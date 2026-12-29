@@ -164,7 +164,7 @@ dialog .in{padding:16px 18px;overflow:auto;max-height:86vh}dialog h2{font:600 21
 .board,.board.full{display:none;left:6px;right:6px;bottom:52px;max-height:62%}.mapview[data-sheet=board] .board{display:flex}.board.full{top:6px;max-height:none}
 .legendbox{left:6px;top:6px;max-width:200px}.mapview .maplibregl-ctrl-top-right{right:0}.mapview .maplibregl-ctrl-bottom-right{right:0;bottom:50px!important}.mapview .maplibregl-ctrl-bottom-left{left:0;bottom:50px!important}
 .mobtabs{display:flex;position:absolute;left:0;right:0;bottom:0;height:52px;background:var(--ink);border-top:1px solid var(--line);z-index:15}.mobtabs button{flex:1;background:none;border:0;border-top:3px solid transparent;color:var(--dim);font:600 15px var(--head);letter-spacing:.03em}.mobtabs button[aria-pressed=true]{color:var(--text);border-top-color:var(--hot)}
-.desk,.desk.two,.astro{display:flex;flex-direction:column;overflow:auto;padding:6px}.desk>.stack{overflow:visible;flex:none}.desk>.stack>.panel.fill{flex:none;max-height:60vh}.gwrap{order:-1;flex:none;height:72vh}.sky{order:-1;flex:none;height:66vh}.subbar{flex-wrap:wrap}.caseid{max-width:100%;padding:4px 0}.desk>.panel{flex:none;max-height:80vh}
+.desk,.desk.two,.astro{display:flex;flex-direction:column;overflow:auto;padding:6px}.desk>.stack{overflow:visible;flex:none}.desk>.stack>.panel.fill{flex:none;max-height:60vh}.gwrap{order:-1;flex:none;height:72vh}.sky{order:-1;flex:none;height:66vh}.subbar{flex-wrap:wrap}.subbar .tabs{flex:1 1 100%}.desk>.stack.first{order:-1}.caseid{max-width:100%;padding:4px 0}.desk>.panel{flex:none;max-height:80vh}
 .lay input{width:20px;height:20px}.lay{padding:7px 0}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}

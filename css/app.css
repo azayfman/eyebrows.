@@ -8,7 +8,7 @@
 :root{color-scheme:dark;--ink:#0b0f1a;--panel:#121826;--panel2:#1a2234;--panel3:#232d45;--line:#27314a;--line2:#3a4769;--text:#e9e4d8;--dim:#a3abbf;--faint:#828ca6;--hot:#ff8552;--hot2:#ffb08c;--good:#35c48d;--warn:#f0b541;--bad:#ff7a7a;--c1:#338ced;--c2:#e76624;--c3:#00a888;
 --head:Saira,"Arial Narrow",sans-serif;--body:Plex,system-ui,sans-serif;--mono:PlexMono,ui-monospace,monospace;--r:5px;--topH:54px}
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0}html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--ink)}
 body{background:var(--ink);color:var(--text);font:14px/1.45 var(--body);display:flex;flex-direction:column;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--hot2)}a:hover{color:var(--text)}
@@ -146,6 +146,7 @@ dialog .in{padding:16px 18px;overflow:auto;max-height:86vh}dialog h2{font:600 21
 /* astro */
 .astro{flex:1;position:relative;min-width:0;display:grid;grid-template-columns:260px minmax(0,1fr) 310px;gap:8px;padding:8px}
 .sky{position:relative;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#05070d;min-height:0}.sky canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.gall{position:absolute;inset:52px 0 0 0;overflow:auto;padding:8px}.gall[hidden]{display:none}
 .skytools{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#121826ec;border:1px solid var(--line);border-radius:var(--r);padding:7px}
 .scrollcol{min-height:0;overflow:auto}.scrollcol>.panel{flex:none}.scrollcol>.panel>.body{overflow:visible}
 .pics{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.pics img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px;display:block;background:var(--panel2)}
@@ -167,5 +168,16 @@ dialog .in{padding:16px 18px;overflow:auto;max-height:86vh}dialog h2{font:600 21
 .desk,.desk.two,.astro{display:flex;flex-direction:column;overflow:auto;padding:6px}.desk>.stack{overflow:visible;flex:none}.desk>.stack>.panel.fill{flex:none;max-height:60vh}.gwrap{order:-1;flex:none;height:72vh}.sky{order:-1;flex:none;height:66vh}.subbar{flex-wrap:wrap}.subbar .tabs{flex:1 1 100%}.desk>.stack.first{order:-1}.caseid{max-width:100%;padding:4px 0}.desk>.panel{flex:none;max-height:80vh}
 .lay input{width:20px;height:20px}.lay{padding:7px 0}
 }
+@media (max-width:860px){
+body{height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.mapview{--sb:env(safe-area-inset-bottom)}.mobtabs{height:calc(52px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
+.side,.side.r,.board,.board.full{bottom:calc(52px + env(safe-area-inset-bottom))}.mapview .maplibregl-ctrl-bottom-right,.mapview .maplibregl-ctrl-bottom-left{bottom:calc(50px + env(safe-area-inset-bottom))!important}
+.desk,.desk.two,.astro{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.astro>.col{flex:none;overflow:visible}.astro>.col>.panel{flex:none;max-height:60vh}.astro .sky{height:auto;overflow:visible;border:0;background:none;display:flex;flex-direction:column}
+.astro .sky canvas{position:relative;inset:auto;height:52vh;border-radius:var(--r) var(--r) 0 0}.astro .sky .skytools{position:static;border-radius:0 0 var(--r) var(--r)}.astro .sky>.gall{position:static;height:60vh}.astro .sky:has(>.gall:not([hidden]))>.viewtabs{position:static!important;order:-1;padding-bottom:6px}
+.desk>.stack.first>.panel.fill{max-height:none}.gwrap:has(>.gcan){height:auto}.gcan{flex:none;height:46vh;min-height:250px}
+canvas,.nav,.tabs,.btn,.mobtabs{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+}
+@media (max-width:359px){.logo b{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}
 @media print{body{overflow:visible;display:block;background:#fff}#top,.subbar,.noprint,#toasts{display:none!important}#view,.work,.desk,.panel,.body,.wrap{display:block!important;overflow:visible!important;border:0!important;background:#fff!important;max-height:none!important}.report{max-width:none;padding:0}}

@@ -45,7 +45,7 @@ function build() {
   const box = h('div', { class: 'canvas' }), hint = h('div', { class: 'hint', hidden: true });
   const el = h('div', { class: 'mapview', 'data-sheet': '' }, box, hint);
   const start = pref('camera', { center: [-32, 28], zoom: innerWidth < 860 ? .9 : 1.75, pitch: 0, bearing: 0 });
-  const map = new maplibregl.Map({ container: box, style: baseStyle(), ...start, maxPitch: 75, attributionControl: { compact: true }, canvasContextAttributes: { preserveDrawingBuffer: false } });
+  const map = new maplibregl.Map({ container: box, style: baseStyle(), ...start, maxPitch: 75, attributionControl: { compact: true }, canvasContextAttributes: { preserveDrawingBuffer: false } }); if (innerWidth < 861) map.once('load', () => box.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')); // folds to its (i) button on phones
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right'); map.addControl(new maplibregl.GeolocateControl({}), 'top-right'); map.addControl(new maplibregl.ScaleControl({ maxWidth: 110 }), 'bottom-left');
   map.on('error', e => console.debug('map:', e.error?.message));
   const S = { el, map, module: null, on: new Set(), data: {}, viewData: {}, state: {}, looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) }, measure: null };

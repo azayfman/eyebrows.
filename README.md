@@ -14,12 +14,12 @@ To run it on your own computer: `python3 -m http.server 8123`, then open <http:/
 
 ## What is in it
 
-| Part | What it does |
-| --- | --- |
+| Part                      | What it does                                                                                                                                                                                                                                                                                                                     |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **World and its modules** | Surveillance cameras, licence plate readers, traffic cameras, cell towers, police technology, quakes, fires, weather, satellites, undersea cables, outages, censorship, ports, aid, military aircraft and more. Boards below the map add routes that pass fewer plate readers, outage charts, shipping, contracts and outbreaks. |
-| **Astro** | The solar system and night sky for any date, spacecraft, asteroids and a deep-space gallery. |
-| **Investigate** | A link graph with about 30 public lookups, step-by-step searches, case files, reports, geolocation, sun and shadow, photo forensics and an evidence room. |
-| **Fusion Center** | Collects 11 feeds, shows what is new, what names the same thing, and what matches your watch words. |
+| **Astro**                 | The solar system and night sky for any date, spacecraft, asteroids and a deep-space gallery.                                                                                                                                                                                                                                     |
+| **Investigate**           | A link graph with about 30 public lookups, step-by-step searches, case files, reports, geolocation, sun and shadow, photo forensics and an evidence room.                                                                                                                                                                        |
+| **Fusion Center**         | Collects 11 feeds, shows what is new, what names the same thing, and what matches your watch words.                                                                                                                                                                                                                              |
 
 ## Live or copied
 

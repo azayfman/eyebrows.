@@ -7,18 +7,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -28,7 +23,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: data
-          key: data-${{ github.run_id }}
+          key: data-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: data-
       # A source that fails keeps its older copy, and the site is published anyway
       - run: node scripts/build-data.mjs
@@ -36,6 +31,32 @@ jobs:
           mkdir _site
           cp -r index.html css js vendor data _site/
           touch _site/.nojekyll
+      # The name holds the attempt, because a second attempt would otherwise find two uploads and stop
       - uses: actions/upload-pages-artifact@v5
-      - id: deploy
+        with:
+          name: site-${{ github.run_attempt }}
+          retention-days: 3
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.again.outputs.page_url || steps.first.outputs.page_url }}
+    steps:
+      - id: first
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: site-${{ github.run_attempt }}
+      # GitHub sometimes cannot see an upload for a moment after it finished
+      - if: steps.first.outcome == 'failure'
+        run: sleep 45
+      - id: again
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: site-${{ github.run_attempt }}

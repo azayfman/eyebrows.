@@ -182,48 +182,119 @@ async function wikidata(label, person) {
       : `Closest match is “${nm}”. Check that it is the right one.`,
   };
 }
-async function watchlists(label) {
-  const { data, updated } = await snap('sanctions'),
-    q = norm(label),
-    qs = q.split(' '),
-    out = [];
-  for (const r of data) {
-    const names = [r[1], ...(r[4] || [])].map(norm);
-    let c = 0;
-    if (names.includes(q)) c = 2;
-    else if (
-      qs.length > 1 &&
-      names.some(n => {
-        const w = n.split(' ');
-        return qs.every(x => w.includes(x));
-      })
-    )
-      c = 1;
-    if (c) out.push([c, r]);
-  }
-  out.sort((a, b) => b[0] - a[0]);
+/* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details] */
+const LISTS = {
+  US: ['US sanctions list (OFAC SDN)', id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id],
+  'US other': [
+    'US other sanctions lists (OFAC, not fully blocked)',
+    id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id,
+  ],
+  UN: ['UN Security Council list', () => 'https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list'],
+};
+const listIndex = new WeakMap(); // names worked out once for each copy of the file
+const tidyId = s =>
+  String(s)
+    .toLowerCase()
+    .replace(/[^a-z0-9@.]/g, '');
+function indexOfLists(data) {
+  if (listIndex.has(data)) return listIndex.get(data);
+  const ids = new Map(),
+    names = data.map(r => {
+      for (const x of r[6] || []) {
+        const m = /^(IMO|MMSI|Call sign|Tail|Mode S|Email|Site|Phone|\S+) (.+)$/.exec(x);
+        if (m) (ids.get(tidyId(m[2])) || ids.set(tidyId(m[2]), []).get(tidyId(m[2]))).push([m[1], r]);
+      }
+      return [r[1], ...(r[4] || [])].map(n => norm(n).split(' '));
+    });
+  const o = { ids, names };
+  listIndex.set(data, o);
+  return o;
+}
+/** True when two words differ by at most one letter. */
+export function oneOff(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+}
+export const validImo = n => /^\d{7}$/.test(n) && [...n.slice(0, 6)].reduce((s, d, i) => s + d * (7 - i), 0) % 10 === +n[6];
+/** Compares a name, or a number such as IMO or a wallet address, with the US and UN lists. */
+export async function watchlists(label, { kind = '', facts = {} } = {}) {
+  const { data, updated, parts } = await snap('sanctions'),
+    { ids, names } = indexOfLists(data),
+    out = new Map(),
+    put = (r, c, how) => {
+      if (!out.has(r) || out.get(r)[0] < c) out.set(r, [c, how]);
+    };
+  /* numbers and addresses */
+  const numbers = new Set();
+  const m = /^\s*(IMO|MMSI)?[\s:.#-]*(\d{7}|\d{9})\s*$/i.exec(label);
+  if (m) numbers.add(m[2]);
+  else if (/^(crypto|email|domain|phone|aircraft|vessel)$/.test(kind)) numbers.add(label);
+  for (const [k, v] of Object.entries(facts))
+    if (/\b(imo|mmsi|call ?sign|tail|registration|transponder)\b/i.test(k)) numbers.add(String(v));
+  for (const n of numbers)
+    for (const [t, r] of ids.get(tidyId(kind === 'domain' ? n.replace(/^www\./i, '') : n)) || [])
+      put(
+        r,
+        5,
+        `Same ${{ Site: 'website', Email: 'email address', Phone: 'phone number', Tail: 'tail number' }[t] || t + (/^(IMO|MMSI)$/.test(t) ? ' number' : /^(Call sign|Mode S)$/.test(t) ? '' : ' address')}`,
+      );
+  /* names */
+  const byName = !m && !/^(crypto|email|domain|phone)$/.test(kind),
+    q = byName ? norm(label).split(' ').filter(Boolean) : [];
+  if (q.length)
+    data.forEach((r, i) => {
+      for (const w of names[i]) {
+        if (q.every(x => w.includes(x))) {
+          if (w.length === q.length) return put(r, 4, 'Full name');
+          if (q.length > 1) put(r, 3, 'Every word of the name you gave');
+        } else if (q.length > 1 && w.length > 1 && q.every(x => w.some(y => x === y || (x.length > 4 && oneOff(x, y)))))
+          put(r, 2, 'Nearly the same spelling');
+      }
+    });
+  const hits = [...out].sort((a, b) => b[1][0] - a[1][0]),
+    sure = hits.filter(h => h[1][0] === 5).length,
+    date = l => day(parts?.[l] || updated),
+    old = [...new Set(Object.values(parts || { all: updated }))].some(t => Date.now() - Date.parse(t) > 3 * 864e5),
+    what = m
+      ? `${m[1]?.toUpperCase() || (m[2].length === 7 ? 'IMO' : 'MMSI')} number ${m[2]}`
+      : byName
+        ? 'the name and other known names'
+        : 'this exact address or number',
+    notes = [];
+  if (m && m[2].length === 7 && !validImo(m[2]))
+    notes.push(`${m[2]} is not a valid IMO number: its last digit does not add up. Check for a typing slip.`);
+  if (sure) notes.push('The number or address itself is on the list, so this is the same one.');
+  else if (hits.length)
+    notes.push('Shares a name with a listed party. A shared name proves nothing by itself: compare birth dates and places.');
+  else notes.push(`Not found. Checked ${what}. A different spelling or a missing number can hide a match.`);
+  if (hits.length > 12) notes.push(`${hits.length} matches, the closest 12 are shown.`);
+  notes.push(
+    `US lists copied ${date('US')}, UN list ${date('UN')}${old ? ' (older than usual)' : ''}. EU, UK and other lists are not included.`,
+  );
   return {
-    items: out
-      .slice(0, 12)
-      .map(([c, r]) => ({
-        kind: 'list',
-        label: `${r[0]}: ${r[1]}`,
-        rel: 'same name on',
-        c: 1,
-        facts: {
-          List: r[0],
-          Type: r[2],
-          Programme: r[3],
-          'Record number': r[5],
-          Match: c === 2 ? 'Full name' : 'All words of the name',
-        },
-        url: r[0].startsWith('OFAC')
-          ? 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + r[5]
-          : 'https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list',
-      })),
-    note: out.length
-      ? 'Shares a name with a listed party. A shared name proves nothing by itself.'
-      : `No match in the US and UN lists (copy from ${day(updated)}).`,
+    items: hits.slice(0, 12).map(([r, [c, how]]) => ({
+      kind: 'list',
+      label: `${r[0]}: ${r[1]}`,
+      rel: c === 5 ? 'is on' : 'same name on',
+      c: c === 5 ? 3 : 1,
+      facts: {
+        List: LISTS[r[0]]?.[0] || r[0],
+        Type: r[2],
+        Programme: r[3],
+        'Record number': r[5],
+        Details: r[7],
+        'Numbers and addresses': (r[6] || []).slice(0, 6).join('; '),
+        'Also known as': (r[4] || []).slice(0, 6).join('; '),
+        Match: how,
+      },
+      url: LISTS[r[0]]?.[1](r[5]),
+    })),
+    note: notes.join(' '),
   };
 }
 async function icij(label) {
@@ -914,15 +985,13 @@ def('openalex', ['person'], 'Public record', 'Research papers and employers', 'O
         .join(', '),
       ORCID: a.orcid,
     },
-    items: (a.affiliations || [])
-      .slice(0, 6)
-      .map(x => ({
-        kind: 'org',
-        label: x.institution.display_name,
-        rel: 'researcher at',
-        c: 1,
-        facts: { Years: x.years?.length ? `${Math.min(...x.years)} to ${Math.max(...x.years)}` : '' },
-      })),
+    items: (a.affiliations || []).slice(0, 6).map(x => ({
+      kind: 'org',
+      label: x.institution.display_name,
+      rel: 'researcher at',
+      c: 1,
+      facts: { Years: x.years?.length ? `${Math.min(...x.years)} to ${Math.max(...x.years)}` : '' },
+    })),
     note:
       r.length > 1
         ? 'Several researchers have similar names. Check that it is the right one.'
@@ -1041,8 +1110,13 @@ def('spend', ['org'], 'Company', 'US government contracts', 'USAspending', async
     note: r.length ? 'Matched by recipient name.' : 'No contracts under this name.',
   };
 });
-def('lists', ['person', 'org', 'vessel', 'aircraft'], 'Checks', 'US and UN sanctions lists', 'OFAC, UN', n =>
-  watchlists(n.label.replace(/^(IMO|MMSI)\s*/i, '')),
+def(
+  'lists',
+  ['person', 'org', 'vessel', 'aircraft', 'crypto', 'email', 'domain', 'phone'],
+  'Checks',
+  'US and UN sanctions lists',
+  'OFAC, UN',
+  n => watchlists(n.label, n),
 );
 def('icij', ['person', 'org'], 'Checks', 'Offshore Leaks database', 'ICIJ', n => icij(n.label));
 def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'ransomware.live', async n => {
@@ -1069,16 +1143,14 @@ def('atlas', ['org', 'place'], 'Public record', 'Police surveillance technology 
     ven = r.filter(x => norm(data.vendor[x[6]] || '').includes(q));
   return {
     facts: r.length ? { 'Records in the Atlas of Surveillance': num(r.length) } : {},
-    items: r
-      .slice(0, 15)
-      .map(x => ({
-        kind: 'org',
-        label: `${x[1]} (${x[3]})`,
-        rel: ven.includes(x) ? `sold ${data.tech[x[0]].toLowerCase()} to` : `uses ${data.tech[x[0]].toLowerCase()}`,
-        c: 2,
-        facts: { 'What is known': x[7] },
-        url: x[8],
-      })),
+    items: r.slice(0, 15).map(x => ({
+      kind: 'org',
+      label: `${x[1]} (${x[3]})`,
+      rel: ven.includes(x) ? `sold ${data.tech[x[0]].toLowerCase()} to` : `uses ${data.tech[x[0]].toLowerCase()}`,
+      c: 2,
+      facts: { 'What is known': x[7] },
+      url: x[8],
+    })),
     note: r.length ? '' : 'No records.',
   };
 });
@@ -1108,16 +1180,14 @@ def(
   async n => {
     const r = await newsAbout(n.label);
     return {
-      items: r
-        .slice(0, 10)
-        .map(x => ({
-          kind: 'url',
-          label: x.url,
-          rel: 'in the news',
-          c: 2,
-          facts: { Title: x.t, Paper: x.src, Date: day(x.at) },
-          url: x.url,
-        })),
+      items: r.slice(0, 10).map(x => ({
+        kind: 'url',
+        label: x.url,
+        rel: 'in the news',
+        c: 2,
+        facts: { Title: x.t, Paper: x.src, Date: day(x.at) },
+        url: x.url,
+      })),
       note: r.length
         ? ''
         : hasRelay()
@@ -1135,16 +1205,14 @@ def(
   async n => {
     const r = await posts(n.label);
     return {
-      items: r
-        .slice(0, 12)
-        .map(x => ({
-          kind: 'url',
-          label: x.url,
-          rel: 'mentioned on ' + x.site,
-          c: 2,
-          facts: { Text: x.text.slice(0, 300), Author: x.who, Date: when(x.at) },
-          url: x.url,
-        })),
+      items: r.slice(0, 12).map(x => ({
+        kind: 'url',
+        label: x.url,
+        rel: 'mentioned on ' + x.site,
+        c: 2,
+        facts: { Text: x.text.slice(0, 300), Author: x.who, Date: when(x.at) },
+        url: x.url,
+      })),
       note: r.length ? `${r.length} posts found, 12 added.` : 'No posts.',
     };
   },
@@ -1377,16 +1445,14 @@ def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI,
   const s = await snap('ooni'),
     r = s.data.filter(x => x.cc.some(c => regionName(c) === n.label));
   return {
-    items: r
-      .slice(0, 6)
-      .map(x => ({
-        kind: 'event',
-        label: x.t,
-        rel: 'blocked or limited',
-        c: 3,
-        facts: { Started: day(x.s), 'In short': x.d },
-        url: 'https://explorer.ooni.org/findings/' + (x.slug || x.id),
-      })),
+    items: r.slice(0, 6).map(x => ({
+      kind: 'event',
+      label: x.t,
+      rel: 'blocked or limited',
+      c: 3,
+      facts: { Started: day(x.s), 'In short': x.d },
+      url: 'https://explorer.ooni.org/findings/' + (x.slug || x.id),
+    })),
     note: r.length ? '' : 'No incident written up by OONI.',
   };
 });

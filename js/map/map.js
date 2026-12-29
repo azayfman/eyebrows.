@@ -795,12 +795,10 @@ function build() {
     }
     S.sel = d;
     if (map.getSource('pin'))
-      map
-        .getSource('pin')
-        .setData({
-          type: 'FeatureCollection',
-          features: at ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: {} }] : [],
-        });
+      map.getSource('pin').setData({
+        type: 'FeatureCollection',
+        features: at ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: {} }] : [],
+      });
     if (!d) {
       set(
         selB,

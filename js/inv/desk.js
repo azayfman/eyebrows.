@@ -373,11 +373,10 @@ function graphTab() {
             const f = await pickFile('.json');
             if (f)
               try {
-                await G.load(JSON.parse(await f.text()));
-                toast('Opened');
+                if (await G.load(JSON.parse(await f.text()))) toast('Opened');
                 cases();
               } catch (e) {
-                toast(e.message);
+                toast(e instanceof SyntaxError ? 'This file is not a saved investigation.' : e.message);
               }
           },
           'sm',
@@ -1042,7 +1041,7 @@ function graphTab() {
     drawLog();
     cases();
   });
-  bus.addEventListener('saved', cases);
+  for (const e of ['saved', 'cases']) bus.addEventListener(e, cases);
   bus.addEventListener('case', () => {
     if (document.activeElement !== nameI) nameI.value = M.c.name;
   });
@@ -1069,16 +1068,14 @@ export function brief() {
   return JSON.stringify({
     case: c.name || c.id,
     objective: c.objective,
-    items: c.nodes
-      .slice(0, 700)
-      .map(n => ({
-        id: n.id,
-        kind: n.kind,
-        name: n.label,
-        details: Object.fromEntries(Object.entries(n.facts).map(([k, v]) => [k, String(v).slice(0, 260)])),
-        note: n.note,
-        from: n.by,
-      })),
+    items: c.nodes.slice(0, 700).map(n => ({
+      id: n.id,
+      kind: n.kind,
+      name: n.label,
+      details: Object.fromEntries(Object.entries(n.facts).map(([k, v]) => [k, String(v).slice(0, 260)])),
+      note: n.note,
+      from: n.by,
+    })),
     links: c.edges
       .slice(0, 1500)
       .map(e => ({ from: node(e.a)?.label, link: e.label, to: node(e.b)?.label, certain: !e.maybe, source: e.by })),
@@ -1110,13 +1107,22 @@ export async function desk() {
       location.hash = '#/investigate/' + x;
     }),
     el = h('div', { class: 'work' }, h('div', { class: 'subbar' }, t, id), hold);
-  let state = 'Saved on this device';
-  const badge = () => set(id, h('b', M.c.id), '  ', M.c.name || 'Unnamed investigation', '. ', state);
+  const badge = () =>
+    set(
+      id,
+      h('b', M.c.id),
+      '  ',
+      M.c.name || 'Unnamed investigation',
+      '. ',
+      G.state.ok ? 'Saved on this device' : h('b', { class: 'bad' }, 'Not saved'),
+    );
   for (const e of ['open', 'case']) bus.addEventListener(e, badge);
+  bus.addEventListener('saved', badge);
   bus.addEventListener('unsaved', () => {
-    state = 'Could not be saved here';
     badge();
+    toast(`The case could not be saved. ${G.state.error} You can still export it.`, 'bad');
   });
+  bus.addEventListener('gone', () => toast('This case was deleted in another tab. A new one was started.'));
   badge();
   async function make(x) {
     if (x === 'graph') return graphTab();

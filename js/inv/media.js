@@ -16,7 +16,7 @@ import {
   plural,
   spinner,
 } from '../core/dom.js';
-import { idb } from '../core/store.js';
+import { idb, persist, saveError } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''),
@@ -353,8 +353,11 @@ async function keep(f, hash, note = '') {
     G.log(`Evidence kept: ${f.name}`);
     toast('Kept in the evidence room');
     bus.dispatchEvent(new Event('files'));
-  } catch {
-    toast('This browser has no room for the file');
+    persist();
+    return true;
+  } catch (e) {
+    toast(`“${f.name}” was NOT kept. ${saveError(e)}`, 'bad');
+    return false;
   }
 }
 export function evidenceTab() {
@@ -428,7 +431,7 @@ export function evidenceTab() {
                       onclick: e => e.stopPropagation(),
                       onchange: e => {
                         f.note = e.target.value;
-                        idb.put('files', f);
+                        idb.put('files', f).catch(x => toast('The note was not saved. ' + saveError(x), 'bad'));
                       },
                     }),
                 },

@@ -604,9 +604,13 @@ label.ck {
 }
 #toasts {
   position: fixed;
-  left: 50%;
-  bottom: 22px;
+  inset: auto auto calc(22px + env(safe-area-inset-bottom, 0px)) 50%;
   transform: translateX(-50%);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -622,6 +626,12 @@ label.ck {
   padding: 8px 14px;
   font-weight: 500;
   box-shadow: 0 6px 24px #0009;
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+}
+#toasts .bad {
+  background: #7a1f2b;
+  color: #fff;
 }
 dialog {
   background: var(--panel);

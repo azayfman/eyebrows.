@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'data');
@@ -19,6 +19,97 @@ const HOUR = 3600e3,
   DAY = 24 * HOUR;
 
 /* ---------- helpers ---------- */
+/* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details] */
+const blankZ = s => ((s || '').trim() === '-0-' ? '' : (s || '').trim());
+/** Pulls the numbers and addresses people search for out of the free-text remarks of the US list. */
+export function identifiers(remarks) {
+  const out = [],
+    add = (re, f) => {
+      for (const m of remarks.matchAll(re)) out.push(f(m));
+    };
+  add(/\bIMO\s*:?\s*(\d{7})\b/gi, m => 'IMO ' + m[1]);
+  add(/\bMMSI\)?\s*:?\s*(\d{9})\b/gi, m => 'MMSI ' + m[1]);
+  add(/Digital Currency Address\s*-\s*(\w+)\s+([A-Za-z0-9:]{20,})/g, m => `${m[1]} ${m[2]}`);
+  add(/Email Address\s+([^\s;,]+@[^\s;,]+)/gi, m => 'Email ' + m[1].replace(/\.$/, '').toLowerCase());
+  add(/(?:Website|a\.k\.a\. website)\s+(?:https?:\/\/)?(?:www\.)?([a-z0-9.-]+\.[a-z]{2,})/gi, m => 'Site ' + m[1].toLowerCase());
+  add(/Aircraft Tail Number\s+([A-Z0-9-]{3,10})/gi, m => 'Tail ' + m[1].toUpperCase());
+  add(/Aircraft Mode S Transponder Code\s+([0-9A-F]{6})/gi, m => 'Mode S ' + m[1].toUpperCase());
+  add(/Phone Number\s+([+\d][\d\s().-]{6,20}\d)/gi, m => 'Phone ' + m[1].replace(/\D/g, ''));
+  return [...new Set(out)];
+}
+export function usSanctions(sdn, alt, more = '', list = 'US') {
+  const group = (rows, i) => {
+    const m = new Map();
+    for (const a of rows)
+      if (blankZ(a[i])) {
+        const k = a[0].trim();
+        (m.get(k) || m.set(k, []).get(k)).push(a[i]);
+      }
+    return m;
+  };
+  const aka = group(csv(alt), 3),
+    rest = group(csv(more), 1); // carries on mid-word from where the main file stops
+  return csv(sdn)
+    .filter(x => x.length > 5 && blankZ(x[1]))
+    .map(x => {
+      const id = x[0].trim(),
+        remarks = (blankZ(x[11]) && x[11]) + (rest.get(id) || []).join(''),
+        call = blankZ(x[5]),
+        ids = identifiers(remarks),
+        former = [...remarks.matchAll(/\b[afn]\.k\.a\.? '([^']+)'/g)].map(m => m[1]);
+      if (call) ids.push('Call sign ' + call);
+      const details = remarks
+        .split(';')
+        .map(t => t.trim())
+        .filter(t => /^(DOB|POB|nationality|citizen|Gender)\b/i.test(t))
+        .slice(0, 4)
+        .join('; ')
+        .slice(0, 160);
+      return [
+        list,
+        blankZ(x[1]),
+        blankZ(x[2]) || 'entity',
+        blankZ(x[3]).replace(/\]\s*\[/g, ', '),
+        [...new Set([...(aka.get(id) || []).map(blankZ), ...former])],
+        id,
+        ids,
+        details,
+      ];
+    });
+}
+export function unSanctions(xml) {
+  const rows = [];
+  for (const [re, kind] of [
+    [/<INDIVIDUAL>[\s\S]*?<\/INDIVIDUAL>/g, 'individual'],
+    [/<ENTITY>[\s\S]*?<\/ENTITY>/g, 'entity'],
+  ])
+    for (const b of xml.match(re) || []) {
+      const name = ['FIRST_NAME', 'SECOND_NAME', 'THIRD_NAME', 'FOURTH_NAME']
+        .map(k => tag(b, k))
+        .filter(Boolean)
+        .join(' ');
+      if (!name) continue;
+      const born = [...b.matchAll(/<INDIVIDUAL_DATE_OF_BIRTH>([\s\S]*?)<\/INDIVIDUAL_DATE_OF_BIRTH>/g)]
+          .map(m => tag(m[1], 'DATE') || tag(m[1], 'YEAR') || tag(m[1], 'FROM_YEAR'))
+          .filter(Boolean),
+        nat = tag((b.match(/<NATIONALITY>[\s\S]*?<\/NATIONALITY>/) || [''])[0], 'VALUE');
+      rows.push([
+        'UN',
+        name,
+        kind,
+        tag(b, 'UN_LIST_TYPE'),
+        [...new Set((b.match(/<ALIAS_NAME>([\s\S]*?)<\/ALIAS_NAME>/g) || []).map(plain).filter(Boolean))],
+        tag(b, 'REFERENCE_NUMBER'),
+        identifiers(plain(b)),
+        [born.length && 'DOB ' + born.slice(0, 3).join(', '), nat && 'nationality ' + nat]
+          .filter(Boolean)
+          .join('; ')
+          .slice(0, 160),
+      ]);
+    }
+  return rows;
+}
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(url, { as = 'json', timeout = 60e3, tries = 3, ...init } = {}) {
   let last;
@@ -126,7 +217,7 @@ async function readJSON(id) {
 }
 
 /* ---------- jobs ---------- */
-const jobs = {
+export const jobs = {
   /* -- reference data that hardly changes -- */
   countries: {
     group: 'static',
@@ -803,51 +894,33 @@ const jobs = {
     group: 'daily',
     every: DAY,
     source: 'US Treasury OFAC and UN Security Council',
-    async run() {
+    url: 'https://sanctionslist.ofac.treas.gov/',
+    min: 15000,
+    v: 2, // raise when the shape of the rows changes, so that a stored older copy is replaced at once
+    async run({ prev, extra }) {
       const base = 'https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/';
-      const [sdn, alt, un] = await Promise.all([
-        get(base + 'SDN.CSV', { as: 'text', timeout: 90e3 }),
-        get(base + 'ALT.CSV', { as: 'text' }),
-        get('https://scsanctions.un.org/resources/xml/en/consolidated.xml', { as: 'text' }).catch(() => ''),
+      // SDN: fully blocked. CONS: the other US lists, with narrower limits. COMMENTS: the rest of remarks too long for the main file.
+      const file = f => get(`${base}${f}.CSV`, { as: 'text', timeout: 90e3 });
+      const [sdn, alt, more, cons, consAlt, consMore, un] = await Promise.all([
+        ...['SDN', 'ALT', 'SDN_COMMENTS', 'CONS_PRIM', 'CONS_ALT', 'CONS_COMMENTS'].map(file),
+        get('https://scsanctions.un.org/resources/xml/en/consolidated.xml', { as: 'text' }).catch(e => {
+          console.warn(`     sanctions: the UN list did not load (${e.message})`);
+          return '';
+        }),
       ]);
-      const z = s => {
-        s = (s || '').trim();
-        return s === '-0-' ? '' : s;
-      };
-      const aka = new Map();
-      for (const a of csv(alt))
-        if (a[3]) {
-          const k = a[0].trim();
-          (aka.get(k) || aka.set(k, []).get(k)).push(z(a[3]));
-        }
-      const rows = csv(sdn)
-        .filter(x => x.length > 5)
-        .map(x => [
-          'US',
-          z(x[1]),
-          z(x[2]) || 'entity',
-          z(x[3]),
-          aka.get(x[0].trim()) || [],
-          (z(x[11]).match(/(IMO|Vessel Registration Identification)[^;]*/i) || [''])[0].slice(0, 60),
-        ]);
-      for (const [re, kind] of [
-        [/<INDIVIDUAL>[\s\S]*?<\/INDIVIDUAL>/g, 'individual'],
-        [/<ENTITY>[\s\S]*?<\/ENTITY>/g, 'entity'],
-      ])
-        for (const b of un.match(re) || [])
-          rows.push([
-            'UN',
-            ['FIRST_NAME', 'SECOND_NAME', 'THIRD_NAME', 'FOURTH_NAME']
-              .map(k => tag(b, k))
-              .filter(Boolean)
-              .join(' '),
-            kind,
-            tag(b, 'UN_LIST_TYPE'),
-            (b.match(/<ALIAS_NAME>([\s\S]*?)<\/ALIAS_NAME>/g) || []).map(plain).filter(Boolean).slice(0, 8),
-            tag(b, 'REFERENCE_NUMBER'),
-          ]);
-      if (rows.length < 5000) throw new Error('too few rows');
-      return rows;
+      const us = usSanctions(sdn, alt, more);
+      if (us.length < 12000) throw new Error(`only ${us.length} rows in the US list`);
+      us.push(...usSanctions(cons, consAlt, consMore, 'US other'));
+      let unRows = unSanctions(un);
+      const now = new Date().toISOString();
+      extra.parts = { US: now, UN: now };
+      if (unRows.length < 500) {
+        // never publish a missing list as an empty one: keep the older copy, with its own date
+        unRows = (prev?.data || []).filter(x => x[0] === 'UN');
+        if (unRows.length < 500) throw new Error('the UN list did not load and there is no older copy');
+        extra.parts.UN = prev.parts?.UN || prev.updated;
+      }
+      return [...us, ...unRows];
     },
   },
   chokepoints: {
@@ -1060,70 +1133,93 @@ const jobs = {
 };
 
 /* ---------- runner ---------- */
-const args = process.argv.slice(2),
-  group = args.find(a => a.startsWith('--group='))?.slice(8),
-  force = args.includes('--force');
-const names = args.filter(a => !a.startsWith('--'));
-await fs.mkdir(OUT, { recursive: true });
-let manifest = {};
-try {
-  manifest = await readJSON('manifest');
-} catch {
-  /* first run */
+export const countOf = data =>
+  Array.isArray(data)
+    ? data.length
+    : (data.total ?? (data.rows || data.cables || data.orbits || data.stars || Object.keys(data)).length);
+/** An empty or much smaller answer is a fault at the source far more often than real news, so the older copy stays. */
+export function tooFew(id, j, count, prev, now = Date.now()) {
+  if (count < (j.min ?? 1)) throw new Error(`only ${count} items came back, at least ${j.min ?? 1} expected`);
+  const had = prev ? countOf(prev.data) : 0,
+    share = j.keep ?? (j.every >= DAY ? 0.6 : 0);
+  // after two weeks of the same smaller answer it is taken as the truth
+  if (share && had > 20 && count < had * share && now - Date.parse(prev.updated) < 14 * DAY)
+    throw new Error(`only ${count} items came back, the older copy has ${had}`);
 }
-const due = Object.keys(jobs).filter(id => {
-  if (names.length) return names.includes(id);
-  if (group && jobs[id].group !== group) return false;
-  const m = manifest[id];
-  return (
-    force ||
-    !m?.updated ||
-    (id === 'cells' && !existsSync(path.join(OUT, 'cells'))) ||
-    Date.now() - Date.parse(m.updated) > jobs[id].every * 0.9
-  );
-});
-const queue = [...due];
-let failed = 0;
-async function worker() {
-  while (queue.length) {
-    const id = queue.shift(),
-      j = jobs[id],
-      t = Date.now();
-    try {
-      const data = await j.run(),
-        updated = new Date().toISOString();
-      const body = JSON.stringify({ updated, source: j.source, url: j.url, data });
-      await fs.writeFile(path.join(OUT, id + '.json'), body);
-      const count = Array.isArray(data)
-        ? data.length
-        : (data.total ?? (data.rows || data.cables || data.orbits || data.stars || Object.keys(data)).length);
-      manifest[id] = { updated, source: j.source, url: j.url, group: j.group, count, bytes: body.length, ok: true };
-      console.log(
-        `ok   ${id.padEnd(12)} ${String(count).padStart(7)} items ${(body.length / 1024).toFixed(0).padStart(6)} KB ${((Date.now() - t) / 1000).toFixed(1)}s`,
-      );
-    } catch (e) {
-      failed++;
-      manifest[id] = {
-        ...manifest[id],
-        source: j.source,
-        url: j.url,
-        group: j.group,
-        ok: false,
-        error: e.message,
-        tried: new Date().toISOString(),
-      };
-      console.warn(`FAIL ${id.padEnd(12)} ${e.message}`);
+export async function main(argv) {
+  const args = argv,
+    group = args.find(a => a.startsWith('--group='))?.slice(8),
+    force = args.includes('--force');
+  const names = args.filter(a => !a.startsWith('--'));
+  await fs.mkdir(OUT, { recursive: true });
+  let manifest = {};
+  try {
+    manifest = await readJSON('manifest');
+  } catch {
+    /* first run */
+  }
+  const due = Object.keys(jobs).filter(id => {
+    if (names.length) return names.includes(id);
+    if (group && jobs[id].group !== group) return false;
+    const m = manifest[id];
+    return (
+      force ||
+      !m?.updated ||
+      (m.v || 1) !== (jobs[id].v || 1) ||
+      (id === 'cells' && !existsSync(path.join(OUT, 'cells'))) ||
+      Date.now() - Date.parse(m.updated) > jobs[id].every * 0.9
+    );
+  });
+  const queue = [...due];
+  let failed = 0;
+  async function worker() {
+    while (queue.length) {
+      const id = queue.shift(),
+        j = jobs[id],
+        t = Date.now();
+      try {
+        const prev = await readJSON(id).catch(() => null),
+          extra = {},
+          data = await j.run({ prev, extra }),
+          updated = new Date().toISOString(),
+          count = countOf(data);
+        tooFew(id, j, count, prev);
+        const body = JSON.stringify({ updated, source: j.source, url: j.url, ...extra, data });
+        // written beside the old file first, so that a run that is cut off never leaves half a file
+        const file = path.join(OUT, id + '.json');
+        await fs.writeFile(file + '.new', body);
+        await fs.rename(file + '.new', file);
+        manifest[id] = { updated, source: j.source, url: j.url, group: j.group, count, bytes: body.length, ok: true, v: j.v };
+        console.log(
+          `ok   ${id.padEnd(12)} ${String(count).padStart(7)} items ${(body.length / 1024).toFixed(0).padStart(6)} KB ${((Date.now() - t) / 1000).toFixed(1)}s`,
+        );
+      } catch (e) {
+        failed++;
+        manifest[id] = {
+          ...manifest[id],
+          source: j.source,
+          url: j.url,
+          group: j.group,
+          ok: false,
+          error: e.message,
+          tried: new Date().toISOString(),
+        };
+        console.warn(`FAIL ${id.padEnd(12)} ${e.message}`);
+      }
     }
   }
+  await Promise.all(Array.from({ length: 5 }, worker));
+  let latest = {};
+  try {
+    latest = await readJSON('manifest');
+  } catch {
+    /* none */
+  }
+  for (const id of due) latest[id] = manifest[id];
+  await fs.writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(latest, null, 1));
+  console.log(`${due.length - failed} of ${due.length} sources updated`);
 }
-await Promise.all(Array.from({ length: 5 }, worker));
-let latest = {};
-try {
-  latest = await readJSON('manifest');
-} catch {
-  /* none */
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main(process.argv.slice(2));
+  process.exit(0);
 }
-for (const id of due) latest[id] = manifest[id];
-await fs.writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(latest, null, 1));
-console.log(`${due.length - failed} of ${due.length} sources updated`);
-process.exit(0);

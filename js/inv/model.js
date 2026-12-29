@@ -1,5 +1,4 @@
-import { idb, get as pref, put } from '../core/store.js';
-import { debounce } from '../core/dom.js';
+import { idb, get as pref, put, persist, saveError } from '../core/store.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 export const KINDS = {
   person: ['Person', '#ffb08c', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3.5-7 8-7s8 2 8 7z'],
@@ -122,20 +121,159 @@ export const M = { c: blank(), sel: new Set() };
 let undo = [],
   redo = [];
 const snap = () => JSON.stringify({ nodes: M.c.nodes, edges: M.c.edges });
-let sent = false;
-const save = debounce(async () => {
-  const c = M.c;
-  if (!c.nodes.length && !c.name && !c.objective && !c.log.length && !sent) return;
-  sent = true;
-  c.updated = Date.now();
-  try {
-    await idb.put('cases', JSON.parse(JSON.stringify(c)));
-    put('case', c.id);
-    emit('saved');
-  } catch {
-    emit('unsaved');
+
+/* ---- saving ----
+   Every change is written half a second later, and at once when the case or the page is left. The same case may be open in
+   two tabs: each save checks whether the stored copy moved on, and if so both sets of changes are combined. */
+const seen = new WeakMap(); // case -> { rev, base }: the stored copy this tab last saw
+const known = c => seen.get(c) || { rev: 0, base: null };
+const copyOf = c => JSON.parse(JSON.stringify(c));
+const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const plainObj = x => x && typeof x === 'object' && !Array.isArray(x);
+// moving an item is not an edit when deciding whether a deletion elsewhere should stand
+const edited = (a, b) => {
+  const f = o => (plainObj(o) ? { ...o, x: 0, y: 0, vx: 0, vy: 0, fx: 0, fy: 0, index: 0, fresh: 0 } : o);
+  return !same(f(a), f(b));
+};
+/** Combines two edited copies of the same thing. Where both changed the same detail, mine wins. */
+export function combine(base, mine, theirs) {
+  if (same(mine, base) || same(mine, theirs)) return theirs;
+  if (same(theirs, base)) return mine;
+  if (plainObj(mine) && plainObj(theirs)) {
+    const o = {},
+      b = plainObj(base) ? base : {};
+    for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+      const v = combine(b[k], mine[k], theirs[k]);
+      if (v !== undefined) o[k] = v;
+    }
+    return o;
   }
-}, 500);
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const b = Array.isArray(base) ? base : [],
+      ids = [...mine, ...theirs].every(x => x?.id),
+      key = x => (ids ? x.id : JSON.stringify(x)),
+      was = new Map(b.map(x => [ids ? x?.id : key(x), x])),
+      own = new Map(mine.map(x => [key(x), x])),
+      out = [];
+    for (const x of theirs) {
+      const k = key(x);
+      if (own.has(k)) out.push(ids ? combine(was.get(k), own.get(k), x) : x);
+      else if (!was.has(k) || (ids && edited(was.get(k), x))) out.push(x); // new there, or removed here but edited there
+    }
+    const have = new Set(theirs.map(key));
+    for (const x of mine) {
+      const k = key(x);
+      if (!have.has(k) && (!was.has(k) || (ids && edited(was.get(k), x)))) out.push(x);
+    }
+    return out;
+  }
+  return mine;
+}
+const PAGE = Math.random().toString(36).slice(2);
+let tabsLink = null;
+try {
+  tabsLink = new BroadcastChannel('highbrow');
+} catch {
+  /* an old browser: the check at save time still protects the case */
+}
+const tell = m => tabsLink?.postMessage({ ...m, from: PAGE });
+let dirty = false,
+  timer,
+  writing = Promise.resolve(true);
+export const state = { ok: true, error: '' };
+const empty = c =>
+  !c.nodes.length && !c.name && !c.objective && !c.summary && !c.log.length && !c.qa.length && !c.targets.length && !known(c).rev;
+/** Puts a combined copy on screen, keeping anything typed since it was made. */
+function adopt(c, from, to) {
+  Object.assign(c, combine(from, copyOf(c), to));
+  tidy(c);
+  if (M.c !== c) return;
+  undo = [];
+  redo = [];
+  M.sel = new Set([...M.sel].filter(i => c.nodes.some(n => n.id === i)));
+  for (const t of ['graph', 'sel', 'log', 'case']) emit(t);
+}
+async function write(c, mine) {
+  const was = known(c);
+  let mixed = false;
+  try {
+    const saved = await idb.change('cases', mine.id, now => {
+      mixed = !!now && (now.rev || 0) !== was.rev;
+      const o = mixed ? { ...combine(was.base, mine, now), id: mine.id } : mine;
+      return { ...o, updated: Date.now(), rev: Math.max(now?.rev || 0, was.rev) + 1 };
+    });
+    seen.set(c, { rev: saved.rev, base: saved });
+    c.updated = saved.updated;
+    c.rev = saved.rev;
+    if (M.c === c) remember(c.id);
+    if (mixed) adopt(c, mine, copyOf(saved));
+    dropDraft(mine.id);
+    state.ok = true;
+    state.error = '';
+    persist();
+    tell({ saved: mine.id, rev: saved.rev });
+    emit('saved');
+    return true;
+  } catch (e) {
+    state.ok = false;
+    state.error = saveError(e);
+    if (M.c === c) {
+      dirty = true;
+      clearTimeout(timer);
+      timer = setTimeout(flush, 15000);
+    }
+    emit('unsaved');
+    return false;
+  }
+}
+/** Writes waiting changes now. Resolves to whether they are stored. */
+export function flush() {
+  clearTimeout(timer);
+  if (!dirty) return writing;
+  dirty = false;
+  const c = M.c;
+  if (empty(c)) return writing;
+  const mine = copyOf(c);
+  return (writing = writing.then(() => write(c, mine)));
+}
+const save = () => {
+  dirty = true;
+  clearTimeout(timer);
+  timer = setTimeout(flush, 500);
+};
+/* A page that is being closed cannot wait for the database, so the newest state is also kept as a draft. */
+const DRAFT = 'draft';
+const dropDraft = id => {
+  if (pref(DRAFT)?.c?.id === id) put(DRAFT, undefined);
+};
+const leave = () => {
+  if (!dirty || empty(M.c)) return;
+  const was = known(M.c);
+  put(DRAFT, { at: Date.now(), rev: was.rev, c: M.c }) || put(DRAFT, undefined);
+  flush();
+};
+addEventListener('pagehide', leave);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && leave());
+tabsLink?.addEventListener('message', async ({ data: m }) => {
+  if (m.from === PAGE) return;
+  if (m.saved) {
+    emit('cases');
+    const c = M.c;
+    if (m.saved !== c.id || m.rev <= known(c).rev || dirty) return; // a tab with changes of its own combines when it saves
+    const now = await idb.get('cases', c.id).catch(() => null);
+    if (!now || M.c !== c || dirty || now.rev <= known(c).rev) return;
+    seen.set(c, { rev: now.rev, base: copyOf(now) });
+    adopt(c, copyOf(c), now);
+  }
+  if (m.dropped) {
+    if (m.dropped === M.c.id) {
+      dirty = false;
+      swap(blank());
+      emit('gone');
+    }
+    emit('cases');
+  }
+});
 export const touch = () => {
   save();
   emit('case');
@@ -276,48 +414,169 @@ export function log(text, bad) {
   save();
   emit('log');
 }
-const swap = c => {
-  M.c = { ...blank(), ...c };
+/* ---- reading a case that may be damaged ---- */
+const str = (x, max = 20000) => (typeof x === 'string' ? x : typeof x === 'number' ? String(x) : '').slice(0, max);
+const time = x => (Number.isFinite(+x) && x !== null && x !== '' ? +x : Date.now());
+const list = x => (Array.isArray(x) ? x.filter(plainObj) : []);
+const web = u => (/^(https?:|mailto:)/i.test(str(u)) ? str(u, 4000) : '');
+/** Makes sure every part of a case has the shape the screens expect. Changes c itself. */
+function tidy(c) {
+  const ids = new Set();
+  c.nodes = list(c.nodes).flatMap(n => {
+    const label = str(n.label, 300).trim();
+    if (!label) return [];
+    n.kind = Object.hasOwn(KINDS, n.kind) ? n.kind : 'topic';
+    n.label = label;
+    if (typeof n.id !== 'string' || !n.id || ids.has(n.id)) n.id = uid();
+    ids.add(n.id);
+    n.x = Number.isFinite(+n.x) ? +n.x : 0;
+    n.y = Number.isFinite(+n.y) ? +n.y : 0;
+    n.at = time(n.at);
+    n.by = str(n.by, 200) || 'You';
+    n.facts = Object.fromEntries(
+      Object.entries(plainObj(n.facts) ? n.facts : {})
+        .filter(([, v]) => v != null && v !== '')
+        .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v]),
+    );
+    for (const k of ['note', 'url', 'color'])
+      if (n[k] != null) {
+        n[k] = k === 'url' ? web(n[k]) : str(n[k]);
+        if (!n[k] || (k === 'color' && !/^#[0-9a-f]{3,8}$/i.test(n[k]))) delete n[k];
+      }
+    if (n.lat != null || n.lon != null)
+      if (
+        n.lat === '' ||
+        n.lon === '' ||
+        n.lat == null ||
+        n.lon == null ||
+        !(Math.abs(+n.lat) <= 90 && Math.abs(+n.lon) <= 180)
+      ) {
+        delete n.lat;
+        delete n.lon;
+      } else {
+        n.lat = +n.lat;
+        n.lon = +n.lon;
+      }
+    return [n];
+  });
+  const eids = new Set();
+  c.edges = list(c.edges).filter(e => {
+    if (!ids.has(e.a) || !ids.has(e.b) || e.a === e.b) return false;
+    if (typeof e.id !== 'string' || !e.id || eids.has(e.id)) e.id = uid();
+    eids.add(e.id);
+    e.label = str(e.label, 300) || 'linked to';
+    e.maybe = !!e.maybe;
+    e.by = str(e.by, 200) || 'You';
+    e.at = time(e.at);
+    return true;
+  });
+  c.log = list(c.log)
+    .map(x => ({ ...x, t: time(x.t), text: str(x.text), bad: !!x.bad }))
+    .filter(x => x.text)
+    .sort((a, b) => a.t - b.t);
+  c.qa = list(c.qa)
+    .map(x => ({ ...x, q: str(x.q), a: str(x.a, 200000), t: time(x.t) }))
+    .filter(x => x.q || x.a)
+    .sort((a, b) => b.t - a.t);
+  c.targets = [...new Set(Array.isArray(c.targets) ? c.targets : [])].filter(t => ids.has(t));
+  for (const k of ['name', 'objective', 'summary']) c[k] = str(c[k], 100000);
+  c.status = str(c.status, 60) || 'Open';
+  c.created = time(c.created);
+  c.updated = time(c.updated);
+  c.auto = !!c.auto;
+  if (!/^[\w-]{3,60}$/.test(str(c.id))) c.id = code();
+  return c;
+}
+const swap = (c, stored) => {
+  M.c = tidy({ ...blank(), ...c });
+  if (stored) seen.set(M.c, { rev: stored.rev || 0, base: stored });
   M.sel = new Set();
   undo = [];
   redo = [];
-  put('case', M.c.id);
+  remember(M.c.id);
   for (const t of ['graph', 'sel', 'log', 'case', 'open']) emit(t);
 };
+/* each tab remembers its own case; a new tab starts with the one used last */
+const remember = id => {
+  put('case', id);
+  try {
+    sessionStorage.setItem('hb.case', id);
+  } catch {
+    /* storage blocked */
+  }
+};
+const last = () => {
+  try {
+    return sessionStorage.getItem('hb.case') || pref('case');
+  } catch {
+    return pref('case');
+  }
+};
+/** Saves the open case first. If that fails the person has to agree before it is left behind. */
+async function letGo() {
+  if ((await flush()) === false && !empty(M.c))
+    return confirm(`“${M.c.name || M.c.id}” could not be saved. ${state.error} Leave it anyway and lose the newest changes?`);
+  return true;
+}
 export const open = async id => {
+  if (!(await letGo())) return false;
   const c = await idb.get('cases', id);
-  if (c) swap(c);
+  dirty = false;
+  if (c) swap(copyOf(c), c);
   return !!c;
 };
-export const fresh = () => {
-  sent = false;
+export const fresh = async () => {
+  if (!(await letGo())) return false;
+  dirty = false;
   swap(blank());
+  return true;
 };
-export const cases = async () => (await idb.all('cases').catch(() => [])).sort((a, b) => b.updated - a.updated);
+export const cases = async () => (await idb.all('cases').catch(() => [])).sort((a, b) => (b.updated || 0) - (a.updated || 0));
 export const dropCase = async id => {
-  await idb.del('cases', id);
+  if (M.c.id === id) {
+    dirty = false;
+    clearTimeout(timer);
+    await writing;
+  }
   for (const f of await idb.all('files')) if (f.case === id) await idb.del('files', f.id);
-  if (M.c.id === id) fresh();
+  await idb.del('cases', id);
+  dropDraft(id);
+  tell({ dropped: id });
+  if (M.c.id === id) {
+    dirty = false;
+    swap(blank());
+  }
 };
 export async function load(o) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
-  const c = {
-      ...blank(),
-      ...o,
-      nodes: o.nodes
-        .filter(n => n && KINDS[n.kind] && typeof n.label === 'string')
-        .map(n => ({ facts: {}, ...n, x: +n.x || 0, y: +n.y || 0 })),
-    },
-    ids = new Set(c.nodes.map(n => n.id));
-  c.edges = o.edges.filter(e => ids.has(e.a) && ids.has(e.b));
+  if (!(await letGo())) return false;
+  const c = tidy({ ...blank(), ...copyOf(o) });
+  delete c.rev;
   if (await idb.get('cases', c.id)) c.id = code();
-  sent = true;
   swap(c);
   touch();
+  return true;
 }
 let ready;
 export const start = () =>
   (ready ||= (async () => {
-    const id = pref('case');
+    const d = pref(DRAFT);
+    if (plainObj(d?.c) && d.c.id) {
+      // the page was closed before its last changes reached the database
+      const now = await idb.get('cases', d.c.id).catch(() => null),
+        mixed = now && (now.rev || 0) !== d.rev ? (d.at > (now.updated || 0) ? combine(null, d.c, now) : null) : d.c;
+      if (mixed) {
+        swap(copyOf(mixed), now);
+        save();
+        await flush();
+        return;
+      }
+      put(DRAFT, undefined);
+    }
+    const id = last();
     if (id) await open(id).catch(() => {});
-  })());
+  })().catch(e => {
+    // never let one bad record stop the whole section
+    console.error(e);
+    swap(blank());
+  }));

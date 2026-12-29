@@ -1,0 +1,103 @@
+// Shared by every test file: a small web server, a browser with all outside sites switched off, and a list of checks.
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+export const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.gz': 'application/octet-stream',
+};
+/** Collects results. Call done() last: it prints the failures and a total, and sets the exit code. */
+export function checks(name) {
+  let n = 0;
+  const bad = [];
+  return {
+    check(what, ok, more = '') {
+      n++;
+      if (!ok) bad.push(`FAIL ${name}: ${what} ${typeof more === 'string' ? more : JSON.stringify(more)}`.trimEnd());
+      return !!ok;
+    },
+    done() {
+      bad.forEach(b => console.log(b));
+      console.log(`${name}: ${n - bad.length} of ${n} checks passed`);
+      process.exitCode = bad.length ? 1 : 0;
+    },
+  };
+}
+/** Serves the site under a sub-folder, as GitHub Pages does. change(path) may return a replacement body for a file. */
+export async function serve(change = () => undefined) {
+  const srv = http.createServer(async (q, s) => {
+    const p = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+    if (!p.startsWith('/site/')) {
+      s.writeHead(404);
+      return s.end();
+    }
+    const rel = path.normalize(p.slice(6)).replace(/^(\.\.\/)+/, ''),
+      f = path.join(root, rel === '.' || rel === './' || rel === '' ? 'index.html' : rel);
+    try {
+      const b = (await change(rel)) ?? (await fs.readFile(f));
+      s.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+      s.end(b);
+    } catch {
+      s.writeHead(404);
+      s.end();
+    }
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  return { base: `http://localhost:${srv.address().port}/site/`, close: () => srv.close() };
+}
+/** Starts a browser. BROWSER=webkit or firefox picks another engine where it is installed. */
+export async function browser() {
+  const pw = createRequire(import.meta.url)('playwright');
+  return pw[process.env.BROWSER || 'chromium'].launch();
+}
+/**
+ * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }
+ * stands in for a source; a body can be an object (sent as JSON), a string, or { status, body, contentType, headers }.
+ */
+export async function context(br, { answers = {}, ...opts } = {}) {
+  const ctx = await br.newContext({ viewport: { width: 1360, height: 820 }, ...opts });
+  await ctx.route(
+    u => u.hostname !== 'localhost',
+    async r => {
+      const url = r.request().url(),
+        k = Object.keys(answers).find(k => url.includes(k));
+      if (!k) return r.abort();
+      let b = answers[k];
+      if (typeof b === 'function') b = await b(url, r.request());
+      if (b == null) return r.abort();
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+      if (b.status || b.contentType) return r.fulfill({ ...b, headers: { ...cors, ...b.headers } });
+      return r.fulfill({
+        status: 200,
+        headers: cors,
+        contentType: typeof b === 'string' ? 'text/plain' : 'application/json',
+        body: typeof b === 'string' ? b : JSON.stringify(b),
+      });
+    },
+  );
+  return ctx;
+}
+/** Opens a screen and notes every page error and missing file. */
+export async function open(ctx, base, hash = '') {
+  const p = await ctx.newPage(),
+    errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  p.on('response', r => {
+    if (r.status() === 404 && !/data\/cells/.test(r.url())) errs.push('missing ' + r.url());
+  });
+  await p.goto(base + hash);
+  return { p, errs };
+}
+export const phone = { viewport: { width: 390, height: 660 }, isMobile: true, hasTouch: true };

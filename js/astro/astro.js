@@ -1216,20 +1216,18 @@ export async function astro() {
         const gr = h(
           'div',
           { class: 'pics', style: { marginTop: '8px' } },
-          l
-            .slice(0, 24)
-            .map(x =>
-              h(
-                'a',
-                {
-                  href: 'https://images.nasa.gov/details/' + encodeURIComponent(x.data[0].nasa_id),
-                  target: '_blank',
-                  rel: 'noopener noreferrer',
-                  title: x.data[0].title,
-                },
-                h('img', { src: x.links[0].href, alt: x.data[0].title, loading: 'lazy' }),
-              ),
+          l.slice(0, 24).map(x =>
+            h(
+              'a',
+              {
+                href: 'https://images.nasa.gov/details/' + encodeURIComponent(x.data[0].nasa_id),
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                title: x.data[0].title,
+              },
+              h('img', { src: x.links[0].href, alt: x.data[0].title, loading: 'lazy' }),
             ),
+          ),
         );
         if (!ms && !ex) set(body);
         if (l.length) body.append(gr, h('p', { class: 'fine' }, 'NASA Image and Video Library'));

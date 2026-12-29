@@ -157,22 +157,20 @@ export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12 } 
   return h(
     'div',
     { class: 'bars' },
-    rows
-      .slice(0, max)
-      .map(r => [
-        onpick
-          ? h('button', { type: 'button', class: 'k', title: r[0], onclick: () => onpick(r) }, r[0])
-          : h('span', { class: 'k', title: r[0] }, r[0]),
-        h(
-          'span',
-          { title: `${r[0]}: ${fmt(r[1])}` },
-          h('span', {
-            class: 'b',
-            style: { display: 'block', width: Math.max(1, (r[1] / top) * 100) + '%', background: r[2] || color },
-          }),
-        ),
-        h('span', { class: 'v' }, fmt(r[1])),
-      ]),
+    rows.slice(0, max).map(r => [
+      onpick
+        ? h('button', { type: 'button', class: 'k', title: r[0], onclick: () => onpick(r) }, r[0])
+        : h('span', { class: 'k', title: r[0] }, r[0]),
+      h(
+        'span',
+        { title: `${r[0]}: ${fmt(r[1])}` },
+        h('span', {
+          class: 'b',
+          style: { display: 'block', width: Math.max(1, (r[1] / top) * 100) + '%', background: r[2] || color },
+        }),
+      ),
+      h('span', { class: 'v' }, fmt(r[1])),
+    ]),
   );
 }
 export const tiles = list =>

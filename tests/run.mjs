@@ -1,0 +1,40 @@
+// Runs every tests/*.test.mjs file, several at a time. Name some to run only those: node tests/run.mjs cases map
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dir = path.dirname(fileURLToPath(import.meta.url)),
+  only = process.argv.slice(2),
+  files = (await fs.readdir(dir))
+    .filter(f => f.endsWith('.test.mjs') && (!only.length || only.some(o => f.startsWith(o))))
+    .sort(),
+  queue = [...files],
+  failed = [];
+const one = f =>
+  new Promise(res => {
+    const t = Date.now(),
+      c = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    c.stdout.on('data', d => (out += d));
+    c.stderr.on('data', d => (out += d));
+    const stop = setTimeout(() => {
+      out += `FAIL ${f}: still running after 4 minutes\n`;
+      c.kill('SIGKILL');
+    }, 240e3);
+    c.on('close', code => {
+      clearTimeout(stop);
+      if (code) failed.push(f);
+      console.log(`${out.trimEnd()}  (${((Date.now() - t) / 1000).toFixed(0)} s)`);
+      res();
+    });
+  });
+const lanes = Math.max(1, Math.min(4, os.availableParallelism() - 1));
+await Promise.all(
+  Array.from({ length: lanes }, async () => {
+    while (queue.length) await one(queue.shift());
+  }),
+);
+console.log(failed.length ? `\nFailed: ${failed.join(', ')}` : `\nAll ${files.length} test files passed`);
+process.exit(failed.length || !files.length ? 1 : 0);

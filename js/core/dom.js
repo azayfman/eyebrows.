@@ -152,10 +152,22 @@ export function table(cols, rows, { onpick, max = 400 } = {}) {
   );
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);
-export function toast(t) {
-  const d = h('div', t);
-  $('#toasts').append(d);
-  setTimeout(() => d.remove(), 3600);
+/** A short message. kind 'bad' stays longer and is announced at once. It is shown above any open window. */
+export function toast(t, kind) {
+  const d = h('div', { class: kind || null, role: kind === 'bad' ? 'alert' : null }, t),
+    box = $('#toasts');
+  if (box.showPopover) {
+    // going through the top layer again puts it above a dialog that opened later
+    if (box.matches(':popover-open')) box.hidePopover();
+    box.showPopover();
+  }
+  box.append(d);
+  const drop = () => {
+    d.remove();
+    if (!box.childElementCount && box.matches?.(':popover-open')) box.hidePopover();
+  };
+  d.addEventListener('click', drop);
+  setTimeout(drop, Math.min(12000, (kind === 'bad' ? 6000 : 3000) + String(t).length * 40));
 }
 export async function copy(t) {
   try {

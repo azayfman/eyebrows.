@@ -536,11 +536,12 @@ async function marine(b, res) {
           h('p', { class: 'fine' }, `${num(v.length)} ships on the US and UN lists, copy from ${day(s.updated)}. Click to add.`),
           filter(
             v,
-            r => [r[1], r[3], ...(r[4] || [])].join(' '),
+            r => [r[1], r[3], ...(r[4] || []), ...(r[6] || [])].join(' '),
             l =>
               table(
                 [
                   { t: 'Ship', f: r => r[1] },
+                  { t: 'IMO number', f: r => (r[6] || []).find(x => x.startsWith('IMO '))?.slice(4) },
                   { t: 'Programme', f: r => r[3] },
                   { t: 'Also known as', f: r => (r[4] || []).slice(0, 3).join('; ') },
                 ],
@@ -549,8 +550,15 @@ async function marine(b, res) {
                   max: 100,
                   onpick: r =>
                     toG('vessel', r[1], {
-                      facts: { List: r[0], Programme: r[3], 'Also known as': (r[4] || []).join('; ') },
-                      by: r[0],
+                      facts: {
+                        List: r[0],
+                        Programme: r[3],
+                        'Also known as': (r[4] || []).join('; '),
+                        ...Object.fromEntries(
+                          (r[6] || []).map(x => /^(IMO|MMSI|Call sign) (.+)$/.exec(x)?.slice(1)).filter(Boolean),
+                        ),
+                      },
+                      by: r[0] === 'UN' ? 'UN Security Council' : 'US Treasury OFAC',
                     }),
                 },
               ),

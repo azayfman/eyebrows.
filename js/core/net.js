@@ -28,7 +28,7 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
     } catch (e) {
       if (e.name !== 'TimeoutError' && (init.method || 'GET') === 'GET')
         r = await new Promise(ok => setTimeout(ok, 1200)).then(go).catch(() => null);
-      if (!r) throw new Error(e.name === 'TimeoutError' ? 'No answer in time' : 'Could not be reached');
+      if (!r) throw new Error(e.name === 'TimeoutError' ? 'No answer in time' : 'Could not be reached', { cause: e });
     }
     if (!r.ok) {
       const e = new Error(
@@ -38,7 +38,9 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
             ? 'Not found'
             : r.status === 401 || r.status === 403
               ? 'Access refused'
-              : 'Error ' + r.status,
+              : r.status >= 500
+                ? 'The source has a fault right now (' + r.status + ')'
+                : 'Error ' + r.status,
       );
       e.status = r.status;
       throw e;
@@ -56,17 +58,43 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
     throw e;
   }
 }
-const snaps = new Map();
-/** A file prepared by scripts/build-data.mjs: { updated, source, url, data } */
-export function snap(id) {
-  if (!snaps.has(id))
-    snaps.set(
-      id,
-      get(`data/${id}.json`, { src: 'file:' + id, timeout: 60000 }).catch(e => {
-        snaps.delete(id);
-        throw e;
-      }),
-    );
-  return snaps.get(id);
+const snaps = new Map(); // id -> { p, at, v }
+export const manifest = (ttl = 6e4) => get('data/manifest.json', { ttl, cache: 'no-cache' });
+/**
+ * A file prepared by scripts/build-data.mjs: { updated, source, url, data }.
+ * Kept in memory. After 10 minutes the manifest is asked whether a newer copy has been published, and only then is it read again.
+ */
+export async function snap(id) {
+  const had = snaps.get(id);
+  let v = had?.v;
+  if (had) {
+    if (Date.now() - had.at < 6e5) return had.p;
+    had.at = Date.now();
+    const m = await manifest().catch(() => null);
+    v = m?.[id]?.updated;
+    if (!v || v === had.v) return had.p;
+  }
+  const rec = { at: Date.now(), v };
+  // the address changes with the copy's date, so the browser can keep each copy for good
+  rec.p = manifest(6e5)
+    .catch(() => null)
+    .then(m => {
+      rec.v = v || m?.[id]?.updated;
+      return get(`data/${id}.json${rec.v ? '?v=' + Date.parse(rec.v).toString(36) : ''}`, { src: 'file:' + id, timeout: 90000 });
+    })
+    .catch(e => {
+      if (had) {
+        snaps.set(id, had); // an older copy is better than none
+        return had.p;
+      }
+      snaps.delete(id);
+      throw e;
+    });
+  snaps.set(id, rec);
+  return rec.p;
 }
-export const manifest = () => get('data/manifest.json', { ttl: 6e4 });
+/** Looks for newly published copies now, for "Check now" buttons. */
+export function recheck() {
+  for (const r of snaps.values()) r.at = 0;
+  mem.clear();
+}

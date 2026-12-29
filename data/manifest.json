@@ -1,0 +1,221 @@
+{
+ "states": {
+  "updated": "2026-12-29T17:54:31.870Z",
+  "source": "PublicaMundi / US Census",
+  "group": "static",
+  "count": 52,
+  "bytes": 55786,
+  "ok": true
+ },
+ "ports": {
+  "updated": "2026-12-29T17:54:31.884Z",
+  "source": "Natural Earth",
+  "group": "static",
+  "count": 1081,
+  "bytes": 32024,
+  "ok": true
+ },
+ "countries": {
+  "updated": "2026-12-29T17:54:31.996Z",
+  "source": "Natural Earth",
+  "group": "static",
+  "count": 242,
+  "bytes": 1471982,
+  "ok": true
+ },
+ "sky": {
+  "updated": "2026-12-29T17:54:32.086Z",
+  "source": "d3-celestial (HYG / Hipparcos)",
+  "url": "https://github.com/ofrohn/d3-celestial",
+  "group": "static",
+  "count": 5044,
+  "bytes": 149734,
+  "ok": true
+ },
+ "airports": {
+  "updated": "2026-12-29T17:54:32.644Z",
+  "source": "OurAirports",
+  "url": "https://ourairports.com/",
+  "group": "static",
+  "count": 3290,
+  "bytes": 264662,
+  "ok": true
+ },
+ "plants": {
+  "updated": "2026-12-29T17:54:33.263Z",
+  "source": "WRI Global Power Plant Database",
+  "url": "https://datasets.wri.org/",
+  "group": "static",
+  "count": 7832,
+  "bytes": 538631,
+  "ok": true
+ },
+ "cities": {
+  "updated": "2026-12-29T17:54:33.427Z",
+  "source": "GeoNames",
+  "url": "https://www.geonames.org/",
+  "group": "static",
+  "count": 34319,
+  "bytes": 1463278,
+  "ok": true
+ },
+ "cables": {
+  "updated": "2026-12-29T17:54:33.735Z",
+  "source": "TeleGeography Submarine Cable Map",
+  "url": "https://www.submarinecablemap.com/",
+  "group": "daily",
+  "count": 715,
+  "bytes": 341303,
+  "ok": true
+ },
+ "ooni": {
+  "updated": "2026-12-29T17:54:34.228Z",
+  "source": "OONI",
+  "url": "https://explorer.ooni.org/findings",
+  "group": "daily",
+  "count": 67,
+  "bytes": 25865,
+  "ok": true
+ },
+ "ransomware": {
+  "updated": "2026-12-29T17:54:34.256Z",
+  "source": "ransomware.live",
+  "url": "https://www.ransomware.live/",
+  "group": "fast",
+  "count": 100,
+  "bytes": 10029,
+  "ok": true
+ },
+ "c2": {
+  "updated": "2026-12-29T17:54:34.408Z",
+  "source": "abuse.ch Feodo Tracker",
+  "url": "https://feodotracker.abuse.ch/",
+  "group": "fast",
+  "count": 5,
+  "bytes": 642,
+  "ok": true
+ },
+ "fires": {
+  "updated": "2026-12-29T17:54:35.625Z",
+  "source": "NASA FIRMS (MODIS, 24 h)",
+  "url": "https://firms.modaps.eosdis.nasa.gov/",
+  "group": "fast",
+  "count": 8162,
+  "bytes": 369216,
+  "ok": true
+ },
+ "cams": {
+  "updated": "2026-12-29T17:54:35.637Z",
+  "source": "NYC DOT, Caltrans, TfL, Austin, Fintraffic",
+  "group": "daily",
+  "count": 6876,
+  "bytes": 900661,
+  "ok": true
+ },
+ "volcanoes": {
+  "updated": "2026-12-29T17:54:35.678Z",
+  "source": "Smithsonian Global Volcanism Program",
+  "url": "https://volcano.si.edu/reports_weekly.cfm",
+  "group": "daily",
+  "count": 14,
+  "bytes": 11822,
+  "ok": true
+ },
+ "atlas": {
+  "updated": "2026-12-29T17:54:35.457Z",
+  "source": "EFF Atlas of Surveillance",
+  "url": "https://atlasofsurveillance.org/",
+  "group": "daily",
+  "count": 15239,
+  "bytes": 4677059,
+  "ok": true
+ },
+ "milair": {
+  "updated": "2026-12-29T17:54:36.092Z",
+  "source": "adsb.lol",
+  "url": "https://adsb.lol/",
+  "group": "fast",
+  "count": 140,
+  "bytes": 8870,
+  "ok": true
+ },
+ "gdelt": {
+  "updated": "2026-12-29T17:56:28.577Z",
+  "source": "GDELT 2.0 events",
+  "url": "https://www.gdeltproject.org/",
+  "group": "fast",
+  "count": 347,
+  "bytes": 67830,
+  "ok": true
+ },
+ "sanctions": {
+  "updated": "2026-12-29T17:54:37.702Z",
+  "source": "US Treasury OFAC and UN Security Council",
+  "group": "daily",
+  "count": 20643,
+  "bytes": 2116995,
+  "ok": true
+ },
+ "radiation": {
+  "updated": "2026-12-29T17:54:40.060Z",
+  "source": "Safecast",
+  "url": "https://safecast.org/",
+  "group": "fast",
+  "count": 167,
+  "bytes": 14836,
+  "ok": true
+ },
+ "news": {
+  "updated": "2026-12-29T18:28:49.650Z",
+  "source": "Sky News, Al Jazeera, CBC, NBC, ABC Australia, euronews, France 24, UN News, ReliefWeb, The New Humanitarian, Bellingcat, Krebs, The Hacker News",
+  "group": "fast",
+  "count": 299,
+  "bytes": 134327,
+  "ok": true
+ },
+ "alpr": {
+  "updated": "2026-12-29T17:54:42.932Z",
+  "source": "DeFlock / OpenStreetMap",
+  "url": "https://deflock.me/",
+  "group": "daily",
+  "count": 163122,
+  "bytes": 4808240,
+  "ok": true
+ },
+ "asteroids": {
+  "updated": "2026-12-29T17:54:45.713Z",
+  "source": "NASA/JPL Small-Body Database",
+  "url": "https://ssd.jpl.nasa.gov/",
+  "group": "daily",
+  "count": 315,
+  "bytes": 28968,
+  "ok": true
+ },
+ "craft": {
+  "updated": "2026-12-29T17:54:50.602Z",
+  "source": "NASA/JPL Horizons",
+  "url": "https://ssd.jpl.nasa.gov/horizons/",
+  "group": "daily",
+  "count": 15,
+  "bytes": 211242,
+  "ok": true
+ },
+ "chokepoints": {
+  "updated": "2026-12-29T17:57:11.544Z",
+  "source": "IMF PortWatch",
+  "url": "https://portwatch.imf.org/",
+  "group": "daily",
+  "count": 28,
+  "bytes": 39494,
+  "ok": true
+ },
+ "surv": {
+  "updated": "2026-12-29T18:13:26.536Z",
+  "source": "OpenStreetMap",
+  "url": "https://wiki.openstreetmap.org/wiki/Tag:man_made=surveillance",
+  "group": "weekly",
+  "count": 406409,
+  "bytes": 448787,
+  "ok": true
+ }
+}

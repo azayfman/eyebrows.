@@ -48,6 +48,9 @@ export const btn = (label, onclick, cls = '', a = {}) =>
   h('button', { type: 'button', class: 'btn ' + cls, onclick, ...a }, label);
 export const $ = (s, r = document) => r.querySelector(s);
 
+/** True where the phone layout is used: narrow screens, and phones held sideways. The same rule stands in the style sheets. */
+export const COMPACT = '(max-width: 860px), (max-height: 500px) and (pointer: coarse)';
+export const compact = () => matchMedia(COMPACT).matches;
 let ids = 0;
 export const nextId = () => 'e' + ++ids;
 export function panel(title, body, { actions = [], cls = '', id, shut = false, hide = true } = {}) {
@@ -224,7 +227,7 @@ export function table(cols, rows, { onpick, max = 400, label } = {}) {
   return h('div', { class: 'wrap' }, h('table', { class: 'tbl', 'aria-label': label }, h('thead', h('tr', head)), body), more);
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);
-/** A short message. kind 'bad' stays longer and is announced at once. It is shown above any open window. */
+/** A short message. kind 'bad' stays longer and is announced at once, 'stay' waits to be pressed. It is shown above any open window. */
 export function toast(t, kind) {
   const d = h('div', { class: kind || null, role: kind === 'bad' ? 'alert' : null }, t),
     box = $('#toasts');
@@ -239,7 +242,7 @@ export function toast(t, kind) {
     if (!box.childElementCount && box.matches?.(':popover-open')) box.hidePopover();
   };
   d.addEventListener('click', drop);
-  setTimeout(drop, Math.min(12000, (kind === 'bad' ? 6000 : 3000) + String(t).length * 40));
+  if (kind !== 'stay') setTimeout(drop, Math.min(12000, (kind === 'bad' ? 6000 : 3000) + String(t).length * 40));
 }
 export async function copy(t) {
   try {

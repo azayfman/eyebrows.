@@ -1,4 +1,4 @@
-import { get as pref } from './store.js';
+import { get as pref, secret } from './store.js';
 // Every request goes through here so the Sources table can show what works.
 export const health = new Map();
 const mem = new Map();
@@ -40,6 +40,7 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
     if (via === 'relay') {
       if (!relay()) throw new Error('This source needs a relay (see Settings)');
       u = relay() + '/?url=' + encodeURIComponent(url);
+      if (secret.get('relay')) init.headers = { ...init.headers, 'X-Relay-Key': secret.get('relay') };
     }
     let r;
     const go = async () => {
@@ -78,21 +79,24 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
         );
     }
     if (!r.ok) {
+      // the relay explains its own refusals; everything else gets a sentence by its number
+      const own = via === 'relay' && r.headers.get('X-Relay') ? (await r.text().catch(() => '')).slice(0, 300) : '';
       const e = new Error(
-        r.status === 429
-          ? 'Too many requests, try again in a minute'
-          : r.status === 404
-            ? 'Not found'
-            : r.status === 401 || r.status === 403
-              ? 'Access refused'
-              : r.status >= 500
-                ? 'The source has a fault right now (' + r.status + ')'
-                : 'Error ' + r.status,
+        own
+          ? 'Relay: ' + own
+          : r.status === 429
+            ? 'Too many requests, try again in a minute'
+            : r.status === 404
+              ? 'Not found'
+              : r.status === 401 || r.status === 403
+                ? 'Access refused'
+                : r.status >= 500
+                  ? 'The source has a fault right now (' + r.status + ')'
+                  : 'Error ' + r.status,
       );
       e.status = r.status;
       throw e;
     }
-    if (via === 'relay' && r.headers.get('x-relay-note')) throw new Error(r.headers.get('x-relay-note'));
     if (as === 'text') return r.text();
     if (as === 'buffer') return r.arrayBuffer();
     try {

@@ -1,0 +1,118 @@
+// Keeps the site working without a connection, and spares phones from loading the same files again.
+// The publishing job puts a fingerprint of the code into BUILD, so an hourly data refresh is not a new version.
+const BUILD = '__BUILD__',
+  SHELL = 'shell-' + BUILD,
+  DATA = 'data-1';
+// Every file of the app itself. tests/offline.test.mjs checks that none is missing.
+const FILES = [
+  './',
+  'app.webmanifest',
+  'assets/icon.svg',
+  'css/app.css',
+  'css/astro.css',
+  'css/fusion.css',
+  'css/investigate.css',
+  'css/map.css',
+  'js/astro/astro.js',
+  'js/astro/ephem.js',
+  'js/check.js',
+  'js/core/charts.js',
+  'js/core/claude.js',
+  'js/core/coords.js',
+  'js/core/dom.js',
+  'js/core/geo.js',
+  'js/core/net.js',
+  'js/core/store.js',
+  'js/fusion/fusion.js',
+  'js/inv/case.js',
+  'js/inv/desk.js',
+  'js/inv/geoint.js',
+  'js/inv/graph.js',
+  'js/inv/intel.js',
+  'js/inv/lookups.js',
+  'js/inv/media.js',
+  'js/inv/model.js',
+  'js/main.js',
+  'js/map/boards.js',
+  'js/map/feed.js',
+  'js/map/layers.js',
+  'js/map/map.js',
+  'vendor/d3-force.js',
+  'vendor/maplibre-gl.css',
+  'vendor/satellite.js',
+];
+// Larger libraries: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
+const LATER = ['vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/exifr.js'];
+const root = new URL('./', location.href);
+
+addEventListener('install', e => {
+  // "reload" goes past the browser's own ten-minute copy, so files of two versions never mix
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(new URL(f, root), { cache: 'reload' })))));
+});
+addEventListener('activate', e => {
+  e.waitUntil(
+    (async () => {
+      for (const k of await caches.keys()) if (k.startsWith('shell-') && k !== SHELL) await caches.delete(k);
+      await clients.claim();
+    })(),
+  );
+});
+// The page asks for the switch, so that it can reload itself at a good moment
+addEventListener('message', e => {
+  if (e.data === 'switch') skipWaiting();
+  if (e.data === 'later')
+    e.waitUntil(
+      caches.open(SHELL).then(async c => {
+        for (const f of LATER) if (!(await c.match(new URL(f, root)))) await c.add(new URL(f, root)).catch(() => {});
+      }),
+    );
+});
+
+const keep = async (name, req, res) => {
+  try {
+    await (await caches.open(name)).put(req, res);
+  } catch {
+    /* no room: the page still gets its answer */
+  }
+};
+/** Data files carry their date in the address (?v=...), so a stored one never goes stale. Only the newest of each is stored. */
+async function dataFile(req, url) {
+  const c = await caches.open(DATA),
+    had = await c.match(req);
+  if (had && url.search) return had;
+  try {
+    const r = await fetch(req);
+    if (r.ok) {
+      const copy = r.clone();
+      (async () => {
+        for (const k of await c.keys()) if (new URL(k.url).pathname === url.pathname && k.url !== req.url) await c.delete(k);
+        await keep(DATA, req, copy);
+      })();
+      return r;
+    }
+    return (await c.match(req, { ignoreSearch: true })) || r;
+  } catch (e) {
+    const old = await c.match(req, { ignoreSearch: true });
+    if (old) return old;
+    throw e;
+  }
+}
+async function shellFile(req, url) {
+  const c = await caches.open(SHELL),
+    page = req.mode === 'navigate',
+    had = await c.match(page ? new URL('./', root).href : req, { ignoreSearch: page });
+  if (had) return had;
+  const r = await fetch(req);
+  if (r.ok && !page && url.pathname.startsWith(root.pathname)) keep(SHELL, req, r.clone());
+  return r;
+}
+addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return;
+  if (e.request.headers.has('range')) return;
+  const rel = url.pathname.slice(root.pathname.length);
+  if (rel.startsWith('data/cells/') || rel === 'sw.js') return; // many small map pieces: left to the browser
+  if (rel.startsWith('data/')) return e.respondWith(dataFile(e.request, url));
+  if (e.request.mode === 'navigate' && rel !== '' && rel !== 'index.html') return;
+  e.respondWith(shellFile(e.request, url));
+});

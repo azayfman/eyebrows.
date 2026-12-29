@@ -1,0 +1,41 @@
+name: Refresh data and publish
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Earlier copies, so that only sources that are due get fetched again
+      - uses: actions/cache@v6
+        with:
+          path: data
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+      # A source that fails keeps its older copy, and the site is published anyway
+      - run: node scripts/build-data.mjs
+      - run: |
+          mkdir _site
+          cp -r index.html css js vendor data _site/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v5
+      - id: deploy
+        uses: actions/deploy-pages@v5

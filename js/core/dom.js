@@ -40,7 +40,7 @@ export function tabs(list, cur, pick, a = {}) {
 export const facts = rows => h('dl', { class: 'facts' }, rows.filter(r => r && r[1] != null && r[1] !== '').map(([k, v]) => [h('dt', k), h('dd', v)]));
 export function table(cols, rows, { onpick, max = 400 } = {}) {
   const t = h('table', { class: 'tbl' }, h('thead', h('tr', cols.map(c => h('th', { class: c.n ? 'n' : null, scope: 'col' }, c.t)))),
-    h('tbody', rows.slice(0, max).map((r, i) => h('tr', onpick ? { tabindex: 0, onclick: () => onpick(r, i), onkeydown: e => { if (e.key === 'Enter') onpick(r, i); } } : null, cols.map(c => h('td', { class: c.n ? 'n' : null }, c.f(r, i)))))));
+    h('tbody', rows.slice(0, max).map((r, i) => h('tr', onpick ? { tabindex: 0, onclick: () => onpick(r, i), onkeydown: e => { if (e.key === 'Enter') onpick(r, i); } } : null, cols.map(c => { const v = c.f(r, i), t = h('td', { class: c.n ? 'n' : null }, v); if (/\S{26}/.test(t.textContent)) t.classList.add('long'); return t; })))));
   return h('div', { class: 'wrap' }, t, rows.length > max && h('p', { class: 'fine' }, `Showing the first ${max} of ${num(rows.length)}.`));
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);

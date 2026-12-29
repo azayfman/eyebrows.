@@ -6,6 +6,7 @@
 //   node scripts/build-data.mjs --group=fast     only jobs of one group
 //
 // A job that fails leaves the previous file in place; data/manifest.json records it.
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -220,6 +221,15 @@ const jobs = {
     const a = csvObjects(await get('https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis-c6.1/csv/MODIS_C6_1_Global_24h.csv', { as: 'text' }));
     return a.map(x => [r(x.latitude), r(x.longitude), Math.round(+x.frp), +x.confidence, `${x.acq_date}T${x.acq_time.padStart(4, '0').replace(/(..)(..)/, '$1:$2')}Z`, x.satellite]);
   } },
+  // CelesTrak asks not to be queried more than once per update, so pages read this copy.
+  sats: { group: 'daily', every: 6 * HOUR, source: 'CelesTrak', url: 'https://celestrak.org/', async run() {
+    const out = [], seen = new Set();
+    for (const [g, kind] of [['stations', 'Space station or visitor'], ['science', 'Science satellite'], ['weather', 'Weather satellite'], ['gps-ops', 'GPS satellite'], ['visual', 'Bright satellite']]) {
+      const l = await get(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${g}&FORMAT=json`, { timeout: 25e3 }).catch(() => get(`https://raw.githubusercontent.com/satvisorcom/satvisor-data/master/celestrak/json/${g}.json`)).catch(e => { console.warn('   sats', g, e.message); return []; });
+      for (const o of l) if (!seen.has(o.NORAD_CAT_ID)) { seen.add(o.NORAD_CAT_ID); out.push({ ...o, kind }); }
+    }
+    if (out.length < 30) throw new Error('too few satellites'); return out;
+  } },
   volcanoes: { group: 'daily', every: 12 * HOUR, source: 'Smithsonian Global Volcanism Program', url: 'https://volcano.si.edu/reports_weekly.cfm', async run() {
     const x = await get('https://volcano.si.edu/news/WeeklyVolcanoRSS.xml', { as: 'buffer' });
     const out = items(new TextDecoder('windows-1252').decode(x)).map(i => {
@@ -373,7 +383,7 @@ let manifest = {}; try { manifest = await readJSON('manifest'); } catch { /* fir
 const due = Object.keys(jobs).filter(id => {
   if (names.length) return names.includes(id);
   if (group && jobs[id].group !== group) return false;
-  const m = manifest[id]; return force || !m?.updated || Date.now() - Date.parse(m.updated) > jobs[id].every * .9;
+  const m = manifest[id]; return force || !m?.updated || (id === 'cells' && !existsSync(path.join(OUT, 'cells'))) || Date.now() - Date.parse(m.updated) > jobs[id].every * .9;
 });
 const queue = [...due]; let failed = 0;
 async function worker() {

@@ -8,7 +8,7 @@ export const FEEDS = {
   news: () => news(['world']), aid: () => news(['aid']), cyber: () => news(['cyber']), gdelt: () => fromLayer('gdelt', 'GDELT').then(l => l.slice(0, 80)),
   ransom: async () => (await snap('ransomware')).data.map(r => ({ title: `${r[0]} named by ${r[1]}`, at: r[4], source: 'ransomware.live', kind: 'Ransomware', links: [['ransomware.live', 'https://www.ransomware.live/']] })),
   ooni: async () => (await snap('ooni')).data.map(r => ({ title: r.t, at: r.s, source: 'OONI', kind: 'Censorship', links: [['Report', 'https://explorer.ooni.org/findings/' + (r.slug || r.id)]] })),
-  launches: () => fromLayer('launches', 'Launch Library').then(l => l), volcanoes: async () => { const s = await snap('volcanoes'); return s.data.map(v => ({ title: `${v.n}, ${v.c}`, at: s.updated, source: 'Smithsonian', lat: v.lat, lon: v.lon, text: v.d, kind: 'Volcano', links: [['Report', v.u]] })); },
+  launches: () => fromLayer('launches', 'Launch Library').then(l => l), volcanoes: async () => { const s = await snap('volcanoes'); return s.data.map(v => ({ title: `${v.n}, ${v.c}`, at: Date.parse((v.w || '').split('-').pop().trim() + ' UTC') || s.updated, source: 'Smithsonian', lat: v.lat, lon: v.lon, text: v.d, kind: 'Volcano', links: [['Report', v.u]] })); },
 };
 const MIX = { world: ['gdacs', 'quakes', 'news'], surveillance: ['cyber'], internet: ['ransom', 'ooni', 'cyber'], earth: ['quakes', 'gdacs', 'volcanoes'], economy: ['news'], environment: ['gdacs', 'quakes'], government: ['gdelt', 'news'], humanitarian: ['who', 'aid', 'gdacs'] };
 export async function feed(module) {

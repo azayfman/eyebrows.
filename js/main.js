@@ -1,17 +1,15 @@
-import { h, set, btn, modal, link, $, toast, day, debounce, num } from './core/dom.js';
-import { get as pref, put, secret } from './core/store.js';
-import { hasRelay } from './core/net.js';
-import { findPlaces } from './core/geo.js';
+import { h, set, btn, modal, link, $, toast, debounce, zoneName } from './core/dom.js';
+import { get as pref, put, secret, vault, room, persist } from './core/store.js';
+import { findPlaces, localPlaces } from './core/geo.js';
 import { MODULES } from './map/layers.js';
 
 const top = $('#top'),
   view = $('#view');
 const areas = [
-  ...Object.entries(MODULES).map(([id, m]) => ['#/map/' + id, m.name, id === 'world']),
-  ['sep'],
-  ['#/astro', 'Astro', true],
-  ['#/investigate', 'Investigate', true],
-  ['#/fusion', 'Fusion Center', true],
+  ['#/map/world', 'Map', 'map'], // only shown where the map's own sections sit on a second line
+  ['#/astro', 'Astro', 'astro'],
+  ['#/investigate', 'Investigate', 'investigate'],
+  ['#/fusion', 'Fusion Center', 'fusion'],
 ];
 const mark = () =>
   h(
@@ -30,21 +28,33 @@ const mark = () =>
   );
 const date = h('small');
 const tick = () => {
+  const d = new Date();
   date.textContent =
-    new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
+    d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
     '  ' +
-    new Date().toTimeString().slice(0, 5);
+    d.toTimeString().slice(0, 5);
+  date.title = 'Your own clock, ' + zoneName();
 };
 tick();
 setInterval(tick, 2e4);
-const nav = h(
-  'nav',
-  { class: 'nav', 'aria-label': 'Main' },
-  areas.map(a => (a[0] === 'sep' ? h('span', { class: 'sep' }) : h('a', { href: a[0], class: a[2] ? 'area' : '' }, a[1]))),
-);
+const mods = h(
+    'nav',
+    { class: 'nav mods', 'aria-label': 'Map sections' },
+    Object.entries(MODULES).map(([id, m]) => h('a', { href: '#/map/' + id }, m.name)),
+  ),
+  nav = h(
+    'nav',
+    { class: 'nav areas', 'aria-label': 'Main' },
+    areas.map(([href, name, id]) => h('a', { href, class: 'area ' + id }, name)),
+  );
 
 /* go to a place */
-const gi = h('input', { type: 'search', placeholder: 'Go to a place…', 'aria-label': 'Go to a place', autocomplete: 'off' }),
+const gi = h('input', {
+    type: 'search',
+    placeholder: innerWidth < 480 ? 'Place…' : 'Go to a place…',
+    'aria-label': 'Go to a place',
+    autocomplete: 'off',
+  }),
   sg = h('div', { class: 'sugg', hidden: true });
 const goTo = p => {
   sg.hidden = true;
@@ -71,19 +81,12 @@ const suggest = debounce(async () => {
     sg.hidden = true;
     return;
   }
-  const l = await findPlaces(q, { online: false });
+  const l = await localPlaces(q).catch(() => []); // while typing, nothing is sent anywhere
   if (me === n) l.length ? list(l) : (sg.hidden = true);
 }, 180);
 gi.addEventListener('input', suggest);
 document.addEventListener('pointerdown', e => {
   if (!gf.contains(e.target)) sg.hidden = true;
-});
-gi.addEventListener('keydown', e => {
-  if (e.key === 'Escape') sg.hidden = true;
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    sg.querySelector('button')?.focus();
-  }
 });
 const gf = h(
   'form',
@@ -96,7 +99,23 @@ const gf = h(
       const q = gi.value.trim();
       if (!q) return;
       const l = await findPlaces(q);
-      l.length === 1 || (l[0] && l[0].name.toLowerCase() === q.toLowerCase() && l[0].pop > 3e5) ? goTo(l[0]) : list(l);
+      l.length === 1 || l[0]?.sure ? goTo(l[0]) : list(l);
+    },
+    onkeydown: e => {
+      if (sg.hidden) return;
+      const bs = [...sg.querySelectorAll('button')],
+        i = bs.indexOf(document.activeElement);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        sg.hidden = true;
+        gi.focus();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        (bs[i + (e.key === 'ArrowDown' ? 1 : -1)] || (e.key === 'ArrowDown' ? bs[0] : gi))?.focus();
+      }
+    },
+    onfocusout: e => {
+      if (e.relatedTarget && !gf.contains(e.relatedTarget)) sg.hidden = true;
     },
   },
   gi,
@@ -104,10 +123,10 @@ const gf = h(
   sg,
 );
 const sideBtn = btn(
-    'Hide layers',
+    'Hide panels',
     async () => {
       const m = await import('./map/map.js');
-      sideBtn.textContent = m.worldView().toggleSides() ? 'Show layers' : 'Hide layers';
+      sideBtn.textContent = m.worldView().toggleSides() ? 'Show panels' : 'Hide panels';
     },
     'ghost sm hide-s',
   ),
@@ -119,19 +138,139 @@ top.append(
     mark(),
     h('span', h('b', 'Highbrow'), date),
   ),
+  mods,
   nav,
-  h('div', { class: 'topright' }, sideBtn, gf, resetBtn, btn('Settings', settings, 'sm')),
+  h('div', { class: 'topright' }, sideBtn, resetBtn, gf, btn('Settings', settings, 'sm')),
 );
+$('#skip').addEventListener('click', e => {
+  e.preventDefault(); // the address holds the screen, so the link must not change it
+  view.focus();
+});
 
 /* settings */
+const mb = n => (n < 1e6 ? 'less than 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB');
 export function settings() {
-  const keep = h('input', { type: 'checkbox', checked: secret.kept('claude') }),
+  const field = (label, el) => h('label', { class: 'f', style: { margin: '8px 0' } }, label, el),
     key = h('input', { type: 'password', value: secret.get('claude'), placeholder: 'sk-ant-…', autocomplete: 'off' }),
-    rel = h('input', { value: pref('relay', ''), placeholder: 'https://your-relay.example.workers.dev' }),
-    sh = h('input', { type: 'password', value: secret.get('shodan'), autocomplete: 'off' });
+    sh = h('input', { type: 'password', value: secret.get('shodan'), autocomplete: 'off' }),
+    rel = h('input', {
+      value: pref('relay', ''),
+      placeholder: 'https://your-relay.example.workers.dev',
+      inputmode: 'url',
+      autocomplete: 'off',
+    }),
+    relKey = h('input', { type: 'password', value: secret.get('relay'), autocomplete: 'off' }),
+    pass = h('input', { type: 'password', autocomplete: 'new-password' }),
+    how = h(
+      'select',
+      { 'aria-label': 'Where to keep the keys' },
+      h('option', { value: 'tab' }, 'Forget them when this tab closes'),
+      h('option', { value: 'pass' }, 'Keep them, locked with a passphrase'),
+      h('option', { value: 'open' }, 'Keep them without a lock'),
+    ),
+    passF = field('Passphrase. It cannot be recovered; if you forget it, enter the keys again.', pass),
+    risk = h(
+      'p',
+      { class: 'err' },
+      'Any other page on ',
+      location.host,
+      ' could read keys kept without a lock. On GitHub Pages that means every site of the same account.',
+    ),
+    relayMsg = h('p', { class: 'note', role: 'status' }),
+    roomMsg = h('p', { class: 'note' }, '…');
+  how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
+  const showHow = () => {
+    passF.hidden = how.value !== 'pass';
+    risk.hidden = how.value !== 'open';
+  };
+  how.onchange = showHow;
+  showHow();
+  if (vault.exists() && !vault.locked()) pass.placeholder = 'Leave empty to keep the one you have';
+
+  const cleanRelay = () => rel.value.trim().replace(/\/+$/, '');
+  const testRelay = async () => {
+    const u = cleanRelay();
+    if (!/^https:\/\/[^\s/]+/.test(u)) return set(relayMsg, 'The relay address must start with https://');
+    set(relayMsg, 'Asking the relay…');
+    try {
+      const r = await fetch(u + '/?ping', {
+          headers: relKey.value.trim() ? { 'X-Relay-Key': relKey.value.trim() } : {},
+          signal: AbortSignal.timeout(15000),
+        }),
+        t = (await r.text()).slice(0, 300);
+      set(
+        relayMsg,
+        r.ok && t.includes('ok')
+          ? 'The relay works.'
+          : r.headers.get('X-Relay')
+            ? 'The relay answered: ' + t
+            : 'Something answers there, but it is not this relay.',
+      );
+    } catch {
+      set(relayMsg, 'No answer. Check the address, and that the worker is deployed with the current relay/worker.js.');
+    }
+  };
+  const save = async () => {
+    const v = { claude: key.value.trim(), shodan: sh.value.trim(), relay: relKey.value.trim() },
+      u = cleanRelay();
+    // everything is checked before anything is stored
+    if (u && !/^https:\/\/[^\s/]+/.test(u)) {
+      rel.focus();
+      return toast('The relay address must start with https://', 'bad');
+    }
+    const some = Object.values(v).some(Boolean),
+      newPass =
+        how.value === 'pass' &&
+        some &&
+        (pass.value || !vault.exists() || Object.entries(v).some(([k, x]) => x !== secret.get(k)));
+    if (newPass && pass.value.length < 8) {
+      pass.focus();
+      return toast(
+        vault.exists()
+          ? 'The keys changed. Enter the passphrase to lock them again, at least 8 characters.'
+          : 'Choose a passphrase of at least 8 characters.',
+        'bad',
+      );
+    }
+    let ok = put('relay', u || undefined);
+    for (const [k, x] of Object.entries(v)) ok = secret.set(k, x, how.value === 'open') && ok;
+    if (newPass) ok = (await vault.close(pass.value)) && ok;
+    else if (how.value !== 'pass' || !some) vault.drop();
+    if (!ok)
+      return toast(
+        'This browser refused to store the settings. They may be gone when the page closes. Private windows and blocked site data cause this.',
+        'bad',
+      );
+    dispatchEvent(new Event('hb:keys'));
+    d.close();
+    toast('Saved');
+  };
+  const unlock = h(
+    'form',
+    {
+      class: 'row',
+      style: { margin: '10px 0' },
+      onsubmit: async e => {
+        e.preventDefault();
+        if (await vault.open(e.target.elements[0].value)) {
+          dispatchEvent(new Event('hb:keys'));
+          d.close();
+          toast('Keys unlocked for this tab');
+        } else toast('That passphrase does not fit.', 'bad');
+      },
+    },
+    h(
+      'label',
+      { class: 'f grow' },
+      'Your keys are locked. Passphrase',
+      h('input', { type: 'password', autocomplete: 'current-password' }),
+    ),
+    btn('Unlock', null, 'hot', { type: 'submit' }),
+  );
   const d = modal(
     'Settings',
-    h('p', { class: 'note' }, 'Everything works without these. Each one adds something. They stay in this browser.'),
+    h('p', { class: 'note' }, 'Everything works without these. Each one adds something.'),
+    vault.locked() && unlock,
     h('h3', 'Claude'),
     h(
       'p',
@@ -140,44 +279,61 @@ export function settings() {
       link('the Claude Console', 'https://platform.claude.com/settings/keys'),
       '. You pay for what you use. Questions, and the graph or feed they are about, are sent to Anthropic.',
     ),
-    h('label', { class: 'f', style: { margin: '8px 0' } }, 'API key', key),
-    h('label', { class: 'ck' }, keep, 'Keep the keys on this device. Leave off on a shared computer.'),
+    field('Claude API key', key),
     h('h3', 'Relay'),
     h(
       'p',
       { class: 'note' },
       'Some free sources refuse web pages from other sites: live aircraft, three months of world news, certificate history. A small relay you run yourself fixes that. The file ',
-      h('span', { class: 'mono' }, 'relay/worker.js'),
-      ' in the repository sets one up on a free Cloudflare account.',
+      link('relay/worker.js', 'https://github.com/azayfman/eyebrows./blob/main/relay/worker.js', { class: 'mono' }),
+      ' explains how to set one up on a free Cloudflare account.',
     ),
-    h('label', { class: 'f', style: { margin: '8px 0' } }, 'Relay address', rel),
+    field('Relay address', rel),
+    field('Relay password, if you set one', relKey),
+    h('div', { class: 'row' }, btn('Test the relay', testRelay, 'sm'), relayMsg),
     h('h3', 'Shodan'),
-    h('p', { class: 'note' }, 'Optional. Turns on the full Shodan record for an address.'),
-    h('label', { class: 'f', style: { margin: '8px 0' } }, 'Shodan key', sh),
+    h('p', { class: 'note' }, 'Optional. Turns on the full Shodan record for an internet address.'),
+    field('Shodan key', sh),
+    h('h3', 'Keeping the keys'),
+    how,
+    passF,
+    risk,
     h(
       'div',
       { class: 'row', style: { marginTop: '14px' } },
-      btn(
-        'Save',
-        () => {
-          secret.set('claude', key.value.trim(), keep.checked);
-          secret.set('shodan', sh.value.trim(), keep.checked);
-          const r = rel.value.trim();
-          if (r && !/^https:\/\//.test(r)) return toast('The relay address must start with https://');
-          put('relay', r || undefined);
-          d.close();
-          toast('Saved');
-        },
-        'hot',
-      ),
+      btn('Save', save, 'hot'),
       btn('Remove all keys', () => {
-        secret.set('claude');
-        secret.set('shodan');
-        key.value = sh.value = '';
-        toast('Keys removed');
+        for (const k of ['claude', 'shodan', 'relay']) secret.set(k);
+        vault.drop();
+        key.value = sh.value = relKey.value = '';
+        dispatchEvent(new Event('hb:keys'));
+        toast('Keys removed. The relay address stays until you clear it.');
       }),
     ),
+    h('h3', 'Space on this device'),
+    roomMsg,
   );
+  const showRoom = async () => {
+    const r = await room();
+    if (!r) return set(roomMsg, 'This browser does not say how much space the site uses.');
+    set(
+      roomMsg,
+      `Cases, evidence and stored copies use ${mb(r.usage)}. `,
+      r.kept
+        ? 'The browser has agreed to keep them.'
+        : 'The browser has not promised to keep them, and may delete them when space runs low. Safari can do so after a week without a visit, unless Highbrow is on the home screen (Share, then Add to Home Screen). Export what matters. ',
+      !r.kept &&
+        btn(
+          'Ask it to keep them',
+          async () => {
+            toast((await persist(true)) ? 'The browser agreed to keep them' : 'The browser said no. Export what matters.');
+            showRoom();
+          },
+          'sm',
+        ),
+    );
+  };
+  showRoom();
 }
 addEventListener('hb:settings', settings);
 
@@ -194,40 +350,101 @@ async function build(area) {
   if (area === 'investigate') return (await import('./inv/desk.js')).desk();
   return (await import('./fusion/fusion.js')).fusion();
 }
+const AREAS = ['map', 'astro', 'investigate', 'fusion'],
+  NAMES = { astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
+let was;
 async function go() {
-  const [, area = 'map', sub = ''] = (location.hash || '#/map/world').split('/');
-  const a = ['map', 'astro', 'investigate', 'fusion'].includes(area) ? area : 'map';
-  const token = (cur = Symbol());
-  nav.querySelectorAll('a').forEach(l => {
-    const on =
-      a === 'map' ? l.getAttribute('href') === '#/map/' + (MODULES[sub] ? sub : 'world') : l.getAttribute('href') === '#/' + a;
-    on ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current');
-    if (on && innerWidth <= 860) l.scrollIntoView({ inline: 'center', block: 'nearest' });
-  });
+  const parts = (location.hash || '#/map/world').split('/'),
+    [, area = 'map', sub = ''] = parts;
+  let a = area;
+  if (!AREAS.includes(a) || (a === 'map' && sub && !Object.hasOwn(MODULES, sub))) {
+    toast('There is no screen at that address. This is the world map.');
+    history.replaceState(null, '', '#/map/world');
+    return go();
+  }
+  const mod = a === 'map' ? sub || 'world' : '',
+    token = (cur = Symbol());
+  const mark = (el, f) =>
+    el.querySelectorAll('a').forEach(l => {
+      const on = f(l);
+      on ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current');
+      // only this strip may move, never the page
+      if (on && el.scrollWidth > el.clientWidth) el.scrollLeft = l.offsetLeft - (el.clientWidth - l.offsetWidth) / 2;
+    });
+  document.body.dataset.area = a;
+  mark(mods, l => l.getAttribute('href') === '#/map/' + mod);
+  mark(nav, l => l.classList.contains(a));
   sideBtn.hidden = resetBtn.hidden = a !== 'map';
+  const name = a === 'map' ? MODULES[mod].name : NAMES[a];
+  document.title = name + ' · Highbrow';
+  $('#where').textContent = a === 'map' && mod !== 'world' ? `${name}, map section` : a === 'map' ? 'World map' : name;
   if (!views[a]) set(view, h('p', { class: 'boot' }, 'Loading…'));
   try {
     const v = await (views[a] ||= build(a));
     if (cur !== token) return;
     if (v.el.parentNode !== view) view.replaceChildren(v.el);
-    document.title =
-      (a === 'map' ? MODULES[sub]?.name || 'World' : { astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' }[a]) +
-      ' · Highbrow';
+    window.highbrowStarted = true;
+    // after moving to another part, the keyboard and screen readers continue there
+    if (was && was !== a && !document.querySelector('dialog[open]')) view.focus({ preventScroll: true });
+    was = a;
     await v.open?.(sub);
   } catch (e) {
     console.error(e);
     delete views[a];
+    window.highbrowStarted = true;
+    const gl = a === 'map' && /webgl|context/i.test(e.message),
+      net = /import|fetch|load|reached|offline/i.test(e.message);
     set(
       view,
       h(
         'div',
-        { class: 'boot', style: { textAlign: 'center' } },
-        h('p', 'This part could not start: ' + e.message),
-        a === 'map' &&
-          h('p', { class: 'note' }, 'The globe needs WebGL. Check that hardware acceleration is on in your browser.'),
+        { class: 'boot' },
+        h('p', `${name} could not start.`),
+        h(
+          'p',
+          { class: 'note' },
+          gl
+            ? 'The globe needs WebGL. Check that hardware acceleration is on in your browser.'
+            : net
+              ? 'A part of it did not arrive. Check the connection and try again.'
+              : 'Something went wrong inside the app: ' + e.message,
+        ),
+        btn('Try again', go),
       ),
     );
   }
 }
 addEventListener('hashchange', go);
 go();
+
+/* works offline, and says when a newer version is ready */
+addEventListener('offline', () => toast('You are offline. Stored copies are shown; live layers and lookups will not answer.'));
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || pref('sw-test')))
+  addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js'),
+        hadOne = !!navigator.serviceWorker.controller;
+      const offer = w => {
+        if (!hadOne || !w) return;
+        const use = async () => {
+          const { M, flush } = await import('./inv/model.js').catch(() => ({}));
+          if (M) await flush();
+          navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+          w.postMessage('switch');
+        };
+        // straight after opening nothing can be lost, so the switch happens by itself
+        if (performance.now() < 5000) return use();
+        toast(h('span', 'A newer version of Highbrow is ready. ', btn('Reload', use, 'sm')), 'stay');
+      };
+      if (reg.waiting) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => w.state === 'installed' && offer(w));
+      });
+      // once this visit has settled, the larger libraries are stored too
+      navigator.serviceWorker.ready.then(r => setTimeout(() => r.active?.postMessage('later'), pref('sw-test') ? 0 : 15000));
+      setInterval(() => document.hidden || reg.update().catch(() => {}), 36e5);
+    } catch {
+      /* the site works without it */
+    }
+  });

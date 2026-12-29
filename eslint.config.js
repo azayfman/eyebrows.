@@ -12,5 +12,5 @@ export default [
     },
   },
   { files: ['scripts/**', 'tests/**', '*.js'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
-  { files: ['relay/**'], languageOptions: { globals: { ...globals.serviceworker } } },
+  { files: ['relay/**', 'sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
 ];

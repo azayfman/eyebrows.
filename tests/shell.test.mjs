@@ -1,0 +1,216 @@
+// The frame around every screen: menu, addresses, settings, keys, focus, printing.
+import { serve, browser, context, open, checks, phone } from './lib.mjs';
+const { check, done } = checks('shell'),
+  { base, close } = await serve(),
+  br = await browser();
+const seen = (p, name) =>
+  p.evaluate(n => {
+    const a = [...document.querySelectorAll('.nav.areas a')].find(x => x.textContent === n),
+      b = a?.getBoundingClientRect();
+    if (!b?.width || b.left < 0 || b.right > innerWidth) return false;
+    return a.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+  }, name);
+
+await Promise.all([
+  /* the four parts can always be reached */
+  (async () => {
+    for (const [w, h, touch] of [
+      [360, 740, 1],
+      [390, 844, 1],
+      [820, 1180, 1],
+      [844, 390, 1],
+      [932, 430, 1],
+      [1000, 700, 0],
+      [1180, 820, 0],
+      [1440, 900, 0],
+      [2560, 1440, 0],
+    ]) {
+      const c = await context(br, { viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch }),
+        { p } = await open(c, base, '#/fusion');
+      await p.waitForSelector('#view .panel', { timeout: 20000 });
+      const l = await Promise.all(['Astro', 'Investigate', 'Fusion Center'].map(n => seen(p, n)));
+      check(`menu at ${w} by ${h}: all parts visible`, l.every(Boolean), l);
+      check(`menu at ${w} by ${h}: fits`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await c.close();
+    }
+  })(),
+  /* addresses */
+  (async () => {
+    const c = await context(br);
+    for (const h of ['#/map/constructor', '#/nothing', '#/map/xyz']) {
+      const { p, errs } = await open(c, base, h);
+      await p.waitForSelector('.mapview', { timeout: 20000 });
+      check(
+        `${h} shows the map and says so`,
+        (await p.title()) === 'World · Highbrow' && (await p.innerText('#toasts')).includes('no screen at that address'),
+      );
+      check(`${h} without errors`, !errs.length, errs.join(' | '));
+      await p.close();
+    }
+    const { p } = await open(c, base, '#/fusion');
+    await p.waitForSelector('#view .panel');
+    check(
+      'the page has one main heading with the name of the screen',
+      (await p.innerText('h1')) === 'Fusion Center' && (await p.locator('h1').count()) === 1,
+    );
+    await p.click('.nav.areas a:text-is("Investigate")');
+    await p.waitForSelector('textarea');
+    check('focus moves to the new screen', (await p.evaluate(() => document.activeElement.id)) === 'view');
+    await p.evaluate(() => document.activeElement.blur());
+    await p.keyboard.press('Tab');
+    await p.focus('#skip');
+    await p.keyboard.press('Enter');
+    check(
+      'the skip link goes to the content',
+      (await p.evaluate(() => document.activeElement.id + location.hash)) === 'view#/investigate',
+    );
+    await c.close();
+  })(),
+  /* suggestions while typing send nothing out */
+  (async () => {
+    const asked = [],
+      c = await context(br, { answers: { 'komoot.io': u => (asked.push(u), { features: [] }) } }),
+      { p } = await open(c, base, '#/fusion');
+    await p.waitForSelector('#view .panel');
+    await p.fill('.goto input', 'Zürich');
+    await p.waitForSelector('.sugg button:has-text("rich")', { timeout: 8000 }).catch(() => {});
+    check(
+      'suggestions find Zürich without asking outside',
+      (await p.locator('.sugg button').count()) > 0 && !asked.length,
+      asked,
+    );
+    await p.focus('.goto input');
+    await p.keyboard.press('ArrowDown');
+    check('arrow keys reach the suggestions', await p.evaluate(() => !!document.activeElement.closest('.sugg')));
+    await p.keyboard.press('Escape');
+    check(
+      'Escape closes them',
+      await p.evaluate(() => document.querySelector('.sugg').hidden && document.activeElement.matches('.goto input')),
+    );
+    await c.close();
+  })(),
+  /* settings and keys */
+  (async () => {
+    const c = await context(br),
+      { p, errs } = await open(c, base, '#/fusion');
+    await p.waitForSelector('#view .panel');
+    const settings = () => p.click('#top button:text-is("Settings")'),
+      stored = () => p.evaluate(() => JSON.stringify({ ...localStorage })),
+      get = k => p.evaluate(async k => (await import('./js/core/store.js')).secret.get(k), k),
+      key = p.locator('dialog input[type=password]').first();
+    await settings();
+    await key.fill('sk-test-1');
+    await p.fill('dialog input[inputmode=url]', 'http://no.example');
+    await p.click('dialog button:text-is("Save")');
+    check('a wrong relay address stores nothing', !(await get('claude')) && (await p.locator('dialog').isVisible()));
+    await p.fill('dialog input[inputmode=url]', '');
+    await p.click('dialog button:text-is("Save")');
+    check(
+      'a key can be used, and is not kept unless asked',
+      (await get('claude')) === 'sk-test-1' && !(await stored()).includes('sk-test-1'),
+    );
+    await settings();
+    await p.selectOption('dialog select', 'pass');
+    await p.fill('dialog input[autocomplete=new-password]', 'correct horse');
+    await p.click('dialog button:text-is("Save")');
+    await p.waitForSelector('dialog', { state: 'detached' });
+    check(
+      'a locked key is not readable in storage',
+      (await stored()).includes('hb.vault') && !(await stored()).includes('sk-test-1'),
+    );
+    await p.evaluate(() => sessionStorage.clear());
+    await p.reload();
+    await p.waitForSelector('#view .panel');
+    check('a new visit starts locked', !(await get('claude')));
+    await settings();
+    await p.fill('dialog input[autocomplete=current-password]', 'wrong');
+    await p.click('dialog button:text-is("Unlock")');
+    await p.waitForSelector('#toasts :text("does not fit")');
+    await p.fill('dialog input[autocomplete=current-password]', 'correct horse');
+    await p.click('dialog button:text-is("Unlock")');
+    await p.waitForSelector('dialog', { state: 'detached' });
+    check('the passphrase unlocks it', (await get('claude')) === 'sk-test-1');
+    await settings();
+    await p.selectOption('dialog select', 'open');
+    check('keeping keys without a lock comes with a warning', (await p.innerText('dialog')).includes('could read keys'));
+    await p.click('dialog button:text-is("Remove all keys")');
+    check('all keys can be removed', !(await get('claude')) && !/vault|key\./.test(await stored()), await stored());
+    // a browser that refuses to store anything
+    await p.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('no', 'QuotaExceededError');
+      };
+    });
+    await key.fill('sk-test-2');
+    await p.click('dialog button:text-is("Save")');
+    check(
+      'a refused save is not called saved',
+      (await p.innerText('#toasts')).includes('refused to store') && (await p.locator('dialog').isVisible()),
+    );
+    check('settings without errors', !errs.length, errs.join(' | '));
+    await c.close();
+  })(),
+  /* paper */
+  (async () => {
+    const c = await context(br),
+      { p } = await open(c, base, '#/fusion');
+    await p.waitForSelector('#view .panel');
+    await p.waitForTimeout(800);
+    await p.emulateMedia({ media: 'print' });
+    const pale = await p.evaluate(() => {
+      const lum = c => {
+        const m = c.match(/[\d.]+/g).map(Number);
+        return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+      };
+      return [...document.querySelectorAll('#view *')]
+        .filter(
+          e =>
+            e.offsetParent &&
+            [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) &&
+            lum(getComputedStyle(e).color) > 0.55,
+        )
+        .slice(0, 3)
+        .map(e => e.className + ':' + e.textContent.slice(0, 30));
+    });
+    check('printed text is dark', !pale.length, pale);
+    check('printing hides the menu', !(await p.isVisible('#top')));
+    await c.close();
+  })(),
+  /* when the app cannot start */
+  (async () => {
+    const c = await context(br, phone);
+    await c.route('**/js/main.js', r => r.abort());
+    const p = await c.newPage();
+    await p.goto(base);
+    await p.waitForSelector('text=could not load', { timeout: 5000 }).catch(() => {});
+    check('a missing script is explained', (await p.innerText('#view')).includes('could not load'));
+    await c.close();
+    const c2 = await context(br, phone);
+    await c2.addInitScript(() => delete Object.hasOwn);
+    await c2.route('**/js/main.js', r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+    const q = await c2.newPage();
+    await q.goto(base);
+    check('an old browser is told so', (await q.innerText('#view')).includes('too old'));
+    await c2.close();
+  })(),
+  /* the page rules stop code that does not belong to the site */
+  (async () => {
+    const c = await context(br, { answers: { 'evil.example': { contentType: 'text/javascript', body: 'window.pwned=2' } } }),
+      { p } = await open(c, base, '#/fusion');
+    const r = await p.evaluate(async () => {
+      const a = document.createElement('script');
+      a.textContent = 'window.pwned=1';
+      document.body.append(a);
+      const b = document.createElement('script');
+      b.src = 'https://evil.example/x.js';
+      document.body.append(b);
+      await new Promise(r => setTimeout(r, 500));
+      return window.pwned;
+    });
+    check('injected scripts do not run', r === undefined, r);
+    await c.close();
+  })(),
+]);
+await br.close();
+close();
+done();

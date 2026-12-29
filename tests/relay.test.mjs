@@ -26,4 +26,60 @@ for (const u of [
 check('other site', (await rq('https://api.adsb.lol/v2/mil', 'https://evil.test')).status === 403);
 check('no POST', (await rq('https://api.adsb.lol/v2/mil', undefined, 'POST')).status === 405);
 check('nothing else was fetched', asked.length === 1);
+/* refusals can be read by the page, and hold no data */
+{
+  const r = await rq('https://api.adsb.lol/v2/mil', 'https://new-site.example');
+  check(
+    'a site that is not allowed is told why',
+    r.headers.get('Access-Control-Allow-Origin') === '*' &&
+      r.headers.get('X-Relay') &&
+      (await r.text()).includes('https://new-site.example'),
+  );
+}
+/* the size limit holds even when the source does not state a size */
+{
+  const part = new Uint8Array(1e6);
+  let n = 0;
+  globalThis.fetch = async () =>
+    new Response(
+      new ReadableStream({
+        pull(c) {
+          n++ < 20 ? c.enqueue(part) : c.close();
+        },
+      }),
+      { status: 200 },
+    );
+  const r = await rq('https://api.adsb.lol/v2/mil');
+  check(
+    'an endless answer is cut off',
+    await r.arrayBuffer().then(
+      () => false,
+      () => true,
+    ),
+  );
+  globalThis.fetch = async () => new Response('busy', { status: 503 });
+  const e = await rq('https://api.adsb.lol/v2/mil');
+  check('faults are not stored', e.status === 503 && e.headers.get('Cache-Control') === 'no-store');
+}
+/* password, ping and the limit for one visitor */
+{
+  globalThis.fetch = async () => new Response('{}', { status: 200 });
+  const ask = (q, h = {}, env = { RELAY_KEY: 'long secret' }) =>
+    relay.fetch(new Request('https://relay.test/?' + q, { headers: { Origin: 'http://localhost:8123', ...h } }), env);
+  check(
+    'password: missing or wrong is refused',
+    (await ask('ping')).status === 401 && (await ask('ping', { 'X-Relay-Key': 'long secreT' })).status === 401,
+  );
+  check('password: right is accepted', (await ask('ping', { 'X-Relay-Key': 'long secret' })).status === 200);
+  const pre = await relay.fetch(
+    new Request('https://relay.test/', { method: 'OPTIONS', headers: { Origin: 'http://localhost:8123' } }),
+  );
+  check('browsers may send the password', /X-Relay-Key/.test(pre.headers.get('Access-Control-Allow-Headers')));
+  let last;
+  for (let i = 0; i < 61; i++) last = await ask('ping', { 'CF-Connecting-IP': '192.0.2.9' }, {});
+  check(
+    'one visitor cannot flood it',
+    last.status === 429 && (await ask('ping', { 'CF-Connecting-IP': '192.0.2.10' }, {})).status === 200,
+  );
+}
 done();

@@ -48,6 +48,7 @@
   --panel3: #232d45;
   --line: #27314a;
   --line2: #3a4769;
+  --edge: #66749d; /* outline of things to type in or press: at least 3 to 1 against the panels */
   --text: #e9e4d8;
   --dim: #a3abbf;
   --faint: #828ca6;
@@ -113,6 +114,31 @@ p {
   outline: 2px solid var(--hot);
   outline-offset: 2px;
 }
+main:focus-visible {
+  outline: none; /* it only receives focus after a change of screen */
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip {
+  position: fixed;
+  left: 10px;
+  top: -60px;
+  z-index: 100;
+  background: var(--text);
+  color: var(--ink);
+  padding: 8px 14px;
+  border-radius: var(--r);
+}
+.skip:focus {
+  top: 8px;
+  color: var(--ink);
+}
 ::selection {
   background: var(--hot);
   color: var(--ink);
@@ -124,7 +150,7 @@ p {
 
 /* top bar */
 #top {
-  height: var(--topH);
+  min-height: var(--topH);
   flex: none;
   display: flex;
   align-items: center;
@@ -171,10 +197,19 @@ p {
   display: flex;
   align-items: stretch;
   gap: 2px;
-  height: 100%;
+  height: var(--topH);
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  position: relative; /* so that the current link can be scrolled into the strip */
+}
+.nav.areas {
+  flex: none;
+  padding-left: 9px;
+  background: linear-gradient(var(--line), var(--line)) 0 50% / 1px 26px no-repeat;
+}
+.nav .area.map {
+  display: none;
 }
 .nav a {
   display: flex;
@@ -194,12 +229,6 @@ p {
 .nav a[aria-current='page'] {
   color: var(--text);
   border-bottom-color: var(--hot);
-}
-.nav .sep {
-  width: 1px;
-  background: var(--line);
-  margin: 14px 7px;
-  flex: none;
 }
 .nav a.area {
   color: var(--text);
@@ -230,7 +259,7 @@ input,
 select,
 textarea {
   background: var(--ink);
-  border: 1px solid var(--line2);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
   padding: 6px 9px;
   min-width: 0;
@@ -510,6 +539,37 @@ label.ck {
   white-space: nowrap;
   font: 500 14.5px/1.2 var(--head);
   letter-spacing: 0.03em;
+}
+.tabs button:focus-visible,
+.nav a:focus-visible {
+  outline-offset: -3px; /* the strip cuts off anything outside it */
+}
+.tbl tr.pick {
+  cursor: pointer;
+}
+.tbl tr.pick:focus-visible {
+  outline-offset: -2px;
+}
+.tbl .sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+  font: inherit;
+  color: inherit;
+}
+.tbl .sort::after {
+  content: ' ↕';
+  color: var(--faint);
+}
+.tbl [aria-sort='ascending'] .sort::after {
+  content: ' ↑';
+  color: var(--text);
+}
+.tbl [aria-sort='descending'] .sort::after {
+  content: ' ↓';
+  color: var(--text);
 }
 .tabs button:hover {
   color: var(--text);
@@ -1436,9 +1496,6 @@ dialog h3 {
     font-size: 14.5px;
     letter-spacing: 0.03em;
   }
-  .nav .sep {
-    margin: 14px 4px;
-  }
   #top {
     gap: 9px;
     padding: 0 10px;
@@ -1450,14 +1507,44 @@ dialog h3 {
     gap: 5px;
   }
 }
-@media (max-width: 1360px) and (min-width: 861px) {
-  .logo small,
-  .topright .hide-s {
+/* Too narrow for one line: the four parts stay on the first line, the map's sections move to a second one of their own */
+@media (max-width: 1360px) {
+  .logo small {
     display: none;
   }
-  .nav a {
-    padding: 0 5px;
-    font-size: 14px;
+  #top {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .nav.areas {
+    order: 1;
+    padding-left: 0;
+    background: none;
+  }
+  .nav .area.map {
+    display: flex;
+  }
+  .nav.areas a {
+    font-size: 15.5px;
+    padding: 0 10px;
+  }
+  .topright {
+    order: 2;
+  }
+  .nav.mods {
+    order: 3;
+    flex: 1 0 100%;
+    height: 38px;
+    margin: 0 -10px;
+    padding: 0 6px;
+    border-top: 1px solid var(--line);
+  }
+  .nav.mods a {
+    padding: 0 9px;
+    border-top: 0;
+  }
+  body:not([data-area='map']) .nav.mods {
+    display: none;
   }
 }
 @media (max-width: 1180px) {
@@ -1490,19 +1577,14 @@ dialog h3 {
   .goto input {
     width: 120px;
   }
-  .nav a {
-    padding: 0 7px;
-  }
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   :root {
-    --topH: 96px;
+    --topH: 48px;
   }
   #top {
-    flex-wrap: wrap;
     gap: 0 10px;
-    padding: 6px 10px 0;
-    align-content: space-between;
+    padding: 0 10px;
   }
   .logo small {
     display: none;
@@ -1511,16 +1593,27 @@ dialog h3 {
     width: 26px;
     height: 26px;
   }
-  .nav {
+  .nav.areas {
     order: 3;
-    width: calc(100% + 20px);
-    height: 42px;
+    flex: 1 0 100%;
+    height: 44px;
     margin: 0 -10px;
-    padding: 0 6px;
+    border-top: 1px solid var(--line);
   }
-  .nav a {
+  .nav.areas a {
+    flex: 1 0 auto;
+    justify-content: center;
     font-size: 16px;
-    padding: 0 11px;
+    padding: 0 8px;
+    border-top: 0;
+  }
+  .nav.mods {
+    order: 4;
+    height: 40px;
+  }
+  .nav.mods a {
+    font-size: 15px;
+    padding: 0 10px;
   }
   .topright .hide-s {
     display: none;
@@ -1679,7 +1772,7 @@ dialog h3 {
     padding: 7px 0;
   }
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   body {
     height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -1762,6 +1855,108 @@ dialog h3 {
     -webkit-touch-callout: none;
   }
 }
+/* A phone held sideways has little height, so everything goes on one line */
+@media (max-height: 500px) and (pointer: coarse) {
+  :root {
+    --topH: 42px;
+  }
+  #top {
+    flex-wrap: nowrap;
+  }
+  .logo b {
+    display: none;
+  }
+  .nav.areas {
+    order: 1;
+    flex: none;
+    height: var(--topH);
+    margin: 0;
+    border-top: 0;
+  }
+  .nav.mods {
+    order: 2;
+    flex: 1 1 0;
+    height: var(--topH);
+    margin: 0;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+  .topright {
+    order: 3;
+  }
+  .goto input {
+    width: 96px;
+  }
+  .side .panel,
+  .side.r {
+    max-height: 70vh;
+  }
+  .side,
+  .side.r,
+  .board {
+    max-height: 74%;
+  }
+}
+/* fingers need more room than a mouse */
+@media (pointer: coarse) {
+  .btn,
+  .btn.sm,
+  .tabs button,
+  select {
+    min-height: 38px;
+  }
+  .tabs button {
+    padding-inline: 12px;
+  }
+  .panel > header .btn {
+    min-width: 44px;
+  }
+  .menu button {
+    min-height: 44px;
+  }
+  label.ck {
+    min-height: 32px;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 20px;
+    height: 20px;
+  }
+}
+/* very large screens: larger type and wider side panels, and lines that do not run across the whole desk */
+@media (min-width: 2200px) and (min-height: 1000px) {
+  :root {
+    --topH: 66px;
+  }
+  #top,
+  .side,
+  .board,
+  .legendbox,
+  .subbar,
+  .desk .panel,
+  .astro .panel,
+  dialog,
+  #toasts,
+  .menu {
+    zoom: 1.2;
+  }
+  .side {
+    width: 330px;
+  }
+  .desk {
+    grid-template-columns: 380px minmax(0, 1fr) 460px;
+  }
+  .desk.two {
+    grid-template-columns: 560px minmax(0, 1fr);
+  }
+  .astro {
+    grid-template-columns: 360px minmax(0, 1fr) 440px;
+  }
+  .panel .body > p,
+  .panel .body li {
+    max-width: 110ch;
+  }
+}
 @media (max-width: 359px) {
   .logo b {
     display: none;
@@ -1773,8 +1968,29 @@ dialog h3 {
     transition: none !important;
   }
 }
+/* On paper: dark text on white, everything unfolded, no controls */
 @media print {
+  :root {
+    color-scheme: light;
+    --ink: #fff;
+    --panel: #fff;
+    --panel2: #f2f2f2;
+    --panel3: #e6e6e6;
+    --line: #c4c4c4;
+    --line2: #999;
+    --edge: #777;
+    --text: #111;
+    --dim: #333;
+    --faint: #555;
+    --hot: #b3420f;
+    --hot2: #8a3209;
+    --good: #0d6b48;
+    --warn: #7a5200;
+    --bad: #a01f2b;
+  }
+  html,
   body {
+    height: auto;
     overflow: visible;
     display: block;
     background: #fff;
@@ -1782,23 +1998,55 @@ dialog h3 {
   #top,
   .subbar,
   .noprint,
-  #toasts {
+  .skip,
+  .mobtabs,
+  .menu,
+  .maplibregl-control-container,
+  #toasts,
+  .panel > header .btn,
+  .panel button:not(.k):not(.item) {
     display: none !important;
   }
   #view,
   .work,
   .desk,
+  .astro,
+  .stack,
   .panel,
   .body,
   .wrap {
     display: block !important;
+    position: static !important;
     overflow: visible !important;
-    border: 0 !important;
-    background: #fff !important;
+    height: auto !important;
     max-height: none !important;
+    width: auto !important;
+  }
+  .panel {
+    break-inside: avoid-page;
+    margin-bottom: 10px;
+  }
+  .side,
+  .board {
+    position: static !important;
+    width: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  tr,
+  img,
+  svg {
+    break-inside: avoid;
   }
   .report {
     max-width: none;
     padding: 0;
+  }
+  /* browsers leave out backgrounds on paper */
+  .tag,
+  .btn {
+    background: none !important;
+    color: #111 !important;
+    border: 1px solid #777 !important;
   }
 }

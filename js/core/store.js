@@ -15,42 +15,98 @@ export const put = (k, v) => {
     return false;
   }
 };
+/* Keys. Three places: this tab only (sessionStorage), kept openly (localStorage), or kept behind a passphrase ("vault").
+   Openly kept keys can be read by any other page on the same web address, and every GitHub Pages site of one account shares its
+   address, so Settings recommends the passphrase. */
+const KEYS = ['claude', 'shodan', 'relay'];
+const box = f => {
+  try {
+    return f();
+  } catch {
+    return null; // storage blocked
+  }
+};
 export const secret = {
-  get(k) {
-    try {
-      return sessionStorage.getItem(P + 'key.' + k) || localStorage.getItem(P + 'key.' + k) || '';
-    } catch {
-      return '';
-    }
-  },
-  set(k, v, keep) {
-    try {
+  get: k => box(() => sessionStorage.getItem(P + 'key.' + k) || localStorage.getItem(P + 'key.' + k)) || '',
+  /** Returns false when the browser refused to store it. */
+  set: (k, v, keep) =>
+    box(() => {
       sessionStorage.removeItem(P + 'key.' + k);
       localStorage.removeItem(P + 'key.' + k);
       if (v) (keep ? localStorage : sessionStorage).setItem(P + 'key.' + k, v);
       return true;
-    } catch {
-      return !v; // storage blocked
-    }
+    }) ?? !v,
+  kept: k => !!box(() => localStorage.getItem(P + 'key.' + k)),
+  anyKept: () => KEYS.some(k => secret.kept(k)),
+};
+const b64 = {
+  to: b => btoa(String.fromCharCode(...new Uint8Array(b))),
+  from: s => Uint8Array.from(atob(s), c => c.charCodeAt(0)),
+};
+const keyFrom = async (pass, salt) =>
+  crypto.subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 },
+    await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']),
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+export const vault = {
+  exists: () => !!get('vault'),
+  locked: () => vault.exists() && !KEYS.some(k => secret.get(k)),
+  /** Encrypts the keys that are in use now and forgets the open copies. */
+  async close(pass) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)),
+      iv = crypto.getRandomValues(new Uint8Array(12)),
+      keys = Object.fromEntries(KEYS.map(k => [k, secret.get(k)]).filter(x => x[1])),
+      data = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv },
+        await keyFrom(pass, salt),
+        new TextEncoder().encode(JSON.stringify(keys)),
+      );
+    if (!put('vault', { salt: b64.to(salt), iv: b64.to(iv), data: b64.to(data) })) return false;
+    for (const [k, v] of Object.entries(keys)) secret.set(k, v, false);
+    return true;
   },
-  kept(k) {
+  /** Puts the keys back for this tab. False when the passphrase is wrong. */
+  async open(pass) {
+    const v = get('vault');
     try {
-      return !!localStorage.getItem(P + 'key.' + k);
+      const raw = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64.from(v.iv) },
+        await keyFrom(pass, b64.from(v.salt)),
+        b64.from(v.data),
+      );
+      for (const [k, x] of Object.entries(JSON.parse(new TextDecoder().decode(raw))))
+        if (KEYS.includes(k)) secret.set(k, x, false);
+      return true;
     } catch {
       return false;
     }
   },
+  drop: () => put('vault', undefined),
 };
+/** How much this site stores, and whether the browser promised to keep it. */
+export async function room() {
+  try {
+    const { usage, quota } = await navigator.storage.estimate();
+    return { usage, quota, kept: await navigator.storage.persisted() };
+  } catch {
+    return null;
+  }
+}
 /** Asks the browser not to clear this site's data when space runs low. Asked once, after the first save. */
 let asked;
-export const persist = () =>
-  (asked ||= (async () => {
-    try {
-      return (await navigator.storage.persisted()) || (await navigator.storage.persist());
-    } catch {
-      return false;
-    }
-  })());
+export const persist = again =>
+  (asked =
+    (!again && asked) ||
+    (async () => {
+      try {
+        return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+      } catch {
+        return false;
+      }
+    })());
 // IndexedDB: cases (one record each) and evidence files.
 let dbp;
 function db() {

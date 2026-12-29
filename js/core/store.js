@@ -28,8 +28,9 @@ export const secret = {
       sessionStorage.removeItem(P + 'key.' + k);
       localStorage.removeItem(P + 'key.' + k);
       if (v) (keep ? localStorage : sessionStorage).setItem(P + 'key.' + k, v);
+      return true;
     } catch {
-      /* storage blocked */
+      return !v; // storage blocked
     }
   },
   kept(k) {

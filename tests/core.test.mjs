@@ -1,0 +1,289 @@
+// Dates, numbers, positions, place search, windows, tabs, menus and requests.
+import { parseCoords } from '../js/core/coords.js';
+import { serve, browser, context, open, checks } from './lib.mjs';
+const { check, done } = checks('core');
+
+/* positions in many forms */
+const near = (s, lat, lon, by = 0.0006) => {
+  const r = parseCoords(s);
+  check(`position “${s}”`, r && Math.abs(r[0] - lat) < by && Math.abs(r[1] - lon) < by, r);
+};
+const NY = [40.7128, -74.006],
+  PARIS = [48.8584, 2.2945];
+for (const s of [
+  '40.7128, -74.006',
+  '40.7128 -74.0060',
+  '40.7128° N, 74.0060° W',
+  '40.7128° N 74.0060° W',
+  'N 40° 42′ 46″ W 74° 0′ 21.6″',
+  `74°00'21.6"W 40°42'46"N`,
+  `40°42.768'N, 74°0.36'W`,
+  '40,7128; -74,0060',
+  'lat: 40.7128, lon: -74.006',
+  'https://www.google.com/maps/place/X/@40.7,-74.1,12z/data=!3m1!4b1!8m2!3d40.7128!4d-74.006!16z',
+  'https://www.google.com/maps/search/?api=1&query=40.7128%2C-74.0060',
+  'https://www.google.com/maps/@40.7128,-74.006,15z',
+  'https://www.bing.com/maps?cp=40.7128~-74.006&lvl=16',
+  'https://www.openstreetmap.org/?mlat=40.7128&mlon=-74.006#map=5/1/1',
+])
+  near(s, ...NY);
+for (const s of ['18TWL8395907350', '18T WL 83959 07350', '18T 583959 4507350', '87G7PX7V+4H']) near(s, ...NY, 0.001);
+for (const s of [
+  'geo:48.8584,2.2945?z=17',
+  'https://yandex.com/maps/?ll=2.2945%2C48.8584&z=17',
+  'https://yandex.com/maps/?pt=2.2945,48.8584&z=17&l=sat',
+])
+  near(s, ...PARIS);
+near('31U DQ 48251 11932', ...PARIS, 0.001);
+near('56H LH 34904 52283', -33.8568, 151.2153, 0.001);
+near('https://maps.google.com/?q=40,-74', 40, -74);
+for (const s of [
+  '12 34',
+  '95, 10',
+  '10, 190',
+  `40°75'10"N 74°0'0"W`,
+  'Paris, Texas',
+  '8.8.8.8',
+  '1,2,3',
+  '555 1234',
+  '2024-05-10',
+  '',
+  null,
+])
+  check(`not a position: “${s}”`, parseCoords(s) === null, parseCoords(s));
+
+const { base, close } = await serve(),
+  br = await browser();
+/* dates west of London */
+{
+  const ctx = await context(br, { timezoneId: 'America/New_York' }),
+    { p } = await open(ctx, base, '#/investigate/graph');
+  const r = await p.evaluate(async () => {
+    const D = await import('./js/core/dom.js'),
+      now = new Date(),
+      iso = n => {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+    return {
+      day: D.day('2026-12-22'),
+      when: D.when('2026-12-22'),
+      none: [D.day(null), D.when(''), D.ago(undefined), D.num(''), D.num(null), D.big(''), D.num(0)],
+      ago: [D.ago(iso(0)), D.ago(iso(-1)), D.ago(iso(-3))],
+      utc:
+        D.utc('2026-12-29 14:05:00') === Date.UTC(2026, 11, 29, 14, 5) &&
+        D.utc('2026-12-29T14:05:00Z') === Date.UTC(2026, 11, 29, 14, 5),
+      zone: D.when('2026-12-22T12:00:00Z', true),
+      zero: D.h('b', 0).textContent,
+      fold: D.fold('São Łódź Øre'),
+      csv: D.csv([['=1+1', '+44 20 7946 0000', '-3.5', '\t=x', 'a"b']]),
+      urls: [
+        'javascript:alert(1)',
+        ' data:text/html,x',
+        'data:image/svg+xml,<svg/>',
+        'data:image/png;base64,AA',
+        'https://a.example/',
+      ].map(D.safeUrl),
+    };
+  });
+  check('a date stays that day in New York', r.day === '22 Dec 2026' && r.when === '22 Dec 2026', r);
+  check('missing dates and numbers are not 1970 or zero', JSON.stringify(r.none) === '["","","","–","–","–","0"]', r.none);
+  check('today, yesterday, days ago', r.ago.join() === 'today,yesterday,3 days ago', r.ago);
+  check('UTC without a zone', r.utc);
+  check('time zone can be shown', /07:00.*(GMT-5|EST)/.test(r.zone), r.zone);
+  check('zero is shown', r.zero === '0');
+  check('names without accents', r.fold === 'sao lodz ore', r.fold);
+  check(
+    'CSV: formulas are defused, numbers are not',
+    r.csv === '\ufeff"\'=1+1","+44 20 7946 0000","-3.5","\'\t=x","a""b"',
+    r.csv,
+  );
+  check('links: only safe kinds', r.urls.map(Boolean).join() === 'false,false,false,true,true', r.urls);
+  await ctx.close();
+}
+/* places, from the bundled list only */
+{
+  const ctx = await context(br),
+    { p, errs } = await open(ctx, base, '#/investigate/graph');
+  const first = await p.evaluate(async () => {
+    const { localPlaces } = await import('./js/core/geo.js'),
+      o = {};
+    for (const q of [
+      'Paris',
+      'Paris, Texas',
+      'Zürich',
+      'São Paulo',
+      'sao paulo',
+      'Berlin, Germany',
+      'Jackson, Mississippi',
+      'Lebanon, Pennsylvania',
+      'Niger',
+      'United States',
+      'Guinea',
+      'London, UK',
+      'Georgia',
+      'USA',
+      'Springfield',
+      'Portland, OR',
+    ]) {
+      const [x] = await localPlaces(q);
+      o[q] = x ? `${x.name}|${x.cc}|${x.sub}|${x.sure}` : '';
+    }
+    return o;
+  });
+  const want = {
+    Paris: 'Paris|FR|France|true',
+    'Paris, Texas': 'Paris|US|Texas, United States|true',
+    Zürich: /^Z(ü|u)rich\|CH/,
+    'São Paulo': /^S.o Paulo\|BR/,
+    'sao paulo': /^S.o Paulo\|BR/,
+    'Berlin, Germany': /^Berlin\|DE/,
+    'Jackson, Mississippi': /^Jackson\|US\|Mississippi/,
+    'Lebanon, Pennsylvania': /^Lebanon\|US\|Pennsylvania/,
+    Niger: /^Niger\|NE\|Country/,
+    'United States': /^United States\|US\|Country/,
+    Guinea: /^Guinea\|GN\|Country/,
+    'London, UK': /^London\|GB/,
+    Georgia: /^Georgia\|GE\|Country/,
+    USA: /^United States\|US\|Country/,
+    Springfield: /\|(false|undefined)$/,
+    'Portland, OR': /^Portland\|US\|Oregon/,
+  };
+  for (const [q, w] of Object.entries(want))
+    check('place: ' + q, w instanceof RegExp ? w.test(first[q]) : first[q] === w, first[q]);
+  /* a window: selecting text and letting go outside keeps it open; a message shows above it */
+  await p.click('button:text-is("Settings")');
+  const box = await p.locator('dialog input[type=password]').first().boundingBox();
+  await p.mouse.move(box.x + 20, box.y + 10);
+  await p.mouse.down();
+  await p.mouse.move(5, 5);
+  await p.mouse.up();
+  check('a window stays open when a selection ends outside it', await p.locator('dialog').isVisible());
+  const onTop = await p.evaluate(async () => {
+    const { toast } = await import('./js/core/dom.js');
+    toast('Hello there');
+    const d = document.querySelector('#toasts div'),
+      b = d.getBoundingClientRect();
+    return (
+      d.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) ||
+      document.querySelector('#toasts').matches(':popover-open')
+    );
+  });
+  check('messages show above an open window', onTop);
+  await p.keyboard.press('Escape');
+  check(
+    'Escape closes the window and focus goes back',
+    (await p.evaluate(() => document.activeElement?.textContent)) === 'Settings',
+  );
+  /* tabs with arrow keys, a menu with arrow keys, a table with Space and sorting */
+  const k = await p.evaluate(async () => {
+    const { tabs, menu, table, h, set } = await import('./js/core/dom.js'),
+      out = {},
+      key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    let picked = '';
+    const box = h('div');
+    document.body.append(box);
+    const t = tabs(
+      [
+        ['a', 'A'],
+        ['b', 'B'],
+        ['c', 'C'],
+      ],
+      'a',
+      x => (picked = x),
+    );
+    set(box, t);
+    t.children[0].focus();
+    key(document.activeElement, 'ArrowRight');
+    key(document.activeElement, 'End');
+    out.tabs = picked + [...t.children].map(b => b.tabIndex).join();
+    let ran = '';
+    menu(10, 10, [{ head: 'Title' }, { t: 'One', run: () => (ran = 'one') }, { t: 'Two', run: () => (ran = 'two') }]);
+    await new Promise(r => setTimeout(r, 20));
+    out.first = document.activeElement.textContent;
+    key(document.activeElement, 'ArrowDown');
+    document.activeElement.click();
+    out.menu = ran + document.querySelectorAll('.menu').length + document.activeElement.textContent;
+    let row = '';
+    const tb = table([{ t: 'N', n: 1, f: r => r.n, sort: r => r.n }], [{ n: 2 }, { n: 10 }, { n: 1 }], {
+      onpick: r => (row += r.n),
+      max: 2,
+    });
+    set(box, tb);
+    key(tb.querySelector('tbody tr'), ' ');
+    tb.querySelector('.sort').click();
+    out.table =
+      row +
+      ':' +
+      [...tb.querySelectorAll('tbody td')].map(x => x.textContent).join() +
+      ':' +
+      tb.querySelector('.fine').textContent;
+    box.remove();
+    return out;
+  });
+  check('tabs move with the arrow keys', k.tabs === 'c-1,-1,0', k.tabs);
+  check('a menu takes focus, moves and gives focus back', k.first === 'One' && k.menu === 'two0C', k);
+  check(
+    'a table: Space opens, headings sort, the rest is one press away',
+    k.table === '2:10,2:Showing 2 of 3. Show more',
+    k.table,
+  );
+  check('no page errors', !errs.length, errs.join(' | '));
+  await ctx.close();
+}
+/* requests: stop, non-data answers, no endless tries, newer copies of the prepared files */
+{
+  let hits = 0;
+  const ctx = await context(br, {
+      answers: {
+        'html.example': '<!doctype html><p>Blocked',
+        'gone.example': () => {
+          hits++;
+          return null;
+        },
+        'slow.example': () => new Promise(r => setTimeout(() => r({ a: 1 }), 3000)),
+        'busy.example': () => ({ status: 503, body: 'x' }),
+      },
+    }),
+    { p } = await open(ctx, base, '#/investigate/graph');
+  const r = await p.evaluate(async () => {
+    const { get } = await import('./js/core/net.js'),
+      say = f => f.then(() => 'ok').catch(e => `${e.name}: ${e.message}`),
+      c = new AbortController();
+    setTimeout(() => c.abort(), 200);
+    const t = Date.now(),
+      out = {
+        html: await say(get('https://html.example/x')),
+        busy: await say(get('https://busy.example/x')),
+        stop: await say(get('https://slow.example/x', { signal: c.signal })),
+      };
+    out.took = Date.now() - t;
+    for (let i = 0; i < 3; i++) out.gone = await say(get('https://gone.example/' + i));
+    return out;
+  });
+  check('a web page instead of data is explained', /something other than data/.test(r.html), r.html);
+  check('a fault at the source is explained', /has a fault/.test(r.busy), r.busy);
+  check('Stop ends a request at once', /AbortError/.test(r.stop) && r.took < 2500, r);
+  check('a source that refuses is not asked twice each time', hits === 4, hits);
+  await ctx.close();
+  let stamp = '2026-12-29T10:00:00.000Z';
+  const s2 = await serve(rel =>
+      rel === 'data/manifest.json'
+        ? JSON.stringify({ c2: { updated: stamp, ok: true } })
+        : rel === 'data/c2.json'
+          ? JSON.stringify({ updated: stamp, data: [stamp] })
+          : undefined,
+    ),
+    { p: q } = await open(await context(br), s2.base, '#/investigate/graph');
+  const read = () => q.evaluate(async () => (await (await import('./js/core/net.js')).snap('c2')).updated);
+  const one = await read();
+  stamp = '2026-12-29T11:00:00.000Z';
+  const two = await read();
+  await q.evaluate(async () => (await import('./js/core/net.js')).recheck());
+  const three = await read();
+  check('a newer copy is picked up without a reload', one === two && three === stamp, [one, two, three]);
+  s2.close();
+}
+await br.close();
+close();
+done();

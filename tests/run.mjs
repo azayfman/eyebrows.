@@ -30,7 +30,9 @@ const one = f =>
       res();
     });
   });
-const lanes = Math.max(1, Math.min(4, os.availableParallelism() - 1));
+// fewer at a time when the computer is already busy, because slow pages would fail for the wrong reason
+const cores = os.availableParallelism(),
+  lanes = Math.max(1, Math.min(4, Math.round(cores - 1 - Math.min(cores - 2, os.loadavg()[0] / 2))));
 await Promise.all(
   Array.from({ length: lanes }, async () => {
     while (queue.length) await one(queue.shift());

@@ -3,7 +3,7 @@ export function h(tag, attrs, ...kids) {
   const el = tag.startsWith('svg:')
     ? document.createElementNS('http://www.w3.org/2000/svg', tag.slice(4))
     : document.createElement(tag);
-  if (attrs && (typeof attrs !== 'object' || attrs.nodeType || Array.isArray(attrs))) {
+  if (attrs != null && (typeof attrs !== 'object' || attrs.nodeType || Array.isArray(attrs))) {
     kids.unshift(attrs);
     attrs = null;
   }
@@ -37,7 +37,8 @@ export function set(el, ...kids) {
 export function safeUrl(u) {
   try {
     const x = new URL(u, location.href);
-    return ['http:', 'https:', 'blob:', 'data:', 'mailto:'].includes(x.protocol) && !/^data:text\/html/i.test(u) ? String(u) : '';
+    if (x.protocol === 'data:') return /^data:image\/(png|jpe?g|gif|webp|avif|bmp)[;,]/i.test(x.href) ? x.href : '';
+    return ['http:', 'https:', 'blob:', 'mailto:'].includes(x.protocol) ? String(u) : '';
   } catch {
     return '';
   }
@@ -47,6 +48,8 @@ export const btn = (label, onclick, cls = '', a = {}) =>
   h('button', { type: 'button', class: 'btn ' + cls, onclick, ...a }, label);
 export const $ = (s, r = document) => r.querySelector(s);
 
+let ids = 0;
+export const nextId = () => 'e' + ++ids;
 export function panel(title, body, { actions = [], cls = '', id, shut = false, hide = true } = {}) {
   const key = id && 'hb.shut.' + id;
   try {
@@ -54,7 +57,7 @@ export function panel(title, body, { actions = [], cls = '', id, shut = false, h
   } catch {
     /* storage blocked */
   }
-  const b = h('div', { class: 'body' }, body),
+  const b = h('div', { class: 'body', id: nextId() }, body),
     t = h('span', title);
   const p = h('section', { class: 'panel ' + cls + (shut ? ' shut' : '') });
   const tog =
@@ -65,6 +68,7 @@ export function panel(title, body, { actions = [], cls = '', id, shut = false, h
         const s = p.classList.toggle('shut');
         tog.textContent = s ? 'Show' : 'Hide';
         tog.setAttribute('aria-expanded', !s);
+        tog.setAttribute('aria-label', `${s ? 'Show' : 'Hide'} ${t.textContent}`);
         try {
           if (key) localStorage[key] = s ? '1' : '0';
         } catch {
@@ -72,7 +76,7 @@ export function panel(title, body, { actions = [], cls = '', id, shut = false, h
         }
       },
       'sm ghost',
-      { 'aria-expanded': !shut },
+      { 'aria-expanded': !shut, 'aria-controls': b.id, 'aria-label': `${shut ? 'Show' : 'Hide'} ${title.textContent ?? title}` },
     );
   p.append(h('header', h('h2', t), actions, tog), b);
   p.body = b;
@@ -82,7 +86,8 @@ export function panel(title, body, { actions = [], cls = '', id, shut = false, h
   };
   return p;
 }
-export function tabs(list, cur, pick, a = {}) {
+/** A row of tabs. list: [id, label]. Arrow keys, Home and End move between them. of: the element the tabs change, if there is one. */
+export function tabs(list, cur, pick, { of, ...a } = {}) {
   const el = h('div', { class: 'tabs', role: 'tablist', ...a });
   const bs = list.map(([id, label]) =>
     h(
@@ -90,7 +95,6 @@ export function tabs(list, cur, pick, a = {}) {
       {
         type: 'button',
         role: 'tab',
-        'aria-selected': id === cur,
         onclick: () => {
           el.pick(id);
           pick(id);
@@ -99,8 +103,28 @@ export function tabs(list, cur, pick, a = {}) {
       label,
     ),
   );
-  el.pick = id => bs.forEach((b, i) => b.setAttribute('aria-selected', list[i][0] === id));
+  el.pick = id =>
+    bs.forEach((b, i) => {
+      const on = list[i][0] === id;
+      b.setAttribute('aria-selected', on);
+      b.tabIndex = on ? 0 : -1;
+    });
+  el.addEventListener('keydown', e => {
+    const i = bs.indexOf(e.target),
+      to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: bs.length - 1 }[e.key];
+    if (i < 0 || to == null) return;
+    e.preventDefault();
+    const b = bs[(to + bs.length) % bs.length];
+    b.click();
+    b.focus();
+  });
+  if (of) {
+    of.id ||= nextId();
+    bs.forEach(b => b.setAttribute('aria-controls', of.id));
+  }
   el.append(...bs);
+  el.pick(cur);
+  if (!bs.some(b => b.tabIndex === 0) && bs[0]) bs[0].tabIndex = 0;
   return el;
 }
 export const facts = rows =>
@@ -109,47 +133,95 @@ export const facts = rows =>
     { class: 'facts' },
     rows.filter(r => r && r[1] != null && r[1] !== '').map(([k, v]) => [h('dt', k), h('dd', v)]),
   );
-export function table(cols, rows, { onpick, max = 400 } = {}) {
-  const t = h(
-    'table',
-    { class: 'tbl' },
+/**
+ * cols: { t: heading, f: row => cell, n: number column, sort: row => value } (sort makes the heading a button).
+ * Rows past max stay behind a button, so nothing is left out without a word.
+ */
+export function table(cols, rows, { onpick, max = 400, label } = {}) {
+  let shown = max,
+    by = null,
+    up = false;
+  const list = () => {
+    if (!by) return rows;
+    const v = r => by.sort(r) ?? '';
+    return [...rows].sort((a, b) => {
+      const x = v(a),
+        y = v(b),
+        d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true });
+      return up ? d : -d;
+    });
+  };
+  const line = (r, i) =>
     h(
-      'thead',
-      h(
-        'tr',
-        cols.map(c => h('th', { class: c.n ? 'n' : null, scope: 'col' }, c.t)),
-      ),
-    ),
-    h(
-      'tbody',
-      rows.slice(0, max).map((r, i) =>
-        h(
-          'tr',
-          onpick
-            ? {
-                tabindex: 0,
-                onclick: () => onpick(r, i),
-                onkeydown: e => {
-                  if (e.key === 'Enter') onpick(r, i);
-                },
+      'tr',
+      onpick
+        ? {
+            tabindex: 0,
+            class: 'pick',
+            onclick: () => onpick(r, i),
+            onkeydown: e => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                onpick(r, i);
               }
-            : null,
-          cols.map(c => {
-            const v = c.f(r, i),
-              t = h('td', { class: c.n ? 'n' : null }, v);
-            if (/\S{26}/.test(t.textContent)) t.classList.add('long');
-            return t;
-          }),
-        ),
-      ),
+            },
+          }
+        : null,
+      cols.map(c => {
+        const td = h('td', { class: c.n ? 'n' : null }, c.f(r, i));
+        if (/\S{26}/.test(td.textContent)) td.classList.add('long');
+        return td;
+      }),
+    );
+  const head = cols.map(c =>
+    h(
+      'th',
+      { class: c.n ? 'n' : null, scope: 'col' },
+      c.sort
+        ? h(
+            'button',
+            {
+              type: 'button',
+              class: 'sort',
+              onclick: () => {
+                up = by === c ? !up : !c.n;
+                by = c;
+                head.forEach((x, i) =>
+                  cols[i] === c ? x.setAttribute('aria-sort', up ? 'ascending' : 'descending') : x.removeAttribute('aria-sort'),
+                );
+                draw();
+              },
+            },
+            c.t,
+          )
+        : c.t,
     ),
   );
-  return h(
-    'div',
-    { class: 'wrap' },
-    t,
-    rows.length > max && h('p', { class: 'fine' }, `Showing the first ${max} of ${num(rows.length)}.`),
-  );
+  const body = h('tbody'),
+    more = h('div'),
+    draw = () => {
+      const l = list();
+      set(body, l.slice(0, shown).map(line));
+      set(
+        more,
+        l.length > shown &&
+          h(
+            'p',
+            { class: 'fine' },
+            `Showing ${num(shown)} of ${num(l.length)}. `,
+            btn(
+              'Show more',
+              () => {
+                shown += Math.max(200, max);
+                draw();
+              },
+              'sm',
+            ),
+          ),
+      );
+    };
+  draw();
+  return h('div', { class: 'wrap' }, h('table', { class: 'tbl', 'aria-label': label }, h('thead', h('tr', head)), body), more);
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);
 /** A short message. kind 'bad' stays longer and is announced at once. It is shown above any open window. */
@@ -193,52 +265,84 @@ export function modal(title, ...body) {
       body,
     ),
   );
-  d.addEventListener('close', () => d.remove());
+  const from = document.activeElement;
+  d.addEventListener('close', () => {
+    d.remove();
+    if (from?.isConnected) from.focus?.();
+  });
+  // only a press that both starts and ends outside closes it, so selecting text and letting go outside does not
+  let down = false;
+  d.addEventListener('pointerdown', e => {
+    down = e.target === d;
+  });
   d.addEventListener('click', e => {
-    if (e.target === d) d.close();
+    if (e.target === d && down) d.close();
   });
   document.body.append(d);
   d.showModal();
   return d;
 }
+/** A small menu at a point. Arrow keys move, Escape closes, and focus goes back to where it was. */
 export function menu(x, y, items) {
-  document.querySelectorAll('.menu').forEach(m => m.remove());
-  const m = h(
-    'div',
-    { class: 'menu', role: 'menu' },
-    items.filter(Boolean).map(i =>
-      i.head
-        ? h('div', { class: 'mh' }, i.head)
-        : h(
-            'button',
-            {
-              type: 'button',
-              role: 'menuitem',
-              onclick: () => {
-                m.remove();
-                i.run();
+  document.querySelectorAll('.menu').forEach(m => m.shut?.() ?? m.remove());
+  const from = document.activeElement,
+    m = h(
+      'div',
+      { class: 'menu', role: 'menu' },
+      items.filter(Boolean).map(i =>
+        i.head
+          ? h('div', { class: 'mh', role: 'presentation' }, i.head)
+          : h(
+              'button',
+              {
+                type: 'button',
+                role: 'menuitem',
+                tabindex: -1,
+                onclick: () => {
+                  m.shut();
+                  i.run();
+                },
               },
-            },
-            i.t,
-            i.s && h('small', i.s),
-          ),
+              i.t,
+              i.s && h('small', i.s),
+            ),
+      ),
     ),
-  );
-  document.body.append(m);
+    bs = [...m.querySelectorAll('button')];
+  const off = e => {
+    if (e.type === 'pointerdown') {
+      if (!m.contains(e.target)) m.shut(false);
+      return;
+    }
+    const i = bs.indexOf(document.activeElement),
+      to = { ArrowDown: i + 1, ArrowUp: i < 0 ? bs.length - 1 : i - 1, Home: 0, End: bs.length - 1 }[e.key];
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      m.shut();
+    } else if (to != null && bs.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      bs[(to + bs.length) % bs.length].focus();
+    }
+  };
+  m.shut = (back = true) => {
+    m.remove();
+    removeEventListener('pointerdown', off, true);
+    removeEventListener('keydown', off, true);
+    if (back && from?.isConnected) from.focus?.({ preventScroll: true });
+  };
+  (document.querySelector('dialog[open]') || document.body).append(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
   m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
-  const off = e => {
-    if (e.type === 'keydown' ? e.key === 'Escape' : !m.contains(e.target)) {
-      m.remove();
-      removeEventListener('pointerdown', off, true);
-      removeEventListener('keydown', off, true);
-    }
-  };
+  bs[0]?.focus({ preventScroll: true });
   setTimeout(() => {
+    if (!m.isConnected) return;
     addEventListener('pointerdown', off, true);
     addEventListener('keydown', off, true);
   });
+  return m;
 }
 export function download(name, data, type = 'application/json') {
   const u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
@@ -255,12 +359,51 @@ export const pickFile = (accept, multiple) =>
     i.click();
   });
 
-export const num = n => (n == null || isNaN(n) ? '–' : Number(n).toLocaleString('en-US'));
-export const big = n =>
-  n == null || isNaN(n) ? '–' : Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
-export const usd = n => (n == null ? '–' : '$' + big(n));
+/** Rows as CSV text. A cell that a spreadsheet would run as a formula gets an apostrophe in front; plain numbers and +phone numbers do not. */
+export const csv = rows =>
+  '\ufeff' +
+  rows
+    .map(r =>
+      r
+        .map(c => {
+          let t = c == null ? '' : String(c);
+          if (/^[\t\r\n ]*[=+\-@]/.test(t) && !/^[+-]?[\d\s().,-]+$/.test(t)) t = "'" + t;
+          return `"${t.replace(/"/g, '""')}"`;
+        })
+        .join(','),
+    )
+    .join('\r\n');
+
+const none = n => n == null || n === '' || isNaN(n);
+export const num = n => (none(n) ? '–' : Number(n).toLocaleString('en-US'));
+export const big = n => (none(n) ? '–' : Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n));
+export const usd = n => (none(n) ? '–' : n < 0 ? '-$' + big(-n) : '$' + big(n));
+/* "2026-12-22" is that day everywhere: it must not turn into the evening before for people west of London. */
+const DATE_ONLY = /^\d{4}-\d\d-\d\d$/;
+export const toDate = t => {
+  if (t == null || t === '') return new Date(NaN);
+  if (typeof t === 'string' && DATE_ONLY.test(t.trim())) {
+    const [y, m, d] = t.trim().split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  return new Date(t);
+};
+/** For sources that write UTC without saying so: "2026-12-29 14:05:00", "2026-12-29T14:05". Returns milliseconds. */
+export const utc = t => {
+  const s = String(t ?? '')
+    .trim()
+    .replace(' ', 'T');
+  return Date.parse(/T[\d:.]+$/.test(s) ? s + 'Z' : s);
+};
 export function ago(t) {
-  const s = (Date.now() - new Date(t)) / 1e3;
+  const d = toDate(t);
+  let s = (Date.now() - d) / 1e3;
+  if (typeof t === 'string' && DATE_ONLY.test(t.trim()) && !isNaN(d)) {
+    // whole days, counted by the calendar
+    const n = Math.round((new Date().setHours(0, 0, 0, 0) - d) / 864e5);
+    if (Math.abs(n) < 2) return n === 0 ? 'today' : n > 0 ? 'yesterday' : 'tomorrow';
+    s = n * 86400;
+  }
   if (isNaN(s)) return '';
   const a = Math.abs(s),
     f = s < 0 ? x => 'in ' + x : x => x + ' ago';
@@ -274,18 +417,60 @@ export function ago(t) {
         ? f(Math.round(a / 3600) + ' h')
         : a < 5184000
           ? f(Math.round(a / 86400) + ' days')
-          : f(Math.round(a / 2629800) + ' months');
+          : a < 63115200
+            ? f(Math.round(a / 2629800) + ' months')
+            : f(Math.round(a / 31557600) + ' years');
 }
 export const day = t => {
-  const d = new Date(t);
+  const d = toDate(t);
   return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
-export const when = t => {
-  const d = new Date(t);
-  return isNaN(d)
-    ? ''
-    : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** Date and time on the viewer's own clock. zone: true adds which clock that is ("GMT-5"); a zone name shows another place's clock. */
+export const when = (t, zone) => {
+  const d = toDate(t);
+  if (isNaN(d)) return '';
+  if (typeof t === 'string' && DATE_ONLY.test(t.trim())) return day(t);
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(zone && { timeZoneName: 'short' }),
+    ...(typeof zone === 'string' && { timeZone: zone }),
+  });
 };
+/** Name of the viewer's own clock, for headings: "your time, GMT-5". */
+export const zoneName = (t = Date.now()) =>
+  new Intl.DateTimeFormat('en-GB', { timeZoneName: 'short' }).formatToParts(t).find(p => p.type === 'timeZoneName')?.value || '';
+/** Runs f every ms while el is on screen and the page is in front. Catches up at once when it comes back. Returns a stop function. */
+export function whileShown(el, ms, f) {
+  let last = Date.now();
+  const go = () => {
+      if (document.hidden || !el.isConnected || Date.now() - last < ms) return;
+      last = Date.now();
+      f();
+    },
+    t = setInterval(go, Math.min(ms, 5000));
+  document.addEventListener('visibilitychange', go);
+  return () => {
+    clearInterval(t);
+    document.removeEventListener('visibilitychange', go);
+  };
+}
+/** Lower case without accents, for comparing names. */
+export const fold = s =>
+  String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .replace(/ø/g, 'o')
+    .replace(/ł/g, 'l')
+    .replace(/[đð]/g, 'd')
+    .replace(/æ/g, 'ae')
+    .replace(/ı/g, 'i')
+    .trim();
 export const debounce = (f, ms) => {
   let t;
   return (...a) => {

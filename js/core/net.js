@@ -9,11 +9,31 @@ function mark(src, o) {
   health.set(src, { ...health.get(src), ...o, at: Date.now() });
   dispatchEvent(new CustomEvent('hb:health', { detail: src }));
 }
-/** opts: as json|text|buffer, ttl ms, timeout ms, src (name for the Sources table), via 'relay' for sources without CORS, plus fetch options */
+/* At most a few requests at a time to each host, so that "Run all" does not flood anyone. */
+const lanes = new Map(),
+  refused = new Set();
+async function turn(host, stop) {
+  let l = lanes.get(host);
+  if (!l) lanes.set(host, (l = { busy: 0, wait: [] }));
+  if (l.busy >= 6) await new Promise(ok => l.wait.push(ok));
+  l.busy++;
+  const free = () => {
+    l.busy--;
+    l.wait.shift()?.();
+  };
+  if (stop?.aborted) {
+    free();
+    throw new DOMException('Stopped', 'AbortError');
+  }
+  return free;
+}
+/** opts: signal (stops it), as json|text|buffer, ttl ms, timeout ms, src (name for the Sources table), via 'relay' for sources without CORS, plus fetch options */
 export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via, ...init } = {}) {
   const key = (init.method || 'GET') + url + (init.body || ''),
-    hit = mem.get(key);
+    hit = mem.get(key),
+    stop = init.signal;
   if (hit && Date.now() - hit.t < ttl) return hit.p;
+  if (mem.size > 300) for (const [k, v] of mem) if (Date.now() - v.t > 36e5 || mem.size > 600) mem.delete(k);
   const t = Date.now();
   const p = (async () => {
     let u = url;
@@ -22,13 +42,40 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
       u = relay() + '/?url=' + encodeURIComponent(url);
     }
     let r;
-    const go = () => fetch(u, { ...init, signal: AbortSignal.timeout(timeout) });
+    const go = async () => {
+      const late = AbortSignal.timeout(timeout),
+        free = await turn(new URL(u, location.href).host, stop);
+      try {
+        return await fetch(u, { ...init, signal: stop && AbortSignal.any ? AbortSignal.any([stop, late]) : late });
+      } finally {
+        free();
+      }
+    };
+    const t0 = Date.now();
     try {
       r = await go();
     } catch (e) {
-      if (e.name !== 'TimeoutError' && (init.method || 'GET') === 'GET')
+      if (stop?.aborted) throw new DOMException('Stopped', 'AbortError');
+      // one more try, only after a connection that broke: a site that refuses web pages fails at once, every time
+      if (
+        e.name !== 'TimeoutError' &&
+        (init.method || 'GET') === 'GET' &&
+        navigator.onLine !== false &&
+        !refused.has(new URL(u, location.href).host)
+      ) {
         r = await new Promise(ok => setTimeout(ok, 1200)).then(go).catch(() => null);
-      if (!r) throw new Error(e.name === 'TimeoutError' ? 'No answer in time' : 'Could not be reached', { cause: e });
+        if (!r && Date.now() - t0 < 4000) refused.add(new URL(u, location.href).host);
+      }
+      if (stop?.aborted) throw new DOMException('Stopped', 'AbortError');
+      if (!r)
+        throw new Error(
+          navigator.onLine === false
+            ? 'You are offline'
+            : e.name === 'TimeoutError'
+              ? 'No answer in time'
+              : 'Could not be reached',
+          { cause: e },
+        );
     }
     if (!r.ok) {
       const e = new Error(
@@ -45,7 +92,15 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
       e.status = r.status;
       throw e;
     }
-    return as === 'text' ? r.text() : as === 'buffer' ? r.arrayBuffer() : r.json();
+    if (via === 'relay' && r.headers.get('x-relay-note')) throw new Error(r.headers.get('x-relay-note'));
+    if (as === 'text') return r.text();
+    if (as === 'buffer') return r.arrayBuffer();
+    try {
+      return await r.json();
+    } catch (e) {
+      if (stop?.aborted) throw new DOMException('Stopped', 'AbortError');
+      throw new Error('The source sent something other than data', { cause: e });
+    }
   })();
   if (ttl) mem.set(key, { t, p });
   try {
@@ -54,6 +109,7 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
     return v;
   } catch (e) {
     mem.delete(key);
+    if (e.name === 'AbortError') throw e; // the person pressed Stop: that says nothing about the source
     mark(src, { ok: e.status === 404 ? true : false, ms: Date.now() - t, error: e.message });
     throw e;
   }

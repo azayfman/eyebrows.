@@ -32,6 +32,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
     y1 = Math.max(...ys);
   if (Math.min(...ys) > y1 * 0.6 && y0 === 0) y0 = Math.min(...ys) * 0.96;
   if (y1 === y0) y1 = y0 + 1;
+  const cut = y0 > 0; // the lines sit high above zero, so the axis starts further up and says so
   const X = v => L + ((v - x0) / (x1 - x0 || 1)) * (W - L - R),
     Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
   const s = (t, a, ...k) => h('svg:' + t, a, ...k),
@@ -78,6 +79,12 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
         tf(x0 + (x1 - x0) * f),
       ),
     ),
+    // a reading with nothing on either side would draw no line at all
+    series.map(q =>
+      q.points
+        .filter((p, i, l) => p[1] != null && l[i - 1]?.[1] == null && l[i + 1]?.[1] == null)
+        .map(p => s('circle', { cx: X(p[0]), cy: Y(p[1]), r: 3, fill: q.color })),
+    ),
     series.map(q =>
       s('path', { d: path(q.points), fill: 'none', stroke: q.color, 'stroke-width': 2, 'stroke-linejoin': 'round' }),
     ),
@@ -95,6 +102,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
         series.map(q => h('span', h('i', { style: { background: q.color } }), q.name)),
       ),
     svg,
+    cut && h('p', { class: 'fine' }, `The scale starts at ${fmt(y0)}, not zero.`),
     tip,
   );
   const move = e => {
@@ -140,7 +148,13 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
               { t: time ? 'Time' : 'X', f: r => (time ? when(r[0]) : r[0]) },
               ...series.map((q, i) => ({ t: q.name, n: 1, f: r => fmt(r[i + 1]) })),
             ],
-            series[0].points.map((p, i) => [p[0], ...series.map(q => q.points[i]?.[1])]).reverse(),
+            // matched by time, as the lines may not have readings at the same moments
+            (() => {
+              const by = series.map(q => new Map(q.points));
+              return [...new Set(series.flatMap(q => q.points.map(p => p[0])))]
+                .sort((a, b) => b - a)
+                .map(x => [x, ...by.map(m => m.get(x))]);
+            })(),
           ),
         );
       tw.hidden = !tw.hidden;
@@ -152,6 +166,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
 }
 // Horizontal bars, always labelled with their value.
 export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12 } = {}) {
+  const rest = rows.length - max;
   const top = Math.max(...rows.map(r => r[1]), 0) || 1;
   if (!rows.length) return h('p', { class: 'note' }, 'Nothing to show.');
   return h(
@@ -171,6 +186,7 @@ export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12 } 
       ),
       h('span', { class: 'v' }, fmt(r[1])),
     ]),
+    rest > 0 && h('p', { class: 'fine', style: { gridColumn: '1 / -1' } }, `and ${num(rest)} more`),
   );
 }
 export const tiles = list =>

@@ -1,4 +1,5 @@
 data/cells/
+data/cells.new/
 node_modules
 .DS_Store
 .claude/

@@ -3,30 +3,124 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 * * * *'
+    # Two chances an hour, because GitHub skips many scheduled runs. When the first one ran, the second finds
+    # nothing due and stops within a minute, without publishing.
+    - cron: '17,47 * * * *'
   workflow_dispatch:
-permissions:
-  contents: read
+    inputs:
+      refresh:
+        description: 'Sources to fetch now, for example "fires, news", or "all". Leave empty for those that are due.'
+        type: string
+        default: ''
+# Every job asks for just what it needs
+permissions: {}
 concurrency:
   group: pages
   cancel-in-progress: false
+# Actions are pinned to an exact commit, so that a moved tag cannot change what runs here
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # The same code needs testing only once. A note in the cache says that this commit passed, so hourly runs stop here;
+      # a commit that failed is tested again and still not published.
+      - id: passed
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tested
+          key: tested-${{ github.sha }}
+          lookup-only: true
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # The test browser is downloaded once for each version in package-lock.json
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.passed.outputs.cache-hit != 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.passed.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      # Untidy code is worth a mark on the run, not a stop
+      - if: steps.passed.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: npm run lint
+      - if: steps.passed.outputs.cache-hit != 'true'
+        run: npm test
+      - if: steps.passed.outputs.cache-hit != 'true'
+        run: echo "$GITHUB_SHA" > tested
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tested
+          key: tested-${{ github.sha }}
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.data.outputs.changed != 'no' || github.event_name != 'schedule' }}
+      alarm: ${{ steps.data.outputs.alarm }}
+      checked: ${{ steps.data.outputs.changed != '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # Earlier copies, so that only sources that are due get fetched again
-      - uses: actions/cache@v6
+      # Copies from earlier runs, so that only sources that are due get fetched again. They are kept beside data/, not over it:
+      # the script takes over the newer ones, and a file corrected in the repository goes live at once.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: data
-          key: data-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: data-
-      # A source that fails keeps its older copy, and the site is published anyway
-      - run: node scripts/build-data.mjs
+          path: stored
+          key: stored-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: stored-
+      # The cell-tower tiles are large and change once a month, so they have a cache of their own
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/cells
+          key: cells-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: cells-
+      # A source that fails keeps its older copy, and the site is published anyway. The script stops itself after 25 minutes;
+      # should it hang, this step ends after 35 and what was ready by then is published.
+      - id: data
+        timeout-minutes: 35
+        continue-on-error: true
+        env:
+          REFRESH: ${{ inputs.refresh }}
+        run: |
+          LAST_COMMIT=$(git log -1 --format=%cI) node scripts/build-data.mjs --stored=stored --limit=25 --fresh="$REFRESH"
+      # Kept before anything else can go wrong, so that nothing is fetched twice
+      - if: steps.data.outputs.changed != 'no'
+        run: |
+          rm -f data/*.new
+          rm -rf data/cells.new
+          mkdir -p stored
+          cp data/*.json stored/
+      - if: steps.data.outputs.changed != 'no'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: stored
+          key: stored-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.data.outputs.cells == 'new'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/cells
+          key: cells-${{ github.run_id }}-${{ github.run_attempt }}
       - run: |
           mkdir _site
           cp -r index.html sw.js app.webmanifest assets css js vendor data _site/
@@ -35,13 +129,17 @@ jobs:
           build=$(find index.html sw.js app.webmanifest assets css js vendor -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
           sed -i "s/__BUILD__/$build/" _site/sw.js
           grep -q "$build" _site/sw.js
+      # Only the script above needs this one
+      - run: rm _site/vendor/hyparquet.js
       # The name holds the attempt, because a second attempt would otherwise find two uploads and stop
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           name: site-${{ github.run_attempt }}
           retention-days: 3
+  # Only code that passed the tests is published
   deploy:
-    needs: build
+    needs: [test, build]
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -53,7 +151,7 @@ jobs:
     steps:
       - id: first
         continue-on-error: true
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: site-${{ github.run_attempt }}
       # GitHub sometimes cannot see an upload for a moment after it finished
@@ -61,6 +159,36 @@ jobs:
         run: sleep 45
       - id: again
         if: steps.first.outcome == 'failure'
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: site-${{ github.run_attempt }}
+  # Comes after publishing. A source that has been failing for long (three times its interval, at least a day) opens an issue,
+  # which GitHub mails to the owner once; it closes itself when everything works again.
+  alert:
+    needs: [build, deploy]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # Normally one bad source does not stop the script. When the script itself broke, the run turns red, after publishing.
+      - if: needs.build.outputs.checked != 'true'
+        run: |
+          echo "::error::The data script did not finish. The site was published with the copies it had."
+          exit 1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Some sources have stopped refreshing
+          BODY: ${{ needs.build.outputs.alarm }}
+        run: |
+          open=$(gh issue list --state open --app github-actions --limit 100 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$BODY" ] && [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body "$BODY"
+          elif [ -n "$BODY" ]; then
+            old=$(gh issue view "$open" --json body --jq .body)
+            if [ "$old" != "$BODY" ]; then gh issue edit "$open" --body "$BODY"; fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Every source works again."
+          fi

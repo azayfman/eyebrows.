@@ -1,0 +1,676 @@
+// What each data job makes of its source's answer. The answers are small made-up ones in the real shape; nothing is downloaded.
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { jobs } from '../scripts/build-data.mjs';
+import { eventRows, kindOf } from '../scripts/events.mjs';
+import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
+import { csvObjects, pace } from '../scripts/helpers.mjs';
+import { newsItems, newsList } from '../scripts/news.mjs';
+import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
+import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
+import { townFinder } from '../scripts/towns.mjs';
+import { checks } from './lib.mjs';
+const { check, done } = checks('data jobs');
+pace.factor = 0; // no waiting between tries
+const same = (what, got, want) => check(what, JSON.stringify(got) === JSON.stringify(want), got);
+
+/** Answers questions about OpenStreetMap the way QLever does. things: [[a word of the question, [{ id, lat, lon, timestamp, tags }]], ...] */
+const qlever = things => [
+  'qlever.dev',
+  (u, o) => {
+    const found = things.find(([word]) => o.body.includes(word))?.[1] || [],
+      iri = x => `<https://www.openstreetmap.org/node/${x.id}>`,
+      text = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+    if (o.body.includes('SELECT DISTINCT ?s (geof:centroid'))
+      return '?s\t?c\n' + found.map(x => `${iri(x)}\tPOINT(${x.lon} ${x.lat})\n`).join('');
+    const rows = found.flatMap(x => [
+      ...Object.entries(x.tags).map(([k, v]) => `${iri(x)}\t<https://www.openstreetmap.org/wiki/Key:${k}>\t${text(v)}\n`),
+      ...(x.timestamp ? [`${iri(x)}\t<https://www.openstreetmap.org/meta/timestamp>\t${x.timestamp}\n`] : []),
+    ]);
+    return '?s\t?k\t?v\n' + rows.join('');
+  },
+];
+/* A job run against made-up answers: answers is [[part of the address, body or function], ...] */
+const realFetch = globalThis.fetch;
+async function run(id, answers, { prev = null, out } = {}) {
+  const extra = {},
+    asked = [],
+    warn = console.warn;
+  console.warn = () => {};
+  globalThis.fetch = async (url, o = {}) => {
+    const u = String(url) + (o.body ? ' ' + o.body : '');
+    asked.push(u);
+    const hit = answers.find(([k]) => u.includes(k));
+    const body = typeof hit?.[1] === 'function' ? hit[1](u, o) : hit?.[1];
+    if (body === undefined) return new Response('', { status: 404 });
+    return new Response(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body));
+  };
+  try {
+    return { data: await jobs[id].run({ prev, extra, out }), extra, asked };
+  } catch (e) {
+    return { error: e.message, extra, asked };
+  } finally {
+    globalThis.fetch = realFetch;
+    console.warn = warn;
+  }
+}
+const now = Date.parse('2026-06-15T12:00:00Z'),
+  hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
+
+/* fires */
+{
+  const head =
+      'latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n',
+    line = (la, lo, day, time, sure, mw) => `${la},${lo},300,0.4,0.4,${day},${time},1,${sure},2.0NRT,280,${mw},D\n`,
+    spots = hotSpots(
+      head +
+        line(10.001, 20.001, '2026-06-15', '1100', 'nominal', 5) +
+        line(10.002, 20.002, '2026-06-15', '1100', 'high', 7.5) +
+        line(10.001, 20.001, '2026-06-14', '1159', 'high', 90) + // 24 hours and a minute old
+        line(30, 40, '2026-06-15', '0030', 'low', 50) +
+        line('', '', '2026-06-15', '0030', 'high', 50),
+      'NOAA-20',
+      now,
+    );
+  check('fires: only the last 24 hours, no uncertain ones, no blank places', spots.length === 2, spots);
+  same(
+    'fires: neighbours are one point',
+    mergeSpots([...spots, ...spots.map(s => ({ ...s, satellite: 'NOAA-21', at: '2026-06-15T11:50Z', mw: 1 }))]),
+    [[10.002, 20.002, 13, 95, '2026-06-15T11:50Z', 'NOAA-21', 'high', 4]],
+  );
+  const day = hoursAgo(1).slice(0, 10),
+    time = hoursAgo(1).slice(11, 16).replace(':', ''),
+    some = head + line(1, 2, day, time, 'high', 5),
+    f = await run('fires', [
+      ['suomi', head],
+      ['noaa-20', some],
+    ]);
+  check(
+    'fires: a satellite that delivered nothing is named',
+    f.extra.note?.includes('Suomi NPP delivered nothing') && f.extra.late?.join() === 'NOAA-21' && f.data.length === 1,
+    f,
+  );
+}
+
+/* events in the news */
+{
+  const u = s => 'https://example.com/news/' + s;
+  check('events: a house fire is not armed fighting', kindOf(19, u('house-fire-kills-two-in-ohio')) === null);
+  check('events: a car crash is not violence', kindOf(18, u('two-killed-in-crash-on-highway')) === null);
+  check('events: a murder is not a war', kindOf(19, u('police-charge-suspect-with-murder-after-shooting')) === 18);
+  check('events: shelling is armed fighting', kindOf(19, u('russian-missiles-hit-power-plant-in-kharkiv')) === 19);
+  check(
+    'events: a protest',
+    kindOf(14, u('thousands-protest-against-new-law')) === 14 && kindOf(14, u('mayor-opens-new-school-building')) === null,
+  );
+  check(
+    'events: opinion and sport are left out',
+    kindOf(19, 'https://example.com/opinion/the-war-in-ukraine-must-end') === null &&
+      kindOf(19, u('football-coach-under-fire-after-war-of-words')) === null,
+  );
+  const line = (root, url, mentions, place = 'Kharkiv, Kharkiv, Ukraine', type = '4', main = '1') => {
+    const c = Array(61).fill('');
+    Object.assign(c, {
+      6: 'MINIST',
+      16: 'X',
+      25: main,
+      28: root,
+      31: mentions,
+      51: type,
+      52: place,
+      56: '49.99',
+      57: '36.23',
+      59: '20260615110000',
+      60: url,
+    });
+    return c.join('\t');
+  };
+  const rows = eventRows([
+    line('19', u('missiles-hit-homes-in-kharkiv-overnight'), 3),
+    line('19', u('drone-attack-on-kharkiv-kills-three'), 9),
+    line('19', u('missiles-hit-homes-in-odesa-overnight'), 9), // the address names another place
+    line('14', u('workers-protest-over-unpaid-wages'), 2, 'Ukraine', '1'), // a whole country is no place
+  ]);
+  check(
+    'events: one point for each kind and place, the most mentioned story',
+    rows.length === 1 && rows[0][6].includes('drone') && rows[0][9] === 1,
+    rows,
+  );
+  same('events: names of people are words', rows[0].slice(7, 9), ['Minister', '']);
+}
+
+/* power plants */
+{
+  same(
+    'plants: sizes in every spelling',
+    ['1,200 MW', '1 200 MW', '1.2 GW', '1200 MWe', '100.5 MW', '350000 kW', 'yes', ''].map(megawatts),
+    [1200, 1200, 1200, 1200, 100.5, 350, null, null],
+  );
+  const osm = (name, lat, lon, mw, more) =>
+    fromOSM({
+      type: 'way',
+      center: { lat, lon },
+      tags: { name, 'plant:output:electricity': mw, 'plant:source': 'nuclear', ...more },
+    });
+  check(
+    'plants: small ones and those without a size are left out',
+    !osm('a', 1, 1, '99 MW') && !osm('a', 1, 1, 'yes') && !osm('a', undefined, 1, '200 MW'),
+  );
+  check(
+    'plants: a name in Latin letters is preferred',
+    osm('ЗАЭС', 1, 1, '200 MW', { 'name:en': 'Zaporizhzhia' }).name === 'Zaporizhzhia' &&
+      osm('Olkiluoto', 1, 1, '200 MW', { 'name:en': 'X' }).name === 'Olkiluoto',
+  );
+  const wri = (name, la, lo) =>
+      fromWRI({
+        name,
+        latitude: la,
+        longitude: lo,
+        capacity_mw: '1000',
+        primary_fuel: 'Nuclear',
+        owner: 'SociÃ©tÃ© A\\',
+        country: 'USA',
+      }),
+    m = mergePlants(
+      [osm('Now', 10, 10, '500 MW')],
+      [{ la: 41.27, lo: -73.95 }],
+      [wri('Same as now', 10.03, 10.01), wri('Indian Point', 41.27, -73.951), wri('Only old', 50, 5)],
+      () => 'FRA',
+    );
+  same(
+    'plants: closed ones are gone, those only in the old list carry its year',
+    m.rows.map(x => [x[0], x[7]]),
+    [
+      ['Now', undefined],
+      ['Only old', 2021],
+    ],
+  );
+  same(
+    'plants: kinds of fuel have one name each',
+    ['coal;gas', 'waste_heat', 'Petcoke', 'natural gas', '', 'нефть'].map(fuelName),
+    ['Coal', 'Waste heat', 'Petroleum coke', 'Gas', 'Not recorded', 'Other'],
+  );
+  check('plants: kilowatts called megawatts are left out', !osm('a', 1, 1, '29961 MW', { 'plant:source': 'solar' }));
+  check('plants: owners are readable', m.rows[1][6] === 'Société A', m.rows[1]);
+  const at = countryFinder([
+    {
+      a3: 'AAA',
+      t: 'Polygon',
+      g: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+          [0, 10],
+          [0, 0],
+        ],
+        [
+          [4, 4],
+          [6, 4],
+          [6, 6],
+          [4, 6],
+          [4, 4],
+        ],
+      ],
+    },
+    {
+      a3: 'BBB',
+      t: 'MultiPolygon',
+      g: [
+        [
+          [
+            [4, 4],
+            [6, 4],
+            [6, 6],
+            [4, 6],
+            [4, 4],
+          ],
+        ],
+      ],
+    },
+  ]);
+  same(
+    'plants: the country is read off the map, with holes and the sea nearby',
+    [at(1, 1), at(5, 5), at(10.5, 9.8), at(50, 50)],
+    ['AAA', 'BBB', 'AAA', ''],
+  );
+}
+
+/* plate readers */
+{
+  same(
+    'readers: directions in every spelling',
+    ['90', '-90', '450', 'NW', 'southwest', '10;190', '350-10', '45°', 'forward', undefined].map(directions),
+    [[90], [270], [90], [315], [225], [10, 190], [0], [45], [], []],
+  );
+  const s = speller(['Flock Safety', 'Flock Safety', 'flock safety', 'Flock Safety, Inc.', 'Genetec', 'unknown']);
+  same(
+    'readers: one spelling for a name',
+    ['flock safety', 'FLOCK SAFETY INC', 'genetec', 'unknown', undefined, 'New Firm'].map(s),
+    ['Flock Safety', 'Flock Safety', 'Genetec', '', '', 'New Firm'],
+  );
+  const id = l => x => {
+      if (!l.includes(x)) l.push(x);
+      return l.indexOf(x);
+    },
+    brands = [],
+    brand = id(brands),
+    op = id([]);
+  same(
+    'readers: a plain one keeps its five fields',
+    plateRow({ lat: 1.123456, lon: 2, tags: { direction: '-10', manufacturer: 'Flock Safety', operator: 'City' } }, brand, op),
+    [1.12346, 2, 350, 0, 0],
+  );
+  same(
+    'readers: details come last',
+    plateRow(
+      { lat: 1, lon: 2, tags: { direction: '10;20' } },
+      brand,
+      op,
+      details({ model: ' Falcon ', start_date: '2024', 'operator:type': 'police' }),
+    ),
+    [1, 2, 10, 1, 1, [10, 20], { model: 'Falcon', type: 'police', start: '2024' }],
+  );
+  check('readers: one without a place is left out', plateRow({ tags: {} }, brand, op) === null);
+  const node = tags => ({ id: 7, lat: 3, lon: 4, timestamp: '2026-02-03T00:00:00Z', tags }),
+    gone = lifeRow(
+      node({
+        'removed:man_made': 'surveillance',
+        'removed:surveillance:type': 'ALPR',
+        'removed:direction': '90',
+        'removed:manufacturer': 'Flock Safety',
+      }),
+      brand,
+      op,
+    ),
+    plan = lifeRow(node({ 'proposed:man_made': 'surveillance', 'surveillance:type': 'ALPR' }), brand, op);
+  check(
+    'readers: removed ones keep direction and maker',
+    gone.state === 'removed' &&
+      gone.row[2] === 90 &&
+      gone.row[3] === 0 &&
+      gone.row[6].tag === 'removed' &&
+      gone.row[6].noted === '2026-02-03',
+    gone,
+  );
+  check(
+    'readers: planned ones are found, ordinary cameras are not',
+    plan.state === 'proposed' &&
+      lifeRow(node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'camera' }), brand, op) === null,
+  );
+  same(
+    'readers: counts in squares',
+    plateGrid({
+      brand: ['Flock Safety', 'X'],
+      rows: [
+        [1.01, 2.01, 0, 0, 0],
+        [1.09, 2.09, 0, 1, 0],
+        [-0.01, 2.01, 0, 0, 0],
+      ],
+    }),
+    {
+      total: 3,
+      rows: [
+        [1.05, 2.05, 2, 1],
+        [-0.05, 2.05, 1, 1],
+      ],
+    },
+  );
+  const tile = [1, 2, 2].map((id, i) => ({ id, lat: 1, lon: 2, tags: { direction: '90', operator: 'City', i } })),
+    twin = { ...tile[0], id: 3 },
+    a = await run('alpr', [
+      ['regions/index.json', { regions: ['0/0', '0/20'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
+      ['/0/0.json', [tile[0], tile[1], twin]],
+      ['/0/20.json', [{ ...tile[2], lat: 5 }]],
+      qlever([
+        ['removed:man_made', [node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR', operator: 'A "B"\nC' })]],
+        ['"ALPR"', [{ id: 2, tags: { model: 'Falcon' } }]],
+      ]),
+    ]);
+  check(
+    'readers: twins at the same spot are one, details are joined by number',
+    a.data?.rows.length === 2 &&
+      a.data.rows.some(x => x[6]?.model === 'Falcon') &&
+      a.data.gone.length === 1 &&
+      a.data.op[a.data.gone[0][4]] === 'A "B" C' &&
+      a.data.gone[0][6].noted === '2026-02-03' &&
+      a.data.planned.length === 0,
+    a,
+  );
+}
+
+/* OpenStreetMap when it does not answer, or only half */
+{
+  const tile = { id: 9, lat: 1.5, lon: -90, tags: { direction: '90', operator: 'City' } },
+    files = [
+      ['regions/index.json', { regions: ['0/-100'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
+      ['/0/-100.json', [tile]],
+    ],
+    prev = {
+      updated: hoursAgo(24),
+      data: {
+        brand: [''],
+        op: ['Town', 'City'],
+        rows: [[1.5, -90, 90, 0, 1, null, { model: 'Falcon' }]],
+        gone: [[3, 4, 90, 0, 0, null, { tag: 'removed' }]],
+      },
+    };
+  const busy = ['qlever.dev', '<html>too busy</html>'];
+  const a = await run('alpr', [...files, busy], { prev }),
+    first = await run('alpr', [...files, busy]);
+  check(
+    'readers: details and removed ones stay from the older copy, and that is said',
+    a.data?.rows[0][6]?.model === 'Falcon' && a.data.op[a.data.gone[0][4]] === 'Town' && a.extra.late?.length === 2,
+    a,
+  );
+  check(
+    'readers: an unanswered question about removed ones is not an empty list',
+    first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 2,
+    first,
+  );
+  const half = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105\t-900\t7\n105\t-90']]),
+    whole = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105.0\t-900.0\t7\n-1\t-1\t2\n']]);
+  check('cameras seen from far: an answer that breaks off is a failure', /broke off/.test(half.error || ''), half);
+  same('cameras seen from far: counted in squares, without plate readers', whole.data, {
+    total: 9,
+    noalpr: true,
+    rows: [
+      [-0.05, -0.05, 2],
+      [10.55, -89.95, 7],
+    ],
+  });
+  check('cameras seen from far: the question leaves plate readers out', whole.asked[0].includes('?type != "ALPR"'), whole.asked);
+}
+
+/* towns for police technology */
+{
+  const town = (name, st, la, lo, pop) => ['1', name, name, '', la, lo, 'P', 'PPL', 'US', '', st, '', '', '', pop].join('\t'),
+    head = 'USPS|GEOID|NAME|INTPTLAT|INTPTLONG\n',
+    at = townFinder({
+      geonames: [
+        town('Saint Paul', 'MN', 44.9, -93.1, 300000),
+        town('Springfield', 'IL', 39.8, -89.6, 114000),
+        town('Springfield', 'IL', 1, 1, 500),
+      ].join('\n'),
+      townships: head + 'NJ|1|Ocean Township|39.7|-74.2\nNJ|2|Union township|40.7|-74.3\nNJ|3|Union township|40.6|-75.0',
+      counties: head + 'GA|1|Sumter County|32.0|-84.2\nNJ|2|Hunterdon County|40.5|-74.9',
+    });
+  same(
+    'towns: other spellings, the larger of two, townships, counties',
+    [
+      at('St. Paul', '', 'MN'),
+      at('Springfield', '', 'IL'),
+      at('Ocean Township', '', 'NJ'),
+      at('Nowhere', '', 'GA', "Sumter County Sheriff's Office"),
+    ],
+    [
+      { la: 44.9, lo: -93.1 },
+      { la: 39.8, lo: -89.6 },
+      { la: 39.7, lo: -74.2 },
+      { la: 32, lo: -84.2, county: true },
+    ],
+  );
+  check(
+    'towns: two townships of one name are not guessed',
+    at('Union Township', 'Hunterdon', 'NJ')?.county === true && at('Union Township', '', 'NJ') === null,
+  );
+}
+
+/* news */
+{
+  const item = (t, u, d = 'Text', at = 'Mon, 15 Jun 2026 10:00:00 GMT') =>
+      `<item><title>${t}</title><link>${u}</link><description>${d}</description><pubDate>${at}</pubDate></item>`,
+    feed = newsItems(
+      item('One &amp;amp; two', 'https://a.example/news/1', 'Aid&amp;nbsp;now') +
+        item('Match report', 'https://a.example/sports/2') +
+        item('From the future', 'https://a.example/3', '', 'Tue, 16 Jun 2026 10:00:00 GMT') +
+        item('Script', 'javascript:alert(1)') +
+        item('No date', 'https://a.example/4', '', 'soon'),
+      'A',
+      'world',
+      now,
+    );
+  check(
+    'news: entities are read; sport, wrong dates and odd links are left out',
+    feed.length === 1 && feed[0].t === 'One & two' && feed[0].d === 'Aid now',
+    feed,
+  );
+  const l = newsList([
+    { ...feed[0], s: 'UN News', k: 'world', u: 'https://un.example/x?utm=1' },
+    { ...feed[0], s: 'UN humanitarian news', k: 'aid', u: 'https://un.example/x' },
+  ]);
+  check('news: a story in two feeds appears once, in the special list', l.length === 1 && l[0].k === 'aid', l);
+}
+
+/* the smaller jobs */
+{
+  const v = await run(
+    'volcanoes',
+    [
+      [
+        'WeeklyVolcano',
+        '<item><title>Kilauea (United States) - Report for 1 June-7 June 2026 - NEW</title><description>Within Kilauea?s crater.</description><georss:point>19.421 -155.287</georss:point></item><item><title>Blank (X) - Report</title><georss:point></georss:point></item>',
+      ],
+    ].map(([, b]) => ['volcano.si.edu', b]),
+  );
+  check(
+    'volcanoes: lost apostrophes are put back, blank places left out',
+    v.data?.length === 1 && v.data[0].d.includes('Kilauea’s'),
+    v,
+  );
+
+  const sensor = (over = {}) => ({ device_urn: 'x', loc_lat: 1, loc_lon: 2, when_captured: hoursAgo(1), ...over }),
+    rad = await run('radiation', [
+      [
+        'safecast',
+        [
+          sensor({ lnd_7318u: 33.4 }),
+          sensor({ lnd_7128ec: 13 }),
+          sensor({ lnd_712u: 0 }),
+          sensor({ lnd_7318u: 30, when_captured: hoursAgo(24 * 9) }),
+        ],
+      ],
+    ]);
+  same(
+    'radiation: a dose only for the tube whose factor is known, no zeros, no old ones',
+    rad.data?.map(x => [x[4], x[7], x[8]]),
+    [
+      [33.4, 0.1, 'lnd_7318u'],
+      [13, null, 'lnd_7128ec'],
+    ],
+  );
+
+  const plane = over => ({ hex: 'a', lat: 1, lon: 2, ...over }),
+    mil = await run('milair', [
+      [
+        'adsb.lol',
+        {
+          ac: [
+            plane({ flight: 'RCH123 ', t: 'C17', r: '05-5140', alt_baro: 30000, gs: 400.4, track: 90.2 }),
+            plane({ t: 'TWR' }),
+            plane({ flight: 'N7909N', r: 'N7909N', t: 'C172' }),
+            plane({ flight: '@@@@@@@@', t: 'H60', alt_baro: 'ground' }),
+            plane({ t: 'H60', alt_baro: -1000 }),
+          ],
+        },
+      ],
+    ]);
+  same(
+    'military aircraft: no masts, no private planes; unknown is blank, ground is 0',
+    mil.data?.map(x => [x[1], x[6], x[7], x[8]]),
+    [
+      ['RCH123', 30000, 400, 90],
+      ['', 0, null, null],
+      ['', null, null, null],
+    ],
+  );
+
+  const claim = (victim, over = {}) => ({ victim, group: 'g', country: 'US', attackdate: '2026-06-01', ...over }),
+    ran = await run('ransomware', [
+      [
+        'ransomware.live',
+        [
+          claim('Acme'),
+          claim('Acme'),
+          claim('Company #437'),
+          claim('C******* C****'),
+          claim('Bäcker', { country: '', domain: 'https://www.baecker.de/x' }),
+          claim('Start', { country: '', domain: 'start.io' }),
+        ],
+      ],
+    ]);
+  same(
+    'ransomware: no hidden names, no doubles, country from the web address and marked as such',
+    ran.data?.map(x => [x[0], x[2], x[5], x[6]]),
+    [
+      ['Acme', 'US', '', undefined],
+      ['Bäcker', 'DE', 'baecker.de', 'domain'],
+      ['Start', '', 'start.io', undefined],
+    ],
+  );
+
+  const bot = { ip_address: '192.0.2.1', port: 1, first_seen: '2026-01-02 10:00:00', last_online: '2026-03-04' },
+    c2 = await run('c2', [['feodotracker', [bot]]]),
+    none = await run('c2', [['feodotracker', []]], { prev: { data: Array(20).fill([]) } });
+  check('botnet list: dated by its newest entry', c2.extra.asOf === '2026-03-04' && c2.extra.note, c2);
+  check('botnet list: suddenly empty is a fault', /empty list/.test(none.error || ''), none);
+
+  const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
+    air = await run('airports', [
+      [
+        'ourairports',
+        'type,name,latitude_deg,longitude_deg,scheduled_service,iata_code,icao_code,iso_country,municipality\n' +
+          airport('large_airport', 'Real', 1, 2) +
+          airport('large_airport', 'North Pole Santa Airport', 90, 0) +
+          airport('large_airport', '(Duplicate)YEG', 5, 5) +
+          airport('large_airport', 'Blank', '', ''),
+      ],
+    ]);
+  same(
+    'airports: no jokes, doubles or blanks',
+    air.data?.map(x => x[0]),
+    ['Real'],
+  );
+}
+
+/* jobs from several sources, and paging */
+{
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-jobs-'));
+  await fs.writeFile(path.join(tmp, 'countries.json'), JSON.stringify({ data: [{ a3: 'SGP', a2: 'SG' }] }));
+  const port = i => ({
+      attributes: {
+        portname: 'P' + i,
+        ISO3: i ? 'XXX' : 'SGP',
+        lat: 1,
+        lon: 2,
+        vessel_count_total: i ? 5 : 3000,
+        LOCODE: i ? 'NL RTM' : '',
+      },
+    }),
+    ports = await run(
+      'ports',
+      [
+        [
+          'arcgis',
+          u =>
+            /resultOffset=0/.test(u)
+              ? { exceededTransferLimit: true, features: Array.from({ length: 1000 }, (_, i) => port(i)) }
+              : { features: [port(1000)] },
+        ],
+      ],
+      { out: tmp },
+    );
+  check('ports: every page is read', ports.data?.length === 1001, ports.data?.length ?? ports);
+  same(
+    'ports: size and country',
+    [ports.data?.[0].slice(3, 5), ports.data?.[1].slice(3, 7)],
+    [
+      [1, 'SG'],
+      [4, 'NL', '', 'NLRTM'],
+    ],
+  );
+  await fs.rm(tmp, { recursive: true });
+
+  const nyc = { name: 'A St', isOnline: 'true', latitude: 40, longitude: -74, imageUrl: 'https://nyc.example/1' },
+    prev = {
+      updated: hoursAgo(24),
+      data: {
+        by: [],
+        rows: [
+          ['Old London', 51, 0, 'https://l.example/1', 2],
+          ['Old d4', 37, -122, 'https://cwwp2.dot.ca.gov/data/d4/cctv/x.jpg', 1],
+          ['Old d7', 34, -118, 'https://cwwp2.dot.ca.gov/data/d7/cctv/x.jpg', 1],
+        ],
+      },
+    },
+    d7 = {
+      data: [
+        {
+          cctv: {
+            inService: 'true',
+            location: { locationName: 'New d7', latitude: '34', longitude: '-118' },
+            imageData: { static: { currentImageURL: 'https://cwwp2.dot.ca.gov/data/d7/cctv/new.jpg' } },
+          },
+        },
+      ],
+    },
+    cams = await run(
+      'cams',
+      [
+        ['nyctmc', [nyc]],
+        ['cctvStatusD07', d7],
+      ],
+      { prev },
+    );
+  check(
+    'cameras: a city that does not answer keeps its older cameras and is named',
+    cams.data?.rows.some(x => x[0] === 'Old London') &&
+      cams.data.rows.some(x => x[0] === 'Old d4') &&
+      cams.extra.late.includes('Transport for London'),
+    cams,
+  );
+  check(
+    'cameras: a district that answered has only its new ones',
+    cams.data?.rows.some(x => x[0] === 'New d7') && !cams.data.rows.some(x => x[0] === 'Old d7'),
+    cams.data?.rows,
+  );
+}
+
+/* the copies in the repository */
+{
+  const read = async f => JSON.parse(await fs.readFile(new URL('../data/' + f, import.meta.url), 'utf8')),
+    manifest = await read('manifest.json');
+  for (const [id, j] of Object.entries(jobs)) {
+    const f = await read(id + '.json').catch(() => null);
+    check(
+      `${id}: the repository holds a copy in the shape this code expects`,
+      f && (f.v || manifest[id]?.v || 1) === (j.v || 1) && manifest[id]?.updated === f.updated,
+      [f?.updated, manifest[id]?.updated, manifest[id]?.v],
+    );
+  }
+  const bad = [];
+  for (const [id, i, rows] of [
+    ['fires', 0],
+    ['airports', 1],
+    ['ports', 1],
+    ['cities', 3],
+    ['radiation', 2],
+    ['milair', 4],
+    ['alpr', 0, 'rows'],
+    ['plants', 1, 'rows'],
+    ['cams', 1, 'rows'],
+    ['gdelt', 2, 'rows'],
+    ['surv', 0, 'rows'],
+  ]) {
+    const d = (await read(id + '.json')).data;
+    for (const x of rows ? d[rows] : d)
+      if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
+  }
+  check('every point in the copies is a place on Earth', !bad.length, bad.slice(0, 5));
+}
+check(
+  'csvObjects reads quotes, commas and line breaks inside a field',
+  csvObjects('a,b\n"x, ""y""\nz",2\n')[0].a === 'x, "y"\nz',
+);
+done();

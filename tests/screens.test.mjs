@@ -9,6 +9,7 @@ const routes = [
     '#/map/' + x,
     'Layers',
   ]),
+  ['#/cameras', 'Find cameras by place'],
   ['#/astro', ''],
   ['#/fusion', 'Fusion Center'],
   ...[

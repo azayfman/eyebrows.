@@ -822,6 +822,98 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   );
 }
 {
+  /* new states, and streams that are off */
+  const wv = (id, on) =>
+      `{"origin":"Camera-x","md5":"${id}","description":"<div id=\\"camDescription\\">[BER]I-81 @ ${id}</div> STREAMING:${on}","start_lat":"39.5","start_lng":"-77.8"}`,
+    castle = {
+      public: true,
+      active: true,
+      location: { latitude: 45, longitude: -93 },
+    },
+    see = (n, more) => ({
+      type: 'WMP',
+      name: n,
+      url: `https://${n}.example/a.m3u8`,
+      videoPreviewUrl: `https://${n}.example/a.jpg`,
+      ...more,
+    }),
+    answers = [
+      ['nyctmc', []],
+      [
+        'https://mntg.',
+        [
+          { ...castle, name: 'Two views', views: [see('north'), see('south', { imageTimestamp: Date.now() - 3 * 864e5 })] },
+          {
+            ...castle,
+            name: 'Still',
+            views: [{ type: 'STILL', url: 'https://still.example/b.jpg', imageTimestamp: Date.now() }],
+          },
+          { ...castle, name: 'Long gone', views: [{ type: 'STILL', url: 'https://still.example/c.jpg', imageTimestamp: 1 }] },
+          { ...castle, name: 'Slipped', location: { latitude: 45, longitude: 93 }, views: [see('slip')] },
+          { ...castle, name: 'Hidden', public: false, views: [see('hidden')] },
+        ],
+      ],
+      ['buildCamerasJSONjs', `var x = [${wv('CAM1', 1)},${wv('CAM2', 1)},${wv('CAM3', 0)}]`],
+      [
+        'StreamingCams2',
+        ['on', 'off'].map(n => ({ location: `Main_St_${n}`, x: -90, y: 38, html: `https://mo-${n}.example/a.m3u8` })),
+      ],
+      [
+        'v4/Cameras',
+        [
+          {
+            accessLevel: 'Public',
+            location: {
+              displayRouteDesignator: 'I-10',
+              displayCrossStreet: 'Unknown',
+              city: 'Mobile',
+              latitude: 30.5,
+              longitude: -88.2,
+            },
+            snapshotImageUrl: 'https://al.example/1.jpg',
+          },
+        ],
+      ],
+      ['camera-info-table', [{ name: 'Vilnius', x: 582700, y: 6061500, image: 'https://lt.example/1' }]],
+      [
+        'f1728008895657.csv',
+        '\uFEFFSurveillanceDescription,PositionLat,PositionLon,VideoStreamURL\r\nHarbour,25.13,121.74,https://cctv.klcg.gov.tw:443/aaa\r\nGone,25.13,121.75,https://cctv.klcg.gov.tw/bbb',
+      ],
+      ['klcg.gov.tw/aaa', 'picture'],
+      // which streams are on: both of Minnesota, one of West Virginia, one of Missouri
+      ['north.example', '#EXTM3U'],
+      ['south.example', '#EXTM3U'],
+      ['CAM1/playlist', '#EXTM3U'],
+      ['mo-on.example', '#EXTM3U'],
+    ],
+    { data } = await run('cams', answers),
+    by = name => data?.rows.filter(x => data.by[x[4]] === name).map(x => [x[0], x[3], x[5], x[6]]);
+  same('cameras: each view with video is a camera, old pictures and wrong places are left out', by('Minnesota DOT'), [
+    ['north', 'https://north.example/a.jpg', 'https://north.example/a.m3u8', null],
+    ['south', '', 'https://south.example/a.m3u8', null],
+    ['Still', 'https://still.example/b.jpg', null, null],
+  ]);
+  same(
+    'cameras: a stream that is off and sends no picture is left out',
+    [by('West Virginia DOT').map(x => x[0]), by('Missouri DOT').map(x => x[0])],
+    [['I-81 @ CAM1'], ['Main St on']],
+  );
+  same(
+    'cameras: names without the words that say nothing',
+    by('Alabama DOT').map(x => x[0]),
+    ['I-10, Mobile'],
+  );
+  same('cameras: an old kind of stream is asked whether it is on, too', by('Keelung City Government (Taiwan)'), [
+    ['Harbour', '', 'https://cctv.klcg.gov.tw/aaa', null],
+  ]);
+  check(
+    'cameras: Lithuanian metres become degrees',
+    data.rows.some(x => x[0] === 'Vilnius' && Math.abs(x[1] - 54.687) < 0.02 && Math.abs(x[2] - 25.28) < 0.02),
+    data.rows.filter(x => x[0] === 'Vilnius'),
+  );
+  check('cameras: every owner has an area', data?.in?.length === data?.by.length && data.in.every(Boolean), data?.in);
+}
+{
   const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
     cam = (id, more) => ({
       title: 'Cam ' + id,
@@ -879,7 +971,15 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ],
   ]);
   const yell = 'Yellowstone National Park';
-  same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', data?.rows, [
+  const rows = data?.rows.filter(x => !/^UC/.test(x[5])),
+    channels = data?.rows.filter(x => /^UC/.test(x[5]));
+  check(
+    'live channels of public bodies follow, each with its own owner and page',
+    channels?.length > 9 &&
+      channels.every(x => data.by[x[4]] && x[4] > 2 && x[5].length === 24 && x[6] === 'https://www.youtube.com/channel/' + x[5]),
+    channels,
+  );
+  same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
     ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell],
     ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell],
     ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell],

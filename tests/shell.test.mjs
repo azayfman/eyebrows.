@@ -28,7 +28,7 @@ await Promise.all([
       const c = await context(br, { viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch }),
         { p } = await open(c, base, '#/fusion');
       await p.waitForSelector('#view .panel', { timeout: 20000 });
-      const l = await Promise.all(['Astro', 'Investigate', 'Fusion Center'].map(n => seen(p, n)));
+      const l = await Promise.all(['Cameras', 'Astro', 'Investigate', 'Fusion Center'].map(n => seen(p, n)));
       check(`menu at ${w} by ${h}: all parts visible`, l.every(Boolean), l);
       check(`menu at ${w} by ${h}: fits`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await c.close();

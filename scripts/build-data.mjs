@@ -496,9 +496,10 @@ export const jobs = {
   cams: {
     group: 'daily',
     every: DAY,
-    source: ROADS.join(', '),
+    source: ROADS.map(o => o.name).join(', '),
     min: 3000,
-    v: 2, // rows may have a sixth field, the live video
+    v: 3, // rows may have a sixth field, the live video, and a seventh, 1 when that was off
+    limit: 14 * 60e3,
     run: roadCameras,
   },
   views: {
@@ -506,6 +507,7 @@ export const jobs = {
     every: 7 * DAY,
     source: VIEWS.join(', '),
     min: 200,
+    v: 2, // a video may also be a channel
     limit: 12 * 60e3,
     run: viewCameras,
   },

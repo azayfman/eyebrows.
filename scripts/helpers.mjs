@@ -10,7 +10,7 @@ const UA = 'public-data-dashboard/1.0 (static site build; feed reader)';
 /* ---------- asking ---------- */
 /** The job a request belongs to: { signal }. When its time is up, every wait and request inside the job stops. */
 export const running = new AsyncLocalStorage();
-const stopSign = () => running.getStore()?.signal;
+export const stopSign = () => running.getStore()?.signal;
 /** Waits are multiplied by this. Tests set it to 0. */
 export const pace = { factor: 1 };
 export const sleep = ms =>

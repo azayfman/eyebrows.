@@ -38,7 +38,7 @@ export const nearest = (at, n = 3) =>
 
 /* ---- the search ---- */
 /**
- * at: { name, lat, lon }. parts: one for each source that covers it. only: the group to show, 'guns', 'live', or '' for everything.
+ * at: { name, lat, lon }. parts: one for each source that covers it. only: the group to show, 'guns', 'fires', 'live', or '' for everything.
  * older: true once the reader has asked for older ones, because nothing was out yet of the time chosen.
  */
 export const now = { at: null, km: 1, days: 30, only: '', parts: [] };
@@ -189,10 +189,12 @@ export const reports = () => now.parts.filter(p => !live(p)).flatMap(p => p.rows
 export const calls = () => now.parts.filter(live).flatMap(p => p.rows);
 /* Of reports with the same date and distance, no kind comes first: publishers list them by kind, and the last ones drawn would cover the rest. */
 const newestFirst = l => l.sort((a, b) => b.when - a.when || a.k - b.k || (a.mix < b.mix ? -1 : 1));
+/** Whether a report belongs to what was chosen: a group, 'guns' or 'fires'. */
+export const isOf = (r, only) => r.group === only || ((only === 'guns' || only === 'fires') && r[only]);
 /** The rows of the chosen group. which: 'crime' or 'live'. */
 export const shown = which =>
   newestFirst(
     which === 'live'
-      ? calls().filter(r => !now.only || now.only === 'live' || (now.only === 'guns' && r.gun))
-      : reports().filter(r => !now.only || r.group === now.only || (now.only === 'guns' && r.gun)),
+      ? calls().filter(r => !now.only || now.only === 'live' || isOf(r, now.only))
+      : reports().filter(r => !now.only || isOf(r, now.only)),
   );

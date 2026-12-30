@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
-import { armed, groupOf } from '../js/crime/groups.js';
+import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { covers } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { block, plain, tidy } from '../js/crime/tidy.js';
@@ -112,6 +112,17 @@ for (const [t, is] of Object.entries({
   Alarm: false,
 }))
   check(`“${t}” is ${is ? '' : 'not '}about weapons`, armed(t) === is);
+for (const [t, is] of Object.entries({
+  'Structure fire': true,
+  'Grass Fire': true,
+  'Smoke Investigation': true,
+  ARSON: true,
+  'Auto Fire Alarm': false,
+  'Shots fired': false,
+  Fireworks: false,
+  'Smoke detector': false,
+}))
+  check(`“${t}” is ${is ? '' : 'not '}about a fire`, burning(t) === is);
 check('the description helps when the title says nothing', groupOf('OTHER OFFENSE', 'Harassment by telephone') === 'violence');
 check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') === 'other');
 
@@ -564,7 +575,7 @@ const jobs = [
       (await t.says(
         /No reported crimes from the last 24 hours are out yet within 1 km[\s\S]*town office publishes its reports about 5 days later/,
       )) &&
-        (await t.drawn('crime', 0)) &&
+        (await t.until(() => /Reported crimes\s+none out yet/.test(document.querySelector('.strip').innerText))) &&
         !(await t.list()).length,
       await board.innerText(),
     );
@@ -732,8 +743,9 @@ const jobs = [
     await board.getByRole('button', { name: /what is happening now/ }).click();
     check(
       'the calls of every live service come without naming a place',
-      (await t.says(/3 emergency calls in the last 24 hours from 1 service\. 1 about guns or weapons\./)) &&
-        t.asked.every(u => /calls|forest/.test(u)),
+      (await t.says(
+        /3 emergency calls in the last 24 hours from 1 service\. 1 about guns or weapons, 1 about fires or smoke\./,
+      )) && t.asked.every(u => /calls|forest/.test(u)),
       [await t.head(), t.asked],
     );
     check('newest first', (await list()).join() === 'Shots fired,House fire,Crash', await list());

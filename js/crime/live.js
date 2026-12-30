@@ -1,6 +1,6 @@
 // "Happening now": the calls of the last 24 hours from every service that can be asked for its whole area at once, wherever it is.
 // Kept here, so that the list and the rings on the map always show the same thing.
-import { ask, inWords } from './search.js';
+import { ask, inWords, isOf } from './search.js';
 import { SOURCES } from './sources.js';
 
 const HOUR = 36e5,
@@ -10,7 +10,7 @@ export const HOURS = [
   [6, '6 hours'],
   [24, '24 hours'],
 ];
-/** on: whether this is what the map shows. only: a group, 'guns', or '' for everything. parts: one for each service. */
+/** on: whether this is what the map shows. only: a group, 'guns', 'fires', or '' for everything. parts: one for each service. */
 export const wide = { on: false, hours: 24, only: '', parts: [] };
 let stop = new AbortController(),
   tell = () => {};
@@ -53,5 +53,5 @@ export const recent = () => {
 /** Those of the chosen kind, newest first. */
 export const chosen = () =>
   recent()
-    .filter(r => !wide.only || r.group === wide.only || (wide.only === 'guns' && r.gun))
+    .filter(r => !wide.only || isOf(r, wide.only))
     .sort((a, b) => b.when - a.when || (a.mix < b.mix ? -1 : 1));

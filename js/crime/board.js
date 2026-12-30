@@ -40,6 +40,7 @@ const EVERY = 12e4, // ms between looks at the live calls; the feeds themselves 
   spanName = () => SPANS.find(s => s[0] === now.days)[1],
   colour = r => GROUPS.find(g => g[0] === r.group)[2],
   GUNS = ['guns', 'Guns and weapons', '#f0413e'],
+  FIRES = ['fires', 'Fires and smoke', '#ff9a3c'],
   /* The clock of the reader, with seconds, so that one sees it move on. */
   clock = t => new Date(t).toLocaleTimeString('en-GB');
 
@@ -172,7 +173,7 @@ function pills(el, l, only, choose) {
     el,
     l.map(
       ([id, name, color, count, ringed]) =>
-        (count > 0 || only === id) &&
+        (count > 0 || (id && only === id)) &&
         h(
           'button',
           {
@@ -455,7 +456,8 @@ export function near(ctx, wish) {
       kinds,
       [
         ['', 'All', '', both.length],
-        [...GUNS, both.filter(r => r.gun).length],
+        [...GUNS, both.filter(r => r.guns).length],
+        [...FIRES, both.filter(r => r.fires).length],
         ...GROUPS.map(g => [...g.slice(0, 3), n[g[0]] || 0]),
         ['live', KIND.live, LIVE, ringing.length, true],
       ],
@@ -683,12 +685,13 @@ export function happening(ctx) {
       { parts } = wide,
       wait = parts.filter(p => p.busy && !p.at && !p.err),
       bad = parts.filter(p => p.err),
-      guns = all.filter(r => r.gun).length,
+      guns = all.filter(r => r.guns).length,
+      fires = all.filter(r => r.fires).length,
       span = wide.hours === 1 ? 'hour' : `${wide.hours} hours`,
       l = [
         h('b', plural(all.length, 'emergency call')),
         ` in the last ${span} from ${plural(parts.filter(p => p.at).length, 'service')}. `,
-        guns > 0 && `${num(guns)} about guns or weapons. `,
+        guns + fires > 0 && `${num(guns)} about guns or weapons, ${num(fires)} about fires or smoke. `,
         wait.length > 0 && `Still waiting for ${num(wait.length)} more…`,
       ];
     const text = h('p', l).textContent;
@@ -698,6 +701,7 @@ export function happening(ctx) {
       [
         ['', 'All', '', all.length],
         [...GUNS, guns, true],
+        [...FIRES, fires, true],
         ...GROUPS.map(g => [...g.slice(0, 3), all.filter(r => r.group === g[0]).length, true]),
       ],
       wide.only,

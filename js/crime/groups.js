@@ -41,6 +41,14 @@ export const armed = text =>
   /\b(hand|shot)?guns?\b|gun ?(shot|fire)|\bshots? ?(fired|heard)|(sound|report)s? of shots|shot.?spotter|\bshoot(ing|er)?s?\b|firearm|\brifle|pistol|\barmed\b|\bweapon/i.test(
     text.replace(/(no|without( an?)?|other than|non.?) ?(fire ?arm|gun|weapon)s?/gi, ''),
   );
+/** Whether something burns, or smells and looks like it. An alarm that rang by itself is no fire yet. */
+export const burning = text =>
+  /\bfires?\b|wild ?fire|bush ?fire|\bsmoke\b|\barson/i.test(
+    text.replace(
+      /((auto\w*|residential|commercial|false) )?(fire|smoke) ?(alarm|detector|drill|inspection|prevention|hydrant|code|lane|permit|watch|dep\w*)s?/gi,
+      '',
+    ),
+  );
 const named = GROUPS.slice(0, -1),
   fits = t => named.find(g => g[3].test(t));
 /** The group of a report: 'violence', 'theft' and so on. What follows a comma in the description is about the place: "Harassment, Parking lot". */

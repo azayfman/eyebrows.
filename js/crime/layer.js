@@ -3,7 +3,7 @@ import { plural } from '../core/dom.js';
 import { points } from '../map/layers.js';
 import { GROUPS, LIVE } from './groups.js';
 import { chosen, wide } from './live.js';
-import { now, shown } from './search.js';
+import { now, shown, strict } from './search.js';
 import { SOURCES } from './sources.js';
 import { dated } from './time.js';
 
@@ -76,7 +76,8 @@ function word(which) {
   if (!now.at) return 'no place yet';
   if (now.busy || parts.some(p => p.busy)) return '…';
   if (!parts.length) return 'no data';
-  return parts.every(p => p.err) ? 'failed' : '';
+  if (parts.every(p => p.err)) return 'failed';
+  return which === 'crime' && strict() && parts.some(p => p.older) ? 'none out yet' : '';
 }
 /** which: 'crime' or 'live'. */
 export function load(which) {

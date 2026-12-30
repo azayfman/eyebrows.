@@ -52,18 +52,16 @@
   "bytes": 265367
  },
  "plants": {
-  "updated": "2026-12-29T17:54:33.263Z",
+  "updated": "2026-12-30T02:18:16.137Z",
   "source": "OpenStreetMap; WRI Global Power Plant Database (2021)",
   "url": "https://wiki.openstreetmap.org/wiki/Tag:power=plant",
   "group": "static",
-  "count": 7832,
-  "bytes": 538631,
-  "ok": false,
   "every": 720,
-  "error": "overpass.private.coffee answered with error 504",
-  "tried": "2026-12-30T01:51:56.894Z",
-  "since": "2026-12-30T01:49:34.555Z",
-  "fails": 2
+  "count": 11531,
+  "ok": true,
+  "note": "10381 plants are from OpenStreetMap as it is now. The other 1150 are only in a list from 2021, so some of them may have closed.",
+  "bytes": 888223,
+  "v": 2
  },
  "cities": {
   "updated": "2026-12-30T01:44:20.755Z",
@@ -224,21 +222,15 @@
   "bytes": 144817
  },
  "alpr": {
-  "updated": "2026-12-30T01:46:47.300Z",
+  "updated": "2026-12-30T02:17:47.761Z",
   "source": "DeFlock / OpenStreetMap",
   "url": "https://deflock.me/",
   "group": "daily",
   "every": 24,
-  "count": 162612,
+  "count": 162617,
   "ok": true,
   "note": "Mapped by volunteers, so many readers are missing. Removed ones are listed only where somebody marked them instead of deleting them.",
-  "late": [
-   "Details, planned and removed readers (OpenStreetMap)"
-  ],
-  "lateSince": {
-   "Details, planned and removed readers (OpenStreetMap)": "2026-12-30T01:46:47.300Z"
-  },
-  "bytes": 4923916
+  "bytes": 6413341
  },
  "asteroids": {
   "updated": "2026-12-29T17:54:45.713Z",
@@ -271,13 +263,16 @@
   "bytes": 40492
  },
  "surv": {
-  "updated": "2026-12-29T18:13:26.536Z",
+  "updated": "2026-12-30T02:17:06.534Z",
   "source": "OpenStreetMap",
   "url": "https://wiki.openstreetmap.org/wiki/Tag:man_made=surveillance",
   "group": "weekly",
-  "count": 406409,
-  "bytes": 448787,
-  "ok": true
+  "every": 168,
+  "count": 443718,
+  "ok": true,
+  "note": "Only devices that volunteers have mapped, so an empty area does not mean that there are none.",
+  "bytes": 383324,
+  "v": 2
  },
  "sats": {
   "updated": "2026-12-29T18:35:06.555Z",
@@ -289,12 +284,12 @@
   "ok": true
  },
  "alprgrid": {
-  "updated": "2026-12-30T01:46:47.509Z",
+  "updated": "2026-12-30T02:17:48.074Z",
   "source": "DeFlock / OpenStreetMap",
   "url": "https://deflock.me/",
   "group": "daily",
   "every": 24,
-  "count": 162612,
+  "count": 162617,
   "ok": true,
   "bytes": 317568
  },

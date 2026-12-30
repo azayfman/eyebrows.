@@ -328,6 +328,152 @@ r = await run('breach', 'domain', 'leaky.example', {
   haveibeenpwned: [{ Name: 'L', Title: 'Leaky', DataClasses: [], IsVerified: false, PwnCount: 1, BreachDate: '2020-01-01' }],
 });
 check('an unconfirmed breach says so', r.items[0]?.c === 2 && r.items[0].facts.Doubt === 'Not confirmed', r);
+check('the list that did not answer is named', r.failed.length === 1 && r.failed[0].site === 'XposedOrNot', r);
+const leak = (breachID, breachedDate, o) => ({
+  breachID,
+  breachedDate: breachedDate + 'T00:00:00+00:00',
+  domain: 'x.example',
+  verified: true,
+  sensitive: false,
+  exposedData: ['Email addresses'],
+  exposedRecords: 5,
+  ...o,
+});
+r = await run('breach', 'domain', 'twice.example', {
+  haveibeenpwned: [
+    { Name: 'Twice', Title: 'Twice', DataClasses: [], IsVerified: true, PwnCount: 1, BreachDate: '2020-01-01' },
+    { Name: 'Other', Title: 'Other', DataClasses: [], IsVerified: true, PwnCount: 1, BreachDate: '2015-06-01' },
+  ],
+  'xposedornot.com/v1/breaches?domain': {
+    exposedBreaches: [
+      leak('Twice-2020', '2019-01-01'), // the same by name
+      leak('Something', '2015-06-20'), // the same by day
+      leak('Twice_Forum', '2024-03-01', { verified: false }),
+    ],
+  },
+});
+check(
+  'two lists of breaches: each breach once, and who says so',
+  labels(r) === 'Twice breach | Other breach | Twice Forum breach' &&
+    r.items[2].by === 'XposedOrNot' &&
+    r.items[2].c === 2 &&
+    r.items[2].facts.Date === '1 Mar 2024',
+  r,
+);
+r = await run('breach', 'domain', 'down.example', { haveibeenpwned: { status: 429, body: '' }, xposedornot: bad });
+check('no list of breaches answered: an error, not a clean bill', !!r.error && !r.note, r);
+
+/* an email address: what may be shown, and what may not */
+const LEAKS = {
+  exposedBreaches: [
+    leak('Shop-2021', '2021-05-01', { exposedData: ['Email addresses', 'Passwords'] }),
+    leak('Forum', '2023-05-01', { verified: false }),
+    leak('Dates', '2024-05-01', { sensitive: true }),
+  ],
+};
+r = await run(
+  'leaks',
+  'email',
+  'dan@shop.example',
+  { 'check-email': { breaches: [['Shop-2021']] }, '/v1/breaches': bad },
+  { fresh: true },
+);
+check(
+  'without the list nothing is shown, because it cannot be told which are sensitive',
+  !!r.error && !JSON.stringify(r).includes('Shop'),
+  r,
+);
+r = await run('leaks', 'email', 'Ann@shop.example', {
+  'check-email/ann%40shop.example': { breaches: [['Shop-2021', 'Forum', 'Dates', 'Unlisted']] },
+  '/v1/breaches': LEAKS,
+});
+check(
+  'breaches of an address: newest first, with what leaked',
+  labels(r) === 'Forum breach | Shop 2021 breach' &&
+    r.items[0].c === 2 &&
+    r.facts['Known data breaches'] === '2' &&
+    r.facts['Passwords leaked'] === 'In 1 of them',
+  r,
+);
+check(
+  'a breach of a sensitive site, or one that cannot be judged, is neither shown nor hinted at',
+  !/Dates|Unlisted|\b[34]\b(?! \w)/.test(JSON.stringify([r.items.map(i => i.label), r.facts])) &&
+    /never shown, nor whether/.test(r.note),
+  r,
+);
+r = await run(
+  'leaks',
+  'email',
+  'bob@shop.example',
+  {
+    'check-email': { breaches: [['Dates']] },
+    '/v1/breaches': LEAKS,
+  },
+  { fresh: true },
+);
+const only = r.note;
+r = await run(
+  'leaks',
+  'email',
+  'cat@shop.example',
+  { 'check-email': { status: 404, body: '{"Error":"Not found"}' }, '/v1/breaches': LEAKS },
+  { fresh: true },
+);
+check(
+  'someone only in a sensitive breach reads just like someone in none',
+  r.note === only && !r.items.length && !Object.keys(r.facts).length,
+  [only, r],
+);
+
+/* popularity */
+r = await run('rank', 'domain', 'www.big.example', {
+  'tranco-list.eu': {
+    ranks: [
+      { date: '2026-12-29', rank: 1234 },
+      { date: '2026-11-30', rank: 2345 },
+    ],
+  },
+});
+check(
+  'popularity: the rank and an older one',
+  r.facts['Popularity rank'] === '1,234 of 1,000,000' && r.facts['Rank on 30 Nov 2026'] === '2,345',
+  r,
+);
+r = await run('rank', 'domain', 'sub.tiny.example', { 'tranco-list.eu': { ranks: [] } });
+check(
+  'popularity: a site outside the list is said to be',
+  /tiny\.example is not among/.test(r.note) && !r.facts?.['Popularity rank'],
+  r,
+);
+
+/* who else is on the server */
+const text = body => ({ status: 200, contentType: 'text/plain', body });
+r = await run('neighbours', 'domain', 'www.home.org', {
+  'dns.google': { Status: 0, Answer: [{ type: 1, data: '203.0.113.9' }] },
+  'reverseiplookup/?q=203.0.113.9': text('home.org\nmail.home.org\nwww.next.org\nnext.org\nz.other.org\n'),
+});
+check(
+  'same server: each other site once, hung on the address, not the site itself',
+  labels(r) === '203.0.113.9 | next.org | other.org' &&
+    r.items[1].on.label === '203.0.113.9' &&
+    r.items[1].c === 2 &&
+    /not always/.test(r.note),
+  r,
+);
+r = await run('neighbours', 'ip', '203.0.113.10', {
+  'reverseiplookup/': text(Array.from({ length: 60 }, (_, i) => `s${i}.org`).join('\n')),
+});
+check(
+  'a crowd at one address is counted, not added',
+  !r.items.length && r.facts['Sites on this server'] === 'at least 60' && /shared host/.test(r.note),
+  r,
+);
+r = await run('neighbours', 'ip', '203.0.113.11', {
+  'reverseiplookup/': text('API count exceeded - Increase Quota with Membership'),
+});
+check('the day’s free questions used up is an error that says so', /Try again tomorrow/.test(r.error || ''), r);
+r = await run('neighbours', 'ip', '203.0.113.12', { 'reverseiplookup/': text('No DNS A records found for 203.0.113.12') });
+check('nobody else at an address', /No other site/.test(r.note) && !r.error, r);
 r = await run('ptr', 'ip', '2001:4860:4860::8888', { 'dns.google': { Status: 0, Answer: [{ type: 12, data: 'dns.google.' }] } });
 check(
   'IPv6 addresses are asked for their name',

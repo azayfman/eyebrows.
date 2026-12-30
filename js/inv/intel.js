@@ -75,11 +75,11 @@ const COPIES = {
 const T = {
   identity: [
     'Identity intel',
-    'Accounts, public figures, email domains and number prefixes. Only public sources; results matched by name alone say so.',
+    'Accounts, public figures, email addresses and number prefixes. Only public sources; results matched by name alone say so.',
     [
       ['username', 'Username', 'such as torvalds', ['sweep', 'ghub']],
       ['person', 'Public figure', 'Full name', ['wdperson', 'openalex', 'lists', 'icij', 'wiki', 'news']],
-      ['email', 'Email address', 'name@example.org', ['todomain']],
+      ['email', 'Email address', 'name@example.org', ['todomain', 'leaks']],
       ['phone', 'Phone number', '+44 20 …', ['phone']],
     ],
   ],
@@ -87,8 +87,13 @@ const T = {
     'Network intel',
     'What a website, address or network is made of, and what it connects to. Read from public registers; MDN and Microlink open the website’s front page for you, so the site does not see you.',
     [
-      ['domain', 'Website', 'example.org', ['dns', 'loads', 'permits', 'rdap', 'certs', 'wayback', 'breach', 'mentions']],
-      ['ip', 'IP address', '8.8.8.8', ['ipwho', 'iprdap', 'ptr', 'internetdb', 'tor', 'c2']],
+      [
+        'domain',
+        'Website',
+        'example.org',
+        ['dns', 'loads', 'permits', 'rdap', 'certs', 'wayback', 'breach', 'rank', 'neighbours', 'mentions'],
+      ],
+      ['ip', 'IP address', '8.8.8.8', ['ipwho', 'iprdap', 'ptr', 'internetdb', 'neighbours', 'tor', 'c2']],
       ['asn', 'Network number', 'AS13335', ['asn']],
     ],
   ],

@@ -433,24 +433,45 @@ def('wayback', ['domain', 'url'], 'Website', 'Oldest copy in the Internet Archiv
       }
     : { note: 'The Internet Archive names no copy of this address.' };
 });
-def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I Been Pwned', async (n, t) => {
-  const b = regBase(n.label),
-    r = await t.ask('Have I Been Pwned', 'https://haveibeenpwned.com/api/v3/breaches?domain=' + Q(b)),
-    // not every entry was a breach of the site it is filed under
-    doubt = x =>
+/* Two lists of known breaches. Each has some that the other lacks. */
+const leakName = x => x.breachID.replace(/[-_]+/g, ' ').trim(),
+  leakUrl = x => 'https://xposedornot.com/breach/' + Q(x.breachID),
+  plainName = s => s.toLowerCase().replace(/[^a-z0-9]|(19|20)\d\d$/g, '');
+def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I Been Pwned, XposedOrNot', async (n, t) => {
+  const b = regBase(n.label);
+  let why;
+  const kept = p => p.catch(e => ((why ||= e), Promise.reject(e))),
+    [r, x] = await Promise.all([
+      t.soft('Have I Been Pwned', kept(t.ask('Have I Been Pwned', 'https://haveibeenpwned.com/api/v3/breaches?domain=' + Q(b)))),
+      t.soft(
+        'XposedOrNot',
+        kept(t.or404(t.ask('XposedOrNot', 'https://api.xposedornot.com/v1/breaches?domain=' + Q(b)))).then(
+          a => a?.exposedBreaches || [],
+        ),
+      ),
+    ]);
+  if (!r && !x) throw why; // as it came, because “too many requests” is waited out
+  // not every entry was a breach of the site it is filed under
+  const doubt = x =>
       x.IsFabricated
         ? 'Judged to be made up'
         : x.IsVerified === false
           ? 'Not confirmed'
           : x.IsSpamList
             ? 'A list used for spam'
-            : '';
-  return {
-    items: r.map(x => ({
+            : '',
+    // the two lists write names and days in their own way
+    known = y =>
+      (r || []).some(
+        z =>
+          plainName(z.Name) === plainName(y.breachID) || Math.abs(new Date(z.BreachDate) - new Date(y.breachedDate)) < 45 * 864e5,
+      ),
+    items = (r || []).map(x => ({
       kind: 'event',
       label: `${x.Title} breach`,
       rel: doubt(x) ? 'said to be breached' : 'was breached',
       c: x.IsFabricated ? 1 : doubt(x) ? 2 : 3,
+      by: 'Have I Been Pwned',
       facts: {
         Date: day(x.BreachDate),
         Accounts: num(x.PwnCount),
@@ -458,10 +479,141 @@ def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I
         Doubt: doubt(x),
       },
       url: 'https://haveibeenpwned.com/Breach/' + Q(x.Name),
-    })),
-    note: r.length ? '' : `No breach of ${b} is listed. That covers breaches that became known, not all of them.`,
+    }));
+  for (const y of x || [])
+    if (!known(y))
+      items.push({
+        kind: 'event',
+        label: `${leakName(y)} breach`,
+        rel: y.verified ? 'was breached' : 'said to be breached',
+        c: y.verified ? 3 : 2,
+        by: 'XposedOrNot',
+        facts: {
+          Date: day(y.breachedDate?.slice(0, 10)),
+          Accounts: num(y.exposedRecords),
+          'What leaked': y.exposedData?.join(', '),
+          Doubt: y.verified ? '' : 'Not confirmed',
+        },
+        url: leakUrl(y),
+      });
+  return {
+    items,
+    note: items.length ? '' : `No breach of ${b} is listed. That covers breaches that became known, not all of them.`,
   };
 });
+def('leaks', ['email'], 'Accounts', 'Known data breaches with this address', 'XposedOrNot', async (n, t) => {
+  const [a, l] = await Promise.all([
+      t.or404(t.ask('XposedOrNot', 'https://api.xposedornot.com/v1/check-email/' + Q(n.label.toLowerCase()))),
+      t.ask('XposedOrNot (list)', 'https://api.xposedornot.com/v1/breaches', { ttl: 864e5 }),
+    ]),
+    all = new Map(l.exposedBreaches.map(x => [x.breachID, x])),
+    /* Having an account at some sites is nobody's business. The service marks them, and they are never shown, nor is it said
+       that there are any. One that is not in the list cannot be judged, so it stays out as well. */
+    hit = (a?.breaches?.[0] || []).map(x => all.get(x)).filter(x => x && !x.sensitive),
+    with_ = hit.filter(x => x.exposedData?.some(y => /password/i.test(y))).length,
+    MOST = 12;
+  hit.sort((x, y) => String(y.breachedDate).localeCompare(x.breachedDate));
+  return {
+    facts: hit.length
+      ? {
+          'Known data breaches': num(hit.length),
+          'Newest breach': day(hit[0].breachedDate?.slice(0, 10)),
+          'Passwords leaked': with_ ? `In ${num(with_)} of them` : 'In none of them',
+        }
+      : {},
+    items: hit.slice(0, MOST).map(x => ({
+      kind: 'event',
+      label: `${leakName(x)} breach`,
+      rel: 'was in',
+      c: x.verified ? 3 : 2,
+      facts: {
+        Date: day(x.breachedDate?.slice(0, 10)),
+        Site: x.domain,
+        'What leaked': x.exposedData?.join(', '),
+        Doubt: x.verified ? '' : 'Not confirmed',
+      },
+      url: leakUrl(x),
+    })),
+    note:
+      (hit.length > MOST
+        ? `The ${MOST} newest of ${num(hit.length)} are added. `
+        : hit.length
+          ? ''
+          : 'No breach found with this address. ') +
+      'The address was sent to XposedOrNot to ask. Breaches of sensitive sites, such as dating or health, are never shown, nor whether there were any.',
+  };
+});
+def('rank', ['domain'], 'Website', 'How popular the site is', 'Tranco', async (n, t) => {
+  const d = ownBase(n.label).name,
+    l = (await t.ask('Tranco', 'https://tranco-list.eu/api/ranks/domain/' + Q(d), { ttl: 36e5 })).ranks || [],
+    old = l.at(-1);
+  if (!l.length) return { note: `${d} is not among the million most popular sites.` };
+  return {
+    facts: {
+      'Popularity rank': `${num(l[0].rank)} of 1,000,000${d === n.label.replace(/^www\./, '') ? '' : `, counted for ${d}`}`,
+      [`Rank on ${day(old.date)}`]: l.length > 1 ? num(old.rank) : '',
+    },
+    url: 'https://tranco-list.eu/query',
+  };
+});
+/* Sites at one address. Behind a delivery network or a large host that says nothing, so it says how many there are. */
+const SHARED = 10,
+  CROWD = 50;
+def(
+  'neighbours',
+  ['domain', 'ip'],
+  'Website',
+  'Other sites on the same server',
+  'HackerTarget',
+  async (n, t) => {
+    let ip = n.kind === 'ip' ? ipOf(n.label) : '';
+    if (!ip) {
+      const a = (await dnsAsk(t, n.label, 'A')).filter(x => x.type === 1);
+      if (!a.length) return { note: `${n.label} has no address to look at.` };
+      ip = a[0].data;
+    }
+    const s = await t.ask('HackerTarget', 'https://api.hackertarget.com/reverseiplookup/?q=' + Q(ip), { as: 'text', ttl: 864e5 });
+    if (/API count exceeded/i.test(s))
+      throw new Error('HackerTarget answers about 20 questions a day for free, and those are used up. Try again tomorrow.');
+    const me = n.kind === 'ip' ? '' : ownBase(n.label).name,
+      l = s
+        .split(/\s*\n\s*/)
+        .map(x => x.trim().toLowerCase())
+        .filter(isHost);
+    if (!l.length && s.trim() && !/^no (dns|records)|^error/i.test(s.trim())) throw new Error('The answer could not be read');
+    // one entry for each site, not for each of its names
+    const by = new Map();
+    for (const x of l) {
+      const o = ownBase(x).name;
+      if (o !== me) by.set(o, Math.min(by.get(o) ?? 9, x === o ? 0 : 1));
+    }
+    const sites = [...by.keys()].sort(),
+      many = l.length >= CROWD ? 'at least ' : '';
+    return {
+      facts: { [n.kind === 'ip' ? 'Sites on this server' : 'Other sites on its server']: many + num(sites.length) },
+      items: [
+        n.kind === 'ip' ? null : { kind: 'ip', label: ip, rel: 'points to', c: 3, by: 'Google Public DNS' },
+        ...(l.length < CROWD ? sites.slice(0, 25) : []).map(x => ({
+          kind: 'domain',
+          label: x,
+          rel: 'is the address of',
+          c: sites.length > SHARED ? 1 : 2,
+          on: n.kind === 'ip' ? undefined : { kind: 'ip', label: ip },
+        })),
+      ].filter(Boolean),
+      note: !sites.length
+        ? 'No other site is known at this address.'
+        : (sites.length > SHARED
+            ? 'So many sites at one address mean a shared host or a delivery network. That says little about who belongs together. '
+            : 'Sites on one small server often belong together, but not always. ') +
+          `${l.length >= CROWD ? 'None are added. ' : sites.length > 25 ? 'The first 25 are added. ' : ''}Some may have moved away since they were seen there.`,
+    };
+  },
+  {
+    fits: n => n.kind === 'domain' || (single.fits(n) && !n.label.includes(':')),
+    why: n => (n.label.includes(':') ? 'This source only knows addresses of the older kind, such as 8.8.8.8.' : single.why(n)),
+  },
+);
 def('mentions', ['domain'], 'News and posts', 'Who links to it', 'Hacker News, Bluesky', async (n, t) => {
   const d = n.label.replace(/^www\./, ''),
     [a, b] = await Promise.all([
@@ -1586,6 +1738,15 @@ export const RECIPES = [
     steps: [['sweep']],
   },
   {
+    id: 'mail',
+    name: 'Email address check',
+    kind: 'email',
+    ask: 'Email address',
+    about: 'Known data breaches it was in, who runs its mail, and the site behind it.',
+    steps: [['todomain', 'leaks']],
+    then: { domain: ['dns', 'breach'] },
+  },
+  {
     id: 'sites',
     name: 'Sites it connects to',
     kind: 'domain',
@@ -1607,8 +1768,8 @@ export const RECIPES = [
     name: 'Full footprint',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'Adds subdomains, connected sites, breaches, history, and who hosts it.',
-    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'mentions']],
+    about: 'Adds subdomains, connected sites, breaches, history, popularity, who hosts it, and other sites on its server.',
+    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'rank', 'neighbours', 'mentions']],
     then: { ip: ['ipwho', 'internetdb'] },
   },
   {
@@ -1617,7 +1778,7 @@ export const RECIPES = [
     kind: 'domain',
     ask: 'Website, such as example.org',
     about: 'Also looks up each subdomain, address and network. Takes a few minutes.',
-    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'mentions', 'ransom']],
+    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'rank', 'neighbours', 'mentions', 'ransom']],
     then: { ip: ['ipwho', 'internetdb', 'iprdap', 'ptr'], domain: ['dns'], asn: ['asn'] },
     deep: true,
   },
@@ -1634,8 +1795,8 @@ export const RECIPES = [
     name: 'Who is behind this address?',
     kind: 'ip',
     ask: 'IP address',
-    about: 'Network, owner of the block, open ports, lists.',
-    steps: [['ipwho', 'iprdap', 'ptr', 'internetdb', 'tor', 'c2']],
+    about: 'Network, owner of the block, open ports, sites on it, lists.',
+    steps: [['ipwho', 'iprdap', 'ptr', 'internetdb', 'neighbours', 'tor', 'c2']],
     then: { asn: ['asn'] },
   },
 ];

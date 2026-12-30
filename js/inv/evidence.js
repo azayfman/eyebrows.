@@ -188,7 +188,7 @@ export async function zip(files, seen) {
 }
 
 /** The files in a ZIP as Map(path -> Blob). Reads the index first, so a big file is not loaded as a whole. */
-export async function unzip(blob) {
+export async function unzip(blob, most = Infinity) {
   const bad = () => new Error('This is not a ZIP file, or it is damaged.'),
     from = Math.max(0, blob.size - 66000),
     tail = new DataView(await blob.slice(from).arrayBuffer());
@@ -205,12 +205,15 @@ export async function unzip(blob) {
     if (o + 46 > v.byteLength || v.getUint32(o, true) !== 0x02014b50) throw bad();
     const how = v.getUint16(o + 10, true),
       packed = v.getUint32(o + 20, true),
+      full = v.getUint32(o + 24, true),
       len = v.getUint16(o + 28, true),
       path = new TextDecoder().decode(new Uint8Array(v.buffer, o + 46, len)),
       at = v.getUint32(o + 42, true),
       local = new DataView(await blob.slice(at, at + 30).arrayBuffer());
     o += 46 + len + v.getUint16(o + 30, true) + v.getUint16(o + 32, true);
     if (path.endsWith('/')) continue;
+    // a small ZIP can unpack to many times its size
+    if ((most -= full) < 0) throw new Error('What is inside this ZIP file is too large to open here.');
     if (local.byteLength < 30 || local.getUint32(0, true) !== 0x04034b50) throw bad();
     const body = at + 30 + local.getUint16(26, true) + local.getUint16(28, true),
       raw = blob.slice(body, body + packed);

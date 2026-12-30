@@ -339,5 +339,36 @@
   "ok": true,
   "note": "Calls of the 24 hours before the copy was made, of Minneapolis 48. House numbers are cut to the block, medical calls are left out.",
   "bytes": 9994
+ },
+ "delays": {
+  "updated": "2026-12-30T18:00:18.496Z",
+  "source": "FAA, National Airspace System status",
+  "url": "https://nasstatus.faa.gov/",
+  "group": "fast",
+  "every": 1,
+  "count": 10,
+  "ok": true,
+  "bytes": 2064
+ },
+ "radio": {
+  "updated": "2026-12-30T18:00:20.808Z",
+  "source": "Radio Browser",
+  "url": "https://www.radio-browser.info/",
+  "group": "daily",
+  "every": 24,
+  "count": 22554,
+  "ok": true,
+  "note": "Of 11,437 only the state or the country is known, so they stand in its middle.",
+  "bytes": 57321
+ },
+ "nofly": {
+  "updated": "2026-12-30T18:00:23.357Z",
+  "source": "FAA, temporary flight restrictions",
+  "url": "https://tfr.faa.gov/",
+  "group": "fast",
+  "every": 1,
+  "count": 42,
+  "ok": true,
+  "bytes": 50123
  }
 }

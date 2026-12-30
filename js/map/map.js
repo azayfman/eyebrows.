@@ -316,7 +316,8 @@ function build() {
     try {
       const d = await L.view.load(b, z, { signal: stop.signal });
       if (!valid()) return;
-      const same = d.whole && S.viewData[id]?.whole && unchanged(S.viewData[id], d);
+      const had = S.viewData[id],
+        same = had && (d.frame || (d.whole && had.whole)) && unchanged(had, d);
       S.viewData[id] = d;
       if (!same) D.draw(id, d, 'V-' + id);
       if (L.load) D.show('L-' + id, false);

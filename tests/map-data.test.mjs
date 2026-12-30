@@ -54,8 +54,18 @@ const plan = (id, name, codes, sum = 5e6) => ({
   origRequirements: sum,
   years: [{ year: '2026' }],
 });
-const asked = [];
+const asked = [],
+  pics = {
+    ask: [],
+    list: [],
+    photos: [{ id: 'S2X', bbox: [1, 1, 3, 3], properties: { datetime: iso(now - 72 * H), 'eo:cloud_cover': 3 } }],
+  };
 const answers = {
+  'mosaic/register': (url, r) => (pics.ask.push(JSON.parse(r.postData())), J({ searchid: 'abc123' })),
+  'stac/v1/search': url => {
+    pics.list.push(Object.fromEntries(new URL(url).searchParams));
+    return pics.photos ? J({ features: pics.photos }) : { status: 503, body: '' };
+  },
   'eventlist=EQ;TC': () => J({ features: [event(1, 'Red', -20), event(2, 'Orange', -200), event(3, 'Orange', 48)] }),
   EVENTS4APP: () => J({ features: [event(3, 'Orange', 48), event(4, 'Green', -1)] }),
   diseaseoutbreaknews: url => {
@@ -220,6 +230,50 @@ const dis = await inPage(async m => {
 check('disaster alerts leave out what ended long ago', dis[0].join() === 'Flood 1,Flood 3,Flood 4', dis[0]);
 check('disaster times are read as UTC', Math.abs(dis[1] - (now - 13 * H)) < 2000, (dis[1] - now) / H);
 check('the news list has only the serious disasters', dis[2].length === 2 && !dis[2].includes('Green'), dis[2]);
+
+/* pictures of the last days */
+const near = (id, lat = 2, lon = 2) =>
+    p.evaluate(
+      async ([m, id, lat, lon]) => {
+        const c = { lat, lng: lon, wrap: () => c },
+          d = await m.LAYERS[id].view.load({ getCenter: () => c }, 11, {});
+        return JSON.parse(JSON.stringify(d));
+      },
+      [mods, id, lat, lon],
+    ),
+  wants = q => q.filter.args.map(a => `${a.args[0].property} ${a.op} ${a.args[1]}`);
+{
+  const d = await near('fresh'),
+    [q] = pics.ask,
+    [l] = pics.list;
+  check(
+    'the newest clear photos are asked for',
+    q.collections.join() === 'sentinel-2-l2a' && wants(q).includes('eo:cloud_cover <= 15') && q.sortby[0].direction === 'desc',
+    q,
+  );
+  check(
+    'and drawn from close up, with the day they were taken',
+    /mosaic\/abc123\/tiles\/.*\{z\}\/\{x\}\/\{y\}@[12]x\?collection=sentinel-2-l2a&/.test(d.tiles[0]) &&
+      d.minzoom === 9 &&
+      d.text === new Date(now - 72 * H).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) &&
+      /Copernicus Sentinel/.test(d.attribution),
+    d,
+  );
+  check('the day is that of a clear photo here', /"lte":15/.test(l.query) && /\[2,2\]/.test(l.intersects) && l.limit === '1', l);
+  pics.photos = [];
+  check('a place without a clear photo is told', /None in 120 days/.test((await near('fresh', 5)).text));
+  pics.photos = null;
+  const r = await near('radar', 6);
+  check(
+    'radar does not mind clouds, and shows without a date if the list fails',
+    pics.ask[1].collections.join() === 'sentinel-1-rtc' &&
+      !wants(pics.ask[1]).some(w => /cloud/.test(w)) &&
+      r.text === 'Date not known',
+    [pics.ask[1], r.text],
+  );
+  await near('fresh', 7);
+  check('the map of all pictures is asked for once', pics.ask.length === 2, pics.ask.length);
+}
 
 /* country colours */
 const pop = await inPage(async m => {

@@ -51,8 +51,10 @@ check('an area', Math.abs(ringArea([[0, 0], [1, 0], [1, 1], [0, 1]]) - 12364) < 
 const srv = await serve(),
   br = await browser({ maps: true }),
   asked = [],
+  flown = [],
   way = { itemTitle: 'World Imagery (Wayback 2020-01-08)', itemURL: 'https://example.test/{level}/{row}/{col}' };
 let height = { elevation: [34] },
+  sky = false,
   wayback = null,
   photon = {
     features: [
@@ -73,6 +75,22 @@ const answers = {
     },
     'api.open-meteo.com/v1/elevation': () => height,
     waybackconfig: () => wayback,
+    'stac/v1/search': u => {
+      const { searchParams: s } = new URL(u),
+        radar = /sentinel-1/.test(s.get('collections')),
+        shot = (id, day, cloud, lon = 1) => ({
+          id,
+          bbox: [lon - 1, 0, lon + 1, 2],
+          properties: { datetime: `2026-12-${day}Z`, ...(!radar && { 'eo:cloud_cover': cloud }) },
+        });
+      flown.push(s.get('intersects'));
+      if (!sky) return null;
+      return {
+        features: radar
+          ? [shot('R1', '21T22:50:00')]
+          : [shot('P1', '20T10:00:04', 71), shot('P1b', '20T10:00:19', 80), shot('P2', '17T10:00:00', 0.4)],
+      };
+    },
     'api/interpreter': (u, r) => {
       const far = +/around:(\d+)/.exec(decodeURIComponent(r.postData()))[1];
       asked.push(far);
@@ -303,6 +321,40 @@ check(
       .evaluate(e => e.textContent),
   ),
 );
+
+/* ---- pictures of the last weeks ---- */
+{
+  const bar = p.locator('.gbar');
+  await go('1.0, 1.0');
+  await side.getByRole('tab', { name: 'New pictures' }).click();
+  check('new pictures that cannot be listed are said, with another try', await sees(side, /No pictures: /));
+  sky = true;
+  for (let i = 2; i--;) await side.getByRole('button', { name: 'Try again' }).first().click();
+  const b = side.locator('[data-pic]');
+  await b.nth(2).waitFor();
+  check(
+    'the newest pictures of the spot are listed, one of each flight, with their clouds',
+    (await b.allInnerTexts()).join('|').replace(/\s+/g, ' ') === '20 Dec 71% cloud|17 Dec 0% cloud|21 Dec' &&
+      flown.at(-1).includes('[1,1]'),
+    [await b.allInnerTexts(), flown.at(-1)],
+  );
+  check(
+    'a cloudy one stands back',
+    (await b.first().getAttribute('data-dull')) != null && (await b.nth(1).getAttribute('data-dull')) == null,
+  );
+  await b.first().click();
+  check('one can be put on the map, with its date', await sees(bar, /Photo, 2026-12-20, 10:00 UTC/), await text(bar));
+  await bar.getByRole('button', { name: 'Older' }).click();
+  check('older ones are one press away', await sees(bar, /Photo, 2026-12-17, 10:00 UTC/), await text(bar));
+  check(
+    'the list marks the one shown, and there is nothing older',
+    (await b.nth(1).getAttribute('aria-pressed')) === 'true' &&
+      (await b.first().getAttribute('aria-pressed')) === 'false' &&
+      (await bar.getByRole('button', { name: 'Older' }).isDisabled()),
+  );
+  await go('40.0, 40.0');
+  check('a pin elsewhere takes the picture away', await bar.getByText('Photo,').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false)); // prettier-ignore
+}
 check('no page errors', !errs.length, errs);
 await ctx.close();
 

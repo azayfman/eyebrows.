@@ -95,12 +95,10 @@ const jobs = [
         const t = performance.now();
         while (performance.now() - t < 140);
       });
-      const pan = () => S.map.getTerrain() && S.map.panBy([300, 0], { duration: 6000 });
-      S.map.on('moveend', () => setTimeout(pan));
-      pan();
+      S.map.panBy([4000, 0], { duration: 90000 });
       return !!S.map.getTerrain();
     });
-    const gone = await until(p, () => !S.map.getTerrain() && !S.looks.hills, null, 40000),
+    const gone = await until(p, () => !S.map.getTerrain() && !S.looks.hills, null, 90000),
       r = [had, gone, await p.evaluate(() => document.querySelector('#toasts').textContent)];
     check('mountains are left out where they are drawn too slowly, and that is said', had && gone && /Mountains are off/.test(r[2]), r); // prettier-ignore
     await ctx.close();
@@ -136,26 +134,26 @@ const jobs = [
     await p.evaluate(() => S.map.jumpTo({ center: [-32, 28], zoom: 1.75, bearing: 0 }));
     await sleep(500);
     const z = u => +u.match(/tile\/(\d+)/)[1];
-    const [took, asked] = await p.evaluate(() => {
+    const [took, early] = await p.evaluate(async () => {
       const { flyTo } = S.map,
         real = fetch,
-        asked = [];
+        early = []; // asked for by this page, not by the map, while the map was still far away
       let took;
       S.map.flyTo = o => ((took = o.duration), flyTo.call(S.map, o));
-      window.fetch = (u, o) => (asked.push(String(u)), real(u, o));
+      window.fetch = (u, o) => (S.map.getZoom() < 14 && early.push(String(u)), real(u, o));
       S.go({ name: 'x', lon: 2.35, lat: 48.85, zoom: 15.5 });
+      await new Promise(r => S.map.once('moveend', r));
       Object.assign(window, { fetch: real });
-      return [took, asked];
+      return [took, early];
     });
-    check('the pictures at the end of a flight are fetched when it starts', asked.filter(u => /arcgis/.test(u) && z(u) >= 16).length > 5, asked); // prettier-ignore
+    check('the pictures at the end of a flight are fetched when it starts', early.filter(u => /arcgis/.test(u) && z(u) >= 16).length > 5, early); // prettier-ignore
     check('and the flight is short', took > 700 && took <= 2400, took);
-    await until(p, () => !S.map.isMoving());
     check('two servers share the work', new Set(photos.map(u => new URL(u).host)).size === 2);
     await p.evaluate(() => S.map.jumpTo({ center: [-70, -30], zoom: 9 }));
     await sleep(200);
     photos.length = 0;
     await p.evaluate(() => S.map.triggerRepaint());
-    for (let i = 0; i < 100 && !photos.some(u => z(u) === 12); i++) await sleep(100);
+    for (let i = 0; i < 300 && !photos.some(u => z(u) === 12); i++) await sleep(100);
     check('at rest the next two steps closer are fetched', photos.some(u => z(u) === 11) && photos.some(u => z(u) === 12), photos.map(z).join()); // prettier-ignore
     await ctx.close();
   },

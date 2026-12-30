@@ -90,13 +90,15 @@ const address = (tiles, [z, x, y]) => tiles[(x + y) % tiles.length].replace('{z}
 export function ahead(map, looks, tiltAt) {
   const seen = new Set();
   let queue = [],
-    busy = 0;
+    busy = 0,
+    idle = new AbortController(); // stops what is fetched only just in case
   const frugal = () => navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || '');
   const next = () => {
-    while (busy < 12 && queue.length) {
+    // a browser opens six lines to a server; what is fetched just in case leaves half of them free
+    while (queue.length && busy < (queue[0][1] === 'high' ? 12 : 6)) {
       const [url, priority] = queue.shift();
       busy++;
-      fetch(url, { priority, headers: { accept: 'image/webp,*/*' } })
+      fetch(url, { priority, headers: { accept: 'image/webp,*/*' }, signal: priority === 'low' ? idle.signal : null })
         .then(r => r.arrayBuffer())
         .catch(() => seen.delete(url))
         .finally(() => (busy--, next()));
@@ -131,7 +133,11 @@ export function ahead(map, looks, tiltAt) {
   };
   let pointer;
   map.on('mousemove', e => (pointer = e.lngLat));
-  map.on('movestart', () => (queue = queue.filter(q => q[1] === 'high')));
+  const makeWay = () => {
+    for (const [url] of queue.filter(q => q[1] === 'low')) seen.delete(url);
+    queue = queue.filter(q => q[1] === 'high');
+  };
+  map.on('movestart', makeWay);
   // At rest, the next two steps closer are fetched for the middle of the screen and for where the mouse is
   map.on('idle', () => {
     const zoom = map.getZoom();
@@ -149,9 +155,11 @@ export function ahead(map, looks, tiltAt) {
   return {
     /** Before a flight: what will be on screen at the end. */
     go(at, zoom) {
+      makeWay();
+      idle.abort();
+      idle = new AbortController();
       photo(at, zoom, 70, 'high');
       shapes(at, zoom, 'high');
-      queue.sort((a, b) => (a[1] === 'high' ? 0 : 1) - (b[1] === 'high' ? 0 : 1));
       next();
     },
   };

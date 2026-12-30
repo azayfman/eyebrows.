@@ -2,7 +2,8 @@
 import { checks, serve, browser, context, open } from './lib.mjs';
 
 const { check, done } = checks('map data');
-const { base, close } = await serve();
+const files = {}, // copies made up for this test
+  { base, close } = await serve(rel => files[rel]);
 const br = await browser();
 const now = Date.now(),
   iso = ms => new Date(ms).toISOString(),
@@ -161,6 +162,166 @@ const answers = {
     });
   },
 };
+/* trains, volcanoes, no-fly zones, radio */
+const net = { america: true, finland: true, first: true, radio: [], asked: [], alerts: 1 }; // what answers, and what was asked
+const train = (id, more = {}) => ({
+    trainID: id,
+    trainNum: id.split('-')[0],
+    routeName: 'Coast Line',
+    lat: 40,
+    lon: -100,
+    provider: 'Amtrak',
+    trainState: 'Active',
+    velocity: 50,
+    origName: 'Here',
+    destName: 'There',
+    lastValTS: iso(now - 6e4),
+    stations: [
+      { name: 'Here', status: 'Departed', arr: iso(now - 2 * H), schArr: iso(now - 2 * H) },
+      { name: 'Midway', status: 'Enroute', arr: iso(now + H), schArr: iso(now + H - 45 * 6e4), tz: 'UTC' },
+    ],
+    alerts: [],
+    ...more,
+  }),
+  zone = (name, times, x) => ({
+    name,
+    low: [0, 'FT', 'HEI'],
+    high: [180, 'FL', 'ALT'],
+    times,
+    ring: [
+      [x, 40],
+      [x + 1, 40],
+      [x + 1, 41],
+      [x, 40],
+    ],
+  }),
+  from = (a, b) => [iso(now + a * H), iso(now + b * H)];
+files['data/nofly.json'] = JSON.stringify({
+  updated: iso(now - H),
+  source: 'FAA',
+  data: {
+    rows: [
+      [
+        '6/0001',
+        'VIP',
+        'Cincinnati, OH',
+        ...from(-2, 9),
+        [zone('Area A', [from(-1, 1)], -84), zone('Area B', [from(2, 3), from(5, 6)], -90)],
+      ],
+      ['6/0002', 'HAZARDS', 'Reno, NV', ...from(-9, -1), [zone('', [], -119)]],
+      ['6/0003', 'SECURITY', 'Washington, DC., USA', '', '', [zone('Area', [], -77)]],
+    ],
+    bare: ['6/0009'],
+    lost: 1,
+    read: {},
+  },
+});
+files['data/delays.json'] = JSON.stringify({
+  updated: iso(now - H),
+  source: 'FAA',
+  data: {
+    rows: [
+      [
+        'EWR',
+        'Newark',
+        40.7,
+        -74.2,
+        [
+          { k: 'part', why: 'CLSD TO GA', to: iso(now + H) },
+          { k: 'held', why: 'low ceilings', time: '1 hour', most: '2 hours' },
+        ],
+      ],
+      ['XYZ', 'Over', 41, -75, [{ k: 'closed', why: 'CLSD', to: iso(now - H) }]],
+    ],
+    unplaced: ['QQQ'],
+  },
+});
+const mirta = (SITENAME, SITEREPORTINGCOMPONENT, STATENAMECODE) => ({
+  geometry: { type: 'Point', coordinates: [-100, 40] },
+  properties: { SITENAME, SITEREPORTINGCOMPONENT, STATENAMECODE, SITEOPERATIONALSTATUS: 'act', ISJOINTBASE: 'N/A' },
+});
+const station = (stationuuid, geo_lat, geo_long, more = {}) => ({
+  stationuuid,
+  name: 'Radio ' + stationuuid,
+  url_resolved: `https://${stationuuid}.test/live`,
+  tags: 'hls,news,talk',
+  language: 'fra,french',
+  countrycode: 'FR',
+  state: '',
+  codec: 'MP3',
+  bitrate: 128,
+  geo_lat,
+  geo_long,
+  ...more,
+});
+files['data/radio.json'] = JSON.stringify({
+  updated: iso(now - H),
+  source: 'Radio Browser',
+  data: { total: 3, rows: [[48.75, 2.25, 3]], rough: [[46.603, 1.888]] },
+});
+Object.assign(answers, {
+  'amtraker.com': () =>
+    net.america
+      ? J({
+          1: [train('1-30')],
+          2: [train('2-30', { lastValTS: iso(now - 5 * H) })],
+          3: [train('3-30', { trainState: 'Completed' })],
+          4: [train('4-30', { provider: 'Brightline', velocity: undefined, stations: [] })],
+        })
+      : { status: 503, body: '' },
+  'train-locations/latest': () =>
+    net.finland
+      ? J([{ trainNumber: 7, departureDate: '2026-01-01', timestamp: iso(now), speed: 90, location: { coordinates: [25, 60] } }])
+      : { status: 503, body: '' },
+  'graphql/graphql': () =>
+    J({
+      data: {
+        currentlyRunningTrains: [
+          {
+            trainNumber: 7,
+            departureDate: '2026-01-01',
+            commuterLineid: '',
+            operator: { name: 'VR' },
+            trainType: { name: 'IC' },
+            timeTableRows: [
+              { type: 'DEPARTURE', scheduledTime: iso(now - H), actualTime: iso(now - H), station: { name: 'Helsinki asema' } },
+              { type: 'ARRIVAL', scheduledTime: iso(now + H), differenceInMinutes: 3, station: { name: 'Oulu asema' } },
+            ],
+          },
+        ],
+      },
+    }),
+  getElevatedVolcanoes: () =>
+    J(
+      net.alerts
+        ? [
+            {
+              vnum: '1',
+              volcano_name: 'Great Sitkin',
+              alert_level: 'WATCH',
+              color_code: 'ORANGE',
+              sent_utc: '2026-12-25 19:49:00',
+            },
+            {
+              vnum: '9',
+              volcano_name: 'New one',
+              alert_level: 'ADVISORY',
+              color_code: 'YELLOW',
+              sent_utc: '2026-12-25 19:49:00',
+            },
+          ]
+        : [],
+    ),
+  getUSVolcanoes: () => J([{ vnum: '1', latitude: 52, longitude: -176, region: 'Alaska', elevation_meters: 1740 }]),
+  'mirta/FeatureServer/0/query': () =>
+    J({ features: [mirta('NG Camp', 'armyNationalGuard', 'mn'), mirta('Pier', 'usn', 'gu'), mirta('What', 'new', '')] }),
+  'mirta/FeatureServer/0?f=json': () => J({ editingInfo: { dataLastEditDate: Date.UTC(2025, 8, 3) } }),
+  'all.api.radio-browser.info': () => J([{ name: 'de1.api.radio-browser.info' }, { name: 'evil.test' }]),
+  'api.radio-browser.info/json/stations': url => {
+    net.asked.push(url);
+    return new URL(url).host.startsWith('de1') && !net.first ? { status: 502, body: '' } : J(net.radio);
+  },
+});
 const ctx = await context(br, { answers });
 const { p, errs } = await open(ctx, base, '#/map/world');
 /* The modules of the map, inside the page. */
@@ -476,16 +637,226 @@ check('a planned reader says so', /\(planned\)/.test(osm.plan), osm.plan);
 check('a detector by somebody else is not called Flock', !/Flock/.test(osm.gun), osm.gun);
 check('it is known which server answered', /^[\w.-]+$/.test(osm.server || ''), osm.server);
 
+/* trains */
+const byTitle = (d, t) => d.items.find(x => x.title === t),
+  fact = (x, k) => x?.facts.find(f => f[0] === k)?.[1];
+{
+  const all = await inPage(async m => ({
+    ...(await m.all('trains')),
+    ...(await m.LAYERS.trains.load()),
+    get: 0,
+    id: 0,
+    rows: 0,
+  }));
+  check('trains of both railways stand on one map', all.n === 3 && !all.part, [all.n, all.part]);
+  const t = byTitle(all, 'Coast Line 1'),
+    f = byTitle(all, 'IC 7');
+  check(
+    'how late a train is comes from its next stop',
+    /^Here to There, 45 min late$/.test(t?.sub) && /^Midway, expected \d\d:\d\d on the clock there$/.test(fact(t, 'Next stop')),
+    t,
+  );
+  check(
+    'a train without a timetable is not called on time',
+    /not known if it is late/.test(byTitle(all, 'Coast Line 4')?.sub) &&
+      fact(byTitle(all, 'Coast Line 4'), 'Speed') === 'Not sent',
+    byTitle(all, 'Coast Line 4'),
+  );
+  check('a train that has long been silent is left out and counted', all.left === 1 && /two hours/.test(all.leftWhy), all.left);
+  check('a Finnish train has its stations and its delay', f?.sub === 'Helsinki to Oulu, 3 min late' && f.run === 'VR', f);
+  check(
+    'both railways are named on the map itself',
+    /Amtraker.*ODC-By.*Fintraffic.*CC BY 4\.0/.test(all.attribution),
+    all.attribution,
+  );
+  net.finland = false;
+  const half = await inPage(async m => (m.recheck(), m.all('trains')));
+  check(
+    'when one source fails the other is shown, and the gap is told',
+    half.n === 2 && half.part === 'Trains in Finland did not load',
+    half,
+  );
+  net.america = false;
+  const none = await inPage(async m => (m.recheck(), m.all('trains').catch(e => e.message)));
+  check('when both fail that is an error, not an empty map', /fault right now/.test(none), none);
+}
+
+/* volcanoes above their normal level, military sites */
+{
+  const d = await inPage(m => m.all('usvolc'));
+  check(
+    'a volcano alert is put where the volcano is, in words',
+    d.n === 1 && d.items[0].sub === 'Alert level Watch, colour Orange' && /third of four/.test(fact(d.items[0], 'Alert level')),
+    d.items,
+  );
+  check('an alert for a volcano that nobody can place is counted', d.left === 1, d.left);
+  net.alerts = 0;
+  const calm = await inPage(async m => (m.recheck(), (await m.LAYERS.usvolc.load()).text));
+  check('no alert at all is told in words', calm === 'none now', calm);
+  const s = await inPage(m => m.all('milsites'));
+  check(
+    'a military site says whose it is and in which state',
+    s.items[0].title === 'National Guard Camp' &&
+      s.items[0].sub === 'Army National Guard, Minnesota' &&
+      s.items[1].sub === 'US Navy, Guam',
+    s.items.map(x => [x.title, x.sub]),
+  );
+  check('one of an unknown force is still shown', s.items[2].sub === 'US Department of Defense', s.items[2]);
+  check('and the list says how old it is', s.asOf === '2025-09-03', s.asOf);
+}
+
+/* no-fly zones, airport delays */
+{
+  const d = await inPage(async m => ({ ...(await m.all('nofly')), ...(await m.LAYERS.nofly.load()), get: 0 }));
+  check(
+    'a zone is in force only during its times, and gone after them',
+    d.items.map(x => x.title + ': ' + x.sub.replace('Flight limits ', '')).join('; ') ===
+      'Cincinnati, OH, Area A: in force now; Cincinnati, OH, Area B: that start later; Washington, DC: in force now',
+    d.items.map(x => [x.title, x.sub]),
+  );
+  check(
+    'its colour says the same',
+    d.fc.features.map(f => f.properties.color).join() ===
+      (await inPage(m => [0, 1, 0].map(i => m.LAYERS.nofly.key[i][0]).join())),
+    d.fc.features.map(f => f.properties.color),
+  );
+  check(
+    'heights are in feet',
+    fact(d.items[0], 'Up to') === '18,000 ft above the sea' && fact(d.items[0], 'From') === 'the ground',
+  );
+  check('notices without an outline and unread ones are told', d.left === 1 && d.part === '1 notice could not be read', [
+    d.left,
+    d.part,
+  ]);
+  const a = await inPage(async m => ({ ...(await m.all('delays')), ...(await m.LAYERS.delays.load()), get: 0 }));
+  check(
+    'an airport delay comes with its reason in plain words, the worst first',
+    a.n === 1 &&
+      a.items[0].sub === 'Flights to here leave late' &&
+      fact(a.items[0], 'Reason') === 'Low clouds or fog (“low ceilings”)',
+    a.items,
+  );
+  check('a closure that is over is not shown', !a.items.some(x => /Over/.test(x.title)));
+  check('an airport without a known place is named', a.left === 1 && /QQQ/.test(a.leftWhy), a.leftWhy);
+}
+
+/* radio stations */
+{
+  const near = (opts = {}) =>
+    p.evaluate(
+      async ([m, { twice }]) => {
+        const c = { lat: 47, lng: 2, wrap: () => c },
+          b = { getCenter: () => c, getSouth: () => 45, getNorth: () => 49, getWest: () => -1, getEast: () => 5 },
+          { stationsHere } = await m.load('map/radio.js'),
+          ask = signal => stationsHere(b, 7.5, { signal });
+        const stop = new AbortController(),
+          first = twice && ask(stop.signal).catch(e => e.name);
+        stop.abort();
+        try {
+          const d = await ask(new AbortController().signal);
+          return {
+            first: await first,
+            n: d.n,
+            cut: d.cut,
+            note: d.note,
+            same: Array.from({ length: d.n }, (_, i) => d.same(i).join()),
+            colors: d.colors,
+            items: JSON.parse(JSON.stringify(Array.from({ length: Math.min(d.n, 9) }, (_, i) => d.get(i)))),
+          };
+        } catch (e) {
+          return { error: e.message };
+        }
+      },
+      [mods, opts],
+    );
+  net.first = false;
+  net.radio = [
+    station('a', 48.85, 2.35),
+    station('b', 48.85, 2.35),
+    station('c', 46.6034, 1.8883),
+    station('d', 48, 2, { url_resolved: 'http://d.test/live' }),
+    station('e', 48, 2, { codec: 'AAC,H.264' }),
+    station('f', 48, 9),
+  ];
+  const d = await near();
+  check(
+    'when a radio server is silent the next one is asked',
+    d.n === 3 && net.asked.length === 2 && !/evil/.test(net.asked.join()),
+    [d, net.asked],
+  );
+  const q = new URL(net.asked[0]).searchParams;
+  check(
+    'the stations around the middle of the view are asked for, no more than can be shown',
+    q.get('geo_lat') === '47.0000' && +q.get('geo_distance') > 3e5 && +q.get('geo_distance') < 6e5 && q.get('limit') === '1501',
+    [...q],
+  );
+  check('stations at one spot are found together', d.same.join(' ') === '0,1 0,1 2', d.same);
+  check(
+    'one whose place nobody knows says so',
+    d.colors[2] !== d.colors[0] &&
+      /nobody wrote down/.test(d.items[2].facts[0][1]) &&
+      /^1 of these/.test(d.note) &&
+      !d.items[0].facts[0][1],
+    d.note,
+  );
+  check(
+    'its tags are words for people',
+    fact(d.items[0], 'Kind') === 'News, talk' && fact(d.items[0], 'Language') === 'French' && d.items[0].sub === 'France',
+    d.items[0].facts,
+  );
+  net.first = true;
+  net.radio = Array.from({ length: 1501 }, (_, i) => station('s' + i, 46 + i / 1e3, 2));
+  const many = await inPage(m => m.recheck()).then(() => near({ twice: true }));
+  check('more stations than can be shown is told', many.n === 1500 && many.cut, [many.n, many.cut]);
+  check('a question that was stopped can be asked again at once', many.first === 'AbortError' && !many.error, many.error);
+  const far = await inPage(m => m.all('radio'));
+  check(
+    'from far away there is one number for each square',
+    far.n === 1 && far.items[0].title === '3 radio stations',
+    far.items[0],
+  );
+}
+
+/* street photos: the tiles of the source are the only list there is */
+{
+  const d = await inPage(async m => {
+    const d = await m.LAYERS.photos.view.load(),
+      f = (type, coordinates, properties) => d.take({ geometry: { type, coordinates }, properties });
+    const [a, b, c] = [
+      f('Point', [2, 48], { id: 'aaa', type: 'flat', ts: '2025-06-01 07:42:17.9+00', heading: 90, model: 'Phone' }),
+      f('Point', [2, 48], { id: 'bbb', type: 'equirectangular', ts: '2025-06-01 07:42:17.9+00', heading: 90 }),
+      f('LineString', [[2, 48]], { id: 'ccc', type: 'flat', date: '2025-06-01' }),
+    ];
+    return JSON.parse(JSON.stringify({ d, at: [d.spot(a), d.spot(c)], x: [a, b, c].map(d.get) }));
+  });
+  check(
+    'photos are drawn from the tiles of Panoramax, with its name on the map',
+    /panoramax/.test(d.d.tiles[0]) && /Panoramax/.test(d.d.attribution),
+    d.d,
+  );
+  check(
+    'a photo has its day, its direction and its own page',
+    /1 Jun 2025/.test(d.x[0].sub) && /90°/.test(fact(d.x[0], 'Looks towards')) && /pic=aaa/.test(d.x[0].links[0][1]),
+    d.x[0],
+  );
+  check('a 360° photo looks in no one direction', d.x[1].title === '360° photo' && !fact(d.x[1], 'Looks towards'), d.x[1]);
+  check(
+    'a street with photos asks to come closer',
+    /closer/.test(d.x[2].text) && d.at[1] === null && d.at[0].join() === '2,48',
+    d.x[2],
+  );
+}
+
 /* names and colours */
 const names = await inPage(m => [
   ['Flock', 'Flock Group Inc.', 'Motorola', 'unknown', 'ACME Ltd.', 'Raytheon', ''].map(m.maker),
   m.countNames([{ a: 'City Police' }, { a: 'CITY POLICE' }, { a: 'City Police' }, { a: 'Other' }], r => r.a),
   Object.values(m.LAYERS).map(l => l.color.toLowerCase()),
   Object.values(m.LAYERS)
-    .filter(l => /^(air|drought|storms|gdacs|gdelt)$/.test(l.id) && !l.key)
+    .filter(l => /^(air|drought|storms|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos)$/.test(l.id) && !l.key)
     .map(l => l.id),
   Object.values(m.LAYERS)
-    .filter(l => /goes|himawari|outages|launches|aurora|ships/.test(l.id) && !l.every)
+    .filter(l => /goes|himawari|outages|launches|aurora|ships|trains|usvolc/.test(l.id) && !l.every)
     .map(l => l.id),
 ]);
 check(

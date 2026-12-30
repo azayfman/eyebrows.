@@ -101,7 +101,7 @@ export function areaPanel(S, shown, pick) {
       if (s.err || s.viewErr) bad.push(L.name);
       if (s.far) far.push(L.name);
       if (!d) continue;
-      if (d.type === 'raster') out.push([L, 'on']);
+      if (d.type === 'raster' || d.type === 'tiles') out.push([L, 'on']);
       else if (d.type !== 'points') {
         const n = d.type === 'areas' ? areasIn(d, inside) : drawn(id);
         if (n) out.push([L, num(n)]);

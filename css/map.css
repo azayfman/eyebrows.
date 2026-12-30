@@ -83,6 +83,21 @@
   border-radius: 4px;
   margin: 8px 0;
 }
+.radio audio {
+  display: block;
+  width: 100%;
+}
+/* a photo of everything around, wider than its frame */
+.pano {
+  overflow-x: auto;
+  border-radius: 4px;
+}
+.pano img {
+  display: block;
+  height: 280px;
+  max-width: none;
+  aspect-ratio: 2/1;
+}
 .atspot {
   margin-top: 12px;
   border-top: 1px solid var(--line);

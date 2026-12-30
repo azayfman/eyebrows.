@@ -40,17 +40,20 @@ import { CALLS, callRows } from './calls.mjs';
 import { toolbox } from './toolbox.mjs';
 import { ROADS, VIEWS, roadCameras, viewCameras } from './cameras.mjs';
 import { KINDS, eventRows } from './events.mjs';
+import { delays, noFly } from './faa.mjs';
 import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
 import { FEEDS, newsItems, newsList } from './news.mjs';
 import { askOSM, findOSM, key } from './osm.mjs';
 import { countryFinder, fromOSM, fromWRI, mergePlants } from './plants.mjs';
 import { GONE, PLANNED, details, lifeRow, plateGrid, plateRow, speller } from './plates.mjs';
+import { radio } from './radio.mjs';
 import { runJobs, takeStored, tellActions, tooFew } from './runner.mjs';
 import { townFinder } from './towns.mjs';
 export { tooFew };
 
-/** The countries as the job "countries" last wrote them: the repository always holds a copy. */
-const borders = async out => JSON.parse(await fs.readFile(path.join(out, 'countries.json'), 'utf8')).data;
+/** What another job last wrote: the repository always holds a copy. */
+const copyOf = async (id, out) => JSON.parse(await fs.readFile(path.join(out, id + '.json'), 'utf8')).data;
+const borders = out => copyOf('countries', out);
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'data');
@@ -503,6 +506,14 @@ export const jobs = {
     v: 3, // rows may have a sixth field, the live video, and a seventh, 1 when that was off
     limit: 14 * 60e3,
     run: roadCameras,
+  },
+  radio: {
+    group: 'daily',
+    every: DAY,
+    source: 'Radio Browser',
+    url: 'https://www.radio-browser.info/',
+    min: 10000,
+    run: async ({ extra, out }) => radio({ extra, towns: await copyOf('cities', out) }),
   },
   views: {
     group: 'daily',
@@ -960,6 +971,22 @@ export const jobs = {
         'Calls of the 24 hours before the copy was made, of Minneapolis 48. House numbers are cut to the block, medical calls are left out.';
       return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
     },
+  },
+  nofly: {
+    group: 'fast',
+    every: HOUR,
+    source: 'FAA, temporary flight restrictions',
+    url: 'https://tfr.faa.gov/',
+    min: 5,
+    run: noFly,
+  },
+  delays: {
+    group: 'fast',
+    every: HOUR,
+    source: 'FAA, National Airspace System status',
+    url: 'https://nasstatus.faa.gov/',
+    min: 0, // a day without delays is a true answer
+    run: async ({ prev, out }) => delays({ prev, airports: await copyOf('airports', out) }),
   },
   gdelt: {
     group: 'fast',

@@ -757,7 +757,7 @@ function build() {
     asideP = panel('Reports', asideB, { id: 'aside', cls: 'grow2' }); // a board may put a list of its own here
   asideP.hidden = true;
   right.append(selP, feedP, asideP, areaP);
-  const spotOf = (d, i) => [d.lon[i], d.lat[i]];
+  const spotOf = (d, i) => (d.spot ? d.spot(i) : d.lon && [d.lon[i], d.lat[i]]); // areas and lines have none
   const pin = at =>
     D.single('pin', at ? [D.point(at, {})] : [], {
       type: 'circle',
@@ -818,7 +818,7 @@ function build() {
       },
     };
     parts.fill(d);
-    const picture = (d.img || d.video || d.yt) && camera(d);
+    const picture = d.own ? d.own() : (d.img || d.video || d.yt) && camera(d);
     stopPicture = picture?.stop;
     set(
       selB,
@@ -1007,23 +1007,21 @@ function build() {
         { layers: ls },
       )
       .sort((a, b) => flat(a) - flat(b))
-      .filter(f => {
-        const k = f.layer.source + (f.properties.i ?? 'c' + f.properties.cluster_id);
-        return !seen.has(k) && seen.add(k);
-      });
+      .filter(f => !seen.has(keyOf(f)) && seen.add(keyOf(f)));
   }
+  const keyOf = f => f.layer.source + (f.properties.i ?? f.properties.id ?? 'c' + f.properties.cluster_id);
   const itemOf = f => {
     const id = f.layer.source.slice(2),
       d = f.layer.source[0] === 'V' ? S.viewData[id] : S.data[id];
-    return { id, d, i: f.properties.i };
+    return { id, d, i: d?.take ? d.take(f) : f.properties.i };
   };
   async function openCluster(f) {
     const src = map.getSource(f.layer.source),
       { cluster_id: c, point_count: n } = f.properties,
       { id, d } = itemOf(f);
-    if (n <= 300 && !d?.weight) {
+    if (n <= 1500 && !d?.weight) {
       // records placed in the middle of the same town never come apart, however close one moves
-      const l = await src.getClusterLeaves(c, 300, 0),
+      const l = await src.getClusterLeaves(c, n, 0),
         [x, y] = l[0].geometry.coordinates;
       if (l.every(p => Math.abs(p.geometry.coordinates[0] - x) < 1e-5 && Math.abs(p.geometry.coordinates[1] - y) < 1e-5)) {
         const spot = l.map(p => ({ id, d, i: p.properties.i }));
@@ -1053,7 +1051,7 @@ function build() {
       o = spot[0];
     if (!o) return;
     if (!keys && S.from?.layer === o.id && S.from.i === o.i) return select(null);
-    choose(o, o.d.type === 'points' ? undefined : [at.lng, at.lat], spot);
+    choose(o, spotOf(o.d, o.i) || [at.lng, at.lat], spot);
     say(`Selected: ${S.sel.title}. ${S.sel.sub || ''}${spot.length > 1 ? `. ${spot.length - 1} more at this spot.` : ''}`);
   }
   map.on('click', e => press(e.point, e.lngLat, matchMedia('(pointer: coarse)').matches ? 12 : 6));
@@ -1098,7 +1096,7 @@ function build() {
       last = null;
       return;
     }
-    const k = f.layer.source + (f.properties.i ?? 'c' + f.properties.cluster_id);
+    const k = keyOf(f);
     if (k !== last) {
       last = k;
       const { id, d, i } = itemOf(f);

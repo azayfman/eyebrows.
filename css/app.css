@@ -473,12 +473,14 @@ label.ck {
 }
 .facts {
   display: grid;
-  grid-template-columns: minmax(86px, auto) 1fr;
+  /* a long name wraps before it squeezes what it names */
+  grid-template-columns: fit-content(46%) minmax(0, 1fr);
   gap: 4px 12px;
   margin: 8px 0;
   font-size: 13.5px;
 }
 .facts dt {
+  min-width: 86px;
   color: var(--faint);
 }
 .facts dd {

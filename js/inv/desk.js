@@ -38,7 +38,7 @@ const TABS = [
   ['marint', 'Marint'],
   ['airint', 'Airint'],
   ['evidence', 'Evidence room'],
-  ['tools', 'Tool directory'],
+  ['tools', 'Tools'],
 ];
 export async function desk() {
   await G.start();

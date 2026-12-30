@@ -5,7 +5,7 @@ import { STATES } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { all, arcgis, inside, layer } from './ask.js';
 import { NONE, item, none } from './terms.js';
-import { american, local } from './time.js';
+import { american } from './time.js';
 
 const NY = 'America/New_York',
   CHI = 'America/Chicago',
@@ -203,22 +203,59 @@ async function warnings(q) {
 
 /* ---- lists that a web page may not read: a copy that scripts/calls.mjs makes about once an hour ---- */
 /** The rows of one publisher out of the copy. One that has not been renewed for hours is a fault, and not a quiet day. */
-export function copied({ data, parts, updated }, name) {
-  const made = Date.parse(parts?.[name] || updated);
-  if (!(Date.now() - made < 6 * 36e5)) throw new Error('The hourly copy of this list has not been renewed for hours');
-  return data
-    .filter(r => r[0] === name)
-    .map(([, id, when, what, lat, lon, where]) => ({
-      id,
-      what,
-      when: Date.parse(when),
-      lat,
-      lon,
-      // "1 to 99 Main St" is how the first block is written here, and not how it is read
-      where: where.replace(/^1 to 99 /, '0 block of '),
-    }));
+export function copied({ data, parts, updated, late }, name, hours = 6) {
+  const made = Date.parse(parts?.[name] || updated),
+    rows = data.filter(r => r[0] === name);
+  if (!(Date.now() - made < hours * 36e5) || (!rows.length && late?.includes(name)))
+    throw new Error('The hourly copy of this list has not been renewed for hours');
+  return rows.map(([, id, when, what, lat, lon, where]) => ({
+    id,
+    what,
+    when: Date.parse(when),
+    lat,
+    lon,
+    // "1 to 99 Main St" is how the first block is written here, and not how it is read
+    where: where.replace(/^1 to 99 /, '0 block of '),
+  }));
 }
-const copy = name => async () => copied(await snap('calls'), name);
+const copy = (name, hours) => async () => copied(await snap('calls'), name, hours);
+
+/* ---- Nashville: exact addresses without positions. The city's own address book knows them, and is not always there. ---- */
+export const nashville = a => ({
+  // the numbers of the rows change with every renewal
+  id: `${a.CallReceivedTime}/${a.IncidentTypeName}`,
+  what: (a.IncidentTypeName || '').replace('ROBERRY', 'ROBBERY'),
+  when: a.CallReceivedTime,
+  where: a.Location,
+});
+async function dispatched(q) {
+  const rows = (
+    await table(
+      q,
+      'https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Metro_Nashville_Police_Department_Active_Dispatch_Table_view/FeatureServer/0',
+      'IncidentTypeName,CallReceivedTime,Location',
+      '1=1',
+    )
+  )
+    .map(f => nashville(f.attributes))
+    .filter(r => r.where)
+    .slice(0, 60);
+  if (!rows.length) return [];
+  const { locations } = await q.look(
+      'https://maps.nashville.gov/arcgis/rest/services/Locators/LocNashComp/GeocodeServer/geocodeAddresses?' +
+        new URLSearchParams({
+          f: 'json',
+          outSR: 4326,
+          addresses: JSON.stringify({
+            records: rows.map((r, i) => ({
+              attributes: { OBJECTID: i + 1, SingleLine: r.where.replace(/ ?\/ ?/g, ' & ').trim() },
+            })),
+          }),
+        }),
+    ),
+    found = new Map(locations.filter(l => l.score >= 80).map(l => [l.attributes.ResultID, l.location]));
+  return rows.map((r, i) => ({ ...r, lat: found.get(i + 1)?.y, lon: found.get(i + 1)?.x }));
+}
 
 /** The name of a fire. "25 MILE" is no house; "0966 SIXTH STREET" begins with the number of the case, and "LAC-475138" is nothing else. */
 export const fireName = text => {
@@ -332,43 +369,8 @@ export const MORE = [
     every: 5,
     page: item('e8eface241d34e5c8ff1fd4c28ebd93e'),
     terms: ['Metro Nashville open data', 'https://data.nashville.gov/'],
-    note: 'The more serious calls that officers are at right now: shootings, robberies, crashes.',
-    ask: async q => {
-      const rows = (
-        await table(
-          q,
-          'https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Metro_Nashville_Police_Department_Active_Dispatch_Table_view/FeatureServer/0',
-          'ObjectId,IncidentTypeName,CallReceivedTime,Location,CityName',
-          '1=1',
-        )
-      )
-        .map(f => f.attributes)
-        .filter(a => a.Location)
-        .slice(0, 60);
-      if (!rows.length) return [];
-      // the list has no positions; the city's own address book knows them
-      const { locations } = await q.look(
-          'https://maps.nashville.gov/arcgis/rest/services/Locators/LocNashComp/GeocodeServer/geocodeAddresses?' +
-            new URLSearchParams({
-              f: 'json',
-              outSR: 4326,
-              addresses: JSON.stringify({
-                records: rows.map((a, i) => ({
-                  attributes: { OBJECTID: i + 1, SingleLine: a.Location.replace(/ ?\/ ?/g, ' & ').trim() },
-                })),
-              }),
-            }),
-        ),
-        found = new Map(locations.filter(l => l.score >= 80).map(l => [l.attributes.ResultID, l.location]));
-      return rows.map((a, i) => ({
-        id: `${a.CallReceivedTime}/${a.IncidentTypeName}/${a.Location}`,
-        what: (a.IncidentTypeName || '').replace('ROBERRY', 'ROBBERY'),
-        when: a.CallReceivedTime,
-        lat: found.get(i + 1)?.y,
-        lon: found.get(i + 1)?.x,
-        where: a.Location,
-      }));
-    },
+    note: 'The more serious calls: shootings, robberies, crashes. What officers are at right now comes from the police itself, what is over from a copy that this site makes about once an hour.',
+    ask: q => all(q, [dispatched(q), copy('nashville')()]),
   },
   {
     id: 'minneapolis-shots',
@@ -382,24 +384,14 @@ export const MORE = [
     lon: -93.268,
     reach: 14,
     lag: 1,
-    late: '5 to 29 hours later, every morning',
+    late: '6 to 30 hours later, every morning',
     hours: 5,
     exact: true,
     every: 30,
     page: item('8539f66b22564b97bacf137899bb6b03'),
     terms: ['As is, no warranty, City of Minneapolis', 'https://opendata.minneapolismn.gov/'],
-    note: 'Only calls about gunfire: shots heard by people or by microphones in the streets, and shootings.',
-    ask: arcgis('https://services.arcgis.com/afSMGVsC7QlRK1kZ/arcgis/rest/services/Shots_Fired_Last7Days/FeatureServer/0', {
-      time: 'Response_Date',
-      cols: ['Master_Incident_Number', 'Problem'],
-      row: (a, tz) => ({
-        id: a.Master_Incident_Number,
-        what: (a.Problem || '')
-          .replace(/ ?\(\w+\)$/, '')
-          .replace(/^ShotSpotter Activation/, 'Gunshots picked up by street microphones'),
-        when: local(a.Response_Date, tz),
-      }),
-    }),
+    note: 'Only calls about gunfire: shots heard by people or by microphones in the streets, and shootings. A copy that this site makes about once an hour; the city renews its list every morning, and its server often refuses for a while.',
+    ask: copy('minneapolis', 30),
   },
   {
     id: 'las-vegas-traffic',

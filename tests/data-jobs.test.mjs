@@ -639,6 +639,22 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
             '"n1","1234 Main St, Rockford, IL, ","Match","Exact","1234 MAIN ST","-89.05123,42.27123","1","L"\n"n3","9 Lost Rd, Rockford, IL, ","No_Match"\n',
           ],
           [
+            'Shots_Fired_Last7Days',
+            {
+              features: [
+                {
+                  // this number means the clock there
+                  attributes: {
+                    Master_Incident_Number: 'p1',
+                    Problem: 'Shooting (PFE)',
+                    Response_Date: Date.parse(local(40) + 'Z'),
+                  },
+                  geometry: { x: -93.31234, y: 45.01234 },
+                },
+              ],
+            },
+          ],
+          [
             'monroecounty',
             `<item><title>SEE/SMELL SMOKE at 740 CLIFFORD AVE ROC: @UNIT</title><pubDate>${new Date(Date.now() - 6e5).toUTCString()}</pubDate><guid>https://a.test/x?M1</guid><geo:lat>+43.1755</geo:lat><geo:long>-77.6034</geo:long></item>`,
           ],
@@ -658,9 +674,10 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         ['rockford', 'n1', 42.271, -89.051, '1200 block of Main St'],
         ['orlando', 'x', 28.5, -81.3, ''],
         ['rockford', 'o1', 42.25, -89.05, '100 block of Main St'],
+        ['minneapolis', 'p1', 45.012, -93.312, ''],
       ],
     );
-    check('police calls: the list that failed is named', calls.extra.late?.join() === 'orlando', calls.extra);
+    check('police calls: the lists that failed are named', calls.extra.late?.join() === 'nashville,orlando', calls.extra);
   }
 
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,

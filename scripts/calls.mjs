@@ -1,17 +1,18 @@
 // Police and fire calls that publishers offer to everybody, but in a form that a web page may not read. For the job "calls".
 //
-// The lists only hold what is going on at the moment, or have no positions. The copy keeps the last 24 hours of them, already without
+// The lists only hold what is going on at the moment, or have no positions. The copy keeps the last day or two of them, already without
 // house numbers, medical calls and everything else that js/crime/tidy.js leaves out: what must not be shown is not stored either.
+import { nashville } from '../js/crime/more.js';
 import { tidy } from '../js/crime/tidy.js';
-import { american, moment } from '../js/crime/time.js';
-import { DAY, csv, get, items, placed, r, tag } from './helpers.mjs';
+import { american, local, moment } from '../js/crime/time.js';
+import { DAY, csv, get, items, placed, r, sleep, tag } from './helpers.mjs';
 
 /* Only kinds that are events. New words of a publisher are left out until somebody has looked at them. */
 const EVENT =
   /shoot|\bshots?\b|\bgun|weapon|armed|robber|carjack|kidnap|stab|homicide|murder|battery|assault|threat|fight|burglar|theft|stolen|shoplift|fire|explosi|bomb|disorderly|disturbance|suspicious (inc|pers|veh)|fraud|drug|vandal|criminal|trespass|noise|accident|hit and run|reckless|under the influence|traffic hazard|obstruction|holdup|life safety/i;
 
-/** Finds street addresses with the free service of the US Census Bureau. list: [[id, street], ...]. Gives a Map of id to [lat, lon]. */
-export async function census(list, city, state) {
+/** Finds street addresses with the free service of the US Census Bureau. list: [[id, street, city], ...]. Gives a Map of id to [lat, lon]. */
+export async function census(list, state) {
   const at = new Map();
   if (!list.length) return at;
   const cell = t => `"${String(t).replace(/["\n]/g, ' ')}"`,
@@ -19,7 +20,7 @@ export async function census(list, city, state) {
   form.append('benchmark', 'Public_AR_Current');
   form.append(
     'addressFile',
-    new Blob([list.map(([id, street]) => [cell(id), cell(street), cell(city), cell(state), ''].join()).join('\n')]),
+    new Blob([list.map(([id, street, city]) => [cell(id), cell(street), cell(city), cell(state), ''].join()).join('\n')]),
     'list.csv',
   );
   const text = await get('https://geocoding.geo.census.gov/geocoder/locations/addressbatch', {
@@ -83,6 +84,61 @@ export const CALLS = {
         where: x.full_address,
       })),
   },
+  // the page asks for these itself; the copy helps out when the city's address book does not answer, and remembers what is over
+  nashville: {
+    lat: 36.165,
+    lon: -86.784,
+    reach: 40,
+    tz: 'America/Chicago',
+    town: ['Nashville', 'TN'],
+    read: async () => {
+      const j = await get(
+        'https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Metro_Nashville_Police_Department_Active_Dispatch_Table_view/FeatureServer/0/query?' +
+          new URLSearchParams({
+            f: 'json',
+            where: '1=1',
+            outFields: 'IncidentTypeName,CallReceivedTime,Location,CityName',
+            returnGeometry: false,
+          }),
+      );
+      if (!j.features) throw new Error('services2.arcgis.com sent something other than the list');
+      return j.features.map(({ attributes: a }) => ({ ...nashville(a), city: a.CityName }));
+    },
+  },
+  // renewed once a day; many ask this city's server, and it often answers that its quota of the minute is used up
+  minneapolis: {
+    lat: 44.965,
+    lon: -93.268,
+    reach: 14,
+    tz: 'America/Chicago',
+    days: 2,
+    read: async tz => {
+      for (let tries = 1; ; tries++) {
+        const j = await get(
+          'https://services.arcgis.com/afSMGVsC7QlRK1kZ/arcgis/rest/services/Shots_Fired_Last7Days/FeatureServer/0/query?' +
+            new URLSearchParams({
+              f: 'json',
+              where: '1=1',
+              outFields: 'Master_Incident_Number,Problem,Response_Date',
+              outSR: 4326,
+              resultRecordCount: 1000,
+            }),
+        );
+        if (j.features)
+          return j.features.map(({ attributes: a, geometry: g }) => ({
+            id: a.Master_Incident_Number,
+            what: (a.Problem || '')
+              .replace(/ ?\(\w+\)$/, '')
+              .replace(/^ShotSpotter Activation/, 'Gunshots picked up by street microphones'),
+            when: local(a.Response_Date, tz),
+            lat: g?.y,
+            lon: g?.x,
+          }));
+        if (tries > 2) throw new Error('services.arcgis.com: ' + (j.error?.message || 'not the list'));
+        await sleep(20e3);
+      }
+    },
+  },
   monroe: {
     lat: 43.16,
     lon: -77.65,
@@ -111,15 +167,17 @@ export const CALLS = {
 };
 /** The rows of one publisher for the copy: [name, id, time, kind, lat, lon, place]. older: those of the last copy. */
 export async function callRows(name, older, now = Date.now()) {
-  const { town, read, ...s } = CALLS[name],
+  const { town, read, days = 1, ...s } = CALLS[name],
     raw = await read(s.tz),
     had = new Map(older.map(x => [x[1], x])),
-    fresh = raw.filter(x => x.id && !had.has(x.id) && now - x.when < DAY && EVENT.test(x.what) && /\w \w/.test(x.where || ''));
+    fresh = raw.filter(
+      x => x.id && !had.has(x.id) && now - x.when < days * DAY && EVENT.test(x.what) && (!town || /\w \w/.test(x.where)),
+    );
   if (raw.length && !raw.some(x => Number.isFinite(x.when) && x.what)) throw new Error('the list has a new form');
   if (town) {
     const known = await census(
-      fresh.map(x => [x.id, findable(x.where)]),
-      ...town,
+      fresh.map(x => [x.id, findable(x.where), x.city || town[0]]),
+      town[1],
     );
     for (const x of fresh) [x.lat, x.lon] = known.get(x.id) || [];
   }
@@ -134,5 +192,5 @@ export async function callRows(name, older, now = Date.now()) {
       r(x.lon),
       x.where,
     ]),
-  ].filter(x => now - Date.parse(x[2]) < DAY);
+  ].filter(x => now - Date.parse(x[2]) < days * DAY);
 }

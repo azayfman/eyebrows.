@@ -45,7 +45,7 @@ const files = {
   },
   { base, close } = await serve(rel => files[rel]),
   br = await browser({ maps: true });
-const until = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 20000 }).catch(() => {}),
+const until = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 20000, polling: 200 }).catch(() => {}),
   start = async (hash, opts = {}) => {
     const asked = [],
       ctx = await context(br, {

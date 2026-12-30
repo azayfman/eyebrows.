@@ -17,7 +17,7 @@ const quake = (id, lat, lon) => ({
   geometry: { type: 'Point', coordinates: [lon, lat, 10] },
 });
 const until = (p, f, arg, ms = 25000) =>
-  p.waitForFunction(f, arg, { timeout: ms }).then(
+  p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,
   );

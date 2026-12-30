@@ -94,7 +94,7 @@ const start = async (hash, answers, stored = {}, opts = {}) => {
   return { ctx, ...s, board: s.p.locator('.board') };
 };
 const until = (p, f, arg, ms = 25000) =>
-  p.waitForFunction(f, arg, { timeout: ms }).then(
+  p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,
   );

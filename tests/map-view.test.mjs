@@ -56,7 +56,7 @@ const answers = {
 };
 /* Waits until f gives something true inside the page. */
 const until = (p, f, arg, ms = 25000) =>
-  p.waitForFunction(f, arg, { timeout: ms }).then(
+  p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,
   );

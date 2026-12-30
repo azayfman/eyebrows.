@@ -164,7 +164,10 @@ async function time() {
   const rows = p.locator('.dates tr.pick');
   const name = await rows.first().locator('td').first().innerText();
   await rows.first().click();
-  check('an asteroid that passes can be opened', (await text(p, '.chosen h3')) === name, name);
+  await p
+    .waitForFunction(n => document.querySelector('.chosen h3')?.textContent === n, name, { timeout: 15000, polling: 200 })
+    .catch(() => {});
+  check('an asteroid that passes can be opened', (await text(p, '.chosen h3')) === name, [name, await text(p, '.chosen h3')]);
   check('no page errors', !errs.length, errs);
 
   // leaving the screen

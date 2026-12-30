@@ -1,27 +1,36 @@
 {
  "states": {
-  "updated": "2026-12-29T17:54:31.870Z",
+  "updated": "2026-12-30T01:44:19.217Z",
   "source": "PublicaMundi / US Census",
+  "url": "https://github.com/PublicaMundi/MappingAPI",
   "group": "static",
+  "every": 8760,
   "count": 52,
-  "bytes": 55786,
-  "ok": true
+  "ok": true,
+  "bytes": 55837
  },
  "ports": {
-  "updated": "2026-12-29T17:54:31.884Z",
-  "source": "Natural Earth",
+  "updated": "2026-12-30T01:44:20.791Z",
+  "source": "IMF PortWatch",
+  "url": "https://portwatch.imf.org/",
   "group": "static",
-  "count": 1081,
-  "bytes": 32024,
-  "ok": true
+  "every": 720,
+  "count": 2071,
+  "ok": true,
+  "note": "Ports with regular calls by large ships, counted from their radio signals. Small harbours are missing.",
+  "bytes": 102387,
+  "v": 2
  },
  "countries": {
-  "updated": "2026-12-29T17:54:31.996Z",
+  "updated": "2026-12-30T01:44:19.125Z",
   "source": "Natural Earth",
+  "url": "https://www.naturalearthdata.com/",
   "group": "static",
+  "every": 8760,
   "count": 242,
-  "bytes": 1471982,
-  "ok": true
+  "ok": true,
+  "note": "Borders show who controls a place, not who claims it. Population figures are estimates, most of them from 2019.",
+  "bytes": 1472151
  },
  "sky": {
   "updated": "2026-12-29T17:54:32.086Z",
@@ -33,13 +42,14 @@
   "ok": true
  },
  "airports": {
-  "updated": "2026-12-29T17:54:32.644Z",
+  "updated": "2026-12-30T01:44:20.462Z",
   "source": "OurAirports",
   "url": "https://ourairports.com/",
   "group": "static",
-  "count": 3290,
-  "bytes": 264662,
-  "ok": true
+  "every": 720,
+  "count": 3288,
+  "ok": true,
+  "bytes": 265367
  },
  "plants": {
   "updated": "2026-12-29T17:54:33.263Z",
@@ -51,102 +61,125 @@
   "ok": true
  },
  "cities": {
-  "updated": "2026-12-29T17:54:33.427Z",
+  "updated": "2026-12-30T01:44:20.755Z",
   "source": "GeoNames",
   "url": "https://www.geonames.org/",
   "group": "static",
+  "every": 2160,
   "count": 34319,
-  "bytes": 1463278,
-  "ok": true
+  "ok": true,
+  "bytes": 1473606
  },
  "cables": {
-  "updated": "2026-12-29T17:54:33.735Z",
+  "updated": "2026-12-30T01:44:21.266Z",
   "source": "TeleGeography Submarine Cable Map",
   "url": "https://www.submarinecablemap.com/",
   "group": "daily",
+  "every": 168,
   "count": 715,
-  "bytes": 341303,
-  "ok": true
+  "ok": true,
+  "note": "Routes are drawn for looks: they show which places a cable joins, not where it lies on the sea floor.",
+  "bytes": 341560
  },
  "ooni": {
-  "updated": "2026-12-29T17:54:34.228Z",
+  "updated": "2026-12-30T01:44:21.823Z",
   "source": "OONI",
   "url": "https://explorer.ooni.org/findings",
   "group": "daily",
+  "every": 24,
   "count": 67,
-  "bytes": 25865,
-  "ok": true
+  "ok": true,
+  "asOf": "2026-07-29",
+  "note": "Cases that OONI has written up, often weeks after they began, so recent blocking may be missing. A case without an end date may be over.",
+  "bytes": 26036
  },
  "ransomware": {
-  "updated": "2026-12-29T17:54:34.256Z",
+  "updated": "2026-12-30T01:44:19.255Z",
   "source": "ransomware.live",
   "url": "https://www.ransomware.live/",
   "group": "fast",
-  "count": 100,
-  "bytes": 10029,
-  "ok": true
+  "every": 1,
+  "count": 84,
+  "ok": true,
+  "note": "What the gangs claim, not proven. Claims that hide the name (\"Company #437\", \"T** G****\") are left out.",
+  "bytes": 8746
  },
  "c2": {
-  "updated": "2026-12-29T17:54:34.408Z",
+  "updated": "2026-12-30T01:44:18.286Z",
   "source": "abuse.ch Feodo Tracker",
   "url": "https://feodotracker.abuse.ch/",
   "group": "fast",
+  "every": 1,
   "count": 5,
-  "bytes": 642,
-  "ok": true
+  "ok": true,
+  "asOf": "2026-03-12",
+  "note": "This free list covers five old kinds of botnet and is hardly added to any more. abuse.ch gives its larger lists only to registered users, so most control servers are missing here.",
+  "bytes": 851
  },
  "fires": {
-  "updated": "2026-12-29T17:54:35.625Z",
-  "source": "NASA FIRMS (MODIS, 24 h)",
+  "updated": "2026-12-30T01:34:10.816Z",
+  "source": "NASA FIRMS (VIIRS, 24 h)",
   "url": "https://firms.modaps.eosdis.nasa.gov/",
   "group": "fast",
-  "count": 8162,
-  "bytes": 369216,
-  "ok": true
+  "every": 1,
+  "count": 27109,
+  "ok": true,
+  "note": "Seen in the 24 hours before the copy was made. Spots within about 5 km are one point, and uncertain ones are left out. Suomi NPP delivered nothing.",
+  "bytes": 1674281
  },
  "cams": {
-  "updated": "2026-12-29T17:54:35.637Z",
+  "updated": "2026-12-30T01:44:26.416Z",
   "source": "NYC DOT, Caltrans, TfL, Austin, Fintraffic",
   "group": "daily",
+  "every": 24,
   "count": 6876,
-  "bytes": 900661,
-  "ok": true
+  "ok": true,
+  "bytes": 902043
  },
  "volcanoes": {
-  "updated": "2026-12-29T17:54:35.678Z",
+  "updated": "2026-12-30T01:44:21.656Z",
   "source": "Smithsonian Global Volcanism Program",
   "url": "https://volcano.si.edu/reports_weekly.cfm",
   "group": "daily",
+  "every": 12,
   "count": 14,
-  "bytes": 11822,
-  "ok": true
+  "ok": true,
+  "bytes": 11827
  },
  "atlas": {
-  "updated": "2026-12-29T17:54:35.457Z",
+  "updated": "2026-12-30T01:44:24.242Z",
   "source": "EFF Atlas of Surveillance",
   "url": "https://atlasofsurveillance.org/",
   "group": "daily",
-  "count": 15239,
-  "bytes": 4677059,
-  "ok": true
+  "every": 168,
+  "count": 15229,
+  "ok": true,
+  "note": "Points are the middle of the town or county, not the device. 40 records name no place that could be found; they are in the list but not on the map.",
+  "bytes": 4679749
  },
  "milair": {
-  "updated": "2026-12-29T17:54:36.092Z",
+  "updated": "2026-12-30T01:44:18.960Z",
   "source": "adsb.lol",
   "url": "https://adsb.lol/",
   "group": "fast",
-  "count": 140,
-  "bytes": 8870,
-  "ok": true
+  "every": 1,
+  "count": 81,
+  "ok": true,
+  "note": "Only aircraft that show themselves by radio and are listed as military. Many fly without.",
+  "bytes": 5226
  },
  "gdelt": {
-  "updated": "2026-12-29T17:56:28.577Z",
+  "updated": "2026-12-30T01:35:55.166Z",
   "source": "GDELT 2.0 events",
   "url": "https://www.gdeltproject.org/",
   "group": "fast",
-  "count": 347,
-  "bytes": 67830,
-  "ok": true
+  "every": 1,
+  "count": 143,
+  "ok": true,
+  "asOf": "2026-12-30",
+  "note": "News of the 6 hours before the copy was made, sorted by software. Only stories whose own headline says the same are shown, and only where a town is known.",
+  "bytes": 30840,
+  "v": 2
  },
  "sanctions": {
   "updated": "2026-12-29T19:38:01.522Z",
@@ -159,21 +192,30 @@
   "v": 2
  },
  "radiation": {
-  "updated": "2026-12-29T17:54:40.060Z",
+  "updated": "2026-12-30T01:44:24.292Z",
   "source": "Safecast",
   "url": "https://safecast.org/",
   "group": "fast",
-  "count": 167,
-  "bytes": 14836,
-  "ok": true
+  "every": 1,
+  "count": 161,
+  "ok": true,
+  "note": "Sensors run by volunteers, heard from in the last 7 days. Counts can only be turned into a dose for the kind of tube whose factor Safecast has published.",
+  "bytes": 17032
  },
  "news": {
-  "updated": "2026-12-29T18:28:49.650Z",
-  "source": "Sky News, Al Jazeera, CBC, NBC, ABC Australia, euronews, France 24, UN News, ReliefWeb, The New Humanitarian, Bellingcat, Krebs, The Hacker News",
+  "updated": "2026-12-30T01:44:18.854Z",
+  "source": "Sky News, Al Jazeera, CBC, NBC News, ABC Australia, euronews, France 24, UN News, Bellingcat, ReliefWeb, UN humanitarian news, The New Humanitarian, Krebs on Security, The Hacker News, US Federal Reserve, European Central Bank, World Trade Organization",
   "group": "fast",
-  "count": 299,
-  "bytes": 134327,
-  "ok": true
+  "every": 1,
+  "count": 307,
+  "ok": true,
+  "late": [
+   "ReliefWeb"
+  ],
+  "lateSince": {
+   "ReliefWeb": "2026-12-30T01:40:54.262Z"
+  },
+  "bytes": 134342
  },
  "alpr": {
   "updated": "2026-12-29T17:54:42.932Z",
@@ -203,13 +245,16 @@
   "ok": true
  },
  "chokepoints": {
-  "updated": "2026-12-29T17:57:11.544Z",
+  "updated": "2026-12-30T01:44:28.086Z",
   "source": "IMF PortWatch",
   "url": "https://portwatch.imf.org/",
   "group": "daily",
+  "every": 24,
   "count": 28,
-  "bytes": 39494,
-  "ok": true
+  "ok": true,
+  "asOf": "2026-12-27",
+  "note": "Ships are counted from their radio signals. The newest days can still go up a little.",
+  "bytes": 40492
  },
  "surv": {
   "updated": "2026-12-29T18:13:26.536Z",

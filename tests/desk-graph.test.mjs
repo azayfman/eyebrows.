@@ -264,7 +264,11 @@ await Promise.all([
     });
     check(
       'merging keeps the chosen name, both answers, both sources and the links',
-      r.n === 4 && r.label === 'Acme Ltd' && JSON.stringify(r.facts).includes('Sweden') && r.by.slice(0, 2).join() === 'A,B' && r.links === 1,
+      r.n === 4 &&
+        r.label === 'Acme Ltd' &&
+        JSON.stringify(r.facts).includes('Sweden') &&
+        r.by.slice(0, 2).join() === 'A,B' &&
+        r.links === 1,
       r,
     );
     await p.click('button:text-is("Undo")');

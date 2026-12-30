@@ -119,17 +119,19 @@ export async function wall(ctx) {
     set(more, shown < list.length && btn('Show more', add, 'sm'));
   }
   const moved = debounce(() => {
-    if (!grid.isConnected || !(grid.checkVisibility?.() ?? true)) return;
+    if (!grid.isConnected) return end(); // another tab of the board was opened
+    if (!(grid.checkVisibility?.() ?? true)) return;
     if (mixed && map.getZoom() < FAR) return;
     // whoever is watching a video keeps it
     if (tiles.some(t => t.cam.playing())) here.hidden = false;
     else start();
   }, 900);
-  map.on('moveend', moved);
-  ctx.signal.addEventListener('abort', () => {
+  function end() {
     map.off('moveend', moved);
     drop();
-  });
+  }
+  map.on('moveend', moved);
+  ctx.signal.addEventListener('abort', end);
   start();
   const late = [...new Set([...(roads?.late || []), ...(views?.late || [])])];
   return h(

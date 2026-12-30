@@ -2220,7 +2220,7 @@ export const GROUPS = [
     {
       id: 'crimeareas',
       name: 'Places with open data',
-      color: '#9fd8ff',
+      color: '#8fbfe8',
       note: 'Where officials publish reports that this page can read. No dot means no data, not no crime',
       load: async () => (await crime()).areas(),
     },

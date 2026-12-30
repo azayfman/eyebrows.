@@ -5,13 +5,14 @@ import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
-import { csvObjects } from '../scripts/helpers.mjs';
+import { csvObjects, pace } from '../scripts/helpers.mjs';
 import { newsItems, newsList } from '../scripts/news.mjs';
 import { countryFinder, fromOSM, fromWRI, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('data jobs');
+pace.factor = 0; // no waiting between tries
 const same = (what, got, want) => check(what, JSON.stringify(got) === JSON.stringify(want), got);
 
 /* A job run against made-up answers: answers is [[part of the address, body or function], ...] */
@@ -312,6 +313,37 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       a.data.gone.length === 1 &&
       a.data.planned.length === 0,
     a,
+  );
+}
+
+/* readers and plants when OpenStreetMap's servers are busy */
+{
+  const tile = { id: 9, lat: 1.5, lon: -90, tags: { direction: '90', operator: 'City' } },
+    files = [
+      ['regions/index.json', { regions: ['0/-100'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
+      ['/0/-100.json', [tile]],
+    ],
+    prev = {
+      updated: hoursAgo(24),
+      data: {
+        brand: [''],
+        op: ['Town', 'City'],
+        rows: [[1.5, -90, 90, 0, 1, null, { model: 'Falcon' }]],
+        gone: [[3, 4, 90, 0, 0, null, { tag: 'removed' }]],
+      },
+    };
+  const busy = ['overpass', '<?xml version="1.0"?><html>too busy</html>'];
+  const a = await run('alpr', [...files, busy], { prev }),
+    first = await run('alpr', [...files, busy]);
+  check(
+    'readers: details and removed ones stay from the older copy, and that is said',
+    a.data?.rows[0][6]?.model === 'Falcon' && a.data.op[a.data.gone[0][4]] === 'Town' && a.extra.late?.length === 2,
+    a,
+  );
+  check(
+    'readers: an unanswered question about removed ones is not an empty list',
+    first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 2,
+    first,
   );
 }
 

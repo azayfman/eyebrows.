@@ -11,8 +11,10 @@ const UA = 'public-data-dashboard/1.0 (static site build; feed reader)';
 /** The job a request belongs to: { signal }. When its time is up, every wait and request inside the job stops. */
 export const running = new AsyncLocalStorage();
 const stopSign = () => running.getStore()?.signal;
+/** Waits are multiplied by this. Tests set it to 0. */
+export const pace = { factor: 1 };
 export const sleep = ms =>
-  wait(ms, undefined, { signal: stopSign() }).catch(e => {
+  wait(ms * pace.factor, undefined, { signal: stopSign() }).catch(e => {
     throw e.cause || e;
   });
 
@@ -242,7 +244,10 @@ export const table = list => {
 /* ---------- OpenStreetMap ---------- */
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let calm = 0; // the server that answered last
-/** Asks the free Overpass servers. They are often busy, so each is tried a few times with longer and longer waits. */
+/**
+ * Asks the free Overpass servers. They are often busy, so each is tried a few times with longer and longer waits.
+ * A busy server takes a question sooner when it asks for little memory: [maxsize] in the query.
+ */
 export async function overpass(query, { as = 'json', timeout = 100e3, rounds = 4 } = {}) {
   let last;
   for (let i = 0; i < rounds * OVERPASS.length; i++) {

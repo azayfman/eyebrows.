@@ -287,36 +287,45 @@ export const jobs = {
     source: 'OpenStreetMap; WRI Global Power Plant Database (2021)',
     url: 'https://wiki.openstreetmap.org/wiki/Tag:power=plant',
     min: 6000,
-    limit: 15 * 60e3,
+    limit: 20 * 60e3,
     v: 2,
     async run({ prev, extra, out }) {
       const big = '["power"="plant"]["plant:output:electricity"~"^ *([1-9][0-9]{2,}([.,][0-9]+)? *MW|[0-9][0-9., ]* *[GM]W)",i]',
         gone = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
-      // four strips from pole to pole with about the same number of plants, one after the other
+      // strips from pole to pole, one after the other, because one question for all plants is too much for the free servers
       const live = [],
         late = [];
+      let rounds = 4;
       for (const [name, west, east] of [
-        ['the Americas', -180, -30],
-        ['Europe and Africa', -30, 60],
-        ['South and Central Asia', 60, 110],
-        ['East Asia and Oceania', 110, 180],
+        ['Western North America', -180, -100],
+        ['Central and eastern North America', -100, -75],
+        ['Eastern South America', -75, -30],
+        ['Western Europe and West Africa', -30, 8],
+        ['Central Europe and Africa', 8, 30],
+        ['Eastern Europe, East Africa and the Middle East', 30, 65],
+        ['South and Central Asia', 65, 100],
+        ['China and South-East Asia', 100, 118],
+        ['East Asia and Oceania', 118, 180],
       ])
         try {
-          const q = `[out:json][timeout:60][bbox:-60,${west},80,${east}];nwr${big};out tags center qt;`,
-            l = (await overpass(q)).map(fromOSM).filter(Boolean);
-          if (l.length < 300) throw new Error(`only ${l.length} plants in ${name}`);
+          const q = `[out:json][timeout:60][maxsize:128000000][bbox:-60,${west},80,${east}];nwr${big};out tags center qt;`,
+            l = (await overpass(q, { rounds })).map(fromOSM).filter(Boolean);
+          if (l.length < 100) throw new Error(`only ${l.length} plants in ${name}`);
           live.push(...l);
         } catch (e) {
           // the rows of the older copy for this strip, without those that came from the old list
           const old = (prev?.data.rows || []).filter(x => !x[7] && x[2] >= west && x[2] < east);
           if (!old.length) throw e;
           late.push(name);
+          rounds = 1; // the others will hardly fare better, so ask once only
           live.push(
             ...old.map(x => ({ name: x[0], la: x[1], lo: x[2], mw: x[3], fuel: prev.data.fuel[x[4]], cc: x[5], owner: x[6] })),
           );
         }
       const closed = (
-        await overpass(`[out:json][timeout:60];(${gone.map(k => `nwr["${k}:power"="plant"];`).join('')});out tags center qt;`)
+        await overpass(
+          `[out:json][timeout:60][maxsize:128000000];(${gone.map(k => `nwr["${k}:power"="plant"];`).join('')});out tags center qt;`,
+        )
       )
         .map(e => ({ la: e.lat ?? e.center?.lat, lo: e.lon ?? e.center?.lon }))
         .filter(p => placed(p.la, p.lo));
@@ -385,7 +394,7 @@ export const jobs = {
     url: 'https://deflock.me/',
     min: 100000,
     keep: 0.85,
-    limit: 10 * 60e3,
+    limit: 15 * 60e3,
     async run({ prev, extra }) {
       const idx = await get('https://cdn.deflock.me/regions/index.json'),
         found = new Map();
@@ -395,56 +404,75 @@ export const jobs = {
       }
       // DeFlock's files hold direction, maker and operator only. The rest comes from OpenStreetMap itself, for readers that have more.
       const more = new Map(),
-        states = [...PLANNED, ...GONE];
-      let marked = [];
+        late = [],
+        lost = [];
+      let rounds = 4;
+      // strips from pole to pole, narrow where most readers are, because one question for all of them is too much for the free servers
+      for (const [west, east] of [
+        [-180, -105],
+        [-105, -92],
+        [-92, -84],
+        [-84, -78],
+        [-78, -30],
+        [-30, 180],
+      ])
+        try {
+          const any = ['model', 'ref', 'operator:type', 'start_date', 'check_date'].map(k => `node.a["${k}"];`).join(''),
+            q = `[out:json][timeout:60][maxsize:128000000];node["surveillance:type"="ALPR"](-60,${west},80,${east})->.a;(${any});out tags;`;
+          for (const e of await overpass(q, { rounds })) more.set(e.id, details(e.tags || {}));
+        } catch (e) {
+          console.warn(`     alpr: ${e.message}`);
+          lost.push([west, east]);
+          rounds = 1; // the others will hardly fare better, so ask once only
+        }
+      if (lost.length) late.push('Details of some readers (OpenStreetMap)');
+      let marked = null;
       try {
-        const keys = ['model', 'ref', 'operator:type', 'start_date', 'check_date'],
-          any = keys.map(k => `node.a["${k}"];`).join('');
-        // the readers are looked up once and then filtered, which is far less work for the server than five searches
-        const q = `[out:json][timeout:90];node["surveillance:type"="ALPR"]->.a;(${any});out tags;`;
-        for (const e of await overpass(q, { timeout: 120e3 })) more.set(e.id, details(e.tags || {}));
-        marked = await overpass(
-          `[out:json][timeout:40];(${states.map(k => `node["${k}:man_made"="surveillance"];`).join('')});out meta;`,
-        );
+        const any = [...PLANNED, ...GONE].map(k => `node["${k}:man_made"="surveillance"];`).join('');
+        marked = await overpass(`[out:json][timeout:40];(${any});out meta;`, { rounds });
       } catch (e) {
         console.warn(`     alpr: ${e.message}`);
-        extra.late = ['Details, planned and removed readers (OpenStreetMap)'];
+        late.push('Planned and removed readers (OpenStreetMap)');
       }
+      if (late.length) extra.late = late;
       const all = [...found.values()],
-        tags = [...all, ...marked].map(x => x.tags || {}),
+        tags = [...all, ...(marked || [])].map(x => x.tags || {}),
         maker = speller(tags.map(t => t.manufacturer || t.brand || t['removed:manufacturer'])),
         operator = speller(tags.map(t => t.operator || t['removed:operator'])),
         brand = table(),
         op = table(),
         ids = [x => brand.id(maker(x)), x => op.id(operator(x))],
-        seen = new Set();
-      const rows = all
-        .map(x => plateRow(x, ...ids, more.get(x.id)))
-        // the same reader is often entered twice: same spot, direction and names
-        .filter(x => x && !seen.has(JSON.stringify(x)) && seen.add(JSON.stringify(x)))
+        spot = (la, lo) => r(la, 5) + ',' + r(lo, 5),
+        before = new Map((lost.length && prev ? prev.data.rows : []).filter(x => x[6]).map(x => [spot(x[0], x[1]), x[6]])),
+        known = x => more.get(x.id) || (lost.some(([w, e]) => x.lon >= w && x.lon < e) && before.get(spot(x.lat, x.lon))) || {},
+        seen = new Map();
+      for (const x of all) {
+        const row = plateRow(x, ...ids, known(x)),
+          // the same reader is often entered twice: same spot, direction and names. The one that says more stays.
+          key = row && JSON.stringify(row.slice(0, 6));
+        if (row && !(seen.get(key)?.length >= row.length)) seen.set(key, row);
+      }
+      const rows = [...seen.values()]
         // neighbours side by side make the compressed file about a tenth smaller
         .sort((a, b) => Math.floor(a[0]) - Math.floor(b[0]) || Math.floor(a[1]) - Math.floor(b[1]) || a[0] - b[0]);
-      const life = marked.map(x => lifeRow(x, ...ids)).filter(Boolean),
-        kept = extra.late && prev?.data;
       extra.note =
         'Mapped by volunteers, so many readers are missing. Removed ones are listed only where somebody marked them instead of deleting them.';
-      return {
-        brand: brand.out,
-        op: op.out,
-        rows,
-        // the older lists point into the older tables, so their names are looked up again
-        ...(kept
-          ? Object.fromEntries(
-              ['planned', 'gone'].map(k => [
-                k,
-                (kept[k] || []).map(x => [...x.slice(0, 3), brand.id(kept.brand[x[3]]), op.id(kept.op[x[4]]), ...x.slice(5)]),
-              ]),
-            )
-          : {
-              planned: life.filter(x => PLANNED.includes(x.state)).map(x => x.row),
-              gone: life.filter(x => GONE.includes(x.state)).map(x => x.row),
-            }),
-      };
+      const data = { rows },
+        life = (marked || []).map(x => lifeRow(x, ...ids)).filter(Boolean);
+      for (const [k, states] of [
+        ['planned', PLANNED],
+        ['gone', GONE],
+      ])
+        if (marked) data[k] = life.filter(x => states.includes(x.state)).map(x => x.row);
+        else if (prev?.data[k])
+          // these rows point into the older tables of names, so the names are looked up again
+          data[k] = prev.data[k].map(x => [
+            ...x.slice(0, 3),
+            brand.id(prev.data.brand[x[3]]),
+            op.id(prev.data.op[x[4]]),
+            ...x.slice(5),
+          ]);
+      return { brand: brand.out, op: op.out, ...data };
     },
   },
   // The same readers as counts in small squares, for the view from far away. Made again whenever alpr is.
@@ -590,7 +618,7 @@ export const jobs = {
       const cells = new Map(),
         lost = [];
       const one = async ([south, west, north, east], depth = 0) => {
-        const q = `[out:csv(::lat,::lon;false;",")][timeout:60];node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${south},${west},${north},${east});out skel;`;
+        const q = `[out:csv(::lat,::lon;false;",")][timeout:60][maxsize:128000000];node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${south},${west},${north},${east});out skel;`;
         let t;
         try {
           t = await overpass(q, { as: 'text', timeout: 80e3, rounds: depth ? 2 : 1 });

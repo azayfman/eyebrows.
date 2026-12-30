@@ -101,7 +101,7 @@ export const yearly = (host, name, known) => async q => {
 };
 
 /* ---- ArcGIS, the map system of most other cities ---- */
-const inside = b => ({
+export const inside = b => ({
   geometry: [b.w, b.s, b.e, b.n].map(v => v.toFixed(5)).join(),
   geometryType: 'esriGeometryEnvelope',
   inSR: 4326,

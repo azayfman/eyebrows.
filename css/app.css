@@ -958,16 +958,6 @@ dialog h3 {
   font-size: 12.5px;
   max-width: 260px;
 }
-.legendbox .ramp {
-  display: flex;
-  height: 9px;
-  margin: 6px 0 3px;
-  gap: 2px;
-}
-.legendbox .ramp i {
-  flex: 1;
-  border-radius: 1px;
-}
 .hint {
   position: absolute;
   pointer-events: none;

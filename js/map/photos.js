@@ -55,9 +55,9 @@ const photo = p => ({
   own: () => show(p),
   facts: [
     ['Taken', day(p.ts?.slice(0, 10))],
-    ['Looks towards', !round(p) && p.heading != null && `${compass(p.heading)} (${p.heading}°)`],
+    ['Looks towards', round(p) || p.heading == null ? '' : `${compass(p.heading)} (${p.heading}°)`],
     ['Camera', p.model],
-    ['Position', p.gps_accuracy && `Right to about ${p.gps_accuracy} m, by its own account`],
+    ['Accuracy', p.gps_accuracy ? `Within about ${p.gps_accuracy} m, as the camera saw it` : ''],
   ],
   links: [
     [round(p) ? 'Look around in it on its own page' : 'Its own page', 'https://explore.panoramax.fr/?focus=pic&pic=' + p.id],
@@ -69,9 +69,10 @@ const photo = p => ({
 function show(p) {
   const img = h('img', { class: 'camimg', src: file(p.id, 'thumb'), alt: kind(p), referrerpolicy: 'no-referrer' }),
     stage = h('div', img),
-    said = h('p', { class: 'fine' }, round(p) ? 'Only the part ahead of a photo that shows everything around.' : ''),
+    said = h('p', { class: 'fine' }, 'Loading the photo…'),
     by = h('p', { class: 'fine' }, 'Looking up who took it…');
   let gone = false;
+  img.onload = () => (said.textContent = round(p) ? 'Only the part ahead of a photo that shows everything around.' : '');
   img.onerror = () => {
     gone = true;
     img.hidden = true;

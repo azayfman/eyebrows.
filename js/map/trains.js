@@ -42,7 +42,7 @@ const facts = x => [
         : `${num(Math.round(x.kmh / 1.609344))} mph (${num(Math.round(x.kmh))} km/h)`,
   ],
   ['Run by', x.run],
-  ['Position from', ago(x.at)],
+  ['Last heard', ago(x.at)],
 ];
 const describe = x => ({
   id: x.id,

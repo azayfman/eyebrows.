@@ -1642,7 +1642,7 @@ export const GROUPS = [
       id: 'delays',
       name: 'Airport delays (US)',
       color: '#ffc94d',
-      note: 'Airports where flights are held or late, or that are closed, from the US aviation authority (FAA). Others have reported nothing',
+      note: 'Airports where flights are held or late, or that are closed, drawn as rings. From the US aviation authority (FAA)',
       key: [
         ['#ff5d5d', 'Flights held on the ground, or airport closed'],
         ['#ffc94d', 'Delays'],
@@ -1654,7 +1654,7 @@ export const GROUPS = [
       id: 'nofly',
       name: 'Temporary no-fly zones (US)',
       color: '#ff4d5e',
-      note: 'Flight limits of the FAA for a time, as around the president, wildfires and rocket launches. Lasting ones are not in it',
+      note: 'Where the FAA limits flights for a time, such as around the president, wildfires and rocket launches. Lasting limits are not in it',
       key: [
         ['#ff4d5e', 'In force now'],
         ['#ffb84d', 'Starts later'],
@@ -1716,13 +1716,13 @@ export const GROUPS = [
     },
     {
       id: 'trains',
-      name: 'Trains, live (North America and Finland)',
+      name: 'Trains, live (US, Canada, Finland)',
       color: '#5ad1c4',
       note: 'Passenger trains of Amtrak, VIA Rail, Brightline and Finland. No other railway is asked',
       key: [
         ['#5ad1c4', 'On time, or up to 5 minutes late'],
-        ['#ffd166', 'Up to half an hour late'],
-        ['#ff5d5d', 'Later than that'],
+        ['#ffe08a', 'Up to half an hour late'],
+        ['#ff8a5c', 'Later than that'],
         ['#9aa7bd', 'Not known'],
       ],
       every: 12e4,

@@ -1,6 +1,7 @@
 // What offices of the United States publish: warning levels of volcanoes, military sites, no-fly zones and airport delays.
 import { get, snap } from '../core/net.js';
 import { h, num, plural, utc, when } from '../core/dom.js';
+import { STATES } from '../core/geo.js';
 import { LAYERS, fromSnap, live, points } from './layers.js';
 
 const F = (geometry, properties) => ({ type: 'Feature', geometry, properties });
@@ -97,7 +98,8 @@ export async function militarySites() {
     f => f.geometry.coordinates[1],
     f => f.geometry.coordinates[0],
     ({ properties: p }) => {
-      const state = (p.STATENAMECODE || '').toUpperCase(),
+      const code = (p.STATENAMECODE || '').toUpperCase(),
+        state = STATES[code] || code,
         run = force(p)[0];
       return {
         title: (p.SITENAME || 'Military site').replace(/^NG /, 'National Guard '),
@@ -152,6 +154,9 @@ export const inForce = (times, now = Date.now()) =>
     : times.some(([a]) => Date.parse(a) > now)
       ? 'later'
       : 'over';
+/* "Area B" where there are several, and real names such as that of a park. The rest are codes of whoever drew them. */
+const areaName = ({ many, a: { name } }) =>
+  /^Area [A-Z]$/.test(name) ? many > 1 && name : !/area/i.test(name) && /[a-z]{4}/.test(name) && name;
 export async function noFlyZones() {
   const s = await snap('nofly'),
     rows = s.data.rows.flatMap(([id, kind, place, from, to, areas]) =>
@@ -174,7 +179,7 @@ export async function noFlyZones() {
     get: i => {
       const x = use[i];
       return {
-        title: x.place + (x.many > 1 && x.a.name ? `, ${x.a.name}` : ''),
+        title: [x.place.replace(/\.?, USA$/, ''), areaName(x)].filter(Boolean).join(', '),
         sub: x.state === 'now' ? 'Flight limits in force now' : 'Flight limits that start later',
         kind: 'No-fly zone',
         facts: [
@@ -257,6 +262,7 @@ export async function airportDelays() {
       fromSnap(s),
     ),
     nocluster: true,
+    ring: true,
     colors: rows.map(x => LAYERS.delays.key[DELAY[x.l[0].k]?.[1] ?? 1][0]),
     ...(!rows.length && { text: 'none' }),
     left: s.data.unplaced?.length || 0,

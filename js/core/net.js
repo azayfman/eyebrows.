@@ -32,7 +32,8 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
   const key = (init.method || 'GET') + url + (init.body || ''),
     hit = mem.get(key),
     stop = init.signal;
-  if (hit && Date.now() - hit.t < ttl) return hit.p;
+  // an answer that somebody has stopped waiting for will never come
+  if (hit && Date.now() - hit.t < ttl && !hit.stop?.aborted) return hit.p;
   if (mem.size > 300) for (const [k, v] of mem) if (Date.now() - v.t > 36e5 || mem.size > 600) mem.delete(k);
   const t = Date.now();
   const p = (async () => {
@@ -102,13 +103,13 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
       throw new Error(as === 'json' ? 'The source sent something other than data' : 'The answer broke off', { cause: e });
     }
   })();
-  if (ttl) mem.set(key, { t, p });
+  if (ttl) mem.set(key, { t, p, stop });
   try {
     const v = await p;
     mark(src, { ok: true, ms: Date.now() - t, error: null });
     return v;
   } catch (e) {
-    mem.delete(key);
+    if (mem.get(key)?.p === p) mem.delete(key);
     if (e.name === 'AbortError') throw e; // the person pressed Stop: that says nothing about the source
     mark(src, { ok: e.status === 404 ? true : false, ms: Date.now() - t, error: e.message });
     throw e;

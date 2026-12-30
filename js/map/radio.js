@@ -1,6 +1,6 @@
 // Radio stations in the part of the map in view, from the list volunteers keep at the Radio Browser, and the player in the panel.
 import { get, snap } from '../core/net.js';
-import { h, set, btn, num, when } from '../core/dom.js';
+import { h, set, btn, num, when, regionName } from '../core/dom.js';
 import { km } from '../core/geo.js';
 import { LAYERS, box, live, points } from './layers.js';
 
@@ -58,7 +58,8 @@ export async function stationsHere(b, z, { signal } = {}) {
     }),
     [all, s] = await Promise.all([ask('stations/search?' + q, { signal, ttl: 6e5 }), snap('radio').catch(() => null)]),
     rough = new Set((s?.data.rough || []).map(r => r.join())),
-    rows = all.slice(0, MAX).filter(playable),
+    inside = s => s.geo_lat >= view[0] && s.geo_lat <= view[2] && Math.abs(((s.geo_long - c.lng + 540) % 360) - 180) <= wide, // they come in a circle
+    rows = all.slice(0, MAX).filter(s => playable(s) && inside(s)),
     at = new Map(); // stations at one and the same point
   rows.forEach((x, i) => at.set(spot(x), [...(at.get(spot(x)) || []), i]));
   const loose = rows.filter(x => rough.has(spot(x))).length;
@@ -82,20 +83,29 @@ export async function stationsHere(b, z, { signal } = {}) {
     },
   );
 }
+/* "hls,news,m3u8" and "fra,french" in words: News, French. drop: what says nothing to a reader. */
+const words = (t, drop) => {
+  const l = [...new Set(tidy(t).split(',').map(tidy))]
+    .filter(x => x && !drop.test(x))
+    .slice(0, 8)
+    .join(', ');
+  return l && l[0].toUpperCase() + l.slice(1);
+};
 function station(s, rough) {
-  const place = [tidy(s.state), tidy(s.country)].filter(Boolean).join(', '),
-    tags = tidy(s.tags).split(',').map(tidy).filter(Boolean).slice(0, 8).join(', '),
+  const place = [tidy(s.state), regionName(s.countrycode) || tidy(s.country)].filter(Boolean).join(', '),
+    tags = words(s.tags, /^(hls|m3u8?|mp3|aac\+?|ogg|opus|flac|\d+ ?kbps)$/i),
+    language = words(s.language, /^.{1,3}$/),
     name = tidy(s.name) || 'Radio station';
   return {
     title: name,
     sub: place,
     kind: 'Radio station',
-    brief: [tags, tidy(s.language)].filter(Boolean).join('. ') || 'Radio station',
+    brief: [tags, language].filter(Boolean).join('. ') || 'Radio station',
     own: () => player(s, name),
     facts: [
       ['Where the dot is', rough ? 'In the middle of the state or country. Where the station is, nobody wrote down' : null],
       ['Kind', tags],
-      ['Language', tidy(s.language)],
+      ['Language', language],
       ['Sound', [s.codec !== 'UNKNOWN' && s.codec, s.bitrate > 0 && num(s.bitrate) + ' kbit/s'].filter(Boolean).join(', ')],
       ['Last answered', when(s.lastcheckoktime_iso8601)],
     ],
@@ -161,7 +171,7 @@ export function player(s, name = tidy(s.name)) {
         if (over) return;
         if (!Hls.isSupported()) return give();
         a.removeAttribute('src');
-        lib = new Hls({ enableWorker: false, maxBufferLength: 20 });
+        lib = new Hls({ enableWorker: false, maxBufferLength: 20, enableID3MetadataCues: false, enableEmsgMetadataCues: false });
         lib.on(Hls.Events.ERROR, (_, x) => x.fatal && give());
         lib.loadSource(sound(s));
         lib.attachMedia(a);

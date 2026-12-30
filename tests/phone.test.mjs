@@ -103,6 +103,16 @@ const { check, done } = checks('phone'),
     p = await c.newPage();
   await p.goto(base + '#/map/surveillance');
   await p.waitForSelector('.maplibregl-ctrl-attrib', { state: 'attached' });
+  await p
+    .waitForFunction(
+      () => {
+        const [a, b] = ['.mobtabs', '.mapview .maplibregl-canvas'].map(q => document.querySelector(q).getBoundingClientRect());
+        return Math.abs(a.top - b.bottom) < 1.5;
+      },
+      null,
+      { timeout: 15000 },
+    )
+    .catch(() => {}); // the check below says what is wrong
   await p.waitForTimeout(800);
   const r = await p.evaluate(() => {
     const at = q => document.querySelector(q).getBoundingClientRect(),

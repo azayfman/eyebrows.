@@ -57,9 +57,10 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
       r = await go();
     } catch (e) {
       if (stop?.aborted) throw new DOMException('Stopped', 'AbortError');
+      const slow = e.name === 'TimeoutError' || late?.aborted; // Safari calls a time-out by another name
       // one more try, only after a connection that broke: a site that refuses web pages fails at once, every time
       if (
-        e.name !== 'TimeoutError' &&
+        !slow &&
         (init.method || 'GET') === 'GET' &&
         navigator.onLine !== false &&
         Date.now() - t0 < 5000 && // a site that kept us waiting and then hung up will do it again
@@ -70,14 +71,9 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
       }
       if (stop?.aborted) throw new DOMException('Stopped', 'AbortError');
       if (!r)
-        throw new Error(
-          navigator.onLine === false
-            ? 'You are offline'
-            : e.name === 'TimeoutError'
-              ? 'No answer in time'
-              : 'Could not be reached',
-          { cause: e },
-        );
+        throw new Error(navigator.onLine === false ? 'You are offline' : slow ? 'No answer in time' : 'Could not be reached', {
+          cause: e,
+        });
     }
     if (!r.ok) {
       // the relay explains its own refusals; everything else gets a sentence by its number

@@ -56,8 +56,8 @@ const way = (pts, time) => ({ legs: [{ shape: code(pts) }], summary: { time, len
     [X(90), 40.02],
     [X(100), 40],
   ];
-const start = async (hash, answers, stored = {}) => {
-  const ctx = await context(br, { answers });
+const start = async (hash, answers, stored = {}, opts = {}) => {
+  const ctx = await context(br, { answers, ...opts });
   await ctx.addInitScript(o => {
     for (const k in o) if (localStorage.getItem('hb.' + k) == null) localStorage.setItem('hb.' + k, JSON.stringify(o[k]));
   }, stored);
@@ -264,7 +264,7 @@ const jobs = [
     await ctx.close();
   },
   async () => {
-    const { ctx, p, errs, board } = await start('#/map/surveillance', {});
+    const { ctx, p, errs, board } = await start('#/map/surveillance', {}, {}, { viewport: { width: 1000, height: 700 } });
     await board.getByRole('tab', { name: 'Police forces' }).click();
     await until(p, () => document.querySelector('.board table'));
     await board.locator('form input').fill('Texas');

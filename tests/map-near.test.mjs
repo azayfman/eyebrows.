@@ -54,9 +54,9 @@ const ON = 'Hide all,Earthquakes|true,Active volcanoes|true',
 const spot = (p, at) => p.evaluate(a => (({ x, y }) => ({ x, y }))(S.map.project(a)), at);
 
 const jobs = [
-  /* leaning over, mountains, buildings */
+  /* leaning over, mountains, buildings (a small window, because test machines draw all this without a graphics card) */
   async () => {
-    const { ctx, p, errs } = await start();
+    const { ctx, p, errs } = await start('#/map/world', { viewport: { width: 960, height: 600 } });
     const l = await p.evaluate(() => [0, 5, 9, 10, 11, 12, 13, 19].map(N.lean));
     check('from far away the map lies flat, and it leans more the closer one gets', l[2] === 0 && l.every((v, i) => !i || v >= l[i - 1]) && l.at(-1) > 60, l); // prettier-ignore
     const at = z =>

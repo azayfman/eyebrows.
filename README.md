@@ -6,9 +6,11 @@ A personal open-source intelligence dashboard that runs entirely in your browser
 
 ## How it is published
 
-Every change on the `main` branch is tested and then published by **Actions → Refresh data and publish**. The same job runs every hour to fetch new data. Nothing needs to be set up again.
+Every change on the `main` branch is tested and then published by **Actions → Refresh data and publish**. A change that fails a test is not published. The same job runs every hour to fetch new data. Nothing needs to be set up again.
 
-- To publish now: open that action and press **Run workflow**.
+- To publish now: open that action and press **Run workflow**. To fetch a source early, write its name in the box, for example `fires, news`, or `all`.
+- A source that fails keeps its older copy. When one keeps failing (three times its interval, at least a day), the job opens an issue here called “Some sources have stopped refreshing”, and closes it when all is well again.
+- **Actions → Other browsers** runs the same tests in the engines behind Safari and Firefox. It never holds up publishing.
 - GitHub often starts hourly runs late, and skips some when it is busy.
 - GitHub pauses scheduled runs after 60 days without a commit. Press **Enable workflow** in the Actions tab to start them again.
 - For your own copy in another repository: put the code on `main`, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The link preview in `index.html` holds this site's address, so change it there too.
@@ -47,7 +49,7 @@ Cases, evidence and settings are saved in your browser only, on that one device.
 
 ## Limits
 
-- Live ship positions and most live aircraft need a paid or registered feed. They are listed as "Not connected yet"; nothing is made up in their place.
+- Live ships are shown for the northern Baltic only, from Finland's open data. Other seas need a paid or registered feed. Civil aircraft need the relay. Nothing is made up in their place.
 - Cameras and plate readers are mapped by volunteers. An empty road on the map is not proof that there are none, and a quiet route is quieter, not invisible.
 - Matches by name are marked as such. Check that it is the right person or company before you rely on one.
 - Lookups send the thing you search for to the named source.
@@ -70,3 +72,5 @@ npm run lint                   # layout and common mistakes
 ## Data credits
 
 OpenStreetMap contributors (ODbL; includes DeFlock plate readers and cameras), OpenFreeMap, OpenMapTiles, Esri and Maxar imagery, NASA (GIBS, FIRMS, JPL, Images), NOAA, USGS, Smithsonian GVP, GDACS, WHO, UNHCR, UN OCHA, IFRC, World Bank, EFF Atlas of Surveillance (CC BY), OpenCelliD (CC BY-SA), TeleGeography Submarine Cable Map (CC BY-SA), NYC DOT, Caltrans, TfL, Austin, Fintraffic, IMF PortWatch, GDELT, OONI, IODA, CelesTrak, adsb.lol (ODbL), Wikidata, GLEIF, SEC, USAspending, OFAC, UN Security Council, ICIJ, Have I Been Pwned, ransomware.live, abuse.ch, WRI Global Power Plant Database (CC BY), Safecast, d3-celestial, Natural Earth, OurAirports, GeoNames, and the news sites named on each item. Library licences are in `vendor/LICENSES.txt`.
+
+[docs/SOURCES.md](docs/SOURCES.md) lists every source with its terms, and names the few whose terms need a decision before wider use.

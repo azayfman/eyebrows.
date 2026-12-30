@@ -689,7 +689,7 @@ export function evidenceTab() {
     );
   }
   const ep = panel('Evidence in this case', out, { hide: false });
-  ep.classList.add('fill');
+  ep.classList.add('fill', 'evlist');
   const address = () => {
     const v = urlI.value.trim();
     try {

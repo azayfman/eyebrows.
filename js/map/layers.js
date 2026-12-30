@@ -381,16 +381,14 @@ async function byCountry(rows, code, describe, meta) {
 const own = [...location.origin].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 export const ioda = (path, o) =>
   get(`https://api.ioda.inetintel.cc.gatech.edu/v2/${path}&for=${own}`, { src: 'IODA (Georgia Tech)', ttl: 6e5, ...o });
-/** GDELT's own words sound like facts ("Armed fighting"). A machine reading of a news story can only be a possibility. */
-const asReport = k =>
-  ({
-    'Armed fighting': 'Possible fighting',
-    'Mass violence': 'Possible mass violence',
-    Assault: 'Possible violence',
-    'Coercion or arrest': 'Possible arrests or use of force',
-  })[k] ||
-  k ||
-  'Report';
+/** By GDELT's group. Its own words sound like facts ("Armed fighting"), but a machine reading of a news story can only be a possibility. */
+const REPORT = {
+  14: 'Protest',
+  17: 'Possible arrest or seizure',
+  18: 'Possible violent crime',
+  19: 'Possible fighting',
+  20: 'Possible mass killing',
+};
 const lines = (rows, f) => rows.slice(0, 12).map(f).join('\n') + more(rows.length, 12);
 
 /* ---- satellites ---- */
@@ -1569,7 +1567,7 @@ export const GROUPS = [
                 ['Fuel', s.data.fuel[r[4]]],
                 ['Size', num(r[3]) + ' MW'],
                 ['Owner', r[6]],
-                ['Data from', r[7] || !s.note ? 'Only in a list from 2021, may have closed' : ''],
+                ['Data from', r[7] || !s.note ? 'Only in a list from 2021, may have closed' : 'OpenStreetMap, as it is now'],
               ],
               send: r[6] ? ['org', r[6]] : null,
             }),
@@ -2024,11 +2022,11 @@ export const GROUPS = [
       color: '#ff8a80',
       note: 'Reports counted by a computer (GDELT), not confirmed events',
       key: [
-        ['#ffd166', 'Protest'],
-        ['#7fb8ff', 'Possible arrests or use of force'],
-        ['#ff9f6b', 'Possible violence'],
-        ['#ff5d5d', 'Possible fighting'],
-        ['#d14fff', 'Possible mass violence'],
+        ['#ffd166', REPORT[14]],
+        ['#7fb8ff', REPORT[17]],
+        ['#ff9f6b', REPORT[18]],
+        ['#ff5d5d', REPORT[19]],
+        ['#d14fff', REPORT[20]],
       ],
       load: async () => {
         const s = await snap('gdelt'),
@@ -2040,7 +2038,7 @@ export const GROUPS = [
             r => r[2],
             r => r[3],
             r => {
-              const kind = asReport(s.data.kind[r[0]]);
+              const kind = REPORT[r[0]] || 'Report';
               return {
                 id: r[6],
                 title: `${kind}: ${r[1]}`,

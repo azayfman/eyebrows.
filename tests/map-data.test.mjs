@@ -286,7 +286,8 @@ const rest = await inPage(async m => {
     gdelt: gdelt.items[0],
     survNote: surv.note || '',
     noalpr: !!(await m.snap('surv')).data.noalpr,
-    plants: plants.items[0].facts.find(f => f[0] === 'Data from')?.[1],
+    plants: [...new Set(plants.items.map(x => x.facts.find(f => f[0] === 'Data from')?.[1]))],
+    plantsNote: plants.note,
   };
 });
 check(
@@ -296,11 +297,20 @@ check(
 );
 check(
   'news events are not told as facts',
-  !rest.kinds.some(k => /^(Armed|Mass|Assault|Coercion)/.test(k)) && /not confirmed/.test(rest.gdelt.sub),
+  rest.kinds.length && rest.kinds.every(k => /^(Protest|Possible .+)$/.test(k)) && /not confirmed/.test(rest.gdelt.sub),
   rest.kinds,
 );
 check('camera totals say so when plate readers are in them', rest.noalpr || /plate readers/.test(rest.survNote), rest.survNote);
-check('power plants show how old the list is', /\d{4}/.test(rest.plants || ''), rest.plants);
+check(
+  'every power plant says whether it is known now or only from an old list',
+  rest.plants.length === 2 && rest.plants.some(x => /list from 2021/.test(x)) && rest.plants.some(x => /OpenStreetMap/.test(x)),
+  rest.plants,
+);
+check(
+  'the note on power plants counts those only in the old list',
+  /only in a list from 2021/.test(rest.plantsNote),
+  rest.plantsNote,
+);
 check(
   'every unit of radiation is shown as measured',
   rest.rad.every(s => /µSv an hour$|counts a minute$/.test(s)),

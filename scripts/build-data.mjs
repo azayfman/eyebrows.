@@ -31,7 +31,6 @@ import {
   plain,
   portwatch,
   r,
-  settle,
   sleep,
   table,
   tag,

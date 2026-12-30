@@ -35,7 +35,8 @@ export function look(f) {
   if (f) tell = f;
   if (stop.signal.aborted) stop = new AbortController();
   if (!wide.parts.length) wide.parts = SOURCES.filter(s => s.kind === 'live' && s.whole).map(s => ({ s, rows: [] }));
-  const due = p => !p.busy && Date.now() - (p.tried || 0) > (Math.max(p.s.every || 0, PAUSE) - 0.5) * 6e4;
+  // one that did not answer is asked again soon, also when it otherwise wants to be left alone for longer
+  const due = p => !p.busy && Date.now() - (p.tried || 0) > (Math.max((!p.err && p.s.every) || 0, PAUSE) - 0.5) * 6e4;
   return Promise.all(wide.parts.filter(due).map(p => load(p, stop.signal)));
 }
 export const again = p => load(p, stop.signal);

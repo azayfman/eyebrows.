@@ -3,7 +3,7 @@ import { plural } from '../core/dom.js';
 import { points } from '../map/layers.js';
 import { GROUPS, LIVE } from './groups.js';
 import { chosen, wide } from './live.js';
-import { now, shown, strict } from './search.js';
+import { now, placesOf, shown, strict } from './search.js';
 import { SOURCES } from './sources.js';
 import { dated } from './time.js';
 
@@ -104,7 +104,11 @@ export function load(which) {
 /** The places that have open data, one dot for each area. */
 export function areas() {
   const by = new Map();
-  for (const s of SOURCES) by.has(s.area) ? by.get(s.area).push(s) : by.set(s.area, [s]);
+  for (const { area } of placesOf())
+    by.set(
+      area,
+      SOURCES.filter(s => s.area === area),
+    );
   // they would cover the calls
   if (wide.on) by.clear();
   return points(

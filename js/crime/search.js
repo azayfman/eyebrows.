@@ -29,9 +29,11 @@ export function covers(s, at, r = 0) {
   const c = s.cc && countryAt(at.lat, at.lon);
   return !c || c.a2 === s.cc;
 }
+/** One source for each area that is a place to look at: a list for all of the United States has no middle that says anything. */
+export const placesOf = () => [...new Map(SOURCES.filter(s => !(s.reach > 3000)).map(s => [s.area, s])).values()];
 /** The sources nearest to a place, one for each area: [{ s, k }]. */
 export const nearest = (at, n = 3) =>
-  [...new Map(SOURCES.map(s => [s.area, s])).values()]
+  placesOf()
     .map(s => ({ s, k: km(at.lat, at.lon, s.lat, s.lon) }))
     .sort((a, b) => a.k - b.k)
     .slice(0, n);

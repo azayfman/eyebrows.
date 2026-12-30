@@ -107,6 +107,8 @@ for (const [t, is] of Object.entries({
   'ShotSpotter alert': true,
   'Robbery, armed: handgun': true,
   'Strong arm, no weapon': false,
+  'Robbery not armed': false,
+  'Robbery, unarmed': false,
   'Fire alarm': false,
   Burglary: false,
   'Dog shot': false,
@@ -114,6 +116,7 @@ for (const [t, is] of Object.entries({
 }))
   check(`“${t}” is ${is ? '' : 'not '}about weapons`, armed(t) === is);
 for (const [t, is] of Object.entries({
+  Wildfire: true,
   'Structure fire': true,
   'Grass Fire': true,
   'Smoke Investigation': true,

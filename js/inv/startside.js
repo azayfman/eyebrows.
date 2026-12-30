@@ -1,4 +1,4 @@
-import { h, set, panel, btn, toast, modal, menu, pickFile, plural, ago, debounce, num } from '../core/dom.js';
+import { h, set, panel, btn, toast, modal, menu, pickFile, plural, ago, debounce, num, compact } from '../core/dom.js';
 import { idb } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, guess } from './model.js';
@@ -123,7 +123,13 @@ function stepPanel() {
                 return;
               }
               i.value = '';
-              const x = await recipe(r.id, t);
+              const going = recipe(r.id, t);
+              // on a phone the graph is further up the page, where nobody would see it grow
+              if (compact() && jobs.some(j => j.c === M.c)) {
+                i.blur();
+                document.querySelector('.desk.graph canvas')?.scrollIntoView({ block: 'center' });
+              }
+              const x = await going;
               if (x?.error) {
                 i.value = t;
                 no.textContent = x.error;

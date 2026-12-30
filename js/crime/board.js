@@ -17,6 +17,7 @@ import {
   hoursOf,
   listen,
   nearest,
+  placesOf,
   now,
   older,
   reachOf,
@@ -246,7 +247,7 @@ export function near(ctx, wish) {
     ctx.aside();
     set(head);
     const [w, s, e, n] = at.box || [0, 0, 0, 0],
-      l = [...new Map(SOURCES.map(x => [x.area, x])).values()].filter(x => x.lat >= s && x.lat <= n && x.lon >= w && x.lon <= e);
+      l = placesOf().filter(x => x.lat >= s && x.lat <= n && x.lon >= w && x.lon <= e);
     set(
       out,
       h('p', { role: 'status' }, `${at.name} is a whole country. Type a city or an address in it.`),

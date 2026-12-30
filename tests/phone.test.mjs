@@ -124,6 +124,29 @@ const { check, done } = checks('phone'),
     }),
   );
 }
+/* phone: the graph is above the step-by-step searches, and comes into view when one starts */
+{
+  const c = await context(br, phone),
+    p = await c.newPage();
+  await p.goto(base + '#/investigate/graph');
+  const box = p.locator('details[data-recipe="sites"]');
+  await box.locator('summary').click();
+  await box.locator('input').fill('acme-site.org');
+  await box.locator('button').click();
+  const seen = await p
+    .waitForFunction(
+      () => {
+        const r = document.querySelector('.desk.graph canvas').getBoundingClientRect();
+        return r.top >= 0 && r.top < innerHeight / 2 && r.bottom <= innerHeight;
+      },
+      null,
+      { timeout: 8000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  check('phone graph: starting a step-by-step search brings the graph into view', seen);
+  await c.close();
+}
 /* sideways: the map ends above the tabs, the globe fits, and no button lies on another */
 {
   const c = await context(br, { ...phone, viewport: { width: 750, height: 340 } }),

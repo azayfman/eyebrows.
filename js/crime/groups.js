@@ -20,7 +20,7 @@ export const GROUPS = [
     'damage',
     'Damage and fire',
     '#ff9a3c',
-    /damag|\bdam\b|vand|\bdest(\b|ruct)|arson|\bfire(?!arm)|graffiti|mischief|explos|burn/i,
+    /damag|\bdam\b|vand|\bdest(\b|ruct)|arson|\b(wild|bush)?fire(?!arm)|graffiti|mischief|explos|burn/i,
   ],
   [
     'theft',
@@ -39,7 +39,7 @@ export const GROUPS = [
 /** Whether a report is about guns or other weapons: a second way to look through the groups. */
 export const armed = text =>
   /\b(hand|shot)?guns?\b|gun ?(shot|fire)|\bshots? ?(fired|heard)|(sound|report)s? of shots|shot.?spotter|\bshoot(ing|er)?s?\b|firearm|\brifle|pistol|\barmed\b|\bweapon/i.test(
-    text.replace(/(no|without( an?)?|other than|non.?) ?(fire ?arm|gun|weapon)s?/gi, ''),
+    text.replace(/\bnot armed|\bunarmed|(no|without( an?)?|other than|non.?) ?(fire ?arm|gun|weapon)s?/gi, ''),
   );
 /** Whether something burns, or smells and looks like it. An alarm that rang by itself is no fire yet. */
 export const burning = text =>

@@ -207,7 +207,7 @@ await Promise.all([
       await names(p),
     );
     await p.getByRole('button', { name: 'Stop the video: Quay' }).click();
-    check('stopped, it lets go of the connection', (await p.locator('.camscreen img.camimg').count()) === 0);
+    check('stopped, it lets go of the connection', (await p.locator('.camscreen .tile').first().locator('img').count()) === 0);
     await search(p, 'Kumamoto');
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Kumamoto');
     await p.getByRole('button', { name: 'Watch the video: Kuma River' }).click();

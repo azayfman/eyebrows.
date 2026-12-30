@@ -10,7 +10,7 @@
   "bytes": 55837
  },
  "ports": {
-  "updated": "2026-12-30T01:44:20.791Z",
+  "updated": "2026-12-30T01:48:36.679Z",
   "source": "IMF PortWatch",
   "url": "https://portwatch.imf.org/",
   "group": "static",
@@ -18,7 +18,7 @@
   "count": 2071,
   "ok": true,
   "note": "Ports with regular calls by large ships, counted from their radio signals. Small harbours are missing.",
-  "bytes": 102387,
+  "bytes": 106517,
   "v": 2
  },
  "countries": {
@@ -53,12 +53,17 @@
  },
  "plants": {
   "updated": "2026-12-29T17:54:33.263Z",
-  "source": "WRI Global Power Plant Database",
-  "url": "https://datasets.wri.org/",
+  "source": "OpenStreetMap; WRI Global Power Plant Database (2021)",
+  "url": "https://wiki.openstreetmap.org/wiki/Tag:power=plant",
   "group": "static",
   "count": 7832,
   "bytes": 538631,
-  "ok": true
+  "ok": false,
+  "every": 720,
+  "error": "overpass.private.coffee answered with error 504",
+  "tried": "2026-12-30T01:51:56.894Z",
+  "since": "2026-12-30T01:49:34.555Z",
+  "fails": 2
  },
  "cities": {
   "updated": "2026-12-30T01:44:20.755Z",
@@ -147,15 +152,15 @@
   "bytes": 11827
  },
  "atlas": {
-  "updated": "2026-12-30T01:44:24.242Z",
+  "updated": "2026-12-30T02:02:31.574Z",
   "source": "EFF Atlas of Surveillance",
   "url": "https://atlasofsurveillance.org/",
   "group": "daily",
   "every": 168,
   "count": 15229,
   "ok": true,
-  "note": "Points are the middle of the town or county, not the device. 40 records name no place that could be found; they are in the list but not on the map.",
-  "bytes": 4679749
+  "note": "Points are the middle of the town or county, not the device. For 37 records no place was found: they are in the list, not on the map.",
+  "bytes": 4679735
  },
  "milair": {
   "updated": "2026-12-30T01:44:18.960Z",
@@ -182,13 +187,14 @@
   "v": 2
  },
  "sanctions": {
-  "updated": "2026-12-29T19:38:01.522Z",
+  "updated": "2026-12-30T01:50:30.510Z",
   "source": "US Treasury OFAC and UN Security Council",
   "url": "https://sanctionslist.ofac.treas.gov/",
   "group": "daily",
+  "every": 24,
   "count": 21129,
-  "bytes": 3047756,
   "ok": true,
+  "bytes": 3050471,
   "v": 2
  },
  "radiation": {
@@ -203,28 +209,36 @@
   "bytes": 17032
  },
  "news": {
-  "updated": "2026-12-30T01:44:18.854Z",
+  "updated": "2026-12-30T02:03:47.223Z",
   "source": "Sky News, Al Jazeera, CBC, NBC News, ABC Australia, euronews, France 24, UN News, Bellingcat, ReliefWeb, UN humanitarian news, The New Humanitarian, Krebs on Security, The Hacker News, US Federal Reserve, European Central Bank, World Trade Organization",
   "group": "fast",
   "every": 1,
-  "count": 307,
+  "count": 327,
   "ok": true,
   "late": [
    "ReliefWeb"
   ],
   "lateSince": {
-   "ReliefWeb": "2026-12-30T01:40:54.262Z"
+   "ReliefWeb": "2026-12-29T18:28:49.650Z"
   },
-  "bytes": 134342
+  "bytes": 144817
  },
  "alpr": {
-  "updated": "2026-12-29T17:54:42.932Z",
+  "updated": "2026-12-30T01:46:47.300Z",
   "source": "DeFlock / OpenStreetMap",
   "url": "https://deflock.me/",
   "group": "daily",
-  "count": 163122,
-  "bytes": 4808240,
-  "ok": true
+  "every": 24,
+  "count": 162612,
+  "ok": true,
+  "note": "Mapped by volunteers, so many readers are missing. Removed ones are listed only where somebody marked them instead of deleting them.",
+  "late": [
+   "Details, planned and removed readers (OpenStreetMap)"
+  ],
+  "lateSince": {
+   "Details, planned and removed readers (OpenStreetMap)": "2026-12-30T01:46:47.300Z"
+  },
+  "bytes": 4923916
  },
  "asteroids": {
   "updated": "2026-12-29T17:54:45.713Z",
@@ -273,5 +287,27 @@
   "count": 318,
   "bytes": 141692,
   "ok": true
+ },
+ "alprgrid": {
+  "updated": "2026-12-30T01:46:47.509Z",
+  "source": "DeFlock / OpenStreetMap",
+  "url": "https://deflock.me/",
+  "group": "daily",
+  "every": 24,
+  "count": 162612,
+  "ok": true,
+  "bytes": 317568
+ },
+ "cells": {
+  "updated": "2026-12-30T01:51:23.133Z",
+  "source": "OpenCelliD (CC BY-SA 4.0), from a copy on Hugging Face by yuiseki",
+  "url": "https://huggingface.co/datasets/yuiseki/opencellid",
+  "group": "weekly",
+  "every": 720,
+  "count": 5502843,
+  "ok": true,
+  "asOf": "2026-10-06",
+  "note": "Where phones heard each cell, up to 2026-10-06, so positions are estimates. The copy is made by a volunteer and may be months old.",
+  "bytes": 780509
  }
 }

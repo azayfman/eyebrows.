@@ -24,3 +24,25 @@ export function dated({ when, only }, tz) {
     ? f({ month: 'long' })
     : f({ day: 'numeric', month: 'short', ...(only !== 'day' && { hour: '2-digit', minute: '2-digit' }) });
 }
+/** The date of a moment in UTC: "2026-12-22". Many systems hand out a bare date as its midnight in UTC. */
+export const day = ms => new Date(ms).toISOString().slice(0, 10);
+/** For numbers that mean the clock there, although the system calls them UTC. */
+export const local = (ms, tz) => (Number.isFinite(ms) ? moment(new Date(ms).toISOString(), tz) : NaN);
+/** For numbers of which only the date is meant. */
+export const dayOf = (ms, tz) => (Number.isFinite(ms) ? moment(day(ms), tz) : NaN);
+/** A date with the time beside it: "2300", 930, "06:14:00", or "7:00". Without a time it is the midnight of the date. */
+export function joined(date, time, tz) {
+  const d = typeof date === 'number' ? day(date) : String(date ?? '').slice(0, 10),
+    t = String(time ?? '').trim();
+  if (!t) return moment(d, tz);
+  const [h, m] = t.includes(':') ? t.split(':') : [t.padStart(4, '0').slice(0, -2), t.slice(-2).padStart(2, '0')];
+  return moment(`${d}T${h.padStart(2, '0')}:${m}:00`, tz);
+}
+/** "30 Dec 2026 17:59", as written in the feeds of Australia. */
+export function worded(text, tz) {
+  const m = /(\d{1,2}) ([A-Z][a-z]{2})\w* (\d{4}) (\d{1,2}):(\d\d)/.exec(text ?? ''),
+    month = m && 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[2]) / 3 + 1;
+  return m
+    ? moment(`${m[3]}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}T${m[4].padStart(2, '0')}:${m[5]}:00`, tz)
+    : NaN;
+}

@@ -35,22 +35,34 @@ function details(r) {
     live = s.kind === 'live';
   return {
     title: r.what,
-    sub: [live ? 'Live call' : NAME[r.group], dated(r, s.tz)].join(', '),
+    sub: [live ? 'Emergency call' : NAME[r.group], dated(r, s.tz)].join(', '),
     brief: [dated(r, s.tz), r.detail].filter(Boolean).join(', '),
     kind: live ? r.what : NAME[r.group],
     at: r.when,
     facts: [
       ['Details', r.detail],
       ['When', dated(r, s.tz) + (r.only ? `. Only the ${r.only} is published` : ', on the clock there')],
-      ['Where', (r.where || 'Not named') + (r.exact ? '. The publisher gives the house number; it is left out here' : '')],
+      [
+        'Where',
+        (r.where || (s.spot ? 'Somewhere in the area around the dot' : 'Only the dot is published')) +
+          (r.exact ? '. The publisher gives the house number; it is left out here' : ''),
+      ],
       ['Distance', `About ${far(r.k)} from ${now.at?.name || 'the place'}`],
       ['Outcome', r.state],
+      ['Published', `By the ${s.name}, ${s.late}`],
     ],
-    layer: s.owner,
-    text: live
-      ? 'Somebody called for help. What really happened may turn out to be something else.'
-      : 'A report, not a conviction. The dot stands for the block or street, not for a house.',
-    links: [[`The data set: ${s.name}`, s.page]],
+    layer: s.name,
+    text: [
+      live
+        ? 'Somebody called for help, and it may turn out to be something else.'
+        : s.calls
+          ? 'A call to the police, not a confirmed crime.'
+          : 'A report, not a conviction.',
+      s.spot
+        ? 'The dot is the middle of a larger area; it happened somewhere in it.'
+        : 'The dot stands for the block or street, not for a house.',
+    ].join(' '),
+    links: [['The data set', s.page]],
     pos: [r.lon, r.lat],
     placeName: `${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
   };
@@ -96,24 +108,17 @@ export function areas() {
     l => ({
       title: l[0].area,
       sub: l
-        .map(s => KIND[s.kind])
+        .map(kindOf)
         .filter((k, i, a) => a.indexOf(k) === i)
         .join(', '),
-      facts: l.map(s => [KIND[s.kind], `${s.owner}. ${lateness(s)}`]),
+      facts: l.map(s => [kindOf(s), `${s.name}, published ${s.late}`]),
       layer: plural(l.length, 'open data set'),
-      links: l.map(s => [s.name, s.page]),
+      links: l.map(s => [`${s.name}, ${kindOf(s).toLowerCase()}`, s.page]),
       board: ['near', { name: l[0].area, lat: l[0].lat, lon: l[0].lon }, 'Show reports there'],
     }),
     { nocluster: true },
   );
 }
-export const KIND = { crime: 'Reported crimes', live: 'Live calls' };
-/** How late a publisher usually is, in words. */
-export const lateness = s =>
-  s.kind === 'live'
-    ? 'As it happens'
-    : s.coarse === 'month'
-      ? `Once a month, about ${Math.round(s.lag / 30)} months late`
-      : s.lag > 1
-        ? `About ${s.lag} days late`
-        : 'About a day late';
+export const KIND = { crime: 'Reported crimes', live: 'Emergency calls' };
+/** What a source holds, in words. */
+export const kindOf = s => (s.calls ? 'Calls to the police' : KIND[s.kind]);

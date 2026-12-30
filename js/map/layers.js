@@ -2210,9 +2210,9 @@ export const GROUPS = [
     },
     {
       id: 'crimelive',
-      name: 'Live calls',
+      name: 'Emergency calls',
       color: LIVE,
-      note: 'What fire services and police are called to right now, drawn as rings',
+      note: 'What fire services and police were called to in the last hours, drawn as rings',
       load: async () => (await crime()).load('live'),
     },
     {

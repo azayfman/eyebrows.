@@ -97,7 +97,7 @@ const MIX = {
   government: ['gdelt', 'news'],
   humanitarian: ['who', 'aid', 'gdacs'],
 };
-/** Whether a section of the map has such a list. Crime has none: headlines name people, and its live calls stand on its own board. */
+/** Whether a section of the map has such a list. Crime has none: headlines name people, and its emergency calls stand on its own board. */
 export const hasFeed = module => !!MIX[module];
 const DAYS = 45; // older than this is not "now": censorship reports, for one, can be a year old
 /** The newest items for one view, and the names of the lists that did not load. */

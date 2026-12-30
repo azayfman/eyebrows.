@@ -5,8 +5,24 @@ import { nearestCity } from '../core/geo.js';
 import { placeBox } from '../core/placebox.js';
 import { drawer } from '../map/draw.js';
 import { GROUPS, LIVE } from './groups.js';
-import { KIND, far, lateness } from './layer.js';
-import { RADII, SPANS, again, calls, halt, listen, nearest, now, refresh, reports, resume, search, shown } from './search.js';
+import { KIND, far, kindOf } from './layer.js';
+import {
+  RADII,
+  SPANS,
+  again,
+  calls,
+  halt,
+  hoursOf,
+  listen,
+  nearest,
+  now,
+  reachOf,
+  refresh,
+  reports,
+  resume,
+  search,
+  shown,
+} from './search.js';
 import { SOURCES } from './sources.js';
 import { dated } from './time.js';
 
@@ -14,7 +30,8 @@ const EVERY = 12e4, // ms between looks at the live calls; the feeds themselves 
   RING = 'crime-ring',
   live = p => p.s.kind === 'live',
   round = n => (n < 1 ? `${n * 1000} m` : `${n} km`),
-  names = l => l.map(p => p.s.owner).join(', '),
+  names = l => [...new Set(l.map(p => p.s.name))].join(', '),
+  top = (l, f) => Math.max(...l.map(f)),
   spanName = () => SPANS.find(s => s[0] === now.days)[1],
   /* The clock of the reader, with seconds, so that one sees it move on. */
   clock = t => new Date(t).toLocaleTimeString('en-GB');
@@ -229,6 +246,7 @@ export function near(ctx, wish) {
       feeds = now.parts.filter(live),
       wait = waiting(),
       bad = now.parts.filter(p => p.err),
+      heard = feeds.filter(p => p.rows.length || (!ringing.length && p.at)), // the feeds that the sentence about calls is about
       place = `within ${round(now.km)} of ${now.at.name}`;
     /* one paragraph that says it all. It is read out when it changes, so it is left alone when it does not. */
     const l = now.busy
@@ -236,15 +254,19 @@ export function near(ctx, wish) {
       : !now.parts.length
         ? [h('b', `No official open data about crimes covers ${now.at.name}.`)]
         : [
-            all.length > 0 && [h('b', plural(all.length, 'reported crime')), ` ${place}, ${dates(all)}. `],
+            all.length > 0 && [h('b', counted(all)), ` ${place}, ${dates(all)}. `],
             !all.length &&
               parts.some(p => p.at) &&
               `No reported crimes ${place} in what ${names(parts.filter(p => p.at))} published. The place may lie at the edge of the area. `,
-            ringing.length > 0 && [
-              h('b', plural(ringing.length, 'live call')),
-              ` in the last 24 hours${all.length ? '' : ' ' + place}. `,
+            heard.length > 0 && [
+              ringing.length ? h('b', plural(ringing.length, 'emergency call')) : 'No emergency calls',
+              ` in the last ${top(heard, p => hoursOf(p.s))} hours`,
+              heard.some(p => reachOf(p.s) > now.km)
+                ? ` within ${top(heard, p => reachOf(p.s))} km. `
+                : all.length || !ringing.length
+                  ? '. '
+                  : ` ${place}. `,
             ],
-            !ringing.length && feeds.some(p => p.at) && 'No live calls here in the last 24 hours. ',
             bad.length > 0 && `${names(bad)} did not answer. `,
             wait.length > 0 && `Still waiting for ${names(wait)}…`,
           ];
@@ -257,10 +279,15 @@ export function near(ctx, wish) {
         h(
           'p',
           { class: 'err' },
-          `${p.s.owner}: ${p.err}. ${p.at ? 'What it sent before may be out of date' : 'Its reports are missing here'}. `,
-          btn('Try again', () => again(p), 'sm', { 'aria-label': `Try again: ${p.s.owner}`, disabled: p.busy }),
+          `${p.s.name}: ${p.err}. ${p.at ? 'What it sent before may be out of date' : `Its ${live(p) ? 'calls' : 'reports'} are missing here`}. `,
+          retry(p),
         ),
       ),
+      now.parts
+        .filter(p => p.partly && !p.err)
+        .map(p =>
+          h('p', { class: 'err' }, `${p.s.name}: a part of its answer did not arrive, so reports are missing here. `, retry(p)),
+        ),
       parts.filter(p => p.moved && p.rows.length).map(p => h('p', { class: 'note' }, moved(p))),
       now.parts
         .filter(p => p.cut)
@@ -268,13 +295,13 @@ export function near(ctx, wish) {
           h(
             'p',
             { class: 'note' },
-            `${p.s.owner} has more than this. Only the newest ${num(p.rows.length)} are shown; choose a smaller circle or a shorter time to see all.`,
+            `${p.s.name} has more than this. Only the newest ${num(p.rows.length)} are shown; choose a smaller circle or a shorter time to see all.`,
           ),
         ),
       !now.busy &&
         feeds.length > 0 &&
         !parts.length &&
-        h('p', { class: 'note' }, 'Nobody publishes a list of reported crimes for this place, only live calls.'),
+        h('p', { class: 'note' }, 'No list of reported crimes is known for this place, only emergency calls.'),
     );
     drawKinds(all, ringing);
     drawList(liveBox, 'live', ringing, feeds);
@@ -285,6 +312,16 @@ export function near(ctx, wish) {
       requestAnimationFrame(() => head.scrollIntoView({ block: 'start' }));
     }
   }
+  const retry = p => btn('Try again', () => again(p), 'sm', { 'aria-label': `Try again: ${p.s.name}`, disabled: p.busy });
+  /* A call is not a crime, so the two are not counted under the wrong name. */
+  const counted = l => {
+    const n = l.filter(r => r.s.calls).length;
+    return !n
+      ? plural(l.length, 'reported crime')
+      : n < l.length
+        ? `${num(l.length)} reported crimes and calls to the police`
+        : plural(n, 'call to the police', 'calls to the police');
+  };
   const dates = l => {
     const a = l.reduce((x, y) => (y.when < x.when ? y : x)),
       b = l.reduce((x, y) => (y.when > x.when ? y : x)),
@@ -293,10 +330,10 @@ export function near(ctx, wish) {
   };
   const moved = p =>
     p.moved === 'quiet'
-      ? `${p.s.owner} has nothing from the last ${spanName()} inside this circle. Shown are its newest reports here, ${dates(p.rows)}.`
+      ? `${p.s.name} has nothing from the last ${spanName()} inside this circle. Shown are its newest reports here, ${dates(p.rows)}.`
       : p.s.coarse === 'month'
-        ? `${p.s.owner} publishes once a month, about ${Math.round(p.s.lag / 30)} months late. Shown is the newest there is, ${dates(p.rows)}.`
-        : `Nothing from the last ${spanName()} is out yet, because ${p.s.owner} publishes about ${p.s.lag} days late. Shown is the newest there is, ${dates(p.rows)}.`;
+        ? `${p.s.name} publishes once a month, about ${Math.round(p.s.lag / 30)} months late. Shown is the newest there is, ${dates(p.rows)}.`
+        : `Nothing from the last ${spanName()} is out yet, because ${p.s.name} publishes its reports ${p.s.late}. Shown is the newest there is, ${dates(p.rows)}.`;
   const nobody = () => [
     h(
       'p',
@@ -349,15 +386,18 @@ export function near(ctx, wish) {
         el,
         which === 'crime' && all.length > 0 && now.only !== 'live' && h('p', { class: 'note' }, 'None of this kind here.'),
       );
-    const last = Math.max(...parts.map(p => p.at || 0));
+    const quick = parts.filter(p => !p.s.hours),
+      slow = parts.filter(p => p.s.hours && p.rows.length);
     set(
       el,
-      h('h3', which === 'live' ? 'Happening now' : KIND.crime),
+      h('h3', which === 'crime' ? KIND.crime : slow.length ? 'Calls of the last two days' : 'Latest emergency calls'),
       which === 'live' &&
         h(
           'p',
           { class: 'fine' },
-          `Calls of the last 24 hours, looked up at ${clock(last)} your time and again every ${EVERY / 6e4} minutes.`,
+          quick.length > 0 &&
+            `Calls of the last 24 hours, looked up at ${clock(top(quick, p => p.at || 0))} your time and again every ${top(quick, p => p.s.every || EVERY / 6e4)} minutes. `,
+          slow.map(p => `${p.s.name} publishes its calls ${p.s.late}. `),
         ),
       h(
         'ul',
@@ -407,18 +447,21 @@ export function near(ctx, wish) {
           now.parts.map(p =>
             h(
               'li',
-              link(p.s.owner, p.s.page),
+              link(p.s.name, p.s.page),
               h(
                 'div',
                 { class: 's note' },
-                `${KIND[p.s.kind]} for ${p.s.area}. ${lateness(p.s)}. `,
+                `${kindOf(p.s)} for ${p.s.area}, published ${p.s.late}. `,
                 p.busy && !p.at
                   ? 'Still answering…'
                   : p.err
                     ? 'Did not answer.'
-                    : `${plural(p.rows.length, 'report')} in this circle` +
-                      (p.lost ? `, and ${num(p.lost)} without a position that can be shown.` : '.'),
-                p.s.note && ` ${p.s.note}`,
+                    : `${plural(p.rows.length, 'report')} ${reachOf(p.s) > now.km ? `within ${reachOf(p.s)} km, because little happens in a smaller circle` : 'in this circle'}. `,
+                p.lost > 0 && `${num(p.lost)} without a usable position or date are missing. `,
+                p.kept > 0 &&
+                  `${num(p.kept)} are left out here: calls about somebody’s health or home, lost things, and daily work such as patrols. `,
+                p.s.exact && 'It gives exact addresses; they are rounded to the block here. ',
+                p.s.note,
               ),
             ),
           ),
@@ -428,7 +471,9 @@ export function near(ctx, wish) {
         h(
           'p',
           { class: 'fine' },
-          'These are reports, not convictions, and many things are never reported. Places are rounded to a block or street. How many dots there are says how much is reported and published, not how safe a street is.',
+          'These are reports, not convictions, and many things are never reported. Places are rounded to a block or street. How many dots there are says how much is reported and published, not how safe a street is: no dots does not mean safe.',
+          h('br'),
+          'This is no emergency service. In danger, call the emergency number of the place you are in.',
           h('br'),
           'The place you look for is sent to the publishers named here. Cities are found in a built-in list; to find anything else, what you type is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails.',
         ),
@@ -498,10 +543,10 @@ export function areas(ctx) {
     table(
       [
         { t: 'Place', f: s => s.area, sort: s => s.area },
-        { t: 'What', f: s => KIND[s.kind], sort: s => KIND[s.kind] },
-        { t: 'Published by', f: s => s.owner, sort: s => s.owner },
-        { t: 'How new', f: lateness, sort: s => s.lag || 0 },
-        { t: '', f: s => [link('Data', s.page), ' ', link('Terms', s.terms)] },
+        { t: 'What', f: kindOf, sort: kindOf },
+        { t: 'Published by', f: s => s.name, sort: s => s.name },
+        { t: 'How late', f: s => s.late, sort: s => s.lag * 24 + (s.hours || 0) },
+        { t: 'Data and terms', f: s => [link('Data', s.page), ', ', s.terms[1] ? link(s.terms[0], s.terms[1]) : s.terms[0]] },
       ],
       [...SOURCES].sort((a, b) => a.area.localeCompare(b.area) || a.kind.localeCompare(b.kind)),
       { label: 'Places with open data', onpick: s => ctx.S.openBoard('near', { name: s.area, lat: s.lat, lon: s.lon }) },

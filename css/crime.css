@@ -53,7 +53,7 @@
 .crimekinds .pill[aria-pressed='true'] .c {
   color: inherit;
 }
-/* live calls are rings, here as on the map */
+/* emergency calls are rings, here as on the map */
 .crimekinds .pill .c {
   font-variant-numeric: tabular-nums;
 }

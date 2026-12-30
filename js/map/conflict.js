@@ -73,7 +73,7 @@ export async function jamming() {
           ['Aircraft with poor navigation', num(x[1])],
           ['Aircraft without trouble', num(x[0])],
         ],
-        text: 'Mostly a sign that somebody disturbs satellite navigation. Training flights with sharp turns can look the same. It is measured in the air, so a phone on the ground may work well.',
+        text: 'Mostly a sign that somebody disturbs satellite navigation. Training flights with sharp turns can look the same. It is measured in the air, so a phone on the ground may work well. The share leaves one aircraft out, as GPSJam does, because a single one proves nothing.',
         links: [['See that day at GPSJam', 'https://gpsjam.org/?date=' + date]],
       }),
     ),

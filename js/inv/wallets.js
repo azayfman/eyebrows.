@@ -123,7 +123,7 @@ const partners = (m, known) => {
     c: 3,
     facts: { 'On a list': on },
   }));
-  l.fact = known.ready && m.size ? (l.bad ? `${l.bad} of ${l.length}` : `None of ${l.length}`) : '';
+  l.fact = known.ready && m.size ? (l.bad ? `${l.bad} of ${num(l.length)}` : `None of ${num(l.length)}`) : '';
   return l;
 };
 const count = (m, a) => a && m.set(a, (m.get(a) || 0) + 1);

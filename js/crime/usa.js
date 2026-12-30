@@ -336,7 +336,7 @@ export const USA = [
     spot: 'area',
     slack: 4,
     page: 'https://data.sanantonio.gov/dataset/sapd-offenses',
-    terms: ['Attribution (CC BY)', 'http://www.opendefinition.org/licenses/cc-by'],
+    terms: ['Attribution (CC BY)', 'https://opendefinition.org/licenses/cc-by/'],
     note: 'Only the postcode is published, so all dots stand in the middle of the postcode area.',
     ask: async q => {
       const zips = await postcodes(q);
@@ -1101,7 +1101,7 @@ export const USA = [
     late: 'about 6 weeks later',
     exact: true,
     page: 'https://data.milwaukee.gov/dataset/wibr',
-    terms: ['Attribution (CC BY)', 'http://www.opendefinition.org/licenses/cc-by'],
+    terms: ['Attribution (CC BY)', 'https://opendefinition.org/licenses/cc-by/'],
     ask: async q => {
       const { s, n, w, e } = q.box;
       const rows = await sql(

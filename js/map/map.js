@@ -929,9 +929,13 @@ function build() {
   S.select = select;
   /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. Gives its place. */
   S.choose = async (id, row) => {
-    if (!shown(id)) await S.redraw(id);
-    const d = shown(id),
-      i = d ? d.rows.indexOf(row) : -1;
+    let d;
+    const find = () => {
+      d = shown(id);
+      return d ? d.rows.indexOf(row) : -1;
+    };
+    if (find() < 0) await S.redraw(id); // a list may be a moment ahead of the map
+    const i = find();
     if (i >= 0) choose({ id, d, i });
   };
 

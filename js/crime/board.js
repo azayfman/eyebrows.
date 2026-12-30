@@ -32,6 +32,7 @@ const EVERY = 12e4, // ms between looks at the live calls; the feeds themselves 
   round = n => (n < 1 ? `${n * 1000} m` : `${n} km`),
   names = l => [...new Set(l.map(p => p.s.name))].join(', '),
   top = (l, f) => Math.max(...l.map(f)),
+  are = n => `${num(n)} ${n === 1 ? 'is' : 'are'}`,
   spanName = () => SPANS.find(s => s[0] === now.days)[1],
   /* The clock of the reader, with seconds, so that one sees it move on. */
   clock = t => new Date(t).toLocaleTimeString('en-GB');
@@ -378,9 +379,14 @@ export function near(ctx, wish) {
     // the buttons are made anew, and the keyboard keeps its place on them
     if (had != null && had !== false) kinds.querySelector(`[data-id="${had}"]`)?.focus();
   }
+  const drawn = {}; // what the two lists show now
   function drawList(el, which, all, parts) {
     const rows = shown(which),
-      had = el.contains(document.activeElement) && document.activeElement.dataset.id;
+      looks = [now.only, now.at, most[which], rows.length, all.length, ...parts.map(p => p.at), ...rows.slice(0, most[which])];
+    // left alone when nothing in it has changed, so that no press on a line is lost
+    if (drawn[which]?.length === looks.length && looks.every((x, i) => x === drawn[which][i])) return;
+    drawn[which] = looks;
+    const had = el.contains(document.activeElement) && document.activeElement.dataset.id;
     if (!rows.length)
       return set(
         el,
@@ -457,9 +463,9 @@ export function near(ctx, wish) {
                   : p.err
                     ? 'Did not answer.'
                     : `${plural(p.rows.length, 'report')} ${reachOf(p.s) > now.km ? `within ${reachOf(p.s)} km, because little happens in a smaller circle` : 'in this circle'}. `,
-                p.lost > 0 && `${num(p.lost)} without a usable position or date are missing. `,
+                p.lost > 0 && `${are(p.lost)} missing for want of a usable position or date. `,
                 p.kept > 0 &&
-                  `${num(p.kept)} are left out here: calls about somebody’s health or home, lost things, and daily work such as patrols. `,
+                  `${are(p.kept)} left out here: calls about somebody’s health or home, lost things, and daily work such as patrols. `,
                 p.s.exact && 'It gives exact addresses; they are rounded to the block here. ',
                 p.s.note,
               ),

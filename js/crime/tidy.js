@@ -26,14 +26,14 @@ const HEALTH =
 const KEEP = new Set('DUI DWI OUI OWI OVI ATM CTA US USA RV ATV GTA CCTV II III IV NSW'.split(' '));
 /** The kind of a report: no shouting, and a capital at the beginning. */
 export function plain(text) {
-  let s = squeeze(text)
-    .replace(/_/g, ' ')
-    .replace(/\bw\/o\b ?/gi, 'without ')
-    .replace(/\bw\/ ?/gi, 'with ')
-    .replace(/ ?\/ ?/g, ' / ')
-    .replace(/([a-z]):(?=\w)/gi, '$1: ')
-    .replace(/^[\s,;:*-]+|[\s,;:*-]+$/g, '');
-  if (/\p{Lu}{2}/u.test(s) && !/\p{Ll}{2}/u.test(s)) s = s.replace(/[\p{L}\d']+/gu, w => (KEEP.has(w) ? w : w.toLowerCase()));
+  const t = squeeze(text).replace(/_/g, ' '),
+    s = (/\p{Lu}{2}/u.test(t) && !/\p{Ll}{2}/u.test(t) ? t.replace(/[\p{L}\d']+/gu, w => (KEEP.has(w) ? w : w.toLowerCase())) : t)
+      .replace(/\bw\/o\b ?/gi, 'without ')
+      .replace(/\bw\/ ?/gi, 'with ')
+      .replace(/ ?\/ ?/g, ' / ')
+      .replace(/([a-z]):(?=\w)/gi, '$1: ')
+      .replace(/^[\s,;:*-]+|[\s,;:*-]+$/g, '')
+      .replace(/\s+/g, ' ');
   return s && s[0].toUpperCase() + s.slice(1);
 }
 /** Takes the number of the law away: "PC 459(A) BURGLARY" or "211 PC Robbery". */

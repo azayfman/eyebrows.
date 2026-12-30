@@ -1,1 +1,222 @@
 /* Investigate: graph, case desk, lookups. Shared rules and colours are in app.css. */
+
+/* read out, but not shown */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* the graph and what is around it */
+.desk.graph {
+  grid-template-columns: 280px minmax(0, 1fr) 330px;
+}
+.gcan .empty .big {
+  font: 600 20px/1.3 var(--head);
+  color: var(--text);
+}
+.gcan canvas:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: -2px;
+}
+.gbar .seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.selbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 7px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+}
+.selbar b {
+  min-width: 82px;
+}
+.legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  color: var(--dim);
+  align-items: center;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chips {
+  align-items: center;
+}
+.chip[aria-pressed='false'] {
+  opacity: 1;
+  color: var(--dim);
+  border-style: dashed;
+}
+.chip[aria-pressed='false'] .dot {
+  opacity: 0.35;
+}
+.listv {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 12px;
+}
+.listv input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+}
+.qa {
+  flex: none;
+  max-height: 38%;
+  overflow: auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* the side: an item, its links and its lookups */
+.panel h3.seltitle {
+  font-size: 18px;
+  color: var(--text);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.look .t {
+  overflow-wrap: anywhere;
+}
+.look.miss small {
+  color: var(--warn);
+}
+.look:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.look:disabled .t {
+  color: var(--faint);
+}
+.lline .look {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+.lline .tag {
+  flex: none;
+}
+.lline > .fine {
+  padding: 0 6px 5px;
+}
+.asklist {
+  max-height: 46vh;
+  overflow: auto;
+  margin: 10px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.asklist .ck,
+.pickone .ck {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 6px 2px;
+}
+.pickone {
+  margin-top: 8px;
+}
+.fine.warn,
+.note.warn {
+  color: var(--warn);
+}
+.swatch {
+  width: 24px;
+  height: 24px;
+}
+
+/* the case desk */
+.caseout {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+}
+.report .cut {
+  color: #56524a;
+  font-size: 13px;
+}
+.report td,
+.report .mono {
+  overflow-wrap: anywhere;
+}
+.report .mono {
+  font-size: 12px;
+}
+
+/* with less room, the two sides share one column, so that neither they nor the graph are squeezed */
+@media (min-width: 861px) and (max-width: 1240px) {
+  .desk.graph {
+    grid-template-columns: minmax(0, 1fr) 310px;
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .desk.graph > .gwrap {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+  .desk.graph > .stack:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .desk.graph > .stack:first-child {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .gbar .seg,
+  .selbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .gbar .seg {
+    flex: 1 1 100%;
+  }
+  .selbar .btn {
+    flex: none;
+  }
+  .listv {
+    flex: none;
+    height: 60vh;
+  }
+  .desk.graph.chosen > .stack:first-child {
+    order: 1;
+  }
+  .report {
+    padding: 18px 14px;
+  }
+  .swatch {
+    width: 34px;
+    height: 34px;
+  }
+  .qa {
+    max-height: 60vh;
+  }
+}
+@media print {
+  .report .cut {
+    color: #444;
+  }
+}
+.casetab {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.casetab > .tabs {
+  flex: none;
+}

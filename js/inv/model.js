@@ -1,3 +1,4 @@
+import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { KINDS, clean, keyOf, readDate } from './kinds.js';
@@ -320,7 +321,8 @@ export const back = () => goBack(undo, redo),
 /* ---- the graph ----
    Items: { id, kind, label, x, y, by, more: other sources, at, facts, said: { fact: sources }, url, note, lat, lon, color, pin, hide,
             done: { lookup: time }, miss: { lookup: what went wrong }, changes }
-   Links: { id, a, b, label, c: 3 certain | 2 likely | 1 name match only, maybe: c < 2, by, more, via: lookup, seen, gone, at } */
+   Links: { id, a, b, label, c: 3 certain | 2 likely | 1 name match only, maybe: c < 2, by, more, facts, at,
+            via: the lookup that gave it, seen: when it last did, gone: since when it no longer does } */
 /** Everyone who said this item or link is so. */
 export const sources = x => [x.by, ...(x.more || [])];
 const also = (x, by) => {
@@ -434,12 +436,18 @@ export function add(kind, label, { facts, url, note, by = 'You', lat, lon, color
   }
   if (color) n.color = color;
   if (from?.node && from.node.id !== n.id)
-    connect(from.back ? n : from.node, from.back ? from.node : n, from.rel, { maybe: from.maybe, c: from.c, by, via: from.via });
+    connect(from.back ? n : from.node, from.back ? from.node : n, from.rel, {
+      maybe: from.maybe,
+      c: from.c,
+      by,
+      via: from.via,
+      about: from.about,
+    });
   n.fresh = fresh;
   return n;
 }
 /** Links two items. c: 3 certain, 2 likely, 1 only a name or word in common. A second source that says the same is remembered too. */
-export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 1 : 3, by = 'You', via } = {}) {
+export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 1 : 3, by = 'You', via, about } = {}) {
   const l = C().edges,
     key = `${a.id}|${b.id}|${label}`,
     index = cached(l, 'links', () => new Map(l.map(e => [`${e.a}|${e.b}|${e.label}`, e])));
@@ -460,6 +468,7 @@ export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 
     ])
       (around().get(x) || around().set(x, new Set()).get(x)).add(y);
   }
+  for (const [k, v] of Object.entries(about || {})) if (v != null && v !== '') (e.facts ||= {})[k] = text(v);
   if (via) {
     e.via = via;
     e.seen = Date.now();
@@ -468,8 +477,11 @@ export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 
 }
 export const labels = l => (l.length > 3 ? `${l.length} items` : l.map(n => `“${n.label.slice(0, 40)}”`).join(', '));
 export function remove(ids) {
-  const s = new Set(ids);
-  step('deleting ' + labels([...s].map(node).filter(Boolean)));
+  const s = new Set(ids),
+    what = [...s].map(node).filter(Boolean);
+  if (!what.length) return;
+  step('deleting ' + labels(what));
+  log(`You deleted ${what.length > 12 ? plural(what.length, 'item') : what.map(n => `“${n.label}”`).join(', ')}`);
   M.c.nodes = M.c.nodes.filter(n => !s.has(n.id));
   M.c.edges = M.c.edges.filter(e => !s.has(e.a) && !s.has(e.b));
   M.c.targets = M.c.targets.filter(t => !s.has(t));
@@ -595,7 +607,9 @@ function tidy(c) {
     );
     more(n);
     for (const k of ['done', 'miss']) if (n[k] != null && !plainObj(n[k])) delete n[k];
-    if (n.changes != null) n.changes = list(n.changes).map(x => ({ ...x, t: time(x.t), what: str(x.what, 500) }));
+    // what the checks of a watched item found; older cases kept one line of text
+    if (typeof n.changes === 'string') n.changes = [{ t: n.at, what: n.changes }];
+    if (n.changes != null) n.changes = list(n.changes).map(x => ({ ...x, t: time(x.t), what: str(x.what, 2000) }));
     for (const k of ['note', 'url', 'color'])
       if (n[k] != null) {
         n[k] = k === 'url' ? web(n[k]) : str(n[k]);
@@ -628,6 +642,7 @@ function tidy(c) {
     e.c = [1, 2, 3].includes(e.c) ? e.c : e.maybe ? 1 : e.by === 'You' ? 3 : 2;
     e.maybe = e.c < 2;
     more(e);
+    if (e.facts != null && !plainObj(e.facts)) delete e.facts;
     e.at = time(e.at);
     return true;
   });
@@ -647,7 +662,7 @@ function tidy(c) {
   c.auto = !!c.auto;
   c.every = [1, 6, 24, 168].includes(+c.every) ? +c.every : 24;
   c.group = str(c.group, 120).trim();
-  c.layout = ['organic', 'rings', 'flow', 'grid'].includes(c.layout) ? c.layout : 'organic';
+  c.layout = ['organic', 'tree', 'circle', 'kind', 'groups', 'list'].includes(c.layout) ? c.layout : 'organic';
   c.hand = !!c.hand;
   c.apart = [...new Set(Array.isArray(c.apart) ? c.apart : [])].filter(x => typeof x === 'string');
   c.cut = Number.isFinite(+c.cut) ? +c.cut : 0;

@@ -1,0 +1,649 @@
+import { h, set, panel, btn, facts, link, ago, when, copy, modal, plural, toast } from '../core/dom.js';
+import * as G from './model.js';
+import { M, bus, KINDS, kindName, node } from './model.js';
+import { LOOKUPS, byId, outs } from './lookups.js';
+import { jobs, lookup, plan, running, MOST } from './jobs.js';
+import { sureTag } from './case.js';
+// The right side of the graph: what is known about the selection, what can be looked up, and what the lookups found.
+const COLORS = [
+  ['', 'Colour of its kind'],
+  ['#ff5d6e', 'Red'],
+  ['#f0b541', 'Yellow'],
+  ['#57e0a5', 'Green'],
+  ['#6fa8ff', 'Blue'],
+  ['#d6a3ff', 'Purple'],
+  ['#e9e4d8', 'White'],
+];
+const web = v => /^https?:\/\/[^\s/]+/i.test(v);
+/** Draws again and puts the keyboard back on the button it was on. */
+function again(el, f) {
+  const k = el.contains(document.activeElement) && document.activeElement.dataset.k;
+  f();
+  if (k) el.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+}
+const typing = el => el.contains(document.activeElement) && document.activeElement.matches('input, textarea, select');
+/** Which name stays when items are joined. */
+export function askMerge(s, done) {
+  let keep = G.byLinks(s)[0];
+  const d = modal(
+    'Join these items?',
+    h(
+      'p',
+      { class: 'note' },
+      'Links, details, notes and sources of all of them are kept. Answers that differ stay side by side. Which name should it have?',
+    ),
+    h(
+      'div',
+      { role: 'radiogroup', 'aria-label': 'Name to keep', class: 'pickone' },
+      G.byLinks(s).map(n =>
+        h(
+          'label',
+          { class: 'ck' },
+          h('input', { type: 'radio', name: 'keep', checked: n === keep, onchange: () => (keep = n) }),
+          h(
+            'span',
+            n.label,
+            ' ',
+            h('span', { class: 'fine' }, `${kindName(n.kind)}, ${plural(G.linked(n.id).size, 'linked item')}`),
+          ),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'row', style: { marginTop: '10px' } },
+      btn(
+        'Join them',
+        () => {
+          G.merge([keep.id, ...s.filter(n => n !== keep).map(n => n.id)]);
+          d.close();
+          done?.();
+        },
+        'hot',
+      ),
+      btn('Cancel', () => d.close()),
+    ),
+  );
+}
+export function askLink(s) {
+  const i = h('input', { value: 'linked to' }),
+    c = h('input', { type: 'checkbox' }),
+    turn = h('input', { type: 'checkbox' }),
+    d = modal(
+      'Link the selection',
+      h('p', { class: 'note' }, `Between ${s[0].label} and ${s.length > 2 ? 'the other ' + (s.length - 1) : s[1].label}.`),
+      h('label', { class: 'f' }, `${s[0].label.slice(0, 40)} …`, i),
+      s.length === 2 && h('label', { class: 'ck' }, turn, `The other way round: from ${s[1].label.slice(0, 40)}`),
+      h('label', { class: 'ck', style: { margin: '9px 0' } }, c, 'Not certain'),
+      btn(
+        'Add link',
+        () => {
+          G.step('the new link');
+          for (const q of s.slice(1))
+            G.connect(...(turn.checked ? [q, s[0]] : [s[0], q]), i.value.trim() || 'linked to', { maybe: c.checked });
+          G.changed();
+          d.close();
+        },
+        'hot',
+      ),
+    );
+}
+/** Says who will be asked what, and starts it. s: items, l: lookups to choose from. */
+export function askAll(s, l) {
+  const again2 = h('input', { type: 'checkbox', onchange: () => count() }),
+    sum = h('p', { class: 'note' }),
+    rows = l
+      .map(L => ({ L, fit: s.filter(n => L.kinds.includes(n.kind) && L.fits(n)).length }))
+      .filter(x => x.fit)
+      .map(x => ({
+        ...x,
+        on: h('input', { type: 'checkbox', checked: x.L.id !== 'shodan', onchange: () => count() }),
+        n: h('span', { class: 'fine mono' }),
+      })),
+    go = btn('Start', start, 'hot'),
+    ids = () => rows.filter(r => r.on.checked).map(r => r.L.id);
+  function count() {
+    for (const r of rows) r.n.textContent = plan(s, [r.L.id], { again: again2.checked }).length;
+    const k = plan(s, ids(), { again: again2.checked }).length;
+    sum.textContent = k
+      ? `${plural(k, 'lookup')}. The name of each item goes to the source it is looked up at.${k > MOST ? ` One run does ${MOST} of them; choose “Run all” again for the rest.` : ''}`
+      : 'Nothing is left to look up: all of these were done.';
+    go.disabled = !k;
+  }
+  function start() {
+    lookup(s, ids(), { again: again2.checked });
+    d.close();
+  }
+  const d = modal(
+    s.length > 1 ? `Look up ${s.length} items` : `Look up ${s[0].label.slice(0, 60)}`,
+    sum,
+    h('label', { class: 'ck' }, again2, 'Also repeat those that were done before'),
+    h(
+      'div',
+      { class: 'asklist' },
+      rows.map(r =>
+        h(
+          'label',
+          { class: 'ck' },
+          r.on,
+          h('span', { class: 'grow' }, r.L.name, ' ', h('span', { class: 'fine' }, r.L.src)),
+          r.n,
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'row' },
+      go,
+      btn('Cancel', () => d.close()),
+    ),
+  );
+  if (!plan(s, ids(), { again: false }).length) again2.checked = true;
+  count();
+}
+/** Runs one lookup on the items, and asks first when that means many questions to one source. */
+export function ask(s, id) {
+  if (s.length > 20) return askAll(s, [byId(id)]);
+  lookup(s, [id]);
+}
+/** act: what the graph can do with a list of items (see graphtab.js). V: the graph. */
+export function itemSide(V, act) {
+  const selB = h('div'),
+    lookB = h('div'),
+    logB = h('div');
+  let stale = false;
+  const top = () =>
+    G.byLinks()
+      .slice(0, 7)
+      .filter(n => G.linked(n.id).size > 1);
+  const jump = n => {
+    G.pick([n.id]);
+    V.show(n.id);
+  };
+  function nothing() {
+    set(
+      selB,
+      h(
+        'p',
+        { class: 'note' },
+        'Choose an item to see what is known about it. Hold Shift and drag to choose several, or press “Select several”. Right-click, or press and hold, for more.',
+      ),
+      top().length > 0 && [
+        h('h3', 'Most linked'),
+        top().map(n =>
+          h(
+            'button',
+            { class: 'look', onclick: () => jump(n) },
+            h('span', { class: 't' }, n.label),
+            h('small', G.linked(n.id).size),
+          ),
+        ),
+      ],
+    );
+    set(lookB, h('p', { class: 'note' }, 'Choose an item to see what can be looked up.'));
+  }
+  const colours = s =>
+    h(
+      'div',
+      { class: 'row', role: 'group', 'aria-label': 'Colour', style: { gap: '4px' } },
+      COLORS.map(([c, name]) =>
+        h('button', {
+          class: 'swatch',
+          type: 'button',
+          title: name,
+          'data-k': 'c' + c,
+          'aria-label': name,
+          'aria-pressed': s.every(q => (q.color || '') === c),
+          style: { background: c || KINDS[s[0].kind][1] },
+          onclick: () => act.colour(s, c),
+        }),
+      ),
+    );
+  const actions = s =>
+    h(
+      'div',
+      { class: 'row', style: { margin: '9px 0' } },
+      btn('Select linked', () => act.linked(s), 'sm', { 'data-k': 'linked' }),
+      btn(s.every(q => q.pin) ? 'Unpin' : 'Pin', () => act.pin(s), 'sm', {
+        'data-k': 'pin',
+        title: 'Keep in place when the graph is arranged again',
+      }),
+      btn('Copy', () => copy(s.map(q => q.label).join('\n')), 'sm', { 'data-k': 'copy' }),
+      btn(s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch', () => act.watch(s), 'sm', { 'data-k': 'watch' }),
+      s.length > 1 && [
+        btn('Link', () => askLink(s), 'sm', { 'data-k': 'link' }),
+        btn('Merge', () => askMerge(s), 'sm', { 'data-k': 'merge' }),
+        btn('Hide the rest', () => act.only(s), 'sm', { 'data-k': 'only' }),
+      ],
+      btn('Hide', () => act.hide(s), 'sm', { 'data-k': 'hide' }),
+      btn('Delete', () => G.remove(s.map(q => q.id)), 'sm bad', { 'data-k': 'del' }),
+    );
+  /** A form for a detail the person knows. It has the last word over what a source says. */
+  function detailForm(n) {
+    const k = h('input', {
+        placeholder: 'Name, such as LEI',
+        'aria-label': 'Name of the detail',
+        list: 'details',
+        autocomplete: 'off',
+      }),
+      v = h('input', { placeholder: 'Detail (empty removes it)', 'aria-label': 'Detail' });
+    k.onchange = () => {
+      if (!v.value && n.facts[k.value] != null) v.value = n.facts[k.value];
+    };
+    return h(
+      'form',
+      {
+        class: 'col',
+        style: { margin: '6px 0' },
+        onsubmit: e => {
+          e.preventDefault();
+          const key = k.value.trim().slice(0, 80),
+            val = v.value.trim(),
+            m = node(n.id);
+          if (!key || !m) return k.focus();
+          G.step(`the detail “${key}”`);
+          if (val) {
+            m.facts[key] = val;
+            (m.said ||= {})[key] = ['You'];
+          } else {
+            delete m.facts[key];
+            delete m.said?.[key];
+          }
+          document.activeElement.blur();
+          G.changed();
+        },
+      },
+      k,
+      h(
+        'datalist',
+        { id: 'details' },
+        [...new Set([...Object.keys(n.facts), 'LEI', 'SEC number', 'Wikidata number', 'ORCID', 'Date', 'Also known as'])].map(x =>
+          h('option', { value: x }),
+        ),
+      ),
+      v,
+      h('div', { class: 'row' }, btn('Save detail', null, 'sm', { type: 'submit' })),
+    );
+  }
+  function rename(n) {
+    const i = h('input', { value: n.label, 'aria-label': 'Name' }),
+      f = h(
+        'form',
+        {
+          class: 'row nowrap',
+          onsubmit: e => {
+            e.preventDefault();
+            const t = G.clean(n.kind, i.value),
+              m = node(n.id),
+              other = t && G.find(n.kind, t, n.facts);
+            if (!t || !m) return;
+            if (other && other !== m) {
+              document.activeElement.blur();
+              toast(`“${other.label}” is on the graph already. Join the two instead.`);
+              return askMerge([m, other]);
+            }
+            G.step(`the new name of “${m.label}”`);
+            m.label = t;
+            document.activeElement.blur();
+            G.changed();
+          },
+        },
+        i,
+        btn('Save', null, 'sm hot', { type: 'submit' }),
+      );
+    return [f, i];
+  }
+  const said = (n, k) => {
+    const w = n.said?.[k] || [n.by];
+    if (k.endsWith(`(${w[0]})`)) return null; // the name of the detail says it
+    return G.sources(n).length > 1 || w[0] !== n.by
+      ? h('span', { class: 'fine' }, ' ', w.map(x => (x === 'You' ? 'you' : x)).join(', '))
+      : null;
+  };
+  function linkLine(n, e) {
+    const o = node(e.a === n.id ? e.b : e.a),
+      more = Object.entries(e.facts || {}),
+      candidate = e.label === 'may be';
+    return h(
+      'div',
+      { class: 'lline' },
+      h(
+        'div',
+        { class: 'row nowrap' },
+        h(
+          'button',
+          { class: 'look', 'data-k': 'l' + e.id, title: `Source: ${G.sources(e).join(', ')}`, onclick: () => jump(o) },
+          h('span', { class: 't' }, e.a === n.id ? `${e.label} ${o.label}` : `${o.label} ${e.label} this`),
+        ),
+        !candidate && sureTag(e),
+        btn('×', () => act.unlink(e), 'sm ghost', {
+          'aria-label': `Remove the link: ${e.label} ${o.label}`,
+          title: 'Remove link',
+        }),
+      ),
+      (more.length > 0 || e.gone) &&
+        h(
+          'p',
+          { class: 'fine' },
+          [...more.map(([k, v]) => `${k}: ${v}`), e.gone && `No longer listed since ${when(e.gone)}`].filter(Boolean).join('. '),
+        ),
+      candidate &&
+        e.a === n.id &&
+        h(
+          'div',
+          { class: 'row', style: { padding: '0 6px 6px' } },
+          btn(
+            'This is the one',
+            () => {
+              G.merge([n.id, o.id]);
+              toast('Joined. Its number is known now: run the lookup again to read this very entry.');
+            },
+            'sm',
+          ),
+          btn('Not this one', () => G.remove([o.id]), 'sm ghost'),
+        ),
+    );
+  }
+  function one(n) {
+    const E = M.c.edges
+        .filter(e => e.a === n.id || e.b === n.id)
+        .sort((a, b) => (b.label === 'may be') - (a.label === 'may be') || b.c - a.c),
+      note = h('textarea', {
+        placeholder: 'Your note',
+        'aria-label': 'Your note',
+        value: n.note || '',
+        onfocus: () => G.step(`the note on “${n.label}”`),
+        oninput: () => {
+          const m = node(n.id); // an undo or another tab may have replaced it
+          if (!m) return;
+          m.note = note.value;
+          G.touch();
+        },
+      }),
+      head = h('div', { class: 'row nowrap' }),
+      title = () =>
+        set(
+          head,
+          h('h3', { class: 'seltitle grow' }, n.label),
+          btn(
+            'Rename',
+            () => {
+              const [f, i] = rename(n);
+              set(head, f);
+              i.select();
+            },
+            'sm ghost',
+          ),
+        ),
+      miss = Object.entries(n.miss || {});
+    title();
+    set(
+      selB,
+      head,
+      h(
+        'div',
+        { class: 'row' },
+        h(
+          'select',
+          {
+            'aria-label': 'Kind',
+            'data-k': 'kind',
+            style: { width: 'auto' },
+            onchange: e => {
+              const k = e.target.value;
+              e.target.blur();
+              act.kind(n, k);
+            },
+          },
+          Object.entries(KINDS).map(([k, v]) => h('option', { value: k, selected: k === n.kind }, v[0])),
+        ),
+        M.c.targets.includes(n.id) && h('span', { class: 'tag good' }, 'Watched'),
+        n.hide && h('span', { class: 'tag' }, 'Hidden'),
+      ),
+      facts(
+        Object.entries(n.facts).map(([k, v]) => [
+          k,
+          [web(v) ? link(new URL(v).hostname.replace(/^www\./, '') + ' (other site)', v) : String(v), said(n, k)],
+        ]),
+      ),
+      h('details', { class: 'grp' }, h('summary', 'Add or change a detail'), detailForm(n)),
+      h(
+        'p',
+        { class: 'fine' },
+        `From ${G.sources(n)
+          .map(x => (x === 'You' ? 'you' : x))
+          .join(', ')}. Added ${ago(n.at)}.`,
+      ),
+      miss.length > 0 &&
+        h(
+          'p',
+          { class: 'fine warn' },
+          `Not fully checked: ${miss.map(([id, m]) => `${byId(id)?.name || id} (${m.part ? 'in part' : 'no answer'})`).join(', ')}. The gaps do not mean that there is nothing.`,
+        ),
+      actions([n]),
+      h(
+        'div',
+        { class: 'row' },
+        n.url && link('Open source page', n.url),
+        n.kind === 'url' && web(n.label) && n.label !== n.url && link('Open page', n.label),
+        n.lat != null && btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' }),
+      ),
+      E.length > 0 &&
+        h(
+          'details',
+          { class: 'grp', open: E.length < 13 || E[0].label === 'may be', style: { marginTop: '10px' } },
+          h('summary', plural(E.length, 'link')),
+          (() => {
+            const box = h('div'),
+              more = k => {
+                E.slice(box.childElementCount, k).forEach(e => box.append(linkLine(n, e)));
+                b.hidden = box.childElementCount >= E.length;
+                b.textContent = `Show ${Math.min(80, E.length - box.childElementCount)} more`;
+              },
+              b = btn('', () => more(box.childElementCount + 80), 'sm');
+            more(80);
+            return [box, b];
+          })(),
+        ),
+      h('h3', 'Colour and note'),
+      colours([n]),
+      h('div', { style: { height: '6px' } }),
+      note,
+    );
+  }
+  function several(s) {
+    set(
+      selB,
+      h('h3', { class: 'seltitle' }, `${s.length} items`),
+      h(
+        'p',
+        { class: 'note' },
+        s
+          .slice(0, 12)
+          .map(q => q.label)
+          .join(', ') + (s.length > 12 ? ` and ${s.length - 12} more` : ''),
+      ),
+      actions(s),
+      colours(s),
+    );
+  }
+  function lookups(s) {
+    const ks = new Set(s.map(q => q.kind)),
+      l = LOOKUPS.filter(x => x.kinds.some(k => ks.has(k))),
+      n = s[0],
+      many = s.length > 1;
+    const row = x => {
+      const fit = s.filter(q => x.kinds.includes(q.kind) && x.fits(q)),
+        busy = fit.some(q => running(q, x.id)),
+        miss = fit.filter(q => q.miss?.[x.id]).length,
+        done = fit.length && fit.every(q => q.done?.[x.id]),
+        state = !fit.length
+          ? 'Does not fit'
+          : busy
+            ? 'Running…'
+            : miss
+              ? many
+                ? `${miss} not complete`
+                : n.miss[x.id].part
+                  ? 'Incomplete'
+                  : 'No answer'
+              : done
+                ? 'Done'
+                : x.src;
+      return h(
+        'button',
+        {
+          class: `look${done && !miss ? ' done' : ''}${miss ? ' miss' : ''}`,
+          'data-k': 'k' + x.id,
+          disabled: !fit.length || busy,
+          title: !fit.length
+            ? x.why(n)
+            : !many && miss
+              ? n.miss[x.id].error
+              : done && !many
+                ? `Done ${ago(n.done[x.id])}. Asks again. Source: ${x.src}`
+                : `Asks ${x.src}`,
+          onclick: () => ask(fit, x.id),
+        },
+        h('span', { class: 't' }, x.name),
+        h('small', state),
+      );
+    };
+    set(
+      lookB,
+      l.length
+        ? [
+            btn(many ? 'Run all for the selection…' : 'Run all…', () => askAll(s, l), 'sm', { 'data-k': 'all' }),
+            [...new Set(l.map(x => x.group))].map(g =>
+              h('div', { class: 'lookgrp' }, h('h4', g), l.filter(x => x.group === g).map(row)),
+            ),
+          ]
+        : h(
+            'p',
+            { class: 'note' },
+            `Nothing here can be asked about ${many ? 'these items' : `items of the kind “${kindName(n.kind).toLowerCase()}”`}.`,
+          ),
+      !many &&
+        outs(n).length > 0 &&
+        h(
+          'div',
+          { class: 'lookgrp' },
+          h('h4', 'Search on other sites'),
+          h('p', { class: 'fine' }, 'These open another site with this name. What you find there has to be added by hand.'),
+          h(
+            'div',
+            { class: 'row', style: { gap: '3px 12px', padding: '2px 6px' } },
+            outs(n).map(([t, u]) => link(t, u)),
+          ),
+        ),
+    );
+  }
+  function draw() {
+    // a note that is being written is not pulled away: what is new shows when the field is left
+    if (typing(selB)) {
+      stale = true;
+      const s = [...M.sel].map(node).filter(Boolean);
+      if (s.length) again(lookB, () => lookups(s));
+      return;
+    }
+    stale = false;
+    const s = [...M.sel].map(node).filter(Boolean);
+    if (!s.length) return nothing();
+    again(selB, () => (s.length > 1 ? several(s) : one(s[0])));
+    again(lookB, () => lookups(s));
+  }
+  selB.addEventListener('focusout', () => setTimeout(() => stale && draw(), 0));
+  const jobB = h('div', { 'aria-live': 'polite' }),
+    logL = h('ul', { class: 'list log' }),
+    foot = h('p', { class: 'fine' });
+  set(logB, jobB, logL, foot);
+  let jobRows = new Map();
+  /** One line for each running job. The lines stay the same elements, so the Stop button does not run away from a click. */
+  function drawJobs() {
+    const now = new Map();
+    for (const j of jobs) {
+      let r = jobRows.get(j.id);
+      if (!r) {
+        const t = h('span', { class: 'note grow' }),
+          bar = h('i'),
+          stop = btn('Stop', () => j.stop(), 'sm', { 'aria-label': `Stop ${j.name}` });
+        r = {
+          el: h(
+            'div',
+            { class: 'col', style: { marginBottom: '8px' } },
+            h('div', { class: 'row nowrap' }, h('span', { class: 'spin' }), t, stop),
+            h('div', { class: 'prog' }, bar),
+          ),
+          up() {
+            const where = j.c === M.c ? '' : ` (in “${j.c.name || j.c.id}”)`;
+            t.textContent = `${j.text}${where}`;
+            bar.style.width = Math.max(4, Math.min(100, ((j.done + j.part) / Math.max(1, j.total)) * 100)) + '%';
+            stop.disabled = j.signal.aborted;
+          },
+        };
+      }
+      r.up();
+      now.set(j.id, r);
+    }
+    for (const [id, r] of jobRows) if (!now.has(id)) r.el.remove();
+    for (const [id, r] of now) if (!jobRows.has(id)) jobB.append(r.el);
+    jobRows = now;
+  }
+  const SHOW = 60;
+  const drawLog = () => {
+    const l = M.c.log.slice(-SHOW).reverse();
+    set(
+      logL,
+      l.map(x => h('li', { class: x.bad ? 'bad' : '' }, x.text, h('span', { class: 'fine' }, '  ' + ago(x.t)))),
+      !l.length && h('li', { class: 'note' }, 'What each lookup found is listed here.'),
+    );
+    foot.textContent =
+      M.c.log.length > SHOW
+        ? `The newest ${SHOW} of ${M.c.log.length} lines. All of them are on the Case desk, under History.`
+        : '';
+  };
+  let wait = 0;
+  // results can come many at a time; the panels are drawn once for all of them
+  const soon = () => {
+    if (wait) return;
+    wait = setTimeout(() => {
+      wait = 0;
+      draw();
+    }, 60);
+  };
+  bus.addEventListener('graph', soon);
+  bus.addEventListener('case', () => !typing(selB) && soon());
+  bus.addEventListener('sel', () => {
+    if (typing(selB)) document.activeElement.blur();
+    draw();
+  });
+  let had = 0;
+  bus.addEventListener('job', () => {
+    drawJobs();
+    if (jobs.length !== had || jobs.some(j => j.now.size)) soon();
+    had = jobs.length;
+  });
+  bus.addEventListener('log', drawLog);
+  bus.addEventListener('open', () => {
+    draw();
+    drawLog();
+    drawJobs();
+  });
+  draw();
+  drawLog();
+  drawJobs();
+  const selP = panel('Selected', selB, { id: 'gsel' });
+  const el = h(
+    'div',
+    { class: 'stack' },
+    selP,
+    panel('Lookups', lookB, { id: 'glook' }),
+    panel('Results log', logB, { id: 'glog' }),
+  );
+  /** Brings the details into view, for small screens where they are below the graph. */
+  el.reveal = () => {
+    selP.show();
+    selP.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  return el;
+}

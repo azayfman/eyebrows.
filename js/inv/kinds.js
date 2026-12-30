@@ -446,6 +446,8 @@ export function doubles(nodes, apart = []) {
     n => words(n.label),
     'Same name, different kind',
   );
+  // “Fund 1” and “Fund 2” are not a slip of the finger
+  const digits = s => s.replace(/\D/g, '');
   // a single typing slip: only names that start or end alike are compared, to stay quick on large graphs
   for (const k of ['org', 'person'])
     for (const cut of [s => s.slice(0, 4), s => s.slice(-4)]) {
@@ -454,7 +456,7 @@ export function doubles(nodes, apart = []) {
         const w = words(n.label);
         if (w.length < 8) continue;
         const l = m.get(cut(w)) || m.set(cut(w), []).get(cut(w));
-        for (const [v, o] of l.slice(-60)) if (v !== w && oneOff(v, w)) put(o, n, 'One letter apart');
+        for (const [v, o] of l.slice(-60)) if (v !== w && digits(v) === digits(w) && oneOff(v, w)) put(o, n, 'One letter apart');
         l.push([w, n]);
       }
     }

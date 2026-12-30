@@ -1,24 +1,85 @@
-import { h, set, panel, btn, tabs, facts, table, num, day, when, ago, toast, copy, download, plural, link } from '../core/dom.js';
+import {
+  h,
+  set,
+  panel,
+  btn,
+  tabs,
+  table,
+  num,
+  day,
+  when,
+  ago,
+  toast,
+  copy,
+  download,
+  plural,
+  debounce,
+  fold,
+  spinner,
+} from '../core/dom.js';
 import { tiles, bars, countBy } from '../core/charts.js';
-import { idb } from '../core/store.js';
 import * as G from './model.js';
-import { M, bus, kindName, node, KINDS } from './model.js';
-import { lookup, brief, job } from './desk.js';
-import { RECIPES, forKind } from './lookups.js';
+import { M, bus, kindName, node } from './model.js';
+import { RECIPES } from './lookups.js';
+import { keyOf, readDate } from './kinds.js';
+import { evidenceOf } from './evidence.js';
+import { brief, briefCut } from './questions.js';
+import { events } from './timeline.js';
+import { report, reportPage } from './report.js';
+import { check, checksFor, isChecking, EVERY } from './watch.js';
 import { hasClaude, into, needKey } from '../core/claude.js';
 const go = n => {
   G.pick([n.id]);
   location.hash = '#/investigate/graph';
 };
+/** A tag that says how sure a link is, in words and with a colour. */
+export const sureTag = e =>
+  h('span', { class: 'tag ' + (e.by === 'You' ? '' : e.c === 3 ? 'good' : e.c === 1 ? 'warn' : '') }, G.sureOf(e));
+/** A list that shows its first entries and offers the rest. */
+function longList(rows, line, first = 200) {
+  const ul = h('ul', { class: 'list' }),
+    foot = h('div'),
+    more = to => {
+      rows.slice(ul.childElementCount, to).forEach(r => ul.append(line(r)));
+      const left = rows.length - ul.childElementCount;
+      set(
+        foot,
+        left > 0 &&
+          h(
+            'div',
+            { class: 'row', style: { marginTop: '8px' } },
+            btn(`Show ${Math.min(left, first)} more`, () => more(ul.childElementCount + first), 'sm'),
+            h('span', { class: 'fine' }, `${num(ul.childElementCount)} of ${num(rows.length)} shown`),
+          ),
+      );
+    };
+  more(first);
+  return h('div', ul, foot);
+}
+/** A field of the open case. It is saved while you type, and one Undo takes a whole visit to the field back. */
+function field(k, label, tag = 'textarea', a = {}) {
+  const i = h(tag, { value: M.c[k] || '', 'aria-label': label, ...a });
+  i.onfocus = () => G.step(`editing the ${label.toLowerCase()}`);
+  i.oninput = () => {
+    M.c[k] = i.value;
+    G.touch();
+  };
+  i.fresh = () => {
+    if (document.activeElement !== i && i.value !== (M.c[k] || '')) i.value = M.c[k] || '';
+  };
+  return i;
+}
 export function caseTab() {
-  let tab = 'over';
-  const out = h('div', { style: { padding: '8px', overflow: 'auto', flex: 1, minHeight: 0 } }),
+  let tab = 'over',
+    live = []; // functions that bring what is on screen up to date
+  const out = h('div', { class: 'caseout' }),
     t = tabs(
       [
         ['over', 'Overview'],
         ['conn', 'Connections'],
         ['time', 'Timeline'],
         ['report', 'Report'],
+        ['groups', 'Collections'],
         ['search', 'Search all cases'],
         ['hist', 'History'],
       ],
@@ -27,23 +88,32 @@ export function caseTab() {
         tab = x;
         draw();
       },
+      { of: out },
     );
-  const V = { over, conn, time, report, search, hist };
-  const draw = async () => set(out, await V[tab]());
-  const field = (k, ph, tag = 'textarea') => {
-    const i = h(tag, { value: M.c[k] || '', placeholder: ph, 'aria-label': ph });
-    i.onchange = () => {
-      M.c[k] = i.value;
-      G.touch();
-    };
-    return i;
+  const V = { over, conn, time, report: reportTab, groups, search, hist };
+  let turn = 0;
+  const draw = async () => {
+    const mine = ++turn,
+      was = live;
+    live = [];
+    try {
+      const x = await V[tab]();
+      if (mine === turn) set(out, x);
+    } catch (e) {
+      live = was;
+      if (mine === turn) set(out, h('p', { class: 'note bad' }, `This could not be shown. ${e.message}`));
+    }
   };
+
+  /* ---- overview ---- */
   async function over() {
     const c = M.c,
+      files = await evidenceOf(c.id).catch(() => null),
       st = h(
         'select',
         {
           onchange: () => {
+            G.step('changing the state');
             c.status = st.value;
             G.touch();
           },
@@ -51,18 +121,38 @@ export function caseTab() {
         },
         ['Open', 'On hold', 'Closed'].map(x => h('option', { selected: c.status === x }, x)),
       ),
-      auto = h('input', {
-        type: 'checkbox',
-        checked: c.auto,
-        onchange: () => {
-          c.auto = auto.checked;
-          G.touch();
-        },
-      }),
-      tg = c.targets.map(node).filter(Boolean),
-      files = (await idb.all('files').catch(() => [])).filter(f => f.case === c.id),
+      names = [...new Set((await G.cases()).map(x => x.group).filter(Boolean))],
       sb = h('div'),
-      sum = field('summary', 'What you know so far');
+      name = field('name', 'Name', 'input', { placeholder: 'Unnamed investigation' }),
+      aim = field('objective', 'Question', 'textarea', { placeholder: 'The question this case should answer' }),
+      sum = field('summary', 'Summary', 'textarea', { placeholder: 'What you know so far', rows: 6 }),
+      grp = field('group', 'Collection', 'input', { placeholder: 'None', list: 'groups' });
+    const count = h('div'),
+      drawCount = () =>
+        set(
+          count,
+          tiles([
+            [num(c.nodes.length), 'items'],
+            [num(c.edges.length), 'links'],
+            [num(c.edges.filter(e => e.c < 2).length), 'name matches only'],
+            [files ? num(files.length) : 'Not known', 'evidence files'],
+          ]),
+          h(
+            'p',
+            { class: 'fine', style: { marginTop: '8px' } },
+            `${c.id}. Started ${when(c.created)}, last changed ${ago(c.updated)}.`,
+          ),
+          c.nodes.length > 0 &&
+            bars(
+              countBy(c.nodes, n => kindName(n.kind)),
+              { max: 8 },
+            ),
+        );
+    const watchB = h('div'),
+      drawWatch = () => watchB.contains(document.activeElement) || set(watchB, watched());
+    drawCount();
+    drawWatch();
+    live = [name.fresh, aim.fresh, sum.fresh, grp.fresh, drawCount, drawWatch, () => (st.value = c.status)];
     return h(
       'div',
       { class: 'cols2', style: { alignItems: 'start' } },
@@ -71,13 +161,28 @@ export function caseTab() {
         h(
           'div',
           { class: 'col' },
-          h('label', { class: 'f' }, 'Name', field('name', 'Unnamed investigation', 'input')),
-          h('label', { class: 'f' }, 'What you want to find out', field('objective', 'The question this case should answer')),
+          h('label', { class: 'f' }, 'Name', name),
+          h('label', { class: 'f' }, 'What you want to find out', aim),
           h('label', { class: 'f' }, 'Summary', sum),
           h(
             'div',
-            { class: 'row' },
+            { class: 'row', style: { alignItems: 'end' } },
             h('label', { class: 'f' }, 'State', st),
+            h(
+              'label',
+              { class: 'f grow' },
+              'Collection of cases it belongs to',
+              grp,
+              h(
+                'datalist',
+                { id: 'groups' },
+                names.map(x => h('option', { value: x })),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { class: 'row' },
             btn(
               'Write a summary with Claude',
               async () => {
@@ -86,14 +191,17 @@ export function caseTab() {
                   task: 'Write a case summary of at most 180 words: what is confirmed, what is only possible, and what is still open.',
                   data: brief(),
                 });
-                if (x) {
-                  sum.value = x;
-                  M.c.summary = x;
-                  G.touch();
-                }
+                // the answer goes to the case it was asked for, also when another one is open by now
+                if (x)
+                  G.within(c, () => {
+                    G.step('the summary by Claude');
+                    c.summary = x;
+                    G.touch();
+                  });
               },
               'sm',
             ),
+            briefCut() && h('span', { class: 'fine' }, briefCut()),
           ),
           sb,
         ),
@@ -102,377 +210,668 @@ export function caseTab() {
       h(
         'div',
         { class: 'col' },
-        panel(
-          'In numbers',
-          [
-            tiles([
-              [num(c.nodes.length), 'items'],
-              [num(c.edges.length), 'links'],
-              [num(c.edges.filter(e => e.maybe).length), 'uncertain links'],
-              [num(files.length), 'evidence files'],
-            ]),
-            h(
-              'p',
-              { class: 'fine', style: { marginTop: '8px' } },
-              `${c.id}. Started ${when(c.created)}, last changed ${ago(c.updated)}.`,
-            ),
-            c.nodes.length > 0 &&
-              bars(
-                countBy(c.nodes, n => kindName(n.kind)),
-                { max: 8 },
-              ),
-          ],
-          { hide: false },
-        ),
-        panel(
-          'Watched items',
-          [
-            h('p', { class: 'note' }, 'Look these up again to see what changed. Choose “Watch” on an item in the graph.'),
-            h('label', { class: 'ck', style: { margin: '7px 0' } }, auto, 'Check them when I open this case, at most once a day'),
-            tg.length > 0 && btn('Check now', () => check(true), 'sm hot'),
-            h(
-              'ul',
-              { class: 'list' },
-              tg.map(n =>
-                h(
-                  'li',
-                  { class: 'row nowrap' },
-                  h(
-                    'button',
-                    { class: 'item grow', onclick: () => go(n) },
-                    h('span', { class: 't' }, n.label),
-                    h('span', { class: 's' }, n.changes || 'No change seen yet'),
-                  ),
-                  btn(
-                    'Remove',
-                    () => {
-                      c.targets = c.targets.filter(x => x !== n.id);
-                      G.touch();
-                      draw();
-                    },
-                    'sm ghost',
-                  ),
-                ),
-              ),
-            ),
-          ],
-          { hide: false },
-        ),
+        panel('In numbers', count, { hide: false }),
+        panel('Watched items', watchB, { hide: false }),
         panel(
           'Start something',
           h(
             'div',
             { class: 'row' },
-            RECIPES.map(r =>
-              btn(
-                r.name,
-                () => {
-                  location.hash = '#/investigate/graph';
-                  setTimeout(() => {
-                    const d = [...document.querySelectorAll('details.grp')].find(
-                      x => x.querySelector('summary')?.textContent.trim() === r.name,
-                    );
-                    if (d) {
-                      d.open = true;
-                      d.querySelector('input')?.focus();
-                    }
-                  }, 300);
-                },
-                'sm',
-                { title: r.about },
-              ),
-            ),
+            RECIPES.map(r => btn(r.name, () => startRecipe(r), 'sm', { title: r.about })),
           ),
           { hide: false },
         ),
       ),
     );
   }
+  function startRecipe(r) {
+    location.hash = '#/investigate/graph';
+    // the graph tab may still have to be built
+    let k = 0;
+    const wait = setInterval(() => {
+      const d = document.querySelector(`details[data-recipe="${r.id}"]`);
+      if (d?.isConnected) {
+        d.open = true;
+        d.querySelector('input').focus();
+      }
+      if (d?.isConnected || ++k > 60) clearInterval(wait);
+    }, 100);
+  }
+  function watched() {
+    const c = M.c,
+      tg = c.targets.map(node).filter(Boolean),
+      busy = isChecking(c),
+      auto = h('input', {
+        type: 'checkbox',
+        checked: c.auto,
+        onchange: () => {
+          c.auto = auto.checked;
+          every.disabled = !c.auto;
+          G.touch();
+        },
+      }),
+      every = h(
+        'select',
+        {
+          'aria-label': 'How often',
+          disabled: !c.auto,
+          style: { width: 'auto' },
+          onchange: () => {
+            c.every = +every.value;
+            G.touch();
+          },
+        },
+        Object.entries(EVERY).map(([k, v]) => h('option', { value: k, selected: +k === c.every }, v)),
+      );
+    if (!tg.length)
+      return h('p', { class: 'note' }, 'Choose “Watch” on an item in the graph, and it is looked up again to see what changed.');
+    return [
+      h(
+        'p',
+        { class: 'note' },
+        `Every lookup that fits is run again, except posts, web pages and nearby cameras: ${plural(
+          tg.reduce((k, n) => k + checksFor(n).length, 0),
+          'lookup',
+        )} for ${plural(tg.length, 'item')}. The names go to the sources each time.`,
+      ),
+      h(
+        'div',
+        { class: 'row', style: { margin: '7px 0' } },
+        h('label', { class: 'ck' }, auto, 'Check them by themselves'),
+        every,
+      ),
+      h(
+        'p',
+        { class: 'fine' },
+        `${c.checked ? `Last checked ${when(c.checked)}.` : 'Not checked again yet.'} Automatic checks run for every case that has them switched on, but only while this site is open in a tab.`,
+      ),
+      btn(busy ? 'Checking…' : 'Check now', () => check(M.c), 'sm hot', { disabled: busy }),
+      h(
+        'ul',
+        { class: 'list' },
+        tg.map(n => {
+          const [last, ...old] = n.changes || [];
+          return h(
+            'li',
+            h(
+              'div',
+              { class: 'row nowrap' },
+              h(
+                'button',
+                { class: 'item grow', onclick: () => go(n) },
+                h('span', { class: 't' }, n.label),
+                h('span', { class: 's' }, kindName(n.kind)),
+              ),
+              btn(
+                'Remove',
+                () => {
+                  G.step(`the watch on “${n.label}”`);
+                  c.targets = c.targets.filter(x => x !== n.id);
+                  G.touch();
+                },
+                'sm ghost',
+                { 'aria-label': `Stop watching ${n.label}` },
+              ),
+            ),
+            h('p', { class: last?.bad ? 'fine warn' : 'fine' }, last ? `${when(last.t)}: ${last.what}` : 'No check yet'),
+            old.length > 0 &&
+              h(
+                'details',
+                h('summary', { class: 'fine' }, `Earlier checks (${old.length})`),
+                old.map(x => h('p', { class: 'fine' }, `${when(x.t)}: ${x.what}`)),
+              ),
+          );
+        }),
+      ),
+    ];
+  }
+
+  /* ---- connections ---- */
   function conn() {
-    const l = [...M.c.nodes].map(n => [n, G.linked(n.id).size]).sort((a, b) => b[1] - a[1]);
-    if (!l.length) return h('p', { class: 'note' }, 'The graph is empty.');
+    if (!M.c.nodes.length) return h('p', { class: 'note' }, 'The graph is empty.');
+    const tb = h('div'),
+      f = h(
+        'select',
+        { 'aria-label': 'Which links', style: { width: 'auto' } },
+        [
+          ['', 'All links'],
+          ['3', 'Certain'],
+          ['2', 'Likely'],
+          ['1', 'Name match only'],
+          ['you', 'Your own links'],
+          ['gone', 'No longer listed'],
+        ].map(([v, t]) => h('option', { value: v }, t)),
+      ),
+      list = () => {
+        const l = M.c.edges.filter(e =>
+            !f.value
+              ? true
+              : f.value === 'you'
+                ? e.by === 'You'
+                : f.value === 'gone'
+                  ? e.gone
+                  : e.by !== 'You' && e.c === +f.value,
+          ),
+          off = l.filter(e => node(e.a)?.hide || node(e.b)?.hide).length;
+        set(
+          tb,
+          h(
+            'p',
+            { class: 'fine' },
+            `${plural(l.length, 'link')}${off ? `, ${off} with an item that is hidden on the graph` : ''}.`,
+          ),
+          table(
+            [
+              { t: 'From', f: e => node(e.a)?.label, sort: e => node(e.a)?.label },
+              { t: 'Link', f: e => e.label, sort: e => e.label },
+              { t: 'To', f: e => node(e.b)?.label, sort: e => node(e.b)?.label },
+              { t: 'How sure', f: e => [sureTag(e), e.gone && ' no longer listed'], sort: e => e.c },
+              { t: 'Source', f: e => G.sources(e).join(', '), sort: e => e.by },
+              {
+                t: 'Details',
+                f: e =>
+                  Object.entries(e.facts || {})
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(', '),
+              },
+            ],
+            l,
+            { onpick: e => go(node(e.a)), label: 'Links' },
+          ),
+        );
+      };
+    f.onchange = list;
+    list();
+    live = [() => tb.contains(document.activeElement) || list()];
     return h(
       'div',
       { class: 'cols2', style: { alignItems: 'start' } },
       panel(
         'Most linked',
         bars(
-          l.filter(x => x[1]).map(([n, k]) => [n.label, k, null, n]),
+          G.byLinks()
+            .slice(0, 20)
+            .map(n => [n.label, G.linked(n.id).size, null, n])
+            .filter(x => x[1]),
           { onpick: r => go(r[3]), max: 20 },
         ),
         { hide: false },
       ),
-      panel(
-        'Every link',
-        table(
-          [
-            { t: 'From', f: e => node(e.a)?.label },
-            { t: 'Link', f: e => e.label },
-            { t: 'To', f: e => node(e.b)?.label },
-            { t: 'How sure', f: e => (e.maybe ? h('span', { class: 'tag warn' }, 'May be') : 'From a source') },
-            { t: 'Source', f: e => e.by },
-          ],
-          M.c.edges,
-          { onpick: e => go(node(e.a)) },
-        ),
-        { hide: false },
-      ),
+      panel('Every link', [f, tb], { hide: false }),
     );
   }
-  function events() {
-    const o = [];
-    for (const n of M.c.nodes) {
-      for (const [k, v] of Object.entries(n.facts)) {
-        const m = String(v).match(/^(\d{1,2} \p{L}{3,5} \d{4})|^(\d{4}-\d\d-\d\d)/u),
-          t = m && Date.parse(m[0].replace('Sept', 'Sep'));
-        if (t) o.push([t, `${n.label}: ${k.toLowerCase()}`, n]);
-      }
-    }
-    return o.sort((a, b) => b[0] - a[0]);
+
+  /* ---- timeline ---- */
+  const HINT = 'Such as 2020, 2020-03, 2020-03-05 or 2020-03-05 14:30';
+  /** The form for an event of your own. n: the event to change, or none for a new one. */
+  function eventForm(n, done) {
+    const d = h('input', { value: n?.facts.Date || '', placeholder: HINT, 'aria-label': 'Date' }),
+      w = h('input', { value: n?.label || '', placeholder: 'What happened', 'aria-label': 'What happened' }),
+      note = h('textarea', { value: n?.note || '', placeholder: 'Note (you can leave this empty)', 'aria-label': 'Note' }),
+      no = h('p', { class: 'fine bad', role: 'alert' });
+    return h(
+      'form',
+      {
+        class: 'col',
+        onsubmit: ev => {
+          ev.preventDefault();
+          const at = readDate(d.value),
+            what = w.value.trim();
+          if (!what || !at) {
+            no.textContent = !what
+              ? 'Write what happened.'
+              : /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(d.value.trim())
+                ? 'Day and month cannot be told apart in this date. Write it as year-month-day, such as 2020-03-05.'
+                : `This date cannot be read. ${HINT}.`;
+            return;
+          }
+          const date = at.iso.replace('T', ' ');
+          if (!n && G.find('event', what, { Date: date })?.facts.Date === date) {
+            no.textContent = 'This event is already in the case.';
+            return;
+          }
+          G.step(n ? `changing “${n.label}”` : `adding “${what}”`);
+          if (n) {
+            const m = node(n.id);
+            m.label = what;
+            m.facts.Date = date;
+            (m.said ||= {}).Date = ['You'];
+            m.note = note.value.trim();
+          } else G.add('event', what, { facts: { Date: date }, note: note.value.trim() });
+          G.changed();
+          done();
+        },
+      },
+      h('label', { class: 'f' }, 'Date', d),
+      h('label', { class: 'f' }, 'What happened', w),
+      note,
+      no,
+      h('div', { class: 'row' }, btn(n ? 'Save' : 'Add event', null, 'hot', { type: 'submit' }), n && btn('Cancel', done)),
+    );
   }
   function time() {
-    const e = events();
+    let e = events().reverse(), // newest first
+      own = false;
+    const box = h('div'),
+      undo = h('div'),
+      find = h('input', { type: 'search', placeholder: 'Find in the timeline', 'aria-label': 'Find in the timeline' }),
+      mine = h('input', { type: 'checkbox' });
+    const list = () => {
+      e = events().reverse();
+      const q = fold(find.value),
+        l = e.filter(x => (!own || x.own) && (!q || fold(x.what).includes(q)));
+      set(undo, G.nextUndo() && btn(`Undo ${G.nextUndo()}`, () => G.back(), 'sm'));
+      set(
+        box,
+        h('p', { class: 'fine' }, `${plural(l.length, 'date')}, the newest first.`),
+        l.length
+          ? longList(
+              l,
+              x => {
+                const li = h(
+                  'li',
+                  h(
+                    'div',
+                    { class: 'row nowrap' },
+                    h(
+                      'button',
+                      { class: 'item grow', onclick: () => go(x.n) },
+                      h('span', { class: 's mono' }, x.at == null ? 'No date' : x.iso.replace('T', ' ')),
+                      h('span', { class: 't' }, x.what),
+                      x.own && x.n.note && h('span', { class: 's' }, x.n.note),
+                    ),
+                    x.own && btn('Edit', () => set(li, eventForm(x.n, list)), 'sm ghost', { 'aria-label': `Edit ${x.what}` }),
+                    x.own && btn('Delete', () => G.remove([x.n.id]), 'sm ghost bad', { 'aria-label': `Delete ${x.what}` }),
+                  ),
+                );
+                return li;
+              },
+              250,
+            )
+          : h(
+              'p',
+              { class: 'note' },
+              q || own ? 'No date fits.' : 'No dates yet. Registrations, filings, breaches and articles bring them.',
+            ),
+      );
+    };
+    find.oninput = debounce(list, 200);
+    mine.onchange = () => {
+      own = mine.checked;
+      list();
+    };
+    const add = h('div'),
+      drawAdd = () => set(add, eventForm(null, drawAdd));
+    drawAdd();
+    list();
+    live = [() => (box.contains(document.activeElement) && document.activeElement.matches('input, textarea') ? null : list())];
     return h(
       'div',
       { class: 'cols2', style: { alignItems: 'start' } },
       panel(
         'Dates found in the material',
-        e.length
-          ? h(
-              'ul',
-              { class: 'list' },
-              e
-                .slice(0, 250)
-                .map(([t, x, n]) =>
-                  h(
-                    'li',
-                    h(
-                      'button',
-                      { class: 'item', onclick: () => go(n) },
-                      h('span', { class: 's mono' }, day(t)),
-                      h('span', { class: 't' }, x),
-                    ),
-                  ),
-                ),
-            )
-          : h('p', { class: 'note' }, 'No dates yet. Registrations, filings, breaches and articles bring them.'),
+        [
+          h(
+            'div',
+            { class: 'row' },
+            h('div', { class: 'grow' }, find),
+            h('label', { class: 'ck' }, mine, 'Only your own events'),
+            undo,
+          ),
+          box,
+        ],
         { hide: false },
       ),
-      panel(
-        'Your own events',
-        (() => {
-          const d = h('input', { type: 'date', 'aria-label': 'Date', style: { width: 'auto' } }),
-            w = h('input', { placeholder: 'What happened' });
-          return h(
-            'form',
-            {
-              class: 'row',
-              onsubmit: ev => {
-                ev.preventDefault();
-                if (!d.value || !w.value.trim()) return;
-                G.step();
-                G.add('event', w.value, { facts: { Date: day(d.value) } });
-                G.changed();
-                draw();
-              },
-            },
-            d,
-            h('div', { class: 'grow' }, w),
-            btn('Add', null, 'hot', { type: 'submit' }),
-          );
-        })(),
-        { hide: false },
-      ),
+      panel('Add an event of your own', add, { hide: false }),
     );
   }
-  async function report() {
-    const c = M.c,
-      files = (await idb.all('files').catch(() => [])).filter(f => f.case === c.id),
-      src = countBy(
-        [...c.nodes, ...c.edges].filter(x => x.by !== 'You'),
-        x => x.by,
-      ),
-      top = [...c.nodes].sort((a, b) => G.linked(b.id).size - G.linked(a.id).size),
-      un = c.edges.filter(e => e.maybe);
-    const doc = h(
-      'article',
-      { class: 'report' },
-      h('h1', c.name || 'Unnamed investigation'),
-      h('p', `${c.id}. Written ${when(Date.now())}. State: ${c.status.toLowerCase()}.`),
-      c.objective && [h('h2', 'Question'), h('p', { style: { whiteSpace: 'pre-line' } }, c.objective)],
-      c.summary && [h('h2', 'Summary'), h('p', { style: { whiteSpace: 'pre-line' } }, c.summary.replace(/\*\*|^#+ /gm, ''))],
-      h('h2', 'Main items'),
-      h(
-        'table',
-        h(
-          'tbody',
-          top.slice(0, 30).map(n =>
-            h(
-              'tr',
-              h('td', h('b', n.label), h('br'), kindName(n.kind)),
-              h(
-                'td',
-                Object.entries(n.facts)
-                  .slice(0, 7)
-                  .map(([k, v]) => h('div', `${k}: ${String(v).slice(0, 220)}`)),
-                n.note && h('div', h('i', 'Note: ' + n.note)),
-              ),
-              h('td', n.by),
-            ),
-          ),
-        ),
-      ),
-      h('h2', 'Links from a source'),
-      h(
-        'table',
-        h(
-          'tbody',
-          c.edges
-            .filter(e => !e.maybe)
-            .slice(0, 150)
-            .map(e => h('tr', h('td', node(e.a)?.label), h('td', e.label), h('td', node(e.b)?.label), h('td', e.by))),
-        ),
-      ),
-      un.length > 0 && [
-        h('h2', 'Not certain'),
-        h('p', 'These rest on a shared name or word and need checking.'),
-        h(
-          'table',
-          h(
-            'tbody',
-            un
-              .slice(0, 100)
-              .map(e => h('tr', h('td', node(e.a)?.label), h('td', e.label), h('td', node(e.b)?.label), h('td', e.by))),
-          ),
-        ),
-      ],
-      files.length > 0 && [
-        h('h2', 'Evidence'),
-        h(
-          'table',
-          h(
-            'tbody',
-            files.map(f => h('tr', h('td', f.name), h('td', { class: 'mono' }, f.sha), h('td', when(f.at)))),
-          ),
-        ),
-      ],
-      h('h2', 'Sources'),
-      h('p', src.map(([k, n]) => `${k} (${n})`).join(', ') || 'Entered by hand.'),
-    );
+
+  /* ---- report ---- */
+  let full = null;
+  async function reportTab() {
+    const c = M.c;
+    let files = [],
+      no = '';
+    try {
+      files = await evidenceOf(c.id);
+    } catch (e) {
+      no = `The evidence files could not be read (${e.message}), so they are missing below.`;
+    }
+    const all = full ?? c.nodes.length <= 150,
+      doc = report(c, files, all),
+      s = h(
+        'select',
+        {
+          'aria-label': 'Length of the report',
+          style: { width: 'auto' },
+          onchange: () => {
+            full = s.value === 'all';
+            draw();
+          },
+        },
+        h('option', { value: 'main', selected: !all }, 'Main points'),
+        h('option', { value: 'all', selected: all }, 'Everything'),
+      );
     return h(
       'div',
       h(
         'div',
         { class: 'row noprint', style: { justifyContent: 'center', marginBottom: '10px' } },
+        s,
         btn('Print or save as PDF', () => print(), 'hot'),
         btn('Copy text', () => copy(doc.innerText)),
-        btn('Download page', () => {
-          const d = document.implementation.createHTMLDocument(c.name || c.id);
-          d.head.innerHTML =
-            '<meta charset="utf-8"><style>body{font:15px/1.5 system-ui;max-width:820px;margin:30px auto;padding:0 16px}td{border-bottom:1px solid #ccc;padding:4px 8px 4px 0;vertical-align:top}table{border-collapse:collapse;width:100%}</style>';
-          d.body.append(d.importNode(doc, true));
-          download(c.id + '-report.html', '<!doctype html>' + d.documentElement.outerHTML, 'text/html');
-        }),
+        btn('Download page', () => download(c.id + '-report.html', reportPage(c, doc), 'text/html')),
       ),
+      no && h('p', { class: 'note bad' }, no),
       doc,
     );
   }
-  function search() {
+
+  /* ---- collections ---- */
+  /** Changes something about a saved case that may not be open. */
+  const change = async (id, f) => {
+    const c = await G.grab(id);
+    if (!c) return;
+    G.within(c, () => {
+      f(c);
+      G.touch();
+    });
+    await G.flush();
+  };
+  /** Items that stand in more than one of these cases. */
+  const shared = l => {
+    const m = new Map();
+    for (const c of l)
+      for (const n of c.nodes) {
+        const k = n.kind + '|' + keyOf(n.kind, n.label);
+        (m.get(k) || m.set(k, new Map()).get(k)).set(c.id, { c, n });
+      }
+    return [...m.values()]
+      .filter(x => x.size > 1)
+      .map(x => [...x.values()])
+      .sort((a, b) => b.length - a.length);
+  };
+  const openAt = async x => {
+    if (await G.open(x.c.id)) {
+      const n = node(x.n?.id);
+      n ? go(n) : (location.hash = '#/investigate/graph');
+    }
+  };
+  async function groups() {
+    const l = await G.cases(),
+      by = new Map(),
+      name = h('input', { placeholder: 'Name of the new collection', 'aria-label': 'Name of the new collection' }),
+      loose = l.filter(c => !c.group),
+      pickB = loose.map(c => [c, h('input', { type: 'checkbox', checked: c.id === M.c.id })]);
+    for (const c of l) if (c.group) (by.get(c.group) || by.set(c.group, []).get(c.group)).push(c);
+    return h(
+      'div',
+      { class: 'cols2', style: { alignItems: 'start' } },
+      h(
+        'div',
+        { class: 'col' },
+        !by.size &&
+          h(
+            'p',
+            { class: 'note' },
+            'A collection holds cases that belong together, and shows which items stand in several of them.',
+          ),
+        [...by].map(([g, cs]) => {
+          const s = shared(cs),
+            w = cs.filter(c => c.targets?.length);
+          return panel(
+            g,
+            [
+              h(
+                'p',
+                { class: 'fine' },
+                `${plural(cs.length, 'case')}, ${plural(
+                  cs.reduce((k, c) => k + c.nodes.length, 0),
+                  'item',
+                )}.`,
+              ),
+              h(
+                'ul',
+                { class: 'list' },
+                cs.map(c =>
+                  h(
+                    'li',
+                    { class: 'row nowrap' },
+                    h(
+                      'button',
+                      { class: 'item grow', onclick: () => openAt({ c }) },
+                      h('span', { class: 't' }, c.name || 'Unnamed investigation', c.id === M.c.id && ' (open)'),
+                      h(
+                        'span',
+                        { class: 's' },
+                        `${plural(c.nodes.length, 'item')}, ${plural(c.targets?.length || 0, 'watched item')}, ${ago(c.updated)}`,
+                      ),
+                    ),
+                    btn('Take out', () => change(c.id, x => (x.group = '')).then(draw), 'sm ghost'),
+                  ),
+                ),
+              ),
+              w.length > 0 &&
+                h(
+                  'div',
+                  { class: 'row' },
+                  btn(
+                    'Check all watched items now',
+                    async () => {
+                      for (const x of w) {
+                        const c = await G.grab(x.id);
+                        if (c) await check(c);
+                      }
+                      if (tab === 'groups') draw();
+                    },
+                    'sm',
+                  ),
+                  btn(
+                    w.every(c => c.auto) ? 'Stop checking them by themselves' : 'Check them by themselves, once a day',
+                    async () => {
+                      const on = !w.every(c => c.auto);
+                      for (const x of w)
+                        await change(x.id, c => {
+                          c.auto = on;
+                          if (on) c.every = 24;
+                        });
+                      draw();
+                    },
+                    'sm',
+                  ),
+                ),
+              h('h3', 'Items in several of these cases'),
+              s.length
+                ? longList(
+                    s,
+                    x =>
+                      h(
+                        'li',
+                        h('b', x[0].n.label),
+                        ' ',
+                        h('span', { class: 'fine' }, kindName(x[0].n.kind)),
+                        h(
+                          'div',
+                          { class: 'row' },
+                          x.map(y => btn(y.c.name || y.c.id, () => openAt(y), 'sm ghost')),
+                        ),
+                      ),
+                    20,
+                  )
+                : h('p', { class: 'note' }, 'None so far.'),
+            ],
+            { hide: false },
+          );
+        }),
+      ),
+      panel(
+        'New collection',
+        loose.length
+          ? h(
+              'form',
+              {
+                class: 'col',
+                onsubmit: async e => {
+                  e.preventDefault();
+                  const g = name.value.trim(),
+                    on = pickB.filter(x => x[1].checked);
+                  if (!g || !on.length) return toast(g ? 'Choose at least one case.' : 'Give the collection a name.');
+                  for (const [c] of on) await change(c.id, x => (x.group = g));
+                  draw();
+                },
+              },
+              name,
+              pickB.map(([c, i]) =>
+                h('label', { class: 'ck' }, i, `${c.name || 'Unnamed investigation'} (${plural(c.nodes.length, 'item')})`),
+              ),
+              btn('Make collection', null, 'hot', { type: 'submit' }),
+              h('p', { class: 'fine' }, 'Using the name of a collection that exists adds the cases to it.'),
+            )
+          : h(
+              'p',
+              { class: 'note' },
+              l.length ? 'Every saved case is in a collection already.' : 'There are no saved cases yet.',
+            ),
+        { hide: false },
+      ),
+    );
+  }
+
+  /* ---- search ---- */
+  async function search() {
     const q = h('input', {
         type: 'search',
-        placeholder: 'Find an item, note or detail in every saved case',
+        placeholder: 'Names, notes, details, summaries and answers in every saved case',
         'aria-label': 'Search all cases',
       }),
-      o = h('div');
-    q.oninput = async () => {
-      const s = q.value.toLowerCase();
-      if (s.length < 2) return set(o);
-      const r = (await G.cases()).flatMap(c =>
-        c.nodes
-          .filter(n => (n.label + ' ' + (n.note || '') + ' ' + Object.values(n.facts).join(' ')).toLowerCase().includes(s))
-          .map(n => ({ c, n })),
+      o = h('div'),
+      all = [...new Set((await G.cases()).map(c => c.group).filter(Boolean))],
+      g = h(
+        'select',
+        { 'aria-label': 'Which cases', style: { width: 'auto' } },
+        h('option', { value: '' }, 'All cases'),
+        all.map(x => h('option', { value: x }, x)),
       );
-      const cnt = countBy(r, x => x.n.kind + x.n.label.toLowerCase()),
-        many = new Set(cnt.filter(x => x[1] > 1).map(x => x[0]));
+    let turn = 0;
+    const run = debounce(async () => {
+      const s = fold(q.value),
+        mine = ++turn;
+      if (s.length < 2) return set(o, h('p', { class: 'fine' }, 'Type at least two letters.'));
+      set(o, spinner('Searching…'));
+      const cs = (await G.cases()).filter(c => !g.value || c.group === g.value);
+      if (mine !== turn) return; // something else was typed meanwhile
+      const r = [];
+      for (const c of cs) {
+        for (const [what, t] of [
+          ['Name', c.name],
+          ['Question', c.objective],
+          ['Summary', c.summary],
+          ...(c.qa || []).map(x => ['Answer', `${x.q} ${x.a}`]),
+        ])
+          if (t && fold(t).includes(s)) r.push({ c, what, text: t, rank: what === 'Name' ? 1 : 4 });
+        for (const n of c.nodes) {
+          const l = fold(n.label),
+            f = Object.entries(n.facts || {}).find(([, v]) => fold(String(v)).includes(s));
+          const rank = l === s ? 0 : l.startsWith(s) ? 2 : l.includes(s) ? 3 : f || fold(n.note || '').includes(s) ? 5 : null;
+          if (rank != null)
+            r.push({
+              c,
+              n,
+              rank,
+              what: kindName(n.kind),
+              text: n.label,
+              why: rank === 5 ? (f ? `${f[0]}: ${String(f[1]).slice(0, 120)}` : 'In your note') : '',
+            });
+        }
+      }
+      r.sort((a, b) => a.rank - b.rank);
+      const key = x => x.n.kind + '|' + keyOf(x.n.kind, x.n.label),
+        inCases = new Map();
+      for (const x of r) if (x.n) (inCases.get(key(x)) || inCases.set(key(x), new Set()).get(key(x))).add(x.c.id);
       set(
         o,
+        h(
+          'p',
+          { class: 'fine' },
+          `${plural(r.length, 'match', 'matches')} in ${plural(cs.length, 'case')}. Evidence files are not searched.`,
+        ),
         table(
           [
             {
-              t: 'Item',
+              t: 'Found',
               f: x =>
                 h(
                   'div',
-                  x.n.label,
-                  many.has(x.n.kind + x.n.label.toLowerCase()) && [' ', h('span', { class: 'tag good' }, 'In several cases')],
+                  x.text.length > 160 ? around(x.text, s) : x.text,
+                  x.n &&
+                    inCases.get(key(x)).size > 1 && [
+                      ' ',
+                      h('span', { class: 'tag good' }, `In ${inCases.get(key(x)).size} cases`),
+                    ],
+                  x.why && h('div', { class: 'fine' }, x.why),
                 ),
             },
-            { t: 'Kind', f: x => kindName(x.n.kind) },
+            { t: 'What it is', f: x => x.what },
             { t: 'Case', f: x => x.c.name || x.c.id },
           ],
           r,
-          {
-            onpick: async x => {
-              await G.open(x.c.id);
-              go(node(x.n.id) || x.n);
-            },
-          },
+          { onpick: openAt, label: 'Matches' },
         ),
       );
-    };
-    return panel('Search all cases', [q, o], { hide: false });
-  }
-  function hist() {
+    }, 250);
+    q.oninput = g.onchange = run;
     return panel(
-      'History',
-      M.c.log.length
-        ? h(
-            'ul',
-            { class: 'list log' },
-            M.c.log
-              .slice()
-              .reverse()
-              .map(x => h('li', { class: x.bad ? 'bad' : '' }, h('span', { class: 'mono' }, when(x.t)), '  ', x.text)),
-          )
-        : h('p', { class: 'note' }, 'Nothing has been looked up in this case.'),
+      'Search all cases',
+      [h('div', { class: 'row nowrap' }, h('div', { class: 'grow' }, q), all.length > 0 && g), o],
       { hide: false },
     );
   }
-  async function check(force) {
-    const c = M.c,
-      l = c.targets.map(node).filter(Boolean);
-    if (!l.length || job.on || (!force && (!c.auto || Date.now() - (c.checked || 0) < 864e5))) return;
-    c.checked = Date.now();
-    for (const n of l) {
-      const b4 = { ...n.facts },
-        had = G.linked(n.id);
-      await lookup(
-        [n],
-        forKind(n.kind)
-          .filter(x => !['posts', 'around'].includes(x.id))
-          .slice(0, 5)
-          .map(x => x.id),
-      );
-      const ch = Object.keys(n.facts)
-          .filter(k => k in b4 && String(b4[k]) !== String(n.facts[k]))
-          .map(k => `${k}: ${String(b4[k]).slice(0, 60)} → ${String(n.facts[k]).slice(0, 60)}`),
-        nw = [...G.linked(n.id)].filter(i => !had.has(i)).length;
-      n.changes =
-        `Checked ${when(Date.now())}. ` + ([nw && plural(nw, 'new link'), ...ch].filter(Boolean).join('. ') || 'No change');
-      if (ch.length || nw) G.log(`${n.label} changed: ${n.changes}`);
-    }
-    G.changed();
-    if (tab === 'over') draw();
-    toast('Watched items checked');
-  }
-  const el = h('div', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } }, t, out);
-  for (const e of ['open', 'job'])
-    bus.addEventListener(e, () => {
-      if (el.isConnected && !el.contains(document.activeElement)) draw();
-    });
-  el.shown = () => {
-    draw();
-    check(false);
+  // the part of a long text where the words are
+  const around = (t, s) => {
+    const i = Math.max(0, fold(t).indexOf(s) - 60);
+    return (i ? '…' : '') + t.slice(i, i + 160) + '…';
   };
+
+  /* ---- history ---- */
+  function hist() {
+    const box = h('div'),
+      only = h('input', { type: 'checkbox', onchange: () => list() }),
+      list = () => {
+        const l = M.c.log.filter(x => !only.checked || x.bad).reverse();
+        set(
+          box,
+          l.length
+            ? longList(l, x => h('li', { class: x.bad ? 'bad' : '' }, h('span', { class: 'mono' }, when(x.t)), '  ', x.text))
+            : h(
+                'p',
+                { class: 'note' },
+                only.checked ? 'Everything that was asked was answered.' : 'Nothing has been looked up in this case.',
+              ),
+        );
+        box.querySelector('ul')?.classList.add('log');
+      };
+    list();
+    live = [list];
+    return panel(
+      'History',
+      [
+        h('label', { class: 'ck' }, only, 'Only what did not work'),
+        h(
+          'p',
+          { class: 'fine' },
+          `A case keeps its newest 5,000 lines.${M.c.cut ? ` ${num(M.c.cut)} older ones were dropped, the last of them before ${day(M.c.log[0]?.t)}.` : ''}`,
+        ),
+        box,
+      ],
+      { hide: false },
+    );
+  }
+
+  const el = h('div', { class: 'casetab' }, t, out);
+  // what is on screen follows the case, without disturbing somebody who is typing
+  const follow = debounce(() => el.isConnected && live.forEach(f => f()), 150);
+  for (const e of ['graph', 'case', 'watch', 'log']) bus.addEventListener(e, follow);
+  bus.addEventListener('open', () => el.isConnected && draw());
+  el.shown = draw;
   return el;
 }

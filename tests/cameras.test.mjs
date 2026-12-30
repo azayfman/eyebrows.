@@ -256,12 +256,18 @@ await Promise.all([
     check('phone: nothing is wider than the screen', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await search(p, 'Denver');
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
-    await until(p, () => document.querySelector('.camscreen video'));
     check(
       'phone: a search brings the cameras into view',
       await p.evaluate(() => document.querySelector('.camscreen .tile').getBoundingClientRect().top < innerHeight / 2),
     );
-    check('phone: at most two videos at a time', (await videos(p)) >= 1 && (await videos(p)) <= 2, await videos(p));
+    // the nearest one sends nothing, so the next ones are what plays
+    await p.evaluate(() => document.querySelectorAll('.camscreen .tile')[1].scrollIntoView({ block: 'center' }));
+    const plays = () => {
+      const on = [...document.querySelectorAll('.camscreen .tile')].map(t => !!t.querySelector('video'));
+      return on[1] && on.filter(Boolean).length <= 2;
+    };
+    await until(p, plays);
+    check('phone: what comes into view starts, at most two at a time', await p.evaluate(plays), await videos(p));
     check('phone: no errors', !errs.length, errs);
     await ctx.close();
   })(),

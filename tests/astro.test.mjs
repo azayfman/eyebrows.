@@ -270,7 +270,8 @@ async function things() {
   await pick(p, 'Planets', 'earth');
   await mode(p, 'Night sky');
   await p.click('.chosen >> text="Go to it"');
-  await p.waitForTimeout(100);
+  await p.waitForSelector('.viewtabs [aria-pressed="true"]:has-text("Solar system")', { timeout: 9000 }).catch(() => {});
+  for (let i = 0; i < 40 && (await ring(p)) <= 30; i++) await p.waitForTimeout(100); // a slow computer takes longer to draw it
   check(
     'the Earth is shown from outside, not in its own sky',
     (await p.getAttribute('.viewtabs >> text="Solar system"', 'aria-pressed')) === 'true' && (await ring(p)) > 30,

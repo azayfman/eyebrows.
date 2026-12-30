@@ -1,6 +1,6 @@
 // What offices of the United States publish: warning levels of volcanoes, military sites, no-fly zones and airport delays.
 import { get, snap } from '../core/net.js';
-import { h, num, plural, utc, when } from '../core/dom.js';
+import { h, num, plural, regionName, utc, when } from '../core/dom.js';
 import { STATES } from '../core/geo.js';
 import { LAYERS, fromSnap, live, points } from './layers.js';
 
@@ -99,7 +99,7 @@ export async function militarySites() {
     f => f.geometry.coordinates[0],
     ({ properties: p }) => {
       const code = (p.STATENAMECODE || '').toUpperCase(),
-        state = STATES[code] || code,
+        state = STATES[code] || regionName(code), // islands such as Guam have a code of their own
         run = force(p)[0];
       return {
         title: (p.SITENAME || 'Military site').replace(/^NG /, 'National Guard '),

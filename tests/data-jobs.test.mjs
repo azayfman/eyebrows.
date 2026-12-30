@@ -1067,6 +1067,144 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
 }
 
+/* no-fly zones and airport delays */
+{
+  const point = (la, lo) => `<Avx><geoLat>${la}</geoLat><geoLong>${lo}</geoLong></Avx>`,
+    zone = (name, points, times = '') =>
+      `<TFRAreaGroup><aseTFRArea><txtName>${name}</txtName><codeDistVerUpper>ALT</codeDistVerUpper><valDistVerUpper>180</valDistVerUpper><uomDistVerUpper>FL</uomDistVerUpper><codeDistVerLower>HEI</codeDistVerLower><valDistVerLower>0</valDistVerLower><uomDistVerLower>FT</uomDistVerLower>${times}</aseTFRArea><abdMergedArea>${points}</abdMergedArea></TFRAreaGroup>`,
+    notice = zones =>
+      `<Not><dateEffective>2026-12-31T01:30:00</dateEffective><dateExpire>2027-01-02T22:00:00</dateExpire><TfrNot>${zones}</TfrNot></Not>`,
+    square = point('39.10N', '084.70W') + point('39.20N', '084.70W') + point('39.20N', '084.60W') + point('39.20N', '084.60W'),
+    list = [
+      {
+        notam_id: '6/5448',
+        type: 'VIP',
+        description: 'CINCINNATI, OH, Thursday, December 31, 2026 through Friday, January 1, 2027 UTC',
+        mod_abs_time: '1',
+      },
+      { notam_id: '6/0001', type: 'SECURITY', description: 'Everywhere', mod_abs_time: '1' },
+      { notam_id: '6/0002', type: 'HAZARDS', description: 'Beale AFB, CA', mod_abs_time: '1' },
+      { notam_id: '6/0003', type: 'HAZARDS', description: 'Reno, NV', mod_abs_time: '1' },
+    ],
+    times =
+      '<ScheduleGroup><dateEffective>2026-12-31T01:30:00</dateEffective><dateExpire>2026-12-31T02:45:00</dateExpire></ScheduleGroup>',
+    answers = [
+      ['getTfrList', () => list],
+      ['detail_6_5448', notice(zone('Area A', square, times) + zone('Area B', square))],
+      ['detail_6_0001', notice(zone('', ''))],
+      ['detail_6_0002', notice(zone('Area A', square))],
+    ],
+    a = await run('nofly', answers),
+    row = a.data?.rows.find(r => r[0] === '6/5448');
+  same('a no-fly zone keeps its place without the days written behind it', row?.slice(1, 5), [
+    'VIP',
+    'Cincinnati, OH',
+    '2026-12-31T01:30Z',
+    '2027-01-02T22:00Z',
+  ]);
+  same('its outline is closed, west is negative, and no corner comes twice', row?.[5][0], {
+    name: 'Area A',
+    low: [0, 'FT', 'HEI'],
+    high: [180, 'FL', 'ALT'],
+    times: [['2026-12-31T01:30Z', '2026-12-31T02:45Z']],
+    ring: [
+      [-84.7, 39.1],
+      [-84.7, 39.2],
+      [-84.6, 39.2],
+      [-84.7, 39.1],
+    ],
+  });
+  check(
+    'notices without an outline and those that did not come are both counted',
+    a.data.bare.join() === '6/0001' && a.data.lost === 1 && a.data.rows.length === 2,
+    a.data,
+  );
+  list[2].mod_abs_time = '2';
+  const b = await run('nofly', answers, { prev: { data: a.data } });
+  check(
+    'only notices that are new or changed are asked for again',
+    b.asked.filter(u => /detail_/.test(u)).length === 2 && b.data.rows.length === 2 && b.data.bare.length === 1,
+    b.asked,
+  );
+  const c = await run('nofly', answers.slice(0, 2));
+  check('when most notices stay away, the copy before is kept', /did not send 3 of 4/.test(c.error), c);
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hb-faa-'));
+  await fs.writeFile(
+    path.join(dir, 'airports.json'),
+    JSON.stringify({ data: [['Newark Airport', 40.69, -74.17, 'EWR', 'KEWR', 'US']] }),
+  );
+  const group = (name, x) => `<Delay_type><Name>${name}</Name>${x}</Delay_type>`,
+    status = more =>
+      `<AIRPORT_STATUS_INFORMATION>${group('Ground Delay Programs', '<Ground_Delay_List><Ground_Delay><ARPT>EWR</ARPT><Reason>wind</Reason><Avg>1 hour</Avg><Max>2 hours</Max></Ground_Delay></Ground_Delay_List>')}${group('Airport Closures', '<Airport_Closure_List><Airport><ARPT>EWR</ARPT><Reason>!EWR 12/001 EWR AD AP CLSD TO NON SKED GA ACFT 2612301000-2701112200</Reason></Airport><Airport><ARPT>XQZ</ARPT><Reason>!XQZ 12/001 XQZ AD AP CLSD 2612301000-2701112200EST</Reason></Airport></Airport_Closure_List>')}${more}</AIRPORT_STATUS_INFORMATION>`,
+    csv = 'name,latitude_deg,longitude_deg,iso_country,iata_code,local_code\nSmall Field,41,-75,US,,XQZ\nFar Field,1,1,FR,XQZ,\n',
+    d = await run(
+      'delays',
+      [
+        ['nasstatus', status('')],
+        ['airports.csv', csv],
+      ],
+      { out: dir },
+    );
+  same('an airport can have several kinds of delay, and being closed to some aircraft is one of its own', d.data?.rows[0], [
+    'EWR',
+    'Newark Airport',
+    40.69,
+    -74.17,
+    [
+      { k: 'held', why: 'wind', time: '1 hour', most: '2 hours' },
+      { k: 'part', why: 'AD AP CLSD TO NON SKED GA ACFT', from: '2026-12-30T10:00Z', to: '2027-01-11T22:00Z' },
+    ],
+  ]);
+  check(
+    'a small airport is looked up in the full list, in the right country',
+    d.data?.rows[1]?.[1] === 'Small Field' && d.data.rows[1][4][0].k === 'closed',
+    d.data?.rows[1],
+  );
+  const e = await run('delays', [['nasstatus', status('')]], { out: dir, prev: { data: d.data } });
+  check('and remembered, so the large list is read once', e.data.rows.length === 2 && e.asked.length === 1, e.asked);
+  const f = await run('delays', [['nasstatus', status('')]], { out: dir });
+  check('an airport that nobody can place is named', f.data.unplaced.join() === 'XQZ', f.data);
+  const g = await run('delays', [['nasstatus', '<html>Sorry</html>']], { out: dir });
+  check('a page of another kind is not a day without delays', /something other/.test(g.error), g);
+  await fs.rm(dir, { recursive: true });
+}
+
+/* radio stations */
+{
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hb-radio-'));
+  await fs.writeFile(path.join(dir, 'cities.json'), JSON.stringify({ data: [['Paris', 'FR', '', 48.857, 2.352, 2e6]] }));
+  const st = (geo_lat, geo_long, more = {}) => ({
+      url_resolved: 'https://x.test/a.mp3',
+      geo_lat,
+      geo_long,
+      codec: 'MP3',
+      ...more,
+    }),
+    many = (n, ...a) => Array.from({ length: n }, () => st(...a)),
+    l = [
+      ...many(12, 48.8566, 2.3522), // a town: this many can be in one
+      ...many(12, 46.6034, 1.8883), // the middle of France
+      ...many(3, 44.1, 5.2),
+      st(44.1, 5.2, { url_resolved: 'http://x.test/a.mp3' }),
+      st(44.1, 5.2, { ssl_error: 1 }),
+      st(44.1, 5.2, { codec: 'AAC,H.264' }),
+      st(null, null),
+    ],
+    one = [['json/servers', [{ name: 'de1.api.radio-browser.info' }, { name: 'evil.test' }]]],
+    a = await run('radio', [...one, ['//fi1.api.radio-browser.info/json/stations', l]], { out: dir });
+  check('when one server is silent the next one is asked', a.data?.total === 27, a);
+  check('only servers of the Radio Browser are asked', !a.asked.some(u => /evil/.test(u)), a.asked);
+  same('stations a page cannot play are not counted', a.data?.rows.find(r => r[0] === 44.25)?.[2], 3);
+  same('the middle of a country is told from a town with many stations', a.data?.rough, [[46.603, 1.888]]);
+  check(
+    'and the copy says how many stand there',
+    /^Of 12 only the state or the country is known/.test(a.extra.note),
+    a.extra.note,
+  );
+  await fs.rm(dir, { recursive: true });
+}
+
 /* the copies in the repository */
 {
   const read = async f => JSON.parse(await fs.readFile(new URL('../data/' + f, import.meta.url), 'utf8')),
@@ -1094,12 +1232,27 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['gdelt', 2, 'rows'],
     ['calls', 4],
     ['surv', 0, 'rows'],
+    ['delays', 2, 'rows'],
+    ['radio', 0, 'rows'],
+    ['radio', 0, 'rough'],
   ]) {
     const d = (await read(id + '.json')).data;
     for (const x of rows ? d[rows] : d)
       if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
   }
   check('every point in the copies is a place on Earth', !bad.length, bad.slice(0, 5));
+  const zones = (await read('nofly.json')).data.rows.flatMap(r => r[5]);
+  check(
+    'every no-fly zone in the copy is a closed outline on Earth',
+    zones.length &&
+      zones.every(
+        z =>
+          z.ring.length > 3 &&
+          z.ring[0].join() === z.ring.at(-1).join() &&
+          z.ring.every(([x, y]) => Math.abs(x) <= 180 && Math.abs(y) <= 90),
+      ),
+    zones.length,
+  );
 }
 check(
   'csvObjects reads quotes, commas and line breaks inside a field',

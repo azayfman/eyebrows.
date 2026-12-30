@@ -1,4 +1,4 @@
-import { h, set, btn, modal, link, $, toast, debounce, zoneName } from './core/dom.js';
+import { h, set, btn, modal, link, $, toast, debounce, zoneName, compact } from './core/dom.js';
 import { get as pref, put, secret, vault, room, persist } from './core/store.js';
 import { findPlaces, localPlaces } from './core/geo.js';
 import { MODULES } from './map/layers.js';
@@ -51,7 +51,7 @@ const mods = h(
 /* go to a place */
 const gi = h('input', {
     type: 'search',
-    placeholder: innerWidth < 480 ? 'Place…' : 'Go to a place…',
+    placeholder: compact() ? 'Place…' : 'Go to a place…',
     'aria-label': 'Go to a place',
     autocomplete: 'off',
   }),

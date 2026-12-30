@@ -1,0 +1,472 @@
+// Lookups: a source that fails is never "nothing found", near matches are never written down as facts, and what counts is exact.
+import { serve, browser, context, open, checks } from './lib.mjs';
+const { check, done } = checks('lookups'),
+  { base, close } = await serve(),
+  br = await browser();
+let now = {}; // part of an address -> answer, for the lookup that runs now
+const asked = [],
+  ctx = await context(br, {
+    answers: {
+      '://': async (url, req) => {
+        asked.push(url);
+        const k = Object.keys(now).find(k => url.includes(k)),
+          v = k && now[k];
+        return typeof v === 'function' ? v(url, req) : (v ?? null);
+      },
+    },
+  }),
+  file = (id, data, more) =>
+    ctx.route(`**/data/${id}.json*`, r =>
+      r.fulfill({ json: { updated: '2026-12-29T00:00:00Z', source: 'test', data, ...more } }),
+    );
+await file('ransomware', [
+  ['Acme Ltd', 'gangone', 'GB', '', '2026-12-20T00:00:00Z', 'https://www.acme.example'],
+  ['Pineapple Growers', 'gangtwo', 'US', '', '2026-12-10T00:00:00Z', 'pineapple.com'],
+]);
+await file('news', [
+  { s: 'Daily', k: 'world', t: 'Apple opens a plant', d: '', u: 'https://n.example/1', at: '2026-12-29T10:00:00Z' },
+  { s: 'Daily', k: 'world', t: 'Best apple pie', d: '', u: 'https://n.example/2', at: '2026-12-29T09:00:00Z' },
+  { s: 'Weekly', k: 'world', t: 'Mali and Malibu', d: 'Bamako', u: 'https://n.example/3', at: '2026-12-28T09:00:00Z' },
+  { s: 'Weekly', k: 'world', t: 'Malibu fire', d: '', u: 'https://n.example/4', at: '2026-12-28T08:00:00Z' },
+]);
+await file('atlas', {
+  tech: ['Drones', 'Face Recognition'],
+  vendor: ['', 'Axon'],
+  rows: [
+    [0, 'Springfield Police Department', 'Springfield', 'IL', 39.78, -89.65, 0, 'Has drones.', 'https://a.example/1'],
+    [1, 'Springfield Police Department', 'Springfield', 'MA', 42.1, -72.59, 1, 'Has faces.', 'https://a.example/2'],
+    [0, 'Paris Police Department', 'Paris', 'TX', 33.66, -95.55, 0, '', 'https://a.example/3'],
+  ],
+});
+await file('c2', [['1.2.3.4', 443, 'offline', 'X', 'US', 'Emotet', '2026-01-01 00:00:00', '2026-03-07']]);
+const { p, errs } = await open(ctx, base, '#/investigate/graph');
+await p.waitForSelector('textarea', { timeout: 20000 });
+/** Runs one lookup. Gives { facts, items, note, failed } or { error }. */
+const run = (id, kind, label, answers = {}, more = {}) => {
+    now = answers;
+    asked.length = 0;
+    return p.evaluate(
+      async ([id, n]) => {
+        const { byId } = await import('./js/inv/lookups.js');
+        try {
+          const r = await byId(id).run(n);
+          return { facts: {}, items: [], note: '', ...r };
+        } catch (e) {
+          return { error: e.message, items: [], facts: {}, note: '' };
+        }
+      },
+      [id, { kind, label, facts: {}, ...more }],
+    );
+  },
+  labels = r => r.items.map(i => i.label).join(' | '),
+  bad = { status: 503, body: 'no' };
+
+/* ---- a gap is never "nothing found" ---- */
+const kev = 'cisagov/kev-data',
+  cveBody = {
+    cveMetadata: { state: 'PUBLISHED' },
+    containers: { cna: { title: 'T', descriptions: [{ lang: 'en', value: 'x' }], affected: [] } },
+  };
+let r = await run('cve', 'cve', 'CVE-2024-0001', { cveawg: cveBody, 'first.org': { data: [{ epss: '0.5' }] }, [kev]: bad });
+check(
+  'a silent CISA list is not "not on the list"',
+  r.facts['Used in real attacks']?.startsWith('Not known') && r.failed.length === 1,
+  r,
+);
+r = await run('cve', 'cve', 'CVE-2024-0002', { cveawg: { status: 404, body: '{}' }, 'first.org': { data: [] }, [kev]: bad });
+check(
+  'an unpublished number is told apart from a fault',
+  r.note.startsWith('No weakness with this number') && r.failed.length === 1,
+  r,
+);
+r = await run('posts', 'topic', 'zebra', { bsky: bad, 'algolia.com': { hits: [] }, mastodon: [], lemmy: { posts: [] } });
+check('posts: a silent site is named', r.failed?.[0]?.site === 'Bluesky' && !r.error, r);
+r = await run('posts', 'topic', 'giraffe', {});
+check('posts: no answer at all is an error', /None of the sites answered/.test(r.error), r);
+r = await run('posts', 'topic', '!!!', {});
+check('posts: a search without letters is refused and asks nobody', /letter or digit/.test(r.error) && !asked.length, r);
+r = await run('mentions', 'domain', 'gap.example.org', {});
+check('mentions: no answer at all is an error', !!r.error, r);
+r = await run('dns', 'domain', 'gone.example.org', { 'dns.google': { Status: 3 } });
+check('a name that does not exist is told', r.facts['In the DNS']?.startsWith('No'), r);
+r = await run('dns', 'domain', 'broken.example.org', { 'dns.google': { Status: 2 } });
+check('a name server fault is an error, not an empty answer', /no usable answer/.test(r.error), r);
+r = await run('gleif', 'org', 'Zeta Parent', {
+  'lei-records?': {
+    data: [
+      {
+        id: 'X',
+        attributes: {
+          entity: {
+            legalName: { name: 'Zeta Parent Ltd' },
+            status: 'ACTIVE',
+            headquartersAddress: { city: 'Rome', country: 'IT' },
+          },
+        },
+      },
+    ],
+  },
+  'direct-parent': bad,
+  'ultimate-parent': { status: 404, body: '{}' },
+  'direct-children': { data: [] },
+});
+check('a parent company that could not be asked for is told', r.failed?.length === 1 && !r.note.includes('not reported'), r);
+
+/* ---- not asked at all ---- */
+r = await run('ipwho', 'ip', 'not an ip', {});
+check('a wrong address is refused before asking', /Nothing was asked/.test(r.note) && !asked.length && r.skipped, r);
+r = await run('tor', 'ip', '192.168.1.5', {});
+check('a private address is not sent out', !asked.length && /private/.test(r.note), r);
+
+/* ---- exact ---- */
+const relay = (ip, nickname) => ({
+  nickname,
+  or_addresses: [ip + ':443'],
+  flags: ['Running'],
+  running: true,
+  first_seen: '2026-01-01',
+  last_seen: '2026-12-29',
+});
+r = await run('tor', 'ip', '204.8.96.14', { onionoo: { relays: [relay('204.8.96.141', 'other')] } });
+check('Tor: a longer address is not this address', r.note.startsWith('Not a Tor relay') && !r.facts['Tor relay'], r);
+r = await run('tor', 'ip', '204.8.96.15', {
+  onionoo: { relays: [relay('204.8.96.151', 'other'), relay('204.8.96.15', 'mine')] },
+});
+check('Tor: the relay itself is found', r.facts['Tor relay'] === 'mine', r);
+r = await run('ransom', 'domain', 'apple.com');
+check('ransomware: apple.com is not pineapple.com', !r.items.length && r.note.includes('10 Dec 2026'), r);
+r = await run('ransom', 'org', 'Acme Limited');
+check(
+  'ransomware: the victim is named, legal form aside',
+  r.items[0]?.label === 'Acme Ltd: claimed by gangone' && r.items[0].c === 2,
+  r,
+);
+r = await run('news', 'org', 'Apple');
+check('news: Apple does not find apple pie', labels(r) === 'https://n.example/1' && r.items[0].by === 'Daily', r);
+r = await run('news', 'country', 'Mali');
+check('news: Mali does not find Malibu', labels(r) === 'https://n.example/3', r);
+
+/* ---- places ---- */
+r = await run('atlas', 'place', 'Springfield, IL');
+check('police technology looks at the state', r.items.length === 1 && r.items[0].label.endsWith('(IL)'), r);
+r = await run('atlas', 'place', 'Springfield, Massachusetts, United States');
+check('police technology understands a state written out', r.items.length === 1 && r.items[0].label.endsWith('(MA)'), r);
+r = await run('atlas', 'place', 'Paris, France');
+check('police technology does not mix up Paris and Paris', !r.items.length && /in France/.test(r.note), r);
+r = await run('atlas', 'place', 'Paris', {}, { lat: 48.85, lon: 2.35 });
+check('police technology looks at the position', !r.items.length && /in France/.test(r.note), r);
+r = await run('atlas', 'place', 'Springfield');
+check('police technology asks for the state when several fit', !r.items.length && /Add the state/.test(r.note), r);
+r = await run('atlas', 'org', 'Axon');
+check('police technology names buyers', r.items[0]?.rel.startsWith('sold face recognition'), r);
+
+/* ---- websites ---- */
+const dns = m => url => {
+  const u = new URL(url),
+    a = m[u.searchParams.get('name') + ' ' + u.searchParams.get('type')];
+  return a ? { Status: 0, Answer: a } : { Status: 0 };
+};
+r = await run('dns', 'domain', 'shop.brand.example', {
+  'dns.google': dns({
+    'shop.brand.example A': [{ type: 1, data: '1.1.1.1' }],
+    'shop.brand.example MX': [{ type: 15, data: '0 .' }],
+    '_dmarc.brand.example TXT': [{ type: 16, data: '"v=DMARC1; p=none; sp=reject"' }],
+    'shop.brand.example TXT': [{ type: 16, data: '"forms=yes"' }],
+  }),
+});
+check(
+  'mail: a refusal of mail and the rule of the parent name are read',
+  r.facts['Takes mail'].startsWith('No') &&
+    r.facts['Mail forgery rule (DMARC)'] === 'Forgeries are refused (rule of brand.example)' &&
+    !r.facts['Services in DNS'] &&
+    labels(r) === '1.1.1.1',
+  r,
+);
+r = await run('certs', 'domain', 'www.brand2.example', {
+  certspotter: [{ id: 1, dns_names: ['*.brand2.example', 'mail.brand2.example'] }],
+});
+check('certificates hang on the registered name', labels(r) === 'mail.brand2.example' && !r.items[0].on, r);
+r = await run('certs', 'domain', 'shop.brand3.example', { certspotter: [{ id: 1, dns_names: ['mail.brand3.example'] }] });
+check('certificates of the parent are not subdomains of the child', r.items[0]?.on?.label === 'brand3.example', r);
+r = await run('rdap', 'domain', 'someone.github.io', { 'rdap.org/domain/github.io': { events: [] } });
+check('a site on shared hosting does not get the host’s owner', !r.items.length && /lends out names/.test(r.note), r);
+r = await run('breach', 'domain', 'leaky.example', {
+  haveibeenpwned: [{ Name: 'L', Title: 'Leaky', DataClasses: [], IsVerified: false, PwnCount: 1, BreachDate: '2020-01-01' }],
+});
+check('an unconfirmed breach says so', r.items[0]?.c === 2 && r.items[0].facts.Doubt === 'Not confirmed', r);
+r = await run('ptr', 'ip', '2001:4860:4860::8888', { 'dns.google': { Status: 0, Answer: [{ type: 12, data: 'dns.google.' }] } });
+check(
+  'IPv6 addresses are asked for their name',
+  asked[0]?.includes('8.8.8.8.0.0.0.0.') && asked[0].includes('ip6.arpa') && r.items.length === 1,
+  asked,
+);
+r = await run('asn', 'asn', 'AS64496', { stat: { data: { holder: null, announced: false, prefixes: [], neighbours: [] } } });
+check('a network number without owner makes no empty item', !r.error && !r.items.length && /No holder/.test(r.note), r);
+
+/* ---- the right company and the right person ---- */
+const claim = (id, q, rank = 'normal') => ({ rank, mainsnak: { datavalue: { value: { id } } }, qualifiers: q }),
+  time = t => [{ datavalue: { value: { time: t, precision: 11 } } }],
+  wd = (found, entities) => url =>
+    url.includes('wbsearchentities')
+      ? { search: found }
+      : {
+          entities: Object.fromEntries(
+            new URL(url).searchParams
+              .get('ids')
+              .split('|')
+              .map(i => [i, entities[i] || { id: i, labels: { en: { value: 'Label ' + i } } }]),
+          ),
+        },
+  ent = (id, name, claims, about) => ({ id, labels: { en: { value: name } }, descriptions: { en: { value: about } }, claims });
+r = await run('wdorg', 'org', 'Kite', {
+  wikidata: wd([{ id: 'Q1' }], {
+    Q1: ent('Q1', 'Kite Inc', {
+      P452: [claim('Q9')],
+      P169: [
+        claim('Q20', { P580: time('+2010-01-01T00:00:00Z'), P582: time('+2015-06-30T00:00:00Z') }),
+        claim('Q21', { P580: time('+2015-07-01T00:00:00Z') }),
+      ],
+    }),
+  }),
+});
+const led = Object.fromEntries(r.items.filter(i => i.kind === 'person').map(i => [i.label, i]));
+check(
+  'former leaders are shown as former, with dates',
+  led['Label Q20']?.rel === 'formerly led by' &&
+    led['Label Q20'].about.Until === '2015-06-30' &&
+    led['Label Q21']?.rel === 'led by',
+  r,
+);
+r = await run('wdorg', 'org', 'Mercuria', {
+  wikidata: wd([{ id: 'Q3' }], {
+    Q3: ent('Q3', 'Mercuria Holdings of Mars', { P452: [claim('Q9')], P1128: [] }, 'another firm'),
+  }),
+});
+check(
+  'a company with another name writes no facts',
+  !Object.keys(r.facts).length && r.items[0]?.rel === 'may be' && r.items[0].c === 1,
+  r,
+);
+r = await run('wdperson', 'person', 'Ann Example', {
+  wikidata: wd([{ id: 'Q4' }, { id: 'Q5000' }], {
+    Q4: ent('Q4', 'Ann Example', { P31: [claim('Q5')] }, 'painter'),
+    Q5000: ent('Q5000', 'Ann Example', { P31: [claim('Q5')] }, 'judge'),
+  }),
+});
+check(
+  'two people with one name are both offered',
+  labels(r) === 'Ann Example (painter) | Ann Example (judge)' && !Object.keys(r.facts).length,
+  r,
+);
+r = await run(
+  'wdperson',
+  'person',
+  'Ann Example',
+  { wikidata: wd([], { Q5000: ent('Q5000', 'Ann Example', { P31: [claim('Q5')], P39: [claim('Q7')] }, 'judge') }) },
+  { facts: { 'Wikidata number': 'Q5000' } },
+);
+check('the chosen entry is used from then on', r.items[0]?.rel === 'holds the post' && r.items[0].c === 3, r);
+r = await run('openalex', 'person', 'Ann Example', {
+  openalex: {
+    results: [
+      { id: 'https://openalex.org/A1', display_name: 'Ann Example', works_count: 3, cited_by_count: 5, affiliations: [] },
+    ],
+  },
+});
+check('a researcher with the same name is only offered', !Object.keys(r.facts).length && r.items[0]?.rel === 'may be', r);
+r = await run('wiki', 'person', 'Tom Doe', {
+  'titles=Tom': {
+    query: {
+      pages: { 5: { pageid: 5, title: 'Tom Doe', fullurl: 'https://en.wikipedia.org/wiki/Tom_Doe', extract: 'A singer.' } },
+    },
+  },
+});
+check('an article about a namesake is not written on the person', !r.facts['In short'] && r.items[0]?.c === 1, r);
+r = await run('wiki', 'org', 'Mercury Group', {
+  'titles=Mercury': { query: { pages: { '-1': { title: 'Mercury Group', missing: '' } } } },
+  'generator=search': {
+    query: {
+      pages: { 7: { pageid: 7, index: 1, title: 'Mercury (planet)', fullurl: 'https://en.wikipedia.org/wiki/M', extract: 'x' } },
+    },
+  },
+});
+check('a different article is only a possible match', !Object.keys(r.facts).length && r.items[0]?.rel.startsWith('may be'), r);
+r = await run(
+  'sec',
+  'org',
+  'Whatever Inc',
+  {
+    'data.sec.gov': {
+      name: 'Whatever Inc',
+      filings: {
+        recent: {
+          form: ['10-K', '4'],
+          filingDate: ['2026-02-03', '2026-12-01'],
+          accessionNumber: ['0-1', '0-2'],
+          primaryDocument: ['a.htm', 'b.xml'],
+          primaryDocDescription: ['', ''],
+        },
+      },
+    },
+  },
+  { facts: { 'SEC number': '320193' } },
+);
+check('a filing carries the company’s name', labels(r) === 'Whatever Inc: 10-K filed 3 Feb 2026', r);
+r = await run(
+  'insiders',
+  'org',
+  'Whatever Inc',
+  {
+    'data.sec.gov': {
+      name: 'Whatever Inc',
+      filings: {
+        recent: {
+          form: ['10-K', '4'],
+          filingDate: ['2026-02-03', '2026-12-01'],
+          accessionNumber: ['0-1', '0-2'],
+          primaryDocument: ['a.htm', 'b.xml'],
+          primaryDocDescription: ['', ''],
+        },
+      },
+    },
+  },
+  { facts: { 'SEC number': '1234' } },
+);
+check(
+  'insiders: without a copy it says why and gives the SEC’s own page',
+  /only gives this list to programs/.test(r.note) && /own-disp.*0000001234/.test(r.facts['List of insiders at the SEC']),
+  r,
+);
+const sums = [];
+r = await run('spend', 'org', 'Acme Ltd', {
+  usaspending: (url, req) => {
+    sums.push(JSON.parse(req.postData()));
+    return url.includes('recipient')
+      ? {
+          results: [
+            { name: 'ACME LIMITED', amount: 100, uei: 'U1' },
+            { name: 'ACME LIMITED', amount: 50, uei: 'U2' },
+            { name: 'ACME FOODS', amount: 9999, uei: 'U3' },
+          ],
+          page_metadata: {},
+        }
+      : { results: [{ name: 'Department of Tests', amount: 150 }] };
+  },
+});
+check(
+  'contracts: only the company itself counts, for three full years',
+  r.facts['US contracts, last 3 years'] === '$150' &&
+    r.note.includes('ACME FOODS') &&
+    sums[1].filters.recipient_search_text.join() === 'U1,U2' &&
+    Date.parse(sums[0].filters.time_period[0].end_date) - Date.parse(sums[0].filters.time_period[0].start_date) >= 1095 * 864e5,
+  { r, sums },
+);
+r = await run('registers', 'org', 'Nordfirma AS', {
+  'api.gouv.fr': { total_results: 0, results: [] },
+  'enheter?': {
+    page: { totalElements: 2 },
+    _embedded: {
+      enheter: [
+        { navn: 'NORDFIRMA AS', organisasjonsnummer: '9', stiftelsesdato: '1990-01-01' },
+        { navn: 'NORDFIRMA EIENDOM AS', organisasjonsnummer: '8' },
+      ],
+    },
+  },
+  '/roller': {
+    rollegrupper: [
+      {
+        roller: [
+          {
+            avregistrert: false,
+            person: { navn: { fornavn: 'Kari', etternavn: 'Nordmann' }, fodselsdato: '1970-02-03' },
+            type: { beskrivelse: 'Styrets leder' },
+          },
+        ],
+      },
+    ],
+  },
+  'prh.fi': bad,
+  'ares.gov.cz': { pocetCelkem: 0, ekonomickeSubjekty: [] },
+});
+check(
+  'company registers: the company, its chair, and the register that did not answer',
+  labels(r) === 'NORDFIRMA AS (Norway 9) | Kari Nordmann' &&
+    r.items[1].rel === 'chaired by' &&
+    r.items[1].on.label === 'NORDFIRMA AS (Norway 9)' &&
+    r.items[1].facts.Born === '1970' &&
+    r.failed.length === 1,
+  r,
+);
+r = await run('web', 'org', 'Boxwood', {
+  mwmbl: [
+    { url: 'https://a.example/', title: [{ value: 'The ' }, { value: 'Boxwood', is_bold: true }], extract: [], source: 'x' },
+    { url: 'https://b.example/', title: [{ value: 'box wood' }], extract: [], source: 'x' },
+  ],
+});
+check(
+  'web search: only pages with the name, and it says how small the index is',
+  labels(r) === 'https://a.example/' && /small/.test(r.note),
+  r,
+);
+
+/* ---- phones, wallets, keys ---- */
+const calls = await p.evaluate(async () => {
+  const { phoneCountry } = await import('./js/inv/lookups.js');
+  return [
+    '+1 416 555 0100',
+    '+1 212 555 0100',
+    '(212) 555-0100',
+    '+1 876 555 0100',
+    '+7 701 123 4567',
+    '+7 495 123 4567',
+    '+44 1534 555010',
+    '+358 9 1234567',
+    '020 7946 0000',
+    '+870 773 123456',
+    '+1 800 555 0100',
+    '+999 123456789',
+  ].map(x => phoneCountry(x).cc || 'none');
+});
+check('countries of phone numbers', calls.join() === 'CA,US,US,JM,KZ,RU,JE,FI,none,none,none,none', calls);
+const eth = '0x' + 'a'.repeat(64);
+r = await run('wallet', 'crypto', eth, {
+  getTxInfo: { timestamp: 1438918233, success: true, from: '0x' + 'b'.repeat(40), to: '0x' + 'c'.repeat(40), value: 1 },
+});
+check('an Ethereum movement gives both sides', r.items.length === 2 && r.items[0].rel === 'sent by', r);
+r = await run('wallet', 'crypto', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', {
+  '/txs': [{ vin: [], vout: [{ scriptpubkey_address: 'X1' }, { scriptpubkey_address: 'X1' }], status: { block_time: 1.7e9 } }],
+  'mempool.space': { chain_stats: { funded_txo_sum: 2e8, spent_txo_sum: 1e8, tx_count: 900 } },
+});
+check(
+  'a wallet says how many movements were read',
+  /newest 1 of 900/.test(r.note) && r.items[0].rel === 'in 1 shared movement',
+  r,
+);
+await p.evaluate(async () => (await import('./js/core/store.js')).secret.set?.('shodan', 'TOPSECRET'));
+r = await run('state', 'country', 'Atlantis');
+check('an unknown country asks nobody', /not a country name/.test(r.note) && !asked.length, r);
+const encoded = await p.evaluate(async () => {
+  const { outs } = await import('./js/inv/lookups.js');
+  return outs({ kind: 'domain', label: 'a b/?x=1&y#z' })
+    .concat(outs({ kind: 'org', label: 'A&B #1' }))
+    .filter(([, u]) => /[ #]z|&y|A&B| /.test(u))
+    .map(([t]) => t);
+});
+check('links to other sites carry the text safely', !encoded.length, encoded);
+const stop = await p.evaluate(async () => {
+  const { byId } = await import('./js/inv/lookups.js'),
+    c = new AbortController();
+  setTimeout(() => c.abort(), 30);
+  return byId('wayback')
+    .run({ kind: 'domain', label: 'slow.example.org', facts: {} }, { signal: c.signal })
+    .then(
+      () => 'went on',
+      e => e.name,
+    );
+});
+check('a lookup can be stopped', stop === 'AbortError', stop);
+const real = errs.filter(e => !/^missing https/.test(e)); // the made-up answers above contain a few 404s on purpose
+check('no page errors', !real.length, real.join(' | '));
+await br.close();
+close();
+done();

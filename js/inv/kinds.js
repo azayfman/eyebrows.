@@ -279,9 +279,10 @@ function isPhone(s) {
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
   ({
-    domain: () => isHost(label),
+    // the form only: endings newer than the list above must work too
+    domain: () => !!ascii(label),
     ip: () => !!ipOf(label),
-    email: () => /^[^\s@]+@[^\s@]+$/.test(label) && isHost(label.split('@')[1]),
+    email: () => /^[^\s@]+@[^\s@]+$/.test(label) && !!ascii(label.split('@')[1]),
     asn: () => /^AS\d{1,10}$/i.test(label),
     cve: () => /^CVE-\d{4}-\d{4,}$/i.test(label),
     url: () => /^https?:\/\/[^\s/]+/i.test(label),

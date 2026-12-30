@@ -244,7 +244,7 @@ export function summary(jobs, manifest, results, now = Date.now()) {
 export function alarmText(late, lastCommit, now = Date.now()) {
   const l = late.map(x => {
     const made = x.copy && x.copy !== x.since ? ` The site shows the copy of ${x.copy.slice(0, 10)}.` : '';
-    return `- **${cell(x.source)}**, since ${x.since.slice(0, 10)}. ${cell(x.error)}${made}`;
+    return `- **${cell(x.source)}**, since ${x.since.slice(0, 10)}. ${cell(x.error).replace(/[^.!?]$/, '$&.')}${made}`;
   });
   const idle = lastCommit ? now - Date.parse(lastCommit) : 0;
   if (idle > 50 * DAY)

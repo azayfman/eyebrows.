@@ -401,8 +401,8 @@ export const jobs = {
         const keys = ['model', 'ref', 'operator:type', 'start_date', 'check_date'],
           any = keys.map(k => `node.a["${k}"];`).join('');
         // the readers are looked up once and then filtered, which is far less work for the server than five searches
-        for (const e of await overpass(`[out:json][timeout:60];node["surveillance:type"="ALPR"]->.a;(${any});out tags;`))
-          more.set(e.id, details(e.tags || {}));
+        const q = `[out:json][timeout:90];node["surveillance:type"="ALPR"]->.a;(${any});out tags;`;
+        for (const e of await overpass(q, { timeout: 120e3 })) more.set(e.id, details(e.tags || {}));
         marked = await overpass(
           `[out:json][timeout:40];(${states.map(k => `node["${k}:man_made"="surveillance"];`).join('')});out meta;`,
         );
@@ -551,10 +551,8 @@ export const jobs = {
         tech = table(),
         vend = table(),
         seen = new Map();
-      let missed = 0;
       for (const x of list) {
         const at = where(x.City, x.County, x.State, x.Agency);
-        if (!at) missed++;
         const row = [
           tech.id(x.Technology),
           x.Agency,
@@ -572,8 +570,10 @@ export const jobs = {
           had = seen.get(k);
         if (!had || had[7].length < row[7].length || (!had[8] && row[8])) seen.set(k, row);
       }
-      extra.note = `Points are the middle of the town or county, not the device. ${missed} records name no place that could be found; they are in the list but not on the map.`;
-      return { tech: tech.out, vendor: vend.out, rows: [...seen.values()] };
+      const rows = [...seen.values()],
+        lost = rows.filter(x => x[4] == null).length;
+      extra.note = `Points are the middle of the town or county, not the device. For ${lost} records no place was found: they are in the list, not on the map.`;
+      return { tech: tech.out, vendor: vend.out, rows };
     },
   },
   surv: {

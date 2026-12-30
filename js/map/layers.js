@@ -2213,7 +2213,7 @@ export const GROUPS = [
       id: 'crimelive',
       name: 'Emergency calls',
       color: LIVE,
-      note: 'What fire services and police were called to in the last hours, drawn as rings',
+      note: 'What fire services and police were called to in the last day or two, drawn as rings',
       load: async () => (await crime()).load('live'),
     },
     {

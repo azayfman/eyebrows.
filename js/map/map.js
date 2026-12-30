@@ -927,7 +927,7 @@ function build() {
     location.hash = '#/investigate/graph';
   }
   S.select = select;
-  /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. Gives its place. */
+  /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */
   S.choose = async (id, row) => {
     let d;
     const find = () => {

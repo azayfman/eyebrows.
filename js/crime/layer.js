@@ -49,7 +49,7 @@ function details(r) {
       ],
       ['Distance', `About ${far(r.k)} from ${now.at?.name || 'the place'}`],
       ['Outcome', r.state],
-      ['Published', `By the ${s.name}, ${s.late}`],
+      ['Published', s.late[0].toUpperCase() + s.late.slice(1)],
     ],
     layer: s.name,
     text: [

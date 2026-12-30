@@ -247,13 +247,15 @@ export function near(ctx, wish) {
       feeds = now.parts.filter(live),
       wait = waiting(),
       bad = now.parts.filter(p => p.err),
-      heard = feeds.filter(p => p.rows.length || (!ringing.length && p.at)), // the feeds that the sentence about calls is about
+      // The feeds that the sentence about calls is about. One without any calls only counts when there is nothing else to tell: a
+      // neighbouring town that was not called says nothing about this place.
+      heard = feeds.filter(p => p.rows.length || (!ringing.length && !all.length && p.at)),
       place = `within ${round(now.km)} of ${now.at.name}`;
     /* one paragraph that says it all. It is read out when it changes, so it is left alone when it does not. */
     const l = now.busy
       ? [`Looking up who publishes reports for ${now.at.name}…`]
       : !now.parts.length
-        ? [h('b', `No official open data about crimes covers ${now.at.name}.`)]
+        ? [h('b', `This page knows no official open data about crimes for ${now.at.name}.`)]
         : [
             all.length > 0 && [h('b', counted(all)), ` ${place}, ${dates(all)}. `],
             !all.length &&
@@ -264,9 +266,9 @@ export function near(ctx, wish) {
               ` in the last ${top(heard, p => hoursOf(p.s))} hours`,
               heard.some(p => reachOf(p.s) > now.km)
                 ? ` within ${top(heard, p => reachOf(p.s))} km. `
-                : all.length || !ringing.length
+                : all.length
                   ? '. '
-                  : ` ${place}. `,
+                  : ` ${place}${ringing.length ? '' : ` in what ${names(heard)} published`}. `,
             ],
             bad.length > 0 && `${names(bad)} did not answer. `,
             wait.length > 0 && `Still waiting for ${names(wait)}…`,
@@ -339,7 +341,7 @@ export function near(ctx, wish) {
     h(
       'p',
       { class: 'note' },
-      'That is no sign of a safe place. It only means that nobody publishes reports for it in a form this page can read. The nearest places with open data:',
+      'That is no sign of a safe place. It only means that no reports were found for it in a form this page can read. The nearest places with open data:',
     ),
     places(nearest(now.at)),
   ];
@@ -466,11 +468,11 @@ export function near(ctx, wish) {
                   ? 'Still answering…'
                   : p.err
                     ? 'Did not answer.'
-                    : `${plural(p.rows.length, 'report')} ${reachOf(p.s) > now.km ? `within ${reachOf(p.s)} km, because little happens in a smaller circle` : 'in this circle'}. `,
+                    : `${plural(p.rows.length, 'report')} ${reachOf(p.s) > now.km ? `within ${reachOf(p.s)} km, because a smaller circle would seldom hold any` : 'in this circle'}. `,
                 p.lost > 0 && `${are(p.lost)} missing for want of a usable position or date. `,
                 p.kept > 0 &&
-                  `${are(p.kept)} left out here: calls about somebody’s health or home, lost things, and daily work such as patrols. `,
-                p.s.exact && 'It gives exact addresses; they are rounded to the block here. ',
+                  `${are(p.kept)} left out here: calls about somebody’s health, lost things, daily work such as patrols${p.s.exact ? ', and domestic, sexual and juvenile cases, because it gives exact addresses' : ''}. `,
+                p.s.exact && 'Its addresses are rounded to the block here. ',
                 p.s.note,
               ),
             ),

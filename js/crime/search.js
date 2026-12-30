@@ -8,7 +8,7 @@ import { tidy } from './tidy.js';
 
 const DAY = 864e5,
   MOST = 5000, // reports from one publisher, so that a phone can still draw them
-  WAIT = 30e3; // ms a request may take
+  WAIT = 40e3; // ms a request may take; some city servers think for half a minute
 export const RADII = [0.5, 1, 2, 5],
   SPANS = [
     [1, '24 hours'],

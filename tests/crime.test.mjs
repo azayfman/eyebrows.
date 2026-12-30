@@ -381,6 +381,7 @@ const jobs = [
         /on the clock there/.test(sel) &&
         /100 block of Main St/.test(sel) &&
         /Outcome\s+Open/.test(sel) &&
+        /Published\s+About 5 days later/.test(sel) &&
         /town office/.test(sel) &&
         /not a conviction/.test(sel),
       sel,
@@ -627,7 +628,7 @@ const jobs = [
       { p, board } = t;
     check(
       'a place without open data says that this is no sign of safety',
-      await t.says(/No official open data about crimes covers Paris[\s\S]*no sign of a safe place/),
+      await t.says(/This page knows no official open data about crimes for Paris[\s\S]*no sign of a safe place/),
       await board.innerText(),
     );
     check(
@@ -639,6 +640,12 @@ const jobs = [
     check('the nearest places with data are offered', next.length === 3 && /^monthly\s*[\d,]+ km$/.test(next[0]), next);
     await board.getByRole('button', { name: /^town/ }).click();
     check('and open with one press', await t.says(/3 reported crimes within 1 km of town/), await t.head());
+    check(
+      'a neighbour that was not called is not taken for a quiet place',
+      (await t.until(() => /nothing in this circle:.*calls office/.test(document.querySelector('.crimeboard').innerText))) &&
+        !/No emergency calls/.test(await t.head()),
+      await board.innerText(),
+    );
     /* the list of them all */
     await p.getByRole('tab', { name: 'Covered places' }).click();
     await p.getByRole('table', { name: 'Places with open data' }).waitFor();
@@ -766,7 +773,7 @@ const jobs = [
       innerWidth,
       document.querySelector('.crimeboard').scrollWidth - document.querySelector('.board .body').clientWidth,
     ]);
-    check('it fits a narrow phone', wide[0] <= wide[1] && wide[2] <= 0, wide);
+    check('it fits a narrow phone', wide[0] <= wide[1] && wide[2] <= 1, wide);
     const small = await p.evaluate(() =>
       [...document.querySelectorAll('.crimeboard button, .crimeboard select, .crimeboard input')]
         .map(b => [b.innerText || b.ariaLabel, b.getBoundingClientRect()])

@@ -129,7 +129,7 @@ export function tidy(s, got, at, far) {
       // where the publisher names the house, the dot moves to within some hundred metres as well
       [lat, lon] = exact ? [+y.toFixed(3), +x.toFixed(3)] : [y, x],
       k = km(at.lat, at.lon, lat, lon);
-    if (k > far + 0.1) continue;
+    if (k > far + 0.04) continue; // the publisher's circle may be a little larger
     const group = groupOf(what, detail),
       says = words => [what, detail].some(t => words.test(t));
     // of routine, the description only counts when the title says nothing

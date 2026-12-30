@@ -40,6 +40,7 @@ const street = p => ({
   title: round(p) ? '360° photos along this street' : 'Photos along this street',
   sub: 'Taken ' + day(p.date),
   kind: 'Street photos',
+  brief: 'Taken ' + day(p.date),
   zoomTo: 17,
   facts: [
     ['Taken', day(p.date)],

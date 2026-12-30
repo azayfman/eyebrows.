@@ -216,6 +216,21 @@ files['data/nofly.json'] = JSON.stringify({
     read: {},
   },
 });
+files['data/jamming.json'] = JSON.stringify({
+  updated: iso(now - H),
+  source: 'GPSJam',
+  asOf: '2026-12-29',
+  data: {
+    date: '2026-12-29',
+    all: 40000,
+    rows: [80, 95].map((good, i) => [good, [20, 4][i], [[i, 0], [i + 1, 0], [i, 1], [i, 0]]]), // prettier-ignore
+  },
+});
+files['data/harm.json'] = JSON.stringify({
+  updated: iso(now - H),
+  source: 'Bellingcat',
+  data: [['A', '2024-01-02', 50, 30, 'Kyiv', 'A house', 'Residential', '', ['https://www.a.example/1'], 1]],
+});
 files['data/delays.json'] = JSON.stringify({
   updated: iso(now - H),
   source: 'FAA',
@@ -260,6 +275,17 @@ files['data/radio.json'] = JSON.stringify({
   data: { total: 3, rows: [[48.75, 2.25, 3]], rough: [[46.603, 1.888]] },
 });
 Object.assign(answers, {
+  'deepstatemap.live/api': () => ({
+    id: 1798405417,
+    map: {
+      type: 'FeatureCollection',
+      features: ['#a52714', '#0f9d58', '#ff5252'].map(fill => ({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [[[37, 48, 0], [38, 48, 0], [37, 49, 0], [37, 48, 0]]] }, // prettier-ignore
+        properties: { fill, name: 'Окуповано /// Occupied /// x' },
+      })),
+    },
+  }),
   'amtraker.com': () =>
     net.america
       ? J({
@@ -846,6 +872,40 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
     d.x[2],
   );
 }
+
+/* the war in Ukraine, GPS interference */
+{
+  const d = await inPage(async m => ({ ...(await m.all('front')), ...(await m.LAYERS.front.load()), get: 0 }));
+  check(
+    'the front line: known kinds of area only, in the colours of the key',
+    d.n === 2 &&
+      d.items.map(x => x.title).join() === 'Occupied since February 2022,Taken back by Ukraine' &&
+      d.fc.features.map(f => f.properties.color).join() === (await inPage(m => [0, 3].map(i => m.LAYERS.front.key[i][0]).join())),
+    d.items,
+  );
+  check('it is credited on the map and dated', /DeepStateMap\.live/.test(d.attribution) && d.asOf === '2026-12-27', [
+    d.attribution,
+    d.asOf,
+  ]);
+  const g = await inPage(async m => ({ ...(await m.all('gps')), ...(await m.LAYERS.gps.load()), get: 0 }));
+  check(
+    'GPS interference is counted like GPSJam does',
+    g.items.map(x => x.title.slice(0, 3)).join() === '19%,3% ' &&
+      g.fc.features.map(f => f.properties.color).join() === (await inPage(m => m.LAYERS.gps.key.map(k => k[0]).join())),
+    g.items.map(x => x.title),
+  );
+  const h = (await inPage(m => m.all('harm'))).items[0];
+  check(
+    'an incident warns of graphic sources',
+    /graphic pictures/.test(h.text) && h.links[0].join() === 'Graphic: a.example,https://www.a.example/1',
+    h,
+  );
+}
+check(
+  'a long list of countries is cut short in the title',
+  (await inPage(m => ['Drought in A, B, C, D, E', 'Flood in A, B', 'Tropical Cyclone X-26'].map(m.fewPlaces).join(';'))) ===
+    'Drought in A, B and 3 more countries;Flood in A, B;Tropical Cyclone X-26',
+);
 
 /* names and colours */
 const names = await inPage(m => [

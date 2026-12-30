@@ -525,6 +525,21 @@ r = await run('neighbours', 'ip', '203.0.113.11', {
 check('the day’s free questions used up is an error that says so', /Try again tomorrow/.test(r.error || ''), r);
 r = await run('neighbours', 'ip', '203.0.113.12', { 'reverseiplookup/': text('No DNS A records found for 203.0.113.12') });
 check('nobody else at an address', /No other site/.test(r.note) && !r.error, r);
+
+/* phishing reports */
+const phishing = {
+  'openphish/public_feed': text('https://login.bad.org/a\nhttps://www.bad.org/b\nhttp://notbad.org/\nrubbish\n'),
+};
+r = await run('phish', 'domain', 'bad.org', phishing);
+check(
+  'a site on the phishing list, with the names under it, and no address to press',
+  /^Yes, 2 pages/.test(r.facts['Reported for phishing']) && /Do not open/.test(r.note) && !r.items.length,
+  r,
+);
+r = await run('phish', 'url', 'https://notbad.org/x', phishing);
+check('a name that only ends alike is another site', /^Yes, 1 page /.test(r.facts['Reported for phishing']), r);
+r = await run('phish', 'domain', 'good.org', phishing);
+check('not listed does not mean safe', /does not prove/.test(r.note) && !r.facts['Reported for phishing'], r);
 r = await run('ptr', 'ip', '2001:4860:4860::8888', { 'dns.google': { Status: 0, Answer: [{ type: 12, data: 'dns.google.' }] } });
 check(
   'IPv6 addresses are asked for their name',

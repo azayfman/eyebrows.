@@ -678,6 +678,57 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   const few = await run('tools', [['OSINT-Framework', { name: 'x', children: [{ name: 'Maps', children: fill.slice(0, 20) }] }]]);
   check('tool directory: a list that shrank is a fault', /Only 20 tools/.test(few.error || ''), few);
 
+  {
+    /* GPS interference and harm to civilians */
+    const line = (hex, good, bad) => `${hex},${good},${bad}`,
+      many = Array.from({ length: 6000 }, (_, i) => line('84' + (i + 4096).toString(16).padStart(6, '0') + 'fffffff', 9, 0)),
+      csv = [
+        'hex,count_good_aircraft,count_bad_aircraft',
+        ...many,
+        line('842c001ffffffff', 90, 10),
+        line('842c003ffffffff', 95, 3),
+        line('842c005ffffffff', 30, 1),
+      ].join('\n'),
+      days = '2026-12-28,false,1,x\n2026-12-29,false,1,x\n',
+      jam = await run('jamming', [
+        ['manifest.csv', days],
+        ['2026-12-29-h3_4.csv', csv],
+      ]);
+    same(
+      'GPS interference: the newest day, and one bad aircraft proves nothing',
+      [jam.data?.date, jam.data?.all, jam.data?.rows.map(x => x.slice(0, 2))],
+      [
+        '2026-12-29',
+        6003,
+        [
+          [90, 10],
+          [95, 3],
+        ],
+      ],
+    );
+    const ring = jam.data?.rows[0][2] || [];
+    check('GPS interference: an area is a closed outline', ring.length === 7 && ring[0].join() === ring[6].join(), ring);
+    const again = await run('jamming', [['manifest.csv', days]], { prev: { data: jam.data } });
+    check(
+      'GPS interference: the same day is not fetched twice',
+      again.data === jam.data && again.extra.asOf === '2026-12-29',
+      again,
+    );
+    const thin = await run('jamming', [
+      ['manifest.csv', days],
+      ['h3_4.csv', csv.slice(0, 900)],
+    ]);
+    check('GPS interference: half a file is a fault', /only \d+ hexagons/.test(thin.error || ''), thin);
+    const x = { id: 'A', date: '2024-01-02', latitude: 50, longitude: 30, location: 'Kyiv', description: 'A <b>house</b>', impact: ['Residential', 'Undefined'], weapon_system: ['Unknown'], sources: ['https://a.example/1', 'javascript:1'], graphic: true }, // prettier-ignore
+      hurt = await run('harm', [
+        ['timemap/api.json', [x, { ...x, id: 'B', date: '2025-01-02', graphic: false }, { ...x, latitude: null }]],
+      ]);
+    same('harm to civilians: newest first, only secure links, nothing without a place', hurt.data, [
+      ['B', '2025-01-02', 50, 30, 'Kyiv', 'A house', 'Residential', '', ['https://a.example/1'], 0],
+      ['A', '2024-01-02', 50, 30, 'Kyiv', 'A house', 'Residential', '', ['https://a.example/1'], 1],
+    ]);
+  }
+
   const bot = { ip_address: '192.0.2.1', port: 1, first_seen: '2026-01-02 10:00:00', last_online: '2026-03-04' },
     c2 = await run('c2', [['feodotracker', [bot]]]),
     none = await run('c2', [['feodotracker', []]], { prev: { data: Array(20).fill([]) } });

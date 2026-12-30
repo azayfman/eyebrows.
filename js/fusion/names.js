@@ -235,41 +235,50 @@ const STOP = new Set([
   green orange alert earthquake flood drought cyclone storm wildfire magnitude`.split(/\s+/),
 ]);
 const WORD = /[\p{L}][\p{L}\p{N}'-]*/gu;
+// written like a normal sentence: most of the longer words after the first are in small letters
+const normal = s => {
+  const w = (s.match(WORD) || []).slice(1).filter(x => x.length > 3);
+  return w.length > 2 && w.filter(x => x[0] === x[0].toLowerCase()).length >= w.length * 0.5;
+};
+/** Whether the word at i begins a sentence, a quotation or the like, where every word gets a capital. */
+export function opens(s, i) {
+  for (; i && `'"“`.includes(s[i - 1]); i--) if (s[i - 1] !== "'") return true;
+  while (i && /\s/.test(s[i - 1])) i--;
+  return !i || '.:!?"“”([–—|'.includes(s[i - 1]) || (s[i - 1] === '-' && i > 1 && /\s/.test(s[i - 2]));
+}
+const read = new WeakMap(); // item -> its words. The Fusion Center asks again whenever a source answers.
+/** The words of an item: { small: those in small letters, big: those with a capital, inner: those of them inside a normal sentence }. */
+function wordsOf(x, countries) {
+  if (read.has(x)) return read.get(x);
+  const o = { small: new Set(), big: new Set(), inner: new Set() };
+  for (const t of [x.title, x.kind === 'News' ? x.text : '']) {
+    const s = countries.without(t || ''),
+      plain = normal(s);
+    for (const m of s.matchAll(WORD)) {
+      const w = m[0].replace(/'s?$/, '').replace(/^'|-$/g, '');
+      if (!w) continue;
+      const k = fold(w);
+      if (w === w.toLowerCase()) o.small.add(k);
+      if (w[0] === w[0].toLowerCase()) continue;
+      if (plain && !opens(s, m.index)) o.inner.add(k);
+      if ((w.length > 3 || (w.length === 3 && w === w.toUpperCase())) && !STOP.has(k)) o.big.add(k);
+    }
+  }
+  read.set(x, o);
+  return o;
+}
 /**
  * The proper names of each item, for finding stories that belong together. A word counts as a name when it is written with a
  * capital in the middle of a normal sentence and never in small letters anywhere in the collection. That way "Station" or
  * "Center" are not taken for names just because a headline Writes Every Word Like This.
  */
 export function properNames(items, countries) {
-  const small = new Set(),
-    names = new Set(),
-    // written like a normal sentence: most of the longer words after the first are in small letters
-    normal = s => {
-      const w = (s.match(WORD) || []).slice(1).filter(x => x.length > 3);
-      return w.length > 2 && w.filter(x => x[0] === x[0].toLowerCase()).length >= w.length * 0.5;
-    },
-    clean = w => w.replace(/'s?$/, '').replace(/^'|-$/g, ''),
-    each = (s, f) => {
-      for (const m of s.matchAll(WORD)) f(clean(m[0]), !/(^|[.:!?"“”([–—|]|\s-)\s*['"“]*$/.test(s.slice(0, m.index)));
-    },
-    texts = items.map(x => [countries.without(x.title), countries.without(x.kind === 'News' ? x.text || '' : '')]);
-  for (const s of texts.flat())
-    each(s, w => {
-      if (w && w === w.toLowerCase()) small.add(fold(w));
-    });
-  for (const s of texts.flat())
-    if (normal(s))
-      each(s, (w, inside) => {
-        if (inside && w[0] !== w[0]?.toLowerCase()) names.add(fold(w));
-      });
-  return texts.map(t => {
-    const out = new Set();
-    for (const s of t)
-      each(s, w => {
-        const k = fold(w);
-        if (!w || w[0] === w[0].toLowerCase() || STOP.has(k) || small.has(k) || !names.has(k)) return;
-        if (w.length > 3 || (w.length === 3 && w === w.toUpperCase())) out.add(k);
-      });
-    return out;
-  });
+  const all = items.map(x => wordsOf(x, countries)),
+    small = new Set(),
+    names = new Set();
+  for (const o of all) {
+    for (const k of o.small) small.add(k);
+    for (const k of o.inner) names.add(k);
+  }
+  return all.map(o => new Set([...o.big].filter(k => names.has(k) && !small.has(k))));
 }

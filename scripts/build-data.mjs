@@ -39,6 +39,7 @@ import {
 import { CALLS, callRows } from './calls.mjs';
 import { toolbox } from './toolbox.mjs';
 import { ROADS, VIEWS, roadCameras, viewCameras } from './cameras.mjs';
+import { harm, jamming } from './conflict.mjs';
 import { KINDS, eventRows } from './events.mjs';
 import { delays, noFly } from './faa.mjs';
 import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
@@ -987,6 +988,22 @@ export const jobs = {
     url: 'https://nasstatus.faa.gov/',
     min: 0, // a day without delays is a true answer
     run: async ({ prev, out }) => delays({ prev, airports: await copyOf('airports', out) }),
+  },
+  jamming: {
+    group: 'fast',
+    every: 6 * HOUR, // one file a day, but nobody says at which minute
+    source: 'GPSJam',
+    url: 'https://gpsjam.org/',
+    min: 50,
+    run: jamming,
+  },
+  harm: {
+    group: 'daily',
+    every: 7 * DAY,
+    source: 'Bellingcat',
+    url: 'https://ukraine.bellingcat.com/',
+    min: 1500,
+    run: harm,
   },
   gdelt: {
     group: 'fast',

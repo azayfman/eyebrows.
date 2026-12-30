@@ -424,24 +424,28 @@ export function ago(t) {
             ? f(Math.round(a / 2629800) + ' months')
             : f(Math.round(a / 31557600) + ' years');
 }
+/* Making a formatter takes far longer than using it, and lists show hundreds of dates. So each kind is made once. */
+const DAY = { day: 'numeric', month: 'short', year: 'numeric' },
+  TIME = { ...DAY, hour: '2-digit', minute: '2-digit' },
+  clocks = new Map();
+function clock(o) {
+  const k = JSON.stringify(o);
+  return clocks.get(k) || clocks.set(k, new Intl.DateTimeFormat('en-GB', o)).get(k);
+}
 export const day = t => {
   const d = toDate(t);
-  return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return isNaN(d) ? '' : clock(DAY).format(d);
 };
 /** Date and time on the viewer's own clock. zone: true adds which clock that is ("GMT-5"); a zone name shows another place's clock. */
 export const when = (t, zone) => {
   const d = toDate(t);
   if (isNaN(d)) return '';
   if (typeof t === 'string' && DATE_ONLY.test(t.trim())) return day(t);
-  return d.toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+  return clock({
+    ...TIME,
     ...(zone && { timeZoneName: 'short' }),
     ...(typeof zone === 'string' && { timeZone: zone }),
-  });
+  }).format(d);
 };
 /** Name of the viewer's own clock, for headings: "your time, GMT-5". */
 export const zoneName = (t = Date.now()) =>
@@ -462,8 +466,12 @@ export function whileShown(el, ms, f) {
   };
 }
 /** Lower case without accents, for comparing names. */
-export const fold = s =>
-  String(s ?? '')
+export const fold = s => {
+  s = String(s ?? '');
+  // nearly all words are plain letters, which need none of the rest
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x00-\x7f]*$/.test(s)) return s.toLowerCase().trim();
+  return s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -474,6 +482,7 @@ export const fold = s =>
     .replace(/æ/g, 'ae')
     .replace(/ı/g, 'i')
     .trim();
+};
 export const debounce = (f, ms) => {
   let t;
   return (...a) => {

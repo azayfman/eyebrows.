@@ -906,6 +906,13 @@ export const viewCam = (by, r) => ({
 const G = (id, name, layers) => ({ id, name, layers });
 const crime = () => import('../crime/layer.js'); // only fetched when somebody opens that section
 const usa = () => import('./usa.js');
+const conflict = () => import('./conflict.js');
+/** "Drought in A, B, C, D, E" as "Drought in A, B and 3 more countries": the full list stands in the panel. */
+export const fewPlaces = t => {
+  const [, what, list] = /^(.+? in )(.+)$/.exec(t) || [],
+    l = (list || '').split(/,\s*/).filter(Boolean);
+  return l.length > 3 ? `${what}${l[0]}, ${l[1]} and ${l.length - 2} more countries` : t;
+};
 export const GROUPS = [
   G('cams', 'Type of camera', [
     {
@@ -2075,7 +2082,7 @@ export const GROUPS = [
                 bare = /^Magnitude 0\b/.test(p.severitydata?.severitytext || ''); // GDACS writes this for floods
               return {
                 id: p.eventtype + p.eventid,
-                title: (p.name || p.eventname || T[p.eventtype]).replace(/, ,/g, ',').replace(/\s+/g, ' '),
+                title: fewPlaces((p.name || p.eventname || T[p.eventtype]).replace(/, ,/g, ',').replace(/\s+/g, ' ')),
                 sub: `${p.alertlevel} alert, updated ${ago(at)}`,
                 kind: T[p.eventtype] || 'Disaster',
                 level: p.alertlevel,
@@ -2184,6 +2191,39 @@ export const GROUPS = [
         ['#b7bfcc', 'Others'],
       ],
       load: async () => (await usa()).militarySites(),
+    },
+    {
+      id: 'front',
+      name: 'Front line in Ukraine',
+      color: '#ff5c50',
+      note: 'As DeepState, a Ukrainian group of analysts, draws it. Places outside Ukraine that they mark too are left out',
+      key: [
+        ['#ff5c50', 'Occupied since February 2022'],
+        ['#c06bff', 'Occupied before that'],
+        ['#c9c2b8', 'Contested or not known'],
+        ['#4fd18b', 'Taken back by Ukraine'],
+      ],
+      every: 18e5,
+      load: async () => (await conflict()).frontLine(),
+    },
+    {
+      id: 'gps',
+      name: 'GPS interference',
+      color: '#e62e6b',
+      note: 'Where aircraft reported poor satellite navigation on the last full day, from GPSJam',
+      key: [
+        ['#ff4f6d', 'More than 10% of aircraft'],
+        ['#ffd54d', '2 to 10%'],
+      ],
+      load: async () => (await conflict()).jamming(),
+    },
+    {
+      id: 'harm',
+      heavy: true,
+      name: 'Harm to civilians in Ukraine',
+      color: '#ffa3b1',
+      note: 'Incidents since February 2022 that Bellingcat has collected from posts and news',
+      load: async () => (await conflict()).civilianHarm(),
     },
     {
       id: 'gdelt',

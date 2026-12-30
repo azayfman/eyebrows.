@@ -80,6 +80,7 @@ const FILES = [
   'js/inv/wallets.js',
   'js/map/area.js',
   'js/map/boards.js',
+  'js/map/conflict.js',
   'js/map/draw.js',
   'js/map/feed.js',
   'js/map/fresh.js',

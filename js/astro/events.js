@@ -7,11 +7,7 @@ const EARTH = 6378.137 / AU,
   wrap = x => (((x % 360) + 540) % 360) - 180,
   len = v => Math.hypot(...v),
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  minus = (a, b) => a.map((x, i) => x - b[i]),
-  lon = (id, d) => {
-    const v = fromEarth(id, d);
-    return Math.atan2(v[1], v[0]) / RAD;
-  };
+  minus = (a, b) => a.map((x, i) => x - b[i]);
 /** The moment in [a, b] where f is smallest. */
 function lowest(f, a, b) {
   const g = (Math.sqrt(5) - 1) / 2;
@@ -201,7 +197,17 @@ const SOLAR = {
   LUNAR = { total: 'Total eclipse of the Moon', partial: 'Partial eclipse of the Moon', faint: 'Faint eclipse of the Moon' };
 /** Everything between two moments (milliseconds): { t, title, id, kind, note, ecl }. kind: moon, planets, eclipses, seasons, meteors. */
 export function events(t0, t1) {
-  const out = [],
+  // the kinds of event below look at the same planets on the same days, so each position is worked out once
+  const kept = {},
+    from = (id, d) => {
+      const l = (kept[id] ||= new Map());
+      return l.get(d) || l.set(d, fromEarth(id, d)).get(d);
+    },
+    lon = (id, d) => {
+      const v = from(id, d);
+      return Math.atan2(v[1], v[0]) / RAD;
+    },
+    out = [],
     d0 = days(t0),
     d1 = days(t1),
     put = (d, kind, title, id, more) => d >= d0 && d <= d1 && out.push({ t: time(d), kind, title, id, ...more });
@@ -248,7 +254,7 @@ export function events(t0, t1) {
     ['December solstice', 270],
   ])
     cross(
-      d => wrap(lonOfDate(fromEarth('sun', d), d) - a),
+      d => wrap(lonOfDate(from('sun', d), d) - a),
       5,
       d =>
         put(d, 'seasons', n, 'sun', { note: a % 180 ? 'The longest or shortest day' : 'Day and night are about equally long' }),
@@ -260,7 +266,7 @@ export function events(t0, t1) {
       d => put(d, 'planets', byId(p).n + ' at its best', p, { note: 'Opposite the Sun: up all night and at its brightest' }),
     );
   for (const p of ['mercury', 'venus']) {
-    const f = d => -angle(fromEarth(p, d), fromEarth('sun', d));
+    const f = d => -angle(from(p, d), from('sun', d));
     dips(f, 2, d => {
       const eve = wrap(lon(p, d) - lon('sun', d)) > 0;
       put(d, 'planets', `${byId(p).n} furthest from the Sun in the ${eve ? 'evening' : 'morning'} sky`, p, {
@@ -271,10 +277,10 @@ export function events(t0, t1) {
   const seen = ['mercury', 'venus', 'mars', 'jupiter', 'saturn'];
   seen.forEach((a, i) =>
     seen.slice(i + 1).forEach(b => {
-      const f = d => angle(fromEarth(a, d), fromEarth(b, d));
+      const f = d => angle(from(a, d), from(b, d));
       dips(f, 2, d => {
         const near = f(d),
-          sun = angle(fromEarth(a, d), fromEarth('sun', d));
+          sun = angle(from(a, d), from('sun', d));
         if (near > 2 || sun < 12) return; // too far apart to be striking, or lost in the glare
         put(d, 'planets', `${byId(a).n} and ${byId(b).n} close together`, b, {
           note: `${near < 0.95 ? near.toFixed(1) : near.toFixed(0)}° apart, ${sun.toFixed(0)}° from the Sun`,
@@ -287,7 +293,7 @@ export function events(t0, t1) {
       d => wrap(lon('sun', d) - l),
       5,
       d => {
-        const m = (1 - Math.cos(angle(fromEarth('sun', d), moonVec(d)) * RAD)) / 2;
+        const m = (1 - Math.cos(angle(from('sun', d), moonVec(d)) * RAD)) / 2;
         put(d, 'meteors', n + ' meteors at their peak', null, {
           note: `Up to ${rate} an hour under a dark sky, best ${best}. The Moon is ${(m * 100).toFixed(0)}% lit.`,
         });

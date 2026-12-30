@@ -393,5 +393,27 @@
   "count": 42,
   "ok": true,
   "bytes": 50123
+ },
+ "harm": {
+  "updated": "2026-12-30T23:36:22.509Z",
+  "source": "Bellingcat",
+  "url": "https://ukraine.bellingcat.com/",
+  "group": "daily",
+  "every": 168,
+  "count": 2515,
+  "ok": true,
+  "asOf": "2025-07-09",
+  "bytes": 703030
+ },
+ "jamming": {
+  "updated": "2026-12-30T23:36:23.328Z",
+  "source": "GPSJam",
+  "url": "https://gpsjam.org/",
+  "group": "fast",
+  "every": 6,
+  "count": 831,
+  "ok": true,
+  "asOf": "2026-12-29",
+  "bytes": 88174
  }
 }

@@ -569,6 +569,36 @@ def('rank', ['domain'], 'Website', 'How popular the site is', 'Tranco', async (n
     url: 'https://tranco-list.eu/query',
   };
 });
+/* Says whether a site is listed, and never adds the address of a phishing page: somebody might press it. */
+def('phish', ['domain', 'url'], 'Threats', 'Reported for phishing?', 'OpenPhish', async (n, t) => {
+  const host = u => {
+      try {
+        return new URL(u).hostname.toLowerCase().replace(/^www\./, '');
+      } catch {
+        return '';
+      }
+    },
+    me = host(n.kind === 'url' ? n.label : 'https://' + n.label),
+    l = (
+      await t.ask('OpenPhish', 'https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt', {
+        as: 'text',
+        ttl: 18e5,
+      })
+    )
+      .split(/\s+/)
+      .map(host)
+      .filter(Boolean);
+  if (!me) return { note: 'This address has no website name in it.' };
+  if (!l.length) throw new Error('OpenPhish sent an empty list');
+  const hits = l.filter(x => x === me || x.endsWith('.' + me));
+  return {
+    facts: { 'Reported for phishing': hits.length ? `Yes, ${plural(hits.length, 'page')} on the list now` : '' },
+    note: hits.length
+      ? 'Do not open it. On a site where anybody can put up pages, only some of them may be bad.'
+      : `Not among the ${num(l.length)} pages on the list now. It only holds the newest reports, so this does not prove that a site is safe.`,
+    url: 'https://openphish.com/',
+  };
+});
 /* Sites at one address. Behind a delivery network or a large host that says nothing, so it says how many there are. */
 const SHARED = 10,
   CROWD = 50;
@@ -1854,8 +1884,9 @@ export const RECIPES = [
     name: 'Full footprint',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'Adds subdomains, connected sites, breaches, history, popularity, who hosts it, and other sites on its server.',
-    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'rank', 'neighbours', 'mentions']],
+    about:
+      'Adds subdomains, connected sites, breaches, phishing reports, history, popularity, who hosts it, and other sites on its server.',
+    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'phish', 'rank', 'neighbours', 'mentions']],
     then: { ip: ['ipwho', 'internetdb'] },
   },
   {
@@ -1864,7 +1895,9 @@ export const RECIPES = [
     kind: 'domain',
     ask: 'Website, such as example.org',
     about: 'Also looks up each subdomain, address and network. Takes a few minutes.',
-    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'rank', 'neighbours', 'mentions', 'ransom']],
+    steps: [
+      ['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'phish', 'rank', 'neighbours', 'mentions', 'ransom'],
+    ],
     then: { ip: ['ipwho', 'internetdb', 'iprdap', 'ptr'], domain: ['dns'], asn: ['asn'] },
     deep: true,
   },

@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['vendor/', 'data/', 'node_modules/', '.claude/'] },
+  { ignores: ['vendor/', 'scripts/vendor/', 'data/', 'node_modules/', '.claude/'] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.browser } },

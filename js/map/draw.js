@@ -67,28 +67,36 @@ export function drawer(map) {
     return point([mid(0), mid(1)], properties);
   };
   function areas(sid, d) {
-    put(sid, d.dots ? collect([...d.fc.features, ...d.fc.features.map(middle)]) : d.fc, () => {
-      const color = ['get', 'color'];
-      map.addLayer(
-        { id: sid + '-f', type: 'fill', source: sid, paint: { 'fill-color': color, 'fill-opacity': 0.42 } },
-        'slot-line',
-      );
-      map.addLayer({ id: sid + '-l', type: 'line', source: sid, paint: { 'line-color': color, 'line-width': 1.2 } }, 'slot-line');
-      if (d.dots)
-        map.addLayer({
-          id: sid + '-p',
-          type: 'circle',
-          source: sid,
-          maxzoom: 9,
-          filter: ['==', ['geometry-type'], 'Point'],
-          paint: {
-            'circle-color': color,
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.6, 3, 3.8, 9, 5],
-            'circle-stroke-color': '#0b0f1a',
-            'circle-stroke-width': 1.3,
-          },
-        });
-    });
+    put(
+      sid,
+      d.dots ? collect([...d.fc.features, ...d.fc.features.map(middle)]) : d.fc,
+      () => {
+        const color = ['get', 'color'];
+        map.addLayer(
+          { id: sid + '-f', type: 'fill', source: sid, paint: { 'fill-color': color, 'fill-opacity': 0.42 } },
+          'slot-line',
+        );
+        map.addLayer(
+          { id: sid + '-l', type: 'line', source: sid, paint: { 'line-color': color, 'line-width': 1.2 } },
+          'slot-line',
+        );
+        if (d.dots)
+          map.addLayer({
+            id: sid + '-p',
+            type: 'circle',
+            source: sid,
+            maxzoom: 9,
+            filter: ['==', ['geometry-type'], 'Point'],
+            paint: {
+              'circle-color': color,
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.6, 3, 3.8, 9, 5],
+              'circle-stroke-color': '#0b0f1a',
+              'circle-stroke-width': 1.3,
+            },
+          });
+      },
+      d.attribution && { attribution: d.attribution },
+    );
   }
   function lines(sid, d, color) {
     put(sid, d.fc, () => {

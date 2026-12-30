@@ -70,6 +70,25 @@ const typical = l => {
  * Items of different sources that belong together, newest three days. A country is enough for a country group. A shared name only
  * counts when the two items also share another name or a country, because one common name alone says little.
  */
+/** "Putin, Vladimir" -> "Vladimir Putin", when the words stand side by side in at least half of the items that have both. */
+function wholeNames(g) {
+  const texts = g.items.map(x => fold(`${x.title} ${x.text || ''}`)),
+    l = g.name.split(', ');
+  for (let again = true; again;) {
+    again = false;
+    for (const a of l)
+      for (const b of l) {
+        const [x, y] = [fold(a), fold(b)],
+          both = texts.filter(t => t.includes(x) && t.includes(y));
+        if (a === b || !both.length || both.filter(t => t.includes(`${x} ${y}`)).length * 2 < both.length) continue;
+        l[l.indexOf(a)] = `${a} ${b}`;
+        l.splice(l.indexOf(b), 1);
+        again = true;
+        break;
+      }
+  }
+  g.name = l.join(', ');
+}
 export function groups(items, hours = 72) {
   const now = Date.now(),
     l = items.filter(x => x.at <= now && now - x.at < hours * 36e5),
@@ -110,6 +129,7 @@ export function groups(items, hours = 72) {
     if (!same) kept.push(g);
     else if (same.name.split(', ').length < 3) same.name += ', ' + g.name;
   }
+  kept.filter(g => g.kind === 'w').forEach(wholeNames);
   return kept;
 }
 

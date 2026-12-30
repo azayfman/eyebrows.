@@ -264,16 +264,19 @@ function results(title) {
           { class: 'note' },
           unanswered >= asked
             ? 'No source answered, so nothing was checked. Try again later.'
-            : unanswered
-              ? 'Nothing found in the sources that answered.'
-              : 'Nothing found.',
+            : unanswered + halved >= asked
+              ? 'Nothing found, but no source answered in full. Try again later.'
+              : unanswered + halved
+                ? 'Nothing found in the sources that answered.'
+                : 'Nothing found.',
         ),
     );
   };
   let notes = [],
     busy = 0,
     asked = 0, // sources asked
-    unanswered = 0, // and those of them that failed as a whole
+    unanswered = 0, // those of them that failed as a whole
+    halved = 0, // and those that gave nothing while some of their sites were silent
     stop = null; // ends the search before, so that its answers cannot land here
   return {
     el,
@@ -293,7 +296,7 @@ function results(title) {
       rows = [];
       notes = [];
       busy = asked = ids.length;
-      unanswered = 0;
+      unanswered = halved = 0;
       draw();
       await Promise.all(
         ids.map(async id => {
@@ -310,7 +313,10 @@ function results(title) {
                 rows.push({ i: { kind: k, label: l, rel, c: c || 1 }, src: i.by || L.src });
             }
             if (r.note) notes.push([`${L.name}: ${r.note}`]);
-            if (r.failed?.length) notes.push([`${L.name}: ${silent(r.failed)}`, 1]);
+            if (r.failed?.length) {
+              notes.push([`${L.name}: ${silent(r.failed)}`, 1]);
+              if (!r.items?.length) halved++;
+            }
           } catch (e) {
             if (!mine()) return;
             unanswered++;

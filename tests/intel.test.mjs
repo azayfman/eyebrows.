@@ -156,6 +156,13 @@ const srv = await serve(async p => {
     (await sees(out, /No source answered, so nothing was checked/)) && !/Nothing found/.test(await out.innerText()),
     await text(out),
   );
+  await mode(p, Object.fromEntries(ids.map((x, i) => [x, i ? 'bad' : 'part'])));
+  await find('Acme');
+  check(
+    'only silent and half-silent sources are not a clean "nothing found"',
+    await sees(out, /Nothing found, but no source answered in full/),
+    await text(out),
+  );
   await mode(p, { wdorg: 'part', gleif: 'bad' });
   await find('Acme');
   check(

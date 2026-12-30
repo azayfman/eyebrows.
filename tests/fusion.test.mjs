@@ -72,6 +72,15 @@ check(
   rod?.items.length === 2,
   g.map(x => x.name + x.items.length),
 );
+{
+  const l = named([
+      item('news', 'The meeting ends as Antonio Guterres of the council asks for calm in Cuba', { src: 'A' }),
+      item('news', 'In Cuba the visit of Antonio Guterres brings some hope to people there', { src: 'B' }),
+      item('news', 'Many people in Cuba wait while Antonio Guterres talks about the harbour', { src: 'C' }),
+    ]),
+    names = groups(l).map(x => x.name);
+  check('first and last name are one name', names.includes('Antonio Guterres') && !names.some(x => /, /.test(x)), names);
+}
 check('a country in several sources is a link', g.find(x => x.name === 'Cuba')?.items.length === 3);
 
 /* what is said when a source failed */

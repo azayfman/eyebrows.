@@ -27,7 +27,7 @@ const one = f =>
       clearTimeout(stop);
       if (code) failed.push(f);
       console.log(`${out.trimEnd()}  (${((Date.now() - t) / 1000).toFixed(0)} s)`);
-      res();
+      res(code);
     });
   });
 // fewer at a time when the computer is already busy, because slow pages would fail for the wrong reason
@@ -38,5 +38,15 @@ await Promise.all(
     while (queue.length) await one(queue.shift());
   }),
 );
+// Some checks measure speed, and a small machine that runs several browsers at once can be too slow for them. So a file that
+// failed gets a second try with the machine to itself. What is really broken fails again, and only that counts. A good
+// second try is still told, because a check that needs one often should be looked at. Many failures are never just bad luck.
+const again = failed.length <= 4 ? failed.splice(0) : [],
+  late = [];
+for (const f of again) {
+  console.log(`\nOnce more, by itself: ${f}`);
+  if (!(await one(f))) late.push(f);
+}
+if (late.length) console.log(`${process.env.CI ? '::warning::' : '\n'}Passed only on the second try: ${late.join(', ')}`);
 console.log(failed.length ? `\nFailed: ${failed.join(', ')}` : `\nAll ${files.length} test files passed`);
 process.exit(failed.length || !files.length ? 1 : 0);

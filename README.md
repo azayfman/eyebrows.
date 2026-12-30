@@ -69,7 +69,7 @@ BROWSER=webkit npm test        # Safari's engine (also: firefox)
 npm run lint                   # layout and common mistakes
 ```
 
-`tests/` holds one file per area. A failed check stops publishing.
+`tests/` holds one file per area. A file that fails is run once more by itself, because some checks measure speed and GitHub's machines are small. If it fails again, publishing stops, and GitHub sends the owner a mail.
 
 ## Data credits
 

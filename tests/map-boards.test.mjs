@@ -344,10 +344,27 @@ const jobs = [
         {},
         { viewport: { width: 1000, height: 700 } },
       ),
-      names = () => board.locator('.tile .t').allInnerTexts();
-    await board.getByRole('tab', { name: 'Watch cameras' }).click();
-    await until(p, () => document.querySelectorAll('.wall .tile').length);
-    const mixed = await names();
+      names = () => board.locator('.tile .t').allInnerTexts(),
+      /* The mix puts places in daylight first, so these checks say what time it is, in UTC on a day in June */
+      mixAt = async (...time) => {
+        await p.evaluate(t => {
+          window.realNow ||= Date.now;
+          Date.now = () => Date.UTC(2026, 5, 21, ...t);
+        }, time);
+        await board.getByRole('tab', { name: 'Plan a route' }).click();
+        await board.getByRole('tab', { name: 'Watch cameras' }).click();
+        await until(p, () => document.querySelectorAll('.wall .tile').length);
+        await p.evaluate(() => (Date.now = window.realNow));
+        return names();
+      };
+    // the sun is up at the corners and the bridge, and not yet at the two parks further west
+    const dawn = await mixAt(11, 45);
+    check(
+      'cameras: places in daylight come before places in the dark',
+      dawn[0] === 'Bridge' && /^Corner/.test(dawn[1]) && ['Geyser', 'Ended'].includes(dawn[2]),
+      dawn,
+    );
+    const mixed = await mixAt(19);
     check(
       'cameras: from far out there is a mix, one of each owner in turn, those with video first',
       mixed.length === 12 &&

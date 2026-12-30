@@ -48,11 +48,16 @@ await Promise.all([
     for (const h of ['#/map/constructor', '#/nothing', '#/map/xyz']) {
       const { p, errs } = await open(c, base, h);
       await p.waitForSelector('.mapview', { timeout: 20000 });
-      await p.waitForFunction(() => window.said.includes('no screen'), null, { timeout: 20000 }).catch(() => {});
-      check(
-        `${h} shows the map and says so`,
-        (await p.title()) === 'World · Highbrow' && (await p.evaluate(() => window.said)).includes('no screen at that address'),
-      );
+      const slow = await p
+          .waitForFunction(() => window.said.includes('no screen'), null, { timeout: 20000 })
+          .then(() => '', String),
+        title = await p.title(),
+        said = await p.evaluate(() => window.said);
+      check(`${h} shows the map and says so`, title === 'World · Highbrow' && said.includes('no screen at that address'), {
+        title,
+        said,
+        slow,
+      });
       check(`${h} without errors`, !errs.length, errs.join(' | '));
       await p.close();
     }

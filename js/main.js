@@ -364,15 +364,14 @@ async function build(area) {
 const AREAS = ['map', 'astro', 'investigate', 'fusion'],
   NAMES = { astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
 let was;
-async function go() {
+/** Shows the screen of the current address. say: a message for when that screen is there. */
+async function go(say) {
   const parts = (location.hash || '#/map/world').split('/'),
     [, area = 'map', sub = ''] = parts;
   let a = area;
   if (!AREAS.includes(a) || (a === 'map' && sub && !Object.hasOwn(MODULES, sub))) {
     history.replaceState(null, '', '#/map/world');
-    await go();
-    // said once the map is there, or a slow phone would show it only while loading
-    return toast('There is no screen at that address. This is the world map.');
+    return go('There is no screen at that address. This is the world map.');
   }
   const mod = a === 'map' ? sub || 'world' : '',
     token = (cur = Symbol());
@@ -395,6 +394,8 @@ async function go() {
     const v = await (views[a] ||= build(a));
     if (cur !== token) return;
     if (v.el.parentNode !== view) view.replaceChildren(v.el);
+    // not before, or a slow phone would show it only while loading; nor after open(), which waits for the map's layers
+    if (say) toast(say);
     window.highbrowStarted = true;
     // after moving to another part, the keyboard and screen readers continue there
     if (was && was !== a && !document.querySelector('dialog[open]')) view.focus({ preventScroll: true });
@@ -421,12 +422,12 @@ async function go() {
               ? 'A part of it did not arrive. Check the connection and try again.'
               : 'Something went wrong inside the app: ' + e.message,
         ),
-        btn('Try again', go),
+        btn('Try again', () => go()),
       ),
     );
   }
 }
-addEventListener('hashchange', go);
+addEventListener('hashchange', () => go());
 go();
 
 /* works offline, and says when a newer version is ready */

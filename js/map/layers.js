@@ -1,8 +1,23 @@
 // The layer catalogue. Each layer says where its data comes from and how to describe one item.
-import { get, snap, hasRelay } from '../core/net.js';
-import { byCode, countries, km } from '../core/geo.js';
-import { num, big, usd, ago, when, day, regionName } from '../core/dom.js';
+//
+// A layer: { id, name, color, note, load?, view?, every?, key?, needs? }
+//   load()                      data for the whole world
+//   view: { from, load(bounds, zoom, { signal }) }   data for the part in view, from that zoom on
+//   every                       milliseconds between refreshes while it is on screen
+//   key                         [[colour, meaning], ...] when points differ in colour
+//   heavy                       true when it needs a file of more than half a megabyte: those start after the others
+//   needs()                     a sentence when something must be set up first, otherwise ''
+// What load gives back: { type: 'points' | 'lines' | 'areas' | 'raster', n, get(i), id?(i), mode, updated, ... } and, when they apply,
+//   asOf   date the content is really from      note   what a reader should know about its limits
+//   left   how many items have no position      part   what did not load, so that a gap never looks like "nothing here"
+//   cut    true when the source had more than it sent      text   shown in place of a count
+//   moves  true when things move: the selected one is followed by its id      whole  true when a view load holds the whole world
+//   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
+import { get, snap, manifest, hasRelay } from '../core/net.js';
+import { byCode, km, compass } from '../core/geo.js';
+import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
 import { get as pref } from '../core/store.js';
+import { maker, countriesIn } from './names.js';
 
 /* A point set: positions in typed arrays, descriptions made only when asked for. */
 export function points(rows, la, lo, describe, meta = {}) {
@@ -14,71 +29,143 @@ export function points(rows, la, lo, describe, meta = {}) {
     lat[i] = la(r);
     lon[i] = lo(r);
   });
-  return { type: 'points', n, lat, lon, rows: ok, get: i => describe(ok[i]), ...meta };
+  return { type: 'points', n, lat, lon, rows: ok, left: rows.length - n, get: i => describe(ok[i]), ...meta };
 }
-const fromSnap = s => ({ mode: 'copy', updated: s.updated, source: s.source, url: s.url });
+const fromSnap = s => ({
+  mode: 'copy',
+  updated: s.updated,
+  source: s.source,
+  url: s.url,
+  asOf: s.asOf,
+  note: s.note,
+  part: s.late?.length ? `Older copy used for ${s.late.join(', ')}` : '',
+});
 const live = (source, url) => ({ mode: 'live', updated: Date.now(), source, url });
+const more = (n, shown) => (n > shown ? `\nand ${num(n - shown)} more` : '');
 const F = (f, props) => ({ type: 'Feature', geometry: f, properties: props });
-const geom = c => ({ type: c.t, coordinates: c.g });
 
 /* ---- OpenStreetMap through Overpass, for the area in view ---- */
-const OVER = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-];
+const OVER = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let ov = 0;
-export async function overpass(q) {
+/** Asks OpenStreetMap. Gives an array of elements; its `server` is the host that answered, `partial` is true when it ran out of time. */
+export async function overpass(q, { signal } = {}) {
   let last;
   for (let i = 0; i < OVER.length; i++) {
-    const h = OVER[(ov + i) % OVER.length];
+    const at = (ov + i) % OVER.length;
     try {
-      const j = await get(h, {
-        method: 'POST',
-        body: new URLSearchParams({ data: q }),
-        src: 'Overpass (OpenStreetMap)',
-        ttl: 3e5,
-        timeout: 22000,
-      });
-      if (j.remark && !j.elements.length) throw new Error('OpenStreetMap is busy');
-      ov = (ov + i) % OVER.length;
-      return j.elements;
+      const j = await get(OVER[at], {
+          method: 'POST',
+          body: new URLSearchParams({ data: q }),
+          src: 'Overpass (OpenStreetMap)',
+          ttl: 3e5,
+          timeout: 22000,
+          signal,
+        }),
+        partial = /runtime error/i.test(j.remark || '');
+      if (partial && !j.elements.length) throw new Error('OpenStreetMap is busy, try again in a minute');
+      ov = at;
+      return Object.assign(j.elements, { server: new URL(OVER[at]).hostname, partial });
     } catch (e) {
+      if (e.name === 'AbortError') throw e;
       last = e;
     }
   }
   throw last;
 }
 export const osmLink = e => `https://www.openstreetmap.org/${e.type}/${e.id}`;
-const box = b => [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => x.toFixed(4)).join(',');
-function osmCam(e) {
+/* A little wider than the screen, so that small moves need no new question. */
+const box = b => {
+  const h = (b.getNorth() - b.getSouth()) * 0.15,
+    w = (b.getEast() - b.getWest()) * 0.15;
+  return [
+    Math.max(-90, b.getSouth() - h),
+    Math.max(-180, b.getWest() - w),
+    Math.min(90, b.getNorth() + h),
+    Math.min(180, b.getEast() + w),
+  ];
+};
+const ql = b => b.map(x => x.toFixed(4)).join(',');
+/* OpenStreetMap puts one of these words in front of a tag when the thing is not standing there. */
+const LIFE = {
+  planned: 'Planned',
+  proposed: 'Planned',
+  construction: 'Being built',
+  disused: 'Switched off',
+  abandoned: 'Switched off',
+  removed: 'Removed',
+  was: 'Removed',
+  demolished: 'Removed',
+  razed: 'Removed',
+};
+const DEVICE = {
+  alpr: 'License plate reader',
+  gunshot_detector: 'Gunshot microphone',
+  guard: 'Guard post',
+  camera: 'Security camera',
+};
+/* What Flock sells under which name, as far as the tags tell them apart. */
+const FLOCK = {
+  alpr: 'Flock plate reader',
+  gunshot_detector: 'Flock gunshot microphone (Raven)',
+  camera: 'Flock video camera',
+};
+export function osmCam(e) {
   const t = e.tags || {},
-    type = t['surveillance:type'] || 'camera',
-    plate = /ALPR/i.test(type);
+    life = Object.keys(LIFE).find(k => t[k + ':man_made'] === 'surveillance') || '',
+    v = k => t[k] ?? (life ? t[`${life}:${k}`] : undefined),
+    type = (v('surveillance:type') || 'camera').toLowerCase(),
+    made = maker(v('manufacturer') || v('brand')),
+    dir = v('direction') ?? v('camera:direction'),
+    what =
+      (made === 'Flock Safety' &&
+        (/dock|drone/i.test(`${v('model')} ${v('name')} ${type}`) ? 'Flock drone dock' : FLOCK[type])) ||
+      DEVICE[type] ||
+      'Surveillance device';
   return {
-    title: plate
-      ? 'License plate reader'
-      : type === 'gunshot_detector'
-        ? 'Gunshot microphone'
-        : type === 'guard'
-          ? 'Guard post'
-          : 'Security camera',
-    made: t.manufacturer || t.brand,
-    run: t.operator,
-    kind: t['camera:type'] || type,
-    dir: parseFloat(t.direction ?? t['camera:direction']),
+    id: `${e.type}/${e.id}`,
+    title: life ? `${what} (${LIFE[life].toLowerCase()})` : what,
+    sub: [made, v('model')].filter(Boolean).join(' ') || 'Maker not recorded',
+    made,
+    run: v('operator'),
+    kind: life ? LIFE[life] : DEVICE[type] || v('camera:type') || type,
+    dir: parseFloat(dir),
     facts: [
-      ['Made by', t.manufacturer || t.brand],
-      ['Run by', t.operator],
-      ['Kind', t['camera:type']],
-      ['Watches', t.surveillance],
-      ['Area', t['surveillance:zone']],
-      ['Mounted on', t['camera:mount']],
-      ['Direction', t.direction || t['camera:direction']],
+      ['State', life && LIFE[life]],
+      ['Made by', made],
+      ['Model', v('model')],
+      ['Run by', v('operator')],
+      ['Kind', v('camera:type')],
+      ['Watches', v('surveillance')],
+      ['Area', v('surveillance:zone')],
+      ['Mounted on', v('camera:mount')],
+      ['Direction', dir],
+      ['Reference', v('ref')],
+      ['Since', v('start_date')],
+      ['Until', v('end_date')],
+      ['Last checked', v('check_date') || v('survey:date')],
+      ['Note', v('note') || v('description')],
       ['Mapped as', `${e.type} ${e.id}`],
     ],
     links: [['See it on OpenStreetMap', osmLink(e)]],
     source: 'OpenStreetMap volunteers',
+  };
+}
+/** The devices OpenStreetMap answers with for the area in view. Asking for one more than is wanted shows whether there were more. */
+async function devices(q, max, b, signal) {
+  const e = await overpass(`[out:json][timeout:20];${q};out ${max + 1};`, { signal }),
+    use = e.slice(0, max);
+  return {
+    ...points(
+      use,
+      x => x.lat,
+      x => x.lon,
+      osmCam,
+      live('OpenStreetMap', 'https://www.openstreetmap.org/'),
+    ),
+    dirs: use.map(x => parseFloat(x.tags?.direction ?? x.tags?.['camera:direction'])),
+    box: b,
+    cut: e.length > max,
+    part: e.partial ? 'OpenStreetMap ran out of time, so some are missing. Move closer' : '',
   };
 }
 const grid = (id, title, text, zoomTo) => async () => {
@@ -97,35 +184,119 @@ const grid = (id, title, text, zoomTo) => async () => {
 };
 
 /* ---- plate readers ---- */
-const alprLayer = brand => async () => {
+const isFlock = b => maker(b) === 'Flock Safety';
+/** One reader as the boards and the map show it. d: the data part of data/alpr.json. */
+export function reader(d, r, state = '') {
+  const made = maker(d.brand[r[3]]),
+    run = d.op[r[4]],
+    x = r[6] || {},
+    faces = (Array.isArray(r[5]) && r[5].length ? r[5] : [r[2]]).filter(a => a >= 0);
+  return {
+    id: `alpr/${r[0]},${r[1]}`,
+    title: state ? `License plate reader (${state.toLowerCase()})` : 'License plate reader',
+    sub: made || 'Maker not recorded',
+    made,
+    run,
+    kind: state || 'Plate reader',
+    dir: r[2] < 0 ? NaN : r[2],
+    text: state ? '' : 'Photographs passing cars and records the plate, time and place.',
+    facts: [
+      ['State', state],
+      ['Made by', made || 'Not recorded'],
+      ['Model', x.model],
+      ['Run by', run || 'Not recorded'],
+      ['Kind of operator', x.type],
+      ['Faces', faces.length ? faces.map(a => `${a}° (${compass(a)})`).join(', ') : 'Not recorded'],
+      ['Mounted on', x.mount],
+      ['Area', x.zone],
+      ['Reference', x.ref],
+      ['Since', x.start],
+      ['Until', x.end],
+      ['Last checked', x.checked && day(x.checked)],
+      ['Marked on the map', x.noted && day(x.noted)],
+    ],
+    links: [
+      x.id
+        ? ['See it on OpenStreetMap', `https://www.openstreetmap.org/node/${x.id}`]
+        : ['See it on DeFlock', `https://deflock.me/map#map=17/${r[0]}/${r[1]}`],
+    ],
+  };
+}
+/* Every reader. The file is large (about 1.5 MB to download), so from far away the small file with counts is used when there is one. */
+async function readers(flock) {
   const s = await snap('alpr'),
-    { rows, brand: B, op: O } = s.data,
-    only = brand && B.map((b, i) => (brand.test(b) ? i : -1)).filter(i => i >= 0);
-  const use = only ? rows.filter(r => only.includes(r[3])) : rows;
+    only = flock && new Set(s.data.brand.map((b, i) => (isFlock(b) ? i : -1))),
+    use = flock ? s.data.rows.filter(r => only.has(r[3])) : s.data.rows;
   return {
     ...points(
       use,
       r => r[0],
       r => r[1],
-      r => ({
-        title: 'License plate reader',
-        sub: B[r[3]] || 'Maker not recorded',
-        made: B[r[3]],
-        run: O[r[4]],
-        kind: 'Plate reader',
-        dir: r[2] < 0 ? NaN : r[2],
-        text: 'Photographs passing cars and records the plate, time and place.',
-        facts: [
-          ['Made by', B[r[3]]],
-          ['Run by', O[r[4]] || 'Not recorded'],
-          ['Faces', r[2] >= 0 ? r[2] + '°' : 'Not recorded'],
-        ],
-        links: [['See it on DeFlock', `https://deflock.me/map#map=17/${r[0]}/${r[1]}`]],
-      }),
+      r => reader(s.data, r),
       fromSnap(s),
     ),
     dirs: use.map(r => r[2]),
+    whole: true,
   };
+}
+const alprLayer = flock => ({
+  async load() {
+    if (!(await manifest(6e5).catch(() => null))?.alprgrid?.updated) return readers(flock);
+    const s = await snap('alprgrid'),
+      k = flock ? 3 : 2,
+      rows = s.data.rows.filter(r => r[k] > 0);
+    return {
+      ...points(
+        rows,
+        r => r[0],
+        r => r[1],
+        r => ({
+          title: plural(r[k], 'plate reader'),
+          sub: 'in this square',
+          text: 'Move closer to see each reader.',
+          zoomTo: 11,
+        }),
+        fromSnap(s),
+      ),
+      weight: rows.map(r => r[k]),
+      total: rows.reduce((n, r) => n + r[k], 0),
+    };
+  },
+  view: { from: 8, load: () => readers(flock) },
+});
+/* Planned and removed readers from the copy; from close up OpenStreetMap itself, for every kind of device. */
+const GONE = '^(planned|proposed|construction|disused|abandoned|removed|was|demolished|razed):man_made$';
+const goneLayer = {
+  async load() {
+    const s = await snap('alpr'),
+      word = r => LIFE[r[6]?.tag] || r.s,
+      list = [
+        ...(s.data.planned || []).map(r => Object.assign([...r], { s: 'Planned' })),
+        ...(s.data.gone || []).map(r => Object.assign([...r], { s: 'Removed' })),
+      ];
+    return {
+      ...points(
+        list,
+        r => r[0],
+        r => r[1],
+        r => reader(s.data, r, word(r)),
+        fromSnap(s),
+      ),
+      colors: list.map(r => (r.s === 'Planned' ? '#ffe066' : '#8d99b3')),
+      note:
+        s.data.planned || s.data.gone
+          ? 'Only what volunteers have marked, so most are missing.'
+          : 'The copy on this site has no list of them yet. Move closer to ask OpenStreetMap.',
+    };
+  },
+  view: {
+    from: 9.5,
+    async load(m, z, { signal }) {
+      const b = box(m),
+        d = await devices(`node[~"${GONE}"~"^surveillance$"](${ql(b)})`, 1000, b, signal);
+      return { ...d, dirs: null, colors: d.rows.map(e => (/^(Planned|Being)/.test(osmCam(e).kind) ? '#ffe066' : '#8d99b3')) };
+    },
+  },
 };
 /* ---- police technology ---- */
 const TECH = {
@@ -146,42 +317,49 @@ const tech = k => async () => {
   const s = await snap('atlas'),
     id = s.data.tech.indexOf(TECH[k]),
     rows = s.data.rows.filter(r => r[0] === id);
-  return points(
-    rows,
-    r => r[4],
-    r => r[5],
-    r => ({
-      title: r[1],
-      sub: `${r[2]}, ${r[3]}`,
-      run: r[1],
-      made: s.data.vendor[r[6]],
-      kind: TECH[k],
-      text: r[7],
-      facts: [
-        ['Technology', TECH[k]],
-        ['Vendor', s.data.vendor[r[6]]],
-        ['Place', `${r[2]}, ${r[3]}`],
-        ['Position', 'Centre of the town, not the device'],
-      ],
-      links: [
-        ['Read the source', r[8]],
-        ['Atlas of Surveillance', 'https://atlasofsurveillance.org/'],
-      ],
-      send: ['org', r[1]],
-    }),
-    { ...fromSnap(s), all: rows.length },
-  );
+  return {
+    ...points(
+      rows,
+      r => r[4],
+      r => r[5],
+      r => ({
+        title: r[1],
+        sub: `${r[2]}, ${r[3]}`,
+        run: r[1],
+        made: maker(s.data.vendor[r[6]]),
+        kind: TECH[k],
+        text: r[7],
+        facts: [
+          ['Technology', TECH[k]],
+          ['Vendor', maker(s.data.vendor[r[6]])],
+          ['Place', `${r[2]}, ${r[3]}`],
+          ['Position', r[9] === 'county' ? 'Middle of the county, not the device' : 'Middle of the town, not the device'],
+        ],
+        links: [
+          ['Read the source', r[8]],
+          ['Atlas of Surveillance', 'https://atlasofsurveillance.org/'],
+        ],
+        send: ['org', r[1]],
+      }),
+    ),
+    ...fromSnap(s),
+  };
 };
 
 /* ---- things known only by country ---- */
+/** One point for each country, with its rows. code(row) gives codes or names. Rows without a country are counted in `left`. */
 async function byCountry(rows, code, describe, meta) {
   const m = await byCode(),
     g = new Map();
-  for (const r of rows)
-    for (const c of [code(r)].flat()) {
-      const k = m.get(String(c || '').toUpperCase()) || m.get(String(c || '').toLowerCase());
-      if (k) (g.get(k) || g.set(k, []).get(k)).push(r);
-    }
+  let placed = 0;
+  for (const r of rows) {
+    const cs = [code(r)]
+      .flat()
+      .map(c => m.get(String(c || '').toUpperCase()) || m.get(String(c || '').toLowerCase()))
+      .filter(Boolean);
+    if (cs.length) placed++;
+    for (const k of new Set(cs)) (g.get(k) || g.set(k, []).get(k)).push(r);
+  }
   const list = [...g];
   return {
     ...points(
@@ -189,13 +367,31 @@ async function byCountry(rows, code, describe, meta) {
       x => x[0].y,
       x => x[0].x,
       x => describe(x[0], x[1]),
-      meta,
     ),
+    id: i => list[i][0].a2,
     weight: list.map(x => x[1].length),
-    total: rows.length,
+    total: placed,
+    left: rows.length - placed,
+    leftWhy: 'not tied to one country',
+    ...meta,
   };
 }
-const lines = (rows, f) => rows.slice(0, 12).map(f).join('\n');
+/** Internet Outage Detection and Analysis. Its server keeps one answer for everybody, together with the permission for the site
+ * that happened to ask first, so other sites are refused. `for` is a number made from this site's address: it keeps our answers apart. */
+const own = [...location.origin].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+export const ioda = (path, o) =>
+  get(`https://api.ioda.inetintel.cc.gatech.edu/v2/${path}&for=${own}`, { src: 'IODA (Georgia Tech)', ttl: 6e5, ...o });
+/** GDELT's own words sound like facts ("Armed fighting"). A machine reading of a news story can only be a possibility. */
+const asReport = k =>
+  ({
+    'Armed fighting': 'Possible fighting',
+    'Mass violence': 'Possible mass violence',
+    Assault: 'Possible violence',
+    'Coercion or arrest': 'Possible arrests or use of force',
+  })[k] ||
+  k ||
+  'Report';
+const lines = (rows, f) => rows.slice(0, 12).map(f).join('\n') + more(rows.length, 12);
 
 /* ---- satellites ---- */
 let sat;
@@ -229,41 +425,60 @@ export async function satellites() {
             ['Tilt of orbit', q.x.o.INCLINATION.toFixed(1) + '°'],
             ['Catalogue number', q.x.o.NORAD_CAT_ID],
             ['Launch', q.x.o.OBJECT_ID],
+            ['Orbit measured', ago(utc(q.x.o.EPOCH))],
           ],
           text: 'Position worked out from the latest published orbit.',
           links: [['On N2YO', 'https://www.n2yo.com/satellite/?s=' + q.x.o.NORAD_CAT_ID]],
-          track: Array.from({ length: 96 }, (_, i) => at(q.x, new Date(+now + (i * 6e4 * (1440 / m)) / 95)))
-            .filter(Boolean)
-            .map(p => [p[0], p[1]]),
+          // worked out only for the one that is picked: it is slow for hundreds
+          track: () =>
+            Array.from({ length: 96 }, (_, i) => at(q.x, new Date(+now + (i * 6e4 * (1440 / m)) / 95)))
+              .filter(Boolean)
+              .map(p => [p[0], p[1]]),
         };
       },
     ),
-    ...live(`CelesTrak, orbits from ${ago(f.updated)}`, 'https://celestrak.org/'),
+    id: i => pos[i].x.o.NORAD_CAT_ID,
+    moves: true,
+    // worked out this moment, from orbits that are a little older
+    ...fromSnap(f),
+    mode: 'live',
+    updated: Date.now(),
+    source: `${f.source}, orbits from ${ago(f.asOf || f.updated)}`,
   };
 }
 /* ---- cell towers ---- */
 const RAD = ['GSM (2G)', 'UMTS (3G)', 'LTE (4G)', 'NR (5G)', 'CDMA', 'Other'];
+/* One file for each whole degree. The overview says where files should be, so a missing file is never taken for "no towers". */
 async function cellTiles(b) {
-  const out = [];
+  const out = [],
+    { rows } = (await snap('cells')).data,
+    name = (a, o) => a + '_' + o,
+    has = new Set(rows.map(r => name(Math.floor(r[0]), Math.floor(r[1]))));
+  let asked = 0,
+    missing = 0;
   for (let a = Math.floor(b.getSouth()); a <= Math.floor(b.getNorth()); a++)
     for (let o = Math.floor(b.getWest()); o <= Math.floor(b.getEast()); o++) {
+      const east = ((((o + 180) % 360) + 360) % 360) - 180; // the view can run past the date line
+      if (!has.has(name(a, east))) continue;
+      asked++;
       let buf;
       try {
-        buf = await get(`data/cells/${a}_${o}.bin.gz`, { as: 'buffer', ttl: 36e5, src: 'file:cells' });
+        buf = await get(`data/cells/${name(a, east)}.bin.gz`, { as: 'buffer', ttl: 36e5, src: 'file:cells' });
       } catch (e) {
-        if (e.status === 404) continue;
-        throw e;
+        if (e.status !== 404) throw e;
+        missing++;
+        continue;
       }
       const v = new DataView(
         await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
       );
       for (let i = 0; i < v.byteLength; i += 30) {
         const la = a + v.getUint16(i, true) / 65535,
-          lo = o + v.getUint16(i + 2, true) / 65535;
-        if (la < b.getSouth() || la > b.getNorth() || lo < b.getWest() || lo > b.getEast()) continue;
+          part = v.getUint16(i + 2, true) / 65535;
+        if (la < b.getSouth() || la > b.getNorth() || o + part < b.getWest() || o + part > b.getEast()) continue;
         out.push([
           la,
-          lo,
+          east + part,
           v.getUint8(i + 4),
           v.getUint16(i + 6, true),
           v.getUint16(i + 8, true),
@@ -275,15 +490,17 @@ async function cellTiles(b) {
         ]);
       }
     }
-  return out;
+  if (missing && missing === asked)
+    throw new Error('The close-up file for this area is not on this site, so only counts can be shown');
+  return { out, part: missing ? 'Part of this area has no close-up file on this site' : '' };
 }
 const NET = {
   '310-410': 'AT&T',
   '310-260': 'T-Mobile US',
   '311-480': 'Verizon',
-  '312-530': 'Sprint',
+  '312-530': 'T-Mobile US (was Sprint)',
   '313-100': 'FirstNet (AT&T)',
-  '310-120': 'Sprint',
+  '310-120': 'T-Mobile US (was Sprint)',
   '234-10': 'O2 UK',
   '234-15': 'Vodafone UK',
   '234-20': 'Three UK',
@@ -307,22 +524,333 @@ const NET = {
   '405-857': 'Jio',
 };
 
-const GIBS = (l, z, t = 'default', ext = 'jpg') => [
+const GIBS = (l, z, t, ext) => [
   `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${l}/default/${t}/GoogleMapsCompatible_Level${z}/{z}/{y}/{x}.${ext}`,
 ];
-const raster =
-  (tiles, maxzoom, attribution, opacity = 1) =>
-  async () => ({
-    type: 'raster',
-    tiles: typeof tiles === 'function' ? await tiles() : tiles,
-    maxzoom,
-    attribution,
-    opacity,
-    mode: 'live',
-    updated: Date.now(),
-    source: attribution,
-  });
-const yesterday = () => new Date(Date.now() - 30 * 36e5).toISOString().slice(0, 10);
+/** When NASA's newest picture of a layer was taken, "2026-12-29T19:10:00Z" or, for daily pictures, "2026-12-29". */
+async function newestPicture(l, z) {
+  const d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10),
+    x = await get(
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/${l}/default/GoogleMapsCompatible_Level${z}/all/${d(-4)}--${d(1)}.xml`,
+      { as: 'text', src: 'NASA GIBS', ttl: 24e4 },
+    ),
+    // "start/end/step, start/end/step": the latest end is the newest picture
+    ends = (x.match(/<Domain>([^<]*)</)?.[1] || '')
+      .split(',')
+      .map(p => p.trim().split('/'))
+      .map(p => p[1] || p[0])
+      .filter(Boolean)
+      .sort();
+  if (!ends.length) throw new Error('NASA lists no picture for the last days');
+  return ends.at(-1);
+}
+const picture =
+  (layer, maxzoom, source, { opacity = 1, ext = 'png', daily } = {}) =>
+  async () => {
+    let t = await newestPicture(layer, maxzoom);
+    // today's picture is still being put together, strip by strip
+    const full = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    if (daily && t > full) t = full;
+    return {
+      type: 'raster',
+      tiles: GIBS(layer, maxzoom, t, ext),
+      frame: t,
+      maxzoom,
+      opacity,
+      attribution: source,
+      ...live(source, 'https://worldview.earthdata.nasa.gov/'),
+      text: daily ? day(t) : when(t),
+    };
+  };
+
+/* ---- ships and aircraft ---- */
+const SHIP = t =>
+  ({
+    30: 'Fishing boat',
+    31: 'Tug',
+    32: 'Tug',
+    33: 'Dredger',
+    35: 'Military ship',
+    36: 'Sailing boat',
+    37: 'Pleasure boat',
+    50: 'Pilot boat',
+    51: 'Rescue boat',
+    52: 'Tug',
+    53: 'Port boat',
+    55: 'Police boat',
+  })[t] ||
+  { 4: 'Fast ferry', 6: 'Passenger ship', 7: 'Cargo ship', 8: 'Tanker' }[Math.floor(t / 10)] ||
+  'Ship, type not sent';
+const SAILING = [
+  'Under way',
+  'At anchor',
+  'Not under command',
+  'Hard to steer',
+  'Held by its depth',
+  'Moored',
+  'Aground',
+  'Fishing',
+  'Sailing',
+];
+/* Ships pack the expected arrival into one number: month, day, hour, minute. */
+const eta = n => {
+  const [mo, d, hr, mi] = [n >> 16, (n >> 11) & 31, (n >> 6) & 31, n & 63];
+  return mo && d && hr < 24 && mi < 60
+    ? `${d} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[mo - 1]} ${hr}:${String(mi).padStart(2, '0')} UTC`
+    : '';
+};
+async function ships() {
+  const u = 'https://meri.digitraffic.fi/api/ais/v1/',
+    src = 'Digitraffic (ships near Finland)',
+    [p, v] = await Promise.all([
+      get(u + 'locations', { src, ttl: 45e3 }),
+      get(u + 'vessels', { src, ttl: 9e5 }).catch(() => null),
+    ]),
+    names = new Map((v || []).map(x => [x.mmsi, x])),
+    // a ship that has been silent for an hour is no longer where it was
+    rows = p.features.filter(f => Date.now() - f.properties.timestampExternal < 36e5);
+  return {
+    ...points(
+      rows,
+      f => f.geometry.coordinates[1],
+      f => f.geometry.coordinates[0],
+      f => {
+        const q = f.properties,
+          s = names.get(f.mmsi) || {},
+          kind = s.shipType ? SHIP(s.shipType) : 'Ship';
+        return {
+          id: f.mmsi,
+          title: s.name || `Ship ${f.mmsi}`,
+          sub: `${kind}, ${q.sog < 0.5 ? 'not moving' : q.sog.toFixed(1) + ' knots'}`,
+          kind,
+          facts: [
+            ['Kind', kind],
+            ['State', SAILING[q.navStat]],
+            ['Speed', q.sog < 102 ? q.sog.toFixed(1) + ' knots' : 'Not sent'],
+            ['Course', q.cog < 360 ? `${q.cog.toFixed(0)}° (${compass(q.cog)})` : 'Not sent'],
+            ['Bound for', s.destination],
+            ['Expects to arrive', s.eta ? eta(s.eta) : null],
+            ['Depth below water', s.draught ? (s.draught / 10).toFixed(1) + ' m' : null],
+            ['Call sign', s.callSign],
+            ['IMO number', s.imo || null],
+            ['MMSI number', f.mmsi],
+            ['Heard', ago(q.timestampExternal)],
+          ],
+          text: 'Name, destination and arrival are typed in by the crew and are not always kept up to date.',
+          send: ['vessel', s.imo ? 'IMO ' + s.imo : s.name || 'MMSI ' + f.mmsi],
+          links: [['Look it up on MarineTraffic', 'https://www.marinetraffic.com/en/ais/details/ships/mmsi:' + f.mmsi]],
+        };
+      },
+    ),
+    id: i => rows[i].mmsi,
+    arrows: rows.map(({ properties: q }) => [q.heading < 360 ? q.heading : q.cog < 360 ? q.cog : 0, q.sog < 0.5 ? 0.6 : 0.95]),
+    icon: 'ship',
+    moves: true,
+    ...live('Fintraffic / digitraffic.fi, CC BY 4.0', 'https://www.digitraffic.fi/en/marine-traffic/'),
+    part: v ? '' : 'Ship names did not load',
+  };
+}
+/* [address, callsign, registration, type, lat, lon, height, speed, heading]; height, speed and heading are null when not sent */
+const plane = a => [
+  a.hex,
+  (a.flight || '').trim(),
+  a.r || '',
+  a.t || '',
+  a.lat,
+  a.lon,
+  a.alt_baro === 'ground' ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
+  a.gs ?? null,
+  a.track ?? a.true_heading ?? null,
+];
+const planeLayer = (r, text, meta) => ({
+  ...points(
+    r,
+    a => a[4],
+    a => a[5],
+    a => ({
+      id: a[0],
+      title: a[1] || a[2] || a[0],
+      sub: [a[3], a[2]].filter(Boolean).join(', '),
+      kind: a[3] || 'Type not sent',
+      facts: [
+        ['Callsign', a[1]],
+        ['Registration', a[2]],
+        ['Type', a[3]],
+        ['Height', a[6] == null ? 'Not sent' : a[6] === 0 ? 'On the ground' : num(a[6]) + ' ft'],
+        ['Speed', a[7] == null ? 'Not sent' : Math.round(a[7]) + ' knots'],
+        ['Heading', a[8] == null ? 'Not sent' : `${Math.round(a[8])}° (${compass(a[8])})`],
+        ['Address', a[0]],
+      ],
+      text,
+      send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
+      links: [['Track on adsb.lol', 'https://adsb.lol/?icao=' + a[0]]],
+    }),
+    meta,
+  ),
+  id: i => r[i][0],
+  arrows: r.map(a => [a[8] || 0, 0.9]),
+  icon: 'plane',
+  moves: true,
+});
+async function planesInView(b, z, { signal }) {
+  const c = b.getCenter(),
+    lon = ((((c.lng + 180) % 360) + 360) % 360) - 180,
+    // the feed gives at most 250 nautical miles around a point
+    far = km(c.lat, c.lng, b.getNorth(), b.getEast()) / 1.852,
+    j = await get(
+      `https://api.adsb.lol/v2/point/${Math.max(-89, Math.min(89, c.lat)).toFixed(2)}/${lon.toFixed(2)}/${Math.min(250, Math.ceil(far))}`,
+      { via: 'relay', src: 'adsb.lol', ttl: 1e4, signal },
+    );
+  return {
+    ...planeLayer(
+      j.ac.filter(a => a.lat != null).map(plane),
+      'Heard by volunteers’ receivers. Aircraft that broadcast nothing, and places without a receiver, are missing.',
+      live('adsb.lol', 'https://adsb.lol/'),
+    ),
+    note: far > 250 ? 'Only within 460 km of the middle of the map' : '',
+  };
+}
+
+/* ---- disasters ---- */
+/**
+ * GDACS gives the strong alerts (Red and Orange) of the whole year in one list, and what is going on now, mostly small, in another.
+ * Both are read, and everything that ended more than four days ago is left out.
+ */
+async function disasters() {
+  const u = 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/',
+    o = { src: 'GDACS', ttl: 5e5 },
+    l = await Promise.allSettled([get(u + 'SEARCH?eventlist=EQ;TC;FL;VO;DR;WF', o), get(u + 'EVENTS4APP', o)]);
+  if (l.every(p => p.reason)) throw l[0].reason;
+  const seen = new Map();
+  for (const p of l)
+    for (const f of p.value?.features || []) {
+      const q = f.properties;
+      if (f.geometry?.type === 'Point' && utc(q.todate) > Date.now() - 4 * 864e5) seen.set(q.eventtype + q.eventid, f);
+    }
+  return {
+    rows: [...seen.values()],
+    part: l[0].reason ? 'The list of strong alerts did not load' : l[1].reason ? 'The list of small alerts did not load' : '',
+  };
+}
+/* ---- weather warnings ---- */
+/** Most US warnings name counties or sea areas and carry no outline. The outlines come from a second service, joined by number or by area. */
+async function weather() {
+  const arc =
+      'https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/NWS_Watches_Warnings_v1/FeatureServer/6/query?where=1%3D1&outFields=Uid,Affected&f=geojson&geometryPrecision=2&maxAllowableOffset=0.02',
+    [a, s] = await Promise.allSettled([
+      get('https://api.weather.gov/alerts/active?status=actual', {
+        src: 'US National Weather Service',
+        ttl: 24e4,
+        timeout: 45000,
+      }),
+      get(arc, { src: 'US warning areas (Esri)', ttl: 9e5, timeout: 45000 }),
+    ]);
+  if (a.reason) throw a.reason;
+  const by = new Map();
+  for (const f of s.value?.features || [])
+    if (f.geometry) by.set(f.properties.Affected, f.geometry).set(f.properties.Uid, f.geometry);
+  const all = a.value.features.map(f => ({
+      p: f.properties,
+      g: f.geometry || by.get(f.properties.id.split('.840.0.')[1]) || by.get(f.properties.areaDesc),
+    })),
+    f = all.filter(x => x.g);
+  return { f, left: all.length - f.length, part: s.reason ? 'The outlines of counties and sea areas did not load' : '' };
+}
+/* ---- wind ---- */
+const WIND = new Map(); // "lat,lon" -> { t, x, at }: points are on a fixed grid, so moving the map asks only for new ones
+async function wind(b, z, { signal }) {
+  const wide = Math.min(360, b.getEast() - b.getWest()),
+    step = [30, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02].find(s => wide / s >= 7) || 0.01,
+    want = [];
+  for (let la = Math.ceil(Math.max(-80, b.getSouth()) / step) * step; la <= Math.min(80, b.getNorth()); la += step)
+    for (let i = 0, lo = Math.ceil(b.getWest() / step) * step; lo <= b.getEast() && i < 360 / step; lo += step, i++)
+      // the view can run past the date line, the service only knows -180 to 180
+      want.push(`${la.toFixed(2)},${(((((lo + 180) % 360) + 360) % 360) - 180 || 0).toFixed(2)}`);
+  const old = Date.now() - 18e5,
+    ask = want.filter(k => !(WIND.get(k)?.t > old)).slice(0, 150);
+  if (ask.length) {
+    const col = i => ask.map(k => k.split(',')[i]).join(','),
+      j = [
+        await get(
+          `https://api.open-meteo.com/v1/forecast?latitude=${col(0)}&longitude=${col(1)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m`,
+          { src: 'Open-Meteo', signal },
+        ),
+      ].flat();
+    if (WIND.size > 3000) WIND.clear();
+    // drawn where we asked: the service answers with the middle of its own square
+    j.forEach((x, i) => x?.current && WIND.set(ask[i], { t: Date.now(), x, at: ask[i].split(',').map(Number) }));
+  }
+  const l = want.map(k => WIND.get(k)).filter(Boolean);
+  return {
+    ...points(
+      l,
+      w => w.at[0],
+      w => w.at[1],
+      ({ x }) => ({
+        title: `${x.current.wind_speed_10m} km/h`,
+        sub: `From the ${compass(x.current.wind_direction_10m)}`,
+        kind: 'Wind',
+        facts: [
+          ['Gusts', x.current.wind_gusts_10m + ' km/h'],
+          ['Model time', when(utc(x.current.time), true)],
+        ],
+      }),
+      live('Open-Meteo', 'https://open-meteo.com/'),
+    ),
+    nocluster: true,
+    arrows: l.map(({ x }) => [(x.current.wind_direction_10m + 180) % 360, Math.min(1.4, 0.5 + x.current.wind_speed_10m / 50)]),
+    text: 'on',
+  };
+}
+/* ---- humanitarian ---- */
+/** WHO's outbreak notices of the last twelve months, newest first, with the countries each title names. */
+export async function outbreakNotices() {
+  // the day, not the moment: an address that stays the same can be answered from memory
+  const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10),
+    [j, names] = await Promise.all([
+      get(
+        `https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDate%20desc&$top=100&$filter=PublicationDate%20gt%20${since}T00:00:00Z&$select=Title,PublicationDate,ItemDefaultUrl,Summary,DonId`,
+        { src: 'WHO', ttl: 36e5 },
+      ),
+      byCode(),
+    ]);
+  return j.value.map(x => ({
+    id: x.DonId || x.ItemDefaultUrl,
+    title: x.Title,
+    at: x.PublicationDate,
+    text: (x.Summary || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    url: 'https://www.who.int/emergencies/disease-outbreak-news/item' + x.ItemDefaultUrl,
+    places: countriesIn(x.Title, names),
+  }));
+}
+/** Red Cross appeals that have not ended yet. Amounts are in Swiss francs. */
+export const openAppeals = () =>
+  get(`https://goadmin.ifrc.org/api/v2/appeal/?limit=500&end_date__gt=${new Date().toISOString().slice(0, 10)}`, {
+    src: 'IFRC GO',
+    ttl: 36e5,
+  }).then(j => j.results);
+/** UN aid plans of this year. In the first weeks of a year few are out yet, so last year's are added and named as such. */
+export async function aidPlans() {
+  const y = new Date().getFullYear(),
+    ask = n =>
+      get('https://api.hpc.tools/v2/public/plan/year/' + n, { src: 'UN OCHA (HPC)', ttl: 36e5 }).then(j =>
+        j.data.map(p => ({ ...p, y: n })),
+      );
+  let plans = await ask(y),
+    years = `${y}`;
+  if (plans.length < 15) {
+    const had = new Set(plans.map(p => p.id)),
+      old = (await ask(y - 1)).filter(p => !had.has(p.id));
+    if (old.length) {
+      plans = [...plans, ...old];
+      years = `${y - 1} and ${y}`;
+    }
+  }
+  return { plans, years };
+}
 
 const G = (id, name, layers) => ({ id, name, layers });
 export const GROUPS = [
@@ -331,30 +859,31 @@ export const GROUPS = [
       id: 'surv',
       name: 'Security cameras',
       color: '#f0b541',
-      note: 'From OpenStreetMap. Counts from far away, each camera from close up.',
-      load: grid('surv', 'cameras and sensors', 'Move closer to see each camera.', 13),
+      note: 'From OpenStreetMap. Counts from far away, each camera from close up. Plate readers have their own layer',
+      load: async () => {
+        const d = await grid('surv', 'cameras and sensors', 'Move closer to see each camera.', 13)();
+        // copies made before plate readers were taken out count them here too
+        return (await snap('surv')).data.noalpr ? d : { ...d, note: d.note || 'This copy still counts plate readers as well' };
+      },
       view: {
         from: 12.5,
-        async load(b) {
-          const e = await overpass(
-            `[out:json][timeout:20];node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${box(b)});out 3000;`,
-          );
-          return {
-            ...points(
-              e,
-              x => x.lat,
-              x => x.lon,
-              osmCam,
-              live('OpenStreetMap', 'https://www.openstreetmap.org/'),
-            ),
-            dirs: e.map(x => parseFloat(x.tags?.direction ?? x.tags?.['camera:direction'])),
-          };
+        load: (m, z, { signal }) => {
+          const b = box(m);
+          return devices(`node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${ql(b)})`, 3000, b, signal);
         },
       },
     },
-    { id: 'alpr', name: 'License plate readers', color: '#ff6b57', note: 'Mapped by volunteers for DeFlock', load: alprLayer() },
+    {
+      id: 'alpr',
+      name: 'License plate readers',
+      color: '#ff6b57',
+      note: 'Mapped by volunteers for DeFlock',
+      heavy: true,
+      ...alprLayer(false),
+    },
     {
       id: 'cams',
+      heavy: true,
       name: 'Live traffic cameras',
       color: '#4fc3f7',
       note: 'New York, California, London, Austin, Finland. Pictures refresh every 20 seconds.',
@@ -365,6 +894,7 @@ export const GROUPS = [
           r => r[1],
           r => r[2],
           r => ({
+            id: r[3],
             title: r[0],
             sub: s.data.by[r[4]],
             run: s.data.by[r[4]],
@@ -382,6 +912,7 @@ export const GROUPS = [
   G('cell', 'Cell towers', [
     {
       id: 'cells',
+      heavy: true,
       name: 'Cell towers',
       color: '#9be564',
       note: 'OpenCelliD, positions estimated from phone reports',
@@ -389,9 +920,9 @@ export const GROUPS = [
       view: {
         from: 11.5,
         async load(b) {
-          const r = await cellTiles(b);
+          const { out, part } = await cellTiles(b);
           return points(
-            r,
+            out,
             x => x[0],
             x => x[1],
             x => {
@@ -414,7 +945,7 @@ export const GROUPS = [
                 links: [['OpenCelliD', 'https://opencellid.org/#zoom=16&lat=' + x[0] + '&lon=' + x[1]]],
               };
             },
-            { mode: 'copy', source: 'OpenCelliD', url: 'https://opencellid.org/' },
+            { ...fromSnap(await snap('cells')), part },
           );
         },
       },
@@ -426,47 +957,53 @@ export const GROUPS = [
       name: 'Flock plate cameras',
       color: '#ff8fa3',
       note: 'Plate readers whose maker is recorded as Flock',
-      load: alprLayer(/flock/i),
+      heavy: true,
+      ...alprLayer(true),
     },
     {
       id: 'flockother',
       name: 'Other Flock equipment',
       color: '#d98cff',
-      note: 'Video cameras, gunshot microphones and drone docks on OpenStreetMap. Move closer to load.',
+      note: 'Video cameras, gunshot microphones and drone docks on OpenStreetMap',
       view: {
         from: 7,
-        async load(b) {
-          const e = await overpass(
-            `[out:json][timeout:20];(node["man_made"="surveillance"]["manufacturer"~"Flock",i]["surveillance:type"!="ALPR"](${box(b)});node["surveillance:type"="gunshot_detector"](${box(b)}););out 2000;`,
-          );
-          return points(
-            e,
-            x => x.lat,
-            x => x.lon,
-            osmCam,
-            live('OpenStreetMap'),
-          );
+        load: (m, z, { signal }) => {
+          const b = box(m),
+            q = k => `node["man_made"="surveillance"]["${k}"~"Flock",i]["surveillance:type"!="ALPR"](${ql(b)});`;
+          return devices(`(${q('manufacturer')}${q('brand')}${q('name')})`, 2000, b, signal);
         },
       },
+    },
+    {
+      id: 'gone',
+      name: 'Planned and removed',
+      color: '#ffe066',
+      note: 'Plate readers and cameras that are not up yet, or no longer there',
+      key: [
+        ['#ffe066', 'Planned or being built'],
+        ['#8d99b3', 'Removed or switched off'],
+      ],
+      heavy: true,
+      ...goneLayer,
     },
   ]),
   G(
     'police',
     'Police technology (US)',
     [
-      ['alprp', 'Plate reader programs', '#ff6b57'],
-      ['face', 'Face recognition', '#c792ea'],
-      ['stingray', 'Fake cell towers', '#ffcb6b'],
+      ['alprp', 'Plate reader programs', '#d6457e'],
+      ['face', 'Face recognition', '#7d86ff'],
+      ['stingray', 'Fake cell towers', '#d7b9ac'],
       ['drone', 'Police drones', '#82aaff'],
       ['bwc', 'Body cameras', '#7fdbca'],
-      ['gun', 'Gunshot detection', '#f78c6c'],
+      ['gun', 'Gunshot detection', '#b98063'],
       ['rtcc', 'Real-time crime centers', '#ff5874'],
-      ['fusionc', 'Fusion centers', '#ffeb95'],
-      ['reg', 'Private camera sign-ups', '#a5e844'],
-      ['predict', 'Predictive policing', '#d3a4ff'],
-      ['video', 'Video analysis software', '#5ad4e6'],
-      ['search', 'Police data-search tools', '#e2b6ff'],
-    ].map(([k, name, color]) => ({ id: 'p_' + k, name, color, load: tech(k) })),
+      ['fusionc', 'Fusion centers', '#ffffcc'],
+      ['reg', 'Private camera sign-ups', '#3ddc5a'],
+      ['predict', 'Predictive policing', '#bd75ae'],
+      ['video', 'Video analysis software', '#9eaf5a'],
+      ['search', 'Police data-search tools', '#ffd6f5'],
+    ].map(([k, name, color]) => ({ id: 'p_' + k, name, color, heavy: true, load: tech(k) })),
   ),
   G('net', 'Internet', [
     {
@@ -517,12 +1054,10 @@ export const GROUPS = [
       name: 'Internet outages',
       color: '#ff5d8f',
       note: 'Countries with drops in the last 24 hours, by score',
+      every: 6e5,
       load: async () => {
         const now = Math.floor(Date.now() / 1e3 / 600) * 600,
-          j = await get(
-            `https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary?entityType=country&from=${now - 86400}&until=${now}`,
-            { src: 'IODA (Georgia Tech)', ttl: 6e5, timeout: 45000 },
-          ),
+          j = await ioda(`outages/summary?entityType=country&from=${now - 86400}&until=${now}`, { timeout: 45000 }),
           m = await byCode();
         const rows = j.data.map(d => ({ d, c: m.get(d.entity.code) })).filter(x => x.c);
         return {
@@ -531,6 +1066,7 @@ export const GROUPS = [
             x => x.c.y,
             x => x.c.x,
             x => ({
+              id: x.d.entity.code,
               title: x.d.entity.name,
               sub: 'Possible internet outage',
               kind: 'Outage',
@@ -552,6 +1088,7 @@ export const GROUPS = [
             live('IODA', 'https://ioda.inetintel.cc.gatech.edu/'),
           ),
           size: rows.map(x => Math.min(1, Math.log10(1 + x.d.scores.overall) / 7)),
+          left: j.data.length - rows.length,
         };
       },
     },
@@ -567,10 +1104,10 @@ export const GROUPS = [
           r => r.cc,
           (c, r) => ({
             title: c.n,
-            sub: `${r.length} blocking report${r.length > 1 ? 's' : ''}`,
+            sub: plural(r.length, 'blocking report'),
             kind: 'Censorship',
             text: lines(r, x => '• ' + x.t),
-            links: r.slice(0, 5).map(x => [x.t, 'https://explorer.ooni.org/findings/' + (x.slug || x.id)]),
+            links: r.slice(0, 12).map(x => [x.t, 'https://explorer.ooni.org/findings/' + (x.slug || x.id)]),
           }),
           fromSnap(s),
         );
@@ -587,9 +1124,9 @@ export const GROUPS = [
           { src: 'PeeringDB', ttl: 36e5, timeout: 40000 },
         );
         return points(
-          j.data.filter(x => x.latitude),
-          x => x.latitude,
-          x => x.longitude,
+          j.data,
+          x => x.latitude || NaN,
+          x => x.longitude || NaN,
           x => ({
             title: x.name,
             sub: [x.city, regionName(x.country)].filter(Boolean).join(', '),
@@ -615,11 +1152,13 @@ export const GROUPS = [
         const u = p =>
             get(`https://atlas.ripe.net/api/v2/anchors/?page_size=500&page=${p}&format=json`, { src: 'RIPE Atlas', ttl: 36e5 }),
           a = await u(1),
-          more = await Promise.all(
-            Array.from({ length: Math.min(4, Math.ceil(a.count / 500) - 1) }, (_, i) => u(i + 2).catch(() => ({ results: [] }))),
-          );
+          rest = await Promise.allSettled(Array.from({ length: Math.min(9, Math.ceil(a.count / 500) - 1) }, (_, i) => u(i + 2))),
+          lost = rest.filter(p => p.reason).length;
         return points(
-          [a, ...more].flatMap(x => x.results).filter(x => !x.is_disabled && x.geometry),
+          [a, ...rest.map(p => p.value)]
+            .filter(Boolean)
+            .flatMap(x => x.results)
+            .filter(x => !x.is_disabled && x.geometry),
           x => x.geometry.coordinates[1],
           x => x.geometry.coordinates[0],
           x => ({
@@ -636,7 +1175,10 @@ export const GROUPS = [
             send: x.ip_v4 && ['ip', x.ip_v4],
             links: [['On RIPE Atlas', 'https://atlas.ripe.net/probes/' + x.probe]],
           }),
-          live('RIPE Atlas', 'https://atlas.ripe.net/'),
+          {
+            ...live('RIPE Atlas', 'https://atlas.ripe.net/'),
+            part: lost ? `${lost} of ${rest.length + 1} parts of the list did not load` : '',
+          },
         );
       },
     },
@@ -671,7 +1213,7 @@ export const GROUPS = [
       id: 'ransom',
       name: 'Ransomware victims',
       color: '#ff5d5d',
-      note: 'Claims by the gangs themselves, by country',
+      note: 'Claims by the gangs themselves, by country. Not confirmed by the victims',
       load: async () => {
         const s = await snap('ransomware');
         return byCountry(
@@ -679,9 +1221,12 @@ export const GROUPS = [
           r => r[2],
           (c, r) => ({
             title: c.n,
-            sub: `${r.length} recent claim${r.length > 1 ? 's' : ''}`,
+            sub: plural(r.length, 'recent claim'),
             kind: 'Ransomware',
-            text: lines(r, x => `• ${x[0]} (${x[1]}, ${day(x[4])})`),
+            text: lines(
+              r,
+              x => `• ${x[0]} (${x[1]}, ${day(x[4])}${x[6] === 'domain' ? ', country guessed from its web address' : ''})`,
+            ),
             links: [['ransomware.live', 'https://www.ransomware.live/map']],
           }),
           fromSnap(s),
@@ -692,17 +1237,21 @@ export const GROUPS = [
       id: 'c2',
       name: 'Botnet control servers',
       color: '#ff9d5c',
-      note: 'Listed by abuse.ch, by country',
+      note: 'Listed by abuse.ch, by country. A short list: often most of them are already offline',
       load: async () => {
-        const s = await snap('c2');
+        const s = await snap('c2'),
+          up = r => r.filter(x => /online/i.test(x[2])).length;
         return byCountry(
           s.data,
           r => r[4],
           (c, r) => ({
             title: c.n,
-            sub: `${r.length} control server${r.length > 1 ? 's' : ''}`,
+            sub: `${plural(r.length, 'control server')}, ${up(r)} online`,
             kind: 'Botnet server',
-            text: lines(r, x => `• ${x[0]}:${x[1]} ${x[5]} (${x[2]}, ${x[3]})`),
+            text: lines(
+              r,
+              x => `• ${x[0]}:${x[1]} ${x[5]} (${x[2]}, ${x[3]}, last seen online ${day(x[7]) || 'at an unknown time'})`,
+            ),
             send: ['ip', r[0][0]],
           }),
           fromSnap(s),
@@ -712,7 +1261,7 @@ export const GROUPS = [
     {
       id: 'scan',
       name: 'Busiest scanning addresses',
-      color: '#ffd35c',
+      color: '#e6ff5c',
       note: 'Top 20 reported to SANS today',
       load: async () => {
         const a = await get('https://isc.sans.edu/api/topips/records/20?json', { src: 'SANS Internet Storm Center', ttl: 18e5 });
@@ -720,13 +1269,11 @@ export const GROUPS = [
           await Promise.allSettled(
             a.map(x => get('https://ipwho.is/' + x.source, { src: 'ipwho.is', ttl: 864e5 }).then(w => ({ ...x, w }))),
           )
-        )
-          .map(x => x.value)
-          .filter(x => x?.w?.success);
+        ).map((x, i) => x.value || a[i]);
         return points(
           g,
-          x => x.w.latitude,
-          x => x.w.longitude,
+          x => x.w?.latitude ?? NaN,
+          x => x.w?.longitude ?? NaN,
           x => ({
             title: x.source,
             sub: x.w.connection?.org,
@@ -748,38 +1295,52 @@ export const GROUPS = [
   G('sat', 'Satellite pictures', [
     {
       id: 'viirs',
-      name: 'The Earth yesterday',
+      name: 'The Earth by day',
       color: '#7dc4ff',
-      note: 'NOAA-20 true colour',
-      load: raster(() => GIBS('VIIRS_NOAA20_CorrectedReflectance_TrueColor', 9, yesterday()), 9, 'NASA GIBS'),
+      note: 'Newest full day, true colour, from NOAA-20',
+      every: 36e5,
+      load: picture('VIIRS_NOAA20_CorrectedReflectance_TrueColor', 9, 'NASA GIBS', { ext: 'jpg', daily: true }),
     },
     {
       id: 'goese',
       name: 'Americas now',
-      color: '#7dc4ff',
-      note: 'GOES-East, every 10 minutes',
-      load: raster(() => GIBS('GOES-East_ABI_GeoColor', 7, 'default', 'png'), 7, 'NASA GIBS / NOAA', 0.9),
+      color: '#56b6c2',
+      note: 'GOES-East, a new picture every 10 minutes',
+      every: 6e5,
+      load: picture('GOES-East_ABI_GeoColor', 7, 'NASA GIBS / NOAA', { opacity: 0.9 }),
     },
     {
       id: 'goesw',
       name: 'Pacific now',
-      color: '#7dc4ff',
-      note: 'GOES-West',
-      load: raster(() => GIBS('GOES-West_ABI_GeoColor', 7, 'default', 'png'), 7, 'NASA GIBS / NOAA', 0.9),
+      color: '#5c8df0',
+      note: 'GOES-West, a new picture every 10 minutes',
+      every: 6e5,
+      load: picture('GOES-West_ABI_GeoColor', 7, 'NASA GIBS / NOAA', { opacity: 0.9 }),
     },
     {
       id: 'himawari',
       name: 'Asia clouds now',
-      color: '#7dc4ff',
-      note: 'Himawari infrared',
-      load: raster(() => GIBS('Himawari_AHI_Band13_Clean_Infrared', 6, 'default', 'png'), 6, 'NASA GIBS / JMA', 0.6),
+      color: '#b8c7e0',
+      note: 'Himawari infrared, a new picture every 10 minutes',
+      every: 6e5,
+      load: picture('Himawari_AHI_Band13_Clean_Infrared', 6, 'NASA GIBS / JMA', { opacity: 0.6 }),
     },
     {
       id: 'night',
       name: 'City lights',
       color: '#ffe29a',
-      note: '2016 composite',
-      load: raster(() => GIBS('VIIRS_Black_Marble', 8, '2016-01-01', 'png'), 8, 'NASA GIBS'),
+      note: 'One picture put together from 2016',
+      load: async () => ({
+        type: 'raster',
+        tiles: GIBS('VIIRS_Black_Marble', 8, '2016-01-01', 'png'),
+        frame: '2016',
+        maxzoom: 8,
+        opacity: 1,
+        attribution: 'NASA GIBS',
+        mode: 'fixed',
+        source: 'NASA GIBS',
+        text: '2016',
+      }),
     },
   ]),
   G('space', 'Space', [
@@ -795,7 +1356,8 @@ export const GROUPS = [
       id: 'aurora',
       name: 'Aurora forecast',
       color: '#6dffb0',
-      note: 'Chance above 10%, next 30 to 90 minutes',
+      note: 'Where the chance is 10% or more, next 30 to 90 minutes',
+      every: 6e5,
       load: async () => {
         const j = await get('https://services.swpc.noaa.gov/json/ovation_aurora_latest.json', {
           src: 'NOAA Space Weather',
@@ -811,12 +1373,15 @@ export const GROUPS = [
               title: `Aurora chance ${c[2]}%`,
               sub: 'If the sky is dark and clear',
               kind: 'Aurora',
-              facts: [['Forecast for', when(j['Forecast Time'])]],
+              facts: [['Forecast for', when(utc(j['Forecast Time']), true)]],
             }),
             live('NOAA SWPC', 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast'),
           ),
           nocluster: true,
           size: r.map(c => c[2] / 100),
+          // the number of grid squares says nothing to a reader, the best chance does
+          text: r.length ? `up to ${Math.max(...r.map(c => c[2]))}%` : 'none now',
+          plural: 'places where aurora is likely',
         };
       },
     },
@@ -824,18 +1389,22 @@ export const GROUPS = [
       id: 'launches',
       name: 'Upcoming launches',
       color: '#ff9ecb',
+      note: 'The next 40',
+      every: 36e5,
       load: async () => {
         const j = await get('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=40&mode=normal', {
           src: 'Launch Library 2',
           ttl: 36e5,
         });
         return points(
-          j.results.filter(x => x.pad?.latitude != null),
-          x => +x.pad.latitude,
-          x => +x.pad.longitude,
+          j.results,
+          x => (x.pad?.latitude == null ? NaN : +x.pad.latitude),
+          x => (x.pad?.longitude == null ? NaN : +x.pad.longitude),
           x => ({
+            id: x.id,
             title: x.name,
             at: x.net,
+            status: x.status?.name,
             sub: when(x.net),
             run: x.launch_service_provider?.name,
             kind: 'Launch',
@@ -847,7 +1416,7 @@ export const GROUPS = [
               ['Pad', x.pad.name],
               ['Mission', x.mission?.type],
             ],
-            text: x.mission?.description?.slice(0, 300),
+            text: x.mission?.description,
           }),
           live('The Space Devs', 'https://thespacedevs.com/'),
         );
@@ -862,6 +1431,7 @@ export const GROUPS = [
       note: 'Ships a day, IMF PortWatch',
       load: async () => {
         const s = await snap('chokepoints'),
+          // for copies that do not carry the positions themselves
           P = {
             'Suez Canal': [30.6, 32.33],
             'Panama Canal': [9.1, -79.7],
@@ -892,9 +1462,7 @@ export const GROUPS = [
             'Mindoro Strait': [12.6, 120.7],
             'Kerch Strait': [45.3, 36.6],
           };
-        const rows = Object.entries(s.data)
-            .map(([n, d]) => ({ n, d, p: P[n] }))
-            .filter(x => x.p),
+        const rows = Object.entries(s.data).map(([n, d]) => ({ n, d, p: s.places?.[n] || P[n] || [NaN, NaN] })),
           avg = (a, i) => (a.length ? a.reduce((q, r) => q + (r[i] || 0), 0) / a.length : 0);
         return {
           ...points(
@@ -914,12 +1482,12 @@ export const GROUPS = [
                   ['Change', m ? ((w / m) * 100 - 100).toFixed(0) + '%' : null],
                   ['Tankers', avg(x.d.slice(0, 7), 2).toFixed(1) + ' a day'],
                   ['Container ships', avg(x.d.slice(0, 7), 3).toFixed(1) + ' a day'],
-                  ['Latest day', x.d[0][0]],
+                  ['Latest day', day(x.d[0]?.[0])],
                 ],
                 spark: x.d
                   .slice()
                   .reverse()
-                  .map(r => [Date.parse(r[0]), r[1]]),
+                  .map(r => [+toDate(r[0]), r[1]]),
                 links: [['IMF PortWatch', 'https://portwatch.imf.org/']],
               };
             },
@@ -939,7 +1507,21 @@ export const GROUPS = [
           s.data,
           r => r[1],
           r => r[2],
-          r => ({ title: r[0], sub: 'Sea port', kind: 'Port', send: ['phrase', 'Port of ' + r[0]] }),
+          r => ({
+            title: r[0],
+            sub:
+              ['', 'Among the busiest sea ports', 'Busy sea port', 'Smaller sea port', 'Quiet sea port'][
+                r[6] == null ? 0 : r[3]
+              ] || 'Sea port',
+            kind: 'Port',
+            facts: [
+              ['Country', r[6] == null ? '' : regionName(r[4])],
+              ['Also called', r[5]],
+              ['UN port code', r[6]],
+              ['Ships counted', r[7] && num(r[7])],
+            ],
+            send: ['phrase', 'Port of ' + r[0]],
+          }),
           fromSnap(s),
         );
       },
@@ -967,30 +1549,56 @@ export const GROUPS = [
     },
     {
       id: 'plants',
+      heavy: true,
       name: 'Power plants',
       color: '#ffd54f',
       note: '100 MW and larger',
       load: async () => {
         const s = await snap('plants');
-        return points(
-          s.data.rows,
-          r => r[1],
-          r => r[2],
-          r => ({
-            title: r[0],
-            sub: `${s.data.fuel[r[4]]}, ${num(r[3])} MW`,
-            run: r[6],
-            kind: s.data.fuel[r[4]] + ' power',
-            facts: [
-              ['Fuel', s.data.fuel[r[4]]],
-              ['Size', num(r[3]) + ' MW'],
-              ['Owner', r[6]],
-            ],
-            send: r[6] ? ['org', r[6]] : null,
-          }),
-          fromSnap(s),
-        );
+        return {
+          ...points(
+            s.data.rows,
+            r => r[1],
+            r => r[2],
+            r => ({
+              title: r[0],
+              sub: `${s.data.fuel[r[4]]}, ${num(r[3])} MW`,
+              run: r[6],
+              kind: s.data.fuel[r[4]] + ' power',
+              facts: [
+                ['Fuel', s.data.fuel[r[4]]],
+                ['Size', num(r[3]) + ' MW'],
+                ['Owner', r[6]],
+                ['Data from', r[7] || !s.note ? 'Only in a list from 2021, may have closed' : ''],
+              ],
+              send: r[6] ? ['org', r[6]] : null,
+            }),
+            fromSnap(s),
+          ),
+          note: s.note || 'The list was last updated in 2021, so newer plants are missing',
+        };
       },
+    },
+  ]),
+  G('traffic', 'Moving now', [
+    {
+      id: 'ships',
+      name: 'Ships, live (northern Baltic)',
+      color: '#3bce85',
+      note: 'From Finland’s open ship data. No other free source lets web pages read ship positions, so other seas stay empty',
+      every: 6e4,
+      load: ships,
+    },
+    {
+      id: 'planes',
+      name: 'Aircraft, live',
+      color: '#ff9ff3',
+      note: 'Every aircraft in view that broadcasts its position',
+      needs: () =>
+        hasRelay()
+          ? ''
+          : 'Needs a relay. Free aircraft feeds refuse web pages from other sites, and a small relay of your own fixes that.',
+      view: { from: 4.5, every: 15e3, load: planesInView },
     },
   ]),
   G('env', 'Environment', [
@@ -998,7 +1606,16 @@ export const GROUPS = [
       id: 'air',
       name: 'Air quality sensors',
       color: '#8bd450',
-      note: 'Fine dust (PM2.5) from volunteers’ sensors',
+      note: 'Fine dust (PM2.5) from volunteers’ home sensors',
+      key: [
+        ['#4caf50', 'Good, up to 9 µg/m³'],
+        ['#ffd54f', 'Moderate, to 35'],
+        ['#ff9800', 'Unhealthy for sensitive people, to 55'],
+        ['#f4511e', 'Unhealthy, to 125'],
+        ['#b04fd0', 'Very unhealthy, to 225'],
+        ['#7e1f3d', 'Hazardous, above 225'],
+      ],
+      every: 6e5,
       load: async () => {
         const j = await get('https://data.sensor.community/static/v2/data.dust.min.json', {
             src: 'Sensor.Community',
@@ -1013,26 +1630,20 @@ export const GROUPS = [
           seen.add(x.location.id);
           rows.push([+x.location.latitude, +x.location.longitude, +v.value, x.location.country, x.location.id]);
         }
-        const c = v => (v <= 9 ? '#4caf50' : v <= 35 ? '#ffd54f' : v <= 55 ? '#ff9800' : v <= 125 ? '#f4511e' : '#b04fd0');
+        // US limits for a whole day (EPA, 2024), used here as a yardstick for a reading of a few minutes
+        const step = v => [9, 35.4, 55.4, 125.4, 225.4].filter(t => v > t).length,
+          N = ['good', 'moderate', 'unhealthy for sensitive people', 'unhealthy', 'very unhealthy', 'hazardous'];
         return {
           ...points(
             rows,
             r => r[0],
             r => r[1],
             r => ({
+              id: r[4],
               title: `${r[2].toFixed(1)} µg/m³ PM2.5`,
-              sub:
-                r[2] <= 9
-                  ? 'Good'
-                  : r[2] <= 35
-                    ? 'Moderate'
-                    : r[2] <= 55
-                      ? 'Unhealthy for sensitive people'
-                      : r[2] <= 125
-                        ? 'Unhealthy'
-                        : 'Very unhealthy',
+              sub: `A whole day like this would be ${N[step(r[2])]}`,
               kind: 'Air sensor',
-              text: 'One home sensor over the last five minutes. Fog can push the reading up.',
+              text: 'One home sensor over the last few minutes. The names are for the average of a full day, so a short peak is not an alarm. Fog can push the reading up.',
               facts: [
                 ['Country', regionName(r[3])],
                 ['Station', r[4]],
@@ -1040,7 +1651,7 @@ export const GROUPS = [
             }),
             live('Sensor.Community', 'https://sensor.community/'),
           ),
-          colors: rows.map(r => c(r[2])),
+          colors: rows.map(r => LAYERS.air.key[step(r[2])][0]),
         };
       },
     },
@@ -1048,25 +1659,45 @@ export const GROUPS = [
       id: 'drought',
       name: 'Drought (US)',
       color: '#d9a05b',
-      note: 'US Drought Monitor',
+      note: 'US Drought Monitor, a new map every week',
+      key: [
+        ['#f5e08a', 'Abnormally dry (D0)'],
+        ['#e8b96b', 'Moderate drought (D1)'],
+        ['#e08b3e', 'Severe drought (D2)'],
+        ['#c8421f', 'Extreme drought (D3)'],
+        ['#7d1420', 'Exceptional drought (D4)'],
+      ],
+      every: 36e5,
       load: async () => {
         const j = await get(
-            'https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/US_Drought_Intensity_v1/FeatureServer/3/query?where=1%3D1&outFields=dm&f=geojson&geometryPrecision=2&maxAllowableOffset=0.05',
+            'https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/US_Drought_Intensity_v1/FeatureServer/3/query?where=1%3D1&outFields=dm,period,d0,d1,d2,d3,d4&f=geojson&geometryPrecision=2&maxAllowableOffset=0.05',
             { src: 'US Drought Monitor', ttl: 36e5 },
           ),
-          N = ['Abnormally dry', 'Moderate drought', 'Severe drought', 'Extreme drought', 'Exceptional drought'],
-          C = ['#f5e08a', '#e8b96b', '#e08b3e', '#c8421f', '#7d1420'];
+          rows = j.features.filter(f => f.geometry).sort((a, b) => a.properties.dm - b.properties.dm),
+          asOf = String(rows[0]?.properties.period || '').replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3'),
+          name = p => LAYERS.drought.key[p.dm];
         return {
           type: 'areas',
-          n: j.features.length,
+          n: rows.length,
           fc: {
             type: 'FeatureCollection',
-            features: j.features
-              .filter(f => f.geometry)
-              .map((f, i) => F(f.geometry, { i, color: C[f.properties.dm], v: f.properties.dm })),
+            features: rows.map((f, i) => F(f.geometry, { i, color: name(f.properties)[0] })),
           },
-          get: i => ({ title: N[j.features[i].properties.dm], sub: 'D' + j.features[i].properties.dm, kind: 'Drought' }),
+          get: i => {
+            const p = rows[i].properties,
+              share = p['d' + p.dm];
+            return {
+              title: name(p)[1],
+              sub: share == null ? 'US Drought Monitor' : `${share.toFixed(1)}% of the United States`,
+              share,
+              kind: 'Drought',
+              facts: [['Map of', day(asOf)]],
+              links: [['US Drought Monitor', 'https://droughtmonitor.unl.edu/']],
+            };
+          },
           ...live('US Drought Monitor', 'https://droughtmonitor.unl.edu/'),
+          asOf,
+          text: day(asOf),
         };
       },
     },
@@ -1074,7 +1705,7 @@ export const GROUPS = [
       id: 'rad',
       name: 'Radiation sensors',
       color: '#c6ff6b',
-      note: 'Safecast, last 7 days',
+      note: 'Safecast, readings of the last 7 days',
       load: async () => {
         const s = await snap('radiation');
         return points(
@@ -1082,15 +1713,17 @@ export const GROUPS = [
           r => r[2],
           r => r[3],
           r => ({
+            id: r[6],
             title: r[0] || 'Radiation sensor',
-            sub: `${Math.round(r[4])} counts a minute`,
+            sub: r[7] != null ? `${r[7].toFixed(2)} µSv an hour` : `${Math.round(r[4])} counts a minute`,
             kind: 'Radiation sensor',
             facts: [
               ['Reading', `${Math.round(r[4])} counts a minute`],
-              ['Roughly', (r[4] / 334).toFixed(2) + ' µSv an hour'],
+              ['Dose', r[7] != null ? r[7].toFixed(2) + ' µSv an hour' : 'Not known: it depends on the kind of counter tube'],
+              ['Counter tube', r[8] && r[8].replace(/^lnd_/, 'LND ')],
               ['Measured', ago(r[5])],
             ],
-            text: 'Normal background is about 0.05 to 0.2 µSv an hour. The conversion assumes an LND 7318 tube.',
+            text: 'Natural background is about 0.05 to 0.2 µSv an hour. Each kind of tube counts at its own rate, so plain counts of two sensors cannot be compared.',
           }),
           fromSnap(s),
         );
@@ -1118,13 +1751,15 @@ export const GROUPS = [
             f => {
               const p = f.properties;
               return {
-                title: `M ${p.mag.toFixed(1)}, ${p.place}`,
+                id: f.id,
+                mag: p.mag,
+                title: `M ${p.mag?.toFixed(1) ?? '?'}, ${p.place}`,
                 sub: ago(p.time),
                 kind: 'Earthquake',
                 at: p.time,
                 facts: [
-                  ['Magnitude', p.mag.toFixed(1)],
-                  ['Depth', f.geometry.coordinates[2].toFixed(0) + ' km'],
+                  ['Magnitude', p.mag?.toFixed(1) ?? 'Not measured yet'],
+                  ['Depth', f.geometry.coordinates[2] == null ? null : f.geometry.coordinates[2].toFixed(0) + ' km'],
                   ['When', when(p.time)],
                   ['Felt reports', p.felt],
                   ['Tsunami notice', p.tsunami ? 'Yes' : null],
@@ -1144,11 +1779,13 @@ export const GROUPS = [
       id: 'fires',
       name: 'Active fires',
       color: '#ff9f1c',
-      note: 'Seen from orbit in the last 24 hours',
+      note: 'Heat seen from orbit in the last 24 hours, weak signals left out',
       load: async () => {
-        const s = await snap('fires');
+        const s = await snap('fires'),
+          // counted back from the copy, so that an older copy does not look like a world without fires
+          since = Math.min(Date.now(), Date.parse(s.updated)) - 864e5;
         return points(
-          s.data.filter(r => r[3] >= 30),
+          s.data.filter(r => r[3] >= 30 && r[6] !== 'low' && Date.parse(r[4]) >= since),
           r => r[0],
           r => r[1],
           r => ({
@@ -1159,10 +1796,11 @@ export const GROUPS = [
             facts: [
               ['Seen', when(r[4])],
               ['Power', r[2] + ' MW'],
-              ['Certainty', r[3] + '%'],
-              ['Satellite', r[5] === 'T' ? 'Terra' : 'Aqua'],
+              ['Hot spots', r[7] > 1 ? `${r[7]}, drawn as one point` : null],
+              ['Certainty', r[6] ? r[6][0].toUpperCase() + r[6].slice(1) : r[3] + '%'],
+              ['Satellite', { T: 'Terra', A: 'Aqua' }[r[5]] || r[5]],
             ],
-            text: 'Usually a fire. Volcanoes, gas flares and hot factories also show up.',
+            text: 'Usually a fire. Volcanoes, gas flares and hot factories also show up. Clouds and smoke can hide fires.',
           }),
           fromSnap(s),
         );
@@ -1172,36 +1810,41 @@ export const GROUPS = [
       id: 'storms',
       name: 'Severe weather (US)',
       color: '#b388ff',
-      note: 'Warnings with a drawn area',
+      note: 'Every warning in force',
+      key: [
+        ['#ff3d71', 'Extreme'],
+        ['#ff8a3d', 'Severe'],
+        ['#ffd23d', 'Moderate'],
+        ['#7fc8ff', 'Minor'],
+        ['#9aa3b8', 'Not graded'],
+      ],
       every: 3e5,
       load: async () => {
-        const j = await get('https://api.weather.gov/alerts/active?status=actual', {
-            src: 'US National Weather Service',
-            ttl: 24e4,
-            timeout: 45000,
-          }),
-          f = j.features.filter(x => x.geometry),
-          C = { Extreme: '#ff3d71', Severe: '#ff8a3d', Moderate: '#ffd23d', Minor: '#7fc8ff', Unknown: '#9aa3b8' };
+        const { f, left, part } = await weather(),
+          C = { Extreme: '#ff3d71', Severe: '#ff8a3d', Moderate: '#ffd23d', Minor: '#7fc8ff' };
         return {
           type: 'areas',
           n: f.length,
-          total: j.features.length,
+          left,
+          leftWhy: 'without an outline',
+          part,
           fc: {
             type: 'FeatureCollection',
-            features: f.map((x, i) => F(x.geometry, { i, color: C[x.properties.severity] || C.Unknown })),
+            features: f.map((x, i) => F(x.g, { i, color: C[x.p.severity] || '#9aa3b8' })),
           },
+          id: i => f[i].p.id,
           get: i => {
-            const p = f[i].properties;
+            const p = f[i].p;
             return {
               title: p.event,
               sub: p.areaDesc,
               kind: 'Weather warning',
               facts: [
-                ['Severity', p.severity],
+                ['Severity', p.severity === 'Unknown' ? 'Not graded' : p.severity],
                 ['Until', when(p.ends || p.expires)],
                 ['Issued by', p.senderName],
               ],
-              text: p.headline + '\n\n' + (p.description || '').slice(0, 700),
+              text: [p.headline, p.description, p.instruction].filter(Boolean).join('\n\n'),
             };
           },
           ...live('National Weather Service', 'https://www.weather.gov/alerts'),
@@ -1212,11 +1855,12 @@ export const GROUPS = [
       id: 'rain',
       name: 'Rain radar',
       color: '#4dabf7',
-      note: 'Newest frame',
+      note: 'Where radars reach. A new picture about every 10 minutes',
       every: 3e5,
       load: async () => {
         const j = await get('https://api.rainviewer.com/public/weather-maps.json', { src: 'RainViewer', ttl: 24e4 }),
-          f = j.radar.past.at(-1);
+          f = j.radar?.past?.at(-1);
+        if (!f) throw new Error('RainViewer has no radar picture right now');
         return {
           type: 'raster',
           tiles: [`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`],
@@ -1224,7 +1868,8 @@ export const GROUPS = [
           opacity: 0.7,
           attribution: 'RainViewer',
           ...live('RainViewer', 'https://www.rainviewer.com/'),
-          updated: f.time * 1e3,
+          frame: f.path,
+          text: when(f.time * 1e3),
         };
       },
     },
@@ -1232,47 +1877,8 @@ export const GROUPS = [
       id: 'wind',
       name: 'Wind',
       color: '#b2ebf2',
-      note: 'At 10 m, for the area in view',
-      view: {
-        from: 0,
-        async load(b, z) {
-          const w = Math.max(-180, b.getWest()),
-            e = Math.min(180, b.getEast()),
-            s = Math.max(-80, b.getSouth()),
-            n = Math.min(80, b.getNorth()),
-            q = Math.max(0.01, 10 ** Math.floor(Math.log10((e - w) / 12))),
-            la = [],
-            lo = [];
-          for (let i = 0; i < 8; i++)
-            for (let k = 0; k < 12; k++) {
-              la.push((Math.round((s + ((n - s) * (i + 0.5)) / 8) / q) * q).toFixed(2));
-              lo.push((Math.round((w + ((e - w) * (k + 0.5)) / 12) / q) * q).toFixed(2));
-            }
-          const j = await get(
-            `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m`,
-            { src: 'Open-Meteo', ttl: 18e5 },
-          );
-          return {
-            ...points(
-              j,
-              x => x.latitude,
-              x => x.longitude,
-              x => ({
-                title: `${x.current.wind_speed_10m} km/h`,
-                sub: `From the ${compassWord(x.current.wind_direction_10m)}`,
-                kind: 'Wind',
-                facts: [
-                  ['Gusts', x.current.wind_gusts_10m + ' km/h'],
-                  ['Model time', x.current.time + ' UTC'],
-                ],
-              }),
-              live('Open-Meteo', 'https://open-meteo.com/'),
-            ),
-            nocluster: true,
-            arrows: j.map(x => [(x.current.wind_direction_10m + 180) % 360, Math.min(1.4, 0.5 + x.current.wind_speed_10m / 50)]),
-          };
-        },
-      },
+      note: 'At 10 m above the ground, from a weather model',
+      view: { from: 0, load: wind },
     },
     {
       id: 'volc',
@@ -1287,6 +1893,7 @@ export const GROUPS = [
             v => v.lat,
             v => v.lon,
             v => ({
+              id: v.n,
               title: v.n,
               sub: `${v.c}. ${v.s}`,
               kind: 'Volcano',
@@ -1304,41 +1911,55 @@ export const GROUPS = [
       id: 'gdacs',
       name: 'Disaster alerts',
       color: '#ff6fae',
-      note: 'GDACS, last 4 days and ongoing',
+      note: 'GDACS. Going on now or ended in the last 4 days',
+      key: [
+        ['#ff4d5e', 'Red, large impact expected'],
+        ['#ffa63d', 'Orange, some impact'],
+        ['#58c98a', 'Green, small'],
+      ],
       every: 6e5,
       load: async () => {
         const T = { EQ: 'Earthquake', TC: 'Tropical cyclone', FL: 'Flood', VO: 'Volcano', DR: 'Drought', WF: 'Wildfire' },
-          j = await get('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;VO;DR;WF', {
-            src: 'GDACS',
-            ttl: 5e5,
-          }),
-          r = j.features.filter(f => f.geometry?.type === 'Point');
+          { rows, part } = await disasters();
         return {
           ...points(
-            r,
+            rows,
             f => f.geometry.coordinates[1],
             f => f.geometry.coordinates[0],
             f => {
-              const p = f.properties;
+              const p = f.properties,
+                from = utc(p.fromdate),
+                to = utc(p.todate),
+                at = utc(p.datemodified) || to,
+                bare = /^Magnitude 0\b/.test(p.severitydata?.severitytext || ''); // GDACS writes this for floods
               return {
-                title: p.name || p.eventname,
-                sub: `${p.alertlevel} alert, ${ago(p.datemodified || p.todate)}`,
+                id: p.eventtype + p.eventid,
+                title: (p.name || p.eventname || T[p.eventtype]).replace(/, ,/g, ',').replace(/\s+/g, ' '),
+                sub: `${p.alertlevel} alert, updated ${ago(at)}`,
                 kind: T[p.eventtype] || 'Disaster',
-                at: p.datemodified || p.todate,
+                level: p.alertlevel,
+                from,
+                to,
+                current: p.iscurrent === 'true',
+                at,
                 facts: [
                   ['Type', T[p.eventtype]],
                   ['Alert level', p.alertlevel],
-                  ['From', when(p.fromdate)],
+                  ['From', when(from)],
+                  [to > Date.now() ? 'Expected until' : 'Until', when(to)],
+                  ['Updated', when(at)],
                   ['Country', p.country],
-                  ['Strength', p.severitydata?.severitytext],
+                  ['Strength', bare ? null : p.severitydata?.severitytext],
                 ],
                 links: [['GDACS report', p.url?.report]],
               };
             },
             live('GDACS', 'https://www.gdacs.org/'),
           ),
-          nocluster: true,
-          colors: r.map(f => ({ Red: '#ff4d5e', Orange: '#ffa63d', Green: '#58c98a' })[f.properties.alertlevel] || '#ff6fae'),
+          id: i => rows[i].properties.eventtype + rows[i].properties.eventid,
+          part,
+          nocluster: rows.length < 160,
+          colors: rows.map(f => ({ Red: '#ff4d5e', Orange: '#ffa63d', Green: '#58c98a' })[f.properties.alertlevel] || '#ff6fae'),
         };
       },
     },
@@ -1385,84 +2006,60 @@ export const GROUPS = [
       note: 'Broadcasting their position',
       every: 3e4,
       load: async () => {
-        let r, meta;
         if (hasRelay()) {
           const j = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol', ttl: 2e4 });
-          r = j.ac
-            .filter(a => a.lat != null)
-            .map(a => [
-              a.hex,
-              (a.flight || '').trim(),
-              a.r || '',
-              a.t || '',
-              a.lat,
-              a.lon,
-              a.alt_baro === 'ground' ? 0 : a.alt_baro,
-              a.gs || 0,
-              a.track || 0,
-            ]);
-          meta = live('adsb.lol', 'https://adsb.lol/');
-        } else {
-          const s = await snap('milair');
-          r = s.data;
-          meta = fromSnap(s);
+          return planeLayer(j.ac.filter(a => a.lat != null).map(plane), '', live('adsb.lol', 'https://adsb.lol/'));
         }
-        return {
-          ...points(
-            r,
-            a => a[4],
-            a => a[5],
-            a => ({
-              title: a[1] || a[2] || a[0],
-              sub: [a[3], a[2]].filter(Boolean).join(', '),
-              kind: a[3] || 'Aircraft',
-              facts: [
-                ['Callsign', a[1]],
-                ['Registration', a[2]],
-                ['Type', a[3]],
-                ['Height', a[6] ? num(a[6]) + ' ft' : 'On the ground'],
-                ['Speed', Math.round(a[7]) + ' knots'],
-                ['Address', a[0]],
-              ],
-              text: hasRelay() ? '' : 'Position from the last hourly copy. Add a relay in Settings to see aircraft move live.',
-              send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
-              links: [['Track on adsb.lol', 'https://adsb.lol/?icao=' + a[0]]],
-            }),
-            meta,
-          ),
-          arrows: r.map(a => [a[8], 0.9]),
-          icon: 'plane',
-        };
+        const s = await snap('milair');
+        return planeLayer(
+          s.data,
+          'Position from the last hourly copy. Add a relay in Settings to see aircraft move live.',
+          fromSnap(s),
+        );
       },
     },
     {
       id: 'gdelt',
       name: 'World events in the news',
       color: '#ff8a80',
-      note: 'Protest, arrests and fighting, found by GDELT’s software',
+      note: 'Reports counted by a computer (GDELT), not confirmed events',
+      key: [
+        ['#ffd166', 'Protest'],
+        ['#7fb8ff', 'Possible arrests or use of force'],
+        ['#ff9f6b', 'Possible violence'],
+        ['#ff5d5d', 'Possible fighting'],
+        ['#d14fff', 'Possible mass violence'],
+      ],
       load: async () => {
         const s = await snap('gdelt'),
-          C = { 14: '#ffd166', 17: '#7fb8ff', 18: '#ff9f6b', 19: '#ff5d5d', 20: '#d14fff' };
+          C = { 14: 0, 17: 1, 18: 2, 19: 3, 20: 4 },
+          time = t => String(t).replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6Z');
         return {
           ...points(
             s.data.rows,
             r => r[2],
             r => r[3],
-            r => ({
-              title: `${s.data.kind[r[0]]}: ${r[1]}`,
-              sub: ago(r[5].replace(/(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/, '$1-$2-$3T$4:$5:$6Z')),
-              kind: s.data.kind[r[0]],
-              at: r[5].replace(/(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/, '$1-$2-$3T$4:$5:$6Z'),
-              facts: [
-                ['Between', [r[7], r[8]].filter(Boolean).join(' and ')],
-                ['Mentions', r[4]],
-              ],
-              text: 'Read by software from a news story. It can misread the event or the place, so open the story first.',
-              links: [['Read the story', r[6]]],
-            }),
+            r => {
+              const kind = asReport(s.data.kind[r[0]]);
+              return {
+                id: r[6],
+                title: `${kind}: ${r[1]}`,
+                sub: `Report counted by a computer, not confirmed. ${ago(time(r[5]))}`,
+                kind,
+                at: time(r[5]),
+                mentions: r[4],
+                facts: [
+                  ['Who, as the computer read it', [r[7], r[8]].filter(Boolean).join(' and ')],
+                  ['Times mentioned', r[4]],
+                  ['Other reports like this here', r[9] || null],
+                ],
+                text: 'A computer picked this out of a news story. It often misreads what happened, where, or when, so open the story before you rely on it.',
+                links: [['Read the story', r[6]]],
+              };
+            },
             fromSnap(s),
           ),
-          colors: s.data.rows.map(r => C[r[0]]),
+          colors: s.data.rows.map(r => LAYERS.gdelt.key[C[r[0]] ?? 0][0]),
         };
       },
     },
@@ -1472,110 +2069,117 @@ export const GROUPS = [
       id: 'who',
       name: 'Disease outbreaks',
       color: '#f48fb1',
-      note: 'WHO notices, last 12 months',
-      load: async () => {
-        const since = new Date(Date.now() - 365 * 864e5).toISOString(),
-          j = await get(
-            `https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDate%20desc&$top=80&$filter=PublicationDate%20gt%20${since}&$select=Title,PublicationDate,ItemDefaultUrl,Summary,DonId`,
-            { src: 'WHO', ttl: 36e5 },
-          ),
-          cs = await countries();
-        const place = t => {
-          const l = t.toLowerCase();
-          return cs.filter(c => l.includes(c.n.toLowerCase())).map(c => c.a2);
-        };
-        return byCountry(
-          j.value,
-          r => place(r.Title),
+      note: 'WHO notices of the last 12 months, by country',
+      every: 36e5,
+      load: async () =>
+        byCountry(
+          await outbreakNotices(),
+          r => r.places.map(c => c.a2),
           (c, r) => ({
             title: c.n,
-            sub: `${r.length} WHO notice${r.length > 1 ? 's' : ''}`,
+            sub: plural(r.length, 'WHO notice'),
             kind: 'Outbreak',
-            at: r[0].PublicationDate,
-            text: lines(r, x => `• ${x.Title} (${day(x.PublicationDate)})`),
-            links: r
-              .slice(0, 4)
-              .map(x => [x.Title, 'https://www.who.int/emergencies/disease-outbreak-news/item' + x.ItemDefaultUrl]),
+            at: r[0].at,
+            text: lines(r, x => `• ${x.title} (${day(x.at)})`),
+            links: r.slice(0, 12).map(x => [x.title, x.url]),
           }),
           live('WHO', 'https://www.who.int/emergencies/disease-outbreak-news'),
-        );
-      },
+        ),
     },
     {
       id: 'ifrc',
       name: 'Red Cross appeals',
-      color: '#ff6666',
-      note: 'Open appeals',
-      load: async () => {
-        const now = new Date().toISOString().slice(0, 10),
-          j = await get(`https://goadmin.ifrc.org/api/v2/appeal/?limit=300&end_date__gt=${now}`, { src: 'IFRC GO', ttl: 36e5 });
-        return byCountry(
-          j.results,
+      color: '#ffb3b3',
+      note: 'Appeals still open. Amounts are in Swiss francs (CHF)',
+      every: 36e5,
+      load: async () =>
+        byCountry(
+          await openAppeals(),
           r => r.country?.iso || r.country?.iso3,
           (c, r) => ({
             title: c.n,
-            sub: `${r.length} open appeal${r.length > 1 ? 's' : ''}`,
+            sub: plural(r.length, 'open appeal'),
             kind: 'Appeal',
-            text: lines(r, x => `• ${x.name}: ${usd(+x.amount_funded)} of ${usd(+x.amount_requested)} CHF`),
+            text: lines(
+              r,
+              x =>
+                `• ${x.name}: ` +
+                (+x.amount_requested
+                  ? `${big(+x.amount_funded)} of ${big(+x.amount_requested)} CHF received`
+                  : 'no amount given'),
+            ),
             links: [['IFRC GO', 'https://go.ifrc.org/']],
           }),
           live('IFRC GO', 'https://go.ifrc.org/'),
-        );
-      },
+        ),
     },
     {
       id: 'hpc',
       name: 'UN aid plans',
-      color: '#64b5f6',
-      note: 'Money asked for this year',
+      color: '#7a8cff',
+      note: 'Money asked for. Plans for several countries stand in each of them',
+      every: 36e5,
       load: async () => {
-        const y = new Date().getFullYear(),
-          j = await get('https://api.hpc.tools/v2/public/plan/year/' + y, { src: 'UN OCHA (HPC)', ttl: 36e5 });
-        return byCountry(
-          j.data.filter(p => p.locations?.length === 1),
-          p => p.locations[0].iso3,
-          (c, r) => ({
-            title: c.n,
-            sub: r[0].planVersion.name,
-            kind: 'Aid plan',
-            facts: [
-              ['Asked for', usd(r[0].revisedRequirements)],
-              ['First asked', usd(r[0].origRequirements)],
-              ['Years', r[0].years?.map(q => q.year).join(', ')],
-            ],
-            links: [['Funding so far', 'https://fts.unocha.org/plans/' + r[0].id]],
-          }),
-          live('UN OCHA', 'https://fts.unocha.org/'),
-        );
+        const { plans, years } = await aidPlans(),
+          places = p => [...new Set((p.locations || []).map(l => l.iso3).filter(Boolean))],
+          name = p => p.planVersion?.name || 'Aid plan';
+        return {
+          ...(await byCountry(
+            plans,
+            places,
+            (c, r) => ({
+              title: c.n,
+              sub: r.length > 1 ? plural(r.length, 'aid plan') : name(r[0]),
+              kind: 'Aid plan',
+              facts: r
+                .slice(0, 12)
+                .map(p => [
+                  name(p),
+                  `${usd(p.revisedRequirements)} asked for` +
+                    (places(p).length > 1 ? `, shared by ${places(p).length} countries` : '') +
+                    ` (${p.years?.map(q => q.year).join(', ') || p.y})`,
+                ]),
+              text: more(r.length, 12).trim(),
+              links: r.slice(0, 12).map(p => ['Funding so far: ' + name(p), 'https://fts.unocha.org/plans/' + p.id]),
+            }),
+            live('UN OCHA', 'https://fts.unocha.org/'),
+          )),
+          note: 'Plans of ' + years,
+        };
       },
     },
   ]),
 ];
-function compassWord(d) {
-  return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(d / 45) % 8];
-}
 export const LAYERS = Object.fromEntries(GROUPS.flatMap(g => g.layers.map(l => [l.id, Object.assign(l, { group: g.id })])));
 
 /* ---- country colours ---- */
-const WB = (id, name, fmt, unit) => ({
+/* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from. */
+/** Three letters for a country. Kosovo has none that everybody uses, so its two letters stand in. */
+export const code3 = c => (c.a3 === '-99' ? c.a2 : c.a3);
+const span = l => {
+  const y = [...new Set(l.filter(Boolean))].sort();
+  return y.length > 1 ? `${y[0]} to ${y.at(-1)}` : y[0] || '';
+};
+const WB = (id, name, fmt) => ({
   id,
   name,
   source: 'World Bank',
   url: 'https://data.worldbank.org/indicator/' + id,
   fmt,
-  unit,
-  load: async () =>
-    new Map(
-      (
-        await get(`https://api.worldbank.org/v2/country/all/indicator/${id}?format=json&per_page=400&mrnev=1`, {
+  load: async () => {
+    const [j, m] = await Promise.all([
+        get(`https://api.worldbank.org/v2/country/all/indicator/${id}?format=json&per_page=400&mrnev=1`, {
           src: 'World Bank',
           ttl: 864e5,
           timeout: 40000,
-        })
-      )[1]
-        .filter(x => x.countryiso3code && x.value != null)
-        .map(x => [x.countryiso3code, x.value]),
-    ),
+        }),
+        byCode(),
+      ]),
+      // the answer also holds sums such as "World" and "Arab World", which are not countries
+      rows = (j[1] || []).filter(x => x.value != null && m.has(x.country.id));
+    if (!rows.length) throw new Error('The World Bank sent no figures for this');
+    return Object.assign(new Map(rows.map(x => [code3(m.get(x.country.id)), x.value])), { years: span(rows.map(x => x.date)) });
+  },
 });
 export const MEASURES = [
   WB('NY.GDP.PCAP.CD', 'Income per person', usd),
@@ -1584,7 +2188,7 @@ export const MEASURES = [
   WB('IT.NET.USER.ZS', 'People online', v => v.toFixed(0) + '%'),
   WB('MS.MIL.XPND.GD.ZS', 'Military spending, share of GDP', v => v.toFixed(1) + '%'),
   WB('FP.CPI.TOTL.ZG', 'Inflation', v => v.toFixed(1) + '%'),
-  WB('EN.POP.DNST', 'People per km²', num2),
+  WB('EN.POP.DNST', 'People per km²', v => num(Math.round(v))),
   WB('VC.IHR.PSRC.P5', 'Murders per 100,000 people', v => v.toFixed(1)),
   WB('EG.ELC.ACCS.ZS', 'People with electricity', v => v.toFixed(0) + '%'),
   {
@@ -1599,13 +2203,17 @@ export const MEASURES = [
           src: 'Our World in Data',
           ttl: 864e5,
         }),
-        m = new Map();
+        m = new Map(),
+        years = [];
       for (const l of t.trim().split('\n').slice(1)) {
-        const c = l.split(','),
-          v = +c.at(-1);
-        if (/^[A-Z]{3}$/.test(c[1]) && c.at(-1) !== '' && !isNaN(v)) m.set(c[1], v);
+        // name, three letters, year, value: only the name can hold a comma, so count from the end
+        const [a3, y, v] = l.split(',').slice(-3);
+        if (!/^[A-Z]{3}$/.test(a3) || v === '' || isNaN(v)) continue;
+        m.set(a3, +v);
+        years.push(y);
       }
-      return m;
+      if (!m.size) throw new Error('Our World in Data sent no figures for this');
+      return Object.assign(m, { years: span(years) });
     },
   },
   {
@@ -1632,12 +2240,12 @@ export const MEASURES = [
     fmt: v => 'Score ' + big(v),
     load: async () => {
       const now = Math.floor(Date.now() / 36e5) * 3600,
-        j = await get(
-          `https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary?entityType=country&from=${now - 7 * 86400}&until=${now}`,
-          { src: 'IODA (Georgia Tech)', ttl: 18e5, timeout: 60000 },
-        ),
+        j = await ioda(`outages/summary?entityType=country&from=${now - 7 * 86400}&until=${now}`, { ttl: 18e5, timeout: 60000 }),
         m = await byCode();
-      return new Map(j.data.map(d => [m.get(d.entity.code)?.a3, d.scores.overall]));
+      return Object.assign(
+        new Map(j.data.filter(d => m.has(d.entity.code)).map(d => [code3(m.get(d.entity.code)), d.scores.overall])),
+        { years: 'the last 7 days' },
+      );
     },
   },
   {
@@ -1665,31 +2273,33 @@ export const MEASURES = [
           ttl: 864e5,
           timeout: 45000,
         });
-      return new Map(j.results.filter(r => r.per_capita).map(r => [r.display_name, r.per_capita]));
+      return Object.assign(new Map(j.results.filter(r => r.per_capita).map(r => [r.display_name, r.per_capita])), {
+        years: `October ${y - 1} to September ${y}`,
+      });
     },
   },
 ];
-function num2(v) {
-  return num(Math.round(v));
-}
-async function unhcr(k) {
+export async function unhcr(k) {
   const y = new Date().getFullYear() - 1;
   for (const yr of [y, y - 1]) {
     const j = await get(`https://api.unhcr.org/population/v1/population/?limit=400&year=${yr}&${k}_all=true`, {
       src: 'UNHCR',
       ttl: 864e5,
     });
-    if (j.items?.length > 20) return new Map(j.items.filter(x => +x.refugees > 0).map(x => [x[k + '_iso'], +x.refugees]));
+    if (j.items?.length > 20)
+      return Object.assign(new Map(j.items.filter(x => +x.refugees > 0).map(x => [x[k + '_iso'], +x.refugees])), {
+        years: `${yr}`,
+      });
   }
-  return new Map();
+  throw new Error('UNHCR sent no figures for the last two years');
 }
 
+/* Things people look for that no free source gives to a web page, and why. */
 export const NOTYET = [
   [
-    'Ships, live',
-    'Ship positions (AIS) have no free source that a web page can read. AISStream has a free key but needs a server.',
+    'Ships outside the Baltic',
+    'Ship positions for the whole world are sold, or need a server that stays connected. Only Finland gives them to web pages, so only its part of the sea is shown.',
   ],
-  ['Civil aircraft, live', 'Works once you add a relay in Settings. The free feeds refuse web pages from other sites.'],
   ['Flock Wi-Fi signals', 'Collected by private apps. There is no public file.'],
   ['Police Flock numbers', 'Each police force has its own page, with no combined file to read.'],
   ['Conflict records (ACLED)', 'Needs a registered account.'],
@@ -1700,8 +2310,8 @@ export const MODULES = {
   surveillance: { name: 'Surveillance', groups: ['cams', 'cell', 'flock', 'police'], on: ['alpr', 'cams'] },
   internet: { name: 'Internet', groups: ['net', 'attack'], on: ['cables', 'outages', 'dcs'] },
   earth: { name: 'Earth', groups: ['sat', 'space', 'hazard'], on: ['sats', 'quakes', 'volc'] },
-  economy: { name: 'Economy', groups: ['trade'], on: ['choke', 'ports'], measure: 'NY.GDP.PCAP.CD' },
+  economy: { name: 'Economy', groups: ['trade', 'traffic'], on: ['choke', 'ports'], measure: 'NY.GDP.PCAP.CD' },
   environment: { name: 'Environment', groups: ['env', 'hazard'], on: ['fires', 'air'] },
-  government: { name: 'Government', groups: ['police', 'world'], on: ['mil', 'gdelt'], measure: 'grants' },
+  government: { name: 'Government', groups: ['police', 'world', 'traffic'], on: ['mil', 'gdelt'], measure: 'grants' },
   humanitarian: { name: 'Humanitarian', groups: ['aid', 'hazard'], on: ['who', 'ifrc', 'hpc'], measure: 'refo' },
 };

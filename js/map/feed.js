@@ -1,53 +1,67 @@
 import { snap } from '../core/net.js';
-import { LAYERS } from './layers.js';
-// The "Happening now" lists: one common shape { title, at, source, lat, lon, links, kind }.
+import { toDate } from '../core/dom.js';
+import { LAYERS, outbreakNotices } from './layers.js';
+// The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }.
+// Each of these throws when its source does not answer, so that a gap is never shown as "nothing happened".
 const fromLayer = async (id, source, keep = () => true) => {
   const d = await LAYERS[id].load();
   return Array.from({ length: Math.min(d.n, 1500) }, (_, i) => ({ ...d.get(i), lat: d.lat[i], lon: d.lon[i], source })).filter(
     x => x.at && keep(x),
   );
 };
-const news = async k =>
+const news = async (kinds, keep = () => true) =>
   (await snap('news')).data
-    .filter(x => !k || k.includes(x.k))
-    .map(x => ({ title: x.t, at: x.at, source: x.s, kind: 'News', text: x.d, links: [['Read', x.u]] }));
+    .filter(x => kinds.includes(x.k) && keep(x))
+    .map(x => ({ id: x.u, title: x.t, at: x.at, source: x.s, kind: 'News', text: x.d, links: [['Read', x.u]] }));
+/* Central banks publish little, so world news is searched for these words as well. */
+const MONEY =
+  /\b(econom\w*|inflation|tariffs?|trade|markets?|stocks?|shares|banks?|banking|oil|gas|fuel|prices?|currenc\w+|dollar|euro|yuan|debt|budgets?|jobs|unemployment|interest rates?|gdp|exports?|imports?|sanctions?|shipping|ports?|tax\w*|invest\w*|imf|world bank|wages|recession|bankrupt\w*|factor(y|ies)|energy|mining|supply)\b/i;
 export const FEEDS = {
-  gdacs: () => fromLayer('gdacs', 'GDACS'),
-  quakes: (min = 5) => fromLayer('quakes', 'USGS', x => +x.title.slice(2, 5) >= min),
-  who: () =>
-    fromLayer('who', 'WHO').then(l =>
-      l.map(x => ({
-        ...x,
-        title: x.text
-          .split('\n')[0]
-          .slice(2)
-          .replace(/ \(.*?\)$/, ''),
-      })),
-    ),
+  gdacs: () => fromLayer('gdacs', 'GDACS', x => /Red|Orange/.test(x.level)),
+  quakes: (min = 5) => fromLayer('quakes', 'USGS', x => x.mag >= min),
+  // one entry for each notice, whichever and however many countries it names
+  who: async () =>
+    (await outbreakNotices()).map(x => ({
+      id: x.id,
+      title: x.title,
+      at: x.at,
+      cc: x.places.map(c => c.n),
+      lat: x.places[0]?.y,
+      lon: x.places[0]?.x,
+      source: 'WHO',
+      kind: 'Outbreak',
+      text: x.text,
+      links: [['Read the notice', x.url]],
+    })),
   news: () => news(['world']),
+  money: async () => [...(await news(['money'])), ...(await news(['world'], x => MONEY.test(x.t)))],
   aid: () => news(['aid']),
   cyber: () => news(['cyber']),
   gdelt: () => fromLayer('gdelt', 'GDELT').then(l => l.slice(0, 80)),
   ransom: async () =>
     (await snap('ransomware')).data.map(r => ({
+      id: r[1] + r[0],
       title: `${r[0]} named by ${r[1]}`,
       at: r[4],
       source: 'ransomware.live',
       kind: 'Ransomware',
+      text: 'The gang’s own claim, not confirmed by the victim.',
       links: [['ransomware.live', 'https://www.ransomware.live/']],
     })),
   ooni: async () =>
     (await snap('ooni')).data.map(r => ({
+      id: r.id,
       title: r.t,
       at: r.s,
       source: 'OONI',
       kind: 'Censorship',
       links: [['Report', 'https://explorer.ooni.org/findings/' + (r.slug || r.id)]],
     })),
-  launches: () => fromLayer('launches', 'Launch Library').then(l => l),
+  launches: () => fromLayer('launches', 'Launch Library'),
   volcanoes: async () => {
     const s = await snap('volcanoes');
     return s.data.map(v => ({
+      id: v.n,
       title: `${v.n}, ${v.c}`,
       at: Date.parse((v.w || '').split('-').pop().trim() + ' UTC') || s.updated,
       source: 'Smithsonian',
@@ -59,20 +73,49 @@ export const FEEDS = {
     }));
   },
 };
+/* What to call each list when it did not load. */
+const NAMES = {
+  gdacs: 'disaster alerts (GDACS)',
+  quakes: 'earthquakes (USGS)',
+  who: 'outbreak notices (WHO)',
+  news: 'world news',
+  money: 'economic news',
+  aid: 'aid news',
+  cyber: 'cyber news',
+  gdelt: 'news events (GDELT)',
+  ransom: 'ransomware claims',
+  ooni: 'censorship reports (OONI)',
+  volcanoes: 'volcanoes (Smithsonian)',
+};
 const MIX = {
   world: ['gdacs', 'quakes', 'news'],
   surveillance: ['cyber'],
   internet: ['ransom', 'ooni', 'cyber'],
   earth: ['quakes', 'gdacs', 'volcanoes'],
-  economy: ['news'],
+  economy: ['money'],
   environment: ['gdacs', 'quakes'],
   government: ['gdelt', 'news'],
   humanitarian: ['who', 'aid', 'gdacs'],
 };
+const DAYS = 45; // older than this is not "now": censorship reports, for one, can be a year old
+/** The newest items for one view, and the names of the lists that did not load. */
 export async function feed(module) {
-  const parts = await Promise.allSettled(MIX[module].map(k => FEEDS[k]())),
-    ok = parts.filter(p => p.value);
-  if (!ok.length) throw new Error('None of the sources answered.');
-  const lists = ok.map(p => p.value.sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 30));
-  return lists.flat().sort((a, b) => new Date(b.at) - new Date(a.at));
+  const ids = MIX[module],
+    parts = await Promise.allSettled(ids.map(k => FEEDS[k]())),
+    failed = ids.filter((_, i) => parts[i].reason).map(k => NAMES[k]);
+  if (failed.length === ids.length) throw new Error(`None of the sources answered: ${failed.join(', ')}.`);
+  const time = x => +toDate(x.at) || 0,
+    newest = (a, b) => time(b) - time(a),
+    since = Date.now() - DAYS * 864e5;
+  return {
+    items: parts
+      .flatMap(p =>
+        (p.value || [])
+          .filter(x => time(x) > since)
+          .sort(newest)
+          .slice(0, 30),
+      )
+      .sort(newest),
+    failed,
+  };
 }

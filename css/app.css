@@ -2023,24 +2023,89 @@ dialog h3 {
     width: auto !important;
   }
   .panel {
-    break-inside: avoid-page;
     margin-bottom: 10px;
   }
-  .side,
-  .board {
+  .panel > header,
+  h3,
+  h4 {
+    break-after: avoid;
+  }
+  .side.r,
+  .board:not(:empty) {
+    display: block !important;
     position: static !important;
+    transform: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
     width: auto !important;
     max-height: none !important;
     overflow: visible !important;
   }
   tr,
+  li,
+  .item,
+  .chart,
+  .bars,
+  figure,
   img,
   svg {
     break-inside: avoid;
   }
+  /* bars and colour keys are data */
+  .bars *,
+  .dot,
+  .key,
+  .key *,
+  svg {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
   .report {
     max-width: none;
     padding: 0;
+  }
+  /* tools and things to type in say nothing on paper */
+  .gbar,
+  .ask,
+  .skytools,
+  .viewtabs,
+  .gcan .empty,
+  .mapview .hint,
+  .mapview .side.l,
+  .stack:has(+ .gwrap),
+  .astro > .col:first-child {
+    display: none !important;
+  }
+  .panel :is(.list, .fill, .wrap, .scroll) {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  /* the pictures keep their own dark ground */
+  .mapview {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+  }
+  .mapview .canvas,
+  .gcan,
+  .sky {
+    position: relative !important;
+    display: block !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: 46vh !important;
+    overflow: hidden !important;
+    background: #0b0f1a;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    break-inside: avoid;
+  }
+  .mapview canvas,
+  .gcan canvas,
+  .sky canvas {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover;
   }
   /* browsers leave out backgrounds on paper */
   .tag,

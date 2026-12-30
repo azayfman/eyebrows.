@@ -1,0 +1,125 @@
+import { plural, toast } from '../core/dom.js';
+import * as G from './model.js';
+import { bus } from './model.js';
+import { byId, forKind } from './lookups.js';
+import { lookup } from './jobs.js';
+// Looking watched items up again, to see what changed.
+/** Lookups left out of the checks: they bring new things every day, or never change. */
+const NOT = ['posts', 'web', 'around', 'todomain', 'phone', 'shodan'];
+export const checksFor = n => forKind(n.kind).filter(L => !NOT.includes(L.id) && L.fits(n));
+export const EVERY = { 1: 'every hour', 6: 'every 6 hours', 24: 'once a day', 168: 'once a week' };
+export const due = c => !!c.auto && c.targets?.length > 0 && Date.now() - (c.checked || 0) > (c.every || 24) * 36e5;
+const checking = new Set();
+export const isChecking = c => checking.has(c.id);
+const cutText = s => (String(s).length > 60 ? String(s).slice(0, 58) + '…' : String(s));
+/** What a round of lookups changed about one item, in words. */
+function compare(n, results, first) {
+  const names = l => l.slice(0, 6).join(', ') + (l.length > 6 ? ` and ${l.length - 6} more` : ''),
+    other = e => G.node(e.a === n.id ? e.b : e.a)?.label,
+    fresh = results.filter(r => !first.has(r.id) && r.ok),
+    links = [...new Set(fresh.flatMap(r => r.links.filter(e => e.a === n.id || e.b === n.id).map(other)))].filter(Boolean),
+    lost = [...new Set(results.flatMap(r => r.lost.map(other)))].filter(Boolean),
+    facts = fresh.flatMap(r =>
+      r.facts.map(k =>
+        k in r.before ? `${k}: ${cutText(r.before[k])} → ${cutText(n.facts[k])}` : `${k}: ${cutText(n.facts[k])}`,
+      ),
+    ),
+    bad = results.filter(r => !r.ok && !r.note).map(r => byId(r.id).name),
+    part = results.filter(r => r.part).map(r => byId(r.id).name),
+    asked = results.length - bad.length,
+    changed = links.length + lost.length + facts.length > 0;
+  return {
+    t: Date.now(),
+    changed,
+    bad: bad.length + part.length > 0,
+    what:
+      [
+        links.length && `New: ${names(links)}`,
+        facts.length && `Changed: ${names(facts)}`,
+        lost.length && `No longer listed: ${names(lost)}`,
+        !changed &&
+          (asked
+            ? `No change in ${plural(asked, 'lookup')}${bad.length || part.length ? ' that answered' : ''}`
+            : 'Could not be checked'),
+        first.size > 0 && `Looked up for the first time: ${names([...first].map(i => byId(i).name))}`,
+        bad.length && `Not checked, because the source did not answer: ${names(bad)}`,
+        part.length && `Only partly checked: ${names(part)}`,
+      ]
+        .filter(Boolean)
+        .join('. ') + '.',
+  };
+}
+/** Looks up every watched item of a case. Gives how many changed, or null when it was not done. */
+export async function check(c) {
+  if (checking.has(c.id) || !c.targets.length) return null;
+  const go = async () => {
+    checking.add(c.id);
+    const letGo = G.hold(c);
+    bus.dispatchEvent(new Event('watch'));
+    try {
+      let changed = 0,
+        asked = 0;
+      c.checked = Date.now();
+      for (const id of [...c.targets]) {
+        const n = G.within(c, () => G.node(id));
+        if (!n) continue;
+        const ids = checksFor(n).map(L => L.id),
+          first = new Set(ids.filter(i => !n.done?.[i]));
+        if (!ids.length) continue;
+        const r = await lookup([n], ids, { c, name: `Checking ${n.label}` });
+        if (G.isGone(c)) return null;
+        if (r.stopped) break;
+        asked++;
+        G.within(c, () => {
+          const m = G.node(id);
+          if (!m) return;
+          const x = compare(m, r.results, first);
+          m.changes = [x, ...(m.changes || [])].slice(0, 20);
+          if (x.changed) {
+            changed++;
+            G.log(`Watched item ${m.label}. ${x.what}`);
+          }
+          G.touch();
+        });
+      }
+      const name = c === G.M.c ? '' : ` in “${c.name || c.id}”`;
+      if (asked)
+        toast(
+          changed
+            ? `Watched items${name}: ${changed} of ${asked} changed`
+            : `Watched items checked${name}. See the case desk for the details.`,
+        );
+      return changed;
+    } finally {
+      checking.delete(c.id);
+      letGo();
+      G.flush();
+      bus.dispatchEvent(new Event('watch'));
+    }
+  };
+  // two tabs must not ask the same questions at the same time
+  if (navigator.locks) return navigator.locks.request('hb-check-' + c.id, { ifAvailable: true }, l => (l ? go() : null));
+  return go();
+}
+let round = null;
+/** Checks every saved case that asked for it and whose time has come. */
+export const checkDue = () =>
+  (round ||= (async () => {
+    if (!navigator.onLine) return;
+    for (const s of await G.cases()) {
+      if (!due(s)) continue;
+      const c = await G.grab(s.id); // the open case may have changed since it was saved
+      if (c && due(c)) await check(c);
+    }
+  })().finally(() => {
+    round = null;
+  }));
+let on = false;
+/** Starts the regular checks. They run while this section has been opened in a tab that is still there. */
+export function watchCases() {
+  if (on) return;
+  on = true;
+  setTimeout(checkDue, 4000);
+  setInterval(checkDue, 5 * 60e3);
+  bus.addEventListener('open', () => setTimeout(checkDue, 1500));
+}

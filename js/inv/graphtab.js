@@ -1,0 +1,720 @@
+import {
+  h,
+  set,
+  btn,
+  table,
+  toast,
+  copy,
+  modal,
+  menu,
+  plural,
+  when,
+  ago,
+  num,
+  debounce,
+  download,
+  compact,
+} from '../core/dom.js';
+import { hasClaude, into, needKey } from '../core/claude.js';
+import * as G from './model.js';
+import { M, bus, KINDS, kindName, node } from './model.js';
+import { LOOKUPS, forKind } from './lookups.js';
+import { graphView, DASH, LEGEND } from './graph.js';
+import { lookup, running } from './jobs.js';
+import { doubles, pairKey, words as plainWords } from './kinds.js';
+import { brief, briefCut, plain } from './questions.js';
+import { startSide } from './startside.js';
+import { itemSide, ask, askAll, askLink, askMerge } from './itemside.js';
+// The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
+export const toMap = async n => {
+  location.hash = '#/map/world';
+  const m = await import('../map/map.js');
+  m.worldView().go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
+};
+const LAYOUTS = [
+  ['organic', 'Organic'],
+  ['tree', 'Tree'],
+  ['circle', 'Circle'],
+  ['kind', 'By kind'],
+  ['groups', 'Groups'],
+  ['list', 'List'],
+];
+const chosen = () => [...M.sel].map(node).filter(Boolean);
+/** A short piece of line, drawn the way the graph draws a link of this certainty. */
+const sample = c =>
+  h(
+    'svg:svg',
+    { width: 30, height: 8, 'aria-hidden': 'true' },
+    h('svg:line', {
+      x1: 1,
+      y1: 4,
+      x2: 29,
+      y2: 4,
+      stroke: 'currentColor',
+      'stroke-width': 2,
+      'stroke-dasharray': DASH[c].join(' ') || 'none',
+      'stroke-linecap': c === 1 ? 'round' : 'butt',
+    }),
+  );
+
+/* ---- words that items share ---- */
+const COMMON = new Set(
+  'the and for with from this that http https www com org net limited company group none yes not set active inactive true false unknown other international holding holdings registered global services europe north south east west united states kingdom'.split(
+    ' ',
+  ),
+);
+/** [{ w, l: items }] for words that stand in two to eight items which are not linked yet. */
+function sharedWords() {
+  const at = new Map(),
+    places = new Set(M.c.nodes.filter(n => n.kind === 'country').flatMap(n => plainWords(n.label).split(' ')));
+  for (const n of M.c.nodes) {
+    if (n.kind === 'country') continue;
+    const text = [
+      n.label,
+      n.note || '',
+      ...Object.entries(n.facts)
+        .filter(([k]) => !/score|list|short|title|country|status|type|kind|language|date|name of|registrar/i.test(k))
+        .map(x => x[1]),
+    ].join(' ');
+    for (const w of new Set(text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.@-]{3,}/gu) || [])) {
+      const t = w.replace(/[.-]+$/, '');
+      if (t.length > 3 && !COMMON.has(t) && !places.has(t) && !/^[\d.-]{1,5}$/.test(t))
+        (at.get(t) || at.set(t, []).get(t)).push(n);
+    }
+  }
+  return [...at]
+    .filter(([, l]) => l.length > 1 && l.length < 9 && l.slice(1).some(n => !G.linked(l[0].id).has(n.id)))
+    .map(([w, l]) => ({ w, l }))
+    .sort((a, b) => b.w.length - a.w.length);
+}
+
+export function graphTab() {
+  const V = graphView({ menu: around, open: quick }),
+    ALL = LOOKUPS;
+  /* ---- what can be done with items ---- */
+  const act = {
+    linked: s => G.pick(new Set(s.flatMap(n => [n.id, ...G.linked(n.id)]))),
+    pin(s) {
+      const all = s.every(n => n.pin);
+      G.step(`${all ? 'unpinning' : 'pinning'} ${G.labels(s)}`);
+      for (const n of s) n.pin = !all;
+      G.changed();
+    },
+    watch(s) {
+      const on = !s.every(n => M.c.targets.includes(n.id)),
+        ids = new Set(s.map(n => n.id));
+      G.step(`${on ? 'watching' : 'no longer watching'} ${G.labels(s)}`);
+      M.c.targets = [...M.c.targets.filter(t => !ids.has(t)), ...(on ? ids : [])];
+      G.changed();
+      toast(
+        on
+          ? `Watching ${G.labels(s)}. The Case desk shows what changes${M.c.auto ? '' : ', and can check by itself'}.`
+          : `No longer watching ${G.labels(s)}.`,
+      );
+    },
+    hide(s) {
+      G.step(`hiding ${G.labels(s)}`);
+      for (const n of s) n.hide = true;
+      G.pick([]);
+      G.changed();
+    },
+    only(s) {
+      const k = new Set(s.map(n => n.id));
+      G.step('hiding the rest');
+      for (const n of M.c.nodes)
+        if (k.has(n.id)) delete n.hide;
+        else n.hide = true;
+      G.changed();
+    },
+    colour(s, c) {
+      G.step(`the colour of ${G.labels(s)}`);
+      for (const n of s)
+        if (c) n.color = c;
+        else delete n.color;
+      G.changed();
+    },
+    kind(n, k) {
+      const l = G.clean(k, n.label) || n.label,
+        other = G.find(k, l, n.facts);
+      G.step(`the kind of “${n.label}”`);
+      n.kind = k;
+      n.label = l;
+      G.changed();
+      if (other && other !== n) askMerge([n, other]);
+    },
+    map: toMap,
+    unlink(e) {
+      G.step('removing a link');
+      M.c.edges = M.c.edges.filter(x => x.id !== e.id);
+      G.changed();
+    },
+  };
+  function unhide() {
+    if (M.c.nodes.some(n => n.hide)) {
+      G.step('showing hidden items');
+      for (const n of M.c.nodes) delete n.hide;
+    }
+    V.hidden.clear();
+    G.changed();
+    V.refresh();
+    list();
+  }
+  /** Double click: the first lookups that fit and were not done yet. */
+  function quick(n) {
+    const l = forKind(n.kind)
+      .filter(L => L.fits(n) && (!n.done?.[L.id] || n.miss?.[L.id]) && !running(n, L.id))
+      .slice(0, 3);
+    if (!l.length) return toast(`Nothing new to look up for ${n.label}. Under “Lookups” each one can be asked again.`);
+    toast(`Looking up ${n.label}: ${l.map(L => L.name).join(', ')}`);
+    lookup(
+      [n],
+      l.map(L => L.id),
+    );
+  }
+  function around(n, x, y) {
+    if (!n)
+      return menu(x, y, [
+        { t: 'Fit everything', run: V.fit },
+        { t: 'Select all', run: () => G.pick(V.visible().map(q => q.id)) },
+        { t: 'Show hidden items', run: unhide },
+        { t: 'Save as picture', run: picture },
+      ]);
+    // the item that was pressed counts, not what happened to be selected before
+    if (!M.sel.has(n.id) && !V.several()) G.pick([n.id]);
+    const s = M.sel.has(n.id) ? chosen() : [n],
+      many = s.length > 1,
+      fit = forKind(n.kind).filter(l => s.some(q => l.kinds.includes(q.kind) && l.fits(q)));
+    menu(x, y, [
+      { head: many ? `${s.length} items` : n.label },
+      ...fit.slice(0, 7).map(l => ({
+        t: l.name,
+        s: s.some(q => running(q, l.id))
+          ? 'Running'
+          : s.every(q => q.miss?.[l.id])
+            ? 'Not complete'
+            : s.every(q => q.done?.[l.id])
+              ? 'Done'
+              : l.src,
+        run: () =>
+          ask(
+            s.filter(q => l.kinds.includes(q.kind) && l.fits(q) && !running(q, l.id)),
+            l.id,
+          ),
+      })),
+      fit.length > 0 && {
+        t: 'More lookups…',
+        run: () =>
+          askAll(
+            s,
+            ALL.filter(l => s.some(q => l.kinds.includes(q.kind))),
+          ),
+      },
+      { head: 'Change' },
+      { t: 'Select linked', run: () => act.linked(s) },
+      { t: V.several() ? 'Stop selecting several' : 'Select several', run: () => several(!V.several()) },
+      { t: s.every(q => q.pin) ? 'Unpin' : 'Pin in place', run: () => act.pin(s) },
+      many && { t: 'Link…', run: () => askLink(s) },
+      many && { t: 'Merge…', run: () => askMerge(s) },
+      { t: 'Copy', run: () => copy(s.map(q => q.label).join('\n')) },
+      !many && /^https?:/i.test(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
+      !many && n.lat != null && { t: 'Show on the map', run: () => toMap(n) },
+      { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
+      { t: 'Hide', run: () => act.hide(s) },
+      { t: 'Delete', run: () => G.remove(s.map(q => q.id)) },
+    ]);
+  }
+  async function picture() {
+    try {
+      download(M.c.id + '.png', await V.picture(), 'image/png');
+    } catch (e) {
+      toast(e.message, 'bad');
+    }
+  }
+
+  /* ---- toolbar ---- */
+  const layB = LAYOUTS.map(([id, n]) => btn(n, () => lay(id), 'sm')),
+    listV = h('div', { class: 'wrap listv', hidden: true }),
+    markLayout = () => {
+      const m = V.mode();
+      layB.forEach((b, i) => b.setAttribute('aria-pressed', LAYOUTS[i][0] === m));
+      listV.hidden = m !== 'list';
+      V.el.hidden = m === 'list';
+    };
+  function lay(id) {
+    if (id !== 'list') V.el.hidden = false;
+    V.layout(id);
+    markLayout();
+    if (id === 'list') list();
+    else V.wake();
+  }
+  const un = btn('Undo', () => G.back(), 'sm'),
+    re = btn('Redo', () => G.forth(), 'sm'),
+    sv = btn('Select several', () => several(!V.several()), 'sm', { title: 'Each press on an item adds it or takes it away' }),
+    fi = h('input', { type: 'search', placeholder: 'Find', 'aria-label': 'Find on the graph' }),
+    found = h('span', { class: 'fine', 'aria-live': 'polite' });
+  function several(on) {
+    V.several(on);
+    sv.setAttribute('aria-pressed', on);
+    drawSel();
+  }
+  sv.setAttribute('aria-pressed', false);
+  const search = () => {
+    const q = fi.value.trim(),
+      l = V.find(q);
+    found.textContent = q ? plural(l.length, 'match', 'matches') : '';
+    if (V.mode() === 'list') list();
+    else if (l.length === 1) V.show(l[0].id);
+    return l;
+  };
+  fi.oninput = debounce(search, 120);
+  fi.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    const l = search();
+    if (!l.length) return;
+    G.pick(l.map(n => n.id));
+    if (V.mode() !== 'list') V.show(l[0].id);
+  };
+  const bar = h(
+    'div',
+    { class: 'gbar', role: 'toolbar', 'aria-label': 'Graph' },
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Arrange' }, layB),
+    btn('Fit', V.fit, 'sm', { title: 'Show everything' }),
+    un,
+    re,
+    sv,
+    btn('Link words', linkWords, 'sm', { title: 'Find items that share the same words or details' }),
+    btn('Claude analysis', analyse, 'sm hot'),
+    h('span', { class: 'grow' }),
+    found,
+    fi,
+  );
+  // arrow keys move along the toolbar, as in the tabs
+  bar.addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key],
+      l = [...bar.querySelectorAll('button:not(:disabled)')],
+      i = l.indexOf(e.target);
+    if (!d || i < 0) return;
+    e.preventDefault();
+    l[(i + d + l.length) % l.length].focus();
+  });
+  const drawUndo = () => {
+    un.disabled = !G.canUndo();
+    re.disabled = !G.canRedo();
+    un.title = G.canUndo() ? `Undo ${G.nextUndo()}` : 'Nothing to undo';
+    re.title = G.canRedo() ? `Redo ${G.nextRedo()}` : 'Nothing to redo';
+  };
+
+  /* ---- the selection, for when several items are chosen ---- */
+  const selB = h('div', { class: 'selbar', role: 'group', 'aria-label': 'Selection', hidden: true }),
+    drawSel = () => {
+      const s = chosen(),
+        on = V.several() || s.length > 1;
+      selB.hidden = !on;
+      if (!on) return;
+      const had = selB.contains(document.activeElement) && document.activeElement.textContent;
+      set(
+        selB,
+        h('b', { 'aria-live': 'polite' }, `${num(s.length)} selected`),
+        btn('All', () => G.pick(V.visible().map(n => n.id)), 'sm', { 'aria-label': 'Select all' }),
+        btn('None', () => G.pick([]), 'sm', { disabled: !s.length, 'aria-label': 'Select none' }),
+        btn('Link', () => askLink(chosen()), 'sm', { disabled: s.length < 2 }),
+        btn('Merge', () => askMerge(chosen()), 'sm', { disabled: s.length < 2 }),
+        btn('Hide', () => act.hide(chosen()), 'sm', { disabled: !s.length }),
+        btn('Delete', () => G.remove([...M.sel]), 'sm bad', { disabled: !s.length }),
+        compact() && btn('Details', () => right.reveal(), 'sm', { disabled: !s.length }),
+        V.several() && btn('Done', () => several(false), 'sm hot'),
+      );
+      if (had) [...selB.querySelectorAll('button')].find(b => b.textContent === had)?.focus();
+    };
+
+  /* ---- the list ---- */
+  let ticks = new Map();
+  function list() {
+    if (listV.hidden) return;
+    const q = fi.value.trim(),
+      hit = q && new Set(V.find(q).map(n => n.id)),
+      l = G.byLinks(V.visible()).filter(n => !hit || hit.has(n.id)),
+      away = M.c.nodes.length - V.visible().length,
+      // sorting, the length of the list and the place of the keyboard stay when a lookup adds rows
+      th = [...listV.querySelectorAll('th')],
+      by = th.findIndex(t => t.getAttribute('aria-sort')),
+      dir = th[by]?.getAttribute('aria-sort'),
+      len = Math.max(400, listV.querySelectorAll('tbody tr').length),
+      at = listV.contains(document.activeElement) && document.activeElement.closest('[data-id]')?.dataset.id,
+      top = listV.scrollTop;
+    ticks = new Map();
+    const tick = n => {
+      const i = h('input', {
+        type: 'checkbox',
+        checked: M.sel.has(n.id),
+        'aria-label': `Select ${n.label}`,
+        onclick: e => e.stopPropagation(),
+        onchange: () => {
+          const s = new Set(M.sel);
+          i.checked ? s.add(n.id) : s.delete(n.id);
+          G.pick(s);
+        },
+      });
+      ticks.set(n.id, i);
+      return h('span', { 'data-id': n.id }, i);
+    };
+    set(
+      listV,
+      h(
+        'div',
+        { class: 'row' },
+        btn('Select all shown', () => G.pick(l.map(n => n.id)), 'sm', { disabled: !l.length }),
+        btn('Select none', () => G.pick([]), 'sm'),
+        h(
+          'span',
+          { class: 'fine' },
+          `${plural(l.length, 'item')}${q ? ` with “${q}”` : ''}.${away ? ` ${plural(away, 'item is', 'items are')} hidden.` : ''}`,
+        ),
+        away > 0 && btn('Show hidden', unhide, 'sm'),
+      ),
+      l.length
+        ? table(
+            [
+              { t: '', f: tick },
+              { t: 'Item', f: n => n.label, sort: n => n.label },
+              { t: 'Kind', f: n => kindName(n.kind), sort: n => kindName(n.kind) },
+              { t: 'Links', n: 1, f: n => G.linked(n.id).size, sort: n => G.linked(n.id).size },
+              { t: 'Surest link', f: n => sureOf(n), sort: n => best(n) },
+              { t: 'Source', f: n => G.sources(n).join(', '), sort: n => n.by },
+              { t: 'Added', f: n => ago(n.at), sort: n => n.at },
+              {
+                t: 'Details',
+                f: n =>
+                  Object.entries(n.facts)
+                    .slice(0, 2)
+                    .map(([a, b]) => `${a}: ${String(b).slice(0, 60)}`)
+                    .join('. ') + (Object.keys(n.facts).length > 2 ? ` and ${Object.keys(n.facts).length - 2} more` : ''),
+              },
+            ],
+            l,
+            { onpick: n => G.pick([n.id]), max: len, label: 'Items' },
+          )
+        : h('p', { class: 'note' }, q ? 'No item fits these words.' : 'Nothing is on the graph yet.'),
+    );
+    const b = by > 0 && listV.querySelectorAll('th')[by]?.querySelector('button');
+    for (let i = 0; b && i < 2 && b.closest('th').getAttribute('aria-sort') !== dir; i++) b.click();
+    listV.scrollTop = top;
+    if (at) ticks.get(at)?.focus({ preventScroll: true });
+  }
+  const best = n => Math.max(0, ...M.c.edges.filter(e => e.a === n.id || e.b === n.id).map(e => e.c)),
+    sureOf = n => (best(n) ? G.sureName(best(n)) : 'No link');
+
+  /* ---- kinds, legend and possible duplicates ---- */
+  const chipB = h('div', { class: 'chips' }),
+    dupB = h('span');
+  let pairs = [];
+  function chips() {
+    const c = new Map();
+    for (const n of M.c.nodes) c.set(n.kind, (c.get(n.kind) || 0) + 1);
+    const hid = M.c.nodes.filter(n => n.hide).length,
+      had = chipB.contains(document.activeElement) && document.activeElement.dataset.k;
+    set(
+      chipB,
+      [...c]
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'chip',
+              'data-k': k,
+              'aria-pressed': !V.hidden.has(k),
+              title: V.hidden.has(k) ? 'Show these again' : 'Hide these',
+              onclick: () => {
+                V.hidden.has(k) ? V.hidden.delete(k) : V.hidden.add(k);
+                V.refresh();
+                chips();
+                list();
+              },
+            },
+            h('span', { class: 'dot', style: { background: KINDS[k][1] } }),
+            KINDS[k][0],
+            h('b', n),
+          ),
+        ),
+      hid > 0 && btn(`Show ${hid} hidden`, unhide, 'sm'),
+      dupB,
+      h('span', { class: 'grow' }),
+      h(
+        'span',
+        { class: 'legend' },
+        LEGEND.map(([k, t]) => h('span', sample(k), t)),
+      ),
+      h('span', { class: 'fine' }, `${plural(M.c.nodes.length, 'item')}, ${plural(M.c.edges.length, 'link')}`),
+    );
+    if (had) chipB.querySelector(`[data-k="${had}"]`)?.focus();
+  }
+  const seek = debounce(() => {
+    pairs = doubles(M.c.nodes, M.c.apart);
+    set(dupB, pairs.length > 0 && btn(plural(pairs.length, 'possible duplicate'), showPairs, 'sm'));
+  }, 500);
+  function showPairs() {
+    const box = h('ul', { class: 'list' }),
+      d = modal(
+        'Possible duplicates',
+        h('p', { class: 'note' }, 'These may be the same thing twice. Nothing is joined until you say so.'),
+        box,
+      );
+    const draw = () => {
+      pairs = doubles(M.c.nodes, M.c.apart);
+      if (!pairs.length) return d.close();
+      set(
+        box,
+        pairs.slice(0, 60).map(([a, b, why]) =>
+          h(
+            'li',
+            h('b', a.label),
+            h('span', { class: 'fine' }, ` ${kindName(a.kind)}  `),
+            'and ',
+            h('b', b.label),
+            h('span', { class: 'fine' }, ` ${kindName(b.kind)}. ${why}.`),
+            h(
+              'div',
+              { class: 'row', style: { marginTop: '4px' } },
+              btn('Join…', () => askMerge([a, b], draw), 'sm'),
+              btn(
+                'Not the same',
+                () => {
+                  G.step(`keeping “${a.label}” and “${b.label}” apart`);
+                  M.c.apart.push(pairKey(a.id, b.id));
+                  G.changed();
+                  draw();
+                },
+                'sm ghost',
+              ),
+            ),
+          ),
+        ),
+        pairs.length > 60 && h('li', { class: 'fine' }, `and ${pairs.length - 60} more, shown when these are done`),
+      );
+      if (!d.contains(document.activeElement)) box.querySelector('button')?.focus();
+    };
+    draw();
+  }
+  function linkWords() {
+    const l = sharedWords();
+    if (!l.length) return toast('No two unlinked items share an unusual word.');
+    const rows = l.slice(0, 200).map(x => ({ ...x, on: h('input', { type: 'checkbox' }) })),
+      count = () => {
+        const n = rows.filter(r => r.on.checked).length;
+        go.disabled = !n;
+        go.textContent = n ? `Link the items of ${plural(n, 'word')}` : 'Choose words first';
+      },
+      go = btn(
+        '',
+        () => {
+          let k = 0;
+          G.step('the links by shared words');
+          for (const { w, l, on } of rows)
+            if (on.checked)
+              for (const n of l.slice(1))
+                if (!G.linked(l[0].id).has(n.id) && G.connect(l[0], n, `share “${w}”`, { c: 1, by: 'Link words' })) k++;
+          G.changed();
+          G.log(`Link words added ${plural(k, 'link')} by shared words`);
+          d.close();
+          toast(`${plural(k, 'link')} added as dotted lines. A shared word alone proves nothing.`);
+        },
+        'hot',
+      ),
+      d = modal(
+        'Items that share a word',
+        h(
+          'p',
+          { class: 'note' },
+          `Choose the words that mean something.${l.length > 200 ? ` The 200 longest of ${l.length} words are listed.` : ''}`,
+        ),
+        h(
+          'div',
+          { class: 'asklist' },
+          rows.map(r =>
+            h(
+              'label',
+              { class: 'ck' },
+              r.on,
+              h('span', h('b', r.w), h('span', { class: 'fine' }, '  ' + r.l.map(n => n.label.slice(0, 40)).join(', '))),
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          go,
+          btn('Cancel', () => d.close()),
+        ),
+      );
+    rows.forEach(r => (r.on.onchange = count));
+    count();
+  }
+
+  /* ---- questions ---- */
+  const qi = h('input', {
+      placeholder: 'Ask about this graph: how are A and B connected?',
+      'aria-label': 'Ask about this graph',
+    }),
+    qa = h('div', { class: 'qa', hidden: true, 'aria-live': 'polite' }),
+    qhead = t =>
+      h(
+        'div',
+        { class: 'row nowrap' },
+        h('b', { class: 'grow' }, t),
+        btn('Close', () => (qa.hidden = true), 'sm ghost'),
+      ),
+    who = x => (x.by === 'Claude' ? 'Written by Claude' : 'Counted on the graph');
+  async function answer(q) {
+    const b = h('div'),
+      c = M.c;
+    qa.hidden = false;
+    set(qa, qhead(q), b);
+    const a = plain(q);
+    if (a?.show?.length) G.pick(a.show);
+    if (a && (a.sure || !hasClaude())) {
+      set(b, h('p', { class: 'answer' }, a.t), h('p', { class: 'fine' }, 'Counted on the graph, without Claude.'));
+      return G.answer(q, a.t, 'Highbrow');
+    }
+    if (!hasClaude())
+      return set(
+        b,
+        needKey(
+          'Free questions need a Claude key. Without one, these work: who is most linked, how two items are connected, what is known about an item, and how many there are of a kind or linked to an item.',
+        ),
+      );
+    const cut = briefCut(),
+      letGo = G.hold(c), // opening the case again meanwhile must give this very copy
+      t = await into(b, { task: q, data: brief() }).finally(letGo);
+    if (cut) b.append(h('p', { class: 'fine warn' }, cut));
+    // the answer belongs to the case it was asked in, also when another one is open by now
+    if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));
+  }
+  const askBar = h(
+    'form',
+    {
+      class: 'ask',
+      onsubmit: e => {
+        e.preventDefault();
+        const q = qi.value.trim();
+        if (!q) return qi.focus();
+        qi.value = '';
+        answer(q);
+      },
+    },
+    qi,
+    btn('Ask', null, 'hot', { type: 'submit' }),
+    btn(
+      'Question log',
+      () => {
+        qa.hidden = false;
+        set(
+          qa,
+          qhead('Question log'),
+          M.c.qa.length
+            ? h(
+                'ul',
+                { class: 'list' },
+                M.c.qa.map(x =>
+                  h('li', h('b', x.q), h('p', { class: 'fine' }, `${when(x.t)}. ${who(x)}`), h('p', { class: 'answer' }, x.a)),
+                ),
+              )
+            : h('p', { class: 'note' }, 'No questions yet.'),
+        );
+      },
+      'ghost',
+    ),
+  );
+  async function analyse() {
+    if (!M.c.nodes.length) return toast('The graph is empty');
+    if (!hasClaude())
+      return modal(
+        'Claude analysis',
+        needKey(
+          'Reads the whole graph and writes what stands out, what is weak, and what to look up next. It uses your own Claude API key.',
+        ),
+      );
+    const c = M.c,
+      cut = briefCut(),
+      stop = new AbortController(),
+      b = h('div'),
+      d = modal(
+        'Claude analysis',
+        h('p', { class: 'note' }, cut || `Reads the ${plural(M.c.nodes.length, 'item')} on this graph.`),
+        b,
+      );
+    d.addEventListener('close', () => stop.abort());
+    const t = await into(b, {
+      task: 'Analyse this link graph. Sections: What stands out, How the main items are connected, Weak or uncertain points, What to look up next (name lookups a public source could answer). Links marked “name match only” prove nothing by themselves: say so where they matter. Keep it under 450 words.',
+      data: brief(),
+      signal: stop.signal,
+    });
+    if (!t) return;
+    G.within(c, () => G.answer('Claude analysis', t, 'Claude'));
+    d.querySelector('.in').append(
+      h(
+        'div',
+        { class: 'row', style: { marginTop: '10px' } },
+        btn('Copy', () => copy(t), 'sm'),
+        btn(
+          'Use as case summary',
+          () => {
+            G.within(c, () => {
+              G.step('the summary by Claude');
+              c.summary = t;
+              G.touch();
+            });
+            toast('Saved to the case');
+          },
+          'sm',
+        ),
+      ),
+    );
+  }
+
+  const left = startSide(V),
+    right = itemSide(V, act);
+  let wait = 0;
+  const all = () => {
+    wait = 0;
+    chips();
+    seek();
+    list();
+    drawUndo();
+    drawSel();
+  };
+  bus.addEventListener('graph', () => {
+    // many results in a row are drawn once
+    wait ||= setTimeout(all, 40);
+    drawUndo();
+  });
+  bus.addEventListener('case', drawUndo);
+  // on a phone the details of what was chosen come straight after the graph
+  const near = () => el.classList.toggle('chosen', M.sel.size > 0);
+  bus.addEventListener('sel', () => {
+    near();
+    for (const [id, i] of ticks) i.checked = M.sel.has(id);
+    drawSel();
+  });
+  bus.addEventListener('open', () => {
+    V.hidden.clear();
+    fi.value = '';
+    found.textContent = '';
+    qa.hidden = true;
+    markLayout();
+    all();
+  });
+  markLayout();
+  all();
+  const el = h(
+    'div',
+    { class: 'desk graph' },
+    left,
+    h('div', { class: 'gwrap' }, bar, selB, V.el, listV, chipB, qa, askBar),
+    right,
+  );
+  near();
+  el.shown = () => V.wake();
+  return el;
+}

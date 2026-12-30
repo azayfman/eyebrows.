@@ -1,11 +1,41 @@
-import { get, snap, hasRelay } from '../core/net.js';
+import { hasRelay, health } from '../core/net.js';
 import { secret } from '../core/store.js';
-import { num, big, usd, day, when, regionName } from '../core/dom.js';
-import { km, findPlaces } from '../core/geo.js';
-// Every lookup returns { facts, items:[{ kind, label, rel, c, facts, url, back, note }], note }. c = how sure: 3 certain, 2 likely, 1 name match only.
-const j = (src, url, o = {}) => get(url, { src, ttl: 6e5, timeout: 20000, ...o }),
-  Q = encodeURIComponent;
-const dns = async (n, t) => (await j('Google Public DNS', `https://dns.google/resolve?name=${Q(n)}&type=${t}`)).Answer || [];
+import { num, day, when, regionName, plural } from '../core/dom.js';
+import { km, onePlace, countries, countryAt, STATES } from '../core/geo.js';
+import { Q, tools, mentions, list } from './ask.js';
+import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
+import {
+  watchlists,
+  icij,
+  wikidata,
+  openalex,
+  gleif,
+  sec,
+  insiders,
+  spend,
+  registers,
+  littlesis,
+  REGISTER_NAMES,
+} from './companies.js';
+import { bare, words as norm, regBase, ownBase, ipOf, isHost, valid, countryOf, SAMPLE, kindName } from './kinds.js';
+export { oneOff } from './kinds.js';
+export { validImo, watchlists } from './companies.js';
+export { SITES, posts, newsAbout } from './accounts.js';
+/* Every lookup returns { facts, items, note, at, failed }.
+   items: [{ kind, label, rel, c, facts, url, back, by, about, on, at, extra }]
+     c      how sure the link is: 3 certain, 2 likely, 1 only a name in common. Items linked with "may be" are candidates.
+     about  details of the link itself, such as the years
+     on     { kind, label, rel }: the item this one hangs on, when that is not the item that was looked up
+     by     the source, when it differs from the lookup's
+   failed: [{ site, error }] sources that did not answer, so that the gap is told and not taken for "nothing found". */
+const dnsAsk = async (t, name, type) => {
+  const r = await t.ask('Google Public DNS', `https://dns.google/resolve?name=${Q(name)}&type=${type}`);
+  // 0: answered. 3: there is no such name. Anything else is a fault, not an empty answer
+  if (r.Status && r.Status !== 3) throw new Error(`The name servers of ${name} gave no usable answer (code ${r.Status})`);
+  const l = r.Answer || [];
+  l.missing = r.Status === 3;
+  return l;
+};
 const PORTN = p =>
   ({
     21: 'FTP',
@@ -25,684 +55,149 @@ const vcard = e => {
   const v = k => e.vcardArray?.[1]?.find(x => x[0] === k)?.[3];
   return { fn: v('fn') || v('org'), email: v('email'), roles: e.roles || [] };
 };
-const base = d => {
-  const p = d.split('.');
-  return p.length > 2 && /^(co|com|org|net|gov|ac|edu)$/.test(p.at(-2)) && p.at(-1).length === 2
-    ? p.slice(-3).join('.')
-    : p.slice(-2).join('.');
-};
-const norm = s =>
-  String(s)
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-const CORP = /\b(inc|llc|ltd|limited|corp|corporation|company|co|gmbh|ag|plc|sa|bv|nv|the)\b/g,
-  bare = s => norm(s).replace(CORP, '').replace(/\s+/g, ' ').trim();
-/* Wikidata */
-const WD = async p => {
-  const r = await j('Wikidata', 'https://www.wikidata.org/w/api.php?format=json&origin=*&' + new URLSearchParams(p));
-  if (r.error) throw new Error('Wikidata: ' + r.error.info);
-  return r;
-};
-const REL = {
-  P31: 'is a',
-  P106: 'works as',
-  P39: 'held the post',
-  P108: 'worked for',
-  P69: 'studied at',
-  P102: 'member of party',
-  P463: 'member of',
-  P1830: 'owns',
-  P112: ['founded by', 'person'],
-  P169: ['led by', 'person'],
-  P488: ['chaired by', 'person'],
-  P127: ['owned by', 'org'],
-  P749: ['part of', 'org'],
-  P355: ['has subsidiary', 'org'],
-  P159: ['head office in', 'place'],
-  P17: ['country', 'country'],
-  P452: 'works in',
-  P1056: 'makes',
-  P414: 'traded on',
-};
-const PERSON = { P39: 'topic', P108: 'org', P69: 'org', P102: 'org', P463: 'org', P1830: 'org' };
-async function wikidata(label, person) {
-  const s = await WD({ action: 'wbsearchentities', search: label, language: 'en', type: 'item', limit: 8 });
-  if (!s.search.length) return { note: 'Wikidata has no entry under this name.' };
-  const ids = s.search.map(x => x.id),
-    e = (
-      await WD({
-        action: 'wbgetentities',
-        ids: ids.join('|'),
-        props: 'claims|labels|descriptions|sitelinks',
-        languages: 'en',
-        sitefilter: 'enwiki',
-      })
-    ).entities,
-    val = (x, p) =>
-      (x.claims?.[p] || [])
-        .filter(c => c.rank !== 'deprecated' && c.mainsnak.datavalue)
-        .sort((a, b) => (b.rank === 'preferred') - (a.rank === 'preferred'))
-        .map(c => c.mainsnak.datavalue.value),
-    human = x => val(x, 'P31').some(v => v.id === 'Q5');
-  const hit = ids
-    .map(i => e[i])
-    .find(x => (person ? human(x) : !human(x) && (x.claims?.P856 || x.claims?.P159 || x.claims?.P452 || x.claims?.P571)));
-  if (!hit)
-    return { note: person ? 'No public figure under this name in Wikidata.' : 'No organisation under this name in Wikidata.' };
-  const want = person
-      ? ['P39', 'P108', 'P69', 'P102', 'P463', 'P1830']
-      : ['P112', 'P169', 'P488', 'P127', 'P749', 'P355', 'P159', 'P17'],
-    plain = person ? ['P106'] : ['P452', 'P1056', 'P414'],
-    refs = [
-      ...new Set(
-        [...want, ...plain]
-          .flatMap(p =>
-            val(hit, p)
-              .slice(0, 9)
-              .map(v => v.id),
-          )
-          .filter(Boolean),
-      ),
-    ],
-    lab = {};
-  for (let i = 0; i < refs.length; i += 50)
-    Object.assign(
-      lab,
-      (await WD({ action: 'wbgetentities', ids: refs.slice(i, i + 50).join('|'), props: 'labels', languages: 'en' })).entities,
-    );
-  const L = id => lab[id]?.labels?.en?.value,
-    nm = hit.labels?.en?.value,
-    exact = norm(nm) === norm(label) || bare(nm) === bare(label),
-    c = exact ? 2 : 1,
-    items = [];
-  for (const p of want)
-    for (const v of [...new Map(val(hit, p).map(v => [v.id, v])).values()].slice(0, p === 'P355' ? 9 : 6))
-      if (L(v.id))
-        items.push({
-          kind: person ? PERSON[p] : REL[p][1],
-          label: L(v.id),
-          rel: person ? REL[p] : REL[p][0],
-          c,
-          url: 'https://www.wikidata.org/wiki/' + v.id,
-        });
-  if (!person) {
-    const men = new Set(items.filter(i => i.kind === 'person').map(i => i.label));
-    items.forEach(i => {
-      if (i.rel === 'owned by' && men.has(i.label)) i.kind = 'person';
-    });
-  }
-  const web = val(hit, 'P856')[0];
-  if (web) items.push({ kind: 'domain', label: new URL(web).hostname.replace(/^www\./, ''), rel: 'website', c, url: web });
-  const born = val(hit, 'P571')[0]?.time;
-  const T = [
-    ['P2002', 'X'],
-    ['P4003', 'Facebook'],
-    ['P2013', 'Facebook'],
-    ['P4264', 'LinkedIn company'],
-    ['P2037', 'GitHub'],
-    ['P12361', 'Bluesky'],
-  ];
-  for (const [p, n] of T)
-    for (const v of val(hit, p).slice(0, 1)) items.push({ kind: 'account', label: `${n}: ${v}`, rel: 'account', c });
-  return {
-    items,
-    facts: {
-      'Wikidata entry': `${nm} (${hit.id})`,
-      Described: hit.descriptions?.en?.value,
-      Wikipedia: hit.sitelinks?.enwiki && 'https://en.wikipedia.org/wiki/' + hit.sitelinks.enwiki.title.replace(/ /g, '_'),
-      ...(person
-        ? {
-            'Works as': val(hit, 'P106')
-              .map(v => L(v.id))
-              .filter(Boolean)
-              .slice(0, 5)
-              .join(', '),
-          }
-        : {
-            Founded: born && born.slice(1, 5),
-            Industry: val(hit, 'P452')
-              .map(v => L(v.id))
-              .filter(Boolean)
-              .join(', '),
-            Makes: val(hit, 'P1056')
-              .map(v => L(v.id))
-              .filter(Boolean)
-              .slice(0, 6)
-              .join(', '),
-            Employees: val(hit, 'P1128')[0] && num(+val(hit, 'P1128')[0].amount),
-            'SEC number': val(hit, 'P5531')[0],
-            LEI: val(hit, 'P1278')[0],
-          }),
-    },
-    note: exact
-      ? 'Matched by name. Check that it is the right one.'
-      : `Closest match is “${nm}”. Check that it is the right one.`,
-  };
-}
-/* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details] */
-const LISTS = {
-  US: ['US sanctions list (OFAC SDN)', id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id],
-  'US other': [
-    'US other sanctions lists (OFAC, not fully blocked)',
-    id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id,
-  ],
-  UN: ['UN Security Council list', () => 'https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list'],
-};
-const listIndex = new WeakMap(); // names worked out once for each copy of the file
-const tidyId = s =>
-  String(s)
-    .toLowerCase()
-    .replace(/[^a-z0-9@.]/g, '');
-function indexOfLists(data) {
-  if (listIndex.has(data)) return listIndex.get(data);
-  const ids = new Map(),
-    names = data.map(r => {
-      for (const x of r[6] || []) {
-        const m = /^(IMO|MMSI|Call sign|Tail|Mode S|Email|Site|Phone|\S+) (.+)$/.exec(x);
-        if (m) (ids.get(tidyId(m[2])) || ids.set(tidyId(m[2]), []).get(tidyId(m[2]))).push([m[1], r]);
-      }
-      return [r[1], ...(r[4] || [])].map(n => norm(n).split(' '));
-    });
-  const o = { ids, names };
-  listIndex.set(data, o);
-  return o;
-}
-/** True when two words differ by at most one letter. */
-export function oneOff(a, b) {
-  if (a === b) return true;
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let i = 0;
-  while (i < a.length && a[i] === b[i]) i++;
-  let j = 0;
-  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-  return Math.max(a.length, b.length) - i - j <= 1;
-}
-export const validImo = n => /^\d{7}$/.test(n) && [...n.slice(0, 6)].reduce((s, d, i) => s + d * (7 - i), 0) % 10 === +n[6];
-/** Compares a name, or a number such as IMO or a wallet address, with the US and UN lists. */
-export async function watchlists(label, { kind = '', facts = {} } = {}) {
-  const { data, updated, parts } = await snap('sanctions'),
-    { ids, names } = indexOfLists(data),
-    out = new Map(),
-    put = (r, c, how) => {
-      if (!out.has(r) || out.get(r)[0] < c) out.set(r, [c, how]);
-    };
-  /* numbers and addresses */
-  const numbers = new Set();
-  const m = /^\s*(IMO|MMSI)?[\s:.#-]*(\d{7}|\d{9})\s*$/i.exec(label);
-  if (m) numbers.add(m[2]);
-  else if (/^(crypto|email|domain|phone|aircraft|vessel)$/.test(kind)) numbers.add(label);
-  for (const [k, v] of Object.entries(facts))
-    if (/\b(imo|mmsi|call ?sign|tail|registration|transponder)\b/i.test(k)) numbers.add(String(v));
-  for (const n of numbers)
-    for (const [t, r] of ids.get(tidyId(kind === 'domain' ? n.replace(/^www\./i, '') : n)) || [])
-      put(
-        r,
-        5,
-        `Same ${{ Site: 'website', Email: 'email address', Phone: 'phone number', Tail: 'tail number' }[t] || t + (/^(IMO|MMSI)$/.test(t) ? ' number' : /^(Call sign|Mode S)$/.test(t) ? '' : ' address')}`,
-      );
-  /* names */
-  const byName = !m && !/^(crypto|email|domain|phone)$/.test(kind),
-    q = byName ? norm(label).split(' ').filter(Boolean) : [];
-  if (q.length)
-    data.forEach((r, i) => {
-      for (const w of names[i]) {
-        if (q.every(x => w.includes(x))) {
-          if (w.length === q.length) return put(r, 4, 'Full name');
-          if (q.length > 1) put(r, 3, 'Every word of the name you gave');
-        } else if (q.length > 1 && w.length > 1 && q.every(x => w.some(y => x === y || (x.length > 4 && oneOff(x, y)))))
-          put(r, 2, 'Nearly the same spelling');
-      }
-    });
-  const hits = [...out].sort((a, b) => b[1][0] - a[1][0]),
-    sure = hits.filter(h => h[1][0] === 5).length,
-    date = l => day(parts?.[l] || updated),
-    old = [...new Set(Object.values(parts || { all: updated }))].some(t => Date.now() - Date.parse(t) > 3 * 864e5),
-    what = m
-      ? `${m[1]?.toUpperCase() || (m[2].length === 7 ? 'IMO' : 'MMSI')} number ${m[2]}`
-      : byName
-        ? 'the name and other known names'
-        : 'this exact address or number',
-    notes = [];
-  if (m && m[2].length === 7 && !validImo(m[2]))
-    notes.push(`${m[2]} is not a valid IMO number: its last digit does not add up. Check for a typing slip.`);
-  if (sure) notes.push('The number or address itself is on the list, so this is the same one.');
-  else if (hits.length)
-    notes.push('Shares a name with a listed party. A shared name proves nothing by itself: compare birth dates and places.');
-  else notes.push(`Not found. Checked ${what}. A different spelling or a missing number can hide a match.`);
-  if (hits.length > 12) notes.push(`${hits.length} matches, the closest 12 are shown.`);
-  notes.push(
-    `US lists copied ${date('US')}, UN list ${date('UN')}${old ? ' (older than usual)' : ''}. EU, UK and other lists are not included.`,
-  );
-  return {
-    items: hits.slice(0, 12).map(([r, [c, how]]) => ({
-      kind: 'list',
-      label: `${r[0]}: ${r[1]}`,
-      rel: c === 5 ? 'is on' : 'same name on',
-      c: c === 5 ? 3 : 1,
-      facts: {
-        List: LISTS[r[0]]?.[0] || r[0],
-        Type: r[2],
-        Programme: r[3],
-        'Record number': r[5],
-        Details: r[7],
-        'Numbers and addresses': (r[6] || []).slice(0, 6).join('; '),
-        'Also known as': (r[4] || []).slice(0, 6).join('; '),
-        Match: how,
-      },
-      url: LISTS[r[0]]?.[1](r[5]),
-    })),
-    note: notes.join(' '),
-  };
-}
-async function icij(label) {
-  const r = await j('ICIJ Offshore Leaks', 'https://offshoreleaks.icij.org/api/v1/reconcile', {
-      method: 'POST',
-      body: new URLSearchParams({
-        queries: JSON.stringify(Object.fromEntries(['Entity', 'Officer'].map(t => [t, { query: label, type: t, limit: 25 }]))),
-      }),
-    }),
-    want = norm(label)
-      .split(' ')
-      .filter(w => !/^(plc|ltd|limited|inc|llc|sa|ag|gmbh|corp|corporation|company|co|bv|nv|the|of|and)$/.test(w)),
-    seen = new Set(),
-    l = Object.values(r)
-      .flatMap(q => q.result || [])
-      .filter(x => {
-        const n = norm(x.name),
-          has = new Set(n.split(' '));
-        return want.length && want.every(w => has.has(w)) && !seen.has(n) && seen.add(n);
-      })
-      .sort((x, y) => y.score - x.score)
-      .slice(0, 10);
-  return {
-    items: l.map(x => ({
-      kind: 'document',
-      label: `Offshore Leaks: ${x.name}`,
-      rel: 'similar name in',
-      c: 1,
-      facts: { Record: x.id, Type: x.types?.[0]?.name || x.type?.[0]?.name, Score: Math.round(x.score) },
-      url: 'https://offshoreleaks.icij.org/nodes/' + x.id,
-    })),
-    note: l.length
-      ? 'Being in this database is not evidence of wrongdoing, and names repeat.'
-      : 'Nothing similar in the Offshore Leaks database.',
-  };
-}
-/* accounts with the same username */
-export const SITES = [
-  [
-    'GitHub',
-    async u => {
-      const r = await j('GitHub', 'https://api.github.com/users/' + Q(u));
-      return {
-        url: r.html_url,
-        facts: {
-          Name: r.name,
-          About: r.bio,
-          Company: r.company,
-          Place: r.location,
-          Since: day(r.created_at),
-          Followers: num(r.followers),
-          Projects: r.public_repos,
-        },
-        extra: [
-          r.blog && ['domain', r.blog, 'links to'],
-          r.twitter_username && ['account', 'X: ' + r.twitter_username, 'names account'],
-        ],
-      };
-    },
-  ],
-  [
-    'GitLab',
-    async u => {
-      const [r] = await j('GitLab', 'https://gitlab.com/api/v4/users?username=' + Q(u));
-      return r && { url: r.web_url, facts: { Name: r.name } };
-    },
-  ],
-  [
-    'Hacker News',
-    async u => {
-      const r = await j('Hacker News', 'https://hacker-news.firebaseio.com/v0/user/' + Q(u) + '.json');
-      return (
-        r && {
-          url: 'https://news.ycombinator.com/user?id=' + u,
-          facts: { Since: day(r.created * 1e3), Karma: num(r.karma), About: r.about?.replace(/<[^>]+>/g, ' ').slice(0, 240) },
-        }
-      );
-    },
-  ],
-  [
-    'Bluesky',
-    async u => {
-      const r = await j(
-        'Bluesky',
-        'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=' + Q(u.includes('.') ? u : u + '.bsky.social'),
-      );
-      return {
-        url: 'https://bsky.app/profile/' + r.handle,
-        facts: {
-          Name: r.displayName,
-          About: r.description?.slice(0, 240),
-          Followers: num(r.followersCount),
-          Posts: num(r.postsCount),
-          Since: day(r.createdAt),
-        },
-      };
-    },
-  ],
-  [
-    'Mastodon',
-    async u => {
-      const r = await j('Mastodon', 'https://mastodon.social/api/v1/accounts/lookup?acct=' + Q(u));
-      return {
-        url: r.url,
-        facts: {
-          Name: r.display_name,
-          Followers: num(r.followers_count),
-          Posts: num(r.statuses_count),
-          Since: day(r.created_at),
-        },
-      };
-    },
-  ],
-  [
-    'DEV',
-    async u => {
-      const r = await j('DEV', 'https://dev.to/api/users/by_username?url=' + Q(u));
-      return {
-        url: 'https://dev.to/' + r.username,
-        facts: { Name: r.name, About: r.summary, Place: r.location, Since: r.joined_at },
-        extra: [
-          r.github_username && ['account', 'GitHub: ' + r.github_username, 'names account'],
-          r.website_url && ['domain', r.website_url, 'links to'],
-        ],
-      };
-    },
-  ],
-  [
-    'Lichess',
-    async u => {
-      const r = await j('Lichess', 'https://lichess.org/api/user/' + Q(u));
-      return (
-        !r.disabled && {
-          url: 'https://lichess.org/@/' + r.username,
-          facts: {
-            Name: r.profile?.realName,
-            Place: r.profile?.location,
-            Since: day(r.createdAt),
-            'Last seen': day(r.seenAt),
-            Games: num(r.count?.all),
-          },
-        }
-      );
-    },
-  ],
-  [
-    'Chess.com',
-    async u => {
-      const r = await j('Chess.com', 'https://api.chess.com/pub/player/' + Q(u.toLowerCase()));
-      return {
-        url: r.url,
-        facts: {
-          Name: r.name,
-          Country: r.country?.split('/').pop(),
-          Since: day(r.joined * 1e3),
-          'Last seen': day(r.last_online * 1e3),
-        },
-      };
-    },
-  ],
-  [
-    'Keybase',
-    async u => {
-      const r = await j(
-          'Keybase',
-          'https://keybase.io/_/api/1.0/user/lookup.json?usernames=' + Q(u) + '&fields=basics,profile,proofs_summary',
-        ),
-        t = r.them?.[0];
-      return (
-        t && {
-          url: 'https://keybase.io/' + u,
-          facts: { Name: t.profile?.full_name, Place: t.profile?.location, Since: day(t.basics?.ctime * 1e3) },
-          extra: (t.proofs_summary?.all || [])
-            .slice(0, 8)
-            .map(p =>
-              /web|dns/.test(p.proof_type)
-                ? ['domain', p.nametag, 'proved to own', 3]
-                : [
-                    'account',
-                    `${{ twitter: 'X', github: 'GitHub', reddit: 'Reddit', hackernews: 'Hacker News' }[p.proof_type] || p.proof_type}: ${p.nametag}`,
-                    'proved to own',
-                    3,
-                  ],
-            ),
-        }
-      );
-    },
-  ],
-  [
-    'Lemmy',
-    async u => {
-      const r = (await j('Lemmy', 'https://lemmy.world/api/v3/user?username=' + Q(u))).person_view;
-      return {
-        url: r.person.actor_id,
-        facts: {
-          Name: r.person.display_name,
-          Posts: r.counts.post_count,
-          Comments: r.counts.comment_count,
-          Since: day(r.person.published),
-        },
-      };
-    },
-  ],
-  [
-    'Codeberg',
-    async u => {
-      const r = await j('Codeberg', 'https://codeberg.org/api/v1/users/' + Q(u));
-      return { url: r.html_url, facts: { Name: r.full_name, Since: day(r.created) } };
-    },
-  ],
-  [
-    'Wikipedia',
-    async u => {
-      const [r] = (
-        await j(
-          'Wikipedia',
-          'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=users&usprop=editcount|registration&ususers=' +
-            Q(u),
-        )
-      ).query.users;
-      return (
-        r?.userid && {
-          url: 'https://en.wikipedia.org/wiki/User:' + Q(u),
-          facts: { Edits: num(r.editcount), Since: day(r.registration) },
-        }
-      );
-    },
-  ],
-  [
-    'Stack Overflow',
-    async u => {
-      const r = (
-        await j('Stack Exchange', 'https://api.stackexchange.com/2.3/users?site=stackoverflow&pagesize=5&inname=' + Q(u))
-      ).items.find(x => x.display_name.toLowerCase() === u.toLowerCase());
-      return r && { url: r.link, facts: { Reputation: num(r.reputation), Place: r.location, Since: day(r.creation_date * 1e3) } };
-    },
-  ],
-];
-async function sweep(u, step) {
-  const items = [],
-    miss = [];
-  let n = 0;
-  await Promise.all(
-    SITES.map(async ([name, f]) => {
-      try {
-        const r = await f(u);
-        if (!r) throw 0;
-        items.push({
-          kind: 'account',
-          label: `${name}: ${u}`,
-          rel: 'same username on',
-          c: 1,
-          url: r.url,
-          facts: { Site: name, ...r.facts },
-          extra: r.extra?.filter(Boolean),
-        });
-      } catch (e) {
-        if (e && e.status !== 404 && e.status !== 400) miss.push(name);
-      }
-      step?.(++n / SITES.length);
-    }),
-  );
-  return {
-    items,
-    note: `${items.length} of ${SITES.length} sites have this username. The same name can belong to different people.${miss.length ? ' No answer from ' + miss.join(', ') + '.' : ''}`,
-  };
-}
-/* posts: { at, who, text, url, site } */
-export async function posts(q) {
-  const O = (s, u) => j(s, u, { timeout: 9000 }).catch(() => null);
-  const tag = q.replace(/[^\p{L}\p{N}_]/gu, '');
-  const [b, m, hn, le] = await Promise.all([
-      O('Bluesky', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?limit=60&sort=latest&q=' + Q(q)),
-      tag ? O('Mastodon', 'https://mastodon.social/api/v1/timelines/tag/' + Q(tag) + '?limit=40') : null,
-      O('Hacker News', 'https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=50&query=' + Q('"' + q + '"')),
-      O('Lemmy', 'https://lemmy.world/api/v3/search?type_=Posts&sort=New&limit=30&q=' + Q(q)),
-    ]),
-    strip = s => {
-      const d = new DOMParser().parseFromString(s || '', 'text/html');
-      return d.body.textContent.trim();
-    };
-  return [
-    ...(b?.posts || []).map(p => ({
-      site: 'Bluesky',
-      at: p.record.createdAt,
-      who: p.author.handle,
-      text: p.record.text,
-      likes: p.likeCount,
-      url: `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
-    })),
-    ...(m || []).map(p => ({
-      site: 'Mastodon',
-      at: p.created_at,
-      who: p.account.acct,
-      text: strip(p.content),
-      likes: p.favourites_count,
-      url: p.url,
-    })),
-    ...(hn?.hits || []).map(p => ({
-      site: 'Hacker News',
-      at: p.created_at,
-      who: p.author,
-      text: p.title || strip(p.comment_text),
-      likes: p.points,
-      url: 'https://news.ycombinator.com/item?id=' + p.objectID,
-    })),
-    ...(le?.posts || []).map(p => ({
-      site: 'Lemmy',
-      at: p.post.published,
-      who: p.creator.name,
-      text: p.post.name,
-      likes: p.counts.score,
-      url: p.post.ap_id,
-    })),
-  ].sort((x, y) => new Date(y.at) - new Date(x.at));
-}
-export async function newsAbout(q) {
-  const n = norm(q),
-    out = (await snap('news')).data
-      .filter(x => norm(x.t + ' ' + x.d).includes(n))
-      .map(x => ({ t: x.t, src: x.s, at: x.at, url: x.u, text: x.d }));
-  if (hasRelay())
-    try {
-      const g = await get(
-        'https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=75&timespan=3months&sort=datedesc&query=' +
-          Q('"' + q + '" sourcelang:english'),
-        { via: 'relay', src: 'GDELT news search', ttl: 9e5 },
-      );
-      for (const a of g.articles || [])
-        out.push({
-          t: a.title,
-          src: a.domain,
-          at: a.seendate.replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d).*/, '$1-$2-$3T$4:$5Z'),
-          url: a.url,
-          cc: a.sourcecountry,
-        });
-    } catch {
-      /* the bundled headlines still show */
-    }
-  return out.sort((a, b) => new Date(b.at) - new Date(a.at));
-}
+const FREE =
+  /^(gmail|googlemail|yahoo|ymail|rocketmail|outlook|hotmail|live|msn|icloud|me|mac|proton|protonmail|pm|aol|gmx|web|mail|email|inbox|yandex|ya|rambler|bk|list|qq|foxmail|163|126|sina|sohu|yeah|tutanota|tutamail|tuta|keemail|zoho|zohomail|fastmail|hey|hushmail|t-online|freenet|orange|wanadoo|free|laposte|sfr|seznam|centrum|atlas|wp|o2|onet|interia|op|libero|virgilio|tiscali|naver|hanmail|daum|nate|rediffmail|ukr|duck|posteo|mailbox|disroot|riseup|btinternet|comcast|verizon|att|sbcglobal|bellsouth|cox|uol|bol|terra)\.(com?|net|org|me|de|at|ch|fr|es|it|pt|pl|cz|ru|ua|jp|kr|in|br|mx|uk|co\.uk|co\.jp|co\.in|com\.br|com\.au|ca|cn|eu|fm|li|io)$/;
+const isFree = d => FREE.test(d) && !/^(mail|email|web|me|list|atlas|free|att|terra)\.(org|io|eu|in|uk|co\.uk)$/.test(d);
+const INSIDE =
+  /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|(22[4-9]|2[3-5]\d)\.|::1?$|fe[89ab]|f[cd]|ff)/i;
 
 const L = [];
-const def = (id, kinds, group, name, src, run) => L.push({ id, kinds, group, name, src, run });
-def('dns', ['domain'], 'Website', 'Addresses and mail servers', 'Google Public DNS', async n => {
+/** more.fits(n): whether this lookup can be asked about the item; more.why(n): words for when it cannot. */
+const def = (id, kinds, group, name, src, run, { fits = () => true, why = () => 'This lookup does not fit this item.' } = {}) => {
+  const reason = n =>
+    !kinds.includes(n.kind)
+      ? `This lookup is not for items of the kind “${kindName(n.kind).toLowerCase()}”.`
+      : !valid(n.kind, n.label)
+        ? `“${n.label.slice(0, 60)}” is not written like ${/^[aeiou]/i.test(kindName(n.kind)) ? 'an' : 'a'} ${kindName(n.kind).toLowerCase()}${SAMPLE[n.kind] ? `, such as ${SAMPLE[n.kind]}` : ''}. Nothing was asked.`
+        : fits(n)
+          ? ''
+          : why(n);
+  L.push({
+    id,
+    kinds,
+    group,
+    name,
+    src,
+    why: reason,
+    fits: n => !reason(n),
+    async run(n, o = {}) {
+      const no = reason(n);
+      if (no) return { note: no, skipped: true };
+      const t = tools(typeof o === 'function' ? { step: o } : o),
+        r = (await run(n, t)) || {};
+      return t.failed.length ? { ...r, failed: t.failed } : r;
+    },
+  });
+};
+// how sure a link is that rests on finding the words in a text: a name of two words or more rarely fits by chance, except people's
+const textual = n => (n.kind !== 'person' && /\s/.test(n.label.trim()) ? 2 : 1);
+
+/* ---- websites ---- */
+const PROOFS = [
+  [/^google-site-verification/, 'Google'],
+  [/^ms=/, 'Microsoft 365'],
+  [/^facebook-domain/, 'Facebook'],
+  [/^atlassian-/, 'Atlassian'],
+  [/^stripe-/, 'Stripe'],
+  [/^docusign=/, 'DocuSign'],
+  [/^zoom_verify|^zoom-domain/, 'Zoom'],
+  [/^adobe-/, 'Adobe'],
+  [/^apple-domain/, 'Apple'],
+  [/^openai-/, 'OpenAI'],
+  [/^anthropic-/, 'Anthropic'],
+  [/^slack-/, 'Slack'],
+  [/^hubspot-/, 'HubSpot'],
+];
+const txtOf = l => l.filter(x => x.type === 16).map(x => x.data.replace(/^"|"$/g, '').replace(/"\s*"/g, ''));
+const tags = s =>
+  Object.fromEntries(
+    s.split(';').flatMap(x => (/=/.test(x) ? [[x.split('=')[0].trim().toLowerCase(), x.slice(x.indexOf('=') + 1).trim()]] : [])),
+  );
+/** What happens to mail that pretends to come from this name. The rule of the registered name also covers names below it. */
+async function mailRule(t, d) {
+  const of = async name => {
+    const s = txtOf(await dnsAsk(t, '_dmarc.' + name, 'TXT')).find(x => /^v=DMARC1\b/i.test(x));
+    return s && tags(s);
+  };
+  const say = p =>
+    ({ none: 'Watching only', quarantine: 'Forgeries go to spam', reject: 'Forgeries are refused' })[p] ||
+    'Set, but not readable';
+  const own = await of(d);
+  if (own) return say(own.p?.toLowerCase());
+  const up = regBase(d);
+  if (up === d) return 'Missing';
+  const r = await of(up);
+  return r ? `${say((r.sp || r.p)?.toLowerCase())} (rule of ${up})` : 'Missing';
+}
+def('dns', ['domain'], 'Website', 'Addresses and mail servers', 'Google Public DNS', async (n, t) => {
   const d = n.label,
-    [a, a6, mx, ns, txt, dm] = await Promise.all([
-      dns(d, 'A'),
-      dns(d, 'AAAA'),
-      dns(d, 'MX'),
-      dns(d, 'NS'),
-      dns(d, 'TXT'),
-      dns('_dmarc.' + d, 'TXT'),
-    ]),
-    T = txt.map(x => x.data.replace(/"/g, '')),
-    spf = T.find(t => t.startsWith('v=spf1')),
-    dk = dm.map(x => x.data.replace(/"/g, '')).find(t => /v=DMARC1/i.test(t));
-  const V = [
-    ['google-site-verification', 'Google'],
-    ['ms=', 'Microsoft 365'],
-    ['facebook-domain', 'Facebook'],
-    ['atlassian', 'Atlassian'],
-    ['stripe', 'Stripe'],
-    ['docusign', 'DocuSign'],
-    ['zoom', 'Zoom'],
-    ['adobe', 'Adobe'],
-    ['apple-domain', 'Apple'],
-    ['openai', 'OpenAI'],
-    ['anthropic', 'Anthropic'],
-    ['slack', 'Slack'],
-    ['hubspot', 'HubSpot'],
-  ]
-    .filter(([k]) => T.some(t => t.toLowerCase().includes(k)))
-    .map(x => x[1]);
+    [a, a6, mx, ns, txt, rule] = await Promise.all([
+      dnsAsk(t, d, 'A'),
+      dnsAsk(t, d, 'AAAA'),
+      dnsAsk(t, d, 'MX'),
+      dnsAsk(t, d, 'NS'),
+      dnsAsk(t, d, 'TXT'),
+      mailRule(t, d),
+    ]);
+  if (a.missing && a6.missing && mx.missing)
+    return {
+      facts: { 'In the DNS': 'No, this name does not exist' },
+      note: 'There is no website or mail under this name today.',
+    };
+  const T = txtOf(txt),
+    A = a.filter(x => x.type === 1),
+    A6 = a6.filter(x => x.type === 28),
+    // a single "." says: no mail here, on purpose
+    M = mx.filter(x => x.type === 15).sort((x, y) => parseInt(x.data) - parseInt(y.data)),
+    refuses = M.length === 1 && /\s\.$/.test(M[0].data),
+    N = ns.filter(x => x.type === 2),
+    cut = [
+      [A.length + A6.length, 10, 'addresses'],
+      [M.length, 6, 'mail servers'],
+      [N.length, 6, 'name servers'],
+    ].filter(([k, m]) => k > m);
   return {
     facts: {
-      'Mail sender list (SPF)': spf ? 'Set' : 'Missing',
-      'Mail forgery rule (DMARC)': dk
-        ? { none: 'Watching only', quarantine: 'Forgeries go to spam', reject: 'Forgeries are refused' }[
-            dk.match(/p=(\w+)/)?.[1]
-          ] || 'Set'
-        : 'Missing',
-      'Services in DNS': V.join(', '),
+      'Takes mail': refuses ? 'No, it says so itself' : M.length ? 'Yes' : 'No mail server named',
+      'Mail sender list (SPF)': T.some(x => /^v=spf1\b/i.test(x)) ? 'Set' : 'Missing',
+      'Mail forgery rule (DMARC)': rule,
+      'Services in DNS': PROOFS.filter(([k]) => T.some(x => k.test(x.toLowerCase())))
+        .map(x => x[1])
+        .join(', '),
     },
-    items: [...a.filter(x => x.type === 1), ...a6.filter(x => x.type === 28).slice(0, 2)]
-      .slice(0, 8)
-      .map(x => ({ kind: 'ip', label: x.data, rel: 'points to', c: 3 }))
-      .concat(
-        mx
-          .filter(x => x.type === 15)
-          .slice(0, 4)
-          .map(x => ({ kind: 'domain', label: x.data.split(' ')[1] || '', rel: 'gets mail at', c: 3 })),
-        ns
-          .filter(x => x.type === 2)
-          .slice(0, 4)
-          .map(x => ({ kind: 'domain', label: x.data, rel: 'uses name server', c: 3 })),
-      )
-      .filter(x => x.label.length > 1),
+    items: [
+      ...[...A, ...A6].slice(0, 10).map(x => ({ kind: 'ip', label: x.data, rel: 'points to', c: 3 })),
+      ...(refuses ? [] : M)
+        .slice(0, 6)
+        .map(x => ({ kind: 'domain', label: x.data.split(/\s+/)[1] || '', rel: 'gets mail at', c: 3 })),
+      ...N.slice(0, 6).map(x => ({ kind: 'domain', label: x.data, rel: 'uses name server', c: 3 })),
+    ].filter(x => x.label.length > 1),
+    note: [
+      A.length + A6.length ? '' : 'It has no web address at the moment.',
+      cut.length ? `Only the first were added: it has ${cut.map(([k, , w]) => `${k} ${w}`).join(' and ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 });
-def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry', async n => {
-  const r = await j('RDAP registry', 'https://rdap.org/domain/' + Q(base(n.label))),
-    ev = k => day(r.events?.find(e => e.eventAction === k)?.eventDate),
+def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry', async (n, t) => {
+  const b = regBase(n.label),
+    lent = ownBase(n.label).host, // the address belongs to a hosting service
+    r = await t.or404(t.ask('RDAP registry', 'https://rdap.org/domain/' + Q(b)));
+  if (!r) return { note: `No public record for ${b}. Some country endings do not publish one.` };
+  const ev = k => day(r.events?.find(e => e.eventAction === k)?.eventDate),
     es = (r.entities || []).map(vcard),
     rg = es.find(e => e.roles.includes('registrar')),
     ow = es.find(e => e.roles.includes('registrant'));
+  if (lent)
+    return {
+      facts: { 'Hosted under': b },
+      note: `${b} is a hosting service that lends out names, so its registration (${ev('registration')}) says nothing about who runs ${n.label}.`,
+    };
+  const on = b === n.label.replace(/^www\./, '') ? undefined : { kind: 'domain', label: b, rel: 'part of' };
   return {
     facts: {
+      'Registered name': on ? b : '',
       Registered: ev('registration'),
       Expires: ev('expiration'),
       'Last changed': ev('last changed'),
@@ -710,406 +205,471 @@ def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry
       Status: r.status?.slice(0, 4).join(', '),
     },
     items: [
-      rg?.fn && { kind: 'org', label: rg.fn, rel: 'registered through', c: 3 },
-      ow?.fn && !/redacted|privacy|proxy|not disclosed/i.test(ow.fn) && { kind: 'org', label: ow.fn, rel: 'registered to', c: 3 },
+      rg?.fn && { kind: 'org', label: rg.fn, rel: 'registered through', c: 3, on },
+      ow?.fn &&
+        !/redacted|privacy|proxy|protect|not disclosed|withheld|whoisguard/i.test(ow.fn) && {
+          kind: 'org',
+          label: ow.fn,
+          rel: 'registered to',
+          c: 3,
+          on,
+        },
     ].filter(Boolean),
+    note: ow?.fn ? '' : 'The registry does not name the owner.',
   };
 });
-def('certs', ['domain'], 'Website', 'Subdomains from certificates', 'Cert Spotter', async n => {
-  const d = base(n.label),
+const PAGES = 5;
+def('certs', ['domain'], 'Website', 'Subdomains from certificates', 'Cert Spotter', async (n, t) => {
+  const d = ownBase(n.label).name,
     s = new Set();
   let r = [],
-    after = '';
-  for (let k = 0; k < 3; k++) {
-    const p = await j(
-      'Cert Spotter',
-      `https://api.certspotter.com/v1/issuances?domain=${Q(d)}&include_subdomains=true&expand=dns_names${after && '&after=' + after}`,
-    ).catch(e => {
-      if (k) return [];
-      throw e;
-    });
+    after = '',
+    more = false;
+  for (let k = 0; k < PAGES; k++) {
+    const ask = t.ask(
+        'Cert Spotter',
+        `https://api.certspotter.com/v1/issuances?domain=${Q(d)}&include_subdomains=true&expand=dns_names${after && '&after=' + Q(after)}`,
+      ),
+      p = k ? await t.soft('Cert Spotter (later pages)', ask) : await ask;
+    if (!p) break;
     r = r.concat(p);
-    if (p.length < 100) break;
+    more = p.length >= 100;
+    if (!more) break;
     after = p.at(-1).id;
   }
   if (hasRelay())
-    try {
-      for (const x of await get(`https://crt.sh/?output=json&q=${Q(d)}`, {
-        via: 'relay',
-        src: 'crt.sh',
-        ttl: 36e5,
-        timeout: 40000,
-      }))
-        r.push({ dns_names: x.name_value.split('\n') });
-    } catch {
-      /* optional */
-    }
+    for (const x of (await t.soft(
+      'crt.sh',
+      t.ask('crt.sh', `https://crt.sh/?output=json&q=${Q(d)}`, { via: 'relay', ttl: 36e5, timeout: 40000 }),
+    )) || [])
+      r.push({ dns_names: x.name_value.split('\n') });
+  const me = n.label.replace(/^www\./, '');
   for (const x of r)
     for (const y of x.dns_names) {
-      const z = y.replace(/^\*\./, '');
-      if (z.endsWith('.' + d) && z !== n.label) s.add(z);
+      const z = y.toLowerCase().replace(/^\*\./, '');
+      if (z.endsWith('.' + d) && z !== me && z !== 'www.' + d) s.add(z);
     }
-  const l = [...s].sort((a, b) => a.split('.').length - b.split('.').length || a.localeCompare(b));
+  const l = [...s].sort((a, b) => a.split('.').length - b.split('.').length || a.localeCompare(b)),
+    on = me === d ? undefined : { kind: 'domain', label: d, rel: 'part of' };
   return {
-    facts: { 'Subdomains seen in certificates': l.length },
-    items: l.slice(0, 40).map(x => ({ kind: 'domain', label: x, rel: 'has subdomain', c: 3 })),
-    note: l.length > 40 ? `${l.length} found, the 40 shortest added.` : l.length ? '' : 'No subdomains in current certificates.',
+    facts: { [on ? `Subdomains of ${d} in certificates` : 'Subdomains seen in certificates']: num(l.length) },
+    items: l.slice(0, 40).map(x => ({ kind: 'domain', label: x, rel: 'has subdomain', c: 3, on })),
+    note: [
+      l.length > 40
+        ? `${l.length} found, the 40 shortest added.`
+        : l.length
+          ? ''
+          : `No subdomains of ${d} in current certificates.`,
+      more ? `Only the first ${num(r.length)} certificates were read, so there may be more.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 });
-def('wayback', ['domain', 'url'], 'Website', 'Oldest copy in the Internet Archive', 'Internet Archive', async n => {
-  const r = await j('Internet Archive', 'https://archive.org/wayback/available?timestamp=19960101&url=' + Q(n.label)),
+def('wayback', ['domain', 'url'], 'Website', 'Oldest copy in the Internet Archive', 'Internet Archive', async (n, t) => {
+  const r = await t.ask('Internet Archive', 'https://archive.org/wayback/available?timestamp=19960101&url=' + Q(n.label)),
     s = r.archived_snapshots?.closest;
   return s
     ? {
         facts: { 'First archived near': day(s.timestamp.replace(/(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3')) },
         items: [{ kind: 'url', label: s.url.replace(/^http:/, 'https:'), rel: 'old copy', c: 3, url: s.url }],
       }
-    : { note: 'Not in the archive.' };
+    : { note: 'The Internet Archive names no copy of this address.' };
 });
-def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I Been Pwned', async n => {
-  const r = await j('Have I Been Pwned', 'https://haveibeenpwned.com/api/v3/breaches?domain=' + Q(base(n.label)));
+def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I Been Pwned', async (n, t) => {
+  const b = regBase(n.label),
+    r = await t.ask('Have I Been Pwned', 'https://haveibeenpwned.com/api/v3/breaches?domain=' + Q(b)),
+    // not every entry was a breach of the site it is filed under
+    doubt = x =>
+      x.IsFabricated
+        ? 'Judged to be made up'
+        : x.IsVerified === false
+          ? 'Not confirmed'
+          : x.IsSpamList
+            ? 'A list used for spam'
+            : '';
   return {
-    items: r.map(b => ({
+    items: r.map(x => ({
       kind: 'event',
-      label: `${b.Title} breach`,
-      rel: 'was breached',
-      c: 3,
-      facts: { Date: day(b.BreachDate), Accounts: num(b.PwnCount), 'What leaked': b.DataClasses.join(', ') },
-      url: 'https://haveibeenpwned.com/Breach/' + b.Name,
+      label: `${x.Title} breach`,
+      rel: doubt(x) ? 'said to be breached' : 'was breached',
+      c: x.IsFabricated ? 1 : doubt(x) ? 2 : 3,
+      facts: {
+        Date: day(x.BreachDate),
+        Accounts: num(x.PwnCount),
+        'What leaked': x.DataClasses.join(', '),
+        Doubt: doubt(x),
+      },
+      url: 'https://haveibeenpwned.com/Breach/' + Q(x.Name),
     })),
-    note: r.length ? '' : 'No breach of this site is listed.',
+    note: r.length ? '' : `No breach of ${b} is listed. That covers breaches that became known, not all of them.`,
   };
 });
-def('mentions', ['domain'], 'News and posts', 'Who links to it', 'Hacker News, Bluesky', async n => {
-  const [a, b] = await Promise.all([
-    j(
-      'Hacker News',
-      `https://hn.algolia.com/api/v1/search?hitsPerPage=6&restrictSearchableAttributes=url&query=${Q(n.label)}`,
-    ).catch(() => ({ hits: [] })),
-    j('Bluesky', `https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?limit=25&q=${Q(n.label)}&domain=${Q(n.label)}`).catch(
-      () => ({ posts: [] }),
-    ),
-  ]);
+def('mentions', ['domain'], 'News and posts', 'Who links to it', 'Hacker News, Bluesky', async (n, t) => {
+  const d = n.label.replace(/^www\./, ''),
+    [a, b] = await Promise.all([
+      t.soft(
+        'Hacker News',
+        t.ask(
+          'Hacker News',
+          `https://hn.algolia.com/api/v1/search?hitsPerPage=30&restrictSearchableAttributes=url&query=${Q(d)}`,
+        ),
+      ),
+      t.soft(
+        'Bluesky',
+        t.ask('Bluesky', `https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?limit=25&q=${Q(d)}&domain=${Q(d)}`),
+      ),
+    ]);
+  if (!a && !b) throw new Error('Neither Hacker News nor Bluesky answered.');
+  // the search also finds look-alike addresses
+  const here = (a?.hits || []).filter(h => {
+    try {
+      const x = new URL(h.url).hostname;
+      return h.title && (x === d || x.endsWith('.' + d));
+    } catch {
+      return false;
+    }
+  });
   return {
-    facts: { 'Newest Bluesky posts linking to it': b.posts.length },
-    items: a.hits
-      .filter(h => h.title)
-      .map(h => ({
-        kind: 'url',
-        label: h.url,
-        rel: 'discussed',
-        c: 3,
-        facts: { Title: h.title, Points: h.points, Date: day(h.created_at) },
-        url: 'https://news.ycombinator.com/item?id=' + h.objectID,
-      })),
+    facts: { 'Newest Bluesky posts linking to it': b && (b.posts.length > 24 ? '25 or more' : b.posts.length) },
+    items: here.slice(0, 6).map(h => ({
+      kind: 'url',
+      label: h.url,
+      rel: 'discussed',
+      c: 3,
+      by: 'Hacker News',
+      facts: { Title: h.title, Points: h.points, Date: day(h.created_at) },
+      url: 'https://news.ycombinator.com/item?id=' + h.objectID,
+    })),
+    note: [
+      here.length > 6 ? `${here.length} discussions found, 6 added.` : here.length || !a ? '' : 'No discussion on Hacker News.',
+      b && !b.posts.length ? 'No Bluesky posts link to it.' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 });
-def('todomain', ['url', 'email'], 'Website', 'Split into its parts', 'This page', async n => {
+def('todomain', ['url', 'email'], 'Website', 'Split into its parts', 'This page', async (n, t) => {
   if (n.kind === 'url')
     return { items: [{ kind: 'domain', label: new URL(n.label).hostname.replace(/^www\./, ''), rel: 'on site', c: 3 }] };
-  const [u, d] = n.label.split('@'),
-    free = /^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|proton|protonmail|aol|gmx)\./.test(d);
-  const mx = await dns(d, 'MX');
+  const at = n.label.lastIndexOf('@'),
+    u = n.label.slice(0, at),
+    d = n.label.slice(at + 1),
+    free = isFree(d),
+    mx = await t.soft('Google Public DNS', dnsAsk(t, d, 'MX')),
+    M = (mx || []).filter(x => x.type === 15).sort((x, y) => parseInt(x.data) - parseInt(y.data)),
+    refuses = M.length === 1 && /\s\.$/.test(M[0].data);
   return {
     facts: {
-      'Domain can receive mail': mx.length ? 'Yes' : 'No',
-      'Mail run by': mx[0]?.data.split(' ')[1]?.replace(/\.$/, ''),
-      'Free mail service': free ? 'Yes' : 'No',
+      'Domain can receive mail': !mx
+        ? 'Not known'
+        : refuses
+          ? 'No, it says so itself'
+          : M.length
+            ? 'Yes'
+            : mx.missing
+              ? 'No, this domain does not exist'
+              : 'It names no mail server',
+      'Mail run by': refuses ? '' : M[0]?.data.split(/\s+/)[1]?.replace(/\.$/, ''),
+      'Free mail service': free ? 'Yes' : 'Not one this page knows',
     },
     items: [
       !free && { kind: 'domain', label: d, rel: 'at', c: 3 },
-      { kind: 'username', label: u, rel: 'uses name', c: 2 },
+      { kind: 'username', label: u.split('+')[0], rel: 'uses name', c: 1 },
     ].filter(Boolean),
   };
 });
-def('internetdb', ['ip'], 'Address', 'Open ports and known weaknesses', 'Shodan InternetDB', async n => {
-  let r;
-  try {
-    r = await j('Shodan InternetDB', 'https://internetdb.shodan.io/' + n.label);
-  } catch (e) {
-    if (e.status === 404) return { note: 'Shodan has seen nothing answering here.' };
-    throw e;
-  }
-  return {
-    facts: {
-      'Open ports': r.ports.map(p => p + (PORTN(p) ? ` (${PORTN(p)})` : '')).join(', '),
-      Labels: r.tags.join(', '),
-      Software: r.cpes
-        .slice(0, 6)
-        .map(c =>
-          c
-            .split(':')
-            .slice(2)
-            .join(' ')
-            .replace(/_/g, ' ')
-            .replace(/^(\S+) \1/, '$1'),
-        )
-        .join(', '),
-    },
-    items: [
-      ...r.hostnames.slice(0, 8).map(x => ({ kind: 'domain', label: x, rel: 'answers as', c: 2 })),
-      ...r.vulns.slice(0, 12).map(x => ({ kind: 'cve', label: x, rel: 'may have', c: 1 })),
-    ],
-    note: r.vulns.length ? 'Weaknesses are guessed from version numbers.' : '',
-  };
-});
-def('ipwho', ['ip'], 'Address', 'Network and rough area', 'ipwho.is', async n => {
-  const r = await j('ipwho.is', 'https://ipwho.is/' + n.label);
-  if (!r.success) return { note: r.message || 'No answer for this address.' };
-  return {
-    at: [r.latitude, r.longitude],
-    facts: { Area: [r.city, r.region, r.country].filter(Boolean).join(', '), Provider: r.connection?.isp },
-    items: [
-      r.connection?.asn && {
-        kind: 'asn',
-        label: 'AS' + r.connection.asn,
-        rel: 'in network',
-        c: 3,
-        facts: { Name: r.connection.org },
+
+/* ---- internet addresses ---- */
+const single = {
+  fits: n => !n.label.includes('/') && !INSIDE.test(ipOf(n.label)),
+  why: n =>
+    n.label.includes('/')
+      ? 'This is a whole block of addresses. Look up one address, or ask who the block belongs to.'
+      : 'This address is only used inside private networks, so outside sources know nothing about it.',
+};
+def(
+  'internetdb',
+  ['ip'],
+  'Address',
+  'Open ports and known weaknesses',
+  'Shodan InternetDB',
+  async (n, t) => {
+    const r = await t.or404(t.ask('Shodan InternetDB', 'https://internetdb.shodan.io/' + Q(ipOf(n.label))));
+    if (!r) return { note: 'Shodan has seen nothing answering here in its last scans.' };
+    return {
+      facts: {
+        'Open ports': r.ports.map(p => p + (PORTN(p) ? ` (${PORTN(p)})` : '')).join(', '),
+        Labels: r.tags.join(', '),
+        Software: list(
+          r.cpes.map(c =>
+            c
+              .split(':')
+              .slice(2)
+              .join(' ')
+              .replace(/_/g, ' ')
+              .replace(/^(\S+) \1/, '$1'),
+          ),
+          6,
+        ),
       },
-      r.connection?.org && { kind: 'org', label: r.connection.org, rel: 'used by', c: 2 },
-      r.country && { kind: 'country', label: r.country, rel: 'located in', c: 2 },
-    ].filter(Boolean),
-    note: 'The area is an estimate and can be far off.',
-  };
-});
-def('iprdap', ['ip'], 'Address', 'Who the block belongs to', 'RDAP registry', async n => {
-  const r = await j('RDAP registry', 'https://rdap.org/ip/' + n.label),
-    es = (r.entities || []).flatMap(e => [e, ...(e.entities || [])]).map(vcard),
-    o = es.find(e => e.roles.includes('registrant')),
-    ab = es.find(e => e.roles.includes('abuse'));
-  return {
-    facts: { Block: `${r.startAddress} to ${r.endAddress}`, 'Block name': r.name, 'Report abuse to': ab?.email },
-    items: [o?.fn && { kind: 'org', label: o.fn, rel: 'block belongs to', c: 3 }].filter(Boolean),
-  };
-});
-def('ptr', ['ip'], 'Address', 'Its own name', 'Google Public DNS', async n => {
-  const a = n.label.includes(':') ? [] : await dns(n.label.split('.').reverse().join('.') + '.in-addr.arpa', 'PTR');
-  return {
-    items: a
-      .filter(x => x.type === 12)
-      .slice(0, 3)
-      .map(x => ({ kind: 'domain', label: x.data, rel: 'named', c: 3 })),
-    note: a.length ? '' : 'No name set.',
-  };
-});
-def('tor', ['ip'], 'Address', 'Tor relay?', 'Tor Metrics', async n => {
-  const r = (await j('Tor Metrics', 'https://onionoo.torproject.org/details?limit=5&search=' + Q(n.label))).relays;
-  return r.length
-    ? {
-        facts: {
-          'Tor relay': r.map(x => x.nickname).join(', '),
-          'Exit relay': r.some(x => x.flags.includes('Exit')) ? 'Yes' : 'No',
-          Since: day(r[0].first_seen),
-        },
-      }
-    : { note: 'Not a Tor relay.' };
-});
-def('c2', ['ip'], 'Threats', 'Listed as a botnet server?', 'abuse.ch Feodo Tracker', async n => {
-  const s = await snap('c2'),
-    r = s.data.find(x => x[0] === n.label);
-  return r
-    ? { items: [{ kind: 'malware', label: r[5], rel: 'controlled', c: 3, facts: { Port: r[1], 'First seen': day(r[6]) } }] }
-    : { note: 'Not on today’s list.' };
-});
-def('shodan', ['ip'], 'Address', 'Full Shodan record (your key)', 'Shodan', async n => {
-  const k = secret.get('shodan');
-  if (!k) return { note: 'Add a Shodan key in Settings to use this.' };
-  const r = await j('Shodan', `https://api.shodan.io/shodan/host/${n.label}?key=${k}`);
-  return {
-    facts: {
-      System: r.os,
-      'Last scan': day(r.last_update),
-      Services: r.data.map(d => `${d.port} ${d.product || ''}`.trim()).join(', '),
-    },
-    items: (r.domains || []).slice(0, 8).map(x => ({ kind: 'domain', label: x, rel: 'answers as', c: 2 })),
-  };
-});
-def('asn', ['asn'], 'Address', 'Owner, size and neighbours', 'RIPEstat', async n => {
-  const R = 'https://stat.ripe.net/data/',
-    [a, p, b] = await Promise.all(
-      ['as-overview', 'announced-prefixes', 'asn-neighbours'].map(x => j('RIPEstat', `${R}${x}/data.json?resource=${n.label}`)),
-    ),
-    nb = b.data.neighbours.sort((x, y) => y.power - x.power).slice(0, 8);
-  return {
-    facts: {
-      Name: a.data.holder,
-      'Address blocks': num(p.data.prefixes.length),
-      'Direct neighbours': num(b.data.neighbour_counts?.unique ?? b.data.neighbours.length),
-    },
-    items: [
-      { kind: 'org', label: a.data.holder.replace(/^\S+ - /, ''), rel: 'run by', c: 3 },
-      ...nb.map(x => ({ kind: 'asn', label: 'AS' + x.asn, rel: x.type === 'left' ? 'buys transit from' : 'connects to', c: 2 })),
-    ],
-  };
-});
-def('sweep', ['username'], 'Accounts', 'Look for the same username', `${SITES.length} sites`, (n, step) => sweep(n.label, step));
-def('ghub', ['account', 'username'], 'Accounts', 'GitHub projects and groups', 'GitHub', async n => {
-  const u = n.kind === 'account' ? n.label.match(/^GitHub: (.+)/)?.[1] : n.label;
-  if (!u) return { note: 'This lookup is for GitHub accounts.' };
-  const [r, o] = await Promise.all([
-      j('GitHub', `https://api.github.com/users/${Q(u)}/repos?per_page=100&sort=updated`),
-      j('GitHub', `https://api.github.com/users/${Q(u)}/orgs`),
-    ]),
-    l = [...new Set(r.map(x => x.language).filter(Boolean))];
-  return {
-    facts: { Languages: l.slice(0, 6).join(', ') },
-    items: [
-      ...o.map(x => ({ kind: 'org', label: x.login, rel: 'member of', c: 3, url: 'https://github.com/' + x.login })),
-      ...r
-        .filter(x => !x.fork)
-        .sort((a, b) => b.stargazers_count - a.stargazers_count)
-        .slice(0, 6)
-        .map(x => ({
-          kind: 'url',
-          label: x.html_url,
-          rel: 'made',
+      items: [
+        ...r.hostnames.slice(0, 8).map(x => ({ kind: 'domain', label: x, rel: 'answers as', c: 2 })),
+        ...r.vulns.slice(0, 12).map(x => ({ kind: 'cve', label: x, rel: 'may have', c: 1 })),
+      ],
+      note: [
+        r.vulns.length ? 'Weaknesses are guessed from version numbers.' : 'No known weaknesses listed.',
+        r.vulns.length > 12 ? `${r.vulns.length} are listed, 12 added.` : '',
+        r.hostnames.length > 8 ? `It answers to ${r.hostnames.length} names, 8 added.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    };
+  },
+  single,
+);
+def(
+  'ipwho',
+  ['ip'],
+  'Address',
+  'Network and rough area',
+  'ipwho.is',
+  async (n, t) => {
+    const r = await t.ask('ipwho.is', 'https://ipwho.is/' + Q(ipOf(n.label)));
+    if (!r.success) throw new Error(r.message || 'ipwho.is had no answer for this address');
+    return {
+      at: [r.latitude, r.longitude],
+      facts: { Area: [r.city, r.region, r.country].filter(Boolean).join(', '), Provider: r.connection?.isp },
+      items: [
+        r.connection?.asn && {
+          kind: 'asn',
+          label: 'AS' + r.connection.asn,
+          rel: 'in network',
           c: 3,
-          facts: { About: x.description, Stars: x.stargazers_count, Updated: day(x.pushed_at) },
-        })),
-    ],
-  };
-});
-def('wdperson', ['person'], 'Public record', 'Public figure profile', 'Wikidata', n => wikidata(n.label, true));
-def('openalex', ['person'], 'Public record', 'Research papers and employers', 'OpenAlex', async n => {
-  const r = (await j('OpenAlex', 'https://api.openalex.org/authors?per-page=5&search=' + Q(n.label))).results,
-    a = r.find(x => norm(x.display_name) === norm(n.label)) || null;
-  if (!a) return { note: 'No researcher under exactly this name.' };
-  return {
-    facts: {
-      'Papers (OpenAlex)': num(a.works_count),
-      'Times cited': num(a.cited_by_count),
-      Subjects: a.topics
-        ?.slice(0, 4)
-        .map(t => t.display_name)
-        .join(', '),
-      ORCID: a.orcid,
-    },
-    items: (a.affiliations || []).slice(0, 6).map(x => ({
-      kind: 'org',
-      label: x.institution.display_name,
-      rel: 'researcher at',
-      c: 1,
-      facts: { Years: x.years?.length ? `${Math.min(...x.years)} to ${Math.max(...x.years)}` : '' },
-    })),
-    note:
-      r.length > 1
-        ? 'Several researchers have similar names. Check that it is the right one.'
-        : 'Matched by name. Check that it is the right one.',
-  };
-});
-def('wdorg', ['org'], 'Company', 'Owners, leaders, head office, website', 'Wikidata', n => wikidata(n.label, false));
-def('gleif', ['org'], 'Company', 'Legal entity and parent company', 'GLEIF', async n => {
-  const G = 'https://api.gleif.org/api/v1/lei-records',
-    r = (await j('GLEIF', `${G}?page[size]=20&filter[entity.legalName]=${Q(n.label)}`)).data,
-    q = bare(n.label),
-    x =
-      r.find(a => bare(a.attributes.entity.legalName.name) === q && a.attributes.entity.status === 'ACTIVE') ||
-      r.find(a => bare(a.attributes.entity.legalName.name) === q) ||
-      r[0];
-  if (!x) return { note: 'No legal entity number under this name.' };
-  const e = x.attributes.entity,
-    ad = e.headquartersAddress,
-    items = [
-      {
-        kind: 'place',
-        label: [ad.city, ad.region?.split('-')[1], ad.country].filter(Boolean).join(', '),
-        rel: 'legal head office',
-        c: 2,
-      },
-    ];
-  for (const [k, rel] of [
-    ['direct-parent', 'owned by'],
-    ['ultimate-parent', 'finally owned by'],
-  ])
-    try {
-      const p = (await j('GLEIF', `${G}/${x.id}/${k}`)).data;
-      items.push({ kind: 'org', label: p.attributes.entity.legalName.name, rel, c: 2 });
-    } catch {
-      /* none reported */
-    }
-  try {
-    for (const c of (await j('GLEIF', `${G}/${x.id}/direct-children?page[size]=10`)).data)
-      items.push({ kind: 'org', label: c.attributes.entity.legalName.name, rel: 'owns', c: 2 });
-  } catch {
-    /* none reported */
-  }
-  return {
-    items,
-    facts: {
-      'Legal name': e.legalName.name,
-      LEI: x.id,
-      'Registered in': e.jurisdiction,
-      'Entity status': e.status === 'ACTIVE' ? 'Active' : e.status,
-      Registered: day(e.creationDate),
-    },
-    note: bare(e.legalName.name) === q ? '' : `Closest match is “${e.legalName.name}”.`,
-  };
-});
-def('sec', ['org'], 'Company', 'US stock market filings', 'SEC EDGAR', async n => {
-  let cik = n.facts?.['SEC number'];
-  if (!cik) {
-    const w = await wikidata(n.label, false);
-    cik = w.facts?.['SEC number'];
-  }
-  if (!cik) return { note: 'No SEC number known for this name. It may not be listed in the US.' };
-  const r = await j('SEC EDGAR', `https://data.sec.gov/submissions/CIK${String(cik).padStart(10, '0')}.json`),
-    f = r.filings.recent;
-  return {
-    facts: {
-      'Trades as': r.tickers?.join(', '),
-      'Business type (SEC)': r.sicDescription,
-      'Incorporated in': r.stateOfIncorporationDescription || r.stateOfIncorporation,
-      'Former names': r.formerNames?.map(x => x.name).join(', '),
-    },
-    items: f.form
-      .map((x, i) => i)
-      .filter(i => /^(10-K|10-Q|8-K|DEF 14A|S-1|20-F)$/.test(f.form[i]))
-      .slice(0, 6)
-      .map(i => ({
-        kind: 'document',
-        label: `${f.form[i]} filed ${day(f.filingDate[i])}`,
-        rel: 'filed',
-        c: 3,
-        facts: { About: f.primaryDocDescription[i] },
-        url: `https://www.sec.gov/Archives/edgar/data/${+cik}/${f.accessionNumber[i].replace(/-/g, '')}/${f.primaryDocument[i]}`,
-      })),
-  };
-});
-def('spend', ['org'], 'Company', 'US government contracts', 'USAspending', async n => {
-  const y = new Date().getFullYear(),
-    r = (
-      await get('https://api.usaspending.gov/api/v2/search/spending_by_award/', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          filters: {
-            recipient_search_text: [n.label.slice(0, 80)],
-            award_type_codes: ['A', 'B', 'C', 'D'],
-            time_period: [{ start_date: `${y - 3}-01-01`, end_date: `${y}-12-31` }],
+          facts: { Name: r.connection.org },
+        },
+        r.connection?.org && { kind: 'org', label: r.connection.org, rel: 'network run by', c: 2 },
+        r.country && { kind: 'country', label: r.country, rel: 'located in', c: 2 },
+      ].filter(Boolean),
+      note: 'The area is an estimate and can be far off.',
+    };
+  },
+  single,
+);
+def(
+  'iprdap',
+  ['ip'],
+  'Address',
+  'Who the block belongs to',
+  'RDAP registry',
+  async (n, t) => {
+    const r = await t.or404(t.ask('RDAP registry', 'https://rdap.org/ip/' + ipOf(n.label)));
+    if (!r) return { note: 'No registry has a record of this address.' };
+    const es = (r.entities || []).flatMap(e => [e, ...(e.entities || [])]).map(vcard),
+      o = es.find(e => e.roles.includes('registrant')),
+      ab = es.find(e => e.roles.includes('abuse'));
+    return {
+      facts: { Block: `${r.startAddress} to ${r.endAddress}`, 'Block name': r.name, 'Report abuse to': ab?.email },
+      items: [o?.fn && { kind: 'org', label: o.fn, rel: 'block belongs to', c: 3 }].filter(Boolean),
+      note: o?.fn ? '' : 'The registry gives no holder, only the block name.',
+    };
+  },
+  { fits: n => !INSIDE.test(ipOf(n.label)), why: single.why },
+);
+/** The name under which the DNS keeps an address, for "which name does this address have". */
+const reverse = ip => {
+  if (!ip.includes(':')) return ip.split('.').reverse().join('.') + '.in-addr.arpa';
+  const [a, b = ''] = ip.split('::'),
+    left = a ? a.split(':') : [],
+    right = b ? b.split(':') : [],
+    all = ip.includes('::') ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
+  return [...all.map(x => x.padStart(4, '0')).join('')].reverse().join('.') + '.ip6.arpa';
+};
+def(
+  'ptr',
+  ['ip'],
+  'Address',
+  'Its own name',
+  'Google Public DNS',
+  async (n, t) => {
+    const a = (await dnsAsk(t, reverse(ipOf(n.label)), 'PTR')).filter(x => x.type === 12);
+    return {
+      items: a.slice(0, 5).map(x => ({ kind: 'domain', label: x.data, rel: 'named', c: 3 })),
+      note: a.length ? (a.length > 5 ? `It has ${a.length} names, 5 added.` : '') : 'No name set.',
+    };
+  },
+  single,
+);
+def(
+  'tor',
+  ['ip'],
+  'Address',
+  'Tor relay?',
+  'Tor Metrics',
+  async (n, t) => {
+    const ip = ipOf(n.label),
+      r = (
+        await t.ask(
+          'Tor Metrics',
+          'https://onionoo.torproject.org/details?limit=200&fields=nickname,or_addresses,exit_addresses,flags,first_seen,last_seen,running&search=' +
+            Q(ip),
+        )
+      ).relays,
+      // the search also gives addresses that only begin the same way
+      own = r.filter(x =>
+        [...(x.or_addresses || []).map(a => a.replace(/:\d+$/, '')), ...(x.exit_addresses || [])].some(a => ipOf(a) === ip),
+      );
+    return own.length
+      ? {
+          facts: {
+            'Tor relay': list(own.map(x => x.nickname)),
+            'Exit relay': own.some(x => x.flags.includes('Exit')) ? 'Yes' : 'No',
+            'Running now': own.some(x => x.running) ? 'Yes' : `No, last seen ${day(own[0].last_seen)}`,
+            Since: day(own.map(x => x.first_seen).sort()[0]),
           },
-          fields: ['Recipient Name', 'Award Amount', 'Awarding Agency', 'Description'],
-          sort: 'Award Amount',
-          order: 'desc',
-          limit: 100,
-          page: 1,
-        }),
-        src: 'USAspending',
-        ttl: 36e5,
-        timeout: 40000,
-      })
-    ).results,
-    m = new Map();
-  for (const x of r) m.set(x['Awarding Agency'], (m.get(x['Awarding Agency']) || 0) + x['Award Amount']);
+        }
+      : { note: 'Not a Tor relay in the last week.' };
+  },
+  single,
+);
+def(
+  'c2',
+  ['ip'],
+  'Threats',
+  'Listed as a botnet server?',
+  'abuse.ch Feodo Tracker',
+  async (n, t) => {
+    const s = await t.copy('c2'),
+      r = s.data.filter(x => ipOf(x[0]) === ipOf(n.label));
+    return {
+      items: r.map(x => ({
+        kind: 'malware',
+        label: x[5],
+        rel: 'controlled',
+        c: 3,
+        about: { Port: x[1], Status: x[2], 'First seen': day(x[6]), 'Last online': day(x[7]) },
+      })),
+      note: r.length
+        ? ''
+        : `Not on the list copied ${day(s.updated)}. That list is short (${plural(s.data.length, 'server')}): it covers a few botnets only.`,
+    };
+  },
+  single,
+);
+def(
+  'shodan',
+  ['ip'],
+  'Address',
+  'Full Shodan record (your key)',
+  'Shodan',
+  async (n, t) => {
+    const k = secret.get('shodan');
+    if (!k) return { note: 'Add a Shodan key in Settings to use this.' };
+    // ttl 0: answers are remembered under their address, and this address holds the key
+    const r = await t.or404(t.ask('Shodan', `https://api.shodan.io/shodan/host/${Q(ipOf(n.label))}?key=${Q(k)}`, { ttl: 0 }));
+    if (!r) return { note: 'Shodan has no record of this address.' };
+    return {
+      facts: {
+        System: r.os,
+        'Last scan': day(r.last_update),
+        Services: list(
+          r.data.map(d => `${d.port} ${d.product || ''}`.trim()),
+          20,
+        ),
+      },
+      items: (r.domains || []).slice(0, 8).map(x => ({ kind: 'domain', label: x, rel: 'answers as', c: 2 })),
+      note: (r.domains || []).length > 8 ? `It answers to ${r.domains.length} names, 8 added.` : '',
+    };
+  },
+  single,
+);
+def('asn', ['asn'], 'Address', 'Owner, size and neighbours', 'RIPEstat', async (n, t) => {
+  const ask = x => t.ask('RIPEstat', `https://stat.ripe.net/data/${x}/data.json?resource=${Q(n.label)}`),
+    [a, p, b] = await Promise.all([
+      ask('as-overview'),
+      t.soft('RIPEstat (address blocks)', ask('announced-prefixes')),
+      t.soft('RIPEstat (neighbours)', ask('asn-neighbours')),
+    ]),
+    holder = a.data?.holder || '',
+    // "GOOGLE - Google LLC" or just "GOOGLE"
+    owner = holder.replace(/^\S+ - /, ''),
+    nb = (b?.data.neighbours || []).sort((x, y) => y.power - x.power);
   return {
-    facts: r.length ? { 'US contracts, last 3 years (100 largest)': usd(r.reduce((s, x) => s + x['Award Amount'], 0)) } : {},
-    items: [...m]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6)
-      .map(([k, v]) => ({ kind: 'org', label: k, rel: 'paid by', c: 2, facts: { Contracts: usd(v) } })),
-    note: r.length ? 'Matched by recipient name.' : 'No contracts under this name.',
+    facts: {
+      Name: holder,
+      'In use': a.data?.announced === false ? 'No, it announces no addresses' : '',
+      'Address blocks': p && num(p.data.prefixes.length),
+      'Direct neighbours': b && num(b.data.neighbour_counts?.unique ?? nb.length),
+    },
+    items: [
+      owner && { kind: 'org', label: owner, rel: 'run by', c: 3 },
+      ...nb
+        .slice(0, 8)
+        .map(x => ({ kind: 'asn', label: 'AS' + x.asn, rel: x.type === 'left' ? 'buys transit from' : 'connects to', c: 2 })),
+    ].filter(Boolean),
+    note: [holder ? '' : 'No holder is named for this number.', nb.length > 8 ? 'The 8 strongest neighbours were added.' : '']
+      .filter(Boolean)
+      .join(' '),
   };
 });
+
+/* ---- accounts ---- */
+def('sweep', ['username'], 'Accounts', 'Look for the same username', `${SITES.length} sites`, (n, t) => sweep(n.label, t));
+const ghName = n => (n.kind === 'account' ? n.label.match(/^GitHub: ([\w-]+)$/i)?.[1] : n.label);
+def(
+  'ghub',
+  ['account', 'username'],
+  'Accounts',
+  'GitHub projects and groups',
+  'GitHub',
+  async (n, t) => {
+    const u = ghName(n),
+      r = await t.or404(t.ask('GitHub', `https://api.github.com/users/${Q(u)}/repos?per_page=100&sort=updated`));
+    if (!r) return { note: 'GitHub has no account with this name.' };
+    const o = await t.soft('GitHub (groups)', t.ask('GitHub', `https://api.github.com/users/${Q(u)}/orgs`), []),
+      l = [...new Set(r.map(x => x.language).filter(Boolean))],
+      own = r.filter(x => !x.fork),
+      // the name alone does not say that the person with this username is the one on GitHub
+      c = n.kind === 'account' ? 3 : 1,
+      on = n.kind === 'account' ? undefined : { kind: 'account', label: 'GitHub: ' + u, rel: 'same username on' };
+    return {
+      items: [
+        ...o.map(x => ({ kind: 'org', label: x.login, rel: 'member of', c: 3, on, url: 'https://github.com/' + Q(x.login) })),
+        ...own
+          .sort((a, b) => b.stargazers_count - a.stargazers_count)
+          .slice(0, 6)
+          .map(x => ({
+            kind: 'url',
+            label: x.html_url,
+            rel: 'made',
+            c: 3,
+            on,
+            facts: { About: x.description, Stars: x.stargazers_count, Updated: day(x.pushed_at), Language: x.language },
+          })),
+        !o.length && !own.length && on && { kind: 'account', label: on.label, rel: on.rel, c },
+      ].filter(Boolean),
+      facts: n.kind === 'account' ? { Languages: list(l, 6) } : {},
+      note: [
+        `${own.length || 'No'} own projects among the ${r.length === 100 ? 'newest 100' : r.length}${own.length > 6 ? ', the 6 with most stars added' : ''}.`,
+        on ? 'The account may belong to somebody else with the same name.' : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    };
+  },
+  { fits: n => /^[a-z\d](?:-?[a-z\d]){0,38}$/i.test(ghName(n) || ''), why: () => 'This lookup is for GitHub accounts.' },
+);
+
+/* ---- people and companies ---- */
+def('wdperson', ['person'], 'Public record', 'Public figure profile', 'Wikidata', (n, t) => wikidata(n, true, t));
+def('openalex', ['person'], 'Public record', 'Research papers and employers', 'OpenAlex', openalex);
+def('littlesis', ['person', 'org'], 'Company', 'Board members and other positions', 'LittleSis', littlesis);
+def('wdorg', ['org'], 'Company', 'Owners, leaders, head office, website', 'Wikidata', (n, t) => wikidata(n, false, t));
+def('gleif', ['org'], 'Company', 'Legal entity and parent company', 'GLEIF', gleif);
+def('registers', ['org'], 'Company', `Company registers (${REGISTER_NAMES.join(', ')})`, 'National registers', registers);
+def('sec', ['org'], 'Company', 'US stock market filings', 'SEC EDGAR', sec);
+def('insiders', ['org'], 'Company', 'Insiders of a US listed company', 'SEC EDGAR', insiders);
+def('spend', ['org'], 'Company', 'US government contracts', 'USAspending', spend);
 def(
   'lists',
   ['person', 'org', 'vessel', 'aircraft', 'crypto', 'email', 'domain', 'phone'],
@@ -1118,46 +678,174 @@ def(
   'OFAC, UN',
   n => watchlists(n.label, n),
 );
-def('icij', ['person', 'org'], 'Checks', 'Offshore Leaks database', 'ICIJ', n => icij(n.label));
-def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'ransomware.live', async n => {
-  const s = await snap('ransomware'),
-    q = n.kind === 'org' ? bare(n.label) : base(n.label),
-    r = s.data.filter(x => (n.kind === 'org' ? bare(x[0]) === q : (x[5] || '').includes(q)));
+def('icij', ['person', 'org'], 'Checks', 'Offshore Leaks database', 'ICIJ', (n, t) => icij(n.label, t));
+
+/* ---- copies kept on this site ---- */
+def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'ransomware.live', async (n, t) => {
+  const s = await t.copy('ransomware'),
+    q = n.kind === 'org' ? bare(n.label) : regBase(n.label),
+    site = x => {
+      const h = String(x[5] || '')
+        .replace(/^https?:\/\//, '')
+        .split('/')[0];
+      return isHost(h) ? regBase(h) : isHost(x[0]) ? regBase(x[0]) : '';
+    },
+    has = mentions(n.label),
+    r = s.data
+      .map(x => [
+        x,
+        n.kind === 'domain'
+          ? site(x) === q
+            ? 2
+            : 0
+          : bare(x[0]) === q
+            ? 2
+            : q.length > 3 && (has(x[0]) || mentions(q)(x[0]))
+              ? 1
+              : 0,
+      ])
+      .filter(x => x[1]),
+    from = s.data.map(x => x[4]).sort()[0];
   return {
-    items: r.map(x => ({
+    items: r.map(([x, c]) => ({
       kind: 'event',
-      label: `Claimed by ${x[1]}, ${day(x[4])}`,
-      rel: 'claimed victim',
-      c: 2,
+      label: `${x[0]}: claimed by ${x[1]}`,
+      rel: c > 1 ? 'claimed victim' : 'similar name claimed',
+      c,
+      facts: { Date: day(x[4]), Victim: x[0], Gang: x[1], Country: regionName(x[2]), Website: x[5] },
       url: 'https://www.ransomware.live/',
     })),
-    note: r.length ? 'This is the gang’s own claim.' : `Not among the ${s.data.length} newest claims.`,
+    note: r.length
+      ? 'This is the gang’s own claim.'
+      : `Not among the ${s.data.length} newest claims${from ? `, which go back to ${day(from)}` : ''}.`,
   };
 });
-def('atlas', ['org', 'place'], 'Public record', 'Police surveillance technology (US)', 'EFF Atlas of Surveillance', async n => {
-  const { data } = await snap('atlas'),
-    q = norm(n.label.split(',')[0]),
-    r = data.rows.filter(x =>
-      n.kind === 'place' ? norm(x[2]) === q : norm(x[1]).includes(q) || norm(data.vendor[x[6]] || '').includes(q),
-    ),
-    ven = r.filter(x => norm(data.vendor[x[6]] || '').includes(q));
-  return {
-    facts: r.length ? { 'Records in the Atlas of Surveillance': num(r.length) } : {},
-    items: r.slice(0, 15).map(x => ({
-      kind: 'org',
-      label: `${x[1]} (${x[3]})`,
-      rel: ven.includes(x) ? `sold ${data.tech[x[0]].toLowerCase()} to` : `uses ${data.tech[x[0]].toLowerCase()}`,
-      c: 2,
-      facts: { 'What is known': x[7] },
-      url: x[8],
-    })),
-    note: r.length ? '' : 'No records.',
-  };
-});
-def('frreg', ['org', 'topic', 'person'], 'Public record', 'US government notices', 'Federal Register', async n => {
-  const r = await j(
+/** Which US town or state a place item means: { city, st } or { why } when it cannot be told. */
+async function usPlace(n) {
+  const parts = n.label.split(',').map(x => x.trim()),
+    codeOf = x => (STATES[x.toUpperCase()] ? x.toUpperCase() : Object.keys(STATES).find(k => norm(STATES[k]) === norm(x))),
+    rest = parts.slice(1).filter(x => !/^\d/.test(x)),
+    st = rest.map(x => codeOf(x.replace(/\s+\d{5}(-\d{4})?$/, ''))).find(Boolean),
+    abroad = rest.map(countryOf).find(c => c && c !== countryOf('US') && c !== countryOf('usa'));
+  if (st) return { city: norm(parts[0]), st };
+  if (parts.length === 1 && codeOf(parts[0]) && !n.lat) return { st: codeOf(parts[0]) };
+  if (abroad && norm(abroad) !== 'georgia') return { why: `It covers the United States only, and this place is in ${abroad}.` };
+  if (n.lat != null) {
+    await countries(); // countryAt reads them
+    const c = countryAt(n.lat, n.lon);
+    if (c && c.a2 !== 'US') return { why: `It covers the United States only, and this place is in ${c.n}.` };
+    return { city: norm(parts[0]), at: [n.lat, n.lon] };
+  }
+  return { city: norm(parts[0]), open: true };
+}
+def(
+  'atlas',
+  ['org', 'place'],
+  'Public record',
+  'Police surveillance technology (US)',
+  'EFF Atlas of Surveillance',
+  async (n, t) => {
+    const { data } = await t.copy('atlas'),
+      groups = rows => {
+        const m = new Map();
+        for (const x of rows) {
+          const k = `${x[1]} (${x[3]})`;
+          (m.get(k) || m.set(k, []).get(k)).push(x);
+        }
+        return [...m];
+      },
+      tech = rows => list([...new Set(rows.map(x => data.tech[x[0]].toLowerCase()))], 8),
+      known = rows => ({
+        'What is known': rows
+          .map(x => x[7])
+          .filter(Boolean)
+          .slice(0, 4)
+          .join(' '),
+      });
+    if (n.kind === 'place') {
+      const p = await usPlace(n);
+      if (p.why) return { note: p.why };
+      let rows = data.rows.filter(
+        x =>
+          (!p.city || norm(x[2]) === p.city) &&
+          (!p.st || x[3] === p.st) &&
+          (!p.at || (x[4] != null && km(...p.at, x[4], x[5]) < 40)),
+      );
+      const states = [...new Set(rows.map(x => x[3]))];
+      if (p.open && states.length > 1)
+        return {
+          note: `Towns called ${n.label} are in ${list(
+            states.map(s => STATES[s] || s),
+            8,
+          )}. Add the state to the name, such as “${n.label}, ${states[0]}”, and try again.`,
+        };
+      const g = groups(rows);
+      return {
+        facts: rows.length ? { 'Records in the Atlas of Surveillance': num(rows.length) } : {},
+        items: g.slice(0, 20).map(([label, r]) => ({
+          kind: 'org',
+          label,
+          rel: 'has police agency',
+          c: p.open ? 1 : 3,
+          facts: { Uses: tech(r), ...known(r) },
+          url: r[0][8],
+        })),
+        note: rows.length
+          ? [
+              g.length > 20 ? `${g.length} agencies, 20 added.` : '',
+              p.open ? `Counts the town in ${STATES[states[0]] || states[0]}. Add the state if you meant another place.` : '',
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : 'No records for this place. The list covers the United States only.',
+      };
+    }
+    const has = mentions(n.label),
+      q = bare(n.label),
+      sold = data.rows.filter(x => bare(data.vendor[x[6]] || '') === q || has(data.vendor[x[6]] || '')),
+      // an agency may be written with its state, as this lookup itself names them
+      st = /\(([A-Z]{2})\)$/.exec(n.label)?.[1],
+      self = norm(n.label.replace(/\s*\([A-Z]{2}\)$/, '')),
+      own = groups(data.rows.filter(x => norm(x[1]) === self && (!st || x[3] === st)));
+    return {
+      facts:
+        own.length === 1
+          ? { 'Surveillance technology': tech(own[0][1]), ...known(own[0][1]) }
+          : sold.length
+            ? { 'Sales in the Atlas of Surveillance': num(sold.length) }
+            : {},
+      items: [
+        ...(own.length > 1
+          ? own.slice(0, 10).map(([label, r]) => ({
+              kind: 'org',
+              label,
+              rel: 'may be',
+              c: 1,
+              facts: { Uses: tech(r), ...known(r) },
+              url: r[0][8],
+            }))
+          : []),
+        ...groups(sold)
+          .slice(0, 20)
+          .map(([label, r]) => ({ kind: 'org', label, rel: `sold ${tech(r)} to`, c: 2, facts: known(r), url: r[0][8] })),
+      ],
+      note:
+        own.length || sold.length
+          ? [
+              own.length > 1 ? `${own.length} agencies have this name, in different states.` : '',
+              sold.length > 20 ? `${groups(sold).length} buyers, 20 added.` : '',
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : 'No agency or seller with this name. The list covers the United States only.',
+    };
+  },
+);
+def('frreg', ['org', 'topic', 'person'], 'Public record', 'US government notices', 'Federal Register', async (n, t) => {
+  const r = await t.ask(
     'Federal Register',
-    'https://www.federalregister.gov/api/v1/documents.json?per_page=8&order=newest&conditions[term]=' + Q('"' + n.label + '"'),
+    'https://www.federalregister.gov/api/v1/documents.json?per_page=8&order=newest&conditions[term]=' +
+      Q('"' + n.label.replace(/"/g, ' ') + '"'),
   );
   return {
     facts: { 'Federal Register documents': num(r.count) },
@@ -1165,34 +853,46 @@ def('frreg', ['org', 'topic', 'person'], 'Public record', 'US government notices
       kind: 'document',
       label: x.title.slice(0, 160),
       rel: 'named in',
-      c: 2,
+      c: textual(n),
       facts: { Date: day(x.publication_date), Type: x.type },
       url: x.html_url,
     })),
+    note: r.count
+      ? r.count > 8
+        ? `${num(r.count)} notices have these words, the 8 newest are added.`
+        : ''
+      : 'No notice has these words.',
   };
 });
+
+/* ---- news, posts and web pages ---- */
 def(
   'news',
   ['person', 'org', 'topic', 'country', 'place', 'malware', 'vessel'],
   'News and posts',
   'In the news',
   'News feeds, GDELT',
-  async n => {
-    const r = await newsAbout(n.label);
+  async (n, t) => {
+    const r = await newsAbout(n.label, t);
+    t.failed.push(...r.failed);
     return {
       items: r.slice(0, 10).map(x => ({
         kind: 'url',
         label: x.url,
-        rel: 'in the news',
-        c: 2,
+        rel: 'named in the news',
+        c: textual(n),
+        by: x.src,
         facts: { Title: x.t, Paper: x.src, Date: day(x.at) },
         url: x.url,
       })),
-      note: r.length
-        ? ''
-        : hasRelay()
-          ? 'No recent articles.'
-          : 'Nothing in today’s headlines. A relay (Settings) opens a three-month news search.',
+      note: [
+        r.length > 10 ? `${r.length} articles found, the 10 newest added.` : r.length ? '' : 'No recent article has these words.',
+        hasRelay()
+          ? ''
+          : `Only the headlines collected by this site were searched${r.updated ? ` (${when(r.updated)})` : ''}. A relay (Settings) opens a three-month news search.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
     };
   },
 );
@@ -1201,19 +901,46 @@ def(
   ['topic', 'org', 'malware', 'cve', 'domain'],
   'News and posts',
   'Newest public posts',
-  'Bluesky, Mastodon, HN, Lemmy',
-  async n => {
-    const r = await posts(n.label);
+  'Bluesky, Mastodon, Hacker News, Lemmy',
+  async (n, t) => {
+    const r = await posts(n.label, t),
+      has = mentions(n.label);
+    t.failed.push(...r.failed);
     return {
       items: r.slice(0, 12).map(x => ({
         kind: 'url',
         label: x.url,
         rel: 'mentioned on ' + x.site,
-        c: 2,
+        c: has(x.text) ? textual(n) : 1,
+        by: x.site,
         facts: { Text: x.text.slice(0, 300), Author: x.who, Date: when(x.at) },
         url: x.url,
       })),
-      note: r.length ? `${r.length} posts found, 12 added.` : 'No posts.',
+      note: r.length
+        ? `${plural(r.length, 'post')} found${r.length > 12 ? ', the 12 newest added' : ''}.`
+        : 'No posts on the sites that answered.',
+    };
+  },
+);
+def(
+  'web',
+  ['person', 'org', 'topic', 'username', 'email', 'phone', 'domain', 'vessel', 'malware', 'place', 'crypto'],
+  'News and posts',
+  'Web pages (small independent search engine)',
+  'Mwmbl',
+  async (n, t) => {
+    const r = await webSearch(n.label, t),
+      l = r.filter(x => x.named);
+    return {
+      items: l.slice(0, 10).map(x => ({
+        kind: 'url',
+        label: x.url,
+        rel: 'named on',
+        c: textual(n),
+        facts: { Title: x.title, Text: x.text },
+        url: x.url,
+      })),
+      note: `${l.length ? '' : 'No page with these words. '}This index is small: it knows far fewer pages than Google or Bing, which do not let other pages read their answers. Use the links under “Search on other sites” for those.`,
     };
   },
 );
@@ -1223,244 +950,437 @@ def(
   'Public record',
   'Wikipedia article',
   'Wikipedia',
-  async n => {
-    const r = (
-        await j(
-          'Wikipedia',
-          'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts|info|coordinates&exintro=1&explaintext=1&exsentences=3&inprop=url&generator=search&gsrlimit=1&gsrsearch=' +
-            Q(n.label),
-        )
-      ).query?.pages,
-      p = r && Object.values(r)[0];
-    return p
-      ? {
-          facts: { 'Wikipedia article': p.title, 'In short': p.extract },
-          items: [
-            {
-              kind: 'url',
-              label: p.fullurl,
-              rel: 'described in',
-              c: norm(p.title) === norm(n.label) ? 2 : 1,
-              facts: { Title: p.title },
-              url: p.fullurl,
-            },
-          ],
-          at: n.kind === 'place' && p.coordinates ? [p.coordinates[0].lat, p.coordinates[0].lon] : null,
-        }
-      : { note: 'No article found.' };
+  async (n, t) => {
+    const api =
+        'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=extracts|info|coordinates|pageprops&ppprop=disambiguation&exintro=1&explaintext=1&exsentences=3&exlimit=max&inprop=url&',
+      ask = async x => Object.values((await t.ask('Wikipedia', api + x)).query?.pages || {}),
+      card = (p, c, rel) => ({
+        kind: 'url',
+        label: p.fullurl,
+        rel,
+        c,
+        facts: { Title: p.title, 'In short': p.extract },
+        url: p.fullurl,
+      }),
+      many = p => p.pageprops?.disambiguation != null,
+      // the first letter counts as a capital there; the others must be typed the way the article is named
+      [own] = /[#<>[\]|{}]/.test(n.label) ? [] : await ask('titles=' + Q(n.label));
+    if (own?.pageid && !many(own))
+      return {
+        // a person may only share the name of somebody with an article, so nothing is written on the item itself
+        facts: n.kind === 'person' ? {} : { 'Wikipedia article': own.title, 'In short': own.extract },
+        items: [card(own, n.kind === 'person' ? 1 : 2, n.kind === 'person' ? 'same name as' : 'described in')],
+        at: n.kind === 'place' && own.coordinates ? [own.coordinates[0].lat, own.coordinates[0].lon] : null,
+        note:
+          norm(own.title) === norm(n.label)
+            ? 'Matched by name. Check that it is the right one.'
+            : `Wikipedia sends this name to its article “${own.title}”.`,
+      };
+    const l = (await ask('generator=search&gsrlimit=5&gsrsearch=' + Q(n.label)))
+      .filter(p => !many(p))
+      .sort((a, b) => a.index - b.index);
+    return {
+      items: l.slice(0, 4).map(p => card(p, 1, 'may be described in')),
+      note: l.length
+        ? `${own?.pageid ? 'Several articles share this name' : 'No article has exactly this name'}. The closest are added as possible matches.`
+        : 'No article found.',
+    };
   },
 );
-def('where', ['place'], 'Place', 'Find it on the map', 'OpenStreetMap', async n => {
-  const [p] = await findPlaces(n.label);
-  return p
-    ? { at: [p.lat, p.lon], facts: { 'Found as': [p.name, p.sub].filter(Boolean).join(', '), People: p.pop && num(p.pop) } }
-    : { note: 'Not found.' };
+
+/* ---- places ---- */
+/** Finds a place and says when the map search itself did not answer, which onePlace keeps to itself. */
+async function locate(n, t) {
+  const from = Date.now(),
+    p = await onePlace(n.label),
+    down = ['Photon (OpenStreetMap search)', 'Nominatim (OpenStreetMap search)']
+      .map(s => health.get(s))
+      .filter(x => x?.at >= from && x.ok === false);
+  t.signal?.throwIfAborted();
+  if (down.length > 1) t.fail('OpenStreetMap place search', new Error(down[1].error || 'No answer'));
+  if (!p && down.length > 1) throw new Error('The place search did not answer, so this place could not be looked for.');
+  return p;
+}
+const spot = p => ({
+  kind: 'place',
+  label: [p.name, p.sub].filter(Boolean).join(', '),
+  rel: 'may be',
+  c: 1,
+  at: [p.lat, p.lon],
+  facts: { People: p.pop && num(p.pop) },
 });
-def('around', ['place', 'ip'], 'Place', 'Cameras and sites within 5 km', 'DeFlock, city cameras', async n => {
-  let { lat, lon } = n;
-  if (lat == null) {
-    const [p] = await findPlaces(n.label);
-    if (!p) return { note: 'Not found.' };
-    lat = p.lat;
-    lon = p.lon;
-  }
-  const [a, c, w] = await Promise.all([snap('alpr'), snap('cams'), snap('plants')]),
-    near = (r, i, k) =>
-      r
-        .map(x => [km(lat, lon, x[i], x[i + 1]), x])
-        .filter(x => x[0] <= k)
-        .sort((p, q) => p[0] - q[0]),
-    A = near(a.data.rows, 0, 5),
-    C = near(c.data.rows, 1, 5),
-    P = near(w.data.rows, 1, 25);
-  return {
-    at: [lat, lon],
-    facts: {
-      'Plate readers within 5 km': num(A.length),
-      'Live traffic cameras within 5 km': num(C.length),
-      'Power plants within 25 km': num(P.length),
-    },
-    items: [
-      ...C.slice(0, 4).map(([k, x]) => ({
-        kind: 'url',
-        label: x[3],
-        rel: `camera, ${k.toFixed(1)} km`,
-        c: 3,
-        facts: { Name: x[0] },
-        url: x[3],
-      })),
-      ...P.slice(0, 3).map(([k, x]) => ({
-        kind: 'place',
-        label: x[0],
-        rel: `power plant, ${k.toFixed(0)} km`,
-        c: 3,
-        at: [x[1], x[2]],
-      })),
-    ],
-  };
-});
-def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRST, CISA', async n => {
-  const [a, e, k] = await Promise.all([
-      j('CVE list (MITRE)', 'https://cveawg.mitre.org/api/cve/' + n.label),
-      j('EPSS (FIRST)', 'https://api.first.org/data/v1/epss?cve=' + n.label).catch(() => null),
-      j(
-        'CISA known exploited list',
-        'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json',
-      ).catch(() => null),
-    ]),
-    c = a.containers.cna,
-    x = k?.vulnerabilities.find(v => v.cveID === n.label),
-    s = (c.metrics || []).map(m => m.cvssV4_0 || m.cvssV3_1 || m.cvssV3_0).find(Boolean);
-  return {
-    facts: {
-      Title: c.title,
-      Severity: s && `${s.baseScore} (${s.baseSeverity?.toLowerCase()})`,
-      'Chance of attack, 30 days': e?.data?.[0] && (e.data[0].epss * 100).toFixed(1) + '%',
-      'Used in real attacks': x ? `Yes, listed ${day(x.dateAdded)}` : 'Not on the CISA list',
-      'In short': c.descriptions?.[0]?.value?.slice(0, 400),
-    },
-    items: [...new Map((c.affected || []).map(v => [v.vendor, v])).values()]
-      .filter(v => v.vendor && v.vendor !== 'n/a')
-      .slice(0, 4)
-      .map(v => ({ kind: 'org', label: v.vendor, rel: 'affects product of', c: 3, facts: { Product: v.product } })),
-  };
-});
-def('wallet', ['crypto'], 'Money', 'Balance and movements', 'mempool.space, Ethplorer', async n => {
-  if (/^0x/i.test(n.label)) {
-    const r = await j('Ethplorer', `https://api.ethplorer.io/getAddressInfo/${n.label}?apiKey=freekey`);
+def('where', ['place'], 'Place', 'Find it on the map', 'OpenStreetMap', async (n, t) => {
+  const p = await locate(n, t);
+  if (!p) return { note: 'No place with this name was found.' };
+  if (p.unsure)
     return {
-      facts: {
-        'Balance (ETH)': r.ETH?.balance?.toFixed(4),
-        Movements: num(r.countTxs),
-        Tokens: r.tokens?.length,
-        Contract: r.contractInfo ? 'Yes' : 'No',
-      },
+      items: [p, ...p.others].map(spot),
+      note: 'Several places fit. Join the right one to this item (select both, then Merge), or add the country or state to the name.',
     };
-  }
-  const [r, t] = await Promise.all([
-      j('mempool.space', 'https://mempool.space/api/address/' + n.label),
-      j('mempool.space', `https://mempool.space/api/address/${n.label}/txs`),
-    ]),
-    s = r.chain_stats,
-    m = new Map();
-  for (const x of t)
-    for (const o of [...x.vin.map(v => v.prevout), ...x.vout]) {
-      const a = o?.scriptpubkey_address;
-      if (a && a !== n.label) m.set(a, (m.get(a) || 0) + 1);
+  return { at: [p.lat, p.lon], facts: { 'Found as': [p.name, p.sub].filter(Boolean).join(', '), People: p.pop && num(p.pop) } };
+});
+def(
+  'around',
+  ['place'],
+  'Place',
+  'Cameras and sites nearby',
+  'DeFlock, city cameras, Global Power Plant Database',
+  async (n, t) => {
+    let { lat, lon } = n;
+    if (lat == null) {
+      const p = await locate(n, t);
+      if (!p) return { note: 'No place with this name was found.' };
+      if (p.unsure)
+        return { items: [p, ...p.others].map(spot), note: 'Several places fit. Choose one first: join it to this item.' };
+      ({ lat, lon } = p);
     }
+    const [a, c, w] = await Promise.all([
+        t.soft('Plate readers (DeFlock)', t.copy('alpr')),
+        t.soft('City cameras', t.copy('cams')),
+        t.soft('Power plants', t.copy('plants')),
+      ]),
+      near = (s, i, k) =>
+        s &&
+        s.data.rows
+          .map(x => [km(lat, lon, x[i], x[i + 1]), x])
+          .filter(x => x[0] <= k)
+          .sort((p, q) => p[0] - q[0]),
+      A = near(a, 0, 5),
+      C = near(c, 1, 5),
+      P = near(w, 1, 25);
+    if (!A && !C && !P) throw new Error('None of the three lists could be read.');
+    return {
+      at: [lat, lon],
+      facts: {
+        'Plate readers within 5 km': A && num(A.length),
+        'Live traffic cameras within 5 km': C && num(C.length),
+        'Power plants within 25 km': P && num(P.length),
+      },
+      items: [
+        ...(C || []).slice(0, 4).map(([k, x]) => ({
+          kind: 'url',
+          label: x[3],
+          rel: `camera, ${k.toFixed(1)} km`,
+          c: 3,
+          by: c.data.by?.[x[4]] || 'City cameras',
+          facts: { Name: x[0] },
+          url: x[3],
+        })),
+        ...(P || []).slice(0, 3).map(([k, x]) => ({
+          kind: 'place',
+          label: x[0],
+          rel: `power plant, ${k.toFixed(0)} km`,
+          c: 3,
+          at: [x[1], x[2]],
+        })),
+      ],
+      note: 'Plate readers are mapped by volunteers, mostly in the United States. None listed does not mean there are none.',
+    };
+  },
+);
+/* Country codes of phone numbers. Numbers starting with 1 and 7 are shared and told apart by the next digits. */
+const CALLING =
+  '20 EG 211 SS 212 MA 213 DZ 216 TN 218 LY 220 GM 221 SN 222 MR 223 ML 224 GN 225 CI 226 BF 227 NE 228 TG 229 BJ 230 MU 231 LR 232 SL 233 GH 234 NG 235 TD 236 CF 237 CM 238 CV 239 ST 240 GQ 241 GA 242 CG 243 CD 244 AO 245 GW 246 IO 247 AC 248 SC 249 SD 250 RW 251 ET 252 SO 253 DJ 254 KE 255 TZ 256 UG 257 BI 258 MZ 260 ZM 261 MG 262 RE 263 ZW 264 NA 265 MW 266 LS 267 BW 268 SZ 269 KM 27 ZA 290 SH 291 ER 297 AW 298 FO 299 GL 30 GR 31 NL 32 BE 33 FR 34 ES 350 GI 351 PT 352 LU 353 IE 354 IS 355 AL 356 MT 357 CY 358 FI 359 BG 36 HU 370 LT 371 LV 372 EE 373 MD 374 AM 375 BY 376 AD 377 MC 378 SM 380 UA 381 RS 382 ME 383 XK 385 HR 386 SI 387 BA 389 MK 39 IT 40 RO 41 CH 420 CZ 421 SK 423 LI 43 AT 44 GB 45 DK 46 SE 47 NO 48 PL 49 DE 500 FK 501 BZ 502 GT 503 SV 504 HN 505 NI 506 CR 507 PA 508 PM 509 HT 51 PE 52 MX 53 CU 54 AR 55 BR 56 CL 57 CO 58 VE 590 GP 591 BO 592 GY 593 EC 594 GF 595 PY 596 MQ 597 SR 598 UY 599 CW 60 MY 61 AU 62 ID 63 PH 64 NZ 65 SG 66 TH 670 TL 672 NF 673 BN 674 NR 675 PG 676 TO 677 SB 678 VU 679 FJ 680 PW 681 WF 682 CK 683 NU 685 WS 686 KI 687 NC 688 TV 689 PF 690 TK 691 FM 692 MH 81 JP 82 KR 84 VN 850 KP 852 HK 853 MO 855 KH 856 LA 86 CN 880 BD 886 TW 90 TR 91 IN 92 PK 93 AF 94 LK 95 MM 960 MV 961 LB 962 JO 963 SY 964 IQ 965 KW 966 SA 967 YE 968 OM 970 PS 971 AE 972 IL 973 BH 974 QA 975 BT 976 MN 977 NP 98 IR 992 TJ 993 TM 994 AZ 995 GE 996 KG 998 UZ 441534 JE 441481 GG 441624 IM 3906698 VA 35818 AX 4779 SJ'.split(
+    ' ',
+  );
+const CODE = new Map(CALLING.flatMap((x, i) => (i % 2 ? [] : [[x, CALLING[i + 1]]])));
+const SHARED1 = {
+  CA: '204 226 236 249 250 257 263 289 306 343 354 365 367 368 382 387 403 416 418 428 431 437 438 450 468 474 506 514 519 548 579 581 584 587 604 613 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942',
+  BS: '242',
+  BB: '246',
+  AI: '264',
+  AG: '268',
+  VG: '284',
+  VI: '340',
+  KY: '345',
+  BM: '441',
+  GD: '473',
+  TC: '649',
+  JM: '658 876',
+  MS: '664',
+  MP: '670',
+  GU: '671',
+  AS: '684',
+  SX: '721',
+  LC: '758',
+  DM: '767',
+  VC: '784',
+  PR: '787 939',
+  DO: '809 829 849',
+  TT: '868',
+  KN: '869',
+};
+const NOLAND = {
+  800: 'an international free number',
+  870: 'a ship or aircraft satellite phone',
+  881: 'a satellite phone',
+  882: 'an international network',
+  883: 'an international network',
+};
+/** Country of a phone number: { cc } or { why }. */
+export function phoneCountry(label) {
+  let d = label.replace(/\D/g, '');
+  const plus = /^\s*\+|^\s*00/.test(label);
+  d = d.replace(/^00/, '');
+  let guess = '';
+  if (!plus) {
+    if (/^1?[2-9]\d\d[2-9]\d{6}$/.test(d)) {
+      if (d.length === 10) d = '1' + d;
+      guess = 'Read as an American number, because it has no country code. ';
+    } else if (/^0/.test(d) || d.length < 9)
+      return { why: 'This number has no country code. Write it with + and the country, such as +44 20 7946 0000.' };
+    else guess = 'Read as starting with a country code, although it has no plus sign. ';
+  }
+  if (NOLAND[d.slice(0, 3)]) return { why: `This is ${NOLAND[d.slice(0, 3)]}. It belongs to no country.` };
+  if (d[0] === '1') {
+    if (d.length !== 11) return { why: 'A number starting with +1 has ten more digits. This one does not.' };
+    const area = d.slice(1, 4);
+    if (/^(800|833|844|855|866|877|888|900)$/.test(area))
+      return { why: 'A free or paid service number shared by the US, Canada and neighbours.' };
+    return { cc: Object.keys(SHARED1).find(k => SHARED1[k].split(' ').includes(area)) || 'US', guess };
+  }
+  if (d[0] === '7') return { cc: /^7[67]/.test(d) ? 'KZ' : 'RU', guess };
+  for (const k of [7, 6, 5, 4, 3, 2]) if (CODE.has(d.slice(0, k))) return { cc: CODE.get(d.slice(0, k)), guess };
+  return { why: 'No country uses this code.' };
+}
+def('phone', ['phone'], 'Phone', 'Country of the number', 'Built in', async n => {
+  const { cc, why, guess } = phoneCountry(n.label);
+  return cc
+    ? {
+        items: [{ kind: 'country', label: regionName(cc), rel: 'number issued in', c: guess ? 1 : 3 }],
+        note:
+          guess +
+          'The caller can be anywhere, and numbers can be faked. Finding the owner of a private number is not part of this tool.',
+      }
+    : { note: why };
+});
+def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI, World Bank', async (n, t) => {
+  const label = countryOf(n.label) || n.label,
+    code = [...CODE.values(), 'US', 'CA', 'RU', 'KZ', ...Object.keys(SHARED1)].find(c => norm(regionName(c)) === norm(label));
+  if (!code) return { note: `“${n.label}” is not a country name this page knows.` };
+  const [s, w] = await Promise.all([
+      t.soft('OONI (this site’s copy)', t.copy('ooni')),
+      t.soft(
+        'World Bank',
+        t.ask(
+          'World Bank',
+          `https://api.worldbank.org/v2/country/${code}/indicator/IT.NET.USER.ZS;IT.NET.SECR?source=2&format=json&mrnev=1`,
+        ),
+      ),
+    ]),
+    of = id => w?.[1]?.find(x => x.indicator?.id === id && x.value != null),
+    users = of('IT.NET.USER.ZS'),
+    servers = of('IT.NET.SECR'),
+    r = (s?.data || []).filter(x => x.cc.includes(code));
+  if (!s && !w) throw new Error('Neither OONI’s list nor the World Bank answered.');
   return {
     facts: {
-      'Balance (BTC)': ((s.funded_txo_sum - s.spent_txo_sum) / 1e8).toFixed(6),
-      'Received in total (BTC)': (s.funded_txo_sum / 1e8).toFixed(4),
-      Movements: num(s.tx_count),
-      'Last movement': t[0]?.status.block_time && day(t[0].status.block_time * 1e3),
+      'People online': users && `${users.value.toFixed(0)}% of the population (${users.date})`,
+      'Secure web servers': servers && `${num(Math.round(servers.value))} (${servers.date})`,
+      'Censorship incidents (OONI)': s && num(r.length),
     },
-    items: [...m]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
-      .map(([a, c]) => ({ kind: 'crypto', label: a, rel: `in ${c} shared movements`, c: 2 })),
-  };
-});
-def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async n => {
-  const r = (await j('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(n.label.toUpperCase()))).response.aircraft;
-  return r
-    ? {
-        facts: { Type: r.type, Maker: r.manufacturer, Registration: r.registration, 'Transponder code': r.mode_s },
-        items: [
-          r.registered_owner && { kind: 'org', label: r.registered_owner, rel: 'registered to', c: 3 },
-          r.registered_owner_country_name && {
-            kind: 'country',
-            label: r.registered_owner_country_name,
-            rel: 'registered in',
-            c: 3,
-          },
-        ].filter(Boolean),
-      }
-    : { note: 'Not in the register.' };
-});
-def('phone', ['phone'], 'Phone', 'Country of the number', 'Built in', async n => {
-  const D = {
-      1: 'United States or Canada',
-      7: 'Russia or Kazakhstan',
-      20: 'Egypt',
-      27: 'South Africa',
-      30: 'Greece',
-      31: 'Netherlands',
-      32: 'Belgium',
-      33: 'France',
-      34: 'Spain',
-      36: 'Hungary',
-      39: 'Italy',
-      40: 'Romania',
-      41: 'Switzerland',
-      43: 'Austria',
-      44: 'United Kingdom',
-      45: 'Denmark',
-      46: 'Sweden',
-      47: 'Norway',
-      48: 'Poland',
-      49: 'Germany',
-      52: 'Mexico',
-      54: 'Argentina',
-      55: 'Brazil',
-      56: 'Chile',
-      57: 'Colombia',
-      61: 'Australia',
-      62: 'Indonesia',
-      63: 'Philippines',
-      64: 'New Zealand',
-      65: 'Singapore',
-      66: 'Thailand',
-      81: 'Japan',
-      82: 'South Korea',
-      84: 'Vietnam',
-      86: 'China',
-      90: 'Türkiye',
-      91: 'India',
-      92: 'Pakistan',
-      98: 'Iran',
-      234: 'Nigeria',
-      254: 'Kenya',
-      351: 'Portugal',
-      353: 'Ireland',
-      358: 'Finland',
-      380: 'Ukraine',
-      420: 'Czechia',
-      852: 'Hong Kong',
-      886: 'Taiwan',
-      966: 'Saudi Arabia',
-      971: 'United Arab Emirates',
-      972: 'Israel',
-    },
-    d = n.label.replace(/\D/g, ''),
-    k = [3, 2, 1].map(i => d.slice(0, i)).find(x => D[x]);
-  return k
-    ? {
-        items: [{ kind: 'country', label: D[k], rel: 'number from', c: 3 }],
-        note: 'Finding the owner of a private number is not part of this tool.',
-      }
-    : { note: 'Country code not recognised.' };
-});
-def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI, World Bank', async n => {
-  const s = await snap('ooni'),
-    r = s.data.filter(x => x.cc.some(c => regionName(c) === n.label));
-  return {
     items: r.slice(0, 6).map(x => ({
       kind: 'event',
       label: x.t,
       rel: 'blocked or limited',
       c: 3,
-      facts: { Started: day(x.s), 'In short': x.d },
-      url: 'https://explorer.ooni.org/findings/' + (x.slug || x.id),
+      by: 'OONI',
+      facts: { Date: day(x.s), Ended: day(x.e), 'In short': x.d },
+      url: 'https://explorer.ooni.org/findings/' + Q(x.slug || x.id),
     })),
-    note: r.length ? '' : 'No incident written up by OONI.',
+    note: [
+      !s
+        ? ''
+        : r.length
+          ? r.length > 6
+            ? `${r.length} incidents, the 6 newest added.`
+            : ''
+          : `OONI has written up no incident here (its ${s.data.length} newest reports were searched).`,
+      w && !users && !servers ? 'The World Bank has no internet figures for it.' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
+});
+
+/* ---- weaknesses, money, transport ---- */
+def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRST, CISA', async (n, t) => {
+  const id = n.label.toUpperCase(),
+    [a, e, k] = await Promise.all([
+      t.or404(t.ask('CVE list (MITRE)', 'https://cveawg.mitre.org/api/cve/' + Q(id))),
+      t.soft('EPSS (FIRST)', t.ask('EPSS (FIRST)', 'https://api.first.org/data/v1/epss?cve=' + Q(id))),
+      t.soft(
+        'CISA known exploited list',
+        t.ask(
+          'CISA known exploited list',
+          'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json',
+        ),
+      ),
+    ]),
+    x = k?.vulnerabilities.find(v => v.cveID === id),
+    used = !k ? 'Not known: the CISA list did not answer' : x ? `Yes, listed ${day(x.dateAdded)}` : 'Not on the CISA list',
+    odds = e?.data?.[0] && (e.data[0].epss * 100).toFixed(1) + '%';
+  if (!a)
+    return {
+      facts: x ? { 'Used in real attacks': used } : {},
+      note: 'No weakness with this number has been published. The number may be reserved, or have a typing slip.',
+    };
+  const c = a.containers.cna,
+    dead = a.cveMetadata?.state === 'REJECTED',
+    // other bodies, such as CISA, add a score when the maker gave none
+    s = [c, ...(a.containers.adp || [])]
+      .flatMap(q => q.metrics || [])
+      .map(m => m.cvssV4_0 || m.cvssV3_1 || m.cvssV3_0)
+      .find(Boolean),
+    makers = [...new Map((c.affected || []).map(v => [v.vendor, v])).values()].filter(v => v.vendor && v.vendor !== 'n/a');
+  return {
+    facts: {
+      Title: c.title,
+      State: dead ? 'Withdrawn: this number should not be used' : '',
+      Severity: s && `${s.baseScore} (${s.baseSeverity?.toLowerCase()})`,
+      'Chance of attack, 30 days': odds || (e ? 'No estimate' : 'Not known: FIRST did not answer'),
+      'Used in real attacks': used,
+      'In short': (c.descriptions?.find(q => /^en/.test(q.lang)) || c.descriptions?.[0])?.value?.slice(0, 400),
+    },
+    items: makers
+      .slice(0, 6)
+      .map(v => ({ kind: 'org', label: v.vendor, rel: 'affects product of', c: 3, facts: { Product: v.product } })),
+    note: makers.length > 6 ? `${makers.length} makers are affected, 6 added.` : '',
+  };
+});
+const PARTNER = 'Being part of the same movement does not mean having the same owner.';
+const partners = m =>
+  [...m]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([a, c]) => ({ kind: 'crypto', label: a, rel: `in ${plural(c, 'shared movement')}`, c: 3 }));
+const count = (m, a) => a && m.set(a, (m.get(a) || 0) + 1);
+async function ethereum(a, t) {
+  const E = 'https://api.ethplorer.io/';
+  if (a.length === 66) {
+    const r = await t.or404(t.ask('Ethplorer', `${E}getTxInfo/${Q(a)}?apiKey=freekey`));
+    return r
+      ? {
+          facts: {
+            'What it is': 'A movement on Ethereum',
+            Date: when(r.timestamp * 1e3),
+            'Amount (ETH)': String(r.value),
+            Worked: r.success ? 'Yes' : 'No, it failed',
+          },
+          items: [
+            r.from && { kind: 'crypto', label: r.from, rel: 'sent by', c: 3 },
+            r.to && { kind: 'crypto', label: r.to, rel: 'sent to', c: 3 },
+          ].filter(Boolean),
+        }
+      : { note: 'Ethplorer knows no movement with this number.' };
+  }
+  const [r, l] = await Promise.all([
+      t.ask('Ethplorer', `${E}getAddressInfo/${Q(a)}?apiKey=freekey`),
+      t.soft('Ethplorer (movements)', t.ask('Ethplorer', `${E}getAddressTransactions/${Q(a)}?apiKey=freekey&limit=50`)),
+    ]),
+    m = new Map();
+  for (const x of l || []) count(m, x.from?.toLowerCase() === a.toLowerCase() ? x.to : x.from);
+  return {
+    facts: {
+      'Balance (ETH)': r.ETH?.balance?.toFixed(4),
+      Movements: num(r.countTxs),
+      'Last movement': l?.[0] && day(l[0].timestamp * 1e3),
+      Tokens: r.tokens?.length,
+      Contract: r.contractInfo ? 'Yes' : 'No',
+    },
+    items: partners(m),
+    note: l
+      ? `Partners come from the newest ${plural(l.length, 'movement')} of ETH; token movements are not read. ${m.size ? PARTNER : ''}`.trim()
+      : '',
+  };
+}
+async function tron(a, t) {
+  const T = 'https://api.trongrid.io/v1/accounts/' + Q(a),
+    [r, l] = await Promise.all([
+      t.ask('TronGrid', T),
+      t.soft('TronGrid (token movements)', t.ask('TronGrid', T + '/transactions/trc20?limit=100')),
+    ]),
+    x = r.data?.[0],
+    m = new Map(),
+    USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+    usdt = (x?.trc20 || []).find(o => o[USDT])?.[USDT];
+  if (!x) return { note: 'This address has never been used on Tron.' };
+  for (const y of l?.data || []) count(m, y.from === a ? y.to : y.from);
+  return {
+    facts: {
+      'Balance (TRX)': ((x.balance || 0) / 1e6).toFixed(2),
+      'Balance (USDT)': usdt ? (usdt / 1e6).toFixed(2) : '',
+      'First used': x.create_time ? day(x.create_time) : '',
+    },
+    items: partners(m),
+    note: l ? `Partners come from the newest ${plural(l.data.length, 'token movement')}. ${m.size ? PARTNER : ''}`.trim() : '',
+  };
+}
+async function bitcoin(a, t) {
+  const lite = /^ltc1/i.test(a),
+    [src, unit] = lite ? ['litecoinspace.org', 'LTC'] : ['mempool.space', 'BTC'],
+    U = `https://${src}/api/address/${Q(a)}`,
+    [r, l] = await Promise.all([t.ask(src, U), t.soft(src + ' (movements)', t.ask(src, U + '/txs'))]),
+    s = r.chain_stats,
+    m = new Map();
+  for (const x of l || [])
+    for (const o of new Set([...x.vin.map(v => v.prevout), ...x.vout].map(o => o?.scriptpubkey_address)))
+      if (o !== a) count(m, o);
+  const last = l?.find(x => x.status.block_time);
+  return {
+    facts: {
+      [`Balance (${unit})`]: ((s.funded_txo_sum - s.spent_txo_sum) / 1e8).toFixed(6),
+      [`Received in total (${unit})`]: (s.funded_txo_sum / 1e8).toFixed(4),
+      Movements: num(s.tx_count),
+      'Last movement': last && day(last.status.block_time * 1e3),
+    },
+    items: partners(m),
+    note: !s.tx_count
+      ? 'This address has never been used.'
+      : l
+        ? `Partners come from the newest ${l.length} of ${plural(s.tx_count, 'movement')}. ${PARTNER}`
+        : '',
+  };
+}
+def(
+  'wallet',
+  ['crypto'],
+  'Money',
+  'Balance and movements',
+  'mempool.space, Ethplorer, TronGrid',
+  (n, t) => (/^0x/i.test(n.label) ? ethereum : /^T/.test(n.label) ? tron : bitcoin)(n.label, t),
+  {
+    fits: n =>
+      /^(0x([\da-f]{40}|[\da-f]{64})|bc1[a-z\d]{25,87}|ltc1[a-z\d]{25,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})$/i.test(
+        n.label,
+      ),
+    why: () => 'This does not look like a Bitcoin, Litecoin, Ethereum or Tron address. Other coins are not covered.',
+  },
+);
+def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t) => {
+  const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(n.label.toUpperCase()))))?.response
+    ?.aircraft;
+  return r
+    ? {
+        facts: { Type: r.type, Maker: r.manufacturer, Registration: r.registration, 'Transponder code': r.mode_s },
+        items: [
+          r.registered_owner && { kind: 'org', label: r.registered_owner, rel: 'registered to', c: 2 },
+          r.registered_owner_country_name && {
+            kind: 'country',
+            label: r.registered_owner_country_name,
+            rel: 'registered in',
+            c: 2,
+          },
+        ].filter(Boolean),
+        note: 'adsbdb is kept by volunteers. National registers have the last word.',
+      }
+    : { note: 'adsbdb does not know this registration.' };
 });
 export const LOOKUPS = L,
   byId = id => L.find(l => l.id === id),
   forKind = k => L.filter(l => l.kinds.includes(k));
 
-/** Searches that only work on the other site. */
+/** Searches that only work on the other site, as links to it. */
 export const outs = n => {
   const q = Q(n.label),
     k = n.kind,
@@ -1470,7 +1390,7 @@ export const outs = n => {
       ['urlscan.io', `https://urlscan.io/domain/${q}`],
       ['crt.sh', `https://crt.sh/?q=${q}`],
       ['VirusTotal', `https://www.virustotal.com/gui/domain/${q}`],
-      ['Wayback Machine', `https://web.archive.org/web/*/${n.label}`],
+      ['Wayback Machine', `https://web.archive.org/web/*/${q}`],
       ['BuiltWith', `https://builtwith.com/${q}`],
     );
   if (k === 'ip')
@@ -1491,6 +1411,8 @@ export const outs = n => {
       ['SEC full-text search', `https://www.sec.gov/edgar/search/#/q=%22${q}%22`],
       ['OCCRP Aleph', `https://aleph.occrp.org/search?q=${q}`],
       ['UK Companies House', `https://find-and-update.company-information.service.gov.uk/search?q=${q}`],
+      ['German company register', 'https://www.handelsregister.de/'],
+      ['North Data', `https://www.northdata.com/${q}`],
     );
   if (k === 'person')
     o.push(
@@ -1529,28 +1451,34 @@ export const outs = n => {
   if (!['hash', 'phone', 'email'].includes(k))
     o.push(
       ['Google', `https://www.google.com/search?q=%22${q}%22`],
+      ['Bing', `https://www.bing.com/search?q=%22${q}%22`],
+      ['DuckDuckGo', `https://duckduckgo.com/?q=%22${q}%22`],
       ['Google News', `https://news.google.com/search?q=%22${q}%22`],
     );
   return o;
 };
 
+/* steps: rounds, one after the other. A later round can use what an earlier one found, such as a company's SEC number.
+   then: what is asked about new items of a kind; websites only when they belong to the same registered name. */
 export const RECIPES = [
   {
     id: 'company',
     name: 'Company profile',
     kind: 'org',
     ask: 'Company name',
-    about: 'Owners, legal entity, filings, contracts, watch lists, website.',
-    steps: ['wdorg', 'gleif', 'sec', 'spend', 'lists', 'icij', 'wiki', 'news'],
-    then: { domain: ['dns', 'rdap'] },
+    about: 'Owners, legal entity, filings, insiders, contracts, sanctions lists, news and website.',
+    steps: [
+      ['wdorg', 'gleif'],
+      ['registers', 'sec', 'insiders', 'spend', 'littlesis', 'lists', 'icij', 'ransom', 'wiki', 'news', 'web'],
+    ],
   },
   {
     id: 'figure',
     name: 'Public figure profile',
     kind: 'person',
     ask: 'Full name',
-    about: 'Posts held, employers, papers, watch lists. Public sources about public people.',
-    steps: ['wdperson', 'openalex', 'lists', 'icij', 'wiki', 'frreg', 'news'],
+    about: 'Posts held, employers, board seats, papers, sanctions lists and news. Public sources about public people.',
+    steps: [['wdperson'], ['openalex', 'littlesis', 'lists', 'icij', 'wiki', 'frreg', 'news', 'web']],
   },
   {
     id: 'sweep',
@@ -1558,15 +1486,15 @@ export const RECIPES = [
     kind: 'username',
     ask: 'Username',
     about: `Checks ${SITES.length} sites for the same name.`,
-    steps: ['sweep'],
+    steps: [['sweep']],
   },
   {
     id: 'quick',
     name: 'Quick footprint',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'Addresses, mail, registration.',
-    steps: ['dns', 'rdap'],
+    about: 'Addresses, mail and registration.',
+    steps: [['dns', 'rdap']],
   },
   {
     id: 'full',
@@ -1574,7 +1502,7 @@ export const RECIPES = [
     kind: 'domain',
     ask: 'Website, such as example.org',
     about: 'Adds subdomains, breaches, history, and who hosts it.',
-    steps: ['dns', 'rdap', 'certs', 'wayback', 'breach', 'mentions'],
+    steps: [['dns', 'rdap', 'certs', 'wayback', 'breach', 'mentions']],
     then: { ip: ['ipwho', 'internetdb'] },
   },
   {
@@ -1583,7 +1511,7 @@ export const RECIPES = [
     kind: 'domain',
     ask: 'Website, such as example.org',
     about: 'Also looks up each subdomain, address and network. Takes a few minutes.',
-    steps: ['dns', 'rdap', 'certs', 'wayback', 'breach', 'mentions', 'ransom'],
+    steps: [['dns', 'rdap', 'certs', 'wayback', 'breach', 'mentions', 'ransom']],
     then: { ip: ['ipwho', 'internetdb', 'iprdap', 'ptr'], domain: ['dns'], asn: ['asn'] },
     deep: true,
   },
@@ -1593,7 +1521,7 @@ export const RECIPES = [
     kind: 'ip',
     ask: 'IP address',
     about: 'Network, owner of the block, open ports, lists.',
-    steps: ['ipwho', 'iprdap', 'ptr', 'internetdb', 'tor', 'c2'],
+    steps: [['ipwho', 'iprdap', 'ptr', 'internetdb', 'tor', 'c2']],
     then: { asn: ['asn'] },
   },
 ];

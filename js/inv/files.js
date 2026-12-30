@@ -1,0 +1,297 @@
+import { csv, day, download, modal, h, plural, toast } from '../core/dom.js';
+import { idb } from '../core/store.js';
+import * as G from './model.js';
+import { KINDS, kindName } from './model.js';
+import { evidenceOf, pack, unpack } from './evidence.js';
+// The case in files: a full copy with its evidence, spreadsheets, and formats other graph programs read.
+const file = c =>
+  c.id +
+  (c.name
+    ? '-' +
+      c.name
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 40)
+    : '');
+const iso = t => (t ? new Date(t).toISOString().slice(0, 19) + 'Z' : '');
+
+/* ---- spreadsheets ---- */
+/** Every item as a row. Each detail gets a column of its own; the rarest are put together in one. */
+export function itemRows(c) {
+  const many = new Map();
+  for (const n of c.nodes) for (const k of Object.keys(n.facts)) many.set(k, (many.get(k) || 0) + 1);
+  const keys = [...many].sort((a, b) => b[1] - a[1]).map(x => x[0]),
+    own = keys.slice(0, 60),
+    rest = new Set(keys.slice(60)),
+    links = new Map();
+  for (const e of c.edges) for (const i of [e.a, e.b]) links.set(i, (links.get(i) || 0) + 1);
+  return [
+    [
+      'ID',
+      'Kind',
+      'Name',
+      'Links',
+      'Sources',
+      'Added (UTC)',
+      'Latitude',
+      'Longitude',
+      'Watched',
+      'Hidden',
+      'Page',
+      'Note',
+      ...own,
+      ...(rest.size ? ['Other details'] : []),
+    ],
+    ...c.nodes.map(n => [
+      n.id,
+      kindName(n.kind),
+      n.label,
+      links.get(n.id) || 0,
+      G.sources(n).join('; '),
+      iso(n.at),
+      n.lat ?? '',
+      n.lon ?? '',
+      c.targets.includes(n.id) ? 'Yes' : '',
+      n.hide ? 'Yes' : '',
+      n.url || '',
+      n.note || '',
+      ...own.map(k => n.facts[k] ?? ''),
+      ...(rest.size
+        ? [
+            Object.entries(n.facts)
+              .filter(([k]) => rest.has(k))
+              .map(([k, v]) => `${k}: ${v}`)
+              .join('; '),
+          ]
+        : []),
+    ]),
+  ];
+}
+export function linkRows(c) {
+  const by = new Map(c.nodes.map(n => [n.id, n]));
+  return [
+    ['From', 'Link', 'To', 'How sure', 'Sources', 'Details', 'Added (UTC)', 'No longer listed since (UTC)', 'From ID', 'To ID'],
+    ...c.edges.map(e => [
+      by.get(e.a)?.label,
+      e.label,
+      by.get(e.b)?.label,
+      G.sureOf(e),
+      G.sources(e).join('; '),
+      Object.entries(e.facts || {})
+        .map(([k, v]) => `${k}: ${v}`)
+        .join('; '),
+      iso(e.at),
+      iso(e.gone),
+      e.a,
+      e.b,
+    ]),
+  ];
+}
+
+/* ---- other graph programs ---- */
+// characters that are not allowed in XML at all
+const NOXML =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const x = s =>
+  String(s ?? '')
+    .replace(NOXML, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+const NODE = [
+    ['kind', 'string', n => kindName(n.kind)],
+    ['sources', 'string', n => G.sources(n).join('; ')],
+    [
+      'details',
+      'string',
+      n =>
+        Object.entries(n.facts)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join('\n'),
+    ],
+    ['note', 'string', n => n.note],
+    ['page', 'string', n => n.url],
+    ['latitude', 'double', n => n.lat],
+    ['longitude', 'double', n => n.lon],
+    ['added', 'string', n => iso(n.at)],
+  ],
+  EDGE = [
+    ['sure', 'string', e => G.sureOf(e)],
+    ['sources', 'string', e => G.sources(e).join('; ')],
+    [
+      'details',
+      'string',
+      e =>
+        Object.entries(e.facts || {})
+          .map(([k, v]) => `${k}: ${v}`)
+          .join('; '),
+    ],
+    ['no_longer_listed', 'string', e => iso(e.gone)],
+  ];
+const given = v => v != null && v !== '';
+/** GEXF 1.3, for Gephi and others. */
+export function gexf(c) {
+  const vals = (l, o) => {
+      const t = l.map(([, , f], i) => (given(f(o)) ? `<attvalue for="${i}" value="${x(f(o))}"/>` : '')).join('');
+      return t && `<attvalues>${t}</attvalues>`;
+    },
+    attrs = (cls, l) =>
+      `<attributes class="${cls}">${l.map(([k, t], i) => `<attribute id="${i}" title="${k}" type="${t}"/>`).join('')}</attributes>`,
+    rgb = s => {
+      const v = /^#([\da-f]{6})/i.exec(s)?.[1] || 'a7b4cf';
+      return `<viz:color r="${parseInt(v.slice(0, 2), 16)}" g="${parseInt(v.slice(2, 4), 16)}" b="${parseInt(v.slice(4, 6), 16)}"/>`;
+    };
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gexf xmlns="http://gexf.net/1.3" xmlns:viz="http://gexf.net/1.3/viz" version="1.3">
+<meta lastmodifieddate="${new Date().toISOString().slice(0, 10)}"><creator>Highbrow</creator><description>${x(c.name || c.id)}</description></meta>
+<graph defaultedgetype="directed">
+${attrs('node', NODE)}
+${attrs('edge', EDGE)}
+<nodes>
+${c.nodes
+  .map(
+    n =>
+      `<node id="${x(n.id)}" label="${x(n.label)}">${vals(NODE, n)}${rgb(n.color || KINDS[n.kind][1])}<viz:position x="${n.x.toFixed(1)}" y="${(-n.y).toFixed(1)}"/></node>`,
+  )
+  .join('\n')}
+</nodes>
+<edges>
+${c.edges
+  .map(
+    e =>
+      `<edge id="${x(e.id)}" source="${x(e.a)}" target="${x(e.b)}" label="${x(e.label)}" weight="${e.c}">${vals(EDGE, e)}</edge>`,
+  )
+  .join('\n')}
+</edges>
+</graph>
+</gexf>
+`;
+}
+/** GraphML, for yEd, Cytoscape, Maltego and others. */
+export function graphml(c) {
+  const N = [['label', 'string', n => n.label], ...NODE],
+    E = [['label', 'string', e => e.label], ...EDGE],
+    keys = (p, l) => l.map(([k, t]) => `<key id="${p}_${k}" for="${p}" attr.name="${k}" attr.type="${t}"/>`).join('\n'),
+    vals = (p, l, o) => l.map(([k, , f]) => (given(f(o)) ? `<data key="${p}_${k}">${x(f(o))}</data>` : '')).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+${keys('node', N)}
+${keys('edge', E)}
+<graph id="${x(c.id)}" edgedefault="directed">
+${c.nodes.map(n => `<node id="${x(n.id)}">${vals('node', N, n)}</node>`).join('\n')}
+${c.edges.map(e => `<edge id="${x(e.id)}" source="${x(e.a)}" target="${x(e.b)}">${vals('edge', E, e)}</edge>`).join('\n')}
+</graph>
+</graphml>
+`;
+}
+
+/* ---- saving ---- */
+/** What can be saved, as entries for a menu. picture: gives the graph as an image. */
+export async function saveMenu(c, picture) {
+  const n = (await evidenceOf(c.id).catch(() => [])).length,
+    save = (name, data, type) => download(name, data, type),
+    guard = f => () =>
+      Promise.resolve()
+        .then(f)
+        .catch(e => toast(e.message, 'bad'));
+  return [
+    { head: 'The whole case' },
+    {
+      t: n ? 'Full copy with evidence' : 'Full copy',
+      s: n ? `ZIP, ${plural(n, 'file')}` : 'ZIP',
+      run: guard(async () => {
+        toast('Preparing the copy…');
+        const blob = await pack(c.id, [
+          ['case.json', JSON.stringify(c, null, 1)],
+          ['items.csv', csv(itemRows(c))],
+          ['links.csv', csv(linkRows(c))],
+        ]);
+        save(file(c) + '.zip', blob, 'application/zip');
+        toast('Saved. “Open a file” puts this copy back, evidence included.');
+      }),
+    },
+    {
+      t: 'Case without evidence files',
+      s: 'JSON',
+      run: guard(() => {
+        save(file(c) + '.json', JSON.stringify(c, null, 1));
+        toast(n ? `Saved without the ${plural(n, 'evidence file')} of this case. The full copy has them.` : 'Saved');
+      }),
+    },
+    { head: 'For other programs' },
+    { t: 'Items as a spreadsheet', s: 'CSV', run: guard(() => save(file(c) + '-items.csv', csv(itemRows(c)), 'text/csv')) },
+    { t: 'Links as a spreadsheet', s: 'CSV', run: guard(() => save(file(c) + '-links.csv', csv(linkRows(c)), 'text/csv')) },
+    { t: 'Graph for Gephi', s: 'GEXF', run: guard(() => save(file(c) + '.gexf', gexf(c), 'application/xml')) },
+    { t: 'Graph for yEd, Cytoscape', s: 'GraphML', run: guard(() => save(file(c) + '.graphml', graphml(c), 'application/xml')) },
+    picture && {
+      t: 'Picture of the graph',
+      s: 'PNG',
+      run: guard(async () => save(file(c) + '.png', await picture(), 'image/png')),
+    },
+  ].filter(Boolean);
+}
+
+/* ---- opening ---- */
+const NOTCASE = 'This file is not a saved investigation.';
+/** Opens a case from a .json file or from a full copy (.zip) with its evidence. Gives false when the person kept the open case. */
+export async function openFile(f) {
+  const zipped = /\.zip$/i.test(f.name) || f.type.includes('zip');
+  let files = [],
+    bad = [],
+    text;
+  if (zipped) {
+    const z = await unpack(f);
+    ({ files, bad } = z);
+    text = z.texts.get('case.json');
+    if (!text) throw new Error('This ZIP file holds no saved investigation. Evidence alone can be opened in the Evidence room.');
+  } else text = await f.text();
+  let o;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    throw new Error(NOTCASE);
+  }
+  if (!(await G.load(o))) return false;
+  await G.flush();
+  const id = G.M.c.id,
+    lost = [];
+  for (const e of files)
+    try {
+      await idb.put('files', { ...e, case: id });
+    } catch {
+      lost.push(e.name);
+    }
+  G.log(
+    `Opened from ${f.name}: ${plural(G.M.c.nodes.length, 'item')}${zipped ? `, ${plural(files.length - lost.length, 'evidence file')}` : ''}${bad.length ? `. Not intact: ${bad.join(', ')}` : ''}`,
+    bad.length > 0,
+  );
+  if (bad.length || lost.length)
+    modal(
+      'Not everything came through',
+      bad.length > 0 && [
+        h(
+          'p',
+          'These files do not match the fingerprint that was written down when they were saved, so they were changed or damaged since:',
+        ),
+        h(
+          'ul',
+          bad.map(b => h('li', b)),
+        ),
+      ],
+      lost.length > 0 && [
+        h('p', 'These files did not fit in this browser’s storage:'),
+        h(
+          'ul',
+          lost.map(b => h('li', b)),
+        ),
+      ],
+    );
+  else
+    toast(
+      `Opened “${G.M.c.name || id}”${zipped ? ` with ${plural(files.length, 'evidence file')}. All fingerprints fit.` : `, saved ${day(o.updated)}.`}`,
+    );
+  return true;
+}

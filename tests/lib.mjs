@@ -110,10 +110,10 @@ export async function context(br, { answers = {}, ...opts } = {}) {
   return ctx;
 }
 /** Runs jobs side by side: all at once on a computer with room, fewer on GitHub's small machines, which draw maps slowly. */
-export async function together(jobs, failed) {
+export async function together(jobs, failed, most = jobs.length) {
   const queue = [...jobs];
   await Promise.all(
-    Array.from({ length: !process.env.CI ? jobs.length : process.env.BROWSER === 'firefox' ? 1 : 3 }, async () => {
+    Array.from({ length: !process.env.CI ? most : process.env.BROWSER === 'firefox' ? 1 : 3 }, async () => {
       while (queue.length) await queue.shift()().catch(failed);
     }),
   );

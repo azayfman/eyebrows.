@@ -259,7 +259,8 @@ export const SOURCES = [
   } }),
 ];`;
 const { base, close } = await serve(rel => (rel === 'js/crime/sources.js' ? FAKE : undefined)),
-  br = await browser({ maps: true }),
+  // all pages of a browser draw their maps in one and the same process, so there are two
+  brs = await Promise.all([browser({ maps: true }), browser({ maps: true })]),
   // never midnight sharp, which would be read as a report without a time
   T0 = Math.floor(Date.now() / 6e4) * 6e4 + 17e3,
   crime = (id, what, daysAgo, more = {}) => ({ id, what, when: T0 - daysAgo * DAY - 6e4, where: '100 MAIN ST', ...more }),
@@ -274,9 +275,10 @@ const { base, close } = await serve(rel => (rel === 'js/crime/sources.js' ? FAKE
 const days = u => +new URL(u).searchParams.get('days'),
   within = (l, u) => l.filter(x => x.when > Date.now() - days(u) * DAY);
 
+let pages = 0;
 const start = async (hash, answers, opts = {}) => {
   const asked = [],
-    ctx = await context(br, {
+    ctx = await context(brs[pages++ % 2], {
       ...opts,
       answers: {
         ...Object.fromEntries(
@@ -923,9 +925,7 @@ async function until(f, ms = 40000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (f()) return true;
   return false;
 }
-// four at a time: all pages of a browser draw their maps in one and the same process
-for (let i = 0; i < jobs.length; i += 4)
-  await together(jobs.slice(i, i + 4), e => check('a test ran to its end', false, e.message.slice(0, 400)));
-await br.close();
+await together(jobs, e => check('a test ran to its end', false, e.message.slice(0, 400)), 4);
+await Promise.all(brs.map(b => b.close()));
 close();
 done();

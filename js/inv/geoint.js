@@ -21,6 +21,7 @@ import { get, health } from '../core/net.js';
 import { parseCoords, onePlace, km, sun, compass, nearestCity } from '../core/geo.js';
 import { overpass, osmLink } from '../map/layers.js';
 import { maplibregl, baseStyle } from '../map/map.js';
+import { picturesOf, pictureSource } from '../map/fresh.js';
 import * as G from './model.js';
 import {
   area,
@@ -76,7 +77,10 @@ export function geoTab() {
     asked = 0, // counts place searches, so that a slow one cannot move the pin later
     stop = null, // ends the questions about an earlier pin
     sunAt = null, // the time picked under Sun and shadow, kept when the pin moves
-    onClick = null; // set while measuring
+    onClick = null, // set while measuring
+    pic = null, // the satellite picture picked under New pictures
+    rolls = {}; // and the lists it came from, by kind, the newest first
+  const picBar = h('div', { class: 'row', role: 'status' });
   const files = []; // imported files on the map
 
   const fc = features => ({ type: 'FeatureCollection', features }),
@@ -148,6 +152,7 @@ export function geoTab() {
   function drop(lat, lon) {
     if (!map) init();
     pin = { lat, lon };
+    if (pic && !(lon >= pic.box[0] && lat >= pic.box[1] && lon <= pic.box[2] && lat <= pic.box[3])) showPic(null);
     marker?.remove();
     if (map.blank) return side();
     marker = new maplibregl.Marker({ color: '#ff8552', draggable: true }).setLngLat([lon, lat]).addTo(map);
@@ -203,7 +208,7 @@ export function geoTab() {
       if (onClick) onClick(p.lat, p.lng);
       else drop(p.lat, p.lng);
     });
-    set(bar, wayback(), measure());
+    set(bar, wayback(), measure(), picBar);
   }
   /** Older satellite pictures, picked with a slider. */
   function wayback() {
@@ -346,7 +351,7 @@ export function geoTab() {
     }
     if (tab === 'more') return more();
     if (!pin) return set(sideB, h('p', { class: 'note', style: { padding: '10px 0' } }, 'Drop a pin first.'));
-    ({ spot, sun: sunTab, find })[tab](pin.lat, pin.lon, stop.signal);
+    ({ spot, sun: sunTab, find, sky })[tab](pin.lat, pin.lon, stop.signal);
   }
   function spot(lat, lon, signal) {
     const at = `${lat.toFixed(6)}, ${lon.toFixed(6)}`,
@@ -425,6 +430,96 @@ export function geoTab() {
       if (!signal.aborted) name = j.display_name.split(',').slice(0, 2).join(',');
       return j.display_name;
     });
+  }
+
+  /* ---- pictures of the last weeks ---- */
+  const taken = x => `${new Date(x.at).toISOString().slice(0, 16).replace('T', ', ')} UTC`,
+    SEEN = { photo: 'Photo', radar: 'Radar' };
+  async function showPic(x) {
+    const first = !pic,
+      step = d => rolls[x.kind]?.[rolls[x.kind].findIndex(y => y.id === x.id) + d],
+      go = (name, y) => btn(name, () => showPic(y), 'sm', { disabled: !y });
+    pic = x;
+    for (const b of sideB.querySelectorAll('[data-pic]')) b.setAttribute('aria-pressed', b.dataset.pic === x?.id);
+    set(
+      picBar,
+      x && [
+        h('span', { class: 'note' }, `${SEEN[x.kind]}, ${taken(x)}`),
+        go('Older', step(1)),
+        go('Newer', step(-1)),
+        btn('Hide', () => showPic(null), 'sm', { 'aria-label': 'Hide picture' }),
+      ],
+    );
+    if (x && first && compact()) picBar.scrollIntoView({ block: 'center' }); // on a phone the list is below the map
+    await ready;
+    if (pic !== x) return;
+    if (map.getLayer('sky')) {
+      map.removeLayer('sky');
+      map.removeSource('sky');
+    }
+    if (!x) return;
+    map.addSource('sky', pictureSource(x));
+    map.addLayer({ id: 'sky', type: 'raster', source: 'sky' }, 'slot-area');
+    if (first && pin) map.flyTo({ center: [pin.lon, pin.lat], zoom: 12.5 }); // closer up there is nothing more to see
+  }
+  function sky(lat, lon, signal) {
+    const box = kind => {
+      const el = h('div', { class: 'row skypics' }),
+        load = async () => {
+          set(el, spinner('Asking for the newest pictures…'));
+          let l;
+          try {
+            l = await picturesOf(kind, lat, lon, { signal });
+          } catch (e) {
+            if (!signal.aborted)
+              set(el, h('span', { class: 'err' }, `No pictures: ${e.message}. `), btn('Try again', load, 'sm'));
+            return;
+          }
+          // neighbouring pictures of the same flight overlap, so one of each flight is enough
+          const seen = new Set(),
+            one = l.filter(x => {
+              const t = Math.round(x.at / 6e5);
+              return !seen.has(t) && seen.add(t);
+            });
+          rolls[kind] = one.slice(0, 16);
+          set(
+            el,
+            one.length
+              ? rolls[kind].map(x =>
+                  btn(
+                    [
+                      new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+                      x.cloud != null && h('small', ` ${Math.round(x.cloud)}% cloud`),
+                    ],
+                    () => showPic(pic?.id === x.id ? null : x),
+                    'sm',
+                    { 'data-pic': x.id, 'data-dull': x.cloud > 60, 'aria-pressed': pic?.id === x.id, title: taken(x) },
+                  ),
+                )
+              : h('span', { class: 'note' }, 'None of this spot in the last 60 days.'),
+          );
+        };
+      load();
+      return el;
+    };
+    set(
+      sideB,
+      h('h3', 'Photos'),
+      box('photo'),
+      h(
+        'p',
+        { class: 'fine' },
+        'The share of clouds is that of the whole picture, about 110 km wide. This spot can still be clear.',
+      ),
+      h('h3', 'Radar'),
+      box('radar'),
+      h(
+        'p',
+        { class: 'fine' },
+        'Radar also sees at night and through clouds. Water is dark; ships, bridges and buildings shine. ' +
+          'One dot is 10 metres wide in both kinds, so ships, large buildings and new building sites show, but no cars or people.',
+      ),
+    );
   }
 
   const NORTH = h(
@@ -772,6 +867,7 @@ export function geoTab() {
           ['spot', 'Spot'],
           ['sun', 'Sun and shadow'],
           ['find', 'Nearby'],
+          ['sky', 'New pictures'],
           ['more', 'Import'],
         ],
         tab,
@@ -789,7 +885,7 @@ export function geoTab() {
           'p',
           { class: 'fine' },
           'Coordinates and map links you type are read on this device. A place name goes to a search service (photon.komoot.io, and nominatim.openstreetmap.org if the first fails), except well-known cities and countries. ' +
-            'When you drop a pin, its position goes to Open-Meteo for the height and to nominatim.openstreetmap.org for the address. Nearby sends it to a public OpenStreetMap server. ' +
+            'When you drop a pin, its position goes to Open-Meteo for the height and to nominatim.openstreetmap.org for the address. Nearby sends it to a public OpenStreetMap server, and New pictures to Microsoft’s Planetary Computer. ' +
             'The map pictures come from Esri, OpenFreeMap and Amazon, so they can tell which area you look at.',
         ),
       ),

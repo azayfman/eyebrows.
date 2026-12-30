@@ -231,3 +231,12 @@
     grid-template-columns: 340px minmax(0, 1fr) 410px;
   }
 }
+
+/* Dates of satellite pictures in Geoint. Those that show mostly clouds stand back. */
+.skypics {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.skypics .btn[data-dull]:not([aria-pressed='true']) {
+  opacity: 0.6;
+}

@@ -79,6 +79,7 @@ const FILES = [
   'js/map/boards.js',
   'js/map/draw.js',
   'js/map/feed.js',
+  'js/map/fresh.js',
   'js/map/layers.js',
   'js/map/map.js',
   'js/map/measure.js',

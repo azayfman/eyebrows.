@@ -566,6 +566,16 @@ const picture =
     };
   };
 
+/** The newest close-up pictures, with the day the one in the middle of the map was taken. */
+const fresh = kind => async (b, z, o) => {
+  const { freshView } = await import('./fresh.js'),
+    d = await freshView(kind, b, z, o);
+  return {
+    ...d,
+    text: d.taken ? day(d.taken) : d.lost ? 'Date not known' : `None in ${d.days} days`,
+  };
+};
+
 /* ---- ships and aircraft ---- */
 const SHIP = t =>
   ({
@@ -1393,6 +1403,20 @@ export const GROUPS = [
         source: 'NASA GIBS',
         text: '2016',
       }),
+    },
+    {
+      id: 'fresh',
+      name: 'Newest clear photo',
+      color: '#8fd694',
+      note: 'Sentinel-2, sharp enough for streets and large ships, new every few days. For close up.',
+      view: { from: 8, every: 36e5, load: fresh('photo') },
+    },
+    {
+      id: 'radar',
+      name: 'Radar, through clouds',
+      color: '#cfd8e6',
+      note: 'Sentinel-1 radar also sees at night. Water is dark, ships and buildings shine. For close up.',
+      view: { from: 7, every: 36e5, load: fresh('radar') },
     },
   ]),
   G('space', 'Space', [

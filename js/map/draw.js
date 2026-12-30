@@ -178,7 +178,14 @@ export function drawer(map) {
   }
   function picture(sid, d) {
     drop(sid);
-    map.addSource(sid, { type: 'raster', tiles: d.tiles, tileSize: 256, maxzoom: d.maxzoom, attribution: d.attribution });
+    map.addSource(sid, {
+      type: 'raster',
+      tiles: d.tiles,
+      tileSize: 256,
+      minzoom: d.minzoom || 0,
+      maxzoom: d.maxzoom,
+      attribution: d.attribution,
+    });
     map.addLayer({ id: sid, type: 'raster', source: sid, paint: { 'raster-opacity': d.opacity } }, 'slot-area');
   }
   return {

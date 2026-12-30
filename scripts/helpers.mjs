@@ -49,8 +49,7 @@ export async function get(url, { as = 'json', timeout = 60e3, tries = 3, first =
       const late = AbortSignal.timeout(timeout),
         r = await fetch(url, {
           ...init,
-          // without a language of our own "*" is sent, which some sites refuse with error 406
-          headers: { 'user-agent': UA, 'accept-language': 'en', ...init.headers },
+          headers: { 'user-agent': UA, ...init.headers },
           signal: stop ? AbortSignal.any([stop, late]) : late,
         });
       if (r.ok) return as === 'buffer' ? Buffer.from(await r.arrayBuffer()) : as === 'text' ? await r.text() : await r.json();
@@ -244,7 +243,7 @@ export const table = list => {
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let calm = 0; // the server that answered last
 /** Asks the free Overpass servers. They are often busy, so each is tried a few times with longer and longer waits. */
-export async function overpass(query, { as = 'json', timeout = 100e3, rounds = 3 } = {}) {
+export async function overpass(query, { as = 'json', timeout = 100e3, rounds = 4 } = {}) {
   let last;
   for (let i = 0; i < rounds * OVERPASS.length; i++) {
     const n = (calm + i) % OVERPASS.length;

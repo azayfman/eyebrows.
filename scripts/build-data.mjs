@@ -47,6 +47,9 @@ import { runJobs, takeStored, tellActions, tooFew } from './runner.mjs';
 import { townFinder } from './towns.mjs';
 export { tooFew };
 
+/** The countries as the job "countries" last wrote them: the repository always holds a copy. */
+const borders = async out => JSON.parse(await fs.readFile(path.join(out, 'countries.json'), 'utf8')).data;
+
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'data');
 
@@ -108,6 +111,14 @@ export function usSanctions(sdn, alt, more = '', list = 'US') {
       ];
     });
 }
+// "GB" would be read as Great Britain
+const UN_LISTS = {
+  GB: 'Guinea-Bissau',
+  DRC: 'DR Congo',
+  CAR: 'Central African Republic',
+  DPRK: 'North Korea',
+  SouthSudan: 'South Sudan',
+};
 export function unSanctions(xml) {
   const rows = [];
   for (const [re, kind] of [
@@ -128,7 +139,7 @@ export function unSanctions(xml) {
         'UN',
         name,
         kind,
-        tag(b, 'UN_LIST_TYPE'),
+        UN_LISTS[tag(b, 'UN_LIST_TYPE')] || tag(b, 'UN_LIST_TYPE'),
         [...new Set((b.match(/<ALIAS_NAME>([\s\S]*?)<\/ALIAS_NAME>/g) || []).map(plain).filter(Boolean))],
         tag(b, 'REFERENCE_NUMBER'),
         identifiers(plain(b)),
@@ -218,25 +229,28 @@ export const jobs = {
     url: 'https://portwatch.imf.org/',
     min: 1200,
     v: 2,
-    async run({ extra }) {
+    async run({ extra, out }) {
+      const iso2 = Object.fromEntries((await borders(out)).map(c => [c.a3, c.a2]));
       const rows = (await portwatch('PortWatch_ports_database', 'portname,ISO3,lat,lon,vessel_count_total,LOCODE'))
         .map(x => {
-          const ships = x.vessel_count_total || 0;
-          // four sizes by ships a year: about the busiest tenth, quarter, half, and the rest
+          const ships = x.vessel_count_total || 0,
+            code = (x.LOCODE || '').replace(/\s/g, '');
           return [
             plain(x.portname),
             r(x.lat),
             r(x.lon),
+            // four sizes by the ships counted: about the busiest tenth, quarter, half, and the rest
             ships >= 2500 ? 1 : ships >= 1000 ? 2 : ships >= 300 ? 3 : 4,
-            x.ISO3 || '',
+            iso2[x.ISO3] || code.slice(0, 2), // the UN code of a port starts with its country
+            '',
+            code,
             ships,
-            (x.LOCODE || '').replace(/\s/g, ''),
           ];
         })
         .filter(x => x[0] && placed(x[1], x[2]));
       extra.note = 'Ports with regular calls by large ships, counted from their radio signals. Small harbours are missing.';
       const seen = new Set();
-      return rows.sort((a, b) => b[5] - a[5]).filter(x => !seen.has(x[0] + x[4]) && seen.add(x[0] + x[4]));
+      return rows.sort((a, b) => b[7] - a[7]).filter(x => !seen.has(x[0] + x[4]) && seen.add(x[0] + x[4]));
     },
   },
   airports: {
@@ -288,7 +302,7 @@ export const jobs = {
         ['East Asia and Oceania', 110, 180],
       ])
         try {
-          const q = `[out:json][timeout:80][bbox:-60,${west},80,${east}];nwr${big};out tags center qt;`,
+          const q = `[out:json][timeout:60][bbox:-60,${west},80,${east}];nwr${big};out tags center qt;`,
             l = (await overpass(q)).map(fromOSM).filter(Boolean);
           if (l.length < 300) throw new Error(`only ${l.length} plants in ${name}`);
           live.push(...l);
@@ -302,7 +316,7 @@ export const jobs = {
           );
         }
       const closed = (
-        await overpass(`[out:json][timeout:80];(${gone.map(k => `nwr["${k}:power"="plant"];`).join('')});out tags center qt;`)
+        await overpass(`[out:json][timeout:60];(${gone.map(k => `nwr["${k}:power"="plant"];`).join('')});out tags center qt;`)
       )
         .map(e => ({ la: e.lat ?? e.center?.lat, lo: e.lon ?? e.center?.lon }))
         .filter(p => placed(p.la, p.lo));
@@ -314,7 +328,7 @@ export const jobs = {
       )
         .map(fromWRI)
         .filter(Boolean);
-      const countries = JSON.parse(await fs.readFile(path.join(out, 'countries.json'), 'utf8')).data,
+      const countries = await borders(out),
         data = mergePlants(live, closed, wri, countryFinder(countries)),
         old = data.rows.filter(x => x[7]).length;
       if (late.length) extra.late = late;
@@ -949,16 +963,7 @@ export const jobs = {
       const parts = await inParts(
         Object.entries(FEEDS).map(([name, [url, kind]]) => [
           name,
-          async () =>
-            newsItems(
-              await get(url, {
-                as: 'text',
-                timeout: 25e3,
-                headers: { accept: 'application/rss+xml, application/xml;q=0.9, */*;q=0.8' },
-              }),
-              name,
-              kind,
-            ),
+          async () => newsItems(await get(url, { as: 'text', timeout: 25e3 }), name, kind),
         ]),
         { prev, extra, older, days: 3 },
       );
@@ -994,6 +999,7 @@ export const jobs = {
         unRows = (prev?.data || []).filter(x => x[0] === 'UN');
         if (unRows.length < 500) throw new Error('the UN list did not load and there is no older copy');
         extra.parts.UN = prev.parts?.UN || prev.updated;
+        extra.late = ['UN'];
       }
       return [...us, ...unRows];
     },

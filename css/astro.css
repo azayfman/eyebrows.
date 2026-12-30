@@ -147,8 +147,15 @@
 .scrollcol > .panel > .body {
   overflow: visible;
 }
+/* on low screens the column scrolls instead of squeezing the list to a few lines */
+.astro > .col:first-child {
+  overflow: auto;
+}
 .astro .picklist {
-  flex: 1 1 200px;
+  flex: 1 0 280px;
+}
+.astro .options {
+  flex: none;
 }
 .astro .options .ck {
   padding: 3px 0;
@@ -174,6 +181,9 @@
 @media (max-width: 1180px) {
   .astro {
     grid-template-columns: 220px minmax(0, 1fr) 270px;
+  }
+  .astro .picklist .tabs button {
+    padding-inline: 6px;
   }
 }
 /* the phone layout; the same rule stands in app.css and js/core/dom.js */

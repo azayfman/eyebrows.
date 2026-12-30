@@ -54,7 +54,7 @@ const SEARCH = {
   Juno: 'Juno spacecraft Jupiter',
   Lucy: 'Lucy spacecraft Trojan asteroids',
   Psyche: 'Psyche spacecraft',
-  Hera: 'Hera spacecraft Didymos',
+  Hera: 'Hera asteroid',
   'OSIRIS-APEX': 'OSIRIS-REx spacecraft',
   'STEREO-A': 'STEREO spacecraft Sun',
 };
@@ -129,7 +129,7 @@ export async function pictures(box, id, still) {
             ),
             h('p', { class: 'fine' }, 'NASA Image and Video Library'),
           ]
-        : h('p', { class: 'note' }, `NASA's picture library has nothing under “${ask[0]}”.`),
+        : h('p', { class: 'note' }, `No picture of ${shortName(id)} was found in NASA's library.`),
     );
   } catch (e) {
     if (still())

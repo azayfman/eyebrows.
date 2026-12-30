@@ -287,6 +287,12 @@ async function things() {
     'the page says where other places are looked up',
     /photon\.komoot\.io.*nominatim\.openstreetmap\.org/s.test(await text(p, '.options')),
   );
+  await place('Burgos');
+  check(
+    'several cities with one name are offered without asking anyone',
+    !asked.length && (await p.locator('.options .item').count()) > 1 && /Spain/.test(await text(p, '.options .item')),
+    [asked, await text(p, '.options')],
+  );
   await place('Kleinkleckersdorf');
   check(
     'a place that is not in the list is looked up',

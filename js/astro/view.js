@@ -156,24 +156,28 @@ export function view(S, { onpick, onend }) {
       w,
     );
   }
-  const trails = new Map();
-  /** The whole path of a craft: a point about every five degrees of its way around the Sun, and every point that is stored. */
-  function trail(c) {
-    if (trails.has(c)) return trails.get(c);
-    const out = [],
-      p = c.p;
-    for (let k = 1; k < p.length; k++) {
-      let t = p[k - 1][0];
-      while (t < p[k][0]) {
-        const a = E.follow(p, t),
-          b = E.follow(p, t + 0.02);
-        out.push([t, a]);
-        t += clamp((5 / (E.angle(a, b) || 1e-6)) * 0.02, 0.05, 120);
-      }
+  /** A path as points about every four degrees of its way around the Sun, and closer together where it falls inwards. */
+  function walk(p, from, to) {
+    const out = [];
+    for (let t = from; t < to;) {
+      const a = E.follow(p, t),
+        b = E.follow(p, t + 0.02),
+        way = Math.hypot(...a.map((x, i) => b[i] - x));
+      out.push([t, a]);
+      t += 0.02 * Math.max(3, Math.min(4 / (E.angle(a, b) || 1e-9), (0.08 * Math.hypot(...a)) / (way || 1e-12)));
     }
-    out.push([p.at(-1)[0], p.at(-1).slice(1, 4)]);
-    trails.set(c, out);
+    out.push([to, E.follow(p, to)]);
     return out;
+  }
+  const trails = new Map();
+  /** The whole path of a craft. Every stored point is on it, because those stand close together near a planet. */
+  function trail(c) {
+    if (!trails.has(c))
+      trails.set(
+        c,
+        c.p.slice(1).flatMap((q, k) => walk(c.p, c.p[k][0], q[0])),
+      );
+    return trails.get(c);
   }
   /** How far out moons stand in "Easy to see", in the order of their real distances. */
   const step = () => Math.min(4, Math.sqrt(S.zoom));
@@ -247,12 +251,7 @@ export function view(S, { onpick, onend }) {
         years = o[2] ** 1.5,
         now = E.follow(o[12], d);
       orbit(
-        lap(o[0], d, years, d =>
-          Array.from({ length: 241 }, (_, k) => {
-            const t = d + (k / 240 - 0.5) * years * 365.25;
-            return [t, E.follow(o[12], t)];
-          }),
-        ),
+        lap(o[0], d, years, d => walk(o[12], d - years * 182.6, d + years * 182.6)),
         d,
         now,
         HOT,
@@ -736,7 +735,7 @@ export function view(S, { onpick, onend }) {
       else {
         // wide enough for the main moons
         const list = id === 'earth' ? [384400] : E.MOONS.filter(m => m[1] === id).map(m => m[3]),
-          wide = Math.max(r * 8, ...list.filter(x => x < r * 61));
+          wide = Math.max(r * 8, ...list.filter(x => x < r * 40));
         S.zoom = clamp((0.4 / 0.43) * 31 * (E.AU / wide), 1, 5e6);
       }
       redraw();

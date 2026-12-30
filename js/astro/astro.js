@@ -548,41 +548,55 @@ export async function astro() {
         p.value = x.name;
         set(out);
       },
+      choose = (l, more) =>
+        set(
+          out,
+          h('p', { class: 'note' }, 'Which one?'),
+          h(
+            'ul',
+            { class: 'list' },
+            l.map(x =>
+              h(
+                'li',
+                h(
+                  'button',
+                  { type: 'button', class: 'item', onclick: () => use(x) },
+                  h('span', { class: 't' }, x.name),
+                  h('span', { class: 's' }, x.sub),
+                ),
+              ),
+            ),
+          ),
+          more,
+        ),
+      outside = async q => {
+        set(out, spinner('Searching…'));
+        const l = await findPlaces(q).catch(() => []);
+        if (l[0]?.sure || l.length === 1) use(l[0]);
+        else if (l.length) choose(l);
+        else
+          set(
+            out,
+            h(
+              'p',
+              { class: 'err' },
+              `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
+            ),
+          );
+      },
       find = async e => {
         e.preventDefault();
         const q = p.value.trim();
         if (!q) return set(out, h('p', { class: 'note' }, 'Type a town, an address or coordinates.'));
-        set(out, spinner('Searching…'));
-        // the bundled list answers first; only what it does not know for sure goes out
-        const l = await findPlaces(q).catch(() => []);
-        if (l[0]?.sure || l.length === 1) return use(l[0]);
-        set(
-          out,
-          l.length
-            ? [
-                h('p', { class: 'note' }, 'Which one?'),
-                h(
-                  'ul',
-                  { class: 'list' },
-                  l.map(x =>
-                    h(
-                      'li',
-                      h(
-                        'button',
-                        { type: 'button', class: 'item', onclick: () => use(x) },
-                        h('span', { class: 't' }, x.name),
-                        h('span', { class: 's' }, x.sub),
-                      ),
-                    ),
-                  ),
-                ),
-              ]
-            : h(
-                'p',
-                { class: 'err' },
-                `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
-              ),
-        );
+        // the built-in list answers first; the text only goes out when that list does not have the name
+        const l = await findPlaces(q, { online: false }).catch(() => []);
+        if (l[0]?.sure) return use(l[0]);
+        if (l[0]?.same)
+          return choose(
+            l,
+            btn(`Look up “${q}” on the internet`, () => outside(q), 'sm'),
+          );
+        outside(q);
       };
     return panel(
       'Your sky',

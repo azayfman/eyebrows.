@@ -433,6 +433,8 @@ const jobs = [
       },
     });
     check('stations are drawn', await until(p, () => S.viewData.radio?.n === 3 && S.map.getLayer('V-radio-p')));
+    // what the browser says when a sound breaks off, for the message of a check that fails
+    await p.evaluate(() => addEventListener('error', e => e.target.error && (window.broke = e.target.error.message), true));
     const pick = i => p.evaluate(i => S.choose('radio', S.viewData.radio.rows[i]), i),
       listen = () => p.locator('.radio .btn', { hasText: 'Listen' }).click(),
       says = t => until(p, t => document.querySelector('.radio p')?.textContent.includes(t), t),
@@ -441,7 +443,7 @@ const jobs = [
     await sleep(300);
     check('nothing is played or asked before the reader wants it', !heard.length && !(await p.locator('audio').count()), heard);
     await listen();
-    check('a station plays', (await says('Playing now')) && heard[0] === 'try o', [heard, await p.locator('.radio').innerText()]);
+    check('a station plays', (await says('Playing now')) && heard[0] === 'try o', [heard, await p.locator('.radio').innerText(), await p.evaluate(() => window.broke)]); // prettier-ignore
     check('its list is told that somebody listens', heard.includes('one'), heard);
     await p.evaluate(() => (window.A = document.querySelector('audio')));
     await pick(1);

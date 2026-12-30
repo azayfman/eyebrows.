@@ -2,15 +2,20 @@
 
 A personal open-source intelligence dashboard that runs entirely in your browser: a 3D globe with live layers, a star map, a link-graph investigator and a Fusion Center. No server and no build step.
 
-## Put it online
+**Live site: <https://azayfman.github.io/eyebrows./>**. The dot before the last slash belongs to the address. Some apps cut it off when they turn an address into a link, so test a link after you share it.
 
-1. Get this code onto the `main` branch.
-2. In the repository: **Settings → Pages → Source: GitHub Actions**.
-3. **Actions → Refresh data and publish → Run workflow**. The first run also downloads the cell-tower map, so it takes longest.
+## How it is published
 
-After that it refreshes itself every hour. GitHub pauses scheduled runs after 60 days without a commit; press **Enable workflow** in the Actions tab to start them again.
+Every change on the `main` branch is tested and then published by **Actions → Refresh data and publish**. The same job runs every hour to fetch new data. Nothing needs to be set up again.
 
-To run it on your own computer: `python3 -m http.server 8123`, then open <http://localhost:8123>.
+- To publish now: open that action and press **Run workflow**.
+- GitHub often starts hourly runs late, and skips some when it is busy.
+- GitHub pauses scheduled runs after 60 days without a commit. Press **Enable workflow** in the Actions tab to start them again.
+- For your own copy in another repository: put the code on `main`, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The link preview in `index.html` holds this site's address, so change it there too.
+
+## On your own computer
+
+`npm start` (or `python3 -m http.server 8123`), then open <http://localhost:8123>. The files in `data/` are as old as your last download of the code. `npm run data` fetches new ones; it takes several minutes the first time and also makes the cell-tower map, which is not in the repository.
 
 ## What is in it
 
@@ -27,11 +32,18 @@ Many sources let any web page read them, so those are live. Others refuse, or ar
 
 ## Optional extras, in Settings
 
-- **Claude API key.** Written briefings, graph analysis and free questions. It is your own key and you pay for its use. It stays in your browser and goes only to Anthropic. The model needs an account with 30-day data retention, and a declined question is passed to another Claude model. Do not type keys into a copy of this site that you do not control.
-- **Relay.** `relay/worker.js` is a small Cloudflare Worker for sources that refuse web pages: live military aircraft, three months of world news and certificate history. Put your site's address in `ALLOW_ORIGIN` first.
+- **Claude API key.** Written briefings, graph analysis and free questions. It is your own key and you pay for its use. It goes only to Anthropic, together with the question and the graph or feed it is about. The model needs an account with 30-day data retention, and a declined question is passed to another Claude model.
+- **Relay.** `relay/worker.js` is a small Cloudflare Worker for sources that refuse web pages: live aircraft, three months of world news and certificate history. The file starts with the steps. Set a password for it, or others can use up your free allowance.
 - **Shodan key.**
 
-Cases, evidence and settings are saved in your browser only. Clearing the browser's data deletes them, so export what matters.
+Keys are forgotten when the tab closes unless you choose to keep them. Every GitHub Pages site of one account shares one web address, so a key kept without a lock can be read by any other site you publish there. Choose **locked with a passphrase** to keep one safely. Do not type keys into a copy of this site that you do not control.
+
+## Where your work is stored
+
+Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters.
+
+- **iPhone and iPad:** Safari can delete a site's data after about a week without a visit. Adding Highbrow to the home screen (Share, then Add to Home Screen) prevents that. The home-screen copy has its own storage, so export a case from Safari and import it there. It needs iOS 16.4 or newer.
+- **Without a connection:** after one visit the site opens offline with the last copies of its data. Live layers, map pictures and lookups need a connection.
 
 ## Limits
 
@@ -44,7 +56,16 @@ Use it for public information and lawful purposes. It does not look up private p
 
 ## Tests
 
-`npm i --no-save playwright && npx playwright install chromium && node tests/smoke.mjs` opens every screen with outside sources switched off.
+```sh
+npm install
+npx playwright install chromium
+npm test                       # everything, with outside sources switched off
+npm test -- cases relay        # only the files that start with these names
+BROWSER=webkit npm test        # Safari's engine (also: firefox)
+npm run lint                   # layout and common mistakes
+```
+
+`tests/` holds one file per area. A failed check stops publishing.
 
 ## Data credits
 

@@ -276,6 +276,7 @@ await side.getByRole('tab', { name: 'Import' }).click();
 check('the list of files stays', /b\.kmz/.test(await side.innerText()));
 
 /* Measuring */
+await p.waitForFunction(() => !document.querySelector('#toasts').childElementCount); // a message can lie over the map
 await p.getByRole('button', { name: 'Measure' }).click();
 const box = await p.locator('.gwrap canvas').boundingBox(),
   hit = (x, y) => p.mouse.click(box.x + box.width * x, box.y + box.height * y),

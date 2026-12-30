@@ -191,6 +191,23 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['coal;gas', 'waste_heat', 'Petcoke', 'natural gas', '', 'нефть'].map(fuelName),
     ['Coal', 'Waste heat', 'Petroleum coke', 'Gas', 'Not recorded', 'Other'],
   );
+  same(
+    'plants: sizes that hardly exist need the other list, and doubles are shown once',
+    mergePlants(
+      [
+        osm('Village biogas', 51, 12, '1576 MW', { 'plant:source': 'biomass' }),
+        osm('Roof', 46, 14, '3500 MW', { 'plant:source': 'solar' }),
+        osm('Desert', 24, 54, '3500 MW', { 'plant:source': 'solar' }),
+        osm('Big burner', 10, 10, '900 MW', { 'plant:source': 'biomass' }),
+        osm('Twice', 40, 40, '200 MW'),
+        osm('Twice', 40.001, 40, '200 MW'),
+      ],
+      [],
+      [wri('Big burner', 10, 10)],
+      () => 'FRA',
+    ).rows.map(x => x[0]),
+    ['Desert', 'Big burner', 'Twice'],
+  );
   check('plants: kilowatts called megawatts are left out', !osm('a', 1, 1, '29961 MW', { 'plant:source': 'solar' }));
   check('plants: owners are readable', m.rows[1][6] === 'Société A', m.rows[1]);
   const at = countryFinder([

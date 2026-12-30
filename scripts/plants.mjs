@@ -84,6 +84,10 @@ export function nearby(places) {
     return false;
   };
 }
+const close = (p, q, km) => Math.hypot(p.la - q.la, (p.lo - q.lo) * Math.cos((p.la * Math.PI) / 180)) * 111.2 <= km;
+/** Sizes that hardly exist, mostly kilowatts written down as megawatts: they count only when the other list has a large plant there too. */
+const tooLarge = p =>
+  (p.fuel === 'Biomass' && p.mw > 450) || (p.fuel === 'Solar' && p.mw > 700 && p.la > 36 && p.la < 72 && p.lo > -12 && p.lo < 30);
 /**
  * live: plants in OpenStreetMap now. closed: places it marks as shut or gone. old: the list of 2021.
  * Rows: [name, lat, lon, MW, fuel, country, owner, 2021 when only the old list has it].
@@ -105,9 +109,16 @@ export function mergePlants(live, closed, old, countryAt) {
       if (year) x.push(year);
       return x;
     };
+  const known = live.filter(p => !tooLarge(p) || old.some(q => q.mw > p.mw / 3 && close(p, q, 5))),
+    seen = new Map(), // a plant is often drawn twice, as a building and as its grounds
+    once = known.filter(p => {
+      const k = [p.name, p.mw, p.fuel].join('|'),
+        l = seen.get(k) || seen.set(k, []).get(k);
+      return !l.some(q => close(p, q, 1)) && l.push(p);
+    });
   // the two lists place the same plant up to a few kilometres apart
   const only = old.filter(p => !isLive(p.la, p.lo, 5) && !isClosed(p.la, p.lo, 2));
-  const rows = [...live.map(p => row(p)), ...only.map(p => row(p, 2021))];
+  const rows = [...once.map(p => row(p)), ...only.map(p => row(p, 2021))];
   return { fuel: fuel.out, rows };
 }
 /**

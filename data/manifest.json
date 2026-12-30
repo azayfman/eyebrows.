@@ -53,15 +53,15 @@
   "bytes": 265367
  },
  "plants": {
-  "updated": "2026-12-30T02:18:16.137Z",
+  "updated": "2026-12-30T10:20:05.483Z",
   "source": "OpenStreetMap; WRI Global Power Plant Database (2021)",
   "url": "https://wiki.openstreetmap.org/wiki/Tag:power=plant",
   "group": "static",
   "every": 720,
-  "count": 11531,
+  "count": 11484,
   "ok": true,
-  "note": "10381 plants are from OpenStreetMap as it is now. The other 1150 are only in a list from 2021, so some of them may have closed.",
-  "bytes": 888223,
+  "note": "10334 plants are from OpenStreetMap as it is now. The other 1150 are only in a list from 2021, so some of them may have closed.",
+  "bytes": 884956,
   "v": 2
  },
  "cities": {

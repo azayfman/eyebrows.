@@ -1,0 +1,495 @@
+import { fold } from '../core/dom.js';
+import { parseCoords } from '../core/coords.js';
+import { STATES } from '../core/geo.js';
+import { snap } from '../core/net.js';
+// What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
+export const KINDS = {
+  person: ['Person', '#ffb08c', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3.5-7 8-7s8 2 8 7z'],
+  org: [
+    'Organisation',
+    '#8fb8ff',
+    'M4 21V5l8-3v19zM13 9h7v12h-7zM6.5 7h2v2h-2zM6.5 11h2v2h-2zM6.5 15h2v2h-2zM15.5 12h2v2h-2zM15.5 16h2v2h-2z',
+  ],
+  domain: ['Website', '#57e0a5', 'M12 2a10 10 0 1 0 .01 0zM12 4c2 2 3 5 3 8s-1 6-3 8c-2-2-3-5-3-8s1-6 3-8zM4 11h16v2H4z'],
+  ip: ['Address', '#7fd4ff', 'M3 4h18v7H3zM3 13h18v7H3zM6 6.5h3v2H6zM6 15.5h3v2H6z'],
+  asn: ['Network', '#6fa8ff', 'M12 2l3 3-3 3-3-3zM5 14l3 3-3 3-3-3zM19 14l3 3-3 3-3-3zM11 8h2v5h5v2H6v-2h5z'],
+  url: ['Page', '#9be8c6', 'M5 2h10l4 4v16H5zM8 9h8v2H8zM8 13h8v2H8zM8 17h5v2H8z'],
+  email: ['Email', '#ffd873', 'M2 5h20l-10 8zM2 7.5l10 8 10-8V19H2z'],
+  username: [
+    'Username',
+    '#ff9ecb',
+    'M12 3a9 9 0 1 0 5 16.5l-1.2-1.7A7 7 0 1 1 19 12c0 2-2.5 2-2.5 0V8h-2v.8a4.2 4.2 0 1 0 .5 5.8C17 17 21 15.5 21 12a9 9 0 0 0-9-9zm0 6.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z',
+  ],
+  account: [
+    'Account',
+    '#f27ab8',
+    'M3 4h18v16H3zM8 8a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 8 8zM4.5 17c0-2.5 1.5-3.5 3.5-3.5s3.5 1 3.5 3.5zM14 9h5v1.8h-5zM14 13h5v1.8h-5z',
+  ],
+  phone: ['Phone', '#ffe08a', 'M6 2h4l2 6-3 2c1 2.5 2.5 4 5 5l2-3 6 2v4c0 2-2 4-4 4C10 22 2 14 2 6c0-2 2-4 4-4z'],
+  place: [
+    'Place',
+    '#ff8f6b',
+    'M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  ],
+  country: ['Country', '#e7a06b', 'M5 2h2v20H5zM8 3h12l-3 5 3 5H8z'],
+  aircraft: ['Aircraft', '#b9d1ff', 'M12 1l2 7 8 5v2l-8-2-1 5 3 2v2l-4-1-4 1v-2l3-2-1-5-8 2v-2l8-5z'],
+  vessel: ['Ship', '#7cc7d8', 'M11 2h2v4h5v6l4 1-3 7H5l-3-7 4-1V6h5zM8 8v3l4-1 4 1V8z'],
+  vehicle: [
+    'Vehicle',
+    '#c9c2b2',
+    'M6 6h12l2 6v7h-3v-2H7v2H4v-7zM7.5 8l-1 4h11l-1-4zM7 14.5a1 1 0 1 0 .01 0zM17 14.5a1 1 0 1 0 .01 0z',
+  ],
+  crypto: ['Wallet', '#f0b541', 'M3 6h15v3h3v10H3zM15 12v4h6v-4z'],
+  hash: ['File', '#c4b3ff', 'M6 2h8l5 5v15H6zM13 3.5V8h4.5z'],
+  cve: ['Weakness', '#ff7a7a', 'M12 2l10 19H2zM11 9v6h2V9zM11 16.5v2h2v-2z'],
+  malware: [
+    'Malware',
+    '#ff5d6e',
+    'M8 5a4 4 0 0 1 8 0l1 3 4-2v2l-4 3v2h4v2h-4l4 3v2l-4-2a5 5 0 0 1-10 0l-4 2v-2l4-3H3v-2h4v-2L3 8V6l4 2z',
+  ],
+  event: ['Event', '#d6a3ff', 'M4 4h3V2h2v2h6V2h2v2h3v17H4zM6 9v10h12V9zM8 11h4v4H8z'],
+  document: ['Document', '#d9d2c0', 'M5 2h10l4 4v16H5zM8 8h8v2H8zM8 12h8v2H8z'],
+  list: ['Watch list', '#ff8c5a', 'M12 2l8 3v7c0 5-4 8-8 10-4-2-8-5-8-10V5zM11 7v7h2V7zM11 15.5v2h2v-2z'],
+  topic: ['Topic', '#a7b4cf', 'M3 4h18v12H10l-5 5v-5H3z'],
+  note: ['Note', '#e9e4d8', 'M4 3h16v12l-6 6H4zM7 7h10v2H7zM7 11h7v2H7z'],
+};
+export const kindName = k => KINDS[k]?.[0] || 'Item';
+
+/* ---- internet names ---- */
+// the endings in use, from IANA (29 Dec 2026); two-letter ones are the country codes
+const ENDINGS = new Set(
+  (
+    'aaa aarp abb abbott abbvie abc able abogado abudhabi academy accenture accountant accountants aco actor ads adult aeg aero aetna afl africa agakhan agency aig airbus airforce airtel akdn alibaba alipay allfinanz allstate ally alsace alstom amazon americanexpress americanfamily amex amfam amica amsterdam analytics android anquan anz aol apartments app apple aquarelle arab aramco archi army arpa art arte asda asia associates athleta attorney auction audi audible audio auspost author auto autos aws axa azure baby baidu banamex band bank bar barcelona barclaycard barclays barefoot bargains baseball basketball bauhaus bayern bbc bbt bbva bcg bcn beats beauty beer berlin best bestbuy bet bharti bible bid bike bing bingo bio biz black blackfriday blockbuster blog bloomberg blue bms bmw bnpparibas boats boehringer bofa bom bond boo book booking bosch bostik boston bot boutique box bradesco bridgestone broadway broker brother brussels build builders business buy buzz bzh cab cafe cal call calvinklein cam camera camp canon capetown capital capitalone car caravan cards care career careers cars casa case cash casino cat catering catholic cba cbn cbre center ceo cern cfa cfd chanel channel charity chase chat cheap chintai christmas chrome church cipriani circle cisco citadel citi citic city claims cleaning click clinic clinique clothing cloud club clubmed coach codes coffee college cologne com commbank community company compare computer comsec condos construction consulting contact contractors cooking cool coop corsica country coupon coupons courses cpa credit creditcard creditunion cricket crown crs cruise cruises cuisinella cymru cyou dad dance data date dating datsun day dclk dds deal dealer deals degree delivery dell deloitte delta democrat dental dentist desi design dev dhl diamonds diet digital direct directory discount discover dish diy dnp docs doctor dog domains dot download drive dtv dubai dupont durban dvag dvr earth eat eco edeka edu education email emerck energy engineer engineering enterprises epson equipment ericsson erni esq estate eurovision eus events exchange expert exposed express extraspace fage fail fairwinds faith family fan fans farm farmers fashion fast fedex feedback ferrari ferrero fidelity fido film final finance financial fire firestone firmdale fish fishing fit fitness flickr flights flir florist flowers fly foo food football ford forex forsale forum foundation fox free fresenius frl frogans frontier ftr fujitsu fun fund furniture futbol fyi gal gallery gallo gallup game games gap garden gay gbiz gdn gea gent genting george ggee gift gifts gives giving glass gle global globo gmail gmbh gmo gmx godaddy gold goldpoint golf goodyear goog google gop got gov grainger graphics gratis green gripe grocery group gucci guge guide guitars guru hair hamburg hangout haus hbo hdfc hdfcbank health healthcare help here hermes hiphop hisamitsu hitachi hiv hkt hockey holdings holiday homedepot homegoods homes homesense honda horse hospital host hosting hot hotels hotmail house how hsbc hughes hyatt hyundai ibm icbc ice icu ieee ifm ikano imamat imdb immo immobilien inc industries infiniti info ing ink institute insurance insure int international intuit investments ipiranga irish ismaili ist istanbul itau itv jaguar java jcb jeep jetzt jewelry jio jll jmp jnj jobs joburg jot joy jpmorgan jprs juegos kaufen kddi kerryhotels kerryproperties kfh kia kids kim kindle kitchen kiwi koeln komatsu kosher kpmg kpn krd kred kuokgroup kyoto lacaixa lamborghini lamer land landrover lanxess lasalle lat latino latrobe law lawyer lds lease leclerc lefrak legal lego lexus lgbt lidl life lifeinsurance lifestyle lighting like lilly limited limo lincoln link live living llc llp loan loans locker locus lol london lotte lotto love lpl lplfinancial ltd ltda lundbeck luxe luxury madrid maif maison makeup man management mango map market marketing markets marriott marshalls mattel mba mckinsey med media meet melbourne meme memorial men menu merck merckmsd miami microsoft mil mini mint mit mitsubishi mlb mls mma mobi mobile moda moe moi mom monash money monster mormon mortgage moscow moto motorcycles mov movie msd mtn mtr museum music nab nagoya name navy nba nec net netbank netflix network neustar new news next nextdirect nexus nfl ngo nhk nico nike nikon ninja nissan nissay nokia norton now nowruz nowtv nra nrw ntt nyc obi observer office okinawa olayan olayangroup ollo omega one ong onl online ooo open oracle orange org organic origins osaka otsuka ott ovh page panasonic paris pars partners parts party pay pccw pet pfizer pharmacy phd philips phone photo photography photos physio pics pictet pictures pid pin ping pink pioneer pizza place play playstation plumbing plus pnc pohl poker politie porn post praxi press prime pro prod productions prof progressive promo properties property protection pru prudential pub pwc qpon quebec quest racing radio read realestate realtor realty recipes red redumbrella rehab reise reisen reit reliance ren rent rentals repair report republican rest restaurant review reviews rexroth rich richardli ricoh ril rio rip rocks rodeo rogers room rsvp rugby ruhr run rwe ryukyu saarland safe safety sakura sale salon samsclub samsung sandvik sandvikcoromant sanofi sap sarl sas save saxo sbi sbs scb schaeffler schmidt scholarships school schule schwarz science scot search seat secure security seek select sener services seven sew sex sexy sfr shangrila sharp shell shia shiksha shoes shop shopping shouji show silk sina singles site ski skin sky skype sling smart smile sncf soccer social softbank software sohu solar solutions song sony soy spa space sport spot srl stada staples star statebank statefarm stc stcgroup stockholm storage store stream studio study style sucks supplies supply support surf surgery suzuki swatch swiss sydney systems tab taipei talk taobao target tatamotors tatar tattoo tax taxi tci tdk team tech technology tel temasek tennis teva thd theater theatre tiaa tickets tienda tips tires tirol tjmaxx tjx tkmaxx tmall today tokyo tools top toray toshiba total tours town toyota toys trade trading training travel travelers travelersinsurance trust trv tube tui tunes tushu tvs ubank ubs unicom university uno uol ups vacations vana vanguard vegas ventures verisign versicherung vet viajes video vig viking villas vin vip virgin visa vision viva vivo vlaanderen vodka volvo vote voting voto voyage wales walmart walter wang wanggou watch watches weather weatherchannel web webcam weber website wed wedding weibo weir whoswho wien wiki williamhill win windows wine winners wme woodside work works world wow wtc wtf xbox xerox xin xxx xyz yachts yahoo yamaxun yandex yodobashi yoga yokohama you youtube yun zappos zara zero zip zone zuerich ' +
+    'onion ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw'
+  ).split(' '),
+);
+// file names that look like a website
+const FILES =
+  /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|tsv|json|xml|ya?ml|html?|js|ts|jsx|tsx|css|php|asp|jsp|exe|dll|bat|ps1|jar|apk|dmg|iso|rar|7z|tar|gz|jpe?g|png|gif|webp|heic|svg|bmp|tiff?|mp3|mp4|avi|mkv|wav|log|bak|sql|db|eml|msg)$/i;
+/** Undoes the ways people make an address unclickable: example[.]org, hxxps://, name[at]example.org */
+const refang = s =>
+  s
+    .replace(/^h(?:xx|\*\*|tt)p(s?)(?:\[:\]|:)(?:\/\/|\[\/\/\])/i, 'http$1://')
+    .replace(/\s?[[({]\s?(?:\.|dot)\s?[\])}]\s?/gi, '.')
+    .replace(/\s?[[({]\s?(?:@|at)\s?[\])}]\s?/gi, '@');
+/** A host name the way the DNS writes it (münchen.de becomes xn--mnchen-3ya.de), or '' when it is not one. */
+export function ascii(name) {
+  const s = String(name).trim().toLowerCase().replace(/\.$/, '');
+  if (!s.includes('.') || /[\s/@?#:[\]]/.test(s)) return '';
+  try {
+    const x = new URL('http://' + s).hostname.replace(/\.$/, '');
+    // underscores are allowed: _dmarc.example.org
+    return /^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]+$/.test(x) && x.length < 254 ? x : '';
+  } catch {
+    return '';
+  }
+}
+export const isHost = s => {
+  const a = ascii(s),
+    end = a.split('.').pop();
+  return !!a && (ENDINGS.has(end) || /^xn--/.test(end));
+};
+/** An IPv4 or IPv6 address written the one standard way, with its /size when it has one. '' when it is not an address. */
+export function ipOf(text) {
+  const m = /^\[?([\d.]{7,15}|[\da-f:.]{2,45})\]?(?:\/(\d{1,3}))?$/i.exec(String(text).trim());
+  if (!m) return '';
+  const v6 = m[1].includes(':'),
+    size = m[2] == null ? '' : '/' + +m[2];
+  if (size && +m[2] > (v6 ? 128 : 32)) return '';
+  if (!v6)
+    return /^(\d{1,3}\.){3}\d{1,3}$/.test(m[1]) && m[1].split('.').every(n => +n < 256)
+      ? m[1].split('.').map(Number).join('.') + size
+      : '';
+  try {
+    return new URL(`http://[${m[1]}]/`).hostname.slice(1, -1) + size;
+  } catch {
+    return '';
+  }
+}
+const SECOND = {
+  uk: 'co org me ltd plc net sch ac gov nhs police mod judiciary parliament',
+  jp: 'co or ne ac ad ed go gr lg',
+  kr: 'co or ne re pe go ac hs ms es kg mil',
+  au: 'com net org edu gov asn id',
+  nz: 'co net org govt ac school geek gen kiwi maori iwi health cri mil parliament',
+  za: 'co org net gov ac web law school nom mil',
+  in: 'co firm net org gen ind gov ac res nic edu mil',
+  il: 'co org net ac gov muni k12 idf',
+  id: 'co or web sch go ac my desa mil net biz ponpes',
+  th: 'co or in go ac mi net',
+  br: 'com net org gov edu mil jus leg adv art blog eco eng ind inf med mus not odo psi radio rec srv tur tv vet wiki app dev log',
+  mx: 'com net org edu gob',
+  ar: 'com net org edu gob gov int mil tur musica',
+  tr: 'com net org edu gov bel pol k12 av dr gen biz info tv web name tel bbs mil',
+  at: 'co or ac gv',
+  hu: 'co org info sport tm priv',
+  pl: 'com net org edu gov info biz waw',
+  ua: 'com net org edu gov in kiev kyiv lviv od kharkov dp',
+  tw: 'com net org edu gov idv game ebiz club mil',
+  hk: 'com net org edu gov idv',
+  cn: 'com net org edu gov ac mil',
+};
+// anyone can get a name under these, so what stands before them is a site of its own
+const SHARED =
+  /(?:^|\.)((?:github|gitlab|bitbucket|codeberg|readthedocs|web|netlify|vercel|pages|workers|r2|fly|glitch|surge|render|onrender|herokuapp|firebaseapp|appspot|run|azurewebsites|azurestaticapps|cloudapp|cloudfront|amazonaws|blogspot|wordpress|weebly|wixsite|webflow|squarespace|tumblr|substack|medium|ghost|notion|myshopify|neocities|carrd|strikingly|jimdofree|duckdns|ddns|hopto|zapto|sytes|ngrok|ngrok-free|trycloudflare|repl|replit|livejournal|typepad|bandcamp|itch|000webhostapp|byethost|altervista|free)\.(?:io|org|page|app|dev|me|sh|com|net|site|co|fr|gd|website|blog|to))$/;
+/** The part of a name that somebody registered: example.co.uk for www.shop.example.co.uk. */
+export function regBase(name) {
+  const p = (ascii(name) || String(name).toLowerCase()).split('.'),
+    end = p.at(-1),
+    two = p.at(-2),
+    deep =
+      p.length > 2 &&
+      end.length === 2 &&
+      (SECOND[end] ? SECOND[end].split(' ').includes(two) : /^(co|com|org|net|gov|gob|gouv|ac|edu|mil)$/.test(two));
+  return p.slice(deep ? -3 : -2).join('.');
+}
+/** Like regBase, but someone.github.io stays whole, because github.io only lends it out. host: the lender, if there is one. */
+export function ownBase(name) {
+  const a = ascii(name) || String(name).toLowerCase(),
+    m = SHARED.exec(a);
+  if (!m || m[1] === a) return { name: regBase(a), host: '' };
+  const front = a.slice(0, -m[1].length - 1).split('.');
+  // the parts of a cloud address say which region it is in, not whose it is
+  return { name: /amazonaws|azure|cloudapp/.test(m[1]) ? a : front.at(-1) + '.' + m[1], host: m[1] };
+}
+/** [kind, label] for an address found in somebody's profile: the page itself when it points at one, else the site. */
+export function siteOf(address) {
+  const s = String(address).trim();
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s);
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+    return u.pathname.length > 1 || u.search ? ['url', u.href] : ['domain', u.hostname.replace(/^www\./, '')];
+  } catch {
+    return null;
+  }
+}
+
+/* ---- working out what was typed ---- */
+const COUNTRIES = new Map(); // folded name -> the usual English name
+{
+  let names;
+  try {
+    names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+  } catch {
+    /* an old browser: countries have to be chosen by hand */
+  }
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  if (names)
+    for (const a of A)
+      for (const b of A) {
+        const c = a + b,
+          n = /^(EU|EZ|UN|ZZ|XA|XB|QO|SU|DD|YU|FX|TP|ZR|BU|AN|CS|NT|DY|HV|RH|VD|YD|UK)$/.test(c) ? null : names.of(c);
+        if (n && !COUNTRIES.has(fold(n))) COUNTRIES.set(fold(n), n);
+      }
+  for (const [n, c] of [
+    ['usa', 'US'],
+    ['united states of america', 'US'],
+    ['uk', 'GB'],
+    ['great britain', 'GB'],
+    ['england', 'GB'],
+    ['turkey', 'TR'],
+    ['turkiye', 'TR'],
+    ['czech republic', 'CZ'],
+    ['burma', 'MM'],
+    ['myanmar', 'MM'],
+    ['ivory coast', 'CI'],
+    ['democratic republic of the congo', 'CD'],
+    ['dr congo', 'CD'],
+    ['republic of the congo', 'CG'],
+    ['hong kong', 'HK'],
+    ['macau', 'MO'],
+    ['palestine', 'PS'],
+    ['uae', 'AE'],
+    ['holland', 'NL'],
+    ['bosnia and herzegovina', 'BA'],
+    ['russian federation', 'RU'],
+  ])
+    if (names) COUNTRIES.set(n, names.of(c));
+}
+/** The usual English name of a country, or '' when the text is not one. */
+export const countryOf = s => COUNTRIES.get(fold(s).replace(/^the /, '')) || '';
+const TOWNS = new Set(Object.values(STATES).map(fold)); // US states now, larger cities once their list is here
+TOWNS.delete('georgia'); // the country
+let towns;
+/** Fetches the names of larger cities, so that "New York" is not taken for a person. Never fails, never waits long. */
+export const learnPlaces = (wait = 2500) =>
+  Promise.race([
+    (towns ||= snap('cities')
+      .then(({ data }) => data.forEach(c => c[5] > 1e5 && TOWNS.add(fold(c[0]))))
+      .catch(() => {
+        towns = null;
+      })),
+    new Promise(ok => setTimeout(ok, wait)),
+  ]);
+const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|ter|ten|zu|af|av|y|e|bint|abu|ben',
+  NAME = new RegExp(`^\\p{Lu}[\\p{L}'’.-]*(?:\\s(?:(?:${SMALL})\\s)*\\p{Lu}[\\p{L}'’.-]*){1,4}$`, 'u'),
+  FORM =
+    /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|gmbh|plc|pty|sarl|srl|spa|kft|oyj|technologies|bank|group|university|college|institute|ministry|department|agency|foundation|association|holdings?|partners|ventures|industries|airlines|council|committee|commission|authority|police|church|party|union|organi[sz]ation|bureau|office|trust|fund|court|embassy|hospital|museum)\b\.?/i,
+  FORM_CASED = /(?:^|\s)(?:AG|AB|AS|ASA|A\/S|SE|BV|B\.V\.|NV|N\.V\.|SA|S\.A\.|LP|KG|OY|Oy|SpA|Co|Co\.)$/,
+  // words that start topics and titles but not people's names
+  WORDS = new Set(
+    'machine learning artificial intelligence united nations new north south east west central war wars world cold civil climate change project operation battle treaty act bill law security cyber data deep open source social media black white red blue green dark big free first second third national international global public private digital human rights general great health energy nuclear solar supply chain money laundering tax fraud crime organised organized trafficking drug border water oil gas gold silver stock market trade foreign policy election elections campaign news press fake conspiracy theory theories history science space air force navy army special forces ship ships port ports airport street road avenue square river lake mountain mount island islands sea ocean gulf bay cape saint fort city town county state states republic kingdom empire district region valley beach park bridge tower house palace castle station summer winter spring autumn olympic olympics games cup league final championship festival day night year month week early late old modern ancient high low long short hard soft fast slow the a an of and for in on to at with from by'.split(
+      ' ',
+    ),
+  );
+const HEX = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{96}|[0-9a-f]{128})$/i;
+/** The kind of thing a text most likely is. */
+export function guess(text) {
+  const s = refang(String(text).trim());
+  if (!s) return 'topic';
+  if (/^https?:\/\/[^\s/]+/i.test(s)) return 'url';
+  if (/^[^\s@]+@[^\s@]+$/.test(s) && isHost(s.split('@')[1])) return 'email';
+  if (/^@[\w.-]+@[^\s@]+$/.test(s) && isHost(s.split('@')[2])) return 'account';
+  if (/^@[\w.-]{2,40}$/.test(s)) return 'username';
+  if (ipOf(s)) return 'ip';
+  if (/^AS\s?\d{1,10}$/i.test(s)) return 'asn';
+  if (/^CVE-\d{4}-\d{4,}$/i.test(s)) return 'cve';
+  // before wallets: a fingerprint of 32 hex digits may start with 1 or 3, and wallets are never all hex digits
+  if (HEX.test(s)) return 'hash';
+  if (/^0x(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(s)) return 'crypto';
+  if (/^(?:bc1[a-z0-9]{25,62}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33}|ltc1[a-z0-9]{25,62})$/.test(s))
+    return 'crypto';
+  if (/^(?:IMO[\s:]*\d{7}|MMSI[\s:]*\d{9})$/i.test(s)) return 'vessel';
+  if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s)) return 'place';
+  if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
+  if (isPhone(s)) return 'phone';
+  if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
+  if (FILES.test(s) && !/\s/.test(s)) return /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv)$/i.test(s) ? 'document' : 'topic';
+  const slash = s.search(/[/?#]/);
+  if (slash > 0 && !/\s/.test(s) && isHost(s.slice(0, slash).replace(/:\d+$/, '')))
+    return s.length - slash > 1 ? 'url' : 'domain';
+  if (isHost(s.replace(/:\d{1,5}$/, ''))) return 'domain';
+  if (countryOf(s)) return 'country';
+  if (TOWNS.has(fold(s))) return 'place';
+  const parts = s.split(',');
+  if (parts.length > 1 && parts.length < 4 && (TOWNS.has(fold(parts[0])) || countryOf(parts.at(-1)))) return 'place';
+  if (FORM.test(s) || FORM_CASED.test(s)) return 'org';
+  if (/^[A-Za-z0-9_.-]{3,30}$/.test(s) && /[\d_]|[a-z]\.[a-z]/.test(s) && /[a-z]/i.test(s)) return 'username';
+  if (NAME.test(s)) return s.split(/\s+/).some(w => WORDS.has(w.toLowerCase())) ? 'topic' : 'person';
+  return /^\p{Lu}[\p{L}\p{N}&'’-]+$/u.test(s) && !WORDS.has(s.toLowerCase()) ? 'org' : 'topic';
+}
+function isPhone(s) {
+  if (!/^\+?[\d\s().\-/]+$/.test(s)) return false;
+  const d = s.replace(/\D/g, '');
+  if (/^\d{4}-\d\d-\d\d$/.test(s) || /^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(s)) return false; // a date
+  if (s.startsWith('+') || /^00[1-9]/.test(d)) return d.length > 6 && d.length < 18;
+  // ten digits in the American pattern, or a number written in groups that starts with 0
+  return /^1?[2-9]\d\d[2-9]\d{6}$/.test(d) || (/^0/.test(d) && d.length > 8 && d.length < 13 && /[\s()/-]/.test(s));
+}
+/** Whether a text can be a thing of this kind, for lookups that need an exact form. */
+export const valid = (kind, label) =>
+  ({
+    domain: () => isHost(label),
+    ip: () => !!ipOf(label),
+    email: () => /^[^\s@]+@[^\s@]+$/.test(label) && isHost(label.split('@')[1]),
+    asn: () => /^AS\d{1,10}$/i.test(label),
+    cve: () => /^CVE-\d{4}-\d{4,}$/i.test(label),
+    url: () => /^https?:\/\/[^\s/]+/i.test(label),
+    username: () => /^[^\s/?#@]{1,60}$/.test(label),
+    phone: () => label.replace(/\D/g, '').length > 4,
+    crypto: () => /^[A-Za-z0-9:]{20,120}$/.test(label),
+    hash: () => HEX.test(label),
+  })[kind]?.() ?? !!String(label).trim();
+/** What a text of this kind should look like, for messages. */
+export const SAMPLE = {
+  domain: 'example.org',
+  ip: '8.8.8.8',
+  email: 'name@example.org',
+  asn: 'AS13335',
+  cve: 'CVE-2024-3400',
+  url: 'https://example.org/page',
+  username: 'octocat',
+  phone: '+44 20 7946 0000',
+  crypto: 'bc1q…',
+  hash: 'an MD5, SHA-1 or SHA-256 code',
+};
+
+/** The label an item of this kind gets. */
+export const clean = (k, text) => {
+  let s = String(text).trim();
+  if (/^(domain|url|email|ip)$/.test(k)) s = refang(s);
+  switch (k) {
+    case 'domain':
+      return s
+        .toLowerCase()
+        .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+        .replace(/^[^/@]*@/, '')
+        .replace(/[/?#].*$/, '')
+        .replace(/:\d+$/, '')
+        .replace(/^\*\./, '')
+        .replace(/\.$/, '');
+    case 'url':
+      return s && !/^[a-z][a-z0-9+.-]*:/i.test(s.replace(/^[^/]*\.[^/]*:\d+/, '')) ? 'https://' + s : s;
+    case 'ip':
+      return ipOf(s) || s;
+    case 'username':
+      return s.replace(/^@/, '');
+    case 'account':
+      return /^@[\w.-]+@[^\s@]+$/.test(s) ? 'Mastodon: ' + s.slice(1) : s;
+    case 'email':
+      return s.replace(/^mailto:/i, '').toLowerCase();
+    case 'asn':
+      return s.toUpperCase().replace(/^AS\s+/, 'AS');
+    case 'cve':
+    case 'aircraft':
+      return s.toUpperCase();
+    default:
+      return s;
+  }
+};
+// the same legal form, written out or not
+const SHORT = {
+  ltd: 'limited',
+  inc: 'incorporated',
+  corp: 'corporation',
+  co: 'company',
+  pty: 'proprietary',
+  assn: 'association',
+  intl: 'international',
+};
+/** Lower case words without accents and punctuation, one space between them. */
+export const words = s =>
+  fold(s)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+const joined = s => words(String(s).replace(/\b(\p{L})\.(?=\p{L}\b)/gu, '$1')); // "S.A." is one word
+const LEGAL =
+  /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|co|gmbh|ag|plc|sa|bv|nv|ab|as|asa|oy|oyj|se|kg|spa|srl|sarl|pty|proprietary|lp|the)\b/g;
+/** A company name without its legal form. */
+export const bare = s => joined(s).replace(LEGAL, '').replace(/\s+/g, ' ').trim() || words(s);
+/** Two labels of one kind mean the same thing when this text is equal. */
+export function keyOf(kind, label) {
+  const s = clean(kind, label);
+  switch (kind) {
+    case 'domain':
+      return (ascii(s) || s).replace(/^www\./, '');
+    case 'url':
+      try {
+        const u = new URL(s);
+        for (const k of [...u.searchParams.keys()])
+          if (/^(utm_\w+|fbclid|gclid|mc_cid|mc_eid|igshid)$/i.test(k)) u.searchParams.delete(k);
+        // capitals matter in the part after the name: two video links may differ in nothing else
+        return u.host.replace(/^www\./, '') + u.pathname.replace(/\/$/, '') + u.search + u.hash;
+      } catch {
+        return s;
+      }
+    case 'phone':
+      return s.replace(/\D/g, '').replace(/^00/, '') || s;
+    case 'crypto':
+      return /^(0x|bc1|ltc1)/i.test(s) ? s.toLowerCase() : s;
+    case 'vessel':
+      return s.replace(/^(imo|mmsi)[\s:]*/i, '$1 ').toLowerCase();
+    case 'org':
+      return (
+        joined(s)
+          .split(' ')
+          .map(w => SHORT[w] || w)
+          .join(' ') || s
+      );
+    case 'person':
+    case 'place':
+    case 'country':
+    case 'topic':
+      // positions differ by their minus signs and decimals, which words() would drop
+      return /\d/.test(s) && parseCoords(s) ? parseCoords(s).join() : words(s) || s;
+    default:
+      return s.toLowerCase();
+  }
+}
+/** True when two words differ by at most one letter. */
+export function oneOff(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+}
+export const pairKey = (a, b) => [a, b].sort().join('|');
+/** Items that may be one and the same, as [a, b, why]. apart: pairs the person has already said are different. */
+export function doubles(nodes, apart = []) {
+  const seen = new Set(apart),
+    out = [],
+    put = (a, b, why) => {
+      const k = pairKey(a.id, b.id);
+      if (a === b || seen.has(k)) return;
+      seen.add(k);
+      out.push([a, b, why]);
+    },
+    group = (list, key, why) => {
+      const m = new Map();
+      for (const n of list) {
+        const k = key(n);
+        if (!k) continue;
+        const l = m.get(k) || m.set(k, []).get(k);
+        for (const o of l) put(o, n, why);
+        l.push(n);
+      }
+    },
+    of = k => nodes.filter(n => n.kind === k);
+  group(of('org'), n => bare(n.label), 'Same name apart from the legal form');
+  group(of('person'), n => words(n.label).split(' ').sort().join(' '), 'Same words in another order');
+  group(
+    of('person'),
+    n => {
+      const w = words(n.label).split(' ');
+      return w.length > 1 && w[0] + ' ' + w.at(-1);
+    },
+    'Same first and last name',
+  );
+  group(of('username'), n => n.label.toLowerCase().replace(/[._-]/g, ''), 'Same apart from dots and dashes');
+  group(of('place'), n => n.lat == null && words(n.label.split(',')[0]), 'Same first part');
+  group(
+    nodes.filter(n => /^(org|person|topic)$/.test(n.kind)),
+    n => words(n.label),
+    'Same name, different kind',
+  );
+  // a single typing slip: only names that start or end alike are compared, to stay quick on large graphs
+  for (const k of ['org', 'person'])
+    for (const cut of [s => s.slice(0, 4), s => s.slice(-4)]) {
+      const m = new Map();
+      for (const n of of(k)) {
+        const w = words(n.label);
+        if (w.length < 8) continue;
+        const l = m.get(cut(w)) || m.set(cut(w), []).get(cut(w));
+        for (const [v, o] of l.slice(-60)) if (v !== w && oneOff(v, w)) put(o, n, 'One letter apart');
+        l.push([w, n]);
+      }
+    }
+  return out;
+}
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+/** Reads a date, also when only the year or the month is known. at: its first moment (UTC), iso: 2020, 2020-03, 2020-03-05 or 2020-03-05T14:30. */
+export function readDate(text) {
+  const s = String(text ?? '').trim();
+  let y,
+    m,
+    d,
+    t = '',
+    x = /^(\d{4})(?:-(\d\d?)(?:-(\d\d?)(?:[T ](\d\d?:\d\d)(?::\d\d(?:\.\d+)?)?\s?(Z|UTC|[+-]\d\d:?\d\d)?)?)?)?$/i.exec(s);
+  if (x) {
+    [, y, m, d, t = ''] = x;
+    if (/[+-]\d/.test(x[5] || '')) {
+      const at = Date.parse(s.replace(' ', 'T'));
+      return Number.isFinite(at) ? { at, iso: new Date(at).toISOString().slice(0, 16) } : null;
+    }
+  } else if ((x = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
+    [, d, m, y, t = ''] = x;
+  else if ((x = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
+    [, m, d, y, t = ''] = x;
+  else if ((x = /^([a-z]{3,9})\.?,?\s+(\d{4})$/i.exec(s))) [, m, y] = x;
+  else if ((x = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s))) [, d, m, y] = x;
+  else if ((x = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s)) && (+x[1] > 12 || +x[2] > 12))
+    // with both numbers up to 12 nobody can tell day and month apart, so that is left alone
+    [d, m, y] = +x[1] > 12 ? [x[1], x[2], x[3]] : [x[2], x[1], x[3]];
+  else return null;
+  if (m && !/^\d+$/.test(m)) m = MONTHS.indexOf(m.slice(0, 3).toLowerCase()) + 1 || 'x';
+  const two = n => String(n).padStart(2, '0'),
+    iso = [y, m && two(m), d && two(d)].filter(Boolean).join('-') + (t ? 'T' + t.padStart(5, '0') : ''),
+    at = Date.parse(
+      (m ? (d ? iso.slice(0, 10) : iso + '-01') : y + '-01-01') + 'T' + (t ? t.padStart(5, '0') : '00:00') + ':00Z',
+    );
+  if (!Number.isFinite(at) || (d && new Date(at).getUTCDate() !== +d)) return null;
+  return { at, iso };
+}

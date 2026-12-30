@@ -160,7 +160,21 @@ const srv = await serve(async p => {
   const { p, errs } = await open(ctx, srv.base, '#/investigate/corporate'),
     q = p.getByLabel('Company', { exact: true }),
     out = body(p),
-    ids = ['wdorg', 'gleif', 'sec', 'spend', 'lists', 'icij', 'frreg', 'atlas', 'wiki'],
+    ids = [
+      'wdorg',
+      'gleif',
+      'registers',
+      'states',
+      'overseas',
+      'sec',
+      'spend',
+      'records',
+      'lists',
+      'icij',
+      'frreg',
+      'atlas',
+      'wiki',
+    ],
     all = m => mode(p, Object.fromEntries(ids.map(i => [i, m]))),
     find = async t => {
       await q.fill(t);

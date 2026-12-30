@@ -4,19 +4,8 @@ import { num, day, when, regionName, plural } from '../core/dom.js';
 import { km, onePlace, countries, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list } from './ask.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
-import {
-  watchlists,
-  icij,
-  wikidata,
-  openalex,
-  gleif,
-  sec,
-  insiders,
-  spend,
-  registers,
-  littlesis,
-  REGISTER_NAMES,
-} from './companies.js';
+import { watchlists, icij, wikidata, openalex, gleif, sec, insiders, spend, littlesis } from './companies.js';
+import { registers, states, overseas, records, REGISTERS } from './registers.js';
 import { bare, words as norm, regBase, ownBase, ipOf, isHost, valid, countryOf, SAMPLE, kindName } from './kinds.js';
 import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
@@ -834,7 +823,17 @@ def('openalex', ['person'], 'Public record', 'Research papers and employers', 'O
 def('littlesis', ['person', 'org'], 'Company', 'Board members and other positions', 'LittleSis', littlesis);
 def('wdorg', ['org'], 'Company', 'Owners, leaders, head office, website', 'Wikidata', (n, t) => wikidata(n, false, t));
 def('gleif', ['org'], 'Company', 'Legal entity and parent company', 'GLEIF', gleif);
-def('registers', ['org'], 'Company', `Company registers (${REGISTER_NAMES.join(', ')})`, 'National registers', registers);
+def('registers', ['org'], 'Company', `Company registers (${REGISTERS.registers})`, 'National registers', registers);
+def('states', ['org'], 'Company', `US state registers (${REGISTERS.states})`, 'State registers', states);
+def('overseas', ['org'], 'Company', `Company registers (${REGISTERS.overseas})`, 'National registers', overseas);
+def(
+  'records',
+  ['org'],
+  'Checks',
+  'US banks, recalls and environment, UK court rulings',
+  'FDIC, openFDA, EPA, Find Case Law',
+  records,
+);
 def('sec', ['org'], 'Company', 'US stock market filings', 'SEC EDGAR', sec);
 def('insiders', ['org'], 'Company', 'Insiders of a US listed company', 'SEC EDGAR', insiders);
 def('spend', ['org'], 'Company', 'US government contracts', 'USAspending', spend);
@@ -1548,10 +1547,26 @@ export const RECIPES = [
     name: 'Company profile',
     kind: 'org',
     ask: 'Company name',
-    about: 'Owners, legal entity, filings, insiders, contracts, sanctions lists, news and website.',
+    about:
+      'Owners, legal entity, registers of 14 countries and states, filings, insiders, contracts, recalls, court rulings, sanctions lists, news and website.',
     steps: [
       ['wdorg', 'gleif'],
-      ['registers', 'sec', 'insiders', 'spend', 'littlesis', 'lists', 'icij', 'ransom', 'wiki', 'news', 'web'],
+      [
+        'registers',
+        'states',
+        'overseas',
+        'records',
+        'sec',
+        'insiders',
+        'spend',
+        'littlesis',
+        'lists',
+        'icij',
+        'ransom',
+        'wiki',
+        'news',
+        'web',
+      ],
     ],
   },
   {

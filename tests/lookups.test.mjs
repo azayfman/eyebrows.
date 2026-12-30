@@ -597,17 +597,194 @@ r = await run('registers', 'org', 'Nordfirma AS', {
     ],
   },
   'prh.fi': bad,
-  'ares.gov.cz': { pocetCelkem: 0, ekonomickeSubjekty: [] },
+  'ares.gov.cz': { pocetCelkem: 1, ekonomickeSubjekty: [{ obchodniJmeno: 'Nordfirma  s.r.o.' }] },
+  'rik.ee': { data: [{ name: 'Nordfirma Eesti OÜ', reg_code: 5, status: 'R' }] },
+  'statistics.sk': {
+    results: [
+      {
+        fullNames: [
+          { value: 'Nordfirma a.s.', validTo: '2020-01-01' },
+          { value: 'Other a.s.', validFrom: '2020-01-02' },
+        ],
+        identifiers: [{ value: '77' }],
+      },
+    ],
+  },
 });
 check(
   'company registers: the company, its chair, and the register that did not answer',
-  labels(r) === 'NORDFIRMA AS (Norway 9) | Kari Nordmann' &&
-    r.items[1].rel === 'chaired by' &&
-    r.items[1].on.label === 'NORDFIRMA AS (Norway 9)' &&
-    r.items[1].facts.Born === '1970' &&
+  labels({ items: r.items.filter(i => i.by !== 'Czechia (ARES)') }) === 'NORDFIRMA AS (Norway 9) | Kari Nordmann' &&
+    r.items.find(i => i.kind === 'person').rel === 'chaired by' &&
+    r.items.find(i => i.kind === 'person').on.label === 'NORDFIRMA AS (Norway 9)' &&
+    r.items.find(i => i.kind === 'person').facts.Born === '1970' &&
     r.failed.length === 1,
   r,
 );
+check(
+  'registers: a company without a number has none, and a name given up long ago does not count',
+  r.items.some(i => i.label === 'Nordfirma s.r.o. (Czechia)' && !i.facts['Company number']) &&
+    /Slovakia: none.*1 similar/.test(r.note),
+  r,
+);
+
+/* US states: one question for each state, in the right words */
+r = await run('states', 'org', "O'Neil 100% Foods, Inc.", {
+  'data.ny.gov': [
+    {
+      current_entity_name: "O'NEIL 100% FOODS, INC.",
+      dos_id: '1',
+      initial_dos_filing_date: '1999-05-06T00:00:00.000',
+      county: 'Kings',
+    },
+    { current_entity_name: "O'NEIL 100% FOODS INCOME FUND", dos_id: '2' },
+  ],
+  'data.colorado.gov': [
+    { entityname: "O'Neil 100% Foods LLC, Dissolved July 27, 2006", entityid: '3', entitystatus: 'Voluntarily Dissolved' },
+    { entityname: "O'Neil 100% Foods LLC", entityid: '4', entitystatus: 'Good Standing' },
+  ],
+  'data.oregon.gov': [
+    { business_name: "O'NEIL 100% FOODS CORP.", registry_number: '5', address: '1 A ST', city: 'SALEM', state: 'OR' },
+    { business_name: "O'NEIL 100% FOODS CORP.", registry_number: '5', address: '2 B ST', city: 'SALEM', state: 'OR' },
+  ],
+  'data.ct.gov': [],
+  'data.texas.gov': bad,
+});
+check(
+  'US states: the company of that name, the open one before the dissolved one, each once',
+  r.items
+    .map(i => i.label)
+    .sort()
+    .join(' | ') ===
+    "O'NEIL 100% FOODS CORP. (Oregon 5) | O'NEIL 100% FOODS, INC. (New York 1) | O'Neil 100% Foods LLC (Colorado 4)" &&
+    r.items.every(i => i.rel === 'may be') &&
+    /Connecticut: none/.test(r.note) &&
+    r.failed.length === 1,
+  r,
+);
+{
+  const q = new URL(asked.find(u => /data\.ny/.test(u))).searchParams.get('$where'),
+    o = new URL(asked.find(u => /oregon/.test(u))).searchParams;
+  check(
+    'a quote or a % in a name cannot change the question',
+    q.includes("like 'O''NEIL 100  FOODS'") && !/%[^']/.test(q.replace(/L%L%C%|L%L/g, '')),
+    q,
+  );
+  check(
+    'names of people are not asked for in Oregon',
+    !/first_name|last_name/.test(o.get('$select')) && !/AGENT/.test(o.get('$where')),
+    o.toString(),
+  );
+  check(
+    'nor who owns a company by sex or descent in Connecticut',
+    !/women|minority|veteran|\*/i.test(asked.find(u => /data\.ct/.test(u))),
+    asked,
+  );
+}
+r = await run('overseas', 'org', 'Zork Bank', {
+  'data.gov.il': {
+    result: {
+      total: 2,
+      records: [
+        {
+          'שם באנגלית': 'ZORK BANK LTD.',
+          'שם חברה': 'זורק בע~מ',
+          'מספר חברה': 51,
+          'סטטוס חברה': 'פעילה',
+          'תאריך התאגדות': '05/03/1958',
+        },
+        { 'שם באנגלית': 'ZORK BANK LEASING LTD.', 'מספר חברה': 52 },
+      ],
+    },
+  },
+  'data.gov.sg': {
+    result: { total: 1, records: [{ entity_name: 'ZORK BANK PTE. LTD.', uen: '7K', uen_status_desc: 'Deregistered' }] },
+  },
+  'datos.gov.co': [{ razon_social: 'ZORK BANK S A S', nit: '9', estado_matricula: 'ACTIVA', representante_legal: 'ANA RUIZ' }],
+});
+check(
+  'Israel, Singapore, Colombia: legal forms of each country aside',
+  r.items
+    .map(i => i.label)
+    .sort()
+    .join(' | ') ===
+    'Ana Ruiz | ZORK BANK LTD. (Israel 51) | ZORK BANK PTE. LTD. (Singapore 7K) | ZORK BANK S A S (Colombia 9)' &&
+    r.items.find(i => /Israel/.test(i.label)).facts.Registered === '1958-03-05' &&
+    r.items.find(i => /Singapore/.test(i.label)).facts.Closed === 'Deregistered',
+  r,
+);
+check(
+  'Colombia is only asked about companies, and never for the number of a person',
+  asked.some(u => /PERSONA\+NATURAL/.test(u)) && !asked.some(u => /numero_identificacion/.test(u)),
+  asked,
+);
+
+/* offices and courts */
+const feed = (last, ...titles) => ({
+  status: 200,
+  contentType: 'application/atom+xml',
+  body: `<feed xmlns="http://www.w3.org/2005/Atom"><link href="https://x.example/atom.xml?page=${last}" rel="last"/>${titles
+    .map(
+      (t, i) =>
+        `<entry><title>${t}</title><link href="https://x.example/r${i}" rel="alternate"/><published>2026-12-04T00:00:00+00:00</published><author><name>High Court</name></author><link href="https://x.example/r${i}.xml" rel="alternate" type="application/akn+xml"/></entry>`,
+    )
+    .join('')}</feed>`,
+});
+r = await run('records', 'org', 'Zork Bank Inc', {
+  'data.fdic.gov': {
+    data: [
+      { data: { NAME: 'Zork Bank', CERT: 7, ACTIVE: 0, ENDEFYMD: '03/10/2023', ESTYMD: '10/17/1983', ASSET: 209026000 } },
+      { data: { NAME: 'Bridge Zork Bank', CERT: 8, ACTIVE: 1 } },
+    ],
+  },
+  'drug/enforcement': {
+    meta: { results: { total: 12 } },
+    results: [
+      {
+        recall_number: 'D-1',
+        recalling_firm: 'Zork Bank, Inc.',
+        product_description: 'Pill',
+        report_date: '20261028',
+        classification: 'Class I',
+      },
+      { recall_number: 'D-2', recalling_firm: 'Zork Bank Foods', product_description: 'Pill', report_date: '20261029' },
+      { recall_number: 'D-3', recalling_firm: 'Someone else', product_description: 'Pill', report_date: '20261030' },
+    ],
+  },
+  'device/enforcement': { status: 404, body: '{}' },
+  'food/enforcement': bad,
+  'echodata.epa.gov': { Results: { QueryRows: '4', V3Rows: '2', TotalPenalties: '$1,250' } },
+  'caselaw.nationalarchives': feed(3, 'Zork Bank Ltd &amp; Anor v Crown', 'Azork Banking v Crown'),
+});
+check(
+  'a bank that failed says when',
+  r.items[0].label === 'Zork Bank (US bank 7)' && r.items[0].facts.Closed === '2023-03-10' && !labels(r).includes('Bridge'),
+  r,
+);
+check(
+  'recalls: surest where the name is the same, none of other firms, and the gap is told',
+  labels(r).includes('Recall D-2: Pill | Recall D-1: Pill') &&
+    !labels(r).includes('D-3') &&
+    r.items.find(i => /D-1/.test(i.label)).c === 3 &&
+    r.items.find(i => /D-2/.test(i.label)).c === 1 &&
+    /12 recalls/.test(r.note) &&
+    r.failed.length === 1,
+  r,
+);
+check(
+  'polluting sites are counted by a name that only holds the words, and that is said',
+  /4 with .Zork Bank/.test(r.facts['US sites under environmental law']) && /may belong to others/.test(r.note),
+  r,
+);
+check(
+  'court rulings: only with the name among the parties, with a link to the page',
+  r.items.filter(i => i.kind === 'document').length === 1 &&
+    r.items.at(-1).label === 'Zork Bank Ltd & Anor v Crown' &&
+    r.items.at(-1).url === 'https://x.example/r0' &&
+    /more than 20/.test(r.note),
+  r,
+);
+r = await run('records', 'org', 'Nobody Knows Ltd', {});
+check('offices that are all silent are an error', /None of the offices/.test(r.error || ''), r);
 r = await run('web', 'org', 'Boxwood', {
   mwmbl: [
     { url: 'https://a.example/', title: [{ value: 'The ' }, { value: 'Boxwood', is_bold: true }], extract: [], source: 'x' },

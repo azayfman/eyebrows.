@@ -53,6 +53,7 @@ export function graphView(opts) {
     cur = null, // id of the item the keyboard is on
     box = null,
     several = false, // taps add to the selection
+    rough = false, // many items are moving: dots only, so that the page keeps answering
     hits = null, // items that fit the search
     deg = new Map(),
     order = [],
@@ -104,7 +105,7 @@ export function graphView(opts) {
       y0 = -H / 2 / v.k - v.y - 60,
       y1 = H / 2 / v.k - v.y + 60,
       inside = n => n.x > x0 && n.x < x1 && n.y > y0 && n.y < y1,
-      far = v.k < 0.33; // items are dots here: no icons, arrows or curves
+      far = v.k < 0.33 || (rough && !plain); // items are dots here: no icons, arrows or curves
     c.setTransform(D, 0, 0, D, 0, 0);
     c.clearRect(0, 0, W, H);
     c.translate(W / 2, H / 2);
@@ -245,7 +246,7 @@ export function graphView(opts) {
       },
       free = b => !cells(b).some(k => taken.get(k)?.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])),
       take = b => cells(b).forEach(k => (taken.get(k) || taken.set(k, []).get(k)).push(b));
-    const named2 = here.filter(n => v.k > 0.42 || sel.has(n.id) || n === hover || (deg.get(n.id) || 0) > 6);
+    const named2 = here.filter(n => sel.has(n.id) || n === hover || (!rough && (v.k > 0.42 || (deg.get(n.id) || 0) > 6)));
     if (named2.length)
       for (const n of here) {
         const r = R(n) - 3;
@@ -338,7 +339,7 @@ export function graphView(opts) {
     turn = 0;
   const halt = () => {
     sim?.stop();
-    paused = false;
+    paused = rough = false;
     turn++;
     // what the simulation leaves behind on the items
     for (const n of M.c.nodes) for (const k of ['vx', 'vy', 'fx', 'fy', 'index']) delete n[k];
@@ -350,9 +351,11 @@ export function graphView(opts) {
     const l = visible(),
       ids = new Set(l.map(n => n.id)),
       big = l.length > 800,
+      huge = l.length > 2500,
       q = turn,
       refit = !only || !own;
     if (!l.length) return;
+    rough = big;
     for (const n of l)
       if (n.pin || (only && !only.has(n.id))) {
         n.fx = n.x;
@@ -360,8 +363,14 @@ export function graphView(opts) {
       }
     sim = forceSimulation(l)
       .alpha(only ? 0.5 : 0.9)
-      .alphaDecay(big ? 0.07 : 0.045)
-      .force('q', forceManyBody().strength(-520).distanceMax(900))
+      .alphaDecay(huge ? 0.13 : big ? 0.07 : 0.045)
+      .force(
+        'q',
+        forceManyBody()
+          .strength(-520)
+          .distanceMax(900)
+          .theta(big ? 1.4 : 0.9),
+      )
       .force(
         'l',
         forceLink(M.c.edges.filter(e => ids.has(e.a) && ids.has(e.b)).map(e => ({ source: e.a, target: e.b })))
@@ -384,7 +393,7 @@ export function graphView(opts) {
     };
     if (still()) {
       sim.stop();
-      sim.tick(big ? 60 : 160);
+      sim.tick(huge ? 30 : big ? 60 : 160);
       return over();
     }
     const see = refit && (() => !own && fit());
@@ -547,6 +556,7 @@ export function graphView(opts) {
   };
   let d = null, // the press that is going on
     press,
+    held = false, // a menu was opened by holding the finger down
     coarse = false;
   const P = new Map(),
     xy = e => {
@@ -580,10 +590,16 @@ export function graphView(opts) {
         if (d && d.moved < 8) {
           const q = d.n;
           d = null;
+          held = true;
           opts.menu(q, e.clientX, e.clientY);
         }
       }, 550);
   };
+  // letting go must not press the entry of the menu that has opened under the finger
+  cv.addEventListener('touchend', e => {
+    if (held) e.preventDefault();
+    held = false;
+  });
   cv.onpointermove = e => {
     const [x, y] = xy(e);
     if (!d) {

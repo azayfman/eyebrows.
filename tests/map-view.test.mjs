@@ -2,7 +2,7 @@
 // The map screen itself: what is on it, what the panels say, and that nothing is left behind.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { checks, serve, browser, context, open, phone, root } from './lib.mjs';
+import { checks, serve, browser, context, open, phone, root, together } from './lib.mjs';
 
 const { check, done } = checks('map view');
 /* As the published site will be: with a small file of counts beside the large list of plate readers. */
@@ -55,7 +55,7 @@ const answers = {
   'cam.test': () => (pictures++, { status: 200, contentType: 'image/png', body: PNG }),
 };
 /* Waits until f gives something true inside the page. */
-const until = (p, f, arg, ms = 9000) =>
+const until = (p, f, arg, ms = 25000) =>
   p.waitForFunction(f, arg, { timeout: ms }).then(
     () => true,
     () => false,
@@ -375,7 +375,7 @@ const jobs = [
     await ctx.close();
   },
 ];
-await Promise.all(jobs.map(j => j().catch(e => check('a test ran to its end', false, e.message.slice(0, 400)))));
+await together(jobs, e => check('a test ran to its end', false, e.message.slice(0, 400)));
 await br.close();
 close();
 done();

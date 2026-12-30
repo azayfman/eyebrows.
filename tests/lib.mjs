@@ -91,6 +91,15 @@ export async function context(br, { answers = {}, ...opts } = {}) {
   );
   return ctx;
 }
+/** Runs jobs side by side: all at once on a computer with room, three at a time on GitHub's small machines, which draw maps slowly. */
+export async function together(jobs, failed) {
+  const queue = [...jobs];
+  await Promise.all(
+    Array.from({ length: process.env.CI ? 3 : jobs.length }, async () => {
+      while (queue.length) await queue.shift()().catch(failed);
+    }),
+  );
+}
 /** Only Chromium can be told to act like a finger that stays down. */
 export const chromium = (process.env.BROWSER || 'chromium') === 'chromium';
 /** Opens a screen and notes every page error and missing file. */

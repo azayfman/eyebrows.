@@ -46,3 +46,11 @@ export function worded(text, tz) {
     ? moment(`${m[3]}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}T${m[4].padStart(2, '0')}:${m[5]}:00`, tz)
     : NaN;
 }
+/** "12/30/2026 8:42:26 AM", "12/30/26 7:59" or "12/30/2026 10:50": how American systems write a time. */
+export function american(text, tz) {
+  const m = /(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d) (\d{1,2}):(\d\d)(?::(\d\d))?(?: ?([AP])M)?/i.exec(text ?? '');
+  if (!m) return NaN;
+  const two = v => String(v ?? 0).padStart(2, '0'),
+    hour = m[7] ? (m[4] % 12) + (/p/i.test(m[7]) ? 12 : 0) : +m[4];
+  return moment(`${m[3].length === 2 ? '20' + m[3] : m[3]}-${two(m[1])}-${two(m[2])}T${two(hour)}:${m[5]}:${two(m[6])}`, tz);
+}

@@ -2,9 +2,10 @@
 //
 // Nothing here comes from an app in which people report things: none of them lets others read it, see docs/SOURCES.md.
 import { STATES } from '../core/geo.js';
+import { snap } from '../core/net.js';
 import { all, arcgis, inside, layer } from './ask.js';
 import { NONE, item, none } from './terms.js';
-import { local, moment } from './time.js';
+import { american, local } from './time.js';
 
 const NY = 'America/New_York',
   CHI = 'America/Chicago',
@@ -12,14 +13,6 @@ const NY = 'America/New_York',
   DAY = 864e5,
   num = v => (Number.isFinite(+v) ? Math.round(+v).toLocaleString('en-GB') : ''),
   comma = (...l) => l.filter(Boolean).join(', ');
-/** "12/30/2026 8:42:26 AM", "12/30/26 7:59" or "12/30/2026 10:50": how American systems write a time. */
-export function american(text, tz) {
-  const m = /(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d) (\d{1,2}):(\d\d)(?::(\d\d))?(?: ?([AP])M)?/i.exec(text ?? '');
-  if (!m) return NaN;
-  const two = v => String(v ?? 0).padStart(2, '0'),
-    hour = m[7] ? (m[4] % 12) + (/p/i.test(m[7]) ? 12 : 0) : +m[4];
-  return moment(`${m[3].length === 2 ? '20' + m[3] : m[3]}-${two(m[1])}-${two(m[2])}T${two(hour)}:${m[5]}:${two(m[6])}`, tz);
-}
 /* Everything a small layer holds that lies in the square asked for. */
 const near = (q, url, fields, more) =>
   layer(q, url, { ...inside(q.box), where: '1=1', outFields: fields, resultRecordCount: 2000, ...more });
@@ -207,6 +200,25 @@ async function warnings(q) {
       : [];
   });
 }
+
+/* ---- lists that a web page may not read: a copy that scripts/calls.mjs makes about once an hour ---- */
+/** The rows of one publisher out of the copy. One that has not been renewed for hours is a fault, and not a quiet day. */
+export function copied({ data, parts, updated }, name) {
+  const made = Date.parse(parts?.[name] || updated);
+  if (!(Date.now() - made < 6 * 36e5)) throw new Error('The hourly copy of this list has not been renewed for hours');
+  return data
+    .filter(r => r[0] === name)
+    .map(([, id, when, what, lat, lon, where]) => ({
+      id,
+      what,
+      when: Date.parse(when),
+      lat,
+      lon,
+      // "1 to 99 Main St" is how the first block is written here, and not how it is read
+      where: where.replace(/^1 to 99 /, '0 block of '),
+    }));
+}
+const copy = name => async () => copied(await snap('calls'), name);
 
 /** The name of a fire. "25 MILE" is no house; "0966 SIXTH STREET" begins with the number of the case, and "LAC-475138" is nothing else. */
 export const fireName = text => {
@@ -410,6 +422,67 @@ export const MORE = [
       cols: ['event_number', 'event_description', 'location'],
       row: a => ({ id: a.event_number, what: (a.event_description || '').replace(/^\w+ - /, ''), where: a.location }),
     }),
+  },
+  {
+    id: 'orlando-calls',
+    name: 'Orlando Police Department',
+    area: 'Orlando',
+    owner: 'City of Orlando',
+    kind: 'live',
+    whole: true,
+    tz: NY,
+    lat: 28.5,
+    lon: -81.33,
+    reach: 30,
+    lag: 0,
+    late: 'up to 2 hours later',
+    exact: true,
+    every: 15,
+    page: 'https://www1.cityoforlando.net/opd/activecalls/activecadpolice.xml',
+    terms: none('https://www.orlando.gov/'),
+    note: 'A copy that this site makes about once an hour of what officers are at. Calls that begin and end between two copies are missing.',
+    ask: copy('orlando'),
+  },
+  {
+    id: 'rockford-calls',
+    name: 'Rockford Police Department',
+    area: 'Rockford, Illinois',
+    owner: 'City of Rockford',
+    kind: 'live',
+    whole: true,
+    tz: CHI,
+    lat: 42.27,
+    lon: -89.05,
+    reach: 20,
+    lag: 0,
+    late: '2 to 6 hours later',
+    hours: 2,
+    exact: true,
+    every: 30,
+    page: 'https://illinois-edp.data.socrata.com/d/7b7d-v8d9',
+    terms: none('https://illinois-edp.data.socrata.com/'),
+    note: 'A copy that this site makes about once an hour of the log of calls, with the places looked up. Shots fired and assaults with weapons are among them.',
+    ask: copy('rockford'),
+  },
+  {
+    id: 'monroe-ny-calls',
+    name: 'Monroe County 911',
+    area: 'Rochester, New York',
+    owner: 'Monroe County',
+    kind: 'live',
+    whole: true,
+    tz: NY,
+    lat: 43.16,
+    lon: -77.65,
+    reach: 45,
+    lag: 0,
+    late: 'up to 2 hours later',
+    exact: true,
+    every: 15,
+    page: 'https://www.monroecounty.gov/safety-incidents',
+    terms: ['No rule about reuse found, only a general disclaimer', 'https://www.monroecounty.gov/default-disclaimer'],
+    note: 'A copy that this site makes about once an hour of the crashes, fires and smoke that crews are at.',
+    ask: copy('monroe'),
   },
   {
     id: 'tulsa-fire',

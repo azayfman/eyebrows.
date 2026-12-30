@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
-import { american, fireName, portugal, seattle } from '../js/crime/more.js';
+import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
 import { covers } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { block, plain, tidy } from '../js/crime/tidy.js';
-import { dated, moment, there } from '../js/crime/time.js';
+import { american, dated, moment, there } from '../js/crime/time.js';
 
 const { check, done } = checks('crime'),
   DAY = 864e5;
@@ -246,6 +246,22 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
       fireName('Kona Fire') === 'Kona fire' &&
       fireName('LAC-475138') === '',
   );
+  const row = ['a', '1', '2026-12-30T10:00Z', 'Shots Fired', 1, 2, '1 to 99 Main St'],
+    calls = (h, name = 'a') =>
+      copied({ updated: 0, parts: { a: new Date(Date.now() - h * 36e5).toISOString() }, data: [row, ['b', '2']] }, name),
+    [first] = calls(1);
+  check(
+    'copied calls: only those of one publisher, and the first block keeps its name',
+    calls(1).length === 1 && block(first.where).where === '1 to 99 Main St' && first.when === Date.UTC(2026, 11, 30, 10),
+    first,
+  );
+  let old = '';
+  try {
+    calls(9);
+  } catch (e) {
+    old = e.message;
+  }
+  check('a copy that nobody has renewed is a fault, and not a quiet day', /not been renewed/.test(old), old);
   const s = SOURCES.find(s => s.id === 'us-warnings'),
     alert = (event, areaDesc, SAME) => ({
       properties: {

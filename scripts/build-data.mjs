@@ -36,6 +36,7 @@ import {
   tag,
   unzipFirst,
 } from './helpers.mjs';
+import { CALLS, callRows } from './calls.mjs';
 import { ROADS, VIEWS, roadCameras, viewCameras } from './cameras.mjs';
 import { KINDS, eventRows } from './events.mjs';
 import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
@@ -939,6 +940,23 @@ export const jobs = {
             // small private planes that call themselves by their number plate, listed as military by mistake
             !(x[1] && x[1] === x[2] && /^N\d/.test(x[1])),
         );
+    },
+  },
+  calls: {
+    group: 'fast',
+    every: HOUR,
+    source: 'Orlando Police, Rockford Police, Monroe County 911',
+    url: 'https://www1.cityoforlando.net/opd/activecalls/activecadpolice.xml',
+    min: 0, // a quiet hour is a true answer
+    async run({ prev, extra }) {
+      const older = name => (prev?.data || []).filter(x => x[0] === name && Date.now() - Date.parse(x[2]) < DAY),
+        parts = await inParts(
+          Object.keys(CALLS).map(name => [name, () => callRows(name, older(name))]),
+          { prev, extra, older, days: 1, empty: true },
+        );
+      extra.note =
+        'Calls of the 24 hours before the copy was made. House numbers are cut to the block, medical calls are left out.';
+      return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
     },
   },
   gdelt: {

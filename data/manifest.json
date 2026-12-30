@@ -328,5 +328,16 @@
   "ok": true,
   "bytes": 79533,
   "v": 2
+ },
+ "calls": {
+  "updated": "2026-12-30T16:32:25.404Z",
+  "source": "Orlando Police, Rockford Police, Monroe County 911",
+  "url": "https://www1.cityoforlando.net/opd/activecalls/activecadpolice.xml",
+  "group": "fast",
+  "every": 1,
+  "count": 72,
+  "ok": true,
+  "note": "Calls of the 24 hours before the copy was made. House numbers are cut to the block, medical calls are left out.",
+  "bytes": 8136
  }
 }

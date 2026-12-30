@@ -149,6 +149,20 @@ r = await p.evaluate(() => {
 check('numbered points are one numbered list', r.ol === 3 && r.ols === 1, r);
 check('points under a point stay under it', r.sub === 2 && r.ul === 2, r);
 check('markup in an answer stays text', r.i === 0 && r.text.includes('<i>'), r.text);
+r = await p.evaluate(() => {
+  const d = window.C.rich('| A | B |\n|---|:-:|\n| 1 | **2** |\n\n3 * 4 * 5 and *so*');
+  return {
+    th: d.querySelectorAll('th').length,
+    td: d.querySelectorAll('td').length,
+    i: [...d.querySelectorAll('i')].map(x => x.textContent),
+    text: d.innerText,
+  };
+});
+check(
+  'a table is a table and slanted words are slanted',
+  r.th === 2 && r.td === 2 && String(r.i) === 'so' && r.text.includes('3 * 4 * 5') && !r.text.includes('|'),
+  r,
+);
 
 /* the note about a missing key */
 r = await p.evaluate(async () => {

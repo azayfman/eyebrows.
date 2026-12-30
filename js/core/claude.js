@@ -171,13 +171,36 @@ export function rich(text) {
       s
         .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1 ($2)')
         .replaceAll('&lt;', '<')
-        .split(/(\*\*[^*]+\*\*)/)
-        .map(p =>
-          p.startsWith('**') && p.endsWith('**') && p.length > 4 ? h('b', p.slice(2, -2)) : p.replace(/`([^`]+)`/g, '$1'),
-        );
+        // **bold** and *italic*; a lone star, as in 3 * 4, stays
+        .split(/(\*\*[^*]+\*\*|\*(?=\S)[^*]*[^*\s]\*)/)
+        .map((p, i) =>
+          i % 2 ? (p.startsWith('**') ? h('b', p.slice(2, -2)) : h('i', p.slice(1, -1))) : p.replace(/`([^`]+)`/g, '$1'),
+        ),
+    cells = l =>
+      l
+        .replace(/^\||\|$/g, '')
+        .split('|')
+        .map(c => c.trim());
+  let grid = null; // the table that is open now
   let open = []; // lists that are open now, from the outside in: { el, in: indent, tag }
   for (const l of String(text).split('\n')) {
     if (!l.trim()) continue; // an empty line between two points does not end a list
+    if (/^\s*\|.*\|\s*$/.test(l)) {
+      const c = cells(l.trim());
+      if (c.every(x => /^:?-+:?$/.test(x))) continue; // the line under the headings
+      if (!grid) {
+        open = [];
+        out.append(h('div', { class: 'scrollx' }, (grid = h('table'))));
+      }
+      grid.append(
+        h(
+          'tr',
+          c.map(x => h(grid.childElementCount ? 'td' : 'th', inline(x))),
+        ),
+      );
+      continue;
+    }
+    grid = null;
     const m = /^(\s*)([-*•]|(\d+)[.)])\s+(.*)$/.exec(l),
       t = l.trim();
     if (!m) {

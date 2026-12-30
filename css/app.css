@@ -1617,7 +1617,7 @@ body[data-area='cameras'] #top .goto {
   max-width: 90%;
 }
 
-@media (max-width: 1560px) {
+@media (max-width: 1780px) {
   .nav a {
     padding: 0 7px;
     font-size: 14.5px;
@@ -1635,7 +1635,7 @@ body[data-area='cameras'] #top .goto {
   }
 }
 /* Too narrow for one line: the four parts stay on the first line, the map's sections move to a second one of their own */
-@media (max-width: 1360px) {
+@media (max-width: 1610px) {
   .logo small {
     display: none;
   }

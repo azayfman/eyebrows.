@@ -13,11 +13,14 @@
 //   cut    true when the source had more than it sent      text   shown in place of a count
 //   moves  true when things move: the selected one is followed by its id      whole  true when a view load holds the whole world
 //   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
+//   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
+//   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
 import { get, snap, manifest, hasRelay } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
 import { get as pref } from '../core/store.js';
 import { maker, countriesIn } from './names.js';
+import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 
 /* A point set: positions in typed arrays, descriptions made only when asked for. */
 export function points(rows, la, lo, describe, meta = {}) {
@@ -886,6 +889,7 @@ export const viewCam = (by, r) => ({
 });
 
 const G = (id, name, layers) => ({ id, name, layers });
+const crime = () => import('../crime/layer.js'); // only fetched when somebody opens that section
 export const GROUPS = [
   G('cams', 'Type of camera', [
     {
@@ -2195,6 +2199,30 @@ export const GROUPS = [
       },
     },
   ]),
+  G('crime', 'Crimes and incidents', [
+    {
+      id: 'crime',
+      name: 'Reported crimes',
+      color: '#f0413e',
+      note: 'Around the place you look for on the board. Reports at one and the same point are drawn side by side',
+      key: CRIMES.map(([, name, color]) => [color, name]),
+      load: async () => (await crime()).load('crime'),
+    },
+    {
+      id: 'crimelive',
+      name: 'Live calls',
+      color: LIVE,
+      note: 'What fire services and police are called to right now, drawn as rings',
+      load: async () => (await crime()).load('live'),
+    },
+    {
+      id: 'crimeareas',
+      name: 'Places with open data',
+      color: '#9fd8ff',
+      note: 'Where officials publish reports that this page can read. No dot means no data, not no crime',
+      load: async () => (await crime()).areas(),
+    },
+  ]),
 ];
 export const LAYERS = Object.fromEntries(GROUPS.flatMap(g => g.layers.map(l => [l.id, Object.assign(l, { group: g.id })])));
 
@@ -2350,10 +2378,12 @@ export const NOTYET = [
   ['Police Flock numbers', 'Each police force has its own page, with no combined file to read.'],
   ['Conflict records (ACLED)', 'Needs a registered account.'],
 ];
-/* Which groups a view shows and what is on when it is first opened. */
+/* Which groups a view shows and what is on when it is first opened. sheet: what a phone opens with, where the map alone says little. */
 export const MODULES = {
-  world: { name: 'World', groups: GROUPS.map(g => g.id), on: ['quakes', 'gdacs', 'volc'] },
+  // crimes are only ever shown around a place somebody looks for, which takes the board of their own section
+  world: { name: 'World', groups: GROUPS.map(g => g.id).filter(g => g !== 'crime'), on: ['quakes', 'gdacs', 'volc'] },
   surveillance: { name: 'Surveillance', groups: ['cams', 'cell', 'flock', 'police'], on: ['alpr', 'cams'] },
+  crime: { name: 'Crime', groups: ['crime'], on: ['crimeareas', 'crime', 'crimelive'], sheet: 'board' },
   internet: { name: 'Internet', groups: ['net', 'attack'], on: ['cables', 'outages', 'dcs'] },
   earth: { name: 'Earth', groups: ['sat', 'space', 'hazard'], on: ['sats', 'quakes', 'volc'] },
   economy: { name: 'Economy', groups: ['trade', 'traffic'], on: ['choke', 'ports'], measure: 'NY.GDP.PCAP.CD' },

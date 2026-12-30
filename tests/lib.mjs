@@ -69,11 +69,8 @@ export async function browser() {
   const pw = createRequire(import.meta.url)('playwright');
   const name = process.env.BROWSER || 'chromium';
   if (name !== 'firefox') return pw[name].launch();
-  // a machine without a graphics card: Firefox draws maps only when told to, and only on a screen, which xvfb-run provides
-  return pw.firefox.launch({
-    headless: !process.env.DISPLAY,
-    firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false },
-  });
+  // a machine without a graphics card: Firefox draws maps only when told that the processor may do it
+  return pw.firefox.launch({ firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false } });
 }
 /**
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }

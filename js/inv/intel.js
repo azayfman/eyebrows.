@@ -6,7 +6,6 @@ import {
   table,
   link,
   num,
-  big,
   day,
   when,
   ago,
@@ -17,15 +16,30 @@ import {
   regionName,
   tabs,
   facts,
-  copy,
+  csv,
 } from '../core/dom.js';
 import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
-import { M, KINDS, kindName, clean } from './model.js';
-import { byId, posts, newsAbout, outs, SITES } from './lookups.js';
+import { kindName, clean } from './model.js';
+import { byId, posts, newsAbout, outs } from './lookups.js';
 import { put2graph } from './desk.js';
-const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name only', 'warn'] };
+import { aboutNumber } from './ships.js';
+const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] },
+  sure = i => SURE[i.c || 2];
+/** A file name from what was searched, in any script. */
+const fileName = (text, end) =>
+  (text
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80) || 'results') + end;
+/** How old a copy is, and how old the data in it, with what the source is known to lack. */
+const copyOf = s => `Copy from ${ago(s.updated)}${s.asOf ? `, with data from ${day(s.asOf)}` : ''}.${s.note ? ' ' + s.note : ''}`;
+/** "A did not answer, so it was not searched." for a list of { site }. */
+const silent = l => {
+  const names = [...new Set(l.map(f => f.site))];
+  return `No answer from ${names.join(', ')}, so ${names.length > 1 ? 'they were' : 'it was'} not searched.`;
+};
 /* Each search: [kind, title, placeholder, lookups] */
 const T = {
   identity: [
@@ -65,19 +79,19 @@ const T = {
       ['org', 'Company named by a gang?', 'Company name', ['ransom']],
       ['hash', 'File hash', 'MD5, SHA-1 or SHA-256', []],
     ],
-    threatLists,
+    ['Current lists', threatLists],
   ],
   marint: [
     'Marint',
-    'Ships, ports and straits. Live ship positions need a paid or registered feed, so those open on the tracking sites.',
+    'Ships, ports and straits. The Map shows live ships near Finland. Elsewhere live positions need a paid or registered feed, so those open on the tracking sites.',
     [['vessel', 'Ship name, IMO or MMSI number', 'IMO 9074729', ['lists', 'wiki', 'news']]],
-    marine,
+    ['Ships, straits and ports', marine],
   ],
   airint: [
     'Airint',
     'Aircraft registers, military flights and owners.',
-    [['aircraft', 'Registration or transponder code', 'N628TS', ['plane', 'lists']]],
-    air,
+    [['aircraft', 'Registration or transponder code', 'D-AIMA', ['plane', 'lists']]],
+    ['Military aircraft', air],
   ],
 };
 export function intelTab(id) {
@@ -107,7 +121,8 @@ export function intelTab(id) {
           onsubmit: e => {
             e.preventDefault();
             const v = clean(cur[0], i.value);
-            if (!v) return;
+            if (!v) return toast(`Type something first, for example: ${cur[2]}`);
+            if (cur[3].length && !ck.some(c => c[1].checked)) return toast('Tick at least one source.');
             if (!cur[3].length) return res.outOnly(cur[0], v);
             res.run(
               cur[0],
@@ -124,11 +139,10 @@ export function intelTab(id) {
     );
   }
   form();
-  const ex = extra && panel(extra === threatLists ? 'Today’s lists' : 'Now', h('div'), { hide: false });
+  const ex = extra && panel(extra[0], h('div'), { hide: false });
   if (extra) {
     ex.classList.add('fill');
-    set(ex.body, spinner());
-    extra(ex.body, res).catch(e => set(ex.body, h('p', { class: 'err' }, e.message)));
+    extra[1](ex.body);
   }
   return h(
     'div',
@@ -172,41 +186,30 @@ function results(title) {
           { class: 'row', style: { marginBottom: '8px' } },
           h('b', { class: 'grow' }, `${root.label} `, h('span', { class: 'tag' }, kindName(root.kind))),
           rows.length > 0 && btn('Add all to graph', () => add(rows.filter(r => !r.on)), 'sm hot'),
-          btn(
-            'Export',
-            () =>
-              download(
-                `${root.label.replace(/\W+/g, '-')}.csv`,
-                '\ufeff' +
-                  [
+          rows.length > 0 &&
+            btn(
+              'Export',
+              () =>
+                download(
+                  fileName(root.label, '.csv'),
+                  csv([
                     ['Kind', 'Result', 'Link', 'How sure', 'Source', 'Details', 'Address'],
                     ...rows.map(r => [
                       kindName(r.i.kind),
                       r.i.label,
                       r.i.rel,
-                      SURE[r.i.c || 2][0],
+                      sure(r.i)[0],
                       r.src,
                       Object.entries(r.i.facts || {})
                         .map(x => x.join(': '))
                         .join('; '),
-                      r.i.url || '',
+                      r.i.url,
                     ]),
-                  ]
-                    .map(l =>
-                      l
-                        .map(
-                          c =>
-                            `"${String(c)
-                              .replace(/^([=+@-])/, "'$1")
-                              .replace(/"/g, '""')}"`,
-                        )
-                        .join(','),
-                    )
-                    .join('\r\n'),
-                'text/csv',
-              ),
-            'sm',
-          ),
+                  ]),
+                  'text/csv',
+                ),
+              'sm',
+            ),
         ),
       root &&
         Object.values(root.facts).some(Boolean) &&
@@ -238,7 +241,7 @@ function results(title) {
             },
             { t: 'Kind', f: r => kindName(r.i.kind) },
             { t: 'Link', f: r => r.i.rel },
-            { t: 'How sure', f: r => h('span', { class: 'tag ' + SURE[r.i.c || 2][1] }, SURE[r.i.c || 2][0]) },
+            { t: 'How sure', f: r => h('span', { class: 'tag ' + sure(r.i)[1] }, sure(r.i)[0]) },
             { t: 'Source', f: r => (r.i.url ? link(r.src, r.i.url) : r.src) },
             { t: '', f: r => (r.on ? h('span', { class: 'fine' }, 'On the graph') : btn('Add', () => add([r]), 'sm')) },
           ],
@@ -251,57 +254,80 @@ function results(title) {
           h('span', { class: 'fine' }, 'On other sites:'),
           outs(root).map(([t, u]) => link(t, u)),
         ),
-      root && !busy && !rows.length && !Object.values(root.facts).some(Boolean) && h('p', { class: 'note' }, 'Nothing found.'),
+      root &&
+        !busy &&
+        asked > 0 &&
+        !rows.length &&
+        !Object.values(root.facts).some(Boolean) &&
+        h(
+          'p',
+          { class: 'note' },
+          unanswered >= asked
+            ? 'No source answered, so nothing was checked. Try again later.'
+            : unanswered + halved >= asked
+              ? 'Nothing found, but no source answered in full. Try again later.'
+              : unanswered + halved
+                ? 'Nothing found in the sources that answered.'
+                : 'Nothing found.',
+        ),
     );
   };
   let notes = [],
     busy = 0,
-    token;
+    asked = 0, // sources asked
+    unanswered = 0, // those of them that failed as a whole
+    halved = 0, // and those that gave nothing while some of their sites were silent
+    stop = null; // ends the search before, so that its answers cannot land here
   return {
     el,
     outOnly(kind, label) {
+      stop?.abort();
+      busy = asked = 0;
       root = { kind, label, facts: {} };
       rows = [];
       notes = [['No free source answers this inside a web page. These sites do:']];
       draw();
     },
     async run(kind, label, ids) {
-      const me = (token = {});
+      stop?.abort();
+      const me = (stop = new AbortController()),
+        mine = () => stop === me;
       root = { kind, label, facts: {} };
       rows = [];
       notes = [];
-      busy = ids.length;
+      busy = asked = ids.length;
+      unanswered = halved = 0;
       draw();
       await Promise.all(
         ids.map(async id => {
           const L = byId(id);
           try {
-            const r = await L.run(root);
-            if (me !== token) return;
+            const r = await L.run(root, { signal: me.signal });
+            if (!mine()) return;
             for (const [k, v] of Object.entries(r.facts || {})) if (v != null && v !== '') root.facts[k] = v;
             if (r.at) [root.lat, root.lon] = r.at;
             for (const i of r.items || []) {
               i.label = clean(i.kind, i.label);
-              rows.push({ i, src: L.src });
-              for (const [k, l, rel, c] of i.extra || []) rows.push({ i: { kind: k, label: l, rel, c: c || 1 }, src: L.src });
+              rows.push({ i, src: i.by || L.src });
+              for (const [k, l, rel, c] of i.extra || [])
+                rows.push({ i: { kind: k, label: l, rel, c: c || 1 }, src: i.by || L.src });
             }
             if (r.note) notes.push([`${L.name}: ${r.note}`]);
+            if (r.failed?.length) {
+              notes.push([`${L.name}: ${silent(r.failed)}`, 1]);
+              if (!r.items?.length) halved++;
+            }
           } catch (e) {
-            if (me === token) notes.push([`${L.name}: ${e.message}`, 1]);
+            if (!mine()) return;
+            unanswered++;
+            notes.push([`${L.name}: ${e.message}`, 1]);
           }
-          if (me === token) {
+          if (mine()) {
             busy--;
             draw();
           }
         }),
       );
-    },
-    direct(kind, label, item, src) {
-      root = { kind, label, facts: item.facts || {} };
-      rows = [{ i: item, src }];
-      notes = [];
-      busy = 0;
-      draw();
     },
   };
 }
@@ -312,20 +338,30 @@ const toG = (kind, label, o) => {
   G.pick([n.id]);
   toast('Added to the graph');
 };
-async function threatLists(b, res) {
-  const [rw, c2, kev, br] = await Promise.allSettled([
-      snap('ransomware'),
-      snap('c2'),
-      get('https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json', {
-        src: 'CISA known exploited list',
-        ttl: 36e5,
-      }),
-      get('https://haveibeenpwned.com/api/v3/breaches', { src: 'Have I Been Pwned', ttl: 36e5 }),
-    ]),
-    out = h('div'),
-    V = {
-      rw: () => [
-        h('p', { class: 'fine' }, `Claims by the gangs themselves, copy from ${ago(rw.value.updated)}.`),
+/** Tabs whose content is loaded when it is looked at, with a failed one offering another try. views: key -> async () => content. */
+function lists(b, names, views, note) {
+  const out = h('div');
+  let turn;
+  const show = async k => {
+    const me = (turn = {});
+    set(out, spinner());
+    let v;
+    try {
+      v = await views[k]();
+    } catch (e) {
+      v = [h('p', { class: 'err' }, e.message), btn('Try again', () => show(k), 'sm')];
+    }
+    if (turn === me) set(out, v);
+  };
+  set(b, tabs(names, names[0][0], show), note && h('p', { class: 'fine', style: { margin: '6px 0' } }, note), out);
+  show(names[0][0]);
+}
+function threatLists(b) {
+  const V = {
+    rw: async () => {
+      const s = await snap('ransomware');
+      return [
+        h('p', { class: 'fine' }, `Claims by the gangs themselves. ${copyOf({ ...s, note: '' })}`),
         h(
           'div',
           { class: 'cols2' },
@@ -333,7 +369,7 @@ async function threatLists(b, res) {
             'div',
             h('h3', 'Most active gangs'),
             bars(
-              countBy(rw.value.data, r => r[1]),
+              countBy(s.data, r => r[1]),
               { max: 8 },
             ),
           ),
@@ -341,7 +377,7 @@ async function threatLists(b, res) {
             'div',
             h('h3', 'Countries'),
             bars(
-              countBy(rw.value.data, r => regionName(r[2])),
+              countBy(s.data, r => regionName(r[2])),
               { max: 8 },
             ),
           ),
@@ -354,7 +390,7 @@ async function threatLists(b, res) {
             { t: 'Country', f: r => regionName(r[2]) },
             { t: 'Sector', f: r => r[3] },
           ],
-          rw.value.data,
+          s.data,
           {
             onpick: r => {
               G.step();
@@ -365,8 +401,12 @@ async function threatLists(b, res) {
             },
           },
         ),
-      ],
-      c2: () =>
+      ];
+    },
+    c2: async () => {
+      const s = await snap('c2');
+      return [
+        h('p', { class: 'fine' }, copyOf(s)),
         table(
           [
             { t: 'Address', f: r => r[0] },
@@ -376,164 +416,83 @@ async function threatLists(b, res) {
             { t: 'State', f: r => r[2] },
             { t: 'Last seen', f: r => day(r[7]) },
           ],
-          c2.value.data,
+          s.data,
           { onpick: r => toG('ip', r[0], { facts: { Malware: r[5] }, by: 'Feodo Tracker' }) },
         ),
-      kev: () =>
-        table(
-          [
-            { t: 'Listed', f: x => day(x.dateAdded) },
-            { t: 'Weakness', f: x => h('div', h('b', x.cveID), ' ', x.vulnerabilityName) },
-            { t: 'Maker', f: x => x.vendorProject },
-            { t: 'Ransomware', f: x => (x.knownRansomwareCampaignUse === 'Known' ? h('span', { class: 'tag bad' }, 'Yes') : '') },
-          ],
-          [...kev.value.vulnerabilities].sort((a, b) => b.dateAdded.localeCompare(a.dateAdded)),
-          {
-            max: 60,
-            onpick: x =>
-              toG('cve', x.cveID, { facts: { Title: x.vulnerabilityName, 'What to do': x.requiredAction }, by: 'CISA' }),
-          },
-        ),
-      br: () =>
-        table(
-          [
-            { t: 'Added', f: x => day(x.AddedDate) },
-            { t: 'Site', f: x => x.Title },
-            { t: 'Accounts', n: 1, f: x => num(x.PwnCount) },
-            { t: 'What leaked', f: x => x.DataClasses.join(', ') },
-          ],
-          [...br.value].sort((a, b) => b.AddedDate.localeCompare(a.AddedDate)),
-          {
-            max: 60,
-            onpick: x =>
-              toG('event', x.Title + ' breach', {
-                facts: { Date: day(x.BreachDate), Accounts: num(x.PwnCount) },
-                url: 'https://haveibeenpwned.com/Breach/' + x.Name,
-                by: 'Have I Been Pwned',
-              }),
-          },
-        ),
+      ];
     },
-    R = { rw, c2, kev, br },
-    show = k => {
-      if (R[k].reason) set(out, h('p', { class: 'err' }, R[k].reason.message));
-      else set(out, V[k]());
-    };
-  set(
+    kev: async () => {
+      const s = await get('https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json', {
+        src: 'CISA known exploited list',
+        ttl: 36e5,
+      });
+      return table(
+        [
+          { t: 'Listed', f: x => day(x.dateAdded) },
+          { t: 'Weakness', f: x => h('div', h('b', x.cveID), ' ', x.vulnerabilityName) },
+          { t: 'Maker', f: x => x.vendorProject },
+          { t: 'Ransomware', f: x => (x.knownRansomwareCampaignUse === 'Known' ? h('span', { class: 'tag bad' }, 'Yes') : '') },
+        ],
+        [...s.vulnerabilities].sort((a, b) => b.dateAdded.localeCompare(a.dateAdded)),
+        {
+          max: 60,
+          onpick: x => toG('cve', x.cveID, { facts: { Title: x.vulnerabilityName, 'What to do': x.requiredAction }, by: 'CISA' }),
+        },
+      );
+    },
+    br: async () => {
+      const s = await get('https://haveibeenpwned.com/api/v3/breaches', { src: 'Have I Been Pwned', ttl: 36e5 });
+      return table(
+        [
+          { t: 'Added', f: x => day(x.AddedDate) },
+          { t: 'Site', f: x => x.Title },
+          { t: 'Accounts', n: 1, f: x => num(x.PwnCount) },
+          { t: 'What leaked', f: x => x.DataClasses.join(', ') },
+        ],
+        [...s].sort((a, b) => b.AddedDate.localeCompare(a.AddedDate)),
+        {
+          max: 60,
+          onpick: x =>
+            toG('event', x.Title + ' breach', {
+              facts: { Date: day(x.BreachDate), Accounts: num(x.PwnCount) },
+              url: 'https://haveibeenpwned.com/Breach/' + x.Name,
+              by: 'Have I Been Pwned',
+            }),
+        },
+      );
+    },
+  };
+  lists(
     b,
-    tabs(
-      [
-        ['rw', 'Ransomware claims'],
-        ['kev', 'Attacked weaknesses'],
-        ['br', 'Newest breaches'],
-        ['c2', 'Botnet servers'],
-      ],
-      'rw',
-      show,
-    ),
-    h('p', { class: 'fine', style: { margin: '6px 0' } }, 'Click a row to put it on the graph.'),
-    out,
+    [
+      ['rw', 'Ransomware claims'],
+      ['kev', 'Attacked weaknesses'],
+      ['br', 'Newest breaches'],
+      ['c2', 'Botnet servers'],
+    ],
+    V,
+    'Press a row to put it on the graph.',
   );
-  show('rw');
 }
-const MID = {
-  201: 'Albania',
-  205: 'Belgium',
-  209: 'Cyprus',
-  211: 'Germany',
-  212: 'Cyprus',
-  215: 'Malta',
-  219: 'Denmark',
-  224: 'Spain',
-  226: 'France',
-  229: 'Malta',
-  230: 'Finland',
-  232: 'United Kingdom',
-  235: 'United Kingdom',
-  237: 'Greece',
-  240: 'Greece',
-  241: 'Greece',
-  244: 'Netherlands',
-  247: 'Italy',
-  248: 'Malta',
-  249: 'Malta',
-  255: 'Portugal (Madeira)',
-  256: 'Malta',
-  257: 'Norway',
-  265: 'Sweden',
-  271: 'Türkiye',
-  272: 'Ukraine',
-  273: 'Russia',
-  303: 'United States',
-  304: 'Antigua and Barbuda',
-  305: 'Antigua and Barbuda',
-  308: 'Bahamas',
-  309: 'Bahamas',
-  311: 'Bahamas',
-  316: 'Canada',
-  319: 'Cayman Islands',
-  338: 'United States',
-  345: 'Mexico',
-  351: 'Panama',
-  352: 'Panama',
-  353: 'Panama',
-  354: 'Panama',
-  355: 'Panama',
-  356: 'Panama',
-  357: 'Panama',
-  366: 'United States',
-  367: 'United States',
-  368: 'United States',
-  369: 'United States',
-  370: 'Panama',
-  371: 'Panama',
-  372: 'Panama',
-  373: 'Panama',
-  374: 'Panama',
-  403: 'Saudi Arabia',
-  412: 'China',
-  413: 'China',
-  414: 'China',
-  416: 'Taiwan',
-  419: 'India',
-  422: 'Iran',
-  431: 'Japan',
-  432: 'Japan',
-  440: 'South Korea',
-  441: 'South Korea',
-  445: 'North Korea',
-  470: 'United Arab Emirates',
-  477: 'Hong Kong',
-  503: 'Australia',
-  525: 'Indonesia',
-  533: 'Malaysia',
-  538: 'Marshall Islands',
-  548: 'Philippines',
-  563: 'Singapore',
-  564: 'Singapore',
-  565: 'Singapore',
-  566: 'Singapore',
-  574: 'Vietnam',
-  577: 'Vanuatu',
-  613: 'Cameroon',
-  620: 'Comoros',
-  626: 'Gabon',
-  636: 'Liberia',
-  637: 'Liberia',
-  667: 'Sierra Leone',
-  671: 'Togo',
-  677: 'Tanzania',
-};
-async function marine(b, res) {
-  const out = h('div'),
-    chk = h('input', { placeholder: 'IMO or MMSI number', 'aria-label': 'IMO or MMSI number', style: { maxWidth: '230px' } }),
-    co = h('p', { class: 'note' }),
+/** Programmes of the US list come as "IRAN] [NPWMD] [IFSR". */
+const programmes = t =>
+  String(t || '')
+    .replace(/\]\s*\[/g, ', ')
+    .replace(/[[\]]/g, '');
+function marine(b) {
+  const chk = h('input', { placeholder: 'IMO or MMSI number', 'aria-label': 'IMO or MMSI number', style: { maxWidth: '230px' } }),
+    co = h('p', { class: 'note', role: 'status' }),
+    body = h('div'),
     V = {
       lists: async () => {
         const s = await snap('sanctions'),
           v = s.data.filter(r => /vessel|ship/i.test(r[2]));
         return [
-          h('p', { class: 'fine' }, `${num(v.length)} ships on the US and UN lists, copy from ${day(s.updated)}. Click to add.`),
+          h(
+            'p',
+            { class: 'fine' },
+            `${num(v.length)} ships on the US and UN lists. ${copyOf(s)} Press a row to put it on the graph.`,
+          ),
           filter(
             v,
             r => [r[1], r[3], ...(r[4] || []), ...(r[6] || [])].join(' '),
@@ -542,7 +501,7 @@ async function marine(b, res) {
                 [
                   { t: 'Ship', f: r => r[1] },
                   { t: 'IMO number', f: r => (r[6] || []).find(x => x.startsWith('IMO '))?.slice(4) },
-                  { t: 'Programme', f: r => r[3] },
+                  { t: 'Programme', f: r => programmes(r[3]) },
                   { t: 'Also known as', f: r => (r[4] || []).slice(0, 3).join('; ') },
                 ],
                 l,
@@ -552,7 +511,7 @@ async function marine(b, res) {
                     toG('vessel', r[1], {
                       facts: {
                         List: r[0],
-                        Programme: r[3],
+                        Programme: programmes(r[3]),
                         'Also known as': (r[4] || []).join('; '),
                         ...Object.fromEntries(
                           (r[6] || []).map(x => /^(IMO|MMSI|Call sign) (.+)$/.exec(x)?.slice(1)).filter(Boolean),
@@ -569,6 +528,7 @@ async function marine(b, res) {
         const s = await snap('chokepoints'),
           out2 = h('div'),
           l = Object.entries(s.data)
+            .filter(([, d]) => d.length)
             .map(([n, d]) => [n, d.slice(0, 7).reduce((a, x) => a + x[1], 0) / Math.min(7, d.length), null, d])
             .sort((a, c) => c[1] - a[1]),
           pick = r =>
@@ -600,58 +560,52 @@ async function marine(b, res) {
         return h(
           'div',
           { class: 'cols2' },
-          h('div', h('h3', 'Ships a day, last week'), bars(l, { fmt: v => v.toFixed(0), onpick: pick, max: 28 })),
+          h(
+            'div',
+            h('h3', 'Ships a day, average of the last 7 days in the data'),
+            h('p', { class: 'fine' }, copyOf(s)),
+            bars(l, { fmt: v => v.toFixed(0), onpick: pick, max: 28 }),
+          ),
           out2,
         );
       },
       ports: async () => {
-        const s = await snap('ports');
-        return filter(
-          s.data,
-          r => r[0],
-          l =>
-            table(
-              [
-                { t: 'Port', f: r => r[0] },
-                { t: 'Position', f: r => `${r[1]}, ${r[2]}` },
-              ],
-              l,
-              { max: 80, onpick: r => toG('place', 'Port of ' + r[0], { lat: r[1], lon: r[2], by: 'Natural Earth' }) },
-            ),
-        );
+        const s = await snap('ports'),
+          // the first two letters of a port's international code are its country
+          land = r => regionName(String(r[6] || '').slice(0, 2));
+        return [
+          h('p', { class: 'fine' }, `${plural(s.data.length, 'port')}. ${copyOf(s)} Press a row to put it on the graph.`),
+          filter(
+            s.data,
+            r => `${r[0]} ${land(r)}`,
+            l =>
+              table(
+                [
+                  { t: 'Port', f: r => r[0] },
+                  { t: 'Country', f: land },
+                  { t: 'Position', f: r => `${r[1]}, ${r[2]}` },
+                ],
+                l,
+                {
+                  max: 80,
+                  onpick: r => toG('place', 'Port of ' + r[0], { lat: r[1], lon: r[2], by: s.source || 'List of ports' }),
+                },
+              ),
+          ),
+        ];
       },
     };
-  chk.oninput = () => {
-    const d = chk.value.replace(/\D/g, '');
-    co.textContent = !d
-      ? ''
-      : d.length === 7
-        ? [...d.slice(0, 6)].reduce((s, x, i) => s + x * (7 - i), 0) % 10 === +d[6]
-          ? 'A valid IMO number (the check digit fits).'
-          : 'Not a valid IMO number: the check digit does not fit.'
-        : d.length === 9
-          ? `MMSI from ${MID[d.slice(0, 3)] || 'a country code not in the built-in list'}.`
-          : 'IMO numbers have 7 digits, MMSI numbers have 9.';
-  };
-  const show = async k => {
-    set(out, spinner());
-    set(out, await V[k]().catch(e => h('p', { class: 'err' }, e.message)));
-  };
-  set(
-    b,
-    h('div', { class: 'row' }, h('b', 'Check a number'), chk, co),
-    tabs(
-      [
-        ['lists', 'Sanctioned ships'],
-        ['straits', 'Straits and canals'],
-        ['ports', 'Ports'],
-      ],
-      'lists',
-      show,
-    ),
-    out,
+  chk.oninput = () => (co.textContent = aboutNumber(chk.value));
+  lists(
+    body,
+    [
+      ['lists', 'Sanctioned ships'],
+      ['straits', 'Straits and canals'],
+      ['ports', 'Ports'],
+    ],
+    V,
   );
-  show('lists');
+  set(b, h('div', { class: 'row' }, h('b', 'Check a number'), chk, co), body);
 }
 function filter(rows, text, render) {
   const q = h('input', {
@@ -662,22 +616,33 @@ function filter(rows, text, render) {
     }),
     out = h('div'),
     go = () => {
-      const s = q.value.toLowerCase();
-      set(out, render(s ? rows.filter(r => text(r).toLowerCase().includes(s)) : rows));
+      const s = q.value.trim().toLowerCase();
+      const l = s ? rows.filter(r => text(r).toLowerCase().includes(s)) : rows;
+      set(out, l.length ? render(l) : h('p', { class: 'note' }, rows.length ? 'No row has these words.' : 'The list is empty.'));
     };
   q.oninput = go;
   go();
   return h('div', q, out);
 }
-async function air(b) {
+function air(b) {
   const show = async () => {
     set(b, spinner());
-    const live = hasRelay()
-        ? await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol (live aircraft)', ttl: 15000 })
-            .then(r => r.ac.map(a => [a.hex, (a.flight || '').trim(), a.r, a.t, a.lat, a.lon, a.alt_baro, a.gs, a.track]))
-            .catch(() => null)
-        : null,
-      s = live ? { data: live, updated: Date.now() } : await snap('milair');
+    let s,
+      missed = false; // a live list was asked for and did not come
+    try {
+      if (hasRelay())
+        s = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol (live aircraft)', ttl: 15000 })
+          .then(r => ({
+            live: true,
+            data: r.ac.map(a => [a.hex, (a.flight || '').trim(), a.r, a.t, a.lat, a.lon, a.alt_baro, a.gs, a.track]),
+          }))
+          .catch(() => {
+            missed = true;
+          });
+      s ||= await snap('milair');
+    } catch (e) {
+      return set(b, h('p', { class: 'err' }, e.message), btn('Try again', show, 'sm'));
+    }
     set(
       b,
       h(
@@ -686,9 +651,9 @@ async function air(b) {
         h(
           'span',
           { class: 'note grow' },
-          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on, ${live ? 'live' : 'copy from ' + ago(s.updated)}.`,
+          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on. ${missed ? 'The live list did not answer. ' : ''}${s.live ? 'Live.' : copyOf(s)}`,
         ),
-        live && btn('Refresh', show, 'sm'),
+        (s.live || missed) && btn('Refresh', show, 'sm'),
       ),
       h(
         'div',
@@ -713,7 +678,11 @@ async function air(b) {
                   { t: 'Call sign', f: r => r[1] },
                   { t: 'Registration', f: r => r[2] },
                   { t: 'Type', f: r => r[3] },
-                  { t: 'Height', n: 1, f: r => (typeof r[6] === 'number' ? num(r[6]) + ' ft' : r[6]) },
+                  {
+                    t: 'Height',
+                    n: 1,
+                    f: r => (typeof r[6] === 'number' ? num(r[6]) + ' ft' : r[6] === 'ground' ? 'On the ground' : r[6]),
+                  },
                   { t: 'Speed', n: 1, f: r => (r[7] ? Math.round(r[7]) + ' kn' : '') },
                 ],
                 l,
@@ -732,25 +701,41 @@ async function air(b) {
       ),
     );
   };
-  await show();
+  show();
 }
 /* posts and news */
 function stream(title, intro, ph, load, cols, kind) {
   const i = h('input', { placeholder: ph, 'aria-label': ph }),
     side = h('div'),
     out = h('div', h('p', { class: 'note' }, 'Results land here first. You choose what goes on the graph.'));
-  let rows = [];
+  let turn = null; // the search on screen; the answer to an earlier one is dropped
   const run = async q => {
     q = (q || i.value).trim();
-    if (!q) return;
+    if (!q) {
+      toast('Type a word first.');
+      return i.focus();
+    }
     i.value = q;
+    turn?.abort();
+    const me = (turn = new AbortController());
     set(out, spinner());
     set(side);
+    let rows;
     try {
-      rows = await load(q);
+      rows = await load(q, { signal: me.signal });
     } catch (e) {
-      return set(out, h('p', { class: 'err' }, e.message));
+      if (turn === me)
+        set(
+          out,
+          h('p', { class: 'err' }, e.message),
+          btn('Try again', () => run(q), 'sm'),
+        );
+      return;
     }
+    if (turn !== me) return;
+    const gaps = rows.failed?.length > 0 && h('p', { class: 'err' }, silent(rows.failed)),
+      // a name of two words or more rarely fits by chance, one word often does
+      c = /\s/.test(q) ? 2 : 1;
     const add = l => {
       G.step();
       const n = G.add('topic', q, { by: title });
@@ -763,7 +748,7 @@ function stream(title, intro, ph, load, cols, kind) {
             by: r.site || r.src,
             facts: { Title: (r.text || r.t || '').slice(0, 200), Author: r.who, Paper: r.src, Date: when(r.at) },
           },
-          { node: n, rel: kind },
+          { node: n, rel: kind, c, maybe: c < 2 },
         );
       G.changed();
       toast(`${plural(l.length, 'item')} added to the graph`);
@@ -784,7 +769,7 @@ function stream(title, intro, ph, load, cols, kind) {
         { max: 9 },
       ),
       rows.some(r => r.who) && [
-        h('h3', 'Most active accounts'),
+        h('h3', 'Accounts with the most results'),
         bars(
           countBy(rows, r => r.who),
           { max: 6 },
@@ -793,18 +778,38 @@ function stream(title, intro, ph, load, cols, kind) {
     );
     set(
       out,
+      gaps,
       rows.length
         ? [
-            pts.length > 2 && lineChart({ series: [{ name: 'Results a day', color: 'var(--c1)', points: pts }], height: 105 }),
+            rows.updated && h('p', { class: 'fine' }, `The collected headlines are a copy from ${ago(rows.updated)}.`),
+            pts.length > 2 && lineChart({ series: [{ name: 'Results by day', color: 'var(--c1)', points: pts }], height: 105 }),
             h(
               'div',
               { class: 'row', style: { margin: '6px 0' } },
               btn('Add the newest 15 to the graph', () => add(rows.slice(0, 15)), 'sm hot'),
-              btn('Export', () => download(q.replace(/\W+/g, '-') + '.json', JSON.stringify(rows, null, 1)), 'sm'),
+              btn(
+                'Export',
+                () =>
+                  download(
+                    fileName(q, '.csv'),
+                    csv([
+                      ['Date', 'Site', 'Author', 'Text', 'Address'],
+                      ...rows.map(r => [
+                        isNaN(new Date(r.at)) ? '' : new Date(r.at).toISOString(),
+                        r.site || r.src,
+                        r.who,
+                        [r.t, r.text].filter(Boolean).join('. '),
+                        r.url,
+                      ]),
+                    ]),
+                    'text/csv',
+                  ),
+                'sm',
+              ),
             ),
             table([...cols, { t: '', f: r => btn('Add', () => add([r]), 'sm') }], rows, { max: 150 }),
           ]
-        : h('p', { class: 'note' }, 'Nothing found.'),
+        : h('p', { class: 'note' }, gaps ? 'Nothing found in the sources that answered.' : 'Nothing found.'),
     );
   };
   const el = h(
@@ -849,6 +854,7 @@ function stream(title, intro, ph, load, cols, kind) {
   el.run = run;
   el.out = out;
   el.side = side;
+  el.used = () => turn !== null;
   return el;
 }
 const socmint = () =>
@@ -893,6 +899,7 @@ function newsint() {
   );
   snap('news')
     .then(s => {
+      if (el.used()) return; // someone searched before this arrived
       const stop = new Set(
           'after with from that this over have says will been their more than into amid what about were they year years first news they’re could would when where your which while people world against during between being under also before three killed december november october january february latest brief news live christmas new'.split(
             ' ',
@@ -916,7 +923,7 @@ function newsint() {
       );
       set(
         el.out,
-        h('p', { class: 'note' }, `Newest headlines, copy from ${ago(s.updated)}.`),
+        h('p', { class: 'note' }, `Newest headlines. ${copyOf({ ...s, note: '' })}`),
         table(
           [
             { t: 'When', f: x => ago(x.at) },
@@ -927,6 +934,9 @@ function newsint() {
         ),
       );
     })
-    .catch(() => {});
+    .catch(
+      () =>
+        !el.used() && set(el.out, h('p', { class: 'err' }, 'The newest headlines could not be loaded. You can still search.')),
+    );
   return el;
 }

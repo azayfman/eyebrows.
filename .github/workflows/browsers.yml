@@ -44,6 +44,13 @@ jobs:
       - run: npx playwright install --with-deps "$BROWSER"
         env:
           BROWSER: ${{ matrix.engine }}
+      # Firefox ends the sound of a page when there is nothing to play it on, so it gets a loudspeaker that leads nowhere
+      - if: matrix.engine == 'firefox'
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nowhere
+          pactl set-default-sink nowhere
       - env:
           BROWSER: ${{ matrix.engine }}
           ONLY: ${{ inputs.only }}

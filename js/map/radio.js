@@ -135,11 +135,13 @@ export function player(s, name = tidy(s.name)) {
     let lib,
       heard = false,
       over = false;
-    const give = () =>
+    const give = e =>
         over ||
         idle(
           heard
-            ? 'The station has stopped sending. Try again in a moment.'
+            ? e?.type === 'ended'
+              ? 'The station has stopped sending. Try again in a moment.'
+              : 'The sound broke off. Try again, and check that this device can play sound.'
             : 'This station is not answering. It may be off the air, or its owner does not let other sites play it.',
         ),
       late = setTimeout(give, 20e3),

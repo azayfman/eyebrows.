@@ -17,7 +17,8 @@
 //   terms   [what the publisher says about reuse, where]
 //   note    what a reader should know about it
 //   ask(q)  asks for the reports; see ask.js
-import { CANADA, ELSEWHERE } from './world.js';
+import { MORE } from './more.js';
 import { USA } from './usa.js';
+import { CANADA, ELSEWHERE } from './world.js';
 
-export const SOURCES = [...USA, ...CANADA, ...ELSEWHERE];
+export const SOURCES = [...USA, ...CANADA, ...ELSEWHERE, ...MORE];

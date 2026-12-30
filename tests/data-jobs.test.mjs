@@ -610,6 +610,76 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   check('botnet list: dated by its newest entry', c2.extra.asOf === '2026-03-04' && c2.extra.note, c2);
   check('botnet list: suddenly empty is a fault', /empty list/.test(none.error || ''), none);
 
+  {
+    /* police calls: what is over stays for a day, addresses are cut before they are stored */
+    const ago = h => new Date(Date.now() - h * 36e5).toISOString().slice(0, 16),
+      local = h => new Date(Date.now() - h * 36e5).toLocaleString('sv-SE', { timeZone: 'America/Chicago' }),
+      log = (n, what, where, h = 2) => ({
+        event_number: n,
+        incident_type_desc_display: what,
+        full_address: where,
+        dispatch_date_time: local(h),
+      }),
+      old = (id, h) => ['rockford', id, ago(h) + 'Z', 'Shots Fired', 42.25, -89.05, '100 block of Main St'],
+      calls = await run(
+        'calls',
+        [
+          [
+            'illinois-edp',
+            [
+              log('n1', 'Shots Fired', '1234 Main St'),
+              log('n2', 'Welfare Check', '1 Elm St'),
+              log('n3', 'Shots Fired', '9 Lost Rd'),
+              log('n4', 'Shots Fired', '1234 Main St', 30),
+              log('o1', 'Shots Fired', '99 Main St'),
+            ],
+          ],
+          [
+            'geocoding.geo.census.gov',
+            '"n1","1234 Main St, Rockford, IL, ","Match","Exact","1234 MAIN ST","-89.05123,42.27123","1","L"\n"n3","9 Lost Rd, Rockford, IL, ","No_Match"\n',
+          ],
+          [
+            'Shots_Fired_Last7Days',
+            {
+              features: [
+                {
+                  // this number means the clock there
+                  attributes: {
+                    Master_Incident_Number: 'p1',
+                    Problem: 'Shooting (PFE)',
+                    Response_Date: Date.parse(local(40) + 'Z'),
+                  },
+                  geometry: { x: -93.31234, y: 45.01234 },
+                },
+              ],
+            },
+          ],
+          [
+            'monroecounty',
+            `<item><title>SEE/SMELL SMOKE at 740 CLIFFORD AVE ROC: @UNIT</title><pubDate>${new Date(Date.now() - 6e5).toUTCString()}</pubDate><guid>https://a.test/x?M1</guid><geo:lat>+43.1755</geo:lat><geo:long>-77.6034</geo:long></item>`,
+          ],
+        ],
+        {
+          prev: {
+            updated: ago(1) + 'Z',
+            data: [old('o1', 5), old('o2', 25), ['orlando', 'x', ago(3) + 'Z', 'Robbery', 28.5, -81.3, '']],
+          },
+        },
+      );
+    same(
+      'police calls: medical ones, old ones and those without a place are left out, and a list that fails keeps its last rows',
+      calls.data?.map(x => [x[0], x[1], x[4], x[5], x[6]]),
+      [
+        ['monroe', 'M1', 43.175, -77.603, '700 block of Clifford Ave'],
+        ['rockford', 'n1', 42.271, -89.051, '1200 block of Main St'],
+        ['orlando', 'x', 28.5, -81.3, ''],
+        ['rockford', 'o1', 42.25, -89.05, '100 block of Main St'],
+        ['minneapolis', 'p1', 45.012, -93.312, ''],
+      ],
+    );
+    check('police calls: the lists that failed are named', calls.extra.late?.join() === 'nashville,orlando', calls.extra);
+  }
+
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
     air = await run('airports', [
       [
@@ -1022,6 +1092,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['cams', 1, 'rows'],
     ['views', 1, 'rows'],
     ['gdelt', 2, 'rows'],
+    ['calls', 4],
     ['surv', 0, 'rows'],
   ]) {
     const d = (await read(id + '.json')).data;

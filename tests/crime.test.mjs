@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
+import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
 import { covers } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { block, plain, tidy } from '../js/crime/tidy.js';
-import { dated, moment, there } from '../js/crime/time.js';
+import { american, dated, moment, there } from '../js/crime/time.js';
 
 const { check, done } = checks('crime'),
   DAY = 864e5;
@@ -214,6 +215,105 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
             ],
     });
   check('England: 90 days are the three newest months', uk.map(x => x.id).join() === '10,9,8', uk);
+}
+/* What is happening now. */
+{
+  const at = (text, tz) => new Date(american(text, tz)).toISOString();
+  check(
+    'American dates are read, with and without AM and PM',
+    at('12/30/2026 8:42:26 AM', 'America/Chicago') === '2026-12-30T14:42:26.000Z' &&
+      at('12/30/2026 12:05:00 AM', 'America/Chicago') === '2026-12-30T06:05:00.000Z' &&
+      at('12/30/26 17:59', 'America/Los_Angeles') === '2026-12-31T01:59:00.000Z' &&
+      Number.isNaN(american('soon', 'America/Chicago')),
+  );
+  const said = [
+    ['ASLT - PERSON SHOT OR SHOT AT', true],
+    ['SHOTS HEARD - DELAY', true],
+    ['WEAPN - GUN,DEADLY WPN (NO THRTS/ASLT/DIST)', true],
+    ['PROPERTY - FOUND GUN, SHELLCASINGS', true],
+    ['TRU - ASLT - WITH OR W/O WPNS (NO SHOOTINGS)', false],
+    ['ASLT - CRITICAL (NO SHOOTINGS)', false],
+  ].filter(([t, is]) => armed(seattle(t)) !== is || !seattle(t));
+  check('Seattle: gun calls are told from those that say there was no gun', !said.length, said);
+  check(
+    'Portugal: numbers of the civil protection become words, and medical help none',
+    portugal(2101) === 'Fire in a home' && portugal(3199) === 'Fire in the countryside' && !portugal(4331) && !portugal(9999),
+  );
+  check(
+    'fires keep their names, but no numbers of cases and houses',
+    fireName('0966 SIXTH STREET') === 'SIXTH STREET fire' &&
+      fireName('25 MILE') === '“25 MILE” fire' &&
+      fireName('Kona Fire') === 'Kona fire' &&
+      fireName('LAC-475138') === '',
+  );
+  const row = ['a', '1', '2026-12-30T10:00Z', 'Shots Fired', 1, 2, '1 to 99 Main St'],
+    calls = (h, name = 'a') =>
+      copied({ updated: 0, parts: { a: new Date(Date.now() - h * 36e5).toISOString() }, data: [row, ['b', '2']] }, name),
+    [first] = calls(1);
+  check(
+    'copied calls: only those of one publisher, and the first block keeps its name',
+    calls(1).length === 1 && block(first.where).where === '1 to 99 Main St' && first.when === Date.UTC(2026, 11, 30, 10),
+    first,
+  );
+  let old = '';
+  try {
+    calls(9);
+  } catch (e) {
+    old = e.message;
+  }
+  check('a copy that nobody has renewed is a fault, and not a quiet day', /not been renewed/.test(old), old);
+  const s = SOURCES.find(s => s.id === 'us-warnings'),
+    alert = (event, areaDesc, SAME) => ({
+      properties: {
+        event,
+        areaDesc,
+        geocode: { SAME },
+        sent: '2026-12-20T10:00:00-07:00',
+        expires: '2026-12-20T12:00:00-07:00',
+        headline: 'Jane Doe',
+        description: 'Jane Doe',
+      },
+    }),
+    asked = [],
+    rows = await s.ask(
+      question(s, {
+        lat: 43.6,
+        lon: -116.2,
+        km: 60,
+        days: 1,
+        limit: 9,
+        get: async u => (
+          asked.push(u),
+          u.includes('weather.gov')
+            ? {
+                features: [
+                  alert('Law Enforcement Warning', 'Canyon, ID; Ada, ID', ['016027', '016001']),
+                  alert('Local Area Emergency', 'Canyon, ID', ['016027']),
+                ],
+              }
+            : {
+                features: [
+                  { attributes: { GEOID: '16027', INTPTLAT: '+43.62', INTPTLON: '-116.71' } },
+                  { attributes: { GEOID: '16001', INTPTLAT: '+43.45', INTPTLON: '-116.24' } },
+                ],
+              }
+        ),
+      }),
+    );
+  check(
+    'a warning stands once, in the nearest of its counties, without a word of its text',
+    rows.length === 1 &&
+      rows[0].lat === 43.45 &&
+      rows[0].where === 'Canyon, Idaho; Ada, Idaho' &&
+      rows[0].state === 'Over' &&
+      !JSON.stringify(rows).includes('Jane'),
+    rows,
+  );
+  check(
+    'warnings about missing persons are not even asked for',
+    asked.length === 2 && !/Child|Missing|Local|Civil(\+|%20)Emergency/.test(asked[0]),
+    asked,
+  );
 }
 /* How they are asked. */
 {

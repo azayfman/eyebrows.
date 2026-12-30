@@ -3,7 +3,7 @@ import { h, set, btn, fold, num } from '../core/dom.js';
 import { snap } from '../core/net.js';
 import { sun } from '../core/geo.js';
 import { roadCam, viewCam } from '../map/layers.js';
-import { camera, isLive, watchable } from './camera.js';
+import { camera, isChannel, isLive, watchable } from './camera.js';
 
 /** Every camera that shows something: { cams: [{ r, by, area, la, lo, make, video, live, view }], updated, late }. */
 export async function allCameras() {
@@ -24,7 +24,7 @@ export async function allCameras() {
             make,
             view,
             video,
-            live: video && isLive(r[5]),
+            live: video && (isLive(r[5]) || isChannel(r[5])),
           };
         });
   return {

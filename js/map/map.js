@@ -104,6 +104,7 @@ function build() {
   const S = {
     el,
     map,
+    drawn: new Promise(r => map.once('style.load', () => map.once('render', r))), // the globe is there, though perhaps still without its photo
     module: null,
     on: new Set(),
     data: {}, // layer -> what its load() gave

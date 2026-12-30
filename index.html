@@ -29,9 +29,29 @@
     <link rel="stylesheet" href="css/astro.css" />
     <link rel="stylesheet" href="css/investigate.css" />
     <link rel="stylesheet" href="css/fusion.css" />
+    <noscript>
+      <style>
+        #loading {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
     <a class="skip" href="#view" id="skip">Skip to the content</a>
+    <!-- Covers the window until the first screen can be used. js/main.js adds the steps and takes it away; css/app.css does so after 8 seconds, whatever happens. -->
+    <div id="loading">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <path class="brow" d="M4 13Q16 1 28 9" fill="none" stroke="#ff8552" stroke-width="3.6" stroke-linecap="round" />
+        <circle cx="16" cy="21" r="7" fill="#e9e4d8" />
+        <circle cx="18" cy="20" r="2.6" fill="#0b0f1a" />
+      </svg>
+      <b aria-hidden="true">Highbrow</b>
+      <ul aria-hidden="true">
+        <li>Loading the app</li>
+      </ul>
+      <p class="vh" role="status"></p>
+    </div>
     <header id="top"></header>
     <h1 id="where" class="vh">Highbrow</h1>
     <main id="view" tabindex="-1" aria-labelledby="where"><p class="boot">Loading Highbrow…</p></main>

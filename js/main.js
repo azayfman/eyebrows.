@@ -272,6 +272,18 @@ export function settings() {
 }
 addEventListener('hb:settings', settings);
 
+/* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
+let cover = $('#loading');
+const FETCH = 'Fetching the newest data',
+  step = text => cover?.querySelector('ul').append(h('li', text)),
+  uncover = () => {
+    const c = cover;
+    cover = null;
+    if (!c) return;
+    c.classList.add('done'); // it fades, and the screen below can be used from this moment on
+    setTimeout(() => c.remove(), 300);
+  };
+
 /* routes: each view is built once and kept */
 const views = {};
 let cur;
@@ -283,12 +295,14 @@ async function build(area) {
     const m = await import('./map/map.js');
     const w = m.worldView();
     if (w.sidesOff) sideBtn.textContent = 'Show panels';
-    return { el: w.el, open: s => w.setModule(MODULES[s] ? s : 'world') };
+    return { el: w.el, open: s => w.setModule(MODULES[s] ? s : 'world'), drawn: w.drawn };
   }
-  if (area === 'cameras') return (await import('./cams/cams.js')).cameras();
   if (area === 'astro') return (await import('./astro/astro.js')).astro();
   if (area === 'investigate') return (await import('./inv/desk.js')).desk();
-  return (await import('./fusion/fusion.js')).fusion();
+  // these two read their data before they show anything
+  const m = await (area === 'cameras' ? import('./cams/cams.js') : import('./fusion/fusion.js'));
+  step(FETCH);
+  return area === 'cameras' ? m.cameras() : m.fusion();
 }
 const AREAS = ['map', 'cameras', 'astro', 'investigate', 'fusion'],
   NAMES = { cameras: 'Cameras', astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
@@ -318,7 +332,10 @@ async function go(say) {
   const name = a === 'map' ? MODULES[mod].name : NAMES[a];
   document.title = name + ' · Highbrow';
   $('#where').textContent = a === 'map' && mod !== 'world' ? `${name}, map section` : a === 'map' ? 'World map' : name;
-  if (!views[a]) set(view, h('p', { class: 'boot' }, 'Loading…'));
+  if (!views[a]) {
+    set(view, h('p', { class: 'boot' }, 'Loading…'));
+    step(a === 'map' ? 'Building the map' : `Opening ${a === 'fusion' ? 'the ' : ''}${name}`);
+  }
   try {
     const v = await (views[a] ||= build(a));
     if (cur !== token) return;
@@ -329,9 +346,17 @@ async function go(say) {
     // after moving to another part, the keyboard and screen readers continue there
     if (was && was !== a && !document.querySelector('dialog[open]')) view.focus({ preventScroll: true });
     was = a;
-    await v.open?.(sub);
+    const opened = v.open?.(sub);
+    if (v.drawn) {
+      // opening the map starts its data, but the globe can be used as soon as it is drawn, however slow the sources are
+      step(FETCH);
+      v.drawn.then(uncover);
+    }
+    await opened;
+    uncover();
   } catch (e) {
     console.error(e);
+    cover?.remove(); // at once, so that it never hides the message
     delete views[a];
     window.highbrowStarted = true;
     const gl = a === 'map' && /webgl|context/i.test(e.message),

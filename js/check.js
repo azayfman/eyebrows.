@@ -1,8 +1,10 @@
 /* Runs before the app, in old syntax on purpose: explains itself when the browser is too old or a file did not arrive. */
 (function () {
+  var cover = document.getElementById('loading');
   function say(title, text) {
     var v = document.getElementById('view');
     if (!v || window.highbrowStarted) return;
+    if (cover && cover.parentNode) cover.parentNode.removeChild(cover); // it must never hide what is said here
     v.textContent = '';
     var d = document.createElement('div'),
       h = document.createElement('p'),
@@ -46,6 +48,10 @@
     },
     true,
   );
+  // Screen readers hear it once, and only when there is something to wait for; the steps on the screen change too fast for them
+  setTimeout(function () {
+    if (cover) cover.querySelector('[role=status]').textContent = 'Highbrow is loading.';
+  }, 600);
   setTimeout(function () {
     say(
       'Highbrow is taking long to start.',

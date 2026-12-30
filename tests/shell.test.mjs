@@ -7,7 +7,8 @@ const seen = (p, name) =>
   p.evaluate(n => {
     const a = [...document.querySelectorAll('.nav.areas a')].find(x => x.textContent === n),
       b = a?.getBoundingClientRect();
-    if (!b?.width || b.left < 0 || b.right > innerWidth) return false;
+    // Firefox works with fractions of a pixel: a menu as wide as the window may end 0.02 beyond it
+    if (!b?.width || b.left < -1 || b.right > innerWidth + 1) return b ? [b.left, b.right] : 'missing';
     return a.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
   }, name);
 
@@ -28,8 +29,12 @@ await Promise.all([
       const c = await context(br, { viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch }),
         { p } = await open(c, base, '#/fusion');
       await p.waitForSelector('#view .panel', { timeout: 20000 });
-      const l = await Promise.all(['Astro', 'Investigate', 'Fusion Center'].map(n => seen(p, n)));
-      check(`menu at ${w} by ${h}: all parts visible`, l.every(Boolean), l);
+      const l = await Promise.all(['Cameras', 'Astro', 'Investigate', 'Fusion Center'].map(n => seen(p, n)));
+      check(
+        `menu at ${w} by ${h}: all parts visible`,
+        l.every(x => x === true),
+        l,
+      );
       check(`menu at ${w} by ${h}: fits`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await c.close();
     }

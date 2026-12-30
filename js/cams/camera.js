@@ -11,9 +11,31 @@ const seen = el => {
 /** Whether an address is a live stream, and not a short recorded clip. */
 export const isLive = u => !/\.mp4(\?|$)/.test(u || '') && /^https:/.test(u || '');
 const clip = d => /\.mp4(\?|$)/.test(d.video || '');
+/* One endless picture: an old kind of stream that is shown like any image. */
+const moving = d => !!d.video && !/\.(mp4|m3u8)(\?|$)/.test(d.video);
+/** Whether a camera on YouTube is a channel, which always shows what is live there, and not one video. */
+export const isChannel = yt => /^UC[\w-]{22}$/.test(yt || '');
 /** What pressing the button brings, in the reader's words. Empty for a camera that only sends pictures. */
 export const watchWord = d =>
   d.yt ? 'Watch the video' : !d.video ? '' : clip(d) ? 'Play the newest clip' : d.dark ? 'Try the live video' : 'Watch live';
+
+/** Shows an endless picture. Gives { el, stop } like player(). */
+function reel(d, fail) {
+  const img = h('img', { class: 'camimg', src: d.video, alt: 'Live video from ' + d.title, referrerpolicy: 'no-referrer' }),
+    // it never ends loading, so what counts is whether the first picture has arrived
+    late = setTimeout(() => img.naturalWidth || give(), 25e3),
+    stop = () => {
+      clearTimeout(late);
+      img.onerror = null;
+      img.src = 'data:,'; // the only way to end the connection
+    },
+    give = () => {
+      stop();
+      fail();
+    };
+  img.onerror = give;
+  return { el: img, stop };
+}
 
 /** Plays a stream or a clip. fail() is called once, when nothing can be played. Gives { el, stop }. */
 function player(d, fail) {
@@ -74,7 +96,7 @@ export const watchable = d => !!(d.video || (d.yt && !gone.has(d.yt)));
 /** YouTube's player. It reports what it plays: tell(live) says whether that is live, fail() that the video is gone. */
 function tube(d, tell, fail) {
   const f = h('iframe', {
-      src: `${YT}/embed/${d.yt}?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`,
+      src: `${YT}/embed/${isChannel(d.yt) ? 'live_stream?channel=' + d.yt + '&' : d.yt + '?'}autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`,
       title: d.title,
       class: 'selvideo',
       allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
@@ -141,7 +163,8 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
         now => say(now ? 'Live, shown by YouTube.' : 'A recording, shown by YouTube.'),
         () => over('This video is no longer there. The camera’s own page may have a newer one.'),
       );
-    else playing = player(d, () => over('The video is not coming. The camera may be switched off right now.'));
+    else
+      playing = (moving(d) ? reel : player)(d, () => over('The video is not coming. The camera may be switched off right now.'));
     set(
       stage,
       playing.el,

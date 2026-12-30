@@ -83,7 +83,7 @@ const T = {
   ],
   marint: [
     'Marint',
-    'Ships, ports and straits. Live ship positions need a paid or registered feed, so those open on the tracking sites.',
+    'Ships, ports and straits. The Map shows live ships near Finland. Elsewhere live positions need a paid or registered feed, so those open on the tracking sites.',
     [['vessel', 'Ship name, IMO or MMSI number', 'IMO 9074729', ['lists', 'wiki', 'news']]],
     ['Ships, straits and ports', marine],
   ],

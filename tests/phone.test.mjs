@@ -6,7 +6,15 @@ const { check, done } = checks('phone'),
 /* phone */
 {
   const c = await context(br, { ...phone, viewport: { width: 390, height: 800 } });
-  for (const r of ['#/map/world', '#/map/surveillance', '#/cameras', '#/investigate/graph', '#/fusion', '#/astro']) {
+  for (const r of [
+    '#/map/world',
+    '#/map/surveillance',
+    '#/map/crime',
+    '#/cameras',
+    '#/investigate/graph',
+    '#/fusion',
+    '#/astro',
+  ]) {
     const p = await c.newPage();
     await p.goto(base + r);
     await p.waitForSelector('#view .panel', { state: 'attached', timeout: 20000 });

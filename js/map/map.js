@@ -114,7 +114,8 @@ function build() {
     measure: null,
   };
   const soon = ahead(map, () => S.looks, leanAt);
-  const ready = new Promise(r => map.on('load', r)),
+  // Things can be drawn as soon as the map knows its style. Its 'load' comes later, after every photo in view: too long to wait.
+  const ready = new Promise(r => map.once('style.load', r)),
     D = drawer(map),
     shown = id => S.viewData[id] || S.data[id],
     say = t => {

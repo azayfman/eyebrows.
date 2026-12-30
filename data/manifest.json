@@ -132,13 +132,14 @@
   "bytes": 1674281
  },
  "cams": {
-  "updated": "2026-12-30T01:44:26.416Z",
-  "source": "NYC DOT, Caltrans, TfL, Austin, Fintraffic",
+  "updated": "2026-12-30T13:55:19.325Z",
+  "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland)",
   "group": "daily",
   "every": 24,
-  "count": 6876,
+  "count": 13405,
   "ok": true,
-  "bytes": 902043
+  "bytes": 1958176,
+  "v": 2
  },
  "volcanoes": {
   "updated": "2026-12-30T01:44:21.656Z",
@@ -317,5 +318,14 @@
   "count": 10000,
   "ok": true,
   "bytes": 629446
+ },
+ "views": {
+  "updated": "2026-12-30T13:55:12.402Z",
+  "source": "US National Park Service, US Geological Survey, NOAA National Data Buoy Center",
+  "group": "daily",
+  "every": 168,
+  "count": 379,
+  "ok": true,
+  "bytes": 77095
  }
 }

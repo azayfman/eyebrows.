@@ -1059,12 +1059,12 @@ def(
       items: [
         ...(C || []).slice(0, 4).map(([k, x]) => ({
           kind: 'url',
-          label: x[3],
+          label: x[3] || x[5],
           rel: `camera, ${k.toFixed(1)} km`,
           c: 3,
           by: c.data.by?.[x[4]] || 'City cameras',
           facts: { Name: x[0] },
-          url: x[3],
+          url: x[3] || x[5],
         })),
         ...(P || []).slice(0, 3).map(([k, x]) => ({
           kind: 'place',

@@ -29,6 +29,7 @@ import { countries, countryAt, byCode, STATES } from '../core/geo.js';
 import { LAYERS, MEASURES, ioda, outbreakNotices, openAppeals, aidPlans } from './layers.js';
 import { maker, countNames } from './names.js';
 import { routePlanner } from './route.js';
+import { wall } from './wall.js';
 
 /* What went wrong, in words for a reader. A fault inside the code is one the reader can do nothing with, so it stays in the console. */
 const plain = e => {
@@ -1478,6 +1479,7 @@ async function plans() {
 export const BOARDS = {
   surveillance: board('Surveillance', [
     ['route', 'Plan a route', routePlanner],
+    ['watch', 'Watch cameras', wall],
     ['flocked', 'Have I been flocked', flocked],
     ['agencies', 'Police forces', agencies],
     ['makers', 'Who makes them', makers],

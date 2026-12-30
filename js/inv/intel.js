@@ -57,10 +57,9 @@ const waitingFor = (names, stop) =>
 function reveal(el) {
   if (!compact()) return;
   document.activeElement?.blur();
-  const still = matchMedia('(prefers-reduced-motion:reduce)').matches,
-    p = el.closest('.panel') || el;
+  const p = el.closest('.panel') || el;
   p.classList.add('landing'); // tall enough to reach the top of the screen while it is still empty
-  p.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+  p.scrollIntoView({ block: 'start' }); // at once: a smooth ride stops halfway when results arrive meanwhile
 }
 /** Copies this site keeps that a lookup reads. They are fetched while the name is being typed. */
 const COPIES = { spend: 'contractors', lists: 'sanctions', atlas: 'atlas', ransom: 'ransomware', c2: 'c2', news: 'news' };

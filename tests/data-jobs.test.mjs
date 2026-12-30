@@ -670,7 +670,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     prev = {
       updated: hoursAgo(24),
       data: {
-        by: [],
+        by: ['New York City DOT', 'Caltrans (California)', 'Transport for London'],
         rows: [
           ['Old London', 51, 0, 'https://l.example/1', 2],
           ['Old d4', 37, -122, 'https://cwwp2.dot.ca.gov/data/d4/cctv/x.jpg', 1],
@@ -710,6 +710,192 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     cams.data?.rows,
   );
 }
+{
+  const { data } = await run('cams', [
+    ['nyctmc', []],
+    [
+      'Traffic_Cameras_View',
+      {
+        features: [
+          {
+            attributes: {
+              FID: 1,
+              Desc_: 'I-80 East',
+              ImageURL: 'https://ia.example/1.jpg',
+              VideoURL: 'https://ia.example/1.m3u8',
+              latitude: 41.5,
+              longitude: -93.5,
+            },
+          },
+          {
+            attributes: {
+              FID: 2,
+              Desc_: 'Nothing to see',
+              ImageURL: null,
+              VideoURL: 'rtsp://ia.example/2',
+              latitude: 41,
+              longitude: -93,
+            },
+          },
+        ],
+      },
+    ],
+    [
+      'getCameraMapDataJSON',
+      {
+        data: ['strmr1.sha.maryland.gov', 'elsewhere.example'].flatMap((cctvIp, i) => [
+          { id: 'on' + i, name: 'US 50', lat: 39, lon: -76, opStatus: 'OK', commMode: 'ONLINE', cctvIp },
+          { id: 'off' + i, name: 'US 51', lat: 39, lon: -76, opStatus: 'OK', commMode: 'OFFLINE', cctvIp },
+        ]),
+      },
+    ],
+    [
+      'videocamera.json',
+      {
+        videoCameras: [
+          {
+            title: 'DE 1',
+            lat: 39,
+            lon: -75,
+            enabled: true,
+            status: 'Active',
+            urls: { m3u8s: 'https://de.example:443/live/a.m3u8' },
+          },
+          {
+            title: 'DE 2',
+            lat: 39,
+            lon: -75,
+            enabled: false,
+            status: 'Active',
+            urls: { m3u8s: 'https://de.example:443/live/b.m3u8' },
+          },
+        ],
+      },
+    ],
+    [
+      'web.seattle.gov',
+      {
+        Features: [
+          {
+            PointCoordinate: [47.6, -122.3],
+            Cameras: [
+              { Type: 'sdot', ImageUrl: '1_Pike_EW.jpg', Description: '1st & Pike' },
+              { Type: 'wsdot', ImageUrl: 'nw/005vc.jpg', Description: 'Of the state' },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      'Traffic_Camera_Locations_En.xml',
+      '<image-list><image><key>H1</key><description>Canal Road [H1]</description><latitude>22.28</latitude><longitude>114.18</longitude><url>https://hk.example/H1.JPG</url></image></image-list>',
+    ],
+    [
+      'trafficnz.info',
+      [false, true]
+        .map(
+          off =>
+            `<camera><name>SH1 ${off}</name><offline>${off}</offline><underMaintenance>false</underMaintenance><latitude>-36.8</latitude><longitude>174.7</longitude><imageUrl>/camera/1.jpg</imageUrl><region><name>Auckland</name></region></camera>`,
+        )
+        .join(''),
+    ],
+  ]);
+  const by = name => data?.rows.filter(x => data.by[x[4]] === name).map(x => [x[0], x[3], x[5]]);
+  same('cameras: picture and live video are kept side by side, and one with neither is left out', by('Iowa DOT'), [
+    ['I-80 East', 'https://ia.example/1.jpg', 'https://ia.example/1.m3u8'],
+  ]);
+  same('cameras: Maryland, only the ones that work and only from its own servers', by('Maryland CHART'), [
+    ['US 50', '', 'https://strmr1.sha.maryland.gov/rtplive/on0/playlist.m3u8'],
+  ]);
+  same('cameras: Delaware, without the ones switched off', by('Delaware DOT'), [['DE 1', '', 'https://de.example/live/a.m3u8']]);
+  same('cameras: Seattle, its own ones', by('Seattle DOT'), [
+    [
+      '1st & Pike',
+      'https://www.seattle.gov/trafficcams/images/1_Pike_EW.jpg',
+      'https://61e0c5d388c2e.streamlock.net/live/1_Pike_EW.stream/playlist.m3u8',
+    ],
+  ]);
+  same(
+    'cameras: Hong Kong and New Zealand are read from their lists',
+    [by('Transport Department, Hong Kong'), by('NZ Transport Agency')],
+    [[['Canal Road', 'https://hk.example/H1.JPG', null]], [['SH1 false', 'https://trafficnz.info/camera/1.jpg', null]]],
+  );
+}
+{
+  const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
+    cam = (id, more) => ({
+      title: 'Cam ' + id,
+      url: page + id,
+      status: 'Active',
+      latitude: '44.5',
+      longitude: '-110.8',
+      relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park' }],
+      ...more,
+    });
+  const now = Date.now() / 1000;
+  const { data } = await run('views', [
+    [
+      'v1/webcams',
+      {
+        data: [
+          cam('still'),
+          cam('live', { latitude: '', longitude: '' }),
+          cam('closed'),
+          cam('off', { status: 'Inactive' }),
+          cam('quiz', { title: 'Question 3' }),
+        ],
+      },
+    ],
+    ['v1/parks', { data: [{ parkCode: 'yell', latitude: '44.6', longitude: '-110.5' }] }],
+    ['id=still', '<img alt="" id="webcamRefreshImage" src="https&#x3a;&#x2f;&#x2f;www.nps.gov&#x2f;webcams-yell&#x2f;a.jpg" />'],
+    ['id=live', '<iframe src="https://www.youtube.com/embed/abcdefghijk?rel=0"></iframe>'],
+    ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
+    ['watch?v=abcdefghijk', { title: 'x' }],
+    [
+      'ashcam-api',
+      {
+        webcams: [
+          ['Fresh', 'N', now - 600],
+          ['Stale', 'N', now - 9 * 86400],
+          ['Of the FAA', 'Y', now],
+        ].map(([webcamName, faaInd, lastImageTimestamp]) => ({
+          webcamName,
+          faaInd,
+          lastImageTimestamp,
+          latitude: 19.4,
+          longitude: -155.3,
+          vName: 'Kilauea',
+          currentImageUrl: 'https://v.example/a.jpg',
+          externalUrl: 'https://v.example/',
+        })),
+      },
+    ],
+    [
+      'buoycams.php',
+      [
+        { id: '41041', name: 'North', lat: 14.3, lng: -46, img: 'a.jpg' },
+        { id: '1', name: 'Dark', lat: 14, lng: -46, img: null },
+      ],
+    ],
+  ]);
+  const yell = 'Yellowstone National Park';
+  same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', data?.rows, [
+    ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell],
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell],
+    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell],
+    ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea'],
+    [
+      'North',
+      14.3,
+      -46,
+      'https://www.ndbc.noaa.gov/buoycam.php?station=41041',
+      2,
+      '',
+      'https://www.ndbc.noaa.gov/station_page.php?station=41041',
+      'Buoy 41041',
+    ],
+  ]);
+}
 
 /* the copies in the repository */
 {
@@ -734,6 +920,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['alpr', 0, 'rows'],
     ['plants', 1, 'rows'],
     ['cams', 1, 'rows'],
+    ['views', 1, 'rows'],
     ['gdelt', 2, 'rows'],
     ['surv', 0, 'rows'],
   ]) {

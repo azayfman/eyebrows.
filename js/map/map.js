@@ -32,6 +32,7 @@ import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
 import { ahead, lean } from './near.js';
 import { strip } from './strip.js';
+import { camera, fresh } from './camera.js';
 
 maplibregl.setWorkerUrl(new URL('../../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 // One worker is the library's choice outside Safari. More of them unpack streets, buildings and mountains side by side.
@@ -809,11 +810,13 @@ function build() {
       },
     };
     parts.fill(d);
+    const picture = (d.img || d.video || d.yt) && camera(d);
+    stopPicture = picture?.stop;
     set(
       selB,
       title,
       sub,
-      d.img && camera(d),
+      picture,
       d.embed &&
         h('iframe', {
           src: d.embed,
@@ -821,6 +824,7 @@ function build() {
           allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
           allowfullscreen: true,
           class: 'selvideo',
+          referrerpolicy: 'strict-origin-when-cross-origin', // YouTube refuses pages that do not say who they are
         }),
       list,
       d.spark &&
@@ -872,25 +876,6 @@ function build() {
       ),
     );
   }
-  /** A camera's picture, looked at again every 20 seconds while it is on screen. */
-  function camera(d) {
-    const img = h('img', { class: 'camimg', src: fresh(d), alt: 'Picture from ' + d.title, referrerpolicy: 'no-referrer' }),
-      none = h('p', { class: 'fine', hidden: true }, 'The camera is not sending a picture right now.');
-    img.onerror = () => ((img.hidden = true), (none.hidden = false));
-    img.onload = () => ((img.hidden = false), (none.hidden = true));
-    if (d.liveImg)
-      stopPicture = whileShown(selB, 20e3, () => {
-        if (selB.checkVisibility?.() ?? true) img.src = fresh(d);
-      });
-    return h(
-      'div',
-      { style: { margin: '8px 0' } },
-      img,
-      none,
-      d.liveImg && h('p', { class: 'fine' }, 'Newest picture. Checks again every 20 seconds.'),
-    );
-  }
-  const fresh = d => (d.liveImg ? d.img + (d.img.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 1e4) : d.img);
   const described = (id, d, i) => ({
     ...d.get(i),
     layer: `${d.source || LAYERS[id].name}${d.updated && d.mode === 'copy' ? ', copy from ' + ago(d.updated) : ''}`,
@@ -1212,6 +1197,7 @@ function build() {
         go: (at, zoom) => {
           full(false);
           sheet('');
+          if (el.getBoundingClientRect().top < 0) scrollTo(0, 0); // a long board can have pushed the map off the screen
           fly(at, Math.max(map.getZoom(), zoom || 0));
         },
         sheet,

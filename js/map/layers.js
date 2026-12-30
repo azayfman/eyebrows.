@@ -850,6 +850,40 @@ export async function aidPlans() {
   return { plans, years };
 }
 
+/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
+export const roadCam = (by, r) => ({
+  id: r[3] || r[5],
+  title: r[0],
+  sub: by[r[4]],
+  run: by[r[4]],
+  kind: r[5] ? 'Traffic camera with video' : 'Traffic camera',
+  img: r[3],
+  liveImg: !!r[3],
+  video: r[5],
+  facts: [['Run by', by[r[4]]]],
+  links: [r[3] && ['Open the picture', r[3]]].filter(Boolean),
+});
+export const viewCam = (by, r) => ({
+  id: r[3] || r[5] || r[6],
+  title: r[0],
+  sub: r[7] || by[r[4]],
+  run: by[r[4]],
+  kind: ['Park camera', 'Volcano camera', 'Camera on a buoy'][r[4]],
+  img: r[3],
+  liveImg: !!r[3],
+  yt: r[5],
+  facts: [
+    ['Run by', by[r[4]]],
+    ['Place', r[7]],
+  ],
+  text: r[3] || r[5] ? '' : 'This camera can only be watched on its own page.',
+  links: [
+    r[6] && ['Open its page', r[6]],
+    r[3] && ['Open the picture', r[3]],
+    r[5] && ['Open on YouTube', 'https://www.youtube.com/watch?v=' + r[5]],
+  ].filter(Boolean),
+});
+
 const G = (id, name, layers) => ({ id, name, layers });
 export const GROUPS = [
   G('cams', 'Type of camera', [
@@ -884,24 +918,37 @@ export const GROUPS = [
       heavy: true,
       name: 'Live traffic cameras',
       color: '#4fc3f7',
-      note: 'New York, California, London, Austin, Finland. Pictures refresh every 20 seconds.',
+      note: 'From the road authorities of 15 cities, states and countries. Pictures refresh every 20 seconds.',
+      key: [
+        ['#c6ff4d', 'Has video'],
+        ['#4fc3f7', 'Sends pictures'],
+      ],
       load: async () => {
         const s = await snap('cams');
+        return {
+          ...points(
+            s.data.rows,
+            r => r[1],
+            r => r[2],
+            r => roadCam(s.data.by, r),
+            fromSnap(s),
+          ),
+          colors: s.data.rows.map(r => (r[5] ? '#c6ff4d' : '#4fc3f7')),
+        };
+      },
+    },
+    {
+      id: 'views',
+      name: 'Parks, volcanoes and sea',
+      color: '#7ddc8a',
+      note: 'Cameras of US national parks, volcano observatories and ocean buoys',
+      load: async () => {
+        const s = await snap('views');
         return points(
           s.data.rows,
           r => r[1],
           r => r[2],
-          r => ({
-            id: r[3],
-            title: r[0],
-            sub: s.data.by[r[4]],
-            run: s.data.by[r[4]],
-            kind: 'Traffic camera',
-            img: r[3],
-            liveImg: true,
-            facts: [['Run by', s.data.by[r[4]]]],
-            links: [['Open the picture', r[3]]],
-          }),
+          r => viewCam(s.data.by, r),
           fromSnap(s),
         );
       },

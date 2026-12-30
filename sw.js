@@ -59,6 +59,7 @@ const FILES = [
   'js/main.js',
   'js/map/area.js',
   'js/map/boards.js',
+  'js/map/camera.js',
   'js/map/draw.js',
   'js/map/feed.js',
   'js/map/layers.js',
@@ -69,12 +70,13 @@ const FILES = [
   'js/map/route.js',
   'js/map/strip.js',
   'js/map/style.js',
+  'js/map/wall.js',
   'vendor/d3-force.js',
   'vendor/maplibre-gl.css',
   'vendor/satellite.js',
 ];
 // Larger libraries: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
-const LATER = ['vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/exifr.js'];
+const LATER = ['vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/exifr.js', 'vendor/hls.mjs'];
 const root = new URL('./', location.href);
 
 addEventListener('install', e => {

@@ -19,7 +19,32 @@ const alpr = JSON.stringify({
   updated: new Date().toISOString(),
   data: { brand: ['Flock'], op: ['City Police'], rows: readers },
 });
-const { base, close } = await serve(rel => (rel === 'data/alpr.json' ? alpr : undefined));
+/* Public cameras: a row of pictures along latitude 40, one of them with video, and two in parks. */
+const cams = JSON.stringify({
+    id: 'cams',
+    updated: new Date().toISOString(),
+    data: {
+      by: ['City', 'State'],
+      rows: [
+        ...Array.from({ length: 14 }, (_, i) => [`Corner ${i}`, 40, -100 + i / 10, `https://cam.test/${i}.png`, 0]),
+        ['Bridge', 40, -100.01, '', 1, 'https://cam.test/bridge.m3u8'],
+      ],
+    },
+  }),
+  views = JSON.stringify({
+    id: 'views',
+    updated: new Date().toISOString(),
+    data: {
+      by: ['Parks'],
+      rows: [
+        ['Geyser', 44, -110, '', 0, 'abcdefghijk', 'https://park.test/geyser', 'Old Park'],
+        ['Only its page', 44, -110, '', 0, '', 'https://park.test/page', 'Old Park'],
+      ],
+    },
+  }),
+  files = { 'data/alpr.json': alpr, 'data/cams.json': cams, 'data/views.json': views },
+  PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const { base, close } = await serve(rel => files[rel]);
 const br = await browser({ maps: true });
 /* Google's polyline coding with six decimals, as Valhalla sends it */
 const code = pts => {
@@ -292,6 +317,81 @@ const jobs = [
       !(await p.evaluate(() => document.querySelector('.board').classList.contains('full'))),
     );
     check('no errors on the surveillance boards', !errs.length, errs);
+    await ctx.close();
+  },
+  /* the wall of public cameras */
+  async () => {
+    const asked = [],
+      { ctx, p, errs, board } = await start(
+        '#/map/surveillance',
+        {
+          'cam.test': u => (
+            asked.push(u),
+            u.includes('.png') ? { status: 200, contentType: 'image/png', body: PNG } : { status: 410, body: '' }
+          ),
+          'youtube-nocookie': () => ({ status: 200, contentType: 'text/html', body: 'video' }),
+        },
+        {},
+        { viewport: { width: 1000, height: 700 } },
+      ),
+      names = () => board.locator('.tile .t').allInnerTexts();
+    await board.getByRole('tab', { name: 'Watch cameras' }).click();
+    await until(p, () => document.querySelectorAll('.wall .tile').length);
+    const mixed = await names();
+    check(
+      'cameras: from far out there is a mix, one of each owner in turn, those with video first',
+      mixed.length === 12 &&
+        ['Bridge', 'Geyser'].includes(mixed[0]) &&
+        ['Bridge', 'Geyser'].includes(mixed[1]) &&
+        /^Corner/.test(mixed[2]),
+      mixed,
+    );
+    check('cameras: one that can only be watched on its own page is not on the wall', !mixed.includes('Only its page'));
+    await p.evaluate(() => S.map.jumpTo({ center: [-100, 40], zoom: 9 }));
+    await until(p, () => /^Corner 0/.test(document.querySelector('.wall .t')?.innerText));
+    const near = await names();
+    check('cameras: from close up the nearest come first', near.slice(0, 4).join() === 'Corner 0,Bridge,Corner 1,Corner 2', near);
+    await board.getByRole('button', { name: 'Show more' }).click();
+    check(
+      'cameras: Show more adds the rest and goes away',
+      (await names()).length === 16 && !(await board.getByRole('button', { name: 'Show more' }).count()),
+    );
+    await board.getByRole('button', { name: 'Watch live: Bridge' }).click();
+    await until(p, () => /video is not coming/.test(document.querySelector('.wall').innerText), null, 40000);
+    check(
+      'cameras: a stream that does not answer says so and can be tried again',
+      asked.some(u => u.includes('bridge.m3u8')) &&
+        (await board.getByRole('button', { name: 'Watch live: Bridge' }).count()) === 1,
+      asked.filter(u => u.includes('m3u8')),
+    );
+    await board.getByRole('searchbox').fill('old park');
+    await until(p, () => document.querySelectorAll('.wall .tile').length === 1);
+    await board.getByRole('button', { name: 'Watch the video: Geyser' }).click();
+    const frame = await board
+      .locator('.wall iframe')
+      .evaluate(f => [f.src.startsWith('https://www.youtube-nocookie.com/embed/abcdefghijk?'), f.referrerPolicy]);
+    check(
+      'cameras: a video of a park is only loaded after pressing the button',
+      frame.join() === 'true,strict-origin-when-cross-origin',
+      frame,
+    );
+    await p.evaluate(() => S.map.jumpTo({ center: [-101, 40], zoom: 9 }));
+    await until(p, () =>
+      [...document.querySelectorAll('.board button')].some(b => /near the map/.test(b.innerText) && b.checkVisibility()),
+    );
+    check('cameras: moving the map does not stop a video that is playing', (await board.locator('.wall iframe').count()) === 1);
+    await board.getByRole('button', { name: 'Stop the video: Geyser' }).click();
+    check('cameras: Stop ends it', !(await board.locator('.wall iframe').count()));
+    await board.locator('.tile .item').first().click();
+    check('cameras: the name shows it on the map', (await p.locator('.seltitle').innerText()) === 'Geyser');
+    await p
+      .locator('.selected, .panel', { hasText: 'Deselect' })
+      .getByRole('button', { name: 'Watch the video: Geyser' })
+      .click();
+    await until(p, () => document.querySelector('.selvideo'));
+    await p.getByRole('button', { name: 'Deselect', exact: true }).click();
+    check('cameras: Deselect ends the video', !(await p.locator('.selvideo').count()));
+    check('no errors on the camera wall', !errs.length, errs);
     await ctx.close();
   },
 ];

@@ -36,6 +36,7 @@ import {
   tag,
   unzipFirst,
 } from './helpers.mjs';
+import { ROADS, VIEWS, roadCameras, viewCameras } from './cameras.mjs';
 import { KINDS, eventRows } from './events.mjs';
 import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
 import { FEEDS, newsItems, newsList } from './news.mjs';
@@ -495,69 +496,18 @@ export const jobs = {
   cams: {
     group: 'daily',
     every: DAY,
-    source: 'NYC DOT, Caltrans, TfL, Austin, Fintraffic',
+    source: ROADS.join(', '),
     min: 3000,
-    async run({ prev, extra }) {
-      const by = ['New York City DOT', 'Caltrans (California)', 'Transport for London', 'City of Austin', 'Fintraffic (Finland)'],
-        place = (la, lo) => [r(la, 4), r(lo, 4)];
-      const nyc = async () =>
-        (await get('https://webcams.nyctmc.org/api/cameras'))
-          .filter(x => x.isOnline === 'true')
-          .map(x => [x.name, ...place(x.latitude, x.longitude), x.imageUrl, 0]);
-      const caltrans = d => async () =>
-        (
-          await get(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${String(d).padStart(2, '0')}.json`, { timeout: 90e3 })
-        ).data
-          .map(x => x.cctv)
-          .filter(c => c.inService === 'true' && c.imageData.static.currentImageURL)
-          .map(c => [
-            c.location.locationName,
-            ...place(c.location.latitude, c.location.longitude),
-            c.imageData.static.currentImageURL,
-            1,
-          ]);
-      const london = async () =>
-        (await get('https://api.tfl.gov.uk/Place/Type/JamCam')).flatMap(x => {
-          const p = Object.fromEntries(x.additionalProperties.map(q => [q.key, q.value]));
-          return p.available === 'true' ? [[x.commonName, ...place(x.lat, x.lon), p.imageUrl, 2]] : [];
-        });
-      const austin = async () =>
-        (await get('https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=2000'))
-          .filter(x => x.camera_status === 'TURNED_ON' && x.location)
-          .map(x => [
-            plain(x.location_name),
-            ...place(x.location.coordinates[1], x.location.coordinates[0]),
-            x.screenshot_address,
-            3,
-          ]);
-      const finland = async () =>
-        (await get('https://tie.digitraffic.fi/api/weathercam/v1/stations')).features.flatMap(f =>
-          f.properties.presets
-            .filter(p => p.inCollection)
-            .slice(0, 1)
-            .map(p => [
-              f.properties.name.replace(/_/g, ' '),
-              ...place(f.geometry.coordinates[1], f.geometry.coordinates[0]),
-              `https://weathercam.digitraffic.fi/${p.id}.jpg`,
-              4,
-            ]),
-        );
-      const district = n => `Caltrans district ${n}`,
-        districts = Array.from({ length: 12 }, (_, i) => i + 1);
-      const parts = await inParts(
-        [[by[0], nyc], ...districts.map(d => [district(d), caltrans(d)]), [by[2], london], [by[3], austin], [by[4], finland]],
-        {
-          prev,
-          extra,
-          // Caltrans districts are told apart by the address of their pictures
-          older: name => {
-            const d = name.match(/^Caltrans district (\d+)$/)?.[1];
-            return prev.data.rows.filter(x => (d ? x[3].includes(`/data/d${d}/`) : by[x[4]] === name));
-          },
-        },
-      );
-      return { by, rows: parts.flat().filter(x => placed(x[1], x[2]) && /^https:/.test(x[3] || '')) };
-    },
+    v: 2, // rows may have a sixth field, the live video
+    run: roadCameras,
+  },
+  views: {
+    group: 'daily',
+    every: 7 * DAY,
+    source: VIEWS.join(', '),
+    min: 200,
+    limit: 12 * 60e3,
+    run: viewCameras,
   },
   atlas: {
     group: 'daily',

@@ -1,0 +1,145 @@
+// A camera's newest picture and its live video. Only cameras that their owners publish for everyone are shown on this site.
+import { h, set, btn, whileShown } from '../core/dom.js';
+
+/** The address of the picture as it is now, not as the browser remembers it. */
+export const fresh = d => (d.liveImg ? d.img + (d.img.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 1e4) : d.img);
+/* On screen right now: pictures further down the page need not be fetched again and again. */
+const seen = el => {
+  const r = el.getBoundingClientRect();
+  return (el.checkVisibility?.() ?? true) && r.bottom > 0 && r.top < innerHeight;
+};
+const clip = d => /\.mp4(\?|$)/.test(d.video || '');
+/** What pressing the button brings, in the reader's words. Empty for a camera that only sends pictures. */
+export const watchWord = d => (d.yt ? 'Watch the video' : !d.video ? '' : clip(d) ? 'Play the newest clip' : 'Watch live');
+
+/** Plays a stream or a clip. fail() is called once, when nothing can be played. Gives { el, stop }. */
+function player(d, fail) {
+  const v = h('video', { class: 'camimg', controls: true, playsinline: true, 'aria-label': 'Video from ' + d.title });
+  v.muted = v.autoplay = true; // browsers only start silent videos by themselves
+  v.loop = clip(d);
+  let lib,
+    over = false;
+  const stop = () => {
+      over = true;
+      clearTimeout(late);
+      lib?.destroy();
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    },
+    give = () => {
+      if (over) return;
+      stop();
+      fail();
+    },
+    late = setTimeout(give, 25e3);
+  /* Safari and new versions of Chrome play these streams themselves. The library is only fetched where that does not work. */
+  const library = async () => {
+    if (over || lib) return;
+    try {
+      const { default: Hls } = await import('../../vendor/hls.mjs');
+      if (over) return;
+      if (!Hls.isSupported()) return give();
+      v.removeAttribute('src');
+      lib = new Hls({ enableWorker: false, maxBufferLength: 20 });
+      lib.on(Hls.Events.ERROR, (_, x) => x.fatal && give());
+      lib.loadSource(d.video);
+      lib.attachMedia(v);
+    } catch {
+      give();
+    }
+  };
+  // a phone that saves power loads the video but waits for the reader to press play
+  for (const e of ['loadedmetadata', 'playing']) v.addEventListener(e, () => clearTimeout(late));
+  v.addEventListener('error', () => {
+    if (over || lib || !v.getAttribute('src')) return;
+    if (clip(d)) give();
+    else library();
+  });
+  if (clip(d) || v.canPlayType('application/vnd.apple.mpegurl')) {
+    v.src = d.video;
+    v.play()?.catch(() => {}); // refused starts still leave the play button
+  } else library();
+  return { el: v, stop };
+}
+
+/**
+ * Picture, live video and the buttons between them. d: { title, img, liveImg, video, yt }.
+ * el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
+ */
+export function camera(d, { every = 20e3, words = true } = {}) {
+  const word = watchWord(d),
+    img = d.img && h('img', { class: 'camimg', src: fresh(d), alt: 'Picture from ' + d.title, referrerpolicy: 'no-referrer' }),
+    said = h('p', { class: 'fine', hidden: true }),
+    note = words && d.liveImg && h('p', { class: 'fine' }, 'Newest picture. Checks again every 20 seconds.'),
+    stage = h('div'),
+    say = t => {
+      said.textContent = t;
+      said.hidden = !t;
+    };
+  let playing = null,
+    watching;
+  const still = t => {
+    playing?.stop?.();
+    playing = null;
+    clearInterval(watching);
+    set(
+      stage,
+      img || (word && h('div', { class: 'camimg noimg' }, 'This camera only sends video')),
+      word && btn('▶ ' + word, live, 'sm hot', { 'aria-label': `${word}: ${d.title}` }),
+    );
+    if (note) note.hidden = false;
+    say(t || '');
+  };
+  function live() {
+    if (d.yt)
+      playing = {
+        el: h('iframe', {
+          src: `https://www.youtube-nocookie.com/embed/${d.yt}?autoplay=1&mute=1&playsinline=1&rel=0`,
+          title: d.title,
+          class: 'selvideo',
+          allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+          allowfullscreen: true,
+          referrerpolicy: 'strict-origin-when-cross-origin', // YouTube refuses pages that do not say who they are
+        }),
+      };
+    else playing = player(d, () => still('The video is not coming. The camera may be switched off right now.'));
+    set(
+      stage,
+      playing.el,
+      btn('Stop the video', () => still(), 'sm', { 'aria-label': 'Stop the video: ' + d.title }),
+    );
+    if (note) note.hidden = true;
+    say(
+      d.yt ? 'Shown by YouTube. Some of these are recordings.' : clip(d) ? 'A short clip that is renewed every few minutes.' : '',
+    );
+    // a video nobody can see any more must not go on loading
+    watching = setInterval(() => {
+      if (!(el.isConnected && (el.checkVisibility?.() ?? true))) still();
+    }, 2000);
+  }
+  if (img) {
+    img.onerror = () => {
+      img.hidden = true;
+      if (!playing) say('The camera is not sending a picture right now.');
+    };
+    img.onload = () => {
+      if (img.hidden) say('');
+      img.hidden = false;
+    };
+  }
+  const el = h('div', { class: 'cam' }, stage, said, note);
+  still();
+  const end =
+    img && d.liveImg
+      ? whileShown(el, every, () => {
+          if (!playing && seen(el)) img.src = fresh(d);
+        })
+      : () => {};
+  el.stop = () => {
+    end();
+    if (playing) still();
+  };
+  el.playing = () => !!playing;
+  return el;
+}

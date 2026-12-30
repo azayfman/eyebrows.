@@ -232,7 +232,7 @@ const jobs = [
     await until(p, () => document.querySelector('.camimg')?.naturalWidth);
     const n1 = pictures;
     await p.evaluate(() => (window.ahead += 25e3));
-    await sleep(5600);
+    for (let i = 0; i < 200 && pictures === n1; i++) await sleep(100); // it looks every few seconds
     const n2 = pictures;
     check('a camera picture is refreshed while it is on screen', n2 > n1, [n1, n2]);
     await p.evaluate(() => (location.hash = '#/astro'));

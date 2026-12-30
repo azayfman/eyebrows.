@@ -662,6 +662,91 @@ label.ck {
   margin: auto;
   color: var(--dim);
 }
+/* the loading screen of index.html; messages (#toasts), dialogs and the skip link stay above it */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--ink);
+  animation: gone 0.3s 8s forwards; /* also when no script ever takes it away */
+}
+#loading.done {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+@keyframes gone {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+#loading svg {
+  width: 88px;
+  height: 88px;
+  overflow: visible;
+}
+#loading b {
+  font: 600 34px/1 var(--head);
+  letter-spacing: 0.09em;
+  margin: 10px -0.09em 20px 0; /* the space after the last letter would push the name off the middle */
+  text-transform: uppercase;
+}
+#loading ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 180px;
+  min-height: 72px; /* three lines, so that nothing moves when the next one comes */
+  color: var(--faint);
+}
+#loading li {
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+/* a tick for what is done, a dot for what is going on */
+#loading li::before {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin: -3px 11px 0 5px;
+  border: solid var(--good);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#loading li:last-child {
+  color: var(--text);
+}
+#loading li:last-child::before {
+  width: 8px;
+  height: 8px;
+  margin: 0 11px 0 3px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--hot);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #loading .brow {
+    transform-origin: 16px 14px;
+    animation: wonder 2.4s ease-in-out infinite;
+  }
+  @keyframes wonder {
+    0%,
+    50%,
+    100% {
+      transform: none;
+    }
+    25% {
+      transform: translateY(-3px) rotate(-6deg);
+    }
+  }
+}
 #toasts {
   position: fixed;
   inset: auto auto calc(22px + env(safe-area-inset-bottom, 0px)) 50%;
@@ -2089,6 +2174,7 @@ body[data-area='cameras'] #top .goto {
   .astro .panel,
   dialog,
   #toasts,
+  #loading,
   .menu {
     zoom: 1.2;
   }
@@ -2145,6 +2231,7 @@ body[data-area='cameras'] #top .goto {
     background: #fff;
   }
   #top,
+  #loading,
   .subbar,
   .noprint,
   .skip,

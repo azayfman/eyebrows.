@@ -747,7 +747,8 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
       async ([m, { twice }]) => {
         const c = { lat: 47, lng: 2, wrap: () => c },
           b = { getCenter: () => c, getSouth: () => 45, getNorth: () => 49, getWest: () => -1, getEast: () => 5 },
-          ask = signal => m.LAYERS.radio.view.load(b, 7.5, { signal });
+          { stationsHere } = await m.load('map/radio.js'),
+          ask = signal => stationsHere(b, 7.5, { signal });
         const stop = new AbortController(),
           first = twice && ask(stop.signal).catch(e => e.name);
         stop.abort();

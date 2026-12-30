@@ -3,15 +3,20 @@ import { words } from './kinds.js';
 // What every lookup is built from.
 export const Q = encodeURIComponent;
 export const stopped = e => e?.name === 'AbortError';
-/** The tools one run of a lookup gets. A source that does not answer is kept in `failed`, so a gap never reads as "nothing found". */
-export function tools({ signal, step } = {}) {
+/**
+ * The tools one run of a lookup gets. A source that does not answer is kept in `failed`, so a gap never reads as "nothing
+ * found". fresh: the lookup is done again on purpose, so an answer remembered from minutes ago will not do.
+ */
+export function tools({ signal, step, fresh } = {}) {
   const failed = [],
     t = {
       signal,
       step,
+      fresh,
       failed,
       /** Asks a source and gives its answer. */
-      ask: (src, url, o) => get(url, { src, ttl: 6e5, timeout: 20000, signal, ...o }),
+      ask: (src, url, { ttl = 6e5, ...o } = {}) =>
+        get(url, { src, ttl: fresh ? Math.min(ttl, 2000) : ttl, timeout: 20000, signal, ...o }),
       fail(site, error) {
         if (!failed.some(f => f.site === site)) failed.push({ site, error: error?.message || String(error) });
       },

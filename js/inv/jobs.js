@@ -75,7 +75,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
     put = f => (G.isGone(c) ? NOTHING : G.within(c, f));
   let r;
   try {
-    r = await L.run({ ...n, facts: { ...n.facts } }, { signal, step });
+    r = await L.run({ ...n, facts: { ...n.facts } }, { signal, step, fresh: !!n.done?.[id] });
   } catch (e) {
     if (stopped(e) || signal?.aborted) return { ...NOTHING, stopped: true };
     return put(() => {

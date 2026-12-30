@@ -242,9 +242,9 @@ const needText = q => {
   if (!/[\p{L}\p{N}]/u.test(q)) throw new Error('Type at least one letter or digit to search for.');
 };
 /** Newest public posts: [{ at, who, text, url, site, likes }], with failed: [{ site, error }] on the list. */
-export async function posts(q, { signal } = {}) {
+export async function posts(q, { signal, fresh } = {}) {
   needText(q);
-  const t = tools({ signal }),
+  const t = tools({ signal, fresh }),
     ask = (s, u) => t.soft(s, t.ask(s, u, { timeout: 12000 })),
     tag = q.replace(/[^\p{L}\p{N}_]/gu, '');
   const [b, m, hn, le] = await Promise.all([
@@ -295,9 +295,9 @@ export async function posts(q, { signal } = {}) {
   return out;
 }
 /** Articles that name something: [{ t, src, at, url, text, cc }], with failed: [{ site, error }] and updated on the list. */
-export async function newsAbout(q, { signal } = {}) {
+export async function newsAbout(q, { signal, fresh } = {}) {
   needText(q);
-  const t = tools({ signal }),
+  const t = tools({ signal, fresh }),
     has = mentions(q),
     s = await t.soft("This site's news feeds", t.copy('news')),
     out = (s?.data || []).filter(x => has(x.t + ' ' + x.d)).map(x => ({ t: x.t, src: x.s, at: x.at, url: x.u, text: x.d }));

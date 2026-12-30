@@ -1417,79 +1417,6 @@ dialog h3 {
   max-width: 90%;
 }
 
-/* astro */
-.astro {
-  flex: 1;
-  position: relative;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 310px;
-  gap: 8px;
-  padding: 8px;
-}
-.sky {
-  position: relative;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  overflow: hidden;
-  background: #05070d;
-  min-height: 0;
-}
-.sky canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-  cursor: grab;
-}
-.gall {
-  position: absolute;
-  inset: 52px 0 0 0;
-  overflow: auto;
-  padding: 8px;
-}
-.gall[hidden] {
-  display: none;
-}
-.skytools {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
-  background: #121826ec;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 7px;
-}
-.scrollcol {
-  min-height: 0;
-  overflow: auto;
-}
-.scrollcol > .panel {
-  flex: none;
-}
-.scrollcol > .panel > .body {
-  overflow: visible;
-}
-.pics {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-.pics img {
-  width: 100%;
-  aspect-ratio: 4/3;
-  object-fit: cover;
-  border-radius: 4px;
-  display: block;
-  background: var(--panel2);
-}
-
 @media (max-width: 1560px) {
   .nav a {
     padding: 0 7px;
@@ -1570,9 +1497,6 @@ dialog h3 {
   }
   .desk {
     grid-template-columns: 240px minmax(0, 1fr) 280px;
-  }
-  .astro {
-    grid-template-columns: 220px minmax(0, 1fr) 270px;
   }
   .goto input {
     width: 120px;
@@ -1742,11 +1666,6 @@ dialog h3 {
     flex: none;
     height: 72vh;
   }
-  .sky {
-    order: -1;
-    flex: none;
-    height: 66vh;
-  }
   .subbar {
     flex-wrap: wrap;
   }
@@ -1798,41 +1717,6 @@ dialog h3 {
   .desk.two,
   .astro {
     padding-bottom: calc(10px + env(safe-area-inset-bottom));
-  }
-  .astro > .col {
-    flex: none;
-    overflow: visible;
-  }
-  .astro > .col > .panel {
-    flex: none;
-    max-height: 60vh;
-  }
-  .astro .sky {
-    height: auto;
-    overflow: visible;
-    border: 0;
-    background: none;
-    display: flex;
-    flex-direction: column;
-  }
-  .astro .sky canvas {
-    position: relative;
-    inset: auto;
-    height: 52vh;
-    border-radius: var(--r) var(--r) 0 0;
-  }
-  .astro .sky .skytools {
-    position: static;
-    border-radius: 0 0 var(--r) var(--r);
-  }
-  .astro .sky > .gall {
-    position: static;
-    height: 60vh;
-  }
-  .astro .sky:has(> .gall:not([hidden])) > .viewtabs {
-    position: static !important;
-    order: -1;
-    padding-bottom: 6px;
   }
   .desk > .stack.first > .panel.fill {
     max-height: none;
@@ -1948,9 +1832,6 @@ dialog h3 {
   }
   .desk.two {
     grid-template-columns: 560px minmax(0, 1fr);
-  }
-  .astro {
-    grid-template-columns: 360px minmax(0, 1fr) 440px;
   }
   .panel .body > p,
   .panel .body li {

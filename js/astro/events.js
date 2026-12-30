@@ -1,0 +1,297 @@
+// Dates worth knowing, eclipses, and when things rise and set. Checked in tests/astro-numbers.test.mjs.
+import { RAD, AU, fromEarth, moonVec, lonOfDate, toEq, angle, byId, days, time, sky } from './ephem.js';
+
+const EARTH = 6378.137 / AU,
+  MOON = 1737.4 / AU,
+  SUN = 695700 / AU,
+  wrap = x => (((x % 360) + 540) % 360) - 180,
+  len = v => Math.hypot(...v),
+  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  minus = (a, b) => a.map((x, i) => x - b[i]),
+  lon = (id, d) => {
+    const v = fromEarth(id, d);
+    return Math.atan2(v[1], v[0]) / RAD;
+  };
+/** The moment in [a, b] where f is smallest. */
+function lowest(f, a, b) {
+  const g = (Math.sqrt(5) - 1) / 2;
+  let x = b - g * (b - a),
+    y = a + g * (b - a),
+    p = f(x),
+    q = f(y);
+  while (b - a > 1e-5) {
+    if (p < q) {
+      b = y;
+      y = x;
+      q = p;
+      p = f((x = b - g * (b - a)));
+    } else {
+      a = x;
+      x = y;
+      p = q;
+      q = f((y = a + g * (b - a)));
+    }
+  }
+  return (a + b) / 2;
+}
+/** The moment in [a, b] where f changes sign. */
+function zero(f, a, b) {
+  const s = f(a) > 0;
+  for (let k = 0; k < 26; k++) {
+    const m = (a + b) / 2;
+    f(m) > 0 === s ? (a = m) : (b = m);
+  }
+  return (a + b) / 2;
+}
+
+/* ---- eclipses ---- */
+/** The Moon's shadow near a New Moon at d. null when it misses the Earth. */
+export function solarEclipse(d) {
+  // the line through the middle of the shadow: how far it passes from the centre of the Earth
+  const line = t => {
+      const m = toEq(moonVec(t)),
+        s = toEq(fromEarth('sun', t)),
+        k = minus(m, s),
+        l = len(k),
+        u = k.map(x => x / l),
+        along = dot(m, u),
+        foot = m.map((x, i) => x - along * u[i]);
+      return { u, l, along, foot, off: len(foot) };
+    },
+    t = lowest(x => line(x).off, d - 0.25, d + 0.25),
+    { u, l, along, foot, off } = line(t),
+    far = -along, // from the Moon to the plane through the centre of the Earth
+    pen = (SUN + MOON) / l,
+    core = (SUN - MOON) / l,
+    half = MOON + far * pen;
+  if (off > EARTH * 0.9972 + half) return null;
+  const up = Math.sqrt(Math.max(0, EARTH * EARTH - off * off)), // the ground there is this much closer to the Moon
+    width = MOON - far * core, // of the dark core at the plane; below 0 the Moon looks smaller than the Sun
+    central = off < EARTH * 0.9972,
+    type = !central
+      ? off < EARTH * 0.9972 + Math.abs(width)
+        ? 'central'
+        : 'partial'
+      : width > 0
+        ? 'total'
+        : width + up * core > 0
+          ? 'mixed'
+          : 'annular',
+    // the point on the ground in the middle of the shadow, or the nearest one to it
+    p = central ? foot.map((x, i) => x - up * u[i]) : foot.map(x => (x / off) * EARTH);
+  return {
+    t,
+    type,
+    at: ground(p, t),
+    part: central ? 1 : Math.min(1, (EARTH * 0.9972 + half - off) / (2 * MOON + far * (pen - core))),
+  };
+}
+/** Latitude and longitude below a vector on the equator of 2000. */
+function ground(v, t) {
+  // turning the sky over the pole at longitude 0 gives the date's own axes
+  const [e, n, u] = sky(t, { lat: 0, lon: 0 }).turn(v),
+    lat = Math.atan2(n, Math.hypot(e, u)) / RAD;
+  return [Math.atan(Math.tan(lat * RAD) / 0.99330562) / RAD, Math.atan2(e, u) / RAD];
+}
+/** What a solar eclipse looks like from a place: the largest covered share of the Sun's width while the Sun is up, and when. */
+export function sunCovered(ecl, place) {
+  let best = { share: 0, t: null },
+    from = null,
+    to = null;
+  for (let t = ecl.t - 0.17; t < ecl.t + 0.17; t += 1 / 720) {
+    const s = sky(t, place),
+      sun = toEq(fromEarth('sun', t)),
+      moon = toEq(moonVec(t));
+    if (s.look(sun)[0] < -0.25) continue;
+    const a = minus(sun, s.here),
+      b = minus(moon, s.here),
+      rs = Math.asin(SUN / len(a)) / RAD,
+      rm = Math.asin(MOON / len(b)) / RAD,
+      share = (rs + rm - angle(a, b)) / (2 * rs);
+    if (share > 0) {
+      from ??= t;
+      to = t;
+    }
+    if (share > best.share) best = { share: Math.min(1, share), t };
+  }
+  return { ...best, from, to };
+}
+/** The Moon in the shadow of the Earth near a Full Moon at d. null when it stays outside. */
+export function lunarEclipse(d) {
+  const from = t =>
+      angle(
+        moonVec(t),
+        fromEarth('sun', t).map(x => -x),
+      ),
+    t = lowest(from, d - 0.25, d + 0.25),
+    m = len(moonVec(t)),
+    s = len(fromEarth('sun', t)),
+    par = (1.01 * Math.asin((0.99834 * EARTH) / m)) / RAD, // the air makes the shadow about 1% wider
+    rs = Math.asin(SUN / s) / RAD,
+    rm = Math.asin(MOON / m) / RAD,
+    sp = Math.asin(EARTH / s) / RAD,
+    core = par + sp - rs,
+    half = par + sp + rs,
+    off = from(t);
+  if (off > half + rm) return null;
+  const type = off < core - rm ? 'total' : off < core + rm ? 'partial' : 'faint',
+    edge = type === 'total' ? core - rm : type === 'partial' ? core + rm : half + rm,
+    g = x => from(x) - edge;
+  return {
+    t,
+    type,
+    share: Math.min(1, Math.max(0, (core + rm - off) / (2 * rm))),
+    from: zero(g, t - 0.25, t),
+    to: zero(g, t, t + 0.25),
+  };
+}
+
+/* ---- rise and set ---- */
+/**
+ * at(d): a vector on the equator of 2000 in AU from the centre of the Earth; far: a fixed direction instead (stars).
+ * Looks one day ahead of d. Gives { rise, top, set, high } as d, or { always: true } / { never: true }.
+ */
+export function riseSet(at, d, place, { far = false, edge = 0 } = {}) {
+  const f = t => {
+      const h = sky(t, place).look(at(t), far)[0];
+      return h + edge; // edge: half the width of the Sun or Moon, because the upper rim counts
+    },
+    step = 1 / 144,
+    out = { rise: null, set: null, top: null, high: -90 };
+  let a = f(d),
+    low = a;
+  for (let t = d; t < d + 1.04; t += step) {
+    const b = f(t + step);
+    if (a <= 0 && b > 0) out.rise ??= zero(f, t, t + step);
+    if (a > 0 && b <= 0) out.set ??= zero(f, t, t + step);
+    if (b > out.high) {
+      out.high = b;
+      out.top = t + step;
+    }
+    low = Math.min(low, b);
+    a = b;
+  }
+  out.top = lowest(t => -f(t), out.top - step, out.top + step);
+  out.high = f(out.top) - edge;
+  if (low > 0) out.always = true;
+  if (out.high + edge <= 0) out.never = true;
+  return out;
+}
+
+/* ---- the calendar ---- */
+// Meteor showers come when the Earth crosses a stream: name, the Sun's longitude (equinox 2000) then, meteors an hour at best, best time
+const SHOWERS = [
+  ['Quadrantid', 283.15, 80, 'after midnight'],
+  ['Lyrid', 32.32, 18, 'after midnight'],
+  ['Eta Aquariid', 45.5, 50, 'before dawn'],
+  ['Southern Delta Aquariid', 128, 25, 'after midnight'],
+  ['Perseid', 140, 100, 'after midnight'],
+  ['Orionid', 208, 20, 'after midnight'],
+  ['Leonid', 235.27, 10, 'after midnight'],
+  ['Geminid', 262.2, 150, 'all night'],
+  ['Ursid', 270.7, 10, 'after midnight'],
+];
+const SOLAR = {
+    total: 'Total eclipse of the Sun',
+    annular: 'Ring-shaped eclipse of the Sun',
+    mixed: 'Eclipse of the Sun, total in places and ring-shaped in others',
+    central: 'Eclipse of the Sun near a pole',
+    partial: 'Partial eclipse of the Sun',
+  },
+  LUNAR = { total: 'Total eclipse of the Moon', partial: 'Partial eclipse of the Moon', faint: 'Faint eclipse of the Moon' };
+/** Everything between two moments (milliseconds): { t, title, id, kind, note, ecl }. kind: moon, planets, eclipses, seasons, meteors. */
+export function events(t0, t1) {
+  const out = [],
+    d0 = days(t0),
+    d1 = days(t1),
+    put = (d, kind, title, id, more) => d >= d0 && d <= d1 && out.push({ t: time(d), kind, title, id, ...more });
+  /** Every moment where f goes through 0 upwards. */
+  const cross = (f, step, hit) => {
+    let a = f(d0 - step);
+    for (let d = d0; d < d1 + step; d += step) {
+      const b = f(d);
+      if (a <= 0 && b > 0 && b - a < 90) hit(zero(f, d - step, d));
+      a = b;
+    }
+  };
+  /** Every moment where f is smallest compared with the days around it. */
+  const dips = (f, step, hit) => {
+    let a = f(d0 - 2 * step),
+      b = f(d0 - step);
+    for (let d = d0; d < d1 + 2 * step; d += step) {
+      const c = f(d);
+      if (b < a && b <= c) hit(lowest(f, d - 2 * step, d));
+      a = b;
+      b = c;
+    }
+  };
+  for (const [n, a] of [
+    ['New Moon', 0],
+    ['First quarter Moon', 90],
+    ['Full Moon', 180],
+    ['Last quarter Moon', 270],
+  ])
+    cross(
+      d => wrap(lon('moon', d) - lon('sun', d) - a),
+      2,
+      d => {
+        put(d, 'moon', n, 'moon');
+        const e = a === 0 ? solarEclipse(d) : a === 180 ? lunarEclipse(d) : null;
+        if (e && a === 0) put(e.t, 'eclipses', SOLAR[e.type], 'sun', { ecl: e });
+        else if (e) put(e.t, 'eclipses', LUNAR[e.type], 'moon', { ecl: e });
+      },
+    );
+  for (const [n, a] of [
+    ['March equinox', 0],
+    ['June solstice', 90],
+    ['September equinox', 180],
+    ['December solstice', 270],
+  ])
+    cross(
+      d => wrap(lonOfDate(fromEarth('sun', d), d) - a),
+      5,
+      d =>
+        put(d, 'seasons', n, 'sun', { note: a % 180 ? 'The longest or shortest day' : 'Day and night are about equally long' }),
+    );
+  for (const p of ['mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'])
+    cross(
+      d => -wrap(lon(p, d) - lon('sun', d) - 180),
+      5,
+      d => put(d, 'planets', byId(p).n + ' at its best', p, { note: 'Opposite the Sun: up all night and at its brightest' }),
+    );
+  for (const p of ['mercury', 'venus']) {
+    const f = d => -angle(fromEarth(p, d), fromEarth('sun', d));
+    dips(f, 2, d => {
+      const eve = wrap(lon(p, d) - lon('sun', d)) > 0;
+      put(d, 'planets', `${byId(p).n} furthest from the Sun in the ${eve ? 'evening' : 'morning'} sky`, p, {
+        note: `${(-f(d)).toFixed(0)}° from the Sun: look ${eve ? 'west after sunset' : 'east before sunrise'}`,
+      });
+    });
+  }
+  const seen = ['mercury', 'venus', 'mars', 'jupiter', 'saturn'];
+  seen.forEach((a, i) =>
+    seen.slice(i + 1).forEach(b => {
+      const f = d => angle(fromEarth(a, d), fromEarth(b, d));
+      dips(f, 2, d => {
+        const near = f(d),
+          sun = angle(fromEarth(a, d), fromEarth('sun', d));
+        if (near > 2 || sun < 12) return; // too far apart to be striking, or lost in the glare
+        put(d, 'planets', `${byId(a).n} and ${byId(b).n} close together`, b, {
+          note: `${near < 0.95 ? near.toFixed(1) : near.toFixed(0)}° apart, ${sun.toFixed(0)}° from the Sun`,
+        });
+      });
+    }),
+  );
+  for (const [n, l, rate, best] of SHOWERS)
+    cross(
+      d => wrap(lon('sun', d) - l),
+      5,
+      d => {
+        const m = (1 - Math.cos(angle(fromEarth('sun', d), moonVec(d)) * RAD)) / 2;
+        put(d, 'meteors', n + ' meteors at their peak', null, {
+          note: `Up to ${rate} an hour under a dark sky, best ${best}. The Moon is ${(m * 100).toFixed(0)}% lit.`,
+        });
+      },
+    );
+  return out.sort((a, b) => a.t - b.t);
+}

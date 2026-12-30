@@ -73,10 +73,12 @@ const list = l => {
   );
   sg.hidden = false;
 };
-let n = 0;
+let n = 0,
+  done = ''; // what was looked up with Go: no more suggestions for the same words
 const suggest = debounce(async () => {
-  const q = gi.value.trim(),
-    me = ++n;
+  const q = gi.value.trim();
+  if (q === done) return;
+  const me = ++n;
   if (q.length < 2) {
     sg.hidden = true;
     return;
@@ -84,7 +86,10 @@ const suggest = debounce(async () => {
   const l = await localPlaces(q).catch(() => []); // while typing, nothing is sent anywhere
   if (me === n) l.length ? list(l) : (sg.hidden = true);
 }, 180);
-gi.addEventListener('input', suggest);
+gi.addEventListener('input', () => {
+  done = '';
+  suggest();
+});
 document.addEventListener('pointerdown', e => {
   if (!gf.contains(e.target)) sg.hidden = true;
 });
@@ -95,10 +100,12 @@ const gf = h(
     role: 'search',
     onsubmit: async e => {
       e.preventDefault();
-      n++;
-      const q = gi.value.trim();
+      const me = ++n,
+        q = gi.value.trim();
       if (!q) return;
+      done = q;
       const l = await findPlaces(q);
+      if (me !== n) return; // something else was typed meanwhile
       l.length === 1 || l[0]?.sure ? goTo(l[0]) : list(l);
     },
     onkeydown: e => {

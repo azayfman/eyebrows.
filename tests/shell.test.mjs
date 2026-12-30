@@ -87,6 +87,10 @@ await Promise.all([
       'Escape closes them',
       await p.evaluate(() => document.querySelector('.sugg').hidden && document.activeElement.matches('.goto input')),
     );
+    await p.fill('.goto input', 'Tokyo');
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(900);
+    check('pressing Go right after typing leaves no list open', await p.evaluate(() => document.querySelector('.sugg').hidden));
     await c.close();
   })(),
   /* settings and keys */

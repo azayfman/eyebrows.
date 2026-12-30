@@ -10,6 +10,8 @@ const gets = [],
   grid = { id: 'alprgrid', updated: '2026-12-30T00:00:00Z', data: { total: 9, rows: [[33.75, -84.35, 9, 5]] } };
 const { base, close } = await serve(async rel => {
   gets.push(rel);
+  // these pieces exist only where the data script has run, so the test leaves them out everywhere
+  if (rel.startsWith('data/cells/')) throw new Error('missing on purpose');
   if (rel === 'data/alprgrid.json') return JSON.stringify(grid);
   if (rel === 'data/manifest.json')
     return JSON.stringify({ ...JSON.parse(await fs.readFile(path.join(root, rel))), alprgrid: { updated: grid.updated } });

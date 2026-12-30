@@ -8,7 +8,8 @@ export function lineChart(o) {
     const w = Math.round(e[0].contentRect.width);
     if (w > 60 && Math.abs(w - w0) > 24) {
       w0 = w;
-      box.replaceChildren(draw(o, Math.min(w, 820)));
+      // not at once: a change of size inside this call makes Safari report an error
+      requestAnimationFrame(() => box.replaceChildren(draw(o, Math.min(w, 820))));
     }
   });
   box.append(draw(o, 640));

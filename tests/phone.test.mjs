@@ -69,6 +69,33 @@ const { check, done } = checks('phone'),
     }),
   );
 }
+/* sideways: the map ends above the tabs, the globe fits, and no button lies on another */
+{
+  const c = await context(br, { ...phone, viewport: { width: 750, height: 340 } }),
+    p = await c.newPage();
+  await p.goto(base + '#/map/surveillance');
+  await p.waitForSelector('.maplibregl-ctrl-attrib', { state: 'attached' });
+  await p.waitForTimeout(800);
+  const r = await p.evaluate(() => {
+    const at = q => document.querySelector(q).getBoundingClientRect(),
+      map = at('.mapview .maplibregl-canvas'),
+      rows = [...document.querySelectorAll('.maplibregl-ctrl-group button, .maplibregl-ctrl-attrib-button')]
+        .map(b => b.getBoundingClientRect())
+        .filter(b => b.width);
+    return {
+      gap: at('.mobtabs').top - map.bottom,
+      low: Math.max(...rows.map(b => b.bottom)) - map.bottom,
+      over: rows.filter((a, i) =>
+        rows.some(
+          (b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1,
+        ),
+      ).length,
+    };
+  });
+  check('sideways: the map ends where the tabs begin', Math.abs(r.gap) < 1.5, r);
+  check('sideways: all map buttons are inside the map and apart', r.low <= 0 && !r.over, r);
+  await c.close();
+}
 await br.close();
 close();
 done();

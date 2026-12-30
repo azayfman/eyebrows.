@@ -44,7 +44,13 @@ const LOOKS = [
   ['names', 'Place names', true],
 ];
 const RAMP = ['#16374a', '#1c5a6b', '#248087', '#3aa79b', '#74cdb0', '#c9f2d0'];
-const start = () => ({ center: [-32, 28], zoom: compact() ? 0.9 : 1.75, pitch: 0, bearing: 0 });
+/* From far away the whole globe is in view, also on a phone held sideways. */
+const start = () => ({
+  center: [-32, 28],
+  zoom: compact() ? Math.min(0.9, Math.log2(Math.max(180, innerHeight - 95) / 190)) : 1.75,
+  pitch: 0,
+  bearing: 0,
+});
 /* A date the source gives, or its own words when it is not a plain date. */
 const dated = t => (isNaN(+toDate(t)) ? String(t) : day(t));
 
@@ -1181,7 +1187,7 @@ function build() {
   };
   /** Loads a layer again, turning it on when it is off. For boards that change what a layer holds. */
   S.redraw = id => (S.on.has(id) ? refresh(id).then(area.draw) : turn(id, true));
-  new ResizeObserver(() => map.resize()).observe(box);
+  new ResizeObserver(() => requestAnimationFrame(() => map.resize())).observe(box);
   looks();
   select(null);
   return S;

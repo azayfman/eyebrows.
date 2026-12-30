@@ -39,6 +39,9 @@ jobs:
       - run: npx playwright install --with-deps "$BROWSER"
         env:
           BROWSER: ${{ matrix.engine }}
+      # Firefox draws maps with the processor when these are there
+      - if: matrix.engine == 'firefox'
+        run: sudo apt-get install -y --no-install-recommends libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 libegl-mesa0
       - env:
           BROWSER: ${{ matrix.engine }}
         run: |

@@ -1603,13 +1603,17 @@ dialog h3 {
   .mapview .maplibregl-ctrl-top-right {
     right: 0;
   }
+  /* ends above the tabs: Chrome leaves a strip of the picture out when something solid lies over the map */
+  .mapview .canvas {
+    bottom: 52px;
+  }
   .mapview .maplibregl-ctrl-bottom-right {
     right: 0;
-    bottom: 50px !important;
+    bottom: 0;
   }
   .mapview .maplibregl-ctrl-bottom-left {
     left: 0;
-    bottom: 50px !important;
+    bottom: 0;
   }
   .mobtabs {
     display: flex;
@@ -1699,9 +1703,8 @@ dialog h3 {
   .board.full {
     bottom: calc(52px + env(safe-area-inset-bottom));
   }
-  .mapview .maplibregl-ctrl-bottom-right,
-  .mapview .maplibregl-ctrl-bottom-left {
-    bottom: calc(50px + env(safe-area-inset-bottom)) !important;
+  .mapview .canvas {
+    bottom: calc(52px + env(safe-area-inset-bottom));
   }
   .desk,
   .desk.two,
@@ -1735,10 +1738,6 @@ dialog h3 {
     width: 40px !important;
     height: 40px !important;
   }
-  .maplibregl-ctrl-attrib-button {
-    width: 32px !important;
-    height: 32px !important;
-  }
   .logo {
     min-height: 40px;
   }
@@ -1753,6 +1752,13 @@ dialog h3 {
 @media (max-height: 500px) and (pointer: coarse) {
   :root {
     --topH: 42px;
+  }
+  .maplibregl-ctrl-group button {
+    width: 34px !important;
+    height: 34px !important;
+  }
+  .maplibregl-ctrl-top-right .maplibregl-ctrl {
+    margin: 6px 6px 0 0;
   }
   #top {
     flex-wrap: nowrap;

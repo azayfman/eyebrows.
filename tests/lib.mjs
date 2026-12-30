@@ -60,7 +60,9 @@ export async function serve(change = () => undefined) {
 /** Starts a browser. BROWSER=webkit or firefox picks another engine where it is installed. */
 export async function browser() {
   const pw = createRequire(import.meta.url)('playwright');
-  return pw[process.env.BROWSER || 'chromium'].launch();
+  const name = process.env.BROWSER || 'chromium';
+  // on a machine without a graphics card Firefox draws maps only when told to
+  return pw[name].launch(name === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true } } : {});
 }
 /**
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }
@@ -89,6 +91,8 @@ export async function context(br, { answers = {}, ...opts } = {}) {
   );
   return ctx;
 }
+/** Only Chromium can be told to act like a finger that stays down. */
+export const chromium = (process.env.BROWSER || 'chromium') === 'chromium';
 /** Opens a screen and notes every page error and missing file. */
 export async function open(ctx, base, hash = '') {
   const p = await ctx.newPage(),

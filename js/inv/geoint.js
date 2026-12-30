@@ -149,6 +149,7 @@ export function geoTab() {
     if (!map) init();
     pin = { lat, lon };
     marker?.remove();
+    if (map.blank) return side();
     marker = new maplibregl.Marker({ color: '#ff8552', draggable: true }).setLngLat([lon, lat]).addTo(map);
     marker.on('dragend', () => {
       const p = marker.getLngLat().wrap();
@@ -157,11 +158,41 @@ export function geoTab() {
     side();
   }
 
+  /** Stands in where the browser cannot draw a map, so that everything beside it goes on working. */
+  const noMap = () => ({
+    ...Object.fromEntries(
+      'flyTo fitBounds resize once on addControl getSource getLayer addSource addLayer removeLayer removeSource'
+        .split(' ')
+        .map(k => [k, () => undefined]),
+    ),
+    blank: true,
+    getZoom: () => 14,
+    getCenter: () => ({ wrap: () => ({ lat: pin?.lat ?? 0, lng: pin?.lon ?? 0 }) }),
+  });
   /* ---- the map ---- */
   function init() {
     const st = baseStyle({ globe: false });
     st.layers = st.layers.filter(l => l.id !== 'b3d');
-    map = new maplibregl.Map({ container: mapB, style: st, center: [10, 30], zoom: 1.6, attributionControl: { compact: true } });
+    try {
+      map = new maplibregl.Map({
+        container: mapB,
+        style: st,
+        center: [10, 30],
+        zoom: 1.6,
+        attributionControl: { compact: true },
+      });
+    } catch {
+      map = noMap();
+      ready = Promise.resolve();
+      return set(
+        mapB,
+        h(
+          'p',
+          { class: 'boot note' },
+          'This browser cannot draw the map, because it has no WebGL. Check that hardware acceleration is on. Searching for a place and everything beside the map still work.',
+        ),
+      );
+    }
     ready = new Promise(ok => map.once('style.load', ok));
     if (compact())
       map.once('load', () => mapB.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));

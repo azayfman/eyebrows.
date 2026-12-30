@@ -142,10 +142,20 @@ const run = async (st, mode, f) => {
     q = f(t.objectStore(st));
   });
 };
+/* A private window in Safari refuses to store files, but it does store their bytes. */
+const whole = v => (v?.bytes ? { ...v, blob: new Blob([v.bytes], { type: v.type || '' }), bytes: undefined } : v);
 export const idb = {
-  all: s => run(s, 'readonly', o => o.getAll()),
-  get: (s, id) => run(s, 'readonly', o => o.get(id)),
-  put: (s, v) => run(s, 'readwrite', o => o.put(v)),
+  all: async s => (await run(s, 'readonly', o => o.getAll())).map(whole),
+  get: async (s, id) => whole(await run(s, 'readonly', o => o.get(id))),
+  async put(s, v) {
+    try {
+      return await run(s, 'readwrite', o => o.put(v));
+    } catch (e) {
+      if (!(v.blob instanceof Blob) || e?.name === 'QuotaExceededError') throw e;
+      const bytes = await v.blob.arrayBuffer();
+      return run(s, 'readwrite', o => o.put({ ...v, blob: undefined, bytes }));
+    }
+  },
   del: (s, id) => run(s, 'readwrite', o => o.delete(id)),
   /** Reads a record and writes f(record) back with nothing able to get in between. */
   change: (s, id, f) =>

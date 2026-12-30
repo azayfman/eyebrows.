@@ -284,6 +284,29 @@ const { base, close } = await serve(),
   check('a newer copy is picked up without a reload', one === two && three === stamp, [one, two, three]);
   s2.close();
 }
+/* Safari's private windows refuse files in the database */
+{
+  const c = await context(br),
+    { p } = await open(c, base, '#/investigate/case');
+  await p.waitForSelector('#view .panel');
+  const r = await p.evaluate(async () => {
+    const was = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v, ...a) {
+      if (v?.blob instanceof Blob) {
+        this.transaction.abort();
+        return {};
+      }
+      return was.call(this, v, ...a);
+    };
+    const { idb } = await import('./js/core/store.js');
+    await idb.put('files', { id: 'x1', case: 'c', type: 'text/plain', blob: new Blob(['hello'], { type: 'text/plain' }) });
+    const one = await idb.get('files', 'x1'),
+      all = await idb.all('files');
+    return [await one.blob.text(), one.blob.type, all.length, await all[0].blob.text(), one.bytes === undefined];
+  });
+  check('evidence is kept where the browser refuses to store files', r.join() === 'hello,text/plain,1,hello,true', r);
+  await c.close();
+}
 await br.close();
 close();
 done();

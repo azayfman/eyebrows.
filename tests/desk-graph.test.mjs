@@ -1,5 +1,5 @@
 // The graph: by keyboard, by touch, with many items, at rest, and as a picture. And the list, merging, undo and notes.
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { serve, browser, chromium, context, open, checks, phone } from './lib.mjs';
 const { check, done } = checks('desk-graph'),
   { base, close } = await serve(),
   br = await browser();
@@ -348,10 +348,34 @@ await Promise.all([
     await p.touchscreen.tap(a.x, a.y);
     check('phone: a tap selects', (await sel(p)).join() === 'Left', await sel(p));
     // press and hold on another item: that one is meant
-    const cdp = await ctx.newCDPSession(p);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x, y: b.y }] });
+    const cdp = chromium && (await ctx.newCDPSession(p)),
+      finger = down =>
+        cdp
+          ? cdp.send('Input.dispatchTouchEvent', {
+              type: down ? 'touchStart' : 'touchEnd',
+              touchPoints: down ? [{ x: b.x, y: b.y }] : [],
+            })
+          : p.evaluate(
+              ([x, y, down]) => {
+                Element.prototype.setPointerCapture = () => {}; // refuses fingers that are not real
+                document.querySelector('.gcan canvas').dispatchEvent(
+                  new PointerEvent(down ? 'pointerdown' : 'pointerup', {
+                    pointerType: 'touch',
+                    pointerId: 7,
+                    isPrimary: true,
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: x,
+                    clientY: y,
+                    buttons: down ? 1 : 0,
+                  }),
+                );
+              },
+              [b.x, b.y, down],
+            );
+    await finger(true);
     await p.waitForSelector('.menu', { timeout: 3000 });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await finger(false);
     check(
       'phone: press and hold opens the menu of that item',
       /Right/.test(await p.innerText('.menu .mh')),

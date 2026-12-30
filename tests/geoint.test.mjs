@@ -325,6 +325,33 @@ await ctx.close();
   check('it fits a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await c.close();
 }
+{
+  const c = await context(br, { answers });
+  await c.addInitScript(() => {
+    const was = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (t, ...a) {
+      return /webgl/.test(t) ? null : was.call(this, t, ...a);
+    };
+  });
+  const { p, errs } = await open(c, srv.base, '#/investigate/geoint');
+  await p.getByText(/cannot draw the map/).waitFor();
+  await p.locator('.gfind input').fill('48.8584, 2.2945');
+  await p.keyboard.press('Enter');
+  check(
+    'without WebGL the page says so and the rest still works',
+    await p
+      .getByText('48.8584', { exact: false })
+      .first()
+      .waitFor({ timeout: 5000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+    errs,
+  );
+  check('and there are no errors', !errs.length, errs);
+  await c.close();
+}
 await br.close();
 srv.close();
 done();

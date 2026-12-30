@@ -931,9 +931,7 @@ dialog h3 {
   bottom: 10px;
 }
 .board .panel {
-  background: #121826f7;
-  height: 100%;
-  max-height: inherit;
+  background: #121826f7; /* no height of its own: it is stretched to the board, and what does not fit scrolls inside */
 }
 .board {
   display: flex;

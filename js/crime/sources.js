@@ -11,7 +11,8 @@
 import { moment, there } from './time.js';
 
 const DAY = 864e5,
-  since = (days, tz) => there(Date.now() - days * DAY, tz);
+  // full hours, so that the same question within the hour can be answered from memory
+  since = (days, tz) => there(Math.floor((Date.now() - days * DAY) / 36e5) * 36e5, tz);
 /* Socrata, the system behind many American city sites */
 const soda = (host, set, q) =>
   `https://${host}/resource/${set}.json?` + new URLSearchParams(Object.entries(q).map(([k, v]) => ['$' + k, String(v)]));

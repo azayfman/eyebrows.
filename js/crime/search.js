@@ -111,7 +111,7 @@ async function load(p, signal, tries = 0) {
     get = url => fetched(url, { signal, src: `${s.owner} (${s.name})`, timeout: WAIT, ttl: live(p) ? 0 : 6e5 }),
     ask = days => s.ask({ lat, lon, km: now.km, days, limit: MOST, get });
   p.busy = true;
-  tell(p);
+  if (p.err || !p.at) tell(p);
   try {
     const got = live(p) ? await ask(1) : await reported(s, ask);
     if (signal.aborted) return;

@@ -239,7 +239,7 @@ export function near(ctx, wish) {
             all.length > 0 && [h('b', plural(all.length, 'reported crime')), ` ${place}, ${dates(all)}. `],
             !all.length &&
               parts.some(p => p.at) &&
-              `No reported crimes ${place} in what ${names(parts.filter(p => p.at))} published. `,
+              `No reported crimes ${place} in what ${names(parts.filter(p => p.at))} published. The place may lie at the edge of the area. `,
             ringing.length > 0 && [
               h('b', plural(ringing.length, 'live call')),
               ` in the last 24 hours${all.length ? '' : ' ' + place}. `,
@@ -344,7 +344,11 @@ export function near(ctx, wish) {
   function drawList(el, which, all, parts) {
     const rows = shown(which),
       had = el.contains(document.activeElement) && document.activeElement.dataset.id;
-    if (!all.length || (now.only && !rows.length)) return set(el);
+    if (!rows.length)
+      return set(
+        el,
+        which === 'crime' && all.length > 0 && now.only !== 'live' && h('p', { class: 'note' }, 'None of this kind here.'),
+      );
     const last = Math.max(...parts.map(p => p.at || 0));
     set(
       el,
@@ -424,7 +428,9 @@ export function near(ctx, wish) {
         h(
           'p',
           { class: 'fine' },
-          'These are reports, not convictions, and many things are never reported. Places are rounded to a block or street. How many dots there are says how much is reported and published, not how safe a street is. The place you look for is sent to the publishers named here.',
+          'These are reports, not convictions, and many things are never reported. Places are rounded to a block or street. How many dots there are says how much is reported and published, not how safe a street is.',
+          h('br'),
+          'The place you look for is sent to the publishers named here. Cities are found in a built-in list; to find anything else, what you type is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails.',
         ),
     );
   }

@@ -1240,7 +1240,7 @@ function build() {
         circle: (at, km) => {
           full(false);
           const { clientWidth: w, clientHeight: t } = map.getContainer(),
-            room = Math.min(compact() ? w : w - 700, t * (compact() ? 0.8 : 0.7)), // the panels cover the rest, and the map leans
+            room = Math.min(compact() ? w * 0.88 : w - 700, t * (compact() ? 0.8 : 0.7)), // the panels cover the rest, and the map leans
             across = Math.max(180, room) / (2 * km * 1e3); // pixels in a metre
           if (!compact()) map.setPadding(padding());
           fly(at, Math.log2((across * 40075016 * Math.cos((at[1] * Math.PI) / 180)) / 512));

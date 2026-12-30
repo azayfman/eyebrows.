@@ -40,7 +40,7 @@ function details(r) {
     kind: live ? r.what : NAME[r.group],
     at: r.when,
     facts: [
-      ['More', r.detail],
+      ['Details', r.detail],
       ['When', dated(r, s.tz) + (r.only ? `. Only the ${r.only} is published` : ', on the clock there')],
       ['Where', (r.where || 'Not named') + (r.exact ? '. The publisher gives the house number; it is left out here' : '')],
       ['Distance', `About ${far(r.k)} from ${now.at?.name || 'the place'}`],

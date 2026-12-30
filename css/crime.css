@@ -1,6 +1,7 @@
 /* The Crime section: the board that looks for reports around a place. */
 .crimeboard {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
 }
 .crimefind {
@@ -79,4 +80,18 @@
 .crimeitem .more {
   color: var(--dim);
   font-weight: 400;
+}
+
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  /* one line that slides, so that the reports begin higher up */
+  .crimekinds {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -12px;
+    padding: 0 12px;
+  }
+  .crimeitem {
+    min-height: 40px;
+  }
 }

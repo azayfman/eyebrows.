@@ -399,8 +399,10 @@ export const jobs = {
       let marked = [];
       try {
         const keys = ['model', 'ref', 'operator:type', 'start_date', 'check_date'],
-          any = keys.map(k => `node["surveillance:type"="ALPR"]["${k}"];`).join('');
-        for (const e of await overpass(`[out:json][timeout:60];(${any});out tags;`)) more.set(e.id, details(e.tags || {}));
+          any = keys.map(k => `node.a["${k}"];`).join('');
+        // the readers are looked up once and then filtered, which is far less work for the server than five searches
+        for (const e of await overpass(`[out:json][timeout:60];node["surveillance:type"="ALPR"]->.a;(${any});out tags;`))
+          more.set(e.id, details(e.tags || {}));
         marked = await overpass(
           `[out:json][timeout:40];(${states.map(k => `node["${k}:man_made"="surveillance"];`).join('')});out meta;`,
         );

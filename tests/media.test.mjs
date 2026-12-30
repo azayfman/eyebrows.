@@ -334,7 +334,17 @@ check('something else is refused with a sentence', /not a ZIP file/.test(again.n
 
 p.on('dialog', d => d.accept());
 await list.getByRole('button', { name: 'Delete note.txt' }).click();
-await list.getByText('1 file').waitFor();
+check(
+  'a deleted file leaves the list',
+  await list
+    .getByText('1 file')
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+  [await list.innerText(), await p.locator('#toasts').innerText()],
+);
 check(
   'a deletion is logged with the fingerprint',
   (await logs()).some(l => /Evidence deleted: note\.txt, SHA-256 2cf24dba/.test(l)),

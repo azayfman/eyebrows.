@@ -10,6 +10,13 @@ const start = async opts => {
     const clear = CanvasRenderingContext2D.prototype.clearRect;
     let at = 0;
     window.drawn = 0;
+    window.asked = {}; // who asked for a drawing, for when there are too many
+    const next = window.requestAnimationFrame;
+    window.requestAnimationFrame = f => {
+      const who = new Error().stack.split('\n').slice(1, 5).join(' < ').replaceAll(location.origin, ''); // prettier-ignore
+      window.asked[who] = (window.asked[who] || 0) + 1;
+      return next.call(window, f);
+    };
     CanvasRenderingContext2D.prototype.clearRect = function (...a) {
       window.drawn++;
       at = performance.now();
@@ -106,8 +113,10 @@ await Promise.all([
         G = await import('./js/inv/model.js');
       await window.rest(); // the first items have found their places
       window.drawn = 0;
+      window.asked = {};
       await wait(1000);
-      const idle = window.drawn;
+      const idle = window.drawn,
+        who = idle ? window.asked : 'nobody';
       G.pick([G.M.c.nodes[0].id]);
       await wait(200);
       const change = window.drawn - idle;
@@ -117,7 +126,7 @@ await Promise.all([
       G.add('topic', 'while away');
       G.changed();
       await wait(800);
-      return { idle, change, away: window.drawn };
+      return { idle, change, away: window.drawn, who };
     });
     check('at rest the graph is not drawn again and again', r.idle === 0, r);
     check('a change is drawn', r.change > 0 && r.change < 8, r);

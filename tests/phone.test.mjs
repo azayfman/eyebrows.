@@ -16,6 +16,17 @@ const { check, done } = checks('phone'),
       await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       await p.evaluate(() => document.documentElement.scrollWidth),
     );
+    const small = await p.evaluate(() =>
+      [...document.querySelectorAll('button, a.logo, select, .tabs a, nav a')]
+        .map(b => [
+          b.innerText.trim().slice(0, 30) || b.ariaLabel || b.title,
+          b.getBoundingClientRect(),
+          getComputedStyle(b).visibility,
+        ])
+        .filter(([, r, v]) => r.width && v !== 'hidden' && (r.width < 32 || r.height < 32))
+        .map(([n, r]) => `${n} ${Math.round(r.width)}x${Math.round(r.height)}`),
+    );
+    check(`phone ${r}: nothing to tap is smaller than 32 px`, !small.length, small.slice(0, 8));
     if (r.includes('investigate'))
       check(
         'phone: Investigate tabs can be seen',

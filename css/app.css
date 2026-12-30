@@ -1729,6 +1729,26 @@ dialog h3 {
     -webkit-touch-callout: none;
   }
 }
+/* A finger needs more room than a mouse */
+@media (pointer: coarse) {
+  .maplibregl-ctrl-group button {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .maplibregl-ctrl-attrib-button {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .logo {
+    min-height: 40px;
+  }
+  .btn.sm {
+    min-width: 40px;
+  }
+  input[type='range'] {
+    min-height: 32px;
+  }
+}
 /* A phone held sideways has little height, so everything goes on one line */
 @media (max-height: 500px) and (pointer: coarse) {
   :root {

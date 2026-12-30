@@ -427,11 +427,6 @@ export function fromEarth(id, d) {
   // moving both back by the light's time also covers the Earth's own movement (aberration)
   return at(d - Math.hypot(...at(d)) * LIGHT);
 }
-/** Direction on the sky as right ascension and declination, degrees, equinox 2000. */
-export function radec(v) {
-  const [x, y, z] = toEq(v);
-  return [(Math.atan2(y, x) / RAD + 360) % 360, Math.asin(z / Math.hypot(x, y, z)) / RAD];
-}
 /** Right ascension and declination to a direction on the equator of 2000. */
 export const dir = (ra, dec) => sph(ra, dec, 1);
 /** Turn of the Earth: the right ascension that is due south at this longitude. */

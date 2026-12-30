@@ -52,7 +52,6 @@ let V; // the one map view
 export function worldView() {
   return (V ||= build());
 }
-export const theMap = () => V?.map;
 
 function build() {
   const box = h('div', { class: 'canvas' }),

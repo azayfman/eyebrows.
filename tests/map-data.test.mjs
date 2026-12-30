@@ -279,6 +279,16 @@ const rest = await inPage(async m => {
     s = await m.snap('fires');
   return {
     layers: Object.keys(orig).length,
+    alike: Object.values(m.LAYERS).flatMap((a, i, l) =>
+      l
+        .slice(i + 1)
+        .filter(b => {
+          const at = c => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)),
+            [x, y] = [a.color, b.color].map(c => (c ? at(c) : [NaN]));
+          return Math.hypot(...x.map((v, k) => v - y[k])) < 13;
+        })
+        .map(b => `${a.name} and ${b.name}`),
+    ),
     rad: rad.items.map(x => x.sub),
     mil: mil.items.map(x => x.facts.find(f => f[0] === 'Height')[1]),
     fireAges: fires.items.map(x => Date.parse(s.updated) - Date.parse(x.at)),
@@ -301,6 +311,7 @@ check(
   rest.kinds,
 );
 check('camera totals say so when plate readers are in them', rest.noalpr || /plate readers/.test(rest.survNote), rest.survNote);
+check('no two layers look the same', !rest.alike.length, rest.alike);
 check(
   'every power plant says whether it is known now or only from an old list',
   rest.plants.length === 2 && rest.plants.some(x => /list from 2021/.test(x)) && rest.plants.some(x => /OpenStreetMap/.test(x)),

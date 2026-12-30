@@ -1210,7 +1210,7 @@ export const GROUPS = [
     {
       id: 'ransom',
       name: 'Ransomware victims',
-      color: '#ff5d5d',
+      color: '#e17177',
       note: 'Claims by the gangs themselves, by country. Not confirmed by the victims',
       load: async () => {
         const s = await snap('ransomware');
@@ -1549,7 +1549,7 @@ export const GROUPS = [
       id: 'plants',
       heavy: true,
       name: 'Power plants',
-      color: '#ffd54f',
+      color: '#eacf83',
       note: '100 MW and larger',
       load: async () => {
         const s = await snap('plants');
@@ -1732,7 +1732,7 @@ export const GROUPS = [
     {
       id: 'quakes',
       name: 'Earthquakes',
-      color: '#ff7043',
+      color: '#f3813f',
       note: 'Magnitude 2.5 and up, last 7 days',
       every: 3e5,
       load: async () => {
@@ -1852,7 +1852,7 @@ export const GROUPS = [
     {
       id: 'rain',
       name: 'Rain radar',
-      color: '#4dabf7',
+      color: '#0ea5e1',
       note: 'Where radars reach. A new picture about every 10 minutes',
       every: 3e5,
       load: async () => {
@@ -1881,7 +1881,7 @@ export const GROUPS = [
     {
       id: 'volc',
       name: 'Active volcanoes',
-      color: '#ff4d4d',
+      color: '#f53f2d',
       note: 'This week’s report',
       load: async () => {
         const s = await snap('volcanoes');
@@ -1966,7 +1966,7 @@ export const GROUPS = [
     {
       id: 'tv',
       name: 'Live news channels',
-      color: '#ffee58',
+      color: '#d7e359',
       note: 'Click one to watch it',
       load: async () =>
         points(
@@ -2066,7 +2066,7 @@ export const GROUPS = [
     {
       id: 'who',
       name: 'Disease outbreaks',
-      color: '#f48fb1',
+      color: '#e28bb8',
       note: 'WHO notices of the last 12 months, by country',
       every: 36e5,
       load: async () =>
@@ -2114,7 +2114,7 @@ export const GROUPS = [
     {
       id: 'hpc',
       name: 'UN aid plans',
-      color: '#7a8cff',
+      color: '#958cde',
       note: 'Money asked for. Plans for several countries stand in each of them',
       every: 36e5,
       load: async () => {

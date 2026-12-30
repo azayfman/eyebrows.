@@ -457,14 +457,14 @@ export function graphView(opts) {
     return out.sort((a, b) => b.length - a.length);
   };
   /** Arranges everything. Items stay there until the person moves them or asks for another arrangement. */
-  function layout(m) {
+  function layout(m, { quiet } = {}) {
     mode = m;
     M.c.layout = m;
     if (m === 'list') return moved();
     prepare();
     const l = visible(),
       pos = new Map();
-    if (l.length) step('the new arrangement', { move: true });
+    if (l.length && !quiet) step('the new arrangement', { move: true });
     M.c.hand = false;
     if (m === 'organic') return organic();
     const top = c => c.slice().sort((a, b) => M.sel.has(b) - M.sel.has(a) || (deg.get(b) || 0) - (deg.get(a) || 0));
@@ -499,11 +499,12 @@ export function graphView(opts) {
         let y = 0,
           wide = 0;
         for (const row of lv) {
-          const per = Math.max(8, Math.ceil(Math.sqrt(row.length * 3)));
+          // rows about as long as the view is wide, so that the names can be read
+          const per = Math.max(4, Math.ceil(Math.sqrt((row.length * (W / H || 1.6) * 84) / 165)));
           for (let i = 0; i < row.length; i += per) {
             const r = row.slice(i, i + per);
-            r.forEach((id, j) => pos.set(id, [x0 + (j - (r.length - 1) / 2) * 135, y]));
-            wide = Math.max(wide, r.length * 135);
+            r.forEach((id, j) => pos.set(id, [x0 + (j - (r.length - 1) / 2) * 165, y]));
+            wide = Math.max(wide, r.length * 165);
             y += 84;
           }
           y += 46;

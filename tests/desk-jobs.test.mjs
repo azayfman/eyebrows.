@@ -190,6 +190,70 @@ await Promise.all([
     check('a recipe without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   })(),
+  /* every site a website connects to, as a tree */
+  (async () => {
+    const { ctx, p, errs } = await start({
+      'dns.google': u => ({ Status: 0, Answer: /type=A$/.test(u) ? [{ type: 1, data: '192.0.2.7' }] : [] }),
+      'api.microlink.io': {
+        data: {
+          url: 'https://acme-site.org/',
+          script: Array.from({ length: 9 }, (_, i) => `https://cdn.maker${'abcdefghi'[i]}.com/x.js`),
+          link: ['https://x.com/acme'],
+        },
+      },
+      'observatory-api.mdn': { scan: { grade: 'B', response_headers: { 'content-security-policy': 'script-src tags.com' } } },
+    });
+    const box = p.locator('details[data-recipe="sites"]');
+    await box.locator('summary').click();
+    await box.locator('input').fill('acme-site.org');
+    await box.locator('button').click();
+    const tree = () =>
+      p.evaluate(async () => {
+        const { M } = await import('./js/inv/model.js'),
+          me = M.c.nodes.find(n => n.label === 'acme-site.org'),
+          rest = M.c.nodes.filter(n => n !== me);
+        return {
+          n: M.c.nodes.length,
+          links: M.c.edges.length,
+          layout: M.c.layout,
+          below: rest.every(n => n.y > me.y + 40),
+          rows: new Set(rest.map(n => Math.round(n.y))).size,
+          done: M.c.log.some(l => /^Finished/.test(l.text)),
+        };
+      });
+    let r;
+    for (let i = 0; i < 60 && !(r?.done && r.below && r.n === 13); i++) {
+      r = await tree();
+      await p.waitForTimeout(200);
+    }
+    check('a website’s connected sites come as a tree below it', r.n === 13 && r.layout === 'tree' && r.below && r.rows > 1, r);
+    check(
+      'the button for the tree is the one that is pressed',
+      (await p.getAttribute('button:text-is("Tree")', 'aria-pressed')) === 'true',
+    );
+    // until the last item has come to rest
+    for (let i = 0, was = ''; i < 40; i++) {
+      const is = await p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.map(n => n.x + ',' + n.y).join());
+      if (is === was) break;
+      was = is;
+      await p.waitForTimeout(250);
+    }
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      G.M.c.hand = true;
+      G.node(G.M.c.nodes[1].id).x = 4321;
+    });
+    await box.locator('input').fill('other-site.org');
+    await box.locator('button').click();
+    for (let i = 0; i < 60 && (await p.evaluate(async () => (await import('./js/inv/jobs.js')).jobs.length)); i++)
+      await p.waitForTimeout(200);
+    check(
+      'a second search leaves alone what was arranged by hand',
+      await p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes[1].x === 4321),
+    );
+    check('the tree without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  })(),
   /* pasting, and asking before many questions go out */
   (async () => {
     const asked = [];

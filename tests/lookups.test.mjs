@@ -223,6 +223,89 @@ check(
     labels(r) === '1.1.1.1',
   r,
 );
+r = await run('dns', 'domain', 'brand.example', {
+  'dns.google': dns({
+    'brand.example A': [{ type: 1, data: '1.1.1.1' }],
+    'brand.example TXT': [
+      { type: 16, data: '"v=spf1 ip4:1.1.1.1 include:_spf.mailer.com ~include:eu.mailer.com include:spf.brand.example -all"' },
+    ],
+    'www.brand.example A': [
+      { type: 5, data: 'brand.bighost.net.' },
+      { type: 1, data: '1.1.1.2' },
+    ],
+  }),
+});
+check(
+  'who runs the front page and who sends the mail are named once, without the site itself',
+  r.items.map(i => `${i.rel} ${i.label}`).join(' | ') ===
+    'points to 1.1.1.1 | is run on brand.bighost.net | has mail sent by mailer.com',
+  r,
+);
+
+/* what a website connects to */
+const report = (policy, end = 'https://www.brandsite.org/') => ({
+  'observatory-api.mdn': {
+    scan: { grade: 'B', response_headers: policy ? { 'content-security-policy': policy } : {} },
+    tests: { redirection: { route: ['http://brandsite.org/', end] } },
+  },
+});
+r = await run(
+  'permits',
+  'domain',
+  'brandsite.org',
+  report(
+    "default-src 'self' https: data:; script-src 'nonce-abc.def' https://*.tags.com:* http://cdn.shop.com/a/b.js wss://live.shop.com; img-src pics.net tags.com; " +
+      'connect-src static.brandsite.org s1.store.com s2.store.com s3.store.com s4.store.com; frame-ancestors who.embeds.com; report-uri https://reports.com/x',
+  ),
+);
+check(
+  'the list of permitted sources is read: only names, no rules about who may show the page',
+  labels(r) === 'tags.com | cdn.shop.com | live.shop.com | pics.net | s1.store.com | static.brandsite.org' &&
+    r.items.every(i => i.rel === 'may use' && i.c === 2),
+  r,
+);
+check(
+  'what a source is for is told, and numbered names stand for each other',
+  r.items[0].about.For === 'programs, pictures' &&
+    /^3 more/.test(r.items[4].about.Also) &&
+    r.facts['Outside services it may use'] === '9',
+  r.items,
+);
+r = await run('permits', 'domain', 'second-site.org', report('', 'https://other.example.com/'));
+check(
+  'a site without such a list says so, and where its address leads is told',
+  labels(r) === 'other.example.com' && r.items[0].rel === 'leads to' && /publishes no list/.test(r.note),
+  r,
+);
+r = await run('permits', 'domain', 'gone.example', { 'observatory-api.mdn': { error: 'x', message: 'Site is down' } });
+check('a site that cannot be opened is no empty answer', r.error === 'Site is down', r);
+const opened = {
+  'api.microlink.io': {
+    data: {
+      url: 'https://www.brandsite.org/en/',
+      script: ['https://www.googletagmanager.com/gtm.js', '/own.js', 'data:text/javascript,1'],
+      frame: null,
+      img: ['https://pics.net/1.png', 'https://pics.net/2.png', 'https://img.brandsite.org/3.png'],
+      style: 'https://pics.net/s.css',
+      link: ['/about', 'https://x.com/brand', 'https://x.com/brand2', 'mailto:a@brandsite.org', 'https://pics.net/', 'nonsense:'],
+    },
+  },
+};
+r = await run('loads', 'domain', 'brandsite.org', opened);
+check(
+  'what a page loads from and links to: every site once, other companies first',
+  r.items.map(i => `${i.rel} ${i.label}`).join(' | ') ===
+    'loads from googletagmanager.com | loads from pics.net | loads from img.brandsite.org | links to x.com' &&
+    r.items[1].about.What === 'pictures, styles and other files' &&
+    r.items[3].about.Links === '2' &&
+    r.items.every(i => i.c === 3),
+  r,
+);
+check('the page itself is asked for', new URL(asked[0]).searchParams.get('url') === 'https://brandsite.org', asked);
+await run('loads', 'url', 'https://brandsite.org/a?b=1', opened);
+check('a single page can be looked at too', new URL(asked[0]).searchParams.get('url') === 'https://brandsite.org/a?b=1', asked);
+r = await run('loads', 'domain', 'late.example', { 'api.microlink.io': { status: 429, body: '{}' } });
+check('a used-up daily allowance is called that', /5 pages a day/.test(r.error), r);
 r = await run('certs', 'domain', 'www.brand2.example', {
   certspotter: [{ id: 1, dns_names: ['*.brand2.example', 'mail.brand2.example'] }],
 });

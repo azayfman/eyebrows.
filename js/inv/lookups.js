@@ -131,13 +131,15 @@ async function mailRule(t, d) {
 }
 def('dns', ['domain'], 'Website', 'Addresses and mail servers', 'Google Public DNS', async (n, t) => {
   const d = n.label,
-    [a, a6, mx, ns, txt, rule] = await Promise.all([
+    [a, a6, mx, ns, txt, rule, front] = await Promise.all([
       dnsAsk(t, d, 'A'),
       dnsAsk(t, d, 'AAAA'),
       dnsAsk(t, d, 'MX'),
       dnsAsk(t, d, 'NS'),
       dnsAsk(t, d, 'TXT'),
       mailRule(t, d),
+      // the front page mostly stands at www, which often points at the company that runs it
+      d === regBase(d) ? t.soft('Google Public DNS (www)', dnsAsk(t, 'www.' + d, 'A'), []) : [],
     ]);
   if (a.missing && a6.missing && mx.missing)
     return {
@@ -151,6 +153,16 @@ def('dns', ['domain'], 'Website', 'Addresses and mail servers', 'Google Public D
     M = mx.filter(x => x.type === 15).sort((x, y) => parseInt(x.data) - parseInt(y.data)),
     refuses = M.length === 1 && /\s\.$/.test(M[0].data),
     N = ns.filter(x => x.type === 2),
+    own = ownBase(d).name,
+    elsewhere = l => others([...new Set(l)], d).filter(x => ownBase(x).name !== own),
+    runs = elsewhere([...a, ...front].filter(x => x.type === 5).map(x => x.data.toLowerCase().replace(/\.$/, ''))),
+    // the companies whose servers may send mail in its name
+    senders = elsewhere(
+      (T.find(x => /^v=spf1\b/i.test(x)) || '')
+        .split(/\s+/)
+        .flatMap(x => /^[+~?]?(?:include:|redirect=)([\w.-]+)$/i.exec(x)?.[1] || [])
+        .map(regBase),
+    ),
     cut = [
       [A.length + A6.length, 10, 'addresses'],
       [M.length, 6, 'mail servers'],
@@ -171,6 +183,8 @@ def('dns', ['domain'], 'Website', 'Addresses and mail servers', 'Google Public D
         .slice(0, 6)
         .map(x => ({ kind: 'domain', label: x.data.split(/\s+/)[1] || '', rel: 'gets mail at', c: 3 })),
       ...N.slice(0, 6).map(x => ({ kind: 'domain', label: x.data, rel: 'uses name server', c: 3 })),
+      ...runs.slice(0, 4).map(x => ({ kind: 'domain', label: x, rel: 'is run on', c: 3 })),
+      ...senders.slice(0, 10).map(x => ({ kind: 'domain', label: x, rel: 'has mail sent by', c: 3 })),
     ].filter(x => x.label.length > 1),
     note: [
       A.length + A6.length ? '' : 'It has no web address at the moment.',
@@ -216,6 +230,159 @@ def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry
         },
     ].filter(Boolean),
     note: ow?.fn ? '' : 'The registry does not name the owner.',
+  };
+});
+const bareHost = u => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+/** Companies first, then other names of the site itself; the site is left out. */
+const others = (hosts, me) => {
+  const own = ownBase(me).name,
+    mine = h => ownBase(h).name === own;
+  return hosts.filter(h => h && h !== me && isHost(h)).sort((a, b) => mine(a) - mine(b));
+};
+const USES = {
+  script: 'programs',
+  connect: 'data',
+  frame: 'pages inside the page',
+  child: 'pages inside the page',
+  img: 'pictures',
+  style: 'styles',
+  font: 'fonts',
+  media: 'sound and film',
+};
+/** The sites that a page's own list of permitted sources names (its "content security policy") -> what for. */
+export function permitted(policy) {
+  const out = new Map();
+  for (const part of policy.split(/[;,]/)) {
+    const [k = '', ...from] = part.trim().split(/\s+/),
+      use = /^([a-z]+)-src(-elem|-attr)?$/.exec(k.toLowerCase())?.[1];
+    if (!use) continue; // the other rules say who may show the page, not what it uses
+    for (const x of from) {
+      const h = /^'|^[a-z]+:$/.test(x)
+        ? ''
+        : bareHost(
+            'https://' +
+              x
+                .replace(/^[a-z]+:\/\//i, '')
+                .replace(/^\*\./, '')
+                .replace(/:\*/, ''),
+          );
+      if (!isHost(h)) continue;
+      if (!out.has(h)) out.set(h, new Set());
+      if (USES[use]) out.get(h).add(USES[use]);
+    }
+  }
+  return out;
+}
+const MANY = 40;
+def('permits', ['domain'], 'Website', 'Outside services it may use', 'MDN Observatory', async (n, t) => {
+  const d = n.label,
+    r = await t.ask('MDN Observatory', 'https://observatory-api.mdn.mozilla.net/api/v2/analyze?host=' + Q(d), { ttl: 36e5 });
+  if (!r.scan?.response_headers) throw new Error(r.scan?.error || r.message || 'It could not open this site');
+  const policy = r.scan.response_headers['content-security-policy'] || '',
+    P = permitted(policy),
+    // the address may lead to a site with another name
+    end = bareHost(r.tests?.redirection?.route?.at(-1)),
+    all = others([...P.keys()], d.replace(/^www\./, '')).filter(h => h !== end),
+    // store1, store2, store3 and so on are one service: the first stands for all
+    alike = new Map();
+  for (const h of all) {
+    const k = h.replace(/\d+/g, '#');
+    alike.set(k, [...(alike.get(k) || []), h]);
+  }
+  const l = [...alike.values()].flatMap(g => (g.length > 3 ? g.slice(0, 1) : g)),
+    more = h => {
+      const g = alike.get(h.replace(/\d+/g, '#'));
+      return g.length > 3 ? `${g.length - 1} more names that differ only in a number` : '';
+    },
+    moved = end && end !== d.replace(/^www\./, '') && isHost(end);
+  return {
+    facts: { 'Outside services it may use': all.length ? num(all.length) : '', 'Security grade by MDN': r.scan.grade },
+    items: [
+      ...(moved ? [{ kind: 'domain', label: end, rel: 'leads to', c: 3 }] : []),
+      ...l.slice(0, MANY).map(h => ({
+        kind: 'domain',
+        label: h,
+        rel: 'may use',
+        c: 2, // on the list, which does not show that it is used today
+        about: { For: [...P.get(h)].join(', '), Also: more(h) },
+      })),
+    ],
+    note: l.length
+      ? `This is the site’s own list of the places its pages may load from. Being on it does not mean being used today. MDN shows publicly that the site was checked, not by whom.${l.length > MANY ? ` ${l.length} are on it, ${MANY} added.` : ''}`
+      : policy
+        ? 'The site’s list of permitted sources names no other site.'
+        : 'The site publishes no list of the places its pages may load from. Many sites have none.',
+  };
+});
+const PARTS = [
+  ['script', 'script[src]', 'src', 'programs'],
+  ['frame', 'iframe[src]', 'src', 'pages inside the page'],
+  ['img', 'img[src]', 'src', 'pictures'],
+  ['media', 'video[src],audio[src],source[src]', 'src', 'sound and film'],
+  [
+    'style',
+    'link[rel~=stylesheet],link[rel~=preload],link[rel~=modulepreload],link[rel~=preconnect],link[rel~=dns-prefetch]',
+    'href',
+    'styles and other files',
+  ],
+  ['link', 'a[href]', 'href', ''],
+];
+def('loads', ['domain', 'url'], 'Website', 'Sites its page loads from and links to', 'Microlink', async (n, t) => {
+  const page = n.kind === 'url' ? n.label : 'https://' + n.label,
+    q = new URLSearchParams({ url: page, meta: 'false' });
+  for (const [k, where, attr] of PARTS) {
+    q.set(`data.${k}.selectorAll`, where);
+    q.set(`data.${k}.attr`, attr);
+  }
+  let r;
+  try {
+    r = await t.ask('Microlink', 'https://api.microlink.io/?' + q, { ttl: 432e5, timeout: 20000 });
+  } catch (e) {
+    if (e.status !== 429) throw e;
+    // the usual advice, to wait a minute, would be wrong here
+    throw Object.assign(new Error('It opens 5 pages a day for free, and these seem to be used up. Try again tomorrow'), {
+      status: 429,
+    });
+  }
+  const me = bareHost(page),
+    used = new Map(),
+    linked = new Map();
+  for (const [k, , , what] of PARTS)
+    for (const u of [r.data?.[k] || []].flat()) {
+      let x;
+      try {
+        x = new URL(u, r.data.url || page);
+      } catch {
+        continue;
+      }
+      if (!/^https?:$/.test(x.protocol)) continue;
+      const h = bareHost(x);
+      if (what) used.set(h, (used.get(h) || new Set()).add(what));
+      else linked.set(h, (linked.get(h) || 0) + 1);
+    }
+  const from = others([...used.keys()], me),
+    to = others([...linked.keys()], me).filter(h => !used.has(h));
+  return {
+    facts: { 'Other sites its page loads from': num(from.length), 'Other sites its page links to': num(to.length) },
+    items: [
+      ...from
+        .slice(0, MANY)
+        .map(h => ({ kind: 'domain', label: h, rel: 'loads from', c: 3, about: { What: [...used.get(h)].join(', ') } })),
+      ...to.slice(0, MANY).map(h => ({ kind: 'domain', label: h, rel: 'links to', c: 3, about: { Links: num(linked.get(h)) } })),
+    ],
+    note: [
+      from.length + to.length ? '' : 'The page loads from no other site and links to none.',
+      from.length > MANY || to.length > MANY ? `Only the first ${MANY} of each were added.` : '',
+      'One page was looked at, before anything was pressed. Other pages of the site can use more.',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 });
 const PAGES = 5;
@@ -1459,6 +1626,7 @@ export const outs = n => {
 };
 
 /* steps: rounds, one after the other. A later round can use what an earlier one found, such as a company's SEC number.
+   layout: how the graph is arranged while the results come in, when nothing else is on it.
    then: what is asked about new items of a kind; websites only when they belong to the same registered name. */
 export const RECIPES = [
   {
@@ -1489,6 +1657,15 @@ export const RECIPES = [
     steps: [['sweep']],
   },
   {
+    id: 'sites',
+    name: 'Sites it connects to',
+    kind: 'domain',
+    ask: 'Website, such as example.org',
+    about: 'What its page loads from and links to, the services it may use, and who hosts it and sends its mail, as a tree.',
+    steps: [['dns', 'loads', 'permits']],
+    layout: 'tree',
+  },
+  {
     id: 'quick',
     name: 'Quick footprint',
     kind: 'domain',
@@ -1501,8 +1678,8 @@ export const RECIPES = [
     name: 'Full footprint',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'Adds subdomains, breaches, history, and who hosts it.',
-    steps: [['dns', 'rdap', 'certs', 'wayback', 'breach', 'mentions']],
+    about: 'Adds subdomains, connected sites, breaches, history, and who hosts it.',
+    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'mentions']],
     then: { ip: ['ipwho', 'internetdb'] },
   },
   {
@@ -1511,7 +1688,7 @@ export const RECIPES = [
     kind: 'domain',
     ask: 'Website, such as example.org',
     about: 'Also looks up each subdomain, address and network. Takes a few minutes.',
-    steps: [['dns', 'rdap', 'certs', 'wayback', 'breach', 'mentions', 'ransom']],
+    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'mentions', 'ransom']],
     then: { ip: ['ipwho', 'internetdb', 'iprdap', 'ptr'], domain: ['dns'], asn: ['asn'] },
     deep: true,
   },

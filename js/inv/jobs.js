@@ -276,7 +276,14 @@ export async function recipe(id, text) {
     cap = R.deep ? 160 : 40,
     j = begin(c, `${R.name}: ${n.label}`, R.steps.flat().length),
     seen = new Set(),
-    level = new Map([[n.id, 0]]);
+    level = new Map([[n.id, 0]]),
+    alone = R.layout && c.nodes.length === 1;
+  // until the person moves something or picks another arrangement
+  const tidy = () => alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange'));
+  if (alone) {
+    c.layout = R.layout;
+    tidy();
+  }
   let done = 0,
     left = 0,
     skipped = 0;
@@ -289,6 +296,7 @@ export async function recipe(id, text) {
       const w = await work(j, queue, {
         limit: cap - done,
         each(t, r) {
+          if (r.added?.length) tidy();
           const lv = level.get(t.n.id) || 0;
           if (!R.then || lv >= (R.deep ? 3 : 1)) return;
           for (const o of r.out)

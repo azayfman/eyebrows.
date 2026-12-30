@@ -77,9 +77,9 @@ const T = {
   ],
   network: [
     'Network intel',
-    'What a website, address or network is made of. Everything is read from public registers; the target is never touched.',
+    'What a website, address or network is made of, and what it connects to. Read from public registers; MDN and Microlink open the website’s front page for you, so the site does not see you.',
     [
-      ['domain', 'Website', 'example.org', ['dns', 'rdap', 'certs', 'wayback', 'breach', 'mentions']],
+      ['domain', 'Website', 'example.org', ['dns', 'loads', 'permits', 'rdap', 'certs', 'wayback', 'breach', 'mentions']],
       ['ip', 'IP address', '8.8.8.8', ['ipwho', 'iprdap', 'ptr', 'internetdb', 'tor', 'c2']],
       ['asn', 'Network number', 'AS13335', ['asn']],
     ],

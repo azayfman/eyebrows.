@@ -690,6 +690,11 @@ export function graphTab() {
     drawUndo();
   });
   bus.addEventListener('case', drawUndo);
+  // a step-by-step search arranges what it finds as it comes in
+  bus.addEventListener('arrange', () => {
+    V.layout(M.c.layout, { quiet: true });
+    markLayout();
+  });
   // on a phone the details of what was chosen come straight after the graph
   const near = () => el.classList.toggle('chosen', M.sel.size > 0);
   bus.addEventListener('sel', () => {

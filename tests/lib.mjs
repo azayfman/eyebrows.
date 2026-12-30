@@ -20,8 +20,11 @@ const MIME = {
 };
 /** Collects results. Call done() last: it prints the failures and a total, and sets the exit code. */
 export function checks(name) {
-  let n = 0;
+  let n = 0,
+    told = false;
   const bad = [];
+  // a file that breaks off still says what had failed before
+  process.on('exit', () => told || bad.forEach(b => console.log(b)));
   return {
     check(what, ok, more = '') {
       n++;
@@ -29,6 +32,7 @@ export function checks(name) {
       return !!ok;
     },
     done() {
+      told = true;
       bad.forEach(b => console.log(b));
       console.log(`${name}: ${n - bad.length} of ${n} checks passed`);
       process.exitCode = bad.length ? 1 : 0;

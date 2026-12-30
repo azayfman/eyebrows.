@@ -332,7 +332,8 @@ check(
 check('a file changed on the way is named', String(again.no) === 'note.txt', again);
 check('something else is refused with a sentence', /not a ZIP file/.test(again.noText), again);
 
-p.on('dialog', d => d.accept());
+const asked = [];
+p.on('dialog', d => (asked.push(d.message()), d.accept()));
 await list.getByRole('button', { name: 'Delete note.txt' }).click();
 check(
   'a deleted file leaves the list',
@@ -343,7 +344,7 @@ check(
       () => true,
       () => false,
     ),
-  [await list.innerText(), await p.locator('#toasts').innerText()],
+  [(await list.innerText()).slice(0, 300), await p.locator('#toasts').innerText(), asked, errs],
 );
 check(
   'a deletion is logged with the fingerprint',

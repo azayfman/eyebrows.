@@ -5,6 +5,14 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
+/* The columns let presses beside their panels through to the map ("pointer-events: none"). But Safari on the iPhone and iPad does not
+   scroll such a column, although its panels take touches (WebKit bug 183870). So with fingers a column that may be longer than the
+   screen takes touches itself: on a tablet the one whose open panels fill it, on a phone every sheet, which is only as tall as what it holds. */
+@media (pointer: coarse) {
+  .mapview > .side:has(.panel.grow2:not(.shut)) {
+    pointer-events: auto;
+  }
+}
 .mapview .side.r .panel:not(.shut) {
   min-height: min(170px, 30vh);
 }
@@ -167,6 +175,9 @@
 }
 
 @media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .mapview > .side {
+    pointer-events: auto;
+  }
   .mapview .side.r .panel:not(.shut),
   .mapview .side.r .panel.grow2:not(.shut) {
     min-height: 0;

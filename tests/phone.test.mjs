@@ -6,7 +6,7 @@ const { check, done } = checks('phone'),
 /* phone */
 {
   const c = await context(br, { ...phone, viewport: { width: 390, height: 800 } });
-  for (const r of ['#/map/world', '#/cameras', '#/investigate/graph', '#/fusion', '#/astro']) {
+  for (const r of ['#/map/world', '#/map/surveillance', '#/cameras', '#/investigate/graph', '#/fusion', '#/astro']) {
     const p = await c.newPage();
     await p.goto(base + r);
     await p.waitForSelector('#view .panel', { state: 'attached', timeout: 20000 });
@@ -27,6 +27,25 @@ const { check, done } = checks('phone'),
         .map(([n, r]) => `${n} ${Math.round(r.width)}x${Math.round(r.height)}`),
     );
     check(`phone ${r}: nothing to tap is smaller than 32 px`, !small.length, small.slice(0, 8));
+    // Safari on the iPhone does not scroll what has "pointer-events: none", even where its children take touches
+    const deaf = () =>
+      p.evaluate(() =>
+        [...document.querySelectorAll('#view *, #top *')]
+          .filter(e => {
+            const s = getComputedStyle(e);
+            return e.clientHeight && s.pointerEvents === 'none' && /auto|scroll/.test(s.overflowX + s.overflowY);
+          })
+          .map(e => e.className),
+      );
+    const stuck = await deaf();
+    if (r.includes('map'))
+      for (const k of ['layers', 'details', 'board']) {
+        const tab = p.locator(`.mobtabs [data-k=${k}]`);
+        if (!(await tab.isVisible())) continue;
+        await tab.click();
+        stuck.push(...(await deaf()).map(c => `${k}: ${c}`));
+      }
+    check(`phone ${r}: all that scrolls takes touches`, !stuck.length, stuck);
     if (r.includes('investigate'))
       check(
         'phone: Investigate tabs can be seen',

@@ -802,8 +802,7 @@ function build() {
           list,
           facts([
             ...(x.facts || []),
-            x.source && ['Source', x.source],
-            x.layer && ['Source', x.layer],
+            ['Source', x.source || x.layer],
             p && ['Position', p[1].toFixed(5) + ', ' + p[0].toFixed(5)],
           ]),
         );

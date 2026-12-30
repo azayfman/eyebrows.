@@ -1041,18 +1041,19 @@ dialog h3 {
 .sidehid .side.r > :not(:first-child) {
   display: none;
 }
-/* what is shown, one button each */
+/* What is shown, one button each. It is only as wide as its buttons and takes touches itself: see the note at .mapview > .side in map.css. */
 .strip {
+  --from: 312px; /* what stands to the left and to the right of it */
+  --to: 396px;
   position: absolute;
-  left: 312px;
-  right: 396px;
+  left: var(--from);
+  max-width: calc(100% - var(--from) - var(--to));
   top: 10px;
   z-index: 4;
   display: flex;
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  pointer-events: none;
 }
 .strip[hidden] {
   display: none;
@@ -1100,11 +1101,11 @@ dialog h3 {
   border-color: var(--lc, var(--hot));
 }
 .sidehid .strip {
-  left: 10px;
-  right: 56px;
+  --from: 10px;
+  --to: 56px;
 }
 .sidehid.chosen .strip {
-  right: 396px;
+  --to: 396px;
 }
 .legendbox {
   position: absolute;
@@ -1770,12 +1771,12 @@ body[data-area='cameras'] #top .goto {
     left: 276px;
     right: 308px;
   }
-  .legendbox,
-  .strip {
+  .legendbox {
     left: 276px;
   }
   .strip {
-    right: 356px;
+    --from: 276px;
+    --to: 356px;
   }
   .mapview .maplibregl-ctrl-bottom-left {
     left: 272px;
@@ -1793,9 +1794,15 @@ body[data-area='cameras'] #top .goto {
   .sidehid:not(.chosen) .maplibregl-ctrl-bottom-right {
     right: 0;
   }
-  .sidehid .strip,
   .sidehid .legendbox {
     left: 10px;
+  }
+  .sidehid .strip {
+    --from: 10px;
+    --to: 56px;
+  }
+  .sidehid.chosen .strip {
+    --to: 356px;
   }
   .desk {
     grid-template-columns: 240px minmax(0, 1fr) 280px;
@@ -1913,8 +1920,8 @@ body[data-area='cameras'] #top .goto {
     max-width: 200px;
   }
   .mapview.mapview .strip {
-    left: 6px;
-    right: 56px;
+    --from: 6px;
+    --to: 56px;
     top: 8px;
   }
   /* something was pressed: a small card, so that the map stays in sight */
@@ -2095,7 +2102,7 @@ body[data-area='cameras'] #top .goto {
     margin: 6px 6px 0 0;
   }
   .mapview.mapview .strip {
-    right: 134px;
+    --to: 134px;
   }
   #top {
     flex-wrap: nowrap;

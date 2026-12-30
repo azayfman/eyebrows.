@@ -1,7 +1,7 @@
 // Media forensics and the evidence room, with pictures and files made up here.
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, chromium } from './lib.mjs';
 import { Sha256, unzip } from '../js/inv/evidence.js';
 const { check, done } = checks('media'),
   srv = await serve(),
@@ -117,7 +117,7 @@ check('two scenes differ', r.scenes === 'different', r.scenes);
 check('a small, badly saved copy of a scene is the same', r.scene === 'same', r.scene);
 check('a page is not a red square', r.docRed === 'different', r.docRed);
 check('a pasted part of a phone-size photo stands out', r.ela.patch > r.ela.round * 1.5, r.ela);
-check('the page stays usable meanwhile', r.ela.gap < 400, r.ela);
+check('the page stays usable meanwhile', r.ela.gap < (chromium ? 400 : 900), r.ela);
 check('the check can be stopped', r.stopped === null);
 
 /* ---- the screen ---- */

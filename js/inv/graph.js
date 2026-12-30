@@ -398,6 +398,7 @@ export function graphView(opts) {
       return over();
     }
     const see = refit && (() => !own && fit());
+    let last = 0;
     sim
       .on('tick', () => {
         if (!awake()) {
@@ -406,6 +407,11 @@ export function graphView(opts) {
           paused = true;
           return;
         }
+        // a slow device draws fewer pictures, but does not take longer to come to rest
+        const now = performance.now(),
+          late = last ? Math.round((now - last) / 17) - 1 : 0;
+        last = now;
+        if (late > 0) sim.tick(Math.min(3, late));
         see && see();
         paint();
       })

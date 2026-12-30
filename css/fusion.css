@@ -17,3 +17,85 @@
 .bill {
   margin-top: 8px;
 }
+
+/* Fusion Center */
+.srcrow {
+  padding: 3px 0;
+}
+.srcwhy {
+  margin: 0 0 4px 26px;
+}
+.judgehead {
+  margin-top: 14px;
+}
+.judgehead {
+  flex-wrap: wrap;
+}
+.judgehead h3 {
+  min-width: max-content;
+  margin: 0;
+  font-size: 18px;
+  color: var(--text);
+}
+.judge > li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 6px 0;
+}
+.judge .how {
+  flex: none;
+  width: 92px;
+}
+.gaps {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+}
+.gaps .tag {
+  flex: none;
+}
+.gaps ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 13px;
+}
+.brief {
+  margin: 8px 0;
+}
+a.item {
+  color: inherit;
+  text-decoration: none;
+}
+div.item {
+  cursor: default;
+}
+.item .s .tag {
+  font-size: 11px;
+}
+.askbox {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.askbox form {
+  margin-top: 8px;
+}
+.askbox .fine {
+  margin: 6px 0 0;
+}
+.chat .list {
+  margin-top: 6px;
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .judge > li {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  .judge .how {
+    width: 100%;
+  }
+}

@@ -1,0 +1,275 @@
+import { fold } from '../core/dom.js';
+import { STATES } from '../core/geo.js';
+// Finds countries and proper names in headlines, for Fusion Center.
+
+/* Names people know, where the map file has a long or old one. */
+const SHOW = {
+  RU: 'Russia',
+  KR: 'South Korea',
+  KP: 'North Korea',
+  CD: 'DR Congo',
+  CG: 'Republic of the Congo',
+  LA: 'Laos',
+  SZ: 'Eswatini',
+  CV: 'Cape Verde',
+  FM: 'Micronesia',
+  BN: 'Brunei',
+  FO: 'Faroe Islands',
+  GM: 'Gambia',
+  FK: 'Falkland Islands',
+  MO: 'Macau',
+  VI: 'US Virgin Islands',
+  CZ: 'Czechia',
+  AU: 'Australia',
+  ST: 'Sao Tome and Principe',
+};
+/* Capitals and seats of power stand for their country in headlines. Longer names win over shorter ones inside them:
+   "South Sudan" is not Sudan and "New Jersey" is not Jersey. A name after "-" is no country at all. */
+const ALIAS = `
+US|united states of america|american|americans|white house|pentagon|new jersey|jersey city|jersey shore|new mexico|american indian|african american|native american|capitol hill
+GB|britain|british|great britain|england|scotland|scottish|wales|welsh|northern ireland|london|downing street|u.k.
+RU|russia|russian|russians|kremlin|moscow
+UA|ukrainian|ukrainians|kyiv|kiev|crimea|donbas
+IL|israeli|israelis|tel aviv|idf
+PS|gaza|west bank|palestinian|palestinians|hamas|state of palestine|occupied palestinian territory
+CN|chinese|beijing|people's republic of china
+TW|taiwanese|taipei
+HK|hong kong's
+IR|iranian|iranians|tehran|islamic republic of iran
+IQ|iraqi|iraqis|baghdad
+SY|syrian|syrians|damascus|syrian arab republic
+LB|lebanese|hezbollah|beirut
+YE|yemeni|houthi|houthis|sanaa
+SA|saudi|saudis|riyadh
+AE|uae|u.a.e.|emirati|dubai|abu dhabi
+QA|qatari|doha
+KW|kuwaiti
+JO|jordanian|amman
+EG|egyptian|egyptians|cairo
+TR|turkish|turkiye|ankara
+KR|south korea|south korean|south koreans|seoul
+KP|north korea|north korean|north koreans|pyongyang|democratic people's republic of korea
+JP|japanese|tokyo
+IN|indian|indians|new delhi|kashmir
+PK|pakistani|pakistanis|islamabad
+AF|afghan|afghans|kabul|taliban
+BD|bangladeshi|dhaka
+LK|sri lankan
+MM|burma|burmese|rohingya
+TH|thai|bangkok
+VN|viet nam|vietnamese|hanoi
+PH|philippine|filipino|filipinos|manila
+ID|indonesian|jakarta
+MY|malaysian|kuala lumpur
+KH|cambodian
+AU|new south wales|australian|australians|canberra
+NZ|new zealander|new zealanders
+PG|new guinea
+FR|french|macron|elysee
+DE|german|germans|berlin
+ES|spanish|madrid|catalonia
+IT|italian|italians|rome
+PT|portuguese|lisbon
+NL|dutch|the hague
+BE|belgian
+CH|swiss
+AT|austrian
+PL|polish|warsaw
+HU|hungarian|budapest
+CZ|czechia|czech
+SK|slovak
+RO|romanian
+BG|bulgarian
+GR|greek|greeks
+RS|serbian|belgrade
+HR|croatian
+BA|bosnian|bosnia
+AL|albanian
+XK|kosovar
+SE|swedish
+NO|norwegian
+FI|finnish
+DK|danish
+IE|irish|dublin
+EE|estonian
+LV|latvian
+LT|lithuanian
+BY|belarusian|minsk
+MD|moldovan|republic of moldova|transnistria
+GE|georgian|tbilisi
+AM|armenian
+AZ|azerbaijani|nagorno karabakh
+KZ|kazakh
+UZ|uzbek
+LA|laos|lao people's democratic republic
+CA|canadian|canadians|ottawa
+MX|mexican|mexicans|mexico city
+CU|cuban|cubans|havana
+HT|haitian|haitians|port au prince
+VE|venezuelan|venezuelans|caracas|maduro
+CO|colombian|colombians|bogota
+BR|brazilian|brazilians|brasilia
+AR|argentine|argentinian|buenos aires|falklands
+CL|chilean
+PE|peruvian
+EC|ecuadorian|ecuadorean
+BO|bolivian
+ZA|south african|south africans|pretoria|johannesburg
+NG|nigerian|nigerians|abuja|lagos
+GH|ghanaian
+KE|kenyan|kenyans|nairobi
+UG|ugandan|kampala
+RW|rwandan|kigali
+TZ|tanzanian|united republic of tanzania
+ET|ethiopian|addis ababa|tigray
+ER|eritrean
+SO|somali|somalis|mogadishu
+SD|sudanese|khartoum|darfur
+SS|south sudanese|juba
+CD|dr congo|drc|d.r. congo|congo|congolese|kinshasa|goma
+CG|congo brazzaville
+ML|malian|bamako
+NE|niamey
+BF|burkinabe|ouagadougou
+TD|chadian
+LY|libyan|tripoli
+TN|tunisian
+DZ|algerian
+MA|moroccan
+SN|senegalese
+CI|ivory coast|ivorian
+ZW|zimbabwean|harare
+MZ|mozambican|cabo delgado
+CV|cape verde
+SZ|swaziland
+GM|gambia
+MO|macau
+MK|macedonia
+PR|puerto rican
+GS|south georgia
+ST|sao tome
+-|new england|indian ocean|west indian|south american|south americans|north american|latin american|central american|south america|north america|latin america|gulf of mexico|guinea pig|guinea pigs|michael jordan|jordan peterson|jim jordan|jordan spieth|jordan pickford|jordan henderson|chad kelly|london, ontario|korean war|vietnam war|french open|spanish flu|german shepherd|cuba gooding|paris hilton|turkey trot|israel adesanya`;
+/* Georgia is a state as well as a country. These words tell that a headline means the state. */
+const US_GEORGIA =
+  /\b(atlanta|savannah|augusta|fulton|kemp|governor|gov\.|gop|republicans?|democrats?|county|sheriff|bulldogs|ossoff|warnock|state lawmakers|u\.?s\.?)\b/i;
+
+const strip = s =>
+  String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’‘]/g, "'");
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** list: the countries of the map file. find(text) gives the countries a headline names, as display names. */
+export function countryFinder(list) {
+  const show = new Map(), // code -> display name
+    map = new Map(); // phrase -> display name, or null for a phrase that is no country
+  for (const c of list) {
+    const code = /^[A-Z]{2}$/.test(c.a2) ? c.a2 : c.n;
+    if (!show.has(code)) show.set(code, SHOW[code] || c.n);
+    const n = show.get(code);
+    map.set(strip(c.n).toLowerCase(), n);
+    map.set(strip(n).toLowerCase(), n);
+  }
+  for (const l of ALIAS.trim().split('\n')) {
+    const [code, ...names] = l.split('|');
+    for (const n of names) if (code === '-' || show.has(code)) map.set(n, code === '-' ? null : show.get(code));
+  }
+  const us = show.get('US'),
+    uk = show.get('GB');
+  if (us) for (const s of Object.values(STATES)) if (!['Georgia', 'Puerto Rico'].includes(s)) map.set(s.toLowerCase(), us);
+  const re = new RegExp(
+    `(?<![\\p{L}\\p{N}])(${[...map.keys(), 'u.s.', 'us', 'usa', 'uk']
+      .sort((a, b) => b.length - a.length)
+      .map(esc)
+      .join('|')})(?![\\p{L}\\p{N}])`,
+    'giu',
+  );
+  /** loose: also takes names in small letters, for questions people type. */
+  const find = (text, { loose = false } = {}) => {
+    const t = strip(text),
+      out = new Set();
+    for (const m of t.matchAll(re)) {
+      const w = m[0],
+        k = w.toLowerCase();
+      if (k === 'us' || k === 'u.s.' || k === 'usa') {
+        if (w === w.toUpperCase() || (loose && /\bthe $/i.test(t.slice(0, m.index)))) out.add(us);
+      } else if (k === 'uk') {
+        if (loose || w === 'UK') out.add(uk);
+      } else if (loose || w[0] !== w[0].toLowerCase()) {
+        const n = map.get(k);
+        if (k === 'georgia' && US_GEORGIA.test(t)) out.add(us);
+        else if (n) out.add(n);
+      }
+    }
+    out.delete(undefined);
+    return [...out];
+  };
+  return {
+    find,
+    /** The text without country names, for looking at the other words. */
+    without: text => strip(text).replace(re, ' '),
+    /** Display name for a country as the map file writes it, or for a two-letter code. */
+    name: c => show.get(c) || map.get(strip(c).toLowerCase()) || c,
+    /** Is this the name of a country or its people? */
+    has: w => !!map.get(strip(w).toLowerCase()),
+  };
+}
+
+const MONTHS = 'january february march april may june july august september october november december'.split(' '),
+  DAYS = 'monday tuesday wednesday thursday friday saturday sunday'.split(' ');
+/* Capitalised in headlines without being a name that ties two stories together: outlets, institutions named every day, and
+   the first words of sentences. Ordinary words are found by themselves, see below. */
+const STOP = new Set([
+  ...MONTHS,
+  ...DAYS,
+  ...`about after again against amid among around before between could every first from have here into just last least less live
+  make many more most much near never news next only other over photos quick since some still such than that their them then there these
+  they this those three through today tomorrow under until update video watch week what when where which while will with without would year
+  your christmas easter newsletter podcast analysis opinion explainer exclusive breaking reuters associated press agence france-presse
+  guardian jazeera times post journal bbc cbc abc cnn afp npr dpa state states united nations national international president minister
+  prime secretary general court supreme police army navy congress senate house government ministry department university hospital north
+  south east west eastern western northern southern central europe european africa african asia asian america middle arab english
+  secretary-general council organization organisation fund union commission commissioner coordinator initiative special doctrine saint holy
+  king queen prince little black white red new old great brief space force group committee agency office bank company church island river lake
+  green orange alert earthquake flood drought cyclone storm wildfire magnitude`.split(/\s+/),
+]);
+const WORD = /[\p{L}][\p{L}\p{N}'-]*/gu;
+/**
+ * The proper names of each item, for finding stories that belong together. A word counts as a name when it is written with a
+ * capital in the middle of a normal sentence and never in small letters anywhere in the collection. That way "Station" or
+ * "Center" are not taken for names just because a headline Writes Every Word Like This.
+ */
+export function properNames(items, countries) {
+  const small = new Set(),
+    names = new Set(),
+    // written like a normal sentence: most of the longer words after the first are in small letters
+    normal = s => {
+      const w = (s.match(WORD) || []).slice(1).filter(x => x.length > 3);
+      return w.length > 2 && w.filter(x => x[0] === x[0].toLowerCase()).length >= w.length * 0.5;
+    },
+    clean = w => w.replace(/'s?$/, '').replace(/^'|-$/g, ''),
+    each = (s, f) => {
+      for (const m of s.matchAll(WORD)) f(clean(m[0]), !/(^|[.:!?"“”([–—|]|\s-)\s*['"“]*$/.test(s.slice(0, m.index)));
+    },
+    texts = items.map(x => [countries.without(x.title), countries.without(x.kind === 'News' ? x.text || '' : '')]);
+  for (const s of texts.flat())
+    each(s, w => {
+      if (w && w === w.toLowerCase()) small.add(fold(w));
+    });
+  for (const s of texts.flat())
+    if (normal(s))
+      each(s, (w, inside) => {
+        if (inside && w[0] !== w[0]?.toLowerCase()) names.add(fold(w));
+      });
+  return texts.map(t => {
+    const out = new Set();
+    for (const s of t)
+      each(s, w => {
+        const k = fold(w);
+        if (!w || w[0] === w[0].toLowerCase() || STOP.has(k) || small.has(k) || !names.has(k)) return;
+        if (w.length > 3 || (w.length === 3 && w === w.toUpperCase())) out.add(k);
+      });
+    return out;
+  });
+}

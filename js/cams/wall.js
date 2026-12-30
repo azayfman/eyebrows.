@@ -10,22 +10,25 @@ export async function allCameras() {
   const lists = await Promise.allSettled([snap('cams'), snap('views')]);
   if (lists.every(l => l.status === 'rejected')) throw lists[0].reason;
   const [roads, views] = lists.map(l => l.value),
-    of = (s, make, more) =>
+    of = (s, make, view) =>
       (s?.data.rows || [])
         .filter(r => r[3] || r[5])
-        .map(r => ({
-          r,
-          by: s.data.by,
-          area: s.data.in?.[r[4]] || '', // the state, city or country this owner looks after
-          la: r[1],
-          lo: r[2],
-          make,
-          video: !!r[5] && !r[6],
-          live: isLive(r[5]) && !r[6], // r[6]: it was switched off when it was last asked
-          ...more,
-        }));
+        .map(r => {
+          const video = !!r[5] && (view || !r[6]); // r[6] of a road camera: the stream was off when it was last asked
+          return {
+            r,
+            by: s.data.by,
+            area: s.data.in?.[r[4]] || '', // the state, city or country this owner looks after
+            la: r[1],
+            lo: r[2],
+            make,
+            view,
+            video,
+            live: video && isLive(r[5]),
+          };
+        });
   return {
-    cams: [...of(roads, roadCam), ...of(views, viewCam, { view: true })],
+    cams: [...of(roads, roadCam, false), ...of(views, viewCam, true)],
     updated: (roads || views).updated,
     late: [...new Set([...(roads?.late || []), ...(views?.late || [])])],
   };

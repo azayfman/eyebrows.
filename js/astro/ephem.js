@@ -122,7 +122,7 @@ export const PLANETS = [
     note: 'More than twice the mass of all other planets together.',
     mass: '318 Earths',
     temp: '−108 °C at the cloud tops',
-    moons: 97,
+    moons: 115,
   },
   {
     id: 'saturn',
@@ -137,7 +137,7 @@ export const PLANETS = [
     note: 'Its rings are mostly water ice, and thinner than a tall building.',
     mass: '95 Earths',
     temp: '−139 °C at the cloud tops',
-    moons: 274,
+    moons: 293,
   },
   {
     id: 'uranus',
@@ -151,7 +151,7 @@ export const PLANETS = [
     note: 'Lies on its side, so each pole has decades of daylight.',
     mass: '14.5 Earths',
     temp: '−197 °C',
-    moons: 28,
+    moons: 29,
   },
   {
     id: 'neptune',

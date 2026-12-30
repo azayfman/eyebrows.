@@ -54,6 +54,59 @@ const answers = {
   },
   'cam.test': () => (pictures++, { status: 200, contentType: 'image/png', body: PNG }),
 };
+/* A minute of silence, as a radio station would send it. */
+const silence = (() => {
+  const n = 480e3,
+    b = Buffer.alloc(44 + n, 128);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + n, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20); // plain samples
+  b.writeUInt16LE(1, 22); // one channel
+  b.writeUInt32LE(8000, 24); // samples a second
+  b.writeUInt32LE(8000, 28);
+  b.writeUInt16LE(1, 32); // one byte a sample
+  b.writeUInt16LE(8, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(n, 40);
+  return b;
+})();
+/* A map tile of the kind Panoramax makes, with one photo in its middle. */
+const photoTile = (() => {
+  const vi = n => (n > 127 ? [(n % 128) + 128, ...vi(Math.floor(n / 128))] : [n]),
+    f = (id, v) => (typeof v === 'number' ? [...vi(id * 8), ...vi(v)] : [...vi(id * 8 + 2), ...vi(v.length), ...v]),
+    text = t => [...Buffer.from(t)],
+    props = Object.entries({ id: 'aaa-1', type: 'equirectangular', ts: '2025-06-01 07:42:17.9+00' }),
+    feature = [
+      ...f(
+        2,
+        props.flatMap((_, i) => [i, i]),
+      ),
+      ...f(3, 1),
+      ...f(4, [9, ...vi(4096), ...vi(4096)]),
+    ];
+  return Buffer.from(
+    f(3, [
+      ...f(15, 2),
+      ...f(1, text('pictures')),
+      ...f(2, feature),
+      ...props.flatMap(([k]) => f(3, text(k))),
+      ...props.flatMap(([, v]) => f(4, f(1, text(v)))),
+      ...f(5, 4096),
+    ]),
+  );
+})();
+const station = (stationuuid, geo_long, host = stationuuid) => ({
+  stationuuid,
+  name: 'Radio ' + stationuuid,
+  url_resolved: `https://${host}.radio.test/live`,
+  countrycode: 'FR',
+  codec: 'MP3',
+  geo_lat: 47,
+  geo_long,
+});
+const heard = []; // what was asked of the stations and of their list
 /* Waits until f gives something true inside the page. */
 const until = (p, f, arg, ms = 25000) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
@@ -361,6 +414,167 @@ const jobs = [
     check('the ring stays with a satellite that moves', moved.join() === '10,14,at 14', moved);
     check('live aircraft say what they need', /Needs a relay/.test(await p.evaluate(() => L.LAYERS.planes.needs())));
     check('no errors close up', !errs.length, errs);
+    await ctx.close();
+  },
+  /* radio: sound only after a press, one station at a time, silence when it is let go */
+  async () => {
+    const { ctx, p, errs } = await start('#/map/world', {
+      stored: { ...quiet, 'on.world': ['radio'], camera: { center: [2, 47], zoom: 8, pitch: 0, bearing: 0 } },
+      answers: {
+        ...answers,
+        'radio-browser.info/json/servers': () => J([{ name: 'de1.api.radio-browser.info' }]),
+        'json/stations/search': () => J([station('one', 2), station('two', 2.3), station('mute', 1.7)]),
+        'json/url/': url => (heard.push(url.split('/').at(-1)), J({ ok: true })),
+        'mute.radio.test': () => (heard.push('try mute'), { status: 503, body: '' }),
+        'radio.test': url => (
+          heard.push('try ' + new URL(url).host[0]),
+          { status: 200, contentType: 'audio/wav', body: silence }
+        ),
+      },
+    });
+    check('stations are drawn', await until(p, () => S.viewData.radio?.n === 3 && S.map.getLayer('V-radio-p')));
+    const pick = i => p.evaluate(i => S.choose('radio', S.viewData.radio.rows[i]), i),
+      listen = () => p.locator('.radio .btn', { hasText: 'Listen' }).click(),
+      says = t => until(p, t => document.querySelector('.radio p')?.textContent.includes(t), t),
+      off = () => p.evaluate(() => window.A.paused && !window.A.getAttribute('src'));
+    await pick(0);
+    await sleep(300);
+    check('nothing is played or asked before the reader wants it', !heard.length && !(await p.locator('audio').count()), heard);
+    await listen();
+    check('a station plays', (await says('Playing now')) && heard[0] === 'try o', [heard, await p.locator('.radio').innerText()]);
+    check('its list is told that somebody listens', heard.includes('one'), heard);
+    await p.evaluate(() => (window.A = document.querySelector('audio')));
+    await pick(1);
+    check('opening another item ends the sound', await off());
+    await listen();
+    await says('Playing now');
+    await p.evaluate(() => (window.A = document.querySelector('audio')));
+    await p.locator('.radio .btn', { hasText: 'Stop' }).click();
+    check(
+      'so does the stop button, which leaves the button to start again',
+      (await off()) && (await p.locator('.radio .btn', { hasText: 'Listen' }).count()) === 1,
+    );
+    await pick(2);
+    await listen();
+    check('a station that does not answer says so', await says('This station is not answering'));
+    check('and is not counted as heard', heard.includes('try mute') && !heard.includes('mute'), heard);
+    await pick(0);
+    await listen();
+    await says('Playing now');
+    await p.evaluate(() => ((window.A = document.querySelector('audio')), S.map.jumpTo({ center: [2.01, 47] })));
+    check('moving the map does not end the sound', await p.evaluate(() => !window.A.paused));
+    await p.locator('.lay', { hasText: 'Radio stations' }).locator('input').uncheck();
+    check('switching the layer off does', await until(p, () => window.A.paused && !document.querySelector('audio')));
+    check('no errors with the radio', !errs.length, errs);
+    await ctx.close();
+  },
+  /* small areas from far away, credit on the map, photos out of the tiles of their source */
+  async () => {
+    const { ctx, p, errs } = await start('#/map/world', {
+      stored: { ...quiet, 'on.world': ['nofly', 'trains'], camera: { center: [-90, 38], zoom: 4, pitch: 0, bearing: 0 } },
+      answers: {
+        ...answers,
+        'amtraker.com': () =>
+          J({
+            1: [
+              {
+                trainID: '1-30',
+                trainNum: '1',
+                routeName: 'Line',
+                provider: 'Amtrak',
+                lat: 38,
+                lon: -89,
+                lastValTS: new Date().toISOString(),
+              },
+            ],
+          }),
+        'panoramax.xyz/api/map': () => ({ status: 200, contentType: 'application/x-protobuf', body: photoTile }),
+        'panoramax.xyz/api/search': () =>
+          J({
+            features: [
+              {
+                providers: [{ name: 'A Walker' }],
+                properties: { license: 'CC-BY-SA-4.0' },
+                links: [{ rel: 'license', href: 'https://creativecommons.org/licenses/by-sa/4.0/' }],
+              },
+            ],
+          }),
+        'pictures/aaa-1/sd': () => ({ status: 200, contentType: 'image/png', body: PNG }),
+      },
+    });
+    check(
+      'a no-fly zone has a dot from far away',
+      await until(
+        p,
+        () =>
+          S.map.getLayer('L-nofly-p') &&
+          S.map.queryRenderedFeatures({ layers: ['L-nofly-p'] }).some(f => f.geometry.type === 'Point'),
+      ),
+    );
+    const zones = await p.evaluate(() => {
+      const f = S.map.queryRenderedFeatures({ layers: ['L-nofly-p'] })[0],
+        c = f.geometry.coordinates;
+      S.map.jumpTo({ center: c, zoom: 8.5 });
+      return { n: S.data.nofly.n, drawn: S.map.getSource('L-nofly').serialize().data.features.length };
+    });
+    check('and is counted once', zones.drawn === 2 * zones.n, zones);
+    await p.locator('.maplibregl-canvas').focus();
+    await until(p, () => S.map.loaded(), null, 8000);
+    await p.keyboard.press('Enter');
+    check(
+      'a zone opens with its times and heights',
+      await until(
+        p,
+        () =>
+          /No-fly zone|Flight limits/.test(document.querySelector('.side.r').textContent) &&
+          /Up to/.test(document.querySelector('.side.r').textContent),
+      ),
+      await p.locator('.side.r').innerText(),
+    );
+    check(
+      'the sources of the trains are named on the map',
+      await until(p, () => /Amtraker.*Fintraffic/.test(document.querySelector('.maplibregl-ctrl-attrib')?.textContent)),
+    );
+    const mid = await p.evaluate(async () => {
+      const n = 2 ** 15,
+        lon = (9650.5 / n) * 360 - 180,
+        lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * 12315.5) / n))) * 180) / Math.PI;
+      S.map.jumpTo({ center: [lon, lat], zoom: 10, pitch: 0 });
+      await S.redraw('photos');
+      return [lon, lat];
+    });
+    check(
+      'photos ask to come closer',
+      await until(p, () => S.state.photos?.far && /Move closer/.test(document.querySelector('.side.l').textContent)),
+    );
+    await p.evaluate(c => S.map.jumpTo({ center: c, zoom: 16.5, pitch: 0 }), mid);
+    check(
+      'a photo of a tile is drawn',
+      await until(p, () => S.map.getLayer('V-photos-p') && S.map.queryRenderedFeatures({ layers: ['V-photos-p'] }).length > 0),
+    );
+    await p.locator('.maplibregl-canvas').focus();
+    await p.keyboard.press('Enter');
+    check('and opens', await until(p, () => document.querySelector('.seltitle')?.textContent === '360° photo'));
+    check(
+      'with who took it and under which licence',
+      await until(p, () =>
+        /Photo by A Walker, Panoramax\. Licence: CC BY-SA 4\.0/.test(document.querySelector('.cam')?.textContent),
+      ),
+      await p.locator('.side.r').innerText(),
+    );
+    check(
+      'a photo that does not load says so',
+      await until(p, () => /did not load/.test(document.querySelector('.cam')?.textContent)),
+    );
+    await p.locator('.cam .btn', { hasText: 'Show everything around' }).click();
+    check(
+      'the whole 360° photo is laid out flat, and says so',
+      await until(
+        p,
+        () => document.querySelector('.pano img') && /laid out flat/.test(document.querySelector('.cam').textContent),
+      ),
+    );
+    check('no errors with zones and photos', !errs.length, errs);
     await ctx.close();
   },
   /* on a phone */

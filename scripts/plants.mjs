@@ -10,21 +10,35 @@ export function megawatts(text) {
   const n = +s * { mw: 1, gw: 1000, kw: 0.001 }[m[2].toLowerCase()];
   return Number.isFinite(n) ? n : null;
 }
-const FUEL = {
-  diesel: 'Oil',
-  battery: 'Storage',
-  biogas: 'Biomass',
-  biofuel: 'Biomass',
-  wood: 'Biomass',
-  'coal gas': 'Gas',
-  tidal: 'Wave and Tidal',
-  wave: 'Wave and Tidal',
-  '': 'Not recorded',
-};
+const KNOWN = ['Biomass', 'Coal', 'Gas', 'Geothermal', 'Hydro', 'Nuclear', 'Oil', 'Oil shale', 'Petroleum coke', 'Solar'].concat([
+    'Storage',
+    'Waste',
+    'Waste heat',
+    'Wave and Tidal',
+    'Wind',
+  ]),
+  FUEL = {
+    '': 'Not recorded',
+    battery: 'Storage',
+    biofuel: 'Biomass',
+    biogas: 'Biomass',
+    'coal gas': 'Gas',
+    diesel: 'Oil',
+    gasoline: 'Oil',
+    lignite: 'Coal',
+    'natural gas': 'Gas',
+    petcoke: 'Petroleum coke',
+    tidal: 'Wave and Tidal',
+    wave: 'Wave and Tidal',
+    wood: 'Biomass',
+  };
+/** "coal;gas" to "Coal": the first one counts. What is not a known kind becomes "Other". */
 export function fuelName(source) {
-  const s = (source || '').split(';')[0].trim().toLowerCase();
-  return FUEL[s] || s[0].toUpperCase() + s.slice(1);
+  const s = (source || '').split(';')[0].replace(/_/g, ' ').trim().toLowerCase();
+  return FUEL[s] || KNOWN.find(k => k.toLowerCase() === s) || 'Other';
 }
+// Larger ones do not exist. They are typing mistakes, mostly kilowatts called megawatts.
+const LARGEST = { Solar: 6000, Wind: 10000, Storage: 5000 };
 const latin = s => /\p{Script=Latin}/u.test(s || '');
 const best = (t, k) => (latin(t[k]) ? t[k] : t[k + ':en'] || t[k] || '');
 /** One element of OpenStreetMap to { name, la, lo, mw, fuel, owner }, or null. */
@@ -32,14 +46,15 @@ export function fromOSM(e) {
   const t = e.tags || {},
     la = r(e.lat ?? e.center?.lat),
     lo = r(e.lon ?? e.center?.lon),
-    mw = megawatts(t['plant:output:electricity']);
-  if (!placed(la, lo) || !(mw >= 100) || mw > 30000) return null;
+    mw = megawatts(t['plant:output:electricity']),
+    fuel = fuelName(t['plant:source']);
+  if (!placed(la, lo) || !(mw >= 100) || mw > (LARGEST[fuel] || 25000)) return null;
   return {
     name: best(t, 'name') || 'Power plant',
     la,
     lo,
     mw: Math.round(mw),
-    fuel: fuelName(t['plant:source']),
+    fuel,
     owner: best(t, 'operator'),
   };
 }
@@ -49,7 +64,7 @@ export function fromWRI(x) {
     mw = r(x.capacity_mw, 0);
   if (!placed(la, lo) || !(mw >= 100)) return null;
   const tidy = s => unscramble(plain(s)).replace(/\\+/g, '');
-  return { name: tidy(x.name), la, lo, mw, fuel: x.primary_fuel || 'Not recorded', owner: tidy(x.owner), cc: x.country };
+  return { name: tidy(x.name), la, lo, mw, fuel: fuelName(x.primary_fuel), owner: tidy(x.owner), cc: x.country };
 }
 /** Asks quickly whether one of many places lies within some kilometres. */
 export function nearby(places) {
@@ -95,7 +110,10 @@ export function mergePlants(live, closed, old, countryAt) {
   const rows = [...live.map(p => row(p)), ...only.map(p => row(p, 2021))];
   return { fuel: fuel.out, rows };
 }
-/** countries: the rows of data/countries.json. Gives a three-letter code, or '' at sea. */
+/**
+ * countries: the rows of data/countries.json. Gives the three-letter code of the country a point is in. Points at sea, such as wind
+ * farms, and on a coast that the simplified borders cut off belong to the nearest country within about 100 km.
+ */
 export function countryFinder(countries) {
   const shapes = countries.flatMap(c =>
     (c.t === 'Polygon' ? [c.g] : c.g).map(rings => {
@@ -113,14 +131,21 @@ export function countryFinder(countries) {
     }
     return c;
   };
-  return (la, lo) =>
-    shapes.find(
-      s =>
-        lo >= s.box[0] &&
-        lo <= s.box[1] &&
-        la >= s.box[2] &&
-        la <= s.box[3] &&
-        inside(s.rings[0], lo, la) &&
-        !s.rings.slice(1).some(h => inside(h, lo, la)),
-    )?.a3 || '';
+  const near = (s, la, lo, by) => lo >= s.box[0] - by && lo <= s.box[1] + by && la >= s.box[2] - by && la <= s.box[3] + by;
+  return (la, lo) => {
+    const hit = shapes.find(
+      s => near(s, la, lo, 0) && inside(s.rings[0], lo, la) && !s.rings.slice(1).some(h => inside(h, lo, la)),
+    );
+    if (hit) return hit.a3;
+    const wide = Math.cos((la * Math.PI) / 180);
+    let best = 0.9, // degrees
+      a3 = '';
+    for (const s of shapes)
+      if (near(s, la, lo, 2))
+        for (const [x, y] of s.rings[0]) {
+          const d = Math.hypot(y - la, (x - lo) * wide);
+          if (d < best) [best, a3] = [d, s.a3];
+        }
+    return a3;
+  };
 }

@@ -44,7 +44,12 @@ export function speller(list) {
   const best = new Map([...groups].map(([k, g]) => [k, [...g].sort((a, b) => b[1] - a[1])[0][0].replace(LEGAL, '')]));
   return x => best.get(key(clean(x))) || clean(x);
 }
-const short = s => s && String(s).replace(/\s+/g, ' ').trim().slice(0, 120);
+const short = s =>
+  s &&
+  String(s)
+    .replace(/[_\s]+/g, ' ')
+    .trim()
+    .slice(0, 120);
 /** What OpenStreetMap knows beyond maker, operator and direction. Only what is there, as plain texts. */
 export function details(t) {
   const d = {
@@ -52,7 +57,8 @@ export function details(t) {
     ref: t.ref,
     type: t['operator:type'],
     mount: t['camera:mount'],
-    zone: t['surveillance:zone'],
+    // nearly all say "traffic", which every plate reader watches
+    zone: t['surveillance:zone'] === 'traffic' ? '' : t['surveillance:zone'],
     start: t.start_date,
     end: t.end_date,
     checked: t.check_date,

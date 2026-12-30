@@ -27,7 +27,6 @@ import {
   get,
   inParts,
   items,
-  overpass,
   placed,
   plain,
   portwatch,
@@ -41,6 +40,7 @@ import {
 import { KINDS, eventRows } from './events.mjs';
 import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
 import { FEEDS, newsItems, newsList } from './news.mjs';
+import { askOSM, findOSM, key } from './osm.mjs';
 import { countryFinder, fromOSM, fromWRI, mergePlants } from './plants.mjs';
 import { GONE, PLANNED, details, lifeRow, plateGrid, plateRow, speller } from './plates.mjs';
 import { runJobs, takeStored, tellActions, tooFew } from './runner.mjs';
@@ -286,49 +286,25 @@ export const jobs = {
     every: 30 * DAY,
     source: 'OpenStreetMap; WRI Global Power Plant Database (2021)',
     url: 'https://wiki.openstreetmap.org/wiki/Tag:power=plant',
-    min: 6000,
-    limit: 20 * 60e3,
+    min: 8000,
     v: 2,
-    async run({ prev, extra, out }) {
-      const big = '["power"="plant"]["plant:output:electricity"~"^ *([1-9][0-9]{2,}([.,][0-9]+)? *MW|[0-9][0-9., ]* *[GM]W)",i]',
-        gone = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
-      // strips from pole to pole, one after the other, because one question for all plants is too much for the free servers
-      const live = [],
-        late = [];
-      let rounds = 4;
-      for (const [name, west, east] of [
-        ['Western North America', -180, -100],
-        ['Central and eastern North America', -100, -75],
-        ['Eastern South America', -75, -30],
-        ['Western Europe and West Africa', -30, 8],
-        ['Central Europe and Africa', 8, 30],
-        ['Eastern Europe, East Africa and the Middle East', 30, 65],
-        ['South and Central Asia', 65, 100],
-        ['China and South-East Asia', 100, 118],
-        ['East Asia and Oceania', 118, 180],
-      ])
-        try {
-          const q = `[out:json][timeout:60][maxsize:128000000][bbox:-60,${west},80,${east}];nwr${big};out tags center qt;`,
-            l = (await overpass(q, { rounds })).map(fromOSM).filter(Boolean);
-          if (l.length < 100) throw new Error(`only ${l.length} plants in ${name}`);
-          live.push(...l);
-        } catch (e) {
-          // the rows of the older copy for this strip, without those that came from the old list
-          const old = (prev?.data.rows || []).filter(x => !x[7] && x[2] >= west && x[2] < east);
-          if (!old.length) throw e;
-          late.push(name);
-          rounds = 1; // the others will hardly fare better, so ask once only
-          live.push(
-            ...old.map(x => ({ name: x[0], la: x[1], lo: x[2], mw: x[3], fuel: prev.data.fuel[x[4]], cc: x[5], owner: x[6] })),
-          );
-        }
-      const closed = (
-        await overpass(
-          `[out:json][timeout:60][maxsize:128000000];(${gone.map(k => `nwr["${k}:power"="plant"];`).join('')});out tags center qt;`,
+    async run({ extra, out }) {
+      const states = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
+      // The server leaves out what cannot be 100 MW; fromOSM() then reads the size properly
+      const live = (
+        await findOSM(
+          `?s ${key('power')} "plant" . ?s ${key('plant:output:electricity')} ?size . FILTER(REGEX(?size, "[1-9][0-9][0-9]|GW", "i")) .`,
+          ['name', 'name:en', 'operator', 'operator:en', 'plant:source', 'plant:output:electricity'],
         )
       )
-        .map(e => ({ la: e.lat ?? e.center?.lat, lo: e.lon ?? e.center?.lon }))
-        .filter(p => placed(p.la, p.lo));
+        .map(fromOSM)
+        .filter(Boolean);
+      if (live.length < 6000) throw new Error(`OpenStreetMap gave only ${live.length} plants`);
+      const closed = (
+        await findOSM(`VALUES ?was { ${states.map(k => key(k + ':power')).join(' ')} } ?s ?was "plant" .`, ['name'])
+      )
+        .filter(e => placed(e.lat, e.lon))
+        .map(e => ({ la: e.lat, lo: e.lon }));
       const wri = csvObjects(
         await get(
           'https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv',
@@ -340,7 +316,6 @@ export const jobs = {
       const countries = await borders(out),
         data = mergePlants(live, closed, wri, countryFinder(countries)),
         old = data.rows.filter(x => x[7]).length;
-      if (late.length) extra.late = late;
       extra.note = `${data.rows.length - old} plants are from OpenStreetMap as it is now. The other ${old} are only in a list from 2021, so some of them may have closed.`;
       return data;
     },
@@ -394,7 +369,7 @@ export const jobs = {
     url: 'https://deflock.me/',
     min: 100000,
     keep: 0.85,
-    limit: 15 * 60e3,
+    limit: 10 * 60e3,
     async run({ prev, extra }) {
       const idx = await get('https://cdn.deflock.me/regions/index.json'),
         found = new Map();
@@ -405,31 +380,24 @@ export const jobs = {
       // DeFlock's files hold direction, maker and operator only. The rest comes from OpenStreetMap itself, for readers that have more.
       const more = new Map(),
         late = [],
-        lost = [];
-      let rounds = 4;
-      // strips from pole to pole, narrow where most readers are, because one question for all of them is too much for the free servers
-      for (const [west, east] of [
-        [-180, -105],
-        [-105, -92],
-        [-92, -84],
-        [-84, -78],
-        [-78, -30],
-        [-30, 180],
-      ])
-        try {
-          const any = ['model', 'ref', 'operator:type', 'start_date', 'check_date'].map(k => `node.a["${k}"];`).join(''),
-            q = `[out:json][timeout:60][maxsize:128000000];node["surveillance:type"="ALPR"](-60,${west},80,${east})->.a;(${any});out tags;`;
-          for (const e of await overpass(q, { rounds })) more.set(e.id, details(e.tags || {}));
-        } catch (e) {
-          console.warn(`     alpr: ${e.message}`);
-          lost.push([west, east]);
-          rounds = 1; // the others will hardly fare better, so ask once only
-        }
-      if (lost.length) late.push('Details of some readers (OpenStreetMap)');
+        surveillance = states =>
+          `VALUES ?state { ${states.map(k => key(k + ':man_made')).join(' ')} } ?s ?state "surveillance" .`;
       let marked = null;
       try {
-        const any = [...PLANNED, ...GONE].map(k => `node["${k}:man_made"="surveillance"];`).join('');
-        marked = await overpass(`[out:json][timeout:40];(${any});out meta;`, { rounds });
+        const reader = `?s ${key('surveillance:type')} "ALPR" .`,
+          keys = ['model', 'ref', 'operator:type', 'camera:mount', 'surveillance:zone', 'start_date', 'end_date', 'check_date'];
+        for (const [s, k, v] of await askOSM(
+          `SELECT ?s ?k ?v WHERE { ${reader} VALUES ?k { ${keys.map(key).join(' ')} } ?s ?k ?v }`,
+        )) {
+          const id = +s.replace(/^.*\//, '');
+          (more.get(id) || more.set(id, {}).get(id))[k.replace(/^.*Key:/, '')] = v;
+        }
+      } catch (e) {
+        console.warn(`     alpr: ${e.message}`);
+        late.push('Details of readers (OpenStreetMap)');
+      }
+      try {
+        marked = await findOSM(surveillance([...PLANNED, ...GONE]));
       } catch (e) {
         console.warn(`     alpr: ${e.message}`);
         late.push('Planned and removed readers (OpenStreetMap)');
@@ -443,8 +411,9 @@ export const jobs = {
         op = table(),
         ids = [x => brand.id(maker(x)), x => op.id(operator(x))],
         spot = (la, lo) => r(la, 5) + ',' + r(lo, 5),
-        before = new Map((lost.length && prev ? prev.data.rows : []).filter(x => x[6]).map(x => [spot(x[0], x[1]), x[6]])),
-        known = x => more.get(x.id) || (lost.some(([w, e]) => x.lon >= w && x.lon < e) && before.get(spot(x.lat, x.lon))) || {},
+        // while OpenStreetMap does not answer, the details of the older copy stay
+        before = new Map((more.size || !prev ? [] : prev.data.rows).filter(x => x[6]).map(x => [spot(x[0], x[1]), x[6]])),
+        known = x => (more.has(x.id) ? details(more.get(x.id)) : before.get(spot(x.lat, x.lon)) || {}),
         seen = new Map();
       for (const x of all) {
         const row = plateRow(x, ...ids, known(x)),
@@ -609,68 +578,20 @@ export const jobs = {
     every: 7 * DAY,
     source: 'OpenStreetMap',
     url: 'https://wiki.openstreetmap.org/wiki/Tag:man_made=surveillance',
-    min: 150000,
-    limit: 20 * 60e3,
+    min: 200000,
     v: 2,
-    async run({ prev, extra }) {
+    async run({ extra }) {
       // World overview only: how many surveillance devices sit in each 0.1 degree cell. Close up, the page asks OpenStreetMap itself.
       // Plate readers are left out, as they are close up, because they have a layer of their own.
-      const cells = new Map(),
-        lost = [];
-      const one = async ([south, west, north, east], depth = 0) => {
-        const q = `[out:csv(::lat,::lon;false;",")][timeout:60][maxsize:128000000];node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${south},${west},${north},${east});out skel;`;
-        let t;
-        try {
-          t = await overpass(q, { as: 'text', timeout: 80e3, rounds: depth ? 2 : 1 });
-        } catch (e) {
-          if (depth < 2) {
-            // too much for one question: ask for the four quarters
-            const la = (south + north) / 2,
-              lo = (west + east) / 2;
-            for (const b of [
-              [south, west, la, lo],
-              [south, lo, la, east],
-              [la, west, north, lo],
-              [la, lo, north, east],
-            ])
-              await one(b, depth + 1);
-            return;
-          }
-          console.warn(`     surv: ${e.message}`);
-          lost.push([south, west, north, east]);
-          return;
-        }
-        for (const l of t.split('\n')) {
-          const [a, o] = l.split(',').map(x => r(x, 7));
-          if (!placed(a, o)) continue;
-          const k = Math.floor(a * 10) + ',' + Math.floor(o * 10);
-          cells.set(k, (cells.get(k) || 0) + 1);
-        }
-      };
-      for (const [south, north] of [
-        [-60, 20],
-        [20, 40],
-        [40, 50],
-        [50, 80],
-      ])
-        for (const [west, east] of [
-          [-180, -90],
-          [-90, -30],
-          [-30, 5],
-          [5, 20],
-          [20, 180],
-        ])
-          await one([south, west, north, east]);
-      const rows = [...cells].map(([k, n]) => {
-        const [a, o] = k.split(',').map(Number);
-        return [r((a + 0.5) / 10, 2), r((o + 0.5) / 10, 2), n];
-      });
-      if (lost.length) {
-        // an area that did not answer keeps the counts of the older copy; without one it must not look empty
-        if (!prev) throw new Error(`${lost.length} areas did not answer and there is no older copy to fill them from`);
-        rows.push(...prev.data.rows.filter(x => lost.some(([s, w, n, e]) => x[0] >= s && x[0] < n && x[1] >= w && x[1] < e)));
-        extra.late = lost.map(b => `${b[0]} to ${b[2]} north, ${b[1]} to ${b[3]} east`);
-      }
+      const rows = (
+        await askOSM(`SELECT ?a ?o (COUNT(DISTINCT ?s) AS ?n) WHERE {
+          ?s ${key('man_made')} "surveillance" . ?s rdf:type osm:node . ?s geo:hasGeometry/geo:asWKT ?g .
+          OPTIONAL { ?s ${key('surveillance:type')} ?type } FILTER(!BOUND(?type) || ?type != "ALPR")
+          BIND(FLOOR(geof:latitude(?g) * 10) AS ?a) BIND(FLOOR(geof:longitude(?g) * 10) AS ?o) } GROUP BY ?a ?o`)
+      )
+        .map(([a, o, n]) => [r((+a + 0.5) / 10, 2), r((+o + 0.5) / 10, 2), +n])
+        .filter(x => placed(x[0], x[1]) && x[2] > 0)
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       extra.note = 'Only devices that volunteers have mapped, so an empty area does not mean that there are none.';
       return { total: rows.reduce((n, x) => n + x[2], 0), noalpr: true, rows };
     },

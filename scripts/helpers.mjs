@@ -241,37 +241,6 @@ export const table = list => {
   return { out, id };
 };
 
-/* ---------- OpenStreetMap ---------- */
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-let calm = 0; // the server that answered last
-/**
- * Asks the free Overpass servers. They are often busy, so each is tried a few times with longer and longer waits.
- * A busy server takes a question sooner when it asks for little memory: [maxsize] in the query.
- */
-export async function overpass(query, { as = 'json', timeout = 100e3, rounds = 4 } = {}) {
-  let last;
-  for (let i = 0; i < rounds * OVERPASS.length; i++) {
-    const n = (calm + i) % OVERPASS.length;
-    try {
-      const t = await get(OVERPASS[n], {
-        as: 'text',
-        tries: 1,
-        timeout,
-        method: 'POST',
-        body: new URLSearchParams({ data: query }),
-      });
-      if (/^\s*<(html|\?xml)/i.test(t.slice(0, 200)) || /runtime error/i.test(t.slice(-400)))
-        throw new Error(`${new URL(OVERPASS[n]).host} was too busy to finish`);
-      calm = n;
-      return as === 'json' ? JSON.parse(t).elements : t;
-    } catch (e) {
-      last = e;
-      if (i + 1 < rounds * OVERPASS.length) await sleep((i + 1) % OVERPASS.length ? 2000 : 15e3 * ((i + 1) / OVERPASS.length));
-    }
-  }
-  throw last;
-}
-
 /* ---------- IMF PortWatch ---------- */
 /** Rows of one PortWatch table. It gives 1,000 rows at a time and now and then says its quota is used up for a moment. */
 export async function portwatch(name, fields, { order = 'ObjectId', most = Infinity } = {}) {

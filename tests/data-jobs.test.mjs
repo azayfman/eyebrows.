@@ -7,7 +7,7 @@ import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
 import { newsItems, newsList } from '../scripts/news.mjs';
-import { countryFinder, fromOSM, fromWRI, megawatts, mergePlants } from '../scripts/plants.mjs';
+import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
 import { checks } from './lib.mjs';
@@ -15,6 +15,22 @@ const { check, done } = checks('data jobs');
 pace.factor = 0; // no waiting between tries
 const same = (what, got, want) => check(what, JSON.stringify(got) === JSON.stringify(want), got);
 
+/** Answers questions about OpenStreetMap the way QLever does. things: [[a word of the question, [{ id, lat, lon, timestamp, tags }]], ...] */
+const qlever = things => [
+  'qlever.dev',
+  (u, o) => {
+    const found = things.find(([word]) => o.body.includes(word))?.[1] || [],
+      iri = x => `<https://www.openstreetmap.org/node/${x.id}>`,
+      text = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+    if (o.body.includes('SELECT DISTINCT ?s (geof:centroid'))
+      return '?s\t?c\n' + found.map(x => `${iri(x)}\tPOINT(${x.lon} ${x.lat})\n`).join('');
+    const rows = found.flatMap(x => [
+      ...Object.entries(x.tags).map(([k, v]) => `${iri(x)}\t<https://www.openstreetmap.org/wiki/Key:${k}>\t${text(v)}\n`),
+      ...(x.timestamp ? [`${iri(x)}\t<https://www.openstreetmap.org/meta/timestamp>\t${x.timestamp}\n`] : []),
+    ]);
+    return '?s\t?k\t?v\n' + rows.join('');
+  },
+];
 /* A job run against made-up answers: answers is [[part of the address, body or function], ...] */
 const realFetch = globalThis.fetch;
 async function run(id, answers, { prev = null, out } = {}) {
@@ -170,6 +186,12 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['Only old', 2021],
     ],
   );
+  same(
+    'plants: kinds of fuel have one name each',
+    ['coal;gas', 'waste_heat', 'Petcoke', 'natural gas', '', 'нефть'].map(fuelName),
+    ['Coal', 'Waste heat', 'Petroleum coke', 'Gas', 'Not recorded', 'Other'],
+  );
+  check('plants: kilowatts called megawatts are left out', !osm('a', 1, 1, '29961 MW', { 'plant:source': 'solar' }));
   check('plants: owners are readable', m.rows[1][6] === 'Société A', m.rows[1]);
   const at = countryFinder([
     {
@@ -208,7 +230,11 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
     },
   ]);
-  same('plants: the country is read off the map, holes too', [at(1, 1), at(5, 5), at(50, 50)], ['AAA', 'BBB', '']);
+  same(
+    'plants: the country is read off the map, with holes and the sea nearby',
+    [at(1, 1), at(5, 5), at(10.5, 9.8), at(50, 50)],
+    ['AAA', 'BBB', 'AAA', ''],
+  );
 }
 
 /* plate readers */
@@ -297,26 +323,24 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['regions/index.json', { regions: ['0/0', '0/20'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
       ['/0/0.json', [tile[0], tile[1], twin]],
       ['/0/20.json', [{ ...tile[2], lat: 5 }]],
-      [
-        'overpass',
-        u => ({
-          elements: /out\+meta|out meta/.test(decodeURIComponent(u))
-            ? [node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR' })]
-            : [{ id: 2, tags: { model: 'Falcon' } }],
-        }),
-      ],
+      qlever([
+        ['removed:man_made', [node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR', operator: 'A "B"\nC' })]],
+        ['"ALPR"', [{ id: 2, tags: { model: 'Falcon' } }]],
+      ]),
     ]);
   check(
     'readers: twins at the same spot are one, details are joined by number',
     a.data?.rows.length === 2 &&
       a.data.rows.some(x => x[6]?.model === 'Falcon') &&
       a.data.gone.length === 1 &&
+      a.data.op[a.data.gone[0][4]] === 'A "B" C' &&
+      a.data.gone[0][6].noted === '2026-02-03' &&
       a.data.planned.length === 0,
     a,
   );
 }
 
-/* readers and plants when OpenStreetMap's servers are busy */
+/* OpenStreetMap when it does not answer, or only half */
 {
   const tile = { id: 9, lat: 1.5, lon: -90, tags: { direction: '90', operator: 'City' } },
     files = [
@@ -332,7 +356,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         gone: [[3, 4, 90, 0, 0, null, { tag: 'removed' }]],
       },
     };
-  const busy = ['overpass', '<?xml version="1.0"?><html>too busy</html>'];
+  const busy = ['qlever.dev', '<html>too busy</html>'];
   const a = await run('alpr', [...files, busy], { prev }),
     first = await run('alpr', [...files, busy]);
   check(
@@ -345,6 +369,18 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 2,
     first,
   );
+  const half = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105\t-900\t7\n105\t-90']]),
+    whole = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105.0\t-900.0\t7\n-1\t-1\t2\n']]);
+  check('cameras seen from far: an answer that breaks off is a failure', /broke off/.test(half.error || ''), half);
+  same('cameras seen from far: counted in squares, without plate readers', whole.data, {
+    total: 9,
+    noalpr: true,
+    rows: [
+      [-0.05, -0.05, 2],
+      [10.55, -89.95, 7],
+    ],
+  });
+  check('cameras seen from far: the question leaves plate readers out', whole.asked[0].includes('?type != "ALPR"'), whole.asked);
 }
 
 /* towns for police technology */

@@ -143,6 +143,53 @@ await Promise.all([
     check('two lookups at once each keep their own line and Stop button', r.both === 2 && r.one === 1 && r.none === 0, r);
     await ctx.close();
   })(),
+  /* a recipe, start to end */
+  (async () => {
+    const asked = [];
+    const google = u => {
+      asked.push(new URL(u).searchParams.get('name'));
+      const type = new URL(u).searchParams.get('type');
+      return {
+        Status: 0,
+        Answer: /^(1|A)$/.test(type)
+          ? [{ type: 1, data: '192.0.2.7' }]
+          : /^(15|MX)$/.test(type)
+            ? [{ type: 15, data: '10 mx.othermail.org.' }]
+            : [],
+      };
+    };
+    const { ctx, p, errs } = await start({ 'dns.google': google, 'cloudflare-dns.com': google });
+    const r = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        { recipe } = await import('./js/inv/jobs.js'),
+        { RECIPES } = await import('./js/inv/lookups.js');
+      const deep = RECIPES.find(x => x.deep) || RECIPES.find(x => x.then?.domain);
+      const x = await recipe(deep.id, 'https://www.acme-site.org/about');
+      return { x, name: G.M.c.name, nodes: G.M.c.nodes.map(n => n.label), log: G.M.c.log.map(l => l.text) };
+    });
+    check(
+      'a recipe reads the website out of a pasted address, and names the case',
+      /acme-site\.org/.test(r.name) && r.nodes.some(n => /acme-site\.org$/.test(n)),
+      r,
+    );
+    check(
+      'a recipe runs to its end although some sources are down, and says so',
+      r.log.some(l => /^Finished/.test(l)) && r.log.some(l => /did not work/.test(l)),
+      r.log,
+    );
+    check(
+      'a recipe finds the server and the mail server',
+      r.nodes.includes('192.0.2.7') && r.nodes.includes('mx.othermail.org'),
+      r.nodes,
+    );
+    check(
+      'a recipe does not look up the websites of other companies',
+      !asked.some(n => /othermail/.test(n)) && r.log.some(l => /were not looked up/.test(l)),
+      { asked, log: r.log.at(-1) },
+    );
+    check('a recipe without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  })(),
   /* pasting, and asking before many questions go out */
   (async () => {
     const asked = [];

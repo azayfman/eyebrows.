@@ -585,7 +585,8 @@ export function graphTab() {
         ),
       );
     const cut = briefCut(),
-      t = await into(b, { task: q, data: brief() });
+      letGo = G.hold(c), // opening the case again meanwhile must give this very copy
+      t = await into(b, { task: q, data: brief() }).finally(letGo);
     if (cut) b.append(h('p', { class: 'fine warn' }, cut));
     // the answer belongs to the case it was asked in, also when another one is open by now
     if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));

@@ -80,6 +80,65 @@ await Promise.all([
     check('questions without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   })(),
+  /* questions for Claude: the answer goes to the case it was asked in */
+  (async () => {
+    let sent = '';
+    const say = (type, more) => `event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`;
+    const { ctx, p, errs } = await start({
+      answers: {
+        'api.anthropic.com': async (u, req) => {
+          sent = req.postData();
+          await new Promise(r => setTimeout(r, 700));
+          return {
+            status: 200,
+            contentType: 'text/event-stream',
+            body:
+              say('message_start', {
+                message: {
+                  id: 'm',
+                  type: 'message',
+                  role: 'assistant',
+                  model: 'x',
+                  content: [],
+                  usage: { input_tokens: 5, output_tokens: 0 },
+                },
+              }) +
+              say('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }) +
+              say('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Nothing points to it.' } }) +
+              say('content_block_stop', { index: 0 }) +
+              say('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } }) +
+              say('message_stop', {}),
+          };
+        },
+      },
+    });
+    await small(p);
+    const id = await p.evaluate(async () => {
+      (await import('./js/core/store.js')).secret.set('claude', 'sk-ant-test');
+      return (await import('./js/inv/model.js')).M.c.id;
+    });
+    await p.fill('.ask input', 'Is this a fraud?');
+    await p.click('.ask button:text-is("Ask")');
+    await p.waitForTimeout(200);
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      await G.fresh();
+    });
+    await p.waitForTimeout(1500);
+    const r = await p.evaluate(async id => {
+      const G = await import('./js/inv/model.js');
+      await G.flush();
+      return { now: G.M.c.qa.length, old: (await (await import('./js/core/store.js')).idb.get('cases', id)).qa[0] };
+    }, id);
+    check('Claude is told how sure each link is', /name match only/.test(sent), sent.slice(0, 200));
+    check(
+      'an answer by Claude lands in the case it was asked in',
+      r.now === 0 && r.old?.by === 'Claude' && /Nothing points to it/.test(r.old.a),
+      r,
+    );
+    check('asking Claude without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  })(),
   /* timeline */
   (async () => {
     const { ctx, p, errs } = await start();

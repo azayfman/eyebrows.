@@ -183,10 +183,11 @@ export function caseTab() {
               'Write a summary with Claude',
               async () => {
                 if (!hasClaude()) return set(sb, needKey('Writes the summary from what is on the graph.'));
+                const letGo = G.hold(c);
                 const x = await into(sb, {
                   task: 'Write a case summary of at most 180 words: what is confirmed, what is only possible, and what is still open.',
                   data: brief(),
-                });
+                }).finally(letGo);
                 // the answer goes to the case it was asked for, also when another one is open by now
                 if (x)
                   G.within(c, () => {

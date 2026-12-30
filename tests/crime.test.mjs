@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
-import { groupOf } from '../js/crime/groups.js';
+import { armed, groupOf } from '../js/crime/groups.js';
 import { covers } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { block, plain, tidy } from '../js/crime/tidy.js';
@@ -99,6 +99,19 @@ for (const [group, ...titles] of [
   ['other', 'INTERFERENCE WITH PUBLIC OFFICER', 'Other crime', ''],
 ])
   for (const t of titles) check(`“${t}” belongs to ${group}`, groupOf(t) === group, groupOf(t));
+for (const [t, is] of Object.entries({
+  'Shots fired': true,
+  'Person with a gun': true,
+  'Weapons violation': true,
+  'ShotSpotter alert': true,
+  'Robbery, armed: handgun': true,
+  'Strong arm, no weapon': false,
+  'Fire alarm': false,
+  Burglary: false,
+  'Dog shot': false,
+  Alarm: false,
+}))
+  check(`“${t}” is ${is ? '' : 'not '}about weapons`, armed(t) === is);
 check('the description helps when the title says nothing', groupOf('OTHER OFFENSE', 'Harassment by telephone') === 'violence');
 check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') === 'other');
 
@@ -224,11 +237,11 @@ const S = (id, o) => ({
 export const SOURCES = [
   S('town', { lat: 40 }),
   S('county', { lat: 40, reach: 20 }),
-  S('calls', { lat: 40, kind: 'live', lag: 0, late: 'within minutes, later when busy' }),
+  S('calls', { lat: 40, kind: 'live', lag: 0, late: 'within minutes, later when busy', whole: true }),
   S('monthly', { lat: 45, lag: 60, late: 'about 2 months later', coarse: 'month' }),
   S('police', { lat: -40, calls: true }),
   S('slow', { lat: -40, kind: 'live', lag: 0, hours: 7, late: 'about 7 hours later' }),
-  S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 'area' }),
+  S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 'area', whole: true }),
   S('halves', { lat: -50, ask: async q => {
     q.cut = true;
     return all(q, ['one', 'two'].map(h => line(h + '.test')(q)));
@@ -280,6 +293,7 @@ const start = async (hash, answers, opts = {}) => {
     until,
     says: (re, ms) => until(r => new RegExp(r).test(document.querySelector('.crimeboard')?.innerText), re.source, ms),
     head: () => p.locator('.crimesum').innerText(),
+    back: name => p.getByRole('group', { name: 'How far back' }).getByRole('button', { name }).click(),
     board: p.locator('.crimeboard'),
     /** The titles in the list, wherever it stands. */
     list: (n = 'Reported crimes') => p.getByRole('region', { name: n, exact: true }).locator('.item .t').allInnerTexts(),
@@ -370,6 +384,17 @@ const jobs = [
     await board.getByRole('button', { name: /^All/ }).click();
     await t.drawn('crime', 3);
 
+    /* by date */
+    const heads = () => p.getByRole('region', { name: 'Reported crimes', exact: true }).locator('.crimeday').allInnerTexts();
+    check('every day has a heading', (await heads()).length === 3 && /^\w+,? \d+ \w+$/.test((await heads())[0]), await heads());
+    await board.getByLabel('Order of the list').selectOption('near');
+    check(
+      'the closest can come first instead',
+      (await t.list()).map(x => x.split(' ')[0]).join() === 'Theft,Narcotics,Battery' && !(await heads()).length,
+      await t.list(),
+    );
+    await board.getByLabel('Order of the list').selectOption('new');
+
     /* the details of one */
     await p.getByRole('region', { name: 'Reported crimes', exact: true }).locator('.item').first().click();
     await t.until(() => document.querySelector('.seltitle'));
@@ -398,7 +423,7 @@ const jobs = [
 
     /* radius and time */
     await board.getByLabel('How far around').selectOption('5');
-    await board.getByLabel('How far back').selectOption('90');
+    await t.back('90 days');
     check('a longer time finds more', await t.says(/4 reported crimes within 5 km/), await t.head());
     const last = new URL(t.asked.findLast(u => u.includes('town.test'))).searchParams;
     check(
@@ -533,23 +558,48 @@ const jobs = [
       }),
       { board } = t;
     await t.says(/3 reported crimes/);
-    await board.getByLabel('How far back').selectOption('1');
+    await t.back('24 hours');
     check(
-      'when nothing of that time is out yet, the newest there is stands in, and the reason is given',
+      'who asks for the last 24 hours gets nothing older, and is told why the list is empty',
+      (await t.says(
+        /No reported crimes from the last 24 hours are out yet within 1 km[\s\S]*town office publishes its reports about 5 days later/,
+      )) &&
+        (await t.drawn('crime', 0)) &&
+        !(await t.list()).length,
+      await board.innerText(),
+    );
+    const newest = board.getByRole('button', { name: 'Show the newest there is' });
+    await newest.click();
+    check(
+      'the newest there is comes with one press, and is called old',
       (await t.says(
         /2 reported crimes[\s\S]*Nothing from the last 24 hours is out yet, because town office publishes its reports about 5 days later/,
-      )) && (await t.drawn('crime', 2)),
+      )) &&
+        (await t.drawn('crime', 2)) &&
+        !(await newest.count()),
       await board.innerText(),
     );
     quiet = true;
-    await board.getByLabel('How far back').selectOption('7');
+    await t.back('7 days');
     check(
-      'a place where nothing happened says so, and shows the last there was',
+      'a place where nothing happened says so',
+      await t.says(/town office has nothing from the last 7 days inside this circle/),
+      await board.innerText(),
+    );
+    await newest.click();
+    check(
+      'and shows the last there was',
       await t.says(/town office has nothing from the last 7 days inside this circle. Shown are its newest reports/),
       await board.innerText(),
     );
     await board.getByLabel('City, address or area').fill('45.0, -100.0');
     await board.getByRole('button', { name: 'Search' }).click();
+    check(
+      'a list that comes out once a month is not taken for the last week either',
+      (await t.says(/monthly office publishes its reports about 2 months later/)) && !(await t.list()).length,
+      await board.innerText(),
+    );
+    await t.back('30 days');
     check(
       'months are called months',
       await t.says(/2 reported crimes[\s\S]*all from October 2026[\s\S]*once a month, about 2 months late/),
@@ -664,6 +714,62 @@ const jobs = [
       })(),
     );
     check('no errors without data', !t.errs.length, t.errs);
+    await t.ctx.close();
+  },
+
+  /* what is happening now, everywhere */
+  async () => {
+    let n = 0;
+    const t = await start('#/map/crime', {
+        'town.test': TOWN,
+        'county.test': [],
+        'calls.test': () => (n++, [crime('a', 'Shots fired', 0.02), crime('b', 'House fire', 0.1), crime('c', 'Crash', 0.9)]),
+        'forest.test': () =>
+          n < 3 ? { status: 503, body: '' } : [crime('d', 'Grass fire', 0.01, { lat: -45.1 }), crime('e', 'Fire', 3)],
+      }),
+      { p, board } = t,
+      list = () => t.list('Happening now');
+    await board.getByRole('button', { name: /what is happening now/ }).click();
+    check(
+      'the calls of every live service come without naming a place',
+      (await t.says(/3 emergency calls in the last 24 hours from 1 service\. 1 about guns or weapons\./)) &&
+        t.asked.every(u => /calls|forest/.test(u)),
+      [await t.head(), t.asked],
+    );
+    check('newest first', (await list()).join() === 'Shots fired,House fire,Crash', await list());
+    check('a service that fails is named', /forest office: .*Its calls are missing here/.test(await board.innerText()));
+    check(
+      'they are rings on the map, and nothing covers them',
+      (await t.drawn('crimelive', 3)) && (await t.drawn('crimeareas', 0)),
+    );
+    check('the address says so', (await p.evaluate(() => location.hash)) === '#/map/crime/now');
+    await t.back('Last hour');
+    check(
+      'the last hour holds only that',
+      await t.until(() => document.querySelectorAll('.crimelist .item, .side.r .crimeitem').length === 1),
+    );
+    await t.back('24 hours');
+    await board.getByRole('button', { name: /^Guns and weapons/ }).click();
+    check('guns can be shown alone', (await t.drawn('crimelive', 1)) && (await list()).join() === 'Shots fired', await list());
+    await board.getByRole('button', { name: /^All/ }).click();
+    n = 3;
+    await board.getByRole('button', { name: 'Try again: forest office' }).click();
+    check(
+      'it can be asked again, and what is older than a day stays out',
+      (await t.says(/4 emergency calls in the last 24 hours from 2 services/)) && (await list())[0] === 'Grass fire',
+      await t.head(),
+    );
+    await t.drawn('crimelive', 4);
+    await p.getByRole('region', { name: 'Happening now', exact: true }).locator('.item').nth(1).click();
+    await t.until(() => /Shots fired/.test(document.querySelector('.seltitle')?.innerText));
+    const sel = await p.locator('.side.r .panel').first().innerText();
+    check('a call opens with its area', /Area\s+calls/.test(sel) && !/Distance/.test(sel), sel);
+    await p.getByRole('tab', { name: 'Near a place' }).click();
+    check(
+      'back at a place nothing of it stays',
+      (await t.says(/Type a place/)) && (await t.drawn('crimelive', 0)) && !(await list()).length,
+    );
+    check('no errors in the live list', !t.errs.length, t.errs);
     await t.ctx.close();
   },
 

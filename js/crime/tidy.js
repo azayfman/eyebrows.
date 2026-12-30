@@ -1,6 +1,6 @@
 // Makes reports of all publishers alike: readable words, a group, the distance, and nothing that points at a person or a home.
 import { km } from '../core/geo.js';
-import { groupOf } from './groups.js';
+import { armed, groupOf } from './groups.js';
 import { there } from './time.js';
 
 const DAY = 864e5,
@@ -144,6 +144,7 @@ export function tidy(s, got, at, far) {
       what,
       detail,
       group,
+      gun: armed(`${what}, ${detail}`),
       when: Math.min(r.when, Date.now()),
       // midnight sharp is what many systems write when nobody noted the time
       only: s.coarse || (s.kind === 'crime' && there(r.when, s.tz).endsWith('T00:00:00') ? 'day' : undefined),

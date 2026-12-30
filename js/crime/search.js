@@ -37,8 +37,13 @@ export const nearest = (at, n = 3) =>
     .slice(0, n);
 
 /* ---- the search ---- */
-/** at: { name, lat, lon }. parts: one for each source that covers it. only: the group to show, 'live', or '' for everything. */
+/**
+ * at: { name, lat, lon }. parts: one for each source that covers it. only: the group to show, 'guns', 'live', or '' for everything.
+ * older: true once the reader has asked for older ones, because nothing was out yet of the time chosen.
+ */
 export const now = { at: null, km: 1, days: 30, only: '', parts: [] };
+/** Who chooses the last 24 hours or 7 days wants recent reports, so older ones do not stand in for them unprompted. */
+export const strict = () => now.days <= 7 && !now.older;
 let stop = new AbortController(),
   tell = () => {};
 /** Says who is told about every change: f(part) with the source that has something new. Only the newest listener is. */
@@ -47,7 +52,7 @@ const live = p => p.s.kind === 'live';
 
 /** Looks anew. next: any of at, km and days. */
 export async function search(next) {
-  Object.assign(now, next);
+  Object.assign(now, { older: false }, next);
   stop.abort();
   const { signal } = (stop = new AbortController());
   now.parts = [];
@@ -82,11 +87,9 @@ export function refresh() {
 export const reachOf = s => Math.max(now.km, s.wide || 0);
 /** The hours that calls are shown for. Some come in half a day late, and would hardly be seen within one day. */
 export const hoursOf = s => (s.hours ? 48 : 24);
-/* The reports of the last days from one source. */
-async function ask(s, signal, days) {
-  const { at } = now,
-    km = reachOf(s),
-    get = ttl => (url, as) =>
+/** The reports of the last days from one source, around a place. */
+export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachOf(s) }) {
+  const get = ttl => (url, as) =>
       fetched(url, { as, signal, src: `${s.name}: ${s.kind === 'live' ? 'calls' : 'crimes'}`, timeout: WAIT, ttl }),
     q = question(s, {
       ...at,
@@ -115,6 +118,10 @@ async function load(p, signal, tries = 0) {
     const got = await ask(s, signal, live(p) ? hoursOf(s) / 24 : s.coarse === 'month' ? now.days : now.days + s.lag);
     if (signal.aborted) return;
     Object.assign(p, got, { moved: s.coarse === 'month' ? 'late' : '', older: null, err: null, at: Date.now() });
+    if (s.coarse === 'month' && strict()) {
+      p.older = p.rows;
+      p.rows = [];
+    }
     if (!s.coarse || s.coarse === 'day') {
       const all = p.rows;
       p.rows = within(all, live(p) ? hoursOf(s) / 24 : now.days);
@@ -130,7 +137,8 @@ async function load(p, signal, tries = 0) {
   await fallBack(signal);
   if (!signal.aborted) tell(p);
 }
-const inWords = (e, s) => {
+/** What went wrong, for the reader. */
+export const inWords = (e, s) => {
   if (!/^(Type|Reference|Range|Syntax)Error$/.test(e.name)) return e.message;
   console.warn(s.id, e);
   return 'The answer came in a form this page does not understand';
@@ -141,7 +149,18 @@ const inWords = (e, s) => {
  */
 async function fallBack(signal) {
   const parts = now.parts.filter(p => !live(p));
-  if (parts.some(p => p.busy || p.rows.length)) return;
+  if (strict() || parts.some(p => p.busy || p.rows.length)) return;
+  await standIn(parts, signal);
+}
+/** Shows the newest there is of those that have nothing of the time chosen, at the reader's wish. */
+export function older() {
+  now.older = true;
+  return standIn(
+    now.parts.filter(p => !live(p) && !p.busy),
+    going(),
+  );
+}
+async function standIn(parts, signal) {
   await Promise.all(
     parts
       .filter(p => p.older && !p.err)
@@ -174,8 +193,6 @@ const newestFirst = l => l.sort((a, b) => b.when - a.when || a.k - b.k || (a.mix
 export const shown = which =>
   newestFirst(
     which === 'live'
-      ? now.only && now.only !== 'live'
-        ? []
-        : calls()
-      : reports().filter(r => !now.only || r.group === now.only),
+      ? calls().filter(r => !now.only || now.only === 'live' || (now.only === 'guns' && r.gun))
+      : reports().filter(r => !now.only || r.group === now.only || (now.only === 'guns' && r.gun)),
   );

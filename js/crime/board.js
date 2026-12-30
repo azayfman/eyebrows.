@@ -1,11 +1,13 @@
-// The board "Crimes and incidents near a place": type a place, and see what officials there have published around it.
-import { h, set, btn, link, table, num, plural, toast, compact, COMPACT, whileShown } from '../core/dom.js';
+// The boards of the Crime section. "Near a place": type a place, and see what officials there have published around it. "Happening now": the
+// calls of the last day from every service that publishes them live.
+import { h, set, btn, link, table, num, plural, toast, ago, compact, COMPACT, whileShown } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { nearestCity } from '../core/geo.js';
 import { placeBox } from '../core/placebox.js';
 import { drawer } from '../map/draw.js';
 import { GROUPS, LIVE } from './groups.js';
 import { KIND, far, kindOf } from './layer.js';
+import { HOURS, again as askAgain, chosen, leave, look, recent, wide } from './live.js';
 import {
   RADII,
   SPANS,
@@ -16,15 +18,17 @@ import {
   listen,
   nearest,
   now,
+  older,
   reachOf,
   refresh,
   reports,
   resume,
   search,
   shown,
+  strict,
 } from './search.js';
 import { SOURCES } from './sources.js';
-import { dated } from './time.js';
+import { dated, there } from './time.js';
 
 const EVERY = 12e4, // ms between looks at the live calls; the feeds themselves change every few minutes
   RING = 'crime-ring',
@@ -34,6 +38,8 @@ const EVERY = 12e4, // ms between looks at the live calls; the feeds themselves 
   top = (l, f) => Math.max(...l.map(f)),
   are = n => `${num(n)} ${n === 1 ? 'is' : 'are'}`,
   spanName = () => SPANS.find(s => s[0] === now.days)[1],
+  colour = r => GROUPS.find(g => g[0] === r.group)[2],
+  GUNS = ['guns', 'Guns and weapons', '#f0413e'],
   /* The clock of the reader, with seconds, so that one sees it move on. */
   clock = t => new Date(t).toLocaleTimeString('en-GB');
 
@@ -57,11 +63,12 @@ function visit(ctx) {
   if (visits.has(ctx.signal)) return;
   visits.add(ctx.signal);
   const { S, map, signal } = ctx,
-    end = whileShown(S.el, EVERY, refresh);
+    end = whileShown(S.el, EVERY, () => (wide.on ? look() : refresh()));
   // an address opened by hand while the section is already on screen
   addEventListener(
     'hashchange',
     () => {
+      if (location.hash === '#/map/crime/now' && !wide.on) S.openBoard('now');
       const p = inAddress();
       if (p && !same(p, now.at)) S.openBoard('near', p);
     },
@@ -70,6 +77,8 @@ function visit(ctx) {
   signal.addEventListener('abort', () => {
     end();
     halt();
+    leave();
+    wide.on = false;
     if (map.getSource(RING)) drawer(map).drop(RING);
   });
 }
@@ -100,6 +109,88 @@ async function ring(ctx) {
     { type: 'line', paint: { 'line-color': '#fffaf0', 'line-width': 2.5, 'line-opacity': 0.85 } },
     'slot-top',
   );
+}
+
+/* ---- what both lists are made of ---- */
+/** One line. ring: a call. says: what stands under the title. */
+const line = (r, { ring, color, says, open }) =>
+  h(
+    'li',
+    h(
+      'button',
+      { type: 'button', class: 'item crimeitem', 'data-id': r.id, onclick: () => open(r) },
+      h('i', { class: ring ? 'ringed' : '', style: { '--lc': color } }),
+      h('span', { class: 't' }, r.what, r.detail && h('span', { class: 'more' }, ` ${r.detail}`)),
+      h('span', { class: 's' }, says(r).filter(Boolean).join(', ')),
+    ),
+  );
+/* The day of a report on the calendar of its place: "Today", "Yesterday", "Monday, 28 December". */
+function dayName(r) {
+  if (r.only === 'month') return dated(r, r.s.tz);
+  const on = t => there(t, r.s.tz).slice(0, 10),
+    d = on(r.when);
+  if (d === on(Date.now())) return 'Today';
+  if (d === on(Date.now() - 864e5)) return 'Yesterday';
+  return new Date(r.when).toLocaleDateString('en-GB', { timeZone: r.s.tz, weekday: 'long', day: 'numeric', month: 'long' });
+}
+/** Lines with a heading for every day. rows: newest first. */
+function byDay(rows, one) {
+  let day = '';
+  return rows.flatMap(r => {
+    const d = dayName(r),
+      new_ = d !== day && h('li', { class: 'crimeday' }, (day = d));
+    return new_ ? [new_, one(r)] : one(r);
+  });
+}
+/** Buttons of which one is pressed. l: [[value, text]]. */
+function oneOf(label, l, value, on) {
+  const el = h(
+    'div',
+    { class: 'crimewhen', role: 'group', 'aria-label': label },
+    l.map(([v, t]) =>
+      btn(
+        t,
+        () => {
+          press(v);
+          on(v);
+        },
+        'sm',
+        { 'data-v': v },
+      ),
+    ),
+  );
+  const press = v => {
+    for (const b of el.children) b.setAttribute('aria-pressed', b.dataset.v === String(v));
+  };
+  press(value);
+  return el;
+}
+/** The kinds: the colour key, the counts and the filter in one. l: [[id, name, colour, count, ringed]]. */
+function pills(el, l, only, choose) {
+  const had = el.contains(document.activeElement) && document.activeElement.dataset.id;
+  set(
+    el,
+    l.map(
+      ([id, name, color, count, ringed]) =>
+        (count > 0 || only === id) &&
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'pill' + (ringed ? ' ringed' : ''),
+            'aria-pressed': only === id,
+            style: { '--lc': color },
+            'data-id': id,
+            onclick: () => choose(only === id ? '' : id),
+          },
+          color && h('i'),
+          name,
+          h('span', { class: 'c' }, num(count)),
+        ),
+    ),
+  );
+  // the buttons are made anew, and the keyboard keeps its place on them
+  if (had != null && had !== false) el.querySelector(`[data-id="${had}"]`)?.focus();
 }
 
 export function near(ctx, wish) {
@@ -212,25 +303,21 @@ export function near(ctx, wish) {
         lon: c.lng,
       });
     }),
-    choice = (label, key, l) => {
-      const el = h(
+    choice = (label, l, value, on) =>
+      h(
         'select',
-        {
-          'aria-label': label,
-          title: label,
-          onchange: () => {
-            now[key] = +el.value;
-            put('crime.' + key, now[key]);
-            if (!now.at) return;
-            start({});
-            if (key === 'km') ctx.circle([now.at.lon, now.at.lat], now.km);
-          },
-        },
-        l.map(([v, t]) => h('option', { value: v, selected: v === now[key] }, t)),
-      );
-      return el;
+        { 'aria-label': label, title: label, onchange: e => on(e.target.value) },
+        l.map(([v, t]) => h('option', { value: v, selected: v === value }, t)),
+      ),
+    /* another circle or another time */
+    change = (key, v) => {
+      put('crime.' + key, (now[key] = v));
+      if (!now.at) return;
+      start({});
+      if (key === 'km') ctx.circle([now.at.lon, now.at.lat], now.km);
     };
   // kept from the last visit, as long as they are still among the choices
+  let order = pref('crime.order') === 'near' ? 'near' : 'new';
   if (!now.at) {
     now.km = RADII.find(r => r === pref('crime.km', 1)) || 1;
     now.days = SPANS.find(s => s[0] === pref('crime.days', 30))?.[0] || 30;
@@ -250,7 +337,9 @@ export function near(ctx, wish) {
       // The feeds that the sentence about calls is about. One without any calls only counts when there is nothing else to tell: a
       // neighbouring town that was not called says nothing about this place.
       heard = feeds.filter(p => p.rows.length || (!ringing.length && !all.length && p.at)),
-      place = `within ${round(now.km)} of ${now.at.name}`;
+      place = `within ${round(now.km)} of ${now.at.name}`,
+      // what is older than the time chosen is only shown when somebody asks for it
+      kept = strict() ? parts.filter(p => p.older && !p.busy && !p.err) : [];
     /* one paragraph that says it all. It is read out when it changes, so it is left alone when it does not. */
     const l = now.busy
       ? [`Looking up who publishes reports for ${now.at.name}…`]
@@ -258,7 +347,9 @@ export function near(ctx, wish) {
         ? [h('b', `This page knows no official open data about crimes for ${now.at.name}.`)]
         : [
             all.length > 0 && [h('b', counted(all)), ` ${place}, ${dates(all)}. `],
+            !all.length && kept.length > 0 && `No reported crimes from the last ${spanName()} are out yet ${place}. `,
             !all.length &&
+              !kept.length &&
               parts.some(p => p.at) &&
               `No reported crimes ${place} in what ${names(parts.filter(p => p.at))} published. The place may lie at the edge of the area. `,
             heard.length > 0 && [
@@ -290,6 +381,17 @@ export function near(ctx, wish) {
         .filter(p => p.partly && !p.err)
         .map(p =>
           h('p', { class: 'err' }, `${p.s.name}: a part of its answer did not arrive, so reports are missing here. `, retry(p)),
+        ),
+      kept.length > 0 &&
+        h(
+          'p',
+          { class: 'note' },
+          kept.map(p =>
+            now.days <= p.s.lag || p.s.coarse === 'month'
+              ? `${p.s.name} publishes its reports ${p.s.late}. `
+              : `${p.s.name} has nothing from the last ${spanName()} inside this circle. `,
+          ),
+          btn('Show the newest there is', older, 'sm'),
         ),
       parts.filter(p => p.moved && p.rows.length).map(p => h('p', { class: 'note' }, moved(p))),
       now.parts
@@ -346,48 +448,44 @@ export function near(ctx, wish) {
     places(nearest(now.at)),
   ];
   function drawKinds(all, ringing) {
-    const n = {};
+    const n = {},
+      both = [...all, ...ringing];
     for (const r of all) n[r.group] = (n[r.group] || 0) + 1;
-    const one = (id, name, color, count) =>
-      (count > 0 || now.only === id) &&
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'pill' + (id === 'live' ? ' ringed' : ''),
-          'aria-pressed': now.only === id,
-          style: { '--lc': color },
-          'data-id': id,
-          onclick: () => {
-            now.only = now.only === id ? '' : id;
-            most = { crime: 40, live: 6 };
-            dots(S, ['crime', 'crimelive']);
-            draw();
-          },
-        },
-        id && h('i'),
-        name,
-        h('span', { class: 'c' }, num(count)),
-      );
-    const had = kinds.contains(document.activeElement) && document.activeElement.dataset.id;
-    set(
+    pills(
       kinds,
-      all.length + ringing.length > 0 && [
-        one('', 'All', '', all.length + ringing.length),
-        GROUPS.map(([id, name, color]) => one(id, name, color, n[id])),
-        one('live', KIND.live, LIVE, ringing.length),
+      [
+        ['', 'All', '', both.length],
+        [...GUNS, both.filter(r => r.gun).length],
+        ...GROUPS.map(g => [...g.slice(0, 3), n[g[0]] || 0]),
+        ['live', KIND.live, LIVE, ringing.length, true],
       ],
+      now.only,
+      id => {
+        now.only = id;
+        most = { crime: 40, live: 6 };
+        dots(S, ['crime', 'crimelive']);
+        draw();
+      },
     );
-    // the buttons are made anew, and the keyboard keeps its place on them
-    if (had != null && had !== false) kinds.querySelector(`[data-id="${had}"]`)?.focus();
   }
   const drawn = {}; // what the two lists show now
   function drawList(el, which, all, parts) {
     const rows = shown(which),
-      looks = [now.only, now.at, most[which], rows.length, all.length, ...parts.map(p => p.at), ...rows.slice(0, most[which])];
+      byDate = which === 'live' || order === 'new',
+      looks = [
+        now.only,
+        now.at,
+        order,
+        most[which],
+        rows.length,
+        all.length,
+        ...parts.map(p => p.at),
+        ...rows.slice(0, most[which]),
+      ];
     // left alone when nothing in it has changed, so that no press on a line is lost
     if (drawn[which]?.length === looks.length && looks.every((x, i) => x === drawn[which][i])) return;
     drawn[which] = looks;
+    if (!byDate) rows.sort((a, b) => a.k - b.k || b.when - a.when);
     const had = el.contains(document.activeElement) && document.activeElement.dataset.id;
     if (!rows.length)
       return set(
@@ -410,20 +508,14 @@ export function near(ctx, wish) {
       h(
         'ul',
         { class: 'list' },
-        rows
-          .slice(0, most[which])
-          .map(r =>
-            h(
-              'li',
-              h(
-                'button',
-                { type: 'button', class: 'item crimeitem', 'data-id': r.id, onclick: () => open(r) },
-                h('i', { class: which === 'live' ? 'ringed' : '', style: { '--lc': which === 'live' ? LIVE : colour(r) } }),
-                h('span', { class: 't' }, r.what, r.detail && h('span', { class: 'more' }, ` ${r.detail}`)),
-                h('span', { class: 's' }, [dated(r, r.s.tz), `${far(r.k)} away`, r.where].filter(Boolean).join(', ')),
-              ),
-            ),
-          ),
+        (which === 'crime' && byDate ? byDay : (l, f) => l.map(f))(rows.slice(0, most[which]), r =>
+          line(r, {
+            ring: which === 'live',
+            color: which === 'live' ? LIVE : colour(r),
+            open,
+            says: r => [dated(r, r.s.tz), `${far(r.k)} away`, r.where],
+          }),
+        ),
       ),
       rows.length > most[which] &&
         btn(
@@ -439,7 +531,6 @@ export function near(ctx, wish) {
     );
     if (had) [...el.querySelectorAll('.item')].find(b => b.dataset.id === had)?.focus({ preventScroll: true });
   }
-  const colour = r => GROUPS.find(g => g[0] === r.group)[2];
   async function open(r) {
     ctx.go([r.lon, r.lat], 16);
     await S.choose(r.s.kind === 'live' ? 'crimelive' : 'crime', r);
@@ -500,6 +591,13 @@ export function near(ctx, wish) {
 
   /* ---- put together ---- */
   visit(ctx);
+  if (wide.on) {
+    leave();
+    wide.on = false;
+    ctx.aside();
+    dots(S, ['crime', 'crimelive', 'crimeareas']);
+    if (!now.at) history.replaceState(null, '', '#/map/crime');
+  }
   listen(p => {
     dots(S, p ? [live(p) ? 'crimelive' : 'crime'] : ['crime', 'crimelive']);
     draw();
@@ -511,15 +609,24 @@ export function near(ctx, wish) {
     h(
       'div',
       { class: 'row' },
+      oneOf('How far back', SPANS, now.days, v => change('days', v)),
       choice(
         'How far around',
-        'km',
         RADII.map(r => [r, `Within ${round(r)}`]),
+        now.km,
+        v => change('km', +v),
       ),
       choice(
-        'How far back',
-        'days',
-        SPANS.map(([d, t]) => [d, `Last ${t}`]),
+        'Order of the list',
+        [
+          ['new', 'Newest first'],
+          ['near', 'Closest first'],
+        ],
+        order,
+        v => {
+          put('crime.order', (order = v));
+          if (now.at) draw();
+        },
       ),
       head,
     ),
@@ -543,7 +650,179 @@ export function near(ctx, wish) {
         { class: 'note' },
         `Type a place to see the crimes and emergency calls that its police or city has published. ${plural(new Set(SOURCES.map(s => s.area)).size, 'area')} have such data today; everywhere else this page says so instead of showing an empty map.`,
       ),
+      h(
+        'div',
+        btn('See what is happening now, everywhere', () => S.openBoard('now')),
+      ),
     );
+  return el;
+}
+
+/** The tab with the calls of the last hours, from everywhere. */
+export function happening(ctx) {
+  const { S, map } = ctx,
+    head = h('p', { class: 'crimesum', role: 'status' }),
+    kinds = h('div', { class: 'row crimekinds', role: 'group', 'aria-label': 'Show only one kind' }),
+    words = h('div', { class: 'col crimesay' }),
+    list = h('section', { 'aria-label': 'Happening now' }),
+    from = h('section', { 'aria-label': 'Who publishes this' }),
+    out = h('div', { class: 'col' });
+  let where = '',
+    most = 40,
+    drawn = [],
+    due = 0;
+  function arrange() {
+    const beside = !compact() && !S.el.classList.contains('sidehid');
+    ctx.aside('Happening now', beside && list);
+    if (where !== (where = beside ? 'beside' : 'here')) set(out, words, kinds, !beside && list, from);
+  }
+  function draw() {
+    arrange();
+    const all = recent(),
+      rows = chosen(),
+      { parts } = wide,
+      wait = parts.filter(p => p.busy && !p.at && !p.err),
+      bad = parts.filter(p => p.err),
+      guns = all.filter(r => r.gun).length,
+      span = wide.hours === 1 ? 'hour' : `${wide.hours} hours`,
+      l = [
+        h('b', plural(all.length, 'emergency call')),
+        ` in the last ${span} from ${plural(parts.filter(p => p.at).length, 'service')}. `,
+        guns > 0 && `${num(guns)} about guns or weapons. `,
+        wait.length > 0 && `Still waiting for ${num(wait.length)} more…`,
+      ];
+    const text = h('p', l).textContent;
+    if (text !== head.textContent) set(head, l);
+    pills(
+      kinds,
+      [
+        ['', 'All', '', all.length],
+        [...GUNS, guns, true],
+        ...GROUPS.map(g => [...g.slice(0, 3), all.filter(r => r.group === g[0]).length, true]),
+      ],
+      wide.only,
+      id => {
+        wide.only = id;
+        most = 40;
+        dots(S, ['crimelive']);
+        draw();
+      },
+    );
+    set(
+      words,
+      bad.map(p =>
+        h(
+          'p',
+          { class: 'err' },
+          `${p.s.name}: ${p.err}. ${p.at ? 'What it sent before may be out of date. ' : 'Its calls are missing here. '}`,
+          btn('Try again', () => askAgain(p), 'sm', { 'aria-label': `Try again: ${p.s.name}`, disabled: p.busy }),
+        ),
+      ),
+    );
+    drawRows(rows);
+    set(
+      from,
+      h('h3', 'Who publishes this'),
+      h(
+        'ul',
+        { class: 'list' },
+        parts.map(p =>
+          h(
+            'li',
+            link(p.s.name, p.s.page),
+            h(
+              'div',
+              { class: 's note' },
+              `${p.s.area}, published ${p.s.late}. ${p.busy && !p.at ? 'Still answering…' : p.err ? 'Did not answer.' : `${plural(p.rows.length, 'call')} in the last 24 hours. `}`,
+              p.s.note,
+            ),
+          ),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'fine' },
+        'Only services that publish their calls live are here, so this is a handful of cities, states and countries and not the whole world. Somebody called for help, and it may have turned out to be something else. Calls about somebody’s health are left out. Places are rounded.',
+        h('br'),
+        'This is no emergency service. In danger, call the emergency number of the place you are in.',
+      ),
+    );
+  }
+  function drawRows(rows) {
+    const looks = [wide.only, wide.hours, most, rows.length, ...rows.slice(0, most)];
+    if (drawn.length === looks.length && looks.every((x, i) => x === drawn[i])) return;
+    drawn = looks;
+    const had = list.contains(document.activeElement) && document.activeElement.dataset.id;
+    set(
+      list,
+      !rows.length && !wide.parts.some(p => p.busy) && h('p', { class: 'note' }, 'Nothing of this kind in this time.'),
+      h(
+        'ul',
+        { class: 'list' },
+        rows
+          .slice(0, most)
+          .map(r => line(r, { ring: true, color: colour(r), open, says: r => [ago(r.when), r.s.area, r.where] })),
+      ),
+      rows.length > most &&
+        btn(
+          `Show more, ${num(rows.length - most)} left`,
+          () => {
+            const at = most;
+            most += 100;
+            draw();
+            list.querySelectorAll('.item')[at]?.focus();
+          },
+          'sm',
+        ),
+    );
+    if (had) [...list.querySelectorAll('.item')].find(b => b.dataset.id === had)?.focus({ preventScroll: true });
+  }
+  async function open(r) {
+    ctx.go([r.lon, r.lat], r.s.spot ? 11 : 14);
+    await S.choose('crimelive', r);
+  }
+
+  visit(ctx);
+  halt();
+  listen(() => {});
+  wide.on = true;
+  history.replaceState(null, '', '#/map/crime/now');
+  if (S.sel) S.select(null);
+  if (map.getSource(RING)) drawer(map).drop(RING);
+  dots(S, ['crime', 'crimelive'], true);
+  dots(S, ['crimeareas']);
+  // the answers come one by one; the map is drawn anew twice a second at most
+  look(() => {
+    if (!wide.on) return;
+    draw();
+    clearTimeout(due);
+    due = setTimeout(() => wide.on && dots(S, ['crimelive']), 500);
+  });
+  draw();
+  // most of these services are in North America
+  S.ready.then(() => {
+    const up = compact() ? map.getContainer().clientHeight * -0.22 : 0; // the sheet covers the lower part
+    if (wide.on) map.flyTo({ center: [-95, 38], zoom: compact() ? 1.7 : 2.7, offset: [0, up], duration: 1200 });
+  });
+  const turned = () => wide.on && el.isConnected && draw();
+  matchMedia(COMPACT).addEventListener('change', turned, { signal: ctx.signal });
+  addEventListener('hb:sides', turned, { signal: ctx.signal });
+  const el = h(
+    'div',
+    { class: 'crimeboard' },
+    h(
+      'div',
+      { class: 'row' },
+      oneOf('How far back', HOURS, wide.hours, v => {
+        wide.hours = v;
+        most = 40;
+        dots(S, ['crimelive']);
+        draw();
+      }),
+      head,
+    ),
+    out,
+  );
   return el;
 }
 

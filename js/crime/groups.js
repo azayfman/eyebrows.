@@ -36,6 +36,11 @@ export const GROUPS = [
   ],
   ['other', 'Everything else', '#ffffff', /(?:)/],
 ];
+/** Whether a report is about guns or other weapons: a second way to look through the groups. */
+export const armed = text =>
+  /\b(hand|shot)?guns?\b|gun ?(shot|fire)|\bshots? ?(fired|heard)|(sound|report)s? of shots|shot.?spotter|\bshoot(ing|er)?s?\b|firearm|\brifle|pistol|\barmed\b|\bweapon/i.test(
+    text.replace(/(no|without( an?)?|other than|non.?) ?(fire ?arm|gun|weapon)s?/gi, ''),
+  );
 const named = GROUPS.slice(0, -1),
   fits = t => named.find(g => g[3].test(t));
 /** The group of a report: 'violence', 'theft' and so on. What follows a comma in the description is about the place: "Harassment, Parking lot". */

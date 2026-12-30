@@ -37,6 +37,7 @@ const FILES = [
   'js/crime/board.js',
   'js/crime/groups.js',
   'js/crime/layer.js',
+  'js/crime/live.js',
   'js/crime/search.js',
   'js/crime/sources.js',
   'js/crime/terms.js',

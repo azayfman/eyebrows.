@@ -1,7 +1,8 @@
 // The dots of the Crime section: what the search holds, in the form the map draws. See js/map/layers.js for that form.
 import { plural } from '../core/dom.js';
 import { points } from '../map/layers.js';
-import { GROUPS } from './groups.js';
+import { GROUPS, LIVE } from './groups.js';
+import { chosen, wide } from './live.js';
 import { now, shown } from './search.js';
 import { SOURCES } from './sources.js';
 import { dated } from './time.js';
@@ -47,7 +48,7 @@ function details(r) {
         (r.where || (s.spot ? 'Somewhere in the area around the dot' : 'Only the dot is published')) +
           (r.exact ? '. The publisher gives the house number; it is left out here' : ''),
       ],
-      ['Distance', `About ${far(r.k)} from ${now.at?.name || 'the place'}`],
+      wide.on ? ['Area', s.area] : ['Distance', `About ${far(r.k)} from ${now.at?.name || 'the place'}`],
       ['Outcome', r.state],
       ['Published', s.late[0].toUpperCase() + s.late.slice(1)],
     ],
@@ -67,8 +68,10 @@ function details(r) {
     placeName: `${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
   };
 }
+const APART_FROM = 'under Near a place'; // what the live list does not hold
 /** What stands in place of a count as long as there is nothing to count, so that no dots is never read as no crime. */
 function word(which) {
+  if (wide.on) return which === 'crime' ? APART_FROM : wide.parts.some(p => p.busy) ? '…' : '';
   const parts = now.parts.filter(p => (p.s.kind === 'live') === (which === 'live'));
   if (!now.at) return 'no place yet';
   if (now.busy || parts.some(p => p.busy)) return '…';
@@ -77,7 +80,7 @@ function word(which) {
 }
 /** which: 'crime' or 'live'. */
 export function load(which) {
-  const rows = shown(which).reverse(), // what is drawn last lies on top: the newest
+  const rows = (wide.on ? (which === 'live' ? chosen() : []) : shown(which)).reverse(), // what is drawn last lies on top: the newest
     at = spread(rows),
     w = !rows.length && word(which),
     index = new Map(rows.map((r, i) => [r, i]));
@@ -91,7 +94,7 @@ export function load(which) {
       id: i => rows[i].id,
       same: i => at.get(rows[i].lat + ',' + rows[i].lon).map(r => index.get(r)),
       ...(which === 'live'
-        ? { ring: true, moves: true }
+        ? { ring: true, moves: true, colors: rows.map(r => (wide.on ? COLOR[r.group] : LIVE)) }
         : { colors: rows.map(r => COLOR[r.group]), grow: [0, 1.5, 11, 2.2, 14, 3.9, 16, 7, 18, 10] }),
       ...(w && { text: w, total: w }),
     },
@@ -101,6 +104,8 @@ export function load(which) {
 export function areas() {
   const by = new Map();
   for (const s of SOURCES) by.has(s.area) ? by.get(s.area).push(s) : by.set(s.area, [s]);
+  // they would cover the calls
+  if (wide.on) by.clear();
   return points(
     [...by.values()],
     l => l[0].lat,
@@ -116,7 +121,7 @@ export function areas() {
       links: l.map(s => [`${s.name}, ${kindOf(s).toLowerCase()}`, s.page]),
       board: ['near', { name: l[0].area, lat: l[0].lat, lon: l[0].lon }, 'Show reports there'],
     }),
-    { nocluster: true },
+    { nocluster: true, ...(wide.on && { text: APART_FROM, total: APART_FROM }) },
   );
 }
 export const KIND = { crime: 'Reported crimes', live: 'Emergency calls' };

@@ -163,7 +163,7 @@ async function time() {
   // asteroids that pass
   const rows = p.locator('.dates tr.pick');
   const name = await rows.first().locator('td').first().innerText();
-  await rows.first().click();
+  await rows.filter({ hasText: name }).first().click(); // the list may have grown at the top since
   await p
     .waitForFunction(n => document.querySelector('.chosen h3')?.textContent === n, name, { timeout: 15000, polling: 200 })
     .catch(() => {});

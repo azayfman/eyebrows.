@@ -160,7 +160,21 @@ const srv = await serve(async p => {
   const { p, errs } = await open(ctx, srv.base, '#/investigate/corporate'),
     q = p.getByLabel('Company', { exact: true }),
     out = body(p),
-    ids = ['wdorg', 'gleif', 'sec', 'spend', 'lists', 'icij', 'frreg', 'atlas', 'wiki'],
+    ids = [
+      'wdorg',
+      'gleif',
+      'registers',
+      'states',
+      'overseas',
+      'sec',
+      'spend',
+      'records',
+      'lists',
+      'icij',
+      'frreg',
+      'atlas',
+      'wiki',
+    ],
     all = m => mode(p, Object.fromEntries(ids.map(i => [i, m]))),
     find = async t => {
       await q.fill(t);
@@ -271,6 +285,43 @@ const srv = await serve(async p => {
   await a.p.close();
 }
 {
+  const { p, errs } = await open(ctx, srv.base, '#/investigate/tools'),
+    out = p.locator('.desk.two .panel').last(),
+    count = async () => +(/^([\d,]+) tools?/m.exec(await out.innerText())?.[1].replace(',', '') || 0);
+  await out.getByText(/^\d+ tools$/).waitFor();
+  const all = await count();
+  check('the tool directory lists hundreds, and shows a part', all > 600 && (await out.locator('li').count()) === 60, all);
+  await out.getByRole('button', { name: /^Show more/ }).click();
+  check('and more on request', (await out.locator('li').count()) === 120);
+  const a = out.locator('li a').first();
+  check(
+    'its links open elsewhere and tell nothing',
+    (await a.getAttribute('rel')) === 'noopener noreferrer' && (await a.getAttribute('target')) === '_blank',
+  );
+  await p.getByLabel('Search the tools').fill('whois');
+  await p.waitForFunction(
+    n => +/^([\d,]+) tool/m.exec(document.querySelector('.desk.two').innerText)?.[1].replace(',', '') < n,
+    all,
+  );
+  const some = await count();
+  check(
+    'a word narrows it, names first',
+    some > 2 && some < 80 && /whois/i.test(await out.locator('li a').first().innerText()),
+    some,
+  );
+  await p.getByLabel('Only without an account').check();
+  check('so does a limit', (await count()) <= some && !/Needs an account/.test(await out.innerText()));
+  await p.getByLabel('Search the tools').fill('qqzzqq');
+  check('nothing found is said', await sees(out, /No tool fits/));
+  await p.getByLabel('Search the tools').fill('');
+  await p.getByLabel('Only without an account').uncheck();
+  await p.getByLabel('Subject').selectOption({ label: 'Transportation' });
+  await out.getByText(/^\d{1,2} tools$/).waitFor();
+  check('a subject alone', (await count()) < 60 && (await out.locator('li').first().innerText()).includes('Transportation'));
+  check('no page errors in the tool directory', !errs.length, errs);
+  await p.close();
+}
+{
   down = 'news';
   const { p } = await open(ctx, srv.base, '#/investigate/newsint'),
     out = body(p);
@@ -287,7 +338,7 @@ const srv = await serve(async p => {
 await ctx.close();
 {
   const c = await context(br, phone);
-  for (const t of ['socmint', 'marint', 'threat', 'airint', 'corporate']) {
+  for (const t of ['socmint', 'marint', 'threat', 'airint', 'corporate', 'tools']) {
     const { p } = await open(c, srv.base, '#/investigate/' + t);
     await p.locator('.desk.two .panel').first().waitFor();
     await p.waitForTimeout(500);

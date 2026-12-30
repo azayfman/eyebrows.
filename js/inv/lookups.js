@@ -4,20 +4,23 @@ import { num, day, when, regionName, plural } from '../core/dom.js';
 import { km, onePlace, countries, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list } from './ask.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
+import { watchlists, icij, wikidata, openalex, gleif, sec, insiders, spend, littlesis } from './companies.js';
+import { registers, states, overseas, records, REGISTERS } from './registers.js';
 import {
-  watchlists,
-  icij,
-  wikidata,
-  openalex,
-  gleif,
-  sec,
-  insiders,
-  spend,
-  registers,
-  littlesis,
-  REGISTER_NAMES,
-} from './companies.js';
-import { bare, words as norm, regBase, ownBase, ipOf, isHost, valid, countryOf, SAMPLE, kindName } from './kinds.js';
+  clean,
+  vinChecks,
+  bare,
+  words as norm,
+  regBase,
+  ownBase,
+  ipOf,
+  isHost,
+  valid,
+  countryOf,
+  SAMPLE,
+  kindName,
+} from './kinds.js';
+import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
 export { validImo, watchlists } from './companies.js';
 export { SITES, posts, newsAbout } from './accounts.js';
@@ -443,24 +446,45 @@ def('wayback', ['domain', 'url'], 'Website', 'Oldest copy in the Internet Archiv
       }
     : { note: 'The Internet Archive names no copy of this address.' };
 });
-def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I Been Pwned', async (n, t) => {
-  const b = regBase(n.label),
-    r = await t.ask('Have I Been Pwned', 'https://haveibeenpwned.com/api/v3/breaches?domain=' + Q(b)),
-    // not every entry was a breach of the site it is filed under
-    doubt = x =>
+/* Two lists of known breaches. Each has some that the other lacks. */
+const leakName = x => x.breachID.replace(/[-_]+/g, ' ').trim(),
+  leakUrl = x => 'https://xposedornot.com/breach/' + Q(x.breachID),
+  plainName = s => s.toLowerCase().replace(/[^a-z0-9]|(19|20)\d\d$/g, '');
+def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I Been Pwned, XposedOrNot', async (n, t) => {
+  const b = regBase(n.label);
+  let why;
+  const kept = p => p.catch(e => ((why ||= e), Promise.reject(e))),
+    [r, x] = await Promise.all([
+      t.soft('Have I Been Pwned', kept(t.ask('Have I Been Pwned', 'https://haveibeenpwned.com/api/v3/breaches?domain=' + Q(b)))),
+      t.soft(
+        'XposedOrNot',
+        kept(t.or404(t.ask('XposedOrNot', 'https://api.xposedornot.com/v1/breaches?domain=' + Q(b)))).then(
+          a => a?.exposedBreaches || [],
+        ),
+      ),
+    ]);
+  if (!r && !x) throw why; // as it came, because “too many requests” is waited out
+  // not every entry was a breach of the site it is filed under
+  const doubt = x =>
       x.IsFabricated
         ? 'Judged to be made up'
         : x.IsVerified === false
           ? 'Not confirmed'
           : x.IsSpamList
             ? 'A list used for spam'
-            : '';
-  return {
-    items: r.map(x => ({
+            : '',
+    // the two lists write names and days in their own way
+    known = y =>
+      (r || []).some(
+        z =>
+          plainName(z.Name) === plainName(y.breachID) || Math.abs(new Date(z.BreachDate) - new Date(y.breachedDate)) < 45 * 864e5,
+      ),
+    items = (r || []).map(x => ({
       kind: 'event',
       label: `${x.Title} breach`,
       rel: doubt(x) ? 'said to be breached' : 'was breached',
       c: x.IsFabricated ? 1 : doubt(x) ? 2 : 3,
+      by: 'Have I Been Pwned',
       facts: {
         Date: day(x.BreachDate),
         Accounts: num(x.PwnCount),
@@ -468,10 +492,141 @@ def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I
         Doubt: doubt(x),
       },
       url: 'https://haveibeenpwned.com/Breach/' + Q(x.Name),
-    })),
-    note: r.length ? '' : `No breach of ${b} is listed. That covers breaches that became known, not all of them.`,
+    }));
+  for (const y of x || [])
+    if (!known(y))
+      items.push({
+        kind: 'event',
+        label: `${leakName(y)} breach`,
+        rel: y.verified ? 'was breached' : 'said to be breached',
+        c: y.verified ? 3 : 2,
+        by: 'XposedOrNot',
+        facts: {
+          Date: day(y.breachedDate?.slice(0, 10)),
+          Accounts: num(y.exposedRecords),
+          'What leaked': y.exposedData?.join(', '),
+          Doubt: y.verified ? '' : 'Not confirmed',
+        },
+        url: leakUrl(y),
+      });
+  return {
+    items,
+    note: items.length ? '' : `No breach of ${b} is listed. That covers breaches that became known, not all of them.`,
   };
 });
+def('leaks', ['email'], 'Accounts', 'Known data breaches with this address', 'XposedOrNot', async (n, t) => {
+  const [a, l] = await Promise.all([
+      t.or404(t.ask('XposedOrNot', 'https://api.xposedornot.com/v1/check-email/' + Q(n.label.toLowerCase()))),
+      t.ask('XposedOrNot (list)', 'https://api.xposedornot.com/v1/breaches', { ttl: 864e5 }),
+    ]),
+    all = new Map(l.exposedBreaches.map(x => [x.breachID, x])),
+    /* Having an account at some sites is nobody's business. The service marks them, and they are never shown, nor is it said
+       that there are any. One that is not in the list cannot be judged, so it stays out as well. */
+    hit = (a?.breaches?.[0] || []).map(x => all.get(x)).filter(x => x && !x.sensitive),
+    with_ = hit.filter(x => x.exposedData?.some(y => /password/i.test(y))).length,
+    MOST = 12;
+  hit.sort((x, y) => String(y.breachedDate).localeCompare(x.breachedDate));
+  return {
+    facts: hit.length
+      ? {
+          'Known data breaches': num(hit.length),
+          'Newest breach': day(hit[0].breachedDate?.slice(0, 10)),
+          'Passwords leaked': with_ ? `In ${num(with_)} of them` : 'In none of them',
+        }
+      : {},
+    items: hit.slice(0, MOST).map(x => ({
+      kind: 'event',
+      label: `${leakName(x)} breach`,
+      rel: 'was in',
+      c: x.verified ? 3 : 2,
+      facts: {
+        Date: day(x.breachedDate?.slice(0, 10)),
+        Site: x.domain,
+        'What leaked': x.exposedData?.join(', '),
+        Doubt: x.verified ? '' : 'Not confirmed',
+      },
+      url: leakUrl(x),
+    })),
+    note:
+      (hit.length > MOST
+        ? `The ${MOST} newest of ${num(hit.length)} are added. `
+        : hit.length
+          ? ''
+          : 'No breach found with this address. ') +
+      'The address was sent to XposedOrNot to ask. Breaches of sensitive sites, such as dating or health, are never shown, nor whether there were any.',
+  };
+});
+def('rank', ['domain'], 'Website', 'How popular the site is', 'Tranco', async (n, t) => {
+  const d = ownBase(n.label).name,
+    l = (await t.ask('Tranco', 'https://tranco-list.eu/api/ranks/domain/' + Q(d), { ttl: 36e5 })).ranks || [],
+    old = l.at(-1);
+  if (!l.length) return { note: `${d} is not among the million most popular sites.` };
+  return {
+    facts: {
+      'Popularity rank': `${num(l[0].rank)} of 1,000,000${d === n.label.replace(/^www\./, '') ? '' : `, counted for ${d}`}`,
+      [`Rank on ${day(old.date)}`]: l.length > 1 ? num(old.rank) : '',
+    },
+    url: 'https://tranco-list.eu/query',
+  };
+});
+/* Sites at one address. Behind a delivery network or a large host that says nothing, so it says how many there are. */
+const SHARED = 10,
+  CROWD = 50;
+def(
+  'neighbours',
+  ['domain', 'ip'],
+  'Website',
+  'Other sites on the same server',
+  'HackerTarget',
+  async (n, t) => {
+    let ip = n.kind === 'ip' ? ipOf(n.label) : '';
+    if (!ip) {
+      const a = (await dnsAsk(t, n.label, 'A')).filter(x => x.type === 1);
+      if (!a.length) return { note: `${n.label} has no address to look at.` };
+      ip = a[0].data;
+    }
+    const s = await t.ask('HackerTarget', 'https://api.hackertarget.com/reverseiplookup/?q=' + Q(ip), { as: 'text', ttl: 864e5 });
+    if (/API count exceeded/i.test(s))
+      throw new Error('HackerTarget answers about 20 questions a day for free, and those are used up. Try again tomorrow.');
+    const me = n.kind === 'ip' ? '' : ownBase(n.label).name,
+      l = s
+        .split(/\s*\n\s*/)
+        .map(x => x.trim().toLowerCase())
+        .filter(isHost);
+    if (!l.length && s.trim() && !/^no (dns|records)|^error/i.test(s.trim())) throw new Error('The answer could not be read');
+    // one entry for each site, not for each of its names
+    const by = new Map();
+    for (const x of l) {
+      const o = ownBase(x).name;
+      if (o !== me) by.set(o, Math.min(by.get(o) ?? 9, x === o ? 0 : 1));
+    }
+    const sites = [...by.keys()].sort(),
+      many = l.length >= CROWD ? 'at least ' : '';
+    return {
+      facts: { [n.kind === 'ip' ? 'Sites on this server' : 'Other sites on its server']: many + num(sites.length) },
+      items: [
+        n.kind === 'ip' ? null : { kind: 'ip', label: ip, rel: 'points to', c: 3, by: 'Google Public DNS' },
+        ...(l.length < CROWD ? sites.slice(0, 25) : []).map(x => ({
+          kind: 'domain',
+          label: x,
+          rel: 'is the address of',
+          c: sites.length > SHARED ? 1 : 2,
+          on: n.kind === 'ip' ? undefined : { kind: 'ip', label: ip },
+        })),
+      ].filter(Boolean),
+      note: !sites.length
+        ? 'No other site is known at this address.'
+        : (sites.length > SHARED
+            ? 'So many sites at one address mean a shared host or a delivery network. That says little about who belongs together. '
+            : 'Sites on one small server often belong together, but not always. ') +
+          `${l.length >= CROWD ? 'None are added. ' : sites.length > 25 ? 'The first 25 are added. ' : ''}Some may have moved away since they were seen there.`,
+    };
+  },
+  {
+    fits: n => n.kind === 'domain' || (single.fits(n) && !n.label.includes(':')),
+    why: n => (n.label.includes(':') ? 'This source only knows addresses of the older kind, such as 8.8.8.8.' : single.why(n)),
+  },
+);
 def('mentions', ['domain'], 'News and posts', 'Who links to it', 'Hacker News, Bluesky', async (n, t) => {
   const d = n.label.replace(/^www\./, ''),
     [a, b] = await Promise.all([
@@ -833,7 +988,17 @@ def('openalex', ['person'], 'Public record', 'Research papers and employers', 'O
 def('littlesis', ['person', 'org'], 'Company', 'Board members and other positions', 'LittleSis', littlesis);
 def('wdorg', ['org'], 'Company', 'Owners, leaders, head office, website', 'Wikidata', (n, t) => wikidata(n, false, t));
 def('gleif', ['org'], 'Company', 'Legal entity and parent company', 'GLEIF', gleif);
-def('registers', ['org'], 'Company', `Company registers (${REGISTER_NAMES.join(', ')})`, 'National registers', registers);
+def('registers', ['org'], 'Company', `Company registers (${REGISTERS.registers})`, 'National registers', registers);
+def('states', ['org'], 'Company', `US state registers (${REGISTERS.states})`, 'State registers', states);
+def('overseas', ['org'], 'Company', `Company registers (${REGISTERS.overseas})`, 'National registers', overseas);
+def(
+  'records',
+  ['org'],
+  'Checks',
+  'US banks, recalls and environment, UK court rulings',
+  'FDIC, openFDA, EPA, Find Case Law',
+  records,
+);
 def('sec', ['org'], 'Company', 'US stock market filings', 'SEC EDGAR', sec);
 def('insiders', ['org'], 'Company', 'Insiders of a US listed company', 'SEC EDGAR', insiders);
 def('spend', ['org'], 'Company', 'US government contracts', 'USAspending', spend);
@@ -844,6 +1009,10 @@ def(
   'US and UN sanctions lists',
   'OFAC, UN',
   n => watchlists(n.label, n),
+  {
+    fits: n => !(n.kind === 'crypto' && isName(n)),
+    why: () => 'The lists hold addresses, not names. Look up the address behind the name first.',
+  },
 );
 def('icij', ['person', 'org'], 'Checks', 'Offshore Leaks database', 'ICIJ', (n, t) => icij(n.label, t));
 
@@ -1415,115 +1584,24 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
     note: makers.length > 6 ? `${makers.length} makers are affected, 6 added.` : '',
   };
 });
-const PARTNER = 'Being part of the same movement does not mean having the same owner.';
-const partners = m =>
-  [...m]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([a, c]) => ({ kind: 'crypto', label: a, rel: `in ${plural(c, 'shared movement')}`, c: 3 }));
-const count = (m, a) => a && m.set(a, (m.get(a) || 0) + 1);
-async function ethereum(a, t) {
-  const E = 'https://api.ethplorer.io/';
-  if (a.length === 66) {
-    const r = await t.or404(t.ask('Ethplorer', `${E}getTxInfo/${Q(a)}?apiKey=freekey`));
-    return r
-      ? {
-          facts: {
-            'What it is': 'A movement on Ethereum',
-            Date: when(r.timestamp * 1e3),
-            'Amount (ETH)': String(r.value),
-            Worked: r.success ? 'Yes' : 'No, it failed',
-          },
-          items: [
-            r.from && { kind: 'crypto', label: r.from, rel: 'sent by', c: 3 },
-            r.to && { kind: 'crypto', label: r.to, rel: 'sent to', c: 3 },
-          ].filter(Boolean),
-        }
-      : { note: 'Ethplorer knows no movement with this number.' };
-  }
-  const [r, l] = await Promise.all([
-      t.ask('Ethplorer', `${E}getAddressInfo/${Q(a)}?apiKey=freekey`),
-      t.soft('Ethplorer (movements)', t.ask('Ethplorer', `${E}getAddressTransactions/${Q(a)}?apiKey=freekey&limit=50`)),
-    ]),
-    m = new Map();
-  for (const x of l || []) count(m, x.from?.toLowerCase() === a.toLowerCase() ? x.to : x.from);
-  return {
-    facts: {
-      'Balance (ETH)': r.ETH?.balance?.toFixed(4),
-      Movements: num(r.countTxs),
-      'Last movement': l?.[0] && day(l[0].timestamp * 1e3),
-      Tokens: r.tokens?.length,
-      Contract: r.contractInfo ? 'Yes' : 'No',
-    },
-    items: partners(m),
-    note: l
-      ? `Partners come from the newest ${plural(l.length, 'movement')} of ETH; token movements are not read. ${m.size ? PARTNER : ''}`.trim()
-      : '',
-  };
-}
-async function tron(a, t) {
-  const T = 'https://api.trongrid.io/v1/accounts/' + Q(a),
-    [r, l] = await Promise.all([
-      t.ask('TronGrid', T),
-      t.soft('TronGrid (token movements)', t.ask('TronGrid', T + '/transactions/trc20?limit=100')),
-    ]),
-    x = r.data?.[0],
-    m = new Map(),
-    USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
-    usdt = (x?.trc20 || []).find(o => o[USDT])?.[USDT];
-  if (!x) return { note: 'This address has never been used on Tron.' };
-  for (const y of l?.data || []) count(m, y.from === a ? y.to : y.from);
-  return {
-    facts: {
-      'Balance (TRX)': ((x.balance || 0) / 1e6).toFixed(2),
-      'Balance (USDT)': usdt ? (usdt / 1e6).toFixed(2) : '',
-      'First used': x.create_time ? day(x.create_time) : '',
-    },
-    items: partners(m),
-    note: l ? `Partners come from the newest ${plural(l.data.length, 'token movement')}. ${m.size ? PARTNER : ''}`.trim() : '',
-  };
-}
-async function bitcoin(a, t) {
-  const lite = /^ltc1/i.test(a),
-    [src, unit] = lite ? ['litecoinspace.org', 'LTC'] : ['mempool.space', 'BTC'],
-    U = `https://${src}/api/address/${Q(a)}`,
-    [r, l] = await Promise.all([t.ask(src, U), t.soft(src + ' (movements)', t.ask(src, U + '/txs'))]),
-    s = r.chain_stats,
-    m = new Map();
-  for (const x of l || [])
-    for (const o of new Set([...x.vin.map(v => v.prevout), ...x.vout].map(o => o?.scriptpubkey_address)))
-      if (o !== a) count(m, o);
-  const last = l?.find(x => x.status.block_time);
-  return {
-    facts: {
-      [`Balance (${unit})`]: ((s.funded_txo_sum - s.spent_txo_sum) / 1e8).toFixed(6),
-      [`Received in total (${unit})`]: (s.funded_txo_sum / 1e8).toFixed(4),
-      Movements: num(s.tx_count),
-      'Last movement': last && day(last.status.block_time * 1e3),
-    },
-    items: partners(m),
-    note: !s.tx_count
-      ? 'This address has never been used.'
-      : l
-        ? `Partners come from the newest ${l.length} of ${plural(s.tx_count, 'movement')}. ${PARTNER}`
-        : '',
-  };
-}
-def(
-  'wallet',
-  ['crypto'],
-  'Money',
-  'Balance and movements',
-  'mempool.space, Ethplorer, TronGrid',
-  (n, t) => (/^0x/i.test(n.label) ? ethereum : /^T/.test(n.label) ? tron : bitcoin)(n.label, t),
-  {
-    fits: n =>
-      /^(0x([\da-f]{40}|[\da-f]{64})|bc1[a-z\d]{25,87}|ltc1[a-z\d]{25,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})$/i.test(
-        n.label,
-      ),
-    why: () => 'This does not look like a Bitcoin, Litecoin, Ethereum or Tron address. Other coins are not covered.',
-  },
-);
+def('wallet', ['crypto'], 'Money', 'Balance and movements', 'mempool.space, Ethplorer, TronGrid', wallet, {
+  fits: n =>
+    /^(0x([\da-f]{40}|[\da-f]{64})|bc1[a-z\d]{25,87}|ltc1[a-z\d]{25,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})$/i.test(
+      n.label,
+    ),
+  why: n =>
+    isName(n)
+      ? 'This is a name. Look up the address behind it first, with “Name and other addresses”.'
+      : 'This does not look like a Bitcoin, Litecoin, Ethereum or Tron address. Other coins are not covered.',
+});
+def('holder', ['crypto'], 'Money', 'Name and other addresses', 'WalletExplorer, ENS', holder, {
+  fits: n => isBitcoin(n) || isName(n) || /^0x[\da-f]{40}$/i.test(n.label.trim()),
+  why: () => 'Names and shared wallets are only known for Bitcoin and Ethereum.',
+});
+def('extorted', ['crypto'], 'Checks', 'Took ransoms?', 'Ransomwhere', extorted, {
+  fits: isBitcoin,
+  why: () => 'The list of Ransomwhere holds only Bitcoin addresses.',
+});
 def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t) => {
   const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(n.label.toUpperCase()))))?.response
     ?.aircraft;
@@ -1542,6 +1620,79 @@ def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t)
         note: 'adsbdb is kept by volunteers. National registers have the last word.',
       }
     : { note: 'adsbdb does not know this registration.' };
+});
+def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', async (n, t) => {
+  const v = clean('vehicle', n.label),
+    r = (await t.ask('NHTSA vPIC', `https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/${Q(v)}?format=json`, { ttl: 864e5 }))
+      .Results?.[0];
+  if (!r?.Make)
+    return {
+      note: 'The US register of vehicle makers does not know this number. It covers vehicles sold in the United States best.',
+    };
+  const known = r.Model && r.ModelYear,
+    calls = known
+      ? await t.soft(
+          'NHTSA recalls',
+          t.ask(
+            'NHTSA recalls',
+            `https://api.nhtsa.gov/recalls/recallsByVehicle?make=${Q(r.Make)}&model=${Q(r.Model)}&modelYear=${Q(r.ModelYear)}`,
+            { ttl: 864e5 },
+          ),
+        )
+      : null,
+    title = s => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()),
+    // the day comes first there: 27/06/2019
+    at = x => x.ReportReceivedDate?.split('/').reverse().join('-') || '',
+    l = [...(calls?.results || [])].sort((a, b) => at(b).localeCompare(at(a)));
+  return {
+    facts: {
+      Vehicle: [r.ModelYear, title(r.Make), r.Model, r.Trim].filter(Boolean).join(' '),
+      Body: [r.BodyClass, r.Doors && r.Doors + ' doors'].filter(Boolean).join(', '),
+      Engine: [
+        r.DisplacementL && (+r.DisplacementL).toFixed(1) + ' litres',
+        r.EngineCylinders && r.EngineCylinders + ' cylinders',
+        r.EngineHP && Math.round(r.EngineHP) + ' hp',
+        r.FuelTypePrimary,
+      ]
+        .filter(Boolean)
+        .join(', '),
+      'Built in': [r.PlantCity, r.PlantState, r.PlantCountry?.replace(/\s*\(.*/, '')].filter(Boolean).map(title).join(', '),
+      'Check character': vinChecks(v)
+        ? 'Right'
+        : 'Does not fit. A typing mistake or an altered number, unless the vehicle was made for Europe',
+      'Recalls of this model and year': calls ? num(l.length) : '',
+    },
+    items: [
+      r.Manufacturer && {
+        kind: 'org',
+        label: title(r.Manufacturer).replace(/\b(Ag|Ab|Nv|Sa|Llc|Usa|Bmw)\b/g, c => c.toUpperCase()),
+        rel: 'made by',
+        c: 3,
+        by: 'NHTSA vPIC',
+      },
+      ...l.slice(0, 5).map(x => ({
+        kind: 'event',
+        label: `Recall ${x.NHTSACampaignNumber}: ${title(x.Component.replace(/:/g, ', ')).slice(0, 80)}`,
+        rel: 'model was recalled',
+        c: 2,
+        by: 'NHTSA recalls',
+        facts: {
+          Reported: day(at(x)),
+          Danger: x.Consequence?.slice(0, 300),
+          Remedy: x.Remedy?.slice(0, 300),
+          'Do not drive': x.parkIt ? 'Yes, park it until it is repaired' : '',
+        },
+        url: 'https://www.nhtsa.gov/recalls?nhtsaId=' + Q(x.NHTSACampaignNumber),
+      })),
+    ].filter(Boolean),
+    note: [
+      l.length > 5 ? 'The 5 newest recalls are added.' : '',
+      l.length ? 'They are for the model and year. Whether this very vehicle was repaired is told at nhtsa.gov/recalls.' : '',
+      'The number says what was built, not who owns it.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
 });
 export const LOOKUPS = L,
   byId = id => L.find(l => l.id === id),
@@ -1587,7 +1738,7 @@ export const outs = n => {
       ['CourtListener', `https://www.courtlistener.com/?q=%22${q}%22`],
       ['LittleSis', `https://littlesis.org/search?q=${q}`],
     );
-  if (k === 'crypto')
+  if (k === 'crypto' && !isName(n))
     o.push(['Blockchair', `https://blockchair.com/search?q=${q}`], ['Chainabuse', `https://www.chainabuse.com/address/${q}`]);
   if (k === 'aircraft')
     o.push(
@@ -1634,10 +1785,26 @@ export const RECIPES = [
     name: 'Company profile',
     kind: 'org',
     ask: 'Company name',
-    about: 'Owners, legal entity, filings, insiders, contracts, sanctions lists, news and website.',
+    about:
+      'Owners, legal entity, registers of 14 countries and states, filings, insiders, contracts, recalls, court rulings, sanctions lists, news and website.',
     steps: [
       ['wdorg', 'gleif'],
-      ['registers', 'sec', 'insiders', 'spend', 'littlesis', 'lists', 'icij', 'ransom', 'wiki', 'news', 'web'],
+      [
+        'registers',
+        'states',
+        'overseas',
+        'records',
+        'sec',
+        'insiders',
+        'spend',
+        'littlesis',
+        'lists',
+        'icij',
+        'ransom',
+        'wiki',
+        'news',
+        'web',
+      ],
     ],
   },
   {
@@ -1655,6 +1822,15 @@ export const RECIPES = [
     ask: 'Username',
     about: `Checks ${SITES.length} sites for the same name.`,
     steps: [['sweep']],
+  },
+  {
+    id: 'mail',
+    name: 'Email address check',
+    kind: 'email',
+    ask: 'Email address',
+    about: 'Known data breaches it was in, who runs its mail, and the site behind it.',
+    steps: [['todomain', 'leaks']],
+    then: { domain: ['dns', 'breach'] },
   },
   {
     id: 'sites',
@@ -1678,8 +1854,8 @@ export const RECIPES = [
     name: 'Full footprint',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'Adds subdomains, connected sites, breaches, history, and who hosts it.',
-    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'mentions']],
+    about: 'Adds subdomains, connected sites, breaches, history, popularity, who hosts it, and other sites on its server.',
+    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'rank', 'neighbours', 'mentions']],
     then: { ip: ['ipwho', 'internetdb'] },
   },
   {
@@ -1688,17 +1864,25 @@ export const RECIPES = [
     kind: 'domain',
     ask: 'Website, such as example.org',
     about: 'Also looks up each subdomain, address and network. Takes a few minutes.',
-    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'mentions', 'ransom']],
+    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'rank', 'neighbours', 'mentions', 'ransom']],
     then: { ip: ['ipwho', 'internetdb', 'iprdap', 'ptr'], domain: ['dns'], asn: ['asn'] },
     deep: true,
+  },
+  {
+    id: 'money',
+    name: 'Follow the money',
+    kind: 'crypto',
+    ask: 'Wallet address, or a name such as example.eth',
+    about: 'Lists of sanctions and ransoms, the holder’s name, other addresses, balance and whom it dealt with.',
+    steps: [['holder', 'lists', 'extorted', 'wallet']],
   },
   {
     id: 'behind',
     name: 'Who is behind this address?',
     kind: 'ip',
     ask: 'IP address',
-    about: 'Network, owner of the block, open ports, lists.',
-    steps: [['ipwho', 'iprdap', 'ptr', 'internetdb', 'tor', 'c2']],
+    about: 'Network, owner of the block, open ports, sites on it, lists.',
+    steps: [['ipwho', 'iprdap', 'ptr', 'internetdb', 'neighbours', 'tor', 'c2']],
     then: { asn: ['asn'] },
   },
 ];

@@ -1,15 +1,15 @@
 import { manifest, snap } from '../core/net.js';
-import { num, usd, day, plural, regionName } from '../core/dom.js';
+import { num, usd, day, plural } from '../core/dom.js';
 import { Q, tools, list, stopped } from './ask.js';
 import { bare, oneOff, siteOf, words as norm } from './kinds.js';
 // Companies and people in public registers.
 /* Names repeat. When a source has more than one entry that fits, or none that fits exactly, nothing is written on the item:
    each entry becomes an item of its own, linked with "may be". Joining the right one to the item settles it, because the
    entry's number is then known and used from then on. */
-const may = (kind, label, facts, url, more) => ({ kind, label, rel: 'may be', c: 1, facts, url, ...more });
-const PICK = 'Join the right one to this item (select both, then Merge) and run the lookup again.';
+export const may = (kind, label, facts, url, more) => ({ kind, label, rel: 'may be', c: 1, facts, url, ...more });
+export const PICK = 'Join the right one to this item (select both, then Merge) and run the lookup again.';
 /** Whether two company names are the same apart from the legal form. */
-const sameOrg = (a, b) => norm(a) === norm(b) || bare(a) === bare(b);
+export const sameOrg = (a, b) => norm(a) === norm(b) || bare(a) === bare(b);
 
 /* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details] */
 const LISTS = {
@@ -38,6 +38,14 @@ function indexOfLists(data) {
   const o = { ids, names };
   listIndex.set(data, o);
   return o;
+}
+/** Gives a test for whether an address of a wallet is on a list: 'US sanctions list (OFAC SDN), NAME', or ''. */
+export async function listedAddress() {
+  const { ids } = indexOfLists((await snap('sanctions')).data);
+  return a => {
+    const r = ids.get(tidyId(a))?.[0]?.[1];
+    return r ? `${r[1]}, on the ${LISTS[r[0]]?.[0] || r[0]}` : '';
+  };
 }
 export const validImo = n => /^\d{7}$/.test(n) && [...n.slice(0, 6)].reduce((s, d, i) => s + d * (7 - i), 0) % 10 === +n[6];
 /** Compares a name, or a number such as IMO or a wallet address, with the US and UN lists. */
@@ -571,7 +579,7 @@ export async function insiders(n, t = tools()) {
 
 /* ---- US government contracts ---- */
 /** "The Boeing Company" -> "Boeing": the search looks for these letters inside the registered names. */
-const core = s =>
+export const core = s =>
   s
     .replace(/^the\s+/i, '')
     .replace(/([\s,]+(incorporated|inc|llc|llp|ltd|limited|corporation|corp|company|co|gmbh|plc|ag|sa|nv|bv|lp)\b\.?)+$/i, '')
@@ -712,183 +720,6 @@ async function spendLive(n, t) {
       ...notes,
     ]),
   };
-}
-
-/* ---- company registers that let a page read them ---- */
-const caps = s =>
-  String(s || '')
-    .toLowerCase()
-    .replace(/(^|[\s'’-])\p{L}/gu, x => x.toUpperCase());
-const NO_ROLES = {
-  'Daglig leder': 'managed by',
-  'Styrets leder': 'chaired by',
-  Nestleder: 'has deputy chair',
-  Styremedlem: 'has board member',
-  Varamedlem: 'has deputy board member',
-  Innehaver: 'owned by',
-  Forretningsfører: 'managed by',
-};
-/** Each register gives [{ name, no, place, since, closed, url, at, extra facts, people }] */
-const REGISTERS = [
-  [
-    'France (Annuaire des Entreprises)',
-    'FR',
-    async (q, ask) => {
-      const r = await ask('https://recherche-entreprises.api.gouv.fr/search?per_page=10&q=' + Q(q));
-      return {
-        total: r.total_results,
-        rows: r.results.map(x => ({
-          name: x.nom_raison_sociale || x.nom_complet,
-          no: x.siren,
-          place: x.siege?.adresse,
-          at: x.siege?.latitude ? [+x.siege.latitude, +x.siege.longitude] : null,
-          since: x.date_creation,
-          closed: x.etat_administratif === 'C' ? x.date_fermeture || 'yes' : '',
-          url: 'https://annuaire-entreprises.data.gouv.fr/entreprise/' + x.siren,
-          people: (x.dirigeants || []).map(d =>
-            d.type_dirigeant === 'personne morale'
-              ? { kind: 'org', label: d.denomination, role: d.qualite }
-              : {
-                  label: caps([d.prenoms?.split(/[\s,]+/)[0], d.nom?.replace(/\s*\(.*\)/, '')].filter(Boolean).join(' ')),
-                  role: d.qualite,
-                  facts: { Born: d.annee_de_naissance },
-                },
-          ),
-        })),
-      };
-    },
-  ],
-  [
-    'Norway (Brønnøysund registers)',
-    'NO',
-    async (q, ask) => {
-      const r = await ask('https://data.brreg.no/enhetsregisteret/api/enheter?size=10&navn=' + Q(q));
-      return {
-        total: r.page?.totalElements,
-        rows: (r._embedded?.enheter || []).map(x => ({
-          name: x.navn,
-          no: x.organisasjonsnummer,
-          place: [x.forretningsadresse?.adresse?.join(' '), x.forretningsadresse?.poststed].filter(Boolean).join(', '),
-          since: x.stiftelsesdato || x.registreringsdatoEnhetsregisteret,
-          closed: x.slettedato || (x.konkurs ? 'bankrupt' : ''),
-          web: x.hjemmeside,
-          facts: { Employees: x.antallAnsatte },
-          url: 'https://virksomhet.brreg.no/nb/oppslag/enheter/' + x.organisasjonsnummer,
-          more: async () =>
-            (await ask(`https://data.brreg.no/enhetsregisteret/api/enheter/${Q(x.organisasjonsnummer)}/roller`)).rollegrupper
-              .flatMap(g => g.roller)
-              .filter(p => !p.avregistrert && p.person?.navn && !p.person.erDoed)
-              .map(p => ({
-                label: [p.person.navn.fornavn, p.person.navn.mellomnavn, p.person.navn.etternavn].filter(Boolean).join(' '),
-                role: p.type.beskrivelse,
-                rel: NO_ROLES[p.type.beskrivelse],
-                facts: { Born: p.person.fodselsdato?.slice(0, 4) },
-              })),
-        })),
-      };
-    },
-  ],
-  [
-    'Finland (PRH)',
-    'FI',
-    async (q, ask) => {
-      const r = await ask('https://avoindata.prh.fi/opendata-ytj-api/v3/companies?name=' + Q(q));
-      return {
-        total: r.totalResults,
-        rows: r.companies.map(x => ({
-          name: (x.names.find(y => y.type === '1' && !y.endDate) || x.names[0])?.name,
-          no: x.businessId.value,
-          place:
-            x.addresses?.[0] &&
-            [x.addresses[0].street, x.addresses[0].buildingNumber, x.addresses[0].postOffices?.[0]?.city]
-              .filter(Boolean)
-              .join(' '),
-          since: x.registrationDate || x.businessId.registrationDate,
-          closed: x.endDate,
-          url: 'https://tietopalvelu.ytj.fi/yritys/' + x.businessId.value,
-        })),
-      };
-    },
-  ],
-  [
-    'Czechia (ARES)',
-    'CZ',
-    async (q, ask) => {
-      const r = await ask('https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/vyhledat', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ obchodniJmeno: q, pocet: 10, start: 0 }),
-      });
-      return {
-        total: r.pocetCelkem,
-        rows: r.ekonomickeSubjekty.map(x => ({
-          name: x.obchodniJmeno,
-          no: x.ico,
-          place: x.sidlo?.textovaAdresa,
-          since: x.datumVzniku,
-          closed: x.datumZaniku,
-          url: 'https://ares.gov.cz/ekonomicke-subjekty?ico=' + x.ico,
-        })),
-      };
-    },
-  ],
-];
-export const REGISTER_NAMES = REGISTERS.map(r => r[0].replace(/ \(.*/, ''));
-export async function registers(n, t = tools()) {
-  const items = [],
-    notes = [];
-  let answers = 0;
-  await Promise.all(
-    REGISTERS.map(async ([src, cc, search]) => {
-      const r = await t.soft(
-        src,
-        search(n.label, (url, o) => t.ask(src, url, o)),
-      );
-      if (!r) return;
-      answers++;
-      const land = regionName(cc),
-        same = r.rows.filter(x => x.name && sameOrg(x.name, n.label)),
-        open = same.filter(x => !x.closed),
-        hit = open.length === 1 ? open[0] : same.length === 1 ? same[0] : null,
-        about = x => ({
-          'Company number': `${cc} ${x.no}`,
-          Address: x.place,
-          Registered: x.since,
-          Closed: x.closed === 'yes' ? 'Yes' : x.closed,
-          ...x.facts,
-        });
-      if (!hit) {
-        for (const x of same.slice(0, 4))
-          items.push(may('org', `${x.name} (${land} ${x.no})`, about(x), x.url, { by: src, at: x.at }));
-        notes.push(
-          same.length
-            ? `${land}: ${same.length} companies have this name.`
-            : `${land}: none with exactly this name${r.total ? `, ${num(r.total)} similar` : ''}.`,
-        );
-        return;
-      }
-      // a company of the same name in another country may be a different one, so it stands on its own
-      const label = `${hit.name} (${land} ${hit.no})`,
-        on = { kind: 'org', label };
-      items.push(may('org', label, about(hit), hit.url, { by: src, at: hit.at }));
-      const people = [...(hit.people || []), ...((hit.more && (await t.soft(src + ', people', hit.more()))) || [])];
-      for (const p of people.slice(0, 15))
-        items.push({
-          kind: p.kind || 'person',
-          label: p.label,
-          rel: p.rel || `has officer (${(p.role || 'role not given').toLowerCase()})`,
-          c: 3,
-          on,
-          by: src,
-          facts: p.facts,
-        });
-      const w = hit.web && siteOf(hit.web);
-      if (w) items.push({ kind: w[0], label: w[1], rel: 'website', c: 3, on, by: src });
-      notes.push(`${land}: found${people.length > 15 ? `, with 15 of ${people.length} officers` : ''}.`);
-    }),
-  );
-  if (!answers) throw Object.assign(new Error('None of the company registers answered.'), { failed: t.failed });
-  return { items, note: `${notes.sort().join(' ')} ${items.some(i => i.rel === 'may be') ? PICK : ''}`.trim() };
 }
 
 /* ---- who sits on whose board ---- */

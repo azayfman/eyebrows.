@@ -62,34 +62,68 @@ function reveal(el) {
   p.scrollIntoView({ block: 'start' }); // at once: a smooth ride stops halfway when results arrive meanwhile
 }
 /** Copies this site keeps that a lookup reads. They are fetched while the name is being typed. */
-const COPIES = { spend: 'contractors', lists: 'sanctions', atlas: 'atlas', ransom: 'ransomware', c2: 'c2', news: 'news' };
+const COPIES = {
+  spend: 'contractors',
+  lists: 'sanctions',
+  atlas: 'atlas',
+  ransom: 'ransomware',
+  c2: 'c2',
+  news: 'news',
+  extorted: 'wallets',
+};
 /* Each search: [kind, title, placeholder, lookups] */
 const T = {
   identity: [
     'Identity intel',
-    'Accounts, public figures, email domains and number prefixes. Only public sources; results matched by name alone say so.',
+    'Accounts, public figures, email addresses, number prefixes and vehicles. Only public sources; results matched by name alone say so.',
     [
       ['username', 'Username', 'such as torvalds', ['sweep', 'ghub']],
       ['person', 'Public figure', 'Full name', ['wdperson', 'openalex', 'lists', 'icij', 'wiki', 'news']],
-      ['email', 'Email address', 'name@example.org', ['todomain']],
+      ['email', 'Email address', 'name@example.org', ['todomain', 'leaks']],
       ['phone', 'Phone number', '+44 20 …', ['phone']],
+      ['vehicle', 'Vehicle number (VIN)', '1HGCM82633A004352', ['vin']],
     ],
   ],
   network: [
     'Network intel',
     'What a website, address or network is made of, and what it connects to. Read from public registers; MDN and Microlink open the website’s front page for you, so the site does not see you.',
     [
-      ['domain', 'Website', 'example.org', ['dns', 'loads', 'permits', 'rdap', 'certs', 'wayback', 'breach', 'mentions']],
-      ['ip', 'IP address', '8.8.8.8', ['ipwho', 'iprdap', 'ptr', 'internetdb', 'tor', 'c2']],
+      [
+        'domain',
+        'Website',
+        'example.org',
+        ['dns', 'loads', 'permits', 'rdap', 'certs', 'wayback', 'breach', 'rank', 'neighbours', 'mentions'],
+      ],
+      ['ip', 'IP address', '8.8.8.8', ['ipwho', 'iprdap', 'ptr', 'internetdb', 'neighbours', 'tor', 'c2']],
       ['asn', 'Network number', 'AS13335', ['asn']],
     ],
   ],
   corporate: [
     'Corporate intel',
-    'Who owns a company, who runs it, what it files, who pays it, and which lists it is on.',
+    'Who owns a company, who runs it, what it files, who pays it, and which lists it is on. Also what is known about a crypto wallet.',
     [
-      ['org', 'Company', 'Company name', ['wdorg', 'gleif', 'sec', 'spend', 'lists', 'icij', 'frreg', 'atlas', 'wiki']],
+      [
+        'org',
+        'Company',
+        'Company name',
+        [
+          'wdorg',
+          'gleif',
+          'registers',
+          'states',
+          'overseas',
+          'sec',
+          'spend',
+          'records',
+          'lists',
+          'icij',
+          'frreg',
+          'atlas',
+          'wiki',
+        ],
+      ],
       ['person', 'Director or owner', 'Full name', ['wdperson', 'lists', 'icij', 'frreg']],
+      ['crypto', 'Crypto wallet', 'Address, or a name such as example.eth', ['holder', 'lists', 'extorted', 'wallet']],
     ],
   ],
   threat: [
@@ -208,7 +242,12 @@ function results(title) {
         h(
           'div',
           { class: 'row', style: { marginBottom: '8px' } },
-          h('b', { class: 'grow' }, `${root.label} `, h('span', { class: 'tag' }, kindName(root.kind))),
+          h(
+            'b',
+            { class: 'grow', style: { minWidth: '120px', overflowWrap: 'anywhere' } },
+            `${root.label} `,
+            h('span', { class: 'tag' }, kindName(root.kind)),
+          ),
           rows.length > 0 && btn('Add all to graph', () => add(rows.filter(r => !r.on)), 'sm hot'),
           rows.length > 0 &&
             btn(

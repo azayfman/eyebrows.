@@ -38,6 +38,7 @@ const TABS = [
   ['marint', 'Marint'],
   ['airint', 'Airint'],
   ['evidence', 'Evidence room'],
+  ['tools', 'Tool directory'],
 ];
 export async function desk() {
   await G.start();
@@ -70,6 +71,7 @@ export async function desk() {
     if (x === 'geoint') return (await import('./geoint.js')).geoTab();
     if (x === 'media') return (await import('./media.js')).mediaTab();
     if (x === 'evidence') return (await import('./media.js')).evidenceTab();
+    if (x === 'tools') return (await import('./toolbox.js')).toolsTab();
     return (await import('./intel.js')).intelTab(x);
   }
   let now;

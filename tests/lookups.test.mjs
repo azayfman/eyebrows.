@@ -59,6 +59,16 @@ await file('contractors', {
     ['TINY CORP', 'U4', 'R', 50],
   ],
 });
+const [coldBTC, oldBTC, badBTC] = [
+  'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+  '1BoatSLRHtKNngkdXEeobR76b53LETtpyT',
+  '1H2Spjde9d6YaoBfJ4LYmFWxDsgmxf92Ln',
+];
+await ctx.route('**/data/wallets.json*', q => q.abort()); // comes later, see the wallets below
+await file('sanctions', [
+  ['US', 'EVIL EXCHANGE', 'entity', 'CYBER2', [], '77', ['XBT ' + oldBTC, 'ETH 0x' + 'E'.repeat(40)], ''],
+  ['US', 'ZENITH TRADING', 'entity', 'X', [], '78', [], ''],
+]);
 await file('c2', [['1.2.3.4', 443, 'offline', 'X', 'US', 'Emotet', '2026-01-01 00:00:00', '2026-03-07']]);
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea', { timeout: 20000 });
@@ -318,6 +328,203 @@ r = await run('breach', 'domain', 'leaky.example', {
   haveibeenpwned: [{ Name: 'L', Title: 'Leaky', DataClasses: [], IsVerified: false, PwnCount: 1, BreachDate: '2020-01-01' }],
 });
 check('an unconfirmed breach says so', r.items[0]?.c === 2 && r.items[0].facts.Doubt === 'Not confirmed', r);
+check('the list that did not answer is named', r.failed.length === 1 && r.failed[0].site === 'XposedOrNot', r);
+const leak = (breachID, breachedDate, o) => ({
+  breachID,
+  breachedDate: breachedDate + 'T00:00:00+00:00',
+  domain: 'x.example',
+  verified: true,
+  sensitive: false,
+  exposedData: ['Email addresses'],
+  exposedRecords: 5,
+  ...o,
+});
+r = await run('breach', 'domain', 'twice.example', {
+  haveibeenpwned: [
+    { Name: 'Twice', Title: 'Twice', DataClasses: [], IsVerified: true, PwnCount: 1, BreachDate: '2020-01-01' },
+    { Name: 'Other', Title: 'Other', DataClasses: [], IsVerified: true, PwnCount: 1, BreachDate: '2015-06-01' },
+  ],
+  'xposedornot.com/v1/breaches?domain': {
+    exposedBreaches: [
+      leak('Twice-2020', '2019-01-01'), // the same by name
+      leak('Something', '2015-06-20'), // the same by day
+      leak('Twice_Forum', '2024-03-01', { verified: false }),
+    ],
+  },
+});
+check(
+  'two lists of breaches: each breach once, and who says so',
+  labels(r) === 'Twice breach | Other breach | Twice Forum breach' &&
+    r.items[2].by === 'XposedOrNot' &&
+    r.items[2].c === 2 &&
+    r.items[2].facts.Date === '1 Mar 2024',
+  r,
+);
+r = await run('breach', 'domain', 'down.example', { haveibeenpwned: { status: 429, body: '' }, xposedornot: bad });
+check('no list of breaches answered: an error, not a clean bill', !!r.error && !r.note, r);
+
+/* an email address: what may be shown, and what may not */
+const LEAKS = {
+  exposedBreaches: [
+    leak('Shop-2021', '2021-05-01', { exposedData: ['Email addresses', 'Passwords'] }),
+    leak('Forum', '2023-05-01', { verified: false }),
+    leak('Dates', '2024-05-01', { sensitive: true }),
+  ],
+};
+r = await run(
+  'leaks',
+  'email',
+  'dan@shop.example',
+  { 'check-email': { breaches: [['Shop-2021']] }, '/v1/breaches': bad },
+  { fresh: true },
+);
+check(
+  'without the list nothing is shown, because it cannot be told which are sensitive',
+  !!r.error && !JSON.stringify(r).includes('Shop'),
+  r,
+);
+r = await run('leaks', 'email', 'Ann@shop.example', {
+  'check-email/ann%40shop.example': { breaches: [['Shop-2021', 'Forum', 'Dates', 'Unlisted']] },
+  '/v1/breaches': LEAKS,
+});
+check(
+  'breaches of an address: newest first, with what leaked',
+  labels(r) === 'Forum breach | Shop 2021 breach' &&
+    r.items[0].c === 2 &&
+    r.facts['Known data breaches'] === '2' &&
+    r.facts['Passwords leaked'] === 'In 1 of them',
+  r,
+);
+check(
+  'a breach of a sensitive site, or one that cannot be judged, is neither shown nor hinted at',
+  !/Dates|Unlisted|\b[34]\b(?! \w)/.test(JSON.stringify([r.items.map(i => i.label), r.facts])) &&
+    /never shown, nor whether/.test(r.note),
+  r,
+);
+r = await run(
+  'leaks',
+  'email',
+  'bob@shop.example',
+  {
+    'check-email': { breaches: [['Dates']] },
+    '/v1/breaches': LEAKS,
+  },
+  { fresh: true },
+);
+const only = r.note;
+r = await run(
+  'leaks',
+  'email',
+  'cat@shop.example',
+  { 'check-email': { status: 404, body: '{"Error":"Not found"}' }, '/v1/breaches': LEAKS },
+  { fresh: true },
+);
+check(
+  'someone only in a sensitive breach reads just like someone in none',
+  r.note === only && !r.items.length && !Object.keys(r.facts).length,
+  [only, r],
+);
+
+/* popularity */
+r = await run('rank', 'domain', 'www.big.example', {
+  'tranco-list.eu': {
+    ranks: [
+      { date: '2026-12-29', rank: 1234 },
+      { date: '2026-11-30', rank: 2345 },
+    ],
+  },
+});
+check(
+  'popularity: the rank and an older one',
+  r.facts['Popularity rank'] === '1,234 of 1,000,000' && r.facts['Rank on 30 Nov 2026'] === '2,345',
+  r,
+);
+r = await run('rank', 'domain', 'sub.tiny.example', { 'tranco-list.eu': { ranks: [] } });
+check(
+  'popularity: a site outside the list is said to be',
+  /tiny\.example is not among/.test(r.note) && !r.facts?.['Popularity rank'],
+  r,
+);
+
+/* a vehicle by its number */
+const CAR = {
+    Make: 'HONDA',
+    Model: 'Accord',
+    ModelYear: '2003',
+    Trim: 'EX-V6',
+    Manufacturer: 'AMERICAN HONDA MOTOR CO., INC.',
+    PlantCity: 'MARYSVILLE',
+    PlantState: 'OHIO',
+    PlantCountry: 'UNITED STATES (USA)',
+    DisplacementL: '2.998',
+    EngineHP: '240',
+  },
+  called = (NHTSACampaignNumber, ReportReceivedDate, o) => ({
+    NHTSACampaignNumber,
+    ReportReceivedDate,
+    Component: 'AIR BAGS:FRONTAL',
+    Consequence: 'May burst.',
+    Remedy: 'New part.',
+    ...o,
+  });
+r = await run('vin', 'vehicle', '1HGCM82633A004352', {
+  'decodevinvalues/1HGCM82633A004352': { Results: [CAR] },
+  'recallsByVehicle?make=HONDA&model=Accord&modelYear=2003': {
+    results: [called('04V1', '15/04/2004'), called('19V2', '27/06/2019', { parkIt: true })],
+  },
+});
+check(
+  'vehicle number: what it is, who made it, and its recalls, newest first',
+  r.facts.Vehicle === '2003 Honda Accord EX-V6' &&
+    r.facts['Built in'] === 'Marysville, Ohio, United States' &&
+    r.facts['Check character'] === 'Right' &&
+    r.items[1].label === 'Recall 19V2: Air Bags, Frontal' &&
+    r.items[1].facts.Reported === '27 Jun 2019' &&
+    /park it/.test(r.items[1].facts['Do not drive']) &&
+    !r.items[2].facts['Do not drive'] &&
+    /not who owns it/.test(r.note),
+  r,
+);
+r = await run('vin', 'vehicle', '1HGCM82633A004353', {
+  decodevinvalues: { Results: [{ ...CAR, Model: 'Civic' }] },
+  recallsByVehicle: bad,
+});
+check(
+  'a wrong check character is said, and so is a silent recall list',
+  /Does not fit/.test(r.facts['Check character']) && !r.facts['Recalls of this model and year'] && r.failed.length === 1,
+  r,
+);
+r = await run('vin', 'vehicle', 'ZZZCM82633A004353', { decodevinvalues: { Results: [{ Make: '' }] } });
+check('a number the register does not know', /does not know/.test(r.note) && !r.items.length, r);
+
+/* who else is on the server */
+const text = body => ({ status: 200, contentType: 'text/plain', body });
+r = await run('neighbours', 'domain', 'www.home.org', {
+  'dns.google': { Status: 0, Answer: [{ type: 1, data: '203.0.113.9' }] },
+  'reverseiplookup/?q=203.0.113.9': text('home.org\nmail.home.org\nwww.next.org\nnext.org\nz.other.org\n'),
+});
+check(
+  'same server: each other site once, hung on the address, not the site itself',
+  labels(r) === '203.0.113.9 | next.org | other.org' &&
+    r.items[1].on.label === '203.0.113.9' &&
+    r.items[1].c === 2 &&
+    /not always/.test(r.note),
+  r,
+);
+r = await run('neighbours', 'ip', '203.0.113.10', {
+  'reverseiplookup/': text(Array.from({ length: 60 }, (_, i) => `s${i}.org`).join('\n')),
+});
+check(
+  'a crowd at one address is counted, not added',
+  !r.items.length && r.facts['Sites on this server'] === 'at least 60' && /shared host/.test(r.note),
+  r,
+);
+r = await run('neighbours', 'ip', '203.0.113.11', {
+  'reverseiplookup/': text('API count exceeded - Increase Quota with Membership'),
+});
+check('the day’s free questions used up is an error that says so', /Try again tomorrow/.test(r.error || ''), r);
+r = await run('neighbours', 'ip', '203.0.113.12', { 'reverseiplookup/': text('No DNS A records found for 203.0.113.12') });
+check('nobody else at an address', /No other site/.test(r.note) && !r.error, r);
 r = await run('ptr', 'ip', '2001:4860:4860::8888', { 'dns.google': { Status: 0, Answer: [{ type: 12, data: 'dns.google.' }] } });
 check(
   'IPv6 addresses are asked for their name',
@@ -587,17 +794,194 @@ r = await run('registers', 'org', 'Nordfirma AS', {
     ],
   },
   'prh.fi': bad,
-  'ares.gov.cz': { pocetCelkem: 0, ekonomickeSubjekty: [] },
+  'ares.gov.cz': { pocetCelkem: 1, ekonomickeSubjekty: [{ obchodniJmeno: 'Nordfirma  s.r.o.' }] },
+  'rik.ee': { data: [{ name: 'Nordfirma Eesti OÜ', reg_code: 5, status: 'R' }] },
+  'statistics.sk': {
+    results: [
+      {
+        fullNames: [
+          { value: 'Nordfirma a.s.', validTo: '2020-01-01' },
+          { value: 'Other a.s.', validFrom: '2020-01-02' },
+        ],
+        identifiers: [{ value: '77' }],
+      },
+    ],
+  },
 });
 check(
   'company registers: the company, its chair, and the register that did not answer',
-  labels(r) === 'NORDFIRMA AS (Norway 9) | Kari Nordmann' &&
-    r.items[1].rel === 'chaired by' &&
-    r.items[1].on.label === 'NORDFIRMA AS (Norway 9)' &&
-    r.items[1].facts.Born === '1970' &&
+  labels({ items: r.items.filter(i => i.by !== 'Czechia (ARES)') }) === 'NORDFIRMA AS (Norway 9) | Kari Nordmann' &&
+    r.items.find(i => i.kind === 'person').rel === 'chaired by' &&
+    r.items.find(i => i.kind === 'person').on.label === 'NORDFIRMA AS (Norway 9)' &&
+    r.items.find(i => i.kind === 'person').facts.Born === '1970' &&
     r.failed.length === 1,
   r,
 );
+check(
+  'registers: a company without a number has none, and a name given up long ago does not count',
+  r.items.some(i => i.label === 'Nordfirma s.r.o. (Czechia)' && !i.facts['Company number']) &&
+    /Slovakia: none.*1 similar/.test(r.note),
+  r,
+);
+
+/* US states: one question for each state, in the right words */
+r = await run('states', 'org', "O'Neil 100% Foods, Inc.", {
+  'data.ny.gov': [
+    {
+      current_entity_name: "O'NEIL 100% FOODS, INC.",
+      dos_id: '1',
+      initial_dos_filing_date: '1999-05-06T00:00:00.000',
+      county: 'Kings',
+    },
+    { current_entity_name: "O'NEIL 100% FOODS INCOME FUND", dos_id: '2' },
+  ],
+  'data.colorado.gov': [
+    { entityname: "O'Neil 100% Foods LLC, Dissolved July 27, 2006", entityid: '3', entitystatus: 'Voluntarily Dissolved' },
+    { entityname: "O'Neil 100% Foods LLC", entityid: '4', entitystatus: 'Good Standing' },
+  ],
+  'data.oregon.gov': [
+    { business_name: "O'NEIL 100% FOODS CORP.", registry_number: '5', address: '1 A ST', city: 'SALEM', state: 'OR' },
+    { business_name: "O'NEIL 100% FOODS CORP.", registry_number: '5', address: '2 B ST', city: 'SALEM', state: 'OR' },
+  ],
+  'data.ct.gov': [],
+  'data.texas.gov': bad,
+});
+check(
+  'US states: the company of that name, the open one before the dissolved one, each once',
+  r.items
+    .map(i => i.label)
+    .sort()
+    .join(' | ') ===
+    "O'NEIL 100% FOODS CORP. (Oregon 5) | O'NEIL 100% FOODS, INC. (New York 1) | O'Neil 100% Foods LLC (Colorado 4)" &&
+    r.items.every(i => i.rel === 'may be') &&
+    /Connecticut: none/.test(r.note) &&
+    r.failed.length === 1,
+  r,
+);
+{
+  const q = new URL(asked.find(u => /data\.ny/.test(u))).searchParams.get('$where'),
+    o = new URL(asked.find(u => /oregon/.test(u))).searchParams;
+  check(
+    'a quote or a % in a name cannot change the question',
+    q.includes("like 'O''NEIL 100  FOODS'") && !/%[^']/.test(q.replace(/L%L%C%|L%L/g, '')),
+    q,
+  );
+  check(
+    'names of people are not asked for in Oregon',
+    !/first_name|last_name/.test(o.get('$select')) && !/AGENT/.test(o.get('$where')),
+    o.toString(),
+  );
+  check(
+    'nor who owns a company by sex or descent in Connecticut',
+    !/women|minority|veteran|\*/i.test(asked.find(u => /data\.ct/.test(u))),
+    asked,
+  );
+}
+r = await run('overseas', 'org', 'Zork Bank', {
+  'data.gov.il': {
+    result: {
+      total: 2,
+      records: [
+        {
+          'שם באנגלית': 'ZORK BANK LTD.',
+          'שם חברה': 'זורק בע~מ',
+          'מספר חברה': 51,
+          'סטטוס חברה': 'פעילה',
+          'תאריך התאגדות': '05/03/1958',
+        },
+        { 'שם באנגלית': 'ZORK BANK LEASING LTD.', 'מספר חברה': 52 },
+      ],
+    },
+  },
+  'data.gov.sg': {
+    result: { total: 1, records: [{ entity_name: 'ZORK BANK PTE. LTD.', uen: '7K', uen_status_desc: 'Deregistered' }] },
+  },
+  'datos.gov.co': [{ razon_social: 'ZORK BANK S A S', nit: '9', estado_matricula: 'ACTIVA', representante_legal: 'ANA RUIZ' }],
+});
+check(
+  'Israel, Singapore, Colombia: legal forms of each country aside',
+  r.items
+    .map(i => i.label)
+    .sort()
+    .join(' | ') ===
+    'Ana Ruiz | ZORK BANK LTD. (Israel 51) | ZORK BANK PTE. LTD. (Singapore 7K) | ZORK BANK S A S (Colombia 9)' &&
+    r.items.find(i => /Israel/.test(i.label)).facts.Registered === '1958-03-05' &&
+    r.items.find(i => /Singapore/.test(i.label)).facts.Closed === 'Deregistered',
+  r,
+);
+check(
+  'Colombia is only asked about companies, and never for the number of a person',
+  asked.some(u => /PERSONA\+NATURAL/.test(u)) && !asked.some(u => /numero_identificacion/.test(u)),
+  asked,
+);
+
+/* offices and courts */
+const feed = (last, ...titles) => ({
+  status: 200,
+  contentType: 'application/atom+xml',
+  body: `<feed xmlns="http://www.w3.org/2005/Atom"><link href="https://x.example/atom.xml?page=${last}" rel="last"/>${titles
+    .map(
+      (t, i) =>
+        `<entry><title>${t}</title><link href="https://x.example/r${i}" rel="alternate"/><published>2026-12-04T00:00:00+00:00</published><author><name>High Court</name></author><link href="https://x.example/r${i}.xml" rel="alternate" type="application/akn+xml"/></entry>`,
+    )
+    .join('')}</feed>`,
+});
+r = await run('records', 'org', 'Zork Bank Inc', {
+  'data.fdic.gov': {
+    data: [
+      { data: { NAME: 'Zork Bank', CERT: 7, ACTIVE: 0, ENDEFYMD: '03/10/2023', ESTYMD: '10/17/1983', ASSET: 209026000 } },
+      { data: { NAME: 'Bridge Zork Bank', CERT: 8, ACTIVE: 1 } },
+    ],
+  },
+  'drug/enforcement': {
+    meta: { results: { total: 12 } },
+    results: [
+      {
+        recall_number: 'D-1',
+        recalling_firm: 'Zork Bank, Inc.',
+        product_description: 'Pill',
+        report_date: '20261028',
+        classification: 'Class I',
+      },
+      { recall_number: 'D-2', recalling_firm: 'Zork Bank Foods', product_description: 'Pill', report_date: '20261029' },
+      { recall_number: 'D-3', recalling_firm: 'Someone else', product_description: 'Pill', report_date: '20261030' },
+    ],
+  },
+  'device/enforcement': { status: 404, body: '{}' },
+  'food/enforcement': bad,
+  'echodata.epa.gov': { Results: { QueryRows: '4', V3Rows: '2', TotalPenalties: '$1,250' } },
+  'caselaw.nationalarchives': feed(3, 'Zork Bank Ltd &amp; Anor v Crown', 'Azork Banking v Crown'),
+});
+check(
+  'a bank that failed says when',
+  r.items[0].label === 'Zork Bank (US bank 7)' && r.items[0].facts.Closed === '2023-03-10' && !labels(r).includes('Bridge'),
+  r,
+);
+check(
+  'recalls: surest where the name is the same, none of other firms, and the gap is told',
+  labels(r).includes('Recall D-2: Pill | Recall D-1: Pill') &&
+    !labels(r).includes('D-3') &&
+    r.items.find(i => /D-1/.test(i.label)).c === 3 &&
+    r.items.find(i => /D-2/.test(i.label)).c === 1 &&
+    /12 recalls/.test(r.note) &&
+    r.failed.length === 1,
+  r,
+);
+check(
+  'polluting sites are counted by a name that only holds the words, and that is said',
+  /4 with .Zork Bank/.test(r.facts['US sites under environmental law']) && /may belong to others/.test(r.note),
+  r,
+);
+check(
+  'court rulings: only with the name among the parties, with a link to the page',
+  r.items.filter(i => i.kind === 'document').length === 1 &&
+    r.items.at(-1).label === 'Zork Bank Ltd & Anor v Crown' &&
+    r.items.at(-1).url === 'https://x.example/r0' &&
+    /more than 20/.test(r.note),
+  r,
+);
+r = await run('records', 'org', 'Nobody Knows Ltd', {});
+check('offices that are all silent are an error', /None of the offices/.test(r.error || ''), r);
 r = await run('web', 'org', 'Boxwood', {
   mwmbl: [
     { url: 'https://a.example/', title: [{ value: 'The ' }, { value: 'Boxwood', is_bold: true }], extract: [], source: 'x' },
@@ -643,6 +1027,104 @@ check(
   /newest 1 of 900/.test(r.note) && r.items[0].rel === 'in 1 shared movement',
   r,
 );
+
+/* ---- wallets: lists of crime, names, shared wallets ---- */
+{
+  const FLAG = 'Partners on a sanctions or ransomware list',
+    pay = (...to) => ({
+      vin: [{ prevout: { scriptpubkey_address: coldBTC } }],
+      vout: to.map(a => ({ scriptpubkey_address: a })),
+      status: { block_time: 1.7e9 },
+    }),
+    plain = i => '1Plain' + 'abcdefghijk'[i].repeat(28),
+    chain = {
+      '/txs': [...Array.from({ length: 11 }, (_, i) => pay(plain(i), plain(i))), pay(plain(0)), pay(oldBTC, badBTC)],
+      'mempool.space': { chain_stats: { funded_txo_sum: 2e8, spent_txo_sum: 1e8, tx_count: 13 } },
+    };
+  r = await run('wallet', 'crypto', coldBTC, chain);
+  check(
+    'a list that does not load is never "none"',
+    !r.facts[FLAG] && r.failed?.some(f => /Ransomwhere/.test(f.site)) && /EVIL EXCHANGE/.test(r.items[0].facts['On a list']),
+    r,
+  );
+  await file(
+    'wallets',
+    {
+      families: ['', 'Lockit'],
+      rows: [
+        [badBTC.slice(-12), 1, 609725, 2, '2020-05-22'],
+        ['QQQQQQQQQQQQ', 0],
+      ],
+    },
+    { asOf: '2024-10-29' },
+  );
+  r = await run('wallet', 'crypto', coldBTC, chain);
+  check(
+    'partners on a list come first and are named',
+    r.facts[FLAG] === '2 of 13' &&
+      r.items.length === 8 &&
+      /EVIL EXCHANGE, on the US sanctions list/.test(r.items[0].facts['On a list']) &&
+      /Took payments for Lockit ransomware/.test(r.items[1].facts['On a list']) &&
+      !r.items[2].facts['On a list'],
+    r,
+  );
+  r = await run('extorted', 'crypto', badBTC);
+  check(
+    'an address that took ransoms is told, with the sum',
+    r.facts.Ransomware === 'Lockit' &&
+      /2 payments, \$609,725/.test(r.facts['Ransoms taken']) &&
+      r.items[0]?.kind === 'malware' &&
+      !asked.length,
+    r,
+  );
+  r = await run('extorted', 'crypto', coldBTC);
+  check(
+    'one that is not on the list is not cleared',
+    !r.items.length && /2 Bitcoin addresses.*29 Oct 2024.*not clear/.test(r.note),
+    r.note,
+  );
+  r = await run('extorted', 'crypto', '0x' + 'a'.repeat(40));
+  check('other coins are not asked about there', r.skipped && /only Bitcoin/.test(r.note), r);
+
+  const shared = (label, total, ...more) => ({
+    'address-lookup': { found: true, label, wallet_id: 'w1' },
+    'wallet-addresses': {
+      addresses_count: total,
+      addresses: [coldBTC, ...more].map((address, i) => ({ address, incoming_txs: i })),
+    },
+  });
+  r = await run('holder', 'crypto', coldBTC, shared(undefined, 3, plain(1), plain(2)));
+  check(
+    'other addresses of the same wallet, the most used first, and never the address itself',
+    r.items.map(i => i.label).join() === [plain(2), plain(1)].join() &&
+      r.items[0].rel === 'same wallet as' &&
+      r.facts['Addresses in the wallet'] === '3',
+    r,
+  );
+  check('the service is not told who asks', asked.length === 2 && asked.every(u => /caller=browser/.test(u)), asked);
+  r = await run('holder', 'crypto', oldBTC, shared('Shop.example', 5000, plain(1)), {}, { fresh: true });
+  check(
+    'a wallet with a name gives the name, not the money of strangers',
+    labels(r) === 'Shop.example' && /2016/.test(r.note),
+    r,
+  );
+  r = await run('holder', 'crypto', badBTC, shared('CoinJoinMess', 9e6), {}, { fresh: true });
+  check('mixed money belongs to nobody known', !r.items.length && /CoinJoin/.test(r.note) && asked.length === 1, r);
+  r = await run('holder', 'crypto', 'Some-Name.eth', { ensideas: { address: '0x' + 'A'.repeat(40), name: 'some-name.eth' } });
+  check('a name gives its address', r.items[0]?.rel === 'points to' && r.items[0].c === 3 && /some-name\.eth/.test(asked[0]), [
+    r,
+    asked,
+  ]);
+  r = await run('holder', 'crypto', 'nobody-here.eth', { ensideas: { address: null, name: 'nobody-here.eth' } });
+  check('a name that nobody holds is told', !r.items.length && /points to no address/.test(r.note), r);
+  r = await run('holder', 'crypto', '0x' + 'A'.repeat(40), { ensideas: { address: '0x', name: 'some-name.eth' } });
+  check('a name chosen by the holder is only likely', r.items[0]?.c === 2 && /proves nothing/.test(r.note), r);
+  for (const id of ['wallet', 'lists'])
+    check(
+      `${id}: a name must first become an address`,
+      /address behind/.test((await run(id, 'crypto', 'some-name.eth')).note) && !asked.length,
+    );
+}
 await p.evaluate(async () => (await import('./js/core/store.js')).secret.set?.('shodan', 'TOPSECRET'));
 r = await run('state', 'country', 'Atlantis');
 check('an unknown country asks nobody', /not a country name/.test(r.note) && !asked.length, r);

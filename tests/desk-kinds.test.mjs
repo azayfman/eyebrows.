@@ -20,7 +20,7 @@ const want = {
     '1998',
   ],
   document: ['report.pdf'],
-  username: ['JohnDoe99', 'john.smith', '@octocat', 'some_name'],
+  username: ['hgcmsummerday1984', 'JohnDoe99', 'john.smith', '@octocat', 'some_name'],
   phone: ['2025550100', '(202) 555-0100', '+44 20 7946 0000', '0044 20 7946 0000', '020 7946 0000'],
   domain: ['example.org', 'example[.]org', 'example.org:8080', 'münchen.de', 'пример.рф', 'example.org/', 'www.example.co.uk'],
   url: ['hxxps://example[.]org/a', 'www.example.org/path', 'https://example.org', 'linkedin.com/in/someone'],
@@ -29,6 +29,7 @@ const want = {
   email: ['A@Example.org', 'name[at]example[.]org'],
   account: ['@user@mastodon.social'],
   crypto: [
+    'vitalik.eth',
     '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2',
     'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
     '0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060',
@@ -38,6 +39,8 @@ const want = {
   org: ['Acme Holdings Ltd', 'Siemens AG', 'Siemens', 'World Health Organization', 'Bank of America'],
   vessel: ['IMO 9074729', 'IMO9074729', 'MMSI 636012345'],
   aircraft: ['N100UN', 'G-BOAC'],
+  // the last one is written small, which only counts when its check character is right
+  vehicle: ['WVWZZZ1JZXW000001', '1HGCM82633A004352', '1hgcm82633a004352'],
   cve: ['cve-2024-3400'],
 };
 const r = await p.evaluate(async want => {
@@ -49,6 +52,7 @@ for (const [k, l] of Object.entries(want)) for (const x of l) check(`“${x}” 
 
 const same = [
   ['ip', '2001:4860:4860::8888', '2001:4860:4860:0:0:0:0:8888'],
+  ['vehicle', '1HG CM826 33A004352', '1hgcm82633a004352'],
   ['phone', '+44 20 7946 0000', '+442079460000'],
   ['phone', '0044 20 7946 0000', '+442079460000'],
   ['person', 'José Díaz', 'jose diaz'],

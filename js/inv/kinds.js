@@ -246,13 +246,14 @@ export function guess(text) {
   if (/^CVE-\d{4}-\d{4,}$/i.test(s)) return 'cve';
   // before wallets: a fingerprint of 32 hex digits may start with 1 or 3, and wallets are never all hex digits
   if (HEX.test(s)) return 'hash';
-  if (/^0x(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(s)) return 'crypto';
+  if (/^0x(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(s) || /^[^\s/@]+\.eth$/i.test(s)) return 'crypto';
   if (/^(?:bc1[a-z0-9]{25,62}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33}|ltc1[a-z0-9]{25,62})$/.test(s))
     return 'crypto';
   if (/^(?:IMO[\s:]*\d{7}|MMSI[\s:]*\d{9})$/i.test(s)) return 'vessel';
   if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s)) return 'place';
   if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
   if (isPhone(s)) return 'phone';
+  if (isVin(s)) return 'vehicle';
   if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
   if (FILES.test(s) && !/\s/.test(s)) return /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv)$/i.test(s) ? 'document' : 'topic';
   const slash = s.search(/[/?#]/);
@@ -276,6 +277,23 @@ function isPhone(s) {
   // ten digits in the American pattern, or a number written in groups that starts with 0
   return /^1?[2-9]\d\d[2-9]\d{6}$/.test(d) || (/^0/.test(d) && d.length > 8 && d.length < 13 && /[\s()/-]/.test(s));
 }
+/* The ninth character of a vehicle number checks the others in North America and China. Elsewhere it may be anything, so
+   there only a number in capitals that ends in digits counts. */
+const VIN_VALUE = Object.fromEntries([...'0123456789'].map((c, i) => [c, i]));
+'ABCDEFGH'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
+'JKLMN'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
+Object.assign(VIN_VALUE, { P: 7, R: 9 });
+'STUVWXYZ'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 2));
+/** Whether the check character of a VIN is right. */
+export const vinChecks = s => {
+  const sum =
+    [...s.toUpperCase()].reduce((a, c, i) => a + VIN_VALUE[c] * [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2][i], 0) % 11;
+  return s[8].toUpperCase() === (sum === 10 ? 'X' : String(sum));
+};
+function isVin(s) {
+  if (!/^[A-HJ-NPR-Z\d]{13}\d{4}$/i.test(s) || !/[A-Z]/i.test(s)) return false;
+  return s === s.toUpperCase() ? /^[A-Z\d]{2,3}/.test(s) && /[A-Z]/.test(s.slice(0, 8)) : vinChecks(s);
+}
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
   ({
@@ -288,8 +306,9 @@ export const valid = (kind, label) =>
     url: () => /^https?:\/\/[^\s/]+/i.test(label),
     username: () => /^[^\s/?#@]{1,60}$/.test(label),
     phone: () => label.replace(/\D/g, '').length > 4,
-    crypto: () => /^[A-Za-z0-9:]{20,120}$/.test(label),
+    crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
+    vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label),
   })[kind]?.() ?? !!String(label).trim();
 /** What a text of this kind should look like, for messages. */
 export const SAMPLE = {
@@ -303,6 +322,7 @@ export const SAMPLE = {
   phone: '+44 20 7946 0000',
   crypto: 'bc1q…',
   hash: 'an MD5, SHA-1 or SHA-256 code',
+  vehicle: 'the 17 characters of a VIN, such as 1HGCM82633A004352',
 };
 
 /** The label an item of this kind gets. */
@@ -334,6 +354,10 @@ export const clean = (k, text) => {
     case 'cve':
     case 'aircraft':
       return s.toUpperCase();
+    case 'vehicle':
+      return /^[A-HJ-NPR-Z\d][A-HJ-NPR-Z\d\s-]{15,}$/i.test(s) && s.replace(/[\s-]/g, '').length === 17
+        ? s.replace(/[\s-]/g, '').toUpperCase()
+        : s;
     default:
       return s;
   }
@@ -377,7 +401,7 @@ export function keyOf(kind, label) {
     case 'phone':
       return s.replace(/\D/g, '').replace(/^00/, '') || s;
     case 'crypto':
-      return /^(0x|bc1|ltc1)/i.test(s) ? s.toLowerCase() : s;
+      return /^(0x|bc1|ltc1)|\.eth$/i.test(s) ? s.toLowerCase() : s;
     case 'vessel':
       return s.replace(/^(imo|mmsi)[\s:]*/i, '$1 ').toLowerCase();
     case 'org':

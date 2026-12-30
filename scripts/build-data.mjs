@@ -37,6 +37,7 @@ import {
   unzipFirst,
 } from './helpers.mjs';
 import { CALLS, callRows } from './calls.mjs';
+import { toolbox } from './toolbox.mjs';
 import { ROADS, VIEWS, roadCameras, viewCameras } from './cameras.mjs';
 import { KINDS, eventRows } from './events.mjs';
 import { delays, noFly } from './faa.mjs';
@@ -1079,6 +1080,57 @@ export const jobs = {
         extra.late = ['UN'];
       }
       return [...us, ...unRows];
+    },
+  },
+  wallets: {
+    group: 'daily',
+    every: 14 * DAY,
+    source: 'Ransomwhere (Jack Cable, CC BY 4.0)',
+    url: 'https://ransomwhe.re/',
+    min: 9000,
+    keep: 0.85,
+    async run({ extra }) {
+      const l = (await get('https://api.ransomwhe.re/export', { timeout: 90e3 })).result,
+        // the last letters of an address are enough to tell them apart, and make the file a third smaller
+        rows = l.filter(x => x.blockchain === 'bitcoin' && /^\w{25,90}$/.test(x.address)),
+        named = f => (/^unlabeled$/i.test(f || '') ? '' : f || ''),
+        families = [...new Set(rows.map(x => named(x.family)))].sort(),
+        ends = new Map();
+      for (const x of rows) {
+        const paid = x.transactions || [],
+          last = Math.max(0, ...paid.map(p => p.time));
+        ends.set(x.address.slice(-12), [
+          families.indexOf(named(x.family)),
+          ...(paid.length
+            ? [
+                Math.round(paid.reduce((s, p) => s + (p.amountUSD || 0), 0)),
+                paid.length,
+                new Date(last * 1e3).toISOString().slice(0, 10),
+              ]
+            : []),
+        ]);
+      }
+      extra.asOf = rows
+        .map(x => x.createdAt || '')
+        .reduce((a, b) => (a > b ? a : b), '')
+        .slice(0, 10);
+      extra.note = 'Reported by victims and researchers. Only Bitcoin.';
+      return { families, rows: [...ends].map(([end, x]) => [end, ...x]).sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)) };
+    },
+  },
+  tools: {
+    group: 'daily',
+    every: 30 * DAY,
+    source: 'OSINT Framework (MIT licence)',
+    url: 'https://osintframework.com/',
+    min: 1, // counts the parts; the rows are checked below
+    async run({ extra }) {
+      const { groups, rows, left } = toolbox(
+        await get('https://raw.githubusercontent.com/lockfale/OSINT-Framework/master/public/arf.json', { timeout: 60e3 }),
+      );
+      if (rows.length < 600) throw new Error(`Only ${rows.length} tools were read`);
+      extra.note = `${left} entries left out: dead ones, and tools that look up private people.`;
+      return { groups, rows };
     },
   },
   chokepoints: {

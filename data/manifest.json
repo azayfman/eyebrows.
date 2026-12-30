@@ -340,6 +340,29 @@
   "note": "Calls of the 24 hours before the copy was made, of Minneapolis 48. House numbers are cut to the block, medical calls are left out.",
   "bytes": 9994
  },
+ "wallets": {
+  "updated": "2026-12-30T21:28:35.062Z",
+  "source": "Ransomwhere (Jack Cable, CC BY 4.0)",
+  "url": "https://ransomwhe.re/",
+  "group": "daily",
+  "every": 336,
+  "count": 11186,
+  "ok": true,
+  "asOf": "2024-10-29",
+  "note": "Reported by victims and researchers. Only Bitcoin.",
+  "bytes": 388259
+ },
+ "tools": {
+  "updated": "2026-12-30T21:47:27.213Z",
+  "source": "OSINT Framework (MIT licence)",
+  "url": "https://osintframework.com/",
+  "group": "daily",
+  "every": 720,
+  "count": 958,
+  "ok": true,
+  "note": "213 entries left out: dead ones, and tools that look up private people.",
+  "bytes": 185015
+ },
  "delays": {
   "updated": "2026-12-30T18:00:18.496Z",
   "source": "FAA, National Airspace System status",

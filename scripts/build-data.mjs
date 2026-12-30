@@ -1285,7 +1285,8 @@ export const jobs = {
       if (!f) throw new Error('the copy of OpenCelliD on Hugging Face (yuiseki/opencellid) has moved or changed');
       const snapshot = f.path.split('/')[1];
       extra.asOf = snapshot;
-      extra.note = `Where phones heard each cell, up to ${snapshot}, so positions are estimates. The copy is made by a volunteer and may be months old.`;
+      extra.note =
+        'Positions are estimates, worked out from where phones heard each cell. The copy is made by a volunteer and may be months old.';
       const raw = await get('https://huggingface.co/datasets/yuiseki/opencellid/resolve/main/' + f.path, {
         as: 'buffer',
         timeout: 240e3,

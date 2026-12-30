@@ -875,7 +875,7 @@ export const GROUPS = [
       id: 'alpr',
       name: 'License plate readers',
       color: '#ff6b57',
-      note: 'Mapped by volunteers for DeFlock',
+      note: 'From DeFlock',
       heavy: true,
       ...alprLayer(false),
     },
@@ -913,7 +913,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Cell towers',
       color: '#9be564',
-      note: 'OpenCelliD, positions estimated from phone reports',
+      note: 'From OpenCelliD',
       load: grid('cells', 'phone cells', 'Move closer to see each cell.', 12),
       view: {
         from: 11.5,

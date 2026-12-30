@@ -300,6 +300,8 @@ const jobs = [
       await until(p, () => S.viewData.alpr?.n > 1000, null, 15000),
       gets.filter(g => /alpr/.test(g)),
     );
+    const readers = await row(/^License plate readers/);
+    check('a count for the whole world does not say "here"', /\d{3},\d{3}/.test(readers) && !/\d here/.test(readers), readers);
     await until(p, () => S.state.cells?.viewErr);
     const cells = await row(/^Cell towers/);
     check(

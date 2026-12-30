@@ -495,7 +495,7 @@ function build() {
             ? 'loading'
             : !d
               ? ''
-              : d.text || num(d.total ?? d.n) + (s.near && LAYERS[l.id].load ? ' here' : '');
+              : d.text || num(d.total ?? d.n) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
       sub.className = 'sub' + (bad ? ' err' : '');
       sub.textContent = about(l);
       // buttons and colour keys are only made anew when they change, so that the keyboard does not lose its place

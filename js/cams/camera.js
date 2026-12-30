@@ -8,14 +8,18 @@ const seen = el => {
   const r = el.getBoundingClientRect();
   return (el.checkVisibility?.() ?? true) && r.bottom > 0 && r.top < innerHeight;
 };
+/** Whether an address is a live stream, and not a short recorded clip. */
+export const isLive = u => !/\.mp4(\?|$)/.test(u || '') && /^https:/.test(u || '');
 const clip = d => /\.mp4(\?|$)/.test(d.video || '');
 /** What pressing the button brings, in the reader's words. Empty for a camera that only sends pictures. */
-export const watchWord = d => (d.yt ? 'Watch the video' : !d.video ? '' : clip(d) ? 'Play the newest clip' : 'Watch live');
+export const watchWord = d =>
+  d.yt ? 'Watch the video' : !d.video ? '' : clip(d) ? 'Play the newest clip' : d.dark ? 'Try the live video' : 'Watch live';
 
 /** Plays a stream or a clip. fail() is called once, when nothing can be played. Gives { el, stop }. */
 function player(d, fail) {
   const v = h('video', { class: 'camimg', controls: true, playsinline: true, 'aria-label': 'Video from ' + d.title });
   v.muted = v.autoplay = true; // browsers only start silent videos by themselves
+  if (d.img) v.poster = fresh(d); // something to look at while the video is on its way
   v.loop = clip(d);
   let lib,
     over = false;
@@ -98,9 +102,10 @@ function tube(d, tell, fail) {
 
 /**
  * Picture, live video and the buttons between them. d: { title, img, liveImg, video, yt }.
- * el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
+ * ended(): the video stopped because the reader wanted that, or because it failed.
+ * el.play() and el.pause() start and end the video, el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
  */
-export function camera(d, { every = 20e3, words = true } = {}) {
+export function camera(d, { every = 20e3, words = true, ended = () => {} } = {}) {
   const word = watchWord(d),
     img = d.img && h('img', { class: 'camimg', src: fresh(d), alt: 'Picture from ' + d.title, referrerpolicy: 'no-referrer' }),
     said = h('p', { class: 'fine', hidden: true }),
@@ -124,18 +129,23 @@ export function camera(d, { every = 20e3, words = true } = {}) {
     if (note) note.hidden = false;
     say(t || '');
   };
+  /* The end that nobody but the reader or the camera itself caused */
+  const over = t => {
+    still(t);
+    ended();
+  };
   function live() {
     if (d.yt)
       playing = tube(
         d,
         now => say(now ? 'Live, shown by YouTube.' : 'A recording, shown by YouTube.'),
-        () => still('This video is no longer there. The camera’s own page may have a newer one.'),
+        () => over('This video is no longer there. The camera’s own page may have a newer one.'),
       );
-    else playing = player(d, () => still('The video is not coming. The camera may be switched off right now.'));
+    else playing = player(d, () => over('The video is not coming. The camera may be switched off right now.'));
     set(
       stage,
       playing.el,
-      btn('Stop the video', () => still(), 'sm', { 'aria-label': 'Stop the video: ' + d.title }),
+      btn('Stop the video', () => over(), 'sm', { 'aria-label': 'Stop the video: ' + d.title }),
     );
     if (note) note.hidden = true;
     say(d.yt ? 'Shown by YouTube.' : clip(d) ? 'A short clip that is renewed every few minutes.' : '');
@@ -166,6 +176,8 @@ export function camera(d, { every = 20e3, words = true } = {}) {
     end();
     if (playing) still();
   };
+  el.play = () => playing || live();
+  el.pause = () => playing && still();
   el.playing = () => !!playing;
   return el;
 }

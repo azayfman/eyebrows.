@@ -32,7 +32,7 @@ import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
 import { ahead, lean } from './near.js';
 import { strip } from './strip.js';
-import { camera, fresh } from './camera.js';
+import { camera, fresh } from '../cams/camera.js';
 
 maplibregl.setWorkerUrl(new URL('../../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
 // One worker is the library's choice outside Safari. More of them unpack streets, buildings and mountains side by side.

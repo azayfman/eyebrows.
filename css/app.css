@@ -1082,6 +1082,101 @@ dialog h3 {
   aspect-ratio: 16 / 9;
   object-fit: contain;
 }
+
+/* The Cameras screen */
+.camscreen {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.camscreen > * {
+  flex: none;
+}
+.camscreen .panel > .body {
+  overflow: visible; /* the suggestions reach over what is below */
+  display: grid;
+  gap: 9px;
+}
+.camfind {
+  align-items: stretch;
+}
+/* the search for cameras is the one to use here */
+body[data-area='cameras'] #top .goto {
+  display: none;
+}
+@media (max-width: 860px) {
+  .picks {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -12px;
+    padding: 2px 12px;
+  }
+  .picks .btn {
+    flex: none;
+  }
+}
+.camfind select {
+  width: auto;
+}
+.goto.wide {
+  flex: 1 1 280px;
+  max-width: 560px;
+}
+.goto.wide input {
+  width: 100%;
+}
+.picks small {
+  color: var(--dim);
+  margin-left: 6px;
+}
+.camscreen > :empty {
+  display: none;
+}
+.camhead {
+  scroll-margin-top: 10px;
+  font: 600 22px/1.1 var(--head);
+  margin: 6px 4px 0;
+}
+.camscreen > .note,
+.camscreen > .fine,
+.camscreen > .row {
+  margin: 0 4px;
+}
+.camscreen .wall {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+}
+.camscreen .tile {
+  display: flex;
+  flex-direction: column;
+}
+.camscreen .tile.big {
+  grid-column: 1 / -1;
+}
+.camscreen .tile.big .camimg {
+  max-height: 76vh;
+}
+.camscreen .tile .t {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.camscreen .tile .s {
+  color: var(--dim);
+  font-size: 13px;
+  margin: 2px 0 6px;
+}
+.camscreen .tile .live {
+  color: #0b0f1a;
+  background: #c6ff4d;
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-right: 7px;
+  font-size: 11.5px;
+}
 .maplibregl-ctrl-group {
   background: var(--panel) !important;
   border: 1px solid var(--line2);

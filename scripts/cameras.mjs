@@ -25,6 +25,24 @@ export const ROADS = [
   'NZ Transport Agency',
   'Vegagerðin (Iceland)',
 ];
+/** The area each of them looks after, in the same order. The Cameras screen offers these by name. */
+export const AREAS = [
+  'New York City',
+  'California',
+  'London',
+  'Austin',
+  'Finland',
+  'Iowa',
+  'Maryland',
+  'Delaware',
+  'Seattle',
+  'Washington State',
+  'Calgary',
+  'Toronto',
+  'Hong Kong',
+  'New Zealand',
+  'Iceland',
+];
 const caltrans = d => async () =>
   (await get(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${String(d).padStart(2, '0')}.json`, { timeout: 90e3 })).data
     .map(x => x.cctv)
@@ -191,7 +209,7 @@ export async function roadCameras({ prev, extra }) {
       live = https(video);
     if (name && placed(la, lo) && (pic || live)) rows.push([name, la, lo, pic, by, ...(live ? [live] : [])]);
   }
-  return { by: ROADS, rows };
+  return { by: ROADS, in: AREAS, rows };
 }
 
 /* ---------- parks, volcanoes, the sea ---------- */

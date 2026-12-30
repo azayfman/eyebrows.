@@ -1,12 +1,13 @@
-import { h, set, btn, modal, link, $, toast, debounce, zoneName, compact } from './core/dom.js';
+import { h, set, btn, modal, link, $, toast, zoneName, compact } from './core/dom.js';
 import { get as pref, put, secret, vault, room, persist } from './core/store.js';
-import { findPlaces, localPlaces } from './core/geo.js';
+import { placeBox } from './core/placebox.js';
 import { MODULES } from './map/layers.js';
 
 const top = $('#top'),
   view = $('#view');
 const areas = [
   ['#/map/world', 'Map', 'map'], // only shown where the map's own sections sit on a second line
+  ['#/cameras', 'Cameras', 'cameras'],
   ['#/astro', 'Astro', 'astro'],
   ['#/investigate', 'Investigate', 'investigate'],
   ['#/fusion', 'Fusion Center', 'fusion'],
@@ -49,85 +50,12 @@ const mods = h(
   );
 
 /* go to a place */
-const gi = h('input', {
-    type: 'search',
-    placeholder: compact() ? 'Place…' : 'Go to a place…',
-    'aria-label': 'Go to a place',
-    autocomplete: 'off',
-  }),
-  sg = h('div', { class: 'sugg', hidden: true });
-const goTo = p => {
-  sg.hidden = true;
-  gi.value = p.name;
-  if (!location.hash.startsWith('#/map') && location.hash !== '') location.hash = '#/map/world';
-  import('./map/map.js').then(m => m.worldView().go(p));
-};
-const list = l => {
-  set(
-    sg,
-    l.length
-      ? l.map(p =>
-          h('button', { type: 'button', onclick: () => goTo(p) }, p.name, p.sub && h('span', { class: 'fine' }, '  ' + p.sub)),
-        )
-      : h('p', { class: 'note', style: { padding: '6px' } }, 'No place found.'),
-  );
-  sg.hidden = false;
-};
-let n = 0,
-  done = ''; // what was looked up with Go: no more suggestions for the same words
-const suggest = debounce(async () => {
-  const q = gi.value.trim();
-  if (q === done) return;
-  const me = ++n;
-  if (q.length < 2) {
-    sg.hidden = true;
-    return;
-  }
-  const l = await localPlaces(q).catch(() => []); // while typing, nothing is sent anywhere
-  if (me === n) l.length ? list(l) : (sg.hidden = true);
-}, 180);
-gi.addEventListener('input', () => {
-  done = '';
-  suggest();
-});
-document.addEventListener('pointerdown', e => {
-  if (!gf.contains(e.target)) sg.hidden = true;
-});
-const gf = h(
-  'form',
-  {
-    class: 'goto',
-    role: 'search',
-    onsubmit: async e => {
-      e.preventDefault();
-      const me = ++n,
-        q = gi.value.trim();
-      if (!q) return;
-      done = q;
-      const l = await findPlaces(q);
-      if (me !== n) return; // something else was typed meanwhile
-      l.length === 1 || l[0]?.sure ? goTo(l[0]) : list(l);
-    },
-    onkeydown: e => {
-      if (sg.hidden) return;
-      const bs = [...sg.querySelectorAll('button')],
-        i = bs.indexOf(document.activeElement);
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        sg.hidden = true;
-        gi.focus();
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        (bs[i + (e.key === 'ArrowDown' ? 1 : -1)] || (e.key === 'ArrowDown' ? bs[0] : gi))?.focus();
-      }
-    },
-    onfocusout: e => {
-      if (e.relatedTarget && !gf.contains(e.relatedTarget)) sg.hidden = true;
-    },
+const gf = placeBox(
+  p => {
+    if (!location.hash.startsWith('#/map') && location.hash !== '') location.hash = '#/map/world';
+    import('./map/map.js').then(m => m.worldView().go(p));
   },
-  gi,
-  btn('Go', null, '', { type: 'submit' }),
-  sg,
+  { label: 'Go to a place', placeholder: compact() ? 'Place…' : 'Go to a place…' },
 );
 const sideBtn = btn(
     'Hide panels',
@@ -357,12 +285,13 @@ async function build(area) {
     if (w.sidesOff) sideBtn.textContent = 'Show panels';
     return { el: w.el, open: s => w.setModule(MODULES[s] ? s : 'world') };
   }
+  if (area === 'cameras') return (await import('./cams/cams.js')).cameras();
   if (area === 'astro') return (await import('./astro/astro.js')).astro();
   if (area === 'investigate') return (await import('./inv/desk.js')).desk();
   return (await import('./fusion/fusion.js')).fusion();
 }
-const AREAS = ['map', 'astro', 'investigate', 'fusion'],
-  NAMES = { astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
+const AREAS = ['map', 'cameras', 'astro', 'investigate', 'fusion'],
+  NAMES = { cameras: 'Cameras', astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
 let was;
 /** Shows the screen of the current address. say: a message for when that screen is there. */
 async function go(say) {

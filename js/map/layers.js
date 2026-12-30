@@ -850,16 +850,17 @@ export async function aidPlans() {
   return { plans, years };
 }
 
-/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
+/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
 export const roadCam = (by, r) => ({
   id: r[3] || r[5],
   title: r[0],
   sub: by[r[4]],
   run: by[r[4]],
-  kind: r[5] ? 'Traffic camera with video' : 'Traffic camera',
+  kind: r[5] && !r[6] ? 'Traffic camera with video' : 'Traffic camera',
   img: r[3],
   liveImg: !!r[3],
   video: r[5],
+  dark: !!r[6],
   facts: [['Run by', by[r[4]]]],
   links: [r[3] && ['Open the picture', r[3]]].filter(Boolean),
 });
@@ -933,7 +934,7 @@ export const GROUPS = [
             r => roadCam(s.data.by, r),
             fromSnap(s),
           ),
-          colors: s.data.rows.map(r => (r[5] ? '#c6ff4d' : '#4fc3f7')),
+          colors: s.data.rows.map(r => (r[5] && !r[6] ? '#c6ff4d' : '#4fc3f7')),
         };
       },
     },

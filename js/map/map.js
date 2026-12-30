@@ -24,7 +24,7 @@ import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { countries, countryAt, dest, nearestCity, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { get, snap } from '../core/net.js';
-import { feed } from './feed.js';
+import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
 import { baseStyle } from './style.js';
 import { drawer, collect } from './draw.js';
@@ -747,8 +747,11 @@ function build() {
       hide: false,
     }),
     feedP = panel('Happening now', feedB, { id: 'feed', cls: 'grow2' }),
-    areaP = panel('In this area', area.el, { id: 'area' });
-  right.append(selP, feedP, areaP);
+    areaP = panel('In this area', area.el, { id: 'area' }),
+    asideB = h('div'),
+    asideP = panel('Reports', asideB, { id: 'aside', cls: 'grow2' }); // a board may put a list of its own here
+  asideP.hidden = true;
+  right.append(selP, feedP, asideP, areaP);
   const spotOf = (d, i) => [d.lon[i], d.lat[i]];
   const pin = at =>
     D.single('pin', at ? [D.point(at, {})] : [], {
@@ -795,7 +798,7 @@ function build() {
       extra = h('div');
     parts = {
       fill(x) {
-        const p = S.at;
+        const p = x.pos || S.at;
         title.textContent = x.title;
         sub.textContent = x.sub || '';
         set(
@@ -835,9 +838,17 @@ function build() {
         'div',
         { class: 'row', style: { marginTop: '9px' } },
         at && btn('Go closer', () => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15))), 'sm'),
-        d.board && btn('Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
+        d.board && btn(d.board[2] || 'Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
         btn('Look into this', () => investigate(S.sel, S.at), 'sm', { title: 'Add it to the investigation chart' }),
-        at && btn('Copy position', () => copy(S.at[1].toFixed(6) + ', ' + S.at[0].toFixed(6)), 'sm'),
+        at &&
+          btn(
+            'Copy position',
+            () => {
+              const [x, y] = S.sel.pos || S.at;
+              copy(y.toFixed(6) + ', ' + x.toFixed(6));
+            },
+            'sm',
+          ),
       ),
       d.links?.length &&
         h(
@@ -869,19 +880,33 @@ function build() {
                 'button',
                 { type: 'button', class: 'item', onclick: () => choose(o, S.at, spot) },
                 h('span', { class: 't' }, x.title),
-                h('span', { class: 's' }, [LAYERS[o.id].name, x.kind !== x.title && x.kind].filter(Boolean).join(', ')),
+                h(
+                  'span',
+                  { class: 's' },
+                  x.brief || [LAYERS[o.id].name, x.kind !== x.title && x.kind].filter(Boolean).join(', '),
+                ),
               ),
             );
           }),
       ),
     );
   }
-  const described = (id, d, i) => ({
-    ...d.get(i),
-    layer: `${d.source || LAYERS[id].name}${d.updated && d.mode === 'copy' ? ', copy from ' + ago(d.updated) : ''}`,
-  });
-  const choose = ({ id, d, i }, at = spotOf(d, i), spot) =>
-    select(described(id, d, i), at, { from: { layer: id, i, key: d.id?.(i) }, spot });
+  const described = (id, d, i) => {
+    const x = d.get(i);
+    return {
+      ...x,
+      layer: x.layer || `${d.source || LAYERS[id].name}${d.updated && d.mode === 'copy' ? ', copy from ' + ago(d.updated) : ''}`,
+    };
+  };
+  /* Everything the publisher put at the same point is added to what was found under the pointer. */
+  const atSpot = ({ id, d, i }, spot = []) => {
+    const more = d.same?.(i).filter(k => !spot.some(o => o.id === id && o.i === k)) || [];
+    return [...spot, ...more.map(i => ({ id, d, i }))];
+  };
+  const choose = (o, at = spotOf(o.d, o.i), spot) => {
+    const { id, d, i } = o;
+    select(described(id, d, i), at, { from: { layer: id, i, key: d.id?.(i) }, spot: atSpot(o, spot) });
+  };
   /* After a refresh: a satellite, ship or aircraft that is selected moves on, and the panel with it. */
   function follow(id) {
     const f = S.from,
@@ -901,6 +926,17 @@ function build() {
     location.hash = '#/investigate/graph';
   }
   S.select = select;
+  /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */
+  S.choose = async (id, row) => {
+    let d;
+    const find = () => {
+      d = shown(id);
+      return d ? d.rows.indexOf(row) : -1;
+    };
+    if (find() < 0) await S.redraw(id); // a list may be a moment ahead of the map
+    const i = find();
+    if (i >= 0) choose({ id, d, i });
+  };
 
   async function place(lng, lat) {
     await countries().catch(() => {});
@@ -1162,16 +1198,20 @@ function build() {
       set(feedB, h('p', { class: 'err' }, e.message), btn('Try again', showFeed, 'sm'));
     }
   }
-  whileShown(el, 3e5, showFeed);
+  whileShown(el, 3e5, () => feedP.hidden || showFeed());
 
   /* ---- boards ---- */
-  const pad = () => {
-    if (!compact())
-      map.easeTo({
-        padding: { top: 0, left: 0, right: 0, bottom: el.classList.contains('boardopen') ? box.clientHeight * 0.44 : 0 },
-        duration: 400,
-      });
-  };
+  const padding = () => ({
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: el.classList.contains('boardopen') ? box.clientHeight * 0.44 : 0,
+    }),
+    pad = () => {
+      // where nothing changes, a flight that a board has just started must not be cut short
+      if (!compact() && Math.abs(map.getPadding().bottom - padding().bottom) > 1)
+        map.easeTo({ padding: padding(), duration: 400 });
+    };
   let visit = new AbortController(); // stops what the boards of the view just left were still doing
   S.openBoard = (tab, arg) => {
     const list = BOARDS[S.module],
@@ -1199,6 +1239,22 @@ function build() {
           sheet('');
           if (el.getBoundingClientRect().top < 0) scrollTo(0, 0); // a long board can have pushed the map off the screen
           fly(at, Math.max(map.getZoom(), zoom || 0));
+        },
+        /** Shows a circle around a place, as large as fits. */
+        circle: (at, km) => {
+          full(false);
+          const { clientWidth: w, clientHeight: t } = map.getContainer(),
+            room = Math.min(compact() ? w * 0.88 : w - 700, t * (compact() ? 0.8 : 0.7)), // the panels cover the rest, and the map leans
+            across = Math.max(180, room) / (2 * km * 1e3); // pixels in a metre
+          if (!compact()) map.setPadding(padding());
+          fly(at, Math.log2((across * 40075016 * Math.cos((at[1] * Math.PI) / 180)) / 512));
+        },
+        /** Puts something beside the map, under a title of its own. Nothing: takes it away. */
+        aside: (title, node) => {
+          if (signal.aborted) return;
+          asideP.hidden = !node;
+          asideP.titleEl.textContent = title || '';
+          if (node && node.parentNode !== asideB) set(asideB, node);
         },
         sheet,
         full,
@@ -1274,8 +1330,10 @@ function build() {
     layerPanel();
     S.openBoard();
     select(null);
-    sheet('');
-    showFeed();
+    sheet(M.sheet || '');
+    feedP.hidden = !hasFeed(id);
+    asideP.hidden = true;
+    if (!feedP.hidden) showFeed();
     await ready;
     if (signal.aborted) return;
     paintCountries(S.measure);
@@ -1296,9 +1354,12 @@ function build() {
       far = Math.hypot(((at[0] - from.lng + 540) % 360) - 180, at[1] - from.lat);
     map.flyTo({ center: at, zoom, duration: Math.min(2400, 700 + 90 * Math.abs(zoom - map.getZoom()) + 8 * far) });
   }
+  /** Settles once things can be drawn on the map. */
+  S.ready = ready;
   S.toggleSides = () => {
     const off = el.classList.toggle('sidehid');
     put('sidehid', off);
+    dispatchEvent(new Event('hb:sides')); // a board that keeps a list there takes it back
     return off;
   };
   S.sidesOff = pref('sidehid', false);
@@ -1324,7 +1385,10 @@ function build() {
     else fly([p.lon, p.lat], p.zoom || 11);
   };
   /** Loads a layer again, turning it on when it is off. For boards that change what a layer holds. */
-  S.redraw = id => (S.on.has(id) ? refresh(id).then(area.draw) : turn(id, true));
+  S.redraw = async id => {
+    await ready;
+    return S.on.has(id) ? refresh(id).then(area.draw) : turn(id, true);
+  };
   new ResizeObserver(() => requestAnimationFrame(() => map.resize())).observe(box);
   looks();
   select(null);

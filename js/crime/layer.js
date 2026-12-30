@@ -1,0 +1,124 @@
+// The dots of the Crime section: what the search holds, in the form the map draws. See js/map/layers.js for that form.
+import { plural } from '../core/dom.js';
+import { points } from '../map/layers.js';
+import { GROUPS } from './groups.js';
+import { now, shown } from './search.js';
+import { SOURCES } from './sources.js';
+import { dated } from './time.js';
+
+const NAME = Object.fromEntries(GROUPS.map(g => [g[0], g[1]])),
+  COLOR = Object.fromEntries(GROUPS.map(g => [g[0], g[2]]));
+export const far = k => (k < 0.95 ? `${Math.max(50, Math.round(k * 20) * 50)} m` : `${k.toFixed(1)} km`);
+
+/* Publishers put every report of a block or street at one and the same point. There they are drawn side by side, a few metres apart, like
+   the seeds of a sunflower, so that one can see how many there are and press each of them. */
+const APART = 6; // metres
+function spread(rows) {
+  const at = new Map();
+  for (const r of [...rows].reverse()) {
+    const k = r.lat + ',' + r.lon;
+    at.has(k) ? at.get(k).push(r) : at.set(k, [r]);
+  }
+  for (const l of at.values())
+    l.forEach((r, i) => {
+      // the first in the list is drawn last, on top of the others, and stands in the middle
+      const d = (APART * Math.sqrt(i)) / 111320,
+        a = i * 2.39996;
+      r.y = r.lat + d * Math.cos(a);
+      r.x = r.lon + (d * Math.sin(a)) / Math.cos((r.lat * Math.PI) / 180);
+    });
+  return at;
+}
+/** Everything about one report, for the panel "Selected". */
+function details(r) {
+  const { s } = r,
+    live = s.kind === 'live';
+  return {
+    title: r.what,
+    sub: [live ? 'Emergency call' : NAME[r.group], dated(r, s.tz)].join(', '),
+    brief: [dated(r, s.tz), r.detail].filter(Boolean).join(', '),
+    kind: live ? r.what : NAME[r.group],
+    at: r.when,
+    facts: [
+      ['Details', r.detail],
+      ['When', dated(r, s.tz) + (r.only ? `. Only the ${r.only} is published` : ', on the clock there')],
+      [
+        'Where',
+        (r.where || (s.spot ? 'Somewhere in the area around the dot' : 'Only the dot is published')) +
+          (r.exact ? '. The publisher gives the house number; it is left out here' : ''),
+      ],
+      ['Distance', `About ${far(r.k)} from ${now.at?.name || 'the place'}`],
+      ['Outcome', r.state],
+      ['Published', s.late[0].toUpperCase() + s.late.slice(1)],
+    ],
+    layer: s.name,
+    text: [
+      live
+        ? 'Somebody called for help, and it may turn out to be something else.'
+        : s.calls
+          ? 'A call to the police, not a confirmed crime.'
+          : 'A report, not a conviction.',
+      s.spot
+        ? 'The dot is the middle of a larger area; it happened somewhere in it.'
+        : 'The dot stands for the block or street, not for a house.',
+    ].join(' '),
+    links: [['The data set', s.page]],
+    pos: [r.lon, r.lat],
+    placeName: `${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
+  };
+}
+/** What stands in place of a count as long as there is nothing to count, so that no dots is never read as no crime. */
+function word(which) {
+  const parts = now.parts.filter(p => (p.s.kind === 'live') === (which === 'live'));
+  if (!now.at) return 'no place yet';
+  if (now.busy || parts.some(p => p.busy)) return '…';
+  if (!parts.length) return 'no data';
+  return parts.every(p => p.err) ? 'failed' : '';
+}
+/** which: 'crime' or 'live'. */
+export function load(which) {
+  const rows = shown(which).reverse(), // what is drawn last lies on top: the newest
+    at = spread(rows),
+    w = !rows.length && word(which),
+    index = new Map(rows.map((r, i) => [r, i]));
+  return points(
+    rows,
+    r => r.y,
+    r => r.x,
+    details,
+    {
+      nocluster: true, // the colours say more than a number would
+      id: i => rows[i].id,
+      same: i => at.get(rows[i].lat + ',' + rows[i].lon).map(r => index.get(r)),
+      ...(which === 'live'
+        ? { ring: true, moves: true }
+        : { colors: rows.map(r => COLOR[r.group]), grow: [0, 1.5, 11, 2.2, 14, 3.9, 16, 7, 18, 10] }),
+      ...(w && { text: w, total: w }),
+    },
+  );
+}
+/** The places that have open data, one dot for each area. */
+export function areas() {
+  const by = new Map();
+  for (const s of SOURCES) by.has(s.area) ? by.get(s.area).push(s) : by.set(s.area, [s]);
+  return points(
+    [...by.values()],
+    l => l[0].lat,
+    l => l[0].lon,
+    l => ({
+      title: l[0].area,
+      sub: l
+        .map(kindOf)
+        .filter((k, i, a) => a.indexOf(k) === i)
+        .join(', '),
+      facts: l.map(s => [kindOf(s), `${s.name}, published ${s.late}`]),
+      layer: plural(l.length, 'open data set'),
+      links: l.map(s => [`${s.name}, ${kindOf(s).toLowerCase()}`, s.page]),
+      board: ['near', { name: l[0].area, lat: l[0].lat, lon: l[0].lon }, 'Show reports there'],
+    }),
+    { nocluster: true },
+  );
+}
+export const KIND = { crime: 'Reported crimes', live: 'Emergency calls' };
+/** What a source holds, in words. */
+export const kindOf = s => (s.calls ? 'Calls to the police' : KIND[s.kind]);

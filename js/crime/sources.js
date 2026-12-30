@@ -1,0 +1,21 @@
+// Official open data about crimes and emergency calls that a web page may ask by itself: the list of all of it.
+//
+// A source: { id, name, area, owner, kind, tz, lat, lon, reach, lag, late, page, terms, ask } and, where they apply, the others here.
+//   name, owner, page  who publishes it, whose data it is, and the page of the data set
+//   kind    'crime': reported crimes, or calls of the last weeks (then calls is true). 'live': emergency calls of today.
+//   tz      the clock its times are written in
+//   lat, lon, reach   the middle of its area and how far that goes, in km. box: [south, west, north, east] where that fits better
+//   cc      two letters of the country, where the box also holds parts of others
+//   lag     how many days the newest reports are usually behind. late: the same in words, after "published". coarse: 'day' or 'month'
+//           when it gives no time of day. hours: for calls that arrive here more than an hour after they were made
+//   exact   true: it gives exact addresses, which are rounded here
+//   spot    'area': only an area is named, and the dot stands in its middle. slack: km that this dot may stand outside the circle
+//   wide    km around the place that are always asked for, where little happens within a smaller circle
+//   every   minutes between two looks at it, where the usual two would be too many
+//   terms   [what the publisher says about reuse, where]
+//   note    what a reader should know about it
+//   ask(q)  asks for the reports; see ask.js
+import { CANADA, ELSEWHERE } from './world.js';
+import { USA } from './usa.js';
+
+export const SOURCES = [...USA, ...CANADA, ...ELSEWHERE];

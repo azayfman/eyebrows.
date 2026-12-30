@@ -1476,7 +1476,14 @@ async function plans() {
   );
 }
 
+const crime = f => async (ctx, arg) => (await import('../crime/board.js'))[f](ctx, arg),
+  crimes = board('Crime', [
+    ['near', 'Crimes and incidents near a place', crime('near')],
+    ['areas', 'Covered places', crime('areas')],
+  ]);
 export const BOARDS = {
+  // an address with a place in it opens the search, whichever tab was open last
+  crime: ctx => crimes(/^#\/map\/crime\/./.test(location.hash) ? { ...ctx, tab: 'near' } : ctx),
   surveillance: board('Surveillance', [
     ['route', 'Plan a route', routePlanner],
     ['watch', 'Watch cameras', wall],

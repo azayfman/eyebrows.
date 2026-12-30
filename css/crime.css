@@ -1,0 +1,97 @@
+/* The Crime section: the board that looks for reports around a place. */
+.crimeboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.crimefind {
+  align-items: stretch;
+}
+.crimeboard select {
+  width: auto;
+}
+.crimeboard small {
+  color: var(--dim);
+}
+.crimeboard .sugg {
+  max-height: 210px;
+}
+.crimesum {
+  flex: 1 1 280px;
+  scroll-margin-top: 8px;
+  font-size: 14.5px;
+}
+.crimesum:empty {
+  display: none;
+}
+.crimesum b {
+  color: var(--text);
+}
+.crimeboard .col > :empty {
+  display: none;
+}
+.crimelists h3,
+.crimeboard section h3 {
+  margin-top: 6px;
+}
+
+/* the kinds: the colour key, the counts and the filter in one */
+.crimekinds .pill {
+  background: var(--panel2);
+}
+.crimekinds .pill[aria-pressed] {
+  color: var(--text);
+  text-decoration: none;
+}
+.crimekinds .pill i {
+  background: var(--lc);
+}
+.crimekinds .pill[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ink);
+}
+.crimekinds .pill[aria-pressed='true'] .c {
+  color: inherit;
+}
+/* emergency calls are rings, here as on the map */
+.crimekinds .pill .c {
+  font-variant-numeric: tabular-nums;
+}
+.crimekinds .pill.ringed i,
+.crimeitem i.ringed {
+  background: none;
+  border: 2.5px solid var(--lc);
+}
+.crimeitem {
+  display: grid;
+  grid-template-columns: 11px minmax(0, 1fr);
+  gap: 0 9px;
+  align-items: baseline;
+}
+.crimeitem i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--lc);
+}
+.crimeitem .s {
+  grid-column: 2;
+}
+.crimeitem .more {
+  color: var(--dim);
+  font-weight: 400;
+}
+
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  /* one line that slides, so that the reports begin higher up */
+  .crimekinds {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -12px;
+    padding: 0 12px;
+  }
+  .crimeitem {
+    min-height: 40px;
+  }
+}

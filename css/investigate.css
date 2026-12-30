@@ -129,6 +129,18 @@
   gap: 9px;
   padding: 6px 2px;
 }
+/* a long source name goes below, so that it does not squeeze what is asked to one word a line */
+.ck.from {
+  flex-wrap: wrap;
+  gap: 0 9px;
+}
+.ck.from .grow {
+  flex: 1 1 50%;
+}
+.ck.from .fine {
+  margin-left: auto;
+  text-align: right;
+}
 .pickone {
   margin-top: 8px;
 }

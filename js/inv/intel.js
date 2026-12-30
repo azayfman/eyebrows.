@@ -191,7 +191,13 @@ export function intelTab(id) {
         },
         h('div', { class: 'row nowrap' }, i, btn('Search', null, 'hot', { type: 'submit' })),
         ck.map(([l, c]) =>
-          h('label', { class: 'ck' }, c, h('span', { class: 'grow' }, byId(l).name), h('span', { class: 'fine' }, byId(l).src)),
+          h(
+            'label',
+            { class: 'ck from' },
+            c,
+            h('span', { class: 'grow' }, byId(l).name),
+            h('span', { class: 'fine' }, byId(l).src),
+          ),
         ),
       ),
     );

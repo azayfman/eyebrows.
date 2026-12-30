@@ -104,7 +104,13 @@ const jobs = [
     const first = await p.locator('.seltitle').innerText();
     await p.locator('.atspot button').first().click();
     check('the other one at the spot opens', (await p.locator('.seltitle').innerText()) !== first);
-    check('a selection is announced', /Selected: M 5\.0/.test(await p.locator('.mapview > [aria-live]').innerText()));
+    const said = () => p.locator('.mapview > [aria-live]').innerText();
+    check('a selection is announced', /Selected: M 5\.0/.test(await said()), await said());
+    await p.locator('.maplibregl-canvas').focus();
+    await p.evaluate(() => S.map.panBy([1, 0], { animate: false }));
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(600);
+    check('and not talked over by the map that has just stopped', /Selected: /.test(await said()), await said());
     await p.locator('.maplibregl-canvas').focus();
     await p.keyboard.press('n');
     check(

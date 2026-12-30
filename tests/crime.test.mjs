@@ -147,6 +147,12 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
     return no.length ? [`${s.id}: ${no}`] : [];
   });
   check('every publisher in the list is complete', !bad.length, bad);
+  const open = SOURCES.filter(s => s.whole);
+  check(
+    'the live list has services to ask, all of them live',
+    open.length > 15 && open.every(s => s.kind === 'live' && s.reach > 0),
+    open.map(s => s.id),
+  );
   check('no publisher is there twice', new Set(SOURCES.map(s => s.id)).size === SOURCES.length);
   const list = readFileSync(new URL('../docs/SOURCES.md', import.meta.url), 'utf8'),
     unnamed = SOURCES.filter(s => !list.includes(`[${s.name}](${s.page})`)).map(s => s.id);

@@ -11,6 +11,8 @@
 //   exact   true: it gives exact addresses, which are rounded here
 //   spot    'area': only an area is named, and the dot stands in its middle. slack: km that this dot may stand outside the circle
 //   wide    km around the place that are always asked for, where little happens within a smaller circle
+//   whole   true: ask() can also be asked for all of its area at once, from its middle with its reach, in one small answer. Then it is
+//           part of the list "Happening now"
 //   every   minutes between two looks at it, where the usual two would be too many
 //   terms   [what the publisher says about reuse, where]
 //   note    what a reader should know about it

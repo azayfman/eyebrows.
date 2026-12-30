@@ -121,7 +121,10 @@ function build() {
     say = t => {
       voice.textContent = '';
       voice.textContent = t;
+      spoke = performance.now();
     };
+  let spoke = 0, // when something was last said to people who hear the page
+    moved = 0;
 
   /* ---- buttons on the map ---- */
   const tool = measurer(map, {
@@ -1122,6 +1125,7 @@ function build() {
     hint.hidden = true;
   });
   map.on('moveend', () => {
+    moved = performance.now();
     const c = map.getCenter().wrap();
     put('camera', { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
     cones();
@@ -1131,7 +1135,8 @@ function build() {
     'moveend',
     debounce(() => {
       for (const id of S.on) if (LAYERS[id].view) inView(id);
-      if (document.activeElement === canvas) {
+      // what was selected in the meantime matters more
+      if (document.activeElement === canvas && spoke < moved) {
         const c = map.getCenter().wrap(),
           there = countryAt(c.lat, c.lng)?.n || 'open water';
         say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.count(), 'item')} in view.`);

@@ -722,7 +722,7 @@ export async function astro() {
         { class: 'row' },
         btn('Go to it', () => (go(id), toPicture()), 'sm hot'),
         saveB,
-        btn('Back to the list', () => left.scrollIntoView({ block: 'start' }), 'sm phoneonly'),
+        btn('Back to the list', () => left.firstChild.scrollIntoView({ block: 'start' }), 'sm phoneonly'),
       ),
       tabs(
         [

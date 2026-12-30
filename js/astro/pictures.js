@@ -74,7 +74,7 @@ export function wanted(id) {
   if (type === 'rock') return /^\(|\d/.test(n) ? null : [n, named, /asteroid|comet|dwarf planet|kuiper|trojan/i];
   if (type === 'messier') {
     const num = x[0].slice(1),
-      cat = new RegExp(`\\b(M|Messier) ?${num}\\b${x[2] ? '|' + plain(x[2]) : ''}`, 'i');
+      cat = new RegExp(`\\b(M|Messier) ?${num}(?![-\\w])${x[2] ? '|' + plain(x[2]) : ''}`, 'i');
     return [x[2] || 'Messier ' + num, cat];
   }
   const cat = x[1] && /^(NGC|Barnard)/.test(x[1]) ? '|' + plain(x[1]) : '';

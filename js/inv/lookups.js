@@ -3,6 +3,7 @@ import { secret } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
 import { km, onePlace, countries, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list } from './ask.js';
+import { record } from './rdap.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
 import { watchlists, icij, wikidata, openalex, gleif, sec, insiders, spend, littlesis } from './companies.js';
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
@@ -200,7 +201,7 @@ def('dns', ['domain'], 'Website', 'Addresses and mail servers', 'Google Public D
 def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry', async (n, t) => {
   const b = regBase(n.label),
     lent = ownBase(n.label).host, // the address belongs to a hosting service
-    r = await t.or404(t.ask('RDAP registry', 'https://rdap.org/domain/' + Q(b)));
+    r = await record(t, 'domain', b);
   if (!r) return { note: `No public record for ${b}. Some country endings do not publish one.` };
   const ev = k => day(r.events?.find(e => e.eventAction === k)?.eventDate),
     es = (r.entities || []).map(vcard),
@@ -815,7 +816,7 @@ def(
   'Who the block belongs to',
   'RDAP registry',
   async (n, t) => {
-    const r = await t.or404(t.ask('RDAP registry', 'https://rdap.org/ip/' + ipOf(n.label)));
+    const r = await record(t, 'ip', ipOf(n.label));
     if (!r) return { note: 'No registry has a record of this address.' };
     const es = (r.entities || []).flatMap(e => [e, ...(e.entities || [])]).map(vcard),
       o = es.find(e => e.roles.includes('registrant')),

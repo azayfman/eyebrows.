@@ -323,6 +323,11 @@ check('certificates hang on the registered name', labels(r) === 'mail.brand2.exa
 r = await run('certs', 'domain', 'shop.brand3.example', { certspotter: [{ id: 1, dns_names: ['mail.brand3.example'] }] });
 check('certificates of the parent are not subdomains of the child', r.items[0]?.on?.label === 'brand3.example', r);
 r = await run('rdap', 'domain', 'someone.github.io', { 'rdap.org/domain/github.io': { events: [] } });
+check(
+  'without the list of registries the question goes to rdap.org',
+  asked.at(-1) === 'https://rdap.org/domain/github.io',
+  asked,
+);
 check('a site on shared hosting does not get the host’s owner', !r.items.length && /lends out names/.test(r.note), r);
 r = await run('breach', 'domain', 'leaky.example', {
   haveibeenpwned: [{ Name: 'L', Title: 'Leaky', DataClasses: [], IsVerified: false, PwnCount: 1, BreachDate: '2020-01-01' }],
@@ -525,6 +530,21 @@ r = await run('neighbours', 'ip', '203.0.113.11', {
 check('the day’s free questions used up is an error that says so', /Try again tomorrow/.test(r.error || ''), r);
 r = await run('neighbours', 'ip', '203.0.113.12', { 'reverseiplookup/': text('No DNS A records found for 203.0.113.12') });
 check('nobody else at an address', /No other site/.test(r.note) && !r.error, r);
+
+/* which registry is asked */
+const iana = {
+  'iana.org/rdap/dns.json': { services: [[['example', 'test'], ['http://old.reg.org/', 'https://rdap.reg.org/v1']], [['kg'], ['http://rdap.kg.org/']]] }, // prettier-ignore
+  'iana.org/rdap/ipv4.json': { services: [[['203.0.0.0/8'], ['https://wide.reg.org/']], [['203.0.112.0/20'], ['https://near.reg.org/']]] }, // prettier-ignore
+  'iana.org/rdap/ipv6.json': { services: [[['2001:db8::/32'], ['https://six.reg.org/']], [['2001:db8:5::/48'], ['https://six5.reg.org/']]] }, // prettier-ignore
+};
+r = await run('rdap', 'domain', 'shop.thing.example', { ...iana, 'rdap.reg.org/v1/domain/thing.example': { events: [] } }); // prettier-ignore
+check('the registry of the ending is asked, over a secure connection', asked.at(-1) === 'https://rdap.reg.org/v1/domain/thing.example' && !r.error, [asked, r]); // prettier-ignore
+r = await run('rdap', 'domain', 'thing.nowhere', iana);
+check('an ending without a registry is told at once', /No public record for thing\.nowhere/.test(r.note) && asked.length <= 1, [asked, r]); // prettier-ignore
+await run('iprdap', 'ip', '203.0.113.7', { ...iana, 'reg.org/': { startAddress: 'a', endAddress: 'b' } });
+check('the smallest block that holds an address decides', asked.at(-1) === 'https://near.reg.org/ip/203.0.113.7', asked);
+await run('iprdap', 'ip', '2001:db8:5::1', { ...iana, 'reg.org/': { startAddress: 'a', endAddress: 'b' } });
+check('and so with IPv6', asked.at(-1) === 'https://six5.reg.org/ip/2001:db8:5::1', asked);
 
 /* phishing reports */
 const phishing = {

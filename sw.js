@@ -75,6 +75,7 @@ const FILES = [
   'js/inv/timeline.js',
   'js/inv/watch.js',
   'js/main.js',
+  'js/inv/rdap.js',
   'js/inv/registers.js',
   'js/inv/toolbox.js',
   'js/inv/wallets.js',

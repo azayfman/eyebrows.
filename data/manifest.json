@@ -307,5 +307,15 @@
   "asOf": "2026-10-06",
   "note": "Positions are estimates, worked out from where phones heard each cell. The copy is made by a volunteer and may be months old.",
   "bytes": 780509
+ },
+ "contractors": {
+  "updated": "2026-12-30T13:35:51.329Z",
+  "source": "USAspending",
+  "url": "https://www.usaspending.gov/recipient",
+  "group": "daily",
+  "every": 168,
+  "count": 10000,
+  "ok": true,
+  "bytes": 629446
  }
 }

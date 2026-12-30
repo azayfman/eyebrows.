@@ -234,7 +234,7 @@ def('certs', ['domain'], 'Website', 'Subdomains from certificates', 'Cert Spotte
     if (!p) break;
     r = r.concat(p);
     more = p.length >= 100;
-    if (!more) break;
+    if (!more || t.spent() > 6000) break; // large sites have thousands of pages, and each takes seconds
     after = p.at(-1).id;
   }
   if (hasRelay())

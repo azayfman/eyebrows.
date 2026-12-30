@@ -24,6 +24,8 @@ export const byId = id => ({
     const m = globalThis.MODE?.[id];
     if (!o?.signal) throw new Error('no signal');
     if (n.label === 'slow.example') await wait(500);
+    globalThis.ASKED = [...(globalThis.ASKED || []), id + (o.fresh ? ' again' : '')];
+    if (m === 'hangs' && !o.fresh) await new Promise((ok, no) => o.signal.addEventListener('abort', () => no(new DOMException('Stopped', 'AbortError'))));
     if (m === 'ok') return { items: [{ kind: 'org', label: 'Firm of ' + n.label, rel: 'owner', c: 3, by: 'Real register', facts: { Note: '=1+1' } }] };
     if (m === 'part') return { failed: [{ site: 'Register A', error: 'x' }] };
     if (m === 'bad') throw new Error('This source did not answer.');
@@ -31,7 +33,11 @@ export const byId = id => ({
   },
 });
 const list = (l, more) => Object.assign(l, more);
-export async function posts(q) {
+export async function posts(q, { signal, part } = {}) {
+  if (q === 'half') {
+    part(list([{ site: 'Bluesky', at: '2026-12-29T10:00:00Z', who: '@a', text: 'first about half', url: 'https://example.org/1' }], { failed: [] }), ['Mastodon', 'Lemmy']);
+    await new Promise((ok, no) => signal.addEventListener('abort', () => no(new DOMException('Stopped', 'AbortError'))));
+  }
   if (q === 'slow') await wait(600);
   if (q === 'down') throw new Error('None of the sites answered.');
   if (q === 'none') return list([], { failed: [{ site: 'Lemmy', error: 'x' }] });
@@ -125,6 +131,18 @@ const srv = await serve(async p => {
     /about quick/.test(await text(out)) && !/about slow/.test(await text(out)),
     await text(out),
   );
+  await find('half');
+  check(
+    'posts are shown while slow sites are still asked',
+    await sees(out, /Still waiting for Mastodon and Lemmy[\s\S]*first about half/),
+    await text(out),
+  );
+  await out.getByRole('button', { name: 'Stop waiting' }).click();
+  check(
+    'and the wait can be ended',
+    /first about half/.test(await text(out)) && !/Still waiting|Stopped/.test(await text(out)),
+    await text(out),
+  );
   await find('москва');
   await sees(out, /about москва/);
   const [name, csv] = await saved(p, () => out.getByRole('button', { name: 'Export' }).click());
@@ -183,6 +201,35 @@ const srv = await serve(async p => {
   check('the source that said it is shown', /Real register/.test(await out.innerText()) && /Certain/.test(await out.innerText()));
   const [name, csv] = await saved(p, () => out.getByRole('button', { name: 'Export' }).click());
   check('its export', name === 'Beta-株式会社.csv' && /"Certain","Real register"/.test(csv), [name, csv]);
+  await mode(p, { wdorg: 'ok', spend: 'hangs' });
+  await find('Delta');
+  check(
+    'results are shown at once and the slow source is named',
+    await sees(out, /Still waiting for Source spend[\s\S]*Firm of Delta/),
+    await text(out),
+  );
+  await out.getByRole('button', { name: 'Stop waiting' }).click();
+  check(
+    'waiting can be ended and what is there stays',
+    (await sees(out, /you did not wait for Source spend/)) &&
+      /Firm of Delta/.test(await out.innerText()) &&
+      !/Still waiting/.test(await out.innerText()),
+    await text(out),
+  );
+  await out.getByRole('button', { name: 'Try again' }).click();
+  await p.waitForFunction(() => globalThis.ASKED.at(-1) === 'spend again');
+  check(
+    'one source can be asked again on its own',
+    (await sees(out, /Firm of Delta/)) && !/did not wait/.test(await out.innerText()),
+    await text(out),
+  );
+  await mode(p, { gleif: 'bad', wdorg: 'ok' });
+  await find('Epsilon');
+  await sees(out, /This source did not answer/);
+  await mode(p, { gleif: 'ok' });
+  await out.getByRole('button', { name: 'Try again' }).click();
+  await p.waitForFunction(() => document.body.innerText.split('Firm of Epsilon').length === 3);
+  check('a source that failed can be asked again', !/did not answer/.test(await out.innerText()), await text(out));
   for (const c of await p.locator('.ck input').all()) await c.uncheck();
   await find('Gamma');
   check('no source ticked asks for one', await sees(p.locator('#toasts'), /Tick at least one source/));

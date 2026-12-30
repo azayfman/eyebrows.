@@ -38,28 +38,69 @@ await file('atlas', {
     [0, 'Paris Police Department', 'Paris', 'TX', 33.66, -95.55, 0, '', 'https://a.example/3'],
   ],
 });
+await file('contractors', {
+  from: '2025-12-29',
+  to: '2026-12-29',
+  offices: ['Department of Tests', 'Office of Checks'],
+  rows: [
+    ['ACME LIMITED', 'U0', 'P', 9000],
+    [
+      'ACME LIMITED',
+      'U1',
+      'C',
+      2000,
+      [
+        [0, 1500],
+        [1, 400],
+      ],
+    ],
+    ['ACME, LTD', 'U2', 'R', 1000, [[1, 900]]],
+    ['ACME FOODS', 'U3', 'C', 500],
+    ['TINY CORP', 'U4', 'R', 50],
+  ],
+});
 await file('c2', [['1.2.3.4', 443, 'offline', 'X', 'US', 'Emotet', '2026-01-01 00:00:00', '2026-03-07']]);
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea', { timeout: 20000 });
 /** Runs one lookup. Gives { facts, items, note, failed } or { error }. */
-const run = (id, kind, label, answers = {}, more = {}) => {
+const run = (id, kind, label, answers = {}, more = {}, how = {}) => {
     now = answers;
     asked.length = 0;
     return p.evaluate(
-      async ([id, n]) => {
+      async ([id, n, how]) => {
         const { byId } = await import('./js/inv/lookups.js');
         try {
-          const r = await byId(id).run(n);
+          const r = await byId(id).run(n, how);
           return { facts: {}, items: [], note: '', ...r };
         } catch (e) {
           return { error: e.message, items: [], facts: {}, note: '' };
         }
       },
-      [id, { kind, label, facts: {}, ...more }],
+      [id, { kind, label, facts: {}, ...more }, how],
     );
   },
   labels = r => r.items.map(i => i.label).join(' | '),
   bad = { status: 503, body: 'no' };
+
+/* ---- nobody waits long for one source ---- */
+now = { 'slow.example': () => new Promise(ok => setTimeout(() => ok({ late: true }), 3000)) };
+const waits = await p.evaluate(async () => {
+  const { tools } = await import('./js/inv/ask.js'),
+    t = tools(),
+    out = [];
+  t.patience = 700;
+  for (const n of [1, 2]) {
+    const at = performance.now();
+    out.push(await t.ask('Slow', 'https://slow.example/' + n, { timeout: 600 }).catch(e => e.message));
+    out.push(Math.round(performance.now() - at));
+  }
+  return out;
+});
+check(
+  'a source gets a limited time, and all requests of a lookup together too',
+  waits[0] === 'No answer in time' && waits[1] < 2000 && waits[2] === 'No answer in time' && waits[3] < 600,
+  waits,
+);
 
 /* ---- a gap is never "nothing found" ---- */
 const kev = 'cisagov/kev-data',
@@ -337,28 +378,105 @@ check(
   /only gives this list to programs/.test(r.note) && /own-disp.*0000001234/.test(r.facts['List of insiders at the SEC']),
   r,
 );
-const sums = [];
-r = await run('spend', 'org', 'Acme Ltd', {
-  usaspending: (url, req) => {
-    sums.push(JSON.parse(req.postData()));
-    return url.includes('recipient')
-      ? {
-          results: [
-            { name: 'ACME LIMITED', amount: 100, uei: 'U1' },
-            { name: 'ACME LIMITED', amount: 50, uei: 'U2' },
-            { name: 'ACME FOODS', amount: 9999, uei: 'U3' },
-          ],
-          page_metadata: {},
-        }
-      : { results: [{ name: 'Department of Tests', amount: 150 }] };
-  },
-});
+r = await run('spend', 'org', 'The Acme Company, Ltd.');
 check(
-  'contracts: only the company itself counts, for three full years',
-  r.facts['US contracts, last 3 years'] === '$150' &&
-    r.note.includes('ACME FOODS') &&
+  'contracts: read from this site’s copy, the company itself and its group told apart, others not counted',
+  !asked.length &&
+    /^\$3/.test(r.facts['US contracts, last 12 months']) &&
+    /^\$9/.test(r.facts['US contracts of its whole group']) &&
+    labels(r) === 'Department of Tests | Office of Checks' &&
+    /Counts 2 company registrations/.test(r.note) &&
+    r.note.split('ACME FOODS').length === 2 &&
+    !r.deeper,
+  { r, asked },
+);
+r = await run('spend', 'org', 'Tiny Corporation');
+check(
+  'contracts: a company too small for the list of offices can be asked for at the source',
+  r.facts['US contracts, last 12 months'] === '$50' && !r.items.length && /USAspending itself/.test(r.deeper),
+  r,
+);
+r = await run('spend', 'org', 'Acme', {}, {}, { fresh: true });
+check('contracts: looked up again, a company in the copy is still read from it', !asked.length && labels(r).startsWith('Dep'), r);
+r = await run('spend', 'org', 'Unheard Of', { usaspending: { results: [], page_metadata: {} } }, {}, { fresh: true });
+check(
+  'contracts: looked up again, a company that is not in the copy is asked for at the source',
+  asked.length === 1 && /^No contracts under exactly this name/.test(r.note) && !r.deeper,
+  { r, asked },
+);
+r = await run('spend', 'org', 'Unheard Of');
+check(
+  'contracts: not in the copy is not "no contracts"',
+  /^Not among the 5 largest .* at least \$50/.test(r.note) && !r.facts['US contracts, last 12 months'] && !!r.deeper,
+  r,
+);
+const sums = [],
+  itself = { itself: true };
+const paid = (name, amount, uei, recipient_level = 'C') => ({
+  id: uei + '-' + recipient_level,
+  name,
+  amount,
+  uei,
+  recipient_level,
+});
+r = await run(
+  'spend',
+  'org',
+  'The Acme Company, Ltd.',
+  {
+    usaspending: (url, req) => {
+      sums.push(JSON.parse(req.postData()));
+      return url.endsWith('/recipient/')
+        ? {
+            results: [
+              paid('ACME LIMITED', 9000, 'U0', 'P'),
+              paid('ACME LIMITED', 100, 'U1'),
+              paid('ACME LIMITED', 50, 'U2', 'R'),
+              paid('ACME FOODS', 9999, 'U3'),
+              paid('ACME FOODS', 9999, 'U3', 'P'),
+            ],
+            page_metadata: {},
+          }
+        : { results: [{ name: 'Department of Tests', amount: 150 }] };
+    },
+  },
+  {},
+  itself,
+);
+check(
+  'contracts: the company itself and its group are told apart, and others are not counted',
+  r.facts['US contracts, last 12 months'] === '$150' &&
+    /^\$9/.test(r.facts['US contracts of its whole group']) &&
+    r.note.split('ACME FOODS').length === 2 &&
+    r.items[0].label === 'Department of Tests',
+  r,
+);
+check(
+  'contracts: asked by the core of the name, then by registration number for one year',
+  sums[0].keyword === 'Acme' &&
     sums[1].filters.recipient_search_text.join() === 'U1,U2' &&
-    Date.parse(sums[0].filters.time_period[0].end_date) - Date.parse(sums[0].filters.time_period[0].start_date) >= 1095 * 864e5,
+    Date.parse(sums[1].filters.time_period[0].end_date) - Date.parse(sums[1].filters.time_period[0].start_date) >= 365 * 864e5,
+  sums,
+);
+sums.length = 0;
+r = await run(
+  'spend',
+  'org',
+  'Beta Corp',
+  {
+    usaspending: (url, req) => {
+      sums.push(JSON.parse(req.postData()));
+      return url.endsWith('/recipient/')
+        ? { results: [paid('BETA CORPORATION', 700, 'B1', 'P'), paid('BETA MARINE', 700, 'B2')], page_metadata: {} }
+        : { results: [] };
+    },
+  },
+  {},
+  itself,
+);
+check(
+  'contracts: a name that only the group has is said',
+  sums[1].filters.recipient_id === 'B1-P' && !r.facts['US contracts, last 12 months'] && /Only the group as a whole/.test(r.note),
   { r, sums },
 );
 r = await run('registers', 'org', 'Nordfirma AS', {

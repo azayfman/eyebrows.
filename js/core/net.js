@@ -42,10 +42,10 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
       u = relay() + '/?url=' + encodeURIComponent(url);
       if (secret.get('relay')) init.headers = { ...init.headers, 'X-Relay-Key': secret.get('relay') };
     }
-    let r;
+    let r, late;
     const go = async () => {
-      const late = AbortSignal.timeout(timeout),
-        free = await turn(new URL(u, location.href).host, stop);
+      late = AbortSignal.timeout(timeout);
+      const free = await turn(new URL(u, location.href).host, stop);
       try {
         return await fetch(u, { ...init, signal: stop && AbortSignal.any ? AbortSignal.any([stop, late]) : late });
       } finally {
@@ -62,6 +62,7 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
         e.name !== 'TimeoutError' &&
         (init.method || 'GET') === 'GET' &&
         navigator.onLine !== false &&
+        Date.now() - t0 < 5000 && // a site that kept us waiting and then hung up will do it again
         !refused.has(new URL(u, location.href).host)
       ) {
         r = await new Promise(ok => setTimeout(ok, 1200)).then(go).catch(() => null);
@@ -97,13 +98,12 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
       e.status = r.status;
       throw e;
     }
-    if (as === 'text') return r.text();
-    if (as === 'buffer') return r.arrayBuffer();
     try {
-      return await r.json();
+      return await (as === 'text' ? r.text() : as === 'buffer' ? r.arrayBuffer() : r.json());
     } catch (e) {
       if (stop?.aborted) throw new DOMException('Stopped', 'AbortError');
-      throw new Error('The source sent something other than data', { cause: e });
+      if (late.aborted) throw new Error('No answer in time', { cause: e });
+      throw new Error(as === 'json' ? 'The source sent something other than data' : 'The answer broke off', { cause: e });
     }
   })();
   if (ttl) mem.set(key, { t, p });

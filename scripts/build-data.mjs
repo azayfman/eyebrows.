@@ -633,6 +633,73 @@ export const jobs = {
     },
   },
 
+  /* -- companies -- */
+  // USAspending may take half a minute for one question, so the page looks a company up in this copy first
+  contractors: {
+    group: 'daily',
+    every: 7 * DAY,
+    source: 'USAspending',
+    url: 'https://www.usaspending.gov/recipient',
+    min: 5000,
+    limit: 15 * 60e3,
+    async run({ extra }) {
+      const end = new Date(),
+        start = new Date(end);
+      start.setUTCFullYear(end.getUTCFullYear() - 1);
+      const iso = d => d.toISOString().slice(0, 10),
+        ask = (what, body) =>
+          get(`https://api.usaspending.gov/api/v2/${what}/`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+            timeout: 120e3,
+          }),
+        paid = (by, page, agency) =>
+          ask(`search/spending_by_category/${by}`, {
+            filters: {
+              award_type_codes: ['A', 'B', 'C', 'D'],
+              time_period: [{ start_date: iso(start), end_date: iso(end) }],
+              ...(agency && { agencies: [{ type: 'awarding', tier: 'toptier', name: agency }] }),
+            },
+            limit: 100,
+            page,
+          });
+      const seen = new Map(), // registration and level -> row
+        pages = await Promise.all(
+          Array.from({ length: 10 }, (_, i) =>
+            ask('recipient', { award_type: 'contracts', limit: 1000, sort: 'amount', order: 'desc', page: i + 1 }),
+          ),
+        );
+      for (const x of pages.flatMap(p => p.results))
+        if (x.name && x.amount > 0 && !seen.has(x.id)) seen.set(x.id, [x.name, x.uei || '', x.recipient_level, r(x.amount, 0)]);
+      const rows = [...seen.values()].sort((a, b) => b[3] - a[3]),
+        single = new Map(rows.filter(x => x[2] !== 'P' && x[1]).map(x => [x[1], x]));
+      // which offices pay: the largest contractors of each office, more of them for the largest offices
+      const all = (await paid('awarding_agency', 1)).results.filter(x => x.amount > 1e8).slice(0, 25),
+        missed = [];
+      await Promise.all(
+        all.map(async ({ name, amount }, i) => {
+          try {
+            const l = await Promise.all(
+              Array.from({ length: amount > 1e11 ? 5 : amount > 1e10 ? 2 : 1 }, (_, k) => paid('recipient', k + 1, name)),
+            );
+            for (const x of l.flatMap(p => p.results)) {
+              const row = single.get(x.uei);
+              if (row && x.amount > 0) (row[4] ||= []).push([i, r(x.amount, 0)]);
+            }
+          } catch (e) {
+            console.warn(`     ${name}: ${e.message}`);
+            missed.push(name);
+          }
+        }),
+      );
+      if (missed.length > all.length / 4) throw new Error(`${missed.length} of ${all.length} offices did not answer`);
+      if (missed.length) extra.note = `Payments by these offices are missing: ${missed.sort().join(', ')}.`;
+      for (const x of rows) x[4]?.sort((a, b) => b[1] - a[1]);
+      return { from: iso(start), to: iso(end), offices: all.map(x => x.name), rows };
+    },
+  },
+
   /* -- internet -- */
   cables: {
     group: 'daily',

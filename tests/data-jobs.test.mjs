@@ -460,6 +460,63 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   check('news: a story in two feeds appears once, in the special list', l.length === 1 && l[0].k === 'aid', l);
 }
 
+/* contractors */
+{
+  const who = (id, name, recipient_level, amount) => ({ id: id + '-' + recipient_level, uei: id, name, recipient_level, amount }),
+    all = [
+      who('A', 'ALPHA INC', 'P', 5e9),
+      who('A', 'ALPHA INC', 'C', 3e9),
+      who('B', 'BETA LLC', 'R', 2.5e8),
+      who('Z', 'NOTHING PAID', 'R', 0),
+    ],
+    c = await run('contractors', [
+      ['/recipient/ {"award_type"', (u, o) => ({ results: JSON.parse(o.body).page === 1 ? all : all.slice(0, 1) })],
+      [
+        'awarding_agency/',
+        {
+          results: [
+            { name: 'Big Office', amount: 2e9 },
+            { name: 'Other Office', amount: 2e8 },
+            { name: 'Small', amount: 1e6 },
+          ],
+        },
+      ],
+      [
+        '"name":"Big Office"',
+        {
+          results: [
+            { uei: 'A', amount: 1e9 },
+            { uei: 'B', amount: 5 },
+            { uei: 'Q', amount: 7 },
+          ],
+        },
+      ],
+      ['"name":"Other Office"', { results: [{ uei: 'A', amount: 2e9 }] }],
+    ]);
+  same('contractors: each once, the largest first, with the offices that pay it', c.data?.rows, [
+    ['ALPHA INC', 'A', 'P', 5e9],
+    [
+      'ALPHA INC',
+      'A',
+      'C',
+      3e9,
+      [
+        [1, 2e9],
+        [0, 1e9],
+      ],
+    ],
+    ['BETA LLC', 'B', 'R', 2.5e8, [[0, 5]]],
+  ]);
+  same('contractors: offices that pay little are left out', c.data?.offices, ['Big Office', 'Other Office']);
+  const d = await run('contractors', [
+    ['/recipient/ {"award_type"', { results: all }],
+    ['awarding_agency/', { results: Array.from({ length: 5 }, (_, i) => ({ name: 'Office ' + i, amount: 2e8 })) }],
+    ['"name":"Office 0"', () => undefined],
+    ['"name":"Office', { results: [{ uei: 'A', amount: 1e9 }] }],
+  ]);
+  check('contractors: an office that does not answer is named', /missing: Office 0\.$/.test(d.extra.note), d);
+}
+
 /* the smaller jobs */
 {
   const v = await run(

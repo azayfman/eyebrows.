@@ -1,6 +1,6 @@
 import { manifest, snap } from '../core/net.js';
 import { num, usd, day, plural, regionName } from '../core/dom.js';
-import { Q, tools, list } from './ask.js';
+import { Q, tools, list, stopped } from './ask.js';
 import { bare, oneOff, siteOf, words as norm } from './kinds.js';
 // Companies and people in public registers.
 /* Names repeat. When a source has more than one entry that fits, or none that fits exactly, nothing is written on the item:
@@ -396,7 +396,11 @@ export async function openalex(n, t = tools()) {
       note: 'Read by ORCID number.',
     };
   }
-  const r = await t.ask('OpenAlex', 'https://api.openalex.org/authors?per-page=25&search=' + Q(n.label)),
+  const r = await t.ask(
+      'OpenAlex',
+      'https://api.openalex.org/authors?per-page=25&select=id,display_name,display_name_alternatives,works_count,cited_by_count,orcid,last_known_institutions,affiliations,topics&search=' +
+        Q(n.label),
+    ),
     same = r.results.filter(x => [x.display_name, ...(x.display_name_alternatives || [])].some(l => norm(l) === norm(n.label)));
   return {
     items: same.slice(0, 6).map(a => {
@@ -566,55 +570,147 @@ export async function insiders(n, t = tools()) {
 }
 
 /* ---- US government contracts ---- */
+/** "The Boeing Company" -> "Boeing": the search looks for these letters inside the registered names. */
+const core = s =>
+  s
+    .replace(/^the\s+/i, '')
+    .replace(/([\s,]+(incorporated|inc|llc|llp|ltd|limited|corporation|corp|company|co|gmbh|plc|ag|sa|nv|bv|lp)\b\.?)+$/i, '')
+    .trim() || s;
+/** What was paid to a company in 12 months. all: [{ name, uei, amount, group }], group: a parent with everything its daughters got. */
+function paidTo(label, all) {
+  const named = all.filter(x => x.amount > 0 && sameOrg(x.name, label)),
+    same = named.filter(x => !x.group),
+    group = named.filter(x => x.group).sort((a, b) => b.amount - a.amount)[0],
+    words = norm(core(label)),
+    near = all.filter(x => x.amount > 0 && !x.group && !named.includes(x) && ` ${norm(x.name)} `.includes(` ${words} `)),
+    sum = same.reduce((s, x) => s + x.amount, 0);
+  return {
+    same,
+    group,
+    sum,
+    facts: {
+      'US contracts, last 12 months': same.length ? usd(sum) : '',
+      'US contracts of its whole group': group && group.amount > sum * 1.01 ? usd(group.amount) : '',
+    },
+    notes: [
+      !same.length && group ? 'Only the group as a whole is registered under this name.' : '',
+      near.length
+        ? `Not counted, because the name differs: ${list(
+            near.map(x => `${x.name} (${usd(x.amount)})`),
+            4,
+          )}.`
+        : '',
+    ],
+  };
+}
+const payer = (name, amount) => ({
+  kind: 'org',
+  label: name,
+  rel: 'paid by',
+  c: 2,
+  about: { 'Contracts, last 12 months': usd(amount) },
+});
+const said = notes => notes.filter(Boolean).join(' ');
+/**
+ * Looks in this site's copy of the largest contractors, because USAspending itself is slow. It is asked when somebody wants that,
+ * without a copy, and when a company that is not in the copy is looked up again.
+ */
 export async function spend(n, t = tools()) {
+  const copy = t.itself ? null : await t.copy('contractors').catch(e => (stopped(e) ? Promise.reject(e) : null));
+  if (!copy) return spendLive(n, t);
+  const { rows, offices, from, to } = copy.data,
+    { same, group, facts, notes } = paidTo(
+      n.label,
+      rows.map(([name, uei, level, amount, by]) => ({ name, uei, amount, by, group: level === 'P' })),
+    );
+  if (!same.length && !group && t.fresh) return spendLive(n, t);
+  if (!same.length && !group)
+    return {
+      note: said([
+        `Not among the ${num(rows.length)} largest US government contractors of the last 12 months, which all got at least ${usd(rows.at(-1)[3])}.`,
+        ...notes,
+      ]),
+      deeper: 'Ask USAspending itself (up to 40 seconds)',
+    };
+  const by = new Map();
+  for (const x of same) for (const [i, a] of x.by || []) by.set(offices[i], (by.get(offices[i]) || 0) + a);
+  return {
+    facts,
+    items: [...by]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, a]) => payer(name, a)),
+    note: said([
+      same.length ? `Counts ${plural(same.length, 'company registration')} with this name, ${from} to ${to}.` : '',
+      ...notes,
+      by.size ? '' : 'This site’s copy does not say which offices paid.',
+      copy.note,
+    ]),
+    deeper: by.size ? '' : 'Ask USAspending itself (up to 40 seconds)',
+  };
+}
+async function spendLive(n, t) {
+  t.patience = 40000;
   const end = new Date(),
     start = new Date(end);
-  start.setUTCFullYear(end.getUTCFullYear() - 3);
+  start.setUTCFullYear(end.getUTCFullYear() - 1);
   const iso = d => d.toISOString().slice(0, 10),
-    ask = (what, text) =>
-      t.ask('USAspending', `https://api.usaspending.gov/api/v2/search/spending_by_category/${what}/`, {
+    post = (path, body) =>
+      t.ask('USAspending', `https://api.usaspending.gov/api/v2/${path}/`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(body),
+        ttl: 36e5,
+        timeout: 30000,
+      }),
+    r = await post('recipient', {
+      keyword: core(n.label).slice(0, 80),
+      award_type: 'contracts',
+      sort: 'amount',
+      order: 'desc',
+      limit: 100,
+      page: 1,
+    }),
+    { same, group, sum, facts, notes } = paidTo(
+      n.label,
+      r.results.map(x => ({ ...x, group: x.recipient_level === 'P' })),
+    ),
+    ids = same.map(x => x.uei).filter(Boolean),
+    // searched by registration number, so that only these companies' money is counted
+    whose = ids.length ? { recipient_search_text: ids.slice(0, 20) } : group && { recipient_id: group.id },
+    a =
+      whose &&
+      (await t.soft(
+        'USAspending (paying offices)',
+        post('search/spending_by_category/awarding_agency', {
           filters: {
-            recipient_search_text: text,
+            ...whose,
             award_type_codes: ['A', 'B', 'C', 'D'],
             time_period: [{ start_date: iso(start), end_date: iso(end) }],
           },
-          limit: 100,
+          limit: 10,
           page: 1,
         }),
-        ttl: 36e5,
-        timeout: 40000,
-      }),
-    r = await ask('recipient', [n.label.slice(0, 80)]),
-    same = r.results.filter(x => sameOrg(x.name, n.label)),
-    near = r.results.filter(x => !same.includes(x) && x.amount > 0),
-    sum = same.reduce((s, x) => s + x.amount, 0),
-    ids = same.map(x => x.uei).filter(Boolean),
-    // searched by registration number, so that only these companies' money is counted
-    a = ids.length ? await t.soft('USAspending (paying offices)', ask('awarding_agency', ids.slice(0, 20))) : null,
-    others = near.length
-      ? `Not counted, because the name differs: ${list(
-          near.map(x => `${x.name} (${usd(x.amount)})`),
-          4,
-        )}.`
-      : '';
+      ));
   return {
-    facts: same.length ? { 'US contracts, last 3 years': usd(sum) } : {},
+    facts,
     items: (a?.results || [])
       .filter(x => x.amount > 0)
       .slice(0, 6)
-      .map(x => ({ kind: 'org', label: x.name, rel: 'paid by', c: 2, about: { 'Contracts, last 3 years': usd(x.amount) } })),
-    note: same.length
-      ? [
-          `Counts ${plural(same.length, 'company registration')} with this name, ${iso(start)} to ${iso(end)}.`,
-          r.page_metadata?.hasNext ? 'There are more than 100 similar names, so some may be missing.' : '',
-          others,
-        ]
-          .filter(Boolean)
-          .join(' ')
-      : `No contracts under exactly this name in the last 3 years. ${others}`.trim(),
+      .map(x => payer(x.name, x.amount)),
+    note: said([
+      same.length
+        ? `Counts ${plural(same.length, 'company registration')} with this name, ${iso(start)} to ${iso(end)}.`
+        : group
+          ? ''
+          : 'No contracts under exactly this name in the last 12 months.',
+      r.page_metadata?.hasNext ? 'There are more than 100 similar names, so some may be missing.' : '',
+      // the search by number also finds the daughters of these companies
+      same.length && (a?.results || []).reduce((s, x) => s + x.amount, 0) > sum * 1.01
+        ? 'The paying offices are those of the whole group.'
+        : '',
+      ...notes,
+    ]),
   };
 }
 

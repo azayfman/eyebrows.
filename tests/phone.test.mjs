@@ -69,6 +69,34 @@ const { check, done } = checks('phone'),
     }),
   );
 }
+/* phone: a search shows its results, which lie below the form */
+{
+  const c = await context(br, phone);
+  await Promise.all(
+    ['corporate', 'socmint'].map(async tab => {
+      const p = await c.newPage();
+      await p.goto(base + '#/investigate/' + tab);
+      const q = p.locator('#view input:not([type=checkbox])').first();
+      await q.waitFor();
+      await q.fill('Acme');
+      await q.press('Enter');
+      const seen = await p
+        .waitForFunction(
+          () => {
+            const b = [...document.querySelectorAll('#view .panel')].find(x => /^\s*Results/.test(x.innerText));
+            const top = b?.getBoundingClientRect().top;
+            return top >= 0 && top < innerHeight / 2 && document.activeElement === document.body;
+          },
+          null,
+          { timeout: 8000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      check(`phone ${tab}: a search brings its results into view`, seen);
+      await p.close();
+    }),
+  );
+}
 /* sideways: the map ends above the tabs, the globe fits, and no button lies on another */
 {
   const c = await context(br, { ...phone, viewport: { width: 750, height: 340 } }),

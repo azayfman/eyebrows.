@@ -3,20 +3,31 @@ import { words } from './kinds.js';
 // What every lookup is built from.
 export const Q = encodeURIComponent;
 export const stopped = e => e?.name === 'AbortError';
+const ONE = 12000, // the longest wait for one answer, in ms
+  ALL = 20000; // and for all the answers of one lookup, which may have to ask one after the other
 /**
  * The tools one run of a lookup gets. A source that does not answer is kept in `failed`, so a gap never reads as "nothing
  * found". fresh: the lookup is done again on purpose, so an answer remembered from minutes ago will not do.
+ * itself: the source is to be asked, not this site's copy of it.
  */
-export function tools({ signal, step, fresh } = {}) {
+export function tools({ signal, step, fresh, itself } = {}) {
   const failed = [],
+    began = Date.now(),
     t = {
       signal,
       step,
       fresh,
+      itself,
       failed,
+      patience: ALL,
+      /** How long this lookup has been running, in ms. */
+      spent: () => Date.now() - began,
       /** Asks a source and gives its answer. */
-      ask: (src, url, { ttl = 6e5, ...o } = {}) =>
-        get(url, { src, ttl: fresh ? Math.min(ttl, 2000) : ttl, timeout: 20000, signal, ...o }),
+      async ask(src, url, { ttl = 6e5, timeout = ONE, ...o } = {}) {
+        const left = Math.max(t.patience, timeout) - t.spent();
+        if (left < 300) throw new Error('No answer in time');
+        return get(url, { src, ttl: fresh ? Math.min(ttl, 2000) : ttl, timeout: Math.min(timeout, left), signal, ...o });
+      },
       fail(site, error) {
         if (!failed.some(f => f.site === site)) failed.push({ site, error: error?.message || String(error) });
       },

@@ -2144,3 +2144,13 @@ dialog h3 {
     border: 1px solid #777 !important;
   }
 }
+/* results that were just asked for, on a small screen */
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .panel.landing .facts {
+    grid-template-columns: minmax(0, 45%) 1fr;
+  }
+  .desk.two .panel.fill.landing {
+    min-height: 80vh;
+    min-height: 80svh;
+  }
+}

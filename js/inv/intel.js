@@ -10,6 +10,7 @@ import {
   when,
   ago,
   toast,
+  compact,
   download,
   plural,
   spinner,
@@ -40,6 +41,29 @@ const silent = l => {
   const names = [...new Set(l.map(f => f.site))];
   return `No answer from ${names.join(', ')}, so ${names.length > 1 ? 'they were' : 'it was'} not searched.`;
 };
+/** "Still waiting for A and B", with a way to stop it. What has arrived is on screen already. */
+const waitingFor = (names, stop) =>
+  h(
+    'div',
+    { class: 'row waiting' },
+    spinner(
+      names.length > 3
+        ? `Asking ${names.length} more sources…`
+        : `Still waiting for ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : ''}${names.at(-1)}…`,
+    ),
+    btn('Stop waiting', stop, 'sm ghost'),
+  );
+/** On small screens the results lie below the form: puts the keyboard away and brings them into view. */
+function reveal(el) {
+  if (!compact()) return;
+  document.activeElement?.blur();
+  const still = matchMedia('(prefers-reduced-motion:reduce)').matches,
+    p = el.closest('.panel') || el;
+  p.classList.add('landing'); // tall enough to reach the top of the screen while it is still empty
+  p.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+}
+/** Copies this site keeps that a lookup reads. They are fetched while the name is being typed. */
+const COPIES = { spend: 'contractors', lists: 'sanctions', atlas: 'atlas', ransom: 'ransomware', c2: 'c2', news: 'news' };
 /* Each search: [kind, title, placeholder, lookups] */
 const T = {
   identity: [
@@ -110,7 +134,8 @@ export function intelTab(id) {
       },
     );
   function form() {
-    const i = h('input', { placeholder: cur[2], 'aria-label': cur[1], autocomplete: 'off' }),
+    const early = () => navigator.connection?.saveData || cur[3].forEach(l => COPIES[l] && snap(COPIES[l]).catch(() => {})), // told when searched
+      i = h('input', { placeholder: cur[2], 'aria-label': cur[1], autocomplete: 'off', onfocus: early }),
       ck = cur[3].map(l => [l, h('input', { type: 'checkbox', checked: true })]);
     set(
       box,
@@ -217,8 +242,19 @@ function results(title) {
     );
     set(
       body,
-      notes.map(n => h('p', { class: n[1] ? 'err' : 'fine' }, n[0])),
-      busy > 0 && spinner(`${plural(busy, 'source')} still working…`),
+      waiting.size > 0 &&
+        waitingFor(
+          [...waiting].map(id => byId(id).src),
+          giveUp,
+        ),
+      notes.map(n =>
+        h(
+          'p',
+          { class: n.err ? 'err' : 'fine' },
+          n.text,
+          n.again && [' ', btn(n.word || 'Try again', () => again(n.again, !!n.word), 'sm ghost')],
+        ),
+      ),
       rows.length > 0 &&
         table(
           [
@@ -255,79 +291,98 @@ function results(title) {
           outs(root).map(([t, u]) => link(t, u)),
         ),
       root &&
-        !busy &&
-        asked > 0 &&
+        !waiting.size &&
+        state.size > 0 &&
         !rows.length &&
         !Object.values(root.facts).some(Boolean) &&
         h(
           'p',
           { class: 'note' },
-          unanswered >= asked
+          count('none') >= state.size
             ? 'No source answered, so nothing was checked. Try again later.'
-            : unanswered + halved >= asked
+            : count('none') + count('half') >= state.size
               ? 'Nothing found, but no source answered in full. Try again later.'
-              : unanswered + halved
+              : count('none') + count('half')
                 ? 'Nothing found in the sources that answered.'
                 : 'Nothing found.',
         ),
     );
   };
-  let notes = [],
-    busy = 0,
-    asked = 0, // sources asked
-    unanswered = 0, // those of them that failed as a whole
-    halved = 0, // and those that gave nothing while some of their sites were silent
-    stop = null; // ends the search before, so that its answers cannot land here
+  let notes = [], // { id, text, err, again: the lookup to run again, word: what its button says }
+    turn = {}; // the search on screen; the answers to an earlier one are dropped
+  const waiting = new Set(), // lookups that have not answered yet
+    // how each lookup ended: 'full', 'none' (no answer), or 'half' (it gave nothing while some of its sites were silent)
+    state = new Map(),
+    count = how => [...state.values()].filter(x => x === how).length;
+  const begin = (kind, label) => {
+    turn.stop?.abort();
+    turn = { stop: new AbortController() };
+    root = { kind, label, facts: {} };
+    rows = [];
+    notes = [];
+    waiting.clear();
+    state.clear();
+  };
+  async function ask(id, how = {}) {
+    const L = byId(id),
+      me = turn,
+      { stop } = me,
+      mine = () => turn === me && me.stop === stop;
+    waiting.add(id);
+    try {
+      const r = await L.run(root, { signal: stop.signal, ...how });
+      if (!mine()) return;
+      for (const [k, v] of Object.entries(r.facts || {})) if (v != null && v !== '') root.facts[k] = v;
+      if (r.at) [root.lat, root.lon] = r.at;
+      const add = i => {
+        const had = rows.find(x => x.id === id && x.i.kind === i.kind && x.i.label === i.label && x.i.rel === i.rel);
+        if (!had) rows.push({ i, id, src: i.by || L.src });
+      };
+      for (const i of r.items || []) {
+        i.label = clean(i.kind, i.label);
+        add(i);
+        for (const [k, l, rel, c] of i.extra || []) add({ kind: k, label: l, rel, c: c || 1, by: i.by });
+      }
+      if (r.note) notes.push({ id, text: `${L.name}: ${r.note}`, again: r.deeper && id, word: r.deeper });
+      if (r.failed?.length) notes.push({ id, text: `${L.name}: ${silent(r.failed)}`, err: true, again: id });
+      state.set(id, r.failed?.length && !r.items?.length ? 'half' : 'full');
+    } catch (e) {
+      if (!mine()) return;
+      state.set(id, 'none');
+      notes.push({ id, text: `${L.name}: ${e.message}`, err: true, again: id });
+    }
+    waiting.delete(id);
+    draw();
+  }
+  function again(id, itself) {
+    notes = notes.filter(n => n.id !== id);
+    ask(id, { fresh: true, itself });
+    draw();
+  }
+  function giveUp() {
+    turn.stop.abort();
+    turn.stop = new AbortController();
+    for (const id of waiting) {
+      state.set(id, 'none');
+      notes.push({ id, text: `${byId(id).name}: you did not wait for ${byId(id).src}.`, again: id });
+    }
+    waiting.clear();
+    draw();
+  }
   return {
     el,
     outOnly(kind, label) {
-      stop?.abort();
-      busy = asked = 0;
-      root = { kind, label, facts: {} };
-      rows = [];
-      notes = [['No free source answers this inside a web page. These sites do:']];
+      begin(kind, label);
+      notes = [{ text: 'No free source answers this inside a web page. These sites do:' }];
       draw();
+      reveal(el);
     },
     async run(kind, label, ids) {
-      stop?.abort();
-      const me = (stop = new AbortController()),
-        mine = () => stop === me;
-      root = { kind, label, facts: {} };
-      rows = [];
-      notes = [];
-      busy = asked = ids.length;
-      unanswered = halved = 0;
+      begin(kind, label);
+      const all = ids.map(id => ask(id));
       draw();
-      await Promise.all(
-        ids.map(async id => {
-          const L = byId(id);
-          try {
-            const r = await L.run(root, { signal: me.signal });
-            if (!mine()) return;
-            for (const [k, v] of Object.entries(r.facts || {})) if (v != null && v !== '') root.facts[k] = v;
-            if (r.at) [root.lat, root.lon] = r.at;
-            for (const i of r.items || []) {
-              i.label = clean(i.kind, i.label);
-              rows.push({ i, src: i.by || L.src });
-              for (const [k, l, rel, c] of i.extra || [])
-                rows.push({ i: { kind: k, label: l, rel, c: c || 1 }, src: i.by || L.src });
-            }
-            if (r.note) notes.push([`${L.name}: ${r.note}`]);
-            if (r.failed?.length) {
-              notes.push([`${L.name}: ${silent(r.failed)}`, 1]);
-              if (!r.items?.length) halved++;
-            }
-          } catch (e) {
-            if (!mine()) return;
-            unanswered++;
-            notes.push([`${L.name}: ${e.message}`, 1]);
-          }
-          if (mine()) {
-            busy--;
-            draw();
-          }
-        }),
-      );
+      reveal(el);
+      await Promise.all(all);
     },
   };
 }
@@ -708,7 +763,9 @@ function stream(title, intro, ph, load, cols, kind) {
   const i = h('input', { placeholder: ph, 'aria-label': ph }),
     side = h('div'),
     out = h('div', h('p', { class: 'note' }, 'Results land here first. You choose what goes on the graph.'));
-  let turn = null; // the search on screen; the answer to an earlier one is dropped
+  let turn = null, // the search on screen; the answer to an earlier one is dropped
+    enough, // shows what there is and waits no longer
+    first; // nothing of this search has been shown yet
   const run = async q => {
     q = (q || i.value).trim();
     if (!q) {
@@ -716,13 +773,26 @@ function stream(title, intro, ph, load, cols, kind) {
       return i.focus();
     }
     i.value = q;
-    turn?.abort();
+    turn?.abort?.();
     const me = (turn = new AbortController());
     set(out, spinner());
     set(side);
-    let rows;
+    reveal(out);
+    first = true;
+    let rows, sofar;
+    // what has arrived is shown at once; the slow sites can be left out
+    const part = (l, names) => {
+      if (turn !== me) return;
+      sofar = l;
+      show(q, l, names);
+    };
+    enough = () => {
+      turn = {};
+      me.abort();
+      show(q, sofar, []);
+    };
     try {
-      rows = await load(q, { signal: me.signal });
+      rows = await load(q, { signal: me.signal, part });
     } catch (e) {
       if (turn === me)
         set(
@@ -732,7 +802,9 @@ function stream(title, intro, ph, load, cols, kind) {
         );
       return;
     }
-    if (turn !== me) return;
+    if (turn === me) show(q, rows, []);
+  };
+  function show(q, rows, waits) {
     const gaps = rows.failed?.length > 0 && h('p', { class: 'err' }, silent(rows.failed)),
       // a name of two words or more rarely fits by chance, one word often does
       c = /\s/.test(q) ? 2 : 1;
@@ -778,6 +850,7 @@ function stream(title, intro, ph, load, cols, kind) {
     );
     set(
       out,
+      waits.length > 0 && waitingFor(waits, enough),
       gaps,
       rows.length
         ? [
@@ -809,9 +882,11 @@ function stream(title, intro, ph, load, cols, kind) {
             ),
             table([...cols, { t: '', f: r => btn('Add', () => add([r]), 'sm') }], rows, { max: 150 }),
           ]
-        : h('p', { class: 'note' }, gaps ? 'Nothing found in the sources that answered.' : 'Nothing found.'),
+        : !waits.length && h('p', { class: 'note' }, gaps ? 'Nothing found in the sources that answered.' : 'Nothing found.'),
     );
-  };
+    if (first) reveal(out); // the counts above have just pushed it down
+    first = false;
+  }
   const el = h(
     'div',
     { class: 'desk two' },

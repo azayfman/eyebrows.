@@ -128,6 +128,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
       [
         `${L.name} for ${m.label}: ${gaps.length && found === 'nothing found' ? 'nothing found where an answer came' : found}`,
         r.note,
+        r.deeper && found === 'nothing found' && 'Run it again to ask the source itself, which can take 40 seconds.',
         gaps.length && `Incomplete, no answer from ${gaps.map(f => `${f.site} (${f.error})`).join(', ')}`,
         lost.length && `No longer listed: ${lost.map(e => G.node(e.a === nid ? e.b : e.a)?.label).join(', ')}`,
       ]
@@ -144,7 +145,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
 /* Lookups of one sort do not start closer together than this many ms, and at most two of them run at once. */
 const GAP = { certs: 1200, breach: 1600, wallet: 700, sweep: 1500, ghub: 800, where: 1100, posts: 800 },
   LEAST = 250,
-  LANES = 4;
+  LANES = 6;
 const wait = (ms, signal) =>
   new Promise(ok => {
     const t = setTimeout(ok, ms);

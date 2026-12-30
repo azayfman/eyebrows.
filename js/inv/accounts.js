@@ -241,58 +241,88 @@ export async function sweep(u, t = tools()) {
 const needText = q => {
   if (!/[\p{L}\p{N}]/u.test(q)) throw new Error('Type at least one letter or digit to search for.');
 };
-/** Newest public posts: [{ at, who, text, url, site, likes }], with failed: [{ site, error }] on the list. */
-export async function posts(q, { signal, fresh } = {}) {
+/** Where posts are searched: [site, address for q (null when it cannot be asked), answer => posts]. */
+const POSTS = [
+  [
+    'Bluesky',
+    q => 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?limit=60&sort=latest&q=' + Q(q),
+    r =>
+      (r.posts || []).map(p => ({
+        at: p.record.createdAt,
+        who: p.author.handle,
+        text: p.record.text || '',
+        likes: p.likeCount,
+        url: `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
+      })),
+  ],
+  [
+    'Mastodon',
+    q => {
+      const tag = q.replace(/[^\p{L}\p{N}_]/gu, '');
+      return tag && 'https://mastodon.social/api/v1/timelines/tag/' + Q(tag) + '?limit=40';
+    },
+    r =>
+      r.map(p => ({
+        at: p.created_at,
+        who: p.account.acct,
+        text: plain(p.content),
+        likes: p.favourites_count,
+        url: p.url || p.uri,
+      })),
+  ],
+  [
+    'Hacker News',
+    q => 'https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=50&query=' + Q('"' + q + '"'),
+    r =>
+      (r.hits || []).map(p => ({
+        at: p.created_at,
+        who: p.author,
+        text: p.title || plain(p.comment_text),
+        likes: p.points,
+        url: 'https://news.ycombinator.com/item?id=' + p.objectID,
+      })),
+  ],
+  [
+    'Lemmy',
+    q => 'https://lemmy.world/api/v3/search?type_=Posts&sort=New&limit=30&q=' + Q(q),
+    r =>
+      (r.posts || []).map(p => ({
+        at: p.post.published,
+        who: p.creator.name,
+        text: p.post.name,
+        likes: p.counts.score,
+        url: p.post.ap_id,
+      })),
+  ],
+];
+/**
+ * Newest public posts: [{ at, who, text, url, site, likes }], with failed: [{ site, error }] on the list.
+ * part(posts so far, names of the sites still to answer) is called after every answer but the last.
+ */
+export async function posts(q, { signal, fresh, part } = {}) {
   needText(q);
   const t = tools({ signal, fresh }),
-    ask = (s, u) => t.soft(s, t.ask(s, u, { timeout: 12000 })),
-    tag = q.replace(/[^\p{L}\p{N}_]/gu, '');
-  const [b, m, hn, le] = await Promise.all([
-    ask('Bluesky', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?limit=60&sort=latest&q=' + Q(q)),
-    tag ? ask('Mastodon', 'https://mastodon.social/api/v1/timelines/tag/' + Q(tag) + '?limit=40') : null,
-    ask('Hacker News', 'https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=50&query=' + Q('"' + q + '"')),
-    ask('Lemmy', 'https://lemmy.world/api/v3/search?type_=Posts&sort=New&limit=30&q=' + Q(q)),
-  ]);
-  if (t.failed.length > (tag ? 3 : 2))
+    asked = POSTS.map(([site, at, read]) => ({ site, url: at(q), read })).filter(x => x.url),
+    waiting = new Set(asked.map(x => x.site)),
+    got = [],
+    now = () =>
+      Object.assign(
+        [...got].sort((x, y) => new Date(y.at) - new Date(x.at)),
+        { failed: [...t.failed] },
+      );
+  await Promise.all(
+    asked.map(async ({ site, url, read }) => {
+      const l = await t.soft(site, t.ask(site, url).then(read), []);
+      got.push(...l.map(x => ({ site, ...x })));
+      waiting.delete(site);
+      if (waiting.size && l.length) part?.(now(), [...waiting]);
+    }),
+  );
+  if (t.failed.length === asked.length)
     throw Object.assign(new Error(`None of the sites answered. ${t.failed.map(f => `${f.site}: ${f.error}`).join('. ')}`), {
       failed: t.failed,
     });
-  const out = [
-    ...(b?.posts || []).map(p => ({
-      site: 'Bluesky',
-      at: p.record.createdAt,
-      who: p.author.handle,
-      text: p.record.text || '',
-      likes: p.likeCount,
-      url: `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
-    })),
-    ...(m || []).map(p => ({
-      site: 'Mastodon',
-      at: p.created_at,
-      who: p.account.acct,
-      text: plain(p.content),
-      likes: p.favourites_count,
-      url: p.url || p.uri,
-    })),
-    ...(hn?.hits || []).map(p => ({
-      site: 'Hacker News',
-      at: p.created_at,
-      who: p.author,
-      text: p.title || plain(p.comment_text),
-      likes: p.points,
-      url: 'https://news.ycombinator.com/item?id=' + p.objectID,
-    })),
-    ...(le?.posts || []).map(p => ({
-      site: 'Lemmy',
-      at: p.post.published,
-      who: p.creator.name,
-      text: p.post.name,
-      likes: p.counts.score,
-      url: p.post.ap_id,
-    })),
-  ].sort((x, y) => new Date(y.at) - new Date(x.at));
-  out.failed = t.failed;
-  return out;
+  return now();
 }
 /** Articles that name something: [{ t, src, at, url, text, cc }], with failed: [{ site, error }] and updated on the list. */
 export async function newsAbout(q, { signal, fresh } = {}) {

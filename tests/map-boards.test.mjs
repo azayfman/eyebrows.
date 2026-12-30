@@ -1,0 +1,301 @@
+// The boards under the map, the route planner first.
+/* global S */ // the map, put on the page by start()
+import { checks, serve, browser, context, open } from './lib.mjs';
+
+const { check, done } = checks('map boards');
+const J = o => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }),
+  sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* A small made-up town: a straight road from A to B along latitude 40, and a detour to the north. */
+const X = i => -100 + i / 1000,
+  readers = [
+    [40.0001, X(20), 90, 0, 0], // looks along the road
+    [40.0001, X(40), -1, 0, 0], // nobody noted where it looks
+    [40.0003, X(60), 0, 0, 0], // looks north, away from the road
+    [41.0, X(50), 90, 0, 0], // far away
+  ];
+const alpr = JSON.stringify({
+  id: 'alpr',
+  updated: new Date().toISOString(),
+  data: { brand: ['Flock'], op: ['City Police'], rows: readers },
+});
+const { base, close } = await serve(rel => (rel === 'data/alpr.json' ? alpr : undefined));
+const br = await browser();
+/* Google's polyline coding with six decimals, as Valhalla sends it */
+const code = pts => {
+  let a = 0,
+    b = 0,
+    s = '';
+  const put = v => {
+    v = v < 0 ? ~(v << 1) : v << 1;
+    while (v >= 32) {
+      s += String.fromCharCode((32 | (v & 31)) + 63);
+      v >>= 5;
+    }
+    s += String.fromCharCode(v + 63);
+  };
+  for (const [x, y] of pts) {
+    const la = Math.round(y * 1e6),
+      lo = Math.round(x * 1e6);
+    put(la - a);
+    put(lo - b);
+    a = la;
+    b = lo;
+  }
+  return s;
+};
+const way = (pts, time) => ({ legs: [{ shape: code(pts) }], summary: { time, length: 10 } }),
+  straight = [
+    [X(0), 40],
+    [X(50), 40],
+    [X(100), 40],
+  ],
+  detour = [
+    [X(0), 40],
+    [X(10), 40.02],
+    [X(90), 40.02],
+    [X(100), 40],
+  ];
+const start = async (hash, answers, stored = {}) => {
+  const ctx = await context(br, { answers });
+  await ctx.addInitScript(o => {
+    for (const k in o) if (localStorage.getItem('hb.' + k) == null) localStorage.setItem('hb.' + k, JSON.stringify(o[k]));
+  }, stored);
+  const s = await open(ctx, base, hash);
+  await s.p.evaluate(async () => {
+    window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
+  });
+  return { ctx, ...s, board: s.p.locator('.board') };
+};
+const until = (p, f, arg, ms = 12000) =>
+  p.waitForFunction(f, arg, { timeout: ms }).then(
+    () => true,
+    () => false,
+  );
+const says = (p, re, ms) => until(p, r => new RegExp(r).test(document.querySelector('.board').innerText), re.source, ms);
+const go = async (board, a, b) => {
+  await board.getByLabel('From').fill(a);
+  await board.getByLabel('To').fill(b);
+  await board.getByRole('button', { name: 'Find the quietest way' }).click();
+};
+const A = '40.0, -100.0',
+  B = '40.0, -99.9';
+
+const jobs = [
+  /* the planner finds a way around, and says what it did */
+  async () => {
+    const asked = [];
+    const { ctx, p, errs, board } = await start('#/map/surveillance', {
+      'valhalla1.openstreetmap.de': url => {
+        const q = JSON.parse(new URL(url).searchParams.get('json'));
+        asked.push(q);
+        return J({ trip: q.exclude_locations?.length > 1 ? way(detour, 900) : way(straight, 600) });
+      },
+      'photon.komoot.io': () =>
+        J({
+          features: [
+            {
+              properties: { name: 'Smalltown', state: 'Nebraska', country: 'United States', type: 'city' },
+              geometry: { coordinates: [-100, 40] },
+            },
+            {
+              properties: { name: 'Smalltown', state: 'Ohio', country: 'United States', type: 'city' },
+              geometry: { coordinates: [-82, 40] },
+            },
+          ],
+        }),
+    });
+    await go(board, 'Smalltown xq', B);
+    check('the quietest way is found', await says(p, /0 readers[\s\S]*Quietest way/), await board.innerText());
+    const t = await board.innerText();
+    check(
+      'readers that look at the road or at an unknown side count, others do not',
+      /2 readers\s*Fastest way/.test(t) && /2 readers fewer for 5 more minutes/.test(t),
+      t,
+    );
+    check('it says which places it used', /A: Smalltown/.test(t) && /Nebraska/.test(t), t);
+    check('it offers the other places of that name', /Or:/.test(t) && /Ohio/.test(t), t);
+    check('the router is told which spots to keep off', asked.at(-1).exclude_locations.length === 2, asked.at(-1));
+    check('both ways are drawn', await p.evaluate(() => !!S.map.getSource('route-fast') && !!S.map.getSource('route-quiet')));
+    await p.evaluate(() => (location.hash = '#/map/economy'));
+    check(
+      'the ways leave the map with the section',
+      await until(p, () => S.module === 'economy' && !S.map.getSource('route-quiet') && !S.map.getSource('route-fast')),
+    );
+    check('no errors while planning', !errs.length, errs);
+    await ctx.close();
+  },
+  /* when the clever router is down, that is said */
+  async () => {
+    const { ctx, p, board } = await start('#/map/surveillance', {
+      'valhalla1.openstreetmap.de': () => ({ status: 503, body: '' }),
+      'router.project-osrm.org': () => J({ routes: [{ geometry: { coordinates: straight }, duration: 700, distance: 9e3 }] }),
+    });
+    await go(board, A, B);
+    check(
+      'without the clever router it says that it could not look for a way around',
+      await says(p, /did not answer, so only ready-made ways were compared/),
+      await board.innerText(),
+    );
+    await ctx.close();
+  },
+  /* leaving while it is still looking */
+  async () => {
+    const { ctx, p, board } = await start('#/map/surveillance', {
+      'valhalla1.openstreetmap.de': async () => {
+        await sleep(2500);
+        return J({ trip: way(straight, 600) });
+      },
+    });
+    await until(p, () => S.map.getLayer('slot-line'));
+    await go(board, A, B);
+    await sleep(600);
+    await p.evaluate(() => (location.hash = '#/map/economy'));
+    await sleep(3000);
+    check(
+      'a search that ends after leaving draws nothing',
+      await p.evaluate(() => !S.map.getSource('route-quiet') && Math.abs(S.map.getCenter().lng + 32) < 1),
+      await p.evaluate(() => S.map.getCenter()),
+    );
+    await ctx.close();
+  },
+  /* a long drive with more readers than fit in one question */
+  async () => {
+    const { ctx, p } = await start('#/astro', {
+      'valhalla1.openstreetmap.de': url => {
+        const q = JSON.parse(new URL(url).searchParams.get('json')),
+          [a, b] = q.locations;
+        const pt = (lo, la) => [lo, la];
+        return J({
+          trip: q.exclude_locations?.length
+            ? way(
+                [pt(a.lon, a.lat), pt(a.lon + 0.002, 40.02), pt(b.lon - 0.002, 40.02), pt(b.lon, b.lat)],
+                500 * Math.abs(b.lon - a.lon) + 60,
+              )
+            : way([pt(a.lon, a.lat), pt((a.lon + b.lon) / 2, 40), pt(b.lon, b.lat)], 400 * Math.abs(b.lon - a.lon)),
+        });
+      },
+    });
+    const r = await p.evaluate(async () => {
+      const m = await import(new URL('js/map/route.js', document.baseURI).href),
+        rows = Array.from({ length: 80 }, (_, i) => [40.0001, -100 + 0.02 + (i + (i > 39 ? 4 : 0)) * 0.02, -1, 0, 0]),
+        x = await m.quietest([-100, 40], [-98, 40], rows, {});
+      return { fast: x.fast.counted.length, quiet: x.quiet.counted.length, limited: x.limited };
+    });
+    check('a long drive is cut into parts and readers are steered around on each', r.fast === 80 && r.quiet < 20, r);
+    await ctx.close();
+  },
+  /* searches and failures on the other boards */
+  async () => {
+    let kev = 503;
+    const { ctx, p, errs, board } = await start('#/map/internet', {
+      'searchcomplete/data.json': () =>
+        J({
+          data: {
+            categories: [
+              {
+                suggestions: [
+                  { label: 'AS13335', value: 'AS13335', description: 'CLOUDFLARENET' },
+                  { label: 'AS14789', value: 'AS14789', description: 'CLOUDFLARENET' },
+                ],
+              },
+            ],
+          },
+        }),
+      'as-overview/data.json': () => J({ data: { holder: 'CLOUDFLARENET' } }),
+      'announced-prefixes/data.json': () => J({ data: { prefixes: [{ prefix: '10.0.0.0/8' }, { prefix: '10.1.0.0/16' }] } }),
+      'asn-neighbours/data.json': () => J({ data: { neighbours: [] } }),
+      'api.worldbank.org': async url => {
+        if (url.includes('/country/US')) await sleep(2200);
+        return J([{}, [{ date: '2024', value: url.includes('/country/US') ? 11 : 77 }]]);
+      },
+      known_exploited: () =>
+        kev === 503
+          ? { status: 503, body: '' }
+          : J({
+              vulnerabilities: [
+                { cveID: 'CVE-2026-1', vendorProject: 'Fortinet', product: 'X', vulnerabilityName: 'Y', dateAdded: '2026-12-01' },
+              ],
+            }),
+      'ioda.inetintel': url => (url.includes('/events') ? { status: 500, body: '' } : J({ data: [] })),
+    });
+    check(
+      'a part of a board that did not load is named',
+      await says(p, /The list of past drops did not load/),
+      await board.innerText(),
+    );
+    await board.getByRole('tab', { name: 'Networks' }).click();
+    await board.locator('form input').fill('Cloudflare');
+    await board.getByRole('button', { name: 'Look up' }).click();
+    check('a network can be found by its name', await says(p, /AS14789/), await board.innerText());
+    await board.locator('tr', { hasText: 'AS13335' }).click();
+    check(
+      'and opened from the list, with its addresses counted once',
+      await says(p, /AS13335 +CLOUDFLARENET[\s\S]*16\.8M/),
+      await board.innerText(),
+    );
+
+    await board.getByRole('tab', { name: 'Who is online' }).click();
+    await until(p, () => document.querySelector('.board select'));
+    await p.evaluate(() => {
+      const s = document.querySelector('.board select');
+      s.value = 'FR';
+      s.dispatchEvent(new Event('change'));
+    });
+    await says(p, /77%/);
+    await sleep(2300);
+    check(
+      'a slow answer for the country before does not replace the newer one',
+      /77%/.test(await board.innerText()),
+      await board.innerText(),
+    );
+
+    await board.getByRole('tab', { name: 'Devices' }).click();
+    await board.getByRole('tab', { name: 'Weaknesses' }).click();
+    check(
+      'a list that fails says so, with a way to try again',
+      await says(p, /fault right now[\s\S]*Try again/),
+      await board.innerText(),
+    );
+    kev = 200;
+    await board.getByRole('button', { name: 'Try again' }).click();
+    check('and Try again works', await says(p, /Fortinet/), await board.innerText());
+    check('no errors on the internet boards', !errs.length, errs);
+    await ctx.close();
+  },
+  async () => {
+    const { ctx, p, errs, board } = await start('#/map/surveillance', {});
+    await board.getByRole('tab', { name: 'Police forces' }).click();
+    await until(p, () => document.querySelector('.board table'));
+    await board.locator('form input').fill('Texas');
+    await board.getByRole('button', { name: 'Search' }).click();
+    const n = await p.evaluate(() => +document.querySelector('.board .note').textContent.replace(/\D/g, ''));
+    check('states are found by their name', n > 300, n);
+    // a row whose place is not known still opens
+    await p.evaluate(() => S.select({ title: 'Without a place', facts: [] }));
+    check('something without a place still shows its details', (await p.locator('.seltitle').innerText()) === 'Without a place');
+    await p.locator('.maplibregl-canvas').focus();
+    const mark = await p.evaluate(() => {
+      const m = S.map.project(S.map.getCenter()),
+        c = document.querySelector('.cross').style;
+      return [parseFloat(c.left) - m.x, parseFloat(c.top) - m.y, S.map.getContainer().clientHeight / 2 - m.y];
+    });
+    check(
+      'the mark for the keyboard is at the real middle, also with a board open',
+      Math.abs(mark[0]) < 1 && Math.abs(mark[1]) < 1 && mark[2] > 40,
+      mark,
+    );
+    await board.getByRole('button', { name: 'Full size' }).click();
+    await board.locator('tbody tr').first().click();
+    check(
+      'a row chosen on a full-size board brings the map back',
+      !(await p.evaluate(() => document.querySelector('.board').classList.contains('full'))),
+    );
+    check('no errors on the surveillance boards', !errs.length, errs);
+    await ctx.close();
+  },
+];
+await Promise.all(jobs.map(j => j().catch(e => check('a test ran to its end', false, e.message.slice(0, 400)))));
+await br.close();
+close();
+done();

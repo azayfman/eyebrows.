@@ -18,29 +18,59 @@ import {
   toast,
   regionName,
   plural,
+  fold,
+  toDate,
+  utc,
 } from '../core/dom.js';
 import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
-import { countries, countryAt, km, findPlaces, byCode } from '../core/geo.js';
-import { LAYERS } from './layers.js';
+import { countries, countryAt, byCode, STATES } from '../core/geo.js';
+import { LAYERS, MEASURES, ioda, outbreakNotices, openAppeals, aidPlans } from './layers.js';
+import { maker, countNames } from './names.js';
+import { routePlanner } from './route.js';
+
+/* What went wrong, in words for a reader. A fault inside the code is one the reader can do nothing with, so it stays in the console. */
+const plain = e => {
+  if (!/^(Type|Reference|Range|Syntax)Error$/.test(e.name)) return e.message;
+  console.warn(e);
+  return 'The answer came in a form this page does not understand. The source may have changed.';
+};
+const failed = (e, again) => h('div', h('p', { class: 'err' }, plain(e)), again && btn('Try again', again, 'sm'));
+/**
+ * A place on a board whose content comes later. fill(work) shows a spinner and then what work() gives.
+ * Only the newest call may write, so a slow old answer never replaces a newer one, and an error comes with a way to try again.
+ */
+function slot() {
+  const el = h('div');
+  let run = 0;
+  const fill = async (work, words) => {
+    const me = ++run;
+    set(el, spinner(words));
+    try {
+      const v = await work();
+      if (me === run) set(el, v);
+    } catch (e) {
+      if (me === run)
+        set(
+          el,
+          failed(e, () => fill(work, words)),
+        );
+    }
+  };
+  return { el, fill };
+}
+/** One of several answers: what f makes of it, or a line that says it did not come. Never an empty spot. */
+const part = (p, name, f) => (p.reason ? h('p', { class: 'err' }, `${name} did not load: ${plain(p.reason)}`) : f(p.value));
 
 /* A board is a panel with tabs under the map. Each tab returns DOM, maybe later. */
 function board(title, list) {
   return ctx => {
-    const body = h('div'),
+    const body = slot(),
       first = list.find(t => t[0] === ctx.tab)?.[0] || pref('tab.' + title, list[0][0]);
-    let run = 0;
-    const open = async (id, arg) => {
-      const me = ++run;
+    const open = (id, arg) => {
       put('tab.' + title, id);
-      set(body, spinner());
-      try {
-        const v = await (list.find(t => t[0] === id) || list[0])[2](ctx, arg);
-        if (me === run) set(body, v);
-      } catch (e) {
-        if (me === run) set(body, h('p', { class: 'err' }, e.message));
-      }
+      body.fill(() => (list.find(t => t[0] === id) || list[0])[2](ctx, arg));
     };
     const fb = btn(
       'Full size',
@@ -49,17 +79,14 @@ function board(title, list) {
       },
       'sm ghost',
     );
-    const p = panel(title, body, { hide: false, actions: [fb, btn('Hide board', ctx.hide, 'sm ghost')] });
+    const p = panel(title, body.el, { hide: false, actions: [fb, btn('Hide board', ctx.hide, 'sm ghost')] });
     const t = tabs(
       list.map(x => [x[0], x[1]]),
       first,
       id => open(id),
+      { of: body.el },
     );
     p.insertBefore(t, p.body);
-    ctx.open = (id, arg) => {
-      t.pick(id);
-      open(id, arg);
-    };
     open(first, ctx.arg);
     return p;
   };
@@ -89,241 +116,15 @@ const layerRows = async id => {
   const d = await LAYERS[id].load();
   return { d, rows: Array.from({ length: d.n }, (_, i) => ({ ...d.get(i), lat: d.lat[i], lon: d.lon[i], raw: d.rows[i] })) };
 };
+/* Shows one thing and moves the map there. Something without a place still opens its details. */
 const fly = (ctx, x, z = 6) => {
-  ctx.full(false);
-  ctx.S.select(x, [x.lon, x.lat]);
-  ctx.map.flyTo({ center: [x.lon, x.lat], zoom: z });
+  const at = Number.isFinite(x.lat) && Number.isFinite(x.lon) ? [x.lon, x.lat] : null;
+  if (at) ctx.go(at, z);
+  else ctx.full(false);
+  ctx.S.select(x, at || undefined);
 };
 
 /* ---------- surveillance ---------- */
-function decode6(s) {
-  const o = [];
-  let i = 0,
-    a = 0,
-    b = 0;
-  while (i < s.length)
-    for (const k of [0, 1]) {
-      let r = 0,
-        sh = 0,
-        c;
-      do {
-        c = s.charCodeAt(i++) - 63;
-        r |= (c & 31) << sh;
-        sh += 5;
-      } while (c >= 32);
-      const d = r & 1 ? ~(r >> 1) : r >> 1;
-      if (k) {
-        b += d;
-        o.push([b / 1e6, a / 1e6]);
-      } else a += d;
-    }
-  return o;
-}
-export function readersNear(line, rows, m = 45) {
-  // plate readers within m metres of a line
-  const hit = [],
-    cell = new Map(),
-    q = 200;
-  for (const r of rows) {
-    const k = Math.floor(r[0] * q) + ',' + Math.floor(r[1] * q);
-    (cell.get(k) || cell.set(k, []).get(k)).push(r);
-  }
-  const seen = new Set();
-  for (let i = 1; i < line.length; i++) {
-    const [x1, y1] = line[i - 1],
-      [x2, y2] = line[i],
-      cx = Math.cos((y1 * Math.PI) / 180);
-    for (let a = Math.floor(Math.min(y1, y2) * q) - 1; a <= Math.floor(Math.max(y1, y2) * q) + 1; a++)
-      for (let b = Math.floor(Math.min(x1, x2) * q) - 1; b <= Math.floor(Math.max(x1, x2) * q) + 1; b++)
-        for (const r of cell.get(a + ',' + b) || []) {
-          if (seen.has(r)) continue;
-          const px = (r[1] - x1) * cx,
-            py = r[0] - y1,
-            dx = (x2 - x1) * cx,
-            dy = y2 - y1,
-            t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
-          if (Math.hypot(px - t * dx, py - t * dy) * 111320 <= m) {
-            seen.add(r);
-            hit.push(r);
-          }
-        }
-  }
-  return hit;
-}
-let draft = { a: '', b: '' };
-async function route(ctx) {
-  const A = input('From: address, place or coordinates', draft.a),
-    B = input('To', draft.b),
-    out = h('div'),
-    go = btn('Find the quietest way', null, 'hot', { type: 'submit' });
-  const draw = (id, line, color, w) => {
-    const data = { type: 'Feature', geometry: { type: 'LineString', coordinates: line || [] }, properties: {} };
-    if (ctx.map.getSource(id)) return ctx.map.getSource(id).setData(data);
-    ctx.map.addSource(id, { type: 'geojson', data });
-    ctx.map.addLayer({
-      id,
-      type: 'line',
-      source: id,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': color, 'line-width': w, 'line-opacity': 0.95 },
-    });
-  };
-  const run = async () => {
-    draft = { a: A.value.trim(), b: B.value.trim() };
-    if (!draft.a || !draft.b) return set(out, h('p', { class: 'err' }, 'Fill in both places.'));
-    go.disabled = true;
-    set(out, spinner('Comparing routes…'));
-    try {
-      const [p, q] = (await Promise.all([draft.a, draft.b].map(x => findPlaces(x)))).map(l => l[0]);
-      if (!p || !q) throw new Error('One of the places was not found. Add the city or paste coordinates.');
-      const all = (await snap('alpr')).data.rows,
-        box = [
-          Math.min(p.lat, q.lat) - 0.4,
-          Math.max(p.lat, q.lat) + 0.4,
-          Math.min(p.lon, q.lon) - 0.4,
-          Math.max(p.lon, q.lon) + 0.4,
-        ],
-        near = all.filter(r => r[0] > box[0] && r[0] < box[1] && r[1] > box[2] && r[1] < box[3]);
-      const os = await get(
-        `https://router.project-osrm.org/route/v1/driving/${p.lon},${p.lat};${q.lon},${q.lat}?alternatives=3&overview=full&geometries=geojson`,
-        { src: 'OSRM (routing)', ttl: 6e5 },
-      ).catch(() => ({ routes: [] }));
-      const routes = os.routes.map(r => ({ line: r.geometry.coordinates, s: r.duration, m: r.distance }));
-      const ask = async avoid => {
-        const j = await get(
-          'https://valhalla1.openstreetmap.de/route?json=' +
-            encodeURIComponent(
-              JSON.stringify({
-                locations: [
-                  { lat: p.lat, lon: p.lon },
-                  { lat: q.lat, lon: q.lon },
-                ],
-                costing: 'auto',
-                directions_type: 'none',
-                exclude_locations: avoid.slice(0, 50).map(r => ({ lat: r[0], lon: r[1] })),
-              }),
-            ),
-          { src: 'Valhalla (routing)', ttl: 6e5 },
-        );
-        return { line: j.trip.legs.flatMap(l => decode6(l.shape)), s: j.trip.summary.time, m: j.trip.summary.length * 1e3 };
-      };
-      for (const r of routes) r.hit = readersNear(r.line, near);
-      const avoid = new Set(routes.slice(0, 1).flatMap(r => r.hit));
-      let steps = 0;
-      if (!routes.length) {
-        const r = await ask([]);
-        r.hit = readersNear(r.line, near);
-        routes.push(r);
-        r.hit.forEach(x => avoid.add(x));
-      }
-      while (avoid.size && steps++ < 4) {
-        try {
-          const r = await ask([...avoid]);
-          r.hit = readersNear(r.line, near);
-          routes.push(r);
-          const n = avoid.size;
-          r.hit.forEach(x => avoid.add(x));
-          if (!r.hit.length || avoid.size === n || avoid.size > 50) break;
-        } catch {
-          break;
-        }
-      }
-      const fast = routes.reduce((a, b) => (b.s < a.s ? b : a)),
-        quiet = routes.reduce((a, b) => (b.hit.length < a.hit.length || (b.hit.length === a.hit.length && b.s < a.s) ? b : a));
-      draw('route-fast', quiet === fast ? [] : fast.line, '#9aa3b8', 4);
-      draw('route-quiet', quiet.line, '#57e0a5', 6);
-      draw('route-hit', [], '#ff6b57', 1);
-      const xs = quiet.line.concat(fast.line),
-        bb = xs.reduce(
-          (b, c) => [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])],
-          [180, 90, -180, -90],
-        );
-      ctx.full(false);
-      ctx.map.fitBounds(
-        [
-          [bb[0], bb[1]],
-          [bb[2], bb[3]],
-        ],
-        { padding: innerWidth < 860 ? 40 : { left: 330, right: 370, top: 50, bottom: 330 } },
-      );
-      const row = (n, r, c) =>
-        h(
-          'div',
-          { class: 'tile' },
-          h('b', { style: { color: c } }, plural(r.hit.length, 'reader')),
-          h('span', `${n}: ${Math.round(r.s / 60)} min, ${(r.m / 1e3).toFixed(1)} km`),
-        );
-      set(
-        out,
-        h(
-          'div',
-          { class: 'tiles' },
-          row('Quietest way', quiet, '#57e0a5'),
-          quiet !== fast && row('Fastest way', fast, 'var(--dim)'),
-        ),
-        h(
-          'p',
-          { class: 'note', style: { margin: '8px 0' } },
-          quiet === fast
-            ? fast.hit.length
-              ? 'No way around with fewer known readers was found.'
-              : 'The fastest way already passes no known reader.'
-            : `${plural(fast.hit.length - quiet.hit.length, 'reader')} fewer for ${Math.max(0, Math.round((quiet.s - fast.s) / 60))} more minutes.`,
-        ),
-        quiet.hit.length > 0 &&
-          table(
-            [
-              { t: 'Still on the way', f: r => r.name },
-              { t: 'Position', f: r => r.pos },
-            ],
-            quiet.hit.map(r => ({ name: 'Plate reader', pos: r[0] + ', ' + r[1], r })),
-            { onpick: x => ctx.map.flyTo({ center: [x.r[1], x.r[0]], zoom: 16 }) },
-          ),
-      );
-    } catch (e) {
-      set(out, h('p', { class: 'err' }, e.message));
-    }
-    go.disabled = false;
-  };
-  return h(
-    'div',
-    { class: 'cols2' },
-    h(
-      'div',
-      { class: 'col' },
-      form(
-        run,
-        h(
-          'div',
-          { class: 'col grow' },
-          A,
-          B,
-          h(
-            'div',
-            { class: 'row' },
-            go,
-            btn(
-              'Clear',
-              () => {
-                ['route-fast', 'route-quiet'].forEach(i =>
-                  ctx.map.getSource(i)?.setData({ type: 'FeatureCollection', features: [] }),
-                );
-                set(out);
-              },
-              'ghost',
-            ),
-          ),
-        ),
-      ),
-      h(
-        'p',
-        { class: 'fine' },
-        'Compares ways to drive and picks the one that passes the fewest plate readers listed on DeFlock. Readers nobody has mapped, police cars and moved cameras are not in the list, so this lowers the count and does not promise zero. Your two places are sent to public map services to work out the route.',
-      ),
-    ),
-    out,
-  );
-}
 function flocked() {
   const p = input('Your own plate', '', { style: { textTransform: 'uppercase', maxWidth: '200px' }, autocomplete: 'off' });
   return h(
@@ -364,23 +165,23 @@ async function agencies(ctx) {
       h('option', { value: '' }, 'Every technology'),
       data.tech.map((x, i) => h('option', { value: i }, x)),
     ),
+    vendor = data.vendor.map(maker),
+    // states are kept as two letters, people type the name
+    text = data.rows.map(x => fold(`${x[1]} ${x[2]} ${x[3]} ${STATES[x[3]] || ''} ${data.vendor[x[6]]} ${vendor[x[6]]}`)),
     out = h('div');
   const go = () => {
-    const s = q.value.trim().toLowerCase();
-    put('agq', s);
-    const r = data.rows.filter(
-      x =>
-        (t.value === '' || x[0] === +t.value) && (!s || `${x[1]} ${x[2]} ${x[3]} ${data.vendor[x[6]]}`.toLowerCase().includes(s)),
-    );
+    const s = fold(q.value);
+    put('agq', q.value.trim());
+    const r = data.rows.filter((x, i) => (t.value === '' || x[0] === +t.value) && (!s || text[i].includes(s)));
     set(
       out,
       h('p', { class: 'note' }, plural(r.length, 'record')),
       table(
         [
-          { t: 'Agency', f: x => x[1] },
-          { t: 'Place', f: x => `${x[2]}, ${x[3]}` },
+          { t: 'Agency', f: x => x[1], sort: x => x[1] },
+          { t: 'Place', f: x => `${x[2]}, ${x[3]}`, sort: x => x[3] + x[2] },
           { t: 'Technology', f: x => data.tech[x[0]] },
-          { t: 'Vendor', f: x => data.vendor[x[6]] },
+          { t: 'Vendor', f: x => vendor[x[6]], sort: x => vendor[x[6]] },
           { t: 'What is known', f: x => x[7] },
           { t: '', f: x => link('Source', x[8]) },
         ],
@@ -388,13 +189,17 @@ async function agencies(ctx) {
         {
           max: 150,
           onpick: x =>
-            x[4] &&
             fly(
               ctx,
               {
                 title: x[1],
                 sub: data.tech[x[0]],
                 text: x[7],
+                facts: [
+                  ['Vendor', vendor[x[6]]],
+                  ['Place', `${x[2]}, ${STATES[x[3]] || x[3]}`],
+                  ['Position', x[4] == null ? 'Not known' : 'Middle of the town or county, not the device'],
+                ],
                 lat: x[4],
                 lon: x[5],
                 links: [['Source', x[8]]],
@@ -422,50 +227,58 @@ async function agencies(ctx) {
   );
 }
 async function makers() {
-  const { data } = await snap('alpr'),
-    us = data.rows.filter(r => r[0] > 24 && r[0] < 50 && r[1] > -125 && r[1] < -66).length;
+  const s = await snap('alpr'),
+    { data } = s,
+    brand = data.brand.map(maker),
+    us = data.rows.filter(r => r[0] > 24 && r[0] < 50 && r[1] > -125 && r[1] < -66).length,
+    runs = countNames(data.rows, r => data.op[r[4]]);
   return h(
     'div',
     { class: 'col' },
-    tiles([
-      [num(data.rows.length), 'plate readers mapped'],
-      [num(us), 'in the lower 48 US states'],
-      [num(data.rows.filter(r => r[4] && data.op[r[4]]).length), 'with a known operator'],
-    ]),
+    tiles(
+      [
+        [num(data.rows.length), 'plate readers mapped'],
+        [num(us), 'in the lower 48 US states'],
+        [num(runs.reduce((n, r) => n + r[1], 0)), 'with a known operator'],
+        data.planned && [num(data.planned.length), 'marked as planned'],
+        data.gone && [num(data.gone.length), 'marked as removed'],
+      ].filter(Boolean),
+    ),
     h(
       'div',
       { class: 'cols2' },
-      h('div', h('h3', 'Who makes them'), bars(countBy(data.rows, r => data.brand[r[3]] || 'Not recorded'))),
-      h('div', h('h3', 'Who runs the most'), bars(countBy(data.rows, r => data.op[r[4]]))),
+      h('div', h('h3', 'Who makes them'), bars(countNames(data.rows, r => brand[r[3]], 'Not recorded'))),
+      h('div', h('h3', 'Who runs the most'), bars(runs)),
     ),
+    h('p', { class: 'fine' }, `Mapped by volunteers for DeFlock. Copy from ${ago(s.updated)}.`),
   );
 }
 /* ---------- internet ---------- */
 async function outages(ctx, arg) {
   const st = { cc: arg || pref('ioda.cc', 'IR'), span: pref('ioda.span', 7) },
-    out = h('div'),
-    IO = 'https://api.ioda.inetintel.cc.gatech.edu/v2/';
-  const go = async () => {
+    out = slot();
+  const go = () => {
     put('ioda.cc', st.cc);
     put('ioda.span', st.span);
-    set(out, spinner('Reading the measurements…'));
+    return out.fill(() => read(st.cc, st.span), 'Reading the measurements…');
+  };
+  const read = async (cc, days) => {
     const now = Math.floor(Date.now() / 6e5) * 600,
-      from = now - st.span * 86400,
-      o = { src: 'IODA (Georgia Tech)', ttl: 6e5, timeout: 50000 };
+      from = now - days * 86400,
+      back = Math.max(days, 90),
+      o = { timeout: 50000 };
     const [sig, ev, sum] = await Promise.allSettled([
-      get(`${IO}signals/raw/country/${st.cc}?from=${from}&until=${now}&maxPoints=400`, o),
-      get(
-        `${IO}outages/events?entityType=country&entityCode=${st.cc}&from=${now - Math.max(st.span, 90) * 86400}&until=${now}&limit=60`,
-        o,
-      ),
-      get(`${IO}outages/summary?entityType=country&from=${from}&until=${now}`, o),
+      ioda(`signals/raw/country/${cc}?from=${from}&until=${now}&maxPoints=400`, o),
+      ioda(`outages/events?entityType=country&entityCode=${cc}&from=${now - back * 86400}&until=${now}&limit=60`, o),
+      ioda(`outages/summary?entityType=country&from=${from}&until=${now}`, o),
     ]);
+    if (sig.reason && ev.reason && sum.reason) throw sig.reason;
     const N = {
       bgp: ['Routes announced (BGP)', 'var(--c1)'],
       'ping-slash24': ['Networks answering (ping)', 'var(--c2)'],
       'merit-nt': ['Background traffic (telescope)', 'var(--c3)'],
     };
-    const ser = (sig.value?.data.flat() || [])
+    const series = (sig.value?.data.flat() || [])
       .filter(s => N[s.datasource])
       .map(s => {
         const top = Math.max(...s.values.filter(v => v != null)) || 1;
@@ -475,56 +288,59 @@ async function outages(ctx, arg) {
           points: s.values.map((v, i) => [(s.from + i * s.step) * 1e3, v == null ? null : (v / top) * 100]),
         };
       });
-    const e = (ev.value?.data || []).sort((a, b) => b.score - a.score);
-    set(
-      out,
+    return [
       h('h3', 'Three independent signals, as a share of their highest value'),
-      sig.reason
-        ? h('p', { class: 'err' }, sig.reason.message)
-        : lineChart({ series: ser, fmt: v => v.toFixed(0) + '%', height: 170, label: 'Internet signals' }),
+      part(sig, 'The signals', () =>
+        series.length
+          ? lineChart({ series, fmt: v => v.toFixed(0) + '%', height: 170, label: 'Internet signals' })
+          : h('p', { class: 'note' }, 'No signals are measured for this country.'),
+      ),
       h(
         'div',
         { class: 'cols2' },
         h(
           'div',
           h('h3', 'Past drops here, deepest first'),
-          e.length
-            ? table(
-                [
-                  { t: 'Started', f: x => when(x.start * 1e3) },
-                  {
-                    t: 'Lasted',
-                    f: x => (x.duration < 5400 ? Math.round(x.duration / 60) + ' min' : (x.duration / 3600).toFixed(1) + ' h'),
-                  },
-                  { t: 'Seen in', f: x => x.datasource },
-                  { t: 'Score', n: 1, f: x => big(x.score) },
-                ],
-                e,
-                { max: 25 },
-              )
-            : h('p', { class: 'note' }, 'No drops recorded in the last 90 days or more.'),
+          part(ev, 'The list of past drops', v =>
+            v.data.length
+              ? table(
+                  [
+                    { t: 'Started', f: x => when(x.start * 1e3), sort: x => x.start },
+                    {
+                      t: 'Lasted',
+                      f: x => (x.duration < 5400 ? Math.round(x.duration / 60) + ' min' : (x.duration / 3600).toFixed(1) + ' h'),
+                      sort: x => x.duration,
+                    },
+                    { t: 'Seen in', f: x => N[x.datasource]?.[0] || x.datasource },
+                    { t: 'Score', n: 1, f: x => big(x.score), sort: x => x.score },
+                  ],
+                  v.data.sort((a, b) => b.score - a.score),
+                  { max: 25 },
+                )
+              : h('p', { class: 'note' }, `No drops recorded in the last ${back === 365 ? 'year' : back + ' days'}.`),
+          ),
         ),
         h(
           'div',
           h('h3', 'Biggest drops anywhere in this period'),
-          sum.value
-            ? bars(
-                sum.value.data
-                  .sort((a, b) => b.scores.overall - a.scores.overall)
-                  .map(d => [d.entity.name, d.scores.overall, null, d.entity.code]),
-                {
-                  fmt: big,
-                  onpick: r => {
-                    st.cc = r[3];
-                    sel.value = r[3];
-                    go();
-                  },
+          part(sum, 'The list of countries', v =>
+            bars(
+              v.data
+                .sort((a, b) => b.scores.overall - a.scores.overall)
+                .map(d => [d.entity.name, d.scores.overall, null, d.entity.code]),
+              {
+                fmt: big,
+                onpick: r => {
+                  st.cc = r[3];
+                  sel.value = r[3];
+                  go();
                 },
-              )
-            : h('p', { class: 'err' }, sum.reason.message),
+              },
+            ),
+          ),
         ),
       ),
-    );
+    ];
   };
   const sel = await countrySelect(st.cc, v => {
       st.cc = v;
@@ -561,7 +377,7 @@ async function outages(ctx, arg) {
       spans,
       h('span', { class: 'fine' }, link('IODA, Georgia Tech', 'https://ioda.inetintel.cc.gatech.edu/')),
     ),
-    out,
+    out.el,
   );
 }
 async function censorship() {
@@ -569,15 +385,13 @@ async function censorship() {
     out = h('div'),
     q = input('Country, app or site', ''),
     go = () => {
-      const t = q.value.toLowerCase();
-      const r = s.data.filter(
-        x => !t || (x.t + x.d + x.tags.join(' ') + x.cc.map(regionName).join(' ')).toLowerCase().includes(t),
-      );
+      const t = fold(q.value),
+        r = s.data.filter(x => !t || fold([x.t, x.d, ...x.tags, ...x.cc.map(regionName)].join(' ')).includes(t));
       set(
         out,
         table(
           [
-            { t: 'Started', f: x => day(x.s) },
+            { t: 'Started', f: x => day(x.s), sort: x => x.s },
             { t: 'Where', f: x => x.cc.map(regionName).join(', ') },
             { t: 'What happened', f: x => h('div', h('b', x.t), h('div', { class: 'fine' }, x.d)) },
             { t: 'State', f: x => (x.e ? h('span', { class: 'tag' }, 'Ended') : h('span', { class: 'tag warn' }, 'Open')) },
@@ -601,137 +415,167 @@ async function censorship() {
     out,
   );
 }
-async function networks(ctx) {
-  const q = input('AS number, address or network name owner, such as AS13335 or 1.1.1.1', pref('netq', 'AS13335')),
-    out = h('div'),
-    R = 'https://stat.ripe.net/data/',
-    o = { src: 'RIPEstat', ttl: 36e5 };
-  const go = async () => {
-    let v = q.value.trim();
-    put('netq', v);
-    set(out, spinner());
-    try {
-      if (!/^(as)?\d+$/i.test(v)) {
-        const n = await get(R + 'network-info/data.json?resource=' + encodeURIComponent(v), o);
-        if (!n.data.asns?.length) throw new Error('No network announces that address.');
-        v = 'AS' + n.data.asns[0];
-      }
-      v = 'AS' + v.replace(/\D/g, '');
-      const [a, p, n] = await Promise.all([
-        get(R + 'as-overview/data.json?resource=' + v, o),
-        get(R + 'announced-prefixes/data.json?resource=' + v, o),
-        get(R + 'asn-neighbours/data.json?resource=' + v, o),
-      ]);
-      const pre = p.data.prefixes.map(x => x.prefix),
-        v4 = pre.filter(x => !x.includes(':')),
-        size = v4.reduce((s, x) => s + 2 ** (32 - x.split('/')[1]), 0),
-        nb = n.data.neighbours;
-      set(
-        out,
-        h('h3', { style: { color: 'var(--text)', fontSize: '17px' } }, `${v}  ${a.data.holder}`),
-        tiles([
-          [num(v4.length), 'IPv4 blocks'],
-          [num(pre.length - v4.length), 'IPv6 blocks'],
-          [big(size), 'IPv4 addresses'],
-          [num(n.data.neighbour_counts?.unique ?? nb.length), 'direct neighbours'],
-        ]),
+/** How many addresses a list of IPv4 blocks covers. Networks announce blocks inside their own larger blocks, and those count once. */
+export function v4size(blocks) {
+  const l = blocks
+    .map(x => {
+      const [ip, bits] = x.split('/'),
+        from = ip.split('.').reduce((n, p) => n * 256 + +p, 0);
+      return [from, from + 2 ** (32 - bits)];
+    })
+    .sort((a, b) => a[0] - b[0]);
+  let n = 0,
+    end = 0;
+  for (const [a, b] of l) {
+    n += Math.max(0, b - Math.max(a, end));
+    end = Math.max(end, b);
+  }
+  return n;
+}
+async function networks() {
+  const q = input('Network number, address or name: AS13335, 1.1.1.1 or Cloudflare', pref('netq', 'AS13335')),
+    out = slot(),
+    ask = (what, v) =>
+      get(`https://stat.ripe.net/data/${what}/data.json?resource=${encodeURIComponent(v)}`, { src: 'RIPEstat', ttl: 36e5 }).then(
+        j => j.data,
+      ),
+    go = v => {
+      if (v) q.value = v;
+      put('netq', q.value.trim());
+      return out.fill(() => find(q.value.trim()));
+    };
+  async function find(v) {
+    if (!v) throw new Error('Type a network number, an address or a name first.');
+    if (/^(as)?\s*\d+$/i.test(v)) return show('AS' + v.replace(/\D/g, ''));
+    if (/^[\d.]+(\/\d+)?$|:/.test(v)) {
+      const n = await ask('network-info', v);
+      if (!n.asns?.length) throw new Error('No network announces that address.');
+      return show('AS' + n.asns[0]);
+    }
+    const l = (await ask('searchcomplete', v)).categories.flatMap(c => c.suggestions || []).filter(x => /^AS\d+$/.test(x.value));
+    if (!l.length) throw new Error(`No network with “${v}” in its name was found. Try a shorter name, or its AS number.`);
+    if (l.length === 1) return show(l[0].value);
+    return [
+      h('p', { class: 'note' }, `${plural(l.length, 'network')} with that name. Choose one.`),
+      table(
+        [
+          { t: 'Number', f: x => x.value },
+          { t: 'Name', f: x => x.description || x.label },
+        ],
+        l,
+        { onpick: x => go(x.value) },
+      ),
+    ];
+  }
+  async function show(as) {
+    const [a, p, n] = await Promise.all([ask('as-overview', as), ask('announced-prefixes', as), ask('asn-neighbours', as)]),
+      pre = p.prefixes.map(x => x.prefix),
+      v4 = pre.filter(x => !x.includes(':'));
+    return [
+      h('h3', { style: { color: 'var(--text)', fontSize: '17px' } }, `${as}  ${a.holder || 'No holder on record'}`),
+      tiles([
+        [num(v4.length), 'IPv4 blocks'],
+        [num(pre.length - v4.length), 'IPv6 blocks'],
+        [big(v4size(v4)), 'IPv4 addresses'],
+        [num(n.neighbour_counts?.unique ?? n.neighbours.length), 'direct neighbours'],
+      ]),
+      h(
+        'div',
+        { class: 'cols2' },
         h(
           'div',
-          { class: 'cols2' },
-          h(
-            'div',
-            h('h3', 'Strongest neighbours'),
-            table(
-              [
-                {
-                  t: 'Network',
-                  f: x =>
-                    btn(
-                      'AS' + x.asn,
-                      () => {
-                        q.value = 'AS' + x.asn;
-                        go();
-                      },
-                      'sm ghost',
-                    ),
-                },
-                { t: 'Side', f: x => ({ left: 'Upstream', right: 'Downstream' })[x.type] || 'Unclear' },
-                { t: 'Power', n: 1, f: x => num(x.power) },
-              ],
-              nb.sort((x, y) => y.power - x.power),
-              { max: 12 },
-            ),
-          ),
-          h(
-            'div',
-            h('h3', 'Address blocks'),
-            h('p', { class: 'mono', style: { maxHeight: '220px', overflow: 'auto' } }, pre.slice(0, 300).join('  ')),
+          h('h3', 'Strongest neighbours'),
+          table(
+            [
+              { t: 'Network', f: x => btn('AS' + x.asn, () => go('AS' + x.asn), 'sm ghost') },
+              { t: 'Side', f: x => ({ left: 'Upstream', right: 'Downstream' })[x.type] || 'Unclear' },
+              { t: 'Seen on routes', n: 1, f: x => num(x.power) },
+            ],
+            n.neighbours.sort((x, y) => y.power - x.power),
+            { max: 12 },
           ),
         ),
-      );
-    } catch (e) {
-      set(out, h('p', { class: 'err' }, e.message));
-    }
-  };
+        h(
+          'div',
+          h('h3', 'Address blocks'),
+          h('p', { class: 'mono', style: { maxHeight: '220px', overflow: 'auto' } }, pre.slice(0, 300).join('  ')),
+          pre.length > 300 && h('p', { class: 'fine' }, `The first 300 of ${num(pre.length)}.`),
+        ),
+      ),
+    ];
+  }
   go();
   return h(
     'div',
     { class: 'col' },
     form(
-      go,
+      () => go(),
       h('div', { style: { flex: '0 1 420px' } }, q),
       btn('Look up', null, 'hot', { type: 'submit' }),
       h('span', { class: 'fine' }, 'RIPEstat'),
     ),
-    out,
+    out.el,
   );
 }
+const cut = (t, n) => (t?.length > n ? t.slice(0, n).trimEnd() + '…' : t || '');
+/* A country's history of one World Bank measure, oldest first. */
+const history = (c, id) =>
+  get(`https://api.worldbank.org/v2/country/${c}/indicator/${id}?format=json&per_page=40`, {
+    src: 'World Bank',
+    ttl: 864e5,
+  }).then(j => (j[1] || []).filter(x => x.value != null).reverse());
 async function online() {
   const cc = pref('on.cc', 'US'),
-    out = h('div'),
-    go = async c => {
-      put('on.cc', c);
-      set(out, spinner());
-      const wb = i =>
-        get(`https://api.worldbank.org/v2/country/${c}/indicator/${i}?format=json&per_page=40`, {
-          src: 'World Bank',
-          ttl: 864e5,
-        }).then(j => (j[1] || []).filter(x => x.value != null).reverse());
+    out = slot(),
+    read = async c => {
       const [u, m, b, r] = await Promise.allSettled([
-        wb('IT.NET.USER.ZS'),
-        wb('IT.CEL.SETS.P2'),
-        wb('IT.NET.BBND.P2'),
-        get('https://stat.ripe.net/data/country-resource-stats/data.json?resource=' + c.toLowerCase(), {
-          src: 'RIPEstat',
-          ttl: 864e5,
-        }),
-      ]);
-      const last = x => x.value?.at(-1),
-        s = r.value?.data.stats.at(-1);
-      set(
-        out,
+          history(c, 'IT.NET.USER.ZS'),
+          history(c, 'IT.CEL.SETS.P2'),
+          history(c, 'IT.NET.BBND.P2'),
+          get('https://stat.ripe.net/data/country-resource-stats/data.json?resource=' + c.toLowerCase(), {
+            src: 'RIPEstat',
+            ttl: 864e5,
+          }).then(j => j.data.stats.at(-1)),
+        ]),
+        // a figure that did not arrive is not the same as one nobody has
+        tile = (p, words, f) => {
+          const x = Array.isArray(p.value) ? p.value.at(-1) : p.value;
+          return p.reason
+            ? ['?', `${words}: did not load`]
+            : x
+              ? [f(x), x.date ? `${words} (${x.date})` : words]
+              : ['–', `${words}: no figure`];
+        };
+      if ([u, m, b, r].every(p => p.reason)) throw u.reason;
+      return [
         tiles([
-          [last(u) ? last(u).value.toFixed(0) + '%' : '–', `of people online (${last(u)?.date || 'no figure'})`],
-          [last(m) ? last(m).value.toFixed(0) : '–', 'mobile contracts per 100 people'],
-          [last(b) ? last(b).value.toFixed(0) : '–', 'fixed lines per 100 people'],
-          [s ? num(s.asns_ris) : '–', 'networks on the internet'],
-          [s ? big(s.v4_prefixes_ris) : '–', 'IPv4 blocks announced'],
+          tile(u, 'of people online', x => x.value.toFixed(0) + '%'),
+          tile(m, 'mobile contracts per 100 people', x => x.value.toFixed(0)),
+          tile(b, 'fixed broadband lines per 100 people', x => x.value.toFixed(0)),
+          tile(r, 'networks on the internet', x => num(x.asns_ris)),
+          tile(r, 'IPv4 blocks announced', x => big(x.v4_prefixes_ris)),
         ]),
         h('h3', 'Share of people online'),
-        u.value?.length
-          ? lineChart({
-              series: [{ name: 'People online', color: 'var(--c1)', points: u.value.map(x => [Date.UTC(x.date, 6), x.value]) }],
-              fmt: v => v.toFixed(0) + '%',
-            })
-          : h('p', { class: 'note' }, 'No history for this country.'),
-      );
+        part(u, 'The history', v =>
+          v.length
+            ? lineChart({
+                series: [{ name: 'People online', color: 'var(--c1)', points: v.map(x => [Date.UTC(x.date, 6), x.value]) }],
+                fmt: x => x.toFixed(0) + '%',
+              })
+            : h('p', { class: 'note' }, 'No history for this country.'),
+        ),
+      ];
+    },
+    go = c => {
+      put('on.cc', c);
+      return out.fill(() => read(c));
     };
   go(cc);
   return h(
     'div',
     { class: 'col' },
     h('div', { class: 'row' }, await countrySelect(cc, go), h('span', { class: 'fine' }, 'World Bank and RIPEstat')),
-    out,
+    out.el,
   );
 }
 const PORTS = {
@@ -783,13 +627,14 @@ export async function device(ip) {
     lon: g.longitude,
     org: g.connection?.org || g.connection?.isp,
     asn: g.connection?.asn,
-    place: [g.city, g.country].filter(Boolean).join(', '),
+    place: [g.city, g.country].filter(Boolean).join(', ') || (w.reason ? 'Did not load' : ''),
     at: Date.now(),
   };
 }
 async function devices(ctx) {
-  const box = h('div'),
+  const box = slot(),
     sub = { search, weak, ports, watch },
+    show = (id, a) => box.fill(async () => sub[id](a)),
     t = tabs(
       [
         ['search', 'Search'],
@@ -799,21 +644,17 @@ async function devices(ctx) {
       ],
       'search',
       id => show(id),
-    ),
-    show = async (id, a) => {
-      set(box, spinner());
-      set(box, await sub[id](a));
-    };
+      { of: box.el },
+    );
   show('search');
   function search() {
     const q = input('ip:8.8.8.8, an address or a domain', ''),
-      out = h('div');
-    const go = async v => {
+      out = slot();
+    const go = v => {
       v = (v || q.value).trim().replace(/^ip:\s*/i, '');
       if (!v) return;
       q.value = 'ip:' + v;
-      set(out, spinner('Checking…'));
-      try {
+      return out.fill(async () => {
         if (!/^[\d.]+$|:/.test(v)) {
           const j = await get('https://dns.google/resolve?type=A&name=' + encodeURIComponent(v), { src: 'Google Public DNS' });
           v = j.Answer?.find(a => a.type === 1)?.data;
@@ -826,8 +667,7 @@ async function devices(ctx) {
           put('devices', list.slice(0, 200));
           if (ctx.S.on.has('devices')) ctx.S.redraw('devices');
         }
-        set(
-          out,
+        return [
           h('h3', { style: { color: 'var(--text)', fontSize: '17px' } }, v),
           facts([
             ['Network', d.asn && `AS${d.asn} ${d.org}`],
@@ -887,16 +727,13 @@ async function devices(ctx) {
                 'Show on the map',
                 () => {
                   if (!ctx.S.on.has('devices')) ctx.S.redraw('devices');
-                  ctx.full(false);
-                  ctx.map.flyTo({ center: [d.lon, d.lat], zoom: 8 });
+                  ctx.go([d.lon, d.lat], 8);
                 },
                 'sm',
               ),
           ),
-        );
-      } catch (e) {
-        set(out, h('p', { class: 'err' }, e.message));
-      }
+        ];
+      }, 'Checking…');
     };
     return h(
       'div',
@@ -908,21 +745,18 @@ async function devices(ctx) {
         h('span', { class: 'fine' }, 'Ready-made:'),
         btn(
           'Check my own connection',
-          async () => {
-            set(out, spinner());
-            try {
+          () =>
+            out.fill(async () => {
               const w = await get('https://ipwho.is/', { src: 'ipwho.is' });
-              go(w.ip);
-            } catch (e) {
-              set(out, h('p', { class: 'err' }, e.message));
-            }
-          },
+              setTimeout(() => go(w.ip));
+              return spinner('Checking…');
+            }),
           'sm',
         ),
         btn('Google’s name server', () => go('8.8.8.8'), 'sm'),
         btn('Shodan’s test machine', () => go('scanme.shodan.io'), 'sm'),
       ),
-      out,
+      out.el,
       h(
         'p',
         { class: 'fine' },
@@ -930,55 +764,56 @@ async function devices(ctx) {
       ),
     );
   }
-  async function weak(c) {
+  function weak(c) {
     const q = input('CVE number, or a product such as Fortinet', c || ''),
-      out = h('div'),
-      kev = await get('https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json', {
-        src: 'CISA known exploited list',
-        ttl: 36e5,
-      });
-    const go = async () => {
-      const v = q.value.trim();
-      if (/^CVE-\d{4}-\d+$/i.test(v)) {
-        const id = v.toUpperCase();
-        set(out, spinner());
-        const [a, e] = await Promise.allSettled([
-          get('https://cveawg.mitre.org/api/cve/' + id, { src: 'CVE list (MITRE)', ttl: 36e5 }),
-          get('https://api.first.org/data/v1/epss?cve=' + id, { src: 'EPSS (FIRST)', ttl: 36e5 }),
-        ]);
-        if (a.reason) return set(out, h('p', { class: 'err' }, a.reason.message));
-        const n = a.value.containers.cna,
-          k = kev.vulnerabilities.find(x => x.cveID === id),
-          m = (n.metrics || a.value.containers.adp?.flatMap(x => x.metrics || []) || [])
-            .map(x => x.cvssV4_0 || x.cvssV3_1 || x.cvssV3_0)
-            .find(Boolean),
-          p = e.value?.data?.[0];
-        return set(
-          out,
-          h('h3', { style: { color: 'var(--text)', fontSize: '17px' } }, `${id}  ${n.title || ''}`),
-          h('p', { class: 'note' }, n.descriptions?.find(d => d.lang.startsWith('en'))?.value),
-          facts([
-            ['Severity', m && `${m.baseScore} (${(m.baseSeverity || '').toLowerCase()})`],
-            ['Chance of attack, next 30 days', p && (p.epss * 100).toFixed(1) + '%'],
-            ['Used in real attacks', k ? `Yes, listed ${day(k.dateAdded)}` : 'Not on the CISA list'],
-            ['What to do', k?.requiredAction],
-            [
-              'Affects',
-              n.affected
-                ?.map(x => `${x.vendor} ${x.product}`)
-                .slice(0, 5)
-                .join(', '),
-            ],
-          ]),
-          link('Full record', 'https://www.cve.org/CVERecord?id=' + id),
-        );
-      }
-      const s = v.toLowerCase(),
-        r = kev.vulnerabilities
-          .filter(x => !s || `${x.vendorProject} ${x.product} ${x.vulnerabilityName}`.toLowerCase().includes(s))
+      out = slot(),
+      known = () =>
+        get('https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json', {
+          src: 'CISA known exploited list',
+          ttl: 36e5,
+        }).then(j => j.vulnerabilities);
+    async function one(id) {
+      const [a, e, l] = await Promise.allSettled([
+        get('https://cveawg.mitre.org/api/cve/' + id, { src: 'CVE list (MITRE)', ttl: 36e5 }),
+        get('https://api.first.org/data/v1/epss?cve=' + id, { src: 'EPSS (FIRST)', ttl: 36e5 }),
+        known(),
+      ]);
+      if (a.reason) throw a.reason.status === 404 ? new Error(`There is no record with the number ${id}.`) : a.reason;
+      const n = a.value.containers.cna,
+        k = l.value?.find(x => x.cveID === id),
+        m = [n, ...(a.value.containers.adp || [])]
+          .flatMap(x => x.metrics || [])
+          .map(x => x.cvssV4_0 || x.cvssV3_1 || x.cvssV3_0)
+          .find(Boolean),
+        p = e.value?.data?.[0];
+      return [
+        h('h3', { style: { color: 'var(--text)', fontSize: '17px' } }, `${id}  ${n.title || ''}`),
+        h('p', { class: 'note' }, n.descriptions?.find(d => d.lang.startsWith('en'))?.value),
+        facts([
+          ['Severity', m && `${m.baseScore} (${(m.baseSeverity || '').toLowerCase()})`],
+          ['Chance of attack, next 30 days', e.reason ? 'Did not load' : p && (p.epss * 100).toFixed(1) + '%'],
+          [
+            'Used in real attacks',
+            l.reason ? 'Not known, the CISA list did not load' : k ? `Yes, listed ${day(k.dateAdded)}` : 'Not on the CISA list',
+          ],
+          ['What to do', k?.requiredAction],
+          [
+            'Affects',
+            n.affected
+              ?.map(x => `${x.vendor} ${x.product}`)
+              .slice(0, 5)
+              .join(', '),
+          ],
+        ]),
+        link('Full record', 'https://www.cve.org/CVERecord?id=' + id),
+      ];
+    }
+    async function many(v) {
+      const s = fold(v),
+        r = (await known())
+          .filter(x => !s || fold(`${x.vendorProject} ${x.product} ${x.vulnerabilityName}`).includes(s))
           .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
-      set(
-        out,
+      return [
         h('p', { class: 'note' }, `${num(r.length)} weaknesses known to be used in attacks, newest first.`),
         table(
           [
@@ -997,14 +832,18 @@ async function devices(ctx) {
             },
           },
         ),
-      );
+      ];
+    }
+    const go = () => {
+      const v = q.value.trim();
+      return out.fill(() => (/^CVE-\d{4}-\d+$/i.test(v) ? one(v.toUpperCase()) : many(v)));
     };
     go();
     return h(
       'div',
       { class: 'col' },
       form(go, h('div', { style: { flex: '0 1 320px' } }, q), btn('Search', null, 'hot', { type: 'submit' })),
-      out,
+      out.el,
     );
   }
   function ports() {
@@ -1079,7 +918,7 @@ async function devices(ctx) {
                     'No change';
                   Object.assign(x, { ports: d.ports, cves: d.cves, at: Date.now() });
                 } catch (err) {
-                  x.diff = err.message;
+                  x.diff = 'Could not check: ' + plain(err);
                 }
               put('watch', w);
               draw();
@@ -1091,21 +930,23 @@ async function devices(ctx) {
       out,
     );
   }
-  return h('div', { class: 'col' }, t, box);
+  return h('div', { class: 'col' }, t, box.el);
 }
 /* ---------- earth ---------- */
 async function quakes(ctx) {
   const { rows } = await layerRows('quakes'),
     m = rows.map(r => ({ ...r, m: r.raw.properties.mag, z: r.raw.geometry.coordinates[2] })),
-    byDay = countBy(m, r => new Date(r.at).toISOString().slice(0, 10))
-      .sort((a, b) => a[0].localeCompare(b[0]))
+    // days on the reader's own calendar, like every other time on the page
+    midnight = t => new Date(t).setHours(0, 0, 0, 0),
+    byDay = countBy(m, r => midnight(r.at))
+      .sort((a, b) => a[0] - b[0])
       .map(([d, n]) => [day(d), n]);
   return h(
     'div',
     { class: 'col' },
     tiles([
       [num(m.length), 'quakes of M 2.5 or more, 7 days'],
-      [Math.max(...m.map(r => r.m)).toFixed(1), 'strongest'],
+      [m.length ? Math.max(...m.map(r => r.m || 0)).toFixed(1) : '–', 'strongest'],
       [num(m.filter(r => r.m >= 5).length), 'of M 5 or more'],
       [num(m.filter(r => r.raw.properties.tsunami).length), 'with a tsunami notice'],
     ]),
@@ -1117,10 +958,10 @@ async function quakes(ctx) {
         h('h3', 'Strongest this week'),
         table(
           [
-            { t: 'M', n: 1, f: r => r.m.toFixed(1) },
+            { t: 'M', n: 1, f: r => r.m?.toFixed(1) ?? '?', sort: r => r.m },
             { t: 'Where', f: r => r.raw.properties.place },
-            { t: 'Depth', n: 1, f: r => r.z.toFixed(0) + ' km' },
-            { t: 'When', f: r => ago(r.at) },
+            { t: 'Depth', n: 1, f: r => (r.z == null ? '' : r.z.toFixed(0) + ' km'), sort: r => r.z },
+            { t: 'When', f: r => ago(r.at), sort: r => r.at },
           ],
           m.sort((a, b) => b.m - a.m),
           { max: 30, onpick: r => fly(ctx, r) },
@@ -1136,15 +977,15 @@ async function spaceWx() {
     get('https://services.swpc.noaa.gov/products/noaa-scales.json', { src: 'NOAA Space Weather', ttl: 6e5 }),
   ]);
   const rows = Array.isArray(k[0])
-      ? k.slice(1).map(r => [Date.parse(r[0].replace(' ', 'T') + 'Z'), +r[1]])
-      : k.map(r => [Date.parse(String(r.time_tag).replace(' ', 'T').replace(/Z?$/, 'Z')), +(r.Kp ?? r.kp_index)]),
+      ? k.slice(1).map(r => [utc(r[0]), +r[1]])
+      : k.map(r => [utc(r.time_tag), +(r.Kp ?? r.kp_index)]),
     n = s[0],
     w = v => (v?.Scale > 0 ? v.Scale + ', ' + v.Text : 'None');
   return h(
     'div',
     { class: 'col' },
     tiles([
-      [rows.at(-1)[1].toFixed(1), 'Kp now, on a scale to 9'],
+      [rows.at(-1)[1].toFixed(1), 'Kp of the last 3 hours, on a scale to 9'],
       [w(n.G), 'geomagnetic storm'],
       [w(n.R), 'radio blackout'],
       [w(n.S), 'solar radiation storm'],
@@ -1158,7 +999,7 @@ async function launches(ctx) {
   const { rows } = await layerRows('launches');
   return table(
     [
-      { t: 'When', f: r => h('div', when(r.raw.net), h('div', { class: 'fine' }, ago(r.raw.net))) },
+      { t: 'When', f: r => h('div', when(r.raw.net), h('div', { class: 'fine' }, ago(r.raw.net))), sort: r => r.raw.net },
       { t: 'Launch', f: r => r.title },
       { t: 'By', f: r => r.run },
       { t: 'From', f: r => r.raw.pad?.location?.name },
@@ -1181,18 +1022,20 @@ async function shipping(ctx) {
         lineChart({ series: [{ name: 'Ships a day', color: 'var(--c1)', points: r.spark }] }),
         btn('Show on the map', () => fly(ctx, r, 5), 'sm'),
       );
+  if (!l.length) throw new Error('The copy holds no figures.');
   pick(l[0]);
   return h(
     'div',
     { class: 'cols2' },
     table(
       [
-        { t: 'Strait or canal', f: r => r.title },
-        { t: 'Ships a day', n: 1, f: r => r.w.toFixed(1) },
+        { t: 'Strait or canal', f: r => r.title, sort: r => r.title },
+        { t: 'Ships a day', n: 1, f: r => r.w.toFixed(1), sort: r => r.w },
         {
           t: 'Against 4 weeks before',
           n: 1,
           f: r => (r.m ? `${r.w >= r.m ? '+' : ''}${((r.w / r.m) * 100 - 100).toFixed(0)}%` : ''),
+          sort: r => (r.m ? r.w / r.m : 0),
         },
       ],
       l,
@@ -1213,6 +1056,7 @@ async function money() {
         { src: 'CoinGecko', ttl: 3e5 },
       ),
     ]);
+  if (fx.reason && cg.reason) throw fx.reason;
   const out = h('div');
   let t = null;
   if (fx.value) {
@@ -1224,7 +1068,7 @@ async function money() {
         out,
         h('h3', `One US dollar in ${c}`),
         lineChart({
-          series: [{ name: c, color: 'var(--c1)', points: d.map(([k, v]) => [Date.parse(k), v[c]]) }],
+          series: [{ name: c, color: 'var(--c1)', points: d.map(([k, v]) => [+toDate(k), v[c]]) }],
           fmt: v => v.toFixed(v > 20 ? 1 : 3),
         }),
       );
@@ -1247,19 +1091,27 @@ async function money() {
   return h(
     'div',
     { class: 'col' },
-    cg.value
-      ? tiles(
-          Object.entries(cg.value).map(([k, v]) => [
-            '$' + num(v.usd),
-            `${N[k]}, ${v.usd_24h_change >= 0 ? '+' : ''}${v.usd_24h_change?.toFixed(1)}% in 24 h`,
-          ]),
-        )
-      : h('p', { class: 'err' }, 'CoinGecko: ' + cg.reason.message),
-    h('div', { class: 'cols2' }, t || h('p', { class: 'err' }, fx.reason.message), out),
+    part(cg, 'Coin prices (CoinGecko)', c =>
+      tiles(
+        Object.entries(c).map(([k, v]) => [
+          '$' + num(v.usd),
+          N[k] +
+            (Number.isFinite(v.usd_24h_change)
+              ? `, ${v.usd_24h_change >= 0 ? '+' : ''}${v.usd_24h_change.toFixed(1)}% in 24 h`
+              : ''),
+        ]),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'cols2' },
+      part(fx, 'Exchange rates (European Central Bank)', () => t),
+      out,
+    ),
   );
 }
 async function profile() {
-  const out = h('div'),
+  const out = slot(),
     I = [
       ['NY.GDP.MKTP.CD', 'Size of the economy', usd],
       ['NY.GDP.PCAP.CD', 'Income per person', usd],
@@ -1268,38 +1120,33 @@ async function profile() {
       ['SL.UEM.TOTL.ZS', 'Unemployment', v => v.toFixed(1) + '%'],
       ['NE.EXP.GNFS.ZS', 'Exports, share of GDP', v => v.toFixed(0) + '%'],
     ],
-    go = async c => {
-      put('eco.cc', c);
-      set(out, spinner());
-      const r = await Promise.allSettled(
-        I.map(([id]) =>
-          get(`https://api.worldbank.org/v2/country/${c}/indicator/${id}?format=json&per_page=40`, {
-            src: 'World Bank',
-            ttl: 864e5,
-          }).then(j => (j[1] || []).filter(x => x.value != null).reverse()),
-        ),
-      );
-      set(
-        out,
-        h(
-          'div',
-          { class: 'cols2' },
-          I.map(([, n, f], i) => {
-            const d = r[i].value;
-            return h(
-              'div',
-              h('h3', n + (d?.length ? `: ${f(d.at(-1).value)} (${d.at(-1).date})` : '')),
-              d?.length
+    read = async c => {
+      const r = await Promise.allSettled(I.map(([id]) => history(c, id)));
+      if (r.every(p => p.reason)) throw r[0].reason;
+      return h(
+        'div',
+        { class: 'cols2' },
+        I.map(([, n, f], i) => {
+          const d = r[i].value;
+          return h(
+            'div',
+            h('h3', n + (d?.length ? `: ${f(d.at(-1).value)} (${d.at(-1).date})` : '')),
+            part(r[i], 'This figure', () =>
+              d.length
                 ? lineChart({
                     series: [{ name: n, color: 'var(--c1)', points: d.map(x => [Date.UTC(x.date, 6), x.value]) }],
                     fmt: f,
                     height: 130,
                   })
                 : h('p', { class: 'note' }, 'No figure.'),
-            );
-          }),
-        ),
+            ),
+          );
+        }),
       );
+    },
+    go = c => {
+      put('eco.cc', c);
+      return out.fill(() => read(c));
     },
     cc = pref('eco.cc', 'US');
   go(cc);
@@ -1307,37 +1154,37 @@ async function profile() {
     'div',
     { class: 'col' },
     h('div', { class: 'row' }, await countrySelect(cc, go), h('span', { class: 'fine' }, 'World Bank')),
-    out,
+    out.el,
   );
 }
 /* ---------- environment ---------- */
 async function fires(ctx) {
   await countries();
-  const s = await snap('fires'),
+  // the same fires as on the map, so that both show the same number
+  const s = await LAYERS.fires.load(),
     g = new Map();
-  for (const r of s.data)
-    if (r[3] >= 30) {
-      const c = countryAt(r[0], r[1])?.n || 'At sea';
-      const x = g.get(c) || g.set(c, { c, n: 0, p: 0, top: r }).get(c);
-      x.n++;
-      x.p += r[2];
-      if (r[2] > x.top[2]) x.top = r;
-    }
+  for (const r of s.rows) {
+    const c = countryAt(r[0], r[1])?.n || 'At sea',
+      x = g.get(c) || g.set(c, { c, n: 0, p: 0, top: r }).get(c);
+    x.n++;
+    x.p += r[2];
+    if (r[2] > x.top[2]) x.top = r;
+  }
   const l = [...g.values()].sort((a, b) => b.p - a.p);
   return h(
     'div',
     { class: 'cols2' },
     h(
       'div',
-      h('h3', `Fires by country, last 24 hours. Copy from ${ago(s.updated)}.`),
+      h('h3', `Fires by country, the 24 hours before the copy from ${ago(s.updated)}`),
       table(
         [
-          { t: 'Country', f: x => x.c },
-          { t: 'Spots', n: 1, f: x => num(x.n) },
-          { t: 'Heat', n: 1, f: x => num(x.p) + ' MW' },
+          { t: 'Country', f: x => x.c, sort: x => x.c },
+          { t: 'Spots', n: 1, f: x => num(x.n), sort: x => x.n },
+          { t: 'Heat', n: 1, f: x => num(Math.round(x.p)) + ' MW', sort: x => x.p },
         ],
         l,
-        { max: 40, onpick: x => ctx.map.flyTo({ center: [x.top[1], x.top[0]], zoom: 6 }) },
+        { max: 40, onpick: x => ctx.go([x.top[1], x.top[0]], 6) },
       ),
     ),
     h(
@@ -1345,13 +1192,14 @@ async function fires(ctx) {
       h('h3', 'Most heat'),
       bars(
         l.map(x => [x.c, x.p]),
-        { fmt: v => num(v) + ' MW' },
+        { fmt: v => num(Math.round(v)) + ' MW' },
       ),
     ),
   );
 }
-async function air(ctx) {
+async function air() {
   const { d, rows } = await layerRows('air');
+  if (!rows.length) throw new Error('No sensor sent a reading in the last minutes.');
   const g = new Map();
   for (const r of rows) {
     const c = r.raw[3];
@@ -1379,37 +1227,37 @@ async function air(ctx) {
   );
 }
 async function drought() {
-  const { d } = (await layerRows('drought').catch(() => ({ d: null }))) || {};
-  const j = d || (await LAYERS.drought.load());
+  const d = await LAYERS.drought.load(),
+    l = Array.from({ length: d.n }, (_, i) => ({ ...d.get(i), color: d.fc.features[i].properties.color }));
   return h(
     'div',
-    h('p', { class: 'note' }, 'The newest US Drought Monitor map, from abnormally dry (D0) to exceptional drought (D4).'),
+    { class: 'col' },
+    h('h3', `Share of the United States in each kind of dryness, map of ${day(d.asOf)}`),
+    l.some(x => x.share != null)
+      ? bars(
+          l.map(x => [x.title, x.share || 0, x.color]),
+          { fmt: v => v.toFixed(1) + '%' },
+        )
+      : h('p', { class: 'note' }, 'The map came without figures this week. The colours are explained under the layer.'),
     h(
-      'div',
-      { class: 'row' },
-      j.fc.features.map((f, i) =>
-        h(
-          'span',
-          { class: 'row nowrap' },
-          h('span', { class: 'dot', style: { background: f.properties.color } }),
-          j.get(i).title,
-        ),
-      ),
+      'p',
+      { class: 'fine' },
+      'A new map comes out every Thursday. ',
+      link('US Drought Monitor', 'https://droughtmonitor.unl.edu/'),
     ),
-    h('p', { class: 'fine' }, link('US Drought Monitor', 'https://droughtmonitor.unl.edu/')),
   );
 }
 /* ---------- government ---------- */
 async function spending() {
   const q = input('Company or organisation, such as Palantir', pref('gov.q', 'Palantir')),
-    out = h('div'),
-    go = async () => {
+    out = slot(),
+    go = () => {
       const v = q.value.trim();
-      if (v.length < 3) return;
       put('gov.q', v);
-      set(out, spinner());
-      try {
-        const y = new Date().getFullYear(),
+      return out.fill(async () => {
+        if (v.length < 3) throw new Error('Type at least three letters.');
+        const now = new Date(),
+          iso = y => new Date(Date.UTC(now.getFullYear() - y, now.getMonth(), now.getDate())).toISOString().slice(0, 10),
           j = await get('https://api.usaspending.gov/api/v2/search/spending_by_award/', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -1417,7 +1265,7 @@ async function spending() {
               filters: {
                 recipient_search_text: [v],
                 award_type_codes: ['A', 'B', 'C', 'D'],
-                time_period: [{ start_date: `${y - 3}-01-01`, end_date: `${y}-12-31` }],
+                time_period: [{ start_date: iso(3), end_date: iso(0) }],
               },
               fields: [
                 'Award ID',
@@ -1438,51 +1286,46 @@ async function spending() {
             timeout: 40000,
           }),
           r = j.results;
-        set(
-          out,
-          r.length
-            ? [
-                h(
-                  'p',
-                  { class: 'note' },
-                  `The ${r.length} largest contracts active in the last three years, ${usd(r.reduce((s, x) => s + x['Award Amount'], 0))} together.`,
-                ),
+        return r.length
+          ? [
+              h(
+                'p',
+                { class: 'note' },
+                `The ${r.length} largest contracts active in the last three years, ${usd(r.reduce((s, x) => s + x['Award Amount'], 0))} together.`,
+              ),
+              h(
+                'div',
+                { class: 'cols2' },
                 h(
                   'div',
-                  { class: 'cols2' },
-                  h(
-                    'div',
-                    h('h3', 'Who pays'),
-                    bars(
-                      [
-                        ...r.reduce(
-                          (m, x) => m.set(x['Awarding Agency'], (m.get(x['Awarding Agency']) || 0) + x['Award Amount']),
-                          new Map(),
-                        ),
-                      ].sort((a, b) => b[1] - a[1]),
-                      { fmt: usd },
-                    ),
-                  ),
-                  table(
+                  h('h3', 'Who pays'),
+                  bars(
                     [
-                      { t: 'Paid to', f: x => x['Recipient Name'] },
-                      { t: 'Amount', n: 1, f: x => usd(x['Award Amount']) },
-                      { t: 'For', f: x => x.Description?.slice(0, 130) },
-                      { t: 'Since', f: x => day(x['Start Date']) },
-                      {
-                        t: '',
-                        f: x => link('Open', 'https://www.usaspending.gov/award/' + encodeURIComponent(x.generated_internal_id)),
-                      },
-                    ],
-                    r,
+                      ...r.reduce(
+                        (m, x) => m.set(x['Awarding Agency'], (m.get(x['Awarding Agency']) || 0) + x['Award Amount']),
+                        new Map(),
+                      ),
+                    ].sort((a, b) => b[1] - a[1]),
+                    { fmt: usd },
                   ),
                 ),
-              ]
-            : h('p', { class: 'note' }, 'No contracts under that name.'),
-        );
-      } catch (e) {
-        set(out, h('p', { class: 'err' }, e.message));
-      }
+                table(
+                  [
+                    { t: 'Paid to', f: x => x['Recipient Name'], sort: x => x['Recipient Name'] },
+                    { t: 'Amount', n: 1, f: x => usd(x['Award Amount']), sort: x => x['Award Amount'] },
+                    { t: 'For', f: x => cut(x.Description, 130) },
+                    { t: 'Since', f: x => day(x['Start Date']), sort: x => x['Start Date'] },
+                    {
+                      t: '',
+                      f: x => link('Open', 'https://www.usaspending.gov/award/' + encodeURIComponent(x.generated_internal_id)),
+                    },
+                  ],
+                  r,
+                ),
+              ),
+            ]
+          : h('p', { class: 'note' }, 'No contracts under that name in the last three years.');
+      });
     };
   go();
   return h(
@@ -1494,38 +1337,38 @@ async function spending() {
       btn('Search contracts', null, 'hot', { type: 'submit' }),
       h('span', { class: 'fine' }, 'USAspending'),
     ),
-    out,
+    out.el,
   );
 }
 async function notices() {
   const q = input('Word or subject', pref('fr.q', 'surveillance')),
-    out = h('div'),
-    go = async () => {
+    out = slot(),
+    go = () => {
       const v = q.value.trim();
       put('fr.q', v);
-      set(out, spinner());
-      try {
+      return out.fill(async () => {
         const j = await get(
           'https://www.federalregister.gov/api/v1/documents.json?per_page=40&order=newest&conditions[term]=' +
             encodeURIComponent(v),
           { src: 'Federal Register', ttl: 18e5 },
         );
-        set(
-          out,
-          h('p', { class: 'note' }, `${num(j.count)} documents, newest first.`),
+        return [
+          h(
+            'p',
+            { class: 'note' },
+            `${plural(j.count, 'document')}, newest first${j.count > 40 ? '. The first 40 are listed' : ''}.`,
+          ),
           table(
             [
               { t: 'Date', f: x => day(x.publication_date) },
               { t: 'Type', f: x => x.type },
-              { t: 'Title', f: x => h('div', link(x.title, x.html_url), h('div', { class: 'fine' }, x.abstract?.slice(0, 200))) },
+              { t: 'Title', f: x => h('div', link(x.title, x.html_url), h('div', { class: 'fine' }, cut(x.abstract, 200))) },
               { t: 'Agency', f: x => x.agencies.map(a => a.name || a.raw_name).join(', ') },
             ],
             j.results || [],
           ),
-        );
-      } catch (e) {
-        set(out, h('p', { class: 'err' }, e.message));
-      }
+        ];
+      });
     };
   go();
   return h(
@@ -1537,84 +1380,96 @@ async function notices() {
       btn('Search notices', null, 'hot', { type: 'submit' }),
       h('span', { class: 'fine' }, 'Federal Register'),
     ),
-    out,
+    out.el,
   );
 }
 /* ---------- humanitarian ---------- */
 async function outbreaks() {
-  await LAYERS.who.load();
-  const since = new Date(Date.now() - 365 * 864e5).toISOString(),
-    j = await get(
-      `https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDate%20desc&$top=80&$filter=PublicationDate%20gt%20${since}&$select=Title,PublicationDate,ItemDefaultUrl,Summary,DonId`,
-      { src: 'WHO', ttl: 36e5 },
-    );
   return table(
     [
-      { t: 'Date', f: x => day(x.PublicationDate) },
-      {
-        t: 'Notice',
-        f: x =>
-          h(
-            'div',
-            link(x.Title, 'https://www.who.int/emergencies/disease-outbreak-news/item' + x.ItemDefaultUrl),
-            h('div', { class: 'fine' }, (x.Summary || '').replace(/<[^>]+>/g, ' ').slice(0, 260)),
-          ),
-      },
+      { t: 'Date', f: x => day(x.at), sort: x => x.at },
+      { t: 'Notice', f: x => h('div', link(x.title, x.url), h('div', { class: 'fine' }, cut(x.text, 260))) },
+      { t: 'Countries', f: x => x.places.map(c => c.n).join(', ') || 'None named' },
     ],
-    j.value,
+    await outbreakNotices(),
   );
 }
 async function appeals() {
-  const d = await LAYERS.ifrc.load(),
-    r = d.rows.flatMap(x => x[1]).sort((a, b) => +b.amount_requested - +a.amount_requested);
+  const r = (await openAppeals()).sort((a, b) => +b.amount_requested - +a.amount_requested),
+    sum = k => r.reduce((s, x) => s + (+x[k] || 0), 0);
   return h(
     'div',
     { class: 'col' },
     tiles([
       [num(r.length), 'open appeals'],
-      [big(r.reduce((s, x) => s + +x.amount_requested, 0)), 'CHF asked for'],
-      [big(r.reduce((s, x) => s + +x.amount_funded, 0)), 'CHF received'],
-      [big(r.reduce((s, x) => s + (+x.num_beneficiaries || 0), 0)), 'people to reach'],
+      [big(sum('amount_requested')) + ' CHF', 'asked for'],
+      [big(sum('amount_funded')) + ' CHF', 'received'],
+      [big(sum('num_beneficiaries')), 'people to reach'],
     ]),
     table(
       [
-        { t: 'Appeal', f: x => x.name },
-        { t: 'Country', f: x => x.country?.name },
-        { t: 'Asked for', n: 1, f: x => big(+x.amount_requested) },
+        { t: 'Appeal', f: x => x.name, sort: x => x.name },
+        { t: 'Country', f: x => x.country?.name || 'Several', sort: x => x.country?.name || '' },
+        {
+          t: 'Asked for (CHF)',
+          n: 1,
+          f: x => (+x.amount_requested ? big(+x.amount_requested) : ''),
+          sort: x => +x.amount_requested,
+        },
         {
           t: 'Funded',
           n: 1,
           f: x => (+x.amount_requested ? Math.round((x.amount_funded / x.amount_requested) * 100) + '%' : ''),
+          sort: x => (+x.amount_requested ? x.amount_funded / x.amount_requested : -1),
         },
-        { t: 'Until', f: x => day(x.end_date) },
+        { t: 'Until', f: x => day(x.end_date), sort: x => x.end_date },
       ],
       r,
     ),
   );
 }
 async function refugees() {
-  const { MEASURES } = await import('./layers.js'),
-    m = await byCode(),
-    [o, a] = await Promise.all(['refo', 'refa'].map(i => MEASURES.find(x => x.id === i).load())),
+  const m = await byCode(),
+    [o, a] = await Promise.allSettled(['refo', 'refa'].map(i => MEASURES.find(x => x.id === i).load())),
     l = x => [...x].map(([c, n]) => [m.get(c)?.n || c, n]).sort((p, q) => q[1] - p[1]);
+  if (o.reason && a.reason) throw o.reason;
   return h(
     'div',
     { class: 'cols2' },
-    h('div', h('h3', 'Where refugees come from'), bars(l(o), { fmt: big })),
-    h('div', h('h3', 'Where they live now'), bars(l(a), { fmt: big, color: 'var(--c3)' })),
-    h('p', { class: 'fine' }, 'UNHCR, latest year with figures. Does not include people displaced inside their own country.'),
+    h(
+      'div',
+      h('h3', 'Where refugees come from'),
+      part(o, 'This list', v => bars(l(v), { fmt: big })),
+    ),
+    h(
+      'div',
+      h('h3', 'Where they live now'),
+      part(a, 'This list', v => bars(l(v), { fmt: big, color: 'var(--c3)' })),
+    ),
+    h(
+      'p',
+      { class: 'fine' },
+      `UNHCR, figures of ${(o.value || a.value).years}. Does not include people displaced inside their own country.`,
+    ),
   );
 }
 async function plans() {
-  const d = await LAYERS.hpc.load(),
-    r = d.rows.flatMap(x => x[1]);
+  const { plans: l, years } = await aidPlans(),
+    name = p => p.planVersion?.shortName || p.planVersion?.name || 'Aid plan',
+    places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))];
   return h(
     'div',
     { class: 'col' },
-    h('h3', 'What the UN asks for this year, by plan'),
-    bars(
-      r.map(x => [x.planVersion.shortName || x.planVersion.name, x.revisedRequirements]).sort((a, b) => b[1] - a[1]),
-      { fmt: usd, max: 25 },
+    h('h3', `What the UN asks for, by plan (${years})`),
+    table(
+      [
+        { t: 'Plan', f: p => link(name(p), 'https://fts.unocha.org/plans/' + p.id), sort: name },
+        { t: 'Where', f: p => (places(p).length > 3 ? `${places(p).length} countries` : places(p).join(', ')) },
+        { t: 'Year', f: p => p.years?.map(q => q.year).join(', ') || p.y },
+        { t: 'Asked for', n: 1, f: p => usd(p.revisedRequirements), sort: p => p.revisedRequirements },
+        { t: 'At first', n: 1, f: p => usd(p.origRequirements), sort: p => p.origRequirements },
+      ],
+      l.sort((a, b) => b.revisedRequirements - a.revisedRequirements),
     ),
     h('p', { class: 'fine' }, link('OCHA Financial Tracking Service', 'https://fts.unocha.org/')),
   );
@@ -1622,7 +1477,7 @@ async function plans() {
 
 export const BOARDS = {
   surveillance: board('Surveillance', [
-    ['route', 'Plan a route', route],
+    ['route', 'Plan a route', routePlanner],
     ['flocked', 'Have I been flocked', flocked],
     ['agencies', 'Police forces', agencies],
     ['makers', 'Who makes them', makers],

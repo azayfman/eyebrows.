@@ -67,6 +67,11 @@ for (const [n, d, ...v] of JPL.rocks) {
     au = o ? apart(E.follow(o[12], d), v) : NaN;
   check(`${n} within 0.001 AU of JPL on day ${d}`, au < 0.001, au);
 }
+for (const [n, d, ...v] of JPL.loose) {
+  const o = rocks.orbits.find(o => o[0] === n),
+    au = o ? apart(E.follow(o[12], d), v) : NaN;
+  check(`${n} within 0.01 AU of JPL on day ${d}`, au < 0.01, au);
+}
 {
   const p = rocks.orbits.find(o => o[0].startsWith('99942 '))[12];
   let best = [9];

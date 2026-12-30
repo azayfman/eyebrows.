@@ -190,7 +190,7 @@ export function exact(id, d) {
   if (o.type === 'rock') {
     const p = o.x[12];
     return d >= p[0][0] && d <= p.at(-1)[0]
-      ? "Within 0.001 AU (150,000 km) of JPL's path in our checks"
+      ? "Mostly within 0.001 AU (150,000 km) of JPL's path. For comets, and after a close pass of the Earth, up to 0.01 AU"
       : `An estimate: the pull of the planets is only followed from ${new Date(E.time(p[0][0])).getFullYear()} to ${new Date(E.time(p.at(-1)[0])).getFullYear()}`;
   }
   return Math.abs(y - 2000) > 300 ? 'Rough: how the star itself moves over centuries is left out' : '';

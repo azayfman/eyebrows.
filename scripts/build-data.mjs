@@ -1,24 +1,55 @@
 // Fetches the public sources a browser is not allowed to read directly (no CORS)
-// and writes compact JSON files into data/. Runs on a schedule in GitHub Actions.
+// and writes compact JSON files into data/. Runs on a schedule in GitHub Actions (.github/workflows/pages.yml).
 //
 //   node scripts/build-data.mjs                  every job that is due
-//   node scripts/build-data.mjs fires volcanoes  only these jobs
+//   node scripts/build-data.mjs fires volcanoes  only these jobs, due or not
 //   node scripts/build-data.mjs --group=fast     only jobs of one group
+//   node scripts/build-data.mjs --force          every job, due or not
+//   --fresh=fires,news   treat these as due as well (or "all")
+//   --stored=folder      first take over newer copies kept there from earlier runs
+//   --limit=25           stop after 25 minutes; what is not ready keeps its older copy
 //
 // A job that fails leaves the previous file in place; data/manifest.json records it.
-import { existsSync } from 'node:fs';
+//
+// What belongs in the repository: one copy of every file, so that a fresh clone and the tests work without a connection.
+// They are starting copies, not a history. The hourly copies live in the cache of the workflow and are never committed.
+// Commit a file again only when its shape changes (raise `v`) or its content was wrong. The cell-tower tiles are never committed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  DAY,
+  HOUR,
+  csv,
+  csvObjects,
+  cut,
+  get,
+  inParts,
+  items,
+  overpass,
+  placed,
+  plain,
+  portwatch,
+  r,
+  settle,
+  sleep,
+  table,
+  tag,
+  unzipFirst,
+} from './helpers.mjs';
+import { KINDS, eventRows } from './events.mjs';
+import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
+import { FEEDS, newsItems, newsList } from './news.mjs';
+import { countryFinder, fromOSM, fromWRI, mergePlants } from './plants.mjs';
+import { GONE, PLANNED, details, lifeRow, plateGrid, plateRow, speller } from './plates.mjs';
+import { runJobs, takeStored, tellActions, tooFew } from './runner.mjs';
+import { townFinder } from './towns.mjs';
+export { tooFew };
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'data');
-const UA = 'public-data-dashboard/1.0 (static site build; feed reader)';
-const HOUR = 3600e3,
-  DAY = 24 * HOUR;
 
-/* ---------- helpers ---------- */
 /* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details] */
 const blankZ = s => ((s || '').trim() === '-0-' ? '' : (s || '').trim());
 /** Pulls the numbers and addresses people search for out of the free-text remarks of the US list. */
@@ -110,112 +141,6 @@ export function unSanctions(xml) {
   return rows;
 }
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function get(url, { as = 'json', timeout = 60e3, tries = 3, ...init } = {}) {
-  let last;
-  for (let i = 0; i < tries; i++) {
-    try {
-      const r = await fetch(url, {
-        ...init,
-        headers: { 'user-agent': UA, ...init.headers },
-        signal: AbortSignal.timeout(timeout),
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      if (as === 'buffer') return Buffer.from(await r.arrayBuffer());
-      return as === 'text' ? await r.text() : await r.json();
-    } catch (e) {
-      last = e;
-      if (i < tries - 1) await sleep(2000 * (i + 1));
-    }
-  }
-  throw new Error(`${last.message} (${new URL(url).host})`);
-}
-const r = (n, d = 3) => (Number.isFinite(+n) ? Math.round(+n * 10 ** d) / 10 ** d : null);
-function csv(text) {
-  const rows = [];
-  let row = [],
-    cur = '',
-    q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"') {
-        if (text[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else q = false;
-      } else cur += c;
-    } else if (c === '"') q = true;
-    else if (c === ',') {
-      row.push(cur);
-      cur = '';
-    } else if (c === '\n') {
-      row.push(cur.replace(/\r$/, ''));
-      rows.push(row);
-      row = [];
-      cur = '';
-    } else cur += c;
-  }
-  if (cur || row.length) {
-    row.push(cur);
-    rows.push(row);
-  }
-  return rows;
-}
-function csvObjects(text) {
-  const [head, ...rows] = csv(text.replace(/^\uFEFF/, ''));
-  return rows.filter(x => x.length > 1).map(x => Object.fromEntries(head.map((k, i) => [k, x[i] ?? ''])));
-}
-function unzipFirst(buf) {
-  let e = buf.length - 22;
-  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
-  const cd = buf.readUInt32LE(e + 16),
-    size = buf.readUInt32LE(cd + 20),
-    off = buf.readUInt32LE(cd + 42);
-  const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
-  const body = buf.subarray(start, start + size);
-  return buf.readUInt16LE(cd + 10) === 0 ? body : zlib.inflateRawSync(body);
-}
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-const plain = s =>
-  (s || '')
-    .replace(/<!\[CDATA\[|\]\]>/g, '')
-    .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, k) =>
-      k[0] === '#'
-        ? String.fromCodePoint(k[1].toLowerCase() === 'x' ? parseInt(k.slice(2), 16) : +k.slice(1))
-        : (ENT[k.toLowerCase()] ?? m),
-    )
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-const tag = (s, t) => plain((s.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`, 'i')) || [])[1]);
-const items = xml => xml.match(/<(item|entry)[\s>][\s\S]*?<\/\1>/g) || [];
-const table = list => {
-  const m = new Map(),
-    out = [];
-  return {
-    out,
-    id: v => {
-      v = v || '';
-      if (!m.has(v)) {
-        m.set(v, out.length);
-        out.push(v);
-      }
-      return m.get(v);
-    },
-  };
-};
-const settle = async list =>
-  (await Promise.allSettled(list))
-    .map((x, i) => {
-      if (x.status === 'rejected') console.warn('   part', i, x.reason.message);
-      return x.value;
-    })
-    .filter(Boolean);
-async function readJSON(id) {
-  return JSON.parse(await fs.readFile(path.join(OUT, id + '.json'), 'utf8'));
-}
-
 /* ---------- jobs ---------- */
 export const jobs = {
   /* -- reference data that hardly changes -- */
@@ -223,7 +148,12 @@ export const jobs = {
     group: 'static',
     every: 365 * DAY,
     source: 'Natural Earth',
-    async run() {
+    url: 'https://www.naturalearthdata.com/',
+    min: 200,
+    keep: 0.95,
+    async run({ extra }) {
+      extra.note =
+        'Borders show who controls a place, not who claims it. Population figures are estimates, most of them from 2019.';
       const g = await get(
         'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson',
       );
@@ -252,6 +182,9 @@ export const jobs = {
     group: 'static',
     every: 365 * DAY,
     source: 'PublicaMundi / US Census',
+    url: 'https://github.com/PublicaMundi/MappingAPI',
+    min: 50,
+    keep: 0.95,
     async run() {
       const g = await get('https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json');
       const round = c => (typeof c[0] === 'number' ? [r(c[0], 2), r(c[1], 2)] : c.map(round));
@@ -263,6 +196,8 @@ export const jobs = {
     every: 90 * DAY,
     source: 'GeoNames',
     url: 'https://www.geonames.org/',
+    min: 25000,
+    keep: 0.9,
     async run() {
       const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(
         'utf8',
@@ -271,22 +206,37 @@ export const jobs = {
         .split('\n')
         .filter(Boolean)
         .map(l => l.split('\t'))
-        .map(c => [c[1], c[8], c[8] === 'US' ? c[10] : '', r(c[4], 3), r(c[5], 3), +c[14]])
+        .map(c => [c[1], c[8], c[8] === 'US' ? c[10] : '', r(c[4], 3), r(c[5], 3), r(c[14], 0) || 0])
+        .filter(c => placed(c[3], c[4]))
         .sort((a, b) => b[5] - a[5]);
     },
   },
   ports: {
     group: 'static',
-    every: 365 * DAY,
-    source: 'Natural Earth',
-    async run() {
-      const g = await get('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_ports.geojson');
-      return g.features.map(f => [
-        f.properties.name,
-        r(f.geometry.coordinates[1]),
-        r(f.geometry.coordinates[0]),
-        f.properties.scalerank,
-      ]);
+    every: 30 * DAY,
+    source: 'IMF PortWatch',
+    url: 'https://portwatch.imf.org/',
+    min: 1200,
+    v: 2,
+    async run({ extra }) {
+      const rows = (await portwatch('PortWatch_ports_database', 'portname,ISO3,lat,lon,vessel_count_total,LOCODE'))
+        .map(x => {
+          const ships = x.vessel_count_total || 0;
+          // four sizes by ships a year: about the busiest tenth, quarter, half, and the rest
+          return [
+            plain(x.portname),
+            r(x.lat),
+            r(x.lon),
+            ships >= 2500 ? 1 : ships >= 1000 ? 2 : ships >= 300 ? 3 : 4,
+            x.ISO3 || '',
+            ships,
+            (x.LOCODE || '').replace(/\s/g, ''),
+          ];
+        })
+        .filter(x => x[0] && placed(x[1], x[2]));
+      extra.note = 'Ports with regular calls by large ships, counted from their radio signals. Small harbours are missing.';
+      const seen = new Set();
+      return rows.sort((a, b) => b[5] - a[5]).filter(x => !seen.has(x[0] + x[4]) && seen.add(x[0] + x[4]));
     },
   },
   airports: {
@@ -294,47 +244,82 @@ export const jobs = {
     every: 30 * DAY,
     source: 'OurAirports',
     url: 'https://ourairports.com/',
+    min: 2500,
+    keep: 0.85,
     async run() {
       const a = csvObjects(await get('https://davidmegginson.github.io/ourairports-data/airports.csv', { as: 'text' }));
-      return a
-        .filter(x => x.type === 'large_airport' || (x.type === 'medium_airport' && x.scheduled_service === 'yes'))
-        .map(x => [
-          x.name,
-          r(x.latitude_deg),
-          r(x.longitude_deg),
-          x.iata_code,
-          x.gps_code || x.ident,
-          x.iso_country,
-          x.municipality,
-          x.type[0],
-        ]);
+      return (
+        a
+          .filter(x => x.type === 'large_airport' || (x.type === 'medium_airport' && x.scheduled_service === 'yes'))
+          // the volunteers' list also holds jokes and doubles: "North Pole Santa Airport", "(Duplicate) Edmonton"
+          .filter(x => !/duplicate|santa airport|\bclosed\b/i.test(x.name) && Math.abs(+x.latitude_deg) < 89.9)
+          .map(x => [
+            x.name,
+            r(x.latitude_deg),
+            r(x.longitude_deg),
+            x.iata_code,
+            x.gps_code || x.ident,
+            x.iso_country,
+            x.municipality,
+            x.type[0],
+          ])
+          .filter(x => placed(x[1], x[2]))
+      );
     },
   },
   plants: {
     group: 'static',
-    every: 365 * DAY,
-    source: 'WRI Global Power Plant Database',
-    url: 'https://datasets.wri.org/',
-    async run() {
-      const a = csvObjects(
+    every: 30 * DAY,
+    source: 'OpenStreetMap; WRI Global Power Plant Database (2021)',
+    url: 'https://wiki.openstreetmap.org/wiki/Tag:power=plant',
+    min: 6000,
+    limit: 15 * 60e3,
+    v: 2,
+    async run({ prev, extra, out }) {
+      const big = '["power"="plant"]["plant:output:electricity"~"^ *([1-9][0-9]{2,}([.,][0-9]+)? *MW|[0-9][0-9., ]* *[GM]W)",i]',
+        gone = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
+      // four strips from pole to pole with about the same number of plants, one after the other
+      const live = [],
+        late = [];
+      for (const [name, west, east] of [
+        ['the Americas', -180, -30],
+        ['Europe and Africa', -30, 60],
+        ['South and Central Asia', 60, 110],
+        ['East Asia and Oceania', 110, 180],
+      ])
+        try {
+          const q = `[out:json][timeout:80][bbox:-60,${west},80,${east}];nwr${big};out tags center qt;`,
+            l = (await overpass(q)).map(fromOSM).filter(Boolean);
+          if (l.length < 300) throw new Error(`only ${l.length} plants in ${name}`);
+          live.push(...l);
+        } catch (e) {
+          // the rows of the older copy for this strip, without those that came from the old list
+          const old = (prev?.data.rows || []).filter(x => !x[7] && x[2] >= west && x[2] < east);
+          if (!old.length) throw e;
+          late.push(name);
+          live.push(
+            ...old.map(x => ({ name: x[0], la: x[1], lo: x[2], mw: x[3], fuel: prev.data.fuel[x[4]], cc: x[5], owner: x[6] })),
+          );
+        }
+      const closed = (
+        await overpass(`[out:json][timeout:80];(${gone.map(k => `nwr["${k}:power"="plant"];`).join('')});out tags center qt;`)
+      )
+        .map(e => ({ la: e.lat ?? e.center?.lat, lo: e.lon ?? e.center?.lon }))
+        .filter(p => placed(p.la, p.lo));
+      const wri = csvObjects(
         await get(
           'https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv',
           { as: 'text', timeout: 90e3 },
         ),
-      );
-      const fuel = table();
-      const rows = a
-        .filter(x => +x.capacity_mw >= 100)
-        .map(x => [
-          x.name,
-          r(x.latitude),
-          r(x.longitude),
-          Math.round(+x.capacity_mw),
-          fuel.id(x.primary_fuel),
-          x.country,
-          x.owner.slice(0, 60),
-        ]);
-      return { fuel: fuel.out, rows };
+      )
+        .map(fromWRI)
+        .filter(Boolean);
+      const countries = JSON.parse(await fs.readFile(path.join(out, 'countries.json'), 'utf8')).data,
+        data = mergePlants(live, closed, wri, countryFinder(countries)),
+        old = data.rows.filter(x => x[7]).length;
+      if (late.length) extra.late = late;
+      extra.note = `${data.rows.length - old} plants are from OpenStreetMap as it is now. The other ${old} are only in a list from 2021, so some of them may have closed.`;
+      return data;
     },
   },
   sky: {
@@ -384,97 +369,145 @@ export const jobs = {
     every: DAY,
     source: 'DeFlock / OpenStreetMap',
     url: 'https://deflock.me/',
-    async run() {
-      const idx = await get('https://cdn.deflock.me/regions/index.json');
-      const brand = table(),
-        op = table(),
-        rows = [],
-        seen = new Set();
+    min: 100000,
+    keep: 0.85,
+    limit: 10 * 60e3,
+    async run({ prev, extra }) {
+      const idx = await get('https://cdn.deflock.me/regions/index.json'),
+        found = new Map();
       for (const reg of idx.regions) {
         const [la, lo] = reg.split('/');
-        const list = await get(idx.tile_url.replace('{lat}', la).replace('{lon}', lo));
-        for (const x of list) {
-          if (seen.has(x.id)) continue;
-          seen.add(x.id);
-          const t = x.tags || {},
-            d = parseFloat(t.direction ?? t['camera:direction']);
-          rows.push([
-            r(x.lat, 5),
-            r(x.lon, 5),
-            Number.isFinite(d) ? Math.round(d) : -1,
-            brand.id(t.manufacturer || t.brand),
-            op.id(t.operator),
-          ]);
-        }
+        for (const x of await get(idx.tile_url.replace('{lat}', la).replace('{lon}', lo))) found.set(x.id, x);
       }
-      if (rows.length < 1000) throw new Error('too few rows');
-      return { brand: brand.out, op: op.out, rows };
+      // DeFlock's files hold direction, maker and operator only. The rest comes from OpenStreetMap itself, for readers that have more.
+      const more = new Map(),
+        states = [...PLANNED, ...GONE];
+      let marked = [];
+      try {
+        const keys = ['model', 'ref', 'operator:type', 'start_date', 'check_date'],
+          any = keys.map(k => `node["surveillance:type"="ALPR"]["${k}"];`).join('');
+        for (const e of await overpass(`[out:json][timeout:60];(${any});out tags;`)) more.set(e.id, details(e.tags || {}));
+        marked = await overpass(
+          `[out:json][timeout:40];(${states.map(k => `node["${k}:man_made"="surveillance"];`).join('')});out meta;`,
+        );
+      } catch (e) {
+        console.warn(`     alpr: ${e.message}`);
+        extra.late = ['Details, planned and removed readers (OpenStreetMap)'];
+      }
+      const all = [...found.values()],
+        tags = [...all, ...marked].map(x => x.tags || {}),
+        maker = speller(tags.map(t => t.manufacturer || t.brand || t['removed:manufacturer'])),
+        operator = speller(tags.map(t => t.operator || t['removed:operator'])),
+        brand = table(),
+        op = table(),
+        ids = [x => brand.id(maker(x)), x => op.id(operator(x))],
+        seen = new Set();
+      const rows = all
+        .map(x => plateRow(x, ...ids, more.get(x.id)))
+        // the same reader is often entered twice: same spot, direction and names
+        .filter(x => x && !seen.has(JSON.stringify(x)) && seen.add(JSON.stringify(x)))
+        // neighbours side by side make the compressed file about a tenth smaller
+        .sort((a, b) => Math.floor(a[0]) - Math.floor(b[0]) || Math.floor(a[1]) - Math.floor(b[1]) || a[0] - b[0]);
+      const life = marked.map(x => lifeRow(x, ...ids)).filter(Boolean),
+        kept = extra.late && prev?.data;
+      extra.note =
+        'Mapped by volunteers, so many readers are missing. Removed ones are listed only where somebody marked them instead of deleting them.';
+      return {
+        brand: brand.out,
+        op: op.out,
+        rows,
+        // the older lists point into the older tables, so their names are looked up again
+        ...(kept
+          ? Object.fromEntries(
+              ['planned', 'gone'].map(k => [
+                k,
+                (kept[k] || []).map(x => [...x.slice(0, 3), brand.id(kept.brand[x[3]]), op.id(kept.op[x[4]]), ...x.slice(5)]),
+              ]),
+            )
+          : {
+              planned: life.filter(x => PLANNED.includes(x.state)).map(x => x.row),
+              gone: life.filter(x => GONE.includes(x.state)).map(x => x.row),
+            }),
+      };
+    },
+  },
+  // The same readers as counts in small squares, for the view from far away. Made again whenever alpr is.
+  alprgrid: {
+    group: 'daily',
+    every: DAY,
+    after: 'alpr',
+    source: 'DeFlock / OpenStreetMap',
+    url: 'https://deflock.me/',
+    min: 100000,
+    async run({ out }) {
+      return plateGrid(JSON.parse(await fs.readFile(path.join(out, 'alpr.json'), 'utf8')).data);
     },
   },
   cams: {
     group: 'daily',
     every: DAY,
     source: 'NYC DOT, Caltrans, TfL, Austin, Fintraffic',
-    async run() {
-      const parts = await settle([
-        get('https://webcams.nyctmc.org/api/cameras').then(a =>
-          a.filter(x => x.isOnline === 'true').map(x => [x.name, r(x.latitude, 4), r(x.longitude, 4), x.imageUrl, 0]),
-        ),
-        ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(d =>
-          get(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${String(d).padStart(2, '0')}.json`, { timeout: 90e3 }).then(
-            j =>
-              j.data
-                .map(x => x.cctv)
-                .filter(c => c.inService === 'true' && c.imageData.static.currentImageURL)
-                .map(c => [
-                  c.location.locationName,
-                  r(c.location.latitude, 4),
-                  r(c.location.longitude, 4),
-                  c.imageData.static.currentImageURL,
-                  1,
-                ]),
-          ),
-        ),
-        get('https://api.tfl.gov.uk/Place/Type/JamCam').then(a =>
-          a
-            .map(x => {
-              const p = Object.fromEntries(x.additionalProperties.map(q => [q.key, q.value]));
-              return p.available === 'true' ? [x.commonName, r(x.lat, 4), r(x.lon, 4), p.imageUrl, 2] : null;
-            })
-            .filter(Boolean),
-        ),
-        get('https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=2000').then(a =>
-          a
-            .filter(x => x.camera_status === 'TURNED_ON' && x.location)
-            .map(x => [
-              plain(x.location_name),
-              r(x.location.coordinates[1], 4),
-              r(x.location.coordinates[0], 4),
-              x.screenshot_address,
-              3,
+    min: 3000,
+    async run({ prev, extra }) {
+      const by = ['New York City DOT', 'Caltrans (California)', 'Transport for London', 'City of Austin', 'Fintraffic (Finland)'],
+        place = (la, lo) => [r(la, 4), r(lo, 4)];
+      const nyc = async () =>
+        (await get('https://webcams.nyctmc.org/api/cameras'))
+          .filter(x => x.isOnline === 'true')
+          .map(x => [x.name, ...place(x.latitude, x.longitude), x.imageUrl, 0]);
+      const caltrans = d => async () =>
+        (
+          await get(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${String(d).padStart(2, '0')}.json`, { timeout: 90e3 })
+        ).data
+          .map(x => x.cctv)
+          .filter(c => c.inService === 'true' && c.imageData.static.currentImageURL)
+          .map(c => [
+            c.location.locationName,
+            ...place(c.location.latitude, c.location.longitude),
+            c.imageData.static.currentImageURL,
+            1,
+          ]);
+      const london = async () =>
+        (await get('https://api.tfl.gov.uk/Place/Type/JamCam')).flatMap(x => {
+          const p = Object.fromEntries(x.additionalProperties.map(q => [q.key, q.value]));
+          return p.available === 'true' ? [[x.commonName, ...place(x.lat, x.lon), p.imageUrl, 2]] : [];
+        });
+      const austin = async () =>
+        (await get('https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=2000'))
+          .filter(x => x.camera_status === 'TURNED_ON' && x.location)
+          .map(x => [
+            plain(x.location_name),
+            ...place(x.location.coordinates[1], x.location.coordinates[0]),
+            x.screenshot_address,
+            3,
+          ]);
+      const finland = async () =>
+        (await get('https://tie.digitraffic.fi/api/weathercam/v1/stations')).features.flatMap(f =>
+          f.properties.presets
+            .filter(p => p.inCollection)
+            .slice(0, 1)
+            .map(p => [
+              f.properties.name.replace(/_/g, ' '),
+              ...place(f.geometry.coordinates[1], f.geometry.coordinates[0]),
+              `https://weathercam.digitraffic.fi/${p.id}.jpg`,
+              4,
             ]),
-        ),
-        get('https://tie.digitraffic.fi/api/weathercam/v1/stations').then(g =>
-          g.features.flatMap(f =>
-            f.properties.presets
-              .filter(p => p.inCollection)
-              .slice(0, 1)
-              .map(p => [
-                f.properties.name.replace(/_/g, ' '),
-                r(f.geometry.coordinates[1], 4),
-                r(f.geometry.coordinates[0], 4),
-                `https://weathercam.digitraffic.fi/${p.id}.jpg`,
-                4,
-              ]),
-          ),
-        ),
-      ]);
-      const rows = parts.flat();
-      if (rows.length < 500) throw new Error('too few cameras');
-      return {
-        by: ['New York City DOT', 'Caltrans (California)', 'Transport for London', 'City of Austin', 'Fintraffic (Finland)'],
-        rows,
-      };
+        );
+      const district = n => `Caltrans district ${n}`,
+        districts = Array.from({ length: 12 }, (_, i) => i + 1);
+      const parts = await inParts(
+        [[by[0], nyc], ...districts.map(d => [district(d), caltrans(d)]), [by[2], london], [by[3], austin], [by[4], finland]],
+        {
+          prev,
+          extra,
+          // Caltrans districts are told apart by the address of their pictures
+          older: name => {
+            const d = name.match(/^Caltrans district (\d+)$/)?.[1];
+            return prev.data.rows.filter(x => (d ? x[3].includes(`/data/d${d}/`) : by[x[4]] === name));
+          },
+        },
+      );
+      return { by, rows: parts.flat().filter(x => placed(x[1], x[2]) && /^https:/.test(x[3] || '')) };
     },
   },
   atlas: {
@@ -482,50 +515,49 @@ export const jobs = {
     every: 7 * DAY,
     source: 'EFF Atlas of Surveillance',
     url: 'https://atlasofsurveillance.org/',
-    async run() {
-      const [raw, zip] = await Promise.all([
+    min: 10000,
+    keep: 0.85,
+    async run({ extra }) {
+      const census = k => `https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_${k}_national.zip`;
+      const [raw, towns, townships, counties] = await Promise.all([
         get('https://atlasofsurveillance.org/download.csv', { as: 'text' }),
         get('https://download.geonames.org/export/dump/cities500.zip', { as: 'buffer', timeout: 90e3 }),
+        get(census('cousubs'), { as: 'buffer', timeout: 90e3 }),
+        get(census('counties'), { as: 'buffer', timeout: 90e3 }),
       ]);
-      const norm = s =>
-        s
-          .toLowerCase()
-          .replace(/^(city|town|village|borough) of /, '')
-          .replace(/\bst\.? /g, 'saint ')
-          .replace(/[^a-z0-9]/g, '');
-      const where = new Map(),
-        state = new Map();
-      for (const l of unzipFirst(zip).toString('utf8').split('\n')) {
-        const c = l.split('\t');
-        if (c[8] !== 'US') continue;
-        const k = c[10] + norm(c[2] || c[1]),
-          p = +c[14];
-        if (!where.has(k) || where.get(k)[2] < p) where.set(k, [r(c[4]), r(c[5]), p]);
-        if (!state.has(c[10]) || state.get(c[10])[2] < p) state.set(c[10], [r(c[4]), r(c[5]), p]);
-      }
-      const tech = table(),
-        vend = table();
+      const where = townFinder({
+          geonames: unzipFirst(towns).toString('utf8'),
+          townships: unzipFirst(townships).toString('utf8'),
+          counties: unzipFirst(counties).toString('utf8'),
+        }),
+        list = csvObjects(raw).map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)]))),
+        vendor = speller(list.map(x => x.Vendor)),
+        tech = table(),
+        vend = table(),
+        seen = new Map();
       let missed = 0;
-      const rows = csvObjects(raw).map(x => {
-        const hit =
-          where.get(x.State + norm(x.City)) || where.get(x.State + norm(x.County.replace(/ (County|Parish|Borough)$/i, '')));
-        if (!hit) {
-          missed++;
-        }
-        return [
+      for (const x of list) {
+        const at = where(x.City, x.County, x.State, x.Agency);
+        if (!at) missed++;
+        const row = [
           tech.id(x.Technology),
           x.Agency,
           x.City,
           x.State,
-          hit ? hit[0] : null,
-          hit ? hit[1] : null,
-          vend.id(x.Vendor),
-          x.Summary.slice(0, 220),
+          at ? at.la : null,
+          at ? at.lo : null,
+          vend.id(vendor(x.Vendor)),
+          cut(x.Summary, 220),
           x['Link 1'],
         ];
-      });
-      console.log(`   ${rows.length} records, ${missed} without a place on the map`);
-      return { tech: tech.out, vendor: vend.out, rows };
+        if (at?.county) row.push('county');
+        // some records are in the list twice: the one that says more stays
+        const k = [row[0], x.Agency, x.City, x.State, row[6]].join('|'),
+          had = seen.get(k);
+        if (!had || had[7].length < row[7].length || (!had[8] && row[8])) seen.set(k, row);
+      }
+      extra.note = `Points are the middle of the town or county, not the device. ${missed} records name no place that could be found; they are in the list but not on the map.`;
+      return { tech: tech.out, vendor: vend.out, rows: [...seen.values()] };
     },
   },
   surv: {
@@ -533,63 +565,70 @@ export const jobs = {
     every: 7 * DAY,
     source: 'OpenStreetMap',
     url: 'https://wiki.openstreetmap.org/wiki/Tag:man_made=surveillance',
-    async run() {
+    min: 150000,
+    limit: 20 * 60e3,
+    v: 2,
+    async run({ prev, extra }) {
       // World overview only: how many surveillance devices sit in each 0.1 degree cell. Close up, the page asks OpenStreetMap itself.
-      const hosts = [
-        'https://overpass-api.de/api/interpreter',
-        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-        'https://overpass.private.coffee/api/interpreter',
-      ];
-      const cells = new Map();
-      let total = 0,
-        failed = 0;
-      const boxes = [];
-      for (let la = -60; la < 75; la += 15) for (let lo = -180; lo < 180; lo += 20) boxes.push([la, lo, la + 15, lo + 20]);
-      let host = 0;
-      const one = async b => {
-        const q = `[out:csv(::lat,::lon;false;",")][timeout:90];node["man_made"="surveillance"](${b.join(',')});out skel;`;
-        for (let i = 0; i < hosts.length * 2; i++) {
-          const h = hosts[(host + i) % hosts.length];
-          try {
-            const t = await get(h, {
-              as: 'text',
-              tries: 1,
-              timeout: 100e3,
-              method: 'POST',
-              body: 'data=' + encodeURIComponent(q),
-              headers: { 'content-type': 'application/x-www-form-urlencoded' },
-            });
-            if (/<html|<\?xml/i.test(t.slice(0, 200)) || /runtime error/i.test(t.slice(-400))) throw new Error('busy');
-            host = (host + i) % hosts.length;
-            for (const l of t.split('\n')) {
-              const [a, o] = l.split(',').map(Number);
-              if (!l || !Number.isFinite(a) || !Number.isFinite(o)) continue;
-              const k = Math.floor(a * 10) + ',' + Math.floor(o * 10);
-              cells.set(k, (cells.get(k) || 0) + 1);
-              total++;
-            }
+      // Plate readers are left out, as they are close up, because they have a layer of their own.
+      const cells = new Map(),
+        lost = [];
+      const one = async ([south, west, north, east], depth = 0) => {
+        const q = `[out:csv(::lat,::lon;false;",")][timeout:60];node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${south},${west},${north},${east});out skel;`;
+        let t;
+        try {
+          t = await overpass(q, { as: 'text', timeout: 80e3, rounds: depth ? 2 : 1 });
+        } catch (e) {
+          if (depth < 2) {
+            // too much for one question: ask for the four quarters
+            const la = (south + north) / 2,
+              lo = (west + east) / 2;
+            for (const b of [
+              [south, west, la, lo],
+              [south, lo, la, east],
+              [la, west, north, lo],
+              [la, lo, north, east],
+            ])
+              await one(b, depth + 1);
             return;
-          } catch {
-            await sleep(1500);
           }
+          console.warn(`     surv: ${e.message}`);
+          lost.push([south, west, north, east]);
+          return;
         }
-        failed++;
+        for (const l of t.split('\n')) {
+          const [a, o] = l.split(',').map(x => r(x, 7));
+          if (!placed(a, o)) continue;
+          const k = Math.floor(a * 10) + ',' + Math.floor(o * 10);
+          cells.set(k, (cells.get(k) || 0) + 1);
+        }
       };
-      const queue = [...boxes];
-      await Promise.all(
-        [0, 1].map(async () => {
-          while (queue.length) await one(queue.shift());
-        }),
-      );
-      console.log(`   ${total} devices, ${failed} of ${boxes.length} areas failed`);
-      if (failed > 8) throw new Error(`${failed} areas failed`);
-      return {
-        total,
-        rows: [...cells].map(([k, n]) => {
-          const [a, o] = k.split(',').map(Number);
-          return [r((a + 0.5) / 10, 2), r((o + 0.5) / 10, 2), n];
-        }),
-      };
+      for (const [south, north] of [
+        [-60, 20],
+        [20, 40],
+        [40, 50],
+        [50, 80],
+      ])
+        for (const [west, east] of [
+          [-180, -90],
+          [-90, -30],
+          [-30, 5],
+          [5, 20],
+          [20, 180],
+        ])
+          await one([south, west, north, east]);
+      const rows = [...cells].map(([k, n]) => {
+        const [a, o] = k.split(',').map(Number);
+        return [r((a + 0.5) / 10, 2), r((o + 0.5) / 10, 2), n];
+      });
+      if (lost.length) {
+        // an area that did not answer keeps the counts of the older copy; without one it must not look empty
+        if (!prev) throw new Error(`${lost.length} areas did not answer and there is no older copy to fill them from`);
+        rows.push(...prev.data.rows.filter(x => lost.some(([s, w, n, e]) => x[0] >= s && x[0] < n && x[1] >= w && x[1] < e)));
+        extra.late = lost.map(b => `${b[0]} to ${b[2]} north, ${b[1]} to ${b[3]} east`);
+      }
+      extra.note = 'Only devices that volunteers have mapped, so an empty area does not mean that there are none.';
+      return { total: rows.reduce((n, x) => n + x[2], 0), noalpr: true, rows };
     },
   },
 
@@ -599,7 +638,10 @@ export const jobs = {
     every: 7 * DAY,
     source: 'TeleGeography Submarine Cable Map',
     url: 'https://www.submarinecablemap.com/',
-    async run() {
+    min: 500,
+    keep: 0.85,
+    async run({ extra }) {
+      extra.note = 'Routes are drawn for looks: they show which places a cable joins, not where it lies on the sea floor.';
       const [c, l] = await Promise.all([
         get('https://www.submarinecablemap.com/api/v3/cable/cable-geo.json'),
         get('https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json'),
@@ -621,8 +663,15 @@ export const jobs = {
     every: DAY,
     source: 'OONI',
     url: 'https://explorer.ooni.org/findings',
-    async run() {
+    min: 30,
+    async run({ extra }) {
       const j = await get('https://api.ooni.org/api/v1/incidents/search');
+      extra.asOf = j.incidents
+        .map(x => (x.start_time || '').slice(0, 10))
+        .sort()
+        .pop();
+      extra.note =
+        'Cases that OONI has written up, often weeks after they began, so recent blocking may be missing. A case without an end date may be over.';
       return j.incidents.map(x => ({
         id: x.id,
         t: x.title,
@@ -641,16 +690,36 @@ export const jobs = {
     every: HOUR,
     source: 'ransomware.live',
     url: 'https://www.ransomware.live/',
-    async run() {
-      const a = await get('https://api.ransomware.live/v2/recentvictims');
-      return a.map(x => [
-        x.victim || x.post_title || '',
-        x.group || x.group_name || '',
-        x.country || '',
-        x.activity || '',
-        x.attackdate || x.discovered || '',
-        x.domain || '',
-      ]);
+    min: 20,
+    async run({ extra }) {
+      const a = await get('https://api.ransomware.live/v2/recentvictims'),
+        // country endings that really stand for the country, unlike .io or .ai
+        ending =
+          /\.(ar|at|au|be|br|ca|ch|cl|cn|cz|de|dk|es|fi|fr|gr|hk|hu|id|ie|il|in|it|jp|kr|mx|my|nl|no|nz|pe|ph|pl|pt|ro|se|sg|sk|th|tr|tw|ua|uk|vn|za)$/,
+        seen = new Set();
+      extra.note = 'What the gangs claim, not proven. Claims that hide the name ("Company #437", "T** G****") are left out.';
+      return a
+        .map(x => {
+          const site = (x.domain || '')
+              .trim()
+              .toLowerCase()
+              .replace(/^https?:\/\//, '')
+              .replace(/^www\.|\/.*$/g, ''),
+            by = site.match(ending)?.[1],
+            guess = by === 'uk' ? 'GB' : by?.toUpperCase(),
+            row = [
+              plain(x.victim || x.post_title),
+              x.group || x.group_name || '',
+              x.country || guess || '',
+              x.activity || '',
+              x.attackdate || x.discovered || '',
+              site,
+            ];
+          if (!x.country && guess) row.push('domain'); // the country is only read off the web address
+          return row;
+        })
+        .filter(x => x[0] && !/^(company|victim|client|customer|organi[sz]ation|target)\s*[#\d-]+$|\*\*/i.test(x[0]))
+        .filter(x => !seen.has(x[0] + x[1]) && seen.add(x[0] + x[1]));
     },
   },
   c2: {
@@ -658,9 +727,19 @@ export const jobs = {
     every: HOUR,
     source: 'abuse.ch Feodo Tracker',
     url: 'https://feodotracker.abuse.ch/',
-    async run() {
+    min: 0, // a true answer can be an empty list by now: it was down to five entries in December 2026
+    async run({ prev, extra }) {
       const a = await get('https://feodotracker.abuse.ch/downloads/ipblocklist.json');
-      return a.map(x => [x.ip_address, x.port, x.status, x.as_name, x.country, x.malware, x.first_seen, x.last_online]);
+      if (!Array.isArray(a) || (!a.length && prev?.data.length > 10)) throw new Error('feodotracker.abuse.ch sent an empty list');
+      const rows = a.map(x => [x.ip_address, x.port, x.status, x.as_name, x.country, x.malware, x.first_seen, x.last_online]);
+      extra.asOf =
+        rows
+          .map(x => String(x[7] || x[6] || '').slice(0, 10))
+          .sort()
+          .pop() || undefined;
+      extra.note =
+        'This free list covers five old kinds of botnet and is hardly added to any more. abuse.ch gives its larger lists only to registered users, so most control servers are missing here.';
+      return rows;
     },
   },
 
@@ -668,22 +747,28 @@ export const jobs = {
   fires: {
     group: 'fast',
     every: HOUR,
-    source: 'NASA FIRMS (MODIS, 24 h)',
+    source: 'NASA FIRMS (VIIRS, 24 h)',
     url: 'https://firms.modaps.eosdis.nasa.gov/',
-    async run() {
-      const a = csvObjects(
-        await get('https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis-c6.1/csv/MODIS_C6_1_Global_24h.csv', {
-          as: 'text',
-        }),
+    min: 1000,
+    async run({ prev, extra }) {
+      const quiet = [];
+      const spots = await inParts(
+        Object.entries(SATELLITES).map(([name, file]) => [
+          name,
+          async () => {
+            const text = await get('https://firms.modaps.eosdis.nasa.gov/data/active_fire/' + file, { as: 'text' });
+            if (!text.startsWith('latitude,')) throw new Error('not the expected file');
+            const l = hotSpots(text, name);
+            if (!l.length) quiet.push(name);
+            return l;
+          },
+        ]),
+        { prev, extra, older: () => [], empty: true },
       );
-      return a.map(x => [
-        r(x.latitude),
-        r(x.longitude),
-        Math.round(+x.frp),
-        +x.confidence,
-        `${x.acq_date}T${x.acq_time.padStart(4, '0').replace(/(..)(..)/, '$1:$2')}Z`,
-        x.satellite,
-      ]);
+      extra.note =
+        'Seen in the 24 hours before the copy was made. Spots within about 5 km are one point, and uncertain ones are left out.' +
+        (quiet.length ? ` ${quiet.join(' and ')} delivered nothing.` : '');
+      return mergeSpots(spots.flat());
     },
   },
   // CelesTrak asks not to be queried more than once per update, so pages read this copy.
@@ -723,26 +808,30 @@ export const jobs = {
     every: 12 * HOUR,
     source: 'Smithsonian Global Volcanism Program',
     url: 'https://volcano.si.edu/reports_weekly.cfm',
+    min: 5,
     async run() {
       const x = await get('https://volcano.si.edu/news/WeeklyVolcanoRSS.xml', { as: 'buffer' });
+      // the feed itself has lost its apostrophes: "Kilauea?s"
+      const say = s => s.replace(/(\p{L})\?s\b/gu, '$1’s');
       const out = items(new TextDecoder('windows-1252').decode(x))
         .map(i => {
-          const p = tag(i, 'georss:point').split(/\s+/).map(Number),
-            t = tag(i, 'title');
-          const m = t.match(/^(.*?) \((.*?)\) - Report for (.*?) - (.*)$/) || [, t, '', '', ''];
+          const p = tag(i, 'georss:point')
+              .split(/\s+/)
+              .map(n => r(n, 4)),
+            t = say(tag(i, 'title'));
+          const m = t.match(/^(.*?) \((.*?)\) - Report for (.*?) - (.*)$/) || ['', t, '', '', ''];
           return {
             n: m[1],
             c: m[2],
             w: m[3],
             s: m[4],
-            d: plain(tag(i, 'description')).slice(0, 700),
+            d: cut(say(tag(i, 'description')), 700),
             lat: p[0],
             lon: p[1],
             u: tag(i, 'guid'),
           };
         })
-        .filter(v => Number.isFinite(v.lat));
-      if (!out.length) throw new Error('nothing parsed');
+        .filter(v => placed(v.lat, v.lon));
       return out;
     },
   },
@@ -751,21 +840,26 @@ export const jobs = {
     every: HOUR,
     source: 'Safecast',
     url: 'https://safecast.org/',
-    async run() {
+    min: 30,
+    async run({ extra }) {
       const a = await get('https://tt.safecast.org/devices'),
-        since = new Date(Date.now() - 7 * DAY).toISOString();
+        since = new Date(Date.now() - 7 * DAY).toISOString(),
+        // the counter tubes, best known first. Counts mean something different for each.
+        tubes = ['lnd_7318u', 'lnd_7318c', 'lnd_7128ec', 'lnd_712u', 'lnd_78017w'];
+      extra.note =
+        'Sensors run by volunteers, heard from in the last 7 days. Counts can only be turned into a dose for the kind of tube whose factor Safecast has published.';
       return a
-        .filter(x => x.loc_lat && x.when_captured > since)
-        .map(x => [
-          x.loc_name || '',
-          x.loc_country || '',
-          r(x.loc_lat),
-          r(x.loc_lon),
-          x.lnd_7318u ?? x.lnd_7318c ?? x.lnd_7128ec ?? x.lnd_712u ?? x.lnd_78017w ?? null,
-          x.when_captured,
-          x.device_urn,
-        ])
-        .filter(x => x[4] != null);
+        .filter(x => x.when_captured > since)
+        .flatMap(x => {
+          const tube = tubes.find(k => x[k] != null),
+            n = r(x[tube]),
+            la = r(x.loc_lat),
+            lo = r(x.loc_lon);
+          // background radiation is never zero: such a sensor is broken or switched off
+          if (n == null || n < 1 || !placed(la, lo)) return [];
+          const dose = tube === 'lnd_7318u' ? r(n / 334) : null; // 334 counts a minute to 1 µSv an hour
+          return [[x.loc_name || '', x.loc_country || '', la, lo, n, x.when_captured, x.device_urn, dose, tube]];
+        });
     },
   },
 
@@ -775,21 +869,31 @@ export const jobs = {
     every: HOUR,
     source: 'adsb.lol',
     url: 'https://adsb.lol/',
-    async run() {
-      const j = await get('https://api.adsb.lol/v2/mil');
+    min: 10,
+    async run({ extra }) {
+      const j = await get('https://api.adsb.lol/v2/mil'),
+        whole = n => r(n, 0);
+      extra.note = 'Only aircraft that show themselves by radio and are listed as military. Many fly without.';
       return (j.ac || [])
-        .filter(a => a.lat != null)
         .map(a => [
           a.hex,
-          (a.flight || '').trim(),
+          (a.flight || '').replace(/@/g, '').trim(),
           a.r || '',
           a.t || '',
           r(a.lat),
           r(a.lon),
-          a.alt_baro === 'ground' ? 0 : (a.alt_baro ?? null),
-          Math.round(a.gs || 0),
-          Math.round(a.track || 0),
-        ]);
+          a.alt_baro === 'ground' ? 0 : a.alt_baro < -900 ? null : whole(a.alt_baro),
+          whole(a.gs),
+          whole(a.track),
+        ])
+        .filter(
+          x =>
+            placed(x[4], x[5]) &&
+            // ground transmitters
+            x[3] !== 'TWR' &&
+            // small private planes that call themselves by their number plate, listed as military by mistake
+            !(x[1] && x[1] === x[2] && /^N\d/.test(x[1])),
+        );
     },
   },
   gdelt: {
@@ -797,97 +901,68 @@ export const jobs = {
     every: HOUR,
     source: 'GDELT 2.0 events',
     url: 'https://www.gdeltproject.org/',
-    async run() {
-      const last = await get('http://data.gdeltproject.org/gdeltv2/lastupdate.txt', { as: 'text' });
-      const stamp = last.match(/(\d{14})\.export/)[1];
-      const t0 = Date.UTC(
-        +stamp.slice(0, 4),
-        +stamp.slice(4, 6) - 1,
-        +stamp.slice(6, 8),
-        +stamp.slice(8, 10),
-        +stamp.slice(10, 12),
-      );
-      const urls = Array.from({ length: 24 }, (_, i) =>
-        new Date(t0 - i * 15 * 60e3).toISOString().replace(/[-:T]/g, '').slice(0, 14),
-      ).map(s => `http://data.gdeltproject.org/gdeltv2/${s}.export.CSV.zip`);
-      const best = new Map();
-      for (const u of urls) {
-        let t;
+    min: 10,
+    v: 2,
+    async run({ prev, extra }) {
+      // GDELT publishes a file every quarter of an hour. Only those since the last copy are fetched, at most the last six hours.
+      const QUARTER = HOUR / 4,
+        base = 'https://data.gdeltproject.org/gdeltv2/',
+        stamp = t => new Date(t).toISOString().replace(/\D/g, '').slice(0, 14),
+        time = s => Date.parse(s.replace(/(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/, '$1-$2-$3T$4:$5:$6Z'));
+      const last = (await get(base + 'lastupdate.txt', { as: 'text' })).match(/(\d{14})\.export/);
+      if (!last) throw new Error('data.gdeltproject.org sent something other than its list of files');
+      const newest = time(last[1]),
+        oldest = Math.max(newest - 24 * QUARTER, prev?.upTo ? time(prev.upTo) : 0),
+        older = (prev?.data.rows || []).filter(x => newest - time(x[5]) < DAY),
+        lines = [];
+      let upTo = newest,
+        missing = 0,
+        n = 0;
+      for (let t = newest; t > oldest; t -= QUARTER, n++)
         try {
-          t = unzipFirst(await get(u, { as: 'buffer', tries: 2 })).toString('utf8');
-        } catch {
-          continue;
+          lines.push(
+            ...unzipFirst(await get(`${base}${stamp(t)}.export.CSV.zip`, { as: 'buffer', tries: 2 }))
+              .toString('utf8')
+              .split('\n'),
+          );
+        } catch (e) {
+          console.warn(`     gdelt: ${e.message}`);
+          missing++;
+          upTo = t - QUARTER; // asked for again next time
         }
-        for (const l of t.split('\n')) {
-          const c = l.split('\t');
-          if (c.length < 61 || c[25] !== '1') continue;
-          const root = c[28];
-          if (!['14', '17', '18', '19', '20'].includes(root)) continue;
-          const lat = +c[56],
-            lon = +c[57];
-          if (!lat || !lon || c[51] === '1') continue;
-          const key = c[60];
-          const m = +c[31];
-          if (!best.has(key) || best.get(key)[4] < m)
-            best.set(key, [+root, c[52], r(lat, 2), r(lon, 2), m, c[59], c[60], c[6], c[16]]);
-        }
-      }
-      const rows = [...best.values()].sort((a, b) => b[4] - a[4]).slice(0, 2500);
-      if (!rows.length) throw new Error('no events');
-      return {
-        kind: { 14: 'Protest', 17: 'Coercion or arrest', 18: 'Assault', 19: 'Armed fighting', 20: 'Mass violence' },
-        rows,
-      };
+      if (missing && missing > n / 2) throw new Error(`${missing} of ${n} files could not be fetched`);
+      const rows = eventRows(lines, older),
+        from = Math.min(...rows.map(x => time(x[5])), newest);
+      extra.upTo = stamp(upTo);
+      extra.asOf = new Date(newest).toISOString().slice(0, 10);
+      extra.note = `News of the ${Math.max(1, Math.round((newest - from) / HOUR))} hours before the copy was made, sorted by software. Only stories whose own headline says the same are shown, and only where a town is known.`;
+      return { kind: KINDS, rows };
     },
   },
   news: {
     group: 'fast',
     every: HOUR,
-    source:
-      'Sky News, Al Jazeera, CBC, NBC, ABC Australia, euronews, France 24, UN News, ReliefWeb, The New Humanitarian, Bellingcat, Krebs, The Hacker News',
-    async run() {
-      const feeds = [
-        ['Sky News', 'https://feeds.skynews.com/feeds/rss/world.xml'],
-        ['Al Jazeera', 'https://www.aljazeera.com/xml/rss/all.xml'],
-        ['CBC', 'https://www.cbc.ca/webfeed/rss/rss-world'],
-        ['NBC News', 'https://feeds.nbcnews.com/nbcnews/public/world'],
-        ['ABC Australia', 'https://www.abc.net.au/news/feed/51120/rss.xml'],
-        ['euronews', 'https://www.euronews.com/rss?level=theme&name=news'],
-        ['France 24', 'https://www.france24.com/en/rss'],
-        ['UN News', 'https://news.un.org/feed/subscribe/en/news/all/rss.xml'],
-        ['ReliefWeb', 'https://reliefweb.int/updates/rss.xml', 'aid'],
-        ['UN humanitarian news', 'https://news.un.org/feed/subscribe/en/news/topic/humanitarian-aid/feed/rss.xml', 'aid'],
-        ['The New Humanitarian', 'https://www.thenewhumanitarian.org/rss/all.xml', 'aid'],
-        ['Bellingcat', 'https://www.bellingcat.com/feed/', 'investigation'],
-        ['Krebs on Security', 'https://krebsonsecurity.com/feed/', 'cyber'],
-        ['The Hacker News', 'https://thehackernews.com/feeds/posts/default', 'cyber'],
-      ];
-      const link = i => tag(i, 'link') || (i.match(/<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)/) || [])[1] || '';
-      const parts = await settle(
-        feeds.map(([n, u, k]) =>
-          get(u, { as: 'text', timeout: 25e3 }).then(x =>
-            items(x)
-              .slice(0, 30)
-              .map(i => {
-                const at = new Date(tag(i, 'pubDate') || tag(i, 'published') || tag(i, 'dc:date'));
-                return {
-                  s: n,
-                  k: k || 'world',
-                  t: tag(i, 'title'),
-                  d: tag(i, 'description').slice(0, 260),
-                  u: link(i),
-                  at: isNaN(at) ? null : at.toISOString(),
-                };
+    source: Object.keys(FEEDS).join(', '),
+    min: 60,
+    async run({ prev, extra }) {
+      const older = name => prev.data.filter(x => x.s === name && Date.now() - Date.parse(x.at) < 3 * DAY);
+      const parts = await inParts(
+        Object.entries(FEEDS).map(([name, [url, kind]]) => [
+          name,
+          async () =>
+            newsItems(
+              await get(url, {
+                as: 'text',
+                timeout: 25e3,
+                headers: { accept: 'application/rss+xml, application/xml;q=0.9, */*;q=0.8' },
               }),
-          ),
-        ),
+              name,
+              kind,
+            ),
+        ]),
+        { prev, extra, older, days: 3 },
       );
-      const out = parts
-        .flat()
-        .filter(x => x.t && x.at && /^https?:/.test(x.u))
-        .sort((a, b) => b.at.localeCompare(a.at));
-      if (!out.length) throw new Error('no news');
-      return out;
+      return newsList(parts.flat());
     },
   },
   sanctions: {
@@ -928,20 +1003,15 @@ export const jobs = {
     every: DAY,
     source: 'IMF PortWatch',
     url: 'https://portwatch.imf.org/',
-    async run() {
-      const base = 'https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/';
-      const q = async s => {
-        for (let i = 0; i < 8; i++) {
-          const j = await get(base + s);
-          if (j.features) return j.features.map(f => ({ ...f.attributes, ...f.geometry }));
-          await sleep(9000);
-        }
-        throw new Error('PortWatch quota is used up');
-      };
-      const daily = await q(
-        'Daily_Chokepoints_Data/FeatureServer/0/query?where=1%3D1&outFields=date,portname,n_total,n_tanker,n_container&orderByFields=date%20DESC&resultRecordCount=1700&f=json',
-      );
-      const by = {};
+    min: 20,
+    limit: 8 * 60e3,
+    async run({ extra }) {
+      const daily = await portwatch('Daily_Chokepoints_Data', 'date,portname,n_total,n_tanker,n_container', {
+          order: 'date DESC',
+          most: 1700,
+        }),
+        places = await portwatch('PortWatch_chokepoints_database', 'portname,lat,lon'),
+        by = {};
       for (const d of daily)
         (by[d.portname] ||= []).push([
           typeof d.date === 'number' ? new Date(d.date).toISOString().slice(0, 10) : String(d.date).slice(0, 10),
@@ -949,6 +1019,12 @@ export const jobs = {
           d.n_tanker,
           d.n_container,
         ]);
+      extra.places = Object.fromEntries(places.map(p => [p.portname, [r(p.lat, 2), r(p.lon, 2)]]).filter(p => placed(...p[1])));
+      extra.asOf = Object.values(by)
+        .map(x => x[0][0])
+        .sort()
+        .pop();
+      extra.note = 'Ships are counted from their radio signals. The newest days can still go up a little.';
       return by;
     },
   },
@@ -1043,12 +1119,25 @@ export const jobs = {
   cells: {
     group: 'weekly',
     every: 30 * DAY,
-    source: 'OpenCelliD (CC BY-SA 4.0)',
-    url: 'https://opencellid.org/',
-    async run() {
+    source: 'OpenCelliD (CC BY-SA 4.0), from a copy on Hugging Face by yuiseki',
+    url: 'https://huggingface.co/datasets/yuiseki/opencellid',
+    min: 1e6,
+    limit: 15 * 60e3,
+    // the overview is in the repository, the tiles are not; both must be from the same snapshot
+    async missing(out) {
+      const read = f => fs.readFile(path.join(out, f), 'utf8').then(JSON.parse);
+      const [a, b] = await Promise.all([read('cells/made.json'), read('cells.json')]).catch(() => [null, null]);
+      return !a || a.snapshot !== b.data.snapshot;
+    },
+    async run({ extra, out }) {
       const { parquetMetadataAsync, parquetRead, compressors } = await import('../vendor/hyparquet.js');
       const list = await get('https://huggingface.co/api/datasets/yuiseki/opencellid/tree/main?recursive=true');
       const f = list.filter(x => /cell_towers\.parquet$/.test(x.path)).sort((a, b) => b.path.localeCompare(a.path))[0];
+      // OpenCelliD itself only gives its files to registered users, so this relies on one person's public copy
+      if (!f) throw new Error('the copy of OpenCelliD on Hugging Face (yuiseki/opencellid) has moved or changed');
+      const snapshot = f.path.split('/')[1];
+      extra.asOf = snapshot;
+      extra.note = `Where phones heard each cell, up to ${snapshot}, so positions are estimates. The copy is made by a volunteer and may be months old.`;
       const raw = await get('https://huggingface.co/datasets/yuiseki/opencellid/resolve/main/' + f.path, {
         as: 'buffer',
         timeout: 240e3,
@@ -1072,7 +1161,7 @@ export const jobs = {
           onComplete: rows => {
             for (const c of rows) {
               const [radio, mcc, net, area, cell, lon, lat, range, samples, upd] = c;
-              if (!lat && !lon) continue;
+              if (!placed(lat, lon)) continue;
               total++;
               const k = Math.floor(lat * 4) + ',' + Math.floor(lon * 4);
               grid.set(k, (grid.get(k) || 0) + 1);
@@ -1097,7 +1186,8 @@ export const jobs = {
         start = end;
       }
       // 30 bytes a cell; js/map/layers.js reads them back.
-      const dir = path.join(OUT, 'cells');
+      // Built beside the old ones and swapped at the end, so that a run that is cut off leaves the old ones whole.
+      const dir = path.join(out, 'cells.new');
       await fs.rm(dir, { recursive: true, force: true });
       await fs.mkdir(dir, { recursive: true });
       for (const [t, l] of tiles) {
@@ -1119,10 +1209,12 @@ export const jobs = {
         }
         await fs.writeFile(path.join(dir, t + '.bin.gz'), zlib.gzipSync(b, { level: 9 }));
       }
-      console.log(`   ${total} cells, ${tiles.size} tiles`);
+      await fs.writeFile(path.join(dir, 'made.json'), JSON.stringify({ snapshot, tiles: tiles.size }));
+      await fs.rm(path.join(out, 'cells'), { recursive: true, force: true });
+      await fs.rename(dir, path.join(out, 'cells'));
       return {
         total,
-        snapshot: f.path.split('/')[1],
+        snapshot,
         rows: [...grid].map(([k, n]) => {
           const [a, o] = k.split(',').map(Number);
           return [r((a + 0.5) / 4), r((o + 0.5) / 4), n];
@@ -1132,94 +1224,30 @@ export const jobs = {
   },
 };
 
-/* ---------- runner ---------- */
-export const countOf = data =>
-  Array.isArray(data)
-    ? data.length
-    : (data.total ?? (data.rows || data.cables || data.orbits || data.stars || Object.keys(data)).length);
-/** An empty or much smaller answer is a fault at the source far more often than real news, so the older copy stays. */
-export function tooFew(id, j, count, prev, now = Date.now()) {
-  if (count < (j.min ?? 1)) throw new Error(`only ${count} items came back, at least ${j.min ?? 1} expected`);
-  const had = prev ? countOf(prev.data) : 0,
-    share = j.keep ?? (j.every >= DAY ? 0.6 : 0);
-  // after two weeks of the same smaller answer it is taken as the truth
-  if (share && had > 20 && count < had * share && now - Date.parse(prev.updated) < 14 * DAY)
-    throw new Error(`only ${count} items came back, the older copy has ${had}`);
-}
+/* ---------- start ---------- */
+/** Returns the exit code. A failing source is not a failing run: the site is published with the older copy, and tellActions() reports it. */
 export async function main(argv) {
-  const args = argv,
-    group = args.find(a => a.startsWith('--group='))?.slice(8),
-    force = args.includes('--force');
-  const names = args.filter(a => !a.startsWith('--'));
-  await fs.mkdir(OUT, { recursive: true });
-  let manifest = {};
-  try {
-    manifest = await readJSON('manifest');
-  } catch {
-    /* first run */
+  const opt = k => argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3) || '',
+    list = s => s.split(/[\s,]+/).filter(Boolean),
+    only = argv.filter(a => !a.startsWith('--')),
+    fresh = argv.includes('--force') ? ['all'] : list(opt('fresh'));
+  const odd = [...only, ...fresh].filter(x => !jobs[x] && x !== 'all');
+  if (odd.length) {
+    console.error(`There is no source called ${odd.join(', ')}. Choose from: ${Object.keys(jobs).join(', ')}`);
+    return 1;
   }
-  const due = Object.keys(jobs).filter(id => {
-    if (names.length) return names.includes(id);
-    if (group && jobs[id].group !== group) return false;
-    const m = manifest[id];
-    return (
-      force ||
-      !m?.updated ||
-      (m.v || 1) !== (jobs[id].v || 1) ||
-      (id === 'cells' && !existsSync(path.join(OUT, 'cells'))) ||
-      Date.now() - Date.parse(m.updated) > jobs[id].every * 0.9
-    );
+  if (opt('stored')) {
+    const took = await takeStored(jobs, OUT, path.resolve(opt('stored')));
+    console.log(took.length ? `Newer copies from earlier runs: ${took.join(', ')}` : 'No newer copies from earlier runs');
+  }
+  const { results, manifest } = await runJobs(jobs, {
+    out: OUT,
+    only,
+    fresh,
+    group: opt('group'),
+    limit: opt('limit') ? +opt('limit') * 60e3 : Infinity,
   });
-  const queue = [...due];
-  let failed = 0;
-  async function worker() {
-    while (queue.length) {
-      const id = queue.shift(),
-        j = jobs[id],
-        t = Date.now();
-      try {
-        const prev = await readJSON(id).catch(() => null),
-          extra = {},
-          data = await j.run({ prev, extra }),
-          updated = new Date().toISOString(),
-          count = countOf(data);
-        tooFew(id, j, count, prev);
-        const body = JSON.stringify({ updated, source: j.source, url: j.url, ...extra, data });
-        // written beside the old file first, so that a run that is cut off never leaves half a file
-        const file = path.join(OUT, id + '.json');
-        await fs.writeFile(file + '.new', body);
-        await fs.rename(file + '.new', file);
-        manifest[id] = { updated, source: j.source, url: j.url, group: j.group, count, bytes: body.length, ok: true, v: j.v };
-        console.log(
-          `ok   ${id.padEnd(12)} ${String(count).padStart(7)} items ${(body.length / 1024).toFixed(0).padStart(6)} KB ${((Date.now() - t) / 1000).toFixed(1)}s`,
-        );
-      } catch (e) {
-        failed++;
-        manifest[id] = {
-          ...manifest[id],
-          source: j.source,
-          url: j.url,
-          group: j.group,
-          ok: false,
-          error: e.message,
-          tried: new Date().toISOString(),
-        };
-        console.warn(`FAIL ${id.padEnd(12)} ${e.message}`);
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: 5 }, worker));
-  let latest = {};
-  try {
-    latest = await readJSON('manifest');
-  } catch {
-    /* none */
-  }
-  for (const id of due) latest[id] = manifest[id];
-  await fs.writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(latest, null, 1));
-  console.log(`${due.length - failed} of ${due.length} sources updated`);
+  await tellActions(jobs, manifest, results);
+  return 0;
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main(process.argv.slice(2));
-  process.exit(0);
-}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(await main(process.argv.slice(2)));

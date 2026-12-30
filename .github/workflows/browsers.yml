@@ -1,0 +1,54 @@
+# Runs the same tests in the engines behind Safari and Firefox after every change of the code.
+# It is separate from publishing on purpose: it never holds the site up, and a failure shows as its own red mark on the commit.
+name: Other browsers
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: browsers
+  cancel-in-progress: true
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Safari engine (WebKit)
+            engine: webkit
+          - name: Firefox
+            engine: firefox
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ matrix.engine }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps "$BROWSER"
+        env:
+          BROWSER: ${{ matrix.engine }}
+      - env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          code=0
+          npm test > result.txt 2>&1 || code=$?
+          cat result.txt
+          {
+            echo "## ${BROWSER}: $([ $code = 0 ] && echo 'every check passed' || echo 'some checks FAILED')"
+            echo '```'
+            grep -E '^FAIL|checks passed|^Failed|^All ' result.txt | cut -c1-300 | head -80 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code

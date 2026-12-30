@@ -37,7 +37,9 @@ export function checks(name) {
 }
 /** Serves the site under a sub-folder, as GitHub Pages does. change(path) may return a replacement body for a file. */
 export async function serve(change = () => undefined) {
+  let away = false;
   const srv = http.createServer(async (q, s) => {
+    if (away) return q.socket.destroy();
     const p = decodeURIComponent(new URL(q.url, 'http://x').pathname);
     if (!p.startsWith('/site/')) {
       s.writeHead(404);
@@ -55,14 +57,23 @@ export async function serve(change = () => undefined) {
     }
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
-  return { base: `http://localhost:${srv.address().port}/site/`, close: () => srv.close() };
+  return {
+    base: `http://localhost:${srv.address().port}/site/`,
+    close: () => srv.close(),
+    /** true: no request gets an answer any more */
+    pause: on => (away = on),
+  };
 }
 /** Starts a browser. BROWSER=webkit or firefox picks another engine where it is installed. */
 export async function browser() {
   const pw = createRequire(import.meta.url)('playwright');
   const name = process.env.BROWSER || 'chromium';
-  // on a machine without a graphics card Firefox draws maps only when told to
-  return pw[name].launch(name === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true } } : {});
+  if (name !== 'firefox') return pw[name].launch();
+  // a machine without a graphics card: Firefox draws maps only when told to, and only on a screen, which xvfb-run provides
+  return pw.firefox.launch({
+    headless: !process.env.DISPLAY,
+    firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false },
+  });
 }
 /**
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }

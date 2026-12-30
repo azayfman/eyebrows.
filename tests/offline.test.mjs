@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
+const firefox = process.env.BROWSER === 'firefox';
 const { check, done } = checks('offline');
 const sw = await fs.readFile(path.join(root, 'sw.js'), 'utf8'),
   listed = [...sw.slice(sw.indexOf('FILES = ['), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map(m => m[1]),
@@ -35,7 +36,7 @@ check('no listed file is missing', !gone.length, gone);
 
 let build = 'one',
   stamp = '2026-12-29T10:00:00.000Z';
-const { base, close } = await serve(rel =>
+const { base, close, pause } = await serve(rel =>
     rel === 'sw.js'
       ? sw.replace('__BUILD__', build)
       : rel === 'data/manifest.json'
@@ -69,12 +70,17 @@ await p.waitForTimeout(400);
 const second = await cached();
 check('only the newest copy is stored', first.length === 1 && second.length === 1 && first[0] !== second[0], [first, second]);
 /* no connection */
-await ctx.setOffline(true);
+// Playwright cannot open pages in Firefox while it is "offline", so there only the server goes away
+const offline = async on => {
+  pause(on);
+  if (!firefox) await ctx.setOffline(on);
+};
+await offline(true);
 await p.reload();
 await p.waitForSelector('textarea', { timeout: 15000 }).catch(() => {});
 check('Investigate opens without a connection', (await p.locator('textarea').count()) > 0);
 check('stored data can be read without a connection', (await read().catch(e => e.message)) === stamp);
-await ctx.setOffline(false);
+await offline(false);
 /* a new version */
 await p.reload();
 await p.waitForSelector('textarea');

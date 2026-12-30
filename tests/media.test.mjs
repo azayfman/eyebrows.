@@ -253,7 +253,17 @@ const list = p.locator('.panel', { has: p.getByRole('heading', { name: 'Evidence
   logs = () => p.evaluate(async () => (await import(new URL('js/inv/model.js', document.baseURI))).M.c.log.map(l => l.text));
 await list.waitFor();
 await drop(0, ['note.txt', 'text/plain', 'hello'], ['=b/ad:name?.bin', 'application/octet-stream', Buffer.alloc(3000, 7)]);
-await list.getByText('2 files').waitFor();
+check(
+  'two files are kept',
+  await list
+    .getByText('2 files')
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+  [await list.innerText(), await p.locator('#toasts').innerText()],
+);
 await drop(0, ['same.txt', 'text/plain', 'hello']);
 await p.getByText(/Already kept as “note\.txt”/).waitFor();
 check('the same file is kept once', await list.getByText('2 files').isVisible());

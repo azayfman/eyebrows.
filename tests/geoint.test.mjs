@@ -49,7 +49,7 @@ check('an area', Math.abs(ringArea([[0, 0], [1, 0], [1, 1], [0, 1]]) - 12364) < 
 
 /* ---- the screen ---- */
 const srv = await serve(),
-  br = await browser(),
+  br = await browser({ maps: true }),
   asked = [],
   way = { itemTitle: 'World Imagery (Wayback 2020-01-08)', itemURL: 'https://example.test/{level}/{row}/{col}' };
 let height = { elevation: [34] },

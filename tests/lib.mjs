@@ -68,13 +68,19 @@ export async function serve(change = () => undefined) {
     pause: on => (away = on),
   };
 }
-/** Starts a browser. BROWSER=webkit or firefox picks another engine where it is installed. */
-export async function browser() {
-  const pw = createRequire(import.meta.url)('playwright');
-  const name = process.env.BROWSER || 'chromium';
+/**
+ * Starts a browser. BROWSER=webkit or firefox picks another engine where it is installed. maps: the test draws maps.
+ * On a machine without a graphics card Firefox does that only when it is told that the processor may, and only on a screen
+ * (xvfb-run pretends one). Everything else runs better there without a screen.
+ */
+export async function browser({ maps = false } = {}) {
+  const pw = createRequire(import.meta.url)('playwright'),
+    name = process.env.BROWSER || 'chromium';
   if (name !== 'firefox') return pw[name].launch();
-  // a machine without a graphics card: Firefox draws maps only when told that the processor may do it
-  return pw.firefox.launch({ firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false } });
+  return pw.firefox.launch({
+    headless: !(maps && process.env.DISPLAY),
+    firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false },
+  });
 }
 /**
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }
@@ -103,11 +109,11 @@ export async function context(br, { answers = {}, ...opts } = {}) {
   );
   return ctx;
 }
-/** Runs jobs side by side: all at once on a computer with room, three at a time on GitHub's small machines, which draw maps slowly. */
+/** Runs jobs side by side: all at once on a computer with room, fewer on GitHub's small machines, which draw maps slowly. */
 export async function together(jobs, failed) {
   const queue = [...jobs];
   await Promise.all(
-    Array.from({ length: process.env.CI ? 3 : jobs.length }, async () => {
+    Array.from({ length: !process.env.CI ? jobs.length : process.env.BROWSER === 'firefox' ? 1 : 3 }, async () => {
       while (queue.length) await queue.shift()().catch(failed);
     }),
   );

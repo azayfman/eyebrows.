@@ -381,6 +381,29 @@ await ctx.close();
   }
   await c.close();
 }
+/* Firefox asks the person whether the site may keep data, and gives no answer until then */
+{
+  const c = await context(br);
+  await c.addInitScript(() => {
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = () => new Promise(() => {});
+  });
+  const { p } = await open(c, srv.base, '#/investigate/evidence');
+  const [f] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.drop:visible').first().click()]);
+  await f.setFiles(['a.txt', 'b.txt', 'c.txt'].map(n => ({ name: n, mimeType: 'text/plain', buffer: Buffer.from(n) })));
+  check(
+    'several files are kept while the browser still asks about storage',
+    await p
+      .getByText('3 files')
+      .first()
+      .waitFor({ timeout: 8000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+  );
+  await c.close();
+}
 await br.close();
 srv.close();
 done();

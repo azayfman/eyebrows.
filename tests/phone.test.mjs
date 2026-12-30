@@ -2,7 +2,7 @@
 import { serve, browser, context, checks, phone } from './lib.mjs';
 const { check, done } = checks('phone'),
   { base, close } = await serve(),
-  br = await browser();
+  br = await browser({ maps: true });
 /* phone */
 {
   const c = await context(br, { ...phone, viewport: { width: 390, height: 800 } });

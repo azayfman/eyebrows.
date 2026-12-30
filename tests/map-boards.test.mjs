@@ -20,7 +20,7 @@ const alpr = JSON.stringify({
   data: { brand: ['Flock'], op: ['City Police'], rows: readers },
 });
 const { base, close } = await serve(rel => (rel === 'data/alpr.json' ? alpr : undefined));
-const br = await browser();
+const br = await browser({ maps: true });
 /* Google's polyline coding with six decimals, as Valhalla sends it */
 const code = pts => {
   let a = 0,

@@ -16,7 +16,7 @@ const { base, close } = await serve(async rel => {
   if (rel === 'data/manifest.json')
     return JSON.stringify({ ...JSON.parse(await fs.readFile(path.join(root, rel))), alprgrid: { updated: grid.updated } });
 });
-const br = await browser();
+const br = await browser({ maps: true });
 const J = o => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }),
   sleep = ms => new Promise(r => setTimeout(r, ms)),
   now = Date.now();

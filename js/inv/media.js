@@ -476,11 +476,12 @@ async function keep(f, hash, note = '', quiet = false) {
     G.log(`Evidence kept: ${f.name}, SHA-256 ${sha}`);
     if (!quiet) toast('Kept in the evidence room');
     bus.dispatchEvent(new Event('files'));
-    // without this promise the browser may clear everything when space runs low
-    if (!(await persist()) && !warned) {
+    // Without this promise the browser may clear everything when space runs low. Firefox asks the person first, so nothing waits for it.
+    persist().then(ok => {
+      if (ok || warned) return;
       warned = true;
       toast('This browser does not promise to keep stored files. Export the evidence now and then.');
-    }
+    });
     return 'kept';
   } catch (e) {
     toast(`“${f.name}” was NOT kept. ${saveError(e)}`, 'bad');

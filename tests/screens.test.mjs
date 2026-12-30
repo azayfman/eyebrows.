@@ -2,7 +2,7 @@
 import { serve, browser, context, open, checks } from './lib.mjs';
 const { check, done } = checks('screens'),
   { base, close } = await serve(),
-  br = await browser();
+  br = await browser({ maps: true });
 const ctx = await context(br);
 const routes = [
   ...['world', 'surveillance', 'internet', 'earth', 'economy', 'environment', 'government', 'humanitarian'].map(x => [

@@ -2,7 +2,7 @@
 import { serve, browser, context, open, checks, phone } from './lib.mjs';
 const { check, done } = checks('shell'),
   { base, close } = await serve(),
-  br = await browser();
+  br = await browser({ maps: true });
 const seen = (p, name) =>
   p.evaluate(n => {
     const a = [...document.querySelectorAll('.nav.areas a')].find(x => x.textContent === n),

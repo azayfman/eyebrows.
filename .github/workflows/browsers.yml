@@ -50,7 +50,9 @@ jobs:
         run: |
           code=0
           read -ra only <<< "$ONLY"
-          node tests/run.mjs "${only[@]}" > result.txt 2>&1 || code=$?
+          screen=()
+          if [ "$BROWSER" = firefox ]; then screen=(xvfb-run -a); fi # see browser() in tests/lib.mjs
+          "${screen[@]}" node tests/run.mjs "${only[@]}" > result.txt 2>&1 || code=$?
           cat result.txt
           {
             echo "## ${BROWSER}: $([ $code = 0 ] && echo 'every check passed' || echo 'some checks FAILED')"

@@ -40,6 +40,7 @@ await Promise.all([
     for (const h of ['#/map/constructor', '#/nothing', '#/map/xyz']) {
       const { p, errs } = await open(c, base, h);
       await p.waitForSelector('.mapview', { timeout: 20000 });
+      await p.waitForSelector('#toasts :text("no screen")', { timeout: 20000 }).catch(() => {});
       check(
         `${h} shows the map and says so`,
         (await p.title()) === 'World · Highbrow' && (await p.innerText('#toasts')).includes('no screen at that address'),

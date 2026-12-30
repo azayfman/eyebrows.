@@ -365,9 +365,10 @@ async function go() {
     [, area = 'map', sub = ''] = parts;
   let a = area;
   if (!AREAS.includes(a) || (a === 'map' && sub && !Object.hasOwn(MODULES, sub))) {
-    toast('There is no screen at that address. This is the world map.');
     history.replaceState(null, '', '#/map/world');
-    return go();
+    await go();
+    // said once the map is there, or a slow phone would show it only while loading
+    return toast('There is no screen at that address. This is the world map.');
   }
   const mod = a === 'map' ? sub || 'world' : '',
     token = (cur = Symbol());

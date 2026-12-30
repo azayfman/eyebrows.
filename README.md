@@ -43,7 +43,7 @@ Keys are forgotten when the tab closes unless you choose to keep them. Every Git
 Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters.
 
 - **iPhone and iPad:** Safari can delete a site's data after about a week without a visit. Adding Highbrow to the home screen (Share, then Add to Home Screen) prevents that. The home-screen copy has its own storage, so export a case from Safari and import it there. It needs iOS 16.4 or newer.
-- **Without a connection:** after one visit the site opens offline with the last copies of its data. Live layers, map pictures and lookups need a connection.
+- **Without a connection:** after one visit the site opens offline, with the last copies of the data for every screen you have opened. Live layers, map pictures and lookups need a connection.
 
 ## Limits
 

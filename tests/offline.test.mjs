@@ -53,8 +53,14 @@ await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeou
 const read = () => p.evaluate(async () => (await (await import('./js/core/net.js')).snap('c2')).updated),
   cached = () =>
     p.evaluate(async () => (await (await caches.open('data-1')).keys()).map(k => k.url).filter(u => u.includes('c2')));
+await p.evaluate(() => fetch('data/volcanoes.json?v=1')); // stands in for data that was loaded before the worker took over
+await p.evaluate(async () => (await caches.open('data-1')).delete('data/volcanoes.json?v=1'));
 await read();
-await p.waitForTimeout(1200); // the larger libraries follow after the first visit
+await p.waitForTimeout(3500); // the data of the first visit and the larger libraries follow a little later
+check(
+  'data of the first visit is stored too',
+  await p.evaluate(async () => !!(await (await caches.open('data-1')).match('data/volcanoes.json', { ignoreSearch: true }))),
+);
 const first = await cached();
 stamp = '2026-12-29T11:00:00.000Z';
 await p.evaluate(async () => (await import('./js/core/net.js')).recheck());

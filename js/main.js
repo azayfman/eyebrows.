@@ -441,8 +441,21 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || pref('sw-
         const w = reg.installing;
         w?.addEventListener('statechange', () => w.state === 'installed' && offer(w));
       });
-      // once this visit has settled, the larger libraries are stored too
-      navigator.serviceWorker.ready.then(r => setTimeout(() => r.active?.postMessage('later'), pref('sw-test') ? 0 : 15000));
+      // once this visit has settled, the data it loaded and the larger libraries are stored too
+      navigator.serviceWorker.ready.then(r =>
+        setTimeout(
+          () => {
+            r.active?.postMessage({
+              had: performance
+                .getEntriesByType('resource')
+                .map(x => x.name)
+                .filter(u => u.includes('/data/')),
+            });
+            r.active?.postMessage('later');
+          },
+          pref('sw-test') ? 1500 : 12000,
+        ),
+      );
       setInterval(() => document.hidden || reg.update().catch(() => {}), 36e5);
     } catch {
       /* the site works without it */

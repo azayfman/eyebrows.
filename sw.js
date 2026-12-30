@@ -60,6 +60,18 @@ addEventListener('activate', e => {
 // The page asks for the switch, so that it can reload itself at a good moment
 addEventListener('message', e => {
   if (e.data === 'switch') skipWaiting();
+  // The first visit loads its data before this worker is in charge, so the page names the files it already has
+  if (Array.isArray(e.data?.had))
+    e.waitUntil(
+      Promise.all(
+        e.data.had.map(async u => {
+          const url = new URL(u, root);
+          if (!url.href.startsWith(new URL('data/', root).href) || url.pathname.includes('/data/cells/')) return;
+          const c = await caches.open(DATA);
+          if (!(await c.match(url))) await dataFile(new Request(url), url).catch(() => {});
+        }),
+      ),
+    );
   if (e.data === 'later')
     e.waitUntil(
       caches.open(SHELL).then(async c => {

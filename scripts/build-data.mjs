@@ -37,6 +37,7 @@ import {
   unzipFirst,
 } from './helpers.mjs';
 import { CALLS, callRows } from './calls.mjs';
+import { toolbox } from './toolbox.mjs';
 import { ROADS, VIEWS, roadCameras, viewCameras } from './cameras.mjs';
 import { KINDS, eventRows } from './events.mjs';
 import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
@@ -1088,6 +1089,21 @@ export const jobs = {
         .slice(0, 10);
       extra.note = 'Reported by victims and researchers. Only Bitcoin.';
       return { families, rows: [...ends].map(([end, x]) => [end, ...x]).sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)) };
+    },
+  },
+  tools: {
+    group: 'daily',
+    every: 30 * DAY,
+    source: 'OSINT Framework (MIT licence)',
+    url: 'https://osintframework.com/',
+    min: 1, // counts the parts; the rows are checked below
+    async run({ extra }) {
+      const { groups, rows, left } = toolbox(
+        await get('https://raw.githubusercontent.com/lockfale/OSINT-Framework/master/public/arf.json', { timeout: 60e3 }),
+      );
+      if (rows.length < 600) throw new Error(`Only ${rows.length} tools were read`);
+      extra.note = `${left} entries left out: dead ones, and tools that look up private people.`;
+      return { groups, rows };
     },
   },
   chokepoints: {

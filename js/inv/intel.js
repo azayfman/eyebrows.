@@ -75,12 +75,13 @@ const COPIES = {
 const T = {
   identity: [
     'Identity intel',
-    'Accounts, public figures, email addresses and number prefixes. Only public sources; results matched by name alone say so.',
+    'Accounts, public figures, email addresses, number prefixes and vehicles. Only public sources; results matched by name alone say so.',
     [
       ['username', 'Username', 'such as torvalds', ['sweep', 'ghub']],
       ['person', 'Public figure', 'Full name', ['wdperson', 'openalex', 'lists', 'icij', 'wiki', 'news']],
       ['email', 'Email address', 'name@example.org', ['todomain', 'leaks']],
       ['phone', 'Phone number', '+44 20 …', ['phone']],
+      ['vehicle', 'Vehicle number (VIN)', '1HGCM82633A004352', ['vin']],
     ],
   ],
   network: [

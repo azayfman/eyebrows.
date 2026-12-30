@@ -633,6 +633,51 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   });
   check('ransom wallets: dated by the newest report', wal.extra.asOf === '2024-10-03', wal.extra);
 
+  const tool = (name, url, o) => ({ name, type: 'url', url, status: 'live', pricing: 'free', opsec: 'passive', ...o }),
+    fill = Array.from({ length: 600 }, (_, i) => tool(`Map ${i}`, `https://maps.example/${i}`)),
+    dir = await run('tools', [
+      [
+        'OSINT-Framework',
+        {
+          name: 'OSINT Framework',
+          children: [
+            { name: 'Maps', children: fill },
+            {
+              name: 'Username',
+              children: [
+                {
+                  name: 'Search',
+                  children: [
+                    tool('Finder (T)', 'https://a.example/', {
+                      localInstall: true,
+                      registration: true,
+                      opsec: 'active',
+                      description: 'Finds  names.',
+                    }),
+                    tool('Finder again', 'https://a.example/'),
+                    tool('Gone', 'https://b.example/', { status: 'down' }),
+                    tool('A script', 'javascript:alert(1)'),
+                    tool('Faces', 'https://pimeyes.com/en'),
+                    tool('Nice name', 'https://c.example/', { description: 'A people search engine.' }),
+                    tool('Costly', 'http://d.example/', { pricing: 'paid', status: 'degraded' }),
+                  ],
+                },
+              ],
+            },
+            { name: 'Dating', children: [tool('Hearts', 'https://e.example/')] },
+            { name: 'IP & MAC Address', children: [{ name: 'IP Loggers', children: [tool('Trap', 'https://f.example/')] }] },
+          ],
+        },
+      ],
+    ]);
+  same('tool directory: dead, doubled and harmful entries stay out, and what to know is marked', dir.data?.rows.slice(600), [
+    ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64],
+    ['Costly', 'http://d.example/', '', 1, 'Search', 2 | 32],
+  ]);
+  same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username']);
+  const few = await run('tools', [['OSINT-Framework', { name: 'x', children: [{ name: 'Maps', children: fill.slice(0, 20) }] }]]);
+  check('tool directory: a list that shrank is a fault', /Only 20 tools/.test(few.error || ''), few);
+
   const bot = { ip_address: '192.0.2.1', port: 1, first_seen: '2026-01-02 10:00:00', last_online: '2026-03-04' },
     c2 = await run('c2', [['feodotracker', [bot]]]),
     none = await run('c2', [['feodotracker', []]], { prev: { data: Array(20).fill([]) } });

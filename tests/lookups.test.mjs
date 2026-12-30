@@ -446,6 +446,57 @@ check(
   r,
 );
 
+/* a vehicle by its number */
+const CAR = {
+    Make: 'HONDA',
+    Model: 'Accord',
+    ModelYear: '2003',
+    Trim: 'EX-V6',
+    Manufacturer: 'AMERICAN HONDA MOTOR CO., INC.',
+    PlantCity: 'MARYSVILLE',
+    PlantState: 'OHIO',
+    PlantCountry: 'UNITED STATES (USA)',
+    DisplacementL: '2.998',
+    EngineHP: '240',
+  },
+  called = (NHTSACampaignNumber, ReportReceivedDate, o) => ({
+    NHTSACampaignNumber,
+    ReportReceivedDate,
+    Component: 'AIR BAGS:FRONTAL',
+    Consequence: 'May burst.',
+    Remedy: 'New part.',
+    ...o,
+  });
+r = await run('vin', 'vehicle', '1HGCM82633A004352', {
+  'decodevinvalues/1HGCM82633A004352': { Results: [CAR] },
+  'recallsByVehicle?make=HONDA&model=Accord&modelYear=2003': {
+    results: [called('04V1', '15/04/2004'), called('19V2', '27/06/2019', { parkIt: true })],
+  },
+});
+check(
+  'vehicle number: what it is, who made it, and its recalls, newest first',
+  r.facts.Vehicle === '2003 Honda Accord EX-V6' &&
+    r.facts['Built in'] === 'Marysville, Ohio, United States' &&
+    r.facts['Check character'] === 'Right' &&
+    r.items[1].label === 'Recall 19V2: Air Bags, Frontal' &&
+    r.items[1].facts.Reported === '27 Jun 2019' &&
+    /park it/.test(r.items[1].facts['Do not drive']) &&
+    !r.items[2].facts['Do not drive'] &&
+    /not who owns it/.test(r.note),
+  r,
+);
+r = await run('vin', 'vehicle', '1HGCM82633A004353', {
+  decodevinvalues: { Results: [{ ...CAR, Model: 'Civic' }] },
+  recallsByVehicle: bad,
+});
+check(
+  'a wrong check character is said, and so is a silent recall list',
+  /Does not fit/.test(r.facts['Check character']) && !r.facts['Recalls of this model and year'] && r.failed.length === 1,
+  r,
+);
+r = await run('vin', 'vehicle', 'ZZZCM82633A004353', { decodevinvalues: { Results: [{ Make: '' }] } });
+check('a number the register does not know', /does not know/.test(r.note) && !r.items.length, r);
+
 /* who else is on the server */
 const text = body => ({ status: 200, contentType: 'text/plain', body });
 r = await run('neighbours', 'domain', 'www.home.org', {

@@ -26,6 +26,7 @@ const routes = [
     'marint',
     'airint',
     'evidence',
+    'tools',
   ].map(x => ['#/investigate/' + x, '']),
 ];
 const queue = [...routes];

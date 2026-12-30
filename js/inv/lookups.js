@@ -6,7 +6,20 @@ import { Q, tools, mentions, list } from './ask.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
 import { watchlists, icij, wikidata, openalex, gleif, sec, insiders, spend, littlesis } from './companies.js';
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
-import { bare, words as norm, regBase, ownBase, ipOf, isHost, valid, countryOf, SAMPLE, kindName } from './kinds.js';
+import {
+  clean,
+  vinChecks,
+  bare,
+  words as norm,
+  regBase,
+  ownBase,
+  ipOf,
+  isHost,
+  valid,
+  countryOf,
+  SAMPLE,
+  kindName,
+} from './kinds.js';
 import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
 export { validImo, watchlists } from './companies.js';
@@ -1607,6 +1620,79 @@ def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t)
         note: 'adsbdb is kept by volunteers. National registers have the last word.',
       }
     : { note: 'adsbdb does not know this registration.' };
+});
+def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', async (n, t) => {
+  const v = clean('vehicle', n.label),
+    r = (await t.ask('NHTSA vPIC', `https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/${Q(v)}?format=json`, { ttl: 864e5 }))
+      .Results?.[0];
+  if (!r?.Make)
+    return {
+      note: 'The US register of vehicle makers does not know this number. It covers vehicles sold in the United States best.',
+    };
+  const known = r.Model && r.ModelYear,
+    calls = known
+      ? await t.soft(
+          'NHTSA recalls',
+          t.ask(
+            'NHTSA recalls',
+            `https://api.nhtsa.gov/recalls/recallsByVehicle?make=${Q(r.Make)}&model=${Q(r.Model)}&modelYear=${Q(r.ModelYear)}`,
+            { ttl: 864e5 },
+          ),
+        )
+      : null,
+    title = s => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()),
+    // the day comes first there: 27/06/2019
+    at = x => x.ReportReceivedDate?.split('/').reverse().join('-') || '',
+    l = [...(calls?.results || [])].sort((a, b) => at(b).localeCompare(at(a)));
+  return {
+    facts: {
+      Vehicle: [r.ModelYear, title(r.Make), r.Model, r.Trim].filter(Boolean).join(' '),
+      Body: [r.BodyClass, r.Doors && r.Doors + ' doors'].filter(Boolean).join(', '),
+      Engine: [
+        r.DisplacementL && (+r.DisplacementL).toFixed(1) + ' litres',
+        r.EngineCylinders && r.EngineCylinders + ' cylinders',
+        r.EngineHP && Math.round(r.EngineHP) + ' hp',
+        r.FuelTypePrimary,
+      ]
+        .filter(Boolean)
+        .join(', '),
+      'Built in': [r.PlantCity, r.PlantState, r.PlantCountry?.replace(/\s*\(.*/, '')].filter(Boolean).map(title).join(', '),
+      'Check character': vinChecks(v)
+        ? 'Right'
+        : 'Does not fit. A typing mistake or an altered number, unless the vehicle was made for Europe',
+      'Recalls of this model and year': calls ? num(l.length) : '',
+    },
+    items: [
+      r.Manufacturer && {
+        kind: 'org',
+        label: title(r.Manufacturer).replace(/\b(Ag|Ab|Nv|Sa|Llc|Usa|Bmw)\b/g, c => c.toUpperCase()),
+        rel: 'made by',
+        c: 3,
+        by: 'NHTSA vPIC',
+      },
+      ...l.slice(0, 5).map(x => ({
+        kind: 'event',
+        label: `Recall ${x.NHTSACampaignNumber}: ${title(x.Component.replace(/:/g, ', ')).slice(0, 80)}`,
+        rel: 'model was recalled',
+        c: 2,
+        by: 'NHTSA recalls',
+        facts: {
+          Reported: day(at(x)),
+          Danger: x.Consequence?.slice(0, 300),
+          Remedy: x.Remedy?.slice(0, 300),
+          'Do not drive': x.parkIt ? 'Yes, park it until it is repaired' : '',
+        },
+        url: 'https://www.nhtsa.gov/recalls?nhtsaId=' + Q(x.NHTSACampaignNumber),
+      })),
+    ].filter(Boolean),
+    note: [
+      l.length > 5 ? 'The 5 newest recalls are added.' : '',
+      l.length ? 'They are for the model and year. Whether this very vehicle was repaired is told at nhtsa.gov/recalls.' : '',
+      'The number says what was built, not who owns it.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
 });
 export const LOOKUPS = L,
   byId = id => L.find(l => l.id === id),

@@ -253,6 +253,7 @@ export function guess(text) {
   if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s)) return 'place';
   if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
   if (isPhone(s)) return 'phone';
+  if (isVin(s)) return 'vehicle';
   if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
   if (FILES.test(s) && !/\s/.test(s)) return /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv)$/i.test(s) ? 'document' : 'topic';
   const slash = s.search(/[/?#]/);
@@ -276,6 +277,23 @@ function isPhone(s) {
   // ten digits in the American pattern, or a number written in groups that starts with 0
   return /^1?[2-9]\d\d[2-9]\d{6}$/.test(d) || (/^0/.test(d) && d.length > 8 && d.length < 13 && /[\s()/-]/.test(s));
 }
+/* The ninth character of a vehicle number checks the others in North America and China. Elsewhere it may be anything, so
+   there only a number in capitals that ends in digits counts. */
+const VIN_VALUE = Object.fromEntries([...'0123456789'].map((c, i) => [c, i]));
+'ABCDEFGH'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
+'JKLMN'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
+Object.assign(VIN_VALUE, { P: 7, R: 9 });
+'STUVWXYZ'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 2));
+/** Whether the check character of a VIN is right. */
+export const vinChecks = s => {
+  const sum =
+    [...s.toUpperCase()].reduce((a, c, i) => a + VIN_VALUE[c] * [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2][i], 0) % 11;
+  return s[8].toUpperCase() === (sum === 10 ? 'X' : String(sum));
+};
+function isVin(s) {
+  if (!/^[A-HJ-NPR-Z\d]{13}\d{4}$/i.test(s) || !/[A-Z]/i.test(s)) return false;
+  return s === s.toUpperCase() ? /^[A-Z\d]{2,3}/.test(s) && /[A-Z]/.test(s.slice(0, 8)) : vinChecks(s);
+}
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
   ({
@@ -290,6 +308,7 @@ export const valid = (kind, label) =>
     phone: () => label.replace(/\D/g, '').length > 4,
     crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
+    vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label),
   })[kind]?.() ?? !!String(label).trim();
 /** What a text of this kind should look like, for messages. */
 export const SAMPLE = {
@@ -303,6 +322,7 @@ export const SAMPLE = {
   phone: '+44 20 7946 0000',
   crypto: 'bc1q…',
   hash: 'an MD5, SHA-1 or SHA-256 code',
+  vehicle: 'the 17 characters of a VIN, such as 1HGCM82633A004352',
 };
 
 /** The label an item of this kind gets. */
@@ -334,6 +354,10 @@ export const clean = (k, text) => {
     case 'cve':
     case 'aircraft':
       return s.toUpperCase();
+    case 'vehicle':
+      return /^[A-HJ-NPR-Z\d][A-HJ-NPR-Z\d\s-]{15,}$/i.test(s) && s.replace(/[\s-]/g, '').length === 17
+        ? s.replace(/[\s-]/g, '').toUpperCase()
+        : s;
     default:
       return s;
   }

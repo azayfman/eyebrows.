@@ -349,8 +349,12 @@ const views = {};
 let cur;
 async function build(area) {
   if (area === 'map') {
+    // the map's servers are greeted while the map itself is still loading
+    for (const u of ['server.arcgisonline.com', 'services.arcgisonline.com', 'tiles.openfreemap.org', 'tiles.mapterhorn.com'])
+      document.head.append(h('link', { rel: 'preconnect', href: 'https://' + u, crossOrigin: 'anonymous' }));
     const m = await import('./map/map.js');
     const w = m.worldView();
+    if (w.sidesOff) sideBtn.textContent = 'Show panels';
     return { el: w.el, open: s => w.setModule(MODULES[s] ? s : 'world') };
   }
   if (area === 'astro') return (await import('./astro/astro.js')).astro();

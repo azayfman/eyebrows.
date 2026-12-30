@@ -15,6 +15,7 @@ const asPoints = d =>
       return point([d.lon[i], d.lat[i]], p);
     }),
   );
+const big = (least, most) => ['interpolate', ['linear'], ['get', 's'], 0, least, 1, most];
 /* Outlines that point up, drawn once for each colour. */
 const SHAPES = {
   // prettier-ignore
@@ -82,12 +83,12 @@ export function drawer(map) {
             'line-opacity': 0.85,
           },
         },
-        'n-road',
+        'slot-top',
       );
       // a wider, invisible line, so that a thin one is easy to hit
       map.addLayer(
         { id: sid + '-hit', type: 'line', source: sid, paint: { 'line-color': '#000', 'line-opacity': 0.001, 'line-width': 12 } },
-        'n-road',
+        'slot-top',
       );
     });
   }
@@ -157,9 +158,10 @@ export function drawer(map) {
           filter: ['!', ['has', 'point_count']],
           paint: {
             'circle-color': d.colors ? ['get', 'c'] : color,
+            // small from far away, where many of them share a little room
             'circle-radius': d.size
-              ? ['interpolate', ['linear'], ['get', 's'], 0, 3, 1, 26]
-              : ['interpolate', ['linear'], ['zoom'], 1, 4, 10, 5.5, 16, 8],
+              ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
+              : ['interpolate', ['linear'], ['zoom'], 0, 2.6, 3, 3.8, 10, 5.5, 16, 8],
             'circle-opacity': d.size ? 0.5 : 0.95,
             'circle-stroke-color': d.size ? color : '#0b0f1a',
             'circle-stroke-width': d.size ? 1.5 : 1.3,

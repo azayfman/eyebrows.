@@ -1,20 +1,39 @@
 // How the map itself looks: photo, roads, borders, buildings and names. The "slot" layers mark where data is put in between.
 export const DEM = {
   type: 'raster-dem',
-  tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+  tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
   encoding: 'terrarium',
-  tileSize: 256,
-  maxzoom: 14,
-  attribution: 'Elevation: Mapzen, AWS',
+  tileSize: 512,
+  maxzoom: 12, // the last step that covers the whole world
+  attribution: '<a href="https://mapterhorn.com/attribution">Elevation: Mapterhorn</a>',
 };
+// Two servers with the same pictures. Browsers fetch only six at a time from each, so two are twice as fast.
+const PHOTO = 'arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 export const SATELLITE = {
   type: 'raster',
-  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+  tiles: ['https://server.' + PHOTO, 'https://services.' + PHOTO],
   tileSize: 256,
   maxzoom: 19,
   attribution: 'Imagery: Esri, Maxar, Earthstar Geographics',
 };
 const NAME = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']];
+const color = c => ['to-color', c];
+const TALL = ['coalesce', ['get', 'render_height'], 6];
+const STONE = [
+  'interpolate',
+  ['linear'],
+  TALL,
+  0,
+  color('#d9d2c4'),
+  30,
+  color('#cfcbc3'),
+  90,
+  color('#b9c0c9'),
+  250,
+  color('#a3b4c8'),
+];
+/* Colours in the map data are often plain "black" or "yellow". Mixed with grey they look like walls. */
+const soft = c => ['interpolate', ['linear'], 0.6, 0, c, 1, color('#c6c6c4')];
 export function baseStyle({ globe = true } = {}) {
   const V = { source: 'osm', type: 'line' },
     road = (id, cls, w, color, minzoom) => ({
@@ -25,7 +44,8 @@ export function baseStyle({ globe = true } = {}) {
       filter: ['match', ['get', 'class'], cls, true, false],
       paint: {
         'line-color': color,
-        'line-opacity': 0.55,
+        // from close up the photo shows the road itself
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.55, 16, 0.22],
         'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 6, w / 5, 12, w, 18, w * 9],
       },
     });
@@ -34,12 +54,15 @@ export function baseStyle({ globe = true } = {}) {
     projection: { type: globe ? 'globe' : 'mercator' },
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sky: {
-      'sky-color': '#0b1630',
-      'horizon-color': '#39507f',
-      'fog-color': '#0b0f1a',
+      'sky-color': ['interpolate', ['linear'], ['zoom'], 6, '#0b1630', 11, '#4f86c6'],
+      'horizon-color': ['interpolate', ['linear'], ['zoom'], 6, '#39507f', 11, '#cfe0f0'],
+      'fog-color': ['interpolate', ['linear'], ['zoom'], 6, '#0b0f1a', 11, '#c4d6e8'],
+      'fog-ground-blend': 0.75,
+      'horizon-fog-blend': 0.6,
       'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.9, 5, 0.7, 8, 0],
     },
-    sources: { sat: SATELLITE, osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }, dem: DEM },
+    light: { anchor: 'viewport', position: [1.15, 210, 30], color: '#fff6e6', intensity: 0.42 }, // the glow around the globe follows it too
+    sources: { sat: SATELLITE, osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }, dem: DEM, relief: DEM },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#182238' } },
       { id: 'water', source: 'osm', 'source-layer': 'water', type: 'fill', paint: { 'fill-color': '#0c1424' } },
@@ -47,11 +70,17 @@ export function baseStyle({ globe = true } = {}) {
         id: 'sat',
         source: 'sat',
         type: 'raster',
-        paint: { 'raster-saturation': -0.25, 'raster-brightness-max': 0.88, 'raster-contrast': 0.06 },
+        // muted from far away, so that the data stands out; true colours from close up
+        paint: {
+          'raster-saturation': ['interpolate', ['linear'], ['zoom'], 5, -0.25, 11, 0.05],
+          'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 5, 0.88, 11, 1],
+          'raster-contrast': 0.06,
+          'raster-fade-duration': 120,
+        },
       },
       {
         id: 'shade',
-        source: 'dem',
+        source: 'relief', // the same pictures, but shading needs them in another size than the mountains do
         type: 'hillshade',
         layout: { visibility: 'none' },
         paint: { 'hillshade-exaggeration': 0.6, 'hillshade-shadow-color': '#000', 'hillshade-highlight-color': '#fff' },
@@ -80,39 +109,48 @@ export function baseStyle({ globe = true } = {}) {
         filter: ['==', ['get', 'admin_level'], 4],
         paint: { 'line-color': '#f2ead8', 'line-opacity': 0.28, 'line-width': 0.8, 'line-dasharray': [3, 2] },
       },
-      {
-        id: 'b3d',
-        source: 'osm',
-        'source-layer': 'building',
-        type: 'fill-extrusion',
-        minzoom: 13.5,
-        paint: {
-          'fill-extrusion-color': [
-            'interpolate',
-            ['linear'],
-            ['coalesce', ['get', 'render_height'], 6],
-            0,
-            '#38435f',
-            60,
-            '#55648c',
-            250,
-            '#8c9cc7',
-          ],
-          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': 0.82,
-        },
-      },
-      { id: 'slot-line', type: 'background', layout: { visibility: 'none' } },
+      // under the buildings, so that a street name does not float in front of a tower
       {
         id: 'n-road',
         source: 'osm',
         'source-layer': 'transportation_name',
         type: 'symbol',
-        minzoom: 13.5,
-        layout: { 'symbol-placement': 'line', 'text-field': NAME, 'text-font': ['Noto Sans Regular'], 'text-size': 11 },
+        minzoom: 14.5,
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 420,
+          'text-field': NAME,
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+        },
         paint: { 'text-color': '#e9e4d8', 'text-halo-color': '#0b0f1a', 'text-halo-width': 1.4 },
       },
+      {
+        id: 'b3d',
+        source: 'osm',
+        'source-layer': 'building',
+        type: 'fill-extrusion',
+        minzoom: 14,
+        filter: ['!=', ['get', 'hide_3d'], true],
+        paint: {
+          'fill-extrusion-color': ['case', ['has', 'colour'], soft(['to-color', ['get', 'colour'], color('#cfcbc3')]), STONE],
+          // they rise out of the ground on the way in
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.8, TALL],
+          'fill-extrusion-base': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14,
+            0,
+            14.8,
+            ['coalesce', ['get', 'render_min_height'], 0],
+          ],
+          'fill-extrusion-opacity': 1,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      { id: 'slot-line', type: 'background', layout: { visibility: 'none' } },
+      { id: 'slot-top', type: 'background', layout: { visibility: 'none' } },
       {
         id: 'n-place',
         source: 'osm',

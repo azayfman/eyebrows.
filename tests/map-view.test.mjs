@@ -242,7 +242,7 @@ const jobs = [
     check('and not after leaving the map', pictures === n2, [n2, pictures]);
     await p.evaluate(() => (location.hash = '#/map/world'));
     await until(p, () => document.querySelector('.mapview'));
-    await p.getByRole('button', { name: 'Clear', exact: true }).click();
+    await p.getByRole('button', { name: 'Deselect', exact: true }).click();
     const n3 = pictures; // coming back to the map may have asked for one more
     await p.evaluate(() => (window.ahead += 60e3));
     await sleep(5600);
@@ -363,10 +363,10 @@ const jobs = [
     await until(p, () => S.data.quakes);
     await p.evaluate(() => S.map.jumpTo({ center: [-30, 30], zoom: 4 }));
     await p.locator('.maplibregl-canvas').tap({ position: { x: 190, y: 200 } });
-    check('touching the map opens the details', await until(p, () => S.el.dataset.sheet === 'details'));
+    check('touching the map opens a small card', await until(p, () => S.el.dataset.sheet === 'item'));
     await p.locator('.mobtabs button', { hasText: 'Map' }).tap();
     await sleep(2400); // the weather answers in the meantime
-    check('the details do not come back by themselves', (await p.evaluate(() => S.el.dataset.sheet)) === '');
+    check('the card does not come back by itself', (await p.evaluate(() => S.el.dataset.sheet)) === '');
     check(
       'a weather report that failed is told',
       /WeatherDid not load/.test(await p.evaluate(() => document.querySelector('.side.r').textContent)),

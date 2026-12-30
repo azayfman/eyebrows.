@@ -1,0 +1,158 @@
+// Getting close: the map leans over, mountains rise, and the pictures of where you are going are fetched before you arrive.
+import { DEM, SATELLITE } from './style.js';
+
+const mix = (z, stops) => {
+  const i = stops.findIndex(s => z < s[0]);
+  if (i < 0) return stops.at(-1)[1];
+  if (!i) return stops[0][1];
+  const [a, x] = stops[i - 1],
+    [b, y] = stops[i];
+  return x + ((y - x) * (z - a)) / (b - a);
+};
+/**
+ * How far the map leans at a zoom level as long as nobody tilts it by hand. It ends just past 60 degrees, because from there on the map
+ * library takes coarser pictures for the far distance and sharper ones for the foreground: a quarter fewer in all.
+ */
+export const lean = z =>
+  mix(z, [
+    [9, 0],
+    [10, 14],
+    [12, 50],
+    [13, 61],
+  ]);
+
+const rad = Math.PI / 180;
+const tileAt = ([lon, lat], z) => {
+  const n = 2 ** z;
+  return [((lon + 180) / 360) * n, ((1 - Math.asinh(Math.tan(Math.max(-85, Math.min(85, lat)) * rad)) / Math.PI) / 2) * n];
+};
+/**
+ * The tiles of 256 pixels that will be on screen, nearest to the middle first. It follows the rays from the eye through the screen to the
+ * ground, and there goes from large tiles to small ones until the tile is as detailed as the map library wants it at its distance.
+ */
+export function inSight({ at, zoom, pitch, bearing = 0, w, h, fov = 36.87, graded = pitch > 60, most = 19 }) {
+  if (!w || !h) return []; // the map is not on screen
+  const half = (fov / 2) * rad,
+    size = 512 * 2 ** zoom, // of the whole world, in pixels
+    a = h / 2 / Math.tan(half) / size, // from the eye to the middle; everything from here on is in worlds
+    [sp, cp, sb, cb] = [Math.sin(pitch * rad), Math.cos(pitch * rad), Math.sin(bearing * rad), Math.cos(bearing * rad)],
+    [mx, my] = tileAt(at, 0),
+    toWorld = (gx, gy) => [mx + gx * cb + gy * sb, my + gx * sb - gy * cb],
+    eye = toWorld(0, -a * sp),
+    up = a * cp,
+    fixed = Math.max(0, Math.min(most, Math.round(zoom + 1))),
+    found = new Map(),
+    N = 26;
+  const beside = (v, from, side) => Math.max(0, from - v, v - from - side); // from a point to a tile, along one side
+  const detail = far => zoom + 1 + Math.log2(a / far / Math.cos(half)) + Math.log2(up / far) / 2;
+  for (let i = 0; i <= N; i++)
+    for (let j = 0; j <= N; j++) {
+      const dx = ((j / N - 0.5) * w) / size,
+        dy = ((0.5 - i / N) * h) / size,
+        fall = up - dy * sp;
+      if (fall < a * 0.02) continue; // sky
+      const t = up / fall,
+        gx = t * dx,
+        gy = -a * sp + t * (a * sp + dy * cp),
+        [X, Y] = toWorld(gx, gy);
+      if (Y < 0 || Y >= 1) continue;
+      let z = graded ? Math.max(0, fixed - 6) : fixed,
+        x,
+        y;
+      for (; ; z++) {
+        const n = 2 ** z;
+        [x, y] = [Math.floor(X * n), Math.floor(Y * n)];
+        if (!graded || z >= most) break;
+        const far = Math.hypot(beside(eye[0], x / n, 1 / n), beside(eye[1], y / n, 1 / n), up);
+        if (z >= Math.round(detail(far))) break;
+      }
+      const n = 2 ** z,
+        t3 = [z, ((x % n) + n) % n, y],
+        k = t3.join(),
+        d = Math.hypot(gx, gy);
+      if (!found.has(k) || found.get(k)[0] > d) found.set(k, [d, t3]);
+    }
+  return [...found.values()].sort((p, q) => p[0] - q[0]).map(f => f[1]);
+}
+/* The tile a place is in and those next to it that are close, for shapes and mountains. */
+function round(at, z) {
+  const [x, y] = tileAt(at, z),
+    n = 2 ** z,
+    l = [];
+  for (const i of new Set([x - 0.4, x + 0.4].map(Math.floor)))
+    for (const j of new Set([y - 0.4, y + 0.4].map(Math.floor))) if (j >= 0 && j < n) l.push([z, ((i % n) + n) % n, j]);
+  return l;
+}
+// the same choice of server as the map library makes, or the browser would fetch everything twice
+const address = (tiles, [z, x, y]) => tiles[(x + y) % tiles.length].replace('{z}', z).replace('{x}', x).replace('{y}', y);
+
+/** Fetches map pictures early. They land in the browser's own store, where the map finds them. */
+export function ahead(map, looks, tiltAt) {
+  const seen = new Set();
+  let queue = [],
+    busy = 0;
+  const frugal = () => navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || '');
+  const next = () => {
+    while (busy < 12 && queue.length) {
+      const [url, priority] = queue.shift();
+      busy++;
+      fetch(url, { priority, headers: { accept: 'image/webp,*/*' } })
+        .then(r => r.arrayBuffer())
+        .catch(() => seen.delete(url))
+        .finally(() => (busy--, next()));
+    }
+  };
+  const want = (tiles, list, priority) => {
+    for (const t of list) {
+      const u = address(tiles, t);
+      if (seen.has(u)) continue;
+      seen.add(u);
+      queue.push([u, priority]);
+    }
+    if (seen.size > 4000) seen.clear();
+  };
+  const photo = (at, zoom, most, priority) => {
+    if (!looks().sat) return;
+    const { clientWidth: w, clientHeight: h } = map.getContainer(),
+      pitch = tiltAt(zoom);
+    want(
+      SATELLITE.tiles,
+      inSight({ at, zoom, pitch, bearing: map.getBearing(), w, h, graded: pitch > 60 || (looks().hills && zoom > 8.5) }).slice(
+        0,
+        most,
+      ),
+      priority,
+    );
+  };
+  const shapes = (at, zoom, priority) => {
+    const osm = map.getSource('osm')?.tiles;
+    if (osm) want(osm, round(at, Math.min(14, Math.floor(zoom))), priority);
+    if (looks().hills && zoom > 8.5) want(DEM.tiles, round(at, Math.min(DEM.maxzoom, Math.floor(zoom))), priority);
+  };
+  let pointer;
+  map.on('mousemove', e => (pointer = e.lngLat));
+  map.on('movestart', () => (queue = queue.filter(q => q[1] === 'high')));
+  // At rest, the next two steps closer are fetched for the middle of the screen and for where the mouse is
+  map.on('idle', () => {
+    const zoom = map.getZoom();
+    if (frugal() || document.hidden || zoom > 18) return;
+    const c = map.getCenter(),
+      few = innerWidth < 800;
+    const spots = [[c.lng, c.lat], ...(pointer && !few ? [[pointer.lng, pointer.lat]] : [])];
+    for (const at of spots)
+      for (const d of [1, 2]) {
+        photo(at, zoom + d, (few ? 24 : 40) / d, 'low');
+        if (zoom + d >= 11) shapes(at, zoom + d, 'low');
+      }
+    next();
+  });
+  return {
+    /** Before a flight: what will be on screen at the end. */
+    go(at, zoom) {
+      photo(at, zoom, 70, 'high');
+      shapes(at, zoom, 'high');
+      queue.sort((a, b) => (a[1] === 'high' ? 0 : 1) - (b[1] === 'high' ? 0 : 1));
+      next();
+    },
+  };
+}

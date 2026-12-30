@@ -835,6 +835,10 @@ dialog h3 {
 .side.r .panel {
   flex: 0 1 auto;
 }
+.side.r > .panel:first-child {
+  flex-shrink: 0;
+  max-height: 58%;
+}
 .side.r .panel.grow2 {
   flex: 1 1 120px;
 }
@@ -946,10 +950,81 @@ dialog h3 {
   left: 10px;
   right: 10px;
 }
+.sidehid.chosen .side.r {
+  display: flex;
+}
+.sidehid .side.r > :not(:first-child) {
+  display: none;
+}
+/* what is shown, one button each */
+.strip {
+  position: absolute;
+  left: 312px;
+  right: 396px;
+  top: 10px;
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: none;
+}
+.strip[hidden] {
+  display: none;
+}
+.pill {
+  pointer-events: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 11px;
+  border: 1px solid var(--line2);
+  border-radius: 16px;
+  background: #121826f2;
+  color: var(--text);
+  font: 13px/1.2 var(--body);
+  cursor: pointer;
+}
+.pill i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--lc);
+}
+.pill[aria-pressed='true'] i {
+  background: var(--lc);
+}
+.pill[aria-pressed='false'] {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.pill .c {
+  color: var(--dim);
+  font: 12px var(--mono);
+}
+.pill.all {
+  font-weight: 600;
+}
+.pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pill:not(:disabled):hover {
+  border-color: var(--lc, var(--hot));
+}
+.sidehid .strip {
+  left: 10px;
+  right: 56px;
+}
+.sidehid.chosen .strip {
+  right: 396px;
+}
 .legendbox {
   position: absolute;
   left: 312px;
-  top: 10px;
+  top: 52px;
   z-index: 4;
   background: #121826f2;
   border: 1px solid var(--line);
@@ -1008,6 +1083,14 @@ dialog h3 {
   border-color: var(--dim);
   color: var(--text);
 }
+.maplibregl-ctrl-group .ctl-3d {
+  font: 600 14px/1 var(--head);
+  color: var(--text);
+}
+.maplibregl-ctrl-group .ctl-3d[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--hot);
+}
 .mapview .maplibregl-ctrl-top-right {
   right: 346px;
   top: 2px;
@@ -1024,6 +1107,13 @@ dialog h3 {
 }
 .sidehid .maplibregl-ctrl-bottom-left {
   left: 0;
+}
+.sidehid.chosen .maplibregl-ctrl-top-right,
+.sidehid.chosen .maplibregl-ctrl-bottom-right {
+  right: 346px;
+}
+.sidehid .legendbox {
+  left: 10px;
 }
 .boardopen .maplibregl-ctrl-bottom-left,
 .boardopen .maplibregl-ctrl-bottom-right {
@@ -1475,15 +1565,32 @@ dialog h3 {
     left: 276px;
     right: 308px;
   }
-  .legendbox {
+  .legendbox,
+  .strip {
     left: 276px;
+  }
+  .strip {
+    right: 356px;
   }
   .mapview .maplibregl-ctrl-bottom-left {
     left: 272px;
   }
   .mapview .maplibregl-ctrl-top-right,
-  .mapview .maplibregl-ctrl-bottom-right {
+  .mapview .maplibregl-ctrl-bottom-right,
+  .sidehid.chosen .maplibregl-ctrl-top-right,
+  .sidehid.chosen .maplibregl-ctrl-bottom-right {
     right: 306px;
+  }
+  .sidehid .maplibregl-ctrl-bottom-left {
+    left: 0;
+  }
+  .sidehid:not(.chosen) .maplibregl-ctrl-top-right,
+  .sidehid:not(.chosen) .maplibregl-ctrl-bottom-right {
+    right: 0;
+  }
+  .sidehid .strip,
+  .sidehid .legendbox {
+    left: 10px;
   }
   .desk {
     grid-template-columns: 240px minmax(0, 1fr) 280px;
@@ -1597,10 +1704,26 @@ dialog h3 {
   }
   .legendbox {
     left: 6px;
-    top: 6px;
+    top: 52px;
     max-width: 200px;
   }
-  .mapview .maplibregl-ctrl-top-right {
+  .mapview.mapview .strip {
+    left: 6px;
+    right: 56px;
+    top: 8px;
+  }
+  /* something was pressed: a small card, so that the map stays in sight */
+  .mapview[data-sheet='item'] .side.r {
+    display: flex;
+    max-height: 40%;
+  }
+  .mapview[data-sheet='item'] .side.r > :not(:first-child) {
+    display: none;
+  }
+  .mapview[data-sheet='details'] .side.r > :not([hidden]) {
+    display: flex;
+  }
+  .mapview.mapview.mapview .maplibregl-ctrl-top-right {
     right: 0;
   }
   /* ends above the tabs: Chrome leaves a strip of the picture out when something solid lies over the map */
@@ -1757,8 +1880,17 @@ dialog h3 {
     width: 34px !important;
     height: 34px !important;
   }
+  /* the groups of buttons stand side by side, because one column would not fit */
+  .mapview .maplibregl-ctrl-top-right {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
   .maplibregl-ctrl-top-right .maplibregl-ctrl {
     margin: 6px 6px 0 0;
+  }
+  .mapview.mapview .strip {
+    right: 134px;
   }
   #top {
     flex-wrap: nowrap;

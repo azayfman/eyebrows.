@@ -124,7 +124,7 @@ export const chromium = (process.env.BROWSER || 'chromium') === 'chromium';
 export async function open(ctx, base, hash = '') {
   const p = await ctx.newPage(),
     errs = [];
-  p.on('pageerror', e => errs.push(e.message));
+  p.on('pageerror', e => errs.push(`${e.message} ${(e.stack || '').split('\n').slice(1, 4).join(' ')}`));
   p.on('console', m => {
     if (/Content Security Policy/i.test(m.text())) errs.push('blocked by the page rules: ' + m.text().slice(0, 200));
   });

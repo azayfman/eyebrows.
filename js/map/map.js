@@ -30,15 +30,20 @@ import { baseStyle } from './style.js';
 import { drawer, collect } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
+import { ahead, lean } from './near.js';
+import { strip } from './strip.js';
 
 maplibregl.setWorkerUrl(new URL('../../vendor/maplibre-gl-worker.mjs', import.meta.url).href);
+// One worker is the library's choice outside Safari. More of them unpack streets, buildings and mountains side by side.
+maplibregl.setWorkerCount(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)));
+maplibregl.setMaxParallelImageRequests(24);
 export { maplibregl };
 export { baseStyle, DEM, SATELLITE } from './style.js';
 
 const LOOKS = [
   ['sat', 'Satellite photo', true],
   ['daynight', 'Day and night', false],
-  ['terrain', '3D mountains', false],
+  ['hills', '3D mountains', true],
   ['shade', 'Elevation shading', false],
   ['b3d', '3D buildings', true],
   ['names', 'Place names', true],
@@ -73,16 +78,28 @@ function build() {
       notice,
       voice,
     );
+  const lastView = pref('camera', {});
+  // 'auto': the map leans over as one gets closer. 'flat': the 3D button is off. 'hand': it stays as somebody just tilted it.
+  let tilt = pref('flat', false) ? 'flat' : 'auto',
+    least = 0; // the 3D button pressed from far away leans it at least this much
+  const leanAt = z => (tilt === 'auto' ? Math.max(least, lean(z)) : tilt === 'flat' ? 0 : map.getPitch());
   const map = new maplibregl.Map({
     container: box,
     style: baseStyle(),
     ...start(),
-    ...pref('camera', {}),
-    maxPitch: 75,
+    ...lastView,
+    ...(tilt === 'auto' && lastView.zoom && { pitch: lean(lastView.zoom) }),
+    maxPitch: 80,
+    fadeDuration: 120,
+    maxTileCacheZoomLevels: 8,
+    pixelRatio: Math.min(devicePixelRatio || 1, 2), // more dots than that cost time and cannot be seen
+    canvasContextAttributes: { antialias: devicePixelRatio < 2 },
+    transformCameraUpdate: c => (tilt === 'auto' ? { pitch: Math.max(least, lean(c.zoom)) } : {}),
     attributionControl: { compact: true },
   });
   if (compact())
     map.once('load', () => box.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')); // folds to its (i) button on phones
+  const rows = {}; // layer -> brings its line in the list up to date
   const S = {
     el,
     map,
@@ -94,6 +111,7 @@ function build() {
     looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) },
     measure: null,
   };
+  const soon = ahead(map, () => S.looks, leanAt);
   const ready = new Promise(r => map.on('load', r)),
     D = drawer(map),
     shown = id => S.viewData[id] || S.data[id],
@@ -127,15 +145,42 @@ function build() {
   );
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
   map.addControl(locate, 'top-right');
+  const tiltBtn = h(
+    'button',
+    { type: 'button', class: 'ctl-3d', title: 'See it in 3D', 'aria-label': '3D view', onclick: () => stand(map.getPitch() < 5) },
+    '3D',
+  );
+  /* Leans the map over, or lays it flat. It moves there first; only then does the distance decide again. */
+  function stand(up) {
+    const z = map.getZoom();
+    tilt = 'hand';
+    least = up && lean(z) < 30 ? 45 : 0;
+    put('flat', !up);
+    map.easeTo({ pitch: up ? Math.max(least, lean(z)) : 0, duration: 500 });
+    map.once('moveend', () => (tilt = up ? 'auto' : 'flat'));
+  }
+  map.on('pitchstart', e => {
+    if (e.originalEvent) tilt = 'hand';
+  });
+  let leaning;
+  const showLean = () => {
+    const p = map.getPitch();
+    if (p === leaning) return;
+    leaning = p;
+    tiltBtn.setAttribute('aria-pressed', p >= 5);
+    map.fire('pitch'); // the library says so only when it leaned the map itself, and the compass waits for it
+  };
+  map.on('move', showLean);
+  showLean();
   map.addControl(
-    { onAdd: () => h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, measureBtn), onRemove: () => {} },
+    { onAdd: () => h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, tiltBtn, measureBtn), onRemove: () => {} },
     'top-right',
   );
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 110 }), 'bottom-left');
 
   /* ---- pictures that do not arrive ---- */
   const lost = {},
-    WHAT = { sat: 'the satellite photo', osm: 'roads, borders and names', dem: 'the mountains' };
+    WHAT = { sat: 'the satellite photo', osm: 'roads, borders and names', dem: 'the mountains', relief: 'the elevation shading' };
   const tellLost = () => {
     const l = Object.keys(lost).filter(k => lost[k] > 3);
     notice.hidden = !l.length;
@@ -162,6 +207,7 @@ function build() {
   const note = (id, st) => {
     S.state[id] = { ...S.state[id], ...st };
     rows[id]?.();
+    chips();
   };
   /* The next run of a layer. An answer that comes after a newer run began is thrown away. */
   const nextRun = (id, k) => {
@@ -204,7 +250,10 @@ function build() {
     if (!LAYERS[id]) return;
     on ? S.on.add(id) : S.on.delete(id);
     if (!quiet) saveOn();
+    if (on) shownHere.add(id);
+    if (on && !quiet) put('hidden.' + S.module, (away = null));
     rows[id]?.();
+    chips();
     await ready;
     if (S.on.has(id) !== on) return; // switched back in the meantime
     if (!on) {
@@ -218,6 +267,7 @@ function build() {
       const { run, viewRun } = S.state[id] || {};
       S.state[id] = { run, viewRun };
       rows[id]?.();
+      if (S.from?.layer === id) select(null); // what was chosen from it is gone too
     } else {
       if (LAYERS[id].load) await refresh(id);
       if (LAYERS[id].view && S.on.has(id)) await inView(id);
@@ -299,6 +349,48 @@ function build() {
     }
   });
 
+  /* ---- what is shown, as buttons on the map ---- */
+  const shownHere = new Set(), // everything that was on since this section was opened, so that it can be brought back
+    line = strip({
+      turn: (id, on) => (id === 'choro' ? chooseMeasure(on ? lastMeasure : '') : turn(id, on)),
+      all: () => (away ? bringBack() : hideAll()),
+    });
+  el.append(line.el);
+  let away = null, // what "Hide all" took away
+    lastMeasure;
+  function chips() {
+    const M = MEASURES.find(m => m.id === (S.measure || lastMeasure)),
+      l = Object.keys(LAYERS)
+        .filter(id => shownHere.has(id))
+        .map(id => {
+          const s = S.state[id] || {},
+            d = shown(id);
+          return {
+            id,
+            name: LAYERS[id].name,
+            color: LAYERS[id].color,
+            on: S.on.has(id),
+            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? (d.total ?? d.n) : '',
+          };
+        });
+    if (M) l.push({ id: 'choro', name: M.name, color: RAMP[4], on: !!S.measure });
+    line.update(l, !!away);
+    if (offBtn) offBtn.textContent = away ? 'Show again' : 'Turn all off';
+  }
+  function hideAll() {
+    away = { on: [...S.on], measure: S.measure || '' };
+    [...S.on].forEach(i => turn(i, false));
+    chooseMeasure('');
+    put('hidden.' + S.module, away);
+    chips();
+  }
+  function bringBack() {
+    const { on, measure } = away;
+    put('hidden.' + S.module, (away = null));
+    on.filter(i => LAYERS[i]).forEach(i => turn(i, true));
+    chooseMeasure(measure);
+  }
+
   /* ---- viewing cones for cameras that record a direction ---- */
   function cones() {
     const f = [];
@@ -318,7 +410,7 @@ function build() {
         }
       }
     }
-    D.single('cones', f, { type: 'fill', paint: { 'fill-color': '#ffd873', 'fill-opacity': 0.3 } }, 'n-road');
+    D.single('cones', f, { type: 'fill', paint: { 'fill-color': '#ffd873', 'fill-opacity': 0.3 } }, 'slot-top');
   }
 
   /* ---- country colours ---- */
@@ -328,6 +420,8 @@ function build() {
   async function paintCountries(id) {
     const run = ++paint;
     S.measure = id || null;
+    if (id) lastMeasure = id;
+    chips();
     if (pick) pick.value = id || '';
     legend.hidden = !id;
     S.choro = null;
@@ -427,10 +521,39 @@ function build() {
     vis('shade', L.shade);
     vis('b3d', L.b3d);
     for (const i of ['n-road', 'n-place', 'n-country']) vis(i, L.names);
-    map.setTerrain(L.terrain ? { source: 'dem', exaggeration: 1.3 } : null);
+    hills();
     night();
     put('looks', L);
   }
+  /* Mountains cost time to draw and cannot be seen from far away, so they are there only from close up. */
+  let high = false,
+    slow = 0,
+    drawn = 0,
+    going = false;
+  function hills() {
+    const want = S.looks.hills && map.getZoom() > (high ? 8 : 8.5);
+    if (want === high) return;
+    high = want;
+    slow = 0;
+    map.setTerrain(want ? { source: 'dem', exaggeration: 1.25 } : null);
+  }
+  // Old phones, and computers without a graphics card, may manage only a few pictures a second with them
+  map.on('render', () => {
+    const now = performance.now(),
+      took = now - drawn,
+      before = going;
+    drawn = now;
+    going = map.isMoving();
+    if (!high || !going || !before || pref('hills.keep')) return; // at rest nothing is drawn, so only moving counts
+    // more than two seconds of slow drawing, spread over at least six pictures
+    slow = took > 120 ? slow + Math.min(400, took) : Math.max(0, slow - 200);
+    if (slow < 2200) return;
+    S.looks.hills = false;
+    looks();
+    layerPanel();
+    toast('Mountains are off now, because this device draws them too slowly. They are under Layers, Map look.');
+  });
+  map.on('zoom', hills);
   function night() {
     if (!S.looks.daynight) return D.drop('night-sky');
     const s = sun(Date.now(), 0, 0),
@@ -450,8 +573,7 @@ function build() {
   }
 
   /* ---- left: layers ---- */
-  const rows = {};
-  let pick;
+  let pick, offBtn;
   const saveOn = () => put('on.' + S.module, [...S.on]);
   const side = h('div', { class: 'side l' }),
     right = h('div', { class: 'side r' }),
@@ -583,6 +705,7 @@ function build() {
                 checked: S.looks[id],
                 onchange: () => {
                   S.looks[id] = i.checked;
+                  if (id === 'hills') put('hills.keep', i.checked);
                   looks();
                 },
               });
@@ -601,15 +724,9 @@ function build() {
         {
           id: 'layers',
           cls: 'fill',
-          actions: btn(
-            'Turn all off',
-            () => {
-              [...S.on].forEach(i => turn(i, false));
-              chooseMeasure('');
-            },
-            'sm ghost',
-            { title: 'Turn off every layer and the country colours' },
-          ),
+          actions: (offBtn = btn(away ? 'Show again' : 'Turn all off', () => (away ? bringBack() : hideAll()), 'sm ghost', {
+            title: 'Every layer and the country colours',
+          })),
         },
       ),
     );
@@ -623,7 +740,10 @@ function build() {
       choose({ id, d, i });
       map.easeTo({ center: at });
     });
-  const selP = panel('Selected', selB, { id: 'sel', actions: btn('Clear', () => select(null), 'sm ghost') }),
+  const selP = panel('Selected', selB, {
+      actions: btn('Deselect', () => select(null), 'sm ghost', { title: 'Let go of it. Escape does the same.' }),
+      hide: false,
+    }),
     feedP = panel('Happening now', feedB, { id: 'feed', cls: 'grow2' }),
     areaP = panel('In this area', area.el, { id: 'area' });
   right.append(selP, feedP, areaP);
@@ -660,14 +780,13 @@ function build() {
     stopPicture = parts = null;
     S.from = from;
     ready.then(() => S.sel === d && trail(typeof d?.track === 'function' ? d.track() : d?.track));
+    selP.hidden = !d;
+    el.classList.toggle('chosen', !!d);
     if (!d) {
-      set(
-        selB,
-        h('p', { class: 'note' }, 'Click anything on the map to see what it is. Click an empty spot for the place itself.'),
-      );
+      set(selB);
+      if (el.dataset.sheet === 'item') sheet('');
       return;
     }
-    selP.show();
     const title = h('h3', { class: 'seltitle' }),
       sub = h('p', { class: 'note' }),
       list = h('div'),
@@ -711,7 +830,7 @@ function build() {
       h(
         'div',
         { class: 'row', style: { marginTop: '9px' } },
-        at && btn('Go closer', () => map.flyTo({ center: S.at, zoom: Math.max(map.getZoom() + 2, d.zoomTo || 14) }), 'sm'),
+        at && btn('Go closer', () => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15))), 'sm'),
         d.board && btn('Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
         btn('Look into this', () => investigate(S.sel, S.at), 'sm', { title: 'Add it to the investigation chart' }),
         at && btn('Copy position', () => copy(S.at[1].toFixed(6) + ', ' + S.at[0].toFixed(6)), 'sm'),
@@ -724,7 +843,7 @@ function build() {
         ),
       spot?.length > 1 && others(spot, from),
     );
-    if (compact()) sheet('details');
+    if (compact() && el.dataset.sheet !== 'details') sheet('item');
   }
   /* Things on top of each other can only be clicked one at a time, so the rest are listed. */
   function others(spot, from) {
@@ -888,11 +1007,17 @@ function build() {
     const z = await src.getClusterExpansionZoom(c);
     map.easeTo({ center: f.geometry.coordinates, zoom: Math.max(z, map.getZoom() + 1.5) });
   }
-  function press(pt, at, pad) {
+  /* keys: pressed with the keyboard, which has Escape to let go and always asks about the middle */
+  function press(pt, at, pad, keys) {
     if (tool.on) return tool.click(at);
     const found = under(pt, pad),
-      f = found[0];
-    if (!f) return place(at.wrap().lng, at.lat);
+      f = found[0],
+      back = map.project(at);
+    if (!f) {
+      // beside the globe, or a second press while something is chosen: that lets go of it
+      if (!keys && (S.sel || Math.hypot(back.x - pt.x, back.y - pt.y) > 3)) return select(null);
+      return place(at.wrap().lng, at.lat);
+    }
     if (f.properties.cluster) return openCluster(f);
     const spot = found
         .filter(x => !x.properties.cluster)
@@ -901,6 +1026,7 @@ function build() {
         .filter(o => o.d),
       o = spot[0];
     if (!o) return;
+    if (!keys && S.from?.layer === o.id && S.from.i === o.i) return select(null);
     choose(o, o.d.type === 'points' ? undefined : [at.lng, at.lat], spot);
     say(`Selected: ${S.sel.title}. ${S.sel.sub || ''}${spot.length > 1 ? `. ${spot.length - 1} more at this spot.` : ''}`);
   }
@@ -924,13 +1050,17 @@ function build() {
     const c = map.getCenter();
     if (e.key === 'Enter') {
       e.preventDefault();
-      press(map.project(c), c, 18);
+      press(map.project(c), c, 18, true);
     } else if (e.key.toLowerCase() === 'n') {
       e.preventDefault();
       areaP.show();
       if (compact()) sheet('details');
       area.list();
     }
+  });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !S.sel || !el.isConnected || document.querySelector('dialog[open]')) return;
+    if (el.contains(e.target) || e.target === document.body) select(null);
   });
   let last;
   map.on('mousemove', e => {
@@ -984,7 +1114,7 @@ function build() {
           there = countryAt(c.lat, c.lng)?.n || 'open water';
         say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.count(), 'item')} in view.`);
       }
-    }, 600),
+    }, 300),
   );
   // Lines are counted from the finished picture
   map.on('idle', () => {
@@ -1030,7 +1160,7 @@ function build() {
                           class: 'item',
                           onclick: () => {
                             select({ ...x, facts: [['When', when(x.at)], ...(x.facts || [])] }, [x.lon, x.lat]);
-                            map.flyTo({ center: [x.lon, x.lat], zoom: Math.max(map.getZoom(), 4.5) });
+                            fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
                           },
                         },
                         line(x),
@@ -1082,7 +1212,7 @@ function build() {
         go: (at, zoom) => {
           full(false);
           sheet('');
-          map.flyTo({ center: at, zoom: Math.max(map.getZoom(), zoom || 0) });
+          fly(at, Math.max(map.getZoom(), zoom || 0));
         },
         sheet,
         full,
@@ -1148,6 +1278,10 @@ function build() {
     S.module = id;
     for (const i of old) if (!want.has(i)) turn(i, false, true);
     S.on = want;
+    shownHere.clear();
+    away = pref('hidden.' + id, null);
+    for (const i of [...want, ...(away?.on || [])]) if (LAYERS[i]) shownHere.add(i);
+    lastMeasure = away?.measure || '';
     S.measure = pref('measure.' + id, M.measure || '') || null;
     boardEl.classList.remove('full');
     if (tool.on) tool.toggle(false);
@@ -1168,8 +1302,26 @@ function build() {
     ]);
     for (const i of fresh.filter(i => LAYERS[i].heavy)) if (!signal.aborted && S.on.has(i)) await turn(i, true, true);
   };
-  S.toggleSides = () => el.classList.toggle('sidehid');
-  S.reset = () => map.flyTo(start());
+  /** A short flight. What will be on screen at the end is fetched at the start. */
+  function fly(at, zoom = map.getZoom()) {
+    if (tilt === 'hand') tilt = 'auto';
+    soon.go(at, zoom);
+    const from = map.getCenter(),
+      far = Math.hypot(((at[0] - from.lng + 540) % 360) - 180, at[1] - from.lat);
+    map.flyTo({ center: at, zoom, duration: Math.min(2400, 700 + 90 * Math.abs(zoom - map.getZoom()) + 8 * far) });
+  }
+  S.toggleSides = () => {
+    const off = el.classList.toggle('sidehid');
+    put('sidehid', off);
+    return off;
+  };
+  S.sidesOff = pref('sidehid', false);
+  el.classList.toggle('sidehid', S.sidesOff);
+  S.reset = () => {
+    least = 0;
+    if (tilt === 'hand') tilt = 'auto';
+    map.flyTo({ ...start(), duration: 1500 });
+  };
   S.go = p => {
     select({ title: p.name, sub: p.sub, facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean), placeName: p.name }, [
       p.lon,
@@ -1183,7 +1335,7 @@ function build() {
         ],
         { padding: 60 },
       );
-    else map.flyTo({ center: [p.lon, p.lat], zoom: p.zoom || 11, pitch: p.zoom >= 14 ? 55 : 0 });
+    else fly([p.lon, p.lat], p.zoom || 11);
   };
   /** Loads a layer again, turning it on when it is off. For boards that change what a layer holds. */
   S.redraw = id => (S.on.has(id) ? refresh(id).then(area.draw) : turn(id, true));

@@ -340,6 +340,8 @@ export const jobs = {
   sky: {
     group: 'static',
     every: 365 * DAY,
+    min: 1000,
+    v: 2,
     source: 'd3-celestial (HYG / Hipparcos)',
     url: 'https://github.com/ofrohn/d3-celestial',
     async run() {
@@ -349,20 +351,55 @@ export const jobs = {
           get(base + f),
         ),
       );
+      // Some names are used for two or more stars. The one that the name officially belongs to keeps it alone, by Hipparcos number.
+      const holders = new Set(
+          '4422 5542 7607 13288 14135 17448 20535 29655 41704 45941 72622 97165 97278 98066 109268 113963'.split(' '),
+        ),
+        // the source leaves the constellation of these out
+        missing = { 48615: 'Hya', 58952: 'Cam', 78727: 'Sco', 86782: 'Dra' },
+        // and translates these oddly
+        english = {
+          UMa: 'Great Bear',
+          UMi: 'Little Bear',
+          Pup: 'Stern',
+          Pyx: "Mariner's Compass",
+          Cir: 'Drawing Compasses',
+          Nor: "Carpenter's Square",
+          Men: 'Table Mountain',
+          Oph: 'Serpent Bearer',
+          Cae: "Engraver's Chisel",
+          Hya: 'Water Snake',
+          Hyi: 'Little Water Snake',
+          Hor: 'Pendulum Clock',
+          Pic: "Painter's Easel",
+          Ret: 'Eyepiece Grid',
+          Cru: 'Southern Cross',
+          Equ: 'Little Horse',
+          Lib: 'Scales',
+        },
+        shown = s.features.map(f => n[f.id]?.name).filter(Boolean),
+        twice = new Set(shown.filter((x, i) => shown.indexOf(x) !== i));
       return {
         stars: s.features.map(f => {
-          const k = n[f.id] || {};
-          const o = [r(f.geometry.coordinates[0], 2), r(f.geometry.coordinates[1], 2), f.properties.mag, r(f.properties.bv, 1)];
-          if (k.name) o.push(k.name, k.c);
+          const k = n[f.id] || {},
+            o = [r(f.geometry.coordinates[0], 2), r(f.geometry.coordinates[1], 2), f.properties.mag, r(f.properties.bv, 1)];
+          if (k.name) {
+            const con = k.c || missing[f.id] || '',
+              letter = (k.desig || '').replace('undefined', 'υ'),
+              also = letter && con && !letter.startsWith('HD') ? `${letter} ${con}` : k.hd || '';
+            // name, constellation, Hipparcos number, other name
+            o.push(twice.has(k.name) && !holders.has(String(f.id)) ? `${k.name} (${also})` : k.name, con, +f.id, also);
+          }
           return o;
         }),
         lines: l.features.map(f => ({ id: f.id, g: f.geometry.coordinates.map(a => a.map(p => [r(p[0], 1), r(p[1], 1)])) })),
         names: c.features.map(f => [
           f.id,
-          f.properties.en || f.properties.name,
+          english[f.id] || f.properties.en || f.properties.name,
           r(f.geometry.coordinates[0], 1),
           r(f.geometry.coordinates[1], 1),
           +f.properties.rank,
+          f.properties.name,
         ]),
         messier: m.features.map(f => [
           f.id,
@@ -690,11 +727,19 @@ export const jobs = {
   sats: {
     group: 'daily',
     every: 6 * HOUR,
+    min: 100,
+    keep: 0.6,
     source: 'CelesTrak',
     url: 'https://celestrak.org/',
-    async run() {
-      const out = [],
-        seen = new Set();
+    async run({ prev, extra }) {
+      const { fromTle } = await import('./orbits.mjs'),
+        age = o => Date.now() - Date.parse(o.EPOCH + 'Z'),
+        out = new Map(),
+        newer = (id, o) => {
+          const had = out.get(id);
+          if (had && age(o) < age(had)) out.set(id, { ...o, kind: had.kind });
+        },
+        late = [];
       for (const [g, kind] of [
         ['stations', 'Space station or visitor'],
         ['science', 'Science satellite'],
@@ -706,16 +751,33 @@ export const jobs = {
           .catch(() => get(`https://raw.githubusercontent.com/satvisorcom/satvisor-data/master/celestrak/json/${g}.json`))
           .catch(e => {
             console.warn('   sats', g, e.message);
-            return [];
+            late.push(kind);
+            return (prev?.data || []).filter(o => o.kind === kind);
           });
         for (const o of l)
-          if (!seen.has(o.NORAD_CAT_ID)) {
-            seen.add(o.NORAD_CAT_ID);
-            out.push({ ...o, kind });
-          }
+          if (out.has(o.NORAD_CAT_ID)) newer(o.NORAD_CAT_ID, o);
+          else out.set(o.NORAD_CAT_ID, { ...o, kind });
       }
-      if (out.length < 30) throw new Error('too few satellites');
-      return out;
+      // The copy on GitHub can be months old for some groups, so the newest orbit from any place wins
+      for (const o of prev?.data || []) newer(o.NORAD_CAT_ID, o);
+      if ([...out.values()].some(o => age(o) > 3 * DAY)) {
+        const more = await get('https://db.satnogs.org/api/tle/?format=json').catch(e => {
+          console.warn('   sats satnogs', e.message);
+          return [];
+        });
+        for (const x of more) if (x.tle1 && x.tle2) newer(+x.norad_cat_id, fromTle(x.tle0, x.tle1, x.tle2));
+      }
+      // Low satellites drift hundreds of kilometres from a position worked out with an orbit this old
+      const good = [...out.values()].filter(o => age(o) < 10 * DAY),
+        gone = out.size - good.length;
+      if (late.length) extra.late = late;
+      if (good.length) extra.asOf = good.map(o => o.EPOCH.slice(0, 10)).sort()[good.length >> 1];
+      extra.note =
+        'Positions are worked out from the newest published orbit of each satellite.' +
+        (gone
+          ? ` ${gone} ${gone === 1 ? 'satellite is' : 'satellites are'} left out, because the newest orbit is more than 10 days old.`
+          : '');
+      return good;
     },
   },
   volcanoes: {
@@ -956,86 +1018,216 @@ export const jobs = {
   /* -- space -- */
   craft: {
     group: 'daily',
-    every: 3 * DAY,
+    every: 7 * DAY,
+    min: 5,
+    limit: 15 * 60e3,
+    v: 2,
     source: 'NASA/JPL Horizons',
     url: 'https://ssd.jpl.nasa.gov/horizons/',
-    async run() {
-      const now = Date.now(),
-        iso = t => new Date(t).toISOString().slice(0, 10),
-        Y = 365.25 * DAY;
+    // Each craft: where it was and how fast it went on a few chosen days (js/astro/ephem.js, follow() fills in the rest).
+    // then: the body it stays with after its last point. free: it drifts on, so its path can be carried on as an estimate.
+    async run({ prev, extra }) {
+      const { horizons, thin, pack, settle, host } = await import('./orbits.mjs'),
+        at = Date.parse,
+        end = Date.now() + 30 * 365.25 * DAY;
       const list = [
-        ['-31', 'Voyager 1', '1977-09-07', 'NASA', 'Leaving the solar system. The most distant object people have made.'],
-        ['-32', 'Voyager 2', '1977-08-22', 'NASA', 'The only craft to have visited Uranus and Neptune.'],
-        ['-98', 'New Horizons', '2006-01-20', 'NASA', 'Flew past Pluto in 2015.'],
-        ['-96', 'Parker Solar Probe', '2018-08-13', 'NASA', 'Flies through the outer atmosphere of the Sun.'],
-        ['-144', 'Solar Orbiter', '2020-02-11', 'ESA / NASA', 'Images the poles of the Sun.'],
-        ['-28', 'JUICE', '2023-04-15', 'ESA', 'On its way to the icy moons of Jupiter.'],
-        ['-159', 'Europa Clipper', '2024-10-15', 'NASA', 'Will study Europa, a moon of Jupiter.'],
-        ['-61', 'Juno', '2011-08-06', 'NASA', 'In orbit around Jupiter.'],
-        ['-49', 'Lucy', '2021-10-17', 'NASA', 'Visiting the Trojan asteroids of Jupiter.'],
-        ['-255', 'Psyche', '2023-10-14', 'NASA', 'On its way to a metal-rich asteroid.'],
-        ['-121', 'BepiColombo', '2018-10-21', 'ESA / JAXA', 'Mission to Mercury.'],
-        ['-91', 'Hera', '2024-10-08', 'ESA', 'On its way to the asteroid Didymos.'],
-        ['-64', 'OSIRIS-APEX', '2016-09-10', 'NASA', 'Returned a sample of Bennu, now going to Apophis.'],
-        ['-170', 'James Webb Space Telescope', '2021-12-26', 'NASA / ESA / CSA', 'Observing from near the Sun-Earth L2 point.'],
-        ['-234', 'STEREO-A', '2006-10-27', 'NASA', 'Watches the Sun from ahead of Earth.'],
+        [
+          '-31',
+          'Voyager 1',
+          '1977-09-05',
+          'NASA',
+          'The most distant object people have made. It left the bubble of solar wind around the Sun in 2012.',
+          { slow: '1981-07-01' },
+        ],
+        [
+          '-32',
+          'Voyager 2',
+          '1977-08-20',
+          'NASA',
+          'The only craft to have visited Uranus (1986) and Neptune (1989).',
+          { slow: '1990-01-01' },
+        ],
+        [
+          '-98',
+          'New Horizons',
+          '2006-01-19',
+          'NASA',
+          'Flew past Pluto in 2015 and the small icy body Arrokoth in 2019.',
+          { slow: '2019-03-01' },
+        ],
+        [
+          '-96',
+          'Parker Solar Probe',
+          '2018-08-12',
+          'NASA',
+          'Dips into the outer atmosphere of the Sun, about 6 million km above its surface.',
+        ],
+        ['-144', 'Solar Orbiter', '2020-02-10', 'ESA / NASA', 'Photographs the Sun, and its poles from a tilted orbit.'],
+        ['-28', 'JUICE', '2023-04-14', 'ESA', 'Planned to arrive at Jupiter in July 2031 to study its icy moons.'],
+        ['-159', 'Europa Clipper', '2024-10-14', 'NASA', 'Planned to arrive at Jupiter in April 2030 to study its moon Europa.'],
+        ['-61', 'Juno', '2011-08-05', 'NASA', 'Entered orbit around Jupiter in July 2016.'],
+        ['-49', 'Lucy', '2021-10-16', 'NASA', "Planned to visit asteroids that share Jupiter's orbit between 2027 and 2033."],
+        [
+          '-255',
+          'Psyche',
+          '2023-10-13',
+          'NASA',
+          'Planned to reach the metal-rich asteroid Psyche in August 2029.',
+          { goal: '16' },
+        ],
+        ['-121', 'BepiColombo', '2018-10-20', 'ESA / JAXA', 'Carries two orbiters for Mercury. Planned arrival: November 2026.'],
+        [
+          '-91',
+          'Hera',
+          '2024-10-07',
+          'ESA',
+          'Sent to the asteroid Didymos, whose moon was hit on purpose in 2022. Planned arrival: late 2026.',
+          { goal: '65803' },
+        ],
+        [
+          '-64',
+          'OSIRIS-APEX',
+          '2016-09-08',
+          'NASA',
+          'Brought back a sample of the asteroid Bennu in 2023. Planned to reach Apophis in 2029.',
+          { goal: '99942' },
+        ],
+        [
+          '-170',
+          'James Webb Space Telescope',
+          '2021-12-25',
+          'NASA / ESA / CSA',
+          'Observes from about 1.5 million km beyond the Earth, on the side away from the Sun.',
+        ],
+        ['-234', 'STEREO-A', '2006-10-26', 'NASA', "Watches the Sun from an orbit a little inside the Earth's.", { free: true }],
       ];
-      const out = [];
-      for (const [id, name, launch, who, note] of list) {
+      const out = [],
+        late = [];
+      for (const [id, n, launch, who, note, more = {}] of list) {
         try {
-          const t0 = Math.max(Date.parse(launch), now - 12 * Y),
-            far = ['-31', '-32', '-98'].includes(id);
-          let stop = now + 3 * Y,
-            txt = '';
-          for (let i = 0; i < 3; i++) {
-            const u = `https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND='${id}'&OBJ_DATA='NO'&MAKE_EPHEM='YES'&EPHEM_TYPE='VECTORS'&VEC_TABLE='1'&CSV_FORMAT='YES'&OUT_UNITS='AU-D'&CENTER='500@10'&REF_PLANE='ECLIPTIC'&START_TIME='${iso(t0 + DAY)}'&STOP_TIME='${iso(stop)}'&STEP_SIZE='${far ? 60 : 6}d'`;
-            txt = (await get(u)).result || (await get(u)).error || '';
-            const m = txt.match(/after A\.D\. (\d{4})-(\w{3})-(\d\d)/);
-            if (txt.includes('$$SOE') || !m) break;
-            stop = Date.parse(`${m[3]} ${m[2]} ${m[1]} UTC`) - 2 * DAY;
+          const from = at(launch) + DAY,
+            turn = more.slow && at(more.slow),
+            all = await horizons(
+              get,
+              id,
+              turn
+                ? [
+                    [from, turn, '1d'],
+                    [turn, end, '30d'],
+                  ]
+                : [[from, end, '1d']],
+            ),
+            { rows, then } = settle(all),
+            c = { id, n, launch, who, note, p: pack(thin(rows, 2e-5)) };
+          if (more.slow || more.free) c.free = true;
+          else {
+            const last = rows.at(-1);
+            c.then = then || host(last);
+            if (!c.then && more.goal) {
+              const t = (last[0] + 10957.5) * DAY,
+                [, b] = await horizons(get, more.goal + ';', [[t - DAY, t, '1d']]);
+              if (Math.hypot(b[1] - last[1], b[2] - last[2], b[3] - last[3]) < 0.02) c.then = more.goal;
+            }
+            if (!c.then) delete c.then;
           }
-          const body = txt.split('$$SOE')[1]?.split('$$EOE')[0];
-          if (!body) throw new Error(txt.slice(-160).replace(/\s+/g, ' '));
-          const p = body
-            .trim()
-            .split('\n')
-            .map(l => l.split(','))
-            .map(c => [r(+c[0] - 2451545, 1), r(c[2], 4), r(c[3], 4), r(c[4], 4)]);
-          out.push({ id, n: name, launch, who, note, p });
+          out.push(c);
         } catch (e) {
-          console.warn('   ', name, e.message);
+          console.warn('   ', n, e.message);
+          const old = prev?.data?.find?.(x => x.id === id);
+          if (old && old.p[0]?.length > 5) {
+            out.push(old);
+            late.push(n);
+          }
         }
         await sleep(400);
       }
-      if (out.length < 5) throw new Error('too few craft');
+      if (late.length) extra.late = late;
+      extra.asOf = new Date().toISOString().slice(0, 10);
+      extra.note = 'Dates after today are the planned path.';
       return out;
     },
   },
   asteroids: {
     group: 'daily',
     every: DAY,
+    min: 100,
+    v: 2,
     source: 'NASA/JPL Small-Body Database',
     url: 'https://ssd.jpl.nasa.gov/',
-    async run() {
-      const f = 'full_name,e,a,i,om,w,ma,epoch,H,diameter,moid';
-      const [pha, main, cad] = await Promise.all([
-        get(`https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=${f}&sb-group=pha&sort=H&limit=250`),
-        get(`https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=${f}&sb-class=MBA&sort=H&limit=60`),
-        get('https://ssd-api.jpl.nasa.gov/cad.api?dist-max=0.05&date-min=now&date-max=%2B60&fullname=true'),
-      ]);
-      const extra = await settle(
-        ['99942', '101955', '162173', '65803', '16', '433'].map(s =>
+    async run({ prev, extra }) {
+      const { carrier, state, horizons, thin, pack } = await import('./orbits.mjs'),
+        api = 'https://ssd-api.jpl.nasa.gov/',
+        // blank values come first when JPL sorts, so bodies without a brightness are left out
+        q = (more, where = { AND: ['H|DF'] }) =>
           get(
-            `https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=${f}&sb-kind=a&sb-cdata=${encodeURIComponent(JSON.stringify({ AND: [`pdes|EQ|${s}`] }))}`,
+            `${api}sbdb_query.api?fields=full_name,e,a,i,om,w,ma,epoch,H,diameter,moid,class,pdes&full-prec=true${more}&sb-cdata=${encodeURIComponent(JSON.stringify(where))}`,
           ),
-        ),
-      );
-      const row = x => [x[0].trim(), ...x.slice(1, 9).map(Number), x[9] == null ? null : +x[9], x[10] == null ? null : +x[10]];
-      const seen = new Set(),
-        orbits = [...extra.flatMap(e => e.data || []), ...main.data, ...pha.data]
-          .map(row)
-          .filter(x => !seen.has(x[0]) && seen.add(x[0]));
-      return { orbits, near: cad.data.map(d => [d[d.length - 1].trim(), d[3], r(d[4], 5), r(d[7], 1), +d[10]]) };
+        // dwarf planets, bodies that craft have visited, famous asteroids and three comets
+        known =
+          '1 2 3 4 10 16 21 243 253 433 588 617 624 951 1036 1221 1566 1862 2060 2062 2867 3200 3548 4179 5535 10199 11351 15094 20000 21900 25143 28978 50000 52246 65803 90377 90482 99942 101955 136108 136199 136472 152830 162173 225088 1P 2P 67P'.split(
+            ' ',
+          );
+      const [pha, main, famous, soon, big] = await Promise.all([
+        q('&sb-group=pha&sort=H&limit=250'),
+        q('&sb-class=MBA&sort=H&limit=60'),
+        q('', { OR: known.map(k => 'pdes|EQ|' + k) }),
+        get(api + 'cad.api?dist-max=0.05&date-min=now&date-max=%2B60&fullname=true'),
+        // the larger ones that come closer than about 8 times the Moon in the next ten years
+        get(api + 'cad.api?dist-max=0.02&h-max=21&date-min=now&date-max=%2B3650&fullname=true'),
+      ]);
+      const near = [...soon.data, ...big.data]
+        .map(d => [d.at(-1).trim(), d[3], r(d[4], 5), r(d[7], 1), +d[10], r(+d[2] - 2451545, 3), d[0]])
+        .filter((x, i, l) => l.findIndex(y => y[6] === x[6] && y[5] === x[5]) === i)
+        .sort((a, b) => a[5] - b[5]);
+      // orbits for the visitors too, so that they can be found and drawn
+      const have = new Set([...pha.data, ...main.data, ...famous.data].map(x => x[12])),
+        want = [...new Set(near.map(x => x[6]))].filter(k => !have.has(k)),
+        visitors = want.length
+          ? await q('', { OR: want.map(k => `pdes|RE|^${k.replace(/ /g, '.')}$`) }).catch(e => {
+              console.warn('   asteroids visitors', e.message);
+              return { data: [] };
+            })
+          : { data: [] };
+      const Y = 365.25,
+        now = Date.now() / DAY - 10957.5,
+        old = new Map((prev?.data?.orbits || []).filter(o => Array.isArray(o[12])).map(o => [o[0], o])),
+        carry = carrier(now - 11 * Y, now + 11 * Y),
+        fine = new Set(known),
+        orbits = [],
+        seen = new Set();
+      for (const x of [...famous.data, ...main.data, ...pha.data, ...(visitors.data || [])]) {
+        const name = x[0].trim(),
+          el = x.slice(1, 8).map(Number);
+        if (seen.has(name) || el.some(v => !Number.isFinite(v)) || el[0] >= 1) continue;
+        seen.add(name);
+        const row = [
+            name,
+            r(el[0], 7),
+            r(el[1], 7),
+            ...el.slice(2, 6).map(v => r(v, 5)),
+            el[6],
+            x[8] && +x[8],
+            x[9] && +x[9],
+            x[10] && +x[10],
+            x[11],
+          ],
+          was = old.get(name);
+        // the same orbit as last time that still reaches far enough ahead needs no new work
+        if (was && [1, 2, 3, 4, 5, 6, 7].every(i => was[i] === row[i]) && was[12].at(-1)[0] > now + 10 * Y) row.push(was[12]);
+        else if (x[12] === '99942')
+          // the Earth will bend this one's path so sharply in 2029 that only JPL's own path will do
+          row.push(
+            pack(thin(await horizons(get, '99942;', [[Date.now() - 11 * Y * DAY, Date.now() + 11 * Y * DAY, '1d']]), 2e-4)),
+          );
+        else row.push(pack(thin(carry(el[6] - 2451545, state(el)), fine.has(x[12]) ? 3e-4 : 6e-4), 5));
+        orbits.push(row);
+        await new Promise(ok => setImmediate(ok)); // other jobs run at the same time and must not wait
+      }
+      const page = await get('https://ssd.jpl.nasa.gov/sats/discovery.html', { as: 'text' }).catch(() => ''),
+        moons = Object.fromEntries([...page.matchAll(/Satellites\s+of\s+(\w+):\s*(\d+)/g)].map(m => [m[1].toLowerCase(), +m[2]]));
+      extra.asOf = new Date().toISOString().slice(0, 10);
+      extra.note = 'Orbits follow the pull of the planets for eleven years either way.';
+      return { orbits, near, moons: Object.keys(moons).length > 4 ? { ...moons, asOf: extra.asOf } : prev?.data?.moons || null };
     },
   },
 

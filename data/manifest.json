@@ -24,13 +24,14 @@
   "ok": true
  },
  "sky": {
-  "updated": "2026-12-29T17:54:32.086Z",
+  "updated": "2026-12-30T01:36:18.607Z",
   "source": "d3-celestial (HYG / Hipparcos)",
   "url": "https://github.com/ofrohn/d3-celestial",
   "group": "static",
   "count": 5044,
-  "bytes": 149734,
-  "ok": true
+  "bytes": 158090,
+  "ok": true,
+  "v": 2
  },
  "airports": {
   "updated": "2026-12-29T17:54:32.644Z",
@@ -185,22 +186,24 @@
   "ok": true
  },
  "asteroids": {
-  "updated": "2026-12-29T17:54:45.713Z",
+  "updated": "2026-12-30T01:37:58.856Z",
   "source": "NASA/JPL Small-Body Database",
   "url": "https://ssd.jpl.nasa.gov/",
   "group": "daily",
-  "count": 315,
-  "bytes": 28968,
-  "ok": true
+  "count": 391,
+  "bytes": 375125,
+  "ok": true,
+  "v": 2
  },
  "craft": {
-  "updated": "2026-12-29T17:54:50.602Z",
+  "updated": "2026-12-30T01:39:56.385Z",
   "source": "NASA/JPL Horizons",
   "url": "https://ssd.jpl.nasa.gov/horizons/",
   "group": "daily",
   "count": 15,
-  "bytes": 211242,
-  "ok": true
+  "bytes": 130347,
+  "ok": true,
+  "v": 2
  },
  "chokepoints": {
   "updated": "2026-12-29T17:57:11.544Z",
@@ -221,12 +224,12 @@
   "ok": true
  },
  "sats": {
-  "updated": "2026-12-29T18:35:06.555Z",
+  "updated": "2026-12-30T01:36:20.237Z",
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
   "count": 318,
-  "bytes": 141692,
+  "bytes": 140872,
   "ok": true
  }
 }

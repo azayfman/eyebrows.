@@ -63,6 +63,39 @@ function player(d, fail) {
   return { el: v, stop };
 }
 
+const YT = 'https://www.youtube-nocookie.com',
+  gone = new Set(); // videos that YouTube said it no longer has
+/** Whether there is any use in offering the video of this camera. */
+export const watchable = d => !!(d.video || (d.yt && !gone.has(d.yt)));
+/** YouTube's player. It reports what it plays: tell(live) says whether that is live, fail() that the video is gone. */
+function tube(d, tell, fail) {
+  const f = h('iframe', {
+      src: `${YT}/embed/${d.yt}?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`,
+      title: d.title,
+      class: 'selvideo',
+      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+      allowfullscreen: true,
+      referrerpolicy: 'strict-origin-when-cross-origin', // YouTube refuses pages that do not say who they are
+      onload: () => f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YT),
+    }),
+    hear = e => {
+      if (e.source !== f.contentWindow || e.origin !== YT) return;
+      let m;
+      try {
+        m = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      const v = m?.info?.videoData;
+      if (m?.event === 'onError') {
+        gone.add(d.yt);
+        fail();
+      } else if (v?.author) tell(!!v.isLive); // the first message comes before the player knows
+    };
+  addEventListener('message', hear);
+  return { el: f, stop: () => removeEventListener('message', hear) };
+}
+
 /**
  * Picture, live video and the buttons between them. d: { title, img, liveImg, video, yt }.
  * el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
@@ -80,29 +113,24 @@ export function camera(d, { every = 20e3, words = true } = {}) {
   let playing = null,
     watching;
   const still = t => {
-    playing?.stop?.();
+    playing?.stop();
     playing = null;
     clearInterval(watching);
     set(
       stage,
       img || (word && h('div', { class: 'camimg noimg' }, 'This camera only sends video')),
-      word && btn('▶ ' + word, live, 'sm hot', { 'aria-label': `${word}: ${d.title}` }),
+      watchable(d) && btn('▶ ' + word, live, 'sm hot', { 'aria-label': `${word}: ${d.title}` }),
     );
     if (note) note.hidden = false;
     say(t || '');
   };
   function live() {
     if (d.yt)
-      playing = {
-        el: h('iframe', {
-          src: `https://www.youtube-nocookie.com/embed/${d.yt}?autoplay=1&mute=1&playsinline=1&rel=0`,
-          title: d.title,
-          class: 'selvideo',
-          allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
-          allowfullscreen: true,
-          referrerpolicy: 'strict-origin-when-cross-origin', // YouTube refuses pages that do not say who they are
-        }),
-      };
+      playing = tube(
+        d,
+        now => say(now ? 'Live, shown by YouTube.' : 'A recording, shown by YouTube.'),
+        () => still('This video is no longer there. The camera’s own page may have a newer one.'),
+      );
     else playing = player(d, () => still('The video is not coming. The camera may be switched off right now.'));
     set(
       stage,
@@ -110,9 +138,7 @@ export function camera(d, { every = 20e3, words = true } = {}) {
       btn('Stop the video', () => still(), 'sm', { 'aria-label': 'Stop the video: ' + d.title }),
     );
     if (note) note.hidden = true;
-    say(
-      d.yt ? 'Shown by YouTube. Some of these are recordings.' : clip(d) ? 'A short clip that is renewed every few minutes.' : '',
-    );
+    say(d.yt ? 'Shown by YouTube.' : clip(d) ? 'A short clip that is renewed every few minutes.' : '');
     // a video nobody can see any more must not go on loading
     watching = setInterval(() => {
       if (!(el.isConnected && (el.checkVisibility?.() ?? true))) still();

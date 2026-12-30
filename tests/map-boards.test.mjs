@@ -38,6 +38,7 @@ const cams = JSON.stringify({
       by: ['Parks'],
       rows: [
         ['Geyser', 44, -110, '', 0, 'abcdefghijk', 'https://park.test/geyser', 'Old Park'],
+        ['Ended', 45, -110, '', 0, 'gonegonegon', 'https://park.test/ended', 'New Park'],
         ['Only its page', 44, -110, '', 0, '', 'https://park.test/page', 'Old Park'],
       ],
     },
@@ -329,7 +330,16 @@ const jobs = [
             asked.push(u),
             u.includes('.png') ? { status: 200, contentType: 'image/png', body: PNG } : { status: 410, body: '' }
           ),
-          'youtube-nocookie': () => ({ status: 200, contentType: 'text/html', body: 'video' }),
+          // stands in for YouTube's player: once asked to listen it says what it plays
+          'youtube-nocookie': u => ({
+            status: 200,
+            contentType: 'text/html',
+            body: `<script>onmessage = e => e.source.postMessage(JSON.stringify(${JSON.stringify(
+              u.includes('gonegonegon')
+                ? { event: 'onError', info: 150 }
+                : { event: 'infoDelivery', info: { videoData: { author: 'Park', isLive: true } } },
+            )}), '*')</script>`,
+          }),
         },
         {},
         { viewport: { width: 1000, height: 700 } },
@@ -341,8 +351,8 @@ const jobs = [
     check(
       'cameras: from far out there is a mix, one of each owner in turn, those with video first',
       mixed.length === 12 &&
-        ['Bridge', 'Geyser'].includes(mixed[0]) &&
-        ['Bridge', 'Geyser'].includes(mixed[1]) &&
+        ['Bridge', 'Geyser', 'Ended'].includes(mixed[0]) &&
+        ['Bridge', 'Geyser', 'Ended'].includes(mixed[1]) &&
         /^Corner/.test(mixed[2]),
       mixed,
     );
@@ -354,7 +364,7 @@ const jobs = [
     await board.getByRole('button', { name: 'Show more' }).click();
     check(
       'cameras: Show more adds the rest and goes away',
-      (await names()).length === 16 && !(await board.getByRole('button', { name: 'Show more' }).count()),
+      (await names()).length === 17 && !(await board.getByRole('button', { name: 'Show more' }).count()),
     );
     await board.getByRole('button', { name: 'Watch live: Bridge' }).click();
     await until(p, () => /video is not coming/.test(document.querySelector('.wall').innerText), null, 40000);
@@ -375,6 +385,10 @@ const jobs = [
       frame.join() === 'true,strict-origin-when-cross-origin',
       frame,
     );
+    check(
+      'cameras: YouTube says that it is live',
+      await until(p, () => /Live, shown by YouTube/.test(document.querySelector('.wall').innerText)),
+    );
     await p.evaluate(() => S.map.jumpTo({ center: [-101, 40], zoom: 9 }));
     await until(p, () =>
       [...document.querySelectorAll('.board button')].some(b => /near the map/.test(b.innerText) && b.checkVisibility()),
@@ -382,6 +396,17 @@ const jobs = [
     check('cameras: moving the map does not stop a video that is playing', (await board.locator('.wall iframe').count()) === 1);
     await board.getByRole('button', { name: 'Stop the video: Geyser' }).click();
     check('cameras: Stop ends it', !(await board.locator('.wall iframe').count()));
+    await board.getByRole('searchbox').fill('new park');
+    await board.getByRole('button', { name: 'Watch the video: Ended' }).click();
+    check(
+      'cameras: a video that YouTube no longer has is said to be gone and not offered again',
+      (await until(p, () => /no longer there/.test(document.querySelector('.wall').innerText))) &&
+        !(await board.getByRole('button', { name: 'Watch the video: Ended' }).count()),
+      await board.innerText(),
+    );
+    await board.getByRole('searchbox').fill('park');
+    await until(p, () => /Geyser/.test(document.querySelector('.wall').innerText));
+    check('cameras: nor does it take up room later', (await names()).join() === 'Geyser', await names());
     await board.locator('.tile .item').first().click();
     check('cameras: the name shows it on the map', (await p.locator('.seltitle').innerText()) === 'Geyser');
     await p

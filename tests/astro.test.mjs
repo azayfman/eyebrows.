@@ -136,7 +136,7 @@ async function time() {
 
   // the end of the calendar
   await goTo(p, '3000-12-29T10:00');
-  await p.waitForTimeout(1600);
+  await p.waitForSelector('#toasts :text("1000 to 3000")', { timeout: 15000 }).catch(() => {});
   check(
     'time stops at the end of the calendar and says so',
     (await text(p, '.skytools .btn >> nth=1')) === 'Play' && /1000 to 3000/.test(await toasts(p)),

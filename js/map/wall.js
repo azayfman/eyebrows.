@@ -4,7 +4,7 @@ import { snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { km, sun } from '../core/geo.js';
 import { roadCam, viewCam } from './layers.js';
-import { camera } from './camera.js';
+import { camera, watchable } from './camera.js';
 
 const SHOW = [
     ['all', 'All cameras'],
@@ -77,7 +77,10 @@ export async function wall(ctx) {
     here.hidden = true;
     shown = 0;
     const some = all.filter(
-      x => (kind.value === 'all' || (kind.value === 'video' ? x.video : x.view)) && want.every(w => text(x).includes(w)),
+      x =>
+        (x.r[3] || !x.view || watchable({ yt: x.r[5] })) &&
+        (kind.value === 'all' || (kind.value === 'video' ? x.video : x.view)) &&
+        want.every(w => text(x).includes(w)),
     );
     mixed = map.getZoom() < FAR && !want.length;
     list = mixed ? mix(some) : some.map(x => ({ x, k: km(x.r[1], x.r[2], c.lat, c.lng) })).sort((a, b) => a.k - b.k);

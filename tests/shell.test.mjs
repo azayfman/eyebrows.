@@ -37,13 +37,21 @@ await Promise.all([
   /* addresses */
   (async () => {
     const c = await context(br);
+    // a slow machine may draw the map only after the message has gone again, so the page keeps what was said
+    await c.addInitScript(() => {
+      window.said = '';
+      new MutationObserver(() => {
+        const t = document.querySelector('#toasts')?.textContent;
+        if (t && !window.said.includes(t)) window.said += t;
+      }).observe(document, { childList: true, subtree: true });
+    });
     for (const h of ['#/map/constructor', '#/nothing', '#/map/xyz']) {
       const { p, errs } = await open(c, base, h);
       await p.waitForSelector('.mapview', { timeout: 20000 });
-      await p.waitForSelector('#toasts :text("no screen")', { timeout: 20000 }).catch(() => {});
+      await p.waitForFunction(() => window.said.includes('no screen'), null, { timeout: 20000 }).catch(() => {});
       check(
         `${h} shows the map and says so`,
-        (await p.title()) === 'World · Highbrow' && (await p.innerText('#toasts')).includes('no screen at that address'),
+        (await p.title()) === 'World · Highbrow' && (await p.evaluate(() => window.said)).includes('no screen at that address'),
       );
       check(`${h} without errors`, !errs.length, errs.join(' | '));
       await p.close();

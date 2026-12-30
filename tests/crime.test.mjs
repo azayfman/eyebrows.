@@ -1,5 +1,6 @@
 // The Crime section: looking for reports around a place, with made-up publishers. The real list of publishers is checked for its form.
 /* global S */ // the map, put on the page by start()
+import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { groupOf } from '../js/crime/groups.js';
@@ -122,6 +123,9 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
   });
   check('every publisher in the list is complete', !bad.length, bad);
   check('no publisher is there twice', new Set(SOURCES.map(s => s.id)).size === SOURCES.length);
+  const list = readFileSync(new URL('../docs/SOURCES.md', import.meta.url), 'utf8'),
+    unnamed = SOURCES.filter(s => !list.includes(`[${s.name}](${s.page})`)).map(s => s.id);
+  check('docs/SOURCES.md names every publisher with its page', !unnamed.length, unnamed);
   const at = (lat, lon) => SOURCES.filter(s => covers(s, { lat, lon }, 1)).map(s => s.id);
   check(
     'London and Chicago are covered, the open sea is not',
@@ -311,6 +315,11 @@ const jobs = [
       await t.head(),
     );
     const said = await board.innerText();
+    check(
+      'a neighbour with nothing to report is named in one line',
+      /they have nothing in this circle: county office\./.test(said) && !/0 reports/.test(said),
+      said,
+    );
     check('what is left out is said, and it does not show', /1 is left out here/.test(said) && !/overdose/i.test(said), said);
     check(
       'no dots is not called safe, and the page is no emergency service',

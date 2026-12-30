@@ -5,7 +5,7 @@ const { check, done } = checks('screens'),
   br = await browser({ maps: true });
 const ctx = await context(br);
 const routes = [
-  ...['world', 'surveillance', 'internet', 'earth', 'economy', 'environment', 'government', 'humanitarian'].map(x => [
+  ...['world', 'surveillance', 'crime', 'internet', 'earth', 'economy', 'environment', 'government', 'humanitarian'].map(x => [
     '#/map/' + x,
     'Layers',
   ]),

@@ -402,7 +402,7 @@ export function near(ctx, wish) {
           'p',
           { class: 'fine' },
           quick.length > 0 &&
-            `Calls of the last 24 hours, looked up at ${clock(top(quick, p => p.at || 0))} your time and again every ${top(quick, p => p.s.every || EVERY / 6e4)} minutes. `,
+            `${slow.length ? `${names(quick)}: calls` : 'Calls'} of the last 24 hours, looked up at ${clock(top(quick, p => p.at || 0))} your time and again every ${top(quick, p => p.s.every || EVERY / 6e4)} minutes. `,
           slow.map(p => `${p.s.name} publishes its calls ${p.s.late}. `),
         ),
       h(
@@ -443,6 +443,10 @@ export function near(ctx, wish) {
     await S.choose(r.s.kind === 'live' ? 'crimelive' : 'crime', r);
   }
   function drawFrom() {
+    // of a neighbouring town that had nothing to say, only the name is of interest
+    const nothing = p => p.at && !p.busy && !p.err && !p.rows.length && !p.lost && !p.kept,
+      heard = now.parts.some(p => p.rows.length) ? now.parts.filter(p => !nothing(p)) : now.parts,
+      others = now.parts.filter(p => !heard.includes(p));
     set(
       from,
       now.parts.length > 0 && [
@@ -450,7 +454,7 @@ export function near(ctx, wish) {
         h(
           'ul',
           { class: 'list' },
-          now.parts.map(p =>
+          heard.map(p =>
             h(
               'li',
               link(p.s.name, p.s.page),
@@ -472,6 +476,12 @@ export function near(ctx, wish) {
             ),
           ),
         ),
+        others.length > 0 &&
+          h(
+            'p',
+            { class: 's note' },
+            `Also asked, because their area is near, but they have nothing in this circle: ${names(others)}.`,
+          ),
       ],
       now.parts.length > 0 &&
         h(

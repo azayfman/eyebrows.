@@ -1,1 +1,19 @@
 /* Fusion Center, intel tabs, geoint, media and evidence. Shared rules and colours are in app.css. */
+
+/* Written answers */
+.rich {
+  white-space: normal;
+}
+.rich p {
+  margin: 6px 0;
+}
+.rich :is(ul, ol) {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+.rich li {
+  margin: 3px 0;
+}
+.bill {
+  margin-top: 8px;
+}

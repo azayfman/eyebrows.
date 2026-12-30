@@ -146,6 +146,7 @@ async function time() {
   await p.click('.skytools >> text="Now"');
   await goTo(p, '2026-12-30T10:00');
   await p.selectOption('.dates select', 'eclipses');
+  await p.locator('.dates .item').first().waitFor(); // the dates are worked out in steps, so that nothing stands still
   const ecl = await p.locator('.dates .item').allInnerTexts();
   check(
     'the next eclipses are listed for the place',

@@ -150,7 +150,7 @@ export function drawer(map) {
           ['number-format', total, {}],
         ],
         'text-font': ['Noto Sans Bold'],
-        'text-size': 11,
+        'text-size': 12,
         'text-allow-overlap': false,
       },
       paint: { 'text-color': '#fff' },

@@ -902,15 +902,16 @@ export async function astro() {
       }),
     );
   }
-  // events are worked out a year at a time and kept
-  const YEAR = 365.25 * DAY,
-    years = new Map(),
+  // events are worked out two months at a time, between pictures so that nothing stands still, and kept
+  const PART = 61 * DAY,
+    parts = new Map(),
+    /** The events after a moment, or the number of the first part that has to be worked out before they are known. */
     eventsFrom = (t, n, want) => {
       const out = [];
       // the rarest kind that can be chosen, eclipses, comes at least twice a year
-      for (let k = Math.floor(t / YEAR); k < t / YEAR + 30 && k * YEAR < RANGE[1]; k++) {
-        if (!years.has(k)) years.set(k, events(k * YEAR, (k + 1) * YEAR - 1));
-        out.push(...years.get(k).filter(e => e.t > t && (!want || e.kind === want)));
+      for (let k = Math.floor(t / PART); k < t / PART + 180 && k * PART < RANGE[1]; k++) {
+        if (!parts.has(k)) return k;
+        out.push(...parts.get(k).filter(e => e.t > t && (!want || e.kind === want)));
         if (out.length > n) break;
       }
       return out;
@@ -929,13 +930,26 @@ export async function astro() {
     return hidden + (upAt === 0 ? `Below the horizon in ${p}` : `The Moon is up in ${p}${upAt === 3 ? '' : ' for part of it'}`);
   }
   let eventKey = '',
-    eventsReady = false;
+    working = 0;
   function showEvents(force) {
-    if (!eventsReady) return;
+    const l = eventsFrom(S.t - 36e5, many, kind.value);
+    if (!Array.isArray(l)) {
+      if (force) {
+        eventKey = '';
+        // "Show more" keeps what is there
+        if (many === 12) set(eventB, h('li', spinner('Working out the dates…')));
+        set(moreB, many > 12 && spinner('Working out the dates…'));
+      }
+      working ||= setTimeout(() => {
+        working = 0;
+        parts.set(l, events(l * PART, (l + 1) * PART - 1));
+        showEvents();
+      });
+      return;
+    }
     // while time runs, a list that is being used must not move under the finger
-    const l = eventsFrom(S.t - 36e5, many, kind.value),
-      key = [l[0]?.t, l[0]?.title, many, kind.value, S.place.name].join();
-    if (key === eventKey || (!force && eventB.matches(':hover, :focus-within') && S.play && !S.live)) return;
+    const key = [l[0]?.t, l[0]?.title, many, kind.value, S.place.name].join();
+    if (key === eventKey || (eventKey && !force && eventB.matches(':hover, :focus-within') && S.play && !S.live)) return;
     eventKey = key;
     set(
       whereB,
@@ -1048,12 +1062,9 @@ export async function astro() {
   sync();
   detail();
   showNear();
-  // the first year of events takes a moment, so the picture comes first
+  // the dates take a moment, so the picture comes first
   set(eventB, h('li', spinner('Working out the dates…')));
-  setTimeout(() => {
-    eventsReady = true;
-    showEvents(true);
-  }, 60);
+  setTimeout(() => showEvents(true), 60);
   Object.keys(O.FILES).forEach(fetchFile);
   return { el, open: () => pic.redraw() };
 }

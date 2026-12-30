@@ -187,7 +187,7 @@ main:focus-visible {
   display: block;
 }
 .logo small {
-  font: 11px/1.2 var(--mono);
+  font: 12px/1.2 var(--mono);
   color: var(--faint);
   display: block;
   margin-top: 3px;
@@ -445,7 +445,7 @@ label.ck {
 }
 .tag {
   display: inline-block;
-  font: 500 11.5px/1.5 var(--mono);
+  font: 500 12px/1.45 var(--mono);
   padding: 0 6px;
   border-radius: 3px;
   background: var(--panel3);
@@ -960,7 +960,7 @@ dialog h3 {
   margin-top: 3px;
 }
 .grp summary .cnt {
-  font: 500 11.5px/1.4 var(--mono);
+  font: 500 12px/1.35 var(--mono);
   color: var(--hot2);
 }
 .lay {
@@ -1261,7 +1261,7 @@ body[data-area='cameras'] #top .goto {
   border-radius: 3px;
   padding: 1px 5px;
   margin-right: 7px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .maplibregl-ctrl-group {
   background: var(--panel) !important;
@@ -1288,6 +1288,7 @@ body[data-area='cameras'] #top .goto {
   background: #0b0f1ab3;
   border-color: var(--dim);
   color: var(--text);
+  font-size: 12px;
 }
 .maplibregl-ctrl-group .ctl-3d {
   font: 600 14px/1 var(--head);
@@ -1327,6 +1328,10 @@ body[data-area='cameras'] #top .goto {
 }
 .mobtabs {
   display: none;
+}
+
+.btn small {
+  font-size: 12px;
 }
 
 /* charts */
@@ -1569,7 +1574,7 @@ body[data-area='cameras'] #top .goto {
 }
 .look small {
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: 12px;
   text-align: right;
 }
 .look.done small {
@@ -2143,6 +2148,13 @@ body[data-area='cameras'] #top .goto {
 }
 /* fingers need more room than a mouse */
 @media (pointer: coarse) {
+  /* links within text: more to press above and below, without moving the lines apart */
+  .panel a:not(.btn, .item),
+  .board a:not(.btn, .item),
+  .legendbox a,
+  dialog a:not(.btn, .item) {
+    padding-block: 8px;
+  }
   .btn,
   .btn.sm,
   .tabs button,

@@ -31,7 +31,10 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
     x1 = Math.max(...xs) || 1;
   let y0 = Math.min(0, ...ys),
     y1 = Math.max(...ys);
-  if (Math.min(...ys) > y1 * 0.6 && y0 === 0) y0 = Math.min(...ys) * 0.96;
+  if (Math.min(...ys) > y1 * 0.6 && y0 === 0) {
+    y0 = Math.min(...ys) * 0.96;
+    if (y1 > 20) y0 = Math.floor(y0); // a whole number is easier to read
+  }
   if (y1 === y0) y1 = y0 + 1;
   const cut = y0 > 0; // the lines sit high above zero, so the axis starts further up and says so
   const X = v => L + ((v - x0) / (x1 - x0 || 1)) * (W - L - R),
@@ -65,7 +68,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
     { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label || series.map(q => q.name).join(', ') },
     ticks.map(t => [
       s('line', { x1: L, x2: W - R, y1: Y(t), y2: Y(t), stroke: 'var(--line)', 'stroke-width': 1 }),
-      s('text', { x: L - 6, y: Y(t) + 4, 'text-anchor': 'end', fill: 'var(--faint)', 'font-size': 11 }, fmt(t)),
+      s('text', { x: L - 6, y: Y(t) + 4, 'text-anchor': 'end', fill: 'var(--faint)', 'font-size': 12 }, fmt(t)),
     ]),
     [0, 0.5, 1].map(f =>
       s(
@@ -75,7 +78,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
           y: H - 5,
           'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle',
           fill: 'var(--faint)',
-          'font-size': 11,
+          'font-size': 12,
         },
         tf(x0 + (x1 - x0) * f),
       ),

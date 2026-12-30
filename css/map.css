@@ -206,8 +206,8 @@
     padding: 7px 0 5px;
   }
   .legendbox {
-    font-size: 11.5px;
-    max-height: 32vh;
+    font-size: 12px;
+    max-height: 38vh;
     overflow: auto;
   }
   .measurebox,

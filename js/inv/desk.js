@@ -47,7 +47,8 @@ export async function desk() {
     hold = h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }),
     t = tabs(TABS, 'graph', x => (location.hash = '#/investigate/' + x), { of: hold }),
     el = h('div', { class: 'work' }, h('div', { class: 'subbar' }, t, id), hold);
-  const badge = () =>
+  const badge = () => {
+    id.title = `${M.c.id}  ${M.c.name || 'Unnamed investigation'}`; // it is cut short when there is little room
     set(
       id,
       h('b', M.c.id),
@@ -56,6 +57,7 @@ export async function desk() {
       '. ',
       G.state.ok ? 'Saved on this device' : h('b', { class: 'bad' }, 'Not saved'),
     );
+  };
   for (const e of ['open', 'case']) bus.addEventListener(e, badge);
   bus.addEventListener('saved', badge);
   bus.addEventListener('unsaved', () => {

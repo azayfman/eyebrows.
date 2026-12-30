@@ -87,9 +87,6 @@ a.item {
 div.item {
   cursor: default;
 }
-.item .s .tag {
-  font-size: 11px;
-}
 .askbox {
   padding: 8px 12px 12px;
   border-top: 1px solid var(--line);

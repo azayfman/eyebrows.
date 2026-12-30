@@ -143,7 +143,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
 }
 
 /* Lookups of one sort do not start closer together than this many ms, and at most two of them run at once. */
-const GAP = { certs: 1200, breach: 1600, wallet: 700, sweep: 1500, ghub: 800, where: 1100, posts: 800 },
+const GAP = { certs: 1200, breach: 1600, wallet: 700, holder: 700, sweep: 1500, ghub: 800, where: 1100, posts: 800 },
   LEAST = 250,
   LANES = 6;
 const wait = (ms, signal) =>

@@ -246,7 +246,7 @@ export function guess(text) {
   if (/^CVE-\d{4}-\d{4,}$/i.test(s)) return 'cve';
   // before wallets: a fingerprint of 32 hex digits may start with 1 or 3, and wallets are never all hex digits
   if (HEX.test(s)) return 'hash';
-  if (/^0x(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(s)) return 'crypto';
+  if (/^0x(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(s) || /^[^\s/@]+\.eth$/i.test(s)) return 'crypto';
   if (/^(?:bc1[a-z0-9]{25,62}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33}|ltc1[a-z0-9]{25,62})$/.test(s))
     return 'crypto';
   if (/^(?:IMO[\s:]*\d{7}|MMSI[\s:]*\d{9})$/i.test(s)) return 'vessel';
@@ -288,7 +288,7 @@ export const valid = (kind, label) =>
     url: () => /^https?:\/\/[^\s/]+/i.test(label),
     username: () => /^[^\s/?#@]{1,60}$/.test(label),
     phone: () => label.replace(/\D/g, '').length > 4,
-    crypto: () => /^[A-Za-z0-9:]{20,120}$/.test(label),
+    crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
   })[kind]?.() ?? !!String(label).trim();
 /** What a text of this kind should look like, for messages. */
@@ -377,7 +377,7 @@ export function keyOf(kind, label) {
     case 'phone':
       return s.replace(/\D/g, '').replace(/^00/, '') || s;
     case 'crypto':
-      return /^(0x|bc1|ltc1)/i.test(s) ? s.toLowerCase() : s;
+      return /^(0x|bc1|ltc1)|\.eth$/i.test(s) ? s.toLowerCase() : s;
     case 'vessel':
       return s.replace(/^(imo|mmsi)[\s:]*/i, '$1 ').toLowerCase();
     case 'org':

@@ -604,6 +604,35 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ],
   );
 
+  const paid = (address, family, ...sums) => ({
+      address,
+      family,
+      blockchain: 'bitcoin',
+      createdAt: '2024-10-0' + (sums.length + 1),
+      transactions: sums.map((amountUSD, i) => ({ time: 1590164903 + i * 864e2, amountUSD })),
+    }),
+    wal = await run('wallets', [
+      [
+        'ransomwhe.re',
+        {
+          result: [
+            paid('1H2Spjde9d6YaoBfJ4LYmFWxDsgmxf92Ln', 'Netwalker', 10.4, 20),
+            paid('3FvLioiqF2TrQgZ9zRMdd7QUfc2hTjKZfL', 'Unlabeled'),
+            { ...paid('0x' + 'a'.repeat(40), 'Other', 5), blockchain: 'ethereum' },
+            paid('not an address', 'Other'),
+          ],
+        },
+      ],
+    ]);
+  same('ransom wallets: end of the address, family, sum, payments, last day', wal.data, {
+    families: ['', 'Netwalker'],
+    rows: [
+      ['QUfc2hTjKZfL', 0],
+      ['WxDsgmxf92Ln', 1, 30, 2, '2020-05-23'],
+    ],
+  });
+  check('ransom wallets: dated by the newest report', wal.extra.asOf === '2024-10-03', wal.extra);
+
   const bot = { ip_address: '192.0.2.1', port: 1, first_seen: '2026-01-02 10:00:00', last_online: '2026-03-04' },
     c2 = await run('c2', [['feodotracker', [bot]]]),
     none = await run('c2', [['feodotracker', []]], { prev: { data: Array(20).fill([]) } });

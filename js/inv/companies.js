@@ -39,6 +39,14 @@ function indexOfLists(data) {
   listIndex.set(data, o);
   return o;
 }
+/** Gives a test for whether an address of a wallet is on a list: 'US sanctions list (OFAC SDN), NAME', or ''. */
+export async function listedAddress() {
+  const { ids } = indexOfLists((await snap('sanctions')).data);
+  return a => {
+    const r = ids.get(tidyId(a))?.[0]?.[1];
+    return r ? `${r[1]}, on the ${LISTS[r[0]]?.[0] || r[0]}` : '';
+  };
+}
 export const validImo = n => /^\d{7}$/.test(n) && [...n.slice(0, 6)].reduce((s, d, i) => s + d * (7 - i), 0) % 10 === +n[6];
 /** Compares a name, or a number such as IMO or a wallet address, with the US and UN lists. */
 export async function watchlists(label, { kind = '', facts = {} } = {}) {

@@ -59,6 +59,16 @@ await file('contractors', {
     ['TINY CORP', 'U4', 'R', 50],
   ],
 });
+const [coldBTC, oldBTC, badBTC] = [
+  'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+  '1BoatSLRHtKNngkdXEeobR76b53LETtpyT',
+  '1H2Spjde9d6YaoBfJ4LYmFWxDsgmxf92Ln',
+];
+await ctx.route('**/data/wallets.json*', q => q.abort()); // comes later, see the wallets below
+await file('sanctions', [
+  ['US', 'EVIL EXCHANGE', 'entity', 'CYBER2', [], '77', ['XBT ' + oldBTC, 'ETH 0x' + 'E'.repeat(40)], ''],
+  ['US', 'ZENITH TRADING', 'entity', 'X', [], '78', [], ''],
+]);
 await file('c2', [['1.2.3.4', 443, 'offline', 'X', 'US', 'Emotet', '2026-01-01 00:00:00', '2026-03-07']]);
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea', { timeout: 20000 });
@@ -643,6 +653,104 @@ check(
   /newest 1 of 900/.test(r.note) && r.items[0].rel === 'in 1 shared movement',
   r,
 );
+
+/* ---- wallets: lists of crime, names, shared wallets ---- */
+{
+  const FLAG = 'Partners on a sanctions or ransomware list',
+    pay = (...to) => ({
+      vin: [{ prevout: { scriptpubkey_address: coldBTC } }],
+      vout: to.map(a => ({ scriptpubkey_address: a })),
+      status: { block_time: 1.7e9 },
+    }),
+    plain = i => '1Plain' + 'abcdefghijk'[i].repeat(28),
+    chain = {
+      '/txs': [...Array.from({ length: 11 }, (_, i) => pay(plain(i), plain(i))), pay(plain(0)), pay(oldBTC, badBTC)],
+      'mempool.space': { chain_stats: { funded_txo_sum: 2e8, spent_txo_sum: 1e8, tx_count: 13 } },
+    };
+  r = await run('wallet', 'crypto', coldBTC, chain);
+  check(
+    'a list that does not load is never "none"',
+    !r.facts[FLAG] && r.failed?.some(f => /Ransomwhere/.test(f.site)) && /EVIL EXCHANGE/.test(r.items[0].facts['On a list']),
+    r,
+  );
+  await file(
+    'wallets',
+    {
+      families: ['', 'Lockit'],
+      rows: [
+        [badBTC.slice(-12), 1, 609725, 2, '2020-05-22'],
+        ['QQQQQQQQQQQQ', 0],
+      ],
+    },
+    { asOf: '2024-10-29' },
+  );
+  r = await run('wallet', 'crypto', coldBTC, chain);
+  check(
+    'partners on a list come first and are named',
+    r.facts[FLAG] === '2 of 13' &&
+      r.items.length === 8 &&
+      /EVIL EXCHANGE, on the US sanctions list/.test(r.items[0].facts['On a list']) &&
+      /Took payments for Lockit ransomware/.test(r.items[1].facts['On a list']) &&
+      !r.items[2].facts['On a list'],
+    r,
+  );
+  r = await run('extorted', 'crypto', badBTC);
+  check(
+    'an address that took ransoms is told, with the sum',
+    r.facts.Ransomware === 'Lockit' &&
+      /2 payments, \$609,725/.test(r.facts['Ransoms taken']) &&
+      r.items[0]?.kind === 'malware' &&
+      !asked.length,
+    r,
+  );
+  r = await run('extorted', 'crypto', coldBTC);
+  check(
+    'one that is not on the list is not cleared',
+    !r.items.length && /2 Bitcoin addresses.*29 Oct 2024.*not clear/.test(r.note),
+    r.note,
+  );
+  r = await run('extorted', 'crypto', '0x' + 'a'.repeat(40));
+  check('other coins are not asked about there', r.skipped && /only Bitcoin/.test(r.note), r);
+
+  const shared = (label, total, ...more) => ({
+    'address-lookup': { found: true, label, wallet_id: 'w1' },
+    'wallet-addresses': {
+      addresses_count: total,
+      addresses: [coldBTC, ...more].map((address, i) => ({ address, incoming_txs: i })),
+    },
+  });
+  r = await run('holder', 'crypto', coldBTC, shared(undefined, 3, plain(1), plain(2)));
+  check(
+    'other addresses of the same wallet, the most used first, and never the address itself',
+    r.items.map(i => i.label).join() === [plain(2), plain(1)].join() &&
+      r.items[0].rel === 'same wallet as' &&
+      r.facts['Addresses in the wallet'] === '3',
+    r,
+  );
+  check('the service is not told who asks', asked.length === 2 && asked.every(u => /caller=browser/.test(u)), asked);
+  r = await run('holder', 'crypto', oldBTC, shared('Shop.example', 5000, plain(1)), {}, { fresh: true });
+  check(
+    'a wallet with a name gives the name, not the money of strangers',
+    labels(r) === 'Shop.example' && /2016/.test(r.note),
+    r,
+  );
+  r = await run('holder', 'crypto', badBTC, shared('CoinJoinMess', 9e6), {}, { fresh: true });
+  check('mixed money belongs to nobody known', !r.items.length && /CoinJoin/.test(r.note) && asked.length === 1, r);
+  r = await run('holder', 'crypto', 'Some-Name.eth', { ensideas: { address: '0x' + 'A'.repeat(40), name: 'some-name.eth' } });
+  check('a name gives its address', r.items[0]?.rel === 'points to' && r.items[0].c === 3 && /some-name\.eth/.test(asked[0]), [
+    r,
+    asked,
+  ]);
+  r = await run('holder', 'crypto', 'nobody-here.eth', { ensideas: { address: null, name: 'nobody-here.eth' } });
+  check('a name that nobody holds is told', !r.items.length && /points to no address/.test(r.note), r);
+  r = await run('holder', 'crypto', '0x' + 'A'.repeat(40), { ensideas: { address: '0x', name: 'some-name.eth' } });
+  check('a name chosen by the holder is only likely', r.items[0]?.c === 2 && /proves nothing/.test(r.note), r);
+  for (const id of ['wallet', 'lists'])
+    check(
+      `${id}: a name must first become an address`,
+      /address behind/.test((await run(id, 'crypto', 'some-name.eth')).note) && !asked.length,
+    );
+}
 await p.evaluate(async () => (await import('./js/core/store.js')).secret.set?.('shodan', 'TOPSECRET'));
 r = await run('state', 'country', 'Atlantis');
 check('an unknown country asks nobody', /not a country name/.test(r.note) && !asked.length, r);

@@ -29,6 +29,7 @@ const want = {
   email: ['A@Example.org', 'name[at]example[.]org'],
   account: ['@user@mastodon.social'],
   crypto: [
+    'vitalik.eth',
     '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2',
     'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
     '0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060',

@@ -18,6 +18,7 @@ import {
   REGISTER_NAMES,
 } from './companies.js';
 import { bare, words as norm, regBase, ownBase, ipOf, isHost, valid, countryOf, SAMPLE, kindName } from './kinds.js';
+import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
 export { validImo, watchlists } from './companies.js';
 export { SITES, posts, newsAbout } from './accounts.js';
@@ -844,6 +845,10 @@ def(
   'US and UN sanctions lists',
   'OFAC, UN',
   n => watchlists(n.label, n),
+  {
+    fits: n => !(n.kind === 'crypto' && isName(n)),
+    why: () => 'The lists hold addresses, not names. Look up the address behind the name first.',
+  },
 );
 def('icij', ['person', 'org'], 'Checks', 'Offshore Leaks database', 'ICIJ', (n, t) => icij(n.label, t));
 
@@ -1415,115 +1420,24 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
     note: makers.length > 6 ? `${makers.length} makers are affected, 6 added.` : '',
   };
 });
-const PARTNER = 'Being part of the same movement does not mean having the same owner.';
-const partners = m =>
-  [...m]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([a, c]) => ({ kind: 'crypto', label: a, rel: `in ${plural(c, 'shared movement')}`, c: 3 }));
-const count = (m, a) => a && m.set(a, (m.get(a) || 0) + 1);
-async function ethereum(a, t) {
-  const E = 'https://api.ethplorer.io/';
-  if (a.length === 66) {
-    const r = await t.or404(t.ask('Ethplorer', `${E}getTxInfo/${Q(a)}?apiKey=freekey`));
-    return r
-      ? {
-          facts: {
-            'What it is': 'A movement on Ethereum',
-            Date: when(r.timestamp * 1e3),
-            'Amount (ETH)': String(r.value),
-            Worked: r.success ? 'Yes' : 'No, it failed',
-          },
-          items: [
-            r.from && { kind: 'crypto', label: r.from, rel: 'sent by', c: 3 },
-            r.to && { kind: 'crypto', label: r.to, rel: 'sent to', c: 3 },
-          ].filter(Boolean),
-        }
-      : { note: 'Ethplorer knows no movement with this number.' };
-  }
-  const [r, l] = await Promise.all([
-      t.ask('Ethplorer', `${E}getAddressInfo/${Q(a)}?apiKey=freekey`),
-      t.soft('Ethplorer (movements)', t.ask('Ethplorer', `${E}getAddressTransactions/${Q(a)}?apiKey=freekey&limit=50`)),
-    ]),
-    m = new Map();
-  for (const x of l || []) count(m, x.from?.toLowerCase() === a.toLowerCase() ? x.to : x.from);
-  return {
-    facts: {
-      'Balance (ETH)': r.ETH?.balance?.toFixed(4),
-      Movements: num(r.countTxs),
-      'Last movement': l?.[0] && day(l[0].timestamp * 1e3),
-      Tokens: r.tokens?.length,
-      Contract: r.contractInfo ? 'Yes' : 'No',
-    },
-    items: partners(m),
-    note: l
-      ? `Partners come from the newest ${plural(l.length, 'movement')} of ETH; token movements are not read. ${m.size ? PARTNER : ''}`.trim()
-      : '',
-  };
-}
-async function tron(a, t) {
-  const T = 'https://api.trongrid.io/v1/accounts/' + Q(a),
-    [r, l] = await Promise.all([
-      t.ask('TronGrid', T),
-      t.soft('TronGrid (token movements)', t.ask('TronGrid', T + '/transactions/trc20?limit=100')),
-    ]),
-    x = r.data?.[0],
-    m = new Map(),
-    USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
-    usdt = (x?.trc20 || []).find(o => o[USDT])?.[USDT];
-  if (!x) return { note: 'This address has never been used on Tron.' };
-  for (const y of l?.data || []) count(m, y.from === a ? y.to : y.from);
-  return {
-    facts: {
-      'Balance (TRX)': ((x.balance || 0) / 1e6).toFixed(2),
-      'Balance (USDT)': usdt ? (usdt / 1e6).toFixed(2) : '',
-      'First used': x.create_time ? day(x.create_time) : '',
-    },
-    items: partners(m),
-    note: l ? `Partners come from the newest ${plural(l.data.length, 'token movement')}. ${m.size ? PARTNER : ''}`.trim() : '',
-  };
-}
-async function bitcoin(a, t) {
-  const lite = /^ltc1/i.test(a),
-    [src, unit] = lite ? ['litecoinspace.org', 'LTC'] : ['mempool.space', 'BTC'],
-    U = `https://${src}/api/address/${Q(a)}`,
-    [r, l] = await Promise.all([t.ask(src, U), t.soft(src + ' (movements)', t.ask(src, U + '/txs'))]),
-    s = r.chain_stats,
-    m = new Map();
-  for (const x of l || [])
-    for (const o of new Set([...x.vin.map(v => v.prevout), ...x.vout].map(o => o?.scriptpubkey_address)))
-      if (o !== a) count(m, o);
-  const last = l?.find(x => x.status.block_time);
-  return {
-    facts: {
-      [`Balance (${unit})`]: ((s.funded_txo_sum - s.spent_txo_sum) / 1e8).toFixed(6),
-      [`Received in total (${unit})`]: (s.funded_txo_sum / 1e8).toFixed(4),
-      Movements: num(s.tx_count),
-      'Last movement': last && day(last.status.block_time * 1e3),
-    },
-    items: partners(m),
-    note: !s.tx_count
-      ? 'This address has never been used.'
-      : l
-        ? `Partners come from the newest ${l.length} of ${plural(s.tx_count, 'movement')}. ${PARTNER}`
-        : '',
-  };
-}
-def(
-  'wallet',
-  ['crypto'],
-  'Money',
-  'Balance and movements',
-  'mempool.space, Ethplorer, TronGrid',
-  (n, t) => (/^0x/i.test(n.label) ? ethereum : /^T/.test(n.label) ? tron : bitcoin)(n.label, t),
-  {
-    fits: n =>
-      /^(0x([\da-f]{40}|[\da-f]{64})|bc1[a-z\d]{25,87}|ltc1[a-z\d]{25,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})$/i.test(
-        n.label,
-      ),
-    why: () => 'This does not look like a Bitcoin, Litecoin, Ethereum or Tron address. Other coins are not covered.',
-  },
-);
+def('wallet', ['crypto'], 'Money', 'Balance and movements', 'mempool.space, Ethplorer, TronGrid', wallet, {
+  fits: n =>
+    /^(0x([\da-f]{40}|[\da-f]{64})|bc1[a-z\d]{25,87}|ltc1[a-z\d]{25,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})$/i.test(
+      n.label,
+    ),
+  why: n =>
+    isName(n)
+      ? 'This is a name. Look up the address behind it first, with “Name and other addresses”.'
+      : 'This does not look like a Bitcoin, Litecoin, Ethereum or Tron address. Other coins are not covered.',
+});
+def('holder', ['crypto'], 'Money', 'Name and other addresses', 'WalletExplorer, ENS', holder, {
+  fits: n => isBitcoin(n) || isName(n) || /^0x[\da-f]{40}$/i.test(n.label.trim()),
+  why: () => 'Names and shared wallets are only known for Bitcoin and Ethereum.',
+});
+def('extorted', ['crypto'], 'Checks', 'Took ransoms?', 'Ransomwhere', extorted, {
+  fits: isBitcoin,
+  why: () => 'The list of Ransomwhere holds only Bitcoin addresses.',
+});
 def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t) => {
   const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(n.label.toUpperCase()))))?.response
     ?.aircraft;
@@ -1587,7 +1501,7 @@ export const outs = n => {
       ['CourtListener', `https://www.courtlistener.com/?q=%22${q}%22`],
       ['LittleSis', `https://littlesis.org/search?q=${q}`],
     );
-  if (k === 'crypto')
+  if (k === 'crypto' && !isName(n))
     o.push(['Blockchair', `https://blockchair.com/search?q=${q}`], ['Chainabuse', `https://www.chainabuse.com/address/${q}`]);
   if (k === 'aircraft')
     o.push(
@@ -1691,6 +1605,14 @@ export const RECIPES = [
     steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'mentions', 'ransom']],
     then: { ip: ['ipwho', 'internetdb', 'iprdap', 'ptr'], domain: ['dns'], asn: ['asn'] },
     deep: true,
+  },
+  {
+    id: 'money',
+    name: 'Follow the money',
+    kind: 'crypto',
+    ask: 'Wallet address, or a name such as example.eth',
+    about: 'Lists of sanctions and ransoms, the holder’s name, other addresses, balance and whom it dealt with.',
+    steps: [['holder', 'lists', 'extorted', 'wallet']],
   },
   {
     id: 'behind',

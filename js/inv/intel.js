@@ -62,7 +62,15 @@ function reveal(el) {
   p.scrollIntoView({ block: 'start' }); // at once: a smooth ride stops halfway when results arrive meanwhile
 }
 /** Copies this site keeps that a lookup reads. They are fetched while the name is being typed. */
-const COPIES = { spend: 'contractors', lists: 'sanctions', atlas: 'atlas', ransom: 'ransomware', c2: 'c2', news: 'news' };
+const COPIES = {
+  spend: 'contractors',
+  lists: 'sanctions',
+  atlas: 'atlas',
+  ransom: 'ransomware',
+  c2: 'c2',
+  news: 'news',
+  extorted: 'wallets',
+};
 /* Each search: [kind, title, placeholder, lookups] */
 const T = {
   identity: [
@@ -86,10 +94,11 @@ const T = {
   ],
   corporate: [
     'Corporate intel',
-    'Who owns a company, who runs it, what it files, who pays it, and which lists it is on.',
+    'Who owns a company, who runs it, what it files, who pays it, and which lists it is on. Also what is known about a crypto wallet.',
     [
       ['org', 'Company', 'Company name', ['wdorg', 'gleif', 'sec', 'spend', 'lists', 'icij', 'frreg', 'atlas', 'wiki']],
       ['person', 'Director or owner', 'Full name', ['wdperson', 'lists', 'icij', 'frreg']],
+      ['crypto', 'Crypto wallet', 'Address, or a name such as example.eth', ['holder', 'lists', 'extorted', 'wallet']],
     ],
   ],
   threat: [
@@ -208,7 +217,12 @@ function results(title) {
         h(
           'div',
           { class: 'row', style: { marginBottom: '8px' } },
-          h('b', { class: 'grow' }, `${root.label} `, h('span', { class: 'tag' }, kindName(root.kind))),
+          h(
+            'b',
+            { class: 'grow', style: { minWidth: '120px', overflowWrap: 'anywhere' } },
+            `${root.label} `,
+            h('span', { class: 'tag' }, kindName(root.kind)),
+          ),
           rows.length > 0 && btn('Add all to graph', () => add(rows.filter(r => !r.on)), 'sm hot'),
           rows.length > 0 &&
             btn(

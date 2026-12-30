@@ -132,14 +132,14 @@
   "bytes": 1674281
  },
  "cams": {
-  "updated": "2026-12-30T13:55:19.325Z",
-  "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland)",
+  "updated": "2026-12-30T14:54:35.321Z",
+  "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland), Minnesota DOT, Missouri DOT, Colorado DOT, Indiana DOT, Kansas DOT, Nebraska DOT, Michigan DOT, Oregon DOT, North Dakota DOT, South Dakota DOT, West Virginia DOT, Alabama DOT, Department of Highways, Thailand (through the iTIC Foundation), iTIC Foundation, Thailand, City of Semarang (Indonesia), Keelung City Government (Taiwan), CITA (Luxembourg), DGT (Spain), eismoinfo.lt (Lithuania)",
   "group": "daily",
   "every": 24,
-  "count": 13405,
+  "count": 23967,
   "ok": true,
-  "bytes": 1958176,
-  "v": 2
+  "bytes": 3412440,
+  "v": 3
  },
  "volcanoes": {
   "updated": "2026-12-30T01:44:21.656Z",
@@ -320,12 +320,13 @@
   "bytes": 629446
  },
  "views": {
-  "updated": "2026-12-30T13:55:12.402Z",
-  "source": "US National Park Service, US Geological Survey, NOAA National Data Buoy Center",
+  "updated": "2026-12-30T14:48:23.134Z",
+  "source": "US National Park Service, US Geological Survey, NOAA National Data Buoy Center, Kinki Regional Development Bureau, Japan, Kyushu Regional Development Bureau, Japan, Nanao City, Japan, City of Rotterdam, Port of Townsville, Australia, Harbour Authority of Portugal Cove, Canada, City of Aransas Pass, Texas",
   "group": "daily",
   "every": 168,
-  "count": 379,
+  "count": 393,
   "ok": true,
-  "bytes": 77095
+  "bytes": 79533,
+  "v": 2
  }
 }

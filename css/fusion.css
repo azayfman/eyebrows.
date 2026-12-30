@@ -99,3 +99,34 @@ div.item {
     width: 100%;
   }
 }
+
+/* Media forensics and evidence room */
+.hints {
+  margin: 4px 0 10px;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.hints li {
+  margin: 4px 0;
+}
+.hints .strong {
+  color: var(--text);
+}
+.hints .strong::marker {
+  color: var(--warn);
+}
+.evpic {
+  max-width: 100%;
+  border-radius: 4px;
+}
+.evtext {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.name {
+  overflow-wrap: anywhere;
+}
+.desk td .tag + .name {
+  margin-top: 4px;
+}

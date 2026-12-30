@@ -89,7 +89,8 @@ const answers = {
       };
     },
   },
-  ctx = await context(br, { answers }),
+  // without flying from place to place: a click while the map moves is no click
+  ctx = await context(br, { answers, reducedMotion: 'reduce' }),
   { p, errs } = await open(ctx, srv.base, '#/investigate/geoint'),
   q = p.getByLabel('Coordinates, map link or place'),
   go = async t => {

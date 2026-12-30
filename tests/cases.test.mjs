@@ -101,10 +101,13 @@ await Promise.all([
     check('storage full: the case says it is not saved', (await p.innerText('.caseid')).includes('Not saved'));
     const kept = await p.evaluate(async () => {
       location.hash = '#/investigate/evidence';
-      await new Promise(r => setTimeout(r, 600));
       const dt = new DataTransfer();
       dt.items.add(new File(['abc'], 'proof.txt', { type: 'text/plain' }));
-      const drop = [...document.querySelectorAll('.drop')].find(d => d.offsetParent);
+      let drop;
+      for (let i = 0; i < 100 && !drop; i++) {
+        await new Promise(r => setTimeout(r, 100));
+        drop = [...document.querySelectorAll('.drop')].find(d => d.offsetParent);
+      }
       drop.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
       await new Promise(r => setTimeout(r, 900));
       return document.querySelector('#toasts').textContent;

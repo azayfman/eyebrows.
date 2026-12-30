@@ -60,14 +60,34 @@ export function drawer(map) {
     map.addImage(id, g.getImageData(0, 0, 44, 44), { pixelRatio: 2 });
     return id;
   }
+  /* A dot in the middle of an area. From far away the area itself is too small to be seen. */
+  const middle = ({ geometry: g, properties }) => {
+    const l = g.coordinates.flat(g.type === 'Polygon' ? 1 : 2),
+      mid = k => (Math.min(...l.map(c => c[k])) + Math.max(...l.map(c => c[k]))) / 2;
+    return point([mid(0), mid(1)], properties);
+  };
   function areas(sid, d) {
-    put(sid, d.fc, () => {
+    put(sid, d.dots ? collect([...d.fc.features, ...d.fc.features.map(middle)]) : d.fc, () => {
       const color = ['get', 'color'];
       map.addLayer(
         { id: sid + '-f', type: 'fill', source: sid, paint: { 'fill-color': color, 'fill-opacity': 0.42 } },
         'slot-line',
       );
       map.addLayer({ id: sid + '-l', type: 'line', source: sid, paint: { 'line-color': color, 'line-width': 1.2 } }, 'slot-line');
+      if (d.dots)
+        map.addLayer({
+          id: sid + '-p',
+          type: 'circle',
+          source: sid,
+          maxzoom: 9,
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-color': color,
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.6, 3, 3.8, 9, 5],
+            'circle-stroke-color': '#0b0f1a',
+            'circle-stroke-width': 1.3,
+          },
+        });
     });
   }
   function lines(sid, d, color) {
@@ -173,6 +193,7 @@ export function drawer(map) {
         clusterRadius: 44,
         clusterMaxZoom: 13,
         ...(d.weight && { clusterProperties: { w: ['+', ['get', 'w']] } }),
+        ...(d.attribution && { attribution: d.attribution }),
       },
     );
   }
@@ -188,12 +209,41 @@ export function drawer(map) {
     });
     map.addLayer({ id: sid, type: 'raster', source: sid, paint: { 'raster-opacity': d.opacity } }, 'slot-area');
   }
+  /* Vector tiles of the source itself. lines: the part of a tile drawn from further away, dots: the one drawn from zoom `near` on. */
+  function tiled(sid, d) {
+    if (map.getSource(sid)) return;
+    map.addSource(sid, { type: 'vector', tiles: d.tiles, minzoom: d.minzoom, maxzoom: d.maxzoom, attribution: d.attribution });
+    const line = { type: 'line', source: sid, 'source-layer': d.lines, maxzoom: d.near };
+    map.addLayer(
+      { ...line, id: sid + '-l', paint: { 'line-color': d.color, 'line-width': 2.6, 'line-opacity': 0.85 } },
+      'slot-top',
+    );
+    map.addLayer(
+      { ...line, id: sid + '-hit', paint: { 'line-color': '#000', 'line-opacity': 0.001, 'line-width': 12 } },
+      'slot-top',
+    );
+    map.addLayer({
+      id: sid + '-p',
+      type: 'circle',
+      source: sid,
+      'source-layer': d.dots,
+      minzoom: d.near,
+      layout: { 'circle-sort-key': d.order },
+      paint: {
+        'circle-color': d.color,
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 3, 18, 6.5],
+        'circle-stroke-color': '#0b0f1a',
+        'circle-stroke-width': 1,
+      },
+    });
+  }
   return {
     drop,
     /** Draws a layer's data. sid: the source to put it in, the whole-world one unless told otherwise. */
     draw(id, d, sid = 'L-' + id) {
       const { color } = LAYERS[id];
       if (d.type === 'raster') picture(sid, d);
+      else if (d.type === 'tiles') tiled(sid, d);
       else if (d.type === 'areas') areas(sid, d);
       else if (d.type === 'lines') lines(sid, d, color);
       else points(sid, d, color);

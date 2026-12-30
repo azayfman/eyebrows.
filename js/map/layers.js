@@ -7,7 +7,7 @@
 //   key                         [[colour, meaning], ...] when points differ in colour
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
 //   needs()                     a sentence when something must be set up first, otherwise ''
-// What load gives back: { type: 'points' | 'lines' | 'areas' | 'raster', n, get(i), id?(i), mode, updated, ... } and, when they apply,
+// What load gives back: { type: 'points' | 'lines' | 'areas' | 'raster' | 'tiles', n, get(i), id?(i), mode, updated, ... } and, when they apply,
 //   asOf   date the content is really from      note   what a reader should know about its limits
 //   left   how many items have no position      part   what did not load, so that a gap never looks like "nothing here"
 //   cut    true when the source had more than it sent      text   shown in place of a count
@@ -15,6 +15,9 @@
 //   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
+//   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
+// 'tiles' are vector tiles of the source itself, which nobody has a list of: see js/map/photos.js.
+// An item that get(i) gives can bring own(): an element with a stop(), such as a player, shown under its title.
 import { get, snap, manifest, hasRelay } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
@@ -35,7 +38,7 @@ export function points(rows, la, lo, describe, meta = {}) {
   });
   return { type: 'points', n, lat, lon, rows: ok, left: rows.length - n, get: i => describe(ok[i]), ...meta };
 }
-const fromSnap = s => ({
+export const fromSnap = s => ({
   mode: 'copy',
   updated: s.updated,
   source: s.source,
@@ -44,7 +47,7 @@ const fromSnap = s => ({
   note: s.note,
   part: s.late?.length ? `Older copy used for ${s.late.join(', ')}` : '',
 });
-const live = (source, url) => ({ mode: 'live', updated: Date.now(), source, url });
+export const live = (source, url) => ({ mode: 'live', updated: Date.now(), source, url });
 const more = (n, shown) => (n > shown ? `\nand ${num(n - shown)} more` : '');
 const F = (f, props) => ({ type: 'Feature', geometry: f, properties: props });
 
@@ -78,7 +81,7 @@ export async function overpass(q, { signal } = {}) {
 }
 export const osmLink = e => `https://www.openstreetmap.org/${e.type}/${e.id}`;
 /* A little wider than the screen, so that small moves need no new question. */
-const box = b => {
+export const box = b => {
   const h = (b.getNorth() - b.getSouth()) * 0.15,
     w = (b.getEast() - b.getWest()) * 0.15;
   return [
@@ -902,6 +905,7 @@ export const viewCam = (by, r) => ({
 
 const G = (id, name, layers) => ({ id, name, layers });
 const crime = () => import('../crime/layer.js'); // only fetched when somebody opens that section
+const usa = () => import('./usa.js');
 export const GROUPS = [
   G('cams', 'Type of camera', [
     {
@@ -969,6 +973,17 @@ export const GROUPS = [
           fromSnap(s),
         );
       },
+    },
+    {
+      id: 'photos',
+      name: 'Street photos',
+      color: '#ff8f33',
+      note: 'From Panoramax, where people and towns share photos of streets, with faces and plates blurred. No line or dot means that nobody has added any',
+      key: [
+        ['#ff8f33', 'Photo'],
+        ['#b28dff', '360° photo'],
+      ],
+      view: { from: 12, load: async () => (await import('./photos.js')).streetPhotos() },
     },
   ]),
   G('cell', 'Cell towers', [
@@ -1624,6 +1639,29 @@ export const GROUPS = [
       },
     },
     {
+      id: 'delays',
+      name: 'Airport delays (US)',
+      color: '#ffc94d',
+      note: 'Airports where flights are held or late, or that are closed, from the US aviation authority (FAA). Others have reported nothing',
+      key: [
+        ['#ff5d5d', 'Flights held on the ground, or airport closed'],
+        ['#ffc94d', 'Delays'],
+        ['#a9b4c8', 'Closed to some aircraft only'],
+      ],
+      load: async () => (await usa()).airportDelays(),
+    },
+    {
+      id: 'nofly',
+      name: 'Temporary no-fly zones (US)',
+      color: '#ff4d5e',
+      note: 'Flight limits of the FAA for a time, as around the president, wildfires and rocket launches. Lasting ones are not in it',
+      key: [
+        ['#ff4d5e', 'In force now'],
+        ['#ffb84d', 'Starts later'],
+      ],
+      load: async () => (await usa()).noFlyZones(),
+    },
+    {
       id: 'plants',
       heavy: true,
       name: 'Power plants',
@@ -1675,6 +1713,20 @@ export const GROUPS = [
           ? ''
           : 'Needs a relay. Free aircraft feeds refuse web pages from other sites, and a small relay of your own fixes that.',
       view: { from: 4.5, every: 15e3, load: planesInView },
+    },
+    {
+      id: 'trains',
+      name: 'Trains, live (North America and Finland)',
+      color: '#5ad1c4',
+      note: 'Passenger trains of Amtrak, VIA Rail, Brightline and Finland. No other railway is asked',
+      key: [
+        ['#5ad1c4', 'On time, or up to 5 minutes late'],
+        ['#ffd166', 'Up to half an hour late'],
+        ['#ff5d5d', 'Later than that'],
+        ['#9aa7bd', 'Not known'],
+      ],
+      every: 12e4,
+      load: async () => (await import('./trains.js')).trains(),
     },
   ]),
   G('env', 'Environment', [
@@ -1984,6 +2036,19 @@ export const GROUPS = [
       },
     },
     {
+      id: 'usvolc',
+      name: 'Volcano alerts (US)',
+      color: '#ffad33',
+      note: 'US volcanoes above their normal level, drawn as rings. Most are in this week’s report too, so a ring can stand around a dot',
+      key: [
+        ['#ffe14d', 'Yellow, restless'],
+        ['#ffad33', 'Orange, may erupt or erupts a little'],
+        ['#ff3b3b', 'Red, a dangerous eruption is close or going on'],
+      ],
+      every: 18e5,
+      load: async () => (await usa()).volcanoAlerts(),
+    },
+    {
       id: 'gdacs',
       name: 'Disaster alerts',
       color: '#ff6fae',
@@ -2076,6 +2141,18 @@ export const GROUPS = [
         ),
     },
     {
+      id: 'radio',
+      name: 'Radio stations',
+      color: '#c792ea',
+      note: 'Click one to listen. From the Radio Browser, a list kept by volunteers, as far as a web page can play them',
+      key: [
+        ['#c792ea', 'Its own place'],
+        ['#7f6f96', 'Only the state or country is known'],
+      ],
+      load: grid('radio', 'radio stations', 'Move closer to see each station.', 8),
+      view: { from: 7, load: async (...a) => (await import('./radio.js')).stationsHere(...a) },
+    },
+    {
       id: 'mil',
       name: 'Military aircraft',
       color: '#a3ff8f',
@@ -2093,6 +2170,20 @@ export const GROUPS = [
           fromSnap(s),
         );
       },
+    },
+    {
+      id: 'milsites',
+      name: 'Military sites (US)',
+      color: '#6fbf73',
+      note: 'From a list the US Department of Defense publishes. It does not name every site',
+      key: [
+        ['#6fbf73', 'Army'],
+        ['#5b9bff', 'Navy and Marines'],
+        ['#9fd8ff', 'Air Force and Space Force'],
+        ['#e0c36a', 'National Guard'],
+        ['#b7bfcc', 'Others'],
+      ],
+      load: async () => (await usa()).militarySites(),
     },
     {
       id: 'gdelt',

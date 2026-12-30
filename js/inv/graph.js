@@ -52,6 +52,7 @@ export function graphView(opts) {
     hover = null,
     cur = null, // id of the item the keyboard is on
     box = null,
+    keys = false, // the graph is used by keyboard
     several = false, // taps add to the selection
     rough = false, // many items are moving: dots only, so that the page keeps answering
     hits = null, // items that fit the search
@@ -233,7 +234,7 @@ export function graphView(opts) {
       c.setLineDash([]);
     };
     for (const n of here) if (sel.has(n.id)) ring(n, 5, INK, []);
-    const at = !plain && document.activeElement === cv && node(cur);
+    const at = !plain && keys && document.activeElement === cv && node(cur);
     if (at && shown(at)) ring(at, 10, HOTFILL, [5, 4]);
     /* names, the most linked first; a grid of taken squares keeps this quick on large graphs */
     const CELL = 48,
@@ -538,6 +539,11 @@ export function graphView(opts) {
     glide(pos);
   }
 
+  /** The marks for the keyboard are only there for who uses it. */
+  const byKeys = on => {
+    keys = on;
+    el.classList.toggle('keys', on);
+  };
   /* ---- pointer ---- */
   const at = (px, py) => {
     const x = (px - W / 2) / v.k - v.x,
@@ -568,6 +574,7 @@ export function graphView(opts) {
     coarse = e.pointerType === 'touch';
     cv.setPointerCapture(e.pointerId);
     cv.focus({ preventScroll: true });
+    byKeys(false);
     P.set(e.pointerId, xy(e));
     const [x, y] = xy(e),
       n = at(x, y),
@@ -768,6 +775,7 @@ export function graphView(opts) {
   }
   const ARROW = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   cv.onkeydown = e => {
+    byKeys(true);
     const c = e.ctrlKey || e.metaKey,
       k = e.key.toLowerCase(),
       n = node(cur);
@@ -800,6 +808,7 @@ export function graphView(opts) {
     e.preventDefault();
   };
   cv.onfocus = () => {
+    byKeys(true);
     if (cur && node(cur)) tell();
     paint();
   };

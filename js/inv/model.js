@@ -283,6 +283,18 @@ export function step(what = 'the last change', { run, move } = {}) {
   while (undo.length > 1 && (undo.length > 60 || size > 6e7)) size -= undo.shift().s.length;
   redo = [];
 }
+/** Saves a text field while the person types. One Undo takes back a whole visit to the field; a visit without a change costs none. */
+export function typed(field, what, write) {
+  let first = true;
+  field.addEventListener('focus', () => (first = true));
+  field.addEventListener('input', () => {
+    if (first) step(what);
+    first = false;
+    write(field.value);
+    touch();
+  });
+  return field;
+}
 const still = s => s.replace(/"[xy]":-?[\d.e+-]+,/g, ''); // the same graph, wherever its items are
 function apply(x) {
   const o = JSON.parse(x.s),
@@ -323,8 +335,8 @@ export const back = () => goBack(undo, redo),
             done: { lookup: time }, miss: { lookup: what went wrong }, changes }
    Links: { id, a, b, label, c: 3 certain | 2 likely | 1 name match only, maybe: c < 2, by, more, facts, at,
             via: the lookup that gave it, seen: when it last did, gone: since when it no longer does } */
-/** Everyone who said this item or link is so. */
-export const sources = x => [x.by, ...(x.more || [])];
+/** Everyone who said that this item or link is there, or gave one of its details. */
+export const sources = x => [...new Set([x.by, ...(x.more || []), ...Object.values(x.said || {}).flat()])];
 const also = (x, by) => {
   if (by && by !== x.by && !x.more?.includes(by)) x.more = [...(x.more || []), by];
 };

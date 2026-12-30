@@ -38,7 +38,10 @@ function addPanel() {
           .filter(Boolean),
       ),
     ];
+  let told = null; // the text the last message was about
   const look = debounce(() => {
+    if (ta.value === told) return; // that message must not be written over
+    told = null;
     const l = lines();
     lk.textContent = !l.length
       ? ''
@@ -76,7 +79,7 @@ function addPanel() {
       const fresh = M.c.nodes.length - had,
         known = n.length - fresh;
       G.log(`You added ${plural(fresh, 'item')}`);
-      ta.value = rest.join('\n');
+      ta.value = told = rest.join('\n');
       lk.textContent = [
         `${plural(fresh, 'item')} added.`,
         known ? `${num(known)} ${known === 1 ? 'was' : 'were'} on the graph already.` : '',
@@ -169,11 +172,7 @@ function casePanel(V) {
   const name = h('input', { placeholder: 'Unnamed investigation', 'aria-label': 'Name of this investigation' }),
     find = h('input', { type: 'search', placeholder: 'Find a case', 'aria-label': 'Find a case', hidden: true }),
     box = h('div');
-  name.onfocus = () => G.step('the new name');
-  name.oninput = () => {
-    M.c.name = name.value.trimStart();
-    G.touch();
-  };
+  G.typed(name, 'the new name', v => (M.c.name = v.trimStart()));
   const line = c =>
     h(
       'li',

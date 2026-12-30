@@ -59,11 +59,7 @@ function longList(rows, line, first = 200) {
 /** A field of the open case. It is saved while you type, and one Undo takes a whole visit to the field back. */
 function field(k, label, tag = 'textarea', a = {}) {
   const i = h(tag, { value: M.c[k] || '', 'aria-label': label, ...a });
-  i.onfocus = () => G.step(`editing the ${label.toLowerCase()}`);
-  i.oninput = () => {
-    M.c[k] = i.value;
-    G.touch();
-  };
+  G.typed(i, `editing the ${label.toLowerCase()}`, v => (M.c[k] = v));
   i.fresh = () => {
     if (document.activeElement !== i && i.value !== (M.c[k] || '')) i.value = M.c[k] || '';
   };

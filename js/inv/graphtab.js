@@ -216,7 +216,7 @@ export function graphTab() {
       many && { t: 'Link…', run: () => askLink(s) },
       many && { t: 'Merge…', run: () => askMerge(s) },
       { t: 'Copy', run: () => copy(s.map(q => q.label).join('\n')) },
-      !many && n.url && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
+      !many && /^https?:/i.test(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
       !many && n.lat != null && { t: 'Show on the map', run: () => toMap(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
       { t: 'Hide', run: () => act.hide(s) },

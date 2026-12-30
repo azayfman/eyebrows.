@@ -137,6 +137,7 @@ await Promise.all([
       const G = await import('./js/inv/model.js'),
         { idb } = await import('./js/core/store.js');
       G.M.c.summary = 'What we know.';
+      G.putFact(G.find('person', 'Someone Else'), 'Employees', '12', 'GLEIF');
       G.M.c.targets = [G.find('org', 'Acme').id];
       G.find('org', 'Acme').miss = { icij: { t: Date.now(), error: 'The source has a fault right now (503).' } };
       G.log('Offshore Leaks for Acme did not work', true);
@@ -186,6 +187,11 @@ await Promise.all([
     ])
       check('report has the section: ' + h, heads.includes(h), heads);
     check('report: a name match stands under its own heading, with a warning', /proves nothing by itself/.test(all));
+    check(
+      'report: what a source said about an item you typed is not credited to you',
+      /Employees: 12 \(GLEIF\)/.test(await cell('Employees: 12')) && /You, GLEIF/.test(await cell('Employees: 12')),
+      await cell('Employees: 12'),
+    );
     check('report: hidden items are said to be left out', /1 item is hidden/.test(all) && !/Put away/.test(all));
     check('report: fingerprints and who wrote an answer', /ba7816bf8f01cfea/.test(all) && /Written by Claude/.test(all));
     check('report: everything means everything', /Filler 39/.test(all));
@@ -203,7 +209,7 @@ await Promise.all([
         seen = e => e && e.offsetParent !== null;
       return {
         color: s.color,
-        bar: seen(document.querySelector('.subbar')),
+        bar: seen(document.querySelector('.subbar')) || seen(document.querySelector('.casetab > .tabs')),
         tools: seen(document.querySelector('.noprint')),
         h: document.querySelector('.report').scrollHeight,
         page: document.documentElement.scrollHeight,

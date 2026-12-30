@@ -352,13 +352,6 @@ export function itemSide(V, act) {
         placeholder: 'Your note',
         'aria-label': 'Your note',
         value: n.note || '',
-        onfocus: () => G.step(`the note on “${n.label}”`),
-        oninput: () => {
-          const m = node(n.id); // an undo or another tab may have replaced it
-          if (!m) return;
-          m.note = note.value;
-          G.touch();
-        },
       }),
       head = h('div', { class: 'row nowrap' }),
       title = () =>
@@ -376,6 +369,10 @@ export function itemSide(V, act) {
           ),
         ),
       miss = Object.entries(n.miss || {});
+    G.typed(note, `the note on “${n.label}”`, v => {
+      const m = node(n.id); // an undo or another tab may have replaced it
+      if (m) m.note = v;
+    });
     title();
     set(
       selB,

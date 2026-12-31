@@ -5,9 +5,12 @@
 //   kind    'crime': reported crimes, or calls of the last weeks (then calls is true). 'live': emergency calls of today.
 //   tz      the clock its times are written in
 //   lat, lon, reach   the middle of its area and how far that goes, in km. box: [south, west, north, east] where that fits better
-//   cc      two letters of the country, where the box also holds parts of others
+//   land    two letters of the country. cc: the same, where the box also holds parts of others
+//   about   what a list of calls is about, where it knows only a part: 'wildfires'. A place that only such lists reach has no open data
+//           about crimes, and the page says so
 //   lag     how many days the newest reports are usually behind. late: the same in words, after "published". coarse: 'day' or 'month'
-//           when it gives no time of day. hours: for calls that arrive here more than an hour after they were made
+//           when it gives no time of day. hours: for calls that arrive here more than an hour after they were made, how
+//           many that can be. daily: true when the list is only renewed once a day
 //   exact   true: it gives exact addresses, which are rounded here
 //   spot    'area': only an area is named, and the dot stands in its middle. slack: km that this dot may stand outside the circle
 //   wide    km around the place that are always asked for, where little happens within a smaller circle
@@ -16,9 +19,11 @@
 //   every   minutes between two looks at it, where the usual two would be too many
 //   terms   [what the publisher says about reuse, where]
 //   note    what a reader should know about it
-//   ask(q)  asks for the reports; see ask.js
+//   ask(q)  asks for the reports; see ask.js. Its rows: { id, what, when, lat, lon } and, where they are known, detail, where, state,
+//           place (what kind of place it was) and case (the number of the incident, which several offences can share)
 import { MORE } from './more.js';
 import { USA } from './usa.js';
 import { CANADA, ELSEWHERE } from './world.js';
 
-export const SOURCES = [...USA, ...CANADA, ...ELSEWHERE, ...MORE];
+const of = (land, l) => l.map(s => ({ land: s.cc || land, ...s }));
+export const SOURCES = [...of('US', USA), ...of('CA', CANADA), ...of('AU', ELSEWHERE), ...of('US', MORE)];

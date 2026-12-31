@@ -13,12 +13,14 @@
 //   cut    true when the source had more than it sent      text   shown in place of a count
 //   moves  true when things move: the selected one is followed by its id      whole  true when a view load holds the whole world
 //   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
+//   brief(i)  only { kind, made, run } of what get(i) gives, for counting thousands of them where get(i) takes long
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
+//   aged   when the source did not answer and its last answer from this device is shown: the time of that one
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
 // 'tiles' are vector tiles of the source itself, which nobody has a list of: see js/map/photos.js.
 // An item that get(i) gives can bring own(): an element with a stop(), such as a player, shown under its title.
-import { get, snap, manifest, hasRelay } from '../core/net.js';
+import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
 import { get as pref } from '../core/store.js';
@@ -765,6 +767,11 @@ async function planesInView(b, z, { signal }) {
   };
 }
 
+/** For layers whose last answer is kept on this device: without a connection that one is shown, as the copy it is. */
+const aged = (...answers) => {
+  const at = Math.min(...answers.map(a => (a && oldAt(a)) || Infinity));
+  return at < Infinity ? { mode: 'copy', updated: new Date(at).toISOString(), aged: at } : {};
+};
 /* ---- disasters ---- */
 /**
  * GDACS gives the strong alerts (Red and Orange) of the whole year in one list, and what is going on now, mostly small, in another.
@@ -773,7 +780,10 @@ async function planesInView(b, z, { signal }) {
 async function disasters() {
   const u = 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/',
     o = { src: 'GDACS', ttl: 5e5 },
-    l = await Promise.allSettled([get(u + 'SEARCH?eventlist=EQ;TC;FL;VO;DR;WF', o), get(u + 'EVENTS4APP', o)]);
+    l = await Promise.allSettled([
+      get(u + 'SEARCH?eventlist=EQ;TC;FL;VO;DR;WF', { ...o, last: 'gdacs-strong' }),
+      get(u + 'EVENTS4APP', { ...o, last: 'gdacs-now' }),
+    ]);
   if (l.every(p => p.reason)) throw l[0].reason;
   const seen = new Map();
   for (const p of l)
@@ -783,6 +793,7 @@ async function disasters() {
     }
   return {
     rows: [...seen.values()],
+    old: aged(...l.map(p => p.value)),
     part: l[0].reason ? 'The list of strong alerts did not load' : l[1].reason ? 'The list of small alerts did not load' : '',
   };
 }
@@ -864,11 +875,11 @@ export async function outbreakNotices() {
     [j, names] = await Promise.all([
       get(
         `https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDate%20desc&$top=100&$filter=PublicationDate%20gt%20${since}T00:00:00Z&$select=Title,PublicationDate,ItemDefaultUrl,Summary,DonId`,
-        { src: 'WHO', ttl: 36e5 },
+        { src: 'WHO', ttl: 36e5, last: 'who' },
       ),
       byCode(),
     ]);
-  return j.value.map(x => ({
+  const list = j.value.map(x => ({
     id: x.DonId || x.ItemDefaultUrl,
     title: x.Title,
     at: x.PublicationDate,
@@ -879,6 +890,7 @@ export async function outbreakNotices() {
     url: 'https://www.who.int/emergencies/disease-outbreak-news/item' + x.ItemDefaultUrl,
     places: countriesIn(x.Title, names),
   }));
+  return Object.assign(list, { old: aged(j) });
 }
 /**
  * Red Cross appeals that have not ended yet. Amounts are in Swiss francs. A regional appeal is filed under the country whose office
@@ -1020,7 +1032,7 @@ export const GROUPS = [
       id: 'alpr',
       name: 'License plate readers',
       color: '#ff6b57',
-      note: 'From DeFlock',
+      note: 'Mapped by volunteers in OpenStreetMap, so many are missing',
       heavy: true,
       ...alprLayer(false),
     },
@@ -1581,6 +1593,7 @@ export const GROUPS = [
         const j = await get('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=40&mode=normal', {
           src: 'Launch Library 2',
           ttl: 36e5,
+          last: 'launches',
         });
         return points(
           j.results,
@@ -1604,7 +1617,7 @@ export const GROUPS = [
             ],
             text: x.mission?.description,
           }),
-          live('The Space Devs', 'https://thespacedevs.com/'),
+          { ...live('The Space Devs', 'https://thespacedevs.com/'), ...aged(j) },
         );
       },
     },
@@ -1964,6 +1977,7 @@ export const GROUPS = [
         const j = await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson', {
             src: 'USGS',
             ttl: 24e4,
+            last: 'quakes',
           }),
           r = j.features;
         return {
@@ -1995,6 +2009,7 @@ export const GROUPS = [
           ),
           nocluster: true,
           size: r.map(f => Math.max(0.08, Math.min(1, (f.properties.mag - 2) / 6))),
+          ...aged(j),
         };
       },
     },
@@ -2156,7 +2171,7 @@ export const GROUPS = [
       every: 6e5,
       load: async () => {
         const T = { EQ: 'Earthquake', TC: 'Tropical cyclone', FL: 'Flood', VO: 'Volcano', DR: 'Drought', WF: 'Wildfire' },
-          { rows, part } = await disasters();
+          { rows, part, old } = await disasters();
         return {
           ...points(
             rows,
@@ -2194,6 +2209,7 @@ export const GROUPS = [
           ),
           id: i => rows[i].properties.eventtype + rows[i].properties.eventid,
           part,
+          ...old,
           nocluster: rows.length < 160,
           colors: rows.map(f => ({ Red: '#ff4d5e', Orange: '#ffa63d', Green: '#58c98a' })[f.properties.alertlevel] || '#ff6fae'),
         };
@@ -2366,20 +2382,23 @@ export const GROUPS = [
       color: '#e28bb8',
       note: 'WHO notices of the last 12 months, by country',
       every: 36e5,
-      load: async () =>
-        byCountry(
-          await outbreakNotices(),
-          r => r.places.map(c => c.a2),
-          (c, r) => ({
-            title: c.n,
-            sub: plural(r.length, 'WHO notice'),
-            kind: 'Outbreak',
-            at: r[0].at,
-            text: lines(r, x => `• ${x.title} (${day(x.at)})`),
-            links: r.slice(0, 12).map(x => [x.title, x.url]),
-          }),
-          live('WHO', 'https://www.who.int/emergencies/disease-outbreak-news'),
-        ),
+      load: async () => {
+        const notices = await outbreakNotices(),
+          d = await byCountry(
+            notices,
+            r => r.places.map(c => c.a2),
+            (c, r) => ({
+              title: c.n,
+              sub: plural(r.length, 'WHO notice'),
+              kind: 'Outbreak',
+              at: r[0].at,
+              text: lines(r, x => `• ${x.title} (${day(x.at)})`),
+              links: r.slice(0, 12).map(x => [x.title, x.url]),
+            }),
+            live('WHO', 'https://www.who.int/emergencies/disease-outbreak-news'),
+          );
+        return { ...d, ...notices.old };
+      },
     },
     {
       id: 'ifrc',

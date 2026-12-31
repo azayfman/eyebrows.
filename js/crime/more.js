@@ -5,7 +5,7 @@ import { STATES } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { all, arcgis, inside, layer } from './ask.js';
 import { NONE, item, none } from './terms.js';
-import { american } from './time.js';
+import { american, dated } from './time.js';
 
 const NY = 'America/New_York',
   CHI = 'America/Chicago',
@@ -81,6 +81,42 @@ const DETROIT =
       .replace(/^ddot\b/, 'city bus:')
       .replace(/ ?(-any| i\/?p\b.*| j\/h)$/, '') // "in progress", "just happened"
       .replace(/ (report|rpt|rept)$/, ', report');
+
+const DETROIT_AT = 'https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/',
+  DETROIT_COLUMNS = 'incident_id,incident_location,call_description,called_at';
+/* The table of calls holds ten years, and its server needs most of a minute to look for a time in it, or gives up. It is written in the
+   order of the calls, so the newest pages are asked for by the number of the row, which takes half a second. */
+async function detroitCalls(q) {
+  const rows = [],
+    PAGE = 2000; // some two days
+  for (let n = 0; n < 4; n++) {
+    const j = await q.get(
+      `${DETROIT_AT}Police_Serviced_911_Calls/FeatureServer/0/query?` +
+        new URLSearchParams({
+          f: 'json',
+          outSR: 4326,
+          where: '1=1',
+          outFields: DETROIT_COLUMNS,
+          orderByFields: 'ObjectId DESC',
+          geometryPrecision: 5,
+          resultRecordCount: PAGE,
+          ...(n > 0 && { resultOffset: n * PAGE }),
+        }),
+    );
+    if (!Array.isArray(j.features)) throw new Error(j.error?.message || 'The answer is not a list');
+    rows.push(...j.features);
+    const times = j.features.map(f => f.attributes.called_at);
+    // should the order ever change, the newest rows are old ones, and no calls would look like a quiet day
+    if (!n && !(Math.max(...times) > Date.now() - 4 * DAY)) throw new Error('Its newest calls are days old');
+    if (j.features.length < PAGE || Math.min(...times) < q.since) return rows.filter(f => f.attributes.called_at >= q.since);
+  }
+  q.cut = true;
+  return rows.filter(f => f.attributes.called_at >= q.since);
+}
+const detroitShots = q =>
+  table(q, `${DETROIT_AT}ShotSpotter_911_Calls/FeatureServer/0`, DETROIT_COLUMNS, `called_at>=${stamp(q.since)}`, {
+    orderByFields: 'called_at DESC',
+  });
 
 /* ---- Portugal: the numbers of the civil protection service. 4000 and up are medical help, services and exercises. ---- */
 const PORTUGAL = {
@@ -201,13 +237,14 @@ async function warnings(q) {
   });
 }
 
-/* ---- lists that a web page may not read: a copy that scripts/calls.mjs makes about once an hour ---- */
-/** The rows of one publisher out of the copy. One that has not been renewed for hours is a fault, and not a quiet day. */
-export function copied({ data, parts, updated, late }, name, hours = 6) {
-  const made = Date.parse(parts?.[name] || updated),
+/* ---- lists that a web page may not read: a copy that scripts/calls.mjs makes, once an hour at best and every ten hours at worst ---- */
+const madeOf = ({ parts, updated }, name) => Date.parse(parts?.[name] || updated);
+/** The rows of one publisher out of the copy. One that nobody has renewed for a day is a fault, and not a quiet day. */
+export function copied({ data, parts, updated, late }, name, hours = 24) {
+  const made = madeOf({ parts, updated }, name),
     rows = data.filter(r => r[0] === name);
   if (!(Date.now() - made < hours * 36e5) || (!rows.length && late?.includes(name)))
-    throw new Error('The hourly copy of this list has not been renewed for hours');
+    throw new Error('This site has not been able to renew its copy of this list for a day or more');
   return rows.map(([, id, when, what, lat, lon, where]) => ({
     id,
     what,
@@ -218,7 +255,12 @@ export function copied({ data, parts, updated, late }, name, hours = 6) {
     where: where.replace(/^1 to 99 /, '0 block of '),
   }));
 }
-const copy = (name, hours) => async () => copied(await snap('calls'), name, hours);
+const stored = async (name, hours) => copied(await snap('calls'), name, hours);
+/** For a list of what goes on right now. made: when the copy was made, so that the reader can be told what is missing since then. */
+const copy = name => async q => {
+  q.made = madeOf(await snap('calls'), name);
+  return stored(name);
+};
 
 /* ---- Nashville: exact addresses without positions. The city's own address book knows them, and is not always there. ---- */
 export const nashville = a => ({
@@ -321,28 +363,15 @@ export const MORE = [
     lon: -83.1,
     reach: 24,
     lag: 1,
-    late: 'about 6 hours up to a day later',
-    hours: 6,
+    late: 'up to a day later, each morning',
+    hours: 24,
+    daily: true,
     every: 30,
     page: item('5868975fa1e7444cae8ca5240fc77c5b'),
     terms: none('https://data.detroitmi.gov/'),
     note: 'Dots stand at the nearest crossing. Gunshots that microphones in the streets picked up (ShotSpotter) are among them; nobody has to have been hurt.',
-    // asked for the whole city: this server needs half a minute to look for a square, and a second without one
     ask: async q =>
-      (
-        await all(
-          q,
-          ['Police_Serviced_911_Calls', 'ShotSpotter_911_Calls'].map(n =>
-            table(
-              q,
-              `https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/${n}/FeatureServer/0`,
-              'incident_id,incident_location,call_description,called_at',
-              `called_at>=${stamp(q.since)} AND call_description NOT LIKE 'UNKNOWN%' AND call_description NOT LIKE 'HANGUP%'`,
-              { orderByFields: 'called_at DESC' },
-            ),
-          ),
-        )
-      )
+      (await all(q, [detroitCalls(q), detroitShots(q)]))
         .filter(f => !DETROIT.test(f.attributes.call_description))
         .map(f => ({
           id: f.attributes.incident_id,
@@ -369,8 +398,8 @@ export const MORE = [
     every: 5,
     page: item('e8eface241d34e5c8ff1fd4c28ebd93e'),
     terms: ['Metro Nashville open data', 'https://data.nashville.gov/'],
-    note: 'The more serious calls: shootings, robberies, crashes. What officers are at right now comes from the police itself, what is over from a copy that this site makes about once an hour.',
-    ask: q => all(q, [dispatched(q), copy('nashville')()]),
+    note: 'The more serious calls: shootings, robberies, crashes. What officers are at right now comes from the police itself, what is over from a copy that this site makes every few hours, once an hour at best.',
+    ask: q => all(q, [dispatched(q), stored('nashville')]),
   },
   {
     id: 'minneapolis-shots',
@@ -378,20 +407,22 @@ export const MORE = [
     area: 'Minneapolis',
     owner: 'City of Minneapolis',
     kind: 'live',
+    about: 'gunfire',
     whole: true,
     tz: CHI,
     lat: 44.965,
     lon: -93.268,
     reach: 14,
     lag: 1,
-    late: '6 to 30 hours later, every morning',
-    hours: 5,
+    late: 'up to 30 hours later, each morning',
+    hours: 30,
+    daily: true,
     exact: true,
     every: 30,
     page: item('8539f66b22564b97bacf137899bb6b03'),
     terms: ['As is, no warranty, City of Minneapolis', 'https://opendata.minneapolismn.gov/'],
-    note: 'Only calls about gunfire: shots heard by people or by microphones in the streets, and shootings. A copy that this site makes about once an hour; the city renews its list every morning, and its server often refuses for a while.',
-    ask: copy('minneapolis', 30),
+    note: 'Only calls about gunfire: shots heard by people or by microphones in the streets, and shootings. A copy that this site makes every few hours; the city renews its list every morning, and its server often refuses for a while.',
+    ask: () => stored('minneapolis', 30),
   },
   {
     id: 'las-vegas-traffic',
@@ -399,6 +430,7 @@ export const MORE = [
     area: 'Las Vegas',
     owner: 'Las Vegas Metropolitan Police Department',
     kind: 'live',
+    about: 'crashes and trouble on the road',
     whole: true,
     tz: LA,
     lat: 36.17,
@@ -427,12 +459,12 @@ export const MORE = [
     lon: -81.33,
     reach: 30,
     lag: 0,
-    late: 'up to 2 hours later',
+    late: 'up to 10 hours later, as a copy',
     exact: true,
     every: 15,
     page: 'https://www1.cityoforlando.net/opd/activecalls/activecadpolice.xml',
     terms: none('https://www.orlando.gov/'),
-    note: 'A copy that this site makes about once an hour of what officers are at. Calls that begin and end between two copies are missing.',
+    note: 'A copy of what officers are at, which this site makes every few hours, once an hour at best. Calls that begin and end between two copies are missing.',
     ask: copy('orlando'),
   },
   {
@@ -447,13 +479,13 @@ export const MORE = [
     lon: -89.05,
     reach: 20,
     lag: 0,
-    late: '2 to 6 hours later',
-    hours: 2,
+    late: '2 to 6 hours later, as a copy that may be some hours older',
+    hours: 6,
     exact: true,
     every: 30,
     page: 'https://illinois-edp.data.socrata.com/d/7b7d-v8d9',
     terms: none('https://illinois-edp.data.socrata.com/'),
-    note: 'A copy that this site makes about once an hour of the log of calls, with the places looked up. Shots fired and assaults with weapons are among them.',
+    note: 'A copy of the log of calls, which this site makes every few hours, once an hour at best, with the places looked up. Shots fired and assaults with weapons are among them.',
     ask: copy('rockford'),
   },
   {
@@ -462,18 +494,19 @@ export const MORE = [
     area: 'Rochester, New York',
     owner: 'Monroe County',
     kind: 'live',
+    about: 'crashes, fires and smoke',
     whole: true,
     tz: NY,
     lat: 43.16,
     lon: -77.65,
     reach: 45,
     lag: 0,
-    late: 'up to 2 hours later',
+    late: 'up to 10 hours later, as a copy',
     exact: true,
     every: 15,
     page: 'https://www.monroecounty.gov/safety-incidents',
     terms: ['No rule about reuse found, only a general disclaimer', 'https://www.monroecounty.gov/default-disclaimer'],
-    note: 'A copy that this site makes about once an hour of the crashes, fires and smoke that crews are at.',
+    note: 'A copy of the crashes, fires and smoke that crews are at, which this site makes every few hours, once an hour at best. Those that begin and end between two copies are missing.',
     ask: copy('monroe'),
   },
   {
@@ -482,6 +515,7 @@ export const MORE = [
     area: 'Tulsa',
     owner: 'City of Tulsa',
     kind: 'live',
+    about: 'fires and crashes',
     whole: true,
     tz: CHI,
     lat: 36.12,
@@ -520,6 +554,7 @@ export const MORE = [
     area: 'Ventura County, California',
     owner: 'County of Ventura',
     kind: 'live',
+    about: 'fires, crashes and rescues',
     whole: true,
     tz: LA,
     lat: 34.35,
@@ -549,6 +584,7 @@ export const MORE = [
     area: 'United States: wildfires',
     owner: 'National Interagency Fire Center and its partners',
     kind: 'live',
+    about: 'wildfires',
     whole: true,
     tz: 'America/Denver',
     ...AMERICA,
@@ -583,9 +619,7 @@ export const MORE = [
           ...at(f),
           // its name can hold any word, "Shooting Star" for one, so it stands with the place, where no kind is read from it
           where: comma(fireName(a.IncidentName), a.POOCounty && `${a.POOCounty} County`, STATES[(a.POOState || '').slice(3)]),
-          state: fresh
-            ? 'New'
-            : `Found ${new Date(found).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: q.tz })}, still burning`,
+          state: fresh ? 'New' : `Found ${dated({ when: found, only: 'day' }, q.tz)}, still burning`,
         };
       }),
   },
@@ -595,6 +629,7 @@ export const MORE = [
     area: 'United States: warnings',
     owner: 'United States government',
     kind: 'live',
+    about: 'warnings of the authorities',
     whole: true,
     tz: NY,
     ...AMERICA,
@@ -615,6 +650,7 @@ export const MORE = [
     area: 'British Columbia: wildfires',
     owner: 'Province of British Columbia',
     kind: 'live',
+    about: 'wildfires',
     whole: true,
     tz: 'America/Vancouver',
     lat: 54,
@@ -656,6 +692,7 @@ export const MORE = [
     area: 'Alberta: wildfires',
     owner: 'Government of Alberta',
     kind: 'live',
+    about: 'wildfires',
     whole: true,
     tz: 'America/Edmonton',
     lat: 54.5,
@@ -694,6 +731,7 @@ export const MORE = [
     area: 'Portugal',
     owner: 'Portuguese Republic',
     kind: 'live',
+    about: 'fires, crashes and storm damage',
     whole: true,
     tz: 'Europe/Lisbon',
     lat: 39.6,
@@ -734,6 +772,7 @@ export const MORE = [
     area: 'Catalonia',
     owner: 'Generalitat de Catalunya',
     kind: 'live',
+    about: 'fires in the countryside',
     whole: true,
     tz: 'Europe/Madrid',
     lat: 41.8,
@@ -773,6 +812,7 @@ export const MORE = [
     area: 'South Australia',
     owner: 'State of South Australia',
     kind: 'live',
+    about: 'fires, crashes and rescues',
     whole: true,
     tz: 'Australia/Adelaide',
     lat: -34.93,

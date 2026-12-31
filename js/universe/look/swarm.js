@@ -98,6 +98,7 @@ export function swarm(
       ...veilOf(U),
       uNear: { value: 0 },
       uLimit: { value: limit },
+      uCrowd: { value: 0 },
     },
     shells = [{ from: -9, to: -4.5, rho: 1.6e-7, high: 95, young: 0.95, flat: true, whole: true }, ...SHELLS].map((s, k) => {
       const r = reach(s.from),
@@ -139,7 +140,7 @@ export function swarm(
         uniforms: s.uniforms,
         vertexShader: `precision highp isampler2D; precision highp sampler3D;
           ${COMMON}${LAMP}${HEAT}${HASH}${TEMPER}${VEIL}
-          uniform isampler2D uCells; uniform vec3 uBase, uPart, uEyePc; uniform mat3 toUs; uniform float uNear, uLimit; varying vec3 vC;
+          uniform isampler2D uCells; uniform vec3 uBase, uPart, uEyePc; uniform mat3 toUs; uniform float uNear, uLimit, uCrowd; varying vec3 vC;
           ${density}
           ${dim || 'float dim(vec3 eye, vec3 p){ return 0.; }'}
           ${hide || 'bool hide(vec3 p, float m){ return false; }'}
@@ -156,7 +157,7 @@ export function swarm(
             vec3 g = p + uEyePc; vec2 n = stars(g); float young = n.y * ${s.young.toFixed(2)}, old = n.x * ${(1 - s.young).toFixed(2)};
             if (q.x > (young + old) * ${s.flat ? `${FILL} * exp(min(abs(up) / ${s.high.toFixed(1)}, 6.))` : FILL.toFixed(2)}) return;
             if (hide(g, m)) return;
-            b += dim(uEyePc, g); ${s.whole ? '' : 'b += 3. * smoothstep(uLimit - .8, uLimit + .8, b);'}
+            b += dim(uEyePc, g); ${s.whole ? '' : 'b += 3. * smoothstep(uLimit - .8, uLimit + .8, b) - uCrowd * smoothstep(2., 20., d);'}
             vec2 l = lamp(b); l.y *= steady(d); if (l.y <= 0.) return;
             vec4 to = projectionMatrix * vec4(mat3(viewMatrix) * (toUs * p), 1.); l.y *= veil(to, d);
             vC = heat(temper(m, young / max(young + old, 1e-6), k.xy)) * l.y; gl_PointSize = l.x; gl_Position = to;
@@ -247,7 +248,11 @@ export function swarm(
       mid.visible = far < wide * 60;
       if (!mid.visible) return;
       shared.uEyePc.value.set(...eye);
-      shared.uNear.value = U.nearStars || 0;
+      // the sixteen closest are drawn by look/starfield.js, up to the distance it gives in nearStars
+      shared.uNear.value = Math.min(U.nearStars || 0, (list[Math.min(15, list.length - 1)]?.d || 0) * 1.0005);
+      // No more stars than there are places in the cells can be drawn. Where it is more crowded, close to the middle, each stands for several
+      const [old, young] = dens(...eye);
+      shared.uCrowd.value = Math.min(2.6, Math.max(0, 1.5 * Math.log2(Math.max(1e-6, (0.75 * old + 0.25 * young) * FILL))));
       for (const s of shells) {
         s.points.visible = s.whole || (Math.hypot(eye[0], eye[1]) < wide * 1.3 + s.r && Math.abs(eye[2]) < 1500 + s.r);
         if (idle?.(eye, s)) s.points.visible = false;

@@ -2,7 +2,7 @@
 // A name keeps its place beside its thing for as long as it can, and fades when it has to go somewhere else.
 import { h } from '../../core/dom.js';
 import { length } from '../space.js';
-import { say, solid } from './words.js';
+import { say, skin, solid } from './words.js';
 
 const FONT = 'Saira, "Arial Narrow", sans-serif',
   EDGE = 14,
@@ -125,7 +125,8 @@ export function makeLabels(U, { blocks, calm }) {
     t.y = ht / 2 - y * k;
     t.dx = x;
     t.dy = -y;
-    const s = Math.min(0.9999, (t.item.r || 0) / km);
+    // the name of a constellation stands between its lines; how large the figure is does not matter for that
+    const s = t.item.sign ? 0 : Math.min(0.9999, (t.item.r || 0) / km);
     t.r = (s / Math.sqrt(1 - s * s)) * k;
     // away from the middle a ball is seen as an ellipse that points outwards
     t.long = t.r;
@@ -191,7 +192,7 @@ export function makeLabels(U, { blocks, calm }) {
     return out;
   }
   const at = (item, d, out) => {
-      const pl = item.at(d);
+      const pl = item.sign ? item.sign() : item.at(d);
       return pl ? U.rel(pl, out) : null;
     },
     hidden = (t, list) =>
@@ -436,7 +437,7 @@ export function makeLabels(U, { blocks, calm }) {
     t.rel = rel;
     put(t);
     t.a += (1 - t.a) * quick;
-    t.far = say(Math.max(0, t.km - (solid(item) ? item.r : 0)));
+    t.far = say(Math.max(0, t.km - skin(item)));
     t.s = t.over
       ? sprite(item.name, 13, { colour: '#d9d2e6' })
       : sprite(item.name, 16, { weight: 600, colour: '#ffffff', space: 0.4 });

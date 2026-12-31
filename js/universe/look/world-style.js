@@ -25,6 +25,7 @@ export function styleOf(o) {
           ((((h + (rnd() * 2 - 1) * dh) % 360) + 360) % 360) / 360,
           Math.min(1, Math.max(0, s + (rnd() * 2 - 1) * ds)),
           Math.min(1, Math.max(0, l + (rnd() * 2 - 1) * dl)),
+          THREE.SRGBColorSpace,
         )
         .toArray(),
     big = Math.min(1, Math.max(0, ((g.r || 1) - 1) / 10)),
@@ -36,7 +37,7 @@ export function styleOf(o) {
       bands: [4, 0.6, 0.6, 1],
       heat: [0, 0, 0, 1500],
       cloud: null,
-      cloudColour: [0.95, 0.96, 0.98],
+      cloudColour: [0.6, 0.61, 0.63],
       storms: 0,
       air: null,
       relief: 0.05,
@@ -119,17 +120,22 @@ export function styleOf(o) {
       const plant = red > 0.45 ? (rnd() < 0.5 ? any(-18, 18) : any(285, 330)) : red > 0.12 ? any(24, 70) : any(78, 128),
         dark = red > 0.45 ? 0.13 : 0.2;
       S.colours = [
-        c(any(206, 224), 0.72, 0.1, 5),
-        c(any(184, 200), 0.6, 0.3, 5),
-        c(plant, 0.34, dark, 5),
-        c(plant - 6, 0.42, dark * 0.62, 5),
-        c(any(30, 44), 0.38, 0.56),
-        c(any(18, 32), 0.36, 0.38),
-        c(any(18, 34), 0.12, 0.36),
+        c(any(208, 224), 0.8, 0.1, 5),
+        c(any(186, 200), 0.62, 0.22, 5),
+        c(plant, 0.44, dark, 5),
+        c(plant - 6, 0.5, dark * 0.62, 5),
+        c(any(28, 42), 0.46, 0.48),
+        c(any(14, 30), 0.44, 0.31),
+        c(any(16, 34), 0.16, 0.3),
       ];
       S.form = [wet, any(0.85, 1.2), 1, type === 'eye' ? any(0.05, 0.4) : warm];
-      S.air = airy(0.0155, { thick: type === 'ocean' ? any(0.28, 0.42) : any(0.2, 0.32), haze: 0.045 });
-      S.cloud = [type === 'ocean' ? any(0.42, 0.58) : any(0.34, 0.5), any(0.8, 1.3), type === 'eye' ? 1 : 0, any(0.85, 1.15)];
+      S.air = airy(0.0155, { thick: type === 'ocean' ? any(0.2, 0.3) : any(0.14, 0.24), haze: 0.03 });
+      S.cloud = [
+        type === 'ocean' ? any(0.42, 0.58) : type === 'eye' ? any(0.2, 0.32) : any(0.34, 0.5),
+        any(0.8, 1.3),
+        type === 'eye' ? 1 : 0,
+        any(0.85, 1.15),
+      ];
       S.storms = 7;
       S.aurora = rnd() < 0.8 ? any(0.5, 1) : 0;
       S.relief = 0.05;
@@ -175,9 +181,9 @@ export function styleOf(o) {
     case 'lava': {
       const h = any(0, 30);
       S.colours = [
-        c(h, 0.08, 0.09),
-        c(h + 10, 0.12, 0.2),
-        c(h + 20, 0.1, 0.3),
+        c(h, 0.1, 0.13),
+        c(h + 10, 0.16, 0.24),
+        c(h + 20, 0.14, 0.36),
         c(h, 0.1, 0.1),
         c(h, 0.1, 0.1),
         c(h, 0.1, 0.1),
@@ -274,19 +280,19 @@ export function styleOf(o) {
       break;
     }
     case 'clear': {
-      const h = any(210, 226);
+      const h = any(213, 221);
       S.colours = [
-        c(h, 0.74, 0.24),
-        c(h - 2, 0.72, 0.34),
-        c(h - 6, 0.68, 0.44),
-        c(h - 10, 0.6, 0.56),
-        c(h, 0.3, 0.86),
-        c(h, 0.7, 0.2),
-        c(h, 0.6, 0.3),
+        c(h + 4, 0.9, 0.2, 2),
+        c(h + 1, 0.86, 0.32, 2),
+        c(h - 2, 0.8, 0.43, 2),
+        c(h - 6, 0.62, 0.62, 2),
+        c(h - 8, 0.25, 0.9, 2),
+        c(h + 6, 0.9, 0.15, 2),
+        c(h + 4, 0.8, 0.25, 2),
       ];
       S.bands = [any(3, 5), any(0.5, 0.75), any(0.7, 1.1), 1.2];
       S.storms = 4;
-      S.air = airy(0.016, { thick: 0.5, haze: 0.08 });
+      S.air = airy(0.016, { thick: 0.4, haze: 0.02 });
       break;
     }
     case 'puffy': {
@@ -318,7 +324,7 @@ export function styleOf(o) {
       ];
       S.bands = [any(2.2, 3.6), 0.85, any(0.9, 1.3), 1.5];
       S.storms = 5;
-      S.air = airy(type === 'hot' ? 0.03 : 0.04, { thick: 0.3, haze: 0.16, hazeColour: [1, 0.9, 0.82] });
+      S.air = airy(type === 'hot' ? 0.03 : 0.04, { thick: 0.18, haze: 0.07, hazeColour: [1, 0.9, 0.82] });
       S.heat = [Math.min(3400, teq * 1.24), Math.min(2300, teq * 0.76), 0.8, 1500];
       if (teq > (type === 'hot' ? 1850 : 1250)) S.tail = Math.min(1, (teq - 1000) / 1400);
       break;
@@ -350,6 +356,6 @@ export function styleOf(o) {
 /** Light of a star on its worlds: its colour, but gentler, as an eye that has got used to it would see it. */
 export function daylight(teff) {
   const c = heat(teff || 5772),
-    k = 0.5;
+    k = 0.4;
   return c.map(v => 1 - k + k * v);
 }

@@ -444,7 +444,8 @@ export function makeLabels(U, { blocks, calm }) {
     const small = Math.min(w, ht);
     t.ring = Math.max(13, t.r + 7);
     // around something that one is at, a ring and a name would only be in the way; the panel names it
-    t.near = !t.whole ? 0 : 1 - smooth(0.12, 0.25, (t.r * 2) / ht);
+    // the way to it ends at U.viewing; a black hole is small in the picture even then, but what is around it is not
+    t.near = !t.whole ? 0 : (1 - smooth(0.12, 0.25, (t.r * 2) / ht)) * smooth(1.9, 3.5, t.km / U.viewing(item));
     t.fade = item.kind === 'constellation' ? 0 : t.near;
     const m = Math.min(t.r, small * 0.6),
       away = !t.front || t.x < -m || t.x > w + m || t.y < -m || t.y > ht + m;

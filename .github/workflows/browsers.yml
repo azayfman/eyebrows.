@@ -41,9 +41,17 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ matrix.engine }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps "$BROWSER"
-        env:
+      # the download sometimes stands still for good, so it gets four minutes and then a new start
+      - env:
           BROWSER: ${{ matrix.engine }}
+        run: |
+          for try in 1 2 3; do
+            if timeout --kill-after=10 240 npx playwright install --with-deps "$BROWSER"; then exit 0; fi
+            echo "::warning::Try $try to install $BROWSER did not work"
+            sudo pkill -9 "apt-get|dpkg" || true
+            sudo dpkg --configure -a || true
+          done
+          exit 1
       # Firefox ends the sound of a page when there is nothing to play it on, so it gets a loudspeaker that leads nowhere
       - if: matrix.engine == 'firefox'
         run: |

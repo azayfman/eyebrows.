@@ -144,6 +144,8 @@ const names = [
   'EinsteinCross',
 ];
 {
+  // clusters come a moment after the page itself
+  await until((U, l) => l.every(i => U.items.find(i)), names);
   const gone = await uni((U, l) => l.filter(i => !U.items.find(i)).join(), names);
   check('all the well-known ones can be flown to', !gone, gone);
 }
@@ -178,7 +180,11 @@ const light = () =>
 await uni(U => (U.jump('M31'), U.post.settle(), 1));
 check('Andromeda is drawn', await until(U => U.galaxies?.whole > 0));
 {
-  const l = await light();
+  let l = await light();
+  for (let i = 0; i < 40 && l.mid < 60; i++) {
+    await p.waitForTimeout(150);
+    l = await light();
+  }
   check('and is bright in its middle', l.mid > 60 && l.mid > l.all * 1.5, JSON.stringify(l));
 }
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));

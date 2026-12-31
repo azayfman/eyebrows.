@@ -588,7 +588,7 @@ export default {
                 9 * Math.log2(Math.max(0.005, big / 6)) * (big > 6 ? 0.6 : 1) -
                 // at a galaxy only its neighbours have names
                 16 * Math.max(0, Math.log2(d / Math.max(1.2, 5 * gaze.apart)));
-            if (w > 12) seen.push([w, i, dx, dy, dz]);
+            if (w > 12 && d < 3000) seen.push([w, i, dx, dy, dz]);
           }
         seen.sort((a, b) => b[0] - a[0]);
         for (const [w, i, x, y, z] of seen.slice(0, 40)) add(item(i), Math.min(99, w), [x * MPC, y * MPC, z * MPC]);

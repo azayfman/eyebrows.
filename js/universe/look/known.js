@@ -37,12 +37,12 @@ export const LOOKS = {
   },
   SMC: {
     arm: [1, turn(35), 0.2],
-    bar: [0.6, 0.9, 1, 2.6],
+    bar: [0.5, 0.9, 0.8, 2.6],
     ring: [0, 0.05, 0, 0],
-    mix: [0.2, 1.8, 1.4],
+    mix: [0.25, 0.8, 2.2],
     ball: 0,
-    disc: 0.42,
-    thick: 0.16,
+    disc: 0.55,
+    thick: 0.07,
   },
   // the famous ones
   M51: {
@@ -69,7 +69,7 @@ export const LOOKS = {
     ring: [0.76, 0.13, 1.7, 0.6],
     mix: [3.4, 0.3, 0.12],
     disc: 0.3,
-    ball: 0.5,
+    ball: 0.42,
     core: 0.12,
     flat: 0.72,
     thick: 0.02,
@@ -111,7 +111,7 @@ export const LOOKS = {
     thick: 0.05,
     jet: [3, 0.95, 0.42, 0, 0.55],
   },
-  M87: { jet: [1, 0.045, 0.0035, 1, 1.5] },
+  M87: { jet: [1, 0.045, 0.0035, 1, 5] },
   NGC5128: {
     arm: [2, turn(10), 0],
     bar: [0, 0, 0.8, 1.8],

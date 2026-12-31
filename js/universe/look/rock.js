@@ -180,7 +180,7 @@ vec4 stones(vec3 p, vec3 n, float many, inout float s, inout float t){
     // knobbly, not round: each is stretched its own way
     vec3 z = normalize(h - .5), qq = q + z * dot(q, z) * (h.z * .7); qq += .16 * w * sin(q.yzx * 5.5 / w + h * 9.); float d = length(qq) / w;
     if (d < 1.) { float e = pow(d, 2.6); if (w * (1. - e) > o.w) { o = vec4(-qq / max(d * w, 1e-4) * 2.1 * pow(d, 1.9), w * (1. - e)); t = h.z; s = 1.; } }
-    else { vec3 a = q - n * dot(q, n); float k = -dot(q, uSun); vec3 m = q + uSun * k; if (k > 0. && o.w <= 0.) s = min(s, smoothstep(.8, 1.05, length(m) / w)); }
+    else { vec3 a = q - n * dot(q, n); float k = -dot(q, uSun); vec3 m = q + uSun * k; if (k > 0. && o.w <= 0.) s = min(s, mix(.42, 1., smoothstep(.7, 1.15, length(m) / w))); }
   }
   return o;
 }

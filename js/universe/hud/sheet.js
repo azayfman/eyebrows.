@@ -1,6 +1,6 @@
 // A panel that is a sheet from below on a phone: pulled up and put away with a finger, or with its button.
 // On a computer it stays an ordinary panel; the style sheet decides.
-import { btn, compact } from '../../core/dom.js';
+import { btn } from '../../core/dom.js';
 
 const STEPS = ['peek', 'half', 'full'];
 export function makeSheet(U, el, { onshut, start = 'half' }) {
@@ -20,7 +20,11 @@ export function makeSheet(U, el, { onshut, start = 'half' }) {
   to(start);
   /* the grip and the heading can be dragged; a press without movement stays a press */
   el.addEventListener('pointerdown', e => {
-    if (!compact() || !e.target.closest('.ugrip, header, .uact') || (e.target.closest('button') && !e.target.closest('.ugrip')))
+    if (
+      !grip.offsetWidth ||
+      !e.target.closest('.ugrip, header, .uact') ||
+      (e.target.closest('button') && !e.target.closest('.ugrip'))
+    )
       return;
     from = { y: e.clientY, h: el.offsetHeight, t: e.timeStamp, v: 0, last: e.clientY, moved: false, id: e.pointerId };
   });

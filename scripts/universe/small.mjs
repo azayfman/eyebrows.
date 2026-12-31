@@ -1,5 +1,5 @@
 // Builds data/universe/small/ and the small parts of data/universe/core/: asteroids, comets and the shapes of small bodies.
-//   node scripts/universe/small.mjs rocks|comets|probes|shapes|outlines [--cache=folder]
+//   node scripts/universe/small.mjs rocks|comets|visits|probes|shapes|outlines [--cache=folder]
 // What is downloaded stays in the cache folder, so a second run asks nobody. See docs/universe/small.md.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -288,6 +288,90 @@ async function comets() {
     }),
   );
   console.log(`  ${rows.length} comets`);
+  await visits();
+}
+
+// Comets that people look up in the past or that a craft has visited
+const FAMOUS = '1P 2P 9P 12P 17P 19P 29P 46P 55P 67P 73P 81P 96P 103P 109P 153P'.split(' ');
+/**
+ * The planets change the path of a comet at every lap, so one set of numbers is right for one visit only. For the famous ones
+ * JPL Horizons gives the numbers of every visit to the Sun since 1890 (Halley: since 240 BC) and of the next ones.
+ * Adds to comets.json.gz: visits: { "67P": [[e, q, i, node, perihelion, day of the closest point], ...] }.
+ */
+async function visits() {
+  const NEW = -40177, // 1890, as days since 2000
+    END = 36525, // 2100
+    day = d => (d + 2451545).toFixed(4),
+    ask = async (name, q) =>
+      JSON.parse(
+        await fetched(
+          `raw/visits/${name}.json`,
+          'https://ssd.jpl.nasa.gov/api/horizons.api?format=json&' +
+            Object.entries(q)
+              .map(([k, v]) => `${k}=${encodeURIComponent(`'${v}'`)}`)
+              .join('&'),
+        ),
+      ).result,
+    elements = async (name, rec, times) => {
+      const t = await ask(name, {
+        COMMAND: rec + ';',
+        OBJ_DATA: 'NO',
+        EPHEM_TYPE: 'ELEMENTS',
+        CENTER: '500@10',
+        OUT_UNITS: 'AU-D',
+        CSV_FORMAT: 'YES',
+        TIME_TYPE: 'TDB',
+        ...times,
+      });
+      // EC, QR, IN, OM, W, Tp
+      return (t.split('$$SOE')[1]?.split('$$EOE')[0] || '')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map(l => l.split(',').slice(2, 8).map(Number))
+        .map(([e, q, i, om, w, tp]) => [e, q, i, om, w, tp - 2451545]);
+    },
+    all = {};
+  for (const des of FAMOUS) {
+    // one entry for each visit whose numbers JPL has worked out on their own: number, year
+    const found = [...(await ask(`${des}-list`, { COMMAND: `DES=${des};` })).matchAll(/^\s+(9\d{7})\s+(-?\d+)\s+(\S+)/gm)]
+      .filter(m => m[3] === des)
+      .map(m => [m[1], (+m[2] - 2000) * 365.25]);
+    const got = [];
+    for (const [k, [rec, about]] of found.entries()) {
+      const next = found[k + 1]?.[1] ?? Infinity,
+        [first] = await elements(`${des}-${rec}`, rec, {
+          START_TIME: 'JD' + day(about),
+          STOP_TIME: 'JD' + day(about + 2),
+          STEP_SIZE: '1d',
+        }),
+        lap = 365.25 * (first[1] / (1 - first[0])) ** 1.5,
+        // from its first visit, or a little before the first one known, up to the next entry
+        from = k ? about - 0.75 * lap : Math.max(des === '1P' ? -Infinity : NEW, about - (des === '1P' ? 1 : 12) * lap),
+        to = Math.min(next + 0.75 * lap, END);
+      if (to <= from) continue;
+      const seen = [];
+      for (const row of await elements(`${des}-${rec}-way`, rec, {
+        START_TIME: 'JD' + day(from),
+        STOP_TIME: 'JD' + day(to),
+        STEP_SIZE: `${Math.max(10, Math.round(lap / 24))}d`,
+      }))
+        if (!seen.some(t => Math.abs(t - row[5]) < 0.4 * lap)) seen.push(row[5]);
+      const inside = seen.filter(t => t > from && t < to);
+      if (!inside.length) continue;
+      for (const row of await elements(`${des}-${rec}-near`, rec, { TLIST_TYPE: 'JD', TLIST: inside.map(day).join(' ') }))
+        got.push([Math.abs(row[5] - about), lap, row]);
+    }
+    // where two entries tell of the same visit, the one made for it counts
+    const kept = [];
+    for (const [, lap, row] of got.sort((a, b) => a[0] - b[0]))
+      if (!kept.some(k => Math.abs(k[5] - row[5]) < 0.4 * lap)) kept.push(row);
+    all[des] = kept.sort((a, b) => a[5] - b[5]).map(r => r.map((x, i) => +x.toFixed([8, 7, 5, 5, 5, 4][i])));
+    console.log(' ', des, all[des].length, 'visits', all[des].map(r => Math.floor(2000 + r[5] / 365.25)).join(' '));
+  }
+  const file = path.join(OUT, 'small/comets.json.gz'),
+    data = JSON.parse(zlib.gunzipSync(await fs.readFile(file)));
+  await save('small/comets.json.gz', JSON.stringify({ ...data, visits: all }));
 }
 
 /* ---------- spacecraft that the solar system tab does not have ---------- */
@@ -520,7 +604,7 @@ async function outlines() {
   console.log(`  ${out.length} outlines`);
 }
 
-const JOBS = { rocks, comets, probes, shapes, outlines };
+const JOBS = { rocks, comets, visits, probes, shapes, outlines };
 if (process.argv[1] === fileURLToPath(import.meta.url))
   for (const j of args.filter(a => !a.startsWith('--'))) {
     if (!JOBS[j]) throw new Error('No such part: ' + j);

@@ -54,8 +54,9 @@ const keyFrom = async (pass, salt) =>
 export const vault = {
   exists: () => !!get('vault'),
   locked: () => vault.exists() && !KEYS.some(k => secret.get(k)),
-  /** Encrypts the keys that are in use now and forgets the open copies. */
+  /** Encrypts the keys that are in use now and forgets the open copies. Refuses while an older lock is shut: its keys would be lost. */
   async close(pass) {
+    if (vault.locked()) return false;
     const salt = crypto.getRandomValues(new Uint8Array(16)),
       iv = crypto.getRandomValues(new Uint8Array(12)),
       keys = Object.fromEntries(KEYS.map(k => [k, secret.get(k)]).filter(x => x[1])),

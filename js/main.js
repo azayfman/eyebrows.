@@ -95,20 +95,23 @@ $('#skip').addEventListener('click', e => {
 /* settings */
 const mb = n => (n < 1e6 ? 'less than 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB');
 export function settings() {
-  const field = (label, el) => h('label', { class: 'f', style: { margin: '8px 0' } }, label, el),
-    key = h('input', { type: 'password', value: secret.get('claude'), placeholder: 'sk-ant-…', autocomplete: 'off' }),
-    sh = h('input', { type: 'password', value: secret.get('shodan'), autocomplete: 'off' }),
+  // While the keys are locked their boxes cannot be filled in: what is in the lock is not known, so saving would throw it away.
+  const locked = vault.locked(),
+    shut = locked && { disabled: true, placeholder: 'Locked. Unlock your keys above to see or change it.' },
+    field = (label, el) => h('label', { class: 'f', style: { margin: '8px 0' } }, label, el),
+    key = h('input', { type: 'password', value: secret.get('claude'), placeholder: 'sk-ant-…', autocomplete: 'off', ...shut }),
+    sh = h('input', { type: 'password', value: secret.get('shodan'), autocomplete: 'off', ...shut }),
     rel = h('input', {
       value: pref('relay', ''),
       placeholder: 'https://your-relay.example.workers.dev',
       inputmode: 'url',
       autocomplete: 'off',
     }),
-    relKey = h('input', { type: 'password', value: secret.get('relay'), autocomplete: 'off' }),
+    relKey = h('input', { type: 'password', value: secret.get('relay'), autocomplete: 'off', ...shut }),
     pass = h('input', { type: 'password', autocomplete: 'new-password' }),
     how = h(
       'select',
-      { 'aria-label': 'Where to keep the keys' },
+      { 'aria-label': 'Where to keep the keys', disabled: locked },
       h('option', { value: 'tab' }, 'Forget them when this tab closes'),
       h('option', { value: 'pass' }, 'Keep them, locked with a passphrase'),
       h('option', { value: 'open' }, 'Keep them without a lock'),
@@ -125,7 +128,7 @@ export function settings() {
     roomMsg = h('p', { class: 'note' }, '…');
   how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
   const showHow = () => {
-    passF.hidden = how.value !== 'pass';
+    passF.hidden = locked || how.value !== 'pass';
     risk.hidden = how.value !== 'open';
   };
   how.onchange = showHow;
@@ -178,6 +181,13 @@ export function settings() {
       );
     }
     let ok = put('relay', u || undefined);
+    if (vault.locked()) {
+      // only the address can have changed; the lock and what is in it stay as they are
+      if (!ok) return toast('This browser refused to store the settings.', 'bad');
+      dispatchEvent(new Event('hb:keys'));
+      d.close();
+      return toast('Saved. Your keys stay locked.');
+    }
     for (const [k, x] of Object.entries(v)) ok = secret.set(k, x, how.value === 'open') && ok;
     if (newPass) ok = (await vault.close(pass.value)) && ok;
     else if (how.value !== 'pass' || !some) vault.drop();
@@ -201,6 +211,7 @@ export function settings() {
           dispatchEvent(new Event('hb:keys'));
           d.close();
           toast('Keys unlocked for this tab');
+          settings(); // now they can be seen and changed
         } else toast('That passphrase does not fit.', 'bad');
       },
     },
@@ -215,7 +226,7 @@ export function settings() {
   const d = modal(
     'Settings',
     h('p', { class: 'note' }, 'Everything works without these. Each one adds something.'),
-    vault.locked() && unlock,
+    locked && unlock,
     h('h3', 'Claude'),
     h(
       'p',
@@ -248,11 +259,16 @@ export function settings() {
       { class: 'row', style: { marginTop: '14px' } },
       btn('Save', save, 'hot'),
       btn('Remove all keys', () => {
+        if (vault.locked() && !confirm('Your keys are locked. Remove them for good?')) return;
         for (const k of ['claude', 'shodan', 'relay']) secret.set(k);
         vault.drop();
         key.value = sh.value = relKey.value = '';
         dispatchEvent(new Event('hb:keys'));
         toast('Keys removed. The relay address stays until you clear it.');
+        if (locked) {
+          d.close();
+          settings();
+        }
       }),
     ),
     h('h3', 'Space on this device'),

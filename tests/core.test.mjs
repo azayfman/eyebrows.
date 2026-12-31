@@ -54,6 +54,40 @@ for (const s of [
 
 const { base, close } = await serve(),
   br = await browser();
+/* kilometres or miles, and the place that goes from one part of the app to the next */
+{
+  const ctx = await context(br),
+    { p } = await open(ctx, base, '#/investigate/graph');
+  const r = await p.evaluate(async () => {
+    const U = await import('./js/core/units.js'),
+      H = await import('./js/core/here.js'),
+      all = () =>
+        [U.dist(0.35), U.dist(12.34), U.dist(4.26, 1), U.height(100), U.speed(100), U.temp(-5), U.area(100)].join(' | '),
+      out = { none: H.here(), km: all() };
+    U.setUnits(true);
+    out.mi = all();
+    U.setUnits(false);
+    let heard = 0;
+    const off = H.onHere(() => heard++);
+    H.goHere({ lat: 41.88, lon: -87.63, name: 'Chicago' }, 'map');
+    H.goHere({ lat: 'x', lon: 1 }, 'map');
+    off();
+    H.goHere({ lat: 41.9, lon: -87.6, name: 'Chicago, north' }, 'map');
+    return { ...out, heard, here: H.here().name };
+  });
+  check(
+    'lengths, speeds and temperatures in metric',
+    r.km === '350 m | 12 km | 4.3 km | 100 m | 100 km/h | -5 °C | 100 km²',
+    r.km,
+  );
+  check(
+    'and in miles and Fahrenheit',
+    r.mi === '1,148 ft | 7.7 mi | 2.6 mi | 328 ft | 62 mph | 23 °F | 38.6 sq mi' || r.mi,
+    r.mi,
+  );
+  check('the place one looks at is passed on', r.none === null && r.heard === 1 && r.here === 'Chicago, north', r);
+  await ctx.close();
+}
 /* dates west of London */
 {
   const ctx = await context(br, { timezoneId: 'America/New_York' }),
@@ -67,6 +101,10 @@ const { base, close } = await serve(),
       };
     return {
       day: D.day('2026-12-22'),
+      midnight: ['2026-12-31T00:00:00Z', '2026-12-31T00:00:00', '2026-12-31 00:00:00.000Z', '2026-12-31T00:00:00+00:00'].map(
+        t => D.day(t) + '|' + D.when(t),
+      ),
+      later: D.day('2026-12-31T00:01:00Z'),
       when: D.when('2026-12-22'),
       none: [D.day(null), D.when(''), D.ago(undefined), D.num(''), D.num(null), D.big(''), D.num(0)],
       ago: [D.ago(iso(0)), D.ago(iso(-1)), D.ago(iso(-3))],
@@ -86,6 +124,11 @@ const { base, close } = await serve(),
       ].map(D.safeUrl),
     };
   });
+  check(
+    'a day written as midnight in world time stays that day too',
+    r.midnight.every(x => x === '31 Dec 2026|31 Dec 2026') && r.later === '30 Dec 2026',
+    r,
+  );
   check('a date stays that day in New York', r.day === '22 Dec 2026' && r.when === '22 Dec 2026', r);
   check('missing dates and numbers are not 1970 or zero', JSON.stringify(r.none) === '["","","","–","–","–","0"]', r.none);
   check('today, yesterday, days ago', r.ago.join() === 'today,yesterday,3 days ago', r.ago);

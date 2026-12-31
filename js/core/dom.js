@@ -383,6 +383,9 @@ export const big = n => (none(n) ? '–' : Intl.NumberFormat('en-US', { notation
 export const usd = n => (none(n) ? '–' : n < 0 ? '-$' + big(-n) : '$' + big(n));
 /* "2026-12-22" is that day everywhere: it must not turn into the evening before for people west of London. */
 const DATE_ONLY = /^\d{4}-\d\d-\d\d$/;
+/* Many sources write a mere day as "midnight, world time". That is a day as well, or it would turn into the evening before. */
+const MIDNIGHT = /^(\d{4}-\d\d-\d\d)[T ]00:00(:00(\.0+)?)?(Z|[+-]00:?00)?$/,
+  plain = t => (typeof t === 'string' && MIDNIGHT.exec(t.trim())?.[1]) || t;
 export const toDate = t => {
   if (t == null || t === '') return new Date(NaN);
   if (typeof t === 'string' && DATE_ONLY.test(t.trim())) {
@@ -399,6 +402,7 @@ export const utc = t => {
   return Date.parse(/T[\d:.]+$/.test(s) ? s + 'Z' : s);
 };
 export function ago(t) {
+  t = plain(t);
   const d = toDate(t);
   let s = (Date.now() - d) / 1e3;
   if (typeof t === 'string' && DATE_ONLY.test(t.trim()) && !isNaN(d)) {
@@ -433,11 +437,12 @@ function clock(o) {
   return clocks.get(k) || clocks.set(k, new Intl.DateTimeFormat('en-GB', o)).get(k);
 }
 export const day = t => {
-  const d = toDate(t);
+  const d = toDate(plain(t));
   return isNaN(d) ? '' : clock(DAY).format(d);
 };
 /** Date and time on the viewer's own clock. zone: true adds which clock that is ("GMT-5"); a zone name shows another place's clock. */
 export const when = (t, zone) => {
+  t = plain(t);
   const d = toDate(t);
   if (isNaN(d)) return '';
   if (typeof t === 'string' && DATE_ONLY.test(t.trim())) return day(t);

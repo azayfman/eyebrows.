@@ -146,14 +146,36 @@ await Promise.all([
     await p.waitForSelector('#view .panel');
     check('a new visit starts locked', !(await get('claude')));
     await settings();
+    const lock = (await stored()).match(/"hb.vault":"(?:[^"\\]|\\.)*"/)[0];
+    check(
+      'locked keys cannot be typed over',
+      await p.evaluate(() =>
+        [...document.querySelectorAll('dialog input[type=password]')].every(
+          i => i.disabled || i.autocomplete === 'current-password' || i.closest('label').hidden,
+        ),
+      ),
+    );
+    await p.fill('dialog input[inputmode=url]', 'https://relay.example');
+    await p.click('dialog button:text-is("Save")');
+    await p.waitForSelector('dialog', { state: 'detached' });
+    check(
+      'saving while the keys are locked keeps them, and stores the relay',
+      (await stored()).includes(lock) && (await stored()).includes('relay.example'),
+      await stored(),
+    );
+    check(
+      'nothing can lock other keys over them',
+      !(await p.evaluate(async () => (await import('./js/core/store.js')).vault.close('another one'))),
+    );
+    await settings();
+    await p.fill('dialog input[inputmode=url]', '');
     await p.fill('dialog input[autocomplete=current-password]', 'wrong');
     await p.click('dialog button:text-is("Unlock")');
     await p.waitForSelector('#toasts :text("does not fit")');
     await p.fill('dialog input[autocomplete=current-password]', 'correct horse');
     await p.click('dialog button:text-is("Unlock")');
-    await p.waitForSelector('dialog', { state: 'detached' });
-    check('the passphrase unlocks it', (await get('claude')) === 'sk-test-1');
-    await settings();
+    await p.waitForFunction(() => document.querySelector('dialog input[type=password]')?.value === 'sk-test-1');
+    check('the passphrase unlocks it, and Settings opens again with it', (await get('claude')) === 'sk-test-1');
     await p.selectOption('dialog select', 'open');
     check('keeping keys without a lock comes with a warning', (await p.innerText('dialog')).includes('could read keys'));
     await p.click('dialog button:text-is("Remove all keys")');

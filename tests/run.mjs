@@ -25,9 +25,10 @@ const one = f =>
     }, 240e3);
     c.on('close', code => {
       clearTimeout(stop);
-      if (code) failed.push(f);
+      // a file that was stopped, or that crashed the program, ends without a number: that is a failure too
+      if (code !== 0) failed.push(f);
       console.log(`${out.trimEnd()}  (${((Date.now() - t) / 1000).toFixed(0)} s)`);
-      res(code);
+      res(code ?? 1);
     });
   });
 // fewer at a time when the computer is already busy, because slow pages would fail for the wrong reason

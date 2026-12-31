@@ -796,7 +796,8 @@
     left: 14px;
     bottom: 128px;
   }
-  .uhud:has(> .uintro:not([hidden])) .ufacts {
+  .uhud:has(> .uintro:not([hidden])) .ufacts,
+  .uhud:has(> .uleft:not([hidden])) .ufacts {
     display: none;
   }
   .uhud:has(> .ug:not([hidden])) .ustick {
@@ -880,6 +881,9 @@
     border-radius: 18px !important;
     border-bottom: 1px solid #b9a2e82e !important;
     padding: 10px 0 0;
+  }
+  .stage .uhud:has(> .uleft:not([hidden])) .ufacts:not([hidden]) {
+    display: flex;
   }
   .stage .uleft.usheet {
     inset: 58px auto auto 8px;

@@ -7,7 +7,20 @@ import { say, solid } from './words.js';
 const FONT = 'Saira, "Arial Narrow", sans-serif',
   EDGE = 14,
   // of small and many things only a few get a name at a time, or the picture would be a list
-  MOST = { small: 6, satellite: 6, craft: 6, world: 8, constellation: 16, star: 14, moon: 9 },
+  MOST = {
+    small: 6,
+    sat: 6,
+    craft: 6,
+    field: 4,
+    lens: 4,
+    early: 4,
+    quasar: 6,
+    void: 6,
+    world: 8,
+    constellation: 16,
+    star: 14,
+    moon: 9,
+  },
   SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
   group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
   smooth = (a, b, x) => {
@@ -495,8 +508,9 @@ export function makeLabels(U, { blocks, calm }) {
         g.globalAlpha = a * 0.88;
         g.stroke();
       }
-      paint(t.s, t.box[0], t.box[1], here * t.near);
-      paint(t.s2, t.box[0], t.box[1] + t.s.h + 3, here * t.near * 0.95);
+      const b = here * smooth(0.25, 0.75, t.near); // half gone it would only be a smudge
+      paint(t.s, t.box[0], t.box[1], b);
+      paint(t.s2, t.box[0], t.box[1] + t.s.h + 3, b * 0.95);
       if (compare && solid(t.item)) beside(t, here);
     }
     if (arrow && t.a * t.out > 0.02) {

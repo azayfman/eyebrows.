@@ -10,6 +10,7 @@ import { CENTRE, PC, fromGal, place, toGal } from '../space.js';
 
 const WIDE = 40, // kiloparsecs from edge to edge of the map of the disc
   MID = [8.178, 0, -0.0208], // the galaxy's middle from the Sun, on galactic axes, in kiloparsecs
+  TOP = [5, 6, 2, 6], // the largest values in the four parts of that map: old stars, young stars, gas, dust
   BAND = 0.55, // the brightest value in the photograph
   vec = v => `vec3(${v.map(x => x.toFixed(5)).join(', ')})`,
   QUAD = 'out vec2 v; void main(){ v = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -22,12 +23,13 @@ const WIDE = 40, // kiloparsecs from edge to edge of the map of the disc
 /** Light and dust at a place p (kiloparsecs from the middle of the galaxy, on galactic axes). foot: how blurred, in kpc. */
 const MEDIUM = /* glsl */ `
 uniform sampler2D uDisc; uniform sampler3D uNoise;
+const vec4 TOP = vec4(${TOP.map(v => v.toFixed(1)).join(', ')});
 const vec3 REDDEN = vec3(.74, 1., 1.38); // dust takes more of the blue light than of the red
 float bend(vec3 p, float r){ return r < 9. ? 0. : .055 * pow(r - 9., 1.35) * (p.y * .954 + p.x * .3) / r; } // the disc is bent up on one side
 void medium(vec3 p, float foot, out vec3 light, out float dust){
   float r = length(p.xy), z = p.z - bend(p, r), h = abs(z), n = float(textureSize(uNoise, 0).x);
   vec4 m = vec4(0.);
-  if (r < 19.8 && h < 4.) { m = textureLod(uDisc, vec2(p.x, -p.y) / ${WIDE.toFixed(1)} + .5, log2(max(foot, 1e-4) * float(textureSize(uDisc, 0).x) / ${WIDE.toFixed(1)})); m *= m * vec4(3.2, 3., 2., 4.); }
+  if (r < 19.8 && h < 4.) { m = textureLod(uDisc, vec2(p.x, -p.y) / ${WIDE.toFixed(1)} + .5, log2(max(foot, 1e-4) * float(textureSize(uDisc, 0).x) / ${WIDE.toFixed(1)})); m *= m * TOP; }
   float flare = 1. + r * r * .006;
   // threads and gaps that the flat map cannot have
   float near = 1. - smoothstep(.15, .6, foot);
@@ -40,13 +42,13 @@ void medium(vec3 p, float foot, out vec3 light, out float dust){
   light = vec3(1., .80, .58) * (m.r * .066 * (thin * .86 + thick * .14))
         + vec3(.58, .77, 1.) * (m.g * .15 * d1 * (1. + .8 * turb * near))
         + vec3(1., .26, .36) * (m.b * .3 * d1 * (1. + turb * near));
-  dust = m.a * 1.15 * (d1 * mix(1., .25 + th, .85) * .8 + d2 * .12 * th * th);
+  dust = m.a * 1.0 * (d1 * mix(1., .25 + th, .85) * .8 + d2 * .12 * th * th);
   // the bar, thick as a peanut in its inner half, 27 degrees from the line to the Sun
   vec2 u = vec2(-p.x * .891 + p.y * .454, p.x * .454 + p.y * .891);
   float ax = abs(u.x), ay = abs(u.y), az = abs(p.z), puff = .24 + .16 * exp(-pow((ax - 1.1) / .7, 2.));
   float inner = pow(pow(ax * ax / 1.1 + ay * ay / .27, 1.5) + pow(az / puff, 3.), .3333);
   float bar = exp(-pow(ax / 4.1, 4.) - pow(ay / .55, 2.) - az / .2);
-  light += vec3(1., .70, .42) * (1.7 * exp(-inner * 1.6) + .16 * bar);
+  light += vec3(1., .70, .42) * (1.7 * exp(-inner * 1.6) + .30 * bar);
   float core = length(p) + .012; light += vec3(1., .78, .55) * (.012 / (core * core) * exp(-core / .12));
   // the halo: old stars far above and below
   light += vec3(1., .86, .72) * .0055 * pow(1. + length(vec3(p.xy, p.z * 1.5)) / 1.4, -3.3) * (1. - smoothstep(1.8, 3.5, az)) * (1. - smoothstep(14., 19., r));
@@ -87,7 +89,7 @@ const SPHERE = `vec2 sphere(vec3 d){ return vec2(.5 - atan(d.y, d.x) * .15915494
 // How many stars there are at a place, compared with the surroundings of the Sun; p in parsecs from the middle. The same in JavaScript below
 const STARS = /* glsl */ `
 uniform sampler2D uCount; uniform vec2 uUsual; uniform float uStars;
-vec4 flatMap(vec2 p){ vec4 m = textureLod(uCount, vec2(p.x, -p.y) / ${(WIDE * 1000).toFixed(1)} + .5, 0.); return m * m * vec4(3.2, 3., 2., 4.); }
+vec4 flatMap(vec2 p){ vec4 m = textureLod(uCount, vec2(p.x, -p.y) / ${(WIDE * 1000).toFixed(1)} + .5, 0.); return m * m * vec4(${TOP.map(v => v.toFixed(1)).join(', ')}); }
 vec2 stars(vec3 p){
   vec4 m = flatMap(p.xy); float h = abs(p.z), r = length(p), ax = -p.x * .891 + p.y * .454, ay = p.x * .454 + p.y * .891;
   float bulge = 9. * exp(-1.4 * length(vec3(ax / 1050., ay / 520., p.z / 330.))), halo = .0016 * pow(max(r, 500.) / 8178., -3.4);
@@ -254,8 +256,7 @@ export default {
       const count = new THREE.DataTexture(data, n, n);
       count.minFilter = count.magFilter = THREE.LinearFilter;
       count.needsUpdate = true;
-      const top = [3.2, 3],
-        read = (x, y, c) => {
+      const read = (x, y, c) => {
           const u = Math.min(n - 1.001, Math.max(0, (x / (WIDE * 1000) + 0.5) * n - 0.5)),
             v = Math.min(n - 1.001, Math.max(0, (0.5 - y / (WIDE * 1000)) * n - 0.5)),
             i = Math.floor(u),
@@ -264,7 +265,7 @@ export default {
             s = u - i,
             w = v - j,
             m = (a(0, 0) * (1 - s) + a(1, 0) * s) * (1 - w) + (a(0, 1) * (1 - s) + a(1, 1) * s) * w;
-          return m * m * top[c];
+          return m * m * TOP[c];
         },
         usual = [0, 1].map(c => {
           let s = 0;
@@ -304,6 +305,50 @@ export default {
       });
       group.add(field.mid);
       U.items.source({ find: id => field.find(id) });
+      U.wake();
+    }
+    /** Four files with twice as many points across, fetched when one is on the way out and the device can show them. */
+    let finer = high && U.q.tex >= 4096 ? 0 : 2; // 0: not yet, 1: under way, 2: done or not wanted
+    async function fine() {
+      finer = 1;
+      const t = new THREE.WebGLRenderTarget(4096, 4096, {
+          depthBuffer: false,
+          generateMipmaps: true,
+          minFilter: THREE.LinearMipmapLinearFilter,
+        }),
+        old = shared.uDisc.value,
+        m = new THREE.ShaderMaterial({
+          uniforms: { a: { value: null }, to: { value: new THREE.Vector4() } },
+          vertexShader: FLAT,
+          fragmentShader:
+            'uniform sampler2D a; uniform vec4 to; varying vec2 u; void main(){ gl_FragColor = to * texture2D(a, u).r; }',
+          blending: THREE.CustomBlending,
+          blendSrc: THREE.OneFactor,
+          blendDst: THREE.OneFactor,
+          transparent: true,
+          ...flat,
+        });
+      let i = 0;
+      for (const part of ['old', 'young', 'gas', 'dust']) {
+        const a = await picture(U, `milkyway/disc-${part}.webp`);
+        a.generateMipmaps = false;
+        a.minFilter = THREE.LinearFilter;
+        m.uniforms.a.value = a;
+        m.uniforms.to.value.set(0, 0, 0, 0).setComponent(i++, 1);
+        if (i === 1) {
+          U.renderer.setRenderTarget(t);
+          U.renderer.setClearColor(0, 0);
+          U.renderer.clear(true, false, false);
+        }
+        paint(U, m, t);
+        U.renderer.setRenderTarget(null);
+        a.dispose();
+        await new Promise(r => setTimeout(r, 60)); // one large picture at a time, so that the flight does not stutter
+      }
+      m.dispose();
+      shared.uDisc.value = t.texture;
+      old.dispose();
+      finer = 2;
       U.wake();
     }
     U.later = [...(U.later || []), more().catch(e => console.error('universe milky way', e))];
@@ -364,6 +409,7 @@ export default {
         over.visible = w > 0;
         if (!over.visible) return;
         over.material.uniforms.w.value = w;
+        if (!finer && sun > 300) U.finer = fine().catch(e => console.error('universe milky way', e));
         shared.uTrue.value = 1 - ramp(Math.log(200), Math.log(2500), Math.log(sun));
         const e = shared.uEye.value,
           gone = [p[0] / 1000 - MID[0] - e.x, p[1] / 1000 - MID[1] - e.y, p[2] / 1000 - MID[2] - e.z];

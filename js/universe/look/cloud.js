@@ -242,3 +242,243 @@ uniform mat3 uRay; uniform vec2 uShift, uLow; uniform float uFrame;
 float two(vec2 a){ a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
 vec3 ray(){ vec2 v = (gl_FragCoord.xy + uShift) / uLow * 2. - 1.; return normalize(uRay * vec3(v, 1.)); }
 float first(){ return fract(two(.5 * gl_FragCoord.xy) * .25 + two(gl_FragCoord.xy) + .03125 + uFrame); }`;
+
+/* ---- clouds ---- */
+
+// Tools for shapes. p is in units of the cloud's radius; one box of noise covers one unit of what is handed in.
+const KIT = /* glsl */ `
+uniform sampler3D uNoise; uniform vec3 uSeed; uniform vec4 uStars[4]; uniform vec4 uA, uB, uC;
+float S(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).r * 2. - 1.; }  // soft, -1 to 1
+float T(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).g; }            // threads, 0 to 1
+float H(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).b; }            // heaps, 0 to 1
+float F(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).a * 2. - 1.; }  // fine grain, -1 to 1
+vec3 warp(vec3 p, float k){ return vec3(S(p), S(p.yzx + .37), S(p.zxy + .71)) * k; }
+mat2 turn(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+float bump(float x, float w){ x /= w; return exp(-x * x); }
+float stick(vec3 p, vec3 a, vec3 b){ vec3 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); } // distance to a line from a to b
+`;
+
+// The light of up to four stars on its way through the cloud. What it gives: the glow of each place, and how much dust lies there.
+const LIGHT = /* glsl */ `
+uniform sampler3D uShape; uniform vec4 uHot; uniform vec3 uCold, uWarm, uTeal, uBlue, uOwnA, uOwnB; uniform float uEat, uGlow, uDust, uShine, uTop;
+vec4 lit(vec3 p){
+  vec4 s = textureLod(uShape, p * .5 + .5, 0.); s.rgb *= s.rgb;
+  vec3 e = mix(uOwnA, uOwnB, s.a) * s.b * 2.;
+  float far = 0., tint = 0.; vec3 blue = vec3(0.);
+  for (int i = 0; i < 4; i++) {
+    if (uStars[i].w <= 0.) continue;
+    vec3 v = uStars[i].xyz - p; float d = length(v), sum = 0.; const int N = 22;
+    for (int k = 0; k < N; k++) { vec4 q = textureLod(uShape, (p + v * (float(k) + .5) / float(N)) * .5 + .5, 0.); sum += q.r * q.r * .55 + q.g * q.g; }
+    float f = uStars[i].w / (d * d + .012) * exp(-sum / float(N) * d * uEat);
+    // hot light makes the gas glow; every light is thrown back by dust
+    far += f * uHot[i]; blue += f * uBlue * (1. - uHot[i] * .75);
+  }
+  float in_ = far / (far + .05 + s.r * 1.2), g = s.r * (.25 + s.r) * smoothstep(.0, .5, far) * (1. - exp(-far * 1.6));
+  vec3 hue = mix(uCold, uWarm, smoothstep(.12, .55, in_)); hue = mix(hue, uTeal, smoothstep(.62, .97, in_));
+  e += hue * g * uGlow + blue * (s.g * .8 + s.r * .2) * uShine;
+  return vec4(sqrt(e / (e + uTop)), sqrt(clamp(s.g * uDust, 0., 1.)));
+}`;
+
+const VOLUME = 'out vec2 v; void main(){ v = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
+  PALETTE = {
+    cold: [0.85, 0.09, 0.07], // sulphur and nitrogen where the light just arrives
+    warm: [1, 0.24, 0.3], // hydrogen
+    teal: [0.36, 0.86, 0.82], // oxygen close to hot stars
+    blue: [0.42, 0.62, 1], // starlight thrown back by dust
+    ownA: [1, 0.2, 0.16], // shock fronts: hydrogen
+    ownB: [0.25, 0.85, 0.8], // and oxygen
+  };
+
+/**
+ * A cloud as a box of numbers, worked out a few layers at a time so that nothing stutters.
+ * shape: GLSL "vec4 shape(vec3 p)" with p from -1 to 1: x: gas, y: dust, z: light of its own (shock fronts), w: hue of that light, 0 to 1 each.
+ * It has to fade out before length(p) = 1. stars: [[x, y, z, power, hot 0..1]], at most 4. a, b, c: numbers for the shape. For the rest see below.
+ * step(n) works out n more layers and says whether all is there.
+ */
+export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b = [0, 0, 0, 0], c = [0, 0, 0, 0], size, ...o }) {
+  const n = size || { high: 128, medium: 80, low: 56 }[U.q.name],
+    target = () => {
+      const t = new THREE.WebGL3DRenderTarget(n, n, n, { type: THREE.UnsignedByteType, depthBuffer: false });
+      t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter;
+      t.texture.generateMipmaps = false;
+      return t;
+    },
+    v4 = (l, d = 0) => new THREE.Vector4(...[0, 1, 2, 3].map(i => l[i] ?? d)),
+    col = k => ({ value: new THREE.Vector3(...(o[k] || PALETTE[k])) }),
+    rnd = i => ((Math.sin(seed * 127.1 + i * 311.7) * 43758.5453) % 1) + 1,
+    uniforms = {
+      z: { value: 0 },
+      uNoise: { value: noiseBox(U) },
+      uSeed: { value: new THREE.Vector3(rnd(1), rnd(2), rnd(3)) },
+      uStars: { value: [0, 1, 2, 3].map(i => v4(stars[i] || [])) },
+      uHot: { value: v4([0, 1, 2, 3].map(i => stars[i]?.[4] ?? 1)) },
+      uA: { value: v4(a) },
+      uB: { value: v4(b) },
+      uC: { value: v4(c) },
+      uShape: { value: null },
+      uCold: col('cold'),
+      uWarm: col('warm'),
+      uTeal: col('teal'),
+      uBlue: col('blue'),
+      uOwnA: col('ownA'),
+      uOwnB: col('ownB'),
+      uEat: { value: o.eat ?? 9 }, // how fast gas and dust swallow the light of the stars
+      uGlow: { value: o.glow ?? 6 }, // light of lit gas
+      uShine: { value: o.shine ?? 0.6 }, // starlight thrown back
+      uDust: { value: o.dust ?? 1 },
+      uTop: { value: 4 },
+    },
+    make = body =>
+      new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3,
+        uniforms,
+        vertexShader: VOLUME,
+        fragmentShader: `precision highp sampler3D; in vec2 v; uniform float z; out vec4 o; ${KIT} ${body}`,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    first = make(
+      `${shape} void main(){ vec3 p = vec3(v, z) * 2. - 1.; vec4 s = clamp(shape(p), 0., 1.) * (1. - smoothstep(.88, .985, length(p))); o = vec4(sqrt(s.xyz), s.w); }`,
+    ),
+    second = make(`${LIGHT} void main(){ o = lit(vec3(v, z) * 2. - 1.); }`),
+    raw = target(),
+    done = target();
+  uniforms.uShape.value = raw.texture;
+  let at = 0;
+  return {
+    texture: done.texture,
+    get ready() {
+      return at >= 2 * n;
+    },
+    layers: 2 * n,
+    step(k = 8) {
+      while (k > 0 && at < 2 * n) {
+        const now = at < n,
+          from = at % n,
+          to = Math.min(n, from + k);
+        bakeBox(U, now ? raw : done, now ? first : second, uniforms.z, from, to);
+        k -= to - from;
+        at += to - from;
+        if (at === 2 * n) {
+          raw.dispose();
+          first.dispose();
+          second.dispose();
+        }
+      }
+      return at >= 2 * n;
+    },
+    dispose() {
+      raw.dispose();
+      done.dispose();
+      first.dispose();
+      second.dispose();
+    },
+  };
+}
+
+const THROUGH = /* glsl */ `
+uniform sampler3D uBox, uNoise; uniform mat3 uAxes; uniform vec3 uAt; uniform float uGain, uThick, uFade, uGrain;
+out vec4 o;
+void main(){
+  o = vec4(0., 0., 0., 1.);
+  vec3 d = uAxes * ray(), e = -uAt; float b = dot(e, d); vec3 q = e - d * b; float h = 1. - dot(q, q); // d and the eye on the cloud's axes
+  if (h <= 0.) return;
+  h = sqrt(h); float t0 = max(0., -b - h), t1 = -b + h; if (t1 <= 0.) return;
+  float j = first(), len = t1 - t0; vec3 L = vec3(0.); float T = 1.;
+  // from inside, the first steps are short: what is close fills most of the picture
+  float bow = t0 > 0. ? 1. : 1.7, last = 0.;
+  for (int i = 0; i < STEPS; i++) {
+    float u = (float(i) + 1.) / float(STEPS), to = len * pow(u, bow), ds = to - last, t = t0 + last + ds * j; last = to;
+    vec3 p = e + d * t;
+    // the box has only so many points: finer threads come from noise, the more of them the closer one looks
+    vec4 n1 = textureLod(uNoise, p * 1.9, 0.); float near = 1. / (1. + t * 3.);
+    vec3 off = (n1.rab - .5) * .075;
+    if (near > .25) { vec4 n2 = textureLod(uNoise, p * 7.3 + n1.r * .2, 0.); off += (n2.rab - .5) * .03; n1.g = mix(n1.g, n1.g * n2.g * 2.4, near); }
+    vec4 c = textureLod(uBox, (p + off) * .5 + .5, 0.); c *= c;
+    vec3 g = min(c.rgb, vec3(.985)); g = g / (1. - g) * 4.; // see uTop
+    float f = mix(1., .45 + 1.5 * n1.g, uGrain); g *= f; float k = c.a * uThick * mix(1., f, .6);
+    float x = max(k * ds, 1e-4), w = exp(-x); L += T * g * ds * (1. - w) / x; T *= w;
+    if (T < .01) break;
+  }
+  o = vec4(L * uGain * uFade, mix(1., T, uFade));
+}`;
+
+/** Draws clouds into the small picture of a fog. add() for each cloud; draw() takes those with a place, back to front. */
+export function cloudRoom(U, mist) {
+  const cube = new THREE.BoxGeometry(2, 2, 2),
+    scene = new THREE.Scene(),
+    list = new Set();
+  return {
+    /** box: from cloudBox. axes: THREE.Matrix3 whose rows are the cloud's axes on ours. gain: light. thick: how much the dust hides. */
+    add(box, { axes, gain = 1, thick = 6, grain = 0.7 }) {
+      const uniforms = {
+          ...mist.uniforms,
+          uBox: { value: box.texture },
+          uNoise: { value: noiseBox(U) },
+          uAxes: { value: axes },
+          uAt: { value: new THREE.Vector3() },
+          uGain: { value: gain },
+          uThick: { value: thick },
+          uGrain: { value: grain },
+          uFade: { value: 0 },
+          uView: { value: new THREE.Matrix3() },
+          uSpan: { value: new THREE.Vector2() },
+        },
+        m = new THREE.Mesh(
+          cube,
+          new THREE.ShaderMaterial({
+            glslVersion: THREE.GLSL3,
+            uniforms,
+            // the cube around the cloud; depth plays no part, so nothing is cut off close to the eye
+            vertexShader: `uniform mat3 uAxes, uView; uniform vec3 uAt; uniform vec2 uSpan;
+              void main(){ vec3 p = uView * (transpose(uAxes) * (uAt + position * 1.01)); gl_Position = vec4(p.xy / uSpan, 0., -p.z); }`,
+            fragmentShader: `precision highp sampler3D; ${RAY} ${THROUGH.replaceAll('STEPS', U.q.steps)}`,
+            side: THREE.BackSide,
+            blending: THREE.CustomBlending,
+            blendSrc: THREE.OneFactor,
+            blendDst: THREE.SrcAlphaFactor,
+            depthTest: false,
+            depthWrite: false,
+            transparent: true,
+          }),
+        );
+      m.frustumCulled = false;
+      scene.add(m);
+      const c = {
+        fade: 0,
+        /** at: from the camera to the middle, on our axes, in radii of the cloud. */
+        place(at) {
+          uniforms.uAt.value.set(at[0], at[1], at[2]);
+          c.away = uniforms.uAt.value.length();
+          uniforms.uAt.value.applyMatrix3(axes);
+          m.renderOrder = -c.away * c.r;
+        },
+        r: 1,
+        mesh: m,
+        uniforms,
+        remove() {
+          scene.remove(m);
+          m.material.dispose();
+          list.delete(c);
+        },
+      };
+      list.add(c);
+      return c;
+    },
+    draw() {
+      const m4 = new THREE.Matrix4().makeRotationFromQuaternion(U.cam.q),
+        view = new THREE.Matrix3().setFromMatrix4(m4).transpose(),
+        tan = Math.tan((U.cam.fov * Math.PI) / 360);
+      for (const c of list) {
+        c.mesh.visible = c.fade > 0;
+        c.uniforms.uFade.value = c.fade;
+        c.uniforms.uView.value.copy(view);
+        c.uniforms.uSpan.value.set((tan * U.f.w) / U.f.h, tan);
+      }
+      U.renderer.setRenderTarget(mist.low);
+      U.renderer.setClearColor(0x000000, 1);
+      U.renderer.clear(true, false, false);
+      U.renderer.render(scene, eye);
+    },
+  };
+}

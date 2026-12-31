@@ -155,7 +155,8 @@ export function makeLabels(U, { blocks, calm }) {
         rel ||= at(item, f.d);
         if (!rel) return;
         const km = length(rel);
-        if (item.r / km > 0.012) out.push({ id: item.id, v: rel.map(x => x / km), km, s: Math.asin(Math.min(1, item.r / km)) });
+        if (item.r / km > 0.012)
+          out.push({ item, id: item.id, v: rel.map(x => x / km), km, s: Math.asin(Math.min(1, item.r / km)) });
       };
     see(f.room?.item);
     if (U.chosen !== f.room?.item) see(U.chosen);
@@ -179,7 +180,8 @@ export function makeLabels(U, { blocks, calm }) {
     if (side === 2) return [t.x - sw / 2, t.y - r - 9 - sh, t.x + sw / 2, t.y - r - 9];
     if (side === 3) return [t.x - sw / 2, t.y + r + 8, t.x + sw / 2, t.y + r + 8 + sh];
     const x = Math.cos(tilt) * o,
-      y = t.y - Math.sin(tilt) * o - sh / 2;
+      // beside a large ball the lower corner of the name is next to it, so that the name keeps off the ball
+      y = t.y - Math.sin(tilt) * o - (sh / 2) * (1 + tilt / 0.78);
     return side ? [t.x - x - sw, y, t.x - x, y + sh] : [t.x + x, y, t.x + x + sw, y + sh];
   }
   const meets = (a, b, m) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m;
@@ -197,6 +199,19 @@ export function makeLabels(U, { blocks, calm }) {
     const cid = U.chosen?.id;
     wants.delete(cid);
     const block = solids(f),
+      balls = block.map(b => {
+        const t = { item: b.item, rel: b.v.map(x => x * b.km) };
+        put(t);
+        return t;
+      }),
+      // names of what is further away keep off a ball in front of them
+      onBall = (t, b) =>
+        balls.some(
+          o =>
+            o.front &&
+            (o.item === t.item || o.km < t.km) &&
+            Math.hypot(o.x - Math.min(b[2], Math.max(b[0], o.x)), o.y - Math.min(b[3], Math.max(b[1], o.y))) < o.r + 3,
+        ),
       few = Math.round(Math.min(34, Math.max(9, (w * ht) / 26000))),
       list = [];
     for (const [id, c] of wants) {
@@ -218,14 +233,14 @@ export function makeLabels(U, { blocks, calm }) {
     list.sort((a, b) => b[0] - a[0]);
     const taken = blocks(),
       shown = new Set();
-    if (chosen?.box) taken.push(chosen.box);
+    if (chosen?.box && chosen.near > 0.1) taken.push(chosen.box);
     for (const [, id, t] of list.slice(0, few * 3)) {
       if (shown.size >= few) break;
       dress(t);
       const sides = t.mark === 'none' ? [0] : [t.on || t.a > 0.02 ? t.side : 0, 0, 1, 2, 3];
       const fits = sides.find(s => {
         const b = box(t, s);
-        return b[0] > 4 && b[2] < w - 4 && b[1] > 4 && b[3] < ht - 4 && !taken.some(o => meets(b, o, 5));
+        return b[0] > 4 && b[2] < w - 4 && b[1] > 4 && b[3] < ht - 4 && !taken.some(o => meets(b, o, 5)) && !onBall(t, b);
       });
       if (fits === undefined) continue;
       t.next = fits;
@@ -372,7 +387,9 @@ export function makeLabels(U, { blocks, calm }) {
     // the ring glides to its size and lets go when the thing fills the picture
     const small = Math.min(w, ht);
     t.ring = Math.max(13, t.r + 7);
-    t.fade = item.kind === 'constellation' || !t.whole ? 0 : 1 - smooth(0.34, 0.5, t.r / small);
+    // around something that one is at, a ring and a name would only be in the way; the panel names it
+    t.near = !t.whole ? 0 : 1 - smooth(0.12, 0.25, (t.r * 2) / ht);
+    t.fade = item.kind === 'constellation' ? 0 : t.near;
     const m = Math.min(t.r, small * 0.6),
       away = !t.front || t.x < -m || t.x > w + m || t.y < -m || t.y > ht + m;
     t.out += ((away ? 1 : 0) - t.out) * quick;
@@ -382,7 +399,7 @@ export function makeLabels(U, { blocks, calm }) {
       bw = Math.max(t.s.w, t.s2.w),
       bh = t.s.h + t.s2.h + 2,
       o = Math.max(13, reach(t, Math.cos(tilt), -Math.sin(tilt)) + 7) + 10,
-      [x, y] = free(t.x + Math.cos(tilt) * o, t.y - Math.sin(tilt) * o - bh / 2 + 2, bw, bh);
+      [x, y] = free(t.x + Math.cos(tilt) * o, t.y - Math.sin(tilt) * o - (bh / 2) * (1 + tilt / 0.78) + 2, bw, bh);
     t.box = [x, y, x + bw, y + bh];
   }
   /** Moves a box out of the panels and into the picture, by as little as possible. */
@@ -443,8 +460,8 @@ export function makeLabels(U, { blocks, calm }) {
         g.globalAlpha = a * 0.88;
         g.stroke();
       }
-      paint(t.s, t.box[0], t.box[1], here);
-      paint(t.s2, t.box[0], t.box[1] + t.s.h + 3, here * 0.95);
+      paint(t.s, t.box[0], t.box[1], here * t.near);
+      paint(t.s2, t.box[0], t.box[1] + t.s.h + 3, here * t.near * 0.95);
       if (compare && solid(t.item)) beside(t, here);
     }
     if (arrow && t.a * t.out > 0.02) {
@@ -489,7 +506,11 @@ export function makeLabels(U, { blocks, calm }) {
     /** The thing whose name or mark is under a point: { item, off } with off in pixels, or null. */
     at(px, py, pad = 4) {
       const inside = (b, m) => b && px > b[0] - m && px < b[2] + m && py > b[1] - m && py < b[3] + m;
-      if (chosen && ((chosen.out < 0.5 && inside(chosen.box, pad)) || (arrow && chosen.out > 0.5 && inside(arrow.box, pad + 8))))
+      if (
+        chosen &&
+        ((chosen.out < 0.5 && chosen.near > 0.3 && inside(chosen.box, pad)) ||
+          (arrow && chosen.out > 0.5 && inside(arrow.box, pad + 8)))
+      )
         return { item: chosen.item, off: 0, arrow: chosen.out > 0.5 };
       let best = null;
       for (const t of tags.values()) {

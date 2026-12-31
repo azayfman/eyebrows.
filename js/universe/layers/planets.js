@@ -247,6 +247,7 @@ export default {
           w = b.local(d + b.lap / 1000);
         for (let i = 0; i < 3; i++) later[i] = w[i] - v[i];
         b.axes = lockedAxes([-v[0], -v[1], -v[2]], later, axes(b.up, d)[2]);
+        if (LOOK[b.id]?.shift) b.axes = [b.axes[0].map(x => -x), b.axes[1].map(x => -x), b.axes[2]];
       }
       if (!b.axes) {
         const f = (b.frame ||= frameOf(poleOf(b.id))),
@@ -352,7 +353,7 @@ export default {
         const b = byId.get(id),
           o = LOOK[id] || { a: b.r, b: b.r, c: b.r },
           la = lat * E.RAD,
-          lo = lon * E.RAD,
+          lo = (lon - (o.shift || 0)) * E.RAD,
           n = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)],
           k = 1 / Math.sqrt((o.a * n[0]) ** 2 + (o.b * n[1]) ** 2 + (o.c * n[2]) ** 2),
           pl = place(SOL, [0, 0, 0]),
@@ -798,7 +799,7 @@ export default {
         best.km = 1e24;
         best.item = null;
         budget = 2;
-        crowd = 1 - soft(5, 40, Math.max(...bodies.map(b => (b.up ? 0 : b.px))));
+        crowd = 1 - soft(5, 40, Math.max(...bodies.map(b => (b.up && !b.up.open ? 0 : b.px))));
         if (wish && wish.px <= 1.1) wish = null;
         for (const b of bodies) {
           if (b.up) continue;

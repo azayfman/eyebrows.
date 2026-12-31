@@ -96,12 +96,14 @@ export const redSpot = d => {
     third = second + (284.95 - 43.3) + (870.536 - 870.27) * d;
   return -third;
 };
-/** Axes of a body, null for one that this file does not know. Jupiter's map is turned so that its spot (47.8 degrees west on the map) lies where it is. */
+/**
+ * Axes of a body's map, null for one that this file does not know. Some maps have longitude 180 in their middle (shift). Jupiter's map is turned so that its spot (47.8 degrees west on the map) lies where it is.
+ */
 export function axesOf(id, d) {
   if (id === 'earth') return earthAxes(d);
   if (!AXES[id]) return null;
   const [ra, dec, w] = AXES[id](d / 36525, d);
-  return axesFrom([ra, dec, id === 'jupiter' ? w + redSpot(d) + 47.8 : w]);
+  return axesFrom([ra, dec, w + (id === 'jupiter' ? redSpot(d) + 47.8 : LOOK[id]?.shift || 0)]);
 }
 
 const ROCK = { top: 8, rough: 0.055, pits: 1, share: 0.45, look: [1, 0.55] },
@@ -110,7 +112,7 @@ const ROCK = { top: 8, rough: 0.055, pits: 1, share: 0.45, look: [1, 0.55] },
 export const LOOK = {
   mercury: {
     a: 2439.7,
-    map: { name: 'mercury', top: 8, colour: [126, 118, 110] },
+    map: { name: 'mercury', top: 4, colour: [126, 118, 110] },
     tiles: tint(trek('Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m', 5, 7)),
     relief: { file: 'mercury-h2.bin.gz', w: 2048, step: 8, most: 5, reach: 1 },
     tone: [1.35, 1, 0, 1],
@@ -121,11 +123,12 @@ export const LOOK = {
     a: 6051.8,
     map: { name: 'venus', top: 4, colour: [225, 205, 165] },
     gas: { live: 0.35, fine: 0.05 },
+    gain: [1.5, 1.36, 1.05],
     air: {
       height: 130,
       colour: [0.9, 0.8, 0.6],
-      thick: 0.12,
-      haze: 0.5,
+      thick: 0.06,
+      haze: 0.3,
       hazeColour: [1, 0.93, 0.78],
       hazeHeight: 5,
       dimHaze: [0, 0.02, 0.1],
@@ -161,16 +164,17 @@ export const LOOK = {
       ...trek('Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', 5, 7),
       ...trek('Mars/EQ/CTX_beta01_uncontrolled_5m_Caltech', 8, 11, '.png', true),
     ],
+    gain: [1.75, 1.65, 1.5],
     relief: { file: 'mars-h4.bin.gz', step: 4, most: 21, reach: 1 },
     made: { top: 5, rough: 0.06, pits: 0.6, share: 0.2, look: [1, 0.45] },
     air: {
       height: 88,
       colour: [0.9, 0.7, 0.5],
       thick: 0.02,
-      haze: 0.22,
+      haze: 0.07,
       hazeColour: [1, 0.72, 0.48],
       hazeHeight: 11,
-      dimHaze: [0.02, 0.12, 0.3],
+      dimHaze: [0.01, 0.05, 0.1],
     },
   },
   jupiter: {
@@ -241,6 +245,7 @@ export const LOOK = {
     moonlike: 0,
   },
   pluto: {
+    shift: 180,
     a: 1188.3,
     map: { name: 'pluto', top: 8, colour: [186, 160, 132] },
     relief: { file: 'pluto-h2.bin.gz', w: 2048, step: 16, most: 6, reach: 1 },
@@ -258,6 +263,7 @@ export const LOOK = {
     },
   },
   Charon: {
+    shift: 180,
     a: 606,
     map: { name: 'charon', top: 4, colour: [140, 134, 128] },
     relief: { file: 'charon-h2.bin.gz', w: 2048, step: 16, most: 7, reach: 1 },
@@ -270,14 +276,16 @@ export const LOOK = {
     moonlike: 0.35,
   },
   Europa: {
+    shift: 180,
     a: 1560.8,
     map: { name: 'europa', top: 8, colour: [196, 178, 158] },
     made: { top: 3, rough: 0.06, pits: 0.1, share: 0.05, look: [1, 0.3] },
     moonlike: 0.3,
   },
-  Ganymede: { a: 2631.2, map: { name: 'ganymede', top: 8, colour: [138, 128, 116] }, made: ICE, moonlike: 0.4 },
-  Callisto: { a: 2410.3, map: { name: 'callisto', top: 8, colour: [96, 86, 74] }, made: ROCK, moonlike: 0.5 },
+  Ganymede: { shift: 180, a: 2631.2, map: { name: 'ganymede', top: 8, colour: [138, 128, 116] }, made: ICE, moonlike: 0.4 },
+  Callisto: { shift: 180, a: 2410.3, map: { name: 'callisto', top: 8, colour: [96, 86, 74] }, made: ROCK, moonlike: 0.5 },
   Titan: {
+    shift: 180,
     a: 2574.7,
     map: { name: 'titan', top: 4, colour: [168, 120, 62] },
     made: { top: 6, rough: 0.05, look: [0.8, 0.4] },
@@ -287,10 +295,10 @@ export const LOOK = {
       colour: [0.35, 0.55, 1],
       thick: 0.09,
       haze: 1.7,
-      hazeColour: [1, 0.68, 0.28],
+      hazeColour: [1, 0.58, 0.17],
       hazeHeight: 48,
       forward: 0.55,
-      dimHaze: [0.02, 0.16, 0.5],
+      dimHaze: [0.02, 0.24, 0.6],
       layers: [0.25, 90, 420],
     },
   },

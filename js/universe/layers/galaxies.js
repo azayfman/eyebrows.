@@ -291,7 +291,7 @@ export default {
               d = Math.hypot(dx, dy, dz),
               big = (decode.size(s.a[j * 4 + 2]) / 1000 / d) * f.px,
               g = data.list[i],
-              w = rank(g, g[F.id]) + 9 * Math.log2(Math.max(0.02, big / 6)) * (big > 6 ? 0.6 : 1);
+              w = rank(g, g[F.id]) + 9 * Math.log2(Math.max(0.005, big / 6)) * (big > 6 ? 0.6 : 1);
             if (w > 12) seen.push([w, i, dx, dy, dz]);
           }
         seen.sort((a, b) => b[0] - a[0]);

@@ -107,6 +107,8 @@ export default {
 
     /* ---- all of them as items ---- */
     const front = n => n.match(/^(\d+[PDI]\/)/)?.[1] || n.split(' (')[0],
+      // the famous ones go by the name that people use
+      called = (id, [first = id] = []) => (/^67P/.test(id) ? id : /Comet/.test(first) || first === id ? first : 'Comet ' + first),
       byId = new Map(),
       words = [],
       all = rows.map(row => {
@@ -125,8 +127,8 @@ export default {
           bare = id.replace(/^\d+[PDI]\//, '').replace(/^[CPDI]\/[^(]*\((.*)\)$/, '$1');
         const it = {
           id,
-          name: id,
-          also: [bare, ...(known?.[2] || []), 'Comet ' + bare, ...(row[F.also] ? [row[F.also]] : [])],
+          name: known && !alien ? called(id, known[2]) : id,
+          also: [id, bare, ...(known?.[2] || []), 'Comet ' + bare, ...(row[F.also] ? [row[F.also]] : [])],
           kind: alien ? 'interstellar' : 'comet',
           rank: known?.[0] ?? Math.max(4, Math.min(26, 26 - 1.5 * (M1 - 4) - (row[1] === 'P' ? 0 : 4))),
           r: km / 2,

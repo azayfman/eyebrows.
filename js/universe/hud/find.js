@@ -1,5 +1,5 @@
 // The search of the universe: one field, results while one types, Enter flies there.
-import { fold, h, nextId, set } from '../../core/dom.js';
+import { COMPACT, fold, h, nextId, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
 import { say } from './words.js';
 import { icon } from './icons.js';
@@ -11,7 +11,6 @@ export function makeFind(U, H) {
     input = h('input', {
       type: 'search',
       class: 'ufield',
-      placeholder: 'Find anything in the universe',
       'aria-label': 'Find anything in the universe',
       role: 'combobox',
       'aria-autocomplete': 'list',
@@ -23,6 +22,11 @@ export function makeFind(U, H) {
       maxlength: 80,
     }),
     el = h('div', { class: 'ufind', role: 'search' }, icon('find'), input, h('kbd', { 'aria-hidden': 'true' }, '/'), list);
+  // a phone has room for one word only
+  const small = matchMedia(COMPACT),
+    hint = () => (input.placeholder = small.matches ? 'Find…' : 'Find anything in the universe');
+  small.addEventListener('change', hint);
+  hint();
   let rows = [],
     cur = -1,
     turn = 0,

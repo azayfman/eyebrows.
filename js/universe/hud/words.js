@@ -1,8 +1,11 @@
 // Words for places, speeds and kinds that several parts of the frame use.
 import { AU, C, CENTRE, LY, PC, SOL, between, length, parsecs, say } from '../space.js';
 
-/** A name inside a sentence: "the Moon". */
-export const the = name => String(name).replace(/^The /, 'the ');
+/** A name inside a sentence: "the Moon", "the Earth". */
+export const the = name =>
+  String(name)
+    .replace(/^The /, 'the ')
+    .replace(/^Earth$/, 'the Earth');
 /** "Planets" -> "Planet", for one of them. */
 export const one = many =>
   String(many || '')
@@ -29,8 +32,8 @@ export function gap(from, item, d) {
   const pl = item.at(d);
   return pl ? Math.max(0, length(between(from, pl)) - (solid(item) ? item.r : 0)) : null;
 }
-/** Has a surface that hides what is behind it. Clouds and galaxies are far larger than any star. */
-export const solid = item => item.r > 0 && item.r < 2e9 && item.kind !== 'constellation' && item.kind !== 'cluster';
+/** Has a surface that hides what is behind it. The largest black hole is still smaller than the smallest nebula or cluster. */
+export const solid = item => item.r > 0 && item.r < 3e11 && item.kind !== 'constellation' && item.kind !== 'cluster';
 
 /** Where one is, in a few words. near: { km, item }, the closest thing with a surface. */
 export function where(U, near, d) {

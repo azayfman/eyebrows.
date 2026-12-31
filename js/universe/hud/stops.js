@@ -191,13 +191,9 @@ export const STOPS = [
   {
     id: 'size',
     name: 'How big is it?',
-    text: 'Each stop shows an earlier one beside it, in its true size.',
+    text: 'Each stop also shows an earlier one as an outline, in its true size.',
     stops: [
-      [
-        'earth',
-        'The Earth, with the outline of the Moon beside it. The Moon is a bit more than a quarter as wide.',
-        { with: 'moon' },
-      ],
+      ['earth', 'The Earth, with the outline of the Moon. The Moon is a bit more than a quarter as wide.', { with: 'moon' }],
       ['jupiter', 'Eleven Earths side by side reach across Jupiter. More than a thousand would fit inside.', { with: 'earth' }],
       ['sun', 'Ten Jupiters or 109 Earths reach across the Sun.', { with: 'jupiter' }],
       ['Sirius', 'The brightest star of our night is 1.7 times as wide as the Sun, and 25 times as bright.', { with: 'sun' }],

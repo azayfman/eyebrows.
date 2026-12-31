@@ -2522,6 +2522,9 @@ body[data-area='cameras'] #top .goto {
   * {
     box-shadow: none !important;
     text-shadow: none !important;
+    /* or a page printed right away would still be fading from light text to dark */
+    transition: none !important;
+    animation: none !important;
   }
   .panel > .body,
   .stack,

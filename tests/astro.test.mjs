@@ -44,6 +44,15 @@ const list = '.picklist .item',
         if (Math.abs(a[i] - 201) < 4 && Math.abs(a[i + 1] - 155) < 4 && Math.abs(a[i + 2] - 255) < 4) n++;
       return n;
     }),
+  /** Waits until something holds, for a slow computer, but not for longer than three seconds. Gives back the milliseconds, or 0. */
+  within = async (p, holds) => {
+    const t = Date.now();
+    while (Date.now() - t < 3000) {
+      if (await holds()) return Date.now() - t || 1;
+      await p.waitForTimeout(50);
+    }
+    return 0;
+  },
   /** Puts a value into a date field the way typing does, also one the field would not let a test type. */
   goTo = async (p, value) => {
     await p.evaluate(v => {
@@ -87,7 +96,11 @@ async function time() {
   n = await frames(p);
   const was = await text(p, '.clock');
   await p.waitForTimeout(1600);
-  check('one minute a second moves the picture and the clock', (await frames(p)) - n > 6 && (await text(p, '.clock')) !== was);
+  check(
+    'one minute a second moves the picture and the clock',
+    (await frames(p)) - n > 6 && (await text(p, '.clock')) !== was,
+    (await frames(p)) - n,
+  );
 
   await goTo(p, '20270-01-01T10:00');
   check('a mistyped year says what is allowed', /1000 to 3000/.test(await toasts(p)), await toasts(p));
@@ -199,7 +212,7 @@ async function things() {
   await p.fill('.picklist input[type=search]', 'zzz');
   check('a search without a match says so', /matches “zzz”/.test(await text(p, '.picklist')));
   await pick(p, 'Asteroids', 'apophis');
-  check('an asteroid is marked in the picture', (await ring(p)) > 30, await ring(p));
+  check('an asteroid is marked in the picture', await within(p, async () => (await ring(p)) > 30), await ring(p));
   check('and says how exact it is', /150,000 km/.test(await fact(p, 'How exact')));
 
   await pick(p, 'Missions', 'voyager 1');
@@ -252,7 +265,7 @@ async function things() {
   check('Felis has its constellation', /^Hydra/.test(await fact(p, 'Constellation')));
   await goTo(p, '2027-07-25T00:00');
   await pick(p, 'Planets', 'pluto');
-  check('Pluto is marked in the night sky', (await ring(p)) > 30, await ring(p));
+  check('Pluto is marked in the night sky', await within(p, async () => (await ring(p)) > 30), await ring(p));
   check(
     'it has times for rising and setting',
     /UTC/.test(await fact(p, 'Next rises')) && /° high/.test(await fact(p, 'Next highest')),
@@ -266,8 +279,7 @@ async function things() {
   let n = await frames(p);
   await p.keyboard.press('ArrowLeft');
   await p.keyboard.press('+');
-  await p.waitForTimeout(80);
-  check('arrow keys and plus work', (await frames(p)) > n);
+  check('arrow keys and plus work', await within(p, async () => (await frames(p)) > n));
   await p.keyboard.press('Escape');
   check('Escape clears the selection', /Click a planet/.test(await text(p, '.chosen')));
 
@@ -276,7 +288,7 @@ async function things() {
   await mode(p, 'Night sky');
   await p.click('.chosen >> text="Go to it"');
   await p.waitForSelector('.viewtabs [aria-pressed="true"]:has-text("Solar system")', { timeout: 9000 }).catch(() => {});
-  for (let i = 0; i < 40 && (await ring(p)) <= 30; i++) await p.waitForTimeout(100); // a slow computer takes longer to draw it
+  await within(p, async () => (await ring(p)) > 30);
   check(
     'the Earth is shown from outside, not in its own sky',
     (await p.getAttribute('.viewtabs >> text="Solar system"', 'aria-pressed')) === 'true' && (await ring(p)) > 30,

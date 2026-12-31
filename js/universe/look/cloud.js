@@ -24,15 +24,18 @@ export function noiseBox(U) {
     t = new THREE.WebGL3DRenderTarget(n, n, n, { type: THREE.UnsignedByteType, depthBuffer: false }),
     m = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
-      uniforms: { z: { value: 0 } },
+      uniforms: { z: { value: 0 }, uMany: { value: 10 } },
       vertexShader:
         'in vec3 position; out vec2 v; void main(){ v = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `precision highp float; precision highp int; in vec2 v; uniform float z; out vec4 o; ${TILED}
+      fragmentShader: `precision highp float; precision highp int; in vec2 v; uniform float z; uniform int uMany; out vec4 o; ${TILED}
         void main(){ vec3 p = vec3(v, z);
-          float a = tile(p, 4, 1u) + .5 * tile(p, 8, 2u) + .25 * tile(p, 16, 3u) + .125 * tile(p, 32, 4u);
-          float g = 0., k = .55, w = 1.; int c = 4; for (int i = 0; i < 4; i++) { float r = 1. - abs(tile(p + .07 * a, c, uint(i) + 11u)) * 1.9; r = clamp(r, 0., 1.); r *= r; g += k * r * w; w = clamp(r * 1.7, 0., 1.); k *= .55; c *= 2; }
-          float h = .62 * cells(p, 5, 21u) + .26 * cells(p, 10, 22u) + .12 * cells(p, 20, 23u);
-          float f = tile(p, 16, 31u) + .6 * tile(p, 32, 32u);
+          // all in one loop with one call each: written out ten times, the shader takes seconds to build on some computers
+          float a = 0., g = 0., h = 0., f = 0., k = .55, w = 1.;
+          for (int i = 0; i < uMany; i++) {
+            int n = i < 4 ? 4 << i : i < 8 ? 4 << (i - 4) : 16 << (i - 8); float v = tile(p + (i > 3 && i < 8 ? .07 * a : 0.), n, uint(i) + (i < 4 ? 1u : i < 8 ? 7u : 23u));
+            if (i < 4) a += v / float(1 << i); else if (i < 8) { float r = clamp(1. - abs(v) * 1.9, 0., 1.); r *= r; g += k * r * w; w = clamp(r * 1.7, 0., 1.); k *= .55; } else f += i == 8 ? v : .6 * v;
+          }
+          for (int i = 0; i < uMany - 7; i++) h += (i == 0 ? .62 : i == 1 ? .26 : .12) * cells(p, 5 << i, 21u + uint(i));
           o = vec4(.5 + .42 * a, g * .95, h, .5 + .4 * f); }`,
       depthTest: false,
       depthWrite: false,
@@ -103,11 +106,14 @@ void main(){
   vec2 e = b.xy / b.z / vec2(dot(uBefore[0], uBefore[0]), dot(uBefore[1], uBefore[1])), at = e * .5 + .5;
   float moved = length((e - v) * uFull * .5);
   if (b.z <= 0. || max(abs(e.x), abs(e.y)) > 1.) { o = even; return; }
-  ivec2 c = ivec2(floor(g)), top = ivec2(uLow) - 1; vec4 now = texelFetch(low, clamp(c, ivec2(0), top), 0), a = now, z = now;
-  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec4 s = texelFetch(low, clamp(c + ivec2(x, y), ivec2(0), top), 0); a = min(a, s); z = max(z, s); }
-  vec4 old = texture(was, at), slack = (z - a) * .35 + .002;
+  ivec2 c = ivec2(floor(g)), top = ivec2(uLow) - 1; vec4 now = texelFetch(low, clamp(c, ivec2(0), top), 0);
+  vec4 old = texture(was, at), seen = old;
+  if (moved > .02) { // the old picture may not differ from what is around the new pixel
+    vec4 a = now, z = now, s = texelFetch(low, clamp(c + ivec2(1, 0), ivec2(0), top), 0); a = min(a, s); z = max(z, s);
+    s = texelFetch(low, clamp(c - ivec2(1, 0), ivec2(0), top), 0); a = min(a, s); z = max(z, s); s = texelFetch(low, clamp(c + ivec2(0, 1), ivec2(0), top), 0); a = min(a, s); z = max(z, s);
+    s = texelFetch(low, clamp(c - ivec2(0, 1), ivec2(0), top), 0); a = min(a, s); z = max(z, s); vec4 slack = (z - a) * .5 + .002; seen = clamp(old, a - slack, z + slack); }
   float still = 1. - smoothstep(.02, .6, moved);
-  old = mix(clamp(old, a - slack, z + slack), old, still);
+  old = mix(seen, old, still);
   // a small pixel says most about the pixel that lies in its middle
   vec2 off = (g - floor(g) - .5) * uFull / uLow; float w = exp(-dot(off, off) * 1.1);
   float many = mix(min(n, 10.), n, still) * .42;
@@ -184,6 +190,10 @@ export function fog(U, { part = 2, order = 0, depth = 'float depth(vec3 d){ retu
   return {
     mesh: over,
     low,
+    /** What was drawn last, in full size. */
+    get full() {
+      return full[flip].texture;
+    },
     uniforms: { uRay, uShift, uFrame, uLow },
     /** Forgets the pictures so far. */
     reset: () => (n = 0),
@@ -248,33 +258,35 @@ float first(){ return fract(two(.5 * gl_FragCoord.xy) * .25 + two(gl_FragCoord.x
 // Tools for shapes. p is in units of the cloud's radius; one box of noise covers one unit of what is handed in.
 const KIT = /* glsl */ `
 uniform sampler3D uNoise; uniform vec3 uSeed; uniform vec4 uStars[4]; uniform vec4 uA, uB, uC;
-float S(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).r * 2. - 1.; }  // soft, -1 to 1
-float T(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).g; }            // threads, 0 to 1
-float H(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).b; }            // heaps, 0 to 1
-float F(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).a * 2. - 1.; }  // fine grain, -1 to 1
+float S(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).r * 3.4 - 1.75; }  // soft, -1 to 1
+float T(vec3 p){ return min(1., textureLod(uNoise, p + uSeed, 0.).g * 1.35); }            // threads, 0 to 1
+float H(vec3 p){ return clamp(textureLod(uNoise, p + uSeed, 0.).b * 2.2 - .58, 0., 1.); }            // heaps, 0 to 1
+float F(vec3 p){ return textureLod(uNoise, p + uSeed, 0.).a * 3.4 - 1.75; }  // fine grain, -1 to 1
 vec3 warp(vec3 p, float k){ return vec3(S(p), S(p.yzx + .37), S(p.zxy + .71)) * k; }
 mat2 turn(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+float net(vec3 p){ float a = S(p) + .30 * S(p * 2.7 + .2), b = S(p + .47) + .30 * S(p * 2.7 + .6); return .62 * exp(-22. * a * a) + .62 * exp(-22. * b * b); } // long threads that cross
 float bump(float x, float w){ x /= w; return exp(-x * x); }
 float stick(vec3 p, vec3 a, vec3 b){ vec3 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); } // distance to a line from a to b
 `;
 
 // The light of up to four stars on its way through the cloud. What it gives: the glow of each place, and how much dust lies there.
 const LIGHT = /* glsl */ `
-uniform sampler3D uShape; uniform vec4 uHot; uniform vec3 uCold, uWarm, uTeal, uBlue, uOwnA, uOwnB; uniform float uEat, uGlow, uDust, uShine, uTop;
+uniform sampler3D uShape; uniform int uCount, uWay; uniform vec4 uHot; uniform vec3 uTint[4]; uniform vec3 uCold, uWarm, uTeal, uOwnA, uOwnB; uniform float uEat, uGlow, uDust, uShine, uTop;
 vec4 lit(vec3 p){
   vec4 s = textureLod(uShape, p * .5 + .5, 0.); s.rgb *= s.rgb;
   vec3 e = mix(uOwnA, uOwnB, s.a) * s.b * 2.;
   float far = 0., tint = 0.; vec3 blue = vec3(0.);
-  for (int i = 0; i < 4; i++) {
-    if (uStars[i].w <= 0.) continue;
-    vec3 v = uStars[i].xyz - p; float d = length(v), sum = 0.; const int N = 22;
+  for (int i = 0; i < uCount; i++) {
+    vec3 v = uStars[i].xyz - p; float d = length(v), sum = 0.; int N = uWay;
     for (int k = 0; k < N; k++) { vec4 q = textureLod(uShape, (p + v * (float(k) + .5) / float(N)) * .5 + .5, 0.); sum += q.r * q.r * .55 + q.g * q.g; }
     float f = uStars[i].w / (d * d + .012) * exp(-sum / float(N) * d * uEat);
     // hot light makes the gas glow; every light is thrown back by dust
-    far += f * uHot[i]; blue += f * uBlue * (1. - uHot[i] * .75);
+    far += f * uHot[i]; blue += f * uTint[i] * (1. - uHot[i] * .75);
   }
-  float in_ = far / (far + .05 + s.r * 1.2), g = s.r * (.25 + s.r) * smoothstep(.0, .5, far) * (1. - exp(-far * 1.6));
-  vec3 hue = mix(uCold, uWarm, smoothstep(.12, .55, in_)); hue = mix(hue, uTeal, smoothstep(.62, .97, in_));
+  // a lit wall shines as brightly as the light that reaches it, up to what its gas can turn into light
+  float part = far / (far + .06 + s.r * .9), g = s.r * (.06 + 1.1 * s.r) * far / (1. + .45 * far);
+  part += .10 * S(p * .55 + .3) + .06 * S(p * 1.7);
+  vec3 hue = mix(uCold, uWarm, smoothstep(.06, .50, part)); hue = mix(hue, uTeal, smoothstep(.58, .98, part));
   e += hue * g * uGlow + blue * (s.g * .8 + s.r * .2) * uShine;
   return vec4(sqrt(e / (e + uTop)), sqrt(clamp(s.g * uDust, 0., 1.)));
 }`;
@@ -295,8 +307,8 @@ const VOLUME = 'out vec2 v; void main(){ v = position.xy * .5 + .5; gl_Position 
  * It has to fade out before length(p) = 1. stars: [[x, y, z, power, hot 0..1]], at most 4. a, b, c: numbers for the shape. For the rest see below.
  * step(n) works out n more layers and says whether all is there.
  */
-export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b = [0, 0, 0, 0], c = [0, 0, 0, 0], size, ...o }) {
-  const n = size || { high: 128, medium: 80, low: 56 }[U.q.name],
+export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b = [0, 0, 0, 0], c = [0, 0, 0, 0], points, ...o }) {
+  const n = points || { high: 128, medium: 80, low: 56 }[U.q.name],
     target = () => {
       const t = new THREE.WebGL3DRenderTarget(n, n, n, { type: THREE.UnsignedByteType, depthBuffer: false });
       t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter;
@@ -316,10 +328,12 @@ export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b =
       uB: { value: v4(b) },
       uC: { value: v4(c) },
       uShape: { value: null },
+      uCount: { value: Math.min(4, stars.length) },
+      uWay: { value: U.q.name === 'high' ? 20 : 14 }, // looks on the way to each star
       uCold: col('cold'),
       uWarm: col('warm'),
       uTeal: col('teal'),
-      uBlue: col('blue'),
+      uTint: { value: [0, 1, 2, 3].map(i => new THREE.Vector3(...(o.tints?.[i] || o.blue || PALETTE.blue))) },
       uOwnA: col('ownA'),
       uOwnB: col('ownB'),
       uEat: { value: o.eat ?? 9 }, // how fast gas and dust swallow the light of the stars
@@ -345,6 +359,7 @@ export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b =
     done = target();
   uniforms.uShape.value = raw.texture;
   let at = 0;
+  const ready = build(U, raw, new THREE.Mesh(TRI, first), new THREE.Mesh(TRI, second));
   return {
     texture: done.texture,
     get ready() {
@@ -352,6 +367,7 @@ export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b =
     },
     layers: 2 * n,
     step(k = 8) {
+      if (!ready()) return false;
       while (k > 0 && at < 2 * n) {
         const now = at < n,
           from = at % n,
@@ -377,31 +393,76 @@ export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b =
 }
 
 const THROUGH = /* glsl */ `
-uniform sampler3D uBox, uNoise; uniform mat3 uAxes; uniform vec3 uAt; uniform float uGain, uThick, uFade, uGrain;
+uniform sampler3D uBox, uNoise; uniform mat3 uAxes; uniform vec3 uAt; uniform vec3 uSeed; uniform float uGain, uThick, uFade, uGrain, uNet; uniform int uSteps;
 out vec4 o;
 void main(){
   o = vec4(0., 0., 0., 1.);
   vec3 d = uAxes * ray(), e = -uAt; float b = dot(e, d); vec3 q = e - d * b; float h = 1. - dot(q, q); // d and the eye on the cloud's axes
   if (h <= 0.) return;
   h = sqrt(h); float t0 = max(0., -b - h), t1 = -b + h; if (t1 <= 0.) return;
-  float j = first(), len = t1 - t0; vec3 L = vec3(0.); float T = 1.;
+  float j = first(), len = t1 - t0; vec3 L = vec3(0.), T = vec3(1.);
   // from inside, the first steps are short: what is close fills most of the picture
   float bow = t0 > 0. ? 1. : 1.7, last = 0.;
-  for (int i = 0; i < STEPS; i++) {
-    float u = (float(i) + 1.) / float(STEPS), to = len * pow(u, bow), ds = to - last, t = t0 + last + ds * j; last = to;
+  for (int i = 0; i < uSteps; i++) {
+    float u = (float(i) + 1.) / float(uSteps), to = len * pow(u, bow), ds = to - last, t = t0 + last + ds * j; last = to;
     vec3 p = e + d * t;
-    // the box has only so many points: finer threads come from noise, the more of them the closer one looks
-    vec4 n1 = textureLod(uNoise, p * 1.9, 0.); float near = 1. / (1. + t * 3.);
-    vec3 off = (n1.rab - .5) * .075;
-    if (near > .25) { vec4 n2 = textureLod(uNoise, p * 7.3 + n1.r * .2, 0.); off += (n2.rab - .5) * .03; n1.g = mix(n1.g, n1.g * n2.g * 2.4, near); }
-    vec4 c = textureLod(uBox, (p + off) * .5 + .5, 0.); c *= c;
+    // the box has only so many points: finer threads come from the noise. One look at it gives four sizes; a second one only where there is power to spare
+    vec4 n1 = textureLod(uNoise, p * 1.7 + uSeed, 0.);
+#ifdef FINE
+    vec4 n2 = textureLod(uNoise, p * 5.3 + n1.r * .2 + uSeed.zxy, 0.);
+#else
+    vec4 n2 = vec4(n1.a, clamp(n1.g * .6 + n1.a * .8 - .3, 0., 1.), n1.br);
+#endif
+    float thread = n1.g * .62 + n2.g * .38;
+    vec4 c = textureLod(uBox, (p + (n1.rab - .5) * .06 + (n2.rab - .5) * .022) * .5 + .5, 0.); c *= c;
     vec3 g = min(c.rgb, vec3(.985)); g = g / (1. - g) * 4.; // see uTop
-    float f = mix(1., .45 + 1.5 * n1.g, uGrain); g *= f; float k = c.a * uThick * mix(1., f, .6);
-    float x = max(k * ds, 1e-4), w = exp(-x); L += T * g * ds * (1. - w) / x; T *= w;
-    if (T < .01) break;
+    // threads eat into the soft shapes from the box, most at their thin edges, so that rims are crisp and torn
+    float f = smoothstep(.05, .75, thread); g *= mix(1., .12 + 2.1 * f * f, uGrain);
+    // shock fronts: where the noise crosses its middle there is a wrinkled sheet, and a sheet seen on edge is a long thin thread
+    if (uNet > 0.) { float a = n1.r - .54, b = n2.r - .54, h = n1.a - .5; g *= mix(1., .10 + 2.6 * exp(-700. * a * a) + 1.3 * exp(-420. * b * b) + 1.1 * exp(-500. * h * h), uNet); }
+    float k = max(0., c.a - (1. - f) * .30 * uGrain * (1.2 - c.a)) * uThick * mix(1., .5 + 1.1 * f, uGrain);
+    // dust swallows blue light more than red: what lies behind it looks brown
+    vec3 x = max(k * ds * vec3(.80, 1., 1.24), 1e-4), w = exp(-x); L += T * g * ds * (1. - w) / x; T *= w;
+    if (T.r < .01) break;
   }
-  o = vec4(L * uGain * uFade, mix(1., T, uFade));
+  o = vec4(L * uGain * uFade, mix(1., dot(T, vec3(.35, .45, .2)), uFade));
 }`;
+
+/**
+ * Stars behind a dark cloud: in a vertex shader multiply the light of a star with veil(gl_Position, pc), pc being its distance in parsecs.
+ * Takes the uniforms of veilOf(U). One cloud at a time, the one that fills most of the picture.
+ */
+export const VEIL = /* glsl */ `
+uniform sampler2D uVeil; uniform vec3 uVeilAt; // distance of the middle and radius of the cloud in parsecs; how much it counts, 0 to 1
+float veil(vec4 at, float pc){
+  float in_ = smoothstep(0., .7, (pc - uVeilAt.x) / max(uVeilAt.y, 1e-6)) * uVeilAt.z;
+  return in_ <= 0. ? 1. : pow(clamp(textureLod(uVeil, at.xy / at.w * .5 + .5, 0.).a, .002, 1.), in_);
+}`;
+const CLEAR = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+CLEAR.needsUpdate = true;
+export function veilOf(U) {
+  return (U.veil ??= { uVeil: { value: CLEAR }, uVeilAt: { value: new THREE.Vector3() } });
+}
+
+// Steps through a cloud that fills the picture. At medium that is 52 looks at textures for a pixel of a third of the size; the picture gets
+// its fineness from adding up many of them while one stands still
+const STEPS = { high: 40, medium: 26, low: 18 };
+
+/**
+ * Has shaders built in the background, so that nothing freezes: gives a function that says whether they are ready.
+ * Materials must be drawn into a render target later, as here, or they would be built a second time.
+ */
+function build(U, target, ...meshes) {
+  const s = new THREE.Scene(),
+    was = U.renderer.getRenderTarget();
+  let ready = false;
+  s.add(...meshes);
+  U.renderer.setRenderTarget(target);
+  const done = () => (ready = true);
+  U.renderer.compileAsync(s, eye).then(done, done);
+  U.renderer.setRenderTarget(was);
+  return () => ready;
+}
 
 /** Draws clouds into the small picture of a fog. add() for each cloud; draw() takes those with a place, back to front. */
 export function cloudRoom(U, mist) {
@@ -409,8 +470,8 @@ export function cloudRoom(U, mist) {
     scene = new THREE.Scene(),
     list = new Set();
   return {
-    /** box: from cloudBox. axes: THREE.Matrix3 whose rows are the cloud's axes on ours. gain: light. thick: how much the dust hides. */
-    add(box, { axes, gain = 1, thick = 6, grain = 0.7 }) {
+    /** box: from cloudBox. axes: THREE.Matrix3 whose rows are the cloud's axes on ours. gain: light. thick: how much the dust hides. grain, net: how much fine threads and long threads show, 0 to 1. */
+    add(box, { axes, gain = 1, thick = 6, grain = 0.7, net = 0, seed = 0 }) {
       const uniforms = {
           ...mist.uniforms,
           uBox: { value: box.texture },
@@ -420,7 +481,10 @@ export function cloudRoom(U, mist) {
           uGain: { value: gain },
           uThick: { value: thick },
           uGrain: { value: grain },
+          uNet: { value: net },
           uFade: { value: 0 },
+          uSteps: { value: STEPS[U.q.name] },
+          uSeed: { value: new THREE.Vector3(seed * 0.137, seed * 0.271, seed * 0.419) },
           uView: { value: new THREE.Matrix3() },
           uSpan: { value: new THREE.Vector2() },
         },
@@ -432,7 +496,8 @@ export function cloudRoom(U, mist) {
             // the cube around the cloud; depth plays no part, so nothing is cut off close to the eye
             vertexShader: `uniform mat3 uAxes, uView; uniform vec3 uAt; uniform vec2 uSpan;
               void main(){ vec3 p = uView * (transpose(uAxes) * (uAt + position * 1.01)); gl_Position = vec4(p.xy / uSpan, 0., -p.z); }`,
-            fragmentShader: `precision highp sampler3D; ${RAY} ${THROUGH.replaceAll('STEPS', U.q.steps)}`,
+            fragmentShader: `precision highp sampler3D; ${RAY} ${U.q.name === 'high' ? '\n#define FINE' : ''}
+${THROUGH}`,
             side: THREE.BackSide,
             blending: THREE.CustomBlending,
             blendSrc: THREE.OneFactor,
@@ -444,24 +509,29 @@ export function cloudRoom(U, mist) {
         );
       m.frustumCulled = false;
       scene.add(m);
-      const c = {
-        fade: 0,
-        /** at: from the camera to the middle, on our axes, in radii of the cloud. */
-        place(at) {
-          uniforms.uAt.value.set(at[0], at[1], at[2]);
-          c.away = uniforms.uAt.value.length();
-          uniforms.uAt.value.applyMatrix3(axes);
-          m.renderOrder = -c.away * c.r;
-        },
-        r: 1,
-        mesh: m,
-        uniforms,
-        remove() {
-          scene.remove(m);
-          m.material.dispose();
-          list.delete(c);
-        },
-      };
+      const ready = build(U, mist.low, m.clone()),
+        c = {
+          fade: 0,
+          get ready() {
+            return ready();
+          },
+          first: true,
+          /** at: from the camera to the middle, on our axes, in radii of the cloud. */
+          place(at) {
+            uniforms.uAt.value.set(at[0], at[1], at[2]);
+            c.away = uniforms.uAt.value.length();
+            uniforms.uAt.value.applyMatrix3(axes);
+            m.renderOrder = -c.away * c.r;
+          },
+          r: 1,
+          mesh: m,
+          uniforms,
+          remove() {
+            scene.remove(m);
+            m.material.dispose();
+            list.delete(c);
+          },
+        };
       list.add(c);
       return c;
     },
@@ -472,6 +542,9 @@ export function cloudRoom(U, mist) {
       for (const c of list) {
         c.mesh.visible = c.fade > 0;
         c.uniforms.uFade.value = c.fade;
+        // a cloud that is small on the screen, or one of several, needs fewer steps
+        c.uniforms.uSteps.value =
+          c.steps || Math.max(8, Math.round(STEPS[U.q.name] * Math.min(1, 0.45 + 1.1 / c.away) * (c.first ? 1 : 0.6)));
         c.uniforms.uView.value.copy(view);
         c.uniforms.uSpan.value.set((tan * U.f.w) / U.f.h, tan);
       }

@@ -6,7 +6,7 @@ import { cross, dot, plus, route, smooth, unit } from './route.js';
 const NORTH = [0, 0, 1],
   RATE = 1, // how much of the free space ahead one flies through in a second, at the ordinary speed
   FAR = 3e23, // km a second; the oldest light is some seconds away at this speed
-  EDGE = 4.5e10, // parsecs from the Sun
+  EDGE = 1.5e11, // parsecs from the Sun; the oldest light is a ball of 1.4e10, and one can stand well outside of it
   SOFT = 1e10, // km; what is larger is no ball with a surface (a galaxy, a nebula, a cluster), so one may fly into it
   MOVE = { KeyW: [0, 0, -1], KeyS: [0, 0, 1], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] },
   LOOK = {

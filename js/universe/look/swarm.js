@@ -7,6 +7,7 @@
 import * as THREE from '../../../vendor/three.mjs';
 import { COMMON, HEAT, LAMP, SPOT } from '../glsl.js';
 import { PC, place } from '../space.js';
+import { VEIL, veilOf } from './cloud.js';
 
 /**
  * from, to: brightness (absolute magnitude). rho: stars in a cubic parsec around the Sun. high: thickness of their layer in parsecs.
@@ -94,6 +95,7 @@ export function swarm(
       ...uniforms,
       toUs: { value: axes },
       uEyePc: { value: new THREE.Vector3() },
+      ...veilOf(U),
       uNear: { value: 0 },
       uLimit: { value: limit },
     },
@@ -136,7 +138,7 @@ export function swarm(
       new THREE.ShaderMaterial({
         uniforms: s.uniforms,
         vertexShader: `precision highp isampler2D; precision highp sampler3D;
-          ${COMMON}${LAMP}${HEAT}${HASH}${TEMPER}
+          ${COMMON}${LAMP}${HEAT}${HASH}${TEMPER}${VEIL}
           uniform isampler2D uCells; uniform vec3 uBase, uPart, uEyePc; uniform mat3 toUs; uniform float uNear, uLimit; varying vec3 vC;
           ${density}
           ${dim || 'float dim(vec3 eye, vec3 p){ return 0.; }'}
@@ -156,8 +158,8 @@ export function swarm(
             if (hide(g, m)) return;
             b += dim(uEyePc, g); ${s.whole ? '' : 'b += 3. * smoothstep(uLimit - .8, uLimit + .8, b);'}
             vec2 l = lamp(b); l.y *= steady(d); if (l.y <= 0.) return;
-            vC = heat(temper(m, young / max(young + old, 1e-6), k.xy)) * l.y; gl_PointSize = l.x;
-            gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * (toUs * p), 1.);
+            vec4 to = projectionMatrix * vec4(mat3(viewMatrix) * (toUs * p), 1.); l.y *= veil(to, d);
+            vC = heat(temper(m, young / max(young + old, 1e-6), k.xy)) * l.y; gl_PointSize = l.x; gl_Position = to;
           }`,
         fragmentShader: `${SPOT} varying vec3 vC; void main(){ gl_FragColor = vec4(vC * spot(gl_PointCoord), 1.); }`,
         blending: THREE.AdditiveBlending,

@@ -8,7 +8,8 @@ from PIL import Image, ImageFile, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 ImageFile.LOAD_TRUNCATED_IMAGES = True  # the last strip of one of the height maps is short
 SRC, OUT = sys.argv[1], sys.argv[2]
-ONLY = set(sys.argv[3:])
+ONLY = set(sys.argv[3:]) - {'heights'}
+JUST = 'heights' in sys.argv[3:]  # leaves the pictures alone
 TILES = json.load(open(os.path.join(SRC, 'tiles.json')))
 LUMA = np.array([0.3, 0.59, 0.11], np.float32)
 os.makedirs(OUT + '/planets', exist_ok=True)
@@ -47,7 +48,16 @@ def heights(name, w, scale=1.0, empty=None):
     if name.endswith('.img'):
         a = np.fromfile(os.path.join(SRC, name), '>i2').reshape(2880, 5760).astype(np.float32)
     else:
-        a = np.asarray(Image.open(os.path.join(SRC, name))).astype(np.float32)
+        f = os.path.join(SRC, name)
+        im = Image.open(f)
+        t = im.tag_v2
+        # numbers of two bytes that can be negative, not packed: Pillow reads these files wrongly
+        if t.get(339) == (2,) and t[258] == (16,) and t.get(259) == 1 and 273 in t:
+            left = os.path.getsize(f) - t[273][0]
+            a = np.fromfile(f, '<i2', offset=t[273][0], count=min(left // 2, im.width * im.height))
+            a = np.pad(a, (0, im.width * im.height - len(a)), mode='edge').reshape(im.height, im.width).astype(np.float32)
+        else:
+            a = np.asarray(im).astype(np.float32)
     if empty is not None:
         a = np.where(a <= empty, np.nan, a)
         a = fill(a)
@@ -56,6 +66,21 @@ def heights(name, w, scale=1.0, empty=None):
     if k > 1:
         im = im.reduce(k)
     return np.asarray(im.resize((w, w // 2), Image.BICUBIC), np.float32)
+
+
+def graphic(im, a, c):
+    """From latitudes counted at the middle of a flattened body to those by the plumb line, which the balls here use."""
+    n = im.shape[0]
+    lat = np.radians(90 - (np.arange(n) + 0.5) * 180 / n)
+    row = np.clip((90 - np.degrees(np.arctan((c / a) ** 2 * np.tan(lat)))) * n / 180 - 0.5, 0, n - 1.001)
+    i, f = row.astype(int), (row % 1).reshape((n,) + (1,) * (im.ndim - 1)).astype(np.float32)
+    return im[i] * (1 - f) + im[i + 1] * f
+
+
+def smooth_ball(n, a, c):
+    """Distance from the middle to the ground of a flattened ball, for every row of a map, by latitude from the middle."""
+    lat = np.radians(90 - (np.arange(n) + 0.5) * 180 / n)
+    return (1 / np.sqrt((np.cos(lat) / a) ** 2 + (np.sin(lat) / c) ** 2))[:, None].astype(np.float32)
 
 
 def fill(a):
@@ -94,6 +119,9 @@ def blur(a, s):
             n = 2 * k + 1
             a = ((c[n:] - c[:-n]) if ax == 0 else (c[:, n:] - c[:, :-n])).astype(np.float32) / n
     return a
+
+
+rgb = lambda c: [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
 
 
 def toned(grey, dark, light, gain=1.0, gamma=1.0):
@@ -140,6 +168,8 @@ def webp(a, path, q=82):
 
 def levels(name, a, top=None, q=82, core=True, q1=78):
     """A map in several sizes: 1024 wide in core/, 2048 in one piece, 4096 in two, 8192 in eight pieces of 2048 x 2048."""
+    if JUST:
+        return
     a = poles(a.copy())
     top = top or a.shape[1]
     grey = a.ndim == 2
@@ -239,9 +269,9 @@ def mercury():
     g = tiles('mercury', 8192, True)
     g = gaps(g, grown(g < 0.02, 3) & (np.abs(np.linspace(90, -90, 4096))[:, None] > 70))
     levels('mercury', toned(g, '#7d7065', '#c9beb0', 1.35), 8192, 86)
-    h = heights('mercury-height.tif', 4096, 1.0, -30000)
+    h = heights('mercury-height.tif', 2048, 0.5, -30000)
     print('  height', h.min(), h.max())
-    relief('mercury', h, 4, 4)
+    relief('mercury', h, 8, 2)
 
 
 @job
@@ -291,9 +321,9 @@ def pluto():
     g = picture('pluto.tif', 8192)
     g = gaps(g, grown(g < 0.004, 6) & (np.linspace(90, -90, 4096)[:, None] < -25), 60)
     levels('pluto', toned(g, '#6a3f28', '#f6e8d2', 1.25, 0.85), 8192, 84)
-    h = heights('pluto-height.tif', 4096, 1.0, -20000)
+    h = blur(heights('pluto-height.tif', 2048, 1.0, -20000), 1)
     print('  height', h.min(), h.max())
-    relief('pluto', h, 8, 4)
+    relief('pluto', h, 16, 2)
 
 
 @job
@@ -304,9 +334,9 @@ def charon():
     a = toned(g, '#76706a', '#dcd8d2', 1.35, 0.85)
     red = np.clip((lat - 55) / 25, 0, 1)[..., None]  # the reddish cap at the north pole
     levels('charon', np.clip(a * (1 + red * (np.array([1.12, 0.9, 0.76], np.float32) - 1)) + red * np.array([0.05, 0.02, 0], np.float32), 0, 1), 4096, 86)
-    h = heights('charon-height.tif', 2048, 1.0, -20000)
+    h = blur(heights('charon-height.tif', 2048, 1.0, -20000), 1)
     print('  height', h.min(), h.max())
-    relief('charon', h, 8, 2)
+    relief('charon', h, 16, 2)
 
 
 @job
@@ -336,10 +366,10 @@ def icy():
 def ceres():
     g = tiles('ceres', 4096, True)
     g = gaps(g, grown(g < 0.01, 4) & (np.abs(np.linspace(90, -90, 2048))[:, None] > 60))
-    levels('ceres', toned(g, '#635e59', '#e6e4e0', 1.0, 1.0), 4096, 86)
-    h = heights('ceres-height.tif', 4096, 1.0, -30000)
+    levels('ceres', graphic(toned(g, '#635e59', '#e6e4e0', 1.0, 1.0), 482.1, 445.9), 4096, 86)
+    h = heights('ceres-height.tif', 2048) + 470000 - smooth_ball(1024, 482100, 445900)
     print('  height', h.min(), h.max())
-    relief('ceres', h, 8, 4)
+    relief('ceres', graphic(h, 482.1, 445.9), 8, 2)
 
 
 @job
@@ -347,10 +377,10 @@ def vesta():
     g = tiles('vesta', 4096, True)
     lat = np.linspace(90, -90, 2048)[:, None]
     g = gaps(g, grown(g < 0.03, 3) & (lat > 25), 30)
-    levels('vesta', toned(even(g, 160, 0.7), '#6e675f', '#e4ded4', 1.4, 0.95), 4096, 86)
-    h = heights('vesta-height.tif', 2048, 1.0, -60000)
+    levels('vesta', graphic(toned(even(g, 160, 0.7), '#6e675f', '#e4ded4', 1.4, 0.95), 280.9, 226.2), 4096, 86)
+    h = heights('vesta-height.tif', 2048, 1.0, -60000) - smooth_ball(1024, 280900, 226200)
     print('  height', h.min(), h.max())
-    relief('vesta', h, 16, 2)
+    relief('vesta', graphic(h, 280.9, 226.2), 16, 2)
 
 
 @job
@@ -390,6 +420,155 @@ def rings():
     f = 'core/planets-rings.png'
     im.save(os.path.join(OUT, f), optimize=True)
     print(f'  {f} {os.path.getsize(os.path.join(OUT, f)) / 1e6:.3f} MB')
+
+
+# ---------------------------------------------------------------- bodies that nobody has seen well
+def lattice(seed):
+    r = np.random.default_rng(seed)
+    v = r.random((64, 64, 64), np.float32) * 2 - 1
+
+    def noise(p):
+        i = np.floor(p).astype(np.int32)
+        f = p - i
+        f = f * f * f * (f * (f * 6 - 15) + 10)
+        i &= 63
+        j = (i + 1) & 63
+        x, y, z = (f[..., k] for k in range(3))
+        g = lambda a, b, c: v[a[..., 0], b[..., 1], c[..., 2]]
+        a = g(i, i, i) * (1 - x) + g(j, i, i) * x
+        b = g(i, j, i) * (1 - x) + g(j, j, i) * x
+        c = g(i, i, j) * (1 - x) + g(j, i, j) * x
+        d = g(i, j, j) * (1 - x) + g(j, j, j) * x
+        return (a * (1 - y) + b * y) * (1 - z) + (c * (1 - y) + d * y) * z
+
+    def cloud(p, scale, octaves, fade=0.55, warp=0.0):
+        q = p * scale + 17.3
+        if warp:
+            q = q + warp * np.stack([noise(q + 9.1), noise(q + 21.7), noise(q + 33.9)], -1)
+        t, k, n = 0, 1.0, 0
+        for _ in range(octaves):
+            t = t + noise(q) * k
+            n += k * 0.4
+            q, k = q * 2.03 + 5.1, k * fade
+        return (t / n).astype(np.float32)
+
+    return r, cloud
+
+
+def likely(name, dark, light, craters=1.0, rays=0.3, relief_m=2500, contrast=0.8, spots=(), extra=None, seed=None):
+    """A map that fits what is known: colour, how bright, how old the ground may be. spots: [lon, lat, half width in degrees, colour, strength]."""
+    w, h = 2048, 1024
+    r, cloud = lattice(sum(map(ord, seed or name)) * 7919)
+    lon = np.radians((np.arange(w) + 0.5) * 360 / w - 180)[None, :]
+    lat = np.radians(90 - (np.arange(h) + 0.5) * 180 / h)[:, None]
+    P = np.stack(np.broadcast_arrays(np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)), -1).astype(np.float32)
+    big, fine, lumpy = cloud(P, 1.6, 8, 0.6, 0.35), cloud(P, 11, 6, 0.68), cloud(P, 3.1, 8, 0.52)
+    H = lumpy * relief_m * 0.45
+    A = 0.5 + 0.24 * contrast * big + 0.2 * contrast * fine
+    n = int(2600 * craters)
+    size = np.minimum(0.24, 0.0065 * (1 - r.random(n)) ** -0.58)
+    for a in np.sort(size)[::-1]:
+        z = 2 * r.random() - 1
+        o = 2 * np.pi * r.random()
+        q = np.sqrt(1 - z * z)
+        c = np.array([q * np.cos(o), q * np.sin(o), z], np.float32)
+        fresh = r.random() < 0.05 * rays / 0.3 and a < 0.12 and (a > 0.016 or r.random() < 0.25)
+        reach = a * (7 if fresh else 2.3)
+        la = np.arcsin(z)
+        y0, y1 = (int(np.clip((np.pi / 2 - t) / np.pi * h, 0, h)) for t in (la + reach, la - reach))
+        if y1 <= y0:
+            continue
+        edge = max(abs(la + reach), abs(la - reach))
+        if edge > 1.45:
+            cols = np.arange(w)
+        else:
+            k = int(reach / np.cos(edge) / (2 * np.pi) * w) + 2
+            cols = np.arange(int((o / (2 * np.pi) + 0.5) * w) - k, int((o / (2 * np.pi) + 0.5) * w) + k) % w
+            if k * 2 >= w:
+                cols = np.arange(w)
+        box = np.ix_(np.arange(y0, y1), cols)
+        p = P[box]
+        d = np.arccos(np.clip(p @ c, -1, 1)) / a
+        # a bowl, flatter when large, with a rim and what was thrown out around it
+        deep = relief_m * min(1.0, (a / 0.06) ** 0.8) * (0.55 + 0.45 * r.random()) * 0.8
+        bowl = np.where(d < 1, (np.maximum(d, 0.35 if a > 0.05 else 0) ** 2.6 - 1) * deep + 0.22 * deep, 0.22 * deep * np.exp(-((d - 1) * 2.6)))
+        H[box] = H[box] * np.where(d < 1, 0.35 + 0.65 * d**2, 1) + bowl
+        A[box] += np.where(d < 0.85, -0.075, 0.1 * np.exp(-np.abs(d - 1) * 4)) * contrast * min(1, a / 0.015)
+        if fresh:
+            e1 = np.cross(c, [0, 0, 1] if abs(z) < 0.9 else [1, 0, 0])
+            e1 /= np.linalg.norm(e1)
+            ang = np.arctan2(p @ np.cross(c, e1).astype(np.float32), p @ e1.astype(np.float32))
+            k = r.random(6) * 6.3
+            # rays of uneven length and width
+            ray = sum(np.sin(ang * m + k[i] + 0.9 * np.sin(ang * (i + 2) + k[-1 - i])) * u for i, (m, u) in enumerate(((3, 0.25), (8, 0.22), (17, 0.2), (31, 0.16))))
+            A[box] += rays * np.exp(-d * 0.9) * np.clip(0.5 + ray, 0, 1.1) * 0.9 * np.clip(1 - d / 7, 0, 1) + rays * 0.55 * np.exp(-(d**2) * 0.8)
+    if extra:
+        A, H = extra(P, A, H, cloud)
+    gy, gx = np.gradient(H)
+    A += np.clip((np.abs(gx) + np.abs(gy)) / relief_m, 0, 0.3) * 0.25 * contrast  # cliffs show clean ice
+    t = np.clip(A, 0, 1)[..., None]
+    a, b = np.array(rgb(dark)), np.array(rgb(light))
+    img = a + (b - a) * t * t * (3 - 2 * t)
+    for lo, la, wide, colour, k in spots:
+        lo, la = np.radians(lo), np.radians(la)
+        c = np.array([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], np.float32)
+        d = np.degrees(np.arccos(np.clip(P @ c, -1, 1))) / wide + 0.4 * big + 0.12 * fine
+        m = (k * np.clip(1.25 - d, 0, 1) ** 0.7)[..., None]
+        img = img * (1 - m) + np.array(rgb(colour)) * (0.7 + 0.6 * t) * m
+    levels(name, np.clip(img, 0, 1).astype(np.float32), 2048, 84, core=False)
+    relief(name, np.asarray(Image.fromarray(H.astype(np.float32)).reduce(2)), 24, 1)
+
+
+def corona(P, A, H, cloud):
+    """Miranda's patches of grooves."""
+    for lon, lat, wide, turn in ((-20, -65, 0.62, 0.3), (75, -20, 0.55, 1.2), (-110, -25, 0.7, 2.2)):
+        lo, la = np.radians(lon), np.radians(lat)
+        c = np.array([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], np.float32)
+        e = np.cross(c, [0, 0, 1])
+        e /= np.linalg.norm(e)
+        n = np.cross(c, e)
+        x, y = P @ e.astype(np.float32), P @ n.astype(np.float32)
+        x, y = x * np.cos(turn) + y * np.sin(turn), y * np.cos(turn) - x * np.sin(turn)
+        d = (np.abs(x / wide) ** 3 + np.abs(y / wide) ** 3) ** (1 / 3) + 0.05 * cloud(P, 4, 3)
+        on = np.clip((1 - d) * 12, 0, 1) * (P @ c > 0)
+        stripes = 0.5 * np.sin(d * 38 + cloud(P, 3, 3) * 2) + 0.5 * np.sin(d * 91 + cloud(P, 6, 3) * 2)
+        A = A * (1 - on * 0.5) + on * 0.5 * (0.42 + 0.22 * stripes + 0.3 * cloud(P, 12, 4))
+        H = H * (1 - on * 0.8) + on * stripes * 900 - 700 * on
+    return A, H
+
+
+def valleys(P, A, H, cloud):
+    """Ariel's long valleys with smooth floors."""
+    for k in range(3):
+        d = np.abs(cloud(P + k * 3.7, 1.3, 3, 0.45, 0.4))
+        on = np.clip((0.045 - d) * 60, 0, 1) * np.clip(cloud(P + 9 + k, 1.1, 2) * 6 + 1.2, 0, 1)
+        H = H * (1 - on) + on * -2600
+        A = A * (1 - on * 0.6) + on * 0.6 * 0.62
+    return A, H
+
+
+@job
+def unseen():
+    likely('miranda', '#75736f', '#cfccc6', 1.0, 0.35, 2600, extra=corona)
+    likely('ariel', '#85817c', '#dedad4', 0.8, 0.5, 2400, extra=valleys)
+    likely('umbriel', '#4b4a4b', '#7d7c7c', 1.4, 0.05, 2600, 0.7, spots=[(82, -8, 5.5, '#c9c9c8', 0.8)])
+    likely('titania', '#6c645d', '#b7afa6', 1.1, 0.5, 2600)
+    likely('oberon', '#5e534c', '#a59a90', 1.3, 0.7, 2800, spots=[(0, 10, 7, '#3c3029', 0.6), (120, -35, 9, '#443730', 0.5)])
+    likely('eris', '#cfc9bf', '#fbf8f2', 0.25, 0.1, 1200, 0.9, spots=[(40, 20, 34, '#d8c3a6', 0.35)])
+    likely('haumea', '#b9bcc0', '#eceff1', 0.7, 0.2, 1800, 0.8, spots=[(70, 5, 26, '#8d5b48', 0.75)])
+    likely('makemake', '#a4714f', '#f1dcc2', 0.3, 0.1, 1200, 1.0, spots=[(-60, -10, 30, '#8a5a43', 0.5), (110, 25, 24, '#fbeedd', 0.5)])
+    likely('gonggong', '#592c20', '#b9705a', 0.8, 0.2, 1800)
+    likely('quaoar', '#5e4236', '#b58c78', 0.8, 0.3, 1800, spots=[(20, 15, 22, '#d9c9bd', 0.35)])
+    likely('sedna', '#6d2c1c', '#c97452', 0.6, 0.12, 1500)
+    likely('orcus', '#7d7b77', '#d2d0cc', 0.9, 0.35, 2000)
+    likely('salacia', '#3a3531', '#77706a', 1.4, 0.15, 2400)
+    likely('2002-ms4', '#4f443b', '#9a8878', 1.3, 0.2, 2400, spots=[(-30, 25, 30, '#b9a998', 0.25)])
+    likely('2002-aw197', '#523a2c', '#a37d64', 1.3, 0.2, 2400)
+    likely('varda', '#513a2d', '#a17b65', 1.2, 0.25, 2400)
+    likely('2013-fy27', '#5f564e', '#b0a397', 1.2, 0.3, 2400)
+    likely('2003-az84', '#494541', '#8e8882', 1.3, 0.25, 2400)
+    likely('ixion', '#4d352a', '#9a7360', 1.2, 0.2, 2400)
+    likely('vanth', '#5b534d', '#948a82', 1.4, 0.2, 2600)
 
 
 if __name__ == '__main__':

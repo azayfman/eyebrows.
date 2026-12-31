@@ -121,6 +121,7 @@ const FILES = [
   'js/map/names.js',
   'js/map/near.js',
   'js/map/photos.js',
+  'js/map/planes.js',
   'js/map/radio.js',
   'js/map/route.js',
   'js/map/strip.js',

@@ -717,6 +717,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
             plane({ flight: 'N7909N', r: 'N7909N', t: 'C172' }),
             plane({ flight: '@@@@@@@@', t: 'H60', alt_baro: 'ground' }),
             plane({ t: 'H60', alt_baro: -1000 }),
+            { hex: 'b', t: 'K35R', flight: 'HOBO12' },
+            { hex: 'c', t: 'TWR' },
           ],
         },
       ],
@@ -730,6 +732,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['', null, null, null],
     ],
   );
+
+  check('those that do not send where they are are counted', mil.extra.hidden === 1, mil.extra);
 
   const claim = (victim, over = {}) => ({ victim, group: 'g', country: 'US', attackdate: '2026-06-01', ...over }),
     ran = await run('ransomware', [

@@ -252,7 +252,7 @@ export function drawer(map) {
   function points(id, sid, d, color) {
     const cluster = !d.nocluster && !d.arrows && !d.heat && d.n > 120,
       colors = d.parts || (cluster && !d.weight) ? classes(id, d) : [],
-      how = `${cluster}${colors}`;
+      how = `${cluster}${colors}${d.faded || ''}`;
     if (map.getSource(sid) && made[sid] !== how) drop(sid);
     made[sid] = how;
     if (d.glow) light(sid + GLOW, d.glow);
@@ -275,6 +275,7 @@ export function drawer(map) {
               'icon-rotation-alignment': 'map',
               'icon-allow-overlap': true,
             },
+            paint: { 'icon-opacity': d.faded ? 0.5 : 1 },
           });
         map.addLayer({
           id: sid + '-p',

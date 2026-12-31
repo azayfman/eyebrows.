@@ -797,6 +797,19 @@ function build() {
       { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
   }
+  /* How far a thing can have moved since it was seen. Around the poles a circle is no circle on the map, so none is drawn there. */
+  function reach(at, km) {
+    const ok = at && km && Math.abs(at[1]) + km / 111 < 85,
+      ring = Array.from({ length: 73 }, (_, i) => dest(at?.[1], at?.[0], i * 5, km)),
+      f = ok ? [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} }] : [];
+    D.single('reach', f, { type: 'fill', paint: { 'fill-color': '#e6d9ff', 'fill-opacity': 0.09 } }, 'slot-area');
+    D.single(
+      'reach-l',
+      f,
+      { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1, 'line-opacity': 0.5, 'line-dasharray': [3, 3] } },
+      'slot-area',
+    );
+  }
   let stopPicture, parts; // the pieces of the panel that change while an item stays selected
   /**
    * Shows one item. at: [lon, lat]. quiet: the same item with newer facts, so nothing opens, scrolls or loses the keyboard.
@@ -811,6 +824,7 @@ function build() {
     stopPicture = parts = null;
     S.from = from;
     ready.then(() => S.sel === d && trail(typeof d?.track === 'function' ? d.track() : d?.track));
+    ready.then(() => S.sel === d && reach(at, d?.reach));
     selP.hidden = !d;
     el.classList.toggle('chosen', !!d);
     if (!d) {

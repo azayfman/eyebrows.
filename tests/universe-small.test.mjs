@@ -70,8 +70,10 @@ const LAYERS = `export const LAYERS = [
 const site = await serve(u => (u === 'js/universe/layers.js' ? LAYERS : undefined)),
   br = await browser({ maps: true });
 
+// The orbits of satellites are good for some weeks only, and those in the repository grow old: the page starts on the day they are of
+const orbits = JSON.parse(fs.readFileSync(path.join(root, 'data/orbiting.json')));
 const look = async () => {
-  const ctx = await context(br, { viewport: { width: 480, height: 360 } });
+  const ctx = await context(br, { viewport: { width: 480, height: 360 }, clock: orbits.updated });
   await ctx.addInitScript(() => {
     localStorage.setItem('hb.universe.level', '"low"');
     localStorage.setItem('hb.universe.met', 'true');

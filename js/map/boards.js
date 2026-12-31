@@ -26,7 +26,7 @@ import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
 import { countries, countryAt, byCode, STATES } from '../core/geo.js';
-import { LAYERS, MEASURES, ioda, outbreakNotices, openAppeals, aidPlans } from './layers.js';
+import { FLED, LAYERS, MEASURES, ioda, outbreakNotices, openAppeals, aidPlans, paidShare } from './layers.js';
 import { maker, countNames } from './names.js';
 import { routePlanner } from './route.js';
 import { wall } from './wall.js';
@@ -1410,7 +1410,18 @@ async function appeals() {
     table(
       [
         { t: 'Appeal', f: x => x.name, sort: x => x.name },
-        { t: 'Country', f: x => x.country?.name || 'Several', sort: x => x.country?.name || '' },
+        {
+          t: 'Country',
+          f: x => {
+            const l = x.at.map(c => c.n);
+            return h(
+              'div',
+              l.length > 4 ? `${l.length} countries` : l.join(', ') || 'Not given',
+              x.filed && h('div', { class: 'fine' }, `Filed under ${x.filed}`),
+            );
+          },
+          sort: x => x.at[0]?.n || '',
+        },
         {
           t: 'Asked for (CHF)',
           n: 1,
@@ -1438,8 +1449,19 @@ async function refugees() {
     'div',
     { class: 'cols2' },
     h(
+      'p',
+      { class: 'note', style: { gridColumn: '1 / -1' } },
+      `${FLED} `,
+      h(
+        'span',
+        { class: 'fine' },
+        link('UNHCR', 'https://www.unhcr.org/refugee-statistics/'),
+        `, figures of ${(o.value || a.value).years}.`,
+      ),
+    ),
+    h(
       'div',
-      h('h3', 'Where refugees come from'),
+      h('h3', 'Where they come from'),
       part(o, 'This list', v => bars(l(v), { fmt: big })),
     ),
     h(
@@ -1447,29 +1469,36 @@ async function refugees() {
       h('h3', 'Where they live now'),
       part(a, 'This list', v => bars(l(v), { fmt: big, color: 'var(--c3)' })),
     ),
-    h(
-      'p',
-      { class: 'fine' },
-      `UNHCR, figures of ${(o.value || a.value).years}. Does not include people displaced inside their own country.`,
-    ),
   );
 }
 async function plans() {
-  const { plans: l, years } = await aidPlans(),
+  const { plans: l, years, part } = await aidPlans(),
+    sum = k => l.reduce((n, p) => n + (p[k] || 0), 0),
     name = p => p.planVersion?.shortName || p.planVersion?.name || 'Aid plan',
-    places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))];
+    places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))],
+    some = v => (v ? usd(v) : '');
   return h(
     'div',
     { class: 'col' },
-    h('h3', `What the UN asks for, by plan (${years})`),
+    h('h3', `What the UN asks for and what has come in, by plan (${years})`),
+    part && h('p', { class: 'err' }, part + '.'),
+    !part &&
+      tiles([
+        [num(l.length), 'plans'],
+        [usd(sum('revisedRequirements')), 'asked for'],
+        [usd(sum('got')), 'received'],
+      ]),
     table(
       [
         { t: 'Plan', f: p => link(name(p), 'https://fts.unocha.org/plans/' + p.id), sort: name },
         { t: 'Where', f: p => (places(p).length > 3 ? `${places(p).length} countries` : places(p).join(', ')) },
         { t: 'Year', f: p => p.years?.map(q => q.year).join(', ') || p.y },
-        { t: 'Asked for', n: 1, f: p => usd(p.revisedRequirements), sort: p => p.revisedRequirements },
-        { t: 'At first', n: 1, f: p => usd(p.origRequirements), sort: p => p.origRequirements },
-      ],
+        { t: 'Asked for', n: 1, f: p => some(p.revisedRequirements), sort: p => p.revisedRequirements },
+        !part && { t: 'Received', n: 1, f: p => usd(p.got), sort: p => p.got },
+        !part && { t: 'Share', n: 1, f: paidShare, sort: p => (p.revisedRequirements ? p.got / p.revisedRequirements : -1) },
+        // many plans have no first figure on record, which is not the same as nothing
+        { t: 'At first', n: 1, f: p => some(p.origRequirements), sort: p => p.origRequirements },
+      ].filter(Boolean),
       l.sort((a, b) => b.revisedRequirements - a.revisedRequirements),
     ),
     h('p', { class: 'fine' }, link('OCHA Financial Tracking Service', 'https://fts.unocha.org/')),

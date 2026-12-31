@@ -501,6 +501,7 @@ function build() {
           'div',
           { class: 'fine' },
           `${plural(vals.length, 'place')}, from ${f(vals[0])} to ${f(vals.at(-1))}.${v.years ? ` Figures of ${v.years}.` : ''} Uncoloured: no figure. `,
+          M.note && M.note + ' ',
           link(M.source, M.url),
         ),
       );

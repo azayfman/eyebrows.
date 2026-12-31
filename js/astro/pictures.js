@@ -101,12 +101,16 @@ export async function pictures(box, id, still) {
       ttl: 36e5,
     });
     if (!still()) return;
-    const l = j.collection.items
-      .filter(x => x.links?.[0] && x.data?.[0])
-      .filter(({ data: [d] }) => {
-        const text = [d.title, d.description, ...(d.keywords || [])].join(' ');
-        return ask.slice(1).every(r => r.test(text));
-      });
+    const aside = ({ data: [d] }) =>
+        !ask[1].test(d.title) + 2 * /launch|rocket|lift.?off|briefing|press conference|technician/i.test(d.title),
+      l = j.collection.items
+        .filter(x => x.links?.[0] && x.data?.[0])
+        .filter(({ data: [d] }) => {
+          const text = [d.title, d.description, ...(d.keywords || [])].join(' ');
+          return ask.slice(1).every(r => r.test(text));
+        })
+        // pictures of the thing itself before those of the journey there
+        .sort((x, y) => aside(x) - aside(y));
     set(
       more,
       l.length

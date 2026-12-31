@@ -366,6 +366,15 @@ async function failures() {
   check('a damaged file is named', /The list of stars could not be loaded/.test(shown), shown);
   await tab(p, 'Missions');
   check('the other lists are there', (await p.locator(list).count()) === 15);
+  await p.evaluate(() => {
+    localStorage['hb.astro.saved'] = '["planet:TRAPPIST-1 e"]';
+    localStorage['hb.universe.called'] = '{"planet:TRAPPIST-1 e":"TRAPPIST-1 e"}';
+  });
+  await tab(p, 'Saved');
+  check(
+    'what was saved in the universe has its name',
+    (await text(p, list)).replace(/\s+/g, ' ') === 'TRAPPIST-1 e In the universe',
+  );
   await mode(p, 'Night sky');
   await p.waitForTimeout(100);
   check('the night sky shows the planets without the stars', (await p.locator(list).count()) === 10);

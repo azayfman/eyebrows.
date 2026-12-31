@@ -125,7 +125,8 @@ export function makeLabels(U, { blocks, calm }) {
     t.y = ht / 2 - y * k;
     t.dx = x;
     t.dy = -y;
-    const s = Math.min(0.9999, (t.item.r || 0) / km);
+    // the name of a constellation stands between its lines; how large the figure is does not matter for that
+    const s = t.item.sign ? 0 : Math.min(0.9999, (t.item.r || 0) / km);
     t.r = (s / Math.sqrt(1 - s * s)) * k;
     // away from the middle a ball is seen as an ellipse that points outwards
     t.long = t.r;
@@ -191,7 +192,7 @@ export function makeLabels(U, { blocks, calm }) {
     return out;
   }
   const at = (item, d, out) => {
-      const pl = item.at(d);
+      const pl = item.sign ? item.sign() : item.at(d);
       return pl ? U.rel(pl, out) : null;
     },
     hidden = (t, list) =>

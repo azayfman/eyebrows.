@@ -90,19 +90,19 @@ export default {
         ];
       let sign = dir,
         best = -9;
-      for (let y = -4; y <= 4; y++)
+      for (let y = -3; y <= 3; y++)
         for (let x = -2; x <= 2; x++) {
           const v = norm(dir.map((a, i) => a + (side[i] * x * 0.22 + up[i] * y * 0.25) * wide));
           // names are wide and low: what lies beside them is closer than what lies above
           const free = Math.min(
-            0.16,
+            0.07,
             ...dots.map(p => {
               const e = p.map((a, i) => a - v[i]),
                 along = e[0] * side[0] + e[1] * side[1] + e[2] * side[2];
               return Math.hypot(along * 0.45, e[0] * up[0] + e[1] * up[1] + e[2] * up[2]);
             }),
           );
-          const worth = free - 0.16 * Math.hypot(x * 0.22, y * 0.25) * wide;
+          const worth = free - 0.24 * Math.hypot(x * 0.22, y * 0.25);
           if (worth > best) [best, sign] = [worth, v];
         }
       return { id, no, c, lines, members, dir, at, sign: sign.map(v => v * d), far, d, wide, k: 0 };
@@ -176,6 +176,7 @@ export default {
       const { c } = g,
         a = U.anchor('con:' + g.id, g.at),
         pl = place(a),
+        sign = place(U.anchor('con:' + g.id + ':name', g.sign)),
         [low, high] = c.dec,
         south = Math.max(-90, high - 90),
         north = Math.min(90, low + 90),
@@ -194,6 +195,7 @@ export default {
         kind: 'constellation',
         rank: Math.round(66 - Math.max(0, bright.v) * 7),
         at: () => pl,
+        sign: () => sign, // where its name stands
         r: (g.d * PC * Math.sin(Math.min(1.2, g.wide + 0.02))) / 0.6,
         // one looks at a constellation from home: anywhere else it is another figure
         view: g.d * PC * 0.99999,
@@ -283,8 +285,7 @@ export default {
         for (const g of figures) {
           const w = g === chosen ? 90 : g.item.rank * 0.72 * shown;
           if (w < 14) continue;
-          // four times as far away as it is: names are left out when their thing fills the picture, but a figure is only lines
-          for (let i = 0; i < 3; i++) rel[i] = (g.sign[i] - c[i]) * PC * 4;
+          for (let i = 0; i < 3; i++) rel[i] = (g.sign[i] - c[i]) * PC;
           add(g.item, w, rel);
         }
       },

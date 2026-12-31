@@ -543,7 +543,7 @@ export function makeFly(U) {
     }
     return { off, up: u || (typeof item.up === 'function' ? item.up(d) : item.up) || (low ? out : NORTH) };
   }
-  /** Starts a flight. goal: { item, at(d): place of the camera, see(d): place to look at, or q: way to look, up, b }. */
+  /** Starts a flight. goal: { item, at(d): place of the camera on a day, up, b: free space there, q: way to look when not at the item }. */
   function set(goal) {
     if (trip) finish(false);
     const f = U.f,
@@ -553,7 +553,7 @@ export function makeFly(U) {
         (solid(f?.room.item) && length(rel(f.room.item.at(d) || FARAWAY)) < reach(f.room.item) ? f.room.item : null),
       sp = S?.at(d),
       off = sp ? between(sp, cam.at) : null,
-      coast = way.map(v => (v * Math.min(fast, 1e30)) / 1),
+      coast = way.map(v => v * fast),
       drift = [0, 0, 0],
       fixed = cam.at,
       start = day => {
@@ -591,7 +591,7 @@ export function makeFly(U) {
         walls.push({ item: w, r: w.r, keep, at: w.at.bind(w) });
       }
     const way_ = route({ d, start, end: goal.at, mids: chain, walls, a, b: goal.b });
-    trip = { ...goal, route: way_, t: 0, drift, coast, chain, from: up };
+    trip = { ...goal, route: way_, t: 0, drift, coast, chain };
     trip.promise = new Promise(r => (trip.done = r));
     U.target = T || null;
     turning = null;
@@ -956,7 +956,10 @@ export function makeFly(U) {
     },
     /** Looks around with the mouse without holding a button. Escape ends it. */
     free(yes) {
-      if (yes) return canvas.requestPointerLock?.();
+      if (yes)
+        return void canvas
+          .requestPointerLock?.()
+          ?.catch?.(() => U.say('This browser does not let the mouse look around freely right now.'));
       if (locked()) document.exitPointerLock();
     },
     get locked() {

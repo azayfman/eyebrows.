@@ -123,11 +123,13 @@ export default {
       }
       at.needsUpdate = as.needsUpdate = true;
     }
-    let was = 0;
+    let was = 0,
+      pictures = 0;
     return {
       near,
       always: true, // so that switching it off can be noticed
       update(f) {
+        if (++pictures === 20) U.post.warm?.(); // when the tab has opened and before anyone can be fast
         const { dir, rush, warp, kms } = U.fly.move,
           shown = U.layers.get('streaks')?.shown !== false,
           k = Math.min(1, rush);

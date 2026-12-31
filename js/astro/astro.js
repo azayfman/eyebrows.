@@ -453,7 +453,9 @@ export async function astro() {
           `${m[1]} Messier ${m[0].slice(1)}`,
         ]),
       ];
-    return saved().map(i => [i, O.nameOf(i), '']);
+    // what was saved in the universe and is known only there keeps the name it had, and opens there
+    const called = pref('universe.called', {});
+    return saved().map(i => (O.find(i) || !called[i] ? [i, O.nameOf(i), ''] : [i, called[i], 'In the universe']));
   }
   const constellation = c => {
     const n = D.sky.names.find(n => n[0] === c);
@@ -480,6 +482,8 @@ export async function astro() {
               class: 'item',
               'data-id': id,
               onclick: () => {
+                if (S.tab === 'saved' && !O.find(id) && pref('universe.called', {})[id])
+                  return (location.hash = '#/astro/universe/' + encodeURIComponent(id));
                 select(id);
                 if (S.mode === 'deep') return showPanelOnPhone();
                 go(id);

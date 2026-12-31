@@ -1,0 +1,272 @@
+// The search at the top: places, screens, map layers, the Universe, websites and companies from one box, on a computer and a phone.
+import { serve, browser, context, open, checks, phone } from './lib.mjs';
+const { base, close } = await serve(),
+  br = await browser(),
+  { check, done } = checks('find');
+
+const asked = [],
+  answers = {
+    'photon.komoot.io': u => {
+      asked.push(u);
+      return {
+        features: /tower/i.test(u)
+          ? [
+              {
+                geometry: { coordinates: [-0.0754, 51.5055] },
+                properties: { name: 'Tower Bridge', city: 'London', country: 'United Kingdom', countrycode: 'GB' },
+              },
+            ]
+          : [],
+      };
+    },
+  };
+for (const [on, opts] of [
+  ['computer', { viewport: { width: 1280, height: 800 } }],
+  ['phone', phone],
+]) {
+  const c = await context(br, { ...opts, answers }),
+    { p, errs } = await open(c, base, '#/fusion'),
+    box = '.goto.top input',
+    list = '.goto.top .sugg';
+  await p.waitForSelector('#view .panel');
+  /** Types something and gives the groups of the list: { title: [lines] }. */
+  const look = async (text, want) => {
+      await p.fill(box, text);
+      await p.waitForSelector(`${list} button:has-text("${want}")`, { timeout: 15000 }).catch(() => {});
+      return p.evaluate(
+        s =>
+          Object.fromEntries(
+            [...document.querySelectorAll(s + ' [role=group]')].map(g => [
+              g.getAttribute('aria-label'),
+              [...g.querySelectorAll('button')].map(b => b.textContent.replace(/\s+/g, ' ')),
+            ]),
+          ),
+        list,
+      );
+    },
+    has = (l, group, re) => l[group]?.some(t => re.test(t)),
+    /** Types something, presses Go or a line of the list, and waits for what must come. */
+    to = async (text, line, there, what) => {
+      await p.fill(box, text);
+      if (line) await p.click(`${list} button:has-text("${line}")`, { timeout: 15000 });
+      else await p.press(box, 'Enter');
+      const ok = await p.waitForFunction(there, null, { timeout: 25000 }).then(
+        () => true,
+        () => false,
+      );
+      check(`${on}: ${what}`, ok, await p.evaluate(() => location.hash + ' ' + document.querySelector('#toasts')?.innerText));
+    };
+
+  let l = await look('earthquakes', 'Map layer');
+  check(
+    `${on}: “earthquakes” is a layer and a board`,
+    has(l, 'On the map', /^Earthquakes/) && has(l, 'Screens', /^Earthquakes/),
+    l,
+  );
+  const [w, page] = await p.evaluate(s => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return [
+      [r.left, r.right, innerWidth],
+      [document.documentElement.scrollWidth, innerWidth],
+    ];
+  }, list);
+  check(`${on}: the list stays inside the window`, w[0] >= 0 && w[1] <= w[2] && page[0] <= page[1], { w, page });
+  l = await look('fusion', 'Fusion Center');
+  check(`${on}: “fusion” is a screen`, has(l, 'Screens', /^Fusion Center/), l);
+  l = await look('whois', 'Network intel');
+  check(
+    `${on}: “whois” leads to the tab that knows it`,
+    has(l, 'Screens', /^Network intel/) && has(l, 'Lookups and tools', /tools? of others/),
+    l,
+  );
+  l = await look('Mars', 'Planet');
+  check(`${on}: Mars is a planet first`, Object.keys(l)[0] === 'In the Universe' && has(l, 'In the Universe', /^Mars Planet/), l);
+  l = await look('example.com', 'website');
+  check(
+    `${on}: a website can be looked up, and nothing else is offered`,
+    Object.keys(l).join() === 'Look it up in Investigate',
+    l,
+  );
+  l = await look('Boeing', 'company');
+  check(`${on}: a company can be looked up`, has(l, 'Search further', /^Look up “Boeing” as a company/), l);
+  check(`${on}: typing asks nobody outside`, !asked.length, asked);
+
+  await to(
+    'JFK',
+    '',
+    () => /John F\. Kennedy/.test(document.querySelector('.side.r')?.textContent),
+    'an airport code leads to the airport on the map',
+  );
+  await to(
+    'Active fires',
+    '',
+    () =>
+      document.querySelector('.lay input:checked') &&
+      /Active fires” is on the map/.test(document.querySelector('#toasts').textContent),
+    'the name of a layer switches it on',
+  );
+  check(
+    `${on}: exactly that layer is on`,
+    await p.evaluate(() =>
+      [...document.querySelectorAll('.lay')].some(x => /Active fires/.test(x.textContent) && x.querySelector('input').checked),
+    ),
+  );
+  await to(
+    'Tower Bridge',
+    '',
+    () => /Tower Bridge/.test(document.querySelector('.side.r')?.textContent),
+    'a building is found with Go',
+  );
+  check(`${on}: for that OpenStreetMap was asked once`, asked.length === 1, asked);
+  await to(
+    'drought',
+    'Board under',
+    () => /^#\/map\/environment/.test(location.hash) && !document.querySelector('.board').hidden,
+    'a board opens',
+  );
+  await to('miles', '', () => document.querySelector('dialog[open] select[aria-label="Units"]'), 'a setting opens Settings');
+  await p.keyboard.press('Escape');
+  await to(
+    'https://www.example.com/page',
+    '',
+    () =>
+      location.hash === '#/investigate/network' &&
+      document.querySelector('.desk .from') &&
+      document.querySelector('.desk form input')?.value === 'example.com',
+    'a website is looked up in Network intel',
+  );
+  await to(
+    'Boeing',
+    'company',
+    () => location.hash === '#/investigate/corporate' && document.querySelector('.desk form input')?.value === 'Boeing',
+    'a company is looked up in Corporate intel',
+  );
+  await to(
+    'Full footprint',
+    '',
+    () => document.activeElement.closest('details')?.dataset.recipe === 'full',
+    'a lookup in steps waits for a name',
+  );
+  await to(
+    'photo',
+    'Tools about',
+    () =>
+      location.hash === '#/investigate/tools' && /^\d+ tools?$/.test(document.querySelector('.desk [role=status]')?.textContent),
+    'the tool directory is searched',
+  );
+  await to(
+    'night sky',
+    '',
+    () =>
+      location.hash === '#/astro/sky' && document.querySelector('.astro button[aria-pressed=true]')?.textContent === 'Night sky',
+    'a part of Astro opens',
+  );
+  await to(
+    'Nowhereville Q',
+    '',
+    () => /No place is called/.test(document.querySelector('.goto.top .sugg')?.textContent),
+    'what does not exist is said, with other ways on',
+  );
+
+  // keys
+  await p.evaluate(() => (location.hash = '#/fusion/over'));
+  await p.waitForSelector('.tabs [aria-selected=true]:has-text("Overview")');
+  await p.fill(box, '');
+  await p.focus('#view');
+  await p.keyboard.press('/');
+  check(`${on}: the key / leads to the box`, await p.evaluate(s => document.activeElement === document.querySelector(s), box));
+  await p.keyboard.type('sat');
+  await p.waitForSelector(list + ' button');
+  await p.keyboard.press('ArrowDown');
+  check(`${on}: arrow keys reach the list`, await p.evaluate(() => !!document.activeElement.closest('.sugg')));
+  await p.keyboard.press('Escape');
+  check(`${on}: Escape closes it and keeps the word`, (await p.isHidden(list)) && (await p.inputValue(box)) === 'sat');
+  check(`${on}: no errors`, !errs.length, errs.join(' | '));
+  asked.length = 0;
+  await c.close();
+}
+
+/* the first visit: a small welcome, once, and the Help window behind it */
+for (const [on, opts] of [
+  ['computer', { viewport: { width: 1280, height: 800 } }],
+  ['phone', phone],
+]) {
+  const c = await context(br, { ...opts, answers, first: true }),
+    { p, errs } = await open(c, base, '#/fusion');
+  const came = await p.waitForSelector('.hello', { timeout: 30000 }).then(
+    () => true,
+    () => false,
+  );
+  check(`${on}: the first visit is welcomed`, came);
+  check(
+    `${on}: the welcome leaves the screen usable`,
+    await p.evaluate(() => {
+      const r = document.querySelector('.hello').getBoundingClientRect();
+      return (
+        r.left >= 0 &&
+        r.right <= innerWidth &&
+        r.bottom <= innerHeight &&
+        r.height < innerHeight / 2.5 &&
+        !document.querySelector('dialog[open]')
+      );
+    }),
+  );
+  await p.click('.hello button:has-text("ten things")');
+  await p.waitForSelector('dialog[open][aria-label="Help"]');
+  check(
+    `${on}: it leads to ten things to try`,
+    (await p.locator('dialog .tries button').count()) === 10 && !(await p.locator('.hello').count()),
+  );
+  await p.click('dialog .tries button:has-text("behind a website")');
+  await p
+    .waitForFunction(
+      () => location.hash === '#/investigate/network' && document.activeElement.matches('.desk form input'),
+      null,
+      { timeout: 20000 },
+    )
+    .catch(() => {});
+  check(
+    `${on}: a thing to try takes one there, with the cursor in its box`,
+    await p.evaluate(() => location.hash === '#/investigate/network' && document.activeElement.matches('.desk form input')),
+    await p.evaluate(() => location.hash + ' ' + document.activeElement.outerHTML.slice(0, 200)),
+  );
+  await p.click('#top button[aria-label="Help"]');
+  const t = await p.innerText('dialog[open]');
+  check(
+    `${on}: Help explains the parts, the marks and the ${on === 'phone' ? 'phone' : 'keys'}`,
+    /What each part is for/.test(t) &&
+      /What the marks mean/.test(t) &&
+      /Name match only/.test(t) &&
+      /Find anything, from every screen/.test(t) === (on !== 'phone'),
+    t,
+  );
+  await p.keyboard.press('Escape');
+  await p.reload();
+  await p.waitForFunction(() => window.highbrowStarted);
+  await p.waitForTimeout(4500);
+  check(`${on}: the second visit is not`, !(await p.locator('.hello').count()));
+  check(`${on}: welcome and Help without errors`, !errs.length, errs.join(' | '));
+  await c.close();
+}
+
+/* no search service answers */
+{
+  const c = await context(br, {
+      answers: { 'photon.komoot.io': { status: 500, body: '' }, 'nominatim.openstreetmap.org': { status: 500, body: '' } },
+    }),
+    { p } = await open(c, base, '#/fusion');
+  await p.waitForSelector('#view .panel');
+  await p.fill('.goto.top input', 'Tower Bridge');
+  await p.press('.goto.top input', 'Enter');
+  await p.waitForSelector('.goto.top .sugg .note:not(:has(.spin))', { timeout: 30000 }).catch(() => {});
+  const t = await p.innerText('.goto.top .sugg');
+  check(
+    'without an answer from outside it says so and does not claim that the place does not exist',
+    /did not answer/.test(t) && !/No place/.test(t),
+    t,
+  );
+  await c.close();
+}
+await br.close();
+await close();
+done();

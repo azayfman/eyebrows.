@@ -203,7 +203,7 @@ export async function localPlaces(q, n = 6) {
   if (a) a.sure = !!a.same && (!b?.same || !!a.country || (a.pop || 0) > 8 * (b.pop || 1));
   return out.slice(0, n);
 }
-/** Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or nominatim.openstreetmap.org). */
+/** Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or nominatim.openstreetmap.org). silent is true on the list when neither answered. */
 export async function findPlaces(q, { online = true, n = 6 } = {}) {
   const p = parseCoords(q);
   if (p) return [{ name: p.map(x => x.toFixed(5)).join(', '), lat: p[0], lon: p[1], zoom: 15, sure: true }];
@@ -211,6 +211,7 @@ export async function findPlaces(q, { online = true, n = 6 } = {}) {
   // a well-known city or a country needs no outside search
   if (!online || q.trim().length < 4 || (out[0]?.sure && !/\d/.test(q))) return out;
   const more = [];
+  let silent = false; // neither search service answered
   try {
     const j = await get('https://photon.komoot.io/api/?limit=6&lang=en&q=' + encodeURIComponent(q), {
       src: 'Photon (OpenStreetMap search)',
@@ -237,13 +238,15 @@ export async function findPlaces(q, { online = true, n = 6 } = {}) {
       }))
         more.push({ name: a.name || a.display_name.split(',')[0], sub: a.display_name, lat: +a.lat, lon: +a.lon, zoom: 14 });
     } catch {
-      /* the bundled list still works */
+      silent = true; // the bundled list still works
     }
   }
   for (const m of more) if (!out.some(o => fold(o.name) === fold(m.name) && km(o.lat, o.lon, m.lat, m.lon) < 25)) out.push(m);
   // an address or a small place: what OpenStreetMap found comes before cities that only start the same way
   const exact = out.filter(o => o.same);
-  return (exact.length ? out : [...more, ...out.filter(o => !more.includes(o))]).slice(0, n + 4);
+  const all = (exact.length ? out : [...more, ...out.filter(o => !more.includes(o))]).slice(0, n + 4);
+  all.silent = silent;
+  return all;
 }
 /** The one place a text most likely means, for forms that need a single answer. unsure is true when others share the name. */
 export async function onePlace(q, opts) {

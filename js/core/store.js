@@ -132,7 +132,13 @@ function db() {
   }));
 }
 /** f gets the store and may return a request (its result is returned) or an object { out } filled in later. */
-const run = async (st, mode, f) => {
+const run = (st, mode, f) =>
+  attempt(st, mode, f).catch(async e => {
+    // no room left: the files of the Universe can be fetched again, somebody's work cannot
+    if (e?.name !== 'QuotaExceededError' || !(await globalThis.caches?.delete('highbrow-universe-1').catch(() => false))) throw e;
+    return attempt(st, mode, f);
+  });
+const attempt = async (st, mode, f) => {
   const d = await db();
   return new Promise((res, rej) => {
     const t = d.transaction(st, mode);

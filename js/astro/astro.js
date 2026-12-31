@@ -1134,12 +1134,12 @@ export async function astro() {
   Object.keys(O.FILES).forEach(fetchFile);
   return {
     el,
-    /** sub: "universe", or "universe/saturn" to be at something in it. */
+    /** sub: "solar", "sky", "deep" or "universe", and "universe/saturn" to be at something in it. */
     open(sub) {
       if (sub === 'universe') {
         wanted = decodeURIComponent(location.hash.split('/').slice(3).join('/')) || null;
         if (S.mode !== 'universe' || wanted) mode('universe');
-      }
+      } else if (Object.hasOwn(TITLE, sub) && S.mode !== sub) mode(sub);
       pic.redraw();
     },
   };

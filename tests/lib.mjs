@@ -104,11 +104,13 @@ export async function browser({ maps = false } = {}) {
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }
  * stands in for a source; a body can be an object (sent as JSON), a string, or { status, body, contentType, headers }.
  * clock: the moment (a date) at which its pages begin, for what depends on the age of a file in the repository.
+ * first: this is somebody's very first visit, who is welcomed; all others have been here before.
  */
-export async function context(br, { answers = {}, clock, ...opts } = {}) {
+export async function context(br, { answers = {}, clock, first = false, ...opts } = {}) {
   const ctx = await br.newContext({ viewport: { width: 1360, height: 820 }, ...opts }),
     by = clock ? +new Date(clock) - realNow : ahead;
   if (by) await ctx.addInitScript(setClock, by);
+  if (!first) await ctx.addInitScript(() => (localStorage['hb.met'] ??= '1'));
   await ctx.route(
     u => u.hostname !== 'localhost',
     async r => {

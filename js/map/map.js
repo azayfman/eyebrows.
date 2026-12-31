@@ -659,12 +659,12 @@ function build() {
       counts[l.group]?.();
     };
     rows[l.id]();
-    return h(
+    return (rows[l.id].line = h(
       'div',
       { style: { '--lc': l.color } },
       h('label', { class: 'lay' }, inp, h('span', { class: 'n' }, l.name), c, sub),
       under,
-    );
+    ));
   }
   const counts = {};
   function layerPanel() {
@@ -1433,6 +1433,21 @@ function build() {
   S.redraw = async id => {
     await ready;
     return S.on.has(id) ? refresh(id).then(area.draw) : turn(id, true);
+  };
+  /** Switches on a layer, or a colour for the countries, that was chosen outside the map, and shows its line among the layers. */
+  S.show = async id => {
+    const L = LAYERS[id],
+      name = L?.name || MEASURES.find(m => m.id === id)?.name;
+    if (!name) return;
+    const going = L ? turn(id, true) : chooseMeasure(id);
+    const line = L ? rows[id]?.line : pick,
+      group = line?.closest('details');
+    if (group) group.open = true;
+    if (!compact()) line?.scrollIntoView({ block: 'nearest' });
+    line?.classList.add('found');
+    setTimeout(() => line?.classList.remove('found'), 2600);
+    toast(`“${name}” is on the map. Switch it off under Layers.`);
+    await going;
   };
   new ResizeObserver(() =>
     requestAnimationFrame(() => {

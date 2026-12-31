@@ -462,7 +462,11 @@ async function missions() {
     /clouds of Saturn on 15 September 2017/.test(await text(p, '.chosen')),
   );
   await goTo(p, '2010-01-01T12:00');
-  check('and is found on its days', /^Saturn, about/.test(await fact(p, 'Close to')), await fact(p, 'Close to'));
+  check(
+    'and is found on its days',
+    await within(p, async () => /^Saturn, about/.test(await fact(p, 'Close to'))),
+    await fact(p, 'Close to'),
+  );
   await pick(p, 'Missions', 'soho');
   await goTo(p, '2027-08-15T12:00');
   check(

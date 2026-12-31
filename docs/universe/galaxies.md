@@ -10,15 +10,15 @@ Everything outside the Milky Way. Code: `js/universe/layers/galaxies.js` (galaxi
 
 ## What is measured and what is generated
 
-| Shown                                                   | Measured                                                                | Generated                                                         |
-| ------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| points of galaxies                                      | direction, redshift, brightness, colour; of many also shape             | tilt and size where the survey has none (sizes follow brightness) |
-| a galaxy close up                                       | place, size, tilt, colour, type; for ~50 how its arms and bar are built | single arms, clouds, dust and stars                               |
-| threads of the web within some billion light years      | they follow the real galaxies                                           | how bright and thick they are; the colours                        |
-| threads where no survey has looked, and all further out | nothing                                                                 | a small universe computed from the laws of gravity                |
-| oldest light                                            | temperature                                                             | colours                                                           |
-| superclusters and voids                                 | middle and rough size                                                   | –                                                                 |
-| other universes                                         | nothing: an idea without evidence, and the text says so                 | all of it                                                         |
+| Shown                                                   | Measured                                                                                                        | Generated                                                            |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| points of galaxies                                      | direction, redshift, brightness, colour; of many also shape                                                     | tilt and size where the survey has none (sizes follow brightness)    |
+| a galaxy close up                                       | place, size, tilt, colour, type; for 49 the arms, from photographs; for some 30 more how arms and bar are built | depth, single clouds and stars; for all others the arms and the dust |
+| threads of the web within some billion light years      | they follow the real galaxies                                                                                   | how bright and thick they are; the colours                           |
+| threads where no survey has looked, and all further out | nothing                                                                                                         | a small universe computed from the laws of gravity                   |
+| oldest light                                            | temperature                                                                                                     | colours                                                              |
+| superclusters and voids                                 | middle and rough size                                                                                           | –                                                                    |
+| other universes                                         | nothing: an idea without evidence, and the text says so                                                         | all of it                                                            |
 
 The surveys look at a part of the sky only: the whole sky to about 500 million light years, a third of it (away from the disc of the Milky Way) to ten billion and more. The empty wedges in the cloud of points are not empty in truth. The threads there are the generated ones. They go away with the layer “Cosmic web” in the layers menu.
 
@@ -41,13 +41,19 @@ Far out not every galaxy of the surveys is kept: all to redshift 0.1, then more 
 
 VizieR was read through its mirror at `vizier.idia.ac.za`, one request at a time. DESI: this research used data obtained with the Dark Energy Spectroscopic Instrument. SDSS: funding by the Alfred P. Sloan Foundation, the Heising-Simons Foundation, the National Science Foundation and the participating institutions.
 
+Photographs of discs, cut out with the [Legacy Survey viewer](https://www.legacysurvey.org/viewer), each turned so that one looks down on it, stars of our own galaxy taken out:
+
+- **Sloan Digital Sky Survey** ([CC BY](https://www.sdss.org/collaboration/image-use-policy/), credit "Sloan Digital Sky Survey"), layer `sdss`: M100, M101, M106, M109, M51, M61, M74, M91, M95, M96, M99, NGC2859, NGC2903, NGC3184, NGC3310, NGC3344, NGC3486, NGC3504, NGC3726, NGC4051, NGC4123, NGC4314, NGC4535, NGC4725, NGC5364, NGC5905, NGC6217, NGC7479, PGC54559.
+- **DESI Legacy Imaging Surveys**, DR10 ([CC BY 4.0](https://www.legacysurvey.org/acknowledgment/), credit "Legacy Surveys / D. Lang (Perimeter Institute)"), layer `ls-dr10`: IC5332, NGC1073, NGC1097, NGC1187, NGC1232, NGC1288, NGC1300, NGC1350, NGC1365, NGC1512, NGC1566, NGC1672, NGC210, NGC4622, NGC4939, NGC5068, NGC578, NGC613, NGC6744, PGC2248.
+
 ## Files
 
 - `core/galaxies.json.gz`: galaxies with a name: `fields`, `list` (rows in that order; `ra`, `dec` degrees J2000, `d` Mpc today, `how` `z` for redshift, `mv` absolute brightness, `c` colour green minus red, `r` kpc, `ba` short by long side, `pa` degrees, `t` type −5 to 10), `known` (texts).
 - `core/galaxies-great.json.gz`: clusters, superclusters, voids: `fields`, `list`; `r` in Mpc, `mass` in 10¹⁴ Suns.
 - `core/galaxies-near.bin.gz`, `galaxies/p<step>-<n>.bin.gz`, `galaxies/index.json` (`[file, step, galaxies]`; step 1 is loaded on every machine, 2 from medium, 3 on high): `GAL1`, number of boxes (uint32), for each box its middle and half its width (Mpc, four float32) and its number of galaxies n (uint32), then for each box x, y, z (3 × n int16, ± half the width) and brightness, colour, size, kind and flatness, axis (6 × n bytes, see `code`, `decode`, `pack` in `look/galaxy.js`). In a box the bright ones come first.
-- `galaxies/web-near|wide|far.bin.gz`: 256³ bytes, x fastest, each layer of z as the difference to the one before; 255·(log₂(density) + 1)/6. Boxes 512 and 2,048 Mpc wide around us, and the computed one, 800 Mpc wide, that repeats.
+- `galaxies/web-near|far.bin.gz`: 256³ bytes, x fastest, each layer of z as the difference to the one before; 255·(log₂(density) + 1)/6. Both boxes are 800 Mpc wide with the same cells: the real threads around us, and the computed universe, which repeats itself without a seam.
 - `galaxies/oldest-light.webp`: whole sky in galactic axes, 128 is the usual temperature, one step 2.4 µK.
+- `galaxies/look/<id>.webp`: the disc of a galaxy seen from above, from a photograph: old and young stars above dust and gas, each as the square root of a share of 6, 6, 4 and 4 times the usual. `index.json` says whose photograph.
 
 ## Building the data again
 
@@ -61,11 +67,12 @@ node --max-old-space-size=9000 scripts/universe/galaxies.mjs $D places
 node --max-old-space-size=7000 scripts/universe/galaxies-threads.mjs $D
 python3 -I scripts/universe/galaxies-web.py $D         # numpy; the small universe takes about seven minutes
 python3 -I scripts/universe/galaxies-light.py $D       # numpy, pillow
+python3 -I scripts/universe/galaxies-looks.py $D       # numpy, pillow; needs the photographs in $D/img
 ```
 
 ## How it is drawn
 
 - **Points** (`specks`): one draw for each box. Light falls with distance, but more slowly than in truth, so that far galaxies still show as fine dust. Inside a galaxy they are faint (`gaze.open`), in the dark between galaxies they are the scene.
-- **From 13 pixels on** the largest six become whole galaxies: a map of the disc seen from above (old stars, young stars, dust, glowing gas) is drawn once on the graphics chip and looked through from any side, with real thickness, a ball in the middle and dust that reddens what is behind it. The point fades out while the galaxy fades in.
-- **The web** (`threads`): a ray through three boxes of density, at 0.4 of the resolution, softened when shown. Standing still, the last picture is used again.
+- **From 13 pixels on** the largest six become whole galaxies: a map of the disc seen from above (old stars, young stars, dust, glowing gas) is drawn once on the graphics chip and looked through from any side, with real thickness, a ball in the middle and dust that reddens what is behind it. The point fades out while the galaxy fades in. For 49 famous ones the map comes from a photograph (`look/<id>.webp`), with generated grain that is finer than the picture.
+- **The web** (`threads`): a ray through the density around us, and beyond 1.1 billion light years through the computed one, at 0.4 of the resolution (0.3 on smaller machines), softened when shown. The threads glow at one distance at a time (`reach`, further the further out one is): all distances together would be a haze. Next to a galaxy there is only a hint of it; it opens between 20 and 200 million light years from the galaxy one is at (`gaze.apart`), and so do the names of clusters, and later of walls and voids. Standing still, the last picture is used again.
 - **The oldest light** appears from a third of the way out. From outside one sees the ball from which light has had time to reach us.

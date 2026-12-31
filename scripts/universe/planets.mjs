@@ -31,11 +31,11 @@ export const FILES = {
   'charon-height.tif': USGS + 'Charon_NewHorizons_Global_DEM_300m_Jul2017_16bit.tif',
   'titan.tif': USGS + 'Titan_ISS_P19658_Mosaic_Global_4km.tif',
   'venus-ground.tif': USGS + 'Venus_Magellan_C3-MDIR_Colorized_Global_Mosaic_4641m.tif',
-  'venus-height.tif': USGS + 'Venus_Magellan_Topography_Global_4641m_v02.tif',
   'mercury-height.tif': USGS + 'Mercury_Messenger_USGS_DEM_Global_665m_v2.tif',
   'ceres-height.tif': USGS + 'Ceres_Dawn_FC_HAMO_DTM_DLR_Global_60ppd_Oct2016.tif',
   'vesta-height.tif': USGS + 'Vesta_Dawn_HAMO_DTM_DLR_Global_48ppd.tif',
-  'phobos.tif': USGS + 'Phobos_Viking_Mosaic_40ppd_DLRcontrol.tif',
+  // Cassini's scan across the rings, NASA/JPL/Space Science Institute (free to use with credit)
+  'rings.tif': 'https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia11/pia11142/PIA11142.tif',
   // MOLA heights, NASA Planetary Data System (public domain)
   'mars-height.img': 'https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg016/megt90n000eb.img',
   // ETOPO 2022, NOAA (public domain)
@@ -44,7 +44,6 @@ export const FILES = {
   // Solar System Scope (CC BY 4.0)
   'jupiter.jpg': SSS + '8k_jupiter.jpg',
   'saturn.jpg': SSS + '8k_saturn.jpg',
-  'saturn-ring.png': SSS + '8k_saturn_ring_alpha.png',
   'uranus.jpg': SSS + '2k_uranus.jpg',
   'neptune.jpg': SSS + '2k_neptune.jpg',
   'venus.jpg': SSS + '4k_venus_atmosphere.jpg',
@@ -68,7 +67,7 @@ export const TILES = {
   rhea: [TREK + 'Rhea/EQ/RH_120803_DLR_basemap/1.0.0/default/default028mm/', 3, 16, 8, 256, '.jpg'],
   iapetus: [TREK + 'Iapetus/EQ/IA_080529_DLR_basemap/1.0.0/default/default028mm/', 3, 16, 8, 256, '.jpg'],
   mimas: [TREK + 'Mimas/EQ/MI_170630_DLR_basemap/1.0.0/default/default028mm/', 3, 16, 8, 256, '.jpg'],
-  phoebe: [TREK + 'Phoebe/EQ/PH_060315_DLR_basemap/1.0.0/default/default028mm/', 2, 8, 4, 256, '.jpg'],
+  ceres: [TREK + 'Ceres/EQ/Ceres_Dawn_FC_DLR_global_59ppd_Feb2016/1.0.0/default/default028mm/', 4, 32, 16, 256, '.jpg'],
 };
 
 /** Fetches a list of [address, file], one after the other on one connection, and only what is not there yet. */

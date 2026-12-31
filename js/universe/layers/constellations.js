@@ -4,7 +4,7 @@ import { COMMON } from '../glsl.js';
 import { LY, PC, fromRaDec, length, place } from '../space.js';
 
 const MONTHS = 'January February March April May June July August September October November December'.split(' '),
-  FADE = [12, 220], // parsecs from the Sun: from here on the figures fade, and there they are gone
+  FADE = [3, 28], // parsecs from the Sun: from here on the figures fade, and there they are gone
   smooth = (a, b, x) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -35,7 +35,7 @@ const line = {
   fragmentShader: `${COMMON} uniform vec3 uTint; uniform float uGap, uMost; varying vec2 vP; varying float vL, vK;
     void main(){
       float y = abs(vP.y) / uDpr, e = min(vP.x, vL - vP.x) / uDpr, gap = min(uGap, vL / uDpr * .22);
-      float ends = smoothstep(gap, gap * 2.6 + 6., e), core = exp(-y * y * 1.9), glow = .11 * exp(-y * y * .085) * (1. - smoothstep(5., 7., y));
+      float ends = smoothstep(gap, gap * 1.8 + 3., e), core = exp(-y * y * 3.4), glow = .09 * exp(-y * y * .085) * (1. - smoothstep(5., 7., y));
       gl_FragColor = vec4(uTint * uMost * vK * ends * (core + glow), 1.); }`,
 };
 
@@ -100,7 +100,7 @@ export default {
         const uniforms = {
             ...U.u,
             uTint: { value: new THREE.Vector3(0.5, 0.43, 0.95) },
-            uGap: { value: 9 },
+            uGap: { value: 4 },
             uMost: { value: 1 },
           },
           mesh = new THREE.Mesh(
@@ -220,7 +220,7 @@ export default {
         let moving = false,
           n = 0;
         for (const g of figures) {
-          const to = g === chosen ? 1 : all * (chosen ? 0.16 : 0.24);
+          const to = g === chosen ? 0.55 : all * (chosen ? 0.07 : 0.12);
           if (Math.abs(to - g.k) > 0.002) {
             g.k += (to - g.k) * ease;
             moving = true;
@@ -267,7 +267,7 @@ export default {
       pick(dir, angle) {
         let best = null;
         for (const g of figures) {
-          if (g.k < 0.06) continue;
+          if (g.k < 0.03) continue;
           for (const [p, q] of g.lines) {
             const u = norm([p[0] - c[0], p[1] - c[1], p[2] - c[2]]),
               v = norm([q[0] - c[0], q[1] - c[1], q[2] - c[2]]);

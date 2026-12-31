@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { jobs } from '../scripts/build-data.mjs';
+import { jobs, oneEach } from '../scripts/build-data.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
@@ -1377,6 +1377,19 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           z.ring.every(([x, y]) => Math.abs(x) <= 180 && Math.abs(y) <= 90),
       ),
     zones.length,
+  );
+}
+{
+  const land = (n, a2, pop, x) => ({ n, a2, pop, x, t: 'Polygon', g: [[[x, 0]]] }),
+    l = oneEach([land('Islands', 'AU', 5, 1), land('Australia', 'AU', 9e6, 2), land('A', '-99', 1, 3), land('B', '-99', 1, 4)]);
+  same(
+    'borders: islands under the code of a country are part of it, areas without a code stay apart',
+    l.map(c => [c.n, c.t, c.x, c.g.length]),
+    [
+      ['Australia', 'MultiPolygon', 2, 2],
+      ['A', 'Polygon', 3, 1],
+      ['B', 'Polygon', 4, 1],
+    ],
   );
 }
 check(

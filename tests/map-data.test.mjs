@@ -407,6 +407,25 @@ const words = await inPage(async m => {
     f('Omanyte in Romania'),
   ];
 });
+/* codes: islands that carry the code of their country must not take its place */
+const codes = await inPage(async m => {
+  const g = await m.load('core/geo.js'),
+    b = await g.byCode(),
+    l = await g.countries(),
+    two = l.map(c => c.a2).filter(c => /^[A-Z]{2}$/.test(c));
+  return {
+    names: 'AU AUS US USA GB FR FRA NO NL DK CN NZ PT ES IN BR ZA UA IL FI'.split(' ').map(c => b.get(c)?.n),
+    twice: two.filter((c, i) => two.indexOf(c) !== i),
+    none: [b.get('-99')?.n, b.get('-9')?.n].join(''),
+  };
+});
+check(
+  'every code leads to the country people expect',
+  codes.names.join() ===
+    'Australia,Australia,United States,United States,United Kingdom,France,France,Norway,Netherlands,Denmark,China,New Zealand,Portugal,Spain,India,Brazil,South Africa,Ukraine,Israel,Finland',
+  codes.names,
+);
+check('no code stands for two countries', !codes.twice.length && !codes.none, codes);
 check('country names inside other names are not mistaken', words.join(' ') === 'PG NE,NG KR,GW DO RO', words);
 
 /* disasters */

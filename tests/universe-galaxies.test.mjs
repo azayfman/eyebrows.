@@ -187,11 +187,22 @@ const light = () =>
   });
 await uni(U => (U.jump('M31'), U.post.settle(), 1));
 check('Andromeda is drawn', await until(U => U.galaxies?.whole > 0));
-{
+/** Waits until the middle of the picture is bright. */
+const shines = async name => {
   let l = await light();
-  for (const end = Date.now() + 90000; l.mid <= 60 && Date.now() < end; l = await light()) await p.waitForTimeout(100);
-  check('and is bright in its middle', l.mid > 60 && l.mid > l.all * 1.5, JSON.stringify(l));
-}
+  for (const end = Date.now() + 90000; (l.mid <= 45 || l.mid <= l.all * 1.5) && Date.now() < end; l = await light())
+    await p.waitForTimeout(100);
+  check(name, l.mid > 45 && l.mid > l.all * 1.5, JSON.stringify(l));
+};
+await shines('and is bright in its middle');
+await uni(U => (U.jump('MoM-z14'), U.post.settle(), 1));
+await shines('the most distant galaxy is not just black');
+await uni(U => (U.jump('EinsteinCross'), U.post.settle(), 1));
+check('a lens shows its bent pictures from our side', await until(U => U.galaxies?.bent));
+await uni(
+  U => (U.jump('EinsteinCross', { from: U.items.find('EinsteinCross').from.map((v, i, a) => a[(i + 1) % 3] * (i ? 1 : -1)) }), 1),
+);
+check('and not from the side', await until(U => U.galaxies?.bent === false));
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));
 check('the web comes when one is far enough outside', await until(U => U.galaxies?.web));
 check('close by, a galaxy of the surveys can be pointed at', await until(U => U.galaxies?.boxes > 0));

@@ -123,7 +123,7 @@ export function cometGlow(U, { seed = 1 } = {}) {
       u.uLight.value.fromArray(light);
       // close to the comet itself the cloud is thin, so that one sees the ground
       const t = Math.min(1, Math.max(0, Math.log10(D / (60 * core)) / Math.log10(wide / (60 * core) + 2)));
-      u.uNear.value = 0.035 + 0.965 * t * t * (3 - 2 * t);
+      u.uNear.value = 0.02 + 0.98 * t ** 3.4;
     },
     dispose() {
       g.dispose();

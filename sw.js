@@ -203,6 +203,7 @@ const LATER = [
   'js/universe/look/world-land.js',
   'js/universe/look/world-style.js',
   'js/universe/look/world.js',
+  'js/universe/names.js',
   'js/universe/post.js',
   'js/universe/route.js',
   'js/universe/small/comets.js',

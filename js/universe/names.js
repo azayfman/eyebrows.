@@ -1,0 +1,204 @@
+// How names are compared in the search. "M31", "M 31" and "Messier 31" are one name, and so are "Kepler-186f" and "Kepler-186 f":
+// spaces, dashes and accents do not count, and the usual short forms of catalogues mean the same as the long ones.
+import { fold } from '../core/dom.js';
+
+// what stands on the right is what both sides become; only in front of a number
+const SHORT = [
+    [/\bmessier(?= ?\d)/g, 'm'],
+    [/\b(gliese|gl)(?= ?\d)/g, 'gj'],
+    [/\bcaldwell(?= ?\d)/g, 'c'],
+    [/\bbarnard(?= ?\d)/g, 'b'],
+    [/\b(?:sharpless|sh) ?(?:2 )?(?=\d)/g, 'sh2 '],
+    [/\bhipparcos(?= ?\d)/g, 'hip'],
+    [/\b(?:markarian|mkn|mkr)(?= ?\d)/g, 'mrk'],
+    [/\bcollinder(?= ?\d)/g, 'cr'],
+    [/\bmelotte(?= ?\d)/g, 'mel'],
+    [/\btrumpler(?= ?\d)/g, 'tr'],
+    [/\bmt\b/g, 'mount'],
+    [/\bcenter\b/g, 'centre'],
+  ],
+  ANY = /messier|gliese|\bgl\b|caldwell|barnard|sh|hipparcos|mark|mk|collinder|melotte|trumpler|\bmt\b|center/,
+  GREEK =
+    'α alpha β beta γ gamma δ delta ε epsilon ζ zeta η eta θ theta ι iota κ kappa λ lambda μ mu ν nu ξ xi ο omicron π pi ρ rho σ sigma ς sigma τ tau υ upsilon φ phi χ chi ψ psi ω omega'.split(
+      ' ',
+    ),
+  // words that only say what sort of thing is meant: "planet Mars", "comet 67P"
+  SORT =
+    /\b(planet|dwarf planet|exoplanet|star|galaxy|nebula|comet|asteroid|moon|satellite|spacecraft|space probe|probe|constellation|star cluster|cluster|pulsar|quasar|black hole)s?\b/g;
+
+/** The words of a name in plain small letters, with one space between them. */
+export function plain(name) {
+  let s = fold(name);
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x00-\x7f]*$/.test(s)) s = s.replace(/['`"]/g, '').replace(/[^a-z0-9*]+/g, ' ');
+  else
+    s = s
+      .replace(/['`"’‘ʻʼ′“”]/g, '')
+      .replace(/[α-ω]/g, c => ` ${GREEK[GREEK.indexOf(c) + 1] || c} `)
+      .replace(/[^\p{L}\p{N}*]+/gu, ' ');
+  s = s.trim();
+  if (s.startsWith('the ')) s = s.slice(4);
+  if (ANY.test(s)) for (const [long, short] of SHORT) s = s.replace(long, short);
+  return s;
+}
+/** Without the spaces, but two numbers beside each other stay two: "M 1-2" is not "M12". */
+const squash = s => (s.includes(' ') ? s.replace(/(\d) (?=\d)/g, '$1.').replace(/ /g, '') : s);
+export const key = name => squash(plain(name));
+/** All names of a thing in one string, to find out quickly whether it can match at all. "Orion Nebula (M42)" counts as two names. */
+export const joined = names => names.map(key).join('|');
+export const apart = names =>
+  names.flatMap(n => {
+    const m = /^(.+?) ?\((.*[a-z].*)\)$/i.exec(n);
+    return m ? [n, m[1], m[2]] : [n];
+  });
+
+/** What has been typed, ready for comparing. */
+export function query(words) {
+  const p = plain(words),
+    parts = p.split(' ').filter(Boolean),
+    // "M 1" is one name, not something with an M and a 1 in it
+    one = parts.length === 2 && parts[0].length < 4 && /^\d/.test(parts[1]);
+  return { raw: fold(words), key: squash(p), parts: one ? [squash(p)] : parts, number: /\d/.test(p) };
+}
+export const maybe = (q, all) => all.includes(q.key) || (q.parts.length > 1 && q.parts.every(w => all.includes(w)));
+
+const digit = c => c >= '0' && c <= '9';
+/**
+ * How well a name fits, 0 for not at all. Together with the rank (0 to 100, how well known a thing is) this gives the order:
+ * a whole catalogue number beats everything, a whole name beats most, and among the rest the famous come first.
+ */
+export function rate(q, name) {
+  const words = plain(name).split(' ');
+  let best = 0;
+  for (let i = 0; i < words.length; i++) {
+    const tail = squash(words.slice(i).join(' '));
+    if (!tail.startsWith(q.key)) continue;
+    const next = tail[q.key.length];
+    if (next === undefined) {
+      if (i) best = Math.max(best, 27);
+      else return (q.number ? 1000 : 100) + (fold(name) === q.raw ? 5 : 0);
+    } else if (digit(next) && digit(q.key.at(-1)))
+      best = Math.max(best, i ? 1 : 5); // "M1" is another number than "M104"
+    else {
+      let end = 0,
+        whole = false;
+      for (let j = i; j < words.length && end < q.key.length; j++) {
+        end = squash(words.slice(i, j + 1).join(' ')).length;
+        whole = end === q.key.length;
+      }
+      best = Math.max(best, (whole ? 40 : 20) * (i ? 0.62 : 1));
+    }
+  }
+  if (best > 5) return best;
+  if (q.parts.length > 1 && q.parts.every(w => words.some(t => (w.length < 2 || digit(w.at(-1)) ? t === w : t.startsWith(w)))))
+    return 10;
+  // in the middle of a word only when enough has been typed, or "MRO" would find everybody called Timrose
+  if (
+    q.key.length > 3 &&
+    !q.number &&
+    (squash(words.join(' ')).includes(q.key) || q.parts.every(w => words.some(t => t.includes(w))))
+  )
+    return Math.max(best, 2);
+  return best;
+}
+/** The same words without those that only name the sort of thing, or null when nothing else is left. */
+export function without(words) {
+  const p = plain(words),
+    s = p.replace(SORT, ' ').replace(/\s+/g, ' ').trim();
+  return s && s !== p ? s : null;
+}
+
+/** How many letters must be changed, added, left out or swapped to get from one word to the other. Stops counting above most. */
+export function slips(a, b, most) {
+  if (Math.abs(a.length - b.length) > most) return most + 1;
+  let two = null,
+    one = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let least = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(row[j - 1] + 1, one[j] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, two[j - 2] + 1);
+      row.push(v);
+      if (v < least) least = v;
+    }
+    if (least > most) return most + 1;
+    two = one;
+    one = row;
+  }
+  return one[b.length];
+}
+
+/** What people call things in everyday words, and what they ask for: id, then the words. */
+export const EVERYDAY = [
+  ['star:11767', 'Pole star', 'North star', 'Northern star', 'Lodestar', 'Guiding star'],
+  ['star:32349', 'Dog star', 'Brightest star', 'Brightest star in the sky'],
+  ['star:70890', 'Closest star', 'Nearest star', 'Next star', 'Closest star to the Sun', 'Neighbour star'],
+  ['star:71683', 'Rigil Kent', 'Alpha Cen', 'Toliman A'],
+  ['star:49669', 'Heart of the Lion'],
+  ['star:80763', 'Heart of the Scorpion', 'Rival of Mars'],
+  ['star:21421', 'Eye of the Bull'],
+  ['star:27989', 'Shoulder of Orion', 'Star that will explode', 'Next supernova'],
+  ['star:24436', 'Foot of Orion'],
+  ['venus', 'Evening star', 'Morning star', 'Hottest planet', 'Sister of the Earth'],
+  ['mars', 'Red planet'],
+  ['jupiter', 'Biggest planet', 'Largest planet', 'King of the planets'],
+  ['saturn', 'Ringed planet', 'Planet with rings', 'Rings of Saturn', 'Saturn rings'],
+  ['mercury', 'Smallest planet', 'Closest planet to the Sun', 'Fastest planet'],
+  ['neptune', 'Farthest planet', 'Furthest planet', 'Last planet'],
+  ['uranus', 'Tilted planet', 'Planet on its side'],
+  ['pluto', 'Ninth planet', '9th planet'],
+  ['earth', 'Blue planet', 'Home', 'Our planet', 'World', 'Terra'],
+  ['moon', 'Luna', 'Our moon', 'Full moon', "Earth's moon"],
+  ['sun', 'Closest star of all', 'Our star', 'Solar'],
+  ['moon-apollo-11-sea-of-tranquility', 'Moon landing', 'First moon landing', 'Neil Armstrong', 'Tranquility Base', 'Apollo'],
+  ['mars-gale-crater-curiosity', 'Mars rover', 'Rover', 'Curiosity rover', 'MSL'],
+  ['mars-jezero-crater-perseverance', 'Mars rover', 'Rover', 'Perseverance rover', 'Percy', 'Ingenuity', 'Mars helicopter'],
+  ['mars-opportunity-meridiani-planum', 'Mars rover', 'Oppy'],
+  ['mars-spirit-gusev-crater', 'Mars rover'],
+  ['mars-olympus-mons', 'Biggest volcano', 'Highest mountain', 'Tallest mountain', 'Largest volcano'],
+  ['mars-valles-marineris', 'Biggest canyon', 'Grand Canyon of Mars'],
+  ['earth-mount-everest', 'Highest mountain on Earth'],
+  ['Ganymede', 'Biggest moon', 'Largest moon'],
+  ['Europa', 'Ocean moon', 'Ice moon'],
+  ['Io', 'Volcano moon'],
+  ['Enceladus', 'Geysers'],
+  ['1 Ceres', 'Biggest asteroid', 'Largest asteroid'],
+  ['con:UMa', 'The Plough', 'Big Dipper', 'The Great Bear', 'Great Bear', 'Charles Wain', 'Big Bear'],
+  ['con:UMi', 'Little Dipper', 'Little Bear'],
+  ['con:Ori', "Orion's Belt", 'Belt of Orion', 'Three Kings', 'The Hunter', 'Hunter'],
+  ['con:Cru', 'Southern Cross', 'The Cross'],
+  ['con:Cyg', 'Northern Cross', 'Swan'],
+  ['con:Sgr', 'Teapot', 'Archer'],
+  ['con:Cas', 'The big W'],
+  ['con:Leo', 'Sickle'],
+  ['con:Peg', 'Great Square', 'Square of Pegasus'],
+  ['star:91262', 'Summer Triangle'],
+  ['star:97649', 'Summer Triangle'],
+  ['star:102098', 'Summer Triangle'],
+  ['SgrA*', 'Centre of the galaxy', 'Galactic centre', 'Our black hole', 'Closest giant black hole', 'Middle of the Milky Way'],
+  ['TON618', 'Biggest black hole', 'Largest black hole', 'Heaviest black hole'],
+  ['TON618*', 'Biggest black hole', 'Largest black hole', 'Heaviest black hole'],
+  ['PhoenixA*', 'Biggest black hole', 'Largest black hole'],
+  ['GaiaBH1', 'Closest black hole', 'Nearest black hole'],
+  ['M87*', 'First picture of a black hole', 'Black hole photo'],
+  ['milkyway', 'Our galaxy', 'Home galaxy'],
+  ['M31', 'Closest large galaxy', 'Nearest galaxy', 'Closest galaxy', 'Andromeda Nebula'],
+  ['M42', "Orion's Sword", 'Sword of Orion', 'Star nursery'],
+  ['cluster:Pleiades', 'Subaru', 'Seven Sisters', 'Seven stars'],
+  ['planet:Proxima Centauri b', 'Closest exoplanet', 'Nearest exoplanet', 'Closest planet of another star'],
+  ['planet:TRAPPIST-1 e', 'Habitable planet', 'Second Earth', 'Earth-like planet', 'Earth twin', 'Alien planet'],
+  ['planet:Kepler-452 b', 'Habitable planet', 'Second Earth', "Earth's cousin", 'Earth twin'],
+  ['planet:Kepler-186 f', 'Habitable planet', 'Earth-like planet'],
+  ['planet:51 Pegasi b', 'First exoplanet', 'Dimidium'],
+  ['planet:Kepler-16 b', 'Tatooine', 'Planet with two suns'],
+  ['planet:2MASS J12073346-3932539 b', '2M1207 b', 'First photographed exoplanet'],
+  ['1P/Halley', "Halley's", 'Most famous comet'],
+  ['-170', 'JWST', 'Space telescope', 'Webb'],
+  ['sat:20580', 'HST', 'Space telescope', 'Hubble'],
+  ['sat:25544', 'Space station', 'ISS'],
+  ['sat:48274', 'Space station', 'Chinese space station', 'Tiangong'],
+  ['-31', 'Farthest spacecraft', 'Furthest spacecraft', 'Farthest probe', 'Golden Record'],
+  ['-96', 'Fastest spacecraft'],
+  ['cmb', 'Big Bang', 'End of the universe', 'Beginning of the universe', 'Edge of the universe'],
+];

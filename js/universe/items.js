@@ -1,27 +1,67 @@
 // Everything that can be named, found and flown to. See docs/universe.md for the fields of an item.
 import { fold } from '../core/dom.js';
+import { EVERYDAY, apart, joined, maybe, query, rate, slips, without } from './names.js';
 
 export function registry() {
   const byId = new Map(),
     sources = [], // for catalogues that are too large to hold as objects
-    kinds = new Map(); // kind -> { name, order }
-  let index = null;
+    kinds = new Map(), // kind -> { name, order }
+    pools = new Map(), // source -> all names of each of its things as one string
+    own = new WeakMap(); // the same for single items
+  /** All names of an item. An id like "NGC4151" or "M31" is a name too, "star:11767" is not. */
+  const namesOf = x => apart([x.name, ...(x.also || []), ...(/^[a-z][^:]*$/i.test(x.id) ? [x.id] : [])]);
+  let last = 0;
+  /** Lets a picture be drawn when this has gone on for a while. */
+  const breath = () => {
+    if (performance.now() - last < 10) return null;
+    return new Promise(r => setTimeout(r, 0)).then(() => (last = performance.now()));
+  };
+  /** What a source holds, ready for the search. Made once, in small steps. */
+  function pool(s) {
+    if (!pools.has(s))
+      pools.set(
+        s,
+        (async () => {
+          const all = new Array(s.named.n);
+          last = performance.now();
+          for (let i = 0; i < all.length; i++) {
+            if (i % 200 === 0) await breath();
+            all[i] = joined(apart(s.named.of(i)));
+          }
+          return all;
+        })(),
+      );
+    return pools.get(s);
+  }
+  /** How well names fit what has been typed, with how well known the thing is: [points, the name that fitted]. */
+  function fit(q, names, rank, begin) {
+    let best = 0,
+      by;
+    names.forEach((t, i) => {
+      let r = rate(q, t);
+      if (begin && r !== 20 && r < 40) return;
+      // the whole name of something small, or a second name, does not beat what everybody means
+      if (r >= 100 && r < 200 && (i || rank < 25)) r -= 40;
+      if (r > best) ((best = r), (by = t));
+    });
+    return best ? [best + rank, by] : null;
+  }
   const R = {
     /** Names a kind for lists: kind('planet', 'Planets', 10). A lower order comes first. */
     kind: (id, name, order = 100) => kinds.set(id, { name, order }),
     kinds: () => [...kinds].sort((a, b) => a[1].order - b[1].order).map(([id, k]) => ({ id, name: k.name, n: R.count(id) })),
     add(list) {
       for (const x of Array.isArray(list) ? list : [list]) byId.set(x.id, x);
-      index = null;
       R.changed?.();
     },
     remove(ids) {
       for (const id of ids) byId.delete(id);
-      index = null;
     },
     /**
-     * A large catalogue: { find(id) -> item or null, search(words, n) -> items, kinds: { kind: count }, list(kind, from, n) -> items }.
-     * Every part may return a promise, except find.
+     * A large catalogue: { find(id) -> item or null, kinds: { kind: count }, list(kind, from, n) -> items, named, search }.
+     * named: { n, of(i) -> names of thing i, the main one first, rank(i), item(i) } is all that the search needs. search(words, n) -> items
+     * begin: names count only from their beginning. search
+     * is only for what has no name in named, such as things that are looked up by a number. list and search may return a promise.
      */
     source(s) {
       sources.push(s);
@@ -61,32 +101,82 @@ export function registry() {
       }
       return out;
     },
-    /** Best matches for typed words: exact names first, then names that start with them, then the rest by rank. */
-    async search(words, n = 30) {
-      const q = fold(words).trim();
-      if (!q) return [];
-      index ??= [...byId.values()].map(x => [x, [x.name, ...(x.also || [])].map(t => fold(t))]);
-      const parts = q.split(/\s+/),
-        got = [];
-      for (const [x, names] of index) {
-        let s = 0;
-        for (const t of names)
-          s = Math.max(s, t === q ? 4 : t.startsWith(q) ? 3 : t.includes(' ' + q) ? 2 : parts.every(w => t.includes(w)) ? 1 : 0);
-        if (s) got.push([s * 1000 + (x.rank || 0), x]);
+    /** Makes the search ready before somebody types. */
+    warm: () => Promise.all(sources.filter(s => s.named).map(pool)).then(() => {}),
+    /**
+     * Best matches for typed words as { item, by }. A whole catalogue number comes first however it is written, then whole names,
+     * then the rest, each with the best known first. by: the name that fitted, when it is not the one that is shown.
+     */
+    async hits(words, n = 30) {
+      const q = query(words);
+      if (!q.key) return [];
+      const got = new Map(), // id -> [points, by, item]
+        put = (x, f) => {
+          if (x && f && !(got.get(x.id)?.[0] >= f[0])) got.set(x.id, [...f, x]);
+        };
+      for (const x of byId.values()) {
+        let all = own.get(x);
+        if (!all) own.set(x, (all = joined(namesOf(x))));
+        if (maybe(q, all)) put(x, fit(q, namesOf(x), x.rank || 0));
       }
-      for (const s of sources)
-        for (const x of (await s.search?.(q, n)) || []) {
-          const t = [x.name, ...(x.also || [])].map(y => fold(y));
-          got.push([(t.includes(q) ? 4 : t.some(y => y.startsWith(q)) ? 3 : 1) * 1000 + (x.rank || 0), x]);
+      for (const s of [...sources]) {
+        if (s.named) {
+          const all = await pool(s),
+            few = [];
+          for (let i = 0; i < all.length; i++) {
+            const f = maybe(q, all[i]) && fit(q, apart(s.named.of(i)), s.named.rank(i), s.named.begin);
+            if (f) few.push([...f, i]);
+          }
+          // only the best become items
+          for (const [p, by, i] of few.sort((a, b) => b[0] - a[0]).slice(0, n)) put(s.named.item(i), [p, by]);
         }
-      const seen = new Set();
-      return got
+        for (const x of (await s.search?.(fold(words), n)) || []) put(x, fit(q, namesOf(x), x.rank || 0) || [15 + (x.rank || 0)]);
+      }
+      if (!got.size) {
+        const less = without(words);
+        if (less) return R.hits(less, n);
+      }
+      return [...got.values()]
         .sort((a, b) => b[0] - a[0])
-        .map(g => g[1])
-        .filter(x => !seen.has(x.id) && seen.add(x.id))
-        .slice(0, n);
+        .slice(0, n)
+        .map(([, by, item]) => ({ item, by: by && !rate(q, item.name) ? by : undefined }));
+    },
+    search: async (words, n) => (await R.hits(words, n)).map(h => h.item),
+    /** For words that fit nothing: well known things with nearly the same name. */
+    async close(words, n = 5) {
+      const q = query(without(words) || words).key,
+        most = q.length > 7 ? 2 : 1,
+        got = new Map(),
+        look = (all, rank, item) => {
+          if (rank < 12) return;
+          for (const t of all.split('|')) {
+            const k = slips(q, t, most);
+            if (k > most) continue;
+            const x = item(),
+              p = rank - 40 * k;
+            if (x && !(got.get(x.id)?.[0] >= p)) got.set(x.id, [p, x]);
+          }
+        };
+      if (q.length < 4) return [];
+      for (const x of byId.values()) look(own.get(x) || joined(namesOf(x)), x.rank || 0, () => x);
+      for (const s of sources)
+        if (s.named) (await pool(s)).forEach((all, i) => look(all, s.named.rank(i), () => s.named.item(i)));
+      return [...got.values()]
+        .sort((a, b) => b[0] - a[0])
+        .slice(0, n)
+        .map(g => g[1]);
     },
     all: () => byId.values(),
   };
+  // questions such as "closest star": they count from their first word on, or "star" would find all of them
+  R.source({
+    named: {
+      begin: true,
+      n: EVERYDAY.length,
+      of: i => EVERYDAY[i].slice(1),
+      rank: i => R.find(EVERYDAY[i][0])?.rank || 0,
+      item: i => R.find(EVERYDAY[i][0]),
+    },
+  });
   return R;
 }

@@ -243,13 +243,45 @@ const jobs = [
                 { cveID: 'CVE-2026-1', vendorProject: 'Fortinet', product: 'X', vulnerabilityName: 'Y', dateAdded: '2026-12-01' },
               ],
             }),
-      'ioda.inetintel': url => (url.includes('/events') ? { status: 500, body: '' } : J({ data: [] })),
+      'ioda.inetintel': url =>
+        url.includes('/events')
+          ? { status: 500, body: '' }
+          : J({
+              data: url.includes('/summary')
+                ? [
+                    {
+                      entity: { code: 'LS', name: 'Lesotho' },
+                      scores: { 'bgp.median': 180000, 'gtr.median': 1e3, overall: 18e7 },
+                    },
+                    { entity: { code: 'BI', name: 'Burundi' }, scores: { 'bgp.median': 9000, overall: 9000 } },
+                    { entity: { code: 'PR', name: 'Puerto Rico' }, scores: { 'merit-nt.median': 8e5, overall: 8e5 } },
+                  ]
+                : [],
+            }),
     });
     check(
       'a part of a board that did not load is named',
       await says(p, /The list of past drops did not load/),
       await board.innerText(),
     );
+    check(
+      'drops are small or large, not scores of millions',
+      await says(p, /Lesotho\s*Very large, 30 h\s*Burundi\s*Medium, 2 h[\s\S]*Only in background traffic.*Puerto Rico/),
+      await board.innerText(),
+    );
+    const long = await p.evaluate(() => [...document.querySelectorAll('.board .bars .b')].map(b => parseFloat(b.style.width)));
+    check('and their bars go up in steps', long.join() === '100,50', long);
+    await board.getByRole('tab', { name: 'Censorship' }).click();
+    await says(p, /No end given/);
+    const began = await p.evaluate(() =>
+      [...document.querySelectorAll('.board tbody tr')].map(r => Date.parse(r.cells[0].textContent + ' UTC')),
+    );
+    check(
+      'censorship cases: the one that began last comes first, and it is said of when it is',
+      began.length > 20 && began.every((t, i) => !i || t <= began[i - 1]) && (await says(p, /The newest case began on \d/)),
+      began.slice(0, 5),
+    );
+    check('a case without an end is not called open', !/\bOpen\b/.test(await board.innerText()));
     await board.getByRole('tab', { name: 'Networks' }).click();
     await board.locator('form input').fill('Cloudflare');
     await board.getByRole('button', { name: 'Look up' }).click();

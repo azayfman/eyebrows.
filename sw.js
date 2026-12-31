@@ -104,7 +104,13 @@ const FILES = [
   'vendor/satellite.js',
 ];
 // Larger libraries: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
-const LATER = ['vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs', 'vendor/exifr.js', 'vendor/hls.mjs'];
+const LATER = [
+  'vendor/maplibre-gl.mjs',
+  'vendor/maplibre-gl-worker.mjs',
+  'vendor/exifr.js',
+  'vendor/hls.mjs',
+  'vendor/three.mjs',
+];
 const root = new URL('./', location.href);
 
 addEventListener('install', e => {
@@ -128,7 +134,8 @@ addEventListener('message', e => {
       Promise.all(
         e.data.had.map(async u => {
           const url = new URL(u, root);
-          if (!url.href.startsWith(new URL('data/', root).href) || url.pathname.includes('/data/cells/')) return;
+          if (!url.href.startsWith(new URL('data/', root).href) || /\/data\/(cells|universe\/(?!core\/))/.test(url.pathname))
+            return;
           const c = await caches.open(DATA);
           if (!(await c.match(url))) await dataFile(new Request(url), url).catch(() => {});
         }),

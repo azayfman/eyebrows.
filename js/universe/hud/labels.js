@@ -15,11 +15,17 @@ const FONT = 'Saira, "Arial Narrow", sans-serif',
     lens: 4,
     early: 4,
     quasar: 6,
-    void: 6,
+    void: 2,
+    structure: 3,
+    light: 2,
     world: 8,
     constellation: 16,
     star: 14,
     moon: 9,
+    cluster: 7,
+    nebula: 7,
+    pulsar: 5,
+    galaxy: 11,
   },
   SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
   group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
@@ -245,6 +251,8 @@ export function makeLabels(U, { blocks, calm }) {
       const m = t.r;
       if (!t.front || t.x < -m * 0.7 || t.x > w + m * 0.7 || t.y < -m * 0.7 || t.y > ht + m * 0.7) continue;
       if (t.r > Math.min(w, ht) * 0.55) continue; // one is there; it fills the picture
+      // a cluster or a cloud that is lost in its galaxy has no name of its own any more
+      if (c.item.r > 1e10 && c.item.kind !== 'galaxy' && t.km > 6e3 * c.item.r) continue;
       if (hidden(t, block)) continue;
       list.push([c.p + (t.on ? 7 : 0) + Math.min(8, t.r / 8), id, t]);
     }

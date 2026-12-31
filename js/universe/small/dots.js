@@ -1,0 +1,73 @@
+// A few hundred points of light whose places are worked out one by one in JavaScript: named asteroids, comets, spacecraft.
+import * as THREE from '../../../vendor/three.mjs';
+import { SPOT } from '../glsl.js';
+
+const VERT = `#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec4 c; varying vec3 vC; void main(){ vC = c.rgb; gl_PointSize = c.a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+if (c.a <= 0.) gl_Position = vec4(2., 2., 2., 1.);
+#include <logdepthbuf_vertex>
+}`,
+  FRAG = `#include <common>
+#include <logdepthbuf_pars_fragment>
+${SPOT} varying vec3 vC; void main(){
+#include <logdepthbuf_fragment>
+gl_FragColor = vec4(vC * spot(gl_PointCoord), 1.); }`;
+
+/** lamp() of glsl.js in JavaScript: [width in drawn pixels, strength]. */
+export function lamp(U, m, out = [0, 0]) {
+  const f = 10 ** (0.4 * (U.u.uFaint.value - m));
+  if (f < 0.02) out[0] = out[1] = 0;
+  else {
+    const g = Math.log2(1 + f);
+    out[0] = U.u.uDpr.value * Math.min(34, Math.max(1.5, 1.5 + 0.62 * g));
+    out[1] = Math.min(0.16 * f + 0.1 * g, 7);
+  }
+  return out;
+}
+/** Brightness (magnitude) of a body that the Sun lights. H: its catalogue brightness. AU from the Sun and from the camera, cosine of the angle between them. */
+export function sunlit(H, r, d, cos) {
+  const t = Math.sqrt(Math.max(0, (1 - cos) / Math.max(1e-6, 1 + cos))); // tangent of half the angle
+  return H + 5 * Math.log10(Math.max(1e-12, r * d)) + 1.0857 * Math.min(12, 3.33 * t ** 0.63 * (1 - 0.35 * Math.min(1, t)));
+}
+
+export function dots(U, n) {
+  const g = new THREE.BufferGeometry(),
+    at = new THREE.BufferAttribute(new Float32Array(n * 3), 3),
+    c = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
+  at.setUsage(THREE.DynamicDrawUsage);
+  c.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position', at);
+  g.setAttribute('c', c);
+  const mesh = new THREE.Points(
+    g,
+    new THREE.ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  mesh.frustumCulled = false;
+  let k = 0;
+  return {
+    mesh,
+    clear: () => (k = 0),
+    /** v: km from the camera. rgb: colour. wide: drawn pixels. */
+    add(v, rgb, wide, strong) {
+      if (k >= n || wide <= 0 || strong <= 0) return;
+      at.array.set(v, k * 3);
+      c.array[k * 4] = rgb[0] * strong;
+      c.array[k * 4 + 1] = rgb[1] * strong;
+      c.array[k * 4 + 2] = rgb[2] * strong;
+      c.array[k * 4 + 3] = wide;
+      k++;
+    },
+    done() {
+      g.setDrawRange(0, k);
+      mesh.visible = k > 0;
+      at.needsUpdate = c.needsUpdate = true;
+    },
+  };
+}

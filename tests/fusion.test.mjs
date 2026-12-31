@@ -445,6 +445,8 @@ const file = (data, updated = stamp, more = {}) =>
         ooni: entry({ source: 'Blocked', updated: iso(now - 40 * 24 * hour) }),
         ransomware: entry({ source: 'Gangs', ok: false, error: 'Time-out', since: iso(now - 5 * hour) }),
         volcanoes: entry({ source: 'Volcanoes', group: 'weekly', every: 168 }),
+        fires: entry({ source: 'Fire map', every: 1, updated: iso(now - 7 * hour) }),
+        calls: entry({ source: 'Police calls', every: 1, updated: iso(now - 0.6 * hour) }),
       });
     if (rel === 'data/news.json')
       return file(rows, stamp, { from: Object.fromEntries(rows.map(r => [r.s, iso(now - 100 * hour)])) });
@@ -603,6 +605,13 @@ parts.push(
     await p.getByText('Copies made on a schedule').waitFor();
     const row = n => mid.locator('tr', { hasText: n }).innerText();
     check('an old copy is late, not working', /Late/.test(await row('Blocked')), await row('Blocked'));
+    check(
+      'a copy that should be an hour old and is seven is not called up to date',
+      /7 h old/.test(await row('Fire map')) &&
+        !/Up to date/.test(await row('Fire map')) &&
+        /Up to date/.test(await row('Police calls')),
+      await row('Fire map'),
+    );
     check(
       'a failed job says why and since when',
       /Last try failed[\s\S]*Time-out[\s\S]*Failing since/.test(await row('Gangs')),
@@ -804,6 +813,19 @@ await Promise.all(parts);
   await p.getByLabel('Word, name or country to watch for').fill('Cuba');
   await p.getByRole('button', { name: 'Watch', exact: true }).click();
   check('the watch box is in the Alerts tab', await p.getByText(/items match “Cuba”/).isVisible());
+  // each tab is found as far down as it was left
+  await tab('Overview');
+  await p.evaluate(() => (document.querySelector('.fus .desk').scrollTop = 300));
+  // not by a press, for which the page would have to go up first
+  await p.evaluate(() => (location.hash = '#/fusion/links'));
+  await p.getByText(/Stories in several sources, \d/).waitFor();
+  await p.goBack();
+  await p.locator('.judge li').first().waitFor();
+  await p.waitForTimeout(400);
+  check(
+    'a tab returns as far down as it was left',
+    (await p.evaluate(() => document.querySelector('.fus .desk').scrollTop)) === 300,
+  );
   // turned or put beside a larger window: everything goes back to its column
   await p.setViewportSize({ width: 1300, height: 800 });
   await p.waitForTimeout(400);

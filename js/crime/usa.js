@@ -19,8 +19,9 @@ import {
   years,
 } from './ask.js';
 import { CC0, CCBY, NONE, ODBL, ODCBY, PDDL, PUBLIC, item, none } from './terms.js';
-import { uncode } from './tidy.js';
+
 import { dayOf, joined, local, moment } from './time.js';
+import { uncode } from './words.js';
 
 const NY = 'America/New_York',
   CHI = 'America/Chicago',
@@ -93,8 +94,8 @@ export const USA = [
     lat: 41.88,
     lon: -87.63,
     reach: 35,
-    lag: 8,
-    late: 'about 7 days later',
+    lag: 10,
+    late: '7 to 10 days later',
     page: 'https://data.cityofchicago.org/d/ijzp-q8t2',
     terms: ['City of Chicago terms', 'https://www.chicago.gov/city/en/narr/foia/data_disclaimer.html'],
     note: 'The first description can change after an investigation.',
@@ -105,7 +106,8 @@ export const USA = [
       row: r => ({
         id: r.id,
         what: r.primary_type,
-        detail: [r.description, r.location_description].filter(Boolean).join(', '),
+        detail: r.description,
+        place: r.location_description,
         where: r.block,
         state: r.arrest ? 'An arrest was made' : 'No arrest so far',
       }),
@@ -156,11 +158,21 @@ export const USA = [
     ask: socrata('data.lacity.org', 'k7nn-b2ep', {
       xy: ['hndrdth_lat', 'hndrdth_lon'],
       time: 'date_occ',
-      cols: ['uniquenibrno', 'time_occ', 'nibr_code', 'nibr_description', 'premis_desc', 'status_desc', 'hndrdth_loc_chk'],
+      cols: [
+        'uniquenibrno',
+        'caseno',
+        'time_occ',
+        'nibr_code',
+        'nibr_description',
+        'premis_desc',
+        'status_desc',
+        'hndrdth_loc_chk',
+      ],
       row: (r, tz) => {
         const p = (r.nibr_description || '').split(' - '); // "594(B)(1) - PC - F - Vandalism - Deface Property - 290"
         return {
           id: r.uniquenibrno,
+          case: r.caseno,
           what: FBI[r.nibr_code] || p.at(-2),
           detail: p.slice(3, -1).join(', '),
           when: joined(r.date_occ, r.time_occ, tz),
@@ -180,17 +192,18 @@ export const USA = [
     lat: 37.78,
     lon: -122.415,
     reach: 14,
-    lag: 5,
-    late: '3 to 6 days later',
+    lag: 2,
+    late: 'about 1 day later',
     page: 'https://data.sf.gov/d/wg3w-h783',
     terms: PDDL,
     note: 'Dots are moved to the nearest crossing.',
     ask: socrata('data.sf.gov', 'wg3w-h783', {
       at: 'point',
       time: 'incident_datetime',
-      cols: ['row_id', 'incident_category', 'incident_description', 'resolution', 'intersection'],
+      cols: ['row_id', 'incident_number', 'incident_category', 'incident_description', 'resolution', 'intersection'],
       row: r => ({
         id: r.row_id,
+        case: r.incident_number,
         what: r.incident_category,
         detail: r.incident_description,
         where: r.intersection,
@@ -219,13 +232,14 @@ export const USA = [
       return (
         await soda(q, 'data.seattle.gov', 'tazs-3rd5', {
           select:
-            'offense_id,report_date_time,nibrs_offense_code_description,offense_sub_category,block_address,latitude,longitude',
+            'offense_id,report_number,report_date_time,nibrs_offense_code_description,offense_sub_category,block_address,latitude,longitude',
           where: `latitude!='REDACTED' and ${between('latitude', s, n)} and ${between('longitude', e, w)} and report_date_time>='${q.from}'`,
           order: 'report_date_time DESC',
           limit: q.limit,
         })
       ).map(r => ({
         id: r.offense_id,
+        case: r.report_number,
         what: r.nibrs_offense_code_description,
         detail: r.offense_sub_category,
         when: moment(r.report_date_time, q.tz),
@@ -253,9 +267,10 @@ export const USA = [
     ask: socrata('www.dallasopendata.com', 'qv6i-rri7', {
       at: 'geocoded_column',
       time: 'reporteddate',
-      cols: ['servnumid', 'offincident', 'nibrs_crime', 'incident_address', 'status'],
+      cols: ['servnumid', 'incidentnum', 'offincident', 'nibrs_crime', 'incident_address', 'status'],
       row: r => ({
         id: r.servnumid,
+        case: r.incidentnum,
         what: r.nibrs_crime || r.offincident,
         detail: r.offincident,
         where: r.incident_address,
@@ -286,8 +301,9 @@ export const USA = [
         cols: ['INCIDENT_NUMBER', 'NIBRS_DESCR', 'PREM_DESCR', 'BLK_ADDRESS'],
         row: (a, tz) => ({
           id: a.INCIDENT_NUMBER + a.NIBRS_DESCR,
+          case: a.INCIDENT_NUMBER,
           what: a.NIBRS_DESCR,
-          detail: a.PREM_DESCR,
+          place: a.PREM_DESCR,
           when: local(a.REP_DATETIME, tz),
           where: a.BLK_ADDRESS,
         }),
@@ -304,15 +320,16 @@ export const USA = [
     lat: 32.753,
     lon: -97.332,
     reach: 32,
-    lag: 4,
-    late: 'about 3 days later',
+    lag: 5,
+    late: '3 to 5 days later',
     page: item('a9023dd28dde48a999f2010ebb373501'),
     terms: ['Public', 'https://data.fortworthtexas.gov/'],
     ask: arcgis('https://mapit.fortworthtexas.gov/ags/rest/services/CIVIC/Crime_Data/MapServer/0', {
       time: 'Reported_Date',
-      cols: ['Case_No_Offense', 'Nature_Of_Call', 'Offense_Desc', 'BLOCK_ADDRESS'],
+      cols: ['Case_No_Offense', 'Case_No', 'Nature_Of_Call', 'Offense_Desc', 'BLOCK_ADDRESS'],
       row: (a, tz) => ({
         id: a.Case_No_Offense,
+        case: a.Case_No,
         what: uncode(a.Offense_Desc) || a.Nature_Of_Call,
         detail: a.Nature_Of_Call,
         when: local(a.Reported_Date, tz),
@@ -351,6 +368,7 @@ export const USA = [
       );
       return placed(rows, zips, r => r.Zip_Code).map(r => ({
         id: r.Report_ID + r.NIBRS_Code_Name,
+        case: r.Report_ID,
         what: r.NIBRS_Code_Name,
         detail: r.NIBRS_Group,
         when: moment(String(r.Report_Date).slice(0, 10), q.tz),
@@ -370,34 +388,39 @@ export const USA = [
     lat: 30.267,
     lon: -97.743,
     reach: 32,
-    lag: 35,
-    late: 'about 3 to 5 weeks later',
-    coarse: 'day',
+    lag: 9,
+    late: '5 to 10 days later, once a week',
     spot: 'area',
     slack: 0.7,
-    page: 'https://data.austintexas.gov/d/i7fg-wrk5',
-    terms: none('https://data.austintexas.gov/'),
-    note: 'Only a small census area is published; the dots stand in its middle.',
+    page: 'https://data.austintexas.gov/d/fdj4-gpfu',
+    terms: PUBLIC,
+    note: 'Only a small census area is published; the dots stand in its middle. Violence and quarrels in families are not asked for.',
     ask: async q => {
       const groups = (await blockGroups(q)).filter(g => g.key.startsWith(TEXAS));
       if (!groups.length) return [];
-      const rows = await soda(q, 'data.austintexas.gov', 'i7fg-wrk5', {
-        select: 'offenseid,occurred_date,nibrs_desc,nibrs_group,census_block_group,internal_clearance_status',
+      const rows = await soda(q, 'data.austintexas.gov', 'fdj4-gpfu', {
+        select: 'incident_report_number,crime_type,occ_date,occ_time,location_type,census_block_group,clearance_status',
         where: `${oneOf(
           'census_block_group',
           groups.map(g => g.key.slice(2)),
-        )} and occurred_date>='${q.from}'`,
-        order: 'occurred_date DESC',
+        )} and occ_date>='${q.from}' and family_violence='N' and crime_type not like 'FAMILY DIST%' and crime_type not like '%DATING%' and crime_type not like 'CHILD CUSTODY%'`,
+        order: 'occ_date DESC',
         limit: q.limit,
       });
       return placed(rows, groups, r => TEXAS + r.census_block_group).map(r => ({
-        id: r.offenseid,
-        what: r.nibrs_group,
-        detail: (r.nibrs_desc || '').replace(/^\w{2,3} /, ''),
-        when: moment(String(r.occurred_date).slice(0, 10), q.tz),
+        id: r.incident_report_number,
+        what: (r.crime_type || '')
+          .replace(/^DOC /, 'DISORDERLY CONDUCT, ')
+          .replace(/^VOCO /, 'CITY RULE, ')
+          .replace(/^DEL /, 'SALE OF ')
+          .replace('CRED CARD', 'CREDIT CARD')
+          .replace('SUB/', 'SUBSTANCE/')
+          .replace(/^CRASH\/FAIL STOP.*/, 'HIT AND RUN'),
+        place: r.location_type,
+        when: joined(String(r.occ_date).slice(0, 10), (r.occ_time || '').padStart(4, '0'), q.tz),
         lat: r.lat,
         lon: r.lon,
-        state: r.internal_clearance_status,
+        state: { C: 'Cleared by an arrest', O: 'Cleared in another way', N: 'Not cleared' }[r.clearance_status],
       }));
     },
   },
@@ -411,8 +434,8 @@ export const USA = [
     lat: 39.952,
     lon: -75.164,
     reach: 25,
-    lag: 10,
-    late: 'about 9 days later',
+    lag: 2,
+    late: 'about 1 day later',
     page: item('580ca9a9d2974d199708b3c76a1764c3'),
     terms: ['As is, no warranty', 'https://opendataphilly.org/'],
     ask: async q => {
@@ -420,15 +443,17 @@ export const USA = [
         'https://phl.carto.com/api/v2/sql?' +
           new URLSearchParams({
             q:
-              'SELECT dc_key,offense_description,location_block,dispatch_date_time AS at,ST_Y(the_geom) AS lat,ST_X(the_geom) AS lon FROM crime_offenses_groupa_groupb ' +
+              'SELECT dc_key,text_general_code,location_block,dispatch_date_time AS at,ST_Y(the_geom) AS lat,ST_X(the_geom) AS lon FROM incidents_part1_part2 ' +
               `WHERE dispatch_date_time>='${q.from}' AND dispatch_date_time<'${q.until}' AND ST_DWithin(the_geom::geography,ST_SetSRID(ST_MakePoint(${q.lon.toFixed(5)},${q.lat.toFixed(5)}),4326)::geography,${Math.round(q.km * 1000)}) ` +
               `ORDER BY dispatch_date_time DESC LIMIT ${q.limit}`,
           }),
       );
       if (rows.length >= q.limit) q.cut = true;
       return rows.map(r => ({
-        id: r.dc_key + r.offense_description,
-        what: r.offense_description,
+        id: r.dc_key,
+        what: (r.text_general_code || '')
+          .replace(/^HOMICIDE - CRIMINAL/i, 'Homicide')
+          .replace(/^OTHER SEX OFFENSES.*/i, 'Sex offence'),
         when: Date.parse(r.at),
         lat: r.lat,
         lon: r.lon,
@@ -498,6 +523,7 @@ export const USA = [
       );
       return placed(rows, areas, r => r.REPORTING_AREA).map(r => ({
         id: r.INCIDENT_NUMBER + r.OFFENSE_DESCRIPTION,
+        case: r.INCIDENT_NUMBER,
         what: r.OFFENSE_DESCRIPTION,
         detail: r.SHOOTING === '1' ? 'Shooting' : '',
         when: moment(String(r.OCCURRED_ON_DATE).slice(0, 19), q.tz),
@@ -518,13 +544,19 @@ export const USA = [
     lon: -76.612,
     reach: 15,
     lag: 3,
-    late: '1 to 2 days later',
+    late: '2 to 3 days later',
     page: item('204beefe92a645d79fdf0969957bbdf8'),
     terms: none('https://data.baltimorecity.gov/'),
     ask: arcgis('https://services1.arcgis.com/UWYHeuuJISiGmgXx/arcgis/rest/services/NIBRS_GroupA_Crime_Data/FeatureServer/0', {
       time: 'CrimeDateTime',
       cols: ['RowID', 'CCNumber', 'Description', 'Location', 'PremiseType'],
-      row: a => ({ id: a.CCNumber + a.Description, what: a.Description, detail: a.PremiseType, where: a.Location }),
+      row: a => ({
+        id: a.CCNumber + a.Description,
+        case: a.CCNumber,
+        what: a.Description,
+        place: a.PremiseType,
+        where: a.Location,
+      }),
     }),
   },
   {
@@ -589,6 +621,7 @@ export const USA = [
       cols: ['incident_id', 'case_number', 'crimename2', 'crimename3', 'location', 'city'],
       row: r => ({
         id: r.case_number + r.crimename3,
+        case: r.case_number,
         what: r.crimename2,
         detail: r.crimename3,
         where: [r.location, r.city].filter(Boolean).join(', '),
@@ -635,7 +668,7 @@ export const USA = [
     lon: -76.503,
     reach: 8,
     lag: 12,
-    late: 'about 10 days later',
+    late: '10 to 12 days later',
     coarse: 'day',
     page: 'https://www.annapolis.gov/',
     terms: NONE,
@@ -644,6 +677,7 @@ export const USA = [
       cols: ['Case_Number', 'Crime_Description', 'Occurred_Incident_Type', 'Street_Name', 'BLOCK'],
       row: (a, tz) => ({
         id: a.Case_Number + a.Crime_Description,
+        case: a.Case_Number,
         what: a.Crime_Description || a.Occurred_Incident_Type,
         detail: a.Occurred_Incident_Type,
         when: dayOf(a.FormattedDate, tz),
@@ -671,6 +705,7 @@ export const USA = [
       cols: ['RMSIncidentID', 'IncidentorOffenseTypeCategory', 'IncidentorOffenseTypeDesc', 'DimLocationAddress'],
       row: (a, tz) => ({
         id: a.RMSIncidentID + a.IncidentorOffenseTypeDesc,
+        case: a.RMSIncidentID,
         what: a.IncidentorOffenseTypeDesc,
         detail: a.IncidentorOffenseTypeCategory,
         when: dayOf(a.RecordDate, tz),
@@ -699,7 +734,7 @@ export const USA = [
       row: (a, tz) => ({
         id: a.INCIDENT_REPORT_ID,
         what: a.HIGHEST_NIBRS_DESCRIPTION,
-        detail: a.PLACE_DETAIL_DESCRIPTION,
+        place: a.PLACE_DETAIL_DESCRIPTION,
         when: dayOf(a.DATE_REPORTED, tz),
         where: a.LOCATION,
         state: a.CLEARANCE_STATUS,
@@ -728,6 +763,7 @@ export const USA = [
         cols: ['case_number', 'crime_category', 'crime_description', 'reported_block_address'],
         row: (a, tz) => ({
           id: a.case_number + a.crime_description,
+          case: a.case_number,
           what: (a.crime_category || a.crime_description || '').replace(/^ALL OTHER.*/i, 'Other offence'),
           detail: a.crime_description,
           when: local(a.reported_date, tz),
@@ -760,6 +796,7 @@ export const USA = [
         cols: ['Case_number', 'Offense_Description', 'Address', 'inc_STATUS'],
         row: a => ({
           id: a.Case_number + a.Offense_Description,
+          case: a.Case_number,
           what: a.Offense_Description,
           where: a.Address,
           state: a.inc_STATUS,
@@ -787,6 +824,7 @@ export const USA = [
       cols: ['OCA', 'ChargeDescription', 'IncidentCategory', 'StreetAddress', 'IncidentHour', 'CaseStatus'],
       row: (a, tz) => ({
         id: a.OCA + a.ChargeDescription,
+        case: a.OCA,
         what: a.ChargeDescription,
         detail: a.IncidentCategory,
         when: joined(a.DateOccurred, a.IncidentHour == null ? '' : `${a.IncidentHour}:00`, tz),
@@ -813,7 +851,13 @@ export const USA = [
     ask: arcgis('https://services3.arcgis.com/Et5Qfajgiyosiw4d/arcgis/rest/services/OpenDataWebsite_Crime_view/FeatureServer/0', {
       time: 'OccurredFromDate',
       cols: ['ReportNumber', 'NIBRS_Offense', 'LocationType', 'StreetAddress'],
-      row: a => ({ id: a.ReportNumber + a.NIBRS_Offense, what: a.NIBRS_Offense, detail: a.LocationType, where: a.StreetAddress }),
+      row: a => ({
+        id: a.ReportNumber + a.NIBRS_Offense,
+        case: a.ReportNumber,
+        what: a.NIBRS_Offense,
+        place: a.LocationType,
+        where: a.StreetAddress,
+      }),
     }),
   },
   {
@@ -826,8 +870,8 @@ export const USA = [
     lat: 27.95,
     lon: -82.457,
     reach: 25,
-    lag: 2,
-    late: 'about 1 day later',
+    lag: 4,
+    late: '1 to 4 days later',
     coarse: 'day',
     exact: true,
     page: item('654a4f080b11490b920761964eed849a'),
@@ -837,8 +881,9 @@ export const USA = [
       cols: ['offenseid', 'sequence', 'nibrsdesc', 'locatedesc', 'fulladdr', 'casestatus'],
       row: (a, tz) => ({
         id: `${a.offenseid}/${a.sequence}`,
+        case: a.offenseid,
         what: a.nibrsdesc,
-        detail: a.locatedesc,
+        place: a.locatedesc,
         when: dayOf(a.reportdate, tz),
         where: a.fulladdr,
         state: a.casestatus,
@@ -855,15 +900,15 @@ export const USA = [
     lat: 29.65,
     lon: -82.335,
     reach: 15,
-    lag: 3,
-    late: 'about 2 days later',
+    lag: 5,
+    late: '2 to 5 days later',
     page: 'https://data.cityofgainesville.org/d/gvua-xt9q',
     terms: PUBLIC,
     ask: socrata('data.cityofgainesville.org', 'gvua-xt9q', {
       at: 'location',
       time: 'offense_date',
       cols: ['id', 'narrative', 'address'],
-      row: r => ({ id: r.id + r.narrative, what: r.narrative, where: r.address }),
+      row: r => ({ id: r.id + r.narrative, case: r.id, what: r.narrative, where: r.address }),
     }),
   },
   {
@@ -888,8 +933,9 @@ export const USA = [
         cols: ['Incident_Number', 'Offense_Description', 'Location_Description', 'Incident_Status_Description'],
         row: a => ({
           id: a.Incident_Number + a.Offense_Description,
+          case: a.Incident_Number,
           what: a.Offense_Description,
-          detail: a.Location_Description,
+          place: a.Location_Description,
           where: '',
           state: a.Incident_Status_Description,
         }),
@@ -917,6 +963,7 @@ export const USA = [
         cols: ['Crime_ID', 'UCR_Category', 'UCR_Description', 'Street_Address'],
         row: a => ({
           id: a.Crime_ID + a.UCR_Description,
+          case: a.Crime_ID,
           what: a.UCR_Description,
           detail: a.UCR_Category,
           where: a.Street_Address,
@@ -934,8 +981,8 @@ export const USA = [
     lat: 38.253,
     lon: -85.757,
     reach: 30,
-    lag: 4,
-    late: 'about 3 days later',
+    lag: 5,
+    late: '3 to 5 days later',
     spot: 'area',
     slack: 3,
     page: 'https://data.louisvilleky.gov/',
@@ -971,11 +1018,13 @@ export const USA = [
         r => r.zip_code,
       ).map(r => ({
         id: r.incident_number + r.offense_code_name,
+        case: r.incident_number,
         what: (r.offense_classification || '').replace(/^\d+\w?\s+/, ''),
         detail: (r.offense_code_name || '').replace(/\s\d{3}\.\d+.*$/, ''),
         when: r.date_reported,
         lat: r.lat,
         lon: r.lon,
+        place: r.location_category,
         where: r.block_address,
       }));
     },
@@ -1001,6 +1050,7 @@ export const USA = [
       cols: ['incidnt', 'prt1_ty', 'charge', 'addrss_', 'date1'],
       row: (a, tz) => ({
         id: a.incidnt + a.charge,
+        case: a.incidnt,
         what: a.prt1_ty,
         detail: a.charge,
         when: moment(a.date1, tz) || dayOf(a.date, tz),
@@ -1018,8 +1068,8 @@ export const USA = [
     lat: 39.105,
     lon: -84.512,
     reach: 20,
-    lag: 3,
-    late: 'about 2 days later',
+    lag: 4,
+    late: '2 to 4 days later',
     page: 'https://data.cincinnati-oh.gov/d/t9kw-3jfx',
     terms: PUBLIC,
     note: '“Part 2” is the police name for all lesser offences.',
@@ -1029,6 +1079,7 @@ export const USA = [
       cols: ['reportnumber', 'eventdate', 'starscategory', 'starscategorytype', 'addressx', 'snaneighborhood', 'reportstatus'],
       row: r => ({
         id: r.reportnumber + r.starscategory,
+        case: r.reportnumber,
         what: /^part 2$/i.test(r.starscategory) ? 'Other offence (Part 2)' : r.starscategory,
         detail: /^part/i.test(r.starscategorytype) ? '' : r.starscategorytype,
         where: [r.addressx, r.snaneighborhood].filter(Boolean).join(', '),
@@ -1046,15 +1097,16 @@ export const USA = [
     lat: 41.497,
     lon: -81.69,
     reach: 18,
-    lag: 1,
-    late: 'less than a day later',
+    lag: 2,
+    late: '1 to 2 days later',
     page: item('e15e8989c83e4cbd841fb171a6c62f68'),
     terms: ODBL,
     ask: arcgis('https://services3.arcgis.com/dty2kHktVXHrqO8i/arcgis/rest/services/Crime_Incidents_P1RMS/FeatureServer/0', {
       time: 'ReportedDate',
-      cols: ['PrimaryKey', 'CaseNumber', 'IncidentDesc', 'StatDesc', 'Address_Public', 'NEIGHBORHOOD'],
+      cols: ['OBJECTID', 'CaseNumber', 'IncidentDesc', 'StatDesc', 'Address_Public', 'NEIGHBORHOOD'],
       row: a => ({
-        id: a.PrimaryKey,
+        id: a.OBJECTID,
+        case: a.CaseNumber,
         what: a.IncidentDesc || a.StatDesc,
         detail: a.StatDesc,
         where: [a.Address_Public, a.NEIGHBORHOOD].filter(Boolean).join(', '),
@@ -1149,6 +1201,7 @@ export const USA = [
       cols: ['Case_Number', 'Offense', 'Offense_Category', 'Address', 'Neighborhood'],
       row: (a, tz) => ({
         id: a.Case_Number + a.Offense,
+        case: a.Case_Number,
         what: (a.Offense || '').replace(/ - Subset of.*/, ''),
         detail: (a.Offense_Category || '').replace(/^Subset of.*/, ''),
         when: local(a.Reported_Date, tz),
@@ -1166,15 +1219,15 @@ export const USA = [
     lat: 39.09,
     lon: -94.583,
     reach: 32,
-    lag: 10,
-    late: 'about 9 days later',
+    lag: 9,
+    late: '3 to 9 days later',
     page: 'https://data.kcmo.org/d/f7wj-ckmw',
     terms: PUBLIC,
     ask: socrata('data.kcmo.org', yearly('data.kcmo.org', 'KCPD Crime Data', { 2026: 'f7wj-ckmw' }), {
       at: 'location',
       time: 'from_date',
       cols: ['report', 'offense', 'address'],
-      row: r => ({ id: r.report + r.offense, what: r.offense, where: r.address }),
+      row: r => ({ id: r.report + r.offense, case: r.report, what: r.offense, where: r.address }),
     }),
   },
   {
@@ -1188,7 +1241,7 @@ export const USA = [
     lon: -90.34,
     reach: 35,
     lag: 4,
-    late: 'about 2 days later',
+    late: '2 to 4 days later',
     exact: true,
     page: item('9dbb9b6bd53c4df087138a373eea245f'),
     terms: NONE,
@@ -1200,8 +1253,9 @@ export const USA = [
         cols: ['Report_Number', 'OffenseName', 'premise', 'address', 'reportingJuris'],
         row: a => ({
           id: a.reportingJuris + a.Report_Number + a.OffenseName,
+          case: a.reportingJuris + a.Report_Number,
           what: a.OffenseName,
-          detail: a.premise,
+          place: a.premise,
           where: a.address,
         }),
       },
@@ -1226,7 +1280,7 @@ export const USA = [
       {
         time: 'dteMidpoint',
         cols: ['RB', 'NIBRSCategory', 'AddressBlock'],
-        row: a => ({ id: a.RB + a.NIBRSCategory, what: a.NIBRSCategory, where: a.AddressBlock }),
+        row: a => ({ id: a.RB + a.NIBRSCategory, case: a.RB, what: a.NIBRSCategory, where: a.AddressBlock }),
       },
     ),
   },
@@ -1275,6 +1329,7 @@ export const USA = [
       cols: ['incident_number', 'statute_description', 'offense_description', 'street', 'attempted_committed'],
       row: r => ({
         id: r.incident_number + r.statute_description,
+        case: r.incident_number,
         what: r.statute_description || r.offense_description,
         detail: r.offense_description,
         where: r.street,
@@ -1299,9 +1354,10 @@ export const USA = [
     terms: ['As is, no warranty', 'https://opendata-geospatialdenver.hub.arcgis.com/'],
     ask: arcgis('https://services1.arcgis.com/zdB7qR0BtYrg0Xpl/arcgis/rest/services/ODC_CRIME_OFFENSES_P/FeatureServer/324', {
       time: 'REPORTED_DATE',
-      cols: ['OFFENSE_ID', 'OFFENSE_TYPE_ID', 'OFFENSE_CATEGORY_ID', 'INCIDENT_ADDRESS', 'NEIGHBORHOOD_ID'],
+      cols: ['OFFENSE_ID', 'INCIDENT_ID', 'OFFENSE_TYPE_ID', 'OFFENSE_CATEGORY_ID', 'INCIDENT_ADDRESS', 'NEIGHBORHOOD_ID'],
       row: (a, tz) => ({
         id: a.OFFENSE_ID,
+        case: a.INCIDENT_ID,
         what: (a.OFFENSE_TYPE_ID || '').replace(/-/g, ' '),
         detail: (a.OFFENSE_CATEGORY_ID || '').replace(/-/g, ' '),
         when: local(a.REPORTED_DATE, tz),
@@ -1330,6 +1386,7 @@ export const USA = [
       cols: ['casenumber', 'crimecodedescription', 'statutedescription', 'streetaddress', 'disposition'],
       row: r => ({
         id: r.casenumber + r.statutedescription,
+        case: r.casenumber,
         what: r.crimecodedescription,
         detail: r.statutedescription,
         where: r.streetaddress,
@@ -1347,8 +1404,8 @@ export const USA = [
     lat: 40.018,
     lon: -105.276,
     reach: 10,
-    lag: 5,
-    late: 'about 4 days later',
+    lag: 6,
+    late: '4 to 6 days later',
     calls: true,
     page: item('2a784647778d424f8699a4924da91f0d'),
     terms: none('https://open-data.bouldercolorado.gov/'),
@@ -1381,8 +1438,14 @@ export const USA = [
     terms: none('https://opendata.cityofboise.org/'),
     ask: arcgis('https://services1.arcgis.com/WHM6qC35aMtyAAlN/arcgis/rest/services/BPD_Crimes_Public/FeatureServer/0', {
       time: 'OccurredDateTime',
-      cols: ['ChargeID', 'CrimeCodeDescription', 'ChargeDescription', 'IncidentAddress', 'Severity'],
-      row: a => ({ id: a.ChargeID, what: a.CrimeCodeDescription, detail: a.ChargeDescription, where: a.IncidentAddress }),
+      cols: ['ChargeID', 'DRNumber', 'CrimeCodeDescription', 'ChargeDescription', 'IncidentAddress', 'Severity'],
+      row: a => ({
+        id: a.ChargeID,
+        case: a.DRNumber,
+        what: a.CrimeCodeDescription,
+        detail: a.ChargeDescription,
+        where: a.IncidentAddress,
+      }),
     }),
   },
   {
@@ -1424,6 +1487,7 @@ export const USA = [
           };
         return {
           id: a.CallNumber + a.IncidentType,
+          case: a.CallNumber,
           what: whole[what] || what,
           detail: a.CMLegend === 'DISTURBING THE PEACE' ? '' : a.CMLegend,
           where: a.BlockAddress,
@@ -1519,9 +1583,10 @@ export const USA = [
     ask: socrata('citydata.mesaaz.gov', 't445-fism', {
       at: 'location_wkt',
       time: 'report_date',
-      cols: ['offense_uid', 'offense_description', 'local_offense_description', 'address'],
+      cols: ['offense_uid', 'crime_id', 'offense_description', 'local_offense_description', 'address'],
       row: (r, tz) => ({
         id: r.offense_uid,
+        case: r.crime_id,
         what: r.offense_description,
         detail: r.local_offense_description,
         when: moment(r.report_date.slice(0, 10), tz),
@@ -1561,15 +1626,21 @@ export const USA = [
     lat: 36.17,
     lon: -115.14,
     reach: 40,
-    lag: 4,
-    late: 'about 3 days later',
+    lag: 5,
+    late: '3 to 5 days later',
     page: item('c1ec788896ae46e0b896b72cb98e7ae8'),
     terms: NONE,
     note: 'The publisher blots out the numbers of streets, so some places have no words here.',
     ask: arcgis('https://services.arcgis.com/jjSk6t82vIntwDbs/arcgis/rest/services/Weekly_Public_Crimes/FeatureServer/0', {
       time: 'ReportedOn',
       cols: ['Event_Number', 'Offense', 'OffenseCategory', 'LocationType', 'Location'],
-      row: a => ({ id: a.Event_Number + a.Offense, what: a.Offense, detail: a.LocationType, where: vegas(a.Location) }),
+      row: a => ({
+        id: a.Event_Number + a.Offense,
+        case: a.Event_Number,
+        what: a.Offense,
+        place: a.LocationType,
+        where: vegas(a.Location),
+      }),
     }),
   },
   {
@@ -1591,6 +1662,7 @@ export const USA = [
       cols: ['Record_ID', 'Offense_Category', 'Description', 'Location'],
       row: a => ({
         id: a.Record_ID + a.Description,
+        case: a.Record_ID,
         what: uncode(a.Description) || a.Offense_Category,
         detail: a.Offense_Category,
         where: a.Location,
@@ -1618,6 +1690,7 @@ export const USA = [
       cols: ['casenumber', 'crimetype', 'description', 'address'],
       row: r => ({
         id: r.casenumber + r.description,
+        case: r.casenumber,
         what: (r.crimetype || '').replace(/^BURG - /, 'BURGLARY, '),
         detail: r.description,
         where: r.address,
@@ -1635,7 +1708,7 @@ export const USA = [
     lon: -122.086,
     reach: 35,
     lag: 5,
-    late: 'about 4 days later',
+    late: '4 to 5 days later',
     page: item('53a54eb59d5f42038e80098384ba5156'),
     terms: none('https://data.acgov.org/'),
     ask: arcgis(
@@ -1648,6 +1721,7 @@ export const USA = [
           const [law, kind] = (a.CrimeDescription || '').split(/ - (?=\d\d\w )/);
           return {
             id: a.Report_id + law,
+            case: a.Report_id,
             what: kind ? kind.slice(4) : uncode(law),
             detail: uncode(law).replace(/ [FMI]$/, ''),
             when: local(a.DateTime, tz),
@@ -1677,6 +1751,7 @@ export const USA = [
       cols: ['unique_id', 'crime', 'crime_class', 'incident_street_address', 'incident_city_town'],
       row: r => ({
         id: r.unique_id + r.crime,
+        case: r.unique_id,
         what: (r.crime || '').replace(/^SUS CIRC$/, 'SUSPICIOUS CIRCUMSTANCES'),
         detail: r.crime_class,
         where: [r.incident_street_address, r.incident_city_town].filter(Boolean).join(', '),
@@ -1704,6 +1779,7 @@ export const USA = [
         cols: ['primary_key', 'translation', 'Offense_Category', 'Address_Block', 'Street_Name', 'Street_Type', 'time'],
         row: (a, tz) => ({
           id: a.primary_key + a.translation,
+          case: a.primary_key,
           what: a.translation,
           detail: a.Offense_Category,
           when: joined(a.Date1, a.time, tz),
@@ -1722,8 +1798,8 @@ export const USA = [
     lat: 47.448,
     lon: -122.29,
     reach: 60,
-    lag: 4,
-    late: 'about 3 days later',
+    lag: 2,
+    late: 'about 1 day later',
     page: item('c8beaf356d9846e09d21366bd3dd149f'),
     terms: [
       'King County terms',
@@ -1735,6 +1811,7 @@ export const USA = [
       cols: ['case_number', 'name', 'StatsCategory', 'block_address', 'city'],
       row: (a, tz) => ({
         id: a.case_number + a.name,
+        case: a.case_number,
         what: a.name,
         detail: a.StatsCategory,
         when: local(a.incident_datetime, tz),
@@ -1774,8 +1851,8 @@ export const USA = [
     lat: 45.487,
     lon: -122.804,
     reach: 9,
-    lag: 2,
-    late: 'about 1 day later',
+    lag: 3,
+    late: '1 to 3 days later',
     exact: true,
     page: item('240c2a5cb06e4d3487fcaf1fbd40924e'),
     terms: ['For information only, City of Beaverton', 'https://www.beavertonoregon.gov/'],
@@ -1812,6 +1889,7 @@ export const USA = [
       cols: ['case_number', 'incident_type_primary', 'parent_incident_type', 'address_1'],
       row: r => ({
         id: r.case_number + r.incident_type_primary,
+        case: r.case_number,
         what: r.incident_type_primary,
         detail: r.parent_incident_type,
         where: r.address_1,
@@ -1894,6 +1972,7 @@ export const USA = [
         and: `NibrsDesc<>'NOT NIBRS REPORTABLE'`,
         row: (a, tz) => ({
           id: a.CaseNum + a.OffenseDesc,
+          case: a.CaseNum,
           what: a.NibrsDesc || uncode(a.OffenseDesc),
           detail: uncode(a.OffenseDesc),
           when: joined(a.Date, a.Time, tz),
@@ -1923,7 +2002,12 @@ export const USA = [
       at: 'reporting_area_location',
       time: 'date_of_report',
       cols: ['file_number', 'crime', 'location', 'neighborhood'],
-      row: r => ({ id: r.file_number + r.crime, what: r.crime, where: (r.location || '').replace(/, Cambridge, MA$/i, '') }),
+      row: r => ({
+        id: r.file_number + r.crime,
+        case: r.file_number,
+        what: r.crime,
+        where: (r.location || '').replace(/, Cambridge, MA$/i, ''),
+      }),
     }),
   },
   {
@@ -1937,7 +2021,7 @@ export const USA = [
     lon: -121.06,
     reach: 70,
     lag: 1,
-    late: 'about 5 hours later',
+    late: '5 to 12 hours later',
     calls: true,
     exact: true,
     page: item('75933c5e78f143689350f03c7bb46d39'),
@@ -1960,7 +2044,7 @@ export const USA = [
     lon: -111.935,
     reach: 13,
     lag: 1,
-    late: 'about 7 hours later',
+    late: '7 to 15 hours later',
     calls: true,
     page: item('a2d8d72a6e454343a2d557b86ab06105'),
     terms: CCBY,
@@ -1991,7 +2075,7 @@ export const USA = [
     lon: -121.906,
     reach: 8,
     lag: 1,
-    late: 'about 6 hours later',
+    late: '6 to 12 hours later',
     calls: true,
     exact: true,
     page: item('e3dd4b9f8b5a4df894fad07c81a681e7'),
@@ -2014,7 +2098,7 @@ export const USA = [
     lon: -96.03,
     reach: 30,
     lag: 1,
-    late: 'about 9 hours later, each night',
+    late: '9 to 17 hours later, each night',
     calls: true,
     page: 'https://www.sarpy.gov/',
     terms: none('https://www.sarpy.gov/'),
@@ -2053,7 +2137,7 @@ export const USA = [
       cols: ['eventnumber', 'incidenttype', 'eventaddressby100block', 'disposition'],
       row: r => ({
         id: r.eventnumber,
-        what: r.incidenttype,
+        what: r.incidenttype === 'TRAFFIC' ? 'TRAFFIC STOP' : r.incidenttype,
         where: (r.eventaddressby100block || '').split(',')[0],
         state: (r.disposition || '').replace(/^\w (?=\w{3})/, ''),
       }),
@@ -2142,14 +2226,16 @@ export const USA = [
     area: 'San Francisco',
     owner: 'City and County of San Francisco',
     kind: 'live',
+    about: 'fires and rescues',
     whole: true,
     tz: LA,
     lat: 37.78,
     lon: -122.415,
     reach: 14,
     lag: 1,
-    late: 'a few hours up to a day later',
-    hours: 6,
+    late: 'up to a day later, each night',
+    hours: 24,
+    daily: true,
     page: 'https://data.sf.gov/d/nuek-vuh3',
     terms: PDDL,
     note: 'Dots stand at the nearest crossing.',
@@ -2167,6 +2253,7 @@ export const USA = [
     area: 'Seattle, Washington',
     owner: 'City of Seattle',
     kind: 'live',
+    about: 'fires, crashes and rescues',
     whole: true,
     tz: LA,
     lat: 47.609,
@@ -2192,6 +2279,7 @@ export const USA = [
     area: 'Austin and Travis County',
     owner: 'City of Austin',
     kind: 'live',
+    about: 'fires and rescues',
     whole: true,
     tz: CHI,
     lat: 30.267,
@@ -2222,6 +2310,7 @@ export const USA = [
     area: 'Austin and Travis County',
     owner: 'City of Austin',
     kind: 'live',
+    about: 'crashes and trouble on the road',
     whole: true,
     tz: CHI,
     lat: 30.267,
@@ -2252,6 +2341,7 @@ export const USA = [
     area: 'Charlotte',
     owner: 'City of Charlotte',
     kind: 'live',
+    about: 'crashes and trouble on the road',
     whole: true,
     tz: NY,
     lat: 35.227,
@@ -2280,6 +2370,7 @@ export const USA = [
     area: 'Montgomery County, Pennsylvania',
     owner: 'Montgomery County',
     kind: 'live',
+    about: 'fires and crashes',
     whole: true,
     tz: NY,
     lat: 40.21,
@@ -2317,8 +2408,8 @@ export const USA = [
     lon: -77.028,
     reach: 45,
     lag: 1,
-    late: 'about 4 hours later',
-    hours: 3.5,
+    late: '4 to 9 hours later',
+    hours: 9,
     page: 'https://data.montgomerycountymd.gov/d/98cc-bc7d',
     terms: PUBLIC,
     ask: socrata('data.montgomerycountymd.gov', '98cc-bc7d', {
@@ -2345,8 +2436,9 @@ export const USA = [
     lon: -84.512,
     reach: 20,
     lag: 1,
-    late: 'about 5 hours later',
-    hours: 4.5,
+    late: 'up to a day later, each morning',
+    hours: 24,
+    daily: true,
     page: 'https://data.cincinnati-oh.gov/d/y8vb-stgi',
     terms: PUBLIC,
     ask: socrata('data.cincinnati-oh.gov', 'y8vb-stgi', {
@@ -2372,8 +2464,9 @@ export const USA = [
     lon: -115.14,
     reach: 40,
     lag: 1,
-    late: 'about 7 hours later',
-    hours: 7,
+    late: 'up to a day later, at midnight',
+    hours: 24,
+    daily: true,
     page: item('6a371d1a491a4a0794578b031859c768'),
     terms: NONE,
     note: 'Holds the last 30 days. The publisher blots out the numbers of streets, so some places have no words here.',

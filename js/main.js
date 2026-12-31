@@ -1,4 +1,4 @@
-import { h, set, btn, modal, link, $, toast, zoneName, compact } from './core/dom.js';
+import { h, set, btn, modal, link, $, toast, zoneName, compact, swapIn, rollBack } from './core/dom.js';
 import { get as pref, put, secret, vault, room, persist } from './core/store.js';
 import { placeBox } from './core/placebox.js';
 import { MODULES } from './map/layers.js';
@@ -332,6 +332,7 @@ async function build(area) {
 }
 const AREAS = ['map', 'cameras', 'astro', 'investigate', 'fusion'],
   NAMES = { cameras: 'Cameras', astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
+const shown = {}; // screen -> the address it had when it was last seen
 let was;
 /** Shows the screen of the current address. say: a message for when that screen is there. */
 async function go(say) {
@@ -359,7 +360,7 @@ async function go(say) {
   document.title = name + ' · Highbrow';
   $('#where').textContent = a === 'map' && mod !== 'world' ? `${name}, map section` : a === 'map' ? 'World map' : name;
   if (!views[a]) {
-    set(view, h('p', { class: 'boot' }, 'Loading…'));
+    swapIn(view, h('p', { class: 'boot' }, 'Loading…'));
     step(a === 'map' ? 'Building the map' : `Opening ${a === 'fusion' ? 'the ' : ''}${name}`);
   }
   try {
@@ -367,7 +368,7 @@ async function go(say) {
     if (cur !== token) return;
     if (v.el.parentNode !== view) {
       view.classList.toggle('glides', !cover); // a screen fades in, but not under the loading screen
-      view.replaceChildren(v.el);
+      swapIn(view, v.el);
     }
     // not before, or a slow phone would show it only while loading; nor after open(), which waits for the map's layers
     if (say) toast(say);
@@ -375,6 +376,9 @@ async function go(say) {
     // after moving to another part, the keyboard and screen readers continue there
     if (was && was !== a && !document.querySelector('dialog[open]')) view.focus({ preventScroll: true });
     was = a;
+    // the same tab of it as before: it goes on where the reader left it
+    const back = shown[a] === location.hash;
+    shown[a] = location.hash;
     const opened = v.open?.(sub);
     if (v.drawn) {
       // opening the map starts its data, but the globe can be used as soon as it is drawn, however slow the sources are
@@ -383,6 +387,7 @@ async function go(say) {
     }
     await opened;
     uncover();
+    if (cur === token && back) rollBack(v.el);
   } catch (e) {
     console.error(e);
     cover?.remove(); // at once, so that it never hides the message
@@ -410,7 +415,46 @@ async function go(say) {
     );
   }
 }
-addEventListener('hashchange', () => go());
+
+/* Back first closes an open window and leaves the screen behind it alone. Any other way to a new address closes them all.
+   Browsers without the Navigation interface cannot tell the two apart; there the window closes and the screen follows. */
+const nth = () => window.navigation?.currentEntry?.index ?? null;
+let entry = nth(),
+  returning = 0;
+addEventListener('hashchange', () => {
+  const now = nth(),
+    windows = [...document.querySelectorAll('dialog[open]')];
+  document.querySelectorAll('.menu').forEach(m => m.shut?.(false));
+  if (returning && now === entry) {
+    returning = clearTimeout(returning);
+    return; // we are back on the screen that was never left
+  }
+  if (windows.length && entry != null && now < entry) {
+    windows.at(-1).close();
+    returning = setTimeout(() => (returning = 0), 1500);
+    return history.go(entry - now);
+  }
+  windows.forEach(d => d.close());
+  entry = now;
+  remember();
+  go();
+});
+
+/* Opened without an address, the app goes on where it was left within the last day. A screen that never came up the last time
+   (it may be too much for this device) is not tried again by itself. */
+function remember(tried) {
+  put('last', { hash: location.hash, at: Date.now(), ...(tried && { tried }) });
+}
+document.addEventListener('visibilitychange', () => document.hidden && window.highbrowStarted && remember());
+addEventListener('pagehide', () => window.highbrowStarted && remember());
+if (location.hash.length < 2) {
+  const last = pref('last');
+  if (last && !last.tried && Date.now() - last.at < 864e5 && /^#\/\w/.test(last.hash)) {
+    history.replaceState(null, '', last.hash);
+    remember(true);
+    setTimeout(() => window.highbrowStarted && !document.hidden && remember(), 15000);
+  }
+}
 go();
 
 /* works offline, and says when a newer version is ready */

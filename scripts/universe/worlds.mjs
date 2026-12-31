@@ -14,13 +14,12 @@ const args = process.argv.slice(2),
   cache = args.find(a => a.startsWith('--cache='))?.slice(8) || path.join(os.tmpdir(), 'universe-worlds'),
   jobs = args.filter(a => !a.startsWith('--')),
   OUT = fileURLToPath(new URL('../../data/universe/', import.meta.url));
-fs.mkdirSync(cache, { recursive: true });
-for (const d of ['core', 'worlds']) fs.mkdirSync(OUT + d, { recursive: true });
 
 /** Downloads once. curl, because it goes through whatever proxy the machine has. */
 export function got(name, url) {
   const f = path.join(cache, name);
   if (!fs.existsSync(f)) {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
     execFileSync('curl', ['-sfL', '--max-time', '600', '-A', 'Mozilla/5.0', '-o', f + '.part', url], { stdio: 'inherit' });
     fs.renameSync(f + '.part', f);
   }
@@ -137,7 +136,9 @@ const TAP = 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync?format=csv&query
     'Disk Kinematics',
   ],
   COLS =
-    'pl_name,pl_letter,hostname,hd_name,hip_name,tic_id,gaia_dr3_id,ra,dec,sy_dist,sy_snum,cb_flag,sy_vmag,sy_gaiamag,st_teff,st_rad,st_mass,st_lum,st_age,st_met,st_spectype,st_rotp,pl_controv_flag,disc_year,discoverymethod,disc_facility,pl_orbper,pl_orbsmax,pl_orbeccen,pl_orblper,pl_orbincl,pl_orbtper,pl_tranmid,pl_rade,pl_rade_reflink,pl_bmasse,pl_bmassprov,pl_eqt,pl_insol,pl_dens,pl_trueobliq,pl_projobliq,pl_angsep';
+    'pl_name,pl_letter,hostname,hd_name,hip_name,tic_id,gaia_dr3_id,ra,dec,sy_dist,sy_snum,cb_flag,sy_vmag,sy_gaiamag,st_teff,st_rad,st_mass,st_lum,st_age,st_met,st_spectype,st_rotp,pl_controv_flag,disc_year,discoverymethod,disc_facility,pl_orbper,pl_orbsmax,pl_orbeccen,pl_orblper,pl_orbincl,pl_orbtper,pl_tranmid,pl_rade,pl_rade_reflink,pl_bmasse,pl_bmassprov,pl_eqt,pl_insol,pl_dens,pl_trueobliq,pl_projobliq,pl_angsep,pl_radelim,pl_bmasselim,pl_orbeccenlim,pl_orbperlim,pl_orbsmaxlim',
+  // the archive marks what is only a limit: 1 for "at most", -1 for "at least"
+  limit = v => (v === '1' ? 'most' : v === '-1' ? 'least' : '');
 
 /** Companion suns from the Open Exoplanet Catalogue: host key -> the closest pair that the planets go round or live beside. */
 function pairs() {
@@ -186,8 +187,43 @@ function pairs() {
   return names;
 }
 
+/**
+ * The ids that the part for stars has given to the stars with planets: planets must hang on the star that is drawn, or it stands there twice.
+ * of(host, row): by name, else the one star with planets at that place in the sky, as bright as it should be.
+ */
+function starIds() {
+  const { names, more, facts } = JSON.parse(zlib.gunzipSync(fs.readFileSync(OUT + 'core/stars-names.json.gz'))),
+    b = zlib.gunzipSync(fs.readFileSync(OUT + 'core/stars-hip.bin.gz')),
+    n = b.readUInt32LE(0),
+    // the numbers lie in planes: all first bytes, then all second ones
+    word = (from, many, bytes, i) => Buffer.from(Array.from({ length: bytes }, (_, k) => b[from + k * many + i])),
+    by = new Map(),
+    sky = [];
+  for (const [hip, name, also] of names) for (const x of [name, ...also.split('|')]) by.set(key(x), 'star:' + hip);
+  for (const [id, name, also] of more) for (const x of [name, ...also.split('|')]) if (!by.has(key(x))) by.set(key(x), id);
+  for (let i = 0, hip = 0; i < n; i++) {
+    hip += word(4 + n * 16, n, 2, i).readUInt16LE();
+    if (!('star:' + hip in facts)) continue;
+    const at = [0, 1, 2].map(k => word(4, n * 3, 4, k * n + i).readFloatLE()),
+      far = Math.hypot(...at);
+    sky.push(['star:' + hip, at.map(v => v / far), word(4 + n * 12, n, 2, i).readInt16LE() / 100]);
+  }
+  return {
+    has: id => id in facts,
+    of(host, r) {
+      const u = fromRaDec(+r.ra, +r.dec, 1),
+        near = sky.find(
+          // places of 2000 and of 2016: a star moves up to some ten seconds of arc in between
+          ([, v, mag]) => Math.hypot(...v.map((x, k) => x - u[k])) < 1.5e-4 && Math.abs(mag - r.sy_vmag) < 0.4,
+        );
+      return by.get(key(host)) || near?.[0];
+    },
+  };
+}
+
 async function planets() {
-  const list = rows(got('planets.csv', `${TAP}${COLS}+from+pscomppars`).toString()),
+  const list = rows(got('planets-2.csv', `${TAP}${COLS}+from+pscomppars`).toString()),
+    drawn = starIds(),
     iau = given(),
     oec = pairs(),
     also = new Map(), // the archive's name -> other names
@@ -223,7 +259,8 @@ async function planets() {
     const hip = s.hip_name.match(/HIP (\d+)/)?.[1],
       gaia = s.gaia_dr3_id && 'gaia:' + s.gaia_dr3_id.replace(/\D*DR3 /, ''),
       // two stars of a pair may share one number in the Hipparcos catalogue: the second gets its other one
-      id = hip && !used.has('star:' + hip) ? 'star:' + hip : gaia || 'host:' + host,
+      ids = [hip && 'star:' + hip, gaia, 'host:' + host].filter(Boolean),
+      id = [...ids.filter(drawn.has), ...(ids.some(drawn.has) ? [] : [drawn.of(host, s)]), ...ids].find(x => x && !used.has(x)),
       // everybody says Kepler-90, only the archive says KOI-351
       full =
         (/^KOI-/.test(host) &&
@@ -277,20 +314,23 @@ async function planets() {
           others.delete(undefined);
           others.delete(name);
           return trim([
-            name.startsWith(full) ? name.slice(full.length) : name,
+            // the name of the star is left out where a space or a point follows it: "Kepler-80 f", "TOI-4527.01"
+            name.startsWith(full) && /^[ .]/.test(name.slice(full.length)) ? name.slice(full.length) : name,
             [...others],
             num(p.pl_orbper, 10),
             num(p.pl_orbsmax),
-            num(p.pl_orbeccen, 4),
+            limit(p.pl_orbeccenlim) === 'most' ? null : num(p.pl_orbeccen, 4), // "at most so stretched" says nothing: round is as good
             num(p.pl_orblper, 4),
             num(p.pl_orbincl, 5),
             // days since 2000-01-01 12:00, when it passed in front of its star, and when it was closest to it
             p.pl_tranmid ? +(+p.pl_tranmid - 2451545).toFixed(4) : null,
             p.pl_orbtper ? +(+p.pl_orbtper - 2451545).toFixed(4) : null,
             num(p.pl_rade, 4),
-            /CALCULATED/i.test(p.pl_rade_reflink) ? 1 : 0, // 1: not measured, worked out from the mass
+            // 1: not measured, worked out from the mass; 2: at least so much; 3: at most
+            /CALCULATED/i.test(p.pl_rade_reflink) ? 1 : { least: 2, most: 3 }[limit(p.pl_radelim)] || 0,
             num(p.pl_bmasse, 4),
-            { Msini: 1, 'M-R relationship': 2 }[p.pl_bmassprov] || 0, // 1: at least so much, 2: worked out from the size
+            // 1: at least so much, 2: worked out from the size, 3: at most so much
+            { most: 3, least: 1 }[limit(p.pl_bmasselim)] || { Msini: 1, 'M-R relationship': 2 }[p.pl_bmassprov] || 0,
             num(p.pl_eqt, 4),
             num(p.pl_insol, 4),
             +p.disc_year,
@@ -298,6 +338,8 @@ async function planets() {
             where(p.disc_facility),
             num(p.pl_trueobliq || p.pl_projobliq, 3),
             +p.pl_controv_flag || 0,
+            // 1: the year is at least so long, 2: the orbit is at least so wide
+            +(limit(p.pl_orbperlim) === 'least') + 2 * (limit(p.pl_orbsmaxlim) === 'least'),
           ]);
         }),
       pair,
@@ -338,24 +380,34 @@ async function planets() {
     ]);
   const off = s => Math.hypot(...s[3]);
   out.sort((a, b) => off(a) - off(b));
-  const there = new Set(out.flatMap(s => s[5].map(p => (/^ /.test(p[0]) ? s[1] + p[0] : p[0])))),
+  const all = out.flatMap(s => s[5].map(p => (/^[ .]/.test(p[0]) ? s[1] + p[0] : p[0]))),
+    there = new Set(all),
     notes = {};
+  // each planet is found by its name, so no two may share one
+  if (there.size < all.length) throw new Error('Two planets have the same name: ' + all.filter((n, i) => all.indexOf(n) < i));
   for (const [name, [rank, text, more]] of Object.entries(NOTES))
-    if (there.has(name)) notes[name] = { rank, text, ...more };
-    else console.log('no planet of this name:', name);
+    if (there.has(name)) {
+      const { also: others, ...rest } = more || {}; // names that people use, such as Tatooine: they go to the other names of the planet
+      notes[name] = { rank, text, ...rest };
+      if (others)
+        for (const s of out) for (const p of s[5]) if ((/^[ .]/.test(p[0]) ? s[1] + p[0] : p[0]) === name) p[1].push(...others);
+    } else console.log('no planet of this name:', name);
   save('core/worlds-planets.json.gz', {
-    v: 1,
+    v: 2,
     date: new Date().toISOString().slice(0, 10),
     how: HOW,
     places,
     notes,
     systems: out,
   });
-  const all = out.flatMap(s => s[5]);
+  const worlds = out.flatMap(s => s[5]);
   console.log(
-    `${out.length} systems, ${all.length} planets, ${out.filter(s => s[6]).length} with a second sun, ${lost} left out without a distance`,
+    `${out.length} systems, ${worlds.length} planets, ${out.filter(s => s[6]).length} with a second sun, ${lost} left out without a distance, at stars that the part for stars does not have: ${out
+      .filter(s => !drawn.has(s[0]))
+      .map(s => s[1])
+      .join(', ')}`,
   );
-  console.log(`${all.filter(p => p[1].some(x => votes.has(x))).length} of ${iau.planet.size} given names used`);
+  console.log(`${worlds.filter(p => p[1].some(x => votes.has(x))).length} of ${iau.planet.size} given names used`);
 }
 
 /* ---- black holes ---- */
@@ -416,6 +468,51 @@ const tex = (name, id) => {
     return (h + m / 60 + x / 3600) * (/^-/.test(s) ? -1 : 1);
   };
 
+/**
+ * The mass of a black hole as its page in BlackCAT gives it: { m, limit: 'least' or 'most', guess: what to say about it, sure: proved by the
+ * star beside it }. Where a page has several values, the one that is no mere limit counts, else the last.
+ */
+export function weighed(page) {
+  const sure = /Dynamically confirmed/.test(page),
+    cell = page.match(/>\s*BH mass[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1] || '',
+    tidy = s =>
+      s
+        .replace(/<sup>\s*\+?([\d.]+)\s*<\/sup>\s*<sub>\s*[-−–]?([\d.]+)\s*<\/sub>/g, ' +$1 -$2 ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&plusmn;/g, '±')
+        .replace(/&ge;/g, '≥')
+        .replace(/&le;/g, '≤')
+        .replace(/&gt;/g, '>')
+        .replace(/&lt;/g, '<')
+        .replace(/&ndash;/g, '-')
+        .replace(/&#?\w+;/g, ' ')
+        .replace(/\([\s\S]*/, '') // what is added in brackets rests on further guesses
+        .replace(/\s+/g, ' ')
+        .trim(),
+    all = cell
+      .split(/<br\s*\/?>/)
+      .map(tidy)
+      .filter(s => /\d/.test(s)),
+    s = all.filter(x => !/^[>≥≤<]/.test(x)).at(-1) || all.at(-1);
+  if (!s) return { sure };
+  const n = s.match(/[\d.]+/g).map(Number),
+    range = /^\??\s*[\d.]+\s*[-–−]\s*[\d.]+$/.test(s),
+    low = range ? n[0] : /±/.test(s) ? n[0] - n[1] : /\+/.test(s) ? n[0] - n[2] : n[0],
+    high = range ? n[1] : /[±+]/.test(s) ? n[0] + n[1] : n[0],
+    say = v => +v.toPrecision(3);
+  if (/^[>≥]/.test(s)) return { sure, m: n[0], limit: 'least', guess: 'Only the least that it can weigh is known.' };
+  if (/^[≤<]/.test(s)) return { sure, m: n[0], limit: 'most', guess: 'Only the most that it can weigh is known.' };
+  return {
+    sure,
+    m: range ? say((n[0] + n[1]) / 2) : n[0],
+    guess: /^\?/.test(s)
+      ? 'Its mass is an uncertain estimate.'
+      : (high - low) / n[0] > 0.3
+        ? `Its mass is only roughly known: between ${say(low)} and ${say(high)} suns.`
+        : undefined,
+  };
+}
+
 async function holes() {
   const { STARS, GIANTS, KNOWN } = await import('./worlds-holes.mjs'),
     out = [],
@@ -437,17 +534,24 @@ async function holes() {
     cat = new Map();
   for (const m of html.matchAll(/<tr[\s\S]*?<\/tr>/g)) {
     const c = [...m[0].matchAll(/<t[dh][\s\S]*?<\/t[dh]>/g)].map(x => clean(x[0]));
-    if (+c[0]) cat.set(+c[0], { name: c[1], ra: hours(c[2]) * 15, dec: hours(c[3]), d: c[8], P: c[10] });
+    if (+c[0]) cat.set(+c[0], { no: +c[0], name: c[1], ra: hours(c[2]) * 15, dec: hours(c[3]), d: c[8], P: c[10] });
   }
+  // the galaxies of the part for galaxies, by all their names
+  const G = JSON.parse(zlib.gunzipSync(fs.readFileSync(OUT + 'core/galaxies.json.gz'))),
+    F = Object.fromEntries(G.fields.map((f, i) => [f, i])),
+    gal = new Map();
+  for (const g of G.list) for (const n of [g[F.id], g[F.name], ...(g[F.also] || [])]) if (n) gal.set(key(n.replace(/ /g, '')), g);
   for (const s of STARS) {
     const o = { ...s, sort: 'star' },
       c = cat.get(s.cat);
+    // what belongs to a galaxy stands as far away as that, or it would float outside
+    if (s.of) o.pc = gal.get(key(s.of))[F.d] * 1e6;
     if (c) {
       [o.ra, o.dec] = [c.ra, c.dec];
       cat.delete(s.cat);
     }
     o.at = spot(o.ra, o.dec, o.pc);
-    (delete o.ra, delete o.dec, delete o.pc, delete o.cat);
+    (delete o.ra, delete o.dec, delete o.pc, delete o.cat, delete o.of);
     put(o);
   }
   for (const c of cat.values()) {
@@ -457,28 +561,35 @@ async function holes() {
       short =
         c.name.match(/^((?:MAXI|Swift|SAX|XTE|IGR|GRS|GRO|GS|EXO|SLX|H|3A|4U|1H|AT|EP\d*\w*|Cen)(?: ?[\w.+-]+)?)/)?.[1] || c.name,
       rest = c.name.slice(short.length).trim(),
-      P = +(c.P.match(/[\d.]+/) || [])[0];
+      P = +(c.P.match(/[\d.]+/) || [])[0],
+      {
+        m,
+        limit: bound,
+        guess = '',
+        sure,
+      } = weighed(got(`blackcat/${c.no}.html`, 'https://www.astro.puc.cl/BlackCAT/info.php?id=' + c.no).toString());
     put({
       id: short.replace(/\s/g, ''),
       name: short,
       also: rest ? [c.name, ...rest.split(' = ')] : [],
-      sort: 'maybe',
+      sort: sure ? 'star' : 'maybe',
       at: spot(c.ra, c.dec, pc),
-      m: 8,
+      m: m || 8,
+      limit: bound,
+      how: sure ? 'mate' : null,
       P: P && !/[>≤]/.test(c.P) ? +(P / 24).toPrecision(6) : null,
-      guess:
-        'Its mass has not been measured, so 8 suns are taken here, as is common.' +
-        (known ? '' : ' How far away it is, is not known either: it is shown at a common distance in its direction.'),
+      guess: [
+        m ? guess : 'Its mass has not been measured, so 8 suns are taken here, as is common.',
+        !known && 'How far away it is, is not known: it is shown at a common distance in its direction.',
+      ]
+        .filter(Boolean)
+        .join(' '),
       disc: 'dim',
-      rank: 22,
+      rank: sure ? 26 : 22,
     });
   }
 
   // in the middle of galaxies: the list of van den Bosch (2016), placed in the galaxies of the part for galaxies
-  const G = JSON.parse(zlib.gunzipSync(fs.readFileSync(OUT + 'core/galaxies.json.gz'))),
-    F = Object.fromEntries(G.fields.map((f, i) => [f, i])),
-    gal = new Map();
-  for (const g of G.list) for (const n of [g[F.id], g[F.name], ...(g[F.also] || [])]) if (n) gal.set(key(n.replace(/ /g, '')), g);
   const lost = [];
   got('vdb.tar', 'https://arxiv.org/e-print/1606.01246');
   got('sst.tar', 'https://arxiv.org/e-print/1611.09144');
@@ -489,7 +600,7 @@ async function holes() {
     const name = c[0].replace(/^Mrk0+/, 'Mrk').replace(/^NGC0+/, 'NGC');
     if (name === 'MW' || seen.has(name)) continue;
     seen.add(name);
-    const g = gal.get(key(name)) || gal.get(key(name.replace(/^Mrk/, 'Markarian')));
+    const g = gal.get(key(name)) || gal.get(key(name.replace(/^Mrk/, 'Markarian'))) || gal.get(key(name + 'Galaxy'));
     if (!g) {
       lost.push(name);
       continue;
@@ -497,7 +608,7 @@ async function holes() {
     const id = g[F.id],
       log = +c[2].match(/[\d.]+/)[0],
       agn = +(c[8].match(/^[\d.]+/) || [0])[0],
-      [rank, text, more] = KNOWN[id] || [],
+      [rank, text, more] = KNOWN[id] || KNOWN[name] || [],
       how = c[9].replace(/s$/, '');
     if (GIANTS.some(x => x.id === id + '*')) continue;
     put({
@@ -532,9 +643,15 @@ async function holes() {
     const v = k => e[k]?.best;
     if (!v('M1') || !v('DL') || !v('z')) continue;
     let dir;
+    const none = path.join(cache, 'gw', id + '.none'); // there is no map of it: do not ask again
+    if (fs.existsSync(none)) {
+      blind++;
+      continue;
+    }
     try {
       dir = likely(got(`gw/${id}.png`, `https://gwcat-data.s3.eu-north-1.amazonaws.com/gravoscope/${id}_4096_eq.png`));
     } catch {
+      fs.writeFileSync(none, '');
       blind++;
       continue;
     }
@@ -565,7 +682,7 @@ async function holes() {
     // size of the orbit in seconds of arc, how stretched, three angles, year when closest, years for one turn, brightness in infrared
     stars.push([name, c[1], c[2], c[3], c[4], c[5], c[6], c[7], l.split('&')[8].trim(), c[9]]);
   }
-  save('core/worlds-holes.json.gz', { v: 1, date: new Date().toISOString().slice(0, 10), holes: out, stars });
+  save('core/worlds-holes.json.gz', { v: 2, date: new Date().toISOString().slice(0, 10), holes: out, stars });
   const n = {};
   for (const o of out) n[o.sort] = (n[o.sort] || 0) + 1;
   console.log(
@@ -582,5 +699,7 @@ async function holes() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const run = { planets, holes };
+  fs.mkdirSync(cache, { recursive: true });
+  fs.mkdirSync(OUT + 'core', { recursive: true });
   for (const j of jobs.length ? jobs : Object.keys(run)) await run[j]();
 }

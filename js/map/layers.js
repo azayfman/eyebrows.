@@ -13,6 +13,7 @@
 //   cut    true when the source had more than it sent      text   shown in place of a count
 //   moves  true when things move: the selected one is followed by its id      whole  true when a view load holds the whole world
 //   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
+//   brief(i)  only { kind, made, run } of what get(i) gives, for counting thousands of them where get(i) takes long
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
@@ -389,6 +390,42 @@ async function byCountry(rows, code, describe, meta) {
 const own = [...location.origin].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 export const ioda = (path, o) =>
   get(`https://api.ioda.inetintel.cc.gatech.edu/v2/${path}&for=${own}`, { src: 'IODA (Georgia Tech)', ttl: 6e5, ...o });
+/** What IODA listens to, by its own short names. */
+export const SIGNALS = {
+  bgp: 'Routes announced (BGP)',
+  'ping-slash24': 'Networks answering (ping)',
+  'merit-nt': 'Background traffic (telescope)',
+  gtr: 'Google traffic',
+  'gtr-norm': 'Google traffic',
+  'gtr-sarima': 'Google traffic',
+};
+/**
+ * How much of a country's internet was lost, in hours with everything down. IODA's score of one signal is the share that was lost, in
+ * per cent, times the minutes it lasted. Its overall score multiplies those of all signals, so it runs from ten to hundreds of
+ * millions and cannot be compared between countries; the signal that shows most can. IODA sets the overall score to 0 where it does
+ * not trust what it sees, and so does this. weak: only the background traffic fell, which happens by itself all the time.
+ */
+export function lossOf(scores) {
+  const l = Object.entries(scores).filter(([k]) => k !== 'overall'),
+    weak = l.every(([k]) => k.startsWith('merit'));
+  return {
+    h: scores.overall ? Math.max(...l.map(x => x[1]), l.length ? 0 : scores.overall) / 6000 : 0,
+    weak: !!l.length && weak,
+  };
+}
+const SIZES = [
+  [24, 'Very large'],
+  [6, 'Large'],
+  [1, 'Medium'],
+  [0, 'Small'],
+];
+/** 0 for a small loss to 3 for a very large one. */
+export const lossStep = h => 3 - SIZES.findIndex(s => h >= s[0]);
+export const lossName = h => SIZES[3 - lossStep(h)][1];
+export const lossTime = h => (h < 0.1 ? 'minutes' : h < 1 ? `${Math.round(h * 60)} min` : `${num(Math.round(h))} h`);
+export const LOSS =
+  'Size is how much was lost and for how long, by the signal that shows most. Very large: as much as a day or more with everything down. Small: less than an hour. A drop in one signal only can be a fault in the measuring.';
+const WEAK = 'Only the background traffic fell, which happens often without an outage, so this is drawn small.';
 /** By GDELT's group. Its own words sound like facts ("Armed fighting"), but a machine reading of a news story can only be a possibility. */
 const REPORT = {
   14: 'Protest',
@@ -397,6 +434,8 @@ const REPORT = {
   19: 'Possible fighting',
   20: 'Possible mass killing',
 };
+/** OONI's cases, the one that began last first. */
+export const newestFirst = l => [...l].sort((a, b) => String(b.s || '').localeCompare(String(a.s || '')));
 const lines = (rows, f) => rows.slice(0, 12).map(f).join('\n') + more(rows.length, 12);
 
 /* ---- satellites ---- */
@@ -1182,13 +1221,13 @@ export const GROUPS = [
       id: 'outages',
       name: 'Internet outages',
       color: '#ff5d8f',
-      note: 'Countries with drops in the last 24 hours, by score',
+      note: 'Countries with drops in the last 24 hours. The larger the circle, the more was lost',
       every: 6e5,
       load: async () => {
         const now = Math.floor(Date.now() / 1e3 / 600) * 600,
           j = await ioda(`outages/summary?entityType=country&from=${now - 86400}&until=${now}`, { timeout: 45000 }),
           m = await byCode();
-        const rows = j.data.map(d => ({ d, c: m.get(d.entity.code) })).filter(x => x.c);
+        const rows = j.data.map(d => ({ d, c: m.get(d.entity.code), ...lossOf(d.scores) })).filter(x => x.c && x.h > 0);
         return {
           ...points(
             rows,
@@ -1197,27 +1236,32 @@ export const GROUPS = [
             x => ({
               id: x.d.entity.code,
               title: x.d.entity.name,
-              sub: 'Possible internet outage',
+              sub: x.weak ? 'Drop in background traffic only' : `Possible internet outage, ${lossName(x.h).toLowerCase()}`,
               kind: 'Outage',
               facts: [
-                ['Score', big(x.d.scores.overall)],
+                ['Size', lossName(x.h)],
+                ['As if all was down for', lossTime(x.h)],
                 ['Drops', x.d.event_cnt],
                 [
-                  'Seen by',
-                  Object.keys(x.d.scores)
-                    .filter(k => k !== 'overall')
-                    .map(k => k.split('.')[0])
-                    .join(', '),
+                  'Seen in',
+                  [
+                    ...new Set(
+                      Object.keys(x.d.scores)
+                        .filter(k => k !== 'overall')
+                        .map(k => k.split('.')[0])
+                        .map(k => SIGNALS[k] || k),
+                    ),
+                  ].join(', '),
                 ],
               ],
-              text: 'A higher score means a deeper or longer drop. Small dips are common and need not be an outage.',
+              text: x.weak ? WEAK : LOSS,
               board: ['outages', x.d.entity.code],
               links: [['Open in IODA', 'https://ioda.inetintel.cc.gatech.edu/country/' + x.d.entity.code]],
             }),
             live('IODA', 'https://ioda.inetintel.cc.gatech.edu/'),
           ),
-          size: rows.map(x => Math.min(1, Math.log10(1 + x.d.scores.overall) / 7)),
-          left: j.data.length - rows.length,
+          size: rows.map(x => (x.weak ? 0.12 : [0.12, 0.3, 0.6, 1][lossStep(x.h)])),
+          left: j.data.filter(d => !m.has(d.entity.code)).length,
         };
       },
     },
@@ -1229,13 +1273,13 @@ export const GROUPS = [
       load: async () => {
         const s = await snap('ooni');
         return byCountry(
-          s.data,
+          newestFirst(s.data),
           r => r.cc,
           (c, r) => ({
             title: c.n,
             sub: plural(r.length, 'blocking report'),
             kind: 'Censorship',
-            text: lines(r, x => '• ' + x.t),
+            text: lines(r, x => `• ${x.t} (from ${day(x.s) || 'an unknown day'}${x.e ? ` to ${day(x.e)}` : ', no end given'})`),
             links: r.slice(0, 12).map(x => [x.t, 'https://explorer.ooni.org/findings/' + (x.slug || x.id)]),
           }),
           fromSnap(s),
@@ -2523,13 +2567,19 @@ export const MEASURES = [
     name: 'Internet drops, last 7 days',
     source: 'IODA',
     url: 'https://ioda.inetintel.cc.gatech.edu/',
-    fmt: v => 'Score ' + big(v),
+    fmt: lossTime,
+    note: 'As if everything had been down for that long, by the signal that shows most. Drops seen only in background traffic are left out.',
     load: async () => {
       const now = Math.floor(Date.now() / 36e5) * 3600,
         j = await ioda(`outages/summary?entityType=country&from=${now - 7 * 86400}&until=${now}`, { ttl: 18e5, timeout: 60000 }),
         m = await byCode();
       return Object.assign(
-        new Map(j.data.filter(d => m.has(d.entity.code)).map(d => [code3(m.get(d.entity.code)), d.scores.overall])),
+        new Map(
+          j.data
+            .map(d => ({ c: m.get(d.entity.code), ...lossOf(d.scores) }))
+            .filter(x => x.c && x.h > 0 && !x.weak)
+            .map(x => [code3(x.c), x.h]),
+        ),
         { years: 'the last 7 days' },
       );
     },

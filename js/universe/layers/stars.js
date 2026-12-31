@@ -2,7 +2,7 @@
 import { dice } from '../glsl.js';
 import { LY, PC, SOL, length, place } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';
-import { RSUN, explain, kindOf, life, mass, power, radius, words } from '../look/starkind.js';
+import { RSUN, absOfSize, explain, kindOf, life, mass, power, radius, words } from '../look/starkind.js';
 
 const TIERS = { low: 1, medium: 2, high: 3 }, // how many of the three parts of the catalogue are loaded
   COMPLETE = [9.75, 11, 11.9], // down to which brightness, seen from the Sun, nothing is missing then
@@ -24,8 +24,8 @@ export default {
   name: 'Stars',
   async make(U) {
     const [hipFile, names, index] = await Promise.all([
-        U.load('core/stars-hip.bin.gz'),
-        U.load('core/stars-names.json.gz', 'json'),
+        U.load('core/stars-hip.bin.gz?v=2'),
+        U.load('core/stars-names.json.gz?v=2', 'json'),
         U.load('core/stars-index.json', 'json'),
       ]),
       field = starfield(U),
@@ -41,11 +41,14 @@ export default {
       const [r, m, age, t, planets, stars] = known[id] || [],
         [text, notable, own = {}] = notes[id] || [];
       if (t) teff = t;
-      const kind = own.kind || kindOf(abs, teff, sp),
+      // Dust hides much of the light of far stars, and the hottest and coolest ones shine mostly in colours that no eye sees. Where the
+      // size has been measured, size and temperature tell how much light it really gives.
+      const real = r ? absOfSize(r, teff) : abs,
+        kind = own.kind || kindOf(real, teff, sp),
         size = r || radius(abs, teff),
-        heavy = m || mass(abs, teff, kind),
+        heavy = m || mass(real, teff, kind),
         far = length(at),
-        lum = power(abs, teff);
+        lum = power(real, teff);
       let pl;
       const it = {
         id,
@@ -63,7 +66,7 @@ export default {
         at: () => (pl ??= place(U.anchor(anchor || id, at))),
         text: text || `${words(kind, teff)}. ${explain(kind, teff)}`,
         facts: async () => {
-          const span = life(abs, teff),
+          const span = life(real, teff),
             q = more ? await more().catch(() => []) : [];
           return [
             ['Distance from the Sun', `${number((far * PC) / LY, 4)} light years`],
@@ -72,7 +75,8 @@ export default {
             ['Temperature', `${number(teff, 3)} K${t || sp ? '' : ' (from its colour)'}`],
             ['Size', `${number(size)} × the Sun${r ? '' : ' (estimated from light and temperature)'}`],
             ...(heavy ? [['Mass', `${number(heavy)} × the Sun${m ? '' : ' (estimated)'}`]] : []),
-            ['Light', `${number(lum)} × the Sun`],
+            // within some 300 light years there is hardly any dust
+            [r || far < 100 ? 'Light' : 'Light that gets through to us', `${number(lum)} × the Sun`],
             ...(age ? [['Age', years(age * 1e9)]] : span ? [['Stars like it live for', 'about ' + years(span)]] : []),
             ...(stars > 1 ? [['Stars in its system', String(stars)]] : []),
             ...(planets ? [['Known planets', String(planets)]] : []),
@@ -374,14 +378,6 @@ export default {
         of: t.main,
       })),
     ].sort((a, b) => b.rank - a.rank);
-    const plain = s =>
-      s
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[\u2212\u2013]/g, '-')
-        .replace(/[\u2018\u2019]/g, "'")
-        .toLowerCase();
-    let folded;
     U.items.add(sun);
     U.items.source({
       kinds: { star: N + M.length + index.files.reduce((s, f) => s + (f[0] < tiers ? f[1] : 0), 0) },
@@ -399,28 +395,15 @@ export default {
           c = g && cubes[+g[1]];
         return c?.set && +g[2] < c.n ? gaiaStar(c, +g[2]) : null;
       },
-      search(q, n) {
-        const h = /^hip ?(\d+)$/.exec(q);
-        if (h) {
-          const i = rowOf(+h[1]);
-          return i < 0 ? [] : [hipStar(i)];
-        }
-        folded ??= wellKnown.map(w => (w.names || []).map(plain));
-        const got = [],
-          parts = q.split(/\s+/);
-        for (let i = 0; i < folded.length; i++) {
-          let s = 0;
-          for (const t of folded[i])
-            s = Math.max(
-              s,
-              t === q ? 4 : t.startsWith(q) ? 3 : t.includes(' ' + q) ? 2 : parts.every(w => t.includes(w)) ? 1 : 0,
-            );
-          if (s) got.push([s * 1000 + wellKnown[i].rank, i]);
-        }
-        return got
-          .sort((a, b) => b[0] - a[0])
-          .slice(0, n)
-          .map(g => wellKnown[g[1]].item());
+      named: {
+        n: wellKnown.length,
+        of: i => wellKnown[i].names || [],
+        rank: i => wellKnown[i].rank,
+        item: i => wellKnown[i].item(),
+      },
+      search(q) {
+        const i = rowOf(+(/^hip ?(\d+)$/.exec(q)?.[1] || 0));
+        return i < 0 ? [] : [hipStar(i)];
       },
       list: (kind, from, n) => wellKnown.slice(1 + from, 1 + from + n).map(w => w.item()),
     });

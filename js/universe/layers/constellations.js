@@ -44,7 +44,7 @@ export default {
   name: 'Constellations',
   async make(U) {
     const { THREE } = U,
-      data = await U.load('core/stars-figures.json.gz', 'json'),
+      data = await U.load('core/stars-figures.json.gz?v=2', 'json'),
       group = new THREE.Group();
     // the stars know their own places; they may still be on their way
     const stars = await new Promise(done => {
@@ -183,11 +183,10 @@ export default {
         // where it stands in the sky at nine in the evening: right ascension of the middle, from the axes used here
         ra = (Math.atan2(g.dir[1] * 0.9174821 - g.dir[2] * 0.3977772, g.dir[0]) * 12) / Math.PI,
         month = MONTHS[Math.floor(((((ra - 9) / 24) * 12 + 2.7 + 24) % 12) + 0)];
-      let bright = null;
-      for (const hip of g.members.keys()) {
-        const s = stars.brightness(hip);
-        if (!bright || s < bright.v) bright = { v: s, hip };
-      }
+      const bright = { v: stars.brightness(c.bright), hip: c.bright },
+        // the lines end at stars of the neighbours now and then, which do not count here
+        own = [...g.members].filter(([hip]) => !c.foreign.includes(hip)).map(([, v]) => length(v)),
+        [near, far] = [Math.min(...own), Math.max(...own)];
       g.item = {
         id: 'con:' + g.id,
         name: c.name,
@@ -206,7 +205,7 @@ export default {
         facts: () => [
           ...(c.english !== c.name ? [['In English', c.english]] : []),
           ['Brightest star', U.items.find('star:' + bright.hip)?.name || ''],
-          ['Its stars are', `${ly(g.far[0])} to ${ly(g.far.at(-1))} light years away`],
+          ['Its stars are', `${ly(near)} to ${ly(far)} light years away`],
           ['Size', `${c.area} square degrees, ${+((c.area / 41253) * 100).toFixed(1)} percent of the sky`],
           ['Best evenings', `${month}, seen from the Earth`],
           ['Seen whole from', north <= south ? 'nowhere at once' : `${lat(south)} to ${lat(north)}`],

@@ -6,14 +6,27 @@ A personal open-source intelligence dashboard that runs entirely in your browser
 
 ## How it is published
 
-Every change on the `main` branch is tested and then published by **Actions → Refresh data and publish**. A change that fails a test is not published. The same job runs every hour to fetch new data. Nothing needs to be set up again.
+Every change on the `main` branch is tested and then published by **Actions → Refresh data and publish**. A change that fails a test is not published: the site stays on the version before it and goes on with fresh data. Nothing needs to be set up again.
 
 - To publish now: open that action and press **Run workflow**. To fetch a source early, write its name in the box, for example `fires, news`, or `all`.
-- A source that fails keeps its older copy. When one keeps failing (three times its interval, at least a day), the job opens an issue here called “Some sources have stopped refreshing”, and closes it when all is well again.
+- **How fresh the copies are.** News, fires, calls and the like are meant to be fetched once an hour. GitHub starts only a few of the runs that are planned, though: without the clock below a copy is often five to ten hours old. The site shows the age of every copy.
+- A source that fails keeps its older copy. When one keeps failing (three times its interval, at least a day), the job opens an issue here called “Some sources have stopped refreshing”, and closes it when all is well again. It does the same for code that fails its tests, for a site that grows too large, and for timers that are about to stop. GitHub sends you a mail for each.
 - **Actions → Other browsers** runs the same tests in the engines behind Safari and Firefox. It never holds up publishing.
-- GitHub often starts hourly runs late, and skips some when it is busy.
-- GitHub pauses scheduled runs after 60 days without a commit. Press **Enable workflow** in the Actions tab to start them again.
-- For your own copy in another repository: put the code on `main`, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The link preview in `index.html` holds this site's address, so change it there too.
+- GitHub switches timers off after 60 days without a change of the code. The job switches them on again from day 40 on. Should that not work, an issue tells you what to press.
+
+### A real clock
+
+One setting, made once, turns “a few times a day” into “every hour”. It is free and needs no other account:
+
+1. On the page of this repository open **Settings → Environments → New environment** and call it `hourly`.
+2. Tick **Wait timer**, type `55` and press **Save protection rules**.
+3. Open **Actions → Keep the data fresh** and press **Run workflow**.
+
+From then on each check asks GitHub to wake the next one after 55 minutes. No machine runs while it waits. To stop it, delete the environment.
+
+### Your own copy
+
+Put the code on `main` of another repository, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The link preview in `index.html` holds this site's address, so change it there too.
 
 ## On your own computer
 
@@ -54,7 +67,7 @@ Cases, evidence and settings are saved in your browser only, on that one device.
 
 - The cameras you can watch are only those that their owners publish for everyone: road authorities, cities, parks, volcano observatories and ocean buoys. Doorbells, private cameras and cameras that merely lack a password are left out on purpose. Live video comes from California, Colorado, Delaware, Indiana, Iowa, Maryland, Minnesota, Missouri, West Virginia and Seattle, from Thailand, Semarang in Indonesia, Keelung in Taiwan and the motorways of Luxembourg, and from public bodies with a live channel, such as Japan's river offices; London sends short clips; the others send pictures. New York State, Virginia, South Carolina and Wisconsin have live video too, but their terms ask for permission or conditions first, so they are left out. Once a day every stream is asked whether it is on. One that is off is not counted as live video, though it can still be tried, and one that stops in between says so.
 - Live ships are shown for the northern Baltic only, from Finland's open data. Other seas need a paid or registered feed. Civil aircraft need the relay. Nothing is made up in their place.
-- Trains are those of Amtrak, VIA Rail, Brightline and Finland; goods trains and other railways are not shown. No-fly zones and airport delays are copies that are about an hour old and are no help for planning a flight.
+- Trains are those of Amtrak, VIA Rail, Brightline and Finland; goods trains and other railways are not shown. No-fly zones and airport delays are copies that can be hours old and are no help for planning a flight.
 - Radio stations play straight from each station. Some no longer answer or do not let other sites play them, and for about half of them only the state or country is known. Street photos are those that people and towns have shared on Panoramax: many in France, fewer elsewhere.
 - The front line in Ukraine is drawn by DeepState, a Ukrainian group; others draw some places differently. The incidents that harmed civilians come from Bellingcat's list, which ends in July 2025. GPS interference shows the last full day, measured by aircraft: no colour means no trouble or no aircraft.
 - A site that is not on the phishing list is not proven safe. The list holds only the newest reports.

@@ -65,7 +65,7 @@ const HOURS = { fast: 1, daily: 24, weekly: 168, static: 720 }; // for copies ma
 const every = e => e?.every || HOURS[e?.group] || 24;
 const rhythm = n =>
   ({
-    1: 'Every hour',
+    1: 'Every hour at best',
     24: 'Every day',
     72: 'Every 3 days',
     168: 'Every week',
@@ -73,8 +73,11 @@ const rhythm = n =>
     2160: 'Every 3 months',
     8760: 'Every year',
   })[n] || (n % 24 ? `Every ${n} hours` : `Every ${n / 24} days`);
-// the hourly jobs often start an hour or two behind, so a few hours are normal
-const isLate = e => Date.now() - new Date(e.updated) > Math.max(9, 3 * every(e)) * 36e5;
+// GitHub starts many hourly jobs hours late or not at all. "Up to date" is said only of a copy that is as new as it should be;
+// one that is older says how old it is, and one that is late for three rounds, or half a day, has something wrong with it.
+const age = e => (Date.now() - new Date(e.updated)) / 36e5,
+  isLate = e => age(e) > Math.max(12, 3 * every(e)),
+  isOld = e => age(e) > 1.5 * every(e) + 0.5;
 
 export async function fusion() {
   const words0 = pref('fus.words', []),
@@ -85,7 +88,7 @@ export async function fusion() {
       told: [], // stories: items of several sources about the same event
       state: {}, // feed -> { busy, n, at, err, late, from: outlet -> since when its headlines are complete, quiet: newest entry, when old }
       at: 0,
-      tab: 'over',
+      tab: pref('fus.tab', 'over'), // arrange() goes back to the overview when this screen has no such tab
       subject: '',
       words: (Array.isArray(words0) ? words0 : []).filter(canWatch),
       off: new Set(pref('fus.off', [])),
@@ -180,11 +183,13 @@ export async function fusion() {
     wP = panel('Watch for', null, { id: 'fwatch' }),
     schP = panel('Search everything', null, { id: 'fsearch' });
   left.append(srcP, wP, schP);
+  const first = h('div', { class: 'stack first' }, mp);
   let tb = h('div');
+  let ids = [];
+  /** Shows a tab. The address holds it, so that Back, a reload and the next visit find it again. */
   const go = id => {
-    S.tab = id;
-    tb.pick(id);
-    draw();
+    turnTo(id);
+    location.hash = '#/fusion/' + id;
   };
   /**
    * On a wide screen the search, the watch words, the sources and the analyst stand beside the overview. On a phone they would be six
@@ -202,25 +207,21 @@ export async function fusion() {
         !c && ['alerts', 'Alerts'],
         ['src', 'Sources'],
       ].filter(Boolean);
-    if (!list.some(t => t[0] === S.tab)) S.tab = 'over';
-    const bar = tabs(
-      list,
-      S.tab,
-      x => {
-        S.tab = x;
-        draw();
-      },
-      { of: mid, 'aria-label': 'Fusion Center' },
-    );
+    ids = list.map(t => t[0]);
+    if (!ids.includes(S.tab)) S.tab = 'over';
+    const bar = tabs(list, S.tab, go, { of: mid, 'aria-label': 'Fusion Center' });
     if (tb.isConnected) tb.replaceWith(bar);
     else mp.insertBefore(bar, mp.body);
     tb = bar;
-    left.hidden = right.hidden = c;
     set(mid);
     if (c) {
+      left.remove();
+      right.remove();
       set(askEl, h('h3', { class: 'vh' }, 'Ask the analyst'), askbox, chat, how);
       mp.querySelector('header').append(stamp, checkB);
     } else {
+      first.before(left);
+      first.after(right);
       stamp.remove();
       srcP.querySelector('header .btn').before(checkB);
       srcP.body.append(srcB);
@@ -979,7 +980,12 @@ export async function fusion() {
                   h('span', { class: 'tag warn' }, 'Partly old'),
                   h('div', { class: 'fine' }, 'Older copy used for: ' + x.late.join(', ') + '.'),
                 ]
-              : h('span', { class: 'tag good' }, 'Up to date');
+              : isOld(x)
+                ? [
+                    h('span', { class: 'tag' }, `${ago(x.updated).replace(/ ago$/, '')} old`),
+                    h('div', { class: 'fine' }, 'The next copy is due. GitHub often starts these jobs hours late.'),
+                  ]
+                : h('span', { class: 'tag good' }, 'Up to date');
       return [
         small.matches && [h('h3', 'What is collected'), srcB],
         legend(),
@@ -1007,7 +1013,7 @@ export async function fusion() {
         h(
           'p',
           { class: 'note' },
-          'These sources do not allow direct use in a web page, or are too large. GitHub fetches them and stores a copy with the site.',
+          'These sources do not allow direct use in a web page, or are too large. GitHub fetches them and stores a copy with the site. It is asked to do so every hour for the quick ones, but starts only some of these jobs, so the age beside each copy is what counts.',
         ),
         m
           ? table(
@@ -1024,7 +1030,11 @@ export async function fusion() {
                   sort: x => +new Date(x[1].updated),
                 },
                 { t: 'Refreshed', f: x => rhythm(every(x[1])), sort: x => every(x[1]) },
-                { t: 'State', f: x => state(x[1]), sort: x => (!x[1].ok ? 0 : isLate(x[1]) ? 1 : x[1].late?.length ? 2 : 3) },
+                {
+                  t: 'State',
+                  f: x => state(x[1]),
+                  sort: x => (!x[1].ok ? 0 : isLate(x[1]) ? 1 : x[1].late?.length ? 2 : isOld(x[1]) ? 3 : 4),
+                },
               ],
               Object.entries(m)
                 .filter(x => x[1]?.source)
@@ -1089,6 +1099,18 @@ export async function fusion() {
     }
     const v = await V[t]();
     if (t === S.tab) swap(mid, v);
+  }
+
+  const tops = {}, // how far each tab was scrolled
+    roll = () => (small.matches ? first.parentElement : mp.body); // on a phone the whole screen moves, not the panel
+  /** Shows a tab, as far down as it was left. */
+  async function turnTo(x) {
+    if (x === S.tab) return;
+    tops[S.tab] = roll().scrollTop;
+    put('fus.tab', (S.tab = x));
+    tb.pick(x);
+    await draw();
+    if (S.tab === x) roll().scrollTop = tops[x] || 0;
   }
 
   /* ---- analyst ---- */
@@ -1268,7 +1290,7 @@ export async function fusion() {
     if (S.tab === 'over' && S.items.length) over();
   });
 
-  const el = h('div', { class: 'work fus' }, h('div', { class: 'desk' }, left, h('div', { class: 'stack first' }, mp), right));
+  const el = h('div', { class: 'work fus' }, h('div', { class: 'desk' }, first));
   visit();
   arrange();
   small.addEventListener('change', () => {
@@ -1288,7 +1310,8 @@ export async function fusion() {
   });
   return {
     el,
-    open() {
+    open(sub) {
+      if (ids.includes(sub)) turnTo(sub);
       visit();
       sources();
       if (S.at && Date.now() - S.at > EVERY) check();

@@ -144,19 +144,10 @@ export default {
     U.items.kind('nebula', 'Nebulae', 50);
     U.items.add(all.filter(o => o.great).map(item));
     const rest = all.filter(o => !o.great),
-      byId = new Map(rest.map(o => [o.id, o])),
-      plain = t => t.toLowerCase().replace(/\s+/g, '');
+      byId = new Map(rest.map(o => [o.id, o]));
     U.items.source({
       find: id => (byId.has(id) ? item(byId.get(id)) : null),
-      search(q, max) {
-        const w = plain(q),
-          out = [];
-        for (const o of rest) {
-          if (out.length >= Math.min(max, 40)) break;
-          if (plain(o.name).includes(w) || o.also.some(t => plain(t).includes(w))) out.push(item(o));
-        }
-        return out;
-      },
+      named: { n: rest.length, of: i => [rest[i].name, ...rest[i].also, rest[i].id], rank: i => rest[i].rank, item: i => item(rest[i]) },
       kinds: { nebula: rest.length },
       list: (_, from, many) => rest.slice(from, from + many).map(item),
     });

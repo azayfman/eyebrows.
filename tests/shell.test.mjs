@@ -1,5 +1,5 @@
 // The frame around every screen: menu, addresses, settings, keys, focus, printing.
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, chromium } from './lib.mjs';
 const { check, done } = checks('shell'),
   { base, close } = await serve(),
   br = await browser({ maps: true });
@@ -85,6 +85,75 @@ await Promise.all([
     );
     await c.close();
   })(),
+  /* a screen returns as far down as it was left; Back closes a window first; the last screen comes back */
+  ...[null, phone].map(async size => {
+    const c = await context(br, size || {}),
+      { p, errs } = await open(c, base, '#/investigate/tools'),
+      on = size ? 'phone' : 'computer',
+      go = async (name, sel) => {
+        await p.click(`.nav.areas a:text-is("${name}")`);
+        await p.waitForSelector(sel, { timeout: 20000 });
+      },
+      top = () =>
+        p.evaluate(() =>
+          Math.max(...[...document.querySelectorAll('#view, #view *')].map(e => (e.clientHeight > 100 ? e.scrollTop : 0))),
+        );
+    await p.waitForSelector('#view .panel li, #view .panel a[target]', { timeout: 20000 });
+    await p.evaluate(() => {
+      for (const e of document.querySelectorAll('#view *'))
+        if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 300) e.scrollTop = 250;
+    });
+    check(`${on}: the list of tools can be scrolled`, (await top()) === 250, await top());
+    await go('Fusion Center', '.work.fus .panel');
+    await go('Investigate', '.caseid');
+    await p.waitForTimeout(300);
+    check(`${on}: a screen returns as far down as it was left`, (await top()) === 250, await top());
+    await p.click('.tabs button:text-is("Corporate intel")');
+    await p.waitForSelector('[role=tab][aria-selected=true]:text-is("Corporate intel")');
+    await p.waitForTimeout(500);
+    await p.click('.tabs button:text-is("Tools")');
+    await p.waitForTimeout(500);
+    check(`${on}: so does a tab of Investigate`, (await top()) === 250, await top());
+    await go('Fusion Center', '.work.fus .panel');
+    await p.click('#view .tabs button:text-is("Sources")');
+    await p.waitForSelector('text=Copies made on a schedule');
+    check(`${on}: the address holds the tab of the Fusion Center`, p.url().endsWith('#/fusion/src'), p.url());
+    await p.click('#top button:has-text("Settings")');
+    await p.waitForSelector('dialog[open]');
+    await p.goBack();
+    await p.waitForSelector('dialog', { state: 'detached', timeout: 5000 }).catch(() => {});
+    await p.waitForTimeout(500);
+    const now = await p.evaluate(() => [document.querySelectorAll('dialog').length, location.hash, document.title]);
+    check(
+      `${on}: Back closes an open window${chromium ? ' and leaves the screen alone' : ''}`,
+      now[0] === 0 && (!chromium || now[1] === '#/fusion/src') && now[1].startsWith('#/fusion') === now[2].startsWith('Fusion'),
+      now,
+    );
+    if (now[1] !== '#/fusion/src') await p.evaluate(() => (location.hash = '#/fusion/src'));
+    await p.goBack();
+    await p.waitForTimeout(400);
+    check(`${on}: the next Back goes back`, !p.url().endsWith('#/fusion/src'), p.url());
+    await p.evaluate(() => (location.hash = '#/fusion/src'));
+    await p.waitForTimeout(400);
+    const q = await c.newPage();
+    await q.goto(base);
+    await q.waitForSelector('text=Copies made on a schedule', { timeout: 20000 }).catch(() => {});
+    check(`${on}: without an address it opens where one was last`, q.url().endsWith('#/fusion/src'), q.url());
+    // a screen that never came up is not opened again by itself, nor is one from long ago
+    for (const change of ['tried = true', 'at -= 9e7']) {
+      await q.goto('about:blank');
+      await p.evaluate(x => {
+        const l = JSON.parse(localStorage['hb.last']);
+        x === 'tried = true' ? (l.tried = true) : (l.at -= 9e7);
+        localStorage['hb.last'] = JSON.stringify(l);
+      }, change);
+      await q.goto(base);
+      await q.waitForFunction(() => window.highbrowStarted, null, { timeout: 20000 });
+      check(`${on}: ${change}: it opens on the map`, (await q.title()) === 'World · Highbrow', await q.title());
+    }
+    check(`${on}: moving about without errors`, !errs.length, errs.join(' | '));
+    await c.close();
+  }),
   /* suggestions while typing send nothing out */
   (async () => {
     const asked = [],

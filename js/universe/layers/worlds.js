@@ -2,8 +2,7 @@
 // Around stars where nobody has found a planet yet, a believable system is made up, and says so.
 import { COMMON, LAMP, SPOT, dice, heat } from '../glsl.js';
 import { AU, PC, fromEq, length, place, say } from '../space.js';
-import { fold } from '../../core/dom.js';
-import { EARTH_KM, KINDS, describe, guess, mildZone, n3, span } from '../look/world-kind.js';
+import { EARTH_KM, KINDS, describe, guess, mildZone, n3, sizeOf, span } from '../look/world-kind.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
 import { warmNoise } from '../look/noise-block.js';
@@ -89,6 +88,8 @@ export function axes(sight, a, e, i, w, node) {
   return { P: dir(p).map(v => v * a), Q: dir(p + Math.PI / 2).map(v => v * a * Math.sqrt(1 - e * e)) };
 }
 
+/** The whole name of a planet: the catalogue leaves the name of the star out, "Kepler-80" + " f" or "TOI-4527" + ".01". */
+export const nameOf = (star, tail) => (/^[ .]/.test(tail) ? star + tail : tail);
 /** A row of the catalogue as an object with names, see docs/universe/worlds.md for the format. */
 function read(row, k, notes) {
   const [id, name, also, at, star, planets, pair] = row;
@@ -101,7 +102,7 @@ export default {
   async make(U) {
     const { THREE } = U,
       near = new THREE.Group(),
-      data = await U.load('core/worlds-planets.json.gz', 'json'),
+      data = await U.load('core/worlds-planets.json.gz?v=2', 'json'),
       systems = data.systems.map((r, k) => read(r, k, data.notes || {})),
       byStar = new Map(systems.map(s => [s.id, s])),
       byId = new Map(), // item id -> [system, number of the planet]
@@ -133,8 +134,8 @@ export default {
     }
     /** The orbit of one planet: measured where it is known, otherwise from its name, always the same. */
     function orbit(s, p, i) {
-      const [tail, also, P, a, e, w, inc, transit, close, r, rGuess, m, mGuess, teq, light, year, how, who, , doubt] = p,
-        name = /^ /.test(tail) ? s.name + tail : tail,
+      const [tail, also, P, a, e, w, inc, transit, close, r, rGuess, m, mGuess, teq, light, year, how, who, , doubt, least] = p,
+        name = nameOf(s.name, tail),
         rnd = dice('orbit ' + name),
         sun = s.star_,
         ax = a || (P ? Math.cbrt(sun.mass * (P / 365.25) ** 2) : 1 + 4 * rnd()),
@@ -145,7 +146,16 @@ export default {
           a: ax,
           days: P || 365.25 * Math.sqrt(ax ** 3 / sun.mass),
           e: Math.min(0.97, e || 0),
-          known: { P: !!P, a: !!a, r: !!r && !rGuess, m: m ? 1 + (mGuess || 0) : 0, phase: transit != null || close != null },
+          // how well size and mass are known, as numbers for the sentences in facts()
+          known: {
+            P: !!P,
+            a: !!a,
+            r: r ? ['yes', '', 'least', 'most'][rGuess || 0] : '',
+            m: m ? ['yes', 'least', '', 'most'][mGuess || 0] : '',
+            phase: transit != null || close != null,
+          },
+          size: r,
+          least,
           year,
           how: data.how[how],
           who: data.places[who],
@@ -164,8 +174,10 @@ export default {
       x.M0 = transit != null ? E0 - x.e * Math.sin(E0) - x.n * transit : close != null ? -x.n * close : rnd() * 2 * Math.PI;
       const L = light ?? sun.lum / ax ** 2;
       x.g = guess(name, {
-        r,
+        // of a size that is only a lower limit the mass tells more
+        r: rGuess === 2 && m ? Math.max(r, sizeOf(m)) : r,
         m,
+        most: x.known.m === 'most',
         teq,
         light: L,
         teff: sun.teff,
@@ -266,7 +278,7 @@ export default {
 
     /* ---- items ---- */
     const idOf = name => 'planet:' + name;
-    for (const s of systems) s.planets.forEach((p, i) => byId.set(idOf(/^ /.test(p[0]) ? s.name + p[0] : p[0]), [s, i]));
+    for (const s of systems) s.planets.forEach((p, i) => byId.set(idOf(nameOf(s.name, p[0])), [s, i]));
     const count = {};
     /** Kind without opening the whole system: needed once for each planet, for the lists. */
     function item(s, i) {
@@ -352,13 +364,19 @@ export default {
       add('Distance from the Sun', say(length(s.at) * PC));
       add('Star', `${s.name}, ${n3(s.star_.r)} × the Sun, ${n3(s.star_.teff - 273)} °C`);
       if (s.star_.dead) out.at(-1)[1] = `${s.name}, a dead star that turns and flashes`;
-      add('Size', `${n3(g.r)} × the Earth${s.made ? '' : x.known.r ? '' : ' (worked out from its mass)'}`);
+      const limit = { least: 'at least ', most: 'at most ' };
+      add(
+        'Size',
+        `${limit[x.known.r] || ''}${n3(x.size || g.r)} × the Earth${s.made || x.known.r ? '' : ' (worked out from its mass)'}`,
+      );
       add(
         'Mass',
-        `${x.known.m === 2 ? 'at least ' : ''}${n3(g.m)} × the Earth${s.made || x.known.m === 1 || x.known.m === 2 ? '' : ' (worked out from its size)'}`,
+        g.wrong
+          ? `measured as ${n3(g.told)} × the Earth, but nothing is that dense. A planet of its size has about ${n3(g.m)}`
+          : `${limit[x.known.m] || ''}${n3(g.told)} × the Earth${s.made || x.known.m ? '' : ' (worked out from its size)'}`,
       );
-      add('A year there', span(x.days));
-      add('Distance from its star', way(x.a * AU));
+      add('A year there', (x.least & 1 ? limit.least : '') + span(x.days));
+      add('Distance from its star', (x.least & 2 ? limit.least : '') + way(x.a * AU));
       if (x.e > 0.15) add('Its orbit', `stretched: from ${way(x.a * (1 - x.e) * AU)} to ${way(x.a * (1 + x.e) * AU)}`);
       if (!s.star_.dead) add('Light', `${n3(g.light)} × what the Earth gets`);
       if (!s.star_.dead) add('Temperature without air', `${n3(Math.round(g.teq - 273))} °C`);
@@ -394,7 +412,7 @@ export default {
       }
     };
     setTimeout(step, 400);
-    let words = null;
+    const flat = systems.flatMap(s => s.planets.map((_, i) => [s, i]));
     U.items.source({
       find(id) {
         if (items.has(id)) return items.get(id);
@@ -405,31 +423,17 @@ export default {
         return count;
       },
       list: (kind, from, n) => (sorted()[kind] || []).slice(from, from + n),
-      search(q, n) {
-        words ??= systems.flatMap(s =>
-          s.planets.map((p, i) => {
-            const letter = p[0].slice(-2),
-              name = /^ /.test(p[0]) ? s.name + p[0] : p[0];
-            return [s, i, [name, ...p[1], ...s.also.map(a => a + letter), name.replace(/^GJ /, 'Gliese ')].map(fold)];
-          }),
-        );
-        const parts = q.split(/\s+/),
-          got = [];
-        for (const [s, i, names] of words) {
-          let best = 0;
-          for (const t of names)
-            best = Math.max(
-              best,
-              t === q ? 4 : t.startsWith(q) ? 3 : t.includes(' ' + q) ? 2 : parts.every(w => t.includes(w)) ? 1 : 0,
-            );
-          if (best) got.push([best, s, i]);
-          if (got.length > 600) break;
-        }
-        return got
-          .map(([b, s, i]) => [b * 1000 + item(s, i).rank, s.worlds[i].item])
-          .sort((a, b) => b[0] - a[0])
-          .slice(0, n)
-          .map(x => x[1]);
+      named: {
+        n: flat.length,
+        of(j) {
+          const [s, i] = flat[j],
+            p = s.planets[i],
+            name = nameOf(s.name, p[0]),
+            letter = p[0].match(/ \S+$|\.\d+$/)?.[0] || ''; // what follows the name of the star: " b" or ".01"
+          return [name, ...(p[1] || []), ...s.also.map(a => a + letter)];
+        },
+        rank: j => data.notes?.[nameOf(flat[j][0].name, flat[j][0].planets[flat[j][1]][0])]?.rank || 22,
+        item: j => item(...flat[j]),
       },
     });
 

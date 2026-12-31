@@ -5,10 +5,12 @@ import { checks, serve, browser, context, open, together, phone } from './lib.mj
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
+import { oldCopies } from '../js/crime/search.js';
 import { covers } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
-import { block, plain, tidy } from '../js/crime/tidy.js';
+import { WHY, block, tidy } from '../js/crime/tidy.js';
 import { american, dated, moment, there } from '../js/crime/time.js';
+import { plain, said } from '../js/crime/words.js';
 
 const { check, done } = checks('crime'),
   DAY = 864e5;
@@ -75,7 +77,32 @@ check(
   const home = ['DOMESTIC BATTERY', 'Sexual assault', 'Juvenile complaint'];
   check('what happens at home is left out where addresses are exact', !left({ exact: true }, ...home).length);
   check('and stays where they are not', left({}, ...home).length === 3);
-  check('the daily work of the police is no event', !left({}, 'FOLLOW UP', 'Foot patrol', 'FOUND PROPERTY').length);
+  const work = ['FOLLOW UP', 'Foot patrol', 'FOUND PROPERTY', 'TRAFFIC STOP', 'Parking enforcement', '911 HANG UP'];
+  check('the daily work of the police is no event', !left({}, ...work).length, left({}, ...work));
+  // words of the rules about health that stand in the names of crimes and of places
+  const crimes = [
+    'Weapon law violations / Ill discharge of firearm',
+    'Ill opn mv under infl alc',
+    'Hit / run inj / death',
+    'Collision involving Death',
+    'MVA Minor Injury',
+    'Obstructing a Peace Officer, Firefighter, EMS',
+    'Assault on medical personnel',
+  ];
+  check('crimes are not taken for calls about health', left({}, ...crimes).length === crimes.length, left({}, ...crimes));
+  check(
+    'unexplained deaths and registers of persons stay out',
+    !left({}, 'SC UNEXPLAINED DEATH', 'FAILURE TO COMPLY - SEX OFFENDER').length,
+  );
+  const places = ['Hospital / Medical Facility', 'Shelter-Mission / Homeless', 'medical / dental office'].map((place, id) => ({
+    ...at,
+    id,
+    what: 'THEFT',
+    place,
+    when: Date.UTC(2026, 5, 1, 20 + id),
+    where: 'Main St',
+  }));
+  check('a theft in a hospital is a theft', tidy(s, places, at, 1).rows.length === 3);
   const row = (id, more) => ({ id, what: 'THEFT', when: Date.UTC(2026, 5, 1, 20), where: '6727 Oak Ave', ...at, ...more }),
     got = tidy(
       s,
@@ -93,9 +120,13 @@ check(
 /* ---- groups ---- */
 for (const [group, ...titles] of [
   ['violence', 'BATTERY', 'Robbery', 'Weapons violation', 'Vehicular hijacking', 'Shots fired', 'Violence or sexual offence'],
-  ['vehicles', 'MOTOR VEHICLE THEFT', 'Vehicle crime', 'Theft from vehicle', 'Hit and run'],
-  ['damage', 'CRIMINAL DAMAGE', 'Arson', 'Vandalism', 'Auto Fire Alarm'],
+  // what is stolen is stolen, a car too: whoever looks for thefts has to find it
+  ['theft', 'MOTOR VEHICLE THEFT', 'Vehicle crime', 'Theft from vehicle', 'Unauthorized use of a vehicle', 'Stolen vehicle'],
   ['theft', 'THEFT', 'Burglary', 'Shoplifting', 'DECEPTIVE PRACTICE', 'Breaking & Entering'],
+  ['vehicles', 'Hit and run', 'TRAFFIC ACCIDENT', 'DUI', 'Vehicle collision, no injuries'],
+  ['damage', 'CRIMINAL DAMAGE', 'Arson', 'Vandalism', 'Structure fire'],
+  // an alarm is no theft and no robbery yet, and somebody who looks suspicious in a car has no accident
+  ['other', 'Auto Fire Alarm', 'BURGLARY ALARM', 'Robbery alarm', 'Suspicious person in vehicle', 'SUSPICIOUS VEHICLE'],
   ['drugs', 'NARCOTICS', 'Anti-social behaviour', 'Public order offence', 'CRIMINAL TRESPASS', 'Disorderly conduct'],
   ['other', 'INTERFERENCE WITH PUBLIC OFFICER', 'Other crime', ''],
 ])
@@ -113,6 +144,11 @@ for (const [t, is] of Object.entries({
   Burglary: false,
   'Dog shot': false,
   Alarm: false,
+  Stabbing: true,
+  'Person with a knife': true,
+  [said('Menacing felony w weap')]: true,
+  'Aggravated Assault No Firearm': false,
+  'Robbery No Firearm': false,
 }))
   check(`“${t}” is ${is ? '' : 'not '}about weapons`, armed(t) === is);
 for (const [t, is] of Object.entries({
@@ -125,16 +161,102 @@ for (const [t, is] of Object.entries({
   'Shots fired': false,
   Fireworks: false,
   'Smoke detector': false,
+  'Assist by Fire': false,
+  'False report of a fire': false,
 }))
   check(`“${t}” is ${is ? '' : 'not '}about a fire`, burning(t) === is);
 check('the description helps when the title says nothing', groupOf('OTHER OFFENSE', 'Harassment by telephone') === 'violence');
 check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') === 'other');
+
+/* ---- one incident is one line ---- */
+{
+  const at = { lat: 40, lon: -100 },
+    s = { id: 'x', kind: 'crime', tz: TZ },
+    when = Date.UTC(2026, 5, 1, 20),
+    row = (id, what, more) => ({ id, what, when, where: 'Main St', ...at, ...more });
+  // Cleveland wrote the same number on every new report when its counter had run out
+  const stuck = Array.from({ length: 6 }, (_, i) => row(2147483647, 'THEFT', { when: when + i * 36e5 }));
+  check('reports that all carry one and the same number are not taken for one', tidy(s, stuck, at, 1).rows.length === 6);
+  check(
+    'neither are those without a number',
+    tidy(s, [row('', 'THEFT'), row('', 'BATTERY'), row(null, 'ARSON')], at, 1).rows.length === 3,
+  );
+  check('but a report that came twice is there once', tidy(s, [row(5, 'THEFT'), row(5, 'THEFT')], at, 1).rows.length === 1);
+  const one = tidy(
+      s,
+      [
+        row('1a', 'VANDALISM', { case: '26-1' }),
+        row('1b', 'BATTERY', { case: '26-1' }),
+        row('1c', 'Weapons violation', { case: '26-1' }),
+        row('2', 'THEFT', { case: '26-2' }),
+      ],
+      at,
+      1,
+    ).rows,
+    whole = one.find(r => r.n);
+  check(
+    'several offences of one case are one line, named after the gravest, and none of them is lost',
+    one.length === 2 &&
+      whole.n === 3 &&
+      whole.group === 'violence' &&
+      whole.guns &&
+      ['violence', 'damage'].every(g => whole.groups.includes(g)) &&
+      [whole.what, ...whole.also].length === 3,
+    one,
+  );
+  check(
+    'one case at two ends of the town stays two',
+    tidy(s, [row(1, 'THEFT', { case: 'A' }), row(2, 'THEFT', { case: 'A', lat: 40.05 })], at, 20).rows.length === 2,
+  );
+  const house = tidy({ ...s, exact: true }, [row(1, 'THEFT', { case: 'B' }), row(2, 'DOMESTIC BATTERY', { case: 'B' })], at, 1);
+  check('where addresses are exact, a case with something from a home in it is left out whole', !house.rows.length, house);
+  const got = tidy(s, [row(1, 'OVERDOSE'), row(2, 'TRAFFIC STOP'), row(3, 'Foot patrol'), row(4, 'THEFT')], at, 1);
+  check(
+    'what is left out is counted by its reason',
+    got.kept === 3 && got.why.health === 1 && got.why.daily === 2 && WHY.every(([k, t]) => k && t),
+    got.why,
+  );
+}
+
+/* ---- words that everybody can read ---- */
+for (const [from, to] of [
+  ['AGG ASSAULT W/ DEADLY WEAPON', 'Aggravated assault with deadly weapon'],
+  ['MVA Non Injury', 'Accident, nobody hurt'],
+  ['Weapon law viol', 'Weapon law violation'],
+  ['Simple asslt', 'Simple assault'],
+  ['Theft of property-$1,000 or less', 'Theft of property, up to $1,000'],
+  ['Domdos', 'Kind not explained by the source (Domdos)'],
+  ['', ''],
+])
+  check(`“${from}” is shown in whole words`, said(from) === to, said(from));
+{
+  const all = ['MVA', 'AGG ASSAULT', 'BURG RES', 'VEH THEFT', 'DUI', 'Theft', 'ROBBERY - GUN'].map(t => said(t));
+  check(
+    'and words that are clear already stay as they are',
+    all.every(t => said(t) === t),
+    all,
+  );
+}
+
+/* ---- what is measured with ---- */
+{
+  const made = Intl.DateTimeFormat;
+  let n = 0;
+  Intl.DateTimeFormat = function (...a) {
+    n++;
+    return new made(...a);
+  };
+  for (let i = 0; i < 500; i++) dated({ when: Date.UTC(2026, 5, 1, 20, i) }, 'America/Boise');
+  Intl.DateTimeFormat = made;
+  check('writing five hundred times makes one clock and not five hundred', n <= 1, n);
+}
 
 /* ---- the real list ---- */
 {
   const bad = SOURCES.flatMap(s => {
     const no = [];
     if (!/^[a-z0-9-]+$/.test(s.id)) no.push('id');
+    if (!/^[A-Z]{2}$/.test(s.land)) no.push('land');
     if (!s.name || !s.area || !s.owner) no.push('words');
     if (!['crime', 'live'].includes(s.kind)) no.push('kind');
     if (!/^https:\/\//.test(s.page) || !s.terms?.[0] || !/^https:\/\/|^$/.test(s.terms[1] ?? '')) no.push('links');
@@ -255,16 +377,26 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
     [first] = calls(1);
   check(
     'copied calls: only those of one publisher, and the first block keeps its name',
-    calls(1).length === 1 && block(first.where).where === '1 to 99 Main St' && first.when === Date.UTC(2026, 11, 30, 10),
+    calls(1).length === 1 &&
+      calls(12).length === 1 &&
+      block(first.where).where === '1 to 99 Main St' &&
+      first.when === Date.UTC(2026, 11, 30, 10),
     first,
   );
   let old = '';
   try {
-    calls(9);
+    calls(25);
   } catch (e) {
     old = e.message;
   }
-  check('a copy that nobody has renewed is a fault, and not a quiet day', /not been renewed/.test(old), old);
+  check('a copy that nobody has renewed is a fault, and not a quiet day', /able to renew its copy/.test(old), old);
+  const part = (area, h, more) => ({ s: { area }, made: h && Date.now() - h * 36e5, ...more }),
+    said5 = oldCopies([part('Orlando', 5), part('Rochester', 1), part('Seattle'), part('Rockford', 7, { err: 'x' })]);
+  check(
+    'a copy that is hours old says so, and that newer calls are missing',
+    /^Copies, not live: Orlando \(from 5 h ago\)\. Calls .* missing/.test(said5) && !oldCopies([part('Rochester', 1)]),
+    said5,
+  );
   const s = SOURCES.find(s => s.id === 'us-warnings'),
     alert = (event, areaDesc, SAME) => ({
       properties: {
@@ -351,7 +483,7 @@ const line = (host, tz) => async ({ lat, lon, km, days, get }) =>
   (await get('https://' + host + '/list?' + new URLSearchParams({ lat, lon, km, days }))).map(x => ({ lat, lon, ...x }));
 const S = (id, o) => ({
   id, name: id + ' office', area: id, owner: id, kind: 'crime', lon: -100, reach: 30, tz: 'America/Chicago',
-  terms: ['Open licence', 'https://' + id + '.test/terms'], page: 'https://' + id + '.test/', lag: 5, late: 'about 5 days later',
+  land: 'CA', terms: ['Open licence', 'https://' + id + '.test/terms'], page: 'https://' + id + '.test/', lag: 5, late: 'about 5 days later',
   ask: line(id + '.test'), ...o,
 });
 export const SOURCES = [
@@ -362,6 +494,11 @@ export const SOURCES = [
   S('police', { lat: -40, calls: true }),
   S('slow', { lat: -40, kind: 'live', lag: 0, hours: 7, late: 'about 7 hours later' }),
   S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 'area', whole: true }),
+  // a list that is renewed at night, one whose answer comes in two parts, and one that knows only of wildfires, by itself in Portugal
+  S('nightly', { lat: 5, kind: 'live', lag: 0, hours: 24, daily: true, late: 'up to a day later, each night', whole: true }),
+  S('torn', { lat: 7, kind: 'live', lag: 0, late: 'minutes later', whole: true, land: 'US',
+    ask: q => all(q, ['left', 'right'].map(h => line(h + '.test')(q))) }),
+  S('wood', { lat: 20, kind: 'live', lag: 0, late: 'minutes later', wide: 40, about: 'wildfires', land: 'PT' }),
   S('halves', { lat: -50, ask: async q => {
     q.cut = true;
     return all(q, ['one', 'two'].map(h => line(h + '.test')(q)));
@@ -796,6 +933,7 @@ const jobs = [
         'county.test': [],
         'calls.test': [],
         'monthly.test': [],
+        'wood.test': [],
       }),
       { p, board } = t;
     check(
@@ -821,13 +959,19 @@ const jobs = [
     /* the list of them all */
     await p.getByRole('tab', { name: 'Covered places' }).click();
     await p.getByRole('table', { name: 'Places with open data' }).waitFor();
-    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 8);
+    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 11);
     await p.locator('.board tbody tr', { hasText: 'monthly office' }).click();
     check('a place in it can be opened', await t.says(/within 1 km of monthly/), await board.innerText());
     /* a whole country */
     await board.getByLabel('City, address or area').fill('Canada');
     await board.getByRole('button', { name: 'Search' }).click();
     check('a whole country asks for a city', await t.says(/Canada is a whole country/), await board.innerText());
+    const inCanada = await board.locator('.col .btn').allInnerTexts();
+    check(
+      'and names the places with data in that country, by its code and not by a square around it',
+      inCanada.some(x => /^town/.test(x)) && !inCanada.some(x => /torn|wood/.test(x)),
+      inCanada,
+    );
     check(
       'an address that makes no sense is left alone',
       await (async () => {
@@ -835,6 +979,28 @@ const jobs = [
         return t.says(/Canada is a whole country/);
       })(),
     );
+    await board.getByLabel('City, address or area').fill('Portugal');
+    await board.getByRole('button', { name: 'Search' }).click();
+    check(
+      'a country with only a list of wildfires says that this is all',
+      (await t.says(/No open data about crimes in Portugal is known[\s\S]*Lists that know only of wildfires:\s+wood/)) &&
+        (await board.locator('.col .btn').count()) === 1,
+      await board.innerText(),
+    );
+    /* a list of wildfires is no list of emergency calls */
+    await board.locator('.col .btn').click();
+    check(
+      'where only a list of wildfires reaches, nobody reads that there were no emergency calls',
+      (await t.says(
+        /knows no official open data about crimes for wood\. There is only this: Nothing about wildfires in the last 24 hours within 40 km/,
+      )) &&
+        /no sign of a safe place/.test(await board.innerText()) &&
+        !/emergency calls in the last|No emergency calls/i.test(await t.head()) &&
+        (await t.until(() => /Emergency calls\s+no data/.test(document.querySelector('.strip').innerText))),
+      [await board.innerText(), await p.locator('.strip').innerText()],
+    );
+    const instead = await board.locator('.col .btn').allInnerTexts();
+    check('and it is not offered as a place with open data', !instead.some(x => /^wood/.test(x)), instead);
     check('no errors without data', !t.errs.length, t.errs);
     await t.ctx.close();
   },
@@ -846,6 +1012,9 @@ const jobs = [
         'town.test': TOWN,
         'county.test': [],
         'calls.test': () => (n++, [crime('a', 'Shots fired', 0.02), crime('b', 'House fire', 0.1), crime('c', 'Crash', 0.9)]),
+        'nightly.test': [],
+        'left.test': [],
+        'right.test': [],
         'forest.test': () =>
           n < 3 ? { status: 503, body: '' } : [crime('d', 'Grass fire', 0.01, { lat: -45.1 }), crime('e', 'Fire', 3)],
       }),
@@ -856,7 +1025,7 @@ const jobs = [
       'the calls of every live service come without naming a place',
       (await t.says(
         /3 emergency calls in the last 24 hours from 1 service\. 1 about guns or weapons, 1 about fires or smoke\./,
-      )) && t.asked.every(u => /calls|forest/.test(u)),
+      )) && t.asked.every(u => /calls|forest|nightly|left|right/.test(u)),
       [await t.head(), t.asked],
     );
     check('newest first', (await list()).join() === 'Shots fired,House fire,Crash', await list());
@@ -893,6 +1062,130 @@ const jobs = [
       (await t.says(/Type a place/)) && (await t.drawn('crimelive', 0)) && !(await list()).length,
     );
     check('no errors in the live list', !t.errs.length, t.errs);
+    await t.ctx.close();
+  },
+
+  /* what the live list says about itself: half an answer, old lists, slow services */
+  async () => {
+    let free,
+      half = 503;
+    const slow = () => new Promise(r => (free = () => r([crime('s', 'Crash', 0.02)]))),
+      t = await start('#/map/crime/now', {
+        'calls.test': slow,
+        'forest.test': [],
+        'nightly.test': [crime('n', 'Rescue', 0.5, { lat: 5 }), crime('m', 'Assault', 0.6, { lat: 5 })],
+        'left.test': [crime('l', 'Shots fired', 0.01, { lat: 7 })],
+        'right.test': () => (half === 503 ? { status: 503, body: '' } : [crime('r', 'Robbery', 0.02, { lat: 7 })]),
+      }),
+      { p, board } = t;
+    check(
+      'half an answer is called half',
+      await t.says(/torn office: a part of its answer did not arrive, so calls are missing here/),
+      await board.innerText(),
+    );
+    half = 200;
+    await board.getByRole('button', { name: 'Try again: torn office' }).click();
+    check(
+      'and can be asked for again',
+      (await t.until(() => !/did not arrive/.test(document.querySelector('.crimeboard').innerText))) &&
+        (await t.says(/4 emergency calls in the last 24 hours from 2 services/)),
+      await t.head(),
+    );
+    check(
+      'a list that is renewed once a day is named, with the age of its newest call',
+      /2 of them come from lists that are renewed only once a day/.test(await t.head()) &&
+        /Renewed only once a day, so nothing newer is known there: nightly, police calls \(newest 12 h ago\)/.test(
+          await board.innerText(),
+        ),
+      await board.innerText(),
+    );
+    check(
+      'every service says how old its newest call is',
+      /1 call, the newest|2 calls, the newest/.test(await board.innerText()) &&
+        /No calls in the last 24 hours/.test(await board.innerText()),
+      await board.innerText(),
+    );
+    await t.back('Last hour');
+    check(
+      'in the last hour only services with a call of that hour count',
+      await t.says(/2 emergency calls in the last hour from 1 service\. 1 about/),
+      await t.head(),
+    );
+    check(
+      'who takes long is named after ten seconds',
+      await t.says(/Complete except for calls, which has not answered yet/),
+      await t.head(),
+    );
+    const patience = async () => {
+        await t.later(25e3);
+        free();
+        return t.until(() => /3 emergency calls/.test(document.querySelector('.crimesum').innerText));
+      },
+      asks = () => t.asked.filter(u => u.includes('calls.test')).length,
+      again = async () => {
+        await t.later(6 * 6e4);
+        await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      };
+    check('its calls come in all the same', await patience(), await t.head());
+    check('once slow is no reason to leave it out', !/slow twice/.test(await board.innerText()));
+    await again();
+    check('so it is asked again', await until(() => asks() === 2), t.asked);
+    await t.later(25e3);
+    free();
+    check(
+      'one that was slow twice is not asked again by itself, and says so',
+      await t.says(/calls office was slow twice, so it is not asked again by itself/),
+      await board.innerText(),
+    );
+    const others = t.asked.filter(u => u.includes('left.test')).length;
+    await again();
+    await until(() => t.asked.filter(u => u.includes('left.test')).length > others);
+    check('the others still are', asks() === 2 && t.asked.filter(u => u.includes('left.test')).length > others, t.asked);
+    await board.getByRole('button', { name: 'Try again: calls office' }).click();
+    check('and it can be asked by hand', await until(() => asks() === 3), t.asked);
+    free();
+    check('no errors while waiting', !t.errs.length, t.errs);
+    await t.ctx.close();
+  },
+
+  /* several offences of one case */
+  async () => {
+    const of = (id, what, more) => crime(id, what, 6, { case: '26-7', ...more }),
+      t = await start(HERE, {
+        'town.test': [of(1, 'VANDALISM'), of(2, 'BATTERY'), of(3, 'THEFT'), crime(4, 'THEFT', 8), crime(5, 'TRAFFIC STOP', 8)],
+        'county.test': [],
+        'calls.test': [],
+      }),
+      { p, board } = t;
+    check('one case with three offences is one incident', await t.says(/2 reported crimes within 1 km/), await t.head());
+    const line = await p.getByRole('region', { name: 'Reported crimes', exact: true }).locator('.item').first().innerText();
+    check('it is named after the gravest and says how many there were', /^Battery\n.*, 3 offences$/.test(line), line);
+    await board.getByRole('button', { name: /^Theft, burglary, fraud/ }).click();
+    check(
+      'and it is found under every kind that it holds',
+      (await t.drawn('crime', 2)) && (await t.list()).map(x => x.split(' ')[0]).join() === 'Battery,Theft',
+      await t.list(),
+    );
+    await board.getByRole('button', { name: /^All/ }).click();
+    await p.getByRole('region', { name: 'Reported crimes', exact: true }).locator('.item').first().click();
+    check(
+      'its details name the others',
+      await t.until(() => {
+        const x = document.querySelector('.side.r').innerText;
+        return /3 in this one incident\. Also: /.test(x) && /Vandalism/.test(x) && /Theft/.test(x);
+      }),
+      await p.locator('.side.r').innerText(),
+    );
+    check('what was left out says why', /1 is left out here: daily work, such as traffic stops/.test(await board.innerText()));
+    check(
+      'counting the kinds on the map does not write a page about each of them',
+      await p.evaluate(() => {
+        const d = S.data.crime,
+          b = d.brief(0);
+        return b.kind && Object.keys(b).join() === 'kind';
+      }),
+    );
+    check('no errors with one case', !t.errs.length, t.errs);
     await t.ctx.close();
   },
 

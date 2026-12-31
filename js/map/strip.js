@@ -1,13 +1,31 @@
 // The line of buttons on the map: one for each thing that is shown. A press hides it, another one brings it back.
 import { h, num } from '../core/dom.js';
 
+const KEEP = 2; // hidden ones that stay, so that a slip of the finger is easily undone
+/**
+ * What the line shows: everything that is on, then the last few that were hidden, the newest first. offAt: when each was hidden.
+ * hidden: the ids that "Hide all" took away. Then these stand there, because one may want back a single one of them.
+ */
+export const arrange = (list, offAt, hidden) =>
+  hidden
+    ? list.filter(l => l.on || hidden.includes(l.id))
+    : [
+        ...list.filter(l => l.on),
+        ...list
+          .filter(l => !l.on)
+          .sort((a, b) => (offAt.get(b.id) || 0) - (offAt.get(a.id) || 0))
+          .slice(0, KEEP),
+      ];
 /**
  * turn(id, on): shows or hides one. all(): hides everything, or brings back what was hidden that way.
- * update(list): list of { id, name, color, on, text }, in the order to show them.
+ * update(list, hidden): list of { id, name, color, on, text }; hidden: the ids that "Hide all" took away, if it did.
  */
 export function strip({ turn, all }) {
   const made = new Map(),
-    everything = h('button', { type: 'button', class: 'pill all', onclick: all }),
+    was = new Map(), // id -> whether it was on
+    offAt = new Map(); // id -> the how-manieth change it was
+  let clock = 0;
+  const everything = h('button', { type: 'button', class: 'pill all', onclick: all }),
     el = h(
       'div',
       { class: 'strip', role: 'group', 'aria-label': 'Shown on the map. Press one to hide it.', hidden: true },
@@ -25,9 +43,25 @@ export function strip({ turn, all }) {
       );
     return { b, n, c };
   };
+  /* The ends melt away where there is more to see behind them. */
+  const ends = () => {
+    el.classList.toggle('before', el.scrollLeft > 4);
+    el.classList.toggle('after', el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
+  el.addEventListener('scroll', ends, { passive: true });
+  new ResizeObserver(() => requestAnimationFrame(ends)).observe(el);
   return {
     el,
-    update(list, hidden) {
+    update(items, hidden) {
+      let came = false;
+      for (const { id, on } of items) {
+        if (was.get(id) === on) continue;
+        came ||= on;
+        if (was.has(id) && !on) offAt.set(id, ++clock);
+        was.set(id, on);
+      }
+      const list = arrange(items, offAt, hidden),
+        held = document.activeElement;
       el.hidden = !list.length;
       everything.textContent = hidden ? 'Show again' : 'Hide all';
       everything.disabled = !hidden && !list.some(l => l.on);
@@ -49,6 +83,10 @@ export function strip({ turn, all }) {
         const { b } = made.get(l.id);
         if (el.children[i + 1] !== b) el.insertBefore(b, el.children[i + 1] || null);
       });
+      // a button that moved to another place would lose the keyboard
+      if (el.contains(held) && document.activeElement !== held) held.focus({ preventScroll: true });
+      if (came) el.scrollTo({ left: 0 });
+      ends();
     },
   };
 }

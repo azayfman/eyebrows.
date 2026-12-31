@@ -367,6 +367,8 @@ function build() {
   el.append(line.el);
   let away = null, // what "Hide all" took away
     lastMeasure;
+  // how many, or the words that say more than a number; "on" is what the button itself says
+  const pillText = d => (d.text === 'on' ? '' : d.text || (d.total ?? d.n));
   function chips() {
     const M = MEASURES.find(m => m.id === (S.measure || lastMeasure)),
       l = Object.keys(LAYERS)
@@ -379,11 +381,11 @@ function build() {
             name: LAYERS[id].name,
             color: LAYERS[id].color,
             on: S.on.has(id),
-            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? (d.total ?? d.n) : '',
+            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d) : '',
           };
         });
     if (M) l.push({ id: 'choro', name: M.name, color: RAMP[4], on: !!S.measure });
-    line.update(l, !!away);
+    line.update(l, away && [...away.on, away.measure ? 'choro' : '']);
     if (offBtn) offBtn.textContent = away ? 'Show again' : 'Turn all off';
   }
   function hideAll() {

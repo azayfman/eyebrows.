@@ -73,6 +73,13 @@ const age = e => (Date.now() - new Date(e.updated)) / 36e5,
   isLate = e => age(e) > Math.max(12, 3 * every(e)),
   isOld = e => age(e) > 1.5 * every(e) + 0.5;
 
+const TABS = [
+  ['over', 'Overview'],
+  ['new', 'Changes'],
+  ['links', 'Links'],
+  ['alerts', 'Alerts'],
+  ['src', 'Sources'],
+];
 export async function fusion() {
   const words0 = pref('fus.words', []),
     S = {
@@ -80,7 +87,7 @@ export async function fusion() {
       items: [], // all of them, newest first
       state: {}, // feed -> { busy, n, at, err, late }
       at: 0,
-      tab: 'over',
+      tab: TABS.some(t => t[0] === pref('fus.tab')) ? pref('fus.tab') : 'over',
       words: (Array.isArray(words0) ? words0 : []).filter(canWatch),
       off: new Set(pref('fus.off', [])),
       arrived: new Set(), // came in while this page was open
@@ -131,18 +138,13 @@ export async function fusion() {
   const left = h('div', { class: 'stack' }),
     mid = h('div'),
     right = h('div', { class: 'stack' }),
+    // the address holds the tab, so that Back, a reload and the next visit find it again
     tb = tabs(
-      [
-        ['over', 'Overview'],
-        ['new', 'Changes'],
-        ['links', 'Links'],
-        ['alerts', 'Alerts'],
-        ['src', 'Sources'],
-      ],
-      'over',
+      TABS,
+      S.tab,
       x => {
-        S.tab = x;
-        draw();
+        turnTo(x);
+        location.hash = '#/fusion/' + x;
       },
       { of: mid, 'aria-label': 'Fusion Center' },
     ),
@@ -882,6 +884,17 @@ export async function fusion() {
     if (t === S.tab) swap(mid, v);
   }
 
+  const tops = {}; // how far each tab was scrolled
+  /** Shows a tab, as far down as it was left. */
+  async function turnTo(x) {
+    if (x === S.tab) return;
+    tops[S.tab] = mp.body.scrollTop;
+    put('fus.tab', (S.tab = x));
+    tb.pick(x);
+    await draw();
+    if (S.tab === x) mp.body.scrollTop = tops[x] || 0;
+  }
+
   /* ---- analyst ---- */
   const chat = h('div', { class: 'chat', role: 'log', 'aria-label': 'Questions and answers' }),
     ci = h('input', { placeholder: 'Ask about what was collected', 'aria-label': 'Ask the analyst' }),
@@ -1011,7 +1024,8 @@ export async function fusion() {
   });
   return {
     el,
-    open() {
+    open(sub) {
+      if (TABS.some(t => t[0] === sub)) turnTo(sub);
       visit();
       sources();
       if (S.at && Date.now() - S.at > EVERY) check();

@@ -214,12 +214,14 @@ const MARCH = /* glsl */ `
     else if (abs(o.z) > top) d1 = d0 - 1.;
     if (d1 > d0) {
       float f0 = BALL(d0); light += core * (f0 - fa); fa = f0; ta = d0;
-      float tm = clamp(-dot(o, v), d0, d1), away = max(length(o + v * tm), .22), g0 = atan((d0 - tm) / away), g1 = atan((d1 - tm) / away);
-      int n = int(clamp((d1 - d0) / (hs * 1.1), 7., float(STEPS)));
-      float jitter = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) * .8 * smoothstep(12., float(STEPS), float(n));
+      // steps lie closest together where the dust is: at the crossing of the disc, or seen from the side at the point next to the middle
+      float side_ = smoothstep(.04, .22, abs(v.z)), tm = clamp(mix(-dot(o, v), -o.z / (abs(v.z) < 1e-4 ? 1e-4 : v.z), side_), d0, d1), power = mix(1.35, 1.8, side_);
+      float g0 = pow((tm - d0) / (d1 - d0), 1. / power), g1 = pow((d1 - tm) / (d1 - d0), 1. / power);
+      int n = int(clamp(9. + (d1 - d0) / (hs * 1.5), 12., float(STEPS)));
+      float jitter = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) * .9;
       float za = o.z + v.z * ta, lod0 = log2(uPixel / uTexel) - .35;
       for (int i = 0; i < n; i++) {
-        float tb = i == n - 1 ? d1 : clamp(tm + away * tan(mix(g0, g1, (float(i) + 1. + jitter) / float(n))), ta, d1),
+        float e = mix(-g0, g1, (float(i) + 1. + jitter) / float(n)), tb = i == n - 1 ? d1 : clamp(tm + sign(e) * pow(abs(e), power) * (d1 - d0), ta, d1),
           len = tb - ta, zb = o.z + v.z * tb, fb = BALL(tb), ts = (ta + tb) * .5;
         vec3 glow = core * (fb - fa), dark = vec3(0.);
         vec2 p = o.xy + v.xy * ts; float r = length(p);

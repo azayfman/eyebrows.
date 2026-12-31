@@ -625,6 +625,8 @@ export function makeFly(U) {
     const line = between(t.route.at(Math.max(0, t.t - Math.max(f.dt, 0.02)), f.d).at, t.route.at(t.t, f.d).at);
     if (length(line) > 0) way = unit(line);
     const u = t.t / T,
+      // how much of a rush it is, seen from both ends, and whether one looks where one flies
+      here = Math.min(g.X * D + t.route.a, g.Y * D + t.route.b),
       dir = t.item ? unit(rel(t.item.at(f.d))) : unit(rel(t.at(f.d)), ahead());
     if (t.up)
       up = unit(
@@ -642,6 +644,7 @@ export function makeFly(U) {
       aim(dir, ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))));
       straighten(f.dt * 2.4 * smooth(0.05, 0.3, u));
     }
+    t.rush = smooth(0.3, 1.6, fast / here) * smooth(0.3, 0.88, dot(way, ahead()));
     if (t.t >= T) {
       if (t.q) cam.q.copy(t.q);
       else aim(unit(rel(t.item.at(f.d))), 1);
@@ -815,7 +818,7 @@ export function makeFly(U) {
   /** What the pictures need to know about the movement. */
   function motion(f) {
     const c = fast / C,
-      rush = trip ? 1 : smooth(0.35, 1.6, fast / Math.max(f.room.km, 1e-3)),
+      rush = trip ? trip.rush || 0 : smooth(0.35, 1.6, fast / Math.max(f.room.km, 1e-3)),
       to = calm.matches || c < 1 ? 0 : smooth(1.4, 6.2, Math.log10(c)) * rush;
     warp += (to - warp) * ease(f.dt, to > warp ? 0.28 : 0.22);
     if (warp < 1e-4 && !to) warp = 0;

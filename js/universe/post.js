@@ -92,7 +92,9 @@ export function makePost(U, type) {
          float l = length((p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) - p) / lens.y * uRes.y * .5 / uDpr;
          float ahead = dot(normalize(vec3(p, -1.)), uFlow);
          line *= pow(max(l / 2.5, 1.), .66) * mix(vec3(1.), ahead > 0. ? vec3(.8, .94, 1.22) : vec3(1.24, .95, .76), abs(ahead) * uWarp * .7) * (1. - .45 * smoothstep(.5, 1., uWarp));
-         pic = mix(pic, texture2D(soft, vUv).rgb, smoothstep(0., 26., l) * smoothstep(.05, .5, uWarp));
+         // where one flies to all is calm: there only what is bright stays a point, or the faint stars would stand as a ball of grain
+         float grain = smoothstep(.35, .9, uWarp) * (1. - smoothstep(.25, .8, max(pic.r, max(pic.g, pic.b))));
+         pic = mix(pic, texture2D(soft, vUv).rgb, max(smoothstep(0., 14., l) * smoothstep(.05, .5, uWarp), grain * .85));
          gl_FragColor = vec4(pic * (1. - .5 * uWarp) + line * smoothstep(1., 5., l), 1.); }`,
       {
         a: tex(),

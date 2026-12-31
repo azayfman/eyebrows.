@@ -478,7 +478,7 @@ export async function satellites() {
             ['Tilt of orbit', q.x.o.INCLINATION.toFixed(1) + '°'],
             ['Catalogue number', q.x.o.NORAD_CAT_ID],
             ['Launch', q.x.o.OBJECT_ID],
-            ['Orbit measured', ago(utc(q.x.o.EPOCH))],
+            ['Orbit measured', `${when(utc(q.x.o.EPOCH))} (${ago(utc(q.x.o.EPOCH))})`],
           ],
           text: 'Position worked out from the latest published orbit.',
           links: [['On N2YO', 'https://www.n2yo.com/satellite/?s=' + q.x.o.NORAD_CAT_ID]],
@@ -712,6 +712,7 @@ async function ships() {
         return {
           id: f.mmsi,
           title: s.name || `Ship ${f.mmsi}`,
+          seen: q.timestampExternal,
           sub: `${kind}, ${q.sog < 0.5 ? 'not moving' : q.sog.toFixed(1) + ' knots'}`,
           kind,
           facts: [
@@ -1010,7 +1011,8 @@ const received = y =>
 export const paidShare = p =>
   p.got != null && p.revisedRequirements > 0 ? Math.round((p.got / p.revisedRequirements) * 100) + '%' : '';
 
-/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
+/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked, date of a picture older than
+   a day]. viewCam: [..., owner, YouTube video or channel, page, park, volcano or place, area, date of the picture]. */
 export const roadCam = (by, r) => ({
   id: r[3] || r[5],
   title: r[0],
@@ -1021,23 +1023,30 @@ export const roadCam = (by, r) => ({
   liveImg: !!r[3],
   video: r[5],
   dark: !!r[6],
+  date: r[7],
   facts: [['Run by', by[r[4]]]],
   links: [r[3] && ['Open the picture', r[3]]].filter(Boolean),
 });
+const ownPage = r =>
+  /explore\.org/.test(r[6])
+    ? 'The park’s video has ended. Explore.org, which runs this camera, shows its live cameras on its own page.'
+    : 'This camera can only be watched on its own page.';
 export const viewCam = (by, r) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
   sub: r[7] || by[r[4]],
   run: by[r[4]],
-  kind: ['Park camera', 'Volcano camera', 'Camera on a buoy'][r[4]] || 'River, harbour or city camera',
+  kind: ['Park camera', 'Volcano camera', 'Camera on a buoy', 'Volcano camera'][r[4]] || 'River, harbour or city camera',
   img: r[3],
   liveImg: !!r[3],
   yt: r[5],
+  date: r[9],
+  page: !isChannel(r[5]) && r[6],
   facts: [
     ['Run by', by[r[4]]],
     ['Place', r[7]],
   ],
-  text: r[3] || r[5] ? '' : 'This camera can only be watched on its own page.',
+  text: r[3] || r[5] ? '' : ownPage(r),
   links: [
     r[6] && !isChannel(r[5]) && ['Open its page', r[6]],
     r[3] && ['Open the picture', r[3]],
@@ -1088,7 +1097,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Live traffic cameras',
       color: '#4fc3f7',
-      note: 'From the road authorities of 33 cities, states and countries. Pictures refresh every 20 seconds.',
+      note: 'From the road authorities of 35 cities, states, provinces and countries. Pictures refresh every 20 seconds.',
       key: [
         ['#c6ff4d', 'Has video'],
         ['#4fc3f7', 'Sends pictures'],
@@ -1111,7 +1120,7 @@ export const GROUPS = [
       id: 'views',
       name: 'Parks, volcanoes and sea',
       color: '#7ddc8a',
-      note: 'Cameras of US national parks, volcano observatories, ocean buoys, and rivers and harbours in other countries',
+      note: 'Cameras of US national parks, volcano observatories in the US and New Zealand, ocean buoys, and rivers and harbours in other countries',
       load: async () => {
         const s = await snap('views');
         return points(
@@ -1296,6 +1305,7 @@ export const GROUPS = [
               title: x.d.entity.name,
               sub: x.weak ? 'Drop in background traffic only' : `Possible internet outage, ${lossName(x.h).toLowerCase()}`,
               kind: 'Outage',
+              seen: now * 1e3,
               facts: [
                 ['Size', lossName(x.h)],
                 ['As if all was down for', lossTime(x.h)],
@@ -1426,6 +1436,7 @@ export const GROUPS = [
           x => ({
             title: x.ip,
             sub: x.org || 'Address',
+            seen: x.at,
             kind: 'Device',
             facts: [
               ['Open ports', (x.ports || []).join(', ') || 'None seen'],
@@ -2037,6 +2048,7 @@ export const GROUPS = [
           r => ({
             id: r[6],
             title: r[0] || 'Radiation sensor',
+            seen: r[5],
             sub: r[7] != null ? `${r[7].toFixed(2)} µSv an hour` : `${Math.round(r[4])} counts a minute`,
             kind: 'Radiation sensor',
             facts: [
@@ -2180,6 +2192,7 @@ export const GROUPS = [
               title: p.event,
               sub: p.areaDesc,
               kind: 'Weather warning',
+              at: p.onset || p.effective || p.sent,
               facts: [
                 ['Severity', p.severity === 'Unknown' ? 'Not graded' : p.severity],
                 ['Until', when(p.ends || p.expires)],

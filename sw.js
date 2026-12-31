@@ -29,6 +29,7 @@ const FILES = [
   'js/astro/pictures.js',
   'js/astro/series.js',
   'js/astro/view.js',
+  'js/cams/big.js',
   'js/cams/camera.js',
   'js/cams/cams.js',
   'js/cams/wall.js',
@@ -36,12 +37,14 @@ const FILES = [
   'js/core/charts.js',
   'js/core/claude.js',
   'js/core/coords.js',
+  'js/core/disputed.js',
   'js/core/dom.js',
   'js/core/geo.js',
   'js/core/here.js',
   'js/core/keep.js',
   'js/core/net.js',
   'js/core/placebox.js',
+  'js/core/saver.js',
   'js/core/store.js',
   'js/core/units.js',
   'js/core/update.js',
@@ -124,6 +127,7 @@ const FILES = [
   'js/map/planes.js',
   'js/map/radio.js',
   'js/map/route.js',
+  'js/map/send.js',
   'js/map/strip.js',
   'js/map/style.js',
   'js/map/trains.js',
@@ -135,6 +139,7 @@ const FILES = [
 ];
 // Larger libraries: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
 const LATER = [
+  'js/core/regions.js', // names of states, seas and deserts for the search
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',

@@ -649,7 +649,7 @@ const jobs = [
       p.evaluate(async () => {
         const { groupWords } = await import(new URL('js/map/draw.js', document.baseURI).href),
           f = S.map.getLayer('L-air-c') && S.map.queryRenderedFeatures({ layers: ['L-air-c'] })[0];
-        return f && [groupWords('air', S.data.air, f.properties), String(f.layer.paint['circle-stroke-color'])];
+        return f && [groupWords('air', S.data.air, f.properties), String(f.layer.paint['circle-color'])];
       });
     await until(p, () => S.data.air && S.map.getLayer('L-air-c') && S.map.queryRenderedFeatures({ layers: ['L-air-c'] }).length);
     const air = await group();
@@ -660,7 +660,7 @@ const jobs = [
     );
     check(
       'a group of several kinds has a ring divided by share',
-      await until(p, () => S.data.gdelt?.n > 120 && S.map.getLayer('L-gdelt-ring-n') && S.map.listImages().some(x => /^ring(\|#[0-9a-f]{6}=\d+){5}$/.test(x))), // prettier-ignore
+      await until(p, () => S.data.gdelt?.n > 120 && S.map.getLayer('L-gdelt-n') && S.map.listImages().some(x => /^ring(\|#[0-9a-f]{6}=\d+){5}$/.test(x))), // prettier-ignore
       await p.evaluate(() => S.map.listImages()),
     );
     check(

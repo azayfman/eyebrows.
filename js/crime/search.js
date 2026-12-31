@@ -2,7 +2,7 @@
 // and the list always show the same thing. A new search stops the one before.
 import { ago } from '../core/dom.js';
 import { get as fetched } from '../core/net.js';
-import { km, countries, countryAt } from '../core/geo.js';
+import { km, borders, countryAt } from '../core/geo.js';
 import { question } from './ask.js';
 import { SOURCES } from './sources.js';
 import { tidy } from './tidy.js';
@@ -19,7 +19,7 @@ export const RADII = [0.5, 1, 2, 5],
   ];
 
 /* ---- which publishers look after a place ---- */
-/** Whether some of the circle lies in the area of a source. Call countries() first. */
+/** Whether some of the circle lies in the area of a source. Call borders() first. */
 export function covers(s, at, r = 0) {
   if (s.box) {
     const la = r / 111,
@@ -68,7 +68,7 @@ export async function search(next) {
   now.parts = [];
   now.busy = true;
   tell();
-  await countries().catch(() => {}); // without the outlines the boxes have to do
+  await borders().catch(() => {}); // without the outlines the boxes have to do
   if (signal.aborted) return;
   now.parts = SOURCES.filter(s => covers(s, now.at, now.km)).map(s => ({ s, rows: [], busy: true }));
   now.busy = false;

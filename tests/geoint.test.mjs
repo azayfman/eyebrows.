@@ -764,8 +764,28 @@ check(
     /The Sun was behind the camera, so it lit what the picture shows/.test(await side.innerText()),
     await text(side),
   );
+  await time.fill('2026-06-21T17:00');
+  await time.press('Tab');
+  check(
+    'a time typed over it is no longer called that of the photo',
+    (await sees(side, /Direction from IMG_7\.jpg/)) && !/Time and direction from/.test(await side.innerText()),
+    await text(side),
+  );
   await side.getByRole('tab', { name: 'Spot' }).click();
   check('at the right spot', await sees(side, /48\.858300, 2\.294500/));
+  await p.getByLabel('Coordinates, map link or place').fill('41.88, -87.63');
+  await p.getByLabel('Coordinates, map link or place').press('Enter');
+  await sees(side, /41\.880000, -87\.630000/);
+  await side.getByRole('tab', { name: 'Sun and shadow' }).click();
+  check(
+    'where the camera pointed is dropped when the pin goes to another town',
+    (await sees(side, /Sun height/)) && !/Camera pointed|IMG_7/.test(await side.innerText()),
+    await text(side),
+  );
+  await p.getByLabel('Coordinates, map link or place').fill('48.8583, 2.2945');
+  await p.getByLabel('Coordinates, map link or place').press('Enter');
+  await side.getByRole('tab', { name: 'Spot' }).click();
+  await sees(side, /48\.858300, 2\.294500/);
   await to('#/investigate/media');
   await p.evaluate(async () =>
     (await import(new URL('js/core/here.js', document.baseURI))).goHere({ lat: 41.88, lon: -87.63, name: 'Chicago' }, 'map'),

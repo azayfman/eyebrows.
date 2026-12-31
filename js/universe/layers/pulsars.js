@@ -16,8 +16,8 @@ const KNOWN = {
   'PSR J0534+2200': ['Crab Pulsar', 78, 'The core of the star whose explosion was seen in the year 1054. It turns thirty times a second and makes the whole Crab Nebula glow.'],
   'PSR J0835-4510': ['Vela Pulsar', 72, 'Turns eleven times a second in the middle of the Vela remnant. One of the brightest things in the sky in gamma rays.'],
   'PSR J0633+1746': ['Geminga', 58, 'A close pulsar that hardly shows in radio light. It was a riddle for twenty years, seen only in gamma rays.'],
-  'PSR J1921+2153': ['First Pulsar', 60, 'Jocelyn Bell found it in 1967. Its beat was so even that it was called LGM-1 at first, for little green men.'],
-  'PSR J1915+1606': ['Hulse–Taylor Pulsar', 58, 'Circles another dead star in less than eight hours. Its orbit shrinks just as Einstein foretold, because it sends out gravitational waves.'],
+  'PSR J1921+2153': ['First Pulsar', 60, 'Jocelyn Bell found it in 1967. Its beat was so even that it was called LGM-1 at first, for little green men.', ['LGM-1', 'CP 1919', "Bell's Pulsar"]],
+  'PSR J1915+1606': ['Hulse–Taylor Pulsar', 58, 'Circles another dead star in less than eight hours. Its orbit shrinks just as Einstein foretold, because it sends out gravitational waves.', ['Hulse-Taylor binary']],
   'PSR J0737-3039A': ['Double Pulsar', 58, 'The only known pair in which both are pulsars. They circle each other in two and a half hours.'],
   'PSR J1748-2446ad': ['Fastest Pulsar', 58, 'Turns 716 times a second, the fastest known. A point on its equator moves at almost a quarter of the speed of light.'],
   'PSR J0437-4715': ['Closest millisecond pulsar', 50, 'The closest and brightest of the pulsars that turn hundreds of times a second. It keeps time as well as the best clocks.'],
@@ -27,6 +27,10 @@ const KNOWN = {
   'PSR J1808-2024': ['SGR 1806-20', 56, 'A magnetar. In December 2004 a crack in its crust sent out more energy in a fifth of a second than the Sun in 250,000 years; the flash reached the Earth’s upper air.'],
   'PSR J1745-2900': ['Magnetar at the Galactic Centre', 52, 'A magnetar less than half a light year from the black hole in the middle of our galaxy.'],
   'PSR J1809-1943': ['XTE J1810-197', 44, 'The first magnetar from which radio pulses were heard.'],
+  'PSR J1935+2154': ['SGR 1935+2154', 54, 'A magnetar. In April 2020 it sent out a flash of radio waves like those that reach us from far galaxies: the first hint of where such flashes come from.'],
+  'PSR J1818-1607': ['Swift J1818.0-1607', 48, 'One of the youngest magnetars known, only a few hundred years old. It showed itself with a burst of X-rays in March 2020.'],
+  'Hercules X-1': ['Hercules X-1', 52, 'It circles the star HZ Herculis in 41 hours and tears gas off it. The gas falls on its magnetic poles, which glow in X-rays and sweep past us as it turns.'],
+  'Vela X-1': ['Vela X-1', 50, 'It circles the blue supergiant GP Velorum in nine days and catches some of its wind. The gas falls on its magnetic poles, which glow in X-rays.'],
 }; // prettier-ignore
 
 const BODY = [
@@ -255,7 +259,10 @@ export default {
   id: 'pulsars',
   name: 'Pulsars',
   async make(U) {
-    const [rows, { noiseBox }] = await Promise.all([U.load('core/milkyway-pulsars.json.gz', 'json'), import('../look/cloud.js')]),
+    const [rows, { noiseBox }] = await Promise.all([
+        U.load('core/milkyway-pulsars.json.gz?v=2', 'json'),
+        import('../look/cloud.js'),
+      ]),
       n = rows.length,
       at = new Float32Array(n * 3),
       a = new Float32Array(n * 4),
@@ -265,7 +272,7 @@ export default {
             i,
             name: r[0],
             title: known?.[0] || (r[8] & 2 && r[1][0]) || r[0],
-            also: [...(known ? [r[0]] : []), ...r[1], ...(r[8] & 2 ? [r[0]] : [])],
+            also: [...(known ? [...(known[3] || []), r[0]] : []), ...r[1], ...(r[8] & 2 ? [r[0]] : [])],
             rank: known?.[1] || (r[8] & 2 ? 30 : 6),
             text: known?.[2],
             at: r[0] === 'PSR J0534+2200' ? fromRaDec(83.633, 22.0145, 2000) : fromRaDec(r[2], r[3], r[4]),

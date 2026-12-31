@@ -11,7 +11,7 @@ import { kelvinOfGaia, kelvinOfType, ordinary } from '../../js/universe/look/sta
 import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
-import { BALLS, OPEN } from './stars-clusters.mjs';
+import { BALLS, INSIDE, OPEN } from './stars-clusters.mjs';
 import { EXTRA, NOTES, PAIRS, PLACED } from './stars-text.mjs';
 
 export const OUT = new URL('../../data/universe/', import.meta.url).pathname;
@@ -146,6 +146,7 @@ export async function gather(dir, skip = new Map()) {
   const flocks = openClusters(dir),
     inFlock = new Map(); // square degree of the sky -> clusters
   for (const c of flocks) {
+    if (c.loose) continue; // not a cluster: no star of Gaia is moved to it
     const w = Math.min(180, (c.wide + 1) / Math.max(0.01, Math.cos(c.dec * DEG)));
     for (let y = Math.floor(c.dec - c.wide); y <= c.dec + c.wide; y++)
       for (let x = Math.floor(c.ra - w); x <= c.ra + w; x++) {
@@ -455,7 +456,8 @@ async function stars(dir) {
     abs[i] = A.v[i] + 5 - 5 * Math.log10(dist[i]);
   }
   for (const f of ['stars', 'ids']) rmSync(join(OUT, 'stars', f), { recursive: true, force: true });
-  const index = { n: 0, files: [], cubes: [] };
+  // v: goes into the addresses of the files; raise it whenever they change, or a stored file meets an index that does not fit it
+  const index = { v: 2, n: 0, files: [], cubes: [] };
   let done = new Uint8Array(n),
     bytes = 0;
   TIER.forEach((tier, t) => {
@@ -788,6 +790,7 @@ function balls(dir) {
 }
 /** All clusters in one file: [name, other names, x, y, z, how notable, text, …], see docs/universe/stars.md. */
 function saveClusters(flocks) {
+  for (const c of flocks) if (INSIDE[c.id]) Object.assign(c, { d: INSIDE[c.id], known: true });
   const r = (v, n = 4) => +(+v).toPrecision(n),
     old = balls(dir).map(c => {
       const [first, ...more] = [...c.also, c.id];

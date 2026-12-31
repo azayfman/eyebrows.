@@ -177,7 +177,6 @@ export default {
         })
       );
     }
-    field.add({ id: 'hip', n: N, at: [0, 0, 0], p, k, item: hipStar });
 
     /* ---- the others with a name: neighbours of the Sun and stars with planets ---- */
     const M = names.more,
@@ -206,6 +205,17 @@ export default {
         })
       );
     };
+    // planets of other stars hang on the place of their star: whoever was first has set it
+    for (const id in known) {
+      const row = id.startsWith('star:') ? rowOf(+id.slice(5)) : moreRow.get(id),
+        to = id.startsWith('star:') ? p : mp;
+      if (row === undefined || row < 0) continue;
+      const own = [to[row * 3], to[row * 3 + 1], to[row * 3 + 2]],
+        a = U.anchor(id) || U.anchor(id, own);
+      a.at.forEach((v, j) => (to[row * 3 + j] = v));
+      a.at = [to[row * 3], to[row * 3 + 1], to[row * 3 + 2]];
+    }
+    field.add({ id: 'hip', n: N, at: [0, 0, 0], p, k, item: hipStar });
     field.add({ id: 'more', n: M.length, at: [0, 0, 0], p: mp, k: mk, item: moreStar });
 
     /* ---- Gaia: the rest, in files that come one after another ---- */
@@ -372,12 +382,14 @@ export default {
     });
 
     // the planets layer had a Sun of its own at first
-    U.on('layer', id => {
-      const old = id === 'planets' && U.items.find('sun');
+    const alone = () => {
+      const old = U.items.find('sun');
       if (!old || old === sun) return;
       old.mesh?.scale.setScalar(0);
       U.items.add(sun);
-    });
+    };
+    alone();
+    U.on('layer', alone);
 
     const rel = [0, 0, 0];
     return {

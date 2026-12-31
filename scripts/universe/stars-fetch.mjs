@@ -54,32 +54,52 @@ const ask = (file, query, first) =>
   );
 
 fetchTo('hyg/hyg41.csv', ['https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv'], '"id"');
-ask('gaia/hip.csv', 'select original_ext_source_id as hip, source_id from gaiadr3.hipparcos2_best_neighbour', 'hip');
-
 const COLS = `g.source_id, g.ra, g.dec, g.parallax, g.parallax_error, g.phot_g_mean_mag, g.bp_rp, g.teff_gspphot, g.ag_gspphot, d.r_med_geo, d.r_med_photogeo`,
   FROM = 'from gaiadr3.gaia_source as g left join external.gaiaedr3_distance as d on d.source_id = g.source_id',
-  slice = (name, a, b, more = '') =>
-    ask(
-      `gaia/${name}-${a.toFixed(3)}.csv`,
-      `select ${COLS} ${FROM} where g.phot_g_mean_mag >= ${a.toFixed(3)} and g.phot_g_mean_mag < ${b.toFixed(3)}${more}`,
-      'source_id',
-    );
-// everything that a good pair of binoculars shows from the Earth …
-for (let [m, step] = [-3, 10.5]; m < 11.999;) {
-  slice('g', m, m + step);
-  m += step;
-  step = m < 9 ? 0.5 : m < 10 ? 0.25 : m < 11 ? 0.1 : 0.05;
+  MOST = 50000; // rows that the archive gives in one answer: what is longer is cut off without a word
+/** Asks for a range, and for its two halves when the answer is full. make(a, b): the query. */
+function slices(name, a, b, digits, make, first) {
+  const file = `gaia/${name}-${a.toFixed(digits)}-${b.toFixed(digits)}.csv`,
+    to = join(dir, file);
+  if (!existsSync(to + '.cut')) {
+    ask(file, make(a, b), first);
+    if (readFileSync(to, 'utf8').trim().split('\n').length - 1 < MOST) return;
+    renameSync(to, to + '.cut');
+  }
+  const mid = +((a + b) / 2).toFixed(digits);
+  slices(name, a, mid, digits, make, first);
+  slices(name, mid, b, digits, make, first);
 }
-// … and the faint ones of our own surroundings, to 100 parsecs
-for (let m = 12; m < 21; m += 1) slice('near', m, m + 1, ' and g.parallax >= 10 and g.parallax_over_error > 10');
-// … a thinner share of what lies between 100 and 200 parsecs …
-for (const [a, b] of [
-  [12, 14],
-  [14, 15],
-  [15, 15.7],
-  [15.7, 16.5],
-])
-  slice('more', a, b, ' and g.parallax >= 5 and g.parallax < 10 and g.parallax_over_error > 10');
+for (let h = 0; h < 125000; h += 25000)
+  slices(
+    'hip',
+    h,
+    h + 25000,
+    0,
+    (a, b) =>
+      `select original_ext_source_id as hip, source_id from gaiadr3.hipparcos2_best_neighbour where original_ext_source_id >= ${a} and original_ext_source_id < ${b}`,
+    'hip',
+  );
+const stars = (name, a, b, more = '') =>
+  slices(
+    name,
+    a,
+    b,
+    4,
+    (x, y) => `select ${COLS} ${FROM} where g.phot_g_mean_mag >= ${x} and g.phot_g_mean_mag < ${y}${more}`,
+    'source_id',
+  );
+// the faint ones of our own surroundings, to 100 parsecs …
+for (let m = 12; m < 21; m += 1) stars('near', m, m + 1, ' and g.parallax >= 10 and g.parallax_over_error > 10');
+// … everything that a good pair of binoculars shows from the Earth …
+for (let [m, step] = [-3, 10.4]; m < 11.999;) {
+  stars('g', m, +(m + step).toFixed(4));
+  m = +(m + step).toFixed(4);
+  step = m < 9 ? 0.4 : m < 10 ? 0.2 : m < 11 ? 0.05 : 0.025;
+}
+// … and a thinner share of what lies between 100 and 200 parsecs
+for (let m = 12; m < 16.4; m += 0.5)
+  stars('more', m, m + 0.5, ' and g.parallax >= 5 and g.parallax < 10 and g.parallax_over_error > 10');
 fetchTo(
   'misc/hosts.csv',
   [

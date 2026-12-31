@@ -148,11 +148,11 @@ const loops = {
 const glare = {
   vertexShader: `${LOG_V}${COMMON} uniform float uWide; varying vec2 vQ;
     void main(){ vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); vQ = position.xy * uWide * .5; p.xy += vQ * -p.z / uPx; gl_Position = projectionMatrix * p;${END_V}}`,
-  fragmentShader: `${LOG_F}${COMMON}${NOISE} uniform vec3 uTint; uniform float uWide, uPeak, uRho, uShare, uRays; varying vec2 vQ;
+  fragmentShader: `${LOG_F}${COMMON}${NOISE} uniform vec3 uTint; uniform float uWide, uPeak, uRho, uShare, uRays, uFall; varying vec2 vQ;
     void main(){${IN_F}
       float x = length(vQ), r = max(x - uRho, 0.) / max(uWide * .5 - uRho, 1.); if (r >= 1.) discard; r *= r;
       float s = .4 * pow(min(uWide, 60. * uDpr), .4), e = 1. - r, small = 1. - smoothstep(1.5, 5., uRho / uDpr),
-        mid = exp(-x * x / (2. * s * s)) * small, halo = .075 * e * e / (1. + 14. * r);
+        mid = exp(-x * x / (2. * s * s)) * small, halo = .075 * e * e / (1. + uFall * r);
       halo *= mix(smoothstep(uRho * .97, uRho * 1.02 + 1., x), 1., small); // not over a surface that can be seen
       // a few long, very soft rays, as in an eye
       if (uRays > 0.) { vec2 d = vQ / max(x, 1e-3); halo *= 1. + uRays * (noise(vec3(d * 7., 1.)) * .6 + noise(vec3(d * 19., 5.)) * .4) * smoothstep(0., .12, r); }
@@ -289,7 +289,7 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
         add,
       ),
     ),
-    shine = new THREE.Mesh(square, make(glare, { uWide: 1, uPeak: 1, uRho: 0, uRays: 0 }, add)),
+    shine = new THREE.Mesh(square, make(glare, { uWide: 1, uPeak: 1, uRho: 0, uRays: 0, uFall: 14 }, add)),
     arches = arcs.length ? new THREE.Mesh(strip(THREE, arcs), make(loops, {}, { ...add, side: THREE.DoubleSide })) : null,
     parts = [body, air, shine, ...(arches ? [arches] : [])];
   body.scale.set(r, r, r / flat);
@@ -330,11 +330,12 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
       const g = Math.log2(1 + 10 ** (0.4 * (U.u.uFaint.value - mag))),
         over = Math.max(0, -8 - mag),
         u = shine.material.uniforms,
-        wide = Math.min(2.6 + 0.16 * g * g, 60) * Math.exp(over * 0.115) * dpr;
+        wide = Math.min(2.6 + 0.16 * g * g, 60) * Math.exp(over * 0.1) * dpr;
       u.uRho.value = rho;
       u.uWide.value = Math.max(wide, 2 * rho + Math.min(rho * 1.6, 500 * dpr));
-      u.uPeak.value = (Math.min(0.9 * Math.log2(1 + 0.1 * 2 ** Math.min(g, 40)), 9) + over * 0.35) * (1 - near * 0.6) * dark;
-      u.uRays.value = Math.min(1, Math.max(0, (-14 - mag) / 8)) * (1 - near);
+      u.uPeak.value = (Math.min(0.9 * Math.log2(1 + 0.1 * 2 ** Math.min(g, 40)), 9) + over * 0.35) * (1 - near * 0.7) * dark;
+      u.uRays.value = Math.min(0.55, Math.max(0, (-14 - mag) / 16)) * (1 - near);
+      u.uFall.value = 14 + over * 5 + near * 30;
       shine.visible = u.uPeak.value > 0.004;
     },
     dispose() {

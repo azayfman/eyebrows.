@@ -435,6 +435,36 @@
   "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
   "bytes": 3771753
  },
+ "cityair": {
+  "updated": "2026-12-31T23:00:32.759Z",
+  "source": "Copernicus Atmosphere Monitoring Service through Open-Meteo",
+  "url": "https://open-meteo.com/en/docs/air-quality-api",
+  "group": "fast",
+  "every": 6,
+  "count": 500,
+  "ok": true,
+  "bytes": 50556
+ },
+ "warnareas": {
+  "updated": "2026-12-31T23:19:55.382Z",
+  "source": "MeteoAlarm",
+  "url": "https://gitlab.com/meteoalarm-pm-group/documents",
+  "group": "static",
+  "every": 720,
+  "count": 2016,
+  "ok": true,
+  "bytes": 577601
+ },
+ "warnings": {
+  "updated": "2026-12-31T23:20:08.929Z",
+  "source": "MeteoAlarm (EUMETNET) and the World Meteorological Organization",
+  "url": "https://meteoalarm.org/",
+  "group": "fast",
+  "every": 1,
+  "count": 1222,
+  "ok": true,
+  "bytes": 257299
+ },
  "reports": {
   "updated": "2026-12-31T22:44:49.985Z",
   "source": "Police of Honolulu, Santa Clara County, Providence, Norfolk, Charlottesville, Auburn (Washington) and Richmond (California)",

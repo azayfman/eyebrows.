@@ -10,9 +10,16 @@ on:
         description: 'Test files to run, by the start of their names, for example "map media". Leave empty for all.'
         type: string
         default: ''
+      engines:
+        description: 'Browsers to use'
+        type: choice
+        options: [all, chromium, webkit, firefox]
+        default: all
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Trial {0} {1}', inputs.engines, inputs.only) || '' }}
 permissions: {}
+# A new version of the site makes the run of the one before pointless. Trials started by hand run side by side.
 concurrency:
-  group: browsers-${{ github.ref }}
+  group: browsers-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
   test:
@@ -21,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         # publishing already tests with Chromium, so it is only added when this is started by hand for a branch
-        engine: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["webkit","firefox","chromium"]' || '["webkit","firefox"]') }}
+        engine: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["webkit","firefox"]' || inputs.engines == 'all' && '["webkit","firefox","chromium"]' || format('["{0}"]', inputs.engines)) }}
         part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -61,6 +68,7 @@ jobs:
           BROWSER: ${{ matrix.engine }}
           ONLY: ${{ inputs.only }}
           PART: ${{ matrix.part }}/2
+          TRIAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           code=0
           read -ra only <<< "$ONLY"
@@ -74,4 +82,6 @@ jobs:
             grep -E '^FAIL|checks passed|^Failed|^All ' result.txt | cut -c1-300 | head -80 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # GitHub sends an e-mail for every run that fails. A trial is there to find out, so it only says what it found.
+          if [ "$TRIAL" = true ] && [ $code != 0 ]; then echo "::warning::This trial found failing checks"; exit 0; fi
           exit $code

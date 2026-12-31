@@ -56,7 +56,7 @@ const { base, close, pause } = await serve(rel =>
           : undefined,
   ),
   br = await browser(),
-  ctx = await context(br, { serviceWorkers: 'allow' });
+  ctx = await context(br, { serviceWorkers: 'allow', kept: true });
 await ctx.addInitScript(() => localStorage.setItem('hb.sw-test', '1'));
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea');
@@ -123,6 +123,7 @@ const now = Date.now(),
   iso = t => new Date(t).toISOString(),
   live = f => () => (up ? f() : null),
   c2 = await context(br, {
+    kept: true,
     answers: {
       'summary/2.5_week.geojson': live(() => ({
         features: [

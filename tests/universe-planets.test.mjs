@@ -223,14 +223,15 @@ const computer = async () => {
   // a picture that holds four tiles comes once; one that never comes is not asked for for ever
   const t = await uni(
     p,
-    `const { tileWindow } = await import('./js/universe/look/tiles.js'), asked = {}, was = window.fetch;
+    `const { tileWindow } = await import('./js/universe/look/tiles.js'), asked = {}, was = window.fetch, cut = window.createImageBitmap, why = [];
+     window.createImageBitmap = (...a) => cut(...a).catch(e => { why.push(String(e)); throw e; });
      const c = new OffscreenCanvas(512, 512); c.getContext('2d').fillRect(0, 0, 512, 512); const png = await c.convertToBlob();
      window.fetch = async u => { if (!String(u).includes('tiles.test')) return was(u); asked[u] = (asked[u] || 0) + 1; if (String(u).includes('bad')) throw new TypeError('Failed to fetch'); return new Response(png); };
      const T = tileWindow(U, { patience: 10, levels: ['good', 'bad'].map((n, i) => ({ url: (x, y) => 'https://tiles.test/' + n + '/' + x + '/' + y, nx: 64 << i, size: 256, cut: 2 })) });
      for (let i = 0; i < 60; i++) { T.update(0.51, 0.26, 1e-6, { dt: 0.1 }); await rest(); }
-     window.fetch = was; T.dispose();
+     window.fetch = was; window.createImageBitmap = cut; T.dispose();
      const n = k => Object.entries(asked).filter(e => e[0].includes(k)).map(e => e[1]);
-     return { good: n('good'), bad: n('bad'), luck: T.luck };`,
+     return { good: n('good'), bad: n('bad'), luck: T.luck, why: why.slice(0, 3) };`,
   );
   check(
     'a picture of four tiles comes over the network once',

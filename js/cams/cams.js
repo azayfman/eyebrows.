@@ -100,16 +100,22 @@ export async function cameras() {
     ];
   }
 
+  let covered = false; // one camera fills the screen, so those behind it rest
   const large = x => {
     const l = tiles.all();
+    covered = true;
+    tiles.pause();
     bigView(
       l,
       l.findIndex(t => t.x === x),
       { onMap },
-    );
+    ).addEventListener('close', () => {
+      covered = false;
+      tiles.sync();
+    });
   };
   const tiles = wallOf({
-    most: () => (auto && !resting ? most() : 0),
+    most: () => (auto && !resting && !covered ? most() : 0),
     foot: (d, x, el, k) => {
       const where = h('p', { class: 's' }, d.sub + away(k));
       near(x).then(t => t && where.append(`, ${t}`));

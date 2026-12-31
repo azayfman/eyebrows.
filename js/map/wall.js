@@ -37,6 +37,7 @@ export async function wall(ctx) {
     tiles = wallOf({
       onpicture: x => {
         const l = tiles.all();
+        tiles.pause();
         bigView(
           l,
           l.findIndex(t => t.x === x),

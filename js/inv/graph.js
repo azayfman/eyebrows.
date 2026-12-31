@@ -17,6 +17,7 @@ import {
   apartBy,
   nameOf,
 } from './model.js';
+import { branchOrder } from './branches.js';
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from '../../vendor/d3-force.js';
 const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, new Path2D(v[2])]));
 const FONT = 'Plex, sans-serif',
@@ -548,7 +549,8 @@ export function graphView(opts) {
         x += Math.ceil(a.length / rows) * 165 + 40;
       }
     }
-    if (m === 'tree') {
+    // the Branches view stands in front of the tree, so that pictures of the graph show the same
+    if (m === 'tree' || m === 'branches') {
       let x0 = 0;
       for (const c of comps(l)) {
         const root = top(c)[0],
@@ -561,6 +563,12 @@ export function graphView(opts) {
           if (!nx.length) break;
           lv.push(nx);
         }
+        // many items below the first one: those of one kind of link stand together and begin a row of their own
+        const place = lv[1]?.length > 8 ? branchOrder(M.c, node(root)) : new Map(),
+          first = [];
+        for (const id of (lv[1] || []).sort((a, b) => (place.get(a)?.[1] ?? 0) - (place.get(b)?.[1] ?? 0)))
+          (first[place.get(id)?.[0] ?? 0] ||= []).push(id);
+        lv.splice(1, 1, ...first.filter(Boolean));
         let y = 0,
           wide = 0;
         for (const row of lv) {
@@ -951,7 +959,8 @@ export function graphView(opts) {
     // the first few items are arranged as a whole; later ones find a place between those that are there
     // what comes from another tab was arranged there
     if (fresh.length && mode !== 'list' && !far) {
-      if (mode === 'organic' && !M.c.hand && old < 4) organic();
+      if (mode === 'branches') layout(mode, { quiet: true });
+      else if (mode === 'organic' && !M.c.hand && old < 4) organic();
       else organic(new Set(fresh.map(n => n.id)));
     }
     paint();

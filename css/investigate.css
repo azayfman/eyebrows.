@@ -374,6 +374,151 @@
   }
 }
 
+/* The Branches view: an item, a branch for each kind of link, and the names on it */
+.branches {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 14px 16px;
+}
+.branches select {
+  width: auto;
+  max-width: min(100%, 320px);
+}
+.trunk {
+  position: relative;
+  margin: 8px 0 0 12px;
+  padding-top: 2px;
+}
+.branch {
+  position: relative;
+  padding: 0 0 10px 22px;
+}
+/* the trunk, and from it a twig to each branch */
+.branch::before,
+.branch::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  background: #84779b;
+}
+.branch::before {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.branch:last-child::before {
+  bottom: auto;
+  height: 17px;
+}
+.branch::after {
+  top: 16px;
+  width: 18px;
+  height: 2px;
+}
+.branch > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 9px;
+  min-height: 34px;
+  cursor: pointer;
+  list-style: none;
+}
+.branch > summary::-webkit-details-marker {
+  display: none;
+}
+.branch > summary > svg {
+  color: #84779b;
+}
+.branch > summary::after {
+  content: '▸';
+  margin-left: auto;
+  color: var(--hot2);
+}
+.branch[open] > summary::after {
+  content: '▾';
+}
+.branch > summary .cnt {
+  font: 500 13px/1.35 var(--mono);
+  color: var(--hot2);
+}
+.branch > summary .peek {
+  flex: 1 1 100%;
+  order: 1;
+  margin: 0;
+}
+.branch[open] > summary .peek {
+  display: none;
+}
+.branch ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.branch > ul {
+  columns: 260px;
+  column-gap: 22px;
+  margin-left: 14px;
+}
+.branch li {
+  break-inside: avoid;
+  padding: 2px 0;
+}
+.branch .firm {
+  margin: 4px 0;
+  padding: 3px 0 3px 10px;
+  border-left: 2px solid var(--line);
+}
+.branch .leaf .look {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  padding: 1px 4px;
+  margin-left: -4px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.branch .leaf .look[aria-pressed='true'] {
+  background: var(--sel, #b78ef633);
+  box-shadow: 0 0 0 1px var(--hot2);
+  border-radius: 5px;
+}
+.branch .leaf > .fine {
+  display: block;
+  margin: 0;
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .branches {
+    flex: none;
+    max-height: 72vh;
+    max-height: 72dvh;
+    padding: 8px 12px 12px;
+  }
+  .branches select {
+    min-height: 40px;
+  }
+  .trunk {
+    margin-left: 4px;
+  }
+  .branch > summary {
+    min-height: 44px;
+  }
+  .branch::after {
+    top: 21px;
+  }
+  .branch:last-child::before {
+    height: 22px;
+  }
+  .branch .leaf .look {
+    display: block;
+    min-height: 40px;
+    padding: 9px 4px;
+  }
+  .branch .leaf > .fine {
+    margin: -7px 0 6px;
+  }
+}
+
 /* searches that are running, over the graph and on the Case desk */
 .jobbar {
   flex: none;

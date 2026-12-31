@@ -2229,9 +2229,10 @@ export const RECIPES = [
     name: 'Sites it connects to',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'What its page loads from and links to, the services it may use, and who hosts it and sends its mail, as a tree.',
+    about:
+      'What its page loads from and links to, the services it may use, and who hosts it and sends its mail, with a branch for each.',
     steps: [['dns', 'loads', 'permits']],
-    layout: 'tree',
+    layout: 'branches',
   },
   {
     id: 'quick',

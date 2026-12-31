@@ -18,7 +18,7 @@ import {
 import { hasClaude, into, needKey } from '../core/claude.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, node } from './model.js';
-import { LOOKUPS, forKind } from './lookups.js';
+import { LOOKUPS, byId, forKind } from './lookups.js';
 import { graphView, DASH, LEGEND } from './graph.js';
 import { lookup, running } from './jobs.js';
 import { doubles, words as plainWords } from './kinds.js';
@@ -28,6 +28,7 @@ import { itemSide, ask, askAll, askLink, askMerge, keepApart } from './itemside.
 import { linkForm, dropLink } from './linkform.js';
 import { jobBar } from './jobbar.js';
 import { showBin, inBin } from './bin.js';
+import { branchView } from './branches.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
 export const toMap = async n => {
   location.hash = '#/map/world';
@@ -37,6 +38,7 @@ export const toMap = async n => {
 const LAYOUTS = [
   ['organic', 'Organic'],
   ['tree', 'Tree'],
+  ['branches', 'Branches'],
   ['circle', 'Circle'],
   ['kind', 'By kind'],
   ['groups', 'Groups'],
@@ -245,6 +247,13 @@ export function graphTab() {
   /* ---- toolbar ---- */
   const layB = LAYOUTS.map(([id, n]) => btn(n, () => lay(id), 'sm')),
     listV = h('div', { class: 'wrap listv', hidden: true }),
+    brV = branchView({
+      visible: V.visible,
+      found: () => (fi.value.trim() ? new Set(V.find(fi.value.trim()).map(n => n.id)) : null),
+      sample,
+      lookup: byId,
+      ask: (n, id) => lookup([n], [id]),
+    }),
     // on a phone the arrangements are one button with a menu, so that the picture gets their room
     layM = btn(
       '',
@@ -266,10 +275,12 @@ export function graphTab() {
       layM.textContent = `${LAYOUTS.find(x => x[0] === m)?.[1] || 'Arrange'} ▾`;
       layM.setAttribute('aria-label', `Arrange: ${LAYOUTS.find(x => x[0] === m)?.[1]}`);
       listV.hidden = m !== 'list';
-      V.el.hidden = m === 'list';
+      brV.el.hidden = m !== 'branches';
+      V.el.hidden = m === 'list' || m === 'branches';
+      brV.draw();
     };
   function lay(id) {
-    if (id !== 'list') V.el.hidden = false;
+    if (id !== 'list' && id !== 'branches') V.el.hidden = false;
     V.layout(id);
     markLayout();
     if (id === 'list') list();
@@ -306,6 +317,7 @@ export function graphTab() {
       l = V.find(q);
     found.textContent = q ? plural(l.length, 'match', 'matches') : '';
     if (V.mode() === 'list') list();
+    else if (V.mode() === 'branches') brV.draw();
     else if (l.length === 1) V.show(l[0].id);
     return l;
   };
@@ -315,7 +327,7 @@ export function graphTab() {
     const l = search();
     if (!l.length) return;
     G.pick(l.map(n => n.id));
-    if (V.mode() !== 'list') V.show(l[0].id);
+    if (!V.el.hidden) V.show(l[0].id);
   };
   const bar = h(
     'div',
@@ -500,6 +512,7 @@ export function graphTab() {
                 V.refresh();
                 chips();
                 list();
+                brV.draw();
               },
             },
             h('span', { class: 'dot', style: { background: KINDS[k][1] } }),
@@ -759,6 +772,7 @@ export function graphTab() {
     chips();
     seek();
     list();
+    brV.draw();
     drawUndo();
     drawSel();
   };
@@ -780,6 +794,7 @@ export function graphTab() {
   bus.addEventListener('sel', () => {
     near();
     for (const [id, i] of ticks) i.checked = M.sel.has(id);
+    brV.mark();
     drawSel();
   });
   bus.addEventListener('open', () => {
@@ -796,7 +811,7 @@ export function graphTab() {
     'div',
     { class: 'desk graph' },
     left,
-    h('div', { class: 'gwrap' }, bar, jobBar(), selB, V.el, listV, chipB, qa, askBar),
+    h('div', { class: 'gwrap' }, bar, jobBar(), selB, V.el, listV, brV.el, chipB, qa, askBar),
     right,
   );
   near();

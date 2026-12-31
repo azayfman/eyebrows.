@@ -935,6 +935,9 @@
     width: min(400px, 60%);
     padding-block: 10px;
   }
+  .stage .utour {
+    width: clamp(290px, 50% - 72px, 400px);
+  }
   .stage .uintro {
     max-height: calc(100% - 16px);
   }

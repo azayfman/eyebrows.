@@ -12,8 +12,8 @@ const GAS = { glow: 13, eat: 11, shine: 1.6, thick: 11 },
 /* prettier-ignore */
 export const LIST = [
   // where stars are born
-  { id: 'M42', name: 'Orion Nebula (M42)', also: ['Orion Nebula', 'NGC 1976', 'M43', 'Great Orion Nebula'], rank: 95, ra: 83.822, dec: -5.45, d: 412, r: 4.6, size: 26,
-    shape: GREAT.orion, seed: 42, stars: [[-0.01, -0.06, -0.12, 0.16, 1], [0.03, 0.5, 0.05, 0.006, 1], [-0.14, -0.14, 0, 0.03, 0.6]], ...GAS, gain: 1.05, shine: 2.2, thick: 13, cold: [0.62, 0.07, 0.1], warm: [1, 0.26, 0.36], teal: [0.7, 0.95, 0.88],
+  { id: 'M42', name: 'Orion Nebula (M42)', also: ['Orion Nebula', 'NGC 1976', 'M43', 'Great Orion Nebula'], rank: 95, ra: 83.72, dec: -5.6, d: 412, r: 4.6, size: 26,
+    shape: GREAT.orion, seed: 42, stars: [[-0.16, 0.33, -0.09, 0.15, 1], [-0.25, 0.56, 0.03, 0.006, 1], [-0.2, 0.29, -0.02, 0.03, 0.5]], ...GAS, gain: 1.05, shine: 2.2, thick: 13, cold: [0.66, 0.07, 0.12], warm: [1, 0.24, 0.38], teal: [0.72, 0.95, 0.84],
     text: 'The closest place where many large stars are born. Four hot young stars, the Trapezium, have hollowed out the front of a dark cloud and make its wall glow.' },
   { id: 'NGC3372', name: 'Carina Nebula', also: ['NGC 3372', 'Eta Carinae Nebula', 'Keyhole Nebula'], rank: 92, ra: 161.1, dec: -59.65, d: 2350, r: 42, size: 300,
     shape: GREAT.carina, seed: 7, stars: [[-0.05, 0.02, 0, 0.12, 1], [0.2, 0.16, -0.05, 0.08, 1]], ...GAS, gain: 0.385,

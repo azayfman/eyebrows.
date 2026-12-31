@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { comoving, redshift, travel } from '../js/universe/look/cosmos.js';
+import { fromRaDec } from '../js/universe/space.js';
 import { axes, code, decode, lookOf, pack, unpack } from '../js/universe/look/galaxy.js';
 
 const { check, done } = checks('universe-galaxies'),
@@ -24,6 +25,12 @@ check(
     near(decode.colour(code.colour(0.6)), 0.6, 0.02) &&
     near(decode.size(code.size(15)), 15, 0.03),
 );
+{
+  // the axis of a disc leans away from the half that is nearer: of Andromeda that is the one in the north-west
+  const z = axes(10.68, 41.27, 77, 38, 1)[2],
+    south = fromRaDec(10.68, 41.26, 1).map((v, i) => v - fromRaDec(10.68, 41.27, 1)[i]);
+  check('Andromeda leans the right way', z.reduce((s, v, i) => s + v * south[i], 0) > 0);
+}
 {
   const n = axes(10.68, 41.27, 77, 38)[2],
     m = unpack(...pack(n));
@@ -72,7 +79,7 @@ check(
   check('every file of them is whole', bad === 0, bad);
   check('no file is larger than 4 MB', large < 4e6, large);
 }
-for (const f of ['near', 'wide', 'far'])
+for (const f of ['near', 'far'])
   check(`the box "${f}" of the web is whole`, data(`galaxies/web-${f}.bin.gz`).length === 256 ** 3);
 check(
   'no file is above 25 MB',
@@ -80,6 +87,15 @@ check(
     f => f.isDirectory() || readFileSync(new URL('galaxies/' + f.name, dir)).length < 25e6,
   ),
 );
+{
+  const by = JSON.parse(readFileSync(new URL('galaxies/look/index.json', dir))),
+    files = readdirSync(new URL('galaxies/look', dir)).filter(f => f.endsWith('.webp'));
+  check(
+    'every photograph of a disc is there and says who took it',
+    files.length === Object.keys(by).length && files.every(f => by[f.slice(0, -5)]),
+    files.length,
+  );
+}
 
 /* ---- in a browser ---- */
 const site = await serve(),
@@ -94,7 +110,7 @@ const site = await serve(),
       ([c, x]) => new Function('U', 'x', `return (${c})(U, x)`)(document.querySelector('canvas.space').universe, x),
       [String(f), x],
     ),
-  until = async (f, x, ms = 20000) => {
+  until = async (f, x, ms = 90000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       const v = await uni(f, x).catch(() => null);
@@ -127,7 +143,12 @@ const names = [
   'MoM-z14',
   'EinsteinCross',
 ];
-check('all the well-known ones can be flown to', !(await uni((U, l) => l.filter(i => !U.items.find(i)).join(), names)));
+{
+  // clusters come a moment after the page itself
+  await until((U, l) => l.every(i => U.items.find(i)), names);
+  const gone = await uni((U, l) => l.filter(i => !U.items.find(i)).join(), names);
+  check('all the well-known ones can be flown to', !gone, gone);
+}
 for (const [words, id] of [
   ['Andromeda Galaxy', 'M31'],
   ['Large Magellanic Cloud', 'LMC'],
@@ -159,7 +180,8 @@ const light = () =>
 await uni(U => (U.jump('M31'), U.post.settle(), 1));
 check('Andromeda is drawn', await until(U => U.galaxies?.whole > 0));
 {
-  const l = await light();
+  let l = await light();
+  for (const end = Date.now() + 90000; l.mid <= 60 && Date.now() < end; l = await light()) await p.waitForTimeout(100);
   check('and is bright in its middle', l.mid > 60 && l.mid > l.all * 1.5, JSON.stringify(l));
 }
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));

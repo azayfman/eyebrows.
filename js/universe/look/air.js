@@ -44,7 +44,7 @@ vec3 airAlong(vec3 p, vec3 dir, float a, float b, vec3 sun, out vec3 left){
   left = vec3(1.);
   if (b <= a) return vec3(0.);
   float low = length(p), mu = dot(dir, sun), g = uAir.w, g2 = g * g;
-  float layer = 1. + uLayers.x * (sin((low - 1.) * uLayers.y) * .6 + sin((low - 1.) * uLayers.y * 2.7 + 1.) * .4) * smoothstep(uLayers.z, uLayers.z * .5, low - 1.);
+  float layer = 1. + uLayers.x * (sin((low - 1.) * uLayers.y) * .6 + sin((low - 1.) * uLayers.y * 2.7 + 1.) * .4) * smoothstep(uLayers.z, uLayers.z * .5, low - 1.) * smoothstep(.995, 1.003, low);
   // the haze throws light forward, and a little back
   float pg = .1875 * (1. + mu * mu), ph = .25 * (.92 * (1. - g2) / pow(max(1. + g2 - 2. * g * mu, 1e-4), 1.5) + .08 * (1. - .2) / pow(1.25 + mu, 1.5));
   vec3 sum = vec3(0.), od = vec3(0.), sum2 = vec3(0.), od2 = vec3(0.), more0 = (1. - exp(-(uGas * uAir.x + uHaze * uAir.y) * 1.6)) * .24 * exp(-uGasDim * uAir.x * 2.);
@@ -153,8 +153,10 @@ export function airShell(U, o) {
             vec3 P = uRound * (vP / uR), c = uRound * uCam, d = normalize(P - c), sun = normalize(uRound * uSun);
             vec3 p = P - d * dot(P, d); float low = dot(p, p), T = uAir.z * uAir.z - low; if (T <= 0.) discard;
             float e = sqrt(T), at = dot(c, d), a = max(-e, at), b = e; bool hit = low < 1. && at < 0.;
+            float edge = fwidth(low);
             #ifdef BARE
-              if (hit && at < -sqrt(1. - low)) discard;
+              // the last pixel before the edge as well, or dark dots show where the triangles of the ground end a little earlier
+              if (hit && at < -sqrt(1. - low) && (low < 1. - edge * .7 || uHaze.r * uAir.y > .3)) discard;
             #endif
             if (hit) b = min(b, -sqrt(max(1. - low, 0.)));
             vec3 left, l = airAlong(p, d, a, b, sun, left);

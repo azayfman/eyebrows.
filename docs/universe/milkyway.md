@@ -16,19 +16,19 @@ Measured: places, distances, sizes and kinds; the bar's angle (27 degrees) and t
 
 ## Sources
 
-| What | Source | Terms |
-| --- | --- | --- |
-| Band of the Milky Way | NASA/Goddard Scientific Visualization Studio, Deep Star Maps 2020 (svs.gsfc.nasa.gov/4851), made from Gaia DR2 (ESA) | public domain, credit asked |
-| Arms | Reid et al. 2019, ApJ 885, 131 | published numbers |
-| Bar | Wegg, Gerhard & Portail 2015, MNRAS 450, 4050 | published numbers |
-| H II regions | Sharpless 1959; Foster & Brunt 2015 (distances); WISE catalogue, Anderson et al. 2014 | VizieR, free for science, credit asked |
-| Reflection nebulae | van den Bergh 1966 | VizieR |
-| Dark clouds | Barnard 1927; distances of clouds: Zucker et al. 2020 | VizieR |
-| Remnants of exploded stars | Green's catalogue; distances: Ranasinghe & Leahy 2022 | VizieR |
-| Planetary nebulae | Chornay & Walton 2021 (Gaia) | VizieR |
-| Other names and nebulae | OpenNGC (github.com/mattiaverga/OpenNGC) | CC BY-SA 4.0 |
-| Pulsars | ATNF Pulsar Catalogue, Manchester et al. 2005 (atnf.csiro.au/research/pulsar/psrcat) | free, credit asked |
-| Magnetars | McGill catalogue, Olausen & Kaspi 2014 | VizieR |
+| What                       | Source                                                                                                               | Terms                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Band of the Milky Way      | NASA/Goddard Scientific Visualization Studio, Deep Star Maps 2020 (svs.gsfc.nasa.gov/4851), made from Gaia DR2 (ESA) | public domain, credit asked            |
+| Arms                       | Reid et al. 2019, ApJ 885, 131                                                                                       | published numbers                      |
+| Bar                        | Wegg, Gerhard & Portail 2015, MNRAS 450, 4050                                                                        | published numbers                      |
+| H II regions               | Sharpless 1959; Foster & Brunt 2015 (distances); WISE catalogue, Anderson et al. 2014                                | VizieR, free for science, credit asked |
+| Reflection nebulae         | van den Bergh 1966                                                                                                   | VizieR                                 |
+| Dark clouds                | Barnard 1927; distances of clouds: Zucker et al. 2020                                                                | VizieR                                 |
+| Remnants of exploded stars | Green's catalogue; distances: Ranasinghe & Leahy 2022                                                                | VizieR                                 |
+| Planetary nebulae          | Chornay & Walton 2021 (Gaia)                                                                                         | VizieR                                 |
+| Other names and nebulae    | OpenNGC (github.com/mattiaverga/OpenNGC)                                                                             | CC BY-SA 4.0                           |
+| Pulsars                    | ATNF Pulsar Catalogue, Manchester et al. 2005 (atnf.csiro.au/research/pulsar/psrcat)                                 | free, credit asked                     |
+| Magnetars                  | McGill catalogue, Olausen & Kaspi 2014                                                                               | VizieR                                 |
 
 The names, places and sizes from OpenNGC in `core/milkyway-nebulae.json.gz` stay under CC BY-SA 4.0. The tables came from the South African mirror of VizieR.
 
@@ -38,7 +38,7 @@ The names, places and sizes from OpenNGC in `core/milkyway-nebulae.json.gz` stay
 - `milkyway/disc1024.webp`, `disc2048.webp`: four grey tiles, old stars and young stars above, gas and dust below; the root of value / (5, 6, 2, 6). `disc-old/young/gas/dust.webp`: the same, 4096 wide, for fast devices. 40 kiloparsecs a side, the middle in the middle, the Sun to the left.
 - `core/milkyway-nebulae.json.gz`: `{ kinds, list: [id, name, other names, kind, right ascension, declination, parsecs, 1 if guessed, radius in parsecs] }`.
 - `core/milkyway-looks.json`: how strongly each generated look is lit. `milkyway/nebulae.webp`: 16 by 8 pictures of 128 pixels, light above (root of light / 1.6), dust below; order as `LOOKS` in `nebulae-kinds.js`.
-- `core/milkyway-pulsars.json.gz`: `[name, other names, right ascension, declination, parsecs, 1 if the distance comes from radio waves only, period in seconds, slowing, bits (1 partner, 2 magnetar, 4 Magellanic Clouds), cluster or remnant]`.
+- `core/milkyway-pulsars.json.gz`: `[name, other names, right ascension, declination, parsecs, 1 if the distance comes from radio waves only, period in seconds, slowing, bits (1 partner, 2 magnetar, 4 Magellanic Clouds, 8 globular cluster), cluster or remnant]`.
 
 ## Building the data again
 

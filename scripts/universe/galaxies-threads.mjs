@@ -1,6 +1,6 @@
 // The threads between real galaxies: the shortest tree that joins neighbours, short side branches cut off, the rest smoothed.
 // That is a common way to trace the cosmic web. node scripts/universe/galaxies-threads.mjs <download folder>
-// Reads places.f32 (from "galaxies.mjs <folder> places"), writes threads-near.f32 and threads-wide.f32: x, y, z (Mpc), weight.
+// Reads places.f32 (from "galaxies.mjs <folder> places"), writes threads-near.f32: x, y, z (Mpc), weight.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -128,5 +128,4 @@ function threads(name, half, gap) {
   writeFileSync(join(dl, `threads-${name}.f32`), Buffer.from(Float32Array.from(out).buffer));
   console.log(name, N, 'galaxies,', kept, 'links,', out.length / 4, 'pieces of thread');
 }
-threads('near', 256, 7);
-threads('wide', 1024, 17);
+threads('near', 400, 8);

@@ -239,6 +239,10 @@ export function makeLabels(U, { blocks, calm }) {
             (o.item === t.item || o.km < t.km) &&
             Math.hypot(o.x - Math.min(b[2], Math.max(b[0], o.x)), o.y - Math.min(b[3], Math.max(b[1], o.y))) < o.r + 3,
         ),
+      // something large and close by has the picture for itself: behind it only what everybody knows is named
+      stage = balls
+        .filter(b => b.front && b.r > 0.07 * ht && b.x > 0 && b.x < w && b.y > 0 && b.y < ht)
+        .sort((a, b) => a.km - b.km)[0],
       sums = new Map(),
       few = Math.round(Math.min(34, Math.max(9, (w * ht) / 26000))),
       list = [];
@@ -257,12 +261,14 @@ export function makeLabels(U, { blocks, calm }) {
       if (t.r > Math.min(w, ht) * 0.55) continue; // one is there; it fills the picture
       // a cluster or a cloud that is lost in its galaxy has no name of its own any more
       if (c.item.r > 1e10 && c.item.kind !== 'galaxy' && t.km > 6e3 * c.item.r) continue;
+      if (stage && c.p < 55 && t.km > 1e5 * stage.km) continue;
       if (hidden(t, block)) continue;
       list.push([c.p + (t.on ? 7 : 0) + Math.min(8, t.r / 8), id, t]);
     }
     list.sort((a, b) => b[0] - a[0]);
     const taken = blocks(),
       shown = new Set();
+    if (compare && chosen?.mate) taken.push(chosen.mate);
     // from far away the chosen thing is lost in something much larger, like the Sun in the Milky Way. Then the larger one is named first
     const over =
       chosen && !chosen.away
@@ -439,7 +445,8 @@ export function makeLabels(U, { blocks, calm }) {
     const small = Math.min(w, ht);
     t.ring = Math.max(13, t.r + 7);
     // around something that one is at, a ring and a name would only be in the way; the panel names it
-    t.near = !t.whole ? 0 : 1 - smooth(0.12, 0.25, (t.r * 2) / ht);
+    // the way to it ends at U.viewing; a black hole is small in the picture even then, but what is around it is not
+    t.near = !t.whole ? 0 : (1 - smooth(0.12, 0.25, (t.r * 2) / ht)) * smooth(1.9, 3.5, t.km / U.viewing(item));
     t.fade = item.kind === 'constellation' ? 0 : t.near;
     const m = Math.min(t.r, small * 0.6),
       away = !t.front || t.x < -m || t.x > w + m || t.y < -m || t.y > ht + m;
@@ -550,6 +557,7 @@ export function makeLabels(U, { blocks, calm }) {
       room = side + Math.max(r, s.w / 2) < w - EDGE,
       x = room ? side : t.x;
     if (r > Math.min(w, ht)) return;
+    t.mate = room && [side - Math.max(r, s.w / 2), t.y - r - 28, side + Math.max(r, s.w / 2), t.y + r];
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
     circle(x, t.y, Math.max(1.2, r));

@@ -40,7 +40,7 @@ float ringShade(vec3 p, vec3 sun){
   if (uRingSize.z <= 0. || abs(sun.z) < 1e-4) return 1.;
   float t = -p.z / sun.z; if (t <= 0.) return 1.;
   float r = length(p.xy + sun.xy * t), x = (r - uRingSize.x) / (uRingSize.y - uRingSize.x); if (x < 0. || x > 1.) return 1.;
-  float a = texture2D(uRing, vec2(x, .5), 1.).a;
+  float a = texture2D(uRing, vec2(x, .5), 1.).a * smoothstep(0., .02, x) * smoothstep(1., .985, x);
   return pow(1. - min(a, .985), 1. / max(abs(sun.z) * 1.6, .35));
 }
 `;

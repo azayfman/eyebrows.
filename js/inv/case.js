@@ -28,6 +28,10 @@ import { events } from './timeline.js';
 import { report, reportPage } from './report.js';
 import { check, checksFor, isChecking, EVERY } from './watch.js';
 import { hasClaude, into, needKey } from '../core/claude.js';
+import { linkForm } from './linkform.js';
+import { copyBox } from './copies.js';
+import { jobBar } from './jobbar.js';
+import { showBin } from './bin.js';
 const go = n => {
   G.pick([n.id]);
   location.hash = '#/investigate/graph';
@@ -208,6 +212,13 @@ export function caseTab() {
         'div',
         { class: 'col' },
         panel('In numbers', count, { hide: false }),
+        panel(
+          'Copies and bin',
+          [copyBox(), h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Open the bin', showBin, 'sm'))],
+          {
+            hide: false,
+          },
+        ),
         panel('Watched items', watchB, { hide: false }),
         panel(
           'Start something',
@@ -327,6 +338,7 @@ export function caseTab() {
   function conn() {
     if (!M.c.nodes.length) return h('p', { class: 'note' }, 'The graph is empty.');
     const tb = h('div'),
+      name = i => (node(i) ? G.nameOf(node(i)) : ''),
       f = h(
         'select',
         { 'aria-label': 'Which links', style: { width: 'auto' } },
@@ -359,17 +371,30 @@ export function caseTab() {
           ),
           table(
             [
-              { t: 'From', f: e => node(e.a)?.label, sort: e => node(e.a)?.label },
+              { t: 'From', f: e => name(e.a), sort: e => name(e.a) },
               { t: 'Link', f: e => e.label, sort: e => e.label },
-              { t: 'To', f: e => node(e.b)?.label, sort: e => node(e.b)?.label },
+              { t: 'To', f: e => name(e.b), sort: e => name(e.b) },
               { t: 'How sure', f: e => [sureTag(e), e.gone && ' no longer listed'], sort: e => e.c },
               { t: 'Source', f: e => G.sources(e).join(', '), sort: e => e.by },
               {
                 t: 'Details',
                 f: e =>
-                  Object.entries(e.facts || {})
-                    .map(([k, v]) => `${k}: ${v}`)
+                  [...Object.entries(e.facts || {}).map(([k, v]) => `${k}: ${v}`), e.note && `Note: ${e.note}`]
+                    .filter(Boolean)
                     .join(', '),
+              },
+              {
+                t: '',
+                f: e =>
+                  btn(
+                    'Change',
+                    ev => {
+                      ev.stopPropagation();
+                      linkForm(e);
+                    },
+                    'sm ghost',
+                    { 'aria-label': `Change the link: ${name(e.a)} ${e.label} ${name(e.b)}` },
+                  ),
               },
             ],
             l,
@@ -388,7 +413,7 @@ export function caseTab() {
         bars(
           G.byLinks()
             .slice(0, 20)
-            .map(n => [n.label, G.linked(n.id).size, null, n])
+            .map(n => [G.nameOf(n), G.linked(n.id).size, null, n])
             .filter(x => x[1]),
           { onpick: r => go(r[3]), max: 20 },
         ),
@@ -430,7 +455,7 @@ export function caseTab() {
           G.step(n ? `changing “${n.label}”` : `adding “${what}”`);
           if (n) {
             const m = node(n.id);
-            m.label = what;
+            G.rename(m, what);
             m.facts.Date = date;
             (m.said ||= {}).Date = ['You'];
             m.note = note.value.trim();
@@ -446,21 +471,32 @@ export function caseTab() {
       h('div', { class: 'row' }, btn(n ? 'Save' : 'Add event', null, 'hot', { type: 'submit' }), n && btn('Cancel', done)),
     );
   }
+  let withNames = false; // dates of items that only share a name are listed too
   function time() {
     let e = events().reverse(), // newest first
       own = false;
     const box = h('div'),
       undo = h('div'),
       find = h('input', { type: 'search', placeholder: 'Find in the timeline', 'aria-label': 'Find in the timeline' }),
-      mine = h('input', { type: 'checkbox' });
+      mine = h('input', { type: 'checkbox' }),
+      odd = h('input', { type: 'checkbox', checked: withNames }),
+      oddL = h('label', { class: 'ck' }, odd, h('span'));
     const list = () => {
       e = events().reverse();
       const q = fold(find.value),
-        l = e.filter(x => (!own || x.own) && (!q || fold(x.what).includes(q)));
+        fits = e.filter(x => (!own || x.own) && (!q || fold(x.what).includes(q))),
+        l = fits.filter(x => withNames || !x.unsure),
+        k = fits.filter(x => x.unsure).length;
+      oddL.hidden = !k;
+      oddL.lastChild.textContent = `Also ${plural(k, 'date')} of items that only share a name`;
       set(undo, G.nextUndo() && btn(`Undo ${G.nextUndo()}`, () => G.back(), 'sm'));
       set(
         box,
-        h('p', { class: 'fine' }, `${plural(l.length, 'date')}, the newest first.`),
+        h(
+          'p',
+          { class: 'fine' },
+          `${plural(l.length, 'date')}, the newest first.${fits.length > l.length ? ` ${num(fits.length - l.length)} more hang on a name match only and are left out.` : ''}`,
+        ),
         l.length
           ? longList(
               l,
@@ -474,7 +510,7 @@ export function caseTab() {
                       'button',
                       { class: 'item grow', onclick: () => go(x.n) },
                       h('span', { class: 's mono' }, x.at == null ? 'No date' : x.iso.replace('T', ' ')),
-                      h('span', { class: 't' }, x.what),
+                      h('span', { class: 't' }, x.what, x.unsure && [' ', h('span', { class: 'tag warn' }, 'Not confirmed')]),
                       x.own && x.n.note && h('span', { class: 's' }, x.n.note),
                     ),
                     x.own && btn('Edit', () => set(li, eventForm(x.n, list)), 'sm ghost', { 'aria-label': `Edit ${x.what}` }),
@@ -488,11 +524,15 @@ export function caseTab() {
           : h(
               'p',
               { class: 'note' },
-              q || own ? 'No date fits.' : 'No dates yet. Registrations, filings, breaches and articles bring them.',
+              q || own || k ? 'No date fits.' : 'No dates yet. Registrations, filings, breaches and articles bring them.',
             ),
       );
     };
     find.oninput = debounce(list, 200);
+    odd.onchange = () => {
+      withNames = odd.checked;
+      list();
+    };
     mine.onchange = () => {
       own = mine.checked;
       list();
@@ -515,6 +555,7 @@ export function caseTab() {
             h('label', { class: 'ck' }, mine, 'Only your own events'),
             undo,
           ),
+          oddL,
           box,
         ],
         { hide: false },
@@ -524,7 +565,8 @@ export function caseTab() {
   }
 
   /* ---- report ---- */
-  let full = null;
+  let full = null,
+    odd = false;
   async function reportTab() {
     const c = M.c;
     let files = [],
@@ -535,7 +577,16 @@ export function caseTab() {
       no = `The evidence files could not be read (${e.message}), so they are missing below.`;
     }
     const all = full ?? c.nodes.length <= 150,
-      doc = report(c, files, all),
+      only = G.unsure(c).size,
+      doc = report(c, files, all, odd),
+      names = h('input', {
+        type: 'checkbox',
+        checked: odd,
+        onchange: () => {
+          odd = names.checked;
+          draw();
+        },
+      }),
       s = h(
         'select',
         {
@@ -555,6 +606,13 @@ export function caseTab() {
         'div',
         { class: 'row noprint', style: { justifyContent: 'center', marginBottom: '10px' } },
         s,
+        only > 0 &&
+          h(
+            'label',
+            { class: 'ck', title: 'Also lists items and dates that only share a name with something in this case' },
+            names,
+            `With name matches (${num(only)})`,
+          ),
         btn('Print or save as PDF', () => print(), 'hot'),
         btn('Copy text', () => copy(doc.innerText)),
         btn('Download page', () => download(c.id + '-report.html', reportPage(c, doc), 'text/html')),
@@ -864,7 +922,16 @@ export function caseTab() {
     );
   }
 
-  const el = h('div', { class: 'casetab' }, t, out);
+  /* Undo is at hand here too, with the name of what it takes back. */
+  const un = btn('Undo', () => G.back(), 'sm'),
+    drawUndo = () => {
+      un.disabled = !G.canUndo();
+      un.title = G.canUndo() ? `Undo ${G.nextUndo()}` : 'Nothing to undo';
+      un.setAttribute('aria-label', un.title);
+    };
+  for (const e of ['undo', 'open', 'case', 'graph']) bus.addEventListener(e, drawUndo);
+  drawUndo();
+  const el = h('div', { class: 'casetab' }, h('div', { class: 'row nowrap casehead' }, t, un), jobBar(), out);
   // what is on screen follows the case, without disturbing somebody who is typing
   const follow = debounce(() => el.isConnected && live.forEach(f => f()), 150);
   for (const e of ['graph', 'case', 'watch', 'log']) bus.addEventListener(e, follow);

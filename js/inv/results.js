@@ -98,7 +98,7 @@ export function results(title) {
     for (const id of ids) for (const [k, v] of found.get(id)?.facts || []) G.putFact(n, k, v, byId(id).src);
     const touched = new Set();
     for (const r of l) {
-      put2graph(n, { items: [r.i] }, { src: r.src, id: r.id });
+      put2graph(n, { items: [r.i] }, { src: r.src, id: r.id }, { asked: true });
       r.g.on.add(r.key);
       touched.add(r.id);
     }

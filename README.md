@@ -69,6 +69,8 @@ A neutral address cures this, and gives the site a storage of its own that no ot
 
 Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters.
 
+- **All cases in one file:** "Save everything" in Settings, on the graph and on the Case desk puts every case with its evidence into one ZIP. "Open everything" puts them back, also on another device, and never writes over a newer case. Highbrow says when changes have not been copied for two weeks; you can choose another time.
+- **Deleted by mistake:** what you delete from a case, and whole cases, stay in the Bin for 30 days.
 - **iPhone and iPad:** Safari can delete a site's data after about a week without a visit. Adding Highbrow to the home screen (Share, then Add to Home Screen) prevents that. The home-screen copy has its own storage, so export a case from Safari and import it there. It needs iOS 16.4 or newer.
 - **Clearing the map:** each thing shown has a button along the top of the map. Press it to hide that layer and again to bring it back; Hide all takes everything away at once. To let go of something you selected, press it again, press an empty spot, or use Escape or Deselect. Hide panels leaves only the map.
 - **Newer versions:** Highbrow says when one is ready, and Settings keeps a mark until you press Reload. At the end of Settings you see which version is running and can look for a newer one. Files that did not change are not loaded again.

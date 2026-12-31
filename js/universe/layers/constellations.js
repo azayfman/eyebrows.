@@ -251,7 +251,7 @@ export default {
             k.array[n++] = g.k;
           }
         }
-        lines.g.instanceCount = Math.min(n, window.LIM ?? 0);
+        lines.g.instanceCount = n;
         lines.mesh.visible = n > 0;
         a.needsUpdate = b.needsUpdate = k.needsUpdate = true;
       },

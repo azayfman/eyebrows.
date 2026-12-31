@@ -157,10 +157,10 @@ const look = async () => {
   );
   const far = await uni(
     p,
-    `const C = U.layers.get('constellations'); U.jump('con:Ori'); const end = Date.now() + 6000, a = U.rel(U.anchor ? { a: U.anchor('sun'), p: [0, 0, 0] } : 0);
+    `const C = U.layers.get('constellations'); U.jump('con:Ori'); const end = Date.now() + 6000, a = U.rel({ a: U.anchor('sun'), p: [0, 0, 0] });
      for (let i = 0; i < 30; i++) U.draw(); return { from: Math.hypot(...a), lines: C.mid.children[0].geometry.instanceCount };`,
   );
-  check('a constellation is looked at from home', far.from < 3e13, far);
+  check('a constellation is looked at from home', far.from < 1e13, far);
   check('and its lines are drawn', far.lines > 20, far);
   check('no errors', !errs.length && !bad.length, [...errs, ...bad]);
   await ctx.close();

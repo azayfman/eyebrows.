@@ -225,7 +225,7 @@ const glow = {
     void main(){
       gl_Position = vec4(2., 2., 2., 1.); vP = vec2(0.); vF = vec4(0.); vC = c;
       // a point of light may be as bright as a star; a patch is softer, or its middle would burn out into a flat disc
-      vMost = mix(2.6, .16, smoothstep(1.5, 14., k.y / uDpr));
+      vMost = mix(1.1, .16, smoothstep(1.2, 9., k.y / uDpr));
       vec4 v = viewMatrix * vec4(at, 1.); if (v.z > 0. || k.w <= 0.) return;
       float F = exp2(1.3287714 * (uFaint - k.x)) * k.w, q = 2.4 * uDpr, a2 = k.y * k.y + q * q;
       float top = F * q * q / a2; if (top < .03) return;
@@ -238,7 +238,7 @@ const glow = {
       f *= 1. - smoothstep(.6, 1., r / vF.w); f = max(0., f - .01);
       // the middle of a patch sets how bright it is, its outline follows the measured density: so it always has a heart
       float top = vF.x / (vF.y * vF.y), most = vMost * (1. - exp(-.9 * log2(1. + .1 * top) / vMost)),
-        wide = smoothstep(1., .3, vMost), light = mix(vMost * (1. - exp(-.9 * log2(1. + .1 * f) / vMost)), most * pow(f / top, .7), wide);
+        wide = smoothstep(1.05, .7, vMost), light = mix(vMost * (1. - exp(-.9 * log2(1. + .1 * f) / vMost)), most * pow(f / top, .7), wide);
       gl_FragColor = vec4(vC * light * (1. - smoothstep(.75, 1., r / vF.w)), 1.); }`,
 };
 
@@ -306,7 +306,7 @@ export default {
         rank: c.rank,
         at: () => pl,
         r: c.half * (c.old ? 1.8 : 1.6) * PC,
-        view: c.half * (c.old ? 6.5 : 4.5) * PC,
+        view: c.half * (c.old ? 6.5 : 3.4) * PC,
         colour: c.old ? '#f0d9b0' : '#b9cdf6',
         text:
           c.text ||
@@ -409,7 +409,7 @@ export default {
           c.d = d;
           const px = (c.half / Math.max(d, 1e-9)) * f.px, // half of the light is within so many pixels
             size = px / dpr,
-            on = shown ? (c.old ? smooth(6, 16, size) : smooth(10, 24, size)) : 0;
+            on = shown ? (c.old ? smooth(4, 13, size) : smooth(10, 24, size)) : 0;
           if (on > 0) {
             c.used = f.now;
             if (!c.set && c !== job?.c && size > best) [want, best] = [c, size];

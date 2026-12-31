@@ -66,6 +66,8 @@ vec4 march(vec3 o, vec3 d, float jitter, float wide){
   if (t1 <= t0) return vec4(0., 0., 0., 1.);
   float side = length(d.xy); // a step straight down does not blur the map
   vec3 L = vec3(0.), T = vec3(1.);
+  // deep in the disc the sky has to be as dark as ours: the photograph, taken at the Sun, says how bright a sky at such a height is
+  vec3 deep = uInside > 0. ? textureLod(uDeep, vec2(asin(min(1., abs(d.z))) / 1.5707963, .5), 0.).rgb * uInside : vec3(0.);
   for (int i = 0; i < STEPS; i++) {
     vec3 p = o + d * t; float h = abs(p.z - bend(p, length(p.xy)));
     // short steps close to the eye, close to the dark middle of the disc and in the bulge, long ones elsewhere
@@ -74,7 +76,9 @@ vec4 march(vec3 o, vec3 d, float jitter, float wide){
     ds = min(max(ds, (t1 - t) / float(STEPS - i) * .8), t1 - t + 1e-4);
     float at = t + ds * jitter; p = o + d * at;
     vec3 e; float k; medium(p, max(at * wide * .5, ds * .3 * side), e, k);
-    if (uTrue > 0.) e *= exp(uTrue * correction(p));
+    // the stars close to the eye are drawn one by one: they must not also glow as fog
+    e *= (.06 + .94 * smoothstep(.15, 1.5, at)) * uCore;
+    e *= exp(uTrue > 0. ? mix(deep, correction(p), uTrue) : deep);
     vec3 x = max(REDDEN * (k * ds), 1e-3), through = exp(-x);
     L += T * e * ds * (1. - through) / x;
     T *= through; t += ds;
@@ -134,6 +138,9 @@ export default {
         uStride: { value: high ? 0.62 : 0.95 },
         uTrue: { value: 0 },
         uFix: { value: null },
+        uDeep: { value: null },
+        uInside: { value: 0 },
+        uCore: { value: 1 },
         uEye: { value: new THREE.Vector3() },
         uWide: { value: 0.001 },
       },
@@ -162,7 +169,7 @@ export default {
 
     /* ---- the volume, drawn small and laid over the picture ---- */
     const buffer = (w, h) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }),
-      common = `precision highp sampler3D; uniform float uTrue, uStride; uniform sampler2D uFix; ${SPHERE}
+      common = `precision highp sampler3D; uniform float uTrue, uStride, uInside, uCore; uniform sampler2D uFix, uDeep; ${SPHERE}
         vec3 correction(vec3 p){ return textureLod(uFix, sphere(normalize(p + ${vec(MID)} + 1e-5)), 0.).rgb; }
         ${MEDIUM} ${MARCH.replaceAll('STEPS', steps)}`,
       mist = fog(U, {
@@ -241,6 +248,21 @@ export default {
         }),
         fix,
       );
+      // the same as an average over all longitudes, for every height above the disc
+      const deep = buffer(24, 1);
+      once(
+        new THREE.ShaderMaterial({
+          uniforms: { a: { value: own.texture }, b: { value: band }, uLight },
+          vertexShader: FLAT,
+          fragmentShader: `uniform sampler2D a, b; uniform float uLight; varying vec2 u;
+            void main(){ vec3 A = vec3(1e-3), B = vec3(1e-3); float h = u.x * .5;
+              for (int i = 0; i < 48; i++) for (int k = 0; k < 2; k++) { vec2 q = vec2((float(i) + .5) / 48., k == 0 ? .5 + h : .5 - h); vec3 c = textureLod(b, q, 4.).rgb; A += c * c * ${BAND} * uLight; B += texture2D(a, q).rgb; }
+              gl_FragColor = vec4(clamp(log(A / B), -4., .5), 1.); }`,
+          ...flat,
+        }),
+        deep,
+      );
+      shared.uDeep.value = deep.texture;
       U.renderer.setRenderTarget(null);
       own.dispose();
       shared.uFix.value = fix.texture;
@@ -408,6 +430,7 @@ export default {
 
     const away = [0, 0, 0];
     return {
+      fog: mist, // for measuring
       mid: group,
       ready: () => ready,
       /** The generated stars closest to the camera, for the stars part: it gives them their bodies. */
@@ -437,6 +460,11 @@ export default {
         over.material.uniforms.w.value = w;
         if (!finer && sun > 300) U.finer = fine().catch(e => console.error('universe milky way', e));
         shared.uTrue.value = 1 - ramp(Math.log(200), Math.log(2500), Math.log(sun));
+        const up = Math.abs(p[2] / 1000 - MID[2]),
+          out = Math.hypot(p[0] / 1000 - MID[0], p[1] / 1000);
+        shared.uInside.value = (1 - ramp(0.5, 3, up)) * (1 - ramp(13, 19, out));
+        // and the closer to the crowded middle one is, the more of its light comes from single stars
+        shared.uCore.value = 0.32 + 0.68 * ramp(0.4, 4.5, Math.hypot(out, up));
         const e = shared.uEye.value,
           gone = [p[0] / 1000 - MID[0] - e.x, p[1] / 1000 - MID[1] - e.y, p[2] / 1000 - MID[2] - e.z];
         e.set(p[0] / 1000 - MID[0], p[1] / 1000 - MID[1], p[2] / 1000 - MID[2]);

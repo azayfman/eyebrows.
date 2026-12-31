@@ -175,12 +175,16 @@ async function time() {
   for (let i = 0; i < 4; i++) await p.click('.dates >> text="Show more"');
   const all = await p.locator('.dates .item').allInnerTexts();
   check('the list goes on for more than a year', all.length > 100 && /2028/.test(all.at(-1)), [all.length, all.at(-1)]);
+  const rows = p.locator('.dates tr.pick'),
+    top = async () => (await rows.count()) && (await rows.first().locator('td').first().innerText()),
+    before = await top();
   await p.locator('.dates .item', { hasText: 'March equinox' }).first().click();
   check('an equinox shows the Sun, not the Earth', (await text(p, '.chosen h3')) === 'Sun', await text(p, '.chosen h3'));
 
   // asteroids that pass
-  const rows = p.locator('.dates tr.pick');
-  const name = await rows.first().locator('td').first().innerText();
+  // the list follows the jump to March a moment later
+  check('the asteroids that pass follow the time', await within(p, async () => ![0, before].includes(await top())), before);
+  const name = await top();
   await rows.filter({ hasText: name }).first().click(); // the list may have grown at the top since
   await p
     .waitForFunction(n => document.querySelector('.chosen h3')?.textContent === n, name, { timeout: 15000, polling: 200 })
@@ -231,7 +235,11 @@ async function things() {
   await goTo(p, '2032-06-01T00:00');
   check(
     'and after its known path it is at its planet, marked as an estimate',
-    /shown at Jupiter/.test(await text(p, '.chosen')) && (await fact(p, 'How exact')) === 'An estimate',
+    await within(
+      p,
+      async () => /shown at Jupiter/.test(await text(p, '.chosen')) && (await fact(p, 'How exact')) === 'An estimate',
+    ),
+    await text(p, '.chosen'),
   );
   await p.click('.skytools >> text="Now"');
 

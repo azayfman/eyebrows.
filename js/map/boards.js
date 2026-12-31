@@ -26,7 +26,23 @@ import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
 import { countries, countryAt, byCode, STATES } from '../core/geo.js';
-import { LAYERS, MEASURES, ioda, outbreakNotices, openAppeals, aidPlans } from './layers.js';
+import {
+  FLED,
+  LAYERS,
+  LOSS,
+  MEASURES,
+  SIGNALS,
+  aidPlans,
+  ioda,
+  lossName,
+  lossOf,
+  lossStep,
+  lossTime,
+  newestFirst,
+  openAppeals,
+  outbreakNotices,
+  paidShare,
+} from './layers.js';
 import { maker, countNames } from './names.js';
 import { routePlanner } from './route.js';
 import { wall } from './wall.js';
@@ -263,86 +279,98 @@ async function outages(ctx, arg) {
     put('ioda.span', st.span);
     return out.fill(() => read(st.cc, st.span), 'Reading the measurements…');
   };
-  const read = async (cc, days) => {
-    const now = Math.floor(Date.now() / 6e5) * 600,
-      from = now - days * 86400,
-      back = Math.max(days, 90),
-      o = { timeout: 50000 };
-    const [sig, ev, sum] = await Promise.allSettled([
-      ioda(`signals/raw/country/${cc}?from=${from}&until=${now}&maxPoints=400`, o),
-      ioda(`outages/events?entityType=country&entityCode=${cc}&from=${now - back * 86400}&until=${now}&limit=60`, o),
-      ioda(`outages/summary?entityType=country&from=${from}&until=${now}`, o),
-    ]);
-    if (sig.reason && ev.reason && sum.reason) throw sig.reason;
-    const N = {
-      bgp: ['Routes announced (BGP)', 'var(--c1)'],
-      'ping-slash24': ['Networks answering (ping)', 'var(--c2)'],
-      'merit-nt': ['Background traffic (telescope)', 'var(--c3)'],
-    };
-    const series = (sig.value?.data.flat() || [])
-      .filter(s => N[s.datasource])
-      .map(s => {
-        const top = Math.max(...s.values.filter(v => v != null)) || 1;
-        return {
-          name: N[s.datasource][0],
-          color: N[s.datasource][1],
-          points: s.values.map((v, i) => [(s.from + i * s.step) * 1e3, v == null ? null : (v / top) * 100]),
-        };
-      });
-    return [
-      h('h3', 'Three independent signals, as a share of their highest value'),
-      part(sig, 'The signals', () =>
-        series.length
-          ? lineChart({ series, fmt: v => v.toFixed(0) + '%', height: 170, label: 'Internet signals' })
-          : h('p', { class: 'note' }, 'No signals are measured for this country.'),
-      ),
-      h(
-        'div',
-        { class: 'cols2' },
-        h(
-          'div',
-          h('h3', 'Past drops here, deepest first'),
-          part(ev, 'The list of past drops', v =>
-            v.data.length
-              ? table(
-                  [
-                    { t: 'Started', f: x => when(x.start * 1e3), sort: x => x.start },
-                    {
-                      t: 'Lasted',
-                      f: x => (x.duration < 5400 ? Math.round(x.duration / 60) + ' min' : (x.duration / 3600).toFixed(1) + ' h'),
-                      sort: x => x.duration,
-                    },
-                    { t: 'Seen in', f: x => N[x.datasource]?.[0] || x.datasource },
-                    { t: 'Score', n: 1, f: x => big(x.score), sort: x => x.score },
-                  ],
-                  v.data.sort((a, b) => b.score - a.score),
-                  { max: 25 },
-                )
-              : h('p', { class: 'note' }, `No drops recorded in the last ${back === 365 ? 'year' : back + ' days'}.`),
-          ),
+  const deep = x => Math.min(100, x.score / Math.max(1, x.duration / 60)),
+    read = async (cc, days) => {
+      const now = Math.floor(Date.now() / 6e5) * 600,
+        from = now - days * 86400,
+        back = Math.max(days, 90),
+        o = { timeout: 50000 };
+      const [sig, ev, sum] = await Promise.allSettled([
+        ioda(`signals/raw/country/${cc}?from=${from}&until=${now}&maxPoints=400`, o),
+        ioda(`outages/events?entityType=country&entityCode=${cc}&from=${now - back * 86400}&until=${now}&limit=60`, o),
+        ioda(`outages/summary?entityType=country&from=${from}&until=${now}`, o),
+      ]);
+      if (sig.reason && ev.reason && sum.reason) throw sig.reason;
+      const N = { bgp: 'var(--c1)', 'ping-slash24': 'var(--c2)', 'merit-nt': 'var(--c3)', gtr: '#e3c34d' };
+      const series = (sig.value?.data.flat() || [])
+        .filter(s => N[s.datasource])
+        .map(s => {
+          const top = Math.max(...s.values.filter(v => v != null)) || 1;
+          return {
+            name: SIGNALS[s.datasource],
+            color: N[s.datasource],
+            points: s.values.map((v, i) => [(s.from + i * s.step) * 1e3, v == null ? null : (v / top) * 100]),
+          };
+        });
+      return [
+        h('h3', 'Independent signals, as a share of their highest value'),
+        part(sig, 'The signals', () =>
+          series.length
+            ? lineChart({ series, fmt: v => v.toFixed(0) + '%', height: 170, label: 'Internet signals' })
+            : h('p', { class: 'note' }, 'No signals are measured for this country.'),
         ),
         h(
           'div',
-          h('h3', 'Biggest drops anywhere in this period'),
-          part(sum, 'The list of countries', v =>
-            bars(
-              v.data
-                .sort((a, b) => b.scores.overall - a.scores.overall)
-                .map(d => [d.entity.name, d.scores.overall, null, d.entity.code]),
-              {
-                fmt: big,
-                onpick: r => {
-                  st.cc = r[3];
-                  sel.value = r[3];
-                  go();
-                },
-              },
+          { class: 'cols2' },
+          h(
+            'div',
+            h('h3', 'Past drops here, largest first'),
+            part(ev, 'The list of past drops', v =>
+              v.data.length
+                ? table(
+                    [
+                      { t: 'Started', f: x => when(x.start * 1e3), sort: x => x.start },
+                      {
+                        t: 'Lasted',
+                        f: x =>
+                          x.duration < 5400 ? Math.round(x.duration / 60) + ' min' : (x.duration / 3600).toFixed(1) + ' h',
+                        sort: x => x.duration,
+                      },
+                      { t: 'Seen in', f: x => SIGNALS[x.datasource] || x.datasource },
+                      // the score is the share that was lost times the minutes
+                      { t: 'Fell by', n: 1, f: x => Math.round(deep(x)) + '%', sort: deep },
+                      { t: 'Size', f: x => lossName(x.score / 6000), sort: x => x.score },
+                    ],
+                    v.data.sort((a, b) => b.score - a.score),
+                    { max: 25 },
+                  )
+                : h('p', { class: 'note' }, `No drops recorded in the last ${back === 365 ? 'year' : back + ' days'}.`),
             ),
           ),
+          h(
+            'div',
+            h('h3', 'Biggest drops anywhere in this period'),
+            part(sum, 'The list of countries', v => {
+              const l = v.data
+                  .map(d => ({ name: d.entity.name, code: d.entity.code, ...lossOf(d.scores) }))
+                  .sort((a, b) => b.h - a.h),
+                weak = l.filter(x => x.weak && x.h >= 1).map(x => x.name);
+              return [
+                bars(
+                  l.filter(x => x.h > 0 && !x.weak).map(x => [x.name, x.h, null, x.code]),
+                  {
+                    fmt: v => `${lossName(v)}, ${lossTime(v)}`,
+                    len: v => (lossStep(v) + 1) / 4,
+                    onpick: r => {
+                      st.cc = r[3];
+                      sel.value = r[3];
+                      go();
+                    },
+                  },
+                ),
+                h('p', { class: 'fine' }, LOSS),
+                weak.length > 0 &&
+                  h(
+                    'p',
+                    { class: 'fine' },
+                    `Only in background traffic, which often falls without an outage: ${weak.join(', ')}.`,
+                  ),
+              ];
+            }),
+          ),
         ),
-      ),
-    ];
-  };
+      ];
+    };
   const sel = await countrySelect(st.cc, v => {
       st.cc = v;
       go();
@@ -383,11 +411,12 @@ async function outages(ctx, arg) {
 }
 async function censorship() {
   const s = await snap('ooni'),
+    cases = newestFirst(s.data),
     out = h('div'),
     q = input('Country, app or site', ''),
     go = () => {
       const t = fold(q.value),
-        r = s.data.filter(x => !t || fold([x.t, x.d, ...x.tags, ...x.cc.map(regionName)].join(' ')).includes(t));
+        r = cases.filter(x => !t || fold([x.t, x.d, ...x.tags, ...x.cc.map(regionName)].join(' ')).includes(t));
       set(
         out,
         table(
@@ -395,7 +424,11 @@ async function censorship() {
             { t: 'Started', f: x => day(x.s), sort: x => x.s },
             { t: 'Where', f: x => x.cc.map(regionName).join(', ') },
             { t: 'What happened', f: x => h('div', h('b', x.t), h('div', { class: 'fine' }, x.d)) },
-            { t: 'State', f: x => (x.e ? h('span', { class: 'tag' }, 'Ended') : h('span', { class: 'tag warn' }, 'Open')) },
+            {
+              t: 'Ended',
+              f: x => (x.e ? day(x.e) : h('span', { class: 'tag' }, 'No end given')),
+              sort: x => x.e || '',
+            },
             { t: '', f: x => link('Report', 'https://explorer.ooni.org/findings/' + (x.slug || x.id)) },
           ],
           r,
@@ -411,7 +444,13 @@ async function censorship() {
       'div',
       { class: 'row' },
       h('div', { style: { flex: '0 1 280px' } }, q),
-      h('span', { class: 'fine' }, `Incidents written up by OONI. Copy from ${ago(s.updated)}.`),
+      h('span', { class: 'fine' }, `Cases written up by OONI. Copy from ${ago(s.updated)}.`),
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      cases[0]?.s && `The newest case began on ${day(cases[0].s)}. `,
+      'OONI often writes a case up weeks after it began, so recent blocking may be missing. A case without an end may be over.',
     ),
     out,
   );
@@ -1410,7 +1449,18 @@ async function appeals() {
     table(
       [
         { t: 'Appeal', f: x => x.name, sort: x => x.name },
-        { t: 'Country', f: x => x.country?.name || 'Several', sort: x => x.country?.name || '' },
+        {
+          t: 'Country',
+          f: x => {
+            const l = x.at.map(c => c.n);
+            return h(
+              'div',
+              l.length > 4 ? `${l.length} countries` : l.join(', ') || 'Not given',
+              x.filed && h('div', { class: 'fine' }, `Filed under ${x.filed}`),
+            );
+          },
+          sort: x => x.at[0]?.n || '',
+        },
         {
           t: 'Asked for (CHF)',
           n: 1,
@@ -1438,8 +1488,19 @@ async function refugees() {
     'div',
     { class: 'cols2' },
     h(
+      'p',
+      { class: 'note', style: { gridColumn: '1 / -1' } },
+      `${FLED} `,
+      h(
+        'span',
+        { class: 'fine' },
+        link('UNHCR', 'https://www.unhcr.org/refugee-statistics/'),
+        `, figures of ${(o.value || a.value).years}.`,
+      ),
+    ),
+    h(
       'div',
-      h('h3', 'Where refugees come from'),
+      h('h3', 'Where they come from'),
       part(o, 'This list', v => bars(l(v), { fmt: big })),
     ),
     h(
@@ -1447,29 +1508,36 @@ async function refugees() {
       h('h3', 'Where they live now'),
       part(a, 'This list', v => bars(l(v), { fmt: big, color: 'var(--c3)' })),
     ),
-    h(
-      'p',
-      { class: 'fine' },
-      `UNHCR, figures of ${(o.value || a.value).years}. Does not include people displaced inside their own country.`,
-    ),
   );
 }
 async function plans() {
-  const { plans: l, years } = await aidPlans(),
+  const { plans: l, years, part } = await aidPlans(),
+    sum = k => l.reduce((n, p) => n + (p[k] || 0), 0),
     name = p => p.planVersion?.shortName || p.planVersion?.name || 'Aid plan',
-    places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))];
+    places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))],
+    some = v => (v ? usd(v) : '');
   return h(
     'div',
     { class: 'col' },
-    h('h3', `What the UN asks for, by plan (${years})`),
+    h('h3', `What the UN asks for and what has come in, by plan (${years})`),
+    part && h('p', { class: 'err' }, part + '.'),
+    !part &&
+      tiles([
+        [num(l.length), 'plans'],
+        [usd(sum('revisedRequirements')), 'asked for'],
+        [usd(sum('got')), 'received'],
+      ]),
     table(
       [
         { t: 'Plan', f: p => link(name(p), 'https://fts.unocha.org/plans/' + p.id), sort: name },
         { t: 'Where', f: p => (places(p).length > 3 ? `${places(p).length} countries` : places(p).join(', ')) },
         { t: 'Year', f: p => p.years?.map(q => q.year).join(', ') || p.y },
-        { t: 'Asked for', n: 1, f: p => usd(p.revisedRequirements), sort: p => p.revisedRequirements },
-        { t: 'At first', n: 1, f: p => usd(p.origRequirements), sort: p => p.origRequirements },
-      ],
+        { t: 'Asked for', n: 1, f: p => some(p.revisedRequirements), sort: p => p.revisedRequirements },
+        !part && { t: 'Received', n: 1, f: p => usd(p.got), sort: p => p.got },
+        !part && { t: 'Share', n: 1, f: paidShare, sort: p => (p.revisedRequirements ? p.got / p.revisedRequirements : -1) },
+        // many plans have no first figure on record, which is not the same as nothing
+        { t: 'At first', n: 1, f: p => some(p.origRequirements), sort: p => p.origRequirements },
+      ].filter(Boolean),
       l.sort((a, b) => b.revisedRequirements - a.revisedRequirements),
     ),
     h('p', { class: 'fine' }, link('OCHA Financial Tracking Service', 'https://fts.unocha.org/')),

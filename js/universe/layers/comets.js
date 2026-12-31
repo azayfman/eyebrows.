@@ -123,7 +123,6 @@ export default {
       // the famous ones go by the name that people use
       called = (id, [first = id] = []) => (/^67P/.test(id) ? id : /Comet/.test(first) || first === id ? first : 'Comet ' + first),
       byId = new Map(),
-      words = [],
       all = rows.map(row => {
         const id = row[0],
           // "73P/Schwassmann-Wachmann 3-AF" is only a piece of the famous one
@@ -254,7 +253,6 @@ export default {
           (it.form.startsWith('shape:') ? 'The shape is measured.' : 'Shape and surface are generated.') +
           ' Cloud and tails are generated from its brightness and distance from the Sun.';
         byId.set(id, it);
-        words.push(fold([id, ...it.also].join(' | ')));
         return it;
       }),
       own = all.filter(it => it.rank >= 30),
@@ -269,19 +267,7 @@ export default {
         const f = fold(id);
         return f.length > 1 ? order.find(o => fold(o.name) === f || o.also.some(a => fold(a) === f)) || null : null;
       },
-      search(q, n) {
-        q = fold(q);
-        const w = q.split(' '),
-          hits = [];
-        all.forEach((it, i) => {
-          if (w.every(x => words[i].includes(x)))
-            hits.push([it, it.rank + (words[i].split(' | ').some(t => t.startsWith(q)) ? 30 : 0)]);
-        });
-        return hits
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, n)
-          .map(h => h[0]);
-      },
+      named: { n: all.length, of: i => [all[i].name, ...all[i].also], rank: i => all[i].rank, item: i => all[i] },
       list: (kind, from, n) => order.filter(it => it.kind === kind).slice(from, from + n),
     });
 

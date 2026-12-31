@@ -389,6 +389,42 @@ async function byCountry(rows, code, describe, meta) {
 const own = [...location.origin].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 export const ioda = (path, o) =>
   get(`https://api.ioda.inetintel.cc.gatech.edu/v2/${path}&for=${own}`, { src: 'IODA (Georgia Tech)', ttl: 6e5, ...o });
+/** What IODA listens to, by its own short names. */
+export const SIGNALS = {
+  bgp: 'Routes announced (BGP)',
+  'ping-slash24': 'Networks answering (ping)',
+  'merit-nt': 'Background traffic (telescope)',
+  gtr: 'Google traffic',
+  'gtr-norm': 'Google traffic',
+  'gtr-sarima': 'Google traffic',
+};
+/**
+ * How much of a country's internet was lost, in hours with everything down. IODA's score of one signal is the share that was lost, in
+ * per cent, times the minutes it lasted. Its overall score multiplies those of all signals, so it runs from ten to hundreds of
+ * millions and cannot be compared between countries; the signal that shows most can. IODA sets the overall score to 0 where it does
+ * not trust what it sees, and so does this. weak: only the background traffic fell, which happens by itself all the time.
+ */
+export function lossOf(scores) {
+  const l = Object.entries(scores).filter(([k]) => k !== 'overall'),
+    weak = l.every(([k]) => k.startsWith('merit'));
+  return {
+    h: scores.overall ? Math.max(...l.map(x => x[1]), l.length ? 0 : scores.overall) / 6000 : 0,
+    weak: !!l.length && weak,
+  };
+}
+const SIZES = [
+  [24, 'Very large'],
+  [6, 'Large'],
+  [1, 'Medium'],
+  [0, 'Small'],
+];
+/** 0 for a small loss to 3 for a very large one. */
+export const lossStep = h => 3 - SIZES.findIndex(s => h >= s[0]);
+export const lossName = h => SIZES[3 - lossStep(h)][1];
+export const lossTime = h => (h < 0.1 ? 'minutes' : h < 1 ? `${Math.round(h * 60)} min` : `${num(Math.round(h))} h`);
+export const LOSS =
+  'Size is how much was lost and for how long, by the signal that shows most. Very large: as much as a day or more with everything down. Small: less than an hour. A drop in one signal only can be a fault in the measuring.';
+const WEAK = 'Only the background traffic fell, which happens often without an outage, so this is drawn small.';
 /** By GDELT's group. Its own words sound like facts ("Armed fighting"), but a machine reading of a news story can only be a possibility. */
 const REPORT = {
   14: 'Protest',
@@ -397,6 +433,8 @@ const REPORT = {
   19: 'Possible fighting',
   20: 'Possible mass killing',
 };
+/** OONI's cases, the one that began last first. */
+export const newestFirst = l => [...l].sort((a, b) => String(b.s || '').localeCompare(String(a.s || '')));
 const lines = (rows, f) => rows.slice(0, 12).map(f).join('\n') + more(rows.length, 12);
 
 /* ---- satellites ---- */
@@ -842,15 +880,39 @@ export async function outbreakNotices() {
     places: countriesIn(x.Title, names),
   }));
 }
-/** Red Cross appeals that have not ended yet. Amounts are in Swiss francs. */
-export const openAppeals = () =>
-  get(`https://goadmin.ifrc.org/api/v2/appeal/?limit=500&end_date__gt=${new Date().toISOString().slice(0, 10)}`, {
-    src: 'IFRC GO',
-    ttl: 36e5,
-  }).then(j => j.results);
-/** UN aid plans of this year. In the first weeks of a year few are out yet, so last year's are added and named as such. */
+/**
+ * Red Cross appeals that have not ended yet. Amounts are in Swiss francs. A regional appeal is filed under the country whose office
+ * runs it: the one for Ukraine under Hungary. So `at` holds the countries it is for: those of the emergency it belongs to, or those
+ * its name tells. `filed` is the name of the country it is filed under, when that is another one.
+ */
+export async function openAppeals() {
+  const go = 'https://goadmin.ifrc.org/api/v2/',
+    o = { src: 'IFRC GO', ttl: 36e5 },
+    [list, names] = await Promise.all([
+      get(`${go}appeal/?limit=500&end_date__gt=${new Date().toISOString().slice(0, 10)}`, o).then(j => j.results),
+      byCode(),
+    ]),
+    code = c => names.get(c?.iso) || names.get(c?.iso3);
+  return Promise.all(
+    list.map(async x => {
+      const home = code(x.country),
+        named = countriesIn(x.name, names);
+      let at = named.length ? named : home ? [home] : [];
+      // only the few large appeals whose name does not settle it are worth a question of their own
+      if (x.event && x.atype === 1 && !named.includes(home)) {
+        const e = await get(`${go}event/mini/?limit=1&id=${x.event}`, o).catch(() => null),
+          l = [...new Set((e?.results?.[0]?.countries_for_preview || []).map(code).filter(Boolean))];
+        if (l.length) at = l;
+      }
+      return { ...x, at, filed: home && !at.includes(home) ? home.n : '' };
+    }),
+  );
+}
+/** UN aid plans of this year, each with the money that has come in (`got`). In the first weeks of a year few are out yet, so last
+ * year's are added and named as such. */
 export async function aidPlans() {
   const y = new Date().getFullYear(),
+    funds = Promise.allSettled([y, y - 1].map(received)),
     ask = n =>
       get('https://api.hpc.tools/v2/public/plan/year/' + n, { src: 'UN OCHA (HPC)', ttl: 36e5 }).then(j =>
         j.data.map(p => ({ ...p, y: n })),
@@ -865,8 +927,29 @@ export async function aidPlans() {
       years = `${y - 1} and ${y}`;
     }
   }
-  return { plans, years };
+  const f = await funds,
+    part = f.some(p => p.reason) ? 'What has come in did not load' : '';
+  return {
+    plans: plans.map(p => ({ ...p, got: part ? null : f.reduce((n, m) => n + (m.value.get(p.id) || 0), 0) })),
+    years,
+    part,
+  };
 }
+/** Money received by each plan in one year, in US dollars, by the number of the plan. A plan over two years has some in both. */
+const received = y =>
+  get(`https://api.hpc.tools/v1/public/fts/flow?year=${y}&groupby=plan`, {
+    src: 'UN OCHA (HPC)',
+    ttl: 36e5,
+    timeout: 40000,
+  }).then(
+    j =>
+      new Map(
+        (j.data.report3.fundingTotals.objects[0]?.singleFundingObjects || []).filter(x => x.id).map(x => [x.id, x.totalFunding]),
+      ),
+  );
+/** How far a plan is paid for, such as "47%". Blank when either figure is missing. */
+export const paidShare = p =>
+  p.got != null && p.revisedRequirements > 0 ? Math.round((p.got / p.revisedRequirements) * 100) + '%' : '';
 
 /* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
 export const roadCam = (by, r) => ({
@@ -1137,13 +1220,13 @@ export const GROUPS = [
       id: 'outages',
       name: 'Internet outages',
       color: '#ff5d8f',
-      note: 'Countries with drops in the last 24 hours, by score',
+      note: 'Countries with drops in the last 24 hours. The larger the circle, the more was lost',
       every: 6e5,
       load: async () => {
         const now = Math.floor(Date.now() / 1e3 / 600) * 600,
           j = await ioda(`outages/summary?entityType=country&from=${now - 86400}&until=${now}`, { timeout: 45000 }),
           m = await byCode();
-        const rows = j.data.map(d => ({ d, c: m.get(d.entity.code) })).filter(x => x.c);
+        const rows = j.data.map(d => ({ d, c: m.get(d.entity.code), ...lossOf(d.scores) })).filter(x => x.c && x.h > 0);
         return {
           ...points(
             rows,
@@ -1152,27 +1235,32 @@ export const GROUPS = [
             x => ({
               id: x.d.entity.code,
               title: x.d.entity.name,
-              sub: 'Possible internet outage',
+              sub: x.weak ? 'Drop in background traffic only' : `Possible internet outage, ${lossName(x.h).toLowerCase()}`,
               kind: 'Outage',
               facts: [
-                ['Score', big(x.d.scores.overall)],
+                ['Size', lossName(x.h)],
+                ['As if all was down for', lossTime(x.h)],
                 ['Drops', x.d.event_cnt],
                 [
-                  'Seen by',
-                  Object.keys(x.d.scores)
-                    .filter(k => k !== 'overall')
-                    .map(k => k.split('.')[0])
-                    .join(', '),
+                  'Seen in',
+                  [
+                    ...new Set(
+                      Object.keys(x.d.scores)
+                        .filter(k => k !== 'overall')
+                        .map(k => k.split('.')[0])
+                        .map(k => SIGNALS[k] || k),
+                    ),
+                  ].join(', '),
                 ],
               ],
-              text: 'A higher score means a deeper or longer drop. Small dips are common and need not be an outage.',
+              text: x.weak ? WEAK : LOSS,
               board: ['outages', x.d.entity.code],
               links: [['Open in IODA', 'https://ioda.inetintel.cc.gatech.edu/country/' + x.d.entity.code]],
             }),
             live('IODA', 'https://ioda.inetintel.cc.gatech.edu/'),
           ),
-          size: rows.map(x => Math.min(1, Math.log10(1 + x.d.scores.overall) / 7)),
-          left: j.data.length - rows.length,
+          size: rows.map(x => (x.weak ? 0.12 : [0.12, 0.3, 0.6, 1][lossStep(x.h)])),
+          left: j.data.filter(d => !m.has(d.entity.code)).length,
         };
       },
     },
@@ -1184,13 +1272,13 @@ export const GROUPS = [
       load: async () => {
         const s = await snap('ooni');
         return byCountry(
-          s.data,
+          newestFirst(s.data),
           r => r.cc,
           (c, r) => ({
             title: c.n,
             sub: plural(r.length, 'blocking report'),
             kind: 'Censorship',
-            text: lines(r, x => '• ' + x.t),
+            text: lines(r, x => `• ${x.t} (from ${day(x.s) || 'an unknown day'}${x.e ? ` to ${day(x.e)}` : ', no end given'})`),
             links: r.slice(0, 12).map(x => [x.t, 'https://explorer.ooni.org/findings/' + (x.slug || x.id)]),
           }),
           fromSnap(s),
@@ -2302,7 +2390,7 @@ export const GROUPS = [
       load: async () =>
         byCountry(
           await openAppeals(),
-          r => r.country?.iso || r.country?.iso3,
+          r => r.at.map(c => c.a2),
           (c, r) => ({
             title: c.n,
             sub: plural(r.length, 'open appeal'),
@@ -2313,7 +2401,9 @@ export const GROUPS = [
                 `• ${x.name}: ` +
                 (+x.amount_requested
                   ? `${big(+x.amount_funded)} of ${big(+x.amount_requested)} CHF received`
-                  : 'no amount given'),
+                  : 'no amount given') +
+                (x.at.length > 1 ? `, for ${x.at.length} countries` : '') +
+                (x.filed ? `, filed under ${x.filed}` : ''),
             ),
             links: [['IFRC GO', 'https://go.ifrc.org/']],
           }),
@@ -2324,10 +2414,10 @@ export const GROUPS = [
       id: 'hpc',
       name: 'UN aid plans',
       color: '#958cde',
-      note: 'Money asked for. Plans for several countries stand in each of them',
+      note: 'Money asked for and received. Plans for several countries stand in each of them',
       every: 36e5,
       load: async () => {
-        const { plans, years } = await aidPlans(),
+        const { plans, years, part } = await aidPlans(),
           places = p => [...new Set((p.locations || []).map(l => l.iso3).filter(Boolean))],
           name = p => p.planVersion?.name || 'Aid plan';
         return {
@@ -2342,16 +2432,18 @@ export const GROUPS = [
                 .slice(0, 12)
                 .map(p => [
                   name(p),
-                  `${usd(p.revisedRequirements)} asked for` +
+                  (p.revisedRequirements ? `${usd(p.revisedRequirements)} asked for` : 'No sum given yet') +
+                    (p.got != null ? `, ${usd(p.got)} received${paidShare(p) && ` (${paidShare(p)})`}` : '') +
                     (places(p).length > 1 ? `, shared by ${places(p).length} countries` : '') +
                     ` (${p.years?.map(q => q.year).join(', ') || p.y})`,
                 ]),
               text: more(r.length, 12).trim(),
-              links: r.slice(0, 12).map(p => ['Funding so far: ' + name(p), 'https://fts.unocha.org/plans/' + p.id]),
+              links: r.slice(0, 12).map(p => ['Who pays for it: ' + name(p), 'https://fts.unocha.org/plans/' + p.id]),
             }),
             live('UN OCHA', 'https://fts.unocha.org/'),
           )),
           note: 'Plans of ' + years,
+          part,
         };
       },
     },
@@ -2384,7 +2476,8 @@ export const GROUPS = [
 export const LAYERS = Object.fromEntries(GROUPS.flatMap(g => g.layers.map(l => [l.id, Object.assign(l, { group: g.id })])));
 
 /* ---- country colours ---- */
-/* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from. */
+/* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from.
+ * note: what a reader should know about it, shown under the colours. */
 /** Three letters for a country. Kosovo has none that everybody uses, so its two letters stand in. */
 export const code3 = c => (c.a3 === '-99' ? c.a2 : c.a3);
 const span = l => {
@@ -2412,6 +2505,9 @@ const WB = (id, name, fmt) => ({
     return Object.assign(new Map(rows.map(x => [code3(m.get(x.country.id)), x.value])), { years: span(rows.map(x => x.date)) });
   },
 });
+/** Who is in UNHCR's figures here, and who is not. */
+export const FLED =
+  'Refugees, and others abroad who need protection. Without people still waiting for an answer on asylum, people displaced inside their own country, and Palestinians cared for by UNRWA.';
 export const MEASURES = [
   WB('NY.GDP.PCAP.CD', 'Income per person', usd),
   WB('SP.POP.TOTL', 'Population', big),
@@ -2449,18 +2545,20 @@ export const MEASURES = [
   },
   {
     id: 'refo',
-    name: 'Refugees who left',
+    name: 'Refugees and others who fled',
     source: 'UNHCR',
     url: 'https://www.unhcr.org/refugee-statistics/',
     fmt: big,
+    note: FLED,
     load: () => unhcr('coo'),
   },
   {
     id: 'refa',
-    name: 'Refugees taken in',
+    name: 'Refugees and others taken in',
     source: 'UNHCR',
     url: 'https://www.unhcr.org/refugee-statistics/',
     fmt: big,
+    note: FLED,
     load: () => unhcr('coa'),
   },
   {
@@ -2468,13 +2566,19 @@ export const MEASURES = [
     name: 'Internet drops, last 7 days',
     source: 'IODA',
     url: 'https://ioda.inetintel.cc.gatech.edu/',
-    fmt: v => 'Score ' + big(v),
+    fmt: lossTime,
+    note: 'As if everything had been down for that long, by the signal that shows most. Drops seen only in background traffic are left out.',
     load: async () => {
       const now = Math.floor(Date.now() / 36e5) * 3600,
         j = await ioda(`outages/summary?entityType=country&from=${now - 7 * 86400}&until=${now}`, { ttl: 18e5, timeout: 60000 }),
         m = await byCode();
       return Object.assign(
-        new Map(j.data.filter(d => m.has(d.entity.code)).map(d => [code3(m.get(d.entity.code)), d.scores.overall])),
+        new Map(
+          j.data
+            .map(d => ({ c: m.get(d.entity.code), ...lossOf(d.scores) }))
+            .filter(x => x.c && x.h > 0 && !x.weak)
+            .map(x => [code3(x.c), x.h]),
+        ),
         { years: 'the last 7 days' },
       );
     },
@@ -2510,15 +2614,20 @@ export const MEASURES = [
     },
   },
 ];
+/**
+ * People who fled their country, by origin (k: 'coo') or by where they are now ('coa'). UNHCR counts most Venezuelans and many Afghans
+ * not as refugees but as "other people in need of international protection" (oip): without them six million are missing.
+ */
 export async function unhcr(k) {
-  const y = new Date().getFullYear() - 1;
+  const y = new Date().getFullYear() - 1,
+    all = x => (+x.refugees || 0) + (+x.oip || 0);
   for (const yr of [y, y - 1]) {
     const j = await get(`https://api.unhcr.org/population/v1/population/?limit=400&year=${yr}&${k}_all=true`, {
       src: 'UNHCR',
       ttl: 864e5,
     });
     if (j.items?.length > 20)
-      return Object.assign(new Map(j.items.filter(x => +x.refugees > 0).map(x => [x[k + '_iso'], +x.refugees])), {
+      return Object.assign(new Map(j.items.filter(x => all(x) > 0).map(x => [x[k + '_iso'], all(x)])), {
         years: `${yr}`,
       });
   }

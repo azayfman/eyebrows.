@@ -257,3 +257,163 @@
 .skypics .btn[data-dull]:not([aria-pressed='true']) {
   opacity: 0.6;
 }
+
+/* searches that are running, over the graph and on the Case desk */
+.jobbar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  border-image: var(--fade);
+  background: linear-gradient(90deg, #a577ee00, #a577ee24 12%, #a577ee24 88%, #a577ee00);
+}
+.jobbar[hidden] {
+  display: none;
+}
+.jobbar .job {
+  font-size: 13.5px;
+}
+.jobbar .job + .job {
+  margin-top: 6px;
+}
+.jobbar .grow {
+  min-width: 0;
+}
+.jobbar .what {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jobbar .prog {
+  margin-top: 5px;
+}
+.casehead {
+  gap: 8px;
+  padding-right: 12px;
+}
+.casehead .tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+/* an item: the note under its name, links that wait for a decision, and others of its name */
+.itemnote {
+  margin: 6px 0;
+  min-height: 0;
+}
+.also {
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--warn);
+}
+.lline > .fine .tag {
+  margin-right: 4px;
+}
+.linkform .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* the graph over the whole screen */
+.laym {
+  display: none;
+}
+.desk.graph.full > .gwrap {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background-color: #120e1a;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.desk.graph.full > .gwrap > :is(.chips, .qa, .ask) {
+  display: none;
+}
+.desk.graph.full .gcan {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .gbar .seg {
+    display: none;
+  }
+  .laym {
+    display: inline-flex;
+  }
+  /* one row to be pushed sideways, so that the picture keeps its room */
+  .gbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 7px 8px;
+  }
+  .gbar > * {
+    flex: none;
+  }
+  .gbar > .grow {
+    display: none;
+  }
+  .gwrap .gcan {
+    height: 58vh;
+    height: 58dvh;
+  }
+}
+
+/* whether the case is saved, and its name; the name is what gives way when there is little room */
+.subbar .caseid {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 96px;
+  max-width: 300px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.caseid .mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.caseid .mark::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.caseid .mark.good {
+  color: var(--good);
+}
+.caseid .mark.bad {
+  color: var(--bad);
+}
+.caseid .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.caseid:hover .nm,
+.caseid:focus-visible .nm {
+  color: var(--text);
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .subbar .caseid {
+    max-width: 100%;
+    min-height: 30px;
+    padding: 0 14px;
+  }
+}

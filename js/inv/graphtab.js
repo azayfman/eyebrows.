@@ -21,10 +21,13 @@ import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, forKind } from './lookups.js';
 import { graphView, DASH, LEGEND } from './graph.js';
 import { lookup, running } from './jobs.js';
-import { doubles, pairKey, words as plainWords } from './kinds.js';
+import { doubles, words as plainWords } from './kinds.js';
 import { brief, briefCut, plain } from './questions.js';
 import { startSide } from './startside.js';
-import { itemSide, ask, askAll, askLink, askMerge } from './itemside.js';
+import { itemSide, ask, askAll, askLink, askMerge, keepApart } from './itemside.js';
+import { linkForm, dropLink } from './linkform.js';
+import { jobBar } from './jobbar.js';
+import { showBin, inBin } from './bin.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
 export const toMap = async n => {
   location.hash = '#/map/world';
@@ -89,7 +92,8 @@ function sharedWords() {
 }
 
 export function graphTab() {
-  const V = graphView({ menu: around, open: quick }),
+  let whole = false; // the graph fills the screen
+  const V = graphView({ menu: around, open: quick, line: linkForm }),
     ALL = LOOKUPS;
   /* ---- what can be done with items ---- */
   const act = {
@@ -135,18 +139,24 @@ export function graphTab() {
     },
     kind(n, k) {
       const l = G.clean(k, n.label) || n.label,
-        other = G.find(k, l, n.facts);
+        other = G.find(k, l, n.facts, n.lat != null && [n.lat, n.lon]);
       G.step(`the kind of “${n.label}”`);
-      n.kind = k;
-      n.label = l;
+      G.rename(n, l, k);
       G.changed();
       if (other && other !== n) askMerge([n, other]);
     },
     map: toMap,
-    unlink(e) {
-      G.step('removing a link');
-      M.c.edges = M.c.edges.filter(x => x.id !== e.id);
-      G.changed();
+    unlink: dropLink,
+    /** o is not n. What came along with o only, such as the board of that other company, goes too. */
+    refuse(n, o) {
+      const out = new Set([o.id]),
+        mine = q => q.note || q.pin || q.color || q.by === 'You' || G.sources(q).includes('You') || M.c.targets.includes(q.id);
+      for (const i of G.linked(o.id)) {
+        const q = node(i);
+        if (q !== n && !mine(q) && G.linked(i).size === 1) out.add(i);
+      }
+      G.remove([...out], { refuse: true });
+      G.pick([n.id]);
     },
   };
   function unhide() {
@@ -177,6 +187,7 @@ export function graphTab() {
         { t: 'Fit everything', run: V.fit },
         { t: 'Select all', run: () => G.pick(V.visible().map(q => q.id)) },
         { t: 'Show hidden items', run: unhide },
+        { t: 'Bin', s: inBin() ? String(inBin()) : 'Empty', run: showBin },
         { t: 'Save as picture', run: picture },
       ]);
     // the item that was pressed counts, not what happened to be selected before
@@ -185,7 +196,7 @@ export function graphTab() {
       many = s.length > 1,
       fit = forKind(n.kind).filter(l => s.some(q => l.kinds.includes(q.kind) && l.fits(q)));
     menu(x, y, [
-      { head: many ? `${s.length} items` : n.label },
+      { head: many ? `${s.length} items` : G.nameOf(n) },
       ...fit.slice(0, 7).map(l => ({
         t: l.name,
         s: s.some(q => running(q, l.id))
@@ -234,9 +245,26 @@ export function graphTab() {
   /* ---- toolbar ---- */
   const layB = LAYOUTS.map(([id, n]) => btn(n, () => lay(id), 'sm')),
     listV = h('div', { class: 'wrap listv', hidden: true }),
+    // on a phone the arrangements are one button with a menu, so that the picture gets their room
+    layM = btn(
+      '',
+      () => {
+        const r = layM.getBoundingClientRect();
+        menu(
+          r.left,
+          r.bottom + 4,
+          LAYOUTS.map(([id, t]) => ({ t, s: V.mode() === id ? 'Now' : '', run: () => lay(id) })),
+        );
+      },
+      'sm laym',
+      { 'aria-haspopup': 'menu' },
+    ),
+    full = btn('Full screen', () => fill(!whole), 'sm fullb', { 'aria-pressed': 'false' }),
     markLayout = () => {
       const m = V.mode();
       layB.forEach((b, i) => b.setAttribute('aria-pressed', LAYOUTS[i][0] === m));
+      layM.textContent = `${LAYOUTS.find(x => x[0] === m)?.[1] || 'Arrange'} ▾`;
+      layM.setAttribute('aria-label', `Arrange: ${LAYOUTS.find(x => x[0] === m)?.[1]}`);
       listV.hidden = m !== 'list';
       V.el.hidden = m === 'list';
     };
@@ -247,6 +275,21 @@ export function graphTab() {
     if (id === 'list') list();
     else V.wake();
   }
+  /** The graph over the whole screen, and back. */
+  function fill(on) {
+    whole = on;
+    el.classList.toggle('full', on);
+    document.documentElement.classList.toggle('graphfull', on);
+    full.setAttribute('aria-pressed', on);
+    full.textContent = on ? 'Leave full screen' : 'Full screen';
+    drawSel();
+    // the picture gets its new size first
+    requestAnimationFrame(() => requestAnimationFrame(V.fit));
+  }
+  addEventListener('hashchange', () => whole && !/^#\/investigate\/graph/.test(location.hash) && fill(false));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !e.defaultPrevented && whole && !document.querySelector('dialog[open], .menu')) fill(false);
+  });
   const un = btn('Undo', () => G.back(), 'sm'),
     re = btn('Redo', () => G.forth(), 'sm'),
     sv = btn('Select several', () => several(!V.several()), 'sm', { title: 'Each press on an item adds it or takes it away' }),
@@ -278,7 +321,9 @@ export function graphTab() {
     'div',
     { class: 'gbar', role: 'toolbar', 'aria-label': 'Graph' },
     h('div', { class: 'seg', role: 'group', 'aria-label': 'Arrange' }, layB),
+    layM,
     btn('Fit', V.fit, 'sm', { title: 'Show everything' }),
+    full,
     un,
     re,
     sv,
@@ -308,9 +353,24 @@ export function graphTab() {
   const selB = h('div', { class: 'selbar', role: 'group', 'aria-label': 'Selection', hidden: true }),
     drawSel = () => {
       const s = chosen(),
-        on = V.several() || s.length > 1;
+        on = V.several() || s.length > 1 || (whole && s.length > 0);
       selB.hidden = !on;
       if (!on) return;
+      // in full screen the panels are out of sight, so what was pressed is named here
+      if (whole && s.length === 1 && !V.several())
+        return set(
+          selB,
+          h('b', { class: 'grow', 'aria-live': 'polite' }, G.nameOf(s[0])),
+          btn(
+            'Details',
+            () => {
+              fill(false);
+              right.reveal();
+            },
+            'sm hot',
+          ),
+          btn('Close', () => G.pick([]), 'sm'),
+        );
       const had = selB.contains(document.activeElement) && document.activeElement.textContent;
       set(
         selB,
@@ -321,7 +381,16 @@ export function graphTab() {
         btn('Merge', () => askMerge(chosen()), 'sm', { disabled: s.length < 2 }),
         btn('Hide', () => act.hide(chosen()), 'sm', { disabled: !s.length }),
         btn('Delete', () => G.remove([...M.sel]), 'sm bad', { disabled: !s.length }),
-        compact() && btn('Details', () => right.reveal(), 'sm', { disabled: !s.length }),
+        (compact() || whole) &&
+          btn(
+            'Details',
+            () => {
+              if (whole) fill(false);
+              right.reveal();
+            },
+            'sm',
+            { disabled: !s.length },
+          ),
         V.several() && btn('Done', () => several(false), 'sm hot'),
       );
       if (had) [...selB.querySelectorAll('button')].find(b => b.textContent === had)?.focus();
@@ -347,7 +416,7 @@ export function graphTab() {
       const i = h('input', {
         type: 'checkbox',
         checked: M.sel.has(n.id),
-        'aria-label': `Select ${n.label}`,
+        'aria-label': `Select ${G.nameOf(n)}`,
         onclick: e => e.stopPropagation(),
         onchange: () => {
           const s = new Set(M.sel);
@@ -376,7 +445,7 @@ export function graphTab() {
         ? table(
             [
               { t: '', f: tick },
-              { t: 'Item', f: n => n.label, sort: n => n.label },
+              { t: 'Item', f: n => G.nameOf(n), sort: n => n.label },
               { t: 'Kind', f: n => kindName(n.kind), sort: n => kindName(n.kind) },
               { t: 'Links', n: 1, f: n => G.linked(n.id).size, sort: n => G.linked(n.id).size },
               { t: 'Surest link', f: n => sureOf(n), sort: n => best(n) },
@@ -440,6 +509,7 @@ export function graphTab() {
         ),
       hid > 0 && btn(`Show ${hid} hidden`, unhide, 'sm'),
       dupB,
+      inBin() > 0 && btn(`Bin (${num(inBin())})`, showBin, 'sm', { title: 'What was deleted or refused, to put it back' }),
       h('span', { class: 'grow' }),
       h(
         'span',
@@ -469,10 +539,10 @@ export function graphTab() {
         pairs.slice(0, 60).map(([a, b, why]) =>
           h(
             'li',
-            h('b', a.label),
+            h('b', G.nameOf(a)),
             h('span', { class: 'fine' }, ` ${kindName(a.kind)}  `),
             'and ',
-            h('b', b.label),
+            h('b', G.nameOf(b)),
             h('span', { class: 'fine' }, ` ${kindName(b.kind)}. ${why}.`),
             h(
               'div',
@@ -481,9 +551,7 @@ export function graphTab() {
               btn(
                 'Not the same',
                 () => {
-                  G.step(`keeping “${a.label}” and “${b.label}” apart`);
-                  M.c.apart.push(pairKey(a.id, b.id));
-                  G.changed();
+                  keepApart(a, b);
                   draw();
                 },
                 'sm ghost',
@@ -574,7 +642,17 @@ export function graphTab() {
     const a = plain(q);
     if (a?.show?.length) G.pick(a.show);
     if (a && (a.sure || !hasClaude())) {
-      set(b, h('p', { class: 'answer' }, a.t), h('p', { class: 'fine' }, 'Counted on the graph, without Claude.'));
+      set(
+        b,
+        h('p', { class: 'answer' }, a.t),
+        h(
+          'p',
+          { class: 'fine' },
+          a.sure === false
+            ? 'Counted on the graph, without Claude. This is not a full answer: a Claude key in Settings lets free questions be answered.'
+            : 'Counted on the graph, without Claude.',
+        ),
+      );
       return G.answer(q, a.t, 'Highbrow');
     }
     if (!hasClaude())
@@ -690,6 +768,8 @@ export function graphTab() {
     drawUndo();
   });
   bus.addEventListener('case', drawUndo);
+  bus.addEventListener('undo', drawUndo);
+  bus.addEventListener('arranged', markLayout);
   // a step-by-step search arranges what it finds as it comes in
   bus.addEventListener('arrange', () => {
     V.layout(M.c.layout, { quiet: true });
@@ -716,7 +796,7 @@ export function graphTab() {
     'div',
     { class: 'desk graph' },
     left,
-    h('div', { class: 'gwrap' }, bar, selB, V.el, listV, chipB, qa, askBar),
+    h('div', { class: 'gwrap' }, bar, jobBar(), selB, V.el, listV, chipB, qa, askBar),
     right,
   );
   near();

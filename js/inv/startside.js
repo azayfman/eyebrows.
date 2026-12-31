@@ -6,6 +6,8 @@ import { RECIPES } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
 import { learnPlaces, valid, SAMPLE } from './kinds.js';
 import { saveMenu, openFile } from './files.js';
+import { copyBox } from './copies.js';
+import { showBin } from './bin.js';
 // The left side of the graph: adding things, step-by-step lookups, and the saved investigations.
 const MOST = 5000; // items added in one go
 /** "3 websites, 2 addresses" for a list of kinds. */
@@ -119,7 +121,7 @@ function stepPanel() {
               const t = i.value.trim();
               if (!t) return i.focus();
               if (jobs.some(j => j.c === M.c && j.name.startsWith(r.name))) {
-                no.textContent = 'This is still running for another name. Wait for it, or stop it under “Results log”.';
+                no.textContent = 'This is still running for another name. Wait for it, or stop it in the bar over the graph.';
                 return;
               }
               i.value = '';
@@ -127,7 +129,7 @@ function stepPanel() {
               // on a phone the graph is further up the page, where nobody would see it grow
               if (compact() && jobs.some(j => j.c === M.c)) {
                 i.blur();
-                document.querySelector('.desk.graph canvas')?.scrollIntoView({ block: 'center' });
+                document.querySelector('.desk.graph .gwrap')?.scrollIntoView({ block: 'start' });
               }
               const x = await going;
               if (x?.error) {
@@ -152,7 +154,7 @@ async function askDelete(c, done) {
       'Delete this investigation?',
       h(
         'p',
-        `“${c.name || c.id}” with ${plural(c.nodes.length, 'item')}${n ? ` and ${plural(n, 'evidence file')}` : ''} will be removed from this browser. This cannot be undone. Save a copy first if you may need it again.`,
+        `“${c.name || c.id}” with ${plural(c.nodes.length, 'item')}${n ? ` and ${plural(n, 'evidence file')}` : ''} will be taken off the list. You can put it back from the bin for 30 days. After that it is gone for good.`,
       ),
       h(
         'div',
@@ -162,6 +164,13 @@ async function askDelete(c, done) {
           async () => {
             try {
               await G.dropCase(c.id);
+              toast(`Deleted “${c.name || c.id}”.`, undefined, {
+                t: 'Undo',
+                run: async () => {
+                  await G.undropCase(c.id);
+                  await G.open(c.id);
+                },
+              });
             } catch (e) {
               toast(`It could not be deleted. ${e.message}`, 'bad');
             }
@@ -266,9 +275,12 @@ function casePanel(V) {
           'sm',
           { 'aria-haspopup': 'menu' },
         ),
+        btn('Bin', showBin, 'sm', { title: 'Deleted items and investigations, for 30 days' }),
       ),
       find,
       box,
+      h('h3', 'All investigations in one file'),
+      copyBox({ small: true }),
     ),
     { id: 'gcases' },
   );

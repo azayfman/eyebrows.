@@ -125,7 +125,8 @@ export function settings() {
       ' could read keys kept without a lock. On GitHub Pages that means every site of the same account.',
     ),
     relayMsg = h('p', { class: 'note', role: 'status' }),
-    roomMsg = h('p', { class: 'note' }, '…');
+    roomMsg = h('p', { class: 'note' }, '…'),
+    copies = h('div');
   how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
   const showHow = () => {
     passF.hidden = locked || how.value !== 'pass';
@@ -273,6 +274,12 @@ export function settings() {
     ),
     h('h3', 'Space on this device'),
     roomMsg,
+    copies,
+  );
+  // saving and opening all cases at once; that part is only fetched when Settings is open
+  import('./inv/copies.js').then(
+    m => set(copies, h('h3', 'Copies of your cases'), m.copyBox()),
+    () => {},
   );
   const showRoom = async () => {
     const r = await room();

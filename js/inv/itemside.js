@@ -4,6 +4,8 @@ import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, outs } from './lookups.js';
 import { jobs, lookup, plan, running, MOST } from './jobs.js';
 import { sureTag } from './case.js';
+import { linkForm } from './linkform.js';
+import { pairKey } from './kinds.js';
 // The right side of the graph: what is known about the selection, what can be looked up, and what the lookups found.
 const COLORS = [
   ['', 'Colour of its kind'],
@@ -42,7 +44,7 @@ export function askMerge(s, done) {
           h('input', { type: 'radio', name: 'keep', checked: n === keep, onchange: () => (keep = n) }),
           h(
             'span',
-            n.label,
+            G.nameOf(n),
             ' ',
             h('span', { class: 'fine' }, `${kindName(n.kind)}, ${plural(G.linked(n.id).size, 'linked item')}`),
           ),
@@ -64,6 +66,13 @@ export function askMerge(s, done) {
       btn('Cancel', () => d.close()),
     ),
   );
+}
+/** These two are not one and the same: they are not offered again, and the dotted link between them goes. */
+export function keepApart(a, b) {
+  G.step(`keeping “${G.nameOf(a)}” and “${G.nameOf(b)}” apart`);
+  M.c.apart = [...new Set([...M.c.apart, pairKey(a.id, b.id)])];
+  M.c.edges = M.c.edges.filter(e => e.label !== G.SAME || pairKey(e.a, e.b) !== pairKey(a.id, b.id));
+  G.changed();
 }
 export function askLink(s) {
   const i = h('input', { value: 'linked to' }),
@@ -174,7 +183,7 @@ export function itemSide(V, act) {
           h(
             'button',
             { class: 'look', onclick: () => jump(n) },
-            h('span', { class: 't' }, n.label),
+            h('span', { class: 't' }, G.nameOf(n)),
             h('small', G.linked(n.id).size),
           ),
         ),
@@ -275,7 +284,7 @@ export function itemSide(V, act) {
             e.preventDefault();
             const t = G.clean(n.kind, i.value),
               m = node(n.id),
-              other = t && G.find(n.kind, t, n.facts);
+              other = t && G.find(n.kind, t, n.facts, n.lat != null && [n.lat, n.lon]);
             if (!t || !m) return;
             if (other && other !== m) {
               document.activeElement.blur();
@@ -283,7 +292,7 @@ export function itemSide(V, act) {
               return askMerge([m, other]);
             }
             G.step(`the new name of “${m.label}”`);
-            m.label = t;
+            G.rename(m, t);
             document.activeElement.blur();
             G.changed();
           },
@@ -300,10 +309,25 @@ export function itemSide(V, act) {
       ? h('span', { class: 'fine' }, ' ', w.map(x => (x === 'You' ? 'you' : x)).join(', '))
       : null;
   };
+  const LINKS = 8; // how many are listed at first
+  /** Two people of one name, of whom nothing more is known to agree. */
+  const twins = (n, o) =>
+    h(
+      'div',
+      { class: 'row', style: { padding: '0 6px 6px' } },
+      btn('The same person', () => askMerge([n, o]), 'sm', { 'data-k': 'same' + o.id }),
+      btn('Two different people', () => keepApart(n, o), 'sm ghost', { 'data-k': 'two' + o.id }),
+    );
   function linkLine(n, e) {
     const o = node(e.a === n.id ? e.b : e.a),
-      more = Object.entries(e.facts || {}),
-      candidate = e.label === 'may be';
+      candidate = e.label === 'may be',
+      same = e.label === G.SAME,
+      name = G.nameOf(o),
+      more = [
+        ...Object.entries(e.facts || {}).map(([k, v]) => `${k}: ${v}`),
+        e.gone && `No longer listed since ${when(e.gone)}`,
+        e.note && `Note: ${e.note}`,
+      ].filter(Boolean);
     return h(
       'div',
       { class: 'lline' },
@@ -313,20 +337,26 @@ export function itemSide(V, act) {
         h(
           'button',
           { class: 'look', 'data-k': 'l' + e.id, title: `Source: ${G.sources(e).join(', ')}`, onclick: () => jump(o) },
-          h('span', { class: 't' }, e.a === n.id ? `${e.label} ${o.label}` : `${o.label} ${e.label} this`),
+          h(
+            'span',
+            { class: 't' },
+            same ? `${name} has the same name` : e.a === n.id ? `${e.label} ${name}` : `${name} ${e.label} this`,
+          ),
         ),
-        !candidate && sureTag(e),
+        !same &&
+          btn('Change', () => linkForm(e), 'sm ghost', {
+            'data-k': 'e' + e.id,
+            'aria-label': `Change the link: ${e.label} ${name}`,
+            title: 'Its words, how sure it is, dates and a note',
+          }),
         btn('×', () => act.unlink(e), 'sm ghost', {
-          'aria-label': `Remove the link: ${e.label} ${o.label}`,
+          'aria-label': `Remove the link: ${e.label} ${name}`,
           title: 'Remove link',
         }),
       ),
-      (more.length > 0 || e.gone) &&
-        h(
-          'p',
-          { class: 'fine' },
-          [...more.map(([k, v]) => `${k}: ${v}`), e.gone && `No longer listed since ${when(e.gone)}`].filter(Boolean).join('. '),
-        ),
+      (!candidate || more.length > 0) &&
+        h('p', { class: 'fine' }, !candidate && sureTag(e), more.length > 0 && (candidate ? '' : ' ') + more.join('. ')),
+      same && twins(n, o),
       candidate &&
         e.a === n.id &&
         h(
@@ -340,15 +370,37 @@ export function itemSide(V, act) {
             },
             'sm',
           ),
-          btn('Not this one', () => G.remove([o.id]), 'sm ghost'),
+          btn('Not this one', () => act.refuse(n, o), 'sm ghost', { title: 'Lookups leave it out from now on' }),
         ),
     );
   }
+  /** Other items of this name that are not linked to it as such. */
+  function others(n) {
+    const l = G.namesakes(n).filter(o => !M.c.edges.some(e => e.label === G.SAME && pairKey(e.a, e.b) === pairKey(n.id, o.id)));
+    return (
+      l.length > 0 &&
+      h(
+        'div',
+        { class: 'also' },
+        h('p', { class: 'fine' }, `${plural(l.length, 'other item has', 'other items have')} this name:`),
+        l.slice(0, 5).map(o =>
+          h(
+            'div',
+            { class: 'row nowrap' },
+            h('button', { class: 'look', onclick: () => jump(o) }, h('span', { class: 't' }, G.nameOf(o))),
+            btn('Join…', () => askMerge([n, o]), 'sm ghost', { 'aria-label': `Join with ${G.nameOf(o)}` }),
+          ),
+        ),
+      )
+    );
+  }
+  /** Links that wait for a decision come first. */
+  const waits = e => (e.label === 'may be' || e.label === G.SAME) + 0;
   function one(n) {
-    const E = M.c.edges
-        .filter(e => e.a === n.id || e.b === n.id)
-        .sort((a, b) => (b.label === 'may be') - (a.label === 'may be') || b.c - a.c),
+    const E = M.c.edges.filter(e => e.a === n.id || e.b === n.id).sort((a, b) => waits(b) - waits(a) || b.c - a.c),
       note = h('textarea', {
+        class: 'itemnote',
+        rows: n.note ? Math.min(8, 1 + Math.ceil(n.note.length / 42)) : 2,
         placeholder: 'Your note',
         'aria-label': 'Your note',
         value: n.note || '',
@@ -377,6 +429,8 @@ export function itemSide(V, act) {
     set(
       selB,
       head,
+      note,
+      others(n),
       h(
         'div',
         { class: 'row' },
@@ -425,41 +479,42 @@ export function itemSide(V, act) {
         n.kind === 'url' && web(n.label) && n.label !== n.url && link('Open page', n.label),
         n.lat != null && btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' }),
       ),
-      E.length > 0 &&
-        h(
-          'details',
-          { class: 'grp', open: E.length < 13 || E[0].label === 'may be', style: { marginTop: '10px' } },
-          h('summary', plural(E.length, 'link')),
-          (() => {
-            const box = h('div'),
-              more = k => {
-                E.slice(box.childElementCount, k).forEach(e => box.append(linkLine(n, e)));
-                b.hidden = box.childElementCount >= E.length;
-                b.textContent = `Show ${Math.min(80, E.length - box.childElementCount)} more`;
+      E.length > 0 && [
+        h('h3', plural(E.length, 'link')),
+        (() => {
+          const box = h('div'),
+            more = k => {
+              E.slice(box.childElementCount, k).forEach(e => box.append(linkLine(n, e)));
+              const left = E.length - box.childElementCount;
+              b.hidden = !left;
+              b.textContent =
+                left > 200 ? 'Show 200 more' : box.childElementCount > LINKS ? `Show ${left} more` : `Show all ${E.length}`;
+            },
+            b = btn(
+              '',
+              () => {
+                const k = box.childElementCount;
+                all = n.id;
+                more(k + 200);
+                box.children[k]?.querySelector('button')?.focus({ preventScroll: true });
               },
-              b = btn('', () => more(box.childElementCount + 80), 'sm');
-            more(80);
-            return [box, b];
-          })(),
-        ),
-      h('h3', 'Colour and note'),
+              'sm',
+            );
+          // a list that was opened stays open while results come in
+          more(all === n.id ? 200 : E.length <= LINKS + 2 ? E.length : LINKS);
+          return [box, b];
+        })(),
+      ],
+      h('h3', 'Colour'),
       colours([n]),
-      h('div', { style: { height: '6px' } }),
-      note,
     );
   }
+  let all = null; // the item whose links are all listed
   function several(s) {
     set(
       selB,
       h('h3', { class: 'seltitle' }, `${s.length} items`),
-      h(
-        'p',
-        { class: 'note' },
-        s
-          .slice(0, 12)
-          .map(q => q.label)
-          .join(', ') + (s.length > 12 ? ` and ${s.length - 12} more` : ''),
-      ),
+      h('p', { class: 'note' }, s.slice(0, 12).map(G.nameOf).join(', ') + (s.length > 12 ? ` and ${s.length - 12} more` : '')),
       actions(s),
       colours(s),
     );
@@ -550,42 +605,9 @@ export function itemSide(V, act) {
     again(lookB, () => lookups(s));
   }
   selB.addEventListener('focusout', () => setTimeout(() => stale && draw(), 0));
-  const jobB = h('div', { 'aria-live': 'polite' }),
-    logL = h('ul', { class: 'list log' }),
+  const logL = h('ul', { class: 'list log' }),
     foot = h('p', { class: 'fine' });
-  set(logB, jobB, logL, foot);
-  let jobRows = new Map();
-  /** One line for each running job. The lines stay the same elements, so the Stop button does not run away from a click. */
-  function drawJobs() {
-    const now = new Map();
-    for (const j of jobs) {
-      let r = jobRows.get(j.id);
-      if (!r) {
-        const t = h('span', { class: 'note grow' }),
-          bar = h('i'),
-          stop = btn('Stop', () => j.stop(), 'sm', { 'aria-label': `Stop ${j.name}` });
-        r = {
-          el: h(
-            'div',
-            { class: 'col', style: { marginBottom: '8px' } },
-            h('div', { class: 'row nowrap' }, h('span', { class: 'spin' }), t, stop),
-            h('div', { class: 'prog' }, bar),
-          ),
-          up() {
-            const where = j.c === M.c ? '' : ` (in “${j.c.name || j.c.id}”)`;
-            t.textContent = `${j.text}${where}`;
-            bar.style.width = Math.max(4, Math.min(100, ((j.done + j.part) / Math.max(1, j.total)) * 100)) + '%';
-            stop.disabled = j.signal.aborted;
-          },
-        };
-      }
-      r.up();
-      now.set(j.id, r);
-    }
-    for (const [id, r] of jobRows) if (!now.has(id)) r.el.remove();
-    for (const [id, r] of now) if (!jobRows.has(id)) jobB.append(r.el);
-    jobRows = now;
-  }
+  set(logB, logL, foot);
   const SHOW = 60;
   const drawLog = () => {
     const l = M.c.log.slice(-SHOW).reverse();
@@ -616,7 +638,6 @@ export function itemSide(V, act) {
   });
   let had = 0;
   bus.addEventListener('job', () => {
-    drawJobs();
     if (jobs.length !== had || jobs.some(j => j.now.size)) soon();
     had = jobs.length;
   });
@@ -624,11 +645,9 @@ export function itemSide(V, act) {
   bus.addEventListener('open', () => {
     draw();
     drawLog();
-    drawJobs();
   });
   draw();
   drawLog();
-  drawJobs();
   const selP = panel('Selected', selB, { id: 'gsel' });
   const el = h(
     'div',

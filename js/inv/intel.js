@@ -232,7 +232,7 @@ function results(title) {
     G.step();
     const n = G.add(root.kind, root.label, { facts: root.facts, lat: root.lat, lon: root.lon, by: title });
     for (const r of l) {
-      put2graph(n, { items: [r.i] }, { src: r.src });
+      put2graph(n, { items: [r.i] }, { src: r.src }, { asked: true });
       r.on = true;
     }
     G.changed();

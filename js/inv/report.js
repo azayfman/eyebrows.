@@ -9,14 +9,18 @@ const SHORT = { items: 30, facts: 8, links: 60, events: 40, log: 0, qa: 5 };
 const FULL = { items: Infinity, facts: Infinity, links: Infinity, events: Infinity, log: Infinity, qa: Infinity };
 const src = x => G.sources(x).join(', ');
 const page = u => safeUrl(u) && link('page', u);
-/** c: the case, files: its evidence, full: everything or the main points. */
-export function report(c, files, full) {
+/** c: the case, files: its evidence, full: everything or the main points, odd: with items and dates that only share a name. */
+export function report(c, files, full, odd = false) {
   const max = full ? FULL : SHORT,
     shown = c.nodes.filter(n => !n.hide),
     hid = c.nodes.length - shown.length,
     ids = new Set(shown.map(n => n.id)),
     edges = c.edges.filter(e => ids.has(e.a) && ids.has(e.b)),
-    top = G.byLinks(shown),
+    only = G.unsure(c), // what only shares a name
+    top = G.byLinks(shown).filter(n => odd || !only.has(n.id)),
+    left = odd ? 0 : shown.filter(n => only.has(n.id)).length,
+    mark = n => only.has(n.id) && h('span', { class: 'cut' }, ' (not confirmed, shares only a name)'),
+    called = i => node(i) && [G.nameOf(node(i)), mark(node(i))],
     out = [],
     sec = (t, ...body) => out.push(h('h2', t), ...body.flat().filter(Boolean)),
     // tells how much of a list is not there
@@ -86,7 +90,7 @@ export function report(c, files, full) {
         top.slice(0, max.items).map(n => {
           const f = Object.entries(n.facts);
           return [
-            [h('b', n.label), h('br'), kindName(n.kind), c.targets.includes(n.id) && ', watched'],
+            [h('b', G.nameOf(n)), mark(n), h('br'), kindName(n.kind), c.targets.includes(n.id) && ', watched'],
             [
               f
                 .slice(0, max.facts)
@@ -108,6 +112,12 @@ export function report(c, files, full) {
         }),
       ),
       rest(top.length, max.items, 'items, those with the most links,'),
+      left > 0 &&
+        h(
+          'p',
+          { class: 'cut' },
+          `${plural(left, 'item is', 'items are')} left out here, because ${left === 1 ? 'it only shares' : 'they only share'} a name with something in this case. They are under “Name matches only”. Tick “With name matches” above to list them here too.`,
+        ),
     );
 
   for (const g of groups)
@@ -118,7 +128,7 @@ export function report(c, files, full) {
         tbl(
           ['From', 'Link', 'To', 'Source'],
           g.l.slice(0, max.links).map(e => [
-            node(e.a)?.label,
+            called(e.a),
             [
               e.label,
               Object.keys(e.facts || {}).length > 0 &&
@@ -131,22 +141,35 @@ export function report(c, files, full) {
                 ),
               e.gone && h('div', { class: 'cut' }, `no longer listed since ${day(e.gone)}`),
               g.k === 0 && e.maybe && h('div', { class: 'cut' }, 'you marked this as not certain'),
+              e.checked && h('div', { class: 'cut' }, `checked by you on ${day(e.checked)}`),
+              e.note && h('div', h('i', 'Note: ' + e.note)),
             ],
-            node(e.b)?.label,
+            called(e.b),
             src(e),
           ]),
         ),
         rest(g.l.length, max.links, 'links'),
       );
 
-  const ev = events(c).filter(x => x.at != null && ids.has(x.n.id));
-  if (ev.length)
+  const dates = events(c).filter(x => x.at != null && ids.has(x.n.id)),
+    ev = dates.filter(x => odd || !x.unsure),
+    away = dates.length - ev.length;
+  if (dates.length)
     sec(
       'Timeline',
-      tbl(
-        ['Date', 'What'],
-        ev.slice(-max.events).map(x => [x.iso.replace('T', ' '), x.what]),
-      ),
+      ev.length > 0 &&
+        tbl(
+          ['Date', 'What'],
+          ev
+            .slice(-max.events)
+            .map(x => [x.iso.replace('T', ' '), [x.what, x.unsure && h('span', { class: 'cut' }, ' (not confirmed)')]]),
+        ),
+      away > 0 &&
+        h(
+          'p',
+          { class: 'cut' },
+          `${plural(away, 'date')} of items that only share a name ${away === 1 ? 'is' : 'are'} left out. Tick “With name matches” above to list ${away === 1 ? 'it' : 'them'} too.`,
+        ),
       ev.length > max.events &&
         h(
           'p',
@@ -162,7 +185,10 @@ export function report(c, files, full) {
       h('p', c.checked ? `Last checked ${when(c.checked)}.` : 'Not checked again yet.'),
       tbl(
         ['Item', 'What the last checks found'],
-        watched.map(n => [n.label, (n.changes || []).slice(0, full ? 20 : 3).map(x => h('div', `${day(x.t)}: ${x.what}`)) || '']),
+        watched.map(n => [
+          G.nameOf(n),
+          (n.changes || []).slice(0, full ? 20 : 3).map(x => h('div', `${day(x.t)}: ${x.what}`)) || '',
+        ]),
       ),
     );
 

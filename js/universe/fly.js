@@ -6,7 +6,7 @@ import { cross, dot, plus, route, smooth, unit } from './route.js';
 const NORTH = [0, 0, 1],
   RATE = 1, // how much of the free space ahead one flies through in a second, at the ordinary speed
   FAR = 3e23, // km a second; the oldest light is some seconds away at this speed
-  EDGE = 4.5e10, // parsecs from the Sun
+  EDGE = 1.5e11, // parsecs from the Sun; the oldest light is a ball of 1.4e10, and one can stand well outside of it
   SOFT = 1e10, // km; what is larger is no ball with a surface (a galaxy, a nebula, a cluster), so one may fly into it
   MOVE = { KeyW: [0, 0, -1], KeyS: [0, 0, 1], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] },
   LOOK = {
@@ -822,14 +822,20 @@ export function makeFly(U) {
     U.post.settle?.();
     last = cam.at;
   }
-  // time may run fast: what one jumped to must not be gone by the next picture
+  // a jump ends where a flight would, if the item says from where it looks best;
+  // and time may run fast: what one jumped to must not be gone by the next picture
   const jump = U.jump;
-  U.jump = (id, opts) => {
+  U.jump = (id, opts = {}) => {
     if (trip) finish(false);
-    const ok = jump(id, opts);
+    const item = typeof id === 'string' ? U.items.find(id) : id,
+      d = U.days(),
+      best = v => (typeof v === 'function' ? v(d) : v),
+      to = { ...opts, from: opts.from || best(item?.from), up: opts.up || best(item?.up) };
+    if (item?.still) to.far ||= item.view - 3 * AU;
+    const ok = jump(item, to);
     if (ok) {
       fresh(U.days());
-      up = opts?.up || NORTH;
+      up = to.up || NORTH;
     }
     return ok;
   };

@@ -55,10 +55,21 @@ export const TILES = {
   earth: [GIBS + 'BlueMarble_NextGeneration/default/2004-12-01/500m/', 4, 20, 10, 512, '.jpeg'],
   'earth-night': [GIBS + 'VIIRS_Black_Marble/default/2016-01-01/500m/', 4, 20, 10, 512, '.png'],
   mars: [TREK + 'Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m/1.0.0/default/default028mm/', 4, 32, 16, 256, '.jpg'],
-  mercury: [TREK + 'Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m/1.0.0/default/default028mm/', 4, 32, 16, 256, '.jpg'],
+  mercury: [
+    TREK + 'Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m/1.0.0/default/default028mm/',
+    4,
+    32,
+    16,
+    256,
+    '.jpg',
+  ],
   'mercury-colour': [
     TREK + 'Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m/1.0.0/default/default028mm/',
-    2, 8, 4, 256, '.jpg',
+    2,
+    8,
+    4,
+    256,
+    '.jpg',
   ],
   vesta: [TREK + 'Vesta/EQ/VestaHAMOLAMOBlend.eq/1.0.0/default/default028mm/', 3, 16, 8, 256, '.png'],
   enceladus: [TREK + 'Enceladus/EQ/Enceladus_Cassini_mosaic_global_110m/1.0.0/default/default028mm/', 3, 16, 8, 256, '.jpg'],
@@ -76,7 +87,10 @@ function fetchAll(list) {
   if (!list.length) return;
   list.forEach(([, f]) => mkdirSync(dirname(f), { recursive: true }));
   const cfg = list.map(([u, f]) => `url = "${u}"\noutput = "${f}.part"`).join('\n');
-  execFileSync('curl', ['-sS', '-L', '--fail', '--retry', '3', '-A', 'Mozilla/5.0', '-K', '-'], { input: cfg, stdio: ['pipe', 'inherit', 'inherit'] });
+  execFileSync('curl', ['-sS', '-L', '--fail', '--retry', '3', '-A', 'Mozilla/5.0', '-K', '-'], {
+    input: cfg,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
 }
 
 const [what, dir] = process.argv.slice(2);
@@ -93,7 +107,8 @@ if (what === 'get') {
   };
   for (const [f, u] of Object.entries(FILES)) (take([[u, join(dir, f)]]), console.log(f));
   for (const [id, [u, z, nx, ny, , end]] of Object.entries(TILES)) {
-    for (let y = 0; y < ny; y++) take(Array.from({ length: nx }, (_, x) => [`${u}${z}/${y}/${x}${end}`, join(dir, id, `${y}-${x}${end}`)]));
+    for (let y = 0; y < ny; y++)
+      take(Array.from({ length: nx }, (_, x) => [`${u}${z}/${y}/${x}${end}`, join(dir, id, `${y}-${x}${end}`)]));
     console.log(id);
   }
   writeFileSync(join(dir, 'tiles.json'), JSON.stringify(TILES));

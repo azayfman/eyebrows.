@@ -81,7 +81,7 @@ ${ECLIPSE}
   uniform sampler2D uSea0, uSea1, uCity0, uCity1, uCloud0, uCloud1; uniform float uSeaMix, uCityMix, uCloudMix, uCloudTurn, uCloudHigh;
 #endif
 #ifdef GAS
-  uniform vec4 uWind;  // how far the bands have moved: two turns of the same story, their weight, and how lively it is
+  uniform float uFine; uniform vec4 uWind;  // how far the bands have moved: two turns of the same story, their weight, and how lively it is
   uniform vec4 uSpot;  // a storm that turns: longitude and latitude (turns), half width and half height
 #endif
 vec4 onMap(sampler2D t, vec2 uv, vec2 gx, vec2 gy){ return textureGrad(t, uv, gx, gy); }
@@ -116,7 +116,7 @@ void main(){
       vec3 q = vec3(n.xy, n.z * 3.2) * 90.; vec4 w0 = lump(q * .35 + uTime * .002, 1023); q += w0.xyz * .5; q.z += w0.w;
       float s = 0., k = .5; vec3 warp = vec3(0.);
       for (int i = 0; i < 6; i++) { float cell = uR / 90. / exp2(float(i)); float on = smoothstep(1.5 * pixel, 4. * pixel, cell); if (on <= 0.) break; vec4 l = lump(q + warp, 1023); s += l.w * k * on; warp += l.xyz * .12; q = q * 2. + 3.7; k *= .62; }
-      float l = dot(c, LUMA); c *= 1. + s * need * .22; c = mix(c, c * mix(vec3(1.08, .98, .9), vec3(.95, 1., 1.06), smoothstep(-.6, .6, s)), need * .5 * (1. - l * .5));
+      float l = dot(c, LUMA); c *= 1. + s * need * uFine; c = mix(c, c * mix(vec3(1.08, .98, .9), vec3(.95, 1., 1.06), smoothstep(-.6, .6, s)), need * uFine * 2. * (1. - l * .5));
     }
   #else
     c = mix(onMap(uMap0, uv, gx, gy).rgb, onMap(uMap1, uv, gx, gy).rgb, uMapMix);
@@ -241,6 +241,7 @@ export function makeSurface(U, o) {
   }
   if (o.gas) {
     defines.GAS = 1;
+    uniforms.uFine = { value: o.gas.fine ?? 0.2 };
     uniforms.uWind = { value: new THREE.Vector4() };
     uniforms.uSpot = { value: new THREE.Vector4(...(o.gas.spot || [0, 0, 0, 0])) };
   }

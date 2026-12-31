@@ -20,7 +20,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r);
   overflow: hidden;
-  background: #05070d;
+  background: #060708;
 }
 .sky .viewtabs,
 .sky .skytools {
@@ -30,7 +30,7 @@
   align-items: center;
   gap: 6px;
   padding: 7px;
-  background: var(--panel);
+  background: var(--plate);
 }
 .sky .viewtabs {
   border-bottom: 1px solid var(--line);
@@ -59,7 +59,7 @@
 }
 /* the box around the canvas would cut off a ring drawn outside it */
 .sky canvas:focus-visible {
-  outline: 2px solid var(--hot);
+  outline: 2px solid var(--hot2);
   outline-offset: -3px;
 }
 .sky .skytools select,
@@ -100,7 +100,7 @@
 }
 .gall .item {
   padding: 0;
-  background: var(--panel);
+  background: var(--granite);
   border-radius: 5px;
   overflow: hidden;
 }
@@ -116,7 +116,7 @@
   width: 100%;
   overflow: hidden;
   border-radius: 4px;
-  background: #0d1220;
+  background: #101112;
   text-align: center;
 }
 .skypic img {

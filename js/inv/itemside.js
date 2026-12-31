@@ -12,7 +12,7 @@ const COLORS = [
   ['#57e0a5', 'Green'],
   ['#6fa8ff', 'Blue'],
   ['#d6a3ff', 'Purple'],
-  ['#e9e4d8', 'White'],
+  ['#eceae6', 'White'],
 ];
 const web = v => /^https?:\/\/[^\s/]+/i.test(v);
 /** Draws again and puts the keyboard back on the button it was on. */

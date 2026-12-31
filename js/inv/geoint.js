@@ -55,7 +55,7 @@ const FIND = [
 ];
 const SEARCHES = ['Photon (OpenStreetMap search)', 'Nominatim (OpenStreetMap search)'],
   MOST = 500, // results asked for at once
-  POINT = { 'circle-stroke-color': '#0b0f1a', 'circle-stroke-width': 2 };
+  POINT = { 'circle-stroke-color': '#0d0e0f', 'circle-stroke-width': 2 };
 const tap = () => (matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click');
 
 export function geoTab() {
@@ -155,7 +155,7 @@ export function geoTab() {
     if (pic && !(lon >= pic.box[0] && lat >= pic.box[1] && lon <= pic.box[2] && lat <= pic.box[3])) showPic(null);
     marker?.remove();
     if (map.blank) return side();
-    marker = new maplibregl.Marker({ color: '#ff8552', draggable: true }).setLngLat([lon, lat]).addTo(map);
+    marker = new maplibregl.Marker({ color: '#dfe4e8', draggable: true }).setLngLat([lon, lat]).addTo(map);
     marker.on('dragend', () => {
       const p = marker.getLngLat().wrap();
       drop(p.lat, p.lng);
@@ -595,7 +595,7 @@ export function geoTab() {
         up
           ? [
               shape('LineString', sunLine(lat, lon, s.az, k), { c: '#ffd873' }),
-              shape('LineString', sunLine(lat, lon, s.az + 180, k), { c: '#0b0f1a' }),
+              shape('LineString', sunLine(lat, lon, s.az + 180, k), { c: '#0d0e0f' }),
             ]
           : [],
         [{ id: 'sun', type: 'line', paint: { 'line-color': ['get', 'c'], 'line-width': 5 } }],

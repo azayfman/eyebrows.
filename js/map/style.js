@@ -54,9 +54,9 @@ export function baseStyle({ globe = true } = {}) {
     projection: { type: globe ? 'globe' : 'mercator' },
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sky: {
-      'sky-color': ['interpolate', ['linear'], ['zoom'], 6, '#0b1630', 11, '#4f86c6'],
-      'horizon-color': ['interpolate', ['linear'], ['zoom'], 6, '#39507f', 11, '#cfe0f0'],
-      'fog-color': ['interpolate', ['linear'], ['zoom'], 6, '#0b0f1a', 11, '#c4d6e8'],
+      'sky-color': ['interpolate', ['linear'], ['zoom'], 6, '#0b0f14', 11, '#4f86c6'],
+      'horizon-color': ['interpolate', ['linear'], ['zoom'], 6, '#4b565f', 11, '#cfe0f0'],
+      'fog-color': ['interpolate', ['linear'], ['zoom'], 6, '#0d0e0f', 11, '#c4d6e8'],
       'fog-ground-blend': 0.75,
       'horizon-fog-blend': 0.6,
       'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.9, 5, 0.7, 8, 0],
@@ -64,8 +64,8 @@ export function baseStyle({ globe = true } = {}) {
     light: { anchor: 'viewport', position: [1.15, 210, 30], color: '#fff6e6', intensity: 0.42 }, // the glow around the globe follows it too
     sources: { sat: SATELLITE, osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }, dem: DEM, relief: DEM },
     layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': '#182238' } },
-      { id: 'water', source: 'osm', 'source-layer': 'water', type: 'fill', paint: { 'fill-color': '#0c1424' } },
+      { id: 'bg', type: 'background', paint: { 'background-color': '#26292c' } },
+      { id: 'water', source: 'osm', 'source-layer': 'water', type: 'fill', paint: { 'fill-color': '#15181b' } },
       {
         id: 'sat',
         source: 'sat',
@@ -87,8 +87,8 @@ export function baseStyle({ globe = true } = {}) {
       },
       { id: 'slot-raster', type: 'background', layout: { visibility: 'none' } },
       { id: 'slot-area', type: 'background', layout: { visibility: 'none' } },
-      road('r3', ['minor', 'service', 'track'], 0.5, '#c9d2e6', 14),
-      road('r2', ['secondary', 'tertiary'], 0.8, '#dfe5f2', 11),
+      road('r3', ['minor', 'service', 'track'], 0.5, '#cfd4d8', 14),
+      road('r2', ['secondary', 'tertiary'], 0.8, '#e3e6e9', 11),
       road('r1', ['motorway', 'trunk', 'primary'], 1.3, '#f3dfb7', 7),
       {
         ...V,
@@ -123,7 +123,7 @@ export function baseStyle({ globe = true } = {}) {
           'text-font': ['Noto Sans Regular'],
           'text-size': 12,
         },
-        paint: { 'text-color': '#e9e4d8', 'text-halo-color': '#0b0f1a', 'text-halo-width': 1.4 },
+        paint: { 'text-color': '#eceae6', 'text-halo-color': '#0d0e0f', 'text-halo-width': 1.4 },
       },
       {
         id: 'b3d',
@@ -173,7 +173,7 @@ export function baseStyle({ globe = true } = {}) {
           'symbol-sort-key': ['get', 'rank'],
           'text-max-width': 8,
         },
-        paint: { 'text-color': '#f4efe3', 'text-halo-color': '#0b0f1acc', 'text-halo-width': 1.5 },
+        paint: { 'text-color': '#f4efe3', 'text-halo-color': '#0d0e0fcc', 'text-halo-width': 1.5 },
       },
       {
         id: 'n-country',
@@ -191,7 +191,7 @@ export function baseStyle({ globe = true } = {}) {
           'symbol-sort-key': ['get', 'rank'],
           'text-max-width': 7,
         },
-        paint: { 'text-color': '#fffaf0', 'text-halo-color': '#0b0f1acc', 'text-halo-width': 1.6 },
+        paint: { 'text-color': '#fffaf0', 'text-halo-color': '#0d0e0fcc', 'text-halo-width': 1.6 },
       },
     ],
   };

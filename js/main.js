@@ -12,20 +12,32 @@ const areas = [
   ['#/investigate', 'Investigate', 'investigate'],
   ['#/fusion', 'Fusion Center', 'fusion'],
 ];
+/** The eye of the name: marble under a brow of steel. */
 const mark = () =>
   h(
     'svg:svg',
     { viewBox: '0 0 32 32', 'aria-hidden': 'true' },
+    h(
+      'svg:linearGradient',
+      { id: 'steelbrow' },
+      [
+        [0, '#8d969c'],
+        [0.3, '#f4f6f7'],
+        [0.55, '#b4bcc2'],
+        [0.8, '#e9edef'],
+        [1, '#808a91'],
+      ].map(([offset, c]) => h('svg:stop', { offset, 'stop-color': c })),
+    ),
     h('svg:path', {
       class: 'brow',
       d: 'M4 13Q16 1 28 9',
       fill: 'none',
-      stroke: '#ff8552',
+      stroke: 'url(#steelbrow)',
       'stroke-width': 3.6,
       'stroke-linecap': 'round',
     }),
-    h('svg:circle', { cx: 16, cy: 21, r: 7, fill: '#e9e4d8' }),
-    h('svg:circle', { cx: 18, cy: 20, r: 2.6, fill: '#0b0f1a' }),
+    h('svg:circle', { cx: 16, cy: 21, r: 7, fill: '#efede9' }),
+    h('svg:circle', { cx: 18, cy: 20, r: 2.6, fill: '#0d0e0f' }),
   );
 const date = h('small');
 const tick = () => {

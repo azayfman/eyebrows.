@@ -22,7 +22,7 @@
   outline: none;
 }
 .gcan.keys canvas:focus {
-  outline: 2px solid var(--hot);
+  outline: 2px solid var(--hot2);
   outline-offset: -2px;
 }
 .gbar .seg {
@@ -37,7 +37,7 @@
   gap: 5px;
   padding: 6px 7px;
   border-bottom: 1px solid var(--line);
-  background: var(--panel2);
+  background: var(--plate);
 }
 .selbar b {
   min-width: 82px;
@@ -81,7 +81,7 @@
   overflow: auto;
   padding: 10px 14px;
   border-top: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--granite);
 }
 
 /* the side: an item, its links and its lookups */
@@ -161,7 +161,7 @@
   padding: 10px;
 }
 .report .cut {
-  color: #56524a;
+  color: #4c4f53;
   font-size: 13px;
 }
 .report td,
@@ -237,6 +237,7 @@
 }
 .casetab > .tabs {
   flex: none;
+  background: var(--plate);
 }
 @media (min-width: 2200px) {
   .desk.graph {

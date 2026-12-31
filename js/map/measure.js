@@ -93,7 +93,7 @@ export function measurer(map, { changed } = {}) {
     add('p', 'circle', {
       'circle-color': '#ffffff',
       'circle-radius': 4.5,
-      'circle-stroke-color': '#0b0f1a',
+      'circle-stroke-color': '#0d0e0f',
       'circle-stroke-width': 1.6,
     });
   }

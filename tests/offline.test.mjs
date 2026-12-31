@@ -20,6 +20,13 @@ check(
   own.every(f => listed.includes(f)),
   own.filter(f => !listed.includes(f)),
 );
+const sheets = await Promise.all((await walk('css')).map(f => fs.readFile(path.join(root, f), 'utf8'))),
+  drawn = [...sheets.join('').matchAll(/url\(\.\.\/(assets\/[^)]+)\)/g)].map(m => m[1]);
+check(
+  'every picture the stylesheets draw with is stored for offline use',
+  drawn.length > 0 && drawn.every(f => listed.includes(f)),
+  drawn.filter(f => !listed.includes(f)),
+);
 const gone = (
   await Promise.all(
     listed

@@ -135,7 +135,7 @@
   right: 400px; /* beside the map's own buttons, clear of the legend on the left */
   z-index: 6;
   max-width: 300px;
-  background: #121826f7;
+  background: var(--granite);
   border: 1px solid var(--line2);
   border-radius: var(--r);
   padding: 8px 12px;
@@ -176,7 +176,10 @@
     center no-repeat;
 }
 .maplibregl-ctrl-group .ctl-measure[aria-pressed='true'] {
-  background-color: #7a3a1c;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23141619' stroke-width='1.7'%3E%3Cpath d='M5 18 18 5l6 6-13 13zM8.500 14.500l2.500 2.500M12 11l3 3M15.500 7.500l2.500 2.500'/%3E%3C/svg%3E")
+      center no-repeat,
+    var(--bright);
 }
 .boardbtn {
   position: absolute;

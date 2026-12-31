@@ -3,7 +3,7 @@ import { shortName, seen, where, find, D } from './objects.js';
 import * as E from './ephem.js';
 
 const R = E.RAD,
-  HOT = '#ff8552',
+  HOT = '#a9cbe2',
   clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
   // the calendar that the positions were checked for
   FIRST = Date.UTC(1000, 0, 2),
@@ -69,7 +69,7 @@ export function view(S, { onpick, onend }) {
     g.fill();
   };
   /** Text beside a point. must: also where it covers another name. */
-  function label(t, x, y, c = '#c9cfde', { big, must, mid } = {}) {
+  function label(t, x, y, c = '#d0d4d7', { big, must, mid } = {}) {
     const w = t.length * (big ? 7.6 : 6.4),
       x0 = mid ? x - w / 2 : x,
       b = [x0, y - 11, x0 + w, y + 3];
@@ -89,7 +89,7 @@ export function view(S, { onpick, onend }) {
       gr = g.createRadialGradient(x + lx * r * 0.55, y + ly * r * 0.55, r * 0.05, x + lx * r * 0.3, y + ly * r * 0.3, r * 1.35);
     gr.addColorStop(0, '#fff');
     gr.addColorStop(0.25, c);
-    gr.addColorStop(1, sun ? '#0a0d18' : c);
+    gr.addColorStop(1, sun ? '#0b0c0d' : c);
     disc(x, y, r, gr);
   }
   /** Rings around what is selected and what the pointer is on, with their names. */
@@ -105,7 +105,7 @@ export function view(S, { onpick, onend }) {
       g.beginPath();
       g.arc(q[0], q[1], q[5] || q[2] + 2, 0, 7);
       g.stroke();
-      if (!q[4]) label(shortName(id), q[0] + q[2] + 5, q[1] + 4, c === HOT ? '#ffb08c' : '#fff', { must: true });
+      if (!q[4]) label(shortName(id), q[0] + q[2] + 5, q[1] + 4, c === HOT ? '#cfe6f6' : '#fff', { must: true });
     }
   }
 
@@ -290,7 +290,7 @@ export function view(S, { onpick, onend }) {
       if (ring) rings(x, y, r, true);
       hits.push([x, y, r + 5, p.id, S.show.names, ring && r * 2.5]);
       if (S.show.names)
-        label(p.n, x + r + 9, y + 4, S.sel === p.id ? '#ffb08c' : '#e9e4d8', { big: W > 520, must: W > 520 || S.sel === p.id });
+        label(p.n, x + r + 9, y + 4, S.sel === p.id ? '#cfe6f6' : '#eceae6', { big: W > 520, must: W > 520 || S.sel === p.id });
       if (S.show.moons) moons(p, v, d, x, y, r, sun);
     }
     for (const [i, c] of D.craft.entries()) {
@@ -321,7 +321,7 @@ export function view(S, { onpick, onend }) {
       g.restore();
       hits.push([x, y, 8, c.id, S.show.names && on]);
       // on a narrow screen the planets need the room for names
-      if (S.show.names && (on || W > 520 || S.zoom > 2)) label(c.n, x + 10, y - 5, on ? '#ffb08c' : '#8fe8c4', { must: on });
+      if (S.show.names && (on || W > 520 || S.zoom > 2)) label(c.n, x + 10, y - 5, on ? '#cfe6f6' : '#8fe8c4', { must: on });
     }
   }
   function moons(p, v, d, x, y, r, sun) {
@@ -342,11 +342,11 @@ export function view(S, { onpick, onend }) {
         Y = y - b * unit();
         if (Math.hypot(X - x, Y - y) < r) return;
       }
-      ball(X, Y, S.easy ? 2.4 + m[2] / 1500 : Math.max(1.4, (m[2] / E.AU) * unit()), '#cfd3dc', sun);
+      ball(X, Y, S.easy ? 2.4 + m[2] / 1500 : Math.max(1.4, (m[2] / E.AU) * unit()), '#d2d5d8', sun);
       const named = S.show.names && close;
       hits.push([X, Y, 7, m[0], named && S.sel === m[0]]);
       if (named)
-        label(m[0] === 'moon' ? 'Moon' : m[0], X + 9, Y + 4, S.sel === m[0] ? '#ffb08c' : '#a3abbf', { must: S.sel === m[0] });
+        label(m[0] === 'moon' ? 'Moon' : m[0], X + 9, Y + 4, S.sel === m[0] ? '#cfe6f6' : '#b9bdc1', { must: S.sel === m[0] });
     });
   }
 
@@ -408,19 +408,19 @@ export function view(S, { onpick, onend }) {
       for (let a = 0; a <= 80; a += 20)
         stroke(
           Array.from({ length: 73 }, (_, i) => onSky(vec(a, i * 5))),
-          '#6a7cab44',
+          '#868f9644',
         );
       for (let z = 0; z < 360; z += 30)
         stroke(
           Array.from({ length: 19 }, (_, i) => onSky(vec(i * 5, z))),
-          '#6a7cab44',
+          '#868f9644',
         );
     }
     if (S.sky.lines)
       for (const l of D.sky.paths || [])
         stroke(
           l.map(v => onSky(star(v))),
-          '#7f95cf66',
+          '#9fb0bd66',
           1.1,
         );
     const faint = 6.6 - Math.max(0, (S.fov - 60) / 90) - glow * 5,
@@ -442,7 +442,7 @@ export function view(S, { onpick, onend }) {
       if (!s[4]) continue;
       const named = S.sky.names && s[2] < (S.fov < 60 ? 4 : 1.7) && v[2] > -0.03;
       hits.push([q[0], q[1], 9, 'star:' + s[6], named]);
-      if (named) names.push([s[4], q[0] + 6, q[1] - 4, '#d5dbea', { must: S.sel === 'star:' + s[6] }]);
+      if (named) names.push([s[4], q[0] + 6, q[1] - 4, '#d9dde0', { must: S.sel === 'star:' + s[6] }]);
     }
     g.globalAlpha = 1;
     if (S.sky.names)
@@ -450,7 +450,7 @@ export function view(S, { onpick, onend }) {
         if (n[4] > (S.fov < 60 ? 3 : 2)) continue;
         const v = star(D.sky.nameDirs[i]),
           q = onSky(v);
-        if (inView(q) && v[2] > 0) names.push([(n[5] || n[1]).toUpperCase(), q[0], q[1], '#8296cc', { mid: true }]);
+        if (inView(q) && v[2] > 0) names.push([(n[5] || n[1]).toUpperCase(), q[0], q[1], '#a3b2bd', { mid: true }]);
       }
     const spot = (id, v, name) => {
       const q = onSky(v);
@@ -477,7 +477,7 @@ export function view(S, { onpick, onend }) {
           id === 'sun' ? Math.max(9, 0.2666 * R * eye.s) : id === 'venus' || id === 'jupiter' ? 5 : id === 'pluto' ? 2 : 3.6;
         ball(q[0], q[1], r, b.c);
         hits.push([q[0], q[1], r + 6, id, true]);
-        label(b.n, q[0] + r + 6, q[1] + 4, S.sel === id ? '#ffb08c' : b.c, { big: id !== 'pluto', must: id !== 'pluto' });
+        label(b.n, q[0] + r + 6, q[1] + 4, S.sel === id ? '#cfe6f6' : b.c, { big: id !== 'pluto', must: id !== 'pluto' });
       }
     }
     for (const n of names) label(...n);
@@ -498,7 +498,7 @@ export function view(S, { onpick, onend }) {
       ['NW', 315],
     ]) {
       const q = onSky(vec(-2, z));
-      if (inView(q)) label(t, q[0], q[1] + 14, '#ffb08c', { big: true, must: true, mid: true });
+      if (inView(q)) label(t, q[0], q[1] + 14, '#cfe6f6', { big: true, must: true, mid: true });
     }
   }
   /** The Moon with its lit part turned towards the Sun, along the shortest way across the sky. */
@@ -508,7 +508,7 @@ export function view(S, { onpick, onend }) {
       along = v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2],
       next = onSky(v.map((x, i) => x + (sun[i] - x * along) * 0.01)) || [q[0] + 1, q[1]],
       k = 1 - 2 * lit;
-    disc(q[0], q[1], r, '#2a2f3d');
+    disc(q[0], q[1], r, '#2b2d30');
     g.save();
     g.translate(q[0], q[1]);
     g.rotate(Math.atan2(next[1] - q[1], next[0] - q[0]));
@@ -519,13 +519,13 @@ export function view(S, { onpick, onend }) {
     g.fill();
     g.restore();
     hits.push([q[0], q[1], r + 4, 'moon', true]);
-    label('Moon', q[0] + r + 6, q[1] + 4, S.sel === 'moon' ? '#ffb08c' : '#fff', { big: true, must: true });
+    label('Moon', q[0] + r + 6, q[1] + 4, S.sel === 'moon' ? '#cfe6f6' : '#fff', { big: true, must: true });
   }
   /** The horizon is a circle in this picture. The ground lies outside it, or inside when looking down. */
   function ground() {
     const a = S.alt * R;
     g.fillStyle = '#070a10e6';
-    g.strokeStyle = '#ff855299';
+    g.strokeStyle = '#a9cbe299';
     g.lineWidth = 1.5;
     if (Math.abs(S.alt) < 3) {
       // almost a straight line: the circle would be too large to draw
@@ -587,7 +587,7 @@ export function view(S, { onpick, onend }) {
     boxes = [];
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalAlpha = 1;
-    g.fillStyle = '#05070d';
+    g.fillStyle = '#060708';
     g.fillRect(0, 0, W, H);
     S.mode === 'solar' ? drawSolar(d) : drawSky(d);
     marks();

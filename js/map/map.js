@@ -474,7 +474,7 @@ function build() {
           paint: {
             'fill-color': ['get', 'c'],
             'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.78, 9, 0.25],
-            'fill-outline-color': '#0b0f1a',
+            'fill-outline-color': '#0d0e0f',
           },
         },
         'slot-area',
@@ -574,7 +574,7 @@ function build() {
     D.single(
       'night-sky',
       [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [edge] }, properties: {} }],
-      { type: 'fill', paint: { 'fill-color': '#02040c', 'fill-opacity': 0.58 } },
+      { type: 'fill', paint: { 'fill-color': '#050607', 'fill-opacity': 0.58 } },
       'slot-line',
     );
   }
@@ -716,7 +716,7 @@ function build() {
                   looks();
                 },
               });
-              return h('label', { class: 'lay', style: { '--lc': '#e9e4d8' } }, i, h('span', { class: 'n' }, n));
+              return h('label', { class: 'lay', style: { '--lc': '#dfe4e8' } }, i, h('span', { class: 'n' }, n));
             }),
           ),
           h(
@@ -761,7 +761,7 @@ function build() {
   const pin = at =>
     D.single('pin', at ? [D.point(at, {})] : [], {
       type: 'circle',
-      paint: { 'circle-radius': 15, 'circle-color': '#0000', 'circle-stroke-color': '#ff8552', 'circle-stroke-width': 3 },
+      paint: { 'circle-radius': 15, 'circle-color': '#0000', 'circle-stroke-color': '#f4f7f9', 'circle-stroke-width': 3 },
     });
   function trail(t) {
     const seg = [[]];
@@ -773,7 +773,7 @@ function build() {
     D.single(
       'track',
       coordinates.length ? [{ type: 'Feature', geometry: { type: 'MultiLineString', coordinates }, properties: {} }] : [],
-      { type: 'line', paint: { 'line-color': '#d6e4ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
+      { type: 'line', paint: { 'line-color': '#e6ebef', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
   }
   let stopPicture, parts; // the pieces of the panel that change while an item stays selected

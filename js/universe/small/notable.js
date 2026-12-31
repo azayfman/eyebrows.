@@ -50,7 +50,12 @@ export const NOTABLE = {
   434: [28, 'Bright and rare. It belongs to a group at the inner edge of the belt.'],
   511: [34, 'One of the largest asteroids, about 270 km long.'],
   588: [44, 'The first body found to share Jupiter’s orbit, in 1906. It runs 60 degrees ahead of the planet.'],
-  617: [42, 'A pair of icy bodies on Jupiter’s orbit. ' + lucy('2033-03-03', 'fly past them', 'March 2033'), '', ['Menoetius']],
+  617: [
+    42,
+    'A pair of icy bodies on Jupiter’s orbit. ' + lucy('2033-02-27', 'fly past them', 'February 2033'),
+    '',
+    ['Menoetius'],
+  ],
   624: [46, 'The largest body on Jupiter’s orbit. It has two lobes and a small moon.', 'two'],
   704: [36, 'The fifth largest asteroid, dark and almost round.'],
   719: [32, 'Found in 1911, lost for 89 years, and found again in 2000.'],

@@ -62,6 +62,6 @@ export async function radio({ extra, towns }) {
   return {
     total: at.length,
     rows: [...grid].map(([k, n]) => [...k.split(',').map(Number), n]),
-    rough: rough.map(x => [x[0], x[1]]),
+    rough, // [latitude, longitude, how many stations]
   };
 }

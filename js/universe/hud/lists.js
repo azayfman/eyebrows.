@@ -1,0 +1,147 @@
+// Lists of everything there is, by kind, with what was saved and where one has been.
+import { btn, h, num, set, spinner } from '../../core/dom.js';
+import { say } from './words.js';
+
+const STEP = 60;
+export function lists(U, H, body, panel) {
+  const top = h('ul', { class: 'uplain' }),
+    title = panel.head;
+  let view = null, // null: the kinds. Otherwise the id of the open list
+    turn = 0,
+    watch;
+
+  const row = (item, { id = item?.id, name = item?.name, more } = {}) => {
+    const pl = item?.at(U.days());
+    return h(
+      'li',
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'urow',
+          'data-id': id,
+          onclick: () => {
+            const x = item || H.resolve(id);
+            if (!x)
+              return H.say(
+                H.loading() ? 'This one is still loading. Try again in a moment.' : 'This one is not in the universe here.',
+              );
+            H.away();
+            H.go(x);
+          },
+        },
+        h('i', { style: { '--c': item?.colour || '#b9a2e8' } }),
+        h('span', { class: 't' }, name, more && h('small', more)),
+        h('span', { class: 's' }, pl ? say(U.away(pl)) : item ? 'place not known now' : ''),
+      ),
+    );
+  };
+  const group = (id, name, n, text) =>
+    h(
+      'li',
+      h(
+        'button',
+        { type: 'button', class: 'urow', 'data-list': id, onclick: () => open(id, name) },
+        h('span', { class: 't' }, name, text && h('small', text)),
+        h('span', { class: 's' }, n == null ? '' : num(n)),
+      ),
+    );
+  function kinds() {
+    view = null;
+    turn++;
+    watch?.disconnect();
+    set(title, 'Places');
+    set(
+      top,
+      group('saved', 'Saved', H.saved().length, 'Shared with the other parts of Astro'),
+      group('visited', 'Where you have been', H.visited().length),
+    );
+    set(
+      body,
+      top,
+      h('h4', 'By kind'),
+      h(
+        'ul',
+        { class: 'uplain' },
+        U.items
+          .kinds()
+          .filter(k => k.n)
+          .map(k => group(k.id, k.name, k.n)),
+      ),
+      H.loading() && spinner('More is on its way…'),
+    );
+    body.scrollTop = 0;
+  }
+  async function open(id, name) {
+    view = id;
+    const mine = ++turn;
+    watch?.disconnect();
+    set(title, name);
+    title.focus({ preventScroll: true });
+    const list = h('ul', { class: 'uplain' }),
+      end = h('div', { class: 'uend' }),
+      back = btn(
+        'All lists',
+        () => {
+          kinds();
+          body.querySelector(`[data-list="${CSS.escape(id)}"]`)?.focus();
+        },
+        'sm',
+      );
+    set(body, back, list, end);
+    body.scrollTop = 0;
+    if (id === 'saved' || id === 'visited') {
+      const l = H[id]();
+      set(
+        list,
+        l.map(x => {
+          const item = H.resolve(x);
+          return row(item, { id: x, name: H.nameOf(x), more: item && H.kindOf(item) });
+        }),
+      );
+      if (!l.length)
+        set(
+          end,
+          h(
+            'p',
+            { class: 'note' },
+            id === 'saved' ? 'Choose something and press Save to keep it here.' : 'Fly somewhere, and it is kept here.',
+          ),
+        );
+      return;
+    }
+    let n = 0,
+      busy = false,
+      all = false;
+    const more = async () => {
+      if (busy || all || mine !== turn) return;
+      busy = true;
+      if (!n) set(end, spinner());
+      try {
+        const got = await U.items.list(id, n, STEP);
+        if (mine !== turn) return;
+        n += got.length;
+        all = got.length < STEP;
+        list.append(...got.map(x => row(x)));
+        set(end, !all && btn('Show more', more, 'sm'));
+      } catch (e) {
+        console.error(e);
+        set(end, h('p', { class: 'err' }, 'This list could not be loaded. ', btn('Try again', more, 'sm')));
+      } finally {
+        busy = false;
+      }
+      // a tall screen may still show the end
+      if (!all && mine === turn && end.getBoundingClientRect().top < body.getBoundingClientRect().bottom + 200) more();
+    };
+    watch = new IntersectionObserver(e => e.some(x => x.isIntersecting) && more(), { root: body, rootMargin: '300px' });
+    watch.observe(end);
+    more();
+  }
+  U.on('layer', () => view === null && !panel.el.hidden && !body.contains(document.activeElement) && kinds());
+  return {
+    opened() {
+      if (view === null || view === 'saved' || view === 'visited') view ? open(view, title.textContent) : kinds();
+    },
+    kinds,
+  };
+}

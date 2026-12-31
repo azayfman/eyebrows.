@@ -813,6 +813,9 @@
     max-height: calc(100% - 24px);
   }
   .utour .btn,
+  .ucredits summary {
+    padding: 13px 0;
+  }
   .uintro .btn {
     min-height: 44px;
   }

@@ -57,12 +57,13 @@ export function makePost(U, type) {
       { a: tex(), b: tex(), px: vec(), k: { value: 0.8 } },
     ),
     // Extreme speed, in steps. First the points of light are taken out of the picture, without what glows evenly around them.
+    // Only the very core of a star: a bright one is a disc of several pixels, and that would be drawn out into a bar.
     dots = flat(
       `uniform sampler2D a; uniform vec2 px; varying vec2 vUv;
-       vec3 s(vec2 o){ return min(texture2D(a, vUv + o * px).rgb, 12.); }
+       vec3 s(vec2 o){ return min(texture2D(a, vUv + o * px).rgb, 5.); }
        void main(){ vec3 c = (s(vec2(-.5,-.5)) + s(vec2(.5,-.5)) + s(vec2(-.5,.5)) + s(vec2(.5,.5))) * .25,
-         m = (s(vec2(5,0)) + s(vec2(-5,0)) + s(vec2(0,5)) + s(vec2(0,-5)) + s(vec2(3.5,3.5)) + s(vec2(-3.5,3.5)) + s(vec2(3.5,-3.5)) + s(vec2(-3.5,-3.5))) * .125;
-         gl_FragColor = vec4(max(c - m * 1.25, 0.), 1.); }`,
+         m = max(max(max(s(vec2(3,0)), s(vec2(-3,0))), max(s(vec2(0,3)), s(vec2(0,-3)))), max(max(s(vec2(2.1,2.1)), s(vec2(-2.1,2.1))), max(s(vec2(2.1,-2.1)), s(vec2(-2.1,-2.1)))));
+         gl_FragColor = vec4(max(c - m * .9, 0.), 1.); }`,
       { a: tex(), px: vec() },
     ),
     // The rest of the picture (the Milky Way, thousands of faint stars) is drawn out as well, small and soft.
@@ -77,7 +78,7 @@ export function makePost(U, type) {
     along = flat(
       `uniform sampler2D a; uniform vec3 uFlow; uniform vec2 lens; uniform float far, fall, cut, rim; varying vec2 vUv;
        void main(){ vec2 p = (vUv * 2. - 1.) * lens; vec3 c = vec3(0.); float n = 0.;
-         for (int i = 0; i < 10; i++) { float t = float(i) / 10., z = t * far, w = 1. - fall * t;
+         for (int i = 0; i < 10; i++) { float t = float(i) / 10., z = t * far, w = 1. - fall * t * (1.6 - .6 * t);
            float s = abs(uFlow.z) < 1e-3 ? z : (exp(uFlow.z * z) - 1.) / uFlow.z;
            vec2 q = (p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) / lens * .5 + .5, in_ = step(abs(q - .5), vec2(.5));
            vec3 l = texture2D(a, q).rgb; float b = max(l.r, max(l.g, l.b));
@@ -94,10 +95,11 @@ export function makePost(U, type) {
          float l = length((p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) - p) / lens.y * uRes.y * .5 / uDpr;
          float ahead = dot(normalize(vec3(p, -1.)), uFlow);
          line *= pow(max(l / 2.5, 1.), .66) * mix(vec3(1.), ahead > 0. ? vec3(.8, .94, 1.22) : vec3(1.24, .95, .76), abs(ahead) * uWarp * .7) * (1. - .45 * smoothstep(.5, 1., uWarp));
+         // a short line is as wide as the star it comes from, so it would be a dash: below some 60 pixels the star itself stays instead
          // where one flies to all is calm: there only what is bright stays a point, or the faint stars would stand as a ball of grain
          float grain = smoothstep(.35, .9, uWarp) * (1. - smoothstep(.25, .8, max(pic.r, max(pic.g, pic.b))));
-         pic = mix(pic, texture2D(soft, vUv).rgb, max(smoothstep(0., 14., l) * smoothstep(.05, .5, uWarp), grain * .85));
-         gl_FragColor = vec4(pic * (1. - .5 * uWarp) + line * smoothstep(1., 5., l), 1.); }`,
+         pic = mix(pic, texture2D(soft, vUv).rgb, max(smoothstep(5., 60., l) * smoothstep(.05, .5, uWarp), grain * .85));
+         gl_FragColor = vec4(pic * (1. - .5 * uWarp) + line * smoothstep(5., 85., l), 1.); }`,
       {
         a: tex(),
         soft: tex(),

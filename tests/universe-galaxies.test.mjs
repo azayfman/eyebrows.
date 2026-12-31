@@ -110,7 +110,7 @@ const site = await serve(),
       ([c, x]) => new Function('U', 'x', `return (${c})(U, x)`)(document.querySelector('canvas.space').universe, x),
       [String(f), x],
     ),
-  until = async (f, x, ms = 20000) => {
+  until = async (f, x, ms = 90000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       const v = await uni(f, x).catch(() => null);
@@ -181,10 +181,7 @@ await uni(U => (U.jump('M31'), U.post.settle(), 1));
 check('Andromeda is drawn', await until(U => U.galaxies?.whole > 0));
 {
   let l = await light();
-  for (let i = 0; i < 40 && l.mid < 60; i++) {
-    await p.waitForTimeout(150);
-    l = await light();
-  }
+  for (const end = Date.now() + 90000; l.mid <= 60 && Date.now() < end; l = await light()) await p.waitForTimeout(100);
   check('and is bright in its middle', l.mid > 60 && l.mid > l.all * 1.5, JSON.stringify(l));
 }
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));

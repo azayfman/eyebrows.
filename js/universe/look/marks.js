@@ -1,0 +1,144 @@
+// Names for what is too large to be one thing: clusters, superclusters, walls, voids. Nothing is drawn here, the galaxies in them are.
+import { MPC, SOL, fromRaDec, length, place, say } from '../space.js';
+import { travel } from './cosmos.js';
+
+const KIND = {
+  cluster: [
+    'Cluster of galaxies',
+    'A group of galaxies held together by its own gravity, with hot gas and dark matter between them.',
+  ],
+  structure: ['Supercluster or wall', 'Many clusters and groups in one great thread or sheet of the cosmic web.'],
+  void: ['Void', 'A huge region with very few galaxies.'],
+  field: ['Deep look', 'A small patch of sky that telescopes watched for days.'],
+};
+let table = null;
+/** All rows of the list, loaded once. */
+const rows = U =>
+  (table ??= U.load('core/galaxies-great.json.gz', 'json').then(({ fields, list }) =>
+    list.map(g => Object.fromEntries(fields.map((f, i) => [f, g[i]]))),
+  ));
+
+/**
+ * Items of some kinds with labels and a way to point at them. seen(): 0 to 1, how much of the far world the eye sees now.
+ * Gives { labels(cam, f, add), pick(cam, dir, angle) }, cam being the camera's place in megaparsecs.
+ */
+export async function marks(U, kinds, seen) {
+  const all = (await rows(U)).filter(g => kinds.includes(g.kind));
+  for (const g of all) {
+    g.at = fromRaDec(g.ra, g.dec, g.d);
+    g.k = Math.max(0.3, g.r);
+  }
+  const at = g =>
+      U.anchor(
+        g.id,
+        g.at.map(v => v * 1e6),
+      ),
+    made = new Map(),
+    item = g => {
+      if (made.has(g.id)) return made.get(g.id);
+      const pl = place(at(g)),
+        r = g.r * MPC,
+        x = {
+          id: g.id,
+          name: g.name,
+          also: g.also || [],
+          kind: g.kind,
+          rank: g.rank,
+          at: () => pl,
+          r,
+          get view() {
+            return Math.max(r, 0.25 * MPC) * (U.w < U.h ? 4.4 : 2.6);
+          },
+          text: g.text || KIND[g.kind][1],
+          facts: () => [
+            ['Kind', KIND[g.kind][0]],
+            ['Distance today', `${g.how ? '' : 'about '}${say(g.d * MPC)}`],
+            ...(g.z > 0.01
+              ? [
+                  ['Light on its way for', years(travel(g.z))],
+                  ['Redshift', String(g.z)],
+                ]
+              : []),
+            ['Width', `about ${say(2 * r)}`],
+            ...(g.mass
+              ? [['Weight', `${Math.round(g.mass * 100).toLocaleString('en-US')} trillion Suns, dark matter included`]]
+              : []),
+          ],
+          made:
+            g.kind === 'cluster' || g.kind === 'field'
+              ? undefined
+              : 'Where a wall or a void ends is a matter of taste, so its size is only rough.',
+          links: [['NASA/IPAC database', `https://ned.ipac.caltech.edu/byname?objname=${encodeURIComponent(g.name)}`]],
+        };
+      made.set(g.id, x);
+      return x;
+    };
+  const ids = new Map(all.map(g => [g.id, g])),
+    count = {};
+  for (const g of all) count[g.kind] = (count[g.kind] || 0) + 1;
+  // the well known ones as items of their own, the catalogue as a source
+  U.items.add(all.filter(g => g.text).map(item));
+  const rest = all.filter(g => !g.text).sort((a, b) => b.rank - a.rank);
+  U.items.source({
+    find: id => (ids.has(id) ? item(ids.get(id)) : null),
+    search(words, n) {
+      const q = words.toLowerCase().replace(/\s+/g, '');
+      if (q.length < 2) return [];
+      return rest
+        .filter(g => [g.name, ...(g.also || [])].some(t => t.toLowerCase().replace(/\s+/g, '').includes(q)))
+        .slice(0, n)
+        .map(item);
+    },
+    kinds: Object.fromEntries(kinds.map(k => [k, rest.filter(g => g.kind === k).length])),
+    list: (kind, from, n) =>
+      rest
+        .filter(g => g.kind === kind)
+        .slice(from, from + n)
+        .map(item),
+  });
+  const rel = [0, 0, 0];
+  return {
+    item: id => ids.has(id) && item(ids.get(id)),
+    labels(cam, f, add) {
+      const open = seen();
+      if (open < 0.12) return;
+      const got = [];
+      for (const g of all) {
+        for (let k = 0; k < 3; k++) rel[k] = g.at[k] - cam[k];
+        const d = length(rel),
+          a = (g.k / d) * (f.px / Math.min(f.w, f.h)); // half its width as a share of the picture
+        if (d < g.k * 0.9 || a < 0.004) continue;
+        const w =
+          g.rank - 34 * (1 - open) - 7 * Math.abs(Math.log2(a / 0.16)) * (a < 0.16 ? 1 : 1.6) + (g.kind === 'cluster' ? 0 : 6);
+        if (w > 12) got.push([w, g, rel[0] * MPC, rel[1] * MPC, rel[2] * MPC]);
+      }
+      got.sort((a, b) => b[0] - a[0]);
+      for (const [w, g, x, y, z] of got.slice(0, 14)) add(item(g), Math.min(96, w), [x, y, z]);
+    },
+    /** Only their middles count: what lies in them should still be found. */
+    pick(cam, dir, angle) {
+      if (seen() < 0.12) return null;
+      let best = null;
+      for (const g of all) {
+        for (let k = 0; k < 3; k++) rel[k] = g.at[k] - cam[k];
+        const d = length(rel);
+        if (d < g.k) continue;
+        const c = (rel[0] * dir[0] + rel[1] * dir[1] + rel[2] * dir[2]) / d;
+        if (c < 0.95) continue;
+        const off = Math.max(0, Math.acos(Math.min(1, c)) - (g.k / d) * 0.12);
+        if (off < angle * 0.8 && (!best || off - g.rank * 1e-4 * angle < best.off)) best = { g, off, d };
+      }
+      return best && { item: item(best.g), off: best.off, km: best.d * MPC };
+    },
+  };
+}
+/** Billions or millions of years in words. */
+export const years = t => (t < 0.95 ? `${Math.round(t * 1000)} million years` : `${t.toFixed(t < 10 ? 2 : 1)} billion years`);
+/** Place of the camera in megaparsecs from the Sun. */
+const sun = place(SOL),
+  buf = [0, 0, 0];
+export function whereabouts(U, out) {
+  const s = U.rel(sun, buf);
+  for (let k = 0; k < 3; k++) out[k] = -s[k] / MPC;
+  return length(out);
+}

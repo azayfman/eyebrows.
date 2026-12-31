@@ -98,6 +98,25 @@ vec2 stars(vec3 p){
 bool hide(vec3 p, float m){ return m + 1.50515 * log2(max(dot(p + ${vec(MID.map(v => v * 1000))}, p + ${vec(MID.map(v => v * 1000))}), 1e-4)) - 5. < uStars; }
 float dim(vec3 eye, vec3 p){ float a = 0.; vec3 d = p - eye; for (int i = 0; i < 3; i++) { vec3 q = eye + d * (float(i) + .5) / 3.; a += flatMap(q.xy).a * exp(-abs(q.z) / 95.); } return min(a * length(d) * .0021, 7.); }`;
 
+// Parts of the galaxy that have a name: [id, name, others, x, y, z in parsecs from the middle (x away from the Sun, y with the rotation, z north),
+// radius, rank, text]. The arms after Reid et al. 2019, the bar after Wegg et al. 2015
+const on = (deg, r) => [-r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180), 0];
+/* prettier-ignore */
+const PARTS = [
+  ['centre', 'Centre of the Milky Way', ['Galactic Centre', 'Galactic Center'], [0, 0, 0], 150, 74, 'The crowded middle of the galaxy, 26,700 light years from us. Stars stand a million times closer together than around the Sun, and all circle a huge black hole, Sagittarius A*.'],
+  ['bar', 'Central Bar', ['Galactic Bar', 'Bulge'], on(27, 2300), 4000, 60, 'A long bar of old stars through the middle of the galaxy. Its near end points almost at us, so from the Earth it looks like a round bulge.'],
+  ['perseus', 'Perseus Arm', [], on(24, 9250), 5000, 62, 'One of the two great arms, the next one outwards from us. The Heart and Soul Nebulae and the Crab Nebula lie in or near it.'],
+  ['scutum', 'Scutum–Centaurus Arm', ['Scutum-Centaurus Arm', 'Centaurus Arm'], on(-52, 7150), 5000, 62, 'The other great arm. It starts at the near end of the bar and winds around the far side of the galaxy.'],
+  ['sagittarius', 'Sagittarius–Carina Arm', ['Sagittarius-Carina Arm', 'Sagittarius Arm', 'Carina Arm'], on(-22, 7550), 4000, 58, 'The next arm inwards from us, with the Eagle, Lagoon and Carina Nebulae.'],
+  ['norma', 'Norma Arm', [], on(-110, 6500), 4000, 52, 'An inner arm that comes from the bar. Its outer part is called the Outer Arm.'],
+  ['outer', 'Outer Arm', ['Cygnus Arm'], on(30, 12500), 4000, 52, 'The last clear arm beyond the Perseus Arm, thin and torn.'],
+  ['local', 'Orion Arm', ['Local Arm', 'Orion Spur', 'Local Spur'], on(26, 7850), 2500, 60, 'Our own arm, a shorter one between two larger ones. The Sun lies near its inner edge.'],
+  ['near3', 'Three-Kiloparsec Arm', ['3 kpc Arm', 'Near 3 kpc Arm'], on(40, 3600), 2000, 40, 'A ring-like arm of gas around the bar that moves outwards.'],
+  ['halo', 'Halo of the Milky Way', ['Galactic Halo', 'Stellar Halo'], [4000, 3000, 14000], 20000, 48, 'A huge, almost empty ball of very old stars and star clusters around the disc, held together by dark matter that nobody has seen directly.'],
+  ['bubble', 'Local Bubble', ['Local Hot Bubble'], [-8178 - 20, 5, 40], 150, 50, 'A hollow in the gas between the stars, about a thousand light years wide, swept empty by stars that exploded in the last 14 million years. The Sun is crossing it.'],
+  ['wave', 'Radcliffe Wave', [], [-8178 - 330, 190, -60], 1300, 46, 'A chain of clouds nine thousand light years long that swings up and down like a wave. Most of the places near us where stars are born belong to it, the Orion Nebula too.'],
+];
+
 export default {
   id: 'milkyway',
   name: 'Milky Way',
@@ -379,6 +398,13 @@ export default {
       };
     U.items.kind('galaxy', 'Galaxies', 60);
     U.items.add(item);
+    U.items.kind('part', 'Parts of the Milky Way', 55);
+    const parts = PARTS.map(([id, name, also, p, r, rank, text]) => {
+      const at = fromGal([p[0] + MID[0] * 1000, p[1], p[2] + MID[2] * 1000]),
+        pl = place(U.anchor('milkyway:' + id, at));
+      return { id: 'milkyway:' + id, name, also, kind: 'part', rank, at: () => pl, r: r * PC, view: r * 2.6 * PC, from: item.from, up: item.up, colour: '#d8c8ff', text, pc: r, rel: [0, 0, 0] };
+    }); // prettier-ignore
+    U.items.add(parts);
 
     const away = [0, 0, 0];
     return {
@@ -424,6 +450,14 @@ export default {
         U.rel(middle, away);
         const pc = Math.hypot(...away) / PC;
         if (pc > 2.5e4) add(item, pc > 3e6 ? 70 : 92, away);
+        // the parts have names only while one sees them as a whole, neither from inside nor from very far away
+        if (pc < 1.2e5)
+          for (const p of parts) {
+            U.rel(p.at(), p.rel);
+            const d = Math.hypot(p.rel[0], p.rel[1], p.rel[2]) / PC,
+              w = p.rank * Math.min(1, Math.max(0, (d / p.pc - 0.9) * 1.2)) * Math.min(1, Math.max(0, 1.6 - d / (p.pc * 18)));
+            if (w > 8) add(p, w, p.rel);
+          }
       },
     };
   },

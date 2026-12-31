@@ -1,29 +1,68 @@
-// Nebulae: clouds of gas and dust, from soft patches in the sky to volumes one flies through.
-import { cloudBox, cloudRoom, fog } from '../look/cloud.js';
-import { GREAT } from '../look/shapes.js';
+// Nebulae: clouds of gas and dust, from soft patches in the sky to volumes one flies through. The great ones have shapes of their own
+// (nebulae-great.js), those that are only an entry in a catalogue get a generated one (nebulae-kinds.js).
+// From afar each is a small picture, baked with the shader that also draws the volume, so that one goes over into the other.
+import { cloudBox, cloudRoom, fog, paint, picture, veilOf } from '../look/cloud.js';
+import { LIST } from './nebulae-great.js';
+import { BRIGHT, GREATS, LOOKS, TILES, lookOf } from './nebulae-kinds.js';
+import { COMMON } from '../glsl.js';
 import { PC, fromEq, fromRaDec, place } from '../space.js';
 
-const LY = 0.306601; // parsecs in a light year
-
-/**
- * The great ones. ra, dec: degrees; d: parsecs; r: radius of what is drawn, in parsecs (it holds the faint outer parts too).
- * shape: one of GREAT or KINDS. stars: [x, y, z, power, hot] in units of r, see shapes.js for the axes. The rest goes to cloudBox and cloudRoom.
- */
-const LIST = [
-  {
-    id: 'M42', name: 'Orion Nebula (M42)', also: ['Orion Nebula', 'M42', 'NGC 1976', 'M43', 'Great Orion Nebula'], rank: 95,
-    ra: 83.822, dec: -5.45, d: 412, r: 4.6, shape: GREAT.orion, seed: 42,
-    stars: [[-0.01, -0.06, -0.12, 0.55, 1], [0.03, 0.5, 0.05, 0.02, 1], [-0.14, -0.14, 0.0, 0.08, 0.7]],
-    cold: [0.8, 0.1, 0.12], warm: [1, 0.3, 0.42], teal: [0.62, 0.86, 0.9], gain: 1, eat: 12, glow: 9, shine: 0.7, thick: 9,
-    text: 'The closest place where many large stars are born. Four hot young stars, the Trapezium, have hollowed out the front of a dark cloud and make its wall glow.',
+const LY = 0.306601, // parsecs in a light year
+  // seen from the Earth only these are bright enough for the eye; the others are there, but faint, until one leaves or zooms in
+  EYE = {
+    M42: 0.8,
+    M8: 0.6,
+    NGC3372: 0.7,
+    'LMC-30Dor': 0.7,
+    M45n: 0.35,
+    M20: 0.3,
+    M17: 0.3,
+    M16: 0.3,
+    NGC7000: 0.25,
+    M57: 0.5,
+    M27: 0.5,
   },
-]; // prettier-ignore
+  WHAT = {
+    hii: ['Gas around young stars', 'A cloud of hydrogen that glows because hot young stars shine on it.'],
+    reflect: ['Starlight on dust', 'A cloud of dust that does not glow by itself but throws back the light of a star.'],
+    dark: ['Dark cloud', 'Cold gas and dust that hide what is behind them. New stars can be born inside.'],
+    remnant: [
+      'Remnant of an exploded star',
+      'The gas of a star that exploded, still flying apart and glowing where it runs into other gas.',
+    ],
+    planetary: [
+      'Shed skin of a dying star',
+      'A star like the Sun has shed its outer layers at the end of its life. The hot core that is left makes them glow for some ten thousand years.',
+    ],
+  };
+
+const SPRITE = `
+${COMMON}
+attribute vec3 at; attribute vec4 a; // place in parsecs from the Sun; radius, tile, turning, light as seen from the Sun
+uniform vec3 uEye, uNorth; uniform vec2 uHide[4]; uniform float uHome; varying vec2 vT; varying vec4 vK;
+void main(){
+  gl_Position = vec4(2., 2., 2., 1.); vec3 p = at - uEye; float d = length(p); if (d < a.x * .8) return;
+  float px = a.x / d * uPx, least = .8 * uDpr, big = max(px, least), k = (px / big) * (px / big); if (k < .004) return;
+  float show = 1.; for (int i = 0; i < 4; i++) if (int(uHide[i].x) == gl_InstanceID) show -= uHide[i].y;
+  if (show <= 0.) return;
+  // dust between the eye and the cloud: it lies in a flat layer, a few hundred parsecs thick
+  float zs = 0.; for (int i = 0; i < 4; i++) zs += .25 * exp(-abs(dot(uEye + p * (float(i) + .5) * .25, vec3(-.0868, -.4966, .8635)) + 15.) / 110.);
+  float tau = min(d, 14000.) * zs * .00042; vec3 far = exp(-tau * vec3(.7, 1., 1.35));
+  vec3 z = -normalize(at), y = normalize(uNorth - z * dot(uNorth, z)), x = cross(y, z), e = -p / d; float c = cos(a.z), s = sin(a.z);
+  y = y * c - x * s; vec3 r = normalize(cross(y, e)), u = cross(e, r);
+  vec4 q = viewMatrix * vec4(p + (r * position.x + u * position.y) * a.x * big / px, 1.); gl_Position = projectionMatrix * q;
+  vec2 cell = vec2(mod(a.y, ${TILES[0]}.), floor(a.y / ${TILES[0]}.)); vT = (cell + vec2(position.x, -position.y) * .496 + .5) / vec2(${TILES[0]}., ${TILES[1]}.);
+  vK = vec4(far * mix(a.w, 1., uHome), 1.) * k * show; vK.w *= uHome; // the photograph of the sky already has the dark clouds
+}`,
+  SPRITE_LIGHT = `uniform sampler2D uTiles; varying vec2 vT; varying vec4 vK;
+void main(){ vec4 c = texture2D(uTiles, vT); gl_FragColor = vec4(c.rgb * c.rgb * ${BRIGHT.toFixed(1)} * vK.rgb, 1. - c.a * vK.w); }`;
 
 export default {
   id: 'nebulae',
   name: 'Nebulae',
   async make(U) {
-    const { THREE } = U,
+    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz', 'json'), U.load('core/milkyway-looks.json', 'json')]),
+      { THREE } = U,
       group = new THREE.Group(),
       uNear = { value: 1 },
       mist = fog(U, {
@@ -33,98 +72,287 @@ export default {
         uniforms: { uNear },
       }),
       room = cloudRoom(U, mist),
+      veil = veilOf(U),
       north = new THREE.Vector3(...fromEq([0, 0, 1])),
       most = { high: 3, medium: 2, low: 1 }[U.q.name],
-      list = LIST.map(o => {
-        const at = fromRaDec(o.ra, o.dec, o.d),
-          pl = place(U.anchor(o.anchor || o.id, at)),
-          z = new THREE.Vector3(...at).normalize().negate(),
-          y = north.clone().addScaledVector(z, -north.dot(z)).normalize(),
+      all = [
+        ...LIST.map(o => ({ ...o, look: o.shape ? GREATS.indexOf(o) : -1, turn: 0, great: true })),
+        ...data.list.map(([id, name, also, k, ra, dec, d, guessed, r]) => {
+          const kind = data.kinds[k],
+            [look, turn] = lookOf(id, kind);
+          return { id, name, also, kind, ra, dec, d, guessed: !!guessed, told: r, r: Math.max(r, 0.02) * 1.4, look, turn, rank: 8 };
+        }),
+      ],
+      seen = all.filter(o => o.look >= 0),
+      n = seen.length,
+      at = new Float32Array(n * 3),
+      attr = new Float32Array(n * 4);
+    all.forEach(o => (o.at = fromRaDec(o.ra, o.dec, o.d)));
+    seen.forEach((o, i) => {
+      o.i = i;
+      at.set(o.at, i * 3);
+      attr.set([o.r, o.look, o.turn, EYE[o.id] ?? 0.12], i * 4);
+    });
+    /** What is needed only when one comes close: the exact place and the axes, x west, y north, z to the Sun. */
+    const ready = o => {
+        if (o.pl) return o;
+        o.pl = place(U.anchor(o.anchor || o.id, o.at));
+        const z = new THREE.Vector3(...o.at).normalize().negate(),
+          y = north.clone().addScaledVector(z, -north.dot(z)).normalize().applyAxisAngle(z, o.turn),
           x = new THREE.Vector3().crossVectors(y, z);
-        return { ...o, pl, axes: new THREE.Matrix3().set(...x, ...y, ...z), rel: [0, 0, 0], sun: z.toArray(), up: y.toArray() };
-      });
-    group.add(mist.mesh);
+        o.axes = new THREE.Matrix3().set(...x, ...y, ...z);
+        o.sun = z.toArray();
+        o.up = y.toArray();
+        o.rel = [0, 0, 0];
+        return o;
+      },
+      years = v => Math.round(v).toLocaleString('en-US'),
+      item = o => {
+        if (o.item) return o.item;
+        ready(o);
+        const what = WHAT[o.kind],
+          size = o.size || (2 * (o.told || o.r)) / LY;
+        o.item = {
+          id: o.id,
+          name: o.name,
+          also: o.also,
+          kind: 'nebula',
+          rank: o.rank,
+          at: () => o.pl,
+          r: o.r * PC,
+          view: o.r * 2.1 * PC,
+          from: o.sun,
+          up: o.up,
+          colour: o.kind === 'dark' || o.dark ? '#a08a74' : o.kind === 'reflect' ? '#8fb4ff' : '#f09aa8',
+          text: o.text || what[1],
+          facts: [
+            ...(what ? [['Kind', what[0]]] : []),
+            ['Distance', `${years(+(o.d / LY).toPrecision(3))} light years${o.guessed ? ' (a rough guess from its size)' : ''}`],
+            ['Size', `about ${size < 10 ? +size.toPrecision(2) : years(+size.toPrecision(2))} light years across`],
+          ],
+          made: o.great
+            ? 'Size, distance and main structure follow what is published; the shape in depth and the fine detail are generated.'
+            : 'Its place, size and kind are measured; its shape is generated to fit.',
+        };
+        o.item.nebula = o;
+        return o.item;
+      };
     U.items.kind('nebula', 'Nebulae', 50);
-    U.items.add(
-      list.map(
-        o =>
-          (o.item = {
-            id: o.id,
-            name: o.name,
-            also: o.also,
-            kind: 'nebula',
-            rank: o.rank,
-            at: () => o.pl,
-            r: o.r * PC,
-            view: (o.view || o.r * 2.3) * PC,
-            from: o.sun,
-            up: o.up,
-            colour: '#e58fa0',
-            text: o.text,
-            facts: [
-              ['Distance', `${Math.round(o.d / LY).toLocaleString('en-US')} light years`],
-              ['Size', `about ${Math.round((2 * o.r) / LY)} light years across`],
-            ],
-            made: 'Size, distance and main structure follow what is published; the shape in depth and the fine detail are generated.',
-          }),
-      ),
+    U.items.add(all.filter(o => o.great).map(item));
+    const rest = all.filter(o => !o.great),
+      byId = new Map(rest.map(o => [o.id, o])),
+      plain = t => t.toLowerCase().replace(/\s+/g, '');
+    U.items.source({
+      find: id => (byId.has(id) ? item(byId.get(id)) : null),
+      search(q, max) {
+        const w = plain(q),
+          out = [];
+        for (const o of rest) {
+          if (out.length >= Math.min(max, 40)) break;
+          if (plain(o.name).includes(w) || o.also.some(t => plain(t).includes(w))) out.push(item(o));
+        }
+        return out;
+      },
+      kinds: { nebula: rest.length },
+      list: (_, from, many) => rest.slice(from, from + many).map(item),
+    });
+
+    // the small pictures
+    const geo = new THREE.InstancedBufferGeometry(),
+      tiles = { value: null },
+      uEye = { value: new THREE.Vector3() },
+      uHome = { value: 0 },
+      uHide = { value: [0, 1, 2, 3].map(() => new THREE.Vector2(-1, 0)) };
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
+    geo.setIndex([0, 1, 2, 2, 1, 3]);
+    geo.setAttribute('at', new THREE.InstancedBufferAttribute(at, 3));
+    geo.setAttribute('a', new THREE.InstancedBufferAttribute(attr, 4));
+    const sprites = new THREE.Mesh(
+      geo,
+      new THREE.ShaderMaterial({
+        uniforms: { ...U.u, uTiles: tiles, uEye, uHome, uHide, uNorth: { value: north } },
+        vertexShader: SPRITE,
+        fragmentShader: SPRITE_LIGHT,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.SrcAlphaFactor,
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+        side: THREE.DoubleSide,
+      }),
     );
-    let gone = null;
+    sprites.frustumCulled = false;
+    sprites.renderOrder = -21;
+    sprites.visible = false;
+    group.add(sprites, mist.mesh);
+    (U.later ||= []).push(
+      picture(U, 'milkyway/nebulae.webp')
+        .then(t => {
+          // light above and dust below become one picture with four parts
+          const target = new THREE.WebGLRenderTarget(TILES[0] * TILES[2], TILES[1] * TILES[2], { depthBuffer: false, generateMipmaps: true });
+          target.texture.minFilter = THREE.LinearMipmapLinearFilter;
+          const m = new THREE.ShaderMaterial({
+            uniforms: { t: { value: t } },
+            vertexShader: 'varying vec2 u; void main(){ u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
+            fragmentShader:
+              'uniform sampler2D t; varying vec2 u; void main(){ gl_FragColor = vec4(texture2D(t, vec2(u.x, u.y * .5)).rgb, texture2D(t, vec2(u.x, .5 + u.y * .5)).g); }',
+            depthTest: false,
+            depthWrite: false,
+          });
+          paint(U, m, target);
+          U.renderer.setRenderTarget(null);
+          m.dispose();
+          t.dispose();
+          tiles.value = target.texture;
+          sprites.visible = true;
+          U.wake(500);
+        })
+        .catch(() => {}),
+    );
+
+    const near = [], // the clouds that look largest, looked up now and then
+      volumes = new Set(),
+      shown = [],
+      go = [0, 0, 0],
+      eye = [0, 0, 0],
+      turned = [0, 0, 0],
+      measure = o => {
+        U.rel(o.pl, o.rel);
+        for (let i = 0; i < 3; i++) o.rel[i] /= PC;
+        o.away = Math.hypot(o.rel[0], o.rel[1], o.rel[2]);
+      };
+    let gone = null,
+      count = 0,
+      asked = null;
     return {
       mid: group,
-      list,
+      list: all,
+      item,
       update(f) {
-        let near = 1e9,
-          any = false;
-        for (const o of list) {
-          U.rel(o.pl, o.rel);
-          for (let i = 0; i < 3; i++) o.rel[i] /= PC;
-          o.away = Math.hypot(...o.rel);
-          o.px = (o.r / Math.max(o.away, o.r * 0.2)) * f.px;
+        const c = U.cam.at;
+        for (let i = 0; i < 3; i++) eye[i] = c.a.at[i] + c.p[i] / PC;
+        const home = Math.hypot(eye[0], eye[1], eye[2]);
+        if (home > 2e6) {
+          sprites.visible = mist.mesh.visible = false;
+          return;
         }
-        const shown = list
-          .filter(o => o.px > (o.cloud ? 26 : 36) || ((U.target === o.item || U.chosen === o.item) && o.px > 14))
-          .sort((a, b) => b.px - a.px)
-          .slice(0, most);
-        for (const o of list) {
+        sprites.visible = !!tiles.value;
+        uEye.value.fromArray(eye);
+        uHome.value = Math.min(1, Math.max(0, (Math.log(Math.max(home, 1e-9)) - 1.8) / 2.3));
+        if (count++ % 10 === 0) {
+          near.length = 0;
+          for (let i = 0; i < n; i++) {
+            const o = seen[i],
+              d = Math.hypot(at[i * 3] - eye[0], at[i * 3 + 1] - eye[1], at[i * 3 + 2] - eye[2]);
+            o.away = d;
+            o.px = (o.r / Math.max(d, o.r * 0.2)) * f.px;
+            // notable ones may be smaller to get a name
+            if (o.px > (o.great ? 1.5 : 10)) near.push(o);
+          }
+          near.sort((a, b) => b.px - a.px);
+          if (near.length > 90) near.length = 90;
+        }
+        const aim = U.target?.nebula || U.chosen?.nebula;
+        // from the Sun the small pictures show exactly what the volumes would, so these wait until one looks closely
+        shown.length = 0;
+        for (const o of near) {
+          if (shown.length >= most) break;
+          if (o.px > (home < 5 ? 150 : 40) * (o.cloud ? 0.75 : 1) || (o === aim && o.px > 24)) shown.push(ready(o));
+        }
+        for (const o of shown) volumes.add(o);
+        let baked = false,
+          any = false,
+          close = 1e9,
+          hide = 0;
+        for (const o of volumes) {
           const want = shown.includes(o);
-          if (want && !o.box) o.box = cloudBox(U, o);
-          if (want && !o.box.ready) {
-            o.box.step(U.q.name === 'high' ? 10 : 6);
+          measure(ready(o));
+          const look = LOOKS[o.look];
+          if (want && !o.box) o.box = cloudBox(U, look);
+          if (want && !o.box.ready && !baked) {
+            baked = true;
+            o.box.step({ high: 7, medium: 6, low: 14 }[U.q.name]);
             U.wake(500);
           }
-          if (o.box?.ready && !o.cloud && want) {
-            o.cloud = room.add(o.box, o);
+          if (want && o.box.ready && !o.cloud) {
+            o.cloud = room.add(o.box, { ...look, gain: o.great ? look.gain : gains[o.look - GREATS.length], axes: o.axes });
             o.cloud.r = o.r;
             o.idle = 0;
           }
-          if (!o.cloud) continue;
-          const to = want ? 1 : 0;
-          if (o.cloud.fade !== to) {
-            o.cloud.fade = Math.min(1, Math.max(0, o.cloud.fade + ((to ? 1 : -1) * f.dt) / 0.7));
-            mist.reset();
-            U.wake(300);
+          if (o.cloud) {
+            o.cloud.first = o === shown[0];
+            const to = want && o.cloud.ready ? 1 : 0;
+            if (want && !to) U.wake(200);
+            if (o.cloud.fade !== to) {
+              o.cloud.fade = Math.min(1, Math.max(0, o.cloud.fade + ((to ? 1 : -1) * f.dt) / 0.8));
+              mist.reset();
+              U.wake(300);
+            }
+            for (let i = 0; i < 3; i++) turned[i] = o.rel[i] / o.r;
+            o.cloud.place(turned);
+            if (o.cloud.fade > 0) {
+              any = true;
+              close = Math.min(close, Math.max(o.away - o.r * 0.6, o.r * 0.25));
+              if (hide < 4) uHide.value[hide++].set(o.i, o.cloud.fade);
+            }
           }
-          o.cloud.place(o.rel.map(v => v / o.r));
-          if (o.cloud.fade > 0) {
-            any = true;
-            near = Math.min(near, Math.max(o.away - o.r * 0.6, o.r * 0.25));
-          } else if (++o.idle > 600) {
-            o.cloud.remove();
-            o.box.dispose();
+          if (want) o.idle = 0;
+          else if (!(o.cloud?.fade > 0) && ++o.idle > (volumes.size > 5 ? 60 : 900)) {
+            o.cloud?.remove();
+            o.box?.dispose();
             o.cloud = o.box = null;
+            volumes.delete(o);
           }
         }
+        while (hide < 4) uHide.value[hide++].set(-1, 0);
         mist.mesh.visible = any;
-        const at = [0, 1, 2].map(i => U.cam.at.a.at[i] + U.cam.at.p[i] / PC),
-          go = gone ? at.map((v, i) => v - gone[i]) : [1e9, 0, 0];
-        gone = at;
+        // stars behind the cloud that fills most of the picture disappear behind its dust
+        const big = any ? shown.find(o => o.cloud?.fade > 0) : null;
+        if (big) veil.uVeilAt.value.set(big.away, big.r, big.cloud.fade * Math.min(1, Math.max(0, (big.px - 40) / 80)));
+        else veil.uVeilAt.value.z = 0;
+        for (let i = 0; i < 3; i++) go[i] = gone ? eye[i] - gone[i] : 1e9;
+        gone ||= [0, 0, 0];
+        for (let i = 0; i < 3; i++) gone[i] = eye[i];
         if (!any) return;
-        uNear.value = near;
-        if (!mist.start(f, go, near)) return;
+        uNear.value = close;
+        if (asked !== big) mist.reset();
+        asked = big;
+        if (!mist.start(f, go, close)) return;
         room.draw();
         mist.finish();
+        veil.uVeil.value = mist.full;
+      },
+      room() {
+        let got = null;
+        for (const o of near) {
+          if (o.away > o.r * 12 || (!o.great && o.away > o.r * 4)) continue;
+          // clouds are thin: one may fly through, only not in a blink
+          const km = Math.max(o.away - o.r * 0.6, o.r * 0.22) * PC;
+          if (!got || km < got.km) got = { km, item: item(o) };
+        }
+        return got;
+      },
+      labels(f, add) {
+        let left = 45;
+        for (const o of near) {
+          const w = o.rank + 14 * Math.min(0, Math.log2(o.px / 14)) + (o.away < o.r ? -30 : 0);
+          if (w > 0 && left-- > 0) add(item(o), w);
+        }
+      },
+      pick(dir, angle) {
+        let got = null;
+        for (const o of near) {
+          if (o.away < o.r * 1.1) continue;
+          measure(ready(o));
+          const km = o.away * PC,
+            c = (o.rel[0] * dir[0] + o.rel[1] * dir[1] + o.rel[2] * dir[2]) / o.away,
+            off = Math.max(0, Math.acos(Math.max(-1, Math.min(1, c))) - Math.asin(Math.min(1, (o.r * 0.6) / o.away)));
+          // of two that lie on top of each other the smaller one is meant
+          if (off < angle && (!got || off < got.off || (off === got.off && o.r / o.away < got.size))) got = { item: item(o), off, km, size: o.r / o.away };
+        }
+        return got;
       },
     };
   },
-};
+}; // prettier-ignore

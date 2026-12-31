@@ -1052,6 +1052,11 @@ dialog h3 {
   max-height: 320px;
   overflow: auto;
 }
+/* at the right edge of the window there is only room to the left */
+#top .sugg {
+  left: auto;
+  width: max(100%, 260px);
+}
 .sugg button {
   display: block;
   width: 100%;

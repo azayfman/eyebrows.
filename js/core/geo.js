@@ -95,7 +95,7 @@ export const borders = async () => {
 };
 /* Edges of outlines and cities, sorted into squares, so that only the ones close by have to be looked at. */
 function grid() {
-  if (grids?.towns === towns) return grids;
+  if (grids && grids.towns === towns) return grids;
   const edges = new Map(),
     places = new Map(),
     put = (m, x, y, v) => {

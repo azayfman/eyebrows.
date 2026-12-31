@@ -176,12 +176,17 @@ function names() {
       layout: { 'text-variable-anchor-offset': BESIDE },
     }),
     label('state', 'place', {
-      // two sides have their own name for it, and it is not for the map to choose
+      // two sides have their own name for it, and it is not for the map to choose: it stands there once, as Crimea
       text: ['case', ['in', 'Crimea', NAME], 'Crimea', NAME],
       tint: '#d8c9ee',
       minzoom: 3,
       maxzoom: 8,
-      filter: ['all', is('class', 'state', 'province'), first(2, 4, 3, 5, 9)],
+      filter: [
+        'all',
+        is('class', 'state', 'province'),
+        ['!=', ['get', 'name:en'], 'Autonomous Republic of Crimea'],
+        first(2, 4, 3, 5, 9),
+      ],
       size: ['interpolate', ['linear'], ['zoom'], 3, 11, 7, 15],
       layout: { 'text-letter-spacing': 0.12, 'text-variable-anchor-offset': BESIDE },
     }),

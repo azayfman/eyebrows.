@@ -51,6 +51,20 @@
   flex-wrap: wrap;
   gap: 0 11px;
 }
+/* a choice to show only a part of a layer */
+.only {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .only {
+    min-height: 40px;
+  }
+}
 .key li,
 .classes li {
   display: flex;

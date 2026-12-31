@@ -24,16 +24,23 @@ export function mildZone(teff = 5772, lum = 1) {
 /** Radius in Earths from the mass, and the other way round (Chen and Kipping 2017, their middle line). */
 export const sizeOf = m => (m < 2.04 ? 1.008 * m ** 0.279 : m < 132 ? 0.808 * m ** 0.589 : 17.7 * m ** -0.044);
 export const massOf = r => (r < 1.23 ? (r / 1.008) ** (1 / 0.279) : r < 14.3 ? (r / 0.808) ** (1 / 0.589) : 318);
+/** The mass in Earths of a ball of pure iron of this size: nothing made of ordinary matter is heavier (Zeng and others 2016, a line through their table). */
+export const heaviest = r => (r / 0.77) ** 3.9;
 
 /**
- * w: { r and m in Earths, teq (kelvin, without air), light (Earth 1), teff and mass of the star, a (AU), age (thousand million years) }.
- * Gives { kind, type, locked, ... } : kind for the lists, type for worldBody. The same name gives the same answer every time.
+ * w: { r and m in Earths, most (the mass is only known to be no more than m), teq (kelvin, without air), light (Earth 1), teff and mass of
+ * the star, a (AU), age (thousand million years) }.
+ * Gives { kind, type, locked, m, told, wrong, ... }: kind for the lists, type for worldBody, m the mass that fits, told the one that was published,
+ * wrong when nothing can be so dense. The same name gives the same answer every time.
  */
 export function guess(name, w) {
   const rnd = dice('kind ' + name),
     pick = rnd(),
     r = w.r || (w.m ? sizeOf(w.m) : 1),
-    m = w.m || massOf(r),
+    told = w.m || massOf(r),
+    // where size and mass do not fit together the size counts: it is measured far better than the mass of small planets
+    wrong = !w.most && !!w.r && r < 6 && told > heaviest(r),
+    m = wrong || (w.most && w.r) ? Math.min(told, massOf(r)) : told,
     rho = (5.51 * m) / r ** 3,
     light = w.light ?? (w.teq ? (w.teq / 278.5) ** 4 : 0.05),
     teq = w.teq || 278.5 * light ** 0.25,
@@ -117,7 +124,7 @@ export function guess(name, w) {
                     ? 'rock'
                     : 'carbon';
   }
-  return { kind, type, locked, r, m, rho, light, teq, rings: ringsOf(name, type, w.a) };
+  return { kind, type, locked, r, m, told, wrong, rho, light, teq, rings: ringsOf(name, type, w.a) };
 }
 /** Some giants far enough from their star get rings: of ice where it is cold, of dark dust and rock where it is warm. */
 export function ringsOf(name, type, a = 1) {

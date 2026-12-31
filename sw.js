@@ -1,8 +1,12 @@
 // Keeps the site working without a connection, and spares phones from loading the same files again.
-// The publishing job puts a fingerprint of the code into BUILD, so an hourly data refresh is not a new version.
+// scripts/stamp.mjs fills these two in when the site is published. BUILD is a fingerprint of the code and of the Universe's files, so
+// an hourly refresh of the data is not a new version. MARKS holds the fingerprint of each file: { 'js/main.js': '1f0c…' }.
 const BUILD = '__BUILD__',
-  SHELL = 'shell-' + BUILD,
-  DATA = 'data-1';
+  MARKS = {};
+// Other sites of the same GitHub account share this place, hence the name in front
+const SHELL = 'highbrow-shell-' + BUILD, // the app itself
+  DATA = 'highbrow-data-1', // copies that the timer refreshes
+  SKY = 'highbrow-universe-1'; // the files of the Universe, which hardly ever change
 // Every file of the app itself. tests/offline.test.mjs checks that none is missing.
 const FILES = [
   './',
@@ -14,9 +18,11 @@ const FILES = [
   'css/universe.css',
   'css/crime.css',
   'css/fusion.css',
+  'css/geo.css',
   'css/investigate.css',
   'css/map.css',
   'js/astro/astro.js',
+  'js/astro/craft.js',
   'js/astro/ephem.js',
   'js/astro/events.js',
   'js/astro/objects.js',
@@ -40,6 +46,7 @@ const FILES = [
   'js/core/saver.js',
   'js/core/store.js',
   'js/core/units.js',
+  'js/core/update.js',
   'js/crime/ask.js',
   'js/crime/board.js',
   'js/crime/groups.js',
@@ -52,26 +59,39 @@ const FILES = [
   'js/crime/tidy.js',
   'js/crime/time.js',
   'js/crime/usa.js',
+  'js/crime/words.js',
   'js/crime/world.js',
+  'js/fusion/analyst.js',
   'js/fusion/fusion.js',
   'js/fusion/names.js',
   'js/fusion/read.js',
+  'js/fusion/stories.js',
+  'js/fusion/words.js',
   'js/inv/accounts.js',
+  'js/inv/aimarks.js',
   'js/inv/ask.js',
   'js/inv/case.js',
   'js/inv/companies.js',
+  'js/inv/comparing.js',
   'js/inv/desk.js',
   'js/inv/evidence.js',
   'js/inv/files.js',
+  'js/inv/geofiles.js',
   'js/inv/geoint.js',
+  'js/inv/geosat.js',
+  'js/inv/geosun.js',
   'js/inv/geotools.js',
   'js/inv/graph.js',
   'js/inv/graphtab.js',
+  'js/inv/heic.js',
+  'js/inv/heicworker.js',
   'js/inv/intel.js',
   'js/inv/itemside.js',
   'js/inv/jobs.js',
   'js/inv/kinds.js',
   'js/inv/lookups.js',
+  'js/inv/match.js',
+  'js/inv/matchworker.js',
   'js/inv/media.js',
   'js/inv/model.js',
   'js/inv/picture.js',
@@ -81,10 +101,13 @@ const FILES = [
   'js/inv/startside.js',
   'js/inv/timeline.js',
   'js/inv/watch.js',
+  'js/inv/wmi.js',
   'js/main.js',
+  'js/settings.js',
   'js/inv/rdap.js',
   'js/inv/registers.js',
   'js/inv/toolbox.js',
+  'js/inv/video.js',
   'js/inv/wallets.js',
   'js/map/area.js',
   'js/map/boards.js',
@@ -92,8 +115,10 @@ const FILES = [
   'js/map/draw.js',
   'js/map/feed.js',
   'js/map/fresh.js',
+  'js/map/glow.js',
   'js/map/layers.js',
   'js/map/map.js',
+  'js/map/outages.js',
   'js/map/measure.js',
   'js/map/names.js',
   'js/map/near.js',
@@ -116,6 +141,9 @@ const LATER = [
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',
+  'vendor/libheif.mjs',
+  'vendor/libheif.wasm',
+  'vendor/tz-lookup.js',
   'vendor/hls.mjs',
   'vendor/three.mjs',
   // universe: written by scripts/universe/offline.mjs
@@ -220,43 +248,117 @@ const LATER = [
   'js/universe/universe.js',
   // universe end
 ];
-const root = new URL('./', location.href);
+const root = new URL('./', location.href),
+  at = f => new URL(f, root).href;
 
+/* ---- fingerprints ---- */
+/** Whether these bytes are the file as this version has it. */
+async function fits(bytes, mark) {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(sum, x => x.toString(16).padStart(2, '0'))
+    .join('')
+    .startsWith(mark);
+}
+/** The stores of earlier versions of this site, the newest first. Older versions gave them general names, which others may use too. */
+async function stores(kind) {
+  const names = (await caches.keys()).filter(k => k !== SHELL).reverse(),
+    out = [];
+  for (const k of names) {
+    if (kind === 'shell' ? !/^(highbrow-)?shell-/.test(k) : k !== 'data-1') continue;
+    const c = await caches.open(k);
+    if ((await c.keys())[0]?.url.startsWith(root.href)) out.push([k, c]);
+  }
+  return out;
+}
+/** A file as an earlier version stored it, if it has not changed since. */
+async function carried(f, old) {
+  if (MARKS[f])
+    for (const [, c] of old) {
+      const r = await c.match(at(f));
+      if (r && (await fits(await r.clone().arrayBuffer(), MARKS[f]))) return r;
+    }
+}
+/** The newest copy. "reload" goes past the browser's own ten-minute copy, so files of two versions never mix. */
+async function fetched(f) {
+  const r = await fetch(new Request(at(f), { cache: 'reload' }));
+  if (!r.ok) throw new Error(`${f}: ${r.status}`);
+  return r;
+}
+
+const OPENED = at('universe-was-opened'); // a note in the store: whoever has been there gets all of its program for use offline
 addEventListener('install', e => {
-  // "reload" goes past the browser's own ten-minute copy, so files of two versions never mix
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(new URL(f, root), { cache: 'reload' })))));
+  e.waitUntil(
+    (async () => {
+      const old = await stores('shell'),
+        c = await caches.open(SHELL);
+      await Promise.all(FILES.map(async f => c.put(at(f), (await carried(f, old)) || (await fetched(f)))));
+      // the larger ones are only carried over here; what is missing follows when the page asks for it
+      await Promise.all(
+        LATER.map(async f => {
+          const r = await carried(f, old);
+          if (r) await c.put(at(f), r);
+        }),
+      );
+      for (const [, o] of old) if (await o.match(at('js/universe/engine.js'))) await c.put(OPENED, new Response(''));
+    })(),
+  );
 });
 addEventListener('activate', e => {
   e.waitUntil(
     (async () => {
-      for (const k of await caches.keys()) if (k.startsWith('shell-') && k !== SHELL) await caches.delete(k);
+      await moveIn().catch(() => {});
+      for (const [k] of await stores('shell')) await caches.delete(k);
+      await clearSky().catch(() => {});
       await clients.claim();
     })(),
   );
 });
+/** Once: the data that an earlier version kept under a general name. */
+async function moveIn() {
+  for (const [k, c] of await stores('data')) {
+    const to = await caches.open(DATA);
+    for (const q of await c.keys()) {
+      const f = new URL(q.url).pathname.slice(root.pathname.length),
+        r = await c.match(q);
+      if (f.startsWith('data/universe/')) await stash(f, r).catch(() => {});
+      else if (!(await to.match(q))) await to.put(q, r);
+    }
+    await caches.delete(k);
+  }
+}
+
 // The page asks for the switch, so that it can reload itself at a good moment
 addEventListener('message', e => {
   if (e.data === 'switch') skipWaiting();
-  // The first visit loads its data before this worker is in charge, so the page names the files it already has
-  if (Array.isArray(e.data?.had))
-    e.waitUntil(
-      Promise.all(
-        e.data.had.map(async u => {
-          const url = new URL(u, root);
-          if (!url.href.startsWith(new URL('data/', root).href) || /\/data\/(cells|universe\/(?!core\/))/.test(url.pathname))
-            return;
-          const c = await caches.open(DATA);
-          if (!(await c.match(url))) await dataFile(new Request(url), url).catch(() => {});
-        }),
-      ),
-    );
-  if (e.data === 'later')
-    e.waitUntil(
-      caches.open(SHELL).then(async c => {
-        for (const f of LATER) if (!(await c.match(new URL(f, root)))) await c.add(new URL(f, root)).catch(() => {});
-      }),
-    );
+  // The first visit loads its files before this worker is in charge, so the page names those it already has
+  if (Array.isArray(e.data?.had)) e.waitUntil(Promise.all(e.data.had.map(u => had(new URL(u, root)).catch(() => {}))));
+  if (e.data === 'later') e.waitUntil(later());
 });
+async function had(url) {
+  if (!url.href.startsWith(root.href)) return;
+  const f = url.pathname.slice(root.pathname.length);
+  if (f === 'js/universe/engine.js') return (await caches.open(SHELL)).put(OPENED, new Response(''));
+  if (f.startsWith('data/universe/')) {
+    if (!MARKS[f]) return;
+    // only from the browser's own copy: nothing is loaded a second time for this
+    const r = await fetch(url, { cache: 'only-if-cached', mode: 'same-origin' });
+    return r.ok && stash(f, r);
+  }
+  if (!f.startsWith('data/') || f.startsWith('data/cells/')) return;
+  if (!(await (await caches.open(DATA)).match(url))) await dataFile(new Request(url), url);
+}
+async function later() {
+  const c = await caches.open(SHELL),
+    all = !!((await c.match(OPENED)) || (await c.match(at('js/universe/engine.js'))));
+  for (const f of LATER) {
+    if (!all && (f.startsWith('js/universe/') || f === 'vendor/three.mjs')) continue;
+    if (!(await c.match(at(f))))
+      await fetched(f).then(
+        r => c.put(at(f), r),
+        () => {},
+      );
+  }
+}
 
 const keep = async (name, req, res) => {
   try {
@@ -290,20 +392,120 @@ async function dataFile(req, url) {
 async function shellFile(req, url) {
   const c = await caches.open(SHELL),
     page = req.mode === 'navigate',
-    had = await c.match(page ? new URL('./', root).href : req, { ignoreSearch: page });
+    had = await c.match(page ? root.href : req, { ignoreSearch: page });
   if (had) return had;
   const r = await fetch(req);
   if (r.ok && !page && url.pathname.startsWith(root.pathname)) keep(SHELL, req, r.clone());
   return r;
 }
+
+/* ---- the Universe ----
+   Its maps and catalogues are large and hardly ever change. Each is stored under an address with its fingerprint, and then never
+   asked for again. When they take too much room, those that were not used for longest go first, but not what is under core/,
+   with which it opens without a connection. */
+const NOTES = at('data/universe/used'), // when each was last used, and how large it is: { file: [time, bytes] }
+  isCore = f => f.startsWith('data/universe/core/'),
+  marked = f => `${at(f)}?v=${MARKS[f]}`,
+  fileOf = url => new URL(url).pathname.slice(root.pathname.length);
+let notes, writing;
+const usedAt = () =>
+  (notes ||= (async () => {
+    const c = await caches.open(SKY),
+      n = (await (await c.match(NOTES))?.json().catch(() => null)) || {},
+      there = new Set();
+    for (const q of await c.keys()) {
+      if (q.url === NOTES) continue;
+      const f = fileOf(q.url);
+      there.add(f);
+      // the browser may have stopped this worker before it wrote the notes
+      n[f] ||= [0, +(await c.match(q)).headers.get('content-length') || 0];
+    }
+    for (const f of Object.keys(n)) if (!there.has(f)) delete n[f];
+    return n;
+  })());
+/** Notes that a file was used. Written down a little later, many at a time. */
+async function use(f, bytes) {
+  const n = await usedAt();
+  n[f] = [Date.now(), bytes ?? n[f]?.[1] ?? 0];
+  await (writing ||= new Promise(ok => setTimeout(ok, 2000)).then(async () => {
+    writing = null;
+    await keep(SKY, NOTES, new Response(JSON.stringify(n)));
+  }));
+}
+/** As much as it may take: at most 300 MB, and never more than a tenth of what the browser gives this site. */
+const most = async () => Math.min(3e8, ((await navigator.storage?.estimate?.().catch(() => null))?.quota || 1e9) / 10);
+let turn = Promise.resolve(); // one at a time, so that the sums are right
+/** Stores a file of the Universe, if it is the one this version means, and makes room for it. */
+const stash = (f, res) =>
+  (turn = turn
+    .catch(() => {})
+    .then(async () => {
+      const b = await res.arrayBuffer(),
+        room = await most();
+      if (!MARKS[f] || b.byteLength > room / 2 || !(await fits(b, MARKS[f]))) return;
+      const c = await caches.open(SKY),
+        n = await usedAt(),
+        sum = () => Object.values(n).reduce((s, x) => s + x[1], 0);
+      delete n[f];
+      for (const [k] of Object.entries(n)
+        .filter(([k]) => !isCore(k))
+        .sort((x, y) => x[1][0] - y[1][0])) {
+        if (sum() + b.byteLength <= room) break;
+        await c.delete(at(k), { ignoreSearch: true });
+        delete n[k];
+      }
+      await c.delete(at(f), { ignoreSearch: true }); // an older version of it
+      await c.put(
+        marked(f),
+        new Response(b, {
+          headers: {
+            'content-type': res.headers.get('content-type') || 'application/octet-stream',
+            'content-length': b.byteLength,
+          },
+        }),
+      );
+      use(f, b.byteLength);
+    }));
+async function skyFile(e, url, f) {
+  const c = await caches.open(SKY),
+    had = await c.match(marked(f));
+  if (had) {
+    e.waitUntil(use(f));
+    return had;
+  }
+  try {
+    // the fingerprint in the address goes past an older copy on the way
+    const r = await fetch(marked(f), { signal: e.request.signal });
+    if (r.ok) e.waitUntil(stash(f, r.clone()).catch(() => {})); // no room: the page still gets its answer
+    return r;
+  } catch (err) {
+    const old = await c.match(at(f), { ignoreSearch: true }); // without a connection the one of an earlier version is better than none
+    if (old) return old;
+    throw err;
+  }
+}
+/** What this version does not have any more goes. Older versions of what is needed at the start stay until the new ones are here. */
+async function clearSky() {
+  if (!Object.keys(MARKS).length) return;
+  const c = await caches.open(SKY);
+  for (const q of await c.keys()) {
+    const f = fileOf(q.url);
+    if (q.url !== NOTES && q.url !== marked(f) && !(MARKS[f] && isCore(f))) await c.delete(q);
+  }
+  notes = null;
+}
+
 addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return;
   if (e.request.headers.has('range')) return;
   const rel = url.pathname.slice(root.pathname.length);
   if (rel.startsWith('data/cells/') || rel === 'sw.js') return; // many small map pieces: left to the browser
-  // so are the large maps and catalogues of the universe; what is under core/ is kept, so that it opens without a connection
-  if (rel.startsWith('data/universe/') && !rel.startsWith('data/universe/core/')) return;
+  if (rel.startsWith('data/universe/')) {
+    if (MARKS[rel]) return e.respondWith(skyFile(e, url, rel));
+    // without fingerprints, while one works on the code, only the small files needed at the start are kept
+    if (!isCore(rel)) return;
+  }
   if (rel.startsWith('data/')) return e.respondWith(dataFile(e.request, url));
   if (e.request.mode === 'navigate' && rel !== '' && rel !== 'index.html') return;
   e.respondWith(shellFile(e.request, url));

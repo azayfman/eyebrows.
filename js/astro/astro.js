@@ -21,6 +21,8 @@ import {
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { findPlaces } from '../core/geo.js';
+import { goHere, here, onHere } from '../core/here.js';
+import { story } from './craft.js';
 import * as E from './ephem.js';
 import { events, riseSet, sunCovered } from './events.js';
 import * as O from './objects.js';
@@ -78,6 +80,8 @@ const light = v => {
 };
 const DIRECTION = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'],
   towards = z => DIRECTION[Math.round(z / 45) % 8];
+/** The time of day of a moment given as d (see ephem.js), on this device's clock. */
+const hour = d => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(E.time(d));
 /** The value of a date and time field for a moment, on this device's clock. */
 const field = t => {
   const d = new Date(t),
@@ -92,6 +96,10 @@ function readDate(v, tell = toast) {
   if (year > 3000 || year < 1000 || !(t >= RANGE[0] && t <= RANGE[1])) return (tell('Choose a year from 1000 to 3000.'), null);
   return t;
 }
+
+const GREENWICH = { name: 'Greenwich', lat: 51.48, lon: 0 };
+/** The place that somebody looks at in another part of the app, if it has a name. */
+const elsewhere = () => (here()?.name ? { name: here().name, lat: here().lat, lon: here().lon } : null);
 
 export async function astro() {
   const S = {
@@ -121,7 +129,8 @@ export async function astro() {
     az: 180,
     alt: 28,
     fov: 95,
-    place: pref('home', { name: 'Greenwich', lat: 51.48, lon: 0 }),
+    // one's own place, or what one looks at on the map, until a place has been chosen here
+    place: pref('home', null) || elsewhere() || GREENWICH,
     sky: { lines: true, names: true, deep: true, grid: false, ...pref('astro.sky', {}) },
   };
   if (!LISTS[S.mode]) S.mode = 'solar';
@@ -284,17 +293,7 @@ export async function astro() {
 
   /* ---- top buttons ---- */
   const modeB = Object.entries(TITLE).map(([id, n]) => [id, btn(n, () => mode(id), 'sm')]),
-    solarOnly = [
-      btn('Overview', pic.overview, 'sm'),
-      btn(
-        'From above',
-        () => {
-          S.pitch = Math.PI / 2;
-          pic.redraw();
-        },
-        'sm',
-      ),
-    ],
+    solarOnly = [btn('Overview', pic.overview, 'sm'), btn('From above', pic.above, 'sm')],
     zoomB = [
       btn('+', () => pic.zoom(1.4), 'sm', { 'aria-label': 'Closer' }),
       btn('−', () => pic.zoom(1 / 1.4), 'sm', { 'aria-label': 'Further' }),
@@ -431,7 +430,7 @@ export async function astro() {
       return [E.SUN, ...P.slice(0, 3), E.LUNA, ...P.slice(3)]
         .map(p => [p.id, p.n, p.dwarf ? 'Dwarf planet' : p.note])
         .concat(words ? E.MOONS.map(m => [m[0], m[0], 'Moon of ' + E.byId(m[1]).n]) : []);
-    if (S.tab === 'craft') return D.craft.map(c => [c.id, c.n, `${c.who}. ${c.note}`]);
+    if (S.tab === 'craft') return D.craft.map(c => [c.id, c.n, `${c.who}. ${c.note}`, [c.launch, ...(c.also || [])].join(' ')]);
     if (S.tab === 'asteroids')
       return D.rocks.orbits.map(o => [
         o[0],
@@ -590,13 +589,28 @@ export async function astro() {
   }
 
   /* ---- left: the place ---- */
+  const offerB = h('span');
   function setPlace(p) {
     S.place = { name: p.name, lat: p.lat, lon: p.lon };
     put('home', S.place);
+    goHere(S.place, 'astro'); // onHere below shows it
+  }
+  function newPlace() {
     refresh();
     showEvents(true);
     pic.redraw();
+    const i = left.querySelector('#astroplace');
+    if (i && i !== document.activeElement) i.value = S.place.name;
   }
+  /** A button for the place one looks at in another part of the app, when that is another one: "Use Chicago". */
+  function useThat() {
+    const x = elsewhere();
+    return x && Math.hypot(x.lat - S.place.lat, x.lon - S.place.lon) > 0.05 && btn(`Use ${x.name}`, () => setPlace(x), 'sm');
+  }
+  onHere(() => {
+    if (!pref('home', null)) S.place = elsewhere() || S.place;
+    newPlace();
+  });
   function placePanel() {
     const p = h('input', { value: S.place.name, 'aria-label': 'Town or address', id: 'astroplace' }),
       out = h('div', { role: 'status' }),
@@ -663,6 +677,7 @@ export async function astro() {
         h(
           'div',
           { class: 'row' },
+          offerB,
           btn(
             'Use my location',
             () => {
@@ -747,7 +762,7 @@ export async function astro() {
     aboutB = h('p', { class: 'note', hidden: true });
     const { type, x } = o,
       note =
-        x.note ||
+        (type === 'craft' ? story(x) : x.note) ||
         (type === 'extra'
           ? x[5]
           : type === 'sat'
@@ -829,7 +844,8 @@ export async function astro() {
     const { type, x } = o,
       f = [],
       v = O.where(id, d),
-      why = O.about(id, d);
+      about = O.about(id, d),
+      why = about !== o?.x.over && about; // what became of it stands above already
     aboutB.hidden = !why;
     aboutB.textContent = why && why + '.';
     if (type === 'moon') {
@@ -973,18 +989,25 @@ export async function astro() {
       }
       return out;
     };
-  /** What an eclipse looks like from the chosen place. */
+  /** What an eclipse looks like from the chosen place, and when it begins and ends there. */
   function eclipseText(e) {
     const p = S.place.name;
     if (e.id === 'sun') {
-      const c = sunCovered(e.ecl, S.place);
-      return c.share
-        ? `From ${p}: ${c.share >= 1 ? 'total' : Math.max(1, c.share * 100).toFixed(0) + "% of the Sun's width covered"}, most at ${when(E.time(c.t), true)}`
-        : `Not visible from ${p}`;
+      const c = sunCovered(e.ecl, S.place),
+        i = c.inner;
+      if (!c.share) return `Not visible from ${p}`;
+      const long = i && Math.max(10, Math.round((i.to - i.from) * 8640) * 10), // seconds; the shape of the Moon's edge makes more than that a guess
+        what = i
+          ? `${i.ring ? 'a ring' : 'total'} for about ${[long >= 60 && `${Math.floor(long / 60)} min`, long % 60 && `${long % 60} s`].filter(Boolean).join(' ')}, from ${hour(i.from)} to ${hour(i.to)}`
+          : `${Math.max(1, Math.min(99, c.share * 100)).toFixed(0)}% of the Sun's width covered`;
+      return `From ${p}: ${what}. ${c.late ? `Already going on at sunrise, ${hour(c.from)}` : `Begins ${hour(c.from)}`}, most at ${hour(c.t)}, ${c.soon ? `still going on at sunset, ${hour(c.to)}` : `ends ${hour(c.to)}`}.`;
     }
     const upAt = [e.ecl.from, e.ecl.t, e.ecl.to].filter(Boolean).filter(d => height('moon', d)[0] > 0).length,
-      hidden = e.ecl.type === 'faint' ? 'Only a slight shade on the Moon. ' : '';
-    return hidden + (upAt === 0 ? `Below the horizon in ${p}` : `The Moon is up in ${p}${upAt === 3 ? '' : ' for part of it'}`);
+      hidden = e.ecl.type === 'faint' ? 'Only a slight shade on the Moon. ' : '',
+      span = `${{ total: 'Total', partial: 'In the dark shadow', faint: 'In the shade' }[e.ecl.type]} from ${hour(e.ecl.from)} to ${hour(e.ecl.to)}. `;
+    return (
+      hidden + span + (upAt === 0 ? `Below the horizon in ${p}` : `The Moon is up in ${p}${upAt === 3 ? '' : ' for part of it'}`)
+    );
   }
   let eventKey = '',
     working = 0;
@@ -1005,14 +1028,17 @@ export async function astro() {
       return;
     }
     // while time runs, a list that is being used must not move under the finger
-    const key = [l[0]?.t, l[0]?.title, many, kind.value, S.place.name].join();
+    const key = [l[0]?.t, l[0]?.title, many, kind.value, S.place.name, elsewhere()?.name].join();
     if (key === eventKey || (eventKey && !force && eventB.matches(':hover, :focus-within') && S.play && !S.live)) return;
     eventKey = key;
     set(
       whereB,
       `Rise, set and eclipses are for ${S.place.name}. Times are on this device's clock, ${zoneName(S.t)}. `,
       btn('Change place', toPlace, 'sm'),
+      ' ',
+      useThat(),
     );
+    set(offerB, useThat());
     set(
       eventB,
       l.slice(0, many).map(e =>

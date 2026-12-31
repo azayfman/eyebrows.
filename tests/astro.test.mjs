@@ -237,7 +237,7 @@ async function things() {
     'and after its known path it is at its planet, marked as an estimate',
     await within(
       p,
-      async () => /shown at Jupiter/.test(await text(p, '.chosen')) && (await fact(p, 'How exact')) === 'An estimate',
+      async () => /It is at Jupiter on this day/.test(await text(p, '.chosen')) && (await fact(p, 'How exact')) === 'An estimate',
     ),
     await text(p, '.chosen'),
   );
@@ -365,7 +365,7 @@ async function failures() {
   const shown = await p.locator('.skynote').innerText();
   check('a damaged file is named', /The list of stars could not be loaded/.test(shown), shown);
   await tab(p, 'Missions');
-  check('the other lists are there', (await p.locator(list).count()) === 15);
+  check('the other lists are there', (await p.locator(list).count()) >= 60);
   await p.evaluate(() => {
     localStorage['hb.astro.saved'] = '["planet:TRAPPIST-1 e"]';
     localStorage['hb.universe.called'] = '{"planet:TRAPPIST-1 e":"TRAPPIST-1 e"}';
@@ -407,6 +407,104 @@ async function failures() {
   await ctx.close();
 }
 
+/** The names in the picture as they stand: which are there, and which cover each other or leave the picture. */
+const names = p =>
+    p.evaluate(() => {
+      const cv = document.querySelector('.stage canvas'),
+        n = cv.names,
+        bad = [];
+      n.forEach((a, i) => {
+        if (a[0] < 0 || a[1] < 0 || a[2] > cv.clientWidth || a[3] > cv.clientHeight) bad.push(a[5] + ' is cut off');
+        for (const b of n.slice(0, i))
+          if (a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]) bad.push(a[5] + ' over ' + b[5]);
+      });
+      return { named: n.map(a => a[5]), bad };
+    }),
+  WORLDS = ['Sun', 'Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];
+async function named(p, screen) {
+  for (const day of ['2026-12-31T12:00', '2027-06-15T12:00', '2028-03-01T12:00', '2030-10-10T12:00']) {
+    await goTo(p, day);
+    await p.waitForTimeout(250);
+    const { named, bad } = await names(p);
+    check(
+      `${screen}, ${day.slice(0, 10)}: the Sun and all planets have their names`,
+      WORLDS.every(n => named.includes(n)),
+      named,
+    );
+    check(`${screen}, ${day.slice(0, 10)}: no name covers another`, !bad.length, bad);
+  }
+}
+
+/* ---- names in the picture, and the missions ---- */
+async function missions() {
+  const ctx = await context(br, { answers }),
+    { p, errs } = await ready(ctx);
+  await named(p, 'desktop');
+  await p.click('.viewtabs >> text="From above"');
+  await p.waitForTimeout(200);
+  check('from above no name covers another either', !(await names(p)).bad.length, (await names(p)).bad);
+  await pick(p, 'Missions', 'mro');
+  check('a mission is found by its short name', (await text(p, '.chosen h3')) === 'Mars Reconnaissance Orbiter');
+  await goTo(p, '2027-01-02T12:00');
+  check('one at Mars tells how it circles there', /In orbit around Mars, \d+ to \d+ km above/.test(await text(p, '.chosen')));
+  check('and stands beside Mars', /^Mars, about [\d,]+ km/.test(await fact(p, 'Close to')), await fact(p, 'Close to'));
+  await pick(p, 'Missions', 'cassini');
+  check(
+    'a finished mission is in the list, with its end',
+    /clouds of Saturn on 15 September 2017/.test(await text(p, '.chosen')),
+  );
+  await goTo(p, '2010-01-01T12:00');
+  check('and is found on its days', /^Saturn, about/.test(await fact(p, 'Close to')), await fact(p, 'Close to'));
+  await pick(p, 'Missions', 'soho');
+  await goTo(p, '2027-08-15T12:00');
+  check(
+    'SOHO stays near the Earth when its path has ended',
+    /^Earth, about 1,\d00,000 km/.test(await fact(p, 'Close to')),
+    await fact(p, 'Close to'),
+  );
+  await mode(p, 'Night sky');
+  await p.waitForTimeout(300);
+  check(
+    'in the night sky no name covers another',
+    !(await names(p)).bad.filter(x => / over /.test(x)).length,
+    (await names(p)).bad,
+  );
+  check('no page errors', !errs.length, errs);
+  await ctx.close();
+}
+
+/* ---- the place one looks at in another part of the app ---- */
+async function elsewhere() {
+  const chicago = { lat: 41.88, lon: -87.63, name: 'Chicago', by: 'map' },
+    oslo = { name: 'Oslo', lat: 59.91, lon: 10.75 },
+    start = async home => {
+      const ctx = await context(br, { answers });
+      await ctx.addInitScript(
+        ([c, h]) => {
+          if (localStorage.getItem('hb.here')) return;
+          localStorage.setItem('hb.here', JSON.stringify({ ...c, at: Date.now() }));
+          if (h) localStorage.setItem('hb.home', JSON.stringify(h));
+        },
+        [chicago, home],
+      );
+      return { ctx, ...(await ready(ctx)) };
+    };
+  const a = await start(null);
+  check('without a place of its own Astro takes the one from the map', /are for Chicago/.test(await text(a.p, '.dates')));
+  await a.ctx.close();
+  const { ctx, p, errs } = await start(oslo);
+  check('a place chosen here stays', /are for Oslo/.test(await text(p, '.dates')), (await text(p, '.dates')).slice(0, 90));
+  await p.click('.dates >> text="Use Chicago"');
+  check('and the other one is one press away', await within(p, async () => /are for Chicago/.test(await text(p, '.dates'))));
+  check('then there is nothing left to offer', !(await p.locator('.dates >> text="Use Chicago"').count()));
+  const kept = await p.evaluate(() =>
+    [localStorage.getItem('hb.home'), localStorage.getItem('hb.here')].map(x => JSON.parse(x).name),
+  );
+  check('it is kept as the place of the sky', kept.join() === 'Chicago,Chicago', kept);
+  check('no page errors', !errs.length, errs);
+  await ctx.close();
+}
+
 /* ---- phone ---- */
 async function small() {
   for (const [name, o] of [
@@ -424,6 +522,7 @@ async function small() {
     const [bar, pic, tools] = [await y('.viewtabs'), await y('.stage'), await y('.skytools')];
     check(`${name}: buttons do not cover the picture`, bar[1] <= pic[0] + 1 && pic[1] <= tools[0] + 1, [bar, pic, tools]);
     check(`${name}: the picture fits the screen`, pic[1] - pic[0] < o.viewport.height * 0.7 && pic[1] - pic[0] > 200, pic);
+    await named(p, name);
     check(`${name}: no sideways scrolling`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await p.fill('.picklist input[type=search]', 'jupiter');
     await p.locator(list).first().tap();
@@ -444,7 +543,7 @@ async function small() {
 try {
   broken = 'sky';
   await failures();
-  await Promise.all([time(), things(), small()]);
+  await Promise.all([time(), things(), missions(), elsewhere(), small()]);
 } finally {
   await br.close();
   site.close();

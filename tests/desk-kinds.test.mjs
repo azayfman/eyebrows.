@@ -62,12 +62,18 @@ const same = [
   ['url', 'https://example.org/a?utm_source=x', 'https://example.org/a'],
   ['org', 'Acme Ltd', 'ACME Limited'],
   ['org', 'Acme S.A.', 'ACME SA'],
+  ['org', 'Acme AG', 'Acme Aktiengesellschaft'],
+  ['org', 'Acme s.r.o.', 'ACME, spol. s r.o.'],
+  ['org', 'Acme S. A.', 'Acme, Société Anonyme'],
+  ['org', 'Acme PLC', 'Acme Public Limited Company'],
+  ['org', 'Acme Bank, N.A.', 'Acme Bank, National Association'],
   ['topic', '東京', '東京'],
 ];
 const differ = [
   ['url', 'https://youtu.be/AbC', 'https://youtu.be/aBc'],
   ['crypto', '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', '1bvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2'],
   ['org', 'Acme Ltd', 'Acme'],
+  ['org', 'Acme AG', 'Acme Energy AG'],
   ['place', '51.5, -0.12', '51.5, 0.12'],
   ['topic', '東京', '大阪'],
 ];

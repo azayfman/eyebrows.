@@ -105,8 +105,9 @@ export const CANADA = [
       cols: ['EVENT_UNIQUE_ID', 'CRIME_TYPE', 'PREMISES_TYPE', 'HOUR', 'NEIGHBOURHOOD_158'],
       row: (a, tz) => ({
         id: a.EVENT_UNIQUE_ID + a.CRIME_TYPE,
+        case: a.EVENT_UNIQUE_ID,
         what: a.CRIME_TYPE,
-        detail: a.PREMISES_TYPE,
+        place: a.PREMISES_TYPE,
         when: joined(a.OCC_DATE_AGOL, a.HOUR == null ? '' : `${a.HOUR}:00`, tz),
         where: (a.NEIGHBOURHOOD_158 || '').replace(/ \(\d+\)$/, ''),
       }),
@@ -132,6 +133,7 @@ export const CANADA = [
       cols: ['UniqueIdentifier', 'occ_type', 'case_type_pubtrans', 'time_est', 'municipality', 'case_status'],
       row: (a, tz) => ({
         id: a.UniqueIdentifier,
+        case: String(a.UniqueIdentifier).replace(/_\d+$/, ''),
         what: a.case_type_pubtrans || a.occ_type,
         detail: a.occ_type,
         when: joined(a.rep_date, a.time_est, tz),
@@ -160,6 +162,7 @@ export const CANADA = [
       cols: ['GO_Number', 'Offence_Category', 'Offence_Summary', 'Reported_Hour', 'Intersection'],
       row: (a, tz) => ({
         id: a.GO_Number + a.Offence_Category,
+        case: a.GO_Number,
         what: a.Offence_Category,
         detail: a.Offence_Summary,
         when: joined(a.Reported_Date, a.Reported_Hour, tz),
@@ -306,6 +309,7 @@ export const CANADA = [
       cols: ['OccFileNo', 'CrimeType', 'CrimeCat'],
       row: (a, tz) => ({
         id: a.OccFileNo + a.CrimeType,
+        case: a.OccFileNo,
         what: a.CrimeType,
         detail: (a.CrimeCat || '').replace(/ \(.*/, ''),
         when: local(a.OccDate, tz),
@@ -330,7 +334,7 @@ export const CANADA = [
     ask: arcgis('https://services5.arcgis.com/QFS1kYToUwENLBg0/arcgis/rest/services/Incident_Reporting/FeatureServer/0', {
       time: 'incident_datetime',
       cols: ['id', 'occ_num', 'category', 'location_block'],
-      row: a => ({ id: a.id, what: a.category, where: a.location_block }),
+      row: a => ({ id: a.id, case: a.occ_num, what: a.category, where: a.location_block }),
     }),
   },
   {
@@ -344,14 +348,19 @@ export const CANADA = [
     lon: -79.75,
     reach: 35,
     lag: 1,
-    late: 'about 8 hours later',
+    late: '8 to 20 hours later',
     page: item('3fa1874872184918aa711adefc9769f0'),
     terms: none('https://www.haltonpolice.ca/'),
     note: 'Oakville, Burlington, Milton and Halton Hills.',
     ask: arcgis('https://services2.arcgis.com/o1LYr96CpFkfsDJS/arcgis/rest/services/Crime_Map/FeatureServer/0', {
       time: 'DATE',
       cols: ['CASE_NO', 'DESCRIPTION', 'LOCATION', 'CITY'],
-      row: a => ({ id: a.CASE_NO + a.DESCRIPTION, what: a.DESCRIPTION, where: [a.LOCATION, a.CITY].filter(Boolean).join(', ') }),
+      row: a => ({
+        id: a.CASE_NO + a.DESCRIPTION,
+        case: a.CASE_NO,
+        what: a.DESCRIPTION,
+        where: [a.LOCATION, a.CITY].filter(Boolean).join(', '),
+      }),
     }),
   },
   /* ---- emergency calls ---- */
@@ -387,6 +396,7 @@ export const CANADA = [
     area: 'Winnipeg',
     owner: 'City of Winnipeg',
     kind: 'live',
+    about: 'fires and rescues',
     whole: true,
     tz: 'America/Winnipeg',
     lat: 49.895,
@@ -446,14 +456,16 @@ export const CANADA = [
     area: 'Edmonton',
     owner: 'City of Edmonton',
     kind: 'live',
+    about: 'fires and rescues',
     whole: true,
     tz: 'America/Edmonton',
     lat: 53.544,
     lon: -113.494,
     reach: 28,
     lag: 1,
-    late: 'about half a day later, each night',
-    hours: 15,
+    late: 'up to a day later, each night',
+    hours: 24,
+    daily: true,
     page: 'https://data.edmonton.ca/d/7hsn-idqi',
     terms: [
       'City of Edmonton open data terms',
@@ -467,7 +479,6 @@ export const CANADA = [
       row: r => ({
         id: r.event_number,
         what: r.event_description,
-        detail: 'Fire and rescue',
         where: [/no location/i.test(r.approximate_location) ? '' : r.approximate_location, r.neighbourhood_name]
           .filter(Boolean)
           .join(', '),
@@ -475,6 +486,23 @@ export const CANADA = [
     }),
   },
 ];
+/* Canberra: "Incident: …<br />Location: …<br />Agency: Fire<br />…". Bush fires in the state around it are in the same list, and in that of
+   New South Wales. */
+export function canberra(x) {
+  const of = word => new RegExp(`(?:^|<br ?/?>)\\s*${word}: ([^<]*)`).exec(x.description || '')?.[1].trim() || '';
+  if (x.state !== 'ACT' || !/^(Fire|SES|RFS)/i.test(of('Agency'))) return null;
+  const [place, suburb] = [of('Location').replace(/,? \d{4}$/, ''), of('Suburb')],
+    [lat, lon] = x.point?.coordinates || [];
+  return {
+    id: x.guid,
+    what: of('Type'),
+    when: worded(of('Time of Call'), 'Australia/Sydney'),
+    lat: +lat,
+    lon: +lon,
+    where: place || suburb,
+    state: of('Status'),
+  };
+}
 export const ELSEWHERE = [
   {
     id: 'uk',
@@ -572,11 +600,33 @@ export const ELSEWHERE = [
         }),
   },
   {
+    id: 'canberra-fire',
+    name: 'ACT Emergency Services Agency',
+    area: 'Canberra',
+    owner: 'Australian Capital Territory',
+    kind: 'live',
+    about: 'fires, crashes, rescues and storm damage',
+    whole: true,
+    tz: 'Australia/Sydney',
+    lat: -35.35,
+    lon: 149.1,
+    reach: 60,
+    lag: 0,
+    late: 'minutes later',
+    every: 5,
+    wide: 25,
+    page: 'https://esa.act.gov.au/',
+    terms: ['ACT Government copyright', 'https://esa.act.gov.au/copyright'],
+    note: 'What the fire brigades and the rescue service are at right now. Calls for ambulances are left out.',
+    ask: async q => (await q.get('https://esa.act.gov.au/feeds/allincidents.json')).map(canberra).filter(Boolean),
+  },
+  {
     id: 'queensland-fire',
     name: 'Queensland Fire Department',
     area: 'Queensland',
     owner: 'State of Queensland',
     kind: 'live',
+    about: 'fires and rescues',
     whole: true,
     tz: 'Australia/Brisbane',
     lat: -27.47,
@@ -609,6 +659,7 @@ export const ELSEWHERE = [
     area: 'New South Wales',
     owner: 'State of New South Wales',
     kind: 'live',
+    about: 'bush fires and rescues',
     whole: true,
     tz: 'Australia/Sydney',
     lat: -33.87,
@@ -643,6 +694,7 @@ export const ELSEWHERE = [
     area: 'Victoria, Australia',
     owner: 'State of Victoria',
     kind: 'live',
+    about: 'fires, floods and rescues',
     whole: true,
     tz: 'Australia/Melbourne',
     lat: -37.81,
@@ -676,6 +728,7 @@ export const ELSEWHERE = [
     area: 'Western Australia',
     owner: 'State of Western Australia',
     kind: 'live',
+    about: 'fires, crashes and rescues',
     whole: true,
     tz: 'Australia/Perth',
     lat: -31.95,

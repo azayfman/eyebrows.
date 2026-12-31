@@ -137,19 +137,21 @@ export function areaPanel(S, shown, pick) {
         const n = d.type === 'areas' ? areasIn(d, inside) : drawn(id);
         if (n) out.push([L, num(n)]);
       } else {
+        const here = [];
         let n = 0;
         for (let i = 0; i < d.n; i++)
           if (inside(d.lat[i], d.lon[i])) {
+            here.push(i);
             n += d.weight ? d.weight[i] : 1;
             if (!d.weight) near.push([id, d, i]);
           }
-        if (n) out.push([L, num(n)]);
+        if (n) out.push([L, d.here ? d.here(here) : num(n)]);
       }
     }
     if (listing) return nearest();
     // describing a hundred thousand items takes a while, so names come from a sample then
     const step = Math.max(1, Math.floor(near.length / 6000)),
-      some = near.filter((_, k) => k % step === 0).map(([, d, i]) => d.get(i)),
+      some = near.filter((_, k) => k % step === 0).map(([, d, i]) => (d.brief || d.get)(i)),
       made = countNames(some, x => x.made),
       run = countNames(some, x => x.run),
       kinds = countNames(some, x => x.kind);

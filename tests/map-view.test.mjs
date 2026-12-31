@@ -13,6 +13,17 @@ const { base, close } = await serve(async rel => {
   // these pieces exist only where the data script has run, so the test leaves them out everywhere
   if (rel.startsWith('data/cells/')) throw new Error('missing on purpose');
   if (rel === 'data/alprgrid.json') return JSON.stringify(grid);
+  if (rel === 'data/milair.json')
+    return JSON.stringify({
+      updated: new Date(Date.now() - 72e5).toISOString(),
+      source: 'adsb.lol',
+      note: 'Many fly without.',
+      hidden: 43,
+      data: [
+        ['a1', 'RCH1', '05-5140', 'C30J', 10, 10, 25000, 300, 90],
+        ['a2', 'RCH2', '', 'H60', 14, 16, 0, 4, 45],
+      ],
+    });
   if (rel === 'data/manifest.json')
     return JSON.stringify({ ...JSON.parse(await fs.readFile(path.join(root, rel))), alprgrid: { updated: grid.updated } });
 });
@@ -134,6 +145,41 @@ const quiet = {
 };
 
 const jobs = [
+  /* a copy of the military aircraft: where they were, not where they are */
+  async () => {
+    const { ctx, p, errs } = await start('#/map/world', {
+      stored: { ...quiet, 'on.world': ['mil'], camera: { ...quiet.camera, zoom: 3 } },
+    });
+    check('aircraft from a copy are drawn', await until(p, () => S.data.mil?.n && S.map.getLayer('L-mil-p')));
+    const row = i => p.evaluate(i => S.choose('mil', S.data.mil.rows[i]), i),
+      circle = () =>
+        p.evaluate(() =>
+          S.map
+            .getSource('reach')
+            ?.serialize()
+            .data.features.map(f => f.geometry.coordinates[0]),
+        );
+    check('and fainter than live ones', (await p.evaluate(() => S.map.getPaintProperty('L-mil-p', 'icon-opacity'))) === 0.5);
+    await row(0);
+    const ring = (await circle())?.[0];
+    check(
+      'a circle shows how far a chosen one can be by now: 300 knots for two hours',
+      ring?.length === 73 && Math.abs(Math.max(...ring.map(c => c[1])) - 20) < 0.2,
+      ring,
+    );
+    check('the panel says when it was there', /Was here\s+\d.*2 h ago/.test(await p.locator('.side.r').innerText()));
+    if (process.env.PICTURES) await p.screenshot({ path: process.env.PICTURES + '/mil.png' });
+    await row(1);
+    check('one on the ground has none', (await circle())?.length === 0, await circle());
+    await row(0);
+    await p.keyboard.press('Escape');
+    check(
+      'the circle goes when nothing is chosen',
+      await until(p, () => !S.map.getSource('reach').serialize().data.features.length),
+    );
+    check('aircraft: no errors on the page', !errs.length, errs);
+    await ctx.close();
+  },
   /* refreshing, keyboard, lists */
   async () => {
     const { ctx, p, errs } = await start('#/map/world', { stored: quiet });

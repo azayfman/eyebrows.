@@ -36,6 +36,11 @@ const setClock = by => {
 const realNow = Date.now(),
   ahead = (+process.env.DAYS_AHEAD || 0) * 864e5;
 if (ahead) setClock(ahead);
+/**
+ * GitHub's machines have no graphics card and run several browsers at once, so what takes a second elsewhere can take many there.
+ * Times that a test allows, for something to happen or for how long it takes, are multiplied by this.
+ */
+export const SLOW = process.env.CI ? 4 : 1;
 /** Collects results. Call done() last: it prints the failures and a total, and sets the exit code. */
 export function checks(name) {
   let n = 0,
@@ -100,6 +105,15 @@ export async function browser({ maps = false } = {}) {
     firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false },
   });
 }
+/* Short messages leave the screen after a few seconds, and a slow machine may not look in time. So the page keeps what they said. */
+const noteToasts = () => {
+  window.TOLD = [];
+  new MutationObserver(l => {
+    for (const m of l) if (m.target.id === 'toasts') for (const n of m.addedNodes) window.TOLD.push(n.textContent);
+  }).observe(document, { childList: true, subtree: true });
+};
+/** All short messages since the page was opened, the newest last. */
+export const told = p => p.evaluate(() => window.TOLD.join('\n'));
 /**
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }
  * stands in for a source; a body can be an object (sent as JSON), a string, or { status, body, contentType, headers }.
@@ -109,6 +123,8 @@ export async function context(br, { answers = {}, clock, ...opts } = {}) {
   const ctx = await br.newContext({ viewport: { width: 1360, height: 820 }, ...opts }),
     by = clock ? +new Date(clock) - realNow : ahead;
   if (by) await ctx.addInitScript(setClock, by);
+  await ctx.addInitScript(noteToasts);
+  ctx.setDefaultTimeout(30e3 * (SLOW > 1 ? 3 : 1));
   await ctx.route(
     u => u.hostname !== 'localhost',
     async r => {
@@ -130,9 +146,13 @@ export async function context(br, { answers = {}, clock, ...opts } = {}) {
   );
   return ctx;
 }
-/** Runs jobs side by side: all at once on a computer with room, fewer on GitHub's small machines, which draw maps slowly. */
+/**
+ * Runs jobs side by side: all at once on a computer with room, fewer on GitHub's small machines, which draw maps slowly.
+ * JOBS=1/3 runs only every third of them: tests/run.mjs deals the longest files out in pieces.
+ */
 export async function together(jobs, failed, most = jobs.length) {
-  const queue = [...jobs];
+  const [piece, of] = (process.env.JOBS || '1/1').split('/').map(Number),
+    queue = jobs.filter((_, i) => i % of === piece - 1);
   await Promise.all(
     Array.from({ length: !process.env.CI ? most : process.env.BROWSER === 'firefox' ? 1 : 3 }, async () => {
       while (queue.length) await queue.shift()().catch(failed);

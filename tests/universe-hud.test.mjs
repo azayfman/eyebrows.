@@ -1,0 +1,228 @@
+// The frame over the universe in a real browser: search, choosing, facts, lists, layers, links, tours, keys, and the sheet of a phone.
+import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
+const { check, done } = checks('universe-hud');
+const site = await serve(),
+  br = await browser({ maps: true });
+
+const SPACE = 'canvas.space';
+/** Runs code with the engine as U. */
+const uni = (p, f, x) =>
+    p.evaluate(
+      ([c, x]) => new Function('U', 'x', `return (${c})(U, x)`)(document.querySelector('canvas.space').universe, x),
+      [String(f), x],
+    ),
+  chosen = p => uni(p, U => U.chosen?.id ?? null),
+  /** Waits until something holds. Pictures take long without a graphics chip, so it asks for one each time. */
+  until = async (p, f, x, ms = 15000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const v = await uni(p, f, x).catch(() => null);
+      if (v) return v;
+      await uni(p, U => U.draw()).catch(() => {});
+      await p.waitForTimeout(60);
+    }
+    return null;
+  },
+  near = (p, id) =>
+    until(
+      p,
+      (U, id) => {
+        const x = U.items.find(id),
+          pl = x?.at(U.days());
+        return pl && U.away(pl) < Math.max(U.viewing(x), x.r * 6) * 1.5;
+      },
+      id,
+    ),
+  /** Where a thing is on the page. */
+  at = (p, id) =>
+    uni(
+      p,
+      (U, id) => {
+        const v = new U.THREE.Vector3(...U.rel(U.where(id))).applyQuaternion(U.cam.q.clone().invert()),
+          F = U.h / 2 / Math.tan((U.cam.fov * Math.PI) / 360),
+          r = U.canvas.getBoundingClientRect();
+        return { x: r.left + U.w / 2 + (v.x / -v.z) * F, y: r.top + U.h / 2 - (v.y / -v.z) * F, front: v.z < 0 };
+      },
+      id,
+    ),
+  text = (p, s) => p.locator(s).first().innerText(),
+  seen = (p, s) => p.locator(s).first().isVisible(),
+  /** The picture only moves when it is asked to: without a graphics chip it would keep the page from everything else. */
+  still = p =>
+    p.evaluate(async s => {
+      const U = document.querySelector(s).universe;
+      await U.ready;
+      U.play(false);
+      U.draw();
+    }, SPACE),
+  // flights are followed in universe-flight.test.mjs; with less motion one is there at once
+  ready = async (opts = {}, hash = '#/astro/universe', keep = {}) => {
+    const ctx = await context(br, { viewport: { width: 960, height: 600 }, reducedMotion: 'reduce', ...opts });
+    await ctx.addInitScript(k => {
+      if (localStorage.getItem('hb.universe.level')) return;
+      for (const [a, b] of Object.entries({ level: 'low', folded: false, ...k }))
+        localStorage.setItem('hb.universe.' + a, JSON.stringify(b));
+    }, keep);
+    const x = await open(ctx, site.base, hash);
+    await x.p.waitForFunction(s => document.querySelector(s)?.universe, SPACE, { timeout: 30000 });
+    await still(x.p);
+    return { ...x, ctx };
+  };
+
+/* ---- a computer, mostly by keyboard ---- */
+async function desk() {
+  const { p, errs, ctx } = await ready();
+  check('the first visit explains how to fly', /Welcome/.test(await text(p, '.uintro')) && (await seen(p, '.uintro kbd')));
+  check('the picture names its keys', /search/.test(await p.getAttribute(SPACE, 'aria-label')));
+  await p.click('.uintro .btn.hot');
+  check('the card can be put away', !(await seen(p, '.uintro')));
+  await p.keyboard.press('?');
+  check(
+    'and opened again with the question mark, with the keyboard in it',
+    await p.evaluate(() => document.querySelector('.uintro').contains(document.activeElement)),
+  );
+  await p.keyboard.press('Escape');
+  check('Escape closes it', !(await seen(p, '.uintro')));
+
+  await p.keyboard.press('/');
+  await p.keyboard.type('satu');
+  await p.waitForSelector('.ures [role=option]');
+  check('typing finds things', /Saturn/.test(await text(p, '.ures [role=option][aria-selected=true]')), await text(p, '.ures'));
+  check('with their distance', /(km|AU)/.test(await text(p, '.ures [role=option] .s')));
+  await p.keyboard.press('Enter');
+  check('Enter flies there', await near(p, 'saturn'));
+  check('and it is chosen', (await chosen(p)) === 'saturn');
+  check('the keys fly again after a search', await p.evaluate(s => document.activeElement.matches(s), SPACE));
+  await p.waitForSelector('.ufacts:not([hidden])');
+  check('the facts name it', /Saturn/.test(await text(p, '.ufacts h3')), await text(p, '.ufacts'));
+  await p.keyboard.press('Control+k');
+  await p.keyboard.type('qqqxyz');
+  await p.waitForSelector('.ures .note');
+  check('a search without a result says so', /Nothing here is called “qqqxyz”/.test(await text(p, '.ures')));
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+
+  await p.click('.ufacts >> text="Save"');
+  check(
+    'what is saved is in the list that all of Astro uses',
+    (await p.evaluate(() => localStorage.getItem('hb.astro.saved'))) === '["saturn"]',
+  );
+  await p.click('.ubuttons >> text="Places"');
+  await p.click('[data-list=saved]');
+  check('and in the list here', /Saturn/.test(await text(p, '.uleft:not([hidden]) .uplain')));
+  await p.click('.uleft:not([hidden]) >> text="All lists"');
+  await p.click('[data-list=planet]');
+  await p.waitForSelector('.uleft [data-id=mars]');
+  await p.click('.uleft [data-id=mars]');
+  check('a list flies there too', (await near(p, 'mars')) && (await chosen(p)) === 'mars');
+  await p.keyboard.press('Escape');
+  check('Escape closes the list', !(await seen(p, '.uleft >> nth=0')));
+  await p.click('.ubuttons >> text="Places"');
+  await p.click('.uleft:not([hidden]) >> text="All lists"');
+  await p.click('[data-list=visited]');
+  check('the places one has been to are kept', /Mars[^]*Saturn/.test(await text(p, '.uleft:not([hidden]) .uplain')));
+  await p.click('.ubuttons >> text="Places"');
+
+  /* choosing in the picture */
+  await uni(p, U => (U.jump('jupiter'), U.choose(null), U.draw()));
+  await p.waitForSelector('.ufacts', { state: 'hidden' });
+  const j = await at(p, 'jupiter');
+  await p.mouse.click(j.x, j.y);
+  check('a click chooses what is there', (await chosen(p)) === 'jupiter', await chosen(p));
+  check('and its facts open', await seen(p, '.ufacts'));
+  await p.mouse.click(j.x - 330, j.y + 60);
+  check('a click beside it lets go', (await chosen(p)) !== 'jupiter', await chosen(p));
+  await uni(p, U => (U.jump('mars', { far: 3e5 }), U.choose(null), U.draw()));
+  const m = await at(p, 'mars');
+  await p.mouse.dblclick(m.x, m.y);
+  check('a double click flies there', (await near(p, 'mars')) && (await chosen(p)) === 'mars');
+
+  /* layers */
+  await p.click('.ubuttons >> text="Layers"');
+  await p.waitForSelector('[data-layer=stars]');
+  await p.click('[data-layer=stars]');
+  check('a layer can be switched off', await uni(p, U => !U.layers.get('stars').shown));
+  await p.selectOption('.uleft:not([hidden]) select', 'medium');
+  check('another level of detail says when it counts', /next time/.test(await text(p, '.uleft:not([hidden])')));
+  await p.selectOption('.uleft:not([hidden]) select', 'low');
+  await p.reload();
+  await p.waitForFunction(s => document.querySelector(s)?.universe, SPACE);
+  await still(p);
+  check('and stays off', await uni(p, U => !U.layers.get('stars').shown));
+  check('the first card does not come back', !(await seen(p, '.uintro')));
+  check('no error on the way (computer)', !errs.length, errs);
+  await ctx.close();
+}
+
+/* ---- a link, the ladder and a tour ---- */
+async function trips() {
+  const { p, errs, ctx } = await ready({}, '#/astro/universe/neptune', { met: 1 });
+  check('a link opens the right place', (await near(p, 'neptune')) && (await chosen(p)) === 'neptune', await chosen(p));
+  await until(p, () => /Neptune/.test(document.querySelector('.uspot').textContent));
+  check('the line below says where one is', /from Neptune|above Neptune/.test(await text(p, '.uspot')), await text(p, '.uspot'));
+  await p.click('[data-step=earth]');
+  check('the ladder takes one to the Earth', await near(p, 'earth'));
+  check(
+    'and shows it',
+    await until(p, () => document.querySelector('[data-step=earth]').getAttribute('aria-current') === 'location'),
+  );
+
+  await p.click('.ubuttons >> text="Tours"');
+  await p.click('[data-tour=solar]');
+  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour h3').textContent));
+  check('a tour begins at its first stop', /1 of 14/.test(await text(p, '.utourname')), await text(p, '.utour'));
+  await p.click('.utour >> text="Next"');
+  await p.waitForFunction(() => /Venus/.test(document.querySelector('.utour h3').textContent));
+  check('and goes on', (await near(p, 'venus')) && /2 of 14/.test(await text(p, '.utourname')));
+  check('with less motion it waits to be asked', !(await seen(p, '.utour >> text="Pause"')));
+  await p.click('.utour >> text="Back"');
+  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour h3').textContent));
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await p.click('.utour >> text="Next"');
+  await p.click('.utour >> text="Pause"');
+  check('it can be paused', await seen(p, '.utour >> text="Go on"'));
+  await p.click('.utour >> text="End"');
+  check('and ended, with the keys back at the picture', await p.evaluate(s => document.activeElement.matches(s), SPACE));
+  check('no error on the way (tour)', !errs.length, errs);
+  await ctx.close();
+}
+
+/* ---- a phone ---- */
+async function hand() {
+  const { p, errs, ctx } = await ready(phone, '#/astro/universe', { met: 1 }),
+    tall = () => p.evaluate(() => document.querySelector('.ufacts').offsetHeight),
+    small = await p.evaluate(() =>
+      [...document.querySelectorAll('.uhud button, .uhud input')]
+        .filter(x => x.offsetWidth && !x.closest('.ufacts') && (x.offsetHeight < 44 || x.offsetWidth < 40))
+        .map(x => x.outerHTML.slice(0, 80)),
+    );
+  check('everything is large enough for a thumb', !small.length, small);
+  await uni(p, U => (U.jump('saturn'), U.choose(null), U.draw()));
+  const s = await at(p, 'saturn');
+  await p.touchscreen.tap(s.x, s.y);
+  check('a tap chooses', (await chosen(p)) === 'saturn', await chosen(p));
+  await p.waitForSelector('.ufacts:not([hidden])');
+  await p.waitForTimeout(400);
+  const low = await tall();
+  check('the sheet leaves the picture in sight', low < 200, low);
+  await p.tap('.ufacts .ugrip');
+  await p.waitForFunction(h => document.querySelector('.ufacts').offsetHeight > h + 80, low);
+  check('it can be pulled up', (await tall()) > low + 80);
+  await p.tap('.ufacts [aria-label="Close the facts"]');
+  check('and put away', !(await seen(p, '.ufacts')) && (await chosen(p)) === 'saturn');
+  await p.tap('.uround');
+  check('there is a stick for flying', await seen(p, '.upad'));
+  check(
+    'nothing stands out at the side',
+    await p.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.uhud').scrollWidth <= innerWidth,
+    ),
+  );
+  check('no error on the way (phone)', !errs.length, errs);
+  await ctx.close();
+}
+
+await together([desk, trips, hand], e => check('the test itself', false, String(e.stack).slice(0, 900)), 1);
+await br.close();
+site.close();
+done();

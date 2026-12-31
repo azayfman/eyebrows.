@@ -4,6 +4,7 @@ import { between, length } from './space.js';
 export function makeFly(U) {
   const keys = new Set(),
     { THREE } = U;
+  U.u.uStep = { value: 0 }; // parsecs flown in one picture
   let active = false;
   addEventListener('keydown', e => {
     if (!active || e.target.closest?.('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;

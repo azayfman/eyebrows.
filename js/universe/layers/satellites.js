@@ -143,7 +143,13 @@ void main(){
     vec2 l = lamp(m - 2.5 * log(max(sunny, 1e-4)) / log(10.));
     // Seen as a whole they would be too faint for any eye. Then each gives a little light of its own, so that the swarm shows its shape.
     float all_ = uAll * look.y * (.3 + .7 * sunny) * clamp(ra / d * uPx / 330., .16, 1.); // less where they crowd on few pixels
-    if (all_ > l.y) l = vec2(uDpr * (2.2 + 1.6 * all_), all_);
+    // in front of the Earth, above all of its day side, they stay out of the way: the planet comes first
+    vec3 w = v / d; float mid = dot(uEarth, w), miss = length(uEarth - w * mid);
+    if (miss < ${EARTH.toFixed(1)} && d < mid) {
+      vec3 ground = w * (mid - sqrt(max(0., ${(EARTH * EARTH).toFixed(1)} - miss * miss))) - uEarth;
+      all_ *= mix(.4, .13, smoothstep(-.12, .2, dot(ground, uSunDir) / ${EARTH.toFixed(1)})) + .6 * uKinds;
+    }
+    if (all_ > l.y) l = vec2(uDpr * (1.7 + 2.2 * all_), all_);
     l.y *= steady(d * 3.24e-14) * smoothstep(.75, .3, wa * uMad); // too many turns in a picture: only flicker would be left
     float wide = look.z / d * uPx; l.y *= 1. - smoothstep(.6, 2.4, wide);
     vC = mix(vec3(1., .97, .92), tint, uKinds) * l.y * look.w;
@@ -638,7 +644,9 @@ export default {
         u.uH.value = (b.t - a.t) / 1000;
         u.uS.value = Math.min(1.25, Math.max(-0.25, (f.t - a.t) / (b.t - a.t)));
         u.uMad.value = quick;
-        u.uAll.value = 0.34 * smooth(7600, 21000, D) * smooth(20, 90, ring) * strong;
+        // a fine haze by default; the full swarm when one of them is chosen or when they are shown by kind
+        const full = Math.max(u.uKinds.value, U.chosen?.s && U.chosen.i != null ? 0.55 : 0);
+        u.uAll.value = (0.13 + 0.21 * full) * smooth(7600, 21000, D) * smooth(20, 90, ring) * strong;
         const to = U.show.kinds ? 1 : 0,
           v = u.uKinds;
         if (Math.abs(to - v.value) > 0.002) {

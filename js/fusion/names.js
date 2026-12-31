@@ -149,6 +149,20 @@ PR|puerto rican
 GS|south georgia
 ST|sao tome
 -|new england|indian ocean|west indian|south american|south americans|north american|latin american|central american|south america|north america|latin america|gulf of mexico|guinea pig|guinea pigs|michael jordan|jordan peterson|jim jordan|jordan spieth|jordan pickford|jordan henderson|chad kelly|london, ontario|korean war|vietnam war|french open|spanish flu|german shepherd|cuba gooding|paris hilton|turkey trot|israel adesanya`;
+/* Those of the names above that are a place inside the country and not another name for all of it: asked about Kashmir, nobody
+   wants to read about all of India. The states of the USA belong here too. */
+const INSIDE = new Set(
+  `white house|pentagon|jersey city|jersey shore|capitol hill|england|scotland|wales|northern ireland|london|downing street
+  |kremlin|moscow|kyiv|kiev|crimea|donbas|tel aviv|gaza|west bank|beijing|taipei|tehran|baghdad|damascus|beirut|sanaa|riyadh|dubai
+  |abu dhabi|doha|amman|cairo|ankara|seoul|pyongyang|tokyo|new delhi|kashmir|islamabad|kabul|dhaka|bangkok|hanoi|manila|jakarta
+  |kuala lumpur|new south wales|canberra|berlin|madrid|catalonia|rome|lisbon|the hague|warsaw|budapest|belgrade|dublin|minsk
+  |transnistria|tbilisi|nagorno karabakh|ottawa|mexico city|havana|port au prince|caracas|bogota|brasilia|buenos aires|falklands
+  |pretoria|johannesburg|abuja|lagos|nairobi|kampala|kigali|addis ababa|tigray|mogadishu|khartoum|darfur|juba|kinshasa|goma|bamako
+  |niamey|ouagadougou|tripoli|harare|cabo delgado`
+    .replace(/\n\s*/g, '')
+    .split('|'),
+);
+const OTHER = { kyiv: 'kiev', kiev: 'kyiv' }; // two spellings of one place
 /* Georgia is a state as well as a country. These words tell that a headline means the state. */
 const US_GEORGIA =
   /\b(atlanta|savannah|augusta|fulton|kemp|governor|gov\.|gop|republicans?|democrats?|county|sheriff|bulldogs|ossoff|warnock|state lawmakers|u\.?s\.?)\b/i;
@@ -177,7 +191,13 @@ export function countryFinder(list) {
   }
   const us = show.get('US'),
     uk = show.get('GB');
-  if (us) for (const s of Object.values(STATES)) if (!['Georgia', 'Puerto Rico'].includes(s)) map.set(s.toLowerCase(), us);
+  const state = new Map(); // name of a US state -> its two letters
+  if (us)
+    for (const [k, s] of Object.entries(STATES))
+      if (!['Georgia', 'Puerto Rico'].includes(s)) {
+        map.set(s.toLowerCase(), us);
+        state.set(s.toLowerCase(), k);
+      }
   const re = new RegExp(
     `(?<![\\p{L}\\p{N}])(${[...map.keys(), 'u.s.', 'us', 'usa', 'uk']
       .sort((a, b) => b.length - a.length)
@@ -185,34 +205,46 @@ export function countryFinder(list) {
       .join('|')})(?![\\p{L}\\p{N}])`,
     'giu',
   );
-  /** loose: also takes names in small letters, for questions people type. */
-  const find = (text, { loose = false } = {}) => {
+  /** Every country name in a text, as { said, key, land }. */
+  const scan = (text, loose) => {
     const t = strip(text),
-      out = new Set();
+      out = [];
     for (const m of t.matchAll(re)) {
-      const w = m[0],
-        k = w.toLowerCase();
-      if (k === 'us' || k === 'u.s.' || k === 'usa') {
-        if (w === w.toUpperCase() || (loose && /\bthe $/i.test(t.slice(0, m.index)))) out.add(us);
-      } else if (k === 'uk') {
-        if (loose || w === 'UK') out.add(uk);
-      } else if (loose || w[0] !== w[0].toLowerCase()) {
-        const n = map.get(k);
-        if (k === 'georgia' && US_GEORGIA.test(t)) out.add(us);
-        else if (n) out.add(n);
-      }
+      const said = m[0],
+        key = said.toLowerCase();
+      let land;
+      if (key === 'us' || key === 'u.s.' || key === 'usa') {
+        if (said === said.toUpperCase() || (loose && /\bthe $/i.test(t.slice(0, m.index)))) land = us;
+      } else if (key === 'uk') {
+        if (loose || said === 'UK') land = uk;
+      } else if (loose || said[0] !== said[0].toLowerCase()) land = key === 'georgia' && US_GEORGIA.test(t) ? us : map.get(key);
+      if (land) out.push({ said, key, land });
     }
-    out.delete(undefined);
-    return [...out];
+    return out;
   };
+  /** loose: also takes names in small letters, for questions people type. */
+  const find = (text, { loose = false } = {}) => [...new Set(scan(text, loose).map(x => x.land))],
+    inside = x => INSIDE.has(x.key) || state.has(x.key);
   return {
     find,
+    /** Countries a question names, by their own name or that of their people: [{ said, land }]. */
+    named: text => scan(text, true).filter(x => !inside(x)),
+    /** Places inside a country that a question names: [{ said, land, names: how a text may write it, code: letters of a US state }]. */
+    places: text =>
+      scan(text, true)
+        .filter(inside)
+        .map(x => ({ ...x, names: [x.key, OTHER[x.key]].filter(Boolean), code: state.get(x.key) })),
     /** The text without country names, for looking at the other words. */
     without: text => strip(text).replace(re, ' '),
     /** Display name for a country as the map file writes it, or for a two-letter code. */
     name: c => show.get(c) || map.get(strip(c).toLowerCase()) || c,
-    /** Is this the name of a country or its people? */
-    has: w => !!map.get(strip(w).toLowerCase()),
+    /** The country this word stands for as a whole, by its name, its people or US, UK and the like in capitals. */
+    whole: w => {
+      const l = scan(w.trim(), false);
+      return l.length === 1 && l[0].said.length === strip(w.trim()).length
+        ? l[0].land
+        : map.get(strip(w.trim()).toLowerCase()) || null;
+    },
   };
 }
 

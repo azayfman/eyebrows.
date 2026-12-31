@@ -36,6 +36,18 @@ export async function photo({ url }, stop) {
   return { data: await r.arrayBuffer(), cacheControl: r.headers.get('cache-control'), expires: r.headers.get('expires') };
 }
 const NAME = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']];
+/* A name stands on its spot. When something else is there already it moves above, below or beside it. */
+const BESIDE = [
+  ['center', 0, 0],
+  ['bottom', 0, -0.9],
+  ['top', 0, 0.9],
+  ['left', 0.9, 0],
+  ['right', -0.9, 0],
+  ['bottom-left', 0.5, -0.6],
+  ['bottom-right', -0.5, -0.6],
+  ['top-left', 0.5, 0.6],
+  ['top-right', -0.5, 0.6],
+].flatMap(([side, x, y]) => [side, [x, y]]);
 const color = c => ['to-color', c];
 const TALL = ['coalesce', ['get', 'render_height'], 6];
 const STONE = [
@@ -53,6 +65,151 @@ const STONE = [
 ];
 /* Colours in the map data are often plain "black" or "yellow". Mixed with grey they look like walls. */
 const soft = c => ['interpolate', ['linear'], 0.6, 0, c, 1, color('#c6c6c4')];
+/** What stands at a mountain: its name and height. */
+export const peakText = feet => [
+  'concat',
+  NAME,
+  [
+    'case',
+    ['has', 'ele'],
+    [
+      'concat',
+      '\n',
+      ['number-format', feet ? ['*', ['get', 'ele'], 3.28084] : ['get', 'ele'], { 'max-fraction-digits': 0 }],
+      feet ? ' ft' : ' m',
+    ],
+    '',
+  ],
+];
+/* All names, the least important first: where two do not fit side by side, the one further down in this list stays. */
+function names() {
+  const is = (k, ...l) => ['match', ['get', k], l, true, false],
+    point = ['==', ['geometry-type'], 'Point'],
+    line = ['==', ['geometry-type'], 'LineString'],
+    // the map data number the things in each square, the best known first. Further away only the first few are named
+    first = (...steps) => ['<=', ['coalesce', ['get', 'rank'], 1], ['step', ['zoom'], ...steps]],
+    label = (id, from, { text = NAME, font = 'Regular', size = 12, tint = '#f4efe3', halo = 1.5, layout, ...o }) => ({
+      id: 'n-' + id,
+      source: 'osm',
+      'source-layer': from,
+      type: 'symbol',
+      ...o,
+      layout: {
+        'text-field': text,
+        'text-font': ['Noto Sans ' + font],
+        'text-size': size,
+        'text-max-width': 8,
+        'symbol-sort-key': ['coalesce', ['get', 'rank'], 1],
+        ...layout,
+      },
+      paint: { 'text-color': tint, 'text-halo-color': '#0b0910cc', 'text-halo-width': halo },
+    }),
+    along = { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-max-angle': 35 },
+    blue = { tint: '#b4d8f7', font: 'Italic' };
+  return [
+    label('river', 'waterway', {
+      ...blue,
+      minzoom: 8,
+      filter: ['all', line, ['has', 'name'], is('class', 'river', 'canal')],
+      layout: along,
+    }),
+    label('peak', 'mountain_peak', {
+      text: peakText(false),
+      tint: '#e6d3bd',
+      minzoom: 8,
+      filter: ['all', ['has', 'name'], first(1, 11, 2, 12, 4, 13, 20)],
+    }),
+    label('hood', 'place', {
+      tint: '#ddd5e8',
+      minzoom: 13.2,
+      filter: is('class', 'quarter', 'neighbourhood', 'hamlet', 'island'),
+    }),
+    label('known', 'poi', {
+      tint: '#f5d9ae',
+      minzoom: 14,
+      filter: [
+        'all',
+        ['has', 'name'],
+        [
+          'any',
+          is('class', 'museum', 'castle', 'stadium', 'monument', 'attraction', 'zoo', 'aquarium', 'theatre', 'ferry_terminal'),
+          is('subclass', 'hospital', 'university', 'townhall', 'diplomatic'),
+        ],
+        first(2, 15, 4, 16, 12, 17, 60),
+      ],
+    }),
+    label('station', 'poi', {
+      tint: '#cfe0ff',
+      minzoom: 14,
+      filter: [
+        'all',
+        ['has', 'name'],
+        is('subclass', 'station', 'halt', 'subway'),
+        is('class', 'railway'),
+        first(1, 15, 3, 16, 60),
+      ],
+    }),
+    label('park', 'park', {
+      tint: '#bfe6b4',
+      minzoom: 6,
+      filter: [
+        'all',
+        point,
+        ['has', 'name'],
+        ['any', is('class', 'national_park'), ['>=', ['zoom'], 11]],
+        first(1, 8, 2, 10, 3, 12, 8),
+      ],
+    }),
+    // a lake carries its name along its middle, a sea has it on one spot
+    label('lake', 'water_name', { ...blue, minzoom: 4, filter: line, layout: { 'symbol-placement': 'line-center' } }),
+    label('sea', 'water_name', {
+      ...blue,
+      filter: ['all', point, ['any', is('class', 'ocean', 'sea'), ['>=', ['zoom'], 5]]],
+      size: ['interpolate', ['linear'], ['zoom'], 1, 11, 6, 15],
+      layout: { 'text-letter-spacing': 0.08 },
+    }),
+    label('air', 'aerodrome_label', {
+      text: ['concat', NAME, ['case', ['has', 'iata'], ['concat', ' (', ['get', 'iata'], ')'], '']],
+      tint: '#c9d4ff',
+      minzoom: 8,
+      filter: ['all', ['has', 'name'], ['any', is('class', 'international'), ['>=', ['zoom'], 11]]],
+      layout: { 'text-variable-anchor-offset': BESIDE },
+    }),
+    label('state', 'place', {
+      // two sides have their own name for it, and it is not for the map to choose
+      text: ['case', ['in', 'Crimea', NAME], 'Crimea', NAME],
+      tint: '#d8c9ee',
+      minzoom: 3,
+      maxzoom: 8,
+      filter: ['all', is('class', 'state', 'province'), first(2, 4, 3, 5, 9)],
+      size: ['interpolate', ['linear'], ['zoom'], 3, 11, 7, 15],
+      layout: { 'text-letter-spacing': 0.12, 'text-variable-anchor-offset': BESIDE },
+    }),
+    label('place', 'place', {
+      minzoom: 4,
+      filter: is('class', 'city', 'town', 'village', 'suburb'),
+      size: [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        4,
+        ['match', ['get', 'class'], 'city', 12, 11],
+        12,
+        ['match', ['get', 'class'], 'city', 18, 'town', 14, 12],
+      ],
+      layout: { 'text-variable-anchor-offset': BESIDE },
+    }),
+    label('country', 'place', {
+      font: 'Bold',
+      tint: '#fffaf0',
+      halo: 1.6,
+      maxzoom: 7,
+      filter: is('class', 'country'),
+      size: ['interpolate', ['linear'], ['zoom'], 1, 11, 5, 16],
+      layout: { 'text-transform': 'uppercase', 'text-letter-spacing': 0.1, 'text-max-width': 7 },
+    }),
+  ];
+}
 export function baseStyle({ globe = true } = {}) {
   const V = { source: 'osm', type: 'line' },
     road = (id, cls, w, color, minzoom) => ({
@@ -109,24 +266,33 @@ export function baseStyle({ globe = true } = {}) {
       road('r3', ['minor', 'service', 'track'], 0.5, '#d3cde0', 14),
       road('r2', ['secondary', 'tertiary'], 0.8, '#e5e1ee', 11),
       road('r1', ['motorway', 'trunk', 'primary'], 1.3, '#f3dfb7', 7),
-      {
+      ...[
+        ['border', ['!=', ['get', 'disputed'], 1]],
+        ['border-disputed', ['==', ['get', 'disputed'], 1], [2, 2.5]], // broken: not everybody agrees on it
+      ].map(([id, which, dash]) => ({
         ...V,
-        id: 'border',
+        id,
         'source-layer': 'boundary',
-        filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+        filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1], which],
         paint: {
           'line-color': '#f2ead8',
-          'line-opacity': 0.5,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.5, 8, 1.4],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 5, 0.8],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.5, 5, 1.5, 9, 2.2],
+          ...(dash && { 'line-dasharray': dash }),
         },
-      },
+      })),
       {
         ...V,
         id: 'border4',
         'source-layer': 'boundary',
-        minzoom: 4,
-        filter: ['==', ['get', 'admin_level'], 4],
-        paint: { 'line-color': '#f2ead8', 'line-opacity': 0.28, 'line-width': 0.8, 'line-dasharray': [3, 2] },
+        minzoom: 3,
+        filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
+        paint: {
+          'line-color': '#dccdf2',
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.4, 5, 0.65],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.7, 6, 1.1, 10, 1.8],
+          'line-dasharray': [3, 2],
+        },
       },
       // under the buildings, so that a street name does not float in front of a tower
       {
@@ -170,48 +336,7 @@ export function baseStyle({ globe = true } = {}) {
       },
       { id: 'slot-line', type: 'background', layout: { visibility: 'none' } },
       { id: 'slot-top', type: 'background', layout: { visibility: 'none' } },
-      {
-        id: 'n-place',
-        source: 'osm',
-        'source-layer': 'place',
-        type: 'symbol',
-        minzoom: 4,
-        filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb'], true, false],
-        layout: {
-          'text-field': NAME,
-          'text-font': ['Noto Sans Regular'],
-          'text-size': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            4,
-            ['match', ['get', 'class'], 'city', 12, 11],
-            12,
-            ['match', ['get', 'class'], 'city', 18, 'town', 14, 12],
-          ],
-          'symbol-sort-key': ['get', 'rank'],
-          'text-max-width': 8,
-        },
-        paint: { 'text-color': '#f4efe3', 'text-halo-color': '#0b0910cc', 'text-halo-width': 1.5 },
-      },
-      {
-        id: 'n-country',
-        source: 'osm',
-        'source-layer': 'place',
-        type: 'symbol',
-        maxzoom: 7,
-        filter: ['==', ['get', 'class'], 'country'],
-        layout: {
-          'text-field': NAME,
-          'text-font': ['Noto Sans Bold'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 1, 11, 5, 16],
-          'text-transform': 'uppercase',
-          'text-letter-spacing': 0.1,
-          'symbol-sort-key': ['get', 'rank'],
-          'text-max-width': 7,
-        },
-        paint: { 'text-color': '#fffaf0', 'text-halo-color': '#0b0910cc', 'text-halo-width': 1.6 },
-      },
+      ...names(),
     ],
   };
 }

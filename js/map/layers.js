@@ -4,7 +4,8 @@
 //   load()                      data for the whole world
 //   view: { from, load(bounds, zoom, { signal }) }   data for the part in view, from that zoom on
 //   every                       milliseconds between refreshes while it is on screen
-//   key                         [[colour, meaning], ...] when points differ in colour
+//   key                         [[colour, meaning], ...] when colours differ. A meaning can be a function, for words that depend on the units
+//   only                        [words, name]: a choice to show only a part. It is kept under that name, and load() looks it up
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
 //   needs()                     a sentence when something must be set up first, otherwise ''
 // What load gives back: { type: 'points' | 'lines' | 'areas' | 'raster' | 'tiles', n, get(i), id?(i), mode, updated, ... } and, when they apply,
@@ -16,17 +17,23 @@
 //   brief(i)  only { kind, made, run } of what get(i) gives, for counting thousands of them where get(i) takes long
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
+//   parts  [{ color, of }]: how many things of each colour a point with a weight stands for      mean  { of, steps, words }: groups show an average
+//   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
+//   here(l)  words for the points l in view, shown in place of how many they are
 //   aged   when the source did not answer and its last answer from this device is shown: the time of that one
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
 // 'tiles' are vector tiles of the source itself, which nobody has a list of: see js/map/photos.js.
-// An item that get(i) gives can bring own(): an element with a stop(), such as a player, shown under its title.
+//   faded  true for things that move and are shown where they were some time ago
+// An item that get(i) gives can bring reach: how many km around it a faded circle goes. It can bring own(): an element with a stop(), such as a player, shown under its title.
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
+import { dist, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
 import { maker, countriesIn } from './names.js';
 import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 import { isChannel } from '../cams/camera.js';
+import { isMilitary, planeType } from './planes.js';
 
 /* A point set: positions in typed arrays, descriptions made only when asked for. */
 export function points(rows, la, lo, describe, meta = {}) {
@@ -471,7 +478,7 @@ export async function satellites() {
             ['Tilt of orbit', q.x.o.INCLINATION.toFixed(1) + '°'],
             ['Catalogue number', q.x.o.NORAD_CAT_ID],
             ['Launch', q.x.o.OBJECT_ID],
-            ['Orbit measured', ago(utc(q.x.o.EPOCH))],
+            ['Orbit measured', `${when(utc(q.x.o.EPOCH))} (${ago(utc(q.x.o.EPOCH))})`],
           ],
           text: 'Position worked out from the latest published orbit.',
           links: [['On N2YO', 'https://www.n2yo.com/satellite/?s=' + q.x.o.NORAD_CAT_ID]],
@@ -570,6 +577,7 @@ const NET = {
   '405-857': 'Jio',
 };
 
+const STRONG = 100; // megawatts: about the strongest three of a hundred fires
 const GIBS = (l, z, t, ext) => [
   `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${l}/default/${t}/GoogleMapsCompatible_Level${z}/{z}/{y}/{x}.${ext}`,
 ];
@@ -608,6 +616,33 @@ const picture =
       text: daily ? day(t) : when(t),
     };
   };
+
+/** The newest picture of the European weather satellite above 0 degrees. Its service draws every tile when it is asked for. */
+async function meteosat() {
+  const x = await get(
+      'https://view.eumetsat.int/geoserver/mtg_fd/rgb_geocolour/wms?service=WMS&version=1.3.0&request=GetCapabilities',
+      {
+        as: 'text',
+        src: 'EUMETSAT',
+        ttl: 24e4,
+      },
+    ),
+    t = x.match(/<Dimension name="time" default="([\dT:.Z-]+)"/)?.[1];
+  if (!t) throw new Error('EUMETSAT names no picture right now');
+  return {
+    type: 'raster',
+    tiles: [
+      'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour&styles=' +
+        `&format=image/png&transparent=true&crs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}&time=${t}`,
+    ],
+    frame: t,
+    maxzoom: 7,
+    opacity: 0.9,
+    attribution: 'EUMETSAT',
+    ...live('EUMETSAT', 'https://view.eumetsat.int/'),
+    text: when(t),
+  };
+}
 
 /** The newest close-up pictures, with the day the one in the middle of the map was taken. */
 const fresh = kind => async (b, z, o) => {
@@ -677,6 +712,7 @@ async function ships() {
         return {
           id: f.mmsi,
           title: s.name || `Ship ${f.mmsi}`,
+          seen: q.timestampExternal,
           sub: `${kind}, ${q.sog < 0.5 ? 'not moving' : q.sog.toFixed(1) + ' knots'}`,
           kind,
           facts: [
@@ -718,26 +754,37 @@ const plane = a => [
   a.gs ?? null,
   a.track ?? a.true_heading ?? null,
 ];
+/* What is known about an aircraft in a copy: where it was then, and how far it can have come since at the speed it had. */
+function planeThen(a, updated) {
+  const fact = [a[6] === 0 ? 'Stood here' : 'Was here', `${when(updated)}, ${ago(updated)}`],
+    far = ((a[7] || 0) * 1.852 * (Date.now() - toDate(updated))) / 36e5; // from knots
+  if (a[6] === 0) return { fact, text: 'It can have taken off since.' };
+  if (!far || far > 3000) return { fact, text: 'It can be anywhere by now.' };
+  const text = `At the speed it had, it can be up to ${dist(+far.toPrecision(2))} away by now: the faded circle.`;
+  return { fact, text, reach: far };
+}
 const planeLayer = (r, text, meta) => ({
   ...points(
     r,
     a => a[4],
     a => a[5],
-    a => ({
+    (a, { fact, ...then } = meta.mode === 'copy' ? planeThen(a, meta.updated) : {}) => ({
       id: a[0],
       title: a[1] || a[2] || a[0],
-      sub: [a[3], a[2]].filter(Boolean).join(', '),
-      kind: a[3] || 'Type not sent',
+      sub: [planeType(a[3]), a[2]].filter(Boolean).join(', '),
+      kind: planeType(a[3]) || 'Type not sent',
       facts: [
+        ...(fact ? [fact] : []),
         ['Callsign', a[1]],
         ['Registration', a[2]],
-        ['Type', a[3]],
+        ['Type', planeType(a[3])],
         ['Height', a[6] == null ? 'Not sent' : a[6] === 0 ? 'On the ground' : num(a[6]) + ' ft'],
         ['Speed', a[7] == null ? 'Not sent' : Math.round(a[7]) + ' knots'],
         ['Heading', a[8] == null ? 'Not sent' : `${Math.round(a[8])}° (${compass(a[8])})`],
         ['Address', a[0]],
       ],
       text,
+      ...then,
       send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
       links: [['Track on adsb.lol', 'https://adsb.lol/?icao=' + a[0]]],
     }),
@@ -746,6 +793,7 @@ const planeLayer = (r, text, meta) => ({
   id: i => r[i][0],
   arrows: r.map(a => [a[8] || 0, 0.9]),
   icon: 'plane',
+  faded: meta.mode === 'copy',
   moves: true,
 });
 async function planesInView(b, z, { signal }) {
@@ -963,34 +1011,46 @@ const received = y =>
 export const paidShare = p =>
   p.got != null && p.revisedRequirements > 0 ? Math.round((p.got / p.revisedRequirements) * 100) + '%' : '';
 
-/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
+/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked, date of a picture older than
+   a day]. viewCam: [..., owner, YouTube video or channel, page, park, volcano or place, area, date of the picture]. */
 export const roadCam = (by, r) => ({
   id: r[3] || r[5],
   title: r[0],
   sub: by[r[4]],
   run: by[r[4]],
+  la: r[1],
+  lo: r[2],
   kind: r[5] && !r[6] ? 'Traffic camera with video' : 'Traffic camera',
   img: r[3],
   liveImg: !!r[3],
   video: r[5],
   dark: !!r[6],
+  date: r[7],
   facts: [['Run by', by[r[4]]]],
   links: [r[3] && ['Open the picture', r[3]]].filter(Boolean),
 });
+const ownPage = r =>
+  /explore\.org/.test(r[6])
+    ? 'The park’s video has ended. Explore.org, which runs this camera, shows its live cameras on its own page.'
+    : 'This camera can only be watched on its own page.';
 export const viewCam = (by, r) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
   sub: r[7] || by[r[4]],
   run: by[r[4]],
-  kind: ['Park camera', 'Volcano camera', 'Camera on a buoy'][r[4]] || 'River, harbour or city camera',
+  la: r[1],
+  lo: r[2],
+  kind: ['Park camera', 'Volcano camera', 'Camera on a buoy', 'Volcano camera'][r[4]] || 'River, harbour or city camera',
   img: r[3],
   liveImg: !!r[3],
   yt: r[5],
+  date: r[9],
+  page: !isChannel(r[5]) && r[6],
   facts: [
     ['Run by', by[r[4]]],
     ['Place', r[7]],
   ],
-  text: r[3] || r[5] ? '' : 'This camera can only be watched on its own page.',
+  text: r[3] || r[5] ? '' : ownPage(r),
   links: [
     r[6] && !isChannel(r[5]) && ['Open its page', r[6]],
     r[3] && ['Open the picture', r[3]],
@@ -1041,7 +1101,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Live traffic cameras',
       color: '#4fc3f7',
-      note: 'From the road authorities of 33 cities, states and countries. Pictures refresh every 20 seconds.',
+      note: 'From the road authorities of 35 cities, states, provinces and countries. Pictures refresh every 20 seconds.',
       key: [
         ['#c6ff4d', 'Has video'],
         ['#4fc3f7', 'Sends pictures'],
@@ -1064,7 +1124,7 @@ export const GROUPS = [
       id: 'views',
       name: 'Parks, volcanoes and sea',
       color: '#7ddc8a',
-      note: 'Cameras of US national parks, volcano observatories, ocean buoys, and rivers and harbours in other countries',
+      note: 'Cameras of US national parks, volcano observatories in the US and New Zealand, ocean buoys, and rivers and harbours in other countries',
       load: async () => {
         const s = await snap('views');
         return points(
@@ -1249,6 +1309,7 @@ export const GROUPS = [
               title: x.d.entity.name,
               sub: x.weak ? 'Drop in background traffic only' : `Possible internet outage, ${lossName(x.h).toLowerCase()}`,
               kind: 'Outage',
+              seen: now * 1e3,
               facts: [
                 ['Size', lossName(x.h)],
                 ['As if all was down for', lossTime(x.h)],
@@ -1379,6 +1440,7 @@ export const GROUPS = [
           x => ({
             title: x.ip,
             sub: x.org || 'Address',
+            seen: x.at,
             kind: 'Device',
             facts: [
               ['Open ports', (x.ports || []).join(', ') || 'None seen'],
@@ -1505,9 +1567,25 @@ export const GROUPS = [
       id: 'himawari',
       name: 'Asia clouds now',
       color: '#b8c7e0',
-      note: 'Himawari infrared, a new picture every 10 minutes',
+      note: 'Himawari, a new picture every 10 minutes. The colours are how cold the top of a cloud is, not rain or heat on the ground',
+      key: [
+        ['#c2c2c2', 'Low cloud, or ground without cloud'],
+        ['#0086bd', () => `High cloud, ${temp(-20)} to ${temp(-35)} at its top`],
+        ['#4dff00', () => `Higher, ${temp(-35)} to ${temp(-50)}`],
+        ['#ffc800', () => `Very high, ${temp(-50)} to ${temp(-57)}`],
+        ['#e60000', () => `Colder than ${temp(-57)}: the tops of strong storms`],
+        ['#f272c3', () => `Black, white and pink, colder than ${temp(-70)}: the strongest storms`],
+      ],
       every: 6e5,
       load: picture('Himawari_AHI_Band13_Clean_Infrared', 6, 'NASA GIBS / JMA', { opacity: 0.6 }),
+    },
+    {
+      id: 'meteosat',
+      name: 'Europe and Africa now',
+      color: '#6fa3e0',
+      note: 'Meteosat, with the Middle East, a new picture every 10 minutes. By night, city lights are laid under the clouds',
+      every: 6e5,
+      load: meteosat,
     },
     {
       id: 'night',
@@ -1537,7 +1615,12 @@ export const GROUPS = [
       id: 'radar',
       name: 'Radar, through clouds',
       color: '#cfd8e6',
-      note: 'Sentinel-1 radar also sees at night. Water is dark, ships and buildings shine. For close up.',
+      note: 'Sentinel-1 radar also sees at night. It shows how rough things are, not their colours. For close up.',
+      key: [
+        ['#0b0b0b', 'Smooth: calm water, runways, wet sand'],
+        ['#7d7d7d', 'Rough: fields, forest, waves'],
+        ['#ffffff', 'Hard and upright: buildings, ships, steep slopes'],
+      ],
       view: { from: 7, every: 36e5, load: fresh('radar') },
     },
   ]),
@@ -1554,14 +1637,19 @@ export const GROUPS = [
       id: 'aurora',
       name: 'Aurora forecast',
       color: '#6dffb0',
-      note: 'Where the chance is 10% or more, next 30 to 90 minutes',
+      note: 'For the next 30 to 90 minutes. The brighter, the more likely, if the sky is dark and clear',
+      key: [
+        ['#22b27a', '10%'],
+        ['#6dffb0', '30%'],
+        ['#f6ff8f', '60%'],
+        ['#ff82a0', '90%'],
+      ],
       every: 6e5,
       load: async () => {
-        const j = await get('https://services.swpc.noaa.gov/json/ovation_aurora_latest.json', {
-          src: 'NOAA Space Weather',
-          ttl: 6e5,
-        });
-        const r = j.coordinates.filter(c => c[2] >= 10 && c[0] % 2 === 0);
+        const { aurora, glow } = await import('./glow.js'),
+          f = await aurora(),
+          r = f.rows.filter(c => c[2] >= 10 && c[0] % 2 === 0 && Math.abs(c[1]) > 30),
+          most = Math.max(0, ...r.map(c => c[2]));
         return {
           ...points(
             r,
@@ -1571,14 +1659,22 @@ export const GROUPS = [
               title: `Aurora chance ${c[2]}%`,
               sub: 'If the sky is dark and clear',
               kind: 'Aurora',
-              facts: [['Forecast for', when(utc(j['Forecast Time']), true)]],
+              facts: [
+                ['Forecast for', when(f.at, true)],
+                ['Kp of the last 3 hours', f.kp == null ? null : `${f.kp.toFixed(1)} on a scale to 9`],
+              ],
             }),
             live('NOAA SWPC', 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast'),
           ),
           nocluster: true,
-          size: r.map(c => c[2] / 100),
+          glow: glow(f.rows),
           // the number of grid squares says nothing to a reader, the best chance does
-          text: r.length ? `up to ${Math.max(...r.map(c => c[2]))}%` : 'none now',
+          text: most ? `up to ${most}%` : 'none now',
+          note:
+            f.kp == null
+              ? ''
+              : `Kp now ${f.kp.toFixed(1)} on a scale to 9. Storms start at 5, and then it is seen further from the poles`,
+          here: l => `up to ${Math.max(...l.map(i => r[i][2]))}%`,
           plural: 'places where aurora is likely',
         };
       },
@@ -1842,7 +1938,7 @@ export const GROUPS = [
       id: 'air',
       name: 'Air quality sensors',
       color: '#8bd450',
-      note: 'Fine dust (PM2.5) from volunteers’ home sensors',
+      note: 'Fine dust (PM2.5) from volunteers’ home sensors. A number on the map is the average of the sensors there',
       key: [
         ['#4caf50', 'Good, up to 9 µg/m³'],
         ['#ffd54f', 'Moderate, to 35'],
@@ -1888,6 +1984,11 @@ export const GROUPS = [
             live('Sensor.Community', 'https://sensor.community/'),
           ),
           colors: rows.map(r => LAYERS.air.key[step(r[2])][0]),
+          mean: {
+            of: rows.map(r => r[2]),
+            steps: [0, 10, 36, 56, 126, 226].map((v, i) => [v, LAYERS.air.key[i][0]]),
+            words: v => `on average ${v.toFixed(0)} µg/m³`,
+          },
         };
       },
     },
@@ -1951,6 +2052,7 @@ export const GROUPS = [
           r => ({
             id: r[6],
             title: r[0] || 'Radiation sensor',
+            seen: r[5],
             sub: r[7] != null ? `${r[7].toFixed(2)} µSv an hour` : `${Math.round(r[4])} counts a minute`,
             kind: 'Radiation sensor',
             facts: [
@@ -2017,31 +2119,48 @@ export const GROUPS = [
       id: 'fires',
       name: 'Active fires',
       color: '#ff9f1c',
-      note: 'Heat seen from orbit in the last 24 hours, weak signals left out',
-      load: async () => {
-        const s = await snap('fires'),
+      note: 'Heat seen from orbit in the last 24 hours, weak signals left out. From far away a warmth, with a dot for each strong fire',
+      key: [
+        ['#ffe08a', 'Under 10 MW, often a burning field'],
+        ['#ff9f1c', '10 to 100 MW'],
+        ['#ff4326', '100 to 500 MW, a strong fire'],
+        ['#e01e6e', '500 MW or more, a very strong fire'],
+      ],
+      only: ['Only strong fires, 100 MW or more', 'fires.strong'],
+      // all: also the weak ones, whatever is chosen for the map
+      load: async ({ all } = {}) => {
+        const strong = !all && !!pref('fires.strong'),
+          s = await snap('fires'),
           // counted back from the copy, so that an older copy does not look like a world without fires
-          since = Math.min(Date.now(), Date.parse(s.updated)) - 864e5;
-        return points(
-          s.data.filter(r => r[3] >= 30 && r[6] !== 'low' && Date.parse(r[4]) >= since),
-          r => r[0],
-          r => r[1],
-          r => ({
-            title: 'Heat seen from orbit',
-            sub: ago(r[4]),
-            kind: 'Fire',
-            at: r[4],
-            facts: [
-              ['Seen', when(r[4])],
-              ['Power', r[2] + ' MW'],
-              ['Hot spots', r[7] > 1 ? `${r[7]}, drawn as one point` : null],
-              ['Certainty', r[6] ? r[6][0].toUpperCase() + r[6].slice(1) : r[3] + '%'],
-              ['Satellite', { T: 'Terra', A: 'Aqua' }[r[5]] || r[5]],
-            ],
-            text: 'Usually a fire. Volcanoes, gas flares and hot factories also show up. Clouds and smoke can hide fires.',
-          }),
-          fromSnap(s),
-        );
+          since = Math.min(Date.now(), Date.parse(s.updated)) - 864e5,
+          d = points(
+            s.data.filter(r => r[3] >= 30 && r[6] !== 'low' && Date.parse(r[4]) >= since && (!strong || r[2] >= STRONG)),
+            r => r[0],
+            r => r[1],
+            r => ({
+              title: r[2] >= STRONG ? `Strong fire, ${num(r[2])} MW` : `Heat seen from orbit, ${num(r[2])} MW`,
+              sub: ago(r[4]),
+              kind: 'Fire',
+              at: r[4],
+              facts: [
+                ['Seen', when(r[4])],
+                ['Power', r[2] + ' MW'],
+                ['Hot spots', r[7] > 1 ? `${r[7]}, drawn as one point` : null],
+                ['Certainty', r[6] ? r[6][0].toUpperCase() + r[6].slice(1) : r[3] + '%'],
+                ['Satellite', { T: 'Terra', A: 'Aqua' }[r[5]] || r[5]],
+              ],
+              text: 'Usually a fire. Volcanoes, gas flares and hot factories also show up. Clouds and smoke can hide fires.',
+            }),
+            fromSnap(s),
+          );
+        return {
+          ...d,
+          frame: s.updated + strong,
+          nocluster: true,
+          colors: d.rows.map(r => LAYERS.fires.key[[10, STRONG, 500].filter(t => r[2] >= t).length][0]),
+          heat: d.rows.map(r => Math.min(1, Math.max(5, r[2]) / STRONG)),
+          only: strong,
+        };
       },
     },
     {
@@ -2077,6 +2196,7 @@ export const GROUPS = [
               title: p.event,
               sub: p.areaDesc,
               kind: 'Weather warning',
+              at: p.onset || p.effective || p.sent,
               facts: [
                 ['Severity', p.severity === 'Unknown' ? 'Not graded' : p.severity],
                 ['Until', when(p.ends || p.expires)],
@@ -2093,7 +2213,16 @@ export const GROUPS = [
       id: 'rain',
       name: 'Rain radar',
       color: '#0ea5e1',
-      note: 'Where radars reach. A new picture about every 10 minutes',
+      note: 'Where radars reach. A new picture about every 10 minutes. The figures are the usual estimate for each colour',
+      key: [
+        ['#88ddee', 'Drizzle, under 0.5 mm an hour'],
+        ['#0077aa', 'Light to moderate rain, up to 5 mm'],
+        ['#ffc400', 'Heavy rain, 5 to 20 mm'],
+        ['#ff4400', 'Very heavy rain, 20 to 50 mm'],
+        ['#c10000', 'More than 50 mm'],
+        ['#ffaaff', 'Pink and white: extreme, often hail'],
+        ['#7fbfff', 'Pale blue: snow'],
+      ],
       every: 3e5,
       load: async () => {
         const j = await get('https://api.rainviewer.com/public/weather-maps.json', { src: 'RainViewer', ttl: 24e4 }),
@@ -2258,9 +2387,26 @@ export const GROUPS = [
       note: 'Click one to listen. From the Radio Browser, a list kept by volunteers, as far as a web page can play them',
       key: [
         ['#c792ea', 'Its own place'],
-        ['#7f6f96', 'Only the state or country is known'],
+        ['#8a8792', 'Only the state or country is known'],
       ],
-      load: grid('radio', 'radio stations', 'Move closer to see each station.', 8),
+      load: async () => {
+        const d = await grid('radio', 'radio stations', 'Move closer to see each station.', 8)(),
+          square = v => Math.floor(v * 2),
+          loose = new Map(); // of each square, how many stations stand there only because nobody knows more
+        for (const [la, lo, n = 0] of (await snap('radio')).data.rough || []) {
+          const k = square(la) + ',' + square(lo);
+          loose.set(k, (loose.get(k) || 0) + n);
+        }
+        const vague = d.rows.map(r => Math.min(r[2], loose.get(square(r[0]) + ',' + square(r[1])) || 0)),
+          [own, middle] = LAYERS.radio.key.map(k => k[0]);
+        return {
+          ...d,
+          parts: [
+            { color: own, of: d.rows.map((r, i) => r[2] - vague[i]) },
+            { color: middle, of: vague },
+          ],
+        };
+      },
       view: { from: 7, load: async (...a) => (await import('./radio.js')).stationsHere(...a) },
     },
     {
@@ -2272,14 +2418,16 @@ export const GROUPS = [
       load: async () => {
         if (hasRelay()) {
           const j = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol', ttl: 2e4 });
-          return planeLayer(j.ac.filter(a => a.lat != null).map(plane), '', live('adsb.lol', 'https://adsb.lol/'));
+          const l = j.ac.filter(isMilitary),
+            here = l.filter(a => a.lat != null);
+          return planeLayer(here.map(plane), '', { ...live('adsb.lol', 'https://adsb.lol/'), left: l.length - here.length });
         }
         const s = await snap('milair');
-        return planeLayer(
-          s.data,
-          'Position from the last hourly copy. Add a relay in Settings to see aircraft move live.',
-          fromSnap(s),
-        );
+        return planeLayer(s.data, '', {
+          ...fromSnap(s),
+          note: `${s.note} The arrows show where they were then. A relay (see Settings) shows them live.`,
+          left: s.hidden || 0,
+        });
       },
     },
     {

@@ -45,7 +45,8 @@ export const space = {
           console.warn('   sats satnogs', e.message);
           return [];
         });
-        for (const x of more) if (x.tle1 && x.tle2) newer(+x.norad_cat_id, fromTle(x.tle0, x.tle1, x.tle2));
+        for (const x of more)
+          if (x.tle1 && x.tle2) newer(+x.norad_cat_id, { ...fromTle(x.tle0, x.tle1, x.tle2), by: 'SatNOGS DB' });
       }
       // Low satellites drift hundreds of kilometres from a position worked out with an orbit this old
       const good = [...out.values()].filter(o => age(o) < 10 * DAY),
@@ -56,7 +57,8 @@ export const space = {
         'Positions are worked out from the newest published orbit of each satellite.' +
         (gone
           ? ` ${gone} ${gone === 1 ? 'satellite is' : 'satellites are'} left out, because the newest orbit is more than 10 days old.`
-          : '');
+          : '') +
+        (good.some(o => o.by) ? ' Some of the orbits come from SatNOGS DB (Libre Space Foundation, CC BY-SA 4.0).' : '');
       return good;
     },
   },

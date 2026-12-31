@@ -110,6 +110,16 @@ Large catalogues do not become objects: give `U.items.source({ find, kinds, list
 
 Write these first, even in a simple form, and save them at once, so that others can build on them.
 
+## Size
+
+The repository keeps every version of every file for ever: on 31 December 2026 it held 440 MB, of which 280 MB were the files of that day. GitHub asks to stay under 1 GB, and what has once been added cannot be taken out again without rewriting the history, which nobody should do here. So:
+
+- Make pictures and catalogues anew only when they get visibly better, all of them in one go, and look at them in a folder outside the repository first. Commit only the last version.
+- A script must give the same bytes for the same input (`gzipSync(…, { level: 9 })`, in Python `gzip.compress(…, 9, mtime=0)`, no dates inside). Then Git keeps a file that did not change only once.
+- Cut large things into files that change independently, one body or one shell at a time, so that a small correction does not add 20 MB.
+- What changes by itself (news, orbits, prices) is fetched when the site is published and does not belong into the repository. The copies in `data/` are only the start for a new copy of the site.
+- `tests/size.test.mjs` fails when a file or a folder grows past what is allowed there, and `.github/scripts/size.sh` warns the owner in an issue at 800 MB for the site and 700 MB for the repository.
+
 ## Rules
 
 - Plain, short English in everything a person reads: `ly` is "light years", no jargon without a word of explanation. Same for comments: say why, not what. Look at the code around you and write like it.

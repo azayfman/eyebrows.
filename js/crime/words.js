@@ -95,7 +95,8 @@ const PARTS = [
   [/ ?_ ?/g, ', '],
   [/\bfailure to stop after accident\b.*/i, 'hit and run'],
   // what a call taker puts in front or behind: a code before the same in words, the desk that took it, the unit that looks after it
-  [/^(c\d|ts|cpc|cep|ppc|uemv|uumv|dui) (?=[a-z]+ [a-z])/i, ''],
+  [/^(c\d|ts|cpc|cep|ppc|uemv|uumv) (?=[a-z]+ [a-z])/i, ''],
+  [/^dui (?=\w.*(driv|influence|intox|drunk|impair))/i, ''],
   [/^(box[a-z]?|tru|trs|mvi|evt|event|dice|pfe|ocr) ?- ?(?=\w)/i, ''],
   [
     /^(alarm(rb|bb|bh|v)|theftt|fraudt|stlveht|lostt|followt|ws|dt|inv|ani|animalvj|gh|stab|domvt|harasst|vandalt|burgt|aslt?t) ?- ?(?=[a-z])/i,
@@ -111,7 +112,7 @@ const PARTS = [
   [/ - \$25k and over\b/i, ', $25,000 or more'],
   [/ - victim 17 or under\b/i, ''],
   [/ - attempt$/i, ', attempted'],
-  [/ call$/i, ''],
+  [/(?<!phone) call$/i, ''],
   [/ supplement$/i, ', added to an earlier report'],
   [/,? criminal attempt$/i, ', attempted'],
   [/ attempt$/i, ', attempted'],

@@ -316,10 +316,24 @@ const station = (stationuuid, geo_lat, geo_long, more = {}) => ({
   geo_long,
   ...more,
 });
+/* 90 minutes ago: a transport at 300 knots, one on the ground, one very fast, one that sent no speed */
+files['data/milair.json'] = JSON.stringify({
+  updated: iso(now - 1.5 * H),
+  source: 'adsb.lol',
+  url: 'https://adsb.lol/',
+  note: 'Many fly without.',
+  hidden: 43,
+  data: [
+    ['a1', 'RCH1', '05-5140', 'C30J', 10, 20, 25000, 300, 90],
+    ['a2', 'RCH2', '', 'H60', 11, 21, 0, 4, null],
+    ['a3', '', '', 'XYZ1', 12, 22, 40000, 1500, 10],
+    ['a4', '', '', '', 13, 23, null, null, null],
+  ],
+});
 files['data/radio.json'] = JSON.stringify({
   updated: iso(now - H),
   source: 'Radio Browser',
-  data: { total: 3, rows: [[48.75, 2.25, 3]], rough: [[46.603, 1.888]] },
+  data: { total: 15, rows: [[48.75, 2.25, 3], [46.75, 1.75, 12]], rough: [[46.603, 1.888, 10]] }, // prettier-ignore
 });
 Object.assign(answers, {
   'deepstatemap.live/api': () => ({
@@ -690,6 +704,30 @@ const mil = await (async () => {
 })();
 check('an aircraft with no height sent is not put on the ground', mil[0] === 'Not sent,300 knots,Not sent', mil);
 check('an aircraft on the ground is', mil[1]?.startsWith('On the ground'), mil);
+const then = await inPage(async m => {
+  const d = await m.LAYERS.mil.load();
+  return { faded: d.faded, left: d.left, note: d.note, l: Array.from({ length: d.n }, (_, i) => d.get(i)) };
+});
+check('aircraft from a copy are faded, and those without a position are counted', then.faded && then.left === 43, then);
+check(
+  'each says when it was there and how far it can be by now',
+  /^Was here,.*\d:\d\d.*, 2 h ago$/.test(then.l[0].facts[0].join()) &&
+    /up to 830 km away by now: the faded circle/.test(then.l[0].text) &&
+    Math.abs(then.l[0].reach - 833) < 5,
+  then.l[0],
+);
+check('one on the ground stood there', then.l[1].facts[0][0] === 'Stood here' && !then.l[1].reach, then.l[1]);
+check(
+  'no circle where it says nothing',
+  then.l.slice(2).every(x => /anywhere by now/.test(x.text) && !x.reach),
+  then.l.slice(2),
+);
+check(
+  'the type stands there in words, an unknown one as it was sent',
+  JSON.stringify(then.l.map(x => x.kind)) ===
+    JSON.stringify(['Hercules, transport (C30J)', 'Black Hawk or Seahawk, helicopter (H60)', 'XYZ1', 'Type not sent']),
+  then.l.map(x => x.kind),
+);
 
 /* outages: an answer of our own */
 const down = await inPage(async m => [
@@ -945,8 +983,12 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   const far = await inPage(m => m.all('radio'));
   check(
     'from far away there is one number for each square',
-    far.n === 1 && far.items[0].title === '3 radio stations',
+    far.n === 2 && far.items[0].title === '3 radio stations',
     far.items[0],
+  );
+  check(
+    'a square says how many of its stations stand there only for a whole country',
+    (await inPage(async m => (await m.LAYERS.radio.load()).parts.map(x => x.of.join()).join('|'))) === '3,2|0,10',
   );
 }
 
@@ -1020,10 +1062,15 @@ const names = await inPage(m => [
   m.countNames([{ a: 'City Police' }, { a: 'CITY POLICE' }, { a: 'City Police' }, { a: 'Other' }], r => r.a),
   Object.values(m.LAYERS).map(l => l.color.toLowerCase()),
   Object.values(m.LAYERS)
-    .filter(l => /^(air|drought|storms|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos)$/.test(l.id) && !l.key)
+    .filter(
+      l =>
+        /^(air|drought|storms|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos|rain|himawari|radar|fires|aurora)$/.test(
+          l.id,
+        ) && !l.key,
+    )
     .map(l => l.id),
   Object.values(m.LAYERS)
-    .filter(l => /goes|himawari|outages|launches|aurora|ships|trains|usvolc/.test(l.id) && !l.every)
+    .filter(l => /goes|himawari|meteosat|outages|launches|aurora|ships|trains|usvolc/.test(l.id) && !l.every)
     .map(l => l.id),
 ]);
 check(

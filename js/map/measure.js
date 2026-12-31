@@ -3,24 +3,52 @@ import { h, set, btn, num } from '../core/dom.js';
 import { km, compass } from '../core/geo.js';
 
 const R = 6371.0088,
-  rad = d => (d * Math.PI) / 180;
+  rad = d => (d * Math.PI) / 180,
+  deg = r => (r * 180) / Math.PI;
 /** Compass direction from a to b in degrees, both [lon, lat], as you would set off. */
 export function heading(a, b) {
   const y = Math.sin(rad(b[0] - a[0])) * Math.cos(rad(b[1])),
     x = Math.cos(rad(a[1])) * Math.sin(rad(b[1])) - Math.sin(rad(a[1])) * Math.cos(rad(b[1])) * Math.cos(rad(b[0] - a[0]));
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
-/** Area inside a ring of [lon, lat] points on the globe, in km². */
-export function areaOf(p) {
-  let s = 0;
-  p.forEach((a, i) => {
-    const b = p[(i + 1) % p.length];
-    let w = b[0] - a[0];
-    if (w > 180) w -= 360;
-    if (w < -180) w += 360;
-    s += rad(w) * (2 + Math.sin(rad(a[1])) + Math.sin(rad(b[1])));
+/**
+ * The shortest way through a line of [lon, lat] points, with a point at least every `step` km: a map draws straight lines between
+ * points, and on a globe that is a detour. Longitudes go on past 180, so that the line stays in one piece at the date line.
+ */
+export function shortest(p, step = 100) {
+  const out = [],
+    add = (x, y) => {
+      const was = out.at(-1)?.[0] ?? x;
+      out.push([x + 360 * Math.round((was - x) / 360), y]);
+    };
+  p.forEach((b, i) => {
+    const a = p[i - 1],
+      way = i ? km(a[1], a[0], b[1], b[0]) : 0,
+      n = Math.ceil(way / step),
+      w = way / R; // as an angle
+    if (n > 1 && Math.sin(w) > 1e-9) {
+      const at = ([x, y]) => [Math.cos(rad(y)) * Math.cos(rad(x)), Math.cos(rad(y)) * Math.sin(rad(x)), Math.sin(rad(y))],
+        [u, v] = [at(a), at(b)];
+      for (let k = 1; k < n; k++) {
+        const [s, t] = [Math.sin((1 - k / n) * w) / Math.sin(w), Math.sin((k / n) * w) / Math.sin(w)],
+          [x, y, z] = u.map((q, j) => q * s + v[j] * t);
+        add(deg(Math.atan2(y, x)), deg(Math.atan2(z, Math.hypot(x, y))));
+      }
+    }
+    add(b[0], b[1]);
   });
-  return Math.abs((s * R * R) / 2);
+  return out;
+}
+/** Area inside [lon, lat] points on the globe whose sides are the shortest ways, in km². The smaller part counts as the inside. */
+export function areaOf(p) {
+  const ring = shortest([...p, p[0]], 50);
+  let s = 0;
+  for (let i = 1; i < ring.length; i++) {
+    const [a, b] = [ring[i - 1], ring[i]];
+    s += rad(b[0] - a[0]) * (2 + Math.sin(rad(a[1])) + Math.sin(rad(b[1])));
+  }
+  const inside = Math.abs((s * R * R) / 2);
+  return Math.min(inside, 4 * Math.PI * R * R - inside);
 }
 const len = d => (d < 1 ? `${num(Math.round(d * 1e3))} m` : d < 100 ? `${d.toFixed(2)} km` : `${num(Math.round(d))} km`),
   size = a => (a < 1 ? `${num(Math.round(a * 1e6))} m²` : a < 100 ? `${a.toFixed(2)} km²` : `${num(Math.round(a))} km²`);
@@ -69,20 +97,22 @@ export function measurer(map, { changed } = {}) {
             ],
     );
     const f = (type, coordinates, k) => ({ type: 'Feature', properties: { k }, geometry: { type, coordinates } }),
-      // keep a line that crosses the date line in one piece
-      line = p.reduce((l, [x, y]) => {
-        const was = l.at(-1)?.[0] ?? x;
-        l.push([x + 360 * Math.round((was - x) / 360), y]);
-        return l;
-      }, []),
-      data = {
-        type: 'FeatureCollection',
-        features: [
-          line.length > 2 && f('Polygon', [[...line, line[0]]], 'a'),
-          line.length > 1 && f('LineString', line, 'l'),
-          ...line.map(c => f('Point', c, 'p')),
-        ].filter(Boolean),
-      };
+      line = shortest(p),
+      round = p.length > 2 ? shortest([...p, p[0]]) : [],
+      turns = round.length ? Math.round((round.at(-1)[0] - round[0][0]) / 360) : 0;
+    // an area with a pole in it is closed by way of the pole
+    if (turns) {
+      const pole = p.reduce((n, c) => n + c[1], 0) > 0 ? 89.9 : -89.9;
+      round.push([round.at(-1)[0], pole], [round[0][0], pole], round[0]);
+    }
+    const data = {
+      type: 'FeatureCollection',
+      features: [
+        round.length > 0 && f('Polygon', [round], 'a'),
+        line.length > 1 && f('LineString', line, 'l'),
+        ...p.map(c => f('Point', c, 'p')),
+      ].filter(Boolean),
+    };
     if (map.getSource('measure')) return map.getSource('measure').setData(data);
     if (!p.length) return;
     map.addSource('measure', { type: 'geojson', data });

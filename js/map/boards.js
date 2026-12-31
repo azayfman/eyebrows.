@@ -20,12 +20,11 @@ import {
   plural,
   fold,
   toDate,
-  utc,
 } from '../core/dom.js';
 import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
-import { countries, countryAt, byCode, STATES } from '../core/geo.js';
+import { borders, countries, countryAt, byCode, STATES } from '../core/geo.js';
 import {
   FLED,
   LAYERS,
@@ -46,6 +45,7 @@ import {
 import { maker, countNames } from './names.js';
 import { routePlanner } from './route.js';
 import { wall } from './wall.js';
+import { kp } from './glow.js';
 
 /* What went wrong, in words for a reader. A fault inside the code is one the reader can do nothing with, so it stays in the console. */
 const plain = e => {
@@ -131,7 +131,16 @@ async function countrySelect(val, on) {
 }
 const layerRows = async id => {
   const d = await LAYERS[id].load();
-  return { d, rows: Array.from({ length: d.n }, (_, i) => ({ ...d.get(i), lat: d.lat[i], lon: d.lon[i], raw: d.rows[i] })) };
+  return {
+    d,
+    rows: Array.from({ length: d.n }, (_, i) => ({
+      layer: d.source,
+      ...d.get(i),
+      lat: d.lat[i],
+      lon: d.lon[i],
+      raw: d.rows[i],
+    })),
+  };
 };
 /* Shows one thing and moves the map there. Something without a place still opens its details. */
 const fly = (ctx, x, z = 6) => {
@@ -1016,14 +1025,11 @@ async function quakes(ctx) {
   );
 }
 async function spaceWx() {
-  const [k, s] = await Promise.all([
-    get('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json', { src: 'NOAA Space Weather', ttl: 6e5 }),
+  const [rows, s] = await Promise.all([
+    kp(),
     get('https://services.swpc.noaa.gov/products/noaa-scales.json', { src: 'NOAA Space Weather', ttl: 6e5 }),
   ]);
-  const rows = Array.isArray(k[0])
-      ? k.slice(1).map(r => [utc(r[0]), +r[1]])
-      : k.map(r => [utc(r.time_tag), +(r.Kp ?? r.kp_index)]),
-    n = s[0],
+  const n = s[0],
     w = v => (v?.Scale > 0 ? v.Scale + ', ' + v.Text : 'None');
   return h(
     'div',
@@ -1203,9 +1209,9 @@ async function profile() {
 }
 /* ---------- environment ---------- */
 async function fires(ctx) {
-  await countries();
+  await borders();
   // the same fires as on the map, so that both show the same number
-  const s = await LAYERS.fires.load(),
+  const s = await LAYERS.fires.load({ all: true }),
     g = new Map();
   for (const r of s.rows) {
     const c = countryAt(r[0], r[1])?.n || 'At sea',

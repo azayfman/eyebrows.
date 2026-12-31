@@ -133,14 +133,14 @@
   "bytes": 1674281
  },
  "cams": {
-  "updated": "2026-12-30T14:54:35.321Z",
-  "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland), Minnesota DOT, Missouri DOT, Colorado DOT, Indiana DOT, Kansas DOT, Nebraska DOT, Michigan DOT, Oregon DOT, North Dakota DOT, South Dakota DOT, West Virginia DOT, Alabama DOT, Department of Highways, Thailand (through the iTIC Foundation), iTIC Foundation, Thailand, City of Semarang (Indonesia), Keelung City Government (Taiwan), CITA (Luxembourg), DGT (Spain), eismoinfo.lt (Lithuania)",
+  "updated": "2026-12-31T22:38:54.770Z",
+  "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland), Minnesota DOT, Missouri DOT, Colorado DOT, Indiana DOT, Kansas DOT, Nebraska DOT, Michigan DOT, Oregon DOT, North Dakota DOT, South Dakota DOT, West Virginia DOT, Alabama DOT, Department of Highways, Thailand (through the iTIC Foundation), iTIC Foundation, Thailand, City of Semarang (Indonesia), Keelung City Government (Taiwan), CITA (Luxembourg), DGT (Spain), eismoinfo.lt (Lithuania), DriveBC (British Columbia), City of Vancouver",
   "group": "daily",
   "every": 24,
-  "count": 23967,
+  "count": 23947,
   "ok": true,
-  "bytes": 3412440,
-  "v": 3
+  "bytes": 3370703,
+  "v": 4
  },
  "volcanoes": {
   "updated": "2026-12-30T01:44:21.656Z",
@@ -326,14 +326,14 @@
   "bytes": 629446
  },
  "views": {
-  "updated": "2026-12-30T14:48:23.134Z",
-  "source": "US National Park Service, US Geological Survey, NOAA National Data Buoy Center, Kinki Regional Development Bureau, Japan, Kyushu Regional Development Bureau, Japan, Nanao City, Japan, City of Rotterdam, Port of Townsville, Australia, Harbour Authority of Portugal Cove, Canada, City of Aransas Pass, Texas",
+  "updated": "2026-12-31T22:30:01.382Z",
+  "source": "US National Park Service, US Geological Survey, NOAA National Data Buoy Center, GeoNet, Earth Sciences New Zealand, Kinki Regional Development Bureau, Japan, Kyushu Regional Development Bureau, Japan, Nanao City, Japan, City of Rotterdam, Port of Townsville, Australia, Harbour Authority of Portugal Cove, Canada, City of Aransas Pass, Texas",
   "group": "daily",
-  "every": 168,
-  "count": 393,
+  "every": 24,
+  "count": 352,
   "ok": true,
-  "bytes": 79533,
-  "v": 2
+  "bytes": 71763,
+  "v": 3
  },
  "calls": {
   "updated": "2026-12-30T16:47:12.082Z",
@@ -380,15 +380,16 @@
   "bytes": 2064
  },
  "radio": {
-  "updated": "2026-12-30T18:00:20.808Z",
+  "updated": "2026-12-31T22:15:11.108Z",
   "source": "Radio Browser",
   "url": "https://www.radio-browser.info/",
   "group": "daily",
   "every": 24,
-  "count": 22554,
+  "count": 22608,
   "ok": true,
   "note": "Of 11,437 only the state or the country is known, so they stand in its middle.",
-  "bytes": 57321
+  "bytes": 57949,
+  "v": 2
  },
  "nofly": {
   "updated": "2026-12-30T18:00:23.357Z",
@@ -433,5 +434,16 @@
   "asOf": "2026-12-31",
   "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
   "bytes": 3771753
+ },
+ "reports": {
+  "updated": "2026-12-31T22:44:49.985Z",
+  "source": "Police of Honolulu, Santa Clara County, Providence, Norfolk, Charlottesville, Auburn (Washington) and Richmond (California)",
+  "url": "https://data.honolulu.gov/d/vg88-5rn5",
+  "group": "fast",
+  "every": 6,
+  "count": 4852,
+  "ok": true,
+  "note": "Crimes of the last 30 days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.",
+  "bytes": 537525
  }
 }

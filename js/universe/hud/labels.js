@@ -2,10 +2,27 @@
 // A name keeps its place beside its thing for as long as it can, and fades when it has to go somewhere else.
 import { h } from '../../core/dom.js';
 import { length } from '../space.js';
-import { say, solid, the } from './words.js';
+import { say, solid } from './words.js';
 
 const FONT = 'Saira, "Arial Narrow", sans-serif',
   EDGE = 14,
+  // of small and many things only a few get a name at a time, or the picture would be a list
+  MOST = {
+    small: 6,
+    sat: 6,
+    craft: 6,
+    field: 4,
+    lens: 4,
+    early: 4,
+    quasar: 6,
+    void: 6,
+    world: 8,
+    constellation: 16,
+    star: 14,
+    moon: 9,
+  },
+  SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
+  group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
   smooth = (a, b, x) => {
     x = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return x * x * (3 - 2 * x);
@@ -212,6 +229,7 @@ export function makeLabels(U, { blocks, calm }) {
             (o.item === t.item || o.km < t.km) &&
             Math.hypot(o.x - Math.min(b[2], Math.max(b[0], o.x)), o.y - Math.min(b[3], Math.max(b[1], o.y))) < o.r + 3,
         ),
+      sums = new Map(),
       few = Math.round(Math.min(34, Math.max(9, (w * ht) / 26000))),
       list = [];
     for (const [id, c] of wants) {
@@ -233,9 +251,26 @@ export function makeLabels(U, { blocks, calm }) {
     list.sort((a, b) => b[0] - a[0]);
     const taken = blocks(),
       shown = new Set();
-    if (chosen?.box && chosen.near > 0.1) taken.push(chosen.box);
+    // from far away the chosen thing is lost in something much larger, like the Sun in the Milky Way. Then the larger one is named first
+    const over =
+      chosen && !chosen.away
+        ? list.find(
+            ([, , t]) =>
+              t.item.r > 1000 * (chosen.item.r || 1) &&
+              t.km < 600 * t.item.r &&
+              Math.hypot(t.x - chosen.x, t.y - chosen.y) < 90 + t.r,
+          )
+        : null;
+    if (chosen) chosen.over = over ? over[2] : null;
+    if (over) {
+      list.splice(list.indexOf(over), 1);
+      list.unshift(over);
+    } else if (chosen?.box && chosen.near > 0.1) taken.push(chosen.box);
     for (const [, id, t] of list.slice(0, few * 3)) {
       if (shown.size >= few) break;
+      const kind = group(t.item.kind),
+        most = MOST[kind] || 12;
+      if ((sums.get(kind) || 0) >= most) continue;
       dress(t);
       const sides = t.mark === 'none' ? [0] : [t.on || t.a > 0.02 ? t.side : 0, 0, 1, 2, 3];
       const fits = sides.find(s => {
@@ -246,6 +281,8 @@ export function makeLabels(U, { blocks, calm }) {
       t.next = fits;
       if (t.a < 0.03) t.side = fits;
       taken.push(box(t, fits));
+      if (chosen?.over === t && chosen.box && chosen.near > 0.1) taken.push(chosen.box);
+      sums.set(kind, (sums.get(kind) || 0) + 1);
       // the thing itself must stay free of names as well
       if (t.r < 40 && t.mark !== 'none') taken.push([t.x - t.r - 3, t.y - t.r - 3, t.x + t.r + 3, t.y + t.r + 3]);
       shown.add(id);
@@ -382,7 +419,9 @@ export function makeLabels(U, { blocks, calm }) {
     put(t);
     t.a += (1 - t.a) * quick;
     t.far = say(Math.max(0, t.km - (solid(item) ? item.r : 0)));
-    t.s = sprite(item.name, 16, { weight: 600, colour: '#ffffff', space: 0.4 });
+    t.s = t.over
+      ? sprite(item.name, 13, { colour: '#d9d2e6' })
+      : sprite(item.name, 16, { weight: 600, colour: '#ffffff', space: 0.4 });
     t.s2 = sprite(t.far, 12.5, { colour: '#c9bfdc' });
     // the ring glides to its size and lets go when the thing fills the picture
     const small = Math.min(w, ht);
@@ -392,6 +431,8 @@ export function makeLabels(U, { blocks, calm }) {
     t.fade = item.kind === 'constellation' ? 0 : t.near;
     const m = Math.min(t.r, small * 0.6),
       away = !t.front || t.x < -m || t.x > w + m || t.y < -m || t.y > ht + m;
+    t.away = away;
+    t.low = (t.low || 0) + ((t.over ? 1 : 0) - (t.low || 0)) * quick;
     t.out += ((away ? 1 : 0) - t.out) * quick;
     if (t.out > 0.02) edge(t);
     else arrow = null;
@@ -399,12 +440,19 @@ export function makeLabels(U, { blocks, calm }) {
       bw = Math.max(t.s.w, t.s2.w),
       bh = t.s.h + t.s2.h + 2,
       o = Math.max(13, reach(t, Math.cos(tilt), -Math.sin(tilt)) + 7) + 10,
-      [x, y] = free(t.x + Math.cos(tilt) * o, t.y - Math.sin(tilt) * o - (bh / 2) * (1 + tilt / 0.78) + 2, bw, bh);
+      [x, y] = free(
+        t.x + Math.cos(tilt) * o,
+        t.y - Math.sin(tilt) * o - (bh / 2) * (1 + tilt / 0.78) + 2,
+        bw,
+        bh,
+        t.over?.on ? t.over.box : null,
+      );
     t.box = [x, y, x + bw, y + bh];
   }
   /** Moves a box out of the panels and into the picture, by as little as possible. */
-  function free(x, y, bw, bh) {
+  function free(x, y, bw, bh, more) {
     const walls = blocks();
+    if (more) walls.push(more);
     for (let i = 0; i < 4; i++) {
       x = Math.min(w - EDGE - bw, Math.max(EDGE, x));
       y = Math.min(ht - EDGE - bh, Math.max(EDGE, y));
@@ -448,7 +496,7 @@ export function makeLabels(U, { blocks, calm }) {
       // it closes in on the thing when it has just been chosen
       open = calm() ? 0 : (1 - smooth(0, 420, performance.now() - t.born)) * 14;
     if (t.front && here > 0.02) {
-      const a = here * t.fade;
+      const a = here * t.fade * (1 - 0.6 * t.low);
       if (a > 0.01) {
         g.strokeStyle = '#d9c6ff';
         g.lineWidth = 5;
@@ -460,8 +508,9 @@ export function makeLabels(U, { blocks, calm }) {
         g.globalAlpha = a * 0.88;
         g.stroke();
       }
-      paint(t.s, t.box[0], t.box[1], here * t.near);
-      paint(t.s2, t.box[0], t.box[1] + t.s.h + 3, here * t.near * 0.95);
+      const b = here * smooth(0.25, 0.75, t.near); // half gone it would only be a smudge
+      paint(t.s, t.box[0], t.box[1], b);
+      paint(t.s2, t.box[0], t.box[1] + t.s.h + 3, b * 0.95);
       if (compare && solid(t.item)) beside(t, here);
     }
     if (arrow && t.a * t.out > 0.02) {
@@ -484,7 +533,7 @@ export function makeLabels(U, { blocks, calm }) {
   function beside(t, a) {
     const r = (compare.r / t.item.r) * t.r,
       x = t.x - t.r - Math.max(18, r + 18),
-      s = sprite(`${the(compare.name)} beside it`, 12.5, { colour: '#c9bfdc' });
+      s = sprite(`${compare.name} beside it`, 12.5, { colour: '#c9bfdc' });
     if (r > Math.min(w, ht) || x < 8) return;
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
@@ -496,7 +545,7 @@ export function makeLabels(U, { blocks, calm }) {
       g.lineWidth = 1.1;
       g.stroke();
     }
-    paint(s, Math.max(EDGE, x - s.w / 2), t.y + Math.max(8, r + 7), a);
+    paint(s, Math.max(EDGE, Math.min(x - s.w / 2, t.x - t.r - 14 - s.w)), t.y - Math.max(8, r + 7) - s.h, a);
   }
 
   U.on('draw', draw);

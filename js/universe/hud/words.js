@@ -41,7 +41,14 @@ export function where(U, near, d) {
     sun = length(between(at, { a: SOL, p: [0, 0, 0] })),
     item = near?.item,
     km = item && near.km;
-  if (item && km < Math.max(item.r * 40, 2000)) {
+  // clouds, clusters and galaxies have no surface: one is in them or beside them
+  if (item && item.r > 1e10 && !solid(item) && item.id !== 'milkyway') {
+    const pl = item.at(d),
+      mid = pl ? length(U.rel(pl)) : Infinity,
+      n = the(item.name);
+    if (mid < item.r * 0.9) return `Inside ${n}, ${say(mid)} from its middle`;
+    if (mid < item.r * 12) return `${say(mid)} from ${n}`;
+  } else if (item && km < Math.max(item.r * 40, 2000)) {
     const n = the(item.name);
     if (item.r > 0 && km < item.r * 0.7) return `${say(km)} above ${n}`;
     return `${say(km)} from ${n}`;

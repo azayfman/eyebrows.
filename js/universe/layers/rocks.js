@@ -10,7 +10,7 @@ import { rockBody } from '../look/rock.js';
 import { thread } from '../look/thread.js';
 import { CLASSES, GM, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
 import { NOTABLE } from '../small/notable.js';
-import { dots, lamp, sunlit } from '../small/dots.js';
+import { dots, lamp, openness, sunlit } from '../small/dots.js';
 
 const NEAR = 160, // how many around the camera are followed one by one
   // colour of the light and of the ground, by typeOf()
@@ -561,12 +561,7 @@ export default {
       near.visible = R < 4000;
       if (!near.visible) return;
       // close to a planet the sky stays as it is; the belt comes out on the way into open space
-      let open = 1e9;
-      for (const p of E.PLANETS) {
-        const v = E.helio(p, f.d);
-        open = Math.min(open, Math.hypot(v[0] - cam[0], v[1] - cam[1], v[2] - cam[2]) / (p.r / 6371) ** 0.6);
-      }
-      const inner = smooth(0.012, 0.35, open) * (1 - smooth(200, 900, R)),
+      const inner = openness(cam, f.d) * (1 - smooth(200, 900, R)),
         outer = smooth(14, 42, R) * (1 - smooth(1200, 4000, R));
       u.uInner.value = inner;
       u.uOuter.value = outer;

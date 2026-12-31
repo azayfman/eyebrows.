@@ -75,6 +75,15 @@ export function timing(way, a, b) {
 }
 
 /**
+ * How much of a turn is done after a share X of the way from near (km from the middle) to far. The turn is spread over the time in which
+ * the distance grows a hundredfold: any quicker, and what one looks at would whip through the picture.
+ */
+function swing(X, near, far) {
+  const scale = near / 2,
+    z = Math.log1p((X * far) / scale) / Math.min(5, Math.log1p(far / scale));
+  return z < 1 ? 1 - (1 - z) ** 1.5 : 1;
+}
+/**
  * Around a middle c, from s to e: the distance goes evenly from one to the other and the direction turns where one is close,
  * so the way never comes nearer to c than its closer end. Everything is counted from o.
  */
@@ -89,13 +98,27 @@ function around(o, c, s, e, X, Y) {
     cos = Math.min(1, Math.max(-1, dot(u, v))),
     across = plus(plus(v, u, -cos), side(u), 1e-7), // exactly behind: go over the top
     turn = Math.atan2(length(plus(v, u, -cos)), cos),
-    q = r0 < r1 ? (2 * r0) / r1 : (2 * r1) / r0,
-    k = r0 < r1 ? (X * (1 + q)) / (X + q) : 1 - (Y * (1 + q)) / (Y + q),
+    k = r0 < r1 ? swing(X, r0, r1) : 1 - swing(Y, r1, r0),
     w = unit(across),
     A = Math.cos(turn * k) * r,
     B = Math.sin(turn * k) * r,
     m = between(o, c);
   return [m[0] + u[0] * A + w[0] * B, m[1] + u[1] * A + w[1] * B, m[2] + u[2] * A + w[2] * B];
+}
+
+/** Between two places p and q as seen from c: turns from one direction to the other, or what stands at c would whip through the picture. */
+function swap(c, p, q, k) {
+  const a = plus(p, c, -1),
+    b = plus(q, c, -1),
+    ra = length(a) || 1e-9,
+    rb = length(b) || 1e-9,
+    u = unit(a),
+    v = unit(b),
+    cos = Math.min(1, Math.max(-1, dot(u, v))),
+    across = plus(plus(v, u, -cos), side(u), 1e-7),
+    turn = Math.atan2(length(plus(v, u, -cos)), cos) * k,
+    r = ra * (rb / ra) ** k;
+  return plus(plus(c, u, Math.cos(turn) * r), unit(across), Math.sin(turn) * r);
 }
 
 /**
@@ -112,6 +135,8 @@ export function route({ d, start, end, mids = [], walls = [], a, b }) {
   return {
     T: clock.T,
     way,
+    a,
+    b,
     /** The place at t seconds, on day d. X: share of the way behind, Y: share ahead. */
     at(t, d) {
       const [X, Y] = clock.at(t),
@@ -128,21 +153,19 @@ export function route({ d, start, end, mids = [], walls = [], a, b }) {
       mids.forEach((m, i) => {
         const c = m.at(d);
         if (!c) return;
-        let k = 1;
+        let k = 1,
+          hub = null; // the smaller of the two, when the change happens close to it
         if (i) {
           const was = mids[i - 1],
             wc = was.at(d) || c,
-            gap = Math.max(length(between(wc, c)) - Math.max(was.r, m.r), 1e-6);
-          k =
-            was.how === 'x'
-              ? smooth(Math.log(0.15), Math.log(0.8), Math.log((X * L) / gap))
-              : was.how === 'y'
-                ? 1 - smooth(Math.log(0.15), Math.log(0.8), Math.log((Y * L) / gap))
-                : smooth(0.12, 0.88, X);
+            gap = Math.max(length(between(wc, c)) - Math.max(was.r, m.r), 1e-6),
+            slow = z => smooth(Math.log(0.01), Math.log(0.8), Math.log(z / gap)); // closer than the gap nothing else is in the way
+          hub = was.how === 'x' ? wc : was.how === 'y' ? c : null;
+          k = was.how === 'x' ? slow(X * L) : was.how === 'y' ? 1 - slow(Y * L) : smooth(0.12, 0.88, X);
         }
         if (k === 0) return;
         const q = around(o, c, s, e, X, Y);
-        now = now && k < 1 ? mix(now, q, k) : q;
+        now = !now || k === 1 ? q : hub ? swap(between(o, hub), now, q, k) : mix(now, q, k);
       });
       if (now) p = now;
       for (const w of walls) {

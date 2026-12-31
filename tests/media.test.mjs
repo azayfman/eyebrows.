@@ -211,10 +211,11 @@ for (const two of [false, true]) {
 
 // a whole iPhone photo: decoded here where the browser cannot do it
 await drop(0, ['IMG_2.HEIC', '', HEIC]);
-await p.locator('.imgbox figure').first().waitFor({ timeout: 20000 });
+const arrived = await p.waitForSelector('.imgbox figure', { timeout: 20000 }).catch(() => null);
+check('a whole iPhone photo is opened', arrived, (await result.innerText()).slice(0, 900));
 const halves = () =>
   p.evaluate(() => {
-    const c = document.querySelector('.imgbox canvas, .evpic'),
+    const c = document.querySelector('.imgbox canvas, .evpic') || document.createElement('canvas'),
       x = c.getContext('2d'),
       at = u => [...x.getImageData(Math.round(c.width * u), c.height / 2, 1, 1).data];
     return { w: c.width, k: c.height, l: at(0.25), r: at(0.75) };

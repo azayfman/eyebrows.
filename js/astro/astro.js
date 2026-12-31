@@ -78,6 +78,8 @@ const light = v => {
 };
 const DIRECTION = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'],
   towards = z => DIRECTION[Math.round(z / 45) % 8];
+/** The time of day of a moment given as d (see ephem.js), on this device's clock. */
+const hour = d => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(E.time(d));
 /** The value of a date and time field for a moment, on this device's clock. */
 const field = t => {
   const d = new Date(t),
@@ -973,18 +975,25 @@ export async function astro() {
       }
       return out;
     };
-  /** What an eclipse looks like from the chosen place. */
+  /** What an eclipse looks like from the chosen place, and when it begins and ends there. */
   function eclipseText(e) {
     const p = S.place.name;
     if (e.id === 'sun') {
-      const c = sunCovered(e.ecl, S.place);
-      return c.share
-        ? `From ${p}: ${c.share >= 1 ? 'total' : Math.max(1, c.share * 100).toFixed(0) + "% of the Sun's width covered"}, most at ${when(E.time(c.t), true)}`
-        : `Not visible from ${p}`;
+      const c = sunCovered(e.ecl, S.place),
+        i = c.inner;
+      if (!c.share) return `Not visible from ${p}`;
+      const long = i && Math.max(10, Math.round((i.to - i.from) * 8640) * 10), // seconds; the shape of the Moon's edge makes more than that a guess
+        what = i
+          ? `${i.ring ? 'a ring' : 'total'} for about ${[long >= 60 && `${Math.floor(long / 60)} min`, long % 60 && `${long % 60} s`].filter(Boolean).join(' ')}, from ${hour(i.from)} to ${hour(i.to)}`
+          : `${Math.max(1, Math.min(99, c.share * 100)).toFixed(0)}% of the Sun's width covered`;
+      return `From ${p}: ${what}. ${c.late ? `Already going on at sunrise, ${hour(c.from)}` : `Begins ${hour(c.from)}`}, most at ${hour(c.t)}, ${c.soon ? `still going on at sunset, ${hour(c.to)}` : `ends ${hour(c.to)}`}.`;
     }
     const upAt = [e.ecl.from, e.ecl.t, e.ecl.to].filter(Boolean).filter(d => height('moon', d)[0] > 0).length,
-      hidden = e.ecl.type === 'faint' ? 'Only a slight shade on the Moon. ' : '';
-    return hidden + (upAt === 0 ? `Below the horizon in ${p}` : `The Moon is up in ${p}${upAt === 3 ? '' : ' for part of it'}`);
+      hidden = e.ecl.type === 'faint' ? 'Only a slight shade on the Moon. ' : '',
+      span = `${{ total: 'Total', partial: 'In the dark shadow', faint: 'In the shade' }[e.ecl.type]} from ${hour(e.ecl.from)} to ${hour(e.ecl.to)}. `;
+    return (
+      hidden + span + (upAt === 0 ? `Below the horizon in ${p}` : `The Moon is up in ${p}${upAt === 3 ? '' : ' for part of it'}`)
+    );
   }
   let eventKey = '',
     working = 0;

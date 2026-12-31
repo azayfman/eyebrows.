@@ -10,7 +10,7 @@ import { rockBody } from '../look/rock.js';
 import { thread } from '../look/thread.js';
 import { CLASSES, GM, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
 import { NOTABLE } from '../small/notable.js';
-import { dots, lamp, openness, sunlit } from '../small/dots.js';
+import { alone, dots, lamp, openness, sunlit } from '../small/dots.js';
 
 const NEAR = 160, // how many around the camera are followed one by one
   // colour of the light and of the ground, by typeOf()
@@ -685,7 +685,7 @@ export default {
               // from outside the belt only the greatest are named, or the picture is full of small names
               (it.kind === 'tno' ? 0 : it.rank > 58 ? 30 * smooth(12, 30, R) : 60 * smooth(3.2, 6, R));
           if (it === U.chosen) add(it, 100, it.rel);
-          else if (w > 22 || d < 0.004) n++ < 60 && add(it, Math.max(w, d < 0.004 ? 40 : 0), it.rel);
+          else if (w * alone(f, it.far) > 22 || d < 0.004) n++ < 60 && add(it, Math.max(w, d < 0.004 ? 40 : 0), it.rel);
         }
         for (const it of around.found)
           if (it.far < 4e6 || (it.rank > 12 && it.far < 1.5e7))

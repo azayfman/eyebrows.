@@ -299,6 +299,7 @@ await Promise.all([
     await p.keyboard.press('ArrowLeft');
     check('and back', (await shown()) === 'Live 2', await shown());
     await p.keyboard.press('Escape');
+    await until(p, () => !document.querySelector('.bigcam'));
     check('Escape closes it, and the video with it', (await p.locator('.bigcam').count()) === 0);
     /* two other kinds of live video */
     await search(p, 'Keelung');

@@ -55,12 +55,24 @@ Many sources let any web page read them, so those are live. Others refuse, or ar
 
 Keys are forgotten when the tab closes unless you choose to keep them. Every GitHub Pages site of one account shares one web address, so a key kept without a lock can be read by any other site you publish there. Choose **locked with a passphrase** to keep one safely. Do not type keys into a copy of this site that you do not control.
 
+## What the sources see
+
+Every source that is asked sees the internet address of your connection, as with any website, and the web address of this site. The browser adds that line by itself (it is called _Origin_), and no page can leave it out. On GitHub Pages it is `https://<account>.github.io`, so a service that is asked about a website, a company or an e-mail address can tell whose site asked. Nothing else is sent along: no page address, no cookies.
+
+A neutral address cures this, and gives the site a storage of its own that no other site of the account can read:
+
+1. Make a backup first (Settings → Save everything to a file). What is stored belongs to the old address and does not move by itself.
+2. Make a free GitHub organisation with a name that says nothing about you, and move the repository there (**Settings → General → Transfer ownership**). The site then lives at `https://<organisation>.github.io/…`. A domain of your own does the same (**Settings → Pages → Custom domain**).
+3. Change the address in the link preview of `index.html`, open the site at its new address and load the backup.
+
 ## Where your work is stored
 
 Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters.
 
 - **iPhone and iPad:** Safari can delete a site's data after about a week without a visit. Adding Highbrow to the home screen (Share, then Add to Home Screen) prevents that. The home-screen copy has its own storage, so export a case from Safari and import it there. It needs iOS 16.4 or newer.
 - **Clearing the map:** each thing shown has a button along the top of the map. Press it to hide that layer and again to bring it back; Hide all takes everything away at once. To let go of something you selected, press it again, press an empty spot, or use Escape or Deselect. Hide panels leaves only the map.
+- **Newer versions:** Highbrow says when one is ready, and Settings keeps a mark until you press Reload. At the end of Settings you see which version is running and can look for a newer one. Files that did not change are not loaded again.
+- **Where you were:** opened within a day, the app returns to the last screen. Back closes an open window first.
 - **Without a connection:** after one visit the site opens offline, with the last copies of the data for every screen you have opened. Live layers, map pictures and lookups need a connection.
 
 ## Limits

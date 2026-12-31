@@ -431,6 +431,34 @@ textarea {
   color: #fff;
   background-color: #b9a2e824;
 }
+/* a newer version waits */
+.btn.news {
+  position: relative;
+}
+.btn.news::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hot2);
+  box-shadow: 0 0 8px #b78ef6;
+}
+.newer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 4px 0 10px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #54398a, #372655);
+  color: #fff;
+}
+.newer[hidden] {
+  display: none;
+}
 .btn[aria-pressed='true'],
 .btn.on {
   background: var(--soft) #5b3d8c;
@@ -924,6 +952,16 @@ label.ck {
     inset 0 0 0 1px #b78ef666;
   pointer-events: auto;
   overflow-wrap: anywhere;
+}
+#toasts .stay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#toasts .stay .btn {
+  flex: none;
+  min-width: 32px;
+  color: #fff;
 }
 #toasts .bad {
   background: linear-gradient(150deg, #8a2a48, #5d1c33);

@@ -1,7 +1,7 @@
 // The search of the universe: one field, results while one types, Enter flies there.
 import { COMPACT, fold, h, nextId, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
-import { say } from './words.js';
+import { gap, say } from './words.js';
 import { icon } from './icons.js';
 
 const START = ['earth', 'saturn', 'sun', 'milkyway', 'M31', 'M42']; // offered when nothing has been looked for yet
@@ -39,7 +39,7 @@ export function makeFind(U, H) {
         { class: 'urow', role: 'option', id: nextId(), 'aria-selected': false },
         h('i', { style: { '--c': item.colour || '#b9a2e8' } }),
         h('span', { class: 't' }, item.name, more && h('small', more)),
-        h('span', { class: 's' }, pl ? say(U.away(pl)) : 'place not known now'),
+        h('span', { class: 's' }, pl ? say(gap(U.cam.at, item, U.days())) : 'place not known now'),
       );
     // the field keeps the focus, or its list would close before the press arrives
     el.addEventListener('pointerdown', e => e.preventDefault());

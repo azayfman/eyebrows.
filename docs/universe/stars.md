@@ -1,0 +1,58 @@
+# Stars, constellations, star clusters
+
+What the part `stars` draws, where its numbers come from, and how to build its files again.
+
+## What is real and what is generated
+
+- **Every point in the star field is a real star at its real place**: 117,730 of the Hipparcos catalogue with the best distances there are, about 5,000 more with a name of their own (close neighbours, stars with planets, record holders) and 3.4 million of Gaia. From the Sun nothing is missing down to about magnitude 12, and within 100 parsecs (326 light years) nearly everything that Gaia has measured is there, down to the smallest red dwarfs and the white dwarfs.
+- **Distance, brightness, temperature** are measured. **Size and mass** are measured where a star has an entry in `stars-text.mjs` or in the list of stars with planets, otherwise they follow from light and temperature, and the facts say so.
+- **What a star looks like close by is generated** from its kind, temperature and size: `look/star.js`. The Sun has its true size, axis and speed; its pattern is generated too.
+- **Constellations**: lines between the real places of their stars, so a figure comes apart when one flies past it. Borders: the official ones of 1930, only for the constellation that is chosen.
+- **Globular clusters**: place, distance, core, half-light radius, edge, mass, light and metals are measured. Their stars are generated from these: as many as can be told apart at that distance, while a soft glow keeps the light of the others.
+- **Open clusters**: place, size, age and number of stars come from a catalogue. Their bright members are real stars of Gaia; the faint ones (below magnitude 12 seen from here) are generated.
+
+Gaia measures directions far better than distances. A cluster at 6,000 light years would therefore be drawn out into a needle that points at the Sun. Stars in front of a known cluster whose distance fits within its error are moved to it as far as that error allows; their place in our sky does not change.
+
+## Sources
+
+| What                                                 | Source                                                                                                                                                            | Licence                         |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Bright stars, names, types                           | [HYG 4.1](https://codeberg.org/astronexus/hyg) (Hipparcos, Yale, Gliese)                                                                                          | CC BY-SA 4.0                    |
+| 3.4 million stars, distances                         | [Gaia DR3](https://gea.esac.esa.int/archive/), distances of Bailer-Jones et al. 2021                                                                              | free with credit: ESA/Gaia/DPAC |
+| Stars with planets                                   | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/)                                                                                              | free with credit                |
+| Globular clusters                                    | [Baumgardt, Hilker and others](https://people.smp.uq.edu.au/HolgerBaumgardt/globular/), [Harris 1996, edition 2010](https://physics.mcmaster.ca/~harris/mwgc.dat) | free for science with credit    |
+| Open clusters                                        | [Kharchenko et al. 2013 (MWSC)](https://heasarc.gsfc.nasa.gov/W3Browse/all/mwsc.html), from NASA's HEASARC                                                        | free with credit                |
+| Figures and borders                                  | [d3-celestial](https://github.com/ofrohn/d3-celestial); borders of the IAU                                                                                        | BSD 3-clause                    |
+| Sizes, masses and ages of about 160 well-known stars | published measurements, written by hand in `stars-text.mjs`                                                                                                       | –                               |
+
+## Building the files
+
+```sh
+node scripts/universe/stars-fetch.mjs <folder>                             # downloads, about 250 MB; go on after a break by starting it again
+node --max-old-space-size=10000 scripts/universe/stars.mjs <folder>        # everything, about a minute
+node scripts/universe/stars.mjs <folder> figures                           # only the constellations
+```
+
+The Gaia archive gives 50,000 rows in one answer and cuts off the rest without a word, so the script asks for narrow ranges of brightness and halves a range whose answer is full. When the archive is busy it answers 503; then the script waits and asks again.
+
+`stars-text.mjs` (single stars), `stars-clusters.mjs` and `stars-figures.mjs` hold everything that was written by hand.
+
+## Files
+
+Numbers lie in planes: first the lowest byte of every number, then the second one of every number, and so on. That packs far better.
+
+- `core/stars-hip.bin.gz`: how many (32 bits), then for all stars x, y, z (32-bit floats, parsecs from the Sun, axes of `space.js`; first all x), brightness × 100 (16 bits), temperature in K (16 bits), step to the next Hipparcos number (16 bits).
+- `core/stars-names.json.gz`: `names` [HIP, name, other names, type]; `more` [id, name, other names, x, y, z, brightness, temperature, type]; `facts` id → [size, mass, age in billions of years, temperature, planets, stars in the system]; `notes` id → [text, how notable, { kind, flat, days, axis }]; `pairs`: companions beside well-known stars.
+- `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest].
+- `stars/stars/<n>.bin.gz`: x, y, z as shares of the cube (16 bits each), absolute brightness as (M + 11) × 8 and temperature as log2(T / 1000) × 43 (one byte each). The stars of a cube are sorted by absolute brightness, so the graphics chip gets only the first ones of it: those that can be seen from here.
+- `stars/ids/<n>.bin.gz`: their numbers in the Gaia catalogue, loaded only when somebody asks for the facts of one.
+- `core/stars-figures.json.gz`: for each constellation its names, text, lines (Hipparcos numbers), borders (right ascension and declination of 2000), area and the declinations it reaches.
+- `core/stars-clusters.json.gz`: `old` [name, others, x, y, z, how notable, text, core, half-light radius, edge (parsecs), absolute brightness, metals, flattening, mass, dust in front of it in magnitudes] and `young` [name, others, x, y, z, how notable, text, half-light radius, stars, age in years, whether Gaia confirms the distance].
+
+The three levels of detail load 0.18, 0.85 and 3.4 million Gaia stars: one, two or three thirds of the list of files.
+
+## How it is drawn
+
+`look/starfield.js` holds sets of stars (the catalogues, the clusters, what the Milky Way part generates). Far sets are drawn from the packed numbers. The up to 1,500 stars around the camera are drawn from exact numbers, which is needed because a 32-bit float cannot hold a place inside another star system. The five brightest of them get a body from `look/star.js`, which fades in as its point fades out, with the same light. `LAMP` and `SPOT` in `glsl.js` turn a magnitude into the size and light of a point; everything that is a point uses them.
+
+`U.layers.get('stars')` offers `field`, `star(…)` (makes an item of a star), `placeOf(hip)`, `brightness(hip)` and `lights(n)` (the brightest stars seen from here).

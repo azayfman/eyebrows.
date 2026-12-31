@@ -76,6 +76,8 @@ function far(plx, err, geo, photo, ra, dec) {
   if (s > 30) return 1000 / plx;
   return (s > 10 ? geo : photo) || geo || (s > 3 ? 1000 / plx : 0);
 }
+/** Bright stars of constellations whose distance nobody has measured well: worked out from their type and brightness, in parsecs. */
+const LOST = { 5165: 55, 89341: 900 };
 /** The stars of Hipparcos and Gliese in the HYG catalogue, with better distances from Gaia. */
 export function bright(dir) {
   const rows = table(join(dir, 'hyg/hyg41.csv')).filter(r => r.proper !== 'Sol' && r.hip !== '60936'); // the second is a quasar
@@ -84,7 +86,7 @@ export function bright(dir) {
     gl: r.gl,
     ra: r.ra * 15,
     dec: +r.dec,
-    d: +r.dist >= 99999 ? 0 : +r.dist,
+    d: +r.dist >= 99999 ? LOST[r.hip] || 0 : +r.dist,
     v: +r.mag,
     bv: r.ci === '' ? null : +r.ci,
     sp: r.spect,
@@ -745,7 +747,7 @@ function balls(dir) {
     if (part === 1) harris.set(id, { also: l.slice(12, 24).trim() });
     else if (part === 2 && harris.has(id)) {
       const n = (a, b) => (l.slice(a, b).trim() === '' ? null : +l.slice(a, b));
-      Object.assign(harris.get(id), { fe: n(12, 18), mv: n(45, 53), flat: n(85, 92) || 0 });
+      Object.assign(harris.get(id), { fe: n(12, 18), mv: n(47, 53), flat: n(85, 90) || 0 });
     }
   }
   return readFileSync(join(dir, 'clusters/globular.txt'), 'utf8')

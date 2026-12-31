@@ -1,4 +1,4 @@
-// The stars: 3 million real ones at their real places in space, from Hipparcos and Gaia. See docs/universe/stars.md.
+// The stars: 3.5 million real ones at their real places in space, from Hipparcos and Gaia. See docs/universe/stars.md.
 import { dice } from '../glsl.js';
 import { LY, PC, SOL, length, place } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';

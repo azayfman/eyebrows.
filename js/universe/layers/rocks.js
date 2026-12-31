@@ -9,7 +9,7 @@ import { AU, C, PC, SOL, length, place, say } from '../space.js';
 import { rockBody } from '../look/rock.js';
 import { thread } from '../look/thread.js';
 import { CLASSES, GM, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
-import { NOTABLE } from '../small/notable.js';
+import { NOTABLE, lucy } from '../small/notable.js';
 import { alone, dots, lamp, openness, sunlit } from '../small/dots.js';
 
 const NEAR = 160, // how many around the camera are followed one by one
@@ -442,7 +442,8 @@ export default {
         1,
         'trojans-ahead',
         'Trojans ahead of Jupiter',
-        'A cloud of dark asteroids that runs 60 degrees ahead of Jupiter on the same orbit. The pull of Jupiter and of the Sun keeps them there. Lucy will visit five of them from 2027.',
+        'A cloud of dark asteroids that runs 60 degrees ahead of Jupiter on the same orbit. The pull of Jupiter and of the Sun keeps them there. ' +
+          lucy('2028-11-11', 'fly past several of them, the first in August 2027 and the last', 'November 2028'),
       ),
       trojans(
         -1,

@@ -110,15 +110,17 @@ export const CALLS = {
       return j.features.map(({ attributes: a }) => ({ ...nashville(a), city: a.CityName }));
     },
   },
-  // renewed once a day; many ask this city's server, and it often answers that its quota of the minute is used up
+  // Renewed once a day, so it is asked every five hours only. Many ask this city's server, and it often answers that its quota of the
+  // minute is used up: then it is asked again a little later, in the same run.
   minneapolis: {
     lat: 44.965,
     lon: -93.268,
     reach: 14,
     tz: 'America/Chicago',
     days: 2,
+    every: 5,
     read: async tz => {
-      for (let tries = 1; ; tries++) {
+      for (const wait of [20, 60, 120, 0]) {
         const j = await get(
           'https://services.arcgis.com/afSMGVsC7QlRK1kZ/arcgis/rest/services/Shots_Fired_Last7Days/FeatureServer/0/query?' +
             new URLSearchParams({
@@ -139,8 +141,8 @@ export const CALLS = {
             lat: g?.y,
             lon: g?.x,
           }));
-        if (tries > 2) throw new Error('services.arcgis.com: ' + (j.error?.message || 'not the list'));
-        await sleep(20e3);
+        if (!wait) throw new Error('services.arcgis.com: ' + (j.error?.message || 'not the list'));
+        await sleep(wait * 1e3);
       }
     },
   },

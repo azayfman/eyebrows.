@@ -1,5 +1,6 @@
 // Looks for reported crimes and emergency calls around a place. The search on screen is kept here, so that the board, the dots on the map
 // and the list always show the same thing. A new search stops the one before.
+import { ago } from '../core/dom.js';
 import { get as fetched } from '../core/net.js';
 import { km, countries, countryAt } from '../core/geo.js';
 import { question } from './ask.js';
@@ -110,13 +111,24 @@ export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachO
     }),
     got = tidy(s, await s.ask(q), at, km + (s.slack || 0)),
     rows = got.rows.slice(0, MOST);
-  return { ...got, rows, cut: q.cut || got.rows.length > MOST, partly: q.partly };
+  return { ...got, rows, cut: q.cut || got.rows.length > MOST, partly: q.partly, made: q.made };
 }
 const within = (rows, days) => {
   const from = Date.now() - days * DAY;
   // a report with only a date may have happened at any hour of it
   return rows.filter(r => r.when + (r.only === 'day' ? DAY : 0) >= from);
 };
+/**
+ * Some lists reach this page only as a copy (more.js). When it is hours old, that is said, because the newest calls are not in it and
+ * the place would look quieter than it is.
+ */
+export function oldCopies(parts) {
+  const l = parts.filter(p => p.made && !p.err && Date.now() - p.made > 1.5 * 36e5);
+  return (
+    l.length > 0 &&
+    `Copies, not live: ${l.map(p => `${p.s.area} (from ${ago(p.made)})`).join(', ')}. Calls that came in since then are missing here.`
+  );
+}
 /* Does something for a source, and notes how it went. */
 async function load(p, signal, tries = 0) {
   const { s } = p;

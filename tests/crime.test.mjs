@@ -5,12 +5,12 @@ import { checks, serve, browser, context, open, together, phone } from './lib.mj
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
-import { canberra } from '../js/crime/world.js';
-import { covers } from '../js/crime/search.js';
+import { covers, oldCopies } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { WHY, block, tidy } from '../js/crime/tidy.js';
 import { american, dated, moment, there } from '../js/crime/time.js';
 import { plain, said } from '../js/crime/words.js';
+import { canberra } from '../js/crime/world.js';
 
 const { check, done } = checks('crime'),
   DAY = 864e5;
@@ -484,7 +484,10 @@ for (const [from, to] of [
     [first] = calls(1);
   check(
     'copied calls: only those of one publisher, and the first block keeps its name',
-    calls(1).length === 1 && block(first.where).where === '1 to 99 Main St' && first.when === Date.UTC(2026, 11, 30, 10),
+    calls(1).length === 1 &&
+      calls(12).length === 1 &&
+      block(first.where).where === '1 to 99 Main St' &&
+      first.when === Date.UTC(2026, 11, 30, 10),
     first,
   );
   const several = copied({ updated: new Date().toISOString(), data: [[...row, ['Theft', 'Fraud']]] }, 'a', 72);
@@ -495,11 +498,18 @@ for (const [from, to] of [
   );
   let old = '';
   try {
-    calls(9);
+    calls(25);
   } catch (e) {
     old = e.message;
   }
-  check('a copy that nobody has renewed is a fault, and not a quiet day', /not been renewed/.test(old), old);
+  check('a copy that nobody has renewed is a fault, and not a quiet day', /able to renew its copy/.test(old), old);
+  const part = (area, h, more) => ({ s: { area }, made: h && Date.now() - h * 36e5, ...more }),
+    said5 = oldCopies([part('Orlando', 5), part('Rochester', 1), part('Seattle'), part('Rockford', 7, { err: 'x' })]);
+  check(
+    'a copy that is hours old says so, and that newer calls are missing',
+    /^Copies, not live: Orlando \(from 5 h ago\)\. Calls .* missing/.test(said5) && !oldCopies([part('Rochester', 1)]),
+    said5,
+  );
   const s = SOURCES.find(s => s.id === 'us-warnings'),
     alert = (event, areaDesc, SAME) => ({
       properties: {

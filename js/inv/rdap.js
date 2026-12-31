@@ -2,6 +2,30 @@
 // lists. Asking the registry itself is faster and surer than rdap.org, which passes a question on and at times never answers.
 import { Q } from './ask.js';
 
+/* Endings that IANA's list lacks, although their registry answers web pages. Each was asked about a known name in December 2026.
+   IANA's list comes first: a registry that is entered there later is found there. */
+const AFILIAS = 'https://rdap.identitydigital.services/rdap/',
+  UNLISTED = {
+    ...Object.fromEntries('io me ag sh ac lc vc bz gi mn'.split(' ').map(x => [x, AFILIAS])),
+    ...Object.fromEntries('us ch li af aw ga ki kn kz mr mz sb so sy td'.split(' ').map(x => [x, `https://rdap.nic.${x}/`])),
+    co: 'https://rdap.registry.co/co/',
+    ws: 'https://rdap.website.ws/',
+  },
+  // pages of registries that only answer people
+  WHOIS = {
+    de: d => 'https://webwhois.denic.de/?lang=en&query=' + Q(d),
+    eu: d => 'https://whois.eurid.eu/en/search/?domain=' + Q(d),
+    be: d => `https://www.dnsbelgium.be/en/whois/info/${Q(d)}/details`,
+    se: d => 'https://internetstiftelsen.se/en/search-domains/?domain=' + Q(d),
+    it: () => 'https://web-whois.nic.it/',
+    jp: () => 'https://whois.jprs.jp/en/',
+    cn: () => 'https://webwhois.cnnic.cn/',
+  };
+const ending = name => name.toLowerCase().split('.').at(-1);
+/** The page where a person can look a domain up: the registry's own, or IANA's page about the ending, which names it. */
+export const whoisPage = name =>
+  WHOIS[ending(name)]?.(name) || `https://www.iana.org/domains/root/db/${encodeURIComponent(ending(name))}.html`;
+
 /** An address as its bits, "0" and "1", so that a block is a beginning of it. */
 export function bits(ip) {
   if (!ip.includes(':'))
@@ -33,7 +57,10 @@ export function registryFor(services, name, type) {
     }
   return at;
 }
-/** The record of a domain ("domain") or an address ("ip"). Null when there is none. t: the tools of the lookup. */
+/**
+ * The record of a domain ("domain") or an address ("ip"). Null when the registry has none, undefined when no registry lets a
+ * web page ask it about this ending. t: the tools of the lookup.
+ */
 export async function record(t, type, name) {
   const list = type === 'domain' ? 'dns' : name.includes(':') ? 'ipv6' : 'ipv4';
   let at;
@@ -43,7 +70,8 @@ export async function record(t, type, name) {
   } catch (e) {
     if (e.name === 'AbortError') throw e; // stopped by the reader. Anything else: the other way still works
   }
-  if (at === null) return null; // the list came, and nobody is in it
+  if (type === 'domain') at ||= UNLISTED[ending(name)] || at;
+  if (at === null) return type === 'domain' ? undefined : null; // the list came, and nobody is in it
   return t.or404(
     t.ask('RDAP registry', `${(at || 'https://rdap.org/').replace(/\/?$/, '/')}${type}/${Q(name).replace(/%3A/gi, ':')}`),
   );

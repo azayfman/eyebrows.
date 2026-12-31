@@ -1,13 +1,15 @@
 import { snap } from '../core/net.js';
-import { toDate } from '../core/dom.js';
+import { ago, toDate } from '../core/dom.js';
 import { LAYERS, outbreakNotices } from './layers.js';
 // The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }.
-// Each of these throws when its source does not answer, so that a gap is never shown as "nothing happened".
+// Each of these throws when its source does not answer, so that a gap is never shown as "nothing happened". When the last answer is
+// still on this device, that one is given, and its time stands on the list as "old".
 const fromLayer = async (id, source, keep = () => true) => {
-  const d = await LAYERS[id].load();
-  return Array.from({ length: Math.min(d.n, 1500) }, (_, i) => ({ ...d.get(i), lat: d.lat[i], lon: d.lon[i], source })).filter(
-    x => x.at && keep(x),
-  );
+  const d = await LAYERS[id].load(),
+    l = Array.from({ length: Math.min(d.n, 1500) }, (_, i) => ({ ...d.get(i), lat: d.lat[i], lon: d.lon[i], source })).filter(
+      x => x.at && keep(x),
+    );
+  return Object.assign(l, { old: d.aged });
 };
 const news = async (kinds, keep = () => true) =>
   (await snap('news')).data
@@ -20,19 +22,22 @@ export const FEEDS = {
   gdacs: () => fromLayer('gdacs', 'GDACS', x => /Red|Orange/.test(x.level)),
   quakes: (min = 5) => fromLayer('quakes', 'USGS', x => x.mag >= min),
   // one entry for each notice, whichever and however many countries it names
-  who: async () =>
-    (await outbreakNotices()).map(x => ({
-      id: x.id,
-      title: x.title,
-      at: x.at,
-      cc: x.places.map(c => c.n),
-      lat: x.places[0]?.y,
-      lon: x.places[0]?.x,
-      source: 'WHO',
-      kind: 'Outbreak',
-      text: x.text,
-      links: [['Read the notice', x.url]],
-    })),
+  who: async () => {
+    const notices = await outbreakNotices(),
+      l = notices.map(x => ({
+        id: x.id,
+        title: x.title,
+        at: x.at,
+        cc: x.places.map(c => c.n),
+        lat: x.places[0]?.y,
+        lon: x.places[0]?.x,
+        source: 'WHO',
+        kind: 'Outbreak',
+        text: x.text,
+        links: [['Read the notice', x.url]],
+      }));
+    return Object.assign(l, { old: notices.old.aged });
+  },
   news: () => news(['world']),
   money: async () => [...(await news(['money'])), ...(await news(['world'], x => MONEY.test(x.t)))],
   aid: () => news(['aid']),
@@ -100,11 +105,12 @@ const MIX = {
 /** Whether a section of the map has such a list. Crime has none: headlines name people, and its emergency calls stand on its own board. */
 export const hasFeed = module => !!MIX[module];
 const DAYS = 45; // older than this is not "now": censorship reports, for one, can be a year old
-/** The newest items for one view, and the names of the lists that did not load. */
+/** The newest items for one view, the names of the lists that did not load, and of those that are older answers from this device. */
 export async function feed(module) {
   const ids = MIX[module],
     parts = await Promise.allSettled(ids.map(k => FEEDS[k]())),
-    failed = ids.filter((_, i) => parts[i].reason).map(k => NAMES[k]);
+    failed = ids.filter((_, i) => parts[i].reason).map(k => NAMES[k]),
+    old = ids.flatMap((k, i) => (parts[i].value?.old ? `${NAMES[k]}, ${ago(parts[i].value.old)}` : []));
   if (failed.length === ids.length) throw new Error(`None of the sources answered: ${failed.join(', ')}.`);
   const time = x => +toDate(x.at) || 0,
     newest = (a, b) => time(b) - time(a),
@@ -119,5 +125,6 @@ export async function feed(module) {
       )
       .sort(newest),
     failed,
+    old,
   };
 }

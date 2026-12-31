@@ -4,6 +4,68 @@ import * as THREE from '../../../vendor/three.mjs';
 import { ECLIPSE } from './surface.js';
 import { dice } from '../glsl.js';
 
+/**
+ * The rings that are drawn here. Saturn's come from Cassini's pictures; the others from published places, widths and densities:
+ * list of [middle km, width km, opacity, softness].
+ */
+export const RINGS = {
+  saturn: { from: 74400, to: 140600, pieces: true, gain: 1.25, pale: 0.5, file: 'core/planets-rings.png' },
+  jupiter: {
+    from: 92000,
+    to: 226000,
+    dust: 1,
+    gain: 0.5,
+    colour: '#c98f6a',
+    list: [
+      [107500, 28000, 0.004, 0.7],
+      [126000, 6500, 0.02, 0.25],
+      [155000, 60000, 0.0012, 0.8],
+      [195000, 60000, 0.0006, 0.8],
+    ],
+  },
+  uranus: {
+    from: 36800,
+    to: 51700,
+    gain: 0.75,
+    colour: '#8d8a88',
+    list: [
+      [38200, 3200, 0.004, 0.8],
+      [41837, 1.6, 0.3],
+      [42234, 2.2, 0.35],
+      [42571, 2.4, 0.33],
+      [44718, 7.5, 0.4],
+      [45661, 8, 0.32],
+      [47176, 2, 0.4],
+      [47627, 3, 0.7],
+      [48300, 6, 0.6],
+      [50024, 2, 0.1],
+      [51149, 58, 0.8, 0.2],
+    ],
+  },
+  neptune: {
+    from: 40800,
+    to: 63100,
+    dust: 0.8,
+    gain: 0.8,
+    colour: '#a09088',
+    list: [
+      [41900, 2000, 0.003, 0.6],
+      [53200, 110, 0.03, 0.4],
+      [55200, 4000, 0.002, 0.5],
+      [57200, 90, 0.004, 0.5],
+      [62932, 40, 0.06, 0.4],
+    ],
+    // five short arcs share one stretch of the outermost ring: middle in radians and brightness
+    arcs: [
+      [0.2, 0.7],
+      [0.44, 1],
+      [0.52, 0.9],
+      [0.66, 0.6],
+      [0.8, 0.35],
+    ],
+  },
+};
+
 const seg = 256;
 let sheet = null;
 /** A flat ring from 0 (inner edge) to 1 (outer edge) in position.z, direction in x and y. */
@@ -82,6 +144,7 @@ export function makeRings(U, o) {
       uPlanet: { value: new THREE.Vector2(a, a / c) },
       uDust: { value: o.dust || 0 },
       uGain: { value: o.gain || 1 },
+      uPale: { value: o.pale || 0 },
       uBlock: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uBlockRed: { value: new THREE.Vector3() },
       uSunR: { value: 0.001 },
@@ -115,7 +178,7 @@ export function makeRings(U, o) {
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
-          uniform sampler2D uRing; uniform vec2 uSize, uArc[5]; uniform vec3 uEye; uniform float uDust, uGain, uFade, uPx; varying vec3 vP;
+          uniform sampler2D uRing; uniform vec2 uSize, uArc[5]; uniform vec3 uEye; uniform float uDust, uGain, uPale, uFade, uPx; varying vec3 vP;
           ${LIGHT}${smoothNoise}
           void main(){
             #include <logdepthbuf_fragment>
@@ -124,7 +187,7 @@ export function makeRings(U, o) {
             // km that a drawn pixel covers across the ring
             float px = max(fwidth(r), 1e-4), step_ = (uSize.y - uSize.x) / 4096.;
             vec4 t = textureLod(uRing, vec2(x, .5), max(0., log2(px / (uSize.y - uSize.x) * float(textureSize(uRing, 0).x))));
-            float a = t.a; vec3 c = pow(t.rgb, vec3(2.2));
+            float a = t.a; vec3 c = pow(t.rgb, vec3(2.2)); c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * vec3(1.06, 1., .9), uPale);
             #ifndef ARCS
             if (uDust < .5 && px < step_ * 2.) {
               // finer ringlets than the picture shows

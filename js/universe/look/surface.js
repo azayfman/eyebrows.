@@ -2,14 +2,15 @@
 // light, made up ground below what the maps show, air, shadows of rings and moons, sea and city lights.
 import * as THREE from '../../../vendor/three.mjs';
 import { AIR, airShell, airSteps, airUniforms } from './air.js';
-import { DETAIL, SPLIT, madeUp, makeGround } from './ground.js';
+import { DETAIL, madeUp, makeGround } from './ground.js';
 import { heightAt, flat, loadRelief, mapSet } from './maps.js';
 import { TILED, tileWindow } from './tiles.js';
 
 const VERT = `#include <common>
   #include <logdepthbuf_pars_vertex>
-  attribute vec3 dir; varying vec3 vN, vQ;
-  void main(){ vN = dir; vQ = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  attribute vec3 dir; uniform vec3 uAt; uniform float uR, uRound; centroid varying vec3 vN, vQ; centroid varying float vR;
+  // vR: distance from the middle (of the ball made round), so that light and air do not see the flat triangles
+  void main(){ vN = dir; vQ = position; vR = length((uAt + position) / uR * vec3(1., 1., uRound)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
   #include <logdepthbuf_vertex>
   }`;
 
@@ -46,7 +47,8 @@ float ringShade(vec3 p, vec3 sun){
 
 const FRAG = /* glsl */ `#include <common>
 #include <logdepthbuf_pars_fragment>
-varying vec3 vN, vQ;
+centroid varying vec3 vN, vQ; centroid varying float vR;
+uniform float uRound;
 uniform sampler2D uMap0, uMap1; uniform float uMapMix, uTexel, uPx, uTime;
 uniform vec3 uAt, uEye, uSun, uLight, uNight, uShine, uShineDir, uGain; uniform float uR, uMoonlike;
 uniform vec4 uTone;
@@ -74,7 +76,7 @@ ${ECLIPSE}
   ${RINGSHADE}
 #endif
 #ifdef AIR_STEPS
-  uniform vec3 uAirCam; uniform float uSquash;
+  uniform vec3 uAirCam;
   ${AIR}
 #endif
 #ifdef EARTH
@@ -85,6 +87,8 @@ ${ECLIPSE}
   uniform vec4 uSpot;  // a storm that turns: longitude and latitude (turns), half width and half height
 #endif
 vec4 onMap(sampler2D t, vec2 uv, vec2 gx, vec2 gy){ return textureGrad(t, uv, gx, gy); }
+// the picture now, and the one before while it still fades
+#define BOTH(a, b, k) (k < 1. ? mix(onMap(a, uv, gx, gy), onMap(b, uv, gx, gy), k) : onMap(b, uv, gx, gy))
 #ifdef GAS
   // winds of a giant planet: fast streams to the east and to the west side by side, and small eddies between them
   vec2 stream(vec2 uv, vec3 n, float t){
@@ -101,7 +105,7 @@ vec4 onMap(sampler2D t, vec2 uv, vec2 gx, vec2 gy){ return textureGrad(t, uv, gx
 #endif
 void main(){
   #include <logdepthbuf_fragment>
-  vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye); vec3 V = eye / dist, P = (uAt + vQ) / uR;
+  vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye); vec3 V = eye / dist, onBall = vec3(1., 1., uRound), P = normalize((uAt + vQ) * onBall) * vR / onBall;
   float ln = length(n.xy); vec2 uv = vec2(atan(n.y, n.x) * .15915494 + .5, .5 - atan(n.z, ln) * .31830989);
   vec2 gx = dFdx(uv), gy = dFdy(uv); if (abs(gx.x) > .5) gx.x -= sign(gx.x); if (abs(gy.x) > .5) gy.x -= sign(gy.x);
   vec3 east = vec3(-n.y, n.x, 0.) / max(ln, 1e-5), north = cross(n, east);
@@ -119,7 +123,7 @@ void main(){
       float l = dot(c, LUMA); c *= 1. + s * need * uFine; c = mix(c, c * mix(vec3(1.08, .98, .9), vec3(.95, 1., 1.06), smoothstep(-.6, .6, s)), need * uFine * 2. * (1. - l * .5));
     }
   #else
-    c = mix(onMap(uMap0, uv, gx, gy).rgb, onMap(uMap1, uv, gx, gy).rgb, uMapMix);
+    c = BOTH(uMap0, uMap1, uMapMix).rgb;
   #endif
   float seen = uTexel * full;
   #ifdef TILE_LEVELS
@@ -127,7 +131,7 @@ void main(){
   #endif
   vec3 N = n;
   #ifdef EARTH
-    float sea = mix(onMap(uSea0, uv, gx, gy).r, onMap(uSea1, uv, gx, gy).r, uSeaMix); sea = smoothstep(.3, .7, sea + (smoothstep(.0, .05, c.b - c.r * 1.25) - .5) * .7);
+    float sea = BOTH(uSea0, uSea1, uSeaMix).r; sea = smoothstep(.3, .7, sea + (smoothstep(.0, .05, c.b - c.r * 1.25) - .5) * .7);
   #endif
   #ifdef RELIEF
     vec2 slope = onMap(uRelief, uv, gx, gy).rg * 2. - 1.; slope *= abs(slope) * uReach.x;
@@ -154,15 +158,15 @@ void main(){
     light *= ringShade(P, uSun);
   #endif
   #ifdef AIR_STEPS
-    vec3 round_ = vec3(1., 1., uSquash), pa = P * round_, ca = uAirCam * round_, sa = normalize(uSun * round_), da = normalize(pa - ca);
+    vec3 pa = P * onBall, ca = uAirCam * onBall, sa = normalize(uSun * onBall), da = normalize(pa - ca);
     light *= airSun(pa * max(1., 1.00001 / length(pa)), sa);
     vec3 dust = 1. - exp(-(uGas * uAir.x + uHaze * uAir.y) * 1.2); sky = dust * .55 * smoothstep(-.14, .35, flat_) * (.6 + .4 * dot(N, n));
   #endif
   #ifdef EARTH
     // clouds hold back the light for the ground below them
     vec3 cs = n + (uSun - n * flat_) * uCloudHigh / max(flat_, .15); vec2 cu = vec2(atan(cs.y, cs.x) * .15915494 + .5 - uCloudTurn, .5 - atan(cs.z, length(cs.xy)) * .31830989);
-    float cloud = mix(textureLod(uCloud0, cu, 1.5).r, textureLod(uCloud1, cu, 1.5).r, uCloudMix); light *= 1. - .72 * cloud;
-    vec3 water = vec3(.006, .021, .045) + vec3(.0, .012, .014) * smoothstep(.03, .2, c.b);
+    float cloud = textureLod(uCloud1, cu, 1.5).r; light *= 1. - .72 * cloud;
+    vec3 water = vec3(.0015, .0075, .028) + vec3(.0, .016, .018) * smoothstep(.03, .2, c.b);
     albedo = mix(albedo, water, sea);
   #endif
   vec3 col = albedo * (uLight * (lit * light + sky * light) + uNight + uShine * max(dot(N, uShineDir), 0.));
@@ -174,8 +178,7 @@ void main(){
     float glint = ro / (3.1416 * dd * dd) * fr / max(4. * max(cv, .08) * 1., .3); col += uLight * light * sea * day * min(glint * max(flat_, 0.), 3.) * .9;
     col += uLight * light * sea * sky * pow(1. - cv, 4.) * .25;
     // cities at night
-    float city = mix(onMap(uCity0, uv, gx, gy).r, onMap(uCity1, uv, gx, gy).r, uCityMix); city = max(city - .055, 0.); 
-    float dark = 1. - smoothstep(-.12, .03, flat_);
+    float dark = 1. - smoothstep(-.12, .03, flat_), city = dark > 0. ? max(BOTH(uCity0, uCity1, uCityMix).r - .055, 0.) : 0.;
     col += (city * city * 3.2 + city * .22) * mix(vec3(1., .56, .24), vec3(1., .82, .58), smoothstep(.1, .8, city)) * dark * (1. - .75 * cloud) * .9;
   #endif
   #ifdef AIR_STEPS
@@ -184,6 +187,37 @@ void main(){
   #endif
   gl_FragColor = vec4(col, 1.);
 }`;
+
+/**
+ * A plain lit ball with the first map. Its small shader is the same for every body and ready at once, so it stands in for the few moments that
+ * the real surface needs to get ready.
+ */
+let round = null;
+function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }) {
+  if (!round) {
+    round = new THREE.SphereGeometry(1, 96, 48);
+    round.rotateX(Math.PI / 2);
+  }
+  return new THREE.Mesh(
+    round,
+    new THREE.ShaderMaterial({
+      uniforms: { uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight },
+      vertexShader: `#include <common>
+        #include <logdepthbuf_pars_vertex>
+        varying vec3 vN; void main(){ vN = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        #include <logdepthbuf_vertex>
+        }`,
+      fragmentShader: `#include <common>
+        #include <logdepthbuf_pars_fragment>
+        uniform sampler2D uMap0, uMap1; uniform float uMapMix; uniform vec3 uSun, uLight, uGain, uNight; varying vec3 vN; void main(){
+        #include <logdepthbuf_fragment>
+        vec3 n = normalize(vN); vec2 uv = vec2(atan(n.y, n.x) * .15915494 + .5, .5 - asin(clamp(n.z, -1., 1.)) * .31830989);
+        vec2 gx = dFdx(uv), gy = dFdy(uv); if (abs(gx.x) > .5) gx.x -= sign(gx.x); if (abs(gy.x) > .5) gy.x -= sign(gy.x);
+        vec3 c = mix(textureGrad(uMap0, uv, gx, gy).rgb, textureGrad(uMap1, uv, gx, gy).rgb, uMapMix);
+        gl_FragColor = vec4(pow(c, vec3(2.2)) * uGain * (uLight * smoothstep(-.03, 1.03, dot(n, uSun)) + uNight), 1.); }`,
+    }),
+  );
+}
 
 const mod = (x, m) => ((x % m) + m) % m;
 
@@ -194,7 +228,6 @@ const mod = (x, m) => ((x % m) + m) % m;
  */
 export function makeSurface(U, o) {
   const { a, c } = o,
-    tex = U.q.tex,
     group = new THREE.Group(),
     map = mapSet(U, { colour: [120, 116, 110], ...o.map }),
     extra = [],
@@ -213,6 +246,7 @@ export function makeSurface(U, o) {
       uShineDir: { value: new THREE.Vector3(1, 0, 0) },
       uGain: { value: new THREE.Vector3(...[].concat(o.gain ?? 1, o.gain ?? 1, o.gain ?? 1).slice(0, 3)) },
       uR: { value: a },
+      uRound: { value: a / c },
       uMoonlike: { value: o.moonlike ?? (o.air ? 0.15 : 0.6) },
       uTone: { value: new THREE.Vector4(...(o.tone || [1, 1, 0, 1])) },
       uBlock: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
@@ -228,7 +262,6 @@ export function makeSurface(U, o) {
   if (o.air) {
     Object.assign(uniforms, airUniforms({ r: a, ...o.air }), {
       uAirCam: { value: new THREE.Vector3() },
-      uSquash: { value: a / c },
     });
     defines.AIR_STEPS = airSteps(U.q);
     shell = airShell(U, { r: a, squash: 1 - c / a, bare: true, ...o.air });
@@ -295,6 +328,7 @@ export function makeSurface(U, o) {
       U,
       {
         a,
+        b: o.b,
         c,
         height,
         most: o.relief?.most || (made ? made.top * 0.2 : 0),
@@ -315,38 +349,86 @@ export function makeSurface(U, o) {
         }
       },
     );
-  void SPLIT;
   if (shell) group.add(shell.mesh);
   const body = new THREE.Group();
   body.add(ground.group);
   group.add(body);
-  body.visible = false;
-  U.renderer
-    .compileAsync(ground.group, new THREE.PerspectiveCamera(), U.scenes.near)
-    .then(() => ((ok = true), U.wake()))
-    .catch(() => (ok = true));
+  let stand = standIn(uniforms),
+    shown = 0,
+    wait = 0;
+  stand.scale.set(a, o.b ?? a, c);
+  group.add(stand);
+  /** The real surface is set up once the stand-in has been drawn: where that takes long, there is something to look at meanwhile. */
+  const start = () =>
+    U.renderer
+      .compileAsync(ground.group, new THREE.PerspectiveCamera(), U.scenes.near)
+      .catch(() => {})
+      .then(() => ((ok = true), U.wake()));
+  function dropTiles() {
+    tiles.dispose();
+    tiles = null;
+    uniforms.uTiles.value = null;
+    uniforms.uWin.value = o.tiles.map(() => new THREE.Vector4());
+  }
+  /** Heights take much room: they go when one has been away for a minute. */
+  function dropRelief() {
+    uniforms.uRelief.value.dispose();
+    uniforms.uRelief.value = flat([128, 128, 0]);
+    uniforms.uReach.value.y = 0;
+    relief = null;
+    asked = false;
+    ground.again();
+  }
   return {
     group,
     body,
     uniforms,
+    material,
+    /** Rings throw a shadow on the planet. texture: see rings.js. */
+    shadeBy(texture) {
+      uniforms.uRing.value = texture;
+      uniforms.uRingSize.value.z = 1;
+    },
     map,
     extra,
     ground,
     spot: ground.spot,
     /** Height of the ground in km over the smooth ball, in a direction on the map. */
     height: (n, cell = 0.01) => (height ? height(n, cell) : 0),
-    ready: () => ok && map.ready(),
-    settled: () => map.settled() && !tiles?.busy(),
+    /** Something is there to look at. */
+    ready: () => shown > 0,
+    /** The real surface is there. */
+    full: () => ok && map.ready(),
+    settled: () => ok && map.settled() && !tiles?.busy(),
     tiles: () => tiles,
     relief: () => relief,
     update(s, f) {
       for (let i = 0; i < 3; i++) eye[i] = s.eye[i];
       body.position.set(s.rel[0], s.rel[1], s.rel[2]);
       body.quaternion.copy(s.turn);
-      body.visible = ok && map.ready();
+      ground.group.visible = ok && map.ready();
+      if (stand) {
+        stand.position.copy(body.position);
+        stand.quaternion.copy(s.turn);
+        if (ground.group.visible) {
+          group.remove(stand);
+          stand.material.dispose();
+          stand = null;
+        } else {
+          // before the first map is there, at most for a moment, the ball has its mean colour
+          if (map.ready() || U.f.settle || shown || (wait += f.dt) > 0.6) shown++;
+          stand.visible = shown > 0;
+          if (shown === 3) start();
+          U.wake(400);
+        }
+      }
       uniforms.uSun.value.copy(s.sun);
       uniforms.uLight.value.copy(s.light);
       uniforms.uSunR.value = s.sunR;
+      for (let i = 0; i < 4; i++) uniforms.uBlock.value[i].copy(s.blocks[i]);
+      uniforms.uBlockRed.value.copy(s.red);
+      uniforms.uShine.value.copy(s.shine);
+      uniforms.uShineDir.value.copy(s.shineDir);
       // the drawn pixels of one turn round the body, straight below
       const around = (2 * Math.PI * a * f.px) / Math.max(s.km, a * 0.002);
       map.update(around, f);
@@ -374,6 +456,7 @@ export function makeSurface(U, o) {
           })
           .catch(e => console.warn('universe heights', o.id, e.message));
       }
+      if (relief && leaving > 60) dropRelief();
       // hills rise softly out of the flat picture when their map has come
       if (relief) uniforms.uReach.value.y = Math.min(o.relief.bump || 1, uniforms.uReach.value.y + f.dt * 1.2);
       if (o.tiles) {
@@ -383,12 +466,7 @@ export function makeSurface(U, o) {
           uniforms.uWin.value = tiles.uniforms.uWin.value;
           uniforms.uTileSize.value = tiles.uniforms.uTileSize.value;
         }
-        if (tiles && leaving > 15) {
-          tiles.dispose();
-          tiles = null;
-          uniforms.uTiles.value = null;
-          uniforms.uWin.value = o.tiles.map(() => new THREE.Vector4());
-        }
+        if (tiles && leaving > 15) dropTiles();
         // the finest tiles lie below, moved a little to where one looks
         if (tiles) tiles.update(s.under[0], s.under[1] / 2, 1 / around, f);
       }
@@ -397,14 +475,23 @@ export function makeSurface(U, o) {
           w = uniforms.uWind.value;
         w.set(t - 0.5, ((t + 0.5) % 1) - 0.5, Math.abs(t - 0.5) * 2, o.gas.live ?? 1);
       }
-      if (body.visible && s.px > 0.4) ground.update(eye, Math.max(s.km, 1e-3), f);
+      if (ground.group.visible) ground.update(eye, Math.max(s.km, 1e-3), f);
       if (shell) {
+        if (a !== c) shell.aim(s.pole);
         shell.update(s.rel, s.sunWorld, s.lightArray);
         uniforms.uAirCam.value.set(eye[0] / a, eye[1] / a, eye[2] / a);
         uniforms.uStar.value.copy(uniforms.uLight.value);
-        shell.mesh.visible &&= body.visible;
+        shell.mesh.visible &&= ground.group.visible;
       }
-      void tex;
+    },
+    /** Instead of update while the body is not in sight: gives back what is not needed. */
+    rest(f) {
+      group.visible = false;
+      leaving += f.dt;
+      map.update(0, f);
+      for (const e of extra) e.update(0, f);
+      if (relief && leaving > 60) dropRelief();
+      if (tiles && leaving > 15) dropTiles();
     },
     dispose() {
       map.dispose();
@@ -414,6 +501,7 @@ export function makeSurface(U, o) {
       ground.dispose();
       shell?.dispose();
       material.dispose();
+      stand?.material.dispose();
     },
   };
 }

@@ -10,6 +10,9 @@ import * as THREE from '../../../vendor/three.mjs';
  * 1 is a white surface with the star straight above and no air.
  */
 export const AIR = /* glsl */ `
+#ifndef STEEP_STEPS
+#define STEEP_STEPS (AIR_STEPS > 8 ? 4 : 3)
+#endif
 uniform vec4 uAir;     // thickness (scale height) of the gas and of the haze, top of the air, how much haze throws light forward
 uniform vec3 uGas;     // scattering by the gas at the ground, for a length of one radius
 uniform vec3 uGasDim;  // light that the gas swallows (ozone, methane)
@@ -29,26 +32,39 @@ vec2 airDepth(vec3 p, vec3 sun){
   return vec2(airPath(1. / uAir.x, h / uAir.x, c) * uAir.x, airPath(1. / uAir.y, h / uAir.y, c) * uAir.y);
 }
 vec3 airSun(vec3 p, vec3 sun){ vec2 o = airDepth(p, sun); return exp(-min(o.x * (uGas + uGasDim) + o.y * (uHaze + uHazeDim), 50.)); }
+void airStep(vec3 q, float l, float dg, float dh, vec3 sun, float pg, float ph, vec3 more0, inout vec3 sum, inout vec3 od){
+  vec3 dimming = dg * (uGas + uGasDim) + dh * (uHaze + uHazeDim), half_ = dimming * l * .5;
+  vec3 sunlight = airSun(q, sun), tr = exp(-(od + half_));
+  // light that has been scattered more than once comes from all sides and reaches a little further round the ball
+  vec3 more = more0 * smoothstep(-.16, .5, dot(q, sun) / length(q)), gas = dg * uGas, haze = dh * uHaze;
+  sum += tr * l * (gas * (pg * sunlight + more) + haze * (ph * sunlight + more) + (gas + haze) * uLayers.w);
+  od += dimming * l;
+}
 vec3 airAlong(vec3 p, vec3 dir, float a, float b, vec3 sun, out vec3 left){
   left = vec3(1.);
   if (b <= a) return vec3(0.);
-  float k = sqrt(uAir.x) * .8, va = asinh(a / k), vb = asinh(b / k), dv = (vb - va) / float(AIR_STEPS), low = length(p), s0 = a;
-  float mu = dot(dir, sun), g = uAir.w, g2 = g * g;
+  float low = length(p), mu = dot(dir, sun), g = uAir.w, g2 = g * g;
   float layer = 1. + uLayers.x * (sin((low - 1.) * uLayers.y) * .6 + sin((low - 1.) * uLayers.y * 2.7 + 1.) * .4) * smoothstep(uLayers.z, uLayers.z * .5, low - 1.);
   // the haze throws light forward, and a little back
   float pg = .1875 * (1. + mu * mu), ph = .25 * (.92 * (1. - g2) / pow(max(1. + g2 - 2. * g * mu, 1e-4), 1.5) + .08 * (1. - .2) / pow(1.25 + mu, 1.5));
-  vec3 sum = vec3(0.), od = vec3(0.);
-  for (int i = 0; i < AIR_STEPS; i++) {
-    float s1 = i == AIR_STEPS - 1 ? b : k * sinh(va + dv * float(i + 1)), l = s1 - s0, s = .5 * (s0 + s1); s0 = s1;
-    vec3 q = p + dir * s; float h = max(length(q) - 1., 0.);
-    float dg = exp(-h / uAir.x), dh = exp(-h / uAir.y) * layer;
-    vec3 dimming = dg * (uGas + uGasDim) + dh * (uHaze + uHazeDim), half_ = dimming * l * .5;
-    vec3 sunlight = airSun(q, sun), tr = exp(-(od + half_));
-    // light that has been scattered more than once comes from all sides and reaches a little further round the ball
-    float c = dot(q, sun) / length(q); vec3 more = (1. - exp(-(uGas * uAir.x + uHaze * uAir.y) * 1.6)) * .24 * smoothstep(-.16, .5, c) * exp(-uGasDim * uAir.x * 2.);
-    vec3 gas = dg * uGas, haze = dh * uHaze;
-    sum += tr * l * (gas * (pg * sunlight + more) + haze * (ph * sunlight + more) + (gas + haze) * uLayers.w);
-    od += dimming * l;
+  vec3 sum = vec3(0.), od = vec3(0.), sum2 = vec3(0.), od2 = vec3(0.), more0 = (1. - exp(-(uGas * uAir.x + uHaze * uAir.y) * 1.6)) * .24 * exp(-uGasDim * uAir.x * 2.);
+  // steeply through the air: a few steps that each hold the same share of the gas. Along the edge: many, close together where it is low.
+  float flat_ = a * b > 0. ? smoothstep(.86, .93, low) : 1.;
+  if (flat_ < 1.) {
+    float e0 = exp(-max(length(vec2(low, a)) - 1., 0.) / uAir.x), e1 = exp(-max(length(vec2(low, b)) - 1., 0.) / uAir.x), de = (e1 - e0) / float(STEEP_STEPS), way = sign(a + b);
+    for (int i = 0; i < STEEP_STEPS; i++) {
+      float dg = e0 + de * (float(i) + .5), h = -uAir.x * log(max(dg, 1e-6)), r = 1. + h, s = sqrt(max(r * r - low * low, 1e-6)), l = abs(de) * uAir.x * r / s / max(dg, 1e-6);
+      airStep(p + dir * s * way, l, dg, exp(-h / uAir.y) * layer, sun, pg, ph, more0, sum, od);
+    }
+  }
+  if (flat_ > 0.) {
+    float k = sqrt(uAir.x) * .8, va = asinh(a / k), vb = asinh(b / k), dv = (vb - va) / float(AIR_STEPS), s0 = a;
+    for (int i = 0; i < AIR_STEPS; i++) {
+      float s1 = i == AIR_STEPS - 1 ? b : k * sinh(va + dv * float(i + 1)), l = s1 - s0, s = .5 * (s0 + s1); s0 = s1;
+      vec3 q = p + dir * s; float h = max(length(q) - 1., 0.);
+      airStep(q, l, exp(-h / uAir.x), exp(-h / uAir.y) * layer, sun, pg, ph, more0, sum2, od2);
+    }
+    sum = mix(sum, sum2, flat_); od = mix(od, od2, flat_);
   }
   left = exp(-min(od, 50.));
   return sum * uStar;
@@ -100,7 +116,7 @@ const balls = new Map(),
 /**
  * Air around a ball, to be laid over it after it is drawn. o: see airUniforms. squash: flattening (Saturn: 0.098), pole: its axis.
  * bare: only beside the ball, for surfaces that work out the air in front of themselves.
- * Gives { mesh, uniforms, update(rel, sun, star) }. rel: km from the camera to the middle. sun: unit vector to the star. star: its light, [1, 1, 1] is full.
+ * Gives { mesh, uniforms, update(rel, sun, star), aim(pole) }. rel: km from the camera to the middle. sun: unit vector to the star. star: its light, [1, 1, 1] is full.
  */
 export function airShell(U, o) {
   const { r, squash = 0, pole = [0, 0, 1], bare = false } = o,
@@ -154,13 +170,19 @@ export function airShell(U, o) {
   // the ball of triangles has to enclose the round one, and a flattened planet needs a flattened shell
   const grow = (top * r * 1.0005) / Math.cos(Math.PI / (seg / 2)),
     s = 1 / (1 - squash) - 1,
-    e = axis.toArray();
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+    up = new THREE.Vector3(0, 1, 0);
   mesh.scale.set(grow, grow * (1 - squash), grow);
-  uniforms.uRound.value.set(...[0, 1, 2].flatMap(i => [0, 1, 2].map(j => (i === j ? 1 : 0) + s * e[i] * e[j])));
+  /** Sets the axis of a flattened ball. */
+  const aim = e => {
+    axis.set(e[0], e[1], e[2]);
+    mesh.quaternion.setFromUnitVectors(up, axis);
+    uniforms.uRound.value.set(...[0, 1, 2].flatMap(i => [0, 1, 2].map(j => (i === j ? 1 : 0) + s * e[i] * e[j])));
+  };
+  aim(axis.toArray());
   return {
     mesh,
     uniforms,
+    aim,
     update(rel, sun, star) {
       mesh.position.set(rel[0], rel[1], rel[2]);
       uniforms.uCam.value.set(-rel[0] / r, -rel[1] / r, -rel[2] / r);

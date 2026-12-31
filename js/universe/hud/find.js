@@ -21,7 +21,14 @@ export function makeFind(U, H) {
       enterkeyhint: 'go',
       maxlength: 80,
     }),
-    el = h('div', { class: 'ufind', role: 'search' }, icon('find'), input, h('kbd', { 'aria-hidden': 'true' }, '/'), list);
+    el = h(
+      'div',
+      { class: 'ufind', role: 'search', 'aria-label': 'Universe' },
+      icon('find'),
+      input,
+      h('kbd', { 'aria-hidden': 'true' }, '/'),
+      list,
+    );
   // a phone has room for one word only
   const small = matchMedia(COMPACT),
     hint = () => (input.placeholder = small.matches ? 'Find…' : 'Find anything in the universe');

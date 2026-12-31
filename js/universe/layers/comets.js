@@ -5,7 +5,7 @@ import * as E from '../../astro/ephem.js';
 import { rockBody } from '../look/rock.js';
 import { cometGlow } from '../look/tail.js';
 import { thread } from '../look/thread.js';
-import { dots, lamp, openness } from '../small/dots.js';
+import { alone, dots, lamp, openness } from '../small/dots.js';
 import { COMETS } from '../small/comets.js';
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
 
@@ -107,6 +107,8 @@ export default {
 
     /* ---- all of them as items ---- */
     const front = n => n.match(/^(\d+[PDI]\/)/)?.[1] || n.split(' (')[0],
+      // the famous ones go by the name that people use
+      called = (id, [first = id] = []) => (/^67P/.test(id) ? id : /Comet/.test(first) || first === id ? first : 'Comet ' + first),
       byId = new Map(),
       words = [],
       all = rows.map(row => {
@@ -125,8 +127,8 @@ export default {
           bare = id.replace(/^\d+[PDI]\//, '').replace(/^[CPDI]\/[^(]*\((.*)\)$/, '$1');
         const it = {
           id,
-          name: id,
-          also: [bare, ...(known?.[2] || []), 'Comet ' + bare, ...(row[F.also] ? [row[F.also]] : [])],
+          name: known && !alien ? called(id, known[2]) : id,
+          also: [id, bare, ...(known?.[2] || []), 'Comet ' + bare, ...(row[F.also] ? [row[F.also]] : [])],
           kind: alien ? 'interstellar' : 'comet',
           rank: known?.[0] ?? Math.max(4, Math.min(26, 26 - 1.5 * (M1 - 4) - (row[1] === 'P' ? 0 : 4))),
           r: km / 2,
@@ -469,7 +471,7 @@ export default {
               (out < R / 6 ? 40 : 0) +
               24 * smooth(20, 260, it.size || 0);
           if (it === U.chosen) add(it, 100, it.rel);
-          else if (w > 22) add(it, Math.min(w, 80), it.rel);
+          else if (w * alone(f, it.far) > 22) add(it, Math.min(w, 80), it.rel);
         }
         if (byId.has(U.chosen?.id) && U.chosen.rank < 30) add(U.chosen, 100, U.chosen.rel);
       },

@@ -81,6 +81,81 @@ export const TILES = {
   ceres: [TREK + 'Ceres/EQ/Ceres_Dawn_FC_DLR_global_59ppd_Feb2016/1.0.0/default/default028mm/', 4, 32, 16, 256, '.jpg'],
 };
 
+// Radii in km that JPL's table leaves out, from the discoverers' and Cassini's papers
+const SIZES = Object.fromEntries(
+  (
+    'Himalia 85,Elara 40,Pasiphae 29,Carme 23,Sinope 19,Lysithea 21,Ananke 14,Leda 10.7,Themisto 4.5,Callirrhoe 4.8,Praxidike 3.5,Siarnaq 19.7,Albiorix 14.3,Paaliaq 12.5,Ymir 9.3,' +
+    'Kiviuq 8.5,Tarvos 7.5,Ijiraq 6.5,Erriapus 5,Skathi 4,Mundilfari 3.5,Sycorax 78,Caliban 36,Prospero 25,Setebos 24,Stephano 16,Trinculo 9,Francisco 11,Margaret 10,Ferdinand 10,Nereid 170,' +
+    'Halimede 31,Sao 22,Laomedeia 21,Psamathe 20,Neso 30,Proteus 209,Larissa 97,Galatea 88,Despina 75,Thalassa 41,Naiad 30,Hippocamp 17,Puck 81,Portia 68,Juliet 47,Belinda 45,' +
+    'Cressida 40,Rosalind 36,Desdemona 32,Bianca 26,Ophelia 21,Cordelia 20,Perdita 15,Mab 12,Cupid 9,Nix 20,Hydra 19,Kerberos 6,Styx 5,Aegaeon 0.33,Anthe 0.9,S/2009 S1 0.15'
+  )
+    .split(',')
+    .map(t => [t.replace(/ [\d.]+$/, ''), +t.match(/[\d.]+$/)[0]]),
+);
+// Large bodies beyond Neptune (and Ceres and Vesta): name for JPL, id, name, then radius (km), albedo, colour, hours for a turn, what is known besides.
+// moons: name, radius, distance (km), days for a lap. rings: distance and width in km.
+export const BIG = [
+  ['1', '1 Ceres', 'Ceres', { r: 469.7, p: 0.09, c: '#8d8a86', rank: 72, h: 9.074, look: 'ceres' }],
+  ['4', '4 Vesta', 'Vesta', { r: 262.7, p: 0.42, c: '#b9b0a4', rank: 66, h: 5.342, look: 'vesta' }],
+  ['136199', 'eris', 'Eris', { r: 1163, p: 0.96, c: '#eeeae4', rank: 74, h: 378.9, moons: [['Dysnomia', 308, 37273, 15.786]] }],
+  [
+    '136108',
+    'haumea',
+    'Haumea',
+    {
+      r: 798,
+      axes: [1161, 852, 513],
+      p: 0.51,
+      c: '#dfe3e6',
+      rank: 72,
+      h: 3.9155,
+      moons: [
+        ["Hi'iaka", 185, 49880, 49.46],
+        ['Namaka', 75, 25657, 18.28],
+      ],
+      rings: [[2287, 70]],
+    },
+  ],
+  [
+    '136472',
+    'makemake',
+    'Makemake',
+    { r: 715, p: 0.82, c: '#e2c3a4', rank: 72, h: 22.83, moons: [['Moon of Makemake', 87, 22250, 18.02]] },
+  ],
+  [
+    '225088',
+    'gonggong',
+    'Gonggong',
+    { r: 615, p: 0.14, c: '#a3614a', rank: 62, h: 44.81, moons: [['Xiangliu', 50, 24021, 25.22]] },
+  ],
+  [
+    '50000',
+    'quaoar',
+    'Quaoar',
+    {
+      r: 545,
+      p: 0.12,
+      c: '#a87a62',
+      rank: 62,
+      h: 17.68,
+      moons: [['Weywot', 85, 13289, 12.43]],
+      rings: [
+        [4057, 120],
+        [2520, 15],
+      ],
+    },
+  ],
+  ['90377', 'sedna', 'Sedna', { r: 498, p: 0.32, c: '#b8593c', rank: 68, h: 10.27 }],
+  ['90482', 'orcus', 'Orcus', { r: 455, p: 0.23, c: '#b9b7b2', rank: 60, h: 13.19, moons: [['Vanth', 221, 8980, 9.539]] }],
+  ['120347', 'salacia', 'Salacia', { r: 423, p: 0.042, c: '#6a615a', rank: 48, h: 6.09, moons: [['Actaea', 143, 5724, 5.494]] }],
+  ['307261', '2002-ms4', '2002 MS4', { r: 398, p: 0.1, c: '#8a7a6c', rank: 45, h: 14.25 }],
+  ['55565', '2002-aw197', '2002 AW197', { r: 384, p: 0.11, c: '#94705a', rank: 42, h: 8.78 }],
+  ['174567', 'varda', 'Varda', { r: 370, p: 0.1, c: '#93715c', rank: 46, h: 11.82, moons: [['Ilmare', 163, 4809, 5.751]] }],
+  ['532037', '2013-fy27', '2013 FY27', { r: 370, p: 0.17, c: '#a09488', rank: 40, h: 12 }],
+  ['208996', '2003-az84', '2003 AZ84', { r: 386, p: 0.097, c: '#807a74', rank: 42, h: 6.79 }],
+  ['28978', 'ixion', 'Ixion', { r: 355, p: 0.11, c: '#8f6a56', rank: 48, h: 12.4 }],
+];
+
 /** Fetches a list of [address, file], one after the other on one connection, and only what is not there yet. */
 function fetchAll(list) {
   list = list.filter(([, f]) => !existsSync(f) || !statSync(f).size);
@@ -114,4 +189,71 @@ if (what === 'get') {
   writeFileSync(join(dir, 'tiles.json'), JSON.stringify(TILES));
 } else if (what === 'maps') {
   execFileSync('python3', ['-I', join(HERE, 'planets.py'), dir, join(HERE, '../../data/universe')], { stdio: 'inherit' });
+}
+if (what === 'moons') {
+  const { readFileSync } = await import('node:fs'),
+    page = (f, url) => {
+      fetchAll([[url, join(dir, f)]]);
+      if (existsSync(join(dir, f + '.part'))) (writeFileSync(join(dir, f), readFileSync(join(dir, f + '.part'))), console.log(f));
+      return readFileSync(join(dir, f), 'utf8');
+    },
+    rows = html =>
+      [...html.replace(/<script[^]*?<\/script>/g, '').matchAll(/<tr[^]*?<\/tr>/g)].map(r =>
+        [...r[0].matchAll(/<t[hd][^>]*>([^]*?)<\/t[hd]>/g)].map(c =>
+          c[1]
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/&nbsp;/g, ' ')
+            .trim()
+            .split(/\s{2,}/)[0]
+            .trim(),
+        ),
+      ),
+    // mean elements and sizes from JPL (public domain)
+    elem = rows(page('sats-elem.html', 'https://ssd.jpl.nasa.gov/sats/elem/')).filter(r => r.length > 18 && /^\d+$/.test(r[0])),
+    phys = new Map(
+      rows(page('sats-phys.html', 'https://ssd.jpl.nasa.gov/sats/phys_par/'))
+        .filter(r => /^\d{3,5}$/.test(r[2]))
+        .map(r => [r[1], +r[4]]),
+    ),
+    num = t => (/\d/.test(t || '') ? +t.replace(/,/g, '') : 0),
+    J = { '2000-01-01.5': 0, '2020-01-01.0': 7304.5, '2025-01-01.0': 9131.5, '2009-02-26.03': 3343.53 };
+  const moons = elem
+      .filter(r => r[2] !== 'Moon')
+      .map(r => {
+        if (!(r[6] in J)) throw new Error('unknown epoch ' + r[6]);
+        const size = phys.get(r[2]) || SIZES[r[2]];
+        // name, planet, a, e, argument of the closest point, mean anomaly, tilt, node, days for a lap, years for the turning of both, plane, epoch, radius
+        return [
+          r[2],
+          r[1].toLowerCase(),
+          num(r[7]),
+          num(r[8]),
+          num(r[9]),
+          num(r[10]),
+          num(r[11]),
+          num(r[12]),
+          num(r[13]),
+          num(r[14]),
+          num(r[15]),
+          r[5] === 'ecliptic' ? 0 : r[5] === 'Laplace' ? [num(r[16]), num(r[17])] : 1,
+          J[r[6]],
+          size || 0,
+        ];
+      }),
+    big = [];
+  for (const [des, id, name, more] of BIG) {
+    const o = JSON.parse(
+        page(
+          `sbdb-${des.replace(/\W/g, '_')}.json`,
+          `https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=${encodeURIComponent(des)}&full-prec=1`,
+        ),
+      ).orbit,
+      e = Object.fromEntries(o.elements.map(x => [x.name, +x.value]));
+    big.push({ id, name, el: [e.a, e.e, e.i, e.om, e.w, e.ma, e.per, +o.epoch - 2451545], ...more });
+  }
+  writeFileSync(
+    join(HERE, '../../data/universe/core/planets-moons.json'),
+    JSON.stringify({ moons, big }).replace(/\],\[/g, '],\n['),
+  );
+  console.log(moons.length, 'moons,', moons.filter(m => m[13]).length, 'with a size,', big.length, 'large bodies');
 }

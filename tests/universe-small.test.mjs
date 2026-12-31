@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { browser, checks, context, open, root, serve, together } from './lib.mjs';
 import { middle, packMesh, readObj, reduce } from '../scripts/universe/shapes.mjs';
-import { encode, decode, kepler, unpack } from '../js/universe/small/rockdata.js';
+import { GM, encode, decode, kepler, unpack } from '../js/universe/small/rockdata.js';
 import * as E from '../js/astro/ephem.js';
 const { check, done } = checks('universe-small');
 
@@ -71,8 +71,12 @@ const site = await serve(u => (u === 'js/universe/layers.js' ? LAYERS : undefine
   br = await browser({ maps: true });
 
 const look = async () => {
-  const ctx = await context(br, { viewport: { width: 640, height: 480 } }),
-    { p, errs } = await open(ctx, site.base, '#/astro/universe'),
+  const ctx = await context(br, { viewport: { width: 480, height: 360 } });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('hb.universe.level', '"low"');
+    localStorage.setItem('hb.universe.met', 'true');
+  });
+  const { p, errs } = await open(ctx, site.base, '#/astro/universe'),
     bad = [];
   p.on('console', m => /THREE|shader|universe layer/i.test(m.text()) && m.type() === 'error' && bad.push(m.text().slice(0, 300)));
   await p.waitForFunction(
@@ -106,11 +110,13 @@ const look = async () => {
         '3I/ATLAS',
         'starlink',
       ],
-      found = n => U.items.find(n) || U.items.search(n, 5)[0],
-      at = n => {
-        const pl = found(n)?.at(d);
-        return pl && pl.p.map(x => x / AU);
-      };
+      got = new Map();
+    for (const n of names) got.set(n, U.items.find(n) || (await U.items.search(n, 5))[0]);
+    const found = n => got.get(n),
+      at = n =>
+        found(n)
+          ?.at(d)
+          ?.p.map(x => x / AU);
     return {
       d,
       missing: names.filter(n => !found(n)),
@@ -120,7 +126,7 @@ const look = async () => {
       iss: at('ISS'),
       webb: at('James Webb Space Telescope'),
       kinds: U.items.kinds().map(k => [k.id, k.n]),
-      facts: await Promise.all(['ISS', '433 Eros', '1P/Halley', 'Voyager 1'].map(async n => (await found(n).facts(d)).length)),
+      facts: await Promise.all(['ISS', '433 Eros', '1P/Halley', 'Voyager 1'].map(async n => (await found(n)?.facts(d))?.length)),
     };
   });
   check('everything famous can be found', !got.missing.length, got.missing);
@@ -149,9 +155,16 @@ const look = async () => {
   if (eros) {
     const [, e, a, i, om, w, m, t] = eros,
       R = Math.PI / 180,
-      Q = kepler(m * R + Math.sqrt(0.00029591220828411956 / a ** 3) * (got.d + 2451545 - t), e),
-      v = E.ellipse ? E.turn?.(a * (Math.cos(Q) - e), a * Math.sqrt(1 - e * e) * Math.sin(Q), i * R, om * R, w * R) : null;
-    if (v) check('Eros stands where the asteroid list says', dist(v, got.eros) < 0.01, [v, got.eros]);
+      Q = kepler(m * R + Math.sqrt(GM / a ** 3) * (got.d + 2451545 - t), e),
+      r = a * (1 - e * Math.cos(Q)),
+      u = Math.atan2(Math.sqrt(1 - e * e) * Math.sin(Q), Math.cos(Q) - e) + w * R, // angle from where it crosses the ecliptic
+      [o, c] = [om * R, Math.cos(i * R)],
+      v = [
+        r * (Math.cos(o) * Math.cos(u) - Math.sin(o) * Math.sin(u) * c),
+        r * (Math.sin(o) * Math.cos(u) + Math.cos(o) * Math.sin(u) * c),
+        r * Math.sin(u) * Math.sin(i * R),
+      ];
+    check('Eros stands where the asteroid list says', dist(v, got.eros) < 0.01, [v, got.eros]);
   }
   // to a rock, a comet with its tails and a satellite: a body is there and the picture is not black
   for (const [id, day] of [['433 Eros'], ['1P/Halley', '1986-03-10'], ['sat:25544']]) {

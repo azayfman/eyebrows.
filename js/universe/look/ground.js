@@ -146,12 +146,12 @@ function triangles(n) {
 }
 
 /**
- * o: { a, c: half widths of the ball at the equator and at the poles in km, height(n) -> km above it for a direction on the map [x, y, z],
+ * o: { a, b, c: half widths of the ball in km (b: the other one at the equator, where a body is egg-shaped), height(n) -> km above it for a direction on the map [x, y, z],
  * finest: smallest distance between two corners in km, or 0 for a smooth ball, most: highest ground in km }.
  * Gives { group, update(eye, f), spot(n) }. eye: the camera in km from the middle, on the axes of the body. material: for all pieces.
  */
 export function makeGround(U, o, material, each) {
-  const { a, c, height } = o,
+  const { a, b = a, c, height } = o,
     N = U.q.seg >= 160 ? 32 : 24,
     group = new THREE.Group(),
     free = [],
@@ -159,8 +159,8 @@ export function makeGround(U, o, material, each) {
     index = triangles(N),
     /** The point of the ground for a direction on the map: the direction is square to the smooth ball there, as on a map of the Earth. */
     spot = (n, h) => {
-      const k = 1 / Math.sqrt(a * a * (n[0] * n[0] + n[1] * n[1]) + c * c * n[2] * n[2]);
-      return [n[0] * (a * a * k + h), n[1] * (a * a * k + h), n[2] * (c * c * k + h)];
+      const k = 1 / Math.sqrt(a * a * n[0] * n[0] + b * b * n[1] * n[1] + c * c * n[2] * n[2]);
+      return [n[0] * (a * a * k + h), n[1] * (b * b * k + h), n[2] * (c * c * k + h)];
     },
     toward = (face, s, t) => {
       const [A, B, C] = FACES[face],
@@ -187,7 +187,8 @@ export function makeGround(U, o, material, each) {
         pos = new Float32Array(m * m * 3),
         dir = new Float32Array(m * m * 3),
         cell = this.size / N,
-        hem = Math.max(this.size * 0.012, cell * 0.6) + (this.level < 3 ? a * 1e-4 : 0);
+        // what is seen through has no hem: it would show as a bright seam
+        hem = o.sheer ? 0 : Math.max(this.size * 0.012, cell * 0.6) + (this.level < 3 ? a * 1e-4 : 0);
       let i = 0,
         far = 0;
       for (let y = -1; y <= N + 1; y++)
@@ -289,7 +290,7 @@ export function makeGround(U, o, material, each) {
       made = f.settle ? 1e9 : U.q.name === 'high' ? 4 : 2;
       waiting = false;
       // how far the horizon is, with some room for mountains
-      const r = Math.min(a, c),
+      const r = Math.min(a, b, c),
         reach = Math.sqrt(Math.max(0, (r + low) ** 2 - r * r)) + Math.sqrt(2 * r * (o.most + 0.01));
       for (const p of roots) p.show(eye, reach, low);
       if (waiting) U.wake(300);

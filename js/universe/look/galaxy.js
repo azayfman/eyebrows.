@@ -236,7 +236,7 @@ const MARCH = /* glsl */ `
         if (r < ${REACH.toFixed(2)}) {
           vec4 m = textureLod(uMap, p * ${(0.5 / REACH).toFixed(5)} + .5, max(0., lod0 + log2(max(ts, 1e-4)))); m *= m * vec4(6., 6., 4., 4.);
           float rim = 1. - smoothstep(.9, ${REACH.toFixed(2)}, r), so = slab(za, zb, len, hs) / hs, sy = slab(za, zb, len, hy) / hy;
-          glow += rim * uBody.x * (uOld * m.r * exp(-r * 3.6) * so * .5 + (uYoung * m.g * exp(-r * 1.9) + vec3(1.2, .24, .40) * m.a * exp(-r * 1.1)) * sy * mix(.24, .46, smoothstep(.12, .5, r)));
+          glow += rim * uBody.x * (uOld * m.r * exp(-r * 3.6) * so * .5 + (uYoung * m.g * exp(-r * 1.9) + vec3(1.2, .30, .36) * (.62 * m.a * (1. - smoothstep(.8, 1.05, r))) * exp(-r * 1.1)) * sy * mix(.24, .46, smoothstep(.12, .5, r)));
           dark = vec3(.62, 1., 1.48) * (m.b * rim * exp(-r * 1.4) * sy * 1.5);
         }
         vec3 gone = exp(-dark);
@@ -249,7 +249,7 @@ const MARCH = /* glsl */ `
     #endif
     light += left * core * (BALL(t1) - fa);
     // towards its edge everything ends softly
-    vec3 c = a + b * max(0., -B / A); float end = 1. - smoothstep(.45, 1., dot(c, c)), on = uForm.w;
+    vec3 c = a + b * max(0., -B / A); float end = pow(1. - smoothstep(.1, 1., dot(c, c)), 1.5), on = uForm.w;
     // the eye of the camera pales colours: they get some of their strength back here
     light = max(vec3(0.), mix(vec3(dot(light, vec3(.3, .55, .15))), light, 1.4));
     gl_FragColor = vec4(light * uForm.y * on * end, mix(1., dot(left, vec3(.3, .5, .2)), on * end));
@@ -270,7 +270,7 @@ const GRAINS = /* glsl */ `
       p = vec3(r * cos(t), r * sin(t), z);
       vec4 m = textureLod(uMap, p.xy * ${(0.5 / REACH).toFixed(5)} + .5, 0.); m *= m * vec4(6., 6., 4., 4.);
       float on = m.g * (.35 + .65 * smoothstep(0., .5, r)); if (fract(u.x * 7919.) * 2.6 > on) return;
-      c = mix(uYoung, vec3(.8, .88, 1.), g * .8); if (g > .93) c = vec3(1., .5, .28); if (m.a > .5 && u.y * 97. - floor(u.y * 97.) < .3) c = vec3(1., .42, .5);
+      c = mix(uYoung, vec3(.8, .88, 1.), g * .8); if (g > .93) c = vec3(1., .5, .28); if (m.a > .5 && r < .95 && u.y * 97. - floor(u.y * 97.) < .22) c = vec3(1., .46, .5);
       // dust between it and the camera
       vec3 to = normalize(uEye - p); float front = .5 * (1. - sign(to.z) * tanh(z / (uForm.x * .42)));
       k = exp(-m.b * exp(-r * 1.4) * 3. * front / max(abs(to.z), .12)) * (.6 + min(m.g, 2.)) * (1. - smoothstep(.95, 1.28, r));

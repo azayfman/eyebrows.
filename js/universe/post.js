@@ -92,7 +92,9 @@ export function makePost(U, type) {
          float l = length((p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) - p) / lens.y * uRes.y * .5 / uDpr;
          float ahead = dot(normalize(vec3(p, -1.)), uFlow);
          line *= pow(max(l / 2.5, 1.), .66) * mix(vec3(1.), ahead > 0. ? vec3(.8, .94, 1.22) : vec3(1.24, .95, .76), abs(ahead) * uWarp * .7) * (1. - .45 * smoothstep(.5, 1., uWarp));
-         pic = mix(pic, texture2D(soft, vUv).rgb, smoothstep(0., 26., l) * smoothstep(.05, .5, uWarp));
+         // where one flies to all is calm: there only what is bright stays a point, or the faint stars would stand as a ball of grain
+         float grain = smoothstep(.35, .9, uWarp) * (1. - smoothstep(.25, .8, max(pic.r, max(pic.g, pic.b))));
+         pic = mix(pic, texture2D(soft, vUv).rgb, max(smoothstep(0., 14., l) * smoothstep(.05, .5, uWarp), grain * .85));
          gl_FragColor = vec4(pic * (1. - .5 * uWarp) + line * smoothstep(1., 5., l), 1.); }`,
       {
         a: tex(),
@@ -106,12 +108,13 @@ export function makePost(U, type) {
         far: { value: 0 },
       },
     ),
-    // One pixel that remembers how wide the pupil is: opens slowly in the dark, closes quicker in the light
+    // One pixel that remembers how wide the pupil is: opens slowly in the dark, closes quicker in the light.
+    // Between the galaxies, where there are no stars around, it opens much wider.
     eye = flat(
       `uniform sampler2D a, was; uniform vec2 k; varying vec2 vUv;
        void main(){ float l = 0., n = 0.;
          for (int y = 0; y < 5; y++) for (int x = 0; x < 7; x++) { vec2 p = (vec2(x, y) + .5) / vec2(7., 5.), q = p - .5; float g = 1. - dot(q, q); l += texture2D(a, p).a * g; n += g; }
-         float to = clamp(1.3 / (1. + l / n / .9), .25, 1.3) * .5, old = texture2D(was, vec2(.5)).r;
+         l /= n; float to = max(1.3 / (1. + l / .9), .25) * (1. + 1.2 * (1. - smoothstep(.001, .012, l))) * .5, old = texture2D(was, vec2(.5)).r;
          gl_FragColor = vec4(old + (to - old) * (to < old ? k.x : k.y)); }`,
       { a: tex(), was: tex(), k: { value: new THREE.Vector2(1, 1) } },
     ),
@@ -232,6 +235,12 @@ export function makePost(U, type) {
         h = Math.max(1, h >> 1);
         mips.push([target(w, h), target(w, h)]);
       }
+    },
+    /** For tests: how wide the pupil is now, 1 is the ordinary one. */
+    pupil() {
+      const b = new Uint16Array(4);
+      U.renderer.readRenderTargetPixels(pupils[0], 0, 0, 1, 1, b);
+      return THREE.DataUtils.fromHalfFloat(b[0]) * 2;
     },
     /** After a jump: the eye is used to the new light at once. */
     settle: () => (fresh = true),

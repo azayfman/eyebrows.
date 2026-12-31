@@ -10,7 +10,7 @@ import { rockBody } from '../look/rock.js';
 import { thread } from '../look/thread.js';
 import { CLASSES, GM, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
 import { NOTABLE } from '../small/notable.js';
-import { dots, lamp, sunlit } from '../small/dots.js';
+import { dots, lamp, openness, sunlit } from '../small/dots.js';
 
 const NEAR = 160, // how many around the camera are followed one by one
   // colour of the light and of the ground, by typeOf()
@@ -239,6 +239,12 @@ export default {
           for (let k = 0; k < 3; k++) pl.p[k] = w[k] * AU;
           return pl;
         },
+        // half from the side, so that craters and hills throw shadows
+        from(d) {
+          const [x, y] = it.at(d).p,
+            m = Math.hypot(x, y) || 1;
+          return [(-0.62 * x - 0.72 * y) / m, (-0.62 * y + 0.72 * x) / m, 0.3];
+        },
         get text() {
           return (
             (special?.[1] ? special[1] + ' ' : '') +
@@ -276,7 +282,9 @@ export default {
         get made() {
           return form.startsWith('shape:')
             ? 'The shape was measured from close by or by radar. The finest detail of the surface is generated.'
-            : 'Shape and surface are generated from its size and type. Nobody has seen it up close.';
+            : it.outlined
+              ? 'Its rough outline is known from how its light changes while it turns. Everything finer is generated.'
+              : 'Shape and surface are generated from its size and type. Nobody has seen it up close.';
         },
         links: [
           ['JPL', `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(plain)}`],
@@ -479,7 +487,18 @@ export default {
     const bodyOf = (it, f) => {
       let b = bodies.get(it);
       if (!b) {
-        b = { body: rockBody(U, { id: it.id, seed: it.id, r: it.r, kind: it.look, form: it.form, spin: it.spin }) };
+        b = {
+          body: rockBody(U, {
+            id: it.id,
+            seed: it.id,
+            r: it.r,
+            kind: it.look,
+            form: it.form,
+            spin: it.spin,
+            number: it.code < 1e6 ? it.code : 0,
+            done: () => (it.outlined = true),
+          }),
+        };
         near.add(b.body.group);
         bodies.set(it, b);
       }
@@ -561,12 +580,7 @@ export default {
       near.visible = R < 4000;
       if (!near.visible) return;
       // close to a planet the sky stays as it is; the belt comes out on the way into open space
-      let open = 1e9;
-      for (const p of E.PLANETS) {
-        const v = E.helio(p, f.d);
-        open = Math.min(open, Math.hypot(v[0] - cam[0], v[1] - cam[1], v[2] - cam[2]) / (p.r / 6371) ** 0.6);
-      }
-      const inner = smooth(0.012, 0.35, open) * (1 - smooth(200, 900, R)),
+      const inner = openness(cam, f.d) * (1 - smooth(200, 900, R)),
         outer = smooth(14, 42, R) * (1 - smooth(1200, 4000, R));
       u.uInner.value = inner;
       u.uOuter.value = outer;

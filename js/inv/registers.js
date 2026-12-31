@@ -115,7 +115,7 @@ const EUROPE = [
           place: x.sidlo?.textovaAdresa,
           since: x.datumVzniku,
           closed: x.datumZaniku,
-          url: 'https://ares.gov.cz/ekonomicke-subjekty?ico=' + (x.ico || ''),
+          url: 'https://ares.gov.cz/ekonomicke-subjekty' + (x.ico ? '?ico=' + x.ico : ''),
         })),
       };
     },
@@ -477,7 +477,7 @@ const search = l => async (n, t) => {
       return {
         items: [...open, ...fits.filter(x => x.closed)]
           .slice(0, 4)
-          .map(x => may('org', called(x, land), about(x), x.url, { by: src, at: x.at })),
+          .map(x => may('org', called(x, land), about(x), x.url, { by: src, at: x.at, noNumber: !x.no })),
         note: fits.length
           ? `${land}: ${fits.length} companies have this name.`
           : `${land}: none with exactly this name${r.total ? `, ${num(r.total)} similar` : ''}.`,
@@ -485,7 +485,7 @@ const search = l => async (n, t) => {
     // a company of the same name in another country may be a different one, so it stands on its own
     const label = called(hit, land),
       on = mine ? undefined : { kind: 'org', label },
-      items = mine ? [] : [may('org', label, about(hit), hit.url, { by: src, at: hit.at })];
+      items = mine ? [] : [may('org', label, about(hit), hit.url, { by: src, at: hit.at, noNumber: !hit.no })];
     const people = [...(hit.people || []), ...((hit.more && (await t.soft(src + ', people', hit.more()))) || [])];
     for (const p of people.slice(0, 15))
       items.push({

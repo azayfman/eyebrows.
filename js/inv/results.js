@@ -117,7 +117,8 @@ export function results(title) {
       name = i.facts?.Title || i.label,
       to = i.url || (web(i.label) ? i.label : ''),
       on = r.g.on.has(r.key),
-      pick = i.rel === 'may be' && filled(i.facts).length > 0;
+      // a few old entries have no number by which their register could be asked again
+      pick = i.rel === 'may be' && filled(i.facts).length > 0 && !i.noNumber;
     return h(
       'div',
       { class: pick ? 'hit two' : 'hit' },

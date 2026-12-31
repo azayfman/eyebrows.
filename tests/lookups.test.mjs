@@ -1176,8 +1176,9 @@ check(
 );
 check(
   'registers: a company without a number has none, and a name given up long ago does not count',
-  r.items.some(i => i.label === 'Nordfirma s.r.o. (Czechia)' && !i.facts['Company number']) &&
-    /Slovakia: none.*1 similar/.test(r.note),
+  r.items.some(
+    i => i.label === 'Nordfirma s.r.o. (Czechia)' && !i.facts['Company number'] && i.noNumber && !/ico=/.test(i.url),
+  ) && /Slovakia: none.*1 similar/.test(r.note),
   r,
 );
 

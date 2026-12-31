@@ -1,7 +1,9 @@
 // A sanctions check must never say "not found" when the entry is there, or when a list is missing.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { usSanctions, unSanctions, tooFew, jobs } from '../scripts/build-data.mjs';
+import { jobs } from '../scripts/build-data.mjs';
+import { unSanctions, usSanctions } from '../scripts/jobs/companies.mjs';
+import { tooFew } from '../scripts/runner.mjs';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const { check, done } = checks('sanctions');
 

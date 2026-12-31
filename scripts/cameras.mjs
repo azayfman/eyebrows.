@@ -1,6 +1,10 @@
 // Cameras that their owners publish for everyone to watch: road authorities, cities, parks, volcano observatories, ocean buoys.
 // Nothing here comes from cameras that are merely reachable: every list below is given out by the body that runs the cameras.
-import { DAY, get, inParts, placed, plain, r, sleep, stopSign } from './helpers.mjs';
+import fs from 'node:fs/promises';
+import { pictures, silent } from './camera-check.mjs';
+import { california, indiana, iowa, isCode, keelung, newYork, numbered, thai } from './camera-names.mjs';
+import { DAY, csvObjects, get, inParts, placed, plain, r, sleep, table } from './helpers.mjs';
+import { STATES, km } from '../js/core/geo.js';
 
 const place = (la, lo) => [r(la, 4), r(lo, 4)],
   title = s => plain(String(s ?? '')).replace(/\s+/g, ' '),
@@ -89,15 +93,23 @@ export function lks94(x, y) {
       Math.cos(p);
   return [(la * 180) / Math.PI, 24 + (lo * 180) / Math.PI];
 }
+const US = 'United States',
+  CANADA = 'Canada',
+  EUROPE = 'Europe',
+  ASIA = 'Asia',
+  PACIFIC = 'Australia and New Zealand';
 /**
- * Who runs the cameras: { name, area, run }. area is the state, city or country they look after; the Cameras screen offers it by name.
- * run gives rows of [name, latitude, longitude, picture, video]. Picture or video may be empty, not both. New ones go at the end,
- * because the finished rows hold the position in this list. An owner with several lists has parts instead of run.
+ * Who runs the cameras: { name, area, land, run, say }. area is the state, city or country they look after; the Cameras screen offers
+ * it by name, in the group `land`. run gives rows of [name, latitude, longitude, picture, video]. Picture or video may be empty, not
+ * both. say turns the names of this owner into words. New ones go at the end, because the finished rows hold the position in this
+ * list. An owner with several lists has parts instead of run.
  */
 export const ROADS = [
   {
     name: 'New York City DOT',
     area: 'New York City',
+    land: US,
+    say: newYork,
     run: async () =>
       (await get('https://webcams.nyctmc.org/api/cameras'))
         .filter(x => x.isOnline === 'true')
@@ -106,11 +118,14 @@ export const ROADS = [
   {
     name: 'Caltrans (California)',
     area: 'California',
+    land: US,
+    say: california,
     parts: Array.from({ length: 12 }, (_, i) => [`Caltrans district ${i + 1}`, caltrans(i + 1)]),
   },
   {
     name: 'Transport for London',
     area: 'London',
+    land: EUROPE,
     run: async () =>
       (await get('https://api.tfl.gov.uk/Place/Type/JamCam')).flatMap(x => {
         const p = Object.fromEntries(x.additionalProperties.map(q => [q.key, q.value]));
@@ -120,6 +135,7 @@ export const ROADS = [
   {
     name: 'City of Austin',
     area: 'Austin',
+    land: US,
     run: async () =>
       (await get('https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=2000'))
         .filter(x => x.camera_status === 'TURNED_ON' && x.location)
@@ -128,6 +144,7 @@ export const ROADS = [
   {
     name: 'Fintraffic (Finland)',
     area: 'Finland',
+    land: EUROPE,
     run: async () =>
       (await get('https://tie.digitraffic.fi/api/weathercam/v1/stations')).features.flatMap(f =>
         f.properties.presets
@@ -143,6 +160,8 @@ export const ROADS = [
   {
     name: 'Iowa DOT',
     area: 'Iowa',
+    land: US,
+    say: iowa,
     run: async () =>
       (
         await arcgis(
@@ -154,11 +173,13 @@ export const ROADS = [
   {
     name: 'Maryland CHART',
     area: 'Maryland',
+    land: US,
     run: async () =>
       (await get('https://chartexp1.sha.maryland.gov/CHARTExportClientService/getCameraMapDataJSON.do')).data
         .filter(x => x.opStatus === 'OK' && x.commMode === 'ONLINE' && /^[\w.-]+\.maryland\.gov$/.test(x.cctvIp))
         .map(x => [
-          title(x.name || x.description),
+          // half of them are named "713023", and the place stands in the description
+          title(!x.name || (isCode(x.name.trim()) && x.description?.trim()) ? x.description : x.name),
           ...place(x.lat, x.lon),
           '',
           `https://${x.cctvIp}/rtplive/${x.id}/playlist.m3u8`,
@@ -167,6 +188,7 @@ export const ROADS = [
   {
     name: 'Delaware DOT',
     area: 'Delaware',
+    land: US,
     run: async () =>
       (await get('https://tmc.deldot.gov/json/videocamera.json')).videoCameras
         .filter(x => x.enabled && x.status === 'Active')
@@ -175,6 +197,7 @@ export const ROADS = [
   {
     name: 'Seattle DOT',
     area: 'Seattle',
+    land: US,
     run: async () =>
       (await get('https://web.seattle.gov/Travelers/api/Map/Data?zoomId=18&type=2')).Features.flatMap(f =>
         f.Cameras.filter(c => c.Type === 'sdot' && /^[\w.-]+\.jpg$/i.test(c.ImageUrl)).map(c => [
@@ -188,17 +211,22 @@ export const ROADS = [
   {
     name: 'Washington State DOT',
     area: 'Washington State',
+    land: US,
     run: async () =>
       (
         await arcgis(
           'https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer/0',
           'OBJECTID,CameraTitle,ImageURL',
         )
-      ).map(f => [title(f.attributes.CameraTitle), ...place(f.geometry?.y, f.geometry?.x), f.attributes.ImageURL]),
+      )
+        .map(f => [title(f.attributes.CameraTitle), ...place(f.geometry?.y, f.geometry?.x), f.attributes.ImageURL])
+        // the cameras of Oregon near the border come from Oregon itself
+        .filter(x => !/^https?:\/\/(www\.)?tripcheck\.com\//i.test(x[3])),
   },
   {
     name: 'City of Calgary',
     area: 'Calgary',
+    land: CANADA,
     run: async () =>
       (await get('https://data.calgary.ca/resource/k7p9-kppz.json?$limit=2000')).map(x => [
         title(x.camera_location),
@@ -209,6 +237,7 @@ export const ROADS = [
   {
     name: 'City of Toronto',
     area: 'Toronto',
+    land: CANADA,
     run: async () => {
       const files = (await get('https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/package_show?id=traffic-cameras'))
           .result.resources,
@@ -224,6 +253,7 @@ export const ROADS = [
   {
     name: 'Transport Department, Hong Kong',
     area: 'Hong Kong',
+    land: ASIA,
     run: async () => {
       const xml = await get('https://static.data.gov.hk/td/traffic-snapshot-images/code/Traffic_Camera_Locations_En.xml', {
           as: 'text',
@@ -239,6 +269,7 @@ export const ROADS = [
   {
     name: 'NZ Transport Agency',
     area: 'New Zealand',
+    land: PACIFIC,
     run: async () => {
       const xml = await get('https://trafficnz.info/service/traffic/rest/4/cameras/all', { as: 'text' });
       return (xml.match(/<camera>[\s\S]*?<\/camera>/g) || [])
@@ -253,6 +284,7 @@ export const ROADS = [
   {
     name: 'Vegagerðin (Iceland)',
     area: 'Iceland',
+    land: EUROPE,
     run: async () =>
       (await get('https://gagnaveita.vegagerdin.is/api/vefmyndavelar2014_1')).map(x => [
         title(x.Skyring || x.Myndavel),
@@ -260,24 +292,26 @@ export const ROADS = [
         x.Slod,
       ]),
   },
-  { name: 'Minnesota DOT', area: 'Minnesota', run: castle('mn') },
+  { name: 'Minnesota DOT', area: 'Minnesota', land: US, run: castle('mn') },
   {
     name: 'Missouri DOT',
     area: 'Missouri',
+    land: US,
     // The cameras of Kansas City are left out: their addresses are not streams and refuse requests from elsewhere.
     run: async () =>
       (await get('https://traveler.modot.org/timconfig/feed/desktop/StreamingCams2.json'))
         .filter(x => !x.err && /\.m3u8$/.test(x.html))
         .map(x => [title(x.location.replace(/_/g, ' ')), ...place(x.y, x.x), '', x.html]),
   },
-  { name: 'Colorado DOT', area: 'Colorado', run: castle('co') },
-  { name: 'Indiana DOT', area: 'Indiana', run: castle('in') },
+  { name: 'Colorado DOT', area: 'Colorado', land: US, run: castle('co') },
+  { name: 'Indiana DOT', area: 'Indiana', land: US, say: indiana, run: castle('in') },
   // the video of Kansas needs a pass that ends after five minutes
-  { name: 'Kansas DOT', area: 'Kansas', run: castle('ks', { video: false }) },
-  { name: 'Nebraska DOT', area: 'Nebraska', run: castle('ne') },
+  { name: 'Kansas DOT', area: 'Kansas', land: US, run: castle('ks', { video: false }) },
+  { name: 'Nebraska DOT', area: 'Nebraska', land: US, run: castle('ne') },
   {
     name: 'Michigan DOT',
     area: 'Michigan',
+    land: US,
     run: async () =>
       (await get('https://mdotjboss.state.mi.us/MiDrive/camera/list')).map(x => {
         const at = x.county.match(/lat=(-?[\d.]+)&(?:amp;)?lon=(-?[\d.]+)/) || [],
@@ -292,6 +326,7 @@ export const ROADS = [
   {
     name: 'Oregon DOT',
     area: 'Oregon',
+    land: US,
     run: async () => {
       const js = await get('https://tripcheck.com/Scripts/map/data/cctvinventory.js', { as: 'text' });
       return JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1)).features.map(({ attributes: a }) => [
@@ -304,6 +339,8 @@ export const ROADS = [
   {
     name: 'North Dakota DOT',
     area: 'North Dakota',
+    land: US,
+    say: s => s.replace(/ - NDDOT$/, ''),
     run: async () =>
       (await get('https://travelfiles.dot.nd.gov/geojson_nc/cameras.json')).features.map(f => {
         const c = f.properties.Cameras?.[0];
@@ -313,6 +350,7 @@ export const ROADS = [
   {
     name: 'South Dakota DOT',
     area: 'South Dakota',
+    land: US,
     run: async () =>
       (await get('https://sd.cdn.iteris-atis.com/geojson/icons/metadata/icons.cameras.geojson')).features.map(f => {
         const p = f.properties;
@@ -326,6 +364,7 @@ export const ROADS = [
   {
     name: 'West Virginia DOT',
     area: 'West Virginia',
+    land: US,
     run: async () => {
       const js = await get('https://wv511.org/wsvc/gmap.asmx/buildCamerasJSONjs', { as: 'text' }),
         field = (s, k) => JSON.parse(`"${s.match(new RegExp(`"${k}":"((?:[^"\\\\]|\\\\.)*)"`))?.[1] ?? ''}"`);
@@ -343,6 +382,7 @@ export const ROADS = [
   {
     name: 'Alabama DOT',
     area: 'Alabama',
+    land: US,
     // its video is locked, its pictures are open
     run: async () =>
       (await get('https://api.algotraffic.com/v4/Cameras'))
@@ -354,11 +394,18 @@ export const ROADS = [
         }),
   },
   // the foundation passes on the cameras of the Department of Highways next to its own
-  { name: 'Department of Highways, Thailand (through the iTIC Foundation)', area: 'Thailand', run: thailand(true) },
-  { name: 'iTIC Foundation, Thailand', area: 'Thailand', run: thailand(false) },
+  {
+    name: 'Department of Highways, Thailand (through the iTIC Foundation)',
+    area: 'Thailand',
+    land: ASIA,
+    say: thai,
+    run: thailand(true),
+  },
+  { name: 'iTIC Foundation, Thailand', area: 'Thailand', land: ASIA, say: thai, run: thailand(false) },
   {
     name: 'City of Semarang (Indonesia)',
     area: 'Semarang, Indonesia',
+    land: ASIA,
     run: async () => {
       const page = await get('https://pantausemar.semarangkota.go.id/', { as: 'text' }),
         from = page.indexOf('var cctvs = '),
@@ -372,6 +419,8 @@ export const ROADS = [
   {
     name: 'Keelung City Government (Taiwan)',
     area: 'Keelung, Taiwan',
+    land: ASIA,
+    say: keelung,
     run: async () => {
       const csv = await get('https://www.klcg.gov.tw/wSite/public/Attachment/016/f1728008895657.csv', { as: 'text' }),
         [head, ...lines] = csv
@@ -391,6 +440,7 @@ export const ROADS = [
   {
     name: 'CITA (Luxembourg)',
     area: 'Luxembourg',
+    land: EUROPE,
     // A picture for every camera. Live video for one camera on each of six motorways, whose exact place is not told.
     run: async () => {
       const kml = await get('https://www.cita.lu/kml/cameras.kml', { as: 'text' }),
@@ -398,18 +448,18 @@ export const ROADS = [
           const [lo, la] = (b.match(/<coordinates>([^<]*)</)?.[1] || '').split(','),
             id = b.match(/id="camera_(\d+)"/)?.[1];
           return [
-            title(b.match(/<name>([^<]*)</)?.[1]),
+            title(b.match(/<name>([^<]*)</)?.[1]).replace(/^(\w+) - Camera (\d+)$/, 'Motorway $1, camera $2'),
             ...place(la, lo),
             id && `https://www.cita.lu/info_trafic/cameras/images/cccam_${id}.jpg`,
           ];
         }),
         live = ['A1', 'A3', 'A4', 'A6', 'A7', 'A13'].flatMap(road => {
-          const on = all.filter(x => x[0].startsWith(road + ' ')),
+          const on = all.filter(x => x[0].startsWith(`Motorway ${road},`)),
             mid = on[on.length >> 1];
           return mid
             ? [
                 [
-                  `${road}, somewhere on this motorway`,
+                  `Motorway ${road}, its cameras in turn`,
                   mid[1],
                   mid[2],
                   '',
@@ -424,6 +474,7 @@ export const ROADS = [
   {
     name: 'DGT (Spain)',
     area: 'Spain',
+    land: EUROPE,
     run: async () =>
       (
         (
@@ -442,6 +493,7 @@ export const ROADS = [
   {
     name: 'eismoinfo.lt (Lithuania)',
     area: 'Lithuania',
+    land: EUROPE,
     run: async () =>
       (await get('https://eismoinfo.lt/eismoinfo-backend/camera-info-table')).map(x => [
         title(x.name),
@@ -449,55 +501,58 @@ export const ROADS = [
         x.image,
       ]),
   },
-];
-/**
- * Asks every live stream whether it is on, gently: a few at a time for each server. Many owners list cameras that have been off
- * for months. Gives the addresses of those that are certainly off. known: addresses that were off the last time. An owner with
- * hardly any answers is left alone, because then this computer is more likely to be unwelcome than all of its cameras to be off.
- */
-export async function silent(rows, { known = new Set(), lanes = 20, waits = [4000, 12000], from = 0.15 } = {}) {
-  const state = new Map(),
-    asked = rows.filter(x => x[5] && !/\.mp4/.test(x[5]));
-  /* true: on, false: off, null: slow, undefined: "not allowed" or "too busy", which says nothing about the camera */
-  const ask = async (url, wait) => {
-    try {
-      const a = await fetch(url, { signal: AbortSignal.timeout(wait) });
-      await a.body?.cancel();
-      return a.status === 200 ? true : [204, 404, 410].includes(a.status) ? false : undefined;
-    } catch (e) {
-      return e.name === 'TimeoutError' ? null : undefined;
-    }
-  };
-  const round = async (some, wait) => {
-    const hosts = Map.groupBy(some, x => new URL(x[5]).host);
-    await Promise.all(
-      [...hosts.values()].flatMap(queue =>
-        Array.from({ length: Math.min(lanes, queue.length) }, async () => {
-          while (queue.length && !stopSign()?.aborted) {
-            const url = queue.shift()[5];
-            state.set(url, await ask(url, wait));
-          }
+  {
+    name: 'DriveBC (British Columbia)',
+    area: 'British Columbia',
+    land: CANADA,
+    // the list of the province's open data catalogue. Some of the cameras belong to others, who are named as such.
+    run: async () =>
+      csvObjects(
+        await get(
+          'https://catalogue.data.gov.bc.ca/dataset/6b39a910-6c77-476f-ac96-7b4f18849b1c/resource/a9d52d85-8402-4ce7-b2ac-a2779837c48a/download/webcams.csv',
+          { as: 'text' },
+        ),
+      )
+        .filter(x => !/(provided|courtesy|supplied|owned|operated)/i.test(plain(x.credit)))
+        .map(x => [
+          title(x.caption || x.camName).replace(/\.$/, ''),
+          ...place(x.latitude, x.longitude),
+          x.links_imageURL?.replace(/^http:/, 'https:'),
+        ]),
+  },
+  {
+    name: 'City of Vancouver',
+    area: 'Vancouver',
+    land: CANADA,
+    // The open data portal lists the places. The page of each place holds its pictures, one for every direction.
+    run: async () => {
+      const list = await get('https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/web-cam-url-links/exports/json');
+      let lost = 0;
+      const rows = await Promise.all(
+        list.map(async x => {
+          const page = https(x.url?.replace(/^http:/, 'https:')),
+            html = page && (await get(page, { as: 'text', tries: 2 }).catch(() => (lost++, '')));
+          return [...(html || '').matchAll(/<img[^>]*\ssrc="(cameraimages\/[^"]+)"[^>]*>/gi)].map(([tag, src]) => {
+            const side = tag.match(/\salt="[^"]*\b(North|South|East|West)"/i)?.[1].toLowerCase();
+            return [
+              title(x.name) + (side ? `, looking ${side}` : ''),
+              ...place(x.geo_point_2d?.lat, x.geo_point_2d?.lon),
+              new URL(src, page).href,
+            ];
+          });
         }),
-      ),
-    );
-  };
-  await round(asked, waits[0]);
-  // Caltrans takes eight seconds to say that a camera is off, and others are just slow when many ask: these get a patient second try
-  await round(
-    asked.filter(x => state.get(x[5]) === null && !known.has(x[5])),
-    waits[1],
-  );
-  const off = new Set();
-  for (const own of Map.groupBy(asked, x => x[4]).values()) {
-    const bad = own.filter(x => [false, null].includes(state.get(x[5]))),
-      good = own.filter(x => state.get(x[5]));
-    if (good.length >= from * (good.length + bad.length)) for (const x of bad) off.add(x[5]);
-  }
-  return off;
-}
+      );
+      if (lost > list.length / 3) throw new Error(`${lost} of ${list.length} pages did not answer`);
+      return rows.flat();
+    },
+  },
+];
 export async function roadCameras({ prev, extra }) {
   const lists = ROADS.flatMap((o, i) =>
-      (o.parts || [[o.name, o.run]]).map(([name, run]) => [name, async () => (await run()).map(x => [...x, i])]),
+      (o.parts || [[o.name, o.run]]).map(([name, run]) => [
+        name,
+        async () => (await run()).map(x => [o.say ? o.say(x[0]) : x[0], ...x.slice(1, 5), i]),
+      ]),
     ),
     parts = await inParts(lists, {
       prev,
@@ -518,19 +573,50 @@ export async function roadCameras({ prev, extra }) {
       live = https(video);
     if (name && placed(la, lo) && (pic || live)) rows.push([name, la, lo, pic, by, ...(live ? [live] : [])]);
   }
-  const off = await silent(rows, { known: new Set(prev?.data?.rows.filter(x => x[6]).map(x => x[5])) });
-  // a camera that only sends video and is off has nothing to show; the others keep their picture
+  const [{ off, on }, { dark, day }] = await Promise.all([
+    silent(rows, { known: new Set(prev?.data?.rows.filter(x => x[6]).map(x => x[5])) }),
+    pictures(rows),
+  ]);
   return {
     by: ROADS.map(o => o.name),
     in: ROADS.map(o => o.area),
-    rows: rows.filter(x => x[3] || !off.has(x[5])).map(x => (off.has(x[5]) ? [...x, 1] : x)),
+    land: ROADS.map(o => o.land),
+    rows: numbered(
+      oneStream(rows)
+        .flatMap(x => {
+          const [name, la, lo, pic, by, live] = x;
+          if (!dark.has(pic)) {
+            const end = [live || '', off.has(live) ? 1 : 0, day.get(pic) || ''];
+            while (end.length && !end.at(-1)) end.pop();
+            return [[name, la, lo, pic, by, ...end]];
+          }
+          // the picture shows nothing: the camera stays if its video plays
+          return live && (on.has(live) || /\.mp4/.test(live)) ? [[name, la, lo, '', by, live]] : [];
+        })
+        .filter(x => x[3] || !x[6]),
+    ),
   };
+}
+/** A stream that several cameras of an owner give as theirs can show only one of them: the one whose number stands in the address. */
+export function oneStream(rows) {
+  const drop = new Set();
+  for (const alike of Map.groupBy(
+    rows.filter(x => x[5]),
+    x => `${x[4]} ${x[5]}`,
+  ).values()) {
+    if (alike.length < 2) continue;
+    const plainly = s => s.toLowerCase().replace(/[^a-z0-9]/g, ''),
+      own = alike.find(x => (x[0].match(/[A-Z]+(?:-\d+)+/) || []).some(n => plainly(x[5]).includes(plainly(n))));
+    for (const x of alike) if (x !== (own || alike[0])) drop.add(x);
+  }
+  return rows.filter(x => !drop.has(x));
 }
 
 /* ---------- parks, volcanoes, the sea ---------- */
 const KYUSHU = 'Kyushu Regional Development Bureau, Japan';
 /**
- * Channels on which public bodies stream round the clock and allow it on other pages: [name, latitude, longitude, owner, channel, area].
+ * Channels on which public bodies stream round the clock and allow it on other pages:
+ * [name, latitude, longitude, owner, channel, place, state or country, its group].
  * The channel stays when a stream is started anew, which the address of one video does not.
  */
 const CHANNELS = [
@@ -541,17 +627,19 @@ const CHANNELS = [
     'Kinki Regional Development Bureau, Japan',
     'UCZP1ToNCzbV_RpPChepbbiw',
     'Osaka and around',
+    'Japan',
+    ASIA,
   ],
-  ['Chikugo River', 33.323, 130.5, KYUSHU, 'UCxvRdp0VSZtx6NR4Le2TIFA', 'Kyushu'],
-  ['Yabe River', 33.183, 130.508, KYUSHU, 'UCb1iYF-zWqswtfNSIQKRt0Q', 'Kyushu'],
-  ['Onga River', 33.744, 130.729, KYUSHU, 'UCVsaJK99sGmHic5i9K2TKQw', 'Kyushu'],
-  ['Yamakuni River', 33.599, 131.184, KYUSHU, 'UCFfacKhaGlkllMQiATeYCDw', 'Kyushu'],
-  ['Oita River', 33.233, 131.606, KYUSHU, 'UCXFM2y5gLvQlYxjQO-ravYg', 'Kyushu'],
-  ['Midori River', 32.717, 130.683, KYUSHU, 'UCV8cS-sTne-cXgYaZqY558A', 'Kyushu'],
-  ['Kuma River', 32.487, 130.622, KYUSHU, 'UC8ZZlK9HyQ7WmLZbamIvwcg', 'Kyushu'],
-  ['Honmyo River', 32.844, 130.053, KYUSHU, 'UCdFxgT9x_8ClcEZACt7Ag2g', 'Kyushu'],
-  ['Nanao from the castle hill', 37.009, 136.984, 'Nanao City, Japan', 'UCYAWCLkbY1Heu4tm8SR2-2w', 'Nanao'],
-  ['Rijnhaven, Rotterdam', 51.904, 4.496, 'City of Rotterdam', 'UCdtX73uGb9stWFQTr0SfxEQ', 'Rotterdam'],
+  ['Chikugo River', 33.323, 130.5, KYUSHU, 'UCxvRdp0VSZtx6NR4Le2TIFA', 'Kyushu', 'Japan', ASIA],
+  ['Yabe River', 33.183, 130.508, KYUSHU, 'UCb1iYF-zWqswtfNSIQKRt0Q', 'Kyushu', 'Japan', ASIA],
+  ['Onga River', 33.744, 130.729, KYUSHU, 'UCVsaJK99sGmHic5i9K2TKQw', 'Kyushu', 'Japan', ASIA],
+  ['Yamakuni River', 33.599, 131.184, KYUSHU, 'UCFfacKhaGlkllMQiATeYCDw', 'Kyushu', 'Japan', ASIA],
+  ['Oita River', 33.233, 131.606, KYUSHU, 'UCXFM2y5gLvQlYxjQO-ravYg', 'Kyushu', 'Japan', ASIA],
+  ['Midori River', 32.717, 130.683, KYUSHU, 'UCV8cS-sTne-cXgYaZqY558A', 'Kyushu', 'Japan', ASIA],
+  ['Kuma River', 32.487, 130.622, KYUSHU, 'UC8ZZlK9HyQ7WmLZbamIvwcg', 'Kyushu', 'Japan', ASIA],
+  ['Honmyo River', 32.844, 130.053, KYUSHU, 'UCdFxgT9x_8ClcEZACt7Ag2g', 'Kyushu', 'Japan', ASIA],
+  ['Nanao from the castle hill', 37.009, 136.984, 'Nanao City, Japan', 'UCYAWCLkbY1Heu4tm8SR2-2w', 'Nanao', 'Japan', ASIA],
+  ['Rijnhaven, Rotterdam', 51.904, 4.496, 'City of Rotterdam', 'UCdtX73uGb9stWFQTr0SfxEQ', 'Rotterdam', 'Netherlands', EUROPE],
   [
     'Port of Townsville, lorries at the gate',
     -19.253,
@@ -559,6 +647,8 @@ const CHANNELS = [
     'Port of Townsville, Australia',
     'UCwVl4_BwKI7SXN4tztuR7Fg',
     'Townsville',
+    'Australia',
+    PACIFIC,
   ],
   [
     'Portugal Cove harbour',
@@ -566,44 +656,75 @@ const CHANNELS = [
     -52.857,
     'Harbour Authority of Portugal Cove, Canada',
     'UCBLEfSaBEzs9UySsghI5lDg',
+    'Portugal Cove',
     'Newfoundland',
+    CANADA,
   ],
-  ['Harbor Park, Aransas Pass', 27.9, -97.134, 'City of Aransas Pass, Texas', 'UCjsinVxslvRLtiZy2Exgmmw', 'Aransas Pass'],
+  [
+    'Harbor Park, Aransas Pass',
+    27.9,
+    -97.134,
+    'City of Aransas Pass, Texas',
+    'UCjsinVxslvRLtiZy2Exgmmw',
+    'Aransas Pass',
+    'Texas',
+    US,
+  ],
 ];
-/* The first three have their own lists. */
+const GEONET = 'GeoNet, Earth Sciences New Zealand';
+/* The first four have their own lists. */
 export const VIEWS = [
-  ...new Set(['US National Park Service', 'US Geological Survey', 'NOAA National Data Buoy Center', ...CHANNELS.map(x => x[3])]),
+  ...new Set([
+    'US National Park Service',
+    'US Geological Survey',
+    'NOAA National Data Buoy Center',
+    GEONET,
+    ...CHANNELS.map(x => x[3]),
+  ]),
 ];
 const NPS = 'https://developer.nps.gov/api/v1/',
   KEY = 'api_key=DEMO_KEY'; // the key the park service gives everyone for a few requests an hour
 const entities = s => s.replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16))).replace(/&amp;/g, '&');
-/** What a camera page of the park service shows: { img, video }. */
+/** What a camera page of the park service shows: { img, video, explore }. */
 export function parkPage(html) {
   const tag = html.match(/<img[^>]*id="webcamRefreshImage"[^>]*>/)?.[0] || '',
     src = entities(tag.match(/\ssrc="([^"]+)"/)?.[1] || '');
   return {
     img: https(src.replace(/^http:/, 'https:').replace(/^\/(?!\/)/, 'https://www.nps.gov/')),
     video: html.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})(?![\w-])/)?.[1] || '',
+    // many cameras at animals are run by Explore.org for the park
+    explore: /explore\.org/i.test(html),
   };
 }
+/**
+ * What YouTube says about a video: 'on', 'off' if it is gone or may not be shown on other pages, or 'film' for one with the best moments.
+ * Of a video that is gone YouTube still says "OK", only without its title.
+ */
+async function videoState(id) {
+  const a = await get(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${id}`, { tries: 1 }).catch(
+    () => null,
+  );
+  return !a?.title ? 'off' : /highlight/i.test(a.title) ? 'film' : 'on';
+}
+/* The live cameras of these parks are run by Explore.org, which starts its videos anew with another address. Its page has those of now. */
+const EXPLORE = { parks: /^(Katmai|Channel Islands) /, page: 'https://explore.org/livecams' };
 async function parks() {
   const [cams, list] = await Promise.all([get(`${NPS}webcams?limit=600&${KEY}`), get(`${NPS}parks?limit=600&${KEY}`)]),
     where = new Map(list.data.map(p => [p.parkCode, [+p.latitude, +p.longitude]])),
-    // some entries are pictures of a school quiz
+    stateOf = await stateFinder(),
+    // some entries are pictures of a school quiz, others tests
     on = cams.data.filter(
-      c => c.status === 'Active' && /^https:\/\/www\.nps\.gov\//.test(c.url) && !/^Question \d+$/.test(c.title),
+      c => c.status === 'Active' && /^https:\/\/www\.nps\.gov\//.test(c.url) && !/^(Question \d+|Test)$/i.test(c.title.trim()),
     );
   let silent = 0;
   const rows = await Promise.all(
     on.map(async c => {
       const park = c.relatedParks[0],
         at = c.latitude ? [+c.latitude, +c.longitude] : where.get(park?.parkCode) || [];
-      let shows = {};
+      let shows = {},
+        page = c.url;
       const air = c.url.match(/\/air\/webcams\.htm\?site=(\w+)/)?.[1];
-      if (air) {
-        const img = `https://www.nps.gov/featurecontent/ard/webcams/images/${air}large.jpg`;
-        if ((await get(img, { method: 'HEAD', as: 'text', tries: 2 }).catch(() => null)) === '') shows = { img };
-      }
+      if (air) shows = { img: `https://www.nps.gov/featurecontent/ard/webcams/images/${air}large.jpg` };
       if (/\/webcam\/view\.htm/.test(c.url))
         try {
           shows = parkPage(await get(c.url, { as: 'text', tries: 2 }));
@@ -611,24 +732,91 @@ async function parks() {
         } catch {
           silent++;
         }
-      // a video can only be shown elsewhere if its owner allows that, which YouTube tells
-      if (shows.video)
-        await get(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${shows.video}`, {
-          tries: 1,
-        }).catch(() => {
+      if (shows.video) {
+        const state = await videoState(shows.video);
+        if (state === 'film') return null;
+        if (state === 'off') {
           shows.video = '';
-        });
-      return [title(c.title), ...place(...at), shows.img || '', 0, shows.video || '', c.url, park?.fullName || ''];
+          if (shows.explore || EXPLORE.parks.test(park?.fullName || '')) page = EXPLORE.page;
+        }
+      }
+      return [
+        title(c.title),
+        ...place(...at),
+        shows.img || '',
+        0,
+        shows.video || '',
+        page,
+        park?.fullName || '',
+        stateOf(...at, park?.states),
+        US,
+      ];
     }),
   );
   if (silent > on.length / 3) throw new Error(`${silent} of ${on.length} camera pages did not answer`);
-  return rows;
+  // the same picture is entered several times in the list
+  const had = new Set();
+  return rows.filter(x => x && (!x[3] || (!had.has(x[3]) && had.add(x[3]))));
 }
-const volcanoes = async () =>
-  (await get('https://volcview.wr.usgs.gov/ashcam-api/webcamApi/webcams')).webcams
-    // the aviation cameras in this list belong to somebody else; a camera without a picture for three days is off
-    .filter(c => c.faaInd !== 'Y' && c.currentImageUrl && Date.now() / 1000 - c.lastImageTimestamp < 3 * 86400)
-    .map(c => [title(c.webcamName), ...place(c.latitude, c.longitude), c.currentImageUrl, 1, '', c.externalUrl, c.vName || '']);
+const ISLANDS = { GU: 'Guam', AS: 'American Samoa', MP: 'Northern Mariana Islands', VI: 'US Virgin Islands' };
+/**
+ * Tells the US state of a place: (latitude, longitude, "WY,MT,ID") => "Wyoming". The borders in our file are rough, and islands are
+ * missing from it, so a place outside all of them belongs to the state with the closest border.
+ */
+export async function stateFinder(file = new URL('../data/states.json', import.meta.url)) {
+  const { data } = JSON.parse(await fs.readFile(file, 'utf8')),
+    called = n => (n === 'Washington' ? 'Washington State' : n),
+    all = data.map(({ n, t, g }) => ({ n, rings: (t === 'Polygon' ? [g] : g).map(p => p[0]) })),
+    inside = (ring, la, lo) => {
+      let odd = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [x1, y1] = ring[i],
+          [x2, y2] = ring[j];
+        if (y1 > la !== y2 > la && lo < ((x2 - x1) * (la - y1)) / (y2 - y1) + x1) odd = !odd;
+      }
+      return odd;
+    };
+  return (la, lo, codes = '') => {
+    const names = codes
+      .split(',')
+      .map(c => STATES[c.trim()] || ISLANDS[c.trim()])
+      .filter(Boolean);
+    if (names.length === 1) return called(names[0]);
+    if (!placed(la, lo)) return called(names[0] || '');
+    const some = all.filter(x => !names.length || names.includes(x.n)),
+      hit = some.find(x => x.rings.some(ring => inside(ring, la, lo)));
+    if (hit) return called(hit.n);
+    let best = names[0] || '',
+      far = 600;
+    for (const x of some)
+      for (const ring of x.rings)
+        for (const [lo2, la2] of ring) {
+          const d = km(la, lo, la2, lo2);
+          if (d < far) [best, far] = [x.n, d];
+        }
+    return called(best);
+  };
+}
+const volcanoes = async () => {
+  const stateOf = await stateFinder();
+  return (
+    (await get('https://volcview.wr.usgs.gov/ashcam-api/webcamApi/webcams')).webcams
+      // the aviation cameras in this list belong to somebody else; a camera without a picture for three days is off
+      .filter(c => c.faaInd !== 'Y' && c.currentImageUrl && Date.now() / 1000 - c.lastImageTimestamp < 3 * 86400)
+      .map(c => [
+        title(c.webcamName),
+        ...place(c.latitude, c.longitude),
+        c.currentImageUrl,
+        1,
+        '',
+        c.externalUrl,
+        c.vName || '',
+        stateOf(+c.latitude, +c.longitude),
+        US,
+      ])
+  );
+};
+const SEA = 'The open sea';
 const buoys = async () =>
   (await get('https://www.ndbc.noaa.gov/buoycams.php'))
     .filter(b => b.img)
@@ -640,29 +828,95 @@ const buoys = async () =>
       '',
       'https://www.ndbc.noaa.gov/station_page.php?station=' + b.id,
       'Buoy ' + b.id,
+      SEA,
+      SEA,
     ]);
-/** Rows of [name, latitude, longitude, picture, owner, YouTube video or channel, page, park, volcano or area]. */
-export async function viewCameras({ prev, extra }) {
-  const parts = await inParts(
-    [
-      [VIEWS[0], parks],
-      [VIEWS[1], volcanoes],
-      [VIEWS[2], buoys],
-    ],
-    { prev, extra, older: name => prev.data.rows.filter(x => VIEWS[x[4]] === name) },
-  );
-  const channels = CHANNELS.map(([name, la, lo, by, id, area]) => [
+/* The volcano cameras of GeoNet: [name of its page and picture, latitude, longitude, volcano, what is seen]. Its list of stations tells where they stand. */
+const NZ_VOLCANOES = [
+  ['raoulisland', -29.2673, -177.9072, 'Raoul Island', 'Raoul Island'],
+  ['whakatane', -37.9569, 177.0008, 'Whakaari / White Island', 'Whakaari / White Island from Whakatāne'],
+  ['tekaha', -37.7484, 177.6922, 'Whakaari / White Island', 'Whakaari / White Island from Te Kaha'],
+  ['tongariro', -38.9749, 175.6948, 'Tongariro', 'Tongariro from the north'],
+  ['tongarirotemaaricrater', -39.0944, 175.6412, 'Tongariro', 'Te Maari crater on Tongariro'],
+  ['ngauruhoetongariro', -39.2964, 175.7663, 'Ngāuruhoe and Tongariro', 'Ngāuruhoe and Tongariro from the south-east'],
+  ['ngauruhoe', -39.1673, 175.4806, 'Ngāuruhoe', 'Ngāuruhoe from the west'],
+  ['ruapehunorth', -39.1673, 175.4806, 'Ruapehu', 'Ruapehu from the north'],
+  ['ruapehueast', -39.2964, 175.7663, 'Ruapehu', 'Ruapehu from the east'],
+  ['ruapehusouth', -39.3846, 175.4704, 'Ruapehu', 'Ruapehu from the south'],
+  ['taranaki', -39.0624, 174.0734, 'Taranaki Maunga', 'Taranaki Maunga from New Plymouth'],
+];
+/** GeoNet gives every camera a page and a picture with one name. A camera that is taken away leaves the page with the list of them. */
+async function geonet() {
+  const page = await get('https://www.geonet.org.nz/volcano/cameras', { as: 'text' });
+  return NZ_VOLCANOES.filter(([id]) => new RegExp(`/volcano/cameras/${id}\\W`).test(page)).map(([id, la, lo, volcano, name]) => [
     name,
     la,
     lo,
+    `https://images.geonet.org.nz/volcano/cameras/latest/${id}.jpg`,
+    VIEWS.indexOf(GEONET),
     '',
-    VIEWS.indexOf(by),
-    id,
-    'https://www.youtube.com/channel/' + id,
-    area,
+    'https://www.geonet.org.nz/volcano/cameras/' + id,
+    volcano,
+    'New Zealand',
+    PACIFIC,
   ]);
+}
+/**
+ * Rows of [name, latitude, longitude, picture, owner, YouTube video or channel, page, park, volcano or place, area, date of the picture
+ * if it is older than a day]. The area is the position of a state or country in `in`; `land` holds the group of each.
+ */
+export async function viewCameras({ prev, extra }) {
+  const parts = await inParts(
+      [
+        [VIEWS[0], parks],
+        [VIEWS[1], volcanoes],
+        [VIEWS[2], buoys],
+        [GEONET, geonet],
+      ],
+      {
+        prev,
+        extra,
+        older: name =>
+          prev.data.rows
+            .filter(x => VIEWS[x[4]] === name)
+            .map(x => [...x.slice(0, 8), prev.data.in[x[8]] || '', prev.data.land[x[8]] || '']),
+      },
+    ),
+    rows = parts.flat().filter(x => x[0] && placed(x[1], x[2]) && (https(x[3]) || x[5] || https(x[6]))),
+    { dark, day } = await pictures(rows),
+    areas = table([]),
+    land = [],
+    of = (area, group) => {
+      const i = areas.id(area);
+      land[i] = group;
+      return i;
+    };
   return {
     by: VIEWS,
-    rows: [...parts.flat().filter(x => x[0] && placed(x[1], x[2]) && (https(x[3]) || x[5] || https(x[6]))), ...channels],
+    in: areas.out,
+    land,
+    rows: [
+      ...rows
+        // a camera whose picture shows nothing and that has no video is off
+        .filter(x => !dark.has(x[3]) || x[5])
+        .map(x => [
+          ...x.slice(0, 3),
+          dark.has(x[3]) ? '' : x[3],
+          ...x.slice(4, 8),
+          of(x[8], x[9]),
+          ...(day.has(x[3]) && !dark.has(x[3]) ? [day.get(x[3])] : []),
+        ]),
+      ...CHANNELS.map(([name, la, lo, by, id, where, area, group]) => [
+        name,
+        la,
+        lo,
+        '',
+        VIEWS.indexOf(by),
+        id,
+        'https://www.youtube.com/channel/' + id,
+        where,
+        of(area, group),
+      ]),
+    ],
   };
 }

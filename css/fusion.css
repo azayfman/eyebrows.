@@ -88,7 +88,7 @@ div.item {
   cursor: default;
 }
 .askbox {
-  padding: 10px 16px 14px;
+  padding: 4px 16px 14px;
   border-top: 1px solid var(--line);
   border-image: var(--fade);
 }
@@ -98,8 +98,51 @@ div.item {
 .askbox .fine {
   margin: 6px 0 0;
 }
+.askc {
+  margin-top: 8px;
+}
+.ready {
+  border: 0;
+}
+.ready .row {
+  gap: 5px;
+}
 .chat .list {
   margin-top: 6px;
+}
+.chat .answer {
+  white-space: pre-line;
+}
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.msg > .row {
+  margin-top: 8px;
+}
+.viaclaude:not(:empty) {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+/* one subject at a time, so the others are not struck out as they would be for layers of the map */
+.subj {
+  padding: 0 0 8px;
+}
+.subj .chip {
+  padding-inline: 12px;
+  border-style: solid;
+}
+.subj .chip[aria-pressed='false'] {
+  opacity: 1;
+  text-decoration: none;
+  color: var(--dim);
+}
+.subj .chip[aria-pressed='true'] {
+  color: #fff;
+  border-color: var(--hot);
+  background-color: var(--lit);
 }
 @media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   .judge > li {
@@ -108,6 +151,62 @@ div.item {
   }
   .judge .how {
     width: 100%;
+  }
+  /* the six tiles as one line of small ones */
+  .mini {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+  }
+  .mini button {
+    min-height: 46px;
+    padding: 4px 2px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--float);
+    color: inherit;
+    cursor: pointer;
+  }
+  .mini b {
+    display: block;
+    font: 600 17px/1.15 var(--head);
+  }
+  .mini span {
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .fus .judgehead {
+    margin-top: 10px;
+  }
+  .subj {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+  .subj .chip {
+    flex: none;
+    min-height: 40px;
+  }
+  /* questions and answers grow with the page. The newest answer stands right under the question box */
+  .turn,
+  .subj {
+    scroll-margin-top: 104px;
+  }
+  .stamp {
+    white-space: nowrap;
+  }
+  .asktab .askbox {
+    padding: 0 0 6px;
+    border: 0;
+  }
+  .asktab .chat {
+    flex-direction: column-reverse;
+    margin-top: 10px;
+  }
+  .asktab .btn {
+    min-height: 40px;
   }
 }
 

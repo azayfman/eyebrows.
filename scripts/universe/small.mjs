@@ -1,5 +1,5 @@
 // Builds data/universe/small/ and the small parts of data/universe/core/: asteroids, comets and the shapes of small bodies.
-//   node scripts/universe/small.mjs rocks|comets|visits|probes|shapes|outlines [--cache=folder]
+//   node scripts/universe/small.mjs rocks|comets|visits|shapes|outlines [--cache=folder]
 // What is downloaded stays in the cache folder, so a second run asks nobody. See docs/universe/small.md.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -374,66 +374,6 @@ async function visits() {
   await save('small/comets.json.gz', JSON.stringify({ ...data, visits: all }));
 }
 
-/* ---------- spacecraft that the solar system tab does not have ---------- */
-// number at JPL, name, launch, who, what it did, where it stayed or that it drifts on, from when one point a month is enough, and the
-// day after which it circled its last goal
-const PROBES = [
-  ['-23', 'Pioneer 10', '1972-03-02', 'NASA', 'The first craft to cross the asteroid belt and to fly past Jupiter, in 1973. Its last signal came in January 2003.', 'free', '1974-06-01'],
-  ['-24', 'Pioneer 11', '1973-04-05', 'NASA', 'The first craft to fly past Saturn, in 1979. It has been silent since 1995.', 'free', '1980-01-01'],
-  ['-55', 'Ulysses', '1990-10-06', 'ESA / NASA', 'Looked at the poles of the Sun, on an orbit that Jupiter had tilted upright. Switched off in 2009.', 'free'],
-  ['-227', 'Kepler', '2009-03-07', 'NASA', 'Found more than 2,700 planets of other stars by watching one piece of the sky. It ran out of fuel in 2018 and follows the Earth around the Sun.', 'free'],
-  ['-79', 'Spitzer', '2003-08-25', 'NASA', 'A telescope for the light of warm things: dust, faint cool stars and planets. Switched off in 2020, it falls further and further behind the Earth.', 'free'],
-  ['-203', 'Dawn', '2007-09-27', 'NASA', 'Circled the two largest bodies of the asteroid belt: Vesta in 2011 and Ceres from 2015. It is still there, without fuel.', '1', '', '2015-03-06'],
-  ['-226', 'Rosetta', '2004-03-02', 'ESA', 'Followed the comet 67P/Churyumov-Gerasimenko for two years, set down the lander Philae and ended on its surface in 2016.', '67P'],
-  ['-82', 'Cassini', '1997-10-15', 'NASA / ESA / ASI', 'Circled Saturn for 13 years, set down Huygens on Titan and ended in the clouds of Saturn in September 2017.', 'end'],
-  ['-37', 'Hayabusa2', '2014-12-03', 'JAXA', 'Brought back a sample of the asteroid Ryugu in 2020 and flies on to a smaller one.', 'free'],
-  ['-21', 'SOHO', '1995-12-02', 'ESA / NASA', 'Has watched the Sun since 1996, from a place 1.5 million km in front of the Earth. Thousands of comets were found in its pictures.', ''],
-  ['-139479', 'Gaia', '2013-12-19', 'ESA', 'Measured where nearly two billion stars are and how they move. Most stars in this picture stand where Gaia found them. Switched off in 2025.', 'free'],
-  ['-680', 'Euclid', '2023-07-01', 'ESA', 'Maps more than a billion galaxies to find out how dark matter and dark energy shape the universe.', ''],
-]; // prettier-ignore
-async function probes() {
-  const { horizons, thin, pack, settle } = await import('../orbits.mjs'),
-    day = 864e5,
-    out = [],
-    ask = async url =>
-      JSON.parse(
-        await fetched(
-          `raw/hor/${url
-            .replace(/^[^?]*\?/, '')
-            .replace(/[^\w.-]+/g, '_')
-            .slice(-190)}.json`,
-          url,
-        ),
-      );
-  for (const [id, n, launch, who, note, then, slow, last] of PROBES) {
-    try {
-      const from = Date.parse(launch) + 2 * day,
-        turn = slow && Date.parse(slow),
-        end = Date.UTC(2050, 0, 1),
-        all = await horizons(
-          ask,
-          id,
-          turn
-            ? [
-                [from, turn, '1d'],
-                [turn, end, '30d'],
-              ]
-            : [[from, end, '1d']],
-        ),
-        { rows, then: at } = settle(all.filter(q => !last || q[0] < Date.parse(last) / day - 10957.5)),
-        c = { id, n, launch, who, note, p: pack(thin(rows, last ? 3e-4 : 2e-5)) };
-      if (then === 'free') c.free = true;
-      else if (then === 'end') c.gone = true;
-      else if (then) c.then = then;
-      out.push(c);
-      console.log(`  ${n}: ${rows.length} days, kept ${c.p.length}${at ? ', stays at ' + at : ''}`);
-    } catch (e) {
-      console.log('  ', n, e.message);
-    }
-  }
-  await save('small/probes.json.gz', JSON.stringify(out));
-}
-
 /* ---------- shapes ---------- */
 const NAIF = 'https://naif.jpl.nasa.gov/pub/naif/',
   ESA = 'https://spiftp.esac.esa.int/data/SPICE/';
@@ -604,7 +544,7 @@ async function outlines() {
   console.log(`  ${out.length} outlines`);
 }
 
-const JOBS = { rocks, comets, visits, probes, shapes, outlines };
+const JOBS = { rocks, comets, visits, shapes, outlines };
 if (process.argv[1] === fileURLToPath(import.meta.url))
   for (const j of args.filter(a => !a.startsWith('--'))) {
     if (!JOBS[j]) throw new Error('No such part: ' + j);

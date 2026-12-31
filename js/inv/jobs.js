@@ -145,6 +145,8 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
 /* Lookups of one sort do not start closer together than this many ms, and at most two of them run at once. */
 const GAP = {
     certs: 1200,
+    certhistory: 4000,
+    loads: 1200,
     breach: 1600,
     leaks: 1600,
     rank: 1100,

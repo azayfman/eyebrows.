@@ -20,6 +20,7 @@ for (const u of [
   'https://user@api.adsb.lol/v2/mil',
   'https://169.254.169.254/',
   'https://constructor/',
+  'https://crt.sh/', // lets web pages read it by now
   'not a url',
 ])
   check('refuses ' + u, (await rq(u)).status >= 400);

@@ -21,6 +21,8 @@ import {
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { findPlaces } from '../core/geo.js';
+import { goHere, here, onHere } from '../core/here.js';
+import { story } from './craft.js';
 import * as E from './ephem.js';
 import { events, riseSet, sunCovered } from './events.js';
 import * as O from './objects.js';
@@ -95,6 +97,10 @@ function readDate(v, tell = toast) {
   return t;
 }
 
+const GREENWICH = { name: 'Greenwich', lat: 51.48, lon: 0 };
+/** The place that somebody looks at in another part of the app, if it has a name. */
+const elsewhere = () => (here()?.name ? { name: here().name, lat: here().lat, lon: here().lon } : null);
+
 export async function astro() {
   const S = {
     mode: pref('astro.mode', 'solar'),
@@ -123,7 +129,8 @@ export async function astro() {
     az: 180,
     alt: 28,
     fov: 95,
-    place: pref('home', { name: 'Greenwich', lat: 51.48, lon: 0 }),
+    // one's own place, or what one looks at on the map, until a place has been chosen here
+    place: pref('home', null) || elsewhere() || GREENWICH,
     sky: { lines: true, names: true, deep: true, grid: false, ...pref('astro.sky', {}) },
   };
   if (!LISTS[S.mode]) S.mode = 'solar';
@@ -286,17 +293,7 @@ export async function astro() {
 
   /* ---- top buttons ---- */
   const modeB = Object.entries(TITLE).map(([id, n]) => [id, btn(n, () => mode(id), 'sm')]),
-    solarOnly = [
-      btn('Overview', pic.overview, 'sm'),
-      btn(
-        'From above',
-        () => {
-          S.pitch = Math.PI / 2;
-          pic.redraw();
-        },
-        'sm',
-      ),
-    ],
+    solarOnly = [btn('Overview', pic.overview, 'sm'), btn('From above', pic.above, 'sm')],
     zoomB = [
       btn('+', () => pic.zoom(1.4), 'sm', { 'aria-label': 'Closer' }),
       btn('−', () => pic.zoom(1 / 1.4), 'sm', { 'aria-label': 'Further' }),
@@ -433,7 +430,7 @@ export async function astro() {
       return [E.SUN, ...P.slice(0, 3), E.LUNA, ...P.slice(3)]
         .map(p => [p.id, p.n, p.dwarf ? 'Dwarf planet' : p.note])
         .concat(words ? E.MOONS.map(m => [m[0], m[0], 'Moon of ' + E.byId(m[1]).n]) : []);
-    if (S.tab === 'craft') return D.craft.map(c => [c.id, c.n, `${c.who}. ${c.note}`]);
+    if (S.tab === 'craft') return D.craft.map(c => [c.id, c.n, `${c.who}. ${c.note}`, [c.launch, ...(c.also || [])].join(' ')]);
     if (S.tab === 'asteroids')
       return D.rocks.orbits.map(o => [
         o[0],
@@ -592,13 +589,28 @@ export async function astro() {
   }
 
   /* ---- left: the place ---- */
+  const offerB = h('span');
   function setPlace(p) {
     S.place = { name: p.name, lat: p.lat, lon: p.lon };
     put('home', S.place);
+    goHere(S.place, 'astro'); // onHere below shows it
+  }
+  function newPlace() {
     refresh();
     showEvents(true);
     pic.redraw();
+    const i = left.querySelector('#astroplace');
+    if (i && i !== document.activeElement) i.value = S.place.name;
   }
+  /** A button for the place one looks at in another part of the app, when that is another one: "Use Chicago". */
+  function useThat() {
+    const x = elsewhere();
+    return x && Math.hypot(x.lat - S.place.lat, x.lon - S.place.lon) > 0.05 && btn(`Use ${x.name}`, () => setPlace(x), 'sm');
+  }
+  onHere(() => {
+    if (!pref('home', null)) S.place = elsewhere() || S.place;
+    newPlace();
+  });
   function placePanel() {
     const p = h('input', { value: S.place.name, 'aria-label': 'Town or address', id: 'astroplace' }),
       out = h('div', { role: 'status' }),
@@ -665,6 +677,7 @@ export async function astro() {
         h(
           'div',
           { class: 'row' },
+          offerB,
           btn(
             'Use my location',
             () => {
@@ -749,7 +762,7 @@ export async function astro() {
     aboutB = h('p', { class: 'note', hidden: true });
     const { type, x } = o,
       note =
-        x.note ||
+        (type === 'craft' ? story(x) : x.note) ||
         (type === 'extra'
           ? x[5]
           : type === 'sat'
@@ -831,7 +844,8 @@ export async function astro() {
     const { type, x } = o,
       f = [],
       v = O.where(id, d),
-      why = O.about(id, d);
+      about = O.about(id, d),
+      why = about !== o?.x.over && about; // what became of it stands above already
     aboutB.hidden = !why;
     aboutB.textContent = why && why + '.';
     if (type === 'moon') {
@@ -1014,14 +1028,17 @@ export async function astro() {
       return;
     }
     // while time runs, a list that is being used must not move under the finger
-    const key = [l[0]?.t, l[0]?.title, many, kind.value, S.place.name].join();
+    const key = [l[0]?.t, l[0]?.title, many, kind.value, S.place.name, elsewhere()?.name].join();
     if (key === eventKey || (eventKey && !force && eventB.matches(':hover, :focus-within') && S.play && !S.live)) return;
     eventKey = key;
     set(
       whereB,
       `Rise, set and eclipses are for ${S.place.name}. Times are on this device's clock, ${zoneName(S.t)}. `,
       btn('Change place', toPlace, 'sm'),
+      ' ',
+      useThat(),
     );
+    set(offerB, useThat());
     set(
       eventB,
       l.slice(0, many).map(e =>

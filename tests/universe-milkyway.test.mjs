@@ -29,7 +29,7 @@ for (const n of [
   check(`${n} is one of the great nebulae`, names.has(n));
 check('thousands of nebulae of every kind', neb.list.length > 4000 && neb.kinds.every((_, k) => neb.list.some(r => r[3] === k)));
 const odd = neb.list.find(
-  r => !(r[4] >= 0 && r[4] < 360 && Math.abs(r[5]) <= 90 && r[6] > 50 && r[6] < 7e4 && r[8] > 0 && r[8] < 400),
+  r => !(r[4] >= 0 && r[4] < 360 && Math.abs(r[5]) <= 90 && r[6] > 50 && r[6] < 1e6 && r[8] > 0 && r[8] < 400),
 );
 check('each has a place, a distance and a size', !odd, odd);
 const ids = [...LIST.map(o => o.id), ...neb.list.map(r => r[0]), ...pul.map(r => r[0])];
@@ -40,6 +40,94 @@ check('the Crab Pulsar turns thirty times a second', Math.abs(1 / crab[6] - 30) 
 check('every look has room in the sheet of small pictures', LOOKS.length <= TILES[0] * TILES[1]);
 check('and every generated one a strength', json('milkyway-looks.json').length === LOOKS.length - GREATS.length);
 check('a nebula gets the same look every time', String(lookOf('Sh2-101', 'hii')) === String(lookOf('Sh2-101', 'hii')));
+
+{
+  // parsecs, published: a nebula must not stand at a guess when its distance is known
+  const far = id => (LIST.find(o => o.id === id) || {}).d || neb.list.find(r => r[0] === id)?.[6],
+    wrong = Object.entries({
+      NGC1333: 294,
+      IC348: 320,
+      'Sh2-279': 400,
+      NGC1980: 400,
+      NGC1981: 400,
+      NGC2071: 400,
+      NGC2261: 720,
+      NGC1555: 145,
+      NGC3603: 7000,
+      NGC2736: 287,
+      IC2220: 435,
+      'Sh2-101': 2200,
+      M1: 2000,
+    }).filter(([id, d]) => !(Math.abs(Math.log(far(id) / d)) < 0.1));
+  check(
+    'well-known nebulae stand where they were measured',
+    !wrong.length,
+    wrong.map(([id, d]) => [id, d, far(id)]),
+  );
+  check(
+    'few glowing clouds and reflection nebulae stand at a guess',
+    neb.list.filter(r => r[3] < 2 && r[7] === 1).length < 0.1 * neb.list.filter(r => r[3] < 2).length,
+  );
+}
+{
+  const great = new Map(LIST.map(o => [o.id, [o.name, ...o.also, ...(neb.names[o.id] || [])]])),
+    of = id => great.get(id) || neb.list.filter(r => r[0] === id).flatMap(r => [r[1], ...r[2]]),
+    twice = Object.entries({
+      'Sh2-244': 'M1',
+      'Sh2-49': 'M16',
+      'Sh2-25': 'M8',
+      'Sh2-8': 'NGC6334',
+      'Sh2-11': 'NGC6357',
+      'Sh2-298': 'NGC2359',
+      'Sh2-273': 'NGC2264',
+      'Sh2-277': 'NGC2024',
+      'Sh2-274': 'PNG205.1+14.2',
+      'Sh2-290': 'PNG219.1+31.2',
+      'Sh2-216': 'PNG158.6+00.7',
+      'NGC 2238': 'NGC2237',
+      'G263.9-03.3': 'vela-snr',
+    }).filter(
+      ([n, id]) => !of(id).includes(n) || neb.list.some(r => r[0] !== id && (r[0] === n || r[1] === n || r[2].includes(n))),
+    );
+  check('what has two numbers is there only once and answers to both', !twice.length, twice);
+  check('no name is cut off', !neb.list.some(r => [r[1], ...r[2]].some(n => /\([^)]*$/.test(n))));
+  const call = Object.entries({
+    'Medusa Nebula': 'PNG205.1+14.2',
+    'Hand of God': 'SNRG320.4-01.2',
+    'Snake Nebula': 'B72',
+    'Pipe Nebula': 'B59',
+    'Skull Nebula': 'NGC246',
+    'Wizard Nebula': 'Sh2-142',
+    'Seagull Nebula': 'Sh2-296',
+    "Hubble's Variable Nebula": 'NGC2261',
+    'Spirograph Nebula': 'IC418',
+    'Stingray Nebula': 'PNG331.3-12.1',
+    'Soap Bubble Nebula': 'PNG075.5+01.7',
+    'Necklace Nebula': 'PNG054.2-03.4',
+    'Egg Nebula': 'egg',
+    'Calabash Nebula': 'calabash',
+    'Twin Jet Nebula': 'M2-9',
+    'Gum Nebula': 'gum',
+    'Squid Nebula': 'Ou4',
+    'NGC 604': 'NGC604',
+  }).filter(([n, id]) => !of(id).includes(n));
+  check('famous nebulae have the names that everybody uses', !call.length, call);
+}
+{
+  // [pulsar, remnant]: the core of a star is as far away as the gas that the star threw out
+  const at = id => (LIST.find(o => o.id === id) || {}).d || neb.list.find(r => r[0] === id)[6],
+    apart = [
+      ['PSR J0205+6449', 'SNRG130.7+03.1'],
+      ['PSR J1856+0113', 'SNRG034.7-00.4'],
+      ['PSR J1513-5908', 'SNRG320.4-01.2'],
+      ['PSR J0835-4510', 'vela-snr'],
+    ].filter(([a, b]) => Math.abs(pul.find(p => p[0] === a)[4] - at(b)) > 8);
+  check('pulsars stand in what is left of their star', !apart.length, apart);
+  check(
+    'the magnetar at the middle of the galaxy stands beside its black hole',
+    pul.find(p => p[0] === 'PSR J1745-2900')[4] === 8178,
+  );
+}
 
 /* ---- in the browser ---- */
 const site = await serve(),
@@ -105,6 +193,49 @@ check(
   'the search finds one from a catalogue',
   await uni(async U => (await U.items.search('Sharpless 101')).some(x => x.id === 'Sh2-101')),
 );
+{
+  const got = await uni(
+      async (U, l) => {
+        const out = {};
+        for (const q of l) out[q] = (await U.items.search(q, 5)).map(x => x.id);
+        return out;
+      },
+      [
+        'Hand of God',
+        'Medusa Nebula',
+        'Sharpless 244',
+        'LGM-1',
+        'Hulse-Taylor',
+        'Hercules X-1',
+        'Vela X-1',
+        'SGR 1935+2154',
+        'Swift J1818',
+      ],
+    ),
+    want = {
+      'Hand of God': 'SNRG320.4-01.2',
+      'Medusa Nebula': 'PNG205.1+14.2',
+      'Sharpless 244': 'M1',
+      'LGM-1': 'PSR J1921+2153',
+      'Hulse-Taylor': 'PSR J1915+1606',
+      'Hercules X-1': 'Hercules X-1',
+      'Vela X-1': 'Vela X-1',
+      'SGR 1935+2154': 'PSR J1935+2154',
+      'Swift J1818': 'PSR J1818-1607',
+    };
+  check(
+    'things are found by the name that everybody uses',
+    Object.entries(want).every(([q, id]) => got[q][0] === id),
+    got,
+  );
+  const facts = await uni((U, id) => U.items.find(id).facts, neb.list.find(r => r[7] === 1)[0]);
+  check(
+    'a guessed distance is called a guess, and so is the size that follows from it',
+    /rough guess/.test(facts.find(f => f[0] === 'Distance')[1]) &&
+      /if the distance is right/.test(facts.find(f => f[0] === 'Size')[1]),
+    facts,
+  );
+}
 check('and lists count them', (await uni(U => U.items.count('nebula'))) > 4000);
 
 await uni(U => U.jump('M42'));

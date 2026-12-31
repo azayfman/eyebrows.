@@ -377,11 +377,100 @@ export const words = s =>
   fold(s)
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
-const joined = s => words(String(s).replace(/\b(\p{L})\.(?=\p{L}\b)/gu, '$1')); // "S.A." is one word
+/* Legal forms written out in full, as registers often have them, and the short form that everybody uses. */
+const IN_FULL = [
+    ['public limited company', 'plc'],
+    ['limited liability company', 'llc'],
+    ['limited liability partnership', 'llp'],
+    ['limited partnership', 'lp'],
+    ['aktiengesellschaft', 'ag'],
+    ['gesellschaft mit beschrankter haftung', 'gmbh'],
+    ['kommanditgesellschaft', 'kg'],
+    ['societe anonyme', 'sa'],
+    ['societe par actions simplifiee', 'sas'],
+    ['societe a responsabilite limitee', 'sarl'],
+    ['sociedad por acciones simplificada', 'sas'],
+    ['sociedad anonima cerrada', 'sac'],
+    ['sociedad anonima', 'sa'],
+    ['sociedade anonima', 'sa'],
+    ['sociedad de responsabilidad limitada', 'srl'],
+    ['sociedad limitada', 'sl'],
+    ['societa per azioni', 'spa'],
+    ['societa a responsabilita limitata', 'srl'],
+    ['naamloze vennootschap', 'nv'],
+    ['besloten vennootschap', 'bv'],
+    ['aktiebolaget', 'ab'],
+    ['aktiebolag', 'ab'],
+    ['allmennaksjeselskap', 'asa'],
+    ['aksjeselskap', 'as'],
+    ['aktieselskab', 'as'],
+    ['anpartsselskab', 'aps'],
+    ['julkinen osakeyhtio', 'oyj'],
+    ['osakeyhtio', 'oy'],
+    ['spolecnost s rucenim omezenym', 'sro'],
+    ['spolocnost s rucenim obmedzenym', 'sro'],
+    ['spol s r o', 'sro'],
+    ['spol s ro', 'sro'],
+    ['s r o', 'sro'],
+    ['akciova spolecnost', 'as'],
+    ['akciova spolocnost', 'as'],
+    // ł keeps its stroke when accents are taken off
+    ['sp[oó][lł]ka akcyjna', 'sa'],
+    ['sp[oó][lł]ka z ograniczon[aą] odpowiedzialno[sś]ci[aą]', 'spzoo'],
+    ['sp z o ?o', 'spzoo'],
+    ['korlatolt felelossegu tarsasag', 'kft'],
+    ['nyilvanosan mukodo reszvenytarsasag', 'nyrt'],
+    ['zartkoruen mukodo reszvenytarsasag', 'zrt'],
+    ['anonim sirketi', 'as'],
+    ['kabushiki kaisha', 'kk'],
+    ['private limited', 'pvt ltd'],
+    ['national association', 'na'],
+    ['pte limited', 'pte ltd'],
+    ['sendirian berhad', 'sdn bhd'],
+    ['berhad', 'bhd'],
+  ].map(([long, short]) => [new RegExp(`(?<![\\p{L}\\p{N}])${long}(?![\\p{L}\\p{N}])`, 'gu'), short]),
+  ANY_FULL = new RegExp(IN_FULL.map(([r]) => r.source).join('|'), 'u');
+/** The words of a company name, with "S.A.", "S. A." and "Sociedad Anónima" all as one word: sa. */
+const joined = s => {
+  const w = words(String(s).replace(/\b(\p{L})\.(?=\p{L}\b)/gu, '$1')).replace(
+    /(?<=\S)(?: \p{L}){2,4}$/u,
+    x => ' ' + x.replace(/ /g, ''),
+  );
+  return ANY_FULL.test(w) ? IN_FULL.reduce((x, [long, short]) => x.replace(long, short), w) : w;
+};
 const LEGAL =
   /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|co|gmbh|ag|plc|sa|bv|nv|ab|as|asa|oy|oyj|se|kg|spa|srl|sarl|pty|proprietary|lp|the)\b/g;
+/* How registers write the forms that people shorten. */
+const SPELLED = {
+  ag: ['Aktiengesellschaft'],
+  sa: ['Société Anonyme', 'Sociedad Anónima'],
+  plc: ['Public Limited Company'],
+  spa: ['Società per Azioni'],
+  nv: ['Naamloze Vennootschap'],
+  bv: ['Besloten Vennootschap'],
+  ab: ['Aktiebolag'],
+  oyj: ['Julkinen Osakeyhtiö'],
+  sro: ['spol. s r.o.', 's.r.o.'],
+  na: ['National Association'],
+  kk: ['Kabushiki Kaisha'],
+  gmbh: ['Gesellschaft mit beschränkter Haftung'],
+};
+/** The ways a register may write the legal form at the end of a company name: "Siemens AG" -> ["Aktiengesellschaft"]. */
+export const inFull = s => SPELLED[/\S+$/.exec(joined(s))?.[0]] || [];
+// these mean something else in the middle of a name, so they only count at the end, or in front in some countries
+const LAST =
+    /(?: (?:sro|aps|ehf|hf|sas|sac|sl|slu|sca|snc|scs|srl|ltda|na|kk|pte|pvt|private|bhd|sdn|tbk|kft|zrt|nyrt|rt|doo|dd|eood|ood|uab|sia|ou|spzoo|wll|qsc|pjsc|jsc|psc|cv|sab|sapi|mbh|ohg|ug|ev|eg|kgaa))+$/,
+  FIRST = /^(?:pt|uab|sia|ooo|oao|pao|zao|ao|ab|as) (?=\S)/;
 /** A company name without its legal form. */
-export const bare = s => joined(s).replace(LEGAL, '').replace(/\s+/g, ' ').trim() || words(s);
+export const bare = s => {
+  let w = joined(s)
+    .replace(/株式会社|有限会社|合同会社|股份有限公司|有限公司|주식회사/gu, ' ')
+    .replace(LEGAL, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (const cut of [LAST, FIRST]) w = w.replace(cut, '').trim() || w;
+  return w || words(s);
+};
 /** Two labels of one kind mean the same thing when this text is equal. */
 export function keyOf(kind, label) {
   const s = clean(kind, label);

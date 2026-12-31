@@ -1,5 +1,6 @@
 // Looks into files on this device: what kind they are, what they say about themselves, and whether two pictures are the same.
 import { h } from '../core/dom.js';
+import { inverse, lay, reads } from './match.js';
 
 /* ---- what kind of file it is, from its first bytes: phones and mail programs often leave the type out ---- */
 export async function kindOf(f) {
@@ -16,8 +17,12 @@ export async function kindOf(f) {
     const brands = s.slice(8, 48);
     if (/avif|avis/.test(brands)) return 'AVIF';
     if (/hei[cxms]|hev[cxms]|mif1|msf1/.test(brands)) return 'HEIC';
-    return 'Video';
+    return /^M4[AB] /.test(brands) ? 'Audio' : 'Video';
   }
+  // older QuickTime files begin without a name, WebM and MKV with these four bytes
+  if (/^(moov|mdat|wide|free|skip|pnot)$/.test(s.slice(4, 8)) || s.startsWith('\x1aE\xdf\xa3')) return 'Video';
+  if (s.startsWith('RIFF') && /^(AVI |WAVE)$/.test(s.slice(8, 12))) return s.startsWith('AVI', 8) ? 'Video' : 'Audio';
+  if (/^(ID3|OggS|fLaC)/.test(s)) return 'Audio';
   if (/^image\/svg/.test(f.type)) return 'SVG';
   if (/^image\//.test(f.type)) return f.type.slice(6).toUpperCase();
   if (/^video\//.test(f.type)) return 'Video';
@@ -223,6 +228,15 @@ export async function pdfInfo(f) {
 }
 
 /* ---- pictures ---- */
+/** A picture file, opened for drawing. iPhone photos go through a decoder of our own where the browser has none. */
+export async function openPicture(f, kind) {
+  try {
+    return await createImageBitmap(f);
+  } catch (e) {
+    if ((kind ?? (await kindOf(f))) !== 'HEIC') throw e;
+    return (await import('./heic.js')).decodeHeic(f);
+  }
+}
 export const canvas = (w, k) => {
   const c = h('canvas');
   c.width = Math.max(1, Math.round(w));
@@ -250,7 +264,7 @@ export function shrink(src, w, k) {
 /**
  * A picture as 192 by 192 brightness steps (fine enough to tell two pages of text apart), each compared with its surroundings,
  * plus its rough colours. detail: how much there is to compare. Plain areas, blank pages and simple shapes have next to none,
- * and would otherwise look like each other.
+ * and would otherwise look like each other. look: a larger copy in grey, on which cut and changed pictures are recognised.
  */
 export function gist(img, N = 192) {
   const c = shrink(img, N, N),
@@ -276,25 +290,100 @@ export function gist(img, N = 192) {
       power += d * d;
       if (Math.abs(d) > 3) marked++;
     }
-  const s = shrink(img, 4, 4),
-    q = pen(s).getImageData(0, 0, 4, 4).data;
-  return { fine, detail: Math.sqrt(power / fine.length), marked: marked / fine.length, colour: Array.from(q) };
+  const f = Math.min(1, LOOK / Math.max(img.width, img.height)),
+    l = shrink(img, img.width * f, img.height * f),
+    d = pen(l).getImageData(0, 0, l.width, l.height).data,
+    look = { w: l.width, k: l.height, g: new Uint8Array(l.width * l.height) },
+    // see-through parts count as white here too
+    u = i => (d[i] * d[i | 3]) / 255 + 255 - d[i | 3];
+  for (let i = 0; i < look.g.length; i++) look.g[i] = Math.round(u(i * 4) * 0.299 + u(i * 4 + 1) * 0.587 + u(i * 4 + 2) * 0.114);
+  const q = pen(shrink(img, TINT, TINT)).getImageData(0, 0, TINT, TINT).data;
+  return { fine, detail: Math.sqrt(power / fine.length), marked: marked / fine.length, colour: q, look };
 }
-/** Compares two gists: { like: 0 to 1, verdict }. */
-export function alike(a, b) {
-  let ab = 0,
-    aa = 0,
-    bb = 0;
-  for (let i = 0; i < a.fine.length; i++) {
-    ab += a.fine[i] * b.fine[i];
-    aa += a.fine[i] ** 2;
-    bb += b.fine[i] ** 2;
+const LOOK = 800,
+  TINT = 24;
+/** How far the colours are apart, from 0 to 255, where the two pictures lie on each other. */
+function tint(a, b, t) {
+  const back = inverse(t);
+  let s = 0,
+    n = 0;
+  for (let y = 0; y < TINT; y++)
+    for (let x = 0; x < TINT; x++) {
+      const [X, Y] = [((x + 0.5) / TINT) * a.look.w, ((y + 0.5) / TINT) * a.look.k],
+        u = Math.floor(((back[0] * X + back[1] * Y + back[2]) / b.look.w) * TINT),
+        v = Math.floor(((back[3] * X + back[4] * Y + back[5]) / b.look.k) * TINT);
+      if (u < 0 || v < 0 || u >= TINT || v >= TINT) continue;
+      for (let c = 0; c < 3; c++) s += Math.abs(a.colour[(y * TINT + x) * 4 + c] - b.colour[(v * TINT + u) * 4 + c]);
+      n += 3;
+    }
+  return n ? s / n : 0;
+}
+/** Whether there is anything in a picture to compare. */
+const plain = x => x.detail < 1.5 || x.marked < 0.02;
+/**
+ * Compares two gists: { like: 0 to 1, verdict, how, parts, t, aShown, bShown }.
+ * verdict: same, changed (the same, but parts differ), partly (much of it differs), similar, different, or plain (nothing to compare).
+ * how: what else was done to b, as words. parts: where they differ, in shares of a. t: how b lies on a. aShown: how much of a is on b.
+ * o: what lay() gave, when it was worked out elsewhere.
+ */
+export function alike(a, b, o) {
+  if (plain(a) || plain(b)) {
+    const all = [a.look.w / b.look.w, 0, 0, 0, a.look.k / b.look.k, 0];
+    return { like: null, verdict: tint(a, b, all) > 40 ? 'different' : 'plain', how: [], parts: [] };
   }
-  const like = Math.max(0, ab / Math.sqrt(aa * bb || 1)),
-    tint = a.colour.reduce((s, v, i) => s + (i % 4 === 3 ? 0 : Math.abs(v - b.colour[i])), 0) / 48,
-    plain = x => x.detail < 1.5 || x.marked < 0.02;
-  if (plain(a) || plain(b)) return { like: null, verdict: tint > 40 ? 'different' : 'plain' };
-  return { like, verdict: like > 0.9 ? (tint > 40 ? 'recoloured' : 'same') : like > 0.75 ? 'similar' : 'different' };
+  o = o === undefined ? lay(a.look, b.look) : o;
+  if (!o) {
+    let ab = 0,
+      aa = 0,
+      bb = 0;
+    for (let i = 0; i < a.fine.length; i++) {
+      ab += a.fine[i] * b.fine[i];
+      aa += a.fine[i] ** 2;
+      bb += b.fine[i] ** 2;
+    }
+    const like = Math.max(0, ab / Math.sqrt(aa * bb || 1));
+    return { like, verdict: like > 0.75 ? 'similar' : 'different', how: [], parts: [] };
+  }
+  const r = reads(o.t),
+    turn = Math.round(r.turn),
+    how = [];
+  if (o.aShown < 0.985) how.push('cut');
+  if (o.bShown < 0.985) how.push(o.aShown < 0.985 ? 'moved' : 'framed');
+  if (r.mirror) how.push(Math.abs(turn) > 178 ? 'mirrored top to bottom' : 'mirrored');
+  if (Math.abs(turn) > 1 && !(r.mirror && Math.abs(turn) > 178))
+    how.push(Math.abs(turn) > 178 ? 'upside down' : `turned by ${Math.abs(turn)}°`);
+  if (Math.abs(r.stretch - 1) > 0.03) how.push('stretched');
+  if (tint(a, b, o.t) > 30 || o.gain < 0.6 || o.gain > 1.6) how.push('other colours');
+  return {
+    like: 1 - o.much,
+    verdict: o.same < 0.7 || o.much > 0.3 ? 'partly' : o.parts.length ? 'changed' : 'same',
+    how,
+    parts: o.parts,
+    t: o.t,
+    aShown: o.aShown,
+    bShown: o.bShown,
+  };
+}
+/** The same for one gist against many, worked out beside the page so that it stays usable. seen(n): n are done. */
+export async function alikeAll(a, list, seen) {
+  let out = null;
+  try {
+    out = await new Promise((ok, no) => {
+      const w = new Worker(new URL('./matchworker.js', import.meta.url), { type: 'module' }),
+        got = [],
+        end = f => (w.terminate(), f());
+      w.onmessage = ({ data }) => {
+        got.push(data);
+        seen?.(got.length);
+        if (got.length === list.length) end(() => ok(got));
+      };
+      w.onerror = e => end(() => no(e));
+      w.postMessage({ a: a.look, list: list.map(b => b.look) });
+    });
+  } catch {
+    /* no worker here: worked out in the page */
+  }
+  return list.map((b, i) => alike(a, b, out ? out[i] : undefined));
 }
 /**
  * Error levels: saves the picture once more and shows how much each part changes. Works at full size, because shrinking first

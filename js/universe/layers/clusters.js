@@ -439,8 +439,9 @@ export default {
             k.array[i * 4] = c.mv + 5 * Math.log10(Math.max(d, c.half * 0.3)) - 5 - 2.5 * Math.log10(Math.max(left, 1e-4)) + dust;
             k.array[i * 4 + 1] = px;
             k.array[i * 4 + 2] = Math.min(1e6, (Math.max(c.half * 4, Math.min(c.edge, c.half * 14)) / Math.max(d, 1e-9)) * f.px);
-            // inside of it there is no patch of light any more, only stars
-            k.array[i * 4 + 3] = shown ? smooth(0.4, 5, d / c.half) : 0;
+            // once its stars stand apart they carry its light alone: a patch of haze over them would hide them
+            k.array[i * 4 + 3] = shown ? 1 - (c.set ? c.set.dim : 0) * smooth(14, 55, size) : 0;
+            if (c.set && size > 55) k.array[i * 4 + 3] *= 1 - c.k;
           }
         }
         at.needsUpdate = k.needsUpdate = true;

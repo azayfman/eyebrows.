@@ -203,7 +203,6 @@ function make(U) {
   function collect(c, r) {
     C.n = 0;
     for (const s of sets) {
-      if (!s.dim) continue;
       const h = s.size / 2 + r;
       if (Math.abs(c[0] - s.mid[0]) > h || Math.abs(c[1] - s.mid[1]) > h || Math.abs(c[2] - s.mid[2]) > h) continue;
       const g = (s.grid ??= gridOf(s)),
@@ -303,6 +302,7 @@ function make(U) {
     };
     for (let i = 0; i < C.n; i++) {
       const s = C.set[i];
+      if (!s.dim) continue;
       let x = C.x[i * 3] - c[0],
         y = C.x[i * 3 + 1] - c[1],
         z = C.x[i * 3 + 2] - c[2];

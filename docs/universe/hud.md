@@ -36,7 +36,7 @@ Whoever begins to fly during a stop pauses the tour. The card stands at the left
 
 ## Where one is
 
-`where()` in `words.js` writes the line at the bottom. First comes the chosen cloud, cluster or galaxy if one is in it or close to it, then the closest thing with a surface, then the Sun, then the Milky Way. The distance is to the surface for balls, to the middle for everything without one. `the()` puts the article in front of names that need one.
+`where()` in `words.js` writes the line at the bottom. First comes the chosen cloud, cluster or galaxy if one is in it or close to it, then the closest thing with a surface, then the Sun, then the Milky Way. The distance is to the surface for balls, to the middle for everything without one. Black holes also count from the middle, because their size changes with the way to them. `the()` puts the article in front of names that need one.
 
 ## What is kept in the browser
 

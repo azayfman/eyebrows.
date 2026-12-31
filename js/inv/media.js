@@ -1,9 +1,31 @@
-import { h, set, panel, btn, facts, link, num, when, toast, download, pickFile, copy, table, plural, csv } from '../core/dom.js';
+import {
+  h,
+  set,
+  panel,
+  btn,
+  facts,
+  link,
+  num,
+  when,
+  toast,
+  download,
+  pickFile,
+  copy,
+  table,
+  plural,
+  csv,
+  spinner,
+} from '../core/dom.js';
 import { idb, persist, saveError } from '../core/store.js';
+import { geoLink } from '../core/coords.js';
+import { height } from '../core/units.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
 import { evidenceOf, listCsv, pack, sha256 } from './evidence.js';
-import { PICTURE, alike, boxedCameraData, contains, errorLevels, gist, kindOf, pdfInfo, shrink } from './picture.js';
+import { PICTURE, boxedCameraData, contains, errorLevels, kindOf, openPicture, pdfInfo, shrink } from './picture.js';
+import { aiNotes, comment, labelNotes, textsOf, webpParts } from './aimarks.js';
+import { comparePanel, previewOf } from './comparing.js';
+import { clock, player, videoInfo } from './video.js';
 // Media forensics and the evidence room. Files are read on this device only.
 const size = n =>
     n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' kB',
@@ -43,14 +65,124 @@ export function dropZone(text, accept, on, many) {
 }
 
 /* ---- what a picture says about itself ---- */
+/** The camera data of a WebP file without the six letters that some programs put before it. */
+async function bare(b) {
+  return (await b.slice(0, 4).text()) === 'Exif' ? b.slice(6) : b;
+}
+/** Where the camera pointed, in degrees, or null. */
+const pointed = ex => {
+    const v = ex?.GPSImgDirection;
+    return v != null && v !== '' && Number.isFinite(+v) ? +v : null;
+  },
+  magnetic = ex => /^m/i.test(ex?.GPSImgDirectionRef || '');
+/** A copy that every site and program can open. It has another fingerprint and no camera data. */
+async function jpegCopy(img, name) {
+  const b = await new Promise(r => shrink(img, img.width, img.height).toBlob(r, 'image/jpeg', 0.95));
+  download(name.replace(/\.[^.]+$/, '') + '.jpg', b);
+}
+
+/* ---- and a video ---- */
+/** When a video was made, for a link to Geoint: in ms, or the clock time there as the camera wrote it. */
+function filmTime(v) {
+  const w = wall(v.taken);
+  if (w) return w.z === null ? new Date(w.t).toISOString().slice(0, 19) : w.t - w.z * 6e4;
+  return v.made;
+}
+function filmFacts(v) {
+  const w = wall(v.taken);
+  return [
+    ['Taken', w && `${saidTime(w.t)} on the camera’s own clock${w.z === null ? ', time zone not given' : ', ' + ahead(w.z)}`],
+    ['File made', v.made && `${when(v.made, 'UTC')}, by the file. Some cameras write their own clock here`],
+    ['Camera', [v.make, v.model].filter(Boolean).join(' ')],
+    [
+      'Position',
+      v.place &&
+        `${v.place.lat.toFixed(5)}, ${v.place.lon.toFixed(5)}${v.place.up != null ? `, ${height(v.place.up)} above sea level` : ''}${v.place.near ? `, good to about ${height(v.place.near)}` : ''}`,
+    ],
+    [
+      'Length',
+      v.seconds > 0 &&
+        (v.seconds < 60 ? `${+v.seconds.toFixed(1)} seconds` : `${clock(v.seconds)} ${v.seconds < 3600 ? 'minutes' : 'hours'}`),
+    ],
+    [
+      'Video',
+      [
+        v.w && `${num(v.w)} × ${num(v.k)} pixels`,
+        v.fps && `${num(Math.round(v.fps * 100) / 100)} pictures a second`,
+        v.codec,
+        v.turn && `held sideways, turned by ${v.turn}°`,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    ],
+    ['Sound', v.sound ? v.sound : 'None'],
+    ['Software', [v.software, v.android && `Android ${v.android}`].filter(Boolean).join(', ')],
+    ['Title', v.title],
+    ['Author', v.author],
+    ['Description', v.text],
+  ];
+}
+function filmHints(v) {
+  const out = [];
+  if (v.cut) out.push([1, 'This video is cut off or damaged: a part that the file announces is missing.']);
+  if (/^lav[fc]/i.test(v.software || ''))
+    out.push([
+      0,
+      'The file was written by FFmpeg, a program that many sites and editors use to save videos again. So it is probably not the original file from the camera.',
+    ]);
+  else if (
+    /premiere|after effects|davinci|resolve|final cut|capcut|imovie|vegas|filmora|handbrake|inshot|kinemaster/i.test(
+      v.software || '',
+    )
+  )
+    out.push([1, `The file names “${v.software.slice(0, 80)}” as the program that saved it, which can edit videos.`]);
+  if (!v.place && !v.make && !v.model)
+    out.push([0, 'No camera and no place. Most social sites and chat apps remove them, so this is common and proves nothing.']);
+  if (v.place && v.place.lat === 0 && v.place.lon === 0)
+    out.push([0, 'The position is exactly 0, 0. That usually means the camera had none.']);
+  return out;
+}
 const AI_WHOLE = 'trainedAlgorithmicMedia',
   AI_PART = 'compositeWithTrainedAlgorithmicMedia';
+/** A time as the file writes it: { t: the clock time, as if that clock showed world time, z: minutes ahead of world time, or null }. */
+function wall(v) {
+  const m = /^\s*(\d{4})[:-](\d\d)[:-](\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?\s*(Z|[+-]\d\d:?\d\d)?/.exec(v ?? '');
+  if (!m || m[1] === '0000') return null;
+  return { t: Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6] || 0), z: zone(m[7]) };
+}
+const zone = s => {
+    const m = /^([+-])(\d\d):?(\d\d)/.exec(s ?? '');
+    return m ? (m[1] === '-' ? -1 : 1) * (m[2] * 60 + +m[3]) : s === 'Z' ? 0 : null;
+  },
+  ahead = z =>
+    `UTC${z < 0 ? '−' : '+'}${Math.floor(Math.abs(z) / 60)}${z % 60 ? ':' + String(Math.abs(z) % 60).padStart(2, '0') : ''}`,
+  DATE = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }),
+  saidTime = t => DATE.format(t);
 /** Hints from the data inside a picture: [strong, sentence]. Each says what was seen and what it does not prove. */
-function hints(ex, marks) {
+function hints(ex, marks, ai) {
   const out = [],
     soft = String(ex?.Software || ex?.CreatorTool || ''),
-    took = ex?.DateTimeOriginal,
-    saved = ex?.ModifyDate;
+    took = wall(ex?.DateTimeOriginal),
+    saved = wall(ex?.ModifyDate);
+  if (ai)
+    out.push([
+      2,
+      h(
+        'span',
+        ai.by
+          ? `The file carries the notes of ${ai.by}, which makes pictures from words. That is a strong sign that this picture was made by AI, although anyone can write such notes into a file.`
+          : `The file has a note called “${ai.raw[0][0]}”, as programs write it that make pictures with AI. Read it below.`,
+        ai.prompt && h('blockquote', { class: 'typed' }, ai.prompt.length > 600 ? ai.prompt.slice(0, 600) + '…' : ai.prompt),
+        ai.model && `Model: ${ai.model.slice(0, 200)}.`,
+      ),
+    ]);
   if (marks.has(AI_PART))
     out.push([
       1,
@@ -68,40 +200,67 @@ function hints(ex, marks) {
         ' (you upload the picture to that site).',
       ),
     ]);
-  if (/photoshop|gimp|lightroom|snapseed|canva|affinity|firefly|midjourney|dall|pixelmator|facetune|picsart/i.test(soft))
+  const edited = /photoshop|gimp|lightroom|snapseed|canva|affinity|firefly|midjourney|dall|pixelmator|facetune|picsart/i.test(
+    soft,
+  );
+  if (edited)
     out.push([
       1,
       `The file names “${soft.slice(0, 80)}” as the program that saved it, which can edit or make pictures. Many photographers use such programs only to sort or crop.`,
     ]);
-  if (took instanceof Date && saved instanceof Date && saved - took > 6e4)
-    out.push([
-      0,
-      `The data gives a later date for the last change (${when(saved)}) than for the photo (${when(took)}). Turning or exporting a picture does that too.`,
-    ]);
+  if (took && saved) {
+    // two clocks with a known zone are compared as moments, else by what they showed
+    const [a, b] = [took, saved].map(x => x.t - (took.z !== null && saved.z !== null ? x.z * 6e4 : 0));
+    if (b - a > 6e4)
+      out.push([
+        0,
+        `The data gives a later date for the last change (${saidTime(saved.t)}) than for the photo (${saidTime(took.t)}). Turning or exporting a picture does that too.`,
+      ]);
+  }
   if (ex?.latitude === 0 && ex?.longitude === 0)
     out.push([0, 'The position is exactly 0, 0. That usually means the camera had none.']);
-  if (!marks.size)
+  if (!marks.size && !ai)
     out.push([
       0,
-      'No label about AI or editing was found. That proves nothing: most programs add none, and most sites remove them.',
+      edited
+        ? 'No label about AI was found. That proves nothing: most programs add none, and most sites remove them.'
+        : 'No label about AI or editing was found. That proves nothing: most programs add none, and most sites remove them.',
     ]);
   return out;
 }
-const shotAt = ex =>
-  ex.DateTimeOriginal instanceof Date &&
-  `${when(ex.DateTimeOriginal)} on the camera’s own clock${ex.OffsetTimeOriginal ? `, UTC${ex.OffsetTimeOriginal}` : ', time zone not given'}`;
+/** When a photo was taken: { t, z, sure, at }, or null. sure: how the zone is known. at: for a link to Geoint. */
+function shotTime(ex) {
+  const w = wall(ex?.DateTimeOriginal);
+  if (!w) return null;
+  let z = zone(ex.OffsetTimeOriginal ?? ex.OffsetTime) ?? w.z,
+    sure = z === null ? '' : 'by the camera';
+  if (z === null && ex.GPSDateStamp && ex.GPSTimeStamp?.length === 3) {
+    // the satellites give world time, which tells how far ahead the camera's clock was
+    const g = wall(`${ex.GPSDateStamp} 00:00:00`),
+      off = g && Math.round((w.t - g.t - (ex.GPSTimeStamp[0] * 60 + ex.GPSTimeStamp[1]) * 6e4) / 9e5) * 15;
+    if (g && off >= -720 && off <= 840) {
+      z = off;
+      sure = 'by the satellite clock';
+    }
+  }
+  return { t: w.t, z, sure, at: z === null ? new Date(w.t).toISOString().slice(0, 19) : w.t - z * 6e4 };
+}
+const shotAt = s =>
+  s && `${saidTime(s.t)} on the camera’s own clock${s.z === null ? ', time zone not given' : `, ${ahead(s.z)} ${s.sure}`}`;
 
 export function mediaTab() {
-  const out = h('div'),
-    cmp = h('div');
+  const out = h('div');
   let turn = null, // the file on screen; an answer for an earlier one is dropped
-    shown = null;
-  async function look(f) {
+    shown = null, // its opened picture
+    playing = null; // or its video
+  /** from: { file, name, at, hash } when f is a picture taken out of a video. */
+  async function look(f, from) {
     const me = (turn = Symbol()),
       mine = () => turn === me,
       step = h('span', 'Reading the file…');
     shown?.close?.(); // a decoded phone photo takes some 50 MB
-    shown = null;
+    playing?.stop();
+    shown = playing = null;
     set(out, h('p', { class: 'note', role: 'status' }, h('span', { class: 'spin' }), ' ', step));
     let kind, hash;
     try {
@@ -120,49 +279,65 @@ export function mediaTab() {
     const pic = PICTURE.has(kind),
       F = [
         ['File', f.name],
+        from && ['Taken from', `${from.name}, at ${clock(from.at, 3)}`],
         ['Size', `${size(f.size)} (${num(f.size)} bytes)`],
         ['Kind', kind || f.type || 'Unknown'],
-        ['Last changed', when(f.lastModified) + ', as this device has it'],
+        !from && ['Last changed', when(f.lastModified) + ', as this device has it'],
         ['SHA-256', h('span', { class: 'mono' }, hash)],
-      ],
+      ].filter(Boolean),
       warn = []; // [strong, text]
     let ex = null,
-      img = null;
+      ai = null,
+      img = null,
+      film = null,
+      small = null, // the preview hidden inside
+      shot = null;
     if (pic) {
       step.textContent = 'Opening the picture…';
       try {
-        img = await createImageBitmap(f);
+        img = await openPicture(f, kind);
         F.push(['Picture', `${num(img.width)} × ${num(img.height)} pixels`]);
-      } catch {
+      } catch (e) {
         warn.push([
           1,
-          kind === 'HEIC'
-            ? 'This is an iPhone photo (HEIC). This browser cannot show it, Safari can. The camera data can be read without showing it. If you turn it into a JPEG to see it, keep this file too: the copy has another fingerprint and may lose data.'
-            : `This browser cannot show this ${kind} file. It may be damaged, or too large to open.`,
+          kind !== 'HEIC'
+            ? `This browser cannot show this ${kind} file. It may be damaged, or too large to open.`
+            : e?.message === 'damaged'
+              ? 'This is an iPhone photo (HEIC), but it cannot be opened. It is damaged or cut off.'
+              : 'This is an iPhone photo (HEIC). The part that opens such photos did not arrive. Check the connection and choose the photo again.',
         ]);
       }
       let whole = true, // false when a photo's own list of contents is broken
-        from = f;
+        source = f,
+        labels = '';
       if (kind === 'HEIC' || kind === 'AVIF')
         try {
-          from = await boxedCameraData(f);
+          source = await boxedCameraData(f);
         } catch {
           whole = false;
-          from = null;
+          source = null;
           warn.push([1, 'This file is damaged or cut off, so its camera data could not be read.']);
         }
+      if (kind === 'WebP') {
+        const p = await webpParts(f).catch(() => ({}));
+        source = p.EXIF ? await bare(p.EXIF) : null;
+        labels = p['XMP '] ? await p['XMP '].text() : '';
+      }
+      let exifr = null;
       try {
-        if (from) {
-          const { exifr } = await import('../../vendor/exifr.js');
-          ex = await exifr.parse(from, {
+        if (source) {
+          ({ exifr } = await import('../../vendor/exifr.js'));
+          ex = await exifr.parse(source, {
             tiff: true,
             xmp: true,
             iptc: true,
             gps: true,
             icc: false,
             jfif: true,
+            userComment: true,
             translateValues: true,
-            reviveValues: true,
+            // dates stay as they are written: they are the camera's clock, not that of this device
+            reviveValues: false,
           });
         }
         if (ex?.errors) {
@@ -173,12 +348,25 @@ export function mediaTab() {
       } catch {
         /* no data inside, or none that can be read: said below */
       }
+      if (ex?.UserComment ?? ex?.userComment) {
+        ex.UserComment = comment(ex.UserComment ?? ex.userComment);
+        delete ex.userComment;
+      }
+      const texts = await textsOf(f, kind).catch(() => []),
+        xmp = labels || texts.find(x => /^XML:com\.adobe\.xmp$/i.test(x[0]))?.[1] || '';
+      ai = aiNotes([
+        ...texts.filter(x => !/^XML:/i.test(x[0])),
+        ...(xmp ? labelNotes(xmp) : []),
+        ...Object.entries(ex || {}).filter(([, v]) => typeof v === 'string'),
+      ]);
       const marks = await contains(f.size > 64e6 ? f.slice(0, 64e6) : f, [AI_PART, AI_WHOLE, 'c2pa']).catch(() => new Set());
+      if (source && exifr && img) small = await previewOf(source, exifr, img).catch(() => null);
       if (!mine()) return img?.close();
+      shot = shotTime(ex);
       if (ex) {
         F.push(
-          ['Taken', shotAt(ex)],
-          ['Camera', [ex.Make, ex.Model].filter(Boolean).join(' ')],
+          ['Taken', shotAt(shot)],
+          ['Camera', ai && /^\w+:\s*\{/.test(ex.Make || ex.Model || '') ? '' : [ex.Make, ex.Model].filter(Boolean).join(' ')],
           ['Lens', ex.LensModel],
           [
             'Settings',
@@ -193,12 +381,18 @@ export function mediaTab() {
           ['Software', ex.Software || ex.CreatorTool],
           ['Author', ex.Artist || ex.creator],
           ['Position', ex.latitude != null && `${ex.latitude.toFixed(6)}, ${ex.longitude.toFixed(6)}`],
-          ['Camera pointed', ex.GPSImgDirection != null && !isNaN(ex.GPSImgDirection) && `${(+ex.GPSImgDirection).toFixed(0)}°`],
+          ['Camera pointed', pointed(ex) != null && `${pointed(ex).toFixed(0)}°${magnetic(ex) ? ' from magnetic north' : ''}`],
         );
       }
-      if (whole && !ex?.Make && !ex?.DateTimeOriginal)
+      if (from)
+        warn.push([
+          0,
+          'This picture was taken out of a video here, so it carries no data of its own. Keep the video too: it is the original.',
+        ]);
+      else if (whole && !ai && !ex?.Make && !ex?.DateTimeOriginal)
         warn.push([0, 'No camera data. Most social sites and chat apps remove it, so this is common and proves nothing.']);
-      warn.push(...hints(ex, marks));
+      if (small?.said) warn.push(small.said);
+      if (!from) warn.push(...hints(ex, marks, ai));
     } else if (kind === 'PDF') {
       const { rows, notes } = await pdfInfo(f).catch(() => ({ rows: [], notes: ['The details of this PDF could not be read.'] }));
       if (!mine()) return;
@@ -206,24 +400,43 @@ export function mediaTab() {
       warn.push(...notes.map(n => [1, n]));
       if (!rows.some(r => /Title|Author|Made/.test(r[0])) && !notes.length)
         warn.push([0, 'The PDF gives no title, author or program.']);
+    } else if (kind === 'Video') {
+      film = await videoInfo(f).catch(() => null);
+      const marks = await contains(f.size > 64e6 ? f.slice(0, 64e6) : f, [AI_PART, AI_WHOLE, 'c2pa']).catch(() => new Set());
+      if (!mine()) return;
+      if (film) {
+        F.push(...filmFacts(film));
+        ex = Object.fromEntries(film.raw);
+        warn.push(...filmHints(film));
+      } else warn.push([1, 'What this video says about itself could not be read. MP4, MOV, 3GP, WebM and MKV files can.']);
+      warn.push(...hints(null, marks, null));
     } else
-      warn.push([0, 'For this kind of file only the size and the fingerprint are shown. Pictures and PDFs are looked into.']);
-    const g = ex?.latitude != null && !(ex.latitude === 0 && ex.longitude === 0) ? [ex.latitude, ex.longitude] : null,
+      warn.push([
+        0,
+        'For this kind of file only the size and the fingerprint are shown. Pictures, videos and PDFs are looked into.',
+      ]);
+    const spot = film ? film.place : ex?.latitude != null ? { lat: ex.latitude, lon: ex.longitude } : null,
+      g = spot && !(spot.lat === 0 && spot.lon === 0) ? [spot.lat, spot.lon] : null,
+      time = film ? filmTime(film) : (shot?.at ?? null),
       raw =
         ex &&
         Object.entries(ex)
-          .filter(([, v]) => (v != null && typeof v !== 'object') || v instanceof Date)
-          .map(([k, v]) => [
-            k,
-            v instanceof Date ? when(v) : String(v).length > 300 ? String(v).slice(0, 300) + '… (cut)' : String(v),
-          ]),
+          .filter(([, v]) => v != null && typeof v !== 'object' && v !== '')
+          .map(([k, v]) => [k, String(v).length > 300 ? String(v).slice(0, 300) + '… (cut)' : String(v)]),
       pics = h('div', { class: 'imgbox' });
     set(
       out,
       h(
         'div',
         { class: 'row', style: { marginBottom: '8px' } },
-        btn('Keep as evidence', () => keep(f, hash), 'sm hot'),
+        from && btn('‹ Back to the video', () => look(from.file), 'sm'),
+        btn(
+          'Keep as evidence',
+          () =>
+            keep(f, hash, from ? `Picture from the video “${from.name}” at ${clock(from.at, 3)}. Its SHA-256: ${from.hash}` : ''),
+          'sm hot',
+        ),
+        from && btn('Save this picture', () => download(f.name, f), 'sm'),
         btn(
           'Add to graph',
           () => {
@@ -233,9 +446,12 @@ export function mediaTab() {
               facts: {
                 'SHA-256': hash,
                 Size: size(f.size),
-                Taken: ex && shotAt(ex),
-                Camera: ex && [ex.Make, ex.Model].filter(Boolean).join(' '),
-                Software: ex?.Software,
+                Taken: film ? film.taken || (film.made && when(film.made, 'UTC')) : shotAt(shot),
+                Camera: film
+                  ? [film.make, film.model].filter(Boolean).join(' ')
+                  : ex && [ex.Make, ex.Model].filter(Boolean).join(' '),
+                Software: film ? film.software : ex?.Software,
+                'Made with AI': ai && `Yes, by its notes${ai.by ? ` (${ai.by})` : ''}`,
               },
             });
             if (g)
@@ -252,7 +468,23 @@ export function mediaTab() {
           'sm',
         ),
         btn('Copy the fingerprint', () => copy(hash), 'sm'),
-        g && link('See the place', `https://www.openstreetmap.org/?mlat=${g[0]}&mlon=${g[1]}#map=16/${g[0]}/${g[1]}`),
+        g &&
+          h(
+            'a',
+            {
+              class: 'btn sm',
+              href: geoLink({
+                lat: g[0],
+                lon: g[1],
+                at: time,
+                dir: film ? undefined : pointed(ex),
+                mag: !film && magnetic(ex),
+                name: f.name,
+              }),
+              title: 'The place on a satellite map, with the Sun and the shadows at that time',
+            },
+            'Open in Geoint',
+          ),
       ),
       facts(F.filter(r => r[1])),
       warn.length > 0 && [
@@ -263,6 +495,17 @@ export function mediaTab() {
           warn.sort((a, b) => b[0] - a[0]).map(([strong, t]) => h('li', { class: strong ? 'strong' : null }, t)),
         ),
       ],
+      ai &&
+        h(
+          'details',
+          { class: 'grp' },
+          h('summary', 'The whole note of the AI program'),
+          ai.raw.map(([k, t]) => [
+            h('h4', k),
+            h('pre', { class: 'mono evtext notetext' }, t.slice(0, 20000)),
+            btn('Copy', () => copy(t), 'sm'),
+          ]),
+        ),
       pics,
       raw?.length > 0 &&
         h(
@@ -278,6 +521,14 @@ export function mediaTab() {
           ),
         ),
     );
+    if (kind === 'Video') {
+      playing = player(f, {
+        fps: film?.fps,
+        still: (file, at) => look(file, { file: f, name: f.name, at, hash }),
+      });
+      pics.replaceWith(playing.el);
+      return;
+    }
     if (!img) return;
     shown = img;
     const s = Math.min(1, 1100 / Math.max(img.width, img.height)),
@@ -309,7 +560,11 @@ export function mediaTab() {
       qv.textContent = q.value;
     };
     q.onchange = run;
-    pics.append(h('figure', shrink(img, img.width * s, img.height * s), h('figcaption', 'The picture')), ef);
+    pics.append(
+      h('figure', shrink(img, img.width * s, img.height * s), h('figcaption', 'The picture')),
+      small ? h('figure', { class: 'inside' }, small.canvas, h('figcaption', small.text)) : '',
+      ef,
+    );
     pics.after(
       h('label', { class: 'f', style: { maxWidth: '300px', margin: '8px 0' } }, h('span', 'Quality used for the check: ', qv), q),
       h('h3', 'Find where else it appears'),
@@ -317,10 +572,13 @@ export function mediaTab() {
         'p',
         { class: 'fine' },
         'These sites ask you to upload the picture there. Nothing is sent from here. They show look-alikes too, so compare each result yourself.',
+        (from || kind === 'HEIC') && ' Save it as a file first:',
       ),
       h(
         'div',
         { class: 'row', style: { gap: '4px 12px' } },
+        from && btn('Save this picture', () => download(f.name, f), 'sm'),
+        kind === 'HEIC' && btn('Save a JPEG copy', () => jpegCopy(img, f.name), 'sm'),
         [
           ['Google Lens', 'https://lens.google.com/'],
           ['TinEye', 'https://tineye.com/'],
@@ -330,79 +588,6 @@ export function mediaTab() {
       ),
     );
     await run();
-  }
-  const SAID = {
-    file: ['good', 'Same file'],
-    same: ['good', 'Same picture'],
-    recoloured: ['good', 'Same picture, other colours'],
-    similar: ['warn', 'Similar, look yourself'],
-    different: ['', 'Different'],
-    plain: ['warn', 'Too little detail to compare'],
-  };
-  let comparing = null;
-  async function compare(fs) {
-    if (fs.length < 2) return toast('Choose two or more pictures.');
-    const me = (comparing = Symbol()),
-      step = h('span', 'Reading the pictures…'),
-      l = [],
-      bad = [];
-    set(cmp, h('p', { class: 'note', role: 'status' }, h('span', { class: 'spin' }), ' ', step));
-    for (const [i, f] of fs.entries()) {
-      step.textContent = `Reading picture ${i + 1} of ${fs.length}…`;
-      try {
-        const img = await createImageBitmap(f);
-        l.push({
-          f,
-          w: img.width,
-          k: img.height,
-          gist: gist(img),
-          small: shrink(img, 56, Math.min(80, (56 * img.height) / img.width)),
-          sha: await sha256(f),
-        });
-        img.close(); // only the small copy stays, so many pictures can be compared
-      } catch {
-        bad.push(f.name);
-      }
-      if (comparing !== me) return;
-    }
-    const [a, ...r] = l;
-    set(
-      cmp,
-      bad.length > 0 &&
-        h(
-          'p',
-          { class: 'err' },
-          `Not compared, because this browser cannot open ${bad.length > 1 ? 'them' : 'it'}: ${bad.join(', ')}.`,
-        ),
-      r.length > 0 && [
-        h('p', { class: 'note' }, `Compared with ${a.f.name}:`),
-        table(
-          [
-            { t: '', f: x => x.small },
-            {
-              t: 'File',
-              f: x => [
-                h('span', { class: 'tag ' + SAID[x.v][0] }, SAID[x.v][1]),
-                h('div', { class: 'name' }, x.f.name),
-                h('div', { class: 'fine' }, `${num(x.w)} × ${num(x.k)}`),
-              ],
-            },
-            { t: 'Likeness', n: 1, f: x => (x.like == null ? '–' : Math.round(x.like * 100) + '%') },
-          ],
-          r.map(x => {
-            if (x.sha === a.sha) return { ...x, v: 'file', like: 1 };
-            const { like, verdict } = alike(a.gist, x.gist);
-            return { ...x, v: verdict, like };
-          }),
-          { label: 'Result of the comparison' },
-        ),
-        h(
-          'p',
-          { class: 'fine' },
-          'Finds copies that were made smaller, saved again or recoloured. Cut, turned or mirrored copies count as different. Two pages with the same layout can look similar.',
-        ),
-      ],
-    );
   }
   const pr = panel('Result', out, { hide: false });
   pr.classList.add('fill');
@@ -423,7 +608,11 @@ export function mediaTab() {
             { class: 'note' },
             'Camera data, position, fingerprint and signs of editing. Files are read on this device and never uploaded.',
           ),
-          dropZone('Drop a picture or PDF here, or press to choose', 'image/*,.heic,.heif,.avif,application/pdf', look),
+          dropZone(
+            'Drop a picture, video or PDF here, or press to choose',
+            'image/*,video/*,.heic,.heif,.avif,.mov,.mp4,.m4v,.3gp,.webm,.mkv,application/pdf',
+            f => look(f),
+          ),
           h(
             'p',
             { class: 'fine' },
@@ -432,17 +621,7 @@ export function mediaTab() {
         ),
         { hide: false },
       ),
-      panel(
-        'Compare pictures',
-        h(
-          'div',
-          { class: 'col' },
-          h('p', { class: 'note' }, 'Is it the same picture, even after resizing or saving again?'),
-          dropZone('Drop two or more pictures, or press to choose', 'image/*,.heic,.heif,.avif', compare, true),
-          cmp,
-        ),
-        { hide: false },
-      ),
+      comparePanel(dropZone),
     ),
     h('div', { class: 'stack' }, pr),
   );
@@ -650,18 +829,36 @@ export function evidenceTab() {
       ),
     );
   }
-  function view(f) {
+  async function view(f) {
     pv.show();
     unview();
     const url = URL.createObjectURL(f.blob),
-      t = f.type || '',
-      none = why => h('p', { class: 'note' }, why);
-    viewing = { id: f.id, url }; // stays readable until another file is shown, so a long video plays to its end
+      mine = (viewing = { id: f.id, url }), // stays readable until another file is shown, so a long video plays to its end
+      gone = () => viewing !== mine,
+      none = why => h('p', { class: 'note' }, why),
+      // photos and videos often come without a type, so their first bytes decide
+      kind = /^(text|audio)\/|json$|xml$/.test(f.type || '') ? '' : await kindOf(f.blob).catch(() => ''),
+      t = f.type || (kind === 'Video' ? 'video/' : kind === 'Audio' ? 'audio/' : kind === 'PDF' ? 'application/pdf' : '');
+    if (gone()) return;
     let body = none('No preview for this kind of file. Save it to open it with another program.');
-    if (t.startsWith('image/') && t !== 'image/svg+xml') {
+    if ((PICTURE.has(kind) || t.startsWith('image/')) && t !== 'image/svg+xml') {
+      const cannot = () => none('This browser cannot show this picture. Save it to open it with another program.');
       body = h('img', { src: url, alt: f.name, class: 'evpic' });
-      body.onerror = () =>
-        body.replaceWith(none('This browser cannot show this picture. Save it to open it with another program.'));
+      body.onerror = async () => {
+        if (kind !== 'HEIC') return body.replaceWith(cannot());
+        // iPhone photos are opened by the decoder in this app where the browser cannot
+        const wait = spinner('Opening the iPhone photo…');
+        body.replaceWith(wait);
+        const img = await openPicture(f.blob, kind).catch(() => null);
+        if (gone() || !img) return img ? img.close() : wait.replaceWith(cannot());
+        const s = Math.min(1, 1600 / Math.max(img.width, img.height)),
+          c = shrink(img, img.width * s, img.height * s);
+        c.className = 'evpic';
+        c.setAttribute('role', 'img');
+        c.setAttribute('aria-label', f.name);
+        wait.replaceWith(c);
+        img.close();
+      };
     } else if (t.startsWith('video/')) body = h('video', { src: url, controls: true, playsinline: true, class: 'evpic' });
     else if (t.startsWith('audio/')) body = h('audio', { src: url, controls: true, style: { width: '100%' } });
     else if (t === 'application/pdf') body = h('p', link('Open the PDF in a new tab', url));

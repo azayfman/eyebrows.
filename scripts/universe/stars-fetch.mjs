@@ -72,3 +72,25 @@ for (let [m, step] = [-3, 10.5]; m < 11.999;) {
 }
 // … and the faint ones of our own surroundings, to 100 parsecs
 for (let m = 12; m < 21; m += 1) slice('near', m, m + 1, ' and g.parallax >= 10 and g.parallax_over_error > 10');
+// … a thinner share of what lies between 100 and 200 parsecs …
+for (const [a, b] of [
+  [12, 14],
+  [14, 15],
+  [15, 15.7],
+  [15.7, 16.5],
+])
+  slice('more', a, b, ' and g.parallax >= 5 and g.parallax < 10 and g.parallax_over_error > 10');
+fetchTo(
+  'misc/hosts.csv',
+  [
+    '-G',
+    '--data-urlencode',
+    'format=csv',
+    '--data-urlencode',
+    'query=select hostname, hd_name, hip_name, gaia_dr3_id, ra, dec, sy_dist, sy_vmag, sy_gaiamag, st_spectype, st_teff, st_rad, st_mass, st_age, st_met, sy_snum, sy_pnum, sy_plx from pscomppars',
+    'https://exoplanetarchive.ipac.caltech.edu/TAP/sync',
+  ],
+  'hostname',
+);
+fetchTo('clusters/globular.txt', ['https://people.smp.uq.edu.au/HolgerBaumgardt/globular/combined_table.txt'], '#');
+fetchTo('clusters/harris.dat', ['https://physics.mcmaster.ca/~harris/mwgc.dat']);

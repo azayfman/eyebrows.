@@ -401,3 +401,5 @@ What the public reports does get here through the police: "shots heard" or "shot
 Other addresses in the code, such as Google, Yandex, Shodan or MarineTraffic, are only links that open the other site. Nothing is copied from them.
 
 Libraries and fonts inside `vendor/` have their notices in `vendor/LICENSES.txt`.
+
+The countries and makers behind the first characters of a vehicle number (`js/inv/wmi.js`) are plain facts that go with ISO 3780. They were checked against the lists on Wikipedia and Wikibooks in December 2026; no text was taken from there.

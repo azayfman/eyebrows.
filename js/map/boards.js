@@ -267,7 +267,11 @@ async function makers() {
       h('div', h('h3', 'Who makes them'), bars(countNames(data.rows, r => brand[r[3]], 'Not recorded'))),
       h('div', h('h3', 'Who runs the most'), bars(runs)),
     ),
-    h('p', { class: 'fine' }, `Mapped by volunteers for DeFlock. Copy from ${ago(s.updated)}.`),
+    h(
+      'p',
+      { class: 'fine' },
+      `Mapped by volunteers in OpenStreetMap. Copy from ${ago(s.updated)}${s.asOf ? `, with changes up to ${day(s.asOf)}` : ''}.`,
+    ),
   );
 }
 /* ---------- internet ---------- */

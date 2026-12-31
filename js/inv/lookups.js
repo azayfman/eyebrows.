@@ -1391,7 +1391,7 @@ def(
   ['place'],
   'Place',
   'Cameras and sites nearby',
-  'DeFlock, city cameras, Global Power Plant Database',
+  'OpenStreetMap, city cameras, Global Power Plant Database',
   async (n, t) => {
     let { lat, lon } = n;
     if (lat == null) {
@@ -1402,7 +1402,7 @@ def(
       ({ lat, lon } = p);
     }
     const [a, c, w] = await Promise.all([
-        t.soft('Plate readers (DeFlock)', t.copy('alpr')),
+        t.soft('Plate readers (OpenStreetMap)', t.copy('alpr')),
         t.soft('City cameras', t.copy('cams')),
         t.soft('Power plants', t.copy('plants')),
       ]),

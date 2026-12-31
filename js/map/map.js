@@ -223,7 +223,7 @@ function build() {
     note(id, { [k]: n });
     return () => S.on.has(id) && S.state[id][k] === n;
   };
-  /** How long a layer may stand before it is loaded again. Copies change about once an hour, and checking for a newer one is cheap. */
+  /** How long a layer may stand before it is loaded again. Copies change once an hour at best, and checking for a newer one is cheap. */
   const age = id => {
     const { err } = S.state[id] || {};
     return err ? 12e4 : LAYERS[id].every || { copy: 6e5, live: 36e5 }[S.data[id]?.mode] || Infinity;
@@ -1172,10 +1172,10 @@ function build() {
       set(feedB, spinner());
     }
     try {
-      const { items, failed } = await feed(id);
+      const { items, failed, old } = await feed(id);
       if (S.module !== id) return;
       const l = items.slice(0, 60),
-        k = l.map(x => x.title).join() + failed,
+        k = l.map(x => x.title).join() + failed + old,
         line = x => [
           h('span', { class: 't' }, x.title),
           h('span', { class: 's' }, [x.source, ago(x.at)].filter(Boolean).join(', ')),
@@ -1186,6 +1186,8 @@ function build() {
       set(
         feedB,
         failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
+        old.length > 0 &&
+          h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
         l.length
           ? h(
               'ul',

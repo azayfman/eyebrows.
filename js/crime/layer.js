@@ -3,7 +3,7 @@ import { plural } from '../core/dom.js';
 import { points } from '../map/layers.js';
 import { GROUPS, LIVE } from './groups.js';
 import { chosen, wide } from './live.js';
-import { now, placesOf, shown, strict } from './search.js';
+import { isFull, now, placesOf, shown, strict } from './search.js';
 import { SOURCES } from './sources.js';
 import { dated } from './time.js';
 
@@ -42,6 +42,7 @@ function details(r) {
     at: r.when,
     facts: [
       ['Details', r.detail],
+      ['Offences', r.n && `${r.n} in this one incident${r.also.length ? `. Also: ${r.also.join('; ')}` : ''}`],
       ['When', dated(r, s.tz) + (r.only ? `. Only the ${r.only} is published` : ', on the clock there')],
       [
         'Where',
@@ -75,7 +76,8 @@ function word(which) {
   const parts = now.parts.filter(p => (p.s.kind === 'live') === (which === 'live'));
   if (!now.at) return 'no place yet';
   if (now.busy || parts.some(p => p.busy)) return '…';
-  if (!parts.length) return 'no data';
+  // a list of wildfires that is empty says nothing about emergency calls
+  if (!parts.some(p => isFull(p.s))) return 'no data';
   if (parts.every(p => p.err)) return 'failed';
   return which === 'crime' && strict() && parts.some(p => p.older) ? 'none out yet' : '';
 }
@@ -93,6 +95,8 @@ export function load(which) {
     {
       nocluster: true, // the colours say more than a number would
       id: i => rows[i].id,
+      // all that a count of the kinds needs: get() writes a whole page about each, and there are thousands
+      brief: i => ({ kind: rows[i].s.kind === 'live' ? rows[i].what : NAME[rows[i].group] }),
       same: i => at.get(rows[i].lat + ',' + rows[i].lon).map(r => index.get(r)),
       ...(which === 'live'
         ? { ring: true, moves: true, colors: rows.map(r => (wide.on ? COLOR[r.group] : LIVE)) }
@@ -131,4 +135,4 @@ export function areas() {
 }
 export const KIND = { crime: 'Reported crimes', live: 'Emergency calls' };
 /** What a source holds, in words. */
-export const kindOf = s => (s.calls ? 'Calls to the police' : KIND[s.kind]);
+export const kindOf = s => (s.about ? `Only ${s.about}` : s.calls ? 'Calls to the police' : KIND[s.kind]);

@@ -1,11 +1,14 @@
 // Planets of other stars and black holes: the sums first, without a browser, then the two layers in a small picture.
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
-import { axes, kepler } from '../js/universe/layers/worlds.js';
+import { axes, kepler, nameOf } from '../js/universe/layers/worlds.js';
 import { imagine } from '../js/universe/layers/worlds-made.js';
-import { guess, massOf, mildZone, sizeOf } from '../js/universe/look/world-kind.js';
+import { guess, heaviest, massOf, mildZone, sizeOf } from '../js/universe/look/world-kind.js';
 import { styleOf } from '../js/universe/look/world-style.js';
 import { horizon } from '../js/universe/look/hole.js';
 import { AU, length } from '../js/universe/space.js';
+import { weighed } from '../scripts/universe/worlds.mjs';
 const { check, done } = checks('universe-worlds'),
   close = (a, b, k = 0.02) => Math.abs(a - b) <= Math.abs(b) * k;
 
@@ -56,6 +59,75 @@ const { check, done } = checks('universe-worlds'),
     row && row[5].length > 0 && /made up/.test(row.made),
     row,
   );
+}
+
+/* ---- the data ---- */
+const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/core/' + f, import.meta.url))));
+{
+  const { systems } = json('worlds-planets.json.gz'),
+    planets = new Map(systems.flatMap(s => s[5].map(p => [nameOf(s[1], p[0]), p]))),
+    all = systems.reduce((n, s) => n + s[5].length, 0);
+  check('no two planets share a name', planets.size === all, [planets.size, all]);
+  check(
+    'none is called by the end of its name only',
+    ![...planets.keys()].some(n => /^[.\s]|^[A-Z]{1,2} [a-z]$/.test(n)),
+    [...planets.keys()].filter(n => /^[.\s]|^[A-Z]{1,2} [a-z]$/.test(n)),
+  );
+  check(
+    'planets with a number or at pairs of stars have their whole name',
+    ['TOI-4527.01', 'HD 143811 AB b', 'Kepler-80 f'].every(n => planets.has(n)),
+  );
+  const gas = [];
+  for (const name of ['Kepler-80 f', 'Kepler-32 f', 'Kepler-324 b', 'Kepler-42 c', 'K2-137 b', 'Kepler-62 f', 'LP 890-9 c']) {
+    const p = planets.get(name),
+      g = guess(name, {
+        r: p[9],
+        m: p[11],
+        most: p[12] === 3,
+        teq: p[13] || 600,
+        light: 1,
+        teff: 4000,
+        mass: 0.6,
+        a: 0.05,
+        age: 4,
+      });
+    if (p[12] !== 3 || g.m > 5 || ['giant', 'hot', 'neptune'].includes(g.kind)) gas.push([name, p[12], g.kind, g.m]);
+  }
+  check('a mass that is only "at most" is marked, and makes no gas giant of a small planet', !gas.length, gas);
+  const dense = [...planets].filter(([name, p]) => {
+    const g = guess(name, { r: p[9], m: p[11], most: p[12] === 3, teq: p[13] || 600, light: 1, teff: 4000, a: 0.05, age: 4 });
+    return p[9] && p[9] < 4 && g.m > heaviest(p[9]) * 1.05;
+  });
+  check('no small planet is drawn as heavier than a ball of iron', !dense.length, dense.map(d => d[0]).slice(0, 9));
+  const names = json('stars-names.json.gz'),
+    astray = systems.filter(s => !(s[0] in names.facts)).map(s => s[1]);
+  check('planets hang on the stars that are drawn', astray.length <= 4, astray);
+
+  const page = v => `<th>BH mass (M<sub>1</sub>)</th>\n<td>\n ${v} </td><td>x</td> Dynamically confirmed BH`;
+  check('a mass is read from a range', weighed(page('8.4 &ndash; 10.4')).m === 9.4);
+  check('from a value with its doubt', /9\.6 and 13\.1/.test(weighed(page('11.0<sup>+2.1</sup><sub>-1.4</sub>')).guess));
+  check('and as a limit', weighed(page('&ge;7.6&plusmn;0.7')).limit === 'least' && weighed(page('≤7.3')).limit === 'most');
+  const holes = new Map(json('worlds-holes.json.gz').holes.map(h => [h.name, h]));
+  const wrong = Object.entries({
+    '4U 1543-475': 9.4,
+    'GRS 1124-684': 11,
+    'MAXI J1305-704': 8.9,
+    'GS 1354-64': 7.6,
+    'M33 X-7': 11.4,
+    'SMSS J0529-4351': 8e8,
+    '3C 273': 3e8,
+  }).filter(([n, m]) => holes.get(n)?.m !== m);
+  check('black holes have the masses that were measured', !wrong.length, wrong);
+  const { fields, list } = json('galaxies.json.gz'),
+    far = Object.fromEntries(list.map(g => [g[0], g[fields.indexOf('d')] * 1e6])),
+    off = Object.entries({
+      'M33 X-7': 'M33',
+      'NGC 300 X-1': 'NGC300',
+      'M82 X-1': 'M82',
+      'LMC X-1': 'LMC',
+      'VFTS 243': 'LMC',
+    }).filter(([h, g]) => !close(length(holes.get(h).at), far[g], 1e-3));
+  check('holes in other galaxies are as far away as those', !off.length, off);
 }
 
 /* ---- in the page ---- */
@@ -112,6 +184,12 @@ const NAMES = [
     'V404 Cygni',
     'GW150914',
     'S2',
+    'TOI-4527.01',
+    'HD 143811 AB b',
+    'Tatooine',
+    'Osiris',
+    '1A 0620-00',
+    'Cosmic Horseshoe black hole',
   ],
   lost = await uni(async (U, names) => {
     const out = [];
@@ -151,6 +229,13 @@ check(
 check('it is what one must slow down for', await until(U => U.f.room.item?.name === 'TRAPPIST-1 e'));
 const facts = await uni(async U => (await U.items.find('planet:TRAPPIST-1 e').facts(U.days())).map(f => f.join(': ')).join('\n'));
 check('its facts tell size, year and light', /Size: 0\.92/.test(facts) && /6\.1 days/.test(facts) && /Light/.test(facts), facts);
+
+const tell = await uni(async U => {
+  const row = async (id, k) => (await U.items.find(id).facts(U.days())).find(f => f[0] === k)?.[1];
+  return [await row('planet:Kepler-80 f', 'Mass'), await row('planet:Kepler-203 c', 'Mass'), await row('GS1354-64', 'Mass')];
+});
+check('a limit is told as a limit', /^at most 4,?460/.test(tell[0]) && /^at least 7\.6/.test(tell[2]), tell);
+check('a mass that cannot be is told as such', /nothing is that dense/.test(tell[1]), tell[1]);
 
 // from system to system: the planet is always in the middle of the picture, with a ground of its own
 for (const name of ['HD 189733 b', '55 Cancri e']) {

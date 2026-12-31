@@ -35,7 +35,7 @@ const line = {
   fragmentShader: `${COMMON} uniform vec3 uTint; uniform float uGap, uMost; varying vec2 vP; varying float vL, vK;
     void main(){
       float y = abs(vP.y) / uDpr, e = min(vP.x, vL - vP.x) / uDpr, gap = min(uGap, vL / uDpr * .22);
-      float ends = smoothstep(gap, gap * 1.8 + 3., e), core = exp(-y * y * 3.4), glow = .09 * exp(-y * y * .085) * (1. - smoothstep(5., 7., y));
+      float ends = uGap > 0. ? smoothstep(gap, gap * 1.8 + 3., e) : 1., core = exp(-y * y * 3.4), glow = .09 * exp(-y * y * .085) * (1. - smoothstep(5., 7., y));
       gl_FragColor = vec4(uTint * uMost * vK * ends * (core + glow), 1.); }`,
 };
 
@@ -81,7 +81,31 @@ export default {
             ),
           ),
         );
-      return { id, no, c, lines, members, dir, at, far, d, wide, k: 0 };
+      // its name stands where it covers neither bright stars nor lines: the best of some places around the middle
+      const side = norm([-dir[1], dir[0], 0]),
+        up = [dir[1] * side[2] - dir[2] * side[1], dir[2] * side[0] - dir[0] * side[2], dir[0] * side[1] - dir[1] * side[0]],
+        dots = [
+          ...[...members].filter(([hip]) => stars.brightness(hip) < 3.2).map(([, v]) => norm(v)),
+          ...lines.flatMap(([p, q]) => [0.25, 0.5, 0.75].map(t => norm(norm(p).map((v, i) => v + (norm(q)[i] - v) * t)))),
+        ];
+      let sign = dir,
+        best = -9;
+      for (let y = -4; y <= 4; y++)
+        for (let x = -2; x <= 2; x++) {
+          const v = norm(dir.map((a, i) => a + (side[i] * x * 0.22 + up[i] * y * 0.25) * wide));
+          // names are wide and low: what lies beside them is closer than what lies above
+          const free = Math.min(
+            0.16,
+            ...dots.map(p => {
+              const e = p.map((a, i) => a - v[i]),
+                along = e[0] * side[0] + e[1] * side[1] + e[2] * side[2];
+              return Math.hypot(along * 0.45, e[0] * up[0] + e[1] * up[1] + e[2] * up[2]);
+            }),
+          );
+          const worth = free - 0.16 * Math.hypot(x * 0.22, y * 0.25) * wide;
+          if (worth > best) [best, sign] = [worth, v];
+        }
+      return { id, no, c, lines, members, dir, at, sign: sign.map(v => v * d), far, d, wide, k: 0 };
     });
     const total = figures.reduce((n, g) => n + g.lines.length, 0),
       quad = [0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0],
@@ -226,7 +250,7 @@ export default {
             moving = true;
           } else g.k = to;
         }
-        borderK += ((chosen ? 1 - smooth(2, 40, home) : 0) * 0.5 - borderK) * ease;
+        borderK += ((chosen ? 1 - smooth(2, 40, home) : 0) * 0.26 - borderK) * ease;
         borders.mesh.visible = borderK > 0.004 && !!bordered;
         borders.uniforms.uMost.value = borderK;
         if (borders.mesh.visible && borders.lit !== true) {
@@ -259,7 +283,7 @@ export default {
         for (const g of figures) {
           const w = g === chosen ? 90 : g.item.rank * 0.72 * shown;
           if (w < 14) continue;
-          for (let i = 0; i < 3; i++) rel[i] = (g.at[i] - c[i]) * PC;
+          for (let i = 0; i < 3; i++) rel[i] = (g.sign[i] - c[i]) * PC;
           add(g.item, w, rel);
         }
       },

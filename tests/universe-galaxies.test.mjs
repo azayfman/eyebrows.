@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { comoving, redshift, travel } from '../js/universe/look/cosmos.js';
+import { fromRaDec } from '../js/universe/space.js';
 import { axes, code, decode, lookOf, pack, unpack } from '../js/universe/look/galaxy.js';
 
 const { check, done } = checks('universe-galaxies'),
@@ -24,6 +25,12 @@ check(
     near(decode.colour(code.colour(0.6)), 0.6, 0.02) &&
     near(decode.size(code.size(15)), 15, 0.03),
 );
+{
+  // the axis of a disc leans away from the half that is nearer: of Andromeda that is the one in the north-west
+  const z = axes(10.68, 41.27, 77, 38, 1)[2],
+    south = fromRaDec(10.68, 41.26, 1).map((v, i) => v - fromRaDec(10.68, 41.27, 1)[i]);
+  check('Andromeda leans the right way', z.reduce((s, v, i) => s + v * south[i], 0) > 0);
+}
 {
   const n = axes(10.68, 41.27, 77, 38)[2],
     m = unpack(...pack(n));
@@ -136,7 +143,10 @@ const names = [
   'MoM-z14',
   'EinsteinCross',
 ];
-check('all the well-known ones can be flown to', !(await uni((U, l) => l.filter(i => !U.items.find(i)).join(), names)));
+{
+  const gone = await uni((U, l) => l.filter(i => !U.items.find(i)).join(), names);
+  check('all the well-known ones can be flown to', !gone, gone);
+}
 for (const [words, id] of [
   ['Andromeda Galaxy', 'M31'],
   ['Large Magellanic Cloud', 'LMC'],

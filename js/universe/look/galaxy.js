@@ -249,7 +249,7 @@ const MARCH = /* glsl */ `
     #endif
     light += left * core * (BALL(t1) - fa);
     // towards its edge everything ends softly
-    vec3 c = a + b * max(0., -B / A); float end = 1. - smoothstep(.45, 1., dot(c, c)), on = uForm.w;
+    vec3 c = a + b * max(0., -B / A); float end = pow(1. - smoothstep(.1, 1., dot(c, c)), 1.5), on = uForm.w;
     // the eye of the camera pales colours: they get some of their strength back here
     light = max(vec3(0.), mix(vec3(dot(light, vec3(.3, .55, .15))), light, 1.4));
     gl_FragColor = vec4(light * uForm.y * on * end, mix(1., dot(left, vec3(.3, .5, .2)), on * end));

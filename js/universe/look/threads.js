@@ -22,10 +22,10 @@ export function threads(U) {
         uCam: { value: new THREE.Vector3() },
         uTurn: { value: new THREE.Matrix3() },
         uView: { value: new THREE.Vector2(1, 1) },
-        uReach: { value: 500 }, // how far away the threads are that glow, in megaparsecs
+        uReach: { value: 900 }, // how far away the threads are that glow, in megaparsecs
         uGlow: { value: 1 },
       },
-      defines: { STEPS: { low: 24, medium: 30, high: 44 }[U.q.name], CELLS: SIDE.toFixed(1) },
+      defines: { STEPS: { low: 22, medium: 28, high: 44 }[U.q.name], CELLS: SIDE.toFixed(1) },
       vertexShader: `out vec2 vQ; void main(){ vQ = position.xy; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `precision highp float; precision highp sampler3D;
         uniform sampler3D near, tile; uniform vec3 uCam; uniform mat3 uTurn; uniform vec2 uView; uniform float uReach, uGlow;
@@ -48,17 +48,16 @@ export function threads(U) {
           float b = dot(uCam, dir), c = dot(uCam, uCam) - ${(EDGE * EDGE).toFixed(1)}, h = b * b - c;
           outC = vec4(0.); if (h <= 0.) return;
           h = sqrt(h); float a = max(0., -b - h), z = -b + h, j = hash(gl_FragCoord.xy); vec3 sum = vec3(0.);
-          // Threads glow in a thin layer at one distance, and faintly in a second one behind it. All of them together would be a haze.
-          for (int k = 0; k < 2; k++) {
-            float R = k == 0 ? uReach : uReach * 1.75, wide = R * (k == 0 ? .055 : .044), n = float(k == 0 ? STEPS : STEPS / 2), dt = wide * 4.2 / n;
-            for (float i = 0.; i < n; i++) {
-              float q = ((i + j) / n * 2. - 1.) * 2.1, t = a + R + wide * q; if (t > z) break;
-              float e = matter(uCam + dir * t, max(dt * .3, t * .0025)); if (e < .01) continue;
-              // threads are as blue as the young galaxies along them, the knots where they meet as golden as the old ones in there
-              vec3 col = mix(vec3(.12, .27, .95), vec3(.44, .56, 1.), smoothstep(.1, .5, e));
-              if (k == 0) col = mix(col, vec3(1.15, .76, .44), smoothstep(.33, .7, e));
-              sum += col * pow(e, 1.8) * exp(-q * q) / n * (k == 0 ? 1.76 : .53);
-            }
+          // Threads glow in one thin layer, all at the same distance. All of them together would be a haze.
+          float wide = uReach * .03, n = float(STEPS), dt = wide * 4.2 / n;
+          for (float i = 0.; i < n; i++) {
+            float q = ((i + j) / n * 2. - 1.) * 2.1, t = a + uReach + wide * q; if (t > z) break;
+            vec3 p = uCam + dir * t; float s_ = max(dt * .3, t * .0025), e = matter(p, s_);
+            // what is denser than its surroundings: that leaves the ridges and takes the patches away
+            if (e > .01) e = min(1., (e - .8 * matter(p, s_ * 3.2 + 7.)) / .56); if (e < .01) continue;
+            // threads are as blue as the young galaxies along them, the knots where they meet as golden as the old ones in there
+            vec3 col = mix(mix(vec3(.12, .27, .95), vec3(.44, .56, 1.), smoothstep(.1, .5, e)), vec3(1.15, .76, .44), smoothstep(.33, .7, e));
+            sum += col * pow(e, 1.4) * exp(-q * q) * 2.1 / n;
           }
           outC = vec4(sum * uGlow, 1.);
         }`,
@@ -68,13 +67,30 @@ export function threads(U) {
       depthWrite: false,
       transparent: true,
       blending: THREE.AdditiveBlending,
-      uniforms: { a: { value: null }, one: { value: new THREE.Vector2() } },
+      uniforms: {
+        a: { value: null },
+        one: { value: new THREE.Vector2() },
+        uTurn: mat.uniforms.uTurn,
+        uView: mat.uniforms.uView,
+        uPixel: { value: 0.001 }, // width of a pixel of the screen, as an angle
+      },
       vertexShader: `varying vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`,
-      // four looks around each place take the grain out that the uneven steps leave
-      fragmentShader: `uniform sampler2D a; uniform vec2 one; varying vec2 vUv;
-        void main(){ vec3 c = vec3(0.);
+      fragmentShader: `uniform sampler2D a; uniform vec2 one, uView; uniform mat3 uTurn; uniform float uPixel; varying vec2 vUv;
+        vec3 hash(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+        // galaxies on the threads: at most one in each small cube of the sky, more of them where the threads are bright
+        float glitter(vec3 dir, float n, float seed, float m){
+          vec3 q = dir * n, c = floor(q), h = hash(c + seed); if (h.x > m) return 0.;
+          vec3 v = c + .25 + .5 * hash(c + seed + 71.) - q; v -= dir * dot(v, dir);
+          return (.25 + 1.4 * pow(h.y, 4.)) * exp(-1.1 * dot(v, v) / pow(max(uPixel, .0009) * n, 2.));
+        }
+        void main(){
+          // nine looks around each place take the grain out that the uneven steps leave
+          vec3 c = vec3(0.);
           for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y); c += texture2D(a, vUv + o * one).rgb * exp(-.55 * dot(o, o)); }
-          gl_FragColor = vec4(c / 4.61, 1.); }`,
+          c /= 4.61; float m = max(c.r, max(c.g, c.b)); vec3 dir = normalize(uTurn * vec3((vUv * 2. - 1.) * uView, -1.));
+          float g = m < .003 ? 0. : (glitter(dir, 210., 0., min(.9, m * 7.)) + 2.4 * glitter(dir, 87., 9., min(.9, m * 3.))) * min(1., .12 + m * 3.);
+          gl_FragColor = vec4(c * .5 + g * (vec3(.26, .30, .35) + .35 * c / max(m, 1e-3)), 1.);
+        }`,
     }),
     sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), show),
     last = new Float64Array(12);
@@ -122,8 +138,8 @@ export function threads(U) {
   }
   return {
     mesh: sheet,
-    /** cam: place of the camera in megaparsecs. glow: strength. reach: how far away the threads are that glow. */
-    draw(f, cam, glow, reach) {
+    /** cam: place of the camera in megaparsecs. glow: strength. */
+    draw(f, cam, glow) {
       if (glow > 0 && !asked) load();
       if (!ready || glow <= 0.002) {
         sheet.visible = false;
@@ -133,12 +149,12 @@ export function threads(U) {
       const come = Math.min(1, 0.02 + (f.now - since) / 1500);
       if (come < 1) U.wake(200);
       sheet.visible = true;
-      const share = U.q.name === 'high' ? 0.4 : 0.3,
+      const share = { low: 0.42, medium: 0.45, high: 0.5 }[U.q.name],
         w = Math.max(2, Math.round(f.w * share)),
         h = Math.max(2, Math.round(f.h * share)),
         u = mat.uniforms,
         q = U.cam.q,
-        now = [cam[0], cam[1], cam[2], q.x, q.y, q.z, q.w, w, h, glow * come, reach, U.cam.fov];
+        now = [cam[0], cam[1], cam[2], q.x, q.y, q.z, q.w, w, h, glow * come, f.h, U.cam.fov];
       // standing still, the last picture is as good as a new one
       if (now.every((v, i) => Math.abs(v - last[i]) <= 1e-7 * Math.abs(v))) return;
       last.set(now);
@@ -152,7 +168,7 @@ export function threads(U) {
       u.uCam.value.set(cam[0], cam[1], cam[2]);
       u.uTurn.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q));
       u.uView.value.set((t * f.w) / f.h, t);
-      u.uReach.value = reach;
+      show.uniforms.uPixel.value = (2 * t) / f.h;
       u.uGlow.value = glow * come;
       U.post.run(mat, target);
     },

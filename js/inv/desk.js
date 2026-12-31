@@ -1,4 +1,4 @@
-import { h, set, toast, tabs, spinner } from '../core/dom.js';
+import { h, set, swapIn, toast, tabs, spinner } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
@@ -87,7 +87,7 @@ export async function desk() {
         .find(b => b.getAttribute('aria-selected') === 'true')
         ?.scrollIntoView({ inline: 'center', block: 'nearest' });
       if (!made[x]) {
-        set(hold, spinner());
+        swapIn(hold, spinner());
         try {
           made[x] = await make(x);
         } catch (e) {
@@ -98,7 +98,7 @@ export async function desk() {
         }
       }
       if (now === x) {
-        hold.replaceChildren(made[x]);
+        swapIn(hold, made[x]); // it returns as far down as it was left
         made[x].shown?.();
       }
     },

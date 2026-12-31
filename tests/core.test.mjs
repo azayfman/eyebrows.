@@ -124,6 +124,31 @@ const { base, close } = await serve(),
       ].map(D.safeUrl),
     };
   });
+  const axis = await p.evaluate(async () => {
+    const { timeWords } = await import('./js/core/charts.js'),
+      D = 864e5,
+      list = (from, step, n) => Array.from({ length: n }, (_, i) => from + i * step),
+      tell = l => {
+        const w = timeWords(l);
+        return [w.axis(l[0]), w.axis(l.at(-1)), w.exact(l[0])].join('|');
+      };
+    return [
+      tell([1990, 2007, 2025].map(y => Date.UTC(y, 6))),
+      tell(list(Date.UTC(2026, 5, 1), D, 180)),
+      tell(list(Date.UTC(2026, 5, 1), D, 30)),
+      tell(list(Date.UTC(2026, 5, 1, 12), D / 24, 24)),
+      tell(list(+new Date(2026, 5, 1), D, 7)),
+    ];
+  });
+  check(
+    'charts write years, months, days or hours, whichever fits what they cover',
+    axis[0] === '1990|2025|1990' &&
+      axis[1] === 'Jun 2026|Nov 2026|1 Jun 2026' &&
+      axis[2] === '1 Jun|30 Jun|1 Jun 2026' &&
+      /^1 Jun 08:00\|2 Jun 07:00\|1 Jun 2026.*08:00$/.test(axis[3]) &&
+      axis[4] === '1 Jun|7 Jun|1 Jun 2026',
+    axis,
+  );
   check(
     'a day written as midnight in world time stays that day too',
     r.midnight.every(x => x === '31 Dec 2026|31 Dec 2026') && r.later === '30 Dec 2026',
@@ -168,6 +193,8 @@ const { base, close } = await serve(),
       'USA',
       'Springfield',
       'Portland, OR',
+      'Sydney, Australia',
+      'Perth, Australia',
     ]) {
       const [x] = await localPlaces(q);
       o[q] = x ? `${x.name}|${x.cc}|${x.sub}|${x.sure}` : '';
@@ -184,6 +211,8 @@ const { base, close } = await serve(),
     'Jackson, Mississippi': /^Jackson\|US\|Mississippi/,
     'Lebanon, Pennsylvania': /^Lebanon\|US\|Pennsylvania/,
     Niger: /^Niger\|NE\|Country/,
+    'Sydney, Australia': /^Sydney\|AU\|.*Australia\|true/,
+    'Perth, Australia': /^Perth\|AU\|.*Australia/,
     'United States': /^United States\|US\|Country/,
     Guinea: /^Guinea\|GN\|Country/,
     'London, UK': /^London\|GB/,

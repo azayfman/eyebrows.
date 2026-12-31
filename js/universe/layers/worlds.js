@@ -2,7 +2,6 @@
 // Around stars where nobody has found a planet yet, a believable system is made up, and says so.
 import { COMMON, LAMP, SPOT, dice, heat } from '../glsl.js';
 import { AU, PC, fromEq, length, place, say } from '../space.js';
-import { fold } from '../../core/dom.js';
 import { EARTH_KM, KINDS, describe, guess, mildZone, n3, sizeOf, span } from '../look/world-kind.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
@@ -413,7 +412,7 @@ export default {
       }
     };
     setTimeout(step, 400);
-    let words = null;
+    const flat = systems.flatMap(s => s.planets.map((_, i) => [s, i]));
     U.items.source({
       find(id) {
         if (items.has(id)) return items.get(id);
@@ -424,31 +423,17 @@ export default {
         return count;
       },
       list: (kind, from, n) => (sorted()[kind] || []).slice(from, from + n),
-      search(q, n) {
-        words ??= systems.flatMap(s =>
-          s.planets.map((p, i) => {
-            const letter = p[0].match(/ \S+$|\.\d+$/)?.[0] || '', // what follows the name of the star: " b" or ".01"
-              name = nameOf(s.name, p[0]);
-            return [s, i, [name, ...p[1], ...s.also.map(a => a + letter), name.replace(/^GJ /, 'Gliese ')].map(fold)];
-          }),
-        );
-        const parts = q.split(/\s+/),
-          got = [];
-        for (const [s, i, names] of words) {
-          let best = 0;
-          for (const t of names)
-            best = Math.max(
-              best,
-              t === q ? 4 : t.startsWith(q) ? 3 : t.includes(' ' + q) ? 2 : parts.every(w => t.includes(w)) ? 1 : 0,
-            );
-          if (best) got.push([best, s, i]);
-          if (got.length > 600) break;
-        }
-        return got
-          .map(([b, s, i]) => [b * 1000 + item(s, i).rank, s.worlds[i].item])
-          .sort((a, b) => b[0] - a[0])
-          .slice(0, n)
-          .map(x => x[1]);
+      named: {
+        n: flat.length,
+        of(j) {
+          const [s, i] = flat[j],
+            p = s.planets[i],
+            name = nameOf(s.name, p[0]),
+            letter = p[0].match(/ \S+$|\.\d+$/)?.[0] || ''; // what follows the name of the star: " b" or ".01"
+          return [name, ...(p[1] || []), ...s.also.map(a => a + letter)];
+        },
+        rank: j => data.notes?.[nameOf(flat[j][0].name, flat[j][0].planets[flat[j][1]][0])]?.rank || 22,
+        item: j => item(...flat[j]),
       },
     });
 

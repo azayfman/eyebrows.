@@ -229,6 +229,16 @@ await Promise.all([
       'a camera can be seen on the map',
       (await p.innerText('.seltitle')) === 'Live 3' && (await p.evaluate(() => location.hash)) === '#/map/surveillance',
     );
+    // the map was built only now, and the board under it makes room at the same moment: neither may end the flight
+    const at = () =>
+      p.evaluate(async () => {
+        const { map } = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView(),
+          c = map.getCenter();
+        return [map.getZoom(), c.lat, c.lng].map(n => Math.round(n * 100) / 100);
+      });
+    let there;
+    for (let i = 0; i < 60 && (there = await at())[0] !== 13; i++) await p.waitForTimeout(250);
+    check('and a map that was opened just for it goes there', there.join() === '13,39.74,-104.93', there);
     check('no errors', !errs.length, errs);
     await ctx.close();
   })(),

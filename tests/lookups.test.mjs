@@ -130,6 +130,53 @@ check(
   r.note.startsWith('No weakness with this number') && r.failed.length === 1,
   r,
 );
+const product = (vendor, name, defaultStatus, versions) => ({ vendor, product: name, defaultStatus, versions }),
+  weak = (id, affected) =>
+    run('cve', 'cve', id, {
+      cveawg: { ...cveBody, containers: { cna: { ...cveBody.containers.cna, affected } } },
+      'first.org': { data: [] },
+      [kev]: { vulnerabilities: [] },
+    });
+r = await weak('CVE-2024-0003', [
+  product('Wall Makers', 'Wall OS', 'unaffected', [
+    { status: 'unaffected', version: '9.0.0' },
+    { status: 'affected', version: '10.2.0', lessThan: '10.2.9', changes: [{ at: '10.2.9', status: 'unaffected' }] },
+  ]),
+  product('wall makers', 'Wall Router', undefined, [{ status: 'affected', version: '0', lessThanOrEqual: '4' }]),
+  product('Wall Makers', 'Cloud Wall', 'unaffected', [{ status: 'unaffected', version: 'All' }]),
+  product('Good People', 'Good Tool', 'unaffected', []),
+]);
+check(
+  'a product that the record clears is never named as affected, and one maker keeps all its products',
+  labels(r) === 'Wall Makers' &&
+    r.items[0].about.Products === 'Wall OS, Wall Router' &&
+    r.facts.Affected === 'Wall OS: 10.2.0 to before 10.2.9; Wall Router: up to 4' &&
+    r.facts['Not affected'] === 'Cloud Wall, Good Tool',
+  r,
+);
+r = await weak('CVE-2024-0004', [
+  product('Log People', 'Logger', undefined, [
+    {
+      status: 'affected',
+      version: '2.0',
+      lessThan: 'core*',
+      changes: [
+        { at: '2.3.1', status: 'unaffected' },
+        { at: '2.4', status: 'affected' },
+      ],
+    },
+  ]),
+  product('Hat', 'Hat Linux', 'affected', [{ status: 'unaffected', version: '8.7-2', lessThan: '*' }]),
+  product('Old', 'Old Thing', undefined, [{ status: 'affected', version: 'n/a' }]),
+  product('Vague', 'Vague Thing', 'unknown', []),
+]);
+check(
+  'versions that were repaired and broke again, and versions that are only told by what repaired them',
+  r.facts.Affected === 'Logger: 2.0 to before 2.3.1, 2.4 and later; Hat Linux: before 8.7-2; Old Thing; Vague Thing' &&
+    r.items.map(i => i.c).join('') === '3332' &&
+    r.items[3].rel === 'may affect product of',
+  r,
+);
 r = await run('posts', 'topic', 'zebra', { bsky: bad, 'algolia.com': { hits: [] }, mastodon: [], lemmy: { posts: [] } });
 check('posts: a silent site is named', r.failed?.[0]?.site === 'Bluesky' && !r.error, r);
 r = await run('posts', 'topic', 'giraffe', {});

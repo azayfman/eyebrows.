@@ -86,3 +86,159 @@ export async function picture(U, path) {
   t.onUpdate = () => b.close();
   return t;
 }
+
+const FOG = /* glsl */ `
+uniform sampler2D low, was; uniform vec2 uLow, uFull, uShift; uniform mat3 uRay, uBefore; uniform vec3 uGone; uniform float n; in vec2 v; out vec4 o;
+DEPTH
+vec4 soft(vec2 g){ // a tent over four small pixels: hides the different starting points of neighbours
+  vec4 s = vec4(0.); float k = 0.; ivec2 c = ivec2(floor(g - .5)), top = ivec2(uLow) - 1;
+  for (int y = -1; y < 3; y++) for (int x = -1; x < 3; x++) { ivec2 p = c + ivec2(x, y); vec2 d = abs(vec2(p) + .5 - g); float w = max(0., 2.2 - d.x) * max(0., 2.2 - d.y); s += w * texelFetch(low, clamp(p, ivec2(0), top), 0); k += w; }
+  return s / k; }
+void main(){
+  vec2 u = v * .5 + .5, g = u * uLow - uShift; // where this pixel lies among the small ones, whose middles are shifted a little in every picture
+  vec4 even = soft(g);
+  if (n < .5) { o = even; return; }
+  vec3 d = uRay * vec3(v, 1.); float len = length(d); d /= len;
+  vec3 b = transpose(uBefore) * (d * depth(d) + uGone); // the same place, seen by the camera of the last picture
+  vec2 e = b.xy / b.z / vec2(dot(uBefore[0], uBefore[0]), dot(uBefore[1], uBefore[1])), at = e * .5 + .5;
+  float moved = length((e - v) * uFull * .5);
+  if (b.z <= 0. || max(abs(e.x), abs(e.y)) > 1.) { o = even; return; }
+  ivec2 c = ivec2(floor(g)), top = ivec2(uLow) - 1; vec4 now = texelFetch(low, clamp(c, ivec2(0), top), 0), a = now, z = now;
+  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec4 s = texelFetch(low, clamp(c + ivec2(x, y), ivec2(0), top), 0); a = min(a, s); z = max(z, s); }
+  vec4 old = texture(was, at), slack = (z - a) * .35 + .002;
+  float still = 1. - smoothstep(.02, .6, moved);
+  old = mix(clamp(old, a - slack, z + slack), old, still);
+  // a small pixel says most about the pixel that lies in its middle
+  vec2 off = (g - floor(g) - .5) * uFull / uLow; float w = exp(-dot(off, off) * 1.1);
+  float many = mix(min(n, 10.), n, still) * .42;
+  o = mix(mix(old, even, (1. - still) * .12), now, w / (w + many)); }`;
+
+/**
+ * Draws something soft and costly small and makes it sharp again: every picture looks through slightly other points, and all of them
+ * are added up while the camera stands still, or carried along while it moves.
+ * part: how many times smaller (2 or 3). order: renderOrder of the result in the mid picture. depth: GLSL "float depth(vec3 d)", how far away
+ * what one sees in a direction (length 1, axes as in uRay) is; uniforms: what that needs.
+ * Each picture: start(f, moved) gives { uRay, uJitter, uFrame } filled for this picture; then draw into .low; then finish(w).
+ */
+export function fog(U, { part = 2, order = 0, depth = 'float depth(vec3 d){ return 1e6; }', uniforms = {}, turn = null }) {
+  const make = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }),
+    low = make(),
+    full = [make(), make()],
+    uRay = { value: new THREE.Matrix3() },
+    uShift = { value: new THREE.Vector2() },
+    uFrame = { value: 0 },
+    uLow = { value: new THREE.Vector2() },
+    uFull = { value: new THREE.Vector2() },
+    before = new THREE.Matrix3(),
+    m4 = new THREE.Matrix4(),
+    blend = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: {
+        ...uniforms,
+        low: { value: low.texture },
+        was: { value: null },
+        uBefore: { value: before },
+        uGone: { value: new THREE.Vector3() },
+        n: { value: 0 },
+        uRay,
+        uShift,
+        uLow,
+        uFull,
+      },
+      vertexShader: 'out vec2 v; void main(){ v = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: FOG.replace('DEPTH', depth),
+      depthTest: false,
+      depthWrite: false,
+    }),
+    over = new THREE.Mesh(
+      TRI,
+      new THREE.ShaderMaterial({
+        uniforms: { a: { value: null }, w: { value: 1 } },
+        vertexShader: 'varying vec2 u; void main(){ u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader:
+          'uniform sampler2D a; uniform float w; varying vec2 u; void main(){ vec4 c = texture2D(a, u); gl_FragColor = vec4(max(c.rgb, 0.) * w, mix(1., clamp(c.a, 0., 1.), w)); }',
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.SrcAlphaFactor,
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+      }),
+    );
+  over.frustumCulled = false;
+  over.renderOrder = order;
+  over.visible = false;
+  let n = 0,
+    frame = 0,
+    flip = 0;
+  const halton = (i, b) => {
+    let f = 1,
+      r = 0;
+    while (i > 0) {
+      f /= b;
+      r += f * (i % b);
+      i = Math.floor(i / b);
+    }
+    return r;
+  };
+  return {
+    mesh: over,
+    low,
+    uniforms: { uRay, uShift, uFrame, uLow },
+    /** Forgets the pictures so far. */
+    reset: () => (n = 0),
+    /**
+     * gone: how far the camera has moved since the last picture, in the unit of depth and on the axes of uRay. near: the closest depth that counts.
+     * Gives false when nothing has changed and enough pictures have been added up: then there is nothing to draw.
+     */
+    start(f, gone, near) {
+      const bw = Math.ceil(f.w / part),
+        bh = Math.ceil(f.h / part);
+      if (full[0].width !== f.w || full[0].height !== f.h || low.width !== bw) {
+        low.setSize(bw, bh);
+        full.forEach(t => t.setSize(f.w, f.h));
+        uLow.value.set(bw, bh);
+        uFull.value.set(f.w, f.h);
+        n = 0;
+      }
+      before.copy(uRay.value);
+      const tan = Math.tan((U.cam.fov * Math.PI) / 360),
+        ray = uRay.value;
+      ray.setFromMatrix4(m4.makeRotationFromQuaternion(U.cam.q));
+      if (turn) ray.premultiply(turn);
+      const e = ray.elements;
+      let off = 0;
+      for (let i = 0; i < 3; i++) {
+        e[i] *= (tan * f.w) / f.h;
+        e[3 + i] *= tan;
+        e[6 + i] = -e[6 + i];
+        off = Math.max(off, ...[0, 3, 6].map(j => Math.abs(e[i + j] - before.elements[i + j])));
+      }
+      const go = Math.hypot(gone[0], gone[1], gone[2]);
+      if (off > 0.5 || go > near * 0.3) n = 0;
+      else if (off < 1e-7 && go < near * 1e-6) {
+        if (n > 80) return false;
+      } else n = Math.min(n, 12);
+      blend.uniforms.uGone.value.set(gone[0], gone[1], gone[2]);
+      frame++;
+      uShift.value.set(halton(1 + (frame % 32), 2) - 0.5, halton(1 + (frame % 32), 3) - 0.5);
+      uFrame.value = (frame * 0.61803398875) % 1;
+      return true;
+    },
+    finish() {
+      blend.uniforms.was.value = full[flip].texture;
+      blend.uniforms.n.value = n;
+      flip = 1 - flip;
+      paint(U, blend, full[flip]);
+      over.material.uniforms.a.value = full[flip].texture;
+      n++;
+      U.renderer.setRenderTarget(null);
+    },
+  };
+}
+/** For a shader that draws into .low of a fog: the direction of a pixel (v: -1 to 1 over the picture), and where its first step starts (0 to 1). */
+export const RAY = /* glsl */ `
+uniform mat3 uRay; uniform vec2 uShift, uLow; uniform float uFrame;
+float two(vec2 a){ a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
+vec3 ray(){ vec2 v = (gl_FragCoord.xy + uShift) / uLow * 2. - 1.; return normalize(uRay * vec3(v, 1.)); }
+float first(){ return fract(two(.5 * gl_FragCoord.xy) * .25 + two(gl_FragCoord.xy) + .03125 + uFrame); }`;

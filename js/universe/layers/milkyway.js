@@ -2,9 +2,10 @@
 //
 // Close to the Sun the picture is a photograph (made of the light of more than a thousand million stars that ESA's Gaia measured).
 // Everywhere else it is a volume: a map of the disc seen from above gives the light of old and young stars, glowing gas and dust,
-// each with its own thickness, and a ray is followed through it. On the way from one to the other the volume is corrected in every
+// each with its own thickness, and a ray is followed through it. Generated stars (look/swarm.js) stand in it wherever one goes. On the way from one to the other the volume is corrected in every
 // direction from the Sun so that it looks exactly like the photograph there; the correction fades as one gets further away.
-import { noiseBox, paint, picture } from '../look/cloud.js';
+import { RAY, fog, noiseBox, paint, picture } from '../look/cloud.js';
+import { swarm } from '../look/swarm.js';
 import { CENTRE, PC, fromGal, place, toGal } from '../space.js';
 
 const WIDE = 40, // kiloparsecs from edge to edge of the map of the disc
@@ -36,19 +37,19 @@ void medium(vec3 p, float foot, out vec3 light, out float dust){
   h = abs(z + turb * .05 * near);
   float thin = exp(-h / (.28 * flare)) / (.56 * flare), thick = exp(-h / (.85 * flare)) / (1.7 * flare);
   float d1 = exp(-h / (.085 * flare)) / (.17 * flare), d2 = exp(-h / (.2 * flare)) / (.4 * flare);
-  light = vec3(1., .83, .64) * (m.r * .062 * (thin * .86 + thick * .14))
-        + vec3(.58, .77, 1.) * (m.g * .07 * d1 * (1. + .8 * turb * near))
-        + vec3(1., .26, .36) * (m.b * .12 * d1 * (1. + turb * near));
-  dust = m.a * .62 * (d1 * mix(1., .25 + th, .85) * .8 + d2 * .12 * th * th);
+  light = vec3(1., .80, .58) * (m.r * .066 * (thin * .86 + thick * .14))
+        + vec3(.58, .77, 1.) * (m.g * .15 * d1 * (1. + .8 * turb * near))
+        + vec3(1., .26, .36) * (m.b * .3 * d1 * (1. + turb * near));
+  dust = m.a * 1.15 * (d1 * mix(1., .25 + th, .85) * .8 + d2 * .12 * th * th);
   // the bar, thick as a peanut in its inner half, 27 degrees from the line to the Sun
   vec2 u = vec2(-p.x * .891 + p.y * .454, p.x * .454 + p.y * .891);
   float ax = abs(u.x), ay = abs(u.y), az = abs(p.z), puff = .24 + .16 * exp(-pow((ax - 1.1) / .7, 2.));
   float inner = pow(pow(ax * ax / 1.1 + ay * ay / .27, 1.5) + pow(az / puff, 3.), .3333);
   float bar = exp(-pow(ax / 4.1, 4.) - pow(ay / .55, 2.) - az / .2);
-  light += vec3(1., .70, .42) * (.95 * exp(-inner * 1.55) + .105 * bar);
+  light += vec3(1., .70, .42) * (1.7 * exp(-inner * 1.6) + .16 * bar);
   float core = length(p) + .012; light += vec3(1., .78, .55) * (.012 / (core * core) * exp(-core / .12));
   // the halo: old stars far above and below
-  light += vec3(1., .86, .72) * .0055 * pow(1. + length(vec3(p.xy, p.z * 1.5)) / 1.4, -3.3);
+  light += vec3(1., .86, .72) * .0055 * pow(1. + length(vec3(p.xy, p.z * 1.5)) / 1.4, -3.3) * (1. - smoothstep(1.8, 3.5, az)) * (1. - smoothstep(14., 19., r));
 }`;
 
 const MARCH = /* glsl */ `
@@ -61,6 +62,7 @@ vec4 march(vec3 o, vec3 d, float jitter, float wide){
   q = sqrt(q);
   float t0 = max(max(min(za, zb), (-b - q) / a), 0.), t1 = min(max(za, zb), (-b + q) / a), t = t0;
   if (t1 <= t0) return vec4(0., 0., 0., 1.);
+  float side = length(d.xy); // a step straight down does not blur the map
   vec3 L = vec3(0.), T = vec3(1.);
   for (int i = 0; i < STEPS; i++) {
     vec3 p = o + d * t; float h = abs(p.z - bend(p, length(p.xy)));
@@ -69,7 +71,7 @@ vec4 march(vec3 o, vec3 d, float jitter, float wide){
     ds = min(ds, .16 + .2 * length(p));
     ds = min(max(ds, (t1 - t) / float(STEPS - i) * .8), t1 - t + 1e-4);
     float at = t + ds * jitter; p = o + d * at;
-    vec3 e; float k; medium(p, max(at * wide, ds * .3), e, k);
+    vec3 e; float k; medium(p, max(at * wide * .5, ds * .3 * side), e, k);
     if (uTrue > 0.) e *= exp(uTrue * correction(p));
     vec3 x = max(REDDEN * (k * ds), 1e-3), through = exp(-x);
     L += T * e * ds * (1. - through) / x;
@@ -81,6 +83,18 @@ vec4 march(vec3 o, vec3 d, float jitter, float wide){
 
 /** Where on the photograph a direction is: longitude 0 in the middle, growing to the left. */
 const SPHERE = `vec2 sphere(vec3 d){ return vec2(.5 - atan(d.y, d.x) * .15915494309, .5 - asin(clamp(d.z, -1., 1.)) * .31830988618); }`;
+
+// How many stars there are at a place, compared with the surroundings of the Sun; p in parsecs from the middle. The same in JavaScript below
+const STARS = /* glsl */ `
+uniform sampler2D uCount; uniform vec2 uUsual; uniform float uStars;
+vec4 flatMap(vec2 p){ vec4 m = textureLod(uCount, vec2(p.x, -p.y) / ${(WIDE * 1000).toFixed(1)} + .5, 0.); return m * m * vec4(3.2, 3., 2., 4.); }
+vec2 stars(vec3 p){
+  vec4 m = flatMap(p.xy); float h = abs(p.z), r = length(p), ax = -p.x * .891 + p.y * .454, ay = p.x * .454 + p.y * .891;
+  float bulge = 9. * exp(-1.4 * length(vec3(ax / 1050., ay / 520., p.z / 330.))), halo = .0016 * pow(max(r, 500.) / 8178., -3.4);
+  return vec2(m.r / uUsual.x * (.86 * exp(-h / 280.) + .14 * exp(-h / 850.)) + bulge + halo, m.g / uUsual.y * exp(-h / 85.)); }
+// what the catalogue of real stars has is not generated a second time: everything that looks bright enough from the Sun
+bool hide(vec3 p, float m){ return m + 1.50515 * log2(max(dot(p + ${vec(MID.map(v => v * 1000))}, p + ${vec(MID.map(v => v * 1000))}), 1e-4)) - 5. < uStars; }
+float dim(vec3 eye, vec3 p){ float a = 0.; vec3 d = p - eye; for (int i = 0; i < 3; i++) { vec3 q = eye + d * (float(i) + .5) / 3.; a += flatMap(q.xy).a * exp(-abs(q.z) / 95.); } return min(a * length(d) * .0021, 7.); }`;
 
 export default {
   id: 'milkyway',
@@ -101,7 +115,6 @@ export default {
         uFix: { value: null },
         uEye: { value: new THREE.Vector3() },
         uWide: { value: 0.001 },
-        uRay: { value: new THREE.Matrix3() },
       },
       steps = { high: 72, medium: 40, low: 26 }[U.q.name];
 
@@ -128,38 +141,25 @@ export default {
 
     /* ---- the volume, drawn small and laid over the picture ---- */
     const buffer = (w, h) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }),
-      small = buffer(4, 4),
       common = `precision highp sampler3D; uniform float uTrue, uStride; uniform sampler2D uFix; ${SPHERE}
         vec3 correction(vec3 p){ return textureLod(uFix, sphere(normalize(p + ${vec(MID)} + 1e-5)), 0.).rgb; }
         ${MEDIUM} ${MARCH.replaceAll('STEPS', steps)}`,
+      mist = fog(U, {
+        part: high ? 2 : 3,
+        order: -29,
+        turn: toG,
+        uniforms: { uEye: shared.uEye },
+        // what one sees lies in the disc, or, when one looks along it, some way off
+        depth: `uniform vec3 uEye; float depth(vec3 d){ float t = abs(d.z) < 1e-4 ? 1e4 : -uEye.z / d.z, e = length(uEye); return t > 0. ? min(t, e + 8.) : e + 8.; }`,
+      }),
       volume = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
-        uniforms: shared,
+        uniforms: Object.assign(shared, mist.uniforms),
         vertexShader: QUAD,
-        fragmentShader: `${common} uniform vec3 uEye; uniform mat3 uRay; uniform float uWide; in vec2 v; out vec4 o;
-          float two(vec2 a){ a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
-          void main(){ vec2 g = gl_FragCoord.xy; o = march(uEye, normalize(uRay * vec3(v, 1.)), two(.5 * g) * .25 + two(g) + .03125, uWide); }`,
+        fragmentShader: `${common} ${RAY} uniform vec3 uEye; uniform float uWide; out vec4 o; void main(){ o = march(uEye, ray(), first(), uWide); }`,
         ...flat,
       }),
-      over = new THREE.Mesh(
-        new THREE.PlaneGeometry(2, 2),
-        new THREE.ShaderMaterial({
-          uniforms: { a: { value: small.texture }, px: { value: new THREE.Vector2() }, w: { value: 0 } },
-          vertexShader: FLAT,
-          // sixteen neighbours have sixteen different starting points: their middle has no steps in it
-          fragmentShader: `uniform sampler2D a; uniform vec2 px; uniform float w; varying vec2 u;
-            void main(){ vec4 c = .25 * (texture2D(a, u + px * vec2(-1., -1.)) + texture2D(a, u + px * vec2(1., -1.)) + texture2D(a, u + px * vec2(-1., 1.)) + texture2D(a, u + px * vec2(1., 1.)));
-              gl_FragColor = vec4(c.rgb * w, mix(1., c.a, w)); }`,
-          blending: THREE.CustomBlending,
-          blendSrc: THREE.OneFactor,
-          blendDst: THREE.SrcAlphaFactor,
-          transparent: true,
-          ...flat,
-        }),
-      );
-    over.frustumCulled = false;
-    over.renderOrder = -29;
-    over.visible = false;
+      over = mist.mesh;
     group.add(over);
 
     /* ---- what is loaded after the first picture ---- */
@@ -192,6 +192,7 @@ export default {
       );
       sheet.dispose();
       shared.uDisc.value = t.texture;
+      people(t.texture);
       shared.uNoise.value = noiseBox(U);
       // how much the volume differs from the photograph, seen from the Sun: the logarithm of one over the other
       const wide = high ? 1024 : 512,
@@ -231,6 +232,80 @@ export default {
         U.wake();
       }
     }
+    /* ---- the generated stars ---- */
+    let field = null;
+    function people(disc) {
+      // a small copy of the map, read back, so that JavaScript counts with the same numbers
+      const n = 256,
+        t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false }),
+        data = new Uint8Array(n * n * 4);
+      once(
+        new THREE.ShaderMaterial({
+          uniforms: { a: { value: disc } },
+          vertexShader: FLAT,
+          fragmentShader: `uniform sampler2D a; varying vec2 u; void main(){ gl_FragColor = textureLod(a, u, log2(float(textureSize(a, 0).x) / ${n}.)); }`,
+          ...flat,
+        }),
+        t,
+      );
+      U.renderer.readRenderTargetPixels(t, 0, 0, n, n, data);
+      U.renderer.setRenderTarget(null);
+      t.dispose();
+      const count = new THREE.DataTexture(data, n, n);
+      count.minFilter = count.magFilter = THREE.LinearFilter;
+      count.needsUpdate = true;
+      const top = [3.2, 3],
+        read = (x, y, c) => {
+          const u = Math.min(n - 1.001, Math.max(0, (x / (WIDE * 1000) + 0.5) * n - 0.5)),
+            v = Math.min(n - 1.001, Math.max(0, (0.5 - y / (WIDE * 1000)) * n - 0.5)),
+            i = Math.floor(u),
+            j = Math.floor(v),
+            a = (k, l) => data[((j + l) * n + i + k) * 4 + c] / 255,
+            s = u - i,
+            w = v - j,
+            m = (a(0, 0) * (1 - s) + a(1, 0) * s) * (1 - w) + (a(0, 1) * (1 - s) + a(1, 1) * s) * w;
+          return m * m * top[c];
+        },
+        usual = [0, 1].map(c => {
+          let s = 0;
+          for (let i = 0; i < 360; i++) s += read(8178 * Math.cos(i / 57.3), 8178 * Math.sin(i / 57.3), c) / 360;
+          return s;
+        }),
+        uStars = { value: 9 },
+        m1 = MID.map(v => v * 1000),
+        fromSun = (x, y, z) => Math.hypot(x + m1[0], y + m1[1], z + m1[2]);
+      field = swarm(U, {
+        id: 'mw',
+        name: 'the Milky Way',
+        anchor: U.anchor('milkyway', CENTRE),
+        axes: toG.clone().transpose(),
+        uniforms: { uCount: { value: count }, uUsual: { value: new THREE.Vector2(...usual) }, uStars },
+        density: STARS,
+        dim: ' ',
+        hide: ' ',
+        dens(x, y, z) {
+          const h = Math.abs(z),
+            ax = -x * 0.891 + y * 0.454,
+            ay = x * 0.454 + y * 0.891,
+            bulge = 9 * Math.exp(-1.4 * Math.hypot(ax / 1050, ay / 520, z / 330)),
+            halo = 0.0016 * (Math.max(Math.hypot(x, y, z), 500) / 8178) ** -3.4;
+          return [
+            (read(x, y, 0) / usual[0]) * (0.86 * Math.exp(-h / 280) + 0.14 * Math.exp(-h / 850)) + bulge + halo,
+            (read(x, y, 1) / usual[1]) * Math.exp(-h / 85),
+          ];
+        },
+        gone: (x, y, z, m) => m + 5 * Math.log10(Math.max(0.01, fromSun(x, y, z))) - 5 < uStars.value,
+        // close to the Sun all that can be seen is in the catalogue
+        idle(e, s) {
+          uStars.value = U.starLimit || 9;
+          const seen = m => 10 ** ((uStars.value + 5 - m) / 5);
+          return !s.whole && fromSun(...e) < seen(s.to) - s.r * 10 ** ((s.from - s.to) / 5);
+        },
+      });
+      group.add(field.mid);
+      U.items.source({ find: id => field.find(id) });
+      U.wake();
+    }
     U.later = [...(U.later || []), more().catch(e => console.error('universe milky way', e))];
 
     /* ---- the item ---- */
@@ -260,14 +335,16 @@ export default {
     U.items.kind('galaxy', 'Galaxies', 60);
     U.items.add(item);
 
-    const g = new THREE.Matrix4(),
-      cols = new THREE.Matrix3(),
-      away = [0, 0, 0];
+    const away = [0, 0, 0];
     return {
       mid: group,
       ready: () => ready,
+      /** The generated stars closest to the camera, for the stars part: it gives them their bodies. */
+      closest: n => (field ? field.nearest(n) : []),
+      field: () => field,
       update(f) {
         const s = sky.material.uniforms;
+        field?.update();
         if (fresh) {
           s.k.value = Math.min(1, s.k.value + f.dt / 1.2);
           if (s.k.value === 1) {
@@ -288,27 +365,14 @@ export default {
         if (!over.visible) return;
         over.material.uniforms.w.value = w;
         shared.uTrue.value = 1 - ramp(Math.log(200), Math.log(2500), Math.log(sun));
-        // half the size; a phone gets a third
-        const part = high ? 2 : 3,
-          bw = Math.ceil(f.w / part),
-          bh = Math.ceil(f.h / part);
-        if (small.width !== bw || small.height !== bh) {
-          small.setSize(bw, bh);
-          over.material.uniforms.px.value.set(1 / bw, 1 / bh);
-        }
-        // the corners of the picture as directions on galactic axes
-        const tan = Math.tan((U.cam.fov * Math.PI) / 360),
-          m = cols.setFromMatrix4(g.makeRotationFromQuaternion(U.cam.q)).premultiply(toG).elements,
-          ray = shared.uRay.value.elements;
-        for (let i = 0; i < 3; i++) {
-          ray[i] = m[i] * tan * (f.w / f.h);
-          ray[3 + i] = m[3 + i] * tan;
-          ray[6 + i] = -m[6 + i];
-        }
-        shared.uEye.value.set(p[0] / 1000 - MID[0], p[1] / 1000 - MID[1], p[2] / 1000 - MID[2]);
-        shared.uWide.value = (2 * tan) / bh;
-        paint(U, volume, small);
-        U.renderer.setRenderTarget(null);
+        const e = shared.uEye.value,
+          gone = [p[0] / 1000 - MID[0] - e.x, p[1] / 1000 - MID[1] - e.y, p[2] / 1000 - MID[2] - e.z];
+        e.set(p[0] / 1000 - MID[0], p[1] / 1000 - MID[1], p[2] / 1000 - MID[2]);
+        // close to the disc a small step moves the picture more
+        if (!mist.start(f, gone, Math.max(0.02, Math.abs(e.z), Math.hypot(e.x, e.y) - 16))) return;
+        shared.uWide.value = (2 * Math.tan((U.cam.fov * Math.PI) / 360)) / mist.low.height;
+        paint(U, volume, mist.low);
+        mist.finish();
       },
       labels(f, add) {
         U.rel(middle, away);

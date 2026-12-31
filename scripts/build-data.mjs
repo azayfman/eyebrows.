@@ -43,7 +43,7 @@ import { harm, jamming } from './conflict.mjs';
 import { KINDS, eventRows } from './events.mjs';
 import { delays, noFly } from './faa.mjs';
 import { SATELLITES, hotSpots, mergeSpots } from './fires.mjs';
-import { FEEDS, newsItems, newsList } from './news.mjs';
+import { FEEDS, NEWS_DAYS, newsItems, newsList, since, stored } from './news.mjs';
 import { askOSM, findOSM, key } from './osm.mjs';
 import { countryFinder, fromOSM, fromWRI, mergePlants } from './plants.mjs';
 import { GONE, PLANNED, details, lifeRow, plateGrid, plateRow, speller } from './plates.mjs';
@@ -1126,16 +1126,27 @@ export const jobs = {
     every: HOUR,
     source: Object.keys(FEEDS).join(', '),
     min: 60,
+    v: 2,
     async run({ prev, extra }) {
-      const older = name => prev.data.filter(x => x.s === name && Date.now() - Date.parse(x.at) < 3 * DAY);
+      const kept = stored(prev?.data),
+        of = name => kept.filter(x => x.s === name),
+        now = Date.now();
+      extra.from = {}; // outlet: since when its headlines are complete, so that the page never counts over a gap
       const parts = await inParts(
         Object.entries(FEEDS).map(([name, [url, kind]]) => [
           name,
-          async () => newsItems(await get(url, { as: 'text', timeout: 25e3 }), name, kind),
+          async () => {
+            const l = newsItems(await get(url, { as: 'text', timeout: 25e3 }), name, kind);
+            if (l.length) extra.from[name] = since(l, of(name), prev?.from?.[name], now);
+            return l;
+          },
         ]),
-        { prev, extra, older, days: 3 },
+        { prev, extra, older: of, days: NEWS_DAYS },
       );
-      return newsList(parts.flat());
+      for (const name of extra.late || []) if (prev?.from?.[name]) extra.from[name] = prev.from[name];
+      extra.note = `Headlines of the last ${NEWS_DAYS} days. Older ones are not kept.`;
+      // the newest wording of a headline counts, so what has just been fetched comes first
+      return newsList([...parts.flat(), ...kept]);
     },
   },
   sanctions: {

@@ -209,19 +209,21 @@
   "bytes": 17032
  },
  "news": {
-  "updated": "2026-12-30T02:03:47.223Z",
-  "source": "Sky News, Al Jazeera, CBC, NBC News, ABC Australia, euronews, France 24, UN News, Bellingcat, ReliefWeb, UN humanitarian news, The New Humanitarian, Krebs on Security, The Hacker News, US Federal Reserve, European Central Bank, World Trade Organization",
+  "updated": "2026-12-31T21:53:34.288Z",
+  "source": "Sky News, Al Jazeera, CBC, NBC News, ABC Australia, euronews, France 24, Africanews, Agência Brasil, The Hindu, Global Voices, UN News, Bellingcat, ReliefWeb, UN humanitarian news, The New Humanitarian, Krebs on Security, The Hacker News, US Federal Reserve, European Central Bank, World Trade Organization",
   "group": "fast",
   "every": 1,
-  "count": 327,
+  "count": 480,
   "ok": true,
+  "note": "Headlines of the last 7 days. Older ones are not kept.",
   "late": [
    "ReliefWeb"
   ],
   "lateSince": {
-   "ReliefWeb": "2026-12-29T18:28:49.650Z"
+   "ReliefWeb": "2026-12-31T19:05:28.003Z"
   },
-  "bytes": 144817
+  "bytes": 217269,
+  "v": 2
  },
  "alpr": {
   "updated": "2026-12-30T02:17:47.761Z",

@@ -6,7 +6,7 @@ import { jobs } from '../scripts/build-data.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
-import { newsItems, newsList } from '../scripts/news.mjs';
+import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
@@ -458,6 +458,58 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     { ...feed[0], s: 'UN humanitarian news', k: 'aid', u: 'https://un.example/x' },
   ]);
   check('news: a story in two feeds appears once, in the special list', l.length === 1 && l[0].k === 'aid', l);
+  const no = newsItems(
+    [
+      'Friday news quiz: a strike, a pull-up record and a leader',
+      'Latest news bulletin | December 31st, 2026 – Evening',
+      'In photos: the year on the coast',
+      'The December Daily: Test Yourself With Our Geolocation Challenge',
+    ]
+      .map((t, i) => item(t, 'https://a.example/n/' + i))
+      .join('') +
+      item('A match', 'https://a.example/5').replace('</item>', '<category><![CDATA[Sport]]></category></item>') +
+      item('Bulletin on the harvest', 'https://a.example/6').replace('</item>', '<category>World</category></item>'),
+    'A',
+    'world',
+    now,
+  );
+  check('news: quizzes, bulletins and sport are no world news', no.length === 1 && /harvest/.test(no[0].t), no);
+
+  // the store: a feed holds only its newest headlines, the older ones stay for a week
+  const row = (h, s = 'France 24') => ({
+      s,
+      k: FEEDS[s][1],
+      t: `Story of ${h}`,
+      d: '',
+      u: 'https://f.example/' + h,
+      at: hoursAgo(h),
+    }),
+    rss = hours =>
+      hours.map(h => item(`Story of ${h}`, 'https://f.example/' + h, '', new Date(Date.now() - h * 36e5).toUTCString())).join(''),
+    feeds = hours => Object.entries(FEEDS).map(([n, [u]]) => [u, n === 'France 24' ? rss(hours) : rss([])]),
+    week = {
+      updated: hoursAgo(1),
+      from: { 'France 24': hoursAgo(80) },
+      data: [row(3), row(5), row(80), row(24 * 8), { ...row(9), s: 'Closed Paper' }],
+    };
+  let j = await run('news', feeds([1, 2, 3, 5]), { prev: week });
+  check(
+    'news: what is no longer in the feed stays for a week',
+    j.data?.map(x => x.t.slice(9)).join() === '1,2,3,5,80',
+    j.error || j.data,
+  );
+  check('news: the count goes on without a gap', j.extra.from['France 24'] === week.from['France 24'], j.extra);
+  j = await run('news', feeds([1, 2]), { prev: week });
+  check(
+    'news: after a gap the count starts again',
+    Math.abs(Date.parse(j.extra.from['France 24']) - Date.now() + 72e5) < 6e4,
+    j.extra,
+  );
+  j = await run('news', feeds([]), { prev: week });
+  check('news: when no feed answers the older copy stays', /none of the sources/.test(j.error), j);
+  const t = Array.from({ length: 20 }, (_, i) => ({ at: hoursAgo(i) }));
+  check('news: one very old story in a feed does not count', since([...t, { at: hoursAgo(150) }], [], null) > hoursAgo(20));
+  check('news: nothing is said about more than a week', since([{ at: hoursAgo(900) }], [], null) > hoursAgo(24 * 7 + 1));
 }
 
 /* contractors */

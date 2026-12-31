@@ -290,7 +290,20 @@ check('an ordinary remark is no sign of AI', t === true, t);
 
 /* ---- the preview inside a photo ---- */
 const jpg = await drawn('image/jpeg', 640, 480),
-  inside = await drawn('image/jpeg', 160, 120),
+  // the photo itself, made smaller, as a camera does it
+  inside = Buffer.from(
+    await p.evaluate(
+      async b => {
+        const c = Object.assign(document.createElement('canvas'), { width: 160, height: 120 }),
+          x = c.getContext('2d');
+        x.imageSmoothingQuality = 'high';
+        x.drawImage(await createImageBitmap(new Blob([new Uint8Array(b)])), 0, 0, 160, 120);
+        const o = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+        return [...new Uint8Array(await o.arrayBuffer())];
+      },
+      [...jpg],
+    ),
+  ),
   other = await p.evaluate(
     async b => {
       const i = await createImageBitmap(new Blob([new Uint8Array(b)])),
@@ -593,6 +606,21 @@ await ctx.close();
     await p.locator('.drop:visible').first().waitFor();
     check(`${tab} fits a phone`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await p.close();
+  }
+  {
+    const { p } = await open(c, srv.base, '#/investigate/media');
+    const [f] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.drop:visible').first().click()]);
+    await f.setFiles({ name: 'small.png', mimeType: 'image/png', buffer: png });
+    await p.getByText('SHA-256').waitFor();
+    const y = await p.getByRole('heading', { name: 'Result' }).evaluate(e => e.getBoundingClientRect().top);
+    check('on a phone the result comes into view by itself', y >= 0 && y < 330, y);
+    const low = await p.evaluate(() =>
+      [...document.querySelectorAll('.roomy .btn, .roomy select')]
+        .filter(e => e.offsetParent)
+        .map(e => [e.textContent.slice(0, 30), e.getBoundingClientRect().height])
+        .filter(x => x[1] < 39.5),
+    );
+    check('and every button there is large enough for a finger', !low.length, low);
   }
   await c.close();
 }

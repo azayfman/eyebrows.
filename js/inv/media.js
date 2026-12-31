@@ -14,6 +14,7 @@ import {
   table,
   plural,
   csv,
+  compact,
   spinner,
 } from '../core/dom.js';
 import { idb, persist, saveError } from '../core/store.js';
@@ -262,6 +263,12 @@ export function mediaTab() {
     playing?.stop();
     shown = playing = null;
     set(out, h('p', { class: 'note', role: 'status' }, h('span', { class: 'spin' }), ' ', step));
+    // on a phone the answer lies below what was pressed
+    if (compact()) {
+      const p = out.closest('.panel');
+      p.classList.add('landing'); // tall enough to reach the top of the screen while it is still empty
+      p.scrollIntoView({ block: 'start' });
+    }
     let kind, hash;
     try {
       kind = await kindOf(f);

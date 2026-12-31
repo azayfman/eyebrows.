@@ -1804,7 +1804,7 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
         ? 'Right'
         : european
           ? 'None. The ZZZ marks a European number, which has no check character'
-          : /^[1-57]/.test(v)
+          : /^[1-57L]/.test(v) // North America and China check it
             ? 'Does not fit. A typing mistake or an altered number'
             : 'Does not fit. That is normal for vehicles made for Europe and most other countries, whose numbers have none',
       'Recalls of this model and year': calls ? num(l.length) : '',

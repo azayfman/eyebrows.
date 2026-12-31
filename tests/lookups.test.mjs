@@ -606,8 +606,14 @@ for (const [vin, maker, land] of [
     r,
   );
 }
-r = await run('vin', 'vehicle', 'TMBJJ7NE8L0000001', { decodevinvalues: bad });
-check('and also when the register is silent, which is said', r.facts.Vehicle === 'Škoda' && r.failed.length === 1 && !/does not know/.test(r.note), r); // prettier-ignore
+r = await run('vin', 'vehicle', 'TMBJJ7NE8L0000002', { decodevinvalues: bad });
+check(
+  'and also when the register is silent, which is said',
+  r.facts.Vehicle === 'Škoda' && r.failed?.length === 1 && !/does not know/.test(r.note),
+  r,
+);
+r = await run('vin', 'vehicle', 'LSVAA49J132000002', { decodevinvalues: { Results: [{ Make: '' }] } });
+check('Chinese numbers have a check character too', /typing mistake/.test(r.facts['Check character']), r);
 
 /* who else is on the server */
 const text = body => ({ status: 200, contentType: 'text/plain', body });

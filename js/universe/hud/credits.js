@@ -27,7 +27,13 @@ const BY = ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
       ', from the catalogue of Cardiff University',
     ],
     ['Nebulae and pulsars', 'OpenNGC, ', SA, '; VizieR (CDS Strasbourg); ATNF Pulsar Catalogue'],
-    ['Galaxies', 'SDSS; DESI, ', BY, '; Cosmicflows; GLADE+; 2MRS; 6dFGS; HyperLEDA; Local Volume Database; OpenNGC, ', SA],
+    [
+      'Galaxies',
+      'SDSS; DESI and its Legacy Surveys, ',
+      BY,
+      '; Cosmicflows; GLADE+; 2MRS; 6dFGS; HyperLEDA; Local Volume Database; OpenNGC, ',
+      SA,
+    ],
     ['The oldest light', 'ESA and the Planck Collaboration'],
   ];
 

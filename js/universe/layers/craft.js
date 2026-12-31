@@ -1,54 +1,85 @@
 // Spacecraft that left the Earth: where they are, the way they flew, and models to fly around.
 import { day, num } from '../../core/dom.js';
 import * as E from '../../astro/ephem.js';
+import * as K from '../../astro/craft.js';
 import * as O from '../../astro/objects.js';
 import { craftBody, sizeOf } from '../look/craft.js';
 import { thread } from '../look/thread.js';
 import { alone, dots, openness } from '../small/dots.js';
 import { AU, C, PC, SOL, length, place, say } from '../space.js';
 
-// id -> [model, rank, other names, something worth knowing]
+// id -> [model, rank, something worth knowing]. The rest is in data/craft.json, which the solar system view reads too
 const MORE = {
-  '-31': ['voyager', 88, ['V1'], 'It carries a golden record with sounds and pictures of the Earth, for whoever may find it.'],
-  '-32': ['voyager', 84, ['V2'], 'It left the bubble of the solar wind in 2018 and still sends measurements home.'],
-  '-98': ['newhorizons', 78, [], 'It is still at work far beyond Pluto.'],
-  '-96': [
-    'parker',
-    76,
-    ['Parker'],
-    'No other thing made by people has moved as fast: 192 km a second at its closest to the Sun.',
-  ],
-  '-144': ['solo', 52, ['SolO']],
-  '-28': ['juice', 58, ['Jupiter Icy Moons Explorer']],
-  '-159': ['clipper', 60, ['Clipper']],
-  '-61': ['juno', 62, []],
-  '-49': ['lucy', 52, []],
-  '-255': ['psyche', 50, ['Psyche spacecraft']],
-  '-121': ['bepi', 50, ['Bepi-Colombo']],
-  '-91': ['hera', 46, []],
-  '-64': ['osiris', 48, ['OSIRIS-REx', 'Apex']],
+  '-31': ['voyager', 88, 'It carries a golden record with sounds and pictures of the Earth, for whoever may find it.'],
+  '-32': ['voyager', 84, 'It left the bubble of the solar wind in 2018 and still sends measurements home.'],
+  '-98': ['newhorizons', 78, 'It is still at work far beyond Pluto.'],
+  '-96': ['parker', 76, 'No other thing made by people has moved as fast: 192 km a second at its closest to the Sun.'],
+  '-144': ['solo', 52],
+  '-28': ['juice', 58],
+  '-159': ['clipper', 60],
+  '-61': ['juno', 62],
+  '-49': ['lucy', 52],
+  '-255': ['psyche', 50],
+  '-121': ['bepi', 50],
+  '-91': ['hera', 46],
+  '-64': ['osiris', 48],
   '-170': [
     'webb',
     86,
-    ['JWST', 'Webb', 'Webb telescope'],
     'Its mirror of 18 gold-coated pieces, 6.5 metres wide, sees warmth from the first galaxies. A sunshield as large as a tennis court keeps it colder than -220 °C. The mirror never sees the Sun; here it is shown brighter than it is.',
   ],
-  '-234': ['stereo', 34, ['STEREO Ahead']],
-  '-23': ['pioneer', 60, []],
-  '-24': ['pioneer', 56, []],
-  '-55': ['stereo', 34, []],
-  '-227': ['scope', 46, ['Kepler space telescope', 'K2']],
-  '-79': ['scope', 42, ['Spitzer Space Telescope']],
-  '-203': ['psyche', 44, []],
-  '-226': ['osiris', 46, ['Philae']],
-  '-82': ['voyager', 48, ['Huygens']],
-  '-37': ['hera', 44, ['Hayabusa 2']],
-  '-21': ['stereo', 40, ['Solar and Heliospheric Observatory']],
-  '-139479': ['parker', 50, []],
-  '-680': ['scope', 48, []],
+  '-234': ['stereo', 34],
+  '-23': ['pioneer', 60],
+  '-24': ['pioneer', 56],
 };
-// Models that only stand in for the real thing: their exact look is not the one of this craft
-const STAND_IN = new Set(['-55', '-227', '-79', '-203', '-226', '-82', '-37', '-21', '-139479', '-680']);
+// Those without a model of their own get one of the same kind: a box with two wings, a telescope, a dish
+const LIKE = {
+  '-55': ['stereo', 34],
+  '-227': ['scope', 46],
+  '-79': ['scope', 42],
+  '-203': ['psyche', 44],
+  '-226': ['osiris', 46],
+  '-82': ['voyager', 48],
+  '-37': ['hera', 44],
+  '-21': ['stereo', 40],
+  '-139479': ['parker', 50],
+  '-680': ['scope', 48],
+  '-211': ['scope', 54],
+  '-43': ['stereo', 34],
+  '-156': ['stereo', 36],
+  '-95': ['scope', 56],
+  '-74': ['osiris', 52],
+  '-41': ['osiris', 46],
+  '-143': ['osiris', 42],
+  '-62': ['osiris', 42],
+  '-9901491': ['osiris', 42],
+  '-202': ['osiris', 42],
+  '-53': ['osiris', 42],
+  '-3': ['hera', 38],
+  '-9': ['hera', 34],
+  '-10': ['hera', 32],
+  '-239': ['psyche', 44],
+  '-85': ['osiris', 50],
+  '-155': ['hera', 40],
+  '-152': ['hera', 40],
+  '-1176': ['box', 34],
+  '-1024': ['hera', 60],
+  '-1023': ['hera', 44],
+  '-2': ['stereo', 38],
+  '-77': ['voyager', 48],
+  '-93': ['stereo', 36],
+  '-30': ['psyche', 30],
+  '-29': ['stereo', 34],
+  '-130': ['hera', 36],
+  '-236': ['stereo', 42],
+  '-140': ['stereo', 34],
+  '-248': ['osiris', 36],
+  '-486': ['scope', 38],
+  '-489': ['scope', 36],
+  '-5': ['hera', 36],
+  '-143205': ['box', 42],
+  '-135': ['hera', 40],
+};
 // Distance in km for a good look at those with long thin arms
 const VIEW = { voyager: 0.0105, pioneer: 0.0085, webb: 0.034, parker: 0.0075, juno: 0.03, solo: 0.024 };
 const DOT = [1, 0.96, 0.88];
@@ -73,38 +104,36 @@ export default {
   name: 'Spacecraft',
   async make(U) {
     const { THREE } = U,
-      near = new THREE.Group(),
-      [, older] = await Promise.all([
-        O.D.craft?.length ? true : O.load('craft'),
-        U.load('small/probes.json.gz', 'json').catch(() => []),
-        // craft that end at an asteroid stay there
-        O.D.rocks?.orbits?.length ? true : O.load('asteroids'),
-      ]),
-      list = [...(O.D.craft || []), ...older],
-      firstDay = c => E.days(new Date(c.launch + 'T00:00Z').getTime());
+      near = new THREE.Group();
+    await Promise.all([
+      O.D.craft?.length ? true : O.load('craft'),
+      // craft that end at an asteroid stay there
+      O.D.rocks?.orbits?.length ? true : O.load('asteroids'),
+    ]);
+    const list = O.D.craft || [],
+      firstDay = K.firstDay,
+      /** The asteroid or the comet that a craft has reached, as an item. */
+      goal = n =>
+        U.items.find(
+          n === '67P'
+            ? '67P/Churyumov-Gerasimenko'
+            : n === '1'
+              ? '1 Ceres'
+              : O.D.rocks?.orbits?.find(o => o[0].startsWith(n + ' '))?.[0],
+        ),
+      goalAt = (n, d) => {
+        const pl = goal(n)?.at(d);
+        return pl ? pl.p.map(x => x / AU) : null;
+      },
+      called = c => ({ moon: 'the Moon', earth: 'the Earth' })[c.then] || E.byId(c.then)?.n || goal(c.then)?.name || '';
 
     /** AU from the Sun, or null: not launched yet, or it is over. */
     const where = (c, d) => {
-      const p = c.p;
-      if (d < p[0][0]) return d >= firstDay(c) ? E.earthAt(d) : null;
-      if (d <= p.at(-1)[0] || c.free) return E.follow(p, d);
-      const planet = E.byId(c.then);
-      let v = null,
-        R = 0;
-      if (planet) {
-        v = E.helio(planet, d);
-        R = planet.r;
-      } else if (c.then) {
-        const it = U.items.find(c.then === '67P' ? '67P/Churyumov-Gerasimenko' : c.then === '1' ? '1 Ceres' : idOf(c.then)),
-          pl = it?.at(d);
-        if (pl) {
-          v = pl.p.map(x => x / AU);
-          R = it.r;
-        }
-      }
-      if (!v) return null;
-      // it circles there; where on its orbit nobody publishes in advance, so it gets a quiet round of its own
-      const r = (3.2 * R + 60) / AU,
+      const v = K.craftAt(c, d, goalAt);
+      if (!v || K.how(c, d) !== 'there') return v;
+      // it is there; where exactly nobody publishes in advance, so it gets a quiet round of its own
+      const planet = E.byId(c.then),
+        r = (3.2 * (planet ? planet.r : goal(c.then)?.r || 0) + 60) / AU,
         w = ((d * 24) / (planet ? 53 : 170)) % 1;
       return [
         v[0] + r * Math.cos(w * 2 * Math.PI),
@@ -112,26 +141,21 @@ export default {
         v[2] + r * Math.sin(w * 2 * Math.PI) * 0.43,
       ];
     };
-    const idOf = n => O.D.rocks?.orbits?.find(o => o[0].startsWith(n + ' '))?.[0];
-    const fate = (c, d) => {
-      const end = c.p.at(-1)[0];
-      if (d <= end) return d > U.days() + 2 && E.time(d) > Date.now() ? 'Planned path' : 'From its measured path';
-      if (c.free) return `Drifting on, as an estimate: the published path ends in ${new Date(E.time(end)).getUTCFullYear()}`;
-      return 'In orbit there. Its exact place is not known here, so it is only a guess';
-    };
+    const fate = (c, d) =>
+      K.outside(c, d, called(c)) || (d > U.days() + 2 && E.time(d) > Date.now() ? 'Planned path' : 'From its measured path');
 
     U.items.kind('craft', 'Spacecraft', 50);
     const all = list
       .filter(c => c.p?.length > 1)
       .map(c => {
-        const [model, rank, also, fact] = MORE[c.id] || ['box', 40, []],
+        const [model, rank, fact] = MORE[c.id] || LIKE[c.id] || ['box', 40],
           pl = place(SOL, [0, 0, 0]),
           // long thin arms do not count, or one would stand "above" a craft whose dish is far away
           r = Math.min(sizeOf(model), VIEW[model] ? VIEW[model] / 3 : 1);
         const it = {
           id: c.id,
           name: c.n,
-          also: [...also, c.n + ' spacecraft'],
+          also: [...(c.also || []), c.n + ' spacecraft'],
           kind: 'craft',
           rank,
           r,
@@ -142,6 +166,8 @@ export default {
           rel: [0, 0, 0],
           p: [0, 0, 0],
           far: 1e30,
+          // around a planet or the Moon there are many: from afar they would hide it
+          low: d => (c.since || c.then) && d >= (c.since || c.p.at(-1)[0]) && !!E.byId(c.then),
           at(d) {
             const v = where(c, d);
             if (!v) return null;
@@ -165,30 +191,38 @@ export default {
               ? [0, 1, 2].map(k => sunny * s[k] + beside * (side[k] / m) + (k === 2 ? above : 0))
               : [0, 1, 2].map(k => 0.5 * s[k] + 0.35 * (t[k] / q) + 0.75 * (side[k] / m) + (k === 2 ? 0.3 : 0));
           },
-          text: c.note + (fact ? ' ' + fact : ''),
+          get text() {
+            return K.story(c) + (fact ? ' ' + fact : '');
+          },
           facts(d) {
             const v = where(c, d);
             if (!v)
               return [
                 ['Launched', day(c.launch)],
-                ['Place', d < firstDay(c) ? 'Not launched yet on this day' : 'It no longer exists on this day'],
+                ['Place', d < firstDay(c) ? 'Not launched yet on this day' : fate(c, d)],
               ];
             const e = E.earthAt(d),
               away = Math.hypot(v[0] - e[0], v[1] - e[1], v[2] - e[2]) * AU,
-              q = where(c, d - 0.05),
-              speed = q && d - 0.05 > c.p[0][0] ? (Math.hypot(v[0] - q[0], v[1] - q[1], v[2] - q[2]) * AU) / 4320 : 0,
+              at = K.round(c, d),
+              u = at?.at(d),
+              step = at ? 0.0002 : 0.05,
+              q = at ? at.at(d - step) : where(c, d - step),
+              speed = q && d - step > c.p[0][0] ? (length(q.map((x, k) => x - (u || v)[k])) * AU) / step / 86400 : 0,
+              host = at && (at.id === 'moon' ? E.LUNA : E.byId(at.id)),
+              near = host && ({ moon: 'the Moon', earth: 'the Earth' }[at.id] || host.n),
               years = (d - firstDay(c)) / 365.25;
             return [
               ['From the Earth', say(away)],
               ['Radio takes', `${lightTime(away)} to reach us`],
               ['From the Sun', say(length(v) * AU)],
-              ...(speed ? [['Speed', `${few(speed)} km a second around the Sun`]] : []),
+              ...(at ? [[`Above ${near}`, say(length(u) * AU - host.r)]] : []),
+              ...(speed ? [['Speed', `${few(speed)} km a second around ${near || 'the Sun'}`]] : []),
               ['Launched', `${day(c.launch)}${years > 1 ? `, ${Math.floor(years)} years before` : ''}`],
               ['Built by', c.who],
               ['Place', fate(c, d)],
             ];
           },
-          made: STAND_IN.has(c.id)
+          made: !MORE[c.id]
             ? 'The model only stands for a craft of this kind. The path is the real one.'
             : 'A simple model with the real size and layout. The path is the real one.',
           links: [
@@ -216,6 +250,32 @@ export default {
         return out;
       },
       paths = new Map(); // item -> { line, day }
+    /** The whole way around the Sun as [day, how strong]: known, planned, and carried on after the end of the known path. */
+    const way = (c, times, d) => {
+      const more = K.after(c, d),
+        end = c.p.at(-1)[0],
+        before = times.filter(t => t < d - 0.001),
+        plan = times.filter(t => t > d + 0.001).slice(0, 200),
+        room = N - 1 - plan.length - more.length,
+        span = d - c.p[0][0] || 1,
+        // the way already flown fades towards the launch; the way planned is only a hint
+        out = before.slice(-room).map(t => [t, 0.16 + 0.5 * Math.max(0, 1 - (d - t) / span) ** 1.6]);
+      // after a gap the line begins again
+      if (more.length && more[0] > end + 1 && out.length) out.at(-1)[1] = 0;
+      more.forEach((t, i) => out.push([t, i || more[0] <= end + 1 ? 0.6 : 0]));
+      return { before: out, after: plan.map(t => [t, 0.12]), stay: d > end && !more.length };
+    };
+    /** Days for one lap up to the day d, close together where the craft is fast. */
+    const loop = (c, d) => {
+      const [, e, , , , near, days] = c.orbit,
+        now = ((d - near) / days) * 2 * Math.PI;
+      let E = now;
+      for (let i = 0; i < 40; i++) E -= (E - e * Math.sin(E) - now) / (1 - e * Math.cos(E));
+      return Array.from({ length: 361 }, (_, i) => {
+        const a = E - 2 * Math.PI * (1 - i / 360);
+        return near + ((a - e * Math.sin(a)) / (2 * Math.PI)) * days;
+      });
+    };
     const drawPath = (it, f, strong) => {
       let q = paths.get(it);
       if (!q) {
@@ -223,32 +283,44 @@ export default {
         near.add(q.line.mesh);
       }
       const c = it.craft,
-        far = it.far / AU;
-      if (Math.abs(q.day - f.d) > (far < 0.001 ? 1e-5 : far < 0.1 ? 0.005 : 0.2)) {
+        far = it.far / AU,
+        // close to a craft that circles something the lap counts, from afar the way around the Sun
+        at = far < 0.1 && K.round(c, f.d);
+      if (Math.abs(q.day - f.d) > (far < 0.001 ? 1e-5 : far < 0.1 ? 0.005 : 0.2) || q.lap !== !!at) {
         q.day = f.d;
+        q.lap = !!at;
         q.at = [...it.p];
-        const before = q.times.filter(t => t < f.d - 0.001),
-          after = q.times.filter(t => t > f.d + 0.001),
-          whole = [...before.slice(-(N - 1 - Math.min(after.length, 200))), f.d, ...after.slice(0, 200)],
-          k0 = whole.indexOf(f.d),
-          span = f.d - c.p[0][0] || 1,
-          // right at the craft the line fades, so that it does not run through it
-          soon = where(c, f.d + 0.001) || it.p.map(x => x / AU),
-          ahead = soon.map((x, k) => x * AU - it.p[k]),
+        // right at the craft the line fades, so that it does not run through it
+        const soon = where(c, f.d + 0.001) || it.p.map(x => x / AU),
+          here = at && at.at(f.d),
+          ahead = (at ? at.at(f.d + 1e-4).map((x, k) => x - here[k]) : soon.map((x, k) => x - it.p[k] / AU)).map(x => x * AU),
           n = length(ahead) || 1,
-          gaps = [-900, -12, 12, 900].map(x => (x * it.r) / n);
-        q.line.draw(whole.length + 3, (i, o) => {
+          gaps = [-900, -12, 12, 900].map(x => (x * it.r) / n),
+          own = (v, o) => {
+            for (let k = 0; k < 3; k++) o[k] = v[k] * AU - (at ? here[k] * AU : q.at[k]);
+          },
+          { before, after, stay } = !at
+            ? way(c, q.times, f.d)
+            : at.days
+              ? {
+                  before: loop(c, f.d)
+                    .map((t, i) => [t, 0.1 + 0.5 * (i / 360)])
+                    .slice(0, -1),
+                  after: [],
+                }
+              : way(c, q.times, f.d),
+          k0 = before.length,
+          head = stay && !at ? 0 : 4;
+        q.line.draw(k0 + head + after.length, (i, o) => {
           const j = i - k0;
-          if (j >= 0 && j < 4) {
+          if (j >= 0 && j < head) {
             for (let k = 0; k < 3; k++) o[k] = ahead[k] * gaps[j];
-            o[3] = j === 0 ? 0.66 : j === 3 ? 0.12 : 0;
+            o[3] = j === 0 ? 0.66 : j === 3 && after.length ? 0.12 : 0;
             return;
           }
-          const t = whole[j < 0 ? i : i - 3],
-            v = where(c, t) || E.follow(c.p, t);
-          for (let k = 0; k < 3; k++) o[k] = v[k] * AU - q.at[k];
-          // the way already flown fades towards the launch; the way planned is only a hint
-          o[3] = t > f.d ? 0.12 : 0.16 + 0.5 * Math.max(0, 1 - (f.d - t) / span) ** 1.6;
+          const [t, s] = j < 0 ? before[i] : after[j - head];
+          own(at ? at.at(t) : where(c, t) || E.follow(c.p, t), o);
+          o[3] = s;
         });
       }
       base.p[0] = q.at[0];
@@ -309,7 +381,7 @@ export default {
         }
         // nobody could see one from so far; a small light marks the place
         const s =
-          Math.max(chosen ? 0.5 : 0, 0.26 * show) *
+          Math.max(chosen ? 0.5 : 0, 0.26 * show * (it.low(f.d) ? smooth(0.06, 0.015, d / AU) : 1)) *
           (1 - smooth(0.6, 2.4, wide)) *
           smooth(1.5, 8, d / PC / Math.max(U.u.uStep?.value || 0, 1e-30));
         if (s > 0.01) lights.add(it.rel, DOT, U.u.uDpr.value * 3, s);
@@ -359,6 +431,7 @@ export default {
             out = length(it.p) / AU,
             w = it.rank * Math.max(open, smooth(0.02, 0.004, d)) - 7 * Math.max(0, Math.log10(d / 0.3)) - (out < R / 8 ? 40 : 0);
           if (it === U.chosen) add(it, 100, it.rel);
+          else if (it.low(f.d) && d > 0.03) continue;
           else if (w * alone(f, it.far) > 16) add(it, Math.min(w, 78), it.rel);
         }
       },

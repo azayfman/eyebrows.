@@ -21,6 +21,7 @@ const FILES = [
   'css/investigate.css',
   'css/map.css',
   'js/astro/astro.js',
+  'js/astro/craft.js',
   'js/astro/ephem.js',
   'js/astro/events.js',
   'js/astro/objects.js',

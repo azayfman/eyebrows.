@@ -14,8 +14,12 @@ export const code = {
 };
 export const decode = { mag: b => -5 - b * 0.085, colour: b => (b / 255) * 1.2, size: b => 0.02 * 2 ** (b / 18) };
 /** What a galaxy is, in one byte: kind * 32 + flatness (0 to 31). */
-export const KIND = { ball: 0, lens: 1, spiral: 2, barred: 3, loose: 4 };
-export const kindOf = (t, bar) => (t == null ? 2 : t <= -3 ? 0 : t <= 0 ? 1 : t >= 9 ? 4 : bar ? 3 : 2);
+export const KIND = { ball: 0, lens: 1, spiral: 2, barred: 3, loose: 4, quasar: 5, faint: 6 };
+/** t: type from -5 to 10. mv: brightness. Small balls (dwarfs) have no bright middle. */
+export const kindOf = (t, bar, mv = -20) =>
+  t == null ? 2 : t <= -3 ? (mv > -14.5 ? 6 : 0) : t <= 0 ? 1 : t >= 9 ? 4 : bar ? 3 : 2;
+/** Light of a patch of a galaxy against that of a usual one, tamed, from its brightness and radius (thousands of parsecs). The same sum as in SPECK. */
+export const patch = (mv, r) => Math.min(2, Math.max(0.004, (10 ** (-0.4 * (mv + 21)) * (15 / r) ** 2) ** 0.5));
 
 /**
  * How a galaxy lies in space, from what is seen of it: ra, dec (degrees), inc (tilt: 0 from above, 90 from the side), pa (direction of
@@ -81,10 +85,10 @@ export function specks(U, extra) {
       void main(){
         vec4 at = modelViewMatrix * vec4(p.xyz * (uHalf / 32767.), 1.);
         float d = length(at.xyz), r = 2e-5 * exp2(a.z / 18.), D = r / d * uPx, M = -5. - a.x * .085;
-        // how much light a patch of it sends out, tamed: the dimmest dwarfs stay visible, the densest balls do not glare
-        float sb = clamp(pow(pow(10., -.4 * (M + 21.)) * pow(1.5e-2 / r, 2.), .45), .12, 2.2);
-        // smaller than a pixel it loses light with distance, more slowly than in truth so that the far ones still show
-        float x = D / (1.1 * uDpr), far = d / uReach, small = min(1., x), k = sb * mix(pow(small, 1.25), 1., smoothstep(.6, 1.6, x)) / (1. + far * far);
+        // how much light a patch of it sends out, see patch() above
+        float sb = clamp(sqrt(pow(10., -.4 * (M + 21.)) * pow(1.5e-2 / r, 2.)), .004, 2.);
+        // smaller than a pixel it loses light with distance, more slowly than in truth, so that the far ones still show as a fine dust
+        float gain = pow(uReach / 150., .75), x = D / (1.1 * uDpr), y = x * gain, k = sb * mix(y / (1. + y), 1., smoothstep(.5, 1.6, x)) / (1. + pow(d / uReach, 1.7) * step(x, 1.));
         k *= uOpen;
         for (int i = 0; i < 8; i++) if (uHide[i].x == float(gl_VertexID)) k *= uHide[i].y;
         k *= steady(d * 1e6);
@@ -106,7 +110,7 @@ export function specks(U, extra) {
           vec2 q = (gl_PointCoord - .5) * vec2(2.7, -2.7);
           float u = dot(q, vN.xy) / vN.z, w = dot(q, vec2(-vN.y, vN.x)), r = sqrt(u * u + w * w), c = length(q);
           float edge = 1. - smoothstep(.95, 1.32, c);
-          shape = vK.x < .5 ? .95 / (1. + r * r * 60.) + .3 * exp(-r * 4.) :
+          shape = vK.x > 5.5 ? .55 * exp(-r * r * 3.2) : vK.x < .5 ? .95 / (1. + r * r * 60.) + .3 * exp(-r * 4.) :
             .42 * exp(-r * 3.4) + (vK.x < 1.5 ? .7 : vK.x > 3.5 ? .05 : .45) / (1. + dot(q, q) * mix(160., 90., vN.z));
           shape *= edge;
         }
@@ -136,7 +140,7 @@ const SPIRAL = [
  * The numbers that make the picture of a galaxy, from its name, type (-5 to 10), bar (0 to 2) and colour. more: what is known better.
  * Lengths are counted in the radius of the galaxy.
  */
-export function lookOf(id, t, bar, c, more = {}) {
+export function lookOf(id, t, bar, c, light = 1, more = {}) {
   const rnd = dice('look ' + id),
     seed = rnd() * 90,
     s = {
@@ -151,9 +155,10 @@ export function lookOf(id, t, bar, c, more = {}) {
       flat: 0.7,
       thick: 0.028,
       colour: c,
+      light, // of everything
     };
   if (t == null) t = c > 0.7 ? -2 : 4;
-  if (t <= -3) Object.assign(s, { disc: 0, ball: 1, core: 0.085 });
+  if (t <= -3) Object.assign(s, { disc: 0, ball: light < 0.2 ? 0.6 : 1, core: light < 0.2 ? 0.34 : 0.085 });
   else if (t <= 0) {
     Object.assign(s, { disc: 0.42, ball: 0.62, core: 0.115, flat: 0.75, thick: 0.04 });
     s.mix = [0.12 + rnd() * 0.35 * (t === 0 ? 2 : 1), 0.06, 0.02, seed];
@@ -317,7 +322,7 @@ export function closeups(U, places = 6) {
             uMap: { value: tex?.texture || null },
             uTexel: { value: (2 * REACH) / size },
             uBody: { value: new THREE.Vector4(s.look.disc, s.look.ball, s.look.core, s.look.flat) },
-            uForm: { value: new THREE.Vector4(s.look.thick, 1, 1, 0) },
+            uForm: { value: new THREE.Vector4(s.look.thick, s.look.light, 1, 0) },
             uOld: { value: rgb(s.look.colour + 0.08) },
             uCore: { value: rgb(s.look.colour + 0.2) },
             uYoung: { value: new THREE.Vector3(0.5, 0.68, 1) },
@@ -426,13 +431,14 @@ export function closeups(U, places = 6) {
         u.uEye.value.set(s.eye[0], s.eye[1], s.eye[2]);
         u.uAxes.value.set(x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]);
         u.uForm.value.w = s.on;
+        u.uForm.value.y = s.look.light * s.open;
         // grains show from some hundred pixels on; the larger the galaxy on the screen, the more of them and the brighter each
         const css = s.px / U.u.uDpr.value,
           show = THREE.MathUtils.smoothstep(css, 60, 260);
         if (show > 0) {
           k.dot.visible = true;
           k.dot.material.uniforms.uR.value = s.r;
-          k.dot.material.uniforms.uGlow.value = 0.16 * show * s.on;
+          k.dot.material.uniforms.uGlow.value = 0.16 * show * s.on * s.open * Math.max(0.12, Math.min(1.2, s.look.light));
           grains.setDrawRange(0, Math.round(many * Math.min(1, 0.15 + css / 500)));
         }
         area += Math.min(f.w * f.h, 4 * (REACH * s.px) ** 2);

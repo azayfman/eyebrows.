@@ -137,13 +137,13 @@ export function makeFly(U) {
     rotate(z, angle * (1 - Math.exp(-k * s * s)));
     return angle;
   }
-  /** Turns the view towards a direction. k: share of the way. Gives back the angle that was missing. */
-  function aim(dir, k) {
+  /** Turns the view towards a direction. k: share of the way, most: radians at most. Gives back the angle that was missing. */
+  function aim(dir, k, most = 9) {
     const v = ahead(),
       ax = cross(v, dir),
       s = length(ax),
       angle = Math.atan2(s, dot(v, dir));
-    if (angle > 1e-12) rotate(s > 1e-9 ? unit(ax) : axis(1), angle * k);
+    if (angle > 1e-12) rotate(s > 1e-9 ? unit(ax) : axis(1), Math.min(angle * k, most));
     return angle;
   }
 
@@ -328,7 +328,7 @@ export function makeFly(U) {
     for (const [t, what, v] of pace) if (now - t < 90) glide[what] += v / 0.09;
     pace = [];
   }
-  const still = () => Object.keys(glide).forEach(k => (glide[k] = 0)),
+  const still = () => Object.keys(glide).forEach(k => (glide[k] = todo[k] = 0)),
     zoom = (v, at) => {
       grip = at;
       todo.zoom += v;
@@ -596,7 +596,6 @@ export function makeFly(U) {
     turning = null;
     circle = false;
     still();
-    for (const k in todo) todo[k] = 0;
     held = 0;
     U.emit('leave', T || null);
     U.wake(way_.T * 1000 + 500);
@@ -641,7 +640,8 @@ export function makeFly(U) {
       const k = smooth(0.45, 0.95, u);
       cam.q.slerp(t.q, u > 0.97 ? 1 : ease(f.dt, 0.9 - 0.8 * k));
     } else {
-      aim(dir, ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))));
+      // never a whip: the head turns no faster than one would like to look
+      aim(dir, ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))), 2.3 * f.dt * smooth(-0.2, 0.7, t.t));
       straighten(f.dt * 2.4 * smooth(0.05, 0.3, u));
     }
     t.rush = smooth(0.3, 1.6, fast / here) * smooth(0.3, 0.88, dot(way, ahead()));
@@ -772,7 +772,7 @@ export function makeFly(U) {
   }
   function step(f) {
     // somebody else moved the camera: begin anew from there
-    if (last && (last.p !== cam.at.p || last.a !== cam.at.a) && !same(cam.at, last)) fresh(f);
+    if (last && (last.p !== cam.at.p || last.a !== cam.at.a) && !same(cam.at, last)) fresh(f.d);
     busy = 0;
     carry(f);
     sound(f);
@@ -804,7 +804,9 @@ export function makeFly(U) {
     motion(f);
   }
   const same = (a, b) => length(between(a, b)) <= 1e-9 * (length(a.p) + length(b.p) + length(plus(a.a.at, b.a.at, -1)) * PC);
-  function fresh(f) {
+  function fresh(d) {
+    if (trip) finish(false);
+    still();
     push = [0, 0, 0];
     fast = 0;
     held = 0;
@@ -812,9 +814,21 @@ export function makeFly(U) {
     rolled = false;
     up = NORTH;
     ride = null;
-    if (U.chosen && solid(U.chosen)) board(U.chosen, f, true);
+    if (U.chosen && solid(U.chosen)) board(U.chosen, { d }, true);
     U.post.settle?.();
+    last = cam.at;
   }
+  // time may run fast: what one jumped to must not be gone by the next picture
+  const jump = U.jump;
+  U.jump = (id, opts) => {
+    if (trip) finish(false);
+    const ok = jump(id, opts);
+    if (ok) {
+      fresh(U.days());
+      up = opts?.up || NORTH;
+    }
+    return ok;
+  };
   /** What the pictures need to know about the movement. */
   function motion(f) {
     const c = fast / C,
@@ -983,7 +997,7 @@ export function makeFly(U) {
     up = goal.up || NORTH;
     rolled = false;
     last = cam.at;
-    if (U.f) board(goal.item || goal.beside, U.f, true);
+    board(goal.item || goal.beside, { d }, true);
     U.post.settle?.();
     U.wake();
     if (goal.item) U.emit('arrive', goal.item);

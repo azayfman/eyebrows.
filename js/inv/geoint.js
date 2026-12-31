@@ -9,36 +9,26 @@ import {
   num,
   copy,
   toast,
-  pickFile,
   spinner,
   table,
-  when,
   plural,
   compact,
   regionName,
 } from '../core/dom.js';
 import { get, health } from '../core/net.js';
-import { parseCoords, onePlace, km, sun, compass, nearestCity } from '../core/geo.js';
+import { parseCoords, onePlace, km, compass, nearestCity } from '../core/geo.js';
+import { readGeoLink } from '../core/coords.js';
+import { goHere, here } from '../core/here.js';
+import { height } from '../core/units.js';
 import { overpass, osmLink } from '../map/layers.js';
 import { maplibregl, baseStyle } from '../map/map.js';
-import { picturesOf, pictureSource } from '../map/fresh.js';
 import * as G from './model.js';
-import {
-  area,
-  bearing,
-  dist,
-  dms,
-  heading,
-  lineLength,
-  mapLinks,
-  readShapes,
-  ringArea,
-  shadowTimes,
-  sunDay,
-  sunLine,
-  utm,
-} from './geotools.js';
-// Geoint: one spot, its Sun and shadows, what is near it, tracks from files, and measuring.
+import { area, bearing, dist, dms, heading, lineLength, mapLinks, ringArea, utm } from './geotools.js';
+import { importedFiles } from './geofiles.js';
+import { newPictures, olderPictures } from './geosat.js';
+import { sunTool } from './geosun.js';
+// Geoint: one spot, its Sun and shadows, what is near it, satellite pictures of it, tracks from files, and measuring.
+// The Sun is in geosun.js, the satellite pictures in geosat.js, the files in geofiles.js, and the sums in geotools.js.
 const FIND = [
   ['man_made=surveillance', 'Security cameras', 'Security camera'],
   ['man_made=communications_tower', 'Radio masts', 'Radio mast'],
@@ -72,16 +62,30 @@ export function geoTab() {
     ready, // fulfilled when layers can be added
     pin = null,
     marker,
+    pinAt = 0, // when it was set
     tab = 'spot',
-    imports = 0,
     asked = 0, // counts place searches, so that a slow one cannot move the pin later
     stop = null, // ends the questions about an earlier pin
-    sunAt = null, // the time picked under Sun and shadow, kept when the pin moves
     onClick = null, // set while measuring
-    pic = null, // the satellite picture picked under New pictures
-    rolls = {}; // and the lists it came from, by kind, the newest first
-  const picBar = h('div', { class: 'row', role: 'status' });
-  const files = []; // imported files on the map
+    bubble = null; // the little window that names what was pressed
+  /** What the other parts of this desk need to know. */
+  const X = {
+      side: sideB,
+      map: () => map,
+      ready: () => ready,
+      pin: () => pin,
+      zoom: () => map.getZoom(),
+      draw: features =>
+        src('sun', features, [{ id: 'sun', type: 'line', paint: { 'line-color': ['get', 'c'], 'line-width': 5 } }]),
+      /** On a phone the map stands above the panel: brings it back into view after something was put on it. */
+      look: () => compact() && mapB.scrollIntoView({ block: 'center' }),
+      tell,
+      names,
+    },
+    older = olderPictures(X),
+    news = newPictures(X),
+    sunny = sunTool(X),
+    imported = importedFiles(X);
 
   const fc = features => ({ type: 'FeatureCollection', features }),
     shape = (type, coordinates, properties = {}) => ({ type: 'Feature', geometry: { type, coordinates }, properties }),
@@ -93,6 +97,35 @@ export function geoTab() {
       layers.forEach(l => map.addLayer({ source: id, ...l }));
     };
 
+  /** A small window at a position that names what is there. Without a position it goes away. */
+  function tell(at, ...content) {
+    bubble?.remove();
+    bubble = null;
+    if (!at || map.blank) return;
+    bubble = new maplibregl.Popup({ maxWidth: '260px', offset: 9, className: 'gname' })
+      .setLngLat([at[0], at[1]])
+      .setDOMContent(h('div', content))
+      .addTo(map);
+  }
+  /** Writes the names of the dots of a source beside them. */
+  function names(source, id, colour) {
+    map.addLayer({
+      id,
+      type: 'symbol',
+      source,
+      filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['coalesce', ['get', 'name'], ''], '']],
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 13,
+        'text-variable-anchor': ['left', 'right', 'bottom', 'top'],
+        'text-radial-offset': 0.8,
+        'text-max-width': 11,
+      },
+      paint: { 'text-color': colour, 'text-halo-color': '#0b0910', 'text-halo-width': 1.6 },
+    });
+  }
+
   /* ---- finding a place ---- */
   async function search(e) {
     e.preventDefault();
@@ -103,6 +136,7 @@ export function geoTab() {
     const c = parseCoords(text);
     if (c) {
       set(said);
+      goHere({ lat: c[0], lon: c[1], name: '' }, 'geoint');
       return goTo({ lat: c[0], lon: c[1], zoom: 16 });
     }
     set(said, spinner('Looking for the place…'));
@@ -123,6 +157,7 @@ export function geoTab() {
       );
     const full = x => [x.name, x.sub].filter(Boolean).join(', '),
       use = (x, others) => {
+        goHere(x, 'geoint');
         goTo(x);
         set(
           said,
@@ -152,21 +187,64 @@ export function geoTab() {
   function drop(lat, lon) {
     if (!map) init();
     pin = { lat, lon };
-    if (pic && !(lon >= pic.box[0] && lat >= pic.box[1] && lon <= pic.box[2] && lat <= pic.box[3])) showPic(null);
+    pinAt = Date.now();
+    tell(null);
+    news.off(lat, lon);
     marker?.remove();
     if (map.blank) return side();
     marker = new maplibregl.Marker({ color: '#8c52d4', draggable: true }).setLngLat([lon, lat]).addTo(map);
     marker.on('dragend', () => {
       const p = marker.getLngLat().wrap();
-      drop(p.lat, p.lng);
+      placed(p.lat, p.lng);
     });
+    older.moved();
     side();
+  }
+  /** The reader put the pin there by hand: the other parts of the app can start there too. */
+  function placed(lat, lon) {
+    set(said);
+    goHere({ lat, lon, name: '' }, 'geoint');
+    drop(lat, lon);
+  }
+  /**
+   * What to start with: a place that came with the address (a photo, an item of the graph, a place on the world map), or one
+   * that was chosen elsewhere in the app after the pin was set here.
+   */
+  function arrive() {
+    const l = readGeoLink(location.hash),
+      h1 = here(),
+      was = pin && { ...pin };
+    if (l) {
+      if (l.at === null && l.dir === null) goHere(l, 'geoint');
+      else {
+        sunny.take(l);
+        news.day(typeof l.at === 'number' ? new Date(l.at).toISOString().slice(0, 10) : l.at?.slice(0, 10));
+        tab = 'sun';
+        pick.pick(tab);
+      }
+      goTo({ ...l, zoom: 16 });
+      set(said, h('p', { class: 'note' }, 'Shown: ', h('b', l.name || `${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`), '.'));
+      // the address is done with; from here on the pin belongs to the reader
+      return history.replaceState(null, '', '#/investigate/geoint');
+    }
+    if (!h1 || h1.by === 'geoint' || h1.at <= pinAt) return;
+    goTo(h1);
+    set(
+      said,
+      h('p', { class: 'note' }, 'Shown: ', h('b', h1.name || 'the place you chose last'), ', from another part of the app.'),
+      was &&
+        h(
+          'div',
+          { class: 'row' },
+          btn('Back to the earlier pin', () => (set(said), goTo(was)), 'sm'),
+        ),
+    );
   }
 
   /** Stands in where the browser cannot draw a map, so that everything beside it goes on working. */
   const noMap = () => ({
     ...Object.fromEntries(
-      'flyTo fitBounds resize once on addControl getSource getLayer addSource addLayer removeLayer removeSource'
+      'flyTo fitBounds resize once on off addControl getSource getLayer addSource addLayer removeLayer removeSource'
         .split(' ')
         .map(k => [k, () => undefined]),
     ),
@@ -205,76 +283,15 @@ export function geoTab() {
     map.addControl(new maplibregl.ScaleControl({}), 'bottom-left');
     map.on('click', e => {
       const p = e.lngLat.wrap();
-      if (onClick) onClick(p.lat, p.lng);
-      else drop(p.lat, p.lng);
+      if (onClick) return onClick(p.lat, p.lng);
+      // a dot says what it is; only the bare map takes the pin
+      if (near.hit(e.point) || imported.hit(e.point, p)) return;
+      placed(p.lat, p.lng);
     });
-    set(bar, wayback(), measure(), picBar);
-  }
-  /** Older satellite pictures, picked with a slider. */
-  function wayback() {
-    const box = h('div', { class: 'row grow way' });
-    const load = async () => {
-      set(box, h('span', { class: 'note' }, 'Loading the dates of older satellite pictures…'));
-      let way;
-      try {
-        const j = await get('https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json', {
-          src: 'Esri World Imagery Wayback',
-          ttl: 864e5,
-        });
-        way = Object.values(j)
-          .map(v => ({
-            d: v.itemTitle?.match(/\d{4}-\d\d-\d\d/)?.[0],
-            u: v.itemURL?.replace('{level}', '{z}').replace('{row}', '{y}').replace('{col}', '{x}'),
-          }))
-          .filter(x => x.d && x.u)
-          .sort((a, b) => a.d.localeCompare(b.d));
-        if (!way.length) throw new Error('empty');
-      } catch {
-        return set(
-          box,
-          h('span', { class: 'note' }, 'Older satellite pictures are not available right now.'),
-          btn('Try again', load, 'sm'),
-        );
-      }
-      const l = h('b', { class: 'mono' }, 'Newest'),
-        r = h('input', {
-          type: 'range',
-          min: 0,
-          max: way.length,
-          value: way.length,
-          'aria-label': 'Date of the satellite picture',
-        });
-      let t;
-      r.oninput = () => {
-        const w = way[r.value];
-        l.textContent = w ? w.d : 'Newest';
-        r.setAttribute('aria-valuetext', l.textContent);
-        clearTimeout(t);
-        t = setTimeout(async () => {
-          await ready;
-          if (map.getLayer('way')) {
-            map.removeLayer('way');
-            map.removeSource('way');
-          }
-          if (w) {
-            map.addSource('way', { type: 'raster', tiles: [w.u], tileSize: 256, maxzoom: 19, attribution: 'Esri Wayback' });
-            map.addLayer({ id: 'way', type: 'raster', source: 'way' }, 'slot-area');
-          }
-        }, 250);
-      };
-      set(
-        box,
-        h(
-          'span',
-          { class: 'note', title: 'The day a picture was published. It was often taken months or years before.' },
-          'Satellite picture published',
-        ),
-        r,
-        l,
-      );
-    };
-    load();
-    return box;
+    map.on('zoomend', older.zoomed);
+    map.on('mouseenter', 'found', () => (map.getCanvas().style.cursor = 'pointer'));
+    map.on('mouseleave', 'found', () => (map.getCanvas().style.cursor = ''));
+    set(bar, older.el, measure(), news.bar);
   }
   function measure() {
     let pts = [];
@@ -347,16 +364,21 @@ export function geoTab() {
     if (map) {
       // these belong to the pin and the tab they were made for
       src('sun', []);
-      src('found', []);
+      if (tab !== 'find') near.hide();
     }
-    if (tab === 'more') return more();
+    if (tab === 'more') return imported.tab(sideB);
     if (!pin) return set(sideB, h('p', { class: 'note', style: { padding: '10px 0' } }, 'Drop a pin first.'));
-    ({ spot, sun: sunTab, find, sky })[tab](pin.lat, pin.lon, stop.signal);
+    ({
+      spot,
+      sun: (...a) => sunny.tab(sideB, ...a),
+      find: near.tab,
+      sky: (...a) => news.tab(sideB, ...a),
+    })[tab](pin.lat, pin.lon, stop.signal);
   }
   function spot(lat, lon, signal) {
     const at = `${lat.toFixed(6)}, ${lon.toFixed(6)}`,
       cell = () => h('span', '…'),
-      [height, addr, city] = [cell(), cell(), cell()];
+      [high, addr, city, shot] = [cell(), cell(), cell(), cell()];
     let name = null; // only a real address becomes the name on the graph, never an error text
     /** Fills a cell, or says that the source failed and offers another try. */
     const ask = async (c, f) => {
@@ -383,7 +405,8 @@ export function geoTab() {
         ['UTM', utm(lat, lon) || 'Not defined this close to a pole'],
         ['Address', addr],
         ['Nearest city', city],
-        ['Height', height],
+        ['Height', high],
+        ['Satellite picture', shot],
       ]),
       h(
         'div',
@@ -408,14 +431,15 @@ export function geoTab() {
         ? `${c.name}, ${regionName(c.cc) || c.cc}, ${c.d < 1 ? 'less than 1' : num(Math.round(c.d))} km away`
         : 'None in the built-in list';
     });
-    ask(height, async () => {
+    older.taken(t => !signal.aborted && (shot.textContent = t));
+    ask(high, async () => {
       const j = await get(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}`, {
           src: 'Open-Meteo',
           ttl: 36e5,
           signal,
         }),
         m = j.elevation?.[0];
-      return m == null || isNaN(m) ? 'Not known here' : `About ${num(Math.round(m))} m above sea level`;
+      return m == null || isNaN(m) ? 'Not known here' : `About ${height(m)} above sea level`;
     });
     ask(addr, async () => {
       const j = await get(
@@ -432,219 +456,9 @@ export function geoTab() {
     });
   }
 
-  /* ---- pictures of the last weeks ---- */
-  const taken = x => `${new Date(x.at).toISOString().slice(0, 16).replace('T', ', ')} UTC`,
-    SEEN = { photo: 'Photo', radar: 'Radar' };
-  async function showPic(x) {
-    const first = !pic,
-      step = d => rolls[x.kind]?.[rolls[x.kind].findIndex(y => y.id === x.id) + d],
-      go = (name, y) => btn(name, () => showPic(y), 'sm', { disabled: !y });
-    pic = x;
-    for (const b of sideB.querySelectorAll('[data-pic]')) b.setAttribute('aria-pressed', b.dataset.pic === x?.id);
-    set(
-      picBar,
-      x && [
-        h('span', { class: 'note' }, `${SEEN[x.kind]}, ${taken(x)}`),
-        go('Older', step(1)),
-        go('Newer', step(-1)),
-        btn('Hide', () => showPic(null), 'sm', { 'aria-label': 'Hide picture' }),
-      ],
-    );
-    if (x && first && compact()) picBar.scrollIntoView({ block: 'center' }); // on a phone the list is below the map
-    await ready;
-    if (pic !== x) return;
-    if (map.getLayer('sky')) {
-      map.removeLayer('sky');
-      map.removeSource('sky');
-    }
-    if (!x) return;
-    map.addSource('sky', pictureSource(x));
-    map.addLayer({ id: 'sky', type: 'raster', source: 'sky' }, 'slot-area');
-    if (first && pin) map.flyTo({ center: [pin.lon, pin.lat], zoom: 12.5 }); // closer up there is nothing more to see
-  }
-  function sky(lat, lon, signal) {
-    const box = kind => {
-      const el = h('div', { class: 'row skypics' }),
-        load = async () => {
-          set(el, spinner('Asking for the newest pictures…'));
-          let l;
-          try {
-            l = await picturesOf(kind, lat, lon, { signal });
-          } catch (e) {
-            if (!signal.aborted)
-              set(el, h('span', { class: 'err' }, `No pictures: ${e.message}. `), btn('Try again', load, 'sm'));
-            return;
-          }
-          // neighbouring pictures of the same flight overlap, so one of each flight is enough
-          const seen = new Set(),
-            one = l.filter(x => {
-              const t = Math.round(x.at / 6e5);
-              return !seen.has(t) && seen.add(t);
-            });
-          rolls[kind] = one.slice(0, 16);
-          set(
-            el,
-            one.length
-              ? rolls[kind].map(x =>
-                  btn(
-                    [
-                      new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
-                      x.cloud != null && h('small', ` ${Math.round(x.cloud)}% cloud`),
-                    ],
-                    () => showPic(pic?.id === x.id ? null : x),
-                    'sm',
-                    { 'data-pic': x.id, 'data-dull': x.cloud > 60, 'aria-pressed': pic?.id === x.id, title: taken(x) },
-                  ),
-                )
-              : h('span', { class: 'note' }, 'None of this spot in the last 60 days.'),
-          );
-        };
-      load();
-      return el;
-    };
-    set(
-      sideB,
-      h('h3', 'Photos'),
-      box('photo'),
-      h(
-        'p',
-        { class: 'fine' },
-        'The share of clouds is that of the whole picture, about 110 km wide. This spot can still be clear.',
-      ),
-      h('h3', 'Radar'),
-      box('radar'),
-      h(
-        'p',
-        { class: 'fine' },
-        'Radar also sees at night and through clouds. Water is dark; ships, bridges and buildings shine. ' +
-          'One dot is 10 metres wide in both kinds, so ships, large buildings and new building sites show, but no cars or people.',
-      ),
-    );
-  }
-
-  const NORTH = h(
-    'p',
-    { class: 'fine' },
-    'Directions count from true north. A compass or a phone may count from magnetic north, which can be many degrees off. ',
-    link('Look up the difference', 'https://www.ngdc.noaa.gov/geomag/calculators/magcalc.shtml'),
-  );
-  function sunTab(lat, lon) {
-    const d = h('input', {
-        type: 'datetime-local',
-        value: new Date(sunAt ?? Date.now()).toISOString().slice(0, 16),
-        'aria-label': 'Date and time in UTC',
-      }),
-      o = h('div', { role: 'status' }),
-      so = h('div', { role: 'status' }),
-      dir = h('input', {
-        type: 'number',
-        min: 0,
-        max: 360,
-        step: 'any',
-        placeholder: 'Direction, 0 to 360°',
-        'aria-label': 'Direction the shadow points in degrees',
-      }),
-      len = h('input', {
-        type: 'number',
-        min: 0,
-        step: 'any',
-        placeholder: 'For example 1.5',
-        'aria-label': 'Shadow length divided by the height of the object',
-      }),
-      day2 = h('input', {
-        type: 'date',
-        value: new Date(sunAt ?? Date.now()).toISOString().slice(0, 10),
-        'aria-label': 'Date at the place',
-      });
-    const go = () => {
-      const t = Date.parse(d.value + 'Z');
-      if (isNaN(t)) {
-        src('sun', []);
-        return set(o, h('p', { class: 'note' }, 'Choose a date and a time.'));
-      }
-      sunAt = t;
-      const s = sun(t, lat, lon),
-        up = s.alt > 0,
-        y = sunDay(t, lat, lon),
-        at = m => when(m, 'UTC'),
-        never =
-          y.low > -0.833
-            ? 'None, the Sun stays up all day'
-            : y.high <= -0.833
-              ? 'None, the Sun stays down all day'
-              : 'None on this day';
-      set(
-        o,
-        facts([
-          ['Sun height', `${s.alt.toFixed(1)}°${up ? '' : ', below the horizon'}`],
-          ['Sun direction', `${s.az.toFixed(1)}° (${compass(s.az)})`],
-          [
-            'Shadow points',
-            up ? `${((s.az + 180) % 360).toFixed(1)}° (${compass((s.az + 180) % 360)})` : 'No shadow, the Sun is down',
-          ],
-          up && ['Shadow length', `${(1 / Math.tan((s.alt * Math.PI) / 180)).toFixed(2)} × the height`],
-          ['Sunrise', y.rise ? at(y.rise) : never],
-          ['Highest', `${at(y.top)}, ${y.high.toFixed(0)}°`],
-          ['Sunset', y.set ? at(y.set) : never],
-        ]),
-        up && h('p', { class: 'fine' }, 'On the map: the yellow line points to the Sun, the dark one along the shadow.'),
-      );
-      const k = Math.max(0.02, 40000 / 2 ** map.getZoom() / 6);
-      src(
-        'sun',
-        up
-          ? [
-              shape('LineString', sunLine(lat, lon, s.az, k), { c: '#ffd873' }),
-              shape('LineString', sunLine(lat, lon, s.az + 180, k), { c: '#0b0910' }),
-            ]
-          : [],
-        [{ id: 'sun', type: 'line', paint: { 'line-color': ['get', 'c'], 'line-width': 5 } }],
-      );
-    };
-    const solve = e => {
-      e.preventDefault();
-      const a = dir.value === '' ? null : +dir.value,
-        b = len.value === '' ? null : +len.value,
-        no = t => set(so, h('p', { class: 'err' }, t));
-      if (isNaN(Date.parse(day2.value))) return no('Choose the date first.');
-      if (a === null && b === null) return no('Give a direction, a length, or both.');
-      if (a !== null && !(a >= 0 && a <= 360)) return no('The direction must be between 0 and 360 degrees.');
-      if (b !== null && !(b > 0)) return no('The length must be more than 0.');
-      const l = shadowTimes({ day: day2.value, lat, lon, dir: a, len: b });
-      set(
-        so,
-        l.length
-          ? l.map(r =>
-              h(
-                'p',
-                h('b', r[0] === r[1] ? `About ${when(r[0], 'UTC')}` : `Between ${when(r[0], 'UTC')} and ${when(r[1], 'UTC')}`),
-              ),
-            )
-          : h('p', { class: 'note' }, 'No time that day fits. Check the date or the measurements.'),
-        h('p', { class: 'fine' }, 'Fits within 2.5° and 8% of the length. Assumes level ground and an upright object.'),
-      );
-    };
-    d.onchange = go;
-    set(
-      sideB,
-      h('label', { class: 'f', style: { marginTop: '8px' } }, 'Date and time (UTC)', d),
-      o,
-      NORTH,
-      h('h3', 'What time was it? Work it out from a shadow'),
-      h(
-        'form',
-        { class: 'col', novalidate: true, onsubmit: solve },
-        h('label', { class: 'f' }, 'Date at the place', day2),
-        h('label', { class: 'f' }, 'Direction the shadow points', dir),
-        h('label', { class: 'f' }, 'Shadow length ÷ height of the object', len),
-        btn('Work out the time', null, 'hot', { type: 'submit' }),
-      ),
-      so,
-    );
-    go();
-  }
-
-  function find(lat, lon, signal) {
+  /* ---- what is near it ---- */
+  /** The choice, the list and the dots stay when the pin moves: they belong to the place that was searched. */
+  function nearby() {
     const sl = h(
         'select',
         { 'aria-label': 'What to find' },
@@ -655,15 +469,46 @@ export function geoTab() {
         { 'aria-label': 'How far', style: { width: 'auto' } },
         [0.5, 1, 3, 10, 25].map(x => h('option', { value: x, selected: x === 3 }, `${x} km`)),
       ),
-      o = h('div', { role: 'status' });
-    let turn = 0;
+      o = h('div', { role: 'status' }),
+      moved = h('div', { role: 'status' });
+    let turn = 0,
+      from = null, // where the search was made
+      list = [],
+      ask = null;
+    const card = p => [
+      h('b', p.n),
+      p.n !== p.kind && h('div', { class: 'fine' }, p.kind),
+      h('div', `${dist(p.d)} ${compass(p.b)} of the pin that was searched`),
+      h(
+        'div',
+        { class: 'row', style: { marginTop: '6px' } },
+        btn('Put the pin here', () => placed(p.la, p.lo), 'sm'),
+        link('OSM', osmLink(p.x)),
+      ),
+    ];
+    const show = p => {
+        map.flyTo({ center: [p.lo, p.la], zoom: Math.max(17, map.getZoom()) });
+        tell([p.lo, p.la], card(p));
+        X.look();
+      },
+      dots = async on => {
+        await src('found', on ? list.map((p, i) => shape('Point', [p.lo, p.la], { i, name: p.named ? p.n : '' })) : [], [
+          { id: 'found', type: 'circle', paint: { ...POINT, 'circle-radius': 7, 'circle-color': '#57e0a5' } },
+        ]);
+        if (!map.blank && map.getSource('found') && !map.getLayer('foundn')) names('found', 'foundn', '#a8f5d0');
+      };
     const go = async e => {
       e?.preventDefault();
       const me = ++turn,
+        { lat, lon } = pin,
         far = +r.value,
         [key, , one] = FIND[sl.selectedIndex],
-        [k, v] = key.split('='),
-        gone = () => me !== turn || signal.aborted;
+        [k, v] = key.split('=');
+      ask?.abort();
+      ask = new AbortController();
+      const { signal } = ask,
+        gone = () => me !== turn;
+      set(moved);
       set(o, spinner('Asking OpenStreetMap…'));
       let l,
         near = far;
@@ -686,21 +531,16 @@ export function geoTab() {
           );
         return;
       }
-      const list = l
+      from = { lat, lon };
+      list = l
         .map(x => ({ x, la: x.lat ?? x.center?.lat, lo: x.lon ?? x.center?.lon }))
         .filter(p => p.la != null)
-        .map(p => ({
-          ...p,
-          n: p.x.tags?.['name:en'] || p.x.tags?.name || one,
-          d: km(lat, lon, p.la, p.lo),
-          b: bearing([lat, lon], [p.la, p.lo]),
-        }))
+        .map(p => {
+          const named = p.x.tags?.['name:en'] || p.x.tags?.name;
+          return { ...p, named, n: named || one, kind: one, d: km(lat, lon, p.la, p.lo), b: bearing([lat, lon], [p.la, p.lo]) };
+        })
         .sort((a, b) => a.d - b.d);
-      src(
-        'found',
-        list.map(p => shape('Point', [p.lo, p.la])),
-        [{ id: 'found', type: 'circle', paint: { ...POINT, 'circle-radius': 7, 'circle-color': '#57e0a5' } }],
-      );
+      if (tab === 'find') dots(true);
       set(
         o,
         h(
@@ -722,130 +562,58 @@ export function geoTab() {
               { t: '', f: p => link('OSM', osmLink(p.x)) },
             ],
             list,
-            { onpick: p => map.flyTo({ center: [p.lo, p.la], zoom: 17 }), label: 'Results nearby' },
+            { onpick: show, label: 'Results nearby' },
           ),
         l.server && h('p', { class: 'fine' }, `Answered by ${l.server}.`),
       );
+      stale();
     };
-    set(
-      sideB,
-      h(
-        'form',
-        { class: 'row nowrap', style: { marginTop: '8px' }, onsubmit: go },
-        sl,
-        r,
-        btn('Find', null, 'hot', { type: 'submit' }),
-      ),
-      o,
-    );
-  }
-
-  /* ---- files with tracks and places ---- */
-  function more() {
-    const list = h('div');
-    const draw = () =>
+    /** Says that the list is about another place than the pin. */
+    function stale() {
+      const d = from && pin ? km(from.lat, from.lon, pin.lat, pin.lon) : 0;
       set(
-        list,
-        files.map(f =>
+        moved,
+        d > 0.002 &&
           h(
-            'div',
-            { style: { marginTop: '10px' } },
-            h('b', { class: 'name' }, f.name),
-            facts([
-              ['Shapes', num(f.features.length)],
-              ['Points', num(f.points)],
-              f.length > 0 && ['Length', dist(f.length)],
-              f.area > 0 && ['Area', area(f.area)],
-            ]),
-            f.lost > 0 &&
-              h('p', { class: 'note' }, `${plural(f.lost, 'point')} left out, because the numbers are not a position.`),
-            h(
-              'div',
-              { class: 'row' },
-              btn('Show', () => fit(f), 'sm', { 'aria-label': `Show ${f.name} on the map` }),
-              btn('Add its places to the graph', () => toGraph(f), 'sm'),
-              btn('Remove', () => drop1(f), 'sm bad', { 'aria-label': `Remove ${f.name} from the map` }),
-            ),
+            'p',
+            { class: 'note' },
+            `These are around the earlier pin, ${dist(d)} from here. `,
+            btn('Search around the new pin', () => go(), 'sm'),
           ),
-        ),
       );
-    const fit = f => map.fitBounds(f.box, { padding: 50, maxZoom: 16 }),
-      drop1 = f => {
-        ['f', 'l', 'p'].forEach(x => map.removeLayer(f.id + x));
-        map.removeSource(f.id);
-        files.splice(files.indexOf(f), 1);
-        draw();
-      },
-      toGraph = f => {
-        const pts = f.features.filter(x => x.geometry.type === 'Point'),
-          first = f.features.find(x => x.geometry.type !== 'Point'),
-          line = first?.geometry.coordinates.flat(first.geometry.type.startsWith('Multi') ? 1 : 0),
-          ends = !pts.length && first?.geometry.type.endsWith('LineString'),
-          all = pts.length
-            ? pts.map((x, i) => [x.properties.name || `${f.name} ${i + 1}`, x.geometry.coordinates])
-            : ends
-              ? [
-                  ['Start of ' + f.name, line[0]],
-                  ['End of ' + f.name, line.at(-1)],
-                ]
-              : // an area: its middle
-                [[first.properties.name || f.name, [(f.box[0][0] + f.box[1][0]) / 2, (f.box[0][1] + f.box[1][1]) / 2]]],
-          some = all.slice(0, 100);
-        G.step();
-        some.forEach(([n, c]) => G.add('place', n, { lat: c[1], lon: c[0], by: f.name }));
-        G.changed();
-        toast(
-          some.length < all.length
-            ? `The first 100 of ${num(all.length)} places were added to the graph.`
-            : `${plural(some.length, 'place')} added to the graph`,
-        );
-      };
-    const choose = async () => {
-      const f = await pickFile('.gpx,.kml,.kmz,.geojson,.json');
-      if (!f) return;
-      try {
-        const g = { ...(await readShapes(f)), name: f.name, id: 'imp' + imports++ };
-        await ready;
-        map.addSource(g.id, { type: 'geojson', data: fc(g.features) });
-        map.addLayer({
-          id: g.id + 'f',
-          type: 'fill',
-          source: g.id,
-          filter: ['==', ['geometry-type'], 'Polygon'],
-          paint: { 'fill-color': '#ff9ecb', 'fill-opacity': 0.18 },
-        });
-        map.addLayer({ id: g.id + 'l', type: 'line', source: g.id, paint: { 'line-color': '#ff9ecb', 'line-width': 3.5 } });
-        map.addLayer({
-          id: g.id + 'p',
-          type: 'circle',
-          source: g.id,
-          filter: ['==', ['geometry-type'], 'Point'],
-          paint: { ...POINT, 'circle-color': '#ff9ecb', 'circle-radius': 6 },
-        });
-        files.push(g);
-        fit(g);
-        draw();
-      } catch (e) {
-        toast(`“${f.name}”: ${e.message}`, 'bad');
-      }
-    };
-    set(
-      sideB,
-      h(
-        'div',
-        { class: 'col', style: { marginTop: '10px' } },
-        h(
-          'p',
-          { class: 'note' },
-          'Show a track or a set of places from a GPX, KML, KMZ or GeoJSON file. The file stays on this device.',
-        ),
-        btn('Choose a file', choose, 'hot'),
-      ),
-      list,
+    }
+    const form = h(
+      'form',
+      { class: 'row nowrap', style: { marginTop: '8px' }, onsubmit: go },
+      sl,
+      r,
+      btn('Find', null, 'hot', { type: 'submit' }),
     );
-    draw();
+    return {
+      tab() {
+        if (!form.isConnected) set(sideB, form, moved, o);
+        stale();
+        dots(true);
+      },
+      hide: () => map.getSource('found') && dots(false),
+      /** A press on one of the dots names it. */
+      hit(at) {
+        if (tab !== 'find' || !map.getLayer('found')) return false;
+        const x = map.queryRenderedFeatures(
+          [
+            [at.x - 12, at.y - 12],
+            [at.x + 12, at.y + 12],
+          ],
+          { layers: ['found'] },
+        )[0];
+        if (x) tell([list[x.properties.i].lo, list[x.properties.i].la], card(list[x.properties.i]));
+        return !!x;
+      },
+    };
   }
+  const near = nearby();
 
+  let pick; // the row of tabs
   const left = panel(
     'Geoint',
     [
@@ -857,12 +625,12 @@ export function geoTab() {
           'Pin the middle of the map',
           () => {
             const c = map.getCenter().wrap();
-            drop(c.lat, c.lng);
+            placed(c.lat, c.lng);
           },
           'sm',
         ),
       ),
-      tabs(
+      (pick = tabs(
         [
           ['spot', 'Spot'],
           ['sun', 'Sun and shadow'],
@@ -875,7 +643,7 @@ export function geoTab() {
           tab = x;
           side();
         },
-      ),
+      )),
       sideB,
       h(
         'details',
@@ -885,7 +653,8 @@ export function geoTab() {
           'p',
           { class: 'fine' },
           'Coordinates and map links you type are read on this device. A place name goes to a search service (photon.komoot.io, and nominatim.openstreetmap.org if the first fails), except well-known cities and countries. ' +
-            'When you drop a pin, its position goes to Open-Meteo for the height and to nominatim.openstreetmap.org for the address. Nearby sends it to a public OpenStreetMap server, and New pictures to Microsoft’s Planetary Computer. ' +
+            'When you drop a pin, or open this with a place chosen elsewhere in the app, its position goes to Open-Meteo for the height and the time zone, to nominatim.openstreetmap.org for the address, and to Esri (arcgis.com) for the day its satellite picture was taken. Nearby sends it to a public OpenStreetMap server, and New pictures to Microsoft’s Planetary Computer. ' +
+            'Photos and files stay on this device. ' +
             'The map pictures come from Esri, OpenFreeMap and Amazon, so they can tell which area you look at.',
         ),
       ),
@@ -911,12 +680,18 @@ export function geoTab() {
     ),
   );
   el.shown = () => {
-    if (map) return map.resize();
+    if (map) {
+      map.resize();
+      return arrive();
+    }
     requestAnimationFrame(() => {
       if (!map) init();
+      older.moved();
       side();
+      arrive();
     });
   };
-  el.drop = drop;
+  // miles or kilometres
+  addEventListener('hb:units', () => el.isConnected && side());
   return el;
 }

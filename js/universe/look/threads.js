@@ -27,25 +27,24 @@ export function threads(U) {
         uCam: { value: new THREE.Vector3() },
         uTurn: { value: new THREE.Matrix3() },
         uView: { value: new THREE.Vector2(1, 1) },
-        uReach: { value: 200 }, // how deep one looks, in megaparsecs
+        uReach: { value: 200 }, // how far away the threads are that glow, in megaparsecs
         uGlow: { value: 1 },
-        uSeed: { value: 0 },
       },
       defines: { STEPS: { low: 28, medium: 44, high: 88 }[U.q.name], CELLS: n.toFixed(1) },
       vertexShader: `out vec2 vQ; void main(){ vQ = position.xy; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `precision highp float; precision highp sampler3D;
-        uniform sampler3D near, wide, tile; uniform vec3 uCam; uniform mat3 uTurn; uniform vec2 uView; uniform float uReach, uGlow, uSeed;
+        uniform sampler3D near, wide, tile; uniform vec3 uCam; uniform mat3 uTurn; uniform vec2 uView; uniform float uReach, uGlow;
         in vec2 vQ; out vec4 outC;
         const mat3 TURN = mat3(.36, .48, -.8, -.8, .6, 0., .48, .64, .6);
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         /* how much a place glows (0 empty, 1 the middle of a great cluster); s: how coarse, in megaparsecs */
         float matter(vec3 p, float s){
-          vec3 a = abs(p); float m = max(a.x, max(a.y, a.z)), v = 0., w = 1. - smoothstep(760., 1000., m), k = 1. - smoothstep(190., 250., m);
+          vec3 a = abs(p); float m = max(a.x, max(a.y, a.z)), v = 0., w = 1. - smoothstep(760., 1000., m), k = 1. - smoothstep(200., 250., m);
           if (w < 1.) {
             float l = max(0., log2(s * CELLS / ${BOXES[2][1]}.));
             v = textureLod(tile, p / ${BOXES[2][1]}., l).r;
             // the same box again and again would show as a pattern: another turn of it, much larger, makes some places richer and others poorer
-            v *= .7 + 4. * textureLod(tile, TURN * p / 5130., max(1., l - 2.7)).r;
+            v *= .82 + 2.2 * textureLod(tile, TURN * p / 5130., max(1., l - 2.7)).r;
           }
           if (w > 0.) {
             float u = textureLod(wide, p / ${BOXES[1][1]}. + .5, max(0., log2(s * CELLS / ${BOXES[1][1]}.))).r;
@@ -54,27 +53,22 @@ export function threads(U) {
           }
           return v;
         }
-        /* a thread seen from close by is itself made of thinner ones */
-        float finer(vec3 p, float s, float t){
-          float f = 1. - smoothstep(60., 420., t); if (f <= 0.) return 1.;
-          return mix(1., .28 + 3.4 * textureLod(tile, TURN * p / 97., max(0., log2(s * CELLS / 97.))).r + 2.2 * textureLod(tile, p.zxy / 236., max(0., log2(s * CELLS / 236.))).r, f);
-        }
         void main(){
           vec3 dir = normalize(uTurn * vec3(vQ * uView, -1.));
           float b = dot(uCam, dir), c = dot(uCam, uCam) - ${(EDGE * EDGE).toFixed(1)}, h = b * b - c;
           outC = vec4(0.); if (h <= 0.) return;
-          h = sqrt(h); float a = max(0., -b - h), z = min(a + uReach * 5., -b + h); if (z <= a) return;
-          float j = hash(gl_FragCoord.xy + uSeed), was = a, clear = 1.; vec3 sum = vec3(0.);
+          h = sqrt(h); float a = max(0., -b - h), z = min(a + uReach * 1.75, -b + h), first = a + uReach * .12; if (z <= first) return;
+          float j = hash(gl_FragCoord.xy), dt = uReach * 1.63 / float(STEPS); vec3 sum = vec3(0.);
           for (int i = 0; i < STEPS; i++) {
-            float x = (float(i) + j) / float(STEPS), t = a + (z - a) * x * (.25 + .75 * x), dt = t - was; was = t;
-            float s = max(dt * .28, t * .0025), e = matter(uCam + dir * t, s); if (e < .004) continue;
-            e *= finer(uCam + dir * t, s, t - a);
+            float t = first + dt * (float(i) + j); if (t > z) break;
+            float s = max(dt * .3, t * .003), e = matter(uCam + dir * t, s); if (e < .004) continue;
+            // The threads glow at one depth at a time. All depths together would be a haze in which no thread can be seen.
+            float q = (t - a) / uReach - 1., w = q > 0. ? exp(-q * q * 11.) : max(exp(-q * q * 14.8), .16 * smoothstep(-.88, -.5, q));
             // thin veils are blue, threads are violet, the knots where they meet are as golden as the old galaxies in them
-            vec3 col = mix(mix(vec3(.13, .27, 1.), vec3(.60, .38, .95), smoothstep(.04, .3, e)), vec3(1., .78, .62), smoothstep(.3, .8, e));
-            float g = pow(e, mix(1.9, 1.15, smoothstep(8., 90., s))) * 2.6 * dt / uReach, from = a > 0. ? 1. : smoothstep(.02, .4, t / uReach);
-            sum += col * g * clear * exp(-(t - a) / uReach) * from;
-            clear *= exp(-g * 2.2);
+            vec3 col = mix(mix(vec3(.13, .27, 1.), vec3(.60, .38, .95), smoothstep(.05, .35, e)), vec3(1., .78, .62), smoothstep(.35, .95, e));
+            sum += col * pow(e, 2.2) * w;
           }
+          sum *= 3.4 * dt / uReach;
           outC = vec4(sum * uGlow, 1.);
         }`,
     }),
@@ -157,7 +151,7 @@ export function threads(U) {
   }
   return {
     mesh: sheet,
-    /** cam: place of the camera in megaparsecs. glow: strength. reach: how deep one looks. */
+    /** cam: place of the camera in megaparsecs. glow: strength. reach: how far away the threads are that glow. */
     draw(f, cam, glow, reach) {
       if (glow > 0 && !asked) load();
       if (!ready || glow <= 0.002) {

@@ -2,6 +2,7 @@
 // The same few numbers describe it at every distance, so that nothing changes when one stage takes over from the next.
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
 import { fromEq } from '../space.js';
+import { picture } from './cloud.js';
 import { REACH, mapMaker } from './galaxymap.js';
 
 const RAD = Math.PI / 180;
@@ -89,7 +90,7 @@ export function specks(U, extra) {
         // how much light a patch of it sends out, see patch() above
         float sb = clamp(sqrt(pow(10., -.4 * (M + 21.)) * pow(1.5e-2 / r, 2.)), .004, 2.);
         // smaller than a pixel it loses light with distance, more slowly than in truth, so that the far ones still show as a fine dust
-        float gain = pow(uReach / 150., .75), x = D / (1.1 * uDpr), y = x * gain, k = sb * mix(y / (1. + y), 1., smoothstep(.5, 1.6, x)) / (1. + pow(d / uReach, 1.7) * step(x, 1.));
+        float gain = pow(uReach / 150., .75), x = D / (1.1 * uDpr), y = x * gain, k = sb * mix(1.6 * y / (1. + y), 1., smoothstep(.5, 1.6, x)) / (1. + pow(d / uReach, 1.7) * step(x, 1.));
         k *= uOpen * uMore;
         for (int i = 0; i < 8; i++) if (uHide[i].x == float(gl_VertexID)) k *= uHide[i].y;
         k *= steady(d * 1e6);
@@ -101,7 +102,8 @@ export function specks(U, extra) {
         vN = vec4(l > 1e-4 ? m / l : vec2(0., 1.), sqrt(c * c + flat_ * flat_ * (1. - c * c)), smoothstep(.7, 2.6, x));
         vK = vec3(kind, flat_, b.z / 255.);
         vC = tint(a.y / 255. * 1.2) * k;
-        gl_PointSize = min(max(1.7 * uDpr, 2.7 * D), 400.);
+        // the brighter, the wider its glow: so one sees at once what is close and what is far
+        gl_PointSize = min(max(uDpr * (1.6 + min(1.05 * log2(1. + 4. * sb * y * y), 5.)), 2.7 * D), 400.);
         gl_Position = projectionMatrix * at;
       }`,
     fragmentShader: `${SPOT} varying vec3 vC; varying vec4 vN; varying vec3 vK;
@@ -296,6 +298,7 @@ export function closeups(U, places = 6) {
     cam = new THREE.PerspectiveCamera(55, 1, 1e-9, 1e6),
     size = U.q.name === 'high' ? 1024 : 512,
     keep = new Map(), // id -> { tex, mesh, last }
+    photos = new Map(), // of galaxies whose disc is known from photographs
     // the same colours as TINT
     rgb = c => {
       const mix = (a, b, x) => a.map((v, i) => v + (b[i] - v) * x),
@@ -312,7 +315,7 @@ export function closeups(U, places = 6) {
     dots = new THREE.Group(),
     make = s => {
       const disc = s.look.disc > 0,
-        tex = disc ? map(s.look, size) : null,
+        tex = disc ? map(s.look, size, photos.get(s.id)?.sheet) : null,
         tall = disc ? 0.6 : REACH,
         m = new THREE.ShaderMaterial({
           defines: { STEPS: disc ? steps : 10, TALL: tall.toFixed(2), ...(disc ? { DISC: 1 } : {}) },
@@ -388,6 +391,10 @@ export function closeups(U, places = 6) {
     blendDst: THREE.SrcAlphaFactor,
   });
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  U.load('galaxies/look/index.json', 'json').then(
+    l => l.forEach(id => photos.set(id, {})),
+    () => {},
+  );
   const rnd = dice('grains'),
     list4 = new Uint16Array(many * 4).map(() => rnd() * 65535);
   grains.setAttribute('position', new THREE.BufferAttribute(list4, 4, true));
@@ -403,6 +410,20 @@ export function closeups(U, places = 6) {
     /** Whether the map of a galaxy is ready. Makes at most one in a picture. */
     ready(s) {
       if (keep.has(s.id)) return true;
+      // a famous one waits for its photograph, but not for ever
+      const p = photos.get(s.id);
+      if (p && !p.sheet && !p.gone) {
+        p.since ??= performance.now();
+        p.coming ??= picture(U, `galaxies/look/${s.id}.webp`).then(
+          t => {
+            t.userData.n = t.image.width / 2; // the bitmap itself is gone once the graphics chip has it
+            p.sheet = t;
+            U.wake();
+          },
+          () => (p.gone = true),
+        );
+        if (performance.now() - p.since < 8000) return false;
+      }
       if (made) return false;
       made = 1;
       keep.set(s.id, make(s));

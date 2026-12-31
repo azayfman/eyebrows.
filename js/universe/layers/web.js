@@ -78,8 +78,8 @@ export default {
       update(f) {
         const d = whereabouts(U, cam),
           // from inside a galaxy nothing of it can be seen; it comes out slowly on the way into the dark
-          out = clamp(Math.log10(Math.max(1e-9, d) / 0.4) / 1.6);
-        web.draw(f, cam, 0.9 * out * out * (3 - 2 * out) * gaze.open, 110 * Math.max(1, d / 120) ** 0.93);
+          out = clamp(Math.log10(Math.max(1e-9, d) / 0.35) / 1.9);
+        web.draw(f, cam, 0.68 * out * out * (3 - 2 * out) * gaze.open, Math.min(900, 180 * Math.max(1, d / 150) ** 0.9));
         light.draw(cam, d, clamp((d / EDGE - 0.3) / 0.6) ** 1.5);
         const seen = (U.galaxies ??= {});
         seen.web = web.mesh.visible;

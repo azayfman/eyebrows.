@@ -106,12 +106,15 @@ async function time() {
   check('a mistyped year says what is allowed', /1000 to 3000/.test(await toasts(p)), await toasts(p));
   n = await frames(p);
   await p.click('text="From above"');
-  await p.waitForTimeout(150);
-  check('and the picture goes on working', (await frames(p)) > n);
+  check('and the picture goes on working', await within(p, async () => (await frames(p)) > n));
 
   await p.click('.skytools >> text="Pause"');
-  await p.waitForTimeout(150);
-  n = await frames(p);
+  // a slow computer still has a picture under way
+  await within(p, async () => {
+    n = await frames(p);
+    await p.waitForTimeout(150);
+    return (await frames(p)) === n;
+  });
   await p.waitForTimeout(700);
   check('nothing is drawn while nothing moves', (await frames(p)) === n, (await frames(p)) - n);
   await goTo(p, '2030-03-15T12:00');
@@ -195,8 +198,7 @@ async function time() {
   await p.waitForTimeout(700);
   check('nothing is drawn after leaving Astro', (await gone()) === a, [a, await gone()]);
   await p.evaluate(() => (location.hash = '#/astro'));
-  await p.waitForTimeout(500);
-  check('it goes on when coming back', +(await gone()) > +a);
+  check('it goes on when coming back', await within(p, async () => +(await gone()) > +a));
   await ctx.close();
 }
 

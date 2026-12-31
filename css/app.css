@@ -523,9 +523,27 @@ label.ck {
   overflow: auto;
   min-height: 0;
   border-radius: 0 0 var(--R) var(--R);
-  /* what scrolls melts away at the edge */
-  -webkit-mask-image: linear-gradient(#0000, #000 9px, #000 calc(100% - 18px), #0000);
-  mask-image: linear-gradient(#0000, #000 9px, #000 calc(100% - 18px), #0000);
+}
+/* What scrolls melts into the panel at both ends. A strip in the panel's own colour does that, not a mask, which costs more to draw. */
+:where(.panel, .panel > header) {
+  position: relative;
+}
+.panel:not(.shut):has(> .body:last-child)::after,
+.panel:not(.shut) > header:has(+ .body)::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 18px;
+  border-radius: 0 0 var(--R) var(--R);
+  background: linear-gradient(#17141e00, #17141e);
+  pointer-events: none;
+}
+.panel:not(.shut) > header:has(+ .body)::after {
+  inset: 100% 14px auto 0;
+  z-index: 1;
+  height: 9px;
+  border-radius: 0;
+  background: linear-gradient(#211b2d, #211b2d00);
 }
 .panel.shut > .body {
   display: none;
@@ -2417,9 +2435,10 @@ body[data-area='cameras'] #top .goto {
       opacity: 0;
     }
   }
-  .work,
-  .camscreen,
-  .astro {
+  /* not the first screen: the loading screen lies over it, so it would be drawn for nobody */
+  .glides > .work,
+  .glides > .camscreen,
+  .glides > .astro {
     animation: appear 0.28s var(--ease);
   }
   .grp[open] > :not(summary),
@@ -2486,26 +2505,15 @@ body[data-area='cameras'] #top .goto {
     animation: sheet 0.32s var(--ease);
   }
 }
-/* columns that scroll run down to the edge of the screen and melt away there, instead of being cut off flat */
+/* columns that scroll run down to the edge of the screen, instead of being cut off flat just above it */
 @media (min-width: 861px) and (min-height: 501px) {
   .desk > .stack {
     margin-bottom: -8px;
     padding-bottom: 8px;
-    -webkit-mask-image: linear-gradient(#000 calc(100% - 8px), #0000);
-    mask-image: linear-gradient(#000 calc(100% - 8px), #0000);
   }
   .mapview > .side {
     bottom: 0;
     padding-bottom: 10px;
-    -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), #0000);
-    mask-image: linear-gradient(#000 calc(100% - 10px), #0000);
-  }
-}
-/* on a phone these grow with what they hold and scroll with the page, so there is no edge to soften */
-@media (max-width: 860px) {
-  .desk > .stack > .panel:not(.fill) > .body {
-    -webkit-mask-image: none;
-    mask-image: none;
   }
 }
 /* On paper: dark text on white, everything unfolded, no controls */
@@ -2543,9 +2551,11 @@ body[data-area='cameras'] #top .goto {
     transition: none !important;
     animation: none !important;
   }
-  .panel > .body,
-  .stack,
-  .side,
+  .panel::after,
+  .panel > header::after {
+    display: none;
+  }
+  .desk.graph > .stack,
   .tabs {
     -webkit-mask-image: none !important;
     mask-image: none !important;

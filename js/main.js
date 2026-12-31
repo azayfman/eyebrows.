@@ -349,7 +349,10 @@ async function go(say) {
   try {
     const v = await (views[a] ||= build(a));
     if (cur !== token) return;
-    if (v.el.parentNode !== view) view.replaceChildren(v.el);
+    if (v.el.parentNode !== view) {
+      view.classList.toggle('glides', !cover); // a screen fades in, but not under the loading screen
+      view.replaceChildren(v.el);
+    }
     // not before, or a slow phone would show it only while loading; nor after open(), which waits for the map's layers
     if (say) toast(say);
     window.highbrowStarted = true;

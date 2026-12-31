@@ -33,6 +33,17 @@ const one = f =>
 // fewer at a time when the computer is already busy, because slow pages would fail for the wrong reason
 const cores = os.availableParallelism(),
   lanes = Math.max(1, Math.min(4, Math.round(cores - 1 - Math.min(cores - 2, os.loadavg()[0] / 2))));
+// On a fresh machine the very first page of Safari's engine stands still for some seconds, whatever it shows. That is not what
+// the tests are about, so one page is opened and thrown away first.
+if (process.env.CI && (process.env.BROWSER || 'chromium') !== 'chromium') {
+  const { browser, context, open, serve } = await import('./lib.mjs'),
+    site = await serve(),
+    b = await browser(),
+    { p } = await open(await context(b), site.base, '#/astro');
+  await p.waitForTimeout(6000);
+  await b.close();
+  site.close();
+}
 await Promise.all(
   Array.from({ length: lanes }, async () => {
     while (queue.length) await one(queue.shift());

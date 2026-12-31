@@ -187,6 +187,9 @@
   .desk.graph > .stack:last-child {
     grid-column: 2;
     grid-row: 1;
+    /* it ends in the middle of the screen, so it melts away there */
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 8px), #0000);
+    mask-image: linear-gradient(#000 calc(100% - 8px), #0000);
   }
   .desk.graph > .stack:first-child {
     grid-column: 2;

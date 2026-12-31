@@ -248,14 +248,17 @@
   "v": 2
  },
  "craft": {
-  "updated": "2026-12-30T01:39:56.385Z",
+  "updated": "2026-12-31T22:47:58.368Z",
   "source": "NASA/JPL Horizons",
   "url": "https://ssd.jpl.nasa.gov/horizons/",
   "group": "daily",
-  "count": 15,
-  "bytes": 130347,
+  "every": 168,
+  "count": 62,
   "ok": true,
-  "v": 2
+  "asOf": "2026-12-31",
+  "note": "Dates after today are the planned path.",
+  "bytes": 528439,
+  "v": 3
  },
  "chokepoints": {
   "updated": "2026-12-30T01:44:28.086Z",
@@ -420,16 +423,16 @@
   "bytes": 88174
  },
  "orbiting": {
-  "updated": "2026-12-31T05:28:26.619Z",
+  "updated": "2026-12-31T22:46:45.706Z",
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
   "every": 12,
-  "count": 30600,
+  "count": 31817,
   "ok": true,
-  "asOf": "2026-12-30",
+  "asOf": "2026-12-31",
   "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
-  "bytes": 3629898
+  "bytes": 3772464
  },
  "reports": {
   "updated": "2026-12-31T22:44:49.985Z",

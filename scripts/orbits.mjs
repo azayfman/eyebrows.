@@ -133,26 +133,36 @@ export function state([e, a, i, om, w, ma]) {
 }
 
 /* ---- Horizons ---- */
-const iso = t => new Date(t).toISOString().slice(0, 10);
+const iso = t =>
+  new Date(t)
+    .toISOString()
+    .slice(0, 16)
+    .replace(/T00:00$/, '')
+    .replace('T', ' ');
 /**
- * Position and speed of something from JPL Horizons, as rows for thin(). spans: [[from, to, step], ...], dates in milliseconds.
- * Horizons names the last day it knows when asked for more; the request is then repeated up to that day.
+ * Position and speed of something from JPL Horizons, from the Sun or from another centre, as rows for thin(). spans: [[from, to, step], ...], dates in milliseconds.
+ * Horizons names the first and the last day it knows when asked for more; the request is then repeated within them.
  */
-export async function horizons(get, id, spans) {
+export async function horizons(get, id, spans, centre = 10) {
   const rows = [];
-  for (const [from, to, step] of spans) {
+  for (let [from, to, step] of spans) {
     let stop = to,
       txt = '';
     for (let i = 0; i < 4 && stop > from; i++) {
       const j = await get(
-        `https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND='${encodeURIComponent(id)}'&OBJ_DATA='NO'&MAKE_EPHEM='YES'&EPHEM_TYPE='VECTORS'&VEC_TABLE='2'&CSV_FORMAT='YES'&OUT_UNITS='AU-D'&CENTER='500@10'&REF_PLANE='ECLIPTIC'&START_TIME='${iso(from)}'&STOP_TIME='${iso(stop)}'&STEP_SIZE='${step}'`,
+        `https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND='${encodeURIComponent(id)}'&OBJ_DATA='NO'&MAKE_EPHEM='YES'&EPHEM_TYPE='VECTORS'&VEC_TABLE='2'&CSV_FORMAT='YES'&OUT_UNITS='AU-D'&CENTER='500@${centre}'&REF_PLANE='ECLIPTIC'&START_TIME='${iso(from)}'&STOP_TIME='${iso(stop)}'&STEP_SIZE='${step}'`,
         { timeout: 120e3 },
       );
       txt = j.result || j.error || '';
       if (txt.includes('$$SOE')) break;
-      const m = txt.match(/after A\.D\. (\d{4})-(\w{3})-(\d\d)/);
-      if (!m) break;
-      const last = Date.parse(`${m[3]} ${m[2]} ${m[1]} UTC`);
+      // the minute only counts where points stand closer together than a day
+      const last = /^([1-9]|1\d|2[0-3])h$/.test(step) ? lastDay(txt) : Math.floor(lastDay(txt) / 864e5) * 864e5,
+        first = txt.match(/prior to A\.D\. (\d{4})-(\w{3})-(\d\d)/);
+      if (first) {
+        from = Date.parse(`${first[3]} ${first[2]} ${first[1]} UTC`) + 864e5;
+        continue;
+      }
+      if (!last) break;
       stop = last < stop ? last : stop - 864e5;
     }
     const body = txt.split('$$SOE')[1]?.split('$$EOE')[0];
@@ -166,6 +176,57 @@ export async function horizons(get, id, spans) {
   }
   if (rows.length < 2 || rows.some(r => r.some(x => !Number.isFinite(x)))) throw new Error('Horizons sent an incomplete table');
   return rows;
+}
+/** The last moment that Horizons knows, from its answer to a question that went beyond it. */
+const lastDay = txt => {
+  const m = txt.match(/after A\.D\. (\d{4})-(\w{3})-(\d\d)(?: (\d\d):(\d\d))?/);
+  return m ? Date.parse(`${m[3]} ${m[2]} ${m[1]} ${m[4] || '00'}:${m[5] || '00'} UTC`) : 0;
+};
+const CENTRE = { mercury: 199, venus: 299, earth: 399, moon: 301, mars: 499 };
+/**
+ * The orbit of a craft around a planet or the Moon about the time t: [a (km), e, tilt, node, closest point (degrees), day of the
+ * closest approach, days for a lap, degrees a day that the closest point and the node turn, day of these numbers].
+ * Two looks six days apart give the time of a lap far better than one: the laps in between are counted.
+ */
+export async function around(get, id, of, t) {
+  for (let i = 0; i < 16; i++) {
+    const days = [t - 6 * 864e5, t].map(x => +(x / 864e5 - 10957.5).toFixed(4)),
+      j = await get(
+        `https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND='${encodeURIComponent(id)}'&OBJ_DATA='NO'&MAKE_EPHEM='YES'&EPHEM_TYPE='ELEMENTS'&CSV_FORMAT='YES'&OUT_UNITS='KM-D'&CENTER='500@${CENTRE[of]}'&REF_PLANE='ECLIPTIC'&TIME_TYPE='TDB'&TLIST_TYPE='JD'&TLIST='${days.map(d => d + 2451545).join('%20')}'`,
+        { timeout: 120e3 },
+      ),
+      txt = j.result || j.error || '',
+      two = (txt.split('$$SOE')[1]?.split('$$EOE')[0] || '')
+        .trim()
+        .split('\n')
+        .map(l => l.split(',').map(Number));
+    if (two.length === 2 && two[1][11] > 0) {
+      // JD, date, EC, QR, IN, OM, W, Tp, N, MA, TA, A, AD, PR
+      const [p, q] = two,
+        turn = (a, b) => ((((b - a) % 360) + 540) % 360) - 180,
+        gap = days[1] - days[0],
+        laps = Math.round((q[7] - p[7]) / q[13]),
+        lap = laps > 0 ? (q[7] - p[7]) / laps : q[13];
+      return [
+        round(q[11], 1),
+        round(q[2], 5),
+        round(q[4], 3),
+        round(q[5], 3),
+        round(q[6], 3),
+        round(q[7] - 2451545, 5),
+        round(lap, 7),
+        round(turn(p[6], q[6]) / gap, 4),
+        round(turn(p[5], q[5]) / gap, 4),
+        days[1],
+      ];
+    }
+    const last = lastDay(txt);
+    if (last && last < t) t = last - 864e5;
+    // for the last months of a lost craft there are only empty rows
+    else if (two.length === 2) t -= 45 * 864e5;
+    else break;
+  }
+  throw new Error('Horizons has no orbit of ' + id);
 }
 /** A craft that circles a planet closely goes round many times a day. From the day it stays that near, only the planet is kept. */
 export function settle(rows, near = 0.0007) {

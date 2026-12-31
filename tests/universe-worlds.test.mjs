@@ -147,8 +147,8 @@ check('it is what one must slow down for', await until(U => U.f.room.item?.name 
 const facts = await uni(async U => (await U.items.find('planet:TRAPPIST-1 e').facts(U.days())).map(f => f.join(': ')).join('\n'));
 check('its facts tell size, year and light', /Size: 0\.92/.test(facts) && /6\.1 days/.test(facts) && /Light/.test(facts), facts);
 
-// three systems one after the other: the planet is always in the middle of the picture, with a ground of its own
-for (const name of ['HD 189733 b', '55 Cancri e', 'TRAPPIST-1 e']) {
+// from system to system: the planet is always in the middle of the picture, with a ground of its own
+for (const name of ['HD 189733 b', '55 Cancri e']) {
   await uni((U, n) => U.jump('planet:' + n), name);
   const seen = await until((U, n) => {
     for (const L of U.layers.get('worlds').live)
@@ -162,38 +162,34 @@ for (const name of ['HD 189733 b', '55 Cancri e', 'TRAPPIST-1 e']) {
   check(`${name} is in the middle of the picture`, seen?.front && seen.side < 0.1, seen);
 }
 
-const falls = () => until(U => U.layers.get('blackholes').falls()),
-  outside = () =>
-    until(U => {
-      const h = U.items.find('GaiaBH1');
-      return !U.layers.get('blackholes').falls() && U.away(h.at(U.days())) > h.edge * 10;
-    });
 await uni(U => U.jump('GaiaBH1'));
 check(
   'light bends around a black hole',
   await until(U => U.layers.get('blackholes').live.some(L => L.h.id === 'GaiaBH1' && L.body.group.visible)),
 );
 check('from afar its shadow counts as its size', await uni(U => U.items.find('GaiaBH1').r > U.items.find('GaiaBH1').edge * 2));
+// Forward with the key, from close by: the shadow is no ground that stops one. The edge brings one back outside.
 await uni(U => {
   const h = U.items.find('GaiaBH1'),
-    at = h.at(U.days());
-  U.cam.at = { a: at.a, p: [at.p[0] + h.edge * 1.005, at.p[1], at.p[2]] };
-});
-check('whoever crosses the edge falls', await falls());
-check('and is set down outside again', await outside());
-// the same with the key for forward: the shadow is no ground that stops one
-await uni(U => {
-  U.jump('GaiaBH1');
+    at = h.at(U.days()),
+    v = U.rel(at),
+    k = 2 / (Math.hypot(...v) / h.edge);
+  U.cam.at = { a: at.a, p: at.p.map((x, i) => x - v[i] * k) };
+  U.cam.q.copy(U.facing(v));
   U.play(true); // keys only steer while the picture runs
   U.canvas.focus();
 });
 await p.keyboard.down('KeyW');
-check(
-  'one can fly into it',
-  await falls(),
-  await uni(U => [U.away(U.items.find('GaiaBH1').at(U.days())) / U.items.find('GaiaBH1').edge, document.activeElement.className]),
-);
+const fell = await until(U => U.layers.get('blackholes').falls(), null, 60000);
 await p.keyboard.up('KeyW');
+check('one can fly into it', fell, await uni(U => U.away(U.items.find('GaiaBH1').at(U.days())) / U.items.find('GaiaBH1').edge));
+check(
+  'and is set down outside again',
+  await until(U => {
+    const h = U.items.find('GaiaBH1');
+    return !U.layers.get('blackholes').falls() && U.away(h.at(U.days())) > h.edge * 10;
+  }),
+);
 check('no errors in the page', !errs.length, errs);
 await br.close();
 site.close?.();

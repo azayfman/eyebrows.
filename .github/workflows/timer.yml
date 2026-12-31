@@ -1,0 +1,43 @@
+# The clock of the site. GitHub starts only a few of the runs that are planned (of 38 it once started 3), so this light check has
+# many chances an hour. It takes seconds and starts "Refresh data and publish" only when the last one began 50 minutes ago or earlier.
+name: Keep the data fresh
+on:
+  schedule:
+    # away from the start of the hour, when most runs are dropped
+    - cron: '6,14,23,32,41,53 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the script
+      actions: write # reads the list of runs, starts the refresh
+    outputs:
+      wait: ${{ steps.look.outputs.wait }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/timer.sh
+  # A real clock, for owners who have set it up (README, "A real clock"). The environment "hourly" has a wait timer: GitHub holds this
+  # job back until the time is up, no machine runs meanwhile, and then the check above starts anew. Without the timer it is left out.
+  next:
+    needs: look
+    if: needs.look.outputs.wait == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: hourly
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run timer.yml --ref main

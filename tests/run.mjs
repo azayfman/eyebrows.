@@ -1,4 +1,5 @@
 // Runs every tests/*.test.mjs file, several at a time. Name some to run only those: node tests/run.mjs cases map
+// PART=1/2 runs one half of them, for two machines that share the work. Then the other must run PART=2/2.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -7,11 +8,18 @@ import { fileURLToPath } from 'node:url';
 
 const dir = path.dirname(fileURLToPath(import.meta.url)),
   only = process.argv.slice(2),
+  // the longest first, so that no machine waits for one that began last. Seconds on GitHub; the others take less than 40.
+  LONG = { crime: 165, 'map-near': 88, 'universe-whole': 64, 'map-view': 63, 'universe-worlds': 47 },
+  long = f => LONG[f.replace('.test.mjs', '')] || 0,
+  [part, parts] = (process.env.PART || '1/1').split('/').map(Number),
   files = (await fs.readdir(dir))
     .filter(f => f.endsWith('.test.mjs') && (!only.length || only.some(o => f.startsWith(o))))
-    .sort(),
+    .sort((a, b) => long(b) - long(a) || (a < b ? -1 : 1))
+    // dealt out like cards, back and forth: 1 2 2 1 1 2 2 1
+    .filter((f, i) => [i % parts, parts - 1 - (i % parts)][Math.floor(i / parts) % 2] === part - 1),
   queue = [...files],
   failed = [];
+if (!(part >= 1 && part <= parts)) throw new Error('PART is one of the parts, for example 1/2');
 const one = f =>
   new Promise(res => {
     const t = Date.now(),

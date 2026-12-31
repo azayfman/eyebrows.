@@ -241,28 +241,23 @@ export function summary(jobs, manifest, results, now = Date.now()) {
   ].join('\n');
 }
 /** The text of the issue that is opened when something has been wrong for long. Empty when nothing is. Holds dates, not ages, so it only changes when something changes. */
-export function alarmText(late, lastCommit, now = Date.now()) {
+export function alarmText(late) {
   const l = late.map(x => {
     const made = x.copy && x.copy !== x.since ? ` The site shows the copy of ${x.copy.slice(0, 10)}.` : '';
     return `- **${cell(x.source)}**, since ${x.since.slice(0, 10)}. ${cell(x.error).replace(/[^.!?]$/, '$&.')}${made}`;
   });
-  const idle = lastCommit ? now - Date.parse(lastCommit) : 0;
-  if (idle > 50 * DAY)
-    l.push(
-      `- **The hourly refresh stops on ${new Date(Date.parse(lastCommit) + 60 * DAY).toISOString().slice(0, 10)}.** GitHub switches scheduled runs off after 60 days without a commit. To keep it going, commit anything to \`main\`, or press "Enable workflow" in the Actions tab once it has stopped.`,
-    );
   if (!l.length) return '';
   return [
     'The site is still published, but these parts have not been refreshed for a long time:',
     '',
     ...l,
     '',
-    'Each is a job in `scripts/build-data.mjs`; the newest run in the Actions tab shows the exact answer. This issue closes itself when everything works again.',
+    'Each is a job in `scripts/jobs/`; the newest run in the Actions tab shows the exact answer. This issue closes itself when everything works again.',
   ].join('\n');
 }
 /** Hands the results to GitHub Actions: the run page, warnings, and values for later steps. Does nothing elsewhere. */
 export async function tellActions(jobs, manifest, results, env = process.env) {
-  const alarm = alarmText(overdue(jobs, manifest), env.LAST_COMMIT);
+  const alarm = alarmText(overdue(jobs, manifest));
   if (env.GITHUB_ACTIONS)
     for (const x of results)
       if (!x.ok) console.log(`::warning title=${x.id}::${cell(x.error)}. The older copy stays on the site.`);

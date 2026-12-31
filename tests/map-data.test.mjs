@@ -55,6 +55,7 @@ const plan = (id, name, codes, sum = 5e6) => ({
   origRequirements: sum,
   years: [{ year: '2026' }],
 });
+const appeal = { atype: 1, amount_requested: '9000', amount_funded: '900', end_date: '2099-01-01' };
 const asked = [],
   pics = {
     ask: [],
@@ -91,9 +92,17 @@ const answers = {
       { page: 1 },
       [wb('1W', 'WLD', 8.2e9), wb('1A', 'ARB', 4e8), wb('FR', 'FRA', 6.8e7), wb('XK', 'XKX', 1.6e6), wb('DE', 'DEU', 8.3e7)],
     ]),
+  'event/mini/': url =>
+    J({
+      results: /id=77\b/.test(url)
+        ? [{ countries_for_preview: [{ iso: 'EG' }, { iso: null, name: 'MENA Region' }, { iso: 'JO' }] }]
+        : [],
+    }),
   'goadmin.ifrc.org': () =>
     J({
       results: [
+        { ...appeal, name: 'Ukraine and impacted countries crisis', country: { iso: 'HU', name: 'Hungary' }, event: 5 },
+        { ...appeal, name: 'Middle East Crisis', country: { iso: 'LB', name: 'Lebanon' }, event: 77 },
         {
           name: 'Kenya floods',
           amount_requested: '3000000',
@@ -104,6 +113,36 @@ const answers = {
         { name: 'Two countries', amount_requested: '1000', amount_funded: '0', country: null, end_date: '2099-01-01' },
       ],
     }),
+  'fts/flow': url =>
+    J({
+      data: {
+        report3: {
+          fundingTotals: {
+            objects: [
+              {
+                singleFundingObjects: [
+                  { name: 'Not specified', totalFunding: 7 },
+                  { id: 2, totalFunding: url.includes(`year=${new Date().getFullYear()}`) ? 1e6 : 5e5 },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    }),
+  'api.unhcr.org': url => {
+    const k = url.includes('coo_all') ? 'coo_iso' : 'coa_iso',
+      row = (iso, refugees, oip) => ({ [k]: iso, refugees, oip });
+    return J({
+      items: [
+        row('UKR', 5224131, '-'),
+        row('VEN', 417010, 6042706),
+        row('COL', 1464, '2810778'),
+        row('AAA', '0', '0'),
+        ...Array.from({ length: 20 }, (_, i) => row('X' + i, '5', '0')),
+      ],
+    });
+  },
   'hpc.tools': url =>
     J({
       data: url.endsWith(String(new Date().getFullYear()))
@@ -137,7 +176,15 @@ const answers = {
     ]),
   'ioda.inetintel': url => {
     asked.push(url);
-    return J({ data: [{ entity: { code: 'IR', name: 'Iran' }, scores: { overall: 900 } }] });
+    const drop = (code, scores) => ({ entity: { code, name: code }, scores, event_cnt: 1 });
+    return J({
+      data: [
+        drop('IR', { 'bgp.median': 177304, 'gtr.median': 1111, overall: 197e6 }),
+        drop('KM', { 'ping-slash24.median': 12000, overall: 12000 }),
+        drop('PR', { 'merit-nt.median': 781308, overall: 781308 }),
+        drop('GE', { 'merit-nt.median': 1924296, overall: 0 }),
+      ],
+    });
   },
   'open-meteo.com': url => {
     asked.push(url);
@@ -407,6 +454,25 @@ const words = await inPage(async m => {
     f('Omanyte in Romania'),
   ];
 });
+/* codes: islands that carry the code of their country must not take its place */
+const codes = await inPage(async m => {
+  const g = await m.load('core/geo.js'),
+    b = await g.byCode(),
+    l = await g.countries(),
+    two = l.map(c => c.a2).filter(c => /^[A-Z]{2}$/.test(c));
+  return {
+    names: 'AU AUS US USA GB FR FRA NO NL DK CN NZ PT ES IN BR ZA UA IL FI'.split(' ').map(c => b.get(c)?.n),
+    twice: two.filter((c, i) => two.indexOf(c) !== i),
+    none: [b.get('-99')?.n, b.get('-9')?.n].join(''),
+  };
+});
+check(
+  'every code leads to the country people expect',
+  codes.names.join() ===
+    'Australia,Australia,United States,United States,United Kingdom,France,France,Norway,Netherlands,Denmark,China,New Zealand,Portugal,Spain,India,Brazil,South Africa,Ukraine,Israel,Finland',
+  codes.names,
+);
+check('no code stands for two countries', !codes.twice.length && !codes.none, codes);
 check('country names inside other names are not mistaken', words.join(' ') === 'PG NE,NG KR,GW DO RO', words);
 
 /* disasters */
@@ -478,11 +544,33 @@ check(
 check('a measure says which year it is from', pop[1] === '2024', pop[1]);
 
 /* aid */
-const aid = await inPage(async m => [await m.all('ifrc'), await m.all('hpc')]);
+const aid = await inPage(async m => [
+  await m.all('ifrc'),
+  await m.all('hpc'),
+  await Promise.all(['refo', 'refa'].map(async k => [...(await m.MEASURES.find(x => x.id === k).load())])),
+]);
+const land = n => aid[0].items.find(x => x.title === n);
+check(
+  'an appeal stands on the country it is for, not where its office is',
+  /Ukraine and impacted.*, filed under Hungary/.test(land('Ukraine')?.text) && !land('Hungary'),
+  aid[0].items.map(x => x.title),
+);
+check(
+  'a regional appeal stands in the countries of its emergency',
+  /for 2 countries, filed under Lebanon/.test(land('Egypt')?.text) && !!land('Jordan') && !land('Lebanon'),
+  land('Egypt'),
+);
+check(
+  'people who need protection but are not called refugees are counted as well',
+  aid[2].every(l => l.find(x => x[0] === 'VEN')[1] === 6459716 && l.find(x => x[0] === 'COL')[1] === 2812242) &&
+    aid[2][0].find(x => x[0] === 'UKR')[1] === 5224131 &&
+    !aid[2][0].some(x => x[0] === 'AAA'),
+  aid[2][0].slice(0, 4),
+);
 check(
   'Red Cross amounts are in one currency',
-  /1\.2M of 3M CHF/.test(aid[0].items[0].text) && !aid[0].items[0].text.includes('$'),
-  aid[0].items[0].text,
+  /1\.2M of 3M CHF/.test(land('Kenya').text) && !land('Kenya').text.includes('$'),
+  land('Kenya').text,
 );
 check('an appeal without a country is counted', aid[0].left === 1);
 const chad = aid[1].items.find(x => x.title === 'Chad'),
@@ -492,6 +580,7 @@ check(
   /Sudan emergency.*shared by 2 countries.*Chad plan/.test(facts),
   facts,
 );
+check('a plan says what has come in, over both years', /Chad plan: \$5M asked for, \$1\.5M received \(30%\)/.test(facts), facts);
 check(
   'early in a year the plans of the year before are added',
   aid[1].items.some(x => x.title === 'Haiti') && / and /.test(aid[1].note),
@@ -603,7 +692,25 @@ check('an aircraft with no height sent is not put on the ground', mil[0] === 'No
 check('an aircraft on the ground is', mil[1]?.startsWith('On the ground'), mil);
 
 /* outages: an answer of our own */
-await inPage(m => m.all('outages'));
+const down = await inPage(async m => [
+  (await m.all('outages')).items.map(x => [x.title, x.sub, x.facts.find(f => f[0] === 'Seen in')[1], x.text.slice(0, 27)]),
+  [...(await m.MEASURES.find(x => x.id === 'ioda').load())].map(x => [x[0], Math.round(x[1] * 10) / 10]),
+]);
+check(
+  'an outage is told in words, not in a score of millions',
+  JSON.stringify(down[0]) ===
+    JSON.stringify([
+      ['IR', 'Possible internet outage, very large', 'Routes announced (BGP), Google traffic', 'Size is how much was lost a'],
+      ['KM', 'Possible internet outage, medium', 'Networks answering (ping)', 'Size is how much was lost a'],
+      ['PR', 'Drop in background traffic only', 'Background traffic (telescope)', 'Only the background traffic'],
+    ]),
+  down[0],
+);
+check(
+  'colours by outage are hours, and only of drops that can be trusted',
+  JSON.stringify(down[1]) === '[["IRN",29.6],["COM",2]]',
+  down[1],
+);
 check(
   'outage questions carry a mark of this site, so that a cached answer for another site is not used',
   asked.some(u => /ioda/.test(u) && /&for=\w+/.test(u)),

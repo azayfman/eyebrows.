@@ -3,7 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
-import { kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
+import { absOfSize, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
+import { LIST } from '../js/universe/layers/nebulae-great.js';
 import { browser, checks, context, open, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
@@ -52,7 +53,77 @@ check(
   Object.values(figures).every(c => c.lines.flat().every(h => row.has(h))),
   Object.values(figures).flatMap(c => c.lines.flat().filter(h => !row.has(h))),
 );
+{
+  const own = {};
+  for (const [id, c] of Object.entries(figures)) own[id] = names.names.find(n => n[0] === c.bright)?.[1];
+  const right = {
+    Peg: 'Enif',
+    Pup: 'Naos',
+    Pyx: 'Alpha Pyxidis',
+    Ser: 'Unukalhai',
+    Ori: 'Rigel',
+    Gem: 'Pollux',
+    Aur: 'Capella',
+    And: 'Alpheratz',
+  };
+  check(
+    'the brightest star of a constellation is one of its own',
+    Object.entries(right).every(([id, n]) => own[id] === n) && Object.values(figures).every(c => !c.foreign.includes(c.bright)),
+    own,
+  );
+}
 check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, c) => s + c.area, 0) - 41253) < 10);
+{
+  // the light of giants, times the Sun: published values, and what size and temperature in the file make of it
+  const wrong = [];
+  for (const [name, light] of Object.entries({
+    'Pistol Star': 1.6e6,
+    'Stephenson 2-18': 4.4e5,
+    'NML Cygni': 2.7e5,
+    'Cygnus OB2-12': 1.9e6,
+    'UY Scuti': 1.2e5,
+    'VY Canis Majoris': 2.7e5,
+    'WOH G64': 2.8e5,
+    'Eta Carinae': 5e6,
+    R136a1: 7e6,
+    'WR 102': 3.8e5,
+    'Cygnus X-1': 4e5,
+    Antares: 7.6e4,
+    Betelgeuse: 9e4,
+    Rigel: 1.2e5,
+    Canopus: 1.45e4,
+  })) {
+    const id = names.names.find(n => n[1] === name)?.[0],
+      [r, , , t] = names.facts[id ? 'star:' + id : names.more.find(m => m[1] === name)[0]],
+      l = power(absOfSize(r, t), t);
+    if (Math.abs(Math.log(l / light)) > 0.25) wrong.push([name, Math.round(l), light]);
+  }
+  check('giant stars give as much light as they should', !wrong.length, wrong);
+  // stars stand in the thing that they belong to
+  const at = n => {
+      const m = names.more.find(m => m[1] === n || m[0] === n);
+      return typeof n === 'number' ? where(n) : m.slice(3, 6);
+    },
+    off = [];
+  for (const [star, id] of [
+    ['Eta Carinae', 'homunculus'],
+    [26221, 'M42'],
+    [31978, 'NGC2264'],
+    [18614, 'NGC1499'],
+    [24575, 'IC405'],
+    [99546, 'NGC6888'],
+    [17702, 'M45n'],
+    [17608, 'M45n'],
+  ]) {
+    const g = LIST.find(g => g.id === id),
+      p = fromRaDec(g.ra, g.dec, g.d);
+    if (Math.hypot(...at(star).map((v, i) => v - p[i])) > g.r) off.push([star, id]);
+  }
+  const pistol = at('Pistol Star'),
+    five = clusters.young.find(c => c[0] === 'Quintuplet Cluster');
+  if (Math.hypot(...pistol.map((v, i) => v - five[2 + i])) > 4) off.push('Pistol Star');
+  check('stars stand inside their nebulae and clusters', !off.length, off);
+}
 check('clusters old and young', clusters.old.length > 150 && clusters.young.length > 2000, [
   clusters.old.length,
   clusters.young.length,
@@ -133,6 +204,19 @@ const look = async () => {
     'its facts say how far it is',
     near.facts.some(f => /8\.6\d* light years/.test(f[1])),
     near.facts,
+  );
+  const told = await uni(
+    p,
+    `const row = async (id, k) => (await U.items.find(id).facts(0)).find(f => f[0].startsWith(k));
+     const pistol = (await U.items.search('Pistol Star', 3))[0], far = (await U.items.search('HIP 100', 1))[0];
+     return [await row(pistol.id, 'Light'), await row(far.id, 'Light'), await row('con:Peg', 'Brightest star'), await row('con:Ser', 'Brightest star')];`,
+  );
+  check('the Pistol Star gives more than a million times the light of the Sun', /^1,6\d\d,000 /.test(told[0]?.[1]), told);
+  check('where only what reaches us is known, the facts say so', told[1]?.[0] === 'Light that gets through to us', told);
+  check(
+    'Pegasus has Enif as its brightest star, Serpens Unukalhai',
+    told[2]?.[1] === 'Enif' && told[3]?.[1] === 'Unukalhai',
+    told,
   );
   const sky = await uni(
     p,

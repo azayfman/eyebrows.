@@ -184,9 +184,8 @@ export async function fusion() {
     S.state[id] = { ...was, busy: true };
     sources();
     try {
-      const l = (await (id === 'quakes' ? FEEDS.quakes(4.5) : FEEDS[id]()))
-        .map(x => ({ ...x, at: +new Date(x.at), src: x.source || src, feed: id }))
-        .filter(x => x.at);
+      const got = await (id === 'quakes' ? FEEDS.quakes(4.5) : FEEDS[id]()),
+        l = got.map(x => ({ ...x, at: +new Date(x.at), src: x.source || src, feed: id })).filter(x => x.at);
       if (turns[id] !== turn) return [];
       for (const x of l) {
         x.c = sureOf(x, c);
@@ -195,7 +194,7 @@ export async function fusion() {
       }
       const e = file && (await manifest(6e5).catch(() => null))?.[file];
       S.raw.set(id, l);
-      S.state[id] = { n: l.length, at: Date.now(), late: e?.updated && isLate(e) ? e.updated : null };
+      S.state[id] = { n: l.length, at: Date.now(), late: got.old || (e?.updated && isLate(e) ? e.updated : null) };
       return learn(id, l);
     } catch (e) {
       // what this source said before stays on screen, with its time

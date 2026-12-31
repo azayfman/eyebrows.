@@ -159,6 +159,20 @@ export function makeHud(U, { el, back } = {}) {
   el.append(names.el, root);
   Object.entries({ tabindex: 0, role: 'application', 'aria-label': KEYS }).forEach(([k, v]) => U.canvas.setAttribute(k, v));
 
+  /** A phone's sheet covers the lower part of the picture, so the picture moves up, and what one looks at stays in the middle of the rest. */
+  let up = 0;
+  function lift() {
+    const sheet = !root.matches('.asleep') && [...root.querySelectorAll('.usheet')].find(x => x.offsetWidth),
+      wide = sheet && sheet.offsetWidth > el.clientWidth * 0.95,
+      // the buttons take some space above
+      by = wide ? Math.max(0, Math.round((Math.min(sheet.offsetHeight, el.clientHeight * 0.56) - top.offsetHeight - 8) / 2)) : 0;
+    if (by === up) return;
+    up = by;
+    el.style.setProperty('--lift', `${-by}px`);
+    boxes = null;
+  }
+  const sized = new ResizeObserver(lift);
+  root.querySelectorAll('.usheet').forEach(x => sized.observe(x));
   /** The boxes of the panels, measured now and then: names keep out of them. */
   function blocks() {
     const now = performance.now();
@@ -169,8 +183,9 @@ export function makeHud(U, { el, back } = {}) {
       boxes = [...root.querySelectorAll('.bar > *, .ug')]
         .filter(x => x.offsetWidth)
         .map(x => x.getBoundingClientRect())
-        .map(r => [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top])
+        .map(r => [r.left - o.left, r.top - o.top + up, r.right - o.left, r.bottom - o.top + up])
         .filter(b => b[2] > b[0]);
+      if (up) boxes.push([0, -20, o.width, up]); // this part of the picture is out of sight
     }
     return boxes.map(b => [...b]);
   }
@@ -188,6 +203,7 @@ export function makeHud(U, { el, back } = {}) {
     if (!root.classList.contains('quiet') && !root.classList.contains('asleep')) return;
     root.classList.remove('quiet', 'asleep');
     boxes = null;
+    lift();
   }
   function rest() {
     const t = performance.now() - used;
@@ -197,7 +213,12 @@ export function makeHud(U, { el, back } = {}) {
       root.classList.add('quiet');
       boxes = null;
     }
-    root.classList.toggle('asleep', t > REST2);
+    // a sheet pulled up on a phone is being read; no mouse says so
+    const read = root.querySelector(".usheet:not([hidden]):is([data-at='half'], [data-at='full']) .ugrip")?.offsetWidth,
+      off = t > REST2 && !read;
+    if (off === root.classList.contains('asleep')) return;
+    root.classList.toggle('asleep', off);
+    lift();
   }
   let mx = 0,
     my = 0;

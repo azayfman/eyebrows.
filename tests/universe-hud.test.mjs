@@ -216,8 +216,27 @@ async function hand() {
   await p.tap('.ufacts .ugrip');
   await p.waitForFunction(h => document.querySelector('.ufacts').offsetHeight > h + 80, low);
   check('it can be pulled up', (await tall()) > low + 80);
+  // what one looks at stays between the buttons and the sheet
+  await p.waitForTimeout(900);
+  const mid = await p.evaluate(() => {
+    const r = document.querySelector('canvas.space').getBoundingClientRect();
+    return [
+      document.querySelector('.uhud .bar').getBoundingClientRect().bottom,
+      r.top + r.height / 2,
+      document.querySelector('.ufacts').getBoundingClientRect().top,
+    ];
+  });
+  check('and the picture moves up with it', Math.abs(mid[1] - (mid[0] + mid[2]) / 2) < 25, mid);
   await p.tap('.ufacts [aria-label="Close the facts"]');
   check('and put away', !(await seen(p, '.ufacts')) && (await chosen(p)) === 'saturn');
+  await p.waitForTimeout(700);
+  check(
+    'then the picture is whole again',
+    await p.evaluate(() => {
+      const [a, b] = ['canvas.space', '.universe'].map(q => document.querySelector(q).getBoundingClientRect().top);
+      return Math.abs(a - b) < 1;
+    }),
+  );
   await p.tap('.uround');
   check('there is a stick for flying', await seen(p, '.upad'));
   check(

@@ -89,8 +89,6 @@ export function lockedAxes(to, move, north) {
   if (z[0] * north[0] + z[1] * north[1] + z[2] * north[2] < 0) z = z.map(v => -v);
   return [x, cross(z, x), z];
 }
-export const axesOf = (id, d) => (id === 'earth' ? earthAxes(d) : AXES[id] ? axesFrom(AXES[id](d / 36525, d)) : null);
-
 /** Where the Great Red Spot is: it wanders against the magnetic field of Jupiter, by which longitudes are counted. Longitude to the east, in degrees. */
 export const redSpot = d => {
   // west longitude in System II, from the reports of observers: 66 degrees at the start of 2025, and about 19.5 more every year
@@ -98,6 +96,13 @@ export const redSpot = d => {
     third = second + (284.95 - 43.3) + (870.536 - 870.27) * d;
   return -third;
 };
+/** Axes of a body, null for one that this file does not know. Jupiter's map is turned so that its spot (47.8 degrees west on the map) lies where it is. */
+export function axesOf(id, d) {
+  if (id === 'earth') return earthAxes(d);
+  if (!AXES[id]) return null;
+  const [ra, dec, w] = AXES[id](d / 36525, d);
+  return axesFrom([ra, dec, id === 'jupiter' ? w + redSpot(d) + 47.8 : w]);
+}
 
 const ROCK = { top: 8, rough: 0.055, pits: 1, share: 0.45, look: [1, 0.55] },
   ICE = { top: 6, rough: 0.05, pits: 0.7, share: 0.3, look: [0.9, 0.35] };

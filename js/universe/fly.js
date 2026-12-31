@@ -822,14 +822,20 @@ export function makeFly(U) {
     U.post.settle?.();
     last = cam.at;
   }
-  // time may run fast: what one jumped to must not be gone by the next picture
+  // a jump ends where a flight would, if the item says from where it looks best;
+  // and time may run fast: what one jumped to must not be gone by the next picture
   const jump = U.jump;
-  U.jump = (id, opts) => {
+  U.jump = (id, opts = {}) => {
     if (trip) finish(false);
-    const ok = jump(id, opts);
+    const item = typeof id === 'string' ? U.items.find(id) : id,
+      d = U.days(),
+      best = v => (typeof v === 'function' ? v(d) : v),
+      to = { ...opts, from: opts.from || best(item?.from), up: opts.up || best(item?.up) };
+    if (item?.still) to.far ||= item.view - 3 * AU;
+    const ok = jump(item, to);
     if (ok) {
       fresh(U.days());
-      up = opts?.up || NORTH;
+      up = to.up || NORTH;
     }
     return ok;
   };

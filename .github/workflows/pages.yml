@@ -176,6 +176,9 @@ jobs:
           touch _site/.nojekyll
           # what only the scripts need
           rm -f _site/vendor/hyparquet.js _site/vendor/package.json _site/vendor/package-lock.json
+          # the address of the site and of the code follow the name of the repository, should it get another one
+          sed -i "s#https://azayfman\.github\.io/eyebrows\./#https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/#g" _site/index.html
+          { grep -rlF 'github.com/azayfman/eyebrows.' _site/js || true; } | xargs -r sed -i "s#github\.com/azayfman/eyebrows\.#github.com/$GITHUB_REPOSITORY#g"
           # the version, and a fingerprint of every file, so that browsers load only what has changed
           if [ -f scripts/stamp.mjs ]; then
             node scripts/stamp.mjs _site "$(git log -1 --format=%cI)"

@@ -195,10 +195,10 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
       for (const d of ['assets', 'css', 'js/map', 'vendor', 'data', 'scripts'])
         fs.mkdirSync(path.join(cwd, d), { recursive: true });
       const files = {
-        'index.html': '<html>\n  <head>\n  </head>\n</html>\n',
+        'index.html': fs.readFileSync(path.join(root, 'index.html'), 'utf8'),
         'app.webmanifest': '{}',
         'js/main.js': "import './map/map.js';\n",
-        'js/map/map.js': '',
+        'js/map/map.js': "const a = 'https://github.com/azayfman/eyebrows./blob/main/README.md';\n",
         'vendor/a.js': '',
         'data/manifest.json': '{}',
         ...more,
@@ -210,7 +210,13 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
       const r = spawnSync('bash', ['-eo', 'pipefail', '-c', lines], {
         cwd,
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, HOME: dir, GITHUB_OUTPUT: path.join(cwd, 'out') },
+        env: {
+          PATH: process.env.PATH,
+          HOME: dir,
+          GITHUB_OUTPUT: path.join(cwd, 'out'),
+          GITHUB_REPOSITORY_OWNER: 'Some',
+          GITHUB_REPOSITORY: 'Some/site',
+        },
       });
       return {
         code: r.status,
@@ -229,6 +235,14 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
     'the published folder is made and has a version',
     now.code === 0 && /BUILD = '[0-9a-f]{12}'/.test(now.sw) && !fs.existsSync(path.join(now.cwd, '_site/vendor/hyparquet.js')),
     now.said,
+  );
+  const out = f => fs.readFileSync(path.join(now.cwd, '_site', f), 'utf8');
+  check(
+    'its own addresses follow the name of the repository',
+    out('index.html').includes('content="https://some.github.io/site/assets/share.jpg"') &&
+      out('js/map/map.js').includes("'https://github.com/Some/site/blob/main/README.md'") &&
+      !/eyebrows/.test(out('index.html')),
+    out('js/map/map.js'),
   );
   check(
     'also from older good code, which does not have every script of today',

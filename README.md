@@ -27,7 +27,16 @@ From then on each check asks GitHub to wake the next one after 55 minutes. No ma
 
 ### Your own copy
 
-Put the code on `main` of another repository, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The link preview in `index.html` holds this site's address, so change it there too.
+Put the code on `main` of another repository, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The addresses inside the site follow the name of the repository by themselves.
+
+### An address without the dot
+
+The address ends with a dot because the repository is called `eyebrows.`. Only its owner can change that, in five minutes:
+
+1. Save a copy of each case first (Investigate, **Save a copy**). They should stay, because the browser keeps them for `azayfman.github.io` as a whole, but a copy costs nothing.
+2. On the page of the repository open **Settings → General → Repository name**, type a name without a dot, for example `highbrow`, and press **Rename**.
+3. Open **Actions → Refresh data and publish** and press **Run workflow**. A few minutes later the site is at `https://azayfman.github.io/highbrow/`, and the old address no longer works. Change it at the top of this page too.
+4. On a phone delete the old icon from the home screen and add the new address. An icon has a storage of its own on an iPhone, so open the saved cases there.
 
 ## On your own computer
 

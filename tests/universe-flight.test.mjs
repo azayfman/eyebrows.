@@ -231,6 +231,11 @@ const travel = async () => {
     figure,
     sun,
   });
+  const link = await uni(
+    p,
+    `U.jump('earth'); run(0.1); U.jump('a figure'); run(0.2); return { sun: away('sun'), off: off('a figure') };`,
+  );
+  check('a link to a constellation ends there too', link.sun > 1.4e8 && link.sun < 1e9 && link.off < 0.02, link);
   // time runs a day a second: the goal moves, and afterwards one stays beside it
   const moving = await uni(
     p,

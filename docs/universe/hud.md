@@ -1,0 +1,42 @@
+# The frame of the universe
+
+Everything that lies over the picture: names, search, lists, facts, the line at the bottom, layers, tours, the welcome card, and how all of it stands on a phone. `js/universe/hud.js` puts it together, the pieces are in `js/universe/hud/`, the looks in `css/universe.css`.
+
+The picture comes first. The bars fade after 5 seconds without input, open panels turn pale after 30. Never while a control has the focus or the mouse is over it, and the name of the chosen thing stays.
+
+| File                                            | What it does                                                                  |
+| ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `hud.js`                                        | the shared object `H`, clicks and keys, stepping back                         |
+| `labels.js`                                     | names in the picture, the ring around the chosen thing, the arrow at the edge |
+| `find.js`, `pick.js`                            | the search; what a click hits                                                 |
+| `facts.js`, `sheet.js`                          | the facts panel; the sheet it becomes on a phone                              |
+| `side.js`, `lists.js`, `layers.js`              | the panel on the left: places, tours, layers                                  |
+| `line.js`, `words.js`                           | where one is, the speed, the scale, the ladder; distances in words            |
+| `tours.js`, `stops.js`                          | the trips; what is said at each stop                                          |
+| `intro.js`, `touch.js`, `sound.js`, `coming.js` | the first card; stick and full screen; the hum; the loading line              |
+
+## What a layer gives
+
+- `labels(f, add)`: calls `add(item, weight, rel)` for what may be named. `weight` is 0 to 100: 100 must be named, 60 matters, 20 is nice to have. `rel` (km from the camera) saves work if the layer has it. It is called about five times a second, so a layer offers its best few dozen, not everything. At most a few names of one kind show at a time (`MOST` in `labels.js`).
+- `pick(ray, f)`: `{ item, off, km }` or null, `off` in radians to the edge of the thing, 0 on it. The smallest `off` wins, then the closest.
+- Orbits: draw them only while `U.show.orbits !== false`. The event `layer` with the id `orbits` tells of a change.
+- The kind `constellation` is written in wide pale capitals without a mark, right on its place.
+- An item with `text`, `facts` (list or function, also async), `made`, `links` fills the facts panel. All parts may be missing.
+
+The ring and the name of the chosen thing fade when it takes up 12 to 25 % of the height: then the panel names it. When the chosen thing is lost in something a thousand times larger (the Sun in the Milky Way), the larger one is named first and the ring turns quiet.
+
+## Tours
+
+`STOPS` in `stops.js`: `{ id, name, text, stops: [[ids or names, sentences, more]] }`. The first id or name that exists is used, so a stop can be written before its layer is there. While something is still loading the tour waits; what is missing is skipped. `more.with` draws an outline of another thing beside it in the right size. With less motion a tour goes on only when asked.
+
+## What is kept in the browser
+
+`astro.saved` (shared with the rest of Astro), and under `universe.`: `show` (layers), `level`, `folded` (facts panel), `visited`, `recent` (searches), `called` (names of saved things, so that they can be listed before their catalogue has come), `met` (the card was seen), `steady` (level horizon), `stick`.
+
+## Keys
+
+`/` or Ctrl+K search, `F` or Enter flies to what is chosen, Home back to the Earth, `?` the card, Escape closes one thing at a time: card, panel, tour, facts, choice, full screen. The keys for flying belong to `fly.js`.
+
+## Photos
+
+Things that Astro knows show the same photos as there (NASA image library). Other things in the far sky show the piece of sky around them from the CDS sky surveys, through `skyPicture()` in `js/astro/pictures.js`. Nothing is loaded before the photos are opened.

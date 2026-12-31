@@ -4,7 +4,8 @@ Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/uni
 
 ## Where they are and how they stand
 
-- Planets, the Moon and the large moons: `js/astro/ephem.js`, the same as in the Solar system view. All other moons: JPL's mean elements (an ellipse that turns slowly, and whose plane turns slowly). Good to a few thousand km for the inner moons, worse for the small far ones.
+- Planets, the Moon and the large moons: `js/astro/ephem.js`, the same as in the Solar system view. All other moons: `moonPath` in `bodies.js`, an ellipse that turns slowly, whose plane turns slowly, and that swings a little ahead and behind. Its numbers are fitted to JPL Horizons over 2006 to 2047 by `scripts/universe/moonfit.mjs` (command `moons`, about ten minutes the first time, answers are kept). Each row holds how far it can be off in degrees: half of them less than 6, the worst 28 (small far moons that the Sun pulls about). The facts of a moon say it from 5 degrees on. JPL's own table of mean elements is not used for places: its starting angles were wrong by up to half an orbit for many moons.
+- Moons of the bodies beyond Neptune: Horizons for Dysnomia, Weywot, Vanth and Actaea. For the others nobody publishes where on the orbit they are; the facts say that it is a guess.
 - Bodies beyond Neptune, Ceres and Vesta: orbit elements of JPL's Small-Body Database, as a plain ellipse around the Sun.
 - Axis and first meridian: the IAU's report on cartographic coordinates (2009, 2015), the Earth by sidereal time. Moons without an entry turn with their orbit. A body whose axis nobody knows gets a likely one, always the same.
 - Latitude on a map counts by the plumb line. Ceres and Vesta are turned into that by `planets.py`, since their sources count from the middle.
@@ -18,8 +19,9 @@ Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/uni
 - The Earth has clouds in a layer of their own with their shadow on the ground, cities at night, the Sun on the sea, polar lights and lightning.
 - Giants: the clouds are moved along the bands by two copies of the same story that fade into each other, so that it never ends and never tears.
 - Rings: brightness from the angle of the Sun and of the eye (single scattering), the shadow of the planet on them and theirs on the planet; ringlets and single pieces of ice close up are generated.
-- Eclipses: up to four bodies of the same family that stand between a body and the Sun.
-- A place on the ground that one has chosen while it lies in the night gets a soft light from the east (`nightLight`), or one would look at nothing. Clouds of the Earth thin out over a chosen place.
+- Eclipses: up to four bodies of the same family that stand between a body and the Sun. The clouds of the Earth use the same numbers, so that the shadow of the Moon is seen on them too.
+- A place on the ground that one has chosen while it lies in the night gets a soft light from the east (`nightLight`), and the lamps of the cities are turned down there (`uLamps`), or one would look at nothing. The clouds of the Earth open over a chosen place (`BARE` in `surface.js`: `uClear`, `uClearR`).
+- Snow and ice: the map of the Earth is made greener and lighter for the eye above the air. `SNOW` in `surface.js` leaves out the green for what is bright and grey in the map already, or the ice sheets would look like mint.
 - Orbits: planets as the ellipse that fits where they are now, moons by following their own path. Moon orbits show only near their planet.
 
 ## What is generated
@@ -40,7 +42,7 @@ Shown to the reader under `made`: the whole surface of the moons of Uranus (Voya
 | Mercury, Mimas, Enceladus, Tethys, Dione, Rhea, Iapetus, Ceres, Vesta: brightness                                 | NASA Trek (MESSENGER, Cassini, Dawn; maps of the moons, Ceres and Vesta by DLR) | free to use with credit |
 | Mercury, Pluto, Charon, Ceres, Vesta: heights; Io, Europa, Ganymede, Callisto, Titan, Triton, Pluto, Charon: maps | USGS Astrogeology                                                               | public domain           |
 | Saturn's rings                                                                                                    | Cassini, PIA11142, NASA/JPL/Space Science Institute                             | free to use with credit |
-| Moons, small bodies: orbits, sizes                                                                                | JPL Solar System Dynamics                                                       | public domain           |
+| Moons, small bodies: orbits, sizes                                                                                | JPL Solar System Dynamics, Horizons                                             | public domain           |
 | Uranus', Neptune's and Jupiter's rings                                                                            | places and widths as in NASA's ring fact sheets                                 | facts                   |
 
 Colours of grey maps come from measured colours of the body.

@@ -117,6 +117,33 @@ export function axesOf(id, d) {
   return axesFrom([ra, dec, w + (id === 'jupiter' ? redSpot(d) + 47.8 : LOOK[id]?.shift || 0)]);
 }
 
+/** Two directions square to a pole, the first where that plane crosses the equator of the sky, and the pole. */
+export function frameOf(z) {
+  const x = cross(E.toEcl([0, 0, 1]), z),
+    n = Math.hypot(...x);
+  for (let i = 0; i < 3; i++) x[i] /= n;
+  return [x, cross(z, x), z];
+}
+/** The years, as days since 2000, for which the orbits of the small moons are fitted to JPL Horizons: 2006 to 2047. */
+export const MOON_YEARS = [2250, 17450];
+/**
+ * Where a small moon is: gives a function of the day that returns km from its planet. row: a row of planets-moons.json, made by
+ * scripts/universe/planets.mjs: an ellipse that turns slowly and whose plane turns slowly, with a few slow swings back and forth.
+ */
+export function moonPath([, up, a, e, w, ma, inc, node, per, dw, dn, frame, epoch, , , ...swings]) {
+  const f = frame && frameOf(frame === 1 ? axesOf(up, 0)[2] : E.toEcl(E.dir(...frame)));
+  return d => {
+    const t = d - epoch;
+    let m = ma + (360 / per) * t;
+    for (let k = 0; k < swings.length; k += 3) {
+      const x = 2 * Math.PI * swings[k + 2] * t;
+      m += swings[k] * Math.sin(x) + swings[k + 1] * Math.cos(x);
+    }
+    const v = E.orbitAt(a, e, inc, node + dn * t, w + dw * t, m);
+    return f ? [0, 1, 2].map(i => f[0][i] * v[0] + f[1][i] * v[1] + f[2][i] * v[2]) : v;
+  };
+}
+
 const ROCK = { top: 8, rough: 0.055, pits: 1, share: 0.45, look: [1, 0.55] },
   ICE = { top: 6, rough: 0.05, pits: 0.7, share: 0.3, look: [0.9, 0.35] };
 /** a, c: half width at the equator and at the poles in km. See makeSurface for the rest. */

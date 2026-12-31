@@ -26,7 +26,7 @@ import { lineChart } from '../core/charts.js';
 import { get, snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
-import { baseStyle } from './style.js';
+import { baseStyle, photo } from './style.js';
 import { drawer, collect } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
@@ -38,6 +38,7 @@ maplibregl.setWorkerUrl(new URL('../../vendor/maplibre-gl-worker.mjs', import.me
 // One worker is the library's choice outside Safari. More of them unpack streets, buildings and mountains side by side.
 maplibregl.setWorkerCount(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)));
 maplibregl.setMaxParallelImageRequests(24);
+maplibregl.addProtocol('photo', photo);
 export { maplibregl };
 export { baseStyle, DEM, SATELLITE } from './style.js';
 
@@ -200,7 +201,8 @@ function build() {
     console.debug('map:', e.error?.message);
     // 404 only means that there is no picture of that spot
     if (!e.sourceId || e.error?.status === 404 || e.error?.name === 'AbortError') return;
-    lost[e.sourceId] = (lost[e.sourceId] || 0) + (e.tile ? 1 : 4);
+    // one lost square is no news, unless it is so large that it covers the screen
+    lost[e.sourceId] = (lost[e.sourceId] || 0) + (e.tile && map.getZoom() - e.tile.tileID.canonical.z < 1 ? 1 : 4);
     tellLost();
   });
   map.on('sourcedata', e => {

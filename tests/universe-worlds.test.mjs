@@ -61,7 +61,7 @@ const { check, done } = checks('universe-worlds'),
 /* ---- in the page ---- */
 const site = await serve(),
   br = await browser(),
-  ctx = await context(br, { viewport: { width: 640, height: 480 }, reducedMotion: 'reduce' });
+  ctx = await context(br, { viewport: { width: 420, height: 300 }, reducedMotion: 'reduce' });
 await ctx.addInitScript(() => {
   localStorage.setItem('hb.universe.level', '"low"');
   localStorage.setItem('hb.universe.met', 'true');
@@ -73,12 +73,12 @@ const { p, errs } = await open(ctx, site.base, '#/astro/universe'),
       [String(f), x],
     ),
   /** Draws until something holds. */
-  until = async (f, x, ms = 20000) => {
+  until = async (f, x, ms = 20000, draw = true) => {
     const end = Date.now() + ms;
     for (;;) {
       const v = await uni(f, x);
       if (v || Date.now() > end) return v;
-      await uni(U => U.draw());
+      if (draw) await uni(U => U.draw());
       await p.waitForTimeout(40);
     }
   };
@@ -122,10 +122,15 @@ const NAMES = [
     return out;
   }, NAMES);
 check('what everybody looks for is found by its name', !lost.length, lost);
-const kinds = await until(U => {
-  const n = ['mild', 'rock', 'lava', 'super', 'neptune', 'giant', 'hot'].reduce((s, k) => s + U.items.count('world-' + k), 0);
-  return n > 6000 && n;
-});
+const kinds = await until(
+  U => {
+    const n = ['mild', 'rock', 'lava', 'super', 'neptune', 'giant', 'hot'].reduce((s, k) => s + U.items.count('world-' + k), 0);
+    return n > 6000 && n;
+  },
+  null,
+  20000,
+  false,
+);
 check('all known planets are counted', kinds > 6000, kinds);
 const list = await uni(async U => (await U.items.list('world-mild', 0, 20)).map(x => x.name));
 check(
@@ -173,7 +178,7 @@ await uni(U => {
   const h = U.items.find('GaiaBH1'),
     at = h.at(U.days()),
     v = U.rel(at),
-    k = 2 / (Math.hypot(...v) / h.edge);
+    k = 1.3 / (Math.hypot(...v) / h.edge);
   U.cam.at = { a: at.a, p: at.p.map((x, i) => x - v[i] * k) };
   U.cam.q.copy(U.facing(v));
   U.play(true); // keys only steer while the picture runs

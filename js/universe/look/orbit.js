@@ -40,12 +40,13 @@ export function orbitLine(U, colour) {
           vec3 along(float e){ float s = sin(e * .5), m = E0 + e * .5; return rel - 2. * s * sin(m) * P + 2. * s * cos(m) * Q; }
           void main(){
             float x = position.x, e = PI * (x * x * x * .85 + x * .15); vec3 p = along(e), t = along(e + (x > 0. ? -1e-3 : 1e-3)) - p;
-            float far = length(p), wide = .75 * uDpr + .5; vec3 side = cross(t, p); side /= max(length(side), 1e-30);
+            float far = length(p), wide = .75 * uDpr + .5; vec3 side = cross(normalize(t), p / far); side /= max(length(side), 1e-12);
             w = position.y * wide; p += side * (x > 0. ? -1. : 1.) * w * far / uPx;
             // bright just behind the planet, faint before it: shows the way it goes
             v = vec3(x, far, .28 + .72 * (x < 0. ? pow(1. + x, 1.6) : 0.));
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
             #include <logdepthbuf_vertex>
+            gl_Position /= max(1., far); // far too large numbers would tear the line apart
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>

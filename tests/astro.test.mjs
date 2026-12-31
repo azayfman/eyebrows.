@@ -375,6 +375,7 @@ async function failures() {
     'what was saved in the universe has its name',
     (await text(p, list)).replace(/\s+/g, ' ') === 'TRAPPIST-1 e In the universe',
   );
+  await tab(p, 'Missions');
   await mode(p, 'Night sky');
   await p.waitForTimeout(100);
   check('the night sky shows the planets without the stars', (await p.locator(list).count()) === 10);

@@ -573,7 +573,7 @@ export default {
           if (L.beam) {
             const long = (h.beam.end / Math.max(km, h.beam.end)) * f.px;
             // from inside a beam one would look at a wall of fog
-            L.beam.set(L.rel, h.jet * soft(3, 40, long) * (0.25 + 0.75 * soft(h.beam.start * 10, h.beam.start * 120, km)));
+            L.beam.set(L.rel, h.jet * soft(3, 40, long) * (0.1 + 0.9 * soft(h.beam.start * 10, h.beam.start * 120, km)));
           }
           if (h.orb && !h.up) {
             const v = swing(h.orb, f.d); // from the hole to the star

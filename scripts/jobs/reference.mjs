@@ -4,6 +4,25 @@ import { borders } from '../copies.mjs';
 import { findOSM, key } from '../osm.mjs';
 import { countryFinder, fromOSM, fromWRI, mergePlants } from '../plants.mjs';
 
+/**
+ * One row for each country code. Natural Earth lists some islands on their own under the code of their country (Ashmore and Cartier
+ * under Australia's), and then a code would lead to whichever comes last. The row with the most people keeps its name and its middle.
+ */
+export function oneEach(rows) {
+  const by = new Map(),
+    shapes = c => (c.t === 'Polygon' ? [c.g] : c.g);
+  for (const c of rows) {
+    const k = /^[A-Z]{2}$/.test(c.a2) ? c.a2 : c.n,
+      had = by.get(k);
+    if (!had) by.set(k, c);
+    else {
+      const [main, more] = (had.pop || 0) >= (c.pop || 0) ? [had, c] : [c, had];
+      by.set(k, { ...main, t: 'MultiPolygon', g: [...shapes(main), ...shapes(more)] });
+    }
+  }
+  return [...by.values()];
+}
+
 export const reference = {
   countries: {
     group: 'static',
@@ -12,6 +31,7 @@ export const reference = {
     url: 'https://www.naturalearthdata.com/',
     min: 200,
     keep: 0.95,
+    v: 2, // one row for each code: islands that share the code of their country are part of it
     async run({ extra }) {
       extra.note =
         'Borders show who controls a place, not who claims it. Population figures are estimates, most of them from 2019.';
@@ -20,7 +40,7 @@ export const reference = {
       );
       const round = c => (typeof c[0] === 'number' ? [r(c[0], 2), r(c[1], 2)] : c.map(round));
       const thin = ring => ring.filter((p, i) => !i || p[0] !== ring[i - 1][0] || p[1] !== ring[i - 1][1]);
-      return g.features.map(f => {
+      const rows = g.features.map(f => {
         const p = f.properties,
           geo = f.geometry;
         const co = round(geo.coordinates);
@@ -37,6 +57,7 @@ export const reference = {
           g: clean,
         };
       });
+      return oneEach(rows);
     },
   },
   states: {

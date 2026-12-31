@@ -12,7 +12,7 @@ import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
 import { BALLS, OPEN } from './stars-clusters.mjs';
-import { EXTRA, NOTES, PAIRS } from './stars-text.mjs';
+import { EXTRA, NOTES, PAIRS, PLACED } from './stars-text.mjs';
 
 export const OUT = new URL('../../data/universe/', import.meta.url).pathname;
 /** Splits numbers into their bytes, all first bytes together, then all second ones: that packs far better. */
@@ -505,6 +505,7 @@ async function stars(dir) {
     s.note = { ...w, name, text };
     if (w.d) s.d = w.d;
   }
+  for (const [hip, d] of Object.entries(PLACED)) if (byHip.has(+hip)) byHip.get(+hip).d = d;
   core(hyg);
   named(hyg, own);
 }
@@ -717,11 +718,15 @@ async function figures(dir) {
     }
     if (id === 'Oct') low = -90;
     if (id === 'UMi') high = 90;
+    const own = hyg.filter(s => s.con === id);
     out[id] = {
       name: CON[id].name,
       english: english[id],
       ...FIGURES[id],
       lines,
+      // lines borrow stars of the neighbours: the corner of Pegasus is the head of Andromeda
+      bright: own.sort((a, b) => a.v - b.v)[0].hip,
+      foreign: [...new Set(lines.flat())].filter(hip => !own.some(s => s.hip === hip)),
       borders,
       area: Math.round(area / DEG / DEG),
       dec: [Math.round(low), Math.round(high)],

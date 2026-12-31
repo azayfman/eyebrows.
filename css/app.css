@@ -431,6 +431,34 @@ textarea {
   color: #fff;
   background-color: #b9a2e824;
 }
+/* a newer version waits */
+.btn.news {
+  position: relative;
+}
+.btn.news::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hot2);
+  box-shadow: 0 0 8px #b78ef6;
+}
+.newer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 4px 0 10px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #54398a, #372655);
+  color: #fff;
+}
+.newer[hidden] {
+  display: none;
+}
 .btn[aria-pressed='true'],
 .btn.on {
   background: var(--soft) #5b3d8c;
@@ -925,6 +953,16 @@ label.ck {
   pointer-events: auto;
   overflow-wrap: anywhere;
 }
+#toasts .stay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#toasts .stay .btn {
+  flex: none;
+  min-width: 32px;
+  color: #fff;
+}
 #toasts .bad {
   background: linear-gradient(150deg, #8a2a48, #5d1c33);
   color: #fff;
@@ -1210,8 +1248,16 @@ dialog h3 {
   padding: 0 16px 6px 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
-  mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
+  --l: 6px; /* how far each end melts away: further where more buttons stand behind it */
+  --r: 16px;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
+  mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
+}
+.strip.before {
+  --l: 56px;
+}
+.strip.after {
+  --r: 72px;
 }
 .strip[hidden] {
   display: none;

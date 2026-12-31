@@ -999,7 +999,7 @@ const socmint = () =>
 function newsint() {
   const el = stream(
     'Newsint',
-    `Searches the headlines collected every hour from news and aid feeds${hasRelay() ? ' and three months of world news in GDELT.' : '. Add a relay in Settings to search three months of world news in GDELT.'}`,
+    `Searches the headlines that this site collects from news and aid feeds, every hour at best and every few hours at worst${hasRelay() ? ' and three months of world news in GDELT.' : '. Add a relay in Settings to search three months of world news in GDELT.'}`,
     'Word, name or place',
     newsAbout,
     [

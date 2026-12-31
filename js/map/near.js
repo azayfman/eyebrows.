@@ -1,5 +1,5 @@
 // Getting close: the map leans over, mountains rise, and the pictures of where you are going are fetched before you arrive.
-import { DEM, SATELLITE } from './style.js';
+import { DEM, SATELLITE, photoAt } from './style.js';
 
 const mix = (z, stops) => {
   const i = stops.findIndex(s => z < s[0]);
@@ -84,7 +84,8 @@ function round(at, z) {
   return l;
 }
 // the same choice of server as the map library makes, or the browser would fetch everything twice
-const address = (tiles, [z, x, y]) => tiles[(x + y) % tiles.length].replace('{z}', z).replace('{x}', x).replace('{y}', y);
+const address = (tiles, [z, x, y]) =>
+  photoAt(tiles[(x + y) % tiles.length].replace('{z}', z).replace('{x}', x).replace('{y}', y));
 
 /** Fetches map pictures early. They land in the browser's own store, where the map finds them. */
 export function ahead(map, looks, tiltAt) {
@@ -100,7 +101,8 @@ export function ahead(map, looks, tiltAt) {
       busy++;
       fetch(url, { priority, headers: { accept: 'image/webp,*/*' }, signal: priority === 'low' ? idle.signal : null })
         .then(r => r.arrayBuffer())
-        .catch(() => seen.delete(url))
+        // stopped, or no connection: later once more. A photo that does not exist is not asked for again
+        .catch(e => (e.name === 'AbortError' || !navigator.onLine) && seen.delete(url))
         .finally(() => (busy--, next()));
     }
   };

@@ -26,7 +26,7 @@ import { lineChart } from '../core/charts.js';
 import { get, snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
-import { baseStyle } from './style.js';
+import { baseStyle, photo } from './style.js';
 import { drawer, collect } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
@@ -38,6 +38,7 @@ maplibregl.setWorkerUrl(new URL('../../vendor/maplibre-gl-worker.mjs', import.me
 // One worker is the library's choice outside Safari. More of them unpack streets, buildings and mountains side by side.
 maplibregl.setWorkerCount(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)));
 maplibregl.setMaxParallelImageRequests(24);
+maplibregl.addProtocol('photo', photo);
 export { maplibregl };
 export { baseStyle, DEM, SATELLITE } from './style.js';
 
@@ -200,7 +201,8 @@ function build() {
     console.debug('map:', e.error?.message);
     // 404 only means that there is no picture of that spot
     if (!e.sourceId || e.error?.status === 404 || e.error?.name === 'AbortError') return;
-    lost[e.sourceId] = (lost[e.sourceId] || 0) + (e.tile ? 1 : 4);
+    // one lost square is no news, unless it is so large that it covers the screen
+    lost[e.sourceId] = (lost[e.sourceId] || 0) + (e.tile && map.getZoom() - e.tile.tileID.canonical.z < 1 ? 1 : 4);
     tellLost();
   });
   map.on('sourcedata', e => {
@@ -221,7 +223,7 @@ function build() {
     note(id, { [k]: n });
     return () => S.on.has(id) && S.state[id][k] === n;
   };
-  /** How long a layer may stand before it is loaded again. Copies change about once an hour, and checking for a newer one is cheap. */
+  /** How long a layer may stand before it is loaded again. Copies change once an hour at best, and checking for a newer one is cheap. */
   const age = id => {
     const { err } = S.state[id] || {};
     return err ? 12e4 : LAYERS[id].every || { copy: 6e5, live: 36e5 }[S.data[id]?.mode] || Infinity;
@@ -365,6 +367,8 @@ function build() {
   el.append(line.el);
   let away = null, // what "Hide all" took away
     lastMeasure;
+  // how many, or the words that say more than a number; "on" is what the button itself says
+  const pillText = d => (d.text === 'on' ? '' : d.text || (d.total ?? d.n));
   function chips() {
     const M = MEASURES.find(m => m.id === (S.measure || lastMeasure)),
       l = Object.keys(LAYERS)
@@ -377,11 +381,11 @@ function build() {
             name: LAYERS[id].name,
             color: LAYERS[id].color,
             on: S.on.has(id),
-            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? (d.total ?? d.n) : '',
+            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d) : '',
           };
         });
     if (M) l.push({ id: 'choro', name: M.name, color: RAMP[4], on: !!S.measure });
-    line.update(l, !!away);
+    line.update(l, away && [...away.on, away.measure ? 'choro' : '']);
     if (offBtn) offBtn.textContent = away ? 'Show again' : 'Turn all off';
   }
   function hideAll() {
@@ -501,6 +505,7 @@ function build() {
           'div',
           { class: 'fine' },
           `${plural(vals.length, 'place')}, from ${f(vals[0])} to ${f(vals.at(-1))}.${v.years ? ` Figures of ${v.years}.` : ''} Uncoloured: no figure. `,
+          M.note && M.note + ' ',
           link(M.source, M.url),
         ),
       );
@@ -1157,10 +1162,10 @@ function build() {
       set(feedB, spinner());
     }
     try {
-      const { items, failed } = await feed(id);
+      const { items, failed, old } = await feed(id);
       if (S.module !== id) return;
       const l = items.slice(0, 60),
-        k = l.map(x => x.title).join() + failed,
+        k = l.map(x => x.title).join() + failed + old,
         line = x => [
           h('span', { class: 't' }, x.title),
           h('span', { class: 's' }, [x.source, ago(x.at)].filter(Boolean).join(', ')),
@@ -1171,6 +1176,8 @@ function build() {
       set(
         feedB,
         failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
+        old.length > 0 &&
+          h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
         l.length
           ? h(
               'ul',
@@ -1213,9 +1220,11 @@ function build() {
       bottom: el.classList.contains('boardopen') ? box.clientHeight * 0.44 : 0,
     }),
     pad = () => {
-      // where nothing changes, a flight that a board has just started must not be cut short
-      if (!compact() && Math.abs(map.getPadding().bottom - padding().bottom) > 1)
-        map.easeTo({ padding: padding(), duration: 400 });
+      if (compact() || !box.clientWidth || Math.abs(map.getPadding().bottom - padding().bottom) <= 1) return;
+      // making room must not end a flight: the flight starts again and makes room on its way, or the room waits for its end
+      if (trip) trip();
+      else if (map.isMoving()) map.once('moveend', () => setTimeout(pad));
+      else map.easeTo({ padding: padding(), duration: 400 });
     };
   let visit = new AbortController(); // stops what the boards of the view just left were still doing
   S.openBoard = (tab, arg) => {
@@ -1351,14 +1360,42 @@ function build() {
     ]);
     for (const i of fresh.filter(i => LAYERS[i].heavy)) if (!signal.aborted && S.on.has(i)) await turn(i, true, true);
   };
+  /* The flight under way, so that it can be started again. A map whose screen is not shown yet, as right after it was built, has
+     no size: a flight would lead to the wrong place or end when the size comes. So it waits for that. */
+  let trip = null,
+    held = false, // it waits for the map to get a size
+    starting = false;
+  function travel(run) {
+    trip = () => {
+      held = !box.clientWidth;
+      if (held) return;
+      starting = true;
+      run();
+      starting = false;
+      if (!map.isMoving()) trip = null; // it was there already, or the reader asked for less movement
+    };
+    trip();
+  }
+  map.on('moveend', () => {
+    if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
+  });
   /** A short flight. What will be on screen at the end is fetched at the start. */
   function fly(at, zoom = map.getZoom()) {
     if (tilt === 'hand') tilt = 'auto';
     soon.go(at, zoom);
-    const from = map.getCenter(),
-      far = Math.hypot(((at[0] - from.lng + 540) % 360) - 180, at[1] - from.lat);
-    map.flyTo({ center: at, zoom, duration: Math.min(2400, 700 + 90 * Math.abs(zoom - map.getZoom()) + 8 * far) });
+    travel(() => {
+      const from = map.getCenter(),
+        far = Math.hypot(((at[0] - from.lng + 540) % 360) - 180, at[1] - from.lat);
+      map.flyTo({
+        center: at,
+        zoom,
+        ...(!compact() && { padding: padding() }),
+        duration: Math.min(2400, 700 + 90 * Math.abs(zoom - map.getZoom()) + 8 * far),
+      });
+    });
   }
+  /** For other screens that show a place on the map: [longitude, latitude], zoom. */
+  S.fly = fly;
   /** Settles once things can be drawn on the map. */
   S.ready = ready;
   S.toggleSides = () => {
@@ -1372,7 +1409,7 @@ function build() {
   S.reset = () => {
     least = 0;
     if (tilt === 'hand') tilt = 'auto';
-    map.flyTo({ ...start(), duration: 1500 });
+    travel(() => map.flyTo({ ...start(), ...(!compact() && { padding: padding() }), duration: 1500 }));
   };
   S.go = p => {
     select({ title: p.name, sub: p.sub, facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean), placeName: p.name }, [
@@ -1380,13 +1417,16 @@ function build() {
       p.lat,
     ]);
     if (p.box && p.box[2] - p.box[0] < 300)
-      map.fitBounds(
-        [
-          [p.box[0], p.box[1]],
-          [p.box[2], p.box[3]],
-        ],
-        { padding: 60 },
-      );
+      travel(() => {
+        if (!compact()) map.setPadding(padding());
+        map.fitBounds(
+          [
+            [p.box[0], p.box[1]],
+            [p.box[2], p.box[3]],
+          ],
+          { padding: 60 },
+        );
+      });
     else fly([p.lon, p.lat], p.zoom || 11);
   };
   /** Loads a layer again, turning it on when it is off. For boards that change what a layer holds. */
@@ -1394,7 +1434,12 @@ function build() {
     await ready;
     return S.on.has(id) ? refresh(id).then(area.draw) : turn(id, true);
   };
-  new ResizeObserver(() => requestAnimationFrame(() => map.resize())).observe(box);
+  new ResizeObserver(() =>
+    requestAnimationFrame(() => {
+      map.resize();
+      held ? trip?.() : pad();
+    }),
+  ).observe(box);
   looks();
   select(null);
   return S;

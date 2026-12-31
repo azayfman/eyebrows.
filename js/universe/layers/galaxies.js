@@ -317,15 +317,11 @@ export default {
     };
     U.items.source({
       find: id => (byId.has(id) ? item(byId.get(id)) : wilds.get(id) || byPlace(id)),
-      search(q) {
-        const w = q.replace(/\s+/g, ''),
-          out = [];
-        for (let i = 0; i < data.list.length && out.length < 40; i++) {
-          const g = data.list[i];
-          if ([g[F.id], g[F.name] || '', ...(g[F.also] || [])].some(t => t.toLowerCase().replace(/\s+/g, '').includes(w)))
-            out.push(item(i));
-        }
-        return out;
+      named: {
+        n: data.list.length,
+        of: i => [data.list[i][F.name] || data.list[i][F.id], ...(data.list[i][F.also] || []), data.list[i][F.id]],
+        rank: i => rank(data.list[i], data.list[i][F.id]),
+        item,
       },
       kinds: { galaxy: single.length },
       list: (_, from, n) => {

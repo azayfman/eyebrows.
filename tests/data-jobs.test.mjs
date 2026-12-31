@@ -3,10 +3,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
+import { oneEach } from '../scripts/jobs/reference.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
-import { newsItems, newsList } from '../scripts/news.mjs';
+import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
@@ -54,6 +55,19 @@ async function run(id, answers, { prev = null, out } = {}) {
     globalThis.fetch = realFetch;
     console.warn = warn;
   }
+}
+/** The smallest ZIP file that holds a text, not compressed. */
+function zipped(text) {
+  const body = Buffer.from(text),
+    head = Buffer.alloc(30),
+    list = Buffer.alloc(46),
+    end = Buffer.alloc(22);
+  head.writeUInt32LE(0x04034b50, 0);
+  list.writeUInt32LE(0x02014b50, 0);
+  list.writeUInt32LE(body.length, 20);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt32LE(head.length + body.length, 16);
+  return Buffer.concat([head, body, list, end]);
 }
 const now = Date.parse('2026-06-15T12:00:00Z'),
   hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
@@ -138,6 +152,87 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     rows,
   );
   same('events: names of people are words', rows[0].slice(7, 9), ['Minister', '']);
+
+  // files of a quarter of an hour each: all since the last copy are read, at most those of a day, and what is missing is told
+  const at = t => new Date(t).toISOString().replace(/\D/g, '').slice(0, 14),
+    end = Date.parse('2026-06-15T12:00:00Z'),
+    quarter = 15 * 60e3,
+    gdelt = async (prev, gone = []) => {
+      const files = [];
+      const x = await run(
+        'gdelt',
+        [
+          ['lastupdate.txt', `1 a http://data.gdeltproject.org/gdeltv2/${at(end)}.export.CSV.zip`],
+          [
+            '.export.CSV.zip',
+            u => {
+              const t = u.match(/(\d{14})\.export/)[1];
+              files.push(t);
+              if (gone.includes(t)) return undefined;
+              const place = `Town ${t}, Ukraine`,
+                c = line(
+                  '19',
+                  u.includes(at(end)) ? 'https://a.example/x' : `https://a.example/drone-attack-in-ukraine-${t}`,
+                  5,
+                  place,
+                ).split('\t');
+              Object.assign(c, { 56: String(1 + files.length / 5), 59: t });
+              return zipped(c.join('\t'));
+            },
+          ],
+        ],
+        { prev },
+      );
+      return { ...x, files };
+    },
+    whole = await gdelt(null),
+    prev = hours => ({ updated: 'x', upTo: at(end - hours * 36e5), gaps: [], data: { kind: {}, rows: [] } });
+  check(
+    'conflict reports: a first copy reads a whole day',
+    new Set(whole.files).size === 96 &&
+      whole.data.rows.length === 95 &&
+      !/Missing/.test(whole.extra.note) &&
+      whole.extra.gaps.length === 0,
+    [whole.files.length, whole.data?.rows.length, whole.extra, whole.error],
+  );
+  const ten = await gdelt(prev(10));
+  check(
+    'conflict reports: after ten hours without a run, all ten are read',
+    ten.files.length === 40 && ten.files.includes(at(end - 9.75 * 36e5)),
+    ten.files.length,
+  );
+  check(
+    'conflict reports: a copy that does not know its holes is made anew',
+    (await gdelt({ ...prev(1), gaps: undefined })).files.length === 96,
+  );
+  const holes = [at(end - 8 * quarter), at(end - 9 * quarter), at(end - 20 * quarter)],
+    part = await gdelt(prev(10), holes);
+  check(
+    'conflict reports: what the source has not given is told by the hour',
+    /Missing, because the source has not given them: 15 June 06:45 to 07:00 UTC, 15 June 09:30 to 10:00 UTC\.$/.test(
+      part.extra.note,
+    ) &&
+      part.extra.gaps.length === 3 &&
+      part.extra.upTo === at(end),
+    part.extra,
+  );
+  const next = await gdelt({ ...prev(0), gaps: part.extra.gaps }, [holes[2]]);
+  check(
+    'conflict reports: only the missing ones are asked for again',
+    next.files.length === 3 && next.data?.rows.length === 2 && next.extra.gaps.join() === holes[2],
+    [next.files, next.extra, next.error],
+  );
+  check(
+    'conflict reports: with most files missing the older copy stays',
+    /could not be fetched/.test(
+      (
+        await gdelt(
+          prev(1),
+          [1, 2, 3].map(n => at(end - n * quarter)),
+        )
+      ).error || '',
+    ),
+  );
 }
 
 /* power plants */
@@ -334,58 +429,61 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
     },
   );
-  const tile = [1, 2, 2].map((id, i) => ({ id, lat: 1, lon: 2, tags: { direction: '90', operator: 'City', i } })),
-    twin = { ...tile[0], id: 3 },
-    a = await run('alpr', [
-      ['regions/index.json', { regions: ['0/0', '0/20'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
-      ['/0/0.json', [tile[0], tile[1], twin]],
-      ['/0/20.json', [{ ...tile[2], lat: 5 }]],
-      qlever([
-        ['removed:man_made', [node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR', operator: 'A "B"\nC' })]],
-        ['"ALPR"', [{ id: 2, tags: { model: 'Falcon' } }]],
-      ]),
-    ]);
+  const reader = (id, tags, more) => ({ id, lat: 1, lon: 2, tags: { direction: '90', operator: 'City', ...tags }, ...more }),
+    removed = node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR', operator: 'A "B"\nC' }),
+    answers = [
+      ['removed:man_made', [removed]],
+      ['a[ln]pr', [reader(1), reader(3), reader(2, { model: 'Falcon', 'camera:direction': '10' }, { lat: 5 })]],
+    ],
+    last = ['MAX(?t)', '?last\n"2026-06-14T08:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>\n'],
+    a = await run('alpr', [last, qlever(answers)]);
   check(
-    'readers: twins at the same spot are one, details are joined by number',
+    'readers: twins at the same spot are one, and everything comes from OpenStreetMap',
     a.data?.rows.length === 2 &&
-      a.data.rows.some(x => x[6]?.model === 'Falcon') &&
+      a.data.rows.some(x => x[6]?.model === 'Falcon' && x[2] === 90) &&
       a.data.gone.length === 1 &&
       a.data.op[a.data.gone[0][4]] === 'A "B" C' &&
       a.data.gone[0][6].noted === '2026-02-03' &&
-      a.data.planned.length === 0,
+      a.data.planned.length === 0 &&
+      a.asked.every(u => u.startsWith('https://qlever.dev/')),
     a,
   );
-}
+  same('readers: dated by the newest change among them', a.extra.asOf, '2026-06-14');
+  const undated = await run('alpr', [qlever(answers)]);
+  check('readers: without that date the list still comes', undated.data?.rows.length === 2 && !undated.extra.asOf, undated);
 
-/* OpenStreetMap when it does not answer, or only half */
-{
-  const tile = { id: 9, lat: 1.5, lon: -90, tags: { direction: '90', operator: 'City' } },
-    files = [
-      ['regions/index.json', { regions: ['0/-100'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
-      ['/0/-100.json', [tile]],
-    ],
-    prev = {
+  /* OpenStreetMap when it does not answer, or only half */
+  const prev = {
       updated: hoursAgo(24),
       data: {
         brand: [''],
         op: ['Town', 'City'],
-        rows: [[1.5, -90, 90, 0, 1, null, { model: 'Falcon' }]],
+        rows: [[1.5, -90, 90, 0, 1]],
         gone: [[3, 4, 90, 0, 0, null, { tag: 'removed' }]],
       },
-    };
-  const busy = ['qlever.dev', '<html>too busy</html>'];
-  const a = await run('alpr', [...files, busy], { prev }),
-    first = await run('alpr', [...files, busy]);
+    },
+    // the question about the removed ones is not answered
+    part = [['removed:man_made', '<html>too busy</html>'], last, qlever(answers)],
+    half1 = await run('alpr', part, { prev }),
+    first = await run('alpr', part);
   check(
-    'readers: details and removed ones stay from the older copy, and that is said',
-    a.data?.rows[0][6]?.model === 'Falcon' && a.data.op[a.data.gone[0][4]] === 'Town' && a.extra.late?.length === 2,
-    a,
+    'readers: removed ones stay from the older copy, and that is said',
+    half1.data?.rows.length === 2 && half1.data.op[half1.data.gone[0][4]] === 'Town' && half1.extra.late?.length === 1,
+    half1,
   );
   check(
     'readers: an unanswered question about removed ones is not an empty list',
-    first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 2,
+    first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 1,
     first,
   );
+  const none = await run('alpr', [['qlever.dev', '<html>too busy</html>']], { prev }),
+    placeless = await run('alpr', [['geof:centroid', '?s\t?c\n'], last, qlever(answers)]);
+  check('readers: without an answer the job fails, so that the older copy stays', !!none.error && !none.data, none);
+  check('readers: an answer without places is a failure', /without their place/.test(placeless.error || ''), placeless);
+}
+
+/* cameras seen from far */
+{
   const half = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105\t-900\t7\n105\t-90']]),
     whole = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105.0\t-900.0\t7\n-1\t-1\t2\n']]);
   check('cameras seen from far: an answer that breaks off is a failure', /broke off/.test(half.error || ''), half);
@@ -458,6 +556,58 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     { ...feed[0], s: 'UN humanitarian news', k: 'aid', u: 'https://un.example/x' },
   ]);
   check('news: a story in two feeds appears once, in the special list', l.length === 1 && l[0].k === 'aid', l);
+  const no = newsItems(
+    [
+      'Friday news quiz: a strike, a pull-up record and a leader',
+      'Latest news bulletin | December 31st, 2026 – Evening',
+      'In photos: the year on the coast',
+      'The December Daily: Test Yourself With Our Geolocation Challenge',
+    ]
+      .map((t, i) => item(t, 'https://a.example/n/' + i))
+      .join('') +
+      item('A match', 'https://a.example/5').replace('</item>', '<category><![CDATA[Sport]]></category></item>') +
+      item('Bulletin on the harvest', 'https://a.example/6').replace('</item>', '<category>World</category></item>'),
+    'A',
+    'world',
+    now,
+  );
+  check('news: quizzes, bulletins and sport are no world news', no.length === 1 && /harvest/.test(no[0].t), no);
+
+  // the store: a feed holds only its newest headlines, the older ones stay for a week
+  const row = (h, s = 'France 24') => ({
+      s,
+      k: FEEDS[s][1],
+      t: `Story of ${h}`,
+      d: '',
+      u: 'https://f.example/' + h,
+      at: hoursAgo(h),
+    }),
+    rss = hours =>
+      hours.map(h => item(`Story of ${h}`, 'https://f.example/' + h, '', new Date(Date.now() - h * 36e5).toUTCString())).join(''),
+    feeds = hours => Object.entries(FEEDS).map(([n, [u]]) => [u, n === 'France 24' ? rss(hours) : rss([])]),
+    week = {
+      updated: hoursAgo(1),
+      from: { 'France 24': hoursAgo(80) },
+      data: [row(3), row(5), row(80), row(24 * 8), { ...row(9), s: 'Closed Paper' }],
+    };
+  let j = await run('news', feeds([1, 2, 3, 5]), { prev: week });
+  check(
+    'news: what is no longer in the feed stays for a week',
+    j.data?.map(x => x.t.slice(9)).join() === '1,2,3,5,80',
+    j.error || j.data,
+  );
+  check('news: the count goes on without a gap', j.extra.from['France 24'] === week.from['France 24'], j.extra);
+  j = await run('news', feeds([1, 2]), { prev: week });
+  check(
+    'news: after a gap the count starts again',
+    Math.abs(Date.parse(j.extra.from['France 24']) - Date.now() + 72e5) < 6e4,
+    j.extra,
+  );
+  j = await run('news', feeds([]), { prev: week });
+  check('news: when no feed answers the older copy stays', /none of the sources/.test(j.error), j);
+  const t = Array.from({ length: 20 }, (_, i) => ({ at: hoursAgo(i) }));
+  check('news: one very old story in a feed does not count', since([...t, { at: hoursAgo(150) }], [], null) > hoursAgo(20));
+  check('news: nothing is said about more than a week', since([{ at: hoursAgo(900) }], [], null) > hoursAgo(24 * 7 + 1));
 }
 
 /* contractors */
@@ -803,6 +953,30 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
     );
     check('police calls: the lists that failed are named', calls.extra.late?.join() === 'nashville,orlando', calls.extra);
+
+    // Minneapolis: renewed once a day, and often too busy
+    let asked = 0;
+    const row = ['minneapolis', 'p0', ago(2) + 'Z', 'Gunshots', 45, -93.3, ''],
+      calm = hours => ({ prev: { updated: ago(1) + 'Z', data: [row], parts: { minneapolis: ago(hours) + 'Z' } } }),
+      busy = [
+        ['afSMGVsC7QlRK1kZ', () => (++asked < 4 ? { error: { message: 'Too many requests.' } } : { features: [] })],
+        [
+          'monroecounty',
+          `<item><title>MVA at 740 CLIFFORD AVE ROC: @UNIT</title><pubDate>${new Date(Date.now() - 6e5).toUTCString()}</pubDate><guid>https://a.test/x?M2</guid><geo:lat>+43.1755</geo:lat><geo:long>-77.6034</geo:long></item>`,
+        ],
+      ],
+      young = await run('calls', busy, calm(2));
+    check(
+      'police calls: a list that changes once a day is left alone while its copy is young, and keeps its date',
+      asked === 0 && young.data?.length === 2 && young.extra.parts.minneapolis === calm(2).prev.parts.minneapolis,
+      [asked, young],
+    );
+    const later = await run('calls', busy, calm(6));
+    check(
+      'police calls: a busy server is asked again in the same run',
+      asked === 4 && !later.extra.late?.includes('minneapolis') && later.data?.length === 2,
+      [asked, later.extra],
+    );
   }
 
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
@@ -1377,6 +1551,19 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           z.ring.every(([x, y]) => Math.abs(x) <= 180 && Math.abs(y) <= 90),
       ),
     zones.length,
+  );
+}
+{
+  const land = (n, a2, pop, x) => ({ n, a2, pop, x, t: 'Polygon', g: [[[x, 0]]] }),
+    l = oneEach([land('Islands', 'AU', 5, 1), land('Australia', 'AU', 9e6, 2), land('A', '-99', 1, 3), land('B', '-99', 1, 4)]);
+  same(
+    'borders: islands under the code of a country are part of it, areas without a code stay apart',
+    l.map(c => [c.n, c.t, c.x, c.g.length]),
+    [
+      ['Australia', 'MultiPolygon', 2, 2],
+      ['A', 'Polygon', 3, 1],
+      ['B', 'Polygon', 4, 1],
+    ],
   );
 }
 check(

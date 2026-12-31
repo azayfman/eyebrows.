@@ -1,5 +1,5 @@
 // The search of the universe: one field, results while one types, Enter flies there.
-import { COMPACT, fold, h, nextId, set } from '../../core/dom.js';
+import { COMPACT, h, nextId, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
 import { gap, say } from './words.js';
 import { icon } from './icons.js';
@@ -74,22 +74,31 @@ export function makeFind(U, H) {
       mine = ++turn;
     let got,
       head = '';
+    const by = new Map(); // says why something was found when its name does not
     if (words) {
-      got = await U.items.search(words, 40).catch(e => (console.error(e), []));
+      try {
+        const hits = await U.items.hits(words, 40);
+        for (const h of hits) if (h.by) by.set(h.item, h.by);
+        got = hits.map(h => h.item);
+        if (!got.length) {
+          got = await U.items.close(words);
+          if (got.length) head = 'Did you mean?';
+        }
+      } catch (e) {
+        console.error(e);
+        got = [];
+      }
       if (mine !== turn || document.activeElement !== input) return;
     } else {
       got = recent().map(H.resolve).filter(Boolean);
       head = got.length ? 'Looked for before' : 'For a start';
       if (!got.length) got = START.map(H.resolve).filter(Boolean);
     }
-    const groups = new Map(),
-      q = fold(words);
+    const groups = new Map();
     for (const x of got) {
       const k = head || U.items.kinds().find(y => y.id === x.kind)?.name || 'Other';
       if (!groups.has(k)) groups.set(k, []);
-      // says why it was found when the name does not
-      const also = q && !fold(x.name).includes(q) && (x.also || []).find(a => fold(a).includes(q));
-      groups.get(k).push(row(x, also || (head && H.kindOf(x))));
+      groups.get(k).push(row(x, by.get(x) || (head && H.kindOf(x))));
     }
     rows = [...groups.values()].flat();
     set(
@@ -133,7 +142,7 @@ export function makeFind(U, H) {
     clearTimeout(late);
     late = setTimeout(look, input.value.trim() ? 90 : 0);
   });
-  input.addEventListener('focus', () => (H.shut(), look()));
+  input.addEventListener('focus', () => (H.shut(), U.items.warm().catch(() => {}), look()));
   input.addEventListener('blur', () => (turn++, show(false)));
   input.addEventListener('keydown', async e => {
     const to = { ArrowDown: cur + 1, ArrowUp: cur < 0 ? rows.length - 1 : cur - 1, PageDown: cur + 8, PageUp: cur - 8 }[e.key],

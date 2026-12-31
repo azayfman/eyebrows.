@@ -161,7 +161,9 @@ const loops = {
 // The glare: what a camera adds to a strong light. Its size follows the brightness that reaches us.
 const glare = {
   vertexShader: `${LOG_V}${COMMON} uniform float uWide; varying vec2 vQ;
-    void main(){ vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); vQ = position.xy * uWide * .5; p.xy += vQ * -p.z / uPx; gl_Position = projectionMatrix * p;${END_V}}`,
+    void main(){ vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); vQ = position.xy * uWide * .5; p.xy += vQ * -p.z / uPx; gl_Position = projectionMatrix * p;${END_V}
+      // all corners are equally far away: so this changes nothing but the size of the numbers, which got too big for some renderers
+      if (gl_Position.w > 0.) gl_Position /= gl_Position.w; }`,
   fragmentShader: `${LOG_F}${COMMON}${NOISE} uniform vec3 uTint; uniform float uWide, uPeak, uRho, uShare, uRays, uFall, uSoft; varying vec2 vQ;
     void main(){${IN_F}
       float x = length(vQ), r = max(x - uRho, 0.) / max(uWide * .5 - uRho, 1.); if (r >= 1.) discard; r *= r;

@@ -326,7 +326,9 @@ export function makeHud(U, { el, back } = {}) {
     rest();
     line.follow(f);
     facts.follow();
+    tours.follow();
   });
+  if (!pref('universe.steady', true)) U.fly.level?.(false);
   return {
     H,
     play(yes) {

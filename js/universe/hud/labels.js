@@ -2,7 +2,7 @@
 // A name keeps its place beside its thing for as long as it can, and fades when it has to go somewhere else.
 import { h } from '../../core/dom.js';
 import { length } from '../space.js';
-import { say, solid, the } from './words.js';
+import { say, solid } from './words.js';
 
 const FONT = 'Saira, "Arial Narrow", sans-serif',
   EDGE = 14,
@@ -519,7 +519,7 @@ export function makeLabels(U, { blocks, calm }) {
   function beside(t, a) {
     const r = (compare.r / t.item.r) * t.r,
       x = t.x - t.r - Math.max(18, r + 18),
-      s = sprite(`${the(compare.name)} beside it`, 12.5, { colour: '#c9bfdc' });
+      s = sprite(`${compare.name} beside it`, 12.5, { colour: '#c9bfdc' });
     if (r > Math.min(w, ht) || x < 8) return;
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
@@ -531,7 +531,7 @@ export function makeLabels(U, { blocks, calm }) {
       g.lineWidth = 1.1;
       g.stroke();
     }
-    paint(s, Math.max(EDGE, x - s.w / 2), t.y + Math.max(8, r + 7), a);
+    paint(s, Math.max(EDGE, Math.min(x - s.w / 2, t.x - t.r - 14 - s.w)), t.y - Math.max(8, r + 7) - s.h, a);
   }
 
   U.on('draw', draw);

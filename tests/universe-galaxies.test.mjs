@@ -76,7 +76,9 @@ for (const f of ['near', 'wide', 'far'])
   check(`the box "${f}" of the web is whole`, data(`galaxies/web-${f}.bin.gz`).length === 256 ** 3);
 check(
   'no file is above 25 MB',
-  readdirSync(new URL('galaxies', dir)).every(f => readFileSync(new URL('galaxies/' + f, dir)).length < 25e6),
+  readdirSync(new URL('galaxies', dir), { withFileTypes: true }).every(
+    f => f.isDirectory() || readFileSync(new URL('galaxies/' + f.name, dir)).length < 25e6,
+  ),
 );
 
 /* ---- in a browser ---- */

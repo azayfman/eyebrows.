@@ -664,7 +664,8 @@ export default {
       steps = laps(orbits.N),
       quiet = c => '#' + new THREE.Color(c).lerp(new THREE.Color('#9d93b4'), 0.45).getHexString(),
       shift = [0, 0, 0];
-    let budget = 0;
+    let budget = 0,
+      crowd = 1; // 0 next to a planet: there only the paths of its own moons show
     near.add(orbits.group);
     /** The path of a body as seen from where it is at d, in km from there. */
     function path(b, d) {
@@ -699,13 +700,12 @@ export default {
           const wide = (b.wide ||= length(b.local(f.d))),
             k = b.up.far / wide;
           if (b.r > 60 || chosen)
-            a = (chosen ? 0.75 : b.r > 200 ? 0.3 : 0.14) * soft(chosen ? 400 : 90, 25, k) * soft(0.004, 0.05, k);
+            a = (chosen ? 0.6 : b.r > 200 ? 0.15 : 0.07) * soft(chosen ? 400 : 90, 25, k) * soft(0.004, 0.05, k);
         } else if (chosen || (b.rank > 70 && b.id !== '1 Ceres')) {
           const wide = (b.wide ||= (b.lap / YEAR) ** (2 / 3) * AU),
             home = length(U.rel(sunPlace)) / wide;
           a = (chosen ? 0.7 : b.kind === 'planet' ? 0.3 : 0.12) * soft(chosen ? 900 : 260, 40, home);
-          // close to a planet its own path is only a hint
-          if (!chosen) a *= 1 - 0.6 * soft(20, 200, b.px);
+          a *= crowd;
         }
       }
       b.glow = (b.glow || 0) + (a - (b.glow || 0)) * Math.min(1, f.dt * 5);
@@ -773,7 +773,13 @@ export default {
         mag = b.H + 5 * Math.log10((sun / AU) * (far / AU)) - 2.5 * Math.log10(Math.max(share, 1e-4)),
         solid = b.rock || b.surface?.ready() ? soft(1.4, 4.5, b.px) : 0;
       pos.setXYZ(i, b.rel[0], b.rel[1], b.rel[2]);
-      lamp.setXYZ(i, far < 1e14 ? mag : 99, 1 - solid, b.r * 1.05);
+      // close to its planet a moon would be a dazzling lamp: there it is a plain small point
+      lamp.setXYZ(
+        i,
+        far < 1e14 ? (b.up ? Math.max(mag, 2.2 - 0.35 * Math.log10(b.r / 10 + 1)) : mag) : 99,
+        1 - solid,
+        b.r * 1.05,
+      );
       if (b.km < best.km && (!b.up || active(b) || b.km < b.r * 200)) {
         best.km = b.km;
         best.item = b.item;
@@ -792,6 +798,7 @@ export default {
         best.km = 1e24;
         best.item = null;
         budget = 2;
+        crowd = 1 - soft(5, 40, Math.max(...bodies.map(b => (b.up ? 0 : b.px))));
         if (wish && wish.px <= 1.1) wish = null;
         for (const b of bodies) {
           if (b.up) continue;
@@ -829,7 +836,7 @@ export default {
         for (const p of spots) {
           const b = p.b,
             chosen = active(p);
-          if (b ? b.px < 90 : false) continue;
+          if (b && !chosen && (b.px < 90 || b.km > b.r * 1.2)) continue;
           U.rel(p.at(f.d), p.rel);
           p.far = length(p.rel);
           let w = p.item.rank;
@@ -837,7 +844,7 @@ export default {
             // only on the side that faces the camera, and first those that suit the distance
             const v = world(b, p.n, f.d);
             if (-dot(v, p.rel) / p.far < 0.12) continue;
-            w = w * 0.75 - 12 * Math.max(0, Math.log10(p.far / (p.view * 6))) - 25 * soft(0.12, 0.05, p.far / p.view);
+            w = w * 0.75 - 30 * Math.max(0, Math.log10(p.far / (p.view * 2))) - 25 * soft(0.12, 0.05, p.far / p.view);
           } else w = w * 0.8 - 26 * Math.abs(Math.log10(p.far / p.view));
           if (chosen) w = Math.max(w, 85);
           if (w <= 6) continue;

@@ -5,6 +5,7 @@ import { snap } from '../../core/net.js';
 import * as E from '../../astro/ephem.js';
 import { COMMON, LAMP, SPOT } from '../glsl.js';
 import { craftBody, sizeOf } from '../look/craft.js';
+import { alone } from '../small/dots.js';
 import { thread } from '../look/thread.js';
 import { DAY, EARTH, KINDS, ROW, axes, epochOf, follow, kindOf, orbitOf } from '../small/satellites.js';
 import { AU, SOL, length, place } from '../space.js';
@@ -121,7 +122,7 @@ const OWNER = {
 const VERT = `#include <common>
 #include <logdepthbuf_pars_vertex>
 ${COMMON}${LAMP}
-uniform vec3 uEarth, uSunDir; uniform float uS, uH, uAll, uKinds, uMad;
+uniform vec3 uEarth, uSunDir; uniform float uS, uH, uAll, uKinds, uMad, uFull;
 attribute vec3 pa, va, pb, vb; attribute vec4 look; attribute vec3 tint; varying vec3 vC;
 // The way from one worked-out moment to the next: distance and angle change smoothly, each in its own plane.
 vec3 turn(vec3 p, vec3 n, float a, float r){ vec3 u = normalize(p), w = cross(n, u); return (u * cos(a) + w * sin(a)) * r; }
@@ -147,8 +148,10 @@ void main(){
     vec3 w = v / d; float mid = dot(uEarth, w), miss = length(uEarth - w * mid);
     if (miss < ${EARTH.toFixed(1)} && d < mid) {
       vec3 ground = w * (mid - sqrt(max(0., ${(EARTH * EARTH).toFixed(1)} - miss * miss))) - uEarth;
-      all_ *= mix(.4, .13, smoothstep(-.12, .2, dot(ground, uSunDir) / ${EARTH.toFixed(1)})) + .6 * uKinds;
+      all_ *= mix(.4, .13, smoothstep(-.12, .2, dot(ground, uSunDir) / ${EARTH.toFixed(1)}));
     }
+    // everything in orbit, when that is what one wants to see
+    all_ = max(all_, uFull * look.y * (.4 + .6 * sunny) * clamp(ra / d * uPx / 110., .3, 1.));
     if (all_ > l.y) l = vec2(uDpr * (1.7 + 2.2 * all_), all_);
     l.y *= steady(d * 3.24e-14) * smoothstep(.75, .3, wa * uMad); // too many turns in a picture: only flicker would be left
     float wide = look.z / d * uPx; l.y *= 1. - smoothstep(.6, 2.4, wide);
@@ -210,6 +213,7 @@ export default {
         uH: { value: 60 },
         uAll: { value: 0 },
         uKinds: { value: 0 },
+        uFull: { value: 0 },
         uMad: { value: 0 },
       },
       g = new THREE.BufferGeometry(),
@@ -645,8 +649,9 @@ export default {
         u.uS.value = Math.min(1.25, Math.max(-0.25, (f.t - a.t) / (b.t - a.t)));
         u.uMad.value = quick;
         // a fine haze by default; the full swarm when one of them is chosen or when they are shown by kind
-        const full = Math.max(u.uKinds.value, U.chosen?.s && U.chosen.i != null ? 0.55 : 0);
-        u.uAll.value = (0.13 + 0.21 * full) * smooth(7600, 21000, D) * smooth(20, 90, ring) * strong;
+        const chosen = U.chosen?.s && U.chosen.i != null ? 0.22 : 0;
+        u.uAll.value = 0.13 * smooth(7600, 21000, D) * smooth(20, 90, ring) * strong;
+        u.uFull.value = Math.max(0.9 * u.uKinds.value, chosen) * smooth(6800, 12000, D) * smooth(8, 40, ring) * strong;
         const to = U.show.kinds ? 1 : 0,
           v = u.uKinds;
         if (Math.abs(to - v.value) > 0.002) {
@@ -681,7 +686,7 @@ export default {
           const w = FAMOUS[rows[it.i][0]] ? it.rank * (1 - smooth(3e5, 3e6, D)) - 8 * Math.max(0, Math.log10(it.far / 3e4)) : 0,
             // small ones get their name when they are close
             k = 42 - 14 * Math.log10(Math.max(1, it.far / 60)) + it.rank * 0.2;
-          if (Math.max(w, k) > 14) add(it, Math.max(w, k), it.rel);
+          if (Math.max(w, k) * alone(f, it.far, 60) > 14) add(it, Math.max(w, k), it.rel);
         }
         if (U.chosen?.s && U.chosen.rel) add(U.chosen, 100, U.chosen.rel);
       },

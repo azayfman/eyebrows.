@@ -47,6 +47,17 @@ export function openness(cam, d) {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * While one looks at something small from close by, the names of far small things are only in the way: 0 when "far" (km) is no longer
+ * its neighbourhood, otherwise 1.
+ */
+export function alone(f, far, near = 2e6) {
+  const { km, item } = f.room || {};
+  if (!(item?.r < 1500)) return 1;
+  const t = Math.min(1, Math.max(0, (Math.log10((km + item.r) / item.r) - 1.6) / 1.2)); // 40 to 600 radii away
+  return far < near ? 1 : t;
+}
+
 export function dots(U, n) {
   const g = new THREE.BufferGeometry(),
     at = new THREE.BufferAttribute(new Float32Array(n * 3), 3),

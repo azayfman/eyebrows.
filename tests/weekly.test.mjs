@@ -81,7 +81,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
       .readdirSync(path.join(root, 'vendor'), { recursive: true, withFileTypes: true })
       .filter(e => e.isFile() && !/node_modules/.test(e.parentPath))
       .map(e => path.relative(root, path.join(e.parentPath, e.name)).replace(/\\/g, '/'))
-      .filter(f => !/(LICENSES\.txt|package(-lock)?\.json)$/.test(f)),
+      .filter(f => !/(LICENSES\.txt|libheif-LICENSE\.txt|package(-lock)?\.json)$/.test(f)),
     made = [...Object.keys(MADE), ...Object.keys(TAKEN)];
   check(
     'every library file can be made again',

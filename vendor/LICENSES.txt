@@ -1371,3 +1371,18 @@ Apache License
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+== libheif-js 1.23.7 (libheif.mjs and libheif.wasm)
+Opens iPhone photos (HEIC). Copyright (c) 2017-2026 Dirk Farin and the contributors of libheif, and Copyright (c) 2013-2026
+struktur AG and the contributors of libde265, the HEVC decoder that is built into it. Both are free software under the GNU Lesser
+General Public License, version 3 or later, whose whole text is in vendor/libheif-LICENSE.txt.
+
+The two files are those of the npm package libheif-js 1.23.7, https://github.com/catdad-experiments/libheif-js, a build of
+https://github.com/strukturag/libheif and https://github.com/strukturag/libde265. The only change is one line at the end of
+libheif.mjs, which makes the file a module. They stand on their own: the app loads them as they are, and you may replace them with
+your own build of the same version.
+
+== @photostructure/tz-lookup 11.8.0
+Finds the time zone of a place. From https://github.com/photostructure/tz-lookup, CC0 1.0 Universal: given to the public domain by
+its authors. The only change is the last line, which makes the file a module. The map of the zones inside it comes from
+timezone-boundary-builder, made with data from OpenStreetMap contributors (ODbL).

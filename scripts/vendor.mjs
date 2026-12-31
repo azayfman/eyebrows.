@@ -34,6 +34,9 @@ export const TAKEN = {
   'vendor/maplibre-gl.css': 'maplibre-gl/dist/maplibre-gl.css',
   'vendor/hls.mjs': 'hls.js/dist/hls.light.min.mjs',
   'scripts/vendor/h3.cjs': 'h3-js/dist/h3-js.umd.js',
+  'vendor/libheif.mjs': 'libheif-js/libheif-wasm/libheif.js',
+  'vendor/libheif.wasm': 'libheif-js/libheif-wasm/libheif.wasm',
+  'vendor/tz-lookup.js': '@photostructure/tz-lookup/tz.js',
   ...Object.fromEntries(
     ['ibm-plex-mono 400', 'ibm-plex-mono 500', 'ibm-plex-sans 400', 'ibm-plex-sans 500', 'ibm-plex-sans 600']
       .concat('saira-condensed 500', 'saira-condensed 600')
@@ -41,6 +44,13 @@ export const TAKEN = {
       .map(([f, w]) => [`vendor/fonts/${f}-latin-${w}-normal.woff2`, `@fontsource/${f}/files/${f}-latin-${w}-normal.woff2`]),
   ),
 };
+/* Files that are no modules get a last line that makes them one: [what goes, what comes]. */
+const MODULE = {
+  'vendor/libheif.mjs': [/$/, '\nexport default libheif;\n'],
+  'vendor/tz-lookup.js': [/"undefined"!=typeof module&&.*$/s, 'export default tzlookup;\n'],
+};
+/* Their part of LICENSES.txt is written by hand; the whole text of libheif's licence has its own file. */
+const OWN_WORDS = ['libheif-js', '@photostructure/tz-lookup'];
 const HEAD = /^== (\S+) (\d\S*)(.*)$/;
 
 /** All files as they come out: [Map of name to bytes, Map of package to version]. */
@@ -70,7 +80,17 @@ async function make() {
   }
   for (const [f, from] of Object.entries(TAKEN)) {
     const b = await fs.readFile(path.join(packages, from));
-    out.set(f, /\.woff2$/.test(f) ? b : Buffer.from(b.toString().replace(/\/\/# sourceMappingURL=\S*\s*$/, '')));
+    out.set(
+      f,
+      /\.(woff2|wasm)$/.test(f)
+        ? b
+        : Buffer.from(
+            b
+              .toString()
+              .replace(/\/\/# sourceMappingURL=\S*\s*$/, '')
+              .replace(...(MODULE[f] || ['', ''])),
+          ),
+    );
     await use(from.match(/^(?:@[^/]+\/)?[^/]+/)[0]);
   }
   out.set('vendor/LICENSES.txt', Buffer.from(await licences(used)));
@@ -95,7 +115,7 @@ async function licences(used) {
     if (!named.has(p)) {
       const { license, author } = JSON.parse(await fs.readFile(path.join(d, 'package.json'), 'utf8'));
       text += `\n\n== ${p} ${version}\n${licence || `Licence: ${license}. ${author?.name || author || ''}`.trim()}`;
-    } else if (licence && !all.includes(even(licence)))
+    } else if (licence && !OWN_WORDS.includes(p) && !all.includes(even(licence)))
       console.warn(`The licence of ${p} reads differently now: look at vendor/LICENSES.txt`);
   }
   return text + '\n';

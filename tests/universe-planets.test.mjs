@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { browser, checks, context, open, phone, root, serve, together } from './lib.mjs';
 import * as E from '../js/astro/ephem.js';
-import { LOOK, axesOf } from '../js/universe/look/bodies.js';
+import { LOOK, axesOf, moonPath } from '../js/universe/look/bodies.js';
 const { check, done } = checks('universe-planets');
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   unit = v => v.map(x => x / Math.hypot(...v)),
@@ -35,6 +35,24 @@ const size = d => fs.readdirSync(path.join(data, d)).map(f => fs.statSync(path.j
 check('no file is too large to publish', Math.max(...size('planets')) < 24e6);
 check('all maps together stay in their budget', size('planets').reduce((a, b) => a + b, 0) < 116e6);
 
+// the fine map of Mars: the square that holds Gale Crater, as its server counts them (looked up there: level 9, row 269, column 902)
+{
+  const l = LOOK.mars.tiles.find(l => l.url(0, 0).includes('/9/')),
+    x = Math.floor(((137.44 + 180) / 360) * l.nx),
+    y = Math.floor(((90 + 4.59) / 360) * l.nx);
+  check(
+    'the photographs of Mars are asked for where they are',
+    l.cut === 2 && l.url(Math.floor(x / 2), Math.floor(y / 2)).endsWith('/OnMars/CTX/MapServer/tile/9/269/902'),
+    l.url(Math.floor(x / 2), Math.floor(y / 2)),
+  );
+  const steps = LOOK.mars.tiles.map(l => l.nx * l.size);
+  check(
+    'every level is finer than the one before',
+    steps.every((v, i) => !i || v > steps[i - 1]),
+    steps,
+  );
+}
+
 /* ---- which side faces where ---- */
 // noon at the equinox of 2025 (20 March, 9:01 UTC): the Sun stands over the equator at 46.6 degrees east
 const at = E.days(Date.UTC(2025, 2, 20, 9, 1, 25)),
@@ -49,6 +67,47 @@ check(
 let worst = 1;
 for (let d = 9000; d < 9060; d += 3.7) worst = Math.min(worst, -dot(axesOf('moon', d)[0], unit(E.moonVec(d))));
 check('the Moon shows the Earth its face', worst > Math.cos((11 * Math.PI) / 180), worst);
+// where small moons are, in km from their planet: from JPL Horizons, in the plane of the Earth's orbit, on 31 December 2026 and 1 March 2015
+const row = n => moons.find(m => m[0] === n),
+  turnOff = (a, b) => (Math.acos(Math.min(1, dot(a, b) / Math.hypot(...a) / Math.hypot(...b))) * 180) / Math.PI,
+  days = [Date.UTC(2026, 11, 31), Date.UTC(2015, 2, 1)].map(E.days);
+for (const [n, ...real] of [
+  ['Mimas', [-129812, -113587, 77071], [-176272, -48387, 45412]],
+  ['Hyperion', [-1207717, -505788, 365849], [-1396814, 466260, -96845]],
+  ['Phoebe', [-6743977, -8554378, 873890], [-12470396, 2048571, 1516200]],
+  ['Janus', [-106102, 99853, -42348], [-140548, 51928, -13272]],
+  ['Epimetheus', [-116209, -81025, 52663], [75330, 114178, -68186]],
+  ['Helene', [155785, -312785, 150269], [-10546, 331309, -174114]],
+  ['Telesto', [-132312, 235687, -117543], [-186585, 210259, -88155]],
+  ['Methone', [181267, -67242, 17686], [116375, -142120, 63124]],
+  ['Proteus', [-47222, -106100, -19153], [45650, -94332, -53592]],
+  ['Puck', [-53001, 3057, -66897], [63861, -6478, 57669]],
+  ['Sycorax', [4129544, 16633132, -555855], [-6017930, -2019120, 2786608]],
+  ['Amalthea', [24719, 179044, 7183], [-129233, -127474, -5598]],
+  ['Himalia', [-6970242, -10584315, -2643099], [-8984312, 4178820, 5269750]],
+  ['Pasiphae', [-2148468, 15516218, -2580511], [23552340, 7788171, -2168889]],
+  ['Nix', [-33788, -32727, 6436], [-35376, -23316, 24264]],
+  ['Hydra', [1949, -33068, -56983], [40668, 14105, -48887]],
+  ['Styx', [28759, 11095, -32447], [-16297, 5509, 37172]],
+  ['Nereid', [-1575460, -630966, -132788], [-1885956, -282685, -127480]],
+]) {
+  const off = real.map((v, i) => turnOff(moonPath(row(n))(days[i]), v));
+  // the far ones are pulled about by the Sun: for those the page says how far they can be off
+  check(
+    `${n} is where JPL has it`,
+    off.every(x => x < Math.max(3, 1.3 * row(n)[14])),
+    off,
+  );
+}
+check(
+  'every moon has its own name and an orbit',
+  new Set(moons.map(m => m[0])).size === moons.length && moons.every(m => m[2] > 1000 && m[8] > 0),
+);
+check(
+  'most moons are right to a few degrees, and none is far off',
+  moons.filter(m => m[14] < 5).length > 200 && moons.every(m => m[14] <= 35),
+  Math.max(...moons.map(m => m[14])),
+);
 const ring = unit(E.RING);
 check('Saturn stands upright in its rings', dot(axesOf('saturn', 9500)[2], ring) > 0.9999);
 
@@ -111,6 +170,61 @@ const computer = async () => {
   );
   check('a mapped moon and a small one can be seen', m.ok && m.lump && m.facts >= 3, m);
   check('Olympus Mons lies on the ground of Mars', m.high > 3370 && m.high < 3425 && m.found > 0, m);
+  // a picture that holds four tiles comes once; one that never comes is not asked for for ever
+  const t = await uni(
+    p,
+    `const { tileWindow } = await import('./js/universe/look/tiles.js'), asked = {}, was = window.fetch;
+     const c = new OffscreenCanvas(512, 512); c.getContext('2d').fillRect(0, 0, 512, 512); const png = await c.convertToBlob();
+     window.fetch = async u => { if (!String(u).includes('tiles.test')) return was(u); asked[u] = (asked[u] || 0) + 1; if (String(u).includes('bad')) throw new TypeError('Failed to fetch'); return new Response(png); };
+     const T = tileWindow(U, { patience: 10, levels: ['good', 'bad'].map((n, i) => ({ url: (x, y) => 'https://tiles.test/' + n + '/' + x + '/' + y, nx: 64 << i, size: 256, cut: 2 })) });
+     for (let i = 0; i < 60; i++) { T.update(0.51, 0.26, 1e-6, { dt: 0.1 }); await rest(); }
+     window.fetch = was; T.dispose();
+     const n = k => Object.entries(asked).filter(e => e[0].includes(k)).map(e => e[1]);
+     return { good: n('good'), bad: n('bad'), luck: T.luck };`,
+  );
+  check(
+    'a picture of four tiles comes over the network once',
+    t.good.length > 1 && Math.max(...t.good) === 1 && t.luck[0].came,
+    t,
+  );
+  check('what never comes is given up', t.bad.length > 0 && t.bad.length <= 9 && Math.max(...t.bad) <= 12, t);
+  // what covers a place that one has chosen goes away, by day and by night
+  const place = await uni(
+    p,
+    `const at = async (id, t) => { U.S.t = t; const it = U.items.find(id); U.chosen = it; U.jump(it); const b = P.bodies.get('earth'), u = b.surface.uniforms;
+       await until(() => u.uClear.value.w > .97 && (b.help < .5 || u.uLamps.value < .1), 400); return { gap: u.uClear.value.w, lamps: u.uLamps.value, help: b.help, wide: u.uClearR.value }; };
+     const day = await at('earth-cape-canaveral', Date.UTC(2026, 11, 31, 20)), night = await at('earth-mount-everest', Date.UTC(2026, 11, 31, 20)), u = P.bodies.get('earth').surface.uniforms;
+     U.chosen = null; U.S.t = Date.UTC(2026, 11, 31, 3); U.jump('earth', { from: [0, -0.39, -0.92], far: 16000 });
+     await until(() => u.uClear.value.w < .02 && P.bodies.get('earth').surface.full(), 400);
+     const c = P.bodies.get('earth').clouds;
+     U.S.t = Date.UTC(2027, 7, 2, 10, 7); U.draw(); const block = u.uBlock.value.map(x => x.w);
+     return { day, night, block, same: [c.uniforms.uBlock === u.uBlock, c.uniforms.uClear === u.uClear], left: u.uClear.value.w };`,
+  );
+  check('clouds make room over a place by day', place.day.gap > 0.97 && place.day.help < 0.5 && place.day.wide > 0.05, place);
+  check(
+    'and at night a soft light shows it, with the city lights low',
+    place.night.gap > 0.97 && place.night.help > 0.9 && place.night.lamps < 0.1,
+    place,
+  );
+  check('the clouds close again', place.left < 0.02, place);
+  check(
+    'the shadow of an eclipse falls on the clouds as on the ground',
+    place.block.some(x => x > 0.2) && place.same.every(Boolean),
+    place,
+  );
+  const ice = await uni(
+    p,
+    `U.S.t = Date.UTC(2026, 11, 31, 3); U.jump('earth', { from: [0, -0.39, -0.92], far: 16000 }); const b = P.bodies.get('earth'); await until(() => b.surface.full(), 400);
+     // the ground alone
+     const real = b.clouds, out = []; b.surface.body.remove(real.group); b.clouds = { update() {} };
+     for (const [x, y] of [[0, 0], [0.05, 0.05], [-0.05, 0.1], [0.05, -0.05], [0, 0.12]]) out.push(seen(x, y)); b.clouds = real; b.surface.body.add(real.group); return out;`,
+  );
+  check(
+    'the ice of Antarctica is white, not green',
+    ice.filter(c => Math.min(...c) > 120).length > 2 &&
+      ice.filter(c => Math.min(...c) > 120).every(c => c[1] - (c[0] + c[2]) / 2 < 6),
+    ice,
+  );
   const dark = await uni(
     p,
     `const R = U.renderer.render, out = []; U.renderer.render = () => {};

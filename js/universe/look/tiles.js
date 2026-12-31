@@ -46,11 +46,12 @@ const none = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 none.needsUpdate = true;
 
 /**
- * o.levels: list from coarse to fine of { url(x, y), nx (tiles round the body), size (texels), grey }.
+ * o.levels: list from coarse to fine of { url(x, y), nx (tiles round the body), size (texels), grey, cut }.
  * grey: the level only holds light and dark, to be laid over the colour below. Only the last levels may be grey.
+ * cut: the server's pictures are so many tiles wide and high (2: one picture is four tiles). x and y of url count its pictures.
  */
 export function tileWindow(U, o) {
-  const { levels } = o,
+  const { levels, patience = 20000 } = o, // patience: ms until a tile that did not come is asked for again
     size = levels[0].size,
     // a phone keeps smaller windows
     slots = Math.max(3, Math.round((U.q.tex > 4096 ? (levels.length > 5 ? 1536 : 2048) : U.q.tex > 2048 ? 1024 : 768) / size)),
@@ -72,12 +73,23 @@ export function tileWindow(U, o) {
       },
     },
     held = levels.map(() => new Array(slots * slots).fill(null)), // per level: the tile that holds each slot
-    failed = new Map();
+    /** Tiles that did not come: how often, and when they may be asked for again. */
+    failed = new Map(),
+    /** Per level: whether anything has come, and how many different tiles have failed. A map that has moved away is not asked for ever. */
+    luck = levels.map(() => ({ came: false, bad: 0 })),
+    shared = new Map(), // pictures that hold several tiles, by address
+    closed = i => !luck[i].came && luck[i].bad >= 9,
+    forgive = () => {
+      failed.clear();
+      luck.forEach(l => (l.bad = 0));
+    };
+  addEventListener('online', forgive);
   let busy = 0,
     dead = false,
     cleared = false,
     lon = 0;
-  const draw = (level, slot, tex, k) => {
+  const resting = key => (failed.get(key)?.until || 0) > performance.now(),
+    draw = (level, slot, tex, k) => {
       const m = quad.material.uniforms,
         r = U.renderer;
       m.a.value = tex;
@@ -93,18 +105,36 @@ export function tileWindow(U, o) {
       t.tex?.image?.close?.();
       t.tex?.dispose();
     };
+  async function picture(url, signal) {
+    const res = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!res.ok) throw new Error(res.status);
+    return res.blob();
+  }
+  /** A picture that holds several tiles comes over the network once. The last ones are kept until all their tiles are cut out. */
+  function sharedPicture(url) {
+    let p = shared.get(url);
+    if (!p) {
+      shared.set(url, (p = picture(url)));
+      p.catch(() => shared.delete(url));
+      if (shared.size > 24) shared.delete(shared.keys().next().value);
+    }
+    return p;
+  }
   async function fetchTile(t) {
     busy++;
     t.stop = new AbortController();
     try {
       const l = levels[t.level],
-        res = await fetch(l.url(((t.x % l.nx) + l.nx) % l.nx, t.y), {
-          signal: t.stop.signal,
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer',
-        });
-      if (!res.ok) throw new Error(res.status);
-      const img = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        cut = l.cut || 1,
+        x = ((t.x % l.nx) + l.nx) % l.nx,
+        url = l.url(Math.floor(x / cut), Math.floor(t.y / cut)),
+        plain = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' },
+        img =
+          cut > 1
+            ? await createImageBitmap(await sharedPicture(url), (x % cut) * size, (t.y % cut) * size, size, size, plain)
+            : await createImageBitmap(await picture(url, t.stop.signal), plain);
+      luck[t.level].came = true;
+      failed.delete(t.key);
       if (t.gone || dead) return img.close();
       const tex = new THREE.Texture(img);
       tex.generateMipmaps = false;
@@ -116,7 +146,12 @@ export function tileWindow(U, o) {
       t.k = 0;
       U.wake(700);
     } catch (e) {
-      if (e.name !== 'AbortError') failed.set(t.key, performance.now() + (e.message === '404' ? 1e9 : 20000));
+      if (e.name !== 'AbortError') {
+        // a server that says no without leave for other sites looks like a broken line, so nothing is asked for more than three times
+        const n = (failed.get(t.key)?.n || 0) + 1;
+        if (n === 1) luck[t.level].bad++;
+        failed.set(t.key, { n, until: performance.now() + (e.message === '404' || n > 2 ? 1e9 : patience * n) });
+      }
       t.bad = true;
     } finally {
       busy--;
@@ -177,7 +212,7 @@ export function tileWindow(U, o) {
                   was.tex.dispose();
                   was.tex = null;
                 }
-              } else if (was.bad && (failed.get(was.key) || 0) < performance.now()) got[slot] = null;
+              } else if (was.bad && !resting(was.key)) got[slot] = null;
               continue;
             }
             if (was) {
@@ -185,9 +220,9 @@ export function tileWindow(U, o) {
               draw(i, slot, none, 0);
               got[slot] = null;
             }
-            if (y < 0 || y * size >= Y) continue;
+            if (y < 0 || y * size >= Y || closed(i)) continue;
             const key = `${i}/${y}/${((x % l.nx) + l.nx) % l.nx}`;
-            if ((failed.get(key) || 0) > performance.now()) continue;
+            if (resting(key)) continue;
             const dx = ((x + 0.5) * size - cx) / S,
               dy = ((y + 0.5) * size - cy) / S;
             wish.push([Math.hypot(dx, dy) + i * 0.35, i, slot, x, y, key]);
@@ -201,8 +236,12 @@ export function tileWindow(U, o) {
     },
     /** How much is on its way, for tests. */
     busy: () => busy,
+    /** Per level, for tests: whether anything has come and how many tiles have failed. */
+    luck,
     dispose() {
       dead = true;
+      removeEventListener('online', forgive);
+      shared.clear();
       held.flat().forEach(drop);
       rt.dispose();
     },

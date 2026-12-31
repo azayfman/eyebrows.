@@ -1,6 +1,7 @@
 // Everything that can be selected in Astro: what it is called, where it is on a day, and how exact that is.
 import { snap } from '../core/net.js';
-import { day, fold, num, toDate } from '../core/dom.js';
+import { day, fold, num } from '../core/dom.js';
+import { craftAt, how, outside } from './craft.js';
 import * as E from './ephem.js';
 
 /** The files prepared by scripts/build-data.mjs. A missing one leaves its list empty and its reason in failed; the rest works on. */
@@ -135,8 +136,9 @@ export function nameOf(id) {
 }
 /** Without the part in brackets: "1 Ceres", but "(2010 BT56)" stays as it is. */
 export const shortName = id => nameOf(id).replace(/^([^(].*?) \(.*$/, '$1');
-const byNumber = n => D.rocks.orbits.find(o => o[0].startsWith(n + ' ')),
-  firstDay = c => E.days(toDate(c.launch).getTime());
+/** The asteroid with this number ("16"), or the comet ("67P"). */
+const byNumber = n => D.rocks.orbits.find(o => o[0].startsWith(n + ' ') || o[0].startsWith(n + '/')),
+  hostOf = c => c.then && (E.byId(c.then) ? c.then : byNumber(c.then)?.[0]);
 /** Position from the Sun in AU, or null when nobody knows it for that day. */
 export function where(id, d) {
   const o = find(id);
@@ -148,26 +150,17 @@ export function where(id, d) {
   if (type === 'sat') return E.helio(E.byId(x[1]), d).map((v, i) => v + E.satellite(x, d)[i]);
   if (type === 'rock') return E.follow(x[12], d);
   if (type !== 'craft') return null;
-  const p = x.p;
-  if (d < p[0][0]) return d >= firstDay(x) ? E.earthAt(d) : null; // launch day
-  if (d <= p.at(-1)[0] || x.free) return E.follow(p, d);
-  const host = x.then && (E.byId(x.then) ? x.then : byNumber(x.then)?.[0]);
-  return host ? where(host, d) : null;
+  return craftAt(x, d, (n, d) => {
+    const o = byNumber(n);
+    return o ? E.follow(o[12], d) : null;
+  });
 }
-const shortDay = d => day(E.time(d));
 /** Why there is no position on this day, or how a position outside the known path was made. '' when all is normal. */
 export function about(id, d) {
   const o = find(id);
   if (o?.type !== 'craft') return '';
-  const p = o.x.p,
-    end = p.at(-1)[0];
-  if (d < p[0][0]) return d < firstDay(o.x) ? `${o.x.n} was launched on ${day(o.x.launch)}` : '';
-  if (d <= end) return '';
-  const to = `JPL's path for ${o.x.n} ends on ${shortDay(end)}`;
-  if (o.x.free) return to + '. After that it is shown drifting on, which is an estimate';
-  if (where(id, d))
-    return `${to}. After that it is shown at ${nameOf(E.byId(o.x.then) ? o.x.then : byNumber(o.x.then)[0])}, where it was then`;
-  return to;
+  const host = hostOf(o.x);
+  return outside(o.x, d, host && ({ moon: 'the Moon', earth: 'the Earth' }[host] || shortName(host)));
 }
 /** The limits stated here are measured in tests/astro-numbers.test.mjs. */
 export function exact(id, d) {
@@ -183,10 +176,18 @@ export function exact(id, d) {
   if (o.type === 'moon') return "Within 0.01° of JPL's position";
   if (o.type === 'sat')
     return y > 2006 && y < 2047 ? `On its orbit within ${o.x[7]}° of JPL's position` : 'Rough: only checked from 2006 to 2047';
-  if (o.type === 'craft')
-    return d > o.x.p.at(-1)[0] || d < o.x.p[0][0]
-      ? 'An estimate'
-      : "Mostly within 5,000 km of JPL's path, up to 50,000 km close to a planet";
+  if (o.type === 'craft') {
+    const w = how(o.x, d);
+    return w === 'orbit'
+      ? 'The size and the tilt of its orbit are measured. Where it is on it is an estimate'
+      : w === 'path' && d >= o.x.p[0][0]
+        ? o.x.by
+          ? "Within 100 km of JPL's path"
+          : "Mostly within 5,000 km of JPL's path, up to 50,000 km close to a planet"
+        : w === 'soon' || w === 'over'
+          ? ''
+          : 'An estimate';
+  }
   if (o.type === 'rock') {
     const p = o.x[12];
     return d >= p[0][0] && d <= p.at(-1)[0]
@@ -214,7 +215,7 @@ export const fixed = o => (o.type === 'messier' ? [o.x[6], o.x[7]] : o.type === 
 export function company(c, d) {
   const v = where(c.id, d);
   if (!v) return '';
-  const list = [...E.PLANETS.map(p => p.id), 'moon', c.then && !E.byId(c.then) && byNumber(c.then)?.[0]].filter(Boolean),
+  const list = [...E.PLANETS.map(p => p.id), 'moon', !E.byId(c.then) && hostOf(c)].filter(Boolean),
     best = list.map(id => [id, Math.hypot(...where(id, d).map((x, i) => x - v[i])) * E.AU]).sort((a, b) => a[1] - b[1])[0];
   return best[1] < 1.5e7 ? `${nameOf(best[0])}, about ${num(+best[1].toPrecision(2))} km away` : '';
 }

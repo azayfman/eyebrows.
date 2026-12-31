@@ -104,7 +104,7 @@ await Promise.all([
         if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 300) e.scrollTop = 250;
     });
     check(`${on}: the list of tools can be scrolled`, (await top()) === 250, await top());
-    await go('Fusion Center', '.askbox');
+    await go('Fusion Center', '.work.fus .panel');
     await go('Investigate', '.caseid');
     await p.waitForTimeout(300);
     check(`${on}: a screen returns as far down as it was left`, (await top()) === 250, await top());
@@ -114,7 +114,7 @@ await Promise.all([
     await p.click('.tabs button:text-is("Tools")');
     await p.waitForTimeout(500);
     check(`${on}: so does a tab of Investigate`, (await top()) === 250, await top());
-    await go('Fusion Center', '.askbox');
+    await go('Fusion Center', '.work.fus .panel');
     await p.click('#view .tabs button:text-is("Sources")');
     await p.waitForSelector('text=Copies made on a schedule');
     check(`${on}: the address holds the tab of the Fusion Center`, p.url().endsWith('#/fusion/src'), p.url());

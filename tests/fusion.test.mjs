@@ -4,10 +4,15 @@ import path from 'node:path';
 import { root, serve, browser, context, open, checks, phone } from './lib.mjs';
 import { sse, stream } from './stream.mjs';
 import { countryFinder, properNames } from '../js/fusion/names.js';
-import { SRC, analyst, assess, digest, gaps, groups, keyOf, mergeQuakes, sureOf, watched } from '../js/fusion/read.js';
+import { analyst, pickFor } from '../js/fusion/analyst.js';
+import { SRC, assess, digest, gaps, keyBelow, keyOf, mergeQuakes, rhythmOf, sureOf } from '../js/fusion/read.js';
+import { byCountry, stories } from '../js/fusion/stories.js';
+import { inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
+import { cuts } from '../js/map/outages.js';
 const { check, done } = checks('fusion'),
   now = Date.now(),
-  hour = 36e5;
+  hour = 36e5,
+  iso = t => new Date(t).toISOString();
 
 /* ---- countries and names in headlines ---- */
 const land = countryFinder(JSON.parse(await fs.readFile(path.join(root, 'data/countries.json'))).data);
@@ -60,28 +65,66 @@ const news = named([
   item('news', 'Cuba: the island waits for news of the talks', { src: 'C' }),
   item('news', 'Football: striker Rodriguez wants to leave the club next summer', { src: 'D' }),
 ]);
-let g = groups(news);
+// stories: the same event in several sources
+const g = stories(news);
 check(
   'ordinary words are no link',
   !g.some(x => /station|center|direct/i.test(x.name)),
   g.map(x => x.name),
 );
-const rod = g.find(x => /rodriguez/i.test(x.name));
 check(
-  'a shared name with a second match is a link',
-  rod?.items.length === 2,
-  g.map(x => x.name + x.items.length),
+  'headlines with the same names and words are one story, and another man of that name is not in it',
+  g.length === 1 && g[0].items.length >= 2 && g[0].items.every(x => /Cuba/.test(x.title)),
+  g.map(x => x.items.map(y => y.title)),
 );
 {
-  const l = named([
-      item('news', 'The meeting ends as Antonio Guterres of the council asks for calm in Cuba', { src: 'A' }),
-      item('news', 'In Cuba the visit of Antonio Guterres brings some hope to people there', { src: 'B' }),
-      item('news', 'Many people in Cuba wait while Antonio Guterres talks about the harbour', { src: 'C' }),
+  const place = (title, src, more = {}) => item('news', title, { src, ...more }),
+    l = named([
+      place('US strikes on Cuba hit three military sites near Havana', 'A'),
+      place('Cuba counts its dead after US strikes near Havana', 'B'),
+      place('Cuba strikes: US president defends attack on military sites', 'C'),
+      place('Cuba strikes were unlawful, says the head of the UN', 'D'),
+      place('Restaurant owner from Vietnam remembered in Adelaide', 'A'),
+      place('Bank boss in Panama goes to prison over laundered money', 'A'),
+      place('Red Square empty on New Year’s Eve in Moscow', 'A'),
+      place('Crowds fill Times Square for the New Year in New York', 'B'),
+      place('Strong earthquake shakes Colombia, many buildings damaged', 'A'),
+      place('Colombia earthquake: damaged buildings are searched', 'B'),
+      item('gdacs', 'Drought in Vietnam', { kind: 'Drought', level: 'Orange', src: 'GDACS' }),
+      item('gdacs', 'Drought in Panama', { kind: 'Drought', level: 'Orange', src: 'GDACS' }),
+      quake('M 6.2, 30 km S of Cali, Colombia', { mag: 6.2, src: 'USGS', at: now - 3 * hour, lat: 3.2, lon: -76.5 }),
+      item('volcanoes', 'Galeras, Colombia: new unrest', { kind: 'Volcano', src: 'Smithsonian', lat: 1.2, lon: -77.4 }),
+      item('ransom', 'Panama Bank named by Gang', { kind: 'Ransomware', src: 'ransomware.live' }),
     ]),
-    names = groups(l).map(x => x.name);
-  check('first and last name are one name', names.includes('Antonio Guterres') && !names.some(x => /, /.test(x)), names);
+    s = stories(l),
+    said = s.map(x => x.name);
+  check('two events are two stories', s.length === 2, said);
+  check('the biggest one comes first and has all its sides', s[0].land[0] === 'Cuba' && s[0].from.size === 4, s[0]?.name);
+  check(
+    'a measured earthquake joins the headlines about it, a volcano in the same country does not',
+    s[1]?.items.length === 3 && s[1].items.some(x => x.feed === 'quakes') && !s[1].items.some(x => x.feed === 'volcanoes'),
+    s[1]?.items.map(x => x.title),
+  );
+  check('a crime and a drought in one country are no story', !said.some(x => /Vietnam|Panama|Square/.test(x)), said);
+  const c = byCountry(l).map(x => x.name);
+  check('they still stand together in the list by country', c.includes('Panama') && c.includes('Vietnam'), c);
+  const spot = stories(
+    named([
+      item('volcanoes', 'Mayon, Philippines: new unrest', { kind: 'Volcano', src: 'Smithsonian', lat: 13.25, lon: 123.69 }),
+      item('gdacs', 'Eruption Mayon', {
+        kind: 'Volcano',
+        level: 'Orange',
+        src: 'GDACS',
+        lat: 13.2,
+        lon: 123.7,
+        cc: ['Philippines'],
+      }),
+      quake('M 4.9, Mindanao, Philippines', { mag: 4.9, src: 'USGS', lat: 7, lon: 126 }),
+    ]),
+  );
+  check('two lists that measured the same thing in one place are a link', spot.length === 1 && spot[0].items.length === 2, spot);
 }
-check('a country in several sources is a link', g.find(x => x.name === 'Cuba')?.items.length === 3);
+check('a country in several sources is in the list by country', byCountry(news).find(x => x.name === 'Cuba')?.items.length === 3);
 
 /* what is said when a source failed */
 let a = assess([...news, quake('M 5.1, Fiji region')], all({ gdacs: { err: 'No answer in time' } }))
@@ -108,7 +151,34 @@ const big = named([
   quake('M 5.1, Fiji region', { mag: 5.1 }),
 ]);
 a = assess(big, all());
-check('the big story leads', /Cuba/.test(a[0][1]), a[0]);
+check('the big story leads, with what happened', /^Biggest story: “US strikes on Cuba/.test(a[0][1]), a[0]);
+check('and with the number of outlets', /12 headlines from 6 news sources/.test(a[0][1]), a[0]);
+check('without knowing how far back the outlets go it does not speak of three days', !/three days/.test(a[0][1]), a[0]);
+{
+  const from = h => Object.fromEntries(Array.from({ length: 6 }, (_, i) => ['S' + i, new Date(now - h * hour).toISOString()]));
+  check(
+    'three days are only named when all its outlets were kept that long',
+    /news sources in the last three days/.test(assess(big, all({ news: { n: 1, at: now, from: from(90) } }))[0][1]) &&
+      !/in the last three days/.test(assess(big, all({ news: { n: 1, at: now, from: from(20) } }))[0][1]),
+  );
+  // the chart: outlet A goes back a week, outlet B only a few hours
+  const r = rhythmOf(
+    [
+      ...Array.from({ length: 24 }, (_, i) => item('news', 'A ' + i, { src: 'A', at: now - (i * 3 + 3.5) * hour })),
+      ...Array.from({ length: 30 }, (_, i) => item('news', 'B ' + i, { src: 'B', at: now - (i / 10) * hour - 4 * hour })),
+    ],
+    { A: iso(now - 170 * hour), B: iso(now - 8 * hour) },
+  );
+  check(
+    'the chart only counts outlets that are complete for three days',
+    r.whole === 1 &&
+      r.all === 2 &&
+      r.points.length === 23 &&
+      Math.max(...r.points.map(p => p[1])) <= 2 &&
+      r.points.reduce((s, p) => s + p[1], 0) >= 22,
+    r,
+  );
+}
 check('a drought that has lasted for months is not news of this week', !a.some(x => /Zambia/.test(x[1])), a);
 check('a small quake is not called serious', /No earthquake of M 6\.5 or more.*M 5\.1/.test(a.map(x => x[1]).join('\n')), a);
 
@@ -134,6 +204,16 @@ check(
   'a revised magnitude is the same item',
   keyOf({ feed: 'quakes', id: 'us1', title: 'M 5.0' }) === keyOf({ feed: 'quakes', id: 'us1', title: 'M 5.2' }),
 );
+{
+  // getting worse is news, getting better or a new number is not
+  const v = (week, status) => keyOf({ feed: 'volcanoes', id: 'Kanlaon', title: 'Kanlaon', week, status });
+  check('a new weekly report on a volcano is a new item', v('1-7 May', 'New Unrest') !== v('8-14 May', 'New Unrest'));
+  check('so is a new state of it', v('1-7 May', 'New Unrest') !== v('1-7 May', 'New Eruptive Activity'));
+  const d = level => ({ feed: 'gdacs', id: 'TC100', title: 'Storm', level });
+  check('an alert that goes from orange to red is a new item', keyOf(d('Orange')) !== keyOf(d('Red')));
+  check('and known to come from orange', keyBelow(d('Red')) === keyOf(d('Orange')));
+  check('a green one has nothing below', keyBelow(d('Green')) === null);
+}
 check('a launch in the future is planned, not confirmed', item('launches', 'Rocket', { at: now + 9e8 }).c === 4);
 
 /* watch words */
@@ -143,19 +223,122 @@ check('its plural counts too', w('Drones over the harbour', 'drone') === 1);
 check('a star takes longer words', w('New sanctions agreed', 'sanction*') === 1);
 check('a word without letters matches nothing', !w('Anything', '!!!'));
 check('a country matches its people', w('Russian forces move', 'Russia') === 1);
+check('WHO is not “who”', !w('The dogs who made headlines', 'WHO') && w('WHO warns of cholera', 'WHO') === 1);
+check(
+  'US is not “us”',
+  !w('Stories that made us smile', 'US') && w('U.S. senate votes', 'US') === 1 && w('American farmers wait', 'US') === 1,
+);
+check('IT is not “it”', !w('It was late when it rained', 'IT') && w('New rules for IT firms', 'IT') === 1);
+check('a headline in capitals says nothing about abbreviations', !w('MAN WHO SOLD THE WORLD', 'WHO'));
+check('small letters find both', w('The dogs who made headlines', 'who') === 1 && w('WHO warns of cholera', 'who') === 1);
+check('WHO and who are two watch words', !sameWatch('WHO', 'who') && sameWatch('Drone', 'drone'));
+
+/* the order of a list */
+check(
+  'what is planned comes after what has happened, the soonest first',
+  inOrder([{ at: now + 9e8 }, { at: now - 9e8 }, { at: now + 1e8 }, { at: now - 1e8 }], now)
+    .map(x => (x.at - now) / 1e8)
+    .join() === '-1,-9,1,9',
+);
+
+/* the search */
+{
+  const l = named([
+      item('news', 'Why was the vice president missing when Trump announced the Cuba strikes?'),
+      item('news', 'Trump talks about trade'),
+      item('news', 'Havana after the strike', { text: 'Cuban families wait for news.' }),
+      item('ransom', 'Takeda named by Red John', { kind: 'Ransomware', cc: ['Japan'], src: 'ransomware.live' }),
+      item('launches', 'Falcon 9 Block 5', { kind: 'Launch', at: now + 9e7 }),
+    ]),
+    find = q => searchItems(l, searchTerms(q, land)),
+    titles = r => r.map(x => x.title.slice(0, 12));
+  check('words count in any order', find('cuba strikes trump').all.length === 1, titles(find('cuba strikes trump').all));
+  check('items with some of the words stand below', find('cuba strikes trump').some.length >= 1);
+  check(
+    'a country is found by where the victim is',
+    titles(find('japan ransomware').all)[0] === 'Takeda named',
+    find('japan ransomware'),
+  );
+  check('and by its people', find('Japanese ransomware').all.length === 1 && find('cuba strike').all.length === 2);
+  check('words in quotation marks stand together', find('"cuba strikes"').all.length === 1 && !find('"strikes cuba"').all.length);
+  check('nothing found stays nothing', !find('zebra').all.length && !find('zebra').some.length);
+  check('the word being typed may be unfinished', searchItems(l, searchTerms('hav', land, { typing: true })).all.length === 1);
+}
+
+/* the subject of a headline */
+for (const [t, want] of [
+  ['Israeli jets strike Beirut suburb', 'conflict'],
+  ['Parliament votes on a new government', 'politics'],
+  ['Inflation falls as oil prices drop', 'economy'],
+  ['Floods and landslides after the storm', 'disaster'],
+  ['Cholera outbreak spreads in the capital', 'health'],
+])
+  check(`"${t}" is about ${want}`, subjectsOf(item('news', t)).has(want), [...subjectsOf(item('news', t))]);
+check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies after heart attack')).has('conflict'));
+
+/* internet outages: what IODA measures, without the noise */
+{
+  const t = now / 1e3,
+    row = (cc, ago, minutes, datasource = 'bgp') => ({
+      location: 'country/' + cc,
+      start: t - ago * 3600,
+      duration: minutes * 60,
+      datasource,
+      score: 1,
+    }),
+    l = cuts(
+      [
+        row('LY', 30, 300),
+        row('LY', 24.5, 30),
+        row('AF', 40, 15),
+        row('PY', 50, 30),
+        row('PY', 50, 30, 'ping-slash24'),
+        row('BR', 60, 600, 'merit-nt'),
+        row('VE', 200, 600),
+        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map(c => row(c, 70, 90)),
+      ],
+      t,
+    ),
+    cc = l.map(x => x.cc[0]);
+  check('an outage counts from an hour on, or when two measurements show it', String(cc.sort()) === 'LY,PY', cc);
+  const ly = l.find(x => x.cc[0] === 'LY');
+  check('two drops shortly after each other are one outage', /for 6 hours/.test(ly.text) && /Libya/.test(ly.title), ly);
+}
 
 /* the built-in analyst */
 const pile = named([
     ...news,
     quake('M 5.0, near Honshu, Japan', { mag: 5 }),
     quake('M 6.1, Tonga', { mag: 6.1 }),
-    item('ooni', 'Gabon blocked social media', { kind: 'Censorship' }),
     item('news', 'Israeli jets shoot down drones', { src: 'A' }),
     item('news', 'US senate votes on a budget', { src: 'A' }),
     item('who', 'Cholera, Chad', { kind: 'Outbreak' }),
+    item('news', 'Dam in northern California holds after the floods', { src: 'A' }),
+    item('ransom', 'Takeda named by Red John', { kind: 'Ransomware', cc: ['Japan'] }),
+    item('volcanoes', 'Kanlaon, Philippines: new unrest', { kind: 'Volcano', status: 'New Unrest', id: 'Kanlaon' }),
+    item('volcanoes', 'Etna, Italy: continuing eruptive activity', {
+      kind: 'Volcano',
+      status: 'Continuing Eruptive Activity',
+      id: 'Etna',
+    }),
+    item('launches', 'Falcon 9 Block 5, Far away', { kind: 'Launch', at: now + 90 * 24 * hour, cc: ['United States'] }),
+    item('launches', 'Falcon 9 Block 5, Soon', { kind: 'Launch', at: now + 3 * 24 * hour, cc: ['United States'] }),
+    item('launches', 'H3, Someday', { kind: 'Launch', at: now + 40 * 24 * hour, cc: ['Japan'], loose: true }),
   ]),
-  ask = (q, state = all()) =>
-    analyst(q, { items: [...pile], state, off: new Set(), fresh: [], first: true, countries: land }) || { t: '' };
+  // too old or too small to count, but there for those who ask
+  past = [
+    item('ooni', 'Gabon blocked social media', {
+      kind: 'Censorship',
+      at: now - 300 * 24 * hour,
+      text: 'Blocking of WhatsApp, Facebook and TikTok',
+      back: 'old',
+    }),
+    item('ooni', 'Iran blocked WhatsApp', { kind: 'Censorship', at: now - 500 * 24 * hour, back: 'old' }),
+    quake('M 3.4, 12 km WSW of Rio Dell, CA', { mag: 3.4, back: 'small', cc: ['United States'] }),
+    quake('M 3.9, 40 km N of Nikolski, Alaska', { mag: 3.9, back: 'small', cc: ['United States'] }),
+  ],
+  view = (state = all()) => ({ items: [...pile], back: past, state, off: new Set(), fresh: [], first: true, countries: land }),
+  ask = (q, state = all()) => analyst(q, view(state)) || { t: '' };
 let r = ask('Any earthquakes in Japan?');
 check('quakes in Japan are only those in Japan', r.items.length === 1 && /Honshu/.test(r.items[0].title), r);
 r = ask('Which countries had an internet shutdown?');
@@ -170,6 +353,48 @@ check(
 );
 r = ask('health of the economy');
 check('the economy is no outbreak', !r.items?.length && /Nothing collected mentions/.test(r.t), r);
+r = ask('Ransomware in Japan');
+check('ransomware in Japan finds the victims there', r.items?.length === 1 && /Takeda/.test(r.items[0].title), r);
+r = ask('When is the next rocket launch?');
+check('the next launch is the soonest one', /^The next launch: .*Soon/.test(r.t) && /Soon/.test(r.items[0].title), r);
+r = ask('rocket launches this week');
+check('a week of launches counts ahead', r.items?.length === 1 && /1 launch planned in the next 7 days/.test(r.t), r);
+r = ask('rocket launches tomorrow');
+check('no launch in that time: the next one is named', /No launch is planned tomorrow\. The next one: .*Soon/.test(r.t), r);
+r = ask('Japanese rocket launches');
+check('a day that is not fixed is said to be so', /around .*day not fixed yet/.test(r.t) && r.items.length === 1, r);
+r = ask('Any news on Japan?');
+check('news first, planned launches last', r.items.length === 3 && /H3/.test(r.items.at(-1).title), r);
+r = ask('Any volcano erupting?');
+check('erupting volcanoes are found', /2 volcanoes.*1 with eruptive/.test(r.t) && /Etna/.test(r.items[0].title), r);
+for (const q of ['Which countries block WhatsApp?', 'Is WhatsApp blocked anywhere?']) {
+  r = ask(q);
+  check(
+    `"${q}" finds what only the text of a report says`,
+    r.items?.length === 2 && /Gabon/.test(r.items[0].title) && /newest report is from/.test(r.t),
+    r,
+  );
+}
+r = ask('Earthquakes in California');
+check(
+  'California is not the whole country',
+  r.items?.length === 1 && /Rio Dell/.test(r.items[0].title) && /No earthquake of M 4\.5/.test(r.t),
+  r,
+);
+r = ask('floods in California');
+check('nor in the news', r.items?.length === 1 && /Dam/.test(r.items[0].title), r);
+r = ask('What happened in Kashmir?');
+check('a place nobody names is said to be missing', !r.items?.length && /names Kashmir/.test(r.t), r);
+r = ask('WHO');
+check('WHO in capitals is the health organisation', /Cholera/.test(r.items?.[0]?.title), r);
+check(
+  'what Claude gets fits the question',
+  pickFor('Ransomware in Japan', view()).some(x => /Takeda/.test(x.title)),
+);
+check(
+  'and is a small part of a large collection',
+  pickFor('cuba', { ...view(), items: Array.from({ length: 900 }, (_, i) => item('news', `Cuba story ${i}`)) }).length <= 150,
+);
 r = ask('Is any source down?', all({ who: { err: 'Could not be reached' } }));
 check('a source that failed is named', /No answer from: Disease outbreaks/.test(r.t), r);
 r = ask('disease outbreaks in Uganda', all({ who: { err: 'Could not be reached' } }));
@@ -192,7 +417,6 @@ check(
 );
 
 /* ---- the screen ---- */
-const iso = t => new Date(t).toISOString();
 let rows = Array.from({ length: 8 }, (_, i) => ({
     s: 'Paper ' + (i % 4),
     k: 'world',
@@ -202,7 +426,8 @@ let rows = Array.from({ length: 8 }, (_, i) => ({
     at: iso(now - i * hour),
   })),
   stamp = iso(now - hour);
-const file = (data, updated = stamp) => JSON.stringify({ updated, source: 'x', url: 'https://x.test/', data }),
+const file = (data, updated = stamp, more = {}) =>
+    JSON.stringify({ updated, source: 'x', url: 'https://x.test/', ...more, data }),
   entry = (more = {}) => ({
     updated: stamp,
     source: 'News feeds',
@@ -223,9 +448,20 @@ const file = (data, updated = stamp) => JSON.stringify({ updated, source: 'x', u
         fires: entry({ source: 'Fire map', every: 1, updated: iso(now - 7 * hour) }),
         calls: entry({ source: 'Police calls', every: 1, updated: iso(now - 0.6 * hour) }),
       });
-    if (rel === 'data/news.json') return file(rows);
+    if (rel === 'data/news.json')
+      return file(rows, stamp, { from: Object.fromEntries(rows.map(r => [r.s, iso(now - 100 * hour)])) });
     if (rel === 'data/gdelt.json') return file({ kind: { 19: 'Armed fighting' }, rows: [] });
-    if (rel === 'data/ooni.json') return file([]);
+    if (rel === 'data/ooni.json')
+      return file([
+        {
+          id: '1',
+          t: 'Gabon blocked social media',
+          d: 'Blocking of WhatsApp',
+          s: iso(now - 200 * 24 * hour),
+          cc: ['GA'],
+          tags: [],
+        },
+      ]);
     if (rel === 'data/ransomware.json') return file([['Firm', 'Gang', 'DE', 'x', iso(now - hour), '']]);
     if (rel === 'data/volcanoes.json') return file([]);
   }),
@@ -248,6 +484,7 @@ const sent = [],
             ],
           }
         : null,
+    'gatech.edu': () => ({ data: [] }),
     'who.int': () => ({ value: [] }),
     'thespacedevs.com': () => ({ results: [] }),
     'api.anthropic.com': (u, q) => {
@@ -273,6 +510,41 @@ parts.push(
     );
     check('and gives no all-clear', !/no new red or orange/i.test(t));
     check('headlines carry their label', (await mid.locator('.item .tag').count()) >= 8);
+    check('the first line says what happened', /Biggest story: “Cuba talks go on/.test(t), t.slice(0, 900));
+    check(
+      'an old report is not counted, but the list says so',
+      !/Gabon/.test(await mid.innerText()) &&
+        /Censorship\s*0\s*No new report since/.test(await p.locator('.stack').first().innerText()),
+      await p.locator('.stack').first().innerText(),
+    );
+    check(
+      'the chart says which sources it counts',
+      /Counted from the 4 of 4 news sources whose headlines are complete/.test(t) &&
+        /Countries named most, last three days/.test(t),
+      t.slice(-900),
+    );
+    // the search: any order, and old reports under their own heading
+    const left = p.locator('.stack').first(),
+      find = async q => {
+        await p.getByLabel('Search every source').fill(q);
+        await p.waitForTimeout(500);
+        return left.innerText();
+      };
+    check(
+      'the search takes words in any order',
+      /8 results with all the words/.test(await find('talks cuba')),
+      await find('talks cuba'),
+    );
+    check(
+      'it finds what only a report says',
+      /Older or small, 1[\s\S]*Gabon/.test(await find('whatsapp')),
+      await find('whatsapp'),
+    );
+    await find('');
+    // one subject only
+    await p.getByRole('button', { name: 'Economy', exact: true }).click();
+    check('a subject without items says so', /Nothing collected on this subject/.test(await mid.innerText()));
+    await p.getByRole('button', { name: 'All', exact: true }).click();
 
     // Check now reads a newly published copy
     rows = [
@@ -362,7 +634,16 @@ await Promise.all(parts);
   });
   check(
     'the cost is estimated beforehand',
-    /For Claude: all \d+ items are sent to Anthropic with your key, about [\d,]+ tokens, roughly/.test(await mid.innerText()),
+    /For Claude: \d+ of the \d+ items.* are sent to Anthropic with your key, about [\d,]+ tokens, roughly/.test(
+      await mid.innerText(),
+    ) ||
+      /For Claude: all \d+ items are sent to Anthropic with your key, about [\d,]+ tokens, roughly/.test(await mid.innerText()),
+    (await mid.innerText()).match(/For Claude.*/)?.[0],
+  );
+  check(
+    'the price stands on the buttons',
+    /^Write it with Claude, about \$0\.\d\d$/.test(await p.getByRole('button', { name: 'Write it with Claude' }).innerText()) &&
+      /^Ask Claude instead, about \$0\.\d\d$/.test(await p.getByRole('button', { name: 'Ask Claude instead' }).innerText()),
   );
   let free;
   answer = () =>
@@ -375,15 +656,18 @@ await Promise.all(parts);
   await p.waitForTimeout(1200);
   check('a refresh leaves the Stop button', await mid.getByRole('button', { name: 'Stop' }).isVisible());
   await p.getByLabel('Ask the analyst').fill('second question');
-  await p.getByRole('button', { name: 'Ask', exact: true }).click();
+  await p.getByRole('button', { name: 'Ask Claude instead' }).click();
   await p.waitForTimeout(300);
   check('a second question waits', sent.length === 1 && (await p.locator('.chat .msg').count()) === 0);
+  await p.getByRole('button', { name: 'Ask', exact: true }).click();
+  await p.locator('.chat .msg').nth(1).waitFor();
+  check('a free question need not wait', sent.length === 1);
   free();
   await mid.locator('.brief ol li').nth(1).waitFor();
   check('a cut-off briefing says so', /Not complete.*cut off/.test(await mid.innerText()));
   check(
     'when and from what it was written stands above it',
-    /Written by Claude on .* from all \d+ items/.test(await mid.innerText()),
+    /Written by Claude on .* from (all )?\d+ (of \d+ )?items/.test(await mid.innerText()),
   );
   await p.getByRole('tab', { name: 'Links' }).click();
   await p.getByRole('tab', { name: 'Overview' }).click();
@@ -392,11 +676,43 @@ await Promise.all(parts);
   await p.getByRole('button', { name: /^Claude’s of/ }).click({ timeout: 20000 });
   check('and after a reload', /Not complete/.test(await mid.locator('.brief').innerText()));
   answer = () => stream(sse(['Nothing failed.']));
+  const before = sent.length;
   await p.getByRole('button', { name: 'Is any source down?' }).click();
+  await p.locator('.chat .answer').waitFor();
+  check(
+    'with a key the free answer still comes first and nothing is sent',
+    /Every source answered|No answer from|Only an older copy/.test(await p.locator('.chat').innerText()) &&
+      sent.length === before,
+    await p.locator('.chat').innerText(),
+  );
+  await p.getByRole('button', { name: /^Ask Claude, (about \$|less)/ }).click();
   await p.locator('.chat .bill').waitFor();
+  const data = () => sent.at(-1).messages[0].content[0].text;
   check(
     'Claude is told the state of each source',
-    /State of the sources:[\s\S]*Earthquakes, M 4\.5 and up \(USGS\): answered/.test(sent.at(-1).messages[0].content[0].text),
+    /State of the sources:[\s\S]*Earthquakes, M 4\.5 and up \(USGS\): answered/.test(data()),
+  );
+  // a question about one thing sends that thing, and the next one about it the same text again
+  await p.reload();
+  await p.waitForFunction(() => /Ask Claude instead/.test(document.body.innerText) && /Checked/.test(document.body.innerText));
+  const askClaude = async q => {
+    const n = (await p.locator('.chat .bill').count()) + 1;
+    await p.getByLabel('Ask the analyst').fill(q);
+    await p.getByRole('button', { name: 'Ask Claude instead' }).click();
+    await p.waitForFunction(n => document.querySelectorAll('.chat .bill').length === n, n);
+  };
+  await askClaude('Which ransomware gangs hit Germany?');
+  check(
+    'the items that fit are among them',
+    /Firm named by Gang/.test(data()) && /Picked out for this question/.test(data()),
+    data().slice(0, 500),
+  );
+  const first = data();
+  await askClaude('And which of them hit Germany?');
+  check(
+    'a second question sends the same material, which is read again at a lower price',
+    data() === first && sent.at(-1).messages.length === 3,
+    sent.at(-1).messages.length,
   );
   // a key that is taken away changes the words on screen
   await p.evaluate(() => {
@@ -410,14 +726,123 @@ await Promise.all(parts);
   check('no page errors with Claude', !errs.length, errs);
   await ctx.close();
 }
-for (const [name, opts] of [
-  ['phone', phone],
-  ['tablet', { viewport: { width: 820, height: 1180 } }],
-]) {
-  const ctx = await context(br, { answers, ...opts }),
+{
+  // an alert that gets worse is new again, and says so
+  let level = 'Orange';
+  const day = t => iso(t).slice(0, 19),
+    storm = () => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [150, 12] },
+      properties: {
+        eventtype: 'TC',
+        eventid: 77,
+        episodeid: 1,
+        name: 'Tropical Cyclone TEST-27',
+        alertlevel: level,
+        iscurrent: 'true',
+        country: 'Guam',
+        fromdate: day(now - 30 * hour),
+        todate: day(now + hour),
+        datemodified: day(now - hour),
+        url: { report: 'https://www.gdacs.org/report' },
+        severitydata: { severitytext: 'Strong' },
+      },
+    }),
+    ctx = await context(br, { answers: { ...answers, 'gdacs.org': () => ({ features: [storm()] }) } }),
+    { p } = await open(ctx, srv.base, '#/fusion'),
+    mid = p.locator('.stack.first');
+  await p.waitForFunction(() => /Checked/.test(document.body.innerText), null, { timeout: 20000 });
+  await p.evaluate(() => {
+    const s = JSON.parse(localStorage['hb.fus.seen']);
+    s.last -= 5 * 36e5;
+    localStorage['hb.fus.seen'] = JSON.stringify(s);
+  });
+  level = 'Red';
+  await p.reload();
+  await p.waitForFunction(() => /Checked/.test(document.body.innerText), null, { timeout: 20000 });
+  await p.getByRole('tab', { name: 'Changes' }).click();
+  await p.waitForTimeout(500);
+  const t = await mid.innerText();
+  check(
+    'a raised alert is new, and says from what',
+    /1 new item since[\s\S]*TEST-27[\s\S]*Raised from orange to red/.test(t),
+    t.slice(0, 500),
+  );
+  await ctx.close();
+}
+{
+  // a phone: search, watch words and questions are tabs, not six screens further down
+  const ctx = await context(br, { answers, ...phone }),
+    { p, errs } = await open(ctx, srv.base, '#/fusion'),
+    tab = n => p.getByRole('tab', { name: n, exact: true }).click();
+  await p.waitForFunction(() => /Checked/.test(document.body.innerText), null, { timeout: 20000 });
+  await p.locator('.judge li').first().waitFor();
+  check('nothing sticks out on a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  check(
+    'the first sentence of the assessment is on the first screen',
+    await p.evaluate(() => document.querySelector('.judge li').getBoundingClientRect().bottom < innerHeight),
+  );
+  await tab('Ask');
+  await p.getByLabel('Ask the analyst').fill('What happened in Cuba?');
+  await p.getByRole('button', { name: 'Ask', exact: true }).click();
+  await p.locator('.chat .answer').waitFor();
+  const box = await p.evaluate(() => {
+    const chat = document.querySelector('.chat');
+    let cut = false;
+    for (let e = chat; e && e !== document.body; e = e.parentElement)
+      if (
+        e.scrollHeight > e.clientHeight + 2 &&
+        /auto|scroll|hidden/.test(getComputedStyle(e).overflowY) &&
+        e.clientHeight < innerHeight * 0.6
+      )
+        cut = true;
+    return {
+      cut,
+      open: document.querySelector('.ready').open,
+      top: document.querySelector('.turn').getBoundingClientRect().top,
+      high: innerHeight,
+    };
+  });
+  check('the answer is not squeezed into a small box', !box.cut && box.top > 0 && box.top < box.high / 2, box);
+  check('the ready-made questions make room', !box.open);
+  await tab('Search');
+  await p.getByLabel('Search every source').fill('talks cuba');
+  await p.getByText('8 results').or(p.getByText('results with all the words')).first().waitFor();
+  check('the search is one tab away', true);
+  await tab('Alerts');
+  await p.getByLabel('Word, name or country to watch for').fill('Cuba');
+  await p.getByRole('button', { name: 'Watch', exact: true }).click();
+  check('the watch box is in the Alerts tab', await p.getByText(/items match “Cuba”/).isVisible());
+  // each tab is found as far down as it was left
+  await tab('Overview');
+  await p.evaluate(() => (document.querySelector('.fus .desk').scrollTop = 300));
+  // not by a press, for which the page would have to go up first
+  await p.evaluate(() => (location.hash = '#/fusion/links'));
+  await p.getByText(/Stories in several sources, \d/).waitFor();
+  await p.goBack();
+  await p.locator('.judge li').first().waitFor();
+  await p.waitForTimeout(400);
+  check(
+    'a tab returns as far down as it was left',
+    (await p.evaluate(() => document.querySelector('.fus .desk').scrollTop)) === 300,
+  );
+  // turned or put beside a larger window: everything goes back to its column
+  await p.setViewportSize({ width: 1300, height: 800 });
+  await p.waitForTimeout(400);
+  check(
+    'on a wide window the columns are back',
+    (await p.getByRole('tab', { name: 'Ask', exact: true }).count()) === 0 &&
+      (await p.getByLabel('Ask the analyst').isVisible()) &&
+      (await p.getByLabel('Search every source').isVisible()),
+  );
+  check('no page errors on a phone', !errs.length, errs);
+  await ctx.close();
+}
+{
+  const ctx = await context(br, { answers, viewport: { width: 820, height: 1180 } }),
     { p } = await open(ctx, srv.base, '#/fusion');
   await p.waitForFunction(() => /Checked/.test(document.body.innerText), null, { timeout: 20000 });
-  check(`nothing sticks out on a ${name}`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  check('nothing sticks out on a tablet', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await ctx.close();
 }
 await br.close();

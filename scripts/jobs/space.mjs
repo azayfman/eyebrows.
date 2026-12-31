@@ -75,27 +75,30 @@ export const space = {
       const from = q => `https://celestrak.org/NORAD/elements/gp.php?${q}&FORMAT=json`,
         old = prev?.data?.rows || [],
         out = new Map(),
-        late = [];
-      // the list of working ones first: what is only in the other lists does not work any more
-      for (const [name, url, live, spare] of [
-        [
-          'Working satellites',
-          from('GROUP=active'),
-          1,
-          'https://raw.githubusercontent.com/satvisorcom/satvisor-data/master/celestrak/json/active.json',
-        ],
-        ['Pieces', from('NAME=DEB'), 0],
-        ['Rockets', from('NAME=R/B'), 0],
-        ['Old Soviet and Russian satellites', from('NAME=COSMOS'), 0],
-      ]) {
+        late = [],
+        now = Date.now() / DAY - 10957.5,
+        // which ones still work, when and for whom each was launched: from the catalogue, or as it was last time
+        launches = { ...prev?.data?.launches },
+        cat = csvObjects(
+          await get('https://celestrak.org/pub/satcat.csv', { as: 'text', timeout: 120e3 }).catch(e => {
+            console.warn('   orbiting satcat', e.message);
+            return '';
+          }),
+        ),
+        works = new Map(cat.map(x => [+x.NORAD_CAT_ID, /^[+PBSX]$/.test(x.OPS_STATUS_CODE)]));
+      for (const x of cat) if (x.LAUNCH_DATE) launches[x.OBJECT_ID.slice(0, 8)] = [x.LAUNCH_DATE, x.OWNER];
+      /** One of CelesTrak's lists. live: 1 for working ones, 0 for those that do not work, left out: as the catalogue says. */
+      const take = async (name, url, live, spare) => {
         const l = await get(url, { timeout: 120e3 })
           .catch(e => (spare ? get(spare, { timeout: 120e3 }) : Promise.reject(e)))
           .catch(e => {
+            // one that is lost or too far out has no orbit in the lists, and then the answer is not a table
+            if (!name) return null;
             console.warn('   orbiting', name, e.message);
             late.push(name);
             return null;
           });
-        for (const o of l || []) {
+        for (const o of Array.isArray(l) ? l : []) {
           if (out.has(o.NORAD_CAT_ID)) continue;
           out.set(o.NORAD_CAT_ID, [
             o.NORAD_CAT_ID,
@@ -109,22 +112,45 @@ export const space = {
             o.ARG_OF_PERICENTER,
             o.MEAN_ANOMALY,
             +(+o.BSTAR).toPrecision(4),
-            live,
+            live ?? (works.get(o.NORAD_CAT_ID) ? 1 : 0),
           ]);
         }
         await sleep(2000);
-      }
-      // a list that did not come is taken from the older copy
-      const now = Date.now() / DAY - 10957.5;
-      for (const q of old) if (late.length && !out.has(q[0]) && now - q[3] < 10) out.set(q[0], q);
-      const rows = [...out.values()].filter(q => now - q[3] < 20 && /^\d{4}-\d{3}/.test(q[2])),
-        // when and for whom each was launched: from the catalogue, or as it was last time
-        launches = { ...prev?.data?.launches },
-        cat = await get('https://celestrak.org/pub/satcat.csv', { as: 'text', timeout: 120e3 }).catch(e => {
-          console.warn('   orbiting satcat', e.message);
-          return '';
-        });
-      for (const x of csvObjects(cat)) if (x.LAUNCH_DATE) launches[x.OBJECT_ID.slice(0, 8)] = [x.LAUNCH_DATE, x.OWNER];
+      };
+      // the list of working ones first: what is only in the other lists does not work any more
+      await take(
+        'Working satellites',
+        from('GROUP=active'),
+        1,
+        'https://raw.githubusercontent.com/satvisorcom/satvisor-data/master/celestrak/json/active.json',
+      );
+      await take('Pieces', from('NAME=DEB'), 0);
+      await take('Rockets', from('NAME=R/B'), 0);
+      await take('Old Soviet and Russian satellites', from('NAME=COSMOS'), 0);
+      // No list holds all the silent satellites. The ring of television satellites and parts of names bring most of them, and the
+      // rest comes one by one. Their orbits hardly change, so each time only a share is asked for and the others stay as they were
+      const parts = 'SAT OPS USA LSTA ORB EXP AST ETS ESSA OSC ECO AMC ADE ERS IROS ALA EKRA ZON XING LNIY'.split(' '),
+        lists = [['The ring above the equator', 'SPECIAL=GPZ-PLUS'], ...parts.map(n => [`Names with ${n}`, 'NAME=' + n])],
+        turn = Math.floor(Date.now() / (12 * HOUR)),
+        known = [5, 22, 340, 424, 858, 20322, 22076, 25994, 43435], // Vanguard 1, Telstar 1, Syncom 3 and others one looks for
+        first = !old.some(q => q[0] === known[0]);
+      for (const [i, [name, q]] of lists.entries()) if (first || (i + turn) % 3 === 0) await take(name, from(q));
+      const rest = cat.filter(
+          x =>
+            x.OBJECT_TYPE === 'PAY' &&
+            !x.DECAY_DATE &&
+            x.ORBIT_CENTER === 'EA' &&
+            x.DATA_STATUS_CODE !== 'NEA' &&
+            !out.has(+x.NORAD_CAT_ID),
+        ),
+        alone = rest.filter(x => !parts.some(n => x.OBJECT_NAME.includes(n))).map(x => +x.NORAD_CAT_ID),
+        rounds = Math.max(1, Math.ceil(alone.length / 18));
+      for (const n of new Set([...(first ? known : []), ...alone.filter((_, i) => i % rounds === turn % rounds)]))
+        await take('', from('CATNR=' + n));
+      // what was not asked for this time, and a list that did not come, are taken from the older copy
+      const missing = new Set(rest.map(x => +x.NORAD_CAT_ID));
+      for (const q of old) if (!out.has(q[0]) && now - q[3] < (missing.has(q[0]) ? 20 : late.length ? 10 : 0)) out.set(q[0], q);
+      const rows = [...out.values()].filter(q => now - q[3] < 20 && /^\d{4}-\d{3}/.test(q[2]));
       const used = new Set(rows.map(q => q[2].slice(0, 8)));
       for (const k of Object.keys(launches)) if (!used.has(k)) delete launches[k];
       if (late.length) extra.late = late;
@@ -138,54 +164,105 @@ export const space = {
   craft: {
     group: 'daily',
     every: 7 * DAY,
-    min: 5,
+    min: 40,
     limit: 15 * 60e3,
-    v: 2,
+    v: 3,
     source: 'NASA/JPL Horizons',
     url: 'https://ssd.jpl.nasa.gov/horizons/',
-    // Each craft: where it was and how fast it went on a few chosen days (js/astro/ephem.js, follow() fills in the rest).
-    // then: the body it stays with after its last point. free: it drifts on, so its path can be carried on as an estimate.
+    // Each craft of missions.mjs: where it was and how fast it went on a few chosen days (js/astro/ephem.js, follow() fills in the
+    // rest). by: the points are counted from the Earth. then: the body it stays with after its last point. free: it drifts on, so its path can be carried on as an estimate.
+    // done: finished. with: it stays beside the Earth. end, over: the last day, and what became of it. orbit: how it circles the body "then" from the day "since" on (js/astro/craft.js)
     async run({ prev, extra }) {
-      const { horizons, thin, pack, settle, host } = await import('../orbits.mjs'),
+      const { around, horizons, thin, pack, settle, host } = await import('../orbits.mjs'),
+        { earthAt } = await import('../../js/astro/ephem.js'),
         at = Date.parse,
-        end = Date.now() + 30 * 365.25 * DAY;
-      const out = [],
-        late = [];
-      for (const [id, n, launch, who, note, more = {}] of MISSIONS) {
-        try {
-          const from = at(launch) + DAY,
-            turn = more.slow && at(more.slow),
+        end = Date.now() + 30 * 365.25 * DAY,
+        d = t => r(t / DAY - 10957.5, 2),
+        out = [],
+        late = [],
+        path = async m => {
+          const from = m.from ? at(m.from + (m.from.includes('T') ? 'Z' : '')) : at(m.launch) + DAY,
+            stop = Math.min(
+              end,
+              m.over ? at(m.over[0]) : end,
+              m.around ? at(m.around[1]) + DAY : end,
+              m.rest ? at(m.rest[1]) : end,
+            ),
+            step = `${m.hours || 24}h`,
+            turn = m.slow && at(m.slow),
             all = await horizons(
               get,
-              id,
+              m.id,
               turn
                 ? [
-                    [from, turn, '1d'],
-                    [turn, end, '30d'],
+                    [from, turn, step],
+                    [turn, stop, '30d'],
                   ]
-                : [[from, end, '1d']],
+                : [[from, stop, step]],
+              m.by && 399,
             ),
-            { rows, then } = settle(all),
-            c = { id, n, launch, who, note, p: pack(thin(rows, 2e-5)) };
-          if (more.slow || more.free) c.free = true;
+            c = {};
+          let rows = all;
+          // a flight around the Earth and the Moon: every point, and counted from the Earth
+          if (m.by) return { p: pack(all, 8), by: m.by, gone: true };
+          if (m.around) {
+            c.then = m.around[0];
+            c.since = d(at(m.around[1]));
+            c.orbit = await around(get, m.id, c.then, m.around[2] ? at(m.around[2]) : Date.now());
+          } else if (m.rest) {
+            c.then = m.rest[0];
+            c.since = d(at(m.rest[1]));
+          } else if (m.over) c.gone = true;
+          else if (m.free) c.free = true;
           else {
-            const last = rows.at(-1);
-            c.then = then || host(last);
-            if (!c.then && more.goal) {
+            const s = settle(all),
+              last = all.at(-1);
+            rows = s.rows;
+            c.then = m.then || s.then || host(last);
+            if (!c.then && m.goal) {
               const t = (last[0] + 10957.5) * DAY,
-                [, b] = await horizons(get, more.goal + ';', [[t - DAY, t, '1d']]);
-              if (Math.hypot(b[1] - last[1], b[2] - last[2], b[3] - last[3]) < 0.02) c.then = more.goal;
+                [, b] = await horizons(get, m.goal + ';', [[t - DAY, t, '1d']]);
+              if (Math.hypot(b[1] - last[1], b[2] - last[2], b[3] - last[3]) < 0.02) c.then = m.goal;
+            }
+            // a million km or two from the Earth it stays there, at the points where the pulls of Sun and Earth agree
+            if (Math.hypot(...earthAt(last[0]).map((x, i) => x - last[i + 1])) < 0.02) {
+              delete c.then;
+              c.with = 'earth';
             }
             if (!c.then) delete c.then;
           }
-          out.push(c);
+          return { p: pack(thin(rows, 2e-5)), ...c };
+        };
+      for (const m of MISSIONS) {
+        const { id, n, launch, who, note, also, steps, over } = m,
+          words = {
+            id,
+            n,
+            launch,
+            who,
+            note,
+            ...(also && { also }),
+            ...(m.old && { done: true }),
+            ...(steps && { steps }),
+            ...(over && { over: over[1], end: d(at(over[0])) }),
+          },
+          old = prev?.data?.find?.(x => x.id === id && x.p?.[0]?.length > 5),
+          kept =
+            old &&
+            Object.fromEntries(
+              ['p', 'by', 'then', 'since', 'orbit', 'gone', 'free', 'with'].flatMap(k => (k in old ? [[k, old[k]]] : [])),
+            );
+        // a finished mission does not move any more
+        if (m.old && kept) {
+          out.push({ ...words, ...kept });
+          continue;
+        }
+        try {
+          out.push({ ...words, ...(await path(m)) });
         } catch (e) {
           console.warn('   ', n, e.message);
-          const old = prev?.data?.find?.(x => x.id === id);
-          if (old && old.p[0]?.length > 5) {
-            out.push(old);
-            late.push(n);
-          }
+          if (kept) out.push({ ...words, ...kept });
+          late.push(n);
         }
         await sleep(400);
       }

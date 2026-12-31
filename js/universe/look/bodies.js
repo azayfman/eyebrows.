@@ -4,12 +4,11 @@ import * as E from '../../astro/ephem.js';
 const TREK = 'https://trek.nasa.gov/tiles/',
   GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/',
   /** Levels of a map on NASA's Trek servers. */
-  trek = (path, from, to, end = '.jpg', grey = false) =>
+  trek = (path, from, to, end = '.jpg') =>
     Array.from({ length: to - from + 1 }, (_, i) => ({
       url: (x, y) => `${TREK}${path}/1.0.0/default/default028mm/${from + i}/${y}/${x}${end}`,
       nx: 2 << (from + i),
       size: 256,
-      grey,
     })),
   /** The same from NASA's Earth service (GIBS), whose squares are 512 texels wide. */
   gibs = (path, from, to, end) =>
@@ -17,6 +16,18 @@ const TREK = 'https://trek.nasa.gov/tiles/',
       url: (x, y) => `${GIBS}${path}/${from + i}/${y}/${x}${end}`,
       nx: 10 * 2 ** (from + i - 3),
       size: 512,
+    })),
+  /**
+   * Photographs of Mars from NASA's Context Camera, pieced together at Caltech, from the address that NASA's own description of the map
+   * names. Its squares are 512 texels wide; they are cut in four (cut) to fit the windows of the other maps.
+   */
+  ctx = (from, to) =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({
+      url: (x, y) => `https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX/MapServer/tile/${from + i}/${y}/${x}`,
+      nx: 4 << (from + i),
+      size: 256,
+      cut: 2,
+      grey: true,
     })),
   tint = l => Object.assign(l, { tint: true });
 export const night = () => gibs('VIIRS_Black_Marble/default/2016-01-01/500m', 5, 7, '.png');
@@ -106,6 +117,33 @@ export function axesOf(id, d) {
   return axesFrom([ra, dec, w + (id === 'jupiter' ? redSpot(d) + 47.8 : LOOK[id]?.shift || 0)]);
 }
 
+/** Two directions square to a pole, the first where that plane crosses the equator of the sky, and the pole. */
+export function frameOf(z) {
+  const x = cross(E.toEcl([0, 0, 1]), z),
+    n = Math.hypot(...x);
+  for (let i = 0; i < 3; i++) x[i] /= n;
+  return [x, cross(z, x), z];
+}
+/** The years, as days since 2000, for which the orbits of the small moons are fitted to JPL Horizons: 2006 to 2047. */
+export const MOON_YEARS = [2250, 17450];
+/**
+ * Where a small moon is: gives a function of the day that returns km from its planet. row: a row of planets-moons.json, made by
+ * scripts/universe/planets.mjs: an ellipse that turns slowly and whose plane turns slowly, with a few slow swings back and forth.
+ */
+export function moonPath([, up, a, e, w, ma, inc, node, per, dw, dn, frame, epoch, , , ...swings]) {
+  const f = frame && frameOf(frame === 1 ? axesOf(up, 0)[2] : E.toEcl(E.dir(...frame)));
+  return d => {
+    const t = d - epoch;
+    let m = ma + (360 / per) * t;
+    for (let k = 0; k < swings.length; k += 3) {
+      const x = 2 * Math.PI * swings[k + 2] * t;
+      m += swings[k] * Math.sin(x) + swings[k + 1] * Math.cos(x);
+    }
+    const v = E.orbitAt(a, e, inc, node + dn * t, w + dw * t, m);
+    return f ? [0, 1, 2].map(i => f[0][i] * v[0] + f[1][i] * v[1] + f[2][i] * v[2]) : v;
+  };
+}
+
 const ROCK = { top: 8, rough: 0.055, pits: 1, share: 0.45, look: [1, 0.55] },
   ICE = { top: 6, rough: 0.05, pits: 0.7, share: 0.3, look: [0.9, 0.35] };
 /** a, c: half width at the equator and at the poles in km. See makeSurface for the rest. */
@@ -160,10 +198,7 @@ export const LOOK = {
     a: 3396.19,
     c: 3376.2,
     map: { name: 'mars', top: 8, colour: [168, 112, 76] },
-    tiles: [
-      ...trek('Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', 5, 7),
-      ...trek('Mars/EQ/CTX_beta01_uncontrolled_5m_Caltech', 8, 11, '.png', true),
-    ],
+    tiles: [...trek('Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', 5, 7), ...ctx(8, 11)],
     gain: [1.75, 1.65, 1.5],
     relief: { file: 'mars-h4.bin.gz', step: 4, most: 21, reach: 1 },
     made: { top: 5, rough: 0.06, pits: 0.6, share: 0.2, look: [1, 0.45] },

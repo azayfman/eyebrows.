@@ -49,6 +49,7 @@ const CALLED = {
   'raw.githubusercontent.com/PublicaMundi': 'PublicaMundi MappingAPI',
   'raw.githubusercontent.com/wri': 'World Resources Institute',
   'github.com/apace7': 'Local Volume Database',
+  'gisweb.charlottesville.org': 'Charlottesville Police Department',
 };
 const SHARED = /(^|\.)(amazonaws|digitaloceanspaces|arcgis|githubusercontent|github|cloudfront|carto|googleapis)\.(com|io|net)$/;
 /** example.com of www.example.com, example.gov.uk of www.example.gov.uk */

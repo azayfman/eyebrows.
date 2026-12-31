@@ -10,7 +10,7 @@ const all = fs
   .readdirSync(path.join(root, 'js'), { recursive: true })
   .map(f => 'js/' + f)
   .concat(fs.readdirSync(path.join(root, 'scripts'), { recursive: true }).map(f => 'scripts/' + f))
-  .filter(f => /\.m?js$/.test(f) && f !== 'scripts/missions.mjs');
+  .filter(f => /\.m?js$/.test(f));
 check('there is something to look at', all.length > 100, all.length);
 const found = all.flatMap(f =>
   fs

@@ -1,0 +1,171 @@
+// The stars of the universe tab: the files with the catalogues, and in a real browser that they can be found, chosen and flown to,
+// that the constellations stand where they belong, and that a cluster breaks up into stars.
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { fromRaDec } from '../js/universe/space.js';
+import { kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
+import { browser, checks, context, open, serve, together } from './lib.mjs';
+const { check, done } = checks('universe-stars');
+
+/* ---- the files ---- */
+const data = new URL('../data/universe/', import.meta.url),
+  read = f => (f.endsWith('.gz') ? gunzipSync(readFileSync(new URL(f, data))) : readFileSync(new URL(f, data))),
+  json = f => JSON.parse(read(f)),
+  index = json('core/stars-index.json'),
+  names = json('core/stars-names.json.gz'),
+  figures = json('core/stars-figures.json.gz'),
+  clusters = json('core/stars-clusters.json.gz'),
+  hipFile = read('core/stars-hip.bin.gz'),
+  N = hipFile.readUInt32LE(0),
+  // the bytes lie in planes: all first bytes of the numbers, then all second ones
+  num = (at, n, w, i, f) => {
+    const b = Buffer.alloc(w);
+    for (let k = 0; k < w; k++) b[k] = hipFile[at + k * n + i];
+    return f(b);
+  },
+  row = new Map();
+for (let i = 0, h = 0; i < N; i++) row.set((h += num(4 + N * 16, N, 2, i, b => b.readUInt16LE())), i);
+const where = h => [0, 1, 2].map(j => num(4, N * 3, 4, j * N + row.get(h), b => b.readFloatLE())),
+  angle = (a, b) =>
+    (Math.acos(Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0) / Math.hypot(...a) / Math.hypot(...b))) * 180) / Math.PI;
+
+check('over 110,000 stars that people know', N > 110000 && hipFile.length === 4 + N * 18, N);
+const sirius = where(32349);
+check('Sirius is 8.6 light years away', Math.abs(Math.hypot(...sirius) * 3.26156 - 8.6) < 0.05, sirius);
+check('Sirius stands in its place', angle(sirius, fromRaDec(101.287, -16.716)) < 0.01, sirius);
+check(
+  'no star without a number for its place',
+  [...row.keys()].every((h, i) => i % 97 || where(h).every(Number.isFinite)),
+);
+check('over 2 million stars in all', index.n > 2e6 && index.n === index.files.reduce((s, f) => s + f[1], 0), index.n);
+check(
+  'every file and every cube is there',
+  index.files.every((_, i) => ['stars', 'ids'].every(d => existsSync(new URL(`stars/${d}/${i}.bin.gz`, data)))) &&
+    index.cubes.reduce((s, c) => s + c[3], 0) === index.n,
+);
+check(
+  '88 constellations with lines and borders',
+  Object.values(figures).filter(c => c.lines.length && c.borders.length && c.text).length === 88,
+);
+check(
+  'their lines go from star to star',
+  Object.values(figures).every(c => c.lines.flat().every(h => row.has(h))),
+  Object.values(figures).flatMap(c => c.lines.flat().filter(h => !row.has(h))),
+);
+check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, c) => s + c.area, 0) - 41253) < 10);
+check('clusters old and young', clusters.old.length > 150 && clusters.young.length > 2000, [
+  clusters.old.length,
+  clusters.young.length,
+]);
+check('the names are plain text', names.names.length > 9000 && !JSON.stringify(names).includes('<'), names.names.length);
+{
+  const sun = [radius(4.83, 5772), power(4.83, 5772), mass(4.83, 5772)];
+  check(
+    'the rules give the Sun its own size, light and mass',
+    sun.every(v => Math.abs(v - 1) < 0.06),
+    sun,
+  );
+  const kinds = [kindOf(-5.5, 3600), kindOf(12, 25000), kindOf(15.5, 2990), kindOf(-0.3, 4286), kindOf(1.4, 9940)];
+  check(
+    'and tell the kinds apart',
+    ['super', 'white', 'dwarf', 'giant', 'dwarf'].every((k, i) => k === kinds[i] || (i === 4 && kinds[i] === 'hot')),
+    kinds,
+  );
+}
+
+/* ---- in the page ---- */
+const FEW =
+    readFileSync(new URL('../js/universe/layers.js', import.meta.url), 'utf8') +
+    `\nLAYERS.splice(0, 99, ...LAYERS.filter(([id]) => ['stars', 'constellations', 'clusters'].includes(id)));\n`,
+  site = await serve(p => (p === 'js/universe/layers.js' ? FEW : undefined)),
+  br = await browser({ maps: true });
+const uni = (p, code) =>
+  p.evaluate(
+    c => new (Object.getPrototypeOf(async () => {}).constructor)('U', c)(document.querySelector('canvas.space').universe),
+    code,
+  );
+
+const look = async () => {
+  const ctx = await context(br, { viewport: { width: 640, height: 480 } }),
+    { p, errs } = await open(ctx, site.base, '#/astro/universe'),
+    bad = [];
+  p.on('console', m => m.type() === 'error' && /THREE|shader|universe/i.test(m.text()) && bad.push(m.text().slice(0, 300)));
+  await p.waitForFunction(
+    () => ['stars', 'constellations', 'clusters'].every(l => document.querySelector('canvas.space')?.universe?.layers.has(l)),
+    null,
+    {
+      timeout: 30000,
+    },
+  );
+  await uni(p, `await U.ready; U.play(false);`);
+  const found = await uni(
+    p,
+    `const out = {}; for (const q of ['Proxima Centauri', 'Alpha Centauri A', 'Sirius', 'Betelgeuse', 'Vega', 'Polaris', 'UY Scuti', 'VY Canis Majoris',
+       'Eta Carinae', 'Barnard\\'s Star', 'HIP 27989', 'Pleiades', 'Omega Centauri', 'M13', 'Orion', 'Ursa Major']) {
+       const x = (await U.items.search(q, 3))[0]; out[q] = x ? [x.id, x.kind, x.name] : null; } return out;`,
+  );
+  const right = {
+    'Alpha Centauri A': 'star:71683',
+    Sirius: 'star:32349',
+    Betelgeuse: 'star:27989',
+    Vega: 'star:91262',
+    'HIP 27989': 'star:27989',
+    Orion: 'con:Ori',
+    M13: 'cluster:M13',
+  };
+  check('what people look for is found', Object.values(found).every(Boolean), found);
+  check(
+    'and is the right thing',
+    Object.entries(right).every(([q, id]) => found[q]?.[0] === id),
+    found,
+  );
+  const near = await uni(
+    p,
+    `U.jump('star:32349', { far: 6e6 }); for (let i = 0; i < 4; i++) U.draw();
+     const x = U.chosen, facts = await x.facts(U.days()); return { sun: U.sun.id, r: x.r / 695700, room: U.layers.get('stars').room()?.item?.id, facts, bodies: U.layers.get('stars').near.children.filter(c => c.visible).length };`,
+  );
+  check('at Sirius it is the sun of the place', near.sun === 'star:32349' && near.room === 'star:32349', near);
+  check('and has a body of the measured size', near.bodies > 0 && Math.abs(near.r - 1.71) < 0.02, near);
+  check(
+    'its facts say how far it is',
+    near.facts.some(f => /8\.6\d* light years/.test(f[1])),
+    near.facts,
+  );
+  const sky = await uni(
+    p,
+    `U.choose(null); U.cam.at = { a: U.anchor('sun'), p: [0, 1e10, 0] }; const s = U.items.find('star:27989'), v = U.rel(s.at(0)), n = Math.hypot(...v), dir = v.map(x => x / n);
+     U.cam.q.copy(U.facing(dir)); U.draw(); U.draw();
+     const L = U.layers.get('stars'), names = []; L.labels(U.f, (x, w) => names.push([x.name, w]));
+     return { pick: L.pick(dir, 0.01)?.item.id, sun: U.sun.id, names: names.sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]),
+       lights: Array.from(L.lights(3).mag), orion: U.layers.get('constellations').pick(dir, 0.02)?.item?.id ?? null, view: U.items.find('con:Ori').view };`,
+  );
+  check('pointing at Betelgeuse finds it', sky.pick === 'star:27989', sky);
+  check('the names of the bright stars come first', sky.names.includes('Sirius'), sky.names);
+  check('back home the Sun shines', sky.sun === 'sun', sky.sun);
+  // a ball of stars: at first a glow, then its stars
+  const ball = await uni(
+    p,
+    `U.jump('cluster:M13'); const s = () => [...U.layers.get('stars').field.sets].find(x => x.id === 'cluster:M13');
+     const end = Date.now() + 12000; while (Date.now() < end && !(s()?.dim > 0.5)) { U.draw(); await new Promise(r => setTimeout(r, 20)); }
+     const x = s(), one = x?.item(5); return { n: x?.n, dim: x?.dim, one: one && [one.name, one.kind, one.id === U.items.find(one.id)?.id], made: one?.made };`,
+  );
+  check('M13 breaks up into stars', ball.n > 2000 && ball.dim > 0.5, ball);
+  check(
+    'one of them can be chosen, and says that it is made up',
+    ball.one?.[1] === 'star' && ball.one[2] && /generated/.test(ball.made),
+    ball,
+  );
+  const far = await uni(
+    p,
+    `const C = U.layers.get('constellations'); U.jump('con:Ori'); const end = Date.now() + 6000, a = U.rel(U.anchor ? { a: U.anchor('sun'), p: [0, 0, 0] } : 0);
+     for (let i = 0; i < 30; i++) U.draw(); return { from: Math.hypot(...a), lines: C.mid.children[0].geometry.instanceCount };`,
+  );
+  check('a constellation is looked at from home', far.from < 3e13, far);
+  check('and its lines are drawn', far.lines > 20, far);
+  check('no errors', !errs.length && !bad.length, [...errs, ...bad]);
+  await ctx.close();
+};
+await together([look], e => check('a part broke off', false, String(e.stack || e).slice(0, 600)), 1);
+await br.close();
+site.close();
+done();

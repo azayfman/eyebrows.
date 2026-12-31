@@ -268,6 +268,7 @@ export function makeLabels(U, { blocks, calm }) {
     list.sort((a, b) => b[0] - a[0]);
     const taken = blocks(),
       shown = new Set();
+    if (compare && chosen?.mate) taken.push(chosen.mate);
     // from far away the chosen thing is lost in something much larger, like the Sun in the Milky Way. Then the larger one is named first
     const over =
       chosen && !chosen.away
@@ -556,6 +557,7 @@ export function makeLabels(U, { blocks, calm }) {
       room = side + Math.max(r, s.w / 2) < w - EDGE,
       x = room ? side : t.x;
     if (r > Math.min(w, ht)) return;
+    t.mate = room && [side - Math.max(r, s.w / 2), t.y - r - 28, side + Math.max(r, s.w / 2), t.y + r];
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
     circle(x, t.y, Math.max(1.2, r));

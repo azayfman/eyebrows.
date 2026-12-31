@@ -161,7 +161,11 @@ export default {
         also: h.also || [],
         kind: KINDS[h.sort][0],
         rank: h.rank,
-        r: h.r,
+        // what one sees is the shadow, 2.6 times as wide as the edge itself, or the bright gas around it;
+        // close by only the edge counts, so that one can fall in
+        get r() {
+          return h.r * (1 + (L ? 6 : 1.6) * soft(3, L ? 24 : 12, h.near ?? 1e9));
+        },
         view,
         colour: L ? '#ffc58a' : '#b9b3cc',
         parent: h.up?.id,
@@ -423,6 +427,7 @@ export default {
     function sleep(L) {
       near.remove(L.group);
       live.splice(live.indexOf(L), 1);
+      L.h.near = undefined;
       for (const x of [L.body, L.wide, L.beam, L.mate, L.flow, ...(L.lines || []), ...(L.stars?.values() || [])]) x?.dispose?.();
     }
 
@@ -534,6 +539,7 @@ export default {
           U.rel(pl, L.rel);
           const km = (L.km = length(L.rel)),
             chosen = U.chosen === h.item;
+          h.near = km / h.r;
           if (!fall && km < h.r * 1.018 && km > 0) {
             const up = new THREE.Vector3(0, 1, 0).applyQuaternion(U.cam.q).toArray();
             fall = { L, t0: f.now, out: L.rel.map(v => -v / km), q0: U.cam.q.clone(), up };
@@ -630,7 +636,9 @@ export default {
       },
       room: () => room,
       labels(f, put) {
-        for (const [h, w] of named) put(h.item, w, U.rel(h.item.at(f.d), tmp));
+        // beside a hole that fills much of the picture, names of others would lie on its disc
+        const by = live.find(L => L.km < L.h.r * 2500);
+        for (const [h, w] of named) if (!by || h === by.h || h.up === by.h) put(h.item, w, U.rel(h.item.at(f.d), tmp));
         for (const L of live)
           if (L.lines && L.km < KEEP * PC)
             for (const s of close) {

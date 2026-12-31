@@ -12,6 +12,7 @@
 // and the closest of them get a body (star.js). All three have the same brightness, so nobody sees the change.
 import { COMMON, LAMP, SPOT, heat } from '../glsl.js';
 import { PC, length } from '../space.js';
+import { VEIL, veilOf } from './cloud.js';
 import { RSUN, power } from './starkind.js';
 import { starBody } from './star.js';
 
@@ -43,7 +44,7 @@ function make(U) {
 
   /* ---- drawing ---- */
   const shader = exact => ({
-      vertexShader: `${COMMON}${LAMP}
+      vertexShader: `${COMMON}${LAMP}${VEIL}
         ${exact ? 'attribute vec3 k;' : 'attribute vec4 a;'}
         uniform vec3 uAt; uniform float uSize, uNear, uDim, uCut, uShift; uniform sampler2D uHeat; varying vec3 vC;
         void main(){
@@ -55,7 +56,8 @@ function make(U) {
           gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 1.; vC = vec3(0.);
           float d2 = dot(p, p); if (d2 < uNear * uNear) return;
           vec2 l = lamp(m + 1.0857362 * log(d2) - 5. + uShift); l.y *= steady(sqrt(d2)) * uDim * w; if (l.y <= 0.) return;
-          vC = texelFetch(uHeat, ivec2(int(t + .5), 0), 0).rgb * l.y; gl_PointSize = l.x; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+          vec4 at = projectionMatrix * viewMatrix * vec4(p, 1.); l.y *= veil(at, sqrt(d2)); // clouds of dust in front of it
+          vC = texelFetch(uHeat, ivec2(int(t + .5), 0), 0).rgb * l.y; gl_PointSize = l.x; gl_Position = at; }`,
       fragmentShader: `${SPOT} varying vec3 vC; void main(){ gl_FragColor = vec4(vC * spot(gl_PointCoord), 1.); }`,
     }),
     packed = shader(false),
@@ -67,12 +69,14 @@ function make(U) {
         ...code,
         uniforms: {
           ...U.u,
+          ...veilOf(U),
           uNear,
           uHeat,
           uAt: { value: new THREE.Vector3() },
           uSize: { value: 1 },
           uDim: { value: 1 },
           uCut: { value: 99 },
+          uShift: { value: 0 },
           ...own,
         },
         blending: THREE.AdditiveBlending,

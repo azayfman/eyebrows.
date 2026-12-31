@@ -1,5 +1,5 @@
 // What is known about the chosen thing: beside the picture on a computer, a sheet from below on a phone.
-import { btn, compact, copy, facts, h, link, set, spinner, tabs } from '../../core/dom.js';
+import { btn, copy, facts, h, link, set, spinner, tabs } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
 import * as O from '../../astro/objects.js';
 import { pictures, skyPicture } from '../../astro/pictures.js';
@@ -65,7 +65,7 @@ export function makeFacts(U, H) {
     foldB.setAttribute('aria-label', yes ? 'Show the facts' : 'Fold the facts');
     H.changed();
   }
-  fold(pref('universe.folded', !compact() && (innerWidth < 1150 || innerHeight < 720)));
+  fold(pref('universe.folded', innerWidth < 1150 || innerHeight < 720));
   const still = () => item === U.chosen && el.isConnected;
   function shut(back) {
     el.hidden = true;

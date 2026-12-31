@@ -19,6 +19,7 @@ Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/uni
 - Giants: the clouds are moved along the bands by two copies of the same story that fade into each other, so that it never ends and never tears.
 - Rings: brightness from the angle of the Sun and of the eye (single scattering), the shadow of the planet on them and theirs on the planet; ringlets and single pieces of ice close up are generated.
 - Eclipses: up to four bodies of the same family that stand between a body and the Sun.
+- A place on the ground that one has chosen while it lies in the night gets a soft light from the east (`nightLight`), or one would look at nothing. Clouds of the Earth thin out over a chosen place.
 - Orbits: planets as the ellipse that fits where they are now, moons by following their own path. Moon orbits show only near their planet.
 
 ## What is generated

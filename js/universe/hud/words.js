@@ -20,7 +20,7 @@ const ONE = {
   'sat-geo': 'Television or relay satellite',
   'sat-working': 'Satellite',
   'sat-debris': 'Piece of debris',
-  dwarf: 'Dwarf planet or candidate',
+  dwarf: 'Possible dwarf planet',
   centaur: 'Small world between the giant planets',
   tno: 'Small world beyond Neptune',
   interstellar: 'Visitor from another star',
@@ -34,7 +34,8 @@ const ONE = {
   part: 'Part of the Milky Way',
 };
 /** What a thing is, from its kind and the name of the list it stands in: "Planets" -> "Planet". */
-export const one = (many, kind) =>
+export const one = (many, kind, name) =>
+  (kind === 'dwarf' && /^(Ceres|Pluto|Haumea|Makemake|Eris)$/.test(name) && 'Dwarf planet') ||
   ONE[kind] ||
   String(many || '')
     .replace(/^(\w+) and .*$/, '$1')
@@ -58,17 +59,21 @@ export function fast(v) {
 /** Kilometres from a place to the surface of an item. */
 export function gap(from, item, d) {
   const pl = item.at(d);
-  return pl ? Math.max(0, length(between(from, pl)) - (solid(item) ? item.r : 0)) : null;
+  return pl ? Math.max(0, length(between(from, pl)) - skin(item)) : null;
 }
 /** Has a surface that hides what is behind it. The largest black hole is still smaller than the smallest nebula or cluster. */
 export const solid = item => item.r > 0 && item.r < 3e11 && item.kind !== 'constellation' && item.kind !== 'cluster';
+// the size of a black hole changes with the way to it: its bright gas from afar, its edge from close by
+const dark = item => /^(hole|quasar|merger)/.test(item.kind);
+/** How far from its middle a thing begins, for telling distances. */
+export const skin = item => (solid(item) && !dark(item) ? item.r : 0);
 
 /** Where one is, in a few words. near: { km, item }, the closest thing with a surface. */
 export function where(U, near, d) {
   const at = U.cam.at,
     sun = length(between(at, { a: SOL, p: [0, 0, 0] })),
     item = near?.item,
-    km = item && near.km;
+    km = item && (dark(item) ? gap(at, item, d) : near.km);
   // clouds, clusters and galaxies have no surface: one is in them or beside them. The one that has been chosen comes first
   for (const x of [U.target || U.chosen, item]) {
     if (!x || solid(x) || !(x.r > 1e10) || x.kind === 'constellation' || ['milkyway', 'cmb'].includes(x.id)) continue;
@@ -79,13 +84,12 @@ export function where(U, near, d) {
   }
   const came = U.target || U.chosen;
   if (came && solid(came) && came !== item) {
-    const pl = came.at(d),
-      to = pl ? length(U.rel(pl)) - came.r : Infinity;
-    if (to < U.viewing(came) * 3) return `${say(Math.max(0, to))} from ${the(came.name)}`;
+    const to = gap(at, came, d) ?? Infinity;
+    if (to < U.viewing(came) * 3) return `${say(to)} from ${the(came.name)}`;
   }
   if (item && (solid(item) || !item.r) && km < Math.max(item.r * 40, 2000)) {
     const n = the(item.name);
-    if (item.r > 0 && km < item.r * 0.7) return `${say(km)} above ${n}`;
+    if (item.r > 0 && km < item.r * 0.7 && !dark(item)) return `${say(km)} above ${n}`;
     return `${say(km)} from ${n}`;
   }
   // near enough to name it, though it is only a dot or small in the picture

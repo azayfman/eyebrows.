@@ -1,8 +1,9 @@
 // Downloads what the other galaxies scripts read: node scripts/universe/galaxies-fetch.mjs <download folder>
 // About 3 GB. One request at a time to each server; what is there already is kept, so that it can be run again after a break.
 import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
 const dl = process.argv[2];
 if (!dl) throw Error('Which folder?');
@@ -94,3 +95,23 @@ get(
   'cmb/smica.fits',
   'https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/component-maps/cmb/COM_CMB_IQU-smica-nosz_2048_R3.00_full.fits',
 );
+
+/* photographs of the famous discs, for galaxies-looks.py. Needs core/galaxies.json.gz ("galaxies.mjs <folder> named") */
+{
+  const here = f => new URL('../../data/universe/' + f, import.meta.url),
+    data = JSON.parse(gunzipSync(readFileSync(here('core/galaxies.json.gz')))),
+    F = Object.fromEntries(data.fields.map((f, i) => [f, i])),
+    list = [];
+  for (const [id, by] of Object.entries(JSON.parse(readFileSync(here('galaxies/look/index.json'))))) {
+    const g = data.list.find(r => r[F.id] === id),
+      wide = +((g[F.r] / 1000 / g[F.d]) * (180 / Math.PI) * 2.7).toFixed(4), // degrees
+      n = Math.min(1400, Math.ceil((wide * 3600) / 0.27)),
+      layer = by.startsWith('Sloan') ? 'sdss' : 'ls-dr10';
+    list.push([id, g[F.ra], g[F.dec], wide]);
+    get(
+      `img/${id}.${layer}.jpg`,
+      `https://www.legacysurvey.org/viewer/cutout.jpg?ra=${g[F.ra]}&dec=${g[F.dec]}&layer=${layer}&pixscale=${((wide * 3600) / n).toFixed(3)}&size=${n}`,
+    );
+  }
+  writeFileSync(join(dl, 'img-list.json'), JSON.stringify(list));
+}

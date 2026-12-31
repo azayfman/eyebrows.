@@ -3,7 +3,7 @@ import { MPC, SOL, fromRaDec, length, place, say } from '../space.js';
 import { travel } from './cosmos.js';
 
 const KIND = {
-  cluster: [
+  'galaxy-cluster': [
     'Cluster of galaxies',
     'A group of galaxies held together by its own gravity, with hot gas and dark matter between them.',
   ],
@@ -65,7 +65,7 @@ export async function marks(U, kinds, seen) {
               : []),
           ],
           made:
-            g.kind === 'cluster' || g.kind === 'field'
+            g.kind === 'galaxy-cluster' || g.kind === 'field'
               ? undefined
               : 'Where a wall or a void ends is a matter of taste, so its size is only rough.',
           links: [['NASA/IPAC database', `https://ned.ipac.caltech.edu/byname?objname=${encodeURIComponent(g.name)}`]],
@@ -109,7 +109,10 @@ export async function marks(U, kinds, seen) {
           a = (g.k / d) * (f.px / Math.min(f.w, f.h)); // half its width as a share of the picture
         if (d < g.k * 0.9 || a < 0.004) continue;
         const w =
-          g.rank - 34 * (1 - open) - 7 * Math.abs(Math.log2(a / 0.16)) * (a < 0.16 ? 1 : 1.6) + (g.kind === 'cluster' ? 0 : 6);
+          g.rank -
+          34 * (1 - open) -
+          7 * Math.abs(Math.log2(a / 0.16)) * (a < 0.16 ? 1 : 1.6) +
+          (g.kind === 'galaxy-cluster' ? 0 : 6);
         if (w > 12) got.push([w, g, rel[0] * MPC, rel[1] * MPC, rel[2] * MPC]);
       }
       got.sort((a, b) => b[0] - a[0]);

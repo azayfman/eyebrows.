@@ -1,7 +1,7 @@
 // The largest things there are, by hand: clusters, superclusters, voids, lenses, the most distant galaxies, and where telescopes looked longest.
 // [id, name, other names, kind, right ascension, declination, 'z' redshift or 'd' megaparsecs, radius in megaparsecs, rank, text, made]
 // Places: NED and SIMBAD, or the papers named in docs/universe/galaxies.md. The edges of walls and voids are a matter of taste; sizes are rough.
-const c = 'cluster',
+const c = 'galaxy-cluster',
   s = 'structure',
   v = 'void',
   l = 'lens',

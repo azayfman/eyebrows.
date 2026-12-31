@@ -48,10 +48,14 @@ class Piece {
 }
 
 const SIZE = Array.from({ length: 256 }, (_, i) => decode.size(i)),
+  NORTH = fromRaDec(0, 90, 1), // up in the pictures everybody knows
   PLACES = 6; // how many are drawn as whole galaxies at a time
 
-/** How much the eye sees of far galaxies: open is 0 inside a galaxy and 1 in the dark between them. For the cosmic web too. */
-export const gaze = { open: 0 };
+/**
+ * How much the eye sees of far galaxies: open is 0 inside a galaxy and 1 in the dark between them. apart: megaparsecs from the galaxy one is at,
+ * or in free flight a guess from how lonely it is here. For the cosmic web and the names too.
+ */
+export const gaze = { open: 0, apart: 1 };
 
 export default {
   id: 'galaxies',
@@ -70,7 +74,7 @@ export default {
       byId = new Map(data.list.map((g, i) => [g[F.id], i])),
       made = new Map();
     U.items.kind('galaxy', 'Galaxies', 40);
-    U.items.kind('cluster', 'Clusters of galaxies', 42);
+    U.items.kind('galaxy-cluster', 'Clusters of galaxies', 42);
     U.items.kind('lens', 'Lenses of gravity', 48);
     U.items.kind('early', 'The first galaxies', 50);
     U.items.kind('field', 'Deep looks', 52);
@@ -141,8 +145,13 @@ export default {
           get view() {
             return r * (U.w < U.h ? 4.6 : 2.7);
           },
-          from: z.map((v, k) => v * 0.8 + x[k] * 0.35),
-          up: z,
+          // the famous ones from where everybody knows them, the others from above
+          get from() {
+            return known.rank || close.photo(id) ? s.at.map(v => -v) : z.map((v, k) => v * 0.8 + x[k] * 0.35);
+          },
+          get up() {
+            return known.rank || close.photo(id) ? NORTH : z;
+          },
           text: known.text || `${TYPE(g[F.t])}${ly < 0.02 ? ' close to our own' : ''}.`,
           shape: s,
           facts: () => [
@@ -152,7 +161,12 @@ export default {
             ['Light', `${Math.round(10 ** (-0.4 * (g[F.mv] - 4.83)) / 1e6).toLocaleString('en-US')} million Suns`],
             ...(g[F.z] > 0.003 ? [['Redshift', String(g[F.z])]] : []),
           ],
-          made: 'Its place, size, tilt and colour are measured; the arms, clouds and single stars are generated to fit.',
+          get made() {
+            const p = close.photo(id);
+            return p
+              ? `Its arms come from a photograph (${p}, CC BY 4.0), turned so that one can look down on them; its depth and single stars are generated.`
+              : 'Its place, size, tilt and colour are measured; the arms, clouds and single stars are generated to fit.';
+          },
           links: [
             [
               'NASA/IPAC database',
@@ -402,8 +416,9 @@ export default {
       last = [1e9, 0, 0, 0],
       best = { km: 1e24, item: null },
       near = { d: 1e9, piece: null, i: 0 };
-    let groups = null;
-    marks(U, ['cluster', 'field'], () => open.value).then(
+    let groups = null,
+      when = 0;
+    marks(U, ['galaxy-cluster', 'field'], () => open.value * Math.min(1, Math.max(0, Math.log2(gaze.apart / 3)))).then(
       m => (groups = m),
       () => {},
     );
@@ -546,6 +561,13 @@ export default {
         seen.boxes = boxes;
         open.value += (to - open.value) * (Math.abs(to - open.value) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
         gaze.open = open.value;
+        // eased, by the clock: the web must not flicker when one flies past something
+        const it = U.chosen ? U.away(U.chosen.at()) / MPC : 1e9,
+          apart = Math.max(0.01, Math.min(it, 6 + 10 * (near.piece ? near.d : c))),
+          pace = Math.min(1, (f.now - when) / 900);
+        when = f.now;
+        gaze.apart *= (apart / gaze.apart) ** pace;
+        if (Math.abs(Math.log(apart / gaze.apart)) > 0.05) U.wake(200);
       },
       room: () => best,
       labels(f, add) {
@@ -560,7 +582,11 @@ export default {
               d = Math.hypot(dx, dy, dz),
               big = (decode.size(s.a[j * 4 + 2]) / 1000 / d) * f.px,
               g = data.list[i],
-              w = rank(g, g[F.id]) + 9 * Math.log2(Math.max(0.005, big / 6)) * (big > 6 ? 0.6 : 1);
+              w =
+                rank(g, g[F.id]) +
+                9 * Math.log2(Math.max(0.005, big / 6)) * (big > 6 ? 0.6 : 1) -
+                // at a galaxy only its neighbours have names
+                16 * Math.max(0, Math.log2(d / Math.max(1.2, 5 * gaze.apart)));
             if (w > 12) seen.push([w, i, dx, dy, dz]);
           }
         seen.sort((a, b) => b[0] - a[0]);

@@ -587,7 +587,7 @@ const jobs = [
       }),
       asked = [];
     const { ctx, p, errs } = await start('#/map/world', {
-      stored: { ...quiet, 'on.world': ['air', 'gone', 'fires', 'aurora', 'meteosat'], camera: { center: [10, 20], zoom: 2, pitch: 0, bearing: 0 } }, // prettier-ignore
+      stored: { ...quiet, 'on.world': ['air', 'gdelt', 'fires', 'aurora', 'meteosat'], camera: { center: [10, 20], zoom: 2, pitch: 0, bearing: 0 } }, // prettier-ignore
       answers: {
         ...answers,
         'sensor.community': () =>
@@ -614,15 +614,15 @@ const jobs = [
     );
     check(
       'a group of several kinds has a ring divided by share',
-      await until(p, () => S.data.gone?.n > 120 && S.map.getLayer('L-gone-ring-n') && S.map.listImages().some(x => /^ring\|#ffe066=\d+\|#8d99b3=\d+$/.test(x))), // prettier-ignore
+      await until(p, () => S.data.gdelt?.n > 120 && S.map.getLayer('L-gdelt-ring-n') && S.map.listImages().some(x => /^ring(\|#[0-9a-f]{6}=\d+){5}$/.test(x))), // prettier-ignore
       await p.evaluate(() => S.map.listImages()),
     );
     check(
       'and says what is in it',
       await p.evaluate(async () => {
         const { groupWords } = await import(new URL('js/map/draw.js', document.baseURI).href);
-        return groupWords('gone', S.data.gone, { point_count: 12, k0: 9, k1: 3 });
-      }) === '12 planned and removed: 9 planned or being built; 3 removed or switched off', // prettier-ignore
+        return groupWords('gdelt', S.data.gdelt, { point_count: 12, k0: 9, k1: 3 });
+      }) === '12 world events in the news: 9 protest; 3 possible arrest or seizure', // prettier-ignore
     );
     check(
       'fires are a warmth from far away, with dots for strong ones only',

@@ -601,10 +601,11 @@ function build() {
     if (s.far) return 'Move closer to load this.';
     return [
       s.stale && `Could not refresh (${s.stale})${s.since ? `, showing what came ${ago(s.since)}` : ''}`,
+      d?.aged && `Could not refresh, showing what came ${ago(d.aged)}`,
       l.note,
       d?.note !== l.note && d?.note,
       d?.asOf && `Data from ${dated(d.asOf)}`,
-      d?.mode === 'copy' && d.updated && `Copy from ${ago(d.updated)}`,
+      d?.mode === 'copy' && d.updated && !d.aged && `Copy from ${ago(d.updated)}`,
       d?.part,
       d?.left > 0 && `${num(d.left)} more ${d.leftWhy || 'without a position'}`,
       d?.cut && `Only the first ${num(d.n)} are shown, move closer for the rest`,

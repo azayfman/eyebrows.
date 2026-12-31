@@ -59,7 +59,7 @@ const HOURS = { fast: 1, daily: 24, weekly: 168, static: 720 }; // for copies ma
 const every = e => e?.every || HOURS[e?.group] || 24;
 const rhythm = n =>
   ({
-    1: 'Every hour',
+    1: 'Every hour at best',
     24: 'Every day',
     72: 'Every 3 days',
     168: 'Every week',
@@ -67,8 +67,11 @@ const rhythm = n =>
     2160: 'Every 3 months',
     8760: 'Every year',
   })[n] || (n % 24 ? `Every ${n} hours` : `Every ${n / 24} days`);
-// the hourly jobs often start an hour or two behind, so a few hours are normal
-const isLate = e => Date.now() - new Date(e.updated) > Math.max(9, 3 * every(e)) * 36e5;
+// GitHub starts many hourly jobs hours late or not at all. "Up to date" is said only of a copy that is as new as it should be;
+// one that is older says how old it is, and one that is late for three rounds, or half a day, has something wrong with it.
+const age = e => (Date.now() - new Date(e.updated)) / 36e5,
+  isLate = e => age(e) > Math.max(12, 3 * every(e)),
+  isOld = e => age(e) > 1.5 * every(e) + 0.5;
 
 const TABS = [
   ['over', 'Overview'],
@@ -767,7 +770,12 @@ export async function fusion() {
                   h('span', { class: 'tag warn' }, 'Partly old'),
                   h('div', { class: 'fine' }, 'Older copy used for: ' + x.late.join(', ') + '.'),
                 ]
-              : h('span', { class: 'tag good' }, 'Up to date');
+              : isOld(x)
+                ? [
+                    h('span', { class: 'tag' }, `${ago(x.updated).replace(/ ago$/, '')} old`),
+                    h('div', { class: 'fine' }, 'The next copy is due. GitHub often starts these jobs hours late.'),
+                  ]
+                : h('span', { class: 'tag good' }, 'Up to date');
       return [
         legend(),
         h('h3', 'Live sources used in this visit'),
@@ -794,7 +802,7 @@ export async function fusion() {
         h(
           'p',
           { class: 'note' },
-          'These sources do not allow direct use in a web page, or are too large. GitHub fetches them and stores a copy with the site.',
+          'These sources do not allow direct use in a web page, or are too large. GitHub fetches them and stores a copy with the site. It is asked to do so every hour for the quick ones, but starts only some of these jobs, so the age beside each copy is what counts.',
         ),
         m
           ? table(
@@ -811,7 +819,11 @@ export async function fusion() {
                   sort: x => +new Date(x[1].updated),
                 },
                 { t: 'Refreshed', f: x => rhythm(every(x[1])), sort: x => every(x[1]) },
-                { t: 'State', f: x => state(x[1]), sort: x => (!x[1].ok ? 0 : isLate(x[1]) ? 1 : x[1].late?.length ? 2 : 3) },
+                {
+                  t: 'State',
+                  f: x => state(x[1]),
+                  sort: x => (!x[1].ok ? 0 : isLate(x[1]) ? 1 : x[1].late?.length ? 2 : isOld(x[1]) ? 3 : 4),
+                },
               ],
               Object.entries(m)
                 .filter(x => x[1]?.source)

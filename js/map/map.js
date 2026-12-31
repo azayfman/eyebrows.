@@ -223,7 +223,7 @@ function build() {
     note(id, { [k]: n });
     return () => S.on.has(id) && S.state[id][k] === n;
   };
-  /** How long a layer may stand before it is loaded again. Copies change about once an hour, and checking for a newer one is cheap. */
+  /** How long a layer may stand before it is loaded again. Copies change once an hour at best, and checking for a newer one is cheap. */
   const age = id => {
     const { err } = S.state[id] || {};
     return err ? 12e4 : LAYERS[id].every || { copy: 6e5, live: 36e5 }[S.data[id]?.mode] || Infinity;

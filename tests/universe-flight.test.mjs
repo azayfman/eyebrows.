@@ -110,6 +110,8 @@ const keys = async () => {
   );
   check('flying at a planet ends above its ground', down.least > 0 && down.end < 12 && down.end > 0.5, down);
   check('it goes slower the closer the ground is', down.top > 1000 && down.rest < 1, down);
+  const told = await p.evaluate(() => document.querySelector('#toasts').innerText);
+  check('and one is told that this is the ground, once', told.split('This is the surface of the Earth').length === 2, told);
   // over the ground sideways, with the horizon in the picture
   const along = await uni(
     p,
@@ -165,10 +167,17 @@ const keys = async () => {
       '0 km/s|250 m/s|12 km/s|2,900 km/s|50% of the speed of light|the speed of light|3.2 million times the speed of light|200 quadrillion times the speed of light',
     words,
   );
+  const built = await uni(
+    p,
+    `U.jump('earth'); for (let i = 0; i < 24; i++) U.draw((T.now += 33)); await new Promise(r => setTimeout(r, 300)); const n = () => U.renderer.info.programs.length, before = n();
+     U.jump('sun', { far: 1e13, from: [1, 0, 0] }); key('KeyS', true); run(4); U.draw((T.now += 33)); key('KeyS', false); run(2); return { before, after: n(), kept: U.u.uWarp.value };`,
+  );
+  check('the first fast flight need not wait for shaders', built.before > 0 && built.after === built.before, built);
+  // The eye is asked to be used to the light first: on a slow machine the page may not have drawn a single real picture before.
   // one real picture with lines, one with dust, one at rest: the shaders work and there is something to see
   const pics = await uni(
     p,
-    `const light = () => { U.draw((T.now += 33)); const g = U.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, b = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) n += b[i + 2] > 40; return n / (w * h); };
+    `const light = () => { U.post.settle(); U.draw((T.now += 33)); const g = U.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, b = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) n += b[i + 2] > 40; return n / (w * h); };
      U.jump('sun', { far: 1e13, from: [1, 0, 0] }); run(0.2); const still = light(); key('KeyS', true); run(0.5); light(); run(3.5); const fast = light(); key('KeyS', false); return { still, fast, warp: U.u.uWarp.value };`,
   );
   check('at extreme speed the picture is full of lines', pics.fast > pics.still * 2 && pics.fast > 0.02 && pics.fast < 0.8, pics);

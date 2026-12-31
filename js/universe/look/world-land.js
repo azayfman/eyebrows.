@@ -184,7 +184,7 @@ Ground paint(vec4 H, vec3 p, float slope, float fine){
   float share = clamp((k - uHeat.w) / 1100., 0., 1.), molten = smoothstep(.0, .05, .35 + .15 * share - h + .012 * fine) * smoothstep(-200., 100., k - uHeat.w), // seas of lava in the low parts, wider under the star
      crack = H.z * smoothstep(uHeat.w - 1500., uHeat.w - 200., k + 500. * H.y);
   g.colour = mix(uC[0], uC[1], smoothstep(.3, .8, H.w + fine * .15)); g.colour = mix(g.colour, uC[2], smoothstep(.55, .75, h) * .5);
-  float hot = 1500. + 560. * share + 210. * flow + 120. * (H.w - .5), skin = smoothstep(.35, .7, H.w + .4 * flow) * (1. - .5 * share);
+  float hot = 1500. + 560. * share + 210. * flow + 240. * fine + 120. * (H.w - .5), skin = smoothstep(.35, .7, H.w + .4 * flow) * (1. - .5 * share);
   hot = mix(hot, hot - 520., skin); g.glow = (ember(hot) * molten + ember(1560. + 200. * share) * pow(crack, 1.5) * (1. - molten)) * uHeat.z; g.colour *= 1. - .8 * molten;
 #endif
   return g;
@@ -196,7 +196,7 @@ export const RING = /* glsl */ `
 uniform vec4 uRing;
 float ringAt(float r, float blur){
   float x = (r - uRing.x) / (uRing.y - uRing.x); if (x <= 0. || x >= 1.) return 0.; float s = uRing.w;
-  float a = .55 + .7 * gn(vec3(x * 4.3, s, 1.)) + .5 * gn(vec3(x * 13., s, 2.)) + .35 * smoothstep(.02, .005, blur) * gn(vec3(x * 47., s, 3.)) + .3 * smoothstep(.006, .001, blur) * gn(vec3(x * 170., s, 4.)) + .2 * smoothstep(.0015, .0003, blur) * gn(vec3(x * 700., s, 5.));
+  float a = .55 + 1.1 * gn(vec3(x * 4.3, s, 1.)) + .95 * gn(vec3(x * 13., s, 2.)) + .7 * smoothstep(.02, .005, blur) * gn(vec3(x * 47., s, 3.)) + .5 * smoothstep(.006, .001, blur) * gn(vec3(x * 170., s, 4.)) + .2 * smoothstep(.0015, .0003, blur) * gn(vec3(x * 700., s, 5.));
   float gap = smoothstep(.0, .022, abs(x - fract(s * 7.31) * .5 - .3)); // one clean gap, swept by a moon
   return clamp(a, .04, 1.) * mix(.06, 1., gap) * smoothstep(0., .06, x) * smoothstep(1., .965, x) * uRing.z;
 }

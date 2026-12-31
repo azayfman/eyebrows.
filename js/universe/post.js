@@ -158,7 +158,6 @@ export function makePost(U, type) {
     eyeAt = null, // the camera for the lights around
     pupils = [target(1, 1), target(1, 1)],
     fresh = true, // the eye takes the light of the next picture at once
-    then = 0,
     held = null,
     fade = null; // { from, ms } while an old picture goes over into the new one
   /** Draws the lights of a picture out into lines, away from the point one flies to. */
@@ -270,11 +269,28 @@ export function makePost(U, type) {
       fade = { from: performance.now(), ms };
       U.wake(ms + 200);
     },
+    /**
+     * Builds the shaders of extreme speed ahead, in the background where the browser can, or the first fast flight would stop for a
+     * moment just when it gets going.
+     */
+    warm() {
+      const r = U.renderer,
+        was = r.getRenderTarget(),
+        small = target(1, 1),
+        build = (what, from) => r.compileAsync?.(what, from)?.catch?.(() => {});
+      r.setRenderTarget(small); // for light, not for the screen: that makes another shader
+      for (const m of [dots, shrink, along, join]) {
+        tri.material = m;
+        build(scene, cam);
+      }
+      if (post.lights) build(post.lights, cam);
+      r.setRenderTarget(was);
+      small.dispose();
+    },
     /** main: the finished picture in light, not yet in screen colours. */
     show(main) {
       const now = performance.now(),
-        dt = Math.min(1, (now - then) / 1000);
-      then = now;
+        dt = U.f?.dt ?? 1; // the same clock as the flight
       const warp = U.u.uWarp.value;
       if (warp > 0.004) main = rush(main, warp);
       let from = main;

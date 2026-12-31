@@ -165,10 +165,10 @@ export function makeHud(U, { el, back } = {}) {
     const now = performance.now();
     if (!boxes || now - boxesAt > 900) {
       boxesAt = now;
-      const o = el.getBoundingClientRect(),
-        quiet = root.classList.contains('quiet');
+      const o = el.getBoundingClientRect();
+      // also while the frame is out of sight, or names would jump away each time the mouse moves
       boxes = [...root.querySelectorAll('.bar > *, .ug')]
-        .filter(x => x.offsetWidth && !(quiet && x.parentElement.classList.contains('bar')))
+        .filter(x => x.offsetWidth)
         .map(x => x.getBoundingClientRect())
         .map(r => [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top])
         .filter(b => b[2] > b[0]);
@@ -326,7 +326,9 @@ export function makeHud(U, { el, back } = {}) {
     rest();
     line.follow(f);
     facts.follow();
+    tours.follow();
   });
+  if (!pref('universe.steady', true)) U.fly.level?.(false);
   return {
     H,
     play(yes) {

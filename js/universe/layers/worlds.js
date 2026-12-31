@@ -424,7 +424,7 @@ export default {
         vertexShader: `#include <common>
           #include <logdepthbuf_pars_vertex>
           ${COMMON}${LAMP} attribute vec4 a; varying vec3 c;
-          void main(){ vec2 l = lamp(a.w); c = a.rgb * l.y; gl_PointSize = l.x; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); if (l.y <= 0.) gl_Position = vec4(2., 2., 2., 1.);
+          void main(){ vec2 l = lamp(a.w); l.y *= steady(length(position) / 3.0857e13); c = a.rgb * l.y; gl_PointSize = l.x; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); if (l.y <= 0.) gl_Position = vec4(2., 2., 2., 1.);
           #include <logdepthbuf_vertex>
           }`,
         fragmentShader: `#include <common>

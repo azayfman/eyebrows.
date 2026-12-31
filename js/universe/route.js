@@ -112,6 +112,8 @@ export function route({ d, start, end, mids = [], walls = [], a, b }) {
   return {
     T: clock.T,
     way,
+    a,
+    b,
     /** The place at t seconds, on day d. X: share of the way behind, Y: share ahead. */
     at(t, d) {
       const [X, Y] = clock.at(t),

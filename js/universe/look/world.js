@@ -95,7 +95,7 @@ function baking(U, material, size, type) {
 
 const VERTEX = /* glsl */ `#include <common>
   #include <logdepthbuf_pars_vertex>
-  uniform vec3 uUp, uE1, uE2, oUp, oE1, oE2; uniform float uAlt, uR, uSink; uniform samplerCube uMap;
+  uniform vec3 uUp, uE1, uE2, oUp, oE1, oE2; uniform float uAlt, uR, uSink, uPx; uniform samplerCube uMap;
   varying vec3 vN, vD;
   void main(){
     float far = position.x, D = 1. + uAlt, b = far * asin(1. / D), s = sin(b), t = asin(min(1., D * s)) - b;
@@ -104,8 +104,10 @@ const VERTEX = /* glsl */ `#include <common>
     float down = uAlt + 2. * h * h;
     // up close the ground has a real shape; it only ever goes down from the size that is measured
     if (uSink > 0.) down += uSink * (1. - clamp(textureLod(uMap, vN, 0.).x, 0., 1.)) * (1. - smoothstep(.7, .97, far));
-    vec3 v = -uUp * down + (uE1 * e.x + uE2 * e.y) * sin(t);
-    vD = -oUp * down + (oE1 * e.x + oE2 * e.y) * sin(t);
+    // the last ring stands out by not quite a pixel, or dark dots show between it and the air
+    float wide = sin(t); if (far > .999) { float out_ = .8 * sqrt(uAlt * (2. + uAlt)) / uPx; down -= out_; wide *= 1. + out_; }
+    vec3 v = -uUp * down + (uE1 * e.x + uE2 * e.y) * wide;
+    vD = -oUp * down + (oE1 * e.x + oE2 * e.y) * wide;
     gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * (v * uR), 1.);
     #include <logdepthbuf_vertex>
   }`;
@@ -146,18 +148,19 @@ const FRAGMENT = /* glsl */ `#include <common>
       vec3 g = (a * (ground(p + a * e).x - ground(p - a * e).x) + b * (ground(p + b * e).x - ground(p - b * e).x)) / (2. * e);
     #endif
     // finer than what was worked out before: layer after layer, as long as a pixel can show it
-    float f = uRes * .3, fine = 0., s = 1.;
+    float f = uRes * .3, fine = 0., s = 1.; vec3 g0 = g;
     for (int i = 0; i < 14; i++) {
       float w = smoothstep(.62, .22, f * foot); if (w <= 0.) break; w *= s;
       #ifdef GAS
         vec4 n = gnd(vec3(p.xy * f * .5, p.z * f * 1.4) + uS); fine += n.x * w; s *= .72;
       #else
-        vec4 n = gnd(p * f + uS); fine += n.x * w; H.x += n.x * w * uFine / f; g += n.yzw * w * uFine; s *= .9;
+        vec4 n = gnd(p * f + uS); if ((i & 1) == 1) n = n.x < 0. ? -n - vec4(.22, 0., 0., 0.) : n - vec4(.22, 0., 0., 0.); // every second layer has creases, as rock and dunes have
+        fine += n.x * w; H.x += n.x * w * uFine / f; g += n.yzw * w * uFine; s *= .9;
       #endif
       f *= 2.03;
     }
-    fine = clamp(fine * .8, -1., 1.); g -= p * dot(g, p);
-    float slope = length(g) * .12; Ground o = paint(H, p, slope, fine);
+    fine = clamp(fine * 1.1, -1., 1.); g0 += (g - g0) * .2; g -= p * dot(g, p);
+    float slope = length(g0 - p * dot(g0, p)) * .12; Ground o = paint(H, p, slope, fine);
     float smooth_ = 1. - o.wet * .96; vec3 n = normalize(p - g * uRelief * smooth_);
     float up = dot(p, sun), lit = max(dot(n, sun), 0.) * smoothstep(-.03, .08, up);
     #ifdef GAS
@@ -272,10 +275,11 @@ export function worldBody(U, o) {
       uSky: { value: null },
       uRes: { value: 64 },
       uRelief: { value: S.relief },
-      uFine: { value: 0.32 * (S.form[1] || 1) * S.detail },
+      uFine: { value: 2.2 * (S.form[1] || 1) * S.detail },
       uSink: { value: 0 },
       uAlt: { value: 1 },
       uR: { value: r },
+      uPx: U.u.uPx,
       uFlow: { value: 0 },
       uClouds: { value: 1 },
       uSkyHigh: { value: 0.0016 },

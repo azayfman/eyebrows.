@@ -740,7 +740,7 @@ export default {
             u.P.value.set(...P);
             u.Q.value.set(...Q);
             u.edge.value.set(s.zone[0] * AU, s.zone[1] * AU);
-            u.light.value = 0.022 * fade;
+            u.light.value = 0.015 * fade;
           }
         }
       },

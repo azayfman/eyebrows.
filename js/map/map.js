@@ -1114,9 +1114,9 @@ function build() {
       .sort((a, b) => flat(a) - flat(b))
       .filter(f => !seen.has(keyOf(f)) && seen.add(keyOf(f)));
   }
-  const keyOf = f => f.layer.source + (f.properties.i ?? f.properties.id ?? 'c' + f.properties.cluster_id);
+  const keyOf = f => f.layer.source.replace('~', '') + (f.properties.i ?? f.properties.id ?? 'c' + f.properties.cluster_id);
   const itemOf = f => {
-    const id = f.layer.source.slice(2),
+    const id = f.layer.source.slice(2).replace('~', ''), // the path of a storm belongs to the storm
       d = f.layer.source[0] === 'V' ? S.viewData[id] : S.data[id];
     return { id, d, i: d?.take ? d.take(f) : f.properties.i };
   };

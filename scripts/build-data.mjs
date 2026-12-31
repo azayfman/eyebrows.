@@ -862,6 +862,79 @@ export const jobs = {
       return good;
     },
   },
+  // Everything in orbit that is published, for the universe tab: working satellites, dead ones, spent rockets and pieces.
+  // One row each, so that 30,000 of them stay small. js/universe/small/satellites.js reads it.
+  orbiting: {
+    group: 'daily',
+    every: 12 * HOUR,
+    min: 8000,
+    keep: 0.6,
+    source: 'CelesTrak',
+    url: 'https://celestrak.org/',
+    async run({ prev, extra }) {
+      const from = q => `https://celestrak.org/NORAD/elements/gp.php?${q}&FORMAT=json`,
+        old = prev?.data?.rows || [],
+        out = new Map(),
+        late = [];
+      // the list of working ones first: what is only in the other lists does not work any more
+      for (const [name, url, live, spare] of [
+        [
+          'Working satellites',
+          from('GROUP=active'),
+          1,
+          'https://raw.githubusercontent.com/satvisorcom/satvisor-data/master/celestrak/json/active.json',
+        ],
+        ['Pieces', from('NAME=DEB'), 0],
+        ['Rockets', from('NAME=R/B'), 0],
+        ['Old Soviet and Russian satellites', from('NAME=COSMOS'), 0],
+      ]) {
+        const l = await get(url, { timeout: 120e3 })
+          .catch(e => (spare ? get(spare, { timeout: 120e3 }) : Promise.reject(e)))
+          .catch(e => {
+            console.warn('   orbiting', name, e.message);
+            late.push(name);
+            return null;
+          });
+        for (const o of l || []) {
+          if (out.has(o.NORAD_CAT_ID)) continue;
+          out.set(o.NORAD_CAT_ID, [
+            o.NORAD_CAT_ID,
+            o.OBJECT_NAME.trim(),
+            o.OBJECT_ID,
+            r(Date.parse(o.EPOCH + 'Z') / DAY - 10957.5, 6), // days since 2000-01-01 12:00
+            o.MEAN_MOTION,
+            r(o.ECCENTRICITY, 7),
+            o.INCLINATION,
+            o.RA_OF_ASC_NODE,
+            o.ARG_OF_PERICENTER,
+            o.MEAN_ANOMALY,
+            +(+o.BSTAR).toPrecision(4),
+            live,
+          ]);
+        }
+        await sleep(2000);
+      }
+      // a list that did not come is taken from the older copy
+      const now = Date.now() / DAY - 10957.5;
+      for (const q of old) if (late.length && !out.has(q[0]) && now - q[3] < 10) out.set(q[0], q);
+      const rows = [...out.values()].filter(q => now - q[3] < 20 && /^\d{4}-\d{3}/.test(q[2])),
+        // when and for whom each was launched: from the catalogue, or as it was last time
+        launches = { ...prev?.data?.launches },
+        cat = await get('https://celestrak.org/pub/satcat.csv', { as: 'text', timeout: 120e3 }).catch(e => {
+          console.warn('   orbiting satcat', e.message);
+          return '';
+        });
+      for (const x of csvObjects(cat)) if (x.LAUNCH_DATE) launches[x.OBJECT_ID.slice(0, 8)] = [x.LAUNCH_DATE, x.OWNER];
+      const used = new Set(rows.map(q => q[2].slice(0, 8)));
+      for (const k of Object.keys(launches)) if (!used.has(k)) delete launches[k];
+      if (late.length) extra.late = late;
+      extra.asOf = new Date((rows.map(q => q[3]).sort((a, b) => a - b)[rows.length >> 1] + 10957.5) * DAY)
+        .toISOString()
+        .slice(0, 10);
+      extra.note = 'Positions are worked out from the newest published orbits. They are good for about two weeks either way.';
+      return { rows, launches };
+    },
+  },
   volcanoes: {
     group: 'daily',
     every: 12 * HOUR,

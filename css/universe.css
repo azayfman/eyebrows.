@@ -790,6 +790,9 @@
     left: 14px;
     bottom: 128px;
   }
+  .uhud:has(> .uintro:not([hidden])) .ufacts {
+    display: none;
+  }
   .uhud:has(> .ug:not([hidden])) .ustick {
     bottom: 150px;
   }
@@ -859,5 +862,47 @@
   }
   .astro.whole .viewtabs {
     padding-block: 5px;
+  }
+  /* held sideways there is room beside the picture, not below it */
+  .stage .usheet,
+  .stage .usheet[data-at] {
+    inset: 58px 8px auto auto;
+    width: min(330px, 44%);
+    height: auto;
+    max-height: calc(100% - 64px);
+    border-radius: 18px !important;
+    border-bottom: 1px solid #b9a2e82e !important;
+    padding: 10px 0 0;
+  }
+  .stage .uleft.usheet {
+    inset: 58px auto auto 8px;
+  }
+  .stage .usheet .ugrip {
+    display: none;
+  }
+  .stage .ufacts.folded > .ubody {
+    display: none;
+  }
+  .stage .ufold {
+    display: inline-flex;
+  }
+  .stage .utour,
+  .stage .uintro {
+    left: 8px;
+    margin-left: 0;
+    bottom: 8px;
+    width: min(400px, 60%);
+    padding-block: 10px;
+  }
+  .stage .uintro {
+    max-height: calc(100% - 16px);
+  }
+  .utour .utext {
+    margin: 4px 0 8px;
+    min-height: 0;
+  }
+  .stage .ustick,
+  .stage .uhud:has(> .ug:not([hidden])) .ustick {
+    bottom: 74px;
   }
 }

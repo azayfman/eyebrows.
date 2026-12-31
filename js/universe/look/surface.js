@@ -177,9 +177,9 @@ void main(){
     vec3 H = normalize(uSun + V); float nh = max(dot(wn, H), 0.), ro = .024, dd = nh * nh * (ro - 1.) + 1., fr = .02 + .98 * pow(1. - max(dot(V, H), 0.), 5.);
     float glint = ro / (3.1416 * dd * dd) * fr / max(4. * max(cv, .08) * 1., .3); col += uLight * light * sea * day * min(glint * max(flat_, 0.), 3.) * .9;
     col += uLight * light * sea * sky * pow(1. - cv, 4.) * .25;
-    // cities at night
-    float dark = 1. - smoothstep(-.12, .03, flat_), city = dark > 0. ? max(BOTH(uCity0, uCity1, uCityMix).r - .055, 0.) : 0.;
-    col += (city * city * 3.2 + city * .22) * mix(vec3(1., .56, .24), vec3(1., .82, .58), smoothstep(.1, .8, city)) * dark * (1. - .75 * cloud) * .9;
+    // cities at night; the picture also shows bare ground and snow by moonlight, which are no lamps
+    float dark = 1. - smoothstep(-.12, .03, flat_), city = dark > 0. ? max(BOTH(uCity0, uCity1, uCityMix).r - mix(.15, .212, smoothstep(.7, .88, abs(n.z))), 0.) * 1.15 : 0.;
+    col += (city * city * 3.2 + city * .45) * mix(vec3(1., .56, .24), vec3(1., .82, .58), smoothstep(.1, .8, city)) * dark * (1. - .75 * cloud) * .9;
   #endif
   #ifdef AIR_STEPS
     float to = dot(pa, da), low = max(dot(pa, pa) - to * to, 0.), T = uAir.z * uAir.z - low, from = max(dot(ca, da), -sqrt(max(T, 0.)));

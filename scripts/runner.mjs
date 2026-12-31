@@ -26,13 +26,17 @@ export function tooFew(id, j, count, prev, now = Date.now()) {
 }
 
 /* ---------- when ---------- */
-/** m: what the manifest says about the job. A failing source is asked less and less often: after 1, 2, 4, 8 hours, then once a day. */
-export function isDue(j, m, now = Date.now()) {
+/**
+ * m: what the manifest says about the job. A failing source is asked less and less often: after 1, 2, 4, 8 hours, then once a day.
+ * from: the same about the job it is made from (`after`). Such a job is due when that one's file has changed, and not because of its age.
+ */
+export function isDue(j, m, now = Date.now(), from) {
   if (m?.ok === false && m.tried) {
     const pause = Math.min(HOUR * 2 ** ((m.fails || 1) - 1), DAY, Math.max(2 * HOUR, j.every / 2));
     if (now - Date.parse(m.tried) < pause * 0.75) return false;
   }
   if (!m?.updated || version(m) !== version(j)) return true;
+  if (j.after) return !!from?.updated && from.updated !== m.updated;
   // a little early, because scheduled runs do not start at exactly the same minute
   return now - Date.parse(m.updated) > j.every * (j.every <= HOUR ? 0.75 : 0.9);
 }
@@ -46,7 +50,7 @@ export function overdue(jobs, manifest, now = Date.now()) {
     if (!m) continue;
     if (m.ok === false && old(m.since))
       out.push({ id, source: j.source, since: m.since, error: m.error, copy: m.updated || null });
-    else if (m.updated && now - Date.parse(m.updated) > j.every + patience)
+    else if (!j.after && m.updated && now - Date.parse(m.updated) > j.every + patience)
       out.push({ id, source: j.source, since: m.updated, error: 'It has not been fetched since then.', copy: m.updated });
     for (const [name, t] of Object.entries(m.lateSince || {}))
       if (old(t)) out.push({ id, source: `${name} (${id})`, since: t, error: 'This part does not answer.', copy: t });
@@ -100,6 +104,7 @@ function entry(id, j, file, more) {
     url: j.url,
     group: j.group,
     every: Math.round(j.every / HOUR),
+    after: j.after,
     count: countOf(file.data),
     ok: true,
     asOf: file.asOf,
@@ -113,7 +118,7 @@ function entry(id, j, file, more) {
 /* ---------- running ---------- */
 /**
  * jobs: { id: { group, every, source, url, min, keep, v, limit, after, missing(out), run({ prev, extra, out }) } }
- * `after` names a job whose file this one is made from; `missing` says that something besides the JSON file is not there.
+ * `after` names a job whose file this one is made from: it gets that file's date, for it is no newer; `missing` says that something besides the JSON file is not there.
  * opts: out (data folder), only (names), group, fresh (names, or ['all'], to fetch even if not due), limit (ms for everything together)
  */
 export async function runJobs(jobs, { out, only = [], group, fresh = [], limit = Infinity }) {
@@ -126,7 +131,7 @@ export async function runJobs(jobs, { out, only = [], group, fresh = [], limit =
     if (only.length ? !only.includes(id) : group && j.group !== group) continue;
     if (due.includes(j.after)) continue; // comes by itself after the job it is made from
     const wanted = only.length || fresh.includes('all') || fresh.includes(id);
-    if (wanted || isDue(j, manifest[id]) || (await j.missing?.(out))) due.push(id);
+    if (wanted || isDue(j, manifest[id], Date.now(), manifest[j.after]) || (await j.missing?.(out))) due.push(id);
   }
   // the quick hourly ones first, the slowest last, so that running out of time costs the least
   const rank = id => (jobs[id].limit || JOB_LIMIT) + (jobs[id].group === 'fast' ? 0 : 1);
@@ -162,7 +167,8 @@ export async function runJobs(jobs, { out, only = [], group, fresh = [], limit =
         running.run({ signal }, () => j.run({ prev: same, extra, out })).then(ok, no);
       });
       tooFew(id, j, countOf(data), prev);
-      const copy = { updated: new Date().toISOString(), source: j.source, url: j.url, v: j.v, ...extra, data },
+      const { updated, asOf } = (j.after && manifest[j.after]) || {},
+        copy = { updated: updated || new Date().toISOString(), source: j.source, url: j.url, v: j.v, asOf, ...extra, data },
         body = JSON.stringify(copy);
       await writeFile(path.join(out, id + '.json'), body);
       await save(id, () => entry(id, j, copy, { bytes: Buffer.byteLength(body), v: j.v }));
@@ -241,16 +247,11 @@ export function summary(jobs, manifest, results, now = Date.now()) {
   ].join('\n');
 }
 /** The text of the issue that is opened when something has been wrong for long. Empty when nothing is. Holds dates, not ages, so it only changes when something changes. */
-export function alarmText(late, lastCommit, now = Date.now()) {
+export function alarmText(late) {
   const l = late.map(x => {
     const made = x.copy && x.copy !== x.since ? ` The site shows the copy of ${x.copy.slice(0, 10)}.` : '';
     return `- **${cell(x.source)}**, since ${x.since.slice(0, 10)}. ${cell(x.error).replace(/[^.!?]$/, '$&.')}${made}`;
   });
-  const idle = lastCommit ? now - Date.parse(lastCommit) : 0;
-  if (idle > 50 * DAY)
-    l.push(
-      `- **The hourly refresh stops on ${new Date(Date.parse(lastCommit) + 60 * DAY).toISOString().slice(0, 10)}.** GitHub switches scheduled runs off after 60 days without a commit. To keep it going, commit anything to \`main\`, or press "Enable workflow" in the Actions tab once it has stopped.`,
-    );
   if (!l.length) return '';
   return [
     'The site is still published, but these parts have not been refreshed for a long time:',
@@ -262,7 +263,7 @@ export function alarmText(late, lastCommit, now = Date.now()) {
 }
 /** Hands the results to GitHub Actions: the run page, warnings, and values for later steps. Does nothing elsewhere. */
 export async function tellActions(jobs, manifest, results, env = process.env) {
-  const alarm = alarmText(overdue(jobs, manifest), env.LAST_COMMIT);
+  const alarm = alarmText(overdue(jobs, manifest));
   if (env.GITHUB_ACTIONS)
     for (const x of results)
       if (!x.ok) console.log(`::warning title=${x.id}::${cell(x.error)}. The older copy stays on the site.`);

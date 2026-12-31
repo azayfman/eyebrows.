@@ -7,6 +7,7 @@ import { browser, checks, context, open, root, serve, together } from './lib.mjs
 import { middle, packMesh, readObj, reduce } from '../scripts/universe/shapes.mjs';
 import { GM, encode, decode, kepler, unpack } from '../js/universe/small/rockdata.js';
 import * as E from '../js/astro/ephem.js';
+import { perihelion, visit } from '../js/universe/layers/comets.js';
 const { check, done } = checks('universe-small');
 
 const file = f => zlib.gunzipSync(fs.readFileSync(path.join(root, 'data/universe', f))),
@@ -35,6 +36,34 @@ const file = f => zlib.gunzipSync(fs.readFileSync(path.join(root, 'data/universe
     comets.rows.length,
   );
   check('Halley comes back in 2061', new Date(E.time(halley[7])).getUTCFullYear() === 2061, halley);
+
+  // Every visit to the Sun has its own numbers. Places from JPL Horizons, AU from the Sun, on days that people go back to:
+  // Rosetta reaches 67P, Philae lands, 67P closest to the Sun, Giotto at Halley, Halley in 1910, and the visits of other craft
+  const born = E.days(Date.parse(comets.made));
+  for (const [id, day, ...p] of [
+    ['67P', '2014-08-06', 1.23594, -3.36029, -0.38312],
+    ['67P', '2014-11-12', 1.61923, -2.49435, -0.35093],
+    ['67P', '2015-08-13', 0.56885, 1.10498, 0.03355],
+    ['1P', '1986-03-14', -0.52942, -0.7303, -0.02417],
+    ['1P', '1910-05-20', -0.46438, -0.72678, -0.0055],
+    ['2P', '2017-03-10', -0.3163, 0.11287, -0.00708],
+    ['9P', '2005-07-04', -0.5898, -1.38591, 0.00973],
+    ['19P', '2001-09-22', 0.35937, 1.31251, -0.01025],
+    ['81P', '2004-01-02', -1.15042, -1.45209, 0.1044],
+    ['103P', '2010-11-04', 0.70198, 0.79702, -0.03967],
+    ['17P', '2007-10-24', 1.41056, 1.81991, 0.79528],
+  ]) {
+    const d = E.days(Date.parse(day)),
+      row = comets.rows.find(r => r[0].startsWith(id + '/')),
+      way = visit(row, comets.visits[id], d, born),
+      off = dist(E.coast(perihelion(way).s, d - way[7]), p) * E.AU;
+    check(`${id} is in the right place on ${day}`, off < 1e5, Math.round(off));
+  }
+  check(
+    'a comet without old numbers keeps its own',
+    visit(halley, undefined, 0) === halley &&
+      visit(halley, comets.visits['1P'], halley[7] - 9, born)[7] === comets.visits['1P'].at(-1)[5],
+  );
 
   // a ball with bumps loses most of its triangles and keeps its size
   const v = [],
@@ -70,8 +99,10 @@ const LAYERS = `export const LAYERS = [
 const site = await serve(u => (u === 'js/universe/layers.js' ? LAYERS : undefined)),
   br = await browser({ maps: true });
 
+// The orbits of satellites are good for some weeks only, and those in the repository grow old: the page starts on the day they are of
+const orbits = JSON.parse(fs.readFileSync(path.join(root, 'data/orbiting.json')));
 const look = async () => {
-  const ctx = await context(br, { viewport: { width: 480, height: 360 } });
+  const ctx = await context(br, { viewport: { width: 480, height: 360 }, clock: orbits.updated });
   await ctx.addInitScript(() => {
     localStorage.setItem('hb.universe.level', '"low"');
     localStorage.setItem('hb.universe.met', 'true');

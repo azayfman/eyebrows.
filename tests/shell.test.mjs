@@ -1,5 +1,5 @@
 // The frame around every screen: menu, addresses, settings, keys, focus, printing.
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, chromium } from './lib.mjs';
 const { check, done } = checks('shell'),
   { base, close } = await serve(),
   br = await browser({ maps: true });
@@ -85,6 +85,75 @@ await Promise.all([
     );
     await c.close();
   })(),
+  /* a screen returns as far down as it was left; Back closes a window first; the last screen comes back */
+  ...[null, phone].map(async size => {
+    const c = await context(br, size || {}),
+      { p, errs } = await open(c, base, '#/investigate/tools'),
+      on = size ? 'phone' : 'computer',
+      go = async (name, sel) => {
+        await p.click(`.nav.areas a:text-is("${name}")`);
+        await p.waitForSelector(sel, { timeout: 20000 });
+      },
+      top = () =>
+        p.evaluate(() =>
+          Math.max(...[...document.querySelectorAll('#view, #view *')].map(e => (e.clientHeight > 100 ? e.scrollTop : 0))),
+        );
+    await p.waitForSelector('#view .panel li, #view .panel a[target]', { timeout: 20000 });
+    await p.evaluate(() => {
+      for (const e of document.querySelectorAll('#view *'))
+        if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 300) e.scrollTop = 250;
+    });
+    check(`${on}: the list of tools can be scrolled`, (await top()) === 250, await top());
+    await go('Fusion Center', '.work.fus .panel');
+    await go('Investigate', '.caseid');
+    await p.waitForTimeout(300);
+    check(`${on}: a screen returns as far down as it was left`, (await top()) === 250, await top());
+    await p.click('.tabs button:text-is("Corporate intel")');
+    await p.waitForSelector('[role=tab][aria-selected=true]:text-is("Corporate intel")');
+    await p.waitForTimeout(500);
+    await p.click('.tabs button:text-is("Tools")');
+    await p.waitForTimeout(500);
+    check(`${on}: so does a tab of Investigate`, (await top()) === 250, await top());
+    await go('Fusion Center', '.work.fus .panel');
+    await p.click('#view .tabs button:text-is("Sources")');
+    await p.waitForSelector('text=Copies made on a schedule');
+    check(`${on}: the address holds the tab of the Fusion Center`, p.url().endsWith('#/fusion/src'), p.url());
+    await p.click('#top button:has-text("Settings")');
+    await p.waitForSelector('dialog[open]');
+    await p.goBack();
+    await p.waitForSelector('dialog', { state: 'detached', timeout: 5000 }).catch(() => {});
+    await p.waitForTimeout(500);
+    const now = await p.evaluate(() => [document.querySelectorAll('dialog').length, location.hash, document.title]);
+    check(
+      `${on}: Back closes an open window${chromium ? ' and leaves the screen alone' : ''}`,
+      now[0] === 0 && (!chromium || now[1] === '#/fusion/src') && now[1].startsWith('#/fusion') === now[2].startsWith('Fusion'),
+      now,
+    );
+    if (now[1] !== '#/fusion/src') await p.evaluate(() => (location.hash = '#/fusion/src'));
+    await p.goBack();
+    await p.waitForTimeout(400);
+    check(`${on}: the next Back goes back`, !p.url().endsWith('#/fusion/src'), p.url());
+    await p.evaluate(() => (location.hash = '#/fusion/src'));
+    await p.waitForTimeout(400);
+    const q = await c.newPage();
+    await q.goto(base);
+    await q.waitForSelector('text=Copies made on a schedule', { timeout: 20000 }).catch(() => {});
+    check(`${on}: without an address it opens where one was last`, q.url().endsWith('#/fusion/src'), q.url());
+    // a screen that never came up is not opened again by itself, nor is one from long ago
+    for (const change of ['tried = true', 'at -= 9e7']) {
+      await q.goto('about:blank');
+      await p.evaluate(x => {
+        const l = JSON.parse(localStorage['hb.last']);
+        x === 'tried = true' ? (l.tried = true) : (l.at -= 9e7);
+        localStorage['hb.last'] = JSON.stringify(l);
+      }, change);
+      await q.goto(base);
+      await q.waitForFunction(() => window.highbrowStarted, null, { timeout: 20000 });
+      check(`${on}: ${change}: it opens on the map`, (await q.title()) === 'World · Highbrow', await q.title());
+    }
+    check(`${on}: moving about without errors`, !errs.length, errs.join(' | '));
+    await c.close();
+  }),
   /* suggestions while typing send nothing out */
   (async () => {
     const asked = [],
@@ -114,7 +183,21 @@ await Promise.all([
   })(),
   /* settings and keys */
   (async () => {
-    const c = await context(br),
+    const models = [],
+      c = await context(br, {
+        answers: {
+          'api.anthropic.com/v1/models': (u, q) => {
+            models.push(u);
+            return JSON.stringify(q.headers()).includes('sk-ant-test-1')
+              ? { id: 'made-up', type: 'model' }
+              : {
+                  status: 401,
+                  contentType: 'application/json',
+                  body: '{"type":"error","error":{"type":"authentication_error","message":"no"}}',
+                };
+          },
+        },
+      }),
       { p, errs } = await open(c, base, '#/fusion');
     await p.waitForSelector('#view .panel');
     const settings = () => p.click('#top button:text-is("Settings")'),
@@ -122,7 +205,33 @@ await Promise.all([
       get = k => p.evaluate(async k => (await import('./js/core/store.js')).secret.get(k), k),
       key = p.locator('dialog input[type=password]').first();
     await settings();
-    await key.fill('sk-test-1');
+    await key.fill('hello this is not a key');
+    await p.click('dialog button:text-is("Save")');
+    check(
+      'nonsense is not taken for a Claude key',
+      !(await get('claude')) && (await p.locator('dialog').isVisible()) && (await p.innerText('#toasts')).includes('sk-ant-'),
+      await p.innerText('#toasts'),
+    );
+    const test = async () => {
+      await p.click('dialog button:text-is("Test the key") >> nth=0');
+      await p.waitForFunction(() =>
+        /works|not accept|not a Claude|reached/.test(
+          document.querySelector('dialog').innerText.match(/Test the key([^]*?)Relay/)[1],
+        ),
+      );
+      return p.evaluate(() =>
+        document
+          .querySelector('dialog')
+          .innerText.match(/Test the key([^]*?)Relay/)[1]
+          .trim(),
+      );
+    };
+    check('the test says so too, without asking anybody', /not a Claude key/.test(await test()) && !models.length);
+    await key.fill('sk-ant-wrong');
+    check('a key that is refused is told', /did not accept/.test(await test()), await test());
+    await key.fill('sk-ant-test-1');
+    check('a key that works is told', /The key works/.test(await test()), await test());
+    check('and nothing was stored by that', !(await get('claude')));
     await p.fill('dialog input[inputmode=url]', 'http://no.example');
     await p.click('dialog button:text-is("Save")');
     check('a wrong relay address stores nothing', !(await get('claude')) && (await p.locator('dialog').isVisible()));
@@ -130,16 +239,16 @@ await Promise.all([
     await p.click('dialog button:text-is("Save")');
     check(
       'a key can be used, and is not kept unless asked',
-      (await get('claude')) === 'sk-test-1' && !(await stored()).includes('sk-test-1'),
+      (await get('claude')) === 'sk-ant-test-1' && !(await stored()).includes('sk-ant-test-1'),
     );
     await settings();
-    await p.selectOption('dialog select', 'pass');
+    await p.selectOption('dialog select[aria-label^=Where]', 'pass');
     await p.fill('dialog input[autocomplete=new-password]', 'correct horse');
     await p.click('dialog button:text-is("Save")');
     await p.waitForSelector('dialog', { state: 'detached' });
     check(
       'a locked key is not readable in storage',
-      (await stored()).includes('hb.vault') && !(await stored()).includes('sk-test-1'),
+      (await stored()).includes('hb.vault') && !(await stored()).includes('sk-ant-test-1'),
     );
     await p.evaluate(() => sessionStorage.clear());
     await p.reload();
@@ -174,9 +283,9 @@ await Promise.all([
     await p.waitForSelector('#toasts :text("does not fit")');
     await p.fill('dialog input[autocomplete=current-password]', 'correct horse');
     await p.click('dialog button:text-is("Unlock")');
-    await p.waitForFunction(() => document.querySelector('dialog input[type=password]')?.value === 'sk-test-1');
-    check('the passphrase unlocks it, and Settings opens again with it', (await get('claude')) === 'sk-test-1');
-    await p.selectOption('dialog select', 'open');
+    await p.waitForFunction(() => document.querySelector('dialog input[type=password]')?.value === 'sk-ant-test-1');
+    check('the passphrase unlocks it, and Settings opens again with it', (await get('claude')) === 'sk-ant-test-1');
+    await p.selectOption('dialog select[aria-label^=Where]', 'open');
     check('keeping keys without a lock comes with a warning', (await p.innerText('dialog')).includes('could read keys'));
     await p.click('dialog button:text-is("Remove all keys")');
     check('all keys can be removed', !(await get('claude')) && !/vault|key\./.test(await stored()), await stored());
@@ -186,7 +295,7 @@ await Promise.all([
         throw new DOMException('no', 'QuotaExceededError');
       };
     });
-    await key.fill('sk-test-2');
+    await key.fill('sk-ant-test-2');
     await p.click('dialog button:text-is("Save")');
     check(
       'a refused save is not called saved',

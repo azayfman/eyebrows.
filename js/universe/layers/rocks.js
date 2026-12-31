@@ -9,7 +9,7 @@ import { AU, C, PC, SOL, length, place, say } from '../space.js';
 import { rockBody } from '../look/rock.js';
 import { thread } from '../look/thread.js';
 import { CLASSES, GM, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
-import { NOTABLE } from '../small/notable.js';
+import { NOTABLE, lucy } from '../small/notable.js';
 import { alone, dots, lamp, openness, sunlit } from '../small/dots.js';
 
 const NEAR = 160, // how many around the camera are followed one by one
@@ -194,6 +194,8 @@ export default {
       }
       return null;
     };
+    const rankOf = (f, i) =>
+      NOTABLE[f.code[i]]?.[0] || Math.round(Math.max(1, (f === files[0] && names[i] ? 24 : 14) - 1.3 * Math.max(0, f.H[i] - 5)));
     function item(f, i) {
       const code = f.code[i];
       if (items.has(code)) return items.get(code);
@@ -215,7 +217,7 @@ export default {
         name: name || (code < 2 ** 31 ? `Asteroid ${num(code)}` : plain),
         also: [...(name || code < 2 ** 31 ? [`${plain}${name ? ' ' + name : ''}`] : []), ...(special?.[3] || [])],
         kind: KIND[cls] || 'asteroid',
-        rank: special?.[0] || Math.round(Math.max(1, (name ? 24 : 14) - 1.3 * Math.max(0, f.H[i] - 5))),
+        rank: rankOf(f, i),
         r: km / 2,
         view: km * (/eros|itokawa|donald/.test(form) ? 3 : 2.2), // the long ones need more room
         file: f,
@@ -321,7 +323,9 @@ export default {
       U.items.kind(id, name, order);
     const kindOf = (f, i) => KIND[CLASSES[f.sort[i] & 15]] || 'asteroid',
       kinds = {},
-      folded = names.map(fold),
+      f0 = files[0],
+      called = names.map((_, i) => i).filter(i => names[i] && i < f0.n),
+      unnamed = Object.keys(NOTABLE).filter(c => !names[f0.code.indexOf(+c)]),
       sorted = new Map();
     const count = f => {
       for (let i = 0; i < f.n; i++) {
@@ -348,26 +352,23 @@ export default {
           at = c && seek(c);
         return at ? item(...at) : null;
       },
-      search(q, n) {
-        const out = [],
-          c = encode(q.replace(/^\(|\)$/g, '').replace(/^asteroid\s+/, '')),
+      named: {
+        n: called.length,
+        of: j => [names[called[j]], `${f0.code[called[j]]} ${names[called[j]]}`, ...(NOTABLE[f0.code[called[j]]]?.[3] || [])],
+        rank: j => rankOf(f0, called[j]),
+        item: j => item(f0, called[j]),
+      },
+      search(q) {
+        const c = encode(q.replace(/^\(|\)$/g, '').replace(/^asteroid\s+/, '')),
           at = c && seek(c),
-          words = q.replace(/^\d+\s+/, '').split(/\s+/),
-          soft = [];
-        if (at) out.push(item(...at));
-        if (q.length > 1)
-          for (let i = 0; i < folded.length && out.length < 4 * n; i++) {
-            const t = folded[i];
-            if (t.startsWith(words[0]) && words.every(w => t.includes(w))) out.push(item(files[0], i));
-            else if (soft.length < n && words.every(w => t.includes(w))) soft.push(i);
-          }
-        for (const c of Object.keys(NOTABLE))
-          if (NOTABLE[c][3]?.some(t => words.every(w => fold(t).includes(w)))) {
+          out = at ? [item(...at)] : [];
+        // well known ones without a name, or in one of the later files
+        for (const c of unnamed)
+          if (NOTABLE[c][3]?.some(t => fold(t).includes(q))) {
             const s = seek(+c);
             if (s) out.push(item(...s));
           }
-        for (const i of soft) if (out.length < 4 * n) out.push(item(files[0], i));
-        return out.sort((a, b) => b.rank - a.rank).slice(0, n);
+        return out;
       },
       list(kind, from, n) {
         if (!sorted.has(kind)) {
@@ -441,7 +442,8 @@ export default {
         1,
         'trojans-ahead',
         'Trojans ahead of Jupiter',
-        'A cloud of dark asteroids that runs 60 degrees ahead of Jupiter on the same orbit. The pull of Jupiter and of the Sun keeps them there. Lucy will visit five of them from 2027.',
+        'A cloud of dark asteroids that runs 60 degrees ahead of Jupiter on the same orbit. The pull of Jupiter and of the Sun keeps them there. ' +
+          lucy('2028-11-11', 'fly past several of them, the first in August 2027 and the last', 'November 2028'),
       ),
       trojans(
         -1,

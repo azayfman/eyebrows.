@@ -8,14 +8,33 @@ export const DEM = {
   attribution: '<a href="https://mapterhorn.com/attribution">Elevation: Mapterhorn</a>',
 };
 // Two servers with the same pictures. Browsers fetch only six at a time from each, so two are twice as fast.
-const PHOTO = 'arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+// blankTile=false: where there is no photo from this close, the answer is "not found" and not a grey square that says so.
+const PHOTO = 'arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false',
+  EVERYWHERE = 13; // down to this step there is a photo of the whole world, from there on only of some places
 export const SATELLITE = {
   type: 'raster',
-  tiles: ['https://server.' + PHOTO, 'https://services.' + PHOTO],
+  tiles: ['photo://server.' + PHOTO, 'photo://services.' + PHOTO], // fetched by photo() below
   tileSize: 256,
   maxzoom: 19,
   attribution: 'Imagery: Esri, Maxar, Earthstar Geographics',
 };
+/** The real address of a photo. */
+export const photoAt = url => url.replace('photo:', 'https:');
+/**
+ * Fetches a photo for the map library. A page may not read the server's "not found", it looks like a lost connection. The library
+ * has to know, because only then it takes the last real photo from further away and enlarges it.
+ */
+export async function photo({ url }, stop) {
+  const none = status => Object.assign(new Error('There is no photo of this spot from this close.'), { status });
+  let r;
+  try {
+    r = await fetch(photoAt(url), { headers: { accept: 'image/webp,*/*' }, signal: stop.signal });
+  } catch (e) {
+    throw e.name === 'AbortError' || +/tile\/(\d+)/.exec(url)[1] <= EVERYWHERE ? e : none(404);
+  }
+  if (!r.ok) throw none(r.status);
+  return { data: await r.arrayBuffer(), cacheControl: r.headers.get('cache-control'), expires: r.headers.get('expires') };
+}
 const NAME = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']];
 const color = c => ['to-color', c];
 const TALL = ['coalesce', ['get', 'render_height'], 6];

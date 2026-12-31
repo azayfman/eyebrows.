@@ -14,7 +14,6 @@ const ALLOW = {
   'api.adsb.lol':
     /^\/v2\/(mil|ladd|pia|hex\/[0-9a-f~,]+|callsign\/\w+|reg\/[\w-]+|type\/\w+|(lat\/-?[\d.]+\/lon\/-?[\d.]+\/dist\/\d+)|point\/-?[\d.]+\/-?[\d.]+\/\d+)$/i,
   'api.gdeltproject.org': /^\/api\/v2\/(doc|geo)\/(doc|geo)$/,
-  'crt.sh': /^\/$/,
 };
 const MAX = 8e6; // bytes
 const PER_MINUTE = 60; // requests from one visitor
@@ -118,7 +117,7 @@ export default {
         redirect: 'manual',
         headers: { 'User-Agent': 'public-data-relay/1.0', Accept: 'application/json' },
         cf: { cacheTtlByStatus: { '200-299': 15, '300-599': 0 }, cacheEverything: true },
-        signal: AbortSignal.timeout(45000), // crt.sh often needs more than half a minute
+        signal: AbortSignal.timeout(45000),
       });
       if (r.status >= 300 && r.status < 400) return no(502, 'the source has moved.');
       if (+r.headers.get('Content-Length') > MAX) return no(502, 'the answer is too large to pass on.');

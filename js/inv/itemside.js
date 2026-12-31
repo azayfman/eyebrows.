@@ -1,4 +1,5 @@
 import { h, set, panel, btn, facts, link, ago, when, copy, modal, plural, toast } from '../core/dom.js';
+import { geoLink } from '../core/coords.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, outs } from './lookups.js';
@@ -478,6 +479,16 @@ export function itemSide(V, act) {
         n.url && link('Open source page', n.url),
         n.kind === 'url' && web(n.label) && n.label !== n.url && link('Open page', n.label),
         n.lat != null && btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' }),
+        n.lat != null &&
+          h(
+            'a',
+            {
+              class: 'btn sm',
+              href: geoLink({ lat: n.lat, lon: n.lon, name: n.label }),
+              title: 'Satellite pictures, Sun and shadow, and what is near it',
+            },
+            'Open in Geoint',
+          ),
       ),
       E.length > 0 && [
         h('h3', plural(E.length, 'link')),

@@ -90,6 +90,7 @@ const run = (id, kind, label, answers = {}, more = {}, how = {}) => {
     );
   },
   labels = r => r.items.map(i => i.label).join(' | '),
+  daysAgo = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10),
   bad = { status: 503, body: 'no' };
 
 /* ---- nobody waits long for one source ---- */
@@ -210,6 +211,67 @@ r = await run('gleif', 'org', 'Zeta Parent', {
 });
 check('a parent company that could not be asked for is told', r.failed?.length === 1 && !r.note.includes('not reported'), r);
 
+const lei = (id, name, o = {}) => ({
+    id,
+    attributes: {
+      entity: {
+        legalName: { name, language: o.lang || 'en' },
+        otherNames: o.en ? [{ name: o.en, language: 'en' }] : [],
+        status: 'ACTIVE',
+        headquartersAddress: { city: 'Rome', country: o.land || 'IT' },
+      },
+    },
+  }),
+  alone = { 'direct-parent': { status: 404, body: '{}' }, 'ultimate-parent': { status: 404, body: '{}' }, 'direct-children': { data: [] } }, // prettier-ignore
+  /** The register finds names that hold every word of the question. */
+  register = l => ({
+    ...alone,
+    'lei-records?': url => {
+      const w = new URL(url).searchParams
+        .get('filter[entity.names]')
+        .toLowerCase()
+        .split(/[\s.]+/);
+      return { data: l.filter(x => w.every(y => JSON.stringify(x.attributes.entity).toLowerCase().includes(y))) };
+    },
+  });
+r = await run('gleif', 'org', 'Zeta AG', register([lei('Z1', 'Zeta Aktiengesellschaft', { lang: 'de', land: 'DE' }), lei('Z2', 'Zeta Energy AG')])); // prettier-ignore
+check('a legal form written out in the register is the same form', r.facts?.LEI === 'Z1' && r.items[0].label === 'Rome, DE', r);
+r = await run('gleif', 'org', 'Zeta Motor', register([lei('J1', 'ゼータ株式会社', { lang: 'ja', en: 'Zeta Motor Corporation' }), lei('J2', 'Zeta Motor Credit Corp')])); // prettier-ignore
+check('a name in another script is found by the English one beside it', r.facts?.LEI === 'J1' && r.facts['Name in English'] === 'Zeta Motor Corporation', r); // prettier-ignore
+r = await run('gleif', 'org', 'Theta', {
+  ...register([
+    lei('A1'.padEnd(18, '0') + '11', 'Theta', { land: 'ZA' }),
+    lei('A2'.padEnd(18, '0') + '22', 'Theta Oy', { land: 'FI' }),
+  ]),
+  wbsearchentities: { search: [{ id: 'Q9', match: { text: 'Theta' } }] },
+  wbgetentities: {
+    entities: {
+      Q9: {
+        id: 'Q9',
+        labels: { en: { value: 'Theta' } },
+        claims: {
+          P571: [{ rank: 'normal', mainsnak: { datavalue: { value: { time: '+1900-01-01T00:00:00Z', precision: 9 } } } }],
+          P1278: [{ rank: 'normal', mainsnak: { datavalue: { value: 'A2'.padEnd(18, '0') + '22' } } }],
+        },
+      },
+    },
+  },
+});
+check(
+  'of several with one name, the number at Wikidata decides',
+  /^A2/.test(r.facts?.LEI) && /Wikidata has for Theta/.test(r.note),
+  r,
+);
+r = await run('gleif', 'org', 'Iota', {
+  ...register([lei('A1', 'Iota'), lei('A2', 'Iota Oy')]),
+  wbsearchentities: { search: [] },
+});
+check(
+  'without that number both are offered',
+  labels(r) === 'Iota (Rome, IT) | Iota Oy (Rome, IT)' && /2 legal entities/.test(r.note),
+  r,
+);
+
 /* ---- not asked at all ---- */
 r = await run('ipwho', 'ip', 'not an ip', {});
 check('a wrong address is refused before asking', /Nothing was asked/.test(r.note) && !asked.length && r.skipped, r);
@@ -325,9 +387,22 @@ check(
   'what a source is for is told, and numbered names stand for each other',
   r.items[0].about.For === 'programs, pictures' &&
     /^3 more/.test(r.items[4].about.Also) &&
-    r.facts['Outside services it may use'] === '9',
+    r.facts['Outside services it may use'] === 'Any site; 9 are named',
   r.items,
 );
+check('a list that also allows any site says so', /also allows any site at all/.test(r.note) && !/anything/.test(r.note), r.note);
+for (const [i, rule] of ["default-src 'self' https:", "default-src 'self'; script-src *", 'img-src http://*:* wss:'].entries()) {
+  r = await run('permits', 'domain', `open${i}.org`, report(rule));
+  check(
+    'a list that allows every site is not reported as naming none',
+    /allows any site/.test(r.note) && !/names no other/.test(r.note) && /^Any site/.test(r.facts['Outside services it may use']),
+    [rule, r],
+  );
+}
+r = await run('permits', 'domain', 'closed.org', report("default-src 'self' data:"));
+check('a list with only the site itself names no other', /names no other site/.test(r.note), r);
+r = await run('permits', 'domain', 'framed.org', report("frame-ancestors 'self'"));
+check('rules about something else are no list of sources', /publishes no list/.test(r.note), r);
 r = await run('permits', 'domain', 'second-site.org', report('', 'https://other.example.com/'));
 check(
   'a site without such a list says so, and where its address leads is told',
@@ -369,10 +444,28 @@ r = await run('certs', 'domain', 'www.brand2.example', {
 check('certificates hang on the registered name', labels(r) === 'mail.brand2.example' && !r.items[0].on, r);
 r = await run('certs', 'domain', 'shop.brand3.example', { certspotter: [{ id: 1, dns_names: ['mail.brand3.example'] }] });
 check('certificates of the parent are not subdomains of the child', r.items[0]?.on?.label === 'brand3.example', r);
-r = await run('rdap', 'domain', 'someone.github.io', { 'rdap.org/domain/github.io': { events: [] } });
+const paper = (name_value, not_before, not_after) => ({ name_value, not_before, not_after });
+r = await run('certhistory', 'domain', 'brand4.org', {
+  'crt.sh/?output=json&q=%25.brand4.org': [
+    paper('*.brand4.org\nold.brand4.org\nwww.brand4.org', '2014-02-01T00:00:00', '2015-02-01T00:00:00'),
+    paper('old.brand4.org\nshop.brand4.org\nsomebody@brand4.org', '2016-02-01T00:00:00', '2017-02-01T00:00:00'),
+    paper('shop.brand4.org\nnot-brand4.org', daysAgo(20) + 'T00:00:00', daysAgo(-60) + 'T00:00:00'),
+  ],
+});
+check(
+  'old certificates are read straight from crt.sh: every name once, with its years',
+  r.items.map(i => `${i.rel} ${i.label}`).join(' | ') === 'has subdomain shop.brand4.org | had subdomain old.brand4.org' &&
+    r.items[1].about.Certificates === '1 Feb 2014 to 1 Feb 2017' &&
+    r.facts['Oldest certificate'] === '1 Feb 2014' &&
+    /1 of the names have no valid/.test(r.note),
+  r,
+);
+r = await run('certhistory', 'domain', 'brand5.org', {});
+check('crt.sh refusing is told as what it mostly is', /too busy at the moment/.test(r.error), r);
+r = await run('rdap', 'domain', 'someone.netlify.app', { 'rdap.org/domain/netlify.app': { events: [] } });
 check(
   'without the list of registries the question goes to rdap.org',
-  asked.at(-1) === 'https://rdap.org/domain/github.io',
+  asked.at(-1) === 'https://rdap.org/domain/netlify.app',
   asked,
 );
 check('a site on shared hosting does not get the host’s owner', !r.items.length && /lends out names/.test(r.note), r);
@@ -548,6 +641,72 @@ check(
 );
 r = await run('vin', 'vehicle', 'ZZZCM82633A004353', { decodevinvalues: { Results: [{ Make: '' }] } });
 check('a number the register does not know', /does not know/.test(r.note) && !r.items.length, r);
+/* European numbers, as vPIC answered on 31 December 2026: often without a make, or with nothing at all. The makers' codes are those
+   of the lists that go with ISO 3780. */
+r = await run('vin', 'vehicle', 'WDB1240231B123456', {
+  decodevinvalues: {
+    Results: [
+      {
+        Make: '',
+        Manufacturer: 'MERCEDES-BENZ CARS',
+        ModelYear: '2001',
+        PlantCity: 'SINDELFINDGEN',
+        PlantCountry: 'GERMANY',
+        VehicleType: 'PASSENGER CAR',
+        ErrorCode: '1',
+      },
+    ],
+  },
+});
+check(
+  'a European number: maker, factory and country although the register names no make',
+  r.facts.Vehicle === 'Mercedes-Benz' &&
+    r.facts['First three characters'] === 'WDB: Mercedes-Benz, Germany' &&
+    r.facts['Type of vehicle'] === 'Passenger Car' &&
+    r.facts['Built in'] === 'Sindelfingen, Germany' &&
+    /^2001\. .*need not/.test(r.facts['Year by the American code']) &&
+    /normal for vehicles made for Europe/.test(r.facts['Check character']) &&
+    r.items[0].label === 'Mercedes-Benz Cars',
+  r,
+);
+r = await run('vin', 'vehicle', 'WVWZZZ1JZXW000001', {
+  decodevinvalues: {
+    Results: [{ Make: 'VOLKSWAGEN', Manufacturer: 'VOLKSWAGEN AG', ModelYear: '1999', PlantCity: 'WOLFSBURG' }],
+  },
+});
+check(
+  'a number with ZZZ has no check character',
+  /^None\./.test(r.facts['Check character']) && r.facts.Vehicle === 'Volkswagen',
+  r,
+);
+for (const [vin, maker, land] of [
+  ['VF1LM1B0H36666155', 'Renault', 'France'],
+  ['TMBJJ7NE8L0000001', 'Škoda', 'Czechia'],
+  ['VSSZZZ5FZER000001', 'SEAT or Cupra', 'Spain'],
+  ['XTA210990Y2766389', 'Lada', 'Russia'],
+  ['YV1LW5502T2000001', 'Volvo', 'Sweden'],
+  ['SALLAAAG6BA000001', 'Land Rover', 'United Kingdom'],
+  ['LSVAA49J132000001', 'SAIC Volkswagen', 'China'],
+  ['ZFA22300005556777', 'Fiat', 'Italy'],
+]) {
+  r = await run('vin', 'vehicle', vin, { decodevinvalues: { Results: [{ Make: '', ErrorCode: '7' }] } });
+  check(
+    `${vin.slice(0, 3)} is read without the register`,
+    r.facts['First three characters'] === `${vin.slice(0, 3)}: ${maker}, ${land}` &&
+      r.items.length === 1 &&
+      r.items[0].label === maker &&
+      /does not know/.test(r.note),
+    r,
+  );
+}
+r = await run('vin', 'vehicle', 'TMBJJ7NE8L0000002', { decodevinvalues: bad });
+check(
+  'and also when the register is silent, which is said',
+  r.facts.Vehicle === 'Škoda' && r.failed?.length === 1 && !/does not know/.test(r.note),
+  r,
+);
+r = await run('vin', 'vehicle', 'LSVAA49J132000002', { decodevinvalues: { Results: [{ Make: '' }] } });
+check('Chinese numbers have a check character too', /typing mistake/.test(r.facts['Check character']), r);
 
 /* who else is on the server */
 const text = body => ({ status: 200, contentType: 'text/plain', body });
@@ -568,7 +727,24 @@ r = await run('neighbours', 'ip', '203.0.113.10', {
 });
 check(
   'a crowd at one address is counted, not added',
-  !r.items.length && r.facts['Sites on this server'] === 'at least 60' && /shared host/.test(r.note),
+  !r.items.length &&
+    r.facts['Sites on this server'] === 'at least 60' &&
+    /shared host[\s\S]*That is why none of the 60 are added/.test(r.note),
+  r,
+);
+r = await run('neighbours', 'domain', 'wide.org', {
+  'dns.google': { Status: 0, Answer: [{ type: 1, data: '203.0.113.13' }] },
+  'reverseiplookup/': text(
+    [...Array.from({ length: 45 }, (_, i) => `l${i}.wide.org`), ...Array.from({ length: 9 }, (_, i) => `few${i}.org`)].join('\n'),
+  ),
+});
+check(
+  'many names of few sites: the sites are shown, and that there may be more is said',
+  r.items.length === 10 &&
+    r.items[1].c === 2 &&
+    r.facts['Other sites on its server'] === 'at least 9' &&
+    /only a part of the 54 or more names/.test(r.note) &&
+    !/None are added|none of/.test(r.note),
   r,
 );
 r = await run('neighbours', 'ip', '203.0.113.11', {
@@ -587,7 +763,17 @@ const iana = {
 r = await run('rdap', 'domain', 'shop.thing.example', { ...iana, 'rdap.reg.org/v1/domain/thing.example': { events: [] } }); // prettier-ignore
 check('the registry of the ending is asked, over a secure connection', asked.at(-1) === 'https://rdap.reg.org/v1/domain/thing.example' && !r.error, [asked, r]); // prettier-ignore
 r = await run('rdap', 'domain', 'thing.nowhere', iana);
-check('an ending without a registry is told at once', /No public record for thing\.nowhere/.test(r.note) && asked.length <= 1, [asked, r]); // prettier-ignore
+check('an ending without a registry is told at once', /register of \.nowhere does not answer web pages/.test(r.note) && /iana\.org\/domains\/root\/db\/nowhere/.test(r.facts['Look it up by hand']) && asked.length <= 1, [asked, r]); // prettier-ignore
+r = await run('rdap', 'domain', 'shop.thing.io', { ...iana, 'identitydigital.services/rdap/domain/thing.io': { events: [{ eventAction: 'registration', eventDate: '2013-03-08T00:00:00Z' }] } }); // prettier-ignore
+check('an ending that IANA lacks, with a registry that is known all the same', r.facts.Registered === '8 Mar 2013', [asked, r]);
+r = await run('rdap', 'domain', 'thing.ch', { ...iana, 'rdap.nic.ch': { status: 404, body: '{}' } });
+check('a registry without a record says that nobody has the name', /nobody seems to have registered/.test(r.note), r);
+r = await run('rdap', 'domain', 'thing.de', iana);
+check(
+  'the registry’s own page for people is linked',
+  /webwhois\.denic\.de.*query=thing\.de/.test(r.facts['Look it up by hand']),
+  r,
+);
 await run('iprdap', 'ip', '203.0.113.7', { ...iana, 'reg.org/': { startAddress: 'a', endAddress: 'b' } });
 check('the smallest block that holds an address decides', asked.at(-1) === 'https://near.reg.org/ip/203.0.113.7', asked);
 await run('iprdap', 'ip', '2001:db8:5::1', { ...iana, 'reg.org/': { startAddress: 'a', endAddress: 'b' } });
@@ -615,6 +801,55 @@ check(
 );
 r = await run('asn', 'asn', 'AS64496', { stat: { data: { holder: null, announced: false, prefixes: [], neighbours: [] } } });
 check('a network number without owner makes no empty item', !r.error && !r.items.length && /No holder/.test(r.note), r);
+
+r = await run('asn', 'asn', 'AS64497', {
+  'as-overview': { data: { holder: 'TEST - Test Net', announced: true } },
+  'announced-prefixes': { data: { prefixes: [1, 2] } },
+  'asn-neighbours': {
+    data: {
+      neighbour_counts: { unique: 9, uncertain: 4 },
+      neighbours: [
+        { asn: 3, type: 'uncertain', power: 99 },
+        { asn: 1, type: 'left', power: 5 },
+        { asn: 2, type: 'right', power: 50 },
+        { asn: 4, type: 'left', power: 7 },
+      ],
+    },
+  },
+  'as-names': { data: { names: { 4: 'FOUR Four Networks', 2: 'TWO Two Ltd' } } },
+});
+check(
+  'neighbours of a network have names, and nobody is called a supplier',
+  labels(r) === 'Test Net | AS4 | AS1 | AS2' &&
+    r.items[1].facts.Name === 'FOUR Four Networks' &&
+    r.items[1].rel === 'probably reached through' &&
+    r.items[3].rel === 'probably leads to' &&
+    r.items.slice(1).every(i => i.c === 2) &&
+    /may only exchange traffic/.test(r.note),
+  r,
+);
+
+/* fingerprints of files */
+const EICAR = '44d88612fea8a8f36de82e1278abb02f',
+  registry = data => ({
+    'dns.google': url => (url.includes('hash.cymru.com') ? { Status: 0, Answer: [{ type: 16, data }] } : null),
+  });
+r = await run('scanned', 'hash', EICAR.toUpperCase(), registry('1798659860 97'));
+check(
+  'a file known as harmful is told, and when it was last seen',
+  /^Yes, by 97%/.test(r.facts['Known as harmful']) &&
+    r.facts['Last looked at'] === '30 Dec 2026' &&
+    asked[0].includes(EICAR + '.hash'),
+  [r, asked],
+);
+r = await run('scanned', 'hash', 'ab'.repeat(32), registry('1798659860 3'));
+check('SHA-256 is asked in two halves', asked[0]?.includes(`${'ab'.repeat(16)}.${'ab'.repeat(16)}.hash`) && /false alarm/.test(r.note), [r, asked]); // prettier-ignore
+r = await run('scanned', 'hash', 'cd'.repeat(16), { 'dns.google': { Status: 3 } });
+check('one that is not known is not called safe', /does not mean it is safe/.test(r.note) && !r.error, r);
+r = await run('scanned', 'hash', 'd41d8cd98f00b204e9800998ecf8427e', {});
+check('the empty file is known without asking', r.facts['What it is'] === 'An empty file' && !asked.length, r);
+r = await run('scanned', 'hash', 'ef'.repeat(16), { 'dns.google': { Status: 2 } });
+check('no answer is not "not known"', !!r.error, r);
 
 /* ---- the right company and the right person ---- */
 const claim = (id, q, rank = 'normal') => ({ rank, mainsnak: { datavalue: { value: { id } } }, qualifiers: q }),
@@ -713,11 +948,11 @@ r = await run(
       name: 'Whatever Inc',
       filings: {
         recent: {
-          form: ['10-K', '4'],
-          filingDate: ['2026-02-03', '2026-12-01'],
-          accessionNumber: ['0-1', '0-2'],
-          primaryDocument: ['a.htm', 'b.xml'],
-          primaryDocDescription: ['', ''],
+          form: ['10-K', '4', '4', '3/A'],
+          filingDate: ['2026-02-03', daysAgo(30), daysAgo(500), daysAgo(3)],
+          accessionNumber: ['0-1', '0-2', '0-3', '0-4'],
+          primaryDocument: ['a.htm', 'b.xml', 'c.xml', 'd.xml'],
+          primaryDocDescription: ['', '', '', ''],
         },
       },
     },
@@ -725,30 +960,15 @@ r = await run(
   { facts: { 'SEC number': '320193' } },
 );
 check('a filing carries the company’s name', labels(r) === 'Whatever Inc: 10-K filed 3 Feb 2026', r);
-r = await run(
-  'insiders',
-  'org',
-  'Whatever Inc',
-  {
-    'data.sec.gov': {
-      name: 'Whatever Inc',
-      filings: {
-        recent: {
-          form: ['10-K', '4'],
-          filingDate: ['2026-02-03', '2026-12-01'],
-          accessionNumber: ['0-1', '0-2'],
-          primaryDocument: ['a.htm', 'b.xml'],
-          primaryDocDescription: ['', ''],
-        },
-      },
-    },
-  },
-  { facts: { 'SEC number': '1234' } },
+check(
+  'reports of insiders are counted, and the page with their names is linked',
+  r.facts['Insider trading reports, last 12 months'] === '2' &&
+    /own-disp.*0000320193/.test(r.facts['Insiders, on the SEC’s own page']),
+  r,
 );
 check(
-  'insiders: without a copy it says why and gives the SEC’s own page',
-  /only gives this list to programs/.test(r.note) && /own-disp.*0000001234/.test(r.facts['List of insiders at the SEC']),
-  r,
+  'no lookup promises something that it cannot show',
+  !(await p.evaluate(async () => (await import('./js/inv/lookups.js')).LOOKUPS.some(l => /insider/i.test(l.name)))),
 );
 r = await run('spend', 'org', 'The Acme Company, Ltd.');
 check(
@@ -959,6 +1179,22 @@ check(
     asked,
   );
 }
+r = await run('overseas', 'org', 'Zork', {
+  'data.gov.il': { result: { total: 0, records: [] } },
+  'data.gov.sg': { result: { total: 0, records: [] } },
+  'datos.gov.co': [
+    {
+      razon_social: 'ZORK S.A, ADEMÁS PODRÁ GIRAR BAJO LA DENOMINACIÓN BANCO DE ZORK S.A.',
+      nit: '8',
+      estado_matricula: 'ACTIVA',
+    },
+  ],
+});
+check(
+  'Colombia: other names in the same field do not hide the company',
+  labels(r) === 'ZORK S.A (Colombia 8)' && /BANCO DE ZORK/.test(r.items[0].facts['Name in full']),
+  r,
+);
 r = await run('overseas', 'org', 'Zork Bank', {
   'data.gov.il': {
     result: {
@@ -1009,7 +1245,7 @@ const feed = (last, ...titles) => ({
     .join('')}</feed>`,
 });
 r = await run('records', 'org', 'Zork Bank Inc', {
-  'data.fdic.gov': {
+  'api.fdic.gov': {
     data: [
       { data: { NAME: 'Zork Bank', CERT: 7, ACTIVE: 0, ENDEFYMD: '03/10/2023', ESTYMD: '10/17/1983', ASSET: 209026000 } },
       { data: { NAME: 'Bridge Zork Bank', CERT: 8, ACTIVE: 1 } },
@@ -1062,6 +1298,31 @@ check(
     /more than 20/.test(r.note),
   r,
 );
+const bank = (NAME, CERT, ACTIVE, ASSET, NAMEHCR = '') => ({ data: { NAME, CERT, ACTIVE, ASSET, NAMEHCR } }),
+  bankOf = (label, ...l) => run('records', 'org', label, { 'api.fdic.gov': { data: l } });
+r = await bankOf(
+  'Quill Morris & Co.',
+  bank('Quill Morris Bank Old, National Association', 1, 0, 9e9),
+  bank('Quill Morris Bank, National Association', 2, 1, 4e9, 'QUILL MORRIS&CO'),
+  bank('Quill Morris Limited', 3, 0, 8e5),
+  bank('Harbour Trust', 4, 1, 5e6, 'QUILL MORRIS&CO'),
+  bank('Friends of Quill Morris Bank', 5, 1, 7e6),
+);
+check(
+  'a bank is found by its short name, the open one first, and closed namesakes are only counted',
+  labels(r) === 'Quill Morris Bank, National Association (US bank 2) | Harbour Trust (US bank 4)' &&
+    r.items[0].rel === 'may be' &&
+    r.items[1].rel === 'may own' &&
+    /^2 insured US banks of this name or group; 2 more closed or merged\. 1 other bank has these words/.test(r.note) &&
+    asked.some(u => /NAME%3A%22Quill%20Morris%22/.test(u)),
+  [r, asked],
+);
+r = await bankOf('QXBC', bank('QXBC Bank USA, National Association', 1, 1, 5), bank('Quex State Bank', 2, 1, 9));
+check(
+  'a single word is asked without quotation marks, and a mere likeness is no hit',
+  labels(r) === 'QXBC Bank USA, National Association (US bank 1)' && asked.some(u => /NAME%3AQXBC$/.test(u)),
+  [r, asked],
+);
 r = await run('records', 'org', 'Nobody Knows Ltd', {});
 check('offices that are all silent are an error', /None of the offices/.test(r.error || ''), r);
 r = await run('web', 'org', 'Boxwood', {
@@ -1100,6 +1361,36 @@ r = await run('wallet', 'crypto', eth, {
   getTxInfo: { timestamp: 1438918233, success: true, from: '0x' + 'b'.repeat(40), to: '0x' + 'c'.repeat(40), value: 1 },
 });
 check('an Ethereum movement gives both sides', r.items.length === 2 && r.items[0].rel === 'sent by', r);
+const purse = (code, info, more) =>
+  run('wallet', 'crypto', '0x' + 'd'.repeat(39) + code.length.toString(16).at(-1), {
+    getAddressInfo: { ETH: { balance: 1 }, contractInfo: {}, tokens: Array(100).fill({}), ...info },
+    getAddressTransactions: [],
+    publicnode: [
+      { id: 2, result: '0x1f' },
+      { id: 1, result: code },
+    ],
+    ...more,
+  });
+r = await purse('0x');
+check(
+  'an ordinary Ethereum wallet is not called a contract, and the most tokens that are listed is not their number',
+  /ordinary wallet, not/.test(r.facts['What it is']) &&
+    r.facts['Movements sent by it'] === '31' &&
+    r.facts['Kinds of token'] === 'at least 100',
+  r,
+);
+r = await purse('0x6080604052', { tokens: [] });
+check('one with a program is', /^A contract/.test(r.facts['What it is']) && !r.facts['Movements sent by it'], r);
+r = await purse('0xef0100' + 'ab'.repeat(20));
+check('one that borrows a program is still a wallet', /^An ordinary wallet that uses/.test(r.facts['What it is']), r);
+r = await purse('0x00', { contractInfo: {} }, { publicnode: bad });
+check(
+  'without an answer from the network nothing is claimed',
+  r.facts['What it is'] === '' && r.failed.some(f => /PublicNode/.test(f.site)),
+  r,
+);
+r = await purse('0x000', { contractInfo: { creatorAddress: '0x1' } }, { publicnode: bad });
+check('unless Ethplorer knows who made it', /^A contract/.test(r.facts['What it is']), r);
 r = await run('wallet', 'crypto', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', {
   '/txs': [{ vin: [], vout: [{ scriptpubkey_address: 'X1' }, { scriptpubkey_address: 'X1' }], status: { block_time: 1.7e9 } }],
   'mempool.space': { chain_stats: { funded_txo_sum: 2e8, spent_txo_sum: 1e8, tx_count: 900 } },

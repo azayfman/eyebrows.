@@ -1,6 +1,6 @@
 // Everything that circles the Earth: working satellites, silent ones, spent rockets and pieces, some 30,000, each at its true place.
 // A worker follows the orbits; the graphics card moves the points between two such moments. What is close becomes a model.
-import { day, fold, num } from '../../core/dom.js';
+import { day, num } from '../../core/dom.js';
 import { snap } from '../../core/net.js';
 import * as E from '../../astro/ephem.js';
 import { COMMON, LAMP, SPOT } from '../glsl.js';
@@ -57,14 +57,6 @@ const FAMOUS = {
     'The European X-ray telescope, at work since 1999. Its mirrors collect more X-rays than those of any telescope before it.',
     4,
   ],
-  43435: [
-    'TESS',
-    ['Transiting Exoplanet Survey Satellite'],
-    56,
-    'scope',
-    'Looks for planets of other stars: it waits for a star to get a little darker when a planet passes in front of it.',
-    5,
-  ],
   33053: [
     'Fermi',
     ['FGRST', 'Gamma-ray Space Telescope'],
@@ -81,7 +73,7 @@ const FAMOUS = {
     'Turns within a minute towards the great flashes of gamma rays that come from exploding stars.',
     5,
   ],
-  25994: ['Terra', [], 38, 'watch', 'Has watched land, sea and air since 1999.', 3.5],
+  25994: ['Terra', [], 38, 'watch', 'Watched land, sea and air for more than a quarter of a century, from 1999 on.', 3.5],
   27424: ['Aqua', [], 36, 'watch', 'Has watched the water of the Earth since 2002: clouds, rain, ice and the sea.', 3.5],
   39084: [
     'Landsat 8',
@@ -304,6 +296,8 @@ export default {
         half = Math.max(4, -back * 0.00465);
       return smooth(EARTH - half, EARTH + half, side);
     };
+    const rankOf = (row, kind) =>
+      FAMOUS[row[ROW.ID]]?.[2] || { station: 30, science: 24, weather: 20, nav: 18, earth: 16, geo: 16 }[kind[0]] || 6;
     function item(i) {
       if (items.has(i)) return items.get(i);
       const row = rows[i],
@@ -321,7 +315,7 @@ export default {
         name,
         also: [...(star?.[1] || []), row[ROW.NAME], `NORAD ${n}`, String(n)],
         kind: 'sat-' + kind[0],
-        rank: star?.[2] || { station: 30, science: 24, weather: 20, nav: 18, earth: 16, geo: 16 }[kind[0]] || 6,
+        rank: rankOf(row, kind),
         r,
         view: r * 2.9,
         parent: 'earth',
@@ -459,7 +453,6 @@ export default {
           .filter(q => byNumber.has(+q))
           .map(q => item(byNumber.get(+q))),
       );
-      const names = rows.map(r => fold(r[ROW.NAME] + ' ' + spoken(r[ROW.NAME])));
       for (const q of Object.keys(FAMOUS)) if (byNumber.has(+q)) count[item(byNumber.get(+q)).kind]--;
       U.items.source({
         kinds: count,
@@ -467,17 +460,25 @@ export default {
           const i = byNumber.get(+String(id).match(/^sat:(\d+)$/)?.[1]);
           return i == null ? null : item(i);
         },
-        search(q, max) {
-          const num_ = q.match(/^(?:norad |sat:)?(\d{1,6})$/),
-            w = q.split(/\s+/),
-            first = [],
-            rest = [];
-          if (num_ && byNumber.has(+num_[1])) first.push(item(byNumber.get(+num_[1])));
-          if (q.length < 2) return first;
-          for (let i = 0; i < names.length && first.length < max; i++)
-            if (names[i].startsWith(q)) first.push(item(i));
-            else if (rest.length < max && w.every(x => names[i].includes(x))) rest.push(i);
-          return [...first, ...rest.slice(0, Math.max(0, max - first.length)).map(item)];
+        named: {
+          n: rows.length,
+          of: i => {
+            const r = rows[i],
+              star = FAMOUS[r[ROW.ID]],
+              name = spoken(r[ROW.NAME]);
+            return [
+              ...(star ? [star[0], ...star[1]] : []),
+              name,
+              ...(name === r[ROW.NAME] ? [] : [r[ROW.NAME]]),
+              ...(/^NAVSTAR/i.test(name) ? ['GPS'] : []),
+            ];
+          },
+          rank: i => rankOf(rows[i], KINDS[kinds[i]]),
+          item,
+        },
+        search(q) {
+          const i = byNumber.get(+(/^(?:norad |sat:)?(\d{1,6})$/.exec(q)?.[1] ?? -1));
+          return i == null ? [] : [item(i)];
         },
         list(kind, from, max) {
           const out = [];

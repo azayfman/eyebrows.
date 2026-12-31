@@ -210,19 +210,21 @@
   "bytes": 17032
  },
  "news": {
-  "updated": "2026-12-30T02:03:47.223Z",
-  "source": "Sky News, Al Jazeera, CBC, NBC News, ABC Australia, euronews, France 24, UN News, Bellingcat, ReliefWeb, UN humanitarian news, The New Humanitarian, Krebs on Security, The Hacker News, US Federal Reserve, European Central Bank, World Trade Organization",
+  "updated": "2026-12-31T21:53:34.288Z",
+  "source": "Sky News, Al Jazeera, CBC, NBC News, ABC Australia, euronews, France 24, Africanews, Agência Brasil, The Hindu, Global Voices, UN News, Bellingcat, ReliefWeb, UN humanitarian news, The New Humanitarian, Krebs on Security, The Hacker News, US Federal Reserve, European Central Bank, World Trade Organization",
   "group": "fast",
   "every": 1,
-  "count": 327,
+  "count": 480,
   "ok": true,
+  "note": "Headlines of the last 7 days. Older ones are not kept.",
   "late": [
    "ReliefWeb"
   ],
   "lateSince": {
-   "ReliefWeb": "2026-12-29T18:28:49.650Z"
+   "ReliefWeb": "2026-12-31T19:05:28.003Z"
   },
-  "bytes": 144817
+  "bytes": 217269,
+  "v": 2
  },
  "alpr": {
   "updated": "2026-12-30T02:17:47.761Z",
@@ -246,14 +248,17 @@
   "v": 2
  },
  "craft": {
-  "updated": "2026-12-30T01:39:56.385Z",
+  "updated": "2026-12-31T22:47:58.368Z",
   "source": "NASA/JPL Horizons",
   "url": "https://ssd.jpl.nasa.gov/horizons/",
   "group": "daily",
-  "count": 15,
-  "bytes": 130347,
+  "every": 168,
+  "count": 62,
   "ok": true,
-  "v": 2
+  "asOf": "2026-12-31",
+  "note": "Dates after today are the planned path.",
+  "bytes": 528439,
+  "v": 3
  },
  "chokepoints": {
   "updated": "2026-12-30T01:44:28.086Z",
@@ -289,7 +294,7 @@
   "ok": true
  },
  "alprgrid": {
-  "updated": "2026-12-30T02:17:48.074Z",
+  "updated": "2026-12-30T02:17:47.761Z",
   "source": "DeFlock / OpenStreetMap",
   "url": "https://deflock.me/",
   "group": "daily",
@@ -375,15 +380,16 @@
   "bytes": 2064
  },
  "radio": {
-  "updated": "2026-12-30T18:00:20.808Z",
+  "updated": "2026-12-31T22:15:11.108Z",
   "source": "Radio Browser",
   "url": "https://www.radio-browser.info/",
   "group": "daily",
   "every": 24,
-  "count": 22554,
+  "count": 22608,
   "ok": true,
   "note": "Of 11,437 only the state or the country is known, so they stand in its middle.",
-  "bytes": 57321
+  "bytes": 57949,
+  "v": 2
  },
  "nofly": {
   "updated": "2026-12-30T18:00:23.357Z",
@@ -418,15 +424,26 @@
   "bytes": 88174
  },
  "orbiting": {
-  "updated": "2026-12-31T05:28:26.619Z",
+  "updated": "2026-12-31T22:46:45.706Z",
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
   "every": 12,
-  "count": 30600,
+  "count": 31817,
   "ok": true,
-  "asOf": "2026-12-30",
+  "asOf": "2026-12-31",
   "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
-  "bytes": 3629898
+  "bytes": 3772464
+ },
+ "reports": {
+  "updated": "2026-12-31T22:44:49.985Z",
+  "source": "Police of Honolulu, Santa Clara County, Providence, Norfolk, Charlottesville, Auburn (Washington) and Richmond (California)",
+  "url": "https://data.honolulu.gov/d/vg88-5rn5",
+  "group": "fast",
+  "every": 6,
+  "count": 4852,
+  "ok": true,
+  "note": "Crimes of the last 30 days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.",
+  "bytes": 537525
  }
 }

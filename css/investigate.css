@@ -257,3 +257,119 @@
 .skypics .btn[data-dull]:not([aria-pressed='true']) {
   opacity: 0.6;
 }
+
+/* The results of a search: one part for each lookup, one line for each thing it found */
+.found {
+  border-top: 1px solid var(--line);
+  border-image: var(--fade);
+  padding: 9px 0 6px;
+}
+.found > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 9px;
+  margin: 0 0 3px;
+}
+.found > h3 .cnt {
+  margin-left: auto;
+  font: 500 12px/1.35 var(--mono);
+  color: var(--hot2);
+}
+.found p.fine {
+  margin: 2px 0;
+}
+.fine.more summary {
+  cursor: pointer;
+  list-style: none;
+}
+.fine.more summary::-webkit-details-marker {
+  display: none;
+}
+.fine.more:not([open]) summary::after {
+  content: ' … more';
+  color: var(--hot2);
+}
+.said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 4px 0 6px;
+  font-size: 13px;
+}
+.said > div {
+  overflow-wrap: anywhere;
+}
+.said dt,
+.said dd {
+  display: inline;
+  margin: 0;
+}
+.said dt {
+  color: var(--faint);
+}
+.hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+}
+.hit + .hit {
+  border-top: 1px solid var(--line);
+  border-image: var(--fade);
+}
+.hit > .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hit .name {
+  font-weight: 600;
+  font-size: 14px;
+}
+.hit .tag {
+  margin-right: 2px;
+}
+.hit .fine {
+  margin: 2px 0 0;
+}
+.hit .does {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  max-width: 45%;
+}
+.gaps {
+  border-top: 1px solid var(--line);
+  border-image: var(--fade);
+  padding: 6px 0;
+}
+.panel .fine .warn {
+  color: var(--warn);
+}
+@media (max-width: 860px), (pointer: coarse) {
+  .hit .does .btn,
+  .found .btn,
+  .gaps .btn {
+    min-height: 40px;
+  }
+  /* two buttons beside a long name leave no room for it */
+  .hit.two {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hit.two > .grow {
+    flex-basis: 100%;
+  }
+  .hit.two .does {
+    max-width: none;
+    margin-left: auto;
+  }
+  /* the name is what one taps */
+  a.name {
+    display: inline-block;
+    padding: 5px 0 3px;
+  }
+}

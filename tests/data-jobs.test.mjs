@@ -11,6 +11,7 @@ import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
+import { findClaims } from '../js/inv/claims.js';
 import { checks } from './lib.mjs';
 const { check, done } = checks('data jobs');
 pace.factor = 0; // no waiting between tries
@@ -45,6 +46,7 @@ async function run(id, answers, { prev = null, out } = {}) {
     const hit = answers.find(([k]) => u.includes(k));
     const body = typeof hit?.[1] === 'function' ? hit[1](u, o) : hit?.[1];
     if (body === undefined) return new Response('', { status: 404 });
+    if (body instanceof Response) return body;
     return new Response(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body));
   };
   try {
@@ -754,6 +756,19 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ],
   );
 
+  const post = (post_title, over = {}) => ({ post_title, group_name: 'g', country: 'US', published: '2023-10-27T10:00:00Z', description: 'text of a gang', post_url: 'http://x.onion/', ...over }), // prettier-ignore
+    all = await run('claims', [
+      ['data.ransomware.live', [post('The Acme Company'), post('Company #437'), post('T** G****'), post('Bäcker AG', { website: 'www.baecker.de', published: '2019-01-02T00:00:00Z' })]], // prettier-ignore
+    ]),
+    text = JSON.stringify(all.data);
+  same('claims: counted without the hidden names', [all.data?.total, all.data?.from], [2, '2019-01-02']);
+  check('claims: the index holds no name, no website and no text of a gang', !/acme|b(ä|ae)cker|onion|gang/i.test(text.replace('"gangs"', '')), text); // prettier-ignore
+  same(
+    'claims: but it knows them when asked',
+    [['org', 'Acme'], ['org', 'Bäcker'], ['domain', 'baecker.de'], ['org', 'Acne']].map(([k, l]) => findClaims(all.data, k, l).map(x => [x.how, x.day, x.land, x.gang].join(' '))[0]), // prettier-ignore
+    ['same 2023-10-27 US g', 'same 2019-01-02 US g', 'same 2019-01-02 US g', null],
+  );
+
   const paid = (address, family, ...sums) => ({
       address,
       family,
@@ -785,45 +800,78 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
 
   const tool = (name, url, o) => ({ name, type: 'url', url, status: 'live', pricing: 'free', opsec: 'passive', ...o }),
     fill = Array.from({ length: 600 }, (_, i) => tool(`Map ${i}`, `https://maps.example/${i}`)),
-    dir = await run('tools', [
+    names = (u, status = /nobody\./.test(u) ? 3 : 0) => ({
+      Status: status,
+      Answer: status ? undefined : [{ type: 1, data: '192.0.2.1' }],
+    }),
+    page = title => () => new Response(`<html><title>${title}</title></html>`, { headers: { 'content-type': 'text/html' } }),
+    there = [
+      ['dns.google', u => names(u)],
+      ['cloudflare-dns.com', u => names(u)],
+      ['g.example/', undefined], // a page that is not there
+      ['sold.example', page('This domain is for sale')],
+      ['asleep.example', () => { throw new Error('no answer'); }], // prettier-ignore
+      ['.example/', page('A tool')],
+    ],
+    dir = await run(
+      'tools',
       [
-        'OSINT-Framework',
-        {
-          name: 'OSINT Framework',
-          children: [
-            { name: 'Maps', children: fill },
-            {
-              name: 'Username',
-              children: [
-                {
-                  name: 'Search',
-                  children: [
-                    tool('Finder (T)', 'https://a.example/', {
-                      localInstall: true,
-                      registration: true,
-                      opsec: 'active',
-                      description: 'Finds  names.',
-                    }),
-                    tool('Finder again', 'https://a.example/'),
-                    tool('Gone', 'https://b.example/', { status: 'down' }),
-                    tool('A script', 'javascript:alert(1)'),
-                    tool('Faces', 'https://pimeyes.com/en'),
-                    tool('Nice name', 'https://c.example/', { description: 'A people search engine.' }),
-                    tool('Costly', 'http://d.example/', { pricing: 'paid', status: 'degraded' }),
-                  ],
-                },
-              ],
-            },
-            { name: 'Dating', children: [tool('Hearts', 'https://e.example/')] },
-            { name: 'IP & MAC Address', children: [{ name: 'IP Loggers', children: [tool('Trap', 'https://f.example/')] }] },
-          ],
-        },
+        [
+          'OSINT-Framework',
+          {
+            name: 'OSINT Framework',
+            children: [
+              { name: 'Maps', children: fill },
+              {
+                name: 'Username',
+                children: [
+                  {
+                    name: 'Search',
+                    children: [
+                      tool('Finder (T)', 'https://a.example/', {
+                        localInstall: true,
+                        registration: true,
+                        opsec: 'active',
+                        description: 'Finds  names.',
+                      }),
+                      tool('Finder again', 'https://a.example/'),
+                      tool('Gone', 'https://b.example/', { status: 'down' }),
+                      tool('A script', 'javascript:alert(1)'),
+                      tool('Faces', 'https://pimeyes.com/en'),
+                      tool('Nice name', 'https://c.example/', { description: 'A people search engine.' }),
+                      tool('Costly', 'http://d.example/', { pricing: 'paid', status: 'degraded' }),
+                      tool('No such name', 'https://nobody.example/x'),
+                      tool('No such page', 'https://g.example/old'),
+                      tool('Sold', 'https://sold.example/'),
+                      tool('Closed', 'https://www.binaryedge.io/'),
+                      tool('Asleep', 'https://asleep.example/'),
+                      tool('Fill in', 'https://g.example/user/NAME', { editUrl: true }),
+                    ],
+                  },
+                ],
+              },
+              { name: 'Dating', children: [tool('Hearts', 'https://e.example/')] },
+              { name: 'IP & MAC Address', children: [{ name: 'IP Loggers', children: [tool('Trap', 'https://f.example/')] }] },
+              { name: 'Archives', children: [tool('Lost archive', 'https://nobody.example/y')] },
+            ],
+          },
+        ],
+        ...there,
       ],
-    ]);
+      { prev: { data: { silent: ['https://asleep.example/'] } } },
+    );
   same('tool directory: dead, doubled and harmful entries stay out, and what to know is marked', dir.data?.rows.slice(600), [
     ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64],
     ['Costly', 'http://d.example/', '', 1, 'Search', 2 | 32],
+    ['Asleep', 'https://asleep.example/', '', 1, 'Search', 128],
+    ['Fill in', 'https://g.example/user/NAME', '', 1, 'Search', 16],
   ]);
+  check(
+    'tool directory: says how many addresses no longer work',
+    /and 5 whose address no longer works/.test(dir.extra.note),
+    dir.extra,
+  );
+  same('tool directory: remembers who was silent', dir.data?.silent, ['https://asleep.example/']);
   same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username']);
   const few = await run('tools', [['OSINT-Framework', { name: 'x', children: [{ name: 'Maps', children: fill.slice(0, 20) }] }]]);
   check('tool directory: a list that shrank is a fault', /Only 20 tools/.test(few.error || ''), few);

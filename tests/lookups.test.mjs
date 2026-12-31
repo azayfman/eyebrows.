@@ -1,4 +1,5 @@
 // Lookups: a source that fails is never "nothing found", near matches are never written down as facts, and what counts is exact.
+import { packClaims } from '../js/inv/claims.js';
 import { serve, browser, context, open, checks } from './lib.mjs';
 const { check, done } = checks('lookups'),
   { base, close } = await serve(),
@@ -23,6 +24,14 @@ await file('ransomware', [
   ['Acme Ltd', 'gangone', 'GB', '', '2026-12-20T00:00:00Z', 'https://www.acme.example'],
   ['Pineapple Growers', 'gangtwo', 'US', '', '2026-12-10T00:00:00Z', 'pineapple.com'],
 ]);
+const claimed = [
+  { name: 'Acme Ltd', site: 'acme.example', gang: 'gangone', day: '2026-12-20', land: 'GB' }, // also in the copy of the newest
+  { name: 'Acme', site: '', gang: 'gangold', day: '2023-10-27', land: 'US' },
+  { name: 'Acme Energy Global', site: '', gang: 'gangtwo', day: '2024-05-06', land: 'DE' },
+  { name: 'acme.com', site: 'acme.com', gang: 'gangthree', day: '2021-01-02', land: '' },
+  { name: 'Müller Logistik GmbH', site: 'https://www.mueller-logistik.de/de', gang: 'gangtwo', day: '2022-02-03', land: 'DE' },
+];
+await file('claims', packClaims(claimed));
 await file('news', [
   { s: 'Daily', k: 'world', t: 'Apple opens a plant', d: '', u: 'https://n.example/1', at: '2026-12-29T10:00:00Z' },
   { s: 'Daily', k: 'world', t: 'Best apple pie', d: '', u: 'https://n.example/2', at: '2026-12-29T09:00:00Z' },
@@ -294,13 +303,35 @@ r = await run('tor', 'ip', '204.8.96.15', {
 });
 check('Tor: the relay itself is found', r.facts['Tor relay'] === 'mine', r);
 r = await run('ransom', 'domain', 'apple.com');
-check('ransomware: apple.com is not pineapple.com', !r.items.length && r.note.includes('10 Dec 2026'), r);
+check('ransomware: apple.com is not pineapple.com', !r.items.length && /Not among the 5 claims since 2021/.test(r.note), r);
 r = await run('ransom', 'org', 'Acme Limited');
 check(
-  'ransomware: the victim is named, legal form aside',
-  r.items[0]?.label === 'Acme Ltd: claimed by gangone' && r.items[0].c === 2,
+  'ransomware: every claim since the beginning, legal form aside, each once, the same name before the similar ones',
+  r.items.map(i => `${i.c} ${i.label}`).join(' | ') ===
+    '2 Acme Ltd: claimed by gangone, 20 Dec 2026 | 2 Acme Limited: claimed by gangold, 27 Oct 2023 | ' +
+      '1 A name that begins with “Acme Limited”: claimed by gangtwo, 6 May 2024 | 1 A website called “acme”: claimed by gangthree, 2 Jan 2021' &&
+    /what the gangs say/.test(r.note) &&
+    /25 MB/.test(r.deeper) &&
+    !asked.length,
+  [r, asked],
+);
+r = await run('ransom', 'domain', 'shop.mueller-logistik.de');
+check('ransomware: a website by its registered name', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangtwo', r);
+r = await run('ransom', 'org', 'Acme', { 'data.ransomware.live': [{ post_title: 'Acme Energy', group_name: 'gangfour', published: '2019-03-04T00:00:00Z', description: 'secret', post_url: 'http://x.onion/' }] }, {}, { itself: true }); // prettier-ignore
+check(
+  'ransomware: the source’s own list gives the names, and nothing of what the gangs published',
+  labels(r) === 'Acme Energy: claimed by gangfour, 4 Mar 2019' && !/secret|onion/.test(JSON.stringify(r)),
   r,
 );
+{
+  await ctx.route('**/data/claims.json*', x => x.fulfill({ status: 404 }));
+  const { p: other } = await open(ctx, base);
+  r = await other.evaluate(async () =>
+    (await import('./js/inv/lookups.js')).byId('ransom').run({ kind: 'org', label: 'Nobody Else', facts: {} }, {}),
+  );
+  await other.close();
+}
+check('ransomware: without the index it says how far back it looked', /2 newest claims, which go back to 10 Dec 2026/.test(r.note) && r.failed.length === 1, r); // prettier-ignore
 r = await run('news', 'org', 'Apple');
 check('news: Apple does not find apple pie', labels(r) === 'https://n.example/1' && r.items[0].by === 'Daily', r);
 r = await run('news', 'country', 'Mali');

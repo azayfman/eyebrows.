@@ -1,6 +1,8 @@
 // What happens to the finished picture: long lines of light at extreme speed, glow around bright things,
 // an eye that gets used to dark and bright, and the step from light to screen colours. See docs/universe/flight.md.
 import * as THREE from '../../vendor/three.mjs';
+import { CENTRE, parsecs } from './space.js';
+import { smooth } from './route.js';
 
 const QUAD = new THREE.BufferGeometry();
 QUAD.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -109,14 +111,15 @@ export function makePost(U, type) {
       },
     ),
     // One pixel that remembers how wide the pupil is: opens slowly in the dark, closes quicker in the light.
-    // Between the galaxies, where there are no stars around, it opens much wider.
+    // Out between the galaxies, where there are no stars around, it opens much wider. Not inside of one, however dark it is there:
+    // the faint glow of the Milky Way would become a grey haze.
     eye = flat(
-      `uniform sampler2D a, was; uniform vec2 k; varying vec2 vUv;
+      `uniform sampler2D a, was; uniform vec2 k; uniform float open; varying vec2 vUv;
        void main(){ float l = 0., n = 0.;
          for (int y = 0; y < 5; y++) for (int x = 0; x < 7; x++) { vec2 p = (vec2(x, y) + .5) / vec2(7., 5.), q = p - .5; float g = 1. - dot(q, q); l += texture2D(a, p).a * g; n += g; }
-         l /= n; float to = max(1.3 / (1. + l / .9), .25) * (1. + 1.2 * (1. - smoothstep(.001, .012, l))) * .5, old = texture2D(was, vec2(.5)).r;
+         l /= n; float to = max(1.3 / (1. + l / .9), .25) * (1. + 1.2 * open * (1. - smoothstep(.001, .012, l))) * .5, old = texture2D(was, vec2(.5)).r;
          gl_FragColor = vec4(old + (to - old) * (to < old ? k.x : k.y)); }`,
-      { a: tex(), was: tex(), k: { value: new THREE.Vector2(1, 1) } },
+      { a: tex(), was: tex(), open: { value: 0 }, k: { value: new THREE.Vector2(1, 1) } },
     ),
     end = flat(
       `uniform sampler2D a, b, pupil, held; uniform float glow, light, uTime, hold; uniform vec2 uRes; varying vec2 vUv;
@@ -213,6 +216,13 @@ export function makePost(U, type) {
     }
     return out;
   }
+  /** How far one is out in the dark between the galaxies: 0 inside of one, 1 far from all. */
+  function outside() {
+    const at = parsecs(U.cam.at),
+      room = U.f?.room,
+      g = room?.item?.kind === 'galaxy' ? smooth(0.1, 1, room.km / room.item.r) : 1;
+    return smooth(4e4, 1.2e5, Math.hypot(...at.map((v, i) => v - CENTRE[i]))) * g;
+  }
   const post = {
     /** For others that draw over the whole picture (a lens around a black hole, for example). */
     flat,
@@ -277,6 +287,7 @@ export function makePost(U, type) {
       if (last) {
         eye.uniforms.a.value = last.texture;
         eye.uniforms.was.value = pupils[0].texture;
+        eye.uniforms.open.value = outside();
         eye.uniforms.k.value.set(fresh ? 1 : 1 - Math.exp(-dt / 0.45), fresh ? 1 : 1 - Math.exp(-dt / 1.5));
         run(eye, pupils[1]);
         pupils.reverse();

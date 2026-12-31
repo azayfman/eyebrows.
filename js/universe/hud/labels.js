@@ -540,9 +540,12 @@ export function makeLabels(U, { blocks, calm }) {
   /** Another thing in its true size next to the chosen one, as an outline. */
   function beside(t, a) {
     const r = (compare.r / t.item.r) * t.r,
-      x = t.x - t.r - Math.max(18, r + 18),
-      s = sprite(`${compare.name} beside it`, 12.5, { colour: '#c9bfdc' });
-    if (r > Math.min(w, ht) || x < 8) return;
+      s = sprite(`${compare.name} at the same scale`, 12.5, { colour: '#c9bfdc' }),
+      side = t.x + t.r + Math.max(26, r + 26),
+      // on a narrow picture there is no room beside it, so it stands in front
+      room = side + Math.max(r, s.w / 2) < w - EDGE,
+      x = room ? side : t.x;
+    if (r > Math.min(w, ht)) return;
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
     circle(x, t.y, Math.max(1.2, r));
@@ -553,7 +556,8 @@ export function makeLabels(U, { blocks, calm }) {
       g.lineWidth = 1.1;
       g.stroke();
     }
-    paint(s, Math.max(EDGE, Math.min(x - s.w / 2, t.x - t.r - 14 - s.w)), t.y - Math.max(8, r + 7) - s.h, a);
+    if (room) paint(s, Math.max(x - s.w / 2, t.x + t.r + 14), t.y - Math.max(8, r + 7) - s.h, a);
+    else paint(s, t.x - s.w / 2, t.y + Math.max(r, t.r) + 12, a);
   }
 
   U.on('draw', draw);

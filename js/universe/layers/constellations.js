@@ -283,7 +283,7 @@ export default {
       },
       labels(f, add) {
         for (const g of figures) {
-          const w = g === chosen ? 90 : g.item.rank * 0.72 * shown;
+          const w = g === chosen ? 90 : g.item.rank * 0.95 * shown;
           if (w < 14) continue;
           for (let i = 0; i < 3; i++) rel[i] = (g.sign[i] - c[i]) * PC;
           add(g.item, w, rel);

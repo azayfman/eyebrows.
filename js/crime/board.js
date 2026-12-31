@@ -19,6 +19,7 @@ import {
   nearest,
   placesOf,
   now,
+  oldCopies,
   older,
   reachOf,
   refresh,
@@ -114,6 +115,7 @@ async function ring(ctx) {
 }
 
 /* ---- what both lists are made of ---- */
+const say = text => text && h('p', { class: 'note' }, text);
 /** One line. ring: a call. says: what stands under the title. */
 const line = (r, { ring, color, says, open }) =>
   h(
@@ -384,6 +386,7 @@ export function near(ctx, wish) {
         .map(p =>
           h('p', { class: 'err' }, `${p.s.name}: a part of its answer did not arrive, so reports are missing here. `, retry(p)),
         ),
+      say(oldCopies(now.parts)),
       kept.length > 0 &&
         h(
           'p',
@@ -723,6 +726,7 @@ export function happening(ctx) {
           btn('Try again', () => askAgain(p), 'sm', { 'aria-label': `Try again: ${p.s.name}`, disabled: p.busy }),
         ),
       ),
+      say(oldCopies(parts)),
     );
     drawRows(rows);
     set(

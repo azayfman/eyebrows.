@@ -220,6 +220,8 @@ const file = (data, updated = stamp) => JSON.stringify({ updated, source: 'x', u
         ooni: entry({ source: 'Blocked', updated: iso(now - 40 * 24 * hour) }),
         ransomware: entry({ source: 'Gangs', ok: false, error: 'Time-out', since: iso(now - 5 * hour) }),
         volcanoes: entry({ source: 'Volcanoes', group: 'weekly', every: 168 }),
+        fires: entry({ source: 'Fire map', every: 1, updated: iso(now - 7 * hour) }),
+        calls: entry({ source: 'Police calls', every: 1, updated: iso(now - 0.6 * hour) }),
       });
     if (rel === 'data/news.json') return file(rows);
     if (rel === 'data/gdelt.json') return file({ kind: { 19: 'Armed fighting' }, rows: [] });
@@ -331,6 +333,13 @@ parts.push(
     await p.getByText('Copies made on a schedule').waitFor();
     const row = n => mid.locator('tr', { hasText: n }).innerText();
     check('an old copy is late, not working', /Late/.test(await row('Blocked')), await row('Blocked'));
+    check(
+      'a copy that should be an hour old and is seven is not called up to date',
+      /7 h old/.test(await row('Fire map')) &&
+        !/Up to date/.test(await row('Fire map')) &&
+        /Up to date/.test(await row('Police calls')),
+      await row('Fire map'),
+    );
     check(
       'a failed job says why and since when',
       /Last try failed[\s\S]*Time-out[\s\S]*Failing since/.test(await row('Gangs')),

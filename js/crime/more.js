@@ -201,13 +201,14 @@ async function warnings(q) {
   });
 }
 
-/* ---- lists that a web page may not read: a copy that scripts/calls.mjs makes about once an hour ---- */
-/** The rows of one publisher out of the copy. One that has not been renewed for hours is a fault, and not a quiet day. */
-export function copied({ data, parts, updated, late }, name, hours = 6) {
-  const made = Date.parse(parts?.[name] || updated),
+/* ---- lists that a web page may not read: a copy that scripts/calls.mjs makes, once an hour at best and every ten hours at worst ---- */
+const madeOf = ({ parts, updated }, name) => Date.parse(parts?.[name] || updated);
+/** The rows of one publisher out of the copy. One that nobody has renewed for a day is a fault, and not a quiet day. */
+export function copied({ data, parts, updated, late }, name, hours = 24) {
+  const made = madeOf({ parts, updated }, name),
     rows = data.filter(r => r[0] === name);
   if (!(Date.now() - made < hours * 36e5) || (!rows.length && late?.includes(name)))
-    throw new Error('The hourly copy of this list has not been renewed for hours');
+    throw new Error('This site has not been able to renew its copy of this list for a day or more');
   return rows.map(([, id, when, what, lat, lon, where]) => ({
     id,
     what,
@@ -218,7 +219,12 @@ export function copied({ data, parts, updated, late }, name, hours = 6) {
     where: where.replace(/^1 to 99 /, '0 block of '),
   }));
 }
-const copy = (name, hours) => async () => copied(await snap('calls'), name, hours);
+const stored = async (name, hours) => copied(await snap('calls'), name, hours);
+/** For a list of what goes on right now. made: when the copy was made, so that the reader can be told what is missing since then. */
+const copy = name => async q => {
+  q.made = madeOf(await snap('calls'), name);
+  return stored(name);
+};
 
 /* ---- Nashville: exact addresses without positions. The city's own address book knows them, and is not always there. ---- */
 export const nashville = a => ({
@@ -369,8 +375,8 @@ export const MORE = [
     every: 5,
     page: item('e8eface241d34e5c8ff1fd4c28ebd93e'),
     terms: ['Metro Nashville open data', 'https://data.nashville.gov/'],
-    note: 'The more serious calls: shootings, robberies, crashes. What officers are at right now comes from the police itself, what is over from a copy that this site makes about once an hour.',
-    ask: q => all(q, [dispatched(q), copy('nashville')()]),
+    note: 'The more serious calls: shootings, robberies, crashes. What officers are at right now comes from the police itself, what is over from a copy that this site makes every few hours, once an hour at best.',
+    ask: q => all(q, [dispatched(q), stored('nashville')]),
   },
   {
     id: 'minneapolis-shots',
@@ -390,8 +396,8 @@ export const MORE = [
     every: 30,
     page: item('8539f66b22564b97bacf137899bb6b03'),
     terms: ['As is, no warranty, City of Minneapolis', 'https://opendata.minneapolismn.gov/'],
-    note: 'Only calls about gunfire: shots heard by people or by microphones in the streets, and shootings. A copy that this site makes about once an hour; the city renews its list every morning, and its server often refuses for a while.',
-    ask: copy('minneapolis', 30),
+    note: 'Only calls about gunfire: shots heard by people or by microphones in the streets, and shootings. A copy that this site makes every few hours; the city renews its list every morning, and its server often refuses for a while.',
+    ask: () => stored('minneapolis', 30),
   },
   {
     id: 'las-vegas-traffic',
@@ -427,12 +433,12 @@ export const MORE = [
     lon: -81.33,
     reach: 30,
     lag: 0,
-    late: 'up to 2 hours later',
+    late: 'up to 10 hours later, as a copy',
     exact: true,
     every: 15,
     page: 'https://www1.cityoforlando.net/opd/activecalls/activecadpolice.xml',
     terms: none('https://www.orlando.gov/'),
-    note: 'A copy that this site makes about once an hour of what officers are at. Calls that begin and end between two copies are missing.',
+    note: 'A copy of what officers are at, which this site makes every few hours, once an hour at best. Calls that begin and end between two copies are missing.',
     ask: copy('orlando'),
   },
   {
@@ -447,13 +453,13 @@ export const MORE = [
     lon: -89.05,
     reach: 20,
     lag: 0,
-    late: '2 to 6 hours later',
+    late: '2 to 6 hours later, as a copy that may be some hours older',
     hours: 2,
     exact: true,
     every: 30,
     page: 'https://illinois-edp.data.socrata.com/d/7b7d-v8d9',
     terms: none('https://illinois-edp.data.socrata.com/'),
-    note: 'A copy that this site makes about once an hour of the log of calls, with the places looked up. Shots fired and assaults with weapons are among them.',
+    note: 'A copy of the log of calls, which this site makes every few hours, once an hour at best, with the places looked up. Shots fired and assaults with weapons are among them.',
     ask: copy('rockford'),
   },
   {
@@ -468,12 +474,12 @@ export const MORE = [
     lon: -77.65,
     reach: 45,
     lag: 0,
-    late: 'up to 2 hours later',
+    late: 'up to 10 hours later, as a copy',
     exact: true,
     every: 15,
     page: 'https://www.monroecounty.gov/safety-incidents',
     terms: ['No rule about reuse found, only a general disclaimer', 'https://www.monroecounty.gov/default-disclaimer'],
-    note: 'A copy that this site makes about once an hour of the crashes, fires and smoke that crews are at.',
+    note: 'A copy of the crashes, fires and smoke that crews are at, which this site makes every few hours, once an hour at best. Those that begin and end between two copies are missing.',
     ask: copy('monroe'),
   },
   {

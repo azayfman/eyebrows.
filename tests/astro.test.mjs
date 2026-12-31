@@ -377,8 +377,13 @@ async function failures() {
   );
   await tab(p, 'Missions');
   await mode(p, 'Night sky');
-  await p.waitForTimeout(100);
-  check('the night sky shows the planets without the stars', (await p.locator(list).count()) === 10);
+  await p.waitForSelector(`${list}:has-text("Hubble")`);
+  const wanderers = await text(p, '.picklist');
+  check(
+    'the night sky shows the planets and the space stations without the stars',
+    (await p.locator(list).count()) === 13 && /Pluto/.test(wanderers) && /Tiangong/.test(wanderers),
+    wanderers,
+  );
   await tab(p, 'Stars');
   check('the empty list says why', /could not be loaded/.test(await text(p, '.picklist')));
   broken = null;

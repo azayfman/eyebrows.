@@ -6,6 +6,7 @@ import { fold } from '../../core/dom.js';
 import { EARTH_KM, KINDS, describe, guess, mildZone, n3, span } from '../look/world-kind.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
+import { warmNoise } from '../look/noise-block.js';
 import { worldBody } from '../look/world.js';
 import { wideDisc } from '../look/whirl.js';
 import { imagine } from './worlds-made.js';
@@ -380,6 +381,7 @@ export default {
       return lists;
     }
     // how many there are of each kind: worked out in small steps while nothing waits for it
+    warmNoise();
     const step = (i = 0) => {
       const end = Math.min(systems.length, i + 250);
       for (; i < end; i++)
@@ -678,7 +680,7 @@ export default {
               best.item = b.item;
             }
             // the ball
-            if (all > 0.6 && !b.body) {
+            if ((all > 0.6 || (chosen && all > 0.02)) && !b.body) {
               b.body = worldBody(U, {
                 id: b.item.id,
                 r: x.r,

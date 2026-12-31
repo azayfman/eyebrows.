@@ -4,7 +4,8 @@
 // A ray stays in one plane through the middle, so one number is enough to follow it: u = 1 / distance, which changes with the angle p
 // around the hole as u'' = 1.5 u² - u (in units of the size of the horizon). The disc is crossed at angles that are known beforehand.
 import * as THREE from '../../../vendor/three.mjs';
-import { NOISE, dice } from '../glsl.js';
+import { dice } from '../glsl.js';
+import { SOFT, noiseBlock } from './noise-block.js';
 import { PC } from '../space.js';
 
 /** Radius of the horizon in km for a mass in suns. */
@@ -46,15 +47,15 @@ vec3 glowing(float k){ // colour of a glowing body without its strength, more vi
 }
 float seen(float foot, float grain){ return smoothstep(.7, .2, foot * grain); } // streaks finer than a pixel are left out
 float swirl(float lr, float a, float foot){ // gas drawn out into streaks along the way it flows. foot: how much of lr one pixel covers
-  vec2 q = vec2(cos(a), sin(a)); vec3 o = vec3(uGrain.x); float w, s = .34 * snoise(vec3(q * 1.1, lr * 3.) + o);
-  lr += .035 * snoise(vec3(q * 2.3, lr * 6.) + o * 1.3); // the streaks sway a little
-  if ((w = seen(foot, 11.)) > 0.) s += w * .34 * snoise(vec3(q * 1.7, lr * 11.) + o * 1.7);
-  if ((w = seen(foot, 29.)) > 0.) s += w * .27 * snoise(vec3(q * 2.9, lr * 29.) + o * 2.3);
-  if ((w = seen(foot, 71.)) > 0.) s += w * .20 * snoise(vec3(q * 5.3, lr * 71.) + o * 3.1);
-  if ((w = seen(foot, 163.)) > 0.) s += w * .14 * snoise(vec3(q * 9.7, lr * 163.) + o * 4.7);
-  if ((w = seen(foot, 380.)) > 0.) s += w * .10 * snoise(vec3(q * 21., lr * 380.) + o * 5.9);
-  if ((w = seen(foot, 900.)) > 0.) s += w * .07 * snoise(vec3(q * 47., lr * 900.) + o * 6.7);
-  return s;
+  vec2 q = vec2(cos(a), sin(a)); vec3 o = vec3(uGrain.x); float w, s = .34 * soft(vec3(q * 1.1, lr * 3.) + o).x;
+  lr += .07 * soft(vec3(q * 2.3, lr * 6.) + o * 1.3).x; // the streaks sway a little
+  if ((w = seen(foot, 11.)) > 0.) s += w * .34 * soft(vec3(q * 1.7, lr * 11.) + o * 1.7).x;
+  if ((w = seen(foot, 29.)) > 0.) s += w * .27 * soft(vec3(q * 2.9, lr * 29.) + o * 2.3).x;
+  if ((w = seen(foot, 71.)) > 0.) s += w * .20 * soft(vec3(q * 5.3, lr * 71.) + o * 3.1).x;
+  if ((w = seen(foot, 163.)) > 0.) s += w * .14 * soft(vec3(q * 9.7, lr * 163.) + o * 4.7).x;
+  if ((w = seen(foot, 380.)) > 0.) s += w * .10 * soft(vec3(q * 21., lr * 380.) + o * 5.9).x;
+  if ((w = seen(foot, 900.)) > 0.) s += w * .07 * soft(vec3(q * 47., lr * 900.) + o * 6.7).x;
+  return s * 1.9;
 }
 // r: distance from the middle, a: angle on the disc, g: how much the light gains or loses on its way (motion and gravity). rgb: light, a: how solid
 vec4 discAt(float r, float a, float g, float foot){
@@ -70,10 +71,9 @@ vec4 discAt(float r, float a, float g, float foot){
   return vec4(c * uDisc.w, clamp((.3 + body) * edge * uGrain.w * smoothstep(1., .93, x), 0., 1.));
 }
 #ifdef THICK
-uniform highp sampler3D uGrit; // noise that has been worked out before
 // thin gas that is hotter than hot, in a thick cloud down to the horizon. at: direction from the middle. rgb: light on a length of 1, a: how much it hides
 float gritAt(float turn, float lr, float z, float i){
-  return 1.5 * textureLod(uGrit, vec3(turn, lr * .42 + i * .3, z * .1 + uGrain.x), 0.).x + .9 * textureLod(uGrit, vec3(turn * 3., lr * 1.1, z * .3 + .5), 0.).x - 1.2;
+  return 1.7 * soft(vec3(turn * 8., lr * 2.6 + i * 3.3, z * .5 + uGrain.x)).x + 1.1 * soft(vec3(turn * 24., lr * 7., z * 1.4 + 3.)).x;
 }
 vec4 cloudAt(float r, vec3 at, float g){
   float z = dot(at, uN) / uThick.x, dens = exp(-z * z) * smoothstep(uDisc.y, uDisc.y * .3, r);
@@ -90,7 +90,7 @@ vec4 cloudAt(float r, vec3 at, float g){
 const LENS = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>
-${NOISE}${DISC}
+${SOFT}${DISC}
 uniform float uD;         // distance of the camera in horizons
 uniform float uCap;       // angle of the cap
 uniform vec3 uX, uE1, uE2; // from the hole to the camera, and two directions across
@@ -172,43 +172,6 @@ void main(){
   gl_FragColor = vec4(light * uFade, 1.);
 }
 `;
-
-/** A block of soft noise that goes on without a seam in every direction. */
-let grit = null;
-function gritBlock() {
-  if (grit) return grit;
-  const n = 48,
-    data = new Uint8Array(n ** 3),
-    rnd = dice('grit');
-  for (const [cells, share] of [
-    [6, 0.6],
-    [16, 0.4],
-  ]) {
-    const v = Float32Array.from({ length: cells ** 3 }, rnd),
-      at = (x, y, z) => v[((z % cells) * cells + (y % cells)) * cells + (x % cells)],
-      side = Array.from({ length: n }, (_, i) => {
-        const x = (i / n) * cells,
-          c = Math.floor(x),
-          t = x - c;
-        return [c, t * t * (3 - 2 * t)];
-      }),
-      mix = (a, b, t) => a + (b - a) * t;
-    let i = 0;
-    for (const [z, tz] of side)
-      for (const [y, ty] of side)
-        for (const [x, tx] of side) {
-          const face = q => mix(mix(at(x, y, q), at(x + 1, y, q), tx), mix(at(x, y + 1, q), at(x + 1, y + 1, q), tx), ty);
-          data[i++] += 255 * share * mix(face(z), face(z + 1), tz);
-        }
-  }
-  grit = new THREE.Data3DTexture(data, n, n, n);
-  grit.format = THREE.RedFormat;
-  grit.minFilter = grit.magFilter = THREE.LinearFilter;
-  grit.wrapS = grit.wrapT = grit.wrapR = THREE.RepeatWrapping;
-  grit.unpackAlignment = 1;
-  grit.needsUpdate = true;
-  return grit;
-}
 
 const kept = new Map();
 /** Shared by all holes: the picture so far, and a small picture of the whole sky for light that comes from outside the frame. */
@@ -367,7 +330,7 @@ export function holeBody(U, o) {
       uThick: { value: new THREE.Vector2(d?.high ?? 0.42, 0.72) },
       uGrain: { value: new THREE.Vector4(rnd() * 60, d?.rough ?? 1, d?.speed ?? 0.42, d?.solid ?? 0.9) },
       uSeen: { value: null },
-      ...(thick ? { uGrit: { value: gritBlock() } } : {}),
+      uNoise: { value: noiseBlock() },
       uSky: { value: A.cube.texture },
       uSkyOn: { value: 0 },
       uSkySize: { value: A.size * 0.64 },

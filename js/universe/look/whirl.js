@@ -1,6 +1,7 @@
 // What surrounds a black hole farther out: the wide part of the disc, the two jets, and the gas that a star beside it loses.
 import * as THREE from '../../../vendor/three.mjs';
-import { NOISE, dice } from '../glsl.js';
+import { dice } from '../glsl.js';
+import { SOFT, noiseBlock } from './noise-block.js';
 
 const GLOW = /* glsl */ `
 vec3 glowing(float k){ // colour of a glowing body without its strength
@@ -57,6 +58,7 @@ const mesh = (geometry, o, order) => {
 export function wideDisc(U, { inner, outer, axis, a1, a2, kelvin, id }) {
   const uniforms = {
       uTime: U.u.uTime,
+      uNoise: { value: noiseBlock() },
       uPx: U.u.uPx,
       rel: { value: new THREE.Vector3() },
       A: { value: a1 },
@@ -82,14 +84,14 @@ export function wideDisc(U, { inner, outer, axis, a1, a2, kelvin, id }) {
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
-          ${NOISE}${GLOW}
+          ${SOFT}${GLOW}
           uniform vec4 span; uniform float uTime, light, seed, uPx; uniform vec3 N; varying vec3 v; varying vec2 q; varying float lr;
           float part(vec2 e, float l, float foot){
-            float s = .5 * snoise(vec3(e * 1.1, l * 2.1) + seed); l += .05 * snoise(vec3(e * 2.3, l * 5.) + seed * 1.3);
-            s += .36 * snoise(vec3(e * 1.6, l * 6.) + seed * 1.7) * smoothstep(.7, .2, foot * 6.);
-            s += .28 * snoise(vec3(e * 2.6, l * 17.) + seed * 2.1) * smoothstep(.7, .2, foot * 17.);
-            s += .2 * snoise(vec3(e * 4.7, l * 47.) + seed * 2.9) * smoothstep(.7, .2, foot * 47.);
-            s += .12 * snoise(vec3(e * 11., l * 130.) + seed * 3.3) * smoothstep(.7, .2, foot * 130.);
+            float s = .5 * 1.9 * soft(vec3(e * 1.1, l * 2.1) + seed).x; l += .05 * 1.9 * soft(vec3(e * 2.3, l * 5.) + seed * 1.3).x;
+            s += .36 * 1.9 * soft(vec3(e * 1.6, l * 6.) + seed * 1.7).x * smoothstep(.7, .2, foot * 6.);
+            s += .28 * 1.9 * soft(vec3(e * 2.6, l * 17.) + seed * 2.1).x * smoothstep(.7, .2, foot * 17.);
+            s += .2 * 1.9 * soft(vec3(e * 4.7, l * 47.) + seed * 2.9).x * smoothstep(.7, .2, foot * 47.);
+            s += .12 * 1.9 * soft(vec3(e * 11., l * 130.) + seed * 3.3).x * smoothstep(.7, .2, foot * 130.);
             return s;
           }
           void main(){
@@ -123,6 +125,7 @@ export function wideDisc(U, { inner, outer, axis, a1, a2, kelvin, id }) {
 export function jets(U, { start, end, wide, axis, a1, a2, id, colour = [0.5, 0.68, 1], speed = 0.8 }) {
   const uniforms = {
       uTime: U.u.uTime,
+      uNoise: { value: noiseBlock() },
       rel: { value: new THREE.Vector3() },
       A: { value: a1 },
       B: { value: a2 },
@@ -147,7 +150,7 @@ export function jets(U, { start, end, wide, axis, a1, a2, id, colour = [0.5, 0.6
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
-          ${NOISE}
+          ${SOFT}
           uniform vec4 span; uniform float uTime, light, seed; uniform vec3 N, c; varying vec3 v, n; varying float l, a, side;
           void main(){
             #include <logdepthbuf_fragment>
@@ -155,7 +158,7 @@ export function jets(U, { start, end, wide, axis, a1, a2, id, colour = [0.5, 0.6
             // what comes towards us at nearly the speed of light is much brighter than what flies away
             float mu = -dot(d, N) * side, D = sqrt(1. - span.w * span.w) / (1. - span.w * mu), beam = clamp(pow(D, 2.2), .1, 3.2);
             vec2 q = vec2(cos(a), sin(a)); float t = uTime * .22;
-            float s = .5 * snoise(vec3(q * .8, l * 1.3 - t) + seed * side) + .35 * snoise(vec3(q * 1.5, l * 4.1 - t * 2.3) + seed) + .2 * snoise(vec3(q * 3., l * 11. - t * 5.) + seed);
+            float s = .5 * 1.9 * soft(vec3(q * .8, l * 1.3 - t) + seed * side).x + .35 * 1.9 * soft(vec3(q * 1.5, l * 4.1 - t * 2.3) + seed).x + .2 * 1.9 * soft(vec3(q * 3., l * 11. - t * 5.) + seed).x;
             float knots = .55 + .9 * s, core = pow(face, 1.6);
             float lit = max(knots, 0.) * core * smoothstep(0., .08, x) * pow(1. - x, 1.3) * mix(1., .28, x);
             gl_FragColor = vec4(mix(c, vec3(1., .93, .88), .55 * core * (1. - x)) * lit * beam * light * .42, 1.);
@@ -179,6 +182,7 @@ export function jets(U, { start, end, wide, axis, a1, a2, id, colour = [0.5, 0.6
 export function stream(U, { outer, starR, kelvin, id }) {
   const uniforms = {
       uTime: U.u.uTime,
+      uNoise: { value: noiseBlock() },
       rel: { value: new THREE.Vector3() },
       S: { value: new THREE.Vector3() },
       T: { value: new THREE.Vector3() }, // the way the star moves
@@ -203,11 +207,11 @@ export function stream(U, { outer, starR, kelvin, id }) {
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
-          ${NOISE}${GLOW}
+          ${SOFT}${GLOW}
           uniform vec4 size; uniform float uTime, light; varying vec3 v; varying vec2 p;
           void main(){
             #include <logdepthbuf_fragment>
-            float t = uTime * .12, n = .5 * snoise(vec3(p.x * 7. - t, p.y * 1.4, size.w)) + .3 * snoise(vec3(p.x * 19. - t * 2.2, p.y * 3.6, size.w + 3.)) + .2 * snoise(vec3(p.x * 45. - t * 4., p.y * 8., size.w + 7.));
+            float t = uTime * .12, n = .5 * 1.9 * soft(vec3(p.x * 7. - t, p.y * 1.4, size.w)).x + .3 * 1.9 * soft(vec3(p.x * 19. - t * 2.2, p.y * 3.6, size.w + 3.)).x + .2 * 1.9 * soft(vec3(p.x * 45. - t * 4., p.y * 8., size.w + 7.)).x;
             float soft = pow(max(1. - p.y * p.y, 0.), 1.6 + n), lit = max(.5 + n * .9, 0.) * soft * smoothstep(0., .1, p.x) * smoothstep(1., .7, p.x);
             gl_FragColor = vec4(glowing(size.z * mix(1., .8, p.x)) * lit * light * .7, 1.);
           }`,

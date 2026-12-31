@@ -3,6 +3,7 @@
 import * as THREE from '../../../vendor/three.mjs';
 import { dice } from '../glsl.js';
 import { between, length } from '../space.js';
+import { SOFT, noiseBlock } from './noise-block.js';
 import { AIR, airShell, airSteps, airUniforms } from './air.js';
 import { BAKE, GROUND, PAINT, RING } from './world-land.js';
 import { daylight, styleOf } from './world-style.js';
@@ -111,7 +112,10 @@ const VERTEX = /* glsl */ `#include <common>
 
 const FRAGMENT = /* glsl */ `#include <common>
   #include <logdepthbuf_pars_fragment>
-  ${GROUND}${PAINT}
+  ${SOFT}
+  float gn(vec3 x){ return soft(x).x; }
+  vec4 gnd(vec3 x){ return soft(x); }
+  ${PAINT}
   uniform samplerCube uMap, uSky; uniform float uRes, uRelief, uFine, uAlt, uFlow, uClouds, uSkyHigh, uDim, uAurora;
   uniform vec3 oUp, oSun, oSun2, uLight, uLight2, uCloudColour; uniform mat3 uDrift;
   varying vec3 vN, vD;
@@ -230,6 +234,7 @@ export function worldBody(U, o) {
     twist[i] = Math.sign(lat) * (S.gas ? 3 : 2.2 + 1.6 * rnd());
   }
   const shape = {
+      uNoise: { value: noiseBlock() },
       uS: { value: v3(S.seed) },
       uForm: { value: v4(S.form) },
       uBands: { value: v4(S.bands) },
@@ -340,6 +345,7 @@ export function worldBody(U, o) {
         uniforms: {
           uRing: uniforms.uRing,
           uR: uniforms.uR,
+          uNoise: shape.uNoise,
           uS: shape.uS,
           rel: { value: new THREE.Vector3() },
           A: { value: X0 },
@@ -359,7 +365,8 @@ export function worldBody(U, o) {
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
-          ${GROUND}${RING} uniform vec3 N, sun, uLight, ca, cb; varying vec3 q, v;
+          ${SOFT} float gn(vec3 x){ return soft(x).x; }
+          ${RING} uniform vec3 N, sun, uLight, ca, cb; varying vec3 q, v;
           void main(){
             #include <logdepthbuf_fragment>
             float r = length(q), foot = fwidth(r) / (uRing.y - uRing.x), a = ringAt(r, foot); if (a <= 0.) discard;
@@ -392,6 +399,7 @@ export function worldBody(U, o) {
           D: { value: new THREE.Vector3() },
           B: { value: new THREE.Vector3() },
           k: { value: S.tail },
+          uNoise: shape.uNoise,
           uS: shape.uS,
         },
         // gas that the star blows off the planet: a long cone away from the star, bent back along the orbit
@@ -405,7 +413,8 @@ export function worldBody(U, o) {
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
-          ${GROUND} uniform float uTime, k; uniform vec3 uS; varying vec3 v, n; varying vec2 w;
+          ${SOFT} float gn(vec3 x){ return soft(x).x; }
+          uniform float uTime, k; uniform vec3 uS; varying vec3 v, n; varying vec2 w;
           void main(){
             #include <logdepthbuf_fragment>
             float face = pow(abs(dot(normalize(v), normalize(n))), 2.2), s = .6 + .8 * gn(vec3(cos(w.y) * 1.6, sin(w.y) * 1.6, w.x * 9. - uTime * .12) + uS) + .5 * gn(vec3(cos(w.y) * 4., sin(w.y) * 4., w.x * 26. - uTime * .3) + uS);

@@ -4,6 +4,7 @@ import { COMMON, LAMP, SPOT, dice, heat } from '../glsl.js';
 import { AU, CENTRE, PC, length, place, say } from '../space.js';
 import { holeBody, horizon } from '../look/hole.js';
 import { jets, stream, wideDisc } from '../look/whirl.js';
+import { warmNoise } from '../look/noise-block.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
 import { axes, kepler } from './worlds.js';
@@ -79,6 +80,7 @@ export default {
       holes = [];
     let whole = false; // all layers are there
     U.on('complete', () => (whole = true));
+    warmNoise();
 
     /* ---- where they are ---- */
     /** The anchor of a hole: the one of its galaxy or of the star beside it, so that they fit together. */
@@ -417,6 +419,17 @@ export default {
       live.splice(live.indexOf(L), 1);
       for (const x of [L.body, L.wide, L.beam, L.mate, L.flow, ...(L.lines || []), ...(L.stars?.values() || [])]) x?.dispose?.();
     }
+
+    // whoever chooses a hole probably flies there: its shader is made before that
+    const ready = new Set();
+    U.on('choose', x => {
+      const h = x?.hole,
+        kind = h?.looks?.thick ? 'thick' : 'thin';
+      if (!h || ready.has(kind) || live.length) return;
+      ready.add(kind);
+      const b = holeBody(U, { id: h.id, suns: h.m, axis: h.axis, disc: h.looks });
+      b.compile().then(() => b.dispose());
+    });
 
     const named = [], // [hole, weight]: what may get a name at the moment
       stars = [], // holes with a star that nobody else draws, near enough to see it

@@ -113,7 +113,7 @@ export default {
         kind,
         flat,
         axes: axes(g[F.ra], g[F.dec], inc, pa, side),
-        at: fromRaDec(g[F.ra], g[F.dec], g[F.d] + g[F.deep]), // its depth in a group is a guess, so the text gives the plain distance
+        at: LOOKS[id]?.at || fromRaDec(g[F.ra], g[F.dec], g[F.d] + g[F.deep]), // its depth in a group is a guess, so the text gives the plain distance
         known,
         inc,
         pa,
@@ -148,7 +148,7 @@ export default {
           r,
           get view() {
             // closer to M87, or its jet would be too small to see
-            return r * (LENSES[id]?.view || (id === 'M87' ? 1.1 : 2.7)) * (U.w < U.h ? 1.7 : 1);
+            return r * (LENSES[id]?.view || (id === 'M87' ? 0.45 : 2.7)) * (U.w < U.h ? 1.7 : 1);
           },
           // the famous ones from where everybody knows them, the others from above
           get from() {
@@ -168,7 +168,7 @@ export default {
             ...(LENSES[id] ? [['Bent light', 'only seen from the direction of the Earth']] : []),
           ],
           get made() {
-            if (known.kind === 'early')
+            if (known.kind === 'early' || LOOKS[id]?.first)
               return 'Even the largest telescopes see only a few points of it. Its distance, brightness and rough size are measured; all clumps, colours and stars are generated.';
             if (LENSES[id])
               return 'The bent pictures are drawn in their true size, their light and fine shape by hand. They belong to our line of sight: seen from anywhere else they would not be there, so they fade when you fly sideways. The galaxy itself is generated.';
@@ -523,7 +523,6 @@ export default {
       let far2 = 1e18;
       pieces.sort((s, t) => s.gap - t.gap);
       for (const s of pieces) {
-        if (s.crowd) continue;
         // no galaxy here reaches further than 200,000 parsecs
         if (s.gap > near.d && s.gap > 0.2 / least) break;
         const e = s.half / 32767,
@@ -538,7 +537,7 @@ export default {
             r = SIZE[a[j + 2]],
             // how close, counted in its own size: a dwarf nearby matters less than a giant
             v = d2 / r;
-          if (v < far2) {
+          if (v < far2 && !s.crowd) {
             far2 = v;
             near.piece = s;
             near.i = i;
@@ -612,7 +611,8 @@ export default {
             px,
             on,
             d,
-            open: open.value,
+            // some are looked at from so close that they would be dim like the inside of a galaxy
+            open: Math.max(open.value, L.look.lit || 0),
             eye: L.axes.map(e => -(e[0] * rel[0] + e[1] * rel[1] + e[2] * rel[2]) / L.r),
           });
           if (slot < 8) s.hide[slot++].set(i, 1 - on);

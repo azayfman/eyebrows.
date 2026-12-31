@@ -111,7 +111,7 @@ export const LOOKS = {
     thick: 0.05,
     jet: [3, 0.95, 0.42, 0, 0.55],
   },
-  M87: { jet: [1, 0.045, 0.0035, 1, 5] },
+  M87: { lit: 0.14, jet: [1, 0.045, 0.0035, 1, 16] },
   NGC5128: {
     arm: [2, turn(10), 0],
     bar: [0, 0, 0.8, 1.8],
@@ -209,6 +209,8 @@ export const LOOKS = {
   CygnusA: { jet: [2, 2.1, 0.45, 0.4, 0.3] },
   HerculesA: { jet: [2, 4.6, 0.9, 0.3, 0.3] },
   Alcyoneus: { jet: [2, 40, 9, 0.5, 0.12] },
+  // the place of its star Earendel, so that the star is found inside it
+  Earendel: { at: [7749.8374, 2713.8763, -2556.3441], first: true, disc: 0, ball: 0.05, core: 0.3 },
   // a lens of gravity that is a spiral with a bar
   EinsteinCross: {
     arm: [2, turn(16), 0],

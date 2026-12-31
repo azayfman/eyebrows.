@@ -112,8 +112,8 @@ export function members(id) {
     normal = () => rnd() + rnd() + rnd() + rnd() - 2;
   if (FIELDS.includes(id))
     return Array.from({ length: 900 }, () => {
-      const mv = -16.8 + 1.3 * Math.log(1 - rnd() * 0.985);
-      return [[normal() * 1.3, normal() * 1.3, normal() * 1.3], mv, 0.04 + 0.9 * rnd() ** 1.4, 6 * 10 ** (-0.15 * (mv + 20))];
+      const mv = -17.2 + 1.5 * Math.log(1 - rnd() * 0.985);
+      return [[normal() * 0.45, normal() * 0.45, normal() * 0.45], mv, 0.04 + 0.9 * rnd() ** 1.4, 9 * 10 ** (-0.15 * (mv + 20))];
     });
   return Array.from({ length: 170 }, (_, i) => {
     const far = i < 2 ? 0.05 * i : 0.13 * Math.sqrt((1 - rnd() * 0.965) ** -1.25 - 1) + 0.02,

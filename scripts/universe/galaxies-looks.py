@@ -122,10 +122,10 @@ def look(name, survey, fov, g):
     ring = (rr > 0.2) & (rr < 0.75)
     tint = float(np.median(blu[ring] / np.maximum(red[ring], 1e-4)))
     # what is redder than most is old, what is bluer is young. The pictures differ in colour, so each is measured against itself
-    lo, hi = tint * 0.62, max(tint * 1.7, 0.9)
+    lo, hi = (0.5, 1.4) if name in WIDE else (tint * 0.62, max(tint * 1.7, 0.9))
     share = np.clip((blu / np.maximum(red, 1e-3) - lo) / (hi - lo), 0, 1)
     # the middle is overexposed in most pictures and says nothing about colour: it is old
-    share = blur(share.astype("f4"), 3 * k) * np.clip((rr - 0.06) / 0.2, 0, 1)
+    share = blur(share.astype("f4"), 3 * k) * (1 if name in WIDE else np.clip((rr - 0.06) / 0.2, 0, 1))
     young, old = lum * share, lum * (1 - share)
     # dust: darker than the surroundings on the scale of a lane
     wide = np.maximum(blur(lum.astype("f4"), 9 * k), blur(lum.astype("f4"), 22 * k) * 0.92)
@@ -138,7 +138,7 @@ def look(name, survey, fov, g):
         o, y_ = (v * unit / (np.quantile(lum, 0.997) / 2.4) for v in (o, y_))
         core = 1
     # nothing may burn out: what is far above the usual is held back
-    o, y_ = (lim * (1 - np.exp(-v / lim)) for v, lim in ((o, 6 if name in WIDE else 1.0 + 1.6 * core), (y_, 6 if name in WIDE else 3.2)))
+    o, y_ = (lim * (1 - np.exp(-v / lim)) for v, lim in ((o, 2.6 if name in WIDE else 1.0 + 1.6 * core), (y_, 2.6 if name in WIDE else 3.2)))
     lumps = 0 * young if name in WIDE else np.clip(young - blur(young.astype("f4"), 5 * k), 0, None)
     gas = lumps / unit / np.exp(-1.1 * rr) * 1.6
     edge = 1 - np.clip((rr - 0.92) / 0.33, 0, 1)

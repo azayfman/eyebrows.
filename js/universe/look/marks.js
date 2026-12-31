@@ -50,7 +50,7 @@ export async function marks(U, kinds, seen) {
           at: () => pl,
           r,
           get view() {
-            return (bends ? bends.view * PC : filled ? 0.9 * MPC : 2.6 * Math.max(r, 0.25 * MPC)) * (U.w < U.h ? 1.7 : 1);
+            return (bends ? bends.view * PC : filled ? 0.32 * MPC : 2.6 * Math.max(r, 0.25 * MPC)) * (U.w < U.h ? 1.7 : 1);
           },
           // the arcs around it are only seen from our side
           ...(bends ? { from: g.at.map(v => -v), up: fromRaDec(0, 90, 1) } : {}),

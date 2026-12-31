@@ -78,7 +78,7 @@ export const GREAT = [
   ['SDP81', 'SDP.81', [], l, 135.7983, 0.6517, { z: 0.2999 }, 0.015, 38, 'An almost perfect ring: a dusty galaxy of the young universe, seen with radio telescopes in finer detail than anything else that far.'],
   ['NGC6505', 'NGC 6505', ["Altieri's Ring"], l, 267.7815, 65.5314, { z: 0.0424 }, 0.03, 48, 'A complete ring of bent light around the middle of a well known galaxy, unnoticed until the Euclid telescope saw it in 2023.'],
   ['ESO325_4', 'ESO 325-4', [], l, 205.8913, -38.1758, { z: 0.034 }, 0.04, 40, 'The closest galaxy whose bent light was used to test Einstein\'s gravity. He was right.'],
-  ['Earendel', 'Earendel', ['WHL0137-LS', 'Sunrise Arc'], l, 24.3474, -8.4565, { z: 5.93 }, 0.004, 64, 'The most distant single star or pair of stars known, visible only because a cluster in front of it makes it thousands of times brighter.'],
+  ['Earendel', 'Sunrise Arc', ['WHL0137-LS', 'galaxy of Earendel'], l, 24.3474, -8.4565, { z: 5.93 }, 0.004, 64, 'The galaxy of Earendel, the most distant star ever seen. A cluster in front of it pulls its picture into a long arc and makes that one star thousands of times brighter.'],
 
   ['MoM-z14', 'MoM-z14', [], g, 150.0933, 2.2732, { z: 14.44 }, 0.0006, 78, 'The most distant galaxy with a sure distance when this was written. Its light left 280 million years after the Big Bang.'],
   ['JADES-GS-z14-0', 'JADES-GS-z14-0', [], g, 53.08294, -27.85563, { z: 14.18 }, 0.0012, 76, 'Surprisingly large and bright for its time, 290 million years after the Big Bang, and already with oxygen from dead stars.'],

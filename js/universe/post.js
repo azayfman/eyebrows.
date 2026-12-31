@@ -45,7 +45,7 @@ export function makePost(U, type) {
            + (four(mid, n, w, s(vec2(-2,2))) + four(mid, n, e, s(vec2(2,2))) + four(mid, z, w, s(vec2(-2,-2))) + four(mid, z, e, s(vec2(2,-2)))) * .125;
          float l = max(c.r, max(c.g, c.b));
          gl_FragColor = cut > 0. ? vec4(c.rgb * smoothstep(cut, cut * 3., l), min(l, 8.)) : c; }`,
-      { a: tex(), px: vec(), cut: { value: 0 }, rim: { value: 0 } },
+      { a: tex(), px: vec(), cut: { value: 0 } },
     ),
     up = flat(
       `uniform sampler2D a, b; uniform vec2 px; uniform float k; varying vec2 vUv;
@@ -80,8 +80,8 @@ export function makePost(U, type) {
            vec2 q = (p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) / lens * .5 + .5, in_ = step(abs(q - .5), vec2(.5));
            vec3 l = texture2D(a, q).rgb; float b = max(l.r, max(l.g, l.b));
            if (cut > 0.) l *= smoothstep(cut * .35, cut * 1.6, b);
-           w *= mix(1., in_.x * in_.y, rim); c += l * w * in_.x * in_.y; n += w; }
-         gl_FragColor = vec4(c / max(n, .001), 1.); }`,
+           c += l * w * mix(in_.x * in_.y, 1., rim); n += w; }
+         gl_FragColor = vec4(c / n, 1.); }`,
       { a: tex(), uFlow: U.u.uFlow, lens: vec(), far: { value: 0 }, fall: { value: 0 }, cut: { value: 0 }, rim: { value: 0 } },
     ),
     // At last the picture and the lines come together. A line keeps more light than it really would, or one could not see it.

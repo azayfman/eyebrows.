@@ -43,7 +43,7 @@ void main(){
   vL = len;
   // drawn out over a line the same light is fainter, but not by as much as it would really be: one wants to see it
   float thin = pow(wide * 2. / (wide * 2. + len), .3);
-  vC = mix(hue, vec3(1.), .12) * fade * uLight * (.1 + 1.5 * pow(look.y, 2.2)) * thin * (1. + .5 * uWarp * (1. - far)) + vec3(.62, .66, .74) * dust * (.35 + .65 * look.y);
+  vC = mix(hue, vec3(1.), .12) * fade * uLight * (.17 + 1.5 * look.y * look.y) * thin * (1. + .5 * uWarp * (1. - far)) + vec3(.62, .66, .74) * dust * (.35 + .65 * look.y);
 }`,
   FRAG = /* glsl */ `
 varying vec3 vC, vS; varying float vL;
@@ -58,7 +58,7 @@ export default {
   name: 'Light streaks',
   async make(U) {
     const { THREE } = U,
-      n = Math.round({ low: 1400, medium: 2400, high: 3800 }[U.q.name]),
+      n = Math.round({ low: 1600, medium: 2800, high: 4800 }[U.q.name]),
       rnd = dice('lights'),
       base = new Float32Array(n * 3).map(rnd),
       look = new Float32Array(n * 3),
@@ -107,9 +107,11 @@ export default {
     U.post.lights = over;
     /** Puts the lights where the stars of this moment are seen, each at a chance distance. */
     function settle() {
-      const got = U.layers.get('stars')?.lights?.(n);
+      // the rest stays evenly spread, so that no side of the picture is empty
+      const most = Math.round(n * 0.4),
+        got = U.layers.get('stars')?.lights?.(most);
       if (!got?.n) return;
-      const m = Math.min(n, got.n);
+      const m = Math.min(most, got.n);
       for (let i = 0; i < m; i++) {
         const r = 0.12 + 0.8 * Math.cbrt(rnd());
         for (let k = 0; k < 3; k++) base[i * 3 + k] = ((((got.dir[i * 3 + k] * r) / 2 + 0.5 + shift[k]) % 1) + 1) % 1;

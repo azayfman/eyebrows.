@@ -19,9 +19,10 @@ export function lamp(U, m, out = [0, 0]) {
   const f = 10 ** (0.4 * (U.u.uFaint.value - m));
   if (f < 0.02) out[0] = out[1] = 0;
   else {
-    const g = Math.log2(1 + f);
-    out[0] = U.u.uDpr.value * Math.min(34, Math.max(1.5, 1.5 + 0.62 * g));
-    out[1] = Math.min(0.16 * f + 0.1 * g, 7);
+    const g = Math.log2(1 + f),
+      t = Math.min(1, (f - 0.02) / 0.04);
+    out[0] = U.u.uDpr.value * Math.min(44, 2.6 + 0.105 * g * g);
+    out[1] = Math.min(0.62 * Math.log2(1 + 0.32 * f), 9) * t * t * (3 - 2 * t);
   }
   return out;
 }

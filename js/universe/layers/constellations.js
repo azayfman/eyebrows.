@@ -283,7 +283,8 @@ export default {
         for (const g of figures) {
           const w = g === chosen ? 90 : g.item.rank * 0.72 * shown;
           if (w < 14) continue;
-          for (let i = 0; i < 3; i++) rel[i] = (g.sign[i] - c[i]) * PC;
+          // four times as far away as it is: names are left out when their thing fills the picture, but a figure is only lines
+          for (let i = 0; i < 3; i++) rel[i] = (g.sign[i] - c[i]) * PC * 4;
           add(g.item, w, rel);
         }
       },

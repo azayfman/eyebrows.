@@ -564,12 +564,20 @@ export function makeLabels(U, { blocks, calm }) {
     g.globalAlpha = a * (r < 2 ? 0.95 : 0.14);
     g.fill();
     if (r >= 2) {
+      // a dark line below the light one, else it is lost in front of a white star
+      if (!room) {
+        g.globalAlpha = a * 0.5;
+        g.lineWidth = 4;
+        g.strokeStyle = '#0b0814';
+        g.stroke();
+        g.strokeStyle = '#d5eaff';
+      }
       g.globalAlpha = a * 0.9;
-      g.lineWidth = 1.1;
+      g.lineWidth = room ? 1.1 : 1.6;
       g.stroke();
     }
     if (room) paint(s, Math.max(x - s.w / 2, t.x + t.r + 14), t.y - Math.max(8, r + 7) - s.h, a);
-    else paint(s, t.x - s.w / 2, t.y + Math.max(r, t.r) + 12, a);
+    else paint(s, t.x - s.w / 2, Math.max(64, t.y - Math.max(r, t.r) - 12 - s.h), a);
   }
 
   U.on('draw', draw);

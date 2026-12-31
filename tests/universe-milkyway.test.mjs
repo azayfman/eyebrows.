@@ -108,7 +108,10 @@ check(
 check('and lists count them', (await uni(U => U.items.count('nebula'))) > 4000);
 
 await uni(U => U.jump('M42'));
-check('the Orion Nebula becomes a volume', await until(U => U.layers.get('nebulae').list[0].cloud?.fade === 1));
+check(
+  'the Orion Nebula becomes a volume',
+  await until(U => U.layers.get('nebulae').list.find(o => o.id === 'M42').cloud?.fade === 1),
+);
 const orion = await light();
 check('and glows', orion.mean > 8 && orion.top > 90, orion);
 const aimed = await uni(U => {
@@ -142,11 +145,7 @@ const star = await until(U => {
   const s = U.layers.get('milkyway').closest?.(3)?.[0];
   return s && { id: s.id, same: !!U.items.find(s.id), km: s.km };
 });
-check(
-  'there are stars to fly to where no catalogue reaches',
-  star?.id.startsWith('gen:milkyway:') && star.same && star.km > 0,
-  star,
-);
+check('there are stars to fly to where no catalogue reaches', star?.id.startsWith('gen:mw:') && star.same && star.km > 0, star);
 check('no shader fails', !shaders.length, shaders);
 check('nothing breaks', !errs.length, errs);
 done();

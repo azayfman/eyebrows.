@@ -52,6 +52,14 @@ check('no name is used twice', by.size === named.list.length);
   check('all forty galaxies of Messier are there', all.length >= 38, all.length);
 }
 check('Andromeda is 2.5 million light years away', near(by.get('M31')[F.d], 0.776, 0.03));
+{
+  const d = named.list
+      .filter(g => Math.hypot(g[F.ra] - 187.7, g[F.dec] - 12.4) < 6 && g[F.d] > 12 && g[F.d] < 21)
+      .map(g => g[F.d] + g[F.deep]),
+    mid = d.reduce((s, v) => s + v, 0) / d.length,
+    deep = Math.sqrt(d.reduce((s, v) => s + (v - mid) ** 2, 0) / d.length);
+  check('the Virgo Cluster is neither a flat sheet nor a needle', d.length > 150 && deep > 0.4 && deep < 2.5, deep);
+}
 check('M87 is in the Virgo Cluster', near(by.get('M87')[F.d], 16.5, 0.05));
 check(
   'the companions of the Milky Way are there',

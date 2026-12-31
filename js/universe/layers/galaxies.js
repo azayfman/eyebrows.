@@ -109,7 +109,7 @@ export default {
         kind,
         flat,
         axes: axes(g[F.ra], g[F.dec], inc, pa, side),
-        at: fromRaDec(g[F.ra], g[F.dec], g[F.d]),
+        at: fromRaDec(g[F.ra], g[F.dec], g[F.d] + g[F.deep]), // its depth in a group is a guess, so the text gives the plain distance
         known,
         inc,
         pa,

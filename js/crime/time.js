@@ -17,13 +17,22 @@ export function moment(text, tz) {
   const ahead = u => Date.parse(there(u, tz) + 'Z') - u;
   return t - ahead(t - ahead(t)); // looked at twice, for the hours around a change of the clocks
 }
-/** "October 2026", "22 Dec 2026" or "22 Dec 2026, 13:05", as exact as the publisher is, on the clock there. */
-export function dated({ when, only }, tz) {
-  const f = o => new Date(when).toLocaleString('en-GB', { timeZone: tz, year: 'numeric', ...o });
-  return only === 'month'
-    ? f({ month: 'long' })
-    : f({ day: 'numeric', month: 'short', ...(only !== 'day' && { hour: '2-digit', minute: '2-digit' }) });
+/* One writer of dates for each clock and form. To make one takes forty times as long as to use it, and a list has thousands of dates. */
+const writers = new Map(),
+  FORMS = {
+    month: { year: 'numeric', month: 'long' },
+    day: { year: 'numeric', month: 'short', day: 'numeric' },
+    time: { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' },
+    weekday: { weekday: 'long', day: 'numeric', month: 'long' },
+  };
+/** A moment on the clock there, in one of the FORMS: "October 2026", "22 Dec 2026", "22 Dec 2026, 13:05" or "Tuesday 22 December". */
+export function write(ms, form, tz) {
+  const k = form + tz;
+  if (!writers.has(k)) writers.set(k, new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...FORMS[form] }));
+  return writers.get(k).format(ms);
 }
+/** The date of a report, as exact as the publisher is, on the clock there. */
+export const dated = ({ when, only }, tz) => write(when, only || 'time', tz);
 /** The date of a moment in UTC: "2026-12-22". Many systems hand out a bare date as its midnight in UTC. */
 export const day = ms => new Date(ms).toISOString().slice(0, 10);
 /** For numbers that mean the clock there, although the system calls them UTC. */

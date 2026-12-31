@@ -1,21 +1,29 @@
-// for one trial only: pictures drawn while three pages are busy side by side, as in the tests of Astro
+// for one trial only: the first seconds in a freshly started engine, two pages side by side
 import { serve, browser, context, open } from './lib.mjs';
-const site = await serve(), b = await browser();
+const site = await serve();
 const css = {
   'as it is': '',
-  'as before': '.panel,.sky,.gwrap{box-shadow:0 10px 34px #0000006b,inset 0 1px 0 #ffffff0d!important}#top{box-shadow:0 6px 26px 4px #0b0910}',
-  'flat': '*{-webkit-mask-image:none!important;mask-image:none!important;box-shadow:none!important;background-image:none!important}',
+  'flat': '*{-webkit-mask-image:none!important;mask-image:none!important;box-shadow:none!important;background-image:none!important}*,*::before,*::after{animation:none!important;transition:none!important}.tabs::before,.nav::before{display:none!important}',
+  'no slide': '.tabs::before,.nav::before{display:none!important}',
+  'no masks': '*{-webkit-mask-image:none!important;mask-image:none!important}',
+  'no glide': '*,*::before,*::after{animation:none!important;transition:none!important}',
+  'no weave': ':root{--weave:linear-gradient(#0000,#0000)!important;--light:linear-gradient(#0000,#0000)!important}',
 };
-const one = async c => {
-  const ctx = await context(b, { viewport: { width: 1280, height: 800 } }), { p } = await open(ctx, site.base, '#/astro');
+const one = async (b, c) => {
+  const ctx = await context(b, { viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(c => {
+    addEventListener('DOMContentLoaded', () => { document.head.appendChild(document.createElement('style')).textContent = c; });
+    window.sec = []; const f = () => { const s = Math.floor(performance.now() / 1000); window.sec[s] = (window.sec[s] || 0) + 1; requestAnimationFrame(f); }; requestAnimationFrame(f);
+  }, c);
+  const { p } = await open(ctx, site.base, '#/astro');
   await p.waitForSelector('.dates .item >> nth=5');
-  await p.addStyleTag({ content: c || 'a{}' });
   await p.selectOption('.skytools select', '60');
-  await p.waitForTimeout(1200);
-  const n = await p.evaluate(async () => { const cv = document.querySelector('.stage canvas'), f0 = +cv.dataset.frames; let n = 0; const t = performance.now(); while (performance.now() - t < 1600) { await new Promise(requestAnimationFrame); n++; } return [+cv.dataset.frames - f0, n]; });
-  await ctx.close();
-  return n.join('/');
+  await p.waitForTimeout(6000);
+  return (await p.evaluate(() => Array.from(window.sec, x => x || 0))).join(' ');
 };
-for (const round of [1, 2, 3]) for (const [n, c] of Object.entries(css)) console.log('PAINT', round, n + ':', (await Promise.all([one(c), one(c), one(c)])).join('  '));
-await b.close();
+for (const round of [1, 2]) for (const [n, c] of Object.entries(css)) {
+  const b = await browser();
+  console.log('PAINT', round, n + ':', (await Promise.all([one(b, c), one(b, c)])).join('  |  '));
+  await b.close();
+}
 process.exit(0);

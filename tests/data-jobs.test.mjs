@@ -811,6 +811,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['cloudflare-dns.com', u => names(u)],
       ['g.example/', undefined], // a page that is not there
       ['sold.example', page('This domain is for sale')],
+      ['drowsy.example', () => { throw new Error('no answer'); }], // prettier-ignore
       ['asleep.example', () => { throw new Error('no answer'); }], // prettier-ignore
       ['.example/', page('A tool')],
     ],
@@ -846,7 +847,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
                       tool('Sold', 'https://sold.example/'),
                       tool('Closed', 'https://www.binaryedge.io/'),
                       tool('Asleep', 'https://asleep.example/'),
-                      tool('Fill in', 'https://g.example/user/NAME', { editUrl: true }),
+                      tool('Drowsy', 'https://drowsy.example/'),
+                      tool('Fill in', 'https://g.example/user/%3Cname%3E', { editUrl: true }),
                     ],
                   },
                 ],
@@ -859,20 +861,24 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         ],
         ...there,
       ],
-      { prev: { data: { silent: ['https://asleep.example/'] } } },
+      { prev: { data: { silent: { 'https://asleep.example/': '2026-01-02' } } } },
     );
   same('tool directory: dead, doubled and harmful entries stay out, and what to know is marked', dir.data?.rows.slice(600), [
     ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64],
     ['Costly', 'http://d.example/', '', 1, 'Search', 2 | 32],
     ['Asleep', 'https://asleep.example/', '', 1, 'Search', 128],
-    ['Fill in', 'https://g.example/user/NAME', '', 1, 'Search', 16],
+    ['Drowsy', 'https://drowsy.example/', '', 1, 'Search', 0],
+    ['Fill in', 'https://g.example/user/%3Cname%3E', '', 1, 'Search', 16],
   ]);
   check(
     'tool directory: says how many addresses no longer work',
     /and 5 whose address no longer works/.test(dir.extra.note),
     dir.extra,
   );
-  same('tool directory: remembers who was silent', dir.data?.silent, ['https://asleep.example/']);
+  same('tool directory: remembers since when a page is silent', dir.data?.silent, {
+    'https://asleep.example/': '2026-01-02',
+    'https://drowsy.example/': new Date().toISOString().slice(0, 10),
+  });
   same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username']);
   const few = await run('tools', [['OSINT-Framework', { name: 'x', children: [{ name: 'Maps', children: fill.slice(0, 20) }] }]]);
   check('tool directory: a list that shrank is a fault', /Only 20 tools/.test(few.error || ''), few);

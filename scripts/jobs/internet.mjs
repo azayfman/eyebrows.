@@ -190,14 +190,14 @@ export const internet = {
         await get('https://raw.githubusercontent.com/lockfale/OSINT-Framework/master/public/arf.json', { timeout: 60e3 }),
       );
       if (rows.length < 600) throw new Error(`Only ${rows.length} tools were read`);
-      const seen = await checkTools(
-          rows.map(x => x[1]),
-          new Set(rows.filter(x => x[5] & MARKS.edit).map(x => x[1])),
-        ),
+      const seen = await checkTools(rows.map(x => x[1])),
         here = rows.filter(x => !seen?.gone.has(x[1])),
-        silent = seen ? [...seen.silent] : prev?.data.silent || [];
-      // once can happen to anybody; the second month in a row is worth a word
-      for (const x of here) if (silent.includes(x[1]) && prev?.data.silent?.includes(x[1])) x[5] |= MARKS.silent;
+        // address -> the first day on which it gave no answer
+        before = prev?.data.silent || {},
+        today = new Date().toISOString().slice(0, 10),
+        silent = seen ? Object.fromEntries([...seen.silent].map(u => [u, before[u] || today])) : before;
+      // once can happen to anybody; weeks later still no answer is worth a word
+      for (const x of here) if (Date.now() - Date.parse(silent[x[1]]) > 20 * DAY) x[5] |= MARKS.silent;
       // a tool names its subject by the place in the list, and a subject may have lost its last tool
       const used = groups.filter((_, i) => here.some(x => x[3] === i)),
         place = groups.map(g => used.indexOf(g));

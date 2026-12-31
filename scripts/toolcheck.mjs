@@ -85,13 +85,13 @@ async function twice(list, lane, first, second = first) {
   return out;
 }
 /**
- * urls: the addresses. byHost: those that stand for many pages ("…/photo.php?id=ID-HERE"), where only the site is looked up.
+ * urls: the addresses. Of one that has to be filled in first ("…/search?q=<name>") only the site is looked up.
  * Gives { gone: Set, silent: Set }, or null when so much failed that the fault must be on this side. A silent one may only
  * dislike programs, so that alone is no reason to leave it out.
  */
-export async function checkTools(urls, byHost = new Set()) {
+export async function checkTools(urls) {
   const host = u => new URL(u).hostname,
-    blank = u => byHost.has(u) || /%3C|[<{]/i.test(u), // "…/search?q=<name>"
+    blank = u => /%3C|[<{]|-HERE\b|search_?term|\/@?username\b/i.test(u),
     all = [...new Set(urls)],
     hosts = [...new Set(all.map(host))].filter(h => !CLOSED.test(h)),
     dns = await twice(

@@ -56,16 +56,16 @@ export const GREAT = {
       float z0 = -.36 + .70 * R * R + .17 * core + .10 * S(vec3(w.xy * .7, .2)) + .04 * T(vec3(w.xy * 1.5, w.z));
       z0 += .12 * smoothstep(-.02, .05, dot(k - vec2(-.07, -.07), vec2(-.72, -.70))) * (1. - smoothstep(.10, .26, length(k - vec2(-.10, -.12)))); // the bright bar south-east of the stars
       float deep = z0 - w.z, back = 1. - smoothstep(.62, .90, length(p) + .10 * S(p * .7)), wall = smoothstep(-.015, .055, deep) * back, skin = wall * bump(deep - .05, .10);
-      float gas = (skin * (.30 + .55 * t + .45 * t2) + wall * .16) * mix(.34, 1., core) + .10 * back * core * t2 * smoothstep(-.2, .0, deep);
+      float gas = (skin * (.30 + .55 * t + .45 * t2) + wall * .16) * mix(.70, 1., core) + .10 * back * core * t2 * smoothstep(-.2, .0, deep);
       // the wings: the rim of the bowl, strong near the stars, gone on the far side
       float turned = acos(clamp(dot(normalize(q + 1e-4), vec2(-.47, .88)), -1., 1.)), wing = 1. - smoothstep(.7, 2.7, turned + .5 * S(p * .6));
       float sweep = T(vec3(R * 1.9, atan(q.y, q.x) * .20, w.z * .6)), fine = T(vec3(R * 4.6, atan(q.y, q.x) * .55, w.z * 1.4));
-      gas += back * wing * bump(w.z + .02, .26) * (bump(R - .60 - .05 * S(w * .7), .075) * (.20 + .9 * sweep * (.4 + fine)) + .35 * smoothstep(.25, .6, R) * (1. - smoothstep(.6, .72, R)) * sweep * fine);
+      gas += 2.4 * back * wing * bump(w.z + .02, .30) * (bump(R - .60 - .05 * S(w * .7), .075) * (.20 + .9 * sweep * (.4 + fine)) + .35 * smoothstep(.25, .6, R) * (1. - smoothstep(.6, .72, R)) * sweep * fine);
       // the dark bay in front of it all, wide in the east and pointed at its end, and the lane towards the small round one in the north
-      vec3 from_ = vec3(-.92, .50, .22), to_ = vec3(-.215, .372, .06), way = to_ - from_; float along = clamp(dot(w - from_, way) / dot(way, way), 0., 1.);
-      float bay = 1. - smoothstep(-.02, .06, length(w - from_ - way * along) - mix(.20, .035, pow(along, .8)) + .045 * S(w * 1.4) + .03 * (t - .4));
+      vec3 from_ = vec3(-.92, .50, .22), to_ = vec3(-.175, .345, .10), way = to_ - from_; float along = clamp(dot(w - from_, way) / dot(way, way), 0., 1.);
+      float bay = 1. - smoothstep(-.02, .06, length(w - from_ - way * along) - mix(.20, .050, pow(along, .8)) + .045 * S(w * 1.4) + .03 * (t - .4));
       bay = max(bay, .75 * (1. - smoothstep(.01, .08, stick(w, vec3(-.30, .42, .06), vec3(.16, .52, .04)) + .035 * S(w * 1.5 + .4))));
-      float dust = wall * smoothstep(.05, .30, deep) * (.5 + .5 * t) + bay * (.55 + .45 * t2) + skin * .08;
+      float dust = wall * smoothstep(.16, .55, deep) * (.12 + .3 * t) + bay * (.55 + .45 * t2) + skin * .08;
       float m43 = length(w - vec3(-.25, .56, .03)) + .03 * S(w * 1.7), inside = 1. - smoothstep(.09, .14, m43);
       gas = mix(gas, .30 + .3 * t2, .85 * inside * smoothstep(.02, .06, m43)); dust *= 1. - .9 * inside;
       return vec4(gas, dust, 0., 0.); }`,
@@ -178,8 +178,10 @@ export const GREAT = {
     float d = body * (.10 + .22 * t * t2 + .16 * t) + core * (.4 + .5 * t) + max(s1, .8 * s2) * (.35 + .5 * t); return vec4(body * .10 * t + .05 * d, d, 0., 0.); }`,
   // One half of a huge thin shell
   loop: `vec4 shape(vec3 p){
-    vec3 w = p * vec3(1., .92, 1.1) + warp(p * .35, .14) + warp(p * 1.3, .04); float r = length(w), t = T(w * .7), t2 = T(w * 2.1), side = smoothstep(.55, -.25, w.x + .35 * w.y);
-    float s = bump(r - .78, .032) + .45 * bump(r - .72 - .05 * S(p * .8), .025); return vec4(0., 0., s * (.05 + 1.3 * net(w * .6) * (.3 + t2) + .3 * t) * bump(p.z, .30) * side * (.7 + .3 * S(p * .6)) + .02 * side * (1. - smoothstep(.6, .8, r)), .08 + .2 * t2); }`,
+    vec3 w = p * vec3(1., .92, 1.) + warp(p * .35, .12) + warp(p * 1.3, .05); float t = T(w * .7), t2 = T(w * 2.1), R = length(w.xy), side = smoothstep(.42, -.30, w.x + .35 * w.y);
+    // a ring, not a shell: seen from the Earth it is a thin arc, bright in the east
+    float a = length(vec2(R - .76, w.z * .42)), b = length(vec2(R - .68 - .06 * S(p * .8), w.z * .42 + .02)), s = bump(a, .040) + .30 * bump(b, .030);
+    return vec4(0., 0., s * (.10 + 1.5 * net(w * .6) * (.3 + t2) + .5 * t) * side * (.65 + .35 * S(p * .6)), 0.); }`,
   // Starlight on dust that streams past the Seven Sisters: fine parallel threads
   pleiades: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .35, .15), q = w; q.xy *= turn(.55); float t = T(vec3(q.x * .28, q.y * 1.6, q.z * .8)), t2 = T(vec3(q.x * .8, q.y * 4.2, q.z * 2.)), body = 1. - smoothstep(.2, .9, length(p * vec3(1., 1., 1.25)) + .18 * S(p * .6));

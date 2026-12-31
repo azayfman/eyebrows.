@@ -259,12 +259,24 @@ export function intelTab(id) {
     );
   }
   form();
+  /** Searches for a text as if it had been typed here. Without one the cursor waits in the box. */
+  function ask(kind, text) {
+    const n = searches.findIndex(s => s[0] === kind);
+    if (n >= 0) {
+      tb.pick(n);
+      cur = searches[n];
+      form();
+    }
+    const i = box.querySelector('input');
+    i.value = text;
+    text ? i.form.requestSubmit() : i.focus();
+  }
   const ex = extra && panel(extra[0], h('div'), { hide: false });
   if (extra) {
     ex.classList.add('fill');
     extra[1](ex.body);
   }
-  return h(
+  const el = h(
     'div',
     { class: 'desk two' },
     h(
@@ -274,6 +286,8 @@ export function intelTab(id) {
     ),
     h('div', { class: 'stack' }, res.el, ex),
   );
+  el.ask = ask;
+  return el;
 }
 const toG = (kind, label, o) => {
   G.step();
@@ -825,6 +839,7 @@ function stream(title, intro, ph, load, cols, kind) {
     ),
   );
   el.run = run;
+  el.ask = (kind, text) => (text ? run(text) : i.focus());
   el.out = out;
   el.side = side;
   el.used = () => turn !== null;

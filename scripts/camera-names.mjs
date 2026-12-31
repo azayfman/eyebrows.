@@ -39,7 +39,10 @@ const HIGHWAYS = {
     WSE: 'West Shore Expressway',
     WST: 'West Street',
   },
-  BRIDGES = { BB: 'Brooklyn Bridge', MHB: 'Manhattan Bridge', WBB: 'Williamsburg Bridge' },
+  BRIDGES = { BB: 'Brooklyn Bridge', MHB: 'Manhattan Bridge', QBB: 'Queensboro Bridge', WBB: 'Williamsburg Bridge' },
+  ROADWAYS = { NO: 'north outer', NI: 'north inner', NU: 'north upper', SO: 'south outer', SI: 'south inner', SU: 'south upper' },
+  // " - quad - ptz - 165.202", " - 64.186 - PTZ", " (Quad)": what the device is and where it hangs in the network
+  DEVICE = /(?:\s*-\s*(?:quad|ptz)\b)*\s*-\s*\d{1,3}\.\d{1,3}(?:\s*-\s*ptz)?\s*$|(?:\s*-\s*(?:quad|ptz))+\s*$|\s*\(quad\)\s*$/i,
   WAY = {
     N: 'northbound',
     S: 'southbound',
@@ -98,14 +101,25 @@ const HIGHWAYS = {
   whole = s => SHORT.reduce((t, [re, to]) => t.replace(re, to), s);
 /** New York: "C3-WSE-11-SB_at_Edwrd_Crry_Ave-Ex9" is "West Shore Expressway southbound at Edward Curry Ave, exit 9". */
 export function newYork(name) {
-  const [, b, rest] = name.match(/^(BB|MHB|WBB)-\s*\d+[A-Z]?\s+(.*)$/) || [];
-  if (b)
-    return `${BRIDGES[b]}, ${whole(rest)}`
+  name = name.replace(DEVICE, '').trim();
+  const [, nth, to] = name.match(/^(\d) ?(?:st|nd|rd) camera (north|south) ?bound BPU\b/i) || [];
+  if (nth) return `Battery Park Underpass ${to.toLowerCase()}bound, camera ${nth}`;
+  const [, b, rest] = name.match(/^(BB|MHB|QBB|WBB)(?![A-Za-z])[\s-]*(?:#?\d+[A-Z]?(?=\s))?[\s-]*(.*)$/) || [];
+  if (b) {
+    const where = whole(
+      rest
+        .replace(/\b([NS][OIU])R\b(?:\s*-?\s*\d+)?/, (_, w) => ROADWAYS[w] + ' roadway')
+        .replace(/\bUramp\b/, 'upper ramp')
+        .replace(/\b([UL])L\b(?: CM\b)?/, (_, w) => (w === 'U' ? 'upper level' : 'lower level')),
+    )
       .replace(/\s*@\s*/g, ' at ')
-      .replace(/ at (Above|West of|East of)\b/g, (_, w) => ' ' + w.toLowerCase())
+      .replace(/ at (Above|West of|East of)\b/gi, (_, w) => ' ' + w.toLowerCase())
       .replace(/\s+/g, ' ')
       .replace(/\( | \)/g, m => m.trim())
       .trim();
+    return BRIDGES[b] + (/^(at|above|east of|west of)\b/.test(where) ? ' ' : ', ') + where;
+  }
+  name = name.replace(/^BQE\b/, HIGHWAYS.BQE);
   const [, road, tail] = name.match(/^C\d-([A-Z]+)-\d+[A-Z]?[-_ ](.*)$/) || [];
   if (!HIGHWAYS[road]) return name;
   let s = tail.replace(/_/g, ' ').replace(/\s+/g, ' ').trim(),

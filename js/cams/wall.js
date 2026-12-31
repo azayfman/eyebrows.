@@ -45,15 +45,22 @@ export const useful = c => c.r[3] || !c.view || watchable({ yt: c.r[5] });
 const words = new WeakMap(); // camera -> its searchable text, worked out when first needed
 /** Whether a camera has all these words in its name, its owner's or its park's. The name of a road is found however it is written. */
 export const named = text => {
-  const [, kind, n] = text.trim().match(/^([a-z]{1,3})[ -]?(\d{1,4}[a-z]?)$/i) || [],
-    // "I-5" must find "I 5" and "I5", but not "I-55"
-    road = kind && new RegExp(`(^|[^a-z0-9])${kind}[ -]?0*${n}([^a-z0-9]|$)`, 'i'),
-    want = fold(text.trim()).split(/\s+/).filter(Boolean);
+  const roads = [],
+    rest = fold(text)
+      .replace(/\binterstate\s+(?=\d)/g, 'i-')
+      // "I-5" must find "I 5" and "I5", but not "I-55"
+      .replace(/(?<=^|\s)([a-z]{1,3})[ -]?0*(\d{1,4}[a-z]?)(?=\s|$)/g, (_, kind, n) => {
+        roads.push(new RegExp(`(^|[^a-z0-9])${kind}[ -]?0*${n}([^a-z0-9]|$)`));
+        return '';
+      }),
+    want = rest.split(/\s+/).filter(Boolean);
   return c => {
     if (!words.has(c)) words.set(c, fold([c.r[0], c.by[c.r[4]], c.view && c.r[7]].filter(Boolean).join(' ')));
-    return road ? road.test(words.get(c)) : want.every(w => words.get(c).includes(w));
+    const has = words.get(c);
+    return roads.every(r => r.test(has)) && want.every(w => has.includes(w));
   };
 };
+
 /* ---- the reader's own choice, kept in this browser ---- */
 const MINE = 'cams.mine', // [[picture, video, name, owner, latitude, longitude], ...], in the order in which they were added
   heard = new Set(),

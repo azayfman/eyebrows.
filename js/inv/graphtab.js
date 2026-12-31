@@ -816,5 +816,13 @@ export function graphTab() {
   );
   near();
   el.shown = () => V.wake();
+  el.ask = recipe => {
+    const d = el.querySelector(`[data-recipe="${recipe}"]`);
+    if (!d) return;
+    d.closest('.panel').show?.();
+    d.open = true;
+    d.scrollIntoView({ block: 'nearest' });
+    d.querySelector('input').focus();
+  };
   return el;
 }

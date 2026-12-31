@@ -187,6 +187,12 @@ each('New York: its short codes are written out', newYork, [
   ['C3-SIE-12-WB_Btwn_Clove_Road_and_Richmond_Road', 'Staten Island Expressway westbound between Clove Road and Richmond Road'],
   ['BB-21 North Rdwy @ Above South St', 'Brooklyn Bridge, North roadway above South St'],
   ['MHB-19 Manh N URDW @ Anch', 'Manhattan Bridge, Manhattan north upper roadway at anchorage'],
+  ['WBB - 11  NIR-5 @ East of Manhattan Tower', 'Williamsburg Bridge, north inner roadway east of Manhattan Tower'],
+  ['QBB UL CM @ York Ave', 'Queensboro Bridge, upper level at York Ave'],
+  ['QBB @ Crescent St', 'Queensboro Bridge at Crescent St'],
+  ['Sands St @ Jay St - quad - ptz - 149.26', 'Sands St @ Jay St'],
+  ['7 Ave @ 43 St - 64.186 - PTZ', '7 Ave @ 43 St'],
+  ['1 st Camera South Bound BPU-148.55', 'Battery Park Underpass southbound, camera 1'],
   ['Broadway @ 42 St', 'Broadway @ 42 St'],
 ]);
 each('California and Iowa: without the number of the device or the office', x => iowa(california(x)), [

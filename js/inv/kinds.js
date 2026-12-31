@@ -67,7 +67,7 @@ const ENDINGS = new Set(
 const FILES =
   /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|tsv|json|xml|ya?ml|html?|js|ts|jsx|tsx|css|php|asp|jsp|exe|dll|bat|ps1|jar|apk|dmg|iso|rar|7z|tar|gz|jpe?g|png|gif|webp|heic|svg|bmp|tiff?|mp3|mp4|avi|mkv|wav|log|bak|sql|db|eml|msg)$/i;
 /** Undoes the ways people make an address unclickable: example[.]org, hxxps://, name[at]example.org */
-const refang = s =>
+export const refang = s =>
   s
     .replace(/^h(?:xx|\*\*|tt)p(s?)(?:\[:\]|:)(?:\/\/|\[\/\/\])/i, 'http$1://')
     .replace(/\s?[[({]\s?(?:\.|dot)\s?[\])}]\s?/gi, '.')

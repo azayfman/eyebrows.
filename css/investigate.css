@@ -22,8 +22,9 @@
   outline: none;
 }
 .gcan.keys canvas:focus {
-  outline: 2px solid var(--hot2);
-  outline-offset: -2px;
+  outline: 2px solid var(--hot);
+  outline-offset: -4px;
+  border-radius: 16px;
 }
 .gbar .seg {
   display: flex;

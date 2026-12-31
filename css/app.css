@@ -58,11 +58,11 @@
   /* Carbon fibre lit with amethyst. The weave is one small tile over a plain colour, which is enough without it.
      Nothing ends in a hard line: surfaces are satin sheets that let the weave through, lines fade out at both ends,
      and what changes glides. */
-  --weave: url(../assets/carbon.webp) 0 0/20px 20px;
+  --weave: url(../assets/carbon.webp) 0 0/16px 16px;
   --carbon: var(--weave), var(--ink);
   --light:
     radial-gradient(1000px 460px at 8% -8%, #7a45c447, #7a45c400), radial-gradient(900px 620px at 100% 108%, #5b2fa03d, #5b2fa000);
-  --sheet: linear-gradient(168deg, #251e33a8, #15121ca8), var(--weave), var(--panel);
+  --sheet: linear-gradient(168deg, #251e33b8, #15121cb8), var(--weave), var(--panel);
   --float: linear-gradient(168deg, #2d2540c4, #1a1624c4), var(--weave), #1c1726; /* what lies over a sheet */
   --soft: linear-gradient(#ffffff14, #ffffff05); /* the light on a button; its colour is below it, so that it can glide */
   --gem: linear-gradient(135deg, #8c52d4, #6530a8);
@@ -229,10 +229,16 @@ main:focus-visible {
   overflow-x: auto;
   scrollbar-width: none;
   position: relative; /* so that the current link can be scrolled into the strip */
+  /* room for the glow, which the strip would cut off; what scrolls melts away in it */
+  --melt: 14px;
+  padding-inline: var(--melt);
+  margin-inline: calc(-1 * var(--melt));
+  scroll-padding-inline: 24px;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--melt), #000 calc(100% - var(--melt)), #0000);
+  mask-image: linear-gradient(90deg, #0000, #000 var(--melt), #000 calc(100% - var(--melt)), #0000);
 }
 .nav.areas {
   flex: none;
-  padding-left: 6px;
 }
 .nav .area.map {
   display: none;
@@ -267,7 +273,7 @@ main:focus-visible {
 }
 .nav a.area[aria-current='page'] {
   background: var(--gem);
-  box-shadow: 0 2px 16px #8c52d466;
+  box-shadow: 0 1px 10px #8c52d480;
 }
 .topright {
   margin-left: auto;
@@ -886,6 +892,8 @@ dialog .in {
   padding: 20px 24px;
   overflow: auto;
   max-height: 86vh;
+  -webkit-mask-image: linear-gradient(#0000, #000 14px, #000 calc(100% - 20px), #0000);
+  mask-image: linear-gradient(#0000, #000 14px, #000 calc(100% - 20px), #0000);
 }
 dialog h2 {
   font: 600 21px/1.2 var(--head);
@@ -1137,14 +1145,17 @@ dialog h3 {
   --from: 312px; /* what stands to the left and to the right of it */
   --to: 396px;
   position: absolute;
-  left: var(--from);
-  max-width: calc(100% - var(--from) - var(--to));
+  left: calc(var(--from) - 6px);
+  max-width: calc(100% - var(--from) - var(--to) + 12px);
   top: 10px;
   z-index: 4;
   display: flex;
   gap: 6px;
+  padding: 0 16px 6px 6px;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
+  mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
 }
 .strip[hidden] {
   display: none;
@@ -1160,7 +1171,7 @@ dialog h3 {
   border: 1px solid var(--line2);
   border-radius: 999px;
   background: var(--soft) #1d182af2;
-  box-shadow: 0 4px 18px #00000059;
+  box-shadow: 0 2px 6px #00000059;
   color: var(--text);
   font: 13px/1.2 var(--body);
   cursor: pointer;
@@ -1852,8 +1863,6 @@ body[data-area='cameras'] #top .goto {
   }
   .nav.areas {
     order: 1;
-    padding-left: 0;
-    background: none;
   }
   .nav .area.map {
     display: flex;
@@ -1870,7 +1879,6 @@ body[data-area='cameras'] #top .goto {
     flex: 1 0 100%;
     height: 38px;
     margin: 0 -10px;
-    padding: 0 6px;
   }
   .nav.mods a {
     margin-block: 3px;
@@ -1951,7 +1959,7 @@ body[data-area='cameras'] #top .goto {
     flex: 1 0 100%;
     height: 44px;
     margin: 0 -10px;
-    padding: 0 6px;
+    --melt: 7px;
   }
   .nav.areas a,
   .nav.mods a {
@@ -1966,6 +1974,7 @@ body[data-area='cameras'] #top .goto {
   .nav.mods {
     order: 4;
     height: 40px;
+    --melt: 16px;
   }
   .nav.mods a {
     font-size: 15px;
@@ -2411,7 +2420,7 @@ body[data-area='cameras'] #top .goto {
     }
     .nav.areas:has([aria-current='page'])::before {
       background: var(--gem);
-      box-shadow: 0 2px 16px #8c52d466;
+      box-shadow: 0 1px 10px #8c52d480;
     }
   }
 }
@@ -2427,6 +2436,28 @@ body[data-area='cameras'] #top .goto {
   .mapview[data-sheet='item'] .side.r,
   .mapview[data-sheet='board'] .board {
     animation: sheet 0.32s var(--ease);
+  }
+}
+/* columns that scroll run down to the edge of the screen and melt away there, instead of being cut off flat */
+@media (min-width: 861px) and (min-height: 501px) {
+  .desk > .stack {
+    margin-bottom: -8px;
+    padding-bottom: 8px;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 8px), #0000);
+    mask-image: linear-gradient(#000 calc(100% - 8px), #0000);
+  }
+  .mapview > .side {
+    bottom: 0;
+    padding-bottom: 10px;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), #0000);
+    mask-image: linear-gradient(#000 calc(100% - 10px), #0000);
+  }
+}
+/* on a phone these grow with what they hold and scroll with the page, so there is no edge to soften */
+@media (max-width: 860px) {
+  .desk > .stack > .panel:not(.fill) > .body {
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 }
 /* On paper: dark text on white, everything unfolded, no controls */
@@ -2462,9 +2493,11 @@ body[data-area='cameras'] #top .goto {
     text-shadow: none !important;
   }
   .panel > .body,
+  .stack,
+  .side,
   .tabs {
-    -webkit-mask-image: none;
-    mask-image: none;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
   }
   .tiles .tile {
     background: #f1eef6;

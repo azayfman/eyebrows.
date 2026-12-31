@@ -239,6 +239,10 @@ export function makeLabels(U, { blocks, calm }) {
             (o.item === t.item || o.km < t.km) &&
             Math.hypot(o.x - Math.min(b[2], Math.max(b[0], o.x)), o.y - Math.min(b[3], Math.max(b[1], o.y))) < o.r + 3,
         ),
+      // something large and close by has the picture for itself: behind it only what everybody knows is named
+      stage = balls
+        .filter(b => b.front && b.r > 0.07 * ht && b.x > 0 && b.x < w && b.y > 0 && b.y < ht)
+        .sort((a, b) => a.km - b.km)[0],
       sums = new Map(),
       few = Math.round(Math.min(34, Math.max(9, (w * ht) / 26000))),
       list = [];
@@ -257,6 +261,7 @@ export function makeLabels(U, { blocks, calm }) {
       if (t.r > Math.min(w, ht) * 0.55) continue; // one is there; it fills the picture
       // a cluster or a cloud that is lost in its galaxy has no name of its own any more
       if (c.item.r > 1e10 && c.item.kind !== 'galaxy' && t.km > 6e3 * c.item.r) continue;
+      if (stage && c.p < 55 && t.km > 1e5 * stage.km) continue;
       if (hidden(t, block)) continue;
       list.push([c.p + (t.on ? 7 : 0) + Math.min(8, t.r / 8), id, t]);
     }

@@ -236,7 +236,7 @@ const MARCH = /* glsl */ `
         if (r < ${REACH.toFixed(2)}) {
           vec4 m = textureLod(uMap, p * ${(0.5 / REACH).toFixed(5)} + .5, max(0., lod0 + log2(max(ts, 1e-4)))); m *= m * vec4(6., 6., 4., 4.);
           float rim = 1. - smoothstep(.9, ${REACH.toFixed(2)}, r), so = slab(za, zb, len, hs) / hs, sy = slab(za, zb, len, hy) / hy;
-          glow += rim * uBody.x * (uOld * m.r * exp(-r * 3.6) * so * .5 + (uYoung * m.g * exp(-r * 1.9) + vec3(1., .22, .30) * m.a * exp(-r * 1.1)) * sy * .3);
+          glow += rim * uBody.x * (uOld * m.r * exp(-r * 3.6) * so * .5 + (uYoung * m.g * exp(-r * 1.9) + vec3(1.2, .24, .40) * m.a * exp(-r * 1.1)) * sy * mix(.24, .46, smoothstep(.12, .5, r)));
           dark = vec3(.62, 1., 1.48) * (m.b * rim * exp(-r * 1.4) * sy * 1.5);
         }
         vec3 gone = exp(-dark);
@@ -250,6 +250,8 @@ const MARCH = /* glsl */ `
     light += left * core * (BALL(t1) - fa);
     // towards its edge everything ends softly
     vec3 c = a + b * max(0., -B / A); float end = 1. - smoothstep(.45, 1., dot(c, c)), on = uForm.w;
+    // the eye of the camera pales colours: they get some of their strength back here
+    light = max(vec3(0.), mix(vec3(dot(light, vec3(.3, .55, .15))), light, 1.4));
     gl_FragColor = vec4(light * uForm.y * on * end, mix(1., dot(left, vec3(.3, .5, .2)), on * end));
   }`;
 
@@ -329,7 +331,7 @@ export function closeups(U, places = 6) {
             uForm: { value: new THREE.Vector4(s.look.thick, s.look.light, 1, 0) },
             uOld: { value: rgb(s.look.colour + 0.08) },
             uCore: { value: rgb(s.look.colour + 0.2) },
-            uYoung: { value: new THREE.Vector3(0.5, 0.68, 1) },
+            uYoung: { value: new THREE.Vector3(0.36, 0.58, 1.1) },
           },
           vertexShader:
             'varying vec3 vDir; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vDir = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -392,7 +394,7 @@ export function closeups(U, places = 6) {
   });
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   U.load('galaxies/look/index.json', 'json').then(
-    l => l.forEach(id => photos.set(id, {})),
+    l => Object.entries(l).forEach(([id, by]) => photos.set(id, { by })),
     () => {},
   );
   const rnd = dice('grains'),
@@ -407,6 +409,8 @@ export function closeups(U, places = 6) {
   return {
     mesh: sheet,
     dots,
+    /** Who took the photograph from which the arms of a galaxy come, if there is one. */
+    photo: id => photos.get(id)?.by,
     /** Whether the map of a galaxy is ready. Makes at most one in a picture. */
     ready(s) {
       if (keep.has(s.id)) return true;

@@ -41,4 +41,11 @@ Asteroids, comets, visitors from other stars, satellites and spacecraft: `js/uni
 - **`rockBody`**: the large shape is a mesh, measured or from a seed; finer craters, stones and dust come from the shader, each size fading in as one comes near. Stones throw their own small shadows, the whole body throws a shadow on itself (`sunshadow.js`).
 - **Comets**: `look/tail.js` adds up the light of gas and dust along each ray through a box around the comet. The round cloud is summed exactly, without steps. Only the few that are largest on the screen get one.
 - **Satellites**: a worker works out place and speed of all of them at two moments; the graphics card goes from one to the other along the orbit, so that even long steps stay on the ring. The closest 48, the famous ones and the chosen one are worked out exactly in every picture. More than 14 days from the date of the orbits the satellites fade, after 30 days they are gone, and the facts say why.
+- **Seen from outside** the satellites are only a fine haze, fainter still in front of the day side of the Earth. The switch "Satellites by kind" (`U.show.kinds`) shows all of them strongly and in colours.
+- **Names** of other small things far away are left out while one is close to a small body (`alone()` in `js/universe/small/dots.js`).
+- **Light that is not real**: things in the Earth's shadow, and Webb's mirror, which never sees the Sun, are a little brighter than they are, or one would see nothing.
 - **Spacecraft** follow the published path; the line fades towards the launch.
+
+## Test
+
+`node tests/run.mjs universe-small`: the files can be read, Kepler's equation, the return of Halley, reduced shapes keep their size; then in the page: everything famous can be found and has facts, places against other sources, flights to an asteroid, a comet and the station.

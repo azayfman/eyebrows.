@@ -641,6 +641,72 @@ check(
 );
 r = await run('vin', 'vehicle', 'ZZZCM82633A004353', { decodevinvalues: { Results: [{ Make: '' }] } });
 check('a number the register does not know', /does not know/.test(r.note) && !r.items.length, r);
+/* European numbers, as vPIC answered on 31 December 2026: often without a make, or with nothing at all. The makers' codes are those
+   of the lists that go with ISO 3780. */
+r = await run('vin', 'vehicle', 'WDB1240231B123456', {
+  decodevinvalues: {
+    Results: [
+      {
+        Make: '',
+        Manufacturer: 'MERCEDES-BENZ CARS',
+        ModelYear: '2001',
+        PlantCity: 'SINDELFINDGEN',
+        PlantCountry: 'GERMANY',
+        VehicleType: 'PASSENGER CAR',
+        ErrorCode: '1',
+      },
+    ],
+  },
+});
+check(
+  'a European number: maker, factory and country although the register names no make',
+  r.facts.Vehicle === 'Mercedes-Benz' &&
+    r.facts['First three characters'] === 'WDB: Mercedes-Benz, Germany' &&
+    r.facts['Type of vehicle'] === 'Passenger Car' &&
+    r.facts['Built in'] === 'Sindelfingen, Germany' &&
+    /^2001\. .*need not/.test(r.facts['Year by the American code']) &&
+    /normal for vehicles made for Europe/.test(r.facts['Check character']) &&
+    r.items[0].label === 'Mercedes-Benz Cars',
+  r,
+);
+r = await run('vin', 'vehicle', 'WVWZZZ1JZXW000001', {
+  decodevinvalues: {
+    Results: [{ Make: 'VOLKSWAGEN', Manufacturer: 'VOLKSWAGEN AG', ModelYear: '1999', PlantCity: 'WOLFSBURG' }],
+  },
+});
+check(
+  'a number with ZZZ has no check character',
+  /^None\./.test(r.facts['Check character']) && r.facts.Vehicle === 'Volkswagen',
+  r,
+);
+for (const [vin, maker, land] of [
+  ['VF1LM1B0H36666155', 'Renault', 'France'],
+  ['TMBJJ7NE8L0000001', 'Škoda', 'Czechia'],
+  ['VSSZZZ5FZER000001', 'SEAT or Cupra', 'Spain'],
+  ['XTA210990Y2766389', 'Lada', 'Russia'],
+  ['YV1LW5502T2000001', 'Volvo', 'Sweden'],
+  ['SALLAAAG6BA000001', 'Land Rover', 'United Kingdom'],
+  ['LSVAA49J132000001', 'SAIC Volkswagen', 'China'],
+  ['ZFA22300005556777', 'Fiat', 'Italy'],
+]) {
+  r = await run('vin', 'vehicle', vin, { decodevinvalues: { Results: [{ Make: '', ErrorCode: '7' }] } });
+  check(
+    `${vin.slice(0, 3)} is read without the register`,
+    r.facts['First three characters'] === `${vin.slice(0, 3)}: ${maker}, ${land}` &&
+      r.items.length === 1 &&
+      r.items[0].label === maker &&
+      /does not know/.test(r.note),
+    r,
+  );
+}
+r = await run('vin', 'vehicle', 'TMBJJ7NE8L0000002', { decodevinvalues: bad });
+check(
+  'and also when the register is silent, which is said',
+  r.facts.Vehicle === 'Škoda' && r.failed?.length === 1 && !/does not know/.test(r.note),
+  r,
+);
+r = await run('vin', 'vehicle', 'LSVAA49J132000002', { decodevinvalues: { Results: [{ Make: '' }] } });
+check('Chinese numbers have a check character too', /typing mistake/.test(r.facts['Check character']), r);
 
 /* who else is on the server */
 const text = body => ({ status: 200, contentType: 'text/plain', body });

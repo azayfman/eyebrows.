@@ -579,6 +579,94 @@ const jobs = [
     check('no errors with zones and photos', !errs.length, errs);
     await ctx.close();
   },
+  /* groups, warmth, glow and pictures */
+  async () => {
+    const sensor = (id, latitude, longitude, value) => ({
+        location: { id, latitude: String(latitude), longitude: String(longitude), country: 'DE' },
+        sensordatavalues: [{ value_type: 'P2', value: String(value) }],
+      }),
+      asked = [];
+    const { ctx, p, errs } = await start('#/map/world', {
+      stored: { ...quiet, 'on.world': ['air', 'gdelt', 'fires', 'aurora', 'meteosat'], camera: { center: [10, 20], zoom: 2, pitch: 0, bearing: 0 } }, // prettier-ignore
+      answers: {
+        ...answers,
+        'sensor.community': () =>
+          J(Array.from({ length: 130 }, (_, i) => sensor(i, 10 + (i % 10) / 50, 10 + i / 500, i % 2 ? 38 : 42))),
+        'ovation_aurora': () =>
+          J({ 'Forecast Time': '2026-12-31T22:17:00Z', coordinates: Array.from({ length: 360 }, (_, x) => [[x, 65, 31], [x, 66, 14]]).flat() }), // prettier-ignore
+        'planetary-k-index': () => J([{ time_tag: '2026-12-31T18:00:00', Kp: 5.33 }]),
+        'request=GetCapabilities': () => ({ status: 200, contentType: 'text/xml', headers: { 'access-control-allow-origin': '*' }, body: '<Dimension name="time" default="2026-12-31T21:20:00Z" units="ISO8601">' }), // prettier-ignore
+        'request=GetMap': url => (asked.push(url), { status: 200, contentType: 'image/png', body: PNG }),
+      },
+    });
+    const group = () =>
+      p.evaluate(async () => {
+        const { groupWords } = await import(new URL('js/map/draw.js', document.baseURI).href),
+          f = S.map.getLayer('L-air-c') && S.map.queryRenderedFeatures({ layers: ['L-air-c'] })[0];
+        return f && [groupWords('air', S.data.air, f.properties), String(f.layer.paint['circle-stroke-color'])];
+      });
+    await until(p, () => S.data.air && S.map.getLayer('L-air-c') && S.map.queryRenderedFeatures({ layers: ['L-air-c'] }).length);
+    const air = await group();
+    check(
+      'a group of air sensors has the colour of its average, and says it',
+      /^130 air quality sensors, on average 40 µg/.test(air?.[0]) && /255, ?152, ?0/.test(air[1]),
+      air,
+    );
+    check(
+      'a group of several kinds has a ring divided by share',
+      await until(p, () => S.data.gdelt?.n > 120 && S.map.getLayer('L-gdelt-ring-n') && S.map.listImages().some(x => /^ring(\|#[0-9a-f]{6}=\d+){5}$/.test(x))), // prettier-ignore
+      await p.evaluate(() => S.map.listImages()),
+    );
+    check(
+      'and says what is in it',
+      await p.evaluate(async () => {
+        const { groupWords } = await import(new URL('js/map/draw.js', document.baseURI).href);
+        return groupWords('gdelt', S.data.gdelt, { point_count: 12, k0: 9, k1: 3 });
+      }) === '12 world events in the news: 9 protest; 3 possible arrest or seizure', // prettier-ignore
+    );
+    check(
+      'fires are a warmth from far away, with dots for strong ones only',
+      await until(p, () => {
+        const l = S.map.getLayer('L-fires-h') && S.map.queryRenderedFeatures({ layers: ['L-fires-p'] });
+        return l?.length && l.every(f => S.data.fires.rows[f.properties.i][2] >= 100);
+      }),
+    );
+    const all = await p.evaluate(() => S.data.fires.n);
+    await p.locator('.only', { hasText: 'Only strong fires' }).locator('input').check();
+    check(
+      'only strong fires can be shown',
+      await until(p, n => S.data.fires.n < n && S.data.fires.rows.every(r => r[2] >= 100), all),
+      all,
+    );
+    check(
+      'the board of fires counts all of them still',
+      (await p.evaluate(async () => (await L.LAYERS.fires.load({ all: true })).n)) === all,
+    );
+    await p.locator('.only input').uncheck();
+    check('and all come back', await until(p, n => S.data.fires.n === n, all));
+    check(
+      'the aurora is a glow, and its button says how likely it is at best',
+      (await until(p, () => S.map.getLayer('L-aurora~')?.type === 'raster')) &&
+        /Aurora forecast\s*up to 31%/.test(await p.locator('.strip').innerText()),
+      await p.locator('.strip').innerText(),
+    );
+    check('with the Kp of now', /Kp now 5\.3/.test(await p.locator('.side.l').innerText()));
+    const glow = await p.evaluate(async () => {
+      const { shade, chanceAt } = await import(new URL('js/map/glow.js', document.baseURI).href),
+        at = chanceAt([[359, 65, 20], [0, 65, 40]]); // prettier-ignore
+      return [at(65, -0.5), at(65, 0), at(65.5, 0), shade(1)[3], shade(10)[3] < shade(30)[3] && shade(30)[3] < shade(80)[3]];
+    });
+    check('its strength follows the chance, also across Greenwich', glow.join() === '30,40,20,0,true', glow);
+    check(
+      'the clouds of Europe and Africa are asked for by the time of their newest picture',
+      asked.length > 0 && asked.every(u => u.includes('time=2026-12-31T21:20:00Z') && /bbox=-?\d/.test(u)),
+      asked[0],
+    );
+    await p.locator('.strip .pill', { hasText: 'Aurora' }).click();
+    check('a glow goes with its layer', await until(p, () => !S.map.getSource('L-aurora~')));
+    check('no errors with groups and glow', !errs.length, errs);
+    await ctx.close();
+  },
   /* on a phone */
   async () => {
     const { ctx, p, errs } = await start('#/map/world', { ...phone, stored: quiet });

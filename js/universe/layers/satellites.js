@@ -57,14 +57,6 @@ const FAMOUS = {
     'The European X-ray telescope, at work since 1999. Its mirrors collect more X-rays than those of any telescope before it.',
     4,
   ],
-  43435: [
-    'TESS',
-    ['Transiting Exoplanet Survey Satellite'],
-    56,
-    'scope',
-    'Looks for planets of other stars: it waits for a star to get a little darker when a planet passes in front of it.',
-    5,
-  ],
   33053: [
     'Fermi',
     ['FGRST', 'Gamma-ray Space Telescope'],
@@ -81,7 +73,7 @@ const FAMOUS = {
     'Turns within a minute towards the great flashes of gamma rays that come from exploding stars.',
     5,
   ],
-  25994: ['Terra', [], 38, 'watch', 'Has watched land, sea and air since 1999.', 3.5],
+  25994: ['Terra', [], 38, 'watch', 'Watched land, sea and air for more than a quarter of a century, from 1999 on.', 3.5],
   27424: ['Aqua', [], 36, 'watch', 'Has watched the water of the Earth since 2002: clouds, rain, ice and the sea.', 3.5],
   39084: [
     'Landsat 8',

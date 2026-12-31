@@ -486,6 +486,23 @@ export const CANADA = [
     }),
   },
 ];
+/* Canberra: "Incident: …<br />Location: …<br />Agency: Fire<br />…". Bush fires in the state around it are in the same list, and in that of
+   New South Wales. */
+export function canberra(x) {
+  const of = word => new RegExp(`(?:^|<br ?/?>)\\s*${word}: ([^<]*)`).exec(x.description || '')?.[1].trim() || '';
+  if (x.state !== 'ACT' || !/^(Fire|SES|RFS)/i.test(of('Agency'))) return null;
+  const [place, suburb] = [of('Location').replace(/,? \d{4}$/, ''), of('Suburb')],
+    [lat, lon] = x.point?.coordinates || [];
+  return {
+    id: x.guid,
+    what: of('Type'),
+    when: worded(of('Time of Call'), 'Australia/Sydney'),
+    lat: +lat,
+    lon: +lon,
+    where: place || suburb,
+    state: of('Status'),
+  };
+}
 export const ELSEWHERE = [
   {
     id: 'uk',
@@ -581,6 +598,27 @@ export const ELSEWHERE = [
             where: r.location?.name,
           };
         }),
+  },
+  {
+    id: 'canberra-fire',
+    name: 'ACT Emergency Services Agency',
+    area: 'Canberra',
+    owner: 'Australian Capital Territory',
+    kind: 'live',
+    about: 'fires, crashes, rescues and storm damage',
+    whole: true,
+    tz: 'Australia/Sydney',
+    lat: -35.35,
+    lon: 149.1,
+    reach: 60,
+    lag: 0,
+    late: 'minutes later',
+    every: 5,
+    wide: 25,
+    page: 'https://esa.act.gov.au/',
+    terms: ['ACT Government copyright', 'https://esa.act.gov.au/copyright'],
+    note: 'What the fire brigades and the rescue service are at right now. Calls for ambulances are left out.',
+    ask: async q => (await q.get('https://esa.act.gov.au/feeds/allincidents.json')).map(canberra).filter(Boolean),
   },
   {
     id: 'queensland-fire',

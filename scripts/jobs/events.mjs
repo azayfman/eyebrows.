@@ -1,6 +1,6 @@
 // Jobs about what goes on in the world: news, calls to the police, aircraft, war, shipping and radio.
 import { DAY, HOUR, get, inParts, placed, portwatch, r, unzipFirst } from '../helpers.mjs';
-import { CALLS, callRows } from '../calls.mjs';
+import { CALLS, REPORTS, REPORT_DAYS, callRows, reportRows } from '../calls.mjs';
 import { harm, jamming } from '../conflict.mjs';
 import { copyOf } from '../copies.mjs';
 import { KINDS, eventRows } from '../events.mjs';
@@ -77,6 +77,23 @@ export const events = {
       }
       extra.note =
         'Calls of the 24 hours before the copy was made, of Minneapolis 48. House numbers are cut to the block, medical calls are left out.';
+      return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
+    },
+  },
+  reports: {
+    group: 'fast',
+    every: 6 * HOUR, // the cities add to their lists once a day, each at an hour of its own
+    source:
+      'Police of Honolulu, Santa Clara County, Providence, Norfolk, Charlottesville, Auburn (Washington) and Richmond (California)',
+    url: 'https://data.honolulu.gov/d/vg88-5rn5',
+    min: 100,
+    async run({ prev, extra }) {
+      const older = name => (prev?.data || []).filter(x => x[0] === name && Date.now() - Date.parse(x[2]) < REPORT_DAYS * DAY),
+        parts = await inParts(
+          Object.keys(REPORTS).map(name => [name, () => reportRows(name, older(name))]),
+          { prev, extra, older },
+        );
+      extra.note = `Crimes of the last ${REPORT_DAYS} days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.`;
       return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
     },
   },
@@ -228,6 +245,7 @@ export const events = {
     source: 'Radio Browser',
     url: 'https://www.radio-browser.info/',
     min: 10000,
+    v: 2, // since 2, "rough" says how many stations stand at each point
     run: async ({ extra, out }) => radio({ extra, towns: await copyOf('cities', out) }),
   },
 };

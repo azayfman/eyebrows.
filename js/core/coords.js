@@ -36,22 +36,30 @@ function fromUtm(zone, north, e, n) {
 }
 const BANDS = 'CDEFGHJKLMNPQRSTUVWX';
 function mgrs(s) {
-  const m = /^(\d{1,2})\s*([C-HJ-NP-X])\s*([A-HJ-NP-Z])([A-HJ-NP-V])\s*(\d{1,5})?\s*(\d{1,5})?$/i.exec(s);
+  const m = /^(\d{1,2})\s*([C-HJ-NP-X])\s*([A-HJ-NP-Z])([A-HJ-NP-V])((?:\s*\d)*)$/i.exec(s);
   if (!m) return null;
   const zone = +m[1],
-    band = m[2].toUpperCase();
-  let d = (m[5] || '') + (m[6] || '');
-  if (zone < 1 || zone > 60 || d.length % 2 || (m[6] && m[5].length !== m[6].length)) return null;
-  const h = d.length / 2,
-    size = 10 ** (5 - h),
+    band = m[2].toUpperCase(),
+    // one run of digits: the first half counts to the east, the second to the north
+    d = m[5].replace(/\s/g, ''),
+    h = d.length / 2,
+    parts = m[5].trim().split(/\s+/);
+  if (zone < 1 || zone > 60 || d.length % 2 || d.length > 10) return null;
+  // written with spaces, one of them has to stand in the middle: "993 101", not "99 3101"
+  let n = 0;
+  if (parts.length > 1 && !parts.some(p => (n += p.length) === h)) return null;
+  return square(zone, band, m[3], m[4], d, h);
+}
+function square(zone, band, column, line, d, h) {
+  const size = 10 ** (5 - h),
     // the middle of the square that was named
     e1 = (h ? +d.slice(0, h) * size : 0) + size / 2,
     n1 = (h ? +d.slice(h) * size : 0) + size / 2,
-    col = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.indexOf(m[3].toUpperCase()),
+    col = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.indexOf(column.toUpperCase()),
     set = (zone - 1) % 3,
     e100 = col - set * 8 + 1;
   if (e100 < 1 || e100 > 8) return null;
-  const row = 'ABCDEFGHJKLMNPQRSTUV'.indexOf(m[4].toUpperCase()),
+  const row = 'ABCDEFGHJKLMNPQRSTUV'.indexOf(line.toUpperCase()),
     n100 = (row - (zone % 2 ? 0 : 5) + 20) % 20,
     north = band >= 'N',
     low = (BANDS.indexOf(band) - 10) * 8, // southern edge of the band
@@ -158,4 +166,36 @@ export function parseCoords(text) {
   // two plain numbers need decimals: "12 34" is more likely something else
   m = /^([+-]?\d{1,2}\.\d+)°?\s+([+-]?\d{1,3}\.\d+)°?$/.exec(s);
   return m ? ok(+m[1], +m[2]) : null;
+}
+
+/* ---- a link that opens Geoint at a place ---- */
+/**
+ * The address of Geoint with a pin at a place. Other parts of the app only need this link. at: a time in ms, or the clock time
+ * there as it stands in a photo ("2026-05-01T13:04:05", without a zone). dir: where the camera pointed, in degrees. mag: that
+ * was counted from magnetic north. name: what the place or the photo is called.
+ */
+export function geoLink({ lat, lon, at, dir, mag, name }) {
+  const more = new URLSearchParams();
+  if (at != null && at !== '') more.set('t', typeof at === 'number' ? new Date(at).toISOString().slice(0, 19) + 'Z' : at);
+  if (Number.isFinite(dir)) more.set('dir', Math.round(dir * 10) / 10);
+  if (mag) more.set('mag', 1);
+  if (name) more.set('name', String(name).slice(0, 80));
+  return `#/investigate/geoint/${(+lat).toFixed(6)},${(+lon).toFixed(6)}${more.size ? '/' + more : ''}`;
+}
+/** What such an address says, or null: { lat, lon, at, dir, mag, name }. */
+export function readGeoLink(hash) {
+  const m = /^#\/investigate\/geoint\/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\/(.*))?$/.exec(hash),
+    at = m && ok(+m[1], +m[2]);
+  if (!at) return null;
+  const q = new URLSearchParams(m[3] || ''),
+    t = q.get('t') || '',
+    dir = q.get('dir');
+  return {
+    lat: at[0],
+    lon: at[1],
+    at: /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z?$/.test(t) && !isNaN(Date.parse(t)) ? (t.endsWith('Z') ? Date.parse(t) : t) : null,
+    dir: dir !== null && +dir >= 0 && +dir <= 360 ? +dir : null,
+    mag: q.has('mag'),
+    name: (q.get('name') || '').slice(0, 80),
+  };
 }

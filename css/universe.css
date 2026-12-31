@@ -18,6 +18,15 @@
   touch-action: none;
   cursor: default;
 }
+/* up while a phone's sheet covers the lower part (hud.js) */
+.universe > canvas {
+  translate: 0 var(--lift, 0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .universe > canvas {
+    transition: translate 0.4s var(--ease);
+  }
+}
 .universe canvas.space.over {
   cursor: pointer;
 }

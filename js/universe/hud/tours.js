@@ -74,7 +74,7 @@ export function makeTours(U, H) {
     fill.style.cssText = '';
     if (!stop) return finish();
     t.paused = H.calm();
-    t.over = false;
+    t.over = t.reading = false;
     t.i = i;
     show();
     set(name, `${tour.name}, ${i + 1} of ${tour.stops.length}`);
@@ -95,7 +95,12 @@ export function makeTours(U, H) {
     if (t.paused) return;
     const ms = Math.max(8000, 4000 + stop[1].split(' ').length * 330);
     fill.style.cssText = `transition: transform ${ms}ms linear; transform: scaleX(1)`;
+    t.reading = true;
     timer = setTimeout(() => alive() && !t.paused && go(t.i + 1), ms);
+  }
+  /** Whoever starts to fly during a stop wants to look around, so nothing carries them away. */
+  function follow() {
+    if (t?.reading && !t.paused && U.fly.orbiting === false) pause(true);
   }
   function show() {
     pauseB.hidden = !!t.over || H.calm(); // with less motion it only goes on when asked
@@ -181,5 +186,5 @@ export function makeTours(U, H) {
       ),
     );
   };
-  return { el, build, surprise, start, end, rest: () => t && !t.paused && pause(), now: () => t };
+  return { el, build, surprise, start, end, follow, rest: () => t && !t.paused && pause(), now: () => t };
 }

@@ -1,6 +1,7 @@
 // A few hundred points of light whose places are worked out one by one in JavaScript: named asteroids, comets, spacecraft.
 import * as THREE from '../../../vendor/three.mjs';
 import { SPOT } from '../glsl.js';
+import * as E from '../../astro/ephem.js';
 
 const VERT = `#include <common>
 #include <logdepthbuf_pars_vertex>
@@ -30,6 +31,20 @@ export function lamp(U, m, out = [0, 0]) {
 export function sunlit(H, r, d, cos) {
   const t = Math.sqrt(Math.max(0, (1 - cos) / Math.max(1e-6, 1 + cos))); // tangent of half the angle
   return H + 5 * Math.log10(Math.max(1e-12, r * d)) + 1.0857 * Math.min(12, 3.33 * t ** 0.63 * (1 - 0.35 * Math.min(1, t)));
+}
+
+/**
+ * 0 close to a planet, 1 out in open space. Near a planet the sky stays as one would see it; the marks of small far things
+ * come out on the way into open space. cam: AU from the Sun.
+ */
+export function openness(cam, d) {
+  let open = 1e9;
+  for (const p of E.PLANETS) {
+    const v = E.helio(p, d);
+    open = Math.min(open, Math.hypot(v[0] - cam[0], v[1] - cam[1], v[2] - cam[2]) / (p.r / 6371) ** 0.6);
+  }
+  const t = Math.min(1, Math.max(0, (open - 0.012) / 0.338));
+  return t * t * (3 - 2 * t);
 }
 
 export function dots(U, n) {

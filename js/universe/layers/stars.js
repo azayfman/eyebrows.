@@ -35,12 +35,13 @@ export default {
     U.starLimit = COMPLETE[0] - 2; // until the first files are in
 
     /* ---- what is known of a star, as an item ---- */
-    const { facts: known } = names;
+    const { facts: known, notes = {}, pairs = [] } = names;
     function star({ id, name, also = [], at, abs, teff, sp = '', rank = 0, anchor, extra, more, v }) {
       if (items.has(id)) return items.get(id);
-      const [r, m, age, t, planets, stars] = known[id] || [];
+      const [r, m, age, t, planets, stars] = known[id] || [],
+        [text, notable, own = {}] = notes[id] || [];
       if (t) teff = t;
-      const kind = kindOf(abs, teff, sp),
+      const kind = own.kind || kindOf(abs, teff, sp),
         size = r || radius(abs, teff),
         heavy = m || mass(abs, teff, kind),
         far = length(at),
@@ -51,14 +52,16 @@ export default {
         name,
         also,
         kind: 'star',
-        rank,
+        rank: notable || rank,
         r: size * RSUN,
         teff,
         lum,
         abs,
         look: kind,
+        flat: own.flat,
+        spin: own.days || own.axis ? { days: own.days || 20, axis: own.axis } : undefined,
         at: () => (pl ??= place(U.anchor(anchor || id, at))),
-        text: `${words(kind, teff)}. ${explain(kind, teff)}`,
+        text: text || `${words(kind, teff)}. ${explain(kind, teff)}`,
         facts: async () => {
           const span = life(abs, teff),
             q = more ? await more().catch(() => []) : [];
@@ -69,7 +72,7 @@ export default {
             ['Temperature', `${number(teff, 3)} K${t || sp ? '' : ' (from its colour)'}`],
             ['Size', `${number(size)} × the Sun${r ? '' : ' (estimated from light and temperature)'}`],
             ...(heavy ? [['Mass', `${number(heavy)} × the Sun${m ? '' : ' (estimated)'}`]] : []),
-            ['Light', `${number(lum)} × the Sun${lum > 0.0001 ? '' : ''}`],
+            ['Light', `${number(lum)} × the Sun`],
             ...(age ? [['Age', years(age * 1e9)]] : span ? [['Stars like it live for', 'about ' + years(span)]] : []),
             ...(stars > 1 ? [['Stars in its system', String(stars)]] : []),
             ...(planets ? [['Known planets', String(planets)]] : []),
@@ -177,7 +180,6 @@ export default {
         })
       );
     }
-    field.add({ id: 'hip', n: N, at: [0, 0, 0], p, k, item: hipStar });
 
     /* ---- the others with a name: neighbours of the Sun and stars with planets ---- */
     const M = names.more,
@@ -206,7 +208,43 @@ export default {
         })
       );
     };
+    // planets of other stars hang on the place of their star: whoever was first has set it
+    for (const id in known) {
+      const row = id.startsWith('star:') ? rowOf(+id.slice(5)) : moreRow.get(id),
+        to = id.startsWith('star:') ? p : mp;
+      if (row === undefined || row < 0) continue;
+      const own = [to[row * 3], to[row * 3 + 1], to[row * 3 + 2]],
+        a = U.anchor(id) || U.anchor(id, own);
+      a.at.forEach((v, j) => (to[row * 3 + j] = v));
+      a.at = [to[row * 3], to[row * 3 + 1], to[row * 3 + 2]];
+    }
+    field.add({ id: 'hip', n: N, at: [0, 0, 0], p, k, item: hipStar });
     field.add({ id: 'more', n: M.length, at: [0, 0, 0], p: mp, k: mk, item: moreStar });
+
+    /* ---- companions of well-known stars ---- */
+    const AU = 1.495978707e8,
+      twins = pairs.map(([id, name, of, off, v, teff, sp]) => {
+        const row = of.startsWith('star:') ? rowOf(+of.slice(5)) : moreRow.get(of),
+          from = of.startsWith('star:') ? p : mp,
+          main = [from[row * 3], from[row * 3 + 1], from[row * 3 + 2]],
+          abs = v + 5 - 5 * Math.log10(length(main)),
+          own = place(
+            U.anchor(of, main),
+            off.map(x => x * AU),
+          );
+        return { id, name, of, main, off, abs, teff, sp, v, own };
+      });
+    const twinStar = t => items.get(t.id) || star({ ...t, at: t.main, rank: 40, extra: { at: () => t.own, parent: t.of } });
+    for (const t of twins)
+      field.add({
+        id: t.id,
+        n: 1,
+        at: t.main,
+        p: new Float32Array(t.off.map(x => (x * AU) / PC)),
+        k: new Float32Array([t.abs, codeOfKelvin(t.teff)]),
+        item: () => twinStar(t),
+        place: () => t.own,
+      });
 
     /* ---- Gaia: the rest, in files that come one after another ---- */
     const cubes = index.cubes.map(([tier, file, from, n, x, y, z, size, first], no) => ({
@@ -311,7 +349,7 @@ export default {
           y: p[i * 3 + 1],
           z: p[i * 3 + 2],
           abs: k[i * 2],
-          rank: rankOf(n[1], V[i] / 100),
+          rank: notes['star:' + n[0]]?.[1] || rankOf(n[1], V[i] / 100),
           names: [n[1], ...n[2].split('|')],
         })),
       ...M.map((m, i) => ({
@@ -320,14 +358,26 @@ export default {
         y: mp[i * 3 + 1],
         z: mp[i * 3 + 2],
         abs: mk[i * 2],
-        rank: Math.max(4, 22 - m[6]),
+        rank: notes[m[0]]?.[1] || Math.max(4, 22 - m[6]),
         names: [m[1], ...m[2].split('|')],
+      })),
+      ...twins.map(t => ({
+        item: () => twinStar(t),
+        x: t.main[0],
+        y: t.main[1],
+        z: t.main[2],
+        abs: t.abs,
+        rank: notes[t.id]?.[1] || 30,
+        names: [t.name],
+        of: t.main,
       })),
     ].sort((a, b) => b.rank - a.rank);
     const plain = s =>
       s
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[\u2212\u2013]/g, '-')
+        .replace(/[\u2018\u2019]/g, "'")
         .toLowerCase();
     let folded;
     U.items.add(sun);
@@ -341,6 +391,8 @@ export default {
           return i < 0 ? null : hipStar(i);
         }
         if (moreRow.has(id)) return moreStar(moreRow.get(id));
+        const twin = twins.find(t => t.id === id);
+        if (twin) return twinStar(twin);
         const g = /^gaia:@(\d+)\.(\d+)$/.exec(id),
           c = g && cubes[+g[1]];
         return c?.set && +g[2] < c.n ? gaiaStar(c, +g[2]) : null;
@@ -372,12 +424,14 @@ export default {
     });
 
     // the planets layer had a Sun of its own at first
-    U.on('layer', id => {
-      const old = id === 'planets' && U.items.find('sun');
+    const alone = () => {
+      const old = U.items.find('sun');
       if (!old || old === sun) return;
       old.mesh?.scale.setScalar(0);
       U.items.add(sun);
-    });
+    };
+    alone();
+    U.on('layer', alone);
 
     const rel = [0, 0, 0];
     return {
@@ -388,6 +442,13 @@ export default {
       room: field.room,
       pick: (dir, angle) => field.pick(dir, angle),
       lights: field.lights,
+      star, // makes an item of a star that another layer has
+      /** Where a star of Hipparcos is (parsecs from the Sun), and how bright it is seen from there: for the constellations. */
+      placeOf(h) {
+        const i = rowOf(h);
+        return i < 0 ? null : [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+      },
+      brightness: h => V[rowOf(h)] / 100,
       labels(f, add) {
         const at = U.cam.at,
           c = [0, 1, 2].map(i => at.a.at[i] + at.p[i] / PC);
@@ -401,7 +462,7 @@ export default {
             m = w.abs + 5 * Math.log10(Math.max(d, 1e-9)) - 5,
             // what is faint from here loses, what is close gains
             weight = w.rank - Math.max(0, m - 1.5) * 9 + 40 * Math.max(0, 1 - d / 2);
-          if (weight < 12) continue;
+          if (weight < 12 || (w.of && d > 0.05)) continue;
           for (let i = 0; i < 3; i++) rel[i] *= PC;
           add(w.item(), Math.min(100, weight), rel);
           if (++n > 70) break;

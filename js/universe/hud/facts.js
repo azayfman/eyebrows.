@@ -4,7 +4,7 @@ import { get as pref, put } from '../../core/store.js';
 import * as O from '../../astro/objects.js';
 import { pictures, skyPicture } from '../../astro/pictures.js';
 import { LY, PC, parsecs, toEq } from '../space.js';
-import { say, solid } from './words.js';
+import { gap, say, solid } from './words.js';
 import { makeSheet } from './sheet.js';
 
 const DEG = 180 / Math.PI;
@@ -219,7 +219,7 @@ export function makeFacts(U, H) {
   function follow() {
     if (!item || el.hidden) return;
     const pl = item.at(U.days()),
-      km = pl && Math.max(0, U.away(pl) - (solid(item) ? item.r : 0)),
+      km = pl && gap(U.cam.at, item, U.days()),
       t = [H.kindOf(item), pl ? `${say(km)} away` : 'nobody knows where it is on this date'].filter(Boolean).join(', ');
     if (line.textContent !== t) line.textContent = t;
     orbitB?.setAttribute('aria-pressed', !!U.fly.orbiting);

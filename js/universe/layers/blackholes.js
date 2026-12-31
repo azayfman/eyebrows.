@@ -88,7 +88,8 @@ export default {
       if (h.home) return h.home;
       if (h.up) return home(h.up);
       const other = /\*$/.test(h.id) && h !== ours ? h.id.slice(0, -1) : h.in || h.mate?.id;
-      if (!other) return (h.home = U.anchor(h === ours ? 'sgra' : 'hole:' + h.id, h.at));
+      // a quasar keeps its plain id, under which the part for galaxies draws it from far away
+      if (!other) return (h.home = U.anchor(h === ours ? 'sgra' : h.sort === 'quasar' ? h.id : 'hole:' + h.id, h.at));
       const there = U.items.find(other),
         a = (there && there.at(U.days())?.a) || null;
       if (a && a.id !== 'sol') {
@@ -387,7 +388,12 @@ export default {
       if (h.wide) L.group.add((L.wide = wideDisc(U, { ...h.wide, ...dir, kelvin: h.looks.kelvin * 0.62 })).mesh);
       if (h.beam)
         L.group.add(
-          (L.beam = jets(U, { ...h.beam, ...dir, wide: 0.4, colour: h.m > 1e4 ? [0.55, 0.68, 1] : [0.45, 0.6, 1] })).mesh,
+          (L.beam = jets(U, {
+            ...h.beam,
+            ...dir,
+            wide: h.m > 1e4 ? 0.4 : 0.24,
+            colour: h.m > 1e4 ? [0.55, 0.68, 1] : [0.45, 0.6, 1],
+          })).mesh,
         );
       if (h.mateItem && !h.guest) {
         L.mate = starBody(U, {
@@ -558,7 +564,8 @@ export default {
           }
           if (L.beam) {
             const long = (h.beam.end / Math.max(km, h.beam.end)) * f.px;
-            L.beam.set(L.rel, h.jet * soft(3, 40, long));
+            // from inside a beam one would look at a wall of fog
+            L.beam.set(L.rel, h.jet * soft(3, 40, long) * (0.25 + 0.75 * soft(h.beam.start * 10, h.beam.start * 120, km)));
           }
           if (h.orb && !h.up) {
             const v = swing(h.orb, f.d); // from the hole to the star

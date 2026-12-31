@@ -169,6 +169,8 @@ void main(){
     else lost = true;
   }
   if (!lost) light += left * sky(d, straight) * uGain;
+  // a value that is no number would spread as a black square through the glow
+  float sum = light.r + light.g + light.b; if (!(sum >= 0. && sum < 1e6)) light = vec3(0.);
   gl_FragColor = vec4(light * uFade, 1.);
 }
 `;
@@ -267,6 +269,9 @@ function around(U) {
       next = (next + 1) % 6;
       done++;
     },
+    get seen() {
+      return seen;
+    },
     /** Copies what has been drawn so far, also from a picture with several samples in a pixel. */
     grab(renderer) {
       const main = renderer.getRenderTarget(),
@@ -355,6 +360,7 @@ export function holeBody(U, o) {
             vec3 p = (-uX * cos(t) + (uE1 * e.x + uE2 * e.y) * sin(t)) * uD * uSize;
             gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.);
             #include <logdepthbuf_vertex>
+            gl_Position /= uD * uSize; // with trillions of km the graphics card would lose the shape of the triangles
           }`,
         fragmentShader: LENS,
         transparent: true,
@@ -380,6 +386,7 @@ export function holeBody(U, o) {
   return {
     group,
     r,
+    around: A,
     axis: N,
     uniforms,
     /** Makes the shader ready without holding up the picture. */

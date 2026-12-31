@@ -77,15 +77,16 @@ export function wideDisc(U, { inner, outer, axis, a1, a2, kelvin, id }) {
         blendDst: THREE.OneMinusSrcAlphaFactor,
         premultipliedAlpha: true,
         vertexShader: `${FLAT}
-          uniform vec3 rel, A, B; uniform vec4 span; varying vec3 v; varying vec2 q; varying float lr;
-          void main(){ lr = position.x * span.z; float a = position.y * PI2; q = vec2(cos(a), sin(a)); v = rel + (A * q.x + B * q.y) * span.x * exp(lr);
+          uniform vec3 rel, A, B; uniform vec4 span; varying vec3 v; varying vec2 q; varying float vl;
+          void main(){ float lr = position.x * span.z; vl = lr; float a = position.y * PI2; q = vec2(cos(a), sin(a)); v = rel + (A * q.x + B * q.y) * span.x * exp(lr);
             gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.);
             ${END}
+            gl_Position /= max(1., length(rel)); // with trillions of km the graphics card would lose the shape of the triangles
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
           ${SOFT}${GLOW}
-          uniform vec4 span; uniform float uTime, light, seed, uPx; uniform vec3 N; varying vec3 v; varying vec2 q; varying float lr;
+          uniform vec4 span; uniform float uTime, light, seed, uPx; uniform vec3 N; varying vec3 v; varying vec2 q; varying float vl;
           float part(vec2 e, float l, float foot){
             float s = .5 * 1.9 * soft(vec3(e * 1.1, l * 2.1) + seed).x; l += .05 * 1.9 * soft(vec3(e * 2.3, l * 5.) + seed * 1.3).x;
             s += .36 * 1.9 * soft(vec3(e * 1.6, l * 6.) + seed * 1.7).x * smoothstep(.7, .2, foot * 6.);
@@ -96,7 +97,8 @@ export function wideDisc(U, { inner, outer, axis, a1, a2, kelvin, id }) {
           }
           void main(){
             #include <logdepthbuf_fragment>
-            float x = lr / span.z, far = length(v), tilt = abs(dot(v, N)) / far, foot = max(length(vec2(dFdx(lr), dFdy(lr))), 1e-5);
+            // seen from the edge the value can run far beyond the disc between two corners
+            float lr = clamp(vl, 0., span.z), x = lr / span.z, far = length(v), tilt = abs(dot(v, N)) / far, foot = max(length(vec2(dFdx(lr), dFdy(lr))), 1e-5);
             // drawn out into a spiral; the inner parts turn faster, so two copies start anew in turn
             float t = uTime / 40., p0 = fract(t), p1 = fract(t + .5), k = abs(2. * p0 - 1.), sp = 2.6 * exp(-lr * .7);
             float b0 = lr * 2.2 - sp * (p0 - .5), b1 = lr * 2.2 + 2. - sp * (p1 - .5);
@@ -143,10 +145,11 @@ export function jets(U, { start, end, wide, axis, a1, a2, id, colour = [0.5, 0.6
         vertexShader: `${FLAT}
           uniform vec3 rel, A, B, N; uniform vec4 span; varying vec3 v, n; varying float l, a, side;
           void main(){ side = position.x < .5 ? 1. : -1.; float x = abs(position.x - .5) * 2.; l = x * span.y; a = position.y * PI2;
-            float z = span.x * exp(l), w = span.z * span.x * exp(l * .72) * (1. + .25 * sin(l * 2.1)); vec3 o = A * cos(a) + B * sin(a);
+            float z = span.x * exp(l), w = span.z * span.x * exp(l * .66) * (1. + .25 * sin(l * 2.1)); vec3 o = A * cos(a) + B * sin(a);
             v = rel + N * side * z + o * w; n = normalize(o - N * side * w * .72 / z);
             gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.);
             ${END}
+            gl_Position /= max(1., length(rel)); // with trillions of km the graphics card would lose the shape of the triangles
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
@@ -159,8 +162,8 @@ export function jets(U, { start, end, wide, axis, a1, a2, id, colour = [0.5, 0.6
             float mu = -dot(d, N) * side, D = sqrt(1. - span.w * span.w) / (1. - span.w * mu), beam = clamp(pow(D, 2.2), .1, 3.2);
             vec2 q = vec2(cos(a), sin(a)); float t = uTime * .22;
             float s = .5 * 1.9 * soft(vec3(q * .8, l * 1.3 - t) + seed * side).x + .35 * 1.9 * soft(vec3(q * 1.5, l * 4.1 - t * 2.3) + seed).x + .2 * 1.9 * soft(vec3(q * 3., l * 11. - t * 5.) + seed).x;
-            float knots = .55 + .9 * s, core = pow(face, 1.6);
-            float lit = max(knots, 0.) * core * smoothstep(0., .08, x) * pow(1. - x, 1.3) * mix(1., .28, x);
+            float knots = .55 + .9 * s, core = pow(face, 2.2);
+            float lit = max(knots, 0.) * core * smoothstep(0., .08, x) * pow(max(1. - x, 0.), 1.3) * mix(1., .28, x);
             gl_FragColor = vec4(mix(c, vec3(1., .93, .88), .55 * core * (1. - x)) * lit * beam * light * .42, 1.);
           }`,
       },
@@ -204,6 +207,7 @@ export function stream(U, { outer, starR, kelvin, id }) {
             vec3 across = normalize(cross(on, normalize(c))); p = vec2(x, position.y * 2. - 1.); v = c + across * p.y * w;
             gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.);
             ${END}
+            gl_Position /= max(1., length(rel)); // with trillions of km the graphics card would lose the shape of the triangles
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>

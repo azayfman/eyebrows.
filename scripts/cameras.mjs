@@ -551,7 +551,7 @@ export async function roadCameras({ prev, extra }) {
   const lists = ROADS.flatMap((o, i) =>
       (o.parts || [[o.name, o.run]]).map(([name, run]) => [
         name,
-        async () => (await run()).map(x => [o.say ? o.say(x[0]) : x[0], ...x.slice(1, 5), i]),
+        async () => (await run()).map(x => [title(o.say ? o.say(title(x[0])) : x[0]), ...x.slice(1, 5), i]),
       ]),
     ),
     parts = await inParts(lists, {

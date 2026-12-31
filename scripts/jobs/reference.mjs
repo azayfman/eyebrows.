@@ -1,0 +1,250 @@
+// Jobs for lists that hardly change: countries, towns, ports, airports, power plants and the stars one sees.
+import { DAY, csvObjects, get, placed, plain, portwatch, r, unzipFirst } from '../helpers.mjs';
+import { borders } from '../copies.mjs';
+import { findOSM, key } from '../osm.mjs';
+import { countryFinder, fromOSM, fromWRI, mergePlants } from '../plants.mjs';
+
+export const reference = {
+  countries: {
+    group: 'static',
+    every: 365 * DAY,
+    source: 'Natural Earth',
+    url: 'https://www.naturalearthdata.com/',
+    min: 200,
+    keep: 0.95,
+    async run({ extra }) {
+      extra.note =
+        'Borders show who controls a place, not who claims it. Population figures are estimates, most of them from 2019.';
+      const g = await get(
+        'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson',
+      );
+      const round = c => (typeof c[0] === 'number' ? [r(c[0], 2), r(c[1], 2)] : c.map(round));
+      const thin = ring => ring.filter((p, i) => !i || p[0] !== ring[i - 1][0] || p[1] !== ring[i - 1][1]);
+      return g.features.map(f => {
+        const p = f.properties,
+          geo = f.geometry;
+        const co = round(geo.coordinates);
+        const clean = geo.type === 'Polygon' ? co.map(thin) : co.map(x => x.map(thin));
+        return {
+          n: p.NAME_LONG,
+          a2: p.ISO_A2_EH,
+          a3: p.ISO_A3_EH,
+          c: p.CONTINENT,
+          pop: p.POP_EST,
+          x: r(p.LABEL_X, 2),
+          y: r(p.LABEL_Y, 2),
+          t: geo.type,
+          g: clean,
+        };
+      });
+    },
+  },
+  states: {
+    group: 'static',
+    every: 365 * DAY,
+    source: 'PublicaMundi / US Census',
+    url: 'https://github.com/PublicaMundi/MappingAPI',
+    min: 50,
+    keep: 0.95,
+    async run() {
+      const g = await get('https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json');
+      const round = c => (typeof c[0] === 'number' ? [r(c[0], 2), r(c[1], 2)] : c.map(round));
+      return g.features.map(f => ({ n: f.properties.name, t: f.geometry.type, g: round(f.geometry.coordinates) }));
+    },
+  },
+  cities: {
+    group: 'static',
+    every: 90 * DAY,
+    source: 'GeoNames',
+    url: 'https://www.geonames.org/',
+    min: 25000,
+    keep: 0.9,
+    async run() {
+      const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(
+        'utf8',
+      );
+      return t
+        .split('\n')
+        .filter(Boolean)
+        .map(l => l.split('\t'))
+        .map(c => [c[1], c[8], c[8] === 'US' ? c[10] : '', r(c[4], 3), r(c[5], 3), r(c[14], 0) || 0])
+        .filter(c => placed(c[3], c[4]))
+        .sort((a, b) => b[5] - a[5]);
+    },
+  },
+  ports: {
+    group: 'static',
+    every: 30 * DAY,
+    source: 'IMF PortWatch',
+    url: 'https://portwatch.imf.org/',
+    min: 1200,
+    v: 2,
+    async run({ extra, out }) {
+      const iso2 = Object.fromEntries((await borders(out)).map(c => [c.a3, c.a2]));
+      const rows = (await portwatch('PortWatch_ports_database', 'portname,ISO3,lat,lon,vessel_count_total,LOCODE'))
+        .map(x => {
+          const ships = x.vessel_count_total || 0,
+            code = (x.LOCODE || '').replace(/\s/g, '');
+          return [
+            plain(x.portname),
+            r(x.lat),
+            r(x.lon),
+            // four sizes by the ships counted: about the busiest tenth, quarter, half, and the rest
+            ships >= 2500 ? 1 : ships >= 1000 ? 2 : ships >= 300 ? 3 : 4,
+            iso2[x.ISO3] || code.slice(0, 2), // the UN code of a port starts with its country
+            '',
+            code,
+            ships,
+          ];
+        })
+        .filter(x => x[0] && placed(x[1], x[2]));
+      extra.note = 'Ports with regular calls by large ships, counted from their radio signals. Small harbours are missing.';
+      const seen = new Set();
+      return rows.sort((a, b) => b[7] - a[7]).filter(x => !seen.has(x[0] + x[4]) && seen.add(x[0] + x[4]));
+    },
+  },
+  airports: {
+    group: 'static',
+    every: 30 * DAY,
+    source: 'OurAirports',
+    url: 'https://ourairports.com/',
+    min: 2500,
+    keep: 0.85,
+    async run() {
+      const a = csvObjects(await get('https://davidmegginson.github.io/ourairports-data/airports.csv', { as: 'text' }));
+      return (
+        a
+          .filter(x => x.type === 'large_airport' || (x.type === 'medium_airport' && x.scheduled_service === 'yes'))
+          // the volunteers' list also holds jokes and doubles: "North Pole Santa Airport", "(Duplicate) Edmonton"
+          .filter(x => !/duplicate|santa airport|\bclosed\b/i.test(x.name) && Math.abs(+x.latitude_deg) < 89.9)
+          .map(x => [
+            x.name,
+            r(x.latitude_deg),
+            r(x.longitude_deg),
+            x.iata_code,
+            x.gps_code || x.ident,
+            x.iso_country,
+            x.municipality,
+            x.type[0],
+          ])
+          .filter(x => placed(x[1], x[2]))
+      );
+    },
+  },
+  plants: {
+    group: 'static',
+    every: 30 * DAY,
+    source: 'OpenStreetMap; WRI Global Power Plant Database (2021)',
+    url: 'https://wiki.openstreetmap.org/wiki/Tag:power=plant',
+    min: 8000,
+    v: 2,
+    async run({ extra, out }) {
+      const states = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
+      // The server leaves out what cannot be 100 MW; fromOSM() then reads the size properly
+      const live = (
+        await findOSM(
+          `?s ${key('power')} "plant" . ?s ${key('plant:output:electricity')} ?size . FILTER(REGEX(?size, "[1-9][0-9][0-9]|GW", "i")) .`,
+          ['name', 'name:en', 'operator', 'operator:en', 'plant:source', 'plant:output:electricity'],
+        )
+      )
+        .map(fromOSM)
+        .filter(Boolean);
+      if (live.length < 6000) throw new Error(`OpenStreetMap gave only ${live.length} plants`);
+      const closed = (
+        await findOSM(`VALUES ?was { ${states.map(k => key(k + ':power')).join(' ')} } ?s ?was "plant" .`, ['name'])
+      )
+        .filter(e => placed(e.lat, e.lon))
+        .map(e => ({ la: e.lat, lo: e.lon }));
+      const wri = csvObjects(
+        await get(
+          'https://raw.githubusercontent.com/wri/global-power-plant-database/master/output_database/global_power_plant_database.csv',
+          { as: 'text', timeout: 90e3 },
+        ),
+      )
+        .map(fromWRI)
+        .filter(Boolean);
+      const countries = await borders(out),
+        data = mergePlants(live, closed, wri, countryFinder(countries)),
+        old = data.rows.filter(x => x[7]).length;
+      extra.note = `${data.rows.length - old} plants are from OpenStreetMap as it is now. The other ${old} are only in a list from 2021, so some of them may have closed.`;
+      return data;
+    },
+  },
+  sky: {
+    group: 'static',
+    every: 365 * DAY,
+    min: 1000,
+    v: 2,
+    source: 'd3-celestial (HYG / Hipparcos)',
+    url: 'https://github.com/ofrohn/d3-celestial',
+    async run() {
+      const base = 'https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/';
+      const [s, n, l, c, m] = await Promise.all(
+        ['stars.6.json', 'starnames.json', 'constellations.lines.json', 'constellations.json', 'messier.json'].map(f =>
+          get(base + f),
+        ),
+      );
+      // Some names are used for two or more stars. The one that the name officially belongs to keeps it alone, by Hipparcos number.
+      const holders = new Set(
+          '4422 5542 7607 13288 14135 17448 20535 29655 41704 45941 72622 97165 97278 98066 109268 113963'.split(' '),
+        ),
+        // the source leaves the constellation of these out
+        missing = { 48615: 'Hya', 58952: 'Cam', 78727: 'Sco', 86782: 'Dra' },
+        // and translates these oddly
+        english = {
+          UMa: 'Great Bear',
+          UMi: 'Little Bear',
+          Pup: 'Stern',
+          Pyx: "Mariner's Compass",
+          Cir: 'Drawing Compasses',
+          Nor: "Carpenter's Square",
+          Men: 'Table Mountain',
+          Oph: 'Serpent Bearer',
+          Cae: "Engraver's Chisel",
+          Hya: 'Water Snake',
+          Hyi: 'Little Water Snake',
+          Hor: 'Pendulum Clock',
+          Pic: "Painter's Easel",
+          Ret: 'Eyepiece Grid',
+          Cru: 'Southern Cross',
+          Equ: 'Little Horse',
+          Lib: 'Scales',
+        },
+        shown = s.features.map(f => n[f.id]?.name).filter(Boolean),
+        twice = new Set(shown.filter((x, i) => shown.indexOf(x) !== i));
+      return {
+        stars: s.features.map(f => {
+          const k = n[f.id] || {},
+            o = [r(f.geometry.coordinates[0], 2), r(f.geometry.coordinates[1], 2), f.properties.mag, r(f.properties.bv, 1)];
+          if (k.name) {
+            const con = k.c || missing[f.id] || '',
+              letter = (k.desig || '').replace('undefined', 'υ'),
+              also = letter && con && !letter.startsWith('HD') ? `${letter} ${con}` : k.hd || '';
+            // name, constellation, Hipparcos number, other name
+            o.push(twice.has(k.name) && !holders.has(String(f.id)) ? `${k.name} (${also})` : k.name, con, +f.id, also);
+          }
+          return o;
+        }),
+        lines: l.features.map(f => ({ id: f.id, g: f.geometry.coordinates.map(a => a.map(p => [r(p[0], 1), r(p[1], 1)])) })),
+        names: c.features.map(f => [
+          f.id,
+          english[f.id] || f.properties.en || f.properties.name,
+          r(f.geometry.coordinates[0], 1),
+          r(f.geometry.coordinates[1], 1),
+          +f.properties.rank,
+          f.properties.name,
+        ]),
+        messier: m.features.map(f => [
+          f.id,
+          f.properties.desig,
+          f.properties.alt,
+          f.properties.type,
+          f.properties.mag,
+          f.properties.dim,
+          r(f.geometry.coordinates[0], 3),
+          r(f.geometry.coordinates[1], 3),
+        ]),
+      };
+    },
+  },
+};

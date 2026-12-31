@@ -2,12 +2,40 @@
 import { AU, C, CENTRE, LY, PC, SOL, between, length, parsecs, say } from '../space.js';
 
 /** A name inside a sentence: "the Moon", "the Earth". */
-export const the = name =>
-  String(name)
-    .replace(/^The /, 'the ')
-    .replace(/^Earth$/, 'the Earth');
-/** "Planets" -> "Planet", for one of them. */
-export const one = many =>
+const ARTICLE =
+  /^Earth$|^Pleiades|^Hyades|(Nebula|Cloud|Galaxy|Cluster|Association|Supercluster|Wall|Void|Way|Group|Probe|Station|Telescope|Belt|Creation|Stream)( \(.*\))?$/;
+export const the = name => {
+  const n = String(name).replace(/^The /, 'the ');
+  return ARTICLE.test(n) && !/^the |'s (Galaxy|Cluster|Cloud)/.test(n) ? 'the ' + n : n;
+};
+// where the name of a list says nothing useful about one thing in it
+const ONE = {
+  'sat-station': 'Space station or visitor',
+  'sat-starlink': 'Starlink satellite',
+  'sat-fleet': 'Internet or phone satellite',
+  'sat-nav': 'Navigation satellite',
+  'sat-weather': 'Weather satellite',
+  'sat-science': 'Science satellite',
+  'sat-earth': 'Satellite that watches the Earth',
+  'sat-geo': 'Television or relay satellite',
+  'sat-working': 'Satellite',
+  'sat-debris': 'Piece of debris',
+  dwarf: 'Dwarf planet or candidate',
+  centaur: 'Small world between the giant planets',
+  tno: 'Small world beyond Neptune',
+  interstellar: 'Visitor from another star',
+  'galaxy-cluster': 'Cluster of galaxies',
+  structure: 'Supercluster or wall',
+  lens: 'Gravitational lens',
+  early: 'One of the first galaxies',
+  field: 'Deep look into space',
+  hole: 'Black hole of a dead star',
+  merger: 'Two black holes that merged',
+  part: 'Part of the Milky Way',
+};
+/** What a thing is, from its kind and the name of the list it stands in: "Planets" -> "Planet". */
+export const one = (many, kind) =>
+  ONE[kind] ||
   String(many || '')
     .replace(/^(\w+) and .*$/, '$1')
     .replace(/ies\b/, 'y')
@@ -41,14 +69,21 @@ export function where(U, near, d) {
     sun = length(between(at, { a: SOL, p: [0, 0, 0] })),
     item = near?.item,
     km = item && near.km;
-  // clouds, clusters and galaxies have no surface: one is in them or beside them
-  if (item && item.r > 1e10 && !solid(item) && item.id !== 'milkyway') {
-    const pl = item.at(d),
-      mid = pl ? length(U.rel(pl)) : Infinity,
-      n = the(item.name);
-    if (mid < item.r * 0.9) return `Inside ${n}, ${say(mid)} from its middle`;
-    if (mid < item.r * 12) return `${say(mid)} from ${n}`;
-  } else if (item && km < Math.max(item.r * 40, 2000)) {
+  // clouds, clusters and galaxies have no surface: one is in them or beside them. The one that has been chosen comes first
+  for (const x of [U.target || U.chosen, item]) {
+    if (!x || solid(x) || !(x.r > 1e10) || x.kind === 'constellation' || ['milkyway', 'cmb'].includes(x.id)) continue;
+    const pl = x.at(d),
+      mid = pl ? length(U.rel(pl)) : Infinity;
+    if (mid < x.r * 0.9) return `Inside ${the(x.name)}, ${say(mid)} from its middle`;
+    if (mid < x.r * 12) return `${say(mid)} from ${the(x.name)}`;
+  }
+  const came = U.target || U.chosen;
+  if (came && solid(came) && came !== item) {
+    const pl = came.at(d),
+      to = pl ? length(U.rel(pl)) - came.r : Infinity;
+    if (to < U.viewing(came) * 3) return `${say(Math.max(0, to))} from ${the(came.name)}`;
+  }
+  if (item && (solid(item) || !item.r) && km < Math.max(item.r * 40, 2000)) {
     const n = the(item.name);
     if (item.r > 0 && km < item.r * 0.7) return `${say(km)} above ${n}`;
     return `${say(km)} from ${n}`;
@@ -59,12 +94,9 @@ export function where(U, near, d) {
   if (item && km < 0.4 * LY && item.id !== 'sun') return `${say(km)} from ${the(item.name)}, ${say(sun)} from the Sun`;
   const [x, y, z] = parsecs(at),
     out = Math.hypot(x - CENTRE[0], y - CENTRE[1], z - CENTRE[2]) * PC;
+  if (out > 4.7e10 * LY) return 'Outside of everything that can be seen';
   if (sun < 3000 * LY) return `Between the stars, ${say(sun)} from the Sun`;
   if (out < 60000 * LY) return `In the Milky Way, ${say(sun)} from the Sun`;
-  const big = U.target || U.chosen,
-    pl = big && big.id !== 'milkyway' && !solid(big) && big.r > 1e15 && big.at(d),
-    to = pl ? length(U.rel(pl)) : Infinity;
-  if (to < big?.r * 12 && to < out) return `${say(to)} from ${the(big.name)}, ${say(out)} from the Milky Way`;
   return `Between the galaxies, ${say(out)} from the Milky Way`;
 }
 export { say };

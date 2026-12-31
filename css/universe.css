@@ -521,7 +521,7 @@
 /* ---- tours and the first card ---- */
 .utour {
   left: 12px;
-  bottom: 84px;
+  bottom: 94px;
   /* what is visited stands in the middle of the picture and stays free */
   width: clamp(290px, 50% - 130px, 372px);
   padding: 14px 16px 14px 20px;
@@ -562,6 +562,30 @@
 }
 .uintro .row {
   margin-top: 10px;
+}
+.ucredits {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.ucredits summary {
+  width: max-content;
+  padding: 4px 0;
+  color: var(--dim);
+  cursor: pointer;
+}
+.ucredits summary:hover {
+  color: var(--text);
+}
+.ucredits dl {
+  margin: 6px 0;
+}
+.ucredits dt {
+  font: 500 13px/1.3 var(--head);
+}
+.ucredits dd {
+  margin: 0 0 7px;
+  color: var(--dim);
+  line-height: 1.4;
 }
 /* while the card stands there, the line at the bottom is behind it */
 .uhud:has(> .uintro:not([hidden])) .ubase {

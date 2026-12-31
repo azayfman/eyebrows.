@@ -15,11 +15,17 @@ const FONT = 'Saira, "Arial Narrow", sans-serif',
     lens: 4,
     early: 4,
     quasar: 6,
-    void: 6,
+    void: 2,
+    structure: 3,
+    light: 2,
     world: 8,
     constellation: 16,
     star: 14,
     moon: 9,
+    cluster: 7,
+    nebula: 7,
+    pulsar: 5,
+    galaxy: 11,
   },
   SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
   group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
@@ -165,19 +171,23 @@ export function makeLabels(U, { blocks, calm }) {
       wants.set(item.id, { item, p, rel: rel ? [rel[0], rel[1], rel[2]] : null });
     },
     broken = new Set();
+  const LARGE = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
   function solids(f) {
     const out = [],
+      done = new Set(),
       see = (item, rel) => {
-        if (!item || !solid(item)) return;
+        if (!item || done.has(item.id) || !solid(item)) return;
+        done.add(item.id);
         rel ||= at(item, f.d);
         if (!rel) return;
         const km = length(rel);
         if (item.r / km > 0.012)
           out.push({ item, id: item.id, v: rel.map(x => x / km), km, s: Math.asin(Math.min(1, item.r / km)) });
       };
-    see(f.room?.item);
-    if (U.chosen !== f.room?.item) see(U.chosen);
-    for (const c of wants.values()) if (c.item !== U.chosen && c.item !== f.room?.item) see(c.item, c.rel);
+    // at a satellite the Earth is not the closest thing, and too large to be named, but it hides half of the sky
+    for (let x of [f.room?.item, U.chosen]) for (let n = 0; x && n < 4; n++, x = x.parent && U.items.find(x.parent)) see(x);
+    for (const id of LARGE) see(U.items.find(id));
+    for (const c of wants.values()) see(c.item, c.rel);
     return out;
   }
   const at = (item, d, out) => {
@@ -229,6 +239,10 @@ export function makeLabels(U, { blocks, calm }) {
             (o.item === t.item || o.km < t.km) &&
             Math.hypot(o.x - Math.min(b[2], Math.max(b[0], o.x)), o.y - Math.min(b[3], Math.max(b[1], o.y))) < o.r + 3,
         ),
+      // something large and close by has the picture for itself: behind it only what everybody knows is named
+      stage = balls
+        .filter(b => b.front && b.r > 0.07 * ht && b.x > 0 && b.x < w && b.y > 0 && b.y < ht)
+        .sort((a, b) => a.km - b.km)[0],
       sums = new Map(),
       few = Math.round(Math.min(34, Math.max(9, (w * ht) / 26000))),
       list = [];
@@ -245,12 +259,16 @@ export function makeLabels(U, { blocks, calm }) {
       const m = t.r;
       if (!t.front || t.x < -m * 0.7 || t.x > w + m * 0.7 || t.y < -m * 0.7 || t.y > ht + m * 0.7) continue;
       if (t.r > Math.min(w, ht) * 0.55) continue; // one is there; it fills the picture
+      // a cluster or a cloud that is lost in its galaxy has no name of its own any more
+      if (c.item.r > 1e10 && c.item.kind !== 'galaxy' && t.km > 6e3 * c.item.r) continue;
+      if (stage && c.p < 55 && t.km > 1e5 * stage.km) continue;
       if (hidden(t, block)) continue;
       list.push([c.p + (t.on ? 7 : 0) + Math.min(8, t.r / 8), id, t]);
     }
     list.sort((a, b) => b[0] - a[0]);
     const taken = blocks(),
       shown = new Set();
+    if (compare && chosen?.mate) taken.push(chosen.mate);
     // from far away the chosen thing is lost in something much larger, like the Sun in the Milky Way. Then the larger one is named first
     const over =
       chosen && !chosen.away
@@ -427,7 +445,8 @@ export function makeLabels(U, { blocks, calm }) {
     const small = Math.min(w, ht);
     t.ring = Math.max(13, t.r + 7);
     // around something that one is at, a ring and a name would only be in the way; the panel names it
-    t.near = !t.whole ? 0 : 1 - smooth(0.12, 0.25, (t.r * 2) / ht);
+    // the way to it ends at U.viewing; a black hole is small in the picture even then, but what is around it is not
+    t.near = !t.whole ? 0 : (1 - smooth(0.12, 0.25, (t.r * 2) / ht)) * smooth(1.9, 3.5, t.km / U.viewing(item));
     t.fade = item.kind === 'constellation' ? 0 : t.near;
     const m = Math.min(t.r, small * 0.6),
       away = !t.front || t.x < -m || t.x > w + m || t.y < -m || t.y > ht + m;
@@ -532,9 +551,13 @@ export function makeLabels(U, { blocks, calm }) {
   /** Another thing in its true size next to the chosen one, as an outline. */
   function beside(t, a) {
     const r = (compare.r / t.item.r) * t.r,
-      x = t.x - t.r - Math.max(18, r + 18),
-      s = sprite(`${compare.name} beside it`, 12.5, { colour: '#c9bfdc' });
-    if (r > Math.min(w, ht) || x < 8) return;
+      s = sprite(`${compare.name} at the same scale`, 12.5, { colour: '#c9bfdc' }),
+      side = t.x + t.r + Math.max(26, r + 26),
+      // on a narrow picture there is no room beside it, so it stands in front
+      room = side + Math.max(r, s.w / 2) < w - EDGE,
+      x = room ? side : t.x;
+    if (r > Math.min(w, ht)) return;
+    t.mate = room && [side - Math.max(r, s.w / 2), t.y - r - 28, side + Math.max(r, s.w / 2), t.y + r];
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
     circle(x, t.y, Math.max(1.2, r));
@@ -545,7 +568,8 @@ export function makeLabels(U, { blocks, calm }) {
       g.lineWidth = 1.1;
       g.stroke();
     }
-    paint(s, Math.max(EDGE, Math.min(x - s.w / 2, t.x - t.r - 14 - s.w)), t.y - Math.max(8, r + 7) - s.h, a);
+    if (room) paint(s, Math.max(x - s.w / 2, t.x + t.r + 14), t.y - Math.max(8, r + 7) - s.h, a);
+    else paint(s, t.x - s.w / 2, t.y + Math.max(r, t.r) + 12, a);
   }
 
   U.on('draw', draw);

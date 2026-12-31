@@ -247,6 +247,7 @@ export default {
           w = b.local(d + b.lap / 1000);
         for (let i = 0; i < 3; i++) later[i] = w[i] - v[i];
         b.axes = lockedAxes([-v[0], -v[1], -v[2]], later, axes(b.up, d)[2]);
+        if (LOOK[b.id]?.shift) b.axes = [b.axes[0].map(x => -x), b.axes[1].map(x => -x), b.axes[2]];
       }
       if (!b.axes) {
         const f = (b.frame ||= frameOf(poleOf(b.id))),
@@ -310,8 +311,7 @@ export default {
           if (b.kids.length) f.push(['Known moons', String(b.kids.length)]);
           return f;
         },
-        // Saturn is best seen from above the sunlit side of its rings
-        from: b.id === 'saturn' ? overRings : undefined,
+        from: b.id === 'saturn' ? overRings : d => sunny(b, d),
         made:
           MADE[b.id] ||
           (o?.map
@@ -319,6 +319,18 @@ export default {
             : 'No clear picture of all of it exists. Its look is generated from its size, colour and brightness.'),
       };
     }
+    /** The direction for a first look: 40 degrees beside the Sun, for a moon on the side away from its planet, and a little from above. */
+    function sunny(b, d) {
+      const v = where(b, d),
+        n = length(v),
+        sun = v.map(x => -x / n),
+        out = b.up ? b.local(d) : [0, 0, 0],
+        way = dot(out, [-sun[1], sun[0], 0]) < 0 ? -1 : 1,
+        c = Math.cos(0.7),
+        k = Math.sin(0.7) * way;
+      return [sun[0] * c - sun[1] * k, sun[1] * c + sun[0] * k, sun[2] * c + 0.2];
+    }
+    /** Saturn is best seen from above the sunlit side of its rings. */
     function overRings(d) {
       const b = byId.get('saturn'),
         v = where(b, d),
@@ -352,7 +364,7 @@ export default {
         const b = byId.get(id),
           o = LOOK[id] || { a: b.r, b: b.r, c: b.r },
           la = lat * E.RAD,
-          lo = lon * E.RAD,
+          lo = (lon - (o.shift || 0)) * E.RAD,
           n = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)],
           k = 1 / Math.sqrt((o.a * n[0]) ** 2 + (o.b * n[1]) ** 2 + (o.c * n[2]) ** 2),
           pl = place(SOL, [0, 0, 0]),
@@ -608,7 +620,9 @@ export default {
       if (b.surface.full()) {
         if (b.id === 'earth') {
           if (!b.clouds) b.surface.body.add((b.clouds = makeClouds(U, b.surface, { a, c, high: 7 })).group);
-          b.clouds.update(s, f);
+          // they give way when the place that one has chosen lies under them
+          const it = U.chosen || U.target;
+          b.clouds.update(s, f, it?.kind === 'spot' && it.parent === 'earth' ? 0.2 + 0.8 * soft(2, 9, b.km / it.view) : 1);
         }
         if (LIGHTS[b.id]) {
           if (!b.lights) b.surface.body.add((b.lights = makeAurora(U, LIGHTS[b.id])).group);
@@ -664,7 +678,8 @@ export default {
       steps = laps(orbits.N),
       quiet = c => '#' + new THREE.Color(c).lerp(new THREE.Color('#9d93b4'), 0.45).getHexString(),
       shift = [0, 0, 0];
-    let budget = 0;
+    let budget = 0,
+      crowd = 1; // 0 next to a planet: there only the paths of its own moons show
     near.add(orbits.group);
     /** The path of a body as seen from where it is at d, in km from there. */
     function path(b, d) {
@@ -699,13 +714,12 @@ export default {
           const wide = (b.wide ||= length(b.local(f.d))),
             k = b.up.far / wide;
           if (b.r > 60 || chosen)
-            a = (chosen ? 0.75 : b.r > 200 ? 0.3 : 0.14) * soft(chosen ? 400 : 90, 25, k) * soft(0.004, 0.05, k);
+            a = (chosen ? 0.6 : b.r > 200 ? 0.15 : 0.07) * soft(chosen ? 400 : 90, 25, k) * soft(0.004, 0.05, k);
         } else if (chosen || (b.rank > 70 && b.id !== '1 Ceres')) {
           const wide = (b.wide ||= (b.lap / YEAR) ** (2 / 3) * AU),
             home = length(U.rel(sunPlace)) / wide;
           a = (chosen ? 0.7 : b.kind === 'planet' ? 0.3 : 0.12) * soft(chosen ? 900 : 260, 40, home);
-          // close to a planet its own path is only a hint
-          if (!chosen) a *= 1 - 0.6 * soft(20, 200, b.px);
+          a *= crowd;
         }
       }
       b.glow = (b.glow || 0) + (a - (b.glow || 0)) * Math.min(1, f.dt * 5);
@@ -773,7 +787,13 @@ export default {
         mag = b.H + 5 * Math.log10((sun / AU) * (far / AU)) - 2.5 * Math.log10(Math.max(share, 1e-4)),
         solid = b.rock || b.surface?.ready() ? soft(1.4, 4.5, b.px) : 0;
       pos.setXYZ(i, b.rel[0], b.rel[1], b.rel[2]);
-      lamp.setXYZ(i, far < 1e14 ? mag : 99, 1 - solid, b.r * 1.05);
+      // close to its planet a moon would be a dazzling lamp: there it is a plain small point
+      lamp.setXYZ(
+        i,
+        far < 1e14 ? (b.up ? Math.max(mag, 2.2 - 0.35 * Math.log10(b.r / 10 + 1)) : mag) : 99,
+        1 - solid,
+        b.r * 1.05,
+      );
       if (b.km < best.km && (!b.up || active(b) || b.km < b.r * 200)) {
         best.km = b.km;
         best.item = b.item;
@@ -792,6 +812,7 @@ export default {
         best.km = 1e24;
         best.item = null;
         budget = 2;
+        crowd = 1 - soft(5, 40, Math.max(...bodies.map(b => (b.up && !b.up.open ? 0 : b.px))));
         if (wish && wish.px <= 1.1) wish = null;
         for (const b of bodies) {
           if (b.up) continue;
@@ -829,7 +850,7 @@ export default {
         for (const p of spots) {
           const b = p.b,
             chosen = active(p);
-          if (b ? b.px < 90 : false) continue;
+          if (b && !chosen && (b.px < 90 || b.km > b.r * 1.2)) continue;
           U.rel(p.at(f.d), p.rel);
           p.far = length(p.rel);
           let w = p.item.rank;
@@ -837,7 +858,7 @@ export default {
             // only on the side that faces the camera, and first those that suit the distance
             const v = world(b, p.n, f.d);
             if (-dot(v, p.rel) / p.far < 0.12) continue;
-            w = w * 0.75 - 12 * Math.max(0, Math.log10(p.far / (p.view * 6))) - 25 * soft(0.12, 0.05, p.far / p.view);
+            w = w * 0.75 - 30 * Math.max(0, Math.log10(p.far / (p.view * 2))) - 25 * soft(0.12, 0.05, p.far / p.view);
           } else w = w * 0.8 - 26 * Math.abs(Math.log10(p.far / p.view));
           if (chosen) w = Math.max(w, 85);
           if (w <= 6) continue;

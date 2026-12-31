@@ -1616,7 +1616,7 @@ export function craftBody(U, { id = '', model = 'box', size = 1 } = {}) {
     mesh,
     r: (geometry.userData.r * size) / 1000,
     held,
-    update(f, place, sun = U.sun, { up, along, lit = 1, glow } = {}) {
+    update(f, place, sun = U.sun, { up, along, lit = 1, glow, fill = 0, face } = {}) {
       U.put(group, place);
       const { x, y, z } = group.position,
         D = Math.hypot(x, y, z);
@@ -1637,7 +1637,8 @@ export function craftBody(U, { id = '', model = 'box', size = 1 } = {}) {
           else Z.set(0, 0, 1);
           if (held === 'earth' && along) X.set(along[0], along[1], along[2]);
           else X.copy(S).cross(Z).cross(Z).negate();
-          if (held === 'sun' || X.lengthSq() < 1e-9) X.crossVectors(Z, sky);
+          if (held === 'sun' && face) X.fromArray(face);
+          else if (held === 'sun' || X.lengthSq() < 1e-9) X.crossVectors(Z, sky);
           X.addScaledVector(Z, -X.dot(Z)).normalize();
           Y.crossVectors(Z, X);
         }
@@ -1647,7 +1648,7 @@ export function craftBody(U, { id = '', model = 'box', size = 1 } = {}) {
       const s = u.uSun.value.copy(S).applyQuaternion(back);
       u.uTurn.value = Math.atan2(s.x, s.z);
       u.uLight.value.fromArray(sun.colour).multiplyScalar(lit);
-      u.uNight.value = 0.075 * (1 - lit);
+      u.uNight.value = Math.max(0.17 * (1 - lit), fill);
       u.uEye.value
         .copy(group.position)
         .negate()

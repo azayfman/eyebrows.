@@ -1,6 +1,7 @@
 // How to fly: shown once by itself, and again with "?".
 import { btn, h, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
+import { credits } from './credits.js';
 
 const MOUSE = [
     [['W', 'A', 'S', 'D'], 'fly'],
@@ -47,6 +48,7 @@ export function makeIntro(U, H) {
         'Everything is where it really is, in its true size. You fly slowly near a planet, and faster than light between the stars.',
       ),
       table(touch ? TOUCH : first ? MOUSE : [...MOUSE, ...KEYS]),
+      !first && credits(),
       h(
         'div',
         { class: 'row' },

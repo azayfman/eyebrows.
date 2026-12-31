@@ -33,7 +33,7 @@ for (const [id, o] of Object.entries(LOOK)) {
 check('every map has all its pieces', !lost.length, lost);
 const size = d => fs.readdirSync(path.join(data, d)).map(f => fs.statSync(path.join(data, d, f)).size);
 check('no file is too large to publish', Math.max(...size('planets')) < 24e6);
-check('all maps together stay in their budget', size('planets').reduce((a, b) => a + b, 0) < 135e6);
+check('all maps together stay in their budget', size('planets').reduce((a, b) => a + b, 0) < 116e6);
 
 /* ---- which side faces where ---- */
 // noon at the equinox of 2025 (20 March, 9:01 UTC): the Sun stands over the equator at 46.6 degrees east
@@ -64,7 +64,7 @@ const LAYERS = `export const LAYERS = [['planets', () => import('./layers/planet
     g.readPixels(Math.round((x + 1) / 2 * W) - 3, Math.round((1 - y) / 2 * H) - 3, 6, 6, g.RGBA, g.UNSIGNED_BYTE, b); const c = [0, 0, 0]; b.forEach((v, i) => i % 4 < 3 && (c[i % 4] += v / 36)); return c; };
   const light = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
   /** Direction from the body to the camera with the Sun at so many degrees to the right. */
-  const beside = (id, deg) => { const b = P.bodies.get(id), s = b.sun, l = Math.hypot(s[0], s[1]), side = [-s[1] / l, s[0] / l, 0], a = deg * Math.PI / 180; return [0, 1, 2].map(i => s[i] * Math.cos(a) + side[i] * Math.sin(a)); };`,
+  const beside = (id, deg) => { const v = P.bodies.get(id).item.at(U.days()).p, s = v.map(x => -x / len(v)), l = Math.hypot(s[0], s[1]), side = [-s[1] / l, s[0] / l, 0], a = deg * Math.PI / 180; return [0, 1, 2].map(i => s[i] * Math.cos(a) + side[i] * Math.sin(a)); };`,
   uni = (p, code) => p.evaluate(c => new (Object.getPrototypeOf(async () => {}).constructor)(c)(), TOOLS + code);
 async function start(opts = {}, level = 'low') {
   const ctx = await context(br, { viewport: { width: 420, height: 320 }, ...opts });
@@ -104,13 +104,20 @@ const computer = async () => {
   check('and its moons', s.moons > 270 && s.open, s);
   const m = await uni(
     p,
-    `const it = U.items.get('Mimas'), f = it.facts(U.days()); U.jump('Mimas'); const ok = await until(() => P.bodies.get('Mimas').surface?.ready());
+    `const it = U.items.find('Mimas'), f = it.facts(U.days()); U.jump('Mimas'); const ok = await until(() => P.bodies.get('Mimas').surface?.ready());
      const small = P.bodies.get('Pan') || [...P.bodies.values()].find(b => b.up?.id === 'saturn' && b.r < 20); U.jump(small.item); const lump = await until(() => small.rock?.group.visible);
-     const spot = U.items.get('mars-olympus-mons'), d = U.days(), v = spot.at(d).p.map((x, i) => x - P.bodies.get('mars').at[i]);
-     return { ok, lump, facts: f.length, high: len(v), found: U.items.find('Olympus Mons').length };`,
+     const spot = U.items.find('mars-olympus-mons'), d = U.days(), v = spot.at(d).p.map((x, i) => x - P.bodies.get('mars').at[i]);
+     return { ok, lump, facts: f.length, high: len(v), found: (await U.items.search('Olympus Mons', 5)).length };`,
   );
   check('a mapped moon and a small one can be seen', m.ok && m.lump && m.facts >= 3, m);
   check('Olympus Mons lies on the ground of Mars', m.high > 3370 && m.high < 3425 && m.found > 0, m);
+  const dark = await uni(
+    p,
+    `const R = U.renderer.render, out = []; U.renderer.render = () => {};
+     try { for (const b of P.bodies.values()) { if (b.kind === 'moon' && b.r < 60) continue; U.jump(b.item); U.draw(); const c = U.rel(b.item.at(U.days())), v = b.item.at(U.days()).p, deg = Math.acos((c[0] * v[0] + c[1] * v[1] + c[2] * v[2]) / len(c) / len(v)) * 180 / Math.PI; if (!(deg < 62)) out.push([b.id, Math.round(deg)]); } }
+     finally { U.renderer.render = R; } return out;`,
+  );
+  check('one arrives on the sunlit side of every planet and large moon', !dark.length, dark);
   check('no errors', !errs.length && !bad.length, [errs, bad]);
   await ctx.close();
 };

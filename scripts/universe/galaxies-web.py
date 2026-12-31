@@ -5,7 +5,7 @@
 sim   a small universe on a computer: 17 million pieces of matter that begin almost evenly spread, as the oldest light shows, and fall
       together under their own weight for 13.8 billion years. Its box fits seamlessly next to itself. Kept in the download folder.
 web   the density of the real galaxies (places.f32, written by "galaxies.mjs <folder> places") and of the threads between them
-      (threads-*.f32, written by galaxies-threads.mjs) in two boxes around us, filled up with
+      (threads-*.f32, written by galaxies-threads.mjs) in a box around us, filled up with
       the computed universe where no survey has looked, and the computed universe itself for everything further out.
 
 Each number is a byte: 255 * (log2(density / usual density) + 1) / 6.
@@ -21,7 +21,7 @@ DL = Path(sys.argv[1])
 OUT = Path(__file__).resolve().parents[2] / "data/universe/galaxies"
 N = 256  # numbers along the side of each box
 TILE = 800.0  # width of the computed box in megaparsecs
-NEAR, WIDE = 256.0, 1024.0  # half the widths of the two boxes around us
+NEAR = 400.0  # half the width of the box around us: its cells lie exactly on those of the computed box, so that no seam shows
 OM, H = 0.3111, 0.6766
 
 
@@ -191,7 +191,8 @@ def around(places, thread, half, sizes, sim):
     line = blur(spread(g[:, ok], N, thread[3][ok]), 0.95)
     line = np.maximum(line, 0) / np.maximum(blur(line, 40 / cell) / np.maximum(blur(known, 40 / cell), 0.02), 1e-6)
     real = line * (0.6 + 0.4 * np.minimum(out, 4) ** 0.6) + 0.12 * out
-    m = np.concatenate([at(sim, np.stack(np.meshgrid(c[i : i + 1] / TILE * N, c / TILE * N, c / TILE * N, indexing="ij")).reshape(3, -1).astype("f4")) for i in range(N)]).reshape(N, N, N)
+    e = c / TILE * N - 0.5  # the same places as numbers of cells of the computed box
+    m = np.concatenate([at(sim, np.stack(np.meshgrid(e[i : i + 1], e, e, indexing="ij")).reshape(3, -1).astype("f4")) for i in range(N)]).reshape(N, N, N)
     # the real part gets the same share of thin and of dense places as the computed one, at every distance
     usual = np.sort(m.reshape(-1)[:: 97])
     edges = np.linspace(0, half * 1.7321, 13)
@@ -213,8 +214,7 @@ def web():
     sky(p)
     p = p[:3, p[3] < 4]
     thread = lambda name: np.fromfile(DL / f"threads-{name}.f32", "<f4").reshape(-1, 4).T
-    write("web-near.bin.gz", byte(around(p, thread("near"), NEAR, (2.4, 3.6, 5.5, 8.5), sim)))
-    write("web-wide.bin.gz", byte(around(p, thread("wide"), WIDE, (7, 10, 15), sim)))
+    write("web-near.bin.gz", byte(around(p, thread("near"), NEAR, (3.2, 4.8, 7, 10), sim)))
     write("web-far.bin.gz", byte(sim))
 
 

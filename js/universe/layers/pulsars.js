@@ -275,6 +275,7 @@ export default {
             slow: r[7],
             pair: !!(r[8] & 1),
             mag: !!(r[8] & 2),
+            crowd: !!(r[8] & 8), // dozens of them in one cluster: their names would cover it
           };
         at.set(p.at, i * 3);
         // visible light of a cooling neutron star is very weak; young ones are brighter
@@ -443,13 +444,14 @@ export default {
       },
       room: () => (best && seen < R * 1e5 ? { km: seen - R, item: item(best) } : null),
       labels(f, add) {
-        for (const c of close) if (c.p && c.d < 900) add(item(c.p), Math.max(2, c.p.rank * 0.6 - Math.sqrt(c.d)));
+        for (const c of close)
+          if (c.p && c.d < (c.p.crowd ? 1 : 900)) add(item(c.p), Math.max(2, c.p.rank * 0.6 - Math.sqrt(c.d)));
         if (best) add(item(best), best.rank);
       },
       pick(dir, angle) {
         let got = null;
         for (const c of close) {
-          if (!c.p || c.d > 2500) continue;
+          if (!c.p || c.d > (c.p.crowd ? 1 : 2500)) continue;
           const r = U.rel(item(c.p).at(), [0, 0, 0]),
             km = Math.hypot(...r),
             off = Math.max(

@@ -6,8 +6,11 @@ import { fold } from '../../core/dom.js';
 import { EARTH_KM, KINDS, describe, guess, mildZone, n3, span } from '../look/world-kind.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
+import { warmNoise } from '../look/noise-block.js';
 import { worldBody } from '../look/world.js';
+import { wideDisc } from '../look/whirl.js';
 import { imagine } from './worlds-made.js';
+import { marks } from './worlds-marks.js';
 
 const RAD = Math.PI / 180,
   SUN_KM = 695700,
@@ -36,6 +39,14 @@ const RAD = Math.PI / 180,
     hot: '#f2a27a',
     young: '#ef8f6a',
   };
+// discs of dust that have been seen round young stars: inner and outer edge in AU, how much light, colour as a temperature
+const DISCS = {
+  'Beta Pictoris': [30, 700, 0.16, 5200],
+  'PDS 70': [54, 150, 0.6, 3600],
+  'AB Aurigae': [90, 520, 0.7, 4400],
+  'HR 8799': [110, 380, 0.05, 4200],
+  'Epsilon Eridani': [48, 78, 0.05, 4000],
+};
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
   unit = v => {
     const n = length(v) || 1;
@@ -168,6 +179,8 @@ export default {
       x.note = s.notes[name] || {};
       if (x.note.type) x.g.type = x.note.type;
       if (x.note.kind) x.g.kind = x.note.kind;
+      if (x.note.rings) x.g.rings = x.note.rings;
+      x.wide = x.g.rings ? x.g.rings.outer : 1; // how far it reaches with its rings, in radii
       x.r = x.g.r * EARTH_KM;
       return x;
     }
@@ -282,7 +295,7 @@ export default {
           Math.round((s.made ? 6 : 18) + (g.kind === 'mild' ? 14 : 0) + 14 * Math.max(0, 1 - far / 40) - (x.doubt ? 6 : 0)),
         parent: s.id,
         r: x.r,
-        view: x.r * (g.rings ? 6.5 : 4),
+        view: x.r * (g.rings ? Math.max(6.5, x.wide * 2.7) : 4),
         colour: TINT[g.type],
         text: x.note.text || describe(g, x),
         made: made.join(' '),
@@ -295,7 +308,7 @@ export default {
         },
         // the best view: mostly lit, a little from the side and from above
         from(d) {
-          const p = this.at(d).p,
+          const p = at(s, x, d, [0, 0, 0]),
             n = length(p) || 1,
             u = p.map(v => -v / n),
             up = unit(cross(x.P, x.Q)),
@@ -368,12 +381,17 @@ export default {
       return lists;
     }
     // how many there are of each kind: worked out in small steps while nothing waits for it
+    warmNoise();
     const step = (i = 0) => {
       const end = Math.min(systems.length, i + 250);
       for (; i < end; i++)
         for (const w of open(systems[i]).worlds) count['world-' + w.g.kind] = (count['world-' + w.g.kind] || 0) + 1;
       if (i < systems.length) setTimeout(step, 30, i);
-      else U.items.changed?.();
+      else {
+        U.items.changed?.();
+        for (const s of systems) s.mild = s.worlds.some(w => w.g.kind === 'mild');
+        U.addLayer(marks(systems));
+      }
     };
     setTimeout(step, 400);
     let words = null;
@@ -527,6 +545,24 @@ export default {
         };
         group.add(L.second.group);
       }
+      const disc = DISCS[s.name];
+      if (disc) {
+        const x = s.worlds[0],
+          v = a => new THREE.Vector3(...a),
+          P = unit(x.P),
+          axis = unit(cross(x.P, x.Q));
+        L.disc = wideDisc(U, {
+          inner: disc[0] * AU,
+          outer: disc[1] * AU,
+          axis: v(axis),
+          a1: v(P),
+          a2: v(cross(axis, P)),
+          kelvin: disc[3],
+          id: s.name,
+        });
+        L.discLight = disc[2];
+        group.add(L.disc.mesh);
+      }
       near.add(group);
       live.push(L);
       return L;
@@ -536,6 +572,7 @@ export default {
       live.splice(live.indexOf(L), 1);
       L.points.geometry.dispose();
       L.second?.dispose?.();
+      L.disc?.dispose();
       for (const b of L.list) {
         b.line.dispose();
         b.body?.dispose?.();
@@ -557,13 +594,17 @@ export default {
         y = c.a.at[1] + c.p[1] / PC,
         z = c.a.at[2] + c.p[2] / PC,
         want = [];
-      for (const s of systems) {
-        const dx = s.at[0] - x,
-          dy = s.at[1] - y,
-          dz = s.at[2] - z,
+      const test = s => {
+        const at = s.anchor?.at || s.at,
+          dx = at[0] - x,
+          dy = at[1] - y,
+          dz = at[2] - z,
           q = dx * dx + dy * dy + dz * dz;
-        if (q < s.reach * s.reach) want.push([q / (s.reach * s.reach), s]);
-      }
+        if (q < s.reach * s.reach && !want.some(w => w[1] === s)) want.push([q / (s.reach * s.reach), s]);
+      };
+      // the part for stars may have put a star a little elsewhere than this catalogue does: its place counts
+      for (const s of [byStar.get(c.a.id), byStar.get(U.sun?.id), U.chosen?.system, U.target?.system]) if (s) test(open(s));
+      for (const s of systems) test(s);
       // the star we are at, when nobody has found planets there
       const sun = U.sun;
       if (sun && sun.id !== 'sun' && !byStar.has(sun.id) && !want.length) {
@@ -603,7 +644,9 @@ export default {
       item,
       live,
       update(f) {
-        if (look-- <= 0) {
+        // whoever has just arrived must not wait for the next look around
+        const there = U.chosen?.system;
+        if (look-- <= 0 || (there && !live.some(L => L.s === there))) {
           look = 8;
           choose();
         }
@@ -628,6 +671,9 @@ export default {
             L.light2.place = b.item.at(f.d);
             L.second.update(f, L.light2.place);
           }
+          L.disc?.set(tmp, L.discLight * fade);
+          const close = L.list.reduce((m, b) => Math.min(m, (b.far || 1e30) / b.x.r), 1e30);
+          L.calm = 0.12 + 0.88 * Math.min(1, Math.max(0, (close - 12) / 150));
           L.list.forEach((b, i) => {
             const x = b.x,
               pl = b.item.at(f.d);
@@ -635,13 +681,14 @@ export default {
             const far = (b.far = length(b.rel)),
               km = far - x.r,
               size = (x.r / Math.max(far, x.r)) * f.px, // radius in pixels
+              all = size * (x.wide > 9 ? x.wide / 3 : 1),
               chosen = U.chosen === b.item || U.target === b.item;
             if (km < best.km && (chosen || km < x.r * 3000)) {
               best.km = Math.max(km, x.r * 1e-5);
               best.item = b.item;
             }
             // the ball
-            if (size > 0.6 && !b.body) {
+            if ((all > 0.6 || (chosen && all > 0.02)) && !b.body) {
               b.body = worldBody(U, {
                 id: b.item.id,
                 r: x.r,
@@ -658,7 +705,7 @@ export default {
               U.wake();
             }
             if (b.body) {
-              b.body.group.visible = size > 0.45;
+              b.body.group.visible = all > 0.45;
               if (b.body.group.visible) b.body.update(f, pl, L.light, L.light2);
             }
             // the point of light, until the ball takes over
@@ -670,13 +717,14 @@ export default {
                   2,
                 glow = x.g.type === 'young' || x.g.type === 'hot' ? 0.12 : 0,
                 m = shine(x.r, ax, far / AU, sun.lum + glow * 0.02, 0.06 + 0.94 * toSun),
-                off2 = Math.max(0, 1 - Math.max(0, size - 0.8) / 2.2) * fade;
+                off2 = (b.body?.ready ? Math.max(0, 1 - Math.max(0, size - 0.8) / 2.2) : 1) * fade;
               pos.setXYZ(i, b.rel[0], b.rel[1], b.rel[2]);
               lk.setXYZW(i, b.tint[0], b.tint[1], b.tint[2], off2 > 0.01 ? Math.max(-6, m) - 2.5 * Math.log10(off2) : 99);
             }
             // its orbit
             const span_ = ((x.a * AU) / Math.max(1, Math.hypot(sx, sy, sz))) * f.px,
-              light = orbits ? (chosen ? 0.5 : 0.24) * Math.min(1, Math.max(0, (span_ - 6) / 20)) * fade : 0;
+              // beside a planet its own line and those behind it would only cut through the picture
+              light = orbits ? (chosen ? 0.5 : 0.24) * L.calm * Math.min(1, Math.max(0, (span_ - 6) / 20)) * fade : 0;
             b.line.set(b.rel, x.P, x.Q, x.E, light);
           });
           pos.needsUpdate = lk.needsUpdate = true;

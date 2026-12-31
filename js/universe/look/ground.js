@@ -88,7 +88,8 @@ vec4 detail(vec3 q1, vec3 q2, float pixel, float seen){
   for (int i = 0; i < DETAIL_STEPS; i++, s *= .5) {
     float k = smoothstep(1.6 * pixel, 4. * pixel, s) * (1. - smoothstep(3. * seen, 9. * seen, s)); if (s < 1.6 * pixel) break; if (k <= 0.) continue;
     int mask = i < ${SPLIT} ? (256 << i) - 1 : (4 << i) - 1; vec3 q = (i < ${SPLIT} ? q1 : q2) / s;
-    vec4 a = lump(q, mask) * uMade.y; if (uMade.z > 0.) a += pit(q + vec3(.37, .61, .17), mask, uMade.w) * uMade.z;
+    vec4 a = lump(q, mask) * uMade.y; // a pit is a small part of its cell: it shows only once it is some pixels wide, or it would be a dot
+    float wide = smoothstep(8. * pixel, 20. * pixel, s) * uMade.z; if (wide > 0.) a += pit(q + vec3(.37, .61, .17), mask, uMade.w) * wide * .8;
     sum += a * k; total += k;
   }
   sum.w /= max(1., sqrt(total)) * max(uMade.y, .02); return sum;
@@ -187,7 +188,8 @@ export function makeGround(U, o, material, each) {
         pos = new Float32Array(m * m * 3),
         dir = new Float32Array(m * m * 3),
         cell = this.size / N,
-        hem = Math.max(this.size * 0.012, cell * 0.6) + (this.level < 3 ? a * 1e-4 : 0);
+        // what is seen through has no hem: it would show as a bright seam
+        hem = o.sheer ? 0 : Math.max(this.size * 0.012, cell * 0.6) + (this.level < 3 ? a * 1e-4 : 0);
       let i = 0,
         far = 0;
       for (let y = -1; y <= N + 1; y++)

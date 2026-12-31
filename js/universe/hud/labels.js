@@ -7,18 +7,9 @@ import { say, solid, the } from './words.js';
 const FONT = 'Saira, "Arial Narrow", sans-serif',
   EDGE = 14,
   // of small and many things only a few get a name at a time, or the picture would be a list
-  MOST = {
-    asteroid: 5,
-    dwarf: 6,
-    comet: 5,
-    meteor: 2,
-    satellite: 6,
-    craft: 6,
-    exoplanet: 7,
-    constellation: 14,
-    star: 14,
-    moon: 9,
-  },
+  MOST = { small: 6, satellite: 6, craft: 6, world: 8, constellation: 16, star: 14, moon: 9 },
+  SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
+  group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
   smooth = (a, b, x) => {
     x = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return x * x * (3 - 2 * x);
@@ -264,7 +255,7 @@ export function makeLabels(U, { blocks, calm }) {
     } else if (chosen?.box && chosen.near > 0.1) taken.push(chosen.box);
     for (const [, id, t] of list.slice(0, few * 3)) {
       if (shown.size >= few) break;
-      const kind = t.item.kind,
+      const kind = group(t.item.kind),
         most = MOST[kind] || 12;
       if ((sums.get(kind) || 0) >= most) continue;
       dress(t);

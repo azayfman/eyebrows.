@@ -107,16 +107,17 @@ export const surveillance = {
     every: DAY,
     source: ROADS.map(o => o.name).join(', '),
     min: 3000,
-    v: 3, // rows may have a sixth field, the live video, and a seventh, 1 when that was off
+    // rows may have a sixth field, the live video, a seventh, 1 when that was off, and an eighth, the date of a picture older than a day
+    v: 4,
     limit: 14 * 60e3,
     run: roadCameras,
   },
   views: {
     group: 'daily',
-    every: 7 * DAY,
+    every: DAY, // the videos of the parks get a new address now and then
     source: VIEWS.join(', '),
     min: 200,
-    v: 2, // a video may also be a channel
+    v: 3, // rows have an area as their ninth field and may have the date of the picture as their tenth
     limit: 12 * 60e3,
     run: viewCameras,
   },

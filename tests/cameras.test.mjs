@@ -5,11 +5,12 @@ const { check, done } = checks('cameras'),
   J = (id, data) => JSON.stringify({ id, updated: new Date().toISOString(), data }),
   PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
   denver = i => [39.7392, -104.9903 + i / 50];
-/* Denver streams, Boise has short clips, Oslo sends pictures. */
+/* Denver streams, Boise has short clips, Oslo sends pictures. Testland and Clipville are areas of one land. */
 const files = {
     'data/cams.json': J('cams', {
       by: ['Road office', 'Clip office', 'Picture office', 'Port office'],
       in: ['Testland', 'Clipville', 'Picton', 'Portland'],
+      land: ['Great Test', 'Great Test', 'Europe', 'Asia'],
       rows: [
         ['Switched off', ...denver(0), 'https://pic.test/off.png', 0, 'https://live.test/off.m3u8', 1],
         ['Dead 1', ...denver(1), 'https://pic.test/d.png', 0, 'https://dead.test/1.m3u8'],
@@ -22,14 +23,17 @@ const files = {
           1,
           `https://live.test/clip${i}.mp4`,
         ]),
-        ['Harbour', 59.9127, 10.7461, 'https://pic.test/oslo.png', 2],
+        ['Harbour, I-95 at the quay', 59.9127, 10.7461, 'https://pic.test/oslo.png', 2],
         ['Quay', 25.1283, 121.7419, '', 3, 'https://pic.test/endless'],
       ],
     }),
     'data/views.json': J('views', {
       by: ['Parks', 'River office'],
+      in: ['Testland', 'Kyushu'],
+      land: ['Great Test', 'Asia'],
       rows: [
-        ['Geyser', 44.46, -110.83, 'https://pic.test/geyser.png', 0, '', 'https://park.test/geyser', 'Old Park'],
+        ['Geyser', 44.46, -110.83, 'https://pic.test/geyser.png', 0, '', 'https://park.test/geyser', 'Old Park', 0, '2026-03-02'],
+        ['Old Stream', 44.47, -110.84, '', 0, '', 'https://park.test/stream', 'Old Park', 0],
         [
           'Kuma River',
           32.487,
@@ -39,6 +43,7 @@ const files = {
           'UC8ZZlK9HyQ7WmLZbamIvwcg',
           'https://www.youtube.com/channel/UC8ZZlK9HyQ7WmLZbamIvwcg',
           'Kyushu',
+          1,
         ],
       ],
     }),
@@ -77,7 +82,7 @@ const until = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 20000, polling
 await Promise.all([
   /* a computer */
   (async () => {
-    const { ctx, p, errs, asked } = await start('#/cameras', { viewport: { width: 1300, height: 1300 } });
+    const { ctx, p, errs, asked } = await start('#/cameras', { viewport: { width: 1300, height: 1600 } });
     check('from the start there is live video from everywhere', /^23 cameras with live video/.test(await said(p)), await said(p));
     check(
       'only live ones are shown at first',
@@ -95,7 +100,7 @@ await Promise.all([
     check('it says how many there are', /^21 cameras with live video within 60 km/.test(await said(p)), await said(p));
     check(
       'the distance is told',
-      /^Road office, 1\.\d km away$/.test(await p.innerText('.tile .s')),
+      /^Road office, 1\.\d km away, near Denver, Colorado$/.test(await p.innerText('.tile .s')),
       await p.innerText('.tile .s'),
     );
     check('the address keeps the place', /^#\/cameras\/39\.7\d+,-104\.9\d+,Denver$/.test(await p.evaluate(() => location.hash)));
@@ -154,12 +159,12 @@ await Promise.all([
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Oslo');
     check(
       'pictures only: that is said too',
-      (await names(p)).join() === 'Harbour' && /with pictures/.test(await said(p)),
+      (await names(p)).join() === 'Harbour, I-95 at the quay' && /with pictures/.test(await said(p)),
       await said(p),
     );
     await p.selectOption('.camfind select', 'views');
     await p.getByRole('button', { name: /nearest views of nature instead/ }).click();
-    check('parks can be chosen', (await names(p))[0] === 'Geyser', await names(p));
+    check('parks can be chosen', (await names(p)).join() === 'Old Stream,Geyser,Kuma River', await names(p));
     await p.selectOption('.camfind select', 'all');
     await search(p, 'Denver');
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
@@ -188,10 +193,113 @@ await Promise.all([
       'typed out, it needs no list',
       (await p.innerText('.camhead')) === 'Clipville' && /^No live video in Clipville/.test(await said(p)),
     );
+    /* the buttons for places */
+    const picks = async i => (await p.innerText(`.picks >> nth=${i}`)).replace(/\s+/g, ' ');
     check(
-      'areas with live video are offered',
-      (await p.innerText('.picks')).replace(/\s+/g, ' ') === 'Testland 21 Portland 1 Everywhere',
+      'the groups come first, with "Everywhere" in front, and the areas of the chosen one below',
+      (await picks(0)) === 'Everywhere 23 ★ My cameras 0 Great Test 21 Asia 2' && (await picks(1)) === 'Testland 21',
+      [await picks(0), await picks(1)],
     );
+    await p.selectOption('.camfind select', 'all');
+    check(
+      'the buttons and their numbers follow the kind of camera',
+      (await picks(0)) === 'Everywhere 30 ★ My cameras 0 Great Test 27 Asia 2 Europe 1' &&
+        (await picks(1)) === 'Testland 24 Clipville 3',
+      [await picks(0), await picks(1)],
+    );
+    await p.getByRole('button', { name: /^Great Test/ }).click();
+    check(
+      'a whole land can be shown',
+      (await p.innerText('.camhead')) === 'Great Test' && /^27 cameras\. Here is a mix/.test(await said(p)),
+      await said(p),
+    );
+    await p.selectOption('.camfind select', 'views');
+    await search(p, 'testland');
+    check(
+      'nature cameras belong to the area they stand in',
+      /^2 cameras with views of nature\./.test(await said(p)) && (await names(p)).sort().join() === 'Geyser,Old Stream',
+      await said(p),
+    );
+    await search(p, 'clipville');
+    check(
+      'where these lists have none, nothing is said about the owners',
+      /^No views of nature in Clipville in these lists\. Here are 3 cameras with short clips/.test(await said(p)),
+      await said(p),
+    );
+    await p.selectOption('.camfind select', 'live');
+
+    /* names of parks, roads and single cameras */
+    await p.fill('.camfind input', 'old park');
+    await p.waitForSelector('.camfind .sugg button:has-text("Old Park")', { timeout: 8000 }).catch(() => {});
+    await p.locator('.camfind .sugg button:has-text("Old Park")').first().click();
+    check(
+      'a park is found, also its camera that is only seen on its own page',
+      (await names(p)).sort().join() === 'Geyser,Old Stream' &&
+        /^No live video from the cameras with “Old Park”/.test(await said(p)),
+      [await names(p), await said(p)],
+    );
+    const old = p.locator('.camscreen .tile', { hasText: 'Old Stream' });
+    check(
+      'that one leads to its page',
+      (await old.getByRole('link', { name: 'Watch on its own page' }).getAttribute('href')) === 'https://park.test/stream',
+    );
+    check(
+      'an older picture says from when it is',
+      /An older picture: when the list was made, it was from 2 Mar 2026\./.test(
+        await p.locator('.camscreen .tile', { hasText: 'Geyser' }).innerText(),
+      ),
+      await p.locator('.camscreen .tile', { hasText: 'Geyser' }).innerText(),
+    );
+    for (const q of ['i95', 'I-95', 'I 95']) {
+      await search(p, q);
+      check(`a road is found as ${q}`, (await names(p)).join() === 'Harbour, I-95 at the quay', await names(p));
+    }
+    check('and kept in the address', (await p.evaluate(() => location.hash)) === '#/cameras/find:I%2095');
+
+    /* one's own cameras */
+    await p.getByRole('button', { name: 'Add to my cameras: Harbour' }).click();
+    await search(p, 'Denver');
+    await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
+    await p.getByRole('button', { name: 'Add to my cameras: Live 4', exact: true }).click();
+    await p.getByRole('button', { name: /My cameras/ }).click();
+    check(
+      'cameras with a star are shown together, whatever kind is chosen',
+      (await names(p)).join() === 'Harbour, I-95 at the quay,Live 4' && (await p.innerText('.camhead')) === 'My cameras',
+      await names(p),
+    );
+    check(
+      'they are kept in the browser',
+      await p.evaluate(
+        () =>
+          JSON.parse(localStorage['hb.cams.mine'])
+            .map(m => m[2])
+            .join() === 'Harbour, I-95 at the quay,Live 4',
+      ),
+    );
+    await p.getByRole('button', { name: 'Take away from my cameras: Live 4' }).click();
+    check('and can be taken away again', /★ My cameras 1/.test(await picks(0)), await picks(0));
+
+    /* over the whole screen */
+    await search(p, 'Denver');
+    await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
+    await p.getByRole('button', { name: 'Whole screen: Live 3', exact: true }).click();
+    const shown = () => p.innerText('.bigcam h2');
+    check('a camera fills the screen', (await shown()) === 'Live 3' && (await p.locator('.bigcam video').count()) === 1);
+    check(
+      'and there is nothing left of the screen around it',
+      await p.evaluate(() => {
+        const r = document.querySelector('.bigcam').getBoundingClientRect();
+        return r.width === innerWidth && r.height === innerHeight;
+      }),
+    );
+    await p.locator('.bigcam h2').click();
+    await p.keyboard.press('ArrowRight');
+    check('an arrow key goes to the next one', (await shown()) === 'Live 4' && (await p.locator('.bigcam video').count()) === 1);
+    await p.keyboard.press('ArrowLeft');
+    await p.keyboard.press('ArrowLeft');
+    check('and back', (await shown()) === 'Live 2', await shown());
+    await p.keyboard.press('Escape');
+    check('Escape closes it, and the video with it', (await p.locator('.bigcam').count()) === 0);
     /* two other kinds of live video */
     await search(p, 'Keelung');
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Keelung');
@@ -263,6 +371,7 @@ await Promise.all([
   /* a phone */
   (async () => {
     const { ctx, p, errs } = await start('#/cameras', phone);
+    await p.evaluate(() => (location.hash = '#/cameras/Testland')); // something for Back to go to
     check('phone: nothing is wider than the screen', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await search(p, 'Denver');
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
@@ -270,6 +379,13 @@ await Promise.all([
       'phone: a search brings the cameras into view',
       await p.evaluate(() => document.querySelector('.camscreen .tile').getBoundingClientRect().top < innerHeight / 2),
     );
+    await p.waitForTimeout(1500);
+    check('phone: nothing starts by itself at first, it may cost money', (await videos(p)) === 0, await videos(p));
+    check(
+      'phone: how much data it takes is said',
+      /At most two at a time\. That can use 2 GB/.test(await p.innerText('.camscreen')),
+    );
+    await p.getByLabel('Start the videos').check();
     // the nearest one sends nothing, so the next ones are what plays
     await p.evaluate(() => document.querySelectorAll('.camscreen .tile')[1].scrollIntoView({ block: 'center' }));
     const plays = () => {
@@ -278,7 +394,116 @@ await Promise.all([
     };
     await until(p, plays);
     check('phone: what comes into view starts, at most two at a time', await p.evaluate(plays), await videos(p));
+    await p.getByLabel('Start the videos').uncheck();
+    await p.getByRole('button', { name: 'Change the size: Live 3', exact: true }).tap();
+    const fills = () =>
+        p.evaluate(() => {
+          const r = document.querySelector('.bigcam').getBoundingClientRect(),
+            v = document.querySelector('.bigcam .camimg').getBoundingClientRect();
+          return r.width === innerWidth && r.height === innerHeight && v.width > innerWidth * 0.9 && v.bottom <= innerHeight;
+        }),
+      swipe = dx =>
+        p.evaluate(dx => {
+          const el = document.querySelector('.bigcam .stage'),
+            at = x => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 })],
+            tell = (type, x, l) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: l, changedTouches: at(x) }));
+          tell('touchstart', 200, at(200));
+          tell('touchend', 200 + dx, []);
+        }, dx);
+    check(
+      'phone: "Larger" opens the camera over the whole screen',
+      (await p.innerText('.bigcam h2')) === 'Live 3' && (await fills()),
+    );
+    await swipe(-120);
+    check('phone: a swipe goes to the next camera', (await p.innerText('.bigcam h2')) === 'Live 4');
+    await swipe(120);
+    check('phone: and back', (await p.innerText('.bigcam h2')) === 'Live 3');
+    await swipe(20);
+    check('phone: a small slip does nothing', (await p.innerText('.bigcam h2')) === 'Live 3');
+    await p.setViewportSize({ width: 844, height: 390 });
+    check('phone: held sideways it fills the screen too', await fills());
+    check(
+      'phone: the picture gets most of the height then',
+      await p.evaluate(() => document.querySelector('.bigcam .camimg').getBoundingClientRect().height > innerHeight * 0.65),
+      await p.evaluate(() => document.querySelector('.bigcam .camimg').getBoundingClientRect().height),
+    );
+    await p.setViewportSize({ width: 390, height: 664 });
+    await p.goBack();
+    await until(p, () => !document.querySelector('.bigcam'));
+    check('phone: Back closes it and stays with the cameras', /^#\/cameras/.test(await p.evaluate(() => location.hash)));
+    // a still picture opens it as well
+    await search(p, 'Oslo');
+    await until(p, () => document.querySelector('.camhead').textContent === 'Near Oslo');
+    await p.locator('.camscreen .tile img.camimg').tap();
+    check('phone: so does a tap on the picture', /^Harbour/.test(await p.innerText('.bigcam h2')));
     check('phone: no errors', !errs.length, errs);
+    await ctx.close();
+  })(),
+  /* A video that freezes, and a reader who has left. The clock is moved by hand; the video claims to play while its time stands still. */
+  (async () => {
+    const ctx = await context(br, {
+      viewport: { width: 1300, height: 1600 },
+      answers: { 'pic.test': { status: 200, contentType: 'image/png', body: PNG } },
+    });
+    await ctx.clock.install();
+    await ctx.addInitScript(() => {
+      const P = HTMLMediaElement.prototype,
+        on = v => /live\.test/.test(v.src);
+      window.loads = 0;
+      P.canPlayType = () => 'maybe';
+      P.play = function () {
+        window.loads++;
+        return Promise.resolve();
+      };
+      P.load = () => {};
+      Object.defineProperty(P, 'src', {
+        configurable: true,
+        get() {
+          return this.getAttribute('data-src') || '';
+        },
+        set(x) {
+          this.setAttribute('data-src', x);
+        },
+      });
+      Object.defineProperty(P, 'paused', { configurable: true, get: () => false });
+      Object.defineProperty(P, 'seeking', { configurable: true, get: () => false });
+      Object.defineProperty(P, 'readyState', {
+        configurable: true,
+        get() {
+          return on(this) ? 4 : 0;
+        },
+      });
+      Object.defineProperty(P, 'currentTime', {
+        configurable: true,
+        get() {
+          return /\/3\.m3u8/.test(this.src) ? 7 : Date.now() / 1000;
+        },
+      });
+    });
+    const { p, errs } = await open(ctx, base, '#/cameras/39.7392,-104.9903,Denver');
+    await p.waitForSelector('.camscreen .tile', { timeout: 20000 });
+    const tile = p.locator('.camscreen .tile', { hasText: /Live 3(?!\d)/ }),
+      met = () =>
+        p.evaluate(() => document.querySelectorAll('.camscreen video').forEach(v => v.dispatchEvent(new Event('playing'))));
+    await until(p, () => document.querySelectorAll('.camscreen video').length === 6);
+    await met();
+    const before = await p.evaluate(() => window.loads);
+    await p.clock.runFor(18000);
+    await met();
+    check('a video that stands still is started once more', (await p.evaluate(() => window.loads)) === before + 1);
+    await p.clock.runFor(18000);
+    check(
+      'if that does not help it says so, and is not called live any longer',
+      /The video stopped and did not go on/.test(await tile.innerText()) && !(await tile.locator('.live').isVisible()),
+      await tile.innerText(),
+    );
+    check('another one takes its place', (await videos(p)) === 6, await videos(p));
+    await p.clock.fastForward(601000);
+    check('when nothing was touched for ten minutes, the videos stop', (await videos(p)) === 0, await videos(p));
+    check('and it says why', /nothing was touched for 10 minutes/.test(await p.innerText('.camscreen .rest')));
+    await p.getByRole('button', { name: 'Go on' }).click();
+    check('one press and they go on', (await videos(p)) === 6 && !(await p.locator('.camscreen .rest').isVisible()));
+    check('no errors with a frozen video', !errs.length, errs);
     await ctx.close();
   })(),
 ]);

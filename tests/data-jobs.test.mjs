@@ -1159,7 +1159,102 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     data.rows.some(x => x[0] === 'Vilnius' && Math.abs(x[1] - 54.687) < 0.02 && Math.abs(x[2] - 25.28) < 0.02),
     data.rows.filter(x => x[0] === 'Vilnius'),
   );
-  check('cameras: every owner has an area', data?.in?.length === data?.by.length && data.in.every(Boolean), data?.in);
+  check(
+    'cameras: every owner has an area, and every area a group',
+    [data?.in, data?.land].every(l => l?.length === data.by.length && l.every(Boolean)),
+    [data?.in, data?.land],
+  );
+}
+{
+  /* pictures that show nothing, names that are codes, and the lists of Canada */
+  const png = n => Buffer.concat([Buffer.from('\x89PNG', 'latin1'), Buffer.alloc(300 + n, n)]),
+    ia = (n, more) => ({
+      attributes: {
+        FID: n,
+        Desc_: 'Road ' + n,
+        latitude: 41 + n / 10,
+        longitude: -93,
+        ImageURL: `https://ia.example/${n}.jpg`,
+        ...more,
+      },
+    }),
+    { data } = await run('cams', [
+      ['nyctmc', []],
+      [
+        'Traffic_Cameras_View',
+        {
+          features: [
+            ia(1),
+            ia(2, { VideoURL: 'https://ia.example/2.m3u8' }),
+            ia(3, { VideoURL: 'https://ia.example/3.m3u8' }),
+            ia(4),
+          ],
+        },
+      ],
+      ['ia.example/1.jpg', png(1)],
+      ['ia.example/2.m3u8', '#EXTM3U'],
+      [
+        'getCameraMapDataJSON',
+        {
+          data: [
+            ['713023', 'I-70 E at EX 87 US 29'],
+            ['US 50 at Main St', 'Something else'],
+            ['C008', ''],
+          ].map(([name, description], i) => ({
+            ...{ id: 'x' + i, name, description, lat: 39 + i, lon: -76, opStatus: 'OK', commMode: 'ONLINE' },
+            cctvIp: 'strmr1.sha.maryland.gov',
+          })),
+        },
+      ],
+      ['strmr1.sha.maryland.gov', '#EXTM3U'],
+      [
+        'TravelInfoCamerasWeather',
+        {
+          features: ['https://images.wsdot.wa.gov/a.jpg', 'https://tripcheck.com/RoadCams/cams/b.jpg'].map((ImageURL, i) => ({
+            attributes: { CameraTitle: 'I-5 ' + i, ImageURL },
+            geometry: { x: -122.6, y: 45.6 },
+          })),
+        },
+      ],
+      [
+        'webcams.csv',
+        '\uFEFFid,camName,links_imageURL,caption,credit,latitude,longitude\n' +
+          '1,Pass,https://www.drivebc.ca/images/1.jpg,"Highway 1, looking east.",,50,-120\n' +
+          '2,Other,https://www.drivebc.ca/images/2.jpg,Highway 2.,Image courtesy of Somebody,50,-121',
+      ],
+      [
+        'web-cam-url-links',
+        [{ name: 'Cambie and 12th', url: 'http://trafficcams.vancouver.ca/c12.htm', geo_point_2d: { lat: 49.26, lon: -123.11 } }],
+      ],
+      [
+        'trafficcams.vancouver.ca/c12.htm',
+        ['north', 'east']
+          .map(s => `<img src="cameraimages/c12${s}.jpg" alt="Cambie and 12th - ${s[0].toUpperCase() + s.slice(1)}">`)
+          .join('<br>'),
+      ],
+    ]),
+    by = name => data?.rows.filter(x => data.by[x[4]] === name).map(x => [x[0], x[3], x[5]]);
+  same('cameras: one whose picture is missing stays only if its video plays', by('Iowa DOT'), [
+    ['Road 1', 'https://ia.example/1.jpg', null],
+    ['Road 2', '', 'https://ia.example/2.m3u8'],
+  ]);
+  same(
+    'cameras: Maryland, the place instead of a number',
+    by('Maryland CHART').map(x => x[0]),
+    ['I-70 E at EX 87 US 29', 'US 50 at Main St', 'C008'],
+  );
+  same(
+    'cameras: those of Oregon are not listed once more under Washington',
+    by('Washington State DOT').map(x => x[0]),
+    ['I-5 0'],
+  );
+  same('cameras: British Columbia, only its own ones', by('DriveBC (British Columbia)'), [
+    ['Highway 1, looking east', 'https://www.drivebc.ca/images/1.jpg', null],
+  ]);
+  same('cameras: Vancouver, one for each direction', by('City of Vancouver'), [
+    ['Cambie and 12th, looking north', 'https://trafficcams.vancouver.ca/cameraimages/c12north.jpg', null],
+    ['Cambie and 12th, looking east', 'https://trafficcams.vancouver.ca/cameraimages/c12east.jpg', null],
+  ]);
 }
 {
   const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
@@ -1169,7 +1264,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       status: 'Active',
       latitude: '44.5',
       longitude: '-110.8',
-      relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park' }],
+      relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park', states: 'WY,MT,ID' }],
       ...more,
     });
   const now = Date.now() / 1000;
@@ -1181,6 +1276,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           cam('still'),
           cam('live', { latitude: '', longitude: '' }),
           cam('closed'),
+          cam('gone'),
+          cam('film'),
+          cam('test', { title: 'Test' }),
           cam('off', { status: 'Inactive' }),
           cam('quiz', { title: 'Question 3' }),
         ],
@@ -1190,7 +1288,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=still', '<img alt="" id="webcamRefreshImage" src="https&#x3a;&#x2f;&#x2f;www.nps.gov&#x2f;webcams-yell&#x2f;a.jpg" />'],
     ['id=live', '<iframe src="https://www.youtube.com/embed/abcdefghijk?rel=0"></iframe>'],
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
+    ['id=gone', '<iframe src="https://www.youtube.com/embed/ended567890"></iframe> Thanks to Explore.org'],
+    ['id=film', '<iframe src="https://www.youtube.com/embed/bestof67890"></iframe>'],
     ['watch?v=abcdefghijk', { title: 'x' }],
+    // of a video that has ended YouTube still says that all is well, only without its title
+    ['watch?v=ended567890', { author_name: 'x' }],
+    ['watch?v=bestof67890', { title: 'Highlights of the year' }],
+    ['geonet.org.nz/volcano/cameras', '<a href="/volcano/cameras/raoulisland">Raoul Island</a>'],
     [
       'ashcam-api',
       {
@@ -1224,14 +1328,23 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   check(
     'live channels of public bodies follow, each with its own owner and page',
     channels?.length > 9 &&
-      channels.every(x => data.by[x[4]] && x[4] > 2 && x[5].length === 24 && x[6] === 'https://www.youtube.com/channel/' + x[5]),
+      channels.every(
+        x =>
+          data.by[x[4]] &&
+          x[4] > 3 &&
+          data.in[x[8]] &&
+          data.land[x[8]] &&
+          x[5].length === 24 &&
+          x[6] === 'https://www.youtube.com/channel/' + x[5],
+      ),
     channels,
   );
   same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
-    ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell],
-    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell],
-    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell],
-    ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea'],
+    ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell, 0],
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0],
+    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell, 0],
+    ['Cam gone', 44.5, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea', 1],
     [
       'North',
       14.3,
@@ -1241,8 +1354,28 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       '',
       'https://www.ndbc.noaa.gov/station_page.php?station=41041',
       'Buoy 41041',
+      2,
+    ],
+    [
+      'Raoul Island',
+      -29.2673,
+      -177.9072,
+      'https://images.geonet.org.nz/volcano/cameras/latest/raoulisland.jpg',
+      3,
+      '',
+      'https://www.geonet.org.nz/volcano/cameras/raoulisland',
+      'Raoul Island',
+      3,
     ],
   ]);
+  same(
+    'parks: every camera belongs to a state, a country or the sea, and each of these to a group',
+    [data.in.slice(0, 4), data.land.slice(0, 4)],
+    [
+      ['Wyoming', 'Hawaii', 'The open sea', 'New Zealand'],
+      ['United States', 'United States', 'The open sea', 'Australia and New Zealand'],
+    ],
+  );
 }
 
 /* no-fly zones and airport delays */

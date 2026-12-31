@@ -3,8 +3,9 @@ import { h, set, btn, debounce } from './dom.js';
 import { findPlaces, localPlaces } from './geo.js';
 
 /**
- * pick(place): called with the chosen place. more(text): further choices for the list, [{ name, sub, pick, sure }]; pick then
- * replaces the usual one, and sure means that it is certainly the one meant, so that it is taken without looking further.
+ * pick(place): called with the chosen place. more(text): further choices for the list, [{ name, sub, pick, sure, last }]; pick then
+ * replaces the usual one, sure means that it is certainly the one meant, so that it is taken without looking further, and last
+ * puts it under the places, where it does not keep a place that fits well from being taken at once.
  * Gives the form, with .input on it.
  */
 export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = '', more = () => [] }) {
@@ -42,7 +43,8 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       box.hidden = true;
       return;
     }
-    const l = [...more(q), ...(await localPlaces(q).catch(() => []))];
+    const others = more(q),
+      l = [...others.filter(o => !o.last), ...(await localPlaces(q).catch(() => [])), ...others.filter(o => o.last)];
     if (me === n) l.length ? list(l) : (box.hidden = true);
   }, 180);
   input.addEventListener('input', () => {
@@ -65,10 +67,12 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
         done = q;
         const others = more(q);
         if (others[0]?.sure) return choose(others[0]);
-        const l = [...others, ...(await findPlaces(q))];
+        const first = others.filter(o => !o.last),
+          l = [...first, ...(await findPlaces(q))],
+          last = others.filter(o => o.last);
         if (me !== n) return; // something else was typed meanwhile
-        if (l.length === 1 || (l[0]?.sure && !others.length)) choose(l[0]);
-        else list(l);
+        if ((l.length === 1 && !last.length) || (l[0]?.sure && !first.length)) choose(l[0]);
+        else list([...l, ...last]);
       },
       onkeydown: e => {
         if (box.hidden) return;

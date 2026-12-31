@@ -1,2 +1,721 @@
-// Not built yet. See docs/universe.md.
-export default { id: 'worlds', name: 'Exoplanets', make: () => null };
+// Planets of other stars. All that are known are items; only the systems one is in or close to have bodies, orbits and points of light.
+// Around stars where nobody has found a planet yet, a believable system is made up, and says so.
+import { COMMON, LAMP, SPOT, dice, heat } from '../glsl.js';
+import { AU, PC, fromEq, length, place, say } from '../space.js';
+import { fold } from '../../core/dom.js';
+import { EARTH_KM, KINDS, describe, guess, mildZone, n3, span } from '../look/world-kind.js';
+import { orbitLine } from '../look/orbit.js';
+import { starBody } from '../look/star.js';
+import { worldBody } from '../look/world.js';
+import { imagine } from './worlds-made.js';
+
+const RAD = Math.PI / 180,
+  SUN_KM = 695700,
+  NORTH = fromEq([0, 0, 1]),
+  BARE = 'Nobody has seen it up close. Its look is made up from its size, mass and temperature.',
+  // colour of the points and lines of a type
+  TINT = {
+    lava: '#ff9a62',
+    rock: '#b9aa9a',
+    carbon: '#8d8a92',
+    desert: '#e0b27c',
+    venus: '#ecd9a8',
+    terra: '#8fc1e8',
+    ocean: '#6fb2ea',
+    eye: '#a8d0e4',
+    ice: '#cfe4f2',
+    titan: '#e2b063',
+    haze: '#d9cbb4',
+    warm: '#a9cfd6',
+    neptune: '#7da8f0',
+    scorched: '#c9a7bb',
+    jupiter: '#dcbf9c',
+    white: '#e9e6de',
+    clear: '#5f8fe0',
+    puffy: '#dfc7d8',
+    hot: '#f2a27a',
+    young: '#ef8f6a',
+  };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  unit = v => {
+    const n = length(v) || 1;
+    return v.map(x => x / n);
+  },
+  turn = x => x - Math.floor(x / (2 * Math.PI)) * 2 * Math.PI,
+  /** A distance inside a system, in words. */
+  way = km =>
+    km < 1e6 ? say(km) : km < 0.3 * AU ? `${n3(km / 1e6)} million km` : `${n3(km / AU)} × the way from the Earth to the Sun`,
+  rgb = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+
+/** Eccentric anomaly from the mean one (Kepler's equation). */
+export function kepler(M, e) {
+  M = turn(M);
+  let E = e < 0.8 ? M : Math.PI;
+  for (let i = 0; i < 12; i++) {
+    const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    E -= d;
+    if (Math.abs(d) < 1e-12) break;
+  }
+  return E;
+}
+/**
+ * Half axes of an orbit in space. sight: unit vector from the Sun to the star. i, w, node in degrees; w is that of the star, as catalogues give it.
+ * Angles count from the north of the sky over the east, like astronomers do.
+ */
+export function axes(sight, a, e, i, w, node) {
+  const east = unit(cross(NORTH, sight)),
+    north = cross(sight, east),
+    o = node * RAD,
+    p = (w + 180) * RAD, // the planet is on the other side of the shared centre
+    ci = Math.cos(i * RAD),
+    si = Math.sin(i * RAD),
+    dir = u => {
+      const n = Math.cos(o) * Math.cos(u) - Math.sin(o) * Math.sin(u) * ci,
+        s = Math.sin(o) * Math.cos(u) + Math.cos(o) * Math.sin(u) * ci,
+        z = Math.sin(u) * si;
+      return north.map((v, k) => v * n + east[k] * s + sight[k] * z);
+    };
+  return { P: dir(p).map(v => v * a), Q: dir(p + Math.PI / 2).map(v => v * a * Math.sqrt(1 - e * e)) };
+}
+
+/** A row of the catalogue as an object with names, see docs/universe/worlds.md for the format. */
+function read(row, k, notes) {
+  const [id, name, also, at, star, planets, pair] = row;
+  return { id, name, also, at, star, planets, pair, k, notes, row };
+}
+
+export default {
+  id: 'worlds',
+  name: 'Planets of other stars',
+  async make(U) {
+    const { THREE } = U,
+      near = new THREE.Group(),
+      data = await U.load('core/worlds-planets.json.gz', 'json'),
+      systems = data.systems.map((r, k) => read(r, k, data.notes || {})),
+      byStar = new Map(systems.map(s => [s.id, s])),
+      byId = new Map(), // item id -> [system, number of the planet]
+      items = new Map();
+
+    /* ---- a system and its planets ---- */
+    /** What belongs to the whole system: its star, its place, the plane of its orbits. */
+    function open(s) {
+      if (s.star_) return s;
+      const [teff, rad, mass, lum, age] = s.star,
+        rnd = dice('system ' + s.name);
+      s.star_ = {
+        teff: teff || (mass ? Math.min(12000, 5772 * mass ** 0.55) : 4500),
+        r: rad || (mass ? mass ** 0.85 : 0.6),
+        mass: mass || (rad ? rad ** 1.15 : 0.6),
+        age,
+      };
+      s.star_.lum = lum != null ? 10 ** lum : s.star_.r ** 2 * (s.star_.teff / 5772) ** 4;
+      if (/^PSR/.test(s.name)) Object.assign(s.star_, { r: 1.6e-5, teff: 40000, lum: 1e-3, dead: true });
+      s.sight = unit(s.at);
+      s.node = rnd() * 360;
+      s.tilt = null;
+      s.anchor = U.anchor(s.id, s.at);
+      const zone = s.star_.dead ? null : mildZone(s.star_.teff, s.star_.lum);
+      s.zone = zone;
+      s.worlds = s.planets.map((p, i) => orbit(s, p, i));
+      s.wide = Math.max(...s.worlds.map(w => w.a * (1 + w.e)));
+      return s;
+    }
+    /** The orbit of one planet: measured where it is known, otherwise from its name, always the same. */
+    function orbit(s, p, i) {
+      const [tail, also, P, a, e, w, inc, transit, close, r, rGuess, m, mGuess, teq, light, year, how, who, , doubt] = p,
+        name = /^ /.test(tail) ? s.name + tail : tail,
+        rnd = dice('orbit ' + name),
+        sun = s.star_,
+        ax = a || (P ? Math.cbrt(sun.mass * (P / 365.25) ** 2) : 1 + 4 * rnd()),
+        x = {
+          name,
+          also: also || [],
+          i,
+          a: ax,
+          days: P || 365.25 * Math.sqrt(ax ** 3 / sun.mass),
+          e: Math.min(0.97, e || 0),
+          known: { P: !!P, a: !!a, r: !!r && !rGuess, m: m ? 1 + (mGuess || 0) : 0, phase: transit != null || close != null },
+          year,
+          how: data.how[how],
+          who: data.places[who],
+          doubt,
+        };
+      // planets of one star lie in nearly one plane; most were found because we see that plane from its edge
+      if (s.tilt == null)
+        s.tilt = s.planets.map(q => q[6]).find(q => q) ?? (Math.acos(1 - 2 * dice('tilt ' + s.name)()) / RAD || 60);
+      x.inc = inc || s.tilt + (rnd() - 0.5) * 2;
+      x.w = w ?? (x.e ? rnd() * 360 : 90);
+      Object.assign(x, axes(s.sight, ax * AU, x.e, x.inc, x.w, s.node + (rnd() - 0.5) * 2));
+      const half = x.w * RAD,
+        f0 = Math.PI / 2 - half,
+        E0 = 2 * Math.atan(Math.sqrt((1 - x.e) / (1 + x.e)) * Math.tan(f0 / 2));
+      x.n = (2 * Math.PI) / x.days;
+      x.M0 = transit != null ? E0 - x.e * Math.sin(E0) - x.n * transit : close != null ? -x.n * close : rnd() * 2 * Math.PI;
+      const L = light ?? sun.lum / ax ** 2;
+      x.g = guess(name, {
+        r,
+        m,
+        teq,
+        light: L,
+        teff: sun.teff,
+        mass: sun.mass,
+        a: ax,
+        P: x.days,
+        e: x.e,
+        age: sun.age,
+        young: x.how === 'Imaging' && (teq > 420 || sun.age < 0.2) && (m || 999) > 100,
+      });
+      x.note = s.notes[name] || {};
+      if (x.note.type) x.g.type = x.note.type;
+      if (x.note.kind) x.g.kind = x.note.kind;
+      x.r = x.g.r * EARTH_KM;
+      return x;
+    }
+    /** Where a planet is, in km from the anchor of its star. */
+    const at = (s, x, d, out) => {
+      const E = (x.E = kepler(x.M0 + x.n * d, x.e)),
+        c = Math.cos(E) - x.e,
+        q = Math.sin(E);
+      for (let k = 0; k < 3; k++) out[k] = x.P[k] * c + x.Q[k] * q;
+      if (s.pair_) {
+        // planets of two suns go round the point between them; the first sun stays at the anchor
+        const b = second(s, d);
+        for (let k = 0; k < 3; k++) out[k] += b[k] * s.pair_.share;
+      }
+      return out;
+    };
+    const second = (s, d) => {
+      const b = s.pair_;
+      if (b.d !== d) {
+        const E = (b.E = kepler(b.M0 + b.n * d, b.e)),
+          c = Math.cos(E) - b.e,
+          q = Math.sin(E);
+        for (let k = 0; k < 3; k++) b.at[k] = b.P[k] * c + b.Q[k] * q;
+        b.d = d;
+      }
+      return b.at;
+    };
+    /** The second sun of a pair, where the catalogue has one. */
+    function couple(s) {
+      if (!s.pair || s.pair_) return;
+      const [both, days, a, e, i, name, m, r, teff] = s.pair,
+        sun = s.star_,
+        rnd = dice('pair ' + s.name),
+        mass = m || sun.mass * (0.3 + 0.5 * rnd()),
+        closest = Math.min(...s.worlds.map(w => w.a * (1 - w.e))),
+        ax = a || (days ? Math.cbrt((sun.mass + mass) * (days / 365.25) ** 2) : both ? closest * (0.12 + 0.1 * rnd()) : 40),
+        ecc = Math.min(0.9, e || 0);
+      if (both && ax > closest * 0.7) return;
+      s.pair_ = {
+        ...axes(s.sight, ax * AU, ecc, i || s.tilt, 90, s.node),
+        a: ax,
+        e: ecc,
+        n: (2 * Math.PI) / (days || 365.25 * Math.sqrt(ax ** 3 / (sun.mass + mass))),
+        M0: rnd() * 2 * Math.PI,
+        share: both ? mass / (sun.mass + mass) : 0,
+        at: [0, 0, 0],
+        name: name && !/^(KIC|KOI|2MASS|NSVS)/.test(name) ? name : `${s.name.replace(/ A[a-z]?$/, '')} B`,
+        teff: teff || Math.min(11000, Math.max(2600, 5772 * mass ** 0.6)),
+        r: (r || (mass < 0.08 ? 0.1 : mass ** 0.85)) * SUN_KM,
+        mass,
+        known: !!(days && a),
+      };
+      const b = s.pair_,
+        pl = place(s.anchor, [0, 0, 0]);
+      b.item = {
+        id: `${s.id}/B`,
+        name: b.name,
+        kind: 'star',
+        rank: 30,
+        parent: s.id,
+        r: b.r,
+        teff: b.teff,
+        at: d => {
+          const v = second(s, d);
+          for (let k = 0; k < 3; k++) pl.p[k] = v[k];
+          return pl;
+        },
+        view: b.r * 6,
+        colour: '#' + new THREE.Color(...heat(b.teff)).getHexString(),
+        text: both
+          ? `The second sun of ${s.name}. The planet here goes round both suns.`
+          : `The companion of ${s.name}. The planets here go round only one of the two.`,
+        facts: () =>
+          [
+            ['Size', `${n3(b.r / SUN_KM)} × the Sun`],
+            ['Mass', `${n3(mass)} × the Sun`],
+            ['Once round takes', span((2 * Math.PI) / b.n)],
+          ].filter(Boolean),
+        ...(b.known ? {} : { made: 'Not all numbers of this pair of suns are known; the missing ones are made up to fit.' }),
+      };
+      U.items.add(b.item);
+    }
+
+    /* ---- items ---- */
+    const idOf = name => 'planet:' + name;
+    for (const s of systems) s.planets.forEach((p, i) => byId.set(idOf(/^ /.test(p[0]) ? s.name + p[0] : p[0]), [s, i]));
+    const count = {};
+    /** Kind without opening the whole system: needed once for each planet, for the lists. */
+    function item(s, i) {
+      open(s);
+      const x = s.worlds[i];
+      return x.item || make(s, x);
+    }
+    function make(s, x) {
+      const pl = place(s.anchor, [0, 0, 0]),
+        g = x.g,
+        far = length(s.at),
+        made = [];
+      if (s.made) made.push(s.made);
+      else {
+        made.push(x.note.made || BARE);
+        if (!x.known.phase) made.push('Where it is on its orbit today is not known either.');
+      }
+      let last;
+      return (x.item = {
+        id: idOf(x.name),
+        name: x.name,
+        also: x.also,
+        kind: 'world-' + g.kind,
+        rank:
+          x.note.rank ||
+          Math.round((s.made ? 6 : 18) + (g.kind === 'mild' ? 14 : 0) + 14 * Math.max(0, 1 - far / 40) - (x.doubt ? 6 : 0)),
+        parent: s.id,
+        r: x.r,
+        view: x.r * (g.rings ? 6.5 : 4),
+        colour: TINT[g.type],
+        text: x.note.text || describe(g, x),
+        made: made.join(' '),
+        at(d) {
+          if (d !== last) {
+            at(s, x, d, pl.p);
+            last = d;
+          }
+          return pl;
+        },
+        // the best view: mostly lit, a little from the side and from above
+        from(d) {
+          const p = this.at(d).p,
+            n = length(p) || 1,
+            u = p.map(v => -v / n),
+            up = unit(cross(x.P, x.Q)),
+            side = cross(up, u);
+          return u.map((v, k) => v + side[k] * 0.8 + up[k] * 0.32);
+        },
+        get up() {
+          return unit(cross(x.P, x.Q));
+        },
+        facts: d => facts(s, x, d),
+        links: s.made
+          ? []
+          : [
+              ...(x.note.links || []),
+              [
+                'NASA Exoplanet Archive',
+                'https://exoplanetarchive.ipac.caltech.edu/overview/' + encodeURIComponent(x.also.at(-1) || x.name),
+              ],
+            ],
+        world: x,
+        system: s,
+      });
+    }
+    const HOW = {
+      Transit: 'it dims its star when it passes in front of it',
+      'Radial Velocity': 'its star sways a little as it goes round',
+      Microlensing: 'its gravity bent the light of a star far behind it',
+      Imaging: 'seen in a picture',
+      'Transit Timing Variations': 'it makes another planet come early or late',
+      'Eclipse Timing Variations': 'it makes the eclipses of its two suns come early or late',
+      Astrometry: 'the place of its star in the sky sways a little',
+      'Pulsar Timing': 'the pulses of its star come early or late',
+      'Orbital Brightness Modulation': 'light from the planet rises and falls as it goes round',
+      'Pulsation Timing Variations': 'the beat of its star comes early or late',
+      'Disk Kinematics': 'it stirs the gas around its young star',
+    };
+    function facts(s, x) {
+      const g = x.g,
+        out = [],
+        add = (k, v) => v && out.push([k, v]);
+      add('Distance from the Sun', say(length(s.at) * PC));
+      add('Star', `${s.name}, ${n3(s.star_.r)} × the Sun, ${n3(s.star_.teff - 273)} °C`);
+      if (s.star_.dead) out.at(-1)[1] = `${s.name}, a dead star that turns and flashes`;
+      add('Size', `${n3(g.r)} × the Earth${s.made ? '' : x.known.r ? '' : ' (worked out from its mass)'}`);
+      add(
+        'Mass',
+        `${x.known.m === 2 ? 'at least ' : ''}${n3(g.m)} × the Earth${s.made || x.known.m === 1 || x.known.m === 2 ? '' : ' (worked out from its size)'}`,
+      );
+      add('A year there', span(x.days));
+      add('Distance from its star', way(x.a * AU));
+      if (x.e > 0.15) add('Its orbit', `stretched: from ${way(x.a * (1 - x.e) * AU)} to ${way(x.a * (1 + x.e) * AU)}`);
+      if (!s.star_.dead) add('Light', `${n3(g.light)} × what the Earth gets`);
+      if (!s.star_.dead) add('Temperature without air', `${n3(Math.round(g.teq - 273))} °C`);
+      if (g.locked) add('Day and night', 'one side probably always faces the star');
+      if (x.year) add('Found', `${x.year}, ${x.who}`);
+      if (x.how) add('How', HOW[x.how]);
+      if (x.doubt) add('Doubt', 'some astronomers think that it does not exist');
+      return out;
+    }
+    let order = 60;
+    for (const [k, v] of Object.entries(KINDS)) U.items.kind('world-' + k, v[0], order++);
+
+    // which planets there are of each kind, most notable first; worked out when a list is opened
+    let lists = null;
+    function sorted() {
+      if (lists) return lists;
+      lists = {};
+      for (const s of systems) s.planets.forEach((_, i) => (lists[item(s, i).kind] ??= []).push(item(s, i)));
+      for (const l of Object.values(lists)) l.sort((a, b) => b.rank - a.rank);
+      return lists;
+    }
+    // how many there are of each kind: worked out in small steps while nothing waits for it
+    const step = (i = 0) => {
+      const end = Math.min(systems.length, i + 250);
+      for (; i < end; i++)
+        for (const w of open(systems[i]).worlds) count['world-' + w.g.kind] = (count['world-' + w.g.kind] || 0) + 1;
+      if (i < systems.length) setTimeout(step, 30, i);
+      else U.items.changed?.();
+    };
+    setTimeout(step, 400);
+    let words = null;
+    U.items.source({
+      find(id) {
+        if (items.has(id)) return items.get(id);
+        const h = byId.get(id);
+        return h ? item(h[0], h[1]) : null;
+      },
+      get kinds() {
+        return count;
+      },
+      list: (kind, from, n) => (sorted()[kind] || []).slice(from, from + n),
+      search(q, n) {
+        words ??= systems.flatMap(s =>
+          s.planets.map((p, i) => {
+            const letter = p[0].slice(-2),
+              name = /^ /.test(p[0]) ? s.name + p[0] : p[0];
+            return [s, i, [name, ...p[1], ...s.also.map(a => a + letter), name.replace(/^GJ /, 'Gliese ')].map(fold)];
+          }),
+        );
+        const parts = q.split(/\s+/),
+          got = [];
+        for (const [s, i, names] of words) {
+          let best = 0;
+          for (const t of names)
+            best = Math.max(
+              best,
+              t === q ? 4 : t.startsWith(q) ? 3 : t.includes(' ' + q) ? 2 : parts.every(w => t.includes(w)) ? 1 : 0,
+            );
+          if (best) got.push([best, s, i]);
+          if (got.length > 600) break;
+        }
+        return got
+          .map(([b, s, i]) => [b * 1000 + item(s, i).rank, s.worlds[i].item])
+          .sort((a, b) => b[0] - a[0])
+          .slice(0, n)
+          .map(x => x[1]);
+      },
+    });
+
+    /* ---- systems that are open around us ---- */
+    const LIVE = 2,
+      live = []; // [{ s, group, … }]
+    const SPOTS = 12,
+      pointMaterial = new THREE.ShaderMaterial({
+        uniforms: { ...U.u },
+        vertexShader: `#include <common>
+          #include <logdepthbuf_pars_vertex>
+          ${COMMON}${LAMP} attribute vec4 a; varying vec3 c;
+          void main(){ vec2 l = lamp(a.w); c = a.rgb * l.y; gl_PointSize = l.x; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); if (l.y <= 0.) gl_Position = vec4(2., 2., 2., 1.);
+          #include <logdepthbuf_vertex>
+          }`,
+        fragmentShader: `#include <common>
+          #include <logdepthbuf_pars_fragment>
+          ${SPOT} varying vec3 c; void main(){
+          #include <logdepthbuf_fragment>
+          gl_FragColor = vec4(c * spot(gl_PointCoord), 1.); }`,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      });
+    /** A very faint band where water could be liquid. Only for the system that has been chosen. */
+    const band = new THREE.Mesh(
+      new THREE.RingGeometry(1, 2, 160, 1),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          rel: { value: new THREE.Vector3() },
+          P: { value: new THREE.Vector3() },
+          Q: { value: new THREE.Vector3() },
+          edge: { value: new THREE.Vector2(1, 2) },
+          light: { value: 0 },
+        },
+        vertexShader: `#include <common>
+          #include <logdepthbuf_pars_vertex>
+          uniform vec3 rel, P, Q; uniform vec2 edge; varying float k; varying vec3 v;
+          void main(){ float r = length(position.xy); k = r - 1.; vec2 u = position.xy / r * mix(edge.x, edge.y, k); v = rel + P * u.x + Q * u.y;
+          gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.);
+          #include <logdepthbuf_vertex>
+          }`,
+        fragmentShader: `#include <common>
+          #include <logdepthbuf_pars_fragment>
+          uniform float light; uniform vec2 edge; uniform vec3 P, Q; varying float k; varying vec3 v;
+          void main(){
+            #include <logdepthbuf_fragment>
+            float soft = smoothstep(0., .35, k) * smoothstep(1., .55, k), flat_ = abs(dot(normalize(v), normalize(cross(P, Q))));
+            gl_FragColor = vec4(vec3(.16, .5, .3) * light * soft * (.35 + .65 * flat_) * smoothstep(0., .25, length(v) / edge.x), 1.); }`,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        side: THREE.DoubleSide,
+      }),
+    );
+    band.frustumCulled = false;
+    band.visible = false;
+    band.renderOrder = 1;
+    near.add(band);
+
+    const tmp = [0, 0, 0],
+      base = place(null, [0, 0, 0]);
+    /** Makes what can be seen of a system. */
+    function wakeUp(s) {
+      open(s);
+      couple(s);
+      const group = new THREE.Group(),
+        geo = new THREE.BufferGeometry(),
+        n = Math.min(SPOTS, s.worlds.length),
+        posA = new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3),
+        lookA = new THREE.Float32BufferAttribute(new Float32Array(n * 4), 4),
+        L = {
+          s,
+          group,
+          light: {
+            id: s.id,
+            place: place(s.anchor),
+            colour: heat(s.star_.teff),
+            lum: s.star_.lum,
+            r: s.star_.r * SUN_KM,
+            teff: s.star_.teff,
+          },
+          list: s.worlds.map(x => ({
+            x,
+            item: x.item || make(s, x),
+            rel: [0, 0, 0],
+            far: 1e24,
+            tint: rgb(TINT[x.g.type]),
+            line: orbitLine(
+              U,
+              rgb(TINT[x.g.type]).map(v => 0.35 * v + 0.3),
+            ),
+            body: null,
+          })),
+          points: new THREE.Points(geo, pointMaterial),
+          sun: null,
+        };
+      geo.setAttribute('position', posA.setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute('a', lookA.setUsage(THREE.DynamicDrawUsage));
+      L.points.frustumCulled = false;
+      L.points.renderOrder = 3;
+      group.add(L.points, ...L.list.map(b => b.line.mesh));
+      if (s.pair_) {
+        const b = s.pair_;
+        L.second = starBody(U, { id: b.item.id, r: b.r, teff: b.teff, seed: b.name, kind: b.r < 30000 ? 'white' : 'star' });
+        L.light2 = {
+          id: b.item.id,
+          place: b.item.at(U.days()),
+          colour: heat(b.teff),
+          lum: (b.r / SUN_KM) ** 2 * (b.teff / 5772) ** 4,
+          r: b.r,
+          teff: b.teff,
+        };
+        group.add(L.second.group);
+      }
+      near.add(group);
+      live.push(L);
+      return L;
+    }
+    function sleep(L) {
+      near.remove(L.group);
+      live.splice(live.indexOf(L), 1);
+      L.points.geometry.dispose();
+      L.second?.dispose?.();
+      for (const b of L.list) {
+        b.line.dispose();
+        b.body?.dispose?.();
+      }
+    }
+    /** How far from its star a system is still worth drawing, in parsecs. */
+    const reach = s => {
+      let a = 1;
+      for (const p of s.planets) a = Math.max(a, p[3] || 1);
+      return (Math.min(12000, Math.max(400, a * 60)) * AU) / PC;
+    };
+    for (const s of systems) s.reach = reach(s);
+
+    const made = new Map(); // star id -> system, or null when none is made up for it
+    let look = 0;
+    function choose() {
+      const c = U.cam.at,
+        x = c.a.at[0] + c.p[0] / PC,
+        y = c.a.at[1] + c.p[1] / PC,
+        z = c.a.at[2] + c.p[2] / PC,
+        want = [];
+      for (const s of systems) {
+        const dx = s.at[0] - x,
+          dy = s.at[1] - y,
+          dz = s.at[2] - z,
+          q = dx * dx + dy * dy + dz * dz;
+        if (q < s.reach * s.reach) want.push([q / (s.reach * s.reach), s]);
+      }
+      // the star we are at, when nobody has found planets there
+      const sun = U.sun;
+      if (sun && sun.id !== 'sun' && !byStar.has(sun.id) && !want.length) {
+        if (!made.has(sun.id)) {
+          const star = U.items.find(sun.id),
+            row = star && star.kind === 'star' && !star.parent ? imagine(star, sun) : null,
+            s = row && Object.assign(read(row, -1, {}), { made: row.made });
+          made.set(sun.id, s);
+          if (s) {
+            s.reach = reach(s);
+            s.planets.forEach((p, i) => byId.set(idOf(s.name + p[0]), [s, i]));
+          }
+        }
+        const s = made.get(sun.id);
+        if (s) {
+          const km = length(U.rel(sun.place, tmp)) / PC;
+          if (km < s.reach) want.push([(km / s.reach) ** 2, s]);
+        }
+      }
+      want.sort((a, b) => a[0] - b[0]);
+      const keep = want.slice(0, LIVE).map(w => w[1]);
+      for (const L of [...live]) if (!keep.includes(L.s)) sleep(L);
+      for (const s of keep) if (!live.some(L => L.s === s)) wakeUp(s);
+    }
+
+    /** How bright a planet looks, as astronomers count it. Everything in AU and in suns. */
+    const shine = (r, a, far, lum, phase) => {
+      const f = (lum * 0.3 * phase * (r / AU) ** 2) / (a * a * far * far);
+      return -26.74 - 2.5 * Math.log10(Math.max(f, 1e-30));
+    };
+    const best = { km: 1e24, item: null };
+
+    return {
+      near,
+      systems,
+      open,
+      item,
+      live,
+      update(f) {
+        if (look-- <= 0) {
+          look = 8;
+          choose();
+        }
+        best.km = 1e24;
+        best.item = null;
+        band.visible = false;
+        const orbits = U.show.orbits !== false;
+        for (const L of live) {
+          const s = L.s,
+            sun = s.star_;
+          base.a = s.anchor;
+          U.rel(base, tmp); // from the camera to the star
+          const sx = tmp[0],
+            sy = tmp[1],
+            sz = tmp[2],
+            off = Math.hypot(sx, sy, sz) / PC / s.reach,
+            fade = Math.min(1, Math.max(0, (1 - off) * 3)),
+            pos = L.points.geometry.attributes.position,
+            lk = L.points.geometry.attributes.a;
+          if (L.second) {
+            const b = s.pair_;
+            L.light2.place = b.item.at(f.d);
+            L.second.update(f, L.light2.place);
+          }
+          L.list.forEach((b, i) => {
+            const x = b.x,
+              pl = b.item.at(f.d);
+            U.rel(pl, b.rel);
+            const far = (b.far = length(b.rel)),
+              km = far - x.r,
+              size = (x.r / Math.max(far, x.r)) * f.px, // radius in pixels
+              chosen = U.chosen === b.item || U.target === b.item;
+            if (km < best.km && (chosen || km < x.r * 3000)) {
+              best.km = Math.max(km, x.r * 1e-5);
+              best.item = b.item;
+            }
+            // the ball
+            if (size > 0.6 && !b.body) {
+              b.body = worldBody(U, {
+                id: b.item.id,
+                r: x.r,
+                type: x.g.type,
+                teq: x.g.teq,
+                seed: x.name,
+                g: x.g,
+                note: x.note,
+                pole: unit(cross(x.P, x.Q)),
+                days: x.days,
+                star: L.light,
+              });
+              L.group.add(b.body.group);
+              U.wake();
+            }
+            if (b.body) {
+              b.body.group.visible = size > 0.45;
+              if (b.body.group.visible) b.body.update(f, pl, L.light, L.light2);
+            }
+            // the point of light, until the ball takes over
+            if (i < SPOTS) {
+              const ax = length(pl.p) / AU,
+                toSun =
+                  (-(b.rel[0] * (sx - b.rel[0]) + b.rel[1] * (sy - b.rel[1]) + b.rel[2] * (sz - b.rel[2])) / (far * ax * AU) +
+                    1) /
+                  2,
+                glow = x.g.type === 'young' || x.g.type === 'hot' ? 0.12 : 0,
+                m = shine(x.r, ax, far / AU, sun.lum + glow * 0.02, 0.06 + 0.94 * toSun),
+                off2 = Math.max(0, 1 - Math.max(0, size - 0.8) / 2.2) * fade;
+              pos.setXYZ(i, b.rel[0], b.rel[1], b.rel[2]);
+              lk.setXYZW(i, b.tint[0], b.tint[1], b.tint[2], off2 > 0.01 ? Math.max(-6, m) - 2.5 * Math.log10(off2) : 99);
+            }
+            // its orbit
+            const span_ = ((x.a * AU) / Math.max(1, Math.hypot(sx, sy, sz))) * f.px,
+              light = orbits ? (chosen ? 0.5 : 0.24) * Math.min(1, Math.max(0, (span_ - 6) / 20)) * fade : 0;
+            b.line.set(b.rel, x.P, x.Q, x.E, light);
+          });
+          pos.needsUpdate = lk.needsUpdate = true;
+          // where water could be liquid
+          const c = U.chosen;
+          if (s.zone && c && (c.id === s.id || c.system === s) && orbits) {
+            const x = s.worlds[0],
+              u = band.material.uniforms,
+              P = unit(x.P),
+              Q = unit(x.Q);
+            band.visible = true;
+            u.rel.value.set(sx, sy, sz);
+            u.P.value.set(...P);
+            u.Q.value.set(...Q);
+            u.edge.value.set(s.zone[0] * AU, s.zone[1] * AU);
+            u.light.value = 0.022 * fade;
+          }
+        }
+      },
+      room: () => best,
+      labels(f, add) {
+        for (const L of live)
+          for (const b of L.list) {
+            const wide = ((b.x.a * AU) / b.far) * f.px;
+            if (wide < 14 && U.chosen !== b.item) continue; // too close to its star in the picture
+            add(b.item, (L.s.made ? 26 : 46) + Math.min(40, b.item.rank * 0.5) * Math.min(1, wide / 80), b.rel);
+          }
+      },
+      pick(dir, angle) {
+        let hit = null;
+        for (const L of live)
+          for (const b of L.list) {
+            const c = (b.rel[0] * dir[0] + b.rel[1] * dir[1] + b.rel[2] * dir[2]) / b.far,
+              off = Math.max(0, Math.acos(Math.min(1, c)) - Math.asin(Math.min(1, b.x.r / b.far)));
+            if (off < angle && (!hit || off < hit.off || (off === hit.off && b.far - b.x.r < hit.km)))
+              hit = { item: b.item, off, km: b.far - b.x.r };
+          }
+        return hit;
+      },
+    };
+  },
+};

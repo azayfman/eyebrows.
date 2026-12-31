@@ -1,0 +1,159 @@
+// What a planet of another star is probably like, from the little that is measured. Plain sums without graphics, so that they can be tested.
+import { dice } from '../glsl.js';
+
+export const EARTH_KM = 6371;
+/** Kind of a world for the lists: [name in the lists, name for one, what it means]. Order is that of the lists. */
+export const KINDS = {
+  mild: ['Planets that may be mild', 'A rocky planet that may be mild'],
+  rock: ['Rocky planets', 'A rocky planet'],
+  lava: ['Lava worlds', 'A lava world'],
+  super: ['Super-Earths and mini-Neptunes', 'A planet between the Earth and Neptune in size'],
+  neptune: ['Planets like Neptune', 'A planet like Neptune'],
+  giant: ['Giant planets', 'A giant planet'],
+  hot: ['Hot Jupiters', 'A hot Jupiter'],
+};
+
+/** Edges of the zone where water could be liquid, in AU (Kopparapu and others 2013: runaway and maximum greenhouse). */
+export function mildZone(teff = 5772, lum = 1) {
+  const t = Math.min(7200, Math.max(2600, teff)) - 5780,
+    s = (a, b, c, d, e) => a + b * t + c * t * t + d * t ** 3 + e * t ** 4,
+    near = s(1.0512, 1.3242e-4, 1.5418e-8, -7.9895e-12, -1.8328e-15),
+    far = s(0.3438, 5.8942e-5, 1.6558e-9, -3.0045e-12, -5.2983e-16);
+  return [Math.sqrt(lum / near), Math.sqrt(lum / far)];
+}
+/** Radius in Earths from the mass, and the other way round (Chen and Kipping 2017, their middle line). */
+export const sizeOf = m => (m < 2.04 ? 1.008 * m ** 0.279 : m < 132 ? 0.808 * m ** 0.589 : 17.7 * m ** -0.044);
+export const massOf = r => (r < 1.23 ? (r / 1.008) ** (1 / 0.279) : r < 14.3 ? (r / 0.808) ** (1 / 0.589) : 318);
+
+/**
+ * w: { r and m in Earths, teq (kelvin, without air), light (Earth 1), teff and mass of the star, a (AU), age (thousand million years) }.
+ * Gives { kind, type, locked, ... } : kind for the lists, type for worldBody. The same name gives the same answer every time.
+ */
+export function guess(name, w) {
+  const rnd = dice('kind ' + name),
+    pick = rnd(),
+    r = w.r || (w.m ? sizeOf(w.m) : 1),
+    m = w.m || massOf(r),
+    rho = (5.51 * m) / r ** 3,
+    light = w.light ?? (w.teq ? (w.teq / 278.5) ** 4 : 0.05),
+    teq = w.teq || 278.5 * light ** 0.25,
+    [near, far] = mildZone(w.teff, 1),
+    // light at the edges of the mild zone of this star
+    hot = 1 / near ** 2,
+    cold = 1 / far ** 2,
+    // tides slow a planet down until it always shows its star the same side (Kasting and others 1993)
+    locked = !!w.a && w.a < 0.42 * (w.mass || 1) ** (1 / 3) * ((w.age || 4.5) / 4.5) ** (1 / 6) && !(w.e > 0.2),
+    young = !!w.young;
+  let kind, type;
+  if (r >= 7 || m >= 60) {
+    kind = teq > 1000 && !young ? 'hot' : 'giant';
+    type = young
+      ? 'young'
+      : teq > 700 && rho < 0.28
+        ? 'puffy'
+        : teq > 1000
+          ? 'hot'
+          : teq > 420
+            ? 'clear' // too warm for clouds of water, too cold for clouds of rock: blue
+            : teq > 170
+              ? 'white' // clouds of water
+              : 'jupiter';
+  } else if (r >= 2.9) {
+    kind = 'neptune';
+    type = teq > 1000 ? 'scorched' : teq > 320 ? 'warm' : 'neptune';
+  } else if (r >= 1.65) {
+    kind = 'super';
+    type =
+      rho > 5.5 && teq > 1250
+        ? 'lava'
+        : teq > 900
+          ? 'scorched'
+          : light < hot * 1.6 && light > cold && rho < 5
+            ? pick < 0.65
+              ? 'ocean'
+              : 'haze'
+            : teq > 320
+              ? pick < 0.5
+                ? 'haze'
+                : 'warm'
+              : 'neptune';
+  } else {
+    const small = r < 0.55;
+    kind = teq > 1250 ? 'lava' : light <= hot * 1.12 && light >= cold && !small ? 'mild' : 'rock';
+    type =
+      kind === 'lava'
+        ? 'lava'
+        : kind === 'mild'
+          ? locked
+            ? pick < 0.6
+              ? 'eye'
+              : pick < 0.8
+                ? 'ocean'
+                : 'terra'
+            : pick < 0.55
+              ? 'terra'
+              : pick < 0.8
+                ? 'ocean'
+                : 'desert'
+          : light < cold
+            ? small
+              ? pick < 0.75
+                ? 'ice'
+                : 'rock'
+              : pick < 0.68
+                ? 'ice'
+                : pick < 0.88
+                  ? 'titan'
+                  : 'rock'
+            : small || teq > 700
+              ? pick < 0.86
+                ? 'rock'
+                : 'carbon'
+              : m > 0.5 && pick < 0.45
+                ? 'venus'
+                : pick < 0.75
+                  ? 'desert'
+                  : pick < 0.95
+                    ? 'rock'
+                    : 'carbon';
+  }
+  return { kind, type, locked, r, m, rho, light, teq };
+}
+
+/** What each type is, in words, for planets without a text of their own. */
+const LIKE = {
+  lava: 'Its day side is hot enough to melt rock, so there may be oceans of lava.',
+  rock: 'It is probably bare rock with little or no air.',
+  carbon: 'It is rock, and could be dark with carbon.',
+  desert: 'If it has air, it may be a dry world of rock and sand.',
+  venus: 'It gets more light than the Earth, and could be wrapped in thick, hot clouds like Venus.',
+  terra: 'It gets about as much light as the Earth. With air, water could be liquid on it.',
+  ocean: 'It could be covered by one deep ocean.',
+  eye: 'One side probably always faces its star. With air, water could be liquid there while the rest is ice.',
+  ice: 'It is so cold that it is probably covered in ice.',
+  titan: 'It is cold, and may have thick air full of haze like Saturn’s moon Titan.',
+  haze: 'It is too light for bare rock. It probably has a thick, hazy layer of gas.',
+  warm: 'It is probably a small core under a deep, warm layer of hydrogen, helium and haze.',
+  neptune: 'It is probably cold and deep, with gas over ice and rock, like Neptune.',
+  scorched: 'It is so close to its star that its gas is hot and may be boiling away.',
+  jupiter: 'It is a ball of hydrogen and helium with bands of cloud, like Jupiter.',
+  white: 'It is a ball of hydrogen and helium, at a temperature where water makes bright white clouds.',
+  clear: 'It is a warm ball of gas, too warm for clouds of water, so it probably looks deep blue.',
+  puffy: 'The heat has blown it up: it is far lighter than its size suggests.',
+  hot: 'It is so close to its star that its day side glows, and iron and rock can be gas there.',
+  young: 'It is still hot from when it formed, and glows by itself.',
+};
+const n3 = v => (v >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(3)));
+/** A length of time in days, in words. */
+export function span(d) {
+  if (d < 2) return `${n3(d * 24)} hours`;
+  if (d < 800) return `${n3(d)} days`;
+  return `${n3(d / 365.25)} years`;
+}
+/** One or two sentences about a planet that has no text of its own. */
+export function describe(g, w) {
+  const one = KINDS[g.kind][1],
+    year = w.days ? ` A year there takes ${span(w.days)}.` : '';
+  return `${one}.${year} ${LIKE[g.type]}`;
+}
+export { n3 };

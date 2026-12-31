@@ -22,6 +22,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { findPlaces } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
+import { cometEvents, lapOf } from './comets.js';
 import { story } from './craft.js';
 import * as E from './ephem.js';
 import { events, riseSet, sunCovered } from './events.js';
@@ -45,10 +46,12 @@ const DAY = 864e5,
       ['planets', 'Planets'],
       ['craft', 'Missions'],
       ['asteroids', 'Asteroids'],
+      ['comets', 'Comets'],
       ['saved', 'Saved'],
     ],
     sky: [
       ['bodies', 'Planets'],
+      ['comets', 'Comets'],
       ['stars', 'Stars'],
       ['deep', 'Deep sky'],
       ['saved', 'Saved'],
@@ -59,7 +62,7 @@ const DAY = 864e5,
     ],
     universe: [], // has lists of its own
   },
-  NEEDS = { craft: 'craft', asteroids: 'asteroids', stars: 'sky', deep: 'sky' }, // the file behind each list
+  NEEDS = { craft: 'craft', asteroids: 'asteroids', comets: 'comets', bodies: 'sats', stars: 'sky', deep: 'sky' }, // the file behind each list
   TITLE = { solar: 'Solar system', universe: 'Universe', sky: 'Night sky', deep: 'Deep space' },
   HINT = {
     solar:
@@ -134,6 +137,7 @@ export async function astro() {
       craft: true,
       paths: false,
       rocks: false,
+      comets: true,
       ...pref('astro.show', {}),
     },
     tab: 'planets',
@@ -142,7 +146,7 @@ export async function astro() {
     fov: 95,
     // one's own place, or what one looks at on the map, until a place has been chosen here
     place: pref('home', null) || elsewhere() || GREENWICH,
-    sky: { lines: true, names: true, deep: true, grid: false, ...pref('astro.sky', {}) },
+    sky: { lines: true, names: true, deep: true, comets: true, stations: true, grid: false, ...pref('astro.sky', {}) },
   };
   if (!LISTS[S.mode]) S.mode = 'solar';
   const pic = view(S, {
@@ -263,6 +267,7 @@ export async function astro() {
   }
   function showTime() {
     clock.textContent = when(S.t, true);
+    nowB.setAttribute('aria-pressed', S.live); // a tour of the universe can set another time
     const off = (S.t - Date.now()) / DAY;
     if (Math.abs(range.value - off) >= 0.5) range.value = off;
     range.setAttribute('aria-valuetext', day(S.t));
@@ -287,6 +292,8 @@ export async function astro() {
     showCompare();
     showEvents();
     showNear();
+    showPasses();
+    freshComets();
   }
   let shownAt = 0;
   whileShown(el, 250, () => {
@@ -334,6 +341,7 @@ export async function astro() {
       refresh(); // the time may have moved on in the universe
     }
     if (m === 'deep') gallery();
+    if (m === 'sky' && !D.ready.sats && !wait.sats) fetchFile('sats');
     space(m === 'universe');
     pic.redraw();
   }
@@ -393,6 +401,11 @@ export async function astro() {
       fill();
       if (id === 'sky' && !deep.hidden) gallery();
       if (id === 'asteroids') showNear();
+      if (id === 'sats') showPasses();
+      if (id === 'comets') {
+        parts.clear(); // the calendar was made without them
+        showEvents();
+      }
       if (S.sel) showFacts();
       pic.redraw();
     });
@@ -425,7 +438,14 @@ export async function astro() {
     return s && E.sky(d, S.place).look(s.v, s.far);
   };
   const upText = id => {
-    const a = height(id);
+    const a = height(id),
+      s = id.startsWith('sat:') && O.find(id);
+    if (s) {
+      const q = D.passes.look(s.x, E.days(S.t), S.place);
+      if (!q) return O.about(id, E.days(S.t));
+      if (q.high > 0 && !q.lit) return `${q.high.toFixed(0)}° high, but in the shadow of the Earth`;
+      if (q.high > 0 && q.dark > -5) return `${q.high.toFixed(0)}° high, but the sky is too bright`;
+    }
     return a && (a[0] > 0 ? `Up now, ${a[0].toFixed(0)}° high in the ${towards(a[1])}` : 'Below the horizon');
   };
   function showUp() {
@@ -448,7 +468,22 @@ export async function astro() {
         o[0],
         [O.rockKind(o), o[9] && `${num(+(+o[9]).toPrecision(3))} km across`].filter(Boolean).join(', '),
       ]);
-    if (S.tab === 'bodies') return [E.SUN, E.LUNA, ...P.filter(p => p.id !== 'earth')].map(p => [p.id, p.n, null]);
+    if (S.tab === 'bodies')
+      return [
+        ...[E.SUN, E.LUNA, ...P.filter(p => p.id !== 'earth')].map(p => [p.id, p.n, null]),
+        ...D.stations.map(s => [s.id, s.n, null]),
+      ];
+    if (S.tab === 'comets') {
+      const d = E.days(S.t),
+        now = O.brightComets(d).map(([c]) => c),
+        more = words ? D.comets : O.famousComets();
+      return [...now, ...more.filter(c => !now.includes(c))].map(c => [
+        c.id,
+        c.id,
+        now.includes(c) ? O.cometLight(c.id, d) : O.cometText(c.id) || 'Comet',
+        O.cometNames(c.id),
+      ]);
+    }
     if (S.tab === 'stars')
       return D.sky.stars
         .filter(x => x[4])
@@ -483,6 +518,7 @@ export async function astro() {
       all.slice(0, shown).map(([id, t, s]) => {
         const sub = h('span', { class: 's' }, s);
         if (S.tab === 'bodies') up.push([id, sub, id === 'pluto' && 'Needs a telescope']);
+        if (S.tab === 'comets' && S.mode === 'sky') up.push([id, sub, s]);
         return h(
           'li',
           h(
@@ -527,6 +563,17 @@ export async function astro() {
         h('p', { class: 'fine' }, `From ${info.source}, copied on ${day(info.updated)}. ${info.note || ''}`),
       info?.late?.length > 0 && h('p', { class: 'fine' }, `From an older copy: ${info.late.join(', ')}.`),
     );
+  }
+  /** Other comets are bright on another day, so the open list follows the time. */
+  let cometDay = '';
+  function freshComets() {
+    if (S.tab !== 'comets') return;
+    const key = O.brightComets(E.days(S.t))
+      .map(([c, m]) => c.id + m.toFixed(0))
+      .join();
+    if (key === cometDay || list.matches(':hover, :focus-within')) return;
+    cometDay = key;
+    fill(true);
   }
   const tick = (o, k, n, key) => {
     const i = h('input', {
@@ -592,6 +639,7 @@ export async function astro() {
           ['pluto', 'Pluto'],
           ['craft', 'Spacecraft'],
           ['paths', 'Where they have been'],
+          ['comets', 'Bright comets'],
           ['rocks', 'Asteroids'],
         ].map(([k, n]) => tick(S.show, k, n, 'astro.show')),
       ],
@@ -609,6 +657,7 @@ export async function astro() {
   function newPlace() {
     refresh();
     showEvents(true);
+    showPasses(true);
     pic.redraw();
     const i = left.querySelector('#astroplace');
     if (i && i !== document.activeElement) i.value = S.place.name;
@@ -715,6 +764,8 @@ export async function astro() {
           ['lines', 'Constellation lines'],
           ['names', 'Names'],
           ['deep', 'Deep-sky objects'],
+          ['comets', 'Bright comets'],
+          ['stations', 'Space stations'],
           ['grid', 'Height and direction grid'],
         ].map(([k, n]) => tick(S.sky, k, n, 'astro.sky')),
       ],
@@ -733,9 +784,9 @@ export async function astro() {
       const why = O.about(id, d);
       return toast(why ? why + '.' : `Nobody knows where ${O.nameOf(id)} is on this date.`);
     }
-    // the Earth is not in its own sky, and stars are not in the solar system
+    // the Earth is not in its own sky, and stars and space stations are not in the picture of the solar system
     if (S.mode !== 'solar' && id === 'earth') mode('solar');
-    else if (S.mode === 'deep' || (fixed && S.mode === 'solar')) mode('sky');
+    else if (S.mode === 'deep' || ((fixed || o.type === 'station') && S.mode === 'solar')) mode('sky');
     if (S.mode === 'solar') {
       if (id === 'pluto') S.show.pluto = true;
       return pic.aim(id);
@@ -774,6 +825,7 @@ export async function astro() {
     const { type, x } = o,
       note =
         (type === 'craft' ? story(x) : x.note) ||
+        (['rock', 'comet'].includes(type) && O.cometText(id)) ||
         (type === 'extra'
           ? x[5]
           : type === 'sat'
@@ -782,7 +834,9 @@ export async function astro() {
               ? O.KIND[x[3]] || 'Deep-sky object'
               : type === 'star'
                 ? 'Star'
-                : O.rockKind(x)),
+                : type === 'comet'
+                  ? 'Comet'
+                  : O.rockKind(x)),
       isSaved = () => saved().includes(id),
       saveB = btn(
         isSaved() ? 'Saved' : 'Save',
@@ -801,8 +855,8 @@ export async function astro() {
         'p',
         { class: 'row' },
         type === 'craft' && link('Search NASA for this mission', 'https://science.nasa.gov/?s=' + encodeURIComponent(x.n)),
-        type === 'rock' &&
-          link('JPL record', 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(O.jplName(x))),
+        ['rock', 'comet'].includes(type) &&
+          link('JPL record', 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(O.jplName(id))),
       ),
       open = t => {
         sub = t;
@@ -856,7 +910,8 @@ export async function astro() {
       f = [],
       v = O.where(id, d),
       about = O.about(id, d),
-      why = about !== o?.x.over && about; // what became of it stands above already
+      why = about !== o?.x.over && about, // what became of it stands above already
+      seen = ['rock', 'comet'].includes(type) && O.cometVisit(id, d);
     aboutB.hidden = !why;
     aboutB.textContent = why && why + '.';
     if (type === 'moon') {
@@ -895,12 +950,47 @@ export async function astro() {
       f.push(['Launched', day(x.launch)], ['Run by', x.who]);
       if (v) f.push(['Close to', O.company(x, d)]);
     }
+    if (type === 'station') {
+      const v = D.passes.stationAt(x, d);
+      if (v) {
+        const next = coming.list.find(p => p.s === x && E.time(p.to.d) > S.t),
+          far = Math.hypot(...v),
+          fast = Math.hypot(...D.passes.stationAt(x, d + 1 / 86400).map((c, i) => c - v[i]));
+        f.push(
+          ['Above the ground', `About ${num(Math.round(far * E.AU - 6371))} km`],
+          ['Speed', `${(fast * E.AU).toFixed(1)} km a second`],
+          ['Goes round in', `${((2 * Math.PI) / x.rec.no).toFixed(0)} minutes`],
+          [`From ${S.place.name}`, upText(id)],
+          [
+            'Next pass you can see',
+            next
+              ? `${when(E.time(next.from.d), true)}. ${passText(next)}`
+              : coming.list.length || coming.done
+                ? 'None in the next ten days'
+                : '',
+          ],
+        );
+      }
+    }
+    if (seen)
+      f.push(
+        ['Brightness', O.cometLight(id, d) || 'Not measured'],
+        ['Closest to the Sun', `${seen.exact ? '' : 'About '}${day(E.time(seen.t))}, ${seen.q.toFixed(2)} AU`],
+      );
+    if (type === 'comet')
+      f.push(
+        ['Size', x.km ? `${num(+(+x.km).toPrecision(2))} km across` : 'Not measured'],
+        [
+          'Goes round in',
+          lapOf(x, d) < 4e6 ? `${num(+(lapOf(x, d) / 365.25).toPrecision(3))} years` : 'So long that it may never come back',
+        ],
+      );
     if (type === 'rock')
       f.push(
         ['Size', x[9] ? `${num(+(+x[9]).toPrecision(3))} km across` : 'Not measured'],
         ['Goes round in', `${num(+(x[2] ** 1.5).toPrecision(3))} years`],
         x[10] != null && ["Its path comes to the Earth's within", au(+x[10])],
-        ['Brightness (H, lower is brighter)', x[8]],
+        !seen && ['Brightness (H, lower is brighter)', x[8]],
       );
     if (type === 'messier')
       f.push(
@@ -918,13 +1008,13 @@ export async function astro() {
         ['Constellation', constellation(x[5])],
       );
     }
-    if (v && id !== 'sun') f.push(['From the Sun', au(Math.hypot(...v))]);
-    if (v && id !== 'earth') {
+    if (v && id !== 'sun' && type !== 'station') f.push(['From the Sun', au(Math.hypot(...v))]);
+    if (v && id !== 'earth' && type !== 'station') {
       const e = E.earthAt(d),
         k = Math.hypot(...v.map((c, i) => c - e[i]));
       f.push(['From Earth', au(k)], ['Light takes', light(k)]);
     }
-    const at = height(id, d);
+    const at = type !== 'station' && height(id, d);
     if (at) {
       const r = risings(id, d),
         t = x => x && when(E.time(x), true);
@@ -949,10 +1039,18 @@ export async function astro() {
   }
 
   /* ---- right: dates ---- */
-  const KINDS = { eclipses: 'Eclipses', moon: 'Moon phases', planets: 'Planets', meteors: 'Meteor showers', seasons: 'Seasons' },
+  const KINDS = {
+      eclipses: 'Eclipses',
+      moon: 'Moon phases',
+      planets: 'Planets',
+      comets: 'Comets',
+      meteors: 'Meteor showers',
+      seasons: 'Seasons',
+    },
     whereB = h('p', { class: 'fine' }),
     eventB = h('ul', { class: 'list' }),
     moreB = h('div'),
+    passB = h('div', { hidden: true }),
     nearB = h('div'),
     cmpB = h('div', { role: 'status' }),
     other = h('input', { type: 'date', min: '1000-01-02', max: '3000-12-30', oninput: () => showCompare() }),
@@ -963,6 +1061,7 @@ export async function astro() {
   let many = 12;
   set(
     dateB,
+    passB,
     h('h3', 'Coming up'),
     whereB,
     kind,
@@ -992,8 +1091,8 @@ export async function astro() {
     /** The events after a moment, or the number of the first part that has to be worked out before they are known. */
     eventsFrom = (t, n, want) => {
       const out = [];
-      // the rarest kind that can be chosen, eclipses, comes at least twice a year
-      for (let k = Math.floor(t / PART); k < t / PART + 180 && k * PART < RANGE[1]; k++) {
+      // the rarest kinds that can be chosen come about twice a year: eclipses, and comets while their orbits are known
+      for (let k = Math.floor(t / PART); k < t / PART + (want === 'comets' ? 60 : 180) && k * PART < RANGE[1]; k++) {
         if (!parts.has(k)) return k;
         out.push(...parts.get(k).filter(e => e.t > t && (!want || e.kind === want)));
         if (out.length > n) break;
@@ -1033,7 +1132,11 @@ export async function astro() {
       }
       working ||= setTimeout(() => {
         working = 0;
-        parts.set(l, events(l * PART, (l + 1) * PART - 1));
+        const [a, b] = [l * PART, (l + 1) * PART - 1];
+        parts.set(
+          l,
+          [...events(a, b), ...cometEvents(D.comets, a, b)].sort((x, y) => x.t - y.t),
+        );
         showEvents();
       });
       return;
@@ -1077,6 +1180,111 @@ export async function astro() {
       ),
     );
     set(moreB, l.length > many && btn('Show more', () => ((many += 25), showEvents(true)), 'sm'));
+  }
+  /* ---- when the space stations can be seen ---- */
+  const coming = { key: '', from: 0, list: [], done: false };
+  let many2 = 5;
+  const passText = p => {
+    const { from, top, to } = p,
+      deg = x => `${x.high.toFixed(0)}° high in the ${towards(x.to)}`;
+    return (
+      (from.high > 12 ? `Appears ${deg(from)}` : `Rises in the ${towards(from.to)}`) +
+      (top.high > Math.max(from.high, to.high) + 2 ? `, highest ${deg(top)}` : '') +
+      (p.fades || to.high > 12 ? `, fades ${deg(to)}` : `, sets in the ${towards(to.to)}`) +
+      `. ${D.passes.bright(p.mag)}`
+    );
+  };
+  /** Which passes can be seen from the chosen place in the next ten days. Worked out one station after the other. */
+  function showPasses(force) {
+    passB.hidden = S.mode !== 'sky';
+    if (S.mode !== 'sky') return;
+    const head = h('h3', `Space stations over ${S.place.name}`);
+    if (!D.stations.length)
+      return set(
+        passB,
+        head,
+        D.failed.sats
+          ? h('p', { class: 'err' }, problem('sats'))
+          : D.ready.sats
+            ? h('p', { class: 'note' }, 'Their orbits are missing in the copy.')
+            : spinner(),
+      );
+    const place = [S.place.lat, S.place.lon, D.ready.sats.updated].join();
+    if (coming.key !== place || S.t < coming.from || S.t > coming.from + DAY) {
+      const run = (coming.run = {}),
+        found = [];
+      Object.assign(coming, { key: place, from: S.t, done: false });
+      if (force || !coming.list.length) set(passB, head, spinner('Working out the passes…'));
+      coming.list = [];
+      coming.shown = '';
+      const next = i => {
+        if (coming.run !== run) return; // the place or the time is another one by now
+        if (i < D.stations.length) {
+          found.push(...D.passes.passes(D.stations[i], E.days(coming.from) - 0.005, S.place, 11));
+          return setTimeout(next, 0, i + 1);
+        }
+        coming.list = found.sort((a, b) => a.from.d - b.from.d);
+        coming.done = true;
+        showPasses();
+        if (O.find(S.sel)?.type === 'station') showFacts();
+      };
+      setTimeout(next, 0, 0);
+      return;
+    }
+    if (!coming.done) return;
+    const l = coming.list.filter(p => E.time(p.to.d) > S.t && E.time(p.from.d) < S.t + 10 * DAY),
+      key = [l[0]?.from.d, l.length, many2, S.place.name].join();
+    if (key === coming.shown || (coming.shown && passB.matches(':hover, :focus-within') && S.play && !S.live)) return;
+    coming.shown = key;
+    const beyond = O.about(D.stations[0].id, E.days(S.t));
+    set(
+      passB,
+      head,
+      beyond
+        ? h('p', { class: 'note' }, `${beyond}. Press Now to see the next passes.`)
+        : h(
+            'p',
+            { class: 'fine' },
+            'When you can see them without a telescope in the next ten days: they move like a slow, steady star.',
+          ),
+      l.length
+        ? h(
+            'ul',
+            { class: 'list' },
+            l.slice(0, many2).map(p =>
+              h(
+                'li',
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'item',
+                    onclick: () => {
+                      setT(E.time(p.top.d));
+                      select(p.s.id);
+                      go(p.s.id);
+                      toPicture();
+                    },
+                  },
+                  h('span', { class: 't' }, p.s.n),
+                  h(
+                    'span',
+                    { class: 's' },
+                    `${when(E.time(p.from.d), true)}, for ${Math.max(1, Math.round((p.to.d - p.from.d) * 1440))} min`,
+                  ),
+                  h('span', { class: 's' }, passText(p)),
+                ),
+              ),
+            ),
+          )
+        : !beyond &&
+            h(
+              'p',
+              { class: 'note' },
+              `None of the ${D.stations.length} can be seen from ${S.place.name}. They have to be in the sunlight while it is dark there, which comes and goes over some weeks.`,
+            ),
+      l.length > many2 && btn('Show more', () => ((many2 += 20), showPasses()), 'sm'),
+    );
   }
   function toPlace() {
     mode('sky');
@@ -1159,7 +1367,9 @@ export async function astro() {
   // the dates take a moment, so the picture comes first
   set(eventB, h('li', spinner('Working out the dates…')));
   setTimeout(() => showEvents(true), 60);
-  Object.keys(O.FILES).forEach(fetchFile);
+  // the comets are a larger file and nothing waits for them; the space stations are only needed for the night sky
+  if (saved().some(i => i.startsWith('sat:'))) fetchFile('sats');
+  Promise.all(['sky', 'craft', 'asteroids'].map(fetchFile)).then(() => fetchFile('comets'));
   return {
     el,
     /** sub: "solar", "sky", "deep" or "universe", and "universe/saturn" to be at something in it. "sky/41.88,-87.63,Chicago" also sets the place. */

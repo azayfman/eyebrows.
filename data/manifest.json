@@ -424,16 +424,16 @@
   "bytes": 88174
  },
  "orbiting": {
-  "updated": "2026-12-31T22:46:45.706Z",
+  "updated": "2026-12-31T23:10:29.399Z",
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
   "every": 12,
-  "count": 31817,
+  "count": 31811,
   "ok": true,
   "asOf": "2026-12-31",
   "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
-  "bytes": 3772464
+  "bytes": 3771753
  },
  "reports": {
   "updated": "2026-12-31T22:44:49.985Z",

@@ -1,8 +1,8 @@
 // One camera over the whole screen, with the others one swipe or arrow key away. Works sideways on a phone.
 import { h, set, btn, link, num } from '../core/dom.js';
 import { keepBtn } from '../core/keep.js';
-import { camera } from './camera.js';
-import { away, near, star } from './wall.js';
+import { camera, near } from './camera.js';
+import { LONG, away, idle, star } from './wall.js';
 
 /** What a case keeps of a camera. */
 export const kept = (d, x) => ({
@@ -102,7 +102,9 @@ export function bigView(list, i, { onMap }) {
     },
     { passive: true },
   );
+  const rest = setInterval(() => idle() > LONG && cam.pause(), 5000);
   box.addEventListener('close', () => {
+    clearInterval(rest);
     cam.stop();
     box.remove();
     if (from?.isConnected) from.focus?.({ preventScroll: true });

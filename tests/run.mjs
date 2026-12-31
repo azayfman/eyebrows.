@@ -9,33 +9,45 @@ import { fileURLToPath } from 'node:url';
 const dir = path.dirname(fileURLToPath(import.meta.url)),
   only = process.argv.slice(2),
   // the longest first, so that no machine waits for one that began last. Seconds on GitHub; the others take less than 40.
-  LONG = { crime: 165, 'map-near': 88, 'universe-whole': 64, 'map-view': 63, 'universe-worlds': 47 },
-  long = f => LONG[f.replace('.test.mjs', '')] || 0,
+  LONG = { crime: 240, 'map-near': 110, 'map-view': 90, 'map-boards': 70, 'universe-whole': 80, 'universe-worlds': 55 },
+  // there these are run in pieces: the jobs that such a file gives to together() are dealt out (see tests/lib.mjs)
+  PIECES = process.env.CI ? { crime: 4, 'map-near': 2, 'map-view': 2, 'map-boards': 2 } : {},
+  name = f => f.replace('.test.mjs', ''),
+  long = ([f, , of]) => (LONG[name(f)] || 0) / of,
   [part, parts] = (process.env.PART || '1/1').split('/').map(Number),
-  files = (await fs.readdir(dir))
+  all = (await fs.readdir(dir))
     .filter(f => f.endsWith('.test.mjs') && (!only.length || only.some(o => f.startsWith(o))))
-    .sort((a, b) => long(b) - long(a) || (a < b ? -1 : 1))
-    // dealt out like cards, back and forth: 1 2 2 1 1 2 2 1
-    .filter((f, i) => [i % parts, parts - 1 - (i % parts)][Math.floor(i / parts) % 2] === part - 1),
+    // [file, which piece, of how many]
+    .flatMap(f => Array.from({ length: PIECES[name(f)] || 1 }, (_, i, of = PIECES[name(f)] || 1) => [f, i + 1, of]))
+    .sort((a, b) => long(b) - long(a) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1])),
+  // dealt out like cards, back and forth: 1 2 2 1 1 2 2 1
+  files = all.filter((f, i) => [i % parts, parts - 1 - (i % parts)][Math.floor(i / parts) % 2] === part - 1),
   queue = [...files],
   failed = [];
 if (!(part >= 1 && part <= parts)) throw new Error('PART is one of the parts, for example 1/2');
-const one = f =>
+const title = ([f, piece, of]) => f + (of > 1 ? `, piece ${piece} of ${of}` : ''),
+  names = l => l.map(title).join('; ');
+const one = x =>
   new Promise(res => {
-    const t = Date.now(),
-      c = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const [f, piece, of] = x,
+      t = Date.now(),
+      c = spawn(process.execPath, [path.join(dir, f)], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, JOBS: `${piece}/${of}` },
+      });
     let out = '';
     c.stdout.on('data', d => (out += d));
     c.stderr.on('data', d => (out += d));
     const stop = setTimeout(() => {
-      out += `FAIL ${f}: still running after 4 minutes\n`;
+      out += `FAIL ${title(x)}: still running after 4 minutes\n`;
       c.kill('SIGKILL');
     }, 240e3);
     c.on('close', code => {
       clearTimeout(stop);
       // a file that was stopped, or that crashed the program, ends without a number: that is a failure too
-      if (code !== 0) failed.push(f);
-      console.log(`${out.trimEnd()}  (${((Date.now() - t) / 1000).toFixed(0)} s)`);
+      if (code !== 0) failed.push(x);
+      const part = of > 1 ? `piece ${piece} of ${of}, ` : '';
+      console.log(`${out.trimEnd()}  (${part}${((Date.now() - t) / 1000).toFixed(0)} s)`);
       res(code ?? 1);
     });
   });
@@ -64,9 +76,9 @@ await Promise.all(
 const again = failed.length <= 4 ? failed.splice(0) : [],
   late = [];
 for (const f of again) {
-  console.log(`\nOnce more, by itself: ${f}`);
+  console.log(`\nOnce more, by itself: ${title(f)}`);
   if (!(await one(f))) late.push(f);
 }
-if (late.length) console.log(`${process.env.CI ? '::warning::' : '\n'}Passed only on the second try: ${late.join(', ')}`);
-console.log(failed.length ? `\nFailed: ${failed.join(', ')}` : `\nAll ${files.length} test files passed`);
-process.exit(failed.length || !files.length ? 1 : 0);
+if (late.length) console.log(`${process.env.CI ? '::warning::' : '\n'}Passed only on the second try: ${names(late)}`);
+console.log(failed.length ? `\nFailed: ${names(failed)}` : `\nAll ${new Set(files.map(x => x[0])).size} test files passed`);
+process.exit(failed.length || !all.length ? 1 : 0);

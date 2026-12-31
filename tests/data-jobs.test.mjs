@@ -717,6 +717,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
             plane({ flight: 'N7909N', r: 'N7909N', t: 'C172' }),
             plane({ flight: '@@@@@@@@', t: 'H60', alt_baro: 'ground' }),
             plane({ t: 'H60', alt_baro: -1000 }),
+            { hex: 'b', t: 'K35R', flight: 'HOBO12' },
+            { hex: 'c', t: 'TWR' },
           ],
         },
       ],
@@ -730,6 +732,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['', null, null, null],
     ],
   );
+
+  check('those that do not send where they are are counted', mil.extra.hidden === 1, mil.extra);
 
   const claim = (victim, over = {}) => ({ victim, group: 'g', country: 'US', attackdate: '2026-06-01', ...over }),
     ran = await run('ransomware', [
@@ -1819,6 +1823,17 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     for (const x of rows ? d[rows] : d)
       if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
   }
+  const sky = (await read('orbiting.json')).data.rows,
+    silent = sky.filter(q => !q[11] && !/DEB|R\/B/.test(q[1])),
+    missing = ['VANGUARD 1', 'ENVISAT', 'LANDSAT 1', 'COBE', 'SYNCOM 3', 'TOPEX/POSEIDON'].filter(
+      n => !sky.some(q => q[1].startsWith(n)),
+    );
+  check('the copy of what circles the Earth has the famous silent satellites', !missing.length, missing);
+  check(
+    'and most kinds of them, not only Soviet ones',
+    silent.filter(q => !q[1].startsWith('COSMOS')).length > 600,
+    silent.length,
+  );
   check('every point in the copies is a place on Earth', !bad.length, bad.slice(0, 5));
   const zones = (await read('nofly.json')).data.rows.flatMap(r => r[5]);
   check(
@@ -1832,6 +1847,74 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ),
     zones.length,
   );
+}
+/* what circles the Earth */
+{
+  const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 19),
+    orbit = (NORAD_CAT_ID, OBJECT_NAME, OBJECT_ID, age = 1) => ({
+      NORAD_CAT_ID, OBJECT_NAME, OBJECT_ID, EPOCH: day(age), MEAN_MOTION: 15, ECCENTRICITY: 0.001, INCLINATION: 98,
+      RA_OF_ASC_NODE: 1, ARG_OF_PERICENTER: 2, MEAN_ANOMALY: 3, BSTAR: 0.0001,
+    }), // prettier-ignore
+    cat =
+      'OBJECT_NAME,OBJECT_ID,NORAD_CAT_ID,OBJECT_TYPE,OPS_STATUS_CODE,OWNER,LAUNCH_DATE,DECAY_DATE,ORBIT_CENTER,DATA_STATUS_CODE\n' +
+      'ISS (ZARYA),1998-067A,25544,PAY,+,ISS,1998-11-20,,EA,\n' +
+      'ENVISAT,2002-009A,27386,PAY,-,ESA,2002-03-01,,EA,\n' +
+      'VANGUARD 1,1958-002B,5,PAY,-,US,1958-03-17,,EA,\n' +
+      'TV RING 1,1999-001A,30001,PAY,+,US,1999-01-01,,EA,\n' +
+      Array.from({ length: 40 }, (_, i) => `QUIET ${i},1970-0${10 + i}A,${40000 + i},PAY,-,US,1970-01-01,,EA,\n`).join('') +
+      'GONE,1980-001A,11111,PAY,-,US,1980-01-01,1990-01-01,EA,\n' +
+      'AT THE MOON,2009-031A,35315,PAY,+,US,2009-06-18,,MO,\n',
+    all = [
+      ['satcat.csv', cat],
+      ['GROUP=active', [orbit(25544, 'ISS (ZARYA)', '1998-067A')]],
+      ['NAME=DEB', []],
+      ['NAME=R/B', []],
+      ['NAME=COSMOS', [orbit(13, 'COSMOS 13', '1963-006A')]],
+      ['SPECIAL=GPZ-PLUS', [orbit(30001, 'TV RING 1', '1999-001A')]],
+      ['NAME=SAT', [orbit(27386, 'ENVISAT', '2002-009A')]],
+      ['CATNR=5&', [orbit(5, 'VANGUARD 1', '1958-002B')]],
+      ['CATNR=4000', u => [orbit(+u.match(/CATNR=(\d+)/)[1], 'QUIET', '1970-010A')]],
+    ],
+    first = await run('orbiting', all),
+    has = (r, id) => r.data?.rows.find(q => q[0] === id);
+  check(
+    'orbiting: silent satellites of all countries are asked for, also one by one',
+    [27386, 5, 13].every(id => has(first, id)?.[11] === 0) && has(first, 25544)?.[11] === 1,
+    first.error || first.data.rows.map(q => q[1]),
+  );
+  check('orbiting: one that is only in the ring list still works when the catalogue says so', has(first, 30001)?.[11] === 1);
+  check(
+    'orbiting: what has fallen down or circles the Moon is not asked for',
+    !first.asked.some(u => /CATNR=(11111|35315)/.test(u)) && first.asked.filter(u => /CATNR=/.test(u)).length < 30,
+    first.asked.filter(u => /CATNR=/.test(u)).length,
+  );
+  const second = await run(
+    'orbiting',
+    all.filter(([k]) => !/CATNR|NAME=SAT/.test(k)),
+    { prev: { data: first.data } },
+  );
+  check(
+    'orbiting: those that are not asked for in the next run stay',
+    [27386, 5, 13, 30001].every(id => has(second, id)) && second.asked.length < first.asked.length,
+    second.error || [second.data.rows.map(q => q[1]), second.asked.length, first.asked.length],
+  );
+  const blind = await run(
+    'orbiting',
+    all.filter(([k]) => !/CATNR|NAME=SAT|satcat/.test(k)),
+    { prev: { data: first.data } },
+  );
+  check(
+    'orbiting: without the catalogue nothing is lost, and what worked still does',
+    blind.data?.rows.length === first.data.rows.length && has(blind, 30001)?.[11] === 1 && has(blind, 27386)?.[11] === 0,
+    blind.error || [blind.data.rows.length, first.data.rows.length],
+  );
+  const old = first.data.rows.map(q => (q[0] === 5 ? q.with(3, q[3] - 30) : q)),
+    third = await run(
+      'orbiting',
+      all.filter(([k]) => !/CATNR/.test(k)),
+      { prev: { data: { ...first.data, rows: old } } },
+    );
+  check('orbiting: an orbit of a month ago is not kept', third.data && !has(third, 5), third.error);
 }
 {
   const land = (n, a2, pop, x) => ({ n, a2, pop, x, t: 'Polygon', g: [[[x, 0]]] }),
@@ -1850,4 +1933,33 @@ check(
   'csvObjects reads quotes, commas and line breaks inside a field',
   csvObjects('a,b\n"x, ""y""\nz",2\n')[0].a === 'x, "y"\nz',
 );
+/* orbits: the newest from any place, and who lent it is named */
+{
+  const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 23),
+    sat = (id, days) => ({ OBJECT_NAME: 'SAT ' + id, NORAD_CAT_ID: id, EPOCH: day(days), MEAN_MOTION: 15.5, INCLINATION: 51.6 }),
+    now = new Date(),
+    dayOfYear = (Date.now() - Date.UTC(now.getUTCFullYear(), 0, 1)) / 864e5 + 1,
+    epoch = String(now.getUTCFullYear() % 100).padStart(2, '0') + dayOfYear.toFixed(8).padStart(12, '0'),
+    tle = [
+      `1 00002U 98067A   ${epoch}  .00006057  00000-0  11382-3 0  9990`,
+      '2 00002  51.6327  53.3321 0006460 180.5311 179.5672 15.50045149602030',
+    ],
+    group = l => [
+      ['GROUP=stations', l],
+      ['GROUP=', []],
+    ],
+    lent = [['db.satnogs.org', [{ norad_cat_id: 2, tle0: '0 SAT 2', tle1: tle[0], tle2: tle[1] }]]];
+  const a = await run('sats', [...group([sat(1, 0.5), sat(2, 1)]), ...lent]);
+  check('orbits a day old: nobody else is asked', a.data?.length === 2 && !a.asked.some(u => /satnogs/.test(u)), a);
+  check('and nobody else is named', !/SatNOGS/.test(a.extra.note), a.extra.note);
+  const b = await run('sats', [...group([sat(1, 0.5), sat(2, 6)]), ...lent]),
+    two = b.data?.find(o => o.NORAD_CAT_ID === 2);
+  check(
+    'a newer orbit from SatNOGS takes the place of an old one',
+    two?.by === 'SatNOGS DB' && two.kind === 'Space station or visitor',
+    b,
+  );
+  check('and SatNOGS is named with its licence', /SatNOGS DB .*CC BY-SA 4\.0/.test(b.extra.note), b.extra.note);
+}
+
 done();

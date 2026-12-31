@@ -1,6 +1,7 @@
 import { get, snap } from './net.js';
 import { fold } from './dom.js';
 import { parseCoords } from './coords.js';
+import { DISPUTED } from './disputed.js';
 export { parseCoords };
 const R = Math.PI / 180;
 export function km(a, b, c, d) {
@@ -18,23 +19,51 @@ export const compass = d =>
   ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][
     Math.round((((d % 360) + 360) % 360) / 45) % 8
   ];
+const sheets = c => (c.t === 'Polygon' ? [c.g] : c.g),
+  around = ring => {
+    const b = [180, 90, -180, -90];
+    for (const [x, y] of ring) {
+      if (x < b[0]) b[0] = x;
+      if (y < b[1]) b[1] = y;
+      if (x > b[2]) b[2] = x;
+      if (y > b[3]) b[3] = y;
+    }
+    return b;
+  },
+  both = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+/**
+ * The box to show a country in: its main part with what lies within 330 km of it, or is nearly as large. France without
+ * French Guiana, the United States without Alaska. mid: the place its name stands at, which has to be in it.
+ */
+function mainBox(boxes, mid) {
+  const km2 = b => (b[2] - b[0]) * (b[3] - b[1]) * Math.cos(((b[1] + b[3]) / 2) * R),
+    holds = b => mid[0] >= b[0] - 1 && mid[0] <= b[2] + 1 && mid[1] >= b[1] - 1 && mid[1] <= b[3] + 1,
+    left = [...boxes].sort((a, b) => holds(b) - holds(a) || km2(b) - km2(a)),
+    first = left.shift(),
+    gap = (a, b) =>
+      111 *
+      Math.hypot(
+        Math.max(b[0] - a[2], a[0] - b[2], 0) * Math.cos(((a[1] + a[3]) / 2) * R),
+        Math.max(b[1] - a[3], a[1] - b[3], 0),
+      );
+  let box = first;
+  for (let i = 0; i < left.length; i++)
+    if (gap(box, left[i]) < (km2(left[i]) > km2(first) / 3 ? 2200 : 330)) {
+      box = both(box, left[i]);
+      left.splice(i, 1);
+      i = -1; // now that it is larger, others may be close to it
+    }
+  return box;
+}
 let cs;
+/** The countries with their outlines. bb: the box around all of it, main: the box to show it in, both [west, south, east, north]. */
 export async function countries() {
   if (cs) return cs;
   const { data } = await snap('countries');
   for (const c of data) {
-    let a = 180,
-      b = 90,
-      d = -180,
-      e = -90;
-    for (const poly of c.t === 'Polygon' ? [c.g] : c.g)
-      for (const [x, y] of poly[0]) {
-        a = Math.min(a, x);
-        d = Math.max(d, x);
-        b = Math.min(b, y);
-        e = Math.max(e, y);
-      }
-    c.bb = [a, b, d, e];
+    const boxes = sheets(c).map(p => around(p[0]));
+    c.bb = boxes.reduce(both);
+    c.main = mainBox(boxes, [c.x, c.y]);
   }
   return (cs = data);
 }
@@ -44,15 +73,145 @@ const inRing = (r, x, y) => {
     if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
   return c;
 };
-export function countryAt(lat, lon) {
-  return cs?.find(
-    c =>
-      lon >= c.bb[0] &&
-      lon <= c.bb[2] &&
-      lat >= c.bb[1] &&
-      lat <= c.bb[3] &&
-      (c.t === 'Polygon' ? [c.g] : c.g).some(p => inRing(p[0], lon, lat) && !p.slice(1).some(q => inRing(q, lon, lat))),
+const holds = (c, lat, lon) =>
+    lon >= c.bb[0] &&
+    lon <= c.bb[2] &&
+    lat >= c.bb[1] &&
+    lat <= c.bb[3] &&
+    sheets(c).some(p => inRing(p[0], lon, lat) && !p.slice(1).some(q => inRing(q, lon, lat))),
+  inOutline = (lat, lon) => cs?.find(c => holds(c, lat, lon));
+
+/* ---- which country a spot is in ---- */
+// The outlines are coarse: a few kilometres of coast are missing from them, and a border can run on the wrong side of a town.
+// The list of cities knows the country of each one, so close to a border or a coast it has the last word.
+const SQUARE = 0.5, // degrees
+  square = v => Math.floor(v / SQUARE),
+  // places that Natural Earth counts to another country than the list of cities does
+  PART = { GP: 'FR', MQ: 'FR', RE: 'FR', GF: 'FR', YT: 'FR', BQ: 'NL', SJ: 'NO', CX: 'AU', CC: 'AU', TK: 'NZ' };
+let towns, grids;
+/** Loads what countryAt() looks at. */
+export const borders = async () => {
+  await Promise.all([countries(), cities().then(l => (towns = l))]);
+};
+/* Edges of outlines and cities, sorted into squares, so that only the ones close by have to be looked at. */
+function grid() {
+  if (grids?.towns === towns) return grids;
+  const edges = new Map(),
+    places = new Map(),
+    put = (m, x, y, v) => {
+      const k = x * 1000 + y;
+      (m.get(k) || m.set(k, []).get(k)).push(v);
+    };
+  for (const c of cs)
+    for (const p of sheets(c))
+      for (const r of p)
+        for (let i = 1; i < r.length; i++) {
+          const [a, b] = [r[i - 1], r[i]];
+          for (let x = square(Math.min(a[0], b[0])); x <= square(Math.max(a[0], b[0])); x++)
+            for (let y = square(Math.min(a[1], b[1])); y <= square(Math.max(a[1], b[1])); y++) put(edges, x, y, [a, b, c]);
+        }
+  for (const t of towns || []) put(places, square(t[4]), square(t[3]), t);
+  return (grids = { edges, places, towns, by: mainOf(cs, c => c.a2), own: new Map() });
+}
+const nearby = (m, lat, lon, f) => {
+  const wide = Math.min(6, Math.ceil(0.25 / Math.cos(lat * R) / SQUARE));
+  for (let x = -wide; x <= wide; x++) for (let y = -1; y <= 1; y++) m.get((square(lon) + x) * 1000 + square(lat) + y)?.forEach(f);
+};
+/* How far a spot is from a line between two points, in km. Good enough for short ways. */
+function fromEdge(lat, lon, a, b) {
+  const k = Math.cos(lat * R) * 111.2,
+    [ax, ay, bx, by] = [(a[0] - lon) * k, (a[1] - lat) * 111.2, (b[0] - lon) * k, (b[1] - lat) * 111.2],
+    [dx, dy] = [bx - ax, by - ay],
+    t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+function findCountry(lat, lon) {
+  const c = inOutline(lat, lon),
+    g = grid(),
+    of = t => PART[t[1]] || t[1],
+    k = Math.cos(lat * R) * 111.2;
+  // the closest city; a large one reaches further out from its middle
+  let town,
+    d = 25;
+  nearby(g.places, lat, lon, t => {
+    const x = Math.hypot((t[4] - lon) * k, (t[3] - lat) * 111.2) - 0.005 * Math.sqrt(t[5]);
+    if (x < d) [town, d] = [t, x];
+  });
+  const byTown = () =>
+    g.by.get(of(town)) || { n: placeName(town[1]), a2: town[1], a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] };
+  if (c) {
+    if (!town || of(town) === c.a2 || c.a2 === '-99') return c;
+    // the outline puts a town of another country in this one, so close to it the outline is wrong
+    if (!g.own.has(town)) g.own.set(town, inOutline(town[3], town[4]));
+    return d < 5 && g.own.get(town)?.a2 !== of(town) ? byTown() : c;
+  }
+  const coast = new Map();
+  nearby(g.edges, lat, lon, ([a, b, c]) => {
+    const x = fromEdge(lat, lon, a, b);
+    if (x < 9.5 && x < (coast.get(c) ?? 9.5)) coast.set(c, x);
+  });
+  const l = [...coast].sort((a, b) => a[1] - b[1]);
+  if (l.length && l[0][1] < 8 && (l.length === 1 || !town || l[1][1] > l[0][1] + 1.5)) return l[0][0];
+  return town && d < 20 ? byTown() : l[0]?.[1] < 8 ? l[0][0] : undefined;
+}
+let names;
+const placeName = code => {
+  try {
+    return (names ||= new Intl.DisplayNames('en', { type: 'region' })).of(code) || code;
+  } catch {
+    return code;
+  }
+};
+// what is said about a country as a whole
+const CLAIMED = {
+  TW: 'It runs itself. China claims it.',
+  XK: 'It runs itself. Serbia claims it, and about half of the UN members count it as a country.',
+  FK: 'Held by the United Kingdom. Argentina claims it.',
+  Somaliland: 'It runs itself. Somalia and nearly all other countries count it as part of Somalia.',
+  'Northern Cyprus': 'It runs itself with the help of Turkey, the only country that recognises it. Cyprus claims it.',
+};
+for (const a of DISPUTED) {
+  a.box = a.g.map(around).reduce(both);
+  a.t = 'MultiPolygon';
+}
+const claimed = (lat, lon) =>
+  DISPUTED.find(
+    ({ box: b, g }) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3] && g.some(ring => inRing(ring, lon, lat)),
   );
+/* The coast of a disputed area is as coarse as every other. */
+const besideClaimed = (lat, lon) =>
+  DISPUTED.find(
+    ({ box: b, g }) =>
+      lon > b[0] - 0.15 &&
+      lon < b[2] + 0.15 &&
+      lat > b[1] - 0.1 &&
+      lat < b[3] + 0.1 &&
+      g.some(ring => ring.some((p, i) => i && fromEdge(lat, lon, ring[i - 1], p) < 8)),
+  );
+/**
+ * The country of a spot, or undefined at sea. Call borders() first; with countries() alone, coasts and borders are less exact.
+ * An area that more than one side claims is no country's: its name says who claims it, "Crimea (claimed by Russia and Ukraine)",
+ * and its a2 is '-99'. say: a sentence about a dispute, when there is one.
+ */
+export function countryAt(lat, lon) {
+  if (!cs) return;
+  let c = findCountry(lat, lon);
+  const area = claimed(lat, lon) || ((!c || !holds(c, lat, lon)) && !inOutline(lat, lon) && besideClaimed(lat, lon));
+  if (area) {
+    if (area.in) return (area.as ||= { ...grid().by.get(area.in), say: area.say });
+    return (area.as ||= {
+      n: `${area.n} (claimed by ${area.by})`,
+      short: area.n,
+      a2: '-99',
+      a3: '-99',
+      t: 'MultiPolygon',
+      g: area.g.map(r => [r]),
+      say: `Claimed by ${area.by}. ${area.say}`,
+    });
+  }
+  const say = c && (CLAIMED[c.a2] || CLAIMED[c.n]);
+  if (say && !c.say) c.say = say;
+  return c;
 }
 /* Of several entries with one code, such as a country and islands that belong to it, the one with the most people is meant. */
 const mainOf = (l, code) => {
@@ -138,26 +297,61 @@ const ALSO = {
   'south korea': 'KR',
   'north korea': 'KP',
 };
-let folded;
-/** Places in the bundled list: countries and cities. sure: the name fits one place far better than any other. */
+/* Short names people type for a city. */
+const CITY = {
+  la: 'Los Angeles',
+  nyc: 'New York City',
+  'new york': 'New York City',
+  sf: 'San Francisco',
+  dc: 'Washington',
+  'washington dc': 'Washington',
+};
+let folded, regions;
+/** States, provinces, deserts, seas and lakes: { names, kind, cc, lat, lon, box }. */
+async function areas() {
+  if (!regions) {
+    const { REGIONS } = await import('./regions.js');
+    regions = REGIONS.trim()
+      .split('\n')
+      .map(l => l.split('|'))
+      .map(([names, kind, cc, lat, lon, ...box]) => ({
+        names: names.split('/'),
+        kind,
+        cc,
+        lat: +lat,
+        lon: +lon,
+        box: box.map(Number),
+      }));
+    for (const r of regions) r.fold = r.names.map(fold);
+  }
+  return regions;
+}
+const zoomOf = b => Math.max(2, Math.min(12, Math.log2(360 / Math.max(b[2] - b[0], (b[3] - b[1]) * 1.6, 0.01))));
+const within = (b, lat, lon) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3];
+/**
+ * Places in the bundled lists: countries, their states and provinces, seas, deserts and cities.
+ * sure: the name fits one place far better than any other.
+ */
 export async function localPlaces(q, n = 6) {
   const parts = q.split(',').map(x => fold(x).replace(/\s+/g, ' ')),
     nm = parts[0],
     rest = parts.slice(1).filter(Boolean),
-    ctry = await countries(),
-    all = await cities();
+    [ctry, all, regs] = await Promise.all([countries(), cities(), areas().catch(() => [])]);
   if (nm.length < 2) return [];
   folded ||= all.map(c => fold(c[0]));
-  const main = mainOf(ctry, c => c.a2),
-    nameOf = new Map([...main].map(([k, c]) => [k, fold(c.n)])),
-    fits = c =>
+  const nameOf = new Map([...mainOf(ctry, c => c.a2)].map(([k, c]) => [k, c.n])),
+    code = nm.length < 4, // two or three letters may be a code as well as a name
+    nick = fold(CITY[nm] || ''),
+    /* "Paris, Texas", "London, Ontario", "Berlin, DE" */
+    fits = (cc, st, lat, lon) =>
       rest.every(
         r =>
-          c[1].toLowerCase() === r ||
-          ALSO[r] === c[1] ||
-          (c[2] && c[2].toLowerCase() === r) ||
-          (c[1] === 'US' && r.length > 2 && fold(STATES[c[2]] || '').startsWith(r)) ||
-          (r.length > 2 && (nameOf.get(c[1]) || '').startsWith(r)),
+          cc.toLowerCase() === r ||
+          ALSO[r] === cc ||
+          (st && st.toLowerCase() === r) ||
+          (cc === 'US' && r.length > 2 && fold(STATES[st] || '').startsWith(r)) ||
+          (r.length > 2 && fold(nameOf.get(cc) || '').startsWith(r)) ||
+          (r.length > 3 && regs.some(a => a.cc.includes(cc) && a.fold.includes(r) && within(a.box, lat, lon))),
       ),
     out = [];
   if (!rest.length)
@@ -165,8 +359,8 @@ export async function localPlaces(q, n = 6) {
       const f = fold(c.n),
         same =
           f === nm ||
-          ALSO[nm] === c.a2 ||
-          (nm.length < 4 && (c.a2.toLowerCase() === nm || c.a3.toLowerCase() === nm) && nm.length > 1);
+          (ALSO[nm] === c.a2 && !(regs.length && /^(england|scotland|wales|northern ireland)$/.test(nm))) ||
+          (code && (c.a2.toLowerCase() === nm || c.a3.toLowerCase() === nm));
       if (same || f.startsWith(nm) || (nm.length > 3 && f.includes(' ' + nm)))
         out.push({
           name: c.n,
@@ -174,35 +368,93 @@ export async function localPlaces(q, n = 6) {
           lat: c.y,
           lon: c.x,
           zoom: 4,
-          box: c.bb,
+          box: c.main,
           cc: c.a2,
+          by: 'Natural Earth',
           rank: same ? 4e10 : 1e6,
           same,
           country: true,
         });
     }
+  for (const a of regs) {
+    const st = a.cc === 'US' && Object.keys(STATES).find(k => STATES[k] === a.names[0]),
+      same = a.fold.includes(nm) || (code && !!st && st.toLowerCase() === nm);
+    if (!same && !a.fold.some(f => f.startsWith(nm)) && !(nm.length > 3 && a.fold[0].includes(' ' + nm))) continue;
+    if (rest.length && !(a.cc && fits(a.cc, '', a.lat, a.lon))) continue;
+    const [w, s, e, t] = a.box,
+      big = Math.min(3e5, (e - w) * (t - s) * 1e4), // the larger of two with the same name stands first
+      known = /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
+    out.push({
+      name: a.names[0],
+      sub: [
+        a.kind,
+        a.cc.length > 2
+          ? 'claimed by ' +
+            a.cc
+              .split(' ')
+              .map(x => placeName(x))
+              .sort()
+              .join(' and ')
+          : nameOf.get(a.cc),
+      ]
+        .filter(Boolean)
+        .join(', '),
+      lat: a.lat,
+      lon: a.lon,
+      zoom: zoomOf(a.box),
+      box: a.box,
+      cc: / /.test(a.cc) ? '' : a.cc,
+      by: 'Natural Earth',
+      rank: (same ? (known ? 1e10 + 4e6 : 1e10) : known ? 6e5 : 0) + big,
+      pop: 0,
+      same,
+      area: known ? 2 : 1,
+    });
+  }
   all.forEach((c, i) => {
-    const same = folded[i] === nm;
+    const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5);
     if (!same && !folded[i].startsWith(nm)) return;
-    if (!fits(c)) return;
+    if (!fits(c[1], c[2], c[3], c[4])) return;
     out.push({
       name: c[0],
-      sub: [STATES[c[2]] && c[1] === 'US' ? STATES[c[2]] : c[2], main.get(c[1])?.n || c[1]].filter(Boolean).join(', '),
+      sub: [STATES[c[2]] && c[1] === 'US' ? STATES[c[2]] : c[2], nameOf.get(c[1]) || c[1]].filter(Boolean).join(', '),
       lat: c[3],
       lon: c[4],
       zoom: 11,
       pop: c[5],
       cc: c[1],
+      by: 'GeoNames',
       rank: (same ? 1e10 : 0) + c[5],
       same,
     });
   });
+  // the city of São Paulo comes before the state around it, which has the same name
+  for (const c of out)
+    if (c.same && c.pop > 1e5) {
+      const round = out.filter(o => o.area && o.same && o.cc === c.cc && within(o.box, c.lat, c.lon));
+      for (const o of round) c.rank = Math.max(c.rank, o.rank + 1);
+      if (round.length) c.main = round;
+    }
+  if (nick) for (const c of out) if (c.same && fold(c.name) === nick) c.rank = 5e10;
   // "Niger" means the country, "Lebanon, Pennsylvania" the town, and "Paris" the bigger Paris
   out.sort((a, b) => b.rank - a.rank);
-  const [a, b] = out;
-  if (a) a.sure = !!a.same && (!b?.same || !!a.country || (a.pop || 0) > 8 * (b.pop || 1));
+  const [a] = out,
+    b = out.find((o, i) => i && o.same && !a.main?.includes(o));
+  if (a)
+    a.sure =
+      !!a.same &&
+      (!b ||
+        // a state of the same name is as likely as the country, and two letters can stand for several places
+        (a.country && !(code && !ALSO[nm]) && b.area !== 2) ||
+        (!a.country &&
+          !b.country &&
+          (a.area || 0) >= (b.area || 0) &&
+          (a.pop || a.area * 1e6 || 0) > 8 * (b.pop || (b.area || 0) * 1e6 || 1)));
+  for (const o of out) delete o.main;
   return out.slice(0, n);
 }
+/* [west, south, east, north], for a box that goes over the date line with an east of more than 180 */
+const boxed = (w, s, e, n) => ([w, s, e, n].every(Number.isFinite) && n > s ? [w, s, e < w ? e + 360 : e, n] : undefined);
 /** Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or nominatim.openstreetmap.org). silent is true on the list when neither answered. */
 export async function findPlaces(q, { online = true, n = 6 } = {}) {
   const p = parseCoords(q);
@@ -219,14 +471,17 @@ export async function findPlaces(q, { online = true, n = 6 } = {}) {
       timeout: 8000,
     });
     for (const f of j.features) {
-      const a = f.properties;
+      const a = f.properties,
+        [w, t, e, s] = a.extent || [];
       more.push({
         name: a.name || [a.housenumber, a.street].filter(Boolean).join(' '),
         sub: [a.street && a.name ? a.street : '', a.city, a.state, a.country].filter(Boolean).join(', '),
         lat: f.geometry.coordinates[1],
         lon: f.geometry.coordinates[0],
         zoom: a.housenumber || a.street ? 16 : a.type === 'city' ? 11 : 13,
+        box: boxed(w, s, e, t),
         cc: a.countrycode,
+        by: 'OpenStreetMap',
       });
     }
   } catch {
@@ -235,13 +490,27 @@ export async function findPlaces(q, { online = true, n = 6 } = {}) {
         src: 'Nominatim (OpenStreetMap search)',
         ttl: 6e5,
         timeout: 9000,
-      }))
-        more.push({ name: a.name || a.display_name.split(',')[0], sub: a.display_name, lat: +a.lat, lon: +a.lon, zoom: 14 });
+      })) {
+        const [s, t, w, e] = (a.boundingbox || []).map(Number);
+        more.push({
+          name: a.name || a.display_name.split(',')[0],
+          sub: a.display_name,
+          lat: +a.lat,
+          lon: +a.lon,
+          zoom: 14,
+          box: boxed(w, s, e, t),
+          by: 'OpenStreetMap',
+        });
+      }
     } catch {
       silent = true; // the bundled list still works
     }
   }
-  for (const m of more) if (!out.some(o => fold(o.name) === fold(m.name) && km(o.lat, o.lon, m.lat, m.lon) < 25)) out.push(m);
+  for (const m of more) {
+    if (m.box) m.zoom = Math.min(16, zoomOf(m.box));
+    const near = m.box ? Math.max(25, km(m.box[1], m.box[0], m.box[3], Math.min(180, m.box[2])) / 3) : 25; // the middle of a state is a matter of opinion
+    if (!out.some(o => fold(o.name) === fold(m.name) && km(o.lat, o.lon, m.lat, m.lon) < near)) out.push(m);
+  }
   // an address or a small place: what OpenStreetMap found comes before cities that only start the same way
   const exact = out.filter(o => o.same);
   const all = (exact.length ? out : [...more, ...out.filter(o => !more.includes(o))]).slice(0, n + 4);

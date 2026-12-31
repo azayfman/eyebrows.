@@ -75,11 +75,12 @@ export function specks(U, extra) {
     uniforms: {
       ...U.u,
       uHalf: { value: 1 },
+      uMore: { value: 1 }, // light for those that are left out in the distance
       uHide: { value: Array.from({ length: 8 }, () => new THREE.Vector2(-1, 0)) },
       ...extra,
     },
     vertexShader: `${COMMON}${LAMP}${TINT}
-      uniform float uHalf, uOpen, uReach; uniform vec2 uHide[8];
+      uniform float uHalf, uMore, uOpen, uReach; uniform vec2 uHide[8];
       attribute vec4 p, a, b; varying vec3 vC; varying vec4 vN; varying vec3 vK;
       vec3 axis(vec2 e){ e = (e - 128.) / 127.; vec3 n = vec3(e, 1. - abs(e.x) - abs(e.y)); if (n.z < 0.) n.xy = (1. - abs(n.yx)) * vec2(n.x < 0. ? -1. : 1., n.y < 0. ? -1. : 1.); return normalize(n); }
       void main(){
@@ -89,7 +90,7 @@ export function specks(U, extra) {
         float sb = clamp(sqrt(pow(10., -.4 * (M + 21.)) * pow(1.5e-2 / r, 2.)), .004, 2.);
         // smaller than a pixel it loses light with distance, more slowly than in truth, so that the far ones still show as a fine dust
         float gain = pow(uReach / 150., .75), x = D / (1.1 * uDpr), y = x * gain, k = sb * mix(y / (1. + y), 1., smoothstep(.5, 1.6, x)) / (1. + pow(d / uReach, 1.7) * step(x, 1.));
-        k *= uOpen;
+        k *= uOpen * uMore;
         for (int i = 0; i < 8; i++) if (uHide[i].x == float(gl_VertexID)) k *= uHide[i].y;
         k *= steady(d * 1e6);
         if (k < 2e-4) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
@@ -182,7 +183,7 @@ export function lookOf(id, t, bar, c, light = 1, more = {}) {
     if (loose) Object.assign(s, { disc: 0.4, thick: 0.07 });
     if (!loose && rnd() < 0.16) s.ring = [Math.max(s.bar[0], 0.3 + rnd() * 0.2), 0.05, 0.5, 0];
   }
-  for (const [k, v] of Object.entries(more)) s[k] = Array.isArray(v) ? s[k].map((x, i) => v[i] ?? x) : v;
+  for (const [k, v] of Object.entries(more)) s[k] = Array.isArray(v) && s[k] ? s[k].map((x, i) => v[i] ?? x) : v;
   return s;
 }
 

@@ -39,7 +39,7 @@ const LY = 0.306601, // parsecs in a light year
 const SPRITE = `
 ${COMMON}
 attribute vec3 at; attribute vec4 a; // place in parsecs from the Sun; radius, tile, turning, light as seen from the Sun
-uniform vec3 uEye, uNorth; uniform vec2 uHide[4]; uniform float uHome; varying vec2 vT; varying vec4 vK;
+uniform vec3 uEye, uNorth; uniform vec2 uHide[4]; uniform float uHome; varying vec2 vT; varying vec4 vK; varying float vSoft;
 void main(){
   gl_Position = vec4(2., 2., 2., 1.); vec3 p = at - uEye; float d = length(p); if (d < a.x * .8) return;
   float px = a.x / d * uPx, least = .8 * uDpr, big = max(px, least), k = (px / big) * (px / big); if (k < .004) return;
@@ -52,10 +52,14 @@ void main(){
   y = y * c - x * s; vec3 r = normalize(cross(y, e)), u = cross(e, r);
   vec4 q = viewMatrix * vec4(p + (r * position.x + u * position.y) * a.x * big / px, 1.); gl_Position = projectionMatrix * q;
   vec2 cell = vec2(mod(a.y, ${TILES[0]}.), floor(a.y / ${TILES[0]}.)); vT = (cell + vec2(position.x, -position.y) * .496 + .5) / vec2(${TILES[0]}., ${TILES[1]}.);
-  vK = vec4(far * mix(a.w, 1., uHome), 1.) * k * show; vK.w *= uHome; // the photograph of the sky already has the dark clouds
+  float eye_ = mod(a.w, 10.), kind = floor(a.w / 10.); // 0: a great one, 1: others, 2: remnants, which are faint
+  vK = vec4(far * mix(eye_, kind > 1.5 ? .42 : kind > .5 ? .8 : 1., uHome), 1.) * k * show; vK.w *= uHome * exp(-tau * 1.6);
+  // from afar an entry of a catalogue is a soft, faint patch that almost disappears in the band; it gains shape and strength while one comes close
+  float small = kind > .5 ? 1. - smoothstep(14. * uDpr, 60. * uDpr, px) : (1. - smoothstep(4. * uDpr, 24. * uDpr, px)) * .4;
+  vK *= 1. - .72 * small; vSoft = max(small * 2.6, 1. - uHome); // the photograph of the sky already has the dark clouds
 }`,
-  SPRITE_LIGHT = `uniform sampler2D uTiles; varying vec2 vT; varying vec4 vK;
-void main(){ vec4 c = texture2D(uTiles, vT); gl_FragColor = vec4(c.rgb * c.rgb * ${BRIGHT.toFixed(1)} * vK.rgb, 1. - c.a * vK.w); }`;
+  SPRITE_LIGHT = `uniform sampler2D uTiles; varying vec2 vT; varying vec4 vK; varying float vSoft;
+void main(){ vec4 c = texture2D(uTiles, vT, vSoft); gl_FragColor = vec4(c.rgb * c.rgb * ${BRIGHT.toFixed(1)} * vK.rgb, 1. - c.a * vK.w); }`;
 
 export default {
   id: 'nebulae',
@@ -91,7 +95,7 @@ export default {
     seen.forEach((o, i) => {
       o.i = i;
       at.set(o.at, i * 3);
-      attr.set([o.r, o.look, o.turn, EYE[o.id] ?? 0.12], i * 4);
+      attr.set([o.r, o.look, o.turn, (EYE[o.id] ?? 0.06) + (o.great ? 0 : o.kind === 'remnant' ? 20 : 10)], i * 4);
     });
     /** What is needed only when one comes close: the exact place and the axes, x west, y north, z to the Sun. */
     const ready = o => {
@@ -224,7 +228,8 @@ export default {
       };
     let gone = null,
       count = 0,
-      asked = null;
+      asked = null,
+      big = null;
     return {
       mid: group,
       list: all,
@@ -258,7 +263,7 @@ export default {
         shown.length = 0;
         for (const o of near) {
           if (shown.length >= most) break;
-          if (o.px > (home < 5 ? 150 : 40) * (o.cloud ? 0.75 : 1) || (o === aim && o.px > 24)) shown.push(ready(o));
+          if (o.px > (home < 5 ? 500 : 40) * (o.cloud ? 0.75 : 1) || (o === aim && o.px > 24)) shown.push(ready(o));
         }
         for (const o of shown) volumes.add(o);
         let baked = false,
@@ -308,7 +313,7 @@ export default {
         while (hide < 4) uHide.value[hide++].set(-1, 0);
         mist.mesh.visible = any;
         // stars behind the cloud that fills most of the picture disappear behind its dust
-        const big = any ? shown.find(o => o.cloud?.fade > 0) : null;
+        big = any ? shown.find(o => o.cloud?.fade > 0) : null;
         if (big) veil.uVeilAt.value.set(big.away, big.r, big.cloud.fade * Math.min(1, Math.max(0, (big.px - 40) / 80)));
         else veil.uVeilAt.value.z = 0;
         for (let i = 0; i < 3; i++) go[i] = gone ? eye[i] - gone[i] : 1e9;
@@ -336,7 +341,7 @@ export default {
       labels(f, add) {
         let left = 45;
         for (const o of near) {
-          const w = o.rank + 14 * Math.min(0, Math.log2(o.px / 14)) + (o.away < o.r ? -30 : 0);
+          const w = o.rank + 14 * Math.min(0, Math.log2(o.px / 14)) + (o.away < o.r ? -30 : 0) - (o !== big && big?.px > 120 && !o.great ? 8 : 0);
           if (w > 0 && left-- > 0) add(item(o), w);
         }
       },

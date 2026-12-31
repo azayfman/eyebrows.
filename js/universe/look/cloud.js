@@ -93,10 +93,11 @@ export async function picture(U, path) {
 const FOG = /* glsl */ `
 uniform sampler2D low, was; uniform vec2 uLow, uFull, uShift; uniform mat3 uRay, uBefore; uniform vec3 uGone; uniform float n; in vec2 v; out vec4 o;
 DEPTH
-vec4 soft(vec2 g){ // a tent over four small pixels: hides the different starting points of neighbours
-  vec4 s = vec4(0.); float k = 0.; ivec2 c = ivec2(floor(g - .5)), top = ivec2(uLow) - 1;
-  for (int y = -1; y < 3; y++) for (int x = -1; x < 3; x++) { ivec2 p = c + ivec2(x, y); vec2 d = abs(vec2(p) + .5 - g); float w = max(0., 2.2 - d.x) * max(0., 2.2 - d.y); s += w * texelFetch(low, clamp(p, ivec2(0), top), 0); k += w; }
-  return s / k; }
+vec4 soft(vec2 g){ // neighbours start their rays at sixteen different points, in squares of 4 by 4: this mean over such a square, moved smoothly, has nothing left of them
+  vec2 h = g - 1., c = floor(h), f = h - c; vec4 s = vec4(0.);
+  vec3 X = vec3(c.x - .5 + 1. / (2. - f.x), c.x + 2., c.x + 3.5), Y = vec3(c.y - .5 + 1. / (2. - f.y), c.y + 2., c.y + 3.5), kx = vec3(2. - f.x, 2., f.x), ky = vec3(2. - f.y, 2., f.y);
+  for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) s += kx[x] * ky[y] * texture(low, vec2(X[x], Y[y]) / uLow);
+  return s / 16.; }
 void main(){
   vec2 u = v * .5 + .5, g = u * uLow - uShift; // where this pixel lies among the small ones, whose middles are shifted a little in every picture
   vec4 even = soft(g);
@@ -116,6 +117,7 @@ void main(){
   old = mix(seen, old, still);
   // a small pixel says most about the pixel that lies in its middle
   vec2 off = (g - floor(g) - .5) * uFull / uLow; float w = exp(-dot(off, off) * 1.1);
+  now = mix(even, now, clamp((n - 6.) / 26., 0., 1.)); w = mix(1., w, clamp((n - 6.) / 26., 0., 1.)); // the first pictures are soft, the later ones make it sharp
   float many = mix(min(n, 10.), n, still) * .42;
   o = mix(mix(old, even, (1. - still) * .12), now, w / (w + many)); }`;
 

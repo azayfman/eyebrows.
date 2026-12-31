@@ -57,7 +57,7 @@ export async function stationsHere(b, z, { signal } = {}) {
       limit: MAX + 1,
     }),
     [all, s] = await Promise.all([ask('stations/search?' + q, { signal, ttl: 6e5 }), snap('radio').catch(() => null)]),
-    rough = new Set((s?.data.rough || []).map(r => r.join())),
+    rough = new Set((s?.data.rough || []).map(r => r.slice(0, 2).join())),
     inside = s => s.geo_lat >= view[0] && s.geo_lat <= view[2] && Math.abs(((s.geo_long - c.lng + 540) % 360) - 180) <= wide, // they come in a circle
     rows = all.slice(0, MAX).filter(s => playable(s) && inside(s)),
     at = new Map(); // stations at one and the same point

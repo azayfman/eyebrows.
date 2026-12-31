@@ -1641,7 +1641,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   check('when one server is silent the next one is asked', a.data?.total === 27, a);
   check('only servers of the Radio Browser are asked', !a.asked.some(u => /evil/.test(u)), a.asked);
   same('stations a page cannot play are not counted', a.data?.rows.find(r => r[0] === 44.25)?.[2], 3);
-  same('the middle of a country is told from a town with many stations', a.data?.rough, [[46.603, 1.888]]);
+  same('the middle of a country is told from a town with many stations', a.data?.rough, [[46.603, 1.888, 12]]);
   check(
     'and the copy says how many stand there',
     /^Of 12 only the state or the country is known/.test(a.extra.note),

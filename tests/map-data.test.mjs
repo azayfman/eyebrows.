@@ -319,7 +319,7 @@ const station = (stationuuid, geo_lat, geo_long, more = {}) => ({
 files['data/radio.json'] = JSON.stringify({
   updated: iso(now - H),
   source: 'Radio Browser',
-  data: { total: 3, rows: [[48.75, 2.25, 3]], rough: [[46.603, 1.888]] },
+  data: { total: 15, rows: [[48.75, 2.25, 3], [46.75, 1.75, 12]], rough: [[46.603, 1.888, 10]] }, // prettier-ignore
 });
 Object.assign(answers, {
   'deepstatemap.live/api': () => ({
@@ -945,8 +945,12 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   const far = await inPage(m => m.all('radio'));
   check(
     'from far away there is one number for each square',
-    far.n === 1 && far.items[0].title === '3 radio stations',
+    far.n === 2 && far.items[0].title === '3 radio stations',
     far.items[0],
+  );
+  check(
+    'a square says how many of its stations stand there only for a whole country',
+    (await inPage(async m => (await m.LAYERS.radio.load()).parts.map(x => x.of.join()).join('|'))) === '3,2|0,10',
   );
 }
 
@@ -1020,10 +1024,15 @@ const names = await inPage(m => [
   m.countNames([{ a: 'City Police' }, { a: 'CITY POLICE' }, { a: 'City Police' }, { a: 'Other' }], r => r.a),
   Object.values(m.LAYERS).map(l => l.color.toLowerCase()),
   Object.values(m.LAYERS)
-    .filter(l => /^(air|drought|storms|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos)$/.test(l.id) && !l.key)
+    .filter(
+      l =>
+        /^(air|drought|storms|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos|rain|himawari|radar|fires|aurora)$/.test(
+          l.id,
+        ) && !l.key,
+    )
     .map(l => l.id),
   Object.values(m.LAYERS)
-    .filter(l => /goes|himawari|outages|launches|aurora|ships|trains|usvolc/.test(l.id) && !l.every)
+    .filter(l => /goes|himawari|meteosat|outages|launches|aurora|ships|trains|usvolc/.test(l.id) && !l.every)
     .map(l => l.id),
 ]);
 check(

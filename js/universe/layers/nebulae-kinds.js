@@ -1,6 +1,6 @@
 // Shapes for all the nebulae that are only a place, a size and a kind in a catalogue: some looks of each kind, made from numbers that
 // always come out the same. Which one a nebula gets, and how it is turned, follows from its name.
-import { KINDS } from '../look/shapes.js';
+import { KINDS } from '../look/nebula-shapes.js';
 import { LIST } from './nebulae-great.js';
 import { dice } from '../glsl.js';
 

@@ -1,7 +1,7 @@
 // Flying through the universe: keys, mouse and fingers, flights over all distances, and that nothing jumps or gets inside a planet.
 // The things to fly to are a few of its own, so the data of the other parts does not matter here. Time is made by the test: it asks
 // for one picture after the other, each a thirtieth of a second later, and most of them are not really drawn.
-import { browser, checks, chromium, context, open, phone, serve, together } from './lib.mjs';
+import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-flight');
 
 const LAYERS = `
@@ -28,7 +28,8 @@ const day = d => d * 2 * Math.PI,
   H = place(G, [3e17, 1e16, 2e13]),
   deep = { id: 'a deep star', name: 'A star over there', kind: 'star', r: 8e5, at: () => place(B) },
   _ = (B.at = G.at.map((v, i) => v + H.p[i] / PC)),
-  list = [sun, earth, moon, station, mars, star, world, galaxy, deep],
+  figure = { id: 'a figure', name: 'A figure', kind: 'constellation', still: true, r: 1e15, view: 6e15, from: [-0.6, 0.64, -0.48], at: () => place(SOL, [3.6e15, -3.84e15, 2.88e15]) },
+  list = [sun, earth, moon, station, mars, star, world, galaxy, deep, figure],
   things = {
     id: 'planets', name: 'Things',
     make(U) {
@@ -42,9 +43,9 @@ const day = d => d * 2 * Math.PI,
         this.best = { km: 1e24, item: null };
         for (const x of list) {
           const pl = x.at(f.d); U.put(x.mesh, pl);
-          x.mesh.visible = x !== galaxy;
+          x.mesh.visible = x !== galaxy && x !== figure;
           const D = length(U.rel(pl)), km = x === galaxy ? Math.max(D - x.r, 0.04 * Math.max(D, x.r * 0.1)) : Math.max(0, D - x.r);
-          if (km < this.best.km && x !== station) this.best = { km, item: x };
+          if (km < this.best.km && x !== station && x !== figure) this.best = { km, item: x };
         }
       }, room() { return this.best; } };
     },
@@ -187,7 +188,7 @@ const travel = async () => {
        U.fly.to(${JSON.stringify(id)}).then(v => (done = v));
        const step = t => {
          secs = t;
-         for (const x of U.items.all()) if (x.kind !== 'galaxy') low[x.id] = Math.min(low[x.id] ?? 9e99, away(x.id) / x.r);
+         for (const x of U.items.all()) if (x.kind !== 'galaxy' && x.kind !== 'constellation') low[x.id] = Math.min(low[x.id] ?? 9e99, away(x.id) / x.r);
          // where the goal is seen: it must not jump from one picture to the next
          const c = U.rel(U.where(${JSON.stringify(id)})), n = len(c), dir = new THREE.Vector3(...c.map(v => v / n)).applyQuaternion(U.cam.q.clone().invert());
          if (was) { jumps.push(was.dir.angleTo(dir)); turn = Math.max(turn, U.cam.q.angleTo(wq)); }
@@ -224,6 +225,12 @@ const travel = async () => {
   ];
   for (const l of around)
     check(`${l.id}: goes around what stands between`, l.done && l.low > 1.0005 && Math.abs(l.far - 1) < 0.35, l);
+  const figure = await fly('a figure');
+  const sun = await uni(p, `return away('sun');`);
+  check('a constellation is seen from right beside the Sun', figure.done && sun > 1.4e8 && sun < 1e9 && figure.off < 0.02, {
+    figure,
+    sun,
+  });
   // time runs a day a second: the goal moves, and afterwards one stays beside it
   const moving = await uni(
     p,
@@ -317,7 +324,6 @@ const calm = async () => {
   await ctx.close();
 };
 
-void chromium;
 await together([keys, travel, touch, calm], e => check('a part broke off', false, String(e.stack || e).slice(0, 600)), 2);
 await br.close();
 site.close();

@@ -5,7 +5,9 @@ import { serve, browser, context, open, checks, root } from './lib.mjs';
 const firefox = process.env.BROWSER === 'firefox';
 const { check, done } = checks('offline');
 const sw = await fs.readFile(path.join(root, 'sw.js'), 'utf8'),
-  listed = [...sw.slice(sw.indexOf('FILES = ['), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map(m => m[1]),
+  names = from => [...sw.slice(sw.indexOf(from), sw.indexOf('];', sw.indexOf(from))).matchAll(/'([^']+)'/g)].map(m => m[1]),
+  listed = names('FILES = ['),
+  later = names('LATER = ['), // stored after the first visit
   walk = async d =>
     (
       await Promise.all(
@@ -15,10 +17,11 @@ const sw = await fs.readFile(path.join(root, 'sw.js'), 'utf8'),
       )
     ).flat();
 const own = [...(await walk('js')), ...(await walk('css'))];
+const stored = f => (f.startsWith('js/universe/') ? later : listed).includes(f);
 check(
   'every file of the app is stored for offline use',
-  own.every(f => listed.includes(f)),
-  own.filter(f => !listed.includes(f)),
+  own.every(stored),
+  own.filter(f => !stored(f)),
 );
 const sheets = await Promise.all((await walk('css')).map(f => fs.readFile(path.join(root, f), 'utf8'))),
   drawn = [...sheets.join('').matchAll(/url\(\.\.\/(assets\/[^)]+)\)/g)].map(m => m[1]);
@@ -29,7 +32,7 @@ check(
 );
 const gone = (
   await Promise.all(
-    listed
+    [...listed, ...later]
       .filter(f => f !== './')
       .map(f =>
         fs.access(path.join(root, f)).then(

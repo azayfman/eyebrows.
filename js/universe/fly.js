@@ -355,7 +355,7 @@ export function makeFly(U) {
       const wide = Math.asin(Math.min(1, s.r / s.D)),
         off = Math.acos(limit(dot(v, s.c) / s.D, -1, 1)),
         near = item === U.chosen ? 7 : 2.5;
-      if (s.D > near * U.viewing(item) * fit() || off > edge + wide * 0.5) continue;
+      if (s.D > near * U.viewing(item) * fit(item) || off > edge + wide * 0.5) continue;
       if (solid(item) && s.gap < s.r * 0.3 && off > wide - 0.45) continue;
       return item;
     }
@@ -477,8 +477,8 @@ export function makeFly(U) {
     }
     t.done(ok);
   }
-  /** On a narrow screen things need more distance to be seen whole. */
-  const fit = () => limit((0.8 * (U.h || 1)) / (U.w || 1), 1, 1.8);
+  /** On a narrow screen things need more distance to be seen whole. still: only right from one place, like a constellation. */
+  const fit = item => (item?.still ? 1 : limit((0.8 * (U.h || 1)) / (U.w || 1), 1, 1.8));
   /** The star that lights an item: the one it belongs to, or the one that is near. */
   function lamp(item, d) {
     for (let x = item, i = 0; x && i < 5; i++) {
@@ -501,7 +501,8 @@ export function makeFly(U) {
       bp = big?.at(d),
       low = bp && length(between(bp, at)) < big.r * 3,
       out = low && unit(between(bp, at)),
-      dist = far || U.viewing(item) * fit();
+      // a constellation is seen from the Sun, but not from inside of it
+      dist = far || U.viewing(item) * fit(item) - (item.still ? 3 * AU : 0);
     let v = from || (typeof item.from === 'function' ? item.from(d) : item.from);
     if (v) v = unit(v);
     else {
@@ -542,7 +543,7 @@ export function makeFly(U) {
     }
     return { off, up: u || (typeof item.up === 'function' ? item.up(d) : item.up) || (low ? out : NORTH) };
   }
-  /** Starts a flight. goal: { item, at(d): place of the camera, see(d): place to look at, or q: way to look, up, b }. */
+  /** Starts a flight. goal: { item, at(d): place of the camera on a day, up, b: free space there, q: way to look when not at the item }. */
   function set(goal) {
     if (trip) finish(false);
     const f = U.f,
@@ -552,7 +553,7 @@ export function makeFly(U) {
         (solid(f?.room.item) && length(rel(f.room.item.at(d) || FARAWAY)) < reach(f.room.item) ? f.room.item : null),
       sp = S?.at(d),
       off = sp ? between(sp, cam.at) : null,
-      coast = way.map(v => (v * Math.min(fast, 1e30)) / 1),
+      coast = way.map(v => v * fast),
       drift = [0, 0, 0],
       fixed = cam.at,
       start = day => {
@@ -590,7 +591,7 @@ export function makeFly(U) {
         walls.push({ item: w, r: w.r, keep, at: w.at.bind(w) });
       }
     const way_ = route({ d, start, end: goal.at, mids: chain, walls, a, b: goal.b });
-    trip = { ...goal, route: way_, t: 0, drift, coast, chain, from: up };
+    trip = { ...goal, route: way_, t: 0, drift, coast, chain };
     trip.promise = new Promise(r => (trip.done = r));
     U.target = T || null;
     turning = null;
@@ -660,7 +661,7 @@ export function makeFly(U) {
   function wanted(f, w, dir) {
     const k = limit(RATE * gear * (1 + 1.1 * smooth(0.4, 4, held)) * (1 + 2.6 * w.quick) * (w.brake ? 0.06 : 1), 1e-4, 6),
       // the longer one holds the key, the faster it gets, unless something is ahead
-      free = w.brake ? 0 : limit((w.quick ? 1.5 : 0.85) * Math.max(0, held - (w.quick ? 0.6 : 1.4)), 0, 18);
+      free = w.brake ? 0 : limit((w.quick ? 1.5 : 0.7) * Math.max(0, held - (w.quick ? 0.6 : 1.4)), 0, 18);
     let v = Math.log(limit(f.room.km, 1e-3, 3e22) * k) + free;
     for (const item of [f.room.item, U.chosen !== f.room.item ? U.chosen : null]) {
       const s = item && seen(item, f);
@@ -691,11 +692,14 @@ export function makeFly(U) {
       const dir = unit(world(push)),
         to = wanted(f, w, dir);
       if (pull < 0.02) lv = to - 1.2;
-      // it may get faster only so quickly, but gives way at once when something comes close
+      // it may get faster only so quickly, and less so among the stars, or one would be out of the galaxy before one has seen it;
+      // but it gives way at once when something comes close
       const by = (to - lv) * ease(dt, to > lv ? 0.3 : 0.07);
-      lv += w.n > 0.02 ? Math.min(by, 6.5 * dt) : Math.min(by, 0);
+      lv += w.n > 0.02 ? Math.min(by, (6.5 - 3.3 * smooth(27, 32, lv)) * dt) : Math.min(by, 0);
       fast = Math.exp(lv) * Math.min(1, length(push));
       way = dir;
+      // among planets no picture may be so far from the last one that something in between is missed on a slow device
+      if (f.room.km < 1e11) fast = Math.min(fast, Math.max(f.room.km, 1e-3) / 2 / dt);
       const go = dir.map(v => v * fast * dt);
       // no single step may lead through something
       const s = seen(f.room.item, f);
@@ -952,7 +956,10 @@ export function makeFly(U) {
     },
     /** Looks around with the mouse without holding a button. Escape ends it. */
     free(yes) {
-      if (yes) return canvas.requestPointerLock?.();
+      if (yes)
+        return void canvas
+          .requestPointerLock?.()
+          ?.catch?.(() => U.say('This browser does not let the mouse look around freely right now.'));
       if (locked()) document.exitPointerLock();
     },
     get locked() {

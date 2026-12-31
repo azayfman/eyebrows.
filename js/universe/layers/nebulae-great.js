@@ -1,7 +1,7 @@
 // The great nebulae. ra, dec: degrees (2000). d: distance in parsecs. r: radius of what is drawn in parsecs; it holds the faint outer parts too.
-// shape, a, b, c, seed: see look/shapes.js. stars: [x, y, z, power, hot] in units of r; x west, y north, z to us. glow, shine, eat, dust and
+// shape, a, b, c, seed: see look/nebula-shapes.js. stars: [x, y, z, power, hot] in units of r; x west, y north, z to us. glow, shine, eat, dust and
 // the colours go to cloudBox, gain, thick and grain to cloudRoom (look/cloud.js). size: what is told, in light years, when it is not 2 r.
-import { GREAT, KINDS } from '../look/shapes.js';
+import { GREAT, KINDS } from '../look/nebula-shapes.js';
 
 /* prettier-ignore */
 const GAS = { glow: 13, eat: 11, shine: 1.6, thick: 11 },

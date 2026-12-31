@@ -18,7 +18,7 @@ The picture comes first. The bars fade after 5 seconds without input, open panel
 ## What a layer gives
 
 - `labels(f, add)`: calls `add(item, weight, rel)` for what may be named. `weight` is 0 to 100: 100 must be named, 60 matters, 20 is nice to have. `rel` (km from the camera) saves work if the layer has it. It is called about five times a second, so a layer offers its best few dozen, not everything. At most a few names of one kind show at a time (`MOST` in `labels.js`).
-- `pick(ray, f)`: `{ item, off, km }` or null, `off` in radians to the edge of the thing, 0 on it. The smallest `off` wins, then the closest.
+- `pick(dir, angle, f)`: `{ item, off, km }` or null, `off` in radians to the edge of the thing, 0 on it. `pick.js` weighs what all layers answer: small things win over the large one behind them, and nothing is chosen through a ball.
 - Orbits: draw them only while `U.show.orbits !== false`. The event `layer` with the id `orbits` tells of a change.
 - The kind `constellation` is written in wide pale capitals without a mark, right on its place.
 - An item with `text`, `facts` (list or function, also async), `made`, `links` fills the facts panel. All parts may be missing.

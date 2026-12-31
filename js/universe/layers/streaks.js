@@ -110,14 +110,11 @@ export default {
       const got = U.layers.get('stars')?.lights?.(n);
       if (!got?.n) return;
       const m = Math.min(n, got.n);
-      let top = 99;
-      for (let i = 0; i < m; i++) top = Math.min(top, got.mag[i]);
-      top = Math.max(top, -1);
       for (let i = 0; i < m; i++) {
         const r = 0.12 + 0.8 * Math.cbrt(rnd());
         for (let k = 0; k < 3; k++) base[i * 3 + k] = ((((got.dir[i * 3 + k] * r) / 2 + 0.5 + shift[k]) % 1) + 1) % 1;
         look[i * 3] = got.teff[i] || 5800;
-        look[i * 3 + 1] = Math.min(1, Math.max(0.03, 1 - (got.mag[i] - top) / 7.5));
+        look[i * 3 + 1] = Math.max(0.04, 1 - (i / m) ** 0.35); // the brightest come first;
       }
       at.needsUpdate = as.needsUpdate = true;
     }

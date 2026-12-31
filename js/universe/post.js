@@ -45,7 +45,7 @@ export function makePost(U, type) {
            + (four(mid, n, w, s(vec2(-2,2))) + four(mid, n, e, s(vec2(2,2))) + four(mid, z, w, s(vec2(-2,-2))) + four(mid, z, e, s(vec2(2,-2)))) * .125;
          float l = max(c.r, max(c.g, c.b));
          gl_FragColor = cut > 0. ? vec4(c.rgb * smoothstep(cut, cut * 3., l), min(l, 8.)) : c; }`,
-      { a: tex(), px: vec(), cut: { value: 0 } },
+      { a: tex(), px: vec(), cut: { value: 0 }, rim: { value: 0 } },
     ),
     up = flat(
       `uniform sampler2D a, b; uniform vec2 px; uniform float k; varying vec2 vUv;
@@ -63,31 +63,40 @@ export function makePost(U, type) {
          gl_FragColor = vec4(max(c - m * 1.25, 0.), 1.); }`,
       { a: tex(), px: vec() },
     ),
+    // The rest of the picture (the Milky Way, thousands of faint stars) is drawn out as well, small and soft.
+    shrink = flat(
+      `uniform sampler2D a; uniform vec2 px; varying vec2 vUv; vec3 s(vec2 o){ return min(texture2D(a, vUv + o * px).rgb, 3.); }
+       void main(){ gl_FragColor = vec4((s(vec2(-1,-1)) + s(vec2(1,-1)) + s(vec2(-1,1)) + s(vec2(1,1))) * .25, 1.); }`,
+      { a: tex(), px: vec() },
+    ),
     // Then they are drawn out three times, each time ten times as far, which is as good as a thousand samples and shows no steps.
     // A pixel looks for lights along the way that they came: from there on the flow leads everything away from the point one flies to.
     // The way is counted so that three moves after each other add up exactly.
     along = flat(
-      `uniform sampler2D a; uniform vec3 uFlow; uniform vec2 lens; uniform float far, fall; varying vec2 vUv;
+      `uniform sampler2D a; uniform vec3 uFlow; uniform vec2 lens; uniform float far, fall, cut, rim; varying vec2 vUv;
        void main(){ vec2 p = (vUv * 2. - 1.) * lens; vec3 c = vec3(0.); float n = 0.;
          for (int i = 0; i < 10; i++) { float t = float(i) / 10., z = t * far, w = 1. - fall * t;
            float s = abs(uFlow.z) < 1e-3 ? z : (exp(uFlow.z * z) - 1.) / uFlow.z;
            vec2 q = (p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) / lens * .5 + .5, in_ = step(abs(q - .5), vec2(.5));
-           c += texture2D(a, q).rgb * w * in_.x * in_.y; n += w; }
-         gl_FragColor = vec4(c / n, 1.); }`,
-      { a: tex(), uFlow: U.u.uFlow, lens: vec(), far: { value: 0 }, fall: { value: 0 } },
+           vec3 l = texture2D(a, q).rgb; float b = max(l.r, max(l.g, l.b));
+           if (cut > 0.) l *= smoothstep(cut * .35, cut * 1.6, b);
+           w *= mix(1., in_.x * in_.y, rim); c += l * w * in_.x * in_.y; n += w; }
+         gl_FragColor = vec4(c / max(n, .001), 1.); }`,
+      { a: tex(), uFlow: U.u.uFlow, lens: vec(), far: { value: 0 }, fall: { value: 0 }, cut: { value: 0 }, rim: { value: 0 } },
     ),
     // At last the picture and the lines come together. A line keeps more light than it really would, or one could not see it.
     join = flat(
-      `uniform sampler2D a, b, c; uniform vec3 uFlow; uniform vec2 lens, uRes; uniform float far, uWarp, uDpr; varying vec2 vUv;
-       void main(){ vec2 p = (vUv * 2. - 1.) * lens; vec3 pic = texture2D(a, vUv).rgb, dot_ = texture2D(b, vUv).rgb, line = texture2D(c, vUv).rgb;
+      `uniform sampler2D a, soft, c; uniform vec3 uFlow; uniform vec2 lens, uRes; uniform float far, uWarp, uDpr; varying vec2 vUv;
+       void main(){ vec2 p = (vUv * 2. - 1.) * lens; vec3 pic = texture2D(a, vUv).rgb, line = texture2D(c, vUv).rgb;
          float s = abs(uFlow.z) < 1e-3 ? far : (exp(uFlow.z * far) - 1.) / uFlow.z;
          float l = length((p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) - p) / lens.y * uRes.y * .5 / uDpr;
          float ahead = dot(normalize(vec3(p, -1.)), uFlow);
-         line *= pow(max(l / 2.5, 1.), .66) * mix(vec3(1.), ahead > 0. ? vec3(.8, .94, 1.22) : vec3(1.24, .95, .76), abs(ahead) * uWarp * .7);
-         gl_FragColor = vec4(pic - min(dot_ * smoothstep(3., 24., l), pic) + line * smoothstep(1., 5., l), 1.); }`,
+         line *= pow(max(l / 2.5, 1.), .66) * mix(vec3(1.), ahead > 0. ? vec3(.8, .94, 1.22) : vec3(1.24, .95, .76), abs(ahead) * uWarp * .7) * (1. - .45 * smoothstep(.5, 1., uWarp));
+         pic = mix(pic, texture2D(soft, vUv).rgb, smoothstep(0., 26., l) * smoothstep(.05, .5, uWarp));
+         gl_FragColor = vec4(pic * (1. - .5 * uWarp) + line * smoothstep(1., 5., l), 1.); }`,
       {
         a: tex(),
-        b: tex(),
+        soft: tex(),
         c: tex(),
         uFlow: U.u.uFlow,
         uRes: U.u.uRes,
@@ -150,27 +159,42 @@ export function makePost(U, type) {
     const half = U.q.name !== 'high' || full[0] * full[1] > 2.6e6 ? 0.5 : 1,
       lw = Math.max(2, Math.round(full[0] * half)),
       lh = Math.max(2, Math.round(full[1] * half));
-    lines ??= [target(lw, lh), target(lw, lh), target(lw, lh), target(...full)];
-    const [d, x, y, out] = lines,
+    lines ??= [
+      target(lw, lh),
+      target(lw, lh),
+      target(lw, lh),
+      target(...full),
+      ...[1, 2].map(() => target(full[0] >> 2 || 1, full[1] >> 2 || 1)),
+    ];
+    const [d, x, y, out, p, q] = lines,
       t = Math.tan((U.cam.fov * Math.PI) / 360),
       far = 0.55 * warp ** 1.6;
     dots.uniforms.a.value = main.texture;
     dots.uniforms.px.value.set(1 / full[0], 1 / full[1]).multiplyScalar(Math.max(1, U.u.uDpr.value));
     run(dots, d);
+    shrink.uniforms.a.value = main.texture;
+    shrink.uniforms.px.value.set(1 / full[0], 1 / full[1]);
+    run(shrink, p);
     for (const m of [along, join]) m.uniforms.lens.value.set((t * full[0]) / full[1], t);
-    [
-      [d, x, far / 100, 0],
-      [x, y, far / 10, 0],
-      [y, x, far, 1],
-    ].forEach(([a, b, s, fall]) => {
-      along.uniforms.a.value = a.texture;
-      along.uniforms.far.value = s;
-      along.uniforms.fall.value = fall;
-      run(along, b);
-    });
+    // to and fro between two targets, each time ten times as far. Only what is bright enough grows a line of its own.
+    const pull = (from, one, two, cut) => {
+      [far / 100, far / 10, far].forEach((s, i) => {
+        const u = along.uniforms,
+          to = i % 2 ? two : one;
+        u.a.value = from.texture;
+        u.far.value = s;
+        u.fall.value = i === 2 ? 1 : 0;
+        u.cut.value = i ? 0 : cut;
+        run(along, to);
+        from = to;
+      });
+      return from.texture;
+    };
+    join.uniforms.c.value = pull(d, x, y, 0.5);
+    along.uniforms.rim.value = 1; // here the edge of the picture must not get dark
+    join.uniforms.soft.value = pull(p, q, p, 0);
+    along.uniforms.rim.value = 0;
     join.uniforms.a.value = main.texture;
-    join.uniforms.b.value = d.texture;
-    join.uniforms.c.value = x.texture;
     join.uniforms.far.value = far;
     run(join, out);
     // the lights right around the camera (layers/streaks.js) are lines already
@@ -270,7 +294,7 @@ export function makePost(U, type) {
     },
     dispose() {
       [...mips.flat(), ...pupils, ...(lines || []), held].forEach(t => t?.dispose());
-      [copy, down, up, dots, along, join, eye, end].forEach(m => m.dispose());
+      [copy, down, up, dots, shrink, along, join, eye, end].forEach(m => m.dispose());
     },
   };
   return post;

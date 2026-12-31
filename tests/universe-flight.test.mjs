@@ -110,6 +110,8 @@ const keys = async () => {
   );
   check('flying at a planet ends above its ground', down.least > 0 && down.end < 12 && down.end > 0.5, down);
   check('it goes slower the closer the ground is', down.top > 1000 && down.rest < 1, down);
+  const told = await p.evaluate(() => document.querySelector('#toasts').innerText);
+  check('and one is told that this is the ground, once', told.split('This is the surface of the Earth').length === 2, told);
   // over the ground sideways, with the horizon in the picture
   const along = await uni(
     p,

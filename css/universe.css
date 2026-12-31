@@ -802,7 +802,8 @@
   .uhud:has(> .ug:not([hidden])) .ustick {
     bottom: 150px;
   }
-  .uhud:has(> :is(.utour, .uintro, .uleft):not([hidden])) .ustick {
+  .uhud:has(> :is(.utour, .uintro, .uleft):not([hidden])) .ustick,
+  .uhud:has(> .usheet:not([hidden]):is([data-at='half'], [data-at='full'])) .ustick {
     display: none;
   }
   .uhud .uround {
@@ -910,5 +911,8 @@
   .stage .ustick,
   .stage .uhud:has(> .ug:not([hidden])) .ustick {
     bottom: 74px;
+  }
+  .stage .uhud:has(> .ufacts:not([hidden])):not(:has(> :is(.utour, .uintro, .uleft):not([hidden]))) .ustick {
+    display: block;
   }
 }

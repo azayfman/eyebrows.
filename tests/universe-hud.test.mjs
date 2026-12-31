@@ -1,10 +1,15 @@
 // The frame over the universe in a real browser: search, choosing, facts, lists, layers, links, tours, keys, and the sheet of a phone.
+import { readFileSync } from 'node:fs';
 import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-hud');
 const site = await serve(),
   br = await browser({ maps: true });
 
-const SPACE = 'canvas.space';
+const SPACE = 'canvas.space',
+  // the frame needs something to fly to, not everything there is; each layer has a test of its own
+  FEW =
+    readFileSync(new URL('../js/universe/layers.js', import.meta.url), 'utf8') +
+    `\nLAYERS.splice(0, 99, ...LAYERS.filter(([id]) => ['stars', 'planets'].includes(id)));\n`;
 /** Runs code with the engine as U. */
 const uni = (p, f, x) =>
     p.evaluate(
@@ -63,6 +68,7 @@ const uni = (p, f, x) =>
       for (const [a, b] of Object.entries({ level: 'low', folded: false, ...k }))
         localStorage.setItem('hb.universe.' + a, JSON.stringify(b));
     }, keep);
+    await ctx.route('**/js/universe/layers.js', r => r.fulfill({ contentType: 'text/javascript', body: FEW }));
     const x = await open(ctx, site.base, hash);
     await x.p.waitForFunction(s => document.querySelector(s)?.universe, SPACE, { timeout: 30000 });
     await still(x.p);

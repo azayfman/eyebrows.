@@ -16,6 +16,31 @@ export function lineChart(o) {
   ro.observe(box);
   return box;
 }
+const DAY = 864e5;
+/**
+ * How the times of a chart are written: axis(t) under the line, exact(t) for one reading. Years where it covers years, months with
+ * their year where it covers months, days, and hours where it covers a few days. times: all of them, in milliseconds.
+ */
+export function timeWords(times) {
+  const l = [...new Set(times)].sort((a, b) => a - b),
+    span = l.at(-1) - l[0],
+    // figures of whole years or days are set at one moment, world time: they must not move to the day before for people in the west
+    world = l.every(t => t % DAY === 0),
+    days = world || l.every(t => new Date(t).setHours(0, 0, 0, 0) === t),
+    yearly = days && l.length > 1 && l.every((t, i) => !i || t - l[i - 1] > 300 * DAY),
+    say = (t, o) => new Date(t).toLocaleDateString('en-GB', { ...o, ...(world && { timeZone: 'UTC' }) }),
+    year = t => say(t, { year: 'numeric' }),
+    short = t => say(t, { day: 'numeric', month: 'short' });
+  return {
+    axis: t =>
+      yearly || span > 730 * DAY
+        ? year(t)
+        : span > 100 * DAY
+          ? say(t, { month: 'short', year: 'numeric' })
+          : short(t) + (span < 3 * DAY && !days ? ' ' + new Date(t).toTimeString().slice(0, 5) : ''),
+    exact: t => (yearly ? year(t) : days ? say(t, { day: 'numeric', month: 'short', year: 'numeric' }) : when(t)),
+  };
+}
 function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
   series = series.filter(s => s.points.some(p => p[1] != null));
   const all = series.flatMap(s => s.points.filter(p => p[1] != null));
@@ -45,11 +70,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
   const dots = series.map(q =>
     s('circle', { r: 4, fill: q.color, stroke: 'var(--panel)', 'stroke-width': 2, visibility: 'hidden' }),
   );
-  const tf = t =>
-    time
-      ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) +
-        (x1 - x0 < 3 * 864e5 ? ' ' + new Date(t).toTimeString().slice(0, 5) : '')
-      : num(t);
+  const words = time ? timeWords(xs) : { axis: num, exact: num };
   const path = p => {
     let d = '',
       up = true;
@@ -80,7 +101,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
           fill: 'var(--faint)',
           'font-size': 12,
         },
-        tf(x0 + (x1 - x0) * f),
+        words.axis(x0 + (x1 - x0) * f),
       ),
     ),
     // a reading with nothing on either side would draw no line at all
@@ -127,7 +148,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
     });
     tip.hidden = false;
     tip.replaceChildren(
-      h('div', { class: 'fine' }, time ? when(hit[0][0]) : tf(hit[0][0])),
+      h('div', { class: 'fine' }, words.exact(hit[0][0])),
       ...hit.map((p, i) => h('div', series.length > 1 ? series[i].name + ': ' : '', h('b', fmt(p[1])))),
     );
     const px = (X(hit[0][0]) / W) * r.width;
@@ -149,7 +170,7 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
         tw.append(
           table(
             [
-              { t: time ? 'Time' : 'X', f: r => (time ? when(r[0]) : r[0]) },
+              { t: time ? 'Time' : 'X', f: r => words.exact(r[0]) },
               ...series.map((q, i) => ({ t: q.name, n: 1, f: r => fmt(r[i + 1]) })),
             ],
             // matched by time, as the lines may not have readings at the same moments
@@ -168,8 +189,8 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
   );
   return h('div', el, tb, tw);
 }
-// Horizontal bars, always labelled with their value.
-export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12 } = {}) {
+// Horizontal bars, always labelled with their value. len(value): how long a bar is, 0 to 1, where plain proportion would hide most.
+export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12, len } = {}) {
   const rest = rows.length - max;
   const top = Math.max(...rows.map(r => r[1]), 0) || 1;
   if (!rows.length) return h('p', { class: 'note' }, 'Nothing to show.');
@@ -185,7 +206,7 @@ export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12 } 
         { title: `${r[0]}: ${fmt(r[1])}` },
         h('span', {
           class: 'b',
-          style: { display: 'block', width: Math.max(1, (r[1] / top) * 100) + '%', background: r[2] || color },
+          style: { display: 'block', width: Math.max(1, (len ? len(r[1]) : r[1] / top) * 100) + '%', background: r[2] || color },
         }),
       ),
       h('span', { class: 'v' }, fmt(r[1])),

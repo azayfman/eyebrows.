@@ -1,5 +1,5 @@
 // Planets of other stars that deserve their own words. Key: the name in the catalogue as it is shown.
-// [rank, text, more]: more may hold type (a look from js/universe/look/world-style.js), look and hues (changes to it), rings, made, links.
+// [rank, text, more]: more may hold also (other names that people use), type (a look from js/universe/look/world-style.js), look and hues (changes to it), rings, made, links.
 
 const NASA = p => ['NASA', 'https://science.nasa.gov/exoplanet-catalog/' + p + '/'],
   BLUE = 'Its blue colour has been measured. The rest of its look is made up from its size, mass and temperature.';
@@ -70,7 +70,7 @@ export const NOTES = {
   'HD 209458 b': [
     66,
     'The first planet that was seen passing in front of its star, in 1999, and the first with air that could be examined. Hydrogen streams away from it like the tail of a comet. Some call it Osiris.',
-    { type: 'hot', look: { tail: 0.8 } },
+    { type: 'hot', look: { tail: 0.8 }, also: ['Osiris'] },
   ],
   'Kepler-186 f': [
     80,
@@ -201,7 +201,7 @@ export const NOTES = {
   'Kepler-16 b': [
     81,
     'It has two suns, like Tatooine in Star Wars: the first planet that was surely seen to circle a pair of stars, found in 2011. It is a cold giant as heavy as Saturn.',
-    { type: 'jupiter', links: [NASA('kepler-16b')] },
+    { type: 'jupiter', links: [NASA('kepler-16b')], also: ['Tatooine'] },
   ],
   'Kepler-47 c': [44, 'One of three planets that circle the same two suns.', {}],
   'TOI-1338 b': [44, 'A planet with two suns that a pupil found on the third day of his summer internship at NASA.', {}],
@@ -267,7 +267,7 @@ export const NOTES = {
   'PSR B1620-26 b': [
     60,
     'Perhaps the oldest planet known, nearly 13 billion years. It circles a pulsar and a white dwarf in a ball of old stars, and is nicknamed Methuselah.',
-    { type: 'jupiter' },
+    { type: 'jupiter', also: ['Methuselah', 'Methuselah planet', 'The Genesis planet'] },
   ],
   'WD 1856+534 b': [
     56,

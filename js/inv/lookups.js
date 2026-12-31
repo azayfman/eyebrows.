@@ -1392,7 +1392,7 @@ def(
   ['place'],
   'Place',
   'Cameras and sites nearby',
-  'DeFlock, city cameras, Global Power Plant Database',
+  'OpenStreetMap, city cameras, Global Power Plant Database',
   async (n, t) => {
     let { lat, lon } = n;
     if (lat == null) {
@@ -1403,7 +1403,7 @@ def(
       ({ lat, lon } = p);
     }
     const [a, c, w] = await Promise.all([
-        t.soft('Plate readers (DeFlock)', t.copy('alpr')),
+        t.soft('Plate readers (OpenStreetMap)', t.copy('alpr')),
         t.soft('City cameras', t.copy('cams')),
         t.soft('Power plants', t.copy('plants')),
       ]),
@@ -1572,6 +1572,70 @@ def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI,
 });
 
 /* ---- weaknesses, money, transport ---- */
+/** The affected versions of one entry, in words. An entry is a stretch of versions, and its state can change along the way. */
+function stretch(v) {
+  const end = v.lessThan || v.lessThanOrEqual || '',
+    open = /\*/.test(end), // "*", or "2.*": there is no end to it
+    none = x => !x || /^(0|n\/a|unspecified|unknown|not specified|-)$/i.test(x),
+    at = [{ at: v.version, status: v.status }, ...(v.changes || [])],
+    out = [];
+  at.forEach((p, i) => {
+    if (p.status !== 'affected') return;
+    const next = at.slice(i + 1).find(q => q.status !== 'affected'),
+      to = next?.at || (open ? '' : v.lessThan),
+      upto = !next && !open && v.lessThanOrEqual;
+    if (i && at[i - 1].status === 'affected') return; // told with the one before
+    if (to) out.push(none(p.at) ? `before ${to}` : `${p.at} to before ${to}`);
+    else if (upto) out.push(none(p.at) ? `up to ${upto}` : p.at === upto ? p.at : `${p.at} to ${upto}`);
+    else if (!none(p.at)) out.push(open ? `${p.at} and later` : p.at);
+    else if (open) out.push('all');
+  });
+  return out;
+}
+/**
+ * What a record says about products: { products, safe, makers }. The list called "affected" also names products that are not,
+ * to clear them, so the state of each entry counts and not its place on the list.
+ */
+export function affected(l = []) {
+  const products = new Map(),
+    safe = new Set(),
+    makers = new Map();
+  for (const x of l) {
+    const known = y => y && !/^(n\/a|unknown|unspecified)$/i.test(y.trim()) && y.trim(),
+      name = known(x.product) || known(x.packageName) || '',
+      maker = known(x.vendor) || '',
+      vs = x.versions || [],
+      says = [x.defaultStatus, ...vs.flatMap(v => [v.status, ...(v.changes || []).map(c => c.status)])].filter(Boolean),
+      sure = says.includes('affected') || !says.length;
+    if (!name && !maker) continue;
+    if (!sure && !says.includes('unknown')) {
+      safe.add(name || maker);
+      continue;
+    }
+    // everything is affected but for the versions named, which are the repaired ones
+    const fixed = vs.filter(v => v.status === 'unaffected'),
+      versions = [
+        ...vs.flatMap(stretch),
+        ...(x.defaultStatus === 'affected' && !vs.some(v => v.status === 'affected')
+          ? fixed.length
+            ? fixed.map(v => (/^\*$/.test(v.lessThan || '') ? `before ${v.version}` : `all but ${v.version}`))
+            : ['all']
+          : []),
+      ],
+      id = `${maker}|${name}`.toLowerCase(),
+      p = products.get(id) || products.set(id, { name: name || maker, versions: [], sure }).get(id);
+    p.sure ||= sure;
+    p.versions = [...new Set([...p.versions, ...versions])];
+    if (!maker) continue;
+    const k = maker.toLowerCase(),
+      m = makers.get(k) || makers.set(k, { name: maker, products: [] }).get(k);
+    m.sure ||= sure;
+    if (!m.products.includes(p)) m.products.push(p);
+  }
+  const all = [...products.values()];
+  for (const p of all) safe.delete(p.name);
+  return { products: all, safe: [...safe], makers };
+}
 def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRST, CISA', async (n, t) => {
   const id = n.label.toUpperCase(),
     [a, e, k] = await Promise.all([
@@ -1600,7 +1664,9 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
       .flatMap(q => q.metrics || [])
       .map(m => m.cvssV4_0 || m.cvssV3_1 || m.cvssV3_0)
       .find(Boolean),
-    makers = [...new Map((c.affected || []).map(v => [v.vendor, v])).values()].filter(v => v.vendor && v.vendor !== 'n/a');
+    hit = affected(c.affected),
+    makers = [...hit.makers.values()],
+    versions = p => p.name + (p.versions.length ? `: ${list(p.versions, 6)}` : '');
   return {
     facts: {
       Title: c.title,
@@ -1608,12 +1674,44 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
       Severity: s && `${s.baseScore} (${s.baseSeverity?.toLowerCase()})`,
       'Chance of attack, 30 days': odds || (e ? 'No estimate' : 'Not known: FIRST did not answer'),
       'Used in real attacks': used,
+      Affected: hit.products.length
+        ? hit.products.slice(0, 6).map(versions).join('; ') +
+          (hit.products.length > 6 ? `; and ${plural(hit.products.length - 6, 'more product')}` : '')
+        : '',
+      'Not affected': list(hit.safe, 8),
       'In short': (c.descriptions?.find(q => /^en/.test(q.lang)) || c.descriptions?.[0])?.value?.slice(0, 400),
     },
-    items: makers
-      .slice(0, 6)
-      .map(v => ({ kind: 'org', label: v.vendor, rel: 'affects product of', c: 3, facts: { Product: v.product } })),
-    note: makers.length > 6 ? `${makers.length} makers are affected, 6 added.` : '',
+    items: makers.slice(0, 6).map(m => ({
+      kind: 'org',
+      label: m.name,
+      rel: m.sure ? 'affects product of' : 'may affect product of',
+      c: m.sure ? 3 : 2,
+      about: {
+        Products: list(
+          m.products.map(p => p.name),
+          6,
+        ),
+        Versions:
+          m.products.length === 1
+            ? list(m.products[0].versions, 6)
+            : m.products
+                .filter(p => p.versions.length)
+                .slice(0, 3)
+                .map(versions)
+                .join('; '),
+      },
+    })),
+    note: [
+      makers.length > 6 ? `${makers.length} makers are affected, 6 added.` : '',
+      hit.products.length
+        ? ''
+        : hit.safe.length
+          ? 'The record names no affected product, only ones that are not affected.'
+          : 'The record has no list of products. What is affected stands in the description.',
+      hit.products.some(p => !p.sure) ? 'For some products the maker has not said whether they are affected.' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 });
 def('wallet', ['crypto'], 'Money', 'Balance and movements', 'mempool.space, Ethplorer, TronGrid', wallet, {

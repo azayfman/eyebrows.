@@ -93,11 +93,16 @@ const SIZES = Object.fromEntries(
     .map(t => [t.replace(/ [\d.]+$/, ''), +t.match(/[\d.]+$/)[0]]),
 );
 // Large bodies beyond Neptune (and Ceres and Vesta): name for JPL, id, name, then radius (km), albedo, colour, hours for a turn, what is known besides.
-// moons: name, radius, distance (km), days for a lap. rings: distance and width in km.
+// moons: name, radius, distance (km), days for a lap, and its number at JPL Horizons where that knows its orbit. rings: distance and width in km.
 export const BIG = [
   ['1', '1 Ceres', 'Ceres', { r: 469.7, p: 0.09, c: '#8d8a86', rank: 72, h: 9.074, look: 'ceres' }],
   ['4', '4 Vesta', 'Vesta', { r: 262.7, p: 0.42, c: '#b9b0a4', rank: 66, h: 5.342, look: 'vesta' }],
-  ['136199', 'eris', 'Eris', { r: 1163, p: 0.96, c: '#eeeae4', rank: 74, h: 378.9, moons: [['Dysnomia', 308, 37273, 15.786]] }],
+  [
+    '136199',
+    'eris',
+    'Eris',
+    { r: 1163, p: 0.96, c: '#eeeae4', rank: 74, h: 378.9, moons: [['Dysnomia', 308, 37273, 15.786, 120136199]] },
+  ],
   [
     '136108',
     'haumea',
@@ -138,7 +143,7 @@ export const BIG = [
       c: '#a87a62',
       rank: 62,
       h: 17.68,
-      moons: [['Weywot', 85, 13289, 12.43]],
+      moons: [['Weywot', 85, 13289, 12.43, 120050000]],
       rings: [
         [4057, 120],
         [2520, 15],
@@ -146,8 +151,18 @@ export const BIG = [
     },
   ],
   ['90377', 'sedna', 'Sedna', { r: 498, p: 0.32, c: '#b8593c', rank: 68, h: 10.27 }],
-  ['90482', 'orcus', 'Orcus', { r: 455, p: 0.23, c: '#b9b7b2', rank: 60, h: 13.19, moons: [['Vanth', 221, 8980, 9.539]] }],
-  ['120347', 'salacia', 'Salacia', { r: 423, p: 0.042, c: '#6a615a', rank: 48, h: 6.09, moons: [['Actaea', 143, 5724, 5.494]] }],
+  [
+    '90482',
+    'orcus',
+    'Orcus',
+    { r: 455, p: 0.23, c: '#b9b7b2', rank: 60, h: 13.19, moons: [['Vanth', 221, 8980, 9.539, 120090482]] },
+  ],
+  [
+    '120347',
+    'salacia',
+    'Salacia',
+    { r: 423, p: 0.042, c: '#6a615a', rank: 48, h: 6.09, moons: [['Actaea', 143, 5724, 5.494, 120120347]] },
+  ],
   ['307261', '2002-ms4', '2002 MS4', { r: 398, p: 0.1, c: '#8a7a6c', rank: 45, h: 14.25 }],
   ['55565', '2002-aw197', '2002 AW197', { r: 384, p: 0.11, c: '#94705a', rank: 42, h: 8.78 }],
   ['174567', 'varda', 'Varda', { r: 370, p: 0.1, c: '#93715c', rank: 46, h: 11.82, moons: [['Ilmare', 163, 4809, 5.751]] }],
@@ -217,12 +232,20 @@ if (what === 'moons') {
     ),
     num = t => (/\d/.test(t || '') ? +t.replace(/,/g, '') : 0),
     J = { '2000-01-01.5': 0, '2020-01-01.0': 7304.5, '2025-01-01.0': 9131.5, '2009-02-26.03': 3343.53 };
-  const moons = elem
-      .filter(r => r[2] !== 'Moon')
+  // The table gives the kind of orbit and a first guess. The numbers themselves are fitted to JPL Horizons, see moonfit.mjs
+  const { fit, numbers, EPOCH, orbit } = await import('./moonfit.mjs'),
+    ids = numbers(page('horizons-bodies.txt', "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='MB'")),
+    turn = v => +(((v % 360) + 360) % 360).toFixed(4),
+    sig = (v, n) => +v.toPrecision(n);
+  const table = elem
+      .filter((r, i, all) => r[2] !== 'Moon' && all.findIndex(o => o[2] === r[2]) === i)
       .map(r => {
         if (!(r[6] in J)) throw new Error('unknown epoch ' + r[6]);
         const size = phys.get(r[2]) || SIZES[r[2]];
-        // name, planet, a, e, argument of the closest point, mean anomaly, tilt, node, days for a lap, years for the turning of both, plane, epoch, radius
+        const inc = num(r[11]),
+          rate = years => (years ? 360 / (years * 365.25) : 0);
+        // name, planet, a (km), e, argument of the closest point, mean anomaly, tilt, node, days from one closest point to the next,
+        // degrees a day that the closest point and the node turn, plane, day of these numbers, radius
         return [
           r[2],
           r[1].toLowerCase(),
@@ -230,18 +253,45 @@ if (what === 'moons') {
           num(r[8]),
           num(r[9]),
           num(r[10]),
-          num(r[11]),
+          inc,
           num(r[12]),
           num(r[13]),
-          num(r[14]),
-          num(r[15]),
+          rate(num(r[14])),
+          (inc < 90 ? -1 : 1) * rate(num(r[15])),
           r[5] === 'ecliptic' ? 0 : r[5] === 'Laplace' ? [num(r[16]), num(r[17])] : 1,
           J[r[6]],
           size || 0,
         ];
       }),
+    moons = [],
     big = [];
+  for (const row of table) {
+    const id = ids(row[0]);
+    if (!id) throw new Error('Horizons has no ' + row[0]);
+    const { p, err } = await fit(dir, row, id, true),
+      [a, e, inc, node, w, ma, n, dw, dn, ...swings] = p;
+    // at the end: how many degrees it can be off, then the slow swings (sine and cosine part in degrees, turns a day)
+    moons.push([
+      row[0],
+      row[1],
+      Math.round(a),
+      +e.toFixed(6),
+      turn(w),
+      turn(ma),
+      +inc.toFixed(4),
+      turn(node),
+      sig(360 / n, 11),
+      sig(dw, 7),
+      sig(dn, 7),
+      row[11],
+      EPOCH,
+      row[13],
+      Math.max(0.1, sig(err, 2)),
+      ...swings.map((x, i) => (i % 3 === 2 ? sig(x, 7) : +x.toFixed(3))),
+    ]);
+  }
   for (const [des, id, name, more] of BIG) {
+    for (const m of more.moons || []) if (m[4]) m[4] = await orbit(dir, m[4], des);
     const o = JSON.parse(
         page(
           `sbdb-${des.replace(/\W/g, '_')}.json`,

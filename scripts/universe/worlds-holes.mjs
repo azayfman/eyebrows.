@@ -1,5 +1,6 @@
 // Black holes that deserve more than a line in a catalogue: numbers from the papers named in docs/universe/worlds.md, and what to say about them.
 // m: mass in suns. mate: the star beside it { name, teff, r and m in suns, id (its id in the star catalogue) }. P: days, e, i: degrees, a: AU.
+// of: the galaxy it lies in (its id in core/galaxies.json.gz), whose distance it gets. limit: 'least' or 'most' when the mass is only that.
 // disc: 'bright' (gas falls in and glows), 'thick' (thin hot gas, as around M87*), 'dim' (a little gas), 'no' (only bends light). jet: 0 to 1.
 
 const x = (id, name, ra, dec, pc, m, o) => ({ id, name, ra, dec, pc, m, ...o });
@@ -34,7 +35,7 @@ export const STARS = [
   }),
   x('A0620-00', 'A0620-00', 0, 0, 1060, 6.6, {
     cat: 7,
-    also: ['V616 Monocerotis', 'V616 Mon', '3A 0620-003', 'Nova Monocerotis 1975'],
+    also: ['1A 0620-00', '1A 0620-003', 'V616 Monocerotis', 'V616 Mon', '3A 0620-003', 'Nova Monocerotis 1975'],
     mate: { name: 'The star of A0620-00', teff: 4400, r: 0.67, m: 0.4 },
     P: 0.32301,
     i: 51,
@@ -53,7 +54,7 @@ export const STARS = [
     kelvin: 10500,
     jet: 0.9,
     rank: 70,
-    text: 'The first thing in our galaxy whose jets seemed to move faster than light, a trick of the viewing angle: they come towards us at 98 percent of its speed. The black hole turns almost as fast as one can.',
+    text: 'The first thing in our galaxy whose jets seemed to move faster than light, a trick of the viewing angle: they come towards us at 65 to 81 percent of its speed. The black hole turns almost as fast as one can.', // speed: Reid and others 2014, arXiv 1409.2453
   }),
   x('GROJ1655-40', 'GRO J1655-40', 0, 0, 3200, 5.4, {
     cat: 21,
@@ -134,7 +135,7 @@ export const STARS = [
     jet: 0.7,
     rank: 42,
     text: 'It lit up in August 2023 as one of the brightest X-ray sources of the decade, with the longest steady jet that has been seen on such a black hole.',
-    guess: 'Its mass is known only as a lower limit.',
+    guess: 'Its mass is known only as a lower limit: more than 3 suns.', // Mata Sanchez and others 2024
   }),
   x('SS433', 'SS 433', hms(19, 11, 49.56), dms(4, 58, 57.8), 5500, 15, {
     also: ['V1343 Aquilae'],
@@ -206,17 +207,20 @@ export const STARS = [
     guess: 'The mass is a lower limit, and its exact place in the cluster is made up.',
   }),
   // in neighbour galaxies
-  x('M33X-7', 'M33 X-7', 23.3889, 30.5447, 840000, 15.65, {
-    mate: { name: 'The star of M33 X-7', teff: 35000, r: 19.6, m: 70 },
+  // masses: Ramachandran and others 2022, arXiv 2208.07773 (before that 15.7 and 70)
+  x('M33X-7', 'M33 X-7', 23.3889, 30.5447, 0, 11.4, {
+    of: 'M33',
+    mate: { name: 'The star of M33 X-7', teff: 31000, r: 20.5, m: 38 },
     P: 3.453,
     i: 74.6,
     disc: 'bright',
     kelvin: 10000,
     jet: 0.3,
     rank: 46,
-    text: 'A black hole in the Triangulum galaxy with a blue giant of 70 suns, one of the heaviest stars beside any black hole. The star covers it every three and a half days.',
+    text: 'A black hole in the Triangulum galaxy with a blue giant of 38 suns beside it. The star covers it every three and a half days.',
   }),
-  x('LMCX-1', 'LMC X-1', hms(5, 39, 38.83), dms(69, 44, 35.7, -1), 49600, 10.9, {
+  x('LMCX-1', 'LMC X-1', hms(5, 39, 38.83), dms(69, 44, 35.7, -1), 0, 10.9, {
+    of: 'LMC',
     mate: { name: 'The star of LMC X-1', teff: 33200, r: 17, m: 31.8 },
     P: 3.90917,
     i: 36.4,
@@ -226,7 +230,8 @@ export const STARS = [
     rank: 46,
     text: 'A black hole in the Large Magellanic Cloud that never rests: it swallows the wind of a blue giant and lights up the gas around for some 30 light years.',
   }),
-  x('LMCX-3', 'LMC X-3', hms(5, 38, 56.63), dms(64, 5, 3.3, -1), 49600, 7, {
+  x('LMCX-3', 'LMC X-3', hms(5, 38, 56.63), dms(64, 5, 3.3, -1), 0, 7, {
+    of: 'LMC',
     mate: { name: 'The star of LMC X-3', teff: 16000, r: 4.4, m: 3.6 },
     P: 1.7048,
     i: 69.2,
@@ -235,7 +240,8 @@ export const STARS = [
     rank: 40,
     text: 'A black hole in the Large Magellanic Cloud that pulls gas straight off a blue star, over a bridge between the two.',
   }),
-  x('VFTS243', 'VFTS 243', hms(5, 38, 8.4), dms(69, 9, 19, -1), 49600, 10.1, {
+  x('VFTS243', 'VFTS 243', hms(5, 38, 8.4), dms(69, 9, 19, -1), 0, 10.1, {
+    of: 'LMC',
     mate: { name: 'The star of VFTS 243', teff: 36000, r: 10.3, m: 25 },
     P: 10.4031,
     e: 0.017,
@@ -244,7 +250,8 @@ export const STARS = [
     rank: 42,
     text: 'A dark black hole beside a blue star in the Tarantula Nebula. Its round orbit shows that the star before it fell in quietly, without an explosion.',
   }),
-  x('NGC300X-1', 'NGC 300 X-1', hms(0, 55, 10), dms(37, 42, 12.2, -1), 1880000, 17, {
+  x('NGC300X-1', 'NGC 300 X-1', hms(0, 55, 10), dms(37, 42, 12.2, -1), 0, 17, {
+    of: 'NGC300',
     mate: { name: 'The star of NGC 300 X-1', teff: 75000, r: 4.8, m: 26 },
     P: 1.3663,
     i: 60,
@@ -270,7 +277,8 @@ export const STARS = [
     rank: 50,
     text: 'The best example of a black hole between the small ones and the giants: about 20,000 suns, at the edge of a distant galaxy. It is probably what is left of a small galaxy that was swallowed.',
   }),
-  x('M82X-1', 'M82 X-1', hms(9, 55, 50.01), dms(69, 40, 46), 3.6e6, 400, {
+  x('M82X-1', 'M82 X-1', hms(9, 55, 50.01), dms(69, 40, 46), 0, 400, {
+    of: 'M82',
     disc: 'bright',
     kelvin: 11000,
     jet: 0.4,
@@ -322,7 +330,8 @@ export const GIANTS = [
     text: 'Probably two black holes: a small one of 150 million suns goes round one of 18 billion every twelve years and dives through its disc twice each time, with a flash brighter than a whole galaxy.',
     guess: 'The two black holes are one way to explain the flashes. Newer work gives much smaller masses.',
   }),
-  x('3C273', '3C 273', hms(12, 29, 6.7), dms(2, 3, 8.6), 0, 5.5e8, {
+  // mass: GRAVITY collaboration 2018, arXiv 1811.11195
+  x('3C273', '3C 273', hms(12, 29, 6.7), dms(2, 3, 8.6), 0, 3e8, {
     z: 0.158,
     disc: 'bright',
     kelvin: 9800,
@@ -339,14 +348,15 @@ export const GIANTS = [
     text: 'One of the most powerful quasars, with perhaps 40 billion suns. It was already that heavy when the universe was less than two billion years old.',
     guess: 'The mass is worked out from its light and could be smaller.',
   }),
-  x('J0529-4351', 'SMSS J0529-4351', hms(5, 29, 15.8), dms(43, 51, 52, -1), 0, 1.7e10, {
+  // mass: GRAVITY+ collaboration 2025, arXiv 2509.13911, from the gas that moves around it. From its light alone, 17 billion had been worked out
+  x('J0529-4351', 'SMSS J0529-4351', hms(5, 29, 15.8), dms(43, 51, 52, -1), 0, 8e8, {
     also: ['J0529-4351'],
     z: 3.962,
     disc: 'bright',
     kelvin: 9600,
     jet: 0.2,
     rank: 70,
-    text: 'The brightest thing known in the universe: it shines like 500 trillion suns and swallows about one Sun every day. For years it was taken for a star of our own galaxy.',
+    text: 'The brightest thing known in the universe: it shines like 500 trillion suns and swallows about one Sun every day. For years it was taken for a star of our own galaxy. When its gas was measured in 2025, the hole turned out to be twenty times lighter than thought.',
   }),
   x('J2157-3602', 'SMSS J2157-3602', hms(21, 57, 28.21), dms(36, 2, 15.1, -1), 0, 3.4e10, {
     also: ['J2157-3602'],
@@ -409,8 +419,8 @@ export const GIANTS = [
     rank: 60,
     text: 'One of the earliest black holes known: its light left 430 million years after the beginning. It seems to swallow gas five times faster than should be possible for long.',
   }),
-  x('CEERS1019*', 'CEERS 1019*', hms(14, 20, 8.5), dms(52, 53, 26.4), 0, 9e6, {
-    also: ['EGSY8p7*'],
+  x('EGSY8p7*', 'CEERS 1019*', hms(14, 20, 8.5), dms(52, 53, 26.4), 0, 9e6, {
+    also: ['EGSY8p7*', 'CEERS1019*'],
     z: 8.679,
     disc: 'bright',
     kelvin: 9600,
@@ -448,6 +458,14 @@ export const GIANTS = [
     kelvin: 4000,
     rank: 52,
     text: 'The first black hole that was weighed by the way it bends the picture of a galaxy behind it: 33 billion suns.',
+  }),
+  // mass: Melo-Carneiro and others 2025, arXiv 2502.13788
+  x('CosmicHorseshoe*', 'The black hole of the Cosmic Horseshoe', 177.1381, 19.5008, 0, 3.6e10, {
+    also: ['Cosmic Horseshoe*', 'Cosmic Horseshoe black hole', 'SDSS J1148+1930*'],
+    z: 0.4457,
+    disc: 'no',
+    rank: 60,
+    text: '36 billion suns, weighed in 2025 by the stars around it and by the way it bends the light of a galaxy far behind. It sleeps in the middle of the Cosmic Horseshoe, one of the heaviest galaxies known.',
   }),
   x('IC1101*', 'IC 1101*', hms(15, 10, 56.1), dms(5, 44, 41), 0, 4e10, {
     z: 0.078,

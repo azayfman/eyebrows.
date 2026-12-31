@@ -6,14 +6,27 @@ A personal open-source intelligence dashboard that runs entirely in your browser
 
 ## How it is published
 
-Every change on the `main` branch is tested and then published by **Actions → Refresh data and publish**. A change that fails a test is not published. The same job runs every hour to fetch new data. Nothing needs to be set up again.
+Every change on the `main` branch is tested and then published by **Actions → Refresh data and publish**. A change that fails a test is not published: the site stays on the version before it and goes on with fresh data. Nothing needs to be set up again.
 
 - To publish now: open that action and press **Run workflow**. To fetch a source early, write its name in the box, for example `fires, news`, or `all`.
-- A source that fails keeps its older copy. When one keeps failing (three times its interval, at least a day), the job opens an issue here called “Some sources have stopped refreshing”, and closes it when all is well again.
+- **How fresh the copies are.** News, fires, calls and the like are meant to be fetched once an hour. GitHub starts only a few of the runs that are planned, though: without the clock below a copy is often five to ten hours old. The site shows the age of every copy.
+- A source that fails keeps its older copy. When one keeps failing (three times its interval, at least a day), the job opens an issue here called “Some sources have stopped refreshing”, and closes it when all is well again. It does the same for code that fails its tests, for a site that grows too large, and for timers that are about to stop. GitHub sends you a mail for each.
 - **Actions → Other browsers** runs the same tests in the engines behind Safari and Firefox. It never holds up publishing.
-- GitHub often starts hourly runs late, and skips some when it is busy.
-- GitHub pauses scheduled runs after 60 days without a commit. Press **Enable workflow** in the Actions tab to start them again.
-- For your own copy in another repository: put the code on `main`, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The link preview in `index.html` holds this site's address, so change it there too.
+- GitHub switches timers off after 60 days without a change of the code. The job switches them on again from day 40 on. Should that not work, an issue tells you what to press.
+
+### A real clock
+
+One setting, made once, turns “a few times a day” into “every hour”. It is free and needs no other account:
+
+1. On the page of this repository open **Settings → Environments → New environment** and call it `hourly`.
+2. Tick **Wait timer**, type `55` and press **Save protection rules**.
+3. Open **Actions → Keep the data fresh** and press **Run workflow**.
+
+From then on each check asks GitHub to wake the next one after 55 minutes. No machine runs while it waits. To stop it, delete the environment.
+
+### Your own copy
+
+Put the code on `main` of another repository, choose **Settings → Pages → Source: GitHub Actions**, then run the action once. The link preview in `index.html` holds this site's address, so change it there too.
 
 ## On your own computer
 
@@ -42,19 +55,31 @@ Many sources let any web page read them, so those are live. Others refuse, or ar
 
 Keys are forgotten when the tab closes unless you choose to keep them. Every GitHub Pages site of one account shares one web address, so a key kept without a lock can be read by any other site you publish there. Choose **locked with a passphrase** to keep one safely. Do not type keys into a copy of this site that you do not control.
 
+## What the sources see
+
+Every source that is asked sees the internet address of your connection, as with any website, and the web address of this site. The browser adds that line by itself (it is called _Origin_), and no page can leave it out. On GitHub Pages it is `https://<account>.github.io`, so a service that is asked about a website, a company or an e-mail address can tell whose site asked. Nothing else is sent along: no page address, no cookies.
+
+A neutral address cures this, and gives the site a storage of its own that no other site of the account can read:
+
+1. Make a backup first (Settings → Save everything to a file). What is stored belongs to the old address and does not move by itself.
+2. Make a free GitHub organisation with a name that says nothing about you, and move the repository there (**Settings → General → Transfer ownership**). The site then lives at `https://<organisation>.github.io/…`. A domain of your own does the same (**Settings → Pages → Custom domain**).
+3. Change the address in the link preview of `index.html`, open the site at its new address and load the backup.
+
 ## Where your work is stored
 
 Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters.
 
 - **iPhone and iPad:** Safari can delete a site's data after about a week without a visit. Adding Highbrow to the home screen (Share, then Add to Home Screen) prevents that. The home-screen copy has its own storage, so export a case from Safari and import it there. It needs iOS 16.4 or newer.
 - **Clearing the map:** each thing shown has a button along the top of the map. Press it to hide that layer and again to bring it back; Hide all takes everything away at once. To let go of something you selected, press it again, press an empty spot, or use Escape or Deselect. Hide panels leaves only the map.
+- **Newer versions:** Highbrow says when one is ready, and Settings keeps a mark until you press Reload. At the end of Settings you see which version is running and can look for a newer one. Files that did not change are not loaded again.
+- **Where you were:** opened within a day, the app returns to the last screen. Back closes an open window first.
 - **Without a connection:** after one visit the site opens offline, with the last copies of the data for every screen you have opened. Live layers, map pictures and lookups need a connection.
 
 ## Limits
 
 - The cameras you can watch are only those that their owners publish for everyone: road authorities, cities, parks, volcano observatories and ocean buoys. Doorbells, private cameras and cameras that merely lack a password are left out on purpose. Live video comes from California, Colorado, Delaware, Indiana, Iowa, Maryland, Minnesota, Missouri, West Virginia and Seattle, from Thailand, Semarang in Indonesia, Keelung in Taiwan and the motorways of Luxembourg, and from public bodies with a live channel, such as Japan's river offices; London sends short clips; the others send pictures. New York State, Virginia, South Carolina and Wisconsin have live video too, but their terms ask for permission or conditions first, so they are left out. Once a day every stream is asked whether it is on. One that is off is not counted as live video, though it can still be tried, and one that stops in between says so.
 - Live ships are shown for the northern Baltic only, from Finland's open data. Other seas need a paid or registered feed. Civil aircraft need the relay. Nothing is made up in their place.
-- Trains are those of Amtrak, VIA Rail, Brightline and Finland; goods trains and other railways are not shown. No-fly zones and airport delays are copies that are about an hour old and are no help for planning a flight.
+- Trains are those of Amtrak, VIA Rail, Brightline and Finland; goods trains and other railways are not shown. No-fly zones and airport delays are copies that can be hours old and are no help for planning a flight.
 - Radio stations play straight from each station. Some no longer answer or do not let other sites play them, and for about half of them only the state or country is known. Street photos are those that people and towns have shared on Panoramax: many in France, fewer elsewhere.
 - The front line in Ukraine is drawn by DeepState, a Ukrainian group; others draw some places differently. The incidents that harmed civilians come from Bellingcat's list, which ends in July 2025. GPS interference shows the last full day, measured by aircraft: no colour means no trouble or no aircraft.
 - A site that is not on the phishing list is not proven safe. The list holds only the newest reports.
@@ -80,6 +105,6 @@ npm run lint                   # layout and common mistakes
 
 ## Data credits
 
-OpenStreetMap contributors (ODbL; includes DeFlock plate readers and cameras), Panoramax contributors (photographer and licence with each photo), Amtraker (ODC-By), Radio Browser, FAA, US Department of Defense, OpenFreeMap, OpenMapTiles, Esri and Maxar imagery, Mapterhorn (elevation), NASA (GIBS, FIRMS, JPL, Images), NOAA, USGS, Smithsonian GVP, GDACS, WHO, UNHCR, UN OCHA, IFRC, World Bank, EFF Atlas of Surveillance (CC BY), OpenCelliD (CC BY-SA), TeleGeography Submarine Cable Map (CC BY-SA), NYC DOT, Caltrans, TfL, Austin, Fintraffic (CC BY), Iowa DOT, Maryland CHART, DelDOT, Seattle DOT, WSDOT, MnDOT, MoDOT, CDOT, INDOT, KDOT, NDOT, MDOT, ODOT (camera pictures courtesy of ODOT), NDDOT, SDDOT, WVDOT, ALDOT, iTIC Foundation and the Department of Highways of Thailand, City of Semarang, Keelung City, CITA Luxembourg, DGT Spain, eismoinfo.lt, Calgary, Toronto, Transport Department Hong Kong, NZTA, Vegagerðin (CC BY), US National Park Service, NOAA National Data Buoy Center, IMF PortWatch, GDELT, OONI, IODA, CelesTrak, adsb.lol (ODbL), Wikidata, GLEIF, SEC, USAspending, OFAC, UN Security Council, ICIJ, Have I Been Pwned, XposedOrNot, Tranco, HackerTarget, NHTSA, OSINT Framework, ransomware.live, abuse.ch, WRI Global Power Plant Database (CC BY), Safecast, d3-celestial, the catalogues and maps of the universe (ESA Gaia and Planck, HYG (CC BY-SA), OpenNGC (CC BY-SA), SDSS, DESI (CC BY), Solar System Scope (CC BY), DAMIT (CC BY), NASA Exoplanet Archive, VizieR, ATNF and others listed in [docs/SOURCES.md](docs/SOURCES.md)), Natural Earth, OurAirports, GeoNames, the police forces, cities and counties behind the Crime section (listed in [docs/SOURCES.md](docs/SOURCES.md)), and the news sites named on each item. Library licences are in `vendor/LICENSES.txt`.
+OpenStreetMap contributors (ODbL; also the plate readers and cameras, which volunteers enter there, many of them through DeFlock), Panoramax contributors (photographer and licence with each photo), Amtraker (ODC-By), Radio Browser, FAA, US Department of Defense, OpenFreeMap, OpenMapTiles, Esri and Maxar imagery, Mapterhorn (elevation), NASA (GIBS, FIRMS, JPL, Images), NOAA, USGS, Smithsonian GVP, GDACS, WHO, UNHCR, UN OCHA, IFRC, World Bank, EFF Atlas of Surveillance (CC BY), OpenCelliD (CC BY-SA), TeleGeography Submarine Cable Map (CC BY-SA), NYC DOT, Caltrans, TfL, Austin, Fintraffic (CC BY), Iowa DOT, Maryland CHART, DelDOT, Seattle DOT, WSDOT, MnDOT, MoDOT, CDOT, INDOT, KDOT, NDOT, MDOT, ODOT (camera pictures courtesy of ODOT), NDDOT, SDDOT, WVDOT, ALDOT, iTIC Foundation and the Department of Highways of Thailand, City of Semarang, Keelung City, CITA Luxembourg, DGT Spain, eismoinfo.lt, Calgary, Toronto, Transport Department Hong Kong, NZTA, Vegagerðin (CC BY), US National Park Service, NOAA National Data Buoy Center, IMF PortWatch, GDELT, OONI, IODA, CelesTrak, adsb.lol (ODbL), Wikidata, GLEIF, SEC, USAspending, OFAC, UN Security Council, ICIJ, Have I Been Pwned, XposedOrNot, Tranco, HackerTarget, NHTSA, OSINT Framework, ransomware.live, abuse.ch, WRI Global Power Plant Database (CC BY), Safecast, d3-celestial, the catalogues and maps of the universe (ESA Gaia and Planck, HYG (CC BY-SA), OpenNGC (CC BY-SA), SDSS, DESI (CC BY), Solar System Scope (CC BY), DAMIT (CC BY), NASA Exoplanet Archive, VizieR, ATNF and others listed in [docs/SOURCES.md](docs/SOURCES.md)), Natural Earth, OurAirports, GeoNames, the police forces, cities and counties behind the Crime section (listed in [docs/SOURCES.md](docs/SOURCES.md)), and the news sites named on each item. Library licences are in `vendor/LICENSES.txt`.
 
 [docs/SOURCES.md](docs/SOURCES.md) lists every source with its terms, and names the few whose terms need a decision before wider use.

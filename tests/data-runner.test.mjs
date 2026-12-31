@@ -225,9 +225,45 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
     m.hangs,
   );
   check('a job made from another runs after it, once', ran.join() === 'first,second', ran);
+  check('and is as old as the one it is made from', m.second.updated === m.first.updated && m.second.after === 'first', [
+    m.first,
+    m.second,
+  ]);
   check('results say what happened', one.results.length === 6 && one.results.filter(x => x.ok).length === 4, one.results);
   const again = await runJobs(list, { out: tmp });
   check('nothing is asked twice in a row', again.results.length === 0, again.results);
+  {
+    // two days later the first one does not answer: what is made from it stays as it is, and does not pretend to be newer
+    const both = { second: list.second, first: { ...list.first, run: () => Promise.reject(new Error('refused')) } },
+      f = path.join(tmp, 'manifest.json'),
+      old = JSON.parse(await fs.readFile(f, 'utf8')),
+      then = new Date(Date.now() - 2 * DAY).toISOString();
+    for (const id of ['first', 'second']) old[id].updated = then;
+    await fs.writeFile(f, JSON.stringify(old));
+    ran.length = 0;
+    const r2 = await runJobs(both, { out: tmp }),
+      m2 = await read('manifest.json');
+    check(
+      'a job made from another is not made again while that one fails',
+      !ran.length && r2.results.map(x => x.id).join() === 'first' && m2.second.updated === then && m2.first.updated === then,
+      r2.results,
+    );
+    check(
+      'nobody is told about it twice',
+      overdue(both, { ...m2, first: { ...m2.first, since: new Date(Date.now() - 20 * DAY).toISOString() } }).length === 1,
+    );
+    // a copy with another date than its source, as earlier versions made them, is made again once
+    old.second.updated = new Date().toISOString();
+    old.first.updated = new Date().toISOString().replace(/\d\dZ$/, '00Z');
+    await fs.writeFile(f, JSON.stringify(old));
+    const r3 = await runJobs(list, { out: tmp, only: [], group: 'daily' }),
+      r4 = await runJobs(list, { out: tmp, group: 'daily' });
+    check(
+      'a copy with another date than its source is made again once',
+      r3.results.map(x => x.id).join() === 'second' && !r4.results.length,
+      [r3.results, r4.results],
+    );
+  }
   await runJobs(
     {
       good: {
@@ -329,18 +365,13 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
     late.map(x => x.source).join() === 'H,Half (b)',
     late,
   );
-  const text = alarmText(late, past(DAY), now);
+  const text = alarmText(late);
   check(
     'the message says what, since when and why',
     text.includes('**H**, since 2026-06-14') && text.includes('error 503'),
     text,
   );
-  check('nothing wrong: no message', alarmText([], past(DAY), now) === '');
-  check(
-    'two quiet months are announced before GitHub stops the timer',
-    /stops on 2026-06-24/.test(alarmText([], past(51 * DAY), now)),
-    alarmText([], past(51 * DAY), now),
-  );
+  check('nothing wrong: no message', alarmText([]) === '');
   const evil = summary({ a: hourly }, {}, [{ id: 'a', ok: false, error: 'x | `y` <img> @someone\n# z' }], now);
   check('the text of an error cannot change the table or call people', !/<img>|@someone|\n# z/.test(evil), evil);
   const files = { GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: path.join(tmp, 'sum'), GITHUB_OUTPUT: path.join(tmp, 'outp') };

@@ -23,7 +23,7 @@ const LOOK = {
   hot: { from: 2.2, deep: 0.022, less: 0.75, grain: 0, edge: 0.6, corona: 0.8, lumps: 0 },
   white: { from: 2, deep: 0.012, less: 0.6, grain: 0, edge: 0.35, corona: 0.25, lumps: 0 },
   brown: { from: 3, deep: 0.04, less: 0.7, grain: 0, edge: 0.8, corona: 0, lumps: 0 },
-  wind: { from: 1.8, deep: 0.09, less: 0.7, grain: 0, edge: 7, corona: 1.4, lumps: 0.02 },
+  wind: { from: 1.8, deep: 0.09, less: 0.7, grain: 0, edge: 7, corona: 1.4, lumps: 0.01 },
 };
 
 const LOG_V = '#include <common>\n#include <logdepthbuf_pars_vertex>\n',

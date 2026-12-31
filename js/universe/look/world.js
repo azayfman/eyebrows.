@@ -531,13 +531,13 @@ export function worldBody(U, o) {
       into(E2, uniforms.oE2.value);
       into(L, uniforms.oSun.value);
       const alt = Math.max(far / r - 1, 1e-6),
-        c = daylight(sun.teff || 5772);
+        c = daylight(sun.teff || 5772).map(v => v * 0.85); // as bright as the planets of the Sun
       uniforms.uLight.value.set(c[0], c[1], c[2]);
       uniforms.uStar?.value.copy(uniforms.uLight.value);
       if (sun2) {
         between(place, sun2.place, to);
         const n2 = length(to),
-          k = Math.min(1, ((sun2.lum || 0) / (sun.lum || 1)) * (n / n2) ** 2),
+          k = 0.85 * Math.min(1, ((sun2.lum || 0) / (sun.lum || 1)) * (n / n2) ** 2),
           c2 = daylight(sun2.teff);
         into(L2.set(to[0] / n2, to[1] / n2, to[2] / n2), uniforms.oSun2.value);
         uniforms.uLight2.value.set(c2[0] * k, c2[1] * k, c2[2] * k);

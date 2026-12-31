@@ -141,16 +141,18 @@ uniform float uTime;
 ${WINDS}
 #endif
 struct Ground { vec3 colour; float wet, rough; vec3 glow; };
-vec3 warmth(float k){ float t = clamp(k, 700., 30000.) / 100.; vec3 c = vec3(1.); if (t < 66.) c = vec3(1., clamp(.39008158 * log(t) - .63184144, 0., 1.), t <= 19. ? 0. : clamp(.54320679 * log(t - 10.) - 1.19625409, 0., 1.)); return c * c * c; }
-// strength of the glow of something hot, as the eye would take it in: faint red at 900 K, blinding at 3000 K
-float shine(float k){ return pow(max(k - 750., 0.) / 1000., 2.6); }
+// The glow of something hot, as an eye would take it in: dark red at 900 K, orange, yellow, nearly white at 3000 K.
+// The colours are kept below the point where the picture would wash them out.
+vec3 ember(float k){
+  vec3 c = mix(vec3(0.), vec3(.1, .006, 0.), smoothstep(700., 950., k)); c = mix(c, vec3(.5, .05, .006), smoothstep(900., 1350., k)); c = mix(c, vec3(1.05, .25, .025), smoothstep(1300., 1750., k));
+  c = mix(c, vec3(1.45, .7, .14), smoothstep(1700., 2300., k)); return .55 * mix(c, vec3(1.8, 1.3, .62), smoothstep(2200., 3200., k)); }
 Ground paint(vec4 H, vec3 p, float slope, float fine){
   Ground g = Ground(vec3(.5), 0., 1., vec3(0.)); float h = H.x, lat = abs(p.z);
 #ifdef GAS
   float t = clamp(H.x + .05 * fine, 0., 1.) * 3.; vec3 c = mix(mix(mix(uC[0], uC[1], smoothstep(0., 1., t)), uC[2], smoothstep(1., 2., t)), uC[3], smoothstep(2., 3., t));
   c *= .86 + .28 * H.w; c = mix(c, uC[4], H.y * .55); c = mix(c, uC[5], H.z * .8); g.colour = mix(c, uC[6], smoothstep(.62, 1., lat) * .7);
   if (uHeat.z > 0.) { // the darker the clouds, the deeper and hotter one sees
-    float day = smoothstep(-.35, 1., p.x + .22), k = mix(uHeat.y, uHeat.x, day) * (1.09 - .22 * H.x + .05 * fine - .1 * H.y); g.glow = warmth(k * .86) * shine(k) * uHeat.z; }
+    float day = smoothstep(-.35, 1., p.x + .22), k = mix(uHeat.y, uHeat.x, day) * (1.17 - .4 * H.x + .06 * fine - .1 * H.y); g.glow = ember(k) * uHeat.z * mix(1., .09, smoothstep(2100., 1300., k) * smoothstep(-.1, .5, p.x)); } // on the day side of the cooler ones the light of the star wins
 #elif TYPE == 0
   g.colour = mix(uC[0], uC[1], smoothstep(.3, .75, h + .3 * (H.w - .5))); g.colour = mix(g.colour, uC[2], H.y * .8); g.colour *= .8 + .4 * H.w + .16 * fine; g.colour = mix(g.colour, uC[3], clamp(H.z, 0., 1.) * .75 + .12 * smoothstep(.25, .8, slope));
 #elif TYPE == 2
@@ -168,7 +170,7 @@ Ground paint(vec4 H, vec3 p, float slope, float fine){
   vec3 water = mix(uC[1], uC[0], smoothstep(0., .07, deep)); water = mix(water, uC[0] * .72, smoothstep(.05, .3, deep));
   float green = smoothstep(.3, .62, H.y + .1 * fine + .3 * H.z) * smoothstep(.12, .42, warm) * smoothstep(.45, .2, h - sea);
   vec3 ground = mix(uC[4], uC[5], smoothstep(.3, .75, H.w)); ground = mix(ground, uC[6], smoothstep(.1, .4, slope + (h - sea) * .9) * .8); ground = mix(ground, mix(uC[2], uC[3], smoothstep(.5, .85, H.y)), green * .92); ground = mix(ground, uC[4] * 1.15, smoothstep(.012, .0, h - sea) * .6); ground *= .88 + .26 * H.w + .1 * fine;
-  float snow = smoothstep(.1, -.02, warm + .25 * slope), ice = smoothstep(-.03, -.09, warm + .1 * (H.w - .5)); vec3 white = vec3(.86, .9, .94);
+  float snow = smoothstep(.1, -.02, warm + .25 * slope), ice = smoothstep(-.03, -.09, warm + .1 * (H.w - .5)); vec3 white = vec3(.6, .65, .7);
   // sea ice breaks up into floes at its edge
   float floes = smoothstep(.02, -.05, warm + .16 * (H.y - .5)) * smoothstep(.38, .5, H.w + fine * .1 + smoothstep(.0, -.14, warm)); 
   g.colour = mix(mix(ground, white, snow), mix(water, white * mix(.72, 1., H.w), max(ice * .96, floes * .9)), wet); g.wet = wet * (1. - max(ice, floes)); g.rough = .16;
@@ -179,10 +181,11 @@ Ground paint(vec4 H, vec3 p, float slope, float fine){
 #elif TYPE == 8
   // hottest under the star; the rock there is molten, farther away only the cracks glow
   float day = clamp(p.x, 0., 1.), k = max(uHeat.x * pow(day, .25), uHeat.y), flow = gn(p * 60. + vec3(uTime * .02)) * .5 + gn(p * 23. - vec3(uTime * .012));
-  float molten = smoothstep(.0, .42, (k - uHeat.w) / 700. + (.5 - h) * 2.2 + .35 * (H.y - .5) + .1 * fine), crack = H.z * smoothstep(uHeat.w - 1500., uHeat.w - 200., k + 500. * H.y);
+  float share = clamp((k - uHeat.w) / 1100., 0., 1.), molten = smoothstep(.0, .05, .35 + .15 * share - h + .012 * fine) * smoothstep(-200., 100., k - uHeat.w), // seas of lava in the low parts, wider under the star
+     crack = H.z * smoothstep(uHeat.w - 1500., uHeat.w - 200., k + 500. * H.y);
   g.colour = mix(uC[0], uC[1], smoothstep(.3, .8, H.w + fine * .15)); g.colour = mix(g.colour, uC[2], smoothstep(.55, .75, h) * .5);
-  float hot = 1500. + 500. * clamp((k - uHeat.w) / 900., 0., 1.) + 170. * flow + 120. * (H.w - .5), skin = smoothstep(.25, .6, H.w + .35 * flow) * smoothstep(1., .3, (k - uHeat.w) / 1100.);
-  hot = mix(hot, hot - 480., skin); g.glow = (warmth(hot) * shine(hot) * molten * 1.5 + warmth(1500.) * shine(1500.) * 1.4 * pow(crack, 1.5) * (1. - molten)) * uHeat.z; g.colour *= 1. - .8 * molten;
+  float hot = 1500. + 560. * share + 210. * flow + 120. * (H.w - .5), skin = smoothstep(.35, .7, H.w + .4 * flow) * (1. - .5 * share);
+  hot = mix(hot, hot - 520., skin); g.glow = (ember(hot) * molten + ember(1560. + 200. * share) * pow(crack, 1.5) * (1. - molten)) * uHeat.z; g.colour *= 1. - .8 * molten;
 #endif
   return g;
 }

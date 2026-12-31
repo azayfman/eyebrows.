@@ -5,8 +5,9 @@ Files: `js/universe/layers/milkyway.js`, `nebulae.js`, `nebulae-great.js`, `nebu
 ## What one sees
 
 - **From the Sun** the Milky Way is NASA's star map without its stars. Leaving, it goes over into a volume between 6 and 60 parsecs. Until 2,500 parsecs a map of corrections by direction keeps the volume as bright, in every direction, as the photograph says; so nothing jumps.
+- **Inside the disc, away from the Sun,** the sky must stay as dark as ours. So the volume is scaled there: for every height above the disc it gets the mean brightness that the photograph has at that height. The nearest 1,500 parsecs hardly glow, because their stars are drawn one by one, and in the crowded middle only a third of the light is left, for the same reason. To check it, jump to a place in the disc and read `U.layers.get('milkyway').fog.low`: in the plane its mean should be close to the one at the Sun.
 - **From outside** it is a barred spiral. Four pictures from above (old stars, young stars, glowing gas, dust) are spread out by height and a light ray is followed through them. The layer adds up many rough pictures (`fog` in `cloud.js`), so that few steps are enough.
-- **Stars around the camera** are generated where the catalogues end (`swarm.js`). A cell, its shell and a number give every star, so the same ones are there when one comes back, and one can fly to them (`gen:milkyway:…`). They thin out where the real catalogue is complete (`U.starLimit`).
+- **Stars around the camera** are generated where the catalogues end (`swarm.js`). A cell, its shell and a number give every star, so the same ones are there when one comes back, and one can fly to them (`gen:mw:…`). They thin out where the real catalogue is complete (`U.starLimit`).
 - **Nebulae**: from afar small pictures; close up, volumes. Both come from the same shader, so one goes over into the other. The volume is a box of numbers (56, 80 or 128 points a side) which the graphics chip works out in a second, a few layers at a time: first the shape, then the light of up to four stars on its way through gas and dust.
 - **Pulsars**: points; close up a ball 24 km wide, field lines and two beams. They turn at their real speed, but never faster than once in 0.72 seconds: two beams would otherwise flash more than three times a second, which can harm people with epilepsy. The facts then say how many times slower it is shown.
 
@@ -53,6 +54,8 @@ After a change of a published file add `?v=2` where it is loaded.
 
 ## For other parts
 
+- At level `low` only one cloud is a volume at a time, at `medium` two, at `high` three. What one flies to or has chosen comes first, then what is close; the others are small pictures.
+- Rays of neighbouring pixels start at sixteen different depths, in squares of 4 by 4. `soft()` in `cloud.js` takes the exact mean over such a square; any other blur leaves a pattern of dots.
 - `swarm(U, { id, anchor, axes, density, … })` fills any galaxy with stars; `cloudBox` and `cloudRoom` draw any cloud.
 - `VEIL` and `veilOf(U)` in `cloud.js`: multiply the light of a star with `veil(gl_Position, parsecs)`, and it disappears behind the cloud that fills most of the picture.
 - `U.later` is a list of promises for what loads after the first picture, for tests.

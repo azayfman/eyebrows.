@@ -21,6 +21,7 @@ import {
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { geoLink } from '../core/coords.js';
+import { goHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { countries, countryAt, dest, nearestCity, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
@@ -797,6 +798,25 @@ function build() {
       { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
   }
+  /** Where the chosen thing is, as { lat, lon, name }. */
+  const spotNow = name => {
+      const [lon, lat] = S.sel.pos || S.at;
+      return { lat, lon, name };
+    },
+    onward = (label, hash) =>
+      btn(
+        label,
+        () => {
+          const p = spotNow(S.sel.placeName);
+          goHere(p, 'map');
+          location.hash = `${hash}${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`;
+        },
+        'sm',
+      ),
+    geoint = name =>
+      btn('Open in Geoint', () => (location.hash = geoLink(spotNow(name))), 'sm', {
+        title: 'Older satellite pictures, Sun and shadow, and what is near it',
+      });
   let stopPicture, parts; // the pieces of the panel that change while an item stays selected
   /**
    * Shows one item. at: [lon, lat]. quiet: the same item with newer facts, so nothing opens, scrolls or loses the keyboard.
@@ -875,17 +895,20 @@ function build() {
             },
             'sm',
           ),
-        at &&
-          btn(
-            'Open in Geoint',
-            () => {
-              const [lon, lat] = S.sel.pos || S.at;
-              location.hash = geoLink({ lon, lat, name: d.title });
-            },
-            'sm',
-            { title: 'Older satellite pictures, Sun and shadow, and what is near it' },
-          ),
+        at && !d.placeName && geoint(d.title),
       ),
+      // for a place: straight on to what the other parts of the app know about it
+      at &&
+        d.placeName &&
+        h(
+          'div',
+          { class: 'row', style: { marginTop: '9px' }, role: 'group', 'aria-label': 'More about this place' },
+          h('span', { class: 'fine' }, 'More about this place:'),
+          onward('Crimes', '#/map/crime/'),
+          onward('Cameras', '#/cameras/'),
+          onward('Night sky', '#/astro/sky/'),
+          geoint(d.placeName),
+        ),
       d.links?.length &&
         h(
           'div',
@@ -1434,6 +1457,7 @@ function build() {
     travel(() => map.flyTo({ ...start(), ...(!compact() && { padding: padding() }), duration: 1500 }));
   };
   S.go = p => {
+    goHere(p, 'map');
     select({ title: p.name, sub: p.sub, facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean), placeName: p.name }, [
       p.lon,
       p.lat,

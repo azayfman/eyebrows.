@@ -3,7 +3,6 @@
 import { h, set, fold, spinner, toast, debounce, plural } from './core/dom.js';
 import { findPlaces, localPlaces, parseCoords } from './core/geo.js';
 import { snap } from './core/net.js';
-import { goHere } from './core/here.js';
 import { BOARDTABS, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
 import { GROUPS, MEASURES, MODULES } from './map/layers.js';
 
@@ -280,7 +279,6 @@ const FIRST = { map: ['places', 'layers'], astro: ['universe'], investigate: ['l
 /** Opens what was chosen. open(address) resolves when that screen is there. */
 export const goer = open => ({
   async place(p) {
-    goHere(p, 'top');
     if (document.body.dataset.area !== 'map') await open('#/map/world');
     (await import('./map/map.js')).worldView().go(p);
   },

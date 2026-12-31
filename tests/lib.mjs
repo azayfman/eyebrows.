@@ -110,7 +110,14 @@ export async function context(br, { answers = {}, clock, first = false, ...opts 
   const ctx = await br.newContext({ viewport: { width: 1360, height: 820 }, ...opts }),
     by = clock ? +new Date(clock) - realNow : ahead;
   if (by) await ctx.addInitScript(setClock, by);
-  if (!first) await ctx.addInitScript(() => (localStorage['hb.met'] ??= '1'));
+  if (!first)
+    await ctx.addInitScript(() => {
+      try {
+        localStorage['hb.met'] ??= '1';
+      } catch {
+        // a frame without a place of its own to store things
+      }
+    });
   await ctx.route(
     u => u.hostname !== 'localhost',
     async r => {

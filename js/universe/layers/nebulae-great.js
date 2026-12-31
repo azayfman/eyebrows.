@@ -12,7 +12,7 @@ const GAS = { glow: 13, eat: 11, shine: 1.6, thick: 11 },
 /* prettier-ignore */
 export const LIST = [
   // where stars are born
-  { id: 'M42', name: 'Orion Nebula (M42)', also: ['Orion Nebula', 'NGC 1976', 'M43', 'Great Orion Nebula'], rank: 95, ra: 83.72, dec: -5.6, d: 412, r: 4.6, size: 26,
+  { id: 'M42', name: 'Orion Nebula (M42)', also: ['Orion Nebula', 'NGC 1976', 'M43', 'Great Orion Nebula'], rank: 95, ra: 83.72, dec: -5.6, d: 395, r: 4.4, size: 25,
     shape: GREAT.orion, seed: 42, stars: [[-0.16, 0.33, -0.09, 0.27, 1], [-0.25, 0.56, 0.03, 0.006, 1], [-0.2, 0.29, -0.02, 0.03, 0.5]], ...GAS, gain: 0.6, shine: 2.2, thick: 13, cold: [0.66, 0.07, 0.12], warm: [1, 0.24, 0.38], teal: [0.72, 0.95, 0.84],
     text: 'The closest place where many large stars are born. Four hot young stars, the Trapezium, have hollowed out the front of a dark cloud and make its wall glow.' },
   { id: 'NGC3372', name: 'Carina Nebula', also: ['NGC 3372', 'Eta Carinae Nebula', 'Keyhole Nebula'], rank: 92, ra: 161.1, dec: -59.65, d: 2350, r: 42, size: 300,
@@ -50,10 +50,10 @@ export const LIST = [
   { id: 'NGC1499', name: 'California Nebula', also: ['NGC 1499'], rank: 74, ra: 60.8, dec: 36.4, d: 440, r: 11, size: 70,
     shape: GREAT.california, seed: 14, stars: [[0.05, -0.62, 0.1, 0.42, 1]], ...GAS, gain: 0.513, glow: 9, cold: [0.8, 0.07, 0.07], warm: [1, 0.2, 0.22], teal: [1, 0.36, 0.38],
     text: 'A long ribbon of hydrogen, made to glow by the hot star Xi Persei south of it. Five times as long in the sky as the Moon is wide.' },
-  { id: 'IC1805', name: 'Heart Nebula', also: ['IC 1805', 'Sh2-190'], rank: 76, ra: 38.2, dec: 61.47, d: 2100, r: 46, size: 250,
+  { id: 'IC1805', name: 'Heart Nebula', also: ['IC 1805', 'Sh2-190'], rank: 76, ra: 38.2, dec: 61.47, d: 1954, r: 43, size: 230,
     shape: KINDS.hii, seed: 5, a: [1, 1.05, 1.1, 0.42], b: [0.55, 1.0, 0.2, 0.4], stars: [[0, 0, 0, 0.17, 1]], ...GAS, gain: 0.86, warm: [1, 0.25, 0.22],
     text: 'A thin bubble around a young cluster. Its red outline reminds one of a heart.' },
-  { id: 'IC1848', name: 'Soul Nebula', also: ['IC 1848', 'Westerhout 5', 'Sh2-199'], rank: 72, ra: 43.9, dec: 60.45, d: 2100, r: 38, size: 230,
+  { id: 'IC1848', name: 'Soul Nebula', also: ['IC 1848', 'Westerhout 5', 'Sh2-199'], rank: 72, ra: 43.9, dec: 60.45, d: 1954, r: 35, size: 210,
     shape: KINDS.hii, seed: 58, a: [0.8, 1.15, 1, 0.36], b: [0.7, 1.0, 0.2, 0.5], stars: [[-0.12, 0, 0, 0.12, 1], [0.32, 0.02, 0, 0.06, 1]], ...GAS, gain: 0.737, warm: [1, 0.25, 0.22],
     text: 'Neighbour of the Heart Nebula. Hot stars have hollowed it out, and pillars of dense gas point at them from the rim.' },
   { id: 'NGC7635', name: 'Bubble Nebula', also: ['NGC 7635', 'Caldwell 11'], rank: 76, ra: 350.2, dec: 61.2, d: 2400, r: 5, size: 7,

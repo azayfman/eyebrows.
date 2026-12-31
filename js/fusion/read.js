@@ -1,7 +1,8 @@
-import { ago, plural, num, when, fold } from '../core/dom.js';
+import { ago, plural, num } from '../core/dom.js';
 import { km } from '../core/geo.js';
 import { countBy } from '../core/charts.js';
-// What Fusion Center makes of the items it collected: links, alerts, the automatic assessment and the built-in analyst.
+import { stories } from './stories.js';
+// What Fusion Center makes of the items it collected: how sure they are, gaps, the automatic assessment and the material for Claude.
 // Everything here works on plain data, so it can be tested without a page.
 
 /* How sure an item is. The same words are used in the briefing Claude writes. */
@@ -23,11 +24,14 @@ export const SRC = [
   ['cyber', 'Security news', 'Security news sites', 2, 'news'],
   ['ransom', 'Ransomware claims', 'ransomware.live', 1, 'ransomware'],
   ['ooni', 'Censorship', 'OONI', 2, 'ooni'],
+  ['outages', 'Internet outages', 'IODA', 2],
   ['gdelt', 'Conflict reports in the press', 'GDELT', 1, 'gdelt'],
   ['launches', 'Rocket launches', 'Launch Library', 2],
 ];
 export const nameOf = id => SRC.find(s => s[0] === id)?.[1] || id;
 const DAY = 864e5;
+/** An item this old is no news any more. The search and the analyst still find it, but it is not counted and not sent anywhere. */
+export const OLD = 90 * DAY;
 
 export const magOf = x => x.mag ?? +(/\bM\s?(\d+(?:\.\d+)?)/.exec(x.title)?.[1] ?? NaN);
 export const levelOf = x =>
@@ -39,9 +43,20 @@ export function sureOf(x, base) {
   if (x.feed === 'launches' && /success|failure/i.test(x.status || JSON.stringify(x.facts || ''))) return 3;
   return base;
 }
-/** Something that stays the same when a headline is edited or a magnitude is revised. */
-export const keyOf = x =>
-  `${x.feed}|${x.id ?? (x.kind === 'News' || x.feed === 'gdelt' ? x.links?.[0]?.[1] : null) ?? `${x.title}|${Math.round(x.at / 6e4)}`}`;
+/** The alert level, when it is a serious one. */
+const serious = x => /^(red|orange)$/i.exec(levelOf(x))?.[0].toLowerCase() || '';
+/**
+ * Something that stays the same when a headline is edited or a magnitude is revised, but changes when a thing gets worse: a new
+ * week or state of a volcano, or a higher alert level.
+ */
+export function keyOf(x, level = ['gdacs', 'quakes'].includes(x.feed) ? serious(x) : '') {
+  const id =
+    x.id ?? (x.kind === 'News' || x.feed === 'gdelt' ? x.links?.[0]?.[1] : null) ?? `${x.title}|${Math.round(x.at / 6e4)}`;
+  return [x.feed, id, x.feed === 'volcanoes' && `${x.week}|${x.status}`, level].filter(Boolean).join('|');
+}
+/** The key of the same event one alert level lower. Whoever has seen the red alert has seen the orange one. */
+export const keyBelow = x =>
+  !['gdacs', 'quakes'].includes(x.feed) || !serious(x) ? null : keyOf(x, serious(x) === 'red' ? 'orange' : '');
 /** The same quake comes from USGS and from GDACS. It counts once: the measurement stays and takes over the alert level. */
 export function mergeQuakes(items) {
   const q = items.filter(x => x.feed === 'quakes');
@@ -53,110 +68,11 @@ export function mergeQuakes(items) {
           km(x.lat, x.lon, y.lat, y.lon) < 150 &&
           (Math.abs(y.at - t) < 18e5 || (Math.abs(y.at - t) < 1.5 * DAY && Math.abs(magOf(y) - magOf(x)) < 0.25)),
       );
-    if (same) same.level = levelOf(x);
+    if (same) {
+      same.level = levelOf(x);
+      same.twin = x;
+    }
     return !same;
-  });
-}
-
-/* ---- links between sources ---- */
-/** The headline that says best what a group is about: the one that shares most names with the others. */
-const typical = l => {
-  const n = new Map();
-  for (const x of l) for (const w of [...x.w, ...x.cc]) n.set(w, (n.get(w) || 0) + 1);
-  const score = x => [...x.w, ...x.cc].reduce((s, w) => s + Math.min(6, n.get(w) - 1), 0) + x.at / 1e13;
-  return [...l].sort((a, b) => score(b) - score(a));
-};
-/**
- * Items of different sources that belong together, newest three days. A country is enough for a country group. A shared name only
- * counts when the two items also share another name or a country, because one common name alone says little.
- */
-/** "Putin, Vladimir" -> "Vladimir Putin", when the words stand side by side in at least half of the items that have both. */
-function wholeNames(g) {
-  const texts = g.items.map(x => fold(`${x.title} ${x.text || ''}`)),
-    l = g.name.split(', ');
-  for (let again = true; again;) {
-    again = false;
-    for (const a of l)
-      for (const b of l) {
-        const [x, y] = [fold(a), fold(b)],
-          both = texts.filter(t => t.includes(x) && t.includes(y));
-        if (a === b || !both.length || both.filter(t => t.includes(`${x} ${y}`)).length * 2 < both.length) continue;
-        l[l.indexOf(a)] = `${a} ${b}`;
-        l.splice(l.indexOf(b), 1);
-        again = true;
-        break;
-      }
-  }
-  g.name = l.join(', ');
-}
-export function groups(items, hours = 72) {
-  const now = Date.now(),
-    l = items.filter(x => x.at <= now && now - x.at < hours * 36e5),
-    by = new Map(),
-    out = [];
-  for (const x of l)
-    for (const k of [...x.cc.map(c => 'c|' + c), ...[...x.w].map(w => 'w|' + w)]) (by.get(k) || by.set(k, []).get(k)).push(x);
-  for (const [k, all] of by) {
-    const kind = k[0],
-      w = k.slice(2);
-    let v = all;
-    if (kind === 'w')
-      v = all.filter(x =>
-        all.some(y => y.src !== x.src && (x.cc.some(c => y.cc.includes(c)) || [...x.w].some(z => z !== w && y.w.has(z)))),
-      );
-    const srcs = new Set(v.map(x => x.src)),
-      feeds = new Set(v.map(x => x.feed));
-    if (srcs.size < 2) continue;
-    out.push({
-      k,
-      kind,
-      name: kind === 'c' ? w : w.replace(/(^|[\s-])\p{L}/gu, x => x.toUpperCase()),
-      items: v.sort((a, b) => b.at - a.at),
-      srcs,
-      feeds,
-      score: srcs.size * 2 + feeds.size * 2 + Math.min(12, v.length),
-    });
-  }
-  out.sort((a, b) => b.score - a.score);
-  // "Donald" and "Trump" are one group with two names
-  const kept = [];
-  for (const g of out) {
-    const same =
-      g.kind === 'w' &&
-      kept.find(
-        o => o.kind === 'w' && g.items.filter(x => o.items.includes(x)).length >= 0.7 * Math.min(g.items.length, o.items.length),
-      );
-    if (!same) kept.push(g);
-    else if (same.name.split(', ').length < 3) same.name += ', ' + g.name;
-  }
-  kept.filter(g => g.kind === 'w').forEach(wholeNames);
-  return kept;
-}
-
-/* ---- words to watch for ---- */
-const plainText = s => ` ${fold(s).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-const noSpaces = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u; // scripts that do not put spaces between words
-export const canWatch = w => /[\p{L}\p{N}]/u.test(w);
-/** Items that name one of the words as a whole word (or its plural). A word that ends in * also takes longer ones. */
-export function watched(items, words, countries) {
-  const tests = words.filter(canWatch).map(w => {
-    const k = plainText(w).trim(),
-      land = countries?.has(w) && countries.name(w);
-    return [
-      w,
-      (t, x) =>
-        (land && x.cc.includes(land)) ||
-        (noSpaces.test(k)
-          ? t.replaceAll(' ', '').includes(k.replaceAll(' ', ''))
-          : w.trim().endsWith('*')
-            ? t.includes(` ${k}`)
-            : t.includes(` ${k} `) || t.includes(` ${k}s `)),
-    ];
-  });
-  return items.flatMap(x => {
-    const t = plainText(`${x.title} ${x.text || ''}`),
-      hit = tests.filter(([, f]) => f(t, x)).map(([w]) => w);
-    return hit.length ? [{ ...x, hit }] : [];
   });
 }
 
@@ -213,41 +129,56 @@ const names = (l, n = 4) =>
     .slice(0, n)
     .map(x => short(x.title))
     .join('; ') + (l.length > n ? `; and ${l.length - n} more` : '');
+const HOUR = 36e5;
+/**
+ * How far back the headlines of the news sources go. from: { outlet: since when its headlines are complete }. The feeds of many papers
+ * hold a few hours only, so a count over three days is only true for those whose older headlines were kept.
+ */
+export function reach(from, hours = 72, now = Date.now()) {
+  const l = Object.keys(from || {}),
+    whole = l.filter(k => Date.parse(from[k]) <= now - hours * HOUR + 3 * HOUR);
+  return { whole: new Set(whole), all: l.length };
+}
+/** Headlines per three hours over the last three days, only of sources that are complete for that time: [[time, number], ...]. */
+export function rhythmOf(items, from, now = Date.now()) {
+  const { whole, all } = reach(from, 72, now),
+    step = 3 * HOUR,
+    end = Math.floor(now / step) * step, // the running three hours are not over yet
+    n = new Map();
+  for (let t = end - 72 * HOUR + step; t < end; t += step) n.set(t, 0);
+  for (const x of items) {
+    const t = Math.floor(x.at / step) * step;
+    if (x.kind === 'News' && whole.has(x.src) && n.has(t)) n.set(t, n.get(t) + 1);
+  }
+  return { points: [...n], whole: whole.size, all };
+}
 /** Lines [how sure, text, weight], the weightiest first. state and off say which sources these items really come from. */
-export function assess(items, state, off = new Set()) {
+export function assess(items, state, off = new Set(), told = stories(items)) {
   const now = Date.now(),
     out = [],
     // an old answer still counts, a missing one does not
     has = id => !off.has(id) && state[id]?.n != null,
-    of = (id, days) => items.filter(x => x.feed === id && x.at <= now && now - x.at < days * DAY);
-  // news: the countries that most separate sources write about
-  const G = groups(items),
-    told = [];
-  for (const g of G.filter(g => g.kind === 'c')) {
-    const news = g.items.filter(x => x.kind === 'News'),
-      from = new Set(news.map(x => x.src));
-    if (from.size < 2) continue;
-    // the war of one country against another is one story, not two
-    const twin = told.find(o => g.items.filter(x => o.items.includes(x)).length > 0.6 * g.items.length);
-    if (twin) {
-      if (twin.with.length < 2 && g.items.length > Math.max(3, twin.items.length / 4)) twin.with.push(g.name);
-      continue;
-    }
-    if (told.length === 3) continue;
-    g.with = [];
-    told.push(g);
-    const heads = [];
-    for (const x of typical(news)) if (heads.length < 2 && !heads.some(h => h.src === x.src)) heads.push(x);
-    g.line = [
-      2,
-      `: ${plural(news.length, 'headline')} from ${plural(from.size, 'news source')} in three days${g.items.length > news.length ? `, and ${plural(g.items.length - news.length, 'item')} from other lists` : ''}. Typical: ${heads.map(x => `“${x.title}” (${x.src})`).join('; ')}.`,
-      from.size + Math.min(8, news.length / 2),
-    ];
-  }
-  for (const { name, with: also, line } of told) {
-    line[1] = name + (also.length ? ` (often together with ${also.map(the).join(' and ')})` : '') + line[1];
-    out.push(line);
-  }
+    of = (id, days) => items.filter(x => x.feed === id && x.at <= now && now - x.at < days * DAY),
+    { whole } = reach((state.news || state.aid)?.from, 72, now);
+  // what most separate news sources write about
+  told
+    .filter(g => g.from.size > 1)
+    .slice(0, 3)
+    .forEach((g, i) => {
+      const other = g.ranked.find(x => x.src !== g.lead.src),
+        more = g.items.length - g.heads.length;
+      out.push([
+        2,
+        `${i ? '' : 'Biggest story: '}“${g.lead.title}” (${g.lead.src}). ${plural(g.heads.length, 'headline')} from ${plural(g.from.size, 'news source')} ${[...g.from].every(s => whole.has(s)) ? 'in the last three days' : 'among those collected so far'}${more ? `, and ${plural(more, 'item')} from other lists` : ''}.${other ? ` Also: “${other.title}” (${other.src}).` : ''}`,
+        g.from.size + Math.min(8, g.heads.length / 2) - i / 10,
+      ]);
+    });
+  const lands = countBy(
+    items.filter(x => x.kind === 'News' && x.at <= now && now - x.at < 3 * DAY).flatMap(x => x.cc),
+    c => c,
+  ).slice(0, 5);
+  if (lands.length > 2)
+    out.push([2, `Countries in most headlines of the last three days: ${lands.map(([c, n]) => `${c} (${n})`).join(', ')}.`, 2.5]);
   const strong = of('quakes', 7)
       .filter(x => magOf(x) >= 6.5 || /red/i.test(x.level || ''))
       .sort((a, b) => magOf(b) - magOf(a)),
@@ -285,6 +216,13 @@ export function assess(items, state, off = new Set()) {
   const cut = of('ooni', 14);
   if (cut.length)
     out.push([2, `OONI published ${plural(cut.length, 'report')} on blocked sites or apps in two weeks: ${names(cut, 3)}.`, 3]);
+  const down = of('outages', 3);
+  if (down.length)
+    out.push([
+      2,
+      `IODA measured ${plural(down.length, 'internet outage')} of whole countries or large parts of them in three days: ${[...new Set(down.flatMap(x => x.cc))].join(', ')}.`,
+      3,
+    ]);
   const rw = of('ransom', 1),
     top = countBy(rw, gangOf)[0];
   if (rw.length)
@@ -293,16 +231,9 @@ export function assess(items, state, off = new Set()) {
       `Ransomware gangs claimed ${plural(rw.length, 'victim')} in 24 hours${top && top[1] > 1 ? `, ${top[1]} of them by ${top[0]}` : ''}. These are the gangs’ own claims.`,
       2,
     ]);
-  const ws = G.filter(g => g.kind === 'w' && g.srcs.size > 2).slice(0, 3);
-  if (ws.length)
-    out.push([
-      0,
-      `Names that several separate sources mention together with the same country or person: ${ws.map(g => g.name).join('; ')}. They may be about one story. Read them before saying so.`,
-      0,
-    ]);
   return out.sort((a, b) => b[2] - a[2]);
 }
-const gangOf = x => x.title.split(' named by ')[1];
+export const gangOf = x => x.title.split(' named by ')[1];
 
 /* ---- the material for Claude ---- */
 const LIMIT = 300000; // characters, a little under what js/core/claude.js sends at most
@@ -310,7 +241,7 @@ const LIMIT = 300000; // characters, a little under what js/core/claude.js sends
  * All items as text, one per line, plus what is missing. When it is too much, the oldest headlines and press matches go first and
  * the text says how many. Gives { text, used, all }.
  */
-export function digest(items, state, off, isNew) {
+export function digest(items, state, off, isNew, { head, limit = LIMIT } = {}) {
   const line = x =>
       [
         new Date(x.at).toISOString().slice(0, 16) + 'Z',
@@ -328,7 +259,7 @@ export function digest(items, state, off, isNew) {
   let size = rows.reduce((s, r) => s + r[1].length + 1, 0);
   const out = new Set(rows);
   for (const r of rows.filter(r => bulky.has(r[0].feed)).sort((a, b) => a[0].at - b[0].at)) {
-    if (size <= LIMIT) break;
+    if (size <= limit) break;
     size -= r[1].length + 1;
     out.delete(r);
   }
@@ -341,8 +272,9 @@ export function digest(items, state, off, isNew) {
       'State of the sources:',
       ...SRC.map(([id, n, who]) => {
         const bad = missing.find(m => m.id === id);
-        return `- ${bad ? bad.t : `${n} (${who}): answered, ${plural(state[id].n, 'item')}.`}`;
+        return `- ${bad ? bad.t : `${n} (${who}): answered, ${plural(state[id].n, 'item')}.${state[id].quiet ? ` It has published nothing since ${new Date(state[id].quiet).toISOString().slice(0, 10)}.` : ''}`}`;
       }),
+      head,
       gone && `The oldest ${num(gone)} headlines were left out because there were too many.`,
       'NEW marks items that arrived since the last visit.',
       '',
@@ -351,141 +283,7 @@ export function digest(items, state, off, isNew) {
         return l.length ? [`## ${n}`, 'time | source | how sure | new | title | text | countries', ...l.map(r => r[1]), ''] : [];
       }),
     ]
-      .filter(x => x !== 0)
+      .filter(x => x !== 0 && x != null)
       .join('\n'),
   };
-}
-
-/* ---- the built-in analyst ---- */
-const the = n =>
-  /^(United|Netherlands|Philippines|Bahamas|Central African|Republic of|Solomon|Marshall|Cook|Falkland|Faroe|Cayman)/.test(n)
-    ? 'the ' + n
-    : n;
-const TOPICS = [
-  ['quakes', /\b(earth)?quakes?\b|\bseismic\w*|\btremors?\b/g],
-  ['who', /\b(disease )?outbreaks?\b|\bdiseases?\b|\bepidemics?\b|\bpandemics?\b/g],
-  ['ransom', /\bransomware\b|\bransom\b|\b(cyber|hacker|ransomware) gangs?\b/g],
-  [
-    'ooni',
-    /\bcensor\w*|\binternet (shut ?down|blackout|outage|cut)s?\b|\bblocked (web)?sites?\b|\bshut ?downs? of the internet\b/g,
-  ],
-  ['volcanoes', /\bvolcan\w*|\beruptions?\b/g],
-  ['launches', /\brockets? launch\w*|\blaunch(es)? (of )?rockets?\b|\bspace launch\w*/g],
-  ['gdacs', /\b(natural )?disasters?( alerts?)?\b/g],
-];
-const ASKING = new Set(
-  `a about across after all am an and any anything anyone are around as at be been being big biggest between by can cases claims could
-  countries country current currently day days did do does down during everything find for from get give going had happen happened happening
-  has have headlines how i if in info information into is it items its latest list many me month most much my named new newest news now of on
-  or our over past please quick recent recently said say show situation so some something strong stronger strongest tell than that the their there
-  these they this those to today up us update updates was week were what whats when where which who whom why will with world worldwide
-  would year yesterday you active across hours last reports report stories story matter matters state status`.split(/\s+/),
-);
-const stem = w => (w.length > 5 ? w.replace(/(ings?|ed|es|s)$/, '') : w.length > 3 ? w.replace(/s$/, '') : w);
-/**
- * Answers by matching and counting only. x: { items, state, off, fresh, first, since, countries }.
- * Gives { t: what it found, items: the items meant, gap: what could not be checked }, and never answers a different question than the one asked without saying so.
- */
-export function analyst(q, x) {
-  const s = fold(q).replace(/[’']/g, ''),
-    now = Date.now(),
-    lands = x.countries.find(q, { loose: true }),
-    topic = TOPICS.find(([, re]) => s.match(re)),
-    left = topic ? s.replace(topic[1], ' ') : s,
-    // the words to look for: everything that is not a country, a topic or part of the question itself
-    rest = [
-      ...new Set(
-        fold(lands.length ? x.countries.without(left) : left)
-          .split(/[^\p{L}\p{N}]+/u)
-          .filter(w => w.length > 2 && !ASKING.has(w)),
-      ),
-    ],
-    lack = ids => {
-      const g = gapText(x.state, x.off, ids);
-      return g.length ? `Not complete. ${g.join(' ')}` : '';
-    };
-  if (!lands.length && !topic) {
-    if (/\b(sources?|feeds?)\b/.test(s) && /\b(down|work\w*|answer\w*|fail\w*|broken|missing|offline|old)\b/.test(s)) {
-      const g = gapText(x.state, x.off);
-      return { t: g.length ? g.join('\n') : 'Every source answered.' };
-    }
-    if (/\bwhat(s| is| has)? (new|changed)\b|\bsince (i|my) (was|last)\b|\bnew since\b/.test(s))
-      return x.first
-        ? { t: 'This is your first visit, so there is nothing to compare with yet.' }
-        : { t: `${plural(x.fresh.length, 'item')} arrived since ${when(x.since)}.`, items: x.fresh, gap: lack() };
-    if (
-      /\b(matters?|important|biggest|summary|summari[sz]e|overview|briefing|going on|happening)\b/.test(s) &&
-      rest.every(w => /^(important|summary|overview|briefing|summari[sz]e)$/.test(w))
-    )
-      return {
-        t: assess(x.items, x.state, x.off)
-          .map(l => `${SURE[l[0]][0]}: ${l[1]}`)
-          .join('\n'),
-        gap: lack(),
-      };
-  }
-  const days = /\b(today|24 hours)\b/.test(s) ? 1 : /\byesterday\b/.test(s) ? 2 : /\bweek\b/.test(s) ? 7 : 0,
-    place = lands.length ? ` ${topic && topic[0] !== 'ransom' ? 'in' : 'on'} ${lands.map(the).join(' or ')}` : '',
-    span = days ? ` in the last ${days === 1 ? '24 hours' : `${days} days`}` : '';
-  let pool = x.items.filter(i => i.at <= now || i.feed === 'launches');
-  if (days) pool = pool.filter(i => now - i.at < days * DAY);
-  if (topic) pool = pool.filter(i => i.feed === topic[0]);
-  if (lands.length) pool = pool.filter(i => i.cc.some(c => lands.includes(c)));
-  const found = () => {
-    if (!rest.length) {
-      if (!topic && !lands.length) return null;
-      if (!pool.length)
-        return {
-          t: `${topic ? `No entry under “${nameOf(topic[0])}”` : 'Nothing collected is'}${place}${span}.${topic && x.state[topic[0]]?.n != null ? ` The list has ${plural(x.state[topic[0]].n, 'entry', 'entries')} in all.` : ''}`,
-        };
-      if (topic?.[0] === 'quakes') {
-        const l = pool.sort((a, b) => magOf(b) - magOf(a)),
-          from = Math.min(...pool.map(i => i.at));
-        return {
-          t: `${plural(l.length, 'earthquake')} of M 4.5 or more${place} since ${when(from)}. The strongest first:`,
-          items: l,
-        };
-      }
-      if (topic?.[0] === 'ransom') {
-        const by = countBy(pool, gangOf);
-        return {
-          t: `${plural(pool.length, 'claim')}${place} since ${when(Math.min(...pool.map(i => i.at)))}, most by ${by
-            .slice(0, 4)
-            .map(b => `${b[0]} (${b[1]})`)
-            .join(', ')}. These are the gangs’ own claims.`,
-          items: pool,
-        };
-      }
-      return {
-        t: `${plural(pool.length, 'item')}${topic ? ` under “${nameOf(topic[0])}”` : ''}${place}${span}, newest first:`,
-        items: pool,
-      };
-    }
-    const want = rest.map(stem),
-      scored = pool
-        .map(i => {
-          const w = new Set(
-            plainText(`${i.title} ${i.text || ''}`)
-              .trim()
-              .split(' ')
-              .map(stem),
-          );
-          return [i, want.filter(k => w.has(k)).length];
-        })
-        .filter(r => r[1]),
-      full = scored.filter(r => r[1] === want.length).map(r => r[0]),
-      said = rest.map(w => `“${w}”`).join(rest.length > 2 ? ', ' : ' and ');
-    if (full.length) return { t: `${plural(full.length, 'item')}${place}${span} with ${said}, newest first:`, items: full };
-    if (scored.length)
-      return {
-        t: `No item${place}${span} has ${rest.length > 2 ? 'all of ' : ''}${said}. These have ${rest.length > 2 ? 'some' : 'one'} of the words:`,
-        items: scored.sort((a, b) => b[1] - a[1] || b[0].at - a[0].at).map(r => r[0]),
-      };
-    return {
-      t: `Nothing collected${place}${span} mentions ${said}.${lands.length && pool.length ? ` ${plural(pool.length, 'item')} on ${lands.map(the).join(' or ')} without it, newest first:` : ''}`,
-      items: lands.length ? pool : [],
-    };
-  };
-  const r = found();
-  return r && { ...r, gap: lack(topic ? [topic[0]] : null) };
 }

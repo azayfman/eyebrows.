@@ -276,9 +276,14 @@ function named() {
       host,
     });
   });
+  list.delete('NGC4039'); // a part of the Antennae, which are one thing here
   for (const [id, k] of Object.entries(KNOWN)) {
     const g = list.get(id);
-    if (g) continue;
+    if (g) {
+      // where the middle is given by hand, it and the lie on the sky belong to a photograph
+      if (k.ra && k.inc === 0) for (const x of ['ra', 'dec', 'ba', 'inc', 'pa']) g[x] = k[x] ?? g[x];
+      continue;
+    }
     if (!k.ra) {
       console.log('not in a catalogue:', id);
       continue;

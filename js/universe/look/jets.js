@@ -65,7 +65,7 @@ export function jets(U, places) {
         m.visible = s.on > 0.01;
         u.uAt.value.set(...s.pos);
         u.uAxis.value.set(...z.map((v, k) => v * Math.cos(lean) + x[k] * Math.sin(lean)));
-        u.uJet.value.set(kind, long * s.r, wide * s.r, light * s.on * s.open);
+        u.uJet.value.set(kind, long * s.r, wide * s.r, light * s.on * (kind === 1 ? Math.max(0.3, s.open) : s.open));
         u.uSeed.value = s.look.mix[3];
       }
       for (; i < places; i++) pool[i].visible = false;

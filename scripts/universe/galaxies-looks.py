@@ -20,14 +20,21 @@ DL = Path(sys.argv[1])
 ROOT = Path(__file__).resolve().parents[2] / "data/universe"
 OUT = ROOT / "galaxies/look"
 REACH = 1.35  # as in look/galaxymap.js
-NAMES = {"s": "sdss", "l": "ls-dr10"}  # both CC BY 4.0. The plates of the Digitized Sky Survey are not free enough
+NAMES = {"s": "sdss", "l": "ls-dr10", "9": "ls-dr9"}  # both CC BY 4.0. The plates of the Digitized Sky Survey are not free enough
 # which survey has the best picture. Left out are those that lean by more than about 65 degrees or are overexposed: they are generated, as M31 and M81
 PICK = """M51:s M61:s M74:s M91:s M95:s M96:s M99:s M100:s M101:s M106:s M109:s NGC210:l NGC578:l NGC613:l NGC1073:l NGC1097:l NGC1187:l NGC1232:l
 NGC1288:l NGC1300:l NGC1350:l NGC1365:l NGC1512:l NGC1566:l NGC1672:l NGC2859:s NGC2903:s NGC3184:s NGC3310:s NGC3344:s NGC3486:s NGC3504:s
 NGC3726:s NGC4051:s NGC4123:s NGC4314:s NGC4535:s NGC4622:l NGC4725:s NGC4939:l NGC5068:l NGC5364:s NGC5905:s NGC6217:s NGC6744:l NGC7479:s
 IC5332:l PGC2248:l PGC54559:s""".split()
-FINE = {"M33", "M51", "M74", "M83", "M100", "M101", "NGC1300", "NGC1365", "NGC1232", "NGC1566", "NGC6744", "PGC2248"}  # twice as fine
 
+# Galaxies that are torn apart do not lie in a disc. Their photograph stays flat on our sky: survey, middle (degrees), width of the picture,
+# and lines (x, y, x, y, half width, in shares of the picture) along what belongs to them; the rest are stars and other galaxies
+WIDE = {
+    "NGC4038": ("l", 180.4499, -18.8833, 0.4455, [(0.455, 0.497, 0.455, 0.497, 0.125), (0.38, 0.48, 0.33, 0.39, 0.035), (0.33, 0.39, 0.3, 0.29, 0.035), (0.3, 0.29, 0.294, 0.2, 0.035), (0.375, 0.56, 0.39, 0.64, 0.04), (0.39, 0.64, 0.455, 0.735, 0.04), (0.455, 0.735, 0.56, 0.782, 0.045), (0.56, 0.782, 0.71, 0.788, 0.045)]),
+    "NGC4676": ("9", 191.5473, 30.7318, 0.1026, [(0.545, 0.5, 0.545, 0.5, 0.075), (0.54, 0.44, 0.527, 0.15, 0.035), (0.527, 0.15, 0.527, 0.06, 0.03), (0.49, 0.59, 0.505, 0.62, 0.09), (0.45, 0.63, 0.44, 0.75, 0.05), (0.44, 0.75, 0.485, 0.83, 0.05), (0.485, 0.83, 0.53, 0.86, 0.035)]),
+    "PGC57129": ("9", 241.563, 55.4297, 0.093, [(0.79, 0.555, 0.8, 0.555, 0.13), (0.68, 0.545, 0.53, 0.505, 0.045), (0.53, 0.505, 0.38, 0.455, 0.045), (0.38, 0.455, 0.23, 0.4, 0.045)]),
+}
+FINE = {"M33", "M51", "M74", "M83", "M100", "M101", "NGC1300", "NGC1365", "NGC1232", "NGC1566", "NGC6744", "PGC2248", *WIDE}  # twice as fine
 HIDE = {"M51": [(-0.95, 0.42, 0.2)]}  # neighbours that are galaxies of their own: place and radius in the turned picture
 
 
@@ -63,6 +70,8 @@ def look(name, survey, fov, g):
     n = im.shape[0]
     inc, pa = tilt(g)
     radius = np.degrees(g["r"] / 1000 / g["d"]) / fov * n  # of the galaxy, in pixels of the photograph
+    if name in WIDE:
+        inc, pa, radius = 0, 0, n / 2 / REACH
     y, x = np.mgrid[0:n, 0:n] - (n - 1) / 2
     p = np.radians(pa)
     # places in the picture on the galaxy's own axes: along the long side, and across it with the tilt taken out
@@ -81,6 +90,14 @@ def look(name, survey, fov, g):
         soft = blur(hot.astype("f4"), 1.2)[..., None]
         soft = np.clip(soft * 1.6, 0, 1)
         im = im * (1 - soft) + median(im, 25 if size > 5 else 13) * soft
+    if name in WIDE:
+        gx, gy = (x / n + 0.5), (y / n + 0.5)
+        keep = np.zeros((n, n), "f4")
+        for x0, y0, x1, y1, w in WIDE[name][4]:
+            l2 = (x1 - x0) ** 2 + (y1 - y0) ** 2
+            t = np.clip(((gx - x0) * (x1 - x0) + (gy - y0) * (y1 - y0)) / l2, 0, 1) if l2 else 0
+            keep = np.maximum(keep, np.clip(1.6 - np.hypot(gx - x0 - t * (x1 - x0), gy - y0 - t * (y1 - y0)) / w, 0, 1) ** 1.5)
+        im = im * keep[..., None]
     # look down on it
     size = 1024 if name in FINE else 512
     t = (np.arange(size) + 0.5) / size * 2 * REACH - REACH
@@ -95,7 +112,7 @@ def look(name, survey, fov, g):
     outside = (np.abs((n - 1) / 2 - e - px) > 1) | (np.abs((n - 1) / 2 - w - py) > 1)
     c[outside] = 0
     # the pictures were bent so that faint things show: back to light, roughly
-    c = np.maximum(c - 0.012, 0) ** 2.5
+    c = np.maximum(c - 0.012, 0) ** (1.55 if name in WIDE else 2.5)
     # and arms that such pictures flatten get their contrast back
     for q in range(3):
         c[..., q] *= np.clip(c[..., q] / np.maximum(blur(c[..., q], size / 26), 1e-4), 0.3, 2.2) ** 0.7
@@ -117,9 +134,12 @@ def look(name, survey, fov, g):
     unit = np.median((lum / np.exp(-2.9 * rr))[ring]) + 1e-5
     o, y_ = old / unit / np.exp(-3.4 * rr) * 0.95, young / unit / np.exp(-1.9 * rr) * 0.8
     core = np.clip((rr - 0.03) / 0.12, 0, 1)
+    if name in WIDE:
+        o, y_ = (v * unit / (np.quantile(lum, 0.997) / 2.4) for v in (o, y_))
+        core = 1
     # nothing may burn out: what is far above the usual is held back
-    o, y_ = (lim * (1 - np.exp(-v / lim)) for v, lim in ((o, 1.0 + 1.6 * core), (y_, 3.2)))
-    lumps = np.clip(young - blur(young.astype("f4"), 5 * k), 0, None)
+    o, y_ = (lim * (1 - np.exp(-v / lim)) for v, lim in ((o, 6 if name in WIDE else 1.0 + 1.6 * core), (y_, 6 if name in WIDE else 3.2)))
+    lumps = 0 * young if name in WIDE else np.clip(young - blur(young.astype("f4"), 5 * k), 0, None)
     gas = lumps / unit / np.exp(-1.1 * rr) * 1.6
     edge = 1 - np.clip((rr - 0.92) / 0.33, 0, 1)
     edge = edge * edge * (3 - 2 * edge)
@@ -139,12 +159,12 @@ rows = {r[0]: dict(zip(data["fields"], r)) for r in data["list"]}
 fov = {a[0]: a[3] for a in json.loads((DL / "img-list.json").read_text())}
 VIEW, COLS = (290, 4) if len(sys.argv) > 2 else (110, 11)  # a sheet to look at
 only, sizes, credit, views = set(sys.argv[2:]), {}, {}, []
-for item in PICK:
+for item in PICK + [f"{k}:{v[0]}" for k, v in WIDE.items()]:
     name, survey = item.split(":")
     if only and name not in only:
         continue
-    credit[name] = {"s": "Sloan Digital Sky Survey", "l": "DESI Legacy Imaging Surveys"}[survey]
-    sizes[name], v = look(name, survey, fov[name], rows[name])
+    credit[name] = "Sloan Digital Sky Survey" if survey == "s" else "DESI Legacy Imaging Surveys"
+    sizes[name], v = look(name, survey, WIDE[name][3] if name in WIDE else fov[name], rows[name])
     views.append(v.resize((VIEW, VIEW)))
 if not only:
     (OUT / "index.json").write_text(json.dumps(dict(sorted(credit.items()))))

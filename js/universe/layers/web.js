@@ -82,7 +82,8 @@ export default {
           // next to a galaxy there is only a hint of it; it becomes the scene some hundred million light years away from everything
           out = clamp(Math.log10(Math.max(1e-9, gaze.apart) / 6));
         web.draw(f, cam, (0.02 + 0.68 * out * out * (3 - 2 * out)) * gaze.open);
-        light.draw(cam, d, clamp((d / EDGE - 0.3) / 0.6) ** 1.5);
+        // next to a galaxy out there it must not outshine it
+        light.draw(cam, d, clamp((d / EDGE - 0.3) / 0.6) ** 1.5 * (0.03 + 0.97 * clamp(Math.log10(gaze.apart / 4) / 1.3)));
         quasars.draw(f, gaze.open);
         const seen = (U.galaxies ??= {});
         seen.web = web.mesh.visible;

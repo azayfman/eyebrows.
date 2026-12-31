@@ -1,6 +1,7 @@
 // Names for what is too large to be one thing: clusters, superclusters, walls, voids. Nothing is drawn here, the galaxies in them are.
-import { MPC, SOL, fromRaDec, length, place, say } from '../space.js';
+import { MPC, PC, SOL, fromRaDec, length, place, say } from '../space.js';
 import { travel } from './cosmos.js';
+import { FIELDS, LENSES } from './lens.js';
 
 const KIND = {
   'galaxy-cluster': [
@@ -38,6 +39,8 @@ export async function marks(U, kinds, seen) {
       if (made.has(g.id)) return made.get(g.id);
       const pl = place(at(g)),
         r = g.r * MPC,
+        bends = LENSES[g.id],
+        filled = FIELDS.includes(g.id),
         x = {
           id: g.id,
           name: g.name,
@@ -47,8 +50,10 @@ export async function marks(U, kinds, seen) {
           at: () => pl,
           r,
           get view() {
-            return Math.max(r, 0.25 * MPC) * (U.w < U.h ? 4.4 : 2.6);
+            return (bends ? bends.view * PC : filled ? 0.9 * MPC : 2.6 * Math.max(r, 0.25 * MPC)) * (U.w < U.h ? 1.7 : 1);
           },
+          // the arcs around it are only seen from our side
+          ...(bends ? { from: g.at.map(v => -v), up: fromRaDec(0, 90, 1) } : {}),
           text: g.text || KIND[g.kind][1],
           facts: () => [
             ['Kind', KIND[g.kind][0]],
@@ -63,11 +68,15 @@ export async function marks(U, kinds, seen) {
             ...(g.mass
               ? [['Weight', `${Math.round(g.mass * 100).toLocaleString('en-US')} trillion Suns, dark matter included`]]
               : []),
+            ...(bends ? [['Bent light', 'only seen from the direction of the Earth']] : []),
           ],
-          made:
-            g.kind === 'galaxy-cluster' || g.kind === 'field'
-              ? undefined
-              : 'Where a wall or a void ends is a matter of taste, so its size is only rough.',
+          made: bends
+            ? 'The galaxies in its middle and most of the arcs are generated, the size is true. The arcs belong to our line of sight: from anywhere else they would not be there, so they fade when you fly sideways.'
+            : filled
+              ? 'The galaxies around this marker are generated, in the usual mixture of colours and sizes: the real ones of the picture are strewn over twelve billion light years behind each other.'
+              : g.kind === 'galaxy-cluster' || g.kind === 'field'
+                ? undefined
+                : 'Where a wall or a void ends is a matter of taste, so its size is only rough.',
           links: [['NASA/IPAC database', `https://ned.ipac.caltech.edu/byname?objname=${encodeURIComponent(g.name)}`]],
         };
       made.set(g.id, x);

@@ -124,9 +124,10 @@ export const LOOKS = {
     thick: 0.035,
     jet: [2, 5.5, 0.9, 0.5, 0.06],
   },
-  NGC4038: { tail: [0.9, 1.25, 0.55, 0], bar: [0.24, 0.5, 0.95, 2.4], mix: [1.9, 1.5, 2], ball: 0.2, disc: 0.55, thick: 0.05 },
-  NGC4676: { tail: [1, 1.3, 0.16, 0], bar: [0.2, 0.5, 0.8, 1.6], mix: [1, 0.8, 0.6], ball: 0.45, disc: 0.45, thick: 0.05 },
-  PGC57129: { tail: [1.1, 1.32, 0.1, 0], arm: [2, turn(24), 0], bar: [0.1, 0.3, 0.35, 1.2], mix: [1, 1.2, 1], ball: 0.3 },
+  // torn apart: a photograph with the tails, flat in our sky
+  NGC4038: { ball: 0, disc: 1.25, thick: 0.012, light: 1.5, flatly: true },
+  NGC4676: { ball: 0, disc: 1.25, thick: 0.012, light: 1.5, flatly: true },
+  PGC57129: { ball: 0, disc: 1.25, thick: 0.012, light: 1.5, flatly: true },
   PGC2248: {
     arm: [0, 0.4, 0],
     bar: [0, 0, 0, 1.1],
@@ -208,4 +209,25 @@ export const LOOKS = {
   CygnusA: { jet: [2, 2.1, 0.45, 0.4, 0.3] },
   HerculesA: { jet: [2, 4.6, 0.9, 0.3, 0.3] },
   Alcyoneus: { jet: [2, 40, 9, 0.5, 0.12] },
+  // a lens of gravity that is a spiral with a bar
+  EinsteinCross: {
+    arm: [2, turn(16), 0],
+    bar: [0.34, 0.5, 0.45, 0.8],
+    mix: [0.5, 0.5, 0.3],
+    disc: 0.35,
+    ball: 0.5,
+    core: 0.07,
+    flat: 0.8,
+  },
+  // a calm disc from the young universe
+  'SPT0418-47': {
+    arm: [2, turn(16), 0],
+    bar: [0, 0, 0.6, 1],
+    ring: [0.55, 0.14, 0.9, 0.4],
+    mix: [0.9, 1.3, 1.9],
+    disc: 0.5,
+    ball: 0.35,
+    core: 0.09,
+    thick: 0.045,
+  },
 };

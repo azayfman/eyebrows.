@@ -102,7 +102,7 @@ export default {
       // which half is nearer: known for a few (N, W, S, E as 1 to 4), otherwise by chance
       const m = (((pa + 90) % 360) * Math.PI) / 180,
         towards = [0, Math.cos(m), -Math.sin(m), -Math.cos(m), Math.sin(m)][g[F.near] || 0],
-        side = towards ? Math.sign(towards) : rnd() < 0.5 ? -1 : 1;
+        side = towards ? -Math.sign(towards) : rnd() < 0.5 ? -1 : 1;
       return {
         id,
         g,
@@ -519,7 +519,7 @@ export default {
         best.km = 1e24;
         if (near.piece) {
           const it = near.piece.named ? item(near.piece.named[near.i]) : wild(lookAt(near.piece, near.i)),
-            km = U.away(it.at());
+            km = U.away(it.at(f.d));
           deep = Math.min(deep, km / it.r);
           best.item = it;
           best.km = Math.max(km - it.r, 0.04 * Math.max(km, it.r * 0.1));
@@ -588,7 +588,7 @@ export default {
                 9 * Math.log2(Math.max(0.005, big / 6)) * (big > 6 ? 0.6 : 1) -
                 // at a galaxy only its neighbours have names
                 16 * Math.max(0, Math.log2(d / Math.max(1.2, 5 * gaze.apart)));
-            if (w > 12) seen.push([w, i, dx, dy, dz]);
+            if (w > 12 && d < 3000) seen.push([w, i, dx, dy, dz]);
           }
         seen.sort((a, b) => b[0] - a[0]);
         for (const [w, i, x, y, z] of seen.slice(0, 40)) add(item(i), Math.min(99, w), [x * MPC, y * MPC, z * MPC]);

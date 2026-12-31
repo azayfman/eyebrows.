@@ -16,15 +16,17 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }}, ${{ matrix.part }} of 2
     strategy:
       fail-fast: false
       matrix:
+        engine: [webkit, firefox]
+        part: [1, 2]
         include:
-          - name: Safari engine (WebKit)
-            engine: webkit
-          - name: Firefox
-            engine: firefox
+          - engine: webkit
+            name: Safari engine (WebKit)
+          - engine: firefox
+            name: Firefox
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -62,6 +64,7 @@ jobs:
       - env:
           BROWSER: ${{ matrix.engine }}
           ONLY: ${{ inputs.only }}
+          PART: ${{ matrix.part }}/2
         run: |
           code=0
           read -ra only <<< "$ONLY"

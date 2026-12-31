@@ -1206,15 +1206,58 @@ dialog h3 {
   top: 10px;
   z-index: 4;
   display: flex;
+  --l: 6px; /* how far each end melts away: further where more buttons stand behind it */
+  --r: 16px;
+}
+.pills {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   gap: 6px;
   padding: 0 16px 6px 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
-  mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
+  mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
+}
+.strip.before {
+  --l: 56px;
+}
+.strip.after {
+  --r: 72px;
 }
 .strip[hidden] {
   display: none;
+}
+/* small arrows for a mouse, only where there is more that way */
+.push {
+  display: none;
+  position: absolute;
+  top: 1px;
+  width: 30px;
+  height: 30px;
+  padding: 0 0 3px;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  background: var(--float);
+  color: var(--text);
+  font: 20px/1 var(--body);
+  cursor: pointer;
+}
+.push.left {
+  left: 0;
+}
+.push.right {
+  right: 0;
+}
+.push:hover {
+  border-color: var(--hot);
+}
+@media (hover: hover) and (pointer: fine) {
+  .strip.before .push.left,
+  .strip.after .push.right {
+    display: block;
+  }
 }
 .pill {
   pointer-events: auto;

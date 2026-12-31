@@ -329,18 +329,13 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
     late.map(x => x.source).join() === 'H,Half (b)',
     late,
   );
-  const text = alarmText(late, past(DAY), now);
+  const text = alarmText(late);
   check(
     'the message says what, since when and why',
     text.includes('**H**, since 2026-06-14') && text.includes('error 503'),
     text,
   );
-  check('nothing wrong: no message', alarmText([], past(DAY), now) === '');
-  check(
-    'two quiet months are announced before GitHub stops the timer',
-    /stops on 2026-06-24/.test(alarmText([], past(51 * DAY), now)),
-    alarmText([], past(51 * DAY), now),
-  );
+  check('nothing wrong: no message', alarmText([]) === '');
   const evil = summary({ a: hourly }, {}, [{ id: 'a', ok: false, error: 'x | `y` <img> @someone\n# z' }], now);
   check('the text of an error cannot change the table or call people', !/<img>|@someone|\n# z/.test(evil), evil);
   const files = { GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: path.join(tmp, 'sum'), GITHUB_OUTPUT: path.join(tmp, 'outp') };

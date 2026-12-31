@@ -171,6 +171,15 @@
 .mapnote:not([hidden]) ~ .measurebox {
   top: 84px;
 }
+/* below the row of buttons, not over it */
+@media (min-width: 861px) and (min-height: 501px) {
+  .mapview:has(.strip:not([hidden])) :is(.mapnote, .measurebox) {
+    top: 54px;
+  }
+  .mapview:has(.strip:not([hidden])) .mapnote:not([hidden]) ~ .measurebox {
+    top: 128px;
+  }
+}
 .ctl-measure {
   /* a ruler */
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23eee' stroke-width='1.7'%3E%3Cpath d='M5 18 18 5l6 6-13 13zM8.500 14.500l2.500 2.500M12 11l3 3M15.500 7.500l2.500 2.500'/%3E%3C/svg%3E")
@@ -181,6 +190,13 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23fff' stroke-width='1.7'%3E%3Cpath d='M5 18 18 5l6 6-13 13zM8.500 14.500l2.500 2.500M12 11l3 3M15.500 7.500l2.500 2.500'/%3E%3C/svg%3E")
       center no-repeat,
     var(--gem);
+}
+/* The credits take several lines rather than cover the scale and the side panels */
+.mapview .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  max-width: max(220px, calc(100vw - 820px));
+}
+.sidehid .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  max-width: calc(100vw - 180px);
 }
 .boardbtn {
   position: absolute;
@@ -238,6 +254,25 @@
     display: none; /* the tab at the bottom does this */
   }
 }
+/* A phone held sideways has room beside the map, not under it: the card of what was tapped stands at the right */
+@media (max-height: 500px) and (pointer: coarse) {
+  .mapview[data-sheet='item'] .side.r {
+    left: auto !important;
+    top: 6px;
+    width: min(46vw, 380px);
+    max-height: none;
+    border-radius: var(--R);
+  }
+  .mapview.mapview[data-sheet='item'] .side.r > .panel:first-child {
+    max-height: 100%;
+  }
+  .mapview.mapview.mapview[data-sheet='item'] .maplibregl-ctrl-top-right {
+    right: min(46vw, 380px);
+  }
+  .mapview.mapview[data-sheet='item'] .strip {
+    --to: calc(min(46vw, 380px) + 134px);
+  }
+}
 @media print {
   .canvas .paper {
     display: block;
@@ -258,4 +293,12 @@
 .board .tbl th {
   white-space: normal;
   vertical-align: bottom;
+}
+/* under the search box: other places of the same name */
+.sugg.also {
+  padding: 4px;
+}
+.sugg.also button {
+  color: var(--dim);
+  font-size: 13px;
 }

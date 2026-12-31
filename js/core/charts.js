@@ -189,8 +189,8 @@ function draw({ series, height = 150, fmt = num, time = true, label = '' }, W) {
   );
   return h('div', el, tb, tw);
 }
-// Horizontal bars, always labelled with their value.
-export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12 } = {}) {
+// Horizontal bars, always labelled with their value. len(value): how long a bar is, 0 to 1, where plain proportion would hide most.
+export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12, len } = {}) {
   const rest = rows.length - max;
   const top = Math.max(...rows.map(r => r[1]), 0) || 1;
   if (!rows.length) return h('p', { class: 'note' }, 'Nothing to show.');
@@ -206,7 +206,7 @@ export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12 } 
         { title: `${r[0]}: ${fmt(r[1])}` },
         h('span', {
           class: 'b',
-          style: { display: 'block', width: Math.max(1, (r[1] / top) * 100) + '%', background: r[2] || color },
+          style: { display: 'block', width: Math.max(1, (len ? len(r[1]) : r[1] / top) * 100) + '%', background: r[2] || color },
         }),
       ),
       h('span', { class: 'v' }, fmt(r[1])),

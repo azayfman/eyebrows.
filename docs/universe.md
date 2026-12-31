@@ -99,7 +99,7 @@ Anything that can be named, found and flown to:
 }
 ```
 
-Large catalogues do not become objects: give `U.items.source({ find, search, kinds, list })`, see `items.js`. Ids of others: `star:<HIP number>` for a star in the Hipparcos catalogue, `gaia:<source id>` otherwise.
+Large catalogues do not become objects: give `U.items.source({ find, kinds, list, named })`, see `items.js`. `named` (`{ n, of(i) -> names, rank(i), item(i) }`) is all the search needs: it compares every name in one way (`names.js`: "M31", "M 31" and "Messier 31" are the same, spaces, dashes and accents do not count), a whole catalogue number comes first, and the rest by `rank`. Everyday names and questions ("pole star", "closest star") stand in the table at the end of `names.js`. Ids of others: `star:<HIP number>` for a star in the Hipparcos catalogue, `gaia:<source id>` otherwise.
 
 ## Looks that others use
 

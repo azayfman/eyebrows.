@@ -374,14 +374,6 @@ export default {
         of: t.main,
       })),
     ].sort((a, b) => b.rank - a.rank);
-    const plain = s =>
-      s
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[\u2212\u2013]/g, '-')
-        .replace(/[\u2018\u2019]/g, "'")
-        .toLowerCase();
-    let folded;
     U.items.add(sun);
     U.items.source({
       kinds: { star: N + M.length + index.files.reduce((s, f) => s + (f[0] < tiers ? f[1] : 0), 0) },
@@ -399,28 +391,15 @@ export default {
           c = g && cubes[+g[1]];
         return c?.set && +g[2] < c.n ? gaiaStar(c, +g[2]) : null;
       },
-      search(q, n) {
-        const h = /^hip ?(\d+)$/.exec(q);
-        if (h) {
-          const i = rowOf(+h[1]);
-          return i < 0 ? [] : [hipStar(i)];
-        }
-        folded ??= wellKnown.map(w => (w.names || []).map(plain));
-        const got = [],
-          parts = q.split(/\s+/);
-        for (let i = 0; i < folded.length; i++) {
-          let s = 0;
-          for (const t of folded[i])
-            s = Math.max(
-              s,
-              t === q ? 4 : t.startsWith(q) ? 3 : t.includes(' ' + q) ? 2 : parts.every(w => t.includes(w)) ? 1 : 0,
-            );
-          if (s) got.push([s * 1000 + wellKnown[i].rank, i]);
-        }
-        return got
-          .sort((a, b) => b[0] - a[0])
-          .slice(0, n)
-          .map(g => wellKnown[g[1]].item());
+      named: {
+        n: wellKnown.length,
+        of: i => wellKnown[i].names || [],
+        rank: i => wellKnown[i].rank,
+        item: i => wellKnown[i].item(),
+      },
+      search(q) {
+        const i = rowOf(+(/^hip ?(\d+)$/.exec(q)?.[1] || 0));
+        return i < 0 ? [] : [hipStar(i)];
       },
       list: (kind, from, n) => wellKnown.slice(1 + from, 1 + from + n).map(w => w.item()),
     });

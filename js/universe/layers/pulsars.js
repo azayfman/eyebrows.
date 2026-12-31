@@ -346,14 +346,11 @@ export default {
     U.items.add(own.map(item));
     U.items.source({
       find: id => (byName.has(id) ? item(byName.get(id)) : null),
-      search(q, max) {
-        const w = q.replace(/\s+/g, ''),
-          out = [];
-        for (const p of rest) {
-          if (out.length >= Math.min(max, 30)) break;
-          if ([p.title, ...p.also, p.name].some(t => t.toLowerCase().replace(/\s+/g, '').includes(w))) out.push(item(p));
-        }
-        return out;
+      named: {
+        n: rest.length,
+        of: i => [rest[i].title, ...rest[i].also, rest[i].name],
+        rank: i => rest[i].rank,
+        item: i => item(rest[i]),
       },
       kinds: { pulsar: of.pulsar.length, magnetar: of.magnetar.length },
       list: (kind, from, many) => of[kind].slice(from, from + many).map(item),

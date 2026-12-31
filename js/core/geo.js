@@ -137,7 +137,8 @@ function findCountry(lat, lon) {
     const x = Math.hypot((t[4] - lon) * k, (t[3] - lat) * 111.2) - 0.005 * Math.sqrt(t[5]);
     if (x < d) [town, d] = [t, x];
   });
-  const byTown = () => g.by.get(of(town)) || { n: placeName(town[1]), a2: town[1], a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] };
+  const byTown = () =>
+    g.by.get(of(town)) || { n: placeName(town[1]), a2: town[1], a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] };
   if (c) {
     if (!town || of(town) === c.a2 || c.a2 === '-99') return c;
     // the outline puts a town of another country in this one, so close to it the outline is wrong
@@ -369,6 +370,7 @@ export async function localPlaces(q, n = 6) {
           zoom: 4,
           box: c.main,
           cc: c.a2,
+          by: 'Natural Earth',
           rank: same ? 4e10 : 1e6,
           same,
           country: true,
@@ -402,6 +404,7 @@ export async function localPlaces(q, n = 6) {
       zoom: zoomOf(a.box),
       box: a.box,
       cc: / /.test(a.cc) ? '' : a.cc,
+      by: 'Natural Earth',
       rank: (same ? (known ? 1e10 + 4e6 : 1e10) : known ? 6e5 : 0) + big,
       pop: 0,
       same,
@@ -420,6 +423,7 @@ export async function localPlaces(q, n = 6) {
       zoom: 11,
       pop: c[5],
       cc: c[1],
+      by: 'GeoNames',
       rank: (same ? 1e10 : 0) + c[5],
       same,
     });
@@ -476,6 +480,7 @@ export async function findPlaces(q, { online = true, n = 6 } = {}) {
         zoom: a.housenumber || a.street ? 16 : a.type === 'city' ? 11 : 13,
         box: boxed(w, s, e, t),
         cc: a.countrycode,
+        by: 'OpenStreetMap',
       });
     }
   } catch {
@@ -493,6 +498,7 @@ export async function findPlaces(q, { online = true, n = 6 } = {}) {
           lon: +a.lon,
           zoom: 14,
           box: boxed(w, s, e, t),
+          by: 'OpenStreetMap',
         });
       }
     } catch {

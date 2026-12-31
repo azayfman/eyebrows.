@@ -5,7 +5,7 @@ import { GROUPS, LIVE } from './groups.js';
 import { chosen, wide } from './live.js';
 import { now, placesOf, shown, strict } from './search.js';
 import { SOURCES } from './sources.js';
-import { dated } from './time.js';
+import { dated, there } from './time.js';
 
 const NAME = Object.fromEntries(GROUPS.map(g => [g[0], g[1]])),
   COLOR = Object.fromEntries(GROUPS.map(g => [g[0], g[2]]));
@@ -40,6 +40,7 @@ function details(r) {
     brief: [dated(r, s.tz), r.detail].filter(Boolean).join(', '),
     kind: live ? r.what : NAME[r.group],
     at: r.when,
+    on: r.only && there(r.when, s.tz).slice(0, r.only === 'month' ? 7 : 10), // the day there, when no time is published
     facts: [
       ['Details', r.detail],
       ['When', dated(r, s.tz) + (r.only ? `. Only the ${r.only} is published` : ', on the clock there')],

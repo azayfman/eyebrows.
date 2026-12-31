@@ -120,19 +120,48 @@ export function drawer(map) {
       );
     });
   }
+  /* A plate for a number, tinted in the colour of its layer. Its ends are round and its middle stretches to fit the number. */
+  function plate(color) {
+    const id = 'plate' + color;
+    if (map.hasImage(id)) return id;
+    const c = document.createElement('canvas'),
+      g = c.getContext('2d'),
+      R = 20, // of the round ends, in dots: two to a pixel
+      dark = [23, 18, 32],
+      tint = [1, 3, 5].map((at, i) => Math.round(parseInt(color.slice(at, at + 2), 16) * 0.3 + dark[i] * 0.7));
+    [c.width, c.height] = [R * 2 + 4, R * 2 + 4];
+    g.beginPath();
+    g.roundRect(2, 2, R * 2, R * 2, R);
+    g.fillStyle = `rgb(${tint.join()})`;
+    g.fill();
+    g.lineWidth = 3.6;
+    g.strokeStyle = color;
+    g.stroke();
+    map.addImage(id, g.getImageData(0, 0, c.width, c.height), {
+      pixelRatio: 2,
+      stretchX: [[R + 1, R + 3]],
+      stretchY: [[R + 1, R + 3]],
+      content: [11, 9, c.width - 11, c.height - 9],
+    });
+    return id;
+  }
+  /* Groups of things: a dot in the colour of the layer, and the number on a plate over it. Where the plates of several layers would
+     lie on each other, the largest number stays and of the others the dots remain: nothing disappears, and no plate stands there
+     without its number. */
   function counts(sid, d, color) {
     const total = d.weight ? ['get', 'w'] : ['get', 'point_count'],
-      filter = d.weight ? ['>', ['get', 'w'], 0] : ['has', 'point_count'];
+      filter = d.weight ? ['>', ['get', 'w'], 0] : ['has', 'point_count'],
+      size = ['log10', ['max', 1, total]];
     map.addLayer({
       id: sid + '-c',
       type: 'circle',
       source: sid,
       filter,
       paint: {
-        'circle-color': '#171220e6',
-        'circle-stroke-color': color,
-        'circle-stroke-width': 1.8,
-        'circle-radius': ['interpolate', ['linear'], ['log10', total], 0, 9, 2, 14, 4, 20, 6, 28],
+        'circle-color': color,
+        'circle-stroke-color': '#0b0910',
+        'circle-stroke-width': 1.3,
+        'circle-radius': ['interpolate', ['linear'], size, 0, 3.5, 3, 5.5, 6, 8],
       },
     });
     map.addLayer({
@@ -150,8 +179,13 @@ export function drawer(map) {
           ['number-format', total, {}],
         ],
         'text-font': ['Noto Sans Bold'],
-        'text-size': 12,
-        'text-allow-overlap': false,
+        'text-size': ['interpolate', ['linear'], size, 0, 12, 3, 13, 6, 16],
+        'text-padding': 0,
+        'icon-image': plate(color),
+        'icon-text-fit': 'both',
+        'icon-text-fit-padding': [1, 1, 1, 1],
+        'icon-padding': 0,
+        'symbol-sort-key': ['-', 0, total], // the largest numbers get their place first
       },
       paint: { 'text-color': '#fff' },
     });
@@ -259,10 +293,14 @@ export function drawer(map) {
     show(sid, v) {
       for (const l of layersOf(sid)) map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
     },
-    /** Cameras stay on top of everything else. */
+    /** Cameras stay on top of everything else, and no dot covers a number. */
     order() {
-      for (const l of map.getStyle().layers)
-        if (/^[LV]-.*-(p|c|n)$/.test(l.id) && LAYERS[l.source.slice(2)]?.group === 'cams') map.moveLayer(l.id);
+      const all = map.getStyle().layers.filter(l => /^[LV]-/.test(l.id)),
+        rank = l => (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) + 2 * l.id.endsWith('-n'),
+        want = [...all].sort((a, b) => rank(a) - rank(b));
+      if (want.every((l, i) => l === all[i])) return;
+      const above = map.getLayer('pin') ? 'pin' : undefined; // the ring around what is selected
+      for (const l of want) if (rank(l)) map.moveLayer(l.id, above);
     },
     /** A one-off drawing, such as a pin or a track: source and layer share the id. */
     single(id, features, layer, before) {

@@ -50,15 +50,22 @@ async function mosaic(K) {
   if (!/^[\w.-]+$/.test(j.searchid || '')) throw new Error('The picture service gave no map');
   return j.searchid;
 }
-/** The newest pictures of one spot, the newest first: [{ id, at, cloud, box }]. cloud: how much of the whole picture is clouds, in per cent. clear: only those with few. */
-export async function picturesOf(kind, lat, lon, { signal, days = 60, most = 30, clear } = {}) {
+/**
+ * The newest pictures of one spot, the newest first: [{ id, at, cloud, box }]. cloud: how much of the whole picture is clouds, in
+ * per cent. clear: only those with few. around: a moment in ms; then those of so many days before and after it.
+ */
+export async function picturesOf(kind, lat, lon, { signal, days = 60, most = 30, clear, around } = {}) {
   const K = FRESH[kind],
     j = await get(
       `${PC}stac/v1/search?` +
         new URLSearchParams({
           collections: K.set,
           intersects: JSON.stringify({ type: 'Point', coordinates: [+lon.toFixed(4), +lat.toFixed(4)] }),
-          datetime: since(days) + '/..',
+          datetime: around
+            ? [around - days * 864e5, around + (days + 1) * 864e5]
+                .map(t => new Date(t).toISOString().slice(0, 19) + 'Z')
+                .join('/')
+            : since(days) + '/..',
           sortby: '-datetime',
           limit: most,
           fields: 'id,bbox,properties.datetime,properties.eo:cloud_cover,-links,-assets,-geometry',

@@ -69,6 +69,10 @@ function ring(name) {
     c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
+  g.beginPath();
+  g.arc(size / 2, size / 2, WIDE * 2, 0, 7);
+  g.fillStyle = '#171220';
+  g.fill();
   g.lineWidth = 11;
   let a = -Math.PI / 2;
   for (const [color, n] of l) {
@@ -195,37 +199,53 @@ export function drawer(map) {
       );
     });
   }
+  /* A plate for a number, tinted in the colour of its layer. Its ends are round and its middle stretches to fit the number. */
+  function plate(color) {
+    const id = 'plate' + color;
+    if (map.hasImage(id)) return id;
+    const c = document.createElement('canvas'),
+      g = c.getContext('2d'),
+      R = 20, // of the round ends, in dots: two to a pixel
+      dark = [23, 18, 32],
+      tint = [1, 3, 5].map((at, i) => Math.round(parseInt(color.slice(at, at + 2), 16) * 0.3 + dark[i] * 0.7));
+    [c.width, c.height] = [R * 2 + 4, R * 2 + 4];
+    g.beginPath();
+    g.roundRect(2, 2, R * 2, R * 2, R);
+    g.fillStyle = `rgb(${tint.join()})`;
+    g.fill();
+    g.lineWidth = 3.6;
+    g.strokeStyle = color;
+    g.stroke();
+    map.addImage(id, g.getImageData(0, 0, c.width, c.height), {
+      pixelRatio: 2,
+      stretchX: [[R + 1, R + 3]],
+      stretchY: [[R + 1, R + 3]],
+      content: [11, 9, c.width - 11, c.height - 9],
+    });
+    return id;
+  }
+  /* Groups of things: a dot in the colour of the layer, and over it the number on a plate. Of a group with several colours the number
+     stands in a ring that shows how much of it has each. Where the numbers of several layers would lie on each other, the largest
+     stays and of the others the dots remain: nothing disappears, and no plate or ring stands there without its number. */
   function counts(sid, d, color, colors) {
     const total = d.weight ? ['get', 'w'] : ['get', 'point_count'],
       filter = d.weight ? ['>', ['get', 'w'], 0] : ['has', 'point_count'],
+      size = ['log10', ['max', 1, total]],
       mean = ['/', ['get', 'm'], ['get', 'point_count']],
-      radius = most => ['interpolate', ['linear'], ['log10', total], 0, 9 / most, 2, 14 / most, 4, 20 / most, 6, WIDE / most];
+      steps = d.mean?.steps.flat().slice(1), // the first colour, then where the next one begins, and so on
+      radius = most => ['interpolate', ['linear'], size, 0, 9 / most, 2, 14 / most, 4, 20 / most, 6, WIDE / most];
     map.addLayer({
       id: sid + '-c',
       type: 'circle',
       source: sid,
       filter,
       paint: {
-        'circle-color': '#171220e6',
-        'circle-stroke-color': d.mean ? ['step', mean, ...d.mean.steps.flat().slice(1)] : color,
-        'circle-stroke-width': colors.length ? 0 : d.mean ? 2.6 : 1.8,
-        'circle-radius': radius(1),
+        'circle-color': steps ? ['step', mean, ...steps] : color,
+        'circle-stroke-color': '#0b0910',
+        'circle-stroke-width': 1.3,
+        'circle-radius': ['interpolate', ['linear'], size, 0, 3.5, 3, 5.5, 6, 8],
       },
     });
-    // several colours: the ring shows how much of the group has each
-    if (colors.length)
-      map.addLayer({
-        id: sid + '-ring-n',
-        type: 'symbol',
-        source: sid,
-        filter,
-        layout: {
-          'icon-image': ringName(colors),
-          'icon-size': radius(WIDE),
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
     map.addLayer({
       id: sid + '-n',
       type: 'symbol',
@@ -243,8 +263,17 @@ export function drawer(map) {
               ['number-format', total, {}],
             ],
         'text-font': ['Noto Sans Bold'],
-        'text-size': 12,
-        'text-allow-overlap': false,
+        'text-padding': 0,
+        'icon-padding': 0,
+        'symbol-sort-key': ['-', 0, total], // the largest numbers get their place first
+        ...(colors.length
+          ? { 'text-size': 12, 'icon-image': ringName(colors), 'icon-size': radius(WIDE) }
+          : {
+              'text-size': d.mean ? 12 : ['interpolate', ['linear'], size, 0, 12, 3, 13, 6, 16],
+              'icon-image': steps ? ['step', mean, ...steps.map((x, k) => (k % 2 ? x : plate(x)))] : plate(color),
+              'icon-text-fit': 'both',
+              'icon-text-fit-padding': [1, 1, 1, 1],
+            }),
       },
       paint: { 'text-color': '#fff' },
     });
@@ -252,7 +281,7 @@ export function drawer(map) {
   function points(id, sid, d, color) {
     const cluster = !d.nocluster && !d.arrows && !d.heat && d.n > 120,
       colors = d.parts || (cluster && !d.weight) ? classes(id, d) : [],
-      how = `${cluster}${colors}`;
+      how = `${cluster}${colors}${d.faded || ''}`;
     if (map.getSource(sid) && made[sid] !== how) drop(sid);
     made[sid] = how;
     if (d.glow) light(sid + GLOW, d.glow);
@@ -276,6 +305,7 @@ export function drawer(map) {
               'icon-rotation-alignment': 'map',
               'icon-allow-overlap': true,
             },
+            paint: { 'icon-opacity': d.faded ? 0.5 : 1 },
           });
         map.addLayer({
           id: sid + '-p',
@@ -435,10 +465,14 @@ export function drawer(map) {
       for (const l of [...layersOf(sid), ...layersOf(sid + GLOW)])
         map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
     },
-    /** Cameras stay on top of everything else. */
+    /** Cameras stay on top of everything else, and no dot covers a number. */
     order() {
-      for (const l of map.getStyle().layers)
-        if (/^[LV]-.*-(p|c|n)$/.test(l.id) && LAYERS[l.source.slice(2)]?.group === 'cams') map.moveLayer(l.id);
+      const all = map.getStyle().layers.filter(l => /^[LV]-/.test(l.id)),
+        rank = l => (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) + 2 * l.id.endsWith('-n'),
+        want = [...all].sort((a, b) => rank(a) - rank(b));
+      if (want.every((l, i) => l === all[i])) return;
+      const above = map.getLayer('pin') ? 'pin' : undefined; // the ring around what is selected
+      for (const l of want) if (rank(l)) map.moveLayer(l.id, above);
     },
     /** A one-off drawing, such as a pin or a track: source and layer share the id. */
     single(id, features, layer, before) {

@@ -24,7 +24,7 @@ import {
 import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
-import { countries, countryAt, byCode, STATES } from '../core/geo.js';
+import { borders, countries, countryAt, byCode, STATES } from '../core/geo.js';
 import {
   FLED,
   LAYERS,
@@ -131,7 +131,16 @@ async function countrySelect(val, on) {
 }
 const layerRows = async id => {
   const d = await LAYERS[id].load();
-  return { d, rows: Array.from({ length: d.n }, (_, i) => ({ ...d.get(i), lat: d.lat[i], lon: d.lon[i], raw: d.rows[i] })) };
+  return {
+    d,
+    rows: Array.from({ length: d.n }, (_, i) => ({
+      layer: d.source,
+      ...d.get(i),
+      lat: d.lat[i],
+      lon: d.lon[i],
+      raw: d.rows[i],
+    })),
+  };
 };
 /* Shows one thing and moves the map there. Something without a place still opens its details. */
 const fly = (ctx, x, z = 6) => {
@@ -1200,7 +1209,7 @@ async function profile() {
 }
 /* ---------- environment ---------- */
 async function fires(ctx) {
-  await countries();
+  await borders();
   // the same fires as on the map, so that both show the same number
   const s = await LAYERS.fires.load({ all: true }),
     g = new Map();

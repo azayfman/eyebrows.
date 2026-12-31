@@ -17,6 +17,12 @@ export const NOTES = [
     'The second brightest star in our sky, a giant that gives more than 14,000 times the light of the Sun. Spacecraft use it to find their bearings.',
   ],
   [
+    44368,
+    'GP Velorum',
+    { also: ['HD 77581', 'Star of Vela X-1'], r: 30, m: 26, t: 25000, rank: 40, n: 2 },
+    'A blue supergiant with a neutron star, Vela X-1, that circles it every nine days inside of its wind. The two are so heavy and fast that they push a bow wave through the gas between the stars.',
+  ],
+  [
     71683,
     'Alpha Centauri A',
     { r: 1.2175, m: 1.0788, t: 5804, age: 5.3, rank: 96, n: 3 },
@@ -573,6 +579,12 @@ export const NOTES = [
     'A Wolf-Rayet star that has thrown off a glowing nebula of hot clumps. The Webb telescope photographed it.',
   ],
   [
+    95498,
+    '4 Vulpeculae',
+    { also: ['Coathanger', "Brocchi's Cluster", "Al-Sufi's Cluster", 'Collinder 399'], rank: 46 },
+    'One of the ten stars of the Coathanger, which binoculars show upside down in the little constellation of the Fox. They only seem to belong together: each stands at its own distance, from about 200 to more than 1,000 light years.',
+  ],
+  [
     99546,
     'WR 136',
     { also: ['HD 192163'], r: 5.1, m: 21, t: 70800, age: 0.0047, rank: 58 },
@@ -715,10 +727,10 @@ export const NOTES = [
 export const PLACED = {
   // the Pleiades, 135.9 parsecs in stars-clusters.mjs: Alcyone, Atlas, Electra, Maia, Merope, Taygeta, Pleione, Celaeno, Sterope
   ...Object.fromEntries([17702, 17847, 17499, 17573, 17608, 17531, 17851, 17489, 17579].map(hip => [hip, 135.9])),
-  26220: 412, // the Trapezium (Theta¹ Orionis A, C, D) and Theta² Orionis in the Orion Nebula
-  26221: 412,
-  26224: 412,
-  26235: 412,
+  26220: 395, // the Trapezium (Theta¹ Orionis A, C, D) and Theta² Orionis in the Orion Nebula
+  26221: 395,
+  26224: 395,
+  26235: 395,
   31978: 720, // 15 Monocerotis in the Christmas Tree Cluster above the Cone Nebula
   18614: 440, // Menkib, which lights up the California Nebula
   24575: 400, // AE Aurigae in the Flaming Star Nebula
@@ -730,6 +742,47 @@ export const PLACED = {
  * Stars that are not in Hipparcos. gaia: number in Gaia's third catalogue where it is known. ra, dec: degrees; d: parsecs; v: brightness in our sky.
  */
 export const EXTRA = [
+  // Steeghs and Casares 2002; distance: Arnason and others 2021
+  {
+    name: 'Scorpius X-1',
+    also: ['Sco X-1', 'V818 Scorpii'],
+    ra: 244.97946,
+    dec: -15.64028,
+    d: 2130,
+    v: 12.2,
+    t: 3900,
+    r: 1.25,
+    m: 0.4,
+    kind: 'dwarf',
+    rank: 52,
+    stars: 2,
+    text: 'Seen from the Earth nothing beyond the Sun shines brighter in X-rays; it was the first such source ever found, in 1962. A neutron star tears gas off this small star, and the gas becomes millions of degrees hot as it falls.',
+  },
+  {
+    name: 'HD 238107',
+    also: ['M40', 'Messier 40', 'Winnecke 4'],
+    gaia: '1575047353068482688',
+    ra: 185.5518,
+    dec: 58.0829,
+    d: 308.6,
+    v: 9.65,
+    t: 5290,
+    sp: 'K0III',
+    rank: 48,
+    text: 'The brighter star of Messier 40. In 1764 Charles Messier looked for a nebula here and found only two stars side by side. They do not belong together: the other one, HD 238108, stands at less than half the distance.',
+  },
+  {
+    name: 'Messier 73',
+    also: ['M73', 'NGC 6994'],
+    gaia: '6888761925104124544',
+    ra: 314.73658,
+    dec: -12.64182,
+    d: 686,
+    v: 10.3,
+    t: 4820,
+    rank: 48,
+    text: 'The brightest of the four stars of Messier 73. They look like a small group, but only chance has put them side by side: they stand between a thousand and more than two thousand light years away and move in different directions.',
+  },
   {
     name: 'HL Tauri',
     also: ['HL Tau'],
@@ -748,6 +801,7 @@ export const EXTRA = [
   {
     name: 'V723 Monocerotis',
     also: ['The Unicorn', 'Unicorn', 'V723 Mon'],
+    gaia: '3104145904761393408',
     ra: 97.2694,
     dec: -5.57228,
     d: 460,

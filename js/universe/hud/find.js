@@ -138,11 +138,17 @@ export function makeFind(U, H) {
     U.canvas.focus({ preventScroll: true });
     H.go(r.item);
   }
+  /** More names arrive when somebody looks for something for the first time: then the list is made once more. */
+  const warm = () =>
+    U.items
+      .warm()
+      .then(more => more && !list.hidden && input.value.trim() && cur < 1 && look())
+      .catch(() => {});
   input.addEventListener('input', () => {
     clearTimeout(late);
     late = setTimeout(look, input.value.trim() ? 90 : 0);
   });
-  input.addEventListener('focus', () => (H.shut(), U.items.warm().catch(() => {}), look()));
+  input.addEventListener('focus', () => (H.shut(), warm(), look()));
   input.addEventListener('blur', () => (turn++, show(false)));
   input.addEventListener('keydown', async e => {
     const to = { ArrowDown: cur + 1, ArrowUp: cur < 0 ? rows.length - 1 : cur - 1, PageDown: cur + 8, PageUp: cur - 8 }[e.key],

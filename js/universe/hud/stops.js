@@ -1,6 +1,7 @@
 // The tours: where they go, and what is said there.
 /**
  * A stop: [ids or names to look for, one or two sentences, more]. more.with: something drawn beside it in its true size.
+ * more.on: the moment (UTC) at which one looks at it, for something that is over. The next stop is in the present again.
  * What is not in the catalogues is left out of the trip.
  */
 export const STOPS = [
@@ -222,6 +223,11 @@ export const STOPS = [
       ['Tiangong', 'The Chinese space station. Its crews have taken turns without a gap since 2022.'],
       [['Hubble Space Telescope', 'HST'], 'In orbit since 1990. Astronauts flew up five times to repair and improve it.'],
       ['moon', 'Six landings brought twelve people here. Their footprints are still there, because there is no wind.'],
+      [
+        'Artemis II',
+        'On 6 April 2026 four people flew around the far side of the Moon, the first ones there since 1972. This is where they were that evening.',
+        { on: '2026-04-06T23:00Z' },
+      ],
       [
         'James Webb Space Telescope',
         'It works 1.5 million km from the Earth, in the cold behind a shield as large as a tennis court.',

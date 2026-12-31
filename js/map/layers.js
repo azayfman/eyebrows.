@@ -24,15 +24,17 @@
 //   aged   when the source did not answer and its last answer from this device is shown: the time of that one
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
 // 'tiles' are vector tiles of the source itself, which nobody has a list of: see js/map/photos.js.
-// An item that get(i) gives can bring own(): an element with a stop(), such as a player, shown under its title.
+//   faded  true for things that move and are shown where they were some time ago
+// An item that get(i) gives can bring reach: how many km around it a faded circle goes. It can bring own(): an element with a stop(), such as a player, shown under its title.
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
-import { temp } from '../core/units.js';
+import { dist, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
 import { maker, countriesIn } from './names.js';
 import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 import { isChannel } from '../cams/camera.js';
+import { isMilitary, planeType } from './planes.js';
 
 /* A point set: positions in typed arrays, descriptions made only when asked for. */
 export function points(rows, la, lo, describe, meta = {}) {
@@ -477,7 +479,7 @@ export async function satellites() {
             ['Tilt of orbit', q.x.o.INCLINATION.toFixed(1) + '°'],
             ['Catalogue number', q.x.o.NORAD_CAT_ID],
             ['Launch', q.x.o.OBJECT_ID],
-            ['Orbit measured', ago(utc(q.x.o.EPOCH))],
+            ['Orbit measured', `${when(utc(q.x.o.EPOCH))} (${ago(utc(q.x.o.EPOCH))})`],
           ],
           text: 'Position worked out from the latest published orbit.',
           links: [['On N2YO', 'https://www.n2yo.com/satellite/?s=' + q.x.o.NORAD_CAT_ID]],
@@ -720,6 +722,7 @@ async function ships() {
         return {
           id: f.mmsi,
           title: s.name || `Ship ${f.mmsi}`,
+          seen: q.timestampExternal,
           sub: `${kind}, ${q.sog < 0.5 ? 'not moving' : q.sog.toFixed(1) + ' knots'}`,
           kind,
           facts: [
@@ -761,26 +764,37 @@ const plane = a => [
   a.gs ?? null,
   a.track ?? a.true_heading ?? null,
 ];
+/* What is known about an aircraft in a copy: where it was then, and how far it can have come since at the speed it had. */
+function planeThen(a, updated) {
+  const fact = [a[6] === 0 ? 'Stood here' : 'Was here', `${when(updated)}, ${ago(updated)}`],
+    far = ((a[7] || 0) * 1.852 * (Date.now() - toDate(updated))) / 36e5; // from knots
+  if (a[6] === 0) return { fact, text: 'It can have taken off since.' };
+  if (!far || far > 3000) return { fact, text: 'It can be anywhere by now.' };
+  const text = `At the speed it had, it can be up to ${dist(+far.toPrecision(2))} away by now: the faded circle.`;
+  return { fact, text, reach: far };
+}
 const planeLayer = (r, text, meta) => ({
   ...points(
     r,
     a => a[4],
     a => a[5],
-    a => ({
+    (a, { fact, ...then } = meta.mode === 'copy' ? planeThen(a, meta.updated) : {}) => ({
       id: a[0],
       title: a[1] || a[2] || a[0],
-      sub: [a[3], a[2]].filter(Boolean).join(', '),
-      kind: a[3] || 'Type not sent',
+      sub: [planeType(a[3]), a[2]].filter(Boolean).join(', '),
+      kind: planeType(a[3]) || 'Type not sent',
       facts: [
+        ...(fact ? [fact] : []),
         ['Callsign', a[1]],
         ['Registration', a[2]],
-        ['Type', a[3]],
+        ['Type', planeType(a[3])],
         ['Height', a[6] == null ? 'Not sent' : a[6] === 0 ? 'On the ground' : num(a[6]) + ' ft'],
         ['Speed', a[7] == null ? 'Not sent' : Math.round(a[7]) + ' knots'],
         ['Heading', a[8] == null ? 'Not sent' : `${Math.round(a[8])}° (${compass(a[8])})`],
         ['Address', a[0]],
       ],
       text,
+      ...then,
       send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
       links: [['Track on adsb.lol', 'https://adsb.lol/?icao=' + a[0]]],
     }),
@@ -789,6 +803,7 @@ const planeLayer = (r, text, meta) => ({
   id: i => r[i][0],
   arrows: r.map(a => [a[8] || 0, 0.9]),
   icon: 'plane',
+  faded: meta.mode === 'copy',
   moves: true,
 });
 async function planesInView(b, z, { signal }) {
@@ -1006,34 +1021,46 @@ const received = y =>
 export const paidShare = p =>
   p.got != null && p.revisedRequirements > 0 ? Math.round((p.got / p.revisedRequirements) * 100) + '%' : '';
 
-/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
+/* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked, date of a picture older than
+   a day]. viewCam: [..., owner, YouTube video or channel, page, park, volcano or place, area, date of the picture]. */
 export const roadCam = (by, r) => ({
   id: r[3] || r[5],
   title: r[0],
   sub: by[r[4]],
   run: by[r[4]],
+  la: r[1],
+  lo: r[2],
   kind: r[5] && !r[6] ? 'Traffic camera with video' : 'Traffic camera',
   img: r[3],
   liveImg: !!r[3],
   video: r[5],
   dark: !!r[6],
+  date: r[7],
   facts: [['Run by', by[r[4]]]],
   links: [r[3] && ['Open the picture', r[3]]].filter(Boolean),
 });
+const ownPage = r =>
+  /explore\.org/.test(r[6])
+    ? 'The park’s video has ended. Explore.org, which runs this camera, shows its live cameras on its own page.'
+    : 'This camera can only be watched on its own page.';
 export const viewCam = (by, r) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
   sub: r[7] || by[r[4]],
   run: by[r[4]],
-  kind: ['Park camera', 'Volcano camera', 'Camera on a buoy'][r[4]] || 'River, harbour or city camera',
+  la: r[1],
+  lo: r[2],
+  kind: ['Park camera', 'Volcano camera', 'Camera on a buoy', 'Volcano camera'][r[4]] || 'River, harbour or city camera',
   img: r[3],
   liveImg: !!r[3],
   yt: r[5],
+  date: r[9],
+  page: !isChannel(r[5]) && r[6],
   facts: [
     ['Run by', by[r[4]]],
     ['Place', r[7]],
   ],
-  text: r[3] || r[5] ? '' : 'This camera can only be watched on its own page.',
+  text: r[3] || r[5] ? '' : ownPage(r),
   links: [
     r[6] && !isChannel(r[5]) && ['Open its page', r[6]],
     r[3] && ['Open the picture', r[3]],
@@ -1084,7 +1111,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Live traffic cameras',
       color: '#4fc3f7',
-      note: 'From the road authorities of 33 cities, states and countries. Pictures refresh every 20 seconds.',
+      note: 'From the road authorities of 35 cities, states, provinces and countries. Pictures refresh every 20 seconds.',
       key: [
         ['#c6ff4d', 'Has video'],
         ['#4fc3f7', 'Sends pictures'],
@@ -1107,7 +1134,7 @@ export const GROUPS = [
       id: 'views',
       name: 'Parks, volcanoes and sea',
       color: '#7ddc8a',
-      note: 'Cameras of US national parks, volcano observatories, ocean buoys, and rivers and harbours in other countries',
+      note: 'Cameras of US national parks, volcano observatories in the US and New Zealand, ocean buoys, and rivers and harbours in other countries',
       load: async () => {
         const s = await snap('views');
         return points(
@@ -1292,6 +1319,7 @@ export const GROUPS = [
               title: x.d.entity.name,
               sub: x.weak ? 'Drop in background traffic only' : `Possible internet outage, ${lossName(x.h).toLowerCase()}`,
               kind: 'Outage',
+              seen: now * 1e3,
               facts: [
                 ['Size', lossName(x.h)],
                 ['As if all was down for', lossTime(x.h)],
@@ -1422,6 +1450,7 @@ export const GROUPS = [
           x => ({
             title: x.ip,
             sub: x.org || 'Address',
+            seen: x.at,
             kind: 'Device',
             facts: [
               ['Open ports', (x.ports || []).join(', ') || 'None seen'],
@@ -1993,6 +2022,7 @@ export const GROUPS = [
           r => ({
             id: r[6],
             title: r[0] || 'Radiation sensor',
+            seen: r[5],
             sub: r[7] != null ? `${r[7].toFixed(2)} µSv an hour` : `${Math.round(r[4])} counts a minute`,
             kind: 'Radiation sensor',
             facts: [
@@ -2136,6 +2166,7 @@ export const GROUPS = [
               title: p.event,
               sub: p.areaDesc,
               kind: 'Weather warning',
+              at: p.onset || p.effective || p.sent,
               facts: [
                 ['Severity', p.severity === 'Unknown' ? 'Not graded' : p.severity],
                 ['Until', when(p.ends || p.expires)],
@@ -2382,14 +2413,16 @@ export const GROUPS = [
       load: async () => {
         if (hasRelay()) {
           const j = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol', ttl: 2e4 });
-          return planeLayer(j.ac.filter(a => a.lat != null).map(plane), '', live('adsb.lol', 'https://adsb.lol/'));
+          const l = j.ac.filter(isMilitary),
+            here = l.filter(a => a.lat != null);
+          return planeLayer(here.map(plane), '', { ...live('adsb.lol', 'https://adsb.lol/'), left: l.length - here.length });
         }
         const s = await snap('milair');
-        return planeLayer(
-          s.data,
-          'Position from the last hourly copy. Add a relay in Settings to see aircraft move live.',
-          fromSnap(s),
-        );
+        return planeLayer(s.data, '', {
+          ...fromSnap(s),
+          note: `${s.note} The arrows show where they were then. A relay (see Settings) shows them live.`,
+          left: s.hidden || 0,
+        });
       },
     },
     {

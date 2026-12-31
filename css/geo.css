@@ -1,0 +1,209 @@
+/* Media forensics: comparing pictures, videos, and what an AI program wrote into a file */
+.hints blockquote {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--hot);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.notetext {
+  max-height: 40vh;
+  overflow: auto;
+  font-size: 12px;
+}
+.imgbox .inside {
+  flex: 0 1 260px;
+}
+.compared {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.compared > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.compared .tag {
+  margin: 0 4px 4px 0;
+}
+.compared .note {
+  margin: 2px 0;
+}
+.compared .top > canvas {
+  flex: none;
+  border-radius: 6px;
+}
+.imgbox.pair {
+  margin: 6px 0 2px;
+}
+.imgbox.pair figure {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.imgbox.pair figcaption {
+  overflow-wrap: anywhere;
+}
+.vbox {
+  margin: 0;
+}
+.vbox video {
+  width: 100%;
+  background: #000;
+}
+.vstep {
+  align-items: center;
+  margin-top: 6px;
+}
+.vstep .btn {
+  min-height: 40px;
+}
+
+/* Geoint */
+.gwrap .way {
+  flex: 1 1 100%;
+}
+.way .row {
+  align-items: center;
+}
+.way select {
+  width: auto;
+  max-width: 100%;
+}
+.way p {
+  margin: 4px 0 0;
+}
+@media (max-width: 860px) {
+  /* Older, the list and Newer stay on one line */
+  .way .row > select {
+    flex: 1 1 0;
+    min-width: 130px;
+  }
+}
+.picbar:empty {
+  display: none;
+}
+
+/* two satellite pictures over each other, cut at a line that can be pushed */
+.twopics {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.swipe {
+  position: absolute;
+  inset: 0;
+}
+.swipeline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #cfb6ff;
+  box-shadow: 0 0 6px #000;
+}
+.twonames {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 60px;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.twonames .tag {
+  background: #0b0910cc;
+  white-space: normal;
+}
+input[type='range'].swiper {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  pointer-events: auto;
+}
+
+/* the little window that names a dot */
+.gname .maplibregl-popup-content {
+  background: #1b1625;
+  color: var(--text);
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  padding: 10px 34px 10px 12px;
+  font: inherit;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.gname .maplibregl-popup-content p {
+  margin: 4px 0 0;
+  max-height: 120px;
+  overflow: auto;
+}
+.gname .maplibregl-popup-close-button {
+  color: var(--text);
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+}
+.gname.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.gname.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.gname.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: #1b1625;
+}
+.gname:is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right)
+  .maplibregl-popup-tip {
+  border-top-color: #1b1625;
+}
+.gname.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: #1b1625;
+}
+.gname.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: #1b1625;
+}
+
+/* the places of an imported file */
+.places {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.places .place {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.places .place:hover {
+  background: var(--lit);
+}
+.places .place span {
+  overflow-wrap: anywhere;
+}
+.places small {
+  color: var(--dim);
+  flex: none;
+}
+@media (pointer: coarse) {
+  .roomy :is(.btn, .tabs button, select, input:not([type='checkbox'], [type='radio'], [type='range'])) {
+    min-height: 40px;
+  }
+  .places .place {
+    min-height: 42px;
+  }
+}

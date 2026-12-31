@@ -376,6 +376,20 @@ files['data/cityair.json'] = JSON.stringify({
     rows: [['Delhi', 'IN', 28.6, 77.2, [90, 120, 180, 200]], ['Quito', 'EC', -0.2, -78.5, [3, 4, 6, 9]], ['Nowhere', 'XX', 1, 1, [1, 1, null, 1]]], // prettier-ignore
   },
 });
+/* 90 minutes ago: a transport at 300 knots, one on the ground, one very fast, one that sent no speed */
+files['data/milair.json'] = JSON.stringify({
+  updated: iso(now - 1.5 * H),
+  source: 'adsb.lol',
+  url: 'https://adsb.lol/',
+  note: 'Many fly without.',
+  hidden: 43,
+  data: [
+    ['a1', 'RCH1', '05-5140', 'C30J', 10, 20, 25000, 300, 90],
+    ['a2', 'RCH2', '', 'H60', 11, 21, 0, 4, null],
+    ['a3', '', '', 'XYZ1', 12, 22, 40000, 1500, 10],
+    ['a4', '', '', '', 13, 23, null, null, null],
+  ],
+});
 files['data/radio.json'] = JSON.stringify({
   updated: iso(now - H),
   source: 'Radio Browser',
@@ -816,6 +830,30 @@ const mil = await (async () => {
 })();
 check('an aircraft with no height sent is not put on the ground', mil[0] === 'Not sent,300 knots,Not sent', mil);
 check('an aircraft on the ground is', mil[1]?.startsWith('On the ground'), mil);
+const then = await inPage(async m => {
+  const d = await m.LAYERS.mil.load();
+  return { faded: d.faded, left: d.left, note: d.note, l: Array.from({ length: d.n }, (_, i) => d.get(i)) };
+});
+check('aircraft from a copy are faded, and those without a position are counted', then.faded && then.left === 43, then);
+check(
+  'each says when it was there and how far it can be by now',
+  /^Was here,.*\d:\d\d.*, 2 h ago$/.test(then.l[0].facts[0].join()) &&
+    /up to 830 km away by now: the faded circle/.test(then.l[0].text) &&
+    Math.abs(then.l[0].reach - 833) < 5,
+  then.l[0],
+);
+check('one on the ground stood there', then.l[1].facts[0][0] === 'Stood here' && !then.l[1].reach, then.l[1]);
+check(
+  'no circle where it says nothing',
+  then.l.slice(2).every(x => /anywhere by now/.test(x.text) && !x.reach),
+  then.l.slice(2),
+);
+check(
+  'the type stands there in words, an unknown one as it was sent',
+  JSON.stringify(then.l.map(x => x.kind)) ===
+    JSON.stringify(['Hercules, transport (C30J)', 'Black Hawk or Seahawk, helicopter (H60)', 'XYZ1', 'Type not sent']),
+  then.l.map(x => x.kind),
+);
 
 /* outages: an answer of our own */
 const down = await inPage(async m => [

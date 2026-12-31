@@ -1,12 +1,13 @@
 // Jobs about what goes on in the world: news, calls to the police, aircraft, war, shipping and radio.
 import { DAY, HOUR, get, inParts, placed, portwatch, r, unzipFirst } from '../helpers.mjs';
-import { CALLS, callRows } from '../calls.mjs';
+import { CALLS, REPORTS, REPORT_DAYS, callRows, reportRows } from '../calls.mjs';
 import { harm, jamming } from '../conflict.mjs';
 import { copyOf } from '../copies.mjs';
 import { KINDS, eventRows } from '../events.mjs';
 import { delays, noFly } from '../faa.mjs';
 import { FEEDS, NEWS_DAYS, newsItems, newsList, since, stored } from '../news.mjs';
 import { radio } from '../radio.mjs';
+import { isMilitary } from '../../js/map/planes.js';
 
 /** Files of `step` milliseconds each, named by their ends, as text: "31 December 04:00 to 06:00 UTC". Neighbours are one. */
 export function spans(ends, step) {
@@ -29,28 +30,22 @@ export const events = {
     min: 10,
     async run({ extra }) {
       const j = await get('https://api.adsb.lol/v2/mil'),
-        whole = n => r(n, 0);
+        whole = n => r(n, 0),
+        all = (j.ac || []).filter(isMilitary),
+        here = all.filter(a => placed(r(a.lat), r(a.lon)));
       extra.note = 'Only aircraft that show themselves by radio and are listed as military. Many fly without.';
-      return (j.ac || [])
-        .map(a => [
-          a.hex,
-          (a.flight || '').replace(/@/g, '').trim(),
-          a.r || '',
-          a.t || '',
-          r(a.lat),
-          r(a.lon),
-          a.alt_baro === 'ground' ? 0 : a.alt_baro < -900 ? null : whole(a.alt_baro),
-          whole(a.gs),
-          whole(a.track),
-        ])
-        .filter(
-          x =>
-            placed(x[4], x[5]) &&
-            // ground transmitters
-            x[3] !== 'TWR' &&
-            // small private planes that call themselves by their number plate, listed as military by mistake
-            !(x[1] && x[1] === x[2] && /^N\d/.test(x[1])),
-        );
+      extra.hidden = all.length - here.length; // they send that they fly, and not where
+      return here.map(a => [
+        a.hex,
+        (a.flight || '').replace(/@/g, '').trim(),
+        a.r || '',
+        a.t || '',
+        r(a.lat),
+        r(a.lon),
+        a.alt_baro === 'ground' ? 0 : a.alt_baro < -900 ? null : whole(a.alt_baro),
+        whole(a.gs),
+        whole(a.track),
+      ]);
     },
   },
   calls: {
@@ -77,6 +72,23 @@ export const events = {
       }
       extra.note =
         'Calls of the 24 hours before the copy was made, of Minneapolis 48. House numbers are cut to the block, medical calls are left out.';
+      return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
+    },
+  },
+  reports: {
+    group: 'fast',
+    every: 6 * HOUR, // the cities add to their lists once a day, each at an hour of its own
+    source:
+      'Police of Honolulu, Santa Clara County, Providence, Norfolk, Charlottesville, Auburn (Washington) and Richmond (California)',
+    url: 'https://data.honolulu.gov/d/vg88-5rn5',
+    min: 100,
+    async run({ prev, extra }) {
+      const older = name => (prev?.data || []).filter(x => x[0] === name && Date.now() - Date.parse(x[2]) < REPORT_DAYS * DAY),
+        parts = await inParts(
+          Object.keys(REPORTS).map(name => [name, () => reportRows(name, older(name))]),
+          { prev, extra, older },
+        );
+      extra.note = `Crimes of the last ${REPORT_DAYS} days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.`;
       return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
     },
   },

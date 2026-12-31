@@ -1,8 +1,9 @@
 // Media forensics and the evidence room, with pictures and files made up here.
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
-import { serve, browser, context, open, checks, phone, chromium } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, chromium, SLOW } from './lib.mjs';
 import { Sha256, unzip } from '../js/inv/evidence.js';
+import { HEIC, MOV, WEBM } from './media-files.mjs';
 const { check, done } = checks('media'),
   srv = await serve(),
   br = await browser();
@@ -117,7 +118,7 @@ check('two scenes differ', r.scenes === 'different', r.scenes);
 check('a small, badly saved copy of a scene is the same', r.scene === 'same', r.scene);
 check('a page is not a red square', r.docRed === 'different', r.docRed);
 check('a pasted part of a phone-size photo stands out', r.ela.patch > r.ela.round * 1.5, r.ela);
-check('the page stays usable meanwhile', r.ela.gap < (chromium ? 400 : 900), r.ela);
+check('the page stays usable meanwhile', r.ela.gap < (chromium ? 400 : 900) * SLOW, r.ela);
 check('the check can be stopped', r.stopped === null);
 
 /* ---- the screen ---- */
@@ -208,6 +209,179 @@ for (const two of [false, true]) {
   check(`camera data of an iPhone photo is read, placed in ${two ? 'two steps' : 'one step'}`, t === true, t);
 }
 
+// a whole iPhone photo: decoded here where the browser cannot do it
+await drop(0, ['IMG_2.HEIC', '', HEIC]);
+await p.locator('.imgbox figure').first().waitFor({ timeout: 20000 });
+const halves = () =>
+  p.evaluate(() => {
+    const c = document.querySelector('.imgbox canvas, .evpic'),
+      x = c.getContext('2d'),
+      at = u => [...x.getImageData(Math.round(c.width * u), c.height / 2, 1, 1).data];
+    return { w: c.width, k: c.height, l: at(0.25), r: at(0.75) };
+  });
+const red = d => Math.abs(d[0] - 200) < 25 && d[1] < 60 && d[2] < 60,
+  blue = d => d[0] < 60 && d[1] < 90 && Math.abs(d[2] - 200) < 25;
+t = await halves();
+check('an iPhone photo is shown, in its own colours', t.w === 64 && t.k === 48 && red(t.l) && blue(t.r), t);
+check('and can be saved as a JPEG', await result.getByRole('button', { name: 'Save a JPEG copy' }).isVisible());
+
+/* ---- what programs that make pictures with AI write into a file ---- */
+const crc = b => {
+    let c = ~0;
+    for (const x of b)
+      for (let k = 0, v = (c ^ x) & 255; k < 8 || ((c = (c >>> 8) ^ v), 0); k++) v = v & 1 ? (v >>> 1) ^ 0xedb88320 : v >>> 1;
+    return ~c >>> 0;
+  },
+  chunk = (kind, body) => {
+    const b = Buffer.concat([Buffer.from(kind), Buffer.from(body, 'latin1')]);
+    return Buffer.concat([be(4, b.length - 4), b, be(4, crc(b))]);
+  },
+  drawn = async (type, w = 64, k = 48) =>
+    Buffer.from(
+      await p.evaluate(
+        async ([type, w, k]) => {
+          const c = Object.assign(document.createElement('canvas'), { width: w, height: k }),
+            x = c.getContext('2d');
+          for (let i = 0; i < 90; i++) {
+            x.fillStyle = `hsl(${(i * 67) % 360} 60% ${20 + ((i * 29) % 60)}%)`;
+            x.fillRect((i * 131) % w, (i * 71) % k, w / 9, k / 7);
+          }
+          const b = await new Promise(r => c.toBlob(r, type, 0.9));
+          return [...new Uint8Array(await b.arrayBuffer())];
+        },
+        [type, w, k],
+      ),
+    ),
+  png = await drawn('image/png'),
+  withText = (name, text) => Buffer.concat([png.subarray(0, 33), chunk('tEXt', `${name}\0${text}`), png.subarray(33)]);
+check('the test writes PNG parts as the rules ask', crc(Buffer.from('IEND')) === 0xae426082);
+await drop(0, [
+  'sailor.png',
+  'image/png',
+  withText(
+    'parameters',
+    'portrait of a sailor, harbour\nNegative prompt: blurry\nSteps: 20, Sampler: Euler a, CFG scale: 7, Seed: 1234, Size: 512x512, Model: v1-5-pruned',
+  ),
+]);
+t = await shows(/notes of Stable Diffusion.*portrait of a sailor, harbour.*Model: v1-5-pruned/s);
+check('the notes of Stable Diffusion are read, with prompt and model', t === true, t);
+check('and it is not said that no label was found', !/No label about AI/.test(await result.innerText()));
+await result.getByText('The whole note of the AI program').click();
+check(
+  'the whole note can be read',
+  await result
+    .locator('pre')
+    .getByText(/Negative prompt: blurry/)
+    .isVisible(),
+);
+await drop(0, [
+  'nodes.png',
+  'image/png',
+  withText(
+    'prompt',
+    '{"3":{"class_type":"KSampler","inputs":{"seed":1}},"6":{"class_type":"CLIPTextEncode","inputs":{"text":"a red boat"}}}',
+  ),
+]);
+t = await shows(/notes of ComfyUI.*a red boat/s);
+check('those of ComfyUI too', t === true, t);
+await drop(0, ['plain.png', 'image/png', withText('Comment', 'taken from the pier')]);
+t = await shows(/No label about AI or editing was found/);
+check('an ordinary remark is no sign of AI', t === true, t);
+
+/* ---- the preview inside a photo ---- */
+const jpg = await drawn('image/jpeg', 640, 480),
+  // the photo itself, made smaller, as a camera does it
+  inside = Buffer.from(
+    await p.evaluate(
+      async b => {
+        const c = Object.assign(document.createElement('canvas'), { width: 160, height: 120 }),
+          x = c.getContext('2d');
+        x.imageSmoothingQuality = 'high';
+        x.drawImage(await createImageBitmap(new Blob([new Uint8Array(b)])), 0, 0, 160, 120);
+        const o = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+        return [...new Uint8Array(await o.arrayBuffer())];
+      },
+      [...jpg],
+    ),
+  ),
+  other = await p.evaluate(
+    async b => {
+      const i = await createImageBitmap(new Blob([new Uint8Array(b)])),
+        c = Object.assign(document.createElement('canvas'), { width: 160, height: 120 }),
+        x = c.getContext('2d');
+      x.drawImage(i, 0, 0);
+      x.fillStyle = '#f00';
+      x.fillRect(50, 40, 45, 60);
+      const o = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      return [...new Uint8Array(await o.arrayBuffer())];
+    },
+    [...inside],
+  ),
+  // camera data with only a preview: first list empty, second list says where the preview is
+  carrying = b => {
+    const entry = (tag, v) => Buffer.concat([be(2, tag), be(2, 4), be(4, 1), be(4, v)]),
+      tiff = Buffer.concat([
+        Buffer.from('MM\0*'),
+        be(4, 8),
+        be(2, 0),
+        be(4, 14),
+        be(2, 2),
+        entry(0x201, 44),
+        entry(0x202, b.length),
+        be(4, 0),
+        Buffer.from(b),
+      ]),
+      body = Buffer.concat([Buffer.from('Exif\0\0'), tiff]);
+    return Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xe1]), be(2, body.length + 2), body, jpg.subarray(2)]);
+  };
+await drop(0, ['same.jpg', 'image/jpeg', carrying(inside)]);
+t = await shows(/small preview inside the file, 160 × 120 pixels.*It shows the same as the picture/s);
+check('the preview inside a photo is shown', t === true, t);
+check('and gives no alarm when it fits', !/shows something else/.test(await result.innerText()));
+await drop(0, ['swapped.jpg', 'image/jpeg', carrying(other)]);
+t = await shows(/preview inside shows something else than the picture/);
+check('a preview that shows something else is named', t === true, t);
+
+/* ---- videos ---- */
+await drop(0, ['IMG_3.MOV', 'video/quicktime', MOV]);
+t = await shows(
+  /Kind\s*Video.*Taken\s*1 May 2026, 14:04 on the camera’s own clock, UTC\+2.*Camera\s*Apple iPhone 16 Pro.*Position\s*48\.85830, 2\.29450, 35 m above sea level.*Length\s*0\.4 seconds.*32 × 32 pixels, 25 pictures a second, H\.264/s,
+);
+check('a video says when, where and with what it was taken', t === true, t);
+const geo = result.getByRole('link', { name: 'Open in Geoint' });
+check(
+  'and opens in Geoint with place and time',
+  /#\/investigate\/geoint\/48\.858300,2\.294500\/t=2026-05-01T12%3A04%3A05Z/.test(await geo.getAttribute('href')),
+  await geo.getAttribute('href'),
+);
+await drop(0, ['ramp.webm', 'video/webm', WEBM]);
+t = await shows(/Length\s*1 seconds?.*64 × 48 pixels, 10 pictures a second, VP8.*Title\s*Harbour.*written by FFmpeg/s);
+check('a WebM file is read as well', t === true, t);
+if (chromium) {
+  const vid = result.locator('video'),
+    ready = () =>
+      p.waitForFunction(() => document.querySelector('video')?.readyState >= 2 && !document.querySelector('video').seeking);
+  await ready();
+  for (let i = 0; i < 4; i++) {
+    await result.getByRole('button', { name: 'One picture on' }).click();
+    await ready();
+    await p.waitForTimeout(120);
+  }
+  t = await result.locator('.vstep .mono').innerText();
+  check('the video goes on picture by picture', t === '0:00.400', t);
+  await result.getByRole('button', { name: 'One picture back' }).click();
+  await ready();
+  await p.waitForTimeout(120);
+  await result.getByRole('button', { name: 'Take this picture' }).click();
+  t = await shows(/ramp at 0-00\.300\.png.*Taken from\s*ramp\.webm, at 0:00\.300.*Picture\s*64 × 48 pixels/s);
+  check('a picture is taken out of it and looked into', t === true, t);
+  const grey = (await halves()).l[0];
+  check('it is the right one', Math.abs(grey - 70) < 14, grey);
+  await result.getByRole('button', { name: 'Back to the video' }).click();
+  await vid.waitFor();
+  check('and the way back leads to the video', true);
+}
+
 const utf16 = s => '\\376\\377' + [...s].map(c => '\\000' + c).join('');
 await drop(0, [
   'a.pdf',
@@ -238,6 +412,49 @@ await drop(0, ['p.jpg', 'image/jpeg', label('nothing')]);
 t = await shows(/No label about AI or editing was found\. That proves nothing/);
 check('no label proves nothing', t === true, t);
 
+/* ---- comparing on the screen ---- */
+const copies = await p.evaluate(
+  async b => {
+    const i = await createImageBitmap(new Blob([new Uint8Array(b)])),
+      make = async (w, k, f) => {
+        const c = Object.assign(document.createElement('canvas'), { width: w, height: k });
+        f(c.getContext('2d'));
+        const o = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+        return [...new Uint8Array(await o.arrayBuffer())];
+      };
+    return {
+      cut: await make(576, 432, x => x.drawImage(i, -32, -24)),
+      turned: await make(480, 640, x => (x.setTransform(0, 1, -1, 0, 480, 0), x.drawImage(i, 0, 0))),
+      altered: await make(640, 480, x => (x.drawImage(i, 0, 0), (x.fillStyle = '#e8e2d0'), x.fillRect(300, 200, 110, 90))),
+    };
+  },
+  [...jpg],
+);
+await drop(
+  1,
+  ['first.jpg', 'image/jpeg', jpg],
+  ['again.jpg', 'image/jpeg', jpg],
+  ['cut.jpg', 'image/jpeg', copies.cut],
+  ['turned.jpg', 'image/jpeg', copies.turned],
+  ['altered.jpg', 'image/jpeg', copies.altered],
+);
+const said = p.getByRole('list', { name: 'Result of the comparison' }).locator('> li');
+await said.first().waitFor({ timeout: 30000 });
+t = await said.allInnerTexts();
+check('the same file is called that', /Same file/.test(t[0]), t[0]);
+check('a cut copy is the same picture, and how much of it is left is said', /Same picture, cut.*shows 81% of/s.test(t[1]), t[1]);
+check('a turned copy too', /Same picture, turned by 90°/.test(t[2]), t[2]);
+check('one that was changed in a part says so', /parts differ.*One part differs, \d% of what both show/s.test(t[3]), t[3]);
+check(
+  'and the part is marked on both pictures',
+  await said.nth(3).evaluate(l => {
+    const c = l.querySelectorAll('.pair canvas'),
+      at = (n, u, v) => [...c[n].getContext('2d').getImageData(c[n].width * u, c[n].height * v, 1, 1).data];
+    // the middle of the changed part is as bright as before, a corner far away is dark
+    return c.length === 2 && at(1, 0.55, 0.5)[0] > 200 && Math.max(...at(1, 0.03, 0.97).slice(0, 3)) < 110;
+  }),
+);
+
 await drop(1, ['one.txt', 'image/png', 'not a picture'], ['two.txt', 'image/png', 'nor this']);
 await p
   .getByText(/Not compared, because this browser cannot open them: one\.txt, two\.txt/)
@@ -264,6 +481,17 @@ check(
     ),
   [await list.innerText(), await p.locator('#toasts').innerText()],
 );
+await drop(0, ['IMG_2.HEIC', '', HEIC]);
+await list.getByText('3 files').waitFor();
+await list.getByText('IMG_2.HEIC').click();
+if (chromium) {
+  await p.locator('canvas.evpic').waitFor({ timeout: 20000 });
+  t = await halves();
+  check('an iPhone photo can be looked at in the evidence room', red(t.l) && blue(t.r), t);
+}
+p.once('dialog', d => d.accept());
+await list.getByRole('button', { name: 'Delete IMG_2.HEIC' }).click();
+await list.getByText('2 files').waitFor();
 await drop(0, ['same.txt', 'text/plain', 'hello']);
 await p.getByText(/Already kept as “note\.txt”/).waitFor();
 check('the same file is kept once', await list.getByText('2 files').isVisible());
@@ -378,6 +606,21 @@ await ctx.close();
     await p.locator('.drop:visible').first().waitFor();
     check(`${tab} fits a phone`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await p.close();
+  }
+  {
+    const { p } = await open(c, srv.base, '#/investigate/media');
+    const [f] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.drop:visible').first().click()]);
+    await f.setFiles({ name: 'small.png', mimeType: 'image/png', buffer: png });
+    await p.getByText('SHA-256').waitFor();
+    const y = await p.getByRole('heading', { name: 'Result' }).evaluate(e => e.getBoundingClientRect().top);
+    check('on a phone the result comes into view by itself', y >= 0 && y < 330, y);
+    const low = await p.evaluate(() =>
+      [...document.querySelectorAll('.roomy .btn, .roomy select')]
+        .filter(e => e.offsetParent)
+        .map(e => [e.textContent.slice(0, 30), e.getBoundingClientRect().height])
+        .filter(x => x[1] < 39.5),
+    );
+    check('and every button there is large enough for a finger', !low.length, low);
   }
   await c.close();
 }

@@ -12,6 +12,7 @@ import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
+import { areasOf, byLand, outline, simpler } from '../scripts/warnings.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('data jobs');
 pace.factor = 0; // no waiting between tries
@@ -73,6 +74,101 @@ function zipped(text) {
 const now = Date.parse('2026-06-15T12:00:00Z'),
   hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
 
+/* weather warnings */
+{
+  const now = Date.parse('2026-12-31T12:00:00Z'),
+    entry = (title, area, where, more = '', until = '2027-01-01T06:00:00+01:00') =>
+      `<entry>${where}<cap:areaDesc>${area}</cap:areaDesc><cap:expires>${until}</cap:expires><cap:onset>2026-12-31T20:00:00+00:00</cap:onset><cap:message_type>Alert</cap:message_type><cap:status>Actual</cap:status>${more}<title>${title}</title></entry>`,
+    code = c => `<link href="https://meteoalarm.org?geocode=EMMA_ID:${c}" hreflang="en"/>`,
+    own = '<cap:polygon>46.0,6.0 46.0,7.0 47.0,7.0 46.0,6.0</cap:polygon>',
+    feed = (...l) => `<feed>${l.join('')}</feed>`,
+    rows = areasOf(
+      feed(
+        entry('Yellow Rain-flood Warning issued for France - A &amp; B', 'A &amp; B', code('FR001')),
+        entry('Red Wind Warning issued for France - A &amp; B', 'A &amp; B', code('FR001')),
+        entry('Red Wind Warning issued for France - A &amp; B', 'A &amp; B', code('FR001')), // sent twice
+        entry('Orange Fog Warning issued for France - C', 'C', own),
+        entry('Green Fog Warning issued for France - D', 'D', code('FR002')),
+        entry('Red Fog Warning issued for France - E', 'E', code('FR003'), '', '2026-12-31T11:00:00+00:00'),
+        entry('Red Fog Warning issued for France - F', 'F', ''),
+      ),
+      'FR',
+      now,
+    );
+  same('an area comes once with all its warnings, the strongest first, and nothing that is over or green', rows, [
+    ['FR', 'A & B', 'FR001', [[4, 'Wind', '2026-12-31T20:00Z', '2027-01-01T05:00Z'], [2, 'Rain flood', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]], // prettier-ignore
+    ['FR', 'C', [[6, 46, 7, 46, 7, 47, 6, 46]], [[3, 'Fog', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]],
+  ]);
+  same(
+    'the list of the WMO is counted by country and kind',
+    byLand(
+      [
+        { url: 'cn-cma-xx/1.xml', event: 'gale', s: 2, expires: '2027-01-01 00:00:00', areaDesc: 'One' },
+        { capURL: 'cn-cma-xx/2.xml', event: 'Gale', s: 2, expires: '2027-01-02 00:00:00', areaDesc: 'Two' },
+        { url: 'cn-cma-xx/3.xml', event: 'cold wave', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
+        { url: 'cn-cma-xx/4.xml', event: 'old', s: 4, expires: '2026-12-31 11:00:00', areaDesc: '' },
+        { url: 'de-dwd-en/5.xml', event: 'wind', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
+      ],
+      new Set(['DE']),
+      now,
+    ),
+    [['CN', 4, 3, [[4, 'cold wave', 1, '2027-01-01T00:00Z', []], [2, 'gale', 2, '2027-01-02T00:00Z', ['One', 'Two']]]]], // prettier-ignore
+  );
+  const wavy = Array.from({ length: 101 }, (_, i) => [i / 100, i % 2 ? 0.001 : 0]);
+  same('an outline loses only the corners that nobody can see', simpler([...wavy, [1, 1], [0, 1], [0, 0]], 0.01), [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]); // prettier-ignore
+  const speck = [[5, 5], [5.02, 5], [5.02, 5.02], [5, 5]], // prettier-ignore
+    square = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]; // prettier-ignore
+  check('specks beside a large area are left out, a small area alone stays', outline([speck, square]).length === 1 && outline([speck]).length === 1); // prettier-ignore
+
+  const list = [['repository/tree', [{ path: 'README.md' }, { path: 'MeteoAlarm_Geocodes_2025_08_12.json' }, { path: 'MeteoAlarm_Geocodes_2026_11_13.json' }]]], // prettier-ignore
+    f = (code, type) => ({ properties: { code, type }, geometry: { type: 'Polygon', coordinates: [square] } }),
+    a = await run('warnareas', [['2026_11_13', { features: [f('FR001', 'EMMA_ID'), f('X', 'NUTS3')] }], ...list]);
+  same('the newest list of areas is read', a.data, { FR001: [[0, 0, 1, 0, 1, 1, 0, 1, 0, 0]] });
+
+  const later = new Date(Date.now() + 864e5).toISOString(),
+    answers = [
+      ['atom-france', feed(entry('Red Wind Warning issued for France - A', 'A', code('FR001'), '', later))],
+      ['atom-germany', '<html>down for repairs</html>'],
+      ['atom-', feed()],
+      [
+        'wmo_all',
+        { items: [{ url: 'cn-cma-xx/1.xml', event: 'gale', s: 1, expires: later.slice(0, 19).replace('T', ' '), areaDesc: '' }] },
+      ],
+    ],
+    before = { updated: hoursAgo(2), data: { world: [], rows: [['DE', 'Old', 'DE001', []], ['FR', 'Old', 'FR009', []]] } }, // prettier-ignore
+    w = await run('warnings', answers, { prev: before });
+  check(
+    'a country whose feed does not answer keeps its older warnings, and is named',
+    w.data.rows.map(r => r.slice(0, 2).join()).sort().join(';') === 'DE,Old;FR,A' && w.extra.late.join() === 'DE' && w.data.world[0][0] === 'CN', // prettier-ignore
+    w,
+  );
+}
+/* the air in cities */
+{
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hb-air-')),
+    towns = [
+      ['Big', 'AA', '', 10, 10, 9e6],
+      ['Beside Big', 'AA', '', 10.3, 10.3, 5e6],
+      ['Second', 'AA', '', 20, 20, 4e6],
+      ['Small capital', 'BB', '', 40, 40, 2e4],
+    ];
+  await fs.writeFile(path.join(dir, 'cities.json'), JSON.stringify({ data: towns }));
+  const hourly = v => ({ hourly: { time: [3600, 7200], pm2_5: v } }),
+    a = await run('cityair', [['air-quality-api.open-meteo.com', [hourly([7.4, 8.6]), hourly([null, null]), hourly([1, null])]]], { out: dir }); // prettier-ignore
+  check(
+    'every country has a city, and none is asked for twice',
+    /latitude=10,40,20&longitude=10,40,20&/.test(a.asked[0]),
+    a.asked,
+  );
+  same('a city without a figure is left out', a.data, {
+    from: 3600,
+    rows: [
+      ['Big', 'AA', 10, 10, [7, 9]],
+      ['Second', 'AA', 20, 20, [1, null]],
+    ],
+  });
+  await fs.rm(dir, { recursive: true });
+}
 /* fires */
 {
   const head =
@@ -1802,6 +1898,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   const bad = [];
   for (const [id, i, rows] of [
     ['fires', 0],
+    ['cityair', 2, 'rows'],
     ['airports', 1],
     ['ports', 1],
     ['cities', 3],
@@ -1823,6 +1920,17 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     for (const x of rows ? d[rows] : d)
       if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
   }
+  const sky = (await read('orbiting.json')).data.rows,
+    silent = sky.filter(q => !q[11] && !/DEB|R\/B/.test(q[1])),
+    missing = ['VANGUARD 1', 'ENVISAT', 'LANDSAT 1', 'COBE', 'SYNCOM 3', 'TOPEX/POSEIDON'].filter(
+      n => !sky.some(q => q[1].startsWith(n)),
+    );
+  check('the copy of what circles the Earth has the famous silent satellites', !missing.length, missing);
+  check(
+    'and most kinds of them, not only Soviet ones',
+    silent.filter(q => !q[1].startsWith('COSMOS')).length > 600,
+    silent.length,
+  );
   check('every point in the copies is a place on Earth', !bad.length, bad.slice(0, 5));
   const zones = (await read('nofly.json')).data.rows.flatMap(r => r[5]);
   check(
@@ -1836,6 +1944,74 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ),
     zones.length,
   );
+}
+/* what circles the Earth */
+{
+  const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 19),
+    orbit = (NORAD_CAT_ID, OBJECT_NAME, OBJECT_ID, age = 1) => ({
+      NORAD_CAT_ID, OBJECT_NAME, OBJECT_ID, EPOCH: day(age), MEAN_MOTION: 15, ECCENTRICITY: 0.001, INCLINATION: 98,
+      RA_OF_ASC_NODE: 1, ARG_OF_PERICENTER: 2, MEAN_ANOMALY: 3, BSTAR: 0.0001,
+    }), // prettier-ignore
+    cat =
+      'OBJECT_NAME,OBJECT_ID,NORAD_CAT_ID,OBJECT_TYPE,OPS_STATUS_CODE,OWNER,LAUNCH_DATE,DECAY_DATE,ORBIT_CENTER,DATA_STATUS_CODE\n' +
+      'ISS (ZARYA),1998-067A,25544,PAY,+,ISS,1998-11-20,,EA,\n' +
+      'ENVISAT,2002-009A,27386,PAY,-,ESA,2002-03-01,,EA,\n' +
+      'VANGUARD 1,1958-002B,5,PAY,-,US,1958-03-17,,EA,\n' +
+      'TV RING 1,1999-001A,30001,PAY,+,US,1999-01-01,,EA,\n' +
+      Array.from({ length: 40 }, (_, i) => `QUIET ${i},1970-0${10 + i}A,${40000 + i},PAY,-,US,1970-01-01,,EA,\n`).join('') +
+      'GONE,1980-001A,11111,PAY,-,US,1980-01-01,1990-01-01,EA,\n' +
+      'AT THE MOON,2009-031A,35315,PAY,+,US,2009-06-18,,MO,\n',
+    all = [
+      ['satcat.csv', cat],
+      ['GROUP=active', [orbit(25544, 'ISS (ZARYA)', '1998-067A')]],
+      ['NAME=DEB', []],
+      ['NAME=R/B', []],
+      ['NAME=COSMOS', [orbit(13, 'COSMOS 13', '1963-006A')]],
+      ['SPECIAL=GPZ-PLUS', [orbit(30001, 'TV RING 1', '1999-001A')]],
+      ['NAME=SAT', [orbit(27386, 'ENVISAT', '2002-009A')]],
+      ['CATNR=5&', [orbit(5, 'VANGUARD 1', '1958-002B')]],
+      ['CATNR=4000', u => [orbit(+u.match(/CATNR=(\d+)/)[1], 'QUIET', '1970-010A')]],
+    ],
+    first = await run('orbiting', all),
+    has = (r, id) => r.data?.rows.find(q => q[0] === id);
+  check(
+    'orbiting: silent satellites of all countries are asked for, also one by one',
+    [27386, 5, 13].every(id => has(first, id)?.[11] === 0) && has(first, 25544)?.[11] === 1,
+    first.error || first.data.rows.map(q => q[1]),
+  );
+  check('orbiting: one that is only in the ring list still works when the catalogue says so', has(first, 30001)?.[11] === 1);
+  check(
+    'orbiting: what has fallen down or circles the Moon is not asked for',
+    !first.asked.some(u => /CATNR=(11111|35315)/.test(u)) && first.asked.filter(u => /CATNR=/.test(u)).length < 30,
+    first.asked.filter(u => /CATNR=/.test(u)).length,
+  );
+  const second = await run(
+    'orbiting',
+    all.filter(([k]) => !/CATNR|NAME=SAT/.test(k)),
+    { prev: { data: first.data } },
+  );
+  check(
+    'orbiting: those that are not asked for in the next run stay',
+    [27386, 5, 13, 30001].every(id => has(second, id)) && second.asked.length < first.asked.length,
+    second.error || [second.data.rows.map(q => q[1]), second.asked.length, first.asked.length],
+  );
+  const blind = await run(
+    'orbiting',
+    all.filter(([k]) => !/CATNR|NAME=SAT|satcat/.test(k)),
+    { prev: { data: first.data } },
+  );
+  check(
+    'orbiting: without the catalogue nothing is lost, and what worked still does',
+    blind.data?.rows.length === first.data.rows.length && has(blind, 30001)?.[11] === 1 && has(blind, 27386)?.[11] === 0,
+    blind.error || [blind.data.rows.length, first.data.rows.length],
+  );
+  const old = first.data.rows.map(q => (q[0] === 5 ? q.with(3, q[3] - 30) : q)),
+    third = await run(
+      'orbiting',
+      all.filter(([k]) => !/CATNR/.test(k)),
+      { prev: { data: { ...first.data, rows: old } } },
+    );
+  check('orbiting: an orbit of a month ago is not kept', third.data && !has(third, 5), third.error);
 }
 {
   const land = (n, a2, pop, x) => ({ n, a2, pop, x, t: 'Polygon', g: [[[x, 0]]] }),

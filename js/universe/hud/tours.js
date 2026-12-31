@@ -27,7 +27,19 @@ export function makeTours(U, H) {
       h('div', { class: 'row' }, backB, pauseB, nextB),
     );
   let t = null, // the tour under way: { tour, i, paused, over, token }
-    timer = 0;
+    timer = 0,
+    clock = null; // the time as it was before a stop that is in the past
+  /** Sets the clock to the moment of a stop, or back. */
+  function moment(on) {
+    const { S } = U;
+    if (on) {
+      clock ??= { t: S.t, live: S.live, play: S.play, rate: S.rate };
+      Object.assign(S, { t: Date.parse(on), live: false, play: true, rate: 1 });
+    } else if (clock) {
+      Object.assign(S, clock, clock.live && { t: Date.now() });
+      clock = null;
+    }
+  }
 
   /** The first of several ids or names that exists. Waits while catalogues are still on their way. */
   async function seek(ids, alive) {
@@ -81,6 +93,7 @@ export function makeTours(U, H) {
     const item = await seek(stop[0], alive);
     if (!alive()) return;
     set(wait);
+    moment(stop[2]?.on);
     if (!item?.at(U.days())) return go(i + dir < 0 ? 1 : i + dir, i + dir < 0 ? 1 : dir); // not in the catalogues: on to the next one
     const mate = stop[2]?.with && H.resolve(stop[2].with);
     H.names.compare(mate && solid(mate) ? mate : null);
@@ -123,6 +136,7 @@ export function makeTours(U, H) {
   }
   function finish() {
     t.over = t.paused = true;
+    moment();
     show();
     set(name, t.tour.name);
     set(title, 'That was the last stop');
@@ -133,6 +147,7 @@ export function makeTours(U, H) {
   function end(back) {
     if (!t) return;
     t = null;
+    moment();
     clearTimeout(timer);
     U.fly.orbit?.(false);
     H.touring = false;

@@ -410,13 +410,11 @@ check(
     await sees(bar, /2 different pictures since 2014/),
     await text(bar),
   );
-  await p.waitForFunction(() =>
-    /6 May 2018/.test(document.querySelector('.gbar select')?.innerText ?? document.querySelector('.gbar select')?.textContent),
-  );
+  await p.waitForFunction(() => /6 May 2018/.test(document.querySelector('.gbar select')?.textContent));
   check(
     'each with the day it was taken',
-    (await pick.locator('option').allInnerTexts()).join('|') === 'Newest, taken 12 Apr 2025|taken 6 May 2018',
-    await pick.locator('option').allInnerTexts(),
+    (await pick.locator('option').allTextContents()).join('|') === 'Newest, taken 12 Apr 2025|taken 6 May 2018',
+    await pick.locator('option').allTextContents(),
   );
   const loads = p.waitForRequest(/example\.test\/20\//, { timeout: 8000 }).then(() => true, () => false); // prettier-ignore
   await older.click();

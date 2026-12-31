@@ -1,5 +1,6 @@
 // The picture: the solar system from outside, or the night sky from a place. Draws only when something changed and can be seen.
-import { shortName, seen, where, find, D } from './objects.js';
+import { brightComets, shortName, seen, where, find, D } from './objects.js';
+import { cometWay, lapOf } from './comets.js';
 import { after, how, round } from './craft.js';
 import * as E from './ephem.js';
 
@@ -345,13 +346,25 @@ export function view(S, { onpick, onend }) {
         hits.push([q[0], q[1], 5, o[0]]);
       }
     }
+    if (S.show.comets)
+      for (const [c] of brightComets(d)) {
+        const q = project(put3(where(c.id, d)));
+        if (c.id === S.sel || q[0] < 0 || q[0] > W || q[1] < 0 || q[1] > H) continue;
+        const [x0, y0] = project([0, 0, 0]),
+          far = Math.hypot(q[0] - x0, q[1] - y0) || 1;
+        coma(q[0], q[1], (q[0] - x0) / far, (q[1] - y0) / far, 3.4, 16);
+        hits.push([q[0], q[1], 7, c.id]);
+        dots.push([q[0] - 4, q[1] - 4, q[0] + 4, q[1] + 4]);
+        if (S.show.names && (W > 520 || S.zoom > 2)) label(shortName(c.id), q[0], q[1], '#bfe6ff', { id: c.id, r: 4, rank: 1.5 });
+      }
     const pick = find(S.sel);
-    if (pick?.type === 'rock') {
+    if (pick?.type === 'rock' || pick?.type === 'comet') {
       const o = pick.x,
-        years = o[2] ** 1.5,
-        now = E.follow(o[12], d);
+        rock = pick.type === 'rock',
+        years = rock ? o[2] ** 1.5 : Math.min(8, lapOf(o, d) / 365.25),
+        now = where(S.sel, d);
       orbit(
-        lap(o[0], d, years, d => walk(o[12], d - years * 182.6, d + years * 182.6)),
+        lap(S.sel, d, years, d => (rock ? walk(o[12], d - years * 182.6, d + years * 182.6) : cometWay(o, d))),
         d,
         now,
         HOT,
@@ -359,8 +372,8 @@ export function view(S, { onpick, onend }) {
       );
       const q = project(put3(now));
       ball(q[0], q[1], 4, HOT);
-      hits = hits.filter(h => h[3] !== o[0]);
-      hits.push([q[0], q[1], 6, o[0]]);
+      hits = hits.filter(h => h[3] !== S.sel);
+      hits.push([q[0], q[1], 6, S.sel]);
     }
     const [sx, sy] = project([0, 0, 0]);
     {
@@ -436,6 +449,25 @@ export function view(S, { onpick, onend }) {
       if (S.show.names && (on || W > 520 || S.zoom > 2))
         label(c.n, x, y, on ? '#e3d0ff' : '#8fe8c4', { id: c.id, r: 4, rank: on ? 8 : 1, must: on });
     }
+  }
+  /** A comet: a small cloud with a tail towards (u, v). */
+  function coma(x, y, u, v, r, long) {
+    const gr = g.createLinearGradient(x, y, x + u * long, y + v * long);
+    gr.addColorStop(0, '#bfe6ffcc');
+    gr.addColorStop(1, '#bfe6ff00');
+    g.beginPath();
+    g.moveTo(x - v * r * 0.8, y + u * r * 0.8);
+    g.lineTo(x + u * long - v * r * 1.6, y + v * long + u * r * 1.6);
+    g.lineTo(x + u * long + v * r * 1.6, y + v * long - u * r * 1.6);
+    g.lineTo(x + v * r * 0.8, y - u * r * 0.8);
+    g.closePath();
+    g.fillStyle = gr;
+    g.fill();
+    const cloud = g.createRadialGradient(x, y, 0, x, y, r * 1.7);
+    cloud.addColorStop(0, '#f2fbff');
+    cloud.addColorStop(0.45, '#bfe6ffcc');
+    cloud.addColorStop(1, '#bfe6ff00');
+    disc(x, y, r * 1.7, cloud);
   }
   /** The planet or the Moon that a craft has arrived at, or ''. */
   const host = (c, d) => (['orbit', 'there'].includes(how(c, d)) && E.byId(c.then) ? c.then : '');
@@ -621,6 +653,52 @@ export function view(S, { onpick, onend }) {
         });
       }
     }
+    if (S.sky.comets)
+      for (const [c, m] of brightComets(d)) {
+        const v = body(c.id),
+          q = onSky(v);
+        if (!inView(q)) continue;
+        // the tail points away from the Sun, along the shortest way across the sky
+        const [x, y] = away(v, q, sunAt),
+          r = clamp(6 - m / 3, 2.6, 7);
+        coma(q[0], q[1], x, y, r, r * 5);
+        hits.push([q[0], q[1], 9, c.id, true]);
+        label(shortName(c.id), q[0], q[1], S.sel === c.id ? '#e3d0ff' : '#bfe6ff', {
+          id: c.id,
+          r: r + 1,
+          rank: S.sel === c.id ? 8 : 4,
+          must: S.sel === c.id,
+        });
+      }
+    if (S.sky.stations)
+      for (const s of D.stations) {
+        const p = D.passes.look(s, d, S.place, K),
+          q = p && onSky(vec(p.high, p.to)),
+          on = S.sel === s.id;
+        if (!inView(q) || (p.high < 0 && !on)) continue;
+        // bright while the Sun shines on it, a ring while it is in the shadow of the Earth
+        const r = clamp(4.5 - p.mag * 0.7, 2.5, 7);
+        if (p.lit) {
+          const light = g.createRadialGradient(q[0], q[1], 0, q[0], q[1], r * 2);
+          light.addColorStop(0, '#fff');
+          light.addColorStop(0.4, '#ffe9b8');
+          light.addColorStop(1, '#ffe9b800');
+          disc(q[0], q[1], r * 2, light);
+        } else {
+          g.beginPath();
+          g.arc(q[0], q[1], 4, 0, 7);
+          g.strokeStyle = '#ffe9b8aa';
+          g.lineWidth = 1.2;
+          g.stroke();
+        }
+        hits.push([q[0], q[1], 12, s.id, true]);
+        label(p.lit ? s.short : `${s.short}, in the shadow`, q[0], q[1], on ? '#e3d0ff' : '#ffe9b8', {
+          id: s.id,
+          r: on ? 13 : p.lit ? 1.6 * r : 6,
+          rank: on ? 8 : 5,
+          must: true,
+        });
+      }
     // a spacecraft, an asteroid, a moon or a deep-sky object that is not drawn otherwise
     if (S.sel && !hits.some(q => q[3] === S.sel)) {
       const v = body(S.sel);
@@ -643,17 +721,23 @@ export function view(S, { onpick, onend }) {
       if (inView(q)) label(t, q[0], q[1] + 14, '#e3d0ff', { big: true, must: true, mid: true, rank: 10 });
     }
   }
+  /** The way away from the Sun in the picture, for something that stands at v and is drawn at q. */
+  function away(v, q, sun) {
+    const along = v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2],
+      next = onSky(v.map((x, i) => x + (sun[i] - x * along) * 0.01)) || [q[0] + 1, q[1]],
+      n = Math.hypot(next[0] - q[0], next[1] - q[1]) || 1;
+    return [(q[0] - next[0]) / n, (q[1] - next[1]) / n];
+  }
   /** The Moon with its lit part turned towards the Sun, along the shortest way across the sky. */
   function moonFace(d, v, q, sun) {
     const r = Math.max(8, 0.26 * R * eye.s),
       lit = E.moonPhase(d).lit,
-      along = v[0] * sun[0] + v[1] * sun[1] + v[2] * sun[2],
-      next = onSky(v.map((x, i) => x + (sun[i] - x * along) * 0.01)) || [q[0] + 1, q[1]],
+      back = away(v, q, sun),
       k = 1 - 2 * lit;
     disc(q[0], q[1], r, '#2b2d30');
     g.save();
     g.translate(q[0], q[1]);
-    g.rotate(Math.atan2(next[1] - q[1], next[0] - q[0]));
+    g.rotate(Math.atan2(-back[1], -back[0]));
     g.fillStyle = '#f2efe4';
     g.beginPath();
     g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);

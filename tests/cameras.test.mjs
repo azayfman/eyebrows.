@@ -405,9 +405,11 @@ await Promise.all([
         }),
       swipe = dx =>
         p.evaluate(dx => {
+          // Safari's engine lets nobody make touches, so these are plain events that carry the same facts
           const el = document.querySelector('.bigcam .stage'),
-            at = x => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 })],
-            tell = (type, x, l) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: l, changedTouches: at(x) }));
+            at = x => [{ identifier: 1, target: el, clientX: x, clientY: 300 }],
+            tell = (type, x, touches) =>
+              el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches, changedTouches: at(x) }));
           tell('touchstart', 200, at(200));
           tell('touchend', 200 + dx, []);
         }, dx);

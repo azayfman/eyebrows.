@@ -667,7 +667,8 @@ export default {
             w =
               it.rank * (it.kind === 'tno' ? Math.max(u.uOuter.value, inner * 0.4) : inner) -
               9 * Math.max(0, Math.log10(d / 0.2)) -
-              (R > 30 && it.kind !== 'tno' ? 30 : 0);
+              // from outside the belt only the greatest are named, or the picture is full of small names
+              (it.kind === 'tno' ? 0 : it.rank > 58 ? 30 * smooth(12, 30, R) : 60 * smooth(3.2, 6, R));
           if (it === U.chosen) add(it, 100, it.rel);
           else if (w > 22 || d < 0.004) n++ < 60 && add(it, Math.max(w, d < 0.004 ? 40 : 0), it.rel);
         }

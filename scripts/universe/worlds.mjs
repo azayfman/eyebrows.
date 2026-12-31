@@ -301,7 +301,229 @@ async function planets() {
   console.log(`${all.filter(p => p[1].some(x => votes.has(x))).length} of ${iau.planet.size} given names used`);
 }
 
+/* ---- black holes ---- */
+/** Comoving distance in parsecs from a redshift (Planck 2018: H0 67.66, matter 0.3111), as in the part for galaxies. */
+export function comoving(z) {
+  let s = 0;
+  const n = 2000;
+  for (let i = 0; i < n; i++) s += 1 / Math.sqrt(0.3111 * (1 + ((i + 0.5) / n) * z) ** 3 + 0.6889);
+  return ((299792.458 / 67.66) * 1e6 * s * z) / n;
+}
+/** Pixels of a PNG file with 8 bits a channel. */
+function png(b) {
+  const w = b.readUInt32BE(16),
+    h = b.readUInt32BE(20),
+    n = { 2: 3, 6: 4, 0: 1, 4: 2 }[b[25]],
+    parts = [];
+  for (let p = 8; p < b.length;) {
+    const len = b.readUInt32BE(p);
+    if (b.toString('latin1', p + 4, p + 8) === 'IDAT') parts.push(b.subarray(p + 8, p + 8 + len));
+    p += len + 12;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(parts)),
+    row = w * n,
+    out = new Uint8Array(row * h);
+  for (let y = 0; y < h; y++) {
+    const kind = raw[y * (row + 1)];
+    for (let x = 0; x < row; x++) {
+      const v = raw[y * (row + 1) + 1 + x],
+        a = x < n ? 0 : out[y * row + x - n],
+        u = y ? out[(y - 1) * row + x] : 0,
+        c = x < n || !y ? 0 : out[(y - 1) * row + x - n],
+        t = a + u - c,
+        pa = Math.abs(t - a),
+        pb = Math.abs(t - u),
+        pc = Math.abs(t - c);
+      out[y * row + x] = v + [0, a, u, (a + u) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? u : c][kind];
+    }
+  }
+  return { w, h, n, data: out };
+}
+/** The direction a map of the sky holds most likely, in degrees. The maps have right ascension 0 in the middle, growing to the left. */
+function likely(file) {
+  const { w, h, n, data } = png(file);
+  let best = 0,
+    at = 0;
+  for (let i = 0; i < w * h; i++) {
+    const v = n === 4 && !data[i * n + 3] ? 0 : data[i * n] + data[i * n + 1] + data[i * n + 2];
+    if (v > best) [best, at] = [v, i];
+  }
+  return [(540 - (360 * ((at % w) + 0.5)) / w) % 360, 90 - (180 * (Math.floor(at / w) + 0.5)) / h];
+}
+const tex = (name, id) => {
+    const t = execFileSync('tar', ['-xzOf', path.join(cache, name), id], { maxBuffer: 1e9 });
+    return t.toString().split('\n');
+  },
+  hours = s => {
+    const [h, m, x] = s.replace(/^[+-]/, '').split(':').map(Number);
+    return (h + m / 60 + x / 3600) * (/^-/.test(s) ? -1 : 1);
+  };
+
+async function holes() {
+  const { STARS, GIANTS, KNOWN } = await import('./worlds-holes.mjs'),
+    out = [],
+    put = o => {
+      for (const k of Object.keys(o)) if (o[k] == null || o[k] === '') delete o[k];
+      out.push(o);
+    },
+    spot = (ra, dec, pc) => fromRaDec(ra, dec, pc).map(v => +v.toPrecision(9));
+
+  // near other stars: BlackCAT, a list of bursts of X-rays that are thought to come from black holes
+  const html = got('blackcat.html', 'https://www.astro.puc.cl/BlackCAT/transients.php').toString(),
+    clean = s =>
+      s
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&plusmn;/g, '±')
+        .replace(/&#?\w+;/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    cat = new Map();
+  for (const m of html.matchAll(/<tr[\s\S]*?<\/tr>/g)) {
+    const c = [...m[0].matchAll(/<t[dh][\s\S]*?<\/t[dh]>/g)].map(x => clean(x[0]));
+    if (+c[0]) cat.set(+c[0], { name: c[1], ra: hours(c[2]) * 15, dec: hours(c[3]), d: c[8], P: c[10] });
+  }
+  for (const s of STARS) {
+    const o = { ...s, sort: 'star' },
+      c = cat.get(s.cat);
+    if (c) {
+      [o.ra, o.dec] = [c.ra, c.dec];
+      cat.delete(s.cat);
+    }
+    o.at = spot(o.ra, o.dec, o.pc);
+    (delete o.ra, delete o.dec, delete o.pc, delete o.cat);
+    put(o);
+  }
+  for (const c of cat.values()) {
+    const far = c.d.match(/[\d.]+/g)?.map(Number),
+      known = far && !/[>≥]/.test(c.d.split('/').at(-1)),
+      pc = 1000 * (/-/.test(c.d) && far?.length === 2 ? (far[0] + far[1]) / 2 : (far?.[0] ?? 8)),
+      short =
+        c.name.match(/^((?:MAXI|Swift|SAX|XTE|IGR|GRS|GRO|GS|EXO|SLX|H|3A|4U|1H|AT|EP\d*\w*|Cen)(?: ?[\w.+-]+)?)/)?.[1] || c.name,
+      rest = c.name.slice(short.length).trim(),
+      P = +(c.P.match(/[\d.]+/) || [])[0];
+    put({
+      id: short.replace(/\s/g, ''),
+      name: short,
+      also: rest ? [c.name, ...rest.split(' = ')] : [],
+      sort: 'maybe',
+      at: spot(c.ra, c.dec, pc),
+      m: 8,
+      P: P && !/[>≤]/.test(c.P) ? +(P / 24).toPrecision(6) : null,
+      guess:
+        'Its mass has not been measured, so 8 suns are taken here, as is common.' +
+        (known ? '' : ' How far away it is, is not known either: it is shown at a common distance in its direction.'),
+      disc: 'dim',
+      rank: 22,
+    });
+  }
+
+  // in the middle of galaxies: the list of van den Bosch (2016), placed in the galaxies of the part for galaxies
+  const G = JSON.parse(zlib.gunzipSync(fs.readFileSync(OUT + 'core/galaxies.json.gz'))),
+    F = Object.fromEntries(G.fields.map((f, i) => [f, i])),
+    gal = new Map();
+  for (const g of G.list) for (const n of [g[F.id], g[F.name], ...(g[F.also] || [])]) if (n) gal.set(key(n.replace(/ /g, '')), g);
+  const lost = [];
+  got('vdb.tar', 'https://arxiv.org/e-print/1606.01246');
+  got('sst.tar', 'https://arxiv.org/e-print/1611.09144');
+  const seen = new Set();
+  for (const l of tex('vdb.tar', 'msigma.tex')) {
+    const c = l.split('&').map(x => x.trim());
+    if (c.length < 10 || !/^[A-Z]/.test(c[0]) || !/pm/.test(c[2]) || !/^\d/.test(c[1])) continue;
+    const name = c[0].replace(/^Mrk0+/, 'Mrk').replace(/^NGC0+/, 'NGC');
+    if (name === 'MW' || seen.has(name)) continue;
+    seen.add(name);
+    const g = gal.get(key(name)) || gal.get(key(name.replace(/^Mrk/, 'Markarian')));
+    if (!g) {
+      lost.push(name);
+      continue;
+    }
+    const id = g[F.id],
+      log = +c[2].match(/[\d.]+/)[0],
+      agn = +(c[8].match(/^[\d.]+/) || [0])[0],
+      [rank, text, more] = KNOWN[id] || [],
+      how = c[9].replace(/s$/, '');
+    if (GIANTS.some(x => x.id === id + '*')) continue;
+    put({
+      id: id + '*',
+      name: (g[F.name] || id.replace(/^(NGC|IC|UGC|M)(\d)/, '$1 $2')) + '*',
+      also: [id + '*', id.replace(/^(NGC|IC|UGC|M)(\d)/, '$1 $2') + '*', 'The black hole of ' + (g[F.name] || id)],
+      sort: 'galaxy',
+      at: spot(g[F.ra], g[F.dec], g[F.d] * 1e6),
+      m: +(10 ** log).toPrecision(3),
+      how,
+      // light of the gas around it, against the most that such a hole can shine with
+      disc: agn && agn - log > 2.5 ? 'bright' : 'thick',
+      kelvin: agn && agn - log > 2.5 ? 8800 : 4300,
+      rank: rank || Math.round(18 + Math.max(0, log - 7) * 5),
+      text,
+      ...more,
+    });
+  }
+  for (const s of GIANTS) {
+    const o = { ...s, sort: s.z ? 'quasar' : 'galaxy' },
+      g = gal.get(key(s.id.replace(/\*$/, '')));
+    o.at = g && /\*$/.test(s.id) ? spot(g[F.ra], g[F.dec], g[F.d] * 1e6) : spot(s.ra, s.dec, s.z ? comoving(s.z) : s.pc);
+    if (/\*$/.test(s.id) && !g) lost.push(s.id);
+    (delete o.ra, delete o.dec, delete o.pc);
+    put(o);
+  }
+
+  // two that became one: what LIGO, Virgo and KAGRA heard. Numbers as collected by the group in Cardiff from the official catalogue
+  const gw = JSON.parse(got('gwcat.json', 'https://data.cardiffgravity.org/gwcat-data/data/gwosc_gracedb.json')).data;
+  let blind = 0;
+  for (const [id, e] of Object.entries(gw)) {
+    const v = k => e[k]?.best;
+    if (!v('M1') || !v('DL') || !v('z')) continue;
+    let dir;
+    try {
+      dir = likely(got(`gw/${id}.png`, `https://gwcat-data.s3.eu-north-1.amazonaws.com/gravoscope/${id}_4096_eq.png`));
+    } catch {
+      blind++;
+      continue;
+    }
+    put({
+      id,
+      name: id.replace(/_\d+$/, ''),
+      also: id.includes('_') ? [id] : [],
+      sort: 'merger',
+      at: spot(dir[0], dir[1], comoving(v('z'))),
+      m: +(v('Mfinal') || (v('M1') + v('M2')) * 0.955).toPrecision(3),
+      m1: v('M1'),
+      m2: v('M2'),
+      z: v('z'),
+      spin: v('af'),
+      when: v('UTC').slice(0, 10),
+      area: v('deltaOmega'),
+      disc: 'no',
+      rank: Math.round(Math.min(48, 14 + v('rho') * 0.9)),
+    });
+  }
+
+  // stars around the black hole of our own galaxy (Gillessen and others 2017)
+  const stars = [];
+  for (const l of tex('sst.tar', 'paper.tex')) {
+    const c = l.split('&').map(x => +(x.match(/-?[\d.]+/) || [])[0]),
+      name = l.match(/^(S\d+|R\d+)\s*&/)?.[1];
+    if (!name || c.length !== 11 || !/pm/.test(l) || !(c[2] < 1)) continue;
+    // size of the orbit in seconds of arc, how stretched, three angles, year when closest, years for one turn, brightness in infrared
+    stars.push([name, c[1], c[2], c[3], c[4], c[5], c[6], c[7], l.split('&')[8].trim(), c[9]]);
+  }
+  save('core/worlds-holes.json.gz', { v: 1, date: new Date().toISOString().slice(0, 10), holes: out, stars });
+  const n = {};
+  for (const o of out) n[o.sort] = (n[o.sort] || 0) + 1;
+  console.log(
+    out.length,
+    'black holes',
+    n,
+    stars.length,
+    'stars around Sagittarius A*;',
+    blind,
+    'mergers without a map; not found:',
+    lost.join(' '),
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const run = { planets };
+  const run = { planets, holes };
   for (const j of jobs.length ? jobs : Object.keys(run)) await run[j]();
 }

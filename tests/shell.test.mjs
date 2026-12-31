@@ -260,7 +260,7 @@ await Promise.all([
       'locked keys cannot be typed over',
       await p.evaluate(() =>
         [...document.querySelectorAll('dialog input[type=password]')].every(
-          i => i.disabled || i.autocomplete === 'current-password' || i.closest('label').hidden,
+          i => i.disabled || i.matches('[autocomplete=current-password]') || i.closest('label').hidden,
         ),
       ),
     );

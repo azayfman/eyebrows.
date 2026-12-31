@@ -3,8 +3,9 @@ import { h, set, btn, debounce } from './dom.js';
 import { findPlaces, localPlaces } from './geo.js';
 
 /**
- * pick(place): called with the chosen place. more(text): further choices for the list, [{ name, sub, pick, sure }]; pick then
- * replaces the usual one, and sure means that it is certainly the one meant, so that it is taken without looking further.
+ * pick(place): called with the chosen place. more(text): further choices for the list, [{ name, sub, pick, sure, last }]; pick then
+ * replaces the usual one, sure means that it is certainly the one meant, so that it is taken without looking further, and last
+ * puts it under the places, where it does not keep a place that fits well from being taken at once.
  * Gives the form, with .input on it.
  */
 export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = '', more = () => [] }) {
@@ -18,7 +19,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       n++;
       done = input.value = p.name;
       (p.pick || pick)(p);
-      others(p, l);
+      twins(p, l);
     },
     line = (p, l) =>
       h('button', { type: 'button', onclick: () => choose(p, l) }, p.name, p.sub && h('span', { class: 'fine' }, '  ' + p.sub)),
@@ -27,7 +28,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       box.hidden = false;
     },
     /* After the choice, places of the same name stay one press away: the reader may have meant one of those. */
-    others = (p, l) => {
+    twins = (p, l) => {
       const rest = l.filter(o => o !== p && o.same && !o.pick);
       also.hidden = !p.same || !rest.length;
       if (!also.hidden)
@@ -57,7 +58,8 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       box.hidden = true;
       return;
     }
-    const l = [...more(q), ...(await localPlaces(q).catch(() => []))];
+    const others = more(q),
+      l = [...others.filter(o => !o.last), ...(await localPlaces(q).catch(() => [])), ...others.filter(o => o.last)];
     if (me === n) l.length ? list(l) : (box.hidden = true);
   }, 180);
   input.addEventListener('input', () => {
@@ -80,12 +82,14 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
         if (!q) return;
         done = q;
         also.hidden = true;
-        const extra = more(q);
-        if (extra[0]?.sure) return choose(extra[0]);
-        const l = [...extra, ...(await findPlaces(q))];
+        const others = more(q);
+        if (others[0]?.sure) return choose(others[0]);
+        const first = others.filter(o => !o.last),
+          l = [...first, ...(await findPlaces(q))],
+          last = others.filter(o => o.last);
         if (me !== n) return; // something else was typed meanwhile
-        if (l.length === 1 || (l[0]?.sure && !extra.length)) choose(l[0], l);
-        else list(l);
+        if ((l.length === 1 && !last.length) || (l[0]?.sure && !first.length)) choose(l[0], l);
+        else list([...l, ...last]);
       },
       onkeydown: e => {
         if (e.key === 'Escape') also.hidden = true;

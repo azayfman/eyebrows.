@@ -2,6 +2,7 @@
 import { h, btn, link, plural, ago, debounce } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { km } from '../core/geo.js';
+import { bigView } from '../cams/big.js';
 import { allCameras, away, mix, named, useful, wallOf } from '../cams/wall.js';
 
 const SHOW = [
@@ -28,7 +29,19 @@ export async function wall(ctx) {
       oninput: debounce(() => start(), 250),
     }),
     here = btn('Show the ones near the map’s middle', () => start(), 'sm', { hidden: true }),
+    show = (d, x) => {
+      ctx.go([x.lo, x.la], 13);
+      ctx.S.select(d, [x.lo, x.la]);
+    },
     tiles = wallOf({
+      onpicture: x => {
+        const l = tiles.all();
+        bigView(
+          l,
+          l.findIndex(t => t.x === x),
+          { onMap: show },
+        );
+      },
       foot: (d, x, _, k) =>
         h(
           'button',
@@ -36,10 +49,7 @@ export async function wall(ctx) {
             type: 'button',
             class: 'item',
             title: 'Show it on the map',
-            onclick: () => {
-              ctx.go([x.lo, x.la], 13);
-              ctx.S.select(d, [x.lo, x.la]);
-            },
+            onclick: () => show(d, x),
           },
           h('span', { class: 't' }, d.title),
           h('span', { class: 's' }, d.sub + away(k)),

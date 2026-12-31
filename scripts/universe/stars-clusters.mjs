@@ -382,5 +382,48 @@ export const OPEN = [
     'So many bright young stars that it would shine like the Pleiades, although it is ten times as far away.',
   ],
   ['Blanco 1', 'Blanco 1', [], 36, { d: 237, n: 500, r: 3.4, age: 1.1e8 }],
+  [
+    'IC 4715',
+    'Small Sagittarius Star Cloud',
+    ['M24', 'Messier 24'],
+    54,
+    { ra: 274.2, dec: -18.55, d: 3070, n: 12000, r: 45, age: 2.2e8, loose: true },
+    'No cluster, but a gap in the dust: through it we look at a part of a spiral arm that is hidden everywhere else. Without a telescope it is a bright patch in the Milky Way.',
+  ],
+  [
+    'NGC 206',
+    'NGC 206',
+    [],
+    42,
+    { ra: 10.1304, dec: 40.7392, d: 776000, n: 20000, r: 300, age: 3e7, loose: true },
+    'The brightest cloud of young stars in the Andromeda Galaxy, some 4,000 light years wide.',
+  ],
   ['NGC 2362', 'Tau Canis Majoris Cluster', ['Caldwell 64'], 40, { d: 1330, n: 700, r: 1.6, age: 5e6 }],
 ];
+
+/**
+ * Clusters inside of nebulae whose distance Gaia does not confirm stand where the nebula stands (js/universe/layers/nebulae-great.js,
+ * milkyway-known.mjs), in parsecs.
+ */
+export const INSIDE = {
+  'NGC 1333': 294,
+  'NGC 1579': 530,
+  'IC 348': 320,
+  'NGC 1931': 2300,
+  'NGC 1977': 400,
+  'NGC 1980': 400,
+  'NGC 1981': 400,
+  'NGC 2068': 400,
+  'NGC 2071': 400,
+  'NGC 2579': 7200,
+  'IC 2944': 2300,
+  'NGC 6334': 1700,
+  'NGC 6357': 1700,
+  'NGC 6514': 1260,
+  'NGC 6618': 1550,
+  'NGC 7129': 910,
+  'NGC 7380': 2600,
+  'IC 1396': 900,
+  'IC 1590': 2900,
+  'IC 1848': 1954,
+};

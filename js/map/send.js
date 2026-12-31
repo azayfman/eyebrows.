@@ -54,7 +54,7 @@ export async function forCase(d, at) {
     const block = d.brief && (d.facts || []).find(f => f[0] === 'Where')?.[1]?.split('. ')[0];
     kind = 'event';
     label = d.title;
-    if (d.kind === 'Harm to civilians') label = `${d.kind}: ${d.title}`;
+    if (/^(Harm to civilians|Outbreak)$/.test(d.kind)) label = `${d.kind}: ${d.title}`;
     else if (block && /\d|\//.test(block)) label += `, ${block}`;
     else if (COMMON.test(label) || block) label += ` ${await town(where)}`.trimEnd();
     if (!/\b20\d\d\b/.test(label)) label += `, ${readable(stamp(time))}`;

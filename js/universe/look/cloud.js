@@ -260,7 +260,7 @@ float stick(vec3 p, vec3 a, vec3 b){ vec3 d = b - a; return length(p - a - d * c
 
 // The light of up to four stars on its way through the cloud. What it gives: the glow of each place, and how much dust lies there.
 const LIGHT = /* glsl */ `
-uniform sampler3D uShape; uniform vec4 uHot; uniform vec3 uCold, uWarm, uTeal, uBlue, uOwnA, uOwnB; uniform float uEat, uGlow, uDust, uShine, uTop;
+uniform sampler3D uShape; uniform vec4 uHot; uniform vec3 uTint[4]; uniform vec3 uCold, uWarm, uTeal, uOwnA, uOwnB; uniform float uEat, uGlow, uDust, uShine, uTop;
 vec4 lit(vec3 p){
   vec4 s = textureLod(uShape, p * .5 + .5, 0.); s.rgb *= s.rgb;
   vec3 e = mix(uOwnA, uOwnB, s.a) * s.b * 2.;
@@ -271,10 +271,12 @@ vec4 lit(vec3 p){
     for (int k = 0; k < N; k++) { vec4 q = textureLod(uShape, (p + v * (float(k) + .5) / float(N)) * .5 + .5, 0.); sum += q.r * q.r * .55 + q.g * q.g; }
     float f = uStars[i].w / (d * d + .012) * exp(-sum / float(N) * d * uEat);
     // hot light makes the gas glow; every light is thrown back by dust
-    far += f * uHot[i]; blue += f * uBlue * (1. - uHot[i] * .75);
+    far += f * uHot[i]; blue += f * uTint[i] * (1. - uHot[i] * .75);
   }
-  float in_ = far / (far + .05 + s.r * 1.2), g = s.r * (.25 + s.r) * smoothstep(.0, .5, far) * (1. - exp(-far * 1.6));
-  vec3 hue = mix(uCold, uWarm, smoothstep(.12, .55, in_)); hue = mix(hue, uTeal, smoothstep(.62, .97, in_));
+  // a lit wall shines as brightly as the light that reaches it, up to what its gas can turn into light
+  float part = far / (far + .06 + s.r * .9), g = s.r * (.12 + s.r) * far / (1. + .30 * far);
+  part += .10 * S(p * .55 + .3) + .06 * S(p * 1.7);
+  vec3 hue = mix(uCold, uWarm, smoothstep(.06, .50, part)); hue = mix(hue, uTeal, smoothstep(.58, .98, part));
   e += hue * g * uGlow + blue * (s.g * .8 + s.r * .2) * uShine;
   return vec4(sqrt(e / (e + uTop)), sqrt(clamp(s.g * uDust, 0., 1.)));
 }`;
@@ -319,7 +321,7 @@ export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b =
       uCold: col('cold'),
       uWarm: col('warm'),
       uTeal: col('teal'),
-      uBlue: col('blue'),
+      uTint: { value: [0, 1, 2, 3].map(i => new THREE.Vector3(...(o.tints?.[i] || o.blue || PALETTE.blue))) },
       uOwnA: col('ownA'),
       uOwnB: col('ownB'),
       uEat: { value: o.eat ?? 9 }, // how fast gas and dust swallow the light of the stars
@@ -391,12 +393,12 @@ void main(){
     float u = (float(i) + 1.) / float(STEPS), to = len * pow(u, bow), ds = to - last, t = t0 + last + ds * j; last = to;
     vec3 p = e + d * t;
     // the box has only so many points: finer threads come from noise, the more of them the closer one looks
-    vec4 n1 = textureLod(uNoise, p * 1.9, 0.); float near = 1. / (1. + t * 3.);
+    vec4 n1 = textureLod(uNoise, p * 1.9, 0.); float near = 1. / (1. + t * 1.6);
     vec3 off = (n1.rab - .5) * .075;
-    if (near > .25) { vec4 n2 = textureLod(uNoise, p * 7.3 + n1.r * .2, 0.); off += (n2.rab - .5) * .03; n1.g = mix(n1.g, n1.g * n2.g * 2.4, near); }
+    if (near > .12) { vec4 n2 = textureLod(uNoise, p * 7.3 + n1.r * .2, 0.); off += (n2.rab - .5) * .03; n1.g = mix(n1.g, n1.g * n2.g * 2.6, near); }
     vec4 c = textureLod(uBox, (p + off) * .5 + .5, 0.); c *= c;
     vec3 g = min(c.rgb, vec3(.985)); g = g / (1. - g) * 4.; // see uTop
-    float f = mix(1., .45 + 1.5 * n1.g, uGrain); g *= f; float k = c.a * uThick * mix(1., f, .6);
+    float f = mix(1., .22 + 3.2 * n1.g * n1.g + .5 * n1.g, uGrain); g *= f; float k = c.a * uThick * mix(1., f, .7);
     float x = max(k * ds, 1e-4), w = exp(-x); L += T * g * ds * (1. - w) / x; T *= w;
     if (T < .01) break;
   }

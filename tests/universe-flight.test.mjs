@@ -148,6 +148,12 @@ const keys = async () => {
   );
   check('Space brakes, Shift speeds up', brake.w < brake.v / 5 && brake.x > brake.v * 1.5, brake);
   check('keys do not stick when the window loses the focus', brake.y < 1, brake);
+  const pad = await uni(
+    p,
+    `U.jump('sun', { far: 1e13 }); run(0.1); const axes = [0, -1, 0, 0]; navigator.getGamepads = () => [{ connected: true, mapping: 'standard', axes, buttons: Array(17).fill({ value: 0 }) }];
+     dispatchEvent(new Event('gamepadconnected')); run(1.5); const v = +U.speed; axes[1] = 0; axes[2] = 1; const a = view(); run(1); const b = view(); navigator.getGamepads = () => []; run(2); return { v, rest: +U.speed, turn: Math.acos(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) };`,
+  );
+  check('a game controller flies and looks around', pad.v > 1e10 && pad.rest < 1e4 && pad.turn > 0.3, pad);
   const words = await p.evaluate(async b => {
     const { speedText } = await import(b + 'js/universe/fly.js');
     return [0, 0.25, 12.34, 2900, 150000, 299792.458, 9.6e11, 6e22].map(speedText);

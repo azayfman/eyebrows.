@@ -644,7 +644,7 @@ export function makeFly(U) {
       aim(dir, ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))), 2.3 * f.dt * smooth(-0.2, 0.7, t.t));
       straighten(f.dt * 2.4 * smooth(0.05, 0.3, u));
     }
-    t.rush = smooth(0.3, 1.6, fast / here) * smooth(0.3, 0.88, dot(way, ahead()));
+    t.rush = smooth(0.2, 0.9, fast / here) * smooth(0.3, 0.88, dot(way, ahead()));
     if (t.t >= T) {
       if (t.q) cam.q.copy(t.q);
       else aim(unit(rel(t.item.at(f.d))), 1);
@@ -840,7 +840,7 @@ export function makeFly(U) {
     const v = V(...way).applyQuaternion(cam.q.clone().invert());
     if (fast > 0 || warp > 0) U.u.uFlow.value.copy(v);
     else U.u.uFlow.value.set(0, 0, 0);
-    U.u.uStep.value = (fast * f.dt) / PC;
+    U.u.uStep.value = fast / 60 / PC; // always as if in a sixtieth of a second, or what one flies to would fade on slow devices
     cam.v = way.map(x => x * fast);
     F.move = { dir: way, kms: fast, rush: fast / Math.max(f.room.km, 1e-3), warp };
     speed.kms = fast;

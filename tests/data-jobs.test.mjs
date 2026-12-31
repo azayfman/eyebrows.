@@ -2,7 +2,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { jobs, oneEach } from '../scripts/build-data.mjs';
+import { jobs } from '../scripts/build-data.mjs';
+import { oneEach } from '../scripts/jobs/reference.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';

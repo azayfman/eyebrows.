@@ -1,6 +1,6 @@
 // What lies over the picture: names, search, facts, lists, tours and the line at the bottom. The parts are in hud/.
 // The frame steps back after a few seconds without input, so that the picture is alone.
-import { compact, fold, h, toast } from '../core/dom.js';
+import { btn, compact, fold, h, toast } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import * as O from '../astro/objects.js';
 import { length } from './space.js';
@@ -8,6 +8,14 @@ import { makeLabels } from './hud/labels.js';
 import { makeFind } from './hud/find.js';
 import { makeFacts } from './hud/facts.js';
 import { under } from './hud/pick.js';
+import { makeSide } from './hud/side.js';
+import { lists } from './hud/lists.js';
+import { layers } from './hud/layers.js';
+import { makeLine } from './hud/line.js';
+import { makeTours } from './hud/tours.js';
+import { makeIntro } from './hud/intro.js';
+import { makeFull, makeStick } from './hud/touch.js';
+import { makeComing } from './hud/coming.js';
 import { one, say, the } from './hud/words.js';
 
 const REST = 5000, // after this long without input the buttons fade
@@ -87,8 +95,12 @@ export function makeHud(U, { el, back } = {}) {
     visited: () => pref('universe.visited', []),
     /** Names of what was saved or visited, for when its catalogue is not loaded. */
     nameOf: id => H.resolve(id)?.name || pref('universe.called', {})[id] || O.nameOf(id),
-    /** Closes what is open on the left. */
-    shut() {},
+    /** Closes the panel behind the buttons. Gives false when none was open. back: the keyboard returns to its button. */
+    shut: back => side.shut(back),
+    /** The same, but only where it would lie over the picture. */
+    away: () => side.away(),
+    open: id => side.open(id),
+    help: () => intro.toggle(),
     /** Something in the frame changed its size or place. */
     changed: () => (boxes = null),
   };
@@ -118,11 +130,33 @@ export function makeHud(U, { el, back } = {}) {
   const names = makeLabels(U, { blocks, calm: H.calm }),
     find = makeFind(U, H),
     facts = makeFacts(U, H),
-    menu = h('div', { class: 'ubuttons', role: 'group', 'aria-label': 'Universe' }),
-    top = h('div', { class: 'utop bar' }, find.el, menu);
+    tours = makeTours(U, H),
+    intro = makeIntro(U, H),
+    line = makeLine(U, H),
+    coming = makeComing(U, H),
+    stick = makeStick(U, H),
+    full = makeFull(U, H, el),
+    side = makeSide(U, H, {
+      places: { name: 'Places', build: (body, panel) => lists(U, H, body, panel) },
+      tours: { name: 'Tours', build: tours.build },
+      layers: { name: 'Layers', title: 'What is shown', build: body => (H.layers = layers(U, H, body)) },
+    }),
+    top = h(
+      'div',
+      { class: 'utop bar' },
+      find.el,
+      h(
+        'div',
+        { class: 'ubuttons', role: 'group', 'aria-label': 'Universe' },
+        side.buttons,
+        btn('Surprise me', () => tours.surprise(), 'sm ubtn wideonly'),
+        btn('?', () => intro.toggle(), 'sm ubtn wideonly', { 'aria-label': 'How to fly', title: 'How to fly' }),
+        full.button,
+      ),
+    );
   H.names = names;
   H.facts = facts;
-  root.append(top, facts.el, live);
+  root.append(top, coming.el, ...side.els, facts.el, line.el, stick.el, tours.el, intro.el, live);
   el.append(names.el, root);
   Object.entries({ tabindex: 0, role: 'application', 'aria-label': KEYS }).forEach(([k, v]) => U.canvas.setAttribute(k, v));
 
@@ -249,6 +283,7 @@ export function makeHud(U, { el, back } = {}) {
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     const act = {
       '/': () => find.focus(),
+      '?': () => intro.toggle(),
       f: () => U.chosen && H.go(U.chosen),
       F: () => U.chosen && H.go(U.chosen),
       Home: () => mine && H.go('earth'),
@@ -262,9 +297,11 @@ export function makeHud(U, { el, back } = {}) {
   });
   /** One thing at a time: what is open, then the facts, then the choice. */
   function escape() {
-    if (H.shut(true)) return;
+    if (intro.close(true) || H.shut(true)) return;
+    if (tours.now()) return tours.end(true);
     if (facts.open()) return facts.shut(root.contains(document.activeElement));
-    U.choose(null);
+    if (U.chosen) return U.choose(null);
+    if (full.on()) full.set(false);
   }
 
   /* ---- telling ---- */
@@ -287,6 +324,7 @@ export function makeHud(U, { el, back } = {}) {
     if (f.now - tick < 250) return;
     tick = f.now;
     rest();
+    line.follow(f);
     facts.follow();
   });
   return {
@@ -294,6 +332,11 @@ export function makeHud(U, { el, back } = {}) {
     play(yes) {
       playing = yes;
       awake();
+      H.layers?.sound.pause(!yes);
+      if (yes) return intro.first();
+      stick.stop();
+      tours.rest();
+      if (full.on()) full.set(false);
     },
   };
 }

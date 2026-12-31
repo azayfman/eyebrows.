@@ -54,7 +54,7 @@ const NEAR = 160, // how many around the camera are followed one by one
 const VERT = `#include <common>
 #include <logdepthbuf_pars_vertex>
 ${COMMON}${LAMP}
-uniform vec3 uCam; uniform float uDt, uNear, uInner, uOuter, uStep, uMany;
+uniform vec3 uCam; uniform float uDt, uNear, uInner, uOuter, uMany;
 attribute vec4 el; attribute float m0; attribute vec3 p, q; attribute vec4 look; varying vec3 vC;
 void main(){
   float a = el.x, e = el.y, m = mod(m0 + el.z * uDt + PI, PI2) - PI;
@@ -72,8 +72,8 @@ void main(){
     // less with distance, so that the cloud keeps its brightness however many fall on one pixel.
     float far = look.a > .5 ? uOuter * 9. * pow(10., -.1 * (H - 7.)) * smoothstep(0., 1., 60. / d) / max(1., d * d / 3600.) : uInner * uMany * pow(10., -.16 * (H - 15.)) / (d * d + 3.);
     far = min(far, look.a > .5 ? .3 : .05 + .25 * smoothstep(15., 10., H));
-    if (far > l.y) { l.x = uDpr * (1.5 + 2.2 * far); l.y = far; }
-    l.y *= smoothstep(1.5, 8., d * 4.8481e-6 / max(uStep, 1e-30));
+    if (far > l.y) { l.x = uDpr * (2.4 + 2. * far); l.y = far; }
+    l.y *= steady(d * 4.8481e-6);
     if (l.y > .0004) { gl_PointSize = l.x; vC = look.rgb * l.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(v * ${AU.toFixed(1)}, 1.); }
   }
 #include <logdepthbuf_vertex>
@@ -119,7 +119,7 @@ export default {
         uNear: { value: 0 },
         uInner: { value: 1 },
         uOuter: { value: 1 },
-        uMany: { value: 0.95 },
+        uMany: { value: 0.55 },
       },
       material = new THREE.ShaderMaterial({
         uniforms: u,
@@ -171,7 +171,7 @@ export default {
       files.push(f);
       loaded += f.n;
       // fewer points on small devices: each gives more light, so that the belt looks as full
-      u.uMany.value = 0.95 * Math.sqrt(518000 / loaded);
+      u.uMany.value = 0.55 * Math.sqrt(518000 / loaded);
       worker.postMessage({ file: f.id + 1, buffer }, [buffer]);
       asked = 0;
       return f;
@@ -546,7 +546,7 @@ export default {
               (inner * u.uMany.value * 10 ** (-0.16 * (it.H - 15))) / ((d / AU) ** 2 + 3),
             );
       if (floor > l[1]) {
-        l[0] = U.u.uDpr.value * (1.6 + 2 * floor);
+        l[0] = U.u.uDpr.value * (2.4 + 2 * floor);
         l[1] = floor;
       }
       it.light = l[1];

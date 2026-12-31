@@ -25,7 +25,7 @@ import {
 import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
-import { countries, countryAt, byCode, STATES } from '../core/geo.js';
+import { borders, countries, countryAt, byCode, STATES } from '../core/geo.js';
 import { FLED, LAYERS, MEASURES, ioda, outbreakNotices, openAppeals, aidPlans, paidShare } from './layers.js';
 import { maker, countNames } from './names.js';
 import { routePlanner } from './route.js';
@@ -1160,7 +1160,7 @@ async function profile() {
 }
 /* ---------- environment ---------- */
 async function fires(ctx) {
-  await countries();
+  await borders();
   // the same fires as on the map, so that both show the same number
   const s = await LAYERS.fires.load(),
     g = new Map();

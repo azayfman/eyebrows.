@@ -30,6 +30,7 @@ const FILES = [
   'js/core/charts.js',
   'js/core/claude.js',
   'js/core/coords.js',
+  'js/core/disputed.js',
   'js/core/dom.js',
   'js/core/geo.js',
   'js/core/here.js',
@@ -109,6 +110,7 @@ const FILES = [
 ];
 // Larger libraries: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
 const LATER = [
+  'js/core/regions.js', // names of states, seas and deserts for the search
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',

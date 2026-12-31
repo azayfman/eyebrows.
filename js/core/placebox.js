@@ -9,30 +9,45 @@ import { findPlaces, localPlaces } from './geo.js';
  */
 export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = '', more = () => [] }) {
   const input = h('input', { type: 'search', placeholder, 'aria-label': label, autocomplete: 'off' }),
-    box = h('div', { class: 'sugg', hidden: true });
+    box = h('div', { class: 'sugg', hidden: true }),
+    also = h('div', { class: 'sugg also', hidden: true });
   let n = 0,
     done = ''; // what was looked up with the button: no more suggestions for the same words
-  const choose = p => {
+  const choose = (p, l = []) => {
       box.hidden = true;
       n++;
       done = input.value = p.name;
       (p.pick || pick)(p);
+      others(p, l);
     },
+    line = (p, l) =>
+      h('button', { type: 'button', onclick: () => choose(p, l) }, p.name, p.sub && h('span', { class: 'fine' }, '  ' + p.sub)),
     list = l => {
-      set(
-        box,
-        l.length
-          ? l.map(p =>
-              h(
-                'button',
-                { type: 'button', onclick: () => choose(p) },
-                p.name,
-                p.sub && h('span', { class: 'fine' }, '  ' + p.sub),
-              ),
-            )
-          : h('p', { class: 'note', style: { padding: '6px' } }, 'No place found.'),
-      );
+      set(box, l.length ? l.map(p => line(p, l)) : h('p', { class: 'note', style: { padding: '6px' } }, 'No place found.'));
       box.hidden = false;
+    },
+    /* After the choice, places of the same name stay one press away: the reader may have meant one of those. */
+    others = (p, l) => {
+      const rest = l.filter(o => o !== p && o.same && !o.pick);
+      also.hidden = !p.same || !rest.length;
+      if (!also.hidden)
+        set(
+          also,
+          h(
+            'button',
+            {
+              type: 'button',
+              onclick: () => {
+                also.hidden = true;
+                list(rest);
+                box.querySelector('button').focus();
+              },
+            },
+            rest.length === 1
+              ? `${rest[0].name}: did you mean ${rest[0].sub}?`
+              : `Did you mean another ${p.name}? ${rest.length} more`,
+          ),
+        );
     };
   const suggest = debounce(async () => {
     const q = input.value.trim();
@@ -47,10 +62,11 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
   }, 180);
   input.addEventListener('input', () => {
     done = '';
+    also.hidden = true;
     suggest();
   });
   document.addEventListener('pointerdown', e => {
-    if (!form.contains(e.target)) box.hidden = true;
+    if (!form.contains(e.target)) box.hidden = also.hidden = true;
   });
   const form = h(
     'form',
@@ -63,14 +79,16 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
           q = input.value.trim();
         if (!q) return;
         done = q;
-        const others = more(q);
-        if (others[0]?.sure) return choose(others[0]);
-        const l = [...others, ...(await findPlaces(q))];
+        also.hidden = true;
+        const extra = more(q);
+        if (extra[0]?.sure) return choose(extra[0]);
+        const l = [...extra, ...(await findPlaces(q))];
         if (me !== n) return; // something else was typed meanwhile
-        if (l.length === 1 || (l[0]?.sure && !others.length)) choose(l[0]);
+        if (l.length === 1 || (l[0]?.sure && !extra.length)) choose(l[0], l);
         else list(l);
       },
       onkeydown: e => {
+        if (e.key === 'Escape') also.hidden = true;
         if (box.hidden) return;
         const bs = [...box.querySelectorAll('button')],
           i = bs.indexOf(document.activeElement);
@@ -90,6 +108,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
     input,
     btn(go, null, '', { type: 'submit' }),
     box,
+    also,
   );
   form.input = input;
   return form;

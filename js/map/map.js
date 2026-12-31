@@ -21,7 +21,7 @@ import {
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
-import { countries, countryAt, dest, nearestCity, sun } from '../core/geo.js';
+import { borders, countries, countryAt, dest, nearestCity, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { get, snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
@@ -947,7 +947,7 @@ function build() {
   };
 
   async function place(lng, lat) {
-    await countries().catch(() => {});
+    await borders().catch(() => {});
     const c = countryAt(lat, lng),
       d = {
         title: c?.n || 'Open water',
@@ -957,7 +957,8 @@ function build() {
       },
       again = () => S.sel === d && select(d, [lng, lat], { quiet: true });
     const { M, v, shapes, key } = S.choro || {};
-    if (M && !M.states && c) d.facts.push([M.name, v.has(key(c)) ? M.fmt(v.get(key(c))) : 'No figure']);
+    if (c?.say) d.facts.push(['Disputed', c.say]);
+    if (M && !M.states && c && c.a2 !== '-99') d.facts.push([M.name, v.has(key(c)) ? M.fmt(v.get(key(c))) : 'No figure']);
     if (M?.states) {
       const f = map.queryRenderedFeatures(map.project([lng, lat]), { layers: ['choro'] })[0];
       if (f) {

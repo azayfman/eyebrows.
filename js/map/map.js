@@ -20,6 +20,7 @@ import {
   whileShown,
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
+import { geoLink } from '../core/coords.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { countries, countryAt, dest, nearestCity, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
@@ -853,6 +854,16 @@ function build() {
               copy(y.toFixed(6) + ', ' + x.toFixed(6));
             },
             'sm',
+          ),
+        at &&
+          h(
+            'a',
+            {
+              class: 'btn sm',
+              href: geoLink({ lon: (S.sel.pos || S.at)[0], lat: (S.sel.pos || S.at)[1], name: d.title }),
+              title: 'Older satellite pictures, Sun and shadow, and what is near it',
+            },
+            'Open in Geoint',
           ),
       ),
       d.links?.length &&

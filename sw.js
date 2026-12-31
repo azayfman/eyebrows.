@@ -50,6 +50,7 @@ const FILES = [
   'js/crime/tidy.js',
   'js/crime/time.js',
   'js/crime/usa.js',
+  'js/crime/words.js',
   'js/crime/world.js',
   'js/fusion/fusion.js',
   'js/fusion/names.js',

@@ -29,11 +29,18 @@ export function covers(s, at, r = 0) {
   const c = s.cc && countryAt(at.lat, at.lon);
   return !c || c.a2 === s.cc;
 }
-/** One source for each area that is a place to look at: a list for all of the United States has no middle that says anything. */
-export const placesOf = () => [...new Map(SOURCES.filter(s => !(s.reach > 3000)).map(s => [s.area, s])).values()];
-/** The sources nearest to a place, one for each area: [{ s, k }]. */
+/** Whether a source knows of crimes or of all calls to the police, and not only of fires or crashes. */
+export const isFull = s => !s.about;
+/**
+ * One source for each area that is a place to look at: a list for all of the United States has no middle that says anything.
+ * fits(s): only those.
+ */
+export const placesOf = (fits = () => true) => [
+  ...new Map(SOURCES.filter(s => fits(s) && !(s.reach > 3000)).map(s => [s.area, s])).values(),
+];
+/** The sources nearest to a place that know of crimes, one for each area: [{ s, k }]. */
 export const nearest = (at, n = 3) =>
-  placesOf()
+  placesOf(isFull)
     .map(s => ({ s, k: km(at.lat, at.lon, s.lat, s.lon) }))
     .sort((a, b) => a.k - b.k)
     .slice(0, n);
@@ -89,10 +96,10 @@ export function refresh() {
 export const reachOf = s => Math.max(now.km, s.wide || 0);
 /** The hours that calls are shown for. Some come in half a day late, and would hardly be seen within one day. */
 export const hoursOf = s => (s.hours ? 48 : 24);
-/** The reports of the last days from one source, around a place. */
-export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachOf(s) }) {
+/** The reports of the last days from one source, around a place. wait: ms that one request may take. */
+export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachOf(s) }, wait = WAIT) {
   const get = ttl => (url, as) =>
-      fetched(url, { as, signal, src: `${s.name}: ${s.kind === 'live' ? 'calls' : 'crimes'}`, timeout: WAIT, ttl }),
+      fetched(url, { as, signal, src: `${s.name}: ${s.kind === 'live' ? 'calls' : 'crimes'}`, timeout: wait, ttl }),
     q = question(s, {
       ...at,
       km,
@@ -191,8 +198,8 @@ export const reports = () => now.parts.filter(p => !live(p)).flatMap(p => p.rows
 export const calls = () => now.parts.filter(live).flatMap(p => p.rows);
 /* Of reports with the same date and distance, no kind comes first: publishers list them by kind, and the last ones drawn would cover the rest. */
 const newestFirst = l => l.sort((a, b) => b.when - a.when || a.k - b.k || (a.mix < b.mix ? -1 : 1));
-/** Whether a report belongs to what was chosen: a group, 'guns' or 'fires'. */
-export const isOf = (r, only) => r.group === only || ((only === 'guns' || only === 'fires') && r[only]);
+/** Whether a report belongs to what was chosen: a group that one of its offences is in, 'guns' or 'fires'. */
+export const isOf = (r, only) => r.groups.includes(only) || ((only === 'guns' || only === 'fires') && r[only]);
 /** The rows of the chosen group. which: 'crime' or 'live'. */
 export const shown = which =>
   newestFirst(

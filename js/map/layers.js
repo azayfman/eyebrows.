@@ -13,6 +13,7 @@
 //   cut    true when the source had more than it sent      text   shown in place of a count
 //   moves  true when things move: the selected one is followed by its id      whole  true when a view load holds the whole world
 //   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
+//   brief(i)  only { kind, made, run } of what get(i) gives, for counting thousands of them where get(i) takes long
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself

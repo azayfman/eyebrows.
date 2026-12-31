@@ -187,7 +187,8 @@ export function makeGround(U, o, material, each) {
         pos = new Float32Array(m * m * 3),
         dir = new Float32Array(m * m * 3),
         cell = this.size / N,
-        hem = Math.max(this.size * 0.012, cell * 0.6) + (this.level < 3 ? a * 1e-4 : 0);
+        // what is seen through has no hem: it would show as a bright seam
+        hem = o.sheer ? 0 : Math.max(this.size * 0.012, cell * 0.6) + (this.level < 3 ? a * 1e-4 : 0);
       let i = 0,
         far = 0;
       for (let y = -1; y <= N + 1; y++)

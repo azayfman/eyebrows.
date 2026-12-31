@@ -171,19 +171,23 @@ export function makeLabels(U, { blocks, calm }) {
       wants.set(item.id, { item, p, rel: rel ? [rel[0], rel[1], rel[2]] : null });
     },
     broken = new Set();
+  const LARGE = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
   function solids(f) {
     const out = [],
+      done = new Set(),
       see = (item, rel) => {
-        if (!item || !solid(item)) return;
+        if (!item || done.has(item.id) || !solid(item)) return;
+        done.add(item.id);
         rel ||= at(item, f.d);
         if (!rel) return;
         const km = length(rel);
         if (item.r / km > 0.012)
           out.push({ item, id: item.id, v: rel.map(x => x / km), km, s: Math.asin(Math.min(1, item.r / km)) });
       };
-    see(f.room?.item);
-    if (U.chosen !== f.room?.item) see(U.chosen);
-    for (const c of wants.values()) if (c.item !== U.chosen && c.item !== f.room?.item) see(c.item, c.rel);
+    // at a satellite the Earth is not the closest thing, and too large to be named, but it hides half of the sky
+    for (let x of [f.room?.item, U.chosen]) for (let n = 0; x && n < 4; n++, x = x.parent && U.items.find(x.parent)) see(x);
+    for (const id of LARGE) see(U.items.find(id));
+    for (const c of wants.values()) see(c.item, c.rel);
     return out;
   }
   const at = (item, d, out) => {

@@ -295,7 +295,7 @@ export default {
         },
         // the best view: mostly lit, a little from the side and from above
         from(d) {
-          const p = this.at(d).p,
+          const p = at(s, x, d, [0, 0, 0]),
             n = length(p) || 1,
             u = p.map(v => -v / n),
             up = unit(cross(x.P, x.Q)),

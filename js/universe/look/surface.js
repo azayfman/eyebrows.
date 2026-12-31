@@ -8,8 +8,9 @@ import { TILED, tileWindow } from './tiles.js';
 
 const VERT = `#include <common>
   #include <logdepthbuf_pars_vertex>
-  attribute vec3 dir; centroid varying vec3 vN, vQ;
-  void main(){ vN = dir; vQ = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  attribute vec3 dir; uniform vec3 uAt; uniform float uR, uRound; centroid varying vec3 vN, vQ; centroid varying float vR;
+  // vR: distance from the middle (of the ball made round), so that light and air do not see the flat triangles
+  void main(){ vN = dir; vQ = position; vR = length((uAt + position) / uR * vec3(1., 1., uRound)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
   #include <logdepthbuf_vertex>
   }`;
 
@@ -46,7 +47,8 @@ float ringShade(vec3 p, vec3 sun){
 
 const FRAG = /* glsl */ `#include <common>
 #include <logdepthbuf_pars_fragment>
-centroid varying vec3 vN, vQ;
+centroid varying vec3 vN, vQ; centroid varying float vR;
+uniform float uRound;
 uniform sampler2D uMap0, uMap1; uniform float uMapMix, uTexel, uPx, uTime;
 uniform vec3 uAt, uEye, uSun, uLight, uNight, uShine, uShineDir, uGain; uniform float uR, uMoonlike;
 uniform vec4 uTone;
@@ -74,7 +76,7 @@ ${ECLIPSE}
   ${RINGSHADE}
 #endif
 #ifdef AIR_STEPS
-  uniform vec3 uAirCam; uniform float uSquash;
+  uniform vec3 uAirCam;
   ${AIR}
 #endif
 #ifdef EARTH
@@ -85,6 +87,8 @@ ${ECLIPSE}
   uniform vec4 uSpot;  // a storm that turns: longitude and latitude (turns), half width and half height
 #endif
 vec4 onMap(sampler2D t, vec2 uv, vec2 gx, vec2 gy){ return textureGrad(t, uv, gx, gy); }
+// the picture now, and the one before while it still fades
+#define BOTH(a, b, k) (k < 1. ? mix(onMap(a, uv, gx, gy), onMap(b, uv, gx, gy), k) : onMap(b, uv, gx, gy))
 #ifdef GAS
   // winds of a giant planet: fast streams to the east and to the west side by side, and small eddies between them
   vec2 stream(vec2 uv, vec3 n, float t){
@@ -101,7 +105,7 @@ vec4 onMap(sampler2D t, vec2 uv, vec2 gx, vec2 gy){ return textureGrad(t, uv, gx
 #endif
 void main(){
   #include <logdepthbuf_fragment>
-  vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye); vec3 V = eye / dist, P = (uAt + vQ) / uR;
+  vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye); vec3 V = eye / dist, onBall = vec3(1., 1., uRound), P = normalize((uAt + vQ) * onBall) * vR / onBall;
   float ln = length(n.xy); vec2 uv = vec2(atan(n.y, n.x) * .15915494 + .5, .5 - atan(n.z, ln) * .31830989);
   vec2 gx = dFdx(uv), gy = dFdy(uv); if (abs(gx.x) > .5) gx.x -= sign(gx.x); if (abs(gy.x) > .5) gy.x -= sign(gy.x);
   vec3 east = vec3(-n.y, n.x, 0.) / max(ln, 1e-5), north = cross(n, east);
@@ -119,7 +123,7 @@ void main(){
       float l = dot(c, LUMA); c *= 1. + s * need * uFine; c = mix(c, c * mix(vec3(1.08, .98, .9), vec3(.95, 1., 1.06), smoothstep(-.6, .6, s)), need * uFine * 2. * (1. - l * .5));
     }
   #else
-    c = mix(onMap(uMap0, uv, gx, gy).rgb, onMap(uMap1, uv, gx, gy).rgb, uMapMix);
+    c = BOTH(uMap0, uMap1, uMapMix).rgb;
   #endif
   float seen = uTexel * full;
   #ifdef TILE_LEVELS
@@ -127,7 +131,7 @@ void main(){
   #endif
   vec3 N = n;
   #ifdef EARTH
-    float sea = mix(onMap(uSea0, uv, gx, gy).r, onMap(uSea1, uv, gx, gy).r, uSeaMix); sea = smoothstep(.3, .7, sea + (smoothstep(.0, .05, c.b - c.r * 1.25) - .5) * .7);
+    float sea = BOTH(uSea0, uSea1, uSeaMix).r; sea = smoothstep(.3, .7, sea + (smoothstep(.0, .05, c.b - c.r * 1.25) - .5) * .7);
   #endif
   #ifdef RELIEF
     vec2 slope = onMap(uRelief, uv, gx, gy).rg * 2. - 1.; slope *= abs(slope) * uReach.x;
@@ -154,15 +158,15 @@ void main(){
     light *= ringShade(P, uSun);
   #endif
   #ifdef AIR_STEPS
-    vec3 round_ = vec3(1., 1., uSquash), pa = P * round_, ca = uAirCam * round_, sa = normalize(uSun * round_), da = normalize(pa - ca);
+    vec3 pa = P * onBall, ca = uAirCam * onBall, sa = normalize(uSun * onBall), da = normalize(pa - ca);
     light *= airSun(pa * max(1., 1.00001 / length(pa)), sa);
     vec3 dust = 1. - exp(-(uGas * uAir.x + uHaze * uAir.y) * 1.2); sky = dust * .55 * smoothstep(-.14, .35, flat_) * (.6 + .4 * dot(N, n));
   #endif
   #ifdef EARTH
     // clouds hold back the light for the ground below them
     vec3 cs = n + (uSun - n * flat_) * uCloudHigh / max(flat_, .15); vec2 cu = vec2(atan(cs.y, cs.x) * .15915494 + .5 - uCloudTurn, .5 - atan(cs.z, length(cs.xy)) * .31830989);
-    float cloud = mix(textureLod(uCloud0, cu, 1.5).r, textureLod(uCloud1, cu, 1.5).r, uCloudMix); light *= 1. - .72 * cloud;
-    vec3 water = vec3(.003, .011, .034) + vec3(.0, .016, .018) * smoothstep(.03, .2, c.b);
+    float cloud = textureLod(uCloud1, cu, 1.5).r; light *= 1. - .72 * cloud;
+    vec3 water = vec3(.0015, .0075, .028) + vec3(.0, .016, .018) * smoothstep(.03, .2, c.b);
     albedo = mix(albedo, water, sea);
   #endif
   vec3 col = albedo * (uLight * (lit * light + sky * light) + uNight + uShine * max(dot(N, uShineDir), 0.));
@@ -174,8 +178,7 @@ void main(){
     float glint = ro / (3.1416 * dd * dd) * fr / max(4. * max(cv, .08) * 1., .3); col += uLight * light * sea * day * min(glint * max(flat_, 0.), 3.) * .9;
     col += uLight * light * sea * sky * pow(1. - cv, 4.) * .25;
     // cities at night
-    float city = mix(onMap(uCity0, uv, gx, gy).r, onMap(uCity1, uv, gx, gy).r, uCityMix); city = max(city - .055, 0.); 
-    float dark = 1. - smoothstep(-.12, .03, flat_);
+    float dark = 1. - smoothstep(-.12, .03, flat_), city = dark > 0. ? max(BOTH(uCity0, uCity1, uCityMix).r - .055, 0.) : 0.;
     col += (city * city * 3.2 + city * .22) * mix(vec3(1., .56, .24), vec3(1., .82, .58), smoothstep(.1, .8, city)) * dark * (1. - .75 * cloud) * .9;
   #endif
   #ifdef AIR_STEPS
@@ -243,6 +246,7 @@ export function makeSurface(U, o) {
       uShineDir: { value: new THREE.Vector3(1, 0, 0) },
       uGain: { value: new THREE.Vector3(...[].concat(o.gain ?? 1, o.gain ?? 1, o.gain ?? 1).slice(0, 3)) },
       uR: { value: a },
+      uRound: { value: a / c },
       uMoonlike: { value: o.moonlike ?? (o.air ? 0.15 : 0.6) },
       uTone: { value: new THREE.Vector4(...(o.tone || [1, 1, 0, 1])) },
       uBlock: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
@@ -258,7 +262,6 @@ export function makeSurface(U, o) {
   if (o.air) {
     Object.assign(uniforms, airUniforms({ r: a, ...o.air }), {
       uAirCam: { value: new THREE.Vector3() },
-      uSquash: { value: a / c },
     });
     defines.AIR_STEPS = airSteps(U.q);
     shell = airShell(U, { r: a, squash: 1 - c / a, bare: true, ...o.air });

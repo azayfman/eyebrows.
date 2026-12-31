@@ -334,7 +334,7 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
       U.draw(now);
       if (U.q.auto && gap < 400) pace(gap);
     }
-    raf = requestAnimationFrame(tick);
+    raf ||= requestAnimationFrame(tick); // a part may have asked for it while it was drawn
   }
   /** Fewer pixels on a device that cannot keep up, and more again when it can. */
   function pace(gap) {

@@ -109,11 +109,14 @@ const outside = {
     void main(){ vec3 c = (modelViewMatrix * vec4(0., 0., 0., 1.)).xyz, w = normalize(c), u = normalize(cross(abs(w.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.), w)), v = cross(w, u);
       vec4 p = vec4(c + (u * position.x + v * position.y) * uSize, 1.); vP = p.xyz; gl_Position = projectionMatrix * p;${END_V}}`,
   fragmentShader: `${LOG_F}${COMMON}${NOISE}${SHAPE}
-    uniform vec3 uMid, uTint, uRim; uniform mat3 uTurn; uniform float uR, uEdge, uCorona, uLight, uWind, uShare, uActive; varying vec3 vP;
+    uniform vec3 uMid, uTint, uRim; uniform mat3 uTurn; uniform float uR, uEdge, uCorona, uLight, uWind, uShare, uActive, uFlat; varying vec3 vP;
     void main(){${IN_F}
       vec3 ray = normalize(vP); float along = dot(uMid, ray); if (along <= 0.) discard;
       vec3 near = ray * along - uMid; float b = length(near) / uR; // how close the line of sight passes to the middle
-      vec3 n = uTurn * (near / (b * uR)); float top = bulge(n), h = b / top - 1.; if (h < -.012 || b > ${REACH.toFixed(1)}) discard;
+      vec3 n = uTurn * (near / (b * uR)); float top = bulge(n);
+      if (uFlat > 1.) { // the outline of a flattened ball
+        vec3 way = uTurn * ray; float up2 = 1. - way.z * way.z, q2 = way.z * way.z + up2 / (uFlat * uFlat), s2 = n.z * n.z / max(up2, 1e-5); top /= sqrt(1. - s2 + s2 / q2); }
+      float h = b / top - 1.; if (h < -.012 || b > ${REACH.toFixed(1)}) discard;
       float px = max(fwidth(b), 1e-7), up = max(h, 0.), t = uTime;
       // the thin layer: never thinner than a pixel
       float thin = max(.0045 * uEdge, px * .9), jag = 1. + .5 * snoise(n * 60. + vec3(0., 0., t * .12)) * smoothstep(.02, .004, px);
@@ -306,6 +309,7 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
           uTurn: new THREE.Matrix3(),
           uSize: r,
           uEdge: look.edge,
+          uFlat: flat,
           uCorona: look.corona,
           uWind: +(kind === 'wind'),
           uActive: like ? 1 : kind === 'giant' ? 0.35 : 0,
@@ -315,7 +319,11 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
     ),
     shine = new THREE.Mesh(
       square,
-      make(glare, { uWide: 1, uPeak: 1, uRho: 0, uRays: 0, uFall: 14, uSoft: look.lumps ? 0.88 : 0.95, uTint: glow }, add),
+      make(
+        glare,
+        { uWide: 1, uPeak: 1, uRho: 0, uRays: 0, uFall: 14, uSoft: (look.lumps ? 0.88 : 0.95) / flat, uTint: glow },
+        add,
+      ),
     ),
     arches = arcs.length ? new THREE.Mesh(strip(THREE, arcs), make(loops, {}, { ...add, side: THREE.DoubleSide })) : null,
     parts = [body, air, shine, ...(arches ? [arches] : [])];

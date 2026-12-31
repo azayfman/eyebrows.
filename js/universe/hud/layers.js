@@ -60,7 +60,11 @@ export function layers(U, H, body) {
       tick('orbits', 'Orbits', U.show.orbits !== false, yes => toggle(U, 'orbits', yes)),
       LAYERS.map(([id]) => U.layers.get(id))
         .filter(l => l?.name)
-        .map(l => tick(l.id, l.name, l.shown, yes => U.setLayer(l.id, yes))),
+        .flatMap(l => [
+          tick(l.id, l.name, l.shown, yes => U.setLayer(l.id, yes)),
+          // otherwise they are only a fine haze that leaves the Earth free
+          l.id === 'satellites' && tick('kinds', 'Satellites by kind', U.show.kinds === true, yes => toggle(U, 'kinds', yes)),
+        ]),
     );
     set(
       note,

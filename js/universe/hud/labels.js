@@ -15,11 +15,17 @@ const FONT = 'Saira, "Arial Narrow", sans-serif',
     lens: 4,
     early: 4,
     quasar: 6,
-    void: 6,
+    void: 2,
+    structure: 3,
+    light: 2,
     world: 8,
     constellation: 16,
     star: 14,
     moon: 9,
+    cluster: 7,
+    nebula: 7,
+    pulsar: 5,
+    galaxy: 11,
   },
   SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
   group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
@@ -245,6 +251,8 @@ export function makeLabels(U, { blocks, calm }) {
       const m = t.r;
       if (!t.front || t.x < -m * 0.7 || t.x > w + m * 0.7 || t.y < -m * 0.7 || t.y > ht + m * 0.7) continue;
       if (t.r > Math.min(w, ht) * 0.55) continue; // one is there; it fills the picture
+      // a cluster or a cloud that is lost in its galaxy has no name of its own any more
+      if (c.item.r > 1e10 && c.item.kind !== 'galaxy' && t.km > 6e3 * c.item.r) continue;
       if (hidden(t, block)) continue;
       list.push([c.p + (t.on ? 7 : 0) + Math.min(8, t.r / 8), id, t]);
     }
@@ -532,9 +540,12 @@ export function makeLabels(U, { blocks, calm }) {
   /** Another thing in its true size next to the chosen one, as an outline. */
   function beside(t, a) {
     const r = (compare.r / t.item.r) * t.r,
-      x = t.x - t.r - Math.max(18, r + 18),
-      s = sprite(`${compare.name} beside it`, 12.5, { colour: '#c9bfdc' });
-    if (r > Math.min(w, ht) || x < 8) return;
+      s = sprite(`${compare.name} at the same scale`, 12.5, { colour: '#c9bfdc' }),
+      side = t.x + t.r + Math.max(26, r + 26),
+      // on a narrow picture there is no room beside it, so it stands in front
+      room = side + Math.max(r, s.w / 2) < w - EDGE,
+      x = room ? side : t.x;
+    if (r > Math.min(w, ht)) return;
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
     circle(x, t.y, Math.max(1.2, r));
@@ -545,7 +556,8 @@ export function makeLabels(U, { blocks, calm }) {
       g.lineWidth = 1.1;
       g.stroke();
     }
-    paint(s, Math.max(EDGE, Math.min(x - s.w / 2, t.x - t.r - 14 - s.w)), t.y - Math.max(8, r + 7) - s.h, a);
+    if (room) paint(s, Math.max(x - s.w / 2, t.x + t.r + 14), t.y - Math.max(8, r + 7) - s.h, a);
+    else paint(s, t.x - s.w / 2, t.y + Math.max(r, t.r) + 12, a);
   }
 
   U.on('draw', draw);

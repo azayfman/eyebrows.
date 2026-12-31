@@ -52,13 +52,13 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       side: THREE.DoubleSide,
       vertexShader: `#include <common>
         #include <logdepthbuf_pars_vertex>
-        attribute vec3 dir; varying vec3 vN, vQ;
+        attribute vec3 dir; centroid varying vec3 vN, vQ;
         void main(){ vN = dir; vQ = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
         #include <logdepthbuf_vertex>
         }`,
       fragmentShader: `#include <common>
         #include <logdepthbuf_pars_fragment>
-        varying vec3 vN, vQ; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uSquash, uInside;
+        centroid varying vec3 vN, vQ; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uSquash, uInside;
         uniform vec3 uAt, uEye, uFar, uSun, uLight, uAirCam;
         ${AIR}${DETAIL}
         float cover(vec2 uv, vec2 gx, vec2 gy){ return mix(textureGrad(uCloud0, uv, gx, gy).r, textureGrad(uCloud1, uv, gx, gy).r, uCloudMix); }

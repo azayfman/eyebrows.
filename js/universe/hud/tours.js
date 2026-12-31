@@ -98,7 +98,7 @@ export function makeTours(U, H) {
     timer = setTimeout(() => alive() && !t.paused && go(t.i + 1), ms);
   }
   function show() {
-    pauseB.hidden = !!t.over;
+    pauseB.hidden = !!t.over || H.calm(); // with less motion it only goes on when asked
     pauseB.textContent = t.paused ? 'Go on' : 'Pause';
     backB.disabled = t.i === 0 && !t.over;
     backB.textContent = t.over ? 'Once more' : 'Back';

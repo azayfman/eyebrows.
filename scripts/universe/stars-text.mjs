@@ -707,6 +707,7 @@ export const NOTES = [
 export const EXTRA = [
   {
     name: 'UY Scuti',
+    gaia: '4152993273702130432',
     ra: 276.90221,
     dec: -12.46637,
     d: 1780,
@@ -720,6 +721,7 @@ export const EXTRA = [
   },
   {
     name: 'Stephenson 2-18',
+    gaia: '4253084565963481856',
     also: ['St2-18', 'RSGC2-18'],
     ra: 279.76,
     dec: -6.08628,
@@ -734,6 +736,7 @@ export const EXTRA = [
   },
   {
     name: 'WOH G64',
+    gaia: '4661527262798576768',
     ra: 73.79379,
     dec: -68.34164,
     d: 49600,
@@ -747,6 +750,7 @@ export const EXTRA = [
   },
   {
     name: 'R136a1',
+    gaia: '4657685534828216192',
     ra: 84.67665,
     dec: -69.10086,
     d: 49600,
@@ -761,6 +765,7 @@ export const EXTRA = [
   },
   {
     name: 'Eta Carinae',
+    gaia: '5350358584482202880',
     ra: 161.26477,
     dec: -59.68443,
     d: 2300,
@@ -851,9 +856,10 @@ export const EXTRA = [
   },
   {
     name: 'UV Ceti',
+    gaia: '5140693571158946048',
     also: ['Luyten 726-8 B', 'Gliese 65 B'],
-    ra: 24.756,
-    dec: -17.9502,
+    ra: 24.77167,
+    dec: -17.94768,
     d: 2.6759,
     v: 12.7,
     t: 2784,
@@ -894,6 +900,7 @@ export const EXTRA = [
   },
   {
     name: 'ZTF J1901+1458',
+    gaia: '4506869128279648512',
     ra: 285.38716,
     dec: 14.96842,
     d: 41.4,
@@ -907,6 +914,7 @@ export const EXTRA = [
   },
   {
     name: 'BPM 37093',
+    gaia: '6127333286605955072',
     also: ['Lucy', 'V886 Centauri'],
     ra: 189.7064,
     dec: -49.8001,
@@ -921,7 +929,7 @@ export const EXTRA = [
   },
   {
     name: 'SMSS J0313−6708',
-    ra: 45.12542,
+    ra: 48.2515,
     dec: -67.14422,
     d: 9900,
     v: 14.7,
@@ -935,6 +943,7 @@ export const EXTRA = [
   },
   {
     name: 'S5-HVS1',
+    gaia: '6513109241989477504',
     ra: 343.71508,
     dec: -51.19561,
     d: 9000,
@@ -949,6 +958,7 @@ export const EXTRA = [
   },
   {
     name: 'V838 Monocerotis',
+    gaia: '3107789548859766016',
     ra: 106.02021,
     dec: -3.84736,
     d: 5900,
@@ -963,6 +973,7 @@ export const EXTRA = [
   },
   {
     name: 'NML Cygni',
+    gaia: '2065235853217670656',
     ra: 311.60625,
     dec: 40.11656,
     d: 1610,
@@ -976,6 +987,7 @@ export const EXTRA = [
   },
   {
     name: 'WR 104',
+    gaia: '4069167258796371712',
     ra: 270.51708,
     dec: -23.62833,
     d: 2580,
@@ -990,6 +1002,7 @@ export const EXTRA = [
   },
   {
     name: 'WR 102',
+    gaia: '4067059872964459648',
     ra: 266.44803,
     dec: -26.17417,
     d: 2600,
@@ -1018,6 +1031,7 @@ export const EXTRA = [
   },
   {
     name: 'RS Ophiuchi',
+    gaia: '4174878674679897344',
     ra: 267.55496,
     dec: -6.70791,
     d: 2680,
@@ -1032,6 +1046,7 @@ export const EXTRA = [
   },
   {
     name: "Scholz's Star",
+    gaia: '3048443305671969152',
     also: ['WISE 0720−0846'],
     ra: 110.01364,
     dec: -8.78079,
@@ -1047,6 +1062,7 @@ export const EXTRA = [
   },
   {
     name: 'HD 93129 A',
+    gaia: '5350363910256783488',
     ra: 160.98863,
     dec: -59.54783,
     d: 2400,
@@ -1062,6 +1078,7 @@ export const EXTRA = [
   },
   {
     name: 'Cygnus OB2-12',
+    gaia: '2067782734461462912',
     ra: 308.17065,
     dec: 41.24146,
     d: 1600,
@@ -1075,6 +1092,7 @@ export const EXTRA = [
   },
   {
     name: 'S Doradus',
+    gaia: '4658193814095915776',
     ra: 79.55208,
     dec: -69.25006,
     d: 49600,
@@ -1092,7 +1110,7 @@ export const EXTRA = [
     ra: 24.34667,
     dec: -8.46444,
     d: 8.6e9,
-    v: 27.2,
+    v: 35.8, // without the lens in front of it, which makes it 27
     t: 15000,
     r: 150,
     m: 100,

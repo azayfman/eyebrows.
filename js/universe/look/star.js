@@ -7,20 +7,23 @@
 // spin: { days, axis } how it turns, flat: how much wider it is at the equator than from pole to pole (1 is a ball).
 import { COMMON, NOISE, dice, heat } from '../glsl.js';
 import { PC } from '../space.js';
-import { RSUN, absOfSize, kindOf } from './starkind.js';
+import { RSUN, absOfSize, along, kindOf } from './starkind.js';
 
 const SPOTS = 14,
   REACH = 4.5; // radii: how far the corona is drawn
 
-/** What the surface of a kind is like. cells: how many bubbles of gas fit into a radius, in three sizes; deep: their contrast. */
+/**
+ * What the surface of a kind is like. from: how many of the widest bubbles of gas fit into a radius, deep: their contrast, less: how
+ * much weaker each finer layer is, grain: size of the finest bubbles (0: none), edge: height of the thin layer, lumps: how far from round.
+ */
 const LOOK = {
-  dwarf: { cells: [18, 90, 520], deep: [0.05, 0.045, 0.05], edge: 1, corona: 1, lumps: 0 },
-  giant: { cells: [4.5, 14, 60], deep: [0.075, 0.05, 0.04], edge: 1.6, corona: 0.5, lumps: 0.006 },
-  super: { cells: [1.7, 5, 17], deep: [0.13, 0.08, 0.05], edge: 5, corona: 0.35, lumps: 0.035 },
-  hot: { cells: [3, 9, 30], deep: [0.012, 0.008, 0.006], edge: 0.6, corona: 0.8, lumps: 0 },
-  white: { cells: [2, 6, 20], deep: [0.006, 0.004, 0.003], edge: 0.35, corona: 0.25, lumps: 0 },
-  brown: { cells: [3, 9, 40], deep: [0.1, 0.06, 0.04], edge: 0.8, corona: 0, lumps: 0 },
-  wind: { cells: [2.5, 7, 22], deep: [0.06, 0.05, 0.03], edge: 6, corona: 2.2, lumps: 0.02 },
+  dwarf: { from: 5, deep: 0.055, less: 0.93, grain: 620, edge: 1, corona: 0.6, lumps: 0 },
+  giant: { from: 2.6, deep: 0.1, less: 0.7, grain: 0, edge: 2, corona: 0.5, lumps: 0.004 },
+  super: { from: 1.15, deep: 0.2, less: 0.56, grain: 0, edge: 7, corona: 0.4, lumps: 0.022 },
+  hot: { from: 2.2, deep: 0.022, less: 0.75, grain: 0, edge: 0.6, corona: 0.8, lumps: 0 },
+  white: { from: 2, deep: 0.012, less: 0.6, grain: 0, edge: 0.35, corona: 0.25, lumps: 0 },
+  brown: { from: 3, deep: 0.04, less: 0.7, grain: 0, edge: 0.8, corona: 0, lumps: 0 },
+  wind: { from: 1.8, deep: 0.09, less: 0.7, grain: 0, edge: 7, corona: 1.4, lumps: 0.02 },
 };
 
 const LOG_V = '#include <common>\n#include <logdepthbuf_pars_vertex>\n',
@@ -39,27 +42,35 @@ float cells(vec3 p, float t){
   a = sqrt(a); b = sqrt(b);
   return smoothstep(0., .42, b - a) * 1.6 - .75 - a * .35;
 }`,
+  // Puffs of gas in all sizes that one can see, with soft creases between them, slowly turning over
+  PUFFS = /* glsl */ `
+float puffs(vec3 p, float from, float deep, float less, float px, float t){
+  float s = 0., f = from, a = deep;
+  vec3 w = vec3(snoise(p * from * .7 + 3.1), snoise(p * from * .7 - 7.7 + t * .06), snoise(p * from * .7 + 19.)) * (.34 / from);
+  for (int i = 0; i < 7; i++) {
+    float k = smoothstep(2., 6., 1. / (f * px)); if (k <= 0.) break;
+    float n = snoise((p + w) * f + vec3(t * .11, -t * .07, t * .09) * (1. + float(i) * .45) + float(i) * 13.7);
+    s += k * a * (sqrt(n * n + .012) * 2.1 - .78); w *= .8; f *= 2.13; a *= less;
+  }
+  return s;
+}`,
   // the edge of a huge cool star is not quite round
   SHAPE = /* glsl */ `
 uniform float uLumps, uSeed;
-float bulge(vec3 n){ return uLumps > 0. ? 1. + uLumps * snoise(n * 1.6 + uSeed) + uLumps * .4 * snoise(n * 4.1 - uSeed) : 1.; }`;
+float bulge(vec3 n){ return uLumps > 0. ? 1. + uLumps * snoise(n * 1.5 + uSeed) + uLumps * .22 * snoise(n * 3.1 - uSeed) : 1.; }`;
 
 const surface = {
   vertexShader: `${LOG_V}${NOISE}${SHAPE} varying vec3 vN, vP;
     void main(){ vN = position; vec4 p = modelViewMatrix * vec4(position * bulge(position), 1.); vP = p.xyz; gl_Position = projectionMatrix * p;${END_V}}`,
-  fragmentShader: `${LOG_F}${COMMON}${NOISE}${CELLS}
-    uniform vec3 uTint, uCells, uDeep; uniform vec4 uSpot[${SPOTS}]; uniform int uSpots; uniform float uLight, uSeed, uDark, uBands, uNet, uEdgeDark;
+  fragmentShader: `${LOG_F}${COMMON}${NOISE}${CELLS}${PUFFS}
+    uniform vec3 uTint; uniform vec4 uPuff; uniform vec4 uSpot[${SPOTS}]; uniform int uSpots; uniform float uLight, uSeed, uDark, uBands, uNet, uEdgeDark, uRed;
     uniform mat3 normalMatrix; varying vec3 vN, vP;
     void main(){${IN_F}
       vec3 n = normalize(vN); float mu = clamp(dot(normalize(normalMatrix * n), -normalize(vP)), 0., 1.);
       // how much of the surface one pixel covers: a pattern that is finer than that is left out, or it would sparkle
-      float px = max(length(fwidth(vN)), 1e-7), more = 0., t = uTime * .22;
-      vec3 q = n + .035 * vec3(noise(n * 5. + uSeed), noise(n * 5. + 7. + uSeed), noise(n * 5. - 5. - uSeed));
-      for (int i = 0; i < 3; i++) {
-        float c = uCells[i], k = smoothstep(2.2, 7., 1. / (c * px)); if (k <= 0.) break;
-        more += k * uDeep[i] * cells(q * c + uSeed, t * (1. + float(i) * .7));
-      }
-      more += uDeep.x * .8 * snoise(n * uCells.x * .33 + uSeed + t * .05);
+      float px = max(length(fwidth(vN)), 1e-7), t = uTime * .22, more = puffs(n + uSeed, uPuff.x, uPuff.y, uPuff.z, px, t);
+      // from close by: the bubbles in which the heat rises, bright in the middle, with dark lanes between them
+      if (uPuff.w > 0.) { float k = smoothstep(3., 9., 1. / (uPuff.w * px)); if (k > 0.) more += k * .075 * cells((n + .002 * more) * uPuff.w, t * 2.); }
       // a net of slightly brighter patches and dark threads, as in light of a single colour
       if (uNet > 0.) {
         float w = snoise(n * 2.3 + uSeed * 1.7), belt = smoothstep(.75, .3, abs(n.z)), r = 1. - abs(snoise(n * 6. + .6 * w + vec3(0., 0., t * .02)));
@@ -80,15 +91,15 @@ const surface = {
       float cloud = 0.;
       if (uBands > 0.) {
         float w = .06 * snoise(vec3(n.xy * 3., n.z * 9.) + uSeed) + .03 * snoise(vec3(n.xy * 9., n.z * 26.) - uSeed + t * .1), l = n.z + w;
-        cloud = .5 + .32 * snoise(vec3(uSeed, 3.1, l * 6.5)) + .22 * snoise(vec3(uSeed, 9., l * 17.)) + .16 * snoise(vec3(n.xy * 5. + w * 20., l * 22.));
+        cloud = .55 + .5 * snoise(vec3(uSeed, 3.1, l * 5.5)) + .3 * snoise(vec3(uSeed, 9., l * 15.)) + .2 * snoise(vec3(n.xy * 3. + w * 20., l * 24.));
         vec3 o = (n - normalize(vec3(cos(uSeed), sin(uSeed), .35))) * vec3(1., 1., 1.9);
         cloud = mix(cloud, .15 + .1 * sin(length(o) * 90. + uSeed), 1. - smoothstep(.07, .2, length(o)));
         cloud = clamp(cloud, 0., 1.) * uBands;
       }
       // a cooler place is darker and redder; at the edge one looks into higher, cooler gas
-      float dim = 1. - mu, warm = clamp(1. + more, .3, 1.6);
-      vec3 c = pow(uTint, vec3(clamp(1. + 2.6 * (1. / warm - 1.) + dim * dim * .9 * uEdgeDark, .3, 6.))) * pow(warm, 5.);
-      c *= mix(1., pow(max(mu, .02), .55), uEdgeDark) * (1. - .1 * dim) * (1. - .82 * cloud);
+      float dim = 1. - mu, warm = clamp(1. + more, .4, 1.5);
+      vec3 c = pow(uTint, vec3(clamp(1. + uRed * (1. / warm - 1.) + dim * dim * 1.5 * uEdgeDark, .25, 6.))) * pow(warm, 5.);
+      c *= (1. - uEdgeDark * (.38 * dim + .3 * dim * dim * dim)) * (1. - .88 * cloud);
       gl_FragColor = vec4(c * uLight, 1.); }`,
 };
 
@@ -109,20 +120,20 @@ const outside = {
       vec3 c = uRim * uLight * .5 * exp(-up / (thin * jag)) * min(1., .0045 * uEdge / px + .25);
       // gas that hangs over the edge in clouds and flames
       if (uActive > 0. && up < .5) {
-        vec3 q = n * 7. + uSeed; float where = smoothstep(.1, .75, snoise(n * 2.1 + uSeed * 2.3 + t * .003)), tall = .05 + .13 * where;
-        vec3 flow = vec3(snoise(q + t * .02), snoise(q * 1.3 + 4. - t * .015), snoise(q * .9 - 8. + t * .02));
-        float g = ridged(n * 15. + flow * 1.3 + up * 11. - vec3(0., 0., t * .025), 3);
-        c += uRim * uLight * uActive * where * smoothstep(.34, .95, g) * exp(-up / tall) * smoothstep(0., .012, up) * .9;
+        float where = smoothstep(.15, .8, snoise(n * 2.6 + uSeed * 2.3 + t * .003)), tall = .012 + .05 * where;
+        vec3 q = n * 21. + uSeed + vec3(0., 0., t * .02); q += .5 * vec3(snoise(q * .6 + t * .02), snoise(q * .6 + 9.), snoise(q * .6 - 9. - t * .015));
+        float g = snoise(q + n * up * 60. - t * .03) * .6 + snoise(q * 2.3 + n * up * 120. - t * .05) * .4;
+        c += uRim * uLight * uActive * where * smoothstep(-.1, .9, g) * exp(-up / tall) * smoothstep(0., .008, up) * .8;
       }
       // the corona: long soft rays that follow the direction outwards
       if (uCorona > 0.) {
         vec3 d = n * 2.2 + uSeed; float s = log(max(b, 1.)), way = uWind > 0. ? t * .16 : t * .004;
         float rays = .55 + .55 * snoise(d + vec3(s * .5 - way)) + .38 * snoise(n * 6.5 - uSeed + vec3(s * .8 - way * 1.4)) + .2 * snoise(n * 17. + vec3(s * 1.1 - way * 2.));
-        rays = mix(1., max(rays, 0.), smoothstep(1., 1.5, b));
+        rays = mix(1., .3 + .7 * smoothstep(-.4, 1.5, rays) * 1.5, smoothstep(1., 1.5, b));
         float fall = pow(b, -mix(4.2, 2.3, uWind)) * (1. - smoothstep(1.6, ${REACH.toFixed(1)}, b));
         c += mix(uTint, vec3(1.), .25 * (1. - uWind)) * uLight * uCorona * .16 * rays * fall;
         // a star with a strong wind: knots of gas on their way out
-        if (uWind > 0.) { float k = snoise(n * 5. + vec3(s * 6. - t * .22) + uSeed); c += uTint * uLight * .3 * smoothstep(.15, .9, k) * fall * smoothstep(1., 1.25, b); }
+        if (uWind > 0.) { float k = snoise(n * 9. + vec3(s * 2.6 - t * .16) + uSeed) + .5 * snoise(n * 22. + vec3(s * 5. - t * .3)); c += uTint * uLight * .16 * smoothstep(0., 1.3, k) * fall * smoothstep(1., 1.25, b); }
       }
       gl_FragColor = vec4(c * uShare, 1.); }`,
 };
@@ -132,7 +143,7 @@ const outside = {
 const loops = {
   vertexShader: `${LOG_V}${COMMON}
     attribute vec4 a, b, look; uniform float uR; varying vec3 vK; varying float vA;
-    vec3 at(float s){ float k = a.w * pow(max(4. * s * (1. - s), 0.), .62); vec3 side = normalize(cross(a.xyz, b.xyz) + 1e-5); return normalize(mix(a.xyz, b.xyz, s)) * (1. + k) + side * k * b.w * .6; }
+    vec3 at(float s){ float k = a.w * sin(s * PI); vec3 side = normalize(cross(a.xyz, b.xyz) + 1e-5); return normalize(mix(a.xyz, b.xyz, .5 - .5 * cos(s * PI))) * (.998 + k) + side * k * b.w * .6; }
     void main(){ float s = position.x; vec3 way = at(min(1., s + .02)) - at(max(0., s - .02));
       vec4 v = modelViewMatrix * vec4(at(s), 1.); vec3 w = normalize(cross(normalize(mat3(modelViewMatrix) * way), normalize(v.xyz)));
       float thick = look.x * uR, least = 1.1 * length(v.xyz) / uPx, life = fract(uTime / look.z + look.y);
@@ -141,19 +152,19 @@ const loops = {
   fragmentShader: `${LOG_F}${COMMON}${NOISE} uniform vec3 uTint, uRim; uniform float uLight, uShare; varying vec3 vK; varying float vA;
     void main(){${IN_F}
       float e = 1. - vK.y * vK.y, run = .6 + .5 * noise(vec3(vK.x * 9. - uTime * .5, vK.z * 91., vK.y * 1.5)) + .25 * noise(vec3(vK.x * 31. - uTime * .9, vK.z * 57., 0.));
-      gl_FragColor = vec4(mix(uRim, uTint, .35 + 1.4 * vK.x * (1. - vK.x)) * uLight * uShare * vA * e * e * run * .55, 1.); }`,
+      gl_FragColor = vec4(mix(uRim, uTint, .35 + 1.4 * vK.x * (1. - vK.x)) * uLight * uShare * vA * e * e * run * (.16 + .4 * pow(abs(vK.x * 2. - 1.), 3.)), 1.); }`,
 };
 
 // The glare: what a camera adds to a strong light. Its size follows the brightness that reaches us.
 const glare = {
   vertexShader: `${LOG_V}${COMMON} uniform float uWide; varying vec2 vQ;
     void main(){ vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); vQ = position.xy * uWide * .5; p.xy += vQ * -p.z / uPx; gl_Position = projectionMatrix * p;${END_V}}`,
-  fragmentShader: `${LOG_F}${COMMON}${NOISE} uniform vec3 uTint; uniform float uWide, uPeak, uRho, uShare, uRays, uFall; varying vec2 vQ;
+  fragmentShader: `${LOG_F}${COMMON}${NOISE} uniform vec3 uTint; uniform float uWide, uPeak, uRho, uShare, uRays, uFall, uSoft; varying vec2 vQ;
     void main(){${IN_F}
       float x = length(vQ), r = max(x - uRho, 0.) / max(uWide * .5 - uRho, 1.); if (r >= 1.) discard; r *= r;
       float s = .4 * pow(min(uWide, 60. * uDpr), .4), e = 1. - r, small = 1. - smoothstep(1.5, 5., uRho / uDpr),
         mid = exp(-x * x / (2. * s * s)) * small, halo = .075 * e * e / (1. + uFall * r);
-      halo *= mix(smoothstep(uRho * .97, uRho * 1.02 + 1., x), 1., small); // not over a surface that can be seen
+      halo *= mix(smoothstep(uRho * uSoft, uRho, x), 1., small); // not over a surface that can be seen
       // a few long, very soft rays, as in an eye
       if (uRays > 0.) { vec2 d = vQ / max(x, 1e-3); halo *= 1. + uRays * (noise(vec3(d * 7., 1.)) * .6 + noise(vec3(d * 19., 5.)) * .4) * smoothstep(0., .12, r); }
       gl_FragColor = vec4((mix(uTint, vec3(1.), .35 * mid) * mid + uTint * halo) * uPeak * uShare, 1.); }`,
@@ -188,20 +199,20 @@ function activity(rnd, teff) {
   for (let i = 0; i < pairs; i++) {
     const lat = (rnd() < 0.5 ? -1 : 1) * (0.14 + 0.4 * rnd() + cool * 0.6 * rnd()),
       lon = rnd() * 6.283,
-      size = (0.018 + 0.03 * rnd()) * (1 + cool * 2.2),
-      gap = size * (2.6 + 2.4 * rnd()),
+      size = (0.016 + 0.026 * rnd()) * (1 + cool * 1.6),
+      gap = size * (2.6 + 2.2 * rnd()),
       a = dir(lat, lon),
       b = dir(lat * 1.06, lon + gap / Math.cos(lat)),
-      about = v => v + (rnd() - 0.5) * 2.2 * size,
-      many = 7 + Math.floor(rnd() * 8);
+      about = v => v + (rnd() - 0.5) * 1.6 * size,
+      many = 14 + Math.floor(rnd() * 12);
     spots.push([...a, size], [...b, size * (0.45 + 0.4 * rnd())]);
     if (rnd() < 0.6) spots.push([...dir(lat + size * (rnd() - 0.4) * 3, lon + gap * 0.5), size * 0.28]);
     for (let j = 0; j < many; j++) {
-      const thick = j < 2 ? 0.006 + 0.006 * rnd() : 0.0011 + 0.0016 * rnd();
+      const thick = j < 2 ? 0.004 + 0.004 * rnd() : 0.0007 + 0.0012 * rnd();
       arcs.push([
-        [...a.map(about), gap * (0.35 + 0.95 * rnd())],
+        [...a.map(about), Math.min(0.2, gap * (0.2 + 0.6 * rnd() ** 1.5))],
         [...b.map(about), (rnd() - 0.5) * 1.6],
-        [thick * (1 + cool), rnd(), 25 + 45 * rnd(), j < 2 ? 0.75 : 1],
+        [thick * (1 + cool * 0.6), rnd(), 25 + 45 * rnd(), j < 2 ? 0.75 : 1],
       ]);
     }
   }
@@ -219,7 +230,21 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
     like = kind === 'dwarf',
     top = heat(teff),
     most = Math.max(...top),
-    tint = new THREE.Vector3(...top.map(v => Math.max(0.012, v / most) ** (teff < 3000 ? 1.1 : 1.45))),
+    glow = new THREE.Vector3(...top.map(v => Math.max(0.012, v / most) ** 1.3)),
+    // Through a filter that dims it the Sun looks golden, not white. How much of that a star gets depends on its heat
+    gold = along(
+      [
+        [2600, 0],
+        [5000, 1],
+        [6000, 1],
+        [7600, 0],
+      ],
+      teff,
+    ),
+    pale = Math.min(0.45, Math.max(0, (teff - 12000) / 60000)),
+    tint = new THREE.Vector3(
+      ...top.map((v, i) => Math.max(0.012, v / most) ** (1.2 + gold * [0, 2, 4.6][i]) * (1 - pale) + pale),
+    ),
     // the thin layer glows in the red light of hydrogen
     rim = kind === 'hot' || kind === 'white' ? tint : new THREE.Vector3(1, 0.32, 0.22).lerp(tint, like ? 0.3 : 0.6),
     { spots, arcs } = like && teff < 6900 ? activity(rnd, teff) : { spots: [], arcs: [] },
@@ -259,17 +284,16 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
         ...extra,
       }),
     add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true },
-    vec = a => new THREE.Vector3(...a),
     body = new THREE.Mesh(
       ball,
       make(surface, {
-        uCells: vec(look.cells),
-        uDeep: vec(look.deep),
+        uPuff: new THREE.Vector4(look.from, look.deep, look.less, look.grain),
         uSpot: Array.from({ length: SPOTS }, (_, i) => new THREE.Vector4(...(spots[i] || [0, 0, 1, 1e-3]))),
         uSpots: spots.length,
         uDark: teff < 4200 ? 0.2 : 0.3,
         uBands: +(kind === 'brown'),
         uNet: +like,
+        uRed: 3.4 + gold * 3,
         uEdgeDark: { white: 0.35, hot: 0.6 }[kind] || 1,
       }),
     ),
@@ -286,10 +310,13 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
           uWind: +(kind === 'wind'),
           uActive: like ? 1 : kind === 'giant' ? 0.35 : 0,
         },
-        add,
+        { ...add, side: THREE.DoubleSide },
       ),
     ),
-    shine = new THREE.Mesh(square, make(glare, { uWide: 1, uPeak: 1, uRho: 0, uRays: 0, uFall: 14 }, add)),
+    shine = new THREE.Mesh(
+      square,
+      make(glare, { uWide: 1, uPeak: 1, uRho: 0, uRays: 0, uFall: 14, uSoft: look.lumps ? 0.88 : 0.95, uTint: glow }, add),
+    ),
     arches = arcs.length ? new THREE.Mesh(strip(THREE, arcs), make(loops, {}, { ...add, side: THREE.DoubleSide })) : null,
     parts = [body, air, shine, ...(arches ? [arches] : [])];
   body.scale.set(r, r, r / flat);
@@ -313,7 +340,7 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
         mag = abs + 5 * Math.log10(d / PC) - 5;
       group.quaternion.copy(lean).multiply(turn.setFromAxisAngle(Z, ((f.d / days) % 1) * 2 * Math.PI));
       // from afar it dazzles; close by the eye has adapted, and the surface can be seen
-      light.value = (6 * (1 - near) ** 2 + 1.25) * dark;
+      light.value = (6 * (1 - near) ** 2 + 1 + gold * 0.35 + (kind === 'white' || kind === 'wind' ? 0.8 : 0)) * dark;
       share.value = by;
       body.visible = rho > 0.5 * dpr;
       air.visible = rho > 1.5 * dpr;
@@ -333,7 +360,7 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
         wide = Math.min(2.6 + 0.16 * g * g, 60) * Math.exp(over * 0.1) * dpr;
       u.uRho.value = rho;
       u.uWide.value = Math.max(wide, 2 * rho + Math.min(rho * 1.6, 500 * dpr));
-      u.uPeak.value = (Math.min(0.9 * Math.log2(1 + 0.1 * 2 ** Math.min(g, 40)), 9) + over * 0.35) * (1 - near * 0.7) * dark;
+      u.uPeak.value = (Math.min(0.9 * Math.log2(1 + 0.1 * 2 ** Math.min(g, 40)), 9) + over * 0.35) * (1 - near * 0.82) * dark;
       u.uRays.value = Math.min(0.55, Math.max(0, (-14 - mag) / 16)) * (1 - near);
       u.uFall.value = 14 + over * 5 + near * 30;
       shine.visible = u.uPeak.value > 0.004;

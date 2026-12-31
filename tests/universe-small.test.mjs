@@ -71,8 +71,12 @@ const site = await serve(u => (u === 'js/universe/layers.js' ? LAYERS : undefine
   br = await browser({ maps: true });
 
 const look = async () => {
-  const ctx = await context(br, { viewport: { width: 640, height: 480 } }),
-    { p, errs } = await open(ctx, site.base, '#/astro/universe'),
+  const ctx = await context(br, { viewport: { width: 480, height: 360 } });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('hb.universe.level', '"low"');
+    localStorage.setItem('hb.universe.met', 'true');
+  });
+  const { p, errs } = await open(ctx, site.base, '#/astro/universe'),
     bad = [];
   p.on('console', m => /THREE|shader|universe layer/i.test(m.text()) && m.type() === 'error' && bad.push(m.text().slice(0, 300)));
   await p.waitForFunction(
@@ -106,11 +110,13 @@ const look = async () => {
         '3I/ATLAS',
         'starlink',
       ],
-      found = n => U.items.find(n) || U.items.search(n, 5)[0],
-      at = n => {
-        const pl = found(n)?.at(d);
-        return pl && pl.p.map(x => x / AU);
-      };
+      got = new Map();
+    for (const n of names) got.set(n, U.items.find(n) || (await U.items.search(n, 5))[0]);
+    const found = n => got.get(n),
+      at = n =>
+        found(n)
+          ?.at(d)
+          ?.p.map(x => x / AU);
     return {
       d,
       missing: names.filter(n => !found(n)),
@@ -120,7 +126,7 @@ const look = async () => {
       iss: at('ISS'),
       webb: at('James Webb Space Telescope'),
       kinds: U.items.kinds().map(k => [k.id, k.n]),
-      facts: await Promise.all(['ISS', '433 Eros', '1P/Halley', 'Voyager 1'].map(async n => (await found(n).facts(d)).length)),
+      facts: await Promise.all(['ISS', '433 Eros', '1P/Halley', 'Voyager 1'].map(async n => (await found(n)?.facts(d))?.length)),
     };
   });
   check('everything famous can be found', !got.missing.length, got.missing);

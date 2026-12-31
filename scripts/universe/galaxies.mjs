@@ -7,10 +7,20 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { RAD, angle, comoving, csv, files, fits, toCMB, tsv, unit } from './galaxies-read.mjs';
+import { H0, RAD, angle, comoving, csv, files, fits, toCMB, tsv, unit } from './galaxies-read.mjs';
 import { axes, code, kindOf, pack } from '../../js/universe/look/galaxy.js';
 import { fromEq } from '../../js/universe/space.js';
-import { KNOWN } from './galaxies-known.mjs';
+import { GREAT } from './galaxies-great.mjs';
+import { KNOWN as BY_HAND } from './galaxies-known.mjs';
+
+// lenses and the most distant galaxies are galaxies too
+const KNOWN = { ...BY_HAND };
+for (const [id, name, also, kind, ra, dec, where, r, rank, text] of GREAT)
+  if (kind === 'lens' || kind === 'early')
+    KNOWN[id] =
+      kind === 'lens'
+        ? { name, also, kind, ra, dec, ...where, r: Math.min(45, r * 1000), ba: 0.8, pa: 30, t: -5, mv: -22.8, rank, text }
+        : { name, also, kind, ra, dec, ...where, r: r * 1000, ba: 0.6, pa: 60, t: 10, c: 0.1, mv: -20.8, rank, text };
 
 const dl = process.argv[2],
   asked = process.argv.slice(3),
@@ -279,13 +289,13 @@ function named() {
       also: k.also,
       ra: k.ra,
       dec: k.dec,
-      d: k.d,
+      d: k.d ?? fromRedshift(k.z, k.ra, k.dec),
       how: 'z',
       z: k.z,
       mv: k.mv,
       c: k.c ?? colourOf(k.t),
       r: k.r,
-      ba: Math.cos((k.inc || 0) * RAD),
+      ba: k.ba ?? Math.cos((k.inc || 0) * RAD),
       pa: k.pa ?? null,
       inc: k.inc,
       t: k.t,
@@ -345,7 +355,9 @@ function named() {
           g.k || 0,
         ];
       }),
-      known: Object.fromEntries(Object.entries(KNOWN).map(([id, k]) => [id, { rank: k.rank, text: k.text, cw: k.cw }])),
+      known: Object.fromEntries(
+        Object.entries(KNOWN).map(([id, k]) => [id, { rank: k.rank, text: k.text, cw: k.cw, kind: k.kind }]),
+      ),
     }),
   );
   console.log(all.length, 'galaxies with a name;', all.filter(g => g.how !== 'z').length, 'with a measured distance');
@@ -768,5 +780,138 @@ function points() {
   console.log(index.reduce((s, x) => s + x[2], 0) + tiers[0].length, 'galaxies in', index.length + 1, 'files');
 }
 
-const STEPS = { named, points };
+/** Clusters, superclusters, voids: those by hand and the catalogues of clusters. */
+function great() {
+  const out = [],
+    sky = [],
+    d2 = (z, ra, dec) => fromRedshift(z, ra, dec),
+    find = (ra, dec, z) =>
+      sky.find(c => Math.abs(c.dec - dec) < 0.2 && apart(ra, dec, c.ra, c.dec) < 500 && Math.abs(c.z - z) < 0.012 + z * 0.05),
+    add = c => (sky.push(c), out.push(c), c);
+  for (const [id, name, also, kind, ra, dec, w, r, rank, text] of GREAT)
+    if (kind !== 'lens' && kind !== 'early')
+      add({
+        id,
+        name,
+        also,
+        kind,
+        ra,
+        dec,
+        z: w.z ?? (w.d * H0) / 299792.458,
+        d: w.d ?? d2(w.z, ra, dec),
+        r,
+        rank,
+        text,
+        how: w.d ? 1 : 0,
+      });
+  const abell = [];
+  for (const f of ['abell', 'abells'])
+    tsv(join(dl, `vz/${f}.tsv`), r =>
+      abell.push({
+        n: r.ACO.trim(),
+        ra: angle(r['_RA.icrs'], true),
+        dec: angle(r['_DE.icrs']),
+        z: +r.z || 0,
+        rich: +r.Count || 40,
+      }),
+    );
+  const put = (name, ra, dec, z, mass, r) => {
+    if (!(z > 0.003)) return;
+    const a = abell.find(
+        c => Math.abs(c.dec - dec) < 0.15 && apart(ra, dec, c.ra, c.dec) < 420 && (!c.z || Math.abs(c.z - z) < 0.02),
+      ),
+      old = find(ra, dec, z);
+    if (a) a.used = 1;
+    if (old) {
+      for (const n of [name, a && 'Abell ' + a.n]) if (n && n !== old.name && !old.also.includes(n)) old.also.push(n);
+      return;
+    }
+    add({
+      id: a ? 'A' + a.n : name.replace(/\s+/g, ''),
+      name: a ? 'Abell ' + a.n : name,
+      also: a ? [name] : [],
+      kind: 'cluster',
+      ra,
+      dec,
+      z,
+      d: d2(z, ra, dec),
+      r,
+      rank: 8 + Math.min(20, mass * 2),
+      mass,
+    });
+  };
+  tsv(join(dl, 'vz/mcxc.tsv'), r =>
+    put('MCXC ' + r.MCXC.trim(), angle(r.RAJ2000, true), angle(r.DEJ2000), +r.z, +r.M500 || 1, (+r.R500 || 0.8) * 1.5),
+  );
+  tsv(join(dl, 'vz/psz2.tsv'), r => {
+    const ra = +r.RAJ2000,
+      dec = +r.DEJ2000,
+      z = +r.z,
+      M = +r.MSZ || 3;
+    if (z > 0)
+      put(
+        `PSZ2 J${String(Math.floor(ra / 15)).padStart(2, '0')}${(((ra / 15) % 1) * 60).toFixed(1).padStart(4, '0')}${dec < 0 ? '-' : '+'}${String(Math.floor(Math.abs(dec))).padStart(2, '0')}${String(Math.floor((Math.abs(dec) % 1) * 60)).padStart(2, '0')}`,
+        ra,
+        dec,
+        z,
+        M,
+        0.75 * M ** (1 / 3) * 1.4,
+      );
+  });
+  for (const a of abell)
+    if (!a.used && a.z > 0.003 && !find(a.ra, a.dec, a.z))
+      add({
+        id: 'A' + a.n,
+        name: 'Abell ' + a.n,
+        also: [],
+        kind: 'cluster',
+        ra: a.ra,
+        dec: a.dec,
+        z: a.z,
+        d: d2(a.z, a.ra, a.dec),
+        r: 1.6,
+        rank: 8 + Math.min(12, a.rich / 15),
+      });
+  save(
+    'core/galaxies-great.json.gz',
+    JSON.stringify({
+      fields: ['id', 'name', 'also', 'kind', 'ra', 'dec', 'd', 'z', 'r', 'rank', 'mass', 'how', 'text'],
+      list: out.map(c => [
+        c.id,
+        c.name,
+        c.also.length ? c.also : 0,
+        c.kind,
+        fix(c.ra, 3),
+        fix(c.dec, 3),
+        sig(c.d, 5),
+        fix(c.z, 4),
+        sig(c.r, 3),
+        Math.round(c.rank),
+        c.mass ? sig(c.mass, 2) : 0,
+        c.how || 0,
+        c.text || 0,
+      ]),
+    }),
+  );
+  const n = {};
+  for (const c of out) n[c.kind] = (n[c.kind] || 0) + 1;
+  console.log(JSON.stringify(n), out.filter(c => /^Abell/.test(c.name)).length, 'from Abell');
+}
+
+/** Places of all galaxies on our axes in megaparsecs with their source (0 for those with names), for galaxies-web.py. */
+function places() {
+  const T = gather(),
+    list = JSON.parse(gunzipSync(readFileSync(join(root, 'core/galaxies.json.gz')))),
+    f = Object.fromEntries(list.fields.map((x, i) => [x, i])),
+    // dwarfs are known only close to us and would make our own corner look crowded
+    own = list.list.filter(g => !g[f.kind] && g[f.mv] < -17.5),
+    out = new Float32Array((T.n + own.length) * 4);
+  own.forEach((g, i) => out.set([...fromEq(unit(g[f.ra], g[f.dec])).map(v => v * g[f.d]), 0], i * 4));
+  for (let i = 0; i < T.n; i++)
+    out.set([...fromEq(unit(T.ra[i], T.dec[i])).map(v => v * T.d[i]), T.src[i]], (own.length + i) * 4);
+  writeFileSync(join(dl, 'places.f32'), Buffer.from(out.buffer));
+  console.log(out.length / 4, 'places');
+}
+
+const STEPS = { named, great, points, places };
 for (const s of asked.length ? asked : Object.keys(STEPS)) await STEPS[s]();

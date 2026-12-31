@@ -677,7 +677,7 @@
     transition: none !important;
   }
   .usheet[data-at='peek'] {
-    --h: calc(134px + env(safe-area-inset-bottom));
+    --h: calc(140px + env(safe-area-inset-bottom));
   }
   .usheet[data-at='full'] {
     --h: calc(100% - 60px);
@@ -849,8 +849,10 @@
   .universe.fill .uhud {
     inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
-  .usheet .btn.sm {
-    min-height: 40px;
+  .usheet .btn.sm,
+  .usheet .tabs button {
+    min-height: 44px;
+    min-width: 44px;
   }
   @media (prefers-reduced-motion: no-preference) {
     @keyframes uup {

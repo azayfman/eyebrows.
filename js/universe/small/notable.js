@@ -107,7 +107,7 @@ export const NOTABLE = {
   ],
   29075: [46, 'Has a very small chance of hitting the Earth in the year 2880.'],
   38628: [40, 'About 400 km across. Twice around the Sun for it is three times for Neptune.', '', [], 411],
-  52246: [60, 'Lucy flew past in April 2025 and found two lumps with a narrow neck between them.', 'shape:donaldjohanson'],
+  52246: [48, 'Lucy flew past in April 2025 and found two lumps with a narrow neck between them.', 'shape:donaldjohanson'],
   54598: [40, 'A bright icy body between Saturn and Uranus.'],
   55637: [44, 'About 660 km across and probably very light, with a moon a third of its size.', '', [], 660],
   65803: [

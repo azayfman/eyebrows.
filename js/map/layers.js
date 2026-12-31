@@ -19,6 +19,7 @@
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
 //   parts  [{ color, of }]: how many things of each colour a point with a weight stands for      mean  { of, steps, words }: groups show an average
 //   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
+//   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time
 //   here(l)  words for the points l in view, shown in place of how many they are
 //   aged   when the source did not answer and its last answer from this device is shown: the time of that one
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
@@ -577,6 +578,15 @@ const NET = {
   '405-857': 'Jio',
 };
 
+/* Fine dust, by the limits the United States set for a whole day. */
+const AIR = [
+  ['#4caf50', 'Good, up to 9 µg/m³'],
+  ['#ffd54f', 'Moderate, to 35'],
+  ['#ff9800', 'Unhealthy for sensitive people, to 55'],
+  ['#f4511e', 'Unhealthy, to 125'],
+  ['#b04fd0', 'Very unhealthy, to 225'],
+  ['#7e1f3d', 'Hazardous, above 225'],
+];
 const STRONG = 100; // megawatts: about the strongest three of a hundred fires
 const GIBS = (l, z, t, ext) => [
   `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${l}/default/${t}/GoogleMapsCompatible_Level${z}/{z}/{y}/{x}.${ext}`,
@@ -1939,58 +1949,18 @@ export const GROUPS = [
       name: 'Air quality sensors',
       color: '#8bd450',
       note: 'Fine dust (PM2.5) from volunteers’ home sensors. A number on the map is the average of the sensors there',
-      key: [
-        ['#4caf50', 'Good, up to 9 µg/m³'],
-        ['#ffd54f', 'Moderate, to 35'],
-        ['#ff9800', 'Unhealthy for sensitive people, to 55'],
-        ['#f4511e', 'Unhealthy, to 125'],
-        ['#b04fd0', 'Very unhealthy, to 225'],
-        ['#7e1f3d', 'Hazardous, above 225'],
-      ],
+      key: AIR,
       every: 6e5,
-      load: async () => {
-        const j = await get('https://data.sensor.community/static/v2/data.dust.min.json', {
-            src: 'Sensor.Community',
-            ttl: 6e5,
-            timeout: 60000,
-          }),
-          seen = new Set(),
-          rows = [];
-        for (const x of j) {
-          const v = x.sensordatavalues.find(q => q.value_type === 'P2');
-          if (!v || seen.has(x.location.id) || +v.value > 900) continue;
-          seen.add(x.location.id);
-          rows.push([+x.location.latitude, +x.location.longitude, +v.value, x.location.country, x.location.id]);
-        }
-        // US limits for a whole day (EPA, 2024), used here as a yardstick for a reading of a few minutes
-        const step = v => [9, 35.4, 55.4, 125.4, 225.4].filter(t => v > t).length,
-          N = ['good', 'moderate', 'unhealthy for sensitive people', 'unhealthy', 'very unhealthy', 'hazardous'];
-        return {
-          ...points(
-            rows,
-            r => r[0],
-            r => r[1],
-            r => ({
-              id: r[4],
-              title: `${r[2].toFixed(1)} µg/m³ PM2.5`,
-              sub: `A whole day like this would be ${N[step(r[2])]}`,
-              kind: 'Air sensor',
-              text: 'One home sensor over the last few minutes. The names are for the average of a full day, so a short peak is not an alarm. Fog can push the reading up.',
-              facts: [
-                ['Country', regionName(r[3])],
-                ['Station', r[4]],
-              ],
-            }),
-            live('Sensor.Community', 'https://sensor.community/'),
-          ),
-          colors: rows.map(r => LAYERS.air.key[step(r[2])][0]),
-          mean: {
-            of: rows.map(r => r[2]),
-            steps: [0, 10, 36, 56, 126, 226].map((v, i) => [v, LAYERS.air.key[i][0]]),
-            words: v => `on average ${v.toFixed(0)} µg/m³`,
-          },
-        };
-      },
+      load: async () => (await import('./air.js')).sensors(),
+    },
+    {
+      id: 'cityair',
+      name: 'Air quality in cities',
+      color: '#3f8f6b',
+      note: 'Fine dust (PM2.5) in the large cities of every country at this hour, from a model. It fills the many places without sensors',
+      key: AIR,
+      every: 18e5,
+      load: async () => (await import('./air.js')).cities(),
     },
     {
       id: 'drought',
@@ -2210,6 +2180,28 @@ export const GROUPS = [
       },
     },
     {
+      id: 'warneu',
+      name: 'Severe weather (Europe)',
+      color: '#9d6bff',
+      note: 'What the weather services of 39 countries warn for, passed on by MeteoAlarm. Some warnings start later',
+      get key() {
+        return LAYERS.storms.key.slice(0, 3);
+      },
+      every: 18e5,
+      load: async () => (await import('./weather.js')).europe(),
+    },
+    {
+      id: 'warnworld',
+      name: 'Severe weather (other countries)',
+      color: '#d0a6ff',
+      note: 'How many warnings each weather service has in force, as far as it reports them to the World Meteorological Organization. Drawn in the middle of the country',
+      get key() {
+        return LAYERS.storms.key;
+      },
+      every: 18e5,
+      load: async () => (await import('./weather.js')).others(),
+    },
+    {
       id: 'rain',
       name: 'Rain radar',
       color: '#0ea5e1',
@@ -2296,12 +2288,15 @@ export const GROUPS = [
         ['#ff4d5e', 'Red, large impact expected'],
         ['#ffa63d', 'Orange, some impact'],
         ['#58c98a', 'Green, small'],
+        ['#e8e4ff', 'Path of a tropical storm: so far a line, expected ahead dashed, and pale where its centre may go'],
       ],
       every: 6e5,
       load: async () => {
         const T = { EQ: 'Earthquake', TC: 'Tropical cyclone', FL: 'Flood', VO: 'Volcano', DR: 'Drought', WF: 'Wildfire' },
-          { rows, part, old } = await disasters();
+          { rows, part, old } = await disasters(),
+          { paths, lost } = await (await import('./weather.js')).stormPaths(rows);
         return {
+          paths,
           ...points(
             rows,
             f => f.geometry.coordinates[1],
@@ -2337,7 +2332,7 @@ export const GROUPS = [
             live('GDACS', 'https://www.gdacs.org/'),
           ),
           id: i => rows[i].properties.eventtype + rows[i].properties.eventid,
-          part,
+          part: [part, lost.length && `The path of ${lost.join(' and ')} did not load`].filter(Boolean).join('. '),
           ...old,
           nocluster: rows.length < 160,
           colors: rows.map(f => ({ Red: '#ff4d5e', Orange: '#ffa63d', Green: '#58c98a' })[f.properties.alertlevel] || '#ff6fae'),
@@ -2820,7 +2815,7 @@ export const MODULES = {
   internet: { name: 'Internet', groups: ['net', 'attack'], on: ['cables', 'outages', 'dcs'] },
   earth: { name: 'Earth', groups: ['sat', 'space', 'hazard'], on: ['sats', 'quakes', 'volc'] },
   economy: { name: 'Economy', groups: ['trade', 'traffic'], on: ['choke', 'ports'], measure: 'NY.GDP.PCAP.CD' },
-  environment: { name: 'Environment', groups: ['env', 'hazard'], on: ['fires', 'air'] },
+  environment: { name: 'Environment', groups: ['env', 'hazard'], on: ['fires', 'air', 'cityair'] },
   government: { name: 'Government', groups: ['police', 'world', 'traffic'], on: ['mil', 'gdelt'], measure: 'grants' },
   humanitarian: { name: 'Humanitarian', groups: ['aid', 'hazard'], on: ['who', 'ifrc', 'hpc'], measure: 'refo' },
 };

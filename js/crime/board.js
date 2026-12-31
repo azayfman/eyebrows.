@@ -3,6 +3,7 @@
 import { h, set, btn, link, table, num, plural, toast, ago, compact, COMPACT, whileShown } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { nearestCity } from '../core/geo.js';
+import { goHere, here } from '../core/here.js';
 import { placeBox } from '../core/placebox.js';
 import { drawer } from '../map/draw.js';
 import { GROUPS, LIVE } from './groups.js';
@@ -238,6 +239,7 @@ export function near(ctx, wish) {
       '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`),
     );
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
+    if (keep !== false) goHere(at, 'crime');
     ctx.circle([at.lon, at.lat], now.km);
     if (compact()) {
       ctx.sheet('board');
@@ -400,7 +402,12 @@ export function near(ctx, wish) {
       now.parts
         .filter(p => p.partly && !p.err)
         .map(p =>
-          h('p', { class: 'err' }, `${p.s.name}: a part of its answer did not arrive, so reports are missing here. `, retry(p)),
+          h(
+            'p',
+            { class: 'err' },
+            `${p.s.name}: a part of its answer did not arrive, so ${live(p) ? 'calls' : 'reports'} are missing here. `,
+            retry(p),
+          ),
         ),
       say(oldCopies(now.parts)),
       kept.length > 0 &&
@@ -464,7 +471,7 @@ export function near(ctx, wish) {
     return !n
       ? plural(l.length, 'reported crime')
       : n < l.length
-        ? `${num(l.length)} reported crimes and calls to the police`
+        ? `${plural(l.length - n, 'reported crime')} and ${plural(n, 'call to the police', 'calls to the police')}`
         : plural(n, 'call to the police', 'calls to the police');
   };
   const dates = l => {
@@ -652,7 +659,15 @@ export function near(ctx, wish) {
   const el = h(
     'div',
     { class: 'crimeboard' },
-    h('div', { class: 'row crimefind' }, box, me, middle),
+    h(
+      'div',
+      { class: 'row crimefind' },
+      box,
+      me,
+      // the place looked at in another part of the app since then
+      now.at && here()?.name && here().by !== 'crime' && !same(here(), now.at) && btn('Near ' + here().name, () => go(here())),
+      middle,
+    ),
     h(
       'div',
       { class: 'row' },
@@ -683,7 +698,9 @@ export function near(ctx, wish) {
   const turned = () => el.isConnected && now.at && draw();
   matchMedia(COMPACT).addEventListener('change', turned, { signal: ctx.signal });
   addEventListener('hb:sides', turned, { signal: ctx.signal });
-  const first = wish || inAddress();
+  // a visit without a place begins with the one that was looked at in another part of the app
+  const last = here(),
+    first = wish || inAddress() || (!now.at && last?.name ? last : null);
   if (first && !same(first, now.at)) go(first);
   else if (now.at) {
     ring(ctx);

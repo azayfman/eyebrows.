@@ -717,6 +717,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
             plane({ flight: 'N7909N', r: 'N7909N', t: 'C172' }),
             plane({ flight: '@@@@@@@@', t: 'H60', alt_baro: 'ground' }),
             plane({ t: 'H60', alt_baro: -1000 }),
+            { hex: 'b', t: 'K35R', flight: 'HOBO12' },
+            { hex: 'c', t: 'TWR' },
           ],
         },
       ],
@@ -730,6 +732,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['', null, null, null],
     ],
   );
+
+  check('those that do not send where they are are counted', mil.extra.hidden === 1, mil.extra);
 
   const claim = (victim, over = {}) => ({ victim, group: 'g', country: 'US', attackdate: '2026-06-01', ...over }),
     ran = await run('ransomware', [
@@ -1850,4 +1854,33 @@ check(
   'csvObjects reads quotes, commas and line breaks inside a field',
   csvObjects('a,b\n"x, ""y""\nz",2\n')[0].a === 'x, "y"\nz',
 );
+/* orbits: the newest from any place, and who lent it is named */
+{
+  const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 23),
+    sat = (id, days) => ({ OBJECT_NAME: 'SAT ' + id, NORAD_CAT_ID: id, EPOCH: day(days), MEAN_MOTION: 15.5, INCLINATION: 51.6 }),
+    now = new Date(),
+    dayOfYear = (Date.now() - Date.UTC(now.getUTCFullYear(), 0, 1)) / 864e5 + 1,
+    epoch = String(now.getUTCFullYear() % 100).padStart(2, '0') + dayOfYear.toFixed(8).padStart(12, '0'),
+    tle = [
+      `1 00002U 98067A   ${epoch}  .00006057  00000-0  11382-3 0  9990`,
+      '2 00002  51.6327  53.3321 0006460 180.5311 179.5672 15.50045149602030',
+    ],
+    group = l => [
+      ['GROUP=stations', l],
+      ['GROUP=', []],
+    ],
+    lent = [['db.satnogs.org', [{ norad_cat_id: 2, tle0: '0 SAT 2', tle1: tle[0], tle2: tle[1] }]]];
+  const a = await run('sats', [...group([sat(1, 0.5), sat(2, 1)]), ...lent]);
+  check('orbits a day old: nobody else is asked', a.data?.length === 2 && !a.asked.some(u => /satnogs/.test(u)), a);
+  check('and nobody else is named', !/SatNOGS/.test(a.extra.note), a.extra.note);
+  const b = await run('sats', [...group([sat(1, 0.5), sat(2, 6)]), ...lent]),
+    two = b.data?.find(o => o.NORAD_CAT_ID === 2);
+  check(
+    'a newer orbit from SatNOGS takes the place of an old one',
+    two?.by === 'SatNOGS DB' && two.kind === 'Space station or visitor',
+    b,
+  );
+  check('and SatNOGS is named with its licence', /SatNOGS DB .*CC BY-SA 4\.0/.test(b.extra.note), b.extra.note);
+}
+
 done();

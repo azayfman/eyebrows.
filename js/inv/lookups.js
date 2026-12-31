@@ -2,7 +2,7 @@ import { byCode } from './wmi.js';
 import { hasRelay, health } from '../core/net.js';
 import { secret } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
-import { km, onePlace, countries, countryAt, STATES } from '../core/geo.js';
+import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list } from './ask.js';
 import { record, whoisPage } from './rdap.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
@@ -1215,7 +1215,7 @@ async function usPlace(n) {
   if (parts.length === 1 && codeOf(parts[0]) && !n.lat) return { st: codeOf(parts[0]) };
   if (abroad && norm(abroad) !== 'georgia') return { why: `It covers the United States only, and this place is in ${abroad}.` };
   if (n.lat != null) {
-    await countries(); // countryAt reads them
+    await borders(); // countryAt reads them
     const c = countryAt(n.lat, n.lon);
     if (c && c.a2 !== 'US') return { why: `It covers the United States only, and this place is in ${c.n}.` };
     return { city: norm(parts[0]), at: [n.lat, n.lon] };

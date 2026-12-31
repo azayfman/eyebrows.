@@ -150,7 +150,7 @@ export function swarm(
             vec3 p = (vec3(at) - uPart + r) * ${s.size.toFixed(6)}; // from the camera
             ${s.flat ? `float up = (q.z < .5 ? -1. : 1.) * ${s.high.toFixed(1)} * -log(1. - .985 * fract(q.z * 2.)); p.z = up - uEyePc.z;` : 'p.z = (float(at.z) - uPart.z + k.z) * ' + s.size.toFixed(6) + ';'}
             float d = length(p); if (d < uNear) return;
-            float b = m + 5. * log2(max(d, 1e-6)) * .30103 - 5.; if (b > uLimit + ${s.whole ? '3.' : '.8'}) return;
+            float b = m + 5. * log2(max(d, 1e-6)) * .30103 - 5.; ${s.whole ? '// from far away one sees whole groups of such stars as one light\n b -= 4. * smoothstep(2000., 40000., d);' : ''} if (b > uLimit + ${s.whole ? '4.' : '.8'}) return;
             vec3 g = p + uEyePc; vec2 n = stars(g); float young = n.y * ${s.young.toFixed(2)}, old = n.x * ${(1 - s.young).toFixed(2)};
             if (q.x > (young + old) * ${s.flat ? `${FILL} * exp(min(abs(up) / ${s.high.toFixed(1)}, 6.))` : FILL.toFixed(2)}) return;
             if (hide(g, m)) return;

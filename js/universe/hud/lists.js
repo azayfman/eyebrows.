@@ -1,6 +1,7 @@
 // Lists of everything there is, by kind, with what was saved and where one has been.
 import { btn, h, num, set, spinner } from '../../core/dom.js';
-import { say } from './words.js';
+import { SOL, distance, place } from '../space.js';
+import { gap, say } from './words.js';
 
 const STEP = 60;
 export function lists(U, H, body, panel) {
@@ -10,32 +11,33 @@ export function lists(U, H, body, panel) {
     turn = 0,
     watch;
 
-  const row = (item, { id = item?.id, name = item?.name, more } = {}) => {
-    const pl = item?.at(U.days());
-    return h(
-      'li',
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'urow',
-          'data-id': id,
-          onclick: () => {
-            const x = item || H.resolve(id);
-            if (!x)
-              return H.say(
-                H.loading() ? 'This one is still loading. Try again in a moment.' : 'This one is not in the universe here.',
-              );
-            H.away();
-            H.go(x);
+  const sunward = item => distance(place(SOL), item.at(U.days()) || place(SOL)),
+    row = (item, { id = item?.id, name = item?.name, more } = {}) => {
+      const pl = item?.at(U.days());
+      return h(
+        'li',
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'urow',
+            'data-id': id,
+            onclick: () => {
+              const x = item || H.resolve(id);
+              if (!x)
+                return H.say(
+                  H.loading() ? 'This one is still loading. Try again in a moment.' : 'This one is not in the universe here.',
+                );
+              H.away();
+              H.go(x);
+            },
           },
-        },
-        h('i', { style: { '--c': item?.colour || '#b9a2e8' } }),
-        h('span', { class: 't' }, name, more && h('small', more)),
-        h('span', { class: 's' }, pl ? say(U.away(pl)) : item ? 'place not known now' : ''),
-      ),
-    );
-  };
+          h('i', { style: { '--c': item?.colour || '#b9a2e8' } }),
+          h('span', { class: 't' }, name, more && h('small', more)),
+          h('span', { class: 's' }, pl ? say(gap(U.cam.at, item, U.days())) : item ? 'place not known now' : ''),
+        ),
+      );
+    };
   const group = (id, name, n, text) =>
     h(
       'li',
@@ -119,6 +121,8 @@ export function lists(U, H, body, panel) {
       if (!n) set(end, spinner());
       try {
         const got = await U.items.list(id, n, STEP);
+        // everybody knows the planets in their order from the Sun
+        if (id === 'planet') got.sort((a, b) => sunward(a) - sunward(b));
         if (mine !== turn) return;
         n += got.length;
         all = got.length < STEP;

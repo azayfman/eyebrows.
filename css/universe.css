@@ -522,7 +522,8 @@
 .utour {
   left: 12px;
   bottom: 84px;
-  width: 372px;
+  /* what is visited stands in the middle of the picture and stays free */
+  width: clamp(290px, 50% - 130px, 372px);
   padding: 14px 16px 14px 20px;
   z-index: 4;
 }
@@ -796,13 +797,15 @@
     left: 14px;
     bottom: 128px;
   }
-  .uhud:has(> .uintro:not([hidden])) .ufacts {
+  .uhud:has(> .uintro:not([hidden])) .ufacts,
+  .uhud:has(> .uleft:not([hidden])) .ufacts {
     display: none;
   }
   .uhud:has(> .ug:not([hidden])) .ustick {
     bottom: 150px;
   }
-  .uhud:has(> :is(.utour, .uintro, .uleft):not([hidden])) .ustick {
+  .uhud:has(> :is(.utour, .uintro, .uleft):not([hidden])) .ustick,
+  .uhud:has(> .usheet:not([hidden]):is([data-at='half'], [data-at='full'])) .ustick {
     display: none;
   }
   .uhud .uround {
@@ -880,6 +883,9 @@
     border-bottom: 1px solid #b9a2e82e !important;
     padding: 10px 0 0;
   }
+  .stage .uhud:has(> .uleft:not([hidden])) .ufacts:not([hidden]) {
+    display: flex;
+  }
   .stage .uleft.usheet {
     inset: 58px auto auto 8px;
   }
@@ -910,5 +916,8 @@
   .stage .ustick,
   .stage .uhud:has(> .ug:not([hidden])) .ustick {
     bottom: 74px;
+  }
+  .stage .uhud:has(> .ufacts:not([hidden])):not(:has(> :is(.utour, .uintro, .uleft):not([hidden]))) .ustick {
+    display: block;
   }
 }

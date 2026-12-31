@@ -3,11 +3,13 @@
 //   node scripts/universe/galaxies.mjs <folder with the catalogues> [step ...]
 // Steps: named (galaxies with a name), points (all of them), web (threads between them), light (the oldest light), looks (maps of galaxies from photographs).
 // The formats are described in docs/universe/galaxies.md.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
-import { RAD, angle, comoving, csv, files, toCMB, tsv, unit } from './galaxies-read.mjs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { RAD, angle, comoving, csv, files, fits, toCMB, tsv, unit } from './galaxies-read.mjs';
+import { axes, code, kindOf, pack } from '../../js/universe/look/galaxy.js';
+import { fromEq } from '../../js/universe/space.js';
 import { KNOWN } from './galaxies-known.mjs';
 
 const dl = process.argv[2],
@@ -374,7 +376,397 @@ function named() {
   return all;
 }
 
-const STEPS = { named };
+/* ---- all galaxies of the surveys ---- */
+/** The same number between 0 and 1 for the same number. */
+const chance = n => {
+  let t = (n * 1597334677 + 0x6d2b79f5) | 0;
+  t = Math.imul(t ^ (t >>> 15), 1 | t);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+/** A growing table of numbers: one array for each column. */
+function sheet(cols, room = 1 << 20) {
+  const t = { n: 0 };
+  for (const c of cols) t[c] = new Float32Array(room);
+  t.ra = new Float64Array(room);
+  t.dec = new Float64Array(room);
+  t.add = o => {
+    if (t.n === t.ra.length)
+      for (const k in t)
+        if (ArrayBuffer.isView(t[k])) {
+          const b = new t[k].constructor(t.n * 2);
+          b.set(t[k]);
+          t[k] = b;
+        }
+    for (const k in o) t[k][t.n] = o[k];
+    return t.n++;
+  };
+  return t;
+}
+/** Finds what lies close by on the sky: put(ra, dec, i) and near(ra, dec, seconds of arc, f(i, distance)). */
+function skyIndex(cell) {
+  const m = new Map(),
+    c = cell / 3600,
+    key = (x, y) => y * 4194304 + x,
+    y0 = dec => Math.floor((dec + 90) / c),
+    w = y => Math.max(1, Math.floor((360 * Math.cos(Math.min(89.9, Math.abs((y + 0.5) * c - 90)) * RAD)) / c));
+  return {
+    put(ra, dec, i) {
+      const y = y0(dec),
+        k = key(Math.floor((ra / 360) * w(y)), y),
+        old = m.get(k);
+      if (old === undefined) m.set(k, i);
+      else if (Array.isArray(old)) old.push(i);
+      else m.set(k, [old, i]);
+    },
+    near(ra, dec, f) {
+      const y = y0(dec);
+      for (let j = y - 1; j <= y + 1; j++) {
+        const n = w(j),
+          x = Math.floor((ra / 360) * n);
+        for (let k = x - 1; k <= x + 1; k++) {
+          const got = m.get(key((k + n) % n, j));
+          if (got === undefined) continue;
+          if (Array.isArray(got)) for (const g of got) f(g);
+          else f(got);
+        }
+      }
+    },
+  };
+}
+const apart = (ra, dec, ra2, dec2) => Math.hypot((((ra - ra2 + 540) % 360) - 180) * Math.cos(dec * RAD), dec - dec2) * 3600;
+
+let every = null;
+/** Every galaxy that is used, without doubles: { n, ra, dec, z, d (Mpc today), mv, c, r (kpc), ba, pa, t }. */
+function gather() {
+  if (every) return every;
+  const T = sheet(['z', 'd', 'mv', 'c', 'r', 'ba', 'pa', 't', 'src']),
+    index = skyIndex(12),
+    known = skyIndex(600),
+    big = [],
+    count = {};
+  // galaxies that are in the list with names already
+  const list = JSON.parse(gunzipSync(readFileSync(join(root, 'core/galaxies.json.gz')))),
+    F = Object.fromEntries(list.fields.map((f, i) => [f, i])),
+    names = new Set();
+  for (const g of list.list) {
+    if (g[F.pgc]) names.add(g[F.pgc]);
+    const k = { ra: g[F.ra], dec: g[F.dec], a: (g[F.r] / 1000 / g[F.d] / RAD) * 3600 };
+    if (k.a > 500) big.push(k);
+    else known.put(k.ra, k.dec, k);
+  }
+  const taken = (ra, dec) => {
+    let yes = false;
+    known.near(ra, dec, k => (yes ||= apart(ra, dec, k.ra, k.dec) < Math.max(8, k.a * 0.6)));
+    for (const k of big) if (Math.abs(dec - k.dec) * 3600 < k.a) yes ||= apart(ra, dec, k.ra, k.dec) < k.a * 0.6;
+    return yes;
+  };
+  const add = (src, ra, dec, z, o) => {
+    count[src] ??= [0, 0];
+    count[src][0]++;
+    let same = false;
+    index.near(ra, dec, i => {
+      if (!same && apart(ra, dec, T.ra[i], T.dec[i]) < (z < 0.03 ? 10 : 4) && Math.abs(T.z[i] - z) < 0.003) same = true;
+    });
+    if (same || (z < 0.06 && taken(ra, dec))) return;
+    count[src][1]++;
+    index.put(ra, dec, T.add({ ra, dec, z, ...o }));
+  };
+  /** Size in kpc that goes with a brightness (Shen and others 2003, roughly), a little different for each. */
+  const sizeFor = (mv, c, n) => {
+    return 13 * 10 ** (-0.2 * (mv + 21) * (c > 0.68 ? 1.1 : 0.85) + (chance(n) - 0.5) * 0.3);
+  };
+  /* closest first: galaxies with numbers of the Principal Galaxies Catalogue, for the whole sky */
+  const shape = new Map();
+  for (const f of files(join(dl, 'vz'), 'pgc'))
+    tsv(f, r => {
+      if (r.logD25 || r.MType)
+        shape.set(+r.PGC, [+r.logD25 || 0, r.logR25 === '' ? -1 : 10 ** -r.logR25, r.PA === '' ? -1 : +r.PA, typeOf(r.MType)]);
+    });
+  const nearby = (src, pgc, ra, dec, z, B, K) => {
+    if (names.has(pgc)) return;
+    const [d] = distance(pgc, z, ra, dec);
+    if (!(d > 2) || d > 3000) return;
+    const dm = 5 * Math.log10(d * (1 + z)) + 25,
+      s = shape.get(pgc),
+      c = B && K ? Math.max(0.25, Math.min(0.85, 0.36 + (B - K - 2.7) * 0.3)) : s ? colourOf(s[3].t) : 0.6,
+      mv = B ? B - 0.72 - dm : K ? K + 2.9 - dm : -19;
+    if (mv > -9 || mv < -25.5) return;
+    const r = s?.[0] ? ((10 ** s[0] / 10 / 2 / 60) * RAD * d * 1000) / (1 + z) : sizeFor(mv, c, ra * 1e5);
+    add(src, ra, dec, z, {
+      d,
+      mv,
+      c,
+      r: Math.min(r, 90),
+      ba: s?.[1] ?? -1,
+      pa: s?.[2] ?? -1,
+      t: s?.[3].t == null ? -99 : s[3].t + (s[3].bar ? 100 : 0),
+      src: 1,
+    });
+  };
+  for (const f of files(join(dl, 'vz'), 'glade'))
+    tsv(f, r => nearby('GLADE+', +r.PGC || 0, +r.RAJ2000, +r.DEJ2000, +r.zhelio, +r.Bmag || 0, +r.Kmag || 0));
+  tsv(join(dl, 'vz/tmrs.tsv'), r => +r.cz > 0 && nearby('2MRS', 0, +r.RAJ2000, +r.DEJ2000, +r.cz / 299792.458, 0, +r.Ktmag));
+  tsv(join(dl, 'vz/sixdf.tsv'), r => {
+    const cz = +r.cz;
+    if (cz > 500 && +r.q_cz >= 3)
+      nearby('6dFGS', 0, angle(r.RAJ2000, true), angle(r.DEJ2000), cz / 299792.458, +r.bJmag + 0.2 || 0, 0);
+  });
+  /* how many are kept further out: all close ones, further out mostly the bright ones */
+  const keep = (z, mv, n) => {
+    const p = z < 0.1 ? 1 : z < 0.2 ? 0.62 : z < 0.3 ? 0.2 : 0.17;
+    return chance(n * 131.7) < p * 10 ** (-0.32 * (mv + (z < 0.2 ? 20.6 : 21.7)));
+  };
+  /** From apparent brightness in green and red light. */
+  const light = (z, g, r, d) => {
+    const seen = g - r,
+      // the redshift moves blue light out of the green filter: back to what the galaxy itself sends out
+      c = Math.max(0.15, Math.min(0.9, seen - (seen > 0.6 + 1.5 * z ? 2.4 : 1.1) * z)),
+      kr = (c > 0.6 ? 1.05 : 0.6) * z;
+    return [r - 5 * Math.log10(d * (1 + z)) - 25 - kr + 0.2, c];
+  };
+  for (const f of files(join(dl, 'sdss'), 'g')) {
+    const lines = readFileSync(f, 'latin1').split('\n');
+    for (let i = 2; i < lines.length; i++) {
+      const [ra, dec, z, g, r, ab, phi, r90, dev, eg, er] = lines[i].split(',').map(Number);
+      if (!(z > 0.0025) || !(r > 8 && r < 24)) continue;
+      const d = fromRedshift(z, ra, dec),
+        [mv, c] = light(z, Math.min(g - eg, r - er + 2.4), r - er, d);
+      if (mv > -11 || mv < -25 || !keep(z, mv, ra * 1e4 + dec)) continue;
+      const kpc = ((Math.min(120, r90) / 3600) * RAD * d * 1000 * 1.45) / (1 + z),
+        usual = sizeFor(mv, c, ra * 1e5);
+      add('SDSS', ra, dec, z, {
+        d,
+        mv,
+        c,
+        r: z < 0.15 ? Math.max(usual * 0.45, Math.min(usual * 2.2, kpc)) : usual,
+        ba: ab,
+        pa: phi,
+        t: c > 0.66 && dev > 0.8 ? -5 : -99,
+        src: 2,
+      });
+    }
+  }
+  for (const f of ['BGS_ANY_NGC', 'BGS_ANY_SGC'])
+    fits(join(dl, `desi/${f}.fits`), ['RA', 'DEC', 'Z', 'flux_g_dered', 'flux_r_dered'], (n, q) => {
+      for (let i = 0; i < n; i++) {
+        const z = q.Z(i),
+          fr = q.flux_r_dered(i),
+          fg = q.flux_g_dered(i),
+          ra = q.RA(i),
+          dec = q.DEC(i);
+        if (!(z > 0.0025) || !(fr > 0) || !(fg > 0)) continue;
+        const d = fromRedshift(z, ra, dec),
+          r = 22.5 - 2.5 * Math.log10(fr),
+          [mv, c] = light(z, 22.5 - 2.5 * Math.log10(fg), r, d);
+        if (mv > -11 || mv < -25 || !keep(z, mv, ra * 1e4 + dec)) continue;
+        add('DESI', ra, dec, z, { d, mv, c, r: sizeFor(mv, c, ra * 1e5), ba: -1, pa: -1, t: -99, src: 3 });
+      }
+    });
+  for (const [f, p, src] of [
+    ['LRG_NGC', 0.14, 4],
+    ['LRG_SGC', 0.14, 4],
+    ['QSO_NGC', 0.36, 5],
+    ['QSO_SGC', 0.36, 5],
+  ])
+    fits(join(dl, `desi/${f}.fits`), ['RA', 'DEC', 'Z'], (n, q) => {
+      for (let i = 0; i < n; i++) {
+        const z = q.Z(i),
+          ra = q.RA(i),
+          dec = q.DEC(i),
+          u = chance(ra * 1e4 + dec);
+        if (u > p) continue;
+        const v = u / p;
+        add(
+          f,
+          ra,
+          dec,
+          z,
+          src === 4
+            ? { d: comoving(z), mv: -22.2 - v * 1.3, c: 0.8, r: 18 + v * 22, ba: -1, pa: -1, t: -5, src }
+            : { d: comoving(z), mv: -24.5 - v * 1.4, c: 0.3, r: 12, ba: -1, pa: -1, t: 77, src },
+        );
+      }
+    });
+  console.log('read and kept:', JSON.stringify(count), T.n);
+  round(T);
+  return (every = T);
+}
+/**
+ * In a cluster galaxies fall to and fro at a thousand kilometres a second, which their redshift shows as distance: every cluster would
+ * be a needle that points at us. So groups are found (close on the sky, less close in depth) and made as deep as they are wide.
+ */
+function round(T) {
+  const up = new Int32Array(T.n).map((_, i) => i),
+    top = i => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    },
+    STEP = 30;
+  for (let from = 0; from < 1000; from += STEP) {
+    const mid = from + STEP / 2,
+      wide = mid < 150 ? 0.42 : mid < 450 ? 0.55 : 0.75, // Mpc
+      cells = skyIndex((wide / Math.max(mid, 12) / RAD) * 3600),
+      idx = [];
+    for (let i = 0; i < T.n; i++) if (T.d[i] >= from - 5 && T.d[i] < from + STEP + 5 && T.src[i] < 4) idx.push(i);
+    for (const i of idx) {
+      cells.near(T.ra[i], T.dec[i], j => {
+        const d = (T.d[i] + T.d[j]) / 2;
+        if (Math.abs(T.d[i] - T.d[j]) < 6 && (apart(T.ra[i], T.dec[i], T.ra[j], T.dec[j]) / 3600) * RAD * d < wide) {
+          const a = top(i),
+            b = top(j);
+          if (a !== b) up[a] = b;
+        }
+      });
+      cells.put(T.ra[i], T.dec[i], i);
+    }
+  }
+  const groups = new Map();
+  for (let i = 0; i < T.n; i++) {
+    const g = top(i);
+    if (g !== i || groups.has(g)) (groups.get(g) || groups.set(g, []).get(g)).push(i);
+    else if (up[i] === i) groups.set(i, [i]);
+  }
+  let made = 0;
+  for (const [g, l] of groups) {
+    if (!l.includes(g)) l.push(g);
+    if (l.length < 4) continue;
+    made++;
+    const ds = l.map(i => T.d[i]).sort((a, b) => a - b),
+      D = ds[ds.length >> 1],
+      n = l.length,
+      ra0 = T.ra[l[0]],
+      x = l.map(i => (((T.ra[i] - ra0 + 540) % 360) - 180) * Math.cos(T.dec[i] * RAD) * RAD * D),
+      y = l.map(i => T.dec[i] * RAD * D),
+      mean = a => a.reduce((s, v) => s + v, 0) / n,
+      mx = mean(x),
+      my = mean(y),
+      side = Math.sqrt((mean(x.map(v => (v - mx) ** 2)) + mean(y.map(v => (v - my) ** 2))) / 2),
+      deep = Math.sqrt(mean(l.map(i => (T.d[i] - D) ** 2)));
+    if (deep > side) for (const i of l) T.d[i] = D + (T.d[i] - D) * (side / deep) * (0.8 + 0.5 * chance(i));
+  }
+  console.log(made, 'groups made round');
+}
+/** Axis of a galaxy in space, its kind and flatness, from what is seen, or by chance where nothing is known. */
+function lie(T, i) {
+  const c = T.c[i],
+    u = chance(i * 3 + 1),
+    bar = T.t[i] > 90,
+    t = T.t[i] === -99 ? null : bar ? T.t[i] - 100 : T.t[i],
+    q = T.ba[i] > 0 ? Math.min(1, T.ba[i]) : -1;
+  let kind =
+    t != null
+      ? kindOf(t, bar)
+      : c > 0.68
+        ? u < 0.5
+          ? 0
+          : u < 0.82
+            ? 1
+            : 2
+        : T.mv[i] > -17.3
+          ? u < 0.7
+            ? 4
+            : 2
+          : u < 0.4
+            ? 3
+            : 2;
+  if (T.src[i] === 5) kind = 5;
+  if (kind === 0 && q > 0 && q < 0.45) kind = 1;
+  const flat = kind === 0 ? 0.55 + 0.4 * u : kind === 1 ? 0.25 : kind === 4 ? 0.35 : 0.1;
+  let n;
+  if (q > 0 && T.pa[i] >= 0) {
+    const cos2 = Math.max(0, Math.min(1, (q * q - flat * flat) / (1 - flat * flat))),
+      inc = Math.acos(Math.sqrt(kind === 0 ? cos2 * 0.9 : cos2)) / RAD;
+    n = axes(T.ra[i], T.dec[i], inc, T.pa[i], chance(i * 7) < 0.5 ? 1 : -1)[2];
+  } else {
+    const z = chance(i * 11 + 3) * 2 - 1,
+      a = chance(i * 13 + 5) * Math.PI * 2;
+    n = [Math.sqrt(1 - z * z) * Math.cos(a), Math.sqrt(1 - z * z) * Math.sin(a), z];
+  }
+  return [kind * 32 + Math.round(flat * 31), ...pack(n)];
+}
+/** Cuts galaxies into boxes of at most so many and writes them as files of about a megabyte. */
+function boxes(T, list, most) {
+  const X = new Float64Array(T.n * 3);
+  for (const i of list) {
+    const p = fromEq(unit(T.ra[i], T.dec[i]));
+    for (let k = 0; k < 3; k++) X[i * 3 + k] = p[k] * T.d[i];
+  }
+  const out = [],
+    cut = idx => {
+      const lo = [1e9, 1e9, 1e9],
+        hi = [-1e9, -1e9, -1e9];
+      for (const i of idx)
+        for (let k = 0; k < 3; k++) {
+          lo[k] = Math.min(lo[k], X[i * 3 + k]);
+          hi[k] = Math.max(hi[k], X[i * 3 + k]);
+        }
+      const w = lo.map((v, k) => hi[k] - v),
+        k = w.indexOf(Math.max(...w));
+      if (idx.length > most) {
+        idx.sort((a, b) => X[a * 3 + k] - X[b * 3 + k]);
+        cut(idx.slice(0, idx.length >> 1));
+        cut(idx.slice(idx.length >> 1));
+      } else out.push({ idx, mid: lo.map((v, k) => (v + hi[k]) / 2), half: (Math.max(...w) / 2) * 1.0001 + 1e-6 });
+    };
+  cut(list);
+  // the closest boxes come first
+  out.sort((a, b) => Math.hypot(...a.mid) - a.half - Math.hypot(...b.mid) + b.half);
+  for (const b of out) {
+    // in a box the bright ones come first, so that a part of it is a fair picture from far
+    b.idx.sort((a, c) => T.mv[a] + chance(a) * 1.5 - T.mv[c] - chance(c) * 1.5);
+    const n = b.idx.length,
+      p = new Int16Array(n * 3),
+      q = new Uint8Array(n * 6);
+    b.idx.forEach((i, j) => {
+      for (let k = 0; k < 3; k++) p[k * n + j] = Math.round(((X[i * 3 + k] - b.mid[k]) / b.half) * 32767);
+      [code.mag(T.mv[i]), code.colour(T.c[i]), code.size(T.r[i]), ...lie(T, i)].forEach((v, k) => (q[k * n + j] = v));
+    });
+    b.bytes = Buffer.concat([Buffer.from(p.buffer), Buffer.from(q.buffer)]);
+  }
+  return out;
+}
+/** File of boxes: 'GAL1', number of boxes; for each its middle and half its width (Mpc, four floats) and its number of galaxies; then their numbers. */
+function pack1(list) {
+  const h = Buffer.alloc(8 + list.length * 20);
+  h.write('GAL1', 0, 'latin1');
+  h.writeUInt32LE(list.length, 4);
+  list.forEach((b, i) => {
+    [...b.mid, b.half].forEach((v, k) => h.writeFloatLE(v, 8 + i * 20 + k * 4));
+    h.writeUInt32LE(b.idx.length, 8 + i * 20 + 16);
+  });
+  return Buffer.concat([h, ...list.map(b => b.bytes)]);
+}
+function points() {
+  const T = gather(),
+    tiers = [[], [], [], []];
+  for (let i = 0; i < T.n; i++) {
+    const m = T.mv[i],
+      d = T.d[i],
+      u = chance(i * 17 + 9),
+      wide = T.src[i] === 1; // whole sky, not one of the deep slices
+    if (T.src[i] === 5) tiers[u < 0.3 ? 2 : 3].push(i);
+    else if (T.src[i] === 4) tiers[u < 0.3 ? 2 : 3].push(i);
+    else if (d < 420 && wide && (m < -21.2 || d < 45) && u < 0.62) tiers[0].push(i);
+    else if (d < 100 || m < -21.7 || (d < 400 && u < 0.35)) tiers[u < 0.6 || d < 100 ? 1 : 2].push(i);
+    else tiers[u < 0.45 ? 2 : 3].push(i);
+  }
+  console.log('steps:', tiers.map(t => t.length).join(' '));
+  for (const f of readdirSync(join(root, 'galaxies'))) if (/^p\d/.test(f)) rmSync(join(root, 'galaxies', f));
+  save('core/galaxies-near.bin.gz', pack1(boxes(T, tiers[0], 12000)));
+  const index = [];
+  for (let t = 1; t < 4; t++) {
+    const all = boxes(T, tiers[t], 20000);
+    for (let i = 0, k = 0; i < all.length; i += 8, k++) {
+      const name = `galaxies/p${t}-${String(k).padStart(2, '0')}.bin.gz`,
+        part = all.slice(i, i + 8);
+      save(name, pack1(part));
+      index.push([name, t, part.reduce((s, b) => s + b.idx.length, 0)]);
+    }
+  }
+  writeFileSync(join(root, 'galaxies/index.json'), JSON.stringify(index));
+  console.log(index.reduce((s, x) => s + x[2], 0) + tiers[0].length, 'galaxies in', index.length + 1, 'files');
+}
+
+const STEPS = { named, points };
 for (const s of asked.length ? asked : Object.keys(STEPS)) await STEPS[s]();
-void files;
-void readFileSync;

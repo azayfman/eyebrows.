@@ -3,7 +3,6 @@
 import { btn, compact, fold, h, toast } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import * as O from '../astro/objects.js';
-import { length } from './space.js';
 import { makeLabels } from './hud/labels.js';
 import { makeFind } from './hud/find.js';
 import { makeFacts } from './hud/facts.js';
@@ -16,7 +15,7 @@ import { makeTours } from './hud/tours.js';
 import { makeIntro } from './hud/intro.js';
 import { makeFull, makeStick } from './hud/touch.js';
 import { makeComing } from './hud/coming.js';
-import { one, say, the } from './hud/words.js';
+import { gap, one, say, the } from './hud/words.js';
 
 const REST = 5000, // after this long without input the buttons fade
   REST2 = 30000, // and after this long the panels too
@@ -309,7 +308,7 @@ export function makeHud(U, { el, back } = {}) {
     awake();
     if (!item) return;
     const pl = item.at(U.days());
-    H.tell([item.name, H.kindOf(item), pl && `${say(length(U.rel(pl)))} away`].filter(Boolean).join(', ') + '.');
+    H.tell([item.name, H.kindOf(item), pl && `${say(gap(U.cam.at, item, U.days()))} away`].filter(Boolean).join(', ') + '.');
   });
   U.on('arrive', item => {
     if (!item?.name) return;
@@ -326,7 +325,9 @@ export function makeHud(U, { el, back } = {}) {
     rest();
     line.follow(f);
     facts.follow();
+    tours.follow();
   });
+  if (!pref('universe.steady', true)) U.fly.level?.(false);
   return {
     H,
     play(yes) {

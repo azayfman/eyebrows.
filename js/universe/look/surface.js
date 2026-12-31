@@ -380,6 +380,7 @@ export function makeSurface(U, o) {
     group,
     body,
     uniforms,
+    material,
     /** Rings throw a shadow on the planet. texture: see rings.js. */
     shadeBy(texture) {
       uniforms.uRing.value = texture;

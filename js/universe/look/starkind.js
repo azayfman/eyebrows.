@@ -1,0 +1,152 @@
+// What can be said about a star from its brightness and its temperature alone. Used by the picture and by scripts/universe/stars.mjs.
+// absolute brightness: the magnitude it would have from 10 parsecs away (a lower number is brighter). The Sun's is 4.83.
+export const RSUN = 695700; // km
+/** A line through points [[x, y], …] with x rising; flat beyond both ends. */
+export const along = (pts, x) => {
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = pts[i - 1],
+      [c, d] = pts[i];
+    if (x <= c) return b + ((d - b) * (x - a)) / (c - a);
+  }
+  return pts.at(-1)[1];
+};
+// Ordinary stars, after Pecaut & Mamajek 2013: temperature, absolute brightness in yellow light, share of the light that the eye does not see (magnitudes)
+const LINE = [
+  [2270, 19.7, -5.6],
+  [2380, 19.4, -5.7],
+  [2570, 18.7, -5.46],
+  [2680, 17.8, -5.06],
+  [2810, 16.6, -4.36],
+  [3060, 14.3, -3.28],
+  [3210, 12.8, -2.59],
+  [3430, 11.1, -1.97],
+  [3560, 10.3, -1.64],
+  [3850, 8.8, -1.25],
+  [4100, 8.2, -0.98],
+  [4440, 7.3, -0.68],
+  [4830, 6.55, -0.39],
+  [5270, 5.76, -0.2],
+  [5660, 4.98, -0.1],
+  [5930, 4.4, -0.05],
+  [6550, 3.4, -0.01],
+  [7220, 2.5, -0.01],
+  [8080, 1.9, -0.05],
+  [9700, 1.1, -0.21],
+  [12500, 0.2, -0.75],
+  [15700, -0.9, -1.27],
+  [20600, -1.7, -1.95],
+  [31400, -3.7, -2.9],
+  [41400, -5.3, -3.7],
+  [60000, -6, -4.6],
+];
+const ORDINARY = LINE.map(l => [l[0], l[1]]),
+  UNSEEN = LINE.map(l => [l[0], l[2]]);
+/** Absolute brightness of an ordinary star (one that burns hydrogen in its core) of this temperature. */
+export const ordinary = teff => along(ORDINARY, teff);
+/** All the light it gives, the Sun being 1. */
+export const power = (abs, teff) => 10 ** (-0.4 * (abs + along(UNSEEN, teff) - 4.74));
+/** Radius, the Sun's being 1. */
+export const radius = (abs, teff) => Math.sqrt(power(abs, teff)) * (5772 / teff) ** 2;
+// Gaia's colour (blue minus red) and the temperature that goes with it
+const GAIA = [
+  [-0.6, 45000],
+  [-0.4, 31400],
+  [-0.2, 15700],
+  [0, 9700],
+  [0.24, 8080],
+  [0.42, 7220],
+  [0.59, 6550],
+  [0.78, 5930],
+  [0.86, 5660],
+  [0.99, 5270],
+  [1.19, 4830],
+  [1.41, 4440],
+  [1.6, 4100],
+  [1.84, 3850],
+  [2.23, 3560],
+  [2.5, 3430],
+  [2.97, 3210],
+  [3.35, 3060],
+  [3.95, 2810],
+  [4.3, 2680],
+  [4.75, 2570],
+  [5, 2300],
+];
+export const kelvinOfGaia = c => along(GAIA, c);
+// spectral class: [subclass, temperature], for ordinary stars and for giants
+const CLASS = {
+    O: [2, 46000, 5, 41400, 9.5, 32000],
+    B: [0, 31400, 2, 20600, 5, 15700, 8, 12500, 9.5, 10400],
+    A: [0, 9700, 5, 8080, 9.5, 7400],
+    F: [0, 7220, 5, 6550, 9.5, 6000],
+    G: [0, 5930, 2, 5770, 5, 5660, 9.5, 5300],
+    K: [0, 5270, 2, 4950, 5, 4440, 9.5, 3900],
+    M: [0, 3850, 2, 3560, 4, 3210, 6, 2810, 9.5, 2380],
+    L: [0, 2270, 9.5, 1350],
+    T: [0, 1300, 9.5, 550],
+  },
+  BIG = { G: [0, 5700, 5, 5000, 9.5, 4800], K: [0, 4750, 2, 4400, 5, 3950, 9.5, 3800], M: [0, 3800, 2, 3650, 5, 3400, 8, 3000] },
+  pairs = l => l.flatMap((v, i) => (i % 2 ? [] : [[v, l[i + 1]]]));
+/** Temperature from a spectral type like "K1.5III", or 0 when it says nothing. */
+export function kelvinOfType(sp) {
+  const m = /^(?:e?sd|usd|d|g|c)?([OBAFGKMLT])(\d(?:\.\d)?)?/.exec(sp || '');
+  if (!m) return 0;
+  const rest = sp.slice(m[0].length),
+    big = /^(g|c)/.test(sp) || (/I/.test(rest) && !/IV/.test(rest));
+  return Math.round(along(pairs((big && BIG[m[1]]) || CLASS[m[1]]), m[2] === undefined ? 5 : +m[2]));
+}
+/** What kind it is, for its look: 'white', 'brown', 'wind', 'super', 'giant' or 'dwarf' (an ordinary star). */
+export function kindOf(abs, teff, sp = '') {
+  if (/^D[ABCOQZX]/.test(sp)) return 'white';
+  if (/^W/.test(sp)) return 'wind';
+  if (/^[LTY]\d/.test(sp) || teff < 2300) return 'brown';
+  const above = ordinary(teff) - abs;
+  if (above < -3.2 && teff > 3600) return 'white';
+  if (power(abs, teff) > 12000 && above > 2) return 'super';
+  if (above > (teff > 9000 ? 2.6 : teff > 5600 ? 2.3 : 1.9)) return 'giant';
+  return 'dwarf';
+}
+/** Mass of an ordinary star from its light, the Sun's being 1; null for the others, whose light does not tell it. */
+export function mass(abs, teff, kind = kindOf(abs, teff)) {
+  if (kind !== 'dwarf') return null;
+  const l = power(abs, teff);
+  return l < 0.033 ? Math.max(0.075, (l / 0.23) ** (1 / 2.3)) : l < 16 ? l ** 0.25 : l < 1e6 ? (l / 1.4) ** (1 / 3.5) : l / 20000;
+}
+const COLOURS = [
+  [2300, 'dark red'],
+  [3700, 'red'],
+  [5200, 'orange'],
+  [6000, 'yellow'],
+  [7500, 'yellow-white'],
+  [10000, 'white'],
+  [28000, 'blue-white'],
+  [1e9, 'blue'],
+];
+export const colourName = teff => COLOURS.find(c => teff < c[0])[1];
+const NAME = { white: 'White dwarf', brown: 'Brown dwarf', wind: 'Wolf-Rayet star' },
+  AFTER = { super: ' supergiant', giant: ' giant' };
+/** "Orange giant", "Red dwarf". */
+export function words(kind, teff) {
+  const c = colourName(teff);
+  return NAME[kind] || c[0].toUpperCase() + c.slice(1) + (AFTER[kind] || (teff > 7500 ? ' star' : ' dwarf'));
+}
+/** One plain sentence on what such a star is. */
+export const explain = (kind, teff) =>
+  ({
+    white: 'The core that is left when a star like the Sun has burnt out: as heavy as a star, as small as the Earth.',
+    brown: 'Too light to burn hydrogen as a star does. It glows from the heat of its birth and cools for ever.',
+    wind: 'A very hot, heavy star that blows its outer layers into space.',
+    super: 'A very heavy star near the end of its life. It will probably end as a supernova.',
+    giant: 'It has used up the hydrogen in its core and has swollen to many times its earlier size.',
+  })[kind] ||
+  (teff < 3900
+    ? 'Small, cool and thrifty: such stars shine for many times the age of the universe. Most stars are like this.'
+    : teff < 7500
+      ? 'An ordinary star that burns hydrogen in its core, as the Sun does.'
+      : 'A heavy, hot star that burns its hydrogen fast and lives only a short time.');
+/** How long an ordinary star shines, in years; null for the others. */
+export const life = (abs, teff) => {
+  const m = mass(abs, teff);
+  return m && 1e10 * (m / power(abs, teff));
+};

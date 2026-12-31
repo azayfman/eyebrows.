@@ -23,11 +23,14 @@ const MIME = {
  * as if it were 60 days later, on this side and in the pages; a job on GitHub does that every week (.github/workflows/checks.yml).
  */
 const setClock = by => {
-  const real = Date;
+  const real = Date,
+    was = real.now.bind(real);
+  let now = () => was() + by; // a test may put its own in its place
   globalThis.Date = new Proxy(real, {
-    construct: (D, a, as) => Reflect.construct(D, a.length ? a : [real.now() + by], as),
-    apply: () => String(new real(real.now() + by)),
-    get: (D, k) => (k === 'now' ? () => real.now() + by : Reflect.get(D, k)),
+    construct: (D, a, as) => Reflect.construct(D, a.length ? a : [now()], as),
+    apply: () => String(new real(now())),
+    get: (D, k) => (k === 'now' ? now : Reflect.get(D, k)),
+    set: (D, k, v) => (k === 'now' ? !!(now = v) : Reflect.set(D, k, v)),
   });
 };
 const realNow = Date.now(),

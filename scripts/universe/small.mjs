@@ -315,7 +315,57 @@ async function probes() {
   await save('small/probes.json.gz', JSON.stringify(out));
 }
 
-const JOBS = { rocks, comets, probes };
+/* ---------- shapes ---------- */
+const NAIF = 'https://naif.jpl.nasa.gov/pub/naif/',
+  ESA = 'https://spiftp.esac.esa.int/data/SPICE/';
+// name, file in the cache, triangles to keep, where it comes from
+const SHAPES = [
+  ['bennu', 'bennu.bds', 40000, NAIF + 'ORX/kernels/dsk/bennu_g_03250mm_alt_obj_0000n00000_v021.bds'],
+  ['ryugu', 'ryugu.bds', 40000, NAIF + 'pds/pds4/hyb2/hyb2_spice/spice_kernels/dsk/ryugu_shape_spc_200k_v20200323.bds'],
+  ['eros', 'eros.bds', 36000, NAIF + 'generic_kernels/dsk/asteroids/eros/near-a-msi-5-erosshape-v1_0_64q.bds'],
+  ['itokawa', 'itokawa.bds', 36000, NAIF + 'generic_kernels/dsk/asteroids/itokawa/hay_a_amica_5_itokawashape_v1_0_64q.bds'],
+  ['67p', 'cg.obj', 60000, ESA + 'ROSETTA/kernels/dsk/ROS_CG_K200_OSPGDLR_N_V1.OBJ'],
+  ['donaldjohanson', 'donaldjohanson.bds', 30000, NAIF + 'LUCY/kernels/dsk/lcy_donj_k548_iso20m_v10.bds'],
+  [
+    'didymos',
+    'didymos.bds',
+    20000,
+    NAIF + 'pds/pds4/dart/dart_spice/spice_kernels/dsk/didymos_g_04657mm_spc_0000n00000_v003.bds',
+  ],
+  [
+    'dimorphos',
+    'dimorphos.bds',
+    16000,
+    NAIF + 'pds/pds4/dart/dart_spice/spice_kernels/dsk/dimorphos_g_00972mm_spc_0000n00000_v004.bds',
+  ],
+  ['phobos', 'phobos.obj', 40000, ESA + 'MARS-EXPRESS/kernels/dsk/PHOBOS_K275_DLR_V02.OBJ'],
+  ['deimos', 'deimos.obj', 5200, ESA + 'MARS-EXPRESS/kernels/dsk/DEIMOS_K005_THO_V01.OBJ'],
+  ['steins', 'ROS_ST_K020_OSPCLAM_U_V1.OBJ', 14000, ESA + 'ROSETTA/kernels/dsk/ROS_ST_K020_OSPCLAM_U_V1.OBJ'],
+  ['lutetia', 'ROS_LU_K025_OSPCLAM_U_V1.OBJ', 20000, ESA + 'ROSETTA/kernels/dsk/ROS_LU_K025_OSPCLAM_U_V1.OBJ'],
+  ['tempel1', 'TEMPEL1_9P_K032_THO_V01.OBJ', 20000, ESA + 'ROSETTA/kernels/dsk/TEMPEL1_9P_K032_THO_V01.OBJ'],
+  ['apophis', 'apophis.bds', 4000, NAIF + 'ORX/kernels/dsk/apophis_g_25000mm_rad_obj_0000n00000_v001.bds'],
+  ['psyche', 'psyche.bds', 3300, NAIF + 'PSYCHE/kernels/dsk/psyche_shepard2021_k003_v1.bds'],
+];
+async function shapes() {
+  const S = await import('./shapes.mjs');
+  for (const [name, file, want, url] of SHAPES) {
+    const b = await fetched('shapes/' + file, url);
+    let m = file.endsWith('.bds') ? S.readDsk(b) : S.readObj(b.toString('latin1'));
+    const size = m.v.reduce((a, x) => Math.max(a, Math.abs(x)), 0),
+      full = m.t.length / 3;
+    m = S.weld(m, size * 1e-7);
+    if (m.t.length / 3 > want) m = S.reduce(m, want);
+    const c = S.middle(m);
+    if (c.vol < 0) throw new Error(name + ' is inside out');
+    for (let i = 0; i < m.v.length; i++) m.v[i] -= c.m[i % 3];
+    await save(`small/shapes/${name}.bin.gz`, S.packMesh(m));
+    console.log(
+      `    ${full} triangles, kept ${m.t.length / 3}; as large as a ball ${(2 * Math.cbrt((3 * c.vol) / 4 / Math.PI)).toFixed(3)} km across`,
+    );
+  }
+}
+
+const JOBS = { rocks, comets, probes, shapes };
 if (process.argv[1] === fileURLToPath(import.meta.url))
   for (const j of args.filter(a => !a.startsWith('--'))) {
     if (!JOBS[j]) throw new Error('No such part: ' + j);

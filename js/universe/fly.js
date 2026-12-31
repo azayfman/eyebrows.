@@ -698,6 +698,8 @@ export function makeFly(U) {
       lv += w.n > 0.02 ? Math.min(by, (6.5 - 3.3 * smooth(27, 32, lv)) * dt) : Math.min(by, 0);
       fast = Math.exp(lv) * Math.min(1, length(push));
       way = dir;
+      // among planets no picture may be so far from the last one that something in between is missed on a slow device
+      if (f.room.km < 1e11) fast = Math.min(fast, Math.max(f.room.km, 1e-3) / 2 / dt);
       const go = dir.map(v => v * fast * dt);
       // no single step may lead through something
       const s = seen(f.room.item, f);

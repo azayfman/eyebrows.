@@ -91,12 +91,6 @@
 * {
   box-sizing: border-box;
 }
-/* a plain screen gets the weave in its own size, which is quicker than shrinking the fine one */
-@media (max-resolution: 1.01dppx) {
-  :root {
-    --weave: url(../assets/carbon-1x.webp) 0 0/16px 16px;
-  }
-}
 html,
 body {
   height: 100%;

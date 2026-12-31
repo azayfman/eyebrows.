@@ -7,7 +7,6 @@ const BUILD = '__BUILD__',
 const FILES = [
   './',
   'app.webmanifest',
-  'assets/carbon-1x.webp',
   'assets/carbon.webp',
   'assets/icon.svg',
   'css/app.css',

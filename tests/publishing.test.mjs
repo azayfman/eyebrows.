@@ -83,7 +83,9 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
 
 /* the timer */
 {
-  const ago = min => new Date(Date.now() - min * 6e4).toISOString().slice(0, 19) + 'Z',
+  // the scripts ask the computer for the time, whatever DAYS_AHEAD says
+  const now = () => performance.timeOrigin + performance.now(),
+    ago = min => new Date(now() - min * 6e4).toISOString().slice(0, 19) + 'Z',
     runs = (...l) => ['run list --workflow pages.yml', l.map(([status, min]) => ({ status, createdAt: ago(min) }))],
     pause = n => [
       'environments/hourly',
@@ -143,7 +145,10 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
       run('awake.sh', [], {
         answers: [
           ...more,
-          ['commits/' + A, { commit: { committer: { date: new Date(Date.now() - days * DAY).toISOString() } } }],
+          [
+            'commits/' + A,
+            { commit: { committer: { date: new Date(performance.timeOrigin + performance.now() - days * DAY).toISOString() } } },
+          ],
           ['issue list', []],
         ],
       }),
@@ -175,6 +180,61 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
   check('a site of 330 MB is fine', r.code === 0 && !made(r), r);
   check('one of 810 MB is not', /published site/.test(made(size(810, 460e3))));
   check('nor is a repository of 950 MB', /repository has grown/.test(made(size(330, 973e3))));
+}
+
+/* the folder that is published, made by the very lines of pages.yml */
+{
+  const lines = fs
+      .readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8')
+      .match(/- id: site\n {8}run: \|\n((?: {10}.*\n|\n)+)/)[1]
+      .replace(/^ {10}/gm, ''),
+    git = (cwd, ...a) =>
+      execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.com', ...a], { cwd, encoding: 'utf8' }).trim(),
+    make = more => {
+      const cwd = fs.mkdtempSync(path.join(dir, 'site-'));
+      for (const d of ['assets', 'css', 'js/map', 'vendor', 'data', 'scripts'])
+        fs.mkdirSync(path.join(cwd, d), { recursive: true });
+      const files = {
+        'index.html': '<html>\n  <head>\n  </head>\n</html>\n',
+        'app.webmanifest': '{}',
+        'js/main.js': "import './map/map.js';\n",
+        'js/map/map.js': '',
+        'vendor/a.js': '',
+        'data/manifest.json': '{}',
+        ...more,
+      };
+      for (const [f, t] of Object.entries(files)) fs.writeFileSync(path.join(cwd, f), t);
+      git(cwd, 'init', '-q');
+      git(cwd, 'add', '-A');
+      git(cwd, 'commit', '-qm', 'x');
+      const r = spawnSync('bash', ['-eo', 'pipefail', '-c', lines], {
+        cwd,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, HOME: dir, GITHUB_OUTPUT: path.join(cwd, 'out') },
+      });
+      return {
+        code: r.status,
+        said: r.stdout + r.stderr,
+        sw: r.status ? '' : fs.readFileSync(path.join(cwd, '_site/sw.js'), 'utf8'),
+        cwd,
+      };
+    },
+    now = make({
+      'sw.js': "const BUILD = '__BUILD__',\n  MARKS = {};\nconst FILES = [\n  'js/main.js',\n];\n",
+      'vendor/hyparquet.js': '',
+      'scripts/stamp.mjs': fs.readFileSync(path.join(root, 'scripts/stamp.mjs'), 'utf8'),
+    }),
+    then = make({ 'sw.js': "const BUILD = '__BUILD__',\n  SHELL = 'shell-' + BUILD;\n" });
+  check(
+    'the published folder is made and has a version',
+    now.code === 0 && /BUILD = '[0-9a-f]{12}'/.test(now.sw) && !fs.existsSync(path.join(now.cwd, '_site/vendor/hyparquet.js')),
+    now.said,
+  );
+  check(
+    'also from older good code, which does not have every script of today',
+    then.code === 0 && /BUILD = '[0-9a-f]{12}'/.test(then.sw),
+    then.said,
+  );
 }
 
 /* the workflows themselves */

@@ -12,6 +12,7 @@ Every change on the `main` branch is tested and then published by **Actions → 
 - **How fresh the copies are.** News, fires, calls and the like are meant to be fetched once an hour. GitHub starts only a few of the runs that are planned, though: without the clock below a copy is often five to ten hours old. The site shows the age of every copy.
 - A source that fails keeps its older copy. When one keeps failing (three times its interval, at least a day), the job opens an issue here called “Some sources have stopped refreshing”, and closes it when all is well again. It does the same for code that fails its tests, for a site that grows too large, and for timers that are about to stop. GitHub sends you a mail for each.
 - **Actions → Other browsers** runs the same tests in the engines behind Safari and Firefox. It never holds up publishing.
+- **Actions → Weekly checks** looks every Tuesday at what nobody would notice otherwise: whether the tests will still pass in 60 and 400 days, whether the sources that the page asks itself still answer, and whether a library has a known fault or a newer version. It changes nothing. What it finds becomes an issue here, and the issue closes itself when all is well.
 - GitHub switches timers off after 60 days without a change of the code. The job switches them on again from day 40 on. Should that not work, an issue tells you what to press.
 
 ### A real clock
@@ -98,13 +99,27 @@ npx playwright install chromium
 npm test                       # everything, with outside sources switched off
 npm test -- cases relay        # only the files that start with these names
 BROWSER=webkit npm test        # Safari's engine (also: firefox)
+DAYS_AHEAD=60 npm test         # as if it were 60 days later
 npm run lint                   # layout and common mistakes
+node scripts/live.mjs          # asks every live source once (or only some: node scripts/live.mjs wind)
 ```
 
 `tests/` holds one file per area. A file that fails is run once more by itself, because some checks measure speed and GitHub's machines are small. If it fails again, publishing stops, and GitHub sends the owner a mail.
 
+## Libraries
+
+The page needs no building: its libraries and fonts lie ready in `vendor/`, and `vendor/package.json` says from which packages and versions they come. To take a newer version:
+
+```sh
+npm install --prefix vendor --ignore-scripts --save-dev --save-exact three@latest
+node scripts/vendor.mjs       # makes the files in vendor/ and the licence texts
+npm test
+```
+
+`node scripts/vendor.mjs --check` says whether every file is still what comes out of the packages, and `--news` which library has a known fault or a newer version. For warnings by GitHub itself on the day a fault becomes known, switch on **Settings → Advanced Security → Dependabot alerts**.
+
 ## Data credits
 
-OpenStreetMap contributors (ODbL; also the plate readers and cameras, which volunteers enter there, many of them through DeFlock), Panoramax contributors (photographer and licence with each photo), Amtraker (ODC-By), Radio Browser, FAA, US Department of Defense, OpenFreeMap, OpenMapTiles, Esri and Maxar imagery, Mapterhorn (elevation), NASA (GIBS, FIRMS, JPL, Images), NOAA, USGS, Smithsonian GVP, GDACS, WHO, UNHCR, UN OCHA, IFRC, World Bank, EFF Atlas of Surveillance (CC BY), OpenCelliD (CC BY-SA), TeleGeography Submarine Cable Map (CC BY-SA), NYC DOT, Caltrans, TfL, Austin, Fintraffic (CC BY), Iowa DOT, Maryland CHART, DelDOT, Seattle DOT, WSDOT, MnDOT, MoDOT, CDOT, INDOT, KDOT, NDOT, MDOT, ODOT (camera pictures courtesy of ODOT), NDDOT, SDDOT, WVDOT, ALDOT, iTIC Foundation and the Department of Highways of Thailand, City of Semarang, Keelung City, CITA Luxembourg, DGT Spain, eismoinfo.lt, Calgary, Toronto, Transport Department Hong Kong, NZTA, Vegagerðin (CC BY), US National Park Service, NOAA National Data Buoy Center, IMF PortWatch, GDELT, OONI, IODA, CelesTrak, adsb.lol (ODbL), Wikidata, GLEIF, SEC, USAspending, OFAC, UN Security Council, ICIJ, Have I Been Pwned, XposedOrNot, Tranco, HackerTarget, NHTSA, OSINT Framework, ransomware.live, abuse.ch, WRI Global Power Plant Database (CC BY), Safecast, d3-celestial, the catalogues and maps of the universe (ESA Gaia and Planck, HYG (CC BY-SA), OpenNGC (CC BY-SA), SDSS, DESI (CC BY), Solar System Scope (CC BY), DAMIT (CC BY), NASA Exoplanet Archive, VizieR, ATNF and others listed in [docs/SOURCES.md](docs/SOURCES.md)), Natural Earth, OurAirports, GeoNames, the police forces, cities and counties behind the Crime section (listed in [docs/SOURCES.md](docs/SOURCES.md)), and the news sites named on each item. Library licences are in `vendor/LICENSES.txt`.
+OpenStreetMap contributors (ODbL; also the plate readers and cameras, which volunteers enter there, many of them through DeFlock), Panoramax contributors (photographer and licence with each photo), Amtraker (ODC-By), Radio Browser, FAA, US Department of Defense, OpenFreeMap, OpenMapTiles, Esri and Maxar imagery, Mapterhorn (elevation), NASA (GIBS, FIRMS, JPL, Images), NOAA, USGS, Smithsonian GVP, GDACS, WHO, UNHCR, UN OCHA, IFRC, World Bank, EFF Atlas of Surveillance (CC BY), OpenCelliD (CC BY-SA), TeleGeography Submarine Cable Map (CC BY-SA), NYC DOT, Caltrans, TfL, Austin, Fintraffic (CC BY), Iowa DOT, Maryland CHART, DelDOT, Seattle DOT, WSDOT, MnDOT, MoDOT, CDOT, INDOT, KDOT, NDOT, MDOT, ODOT (camera pictures courtesy of ODOT), NDDOT, SDDOT, WVDOT, ALDOT, iTIC Foundation and the Department of Highways of Thailand, City of Semarang, Keelung City, CITA Luxembourg, DGT Spain, eismoinfo.lt, Calgary, Toronto, Transport Department Hong Kong, NZTA, Vegagerðin (CC BY), US National Park Service, NOAA National Data Buoy Center, IMF PortWatch, GDELT, OONI, IODA, CelesTrak, SatNOGS DB (CC BY-SA), adsb.lol (ODbL), Wikidata, GLEIF, SEC, USAspending, OFAC, UN Security Council, ICIJ, Have I Been Pwned, XposedOrNot, Tranco, HackerTarget, NHTSA, OSINT Framework, ransomware.live, abuse.ch, WRI Global Power Plant Database (CC BY), Safecast, d3-celestial, the catalogues and maps of the universe (ESA Gaia and Planck, HYG (CC BY-SA), OpenNGC (CC BY-SA), SDSS, DESI (CC BY), Solar System Scope (CC BY), DAMIT (CC BY), NASA Exoplanet Archive, VizieR, ATNF and others listed in [docs/SOURCES.md](docs/SOURCES.md)), Natural Earth, OurAirports, GeoNames, the police forces, cities and counties behind the Crime section (listed in [docs/SOURCES.md](docs/SOURCES.md)), and the news sites named on each item. Library licences are in `vendor/LICENSES.txt`.
 
 [docs/SOURCES.md](docs/SOURCES.md) lists every source with its terms, and names the few whose terms need a decision before wider use.

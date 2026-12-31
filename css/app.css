@@ -68,7 +68,8 @@
   --gem: linear-gradient(135deg, #8c52d4, #6530a8);
   --lit: #a577ee38; /* what is on */
   --ring: inset 0 0 0 1px #b78ef6b8, 0 0 16px #a577ee38;
-  --lift: 0 10px 34px #0000006b, inset 0 1px 0 #ffffff0d;
+  /* no blurred shadow on what stays on the page: without a graphics card it is drawn anew with every moving picture above it */
+  --lift: inset 0 1px 0 #ffffff0d;
   --fade: linear-gradient(90deg, #b9a2e800, #b9a2e838 16%, #b9a2e838 84%, #b9a2e800) 1;
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --good: #35c48d;
@@ -176,8 +177,17 @@ main:focus-visible {
   gap: 14px;
   padding: 0 14px;
   background: linear-gradient(#1d172a, #0f0c16);
-  box-shadow: 0 6px 26px 4px #0b0910;
+  position: relative;
   z-index: 30;
+}
+/* the bar has no lower edge, it runs out over the page */
+#top::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 20px;
+  background: linear-gradient(#0f0c16, #0f0c1699 40%, #0f0c1600);
+  pointer-events: none;
 }
 .logo {
   display: flex;
@@ -2123,8 +2133,15 @@ body[data-area='cameras'] #top .goto {
     padding-inline: 6px;
     gap: 4px;
     background: linear-gradient(#140f1d, #0d0a13);
-    box-shadow: 0 -6px 26px 2px #0b0910;
     z-index: 15;
+  }
+  .mobtabs::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 18px;
+    background: linear-gradient(#140f1d00, #140f1d99 60%, #140f1d);
+    pointer-events: none;
   }
   .mobtabs button {
     flex: 1;

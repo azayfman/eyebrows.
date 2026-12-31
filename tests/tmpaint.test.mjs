@@ -3,23 +3,23 @@ import { execSync, spawn } from 'node:child_process';
 import { serve, browser, context, open } from './lib.mjs';
 const site = await serve(),
   sha = 'd54d83ba3f3e5ba00174f3a6131d9d25161571c5';
-execSync(`git cat-file -e ${sha} 2>/dev/null || git fetch -q --depth 1 origin ${sha}; rm -rf /tmp/oldlook; mkdir -p /tmp/oldlook; git archive ${sha} | tar -x -C /tmp/oldlook`, { shell: '/bin/bash' });
+execSync(
+  `git cat-file -e ${sha} 2>/dev/null || git fetch -q --depth 1 origin ${sha}; rm -rf /tmp/oldlook; mkdir -p /tmp/oldlook; git archive ${sha} | tar -x -C /tmp/oldlook`,
+  { shell: '/bin/bash' },
+);
 const old = spawn('python3', ['-m', 'http.server', '8199', '--bind', '127.0.0.1'], { cwd: '/tmp/oldlook', stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 1000));
 const css = {
   'as it is': '',
   'old look': null,
-  'canvas own layer': '.sky canvas{will-change:transform}',
-  'sky own layer': '.sky{will-change:transform}',
-  'no images': '*,*::before,*::after{background-image:none!important}',
-  'no weave': ':root{--weave:none!important}',
-  'body plain': 'body{background:#0b0910!important}',
-  'sheets plain': '.panel{background:#17141e!important}',
-  'no rounded clip': '.sky{border-radius:0!important}',
-  'no strips': '.panel::after,.panel>header::after,#top::after{display:none!important}',
-  'no masks': '*{-webkit-mask-image:none!important;mask-image:none!important}',
   'no shadows': '*,*::before,*::after{box-shadow:none!important}',
-  'no tab light': '.tabs::before,.nav::before{display:none!important}',
+  'no weave': ':root{--weave:none!important}',
+  'fine weave': ':root{--weave:url(../assets/carbon.webp) 0 0/16px 16px!important}',
+  'no masks': '*{-webkit-mask-image:none!important;mask-image:none!important}',
+  'no strips': '.panel::after,.panel>header::after,#top::after{display:none!important}',
+  'no gradients': '.panel{background:var(--weave),#17141e!important}.btn{background:#3a3150!important}',
+  square: '.panel,.sky,.btn,.panel>.body{border-radius:0!important}',
+  'plain fields': 'select,input{background-image:none!important;-webkit-appearance:none!important;appearance:none!important}',
 };
 const b = await browser(),
   pages = async c =>
@@ -47,7 +47,8 @@ const b = await browser(),
 await pages('');
 const got = {};
 for (let k = 0; k < 3; k++) for (const [n, c] of Object.entries(css)) (got[n] ??= []).push(...(await pages(c)));
-for (const [n, a] of Object.entries(got)) console.log('PAINT', n + ':', a.join(' '), ' mean', Math.round(a.reduce((x, y) => x + y) / a.length));
+for (const [n, a] of Object.entries(got))
+  console.log('PAINT', n + ':', a.join(' '), ' mean', Math.round(a.reduce((x, y) => x + y) / a.length));
 await b.close();
 old.kill();
 process.exit(0);

@@ -139,7 +139,6 @@
   background: var(--float);
   border: 1px solid var(--line2);
   border-radius: 16px;
-  box-shadow: var(--lift);
   padding: 8px 12px;
   font-size: 13px;
 }

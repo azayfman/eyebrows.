@@ -57,19 +57,22 @@
   --hot2: #cfb6ff; /* its light side: links, and what the pointer is on */
   /* Carbon fibre lit with amethyst. The weave is one small tile over a plain colour, which is enough without it.
      Nothing ends in a hard line: surfaces are satin sheets that let the weave through, lines fade out at both ends,
-     and what changes glides. */
+     and what changes glides. What stays on the page has no shadow, only what opens above it: without a graphics card
+     shadows are drawn anew with every moving picture. */
   --weave: url(../assets/carbon.webp) 0 0/16px 16px;
   --carbon: var(--weave), var(--ink);
   --light:
     radial-gradient(1000px 460px at 8% -8%, #7a45c447, #7a45c400), radial-gradient(900px 620px at 100% 108%, #5b2fa03d, #5b2fa000);
   --sheet: linear-gradient(168deg, #251e33b8, #15121cb8), var(--weave), var(--panel);
   --float: linear-gradient(168deg, #2d2540c4, #1a1624c4), var(--weave), #1c1726; /* what lies over a sheet */
-  --soft: linear-gradient(#ffffff14, #ffffff05); /* the light on a button; its colour is below it, so that it can glide */
+  --soft: linear-gradient(
+    #ffffff1f,
+    #ffffff12 2px,
+    #ffffff05
+  ); /* the light on a button; its colour is below it, so that it can glide */
   --gem: linear-gradient(135deg, #8c52d4, #6530a8);
   --lit: #a577ee38; /* what is on */
   --ring: inset 0 0 0 1px #b78ef6b8, 0 0 16px #a577ee38;
-  /* no blurred shadow on what stays on the page: without a graphics card it is drawn anew with every moving picture above it */
-  --lift: inset 0 1px 0 #ffffff0d;
   --fade: linear-gradient(90deg, #b9a2e800, #b9a2e838 16%, #b9a2e838 84%, #b9a2e800) 1;
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --good: #35c48d;
@@ -87,6 +90,12 @@
 }
 * {
   box-sizing: border-box;
+}
+/* a plain screen gets the weave in its own size, which is quicker than shrinking the fine one */
+@media (max-resolution: 1.01dppx) {
+  :root {
+    --weave: url(../assets/carbon-1x.webp) 0 0/16px 16px;
+  }
 }
 html,
 body {
@@ -371,7 +380,6 @@ textarea {
 .btn {
   background: var(--soft) #2c2540;
   border: 1px solid #b9a2e833;
-  box-shadow: inset 0 1px 0 #ffffff0f;
   border-radius: var(--r);
   padding: 6px 11px;
   cursor: pointer;
@@ -434,7 +442,6 @@ textarea {
   background: var(--soft) #5b3d8c;
   border-color: #b78ef6;
   color: #fff;
-  box-shadow: 0 0 16px #a577ee3d;
 }
 .btn.bad:hover {
   background-color: #6a2338;
@@ -480,7 +487,6 @@ label.ck {
 .panel {
   background: var(--sheet);
   border: 1px solid var(--line);
-  box-shadow: var(--lift);
   border-radius: var(--R);
   display: flex;
   flex-direction: column;
@@ -775,9 +781,9 @@ label.ck {
 }
 .tile {
   background: var(--float);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 11px 14px;
+  padding: 10px 13px;
 }
 /* figures glow a little */
 .tiles .tile {
@@ -1281,7 +1287,6 @@ dialog h3 {
   padding: 10px 14px;
   font-size: 12.5px;
   max-width: 260px;
-  box-shadow: var(--lift);
 }
 .hint {
   position: absolute;
@@ -1655,7 +1660,6 @@ body[data-area='cameras'] #top .goto {
   border-radius: var(--R);
   background: radial-gradient(circle at 50% 45%, #7a45c433, #7a45c400 70%), var(--carbon);
   overflow: hidden;
-  box-shadow: var(--lift);
 }
 .gbar {
   display: flex;
@@ -2462,7 +2466,8 @@ body[data-area='cameras'] #top .goto {
       isolation: isolate;
     }
     .tabs button[aria-selected='true'],
-    .nav a[aria-current='page'] {
+    .nav a[aria-current='page'],
+    .nav a.area[aria-current='page'] {
       anchor-name: --tab;
       background: none;
       box-shadow: none;

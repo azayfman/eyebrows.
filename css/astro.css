@@ -21,7 +21,6 @@
   border-radius: var(--R);
   overflow: hidden;
   background: #08060d;
-  box-shadow: var(--lift);
 }
 .sky .viewtabs,
 .sky .skytools {

@@ -102,7 +102,7 @@ export default {
       // which half is nearer: known for a few (N, W, S, E as 1 to 4), otherwise by chance
       const m = (((pa + 90) % 360) * Math.PI) / 180,
         towards = [0, Math.cos(m), -Math.sin(m), -Math.cos(m), Math.sin(m)][g[F.near] || 0],
-        side = towards ? Math.sign(towards) : rnd() < 0.5 ? -1 : 1;
+        side = towards ? -Math.sign(towards) : rnd() < 0.5 ? -1 : 1;
       return {
         id,
         g,
@@ -519,7 +519,7 @@ export default {
         best.km = 1e24;
         if (near.piece) {
           const it = near.piece.named ? item(near.piece.named[near.i]) : wild(lookAt(near.piece, near.i)),
-            km = U.away(it.at());
+            km = U.away(it.at(f.d));
           deep = Math.min(deep, km / it.r);
           best.item = it;
           best.km = Math.max(km - it.r, 0.04 * Math.max(km, it.r * 0.1));
@@ -562,7 +562,8 @@ export default {
         open.value += (to - open.value) * (Math.abs(to - open.value) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
         gaze.open = open.value;
         // eased, by the clock: the web must not flicker when one flies past something
-        const it = U.chosen ? U.away(U.chosen.at()) / MPC : 1e9,
+        const spot = U.chosen?.at(f.d), // null for a craft that is not under way on this day
+          it = spot ? U.away(spot) / MPC : 1e9,
           apart = Math.max(0.01, Math.min(it, 6 + 10 * (near.piece ? near.d : c))),
           pace = Math.min(1, (f.now - when) / 900);
         when = f.now;

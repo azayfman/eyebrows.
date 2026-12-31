@@ -1,5 +1,6 @@
 // What is known about the chosen thing: beside the picture on a computer, a sheet from below on a phone.
-import { btn, copy, facts, h, link, set, spinner, tabs } from '../../core/dom.js';
+import { btn, compact, copy, facts, h, link, set, spinner, tabs } from '../../core/dom.js';
+import { get as pref, put } from '../../core/store.js';
 import * as O from '../../astro/objects.js';
 import { pictures, skyPicture } from '../../astro/pictures.js';
 import { LY, PC, parsecs, toEq } from '../space.js';
@@ -36,9 +37,15 @@ export function makeFacts(U, H) {
     more = h('div', { class: 'row uelse' }),
     act = h('div', { class: 'row uact' }),
     body = h('div', { class: 'ubody', tabindex: -1 }),
+    // on a computer the panel folds to its title; the picture matters more where there is little room
+    foldB = btn(
+      '',
+      () => (fold(!el.classList.contains('folded')), put('universe.folded', el.classList.contains('folded'))),
+      'sm ghost ufold',
+    ),
     shutB = btn('Close', () => shut(true), 'sm ghost', { 'aria-label': 'Close the facts' }),
     el = h('section', { class: 'ufacts ug usheet', 'aria-label': 'What is chosen', hidden: true }, [
-      h('header', h('div', { class: 'uwide' }, name, line), shutB),
+      h('header', h('div', { class: 'uwide' }, name, line), foldB, shutB),
       act,
       body,
     ]),
@@ -51,6 +58,14 @@ export function makeFacts(U, H) {
     orbitB,
     saveB;
 
+  function fold(yes) {
+    el.classList.toggle('folded', yes);
+    foldB.textContent = yes ? 'More' : 'Less';
+    foldB.setAttribute('aria-expanded', !yes);
+    foldB.setAttribute('aria-label', yes ? 'Show the facts' : 'Fold the facts');
+    H.changed();
+  }
+  fold(pref('universe.folded', !compact() && (innerWidth < 1150 || innerHeight < 720)));
   const still = () => item === U.chosen && el.isConnected;
   function shut(back) {
     el.hidden = true;
@@ -218,7 +233,7 @@ export function makeFacts(U, H) {
     turn++;
     if (!x) return shut();
     build();
-    show();
+    if (!H.touring) show();
     follow();
   });
   return {

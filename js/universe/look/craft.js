@@ -1497,7 +1497,7 @@ void main(){
   FRAG = `#include <common>
 #include <logdepthbuf_pars_fragment>
 ${COMMON}${NOISE}${SHADE}
-uniform vec3 uSun, uLight, uEye, uGlow, uGlowDir; uniform float uFade, uGlowCos;
+uniform vec3 uSun, uLight, uEye, uGlow, uGlowDir; uniform float uFade, uGlowCos, uNight;
 varying vec3 vN, vP; varying vec2 vQ; varying float vM;
 // thin lines at whole numbers of x, w wide; they melt into an even tone when they get finer than a pixel
 float line(float x, float w){ float f = fwidth(x), d = abs(fract(x - .5) - .5); return (1. - smoothstep(w, w + f * 1.4, d)) * min(1., 2.2 * w / max(f, 1e-6)); }
@@ -1546,7 +1546,7 @@ void main(){
   vec3 f = f0 + (max(vec3(1. - r), f0) - f0) * pow(1. - nv, 5.);
   float under = max(0., .5 + .5 * dot(n, uGlowDir)); under *= under;
   c += uGlow * (dull * under * min(1., wide * 1.4) + f * seen * min(1., wide * 6.));
-  c += (dull * .8 + f * .5) * (.0035 + .012 * uLight * max(0., dot(uSun, uSun) * .5 - .5 * dot(face, uSun))) + own;
+  c += (dull + f * .6) * (.0035 + uNight * vec3(.8, .9, 1.) * (.55 + .45 * dot(n, v)) + .012 * uLight * max(0., dot(uSun, uSun) * .5 - .5 * dot(face, uSun))) + own;
   gl_FragColor = vec4(c * uFade, 1.);
 }`;
 
@@ -1584,6 +1584,7 @@ export function craftBody(U, { id = '', model = 'box', size = 1 } = {}) {
       uGlowDir: { value: new THREE.Vector3(0, 0, -1) },
       uGlowCos: { value: 1 },
       uFade: { value: 1 },
+      uNight: { value: 0 }, // in the shadow of the Earth: the little light that eyes used to the dark would find there
     },
     shadow = sunShadow(U, geometry, { reach: geometry.userData.r, pose: POSE, u });
   Object.assign(u, shadow.uniforms);
@@ -1646,6 +1647,7 @@ export function craftBody(U, { id = '', model = 'box', size = 1 } = {}) {
       const s = u.uSun.value.copy(S).applyQuaternion(back);
       u.uTurn.value = Math.atan2(s.x, s.z);
       u.uLight.value.fromArray(sun.colour).multiplyScalar(lit);
+      u.uNight.value = 0.028 * (1 - lit);
       u.uEye.value
         .copy(group.position)
         .negate()

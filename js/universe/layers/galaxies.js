@@ -1,7 +1,7 @@
 // Galaxies at their real places: a list of those with a name, then the great surveys, piece by piece.
 import { MPC, PC, fromRaDec, length, place, say } from '../space.js';
 import { dice } from '../glsl.js';
-import { KIND, axes, code, decode, kindOf, pack, specks } from '../look/galaxy.js';
+import { KIND, axes, closeups, code, decode, kindOf, lookOf, pack, specks } from '../look/galaxy.js';
 
 const HOW = {
     m: 'measured',
@@ -51,11 +51,13 @@ export default {
       reach = { value: 200 }, // how far one sees, in Mpc
       mat = specks(U, { uOpen: open, uReach: reach }),
       pieces = [],
+      close = closeups(U),
       data = await U.load('core/galaxies.json.gz', 'json'),
       F = Object.fromEntries(data.fields.map((f, i) => [f, i])),
       byId = new Map(data.list.map((g, i) => [g[F.id], i])),
       made = new Map();
     U.items.kind('galaxy', 'Galaxies', 40);
+    far.add(close.mesh, close.dots);
 
     /* ---- the galaxies with a name ---- */
     /** Place, tilt and size of a galaxy in the list. */
@@ -189,9 +191,23 @@ export default {
       },
     });
     let order = null;
+    const looks = new Map(),
+      /** How galaxy number i of a box looks close up. */
+      lookAt = (s, i) => {
+        const k = s.named[i];
+        if (!looks.has(k)) {
+          const G = geo(k),
+            g = G.g;
+          looks.set(k, { id: G.id, axes: G.axes, r: g[F.r] / 1000, at: G.at, look: lookOf(G.id, g[F.t], g[F.bar], g[F.c]) });
+        }
+        return looks.get(k);
+      };
 
     /* ---- every picture ---- */
-    const cam = [0, 0, 0],
+    const START = 13, // pixels of radius at which a galaxy begins to turn from a soft shape into a whole one
+      SIZE = Array.from({ length: 256 }, (_, i) => decode.size(i)),
+      big = [],
+      cam = [0, 0, 0],
       best = { km: 1e24, item: null },
       near = { d: 1e9, size: 1, piece: null, i: 0 };
     return {
@@ -202,6 +218,8 @@ export default {
         for (let k = 0; k < 3; k++) cam[k] = (at.a.at[k] + at.p[k] / PC) / 1e6;
         near.d = 1e9;
         near.piece = null;
+        big.length = 0;
+        const least = (START * U.u.uDpr.value) / f.px;
         for (const s of pieces) {
           for (let k = 0; k < 3; k++) s.off[k] = s.mid[k] - cam[k];
           s.mesh.position.set(s.off[0], s.off[1], s.off[2]);
@@ -214,7 +232,9 @@ export default {
               dz = p[j + 2] * e + z,
               // how close, counted in its own size: a dwarf nearby matters less than a giant
               d = Math.sqrt(dx * dx + dy * dy + dz * dz),
-              v = d / Math.sqrt(decode.size(a[j + 2]));
+              r = SIZE[a[j + 2]],
+              v = d / Math.sqrt(r);
+            if (r > least * 1000 * d) big.push([(r / 1000 / d) * f.px, s, i]);
             if (v < near.d) {
               near.d = v;
               near.piece = s;
@@ -235,6 +255,27 @@ export default {
           best.km = Math.max(km - it.r, 0.04 * Math.max(km, it.r * 0.1));
         }
         const to = 0.045 + 0.955 * THREE.MathUtils.smoothstep(Math.log(Math.max(deep, 0.01)), Math.log(1), Math.log(9));
+        // the largest ones become whole galaxies
+        big.sort((m, n) => n[0] - m[0]);
+        const list = [];
+        for (const s of pieces) for (const v of s.hide) v.x = -1;
+        let slot = 0;
+        for (const [px, s, i] of big) {
+          if (list.length >= 6 || !s.named) break;
+          const L = lookAt(s, i);
+          if (!close.ready(L)) continue;
+          const pl = U.anchor(
+              L.id,
+              L.at.map(v => v * 1e6),
+            ),
+            rel = U.rel({ a: pl, p: [0, 0, 0] }).map(v => v / MPC),
+            d = length(rel),
+            on = THREE.MathUtils.smoothstep(px / U.u.uDpr.value, START, START * 2);
+          list.push({ ...L, pos: rel, px, on, d, eye: L.axes.map(e => -(e[0] * rel[0] + e[1] * rel[1] + e[2] * rel[2]) / L.r) });
+          s.hide[slot++ % 8].set(i, 1 - on);
+        }
+        list.sort((m, n) => n.d - m.d);
+        close.show(list, f);
         open.value += (to - open.value) * (Math.abs(to - open.value) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
       },
       room: () => best,
@@ -250,7 +291,7 @@ export default {
               d = Math.hypot(dx, dy, dz),
               big = (decode.size(s.a[j * 4 + 2]) / 1000 / d) * f.px,
               g = data.list[i],
-              w = rank(g, g[F.id]) + 9 * Math.log2(Math.max(0.02, big / 6)) * (big > 6 ? 0.6 : 1);
+              w = rank(g, g[F.id]) + 9 * Math.log2(Math.max(0.005, big / 6)) * (big > 6 ? 0.6 : 1);
             if (w > 12) seen.push([w, i, dx, dy, dz]);
           }
         seen.sort((a, b) => b[0] - a[0]);

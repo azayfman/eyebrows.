@@ -268,6 +268,7 @@ export function makeLabels(U, { blocks, calm }) {
     list.sort((a, b) => b[0] - a[0]);
     const taken = blocks(),
       shown = new Set();
+    if (compare && chosen?.mate) taken.push(chosen.mate);
     // from far away the chosen thing is lost in something much larger, like the Sun in the Milky Way. Then the larger one is named first
     const over =
       chosen && !chosen.away
@@ -444,7 +445,8 @@ export function makeLabels(U, { blocks, calm }) {
     const small = Math.min(w, ht);
     t.ring = Math.max(13, t.r + 7);
     // around something that one is at, a ring and a name would only be in the way; the panel names it
-    t.near = !t.whole ? 0 : 1 - smooth(0.12, 0.25, (t.r * 2) / ht);
+    // the way to it ends at U.viewing; a black hole is small in the picture even then, but what is around it is not
+    t.near = !t.whole ? 0 : (1 - smooth(0.12, 0.25, (t.r * 2) / ht)) * smooth(1.9, 3.5, t.km / U.viewing(item));
     t.fade = item.kind === 'constellation' ? 0 : t.near;
     const m = Math.min(t.r, small * 0.6),
       away = !t.front || t.x < -m || t.x > w + m || t.y < -m || t.y > ht + m;
@@ -555,6 +557,7 @@ export function makeLabels(U, { blocks, calm }) {
       room = side + Math.max(r, s.w / 2) < w - EDGE,
       x = room ? side : t.x;
     if (r > Math.min(w, ht)) return;
+    t.mate = room && [side - Math.max(r, s.w / 2), t.y - r - 28, side + Math.max(r, s.w / 2), t.y + r];
     g.strokeStyle = '#8fc7ff';
     g.fillStyle = '#8fc7ff';
     circle(x, t.y, Math.max(1.2, r));

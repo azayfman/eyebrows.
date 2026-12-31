@@ -311,8 +311,7 @@ export default {
           if (b.kids.length) f.push(['Known moons', String(b.kids.length)]);
           return f;
         },
-        // Saturn is best seen from above the sunlit side of its rings
-        from: b.id === 'saturn' ? overRings : undefined,
+        from: b.id === 'saturn' ? overRings : d => sunny(b, d),
         made:
           MADE[b.id] ||
           (o?.map
@@ -320,6 +319,18 @@ export default {
             : 'No clear picture of all of it exists. Its look is generated from its size, colour and brightness.'),
       };
     }
+    /** The direction for a first look: 40 degrees beside the Sun, for a moon on the side away from its planet, and a little from above. */
+    function sunny(b, d) {
+      const v = where(b, d),
+        n = length(v),
+        sun = v.map(x => -x / n),
+        out = b.up ? b.local(d) : [0, 0, 0],
+        way = dot(out, [-sun[1], sun[0], 0]) < 0 ? -1 : 1,
+        c = Math.cos(0.7),
+        k = Math.sin(0.7) * way;
+      return [sun[0] * c - sun[1] * k, sun[1] * c + sun[0] * k, sun[2] * c + 0.2];
+    }
+    /** Saturn is best seen from above the sunlit side of its rings. */
     function overRings(d) {
       const b = byId.get('saturn'),
         v = where(b, d),
@@ -609,7 +620,9 @@ export default {
       if (b.surface.full()) {
         if (b.id === 'earth') {
           if (!b.clouds) b.surface.body.add((b.clouds = makeClouds(U, b.surface, { a, c, high: 7 })).group);
-          b.clouds.update(s, f);
+          // they give way when the place that one has chosen lies under them
+          const it = U.chosen || U.target;
+          b.clouds.update(s, f, it?.kind === 'spot' && it.parent === 'earth' ? 0.2 + 0.8 * soft(2, 9, b.km / it.view) : 1);
         }
         if (LIGHTS[b.id]) {
           if (!b.lights) b.surface.body.add((b.lights = makeAurora(U, LIGHTS[b.id])).group);

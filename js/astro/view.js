@@ -100,10 +100,13 @@ export function view(S, { onpick, onend }) {
     ]) {
       const q = id && hits.find(q => q[3] === id);
       if (!q) continue;
-      g.strokeStyle = c;
-      g.lineWidth = w;
       g.beginPath();
       g.arc(q[0], q[1], q[5] || q[2] + 2, 0, 7);
+      g.strokeStyle = '#0009'; // a dark edge, so that it also shows against a bright sky
+      g.lineWidth = w + 2.4;
+      g.stroke();
+      g.strokeStyle = c;
+      g.lineWidth = w;
       g.stroke();
       if (!q[4]) label(shortName(id), q[0] + q[2] + 5, q[1] + 4, c === HOT ? '#cfe6f6' : '#fff', { must: true });
     }

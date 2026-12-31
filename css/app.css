@@ -43,6 +43,7 @@
 :root {
   color-scheme: dark;
   --ink: #0d0e0f;
+  --well: #0b0c0d; /* what one types into is sunk into the stone */
   --panel: #1d1e20;
   --panel2: #292b2e;
   --panel3: #373b3f;
@@ -305,7 +306,7 @@ main:focus-visible {
 input,
 select,
 textarea {
-  background: #0b0c0d;
+  background: var(--well);
   box-shadow: inset 0 1px 3px #000;
   border: 1px solid var(--edge);
   border-radius: var(--r);
@@ -1302,7 +1303,7 @@ body[data-area='cameras'] #top .goto {
   width: 100%;
 }
 .picks small {
-  color: var(--dim);
+  color: #d0d4d7;
   margin-left: 6px;
 }
 .camscreen > :empty {
@@ -1740,7 +1741,7 @@ body[data-area='cameras'] #top .goto {
   margin-top: 4px;
 }
 .report {
-  background: linear-gradient(#f4f2efb8, #f4f2efb8), var(--marble);
+  background: linear-gradient(#f4f2efd0, #f4f2efd0), var(--marble);
   box-shadow: 0 2px 14px #000b;
   color: #17181a;
   border-radius: 4px;
@@ -1930,7 +1931,7 @@ body[data-area='cameras'] #top .goto {
     box-shadow: inset 0 1px 0 #ffffff1a;
   }
   .nav a.area[aria-current='page'] {
-    margin-block: 6px;
+    margin-block: 4px;
   }
   .nav.areas a {
     flex: 1 0 auto;
@@ -2248,7 +2249,7 @@ body[data-area='cameras'] #top .goto {
   .board a:not(.btn, .item),
   .legendbox a,
   dialog a:not(.btn, .item) {
-    padding-block: 8px;
+    padding-block: 9px;
   }
   .btn,
   .btn.sm,
@@ -2322,6 +2323,7 @@ body[data-area='cameras'] #top .goto {
   :root {
     color-scheme: light;
     --ink: #fff;
+    --well: #fff;
     --panel: #fff;
     --panel2: #f2f2f2;
     --panel3: #e6e6e6;
@@ -2341,10 +2343,17 @@ body[data-area='cameras'] #top .goto {
     --plate: none;
     --steel: none;
     --bright: none;
-    --bevel: none;
     --good: #0d6b48;
     --warn: #7a5200;
     --bad: #a01f2b;
+  }
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  .panel,
+  .panel > header {
+    border-color: var(--line);
   }
   html,
   body {

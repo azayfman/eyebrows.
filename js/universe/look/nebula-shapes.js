@@ -112,12 +112,12 @@ export const GREAT = {
     vec3 w = p + warp(p * .6, .055) + warp(p * 1.9, .022); float t = T(w * .9), t2 = T(w * 2.4), all = 1. - smoothstep(.55, .95, length(p * vec3(1., .95, 1.1)));
     // the wall fills the east; its edge runs from north to south
     float edge = w.x + .30 + .07 * S(vec3(.3, w.y * 1.3, w.z)) + .05 * t, wall = 1. - smoothstep(-.05, .02, edge);
-    vec3 h = w - vec3(.0, .0, .1); h.z *= .8; float neck = stick(h, vec3(-.32, -.02, .0), vec3(-.10, .04, .0)) - mix(.13, .09, clamp((h.x + .32) * 4., 0., 1.));
+    vec3 h = (w - vec3(-.34, -.05, .1)) / 1.8 + vec3(-.34, .0, .0); h.z *= .8; float neck = stick(h, vec3(-.32, -.02, .0), vec3(-.10, .04, .0)) - mix(.13, .09, clamp((h.x + .32) * 4., 0., 1.));
     float head = stick(h, vec3(-.10, .06, .0), vec3(.01, .07, .0)) - .085, nose = stick(h, vec3(.01, .05, .0), vec3(.055, -.055, .0)) - .05, mane = stick(h, vec3(-.12, .12, 0.), vec3(-.04, .155, 0.)) - .025;
-    float d = min(min(neck, head), min(nose, mane)) + .03 * (t - .4) + .012 * (t2 - .4), horse = 1. - smoothstep(-.02, .012, d);
-    float solid = max(wall, horse) * bump(w.z - .08, .42), skin = max(bump(d - .01, .025) * step(-.34, w.x), bump(edge - .02, .035)) * bump(w.z - .08, .4);
+    float d = 1.8 * min(min(neck, head), min(nose, mane)) + .05 * (t - .4) + .025 * (t2 - .4), horse = 1. - smoothstep(-.03, .02, d);
+    float solid = max(wall, horse) * bump(w.z - .08, .42), skin = max(.5 * bump(d - .01, .03) * step(-.34, w.x), bump(edge - .02, .035)) * bump(w.z - .08, .4);
     float curtain = bump(w.z + .42 + .1 * S(p * .5), .16) * (.30 + .35 * T(vec3(w.x * .5, w.y * 2.6, .3)) + .2 * t) * smoothstep(-.75, -.1, w.x + .4);
-    return vec4((curtain + skin * .30 + solid * .1) * all, solid * (.8 + .2 * t) * all, 0., 0.); }`,
+    return vec4((curtain + skin * .30 + solid * .03) * all, solid * (.8 + .2 * t) * all, 0., 0.); }`,
   // Glowing gas behind a branching dark lane that splits it like the trunk of a tree
   flame: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .5, .10) + warp(p * 1.6, .035); float t = T(w * .7), t2 = T(w * 2.), body = 1. - smoothstep(.35, .85, length(w * vec3(1.1, .9, 1.2)) + .1 * S(p * .7));
@@ -176,6 +176,14 @@ export const GREAT = {
     vec3 w = p + warp(p * .40, .17) + warp(p * 1.3, .05); float t = T(w * .5), t2 = T(w * 1.6), body = 1. - smoothstep(.40, .95, length(p * vec3(.95, .9, 1.4)) + .10 * S(p * .7));
     float core = 1. - smoothstep(.05, .28, stick(w, vec3(.02, .06, .0), vec3(-.20, .16, -.02)) + .08 * S(w * .9)), s1 = 1. - smoothstep(.02, .13, stick(w, vec3(-.18, .10, .02), vec3(-.92, .02, .0)) + .06 * S(w * 1.2) + .03 * t2), s2 = 1. - smoothstep(.02, .10, stick(w, vec3(-.2, .3, .02), vec3(-.85, .5, .0)) + .06 * S(w * 1.2 + .4) + .03 * t2);
     float d = body * (.10 + .22 * t * t2 + .16 * t) + core * (.4 + .5 * t) + max(s1, .8 * s2) * (.35 + .5 * t); return vec4(body * .10 * t + .05 * d, d, 0., 0.); }`,
+  // Thin wavy sheets of gas at the edge of an old explosion: long threads in the east and the west, little between them, open in the south
+  veil: `vec4 shape(vec3 p){
+    vec3 w = p * vec3(1.02, .95, 1.) + warp(p * .5, .10) + warp(p * 1.7, .028); float r = length(w), lon = atan(w.x, w.y), k = .80 + .05 * S(p * 1.2);
+    float a = S(vec3(lon * .30, w.z * .9, r * 2.4)), b = S(vec3(lon * .42 + .3, w.z * 1.5 + .4, r * 3.4 + .2)), threads = 1.2 * exp(-34. * a * a) + .9 * exp(-34. * b * b);
+    float east = bump(w.x + .74, .26) * (1. - .7 * smoothstep(.25, .75, w.y)), west = bump(w.x - .76, .20), wedge = .7 * bump(w.x - .22, .17) * bump(w.y - .50, .26) * step(0., w.z);
+    float much = (.07 + 1.2 * east + .95 * west + wedge) * (1. - .85 * smoothstep(-.45, -.8, w.y)) * smoothstep(-.75, .15, S(p * .55 + .5) + .25);
+    float gas = bump(r - k, .034) * much * (.05 + threads * (.35 + T(p * 2.2)));
+    return vec4(0., 0., gas, clamp(.5 + 9. * (r - k) + .45 * S(p * 1.4 + .6), 0., 1.)); }`,
   // One half of a huge thin shell
   loop: `vec4 shape(vec3 p){
     vec3 w = p * vec3(1., .92, 1.) + warp(p * .35, .12) + warp(p * 1.3, .05); float t = T(w * .7), t2 = T(w * 2.1), R = length(w.xy), side = smoothstep(.42, -.30, w.x + .35 * w.y);

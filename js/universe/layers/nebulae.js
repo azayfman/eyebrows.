@@ -65,7 +65,7 @@ export default {
   id: 'nebulae',
   name: 'Nebulae',
   async make(U) {
-    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz', 'json'), U.load('core/milkyway-looks.json', 'json')]),
+    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz', 'json'), U.load('core/milkyway-looks.json?v=2', 'json')]),
       { THREE } = U,
       group = new THREE.Group(),
       uNear = { value: 1 },
@@ -191,7 +191,7 @@ export default {
     sprites.visible = false;
     group.add(sprites, mist.mesh);
     (U.later ||= []).push(
-      picture(U, 'milkyway/nebulae.webp')
+      picture(U, 'milkyway/nebulae.webp?v=2')
         .then(t => {
           // light above and dust below become one picture with four parts
           const target = new THREE.WebGLRenderTarget(TILES[0] * TILES[2], TILES[1] * TILES[2], { depthBuffer: false, generateMipmaps: true });

@@ -672,7 +672,7 @@ export default {
             L.second.update(f, L.light2.place);
           }
           L.disc?.set(tmp, L.discLight * fade);
-          const close = L.list.reduce((m, b) => Math.min(m, (b.far || 1e30) / b.x.r), 1e30);
+          const close = L.list.reduce((m, b) => Math.min(m, (b.far || 1e30) / (b.x.r * Math.max(1, (b.x.wide || 1) / 3))), 1e30);
           L.calm = 0.12 + 0.88 * Math.min(1, Math.max(0, (close - 12) / 150));
           L.list.forEach((b, i) => {
             const x = b.x,
@@ -740,7 +740,7 @@ export default {
             u.P.value.set(...P);
             u.Q.value.set(...Q);
             u.edge.value.set(s.zone[0] * AU, s.zone[1] * AU);
-            u.light.value = 0.022 * fade;
+            u.light.value = 0.015 * fade;
           }
         }
       },

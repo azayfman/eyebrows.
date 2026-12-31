@@ -15,7 +15,7 @@ export const marks = systems => ({
         vertexShader: `uniform vec3 uCam; uniform float uDpr; attribute float mild; varying vec4 c; varying float s;
           void main(){ vec3 v = position - uCam; float d = length(v), near_ = smoothstep(3000., 5., d);
             s = uDpr * mix(5., 15., near_); gl_PointSize = s;
-            c = vec4(mix(vec3(.62, .5, .95), vec3(.35, .9, .6), mild), mix(.1, .4, near_) * smoothstep(.02, .1, d));
+            c = vec4(mix(vec3(.62, .5, .95), vec3(.35, .9, .6), mild), mix(.07, .26, near_) * smoothstep(.02, .1, d));
             gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.); }`,
         fragmentShader: `varying vec4 c; varying float s;
           void main(){ float r = length(gl_PointCoord - .5) * s, k = s * .5 - 1.6; gl_FragColor = vec4(c.rgb * c.a * smoothstep(1.3, .3, abs(r - k)), 1.); }`,

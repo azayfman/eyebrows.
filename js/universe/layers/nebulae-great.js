@@ -144,7 +144,7 @@ export const LIST = [
   { id: 'M1', name: 'Crab Nebula (M1)', also: ['Crab Nebula', 'NGC 1952', 'SN 1054', 'Taurus A'], rank: 93, ra: 83.633, dec: 22.0145, d: 2000, r: 2.1, size: 11,
     shape: GREAT.crab, seed: 1, stars: [], ...SHOCK, gain: 1.07, thick: 5, ownA: [1, 0.36, 0.14], ownB: [0.45, 0.68, 1], text: 'What is left of a star that people in China saw explode in the year 1054. It still grows by 1,500 kilometres every second; the pulsar in its middle makes it glow.' },
   { id: 'NGC6992', name: 'Veil Nebula', also: ['Cygnus Loop', 'NGC 6960', 'Western Veil', 'Eastern Veil', 'Caldwell 33', "Witch's Broom Nebula"], rank: 84, ra: 312.75, dec: 30.67, d: 735, r: 22, size: 130,
-    shape: KINDS.remnant, seed: 92, a: [0.82, 0.045, 0.1, 0.012], b: [1.05, 0.95, 1, 0.48], stars: [], ...SHOCK, gain: 2.89, grain: 0.8, ownA: [1, 0.16, 0.14], ownB: [0.2, 0.75, 0.85],
+    shape: GREAT.veil, seed: 92, stars: [], ...SHOCK, gain: 4, grain: 0.6, net: 0.35, ownA: [1, 0.16, 0.14], ownB: [0.2, 0.75, 0.85],
     text: 'Threads of gas at the edge of a huge bubble, left by a star that exploded 10,000 to 20,000 years ago. Red is hydrogen, blue-green is oxygen.' },
   { id: 'cas-a', name: 'Cassiopeia A', also: ['Cas A', 'SN 1680'], rank: 84, ra: 350.85, dec: 58.815, d: 3400, r: 3, size: 10,
     shape: GREAT.casa, seed: 11, stars: [], ...SHOCK, gain: 1.04, ownA: [1, 0.42, 0.18], ownB: [0.4, 0.72, 1], text: 'The youngest remnant of a heavy star in our galaxy whose explosion could have been seen, about 350 years ago. Apart from the Sun nothing in the sky is stronger in radio light.' },

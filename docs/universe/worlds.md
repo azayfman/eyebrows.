@@ -1,0 +1,60 @@
+# Planets of other stars, and black holes
+
+Files: `js/universe/layers/worlds.js`, `worlds-made.js` and `blackholes.js`; `js/universe/look/world.js`, `world-land.js`, `world-style.js`, `world-kind.js`, `hole.js`, `whirl.js` and `orbit.js`. Data: `data/universe/core/worlds-planets.json.gz` and `worlds-holes.json.gz`. Test: `tests/universe-worlds.test.mjs`.
+
+## Building the data again
+
+    node scripts/universe/worlds.mjs planets holes --cache=<folder outside the repository>
+
+Every download is kept in the cache folder and asked for only once. `scripts/universe/worlds-notes.mjs` holds the words about notable planets, `worlds-holes.mjs` the hand-made list of notable black holes. The black holes of galaxies are placed in the galaxies of `core/galaxies.json.gz`, so build that first.
+
+## Sources
+
+| What                                                | From                                                                                                                                             | Terms                                                                         |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Planets: orbits, sizes, masses, stars               | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/), table `pscomppars`, and its lists of Kepler and K2 names                   | free to use, please cite: DOI 10.26133/NEA13                                  |
+| Pairs of suns                                       | [Open Exoplanet Catalogue](https://github.com/OpenExoplanetCatalogue/oec_gzip)                                                                   | MIT                                                                           |
+| Names given by the International Astronomical Union | [Wikipedia, List of proper names of exoplanets](https://en.wikipedia.org/wiki/List_of_proper_names_of_exoplanets)                                | names are facts; the page is CC BY-SA 4.0                                     |
+| Black holes that flare in X-rays                    | [BlackCAT](https://www.astro.puc.cl/BlackCAT/) (Corral-Santana and others 2016)                                                                  | public catalogue, please cite                                                 |
+| Black holes of galaxies                             | van den Bosch 2016, [arXiv 1606.01246](https://arxiv.org/abs/1606.01246), table of the paper                                                     | figures from a paper, cited                                                   |
+| Stars around Sagittarius A*                         | Gillessen and others 2017, [arXiv 1611.09144](https://arxiv.org/abs/1611.09144), table 3                                                         | figures from a paper, cited                                                   |
+| Mergers                                             | [Gravitational-wave catalogue of Cardiff University](https://data.cardiffgravity.org/gwcat/), made from the public data of LIGO, Virgo and KAGRA | the data of the observatories are CC BY 4.0; the page itself names no licence |
+| Notable black holes                                 | single papers, named below                                                                                                                       | figures from papers, cited                                                    |
+
+Notable black holes: Cygnus X-1 Miller-Jones and others 2021; V404 Cygni Khargharia and others 2010, Burdge and others 2024; A0620-00 Cantrell and others 2010; GRS 1915+105 Reid and Miller-Jones 2023; Gaia BH1, BH2 El-Badry and others 2023; Gaia BH3 Gaia collaboration 2024; OGLE-2011-BLG-0462 Sahu and others 2022, Lam and Lu 2023; VFTS 243 Shenar and others 2022; M33 X-7 Orosz and others 2007; Omega Centauri Häberle and others 2024; Sagittarius A* GRAVITY collaboration 2019, 2022; M87* Event Horizon Telescope 2019; TON 618 Shemmer and others 2004, Ge and others 2019; J0529-4351 Wolf and others 2024; UHZ1 Bogdán and others 2024; GN-z11 Maiolino and others 2024; Holmberg 15A Mehrgan and others 2019; Abell 1201 Nightingale and others 2023; OJ 287 Dey and others 2018. The numbers were typed in by hand and rounded.
+
+## worlds-planets.json.gz
+
+`{ v, date, how: [...], places: [...], notes: { name: {...} }, systems: [...] }`, closest first. A system:
+
+`[id of the star, name, other names, [x, y, z] in parsecs, [kelvin, radius, mass, log10 of the light, age, spectrum, magnitude, days for a turn], planets, second sun or null]`
+
+A planet: `[name or its end, other names, year in days, half axis in AU, stretch, angle of the closest point, tilt, day of a transit, day when closest to the star (both since 2000-01-01 12:00), radius in Earths, 1 when that is worked out from the mass, mass in Earths, 1 for "at least" and 2 when worked out from the size, kelvin, light (Earth 1), year found, how, by whom (numbers in the two lists), tilt of the star, 1 when it is doubted]`. Empty ends are left out.
+
+A second sun: `[1 when the planets go round both, days, half axis, stretch, tilt, name, mass, radius, kelvin, spectrum]`.
+
+Notes: `rank`, `text`, `links`, `made`, `type` (a look), `look` and `hues` (changes to it), `rings`.
+
+The id of a star is `star:<Hipparcos number>`, else `gaia:<number in the third Gaia catalogue>`, else `host:<name>`: the same as in the part for stars, which draws the star.
+
+## worlds-holes.json.gz
+
+`{ v, date, holes: [...], stars: [...] }`. A hole: `id`, `name`, `also`, `sort` (`star`, `maybe`, `galaxy`, `quasar`, `merger`), `at` in parsecs, `m` in suns, and where known `mate` (the star beside it), `P`, `e`, `i`, `disc` (`bright`, `dim`, `thick`, `no`), `kelvin`, `jet`, `z`, `spin`, `text`, `guess`. An id with a star at its end belongs to the galaxy with the rest of the id and shares its anchor.
+
+`stars`: `[name, half axis in seconds of arc, stretch, tilt, angle of the closest point, node, year when closest, years for a turn, kind, infrared magnitude]`; the column order is that of the script.
+
+## What is measured and what is made up
+
+- **Orbits**: size, year and stretch as measured. Where today's place is not known, or the way an orbit is turned round the line of sight (it hardly ever is), it is thrown from the name, always the same. The facts say so.
+- **Kind of world**: from size, mass, light and temperature (`guess()` in `world-kind.js`). Size and mass that are missing come from Chen and Kipping 2017. The mild zone is that of Kopparapu and others 2013.
+- **Look**: made up from the kind and the name, and says so. Only the blue of HD 189733 b and the darkness of TrES-2 b are measured colours.
+- **Systems without known planets**: made up by `imagine()` from what is common around such stars, marked with `made`, and never part of lists or counts.
+- **Black holes**: how light bends is worked out for a hole that does not turn (Schwarzschild). Most real ones turn, which would flatten one side of the shadow a little. The colours of the gas are those of a cooler body than it is: true ones shine in X-rays, which no eye sees. The gas moves far slower than in reality for the small ones, where it would be a blur.
+- **Mergers** are placed at the most likely direction of the published maps and at the published distance. Both are rough, and the text says how rough.
+- Distances beyond the local universe are what a ruler would show today (Planck 2018), like in the part for galaxies.
+
+## How the looks work
+
+`world.js` draws a ball as a net around the point below the camera, so its edge stays round and the ground close by is fine. On the first pictures the graphics card works out the ground in all directions into the six sides of a cube, first coarse, later up to 1024 pixels a side; when one comes closer, up to 14 finer layers of noise are added for each pixel, only as many as it can show. Clouds lie in a second cube, throw shadows and part when one flies down through them. Air comes from `air.js`.
+
+`hole.js` follows every ray around the hole with a fourth-order step in the angle (48 to 110 steps) and looks up what lies behind in the picture that has been drawn so far; what lies outside the frame comes from a small cube of the sky that is drawn anew one side at a time. It only covers the part of the picture where light is bent. Whoever crosses the edge sees the sky shrink to a bright spot and is set down outside again.

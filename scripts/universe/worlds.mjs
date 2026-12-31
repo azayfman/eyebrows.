@@ -201,7 +201,8 @@ async function planets() {
     if (r.k2_name !== r.pl_name) more(r.pl_name, r.k2_name);
     more('star ' + r.pl_name, r.epic_id);
   }
-  const hosts = new Map();
+  const { NOTES, EXTRA } = await import('./worlds-notes.mjs'),
+    hosts = new Map();
   for (const r of list) {
     if (!hosts.has(r.hostname)) hosts.set(r.hostname, []);
     hosts.get(r.hostname).push(r);
@@ -209,6 +210,7 @@ async function planets() {
   const places = [], // who found them
     where = f => (places.includes(f) ? places.indexOf(f) : places.push(f) - 1),
     votes = new Set(iau.planet.values()),
+    used = new Set(),
     out = [];
   let lost = 0;
   for (const [host, ps] of hosts) {
@@ -219,8 +221,17 @@ async function planets() {
       continue;
     }
     const hip = s.hip_name.match(/HIP (\d+)/)?.[1],
-      id = hip ? 'star:' + hip : s.gaia_dr3_id ? 'gaia:' + s.gaia_dr3_id.replace(/\D*DR3 /, '') : 'host:' + host,
-      full = spelled(host),
+      gaia = s.gaia_dr3_id && 'gaia:' + s.gaia_dr3_id.replace(/\D*DR3 /, ''),
+      // two stars of a pair may share one number in the Hipparcos catalogue: the second gets its other one
+      id = hip && !used.has('star:' + hip) ? 'star:' + hip : gaia || 'host:' + host,
+      // everybody says Kepler-90, only the archive says KOI-351
+      full =
+        (/^KOI-/.test(host) &&
+          ps
+            .flatMap(p => also.get(p.pl_name) || [])
+            .find(x => /^Kepler-\d+ [a-i]$/.test(x))
+            ?.slice(0, -2)) ||
+        spelled(host),
       other = oec.get(key(host)) || oec.get(key(s.pl_name)),
       names = new Set([
         host,
@@ -231,6 +242,7 @@ async function planets() {
         ...ps.flatMap(p => also.get('star ' + p.pl_name) || []),
         ...ps.flatMap(p => (also.get(p.pl_name) || []).filter(x => /^(Kepler|K2)-/.test(x)).map(x => x.replace(/ [a-i]$/, ''))),
       ]);
+    used.add(id);
     for (const x of ['', undefined, full]) names.delete(x);
     // the second sun, when the planets go round both or it is close
     let pair = null;
@@ -256,7 +268,7 @@ async function planets() {
       ps
         .sort((a, b) => (a.pl_letter < b.pl_letter ? -1 : 1))
         .map(p => {
-          const name = spelled(p.pl_name),
+          const name = /^KOI-/.test(p.pl_name) ? `${full} ${p.pl_letter}` : spelled(p.pl_name),
             others = new Set([
               iau.planet.get(key(name)) || iau.planet.get(key(p.pl_name)),
               p.pl_name,
@@ -291,9 +303,54 @@ async function planets() {
       pair,
     ]);
   }
+  for (const x of EXTRA)
+    out.push([
+      x.id,
+      x.name,
+      x.also,
+      fromRaDec(x.ra, x.dec, x.pc).map(v => +v.toPrecision(9)),
+      x.star,
+      x.planets.map(([letter, p]) =>
+        trim([
+          ' ' + letter,
+          [],
+          p.days,
+          p.a,
+          p.e,
+          null,
+          null,
+          null,
+          null,
+          p.r,
+          1,
+          p.m,
+          2,
+          null,
+          null,
+          p.year,
+          0,
+          where('SuperWASP'),
+          null,
+          1,
+        ]),
+      ),
+      null,
+    ]);
   const off = s => Math.hypot(...s[3]);
   out.sort((a, b) => off(a) - off(b));
-  save('core/worlds-planets.json.gz', { v: 1, date: new Date().toISOString().slice(0, 10), how: HOW, places, systems: out });
+  const there = new Set(out.flatMap(s => s[5].map(p => (/^ /.test(p[0]) ? s[1] + p[0] : p[0])))),
+    notes = {};
+  for (const [name, [rank, text, more]] of Object.entries(NOTES))
+    if (there.has(name)) notes[name] = { rank, text, ...more };
+    else console.log('no planet of this name:', name);
+  save('core/worlds-planets.json.gz', {
+    v: 1,
+    date: new Date().toISOString().slice(0, 10),
+    how: HOW,
+    places,
+    notes,
+    systems: out,
+  });
   const all = out.flatMap(s => s[5]);
   console.log(
     `${out.length} systems, ${all.length} planets, ${out.filter(s => s[6]).length} with a second sun, ${lost} left out without a distance`,

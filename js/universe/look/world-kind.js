@@ -117,7 +117,22 @@ export function guess(name, w) {
                     ? 'rock'
                     : 'carbon';
   }
-  return { kind, type, locked, r, m, rho, light, teq };
+  return { kind, type, locked, r, m, rho, light, teq, rings: ringsOf(name, type, w.a) };
+}
+/** Some giants far enough from their star get rings: of ice where it is cold, of dark dust and rock where it is warm. */
+export function ringsOf(name, type, a = 1) {
+  const rnd = dice('rings ' + name);
+  if (!/^(jupiter|white|clear|neptune|warm)$/.test(type) || a < 0.3 || rnd() > 0.34) return null;
+  const icy = type === 'jupiter' || type === 'neptune',
+    inner = 1.25 + 0.35 * rnd(),
+    c = (r, g, b) => [r, g, b].map(v => v * (0.85 + 0.3 * rnd()));
+  return {
+    inner,
+    outer: inner + 0.45 + 0.75 * rnd(),
+    dense: rnd() < 0.55 ? 0.75 + 0.25 * rnd() : 0.12 + 0.3 * rnd(),
+    seed: rnd(),
+    colours: icy ? [c(0.86, 0.78, 0.66), c(0.6, 0.56, 0.52)] : [c(0.5, 0.4, 0.32), c(0.34, 0.3, 0.28)],
+  };
 }
 
 /** What each type is, in words, for planets without a text of their own. */

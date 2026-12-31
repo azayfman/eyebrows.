@@ -363,8 +363,16 @@ await Promise.all([
         return null;
       }, l);
     await p.evaluate(() => [...document.querySelectorAll('.gbar button')].find(b => b.textContent === 'Fit').click());
-    await p.waitForTimeout(200);
-    const [a, b] = [await where('Left'), await where('Right')];
+    // a slow computer takes a while to fit the graph: an item is taken once it is found twice in the same place
+    let a, b;
+    for (let i = 0, was = ''; i < 20; i++) {
+      await p.waitForTimeout(200);
+      [a, b] = [await where('Left'), await where('Right')];
+      const now = JSON.stringify([a, b]);
+      if (a && b && now === was) break;
+      was = now;
+    }
+    check('phone: both items are on the screen', a && b, [a, b]);
     await p.touchscreen.tap(a.x, a.y);
     check('phone: a tap selects', (await sel(p)).join() === 'Left', await sel(p));
     // press and hold on another item: that one is meant

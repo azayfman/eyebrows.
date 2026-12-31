@@ -95,7 +95,8 @@ export default {
           x.air?.update(U.rel(pl), x.mesh.material.uniforms.l.value.toArray());
           const km = Math.max(1, x.mesh.position.length() - x.r);
           x.mesh.visible = (x.r / (km + x.r)) * f.px > 0.3;
-          if (km < best.km) best = { km, item: x };
+          // a small moon slows one down only when one goes there or is close to it
+          if (km < best.km && (x.kind !== 'moon' || U.chosen === x || U.target === x || km < x.r * 200)) best = { km, item: x };
         }
         this.best = best;
       },

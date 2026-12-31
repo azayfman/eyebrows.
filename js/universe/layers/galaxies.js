@@ -1,6 +1,9 @@
 // Galaxies at their real places: a list of those with a name, then the great surveys, piece by piece.
 import { MPC, PC, fromRaDec, length, place, say, toEq } from '../space.js';
 import { redshift, travel } from '../look/cosmos.js';
+import { jets } from '../look/jets.js';
+import { LOOKS } from '../look/known.js';
+import { marks, years } from '../look/marks.js';
 import { dice } from '../glsl.js';
 import { axes, closeups, code, decode, kindOf, lookOf, pack, patch, specks, unpack } from '../look/galaxy.js';
 
@@ -36,14 +39,19 @@ class Piece {
     this.mesh.onBeforeRender = () => {
       mat.uniforms.uHalf.value = half;
       mat.uniforms.uHide.value = this.hide;
+      mat.uniforms.uMore.value = this.more;
       mat.uniformsNeedUpdate = true;
     };
+    this.more = 1;
     this.off = [0, 0, 0]; // its middle from the camera, Mpc
   }
 }
 
 const SIZE = Array.from({ length: 256 }, (_, i) => decode.size(i)),
   PLACES = 6; // how many are drawn as whole galaxies at a time
+
+/** How much the eye sees of far galaxies: open is 0 inside a galaxy and 1 in the dark between them. For the cosmic web too. */
+export const gaze = { open: 0 };
 
 export default {
   id: 'galaxies',
@@ -56,13 +64,18 @@ export default {
       mat = specks(U, { uOpen: open, uReach: reach }),
       pieces = [],
       close = closeups(U),
+      blown = jets(U, PLACES),
       data = await U.load('core/galaxies.json.gz', 'json'),
       F = Object.fromEntries(data.fields.map((f, i) => [f, i])),
       byId = new Map(data.list.map((g, i) => [g[F.id], i])),
       made = new Map();
     U.items.kind('galaxy', 'Galaxies', 40);
+    U.items.kind('cluster', 'Clusters of galaxies', 42);
+    U.items.kind('lens', 'Lenses of gravity', 48);
+    U.items.kind('early', 'The first galaxies', 50);
+    U.items.kind('field', 'Deep looks', 52);
     U.items.kind('quasar', 'Quasars', 60);
-    far.add(close.mesh, close.dots);
+    far.add(close.mesh, close.dots, blown.mesh);
 
     /* ---- the galaxies with a name ---- */
     /** Place, tilt and size of a galaxy in the list. */
@@ -121,7 +134,7 @@ export default {
           id,
           name: g[F.name] || id.replace(/^(NGC|IC|UGC|PGC|HCG)(\d)/, '$1 $2'),
           also: [...(g[F.also] || []), id],
-          kind: 'galaxy',
+          kind: known.kind || 'galaxy',
           rank: rank(g, id),
           at: () => pl,
           r,
@@ -219,10 +232,7 @@ export default {
             facts: () => [
               ['Kind', l.kind === 5 ? 'Quasar' : TYPE(l.t)],
               ['Distance today', say(d * MPC)],
-              [
-                'Light on its way for',
-                travel(z) < 0.2 ? `${Math.round(travel(z) * 1000)} million years` : `${travel(z).toFixed(2)} billion years`,
-              ],
+              ['Light on its way for', years(travel(z))],
               ['Redshift', z.toFixed(4)],
               ['Light', `${Math.round(10 ** (-0.4 * (l.mv - 4.83)) / 1e6).toLocaleString('en-US')} million Suns`],
             ],
@@ -231,8 +241,31 @@ export default {
         wilds.set(l.id, it);
         return it;
       };
+    /** A galaxy of the surveys whose name is its place, if its box is here already. */
+    const byPlace = id => {
+      const m = /^J(\d\d)(\d\d)(\d\d\.\d)([+-])(\d\d)(\d\d)(\d\d)$/.exec(id);
+      if (!m) return null;
+      const u = fromRaDec((+m[1] + m[2] / 60 + m[3] / 3600) * 15, (m[4] === '-' ? -1 : 1) * (+m[5] + m[6] / 60 + m[7] / 3600), 1);
+      let best = null,
+        top = Math.cos(4e-5);
+      for (const s of pieces) {
+        if (s.named) continue;
+        const e = s.half / 32767;
+        for (let i = 0, j = 0; i < s.n; i++, j += 4) {
+          const x = s.p[j] * e + s.mid[0],
+            y = s.p[j + 1] * e + s.mid[1],
+            z = s.p[j + 2] * e + s.mid[2],
+            c = (x * u[0] + y * u[1] + z * u[2]) / Math.sqrt(x * x + y * y + z * z);
+          if (c > top) {
+            top = c;
+            best = [s, i];
+          }
+        }
+      }
+      return best && wild(lookAt(...best));
+    };
     U.items.source({
-      find: id => (byId.has(id) ? item(byId.get(id)) : wilds.get(id) || null),
+      find: id => (byId.has(id) ? item(byId.get(id)) : wilds.get(id) || byPlace(id)),
       search(q) {
         const w = q.replace(/\s+/g, ''),
           out = [];
@@ -264,7 +297,11 @@ export default {
             axes: G.axes,
             r: g[F.r] / 1000,
             at: G.at,
-            look: lookOf(G.id, g[F.t], g[F.bar], g[F.c], patch(g[F.mv], g[F.r])),
+            look: lookOf(G.id, g[F.t], g[F.bar], g[F.c], patch(g[F.mv], g[F.r]), {
+              ...LOOKS[G.id],
+              // the arms turn the way they do in photographs
+              ...(G.known.cw == null ? {} : { arm: [...(LOOKS[G.id]?.arm || [null, null, null]), G.known.cw ? -1 : 1] }),
+            }),
           };
           if (l.look.disc === 0) l.look.flat = G.flat;
         } else {
@@ -365,6 +402,40 @@ export default {
       last = [1e9, 0, 0, 0],
       best = { km: 1e24, item: null },
       near = { d: 1e9, piece: null, i: 0 };
+    let groups = null;
+    marks(U, ['cluster', 'field'], () => open.value).then(
+      m => (groups = m),
+      () => {},
+    );
+    /** Which galaxy of the surveys lies in a direction. */
+    function wildAt(dir, angle) {
+      let got = null,
+        left = 4e5;
+      if (open.value < 0.3) return null;
+      for (const s of pieces) {
+        if (s.named || left < 0) continue;
+        const D = length(s.off);
+        if (s.gap > 0) {
+          const c = (s.off[0] * dir[0] + s.off[1] * dir[1] + s.off[2] * dir[2]) / D;
+          if (Math.acos(Math.min(1, Math.max(-1, c))) > Math.asin(Math.min(1, (s.half * 1.7321) / D)) + angle) continue;
+        }
+        left -= s.n;
+        const e = s.half / 32767;
+        for (let i = 0, j = 0; i < s.n; i++, j += 4) {
+          const x = s.p[j] * e + s.off[0],
+            y = s.p[j + 1] * e + s.off[1],
+            z = s.p[j + 2] * e + s.off[2],
+            d = Math.sqrt(x * x + y * y + z * z),
+            c = (x * dir[0] + y * dir[1] + z * dir[2]) / d;
+          if (c < 0.999) continue;
+          // closer to the pointer is better, and so is brighter
+          const off = Math.acos(Math.min(1, c)),
+            w = off / angle + 0.35 * Math.log10(d / reach.value) + 0.12 * decode.mag(s.a[j]);
+          if (off < angle * 0.7 && (!got || w < got.w)) got = { w, s, i, off, d };
+        }
+      }
+      return got && { item: wild(lookAt(got.s, got.i)), off: got.off, km: got.d * MPC };
+    }
     /** Finds the closest galaxy and the largest ones on the screen. */
     function scan(f) {
       const least = (START * 0.9 * U.u.uDpr.value) / f.px;
@@ -412,6 +483,10 @@ export default {
           for (let k = 0; k < 3; k++) s.off[k] = s.mid[k] - cam[k];
           s.mesh.position.set(s.off[0], s.off[1], s.off[2]);
           s.gap = Math.max(0, length(s.off) - s.half * 1.7321);
+          // of a box far behind what one looks at the bright ones are enough, each with the light of those left out
+          const share = s.named ? 1 : Math.min(1, Math.max(0.12, ((2.5 * reach.value) / (s.gap + 1)) ** 1.4));
+          s.mesh.geometry.setDrawRange(0, Math.ceil(s.n * share));
+          s.more = share ** -0.6;
         }
         // which galaxy is close and which are large enough for a whole one: looked up again when that may have changed
         const moved = Math.hypot(cam[0] - last[0], cam[1] - last[1], cam[2] - last[2]);
@@ -464,7 +539,13 @@ export default {
         }
         list.sort((m, n) => n.d - m.d);
         close.show(list, f);
+        blown.show(list);
+        // for tests, and for whoever looks from the browser's console
+        const seen = (U.galaxies ??= {});
+        seen.whole = list.length;
+        seen.boxes = boxes;
         open.value += (to - open.value) * (Math.abs(to - open.value) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
+        gaze.open = open.value;
       },
       room: () => best,
       labels(f, add) {
@@ -484,6 +565,7 @@ export default {
           }
         seen.sort((a, b) => b[0] - a[0]);
         for (const [w, i, x, y, z] of seen.slice(0, 40)) add(item(i), Math.min(99, w), [x * MPC, y * MPC, z * MPC]);
+        groups?.labels(cam, f, add);
       },
       pick(dir, angle) {
         let got = null;
@@ -501,7 +583,9 @@ export default {
             if (off < angle && (!got || off / angle - Math.min(1, r * 8) < got.w))
               got = { w: off / angle - Math.min(1, r * 8), i: s.named[j], off, d };
           }
-        return got && { item: item(got.i), off: got.off, km: got.d * MPC };
+        if (got) return { item: item(got.i), off: got.off, km: got.d * MPC };
+        // then clusters, then any of the millions that is bright enough to be seen
+        return groups?.pick(cam, dir, angle) || wildAt(dir, angle);
       },
     };
   },

@@ -101,11 +101,43 @@ void main(){
   gl_FragColor = sqrt(clamp(vec4(old / 6., young / 6., dust / 4., gas / 4.), 0., 1.));
 }`;
 
-/** Draws maps on the graphics chip: map(look, size) gives a render target, to be thrown away with dispose(). */
+// The same picture from a photograph (scripts/universe/galaxies-looks.py), with grain that is finer than any photograph of it.
+const PHOTO = /* glsl */ `
+${NOISE}
+varying vec2 vUv;
+uniform sampler2D sheet; uniform float seed, n;
+void main(){
+  vec2 a = clamp(vUv, 1. / n, 1. - 1. / n) * .5, p = (vUv * 2. - 1.) * ${REACH.toFixed(2)};
+  vec4 m = vec4(texture2D(sheet, a).r, texture2D(sheet, a + vec2(.5, 0.)).r, texture2D(sheet, a + vec2(0., .5)).r, texture2D(sheet, a + .5).r);
+  float f = fbm(vec3(p * 24., seed), 5), t = ridged(vec3(p * 13., seed + 9.), 4);
+  gl_FragColor = m * vec4(1. + .06 * f, max(.3, 1. + .42 * f), .62 + .75 * t, max(.2, 1. + .8 * f));
+}`;
+
+/** Draws maps on the graphics chip: map(look, size, photo) gives a render target, to be thrown away with dispose(). photo: a texture, or none. */
 export function mapMaker(U) {
   const { THREE } = U;
-  let run = null;
-  return function map(s, size) {
+  const draw = (material, size) => {
+    const t = new THREE.WebGLRenderTarget(size, size, {
+        depthBuffer: false,
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        magFilter: THREE.LinearFilter,
+      }),
+      was = U.renderer.getRenderTarget();
+    U.post.run(material, t);
+    U.renderer.setRenderTarget(was);
+    return t;
+  };
+  let run = null,
+    print = null;
+  return function map(s, size, photo) {
+    if (photo) {
+      print ??= U.post.flat(PHOTO, { sheet: { value: null }, seed: { value: 0 }, n: { value: 1 } });
+      print.uniforms.sheet.value = photo;
+      print.uniforms.seed.value = s.mix[3];
+      print.uniforms.n.value = photo.userData.n;
+      return draw(print, size);
+    }
     run ??= U.post.flat(FRAG, {
       uArm: { value: new THREE.Vector4() },
       uBar: { value: new THREE.Vector4() },
@@ -119,15 +151,6 @@ export function mapMaker(U) {
     u.uRing.value.set(...s.ring);
     u.uMix.value.set(...s.mix);
     u.uTail.value.set(...s.tail);
-    const t = new THREE.WebGLRenderTarget(size, size, {
-        depthBuffer: false,
-        generateMipmaps: true,
-        minFilter: THREE.LinearMipmapLinearFilter,
-        magFilter: THREE.LinearFilter,
-      }),
-      was = U.renderer.getRenderTarget();
-    U.post.run(run, t);
-    U.renderer.setRenderTarget(was);
-    return t;
+    return draw(run, size);
   };
 }

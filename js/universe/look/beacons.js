@@ -49,7 +49,7 @@ export function beacons(U) {
       mesh.visible = open > 0.01 && got.length > 0;
       if (!mesh.visible) return;
       got.forEach((it, i) => {
-        U.rel(it.at(), rel);
+        U.rel(it.at(f.d), rel);
         at.setXYZ(i, rel[0] / MPC, rel[1] / MPC, rel[2] / MPC);
       });
       at.needsUpdate = true;

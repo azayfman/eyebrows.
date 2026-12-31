@@ -1,6 +1,20 @@
 // The Sun, the planets and the large moons. A first version: plain balls in the right places.
 import * as E from '../../astro/ephem.js';
 import { SOL, length, place } from '../space.js';
+import { airShell } from '../look/air.js';
+
+const AIRS = {
+  earth: { height: 68, thick: 0.265, haze: 0.03, hazeHeight: 1.4, dim: [0.004, 0.012, 0.0005] },
+  mars: {
+    height: 88,
+    colour: [0.9, 0.7, 0.5],
+    thick: 0.02,
+    haze: 0.3,
+    hazeColour: [1, 0.72, 0.48],
+    hazeHeight: 11,
+    dimHaze: [0.02, 0.12, 0.3],
+  },
+};
 
 export default {
   id: 'planets',
@@ -66,6 +80,7 @@ export default {
         }),
       );
       x.mesh.scale.setScalar(x.r);
+      if (AIRS[x.id]) near.add((x.air = airShell(U, { r: x.r, ...AIRS[x.id] })).mesh);
       near.add(x.mesh);
     }
     return {
@@ -77,9 +92,11 @@ export default {
           U.put(x.mesh, pl);
           const n = length(pl.p) || 1;
           x.mesh.material.uniforms.l.value.set(-pl.p[0] / n, -pl.p[1] / n, -pl.p[2] / n);
+          x.air?.update(U.rel(pl), x.mesh.material.uniforms.l.value.toArray());
           const km = Math.max(1, x.mesh.position.length() - x.r);
           x.mesh.visible = (x.r / (km + x.r)) * f.px > 0.3;
-          if (km < best.km) best = { km, item: x };
+          // a small moon slows one down only when one goes there or is close to it
+          if (km < best.km && (x.kind !== 'moon' || U.chosen === x || U.target === x || km < x.r * 200)) best = { km, item: x };
         }
         this.best = best;
       },

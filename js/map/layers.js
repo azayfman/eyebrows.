@@ -1021,7 +1021,7 @@ export const GROUPS = [
       id: 'alpr',
       name: 'License plate readers',
       color: '#ff6b57',
-      note: 'From DeFlock',
+      note: 'Mapped by volunteers in OpenStreetMap, so many are missing',
       heavy: true,
       ...alprLayer(false),
     },

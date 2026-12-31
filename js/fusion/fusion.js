@@ -826,7 +826,7 @@ export async function fusion() {
                 },
               ],
               Object.entries(m)
-                .filter(x => x[1]?.source)
+                .filter(x => x[1]?.source && !x[1].after) // what is made from another copy is no source of its own
                 .sort((a, b) => a[1].source.localeCompare(b[1].source)),
               { label: 'Copies made on a schedule' },
             )

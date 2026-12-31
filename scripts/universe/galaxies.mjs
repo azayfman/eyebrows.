@@ -305,6 +305,7 @@ function named() {
   const all = [...list.values()].sort((a, b) => a.mv - 5 * Math.log10(b.d / a.d) - b.mv || 0);
   for (const g of all) g.m = g.mv + 5 * Math.log10(g.d * (1 + (g.z || 0))) + 25;
   all.sort((a, b) => a.m - b.m);
+  depth(all);
   const near = { N: 1, W: 2, S: 3, E: 4 };
   save(
     'core/galaxies.json.gz',
@@ -330,6 +331,7 @@ function named() {
         'near',
         'pgc',
         'kind',
+        'deep', // Mpc: how far it is drawn behind its measured distance, see depth()
       ],
       list: all.map(g => {
         const also = [...new Set(g.also)].filter(n => n !== g.name && n !== g.id);
@@ -353,6 +355,7 @@ function named() {
           near[KNOWN[g.id]?.near] || 0,
           g.pgc || 0,
           g.k || 0,
+          fix(g.deep || 0),
         ];
       }),
       known: Object.fromEntries(
@@ -386,6 +389,40 @@ function named() {
     );
   }
   return all;
+}
+
+/**
+ * Depth for the groups among the galaxies with names. Many distances are those of a whole group, which would make it a flat sheet, and in
+ * redshift a cluster is a needle. Each group becomes about as deep as it is wide on the sky; who stands where in it is chance.
+ */
+function depth(all) {
+  let made = 0;
+  const by = [...all].sort((a, b) => a.d - b.d);
+  by.forEach((g, i) => {
+    if (g.d < 3 || g.d > 400 || (g.how !== 'g' && g.how !== 'z')) return;
+    const span = g.how === 'g' || g.d === 16.5 ? 0.05 * g.d : 25,
+      l = [];
+    for (const way of [-1, 1])
+      for (let j = i + (way < 0 ? 0 : 1); by[j] && Math.abs(by[j].d - g.d) <= span; j += way) {
+        const o = by[j],
+          y = (o.dec - g.dec) * RAD * g.d,
+          x = (((o.ra - g.ra + 540) % 360) - 180) * Math.cos(g.dec * RAD) * RAD * g.d;
+        if (Math.hypot(x, y) < 2.2) l.push([x, y, o.d]);
+      }
+    if (l.length < (span === 25 ? 8 : 3)) return;
+    const n = l.length,
+      mean = k => l.reduce((s, v) => s + v[k], 0) / n,
+      m = [mean(0), mean(1), l.map(v => v[2]).sort((a, b) => a - b)[n >> 1]],
+      wide = Math.sqrt(l.reduce((s, v) => s + (v[0] - m[0]) ** 2 + (v[1] - m[1]) ** 2, 0) / n / 2),
+      far = Math.sqrt(l.reduce((s, v) => s + (v[2] - m[2]) ** 2, 0) / n);
+    let seed = 7;
+    for (const c of g.id) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) | 0;
+    if (far < wide)
+      g.deep = wide * 1.73 * (chance(seed) + chance(seed + 1) + chance(seed + 2) + chance(seed + 3) - 2) + (m[2] - g.d) * 0.5;
+    else g.deep = m[2] + (g.d - m[2]) * (wide / far) - g.d;
+    made++;
+  });
+  console.log(made, 'galaxies with names got their depth in a group');
 }
 
 /* ---- all galaxies of the surveys ---- */

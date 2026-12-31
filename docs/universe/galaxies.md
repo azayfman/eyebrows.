@@ -6,7 +6,7 @@ Everything outside the Milky Way. Code: `js/universe/layers/galaxies.js` (galaxi
 
 - Flat universe, Planck 2018: H0 67.66 km/s/Mpc, matter 0.3111. Places are **distances today** (comoving). Facts also give how long the light has been on its way: a galaxy with redshift 1 is 11 billion light years away today, its light took 7.9 billion years.
 - About 2,000 of the galaxies with names have distances that were measured without redshift (pulsating and exploding stars, brightness of the reddest giants): the Local Volume Database within some 10 million light years, Cosmicflows-4 further out. Their scale is about 10 % shorter than redshifts give; between 40 and 250 Mpc the two are blended so that nothing tears.
-- In a cluster galaxies fall to and fro at a thousand km/s. Redshift alone would draw every cluster as a needle that points at us. So groups are searched for (close on the sky, less close in depth) and made as deep as they are wide.
+- In a cluster galaxies fall to and fro at a thousand km/s. Redshift alone would draw every cluster as a needle that points at us. So groups are searched for (close on the sky, less close in depth) and made as deep as they are wide. For galaxies with names, whose distance is often that of their whole group, the measured distance stays as it is and `deep` holds how far in front of or behind it they are drawn (chance, about as much as the group is wide).
 
 ## What is measured and what is generated
 

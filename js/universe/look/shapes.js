@@ -11,9 +11,10 @@ export const KINDS = {
     float open = smoothstep(.0, .5, c.z * uB.z + .1 * S(p * .7)) * (1. - smoothstep(.45, .8, length(c.xy)));
     float wall = bump(r - uA.w * 1.12, .13), t = T(w * .42), t2 = T(w * 1.25 + .2);
     vec3 dir = c / (length(c) + 1e-3); float finger = smoothstep(.12, .62, S(dir * .42 + length(c) * .10) + .45 * S(w * .8 + .3) + .25 * F(w * .35));
-    float gas = body * hollow * (.10 + .55 * wall + uB.y * t * (.35 + t2)) * (1. - .75 * open);
+    float gas = body * hollow * (.05 + .42 * wall * (.35 + t2) + uB.y * .9 * t * t * (.35 + t2)) * (1. - .75 * open);
     float dust = body * smoothstep(uA.w * .75, uA.w * 1.35, r) * (finger * uB.x + .22 * t * uB.x + uB.w * smoothstep(.45, .9, H(w * .5) * .8 + .3 * t2)) * (1. - .85 * open);
-    return vec4(gas + dust * .35, dust, 0., 0.); }`,
+    dust = max(dust, body * uB.w * smoothstep(.62, .92, T(w * .38 + .63) * .75 + .3 * t2) * smoothstep(-.1, .25, w.z)); // lanes in front of the glow
+    return vec4(gas + dust * .3, dust, 0., 0.); }`,
   /** Starlight on dust. a: stretch xyz, clumps. */
   reflect: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .4, .24) + warp(p * 1.4, .05); float body = 1. - smoothstep(.25, .92, length(w * uA.xyz));
@@ -27,7 +28,7 @@ export const KINDS = {
   remnant: `vec4 shape(vec3 p){
     vec3 q = p * uB.xyz, w = q + warp(q * .45, .16) + warp(q * 1.6, .035); float r = length(w), k = uA.x;
     float torn = smoothstep(-.35, .35, S(q * .55 + .5) + uA.z * .5 - .2), sheet = bump(r - k + .05 * S(q * 1.3), uA.y);
-    float t = T(w * .7 + .1), t2 = T(w * 2.1 + .5), lines = pow(t, 1.4) * (.3 + 1.3 * t2);
+    float t2 = T(w * 1.9 + .5), lines = .22 + .55 * net(w * .55 + .1) * (.35 + .9 * t2) + .35 * t2;
     float second = bump(r - k * .86 + .07 * S(q * .9 + .3), uA.y * 1.3) * smoothstep(.0, .5, S(q * .7 + .8));
     float own = (sheet * torn + .55 * second) * lines + uA.w * (1. - smoothstep(k * .5, k * 1.05, r)) * (.25 + .5 * H(w * .6));
     return vec4(0., .05 * own, own * .75, clamp(uB.w + .75 * S(q * 1.1 + .6) + .4 * (k - r) / uA.y * .3, 0., 1.)); }`,
@@ -36,11 +37,11 @@ export const KINDS = {
     vec3 q = p; q.yz *= turn(uC.x); q.xz *= turn(uC.y); q += warp(q * .8, .035) + warp(q * 2.4, .012);
     float rho = length(q.xy), lobe = mix(1., .32 + 1.05 * smoothstep(.0, .62, abs(q.z)) * (1. - .4 * smoothstep(.62, 1., abs(q.z))), uB.x);
     float r = length(vec3(q.xy / (uA.xy * lobe), q.z / uA.z)), t = T(q * .9), t2 = T(q * 2.6);
-    float shell = bump(r - 1., uA.w) * (.55 + .7 * t) * (.7 + .5 * t2), belt = bump(rho - uA.x * .55, .09) * bump(q.z, .11) * uB.x * 1.2;
+    vec3 way = q / (length(q) + 1e-3); float comb = T(way * 1.6 + length(q) * .1), shell = (bump(r - 1., uA.w) * .7 + .8 * bump(r - 1.02, uA.w * .32)) * (.25 + .8 * t * t + .75 * comb * t2), belt = bump(rho - uA.x * .55, .09) * bump(q.z, .11) * uB.x * 1.2;
     float inner = uC.z * bump(length(q / uA.xyz) - .52, uA.w * .8) * (.5 + .8 * t2), fill = .10 * (1. - smoothstep(.7, 1.05, r));
-    vec3 dir = q / (length(q) + 1e-3); float rays = smoothstep(.35, .8, T(dir * .9 + length(q) * .06));
+    float rays = smoothstep(.3, .9, T(way * .9 + length(q) * .06));
     float halo = uB.y * smoothstep(1.75, 1.0, r) * smoothstep(.9, 1.15, r) * (.10 + .30 * rays);
-    float knots = uB.z * bump(r - .93, .10) * smoothstep(.62, .9, H(vec3(dir * 2.2 + r * .15)));
+    float knots = uB.z * bump(r - .93, .10) * smoothstep(.62, .9, H(vec3(way * 2.2 + r * .15)));
     return vec4(shell + belt + inner + fill + halo + knots * .5, knots * .8 + belt * .35 + shell * .10, 0., 0.); }`,
 };
 
@@ -135,11 +136,10 @@ export const GREAT = {
   // Threads around a blue glow: the Crab. The threads carry the heavy elements, the glow comes from fast electrons of the pulsar in the middle
   crab: `vec4 shape(vec3 p){
     vec3 q = p; q.xy *= turn(-.75); q /= vec3(.86, .60, .62); vec3 w = q + warp(q * .55, .16) + warp(q * 1.7, .04); float r = length(w), in_ = 1. - smoothstep(.55, 1.02, r + .06 * S(q * 1.2));
-    // a net of threads: where two foldings of noise cross zero together
-    float a = S(w * .62 + .1) + .5 * S(w * 1.5), b = S(w * .62 + .55) + .5 * S(w * 1.5 + .4), net = exp(-28. * a * a) + exp(-28. * b * b), knot = exp(-9. * (a * a + b * b));
-    float cage = smoothstep(.28, .75, r) * in_ * (net * .42 + knot * .7) * (.4 + 1.2 * T(w * 1.8)), glow = pow(in_, 1.5) * (.30 + .28 * T(vec3(w.xy * .8, w.z * .8)) + .12 * S(w * .8)) * exp(-r * r * 1.1);
-    // the hue goes from red threads over green to the blue of the glow
-    return vec4(0., cage * .25, clamp(cage * .8 + glow * .42, 0., 1.), clamp(glow * 1.2 / (glow * 1.2 + cage * 1.4 + .001) + .22 * S(w * .5), 0., 1.)); }`,
+    float n1 = net(w * .50 + .1), n2 = net(w * 1.25 + .3), cage = smoothstep(.30, .80, r) * in_ * (n1 * .75 + n2 * .45 + n1 * n2 * .8) * (.35 + .9 * T(w * 1.8));
+    float glow = pow(in_, 1.4) * (.10 + .20 * T(vec3(w.xy * .8, w.z * .8)) + .05 * S(w * .8)) * exp(-r * r * 1.4);
+    // from red threads over green ones to the blue of the glow
+    return vec4(0., cage * .22, clamp(cage * .95 + glow * .5, 0., 1.), clamp(glow * 1.5 / (glow * 1.5 + cage * 1.3 + .001) + .25 * S(w * .5), 0., 1.)); }`,
   // Shells inside shells, two caps along the long axis and thin jets: the Cat's Eye
   cat: `
     float egg(vec3 q, vec3 r, float k){ return bump((length(q / r) - 1.) * min(r.x, r.z), k); }
@@ -166,7 +166,7 @@ export const GREAT = {
   // Knots and threads flung out by a young remnant: Cassiopeia A
   casa: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .7, .10) + warp(p * 2.1, .035); float r = length(w) * 1.08, t = T(w * 1.2), t2 = T(w * 3.1), h = H(w * 1.9), k = smoothstep(-.25, .3, S(p * .75 + .2));
-    float ring = bump(r - .62 + .05 * S(p * 1.3), .085) * (.18 + 1.5 * t * t2 + .8 * pow(h, 3.)) * (.3 + .9 * k), rim = .22 * bump(r - .87, .022) * (.5 + t), haze = .07 * (1. - smoothstep(.5, .88, r));
+    float ring = bump(r - .64 + .06 * S(p * 1.3), .075) * (1.1 * net(w * .8) * (.4 + t2) + 1.1 * pow(h, 4.) + .25 * t * t2) * (.12 + 1.1 * k), rim = .22 * bump(r - .87, .022) * (.5 + t), haze = .07 * (1. - smoothstep(.5, .88, r));
     vec3 j = p; j.xy *= turn(-.45); float jet = (1. - smoothstep(.0, .10, abs(j.y) - .12 * (-j.x - .5))) * smoothstep(-.95, -.75, j.x) * smoothstep(-.45, -.6, j.x) * bump(p.z, .16) * t2;
     return vec4(0., .1 * ring, ring + rim + haze + .5 * jet, clamp(.35 + .9 * S(p * .9 + .7) + .4 * (r - .6), 0., 1.)); }`,
   // A dark cloud around several stars, each of which colours its own part
@@ -177,11 +177,11 @@ export const GREAT = {
   // One half of a huge thin shell
   loop: `vec4 shape(vec3 p){
     vec3 w = p * vec3(1., .92, 1.1) + warp(p * .35, .14) + warp(p * 1.3, .04); float r = length(w), t = T(w * .7), t2 = T(w * 2.1), side = smoothstep(.55, -.25, w.x + .35 * w.y);
-    float s = bump(r - .76, .045) + .5 * bump(r - .70 - .06 * S(p * .8), .035); return vec4(0., 0., s * (.10 + 1.1 * t * t2 + .4 * t) * side * (.7 + .3 * S(p * .6)) + .02 * side * (1. - smoothstep(.6, .8, r)), .08 + .2 * t2); }`,
+    float s = bump(r - .78, .032) + .45 * bump(r - .72 - .05 * S(p * .8), .025); return vec4(0., 0., s * (.05 + 1.3 * net(w * .6) * (.3 + t2) + .3 * t) * side * (.7 + .3 * S(p * .6)) + .02 * side * (1. - smoothstep(.6, .8, r)), .08 + .2 * t2); }`,
   // Starlight on dust that streams past the Seven Sisters: fine parallel threads
   pleiades: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .35, .15), q = w; q.xy *= turn(.55); float t = T(vec3(q.x * .28, q.y * 1.6, q.z * .8)), t2 = T(vec3(q.x * .8, q.y * 4.2, q.z * 2.)), body = 1. - smoothstep(.2, .9, length(p * vec3(1., 1., 1.25)) + .18 * S(p * .6));
-    float d = body * (.10 + .55 * t * (.4 + t2) + .25 * smoothstep(.0, .6, S(p * .8 + .3))); return vec4(0., d, 0., 0.); }`,
+    float d = body * (.03 + .95 * t * t * (.25 + t2) + .16 * smoothstep(.0, .8, S(p * .8 + .3))); return vec4(0., d, 0., 0.); }`,
   // A ragged curtain of dust lit from one side
   witch: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .45, .13) + warp(p * 1.5, .05); w.xy *= turn(-.25); float t = T(w * vec3(1.1, .6, .9)), t2 = T(w * 2.1), line = w.x + .10 * sin(w.y * 4.2 + .8) + .10 * S(vec3(w.y * .8, .2, .4));
@@ -196,7 +196,7 @@ export const GREAT = {
   tarantula: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .4, .19) + warp(p * 1.2, .055), c = w - uStars[0].xyz; float r = length(c), t = T(w * .5 + .1), t2 = T(w * 1.5), t3 = T(w * 3.2), body = 1. - smoothstep(.35, .95, r + .15 * S(p * .7)), g = 0.;
     for (int i = 0; i < 5; i++) { float k = float(i); vec3 o = vec3(sin(k * 2.4 + 1.), cos(k * 2.4 + .3), sin(k * 4.1)) * (.16 + .09 * k); float q = length(w - o) + .05 * S(p * 1.4 + k); g += bump(q - .15 - .045 * k, .030) * (.4 + .4 * t2); }
-    g = body * (g * .55 + .08 + 1.25 * t * t2 + .35 * t2 * t3) * smoothstep(.02, .09, r); float dust = body * smoothstep(.2, .5, r) * (.35 * smoothstep(.45, .8, H(w * .6)) + .15 * t); return vec4(g, dust, 0., 0.); }`,
+    g = body * (g * .8 + .02 + .9 * t * t * t2 + .55 * net(w * .55 + .2) * t2 + .2 * t2 * t3) * smoothstep(.02, .12, r); float dust = body * smoothstep(.2, .5, r) * (.35 * smoothstep(.45, .8, H(w * .6)) + .15 * t); return vec4(g, dust, 0., 0.); }`,
   // Two rings that lie across each other around a wide hollow, with thousands of comet-like knots on the inner edge: the Helix
   helix: `vec4 shape(vec3 p){
     vec3 q = p; q.yz *= turn(.5); q.xz *= turn(-.25); q += warp(q * .8, .035) + warp(q * 2.2, .012); vec3 u = q; u.xz *= turn(.75); float t = T(q * .9), t2 = T(q * 2.8), a = atan(q.y, q.x), rho = length(q.xy), rh2 = length(u.xy);

@@ -12,6 +12,12 @@
 .astro > .col {
   min-height: 0;
 }
+.astro.whole {
+  grid-template-columns: minmax(0, 1fr);
+}
+.astro.whole > .col {
+  display: none;
+}
 /* buttons, picture, time: one above the other, so that nothing covers the picture */
 .sky {
   display: flex;

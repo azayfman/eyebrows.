@@ -186,6 +186,8 @@ addEventListener('fetch', e => {
   if (e.request.headers.has('range')) return;
   const rel = url.pathname.slice(root.pathname.length);
   if (rel.startsWith('data/cells/') || rel === 'sw.js') return; // many small map pieces: left to the browser
+  // so are the large maps and catalogues of the universe; what is under core/ is kept, so that it opens without a connection
+  if (rel.startsWith('data/universe/') && !rel.startsWith('data/universe/core/')) return;
   if (rel.startsWith('data/')) return e.respondWith(dataFile(e.request, url));
   if (e.request.mode === 'navigate' && rel !== '' && rel !== 'index.html') return;
   e.respondWith(shellFile(e.request, url));

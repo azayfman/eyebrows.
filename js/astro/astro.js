@@ -55,9 +55,10 @@ const DAY = 864e5,
       ['deep', 'Deep sky'],
       ['saved', 'Saved'],
     ],
+    universe: [], // has lists of its own
   },
   NEEDS = { craft: 'craft', asteroids: 'asteroids', stars: 'sky', deep: 'sky' }, // the file behind each list
-  TITLE = { solar: 'Solar system', sky: 'Night sky', deep: 'Deep space' },
+  TITLE = { solar: 'Solar system', universe: 'Universe', sky: 'Night sky', deep: 'Deep space' },
   HINT = {
     solar:
       'Picture of the solar system. Arrow keys turn it, plus and minus zoom, Home shows all of it, Escape clears the selection.',
@@ -138,7 +139,8 @@ export async function astro() {
     notice = h('div', { class: 'skynote', role: 'status', hidden: true }),
     deep = h('div', { class: 'gall', hidden: true }),
     tools = h('div', { class: 'skytools', role: 'group', 'aria-label': 'Time' }),
-    box = h('div', { class: 'sky' }, bar, notice, h('div', { class: 'stage' }, pic.cv, deep), tools),
+    stage = h('div', { class: 'stage' }, pic.cv, deep),
+    box = h('div', { class: 'sky' }, bar, notice, stage, tools),
     left = h('div', { class: 'col' }),
     selB = h('div'),
     dateB = h('div'),
@@ -310,13 +312,61 @@ export async function astro() {
     put('astro.mode', m);
     modeB.forEach(([id, b]) => b.setAttribute('aria-pressed', id === m));
     solarOnly.forEach(b => (b.hidden = m !== 'solar'));
-    zoomB.forEach(b => (b.hidden = m === 'deep'));
+    zoomB.forEach(b => (b.hidden = m === 'deep' || m === 'universe'));
     deep.hidden = m !== 'deep';
-    pic.cv.hidden = tools.hidden = m === 'deep';
+    pic.cv.hidden = m === 'deep' || m === 'universe';
+    tools.hidden = m === 'deep';
     if (HINT[m]) pic.cv.setAttribute('aria-label', HINT[m] + ALSO);
-    sideBar();
+    // the universe fills the screen and has lists of its own
+    el.classList.toggle('whole', m === 'universe');
+    if (m !== 'universe') sideBar();
     if (m === 'deep') gallery();
+    space(m === 'universe');
     pic.redraw();
+  }
+  /* ---- the universe: loaded when it is opened for the first time ---- */
+  let uni, wanted;
+  async function space(yes) {
+    if (uni) {
+      const u = await uni.catch(() => null);
+      if (u) {
+        u.el.hidden = !(yes && S.mode === 'universe');
+        u.play(!u.el.hidden);
+        if (wanted && !u.el.hidden) u.open(wanted);
+        wanted = null;
+        return;
+      }
+      stage.querySelector('.universe')?.remove();
+      uni = null;
+    }
+    if (!yes) return;
+    const wait = h('div', { class: 'universe' }, h('div', { class: 'uwait' }, spinner('Opening the universe…')));
+    stage.append(wait);
+    uni = import('../universe/universe.js').then(m =>
+      m.universe(S, { say: toast, back: (id, to = 'solar') => (mode(to), select(id), go(id)) }),
+    );
+    try {
+      const u = await uni;
+      wait.replaceWith(u.el);
+      return space(S.mode === 'universe');
+    } catch (e) {
+      console.error(e);
+      set(
+        wait,
+        h(
+          'div',
+          { class: 'uwait' },
+          h(
+            'p',
+            { class: 'note' },
+            /webgl|context/i.test(e.message)
+              ? 'This browser cannot draw in 3D right now. Another tab may use too much of it, or it is switched off. '
+              : `The universe could not be opened: ${e.message} `,
+            btn('Try again', () => space(S.mode === 'universe'), 'sm'),
+          ),
+        ),
+      );
+    }
   }
 
   /* ---- files ---- */
@@ -1066,5 +1116,15 @@ export async function astro() {
   set(eventB, h('li', spinner('Working out the dates…')));
   setTimeout(() => showEvents(true), 60);
   Object.keys(O.FILES).forEach(fetchFile);
-  return { el, open: () => pic.redraw() };
+  return {
+    el,
+    /** sub: "universe", or "universe/saturn" to be at something in it. */
+    open(sub) {
+      if (sub === 'universe') {
+        wanted = decodeURIComponent(location.hash.split('/').slice(3).join('/')) || null;
+        if (S.mode !== 'universe' || wanted) mode('universe');
+      }
+      pic.redraw();
+    },
+  };
 }

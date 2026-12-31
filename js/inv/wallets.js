@@ -127,6 +127,25 @@ const partners = (m, known) => {
   return l;
 };
 const count = (m, a) => a && m.set(a, (m.get(a) || 0) + 1);
+/**
+ * Asks a computer of the Ethereum network itself what stands at an address: { contract, helper, sent }. sent: movements it
+ * has sent out, which each address counts itself. Null when there was no usable answer.
+ */
+async function onChain(a, t) {
+  const ask = (id, method) => ({ jsonrpc: '2.0', id, method, params: [a, 'latest'] }),
+    r = await t.ask('Ethereum (PublicNode)', 'https://ethereum-rpc.publicnode.com/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify([ask(1, 'eth_getCode'), ask(2, 'eth_getTransactionCount')]),
+      timeout: 8000,
+    }),
+    of = id => (Array.isArray(r) ? r.find(x => x.id === id)?.result : null),
+    code = of(1);
+  if (!/^0x/.test(code || '')) throw new Error('No usable answer');
+  // since 2025 a personal wallet can borrow the program of a contract; it then holds only a note of which one
+  const helper = /^0xef0100/i.test(code);
+  return { contract: code.length > 2 && !helper, helper, sent: /^0x/.test(of(2) || '') ? parseInt(of(2), 16) : null };
+}
 async function ethereum(a, t) {
   const E = 'https://api.ethplorer.io/';
   if (a.length === 66) {
@@ -146,21 +165,32 @@ async function ethereum(a, t) {
         }
       : { note: 'Ethplorer knows no movement with this number.' };
   }
-  const [known, r, l] = await Promise.all([
+  const [known, r, l, at] = await Promise.all([
       listed(t),
       t.ask('Ethplorer', `${E}getAddressInfo/${Q(a)}?apiKey=freekey`),
       t.soft('Ethplorer (movements)', t.ask('Ethplorer', `${E}getAddressTransactions/${Q(a)}?apiKey=freekey&limit=50`)),
+      t.soft('Ethereum (PublicNode)', onChain(a, t)),
     ]),
-    m = new Map();
+    m = new Map(),
+    // Ethplorer sends an empty note about the contract for every address, and a filled one for those it knows to be one
+    made = !!r.contractInfo?.creatorAddress || !!r.tokenInfo,
+    MOST = 100; // it lists no more tokens than this
   for (const x of l || []) count(m, x.from?.toLowerCase() === a.toLowerCase() ? x.to : x.from);
   const p = partners(m, known);
   return {
     facts: {
       'Balance (ETH)': r.ETH?.balance?.toFixed(4),
-      Movements: r.countTxs == null ? '' : num(r.countTxs),
+      'Movements sent by it': at?.sent == null || at.contract ? '' : num(at.sent),
       'Last movement': l?.[0] && day(l[0].timestamp * 1e3),
-      Tokens: r.tokens?.length,
-      Contract: r.contractInfo ? 'Yes' : 'No',
+      'Kinds of token': r.tokens?.length ? (r.tokens.length >= MOST ? `at least ${MOST}` : num(r.tokens.length)) : 'None',
+      'What it is':
+        at?.contract || made
+          ? 'A contract: a program, not a person’s wallet'
+          : at?.helper
+            ? 'An ordinary wallet that uses the program of a contract'
+            : at
+              ? 'An ordinary wallet, not a contract'
+              : '',
       [FLAG]: p.fact,
     },
     items: p.items,

@@ -23,7 +23,7 @@ Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/uni
 
 ## What is generated
 
-Shown to the reader under `made`: the whole surface of the moons of Uranus (Voyager 2 saw only their southern halves), of the bodies beyond Neptune and of small moons; the unseen parts of Pluto, Charon and Triton; everything finer than the maps. Sizes of about 360 small moons are a guess. `unseen` in `planets.py` makes the maps from the measured colour and brightness.
+Shown to the reader under `made`: the whole surface of the moons of Uranus (Voyager 2 saw only their southern halves), of the bodies beyond Neptune and of small moons; the unseen parts of Pluto, Charon and Triton; the brightness of the poles of Ceres (from its measured heights); everything finer than the maps. Sizes of about 360 small moons are a guess. `unseen` in `planets.py` makes the maps from the measured colour and brightness.
 
 ## Sources
 
@@ -45,5 +45,8 @@ Colours of grey maps come from measured colours of the body.
 
 ## Traps
 
+- Some USGS maps (Europa, Ganymede, Callisto, Titan, Pluto, Charon) have longitude 180 in their middle, the others 0. `shift: 180` in `bodies.js` says so. Check a new map with a crater whose place is known.
+- The night map of the Earth also shows snow and sand by moonlight. `surface.js` takes only what is brighter than that for city lights.
+- `from` of an item decides from where one looks after a flight. It points to 40 degrees beside the Sun, so that one never arrives at a black ball; the test checks this for all large bodies.
 - Pillow reads some of the USGS height files wrongly (two bytes with a sign, not packed). `heights` reads those itself. The sign that it went wrong: a planet of spikes, and a file ten times too large.
 - A map file never changes its content under the same name: use `v` in `bodies.js`.

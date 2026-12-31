@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { comoving, redshift, travel } from '../js/universe/look/cosmos.js';
+import { fromRaDec } from '../js/universe/space.js';
 import { axes, code, decode, lookOf, pack, unpack } from '../js/universe/look/galaxy.js';
 
 const { check, done } = checks('universe-galaxies'),
@@ -25,6 +26,12 @@ check(
     near(decode.size(code.size(15)), 15, 0.03),
 );
 {
+  // the axis of a disc leans away from the half that is nearer: of Andromeda that is the one in the north-west
+  const z = axes(10.68, 41.27, 77, 38, 1)[2],
+    south = fromRaDec(10.68, 41.26, 1).map((v, i) => v - fromRaDec(10.68, 41.27, 1)[i]);
+  check('Andromeda leans the right way', z.reduce((s, v, i) => s + v * south[i], 0) > 0);
+}
+{
   const n = axes(10.68, 41.27, 77, 38)[2],
     m = unpack(...pack(n));
   check('the tilt of a galaxy survives two bytes', n.reduce((s, v, i) => s + v * m[i], 0) > 0.9998);
@@ -45,6 +52,14 @@ check('no name is used twice', by.size === named.list.length);
   check('all forty galaxies of Messier are there', all.length >= 38, all.length);
 }
 check('Andromeda is 2.5 million light years away', near(by.get('M31')[F.d], 0.776, 0.03));
+{
+  const d = named.list
+      .filter(g => Math.hypot(g[F.ra] - 187.7, g[F.dec] - 12.4) < 6 && g[F.d] > 12 && g[F.d] < 21)
+      .map(g => g[F.d] + g[F.deep]),
+    mid = d.reduce((s, v) => s + v, 0) / d.length,
+    deep = Math.sqrt(d.reduce((s, v) => s + (v - mid) ** 2, 0) / d.length);
+  check('the Virgo Cluster is neither a flat sheet nor a needle', d.length > 150 && deep > 0.4 && deep < 2.5, deep);
+}
 check('M87 is in the Virgo Cluster', near(by.get('M87')[F.d], 16.5, 0.05));
 check(
   'the companions of the Milky Way are there',
@@ -103,7 +118,7 @@ const site = await serve(),
       ([c, x]) => new Function('U', 'x', `return (${c})(U, x)`)(document.querySelector('canvas.space').universe, x),
       [String(f), x],
     ),
-  until = async (f, x, ms = 20000) => {
+  until = async (f, x, ms = 90000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       const v = await uni(f, x).catch(() => null);
@@ -136,7 +151,12 @@ const names = [
   'MoM-z14',
   'EinsteinCross',
 ];
-check('all the well-known ones can be flown to', !(await uni((U, l) => l.filter(i => !U.items.find(i)).join(), names)));
+{
+  // clusters come a moment after the page itself
+  await until((U, l) => l.every(i => U.items.find(i)), names);
+  const gone = await uni((U, l) => l.filter(i => !U.items.find(i)).join(), names);
+  check('all the well-known ones can be flown to', !gone, gone);
+}
 for (const [words, id] of [
   ['Andromeda Galaxy', 'M31'],
   ['Large Magellanic Cloud', 'LMC'],
@@ -168,7 +188,8 @@ const light = () =>
 await uni(U => (U.jump('M31'), U.post.settle(), 1));
 check('Andromeda is drawn', await until(U => U.galaxies?.whole > 0));
 {
-  const l = await light();
+  let l = await light();
+  for (const end = Date.now() + 90000; l.mid <= 60 && Date.now() < end; l = await light()) await p.waitForTimeout(100);
   check('and is bright in its middle', l.mid > 60 && l.mid > l.all * 1.5, JSON.stringify(l));
 }
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));

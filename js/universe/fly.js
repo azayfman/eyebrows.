@@ -645,7 +645,7 @@ export function makeFly(U) {
       aim(dir, ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))), 2.3 * f.dt * smooth(-0.2, 0.7, t.t));
       straighten(f.dt * 2.4 * smooth(0.05, 0.3, u));
     }
-    t.rush = smooth(0.2, 0.9, fast / here) * smooth(0.3, 0.88, dot(way, ahead()));
+    t.rush = smooth(0.2, 0.9, fast / here) * smooth(0.5, 0.95, dot(way, ahead()));
     if (t.t >= T) {
       if (t.q) cam.q.copy(t.q);
       else aim(unit(rel(t.item.at(f.d))), 1);

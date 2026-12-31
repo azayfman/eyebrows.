@@ -2,6 +2,7 @@
 // Always the same for the same star. They are marked as made up wherever they are shown.
 import { dice } from '../glsl.js';
 import { massOf } from '../look/world-kind.js';
+import { PC } from '../space.js';
 
 export const MADE = 'Nobody has seen planets here. These are made up from what is common around such stars.';
 /**
@@ -77,7 +78,7 @@ export function imagine(star, sun) {
     }
   }
   if (!planets.length) return null;
-  const at = sun.place.a.at.map((v, i) => v + sun.place.p[i] / 3.085677581491367e13);
+  const at = sun.place.a.at.map((v, i) => v + sun.place.p[i] / PC);
   const row = [
     star.id,
     star.name,

@@ -24,7 +24,7 @@ void main(){
   // the light ahead turns bluer and the light behind redder, as it does at high speed
   float k = look.x * (1. + .42 * uWarp * cosine);
   vec3 hue = heat(clamp(k, 2400., 26000.));
-  vec3 head = mat3(viewMatrix) * p, tail = mat3(viewMatrix) * (p + uDir * uLong * (.55 + .9 * look.z));
+  vec3 head = mat3(viewMatrix) * p, tail = mat3(viewMatrix) * (p + uDir * uLong * (.55 + .9 * look.z + .6 * look.y * look.y));
   float a = -head.z, b = -tail.z, near = .035;
   gl_Position = vec4(2., 2., 2., 1.); vC = vec3(0.); vS = vec3(0.); vL = 0.;
   if (max(a, b) <= near || fade * uLight + dust <= .0005) return;
@@ -34,7 +34,10 @@ void main(){
   // a line that leaves the picture need not be drawn for thousands of pixels beyond it
   float len = length(along); vec2 n = len > .01 ? along / len : vec2(1., 0.);
   float most = length(uRes) * 1.2; if (len > most) { h = t + n * most; len = most; }
-  float wide = uDpr * mix(.5, 1.2, look.y * look.y) * (1. + .55 * uWarp * smoothstep(.9, .15, far));
+  // only a few are thick, and the shorter a line the finer it is, so that in the end it is a point again and never a dash;
+  // finer than half a pixel cannot be drawn, so from there on it gets fainter instead
+  float fine = uDpr * mix(.5, 1.05, pow(look.y, 6.)) * (1. + .3 * uWarp * smoothstep(.9, .15, far)) * mix(.35, 1., smoothstep(2., 90., len / uDpr));
+  float wide = max(fine, .5 * uDpr), faint = fine / wide;
   float edge = wide * 2.2 + 1.;
   vec2 at = position.x < .5 ? t - n * edge : h + n * edge;
   at += vec2(-n.y, n.x) * position.y * edge;
@@ -43,13 +46,13 @@ void main(){
   vL = len;
   // drawn out over a line the same light is fainter, but not by as much as it would really be: one wants to see it
   float thin = pow(wide * 2. / (wide * 2. + len), .3);
-  vC = mix(hue, vec3(1.), .12) * fade * uLight * (.17 + 1.5 * look.y * look.y) * thin * (1. + .5 * uWarp * (1. - far)) + vec3(.62, .66, .74) * dust * (.35 + .65 * look.y);
+  vC = mix(hue, vec3(1.), .12) * fade * uLight * faint * (.17 + 1.5 * look.y * look.y) * thin * (1. + .5 * uWarp * (1. - far)) + vec3(.62, .66, .74) * dust * (.35 + .65 * look.y);
 }`,
   FRAG = /* glsl */ `
 varying vec3 vC, vS; varying float vL;
 void main(){
-  float over = max(max(-vS.x, vS.x - vL), 0.), d = length(vec2(over, vS.y)) / vS.z;
-  float v = clamp(vS.x / max(vL, .001), 0., 1.), tip = mix(1., pow(v, 1.4) * (1. - .35 * smoothstep(.86, 1., v)), smoothstep(2., 14., vL));
+  float over = max(max(-vS.x, vS.x - vL), 0.), v = clamp(vS.x / max(vL, .001), 0., 1.);
+  float d = length(vec2(over, vS.y)) / (vS.z * mix(1., mix(.45, 1., sqrt(v)), smoothstep(2., 40., vL))), tip = mix(1., pow(v, 1.4) * (1. - .35 * smoothstep(.86, 1., v)), smoothstep(2., 14., vL));
   gl_FragColor = vec4(vC * exp(-d * d * 1.35) * tip, 1.);
 }`;
 
@@ -76,7 +79,7 @@ export default {
     const roll = i => {
       const r = rnd();
       look[i * 3] = r < 0.5 ? 3300 + 2600 * rnd() : r < 0.85 ? 5800 + 3200 * rnd() : 9000 + 9000 * rnd();
-      look[i * 3 + 1] = rnd() ** 2.2;
+      look[i * 3 + 1] = rnd() ** 2.8;
       look[i * 3 + 2] = rnd();
     };
     for (let i = 0; i < n; i++) roll(i);
@@ -138,7 +141,7 @@ export default {
         u.uShift.value.fromArray(shift);
         u.uDir.value.fromArray(dir);
         u.uLong.value = 0.03 * k + 0.85 * warp ** 1.8;
-        u.uLight.value = Math.min(1, warp * 2.2);
+        u.uLight.value = Math.min(1, warp * 1.9) ** 1.5;
         u.uDust.value = 0.3 * Math.min(1, Math.max(0, (rush - 0.04) * 2.2)) * (1 - Math.min(1, warp * 4));
       },
     };

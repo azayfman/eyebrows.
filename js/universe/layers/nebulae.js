@@ -261,9 +261,12 @@ export default {
         const aim = U.target?.nebula || U.chosen?.nebula;
         // from the Sun the small pictures show exactly what the volumes would, so these wait until one looks closely
         shown.length = 0;
+        if (aim?.px > 24) shown.push(ready(aim));
+        // a wide thin one that one is inside of, such as Barnard's Loop, must not take the place of the one right ahead
+        near.sort((a, b) => b.px / (6 + b.r) - a.px / (6 + a.r));
         for (const o of near) {
           if (shown.length >= most) break;
-          if (o.px > (home < 5 ? 500 : 40) * (o.cloud ? 0.75 : 1) || (o === aim && o.px > 24)) shown.push(ready(o));
+          if (o !== aim && o.px > (home < 5 ? 500 : 40) * (o.cloud ? 0.75 : 1)) shown.push(ready(o));
         }
         for (const o of shown) volumes.add(o);
         let baked = false,

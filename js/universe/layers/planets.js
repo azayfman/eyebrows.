@@ -380,6 +380,7 @@ export default {
           return pl;
         };
         spot.item = {
+          ground: n,
           id: `${slug(id)}-${slug(name)}`,
           name,
           kind: 'spot',
@@ -544,7 +545,7 @@ export default {
         if (off > (c.r + b.r) * 1.1 + (t * SUN_R) / b.fromSun) return;
         s.blocks[k].set(dot(v, x) / a, dot(v, y) / a, dot(v, z) / a, c.r / a);
         // the Earth's air bends red light into its shadow: that is the red Moon of an eclipse
-        if (!k && c.id === 'earth') s.red.set(0.075, 0.018, 0.006);
+        if (!k && c.id === 'earth') s.red.set(0.13, 0.032, 0.011);
         k++;
       };
       if (b.up) {
@@ -562,6 +563,22 @@ export default {
         s.shine.set(c[0], c[1], c[2]).multiplyScalar(Math.min(0.03, raw * 2 + Math.min(0.006, raw * 60)));
       } else for (const c of b.kids) if (c.r > 100) test(c);
       for (; k < 4; k++) s.blocks[k].set(0, 0, 0, 0);
+      nightLight(b);
+    }
+    /** A place that one has chosen may lie in the night: a soft light from the east then shows the ground, or one would look at nothing. */
+    function nightLight(b) {
+      const it = U.chosen?.ground ? U.chosen : U.target,
+        n = it?.parent === b.id && it.ground;
+      if (!n) return;
+      const [x, y, z] = b.axes,
+        high = n[0] * dot(b.sun, x) + n[1] * dot(b.sun, y) + n[2] * dot(b.sun, z),
+        k = soft(0.03, -0.08, high) * soft(9, 3, b.km / it.view) * (b.id === 'earth' ? 0.2 : 1);
+      if (k <= 0) return;
+      const l = Math.hypot(n[0], n[1]) || 1;
+      s.shineDir.set(n[0] * 0.5 - (n[1] / l) * 0.86, n[1] * 0.5 + (n[0] / l) * 0.86, n[2] * 0.5);
+      s.shine.x += 0.17 * k;
+      s.shine.y += 0.185 * k;
+      s.shine.z += 0.22 * k;
     }
     function lay(b, f) {
       const [x, y, z] = axes(b, f.d);

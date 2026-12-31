@@ -1,0 +1,60 @@
+// Words for places, speeds and kinds that several parts of the frame use.
+import { AU, C, CENTRE, LY, PC, SOL, between, length, parsecs, say } from '../space.js';
+
+/** A name inside a sentence: "the Moon". */
+export const the = name => String(name).replace(/^The /, 'the ');
+/** "Planets" -> "Planet", for one of them. */
+export const one = many =>
+  String(many || '')
+    .replace(/^(\w+) and .*$/, '$1')
+    .replace(/ies\b/, 'y')
+    .replace(/ulae\b/, 'ula')
+    .replace(/(ch|sh|x|ss)es\b/, '$1')
+    .replace(/([^s])s\b/, '$1');
+
+const short = v => (v >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(2))),
+  // 12,345,678 reads as 12 million
+  large = v => (v < 1e6 ? short(v) : v < 1e9 ? short(v / 1e6) + ' million' : short(v / 1e9) + ' billion');
+/** A speed in words. v: km a second. */
+export function fast(v) {
+  if (!(v > 1e-5)) return 'standing still';
+  if (v < 1) return `${short(v * 1000)} m a second`;
+  if (v < C * 0.1) return `${short(v)} km a second`;
+  if (v < C * 0.995) return `${Math.round((v / C) * 100)}% of the speed of light`;
+  if (v < LY / 100) return v < C * 1.5 ? 'the speed of light' : `${large(+(v / C).toPrecision(2))} times the speed of light`;
+  return `${large(+(v / LY).toPrecision(2))} light years a second`;
+}
+/** Kilometres from a place to the surface of an item. */
+export function gap(from, item, d) {
+  const pl = item.at(d);
+  return pl ? Math.max(0, length(between(from, pl)) - (solid(item) ? item.r : 0)) : null;
+}
+/** Has a surface that hides what is behind it. Clouds and galaxies are far larger than any star. */
+export const solid = item => item.r > 0 && item.r < 2e9 && item.kind !== 'constellation' && item.kind !== 'cluster';
+
+/** Where one is, in a few words. near: { km, item }, the closest thing with a surface. */
+export function where(U, near, d) {
+  const at = U.cam.at,
+    sun = length(between(at, { a: SOL, p: [0, 0, 0] })),
+    item = near?.item,
+    km = item && near.km;
+  if (item && km < Math.max(item.r * 40, 2000)) {
+    const n = the(item.name);
+    if (item.r > 0 && km < item.r * 0.7) return `${say(km)} above ${n}`;
+    return `${say(km)} from ${n}`;
+  }
+  // near enough to name it, though it is only a dot or small in the picture
+  if (item && item.id !== 'sun' && km < 5e7 && km < sun / 6) return `${say(km)} from ${the(item.name)}`;
+  if (sun < 0.6 * LY) return sun < 150 * AU ? `In the solar system, ${say(sun)} from the Sun` : `${say(sun)} from the Sun`;
+  if (item && km < 0.4 * LY && item.id !== 'sun') return `${say(km)} from ${the(item.name)}, ${say(sun)} from the Sun`;
+  const [x, y, z] = parsecs(at),
+    out = Math.hypot(x - CENTRE[0], y - CENTRE[1], z - CENTRE[2]) * PC;
+  if (sun < 3000 * LY) return `Between the stars, ${say(sun)} from the Sun`;
+  if (out < 60000 * LY) return `In the Milky Way, ${say(sun)} from the Sun`;
+  const big = U.target || U.chosen,
+    pl = big && big.id !== 'milkyway' && !solid(big) && big.r > 1e15 && big.at(d),
+    to = pl ? length(U.rel(pl)) : Infinity;
+  if (to < big?.r * 12 && to < out) return `${say(to)} from ${the(big.name)}, ${say(out)} from the Milky Way`;
+  return `Between the galaxies, ${say(out)} from the Milky Way`;
+}
+export { say };

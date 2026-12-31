@@ -1404,6 +1404,16 @@ dialog h3 {
 body[data-area='cameras'] #top .goto {
   display: none;
 }
+/* stays in sight, wherever the reader has scrolled to */
+.camscreen .rest {
+  position: sticky;
+  top: 4px;
+  z-index: 3;
+  padding: 10px 13px;
+  background: var(--float);
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+}
 .camscreen .rest .note {
   margin: 0;
 }

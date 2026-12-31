@@ -504,6 +504,13 @@ await Promise.all([
     check('and it says why', /nothing was touched for 10 minutes/.test(await p.innerText('.camscreen .rest')));
     await p.getByRole('button', { name: 'Go on' }).click();
     check('one press and they go on', (await videos(p)) === 6 && !(await p.locator('.camscreen .rest').isVisible()));
+    await p.getByLabel('Start the videos').uncheck();
+    await p.getByRole('button', { name: 'Watch live: Live 5', exact: true }).click();
+    await met();
+    await p.clock.fastForward(601000);
+    check('one that was started by hand goes on', (await videos(p)) === 1, await videos(p));
+    await p.clock.fastForward(3001000);
+    check('but not for longer than an hour without a touch', (await videos(p)) === 0, await videos(p));
     check('no errors with a frozen video', !errs.length, errs);
     await ctx.close();
   })(),

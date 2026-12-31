@@ -8,7 +8,8 @@ import { placeBox } from '../core/placebox.js';
 import { dist } from '../core/units.js';
 import { sources } from '../map/wall.js';
 import { bigView, kept } from './big.js';
-import { allCameras, away, mine, mix, named, near, star, wallOf } from './wall.js';
+import { near } from './camera.js';
+import { LONG, allCameras, away, idle, mine, mix, named, star, wallOf } from './wall.js';
 
 const KINDS = [
     ['live', 'Live video', c => c.live],
@@ -285,6 +286,7 @@ export async function cameras() {
             : { name: p.name, lat: p.lat, lon: p.lon };
     put('cams.at', at || undefined);
     far = false;
+    if (!quiet) wake();
     if (!quiet && at?.name) goHere(at, 'cams');
     if (!quiet && !secret) {
       // the address holds the place, so that it can be kept or sent to somebody
@@ -344,21 +346,26 @@ export async function cameras() {
 
   /* When nobody has touched anything for a long time, the videos stop: they would go on loading all night. */
   const rest = h('div', { class: 'row rest', role: 'status', hidden: true });
-  let touched = Date.now();
   const wake = () => {
-    touched = Date.now();
     if (!resting) return;
     resting = false;
     rest.hidden = true;
     tiles.sync();
   };
   setInterval(() => {
-    if (resting || !auto || !el.isConnected || Date.now() - touched < REST || !tiles.playing()) return;
+    if (!el.isConnected || !tiles.playing()) return;
+    const all = idle() > LONG; // also those that were started by hand
+    if (!all && (resting || !auto || idle() < REST)) return;
     resting = true;
-    tiles.sync();
+    if (all) tiles.pause();
+    else tiles.sync();
     set(
       rest,
-      h('p', { class: 'note' }, 'The videos stopped because nothing was touched for 10 minutes. They would go on using data.'),
+      h(
+        'p',
+        { class: 'note' },
+        `The videos stopped because nothing was touched for ${all ? 'an hour' : '10 minutes'}. They would go on using data.`,
+      ),
       btn('Go on', wake, 'sm hot'),
     );
     rest.hidden = false;
@@ -413,11 +420,6 @@ export async function cameras() {
     ),
     sources(all),
   );
-  for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'])
-    addEventListener(e, () => (resting ? e !== 'pointermove' && e !== 'scroll' && wake() : (touched = Date.now())), {
-      capture: true,
-      passive: true,
-    });
   mine.on(choices);
   onHere(offerHere);
   addEventListener('hb:units', () => title.textContent && draw());
@@ -446,7 +448,7 @@ export async function cameras() {
         at = last?.area ? (known(last.area) ? last : null) : last?.name || last?.text || last?.mine ? last : null;
         draw();
       }
-      touched = Date.now();
+      wake();
       offerHere();
       tiles.sync();
     },

@@ -202,7 +202,8 @@ async function rocks() {
 /* ---------- comets ---------- */
 /**
  * One row for each: id, name, letter (P returns, C does not or not soon, D lost, I from another star), e, q, i, node, perihelion,
- * day of the closest point, total brightness and its slope, brightness of the nucleus, kilometres across, hours for a turn.
+ * day of the closest point, total brightness and its slope, brightness of the nucleus, kilometres across,
+ * hours for a turn, 1 when the orbit was worked out for the day the file was made.
  */
 async function comets() {
   const table = b => {
@@ -222,33 +223,67 @@ async function comets() {
     // the numbers of visitors from other stars, which JPL's list leaves out
     alien = { '2017 U1': "1I/'Oumuamua", '2019 Q4': '2I/Borisov', '2025 N1': '3I/ATLAS' },
     n = (v, k) => (v == null || v === '' ? null : +(+v).toFixed(k));
+  // The Minor Planet Center has fresh orbits of all that can be seen in these years; JPL's are often from their last visit
+  const fresh = new Map();
+  for (const l of (await fetched('raw/CometEls.txt', 'https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt'))
+    .toString('latin1')
+    .split('\n')) {
+    if (l.length < 110) continue;
+    const [y, m, d, q, e, w, om, i, , H, G] = l.slice(14, 100).trim().split(/\s+/),
+      name = l.slice(102, 158).trim(),
+      tp = Date.UTC(+y, m - 1, 1) / 864e5 - 10957.5 + (+d - 1);
+    if (+q > 0 && Number.isFinite(tp))
+      fresh.set(name.match(/^(\d+[PDI])/)?.[1] || name.split(' (')[0], { name, tp, q, e, w, om, i, H, G });
+  }
+  let renewed = 0;
   const rows = [...odd, ...list]
     .filter(o => +o.q > 0 && o.tp)
     .map(o => {
-      const id = (alien[o.pdes] || o.full_name.trim()).replace(/'/g, 'ʻ').replace(/^1I\/ʻ/, '1I/ʻ');
+      const full = o.full_name.trim(),
+        id = (alien[o.pdes] || full).replace(/'/g, 'ʻ'),
+        key = id.match(/^(\d+[PDI])\//)?.[1] || full.split(' (')[0],
+        f = fresh.get(key);
+      fresh.delete(key);
+      if (f) renewed++;
       return [
         id,
         alien[o.pdes] ? 'I' : o.prefix || 'C',
-        n(o.e, 8),
-        n(o.q, 7),
-        n(o.i, 5),
-        n(o.om, 5),
-        n(o.w, 5),
-        n(+o.tp - 2451545, 4),
-        n(o.M1, 1),
-        n(o.K1, 1),
+        ...(f
+          ? [n(f.e, 6), n(f.q, 6), n(f.i, 4), n(f.om, 4), n(f.w, 4), n(f.tp, 4)]
+          : [n(o.e, 8), n(o.q, 7), n(o.i, 5), n(o.om, 5), n(o.w, 5), n(+o.tp - 2451545, 4)]),
+        n(o.M1 ?? f?.H, 1),
+        n(o.M1 != null ? o.K1 : f && 2.5 * f.G, 1),
         n(o.M2 ?? o.H, 1),
         n(o.diameter, 2),
         n(o.rot_per, 2),
-        ...(alien[o.pdes] ? [o.full_name.trim()] : []),
+        f ? 1 : 0,
+        ...(alien[o.pdes] ? [full] : []),
       ];
     });
+  for (const f of fresh.values())
+    rows.push([
+      f.name,
+      /^(\d+)?P/.test(f.name) ? 'P' : 'C',
+      n(f.e, 6),
+      n(f.q, 6),
+      n(f.i, 4),
+      n(f.om, 4),
+      n(f.w, 4),
+      n(f.tp, 4),
+      n(f.H, 1),
+      n(2.5 * f.G, 1),
+      null,
+      null,
+      null,
+      1,
+    ]);
+  console.log(`  ${renewed} with a fresh orbit, ${fresh.size} that JPL does not have`);
   await save(
     'small/comets.json.gz',
     JSON.stringify({
       made: new Date().toISOString().slice(0, 10),
-      source: 'NASA/JPL Small-Body Database',
-      fields: ['id', 'sort', 'e', 'q', 'i', 'node', 'peri', 'tp', 'M1', 'K1', 'M2', 'km', 'spin', 'also'],
+      source: 'NASA/JPL Small-Body Database, Minor Planet Center',
+      fields: ['id', 'sort', 'e', 'q', 'i', 'node', 'peri', 'tp', 'M1', 'K1', 'M2', 'km', 'spin', 'fresh', 'also'],
       rows,
     }),
   );

@@ -126,7 +126,8 @@ export default {
       .map(c => {
         const [model, rank, also, fact] = MORE[c.id] || ['box', 40, []],
           pl = place(SOL, [0, 0, 0]),
-          r = sizeOf(model);
+          // long thin arms do not count, or one would stand "above" a craft whose dish is far away
+          r = Math.min(sizeOf(model), VIEW[model] ? VIEW[model] / 3 : 1);
         const it = {
           id: c.id,
           name: c.n,

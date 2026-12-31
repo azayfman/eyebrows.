@@ -1,6 +1,7 @@
 // How it feels to fly: keys, mouse, fingers, joystick and game controller, a speed that suits the surroundings,
 // and flights to things. The reasons are in docs/universe/flight.md, the way of a flight is in route.js.
 import { AU, C, PC, between, length, parsecs, place } from './space.js';
+import { the } from './hud/words.js';
 import { cross, dot, plus, route, smooth, unit } from './route.js';
 
 const NORTH = [0, 0, 1],
@@ -225,7 +226,9 @@ export function makeFly(U) {
       out: low ? unit(between(op, pl)) : null,
     };
   }
-  let ground = { item: null, r: 0 };
+  let ground = { item: null, r: 0 },
+    stuck = 0, // seconds of flying against the ground
+    landed = null;
   /** The height of the ground below, as the layer of the closest thing knows it. Worked out before anything moves. */
   function sound(f) {
     const s = seen(f.room.item, f);
@@ -707,6 +710,13 @@ export function makeFly(U) {
         const h = Math.max(f.room.km, 0),
           into = dot(go, s.c) / s.D;
         if (into > h * 0.6) go.forEach((v, i) => (go[i] = v * Math.max(0.05, (h * 0.6) / into)));
+        // who keeps flying at the ground is told what it is and how to go on, once for each visit
+        stuck = h < limit(s.r * 0.002, 0.0005, 3) * 1.6 && into > 0.6 * length(go) ? stuck + dt : 0;
+        if (h > s.r) landed = null;
+        if (stuck > 1.2 && landed !== s.item.id) {
+          landed = s.item.id;
+          U.say(`This is the surface of ${the(s.item.name)}. Fly backwards to leave it, or look up and fly on.`);
+        }
       }
       shift(go);
       busy = 1;

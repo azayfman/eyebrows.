@@ -327,7 +327,9 @@ export default {
           base.p[0] = it.p[0];
           base.p[1] = it.p[1];
           base.p[2] = it.p[2];
-          light.fill = it.model === 'webb' ? 0.34 : 0.012;
+          // Webb looks at right angles to the Sun; the mirror is turned to the side from which one arrives
+          light.fill = it.model === 'webb' ? 0.34 : 0.03;
+          light.face = it.model === 'webb' ? [it.p[1], -it.p[0], 0.4 * length(it.p)] : null;
           b.body.update(f, base, U.sun, light);
         }
         const line =

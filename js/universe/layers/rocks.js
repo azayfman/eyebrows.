@@ -217,7 +217,7 @@ export default {
         kind: KIND[cls] || 'asteroid',
         rank: special?.[0] || Math.round(Math.max(1, (name ? 24 : 14) - 1.3 * Math.max(0, f.H[i] - 5))),
         r: km / 2,
-        view: km * (/eros|itokawa|donald/.test(form) ? 3.7 : 2.2), // the long ones need more room
+        view: km * (/eros|itokawa|donald/.test(form) ? 3 : 2.2), // the long ones need more room
         file: f,
         i,
         code,

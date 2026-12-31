@@ -8,8 +8,34 @@ export const the = name => {
   const n = String(name).replace(/^The /, 'the ');
   return ARTICLE.test(n) && !/^the |'s (Galaxy|Cluster|Cloud)/.test(n) ? 'the ' + n : n;
 };
-/** "Planets" -> "Planet", for one of them. */
-export const one = many =>
+// where the name of a list says nothing useful about one thing in it
+const ONE = {
+  'sat-station': 'Space station or visitor',
+  'sat-starlink': 'Starlink satellite',
+  'sat-fleet': 'Internet or phone satellite',
+  'sat-nav': 'Navigation satellite',
+  'sat-weather': 'Weather satellite',
+  'sat-science': 'Science satellite',
+  'sat-earth': 'Satellite that watches the Earth',
+  'sat-geo': 'Television or relay satellite',
+  'sat-working': 'Satellite',
+  'sat-debris': 'Piece of debris',
+  dwarf: 'Dwarf planet or candidate',
+  centaur: 'Small world between the giant planets',
+  tno: 'Small world beyond Neptune',
+  interstellar: 'Visitor from another star',
+  'galaxy-cluster': 'Cluster of galaxies',
+  structure: 'Supercluster or wall',
+  lens: 'Gravitational lens',
+  early: 'One of the first galaxies',
+  field: 'Deep look into space',
+  hole: 'Black hole of a dead star',
+  merger: 'Two black holes that merged',
+  part: 'Part of the Milky Way',
+};
+/** What a thing is, from its kind and the name of the list it stands in: "Planets" -> "Planet". */
+export const one = (many, kind) =>
+  ONE[kind] ||
   String(many || '')
     .replace(/^(\w+) and .*$/, '$1')
     .replace(/ies\b/, 'y')
@@ -50,6 +76,12 @@ export function where(U, near, d) {
       mid = pl ? length(U.rel(pl)) : Infinity;
     if (mid < x.r * 0.9) return `Inside ${the(x.name)}, ${say(mid)} from its middle`;
     if (mid < x.r * 12) return `${say(mid)} from ${the(x.name)}`;
+  }
+  const came = U.target || U.chosen;
+  if (came && solid(came) && came !== item) {
+    const pl = came.at(d),
+      to = pl ? length(U.rel(pl)) - came.r : Infinity;
+    if (to < U.viewing(came) * 3) return `${say(Math.max(0, to))} from ${the(came.name)}`;
   }
   if (item && (solid(item) || !item.r) && km < Math.max(item.r * 40, 2000)) {
     const n = the(item.name);

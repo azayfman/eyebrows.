@@ -39,13 +39,14 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       uTexel: { value: 1 / 1024 },
       uMade: { value: new THREE.Vector4(20, 1, 0, 0) },
       uInside: { value: 0 },
+      uThin: { value: 1 }, // less while somebody looks for a place on the ground
     },
     material = new THREE.ShaderMaterial({
       uniforms,
       defines: {
         AIR_STEPS: Math.max(4, airSteps(U.q) - 4),
         DETAIL_STEPS: 1,
-        CLOUD_STEPS: { high: 7, medium: 5 }[U.q.name] || 3,
+        CLOUD_STEPS: { high: 8, medium: 6 }[U.q.name] || 4,
         ...(U.q.name === 'low' && { QUICK: 1, STEEP_STEPS: 2 }),
       },
       transparent: true,
@@ -63,7 +64,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
         }`,
       fragmentShader: `#include <common>
         #include <logdepthbuf_pars_fragment>
-        centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uRound, uInside;
+        centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uRound, uInside, uThin;
         uniform vec3 uAt, uEye, uFar, uSun, uLight, uAirCam;
         ${AIR}${DETAIL}
         #ifdef QUICK
@@ -87,9 +88,9 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           // where the picture ends, the edges fray and heaps grow
           float puff = 0.; vec3 lean = vec3(0.); float need = smoothstep(texel * 1.4, texel * .3, pixel);
           if (need > 0. && d > .01) {
-            vec3 q = uFar + vQ; float s = 20., k = .5; q += uTime * .0015 * s;
-            for (int i = 0; i < CLOUD_STEPS; i++) { float on = smoothstep(1.5 * pixel, 4. * pixel, s) * (1. - smoothstep(2. * texel, 5. * texel, s)); if (s < 1.5 * pixel) break; vec4 l = lump(q / s, (128 << i) - 1); puff += l.w * k * on; lean += l.xyz * k * on; k *= .68; s *= .5; }
-            puff *= need; float edge = d * (1. - d) * 4.; d = clamp(d + puff * (.25 + .5 * edge) * smoothstep(0., .25, d), 0., 1.);
+            vec3 q = uFar + vQ; float s = 40., k = .42; q += uTime * .0015 * s;
+            for (int i = 0; i < CLOUD_STEPS; i++) { float on = smoothstep(1.5 * pixel, 4. * pixel, s) * (1. - smoothstep(3. * texel, 9. * texel, s)); if (s < 1.5 * pixel) break; vec4 l = lump(q / s, (64 << i) - 1); puff += l.w * k * on; lean += l.xyz * k * on; k *= .74; s *= .5; }
+            puff *= need; float edge = d * (1. - d) * 4.; d = clamp(d + puff * (.14 + .42 * edge) * smoothstep(0., .25, d), 0., 1.);
           }
           float a = smoothstep(.02, .85, d); a = 1. - pow(1. - a * .97, 1. / max(cv, .3)); if (a < .003) discard;
           // light: thicker towards the Sun means shade
@@ -111,7 +112,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           float s1 = dot(pa, da), lo = max(dot(pa, pa) - s1 * s1, 0.), T = uAir.z * uAir.z - lo, s0 = max(dot(ca, da), -sqrt(max(T, 0.)));
           vec3 left, add = airAlong(pa - da * s1, da, s0, max(s0, s1), sa, left);
           // fades where the camera flies through the layer
-          a *= smoothstep(0., 2.5, dist);
+          a *= smoothstep(0., 2.5, dist) * uThin;
           gl_FragColor = vec4((col * left + add) * a, a);
         }`,
     }),
@@ -131,7 +132,9 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
   U.renderer.compileAsync(ground.group, new THREE.PerspectiveCamera(), U.scenes.near).catch(() => {});
   return {
     group: ground.group,
-    update(s, f) {
+    /** thin: 0 to 1, how much of the clouds shows. */
+    update(s, f, thin = 1) {
+      uniforms.uThin.value += (thin - uniforms.uThin.value) * Math.min(1, f.dt * 2);
       for (let i = 0; i < 3; i++) eye[i] = s.eye[i];
       const map = surface.extra[2];
       // slowly to the east, a little faster than the ground

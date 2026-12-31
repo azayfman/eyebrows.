@@ -27,7 +27,7 @@ import { get, snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
 import { baseStyle, photo } from './style.js';
-import { drawer, collect } from './draw.js';
+import { drawer, collect, groupWords } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
 import { ahead, lean } from './near.js';
@@ -613,6 +613,19 @@ function build() {
       .map(t => t.replace(/\.$/, ''))
       .join('. ');
   }
+  /* A choice to show only a part of a layer, such as strong fires. */
+  function onlyBox(l) {
+    const [words, name] = l.only,
+      i = h('input', {
+        type: 'checkbox',
+        checked: !!pref(name),
+        onchange: () => {
+          put(name, i.checked || undefined);
+          refresh(l.id);
+        },
+      });
+    return h('label', { class: 'only' }, i, words);
+  }
   function layerRow(l) {
     const inp = h('input', { type: 'checkbox', checked: S.on.has(l.id), onchange: () => turn(l.id, inp.checked) }),
       c = h('span', { class: 'c' }),
@@ -638,16 +651,17 @@ function build() {
       sub.className = 'sub' + (bad ? ' err' : '');
       sub.textContent = about(l);
       // buttons and colour keys are only made anew when they change, so that the keyboard does not lose its place
-      const now = [on && l.key && 'key', on && s.needs && 'needs', err && 'err'].filter(Boolean).join();
+      const now = [on && l.only && 'only', on && l.key && 'key', on && s.needs && 'needs', err && 'err'].filter(Boolean).join();
       if (now !== was) {
         was = now;
         set(
           under,
+          now.includes('only') && onlyBox(l),
           now.includes('key') &&
             h(
               'ul',
               { class: 'key', 'aria-label': 'Colours of ' + l.name },
-              l.key.map(([k, t]) => h('li', h('i', { style: { background: k } }), t)),
+              l.key.map(([k, t]) => h('li', h('i', { style: { background: k } }), typeof t === 'function' ? t() : t)),
             ),
           now.includes('needs') && btn('Open Settings', () => dispatchEvent(new Event('hb:settings')), 'sm'),
           now.includes('err') &&
@@ -998,7 +1012,7 @@ function build() {
   function under(pt, pad) {
     const ls = map
       .getStyle()
-      .layers.filter(l => /^[LV]-/.test(l.id) && l.type !== 'raster' && !l.id.endsWith('-n'))
+      .layers.filter(l => /^[LV]-/.test(l.id) && !/^(raster|heatmap)$/.test(l.type) && !l.id.endsWith('-n'))
       .map(l => l.id);
     if (!ls.length) return [];
     const seen = new Set(),
@@ -1105,11 +1119,7 @@ function build() {
     if (k !== last) {
       last = k;
       const { id, d, i } = itemOf(f);
-      if (f.properties.cluster)
-        set(
-          hint,
-          `${num(d?.weight ? f.properties.w : f.properties.point_count)} ${LAYERS[id].name.toLowerCase()}. Click to move closer.`,
-        );
+      if (f.properties.cluster) set(hint, `${groupWords(id, d, f.properties)}. Click to move closer.`);
       else if (d) {
         const x = d.get(i);
         set(

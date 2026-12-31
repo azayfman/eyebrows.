@@ -198,6 +198,7 @@ export const events = {
     source: 'Radio Browser',
     url: 'https://www.radio-browser.info/',
     min: 10000,
+    v: 2, // since 2, "rough" says how many stations stand at each point
     run: async ({ extra, out }) => radio({ extra, towns: await copyOf('cities', out) }),
   },
 };

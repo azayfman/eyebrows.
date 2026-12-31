@@ -90,6 +90,7 @@ const FILES = [
   'js/map/draw.js',
   'js/map/feed.js',
   'js/map/fresh.js',
+  'js/map/glow.js',
   'js/map/layers.js',
   'js/map/map.js',
   'js/map/measure.js',

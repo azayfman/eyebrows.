@@ -1,5 +1,5 @@
 // Dates, numbers, positions, place search, windows, tabs, menus and requests.
-import { parseCoords } from '../js/core/coords.js';
+import { geoLink, parseCoords, readGeoLink } from '../js/core/coords.js';
 import { serve, browser, context, open, checks } from './lib.mjs';
 const { check, done } = checks('core');
 
@@ -37,6 +37,56 @@ for (const s of [
 near('31U DQ 48251 11932', ...PARIS, 0.001);
 near('56H LH 34904 52283', -33.8568, 151.2153, 0.001);
 near('https://maps.google.com/?q=40,-74', 40, -74);
+/* Military grid references as they are usually written, in one piece. The references and positions were worked out with the mgrs
+   library (GeoTrans of the US government): the middle of the named square is at most 0.71 of its width away. */
+for (const [lat, lon, ...refs] of [
+  [51.5074, -0.1278, '30UXC91', '30UXC9910', '30UXC993101', '30UXC99311016', '30UXC9931610163'],
+  [-1.2864, 36.8172, '37MBU55', '37MBU5757', '37MBU571577', '37MBU57115771', '37MBU5711057710'],
+  [69.6492, 18.9553, '34WDC22', '34WDC2028', '34WDC206280', '34WDC20652808', '34WDC2065328081'],
+  [-54.8019, -68.303, '19FEV42', '19FEV4427', '19FEV448270', '19FEV44802702', '19FEV4480527029'],
+  [21.3069, -157.8583, '4QFJ15', '4QFJ1856', '04QFJ184565', '04QFJ18415654', '04QFJ1841756542'],
+  [78.2232, 15.6267, '33XWG18', '33XWG1483', '33XWG142833', '33XWG14278335', '33XWG1427883355'],
+])
+  refs.forEach((r, i) => {
+    const [head, d] = [r.slice(0, -2 * (i + 1)), r.slice(-2 * (i + 1))],
+      half = d.length / 2,
+      metres = 10 ** (4 - i);
+    for (const s of [
+      r,
+      `${head} ${d.slice(0, half)} ${d.slice(half)}`,
+      `${head.slice(0, -2)} ${head.slice(-2)} ${d}`.toLowerCase(),
+    ]) {
+      const c = parseCoords(s),
+        off = c && Math.hypot((c[0] - lat) * 111320, (c[1] - lon) * 111320 * Math.cos((lat * Math.PI) / 180));
+      check(`grid reference “${s}”`, c && off < metres * 0.71 * 1.01 + 1, [c, off]);
+    }
+  });
+for (const s of ['30UXC9931016', '30U XC 99 3101', '30UXC12345678901'])
+  check(`not a grid reference: “${s}”`, parseCoords(s) === null);
+{
+  const a = geoLink({
+      lat: -33.8568,
+      lon: 151.2153,
+      at: Date.parse('2026-05-01T03:04:05Z'),
+      dir: 123.45,
+      mag: true,
+      name: 'IMG 1/2&x.jpg',
+    }),
+    b = readGeoLink(a),
+    c = readGeoLink(geoLink({ lat: 1, lon: 2, at: '2026-05-01T13:04:05' }));
+  check(
+    'a link into Geoint keeps place, moment, direction and name',
+    b.lat === -33.8568 &&
+      b.lon === 151.2153 &&
+      b.at === Date.parse('2026-05-01T03:04:05Z') &&
+      b.dir === 123.5 &&
+      b.mag &&
+      b.name === 'IMG 1/2&x.jpg',
+    [a, b],
+  );
+  check('a clock time without a zone stays one', c.at === '2026-05-01T13:04:05' && c.dir === null, c);
+  check('other addresses are none', !readGeoLink('#/investigate/geoint') && !readGeoLink('#/investigate/geoint/95,10'));
+}
 for (const s of [
   '12 34',
   '95, 10',

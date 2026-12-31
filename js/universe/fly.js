@@ -355,7 +355,7 @@ export function makeFly(U) {
       const wide = Math.asin(Math.min(1, s.r / s.D)),
         off = Math.acos(limit(dot(v, s.c) / s.D, -1, 1)),
         near = item === U.chosen ? 7 : 2.5;
-      if (s.D > near * U.viewing(item) * fit() || off > edge + wide * 0.5) continue;
+      if (s.D > near * U.viewing(item) * fit(item) || off > edge + wide * 0.5) continue;
       if (solid(item) && s.gap < s.r * 0.3 && off > wide - 0.45) continue;
       return item;
     }
@@ -477,8 +477,8 @@ export function makeFly(U) {
     }
     t.done(ok);
   }
-  /** On a narrow screen things need more distance to be seen whole. */
-  const fit = () => limit((0.8 * (U.h || 1)) / (U.w || 1), 1, 1.8);
+  /** On a narrow screen things need more distance to be seen whole. still: only right from one place, like a constellation. */
+  const fit = item => (item?.still ? 1 : limit((0.8 * (U.h || 1)) / (U.w || 1), 1, 1.8));
   /** The star that lights an item: the one it belongs to, or the one that is near. */
   function lamp(item, d) {
     for (let x = item, i = 0; x && i < 5; i++) {
@@ -501,7 +501,8 @@ export function makeFly(U) {
       bp = big?.at(d),
       low = bp && length(between(bp, at)) < big.r * 3,
       out = low && unit(between(bp, at)),
-      dist = far || U.viewing(item) * fit();
+      // a constellation is seen from the Sun, but not from inside of it
+      dist = far || U.viewing(item) * fit(item) - (item.still ? 3 * AU : 0);
     let v = from || (typeof item.from === 'function' ? item.from(d) : item.from);
     if (v) v = unit(v);
     else {
@@ -660,7 +661,7 @@ export function makeFly(U) {
   function wanted(f, w, dir) {
     const k = limit(RATE * gear * (1 + 1.1 * smooth(0.4, 4, held)) * (1 + 2.6 * w.quick) * (w.brake ? 0.06 : 1), 1e-4, 6),
       // the longer one holds the key, the faster it gets, unless something is ahead
-      free = w.brake ? 0 : limit((w.quick ? 1.5 : 0.85) * Math.max(0, held - (w.quick ? 0.6 : 1.4)), 0, 18);
+      free = w.brake ? 0 : limit((w.quick ? 1.5 : 0.7) * Math.max(0, held - (w.quick ? 0.6 : 1.4)), 0, 18);
     let v = Math.log(limit(f.room.km, 1e-3, 3e22) * k) + free;
     for (const item of [f.room.item, U.chosen !== f.room.item ? U.chosen : null]) {
       const s = item && seen(item, f);
@@ -691,9 +692,10 @@ export function makeFly(U) {
       const dir = unit(world(push)),
         to = wanted(f, w, dir);
       if (pull < 0.02) lv = to - 1.2;
-      // it may get faster only so quickly, but gives way at once when something comes close
+      // it may get faster only so quickly, and less so among the stars, or one would be out of the galaxy before one has seen it;
+      // but it gives way at once when something comes close
       const by = (to - lv) * ease(dt, to > lv ? 0.3 : 0.07);
-      lv += w.n > 0.02 ? Math.min(by, 6.5 * dt) : Math.min(by, 0);
+      lv += w.n > 0.02 ? Math.min(by, (6.5 - 3.3 * smooth(27, 32, lv)) * dt) : Math.min(by, 0);
       fast = Math.exp(lv) * Math.min(1, length(push));
       way = dir;
       const go = dir.map(v => v * fast * dt);

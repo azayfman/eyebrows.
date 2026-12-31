@@ -594,7 +594,7 @@ export function mediaTab() {
   set(out, h('p', { class: 'note' }, 'What the file says about itself appears here.'));
   return h(
     'div',
-    { class: 'desk two' },
+    { class: 'desk two roomy' },
     h(
       'div',
       { class: 'stack' },
@@ -902,7 +902,7 @@ export function evidenceTab() {
   };
   const el = h(
     'div',
-    { class: 'desk two' },
+    { class: 'desk two roomy' },
     h(
       'div',
       { class: 'stack' },

@@ -784,6 +784,28 @@ check(
   await p.waitForTimeout(300);
   check('it is not taken away again', /48\.858300, 2\.294500/.test(await side.innerText()), await text(side));
 }
+/* from the graph and from the world map */
+{
+  await p.evaluate(async () => {
+    const G = await import(new URL('js/inv/model.js', document.baseURI)),
+      n = G.add('place', 'Old mill', { by: 'You' });
+    Object.assign(n, { lat: 51.4826, lon: -0.0077 });
+    G.changed();
+    G.pick([n.id]);
+    location.hash = '#/investigate/graph';
+  });
+  const a = p.getByRole('link', { name: 'Open in Geoint' });
+  await a.click();
+  check('a place on the graph opens in Geoint', await sees(side, /51\.482600, -0\.007700/), await text(side));
+  await p.evaluate(async () => {
+    location.hash = '#/map/world';
+    const S = (await import(new URL('js/map/map.js', document.baseURI))).worldView();
+    for (let i = 0; i < 100 && !document.querySelector('.mapview canvas'); i++) await new Promise(r => setTimeout(r, 100));
+    S.select({ title: 'A harbour', facts: [] }, [4.1, 51.95]);
+  });
+  await p.locator('.mapview').getByRole('button', { name: 'Open in Geoint' }).click();
+  check('and so does what was chosen on the world map', await sees(side, /51\.950000, 4\.100000/), await text(side));
+}
 check('no page errors', !errs.length, errs);
 await ctx.close();
 

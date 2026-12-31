@@ -466,7 +466,7 @@ export function geoTab() {
       ),
       r = h(
         'select',
-        { 'aria-label': 'How far', style: { width: 'auto' } },
+        { 'aria-label': 'How far', style: { width: 'auto', flex: 'none' } },
         [0.5, 1, 3, 10, 25].map(x => h('option', { value: x, selected: x === 3 }, `${x} km`)),
       ),
       o = h('div', { role: 'status' }),
@@ -664,7 +664,7 @@ export function geoTab() {
   left.classList.add('fill');
   const el = h(
     'div',
-    { class: 'desk two' },
+    { class: 'desk two roomy' },
     h('div', { class: 'stack' }, left),
     h(
       'div',

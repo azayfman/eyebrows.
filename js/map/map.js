@@ -861,14 +861,14 @@ function build() {
             'sm',
           ),
         at &&
-          h(
-            'a',
-            {
-              class: 'btn sm',
-              href: geoLink({ lon: (S.sel.pos || S.at)[0], lat: (S.sel.pos || S.at)[1], name: d.title }),
-              title: 'Older satellite pictures, Sun and shadow, and what is near it',
-            },
+          btn(
             'Open in Geoint',
+            () => {
+              const [lon, lat] = S.sel.pos || S.at;
+              location.hash = geoLink({ lon, lat, name: d.title });
+            },
+            'sm',
+            { title: 'Older satellite pictures, Sun and shadow, and what is near it' },
           ),
       ),
       d.links?.length &&

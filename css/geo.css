@@ -72,6 +72,13 @@
 .way p {
   margin: 4px 0 0;
 }
+@media (max-width: 860px) {
+  /* Older, the list and Newer stay on one line */
+  .way .row > select {
+    flex: 1 1 0;
+    min-width: 130px;
+  }
+}
 .picbar:empty {
   display: none;
 }
@@ -102,9 +109,12 @@
   left: 10px;
   right: 60px;
   justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: nowrap;
 }
 .twonames .tag {
   background: #0b0910cc;
+  white-space: normal;
 }
 input[type='range'].swiper {
   position: absolute;
@@ -190,6 +200,9 @@ input[type='range'].swiper {
   flex: none;
 }
 @media (pointer: coarse) {
+  .roomy :is(.btn, .tabs button, select, input:not([type='checkbox'], [type='radio'], [type='range'])) {
+    min-height: 40px;
+  }
   .places .place {
     min-height: 42px;
   }

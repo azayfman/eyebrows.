@@ -109,9 +109,10 @@ export function branchView(opts) {
     of = null; // the case it belongs to
   const narrow = matchMedia('(max-width: 700px)');
   narrow.addEventListener('change', () => draw());
-  const about = r =>
+  // plain: the branch itself says how sure all of it is
+  const about = (r, plain) =>
     [
-      WORD[r.e.c],
+      !plain && WORD[r.e.c],
       r.e.gone && 'No longer listed',
       ...Object.entries(r.e.facts || {}).map(([k, v]) => (k === 'What' || k === 'For' ? big(String(v)) : `${k}: ${v}`)),
     ]
@@ -133,16 +134,18 @@ export function branchView(opts) {
         },
         nameOf(r.n),
       ),
-      !plain && about(r) && h('span', { class: 'fine' }, about(r)),
+      about(r, plain) && h('span', { class: 'fine' }, about(r, plain)),
     );
   const isOpen = b => !!opts.found() || (turned.get(b.title) ?? (!narrow.matches || b.links <= 3));
-  function branch(b) {
+  function branch(b, own) {
     const only = new Set(b.groups.flatMap(g => g.rows.map(r => r.e.c))),
+      plain = only.size === 1,
+      firm = g => (g.name === own ? g.name + ' itself' : g.name),
       c = Math.max(...only),
       few = !more.has(b.title) && b.groups.length > FEW + 2,
       l = few ? b.groups.slice(0, FEW) : b.groups,
       left = b.groups.slice(l.length).reduce((s, g) => s + g.rows.length, 0),
-      names = b.groups.map(g => (g.rows.length > 1 ? g.name : nameOf(g.rows[0].n)));
+      names = b.groups.map(g => (g.rows.length > 1 ? firm(g) : nameOf(g.rows[0].n)));
     return h(
       'details',
       {
@@ -156,7 +159,7 @@ export function branchView(opts) {
         opts.sample(c),
         h('b', b.title),
         h('span', { class: 'cnt' }, num(b.links)),
-        only.size === 1 && WORD[c] && h('span', { class: 'tag' }, WORD[c]),
+        plain && WORD[c] && h('span', { class: 'tag' }, WORD[c]),
         h('span', { class: 'fine peek' }, list(names, 4)),
       ),
       h(
@@ -166,14 +169,14 @@ export function branchView(opts) {
             ? h(
                 'li',
                 { class: 'firm' },
-                h('b', g.name),
+                h('b', firm(g)),
                 h('span', { class: 'fine' }, ` ${plural(g.rows.length, 'site')}`),
                 h(
                   'ul',
-                  g.rows.map(r => row(r)),
+                  g.rows.map(r => row(r, plain)),
                 ),
               )
-            : row(g.rows[0]),
+            : row(g.rows[0], plain),
         ),
         left > 0 &&
           h(
@@ -238,7 +241,11 @@ export function branchView(opts) {
           )
         );
       }),
-      h('div', { class: 'trunk' }, l.map(branch)),
+      h(
+        'div',
+        { class: 'trunk' },
+        l.map(b => branch(b, n.kind === 'domain' && family(n.label))),
+      ),
     );
     el.scrollTop = y;
     if (had) el.querySelector(`[data-id="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });

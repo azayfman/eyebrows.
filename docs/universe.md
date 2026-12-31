@@ -71,6 +71,10 @@ export default {
 
 `U.load('stars/bright.bin.gz')` reads a file under `data/universe/` (unpacks `.gz`; `'json'` as second argument parses). Add `?v=2` when a published file changes. No single file above 25 MB, and pieces of 0.2 to 4 MB are best. Resources from other addresses need `crossOrigin = 'anonymous'` and must fail quietly; without a connection the built-in data has to be enough.
 
+**Points at extreme speed.** The field of lights right around the camera would be a different one in every picture and flicker. `uStep` (in `...U.u`, set by the flight part) is the number of parsecs flown in one picture; multiply the light of a point at a distance `d` (parsecs) with `smoothstep(1.5, 8., d / max(uStep, 1e-30))`. The streaks take over from what fades.
+
+**What `room` counts.** Only what one must slow down for: a surface that is close or chosen. Loose satellites and small rocks count only when they are chosen or closer than about 200 times their size. The item needs `at` and `r`: the camera is kept out of that ball and carried along when it moves. An item may also have `from` (direction from the thing to the camera for the best view, `[x, y, z]` or a function of `d`) and `up`.
+
 `U.sun` (`{ id, place, colour, lum, r }`) is the star that lights the surroundings. The `stars` part sets it to the closest one.
 
 `U.wake(ms)` keeps the picture at full speed; call it while something fades. `U.on('choose' | 'arrive' | 'leave' | 'layer' | 'resize' | 'draw' | 'load' | 'complete', f)`.

@@ -54,6 +54,49 @@ export function makePost(U, type) {
          gl_FragColor = vec4(texture2D(a, vUv).rgb + c * k, 1.); }`,
       { a: tex(), b: tex(), px: vec(), k: { value: 0.8 } },
     ),
+    // Extreme speed, in steps. First the points of light are taken out of the picture, without what glows evenly around them.
+    dots = flat(
+      `uniform sampler2D a; uniform vec2 px; varying vec2 vUv;
+       vec3 s(vec2 o){ return min(texture2D(a, vUv + o * px).rgb, 12.); }
+       void main(){ vec3 c = (s(vec2(-.5,-.5)) + s(vec2(.5,-.5)) + s(vec2(-.5,.5)) + s(vec2(.5,.5))) * .25,
+         m = (s(vec2(5,0)) + s(vec2(-5,0)) + s(vec2(0,5)) + s(vec2(0,-5)) + s(vec2(3.5,3.5)) + s(vec2(-3.5,3.5)) + s(vec2(3.5,-3.5)) + s(vec2(-3.5,-3.5))) * .125;
+         gl_FragColor = vec4(max(c - m * 1.25, 0.), 1.); }`,
+      { a: tex(), px: vec() },
+    ),
+    // Then they are drawn out three times, each time ten times as far, which is as good as a thousand samples and shows no steps.
+    // A pixel looks for lights along the way that they came: from there on the flow leads everything away from the point one flies to.
+    // The way is counted so that three moves after each other add up exactly.
+    along = flat(
+      `uniform sampler2D a; uniform vec3 uFlow; uniform vec2 lens; uniform float far, fall; varying vec2 vUv;
+       void main(){ vec2 p = (vUv * 2. - 1.) * lens; vec3 c = vec3(0.); float n = 0.;
+         for (int i = 0; i < 10; i++) { float t = float(i) / 10., z = t * far, w = 1. - fall * t;
+           float s = abs(uFlow.z) < 1e-3 ? z : (exp(uFlow.z * z) - 1.) / uFlow.z;
+           vec2 q = (p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) / lens * .5 + .5, in_ = step(abs(q - .5), vec2(.5));
+           c += texture2D(a, q).rgb * w * in_.x * in_.y; n += w; }
+         gl_FragColor = vec4(c / n, 1.); }`,
+      { a: tex(), uFlow: U.u.uFlow, lens: vec(), far: { value: 0 }, fall: { value: 0 } },
+    ),
+    // At last the picture and the lines come together. A line keeps more light than it really would, or one could not see it.
+    join = flat(
+      `uniform sampler2D a, b, c; uniform vec3 uFlow; uniform vec2 lens, uRes; uniform float far, uWarp, uDpr; varying vec2 vUv;
+       void main(){ vec2 p = (vUv * 2. - 1.) * lens; vec3 pic = texture2D(a, vUv).rgb, dot_ = texture2D(b, vUv).rgb, line = texture2D(c, vUv).rgb;
+         float s = abs(uFlow.z) < 1e-3 ? far : (exp(uFlow.z * far) - 1.) / uFlow.z;
+         float l = length((p - s * uFlow.xy) / max(1. + s * uFlow.z, .05) - p) / lens.y * uRes.y * .5 / uDpr;
+         float ahead = dot(normalize(vec3(p, -1.)), uFlow);
+         line *= pow(max(l / 2.5, 1.), .66) * mix(vec3(1.), ahead > 0. ? vec3(.8, .94, 1.22) : vec3(1.24, .95, .76), abs(ahead) * uWarp * .7);
+         gl_FragColor = vec4(pic - min(dot_ * smoothstep(3., 24., l), pic) + line * smoothstep(1., 5., l), 1.); }`,
+      {
+        a: tex(),
+        b: tex(),
+        c: tex(),
+        uFlow: U.u.uFlow,
+        uRes: U.u.uRes,
+        uWarp: U.u.uWarp,
+        uDpr: U.u.uDpr,
+        lens: vec(),
+        far: { value: 0 },
+      },
+    ),
     // One pixel that remembers how wide the pupil is: opens slowly in the dark, closes quicker in the light
     eye = flat(
       `uniform sampler2D a, was; uniform vec2 k; varying vec2 vUv;
@@ -93,16 +136,63 @@ export function makePost(U, type) {
       },
     );
   let mips = [],
+    lines = null, // the targets for extreme speed, made when they are needed for the first time
+    full = [2, 2],
+    eyeAt = null, // the camera for the lights around
     pupils = [target(1, 1), target(1, 1)],
     fresh = true, // the eye takes the light of the next picture at once
     then = 0,
     held = null,
     fade = null; // { from, ms } while an old picture goes over into the new one
+  /** Draws the lights of a picture out into lines, away from the point one flies to. */
+  function rush(main, warp) {
+    // on large pictures and on phones the lines are worked out at half the size, which cannot be seen in something so soft
+    const half = U.q.name !== 'high' || full[0] * full[1] > 2.6e6 ? 0.5 : 1,
+      lw = Math.max(2, Math.round(full[0] * half)),
+      lh = Math.max(2, Math.round(full[1] * half));
+    lines ??= [target(lw, lh), target(lw, lh), target(lw, lh), target(...full)];
+    const [d, x, y, out] = lines,
+      t = Math.tan((U.cam.fov * Math.PI) / 360),
+      far = 0.55 * warp ** 1.6;
+    dots.uniforms.a.value = main.texture;
+    dots.uniforms.px.value.set(1 / full[0], 1 / full[1]).multiplyScalar(Math.max(1, U.u.uDpr.value));
+    run(dots, d);
+    for (const m of [along, join]) m.uniforms.lens.value.set((t * full[0]) / full[1], t);
+    [
+      [d, x, far / 100, 0],
+      [x, y, far / 10, 0],
+      [y, x, far, 1],
+    ].forEach(([a, b, s, fall]) => {
+      along.uniforms.a.value = a.texture;
+      along.uniforms.far.value = s;
+      along.uniforms.fall.value = fall;
+      run(along, b);
+    });
+    join.uniforms.a.value = main.texture;
+    join.uniforms.b.value = d.texture;
+    join.uniforms.c.value = x.texture;
+    join.uniforms.far.value = far;
+    run(join, out);
+    // the lights right around the camera (layers/streaks.js) are lines already
+    if (post.lights?.visible) {
+      const c = (eyeAt ??= new THREE.PerspectiveCamera(55, 1, 0.01, 10));
+      c.fov = U.cam.fov;
+      c.aspect = full[0] / full[1];
+      c.quaternion.copy(U.cam.q);
+      c.updateProjectionMatrix();
+      c.updateMatrixWorld();
+      U.renderer.setRenderTarget(out);
+      U.renderer.render(post.lights, c);
+    }
+    return out;
+  }
   const post = {
     /** For others that draw over the whole picture (a lens around a black hole, for example). */
     flat,
     run,
     end,
+    /** A scene of lights that is drawn over the picture at extreme speed; see layers/streaks.js. */
+    lights: null,
     copy(from, to) {
       copy.uniforms.a.value = from;
       run(copy, to);
@@ -110,6 +200,9 @@ export function makePost(U, type) {
     size(w, h) {
       mips.flat().forEach(t => t.dispose());
       mips = [];
+      lines?.forEach(t => t.dispose());
+      lines = null;
+      full = [w, h];
       for (let i = 0; i < 7 && w > 8 && h > 8; i++) {
         w = Math.max(1, w >> 1);
         h = Math.max(1, h >> 1);
@@ -137,6 +230,8 @@ export function makePost(U, type) {
       const now = performance.now(),
         dt = Math.min(1, (now - then) / 1000);
       then = now;
+      const warp = U.u.uWarp.value;
+      if (warp > 0.004) main = rush(main, warp);
       let from = main;
       mips.forEach(([d], i) => {
         down.uniforms.a.value = from.texture;
@@ -174,8 +269,8 @@ export function makePost(U, type) {
       run(end, null);
     },
     dispose() {
-      [...mips.flat(), ...pupils, held].forEach(t => t?.dispose());
-      [copy, down, up, eye, end].forEach(m => m.dispose());
+      [...mips.flat(), ...pupils, ...(lines || []), held].forEach(t => t?.dispose());
+      [copy, down, up, dots, along, join, eye, end].forEach(m => m.dispose());
     },
   };
   return post;

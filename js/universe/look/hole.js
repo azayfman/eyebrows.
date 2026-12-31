@@ -42,27 +42,34 @@ vec3 glowing(float k){ // colour of a glowing body without its strength, more vi
   c.b = t >= 66. ? 1. : t <= 19. ? 0. : clamp(.54320679 * log(t - 10.) - 1.19625409, 0., 1.);
   return c * c * c;
 }
-float swirl(float lr, float a, float fine){ // gas in streaks along the way it flows
-  vec2 q = vec2(cos(a), sin(a)); float s = 0., w = .5, k = 1.; vec3 o = vec3(uGrain.x);
-  s += .5 * snoise(vec3(q * 1.6, lr * 5.) + o);
-  s += .28 * snoise(vec3(q * 3.7, lr * 13.) + o * 1.7);
-  s += .16 * snoise(vec3(q * 8., lr * 31.) + o * 2.3) * fine;
-  s += .09 * snoise(vec3(q * 17., lr * 70.) + o * 3.1) * fine * fine;
+float swirl(float lr, float a, float fine){ // gas drawn out into streaks along the way it flows
+  vec2 q = vec2(cos(a), sin(a)); vec3 o = vec3(uGrain.x);
+  float wide = snoise(vec3(q * 1.1, lr * 3.) + o), s = .34 * wide;
+  lr += .035 * snoise(vec3(q * 2.3, lr * 6.) + o * 1.3); // the streaks sway a little
+  s += .34 * snoise(vec3(q * 1.7, lr * 11.) + o * 1.7);
+  s += .27 * snoise(vec3(q * 2.9, lr * 29.) + o * 2.3) * mix(.5, 1., fine);
+  s += .20 * snoise(vec3(q * 5.3, lr * 71.) + o * 3.1) * fine;
+  s += .13 * snoise(vec3(q * 9.7, lr * 163.) + o * 4.7) * fine * fine;
   return s;
 }
 // r: distance from the middle, a: angle on the disc, g: how much the light gains or loses on its way (motion and gravity). rgb: light, a: how solid
 vec4 discAt(float r, float a, float g, float fine){
   float x = uDisc.x / r; if (x >= 1.) return vec4(0.);
-  float speed = uGrain.z * pow(x, 1.5), lr = log(r), span = 26., t = uTime / span;
+  float speed = uGrain.z * pow(min(3. / r, 1.6), 1.5), lr = log(r), span = 26., t = uTime / span;
   // the inner gas turns faster than the outer and would be wound up without end: two copies start anew in turn and hide each other's start
   float p0 = fract(t), p1 = fract(t + .5), k = abs(2. * p0 - 1.);
   float n0 = swirl(lr, a - speed * (p0 - .5) * span, fine), n1 = swirl(lr + 7.3, a - speed * (p1 - .5) * span, fine);
-  float n = mix(n0, n1, k) / sqrt(k * k + (1. - k) * (1. - k)), rough = uGrain.y;
-  float T = pow(x, .75) * pow(max(1. - sqrt(x), 0.), .25) / .488; // 1 where it is hottest
-  float edge = smoothstep(uDisc.y, uDisc.y * .45, r), body = clamp(.62 + rough * n * 1.25, 0., 1.4);
-  float lit = pow(T * g, 3.2) * (.25 + body * body * 1.3) * edge;
-  vec3 c = glowing(uDisc.z * T * g * (.9 + .16 * rough * n)) * lit * uDisc.w;
-  return vec4(c, clamp((.35 + body) * edge * uGrain.w * smoothstep(1., .93, x), 0., 1.));
+  float n = mix(n0, n1, k) / sqrt(k * k + (1. - k) * (1. - k)), rough = uGrain.y, edge = smoothstep(uDisc.y, uDisc.y * .4, r);
+#ifdef THICK
+  // thin gas that is hotter than hot: it glows all the way down to the horizon and hides little
+  float lit = pow(3. / r, 1.9) * smoothstep(1., .55, x) * (.75 + rough * .75 * n) * edge;
+  return vec4(glowing(uDisc.z * g * (.92 + .1 * n) * pow(3. / r, .12)) * max(lit, 0.) * pow(g, 3.) * uDisc.w, clamp(lit * uGrain.w, 0., .6));
+#else
+  float body = clamp(.6 + rough * n * 1.35, 0., 1.5), T = pow(x, .75) * pow(max(1. - sqrt(x), 0.), .25) / .488; // 1 where it is hottest
+  float lit = pow(T * g, 3.) * (.12 + body * body * 1.35) * edge, dull = .05 * pow(x, .16) * smoothstep(.5, .12, x) * body * body * edge; // light from inside that falls on the outer parts
+  vec3 c = glowing(uDisc.z * pow(T, .8) * g * (.9 + .2 * rough * n)) * lit + glowing(uDisc.z * .5) * dull;
+  return vec4(c * uDisc.w, clamp((.3 + body) * edge * uGrain.w * smoothstep(1., .93, x), 0., 1.));
+#endif
 }
 `;
 
@@ -74,7 +81,7 @@ uniform float uD;         // distance of the camera in horizons
 uniform float uCap;       // angle of the cap
 uniform vec3 uX, uE1, uE2; // from the hole to the camera, and two directions across
 uniform vec3 uN, uA1, uA2; // axis of the disc and two directions in it
-uniform vec3 uThick;      // layers of a thick, thin glow: how high, how strong, how far
+uniform vec3 uThick;      // height of a thick disc, how fast it turns (1: as fast as needed to stay up), light of one layer
 uniform sampler2D uSeen;  // the picture so far
 uniform samplerCube uSky; // the sky all around, coarse, for light from outside the picture
 uniform mat4 uProj; uniform mat3 uView; uniform float uSkyOn, uFade, uLens, uGain;
@@ -100,8 +107,14 @@ void main(){
     float t = (1. + ca) / b + 2.945 / (b * b) * (.5 + .5 * ca), w = smoothstep(uCap, uCap * .55, al);
     d = -X * cos(al - t * w) + Y * sin(al - t * w);
   } else {
-    float u = u0, v = u0 * f0 * ca / max(sa, 1e-5), p = 0., h = uStepP, turnAt = atan(-XN, YN); if (turnAt <= 0.) turnAt += PI;
-    float flat_ = max(length(vec2(XN, YN)), 1e-4);
+    float u = u0, v = u0 * f0 * ca / max(sa, 1e-5), p = 0., h = uStepP, flat_ = max(length(vec2(XN, YN)), 1e-4), base = atan(-XN, YN);
+    float turnAt[LAYERS];
+    for (int j = 0; j < LAYERS; j++) {
+      // a layer above or below the middle is a very flat cone
+      float lift = LAYERS == 1 ? 0. : (float(j) / float(LAYERS - 1) * 2. - 1.) * uThick.x;
+      turnAt[j] = abs(lift) < flat_ ? base + asin(lift / flat_) : 1e3;
+      if (turnAt[j] <= 0.) turnAt[j] += PI; if (turnAt[j] > PI && turnAt[j] < 100.) turnAt[j] -= PI;
+    }
     bool out_ = false; float end = 0.;
     for (int i = 0; i < STEPS; i++) {
       // near the axis of the ray the angle hardly changes while the distance does: small steps there
@@ -109,21 +122,23 @@ void main(){
       float a1 = bend(u), u2 = u + v * k * .5, v2 = v + a1 * k * .5, a2 = bend(u2), u3 = u + v2 * k * .5, v3 = v + a2 * k * .5, a3 = bend(u3), u4 = u + v3 * k, v4 = v + a3 * k;
       float un = u + k * (v + 2. * v2 + 2. * v3 + v4) / 6., vn = v + k * (a1 + 2. * a2 + 2. * a3 + bend(u4)) / 6.;
       float pn = p + k;
-      if (disc && turnAt <= pn) {
-        float s = clamp((turnAt - p) / k, 0., 1.), s2 = s * s, s3 = s2 * s;
+      if (disc) for (int j = 0; j < LAYERS; j++) {
+        if (turnAt[j] > pn) continue;
+        float s = clamp((turnAt[j] - p) / k, 0., 1.), s2 = s * s, s3 = s2 * s;
         float uc = (2. * s3 - 3. * s2 + 1.) * u + (s3 - 2. * s2 + s) * k * v + (3. * s2 - 2. * s3) * un + (s3 - s2) * k * vn;
         if (uc > 0. && uc < 1.) {
           float r = 1. / uc;
           if (r > uDisc.x && r < uDisc.y) {
-            float om = .70710678 * pow(uc, 1.5), g = sqrt(max(1. - 1.5 * uc, 0.)) / max(1. - om * bz, .05) / f0;
-            vec3 at = X * cos(turnAt) + Y * sin(turnAt);
-            vec4 c = discAt(r, atan(dot(at, uA2), dot(at, uA1)), min(g, 3.), smoothstep(2., .6, fwidth(al) * uD * 14. / r));
+            // light from gas that comes towards us is brighter and bluer, and gravity takes some of it away
+            float om = .70710678 * pow(uc, 1.5) * uThick.y, g = sqrt(max(1. - uc - om * om * r * r, .02)) / max(1. - om * bz, .05) / f0;
+            vec3 at = X * cos(turnAt[j]) + Y * sin(turnAt[j]);
+            vec4 c = discAt(r, atan(dot(at, uA2), dot(at, uA1)) + float(j) * .37, min(g, 3.), smoothstep(2.2, .5, fwidth(al) * uD * 16. / r));
             // seen from the edge the gas is thicker
             c.a = 1. - pow(1. - min(c.a, .995), 1. + .8 * (1. - flat_));
-            light += left * c.rgb * (.6 + .4 * c.a); left *= 1. - c.a;
+            light += left * c.rgb * uThick.z; left *= 1. - c.a;
           }
         }
-        turnAt += PI;
+        turnAt[j] += PI;
       }
       u = un; v = vn;
       if (u <= 0.) { end = p + k * clamp(1. + u / max(-v * k, 1e-9) * -1., 0., 1.); out_ = true; break; }
@@ -253,7 +268,7 @@ const basis = n => {
 };
 
 /**
- * o: { id, suns, axis: [x, y, z] of the disc, disc: { inner, outer, kelvin, light, rough, speed, solid } or nothing for a quiet hole }.
+ * o: { id, suns, axis: [x, y, z] of the disc, disc: { inner, outer, kelvin, light, rough, speed, solid, thick } or nothing for a quiet hole }.
  * Gives { group, r, update(f, place), fade }.
  */
 export function holeBody(U, o) {
@@ -261,6 +276,7 @@ export function holeBody(U, o) {
     rnd = dice('hole ' + o.id),
     A = around(U),
     d = o.disc,
+    thick = !!d?.thick,
     [N, A1, A2] = basis(o.axis || [rnd() - 0.5, rnd() - 0.5, rnd() + 0.2]),
     group = new THREE.Group(),
     uniforms = {
@@ -274,7 +290,8 @@ export function holeBody(U, o) {
       uA1: { value: A1 },
       uA2: { value: A2 },
       uDisc: { value: new THREE.Vector4(d?.inner ?? 3, d?.outer ?? 0, d?.kelvin ?? 5200, d ? (d.light ?? 1) : 0) },
-      uGrain: { value: new THREE.Vector4(rnd() * 60, d?.rough ?? 1, d?.speed ?? 0.55, d?.solid ?? 0.9) },
+      uThick: { value: new THREE.Vector3(thick ? 0.55 : 0, thick ? 0.72 : 1, thick ? (U.q.steps > 50 ? 1 / 7 : 1 / 5) : 1) },
+      uGrain: { value: new THREE.Vector4(rnd() * 60, d?.rough ?? 1, d?.speed ?? 0.42, d?.solid ?? 0.9) },
       uSeen: { value: null },
       uSky: { value: A.cube.texture },
       uSkyOn: { value: 0 },
@@ -290,7 +307,7 @@ export function holeBody(U, o) {
       skyCap(),
       new THREE.ShaderMaterial({
         uniforms,
-        defines: { STEPS: steps },
+        defines: { STEPS: steps, LAYERS: thick ? (steps > 80 ? 7 : 5) : 1, ...(thick ? { THICK: 1 } : {}) },
         vertexShader: `#include <common>
           #include <logdepthbuf_pars_vertex>
           uniform float uCap, uD, uSize; uniform vec3 uX, uE1, uE2; varying vec2 vQ;

@@ -8,7 +8,7 @@ export const GROUPS = [
     'violence',
     'Violence and threats',
     '#f0413e',
-    /assault|as(sa?u?)?lt\b|\badw\b|batter|homicide|murder|manslaughter|killing|robber|hold.?up|\brape|\bsex|violen|dom(estic)? viol|(domestic|elder|child) abuse|weapon|firearm|gun\b|gunshot|shoot|\bshots?\b|stabb|kni(fe|ves)\b|\bfight|mayhem|imprisonment|endanger|kidnap|abduct|stalk|intimidat|threat|harass|menac|armed (person|encounter|subject)|hijack|carjack|human traff|extort|child/i,
+    /assault|as(sa?u?)?lt\b|\badw\b|batter|homicide|murder|manslaughter|killing|robber|hold.?up|\brape|\bsex|violen|dom(estic)? viol|(domestic|elder|child) abuse|weapon|firearm|gun\b|gunshot|shoot|\bshots?\b|stabb|kni(fe|ves)\b|\bfight|mayhem|imprisonment|endanger|kidnap|abduct|stalk|intimidat|threat|harass|menac|armed (person|encounter|subject)|hijack|carjack|human traff|extort|molest|child/i,
   ],
   [
     'theft',

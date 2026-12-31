@@ -15,9 +15,11 @@ import {
   soda,
   socrata,
   sql,
+  tracts,
   yearly,
   years,
 } from './ask.js';
+import { reports } from './more.js';
 import { CC0, CCBY, NONE, ODBL, ODCBY, PDDL, PUBLIC, item, none } from './terms.js';
 
 import { dayOf, joined, local, moment } from './time.js';
@@ -82,6 +84,53 @@ const FBI = {
 /* Las Vegas writes 0 for the number of a street, "S 0TH ST", which says less than nothing. */
 const vegas = t => (/\b0(st|nd|rd|th)?\b/i.test(t) ? '' : t);
 
+/* Boise names only these kinds of a call, after the three classes that the police of the United States sort crimes into. */
+const BOISE = {
+  'Violent Crimes': 'Violent crime',
+  'Property Crimes': 'Property crime, such as theft or damage',
+  'Society Crimes': 'Disorder, drugs and other offences against the public',
+  Graffiti: 'Graffiti',
+  Crash: 'Crash',
+};
+/* Nashville begins a new table every year. */
+const nashvilleYears = async q => {
+  const known = { 2026: 'MNPD_Calls_for_Service_-_2026', 2025: 'MNPD_Calls_for_Service_2025_view' },
+    url = name => `https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/${name}/FeatureServer/0`;
+  const found = await all(
+    q,
+    years(q).map(async y => {
+      if (known[y]) return [url(known[y])];
+      const title = `Metro Nashville Police Department Calls for Service - ${y}`,
+        { results = [] } = await q.look(
+          'https://www.arcgis.com/sharing/rest/search?' +
+            new URLSearchParams({ f: 'json', num: 5, q: `owner:NashvilleOpenData AND title:"${title}"` }),
+        );
+      return results.filter(r => r.title === title && r.url).map(r => `${r.url}/0`);
+    }),
+  );
+  if (!found.length) throw new Error('Its data set of this year was not found');
+  return found;
+};
+const nashvilleCall = (what, more) =>
+    (what || '')
+      .replace('ASSISTA', 'ASSISTANCE')
+      // an officer stopped a car
+      .replace(/^TRAFFIC VIOLATION$/, 'TRAFFIC STOP')
+      .replace(/^VEHICLE ACCIDENT - /, 'ACCIDENT, ') + (more === 'ALARM' ? ', ALARM' : ''),
+  /* "CSC 1ST DEGREE - …": criminal sexual conduct. What exactly was done is nobody's business here. */
+  detroitCrime = what =>
+    (what || '')
+      .trim()
+      .replace(/^CSC (\d\w\w DEGREE).*/, 'SEXUAL ASSAULT, $1')
+      .replace(/^NON-FATAL SHOOTING$/, 'SHOOTING, SOMEBODY HURT')
+      .replace(/^MURDER.*/, 'MURDER')
+      .replace(/ \(VCSA\)$/, '')
+      .replace('CONTROLED', 'CONTROLLED')
+      .replace(/^RETAIL FRAUD - THEFT$/, 'THEFT FROM A SHOP')
+      .replace(/^MOTOR VEHICLE AS STOLEN PROPERTY.*/, 'STOLEN CAR FOUND')
+      .replace(/^FAMILY - ABUSE.*/, 'FAMILY, ABUSE OR NEGLECT');
+const COPIED =
+  'A copy that this site makes a few times a day and that goes back 30 days, because the publisher gives an address and no position.';
 export const USA = [
   /* ---- reported crimes ---- */
   {
@@ -943,6 +992,68 @@ export const USA = [
     ),
   },
   {
+    id: 'nashville-reports',
+    name: 'Metro Nashville Police Department',
+    area: 'Nashville',
+    owner: 'Metro Nashville',
+    kind: 'crime',
+    calls: true,
+    tz: CHI,
+    lat: 36.163,
+    lon: -86.78,
+    reach: 32,
+    lag: 2,
+    late: '1 to 2 days later',
+    page: item('e55868e2947346f48ead307ed9ef31f3'),
+    terms: ['Metro Nashville open data policy', 'https://data.nashville.gov/'],
+    note: 'All calls that officers were sent to, not confirmed crimes. Dots are rounded to about 100 metres.',
+    ask: arcgis(nashvilleYears, {
+      time: 'Call_Received',
+      cols: ['Event_Number', 'Tencode_Description', 'Tencode_Suffix_Description', 'Block', 'Street_name'],
+      and: 'Tencode_Description IS NOT NULL',
+      row: a => ({
+        id: a.Event_Number,
+        what: nashvilleCall(a.Tencode_Description, a.Tencode_Suffix_Description),
+        where: a.Street_name && (a.Block > 0 ? `${a.Block} block of ${a.Street_name}` : a.Street_name),
+      }),
+    }),
+  },
+  {
+    id: 'detroit',
+    name: 'Detroit Police Department',
+    area: 'Detroit',
+    owner: 'City of Detroit',
+    kind: 'crime',
+    tz: 'America/Detroit',
+    lat: 42.36,
+    lon: -83.1,
+    reach: 24,
+    lag: 2,
+    late: 'about 1 day later',
+    page: item('8e532daeec1149879bd5e67fdd9c8be0'),
+    terms: none('https://data.detroitmi.gov/'),
+    note: 'Dots stand at the nearest crossing.',
+    ask: arcgis('https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/RMS_Crime_Incidents/FeatureServer/0', {
+      time: 'incident_occurred_at',
+      cols: [
+        'incident_entry_id',
+        'report_number',
+        'offense_category',
+        'offense_description',
+        'nearest_intersection',
+        'case_status',
+      ],
+      and: "case_status IS NULL OR case_status<>'UNFOUNDED'",
+      row: a => ({
+        id: a.incident_entry_id,
+        case: a.report_number,
+        what: detroitCrime(a.offense_description),
+        where: a.nearest_intersection,
+        state: { ACTIVE: 'Open', INACTIVE: 'Not being worked on' }[a.case_status] || a.case_status,
+      }),
+    }),
+  },
+  {
     id: 'memphis',
     name: 'Memphis Police Department',
     area: 'Memphis',
@@ -1447,6 +1558,54 @@ export const USA = [
         where: a.IncidentAddress,
       }),
     }),
+  },
+  {
+    id: 'boise-calls',
+    name: 'Boise Police Department',
+    area: 'Boise',
+    owner: 'City of Boise',
+    kind: 'crime',
+    calls: true,
+    tz: 'America/Boise',
+    lat: 43.616,
+    lon: -116.203,
+    reach: 20,
+    lag: 2,
+    late: 'less than a day later',
+    spot: 'area',
+    slack: 1.5,
+    page: item('c776a61141954e97859dc90700e10196'),
+    terms: none('https://opendata.cityofboise.org/'),
+    note: 'Calls to the police, not confirmed crimes. Only the kind in a few broad words and a census area of some thousand people are published; the dots stand in its middle. Traffic stops, help for citizens and calls about somebody’s health or home are not asked for.',
+    ask: async q => {
+      const areas = await tracts(q);
+      if (!areas.length) return [];
+      const rows = await layer(
+        q,
+        'https://services1.arcgis.com/WHM6qC35aMtyAAlN/arcgis/rest/services/BPD_CallsForService/FeatureServer/0',
+        {
+          where: `${oneOf(
+            'GEOID',
+            areas.map(a => a.key),
+          )} AND ${oneOf('IncidentCategory', Object.keys(BOISE))} AND ResponseDateTimeUTC>=timestamp '${q.from} 00:00:00' AND ResponseDateTimeUTC<timestamp '${q.until} 00:00:00'`,
+          outFields: 'CADIncidentNumber,ResponseDateTimeUTC,IncidentCategory,GEOID',
+          returnGeometry: false,
+          orderByFields: 'ResponseDateTimeUTC DESC',
+          resultRecordCount: 2000,
+        },
+      );
+      return placed(
+        rows.map(r => r.attributes),
+        areas,
+        r => r.GEOID,
+      ).map(r => ({
+        id: r.CADIncidentNumber,
+        what: BOISE[r.IncidentCategory],
+        when: r.ResponseDateTimeUTC,
+        lat: r.lat,
+        lon: r.lon,
+      }));
+    },
   },
   {
     id: 'albuquerque',
@@ -2483,5 +2642,129 @@ export const USA = [
         }),
       },
     ),
+  },
+  /* ---- an address and no position: places looked up by scripts/calls.mjs ---- */
+  {
+    id: 'honolulu',
+    name: 'Honolulu Police Department',
+    area: 'Honolulu and Oahu',
+    owner: 'City and County of Honolulu',
+    kind: 'crime',
+    tz: 'Pacific/Honolulu',
+    lat: 21.46,
+    lon: -157.98,
+    reach: 45,
+    lag: 2,
+    late: 'about 1 day later',
+    page: 'https://data.honolulu.gov/d/vg88-5rn5',
+    terms: none('https://data.honolulu.gov/'),
+    note: 'Broad kinds only. ' + COPIED,
+    ask: reports('honolulu'),
+  },
+  {
+    id: 'santa-clara-county',
+    name: 'Santa Clara County Sheriff',
+    area: 'Santa Clara County, California',
+    owner: 'County of Santa Clara',
+    kind: 'crime',
+    calls: true,
+    tz: LA,
+    lat: 37.27,
+    lon: -122.0,
+    reach: 35,
+    lag: 2,
+    late: 'about 1 day later',
+    page: 'https://data.sccgov.org/d/n9u6-aijz',
+    terms: none('https://data.sccgov.org/'),
+    note:
+      'Calls of the sheriff, who serves Cupertino, Saratoga, Los Altos Hills and the land between the towns, and not the city of San Jose. ' +
+      COPIED,
+    ask: reports('santa-clara'),
+  },
+  {
+    id: 'providence',
+    name: 'Providence Police Department',
+    area: 'Providence, Rhode Island',
+    owner: 'City of Providence',
+    kind: 'crime',
+    tz: NY,
+    lat: 41.824,
+    lon: -71.42,
+    reach: 12,
+    lag: 3,
+    late: 'about 2 days later',
+    page: 'https://data.providenceri.gov/d/rz3y-pz8v',
+    terms: none('https://data.providenceri.gov/'),
+    note: 'Dots stand at the block. ' + COPIED,
+    ask: reports('providence'),
+  },
+  {
+    id: 'norfolk',
+    name: 'Norfolk Police Department',
+    area: 'Norfolk, Virginia',
+    owner: 'City of Norfolk',
+    kind: 'crime',
+    tz: NY,
+    lat: 36.89,
+    lon: -76.25,
+    reach: 14,
+    lag: 2,
+    late: 'about 1 day later',
+    page: 'https://data.norfolk.gov/d/r7bn-2egr',
+    terms: none('https://data.norfolk.gov/'),
+    note: 'Dots stand at the block. ' + COPIED,
+    ask: reports('norfolk'),
+  },
+  {
+    id: 'charlottesville',
+    name: 'Charlottesville Police Department',
+    area: 'Charlottesville, Virginia',
+    owner: 'City of Charlottesville',
+    kind: 'crime',
+    tz: NY,
+    lat: 38.03,
+    lon: -78.48,
+    reach: 8,
+    lag: 3,
+    late: 'about 2 days later',
+    page: item('d1877e350fad45d192d233d2b2600156'),
+    terms: CCBY,
+    note: 'Dots stand at the block. ' + COPIED,
+    ask: reports('charlottesville'),
+  },
+  {
+    id: 'auburn',
+    name: 'Auburn Police Department',
+    area: 'Auburn, Washington',
+    owner: 'City of Auburn',
+    kind: 'crime',
+    exact: true,
+    tz: LA,
+    lat: 47.307,
+    lon: -122.228,
+    reach: 10,
+    lag: 4,
+    late: '2 to 3 days later',
+    page: 'https://data.auburnwa.gov/d/8g4u-7zzy',
+    terms: PUBLIC,
+    note: 'Reports for which the city names no kind are left out. ' + COPIED,
+    ask: reports('auburn'),
+  },
+  {
+    id: 'richmond-ca',
+    name: 'Richmond Police Department',
+    area: 'Richmond, California',
+    owner: 'City of Richmond',
+    kind: 'crime',
+    tz: LA,
+    lat: 37.94,
+    lon: -122.35,
+    reach: 12,
+    lag: 2,
+    late: 'about 1 day later',
+    page: 'https://www.transparentrichmond.org/d/t3nu-7bbq',
+    terms: none('https://www.transparentrichmond.org/'),
+    note: 'Dots stand at the block. ' + COPIED,
+    ask: reports('richmond'),
   },
 ];

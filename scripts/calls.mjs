@@ -1,17 +1,19 @@
-// Police and fire calls that publishers offer to everybody, but in a form that a web page may not read. For the job "calls".
+// Police and fire calls that publishers offer to everybody, but in a form that a web page may not read. For the job "calls". Below them, for the
+// job "reports", the crimes that some cities publish with an address and without a position.
 //
 // The lists only hold what is going on at the moment, or have no positions. The copy keeps the last day or two of them, already without
 // house numbers, medical calls and everything else that js/crime/tidy.js leaves out: what must not be shown is not stored either.
 import { nashville } from '../js/crime/more.js';
-import { tidy } from '../js/crime/tidy.js';
-import { american, local, moment } from '../js/crime/time.js';
+import { block, noFlat, tidy } from '../js/crime/tidy.js';
+import { km } from '../js/core/geo.js';
+import { american, joined, local, moment, there } from '../js/crime/time.js';
 import { DAY, csv, get, items, placed, r, sleep, tag } from './helpers.mjs';
 
 /* Only kinds that are events. New words of a publisher are left out until somebody has looked at them. */
 const EVENT =
   /shoot|\bshots?\b|\bgun|weapon|armed|robber|carjack|kidnap|stab|homicide|murder|battery|assault|threat|fight|burglar|theft|stolen|shoplift|fire|explosi|bomb|disorderly|disturbance|suspicious (inc|pers|veh)|fraud|drug|vandal|criminal|trespass|noise|accident|hit and run|reckless|under the influence|traffic hazard|obstruction|holdup|life safety/i;
 
-/** Finds street addresses with the free service of the US Census Bureau. list: [[id, street, city], ...]. Gives a Map of id to [lat, lon]. */
+/** Finds street addresses with the free service of the US Census Bureau. list: [[id, street, city, zip], ...]. Gives a Map of id to [lat, lon]. */
 export async function census(list, state) {
   const at = new Map();
   if (!list.length) return at;
@@ -20,7 +22,9 @@ export async function census(list, state) {
   form.append('benchmark', 'Public_AR_Current');
   form.append(
     'addressFile',
-    new Blob([list.map(([id, street, city]) => [cell(id), cell(street), cell(city), cell(state), ''].join()).join('\n')]),
+    new Blob([
+      list.map(([id, street, city, zip = '']) => [cell(id), cell(street), cell(city), cell(state), zip].join()).join('\n'),
+    ]),
     'list.csv',
   );
   const text = await get('https://geocoding.geo.census.gov/geocoder/locations/addressbatch', {
@@ -36,7 +40,8 @@ export async function census(list, state) {
 }
 /** "600 BLOCK N ORANGE AVE" is looked for as house 600, "A ST / B AVE" as the crossing. */
 const findable = t =>
-  t
+  noFlat(t)
+    .replace(/^0+ (block|blk) (of )?/i, '50 ')
     .replace(/^(\d+) (block|blk) (of )?/i, '$1 ')
     .replace(/ ?\/ ?/g, ' & ')
     .trim();
@@ -193,4 +198,285 @@ export async function callRows(name, older, now = Date.now()) {
       x.where,
     ]),
   ].filter(x => now - Date.parse(x[2]) < days * DAY);
+}
+
+/* ---- crimes with an address and without a position ---- */
+export const REPORT_DAYS = 30; // how long they are kept here
+const AGAIN = 12; // days that are read anew every time, because reports are added and changed for a while
+const socrata = async (host, id, select, time, from, where = '') => {
+  const rows = await get(
+    `https://${host}/resource/${id}.json?` +
+      new URLSearchParams({ $select: select, $where: `${time}>='${from}'${where}`, $order: `${time} DESC`, $limit: 9000 }),
+  );
+  if (!Array.isArray(rows)) throw new Error(`${host} sent something other than the list`);
+  return rows;
+};
+/* "980100 LIPOA PL" is house 98-100 on Oahu, where the first two digits are the district. */
+const oahu = t => {
+  const [, area, n, street] = /^(\d\d)(\d{4})(?: BLOCK)? (.+)$/.exec(t) || [];
+  return area
+    ? { find: `${area}-${+n || 50} ${street}`, where: `${street}, block ${area}-${String(+n).padStart(3, '0')}` }
+    : { where: t };
+};
+/* "GRAND THEFT (…)/487(A)", "BATTERY:SPOUSE/EX SPOUSE/DATE/ETC | 243(E)(1)": the words without the number of the law. */
+const RICHMOND = [
+  [/\s*\|.*$|\s+664\/.*$/, ''],
+  [/\s*\/\s*\d[\w. ]*(\(\w+\))*\s*$/, ''],
+  [/ ?-? ?(FEL|MISD)$/, ''],
+  [/^[\d.]+$/, ''],
+  [/^BATTERY:SPOUSE.*/, 'DOMESTIC BATTERY'],
+  [/^INFLICT CORPORAL INJURY ON SPOUSE.*/, 'DOMESTIC VIOLENCE, SOMEBODY HURT'],
+  [/^ADW WITH FORCE.*/, 'ASSAULT WITH FORCE THAT CAN INJURE BADLY'],
+  [/^ASSAULT W\/DEADLY WEAPON:NOT F\/ARM/, 'ASSAULT WITH A DEADLY WEAPON, NO FIREARM'],
+  [/^ATT (187|MURDER)( - (OW|OTHER WEAPON))?/, 'ATTEMPTED MURDER'],
+  [/^THREATEN CRIME W INTENT.*/, 'CRIMINAL THREATS'],
+  [/^ROBBERY\/ESTES/, 'ROBBERY BY A SHOPLIFTER'],
+  [/^PRMT DSCHRG.*/, 'LETTING SOMEBODY SHOOT FROM A VEHICLE'],
+  [/^(FELON\/ADDICT|CONVICTED PERSON).*FIREARM/, 'FIREARM HELD BY SOMEBODY WHO MAY NOT'],
+  [/^PROHIBITED PERSON OWN.*/, 'AMMUNITION HELD BY SOMEBODY WHO MAY NOT'],
+  [/^(ORAL COP|SODOMY|SEXUAL PENET|LEWD OR LASC).*(CHILD|MINOR|UNDER 1\d).*/, 'SEXUAL OFFENCE AGAINST A CHILD'],
+  [/^(ORAL COP|SODOMY|SEXUAL PENET).*/, 'SEXUAL ASSAULT'],
+  [/^RAPE\b.*/, 'RAPE'],
+  [/^SEXUAL BATT\b.*/, 'SEXUAL BATTERY'],
+  [/^TAKE VEHICLE W\/?(O|ITHOUT) OWNER.*/, 'VEHICLE THEFT'],
+  [/^VEHICLE RECOVERY/, 'STOLEN CAR FOUND'],
+  [/^PETYTHFT.*/, 'PETTY THEFT'],
+  [/^OBTAIN CREDIT.*/, 'IDENTITY THEFT'],
+  [/^ATTEMPT TO COMMIT 496.*/, 'ATTEMPT TO HANDLE STOLEN PROPERTY'],
+  [/^SHO ON VEH.*/, 'FALSE PAPERS OR PLATES ON A VEHICLE'],
+  [/^OBSTRUCT\/RESIST.*/, 'OBSTRUCTING OR RESISTING AN OFFICER'],
+  [/^DISREGARD SAFETY:EVADE.*/, 'EVADING THE POLICE RECKLESSLY'],
+  [/^POSS\/? (CONT|CNTL|CONTROLLED) SUBS?\b/, 'POSSESSION OF A CONTROLLED SUBSTANCE'],
+  [/^PROB(ATION)? VIOL.*/, 'PROBATION VIOLATION'],
+  [/^VIOLATION PAROLE.*/, 'PAROLE VIOLATION'],
+  [/^VIOLATION (OF )?CUSTODY DE.*/, 'VIOLATION OF A CUSTODY ORDER'],
+  [/^DIS(ORD)? CONDUCT/, 'DISORDERLY CONDUCT'],
+  [/^MENTAL$/, 'MENTAL HEALTH'],
+  // of people once sentenced for a sexual offence: tidy.js leaves that out
+  [/^FAIL(URE)? TO REG.*/, 'SEX OFFENDER REGISTRATION'],
+  [/^LYNCHING.*/, 'TAKING SOMEBODY OUT OF THE HANDS OF THE POLICE'],
+  [/^MISC INFORMATION/, 'INFORMATION'],
+  [/ BY FALSE PRETENSES \[OVER \$400\]/, ' BY FALSE PRETENSES'],
+  [/:.*$/, ''],
+  [/\s*\((OTHER\/)?NOT SPECIFICALLY CLASSIFIED\)|\/NOT SPECIFICALLY CLASSIFIED/, ''],
+  [/\/ETC\b\.?/g, ''],
+];
+export const lawless = text => RICHMOND.reduce((t, [from, to]) => t.replace(from, to), (text || '').trim());
+
+/* name: its middle, reach in km, clock, state, and read(tz, from): the reports since that day as { id, what, when, where } and, where they are
+   known, case, city, zip and find (the address in the form in which it can be looked up). Never a name, of a victim or of an officer. */
+export const REPORTS = {
+  honolulu: {
+    lat: 21.46,
+    lon: -157.98,
+    reach: 45,
+    tz: 'Pacific/Honolulu',
+    state: 'HI',
+    read: async (tz, from) =>
+      (await socrata('data.honolulu.gov', 'vg88-5rn5', 'incidentnum,type,date,blockaddress', 'date', from)).map(x => ({
+        id: `${x.incidentnum}/${x.type}`,
+        case: x.incidentnum,
+        what: x.type,
+        when: moment(x.date, tz),
+        ...oahu(x.blockaddress || ''),
+      })),
+  },
+  'santa-clara': {
+    lat: 37.27,
+    lon: -122.0,
+    reach: 35,
+    tz: 'America/Los_Angeles',
+    state: 'CA',
+    // the set only says "Santa Clara County"
+    towns: ['San Jose', 'Cupertino', 'Saratoga', 'Los Altos'],
+    read: async (tz, from) =>
+      (
+        await socrata(
+          'data.sccgov.org',
+          'n9u6-aijz',
+          'case_number,incident_datetime,incident_type_primary,address_1',
+          'incident_datetime',
+          from,
+        )
+      ).map(x => ({
+        id: x.case_number,
+        what: (x.incident_type_primary || '')
+          .replace(/^CO\. VEHICLE/, 'COUNTY VEHICLE')
+          .replace(/NON-INJ$/, 'NOBODY HURT')
+          .replace(/MINOR INJ$/, 'SOMEBODY HURT')
+          .replace(/UNK INJ$/, 'INJURIES UNKNOWN')
+          .replace(/^(\w+) WANT$/, 'ARREST WARRANT, $1')
+          .replace('HARRASSING', 'HARASSING'),
+        when: moment(x.incident_datetime, tz),
+        where: x.address_1,
+      })),
+  },
+  providence: {
+    lat: 41.824,
+    lon: -71.42,
+    reach: 12,
+    tz: 'America/New_York',
+    state: 'RI',
+    towns: ['Providence'],
+    read: async (tz, from) =>
+      (
+        await socrata('data.providenceri.gov', 'rz3y-pz8v', 'case_number,offense_desc,arrest_date,location', 'arrest_date', from)
+      ).map(x => ({
+        id: `${x.case_number}/${x.offense_desc}`,
+        case: x.case_number,
+        what: (x.offense_desc || '')
+          .replace('Tress', 'Tres')
+          .replace('\\', ' or ')
+          .replace(/^RI Statute/, 'State law'),
+        when: moment(x.arrest_date, tz),
+        where: x.location,
+      })),
+  },
+  norfolk: {
+    lat: 36.89,
+    lon: -76.25,
+    reach: 14,
+    tz: 'America/New_York',
+    state: 'VA',
+    towns: ['Norfolk'],
+    read: async (tz, from) =>
+      (
+        await socrata('data.norfolk.gov', 'r7bn-2egr', 'inci_id,offense,date_occu,hour_occu,streetno,street', 'date_occu', from)
+      ).map(x => ({
+        id: x.inci_id,
+        what: (x.offense || '').replace(/-LEO$/, ' ON AN OFFICER').replace(/ \((all others|FELONY|MISD)\)/, ''),
+        when: joined(x.date_occu, x.hour_occu, tz),
+        where: `${+x.streetno >= 0 ? `${x.streetno} BLOCK ` : ''}${x.street || ''}`,
+      })),
+  },
+  charlottesville: {
+    lat: 38.03,
+    lon: -78.48,
+    reach: 8,
+    tz: 'America/New_York',
+    state: 'VA',
+    towns: ['Charlottesville'],
+    read: async (tz, from) => {
+      const j = await get(
+        'https://gisweb.charlottesville.org/arcgis/rest/services/OpenData_2/MapServer/6/query?' +
+          new URLSearchParams({
+            f: 'json',
+            where: `DateReported>=DATE '${from}'`,
+            outFields: 'IncidentID,Offense,BlockNumber,StreetName,DateReported',
+            orderByFields: 'DateReported DESC',
+            returnGeometry: false,
+          }),
+      );
+      if (!j.features) throw new Error('gisweb.charlottesville.org sent something other than the list');
+      return j.features.map(({ attributes: a }) => ({
+        id: a.IncidentID,
+        what: (a.Offense || '').replace('Shoplifitng', 'Shoplifting'),
+        when: a.DateReported,
+        where: `${a.BlockNumber ? `${a.BlockNumber} BLOCK ` : ''}${(a.StreetName || '').replace(/,.*/, '')}`,
+      }));
+    },
+  },
+  auburn: {
+    lat: 47.307,
+    lon: -122.228,
+    reach: 10,
+    tz: 'America/Los_Angeles',
+    state: 'WA',
+    towns: ['Auburn'],
+    exact: true,
+    read: async (tz, from) =>
+      (
+        await socrata('data.auburnwa.gov', '8g4u-7zzy', 'casenumber,offense,reported,address', 'reported', from + 'T00:00:00Z')
+      ).map(x => ({
+        id: x.casenumber,
+        // the kinds are cut off after fifteen letters. Without one nobody knows whether the exact address may be shown.
+        what: (x.offense || '')
+          .replace(/^Canceled$/i, '')
+          .replace(/^Person in Distr$/i, 'Person in crisis')
+          .replace(/^Impounded Vehic$/i, 'Impounded vehicle')
+          .replace(/^Recovered Stole$/i, 'Stolen property found')
+          .replace(/^Lost\/Found Prop$/i, 'Lost or found property')
+          .replace(/^Disorderly Cond$/i, 'Disorderly conduct')
+          .replace(/^Juvenile Proble$/i, 'Juvenile problem')
+          .replace(/^[CA]PS$/, 'Protective services')
+          .replace(/^Order Violation$/i, 'Violation of a court order'),
+        when: Date.parse(x.reported),
+        where: (x.address || '').replace(/;/g, ',').replace(/, *AUBURN\b.*$/i, ''),
+      })),
+  },
+  richmond: {
+    lat: 37.94,
+    lon: -122.35,
+    reach: 12,
+    tz: 'America/Los_Angeles',
+    state: 'CA',
+    towns: ['Richmond'],
+    read: async (tz, from) =>
+      (
+        await socrata(
+          'www.transparentrichmond.org',
+          't3nu-7bbq',
+          'reportnumber,offensecode,offensedateutc,streetblock,streetname,city,zipcode',
+          'offensedateutc',
+          from,
+          " and city in('RICHMOND','EL SOBRANTE','SAN PABLO')",
+        )
+      ).map(x => ({
+        id: `${x.reportnumber}/${x.offensecode}`,
+        case: x.reportnumber,
+        what: lawless(x.offensecode),
+        // called UTC, but they follow the day of the city
+        when: moment(x.offensedateutc, tz),
+        where: x.streetname && `${x.streetblock ? `${x.streetblock} BLOCK ` : ''}${x.streetname}`,
+        zip: x.zipcode,
+      })),
+  },
+};
+/**
+ * The rows of one publisher: [name, number of the case, time, kind, lat, lon, place, other offences of the same case, if there are any].
+ * A case in two places far apart is there twice, as "7" and "7/2". older: the rows of the last copy.
+ */
+export async function reportRows(name, older, now = Date.now()) {
+  const { state, towns = [''], read, ...s } = REPORTS[name],
+    since = now - (older.length ? AGAIN : REPORT_DAYS) * DAY,
+    raw = await read(s.tz, there(since, s.tz).slice(0, 10)),
+    key = (id, where) => `${id}|${where}`,
+    spots = new Map(older.map(x => [key(x[1].replace(/\/\d$/, ''), x[6]), [x[4], x[5]]])),
+    times = new Map(),
+    number = id => (times.set(id, (times.get(id) || 0) + 1), times.get(id) > 1 ? `${id}/${times.get(id)}` : id);
+  if (!raw.some(x => x.id && x.what && Number.isFinite(x.when))) throw new Error('nothing in the form that is known came back');
+  const usable = raw.filter(x => x.id && x.what && x.when <= now && x.when >= since && /\w \w/.test(x.where || ''));
+  for (const x of usable) {
+    x.case ||= x.id;
+    [x.lat, x.lon] = spots.get(key(x.case, block(x.where).where)) || [];
+  }
+  // one address is asked for once. Where a street may be in one of several towns, all of them have to agree.
+  const wanted = [...new Map(usable.filter(x => x.lat == null).map(x => [x.find || findable(x.where), x])).values()],
+    at = new Map();
+  for (const town of towns) {
+    const known = await census(
+      wanted.map((x, i) => [i, x.find || findable(x.where), town, x.zip]),
+      state,
+    );
+    for (const [i, [lat, lon]] of known) {
+      const key = wanted[i].find || findable(wanted[i].where),
+        other = at.get(key);
+      at.set(key, other === undefined ? [lat, lon] : other && km(...other, lat, lon) < 1 ? other : null);
+    }
+  }
+  for (const x of usable) if (x.lat == null) [x.lat, x.lon] = at.get(x.find || findable(x.where)) || [];
+  return [
+    // what is older than the days that were read anew stays as it was
+    ...older.filter(x => Date.parse(x[2]) < since),
+    ...tidy({ id: name, kind: 'crime', ...s }, usable, s, s.reach).rows.map(x => [
+      name,
+      number(x.case),
+      new Date(x.when).toISOString().slice(0, 16) + 'Z',
+      x.what,
+      r(x.lat),
+      r(x.lon),
+      x.where,
+      ...(x.also?.length ? [x.also] : []),
+    ]),
+  ].filter(x => now - Date.parse(x[2]) < REPORT_DAYS * DAY);
 }

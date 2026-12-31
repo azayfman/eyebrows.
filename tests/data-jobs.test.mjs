@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
 import { oneEach } from '../scripts/jobs/reference.mjs';
+import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
@@ -43,7 +44,7 @@ async function run(id, answers, { prev = null, out } = {}) {
     const u = String(url) + (o.body ? ' ' + o.body : '');
     asked.push(u);
     const hit = answers.find(([k]) => u.includes(k));
-    const body = typeof hit?.[1] === 'function' ? hit[1](u, o) : hit?.[1];
+    const body = typeof hit?.[1] === 'function' ? await hit[1](u, o) : hit?.[1];
     if (body === undefined) return new Response('', { status: 404 });
     return new Response(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body));
   };
@@ -858,6 +859,151 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     check('police calls: the lists that failed are named', calls.extra.late?.join() === 'nashville,orlando', calls.extra);
   }
 
+  {
+    /* crimes with an address and no position */
+    const day = 864e5,
+      date = (d, tz) => new Date(Date.now() - d * day).toLocaleString('sv-SE', { timeZone: tz }).replace(' ', 'T'),
+      LA = 'America/Los_Angeles',
+      // finds what it knows, in the towns that have it
+      census = known => [
+        'geocoding.geo.census.gov',
+        (_, o) =>
+          o.body
+            .get('addressFile')
+            .text()
+            .then(t => {
+              asked.push(...t.split('\n').filter(Boolean));
+              return t
+                .split('\n')
+                .filter(Boolean)
+                .map(l => {
+                  const [id, street, town] = l.split(',').map(x => x.replaceAll('"', '')),
+                    at = known[`${street}, ${town}`];
+                  return at ? `"${id}","x","Match","Exact","x","${at[1]},${at[0]}","1","L"` : `"${id}","x","No_Match"`;
+                })
+                .join('\n');
+            }),
+      ],
+      asked = [],
+      answers = [
+        [
+          'data.honolulu.gov',
+          [
+            { incidentnum: 'h1', type: 'BURGLARY', date: date(2, 'Pacific/Honolulu'), blockaddress: '980100 LIPOA PL' },
+            { incidentnum: 'h2', type: 'ASSAULT', date: date(2, 'Pacific/Honolulu'), blockaddress: '1000 BISHOP ST' },
+          ],
+        ],
+        [
+          'data.sccgov.org',
+          [
+            {
+              case_number: 's1',
+              incident_type_primary: 'ROBBERY',
+              incident_datetime: date(2, LA),
+              address_1: '700 Block MAIN ST',
+            },
+            {
+              case_number: 's2',
+              incident_type_primary: 'ROBBERY',
+              incident_datetime: date(2, LA),
+              address_1: '700 Block OAK ST',
+            },
+            {
+              case_number: 's3',
+              incident_type_primary: 'WELFARE CHECK',
+              incident_datetime: date(2, LA),
+              address_1: '700 Block OAK ST',
+            },
+          ],
+        ],
+        [
+          'data.auburnwa.gov',
+          [
+            { casenumber: 'a1', offense: 'Theft', reported: hoursAgo(50), address: '1234 A ST NE; #B315' },
+            { casenumber: 'a2', offense: 'Verbal Domestic', reported: hoursAgo(50), address: '1234 A ST NE' },
+            { casenumber: 'a3', reported: hoursAgo(50), address: '1234 A ST NE' },
+          ],
+        ],
+        [
+          'transparentrichmond',
+          [
+            ['r1', 'VANDALISM ($400 OR MORE)-FEL | 594(B)(1)', '100', 'ELM ST'],
+            ['r1', 'ROBBERY/FIREARM | 211A', '100', 'ELM ST'],
+            ['r1', 'PETTY THEFT (OTHER/NOT SPECIFICALLY CLASSIFIED)/484(A)', '9000', 'FAR AVE'],
+            ['r2', 'MENTAL | 5150', '100', 'ELM ST'],
+          ].map(([reportnumber, offensecode, streetblock, streetname]) => ({
+            reportnumber,
+            offensecode,
+            offensedateutc: date(3, LA),
+            streetblock,
+            streetname,
+            zipcode: '94801',
+          })),
+        ],
+        census({
+          '98-100 LIPOA PL, ': [21.39, -157.95],
+          '700 MAIN ST, San Jose': [37.33, -121.89],
+          '700 OAK ST, San Jose': [37.33, -121.89],
+          '700 OAK ST, Los Altos': [37.38, -122.11],
+          '1234 A ST NE, Auburn': [47.3123, -122.2281],
+          '100 ELM ST, Richmond': [37.94, -122.35],
+          '9000 FAR AVE, Richmond': [37.98, -122.33],
+        }),
+      ],
+      old = (id, days, what = 'Theft', where = 'x') => ['honolulu', id, hoursAgo(days * 24), what, 21.3, -157.8, where],
+      first = await run('reports', answers),
+      short = l => l?.map(x => [x[0], x[1], x[3], x[4], x[5], x[6], ...(x[7] || [])].join('|')).sort();
+    same('reports: places are looked up, and what may not be shown is not stored', short(first.data), [
+      'auburn|a1|Theft|47.312|-122.228|1200 block of A St NE',
+      'honolulu|h1|Burglary|21.39|-157.95|Lipoa Pl, block 98-100',
+      'richmond|r1/2|Petty theft|37.98|-122.33|9000 block of Far Ave',
+      'richmond|r1|Robbery / firearm|37.94|-122.35|100 block of Elm St|Vandalism ($400 or more)',
+      'santa-clara|s1|Robbery|37.33|-121.89|700 block of Main St',
+    ]);
+    check(
+      'reports: a street that several towns have is no place',
+      !first.data?.some(x => x[1] === 's2') && asked.some(x => /OAK ST.*San Jose/.test(x)),
+      asked,
+    );
+    check(
+      'reports: the lists that failed are named',
+      first.extra.late?.join() === 'charlottesville,norfolk,providence',
+      first.extra,
+    );
+    check(
+      'reports: names of officers are not asked for',
+      first.asked.every(
+        u => !/officer|name(?!%2C|,|&|%20|\+|$)/i.test(new URL(u.split(' ')[0]).search.replace(/streetname/gi, '')),
+      ),
+      first.asked,
+    );
+    asked.length = 0;
+    const next = await run('reports', answers, {
+      prev: {
+        updated: hoursAgo(7),
+        data: [old('o1', 20), old('o2', 31), old('o3', 5), old('h2', 2, 'Assault', '1000 block of Bishop St')],
+      },
+    });
+    same(
+      'reports: a place that is known is not looked up again, and what is older stays for a month',
+      short(next.data).slice(1, 4),
+      [
+        'honolulu|h1|Burglary|21.39|-157.95|Lipoa Pl, block 98-100',
+        'honolulu|h2|Assault|21.3|-157.8|1000 block of Bishop St',
+        'honolulu|o1|Theft|21.3|-157.8|x',
+      ],
+    );
+    check(
+      'reports: only what is new goes to the census',
+      !asked.some(x => /BISHOP/.test(x)) && asked.some(x => /LIPOA/.test(x)),
+      asked,
+    );
+    check(
+      'reports: numbers of laws are no words',
+      lawless('BATTERY:SPOUSE/EX SPOUSE/DATE/ETC | 243(E)(1)') === 'DOMESTIC BATTERY',
+    );
+  }
+
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
     air = await run('airports', [
       [
@@ -1409,6 +1555,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['views', 1, 'rows'],
     ['gdelt', 2, 'rows'],
     ['calls', 4],
+    ['reports', 4],
     ['surv', 0, 'rows'],
     ['delays', 2, 'rows'],
     ['radio', 0, 'rows'],

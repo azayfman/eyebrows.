@@ -430,5 +430,16 @@
   "asOf": "2026-12-30",
   "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
   "bytes": 3629898
+ },
+ "reports": {
+  "updated": "2026-12-31T22:44:49.985Z",
+  "source": "Police of Honolulu, Santa Clara County, Providence, Norfolk, Charlottesville, Auburn (Washington) and Richmond (California)",
+  "url": "https://data.honolulu.gov/d/vg88-5rn5",
+  "group": "fast",
+  "every": 6,
+  "count": 4852,
+  "ok": true,
+  "note": "Crimes of the last 30 days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.",
+  "bytes": 537525
  }
 }

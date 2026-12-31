@@ -5,7 +5,7 @@ import { STATES } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { all, arcgis, inside, layer } from './ask.js';
 import { NONE, item, none } from './terms.js';
-import { american, dated } from './time.js';
+import { american, dated, moment } from './time.js';
 
 const NY = 'America/New_York',
   CHI = 'America/Chicago',
@@ -57,6 +57,18 @@ export const seattle = text => {
         .replace(/ VEH\b/, ' VEHICLE')
         .replace(/ CIRCUM\./, ' CIRCUMSTANCES');
 };
+
+/* ---- Oklahoma City: "Vehicle Collision w Inj", "Suspicious Activity Phone Rprt" ---- */
+const oklahoma = text =>
+  (text || '')
+    .replace(/^Other Type/, 'Other kind of call')
+    .replace(/^A\.D\.W\./, 'Assault with a deadly weapon')
+    .replace(/^Assault Medical/, 'Assault, ambulance called')
+    .replace(/^Loud Alarm/, 'Alarm')
+    .replace(/^Disturbance Loud Noise/, 'Loud noise')
+    .replace(/^Financial Crime/, 'Fraud or other financial crime')
+    .replace(/ w Inj\b/, ', somebody hurt')
+    .replace(/ (Phone )?(Report|Rprt)$/, ', report');
 
 /* ---- Detroit: what tidy.js cannot know from the words alone: somebody's health, home, or an old case ---- */
 const DETROIT =
@@ -237,24 +249,30 @@ async function warnings(q) {
   });
 }
 
-/* ---- lists that a web page may not read: a copy that scripts/calls.mjs makes about once an hour ---- */
-/** The rows of one publisher out of the copy. One that has not been renewed for hours is a fault, and not a quiet day. */
+/* ---- lists that a web page may not read, or that have addresses only: copies that scripts/calls.mjs makes ---- */
+/** The rows of one publisher out of a copy. One that has not been renewed for longer than hours is a fault, and not a quiet day. */
 export function copied({ data, parts, updated, late }, name, hours = 6) {
   const made = Date.parse(parts?.[name] || updated),
     rows = data.filter(r => r[0] === name);
   if (!(Date.now() - made < hours * 36e5) || (!rows.length && late?.includes(name)))
-    throw new Error('The hourly copy of this list has not been renewed for hours');
-  return rows.map(([, id, when, what, lat, lon, where]) => ({
-    id,
-    what,
-    when: Date.parse(when),
-    lat,
-    lon,
-    // "1 to 99 Main St" is how the first block is written here, and not how it is read
-    where: where.replace(/^1 to 99 /, '0 block of '),
-  }));
+    throw new Error(`The copy of this list has not been renewed for ${hours > 47 ? 'days' : 'hours'}`);
+  return rows.flatMap(([, id, when, what, lat, lon, where, also = []]) =>
+    // the other offences of the same case
+    [what, ...also].map((what, i) => ({
+      id: i ? `${id}/${i}` : id,
+      case: also.length ? id : '',
+      what,
+      when: Date.parse(when),
+      lat,
+      lon,
+      // "1 to 99 Main St" is how the first block is written here, and not how it is read
+      where: where.replace(/^1 to 99 /, '0 block of '),
+    })),
+  );
 }
 const copy = (name, hours) => async () => copied(await snap('calls'), name, hours);
+/** Crimes that a city publishes with an address and without a position. */
+export const reports = name => async () => copied(await snap('reports'), name, 72);
 
 /* ---- Nashville: exact addresses without positions. The city's own address book knows them, and is not always there. ---- */
 export const nashville = a => ({
@@ -374,6 +392,39 @@ export const MORE = [
           ...at(f),
           where: f.attributes.incident_location,
         })),
+  },
+  {
+    id: 'oklahoma-city-calls',
+    name: 'Oklahoma City Police Department',
+    area: 'Oklahoma City',
+    owner: 'City of Oklahoma City',
+    kind: 'live',
+    whole: true,
+    tz: CHI,
+    lat: 35.468,
+    lon: -97.516,
+    reach: 45,
+    lag: 0,
+    late: '30 to 45 minutes later',
+    every: 15,
+    page: item('282073e300c1451cbaf4241cd225fe27'),
+    terms: ['City of Oklahoma City, open data policy', 'https://open-okc.hub.arcgis.com/pages/okc-disclaimer'],
+    note: 'Holds the last 24 hours of selected kinds of calls. The city gives a crossing nearby and not the address.',
+    ask: async q =>
+      (
+        await near(
+          q,
+          'https://utility.arcgis.com/usrsvcs/servers/282073e300c1451cbaf4241cd225fe27/rest/services/OpenData/Public_Safety/FeatureServer/6',
+          'CADIncidentNumber,CallTimeLocal,Problem,ApproximateLocation',
+          { orderByFields: 'CallTimeLocal DESC' },
+        )
+      ).map(f => ({
+        id: f.attributes.CADIncidentNumber,
+        what: oklahoma(f.attributes.Problem),
+        when: moment(f.attributes.CallTimeLocal, q.tz),
+        ...at(f),
+        where: (f.attributes.ApproximateLocation || '').replace(/, \d{5}$/, ''),
+      })),
   },
   {
     id: 'nashville-calls',

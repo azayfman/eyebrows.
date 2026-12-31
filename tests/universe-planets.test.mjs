@@ -35,6 +35,24 @@ const size = d => fs.readdirSync(path.join(data, d)).map(f => fs.statSync(path.j
 check('no file is too large to publish', Math.max(...size('planets')) < 24e6);
 check('all maps together stay in their budget', size('planets').reduce((a, b) => a + b, 0) < 116e6);
 
+// the fine map of Mars: the square that holds Gale Crater, as its server counts them (looked up there: level 9, row 269, column 902)
+{
+  const l = LOOK.mars.tiles.find(l => l.url(0, 0).includes('/9/')),
+    x = Math.floor(((137.44 + 180) / 360) * l.nx),
+    y = Math.floor(((90 + 4.59) / 360) * l.nx);
+  check(
+    'the photographs of Mars are asked for where they are',
+    l.cut === 2 && l.url(Math.floor(x / 2), Math.floor(y / 2)).endsWith('/OnMars/CTX/MapServer/tile/9/269/902'),
+    l.url(Math.floor(x / 2), Math.floor(y / 2)),
+  );
+  const steps = LOOK.mars.tiles.map(l => l.nx * l.size);
+  check(
+    'every level is finer than the one before',
+    steps.every((v, i) => !i || v > steps[i - 1]),
+    steps,
+  );
+}
+
 /* ---- which side faces where ---- */
 // noon at the equinox of 2025 (20 March, 9:01 UTC): the Sun stands over the equator at 46.6 degrees east
 const at = E.days(Date.UTC(2025, 2, 20, 9, 1, 25)),
@@ -111,6 +129,24 @@ const computer = async () => {
   );
   check('a mapped moon and a small one can be seen', m.ok && m.lump && m.facts >= 3, m);
   check('Olympus Mons lies on the ground of Mars', m.high > 3370 && m.high < 3425 && m.found > 0, m);
+  // a picture that holds four tiles comes once; one that never comes is not asked for for ever
+  const t = await uni(
+    p,
+    `const { tileWindow } = await import('./js/universe/look/tiles.js'), asked = {}, was = window.fetch;
+     const c = new OffscreenCanvas(512, 512); c.getContext('2d').fillRect(0, 0, 512, 512); const png = await c.convertToBlob();
+     window.fetch = async u => { if (!String(u).includes('tiles.test')) return was(u); asked[u] = (asked[u] || 0) + 1; if (String(u).includes('bad')) throw new TypeError('Failed to fetch'); return new Response(png); };
+     const T = tileWindow(U, { patience: 10, levels: ['good', 'bad'].map((n, i) => ({ url: (x, y) => 'https://tiles.test/' + n + '/' + x + '/' + y, nx: 64 << i, size: 256, cut: 2 })) });
+     for (let i = 0; i < 60; i++) { T.update(0.51, 0.26, 1e-6, { dt: 0.1 }); await rest(); }
+     window.fetch = was; T.dispose();
+     const n = k => Object.entries(asked).filter(e => e[0].includes(k)).map(e => e[1]);
+     return { good: n('good'), bad: n('bad'), luck: T.luck };`,
+  );
+  check(
+    'a picture of four tiles comes over the network once',
+    t.good.length > 1 && Math.max(...t.good) === 1 && t.luck[0].came,
+    t,
+  );
+  check('what never comes is given up', t.bad.length > 0 && t.bad.length <= 9 && Math.max(...t.bad) <= 12, t);
   const dark = await uni(
     p,
     `const R = U.renderer.render, out = []; U.renderer.render = () => {};

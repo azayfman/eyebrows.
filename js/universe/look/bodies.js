@@ -4,12 +4,11 @@ import * as E from '../../astro/ephem.js';
 const TREK = 'https://trek.nasa.gov/tiles/',
   GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/',
   /** Levels of a map on NASA's Trek servers. */
-  trek = (path, from, to, end = '.jpg', grey = false) =>
+  trek = (path, from, to, end = '.jpg') =>
     Array.from({ length: to - from + 1 }, (_, i) => ({
       url: (x, y) => `${TREK}${path}/1.0.0/default/default028mm/${from + i}/${y}/${x}${end}`,
       nx: 2 << (from + i),
       size: 256,
-      grey,
     })),
   /** The same from NASA's Earth service (GIBS), whose squares are 512 texels wide. */
   gibs = (path, from, to, end) =>
@@ -17,6 +16,18 @@ const TREK = 'https://trek.nasa.gov/tiles/',
       url: (x, y) => `${GIBS}${path}/${from + i}/${y}/${x}${end}`,
       nx: 10 * 2 ** (from + i - 3),
       size: 512,
+    })),
+  /**
+   * Photographs of Mars from NASA's Context Camera, pieced together at Caltech, from the address that NASA's own description of the map
+   * names. Its squares are 512 texels wide; they are cut in four (cut) to fit the windows of the other maps.
+   */
+  ctx = (from, to) =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({
+      url: (x, y) => `https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX/MapServer/tile/${from + i}/${y}/${x}`,
+      nx: 4 << (from + i),
+      size: 256,
+      cut: 2,
+      grey: true,
     })),
   tint = l => Object.assign(l, { tint: true });
 export const night = () => gibs('VIIRS_Black_Marble/default/2016-01-01/500m', 5, 7, '.png');
@@ -160,10 +171,7 @@ export const LOOK = {
     a: 3396.19,
     c: 3376.2,
     map: { name: 'mars', top: 8, colour: [168, 112, 76] },
-    tiles: [
-      ...trek('Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', 5, 7),
-      ...trek('Mars/EQ/CTX_beta01_uncontrolled_5m_Caltech', 8, 11, '.png', true),
-    ],
+    tiles: [...trek('Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', 5, 7), ...ctx(8, 11)],
     gain: [1.75, 1.65, 1.5],
     relief: { file: 'mars-h4.bin.gz', step: 4, most: 21, reach: 1 },
     made: { top: 5, rough: 0.06, pits: 0.6, share: 0.2, look: [1, 0.45] },

@@ -35,6 +35,7 @@ Shown to the reader under `made`: the whole surface of the moons of Uranus (Voya
 | Earth: heights                                                                                                    | NOAA, ETOPO 2022                                                                | public domain           |
 | Earth: clouds, sea; Venus: clouds; Jupiter, Saturn, Uranus, Neptune                                               | Solar System Scope textures                                                     | CC BY 4.0               |
 | Mars: colour (Viking)                                                                                             | NASA Trek                                                                       | public domain           |
+| Mars: photographs close up (CTX, 5 m)                                                                             | Murray Lab at Caltech, NASA/JPL/MSSS, served by Esri (astro.arcgis.com)         | free for all purposes   |
 | Mars: heights                                                                                                     | NASA PDS, MOLA                                                                  | public domain           |
 | Mercury, Mimas, Enceladus, Tethys, Dione, Rhea, Iapetus, Ceres, Vesta: brightness                                 | NASA Trek (MESSENGER, Cassini, Dawn; maps of the moons, Ceres and Vesta by DLR) | free to use with credit |
 | Mercury, Pluto, Charon, Ceres, Vesta: heights; Io, Europa, Ganymede, Callisto, Titan, Triton, Pluto, Charon: maps | USGS Astrogeology                                                               | public domain           |
@@ -50,4 +51,5 @@ Colours of grey maps come from measured colours of the body.
 - The night map of the Earth also shows snow and sand by moonlight. `surface.js` takes only what is brighter than that for city lights.
 - `from` of an item decides from where one looks after a flight. It points to 40 degrees beside the Sun, so that one never arrives at a black ball; the test checks this for all large bodies.
 - Pillow reads some of the USGS height files wrongly (two bytes with a sign, not packed). `heights` reads those itself. The sign that it went wrong: a planet of spikes, and a file ten times too large.
+- NASA's Trek lists the photographs of Mars (CTX) but does not hold them: its WMTSCapabilities.xml names the address in `bodies.js`. A server that says 404 without leave for other sites looks like a broken line, so `tiles.js` asks for a tile at most three times and gives up a level of which nothing comes.
 - A map file never changes its content under the same name: use `v` in `bodies.js`.

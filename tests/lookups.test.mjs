@@ -469,6 +469,30 @@ await run('loads', 'url', 'https://brandsite.org/a?b=1', opened);
 check('a single page can be looked at too', new URL(asked[0]).searchParams.get('url') === 'https://brandsite.org/a?b=1', asked);
 r = await run('loads', 'domain', 'late.example', { 'api.microlink.io': { status: 429, body: '{}' } });
 check('a used-up daily allowance is called that', /5 pages a day/.test(r.error), r);
+const pages = left => ({
+    'api.microlink.io': {
+      status: 200,
+      contentType: 'application/json',
+      body: '{"data":{"url":"https://counted.org/","link":[]}}',
+      headers: {
+        'access-control-expose-headers': 'x-rate-limit-limit, x-rate-limit-remaining, x-rate-limit-reset',
+        'x-rate-limit-limit': '5',
+        'x-rate-limit-remaining': String(left),
+        'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 3600),
+      },
+    },
+  }),
+  left = () => p.evaluate(async () => (await import('./js/inv/lookups.js')).pagesLeft()?.left);
+await run('loads', 'domain', 'counted-a.org', pages(1));
+check('how many pages are left today is read from the answer', (await left()) === 1, await left());
+await run('loads', 'domain', 'counted-b.org', pages(0));
+r = await run('loads', 'domain', 'counted-c.org', pages(4));
+check('when none is left nobody is asked', /used up until/.test(r.error) && !asked.length, { r, asked });
+await p.evaluate(async () => {
+  const s = await import('./js/core/store.js');
+  s.put('pages', { ...s.get('pages'), until: Date.now() - 1 });
+});
+check('the next day all are there again', (await left()) === 5, await left());
 r = await run('certs', 'domain', 'www.brand2.example', {
   certspotter: [{ id: 1, dns_names: ['*.brand2.example', 'mail.brand2.example'] }],
 });

@@ -111,6 +111,13 @@ const computer = async () => {
   );
   check('a mapped moon and a small one can be seen', m.ok && m.lump && m.facts >= 3, m);
   check('Olympus Mons lies on the ground of Mars', m.high > 3370 && m.high < 3425 && m.found > 0, m);
+  const dark = await uni(
+    p,
+    `const R = U.renderer.render, out = []; U.renderer.render = () => {};
+     try { for (const b of P.bodies.values()) { if (b.kind === 'moon' && b.r < 60) continue; U.jump(b.item); U.draw(); const c = U.rel(b.item.at(U.days())), v = b.item.at(U.days()).p, deg = Math.acos((c[0] * v[0] + c[1] * v[1] + c[2] * v[2]) / len(c) / len(v)) * 180 / Math.PI; if (!(deg < 62)) out.push([b.id, Math.round(deg)]); } }
+     finally { U.renderer.render = R; } return out;`,
+  );
+  check('one arrives on the sunlit side of every planet and large moon', !dark.length, dark);
   check('no errors', !errs.length && !bad.length, [errs, bad]);
   await ctx.close();
 };

@@ -80,7 +80,7 @@
   width: 100%;
   aspect-ratio: 16/9;
   border: 0;
-  border-radius: 4px;
+  border-radius: 12px;
   margin: 8px 0;
 }
 .radio audio {
@@ -90,7 +90,7 @@
 /* a photo of everything around, wider than its frame */
 .pano {
   overflow-x: auto;
-  border-radius: 4px;
+  border-radius: 12px;
 }
 .pano img {
   display: block;
@@ -101,6 +101,7 @@
 .atspot {
   margin-top: 12px;
   border-top: 1px solid var(--line);
+  border-image: var(--fade);
 }
 
 /* on top of the map */
@@ -135,9 +136,10 @@
   right: 400px; /* beside the map's own buttons, clear of the legend on the left */
   z-index: 6;
   max-width: 300px;
-  background: var(--granite);
+  background: var(--float);
   border: 1px solid var(--line2);
-  border-radius: var(--r);
+  border-radius: 16px;
+  box-shadow: var(--lift);
   padding: 8px 12px;
   font-size: 13px;
 }
@@ -177,9 +179,9 @@
 }
 .maplibregl-ctrl-group .ctl-measure[aria-pressed='true'] {
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23141619' stroke-width='1.7'%3E%3Cpath d='M5 18 18 5l6 6-13 13zM8.500 14.500l2.500 2.500M12 11l3 3M15.500 7.500l2.500 2.500'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23fff' stroke-width='1.7'%3E%3Cpath d='M5 18 18 5l6 6-13 13zM8.500 14.500l2.500 2.500M12 11l3 3M15.500 7.500l2.500 2.500'/%3E%3C/svg%3E")
       center no-repeat,
-    var(--bright);
+    var(--gem);
 }
 .boardbtn {
   position: absolute;

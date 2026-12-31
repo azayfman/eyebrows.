@@ -41,7 +41,7 @@ const list = '.picklist .item',
         a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       let n = 0;
       for (let i = 0; i < a.length; i += 4)
-        if (Math.abs(a[i] - 169) < 4 && Math.abs(a[i + 1] - 203) < 4 && Math.abs(a[i + 2] - 226) < 4) n++;
+        if (Math.abs(a[i] - 201) < 4 && Math.abs(a[i + 1] - 155) < 4 && Math.abs(a[i + 2] - 255) < 4) n++;
       return n;
     }),
   /** Puts a value into a date field the way typing does, also one the field would not let a test type. */

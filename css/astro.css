@@ -18,9 +18,10 @@
   flex-direction: column;
   min-height: 0;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--R);
   overflow: hidden;
-  background: #060708;
+  background: #08060d;
+  box-shadow: var(--lift);
 }
 .sky .viewtabs,
 .sky .skytools {
@@ -29,14 +30,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 7px;
-  background: var(--plate);
+  padding: 10px;
 }
 .sky .viewtabs {
-  border-bottom: 1px solid var(--line);
+  background: linear-gradient(#1e192a, #08060d);
 }
 .sky .skytools {
-  border-top: 1px solid var(--line);
+  background: linear-gradient(#08060d, #1e192a);
 }
 .sky .grow {
   flex: 1;
@@ -81,8 +81,7 @@
 }
 .sky .skynote {
   padding: 4px 9px;
-  background: var(--panel2);
-  border-bottom: 1px solid var(--line);
+  background: #1e192a;
 }
 .sky .skynote p {
   margin: 4px 0;
@@ -100,8 +99,8 @@
 }
 .gall .item {
   padding: 0;
-  background: var(--granite);
-  border-radius: 5px;
+  background: var(--float);
+  border-radius: 14px;
   overflow: hidden;
 }
 .gall .item .t {
@@ -115,8 +114,8 @@
   justify-content: center;
   width: 100%;
   overflow: hidden;
-  border-radius: 4px;
-  background: #101112;
+  border-radius: 10px;
+  background: #0f0c16;
   text-align: center;
 }
 .skypic img {
@@ -135,7 +134,7 @@
   width: 100%;
   aspect-ratio: 4/3;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--panel2);
 }
 .scrollcol {

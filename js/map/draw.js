@@ -53,7 +53,7 @@ export function drawer(map) {
     for (const [x, y] of SHAPES[name]) g.lineTo(x, y);
     g.closePath();
     g.lineWidth = 4;
-    g.strokeStyle = '#0d0e0f';
+    g.strokeStyle = '#0b0910';
     g.stroke();
     g.fillStyle = color;
     g.fill();
@@ -90,7 +90,7 @@ export function drawer(map) {
             paint: {
               'circle-color': color,
               'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 2.6, 3, 3.8, 9, 5],
-              'circle-stroke-color': '#0d0e0f',
+              'circle-stroke-color': '#0b0910',
               'circle-stroke-width': 1.3,
             },
           });
@@ -129,7 +129,7 @@ export function drawer(map) {
       source: sid,
       filter,
       paint: {
-        'circle-color': '#17191be6',
+        'circle-color': '#171220e6',
         'circle-stroke-color': color,
         'circle-stroke-width': 1.8,
         'circle-radius': ['interpolate', ['linear'], ['log10', total], 0, 9, 2, 14, 4, 20, 6, 28],
@@ -191,7 +191,7 @@ export function drawer(map) {
               ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
               : ['interpolate', ['linear'], ['zoom'], ...(d.grow || [0, 2.6, 3, 3.8, 10, 5.5, 16, 8])],
             'circle-opacity': d.size ? 0.5 : d.ring ? 0.25 : 0.95,
-            'circle-stroke-color': d.ring && d.colors ? ['get', 'c'] : d.size || d.ring ? color : '#0d0e0f',
+            'circle-stroke-color': d.ring && d.colors ? ['get', 'c'] : d.size || d.ring ? color : '#0b0910',
             'circle-stroke-width': d.ring ? 2.6 : d.size ? 1.5 : d.grow ? 0.8 : 1.3,
           },
         });
@@ -240,7 +240,7 @@ export function drawer(map) {
       paint: {
         'circle-color': d.color,
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 3, 18, 6.5],
-        'circle-stroke-color': '#0d0e0f',
+        'circle-stroke-color': '#0b0910',
         'circle-stroke-width': 1,
       },
     });

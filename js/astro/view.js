@@ -3,7 +3,7 @@ import { shortName, seen, where, find, D } from './objects.js';
 import * as E from './ephem.js';
 
 const R = E.RAD,
-  HOT = '#a9cbe2',
+  HOT = '#c99bff',
   clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
   // the calendar that the positions were checked for
   FIRST = Date.UTC(1000, 0, 2),
@@ -69,7 +69,7 @@ export function view(S, { onpick, onend }) {
     g.fill();
   };
   /** Text beside a point. must: also where it covers another name. */
-  function label(t, x, y, c = '#d0d4d7', { big, must, mid } = {}) {
+  function label(t, x, y, c = '#d5cee2', { big, must, mid } = {}) {
     const w = t.length * (big ? 7.6 : 6.4),
       x0 = mid ? x - w / 2 : x,
       b = [x0, y - 11, x0 + w, y + 3];
@@ -89,7 +89,7 @@ export function view(S, { onpick, onend }) {
       gr = g.createRadialGradient(x + lx * r * 0.55, y + ly * r * 0.55, r * 0.05, x + lx * r * 0.3, y + ly * r * 0.3, r * 1.35);
     gr.addColorStop(0, '#fff');
     gr.addColorStop(0.25, c);
-    gr.addColorStop(1, sun ? '#0b0c0d' : c);
+    gr.addColorStop(1, sun ? '#0c0814' : c);
     disc(x, y, r, gr);
   }
   /** Rings around what is selected and what the pointer is on, with their names. */
@@ -108,7 +108,7 @@ export function view(S, { onpick, onend }) {
       g.strokeStyle = c;
       g.lineWidth = w;
       g.stroke();
-      if (!q[4]) label(shortName(id), q[0] + q[2] + 5, q[1] + 4, c === HOT ? '#cfe6f6' : '#fff', { must: true });
+      if (!q[4]) label(shortName(id), q[0] + q[2] + 5, q[1] + 4, c === HOT ? '#e3d0ff' : '#fff', { must: true });
     }
   }
 
@@ -293,7 +293,7 @@ export function view(S, { onpick, onend }) {
       if (ring) rings(x, y, r, true);
       hits.push([x, y, r + 5, p.id, S.show.names, ring && r * 2.5]);
       if (S.show.names)
-        label(p.n, x + r + 9, y + 4, S.sel === p.id ? '#cfe6f6' : '#eceae6', { big: W > 520, must: W > 520 || S.sel === p.id });
+        label(p.n, x + r + 9, y + 4, S.sel === p.id ? '#e3d0ff' : '#f1eef6', { big: W > 520, must: W > 520 || S.sel === p.id });
       if (S.show.moons) moons(p, v, d, x, y, r, sun);
     }
     for (const [i, c] of D.craft.entries()) {
@@ -324,7 +324,7 @@ export function view(S, { onpick, onend }) {
       g.restore();
       hits.push([x, y, 8, c.id, S.show.names && on]);
       // on a narrow screen the planets need the room for names
-      if (S.show.names && (on || W > 520 || S.zoom > 2)) label(c.n, x + 10, y - 5, on ? '#cfe6f6' : '#8fe8c4', { must: on });
+      if (S.show.names && (on || W > 520 || S.zoom > 2)) label(c.n, x + 10, y - 5, on ? '#e3d0ff' : '#8fe8c4', { must: on });
     }
   }
   function moons(p, v, d, x, y, r, sun) {
@@ -349,7 +349,7 @@ export function view(S, { onpick, onend }) {
       const named = S.show.names && close;
       hits.push([X, Y, 7, m[0], named && S.sel === m[0]]);
       if (named)
-        label(m[0] === 'moon' ? 'Moon' : m[0], X + 9, Y + 4, S.sel === m[0] ? '#cfe6f6' : '#b9bdc1', { must: S.sel === m[0] });
+        label(m[0] === 'moon' ? 'Moon' : m[0], X + 9, Y + 4, S.sel === m[0] ? '#e3d0ff' : '#c4bcd1', { must: S.sel === m[0] });
     });
   }
 
@@ -411,19 +411,19 @@ export function view(S, { onpick, onend }) {
       for (let a = 0; a <= 80; a += 20)
         stroke(
           Array.from({ length: 73 }, (_, i) => onSky(vec(a, i * 5))),
-          '#868f9644',
+          '#8b7bab44',
         );
       for (let z = 0; z < 360; z += 30)
         stroke(
           Array.from({ length: 19 }, (_, i) => onSky(vec(i * 5, z))),
-          '#868f9644',
+          '#8b7bab44',
         );
     }
     if (S.sky.lines)
       for (const l of D.sky.paths || [])
         stroke(
           l.map(v => onSky(star(v))),
-          '#9fb0bd66',
+          '#a992d666',
           1.1,
         );
     const faint = 6.6 - Math.max(0, (S.fov - 60) / 90) - glow * 5,
@@ -453,7 +453,7 @@ export function view(S, { onpick, onend }) {
         if (n[4] > (S.fov < 60 ? 3 : 2)) continue;
         const v = star(D.sky.nameDirs[i]),
           q = onSky(v);
-        if (inView(q) && v[2] > 0) names.push([(n[5] || n[1]).toUpperCase(), q[0], q[1], '#a3b2bd', { mid: true }]);
+        if (inView(q) && v[2] > 0) names.push([(n[5] || n[1]).toUpperCase(), q[0], q[1], '#b3a0d6', { mid: true }]);
       }
     const spot = (id, v, name) => {
       const q = onSky(v);
@@ -480,7 +480,7 @@ export function view(S, { onpick, onend }) {
           id === 'sun' ? Math.max(9, 0.2666 * R * eye.s) : id === 'venus' || id === 'jupiter' ? 5 : id === 'pluto' ? 2 : 3.6;
         ball(q[0], q[1], r, b.c);
         hits.push([q[0], q[1], r + 6, id, true]);
-        label(b.n, q[0] + r + 6, q[1] + 4, S.sel === id ? '#cfe6f6' : b.c, { big: id !== 'pluto', must: id !== 'pluto' });
+        label(b.n, q[0] + r + 6, q[1] + 4, S.sel === id ? '#e3d0ff' : b.c, { big: id !== 'pluto', must: id !== 'pluto' });
       }
     }
     for (const n of names) label(...n);
@@ -501,7 +501,7 @@ export function view(S, { onpick, onend }) {
       ['NW', 315],
     ]) {
       const q = onSky(vec(-2, z));
-      if (inView(q)) label(t, q[0], q[1] + 14, '#cfe6f6', { big: true, must: true, mid: true });
+      if (inView(q)) label(t, q[0], q[1] + 14, '#e3d0ff', { big: true, must: true, mid: true });
     }
   }
   /** The Moon with its lit part turned towards the Sun, along the shortest way across the sky. */
@@ -522,13 +522,13 @@ export function view(S, { onpick, onend }) {
     g.fill();
     g.restore();
     hits.push([q[0], q[1], r + 4, 'moon', true]);
-    label('Moon', q[0] + r + 6, q[1] + 4, S.sel === 'moon' ? '#cfe6f6' : '#fff', { big: true, must: true });
+    label('Moon', q[0] + r + 6, q[1] + 4, S.sel === 'moon' ? '#e3d0ff' : '#fff', { big: true, must: true });
   }
   /** The horizon is a circle in this picture. The ground lies outside it, or inside when looking down. */
   function ground() {
     const a = S.alt * R;
     g.fillStyle = '#070a10e6';
-    g.strokeStyle = '#a9cbe299';
+    g.strokeStyle = '#c99bff99';
     g.lineWidth = 1.5;
     if (Math.abs(S.alt) < 3) {
       // almost a straight line: the circle would be too large to draw
@@ -590,7 +590,7 @@ export function view(S, { onpick, onend }) {
     boxes = [];
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalAlpha = 1;
-    g.fillStyle = '#060708';
+    g.fillStyle = '#08060d';
     g.fillRect(0, 0, W, H);
     S.mode === 'solar' ? drawSolar(d) : drawSky(d);
     marks();

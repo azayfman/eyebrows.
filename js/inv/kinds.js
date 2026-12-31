@@ -51,7 +51,7 @@ export const KINDS = {
   document: ['Document', '#d9d2c0', 'M5 2h10l4 4v16H5zM8 8h8v2H8zM8 12h8v2H8z'],
   list: ['Watch list', '#ff8c5a', 'M12 2l8 3v7c0 5-4 8-8 10-4-2-8-5-8-10V5zM11 7v7h2V7zM11 15.5v2h2v-2z'],
   topic: ['Topic', '#a7b4cf', 'M3 4h18v12H10l-5 5v-5H3z'],
-  note: ['Note', '#eceae6', 'M4 3h16v12l-6 6H4zM7 7h10v2H7zM7 11h7v2H7z'],
+  note: ['Note', '#f1eef6', 'M4 3h16v12l-6 6H4zM7 7h10v2H7zM7 11h7v2H7z'],
 };
 export const kindName = k => KINDS[k]?.[0] || 'Item';
 

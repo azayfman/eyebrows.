@@ -273,7 +273,7 @@ export function routePlanner(ctx) {
       D.single(IDS[0], lineOf(fast), {
         type: 'line',
         layout: { 'line-join': 'round' },
-        paint: { 'line-color': '#e6e9eb', 'line-width': 3.5, 'line-dasharray': [1.6, 1.4] },
+        paint: { 'line-color': '#e9e4f2', 'line-width': 3.5, 'line-dasharray': [1.6, 1.4] },
       });
     D.single(IDS[1], lineOf(quiet), { type: 'line', layout, paint: { 'line-color': '#06281b', 'line-width': 9 } });
     D.single(IDS[2], lineOf(quiet), { type: 'line', layout, paint: { 'line-color': '#57e0a5', 'line-width': 5.5 } });
@@ -288,7 +288,7 @@ export function routePlanner(ctx) {
     D.single(IDS[4], [D.point(a, { t: 'A' }), D.point(b, { t: 'B' })], {
       type: 'symbol',
       layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': 20, 'text-allow-overlap': true },
-      paint: { 'text-color': '#fff', 'text-halo-color': '#0d0e0f', 'text-halo-width': 3 },
+      paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 3 },
     });
     const box = [...quiet.line, ...fast.line].reduce(
       (q, c) => [Math.min(q[0], c[0]), Math.min(q[1], c[1]), Math.max(q[2], c[0]), Math.max(q[3], c[1])],

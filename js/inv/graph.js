@@ -3,11 +3,11 @@ import { KINDS, M, bus, node, linked, pick, changed, moved, step, remove, sureOf
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from '../../vendor/d3-force.js';
 const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, new Path2D(v[2])]));
 const FONT = 'Plex, sans-serif',
-  INK = '#eceae6',
-  GROUND = '#0f1011',
-  HOT = '#f1f5f8',
-  LINE = '#858d94',
-  HOTFILL = '#a9cbe2';
+  INK = '#f1eef6',
+  GROUND = '#120e1a',
+  HOT = '#cfb6ff',
+  LINE = '#84779b',
+  HOTFILL = '#b78ef6';
 /** How the three kinds of link are drawn, on the graph, in the legend and in pictures. */
 export const DASH = { 3: [], 2: [9, 5], 1: [1.5, 5] };
 export const LEGEND = [
@@ -173,9 +173,9 @@ export function graphView(opts) {
         w = widthOf(c, t, font);
       c.globalAlpha = near && !on ? 0.16 : 1;
       c.font = font;
-      c.fillStyle = '#0f1011e6';
+      c.fillStyle = '#120e1ae6';
       c.fillRect(x - w / 2 - 3, y - 7, w + 6, 14);
-      c.fillStyle = on ? '#ffffff' : '#b9bdc1';
+      c.fillStyle = on ? '#ffffff' : '#c4bcd1';
       c.fillText(t, x, y);
     }
     /* items */
@@ -205,7 +205,7 @@ export function graphView(opts) {
         c.globalAlpha = faint(n) ? 0.22 : 1;
         c.beginPath();
         c.arc(n.x, n.y, r, 0, 7);
-        c.fillStyle = '#1d1f21';
+        c.fillStyle = '#1e1829';
         c.fill();
         c.lineWidth = sel.has(n.id) ? 3.4 : 2;
         c.strokeStyle = col;
@@ -276,7 +276,7 @@ export function graphView(opts) {
     if (box && !plain) {
       c.setTransform(D, 0, 0, D, 0, 0);
       c.strokeStyle = HOTFILL;
-      c.fillStyle = '#a9cbe222';
+      c.fillStyle = '#b78ef622';
       c.lineWidth = 1;
       c.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
       c.strokeRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);

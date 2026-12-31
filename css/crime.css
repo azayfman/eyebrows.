@@ -44,8 +44,9 @@
   background: var(--lc);
 }
 .crimekinds .pill[aria-pressed='true'] {
-  background: var(--bright);
-  color: var(--onlight);
+  background-color: #5b3d8c;
+  border-color: #b78ef6;
+  color: #fff;
 }
 .crimekinds .pill[aria-pressed='true'] .c {
   color: inherit;

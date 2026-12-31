@@ -129,8 +129,9 @@ export function makeFacts(U, H) {
     near();
     const open = t => {
       sub = t;
-      if (t === 'facts') set(pane, grid, made, around, links, more);
-      else if (known) {
+      body.scrollTop = 0;
+      if (t === 'facts') return void set(pane, text, grid, made, around, links, more);
+      if (known) {
         const box = h('div');
         set(pane, box);
         pictures(box, aid, () => still() && turn === mine && sub === 'pics');
@@ -148,7 +149,6 @@ export function makeFacts(U, H) {
     };
     set(
       body,
-      text,
       (known || sky) &&
         tabs(
           [
@@ -162,7 +162,6 @@ export function makeFacts(U, H) {
       pane,
     );
     open('facts');
-    body.scrollTop = 0;
     follow();
     fill();
   }

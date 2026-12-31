@@ -220,21 +220,23 @@ function* born(c, most) {
 /* ---- the glow ---- */
 const glow = {
   vertexShader: `${COMMON}${LAMP}
-    attribute vec3 at, c; attribute vec4 k; varying vec2 vP; varying vec4 vF; varying vec3 vC;
+    attribute vec3 at, c; attribute vec4 k; varying vec2 vP; varying vec4 vF; varying vec3 vC; varying float vMost;
     // k: apparent brightness of the light that is not drawn as stars, radius on the picture with half of the light, edge, strength
     void main(){
       gl_Position = vec4(2., 2., 2., 1.); vP = vec2(0.); vF = vec4(0.); vC = c;
+      // a patch that covers a part of the view is only a soft veil behind the stars, or it would burn them out
+      vMost = mix(2.6, .1, smoothstep(2., 26., k.y / uDpr));
       vec4 v = viewMatrix * vec4(at, 1.); if (v.z > 0. || k.w <= 0.) return;
       float F = exp2(1.3287714 * (uFaint - k.x)) * k.w, q = 2.4 * uDpr, a2 = k.y * k.y + q * q;
       float top = F * q * q / a2; if (top < .03) return;
       float R = min(sqrt(max(sqrt(F * q * q * a2 / .03) - a2, q * q)), 2600.);
       vP = position.xy * R; vF = vec4(F * q * q * a2, a2, max(k.z, 6. * q), R);
       gl_Position = projectionMatrix * v; gl_Position.xy += vP / uRes * 2. * gl_Position.w; }`,
-  fragmentShader: `${COMMON} varying vec2 vP; varying vec4 vF; varying vec3 vC;
+  fragmentShader: `${COMMON} varying vec2 vP; varying vec4 vF; varying vec3 vC; varying float vMost;
     void main(){
       float r2 = dot(vP, vP), r = sqrt(r2), f = vF.x / ((vF.y + r2) * (vF.y + r2)) * (1. - smoothstep(vF.z * .45, vF.z, r));
       f *= 1. - smoothstep(.6, 1., r / vF.w); f = max(0., f - .01);
-      gl_FragColor = vec4(vC * min(.9 * log2(1. + .1 * f), 3.) * 1.15, 1.); }`,
+      gl_FragColor = vec4(vC * vMost * (1. - exp(-.9 * log2(1. + .1 * f) / vMost)), 1.); }`,
 };
 
 export default {
@@ -301,7 +303,7 @@ export default {
         rank: c.rank,
         at: () => pl,
         r: c.half * (c.old ? 1.8 : 1.6) * PC,
-        view: c.half * (c.old ? 13 : 6.5) * PC,
+        view: c.half * (c.old ? 7.5 : 6.5) * PC,
         colour: c.old ? '#f0d9b0' : '#b9cdf6',
         text:
           c.text ||
@@ -381,17 +383,6 @@ export default {
       rel = [0, 0, 0];
     let job = null, // the cluster whose stars are being made
       shown = true;
-    /** Row of the table of an old cluster for the n-th star. */
-    const rowOf = (c, n) => {
-      let a = 0,
-        b = c.stars.length - 1;
-      while (a < b) {
-        const m = (a + b) >> 1;
-        if (c.stars[m].n < n) a = m + 1;
-        else b = m;
-      }
-      return c.stars[a];
-    };
     function drop(c) {
       field.remove(c.set);
       c.set = null;
@@ -426,11 +417,16 @@ export default {
             c.k = Math.min(1, (c.k || 0) + (f.dt || 0.016) / 1.2);
             if (c.k < 1) U.wake(200);
             c.set.dim = on * c.k;
-            if (c.old) {
-              // only as many stars as can be told apart at this size
-              const row = rowOf(c, Math.min(c.set.n, 30 + 0.42 * size * size));
-              c.set.cut = row.n >= c.set.n ? 99 : row.m;
-              left = 1 - (1 - row.left) * c.set.dim;
+            if (c.old || c.n > 7000) {
+              // only as many stars as can be told apart at this size, and all of them dimmer: the eye is dazzled by a crowd
+              const i = Math.min(c.set.n - 1, Math.round(60 + 0.8 * size * size)),
+                first = (c.set.a[3] & 255) / 8 - 11 + 5 * Math.log10(Math.max(d, 1e-3)) - 5;
+              c.set.cut = i === c.set.n - 1 ? 99 : (c.set.a[i * 4 + 3] & 255) / 8 - 11;
+              c.set.shift = Math.min(2 + 1.8 * smooth(0.6, 4, d / c.half), Math.max(0, 4 - first));
+              if (c.old)
+                left =
+                  1 -
+                  (1 - c.stars[Math.max(0, Math.min(c.stars.length - 1, Math.round((c.set.cut - TOP) / STEP)))].left) * c.set.dim;
             }
             if (!c.set.dim && f.now - c.used > 9000) drop(c);
           }
@@ -489,8 +485,8 @@ export default {
         if (!shown) return;
         for (const c of list) {
           const wide = c.half / Math.max(c.d || 1, 1e-6),
-            // what is notable is named from afar, everything when it fills a part of the view; nothing from inside
-            w = (c.rank * 0.72 - 6) * (c.rank > 44 ? 1 : smooth(0.0006, 0.004, wide)) + 34 * smooth(0.002, 0.06, wide);
+            // the famous ones are named from afar, all others only when they are near
+            w = (c.rank > 63 ? c.rank * 0.72 - 12 : 0) + (c.rank * 0.3 + 34) * smooth(0.012, 0.09, wide);
           if (w < 15 || wide > 0.7) continue;
           for (let i = 0; i < 3; i++) rel[i] = (c.at[i] - c0[i]) * PC;
           add(c.item, Math.min(92, w), rel);
@@ -501,7 +497,7 @@ export default {
         if (!shown) return null;
         for (const c of list) {
           const wide = c.half / Math.max(c.d, 1e-6);
-          if (wide > 0.8 || (c.rank < 40 && wide < 0.0008)) continue;
+          if (wide > 0.8 || (c.rank < 64 && wide < 0.003)) continue;
           const x = (c.at[0] - c0[0]) / c.d,
             y = (c.at[1] - c0[1]) / c.d,
             z = (c.at[2] - c0[2]) / c.d,

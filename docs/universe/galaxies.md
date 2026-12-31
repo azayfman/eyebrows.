@@ -1,0 +1,71 @@
+# Universe: galaxies, the cosmic web, the oldest light
+
+Everything outside the Milky Way. Code: `js/universe/layers/galaxies.js` (galaxies, clusters, lenses), `layers/web.js` (threads, superclusters, voids, the end of what can be seen) and under `look/`: `galaxy.js` (points, soft shapes, whole galaxies), `galaxymap.js` (the disc seen from above), `known.js` (how famous ones are built), `jets.js`, `threads.js` (the web), `shell.js` (oldest light, other universes), `marks.js` (names of what is too large to be one thing), `cosmos.js` (distance and time from redshift).
+
+## Distances
+
+- Flat universe, Planck 2018: H0 67.66 km/s/Mpc, matter 0.3111. Places are **distances today** (comoving). Facts also give how long the light has been on its way: a galaxy with redshift 1 is 11 billion light years away today, its light took 7.9 billion years.
+- About 2,000 of the galaxies with names have distances that were measured without redshift (pulsating and exploding stars, brightness of the reddest giants): the Local Volume Database within some 10 million light years, Cosmicflows-4 further out. Their scale is about 10 % shorter than redshifts give; between 40 and 250 Mpc the two are blended so that nothing tears.
+- In a cluster galaxies fall to and fro at a thousand km/s. Redshift alone would draw every cluster as a needle that points at us. So groups are searched for (close on the sky, less close in depth) and made as deep as they are wide.
+
+## What is measured and what is generated
+
+| Shown                                                   | Measured                                                                | Generated                                                         |
+| ------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| points of galaxies                                      | direction, redshift, brightness, colour; of many also shape             | tilt and size where the survey has none (sizes follow brightness) |
+| a galaxy close up                                       | place, size, tilt, colour, type; for ~50 how its arms and bar are built | single arms, clouds, dust and stars                               |
+| threads of the web within some billion light years      | they follow the real galaxies                                           | how bright and thick they are; the colours                        |
+| threads where no survey has looked, and all further out | nothing                                                                 | a small universe computed from the laws of gravity                |
+| oldest light                                            | temperature                                                             | colours                                                           |
+| superclusters and voids                                 | middle and rough size                                                   | –                                                                 |
+| other universes                                         | nothing: an idea without evidence, and the text says so                 | all of it                                                         |
+
+The surveys look at a part of the sky only: the whole sky to about 500 million light years, a third of it (away from the disc of the Milky Way) to ten billion and more. The empty wedges in the cloud of points are not empty in truth. The threads there are the generated ones. They go away with the layer “Cosmic web” in the layers menu.
+
+Far out not every galaxy of the surveys is kept: all to redshift 0.1, then more and more only the bright ones, of the red giants and quasars of DESI a share.
+
+## Sources
+
+| Source                                                                                                                                                                                                             | Used for                                                        | Licence                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- | -------------------------------------------------- |
+| [OpenNGC](https://github.com/mattiaverga/OpenNGC)                                                                                                                                                                  | NGC and IC galaxies                                             | CC BY-SA 4.0                                       |
+| [Local Volume Database](https://github.com/apace7/local_volume_database) (Pace 2024)                                                                                                                               | dwarf galaxies around us                                        | CC0 1.0                                            |
+| [Cosmicflows-3](https://doi.org/10.3847/0004-6256/152/2/50) and [-4](https://doi.org/10.3847/1538-4357/ac94d8) (Tully and others), via VizieR                                                                      | measured distances, types                                       | public catalogue, please cite                      |
+| [GLADE+](https://glade.elte.hu/) (Dálya and others 2022, VII/291), [2MRS](https://doi.org/10.1088/0067-0049/199/2/26) (Huchra and others 2012), [6dFGS](http://www.6dfgs.net/) (Jones and others 2009), via VizieR | whole sky, close to us                                          | public catalogues, please cite                     |
+| [Principal Galaxies Catalogue](https://leda.univ-lyon1.fr) (HyperLEDA, VII/237), via VizieR                                                                                                                        | sizes, tilts, types                                             | public catalogue, please cite                      |
+| [SDSS DR18](https://www.sdss.org/dr18/)                                                                                                                                                                            | 1.1 million galaxies                                            | public, with acknowledgement                       |
+| [DESI DR1](https://data.desi.lbl.gov/doc/releases/dr1/) clustering catalogues                                                                                                                                      | 2.3 million galaxies and quasars                                | CC BY 4.0                                          |
+| Abell, Corwin and Olowin (VII/110A), MCXC (Piffaretti and others 2011), PSZ2 (Planck 2015), via VizieR                                                                                                             | clusters                                                        | public catalogues, please cite                     |
+| [Planck 2018](https://irsa.ipac.caltech.edu/data/Planck/release_3/) SMICA map without the Sunyaev-Zeldovich effect                                                                                                 | oldest light                                                    | ESA and the Planck Collaboration, free with credit |
+| NED, SIMBAD and the discovery papers                                                                                                                                                                               | places by hand in `galaxies-great.mjs` and `galaxies-known.mjs` | facts                                              |
+
+VizieR was read through its mirror at `vizier.idia.ac.za`, one request at a time. DESI: this research used data obtained with the Dark Energy Spectroscopic Instrument. SDSS: funding by the Alfred P. Sloan Foundation, the Heising-Simons Foundation, the National Science Foundation and the participating institutions.
+
+## Files
+
+- `core/galaxies.json.gz`: galaxies with a name: `fields`, `list` (rows in that order; `ra`, `dec` degrees J2000, `d` Mpc today, `how` `z` for redshift, `mv` absolute brightness, `c` colour green minus red, `r` kpc, `ba` short by long side, `pa` degrees, `t` type −5 to 10), `known` (texts).
+- `core/galaxies-great.json.gz`: clusters, superclusters, voids: `fields`, `list`; `r` in Mpc, `mass` in 10¹⁴ Suns.
+- `core/galaxies-near.bin.gz`, `galaxies/p<step>-<n>.bin.gz`, `galaxies/index.json` (`[file, step, galaxies]`; step 1 is loaded on every machine, 2 from medium, 3 on high): `GAL1`, number of boxes (uint32), for each box its middle and half its width (Mpc, four float32) and its number of galaxies n (uint32), then for each box x, y, z (3 × n int16, ± half the width) and brightness, colour, size, kind and flatness, axis (6 × n bytes, see `code`, `decode`, `pack` in `look/galaxy.js`). In a box the bright ones come first.
+- `galaxies/web-near|wide|far.bin.gz`: 256³ bytes, x fastest, each layer of z as the difference to the one before; 255·(log₂(density) + 1)/6. Boxes 512 and 2,048 Mpc wide around us, and the computed one, 800 Mpc wide, that repeats.
+- `galaxies/oldest-light.webp`: whole sky in galactic axes, 128 is the usual temperature, one step 2.4 µK.
+
+## Building the data again
+
+```sh
+D=…/downloads
+node scripts/universe/galaxies-fetch.mjs $D            # some GB, takes hours: one request at a time
+node scripts/universe/galaxies.mjs $D named            # galaxies with a name (needs nothing else)
+node scripts/universe/galaxies.mjs $D great            # clusters and structures
+node --max-old-space-size=9000 scripts/universe/galaxies.mjs $D points
+node --max-old-space-size=9000 scripts/universe/galaxies.mjs $D places
+node --max-old-space-size=7000 scripts/universe/galaxies-threads.mjs $D
+python3 -I scripts/universe/galaxies-web.py $D         # numpy; the small universe takes about seven minutes
+python3 -I scripts/universe/galaxies-light.py $D       # numpy, pillow
+```
+
+## How it is drawn
+
+- **Points** (`specks`): one draw for each box. Light falls with distance, but more slowly than in truth, so that far galaxies still show as fine dust. Inside a galaxy they are faint (`gaze.open`), in the dark between galaxies they are the scene.
+- **From 13 pixels on** the largest six become whole galaxies: a map of the disc seen from above (old stars, young stars, dust, glowing gas) is drawn once on the graphics chip and looked through from any side, with real thickness, a ball in the middle and dust that reddens what is behind it. The point fades out while the galaxy fades in.
+- **The web** (`threads`): a ray through three boxes of density, at 0.4 of the resolution, softened when shown. Standing still, the last picture is used again.
+- **The oldest light** appears from a third of the way out. From outside one sees the ball from which light has had time to reach us.

@@ -1,4 +1,5 @@
 // The cosmic web: threads and knots of matter with the galaxies in them, the names of its greatest parts, and the oldest light around it all.
+import { beacons } from '../look/beacons.js';
 import { marks, whereabouts } from '../look/marks.js';
 import { others, shell } from '../look/shell.js';
 import { EDGE, threads } from '../look/threads.js';
@@ -21,6 +22,7 @@ export default {
       // the idea of other universes is put far outside of ours, opposite to nothing in particular
       beyond = fromRaDec(210, 20, EDGE * 2.9),
       bubbles = others(U, beyond),
+      quasars = beacons(U),
       sun = place(SOL),
       there = place(
         U.anchor(
@@ -28,8 +30,8 @@ export default {
           beyond.map(v => v * 1e6),
         ),
       ),
-      names = await marks(U, ['structure', 'void'], () => gaze.open);
-    far.add(web.mesh, light.mesh, bubbles.mesh);
+      names = await marks(U, ['structure', 'void'], () => gaze.open * clamp(Math.log2(gaze.apart / 12)));
+    far.add(web.mesh, light.mesh, bubbles.mesh, quasars.mesh);
     U.items.kind('light', 'The oldest light', 54);
     U.items.kind('idea', 'Ideas', 56);
     U.items.add([
@@ -77,10 +79,11 @@ export default {
       far,
       update(f) {
         const d = whereabouts(U, cam),
-          // from inside a galaxy nothing of it can be seen; it comes out slowly on the way into the dark
-          out = clamp(Math.log10(Math.max(1e-9, d) / 0.35) / 1.9);
-        web.draw(f, cam, 0.68 * out * out * (3 - 2 * out) * gaze.open, Math.min(900, 180 * Math.max(1, d / 150) ** 0.9));
+          // next to a galaxy there is only a hint of it; it becomes the scene some hundred million light years away from everything
+          out = clamp(Math.log10(Math.max(1e-9, gaze.apart) / 6));
+        web.draw(f, cam, (0.02 + 0.68 * out * out * (3 - 2 * out)) * gaze.open, Math.min(900, 250 * Math.max(1, d / 220) ** 0.9));
         light.draw(cam, d, clamp((d / EDGE - 0.3) / 0.6) ** 1.5);
+        quasars.draw(f, gaze.open);
         const seen = (U.galaxies ??= {});
         seen.web = web.mesh.visible;
         seen.light = light.mesh.visible;

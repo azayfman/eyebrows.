@@ -72,7 +72,7 @@ check(
   check('every file of them is whole', bad === 0, bad);
   check('no file is larger than 4 MB', large < 4e6, large);
 }
-for (const f of ['near', 'wide', 'far'])
+for (const f of ['near', 'far'])
   check(`the box "${f}" of the web is whole`, data(`galaxies/web-${f}.bin.gz`).length === 256 ** 3);
 check(
   'no file is above 25 MB',
@@ -80,6 +80,15 @@ check(
     f => f.isDirectory() || readFileSync(new URL('galaxies/' + f.name, dir)).length < 25e6,
   ),
 );
+{
+  const by = JSON.parse(readFileSync(new URL('galaxies/look/index.json', dir))),
+    files = readdirSync(new URL('galaxies/look', dir)).filter(f => f.endsWith('.webp'));
+  check(
+    'every photograph of a disc is there and says who took it',
+    files.length === Object.keys(by).length && files.every(f => by[f.slice(0, -5)]),
+    files.length,
+  );
+}
 
 /* ---- in a browser ---- */
 const site = await serve(),

@@ -138,7 +138,7 @@ export const LOOK = {
     tiles: gibs('BlueMarble_NextGeneration/default/2004-12-01/500m', 5, 7, '.jpeg'),
     relief: { file: 'earth-h4.bin.gz', step: 4, most: 8.8, reach: 1 },
     made: { top: 4, rough: 0.05, look: [1, 0.5] },
-    air: { height: 68, thick: 0.17, haze: 0.012, hazeHeight: 1.4, dim: [0.004, 0.012, 0.0005] },
+    air: { height: 68, thick: 0.15, haze: 0.012, hazeHeight: 1.4, dim: [0.004, 0.012, 0.0005] },
     // the map is darker than the ground in the Sun, and the air takes green and blue away
     gain: [1.2, 1.5, 1.25],
     earth: true,

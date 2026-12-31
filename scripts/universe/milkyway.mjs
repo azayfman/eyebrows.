@@ -266,7 +266,7 @@ console.log(
   Math.max(...list.map(r => r[8])),
 );
 
-/* ---- pulsars: [name, other names, ra, dec, parsecs, how, period in seconds, slowing, bits (1: has a partner, 2: magnetar, 4: in the Magellanic Clouds), place] ---- */
+/* ---- pulsars: [name, other names, ra, dec, parsecs, how, period in seconds, slowing, bits (1: has a partner, 2: magnetar, 4: in the Magellanic Clouds, 8: in a globular cluster), place] ---- */
 
 const pulsars = [];
 for (const block of text('psrcat.db').split(/^@-+.*$/m)) {
@@ -300,7 +300,7 @@ for (const block of text('psrcat.db').split(/^@-+.*$/m)) {
   const place = (v.ASSOC || '').match(/(?:GC|SNR|OPT):([^[,(]+)/)?.[1] || '';
   pulsars.push([
     'PSR ' + v.PSRJ, v.PSRB ? ['PSR ' + v.PSRB] : [], round(at[0], 8), round(at[1], 8), round(kpc * 1000, 4), mc || v.DIST_A || px > 0.4 ? 0 : 1,
-    round(p, 7), slow ? round(slow, 3) : 0, (v.BINARY || v.PB ? 1 : 0) | (/AXP|SGR|MAGNETAR/i.test(v.TYPE || '') ? 2 : 0) | (mc ? 4 : 0), place,
+    round(p, 7), slow ? round(slow, 3) : 0, (v.BINARY || v.PB ? 1 : 0) | (/AXP|SGR|MAGNETAR/i.test(v.TYPE || '') ? 2 : 0) | (mc ? 4 : 0) | (/GC:/.test(v.ASSOC || '') ? 8 : 0), place,
   ]); // prettier-ignore
 }
 // magnetars that are not in that catalogue: Olausen & Kaspi 2014

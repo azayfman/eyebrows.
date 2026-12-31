@@ -49,7 +49,7 @@ export function makeHud(U, { el, back } = {}) {
       live.textContent = '';
       told = setTimeout(() => (live.textContent = t), 60);
     },
-    kindOf: item => one(U.items.kinds().find(k => k.id === item.kind)?.name) || '',
+    kindOf: item => one(U.items.kinds().find(k => k.id === item.kind)?.name, item.kind) || '',
     loading: () => !done,
     /** An item for an id, also for the ids that other parts of Astro use for the same thing. */
     resolve(id) {

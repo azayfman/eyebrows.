@@ -247,6 +247,7 @@ export default {
           w = b.local(d + b.lap / 1000);
         for (let i = 0; i < 3; i++) later[i] = w[i] - v[i];
         b.axes = lockedAxes([-v[0], -v[1], -v[2]], later, axes(b.up, d)[2]);
+        if (LOOK[b.id]?.shift) b.axes = [b.axes[0].map(x => -x), b.axes[1].map(x => -x), b.axes[2]];
       }
       if (!b.axes) {
         const f = (b.frame ||= frameOf(poleOf(b.id))),
@@ -310,8 +311,7 @@ export default {
           if (b.kids.length) f.push(['Known moons', String(b.kids.length)]);
           return f;
         },
-        // Saturn is best seen from above the sunlit side of its rings
-        from: b.id === 'saturn' ? overRings : undefined,
+        from: b.id === 'saturn' ? overRings : d => sunny(b, d),
         made:
           MADE[b.id] ||
           (o?.map
@@ -319,6 +319,18 @@ export default {
             : 'No clear picture of all of it exists. Its look is generated from its size, colour and brightness.'),
       };
     }
+    /** The direction for a first look: 40 degrees beside the Sun, for a moon on the side away from its planet, and a little from above. */
+    function sunny(b, d) {
+      const v = where(b, d),
+        n = length(v),
+        sun = v.map(x => -x / n),
+        out = b.up ? b.local(d) : [0, 0, 0],
+        way = dot(out, [-sun[1], sun[0], 0]) < 0 ? -1 : 1,
+        c = Math.cos(0.7),
+        k = Math.sin(0.7) * way;
+      return [sun[0] * c - sun[1] * k, sun[1] * c + sun[0] * k, sun[2] * c + 0.2];
+    }
+    /** Saturn is best seen from above the sunlit side of its rings. */
     function overRings(d) {
       const b = byId.get('saturn'),
         v = where(b, d),
@@ -352,7 +364,7 @@ export default {
         const b = byId.get(id),
           o = LOOK[id] || { a: b.r, b: b.r, c: b.r },
           la = lat * E.RAD,
-          lo = lon * E.RAD,
+          lo = (lon - (o.shift || 0)) * E.RAD,
           n = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)],
           k = 1 / Math.sqrt((o.a * n[0]) ** 2 + (o.b * n[1]) ** 2 + (o.c * n[2]) ** 2),
           pl = place(SOL, [0, 0, 0]),
@@ -608,7 +620,9 @@ export default {
       if (b.surface.full()) {
         if (b.id === 'earth') {
           if (!b.clouds) b.surface.body.add((b.clouds = makeClouds(U, b.surface, { a, c, high: 7 })).group);
-          b.clouds.update(s, f);
+          // they give way when the place that one has chosen lies under them
+          const it = U.chosen || U.target;
+          b.clouds.update(s, f, it?.kind === 'spot' && it.parent === 'earth' ? 0.2 + 0.8 * soft(2, 9, b.km / it.view) : 1);
         }
         if (LIGHTS[b.id]) {
           if (!b.lights) b.surface.body.add((b.lights = makeAurora(U, LIGHTS[b.id])).group);
@@ -798,7 +812,7 @@ export default {
         best.km = 1e24;
         best.item = null;
         budget = 2;
-        crowd = 1 - soft(5, 40, Math.max(...bodies.map(b => (b.up ? 0 : b.px))));
+        crowd = 1 - soft(5, 40, Math.max(...bodies.map(b => (b.up && !b.up.open ? 0 : b.px))));
         if (wish && wish.px <= 1.1) wish = null;
         for (const b of bodies) {
           if (b.up) continue;

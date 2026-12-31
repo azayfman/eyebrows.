@@ -268,7 +268,7 @@ def grown(h, n):
 def mercury():
     g = tiles('mercury', 8192, True)
     g = gaps(g, grown(g < 0.02, 3) & (np.abs(np.linspace(90, -90, 4096))[:, None] > 70))
-    levels('mercury', toned(g, '#7d7065', '#c9beb0', 1.35), 8192, 86)
+    levels('mercury', toned(g, '#7d7065', '#c9beb0', 1.35), 4096, 86)
     h = heights('mercury-height.tif', 2048, 0.5, -30000)
     print('  height', h.min(), h.max())
     relief('mercury', h, 8, 2)
@@ -366,6 +366,14 @@ def icy():
 def ceres():
     g = tiles('ceres', 4096, True)
     g = gaps(g, grown(g < 0.01, 4) & (np.abs(np.linspace(90, -90, 2048))[:, None] > 60))
+    # the poles are missing: the hills there, lit from the side as in the pictures, stand in for them
+    h = heights('ceres-height.tif', 4096)
+    lat = np.linspace(90, -90, 2048)[:, None]
+    slope = (h - np.roll(h, 3, 1)) / np.maximum(np.cos(np.radians(lat)), 0.12)
+    band = np.abs(np.abs(lat[:, 0]) - 55) < 4
+    made = np.clip(np.median(g[band]) * (1 - np.clip(slope / 2600, -0.55, 0.55)), 0, 1)
+    k = np.clip((np.abs(lat) - 57) / 5, 0, 1)
+    g = (g * (1 - k) + made * k).astype(np.float32)
     levels('ceres', graphic(toned(g, '#635e59', '#e6e4e0', 1.0, 1.0), 482.1, 445.9), 4096, 86)
     h = heights('ceres-height.tif', 2048) + 470000 - smooth_ball(1024, 482100, 445900)
     print('  height', h.min(), h.max())

@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { browser, checks, context, open, root, serve, together } from './lib.mjs';
 import { middle, packMesh, readObj, reduce } from '../scripts/universe/shapes.mjs';
-import { encode, decode, kepler, unpack } from '../js/universe/small/rockdata.js';
+import { GM, encode, decode, kepler, unpack } from '../js/universe/small/rockdata.js';
 import * as E from '../js/astro/ephem.js';
 const { check, done } = checks('universe-small');
 
@@ -155,9 +155,16 @@ const look = async () => {
   if (eros) {
     const [, e, a, i, om, w, m, t] = eros,
       R = Math.PI / 180,
-      Q = kepler(m * R + Math.sqrt(0.00029591220828411956 / a ** 3) * (got.d + 2451545 - t), e),
-      v = E.ellipse ? E.turn?.(a * (Math.cos(Q) - e), a * Math.sqrt(1 - e * e) * Math.sin(Q), i * R, om * R, w * R) : null;
-    if (v) check('Eros stands where the asteroid list says', dist(v, got.eros) < 0.01, [v, got.eros]);
+      Q = kepler(m * R + Math.sqrt(GM / a ** 3) * (got.d + 2451545 - t), e),
+      r = a * (1 - e * Math.cos(Q)),
+      u = Math.atan2(Math.sqrt(1 - e * e) * Math.sin(Q), Math.cos(Q) - e) + w * R, // angle from where it crosses the ecliptic
+      [o, c] = [om * R, Math.cos(i * R)],
+      v = [
+        r * (Math.cos(o) * Math.cos(u) - Math.sin(o) * Math.sin(u) * c),
+        r * (Math.sin(o) * Math.cos(u) + Math.cos(o) * Math.sin(u) * c),
+        r * Math.sin(u) * Math.sin(i * R),
+      ];
+    check('Eros stands where the asteroid list says', dist(v, got.eros) < 0.01, [v, got.eros]);
   }
   // to a rock, a comet with its tails and a satellite: a body is there and the picture is not black
   for (const [id, day] of [['433 Eros'], ['1P/Halley', '1986-03-10'], ['sat:25544']]) {

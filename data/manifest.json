@@ -22,15 +22,16 @@
   "v": 2
  },
  "countries": {
-  "updated": "2026-12-30T01:44:19.125Z",
+  "updated": "2026-12-31T21:45:51.020Z",
   "source": "Natural Earth",
   "url": "https://www.naturalearthdata.com/",
   "group": "static",
   "every": 8760,
-  "count": 242,
+  "count": 240,
   "ok": true,
   "note": "Borders show who controls a place, not who claims it. Population figures are estimates, most of them from 2019.",
-  "bytes": 1472151
+  "bytes": 1471915,
+  "v": 2
  },
  "sky": {
   "updated": "2026-12-30T01:36:18.607Z",

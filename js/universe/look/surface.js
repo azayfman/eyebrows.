@@ -32,6 +32,23 @@ vec3 eclipse(vec3 p, vec3 sun){
 }
 `;
 
+/**
+ * The Earth's clouds give way around a place that somebody wants to see. bare(n): how much of them is left over a point, and SNOW: the light
+ * that the ground throws back. The map is darker than the ground in the Sun, and greener than it for the eye above the air; snow and ice
+ * are bright and grey in the map already and only get lighter, or they would look like mint.
+ */
+export const BARE = /* glsl */ `
+uniform vec4 uClear;   // direction of the place, and how far the clouds have given way, 0 to 1
+uniform float uClearR; // how wide, in radii
+float bare(vec3 n){ return uClear.w <= 0. ? 1. : 1. - uClear.w * (1. - smoothstep(uClearR, uClearR * 3., distance(n, uClear.xyz))); }
+`;
+const SNOW = /* glsl */ `
+vec3 ground(vec3 c, vec3 gain){
+  float top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+  return pow(c, vec3(2.2)) * mix(gain, vec3(dot(gain, vec3(.3333))), smoothstep(.38, .62, low) * smoothstep(.22, .08, (top - low) / max(top, .01)));
+}
+`;
+
 /** Shadow of rings that lie square to the axis (z). */
 export const RINGSHADE = /* glsl */ `
 uniform sampler2D uRing;  // from the inner to the outer edge: colour, and how much light is held back
@@ -80,7 +97,8 @@ ${ECLIPSE}
   ${AIR}
 #endif
 #ifdef EARTH
-  uniform sampler2D uSea0, uSea1, uCity0, uCity1, uCloud0, uCloud1; uniform float uSeaMix, uCityMix, uCloudMix, uCloudTurn, uCloudHigh;
+  uniform sampler2D uSea0, uSea1, uCity0, uCity1, uCloud0, uCloud1; uniform float uSeaMix, uCityMix, uCloudMix, uCloudTurn, uCloudHigh, uLamps;
+  ${BARE}${SNOW}
 #endif
 #ifdef GAS
   uniform float uFine; uniform vec4 uWind;  // how far the bands have moved: two turns of the same story, their weight, and how lively it is
@@ -137,7 +155,11 @@ void main(){
     vec2 slope = onMap(uRelief, uv, gx, gy).rg * 2. - 1.; slope *= abs(slope) * uReach.x;
     N = n - (east * slope.x + north * slope.y) * uReach.y;
   #endif
-  vec3 albedo = pow(c, vec3(2.2)) * uGain;
+  #ifdef EARTH
+    vec3 albedo = ground(c, uGain);
+  #else
+    vec3 albedo = pow(c, vec3(2.2)) * uGain;
+  #endif
   #ifdef DETAIL_STEPS
     float dry = 1.;
     #ifdef EARTH
@@ -165,7 +187,7 @@ void main(){
   #ifdef EARTH
     // clouds hold back the light for the ground below them
     vec3 cs = n + (uSun - n * flat_) * uCloudHigh / max(flat_, .15); vec2 cu = vec2(atan(cs.y, cs.x) * .15915494 + .5 - uCloudTurn, .5 - atan(cs.z, length(cs.xy)) * .31830989);
-    float cloud = textureLod(uCloud1, cu, 1.5).r; light *= 1. - .72 * cloud;
+    float cloud = textureLod(uCloud1, cu, 1.5).r * bare(n); light *= 1. - .72 * cloud;
     vec3 water = vec3(.0015, .0075, .028) + vec3(.0, .016, .018) * smoothstep(.03, .2, c.b);
     albedo = mix(albedo, water, sea);
   #endif
@@ -179,7 +201,7 @@ void main(){
     col += uLight * light * sea * sky * pow(1. - cv, 4.) * .25;
     // cities at night; the picture also shows bare ground and snow by moonlight, which are no lamps
     float dark = 1. - smoothstep(-.12, .03, flat_), city = dark > 0. ? max(BOTH(uCity0, uCity1, uCityMix).r - mix(.15, .212, smoothstep(.7, .88, abs(n.z))), 0.) * 1.15 : 0.;
-    col += (city * city * 3.2 + city * .45) * mix(vec3(1., .56, .24), vec3(1., .82, .58), smoothstep(.1, .8, city)) * dark * (1. - .75 * cloud) * .9;
+    col += (city * city * 3.2 + city * .45) * mix(vec3(1., .56, .24), vec3(1., .82, .58), smoothstep(.1, .8, city)) * dark * (1. - .75 * cloud) * .9 * uLamps;
   #endif
   #ifdef AIR_STEPS
     float to = dot(pa, da), low = max(dot(pa, pa) - to * to, 0.), T = uAir.z * uAir.z - low, from = max(dot(ca, da), -sqrt(max(T, 0.)));
@@ -193,7 +215,7 @@ void main(){
  * the real surface needs to get ready.
  */
 let round = null;
-function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }) {
+function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }, earth) {
   if (!round) {
     round = new THREE.SphereGeometry(1, 96, 48);
     round.rotateX(Math.PI / 2);
@@ -202,6 +224,7 @@ function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }) {
     round,
     new THREE.ShaderMaterial({
       uniforms: { uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight },
+      defines: earth ? { EARTH: 1 } : {},
       vertexShader: `#include <common>
         #include <logdepthbuf_pars_vertex>
         varying vec3 vN; void main(){ vN = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
@@ -209,12 +232,18 @@ function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }) {
         }`,
       fragmentShader: `#include <common>
         #include <logdepthbuf_pars_fragment>
-        uniform sampler2D uMap0, uMap1; uniform float uMapMix; uniform vec3 uSun, uLight, uGain, uNight; varying vec3 vN; void main(){
+        uniform sampler2D uMap0, uMap1; uniform float uMapMix; uniform vec3 uSun, uLight, uGain, uNight; varying vec3 vN;
+        #ifdef EARTH
+          ${SNOW}
+        #else
+          #define ground(c, gain) (pow(c, vec3(2.2)) * gain)
+        #endif
+        void main(){
         #include <logdepthbuf_fragment>
         vec3 n = normalize(vN); vec2 uv = vec2(atan(n.y, n.x) * .15915494 + .5, .5 - asin(clamp(n.z, -1., 1.)) * .31830989);
         vec2 gx = dFdx(uv), gy = dFdy(uv); if (abs(gx.x) > .5) gx.x -= sign(gx.x); if (abs(gy.x) > .5) gy.x -= sign(gy.x);
         vec3 c = mix(textureGrad(uMap0, uv, gx, gy).rgb, textureGrad(uMap1, uv, gx, gy).rgb, uMapMix);
-        gl_FragColor = vec4(pow(c, vec3(2.2)) * uGain * (uLight * smoothstep(-.03, 1.03, dot(n, uSun)) + uNight), 1.); }`,
+        gl_FragColor = vec4(ground(c, uGain) * (uLight * smoothstep(-.03, 1.03, dot(n, uSun)) + uNight), 1.); }`,
     }),
   );
 }
@@ -310,6 +339,9 @@ export function makeSurface(U, o) {
     extra.forEach(e => Object.assign(uniforms, e.uniforms));
     uniforms.uCloudTurn = { value: 0 };
     uniforms.uCloudHigh = { value: 7 / a };
+    uniforms.uClear = { value: new THREE.Vector4() };
+    uniforms.uClearR = { value: 0.05 };
+    uniforms.uLamps = { value: 1 }; // the lights of cities
   }
   const material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, defines }),
     eye = [0, 0, 0],
@@ -353,7 +385,7 @@ export function makeSurface(U, o) {
   const body = new THREE.Group();
   body.add(ground.group);
   group.add(body);
-  let stand = standIn(uniforms),
+  let stand = standIn(uniforms, o.earth),
     shown = 0,
     wait = 0;
   stand.scale.set(a, o.b ?? a, c);

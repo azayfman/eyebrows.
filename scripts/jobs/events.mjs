@@ -1,12 +1,24 @@
 // Jobs about what goes on in the world: news, calls to the police, aircraft, war, shipping and radio.
 import { DAY, HOUR, get, inParts, placed, portwatch, r, unzipFirst } from '../helpers.mjs';
-import { CALLS, callRows } from '../calls.mjs';
+import { CALLS, REPORTS, REPORT_DAYS, callRows, reportRows } from '../calls.mjs';
 import { harm, jamming } from '../conflict.mjs';
 import { copyOf } from '../copies.mjs';
 import { KINDS, eventRows } from '../events.mjs';
 import { delays, noFly } from '../faa.mjs';
 import { FEEDS, NEWS_DAYS, newsItems, newsList, since, stored } from '../news.mjs';
 import { radio } from '../radio.mjs';
+
+/** Files of `step` milliseconds each, named by their ends, as text: "31 December 04:00 to 06:00 UTC". Neighbours are one. */
+export function spans(ends, step) {
+  const l = [],
+    day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }),
+    clock = t => new Date(t).toISOString().slice(11, 16);
+  for (const t of ends)
+    if (l.length && l.at(-1)[1] === t - step) l.at(-1)[1] = t;
+    else l.push([t - step, t]);
+  const text = l.slice(0, 4).map(([a, b]) => `${day(a)} ${clock(a)} to ${day(b) === day(a) ? '' : day(b) + ' '}${clock(b)} UTC`);
+  return text.join(', ') + (l.length > 4 ? ` and ${l.length - 4} more` : '');
+}
 
 export const events = {
   milair: {
@@ -47,15 +59,41 @@ export const events = {
     source: 'Police of Orlando, Rockford, Nashville and Minneapolis, Monroe County 911',
     url: 'https://www1.cityoforlando.net/opd/activecalls/activecadpolice.xml',
     min: 0, // a quiet hour is a true answer
+    limit: 9 * 60e3,
     async run({ prev, extra }) {
       const older = name =>
           (prev?.data || []).filter(x => x[0] === name && Date.now() - Date.parse(x[2]) < (CALLS[name].days || 1) * DAY),
+        // a list that changes once a day is not asked again as long as its part of the copy is a few hours old
+        young = Object.keys(CALLS).filter(k => Date.now() - Date.parse(prev?.parts?.[k]) < (CALLS[k].every || 0) * HOUR),
         parts = await inParts(
-          Object.keys(CALLS).map(name => [name, () => callRows(name, older(name))]),
+          Object.keys(CALLS)
+            .filter(k => !young.includes(k))
+            .map(name => [name, () => callRows(name, older(name))]),
           { prev, extra, older, days: 2, empty: true },
         );
+      for (const k of young) {
+        parts.push(older(k));
+        extra.parts[k] = prev.parts[k];
+      }
       extra.note =
         'Calls of the 24 hours before the copy was made, of Minneapolis 48. House numbers are cut to the block, medical calls are left out.';
+      return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
+    },
+  },
+  reports: {
+    group: 'fast',
+    every: 6 * HOUR, // the cities add to their lists once a day, each at an hour of its own
+    source:
+      'Police of Honolulu, Santa Clara County, Providence, Norfolk, Charlottesville, Auburn (Washington) and Richmond (California)',
+    url: 'https://data.honolulu.gov/d/vg88-5rn5',
+    min: 100,
+    async run({ prev, extra }) {
+      const older = name => (prev?.data || []).filter(x => x[0] === name && Date.now() - Date.parse(x[2]) < REPORT_DAYS * DAY),
+        parts = await inParts(
+          Object.keys(REPORTS).map(name => [name, () => reportRows(name, older(name))]),
+          { prev, extra, older },
+        );
+      extra.note = `Crimes of the last ${REPORT_DAYS} days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.`;
       return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
     },
   },
@@ -99,7 +137,8 @@ export const events = {
     min: 10,
     v: 2,
     async run({ prev, extra }) {
-      // GDELT publishes a file every quarter of an hour. Only those since the last copy are fetched, at most the last six hours.
+      // GDELT publishes a file every quarter of an hour. Those since the last copy are fetched, at most those of a day, and once more
+      // the ones that were missing before (`gaps`). Copies of earlier versions do not know their gaps, so they are made anew.
       const QUARTER = HOUR / 4,
         base = 'https://data.gdeltproject.org/gdeltv2/',
         stamp = t => new Date(t).toISOString().replace(/\D/g, '').slice(0, 14),
@@ -107,30 +146,38 @@ export const events = {
       const last = (await get(base + 'lastupdate.txt', { as: 'text' })).match(/(\d{14})\.export/);
       if (!last) throw new Error('data.gdeltproject.org sent something other than its list of files');
       const newest = time(last[1]),
-        oldest = Math.max(newest - 24 * QUARTER, prev?.upTo ? time(prev.upTo) : 0),
-        older = (prev?.data.rows || []).filter(x => newest - time(x[5]) < DAY),
-        lines = [];
-      let upTo = newest,
-        missing = 0,
-        n = 0;
-      for (let t = newest; t > oldest; t -= QUARTER, n++)
-        try {
-          lines.push(
-            ...unzipFirst(await get(`${base}${stamp(t)}.export.CSV.zip`, { as: 'buffer', tries: 2 }))
-              .toString('utf8')
-              .split('\n'),
-          );
-        } catch (e) {
-          console.warn(`     gdelt: ${e.message}`);
-          missing++;
-          upTo = t - QUARTER; // asked for again next time
-        }
-      if (missing && missing > n / 2) throw new Error(`${missing} of ${n} files could not be fetched`);
-      const rows = eventRows(lines, older),
-        from = Math.min(...rows.map(x => time(x[5])), newest);
-      extra.upTo = stamp(upTo);
+        fresh = t => newest - t < DAY,
+        known = !!(prev?.upTo && prev.gaps),
+        news = [];
+      for (let t = newest; fresh(t) && !(known && t <= time(prev.upTo)); t -= QUARTER) news.push(t);
+      const todo = [...news, ...(known ? prev.gaps.map(time).filter(fresh) : [])],
+        queue = [...todo],
+        lines = [],
+        gaps = [];
+      await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          while (queue.length) {
+            const t = queue.shift();
+            try {
+              const file = await get(`${base}${stamp(t)}.export.CSV.zip`, { as: 'buffer', tries: news.includes(t) ? 2 : 1 });
+              lines.push(...unzipFirst(file).toString('utf8').split('\n'));
+            } catch (e) {
+              console.warn(`     gdelt: ${e.message}`);
+              gaps.push(t);
+            }
+          }
+        }),
+      );
+      const failed = gaps.filter(t => news.includes(t)).length;
+      if (failed > news.length / 2) throw new Error(`${failed} of ${news.length} files could not be fetched`);
+      const rows = eventRows(lines, known ? prev.data.rows.filter(x => fresh(time(x[5]))) : []);
+      gaps.sort((a, b) => a - b);
+      extra.upTo = last[1];
+      extra.gaps = gaps.map(stamp);
       extra.asOf = new Date(newest).toISOString().slice(0, 10);
-      extra.note = `News of the ${Math.max(1, Math.round((newest - from) / HOUR))} hours before the copy was made, sorted by software. Only stories whose own headline says the same are shown, and only where a town is known.`;
+      extra.note =
+        'News of the 24 hours before the copy was made, sorted by software. Only stories whose own headline says the same are shown, and only where a town is known.' +
+        (gaps.length ? ` Missing, because the source has not given them: ${spans(gaps, QUARTER)}.` : '');
       return { kind: KINDS, rows };
     },
   },
@@ -198,6 +245,7 @@ export const events = {
     source: 'Radio Browser',
     url: 'https://www.radio-browser.info/',
     min: 10000,
+    v: 2, // since 2, "rough" says how many stations stand at each point
     run: async ({ extra, out }) => radio({ extra, towns: await copyOf('cities', out) }),
   },
 };

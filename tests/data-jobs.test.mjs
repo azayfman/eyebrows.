@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
 import { oneEach } from '../scripts/jobs/reference.mjs';
+import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
@@ -43,7 +44,7 @@ async function run(id, answers, { prev = null, out } = {}) {
     const u = String(url) + (o.body ? ' ' + o.body : '');
     asked.push(u);
     const hit = answers.find(([k]) => u.includes(k));
-    const body = typeof hit?.[1] === 'function' ? hit[1](u, o) : hit?.[1];
+    const body = typeof hit?.[1] === 'function' ? await hit[1](u, o) : hit?.[1];
     if (body === undefined) return new Response('', { status: 404 });
     return new Response(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body));
   };
@@ -55,6 +56,19 @@ async function run(id, answers, { prev = null, out } = {}) {
     globalThis.fetch = realFetch;
     console.warn = warn;
   }
+}
+/** The smallest ZIP file that holds a text, not compressed. */
+function zipped(text) {
+  const body = Buffer.from(text),
+    head = Buffer.alloc(30),
+    list = Buffer.alloc(46),
+    end = Buffer.alloc(22);
+  head.writeUInt32LE(0x04034b50, 0);
+  list.writeUInt32LE(0x02014b50, 0);
+  list.writeUInt32LE(body.length, 20);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt32LE(head.length + body.length, 16);
+  return Buffer.concat([head, body, list, end]);
 }
 const now = Date.parse('2026-06-15T12:00:00Z'),
   hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
@@ -139,6 +153,87 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     rows,
   );
   same('events: names of people are words', rows[0].slice(7, 9), ['Minister', '']);
+
+  // files of a quarter of an hour each: all since the last copy are read, at most those of a day, and what is missing is told
+  const at = t => new Date(t).toISOString().replace(/\D/g, '').slice(0, 14),
+    end = Date.parse('2026-06-15T12:00:00Z'),
+    quarter = 15 * 60e3,
+    gdelt = async (prev, gone = []) => {
+      const files = [];
+      const x = await run(
+        'gdelt',
+        [
+          ['lastupdate.txt', `1 a http://data.gdeltproject.org/gdeltv2/${at(end)}.export.CSV.zip`],
+          [
+            '.export.CSV.zip',
+            u => {
+              const t = u.match(/(\d{14})\.export/)[1];
+              files.push(t);
+              if (gone.includes(t)) return undefined;
+              const place = `Town ${t}, Ukraine`,
+                c = line(
+                  '19',
+                  u.includes(at(end)) ? 'https://a.example/x' : `https://a.example/drone-attack-in-ukraine-${t}`,
+                  5,
+                  place,
+                ).split('\t');
+              Object.assign(c, { 56: String(1 + files.length / 5), 59: t });
+              return zipped(c.join('\t'));
+            },
+          ],
+        ],
+        { prev },
+      );
+      return { ...x, files };
+    },
+    whole = await gdelt(null),
+    prev = hours => ({ updated: 'x', upTo: at(end - hours * 36e5), gaps: [], data: { kind: {}, rows: [] } });
+  check(
+    'conflict reports: a first copy reads a whole day',
+    new Set(whole.files).size === 96 &&
+      whole.data.rows.length === 95 &&
+      !/Missing/.test(whole.extra.note) &&
+      whole.extra.gaps.length === 0,
+    [whole.files.length, whole.data?.rows.length, whole.extra, whole.error],
+  );
+  const ten = await gdelt(prev(10));
+  check(
+    'conflict reports: after ten hours without a run, all ten are read',
+    ten.files.length === 40 && ten.files.includes(at(end - 9.75 * 36e5)),
+    ten.files.length,
+  );
+  check(
+    'conflict reports: a copy that does not know its holes is made anew',
+    (await gdelt({ ...prev(1), gaps: undefined })).files.length === 96,
+  );
+  const holes = [at(end - 8 * quarter), at(end - 9 * quarter), at(end - 20 * quarter)],
+    part = await gdelt(prev(10), holes);
+  check(
+    'conflict reports: what the source has not given is told by the hour',
+    /Missing, because the source has not given them: 15 June 06:45 to 07:00 UTC, 15 June 09:30 to 10:00 UTC\.$/.test(
+      part.extra.note,
+    ) &&
+      part.extra.gaps.length === 3 &&
+      part.extra.upTo === at(end),
+    part.extra,
+  );
+  const next = await gdelt({ ...prev(0), gaps: part.extra.gaps }, [holes[2]]);
+  check(
+    'conflict reports: only the missing ones are asked for again',
+    next.files.length === 3 && next.data?.rows.length === 2 && next.extra.gaps.join() === holes[2],
+    [next.files, next.extra, next.error],
+  );
+  check(
+    'conflict reports: with most files missing the older copy stays',
+    /could not be fetched/.test(
+      (
+        await gdelt(
+          prev(1),
+          [1, 2, 3].map(n => at(end - n * quarter)),
+        )
+      ).error || '',
+    ),
+  );
 }
 
 /* power plants */
@@ -335,58 +430,61 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
     },
   );
-  const tile = [1, 2, 2].map((id, i) => ({ id, lat: 1, lon: 2, tags: { direction: '90', operator: 'City', i } })),
-    twin = { ...tile[0], id: 3 },
-    a = await run('alpr', [
-      ['regions/index.json', { regions: ['0/0', '0/20'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
-      ['/0/0.json', [tile[0], tile[1], twin]],
-      ['/0/20.json', [{ ...tile[2], lat: 5 }]],
-      qlever([
-        ['removed:man_made', [node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR', operator: 'A "B"\nC' })]],
-        ['"ALPR"', [{ id: 2, tags: { model: 'Falcon' } }]],
-      ]),
-    ]);
+  const reader = (id, tags, more) => ({ id, lat: 1, lon: 2, tags: { direction: '90', operator: 'City', ...tags }, ...more }),
+    removed = node({ 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR', operator: 'A "B"\nC' }),
+    answers = [
+      ['removed:man_made', [removed]],
+      ['a[ln]pr', [reader(1), reader(3), reader(2, { model: 'Falcon', 'camera:direction': '10' }, { lat: 5 })]],
+    ],
+    last = ['MAX(?t)', '?last\n"2026-06-14T08:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>\n'],
+    a = await run('alpr', [last, qlever(answers)]);
   check(
-    'readers: twins at the same spot are one, details are joined by number',
+    'readers: twins at the same spot are one, and everything comes from OpenStreetMap',
     a.data?.rows.length === 2 &&
-      a.data.rows.some(x => x[6]?.model === 'Falcon') &&
+      a.data.rows.some(x => x[6]?.model === 'Falcon' && x[2] === 90) &&
       a.data.gone.length === 1 &&
       a.data.op[a.data.gone[0][4]] === 'A "B" C' &&
       a.data.gone[0][6].noted === '2026-02-03' &&
-      a.data.planned.length === 0,
+      a.data.planned.length === 0 &&
+      a.asked.every(u => u.startsWith('https://qlever.dev/')),
     a,
   );
-}
+  same('readers: dated by the newest change among them', a.extra.asOf, '2026-06-14');
+  const undated = await run('alpr', [qlever(answers)]);
+  check('readers: without that date the list still comes', undated.data?.rows.length === 2 && !undated.extra.asOf, undated);
 
-/* OpenStreetMap when it does not answer, or only half */
-{
-  const tile = { id: 9, lat: 1.5, lon: -90, tags: { direction: '90', operator: 'City' } },
-    files = [
-      ['regions/index.json', { regions: ['0/-100'], tile_url: 'https://cdn.example/{lat}/{lon}.json' }],
-      ['/0/-100.json', [tile]],
-    ],
-    prev = {
+  /* OpenStreetMap when it does not answer, or only half */
+  const prev = {
       updated: hoursAgo(24),
       data: {
         brand: [''],
         op: ['Town', 'City'],
-        rows: [[1.5, -90, 90, 0, 1, null, { model: 'Falcon' }]],
+        rows: [[1.5, -90, 90, 0, 1]],
         gone: [[3, 4, 90, 0, 0, null, { tag: 'removed' }]],
       },
-    };
-  const busy = ['qlever.dev', '<html>too busy</html>'];
-  const a = await run('alpr', [...files, busy], { prev }),
-    first = await run('alpr', [...files, busy]);
+    },
+    // the question about the removed ones is not answered
+    part = [['removed:man_made', '<html>too busy</html>'], last, qlever(answers)],
+    half1 = await run('alpr', part, { prev }),
+    first = await run('alpr', part);
   check(
-    'readers: details and removed ones stay from the older copy, and that is said',
-    a.data?.rows[0][6]?.model === 'Falcon' && a.data.op[a.data.gone[0][4]] === 'Town' && a.extra.late?.length === 2,
-    a,
+    'readers: removed ones stay from the older copy, and that is said',
+    half1.data?.rows.length === 2 && half1.data.op[half1.data.gone[0][4]] === 'Town' && half1.extra.late?.length === 1,
+    half1,
   );
   check(
     'readers: an unanswered question about removed ones is not an empty list',
-    first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 2,
+    first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 1,
     first,
   );
+  const none = await run('alpr', [['qlever.dev', '<html>too busy</html>']], { prev }),
+    placeless = await run('alpr', [['geof:centroid', '?s\t?c\n'], last, qlever(answers)]);
+  check('readers: without an answer the job fails, so that the older copy stays', !!none.error && !none.data, none);
+  check('readers: an answer without places is a failure', /without their place/.test(placeless.error || ''), placeless);
+}
+
+/* cameras seen from far */
+{
   const half = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105\t-900\t7\n105\t-90']]),
     whole = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105.0\t-900.0\t7\n-1\t-1\t2\n']]);
   check('cameras seen from far: an answer that breaks off is a failure', /broke off/.test(half.error || ''), half);
@@ -856,6 +954,175 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
     );
     check('police calls: the lists that failed are named', calls.extra.late?.join() === 'nashville,orlando', calls.extra);
+
+    // Minneapolis: renewed once a day, and often too busy
+    let asked = 0;
+    const row = ['minneapolis', 'p0', ago(2) + 'Z', 'Gunshots', 45, -93.3, ''],
+      calm = hours => ({ prev: { updated: ago(1) + 'Z', data: [row], parts: { minneapolis: ago(hours) + 'Z' } } }),
+      busy = [
+        ['afSMGVsC7QlRK1kZ', () => (++asked < 4 ? { error: { message: 'Too many requests.' } } : { features: [] })],
+        [
+          'monroecounty',
+          `<item><title>MVA at 740 CLIFFORD AVE ROC: @UNIT</title><pubDate>${new Date(Date.now() - 6e5).toUTCString()}</pubDate><guid>https://a.test/x?M2</guid><geo:lat>+43.1755</geo:lat><geo:long>-77.6034</geo:long></item>`,
+        ],
+      ],
+      young = await run('calls', busy, calm(2));
+    check(
+      'police calls: a list that changes once a day is left alone while its copy is young, and keeps its date',
+      asked === 0 && young.data?.length === 2 && young.extra.parts.minneapolis === calm(2).prev.parts.minneapolis,
+      [asked, young],
+    );
+    const later = await run('calls', busy, calm(6));
+    check(
+      'police calls: a busy server is asked again in the same run',
+      asked === 4 && !later.extra.late?.includes('minneapolis') && later.data?.length === 2,
+      [asked, later.extra],
+    );
+  }
+
+  {
+    /* crimes with an address and no position */
+    const day = 864e5,
+      date = (d, tz) => new Date(Date.now() - d * day).toLocaleString('sv-SE', { timeZone: tz }).replace(' ', 'T'),
+      LA = 'America/Los_Angeles',
+      // finds what it knows, in the towns that have it
+      census = known => [
+        'geocoding.geo.census.gov',
+        (_, o) =>
+          o.body
+            .get('addressFile')
+            .text()
+            .then(t => {
+              asked.push(...t.split('\n').filter(Boolean));
+              return t
+                .split('\n')
+                .filter(Boolean)
+                .map(l => {
+                  const [id, street, town] = l.split(',').map(x => x.replaceAll('"', '')),
+                    at = known[`${street}, ${town}`];
+                  return at ? `"${id}","x","Match","Exact","x","${at[1]},${at[0]}","1","L"` : `"${id}","x","No_Match"`;
+                })
+                .join('\n');
+            }),
+      ],
+      asked = [],
+      answers = [
+        [
+          'data.honolulu.gov',
+          [
+            { incidentnum: 'h1', type: 'BURGLARY', date: date(2, 'Pacific/Honolulu'), blockaddress: '980100 LIPOA PL' },
+            { incidentnum: 'h2', type: 'ASSAULT', date: date(2, 'Pacific/Honolulu'), blockaddress: '1000 BISHOP ST' },
+          ],
+        ],
+        [
+          'data.sccgov.org',
+          [
+            {
+              case_number: 's1',
+              incident_type_primary: 'ROBBERY',
+              incident_datetime: date(2, LA),
+              address_1: '700 Block MAIN ST',
+            },
+            {
+              case_number: 's2',
+              incident_type_primary: 'ROBBERY',
+              incident_datetime: date(2, LA),
+              address_1: '700 Block OAK ST',
+            },
+            {
+              case_number: 's3',
+              incident_type_primary: 'WELFARE CHECK',
+              incident_datetime: date(2, LA),
+              address_1: '700 Block OAK ST',
+            },
+          ],
+        ],
+        [
+          'data.auburnwa.gov',
+          [
+            { casenumber: 'a1', offense: 'Theft', reported: hoursAgo(50), address: '1234 A ST NE; #B315' },
+            { casenumber: 'a2', offense: 'Verbal Domestic', reported: hoursAgo(50), address: '1234 A ST NE' },
+            { casenumber: 'a3', reported: hoursAgo(50), address: '1234 A ST NE' },
+          ],
+        ],
+        [
+          'transparentrichmond',
+          [
+            ['r1', 'VANDALISM ($400 OR MORE)-FEL | 594(B)(1)', '100', 'ELM ST'],
+            ['r1', 'ROBBERY/FIREARM | 211A', '100', 'ELM ST'],
+            ['r1', 'PETTY THEFT (OTHER/NOT SPECIFICALLY CLASSIFIED)/484(A)', '9000', 'FAR AVE'],
+            ['r2', 'MENTAL | 5150', '100', 'ELM ST'],
+          ].map(([reportnumber, offensecode, streetblock, streetname]) => ({
+            reportnumber,
+            offensecode,
+            offensedateutc: date(3, LA),
+            streetblock,
+            streetname,
+            zipcode: '94801',
+          })),
+        ],
+        census({
+          '98-100 LIPOA PL, ': [21.39, -157.95],
+          '700 MAIN ST, San Jose': [37.33, -121.89],
+          '700 OAK ST, San Jose': [37.33, -121.89],
+          '700 OAK ST, Los Altos': [37.38, -122.11],
+          '1234 A ST NE, Auburn': [47.3123, -122.2281],
+          '100 ELM ST, Richmond': [37.94, -122.35],
+          '9000 FAR AVE, Richmond': [37.98, -122.33],
+        }),
+      ],
+      old = (id, days, what = 'Theft', where = 'x') => ['honolulu', id, hoursAgo(days * 24), what, 21.3, -157.8, where],
+      first = await run('reports', answers),
+      short = l => l?.map(x => [x[0], x[1], x[3], x[4], x[5], x[6], ...(x[7] || [])].join('|')).sort();
+    same('reports: places are looked up, and what may not be shown is not stored', short(first.data), [
+      'auburn|a1|Theft|47.312|-122.228|1200 block of A St NE',
+      'honolulu|h1|Burglary|21.39|-157.95|Lipoa Pl, block 98-100',
+      'richmond|r1/2|Petty theft|37.98|-122.33|9000 block of Far Ave',
+      'richmond|r1|Robbery / firearm|37.94|-122.35|100 block of Elm St|Vandalism ($400 or more)',
+      'santa-clara|s1|Robbery|37.33|-121.89|700 block of Main St',
+    ]);
+    check(
+      'reports: a street that several towns have is no place',
+      !first.data?.some(x => x[1] === 's2') && asked.some(x => /OAK ST.*San Jose/.test(x)),
+      asked,
+    );
+    check(
+      'reports: the lists that failed are named',
+      first.extra.late?.join() === 'charlottesville,norfolk,providence',
+      first.extra,
+    );
+    check(
+      'reports: names of officers are not asked for',
+      first.asked.every(
+        u => !/officer|name(?!%2C|,|&|%20|\+|$)/i.test(new URL(u.split(' ')[0]).search.replace(/streetname/gi, '')),
+      ),
+      first.asked,
+    );
+    asked.length = 0;
+    const next = await run('reports', answers, {
+      prev: {
+        updated: hoursAgo(7),
+        data: [old('o1', 20), old('o2', 31), old('o3', 5), old('h2', 2, 'Assault', '1000 block of Bishop St')],
+      },
+    });
+    same(
+      'reports: a place that is known is not looked up again, and what is older stays for a month',
+      short(next.data).slice(1, 4),
+      [
+        'honolulu|h1|Burglary|21.39|-157.95|Lipoa Pl, block 98-100',
+        'honolulu|h2|Assault|21.3|-157.8|1000 block of Bishop St',
+        'honolulu|o1|Theft|21.3|-157.8|x',
+      ],
+    );
+    check(
+      'reports: only what is new goes to the census',
+      !asked.some(x => /BISHOP/.test(x)) && asked.some(x => /LIPOA/.test(x)),
+      asked,
+    );
+    check(
+      'reports: numbers of laws are no words',
+      lawless('BATTERY:SPOUSE/EX SPOUSE/DATE/ETC | 243(E)(1)') === 'DOMESTIC BATTERY',
+    );
   }
 
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
@@ -1159,7 +1426,102 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     data.rows.some(x => x[0] === 'Vilnius' && Math.abs(x[1] - 54.687) < 0.02 && Math.abs(x[2] - 25.28) < 0.02),
     data.rows.filter(x => x[0] === 'Vilnius'),
   );
-  check('cameras: every owner has an area', data?.in?.length === data?.by.length && data.in.every(Boolean), data?.in);
+  check(
+    'cameras: every owner has an area, and every area a group',
+    [data?.in, data?.land].every(l => l?.length === data.by.length && l.every(Boolean)),
+    [data?.in, data?.land],
+  );
+}
+{
+  /* pictures that show nothing, names that are codes, and the lists of Canada */
+  const png = n => Buffer.concat([Buffer.from('\x89PNG', 'latin1'), Buffer.alloc(300 + n, n)]),
+    ia = (n, more) => ({
+      attributes: {
+        FID: n,
+        Desc_: 'Road ' + n,
+        latitude: 41 + n / 10,
+        longitude: -93,
+        ImageURL: `https://ia.example/${n}.jpg`,
+        ...more,
+      },
+    }),
+    { data } = await run('cams', [
+      ['nyctmc', []],
+      [
+        'Traffic_Cameras_View',
+        {
+          features: [
+            ia(1),
+            ia(2, { VideoURL: 'https://ia.example/2.m3u8' }),
+            ia(3, { VideoURL: 'https://ia.example/3.m3u8' }),
+            ia(4),
+          ],
+        },
+      ],
+      ['ia.example/1.jpg', png(1)],
+      ['ia.example/2.m3u8', '#EXTM3U'],
+      [
+        'getCameraMapDataJSON',
+        {
+          data: [
+            ['713023', 'I-70 E at EX 87 US 29'],
+            ['US 50 at Main St', 'Something else'],
+            ['C008', ''],
+          ].map(([name, description], i) => ({
+            ...{ id: 'x' + i, name, description, lat: 39 + i, lon: -76, opStatus: 'OK', commMode: 'ONLINE' },
+            cctvIp: 'strmr1.sha.maryland.gov',
+          })),
+        },
+      ],
+      ['strmr1.sha.maryland.gov', '#EXTM3U'],
+      [
+        'TravelInfoCamerasWeather',
+        {
+          features: ['https://images.wsdot.wa.gov/a.jpg', 'https://tripcheck.com/RoadCams/cams/b.jpg'].map((ImageURL, i) => ({
+            attributes: { CameraTitle: 'I-5 ' + i, ImageURL },
+            geometry: { x: -122.6, y: 45.6 },
+          })),
+        },
+      ],
+      [
+        'webcams.csv',
+        '\uFEFFid,camName,links_imageURL,caption,credit,latitude,longitude\n' +
+          '1,Pass,https://www.drivebc.ca/images/1.jpg,"Highway 1, looking east.",,50,-120\n' +
+          '2,Other,https://www.drivebc.ca/images/2.jpg,Highway 2.,Image courtesy of Somebody,50,-121',
+      ],
+      [
+        'web-cam-url-links',
+        [{ name: 'Cambie and 12th', url: 'http://trafficcams.vancouver.ca/c12.htm', geo_point_2d: { lat: 49.26, lon: -123.11 } }],
+      ],
+      [
+        'trafficcams.vancouver.ca/c12.htm',
+        ['north', 'east']
+          .map(s => `<img src="cameraimages/c12${s}.jpg" alt="Cambie and 12th - ${s[0].toUpperCase() + s.slice(1)}">`)
+          .join('<br>'),
+      ],
+    ]),
+    by = name => data?.rows.filter(x => data.by[x[4]] === name).map(x => [x[0], x[3], x[5]]);
+  same('cameras: one whose picture is missing stays only if its video plays', by('Iowa DOT'), [
+    ['Road 1', 'https://ia.example/1.jpg', null],
+    ['Road 2', '', 'https://ia.example/2.m3u8'],
+  ]);
+  same(
+    'cameras: Maryland, the place instead of a number',
+    by('Maryland CHART').map(x => x[0]),
+    ['I-70 E at EX 87 US 29', 'US 50 at Main St', 'C008'],
+  );
+  same(
+    'cameras: those of Oregon are not listed once more under Washington',
+    by('Washington State DOT').map(x => x[0]),
+    ['I-5 0'],
+  );
+  same('cameras: British Columbia, only its own ones', by('DriveBC (British Columbia)'), [
+    ['Highway 1, looking east', 'https://www.drivebc.ca/images/1.jpg', null],
+  ]);
+  same('cameras: Vancouver, one for each direction', by('City of Vancouver'), [
+    ['Cambie and 12th, looking north', 'https://trafficcams.vancouver.ca/cameraimages/c12north.jpg', null],
+    ['Cambie and 12th, looking east', 'https://trafficcams.vancouver.ca/cameraimages/c12east.jpg', null],
+  ]);
 }
 {
   const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
@@ -1169,7 +1531,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       status: 'Active',
       latitude: '44.5',
       longitude: '-110.8',
-      relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park' }],
+      relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park', states: 'WY,MT,ID' }],
       ...more,
     });
   const now = Date.now() / 1000;
@@ -1181,6 +1543,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           cam('still'),
           cam('live', { latitude: '', longitude: '' }),
           cam('closed'),
+          cam('gone'),
+          cam('film'),
+          cam('test', { title: 'Test' }),
           cam('off', { status: 'Inactive' }),
           cam('quiz', { title: 'Question 3' }),
         ],
@@ -1190,7 +1555,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=still', '<img alt="" id="webcamRefreshImage" src="https&#x3a;&#x2f;&#x2f;www.nps.gov&#x2f;webcams-yell&#x2f;a.jpg" />'],
     ['id=live', '<iframe src="https://www.youtube.com/embed/abcdefghijk?rel=0"></iframe>'],
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
+    ['id=gone', '<iframe src="https://www.youtube.com/embed/ended567890"></iframe> Thanks to Explore.org'],
+    ['id=film', '<iframe src="https://www.youtube.com/embed/bestof67890"></iframe>'],
     ['watch?v=abcdefghijk', { title: 'x' }],
+    // of a video that has ended YouTube still says that all is well, only without its title
+    ['watch?v=ended567890', { author_name: 'x' }],
+    ['watch?v=bestof67890', { title: 'Highlights of the year' }],
+    ['geonet.org.nz/volcano/cameras', '<a href="/volcano/cameras/raoulisland">Raoul Island</a>'],
     [
       'ashcam-api',
       {
@@ -1224,14 +1595,23 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   check(
     'live channels of public bodies follow, each with its own owner and page',
     channels?.length > 9 &&
-      channels.every(x => data.by[x[4]] && x[4] > 2 && x[5].length === 24 && x[6] === 'https://www.youtube.com/channel/' + x[5]),
+      channels.every(
+        x =>
+          data.by[x[4]] &&
+          x[4] > 3 &&
+          data.in[x[8]] &&
+          data.land[x[8]] &&
+          x[5].length === 24 &&
+          x[6] === 'https://www.youtube.com/channel/' + x[5],
+      ),
     channels,
   );
   same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
-    ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell],
-    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell],
-    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell],
-    ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea'],
+    ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell, 0],
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0],
+    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell, 0],
+    ['Cam gone', 44.5, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea', 1],
     [
       'North',
       14.3,
@@ -1241,8 +1621,28 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       '',
       'https://www.ndbc.noaa.gov/station_page.php?station=41041',
       'Buoy 41041',
+      2,
+    ],
+    [
+      'Raoul Island',
+      -29.2673,
+      -177.9072,
+      'https://images.geonet.org.nz/volcano/cameras/latest/raoulisland.jpg',
+      3,
+      '',
+      'https://www.geonet.org.nz/volcano/cameras/raoulisland',
+      'Raoul Island',
+      3,
     ],
   ]);
+  same(
+    'parks: every camera belongs to a state, a country or the sea, and each of these to a group',
+    [data.in.slice(0, 4), data.land.slice(0, 4)],
+    [
+      ['Wyoming', 'Hawaii', 'The open sea', 'New Zealand'],
+      ['United States', 'United States', 'The open sea', 'Australia and New Zealand'],
+    ],
+  );
 }
 
 /* no-fly zones and airport delays */
@@ -1374,7 +1774,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   check('when one server is silent the next one is asked', a.data?.total === 27, a);
   check('only servers of the Radio Browser are asked', !a.asked.some(u => /evil/.test(u)), a.asked);
   same('stations a page cannot play are not counted', a.data?.rows.find(r => r[0] === 44.25)?.[2], 3);
-  same('the middle of a country is told from a town with many stations', a.data?.rough, [[46.603, 1.888]]);
+  same('the middle of a country is told from a town with many stations', a.data?.rough, [[46.603, 1.888, 12]]);
   check(
     'and the copy says how many stand there',
     /^Of 12 only the state or the country is known/.test(a.extra.note),
@@ -1409,6 +1809,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['views', 1, 'rows'],
     ['gdelt', 2, 'rows'],
     ['calls', 4],
+    ['reports', 4],
     ['surv', 0, 'rows'],
     ['delays', 2, 'rows'],
     ['radio', 0, 'rows'],

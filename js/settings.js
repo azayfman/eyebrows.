@@ -1,0 +1,319 @@
+// The Settings window. Loaded when it is first opened.
+import { h, set, btn, modal, link, toast, when } from './core/dom.js';
+import { get as pref, put, secret, vault, room, persist } from './core/store.js';
+import { imperial, setUnits } from './core/units.js';
+import { testKey } from './core/claude.js';
+import * as update from './core/update.js';
+
+const mb = n => (n < 1e6 ? 'less than 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB');
+/** What the version line says after a look for a newer one. */
+const SAID = {
+  same: 'This is the newest version.',
+  unknown: 'That could not be found out. Check the connection and try again.',
+  new: 'A newer version is ready.',
+};
+export function show() {
+  if (document.querySelector('dialog[open][aria-label="Settings"]')) return;
+  // While the keys are locked their boxes cannot be filled in: what is in the lock is not known, so saving would throw it away.
+  const locked = vault.locked(),
+    shut = locked && { disabled: true, placeholder: 'Locked. Unlock your keys above to see or change it.' },
+    field = (label, el) => h('label', { class: 'f', style: { margin: '8px 0' } }, label, el),
+    key = h('input', { type: 'password', value: secret.get('claude'), placeholder: 'sk-ant-…', autocomplete: 'off', ...shut }),
+    sh = h('input', { type: 'password', value: secret.get('shodan'), autocomplete: 'off', ...shut }),
+    rel = h('input', {
+      value: pref('relay', ''),
+      placeholder: 'https://your-relay.example.workers.dev',
+      inputmode: 'url',
+      autocomplete: 'off',
+    }),
+    relKey = h('input', { type: 'password', value: secret.get('relay'), autocomplete: 'off', ...shut }),
+    pass = h('input', { type: 'password', autocomplete: 'new-password' }),
+    how = h(
+      'select',
+      { 'aria-label': 'Where to keep the keys', disabled: locked },
+      h('option', { value: 'tab' }, 'Forget them when this tab closes'),
+      h('option', { value: 'pass' }, 'Keep them, locked with a passphrase'),
+      h('option', { value: 'open' }, 'Keep them without a lock'),
+    ),
+    passF = field('Passphrase. It cannot be recovered; if you forget it, enter the keys again.', pass),
+    risk = h(
+      'p',
+      { class: 'err' },
+      'Any other page on ',
+      location.host,
+      ' could read keys kept without a lock. On GitHub Pages that means every site of the same account.',
+    ),
+    relayMsg = h('p', { class: 'note', role: 'status' }),
+    keyMsg = h('p', { class: 'note', role: 'status' }),
+    shMsg = h('p', { class: 'note', role: 'status' }),
+    newMsg = h('p', { class: 'note', role: 'status' }),
+    roomMsg = h('p', { class: 'note' }, '…');
+  how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
+  const showHow = () => {
+    passF.hidden = locked || how.value !== 'pass';
+    risk.hidden = how.value !== 'open';
+  };
+  how.onchange = showHow;
+  showHow();
+  if (vault.exists() && !vault.locked()) pass.placeholder = 'Leave empty to keep the one you have';
+
+  const cleanRelay = () => rel.value.trim().replace(/\/+$/, '');
+  const testRelay = async () => {
+    const u = cleanRelay();
+    if (!/^https:\/\/[^\s/]+/.test(u)) return set(relayMsg, 'The relay address must start with https://');
+    set(relayMsg, 'Asking the relay…');
+    try {
+      const r = await fetch(u + '/?ping', {
+          headers: relKey.value.trim() ? { 'X-Relay-Key': relKey.value.trim() } : {},
+          signal: AbortSignal.timeout(15000),
+        }),
+        t = (await r.text()).slice(0, 300);
+      set(
+        relayMsg,
+        r.ok && t.includes('ok')
+          ? 'The relay works.'
+          : r.headers.get('X-Relay')
+            ? 'The relay answered: ' + t
+            : 'Something answers there, but it is not this relay.',
+      );
+    } catch {
+      set(relayMsg, 'No answer. Check the address, and that the worker is deployed with the current relay/worker.js.');
+    }
+  };
+  /** What is wrong with the Claude key as it stands there, or nothing. */
+  const oddKey = () => {
+    const k = key.value.trim();
+    if (!k || /^sk-ant-[\w-]{4,}$/.test(k)) return '';
+    return 'That is not a Claude key. One starts with sk-ant- and has no spaces. Copy it from the Claude Console once more.';
+  };
+  const testClaude = async () => {
+    const odd = oddKey();
+    if (odd || !key.value.trim()) {
+      key.focus();
+      return set(keyMsg, odd || 'Enter a key first.');
+    }
+    set(keyMsg, 'Asking Anthropic…');
+    set(keyMsg, await testKey(key.value.trim()));
+  };
+  const testShodan = async () => {
+    const k = sh.value.trim();
+    if (!k) return set(shMsg, 'Enter a key first.');
+    set(shMsg, 'Asking Shodan…');
+    try {
+      const r = await fetch('https://api.shodan.io/api-info?key=' + encodeURIComponent(k), {
+          signal: AbortSignal.timeout(15000),
+        }),
+        d = r.ok && (await r.json());
+      set(
+        shMsg,
+        r.status === 401
+          ? 'Shodan did not accept the key.'
+          : !d
+            ? `Shodan has a fault right now (${r.status}). Try again later.`
+            : `The key works.${d.query_credits >= 0 ? ` Searches left this month: ${d.query_credits}.` : ''}`,
+      );
+    } catch {
+      set(shMsg, 'Shodan did not answer. Check the connection.');
+    }
+  };
+  const save = async () => {
+    const v = { claude: key.value.trim(), shodan: sh.value.trim(), relay: relKey.value.trim() },
+      u = cleanRelay();
+    // everything is checked before anything is stored
+    if (u && !/^https:\/\/[^\s/]+/.test(u)) {
+      rel.focus();
+      return toast('The relay address must start with https://', 'bad');
+    }
+    const odd = !locked && oddKey();
+    if (odd) {
+      key.focus();
+      return toast(odd, 'bad');
+    }
+    const some = Object.values(v).some(Boolean),
+      newPass =
+        how.value === 'pass' &&
+        some &&
+        (pass.value || !vault.exists() || Object.entries(v).some(([k, x]) => x !== secret.get(k)));
+    if (newPass && pass.value.length < 8) {
+      pass.focus();
+      return toast(
+        vault.exists()
+          ? 'The keys changed. Enter the passphrase to lock them again, at least 8 characters.'
+          : 'Choose a passphrase of at least 8 characters.',
+        'bad',
+      );
+    }
+    let ok = put('relay', u || undefined);
+    if (vault.locked()) {
+      // only the address can have changed; the lock and what is in it stay as they are
+      if (!ok) return toast('This browser refused to store the settings.', 'bad');
+      dispatchEvent(new Event('hb:keys'));
+      d.close();
+      return toast('Saved. Your keys stay locked.');
+    }
+    for (const [k, x] of Object.entries(v)) ok = secret.set(k, x, how.value === 'open') && ok;
+    if (newPass) ok = (await vault.close(pass.value)) && ok;
+    else if (how.value !== 'pass' || !some) vault.drop();
+    if (!ok)
+      return toast(
+        'This browser refused to store the settings. They may be gone when the page closes. Private windows and blocked site data cause this.',
+        'bad',
+      );
+    dispatchEvent(new Event('hb:keys'));
+    d.close();
+    toast('Saved');
+  };
+  const unlock = h(
+    'form',
+    {
+      class: 'row',
+      style: { margin: '10px 0' },
+      onsubmit: async e => {
+        e.preventDefault();
+        if (await vault.open(e.target.elements[0].value)) {
+          dispatchEvent(new Event('hb:keys'));
+          d.close();
+          toast('Keys unlocked for this tab');
+          show(); // now they can be seen and changed
+        } else toast('That passphrase does not fit.', 'bad');
+      },
+    },
+    h(
+      'label',
+      { class: 'f grow' },
+      'Your keys are locked. Passphrase',
+      h('input', { type: 'password', autocomplete: 'current-password' }),
+    ),
+    btn('Unlock', null, 'hot', { type: 'submit' }),
+  );
+  const news = h('div', { class: 'newer', hidden: true }),
+    showNews = (yes = update.waiting()) => {
+      news.hidden = !yes;
+      if (yes)
+        set(
+          news,
+          h('span', { class: 'grow' }, 'A newer version of Highbrow is ready. '),
+          btn('Reload', () => update.useNew(), 'hot sm'),
+        );
+    },
+    ver = update.version();
+  showNews();
+  const d = modal(
+    'Settings',
+    news,
+    h('h3', 'Kilometres or miles'),
+    h(
+      'select',
+      { 'aria-label': 'Units', onchange: e => setUnits(e.target.value === 'us') },
+      h('option', { value: 'km', selected: !imperial() }, 'Kilometres, metres and Celsius'),
+      h('option', { value: 'us', selected: imperial() }, 'Miles, feet and Fahrenheit'),
+    ),
+    h('p', { class: 'note' }, 'Used everywhere from now on. Distances in space stay in kilometres and light years.'),
+    h('h3', 'Keys and the relay'),
+    h('p', { class: 'note' }, 'Everything works without these. Each one adds something.'),
+    locked && unlock,
+    h('h3', 'Claude'),
+    h(
+      'p',
+      { class: 'note' },
+      'Written analysis, questions about a graph, and the analyst in the Fusion Center. Needs your own API key from ',
+      link('the Claude Console', 'https://platform.claude.com/settings/keys'),
+      '. You pay for what you use. Questions, and the graph or feed they are about, are sent to Anthropic.',
+    ),
+    field('Claude API key', key),
+    h('div', { class: 'row' }, btn('Test the key', testClaude, 'sm', { disabled: locked }), keyMsg),
+    h('h3', 'Relay'),
+    h(
+      'p',
+      { class: 'note' },
+      'Some free sources refuse web pages from other sites: live aircraft and three months of world news. A small relay you run yourself fixes that. The file ',
+      link('relay/worker.js', 'https://github.com/azayfman/eyebrows./blob/main/relay/worker.js', { class: 'mono' }),
+      ' explains how to set one up on a free Cloudflare account.',
+    ),
+    field('Relay address', rel),
+    field('Relay password, if you set one', relKey),
+    h('div', { class: 'row' }, btn('Test the relay', testRelay, 'sm'), relayMsg),
+    h('h3', 'Shodan'),
+    h('p', { class: 'note' }, 'Optional. Turns on the full Shodan record for an internet address.'),
+    field('Shodan key', sh),
+    h('div', { class: 'row' }, btn('Test the key', testShodan, 'sm', { disabled: locked }), shMsg),
+    h('h3', 'Keeping the keys'),
+    how,
+    passF,
+    risk,
+    h(
+      'div',
+      { class: 'row', style: { marginTop: '14px' } },
+      btn('Save', save, 'hot'),
+      btn('Remove all keys', () => {
+        if (vault.locked() && !confirm('Your keys are locked. Remove them for good?')) return;
+        for (const k of ['claude', 'shodan', 'relay']) secret.set(k);
+        vault.drop();
+        key.value = sh.value = relKey.value = '';
+        dispatchEvent(new Event('hb:keys'));
+        toast('Keys removed. The relay address stays until you clear it.');
+        if (locked) {
+          d.close();
+          show();
+        }
+      }),
+    ),
+    h('h3', 'What others can see'),
+    h(
+      'p',
+      { class: 'note' },
+      'Every source that is asked sees your internet address, as any website does, and the web address of this page: ',
+      h('b', location.host),
+      /\.github\.io$/.test(location.host) ? ', which holds the name of the GitHub account. ' : '. ',
+      'So a service you ask about a website, a company or an e-mail address can tell which site the question came from. The browser adds this by itself and no page can leave it out. What you type goes only to the sources that are named with each search. The README says how to get a neutral address.',
+    ),
+    h('h3', 'Space on this device'),
+    roomMsg,
+    h('h3', 'Version'),
+    h(
+      'p',
+      { class: 'note' },
+      ver ? `This is the version of ${when(ver.at)} (${ver.id}).` : 'This copy was not published, so it has no version number.',
+    ),
+    h(
+      'div',
+      { class: 'row' },
+      btn(
+        'Check for a new version',
+        async () => {
+          set(newMsg, 'Looking…');
+          const r = await update.look();
+          set(newMsg, SAID[r]);
+          if (r === 'new') showNews(true);
+        },
+        'sm',
+      ),
+      btn('Reload', () => update.useNew(), 'sm'),
+      newMsg,
+    ),
+  );
+  const heard = () => showNews();
+  addEventListener('hb:update', heard);
+  d.addEventListener('close', () => removeEventListener('hb:update', heard));
+  const showRoom = async () => {
+    const r = await room();
+    if (!r) return set(roomMsg, 'This browser does not say how much space the site uses.');
+    set(
+      roomMsg,
+      `Cases, evidence and stored copies use ${mb(r.usage)}. `,
+      r.kept
+        ? 'The browser has agreed to keep them.'
+        : 'The browser has not promised to keep them, and may delete them when space runs low. Safari can do so after a week without a visit, unless Highbrow is on the home screen (Share, then Add to Home Screen). Export what matters. ',
+      !r.kept &&
+        btn(
+          'Ask it to keep them',
+          async () => {
+            toast((await persist(true)) ? 'The browser agreed to keep them' : 'The browser said no. Export what matters.');
+            showRoom();
+          },
+          'sm',
+        ),
+    );
+  };
+  showRoom();
+}

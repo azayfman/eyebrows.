@@ -1,5 +1,5 @@
 // A camera's newest picture and its live video. Only cameras that their owners publish for everyone are shown on this site.
-import { h, set, btn, whileShown } from '../core/dom.js';
+import { h, set, btn, day, link, whileShown } from '../core/dom.js';
 
 /** The address of the picture as it is now, not as the browser remembers it. */
 export const fresh = d => (d.liveImg ? d.img + (d.img.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 1e4) : d.img);
@@ -37,34 +37,41 @@ function reel(d, fail) {
   return { el: img, stop };
 }
 
-/** Plays a stream or a clip. fail() is called once, when nothing can be played. Gives { el, stop }. */
+/* A stream that stands still for this long is started once more, and given up if it then still does not go on. */
+const STUCK = 15e3,
+  PATIENCE = 25e3; // for the first picture of a stream; some cameras are only switched on when somebody asks
+/** Plays a stream or a clip. fail(why) is called once, when nothing can be played or the video stopped for good. Gives { el, stop }. */
 function player(d, fail) {
   const v = h('video', { class: 'camimg', controls: true, playsinline: true, 'aria-label': 'Video from ' + d.title });
   v.muted = v.autoplay = true; // browsers only start silent videos by themselves
   if (d.img) v.poster = fresh(d); // something to look at while the video is on its way
   v.loop = clip(d);
   let lib,
-    over = false;
+    late,
+    over = false,
+    again = 0, // when it was started a second time
+    at = -1, // how far the video has come, and when it last went on
+    since = Date.now();
   const stop = () => {
       over = true;
       clearTimeout(late);
+      clearInterval(watch);
       lib?.destroy();
       v.pause();
       v.removeAttribute('src');
       v.load();
     },
-    give = () => {
+    give = why => {
       if (over) return;
       stop();
-      fail();
-    },
-    late = setTimeout(give, 25e3);
+      fail(why);
+    };
   /* Safari and new versions of Chrome play these streams themselves. The library is only fetched where that does not work. */
   const library = async () => {
     if (over || lib) return;
     try {
       const { default: Hls } = await import('../../vendor/hls.mjs');
-      if (over) return;
+      if (over || lib) return;
       if (!Hls.isSupported()) return give();
       v.removeAttribute('src');
       lib = new Hls({ enableWorker: false, maxBufferLength: 20 });
@@ -75,6 +82,20 @@ function player(d, fail) {
       give();
     }
   };
+  const start = () => {
+    since = Date.now();
+    at = -1;
+    clearTimeout(late);
+    late = setTimeout(() => give(again && 'stuck'), PATIENCE);
+    if (lib) {
+      lib.destroy();
+      lib = null;
+      library();
+    } else if (clip(d) || v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = d.video;
+      v.play()?.catch(() => {}); // refused starts still leave the play button
+    } else library();
+  };
   // a phone that saves power loads the video but waits for the reader to press play
   for (const e of ['loadedmetadata', 'playing']) v.addEventListener(e, () => clearTimeout(late));
   v.addEventListener('error', () => {
@@ -82,10 +103,19 @@ function player(d, fail) {
     if (clip(d)) give();
     else library();
   });
-  if (clip(d) || v.canPlayType('application/vnd.apple.mpegurl')) {
-    v.src = d.video;
-    v.play()?.catch(() => {}); // refused starts still leave the play button
-  } else library();
+  /* A camera that hangs goes on sending its last seconds, or nothing: no error comes, only the time stands still. */
+  const watch = setInterval(() => {
+    if (document.hidden || v.paused || v.seeking || !v.readyState || v.currentTime !== at) {
+      at = v.currentTime;
+      since = Date.now();
+    } else if (Date.now() - since > STUCK) {
+      if (again) return give('stuck');
+      again = Date.now();
+      start();
+    }
+    if (again && Date.now() - again > 120e3) again = 0; // it has run well since, so a later halt is a new one
+  }, 1000);
+  start();
   return { el: v, stop };
 }
 
@@ -124,14 +154,17 @@ function tube(d, tell, fail) {
 
 /**
  * Picture, live video and the buttons between them. d: { title, img, liveImg, video, yt }.
- * ended(): the video stopped because the reader wanted that, or because it failed.
+ * ended(failed): the video stopped because the reader wanted that, or because it failed.
  * el.play() and el.pause() start and end the video, el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
  */
 export function camera(d, { every = 20e3, words = true, ended = () => {} } = {}) {
   const word = watchWord(d),
     img = d.img && h('img', { class: 'camimg', src: fresh(d), alt: 'Picture from ' + d.title, referrerpolicy: 'no-referrer' }),
     said = h('p', { class: 'fine', hidden: true }),
-    note = words && d.liveImg && h('p', { class: 'fine' }, 'Newest picture. Checks again every 20 seconds.'),
+    // the date comes with the list of cameras, which is made once a day
+    note = d.date
+      ? h('p', { class: 'fine old' }, `An older picture: when the list was made, it was from ${day(d.date)}.`)
+      : words && d.liveImg && h('p', { class: 'fine' }, 'Newest picture. Checks again every 20 seconds.'),
     stage = h('div'),
     say = t => {
       said.textContent = t;
@@ -145,8 +178,15 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
     clearInterval(watching);
     set(
       stage,
-      img || (word && h('div', { class: 'camimg noimg' }, 'This camera only sends video')),
-      watchable(d) && btn('▶ ' + word, live, 'sm hot', { 'aria-label': `${word}: ${d.title}` }),
+      img ||
+        h(
+          'div',
+          { class: 'camimg noimg' },
+          watchable(d) ? 'This camera only sends video' : d.text || 'Its video is not running right now.',
+        ),
+      watchable(d)
+        ? btn('▶ ' + word, live, 'sm hot', { 'aria-label': `${word}: ${d.title}` })
+        : !img && d.page && link('Watch on its own page', d.page, { class: 'btn sm hot' }),
     );
     if (note) note.hidden = false;
     say(t || '');
@@ -154,7 +194,7 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
   /* The end that nobody but the reader or the camera itself caused */
   const over = t => {
     still(t);
-    ended();
+    ended(!!t);
   };
   function live() {
     if (d.yt)
@@ -164,7 +204,13 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
         () => over('This video is no longer there. The camera’s own page may have a newer one.'),
       );
     else
-      playing = (moving(d) ? reel : player)(d, () => over('The video is not coming. The camera may be switched off right now.'));
+      playing = (moving(d) ? reel : player)(d, why =>
+        over(
+          why === 'stuck'
+            ? 'The video stopped and did not go on. The camera may have a problem right now.'
+            : 'The video is not coming. The camera may be switched off right now.',
+        ),
+      );
     set(
       stage,
       playing.el,

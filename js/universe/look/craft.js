@@ -1647,7 +1647,7 @@ export function craftBody(U, { id = '', model = 'box', size = 1 } = {}) {
       const s = u.uSun.value.copy(S).applyQuaternion(back);
       u.uTurn.value = Math.atan2(s.x, s.z);
       u.uLight.value.fromArray(sun.colour).multiplyScalar(lit);
-      u.uNight.value = 0.028 * (1 - lit);
+      u.uNight.value = 0.075 * (1 - lit);
       u.uEye.value
         .copy(group.position)
         .negate()

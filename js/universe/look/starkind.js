@@ -150,3 +150,5 @@ export const life = (abs, teff) => {
   const m = mass(abs, teff);
   return m && 1e10 * (m / power(abs, teff));
 };
+/** Absolute brightness from size (the Sun's being 1) and temperature. */
+export const absOfSize = (size, teff) => 4.74 - 2.5 * Math.log10(size ** 2 * (teff / 5772) ** 4) - along(UNSEEN, teff);

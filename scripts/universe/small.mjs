@@ -1,5 +1,5 @@
 // Builds data/universe/small/ and the small parts of data/universe/core/: asteroids, comets and the shapes of small bodies.
-//   node scripts/universe/small.mjs rocks|comets|probes|shapes [--cache=folder]
+//   node scripts/universe/small.mjs rocks|comets|probes|shapes|outlines [--cache=folder]
 // What is downloaded stays in the cache folder, so a second run asks nobody. See docs/universe/small.md.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -400,7 +400,127 @@ async function shapes() {
   }
 }
 
-const JOBS = { rocks, comets, probes, shapes };
+/**
+ * Outlines of thousands of asteroids from DAMIT (Astronomical Institute of Charles University, CC BY 4.0), made light: distances
+ * from the middle along fixed directions. Needs the unpacked shape.txt and spin.txt of a complete export in <cache>/damit2/ and
+ * the table of asteroids in <cache>/raw/damit_ast.csv, both from damit.cuni.cz/projects/damit/exports.
+ */
+async function outlines() {
+  const S = await import('./shapes.mjs'),
+    N = 9, // points along the side of a cube, less one
+    LOW = 0.35,
+    HIGH = 2.2, // in radii of a ball of the same volume
+    root = path.join(CACHE, 'damit2'),
+    numbers = new Map(
+      (await fs.readFile(path.join(CACHE, 'raw/damit_ast.csv'), 'utf8'))
+        .split('\n')
+        .slice(1)
+        .map(l => l.split(','))
+        .filter(c => +c[1] > 0)
+        .map(c => [c[0].replace(/\D/g, ''), +c[1]]),
+    ),
+    dirs = [],
+    out = [];
+  for (let side = 0; side < 6; side++)
+    for (let i = 0; i <= N; i++)
+      for (let j = 0; j <= N; j++) {
+        const k = side >> 1,
+          d = [0, 0, 0];
+        d[k] = side & 1 ? 1 : -1;
+        d[(k + 1) % 3] = Math.tan(((i / N) * 2 - 1) * (Math.PI / 4));
+        d[(k + 2) % 3] = Math.tan(((j / N) * 2 - 1) * (Math.PI / 4));
+        const l = Math.hypot(...d);
+        dirs.push(d.map(x => x / l));
+      }
+  for (const dir of await fs.readdir(root)) {
+    const number = numbers.get(dir.replace(/\D/g, ''));
+    if (!number) continue;
+    // the newest model that has both parts
+    const models = (await fs.readdir(path.join(root, dir))).sort((a, b) => b.replace(/\D/g, '') - a.replace(/\D/g, ''));
+    for (const m of models) {
+      try {
+        const at = path.join(root, dir, m),
+          spin = (await fs.readFile(path.join(at, 'spin.txt'), 'latin1')).trim().split(/\s+/).map(Number),
+          lines = (await fs.readFile(path.join(at, 'shape.txt'), 'latin1'))
+            .trim()
+            .split('\n')
+            .map(l => l.trim().split(/\s+/).map(Number)),
+          [nv, nf] = lines[0],
+          v = Float64Array.from(lines.slice(1, nv + 1).flat()),
+          t = Uint32Array.from(lines.slice(nv + 1, nv + nf + 1).flatMap(f => f.slice(0, 3).map(x => x - 1)));
+        if (spin.length < 5 || spin.slice(0, 5).some(x => !Number.isFinite(x)) || v.length !== 3 * nv || t.length !== 3 * nf)
+          continue;
+        const c = S.middle({ v, t }),
+          R = Math.cbrt((3 * Math.abs(c.vol)) / 4 / Math.PI);
+        if (!(R > 0)) continue;
+        for (let i = 0; i < v.length; i++) v[i] = (v[i] - c.m[i % 3]) / R;
+        const far = new Float64Array(dirs.length);
+        // how far out the surface lies along each direction
+        for (let f = 0; f < t.length; f += 3) {
+          const [a, b, d] = [3 * t[f], 3 * t[f + 1], 3 * t[f + 2]],
+            e1 = [v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2]],
+            e2 = [v[d] - v[a], v[d + 1] - v[a + 1], v[d + 2] - v[a + 2]],
+            n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]],
+            na = n[0] * v[a] + n[1] * v[a + 1] + n[2] * v[a + 2],
+            // the parts of a direction along the three corners
+            x = (p, q) => [
+              v[p + 1] * v[q + 2] - v[p + 2] * v[q + 1],
+              v[p + 2] * v[q] - v[p] * v[q + 2],
+              v[p] * v[q + 1] - v[p + 1] * v[q],
+            ],
+            s = [x(b, d), x(d, a), x(a, b)];
+          for (let i = 0; i < dirs.length; i++) {
+            const q = dirs[i],
+              w = n[0] * q[0] + n[1] * q[1] + n[2] * q[2];
+            if (w * na <= 0) continue;
+            const u = s.map(k => k[0] * q[0] + k[1] * q[1] + k[2] * q[2]);
+            if ((u[0] > -1e-9 && u[1] > -1e-9 && u[2] > -1e-9) || (u[0] < 1e-9 && u[1] < 1e-9 && u[2] < 1e-9))
+              far[i] = Math.max(far[i], na / w);
+          }
+        }
+        if (far.some(x => !(x > 0.1))) continue;
+        out.push([number, spin, far]);
+        break;
+      } catch {
+        // half a model: the next one
+      }
+    }
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  const PER = 2500,
+    files = [];
+  for (let k = 0; k < out.length; k += PER) {
+    const part = out.slice(k, k + PER),
+      size = 32 + dirs.length,
+      b = Buffer.alloc(part.length * size);
+    part.forEach(([number, spin, far], i) => {
+      const o = i * size;
+      b.writeUInt32LE(number, o);
+      b.writeFloatLE(spin[0], o + 4);
+      b.writeFloatLE(spin[1], o + 8);
+      b.writeFloatLE(spin[4], o + 12);
+      b.writeDoubleLE(spin[2], o + 16);
+      b.writeDoubleLE(spin[3] - 2451545, o + 24);
+      far.forEach((x, j) => (b[o + 32 + j] = Math.max(0, Math.min(255, Math.round(((x - LOW) / (HIGH - LOW)) * 255)))));
+    });
+    await save(`small/shapes/outlines-${files.length + 1}.bin.gz`, b);
+    files.push([part[0][0], part.at(-1)[0]]);
+  }
+  await save(
+    'small/shapes/outlines.json',
+    JSON.stringify({
+      made: new Date().toISOString().slice(0, 10),
+      source: 'DAMIT, CC BY 4.0',
+      n: N,
+      low: LOW,
+      high: HIGH,
+      files,
+    }),
+  );
+  console.log(`  ${out.length} outlines`);
+}
+
+const JOBS = { rocks, comets, probes, shapes, outlines };
 if (process.argv[1] === fileURLToPath(import.meta.url))
   for (const j of args.filter(a => !a.startsWith('--'))) {
     if (!JOBS[j]) throw new Error('No such part: ' + j);

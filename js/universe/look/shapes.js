@@ -1,69 +1,122 @@
-// The shapes of the nebulae, as pieces of shader code for cloudBox() in cloud.js. All of them are our own designs, made after what is
-// published about size, structure and orientation. p goes from -1 to 1. Seen from the Sun x points west (to the right), y north, z to us.
+// Measured shapes: meshes from spacecraft and radar (data/universe/small/shapes/), and the outlines that astronomers worked out
+// from how the light of thousands of asteroids goes up and down while they turn (the DAMIT collection).
+import * as THREE from '../../../vendor/three.mjs';
 
-/** Kinds that fit any nebula of the same sort: they differ by seed and by the numbers a, b and c. */
-export const KINDS = {
-  /** Gas around young stars, with a hollow blown by them, a bright wall, dust and fingers that point at the star. a: stretch xyz, size of the hollow. b: dust, threads, how open to the front, clumps. */
-  hii: `vec4 shape(vec3 p){
-    vec3 w = p + warp(p * .33, .20) + warp(p * 1.1 + .4, .055), c = p - uStars[0].xyz;
-    float body = 1. - smoothstep(.40, .92, length(w * uA.xyz) + .12 * S(p * .5 + .2));
-    float r = length(c * uA.xyz) + .13 * S(p * .6 + .6) + .05 * S(p * 1.9), hollow = smoothstep(uA.w * .55, uA.w * 1.1, r);
-    float open = smoothstep(.0, .5, c.z * uB.z + .1 * S(p * .7)) * (1. - smoothstep(.45, .8, length(c.xy)));
-    float wall = bump(r - uA.w * 1.12, .13), t = T(w * .42), t2 = T(w * 1.25 + .2);
-    vec3 dir = c / (length(c) + 1e-3); float finger = smoothstep(.12, .62, S(dir * .42 + length(c) * .10) + .45 * S(w * .8 + .3) + .25 * F(w * .35));
-    float gas = body * hollow * (.10 + .55 * wall + uB.y * t * (.35 + t2)) * (1. - .75 * open);
-    float dust = body * smoothstep(uA.w * .75, uA.w * 1.35, r) * (finger * uB.x + .22 * t * uB.x + uB.w * smoothstep(.45, .9, H(w * .5) * .8 + .3 * t2)) * (1. - .85 * open);
-    return vec4(gas + dust * .35, dust, 0., 0.); }`,
-  /** Starlight on dust. a: stretch xyz, clumps. */
-  reflect: `vec4 shape(vec3 p){
-    vec3 w = p + warp(p * .4, .24) + warp(p * 1.4, .05); float body = 1. - smoothstep(.25, .92, length(w * uA.xyz));
-    float wisps = T(vec3(w.x * .35, w.y * 1.1, w.z * .6) + .15 * S(w * .5)), d = body * body * (.18 + .8 * wisps * wisps + uA.w * smoothstep(.2, .8, S(w * .7)));
-    return vec4(d * .10, d, 0., 0.); }`,
-  /** A dark cloud. a: stretch xyz, how torn. */
-  dark: `vec4 shape(vec3 p){
-    vec3 w = p + warp(p * .38, .30) + warp(p * 1.2, .08); float body = 1. - smoothstep(.18, .9, length(w * uA.xyz) + uA.w * .3 * S(w * .8));
-    float d = body * (.35 + .9 * T(w * .55)) * (.6 + .6 * T(w * 1.6 + .3)); return vec4(d * .06, d, 0., 0.); }`,
-  /** What is left of an exploded star: a thin wrinkled shell of threads. a: radius, thickness, how broken, filling. b: stretch xyz, hue. */
-  remnant: `vec4 shape(vec3 p){
-    vec3 q = p * uB.xyz, w = q + warp(q * .45, .16) + warp(q * 1.6, .035); float r = length(w), k = uA.x;
-    float torn = smoothstep(-.35, .35, S(q * .55 + .5) + uA.z * .5 - .2), sheet = bump(r - k + .05 * S(q * 1.3), uA.y);
-    float t = T(w * .7 + .1), t2 = T(w * 2.1 + .5), lines = pow(t, 1.4) * (.3 + 1.3 * t2);
-    float second = bump(r - k * .86 + .07 * S(q * .9 + .3), uA.y * 1.3) * smoothstep(.0, .5, S(q * .7 + .8));
-    float own = (sheet * torn + .55 * second) * lines + uA.w * (1. - smoothstep(k * .5, k * 1.05, r)) * (.25 + .5 * H(w * .6));
-    return vec4(0., .05 * own, own * .75, clamp(uB.w + .75 * S(q * 1.1 + .6) + .4 * (k - r) / uA.y * .3, 0., 1.)); }`,
-  /** The shed skin of a dying star. a: radii of the shell xyz, thickness. b: waist (0 round, 1 two lobes), faint outer halo, knots, -. c: tilt x, tilt y, inner shell. */
-  planetary: `vec4 shape(vec3 p){
-    vec3 q = p; q.yz *= turn(uC.x); q.xz *= turn(uC.y); q += warp(q * .8, .035) + warp(q * 2.4, .012);
-    float rho = length(q.xy), lobe = mix(1., .32 + 1.05 * smoothstep(.0, .62, abs(q.z)) * (1. - .4 * smoothstep(.62, 1., abs(q.z))), uB.x);
-    float r = length(vec3(q.xy / (uA.xy * lobe), q.z / uA.z)), t = T(q * .9), t2 = T(q * 2.6);
-    float shell = bump(r - 1., uA.w) * (.55 + .7 * t) * (.7 + .5 * t2), belt = bump(rho - uA.x * .55, .09) * bump(q.z, .11) * uB.x * 1.2;
-    float inner = uC.z * bump(length(q / uA.xyz) - .52, uA.w * .8) * (.5 + .8 * t2), fill = .10 * (1. - smoothstep(.7, 1.05, r));
-    vec3 dir = q / (length(q) + 1e-3); float rays = smoothstep(.35, .8, T(dir * .9 + length(q) * .06));
-    float halo = uB.y * smoothstep(1.75, 1.0, r) * smoothstep(.9, 1.15, r) * (.10 + .30 * rays);
-    float knots = uB.z * bump(r - .93, .10) * smoothstep(.62, .9, H(vec3(dir * 2.2 + r * .15)));
-    return vec4(shell + belt + inner + fill + halo + knots * .5, knots * .8 + belt * .35 + shell * .10, 0., 0.); }`,
+const TILT = (23.4392911 * Math.PI) / 180;
+/** The end of an axis given by right ascension and declination in degrees, on the ecliptic axes used here. */
+const sky = (ra, dec) => {
+  const [a, d] = [(ra * Math.PI) / 180, (dec * Math.PI) / 180],
+    [x, y, z] = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
+  return [x, y * Math.cos(TILT) + z * Math.sin(TILT), z * Math.cos(TILT) - y * Math.sin(TILT)];
+};
+const ecl = (lon, lat) => {
+  const [a, d] = [(lon * Math.PI) / 180, (lat * Math.PI) / 180];
+  return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
+};
+// The pole and the hours for a turn
+const TURNS = {
+  bennu: [sky(85.46, -60.36), 4.296],
+  ryugu: [sky(96.4, -66.4), 7.6326],
+  eros: [sky(11.35, 17.22), 5.27],
+  itokawa: [sky(90.53, -66.3), 12.132],
+  '67p': [sky(69.4, 64), 12.4],
+  didymos: [ecl(320.6, -78.6), 2.26],
+  dimorphos: [ecl(320.6, -78.6), 11.37],
+  donaldjohanson: [null, 252],
+  steins: [sky(91, -62), 6.047],
+  lutetia: [sky(52, 12), 8.168],
+  tempel1: [sky(255, 64.5), 40.7],
+  apophis: [ecl(247, -59), 30.6],
+  psyche: [ecl(36, -8), 4.196],
 };
 
-/** The great ones, each with a shape of its own. */
-export const GREAT = {
-  // A bowl in the front of a dark cloud, open to us. The Trapezium stars stand in it and light it up; wings of gas are its rim
-  orion: `
-    float bowl(vec2 q){ float a = atan(q.y, q.x), r = length(q * vec2(1., .88)); return -.34 + .92 * r * r * (1. + .25 * sin(a * 2. + .7)) - .30 * smoothstep(.55, 1., r); }
-    vec4 shape(vec3 p){
-      vec3 w = p + warp(p * .42, .10) + warp(p * 1.25 + .3, .035); vec2 q = w.xy - vec2(.02, -.10);
-      float rim = length(q * vec2(1., .9)), z0 = bowl(q) + .11 * S(vec3(w.xy * .7, .2)) + .045 * T(vec3(w.xy * 1.5, w.z)); // the lit surface
-      z0 += .10 * smoothstep(-.02, .05, dot(q - vec2(-.10, .02), normalize(vec2(-.72, -.70)))) * (1. - smoothstep(.12, .3, length(q - vec2(-.12, -.04)))); // the bar, south-east of the four stars
-      float deep = z0 - w.z, back = 1. - smoothstep(.62, .95, length(p * vec3(1., .95, 1.05)) + .10 * S(p * .7));
-      float t = T(w * .6), t2 = T(w * 1.8 + .4), sweep = T(vec3(length(q) * 1.6, atan(q.y, q.x) * .22, w.z * .7));
-      float wall = smoothstep(-.015, .055, deep) * back, skin = wall * bump(deep - .05, .11);
-      float gas = skin * (.35 + .55 * t + .35 * t2) + wall * .22 + .22 * back * smoothstep(-.22, .0, deep) * sweep * t2 * 1.6;
-      gas += .30 * bump(rim - .60 - .08 * S(w * .8), .11) * smoothstep(-.5, .25, .4 * q.x - q.y) * bump(w.z + .02, .30) * (.25 + sweep) * back; // the wings, brightest in the south and west
-      // the dark bay that reaches in from the north-east, in front of it all
-      float bay = 1. - smoothstep(.05, .19, stick(w, vec3(-.03, .11, .10), vec3(-.42, .44, .22)) + .06 * S(w * 1.1) + .03 * t);
-      bay = max(bay, .8 * (1. - smoothstep(.02, .13, stick(w, vec3(-.10, .30, .06), vec3(.30, .40, .08)) + .05 * S(w * 1.3 + .4))));
-      float dust = wall * smoothstep(.05, .30, deep) * (.5 + .5 * t) + bay * (.45 + .5 * t2) + skin * .10;
-      // the small round one in the north (M43), with a star of its own
-      float m43 = length(w - vec3(.03, .50, .05)) + .03 * S(w * 1.7);
-      gas = mix(gas, .30 + .3 * t2, .8 * (1. - smoothstep(.10, .15, m43)) * smoothstep(.02, .07, m43)); dust *= 1. - .9 * (1. - smoothstep(.09, .14, m43));
-      return vec4(gas, dust, 0., 0.); }`,
-};
+/** A mesh from data/universe/small/shapes/ -> { g: geometry in radii of a ball of the same volume, km: that radius, pole, hours }. */
+export async function measured(U, name) {
+  const b = await U.load(`small/shapes/${name}.bin.gz`, 'buffer'),
+    d = new DataView(b),
+    nv = d.getUint32(4, true),
+    nt = d.getUint32(8, true),
+    step = d.getFloat32(12, true),
+    raw = new Int16Array(b, 16, 3 * nv),
+    pos = new Float32Array(3 * nv),
+    index = new Uint32Array(3 * nt),
+    bytes = new Uint8Array(b, 16 + 6 * nv);
+  let was = 0;
+  for (let i = 0, n = 3 * nt; i < n; i++) {
+    const x = (bytes[i] | (bytes[n + i] << 8) | (bytes[2 * n + i] << 16) | (bytes[3 * n + i] << 24)) >>> 0;
+    was += (x >>> 1) ^ -(x & 1);
+    index[i] = was;
+  }
+  for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) pos[3 * i + k] = raw[k * nv + i] * step;
+  let vol = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const [p, q, r] = [3 * index[i], 3 * index[i + 1], 3 * index[i + 2]];
+    vol +=
+      (pos[p] * (pos[q + 1] * pos[r + 2] - pos[q + 2] * pos[r + 1]) -
+        pos[p + 1] * (pos[q] * pos[r + 2] - pos[q + 2] * pos[r]) +
+        pos[p + 2] * (pos[q] * pos[r + 1] - pos[q + 1] * pos[r])) /
+      6;
+  }
+  const km = Math.cbrt((3 * vol) / 4 / Math.PI);
+  for (let i = 0; i < pos.length; i++) pos[i] /= km;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.userData.shared = true; // stays for the next visit
+  return { g, km, pole: TURNS[name]?.[0], hours: TURNS[name]?.[1] };
+}
+
+// Outlines: distances from the middle along fixed directions, on a grid over the six sides of a cube
+const books = new Map(); // which thousand of numbers -> what the file holds
+let list = null;
+/** The outline of the asteroid with this number, or null -> { at(direction) in radii, turn: quaternion, hours, phase, from (day) }. */
+export async function outline(U, number) {
+  list ??= U.load('small/shapes/outlines.json', 'json').catch(() => null);
+  const l = await list,
+    k = l?.files.findIndex(([from, to]) => number >= from && number <= to);
+  if (!l || k < 0) return null;
+  if (!books.has(k)) books.set(k, U.load(`small/shapes/outlines-${k + 1}.bin.gz`, 'buffer'));
+  const b = await books.get(k).catch(() => (books.delete(k), null));
+  if (!b) return null;
+  // each: number (u32), pole's longitude and latitude, hours, day of the phase, phase (f32, the hours and the day f64), then the grid
+  const d = new DataView(b),
+    n = l.n,
+    size = 32 + 6 * (n + 1) ** 2;
+  let lo = 0,
+    hi = b.byteLength / size - 1;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (d.getUint32(m * size, true) < number) lo = m + 1;
+    else hi = m;
+  }
+  const o = lo * size;
+  if (d.getUint32(o, true) !== number) return null;
+  const f = i => d.getFloat32(o + i, true),
+    hours = d.getFloat64(o + 16, true),
+    grid = new Uint8Array(b, o + 32, 6 * (n + 1) ** 2),
+    [lon, lat] = [(f(4) * Math.PI) / 180, (f(8) * Math.PI) / 180],
+    q = new THREE.Quaternion()
+      .setFromAxisAngle(new THREE.Vector3(0, 0, 1), lon)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - lat));
+  return {
+    hours,
+    phase: (f(12) * Math.PI) / 180,
+    from: d.getFloat64(o + 24, true),
+    turn: [q.x, q.y, q.z, q.w],
+    at(x, y, z) {
+      const v = [x, y, z],
+        a = v.map(Math.abs),
+        k = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2,
+        side = 2 * k + (v[k] > 0 ? 1 : 0),
+        s = [v[(k + 1) % 3], v[(k + 2) % 3]].map(t => ((Math.atan(t / a[k]) * 4) / Math.PI + 1) * 0.5 * n),
+        i = Math.min(n - 1, Math.floor(s[0])),
+        j = Math.min(n - 1, Math.floor(s[1])),
+        [p, r] = [s[0] - i, s[1] - j],
+        g = side * (n + 1) ** 2 + i * (n + 1) + j,
+        c = m => l.low + (grid[m] / 255) * (l.high - l.low);
+      return (c(g) * (1 - r) + c(g + 1) * r) * (1 - p) + (c(g + n + 1) * (1 - r) + c(g + n + 2) * r) * p;
+    },
+  };
+}

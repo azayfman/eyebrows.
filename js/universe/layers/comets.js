@@ -41,7 +41,7 @@ export function perihelion([, , e, q, i, node, peri]) {
  * Averages over many comets; a single one can differ by several times.
  */
 export function activity(M1, K1, R) {
-  const m = M1 + K1 * log(R), // magnitude 1 AU from the Earth
+  const m = Math.max(-1.6, M1 + K1 * log(R)), // magnitude 1 AU from the Earth
     large = smooth(9, 2, M1), // the great ones wake up farther from the Sun
     ice = 1 - smooth(2.2 + 1.6 * large, 5 + 5 * large, R),
     dust = 1 - smooth(3.4 + 4 * large, 7 + 13 * large, R),
@@ -67,7 +67,7 @@ function oortCloud(U) {
     const z = 2 * rnd() - 1,
       a = 2 * Math.PI * rnd(),
       // AU: a thick inner part that is a little flat, and a round thin outer one
-      inner = rnd() < 0.42,
+      inner = rnd() < 0.16,
       r = (inner ? 2000 * 10 ** rnd() : 10 ** (4.25 + 0.75 * rnd() ** 0.8)) * (AU / PC),
       flat = inner ? 0.45 : 1,
       s = Math.sqrt(1 - z * z);
@@ -219,7 +219,9 @@ export default {
                   ]
                 : ['Cloud and tails here', 'None to be seen so far from the Sun'],
             );
-            if (Math.abs(d - U.days(Date.now())) > 36525) out.push(['Note', 'So many years from today the place is only rough']);
+            // the planets pull a comet off this path a little at every visit
+            if (years < 200 && Math.abs(d - row[F.tp]) > 0.75 * years * 365.25 && Math.abs(d - E.days(Date.now())) > 5500)
+              out.push(['Note', 'So many years from today its place is only rough']);
             return out;
           },
         };
@@ -366,7 +368,7 @@ export default {
       // the shell of points appears on the way out and goes when the next stars are nearer
       const see = smooth(250, 6000, R) * (1 - smooth(5.5e5, 2.4e6, R));
       const chosenCloud = U.chosen === cloud || U.target === cloud;
-      oort.u.uShow.value = see * (chosenCloud ? 0.34 : 0.13);
+      oort.u.uShow.value = see * (chosenCloud ? 0.17 : 0.07);
       oort.mesh.visible = see > 0.01;
       if (oort.mesh.visible) U.put(oort.mesh, sun, 'mid');
       near.visible = R < 30000;

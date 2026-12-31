@@ -67,7 +67,7 @@ vec2 lamp(float m){
   float f = exp2(1.3287714 * (uFaint - m)); // light, 1 at the limit of the eye
   if (f < .02) return vec2(0.);
   float g = log2(1. + f);
-  return vec2(uDpr * min(2.6 + .105 * g * g, 44.), min(.62 * log2(1. + .32 * f), 9.) * smoothstep(.02, .06, f));
+  return vec2(uDpr * min(2.6 + .16 * g * g, 60.), min(.9 * log2(1. + .1 * f), 9.) * smoothstep(.02, .06, f));
 }
 `;
 

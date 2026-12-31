@@ -400,7 +400,12 @@ export function near(ctx, wish) {
       now.parts
         .filter(p => p.partly && !p.err)
         .map(p =>
-          h('p', { class: 'err' }, `${p.s.name}: a part of its answer did not arrive, so reports are missing here. `, retry(p)),
+          h(
+            'p',
+            { class: 'err' },
+            `${p.s.name}: a part of its answer did not arrive, so ${live(p) ? 'calls' : 'reports'} are missing here. `,
+            retry(p),
+          ),
         ),
       say(oldCopies(now.parts)),
       kept.length > 0 &&
@@ -464,7 +469,7 @@ export function near(ctx, wish) {
     return !n
       ? plural(l.length, 'reported crime')
       : n < l.length
-        ? `${num(l.length)} reported crimes and calls to the police`
+        ? `${plural(l.length - n, 'reported crime')} and ${plural(n, 'call to the police', 'calls to the police')}`
         : plural(n, 'call to the police', 'calls to the police');
   };
   const dates = l => {

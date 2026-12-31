@@ -257,7 +257,7 @@ export function alarmText(late, lastCommit, now = Date.now()) {
     '',
     ...l,
     '',
-    'Each is a job in `scripts/build-data.mjs`; the newest run in the Actions tab shows the exact answer. This issue closes itself when everything works again.',
+    'Each is a job in `scripts/jobs/`; the newest run in the Actions tab shows the exact answer. This issue closes itself when everything works again.',
   ].join('\n');
 }
 /** Hands the results to GitHub Actions: the run page, warnings, and values for later steps. Does nothing elsewhere. */

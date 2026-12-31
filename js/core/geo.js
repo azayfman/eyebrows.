@@ -54,14 +54,19 @@ export function countryAt(lat, lon) {
       (c.t === 'Polygon' ? [c.g] : c.g).some(p => inRing(p[0], lon, lat) && !p.slice(1).some(q => inRing(q, lon, lat))),
   );
 }
+/* Of several entries with one code, such as a country and islands that belong to it, the one with the most people is meant. */
+const mainOf = (l, code) => {
+  const m = new Map();
+  for (const c of l) {
+    const k = code(c);
+    if (/^[A-Z]{2,3}$/.test(k) && !(m.get(k)?.pop >= (c.pop || 0))) m.set(k, c);
+  }
+  return m;
+};
 export async function byCode() {
   const l = await countries(),
-    m = new Map();
-  for (const c of l) {
-    m.set(c.a2, c);
-    m.set(c.a3, c);
-    m.set(c.n.toLowerCase(), c);
-  }
+    m = new Map([...mainOf(l, c => c.a2), ...mainOf(l, c => c.a3)]);
+  for (const c of l) m.set(c.n.toLowerCase(), c);
   const extra = {
     'united states of america': 'US',
     russia: 'RU',
@@ -143,7 +148,8 @@ export async function localPlaces(q, n = 6) {
     all = await cities();
   if (nm.length < 2) return [];
   folded ||= all.map(c => fold(c[0]));
-  const nameOf = new Map(ctry.map(c => [c.a2, fold(c.n)])),
+  const main = mainOf(ctry, c => c.a2),
+    nameOf = new Map([...main].map(([k, c]) => [k, fold(c.n)])),
     fits = c =>
       rest.every(
         r =>
@@ -181,9 +187,7 @@ export async function localPlaces(q, n = 6) {
     if (!fits(c)) return;
     out.push({
       name: c[0],
-      sub: [STATES[c[2]] && c[1] === 'US' ? STATES[c[2]] : c[2], ctry.find(x => x.a2 === c[1])?.n || c[1]]
-        .filter(Boolean)
-        .join(', '),
+      sub: [STATES[c[2]] && c[1] === 'US' ? STATES[c[2]] : c[2], main.get(c[1])?.n || c[1]].filter(Boolean).join(', '),
       lat: c[3],
       lon: c[4],
       zoom: 11,

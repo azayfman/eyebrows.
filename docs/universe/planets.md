@@ -1,0 +1,49 @@
+# Planets, moons and dwarf planets
+
+Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/universe/look/`: `bodies.js` (what each body is like), `surface.js` (the ground), `ground.js` (its pieces and the generated detail), `maps.js`, `tiles.js` (pictures), `relief-worker.js` (heights), `air.js`, `clouds.js` (clouds and polar lights), `rings.js`, `orbits.js`, `places.js`, `about.js` (texts). Data: `data/universe/planets/`, `data/universe/core/planets-*`. Made by `scripts/universe/planets.mjs` with `planets.py`. Test: `tests/universe-planets.test.mjs`.
+
+## Where they are and how they stand
+
+- Planets, the Moon and the large moons: `js/astro/ephem.js`, the same as in the Solar system view. All other moons: JPL's mean elements (an ellipse that turns slowly, and whose plane turns slowly). Good to a few thousand km for the inner moons, worse for the small far ones.
+- Bodies beyond Neptune, Ceres and Vesta: orbit elements of JPL's Small-Body Database, as a plain ellipse around the Sun.
+- Axis and first meridian: the IAU's report on cartographic coordinates (2009, 2015), the Earth by sidereal time. Moons without an entry turn with their orbit. A body whose axis nobody knows gets a likely one, always the same.
+- Latitude on a map counts by the plumb line. Ceres and Vesta are turned into that by `planets.py`, since their sources count from the middle.
+
+## What is drawn
+
+- A point of light (true brightness from size, albedo, distance and phase) up to about 1.4 pixels of radius, then a ball. Its first map (1024 wide, in `core/`) shows at once on a simple ball (`standIn`) until the real surface is set up. One surface is set up at a time, the largest on the screen first.
+- The ball is a cube turned into a ball, each side a tree of pieces that split when one gets close (`makeGround`). Heights move the ground when their map has come; below the texel of the map `madeUp` and its twin in GLSL (`detail`) go on with generated hills and craters, so that nothing is ever smooth. Both must stay the same, or the camera sinks into the ground.
+- Maps: 1024, 2048, 4096 and 8192 wide. Where NASA offers finer ones, tiles come over the network when one is close (Trek and GIBS); without a network the built-in maps stay.
+- Air (`air.js`): light scattered once by gas and haze in eight or more steps, plus a share for the light that is scattered again. Numbers for each world in `bodies.js`.
+- The Earth has clouds in a layer of their own with their shadow on the ground, cities at night, the Sun on the sea, polar lights and lightning.
+- Giants: the clouds are moved along the bands by two copies of the same story that fade into each other, so that it never ends and never tears.
+- Rings: brightness from the angle of the Sun and of the eye (single scattering), the shadow of the planet on them and theirs on the planet; ringlets and single pieces of ice close up are generated.
+- Eclipses: up to four bodies of the same family that stand between a body and the Sun.
+- Orbits: planets as the ellipse that fits where they are now, moons by following their own path. Moon orbits show only near their planet.
+
+## What is generated
+
+Shown to the reader under `made`: the whole surface of the moons of Uranus (Voyager 2 saw only their southern halves), of the bodies beyond Neptune and of small moons; the unseen parts of Pluto, Charon and Triton; everything finer than the maps. Sizes of about 360 small moons are a guess. `unseen` in `planets.py` makes the maps from the measured colour and brightness.
+
+## Sources
+
+| What                                                                                                              | From                                                                            | Licence                 |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------- |
+| Moon: colour, heights                                                                                             | NASA Scientific Visualization Studio, CGI Moon Kit (LRO)                        | public domain           |
+| Earth: ground, cities at night                                                                                    | NASA GIBS, Blue Marble Next Generation and Black Marble 2016                    | public domain           |
+| Earth: heights                                                                                                    | NOAA, ETOPO 2022                                                                | public domain           |
+| Earth: clouds, sea; Venus: clouds; Jupiter, Saturn, Uranus, Neptune                                               | Solar System Scope textures                                                     | CC BY 4.0               |
+| Mars: colour (Viking)                                                                                             | NASA Trek                                                                       | public domain           |
+| Mars: heights                                                                                                     | NASA PDS, MOLA                                                                  | public domain           |
+| Mercury, Mimas, Enceladus, Tethys, Dione, Rhea, Iapetus, Ceres, Vesta: brightness                                 | NASA Trek (MESSENGER, Cassini, Dawn; maps of the moons, Ceres and Vesta by DLR) | free to use with credit |
+| Mercury, Pluto, Charon, Ceres, Vesta: heights; Io, Europa, Ganymede, Callisto, Titan, Triton, Pluto, Charon: maps | USGS Astrogeology                                                               | public domain           |
+| Saturn's rings                                                                                                    | Cassini, PIA11142, NASA/JPL/Space Science Institute                             | free to use with credit |
+| Moons, small bodies: orbits, sizes                                                                                | JPL Solar System Dynamics                                                       | public domain           |
+| Uranus', Neptune's and Jupiter's rings                                                                            | places and widths as in NASA's ring fact sheets                                 | facts                   |
+
+Colours of grey maps come from measured colours of the body.
+
+## Traps
+
+- Pillow reads some of the USGS height files wrongly (two bytes with a sign, not packed). `heights` reads those itself. The sign that it went wrong: a planet of spikes, and a file ten times too large.
+- A map file never changes its content under the same name: use `v` in `bodies.js`.

@@ -5,7 +5,7 @@ import * as E from '../../astro/ephem.js';
 import { rockBody } from '../look/rock.js';
 import { cometGlow } from '../look/tail.js';
 import { thread } from '../look/thread.js';
-import { dots, lamp, openness } from '../small/dots.js';
+import { alone, dots, lamp, openness } from '../small/dots.js';
 import { COMETS } from '../small/comets.js';
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
 
@@ -471,7 +471,7 @@ export default {
               (out < R / 6 ? 40 : 0) +
               24 * smooth(20, 260, it.size || 0);
           if (it === U.chosen) add(it, 100, it.rel);
-          else if (w > 22) add(it, Math.min(w, 80), it.rel);
+          else if (w * alone(f, it.far) > 22) add(it, Math.min(w, 80), it.rel);
         }
         if (byId.has(U.chosen?.id) && U.chosen.rank < 30) add(U.chosen, 100, U.chosen.rel);
       },

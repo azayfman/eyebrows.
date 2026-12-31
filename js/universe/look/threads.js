@@ -11,8 +11,6 @@ const SIDE = 256,
 
 export function threads(U) {
   const { THREE } = U,
-    fine = U.q.lots >= 1,
-    n = fine ? SIDE : SIDE / 2,
     maps = {},
     mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -24,10 +22,10 @@ export function threads(U) {
         uCam: { value: new THREE.Vector3() },
         uTurn: { value: new THREE.Matrix3() },
         uView: { value: new THREE.Vector2(1, 1) },
-        uReach: { value: 200 }, // how far away the threads are that glow, in megaparsecs
+        uReach: { value: 500 }, // how far away the threads are that glow, in megaparsecs
         uGlow: { value: 1 },
       },
-      defines: { STEPS: { low: 28, medium: 44, high: 88 }[U.q.name], CELLS: n.toFixed(1) },
+      defines: { STEPS: { low: 24, medium: 30, high: 44 }[U.q.name], CELLS: SIDE.toFixed(1) },
       vertexShader: `out vec2 vQ; void main(){ vQ = position.xy; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `precision highp float; precision highp sampler3D;
         uniform sampler3D near, tile; uniform vec3 uCam; uniform mat3 uTurn; uniform vec2 uView; uniform float uReach, uGlow;
@@ -49,18 +47,19 @@ export function threads(U) {
           vec3 dir = normalize(uTurn * vec3(vQ * uView, -1.));
           float b = dot(uCam, dir), c = dot(uCam, uCam) - ${(EDGE * EDGE).toFixed(1)}, h = b * b - c;
           outC = vec4(0.); if (h <= 0.) return;
-          h = sqrt(h); float a = max(0., -b - h), z = min(a + uReach * 1.75, -b + h), first = a + uReach * .3; if (z <= first) return;
-          float j = hash(gl_FragCoord.xy), dt = uReach * 1.45 / float(STEPS); vec3 sum = vec3(0.);
-          for (int i = 0; i < STEPS; i++) {
-            float t = first + dt * (float(i) + j); if (t > z) break;
-            float s = max(dt * .3, t * .003), e = matter(uCam + dir * t, s); if (e < .004) continue;
-            // The threads glow at one depth at a time. All depths together would be a haze in which no thread can be seen.
-            float q = (t - a) / uReach - 1., w = q > 0. ? exp(-q * q * 11.) : max(exp(-q * q * 14.8), .1 * smoothstep(-.7, -.35, q));
-            // threads are as blue as the young galaxies along them, the knots where they meet as golden as the old ones in there
-            vec3 col = mix(mix(vec3(.10, .26, .92), vec3(.44, .56, 1.), smoothstep(.06, .4, e)), vec3(1.15, .76, .44), smoothstep(.36, .8, e));
-            sum += col * pow(e, 2.7) * w;
+          h = sqrt(h); float a = max(0., -b - h), z = -b + h, j = hash(gl_FragCoord.xy); vec3 sum = vec3(0.);
+          // Threads glow in a thin layer at one distance, and faintly in a second one behind it. All of them together would be a haze.
+          for (int k = 0; k < 2; k++) {
+            float R = k == 0 ? uReach : uReach * 1.75, wide = R * (k == 0 ? .055 : .044), n = float(k == 0 ? STEPS : STEPS / 2), dt = wide * 4.2 / n;
+            for (float i = 0.; i < n; i++) {
+              float q = ((i + j) / n * 2. - 1.) * 2.1, t = a + R + wide * q; if (t > z) break;
+              float e = matter(uCam + dir * t, max(dt * .3, t * .0025)); if (e < .01) continue;
+              // threads are as blue as the young galaxies along them, the knots where they meet as golden as the old ones in there
+              vec3 col = mix(vec3(.12, .27, .95), vec3(.44, .56, 1.), smoothstep(.1, .5, e));
+              if (k == 0) col = mix(col, vec3(1.15, .76, .44), smoothstep(.33, .7, e));
+              sum += col * pow(e, 1.8) * exp(-q * q) / n * (k == 0 ? 1.76 : .53);
+            }
           }
-          sum *= 5.4 * dt / uReach;
           outC = vec4(sum * uGlow, 1.);
         }`,
     }),
@@ -87,7 +86,7 @@ export function threads(U) {
     ready = 0,
     since = 0;
 
-  /** One box of numbers for the graphics card. Smaller machines get every second number of it. */
+  /** One box of numbers for the graphics card. */
   async function box(name) {
     const b = new Uint8Array(await U.load(`galaxies/web-${name}.bin.gz`)),
       row = SIDE * SIDE;
@@ -96,26 +95,7 @@ export function threads(U) {
     const glow = Uint8Array.from({ length: 256 }, (_, v) => 255 * Math.max(0, (v / 255 - 0.17) / 0.83) ** 0.85);
     for (let i = row; i < b.length; i++) b[i] += b[i - row];
     for (let i = 0; i < b.length; i++) b[i] = glow[b[i]];
-    let d = b;
-    if (!fine) {
-      d = new Uint8Array(n * n * n);
-      for (let z = 0, i = 0; z < n; z++)
-        for (let y = 0; y < n; y++)
-          for (let x = 0; x < n; x++, i++) {
-            const o = (z * row + y * SIDE + x) * 2;
-            d[i] =
-              (b[o] +
-                b[o + 1] +
-                b[o + SIDE] +
-                b[o + SIDE + 1] +
-                b[o + row] +
-                b[o + row + 1] +
-                b[o + row + SIDE] +
-                b[o + row + SIDE + 1]) >>
-              3;
-          }
-    }
-    const t = new THREE.Data3DTexture(d, n, n, n);
+    const t = new THREE.Data3DTexture(b, SIDE, SIDE, SIDE);
     t.format = THREE.RedFormat;
     t.type = THREE.UnsignedByteType;
     t.minFilter = THREE.LinearMipmapLinearFilter;

@@ -74,7 +74,7 @@ export default {
       byId = new Map(data.list.map((g, i) => [g[F.id], i])),
       made = new Map();
     U.items.kind('galaxy', 'Galaxies', 40);
-    U.items.kind('cluster', 'Clusters of galaxies', 42);
+    U.items.kind('galaxy-cluster', 'Clusters of galaxies', 42);
     U.items.kind('lens', 'Lenses of gravity', 48);
     U.items.kind('early', 'The first galaxies', 50);
     U.items.kind('field', 'Deep looks', 52);
@@ -418,7 +418,7 @@ export default {
       near = { d: 1e9, piece: null, i: 0 };
     let groups = null,
       when = 0;
-    marks(U, ['cluster', 'field'], () => open.value * Math.min(1, Math.max(0, Math.log2(gaze.apart / 3)))).then(
+    marks(U, ['galaxy-cluster', 'field'], () => open.value * Math.min(1, Math.max(0, Math.log2(gaze.apart / 3)))).then(
       m => (groups = m),
       () => {},
     );

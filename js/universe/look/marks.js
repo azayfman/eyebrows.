@@ -90,13 +90,11 @@ export async function marks(U, kinds, seen) {
   const rest = all.filter(g => !g.text).sort((a, b) => b.rank - a.rank);
   U.items.source({
     find: id => (ids.has(id) ? item(ids.get(id)) : null),
-    search(words, n) {
-      const q = words.toLowerCase().replace(/\s+/g, '');
-      if (q.length < 2) return [];
-      return rest
-        .filter(g => [g.name, ...(g.also || [])].some(t => t.toLowerCase().replace(/\s+/g, '').includes(q)))
-        .slice(0, n)
-        .map(item);
+    named: {
+      n: rest.length,
+      of: i => [rest[i].name, ...(rest[i].also || [])],
+      rank: i => rest[i].rank,
+      item: i => item(rest[i]),
     },
     kinds: Object.fromEntries(kinds.map(k => [k, rest.filter(g => g.kind === k).length])),
     list: (kind, from, n) =>

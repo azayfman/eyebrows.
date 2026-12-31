@@ -137,9 +137,9 @@ export default {
         for (let i = 0; i < 3; i++) shift[i] = (((shift[i] + (dir[i] * rate * f.dt) / 2) % 1) + 1) % 1;
         u.uShift.value.fromArray(shift);
         u.uDir.value.fromArray(dir);
-        u.uLong.value = 0.012 * k + 0.85 * warp ** 1.8;
+        u.uLong.value = 0.03 * k + 0.85 * warp ** 1.8;
         u.uLight.value = Math.min(1, warp * 2.2);
-        u.uDust.value = 0.16 * Math.min(1, Math.max(0, (rush - 0.04) * 2.2)) * (1 - Math.min(1, warp * 4));
+        u.uDust.value = 0.3 * Math.min(1, Math.max(0, (rush - 0.04) * 2.2)) * (1 - Math.min(1, warp * 4));
       },
     };
   },

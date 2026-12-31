@@ -1,7 +1,7 @@
 // Flying through the universe: keys, mouse and fingers, flights over all distances, and that nothing jumps or gets inside a planet.
 // The things to fly to are a few of its own, so the data of the other parts does not matter here. Time is made by the test: it asks
 // for one picture after the other, each a thirtieth of a second later, and most of them are not really drawn.
-import { browser, checks, chromium, context, open, phone, serve, together } from './lib.mjs';
+import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-flight');
 
 const LAYERS = `
@@ -324,7 +324,6 @@ const calm = async () => {
   await ctx.close();
 };
 
-void chromium;
 await together([keys, travel, touch, calm], e => check('a part broke off', false, String(e.stack || e).slice(0, 600)), 2);
 await br.close();
 site.close();

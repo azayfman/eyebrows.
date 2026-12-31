@@ -53,22 +53,31 @@ vec3 heat(float k){
 
 /**
  * How a light that is only a point is drawn. m is its brightness as astronomers count it (a lower number is brighter).
- * For the vertex shader, after COMMON: lamp(m) gives x: width in drawn pixels (gl_PointSize), y: strength of its middle.
+ * For the vertex shader, after COMMON: lamp(m) gives x: width in drawn pixels (gl_PointSize), y: strength of its middle; 0, 0 when
+ * it is too faint to be seen. Multiply the strength with steady(d), d being the distance in parsecs: at extreme speed the lights
+ * right around the camera would be others in every picture, so they fade there and the streaks take over.
  * For the fragment shader, from SPOT: spot(gl_PointCoord) is the shape.
  * Everything that is only a point goes through this, so that stars, galaxies and satellites fit together.
  */
 export const LAMP = /* glsl */ `
-uniform float uFaint;  // the faintest magnitude that can still be seen
+uniform float uFaint;  // the faintest magnitude that the eye would still see; four more are drawn, as the dust between the stars
+uniform float uStep;   // parsecs flown in one picture
+float steady(float pc){ return smoothstep(1.5, 8., pc / max(uStep, 1e-30)); }
 vec2 lamp(float m){
-  float f = pow(10., .4 * (uFaint - m)); // 1 at the limit of what can be seen
+  float f = exp2(1.3287714 * (uFaint - m)); // light, 1 at the limit of the eye
   if (f < .02) return vec2(0.);
   float g = log2(1. + f);
-  return vec2(uDpr * clamp(1.5 + .62 * g, 1.5, 34.), min(.16 * f + .1 * g, 7.));
+  return vec2(uDpr * min(2.6 + .105 * g * g, 44.), min(.62 * log2(1. + .32 * f), 9.) * smoothstep(.02, .06, f));
 }
 `;
 
+/** A small round middle of nearly the same size for all, and a soft glow that is wider the brighter the light is. Never cut off. */
 export const SPOT = /* glsl */ `
-float spot(vec2 c){ float r = length(c - .5) * 2.; if (r > 1.) return 0.; float k = 1. - r; return k * k * (.35 + .65 * k * k) + .55 * exp(-r * r * 26.); }
+float spot(vec2 c){
+  vec2 q = c - .5; float r = dot(q, q) * 4.; if (r >= 1.) return 0.;
+  float w = 1. / max(length(vec2(dFdx(c.x), dFdy(c.x))), .004), s = .4 * pow(w, .4), e = 1. - r;
+  return exp(-r * w * w / (8. * s * s)) * (1. - r * r) + .075 * e * e / (1. + 14. * r);
+}
 `;
 
 /** The same colour as heat(), for JavaScript: [r, g, b] from 0 to 1. */

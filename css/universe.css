@@ -522,7 +522,8 @@
 .utour {
   left: 12px;
   bottom: 84px;
-  width: 372px;
+  /* what is visited stands in the middle of the picture and stays free */
+  width: clamp(290px, 50% - 130px, 372px);
   padding: 14px 16px 14px 20px;
   z-index: 4;
 }

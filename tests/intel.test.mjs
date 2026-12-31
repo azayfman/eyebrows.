@@ -333,6 +333,13 @@ const srv = await serve(async p => {
     (await sees(out, /Taken as Twin 2[\s\S]*Number L2[\s\S]*Seen read by number/)) && !/Twin 1/.test(await out.innerText()),
     await out.innerText(),
   );
+  await out.getByRole('button', { name: 'Add to graph' }).click();
+  check(
+    'a search that found details only can still go on the graph',
+    await p.evaluate(async () =>
+      (await import(new URL('js/inv/model.js', document.baseURI))).M.c.nodes.some(n => n.label === 'Eta' && n.facts.LEI === 'L2'),
+    ),
+  );
   await out.getByRole('button', { name: /^Undo/ }).click();
   check('and that can be undone', await sees(out, /Twin 1/), await text(out));
 

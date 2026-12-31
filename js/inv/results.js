@@ -103,8 +103,9 @@ export function results(title) {
       touched.add(r.id);
     }
     G.changed();
-    G.log(`${title}: ${plural(l.length, 'result')} for ${n.label} put on the graph`);
-    toast(`${plural(l.length, 'item')} added to the graph`);
+    // a search may find details of the thing itself and nothing linked to it
+    G.log(`${title}: ${l.length ? plural(l.length, 'result') + ' for ' : ''}${n.label} put on the graph`);
+    toast(l.length ? `${plural(l.length, 'item')} added to the graph` : `${n.label} added to the graph, with its details`);
     drawHead();
     for (const id of touched) drawGroup(id);
   }
@@ -211,6 +212,7 @@ export function results(title) {
             h('span', { class: 'tag' }, kindName(root.kind)),
           ),
           left.length > 0 && btn(view ? `Add these ${left.length} to graph` : 'Add all to graph', () => add(left), 'sm hot'),
+          !l.length && all().some(has) && btn('Add to graph', () => add([]), 'sm hot'),
           (l.length > 0 || all().some(has)) && btn('Export', save, 'sm'),
         ),
       root?.why && h('p', { class: 'note' }, root.why),

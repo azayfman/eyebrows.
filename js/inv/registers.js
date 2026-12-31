@@ -1,6 +1,6 @@
 import { num, day, plural, regionName, usd } from '../core/dom.js';
 import { Q, plain, mentions } from './ask.js';
-import { siteOf } from './kinds.js';
+import { siteOf, bare } from './kinds.js';
 import { may, PICK, sameOrg, core } from './companies.js';
 // Company registers, and records of courts and offices, that let a page read them.
 const caps = s =>
@@ -402,7 +402,12 @@ const FAR = [
           ),
         )
       ).map(x => ({
-        name: x.razon_social,
+        // "BANCOLOMBIA S.A, ADEMÁS PODRÁ GIRAR BAJO LA DENOMINACIÓN …": other names it may trade under stand in the same field
+        name: x.razon_social?.replace(
+          /[\s,.;]+(?:(?:adem[aá]s|tambi[eé]n|igualmente|y|la cual|quien)\s+)?(?:podr[aá]|pudiendo)\s.*$/i,
+          '',
+        ),
+        facts: { 'Name in full': /\s(?:podr[aá]|pudiendo)\s/i.test(x.razon_social || '') ? x.razon_social : '' },
         no: x.nit,
         place: x.camara_comercio && caps(x.camara_comercio),
         since: x.fecha_matricula?.replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3'),
@@ -494,15 +499,41 @@ export const registers = search(EUROPE),
 /* ---- records of courts and offices ---- */
 const recallDay = s => day(String(s).replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')),
   us = d => (/^\d\d\/\d\d\/\d{4}$/.test(d || '') ? `${d.slice(6)}-${d.slice(0, 2)}-${d.slice(3, 5)}` : '');
+/** A bank's name without what most banks add to theirs: "JPMorgan Chase Bank, National Association" -> "jpmorgan chase". */
+const bankName = s => {
+  const w = bare(s);
+  return (
+    w
+      .replace(/\b(national association|n a|na|federal savings bank|savings bank|fsb|ssb|bank|trust|usa)\b/g, '')
+      .replace(/\s+/g, ' ')
+      .trim() || w
+  );
+};
 async function banks(n, t) {
-  const r = await t.ask(
+  const name = core(n.label).replace(/["\\]/g, ''),
+    r = await t.ask(
       'FDIC',
-      `https://banks.data.fdic.gov/api/institutions?limit=50&fields=NAME,CITY,STNAME,CERT,ACTIVE,ASSET,WEBADDR,ESTYMD,NAMEHCR,ENDEFYMD&search=${Q(`NAME:"${core(n.label).replace(/["\\]/g, '')}"`)}`,
+      // a single word in quotation marks is taken for a likeness there: "HSBC" finds Henderson State Bank
+      `https://api.fdic.gov/banks/institutions?limit=100&sort_by=ASSET&sort_order=DESC&fields=NAME,CITY,STNAME,CERT,ACTIVE,ASSET,WEBADDR,ESTYMD,NAMEHCR,ENDEFYMD&search=${Q(`NAME:${/\s/.test(name) ? `"${name}"` : name}`)}`,
     ),
-    l = r.data.map(x => x.data).filter(x => sameOrg(x.NAME, n.label));
-  l.sort((a, b) => b.ACTIVE - a.ACTIVE || (b.ASSET || 0) - (a.ASSET || 0));
+    me = bankName(n.label),
+    has = mentions(name.toLowerCase()),
+    // 3: the same name; 2: it goes on, as in "Barclays Bank Delaware", or it belongs to a group of this name; 1: holds the words
+    near = x =>
+      sameOrg(x.NAME, n.label) || bankName(x.NAME) === me
+        ? 3
+        : bankName(x.NAME).startsWith(me + ' ') || (x.NAMEHCR && sameOrg(x.NAMEHCR, n.label))
+          ? 2
+          : has(x.NAME)
+            ? 1
+            : 0,
+    all = r.data.map(x => ({ ...x.data, fits: near(x.data) })),
+    l = all.filter(x => x.fits > 1).sort((a, b) => b.ACTIVE - a.ACTIVE || b.fits - a.fits || (b.ASSET || 0) - (a.ASSET || 0)),
+    open = l.filter(x => x.ACTIVE).length,
+    shown = open ? Math.min(open, 4) : 2, // closed ones only when there is no other
+    words = all.filter(x => x.fits === 1).length;
   return {
-    items: l.slice(0, 4).map(x =>
+    items: l.slice(0, shown).map(x =>
       may(
         'org',
         `${x.NAME} (US bank ${x.CERT})`,
@@ -516,12 +547,19 @@ async function banks(n, t) {
           Website: x.WEBADDR,
         },
         'https://banks.data.fdic.gov/bankfind-suite/bankfind/details/' + x.CERT,
-        { by: 'FDIC' },
+        { by: 'FDIC', ...(x.fits === 3 ? {} : { rel: 'may own' }) },
       ),
     ),
-    note: l.length
-      ? `${plural(l.length, 'insured US bank')} of this name${l.length > 4 ? ', 4 shown' : ''}.`
-      : 'No insured US bank of this name.',
+    note: [
+      l.length
+        ? `${open ? plural(open, 'insured US bank') : 'No insured US bank that is still open'} of this name or group${open > shown ? `, the ${shown} largest shown` : ''}${l.length > open ? `; ${num(l.length - open)} ${open ? 'more ' : ''}closed or merged${open ? '' : ', the largest shown'}` : ''}.`
+        : 'No insured US bank of this name.',
+      words
+        ? `${words >= 99 ? 'At least ' : ''}${plural(words, 'other bank has', 'other banks have')} these words in the name.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 async function recalls(n, t) {

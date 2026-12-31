@@ -168,6 +168,8 @@ const { base, close } = await serve(),
       'USA',
       'Springfield',
       'Portland, OR',
+      'Sydney, Australia',
+      'Perth, Australia',
     ]) {
       const [x] = await localPlaces(q);
       o[q] = x ? `${x.name}|${x.cc}|${x.sub}|${x.sure}` : '';
@@ -184,6 +186,8 @@ const { base, close } = await serve(),
     'Jackson, Mississippi': /^Jackson\|US\|Mississippi/,
     'Lebanon, Pennsylvania': /^Lebanon\|US\|Pennsylvania/,
     Niger: /^Niger\|NE\|Country/,
+    'Sydney, Australia': /^Sydney\|AU\|.*Australia\|true/,
+    'Perth, Australia': /^Perth\|AU\|.*Australia/,
     'United States': /^United States\|US\|Country/,
     Guinea: /^Guinea\|GN\|Country/,
     'London, UK': /^London\|GB/,

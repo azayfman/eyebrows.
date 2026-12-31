@@ -76,7 +76,7 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
 /* ---- in the page ---- */
 const FEW =
     readFileSync(new URL('../js/universe/layers.js', import.meta.url), 'utf8') +
-    `\nLAYERS.splice(0, 99, ...LAYERS.filter(([id]) => ['stars', 'constellations', 'clusters'].includes(id)));\n`,
+    `\nLAYERS.splice(0, 99, ...LAYERS.filter(([id]) => ['stars', 'constellations', 'clusters', 'milkyway', 'nebulae'].includes(id)));\n`,
   site = await serve(p => (p === 'js/universe/layers.js' ? FEW : undefined)),
   br = await browser({ maps: true });
 const uni = (p, code) =>
@@ -91,7 +91,10 @@ const look = async () => {
     bad = [];
   p.on('console', m => m.type() === 'error' && /THREE|shader|universe/i.test(m.text()) && bad.push(m.text().slice(0, 300)));
   await p.waitForFunction(
-    () => ['stars', 'constellations', 'clusters'].every(l => document.querySelector('canvas.space')?.universe?.layers.has(l)),
+    () =>
+      ['stars', 'constellations', 'clusters', 'milkyway', 'nebulae'].every(l =>
+        document.querySelector('canvas.space')?.universe?.layers.has(l),
+      ),
     null,
     {
       timeout: 30000,
@@ -155,6 +158,17 @@ const look = async () => {
     ball.one?.[1] === 'star' && ball.one[2] && /generated/.test(ball.made),
     ball,
   );
+  // what the eye sees: separate points of light before a black sky, and no haze over them
+  const seen = await uni(
+    p,
+    `U.post.settle?.(); for (let i = 0; i < 4; i++) U.draw();
+     const g = U.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, px = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, px);
+     const at = (x, y) => { const i = (y * w + x) * 4; return px[i] + px[i + 1] + px[i + 2]; };
+     let points = 0; for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const v = at(x, y);
+       if (v > 200 && v >= at(x - 1, y) && v >= at(x + 1, y) && v >= at(x, y - 1) && v >= at(x, y + 1) && v > 1.4 * at(x - 2, y) && v > 1.4 * at(x + 2, y)) points++; }
+     let dark = 0; for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) if (at(x, y) < 40) dark++; return { points, dark: dark / Math.ceil(w / 3) / Math.ceil(h / 3), w, h };`,
+  );
+  check('M13 is some hundred separate stars before a dark sky', seen.points > 200 && seen.dark > 0.3, seen);
   const far = await uni(
     p,
     `const C = U.layers.get('constellations'); U.jump('con:Ori'); const end = Date.now() + 6000, a = U.rel({ a: U.anchor('sun'), p: [0, 0, 0] });

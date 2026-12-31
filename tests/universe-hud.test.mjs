@@ -191,6 +191,33 @@ async function trips() {
   check('it can be paused', await seen(p, '.utour >> text="Go on"'));
   await p.click('.utour >> text="End"');
   check('and ended, with the keys back at the picture', await p.evaluate(s => document.activeElement.matches(s), SPACE));
+  // a stop in the past: only the Moon and this one are in the catalogues of this test
+  await uni(p, U =>
+    U.items.add([
+      {
+        id: 'x-ship',
+        name: 'Artemis II',
+        kind: 'craft',
+        rank: 50,
+        r: 1,
+        view: 9000,
+        at: d => (Math.abs(d - 9591.96) < 4 ? U.items.find('moon').at(d) : null),
+        facts: () => [],
+      },
+    ]),
+  );
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  const was = await uni(p, U => [U.S.live, U.S.t]);
+  await p.click('.ubuttons >> text="Tours"');
+  await p.click('[data-tour=people]');
+  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour h3').textContent));
+  await p.click('.utour >> text="Next"');
+  await p.waitForFunction(() => /Artemis II/.test(document.querySelector('.utour h3').textContent));
+  const then = await uni(p, U => new Date(U.S.t).toISOString());
+  check('a stop that is over is seen on its own day', then.startsWith('2026-04-06T23'), then);
+  await p.click('.utour >> text="End"');
+  const now = await uni(p, U => [U.S.live, U.S.t]);
+  check('and after the tour the clock is where it was', now[0] === was[0] && Math.abs(now[1] - was[1]) < 6e5, [was, now]);
   check('no error on the way (tour)', !errs.length, errs);
   await ctx.close();
 }

@@ -1,7 +1,8 @@
 import { snap } from '../core/net.js';
 import { ago, toDate } from '../core/dom.js';
-import { LAYERS, outbreakNotices } from './layers.js';
-// The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }.
+import { LAYERS, ioda, outbreakNotices } from './layers.js';
+import { cuts } from './outages.js';
+// The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }, and where it is known cc: countries, tags: more words.
 // Each of these throws when its source does not answer, so that a gap is never shown as "nothing happened". When the last answer is
 // still on this device, that one is given, and its time stands on the list as "old".
 const fromLayer = async (id, source, keep = () => true) => {
@@ -44,13 +45,21 @@ export const FEEDS = {
   cyber: () => news(['cyber']),
   gdelt: () => fromLayer('gdelt', 'GDELT').then(l => l.slice(0, 80)),
   ransom: async () =>
-    (await snap('ransomware')).data.map(r => ({
-      id: r[1] + r[0],
-      title: `${r[0]} named by ${r[1]}`,
-      at: r[4],
+    (await snap('ransomware')).data.map(([who, gang, cc, trade, at, site, guess]) => ({
+      id: gang + who,
+      title: `${who} named by ${gang}`,
+      at,
       source: 'ransomware.live',
       kind: 'Ransomware',
-      text: 'The gang’s own claim, not confirmed by the victim.',
+      cc: cc ? [cc] : [],
+      text: [
+        trade && `${trade}.`,
+        site && site !== who.toLowerCase() && `Website ${site}.`,
+        guess === 'domain' && 'Its country is only read off that address.',
+        'The gang’s own claim, not confirmed by the victim.',
+      ]
+        .filter(Boolean)
+        .join(' '),
       links: [['ransomware.live', 'https://www.ransomware.live/']],
     })),
   ooni: async () =>
@@ -60,14 +69,35 @@ export const FEEDS = {
       at: r.s,
       source: 'OONI',
       kind: 'Censorship',
+      cc: r.cc || [],
+      tags: r.tags || [],
+      text: r.d || '',
       links: [['Report', 'https://explorer.ooni.org/findings/' + (r.slug || r.id)]],
     })),
-  launches: () => fromLayer('launches', 'Launch Library'),
+  outages: async () => {
+    const now = Math.floor(Date.now() / 1e3),
+      j = await ioda(`outages/events?entityType=country&from=${now - 8 * 86400}&until=${now}&limit=2000`, { timeout: 45000 });
+    return cuts(j.data || [], now);
+  },
+  launches: async () => {
+    const l = await fromLayer('launches', 'Launch Library');
+    return Object.assign(
+      l.map(x => ({
+        ...x,
+        tags: [x.run, x.status].filter(Boolean),
+        // the day is only a guess so far
+        loose: /to be (determined|confirmed)/i.test(x.status || ''),
+      })),
+      { old: l.old },
+    );
+  },
   volcanoes: async () => {
     const s = await snap('volcanoes');
     return s.data.map(v => ({
       id: v.n,
-      title: `${v.n}, ${v.c}`,
+      week: v.w, // a new week is a new report, so it counts as new even when the volcano was on the list before
+      status: v.s,
+      title: `${v.n}, ${v.c}${v.s ? ': ' + v.s.toLowerCase() : ''}`,
       at: Date.parse((v.w || '').split('-').pop().trim() + ' UTC') || s.updated,
       source: 'Smithsonian',
       lat: v.lat,
@@ -90,12 +120,13 @@ const NAMES = {
   gdelt: 'news events (GDELT)',
   ransom: 'ransomware claims',
   ooni: 'censorship reports (OONI)',
+  outages: 'internet outages (IODA)',
   volcanoes: 'volcanoes (Smithsonian)',
 };
 const MIX = {
   world: ['gdacs', 'quakes', 'news'],
   surveillance: ['cyber'],
-  internet: ['ransom', 'ooni', 'cyber'],
+  internet: ['outages', 'ransom', 'ooni', 'cyber'],
   earth: ['quakes', 'gdacs', 'volcanoes'],
   economy: ['money'],
   environment: ['gdacs', 'quakes'],

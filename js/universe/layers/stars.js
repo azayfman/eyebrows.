@@ -24,9 +24,9 @@ export default {
   name: 'Stars',
   async make(U) {
     const [hipFile, names, index] = await Promise.all([
-        U.load('core/stars-hip.bin.gz?v=2'),
-        U.load('core/stars-names.json.gz?v=2', 'json'),
-        U.load('core/stars-index.json', 'json'),
+        U.load('core/stars-hip.bin.gz?v=3'),
+        U.load('core/stars-names.json.gz?v=3', 'json'),
+        U.load('core/stars-index.json?v=2', 'json'),
       ]),
       field = starfield(U),
       items = new Map(), // the stars that somebody has asked for, id -> item
@@ -285,7 +285,7 @@ export default {
       if (!idFiles.has(cube.file))
         idFiles.set(
           cube.file,
-          U.load(`stars/ids/${cube.file}.bin.gz`).then(b => new Uint8Array(b)),
+          U.load(`stars/ids/${cube.file}.bin.gz?v=${index.v}`).then(b => new Uint8Array(b)),
         );
       const b = await idFiles.get(cube.file),
         n = b.length / 8;
@@ -295,7 +295,7 @@ export default {
     }
     async function loadFile(no) {
       const n = index.files[no][1],
-        b = new Uint8Array(await U.load(`stars/stars/${no}.bin.gz`));
+        b = new Uint8Array(await U.load(`stars/stars/${no}.bin.gz?v=${index.v}`));
       for (const c of cubes) {
         if (c.file !== no) continue;
         const a = new Uint16Array(c.n * 4);

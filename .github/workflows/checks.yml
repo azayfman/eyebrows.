@@ -1,0 +1,149 @@
+# Looks once a week at what nobody would notice otherwise, and tells the owner in an issue (one for each trouble, see issue.sh):
+# whether the tests will still pass when the files in the repository have grown old, whether the sources that the page asks itself
+# still answer, and whether a library inside vendor/ has a known fault or a newer version. It never changes or publishes anything.
+name: Weekly checks
+on:
+  schedule:
+    - cron: '26 4 * * 2'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: checks
+  cancel-in-progress: false
+jobs:
+  # The same tests as before publishing, with the clock 60 and 400 days ahead. A test that depends on the day shows up here long
+  # before it can hold up a change of the code.
+  later:
+    name: tests in ${{ matrix.days }} days (${{ matrix.part }} of 2)
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [60, 400]
+        part: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    # each of the four writes its own one
+    outputs:
+      failed-60-1: ${{ steps.run.outputs.failed-60-1 }}
+      failed-60-2: ${{ steps.run.outputs.failed-60-2 }}
+      failed-400-1: ${{ steps.run.outputs.failed-400-1 }}
+      failed-400-2: ${{ steps.run.outputs.failed-400-2 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      # a failure becomes an issue and not a red run, because nothing is broken yet
+      - id: run
+        env:
+          DAYS_AHEAD: ${{ matrix.days }}
+          PART: ${{ matrix.part }}/2
+        run: |
+          if npm test; then exit 0; fi
+          echo "failed-$DAYS_AHEAD-${PART%/2}=yes" >> "$GITHUB_OUTPUT"
+          echo "::warning::Some checks will fail in $DAYS_AHEAD days. The lines above that begin with FAIL name them."
+  # Every source that the page asks itself, once, with neutral examples. sources.json remembers how each did the weeks before.
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.ask.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sources.json
+          key: sources-${{ github.run_id }}
+          restore-keys: sources-
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - id: ask
+        run: node scripts/live.mjs --state=sources.json
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sources.json
+          key: sources-${{ github.run_id }}
+  libraries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.ask.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - id: ask
+        run: |
+          text=$(node scripts/vendor.mjs --news)
+          {
+            echo "report<<END-OF-REPORT"
+            echo "$text"
+            echo "END-OF-REPORT"
+          } >> "$GITHUB_OUTPUT"
+      # nobody has changed the files by hand: they are what comes out of the packages
+      - run: npm ci --prefix vendor --ignore-scripts
+      - run: node scripts/vendor.mjs --check
+  tell:
+    needs: [later, sources, libraries]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # issue.sh
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - if: needs.later.result == 'success'
+        env:
+          LATER: ${{ needs.later.outputs.failed-60-1 }}${{ needs.later.outputs.failed-60-2 }}${{ needs.later.outputs.failed-400-1 }}${{ needs.later.outputs.failed-400-2 }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          BODY=
+          if [ -n "$LATER" ]; then
+            BODY="Some tests fail when the clock is 60 or 400 days ahead. So they will fail one day without any change of the code, and from then on no change can be published. Nothing is broken today. The newest such run is $RUN; in the jobs named \"tests in … days\" the lines that begin with FAIL say which check it is. This issue closes itself when they pass."
+          fi
+          export BODY
+          bash .github/scripts/issue.sh "A test will fail one day" "All tests pass, also with the clock ahead."
+      # an empty report means that all is well only when the job got to its end
+      - if: ${{ !cancelled() && needs.sources.result == 'success' }}
+        env:
+          BODY: ${{ needs.sources.outputs.report }}
+        run: bash .github/scripts/issue.sh "Sources that the page asks have stopped answering" "All of them answer again."
+      - if: ${{ !cancelled() && needs.libraries.outputs.report != '' }}
+        env:
+          BODY: ${{ needs.libraries.outputs.report }}
+        run: bash .github/scripts/issue.sh "Libraries of the site need an update" "They are up to date."
+      - if: ${{ !cancelled() && needs.libraries.result == 'success' && needs.libraries.outputs.report == '' }}
+        run: bash .github/scripts/issue.sh "Libraries of the site need an update" "They are up to date."

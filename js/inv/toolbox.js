@@ -88,7 +88,7 @@ export function toolsTab() {
       });
   }
   load();
-  return h(
+  const el = h(
     'div',
     { class: 'desk two' },
     h(
@@ -112,4 +112,13 @@ export function toolsTab() {
     ),
     h('div', { class: 'stack' }, panel('Tools', out, { hide: false, cls: 'fill' })),
   );
+  /** Looks for tools as if the text had been typed here. */
+  el.ask = (kind, text) => {
+    q.value = text;
+    of.value = '';
+    for (const l of [free, open, web]) l.firstChild.checked = false;
+    most = STEP;
+    draw();
+  };
+  return el;
 }

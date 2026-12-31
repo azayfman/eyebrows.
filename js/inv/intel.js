@@ -26,6 +26,7 @@ import { kindName, clean } from './model.js';
 import { byId, posts, newsAbout, outs } from './lookups.js';
 import { put2graph } from './desk.js';
 import { aboutNumber } from './ships.js';
+import { isMilitary, planeType } from '../map/planes.js';
 const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] },
   sure = i => SURE[i.c || 2];
 /** A file name from what was searched, in any script. */
@@ -203,12 +204,24 @@ export function intelTab(id) {
     );
   }
   form();
+  /** Searches for a text as if it had been typed here. Without one the cursor waits in the box. */
+  function ask(kind, text) {
+    const n = searches.findIndex(s => s[0] === kind);
+    if (n >= 0) {
+      tb.pick(n);
+      cur = searches[n];
+      form();
+    }
+    const i = box.querySelector('input');
+    i.value = text;
+    text ? i.form.requestSubmit() : i.focus();
+  }
   const ex = extra && panel(extra[0], h('div'), { hide: false });
   if (extra) {
     ex.classList.add('fill');
     extra[1](ex.body);
   }
-  return h(
+  const el = h(
     'div',
     { class: 'desk two' },
     h(
@@ -218,6 +231,8 @@ export function intelTab(id) {
     ),
     h('div', { class: 'stack' }, res.el, ex),
   );
+  el.ask = ask;
+  return el;
 }
 /* results land in a table first */
 function results(title) {
@@ -733,7 +748,9 @@ function air(b) {
         s = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol (live aircraft)', ttl: 15000 })
           .then(r => ({
             live: true,
-            data: r.ac.map(a => [a.hex, (a.flight || '').trim(), a.r, a.t, a.lat, a.lon, a.alt_baro, a.gs, a.track]),
+            data: r.ac
+              .filter(isMilitary)
+              .map(a => [a.hex, (a.flight || '').trim(), a.r, a.t, a.lat, a.lon, a.alt_baro, a.gs, a.track]),
           }))
           .catch(() => {
             missed = true;
@@ -750,7 +767,7 @@ function air(b) {
         h(
           'span',
           { class: 'note grow' },
-          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on. ${missed ? 'The live list did not answer. ' : ''}${s.live ? 'Live.' : copyOf(s)}`,
+          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on${s.hidden ? `, and ${num(s.hidden)} more that do not say where they are` : ''}. ${missed ? 'The live list did not answer. ' : ''}${s.live ? 'Live.' : copyOf(s)}`,
         ),
         (s.live || missed) && btn('Refresh', show, 'sm'),
       ),
@@ -761,7 +778,7 @@ function air(b) {
           'div',
           h('h3', 'Types'),
           bars(
-            countBy(s.data, r => r[3]),
+            countBy(s.data, r => planeType(r[3]) || 'Type not sent'),
             { max: 10 },
           ),
         ),
@@ -770,17 +787,18 @@ function air(b) {
           { style: { gridColumn: 'span 1' } },
           filter(
             s.data,
-            r => r.join(' '),
+            r => r.join(' ') + ' ' + planeType(r[3]),
             l =>
               table(
                 [
                   { t: 'Call sign', f: r => r[1] },
                   { t: 'Registration', f: r => r[2] },
-                  { t: 'Type', f: r => r[3] },
+                  { t: 'Type', f: r => planeType(r[3]) },
                   {
                     t: 'Height',
                     n: 1,
-                    f: r => (typeof r[6] === 'number' ? num(r[6]) + ' ft' : r[6] === 'ground' ? 'On the ground' : r[6]),
+                    f: r =>
+                      r[6] === 'ground' || r[6] === 0 ? 'On the ground' : typeof r[6] === 'number' ? num(r[6]) + ' ft' : '',
                   },
                   { t: 'Speed', n: 1, f: r => (r[7] ? Math.round(r[7]) + ' kn' : '') },
                 ],
@@ -790,7 +808,13 @@ function air(b) {
                     toG('aircraft', r[2] || r[0], {
                       lat: r[4],
                       lon: r[5],
-                      facts: { 'Call sign': r[1], Type: r[3], 'Transponder code': r[0], 'Seen at': `${r[4]}, ${r[5]}` },
+                      facts: {
+                        'Call sign': r[1],
+                        Type: planeType(r[3]),
+                        'Transponder code': r[0],
+                        // live, some say that they fly and not where
+                        'Seen at': r[4] == null ? '' : `${r[4]}, ${r[5]}, ${s.live ? when(Date.now()) : when(s.updated)}`,
+                      },
                       by: 'adsb.lol',
                     }),
                 },
@@ -971,6 +995,7 @@ function stream(title, intro, ph, load, cols, kind) {
     ),
   );
   el.run = run;
+  el.ask = (kind, text) => (text ? run(text) : i.focus());
   el.out = out;
   el.side = side;
   el.used = () => turn !== null;

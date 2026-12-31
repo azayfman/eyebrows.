@@ -1,0 +1,24 @@
+# GitHub offers newer versions of the workflows' actions and of the test tools once a month, each as one change to accept or not.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      tools:
+        patterns: ['*']
+  # The libraries inside vendor/ are files, so a new number in this list alone changes nothing: .github/workflows/checks.yml tells the
+  # owner, and scripts/vendor.mjs makes the files. Named here with no offers, so that GitHub's own warnings about faults work.
+  - package-ecosystem: npm
+    directory: /vendor
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0

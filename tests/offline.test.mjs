@@ -17,7 +17,7 @@ const sw = await fs.readFile(path.join(root, 'sw.js'), 'utf8'),
       )
     ).flat();
 const own = [...(await walk('js')), ...(await walk('css'))];
-const stored = f => (f.startsWith('js/universe/') ? later : listed).includes(f);
+const stored = f => (f.startsWith('js/universe/') || f === 'js/core/regions.js' ? later : listed).includes(f);
 check(
   'every file of the app is stored for offline use',
   own.every(stored),
@@ -56,7 +56,7 @@ const { base, close, pause } = await serve(rel =>
           : undefined,
   ),
   br = await browser(),
-  ctx = await context(br, { serviceWorkers: 'allow' });
+  ctx = await context(br, { serviceWorkers: 'allow', kept: true });
 await ctx.addInitScript(() => localStorage.setItem('hb.sw-test', '1'));
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea');
@@ -123,6 +123,7 @@ const now = Date.now(),
   iso = t => new Date(t).toISOString(),
   live = f => () => (up ? f() : null),
   c2 = await context(br, {
+    kept: true,
     answers: {
       'summary/2.5_week.geojson': live(() => ({
         features: [

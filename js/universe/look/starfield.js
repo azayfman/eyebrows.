@@ -6,11 +6,13 @@
 //   exact:   p = Float32Array(3 n) in parsecs from `at`, k = Float32Array(2 n): absolute brightness, code of the temperature
 //   place(i): only for a few stars that stand close together: the exact place
 //   dim: 0 to 1, how strongly the set shines; cut: stars that are fainter than this absolute brightness are left out
+//   shift: magnitudes by which its stars look fainter than they are, so that a crowd of them does not burn out
 //   dense: most of them stand in the middle
 // Far stars are drawn by the graphics chip from the packed numbers. The few hundred around the camera are drawn from exact numbers,
 // and the closest of them get a body (star.js). All three have the same brightness, so nobody sees the change.
 import { COMMON, LAMP, SPOT, heat } from '../glsl.js';
 import { PC, length } from '../space.js';
+import { VEIL, veilOf } from './cloud.js';
 import { RSUN, power } from './starkind.js';
 import { starBody } from './star.js';
 
@@ -42,9 +44,9 @@ function make(U) {
 
   /* ---- drawing ---- */
   const shader = exact => ({
-      vertexShader: `${COMMON}${LAMP}
+      vertexShader: `${COMMON}${LAMP}${VEIL}
         ${exact ? 'attribute vec3 k;' : 'attribute vec4 a;'}
-        uniform vec3 uAt; uniform float uSize, uNear, uDim, uCut; uniform sampler2D uHeat; varying vec3 vC;
+        uniform vec3 uAt; uniform float uSize, uNear, uDim, uCut, uShift; uniform sampler2D uHeat; varying vec3 vC;
         void main(){
           ${
             exact
@@ -53,8 +55,9 @@ function make(U) {
           }
           gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 1.; vC = vec3(0.);
           float d2 = dot(p, p); if (d2 < uNear * uNear) return;
-          vec2 l = lamp(m + 1.0857362 * log(d2) - 5.); l.y *= steady(sqrt(d2)) * uDim * w; if (l.y <= 0.) return;
-          vC = texelFetch(uHeat, ivec2(int(t + .5), 0), 0).rgb * l.y; gl_PointSize = l.x; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+          vec2 l = lamp(m + 1.0857362 * log(d2) - 5. + uShift); l.y *= steady(sqrt(d2)) * uDim * w; if (l.y <= 0.) return;
+          vec4 at = projectionMatrix * viewMatrix * vec4(p, 1.); l.y *= veil(at, sqrt(d2)); // clouds of dust in front of it
+          vC = texelFetch(uHeat, ivec2(int(t + .5), 0), 0).rgb * l.y; gl_PointSize = l.x; gl_Position = at; }`,
       fragmentShader: `${SPOT} varying vec3 vC; void main(){ gl_FragColor = vec4(vC * spot(gl_PointCoord), 1.); }`,
     }),
     packed = shader(false),
@@ -66,12 +69,14 @@ function make(U) {
         ...code,
         uniforms: {
           ...U.u,
+          ...veilOf(U),
           uNear,
           uHeat,
           uAt: { value: new THREE.Vector3() },
           uSize: { value: 1 },
           uDim: { value: 1 },
           uCut: { value: 99 },
+          uShift: { value: 0 },
           ...own,
         },
         blending: THREE.AdditiveBlending,
@@ -98,6 +103,7 @@ function make(U) {
   function add(s) {
     s.dim ??= 1;
     s.cut ??= 99;
+    s.shift ??= 0;
     const g = new THREE.BufferGeometry();
     if (s.a) g.setAttribute('a', new THREE.BufferAttribute(s.a, 4, true));
     else {
@@ -197,7 +203,6 @@ function make(U) {
   function collect(c, r) {
     C.n = 0;
     for (const s of sets) {
-      if (!s.dim) continue;
       const h = s.size / 2 + r;
       if (Math.abs(c[0] - s.mid[0]) > h || Math.abs(c[1] - s.mid[1]) > h || Math.abs(c[2] - s.mid[2]) > h) continue;
       const g = (s.grid ??= gridOf(s)),
@@ -271,13 +276,14 @@ function make(U) {
         const angle = Math.acos(Math.max(-1, Math.min(1, (x * eye.x + y * eye.y + z * eye.z) / d)));
         on = angle - Math.asin(Math.min(1, r / d)) < half + 0.03;
       }
-      const n = on ? upTo(s, Math.min(s.cut + 0.6, faint + 5 - 5 * Math.log10(close))) : 0;
+      const n = on ? upTo(s, Math.min(s.cut + 0.6, faint - s.shift + 5 - 5 * Math.log10(close))) : 0;
       s.o.visible = n > 0;
       if (!n) continue;
       s.o.geometry.setDrawRange(0, n);
       u.uAt.value.set(s.at[0] - c[0], s.at[1] - c[1], s.at[2] - c[2]);
       u.uDim.value = s.dim;
       u.uCut.value = s.cut;
+      u.uShift.value = s.shift;
     }
     // the stars around us
     const close = field.close;
@@ -296,6 +302,7 @@ function make(U) {
     };
     for (let i = 0; i < C.n; i++) {
       const s = C.set[i];
+      if (!s.dim) continue;
       let x = C.x[i * 3] - c[0],
         y = C.x[i * 3 + 1] - c[1],
         z = C.x[i * 3 + 2] - c[2];
@@ -309,7 +316,7 @@ function make(U) {
       if (d > safe) continue;
       const m = C.m[i] + 5 * Math.log10(Math.max(d, 1e-9)) - 5,
         body = smooth(-4, -8, m); // how much of it is a body, which has its own glare
-      put(x, y, z, C.m[i], C.t[i], s.dim * (1 - body) * (1 - smooth(s.cut - 0.4, s.cut + 0.6, C.m[i])));
+      put(x, y, z, C.m[i] + s.shift, C.t[i], s.dim * (1 - body) * (1 - smooth(s.cut - 0.4, s.cut + 0.6, C.m[i])));
       if (d < best) {
         best = d;
         which = i;

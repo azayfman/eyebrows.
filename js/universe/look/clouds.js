@@ -22,7 +22,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           'uSun',
           'uLight',
           'uAirCam',
-          'uSquash',
+          'uRound',
           'uStar',
           'uAir',
           'uGas',
@@ -42,7 +42,12 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
     },
     material = new THREE.ShaderMaterial({
       uniforms,
-      defines: { AIR_STEPS: Math.max(5, airSteps(U.q) - 4), DETAIL_STEPS: 1, CLOUD_STEPS: U.q.name === 'high' ? 7 : 5 },
+      defines: {
+        AIR_STEPS: Math.max(4, airSteps(U.q) - 4),
+        DETAIL_STEPS: 1,
+        CLOUD_STEPS: { high: 7, medium: 5 }[U.q.name] || 3,
+        ...(U.q.name === 'low' && { QUICK: 1, STEEP_STEPS: 2 }),
+      },
       transparent: true,
       depthWrite: false,
       premultipliedAlpha: true,
@@ -52,24 +57,33 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       side: THREE.DoubleSide,
       vertexShader: `#include <common>
         #include <logdepthbuf_pars_vertex>
-        attribute vec3 dir; varying vec3 vN, vQ;
-        void main(){ vN = dir; vQ = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        attribute vec3 dir; uniform vec3 uAt; uniform float uR, uRound; centroid varying vec3 vN, vQ; centroid varying float vR;
+        void main(){ vN = dir; vQ = position; vR = length((uAt + position) / uR * vec3(1., 1., uRound)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
         #include <logdepthbuf_vertex>
         }`,
       fragmentShader: `#include <common>
         #include <logdepthbuf_pars_fragment>
-        varying vec3 vN, vQ; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uSquash, uInside;
+        centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uRound, uInside;
         uniform vec3 uAt, uEye, uFar, uSun, uLight, uAirCam;
         ${AIR}${DETAIL}
-        float cover(vec2 uv, vec2 gx, vec2 gy){ return mix(textureGrad(uCloud0, uv, gx, gy).r, textureGrad(uCloud1, uv, gx, gy).r, uCloudMix); }
+        #ifdef QUICK
+          #define PIC(t) textureLod(t, uv, gLod).r
+        #else
+          #define PIC(t) textureGrad(t, uv, gx, gy).r
+        #endif
+        float gLod;
+        float cover(vec2 uv, vec2 gx, vec2 gy){ float c = PIC(uCloud1); return uCloudMix < 1. ? mix(PIC(uCloud0), c, uCloudMix) : c; }
         void main(){
           #include <logdepthbuf_fragment>
-          vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye); vec3 V = eye / dist, P = (uAt + vQ) / uR;
+          vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye); vec3 V = eye / dist, rnd = vec3(1., 1., uRound), P = normalize((uAt + vQ) * rnd) * vR / rnd;
           float ln = length(n.xy); vec2 uv = vec2(atan(n.y, n.x) * .15915494 + .5, .5 - atan(n.z, ln) * .31830989);
           vec2 gx = dFdx(uv), gy = dFdy(uv); if (abs(gx.x) > .5) gx.x -= sign(gx.x); if (abs(gy.x) > .5) gy.x -= sign(gy.x);
           uv.x -= uCloudTurn; vec3 east = vec3(-n.y, n.x, 0.) / max(ln, 1e-5), north = cross(n, east);
           float flat_ = dot(n, uSun), cv = abs(dot(n, V)), pixel = dist / uPx / sqrt(max(cv, .06)), texel = uTexel * 6.2831853 * uR;
-          float d = cover(uv, gx, gy);
+          #ifdef QUICK
+            gLod = log2(max(sqrt(length(gx) * length(gy) * 2.) / uTexel, 1.));
+          #endif
+          float d = cover(uv, gx, gy), d0 = d;
           // where the picture ends, the edges fray and heaps grow
           float puff = 0.; vec3 lean = vec3(0.); float need = smoothstep(texel * 1.4, texel * .3, pixel);
           if (need > 0. && d > .01) {
@@ -81,10 +95,10 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           // light: thicker towards the Sun means shade
           vec3 to = uSun - n * flat_; float low = clamp(1. / max(flat_, .12), 1., 7.), off = max(pixel * 2.5, texel * .6);
           vec2 sv = vec2(dot(to, east) / max(ln, .05), -dot(to, north) * 2.) * off * low / (6.2831853 * uR);
-          float ahead = cover(uv + sv, gx, gy) , shade = clamp(1. - (ahead - cover(uv, gx, gy)) * 1.5, .45, 1.25);
+          float ahead = cover(uv + sv, gx, gy) , shade = clamp(1. - (ahead - d0) * 1.5, .45, 1.25);
           shade *= clamp(1. - dot(lean - n * dot(lean, n), to) * .5 * need, .5, 1.4);
           float m = smoothstep(-.06, .55, flat_) * .82 + max(flat_, 0.) * .25;
-          vec3 rnd = vec3(1., 1., uSquash), pa = P * rnd, ca = uAirCam * rnd, sa = normalize(uSun * rnd), da = normalize(pa - ca);
+          vec3 pa = P * rnd, ca = uAirCam * rnd, sa = normalize(uSun * rnd), da = normalize(pa - ca);
           vec3 sun = airSun(pa, sa), sky = (1. - exp(-(uGas * uAir.x) * 1.4)) * .5 * smoothstep(-.16, .4, flat_);
           float through = mix(1., .38 + .3 * (1. - d), uInside); // from below the light has had to come through
           vec3 col = uLight * (sun * m * shade * through + sky + vec3(.0022)) * .92;
@@ -102,12 +116,17 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
         }`,
     }),
     eye = [0, 0, 0],
-    ground = makeGround(U, { a: A, c: C, height: null, most: 0.1, finest: A / 1500, split: 1.6 }, material, (piece, u) => {
-      const q = piece.at;
-      u.uAt.value.set(q[0], q[1], q[2]);
-      u.uEye.value.set(eye[0] - q[0], eye[1] - q[1], eye[2] - q[2]);
-      u.uFar.value.set(mod(q[0], 2560), mod(q[1], 2560), mod(q[2], 2560));
-    });
+    ground = makeGround(
+      U,
+      { a: A, c: C, height: null, sheer: true, most: 0.1, finest: A / 1500, split: 1.6 },
+      material,
+      (piece, u) => {
+        const q = piece.at;
+        u.uAt.value.set(q[0], q[1], q[2]);
+        u.uEye.value.set(eye[0] - q[0], eye[1] - q[1], eye[2] - q[2]);
+        u.uFar.value.set(mod(q[0], 2560), mod(q[1], 2560), mod(q[2], 2560));
+      },
+    );
   ground.group.traverse(o => (o.renderOrder = 3));
   U.renderer.compileAsync(ground.group, new THREE.PerspectiveCamera(), U.scenes.near).catch(() => {});
   return {

@@ -5,7 +5,7 @@
 Reads img/<id>.<survey>.jpg (north at the top) and core/galaxies.json.gz, turns every disc so that one looks down on it, takes out the
 stars of our own galaxy and sorts the light into old stars, young stars, dust and glowing gas.
 Writes data/universe/galaxies/look/<id>.webp: four grey pictures, old and young stars above dust and gas, each as the square root of a
-share of 6, 6, 4 and 4 times the usual (see look/galaxymap.js), and look/index.json with the list.
+share of 6, 6, 4 and 4 times the usual (see look/galaxymap.js), and look/index.json, which says whose photograph it was.
 """
 
 import gzip
@@ -20,13 +20,12 @@ DL = Path(sys.argv[1])
 ROOT = Path(__file__).resolve().parents[2] / "data/universe"
 OUT = ROOT / "galaxies/look"
 REACH = 1.35  # as in look/galaxymap.js
-NAMES = {"s": "sdss", "l": "ls-dr10", "d": "CDS_P_DSS2_color"}
-# which survey has the best picture. Galaxies that lean by more than about 65 degrees do not work: M31 and M81 are generated
-PICK = """M33:d M51:s M61:s M63:s M64:s M66:s M74:s M83:d M88:s M90:s M91:s M94:s M95:s M96:s M99:s M100:s M101:s M106:s M109:s
-NGC210:l NGC253:d NGC300:d NGC578:l NGC613:l NGC1073:l NGC1097:l NGC1187:l NGC1232:l NGC1288:l NGC1300:l NGC1313:l NGC1350:l NGC1365:l
-NGC1398:l NGC1433:l NGC1512:l NGC1566:l NGC1672:l NGC2608:s NGC2835:d NGC2859:s NGC2903:s NGC2997:d NGC3184:s NGC3310:s NGC3344:s NGC3486:s
-NGC3504:s NGC3726:s NGC3953:s NGC4051:s NGC4123:s NGC4314:s NGC4535:s NGC4622:l NGC4725:s NGC4939:l NGC5068:l NGC5247:d NGC5364:s NGC5643:d
-NGC5905:s NGC5985:s NGC6217:s NGC6744:l NGC6814:d NGC6946:d NGC7424:l NGC7479:s NGC7793:d IC5332:l PGC2248:l PGC54559:s""".split()
+NAMES = {"s": "sdss", "l": "ls-dr10"}  # both CC BY 4.0. The plates of the Digitized Sky Survey are not free enough
+# which survey has the best picture. Left out are those that lean by more than about 65 degrees or are overexposed: they are generated, as M31 and M81
+PICK = """M51:s M61:s M74:s M91:s M95:s M96:s M99:s M100:s M101:s M106:s M109:s NGC210:l NGC578:l NGC613:l NGC1073:l NGC1097:l NGC1187:l NGC1232:l
+NGC1288:l NGC1300:l NGC1350:l NGC1365:l NGC1512:l NGC1566:l NGC1672:l NGC2859:s NGC2903:s NGC3184:s NGC3310:s NGC3344:s NGC3486:s NGC3504:s
+NGC3726:s NGC4051:s NGC4123:s NGC4314:s NGC4535:s NGC4622:l NGC4725:s NGC4939:l NGC5068:l NGC5364:s NGC5905:s NGC6217:s NGC6744:l NGC7479:s
+IC5332:l PGC2248:l PGC54559:s""".split()
 FINE = {"M33", "M51", "M74", "M83", "M100", "M101", "NGC1300", "NGC1365", "NGC1232", "NGC1566", "NGC6744", "PGC2248"}  # twice as fine
 
 HIDE = {"M51": [(-0.95, 0.42, 0.2)]}  # neighbours that are galaxies of their own: place and radius in the turned picture
@@ -96,7 +95,10 @@ def look(name, survey, fov, g):
     outside = (np.abs((n - 1) / 2 - e - px) > 1) | (np.abs((n - 1) / 2 - w - py) > 1)
     c[outside] = 0
     # the pictures were bent so that faint things show: back to light, roughly
-    c = np.maximum(c - 0.012, 0) ** 1.8
+    c = np.maximum(c - 0.012, 0) ** 2.5
+    # and arms that such pictures flatten get their contrast back
+    for q in range(3):
+        c[..., q] *= np.clip(c[..., q] / np.maximum(blur(c[..., q], size / 26), 1e-4), 0.3, 2.2) ** 0.7
     k = size / 512
     red, blu = c[..., 0], c[..., 2]
     lum = c.mean(-1)
@@ -136,15 +138,16 @@ data = json.loads(gzip.decompress((ROOT / "core/galaxies.json.gz").read_bytes())
 rows = {r[0]: dict(zip(data["fields"], r)) for r in data["list"]}
 fov = {a[0]: a[3] for a in json.loads((DL / "img-list.json").read_text())}
 VIEW, COLS = (290, 4) if len(sys.argv) > 2 else (110, 11)  # a sheet to look at
-only, sizes, views = set(sys.argv[2:]), {}, []
+only, sizes, credit, views = set(sys.argv[2:]), {}, {}, []
 for item in PICK:
     name, survey = item.split(":")
     if only and name not in only:
         continue
+    credit[name] = {"s": "Sloan Digital Sky Survey", "l": "DESI Legacy Imaging Surveys"}[survey]
     sizes[name], v = look(name, survey, fov[name], rows[name])
     views.append(v.resize((VIEW, VIEW)))
 if not only:
-    (OUT / "index.json").write_text(json.dumps(sorted(sizes)))
+    (OUT / "index.json").write_text(json.dumps(dict(sorted(credit.items()))))
 sheet = Image.new("RGB", (VIEW * COLS, VIEW * ((len(views) + COLS - 1) // COLS)))
 for i, v in enumerate(views):
     sheet.paste(v, (i % COLS * VIEW, i // COLS * VIEW))

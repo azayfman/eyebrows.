@@ -172,6 +172,12 @@ const keys = async () => {
      U.jump('sun', { far: 1e13, from: [1, 0, 0] }); run(0.2); const still = light(); key('KeyS', true); run(0.5); light(); run(3.5); const fast = light(); key('KeyS', false); return { still, fast, warp: U.u.uWarp.value };`,
   );
   check('at extreme speed the picture is full of lines', pics.fast > pics.still * 2 && pics.fast > 0.02 && pics.fast < 0.8, pics);
+  const eye = await uni(
+    p,
+    `const at = km => { U.jump('sun', { far: km, from: [0.3, 0.2, 1] }); U.cam.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI)); U.draw((T.now += 33)); U.post.settle(); U.draw((T.now += 33)); return U.post.pupil(); };
+     return { home: at(3e13), out: at(3e20) };`,
+  );
+  check('the eye opens wide only outside of the galaxy', eye.home < 1.35 && eye.home > 1 && eye.out > 2, eye);
   check('no shader is broken', !shader.length, shader);
   check('no errors with keys', !errs.length, errs);
   await ctx.close();

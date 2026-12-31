@@ -14,6 +14,7 @@ The picture comes first. The bars fade after 5 seconds without input, open panel
 | `line.js`, `words.js`                           | where one is, the speed, the scale, the ladder; distances in words            |
 | `tours.js`, `stops.js`                          | the trips; what is said at each stop                                          |
 | `intro.js`, `touch.js`, `sound.js`, `coming.js` | the first card; stick and full screen; the hum; the loading line              |
+| `credits.js`                                    | whose data it is, one line for each group; shown on the card for flying (`?`) |
 
 ## What a layer gives
 
@@ -23,11 +24,19 @@ The picture comes first. The bars fade after 5 seconds without input, open panel
 - The kind `constellation` is written in wide pale capitals without a mark, right on its place.
 - An item with `text`, `facts` (list or function, also async), `made`, `links` fills the facts panel. All parts may be missing.
 
+Which names are left out: what is behind a ball; what would lie on a panel, on the frame or on another name; clusters and clouds that are lost in their galaxy; and while something large fills a good part of the picture, faint names (weight below 55) of things far behind it.
+
 The ring and the name of the chosen thing fade when it takes up 12 to 25 % of the height: then the panel names it. When the chosen thing is lost in something a thousand times larger (the Sun in the Milky Way), the larger one is named first and the ring turns quiet.
 
 ## Tours
 
 `STOPS` in `stops.js`: `{ id, name, text, stops: [[ids or names, sentences, more]] }`. The first id or name that exists is used, so a stop can be written before its layer is there. While something is still loading the tour waits; what is missing is skipped. `more.with` draws an outline of another thing beside it in the right size. With less motion a tour goes on only when asked.
+
+Whoever begins to fly during a stop pauses the tour. The card stands at the left so that the thing itself stays free; the outline for comparing stands at the right, or in front of the thing where there is no room.
+
+## Where one is
+
+`where()` in `words.js` writes the line at the bottom. First comes the chosen cloud, cluster or galaxy if one is in it or close to it, then the closest thing with a surface, then the Sun, then the Milky Way. The distance is to the surface for balls, to the middle for everything without one. `the()` puts the article in front of names that need one.
 
 ## What is kept in the browser
 

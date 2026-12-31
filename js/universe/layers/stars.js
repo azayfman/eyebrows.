@@ -336,6 +336,8 @@ export default {
       U.emit('stars');
     }
     loadAll();
+    // stars that the Milky Way part has generated between the real ones: they get their bodies here as well
+    field.guest(() => (U.layers.get('milkyway')?.shown ? U.layers.get('milkyway').closest?.(16) : null));
 
     /* ---- names on screen and in the search ---- */
     const wellKnown = [

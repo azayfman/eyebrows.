@@ -89,8 +89,6 @@ export function lockedAxes(to, move, north) {
   if (z[0] * north[0] + z[1] * north[1] + z[2] * north[2] < 0) z = z.map(v => -v);
   return [x, cross(z, x), z];
 }
-export const axesOf = (id, d) => (id === 'earth' ? earthAxes(d) : AXES[id] ? axesFrom(AXES[id](d / 36525, d)) : null);
-
 /** Where the Great Red Spot is: it wanders against the magnetic field of Jupiter, by which longitudes are counted. Longitude to the east, in degrees. */
 export const redSpot = d => {
   // west longitude in System II, from the reports of observers: 66 degrees at the start of 2025, and about 19.5 more every year
@@ -98,6 +96,15 @@ export const redSpot = d => {
     third = second + (284.95 - 43.3) + (870.536 - 870.27) * d;
   return -third;
 };
+/**
+ * Axes of a body's map, null for one that this file does not know. Some maps have longitude 180 in their middle (shift). Jupiter's map is turned so that its spot (47.8 degrees west on the map) lies where it is.
+ */
+export function axesOf(id, d) {
+  if (id === 'earth') return earthAxes(d);
+  if (!AXES[id]) return null;
+  const [ra, dec, w] = AXES[id](d / 36525, d);
+  return axesFrom([ra, dec, w + (id === 'jupiter' ? redSpot(d) + 47.8 : LOOK[id]?.shift || 0)]);
+}
 
 const ROCK = { top: 8, rough: 0.055, pits: 1, share: 0.45, look: [1, 0.55] },
   ICE = { top: 6, rough: 0.05, pits: 0.7, share: 0.3, look: [0.9, 0.35] };
@@ -105,9 +112,9 @@ const ROCK = { top: 8, rough: 0.055, pits: 1, share: 0.45, look: [1, 0.55] },
 export const LOOK = {
   mercury: {
     a: 2439.7,
-    map: { name: 'mercury', top: 8, colour: [126, 118, 110] },
+    map: { name: 'mercury', top: 4, colour: [126, 118, 110] },
     tiles: tint(trek('Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m', 5, 7)),
-    relief: { file: 'mercury-h4.bin.gz', step: 4, most: 5, reach: 1 },
+    relief: { file: 'mercury-h2.bin.gz', w: 2048, step: 8, most: 5, reach: 1 },
     tone: [1.35, 1, 0, 1],
     made: ROCK,
     moonlike: 0.6,
@@ -116,11 +123,12 @@ export const LOOK = {
     a: 6051.8,
     map: { name: 'venus', top: 4, colour: [225, 205, 165] },
     gas: { live: 0.35, fine: 0.05 },
+    gain: [1.5, 1.36, 1.05],
     air: {
       height: 130,
       colour: [0.9, 0.8, 0.6],
-      thick: 0.12,
-      haze: 0.5,
+      thick: 0.06,
+      haze: 0.3,
       hazeColour: [1, 0.93, 0.78],
       hazeHeight: 5,
       dimHaze: [0, 0.02, 0.1],
@@ -133,7 +141,9 @@ export const LOOK = {
     tiles: gibs('BlueMarble_NextGeneration/default/2004-12-01/500m', 5, 7, '.jpeg'),
     relief: { file: 'earth-h4.bin.gz', step: 4, most: 8.8, reach: 1 },
     made: { top: 4, rough: 0.05, look: [1, 0.5] },
-    air: { height: 68, thick: 0.265, haze: 0.03, hazeHeight: 1.4, dim: [0.004, 0.012, 0.0005] },
+    air: { height: 68, thick: 0.15, haze: 0.012, hazeHeight: 1.4, dim: [0.004, 0.012, 0.0005] },
+    // the map is darker than the ground in the Sun, and the air takes green and blue away
+    gain: [1.2, 1.5, 1.25],
     earth: true,
   },
   moon: {
@@ -154,16 +164,17 @@ export const LOOK = {
       ...trek('Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', 5, 7),
       ...trek('Mars/EQ/CTX_beta01_uncontrolled_5m_Caltech', 8, 11, '.png', true),
     ],
+    gain: [1.75, 1.65, 1.5],
     relief: { file: 'mars-h4.bin.gz', step: 4, most: 21, reach: 1 },
     made: { top: 5, rough: 0.06, pits: 0.6, share: 0.2, look: [1, 0.45] },
     air: {
       height: 88,
       colour: [0.9, 0.7, 0.5],
       thick: 0.02,
-      haze: 0.22,
+      haze: 0.07,
       hazeColour: [1, 0.72, 0.48],
       hazeHeight: 11,
-      dimHaze: [0.02, 0.12, 0.3],
+      dimHaze: [0.01, 0.05, 0.1],
     },
   },
   jupiter: {
@@ -234,9 +245,10 @@ export const LOOK = {
     moonlike: 0,
   },
   pluto: {
+    shift: 180,
     a: 1188.3,
     map: { name: 'pluto', top: 8, colour: [186, 160, 132] },
-    relief: { file: 'pluto-h4.bin.gz', step: 8, most: 6, reach: 1 },
+    relief: { file: 'pluto-h2.bin.gz', w: 2048, step: 16, most: 6, reach: 1 },
     made: ICE,
     moonlike: 0.35,
     air: {
@@ -251,9 +263,10 @@ export const LOOK = {
     },
   },
   Charon: {
+    shift: 180,
     a: 606,
     map: { name: 'charon', top: 4, colour: [140, 134, 128] },
-    relief: { file: 'charon-h2.bin.gz', w: 2048, step: 8, most: 7, reach: 1 },
+    relief: { file: 'charon-h2.bin.gz', w: 2048, step: 16, most: 7, reach: 1 },
     made: ICE,
   },
   Io: {
@@ -263,14 +276,16 @@ export const LOOK = {
     moonlike: 0.35,
   },
   Europa: {
+    shift: 180,
     a: 1560.8,
     map: { name: 'europa', top: 8, colour: [196, 178, 158] },
     made: { top: 3, rough: 0.06, pits: 0.1, share: 0.05, look: [1, 0.3] },
     moonlike: 0.3,
   },
-  Ganymede: { a: 2631.2, map: { name: 'ganymede', top: 8, colour: [138, 128, 116] }, made: ICE, moonlike: 0.4 },
-  Callisto: { a: 2410.3, map: { name: 'callisto', top: 8, colour: [96, 86, 74] }, made: ROCK, moonlike: 0.5 },
+  Ganymede: { shift: 180, a: 2631.2, map: { name: 'ganymede', top: 8, colour: [138, 128, 116] }, made: ICE, moonlike: 0.4 },
+  Callisto: { shift: 180, a: 2410.3, map: { name: 'callisto', top: 8, colour: [96, 86, 74] }, made: ROCK, moonlike: 0.5 },
   Titan: {
+    shift: 180,
     a: 2574.7,
     map: { name: 'titan', top: 4, colour: [168, 120, 62] },
     made: { top: 6, rough: 0.05, look: [0.8, 0.4] },
@@ -280,10 +295,10 @@ export const LOOK = {
       colour: [0.35, 0.55, 1],
       thick: 0.09,
       haze: 1.7,
-      hazeColour: [1, 0.68, 0.28],
+      hazeColour: [1, 0.58, 0.17],
       hazeHeight: 48,
       forward: 0.55,
-      dimHaze: [0.02, 0.16, 0.5],
+      dimHaze: [0.02, 0.24, 0.6],
       layers: [0.25, 90, 420],
     },
   },
@@ -319,4 +334,45 @@ function icy(list) {
     ]),
   );
 }
-for (const o of Object.values(LOOK)) o.c ??= o.a;
+const mapped = (name, a, colour, more) => ({ a, map: { name, top: 4, colour }, moonlike: 0.5, made: ROCK, ...more });
+LOOK['1 Ceres'] = mapped('ceres', 482.1, [104, 101, 97], {
+  c: 445.9,
+  relief: { file: 'ceres-h2.bin.gz', w: 2048, step: 8, most: 9.6, reach: 1 },
+});
+LOOK['4 Vesta'] = mapped('vesta', 280.9, [150, 143, 133], {
+  c: 226.2,
+  relief: { file: 'vesta-h2.bin.gz', w: 2048, step: 16, most: 24, reach: 1.4 },
+});
+/** Bodies without a clear picture: maps that fit what is known of them, made by planets.py. [name of the files, half width, colour, what else] */
+for (const [id, name, a, colour, more] of [
+  ['Miranda', 'miranda', 235.8, [162, 160, 155], { made: ICE }],
+  ['Ariel', 'ariel', 578.9, [178, 174, 168], { made: ICE }],
+  ['Umbriel', 'umbriel', 584.7, [100, 99, 99], { made: ICE }],
+  ['Titania', 'titania', 788.9, [146, 138, 130], { made: ICE }],
+  ['Oberon', 'oberon', 761.4, [130, 119, 110], { made: ICE }],
+  ['eris', 'eris', 1163, [240, 236, 228], { made: ICE, moonlike: 0.35 }],
+  ['haumea', 'haumea', 1161, [215, 218, 221], { b: 852, c: 513, made: ICE, moonlike: 0.35 }],
+  ['makemake', 'makemake', 720, [206, 168, 134], { c: 700, made: ICE, moonlike: 0.35 }],
+  ['gonggong', 'gonggong', 615, [138, 78, 60], {}],
+  ['quaoar', 'quaoar', 580, [138, 104, 88], { c: 500 }],
+  ['sedna', 'sedna', 498, [155, 80, 55], {}],
+  ['orcus', 'orcus', 455, [168, 166, 162], { made: ICE }],
+  ['salacia', 'salacia', 423, [90, 83, 78], {}],
+  ['2002-ms4', '2002-ms4', 398, [117, 102, 90], {}],
+  ['2002-aw197', '2002-aw197', 384, [123, 92, 72], {}],
+  ['varda', 'varda', 370, [122, 91, 76], {}],
+  ['2013-fy27', '2013-fy27', 370, [136, 125, 115], {}],
+  ['2003-az84', '2003-az84', 386, [108, 103, 98], {}],
+  ['ixion', 'ixion', 355, [116, 85, 70], {}],
+  ['Vanth', 'vanth', 221, [120, 111, 104], {}],
+])
+  LOOK[id] = {
+    ...mapped(name, a, colour, more),
+    map: { name, top: 2, core: false, colour },
+    relief: { file: name + '-h1.bin.gz', w: 1024, step: 24, most: 5, reach: 1 },
+    guess: true,
+  };
+for (const o of Object.values(LOOK)) {
+  o.b ??= o.a;
+  o.c ??= o.a;
+}

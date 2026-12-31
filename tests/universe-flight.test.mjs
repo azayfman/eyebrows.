@@ -173,12 +173,13 @@ const keys = async () => {
      U.jump('sun', { far: 1e13, from: [1, 0, 0] }); key('KeyS', true); run(4); U.draw((T.now += 33)); key('KeyS', false); run(2); return { before, after: n(), kept: U.u.uWarp.value };`,
   );
   check('the first fast flight need not wait for shaders', built.before > 0 && built.after === built.before, built);
+  // Shaders may still be made while the first pictures are drawn, so on a slow machine the lines come a little later.
   // The eye is asked to be used to the light first: on a slow machine the page may not have drawn a single real picture before.
   // one real picture with lines, one with dust, one at rest: the shaders work and there is something to see
   const pics = await uni(
     p,
     `const light = () => { U.post.settle(); U.draw((T.now += 33)); const g = U.renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, b = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) n += b[i + 2] > 40; return n / (w * h); };
-     U.jump('sun', { far: 1e13, from: [1, 0, 0] }); run(0.2); const still = light(); key('KeyS', true); run(0.5); light(); run(3.5); const fast = light(); key('KeyS', false); return { still, fast, warp: U.u.uWarp.value };`,
+     U.jump('sun', { far: 1e13, from: [1, 0, 0] }); run(0.2); const still = light(); key('KeyS', true); run(0.5); light(); run(3.5); let fast = light(); for (let i = 0; i < 60 && fast <= 0.02; i++) { await new Promise(r => setTimeout(r, 200)); run(0.05); fast = light(); } key('KeyS', false); return { still, fast, warp: U.u.uWarp.value };`,
   );
   check('at extreme speed the picture is full of lines', pics.fast > pics.still * 2 && pics.fast > 0.02 && pics.fast < 0.8, pics);
   const eye = await uni(

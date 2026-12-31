@@ -293,10 +293,16 @@ async function comets() {
 
 // Comets that people look up in the past or that a craft has visited
 const FAMOUS = '1P 2P 9P 12P 17P 19P 29P 46P 55P 67P 73P 81P 96P 103P 109P 153P'.split(' ');
+// Great comets that came once: JPL's list has them on the path that they are on today, days off from the one near the Sun
+const GREAT =
+  'C/1973 E1|C/1995 O1|C/1996 B2|C/2006 P1|C/2011 W3|C/2012 S1|C/2013 A1|C/2017 K2|C/2020 F3|C/2022 E3|C/2023 A3|C/2025 A6'.split(
+    '|',
+  );
 /**
  * The planets change the path of a comet at every lap, so one set of numbers is right for one visit only. For the famous ones
  * JPL Horizons gives the numbers of every visit to the Sun since 1890 (Halley: since 240 BC) and of the next ones.
- * Adds to comets.json.gz: visits: { "67P": [[e, q, i, node, perihelion, day of the closest point], ...] }.
+ * Adds to comets.json.gz: visits: { "67P": [[e, q, i, node, perihelion, day of the closest point], ...] }. The great ones that come
+ * once stand there under "C/1995 O1" with the numbers of the day on which they were closest to the Sun.
  */
 async function visits() {
   const NEW = -40177, // 1890, as days since 2000
@@ -371,6 +377,13 @@ async function visits() {
   }
   const file = path.join(OUT, 'small/comets.json.gz'),
     data = JSON.parse(zlib.gunzipSync(await fs.readFile(file)));
+  for (const des of GREAT) {
+    const tp = data.rows.find(r => r[0].startsWith(des + ' '))?.[7];
+    if (tp == null) continue;
+    const [row] = await elements(des.replace(/\W/g, '-'), `DES=${des}`, { TLIST_TYPE: 'JD', TLIST: day(tp) });
+    all[des] = [row.map((x, i) => +x.toFixed([8, 7, 5, 5, 5, 4][i]))];
+    console.log(' ', des, 'closest on', new Date((row[5] + 10957.5) * 864e5).toISOString().slice(0, 16));
+  }
   await save('small/comets.json.gz', JSON.stringify({ ...data, visits: all }));
 }
 

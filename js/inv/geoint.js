@@ -461,7 +461,7 @@ export function geoTab() {
   function nearby() {
     const sl = h(
         'select',
-        { 'aria-label': 'What to find' },
+        { 'aria-label': 'What to find', style: { flex: '1 1 150px' } },
         FIND.map(([k, n]) => h('option', { value: k }, n)),
       ),
       r = h(

@@ -72,6 +72,15 @@ export function wanted(id) {
   if (type === 'sat') return [n + ' moon', named];
   if (type === 'craft') return [SEARCH[n] || n + ' spacecraft', CRAFT[n] || named];
   if (type === 'rock') return /^\(|\d/.test(n) ? null : [n, named, /asteroid|comet|dwarf planet|kuiper|trojan/i];
+  if (type === 'station') return x.words;
+  if (type === 'comet') {
+    // "C/2023 A3 (Tsuchinshan-ATLAS)" by its people, and "C/2026 O1 (PANSTARRS)" by its number, because a telescope finds hundreds
+    const [, tag, who] = id.match(/^\S+?\/?((?:\d{4} \w+)?).*?\(?([^()/]+)\)?$/) || [],
+      number = tag || id.split('/')[0];
+    return who && who !== who.toUpperCase()
+      ? [who, new RegExp(plain(who), 'i'), /comet/i]
+      : ['comet ' + number, new RegExp('\\b' + plain(number) + '\\b', 'i')];
+  }
   if (type === 'messier') {
     const num = x[0].slice(1),
       cat = new RegExp(`\\b(M|Messier) ?${num}(?![-\\w])${x[2] ? '|' + plain(x[2]) : ''}`, 'i');

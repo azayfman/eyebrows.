@@ -61,10 +61,10 @@ const { check, done } = checks('universe-worlds'),
 /* ---- in the page ---- */
 const site = await serve(),
   br = await browser(),
-  ctx = await context(br, { viewport: { width: 420, height: 300 }, reducedMotion: 'reduce' });
+  ctx = await context(br, { viewport: { width: 640, height: 480 }, reducedMotion: 'reduce' });
 await ctx.addInitScript(() => {
   localStorage.setItem('hb.universe.level', '"low"');
-  localStorage.setItem('hb.universe.intro', 'true');
+  localStorage.setItem('hb.universe.met', 'true');
 });
 const { p, errs } = await open(ctx, site.base, '#/astro/universe'),
   uni = (f, x) =>
@@ -147,24 +147,53 @@ check('it is what one must slow down for', await until(U => U.f.room.item?.name 
 const facts = await uni(async U => (await U.items.find('planet:TRAPPIST-1 e').facts(U.days())).map(f => f.join(': ')).join('\n'));
 check('its facts tell size, year and light', /Size: 0\.92/.test(facts) && /6\.1 days/.test(facts) && /Light/.test(facts), facts);
 
+// three systems one after the other: the planet is always in the middle of the picture, with a ground of its own
+for (const name of ['HD 189733 b', '55 Cancri e', 'TRAPPIST-1 e']) {
+  await uni((U, n) => U.jump('planet:' + n), name);
+  const seen = await until((U, n) => {
+    for (const L of U.layers.get('worlds').live)
+      for (const b of L.list)
+        if (b.item.name === n && b.body?.ready && b.body.group.visible) {
+          const v = new U.THREE.Vector3(...U.rel(b.item.at(U.days()))).applyQuaternion(U.cam.q.clone().invert());
+          return { side: Math.hypot(v.x, v.y) / -v.z, front: v.z < 0 };
+        }
+    return null;
+  }, name);
+  check(`${name} is in the middle of the picture`, seen?.front && seen.side < 0.1, seen);
+}
+
+const falls = () => until(U => U.layers.get('blackholes').falls()),
+  outside = () =>
+    until(U => {
+      const h = U.items.find('GaiaBH1');
+      return !U.layers.get('blackholes').falls() && U.away(h.at(U.days())) > h.edge * 10;
+    });
 await uni(U => U.jump('GaiaBH1'));
 check(
   'light bends around a black hole',
   await until(U => U.layers.get('blackholes').live.some(L => L.h.id === 'GaiaBH1' && L.body.group.visible)),
 );
+check('from afar its shadow counts as its size', await uni(U => U.items.find('GaiaBH1').r > U.items.find('GaiaBH1').edge * 2));
 await uni(U => {
   const h = U.items.find('GaiaBH1'),
     at = h.at(U.days());
-  U.cam.at = { a: at.a, p: [at.p[0] + h.r * 1.005, at.p[1], at.p[2]] };
+  U.cam.at = { a: at.a, p: [at.p[0] + h.edge * 1.005, at.p[1], at.p[2]] };
 });
-check('whoever crosses the edge', await until(U => U.layers.get('blackholes').falling));
+check('whoever crosses the edge falls', await falls());
+check('and is set down outside again', await outside());
+// the same with the key for forward: the shadow is no ground that stops one
+await uni(U => {
+  U.jump('GaiaBH1');
+  U.play(true); // keys only steer while the picture runs
+  U.canvas.focus();
+});
+await p.keyboard.down('KeyW');
 check(
-  'is set down outside again',
-  await until(U => {
-    const h = U.items.find('GaiaBH1');
-    return !U.layers.get('blackholes').falling && U.away(h.at(U.days())) > h.r * 10;
-  }),
+  'one can fly into it',
+  await falls(),
+  await uni(U => [U.away(U.items.find('GaiaBH1').at(U.days())) / U.items.find('GaiaBH1').edge, document.activeElement.className]),
 );
+await p.keyboard.up('KeyW');
 check('no errors in the page', !errs.length, errs);
 await br.close();
 site.close?.();

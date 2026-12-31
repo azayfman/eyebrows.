@@ -82,6 +82,9 @@ export default {
     U.on('complete', () => (whole = true));
     warmNoise();
 
+    const live = [], // open ones, closest first
+      tmpR = [0, 0, 0];
+
     /* ---- where they are ---- */
     /** The anchor of a hole: the one of its galaxy or of the star beside it, so that they fit together. */
     function home(h) {
@@ -164,8 +167,10 @@ export default {
         // what one sees is the shadow, 2.6 times as wide as the edge itself, or the bright gas around it;
         // close by only the edge counts, so that one can fall in
         get r() {
-          return h.r * (1 + (L ? 6 : 1.6) * soft(3, L ? 24 : 12, h.near ?? 1e9));
+          const near = live.some(L => L.h === h) ? length(U.rel(h.item.at(U.days()), tmpR)) / h.r : 1e9;
+          return h.r * (1 + (L ? 6 : 1.6) * soft(3, L ? 24 : 12, near));
         },
+        edge: h.r,
         view,
         colour: L ? '#ffc58a' : '#b9b3cc',
         parent: h.up?.id,
@@ -377,8 +382,7 @@ export default {
       shine = (r, km) => -26.74 - 5 * Math.log10(r / km);
 
     /* ---- what is close ---- */
-    const live = [], // open ones, closest first
-      reach = h => (h.m > 1e4 ? (h.wide ? 60 : 12) : 4); // parsecs
+    const reach = h => (h.m > 1e4 ? (h.wide ? 60 : 12) : 4); // parsecs
     function wakeUp(h) {
       const L = { h, item: h.item, group: new THREE.Group(), rel: [0, 0, 0], km: 1e30, ready: false },
         a = v => new THREE.Vector3(...v);
@@ -427,7 +431,6 @@ export default {
     function sleep(L) {
       near.remove(L.group);
       live.splice(live.indexOf(L), 1);
-      L.h.near = undefined;
       for (const x of [L.body, L.wide, L.beam, L.mate, L.flow, ...(L.lines || []), ...(L.stars?.values() || [])]) x?.dispose?.();
     }
 
@@ -495,7 +498,7 @@ export default {
           U.target = null;
         };
       if (t < still + 0.9) {
-        set(L.h.r * (1 + 0.02 * (1 - soft(0, still + 0.6, t)) ** 3 + 2e-5));
+        set(L.h.r * (1 + fall.gap * (1 - soft(0, still + 0.6, t)) ** 3 + 2e-5));
         if (still) U.cam.q.copy(q0).slerp(q.copy(U.facing(out, fall.up)), soft(0, still * 0.75, t));
         L.body.fade = 1 - soft(still, still + 0.8, t);
       } else {
@@ -521,9 +524,8 @@ export default {
       near,
       holes,
       live,
-      get falling() {
-        return !!fall;
-      },
+      /** Whether somebody is falling over an edge right now. */
+      falls: () => !!fall,
       update(f) {
         if (fall) falling(f);
         if (tick-- <= 0) {
@@ -539,10 +541,10 @@ export default {
           U.rel(pl, L.rel);
           const km = (L.km = length(L.rel)),
             chosen = U.chosen === h.item;
-          h.near = km / h.r;
-          if (!fall && km < h.r * 1.018 && km > 0) {
+          // flying gets slower towards what one flies to: the last bit is falling
+          if (!fall && km < h.r * 1.07 && km > 0) {
             const up = new THREE.Vector3(0, 1, 0).applyQuaternion(U.cam.q).toArray();
-            fall = { L, t0: f.now, out: L.rel.map(v => -v / km), q0: U.cam.q.clone(), up };
+            fall = { L, gap: Math.max(0, km / h.r - 1), t0: f.now, out: L.rel.map(v => -v / km), q0: U.cam.q.clone(), up };
           }
           if (chosen || km < h.r * 1e5) {
             const gap = Math.max(km - h.r, h.r * 1e-4);

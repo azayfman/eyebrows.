@@ -18,6 +18,21 @@ const MIME = {
   '.png': 'image/png',
   '.gz': 'application/octet-stream',
 };
+/*
+ * The clock. A test must give the same answer on any day, also when the files in data/ have grown old. DAYS_AHEAD=60 runs everything
+ * as if it were 60 days later, on this side and in the pages; a job on GitHub does that every week (.github/workflows/checks.yml).
+ */
+const setClock = by => {
+  const real = Date;
+  globalThis.Date = new Proxy(real, {
+    construct: (D, a, as) => Reflect.construct(D, a.length ? a : [real.now() + by], as),
+    apply: () => String(new real(real.now() + by)),
+    get: (D, k) => (k === 'now' ? () => real.now() + by : Reflect.get(D, k)),
+  });
+};
+const realNow = Date.now(),
+  ahead = (+process.env.DAYS_AHEAD || 0) * 864e5;
+if (ahead) setClock(ahead);
 /** Collects results. Call done() last: it prints the failures and a total, and sets the exit code. */
 export function checks(name) {
   let n = 0,
@@ -85,9 +100,12 @@ export async function browser({ maps = false } = {}) {
 /**
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }
  * stands in for a source; a body can be an object (sent as JSON), a string, or { status, body, contentType, headers }.
+ * clock: the moment (a date) at which its pages begin, for what depends on the age of a file in the repository.
  */
-export async function context(br, { answers = {}, ...opts } = {}) {
-  const ctx = await br.newContext({ viewport: { width: 1360, height: 820 }, ...opts });
+export async function context(br, { answers = {}, clock, ...opts } = {}) {
+  const ctx = await br.newContext({ viewport: { width: 1360, height: 820 }, ...opts }),
+    by = clock ? +new Date(clock) - realNow : ahead;
+  if (by) await ctx.addInitScript(setClock, by);
   await ctx.route(
     u => u.hostname !== 'localhost',
     async r => {

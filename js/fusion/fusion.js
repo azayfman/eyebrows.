@@ -344,7 +344,7 @@ export async function fusion() {
         x.lon,
         x.lat,
       ]);
-      w.map.flyTo({ center: [x.lon, x.lat], zoom: 5 });
+      w.fly([x.lon, x.lat], 5);
     });
   };
   const open1 = x => (x.lat != null ? toMap(x) : x.links?.[0] && open(x.links[0][1], '_blank', 'noopener'));

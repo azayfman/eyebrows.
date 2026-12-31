@@ -842,15 +842,39 @@ export async function outbreakNotices() {
     places: countriesIn(x.Title, names),
   }));
 }
-/** Red Cross appeals that have not ended yet. Amounts are in Swiss francs. */
-export const openAppeals = () =>
-  get(`https://goadmin.ifrc.org/api/v2/appeal/?limit=500&end_date__gt=${new Date().toISOString().slice(0, 10)}`, {
-    src: 'IFRC GO',
-    ttl: 36e5,
-  }).then(j => j.results);
-/** UN aid plans of this year. In the first weeks of a year few are out yet, so last year's are added and named as such. */
+/**
+ * Red Cross appeals that have not ended yet. Amounts are in Swiss francs. A regional appeal is filed under the country whose office
+ * runs it: the one for Ukraine under Hungary. So `at` holds the countries it is for: those of the emergency it belongs to, or those
+ * its name tells. `filed` is the name of the country it is filed under, when that is another one.
+ */
+export async function openAppeals() {
+  const go = 'https://goadmin.ifrc.org/api/v2/',
+    o = { src: 'IFRC GO', ttl: 36e5 },
+    [list, names] = await Promise.all([
+      get(`${go}appeal/?limit=500&end_date__gt=${new Date().toISOString().slice(0, 10)}`, o).then(j => j.results),
+      byCode(),
+    ]),
+    code = c => names.get(c?.iso) || names.get(c?.iso3);
+  return Promise.all(
+    list.map(async x => {
+      const home = code(x.country),
+        named = countriesIn(x.name, names);
+      let at = named.length ? named : home ? [home] : [];
+      // only the few large appeals whose name does not settle it are worth a question of their own
+      if (x.event && x.atype === 1 && !named.includes(home)) {
+        const e = await get(`${go}event/mini/?limit=1&id=${x.event}`, o).catch(() => null),
+          l = [...new Set((e?.results?.[0]?.countries_for_preview || []).map(code).filter(Boolean))];
+        if (l.length) at = l;
+      }
+      return { ...x, at, filed: home && !at.includes(home) ? home.n : '' };
+    }),
+  );
+}
+/** UN aid plans of this year, each with the money that has come in (`got`). In the first weeks of a year few are out yet, so last
+ * year's are added and named as such. */
 export async function aidPlans() {
   const y = new Date().getFullYear(),
+    funds = Promise.allSettled([y, y - 1].map(received)),
     ask = n =>
       get('https://api.hpc.tools/v2/public/plan/year/' + n, { src: 'UN OCHA (HPC)', ttl: 36e5 }).then(j =>
         j.data.map(p => ({ ...p, y: n })),
@@ -865,8 +889,29 @@ export async function aidPlans() {
       years = `${y - 1} and ${y}`;
     }
   }
-  return { plans, years };
+  const f = await funds,
+    part = f.some(p => p.reason) ? 'What has come in did not load' : '';
+  return {
+    plans: plans.map(p => ({ ...p, got: part ? null : f.reduce((n, m) => n + (m.value.get(p.id) || 0), 0) })),
+    years,
+    part,
+  };
 }
+/** Money received by each plan in one year, in US dollars, by the number of the plan. A plan over two years has some in both. */
+const received = y =>
+  get(`https://api.hpc.tools/v1/public/fts/flow?year=${y}&groupby=plan`, {
+    src: 'UN OCHA (HPC)',
+    ttl: 36e5,
+    timeout: 40000,
+  }).then(
+    j =>
+      new Map(
+        (j.data.report3.fundingTotals.objects[0]?.singleFundingObjects || []).filter(x => x.id).map(x => [x.id, x.totalFunding]),
+      ),
+  );
+/** How far a plan is paid for, such as "47%". Blank when either figure is missing. */
+export const paidShare = p =>
+  p.got != null && p.revisedRequirements > 0 ? Math.round((p.got / p.revisedRequirements) * 100) + '%' : '';
 
 /* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked]. viewCam: [..., owner, YouTube video, page, park or volcano]. */
 export const roadCam = (by, r) => ({
@@ -2302,7 +2347,7 @@ export const GROUPS = [
       load: async () =>
         byCountry(
           await openAppeals(),
-          r => r.country?.iso || r.country?.iso3,
+          r => r.at.map(c => c.a2),
           (c, r) => ({
             title: c.n,
             sub: plural(r.length, 'open appeal'),
@@ -2313,7 +2358,9 @@ export const GROUPS = [
                 `• ${x.name}: ` +
                 (+x.amount_requested
                   ? `${big(+x.amount_funded)} of ${big(+x.amount_requested)} CHF received`
-                  : 'no amount given'),
+                  : 'no amount given') +
+                (x.at.length > 1 ? `, for ${x.at.length} countries` : '') +
+                (x.filed ? `, filed under ${x.filed}` : ''),
             ),
             links: [['IFRC GO', 'https://go.ifrc.org/']],
           }),
@@ -2324,10 +2371,10 @@ export const GROUPS = [
       id: 'hpc',
       name: 'UN aid plans',
       color: '#958cde',
-      note: 'Money asked for. Plans for several countries stand in each of them',
+      note: 'Money asked for and received. Plans for several countries stand in each of them',
       every: 36e5,
       load: async () => {
-        const { plans, years } = await aidPlans(),
+        const { plans, years, part } = await aidPlans(),
           places = p => [...new Set((p.locations || []).map(l => l.iso3).filter(Boolean))],
           name = p => p.planVersion?.name || 'Aid plan';
         return {
@@ -2342,16 +2389,18 @@ export const GROUPS = [
                 .slice(0, 12)
                 .map(p => [
                   name(p),
-                  `${usd(p.revisedRequirements)} asked for` +
+                  (p.revisedRequirements ? `${usd(p.revisedRequirements)} asked for` : 'No sum given yet') +
+                    (p.got != null ? `, ${usd(p.got)} received${paidShare(p) && ` (${paidShare(p)})`}` : '') +
                     (places(p).length > 1 ? `, shared by ${places(p).length} countries` : '') +
                     ` (${p.years?.map(q => q.year).join(', ') || p.y})`,
                 ]),
               text: more(r.length, 12).trim(),
-              links: r.slice(0, 12).map(p => ['Funding so far: ' + name(p), 'https://fts.unocha.org/plans/' + p.id]),
+              links: r.slice(0, 12).map(p => ['Who pays for it: ' + name(p), 'https://fts.unocha.org/plans/' + p.id]),
             }),
             live('UN OCHA', 'https://fts.unocha.org/'),
           )),
           note: 'Plans of ' + years,
+          part,
         };
       },
     },
@@ -2384,7 +2433,8 @@ export const GROUPS = [
 export const LAYERS = Object.fromEntries(GROUPS.flatMap(g => g.layers.map(l => [l.id, Object.assign(l, { group: g.id })])));
 
 /* ---- country colours ---- */
-/* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from. */
+/* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from.
+ * note: what a reader should know about it, shown under the colours. */
 /** Three letters for a country. Kosovo has none that everybody uses, so its two letters stand in. */
 export const code3 = c => (c.a3 === '-99' ? c.a2 : c.a3);
 const span = l => {
@@ -2412,6 +2462,9 @@ const WB = (id, name, fmt) => ({
     return Object.assign(new Map(rows.map(x => [code3(m.get(x.country.id)), x.value])), { years: span(rows.map(x => x.date)) });
   },
 });
+/** Who is in UNHCR's figures here, and who is not. */
+export const FLED =
+  'Refugees, and others abroad who need protection. Without people still waiting for an answer on asylum, people displaced inside their own country, and Palestinians cared for by UNRWA.';
 export const MEASURES = [
   WB('NY.GDP.PCAP.CD', 'Income per person', usd),
   WB('SP.POP.TOTL', 'Population', big),
@@ -2449,18 +2502,20 @@ export const MEASURES = [
   },
   {
     id: 'refo',
-    name: 'Refugees who left',
+    name: 'Refugees and others who fled',
     source: 'UNHCR',
     url: 'https://www.unhcr.org/refugee-statistics/',
     fmt: big,
+    note: FLED,
     load: () => unhcr('coo'),
   },
   {
     id: 'refa',
-    name: 'Refugees taken in',
+    name: 'Refugees and others taken in',
     source: 'UNHCR',
     url: 'https://www.unhcr.org/refugee-statistics/',
     fmt: big,
+    note: FLED,
     load: () => unhcr('coa'),
   },
   {
@@ -2510,15 +2565,20 @@ export const MEASURES = [
     },
   },
 ];
+/**
+ * People who fled their country, by origin (k: 'coo') or by where they are now ('coa'). UNHCR counts most Venezuelans and many Afghans
+ * not as refugees but as "other people in need of international protection" (oip): without them six million are missing.
+ */
 export async function unhcr(k) {
-  const y = new Date().getFullYear() - 1;
+  const y = new Date().getFullYear() - 1,
+    all = x => (+x.refugees || 0) + (+x.oip || 0);
   for (const yr of [y, y - 1]) {
     const j = await get(`https://api.unhcr.org/population/v1/population/?limit=400&year=${yr}&${k}_all=true`, {
       src: 'UNHCR',
       ttl: 864e5,
     });
     if (j.items?.length > 20)
-      return Object.assign(new Map(j.items.filter(x => +x.refugees > 0).map(x => [x[k + '_iso'], +x.refugees])), {
+      return Object.assign(new Map(j.items.filter(x => all(x) > 0).map(x => [x[k + '_iso'], all(x)])), {
         years: `${yr}`,
       });
   }

@@ -102,7 +102,7 @@ These sources have terms that the site may not meet, or that rule out some uses:
 
 ### News
 
-Only headline, first lines and link are kept.
+Only headline, first lines and link are kept, for seven days. Quizzes, bulletins and sport are left out.
 
 | Source                        | Terms                                                                                               | Link                                                                                          |
 | ----------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -113,6 +113,10 @@ Only headline, first lines and link are kept.
 | ABC Australia                 | Not found                                                                                           |                                                                                               |
 | euronews                      | Personal, non-commercial use                                                                        | [terms](https://www.euronews.com/terms-and-conditions)                                        |
 | France 24                     | All rights reserved; offers the feeds for feed readers                                              | [feeds](https://www.france24.com/en/rss-feeds)                                                |
+| Africanews                    | Same company and same terms as euronews: personal, non-commercial use                               | [terms](https://www.euronews.com/terms-and-conditions)                                        |
+| Agência Brasil                | Public news agency. "Reproduction authorised if the source is named"                                | [terms](https://www.ebc.com.br/termos-de-uso-e-condicoes-gerais-do-portal-da-ebc)             |
+| The Hindu                     | Personal, non-commercial use; the source must be named                                              | [terms](https://www.thehindu.com/termsofuse/)                                                 |
+| Global Voices                 | CC BY 3.0                                                                                           | [policy](https://globalvoices.org/about/global-voices-attribution-policy/)                    |
 | UN News, UN humanitarian news | Personal, non-commercial, no redistribution                                                         | [terms](https://www.un.org/en/about-us/terms-of-use)                                          |
 | ReliefWeb                     | Personal, non-commercial, no redistribution                                                         | [terms](https://reliefweb.int/terms-conditions)                                               |
 | The New Humanitarian          | Stories with a "republish" link: CC BY-NC-ND 4.0. Nothing found about headlines. Search result only | [example](https://www.thenewhumanitarian.org/republish-article/263000)                        |
@@ -122,6 +126,8 @@ Only headline, first lines and link are kept.
 | US Federal Reserve            | Public domain unless marked otherwise                                                               | [disclaimer](https://www.federalreserve.gov/disclaimer.htm)                                   |
 | European Central Bank         | May be reproduced if accurate and the ECB is named                                                  | [disclaimer](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html) |
 | World Trade Organization      | Not found                                                                                           |                                                                                               |
+
+Looked at and not used: South China Morning Post, Channel NewsAsia and The Straits Times (their terms rule it out), Yonhap, Focus Taiwan and GroundUp (no permission found). So East Asia is covered by Global Voices and by the outlets from elsewhere, not by an outlet of its own.
 
 ### The universe (Astro)
 

@@ -11,6 +11,7 @@ import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
+import { areasOf, byLand, outline, simpler } from '../scripts/warnings.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('data jobs');
 pace.factor = 0; // no waiting between tries
@@ -72,6 +73,101 @@ function zipped(text) {
 const now = Date.parse('2026-06-15T12:00:00Z'),
   hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
 
+/* weather warnings */
+{
+  const now = Date.parse('2026-12-31T12:00:00Z'),
+    entry = (title, area, where, more = '', until = '2027-01-01T06:00:00+01:00') =>
+      `<entry>${where}<cap:areaDesc>${area}</cap:areaDesc><cap:expires>${until}</cap:expires><cap:onset>2026-12-31T20:00:00+00:00</cap:onset><cap:message_type>Alert</cap:message_type><cap:status>Actual</cap:status>${more}<title>${title}</title></entry>`,
+    code = c => `<link href="https://meteoalarm.org?geocode=EMMA_ID:${c}" hreflang="en"/>`,
+    own = '<cap:polygon>46.0,6.0 46.0,7.0 47.0,7.0 46.0,6.0</cap:polygon>',
+    feed = (...l) => `<feed>${l.join('')}</feed>`,
+    rows = areasOf(
+      feed(
+        entry('Yellow Rain-flood Warning issued for France - A &amp; B', 'A &amp; B', code('FR001')),
+        entry('Red Wind Warning issued for France - A &amp; B', 'A &amp; B', code('FR001')),
+        entry('Red Wind Warning issued for France - A &amp; B', 'A &amp; B', code('FR001')), // sent twice
+        entry('Orange Fog Warning issued for France - C', 'C', own),
+        entry('Green Fog Warning issued for France - D', 'D', code('FR002')),
+        entry('Red Fog Warning issued for France - E', 'E', code('FR003'), '', '2026-12-31T11:00:00+00:00'),
+        entry('Red Fog Warning issued for France - F', 'F', ''),
+      ),
+      'FR',
+      now,
+    );
+  same('an area comes once with all its warnings, the strongest first, and nothing that is over or green', rows, [
+    ['FR', 'A & B', 'FR001', [[4, 'Wind', '2026-12-31T20:00Z', '2027-01-01T05:00Z'], [2, 'Rain flood', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]], // prettier-ignore
+    ['FR', 'C', [[6, 46, 7, 46, 7, 47, 6, 46]], [[3, 'Fog', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]],
+  ]);
+  same(
+    'the list of the WMO is counted by country and kind',
+    byLand(
+      [
+        { url: 'cn-cma-xx/1.xml', event: 'gale', s: 2, expires: '2027-01-01 00:00:00', areaDesc: 'One' },
+        { capURL: 'cn-cma-xx/2.xml', event: 'Gale', s: 2, expires: '2027-01-02 00:00:00', areaDesc: 'Two' },
+        { url: 'cn-cma-xx/3.xml', event: 'cold wave', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
+        { url: 'cn-cma-xx/4.xml', event: 'old', s: 4, expires: '2026-12-31 11:00:00', areaDesc: '' },
+        { url: 'de-dwd-en/5.xml', event: 'wind', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
+      ],
+      new Set(['DE']),
+      now,
+    ),
+    [['CN', 4, 3, [[4, 'cold wave', 1, '2027-01-01T00:00Z', []], [2, 'gale', 2, '2027-01-02T00:00Z', ['One', 'Two']]]]], // prettier-ignore
+  );
+  const wavy = Array.from({ length: 101 }, (_, i) => [i / 100, i % 2 ? 0.001 : 0]);
+  same('an outline loses only the corners that nobody can see', simpler([...wavy, [1, 1], [0, 1], [0, 0]], 0.01), [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]); // prettier-ignore
+  const speck = [[5, 5], [5.02, 5], [5.02, 5.02], [5, 5]], // prettier-ignore
+    square = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]; // prettier-ignore
+  check('specks beside a large area are left out, a small area alone stays', outline([speck, square]).length === 1 && outline([speck]).length === 1); // prettier-ignore
+
+  const list = [['repository/tree', [{ path: 'README.md' }, { path: 'MeteoAlarm_Geocodes_2025_08_12.json' }, { path: 'MeteoAlarm_Geocodes_2026_11_13.json' }]]], // prettier-ignore
+    f = (code, type) => ({ properties: { code, type }, geometry: { type: 'Polygon', coordinates: [square] } }),
+    a = await run('warnareas', [['2026_11_13', { features: [f('FR001', 'EMMA_ID'), f('X', 'NUTS3')] }], ...list]);
+  same('the newest list of areas is read', a.data, { FR001: [[0, 0, 1, 0, 1, 1, 0, 1, 0, 0]] });
+
+  const later = new Date(Date.now() + 864e5).toISOString(),
+    answers = [
+      ['atom-france', feed(entry('Red Wind Warning issued for France - A', 'A', code('FR001'), '', later))],
+      ['atom-germany', '<html>down for repairs</html>'],
+      ['atom-', feed()],
+      [
+        'wmo_all',
+        { items: [{ url: 'cn-cma-xx/1.xml', event: 'gale', s: 1, expires: later.slice(0, 19).replace('T', ' '), areaDesc: '' }] },
+      ],
+    ],
+    before = { updated: hoursAgo(2), data: { world: [], rows: [['DE', 'Old', 'DE001', []], ['FR', 'Old', 'FR009', []]] } }, // prettier-ignore
+    w = await run('warnings', answers, { prev: before });
+  check(
+    'a country whose feed does not answer keeps its older warnings, and is named',
+    w.data.rows.map(r => r.slice(0, 2).join()).sort().join(';') === 'DE,Old;FR,A' && w.extra.late.join() === 'DE' && w.data.world[0][0] === 'CN', // prettier-ignore
+    w,
+  );
+}
+/* the air in cities */
+{
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hb-air-')),
+    towns = [
+      ['Big', 'AA', '', 10, 10, 9e6],
+      ['Beside Big', 'AA', '', 10.3, 10.3, 5e6],
+      ['Second', 'AA', '', 20, 20, 4e6],
+      ['Small capital', 'BB', '', 40, 40, 2e4],
+    ];
+  await fs.writeFile(path.join(dir, 'cities.json'), JSON.stringify({ data: towns }));
+  const hourly = v => ({ hourly: { time: [3600, 7200], pm2_5: v } }),
+    a = await run('cityair', [['air-quality-api.open-meteo.com', [hourly([7.4, 8.6]), hourly([null, null]), hourly([1, null])]]], { out: dir }); // prettier-ignore
+  check(
+    'every country has a city, and none is asked for twice',
+    /latitude=10,40,20&longitude=10,40,20&/.test(a.asked[0]),
+    a.asked,
+  );
+  same('a city without a figure is left out', a.data, {
+    from: 3600,
+    rows: [
+      ['Big', 'AA', 10, 10, [7, 9]],
+      ['Second', 'AA', 20, 20, [1, null]],
+    ],
+  });
+  await fs.rm(dir, { recursive: true });
+}
 /* fires */
 {
   const head =
@@ -1519,6 +1615,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   const bad = [];
   for (const [id, i, rows] of [
     ['fires', 0],
+    ['cityair', 2, 'rows'],
     ['airports', 1],
     ['ports', 1],
     ['cities', 3],

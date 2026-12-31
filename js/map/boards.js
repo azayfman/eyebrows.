@@ -1238,8 +1238,8 @@ async function fires(ctx) {
     ),
   );
 }
-async function air() {
-  const { d, rows } = await layerRows('air');
+async function air(ctx) {
+  const [{ d, rows }, towns] = await Promise.all([layerRows('air'), layerRows('cityair').catch(() => null)]);
   if (!rows.length) throw new Error('No sensor sent a reading in the last minutes.');
   const g = new Map();
   for (const r of rows) {
@@ -1249,7 +1249,7 @@ async function air() {
   const med = a => a.sort((x, y) => x - y)[a.length >> 1],
     l = [...g]
       .filter(x => x[1].length >= 10)
-      .map(([c, v]) => [regionName(c), med(v), null, v.length])
+      .map(([c, v]) => [regionName(c), med(v), v.length])
       .sort((a, b) => b[1] - a[1]);
   return h(
     'div',
@@ -1262,8 +1262,48 @@ async function air() {
     h(
       'div',
       { class: 'cols2' },
-      h('div', h('h3', 'Dustiest countries (middle reading, 10 or more sensors)'), bars(l, { fmt: v => v.toFixed(1) })),
-      h('div', h('h3', 'Cleanest'), bars(l.slice().reverse(), { fmt: v => v.toFixed(1), color: 'var(--c3)' })),
+      h(
+        'div',
+        h('h3', 'By country, middle reading of its sensors'),
+        table(
+          [
+            { t: 'Country', f: x => x[0], sort: x => x[0] },
+            { t: 'µg/m³', n: 1, f: x => x[1].toFixed(1), sort: x => x[1] },
+            { t: 'Sensors', n: 1, f: x => num(x[2]), sort: x => x[2] },
+          ],
+          l,
+          { max: 12, label: 'Air by country' },
+        ),
+        h(
+          'p',
+          { class: 'fine' },
+          'Countries with 10 sensors or more. A few dozen say something about their own streets, not about a whole country. ' +
+            (d.note ? d.note + '.' : ''),
+        ),
+      ),
+      h(
+        'div',
+        h('h3', 'Large cities with the most dust now, from a model'),
+        towns
+          ? [
+              table(
+                [
+                  { t: 'City', f: r => r.raw[0], sort: r => r.raw[0] },
+                  { t: 'Country', f: r => regionName(r.raw[1]), sort: r => regionName(r.raw[1]) },
+                  { t: 'µg/m³', n: 1, f: r => num(Math.round(r.raw[4])), sort: r => r.raw[4] },
+                ],
+                towns.rows.sort((a, b) => b.raw[4] - a.raw[4]),
+                { max: 12, label: 'Air in cities', onpick: r => fly(ctx, r, 8) },
+              ),
+              h(
+                'p',
+                { class: 'fine' },
+                `${num(towns.rows.length)} cities, at least one in every country. Worked out by Copernicus, not measured. `,
+                link('Open-Meteo', 'https://open-meteo.com/en/docs/air-quality-api'),
+              ),
+            ]
+          : h('p', { class: 'note' }, 'The copy with the cities did not load.'),
+      ),
     ),
   );
 }

@@ -7,8 +7,9 @@ import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fromRaDec } from '../../js/universe/space.js';
-import { kelvinOfGaia, kelvinOfType } from '../../js/universe/look/starkind.js';
+import { kelvinOfGaia, kelvinOfType, ordinary } from '../../js/universe/look/starkind.js';
 import { kelvin } from '../../js/universe/glsl.js';
+import { names } from './stars-names.mjs';
 
 export const OUT = new URL('../../data/universe/', import.meta.url).pathname;
 /** Splits numbers into their bytes, all first bytes together, then all second ones: that packs far better. */
@@ -106,9 +107,37 @@ export const TIER = [
 ];
 const FULL = 40000, // stars in a cube before it gets children
   FILE = 170000, // stars in a file, about a megabyte
-  CUBE = 4096; // parsecs: size of the largest cubes; the Sun is in the middle of one
+  CUBE = 4096; // parsecs: size of the cube around the Sun before it is cut
 
-export async function gather(dir) {
+/** Stars with planets, from the NASA Exoplanet Archive: one row for each star. */
+function hosts(dir) {
+  const got = new Map();
+  for (const r of table(join(dir, 'misc/hosts.csv'))) {
+    if (got.has(r.hostname)) continue;
+    got.set(r.hostname, {
+      host: r.hostname,
+      hip: +(/HIP (\d+)/.exec(r.hip_name) || [])[1] || 0,
+      gaia: (/(\d{6,})/.exec(r.gaia_dr3_id) || [])[1] || '',
+      hd: r.hd_name,
+      ra: +r.ra,
+      dec: +r.dec,
+      d: +r.sy_dist || 0,
+      v: r.sy_vmag === '' ? null : +r.sy_vmag,
+      g: r.sy_gaiamag === '' ? null : +r.sy_gaiamag,
+      sp: r.st_spectype,
+      teff: +r.st_teff || 0,
+      r: +r.st_rad || 0,
+      m: +r.st_mass || 0,
+      age: +r.st_age || 0,
+      stars: +r.sy_snum || 1,
+      planets: +r.sy_pnum || 0,
+    });
+  }
+  return [...got.values()];
+}
+
+/** skip: numbers of Gaia of stars that stand in another list; what Gaia knows of them is written into them. */
+export async function gather(dir, skip = new Map()) {
   const hyg = bright(dir),
     byHip = new Map(hyg.filter(s => s.hip).map(s => [s.hip, s])),
     known = new Map(); // Gaia's number -> star of HYG
@@ -154,7 +183,12 @@ export async function gather(dir) {
         dec = +c[2];
       let d = c[3] === '' ? 0 : far(+c[3], +c[4], +c[9], +c[10], ra, dec),
         s = known.get(c[0]);
-      const v = yellow(g, col);
+      const v = yellow(g, col),
+        other = skip.get(c[0]);
+      if (other) {
+        Object.assign(other, { ra, dec, v: other.v ?? v, teff: other.teff || +c[7] || kelvinOfGaia(col), d: other.d || d });
+        if (!s) continue;
+      }
       if (!s) {
         const near = loose.get(key(ra, dec));
         if (near) {
@@ -203,10 +237,13 @@ export async function gather(dir) {
 function cubes(ids, A, abs) {
   const out = [],
     tops = new Map();
+  // small cubes around the Sun, where nearly all stars are, and large ones for the few that are far away
   for (const i of ids) {
-    const c = [0, 1, 2].map(k => Math.floor(A.x[i * 3 + k] / CUBE + 0.5)),
-      k = c.join();
-    if (!tops.has(k)) tops.set(k, { c, l: [] });
+    const far = Math.max(...[0, 1, 2].map(k => Math.abs(A.x[i * 3 + k]))),
+      size = far < CUBE / 2 ? CUBE : far < CUBE * 2 ? CUBE * 4 : CUBE * 64,
+      c = [0, 1, 2].map(k => Math.floor(A.x[i * 3 + k] / size + 0.5)),
+      k = [size, ...c].join();
+    if (!tops.has(k)) tops.set(k, { size, c, l: [] });
     tops.get(k).l.push(i);
   }
   const cut = (at, size, list, depth) => {
@@ -221,10 +258,10 @@ function cubes(ids, A, abs) {
       (l, k) => l.length && cut([at[0] + (k & 1) * h, at[1] + ((k >> 1) & 1) * h, at[2] + (k >> 2) * h], h, l, depth + 1),
     );
   };
-  for (const { c, l } of tops.values())
+  for (const { size, c, l } of tops.values())
     cut(
-      c.map(v => (v - 0.5) * CUBE),
-      CUBE,
+      c.map(v => (v - 0.5) * size),
+      size,
       l,
       0,
     );
@@ -235,7 +272,8 @@ export const codeM = m => Math.max(0, Math.min(255, Math.round((m + 11) * 8))),
   codeT = t => Math.max(0, Math.min(255, Math.round(Math.log2(t / 1000) * 43)));
 
 async function stars(dir) {
-  const { hyg, n, A } = await gather(dir),
+  const own = hosts(dir),
+    { hyg, n, A } = await gather(dir, new Map(own.filter(h => h.gaia).map(h => [h.gaia, h]))),
     abs = new Float32Array(n),
     dist = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -243,7 +281,7 @@ async function stars(dir) {
     abs[i] = A.v[i] + 5 - 5 * Math.log10(dist[i]);
   }
   for (const f of ['stars', 'ids']) rmSync(join(OUT, 'stars', f), { recursive: true, force: true });
-  const index = { cube: CUBE, n: 0, files: [], cubes: [] };
+  const index = { n: 0, files: [], cubes: [] };
   let done = new Uint8Array(n),
     bytes = 0;
   TIER.forEach((tier, t) => {
@@ -287,7 +325,77 @@ async function stars(dir) {
   save('core/stars-index.json', JSON.stringify(index), false);
   console.log(`${index.n} stars in ${index.cubes.length} cubes and ${index.files.length} files, ${(bytes / 1e6).toFixed(1)} MB`);
   core(hyg);
+  named(hyg, own);
 }
+
+const round = (v, n = 4) => (v ? +v.toPrecision(n) : 0);
+/** Names, and all stars that are not in Hipparcos but should be found by name: in one file. */
+function named(hyg, own) {
+  // the parts of double stars share a letter: A is the brighter one
+  const parts = new Map();
+  for (const s of hyg)
+    if ((s.bayer || s.flam) && s.con) {
+      const k = [s.bayer, s.flam, s.con].join();
+      parts.set(k, [...(parts.get(k) || []), s]);
+    }
+  for (const l of parts.values()) if (l.length > 1) l.sort((a, b) => a.v - b.v).forEach((s, i) => (s.part = 'ABCDEF'[i]));
+  for (const s of hyg) if (s.con === 'Cen' && /^Alp-/.test(s.bayer)) [s.bayer, s.part] = ['Alp', s.hip === 71683 ? 'A' : 'B'];
+  const byHip = new Map(hyg.filter(s => s.hip).map(s => [s.hip, s])),
+    byGaia = new Map(hyg.filter(s => s.gaia).map(s => [s.gaia, s])),
+    more = [],
+    facts = {},
+    out = [];
+  for (const h of own) {
+    const s = byHip.get(h.hip) || byGaia.get(h.gaia);
+    let id;
+    if (s?.hip && s.d) {
+      id = 'star:' + s.hip;
+      s.host = h.host;
+    } else {
+      if (s && !h.d) h.d = s.d;
+      if (!h.d) continue;
+      id = h.gaia ? 'gaia:' + h.gaia : 'host:' + h.host;
+      if (s) s.gone = true;
+      const teff = h.teff || kelvinOfType(h.sp) || (h.m && h.m < 0.6 ? 3400 : 5600),
+        v = h.v ?? (h.g !== null ? h.g + 0.3 : ordinary(teff) + 5 * Math.log10(h.d) - 5);
+      more.push([
+        id,
+        h.host,
+        [...(h.hd && h.hd !== h.host ? [h.hd] : []), ...(s ? names(s) : [])].join('|'),
+        ...place(h.ra, h.dec, h.d),
+        round(v),
+        Math.round(teff),
+        h.sp,
+      ]);
+    }
+    facts[id] = [round(h.r), round(h.m), round(h.age), Math.round(h.teff), h.planets, h.stars];
+  }
+  for (const s of hyg) {
+    if (s.gone) continue;
+    const all = names(s);
+    if (s.host && !all.includes(s.host)) all.push(s.host);
+    if (s.hip) {
+      // a number of a catalogue alone is no name; it is found by its number all the same
+      if (s.d && /[a-z]{2}/.test(all[0] || '')) out.push([s.hip, all[0], all.slice(1).join('|'), s.sp]);
+    } else if (s.d && (s.gaia || s.bayer || s.proper)) {
+      const teff = kelvinOfType(s.sp) || s.teff || kelvin(s.bv ?? 1);
+      more.push([
+        s.gaia ? 'gaia:' + s.gaia : 'gl:' + (s.gl || all[0]).replace(/\s+/g, ''),
+        all[0] || 'HD ' + s.hd,
+        all.slice(1).join('|'),
+        ...place(s.ra, s.dec, s.d),
+        round(s.v),
+        Math.round(teff),
+        s.sp,
+      ]);
+    }
+  }
+  const size = save('core/stars-names.json.gz', JSON.stringify({ names: out, more, facts }));
+  console.log(
+    `${out.length} names, ${more.length} more stars, ${Object.keys(facts).length} hosts of planets, ${(size / 1e3).toFixed(0)} kB`,
+  );
+}
+const place = (ra, dec, d) => fromRaDec(ra, dec, d).map(x => +x.toPrecision(8));
 
 /** The stars of HYG, exact, in one file. */
 function core(hyg) {

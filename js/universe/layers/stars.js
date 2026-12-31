@@ -1,35 +1,415 @@
-// The stars. A first version from the small list of bright stars, all of them placed on a far shell.
-import { COMMON, HEAT, LAMP, SPOT, kelvin } from '../glsl.js';
-import { fromRaDec } from '../space.js';
-import { snap } from '../../core/net.js';
+// The stars: 3 million real ones at their real places in space, from Hipparcos and Gaia. See docs/universe/stars.md.
+import { dice } from '../glsl.js';
+import { LY, PC, SOL, length, place } from '../space.js';
+import { starfield, codeOfKelvin } from '../look/starfield.js';
+import { RSUN, explain, kindOf, life, mass, power, radius, words } from '../look/starkind.js';
+
+const TIERS = { low: 1, medium: 2, high: 3 }, // how many of the three parts of the catalogue are loaded
+  COMPLETE = [9.75, 11, 11.9], // down to which brightness, seen from the Sun, nothing is missing then
+  number = (v, digits = 3) =>
+    v >= 1000 ? Math.round(+v.toPrecision(digits)).toLocaleString('en-US') : String(+v.toPrecision(digits)),
+  years = y =>
+    (y >= 1e9 ? number(y / 1e9, 2) + ' billion' : y >= 1e6 ? number(y / 1e6, 2) + ' million' : number(y, 2)) + ' years';
+
+/** Bytes that lie in planes (all first bytes, then all second ones) back to numbers. */
+function unplane(b, at, n, Type) {
+  const w = Type.BYTES_PER_ELEMENT,
+    o = new Uint8Array(n * w);
+  for (let k = 0; k < w; k++) for (let i = 0, j = at + k * n; i < n; i++) o[i * w + k] = b[j++];
+  return new Type(o.buffer);
+}
 
 export default {
   id: 'stars',
   name: 'Stars',
   async make(U) {
-    const { THREE } = U,
-      { data } = await snap('sky'),
-      at = [],
-      as = [];
-    for (const s of data.stars) {
-      at.push(...fromRaDec(s[0], s[1], 200));
-      as.push(s[2], kelvin(+s[3] || 0.5));
+    const [hipFile, names, index] = await Promise.all([
+        U.load('core/stars-hip.bin.gz'),
+        U.load('core/stars-names.json.gz', 'json'),
+        U.load('core/stars-index.json', 'json'),
+      ]),
+      field = starfield(U),
+      items = new Map(), // the stars that somebody has asked for, id -> item
+      tiers = TIERS[U.q.name] || 3;
+    U.items.kind('star', 'Stars', 5);
+    U.starLimit = COMPLETE[0] - 2; // until the first files are in
+
+    /* ---- what is known of a star, as an item ---- */
+    const { facts: known } = names;
+    function star({ id, name, also = [], at, abs, teff, sp = '', rank = 0, anchor, extra, more, v }) {
+      if (items.has(id)) return items.get(id);
+      const [r, m, age, t, planets, stars] = known[id] || [];
+      if (t) teff = t;
+      const kind = kindOf(abs, teff, sp),
+        size = r || radius(abs, teff),
+        heavy = m || mass(abs, teff, kind),
+        far = length(at),
+        lum = power(abs, teff);
+      let pl;
+      const it = {
+        id,
+        name,
+        also,
+        kind: 'star',
+        rank,
+        r: size * RSUN,
+        teff,
+        lum,
+        abs,
+        look: kind,
+        at: () => (pl ??= place(U.anchor(anchor || id, at))),
+        text: `${words(kind, teff)}. ${explain(kind, teff)}`,
+        facts: async () => {
+          const span = life(abs, teff),
+            q = more ? await more().catch(() => []) : [];
+          return [
+            ['Distance from the Sun', `${number((far * PC) / LY, 4)} light years`],
+            ...(v === undefined ? [] : [['Brightness in our sky', `${v.toFixed(1)} mag${v < 6 ? ' (visible to the eye)' : ''}`]]),
+            ['Kind', words(kind, teff) + (sp ? `, spectral type ${sp}` : '')],
+            ['Temperature', `${number(teff, 3)} K${t || sp ? '' : ' (from its colour)'}`],
+            ['Size', `${number(size)} × the Sun${r ? '' : ' (estimated from light and temperature)'}`],
+            ...(heavy ? [['Mass', `${number(heavy)} × the Sun${m ? '' : ' (estimated)'}`]] : []),
+            ['Light', `${number(lum)} × the Sun${lum > 0.0001 ? '' : ''}`],
+            ...(age ? [['Age', years(age * 1e9)]] : span ? [['Stars like it live for', 'about ' + years(span)]] : []),
+            ...(stars > 1 ? [['Stars in its system', String(stars)]] : []),
+            ...(planets ? [['Known planets', String(planets)]] : []),
+            ...q,
+          ];
+        },
+        made: 'Its surface is generated from its size and temperature: nobody has seen it from close.',
+        ...extra,
+      };
+      items.set(id, it);
+      return it;
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-    g.setAttribute('a', new THREE.Float32BufferAttribute(as, 2));
-    const m = new THREE.ShaderMaterial({
-        uniforms: { ...U.u },
-        vertexShader: `${COMMON}${LAMP}${HEAT} attribute vec2 a; varying vec3 c;
-          void main(){ vec2 l = lamp(a.x); c = heat(a.y) * l.y; gl_PointSize = l.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-        fragmentShader: `${SPOT} varying vec3 c; void main(){ gl_FragColor = vec4(c * spot(gl_PointCoord), 1.); }`,
-        blending: THREE.AdditiveBlending,
-        depthTest: false,
-        depthWrite: false,
-        transparent: true,
-      }),
-      p = new THREE.Points(g, m);
-    p.frustumCulled = false;
-    return { mid: p };
+
+    /* ---- the Sun ---- */
+    const sun = star({
+      id: 'sun',
+      name: 'The Sun',
+      also: ['Sun', 'Sol'],
+      at: [0, 0, 0],
+      abs: 4.83,
+      teff: 5772,
+      sp: 'G2V',
+      rank: 100,
+      extra: {
+        r: RSUN,
+        lum: 1,
+        colour: '#fff1dc',
+        at: () => place(SOL),
+        text: 'Our star. It holds 99.8 percent of all the matter in the solar system, and its light needs eight minutes to reach the Earth.',
+        facts: () => [
+          ['Kind', 'Yellow dwarf, spectral type G2V'],
+          ['Temperature', '5,772 K at the surface, 15.7 million K in the core'],
+          ['Size', '1,391,400 km across, 109 × the Earth'],
+          ['Mass', '333,000 × the Earth'],
+          ['Turns once in', '25 days at the equator, 34 days near the poles'],
+          ['Age', '4.57 billion years'],
+          ['Will shine for', 'about 5 billion years more'],
+        ],
+        made: 'The pattern on its surface is generated, but has the true size and speed.',
+        links: [['NASA', 'https://science.nasa.gov/sun/']],
+      },
+    });
+    field.home = { id: 'sun', place: place(SOL), colour: [1, 0.96, 0.9], lum: 1, r: RSUN, item: sun };
+    field.add({
+      id: 'sun',
+      n: 1,
+      at: [0, 0, 0],
+      p: new Float32Array(3),
+      k: new Float32Array([4.83, codeOfKelvin(5772)]),
+      item: () => sun,
+      place: () => sun.at(),
+    });
+
+    /* ---- Hipparcos: the stars that people know, exact ---- */
+    const raw = new Uint8Array(hipFile),
+      N = new DataView(hipFile).getUint32(0, true),
+      xyz = unplane(raw, 4, N * 3, Float32Array),
+      V = unplane(raw, 4 + N * 12, N, Int16Array),
+      T = unplane(raw, 4 + N * 14, N, Uint16Array),
+      step = unplane(raw, 4 + N * 16, N, Uint16Array),
+      hip = new Uint32Array(N),
+      p = new Float32Array(N * 3),
+      k = new Float32Array(N * 2);
+    for (let i = 0, h = 0; i < N; i++) {
+      hip[i] = h += step[i];
+      for (let j = 0; j < 3; j++) p[i * 3 + j] = xyz[j * N + i];
+      k[i * 2] = V[i] / 100 + 5 - 5 * Math.log10(Math.hypot(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]));
+      k[i * 2 + 1] = codeOfKelvin(T[i]);
+    }
+    const rowOf = h => {
+        let a = 0,
+          b = N - 1;
+        while (a < b) {
+          const m = (a + b) >> 1;
+          if (hip[m] < h) a = m + 1;
+          else b = m;
+        }
+        return hip[a] === h ? a : -1;
+      },
+      named = new Map(names.names.map(n => [n[0], n]));
+    // a name of its own counts more than a letter, and bright stars more than faint ones
+    const rankOf = (name, v) =>
+      Math.max(
+        4,
+        Math.min(
+          88,
+          (/^(\S+ )?\S+$/.test(name) && !/\d|^(Alpha|Beta|Gamma|Delta) /.test(name) ? 60 : 40) - v * 6.5 + (v < 1.7 ? 14 : 0),
+        ),
+      );
+    function hipStar(i) {
+      const id = 'star:' + hip[i],
+        n = named.get(hip[i]);
+      return (
+        items.get(id) ||
+        star({
+          id,
+          name: n?.[1] || 'HIP ' + hip[i],
+          also: [...(n?.[2] ? n[2].split('|') : []), 'HIP ' + hip[i]],
+          at: [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
+          abs: k[i * 2],
+          teff: T[i],
+          v: V[i] / 100,
+          sp: n?.[3],
+          rank: n ? rankOf(n[1], V[i] / 100) : 2,
+        })
+      );
+    }
+    field.add({ id: 'hip', n: N, at: [0, 0, 0], p, k, item: hipStar });
+
+    /* ---- the others with a name: neighbours of the Sun and stars with planets ---- */
+    const M = names.more,
+      mp = new Float32Array(M.length * 3),
+      mk = new Float32Array(M.length * 2),
+      moreRow = new Map(M.map((m, i) => [m[0], i]));
+    M.forEach((m, i) => {
+      mp.set(m.slice(3, 6), i * 3);
+      mk[i * 2] = m[6] + 5 - 5 * Math.log10(Math.hypot(m[3], m[4], m[5]));
+      mk[i * 2 + 1] = codeOfKelvin(m[7]);
+    });
+    const moreStar = i => {
+      const m = M[i];
+      return (
+        items.get(m[0]) ||
+        star({
+          id: m[0],
+          name: m[1],
+          also: m[2] ? m[2].split('|') : [],
+          at: [mp[i * 3], mp[i * 3 + 1], mp[i * 3 + 2]],
+          abs: mk[i * 2],
+          teff: m[7],
+          v: m[6],
+          sp: m[8],
+          rank: Math.max(4, 22 - m[6]),
+        })
+      );
+    };
+    field.add({ id: 'more', n: M.length, at: [0, 0, 0], p: mp, k: mk, item: moreStar });
+
+    /* ---- Gaia: the rest, in files that come one after another ---- */
+    const cubes = index.cubes.map(([tier, file, from, n, x, y, z, size, first], no) => ({
+      no,
+      tier,
+      file,
+      from,
+      n,
+      at: [x, y, z],
+      size,
+      first,
+    }));
+    function gaiaStar(cube, i) {
+      const id = `gaia:@${cube.no}.${i}`;
+      if (items.has(id)) return items.get(id);
+      const s = field.read(cube.set, i),
+        d = length(s.at);
+      return star({
+        id,
+        name: words(kindOf(s.abs, s.teff), s.teff),
+        at: s.at,
+        abs: s.abs,
+        teff: s.teff,
+        v: s.abs + 5 * Math.log10(d) - 5,
+        rank: 1,
+        more: async () => {
+          const no = await number64(cube, i);
+          return [['Number in the Gaia catalogue', no]];
+        },
+      });
+    }
+    const idFiles = new Map();
+    async function number64(cube, i) {
+      if (!idFiles.has(cube.file))
+        idFiles.set(
+          cube.file,
+          U.load(`stars/ids/${cube.file}.bin.gz`).then(b => new Uint8Array(b)),
+        );
+      const b = await idFiles.get(cube.file),
+        n = b.length / 8;
+      let v = 0n;
+      for (let j = 7; j >= 0; j--) v = v * 256n + BigInt(b[j * n + cube.from + i]);
+      return String(v);
+    }
+    async function loadFile(no) {
+      const n = index.files[no][1],
+        b = new Uint8Array(await U.load(`stars/stars/${no}.bin.gz`));
+      for (const c of cubes) {
+        if (c.file !== no) continue;
+        const a = new Uint16Array(c.n * 4);
+        for (let i = 0, j = c.from; i < c.n; i++, j++) {
+          a[i * 4] = b[j] | (b[n + j] << 8);
+          a[i * 4 + 1] = b[2 * n + j] | (b[3 * n + j] << 8);
+          a[i * 4 + 2] = b[4 * n + j] | (b[5 * n + j] << 8);
+          a[i * 4 + 3] = b[6 * n + j] | (b[7 * n + j] << 8);
+        }
+        c.set = field.add({ id: 'gaia:' + c.no, n: c.n, at: c.at, size: c.size, a, item: i => gaiaStar(c, i) });
+        await new Promise(r => setTimeout(r, 0)); // room for a picture in between
+      }
+    }
+    /** The files that matter most from where the camera is come first. */
+    async function loadAll() {
+      const left = new Set(index.files.map((_, i) => i).filter(i => index.files[i][0] < tiers)),
+        worth = no => {
+          const c = [0, 1, 2].map(i => U.cam.at.a.at[i] + U.cam.at.p[i] / PC);
+          let best = 99;
+          for (const q of cubes)
+            if (q.file === no) {
+              const d = Math.max(10, Math.hypot(...q.at.map((v, i) => v + q.size / 2 - c[i])) - q.size * 0.87);
+              best = Math.min(best, q.first + 5 * Math.log10(d) - 5);
+            }
+          return best;
+        };
+      const next = async () => {
+        while (left.size) {
+          const lowest = Math.min(...[...left].map(i => index.files[i][0])),
+            no = [...left].filter(i => index.files[i][0] === lowest).sort((a, b) => worth(a) - worth(b))[0];
+          left.delete(no);
+          try {
+            await loadFile(no);
+          } catch (e) {
+            console.warn('universe: stars', no, e.message);
+          }
+          if (![...left].some(i => index.files[i][0] === lowest)) U.starLimit = COMPLETE[lowest];
+        }
+      };
+      await Promise.all([next(), next(), next()]);
+      field.complete = true;
+      U.emit('stars');
+    }
+    loadAll();
+
+    /* ---- names on screen and in the search ---- */
+    const wellKnown = [
+      { item: () => sun, x: 0, y: 0, z: 0, abs: 4.83, rank: 100 },
+      ...names.names
+        .map(n => [rowOf(n[0]), n])
+        .filter(([i]) => i >= 0)
+        .map(([i, n]) => ({
+          item: () => hipStar(i),
+          x: p[i * 3],
+          y: p[i * 3 + 1],
+          z: p[i * 3 + 2],
+          abs: k[i * 2],
+          rank: rankOf(n[1], V[i] / 100),
+          names: [n[1], ...n[2].split('|')],
+        })),
+      ...M.map((m, i) => ({
+        item: () => moreStar(i),
+        x: mp[i * 3],
+        y: mp[i * 3 + 1],
+        z: mp[i * 3 + 2],
+        abs: mk[i * 2],
+        rank: Math.max(4, 22 - m[6]),
+        names: [m[1], ...m[2].split('|')],
+      })),
+    ].sort((a, b) => b.rank - a.rank);
+    const plain = s =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    let folded;
+    U.items.add(sun);
+    U.items.source({
+      kinds: { star: N + M.length + index.files.reduce((s, f) => s + (f[0] < tiers ? f[1] : 0), 0) },
+      find(id) {
+        if (items.has(id)) return items.get(id);
+        const m = /^star:(\d+)$/.exec(id);
+        if (m) {
+          const i = rowOf(+m[1]);
+          return i < 0 ? null : hipStar(i);
+        }
+        if (moreRow.has(id)) return moreStar(moreRow.get(id));
+        const g = /^gaia:@(\d+)\.(\d+)$/.exec(id),
+          c = g && cubes[+g[1]];
+        return c?.set && +g[2] < c.n ? gaiaStar(c, +g[2]) : null;
+      },
+      search(q, n) {
+        const h = /^hip ?(\d+)$/.exec(q);
+        if (h) {
+          const i = rowOf(+h[1]);
+          return i < 0 ? [] : [hipStar(i)];
+        }
+        folded ??= wellKnown.map(w => (w.names || []).map(plain));
+        const got = [],
+          parts = q.split(/\s+/);
+        for (let i = 0; i < folded.length; i++) {
+          let s = 0;
+          for (const t of folded[i])
+            s = Math.max(
+              s,
+              t === q ? 4 : t.startsWith(q) ? 3 : t.includes(' ' + q) ? 2 : parts.every(w => t.includes(w)) ? 1 : 0,
+            );
+          if (s) got.push([s * 1000 + wellKnown[i].rank, i]);
+        }
+        return got
+          .sort((a, b) => b[0] - a[0])
+          .slice(0, n)
+          .map(g => wellKnown[g[1]].item());
+      },
+      list: (kind, from, n) => wellKnown.slice(1 + from, 1 + from + n).map(w => w.item()),
+    });
+
+    // the planets layer had a Sun of its own at first
+    U.on('layer', id => {
+      const old = id === 'planets' && U.items.find('sun');
+      if (!old || old === sun) return;
+      old.mesh?.scale.setScalar(0);
+      U.items.add(sun);
+    });
+
+    const rel = [0, 0, 0];
+    return {
+      mid: field.group,
+      near: field.near,
+      field,
+      update: field.update,
+      room: field.room,
+      pick: (dir, angle) => field.pick(dir, angle),
+      lights: field.lights,
+      labels(f, add) {
+        const at = U.cam.at,
+          c = [0, 1, 2].map(i => at.a.at[i] + at.p[i] / PC);
+        let n = 0;
+        const near = field.nearest;
+        for (const w of wellKnown) {
+          rel[0] = w.x - c[0];
+          rel[1] = w.y - c[1];
+          rel[2] = w.z - c[2];
+          const d = length(rel),
+            m = w.abs + 5 * Math.log10(Math.max(d, 1e-9)) - 5,
+            // what is faint from here loses, what is close gains
+            weight = w.rank - Math.max(0, m - 1.5) * 9 + 40 * Math.max(0, 1 - d / 2);
+          if (weight < 12) continue;
+          for (let i = 0; i < 3; i++) rel[i] *= PC;
+          add(w.item(), Math.min(100, weight), rel);
+          if (++n > 70) break;
+        }
+        if (near && near.d < 0.5 && near.set) add(near.set.item(near.i), 45);
+      },
+    };
   },
 };
+/** The seed of a star's looks. */
+export const seedOf = id => dice(id)() * 1000;

@@ -100,7 +100,7 @@ const balls = new Map(),
 /**
  * Air around a ball, to be laid over it after it is drawn. o: see airUniforms. squash: flattening (Saturn: 0.098), pole: its axis.
  * bare: only beside the ball, for surfaces that work out the air in front of themselves.
- * Gives { mesh, uniforms, update(rel, sun, star) }. rel: km from the camera to the middle. sun: unit vector to the star. star: its light, [1, 1, 1] is full.
+ * Gives { mesh, uniforms, update(rel, sun, star), aim(pole) }. rel: km from the camera to the middle. sun: unit vector to the star. star: its light, [1, 1, 1] is full.
  */
 export function airShell(U, o) {
   const { r, squash = 0, pole = [0, 0, 1], bare = false } = o,
@@ -154,13 +154,19 @@ export function airShell(U, o) {
   // the ball of triangles has to enclose the round one, and a flattened planet needs a flattened shell
   const grow = (top * r * 1.0005) / Math.cos(Math.PI / (seg / 2)),
     s = 1 / (1 - squash) - 1,
-    e = axis.toArray();
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+    up = new THREE.Vector3(0, 1, 0);
   mesh.scale.set(grow, grow * (1 - squash), grow);
-  uniforms.uRound.value.set(...[0, 1, 2].flatMap(i => [0, 1, 2].map(j => (i === j ? 1 : 0) + s * e[i] * e[j])));
+  /** Sets the axis of a flattened ball. */
+  const aim = e => {
+    axis.set(e[0], e[1], e[2]);
+    mesh.quaternion.setFromUnitVectors(up, axis);
+    uniforms.uRound.value.set(...[0, 1, 2].flatMap(i => [0, 1, 2].map(j => (i === j ? 1 : 0) + s * e[i] * e[j])));
+  };
+  aim(axis.toArray());
   return {
     mesh,
     uniforms,
+    aim,
     update(rel, sun, star) {
       mesh.position.set(rel[0], rel[1], rel[2]);
       uniforms.uCam.value.set(-rel[0] / r, -rel[1] / r, -rel[2] / r);

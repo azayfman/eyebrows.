@@ -103,7 +103,7 @@ export function mapSet(U, o, as = 'uMap') {
         }
         U.wake(300);
       }
-      if (px < 6 || due || performance.now() < again) return;
+      if (due || performance.now() < again || (px < 6 && have < 2)) return;
       if (!have) return void get(1);
       let k = 1;
       while (k < limit && k * 1024 < px * 0.75) k *= 2;

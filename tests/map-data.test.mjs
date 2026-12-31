@@ -176,7 +176,15 @@ const answers = {
     ]),
   'ioda.inetintel': url => {
     asked.push(url);
-    return J({ data: [{ entity: { code: 'IR', name: 'Iran' }, scores: { overall: 900 } }] });
+    const drop = (code, scores) => ({ entity: { code, name: code }, scores, event_cnt: 1 });
+    return J({
+      data: [
+        drop('IR', { 'bgp.median': 177304, 'gtr.median': 1111, overall: 197e6 }),
+        drop('KM', { 'ping-slash24.median': 12000, overall: 12000 }),
+        drop('PR', { 'merit-nt.median': 781308, overall: 781308 }),
+        drop('GE', { 'merit-nt.median': 1924296, overall: 0 }),
+      ],
+    });
   },
   'open-meteo.com': url => {
     asked.push(url);
@@ -684,7 +692,25 @@ check('an aircraft with no height sent is not put on the ground', mil[0] === 'No
 check('an aircraft on the ground is', mil[1]?.startsWith('On the ground'), mil);
 
 /* outages: an answer of our own */
-await inPage(m => m.all('outages'));
+const down = await inPage(async m => [
+  (await m.all('outages')).items.map(x => [x.title, x.sub, x.facts.find(f => f[0] === 'Seen in')[1], x.text.slice(0, 27)]),
+  [...(await m.MEASURES.find(x => x.id === 'ioda').load())].map(x => [x[0], Math.round(x[1] * 10) / 10]),
+]);
+check(
+  'an outage is told in words, not in a score of millions',
+  JSON.stringify(down[0]) ===
+    JSON.stringify([
+      ['IR', 'Possible internet outage, very large', 'Routes announced (BGP), Google traffic', 'Size is how much was lost a'],
+      ['KM', 'Possible internet outage, medium', 'Networks answering (ping)', 'Size is how much was lost a'],
+      ['PR', 'Drop in background traffic only', 'Background traffic (telescope)', 'Only the background traffic'],
+    ]),
+  down[0],
+);
+check(
+  'colours by outage are hours, and only of drops that can be trusted',
+  JSON.stringify(down[1]) === '[["IRN",29.6],["COM",2]]',
+  down[1],
+);
 check(
   'outage questions carry a mark of this site, so that a cached answer for another site is not used',
   asked.some(u => /ioda/.test(u) && /&for=\w+/.test(u)),

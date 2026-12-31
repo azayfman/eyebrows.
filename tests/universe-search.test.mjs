@@ -1,0 +1,175 @@
+// The search of the universe: catalogue numbers in every spelling, planets with and without a space, everyday names, slips of the
+// finger, and what the real search box does with them.
+import { browser, checks, context, open, serve } from './lib.mjs';
+import { key, plain, query, rate, slips } from '../js/universe/names.js';
+const { check, done } = checks('universe-search');
+
+/* ---- how names are compared ---- */
+for (const [a, b] of [
+  ['M31', 'Messier 31'],
+  ['M 31', 'messier31'],
+  ['NGC4151', 'NGC 4151'],
+  ['Kepler-186f', 'Kepler-186 f'],
+  ['Gliese 667 Cc', 'GJ 667 C c'],
+  ['Gl 581', 'GJ 581'],
+  ['Sharpless 2-264', 'Sh2-264'],
+  ['Sharpless 101', 'Sh 2-101'],
+  ['Barnard 33', 'B33'],
+  ["Barnard's Star", 'barnards star'],
+  ['ʻOumuamua', "'oumuamua"],
+  ['SMSS J0313−6708', 'SMSS J0313-6708'],
+  ['α Centauri', 'Alpha Centauri'],
+  ['The Moon', 'moon'],
+])
+  check(`"${a}" and "${b}" are the same name`, key(a) === key(b), [key(a), key(b)]);
+check('M 1-2 is not M 12', key('M 1-2') !== key('M 12'));
+check('M87* is not M87', key('M 87*') !== key('M87'));
+check(
+  'accents and dashes do not count',
+  plain('Chang’e 4, Von Kármán') === 'change 4 von karman',
+  plain('Chang’e 4, Von Kármán'),
+);
+const better = (q, a, b) => rate(query(q), a) > rate(query(q), b);
+check('a whole number beats a longer one', better('M1', 'M1', 'M104') && rate(query('M1'), 'M104') < 10);
+check('a whole word beats the start of one', better('mars', 'Mars Orbiter', 'Marsden'));
+check('nothing is found in the middle of a word from three letters', !rate(query('MRO'), 'Timrose'));
+check('but from more', rate(query('mroses'), 'Timroses') > 0);
+check(
+  'slips are counted',
+  slips('andromida', 'andromeda', 2) === 1 && slips('sautrn', 'saturn', 2) === 1 && slips('abc', 'xyz', 1) > 1,
+);
+
+/* ---- in the running app ---- */
+const site = await serve(),
+  br = await browser({ maps: true }),
+  ctx = await context(br, { viewport: { width: 900, height: 600 }, reducedMotion: 'reduce' });
+await ctx.addInitScript(() => {
+  localStorage.setItem('hb.universe.level', '"low"');
+  localStorage.setItem('hb.universe.met', 'true');
+});
+const { p: page, errs } = await open(ctx, site.base, '#/astro/universe');
+await page.waitForFunction(() => document.querySelector('canvas.space')?.universe, null, { timeout: 30000 });
+const uni = (code, x) =>
+  page.evaluate(
+    ([code, x]) =>
+      new (Object.getPrototypeOf(async () => {}).constructor)('U', 'x', code)(document.querySelector('canvas.space').universe, x),
+    [code, x],
+  );
+await uni('await U.complete; U.play(false);');
+// the satellites come a moment after the rest
+await page.waitForFunction(() => document.querySelector('canvas.space').universe.items.find('sat:25544'), null, {
+  timeout: 15000,
+});
+const first = words =>
+  uni(
+    `const out = {};
+     for (const w of x) { const i = (await U.items.search(w, 3))[0]; out[w] = i ? { id: i.id, name: i.name, all: [i.id, i.name, ...(i.also || [])] } : null; }
+     return out;`,
+    words,
+  );
+
+const numbers = Array.from({ length: 110 }, (_, i) => i + 1),
+  M = await first(numbers.flatMap(n => [`M${n}`, `m ${n}`, `Messier ${n}`])),
+  // a cloud of stars, a pair of stars and four stars, which not every catalogue counts
+  hard = new Set([24, 40, 73]);
+const wrong = Object.entries(M)
+  .filter(([w, x]) => {
+    const n = w.match(/\d+/)[0];
+    return (
+      !hard.has(+n) &&
+      !x?.all.some(a =>
+        plain(a)
+          .split(' ')
+          .concat(key(a))
+          .includes('m' + n),
+      )
+    );
+  })
+  .map(([w, x]) => `${w}: ${x?.name}`);
+check('all numbers of Messier lead to the right thing in three spellings', !wrong.length, wrong.slice(0, 12));
+for (const [w, id] of [
+  ['M1', 'M1'],
+  ['M 1', 'M1'],
+  ['Messier 1', 'M1'],
+  ['M8', 'M8'],
+  ['M16', 'M16'],
+  ['M 31', 'M31'],
+  ['M87*', 'M87*'],
+])
+  check(`"${w}" gives ${id} first`, (await first([w]))[w]?.id === id, (await first([w]))[w]);
+
+const PLANETS =
+    'Kepler-186f Kepler-452b Kepler-22b Kepler-16b Kepler-1649c TRAPPIST-1e K2-18b WASP-12b WASP-39b WASP-76b WASP-96b WASP-107b WASP-121b HAT-P-7b TrES-2b CoRoT-7b J1407b HD189733b TOI-700d'.split(
+      ' ',
+    ),
+  got = await first([...PLANETS, 'Wolf 1061c', 'Gliese 667 Cc', '2M1207b', 'kepler 186 f']);
+check(
+  'planets are found the way they are usually written',
+  Object.values(got).every(x => x?.id.startsWith('planet:')),
+  Object.entries(got).filter(([, x]) => !x?.id.startsWith('planet:')),
+);
+check('and it is the right one', got['Kepler-186f']?.name === 'Kepler-186 f', got['Kepler-186f']);
+
+const WANT = {
+    NGC4151: 'NGC4151',
+    'NGC 4151': 'NGC4151',
+    'galaxy NGC 4151': 'NGC4151',
+    'IC 1805': 'IC1805',
+    'Barnard 33': 'B33',
+    'Pole star': 'star:11767',
+    'north star': 'star:11767',
+    'dog star': 'star:32349',
+    'closest star': 'star:70890',
+    'evening star': 'venus',
+    'planet mars': 'mars',
+    'the plough': 'con:UMa',
+    "Orion's Belt": 'con:Ori',
+    'southern cross': 'con:Cru',
+    'moon landing': 'moon-apollo-11-sea-of-tranquility',
+    'mars rover': 'mars-gale-crater-curiosity',
+    crab: 'M1',
+    orion: 'con:Ori',
+    andromeda: 'M31',
+    hubble: 'sat:20580',
+    webb: '-170',
+    iss: 'sat:25544',
+    halley: '1P/Halley',
+    io: 'Io',
+    moon: 'moon',
+    sun: 'sun',
+    galaxy: 'milkyway',
+    'HIP 11767': 'star:11767',
+    'trappist 1': 'gaia:2635476908753563008',
+  },
+  have = await first(Object.keys(WANT));
+for (const [w, id] of Object.entries(WANT)) check(`"${w}" gives ${id} first`, have[w]?.id === id, have[w]);
+check('"MRO" does not find everybody with these letters', !/imr/i.test((await first(['MRO'])).MRO?.name || ''));
+const slip = await uni(`return (await U.items.close('andromida')).map(i => i.id)`);
+check('a slip of the finger offers what was meant', slip[0] === 'M31', slip);
+
+/* ---- the search box itself ---- */
+const rows = () => page.locator('.ures [role=option] .t').allInnerTexts(),
+  type = async words => {
+    await page.keyboard.press('/');
+    await page.fill('.ufield', words);
+    await page.waitForFunction(() => document.querySelector('.ures').textContent, null, { timeout: 8000 });
+    await page.waitForTimeout(400);
+  };
+await type('M1');
+check('the box shows the Crab Nebula for M1', /Crab/.test((await rows())[0]), await rows());
+await page.keyboard.press('Enter');
+check('and Enter goes there', (await uni('return U.chosen?.id')) === 'M1');
+await type('Kepler-186f');
+check('the box finds Kepler-186f', /Kepler-186 f/.test((await rows())[0]), await rows());
+await type('pole star');
+check('it says why Polaris was found', /Polaris\s*Pole star/.test((await rows())[0]), await rows());
+await type('andromida');
+check(
+  'it asks whether something else was meant',
+  /Did you mean/i.test(await page.innerText('.ures')),
+  await page.innerText('.ures'),
+);
+check('no errors on the page', !errs.length, errs);
+await br.close();
+site.close();
+done();

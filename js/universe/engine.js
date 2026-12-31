@@ -8,16 +8,15 @@ import { compact } from '../core/dom.js';
 import * as E from '../astro/ephem.js';
 import { AU, MPC, PC, SOL, anchor, between, length, place, rebased } from './space.js';
 import { registry } from './items.js';
+import { loader } from './files.js';
+import { letGo } from './kept.js';
+import { LEVEL, beside, chipOf, guess, learn, room as enoughRoom, saving } from './level.js';
+import { memory } from './memory.js';
+import { makePace } from './pace.js';
 import { makePost } from './post.js';
 import { makeFly } from './fly.js';
 
-const UNIT = { far: MPC, mid: PC, near: 1 },
-  // what a level of detail means. steps: samples of a ray through a cloud. seg: rings of a ball. tex: widest map. lots: share of the catalogues
-  LEVEL = {
-    low: { dpr: 1, steps: 24, seg: 64, tex: 2048, lots: 0.25, msaa: 0 },
-    medium: { dpr: 1.5, steps: 40, seg: 96, tex: 4096, lots: 0.5, msaa: 2 },
-    high: { dpr: 2, steps: 64, seg: 160, tex: 8192, lots: 1, msaa: 4 },
-  };
+const UNIT = { far: MPC, mid: PC, near: 1 };
 
 /** S: the shared state of Astro (S.t is the time in milliseconds). say: tells the person something. tick: moves the clock on. */
 export function engine(S, { say = () => {}, tick: clock } = {}) {
@@ -38,7 +37,9 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
         ? THREE.HalfFloatType
         : THREE.UnsignedByteType,
     asked = pref('universe.level', 'auto'),
-    name = LEVEL[asked] ? asked : compact() || (navigator.hardwareConcurrency || 4) < 4 ? 'medium' : 'high';
+    chip = chipOf(gl),
+    name = LEVEL[asked] ? asked : guess(chip),
+    save = saving();
 
   const on = new Map(),
     U = {
@@ -47,13 +48,15 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
       canvas,
       renderer,
       say,
-      /** Level of detail. auto: whether the sharpness follows the speed of the device. */
+      /** Level of detail, see level.js. auto: whether it follows the speed of the device. save: spare the connection. */
       q: {
         name,
         auto: asked === 'auto',
         phone: compact(),
+        save,
         ...LEVEL[name],
-        tex: Math.min(LEVEL[name].tex, renderer.capabilities.maxTextureSize),
+        tex: Math.min(save ? 2048 : LEVEL[name].tex, renderer.capabilities.maxTextureSize),
+        lots: save ? LEVEL.low.lots : LEVEL[name].lots,
       },
       items: registry(),
       layers: new Map(),
@@ -78,6 +81,9 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
         uBack: { value: null },
       },
       show: pref('universe.show', {}),
+      kept: new Map(), // see kept.js
+      /** Ends when this universe is closed. Whatever listens to the window or runs beside it has to end with it. */
+      life: new AbortController(),
       on(what, f) {
         on.set(what, [...(on.get(what) || []), f]);
         return () =>
@@ -91,28 +97,49 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
     };
 
   /* ---- files ---- */
-  const files = { due: 0, done: 0 };
-  U.files = files;
-  /**
-   * A file under data/universe/. Names that end in .gz are unpacked. as: 'json', 'buffer' or 'text'.
-   * Files under core/ are kept for use without a connection, so only small ones belong there.
-   */
-  U.load = async (path, as = 'buffer') => {
-    files.due++;
+  /** A file under data/universe/: U.load(path, as, rank), see files.js. */
+  U.files = loader(() => {
     U.emit('load');
-    try {
-      const r = await fetch(new URL('../../data/universe/' + path, import.meta.url));
-      if (!r.ok) throw new Error(`${path}: ${r.status}`);
-      const zipped = /\.gz(\?|$)/.test(path),
-        b = zipped
-          ? await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-          : await r.arrayBuffer();
-      return as === 'buffer' ? b : as === 'text' ? new TextDecoder().decode(b) : JSON.parse(new TextDecoder().decode(b));
-    } finally {
-      files.done++;
-      U.emit('load');
-    }
+    U.wake(1500); // what it brought has to be seen, also while time is stopped
+  });
+  U.load = U.files.load;
+  /** What lies on the graphics chip, see memory.js. */
+  U.memory = memory(gl, (U.q.phone ? 250 : LEVEL[name].room) * 1e6);
+  /** How long something that nobody looks at any more may stay. ms: the usual time. When memory is short it goes almost at once. */
+  U.keep = ms => (U.memory.tight ? ms / 40 : ms);
+  const passing = [],
+    hidden = new WeakMap(); // shapes: since when nobody has seen them, 0 once they are off the chip
+  /**
+   * For something large that is only seen now and then. Gives a function to be called in every picture that shows it.
+   * drop: gives its memory back, and is called when it has not been seen for ms milliseconds.
+   */
+  U.passing = (ms, drop) => {
+    const x = { ms, drop, at: 0 };
+    passing.push(x);
+    return () => (x.at = performance.now());
   };
+  function tidy(now) {
+    for (const x of passing)
+      if (x.at && now - x.at > U.keep(x.ms)) {
+        x.at = 0;
+        x.drop();
+      }
+    if (!U.memory.tight) return;
+    // shapes that are hidden leave the graphics chip. The next picture that shows one sends it again
+    const shown = new Set(),
+      all = f => Object.values(U.scenes).forEach(f);
+    all(s => s.traverseVisible(o => o.geometry && shown.add(o.geometry)));
+    all(s =>
+      s.traverse(({ geometry: g }) => {
+        if (!g || shown.has(g)) return void hidden.delete(g);
+        if (!hidden.has(g)) hidden.set(g, now);
+        else if (now - hidden.get(g) > 1500 && hidden.get(g)) {
+          g.dispose();
+          hidden.set(g, 0);
+        }
+      }),
+    );
+  }
 
   /* ---- places ---- */
   const anchors = new Map([['sun', SOL]]);
@@ -225,16 +252,18 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
     main,
     w = 0,
     h = 0,
-    sharp = 1;
+    smooth = 0;
   function size() {
     const box = canvas.parentElement?.getBoundingClientRect(),
       cw = Math.round(box?.width || 0),
       ch = Math.round(box?.height || 0);
     if (!cw || !ch) return false;
-    const dpr = Math.min(devicePixelRatio || 1, U.q.dpr) * sharp,
+    const dpr = Math.min(devicePixelRatio || 1, U.q.dpr) * pace.sharp,
       nw = Math.max(2, Math.round(cw * dpr)),
-      nh = Math.max(2, Math.round(ch * dpr));
-    if (nw === w && nh === h) return true;
+      nh = Math.max(2, Math.round(ch * dpr)),
+      many = dpr > 1.7 ? Math.min(2, U.q.msaa) : U.q.msaa; // where the dots are that small, two samples for each are plenty
+    if (nw === w && nh === h && many === smooth) return true;
+    smooth = many;
     w = nw;
     h = nh;
     renderer.setPixelRatio(1);
@@ -242,7 +271,7 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
     sky?.dispose();
     main?.dispose();
     sky = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: false });
-    main = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: true, samples: U.q.msaa });
+    main = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: true, samples: many });
     post.size(w, h);
     U.u.uRes.value.set(w, h);
     U.u.uDpr.value = w / cw;
@@ -253,25 +282,63 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
     return true;
   }
   const fly = (U.fly = makeFly(U));
+  const pace = (U.pace = makePace());
   let last = 0,
     raf = 0,
+    timer = 0,
     playing = false,
     awake = 0,
     frames = 0,
-    slow = [];
+    stirred = 0, // pixels a second that something moves by itself
+    flow = 1, // 0 while time is stopped: then nothing moves by itself
+    drawnAt = 0; // the time that the last picture shows
+  const next = () => (raf ||= requestAnimationFrame(tick));
   /** Something changed: draws at full speed for a while. */
   U.wake = (ms = 3000) => {
     awake = Math.max(awake, performance.now() + ms);
-    if (playing && !raf) raf = requestAnimationFrame(tick);
+    if (playing) next();
   };
+  /**
+   * Called by whoever draws something that moves by itself (a boiling star, a turning disc), in every picture in which it can be seen.
+   * speed: pixels a second. With nobody at the controls there are only as many pictures as the quickest movement needs.
+   */
+  U.stir = (speed = 25) => (stirred = Math.max(stirred, speed));
+  /** Pictures a second that are enough when nobody touches anything. With time stopped the eye still gets used to the light for a while. */
+  const enough = now =>
+    !S.play && flow < 0.01 && now > awake + 5000 ? 0 : Math.min(60, Math.max(8, 2.5 * Math.max(flow * stirred, drift)));
+  let drift = 0, // pixels a second that what is close moves past the camera
+    seenAt = new Map();
+  function watch(f, s) {
+    const now = new Map(),
+      near = [f.room.item, U.chosen].filter(Boolean);
+    drift = 0;
+    for (const it of new Set([...near, ...near.map(x => U.items.find(x.parent))])) {
+      const pl = it?.at?.(f.d);
+      if (!pl) continue;
+      const r = U.rel(pl),
+        d = length(r),
+        old = seenAt.get(it);
+      now.set(it, r);
+      if (old && s < 1)
+        drift = Math.max(
+          drift,
+          (Math.hypot(r[0] - old[0], r[1] - old[1], r[2] - old[2]) / Math.max(d - (it.r || 0), d * 1e-3, 1e-3) / s) * f.px,
+        );
+    }
+    seenAt = now;
+  }
   /** One picture. Tests call it to be sure that what they changed can be seen. */
   U.draw = (now = performance.now()) => {
     if (!size()) return;
-    const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)),
+    const past = Math.max(0.001, (now - last) / 1000), // seconds since the last picture
+      dt = Math.min(0.1, past),
       cam = U.cam;
     last = now;
     clock?.();
-    U.u.uTime.value = (now / 1000) % 3600;
+    // while time is stopped nothing moves by itself, except the lights that one flies past
+    flow += ((S.play || U.u.uWarp.value > 0 ? 1 : 0) - flow) * Math.min(1, dt * 4);
+    U.u.uTime.value = (U.u.uTime.value + Math.min(0.25, past) * flow) % 3600;
+    stirred = 0;
     const f = {
       now,
       dt,
@@ -323,41 +390,83 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
     renderer.render(U.scenes.near, cams.near);
     post.show(main);
     canvas.dataset.frames = ++frames;
+    watch(f, past);
+    drawnAt = S.t;
+    if (frames % 16 === 0) tidy(now);
     U.emit('draw', f);
   };
   function tick(now) {
     raf = 0;
     if (!playing || document.hidden || !canvas.isConnected) return;
-    // little moves by itself: half the pictures are enough and spare the battery
-    if (now < awake || (S.play && Math.abs(S.rate) > 60) || now - last > 30) {
-      const gap = now - last;
-      U.draw(now);
-      if (U.q.auto && gap < 400) pace(gap);
+    // little moves by itself, so a few pictures are enough and spare the battery; with time stopped nothing does, and none is needed
+    if (S.t !== drawnAt && !S.play) awake = Math.max(awake, now + 300); // another date was chosen
+    const quick = now < awake || (S.play && Math.abs(S.rate) > 60),
+      few = quick ? 60 : enough(now),
+      full = few > 40, // at each beat of the screen
+      due = !pace.counting && (full || (few && now - last > 1000 / few - (few > 24 ? 6 : 18)));
+    if (U.q.auto) {
+      pace.tick(now, due, full, U.whole && !U.files.hurry);
+      if (pace.poor) settle(-1);
+      else if (!full && !tried && now > awake + 1500 && U.whole && !U.files.hurry) time();
     }
-    raf ||= requestAnimationFrame(tick); // a part may have asked for it while it was drawn
+    if (due) U.draw(now);
+    else if (!few) U.emit('still');
+    if (full || pace.counting || few > 24) next();
+    else {
+      clearTimeout(timer);
+      timer = setTimeout(next, few ? 1000 / few - 14 : 200); // with time stopped this only looks whether that has changed
+    }
   }
-  /** Fewer pixels on a device that cannot keep up, and more again when it can. */
-  function pace(gap) {
-    if (performance.now() > awake) return;
-    slow.push(gap);
-    if (slow.length < 40) return;
-    const mid = slow.sort((a, b) => a - b)[20];
-    slow = [];
-    const to = mid > 28 ? sharp * 0.85 : mid < 14 ? sharp * 1.08 : sharp;
-    sharp = Math.min(1, Math.max(0.5, to));
+  const { signal } = U.life;
+  document.addEventListener('visibilitychange', () => U.wake(), { signal });
+  addEventListener('resize', () => U.wake(), { signal });
+  let tried = name === 'high' || U.q.phone, // a phone stays at medium: more would cost its owner data and power
+    settled = false;
+  /** Another level suits this device better. What can change at once does; the rest counts from the next opening. */
+  function settle(by) {
+    const to = beside(name, by);
+    if (settled || to === name) return;
+    settled = tried = true;
+    learn(chip, to);
+    U.q.msaa = LEVEL[to].msaa;
+    if (by > 0) U.q.dpr = LEVEL[to].dpr;
   }
-  document.addEventListener('visibilitychange', () => U.wake());
-  addEventListener('resize', () => U.wake());
+  /** This device cannot hold it: a lower level from the next opening on, if the choice is left to us. */
+  U.easier = () => U.q.auto && settle(-1);
+  /** Once, while nobody touches anything: how long the chip takes for a picture. Reading a dot back makes it finish. */
+  function time() {
+    tried = true;
+    const dot = new Uint8Array(4),
+      one = () => {
+        U.draw();
+        renderer.setRenderTarget(null);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+        return performance.now();
+      },
+      from = one();
+    one();
+    if (enoughRoom((one() - from) / 2, name, beside(name, 1))) settle(1);
+  }
   /** Whether the picture is on screen. */
   U.play = yes => {
     playing = yes;
     last = performance.now();
     fly.active?.(yes);
     if (yes) U.wake();
-    else (cancelAnimationFrame(raf), (raf = 0));
+    else (cancelAnimationFrame(raf), clearTimeout(timer), (raf = 0));
   };
-  // another tab may take the graphics chip away for a while; three.js builds everything again when it comes back
-  canvas.addEventListener('webglcontextrestored', () => U.wake());
+  /** Lets go of everything: the graphics chip, the files that are on their way, the workers, and whoever listens. */
+  U.close = () => {
+    U.play(false);
+    U.life.abort();
+    U.files.close();
+    on.clear();
+    letGo();
+    renderer.dispose();
+    if (!gl.isContextLost()) renderer.forceContextLoss();
+    canvas.remove();
+    delete canvas.universe;
+  };
   canvas.universe = U; // for the tests
   return U;
 }

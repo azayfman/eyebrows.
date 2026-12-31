@@ -2,8 +2,9 @@
 // curved, pale one of dust that stays behind on the orbit. Drawn as light along each ray, so that one can fly through it.
 import * as THREE from '../../../vendor/three.mjs';
 import { COMMON, NOISE } from '../glsl.js';
+import { lasting } from '../kept.js';
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
+const BOX = lasting(new THREE.BoxGeometry(1, 1, 1));
 // the box in lengths of the tail: x away from the Sun, y behind on the orbit
 const LOW = [-0.14, -0.2, -0.16],
   HIGH = [1.12, 0.78, 0.16];

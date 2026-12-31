@@ -617,7 +617,10 @@ export default {
       if (!b.surface) {
         b.surface = makeSurface(U, { id: b.id, ...o });
         near.add(b.surface.group);
+        const ring = o.ring && b.disc?.texture();
+        if (ring) b.surface.shadeBy(ring);
       }
+      b.seen = f.now;
       lay(b, f);
       family(b, o.a);
       // the place that the maps sharpen around: below the camera, moved towards where one looks
@@ -818,6 +821,12 @@ export default {
     }
     function hide(b, f) {
       if (b.surface) b.surface.rest(f);
+      // when the graphics chip is full, worlds that one has left are made anew at the next visit
+      if (b.surface && U.memory.tight && f.now - b.seen > 20e3) {
+        near.remove(b.surface.group);
+        for (const x of [b.clouds, b.lights, b.surface]) x?.dispose();
+        b.clouds = b.lights = b.surface = null;
+      }
       if (b.disc) b.disc.group.visible = false;
       if (b.rock) b.rock.group.visible = false;
     }

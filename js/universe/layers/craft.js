@@ -339,7 +339,7 @@ export default {
       lights.done();
       if (bodies.size > 2)
         for (const [it, b] of bodies)
-          if (f.now - b.seen > 5000) {
+          if (f.now - b.seen > U.keep(5000)) {
             near.remove(b.body.group);
             b.body.dispose();
             bodies.delete(it);

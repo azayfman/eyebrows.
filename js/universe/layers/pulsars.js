@@ -434,7 +434,7 @@ export default {
           if (dressed !== best) look.dress((dressed = best));
           look.update(f, best, rel, show);
           look.group.visible = true;
-          U.wake(400);
+          U.stir();
         } else if (look) look.group.visible = false;
         // the ball itself takes over from the point
         if (px > 1.5) uOff.value.set(0, 0, 0, best.i);

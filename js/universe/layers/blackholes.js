@@ -558,7 +558,7 @@ export default {
           if (L.wide) {
             const w = (h.wide.outer / Math.max(km, h.wide.outer)) * f.px;
             L.wide.set(L.rel, h.wide.light * soft(0.5, 3, w));
-            if (w > 2) U.wake(200);
+            if (w > 2) U.stir();
           }
           if (h.looks) {
             const R = h.wide ? h.wide.outer * 0.2 : h.r * 6,

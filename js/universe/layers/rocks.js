@@ -109,6 +109,7 @@ export default {
       ]),
       files = [],
       worker = new Worker(new URL('../small/rockworker.js', import.meta.url), { type: 'module' });
+    U.life.signal.addEventListener('abort', () => worker.terminate());
     near.add(cloud);
 
     /* ---- half a million points ---- */
@@ -178,6 +179,29 @@ export default {
     };
     let asked = 0;
     addFile(first);
+
+    /** The rest of the catalogue, largest first, one piece after the other. Nothing before somebody needs it. */
+    const many = Math.round((about.pieces || 0) * Math.min(1, U.q.lots)),
+      KIN = new Set([...Object.values(KIND), 'region']);
+    let had = 0, // so many pieces are here
+      busy = false;
+    async function rest() {
+      if (busy || had >= many) return;
+      busy = true;
+      try {
+        while (had < many) {
+          count(addFile(await U.load(`small/rocks-${had + 1}.bin.gz`, 'buffer', 'later')));
+          had++;
+          U.emit('more');
+          U.wake(500);
+          await new Promise(ok => setTimeout(ok, 120));
+        }
+        U.emit('rocks');
+      } catch {
+        await new Promise(ok => setTimeout(ok, 20000)); // no connection: another try a little later
+      }
+      busy = false;
+    }
 
     /* ---- which one is it ---- */
     const items = new Map(), // code -> item
@@ -350,6 +374,7 @@ export default {
         m = id.match(/^asteroid (\d+)$/) || id.match(/^\((\d{4} .+)\)$/) || id.match(/^(\d{4} [A-Z]{2}\d*)$/);
         const c = m && encode(m[1]),
           at = c && seek(c);
+        if (c && !at) rest(); // perhaps in a piece that is not here yet
         return at ? item(...at) : null;
       },
       named: {
@@ -362,6 +387,7 @@ export default {
         const c = encode(q.replace(/^\(|\)$/g, '').replace(/^asteroid\s+/, '')),
           at = c && seek(c),
           out = at ? [item(...at)] : [];
+        if (c && !at) rest();
         // well known ones without a name, or in one of the later files
         for (const c of unnamed)
           if (NOTABLE[c][3]?.some(t => fold(t).includes(q))) {
@@ -584,6 +610,8 @@ export default {
       // close to a planet the sky stays as it is; the belt comes out on the way into open space
       const inner = openness(cam, f.d) * (1 - smooth(200, 900, R)),
         outer = smooth(14, 42, R) * (1 - smooth(1200, 4000, R));
+      // the many small ones are fetched when one is out where they can be seen, not on the way from one planet to the next
+      if (outer > 0.04 || (inner > 0.3 && !U.fly.flying) || KIN.has(U.chosen?.kind)) rest();
       u.uInner.value = inner;
       u.uOuter.value = outer;
       u.uCam.value.fromArray(cam);
@@ -641,28 +669,13 @@ export default {
       // bodies that nobody looks at any more
       if (bodies.size > 5)
         for (const [it, b] of bodies)
-          if (f.now - b.seen > 4000) {
+          if (f.now - b.seen > U.keep(4000)) {
             near.remove(b.body.group);
             b.body.dispose();
             bodies.delete(it);
             break;
           }
     };
-
-    // the rest of the catalogue, largest first, one piece after the other
-    const many = Math.round((about.pieces || 0) * Math.min(1, U.q.lots));
-    (async () => {
-      for (let k = 1; k <= many; k++) {
-        const b = await U.load(`small/rocks-${k}.bin.gz`).catch(() => null);
-        if (!b) break;
-        const f = addFile(b);
-        count(f);
-        U.items.changed?.();
-        U.wake(500);
-        await new Promise(ok => setTimeout(ok, 120));
-      }
-      U.emit('rocks');
-    })();
 
     return {
       near,

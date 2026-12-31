@@ -417,7 +417,7 @@ export function closeups(U, places = 6) {
       // a famous one waits for its photograph, but not for ever
       const p = photos.get(s.id);
       if (p && !p.sheet && !p.gone) {
-        p.since ??= performance.now();
+        p.since ||= performance.now();
         p.coming ??= picture(U, `galaxies/look/${s.id}.webp`).then(
           t => {
             t.userData.n = t.image.width / 2; // the bitmap itself is gone once the graphics chip has it
@@ -431,6 +431,11 @@ export function closeups(U, places = 6) {
       if (made) return false;
       made = 1;
       keep.set(s.id, make(s));
+      if (p?.sheet) {
+        // its map is made; should it be needed once more, the photograph comes again
+        p.sheet.dispose();
+        p.sheet = p.coming = p.since = null;
+      }
       return true;
     },
     show(list, f) {
@@ -470,6 +475,18 @@ export function closeups(U, places = 6) {
         area += Math.min(f.w * f.h, 4 * (REACH * s.px) ** 2);
       });
       sheet.visible = area > 0;
+      // what has not been seen for long makes room
+      const short = U.memory.tight;
+      if (short || keep.size > places + 4)
+        for (const [id, k] of keep)
+          if (f.now - k.last > U.keep(20000) && (short || keep.size > places + 2)) {
+            k.tex?.dispose();
+            k.mesh.material.dispose();
+            k.dot.material.dispose();
+            scene.remove(k.mesh);
+            dots.remove(k.dot);
+            keep.delete(id);
+          }
       if (!area) return;
       // the more of the screen they fill, the coarser: soft light does not show it, and the stars on top stay sharp
       const most = U.q.name === 'high' ? 9e5 : U.q.name === 'medium' ? 4e5 : 2e5,
@@ -497,17 +514,6 @@ export function closeups(U, places = 6) {
       R.clear(true, false, false);
       R.render(scene, cam);
       R.setRenderTarget(was);
-      // what has not been seen for long makes room
-      if (keep.size > places + 4)
-        for (const [id, k] of keep)
-          if (f.now - k.last > 20000 && keep.size > places + 2) {
-            k.tex?.dispose();
-            k.mesh.material.dispose();
-            k.dot.material.dispose();
-            scene.remove(k.mesh);
-            dots.remove(k.dot);
-            keep.delete(id);
-          }
     },
     map: id => keep.get(id)?.tex?.texture || null,
   };

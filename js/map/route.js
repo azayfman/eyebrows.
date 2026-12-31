@@ -427,7 +427,7 @@ export function routePlanner(ctx) {
             },
           },
         ),
-      h('p', { class: 'fine' }, `Readers from the DeFlock list, copied ${ago(s.updated)}. Times are without traffic.`),
+      h('p', { class: 'fine' }, `Readers from OpenStreetMap, copied ${ago(s.updated)}. Times are without traffic.`),
     ];
   }
   return h(
@@ -472,9 +472,9 @@ export function routePlanner(ctx) {
       h(
         'p',
         { class: 'fine' },
-        'Compares ways to drive and picks the one that passes the fewest plate readers on the ',
+        'Compares ways to drive and picks the one that passes the fewest plate readers that volunteers have entered in OpenStreetMap (',
         link('DeFlock', 'https://deflock.me/'),
-        ' list. Readers nobody has mapped, police cars and moved cameras are not on it, so this lowers the count and does not promise zero. The two places are sent to public map services to work out the way.',
+        ' shows the same ones). Readers nobody has mapped, police cars and moved cameras are not on it, so this lowers the count and does not promise zero. The two places are sent to public map services to work out the way.',
       ),
     ),
     out,

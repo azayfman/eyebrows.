@@ -1,5 +1,6 @@
 // The calculations behind Geoint: directions, grid references, the Sun's day, links to other maps, and reading track files.
 import { compass, dest, km, sun } from '../core/geo.js';
+import * as U from '../core/units.js';
 import { unzip } from './evidence.js';
 const R = Math.PI / 180;
 
@@ -9,9 +10,9 @@ export const bearing = (a, b) => {
     x = Math.cos(a[0] * R) * Math.sin(b[0] * R) - Math.sin(a[0] * R) * Math.cos(b[0] * R) * Math.cos((b[1] - a[1]) * R);
   return (Math.atan2(y, x) / R + 360) % 360;
 };
-const round = n => Math.round(n).toLocaleString('en-US');
-export const dist = d => (d < 1 ? round(d * 1e3) + ' m' : d < 100 ? d.toFixed(2) + ' km' : round(d) + ' km');
-export const area = a => (a < 1 ? round(a * 1e6) + ' m²' : a < 100 ? a.toFixed(2) + ' km²' : round(a) + ' km²');
+/** A length in km and an area in km², in the reader's units and exact enough for measuring. */
+export const dist = d => U.dist(d, d < 100 ? 2 : 0);
+export const area = U.area;
 export const heading = b => `${Math.round(b) % 360}° (${compass(b)})`;
 
 /** 52°30′59.9″N. Rounds first and splits after, so it never shows 60 seconds. */
@@ -82,16 +83,19 @@ const MIN = 6e4,
 const midnight = (day, lon) => Date.parse(day + 'T00:00Z') - (lon / 15) * 36e5;
 /**
  * The day by the Sun at a place that holds the moment t: { rise, set, top, high, low } with times in ms, or null for a sunrise or
- * sunset that does not happen. high and low: the greatest and least height of the Sun.
+ * sunset that does not happen. high and low: the greatest and least height of the Sun. span: [from, to], for the day of the clocks.
  */
-export function sunDay(t, lat, lon) {
-  const from = midnight(new Date(t + (lon / 15) * 36e5).toISOString().slice(0, 10), lon),
+export function sunDay(t, lat, lon, span) {
+  const from = span?.[0] ?? midnight(new Date(t + (lon / 15) * 36e5).toISOString().slice(0, 10), lon),
+    to = span?.[1] ?? from + DAY,
     out = { rise: null, set: null, top: from, high: -90, low: 90 };
   let was = null;
-  for (let at = from; at <= from + DAY; at += MIN) {
+  for (let at = from; at <= to; at += MIN) {
     const { alt } = sun(at, lat, lon);
-    if (was !== null && was <= EDGE && alt > EDGE && !out.rise) out.rise = at;
-    if (was !== null && was > EDGE && alt <= EDGE) out.set = at;
+    // the moment between two minutes at which the edge was crossed
+    const when = () => at - MIN * ((alt - EDGE) / (alt - was));
+    if (was !== null && was <= EDGE && alt > EDGE && !out.rise) out.rise = when();
+    if (was !== null && was > EDGE && alt <= EDGE) out.set = when();
     if (alt > out.high) {
       out.high = alt;
       out.top = at;
@@ -101,12 +105,16 @@ export function sunDay(t, lat, lon) {
   }
   return out;
 }
-/** When a shadow on that day pointed to dir (degrees) and was len times as long as the object is high: [[from, to]], in ms. */
-export function shadowTimes({ day, lat, lon, dir = null, len = null }) {
-  const from = midnight(day, lon),
+/**
+ * When a shadow on that day pointed to dir (degrees) and was len times as long as the object is high: [[from, to]], in ms.
+ * span: [from, to], when the day of the clocks there is meant and not that of the Sun.
+ */
+export function shadowTimes({ day, lat, lon, dir = null, len = null, span }) {
+  const from = span?.[0] ?? midnight(day, lon),
+    to = span?.[1] ?? from + DAY,
     out = [];
   let run = null;
-  for (let at = from; at < from + DAY; at += MIN) {
+  for (let at = from; at < to; at += MIN) {
     const s = sun(at, lat, lon),
       off = dir === null ? 0 : Math.abs(((((s.az + 180 - dir) % 360) + 540) % 360) - 180),
       part = len === null ? 0 : Math.abs(1 / Math.tan(s.alt * R) / len - 1);
@@ -137,12 +145,15 @@ export function ringArea(c) {
 /* ---- track files ---- */
 const DEPTH = { Point: 0, MultiPoint: 1, LineString: 1, MultiLineString: 2, Polygon: 2, MultiPolygon: 3 },
   LEAST = { LineString: 2, MultiLineString: 2, Polygon: 3, MultiPolygon: 3 };
-/** Positions as [lon, lat] without heights. Leaves out what is not a position on Earth, and lines that become too short. */
+/** Positions as [lon, lat, height, time]. Leaves out what is not a position on Earth, and lines that become too short. */
 function clean(c, depth, least, lost) {
   if (!Array.isArray(c)) return null;
   if (depth === 0) {
-    const [x, y] = c.map(Number);
-    if (c[0] !== null && c[0] !== '' && Math.abs(x) <= 360 && Math.abs(y) <= 90) return [x, y];
+    const [x, y] = c.map(Number),
+      up = c[2] == null || c[2] === '' ? NaN : +c[2],
+      t = c[3] ? Date.parse(c[3]) : NaN;
+    if (c[0] !== null && c[0] !== '' && Math.abs(x) <= 360 && Math.abs(y) <= 90)
+      return [x, y, isNaN(up) ? null : up, isNaN(t) ? null : t];
     lost.n++;
     return null;
   }
@@ -156,32 +167,111 @@ function flat(g, props, lost, out = [], deep = 0) {
   else if (g.type === 'Feature') flat(g.geometry, g.properties || {}, lost, out, deep + 1);
   else if (g.type === 'GeometryCollection') for (const x of g.geometries || []) flat(x, props, lost, out, deep + 1);
   else if (g.type in DEPTH) {
-    const coordinates = clean(g.coordinates, DEPTH[g.type], LEAST[g.type], lost);
-    if (coordinates)
+    // the times of a track stand beside it: one for each position
+    const times = props.coordTimes ?? props.coordinateProperties?.times,
+      timed = (c, t) => (Array.isArray(c) && Array.isArray(t) ? c.map((p, i) => [p[0], p[1], p[2], t[i]]) : c),
+      full = clean(
+        g.type === 'LineString'
+          ? timed(g.coordinates, times)
+          : g.type === 'MultiLineString'
+            ? g.coordinates?.map((c, i) => timed(c, times?.[i]))
+            : g.type === 'Point'
+              ? [...(g.coordinates || []).slice(0, 3), ...((g.coordinates || []).length === 2 ? [null] : []), props.time]
+              : g.coordinates,
+        DEPTH[g.type],
+        LEAST[g.type],
+        lost,
+      ),
+      short = (c, deep) => (deep ? c.map(x => short(x, deep - 1)) : c.slice(0, 2));
+    if (full) {
+      const p = g.type === 'Point' ? full : [];
       out.push({
         type: 'Feature',
-        geometry: { type: g.type, coordinates },
-        properties: { name: String(props.name ?? props.title ?? '') },
+        geometry: { type: g.type, coordinates: short(full, DEPTH[g.type]) },
+        properties: {
+          name: String(props.name ?? props.title ?? ''),
+          ...(props.desc && { desc: String(props.desc).slice(0, 500) }),
+          ...(p[2] != null && { up: p[2] }),
+          ...(p[3] != null && { t: p[3] }),
+        },
+        // lines with a height or a time at each position, for the numbers beside the map
+        ...(/LineString/.test(g.type) && { lines: g.type === 'LineString' ? [full] : full }),
       });
+    }
   }
   return out;
 }
+const CLIMB = 3; // metres that count as up or down; less is the noise of the receiver
+/**
+ * What the heights and times of tracks say, or null where there are none: { from, to, seconds, speed, top, low, high, up, down }.
+ * Speeds in km/h; top is the fastest stretch of at least ten seconds.
+ */
+export function trackFacts(lines) {
+  const out = { from: null, to: null, seconds: 0, speed: null, top: null, low: null, high: null, up: 0, down: 0 };
+  let way = 0; // km that have times
+  // a file that only knows zeros has no heights
+  const high = lines.some(l => l.some(p => p[2]));
+  for (const l of lines) {
+    let ref = null,
+      back = 0;
+    const along = [0];
+    l.forEach((p, i) => i && along.push(along[i - 1] + km(l[i - 1][1], l[i - 1][0], p[1], p[0])));
+    l.forEach((p, i) => {
+      if (high && p[2] != null) {
+        out.low = Math.min(out.low ?? Infinity, p[2]);
+        out.high = Math.max(out.high ?? -Infinity, p[2]);
+        ref ??= p[2];
+        if (Math.abs(p[2] - ref) >= CLIMB) {
+          out[p[2] > ref ? 'up' : 'down'] += Math.abs(p[2] - ref);
+          ref = p[2];
+        }
+      }
+      if (p[3] == null) return;
+      out.from = Math.min(out.from ?? Infinity, p[3]);
+      out.to = Math.max(out.to ?? -Infinity, p[3]);
+      // the shortest stretch behind this point that took ten seconds or more
+      while (back + 1 < i && l[back + 1][3] != null && p[3] - l[back + 1][3] >= 1e4) back++;
+      if (l[back][3] != null && p[3] - l[back][3] >= 1e4)
+        out.top = Math.max(out.top ?? 0, ((along[i] - along[back]) / (p[3] - l[back][3])) * 36e5);
+    });
+    const [a, b] = [l.find(p => p[3] != null), l.findLast(p => p[3] != null)];
+    if (a && b[3] > a[3]) {
+      out.seconds += (b[3] - a[3]) / 1e3;
+      way += along[l.indexOf(b)] - along[l.indexOf(a)];
+    }
+  }
+  if (out.seconds) out.speed = (way / out.seconds) * 3600;
+  return out.from === null && out.low === null ? null : out;
+}
+/** A description in KML is often a piece of a web page: only its words count. */
+const plainText = t => t && new DOMParser().parseFromString(t, 'text/html').body.textContent.trim().replace(/\s+/g, ' ');
 function xmlShapes(text) {
   const x = new DOMParser().parseFromString(text, 'text/xml');
   if (x.querySelector('parsererror')) throw new Error('This file is damaged or is not a GPX, KML or GeoJSON file.');
   const all = (e, t) => [...e.getElementsByTagNameNS('*', t)],
     named = e => [...e.children].find(c => c.localName === 'name')?.textContent.trim(),
-    at = e => [e.getAttribute('lon') || null, e.getAttribute('lat') || null],
+    child = (e, n) => [...e.children].find(c => c.localName === n)?.textContent.trim(),
+    // position, height and time of a point in a GPX file
+    at = e => [e.getAttribute('lon') || null, e.getAttribute('lat') || null, child(e, 'ele'), child(e, 'time')],
     list = e => (all(e, 'coordinates')[0]?.textContent.trim().split(/\s+/) || []).filter(Boolean).map(s => s.split(',')),
-    f = (type, coordinates, name) => ({ type: 'Feature', geometry: { type, coordinates }, properties: { name } }),
+    f = (type, coordinates, name, more) => ({
+      type: 'Feature',
+      geometry: { type, coordinates: type === 'Point' ? coordinates?.slice(0, 3) : coordinates },
+      properties: { name, ...more },
+    }),
     out = [];
   for (const t of all(x, 'trk'))
-    for (const s of all(t, 'trkseg')) out.push(f('LineString', all(s, 'trkpt').map(at), named(t) || 'Track'));
+    for (const s of all(t, 'trkseg')) {
+      const l = all(s, 'trkpt').map(at);
+      out.push(f('LineString', l, named(t) || 'Track', { coordTimes: l.map(p => p[3]) }));
+    }
   for (const r of all(x, 'rte')) out.push(f('LineString', all(r, 'rtept').map(at), named(r) || 'Route'));
-  for (const w of all(x, 'wpt')) out.push(f('Point', at(w), named(w)));
+  for (const w of all(x, 'wpt'))
+    out.push(f('Point', at(w), named(w), { time: child(w, 'time'), desc: child(w, 'desc') || child(w, 'cmt') }));
   for (const p of all(x, 'Placemark')) {
-    const n = named(p);
-    for (const e of all(p, 'Point')) out.push(f('Point', list(e)[0], n));
+    const n = named(p),
+      more = { time: all(p, 'when')[0]?.textContent.trim(), desc: plainText(child(p, 'description')) };
+    for (const e of all(p, 'Point')) out.push(f('Point', list(e)[0], n, more));
     for (const e of all(p, 'LineString')) out.push(f('LineString', list(e), n));
     for (const e of all(p, 'Polygon'))
       out.push(f('Polygon', [...all(e, 'outerBoundaryIs'), ...all(e, 'innerBoundaryIs')].map(list), n));
@@ -192,6 +282,7 @@ function xmlShapes(text) {
           'LineString',
           all(e, 'coord').map(c => c.textContent.trim().split(/\s+/)),
           n,
+          { coordTimes: all(e, 'when').map(w => w.textContent.trim()) },
         ),
       );
   }
@@ -199,7 +290,8 @@ function xmlShapes(text) {
 }
 const MOST = 40e6;
 /**
- * Reads a GPX, KML, KMZ or GeoJSON file: { features, points, lost, box: [[w, s], [e, n]], length, area }.
+ * Reads a GPX, KML, KMZ or GeoJSON file: { features, points, lost, box: [[w, s], [e, n]], length, area, track }.
+ * track: what trackFacts() says about its lines.
  * lost: positions that are not on Earth. Throws a sentence for the reader when nothing can be shown.
  */
 export async function readShapes(f) {
@@ -247,6 +339,7 @@ export async function readShapes(f) {
     for (const p of q.type === 'Polygon' ? [q.coordinates] : q.type === 'MultiPolygon' ? q.coordinates : [])
       p.forEach((ring, i) => (out.area += ringArea(ring) * (i ? -1 : 1)));
   }
+  out.track = trackFacts(features.flatMap(x => x.lines || []));
   out.box = [
     [w, s],
     [e, n],

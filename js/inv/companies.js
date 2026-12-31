@@ -1,7 +1,7 @@
-import { manifest, snap } from '../core/net.js';
+import { snap } from '../core/net.js';
 import { num, usd, day, plural } from '../core/dom.js';
 import { Q, tools, list, stopped } from './ask.js';
-import { bare, oneOff, siteOf, words as norm } from './kinds.js';
+import { bare, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
 // Companies and people in public registers.
 /* Names repeat. When a source has more than one entry that fits, or none that fits exactly, nothing is written on the item:
    each entry becomes an item of its own, linked with "may be". Joining the right one to the item settles it, because the
@@ -441,24 +441,44 @@ export async function gleif(n, t = tools()) {
       const a = x.attributes.entity.headquartersAddress;
       return [a.city, a.region?.split('-')[1], a.country].filter(Boolean).join(', ');
     },
+    // the legal name can be in any script, and the English one then stands beside it
+    english = ({ attributes: { entity: e } }) =>
+      /^en/.test(e.legalName.language || 'en') ? '' : e.otherNames?.find(o => /^en/.test(o.language || ''))?.name || '',
     about = x => ({
       'Legal name': x.attributes.entity.legalName.name,
+      'Name in English': english(x),
       LEI: x.id,
       'Registered in': x.attributes.entity.jurisdiction,
       'Entity status': x.attributes.entity.status === 'ACTIVE' ? 'Active' : x.attributes.entity.status?.toLowerCase(),
       Registered: x.attributes.entity.creationDate ? day(x.attributes.entity.creationDate) : '',
     });
-  let x;
+  let x,
+    how = 'Read by legal entity number.';
   if (known) x = (await t.or404(t.ask('GLEIF', `${G}/${known}`)))?.data;
   if (!x) {
-    const r = await t.ask('GLEIF', `${G}?page[size]=50&filter[entity.legalName]=${Q(n.label)}`),
-      exact = r.data.filter(a => named(a).some(l => sameOrg(l, n.label))),
-      active = exact.filter(a => a.attributes.entity.status === 'ACTIVE');
-    if (!r.data.length) return { note: 'No legal entity number under this name.' };
-    x = exact.length === 1 ? exact[0] : active.length === 1 ? active[0] : null;
+    how = 'Matched by name. Check that it is the right one.';
+    /* The register only finds names that hold every word of the question, and it writes the legal form in its own way: "Siemens
+       Aktiengesellschaft", or the name in another script with the English one beside it. So it is asked in several ways. */
+    const short = core(n.label),
+      ask = q => t.ask('GLEIF', `${G}?page[size]=100&filter[entity.names]=${Q(q)}`),
+      ways = [...new Set([n.label, ...inFull(n.label).map(f => `${short} ${f}`), short])],
+      r = await Promise.all(ways.map((q, i) => (i ? t.soft('GLEIF (another way to write the name)', ask(q)) : ask(q)))),
+      all = [...new Map(r.flatMap(y => y?.data || []).map(a => [a.id, a])).values()],
+      exact = all.filter(a => named(a).some(l => sameOrg(l, n.label))),
+      active = exact.filter(a => a.attributes.entity.status === 'ACTIVE'),
+      // of several with this name, the one that is written exactly like it
+      twin = active.filter(a => named(a).some(l => keyOf('org', l) === keyOf('org', n.label)));
+    x = exact.length === 1 ? exact[0] : active.length === 1 ? active[0] : twin.length === 1 && short !== n.label ? twin[0] : null;
+    if (!x) {
+      // Wikidata holds the number of most large companies, also of those with another name in the register
+      const lei = (await t.soft('Wikidata', wikidata(n, false, t)))?.facts?.LEI;
+      if (lei) x = all.find(a => a.id === lei) || (await t.soft('GLEIF', t.or404(t.ask('GLEIF', `${G}/${Q(lei)}`))))?.data;
+      if (x) how = `Found through the number that Wikidata has for ${short}. Check that it is the right one.`;
+    }
+    if (!x && !all.length) return { note: 'No legal entity number under this name.' };
     if (!x)
       return {
-        items: (active.length ? active : exact.length ? exact : r.data)
+        items: (active.length ? active : exact.length ? exact : all)
           .slice(0, 6)
           .map(a => may('org', `${named(a)[0]} (${head(a)})`, about(a), 'https://search.gleif.org/#/record/' + a.id)),
         note: `${exact.length ? `${exact.length} legal entities have this name` : 'No legal entity has exactly this name; the closest are shown'}. ${PICK}`,
@@ -468,10 +488,14 @@ export async function gleif(n, t = tools()) {
     items = [{ kind: 'place', label: head(x), rel: 'legal head office', c }],
     kin = (a, rel) => ({
       kind: 'org',
-      label: a.attributes.entity.legalName.name,
+      label: english(a) || a.attributes.entity.legalName.name,
       rel,
       c,
-      facts: { LEI: a.id, 'Registered in': a.attributes.entity.jurisdiction },
+      facts: {
+        LEI: a.id,
+        'Registered in': a.attributes.entity.jurisdiction,
+        'Legal name': english(a) ? a.attributes.entity.legalName.name : '',
+      },
     }),
     [direct, top, kids] = await Promise.all(
       ['direct-parent', 'ultimate-parent', 'direct-children?page[size]=15'].map(k =>
@@ -486,7 +510,7 @@ export async function gleif(n, t = tools()) {
     items,
     facts: about(x),
     note: [
-      known ? 'Read by legal entity number.' : 'Matched by name. Check that it is the right one.',
+      how,
       !direct?.data && !t.failed.length ? 'It has not reported a parent company.' : '',
       total > 15 ? `${total} daughter companies are reported, 15 are shown.` : '',
     ]
@@ -496,17 +520,9 @@ export async function gleif(n, t = tools()) {
 }
 
 /* ---- US stock market ---- */
-/** The copy of SEC insider filings, if this site has one: the SEC only gives it to programs that state a contact address. */
-async function insiderFile(t) {
-  const m = await manifest(6e5).catch(() => null);
-  return m?.insiders ? t.copy('insiders') : null;
-}
 async function secNumber(n, t) {
   const own = String(n.facts?.['SEC number'] || '').replace(/\D/g, '');
   if (own) return +own;
-  const f = await t.soft('Copy of SEC insider filings', insiderFile(t)),
-    hits = (f?.data || []).filter(r => sameOrg(r[1], n.label));
-  if (hits.length === 1) return hits[0][0];
   const w = await wikidata(n, false, t);
   return +w.facts?.['SEC number'] || 0;
 }
@@ -518,7 +534,10 @@ export async function sec(n, t = tools()) {
   const cik = await secNumber(n, t);
   if (!cik) return { note: NOSEC };
   const r = await company(cik, t),
-    f = r.filings.recent;
+    f = r.filings.recent,
+    since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10),
+    // forms 3, 4 and 5: directors, officers and large owners report what they hold, buy and sell
+    trades = f.form.filter((x, i) => /^[345](\/A)?$/.test(x) && f.filingDate[i] >= since).length;
   return {
     facts: {
       'SEC number': String(cik),
@@ -527,6 +546,8 @@ export async function sec(n, t = tools()) {
       'Business type (SEC)': r.sicDescription,
       'Incorporated in': r.stateOfIncorporationDescription || r.stateOfIncorporation,
       'Former names': r.formerNames?.map(x => x.name).join(', '),
+      'Insider trading reports, last 12 months': num(trades),
+      'Insiders, on the SEC’s own page': ownPage(cik),
     },
     items: f.form
       .map((x, i) => i)
@@ -541,39 +562,7 @@ export async function sec(n, t = tools()) {
         facts: { About: f.primaryDocDescription[i], Date: f.filingDate[i] },
         url: `https://www.sec.gov/Archives/edgar/data/${+cik}/${f.accessionNumber[i].replace(/-/g, '')}/${f.primaryDocument[i]}`,
       })),
-    note: 'The six newest reports are added.',
-  };
-}
-export async function insiders(n, t = tools()) {
-  const cik = await secNumber(n, t);
-  if (!cik) return { note: NOSEC };
-  const f = await t.soft('Copy of SEC insider filings', insiderFile(t)),
-    r = await company(cik, t),
-    q = r.filings.recent,
-    since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10),
-    reports = q.form.filter((x, i) => /^[345](\/A)?$/.test(x) && q.filingDate[i] >= since).length,
-    row = (f?.data || []).find(x => x[0] === cik);
-  return {
-    facts: {
-      'SEC number': String(cik),
-      'Insider trading reports, last 12 months': num(reports),
-      'List of insiders at the SEC': ownPage(cik),
-    },
-    items: (row?.[3] || []).slice(0, 25).map(([who, role, date]) => ({
-      kind: 'person',
-      // the SEC writes "COOK TIMOTHY D": surname first
-      label: who,
-      rel: 'insider: ' + role.toLowerCase(),
-      back: true,
-      c: 3,
-      about: { 'Newest filing': date },
-      url: ownPage(cik),
-    })),
-    note: row
-      ? `Directors, officers and large owners named in filings up to ${f.asOf || day(f.updated)}.${row[3].length > 25 ? ` ${row[3].length} are named, 25 are shown.` : ''}`
-      : f
-        ? 'The copy of recent insider filings has nobody for this company. The link in the details opens the full list on the SEC’s own site.'
-        : 'Names are not shown here: the SEC only gives this list to programs that state a contact address. The link in the details opens it on the SEC’s own site.',
+    note: 'The six newest reports are added. The names of directors and other insiders stand on a page of the SEC that only opens for people, so there is a link to it.',
   };
 }
 
@@ -583,6 +572,7 @@ export const core = s =>
   s
     .replace(/^the\s+/i, '')
     .replace(/([\s,]+(incorporated|inc|llc|llp|ltd|limited|corporation|corp|company|co|gmbh|plc|ag|sa|nv|bv|lp)\b\.?)+$/i, '')
+    .replace(/\s+(&|and)$/i, '') // "JPMorgan Chase & Co."
     .trim() || s;
 /** What was paid to a company in 12 months. all: [{ name, uei, amount, group }], group: a parent with everything its daughters got. */
 function paidTo(label, all) {

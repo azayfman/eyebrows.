@@ -69,6 +69,16 @@ function reason(e) {
     ? 'You are offline. Claude needs a connection.'
     : 'Claude could not be reached. Check the connection. A blocker in the browser or a company network can also be the cause.';
 }
+/** Asks Anthropic whether a key works and may use the model of this site, and gives the answer as a sentence. It costs nothing. */
+export async function testKey(apiKey) {
+  try {
+    const { Anthropic } = await import('../../vendor/anthropic.js');
+    await new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: 15000 }).models.retrieve(MODEL);
+    return 'The key works.';
+  } catch (e) {
+    return reason(e).replace(' Check it in Settings.', '');
+  }
+}
 const STOPS = {
   max_tokens: 'The answer was cut off because it became too long. Ask for a shorter one or about less.',
   model_context_window_exceeded: 'The answer was cut off because there was too much material. Ask about less.',

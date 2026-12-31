@@ -20,7 +20,6 @@ import {
   plural,
   fold,
   toDate,
-  utc,
 } from '../core/dom.js';
 import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
@@ -46,6 +45,7 @@ import {
 import { maker, countNames } from './names.js';
 import { routePlanner } from './route.js';
 import { wall } from './wall.js';
+import { kp } from './glow.js';
 
 /* What went wrong, in words for a reader. A fault inside the code is one the reader can do nothing with, so it stays in the console. */
 const plain = e => {
@@ -267,7 +267,11 @@ async function makers() {
       h('div', h('h3', 'Who makes them'), bars(countNames(data.rows, r => brand[r[3]], 'Not recorded'))),
       h('div', h('h3', 'Who runs the most'), bars(runs)),
     ),
-    h('p', { class: 'fine' }, `Mapped by volunteers for DeFlock. Copy from ${ago(s.updated)}.`),
+    h(
+      'p',
+      { class: 'fine' },
+      `Mapped by volunteers in OpenStreetMap. Copy from ${ago(s.updated)}${s.asOf ? `, with changes up to ${day(s.asOf)}` : ''}.`,
+    ),
   );
 }
 /* ---------- internet ---------- */
@@ -1012,14 +1016,11 @@ async function quakes(ctx) {
   );
 }
 async function spaceWx() {
-  const [k, s] = await Promise.all([
-    get('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json', { src: 'NOAA Space Weather', ttl: 6e5 }),
+  const [rows, s] = await Promise.all([
+    kp(),
     get('https://services.swpc.noaa.gov/products/noaa-scales.json', { src: 'NOAA Space Weather', ttl: 6e5 }),
   ]);
-  const rows = Array.isArray(k[0])
-      ? k.slice(1).map(r => [utc(r[0]), +r[1]])
-      : k.map(r => [utc(r.time_tag), +(r.Kp ?? r.kp_index)]),
-    n = s[0],
+  const n = s[0],
     w = v => (v?.Scale > 0 ? v.Scale + ', ' + v.Text : 'None');
   return h(
     'div',
@@ -1201,7 +1202,7 @@ async function profile() {
 async function fires(ctx) {
   await countries();
   // the same fires as on the map, so that both show the same number
-  const s = await LAYERS.fires.load(),
+  const s = await LAYERS.fires.load({ all: true }),
     g = new Map();
   for (const r of s.rows) {
     const c = countryAt(r[0], r[1])?.n || 'At sea',

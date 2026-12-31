@@ -89,28 +89,65 @@ function ground(v, t) {
     lat = Math.atan2(n, Math.hypot(e, u)) / RAD;
   return [Math.atan(Math.tan(lat * RAD) / 0.99330562) / RAD, Math.atan2(e, u) / RAD];
 }
-/** What a solar eclipse looks like from a place: the largest covered share of the Sun's width while the Sun is up, and when. */
+/**
+ * What a solar eclipse looks like from a place while the Sun is up: { share: largest covered share of the Sun's width (1: all of it), t: when,
+ * from, to: when it begins and ends there, late, soon: whether it has begun before sunrise or ends after sunset, inner: { from, to, ring }: the
+ * time in which the Sun is covered altogether, or the Moon stands before its middle as in a ring }. All times as d. share 0: not seen from there.
+ */
 export function sunCovered(ecl, place) {
-  let best = { share: 0, t: null },
-    from = null,
-    to = null;
-  for (let t = ecl.t - 0.17; t < ecl.t + 0.17; t += 1 / 720) {
-    const s = sky(t, place),
-      sun = toEq(fromEarth('sun', t)),
-      moon = toEq(moonVec(t));
-    if (s.look(sun)[0] < -0.25) continue;
-    const a = minus(sun, s.here),
-      b = minus(moon, s.here),
-      rs = Math.asin(SUN / len(a)) / RAD,
-      rm = Math.asin(MOON / len(b)) / RAD,
-      share = (rs + rm - angle(a, b)) / (2 * rs);
-    if (share > 0) {
-      from ??= t;
-      to = t;
-    }
-    if (share > best.share) best = { share: Math.min(1, share), t };
+  /** The share, which goes on growing above 1 while the Sun is hidden; the height of the Sun; how much larger the Moon looks than the Sun. */
+  const at = t => {
+      const s = sky(t, place),
+        sun = toEq(fromEarth('sun', t)),
+        a = minus(sun, s.here),
+        b = minus(toEq(moonVec(t)), s.here),
+        rs = Math.asin(SUN / len(a)) / RAD,
+        rm = Math.asin(MOON / len(b)) / RAD,
+        off = angle(a, b);
+      return { share: (rs + rm - off) / (2 * rs), high: s.look(sun)[0] + 0.25, inner: Math.abs(rs - rm) - off, ring: rm < rs };
+    },
+    share = t => at(t).share,
+    high = t => at(t).high,
+    STEP = 1 / 720,
+    none = { share: 0, t: null, from: null, to: null };
+  // the steps find the time in which the Sun is up and touched, and the middle; then every edge is worked out to the second
+  const l = [];
+  for (let t = ecl.t - 0.17; t < ecl.t + 0.17; t += STEP) {
+    const x = at(t);
+    if (x.share > 0 && x.high > 0) l.push({ t, ...x });
   }
-  return { ...best, from, to };
+  if (!l.length) return none;
+  /** Where it begins or ends: at the first or last touch, or as the Sun rises or sets. */
+  const edge = (x, way) => {
+      const next = at(x.t + way * STEP),
+        f = next.share > 0 ? high : share;
+      return { t: way < 0 ? zero(f, x.t - STEP, x.t) : zero(f, x.t, x.t + STEP), cut: next.share > 0 };
+    },
+    a = edge(l[0], -1),
+    b = edge(l.at(-1), 1),
+    top = l.reduce((m, x) => (x.share > m.share ? x : m)),
+    t = Math.min(
+      b.t,
+      Math.max(
+        a.t,
+        lowest(x => -share(x), top.t - STEP, top.t + STEP),
+      ),
+    ),
+    mid = at(t),
+    deep = x => at(x).inner,
+    HALF = 0.006; // no total or ring-shaped eclipse lasts longer than 12.5 minutes
+  return {
+    share: Math.min(1, mid.share),
+    t,
+    from: a.t,
+    to: b.t,
+    late: a.cut,
+    soon: b.cut,
+    inner:
+      mid.inner > 0
+        ? { from: Math.max(a.t, zero(deep, t - HALF, t)), to: Math.min(b.t, zero(deep, t, t + HALF)), ring: mid.ring }
+        : null,
+  };
 }
 /** The Moon in the shadow of the Earth near a Full Moon at d. null when it stays outside. */
 export function lunarEclipse(d) {

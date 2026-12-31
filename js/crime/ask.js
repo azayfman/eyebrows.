@@ -195,12 +195,12 @@ export function middle(rings) {
   }
   return best;
 }
-/* From the US Census: postcode areas, or block groups of some hundred homes, near the place. */
-async function census(q, path) {
+/* From the US Census: postcode areas, tracts of some thousand people, or block groups of some hundred homes, near the place. */
+async function census(q, path, n = 1) {
   const find = () =>
       layer(
         q,
-        `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/${path}/MapServer/1`,
+        `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/${path}/MapServer/${n}`,
         { ...inside(q.box), where: '1=1', outFields: 'GEOID,INTPTLAT,INTPTLON', returnGeometry: false },
         q.look,
       ),
@@ -213,6 +213,7 @@ async function census(q, path) {
 }
 export const postcodes = q => census(q, 'PUMA_TAD_TAZ_UGA_ZCTA');
 export const blockGroups = q => census(q, 'Tracts_Blocks');
+export const tracts = q => census(q, 'Tracts_Blocks', 0);
 /** Areas that a city draws itself. field: the column with their name. */
 export const shapes = async (q, url, field) =>
   (

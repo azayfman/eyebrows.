@@ -248,9 +248,8 @@ export async function fusion() {
     S.state[id] = { ...was, busy: true };
     sources();
     try {
-      const l = (await (id === 'quakes' ? FEEDS.quakes(2.5) : FEEDS[id]()))
-        .map(x => ({ ...x, at: +new Date(x.at), src: x.source || src, feed: id }))
-        .filter(x => x.at);
+      const got = await (id === 'quakes' ? FEEDS.quakes(2.5) : FEEDS[id]()),
+        l = got.map(x => ({ ...x, at: +new Date(x.at), src: x.source || src, feed: id })).filter(x => x.at);
       if (turns[id] !== turn) return [];
       const now = Date.now();
       for (const x of l) {
@@ -271,7 +270,7 @@ export async function fusion() {
         old: l.filter(x => x.back === 'old').length,
         quiet: newest && now - newest > OLD ? newest : null,
         at: now,
-        late: e?.updated && isLate(e) ? e.updated : null,
+        late: got.old || (e?.updated && isLate(e) ? e.updated : null),
         from: file === 'news' ? await since(l) : null,
       };
       return learn(id, l);
@@ -1037,7 +1036,7 @@ export async function fusion() {
                 },
               ],
               Object.entries(m)
-                .filter(x => x[1]?.source)
+                .filter(x => x[1]?.source && !x[1].after) // what is made from another copy is no source of its own
                 .sort((a, b) => a[1].source.localeCompare(b[1].source)),
               { label: 'Copies made on a schedule' },
             )

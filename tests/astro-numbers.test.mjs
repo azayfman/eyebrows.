@@ -208,6 +208,41 @@ check(
     spain,
   );
   check('the August 2027 eclipse is not seen in New York', !york.share);
+  // the middle of a total eclipse is its best moment, not its end. Dallas: from the US Naval Observatory;
+  // the others: the same sums in steps of one second
+  for (const [n, day, lat, lon, begin, inner, most, over, end] of [
+    ['Dallas', '2024-04-08T18:21', 32.7767, -96.797, '17:23:15', '18:40:38', '18:42:33', '18:44:30', '20:02:36'],
+    ['Luxor', '2027-08-02T10:05', 25.687, 32.64, '08:40:14', '10:02:00', '10:05:13', '10:08:24', '11:26:28'],
+    ['Sydney', '2028-07-22T03:02', -33.868, 151.209, '02:40:54', '03:59:41', '04:01:36', '04:03:33', '05:14:46'],
+  ]) {
+    const c = sunCovered(solarEclipse(E.days(utc(day))), { lat, lon }),
+      off = [c.from, c.inner?.from, c.t, c.inner?.to, c.to].map(
+        (d, i) => (E.time(d) - utc(`${day.slice(0, 10)}T${[begin, inner, most, over, end][i]}`)) / 1000,
+      );
+    check(
+      `the total eclipse in ${n} begins, is at its best and ends on time`,
+      c.share === 1 && off.every(x => Math.abs(x) < 12),
+      off,
+    );
+  }
+  const ring = sunCovered(solarEclipse(E.days(utc('2027-02-06T15:56'))), { lat: -38, lon: -57.55 }),
+    evening = sunCovered(solarEclipse(E.days(utc('2026-08-12T17:37'))), { lat: 39.57, lon: 2.65 }),
+    london = sunCovered(solarEclipse(E.days(utc('2026-08-12T17:37'))), { lat: 51.5074, lon: -0.1278 });
+  check(
+    'a ring-shaped eclipse is one, for its seven and a half minutes',
+    ring.inner?.ring && Math.abs((ring.inner.to - ring.inner.from) * 1440 - 7.5) < 0.3,
+    ring,
+  );
+  check(
+    'the Sun sets over Mallorca during the eclipse of 2026',
+    evening.soon && !evening.late && minutes(E.time(evening.to), utc('2026-08-12T18:49')) < 3,
+    evening,
+  );
+  check(
+    'a partial eclipse has no dark middle',
+    !london.inner && Math.abs(london.share - 0.926) < 0.01 && minutes(E.time(london.t), utc('2026-08-12T18:13')) < 1,
+    london,
+  );
   // US Naval Observatory times for New York on 1 July 2026: 05:28 and 20:31 (UTC-4)
   const sun = riseSet(
     d => E.toEq(E.fromEarth('sun', d)),

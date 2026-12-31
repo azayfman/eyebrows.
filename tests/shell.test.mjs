@@ -183,7 +183,21 @@ await Promise.all([
   })(),
   /* settings and keys */
   (async () => {
-    const c = await context(br),
+    const models = [],
+      c = await context(br, {
+        answers: {
+          'api.anthropic.com/v1/models': (u, q) => {
+            models.push(u);
+            return JSON.stringify(q.headers()).includes('sk-ant-test-1')
+              ? { id: 'made-up', type: 'model' }
+              : {
+                  status: 401,
+                  contentType: 'application/json',
+                  body: '{"type":"error","error":{"type":"authentication_error","message":"no"}}',
+                };
+          },
+        },
+      }),
       { p, errs } = await open(c, base, '#/fusion');
     await p.waitForSelector('#view .panel');
     const settings = () => p.click('#top button:text-is("Settings")'),
@@ -191,7 +205,33 @@ await Promise.all([
       get = k => p.evaluate(async k => (await import('./js/core/store.js')).secret.get(k), k),
       key = p.locator('dialog input[type=password]').first();
     await settings();
-    await key.fill('sk-test-1');
+    await key.fill('hello this is not a key');
+    await p.click('dialog button:text-is("Save")');
+    check(
+      'nonsense is not taken for a Claude key',
+      !(await get('claude')) && (await p.locator('dialog').isVisible()) && (await p.innerText('#toasts')).includes('sk-ant-'),
+      await p.innerText('#toasts'),
+    );
+    const test = async () => {
+      await p.click('dialog button:text-is("Test the key") >> nth=0');
+      await p.waitForFunction(() =>
+        /works|not accept|not a Claude|reached/.test(
+          document.querySelector('dialog').innerText.match(/Test the key([^]*?)Relay/)[1],
+        ),
+      );
+      return p.evaluate(() =>
+        document
+          .querySelector('dialog')
+          .innerText.match(/Test the key([^]*?)Relay/)[1]
+          .trim(),
+      );
+    };
+    check('the test says so too, without asking anybody', /not a Claude key/.test(await test()) && !models.length);
+    await key.fill('sk-ant-wrong');
+    check('a key that is refused is told', /did not accept/.test(await test()), await test());
+    await key.fill('sk-ant-test-1');
+    check('a key that works is told', /The key works/.test(await test()), await test());
+    check('and nothing was stored by that', !(await get('claude')));
     await p.fill('dialog input[inputmode=url]', 'http://no.example');
     await p.click('dialog button:text-is("Save")');
     check('a wrong relay address stores nothing', !(await get('claude')) && (await p.locator('dialog').isVisible()));
@@ -199,16 +239,16 @@ await Promise.all([
     await p.click('dialog button:text-is("Save")');
     check(
       'a key can be used, and is not kept unless asked',
-      (await get('claude')) === 'sk-test-1' && !(await stored()).includes('sk-test-1'),
+      (await get('claude')) === 'sk-ant-test-1' && !(await stored()).includes('sk-ant-test-1'),
     );
     await settings();
-    await p.selectOption('dialog select', 'pass');
+    await p.selectOption('dialog select[aria-label^=Where]', 'pass');
     await p.fill('dialog input[autocomplete=new-password]', 'correct horse');
     await p.click('dialog button:text-is("Save")');
     await p.waitForSelector('dialog', { state: 'detached' });
     check(
       'a locked key is not readable in storage',
-      (await stored()).includes('hb.vault') && !(await stored()).includes('sk-test-1'),
+      (await stored()).includes('hb.vault') && !(await stored()).includes('sk-ant-test-1'),
     );
     await p.evaluate(() => sessionStorage.clear());
     await p.reload();
@@ -243,9 +283,9 @@ await Promise.all([
     await p.waitForSelector('#toasts :text("does not fit")');
     await p.fill('dialog input[autocomplete=current-password]', 'correct horse');
     await p.click('dialog button:text-is("Unlock")');
-    await p.waitForFunction(() => document.querySelector('dialog input[type=password]')?.value === 'sk-test-1');
-    check('the passphrase unlocks it, and Settings opens again with it', (await get('claude')) === 'sk-test-1');
-    await p.selectOption('dialog select', 'open');
+    await p.waitForFunction(() => document.querySelector('dialog input[type=password]')?.value === 'sk-ant-test-1');
+    check('the passphrase unlocks it, and Settings opens again with it', (await get('claude')) === 'sk-ant-test-1');
+    await p.selectOption('dialog select[aria-label^=Where]', 'open');
     check('keeping keys without a lock comes with a warning', (await p.innerText('dialog')).includes('could read keys'));
     await p.click('dialog button:text-is("Remove all keys")');
     check('all keys can be removed', !(await get('claude')) && !/vault|key\./.test(await stored()), await stored());
@@ -255,7 +295,7 @@ await Promise.all([
         throw new DOMException('no', 'QuotaExceededError');
       };
     });
-    await key.fill('sk-test-2');
+    await key.fill('sk-ant-test-2');
     await p.click('dialog button:text-is("Save")');
     check(
       'a refused save is not called saved',

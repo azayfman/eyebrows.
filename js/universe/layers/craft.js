@@ -4,7 +4,7 @@ import * as E from '../../astro/ephem.js';
 import * as O from '../../astro/objects.js';
 import { craftBody, sizeOf } from '../look/craft.js';
 import { thread } from '../look/thread.js';
-import { dots, openness } from '../small/dots.js';
+import { alone, dots, openness } from '../small/dots.js';
 import { AU, C, PC, SOL, length, place, say } from '../space.js';
 
 // id -> [model, rank, other names, something worth knowing]
@@ -31,7 +31,7 @@ const MORE = {
     'webb',
     86,
     ['JWST', 'Webb', 'Webb telescope'],
-    'Its mirror of 18 gold-coated pieces, 6.5 metres wide, sees warmth from the first galaxies. A sunshield as large as a tennis court keeps it colder than -220 °C.',
+    'Its mirror of 18 gold-coated pieces, 6.5 metres wide, sees warmth from the first galaxies. A sunshield as large as a tennis court keeps it colder than -220 °C. The mirror never sees the Sun; here it is shown brighter than it is.',
   ],
   '-234': ['stereo', 34, ['STEREO Ahead']],
   '-23': ['pioneer', 60, []],
@@ -159,9 +159,10 @@ export default {
               m = Math.hypot(...side) || 1,
               t = e.map((x, k) => x - v[k]),
               q = length(t) || 1;
-            // Webb and Parker hide behind a shield: they are seen best from the side
+            // Parker hides behind its shield: it is seen best from the side. Webb's mirror looks away from the Sun
+            const [sunny, beside, above] = model === 'webb' ? [-0.62, 0.7, 0.3] : [0.18, 0.85, 0.35];
             return model === 'webb' || model === 'parker'
-              ? [0, 1, 2].map(k => 0.18 * s[k] + 0.85 * (side[k] / m) + (k === 2 ? 0.35 : 0))
+              ? [0, 1, 2].map(k => sunny * s[k] + beside * (side[k] / m) + (k === 2 ? above : 0))
               : [0, 1, 2].map(k => 0.5 * s[k] + 0.35 * (t[k] / q) + 0.75 * (side[k] / m) + (k === 2 ? 0.3 : 0));
           },
           text: c.note + (fact ? ' ' + fact : ''),
@@ -326,6 +327,9 @@ export default {
           base.p[0] = it.p[0];
           base.p[1] = it.p[1];
           base.p[2] = it.p[2];
+          // Webb looks at right angles to the Sun; the mirror is turned to the side from which one arrives
+          light.fill = it.model === 'webb' ? 0.34 : 0.03;
+          light.face = it.model === 'webb' ? [it.p[1], -it.p[0], 0.4 * length(it.p)] : null;
           b.body.update(f, base, U.sun, light);
         }
         const line =
@@ -355,7 +359,7 @@ export default {
             out = length(it.p) / AU,
             w = it.rank * Math.max(open, smooth(0.02, 0.004, d)) - 7 * Math.max(0, Math.log10(d / 0.3)) - (out < R / 8 ? 40 : 0);
           if (it === U.chosen) add(it, 100, it.rel);
-          else if (w > 16) add(it, Math.min(w, 78), it.rel);
+          else if (w * alone(f, it.far) > 16) add(it, Math.min(w, 78), it.rel);
         }
       },
       pick(dir, angle) {

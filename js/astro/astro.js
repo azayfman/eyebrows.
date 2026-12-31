@@ -277,7 +277,7 @@ export async function astro() {
     if (S.live && now - shownAt < 1000) return;
     if (S.live) pic.redraw();
     showTime();
-    if (now - shownAt < 1000) return;
+    if (now - shownAt < 1000 || S.mode === 'universe') return;
     shownAt = now;
     refresh();
   });
@@ -319,7 +319,10 @@ export async function astro() {
     if (HINT[m]) pic.cv.setAttribute('aria-label', HINT[m] + ALSO);
     // the universe fills the screen and has lists of its own
     el.classList.toggle('whole', m === 'universe');
-    if (m !== 'universe') sideBar();
+    if (m !== 'universe') {
+      sideBar();
+      refresh(); // the time may have moved on in the universe
+    }
     if (m === 'deep') gallery();
     space(m === 'universe');
     pic.redraw();
@@ -343,7 +346,7 @@ export async function astro() {
     const wait = h('div', { class: 'universe' }, h('div', { class: 'uwait' }, spinner('Opening the universe…')));
     stage.append(wait);
     uni = import('../universe/universe.js').then(m =>
-      m.universe(S, { say: toast, back: (id, to = 'solar') => (mode(to), select(id), go(id)) }),
+      m.universe(S, { say: toast, tick: pic.tick, back: (id, to = 'solar') => (mode(to), select(id), go(id)) }),
     );
     try {
       const u = await uni;

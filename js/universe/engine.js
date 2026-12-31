@@ -19,8 +19,8 @@ const UNIT = { far: MPC, mid: PC, near: 1 },
     high: { dpr: 2, steps: 64, seg: 160, tex: 8192, lots: 1, msaa: 4 },
   };
 
-/** S: the shared state of Astro (S.t is the time in milliseconds). say: tells the person something. */
-export function engine(S, { say = () => {} } = {}) {
+/** S: the shared state of Astro (S.t is the time in milliseconds). say: tells the person something. tick: moves the clock on. */
+export function engine(S, { say = () => {}, tick: clock } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'space';
   const renderer = new THREE.WebGLRenderer({
@@ -270,6 +270,7 @@ export function engine(S, { say = () => {} } = {}) {
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)),
       cam = U.cam;
     last = now;
+    clock?.();
     U.u.uTime.value = (now / 1000) % 3600;
     const f = {
       now,
@@ -327,8 +328,8 @@ export function engine(S, { say = () => {} } = {}) {
   function tick(now) {
     raf = 0;
     if (!playing || document.hidden || !canvas.isConnected) return;
-    // nothing moves by itself: half the pictures are enough and spare the battery
-    if (now < awake || now - last > 30) {
+    // little moves by itself: half the pictures are enough and spare the battery
+    if (now < awake || (S.play && Math.abs(S.rate) > 60) || now - last > 30) {
       const gap = now - last;
       U.draw(now);
       if (U.q.auto && gap < 400) pace(gap);
@@ -355,6 +356,8 @@ export function engine(S, { say = () => {} } = {}) {
     if (yes) U.wake();
     else (cancelAnimationFrame(raf), (raf = 0));
   };
+  // another tab may take the graphics chip away for a while; three.js builds everything again when it comes back
+  canvas.addEventListener('webglcontextrestored', () => U.wake());
   canvas.universe = U; // for the tests
   return U;
 }

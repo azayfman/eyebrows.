@@ -573,7 +573,7 @@ export function view(S, { onpick, onend }) {
       onend?.();
     }
   }
-  const visible = () => onScreen && !document.hidden && cv.isConnected && S.mode !== 'deep' && W > 0;
+  const visible = () => onScreen && !document.hidden && cv.isConnected && S.mode !== 'deep' && S.mode !== 'universe' && W > 0;
   function frame() {
     raf = 0; // first, so that a mistake in one picture cannot stop the next
     if (!visible()) return;

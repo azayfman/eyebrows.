@@ -5,12 +5,12 @@ import { LAYERS } from './layers.js';
 import { makeHud } from './hud.js';
 
 /**
- * S: the shared state of Astro. say: shows a message. back(id): opens something in another part of Astro.
+ * S: the shared state of Astro. tick: moves its clock on. say: shows a message. back(id): opens something in another part of Astro.
  * Gives { el, play(yes), open(id), U }. el goes into the stage.
  */
-export async function universe(S, { say, back } = {}) {
+export async function universe(S, { say, back, tick } = {}) {
   const el = h('div', { class: 'universe' }),
-    U = engine(S, { say });
+    U = engine(S, { say, tick });
   el.append(U.canvas);
   const hud = makeHud(U, { el, back }),
     wait = h('div', { class: 'uwait' }, spinner('Setting out the stars…'));

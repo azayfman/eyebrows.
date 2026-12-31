@@ -51,7 +51,7 @@ void main(){
   vec3 z = -normalize(at), y = normalize(uNorth - z * dot(uNorth, z)), x = cross(y, z), e = -p / d; float c = cos(a.z), s = sin(a.z);
   y = y * c - x * s; vec3 r = normalize(cross(y, e)), u = cross(e, r);
   vec4 q = viewMatrix * vec4(p + (r * position.x + u * position.y) * a.x * big / px, 1.); gl_Position = projectionMatrix * q;
-  vec2 cell = vec2(mod(a.y, ${TILES[0]}.), floor(a.y / ${TILES[0]}.)); vT = (cell + vec2(position.x, -position.y) * .496 + .5) / vec2(${TILES[0]}., ${TILES[1]}.); vT.y = 1. - vT.y;
+  vec2 cell = vec2(mod(a.y, ${TILES[0]}.), floor(a.y / ${TILES[0]}.)); vT = (cell + vec2(position.x, -position.y) * .496 + .5) / vec2(${TILES[0]}., ${TILES[1]}.);
   vK = vec4(far * mix(a.w, 1., uHome), 1.) * k * show; vK.w *= uHome; // the photograph of the sky already has the dark clouds
 }`,
   SPRITE_LIGHT = `uniform sampler2D uTiles; varying vec2 vT; varying vec4 vK;
@@ -196,7 +196,7 @@ export default {
             uniforms: { t: { value: t } },
             vertexShader: 'varying vec2 u; void main(){ u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
             fragmentShader:
-              'uniform sampler2D t; varying vec2 u; void main(){ gl_FragColor = vec4(texture2D(t, vec2(u.x, .5 + u.y * .5)).rgb, texture2D(t, vec2(u.x, u.y * .5)).g); }',
+              'uniform sampler2D t; varying vec2 u; void main(){ gl_FragColor = vec4(texture2D(t, vec2(u.x, u.y * .5)).rgb, texture2D(t, vec2(u.x, .5 + u.y * .5)).g); }',
             depthTest: false,
             depthWrite: false,
           });
@@ -272,7 +272,7 @@ export default {
           if (want && !o.box) o.box = cloudBox(U, look);
           if (want && !o.box.ready && !baked) {
             baked = true;
-            o.box.step(U.q.name === 'high' ? 7 : 6);
+            o.box.step({ high: 7, medium: 6, low: 14 }[U.q.name]);
             U.wake(500);
           }
           if (want && o.box.ready && !o.cloud) {

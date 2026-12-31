@@ -75,9 +75,9 @@ const GLOW = [
       float off = acos(clamp(C, 0., 1.)); if (off > uWide * 3.6) continue;
       float w = uWide / sqrt(max(C, .05)), in_ = erfc_((from - x) / w) * erfc_((x - hit) / w);
       // hollow, with fine rays inside and clouds of particles that run outwards
-      float o = off / uWide, ray = .6 + .8 * texture(uNoise, vec3(o * .16 + s, x * .7, .3)).g, puff = .72 + .7 * texture(uNoise, vec3(log(far + 1.) * .55 - uFlowing, o * .05, .5 * s)).b;
-      float prof = exp(-o * o * 1.3) * (.62 + .9 * o * o) + .10 * exp(-o * o * .35), fade = pow(1. + far / 26., -1.05) * (1. - smoothstep(${(LONG * 0.2).toFixed(1)}, ${LONG.toFixed(1)}, far)) * smoothstep(.9, 2., far);
-      L += mix(vec3(.50, .72, 1.), uTone, .3) * in_ * prof * ray * puff * fade * 1.5 / (1. + .5 / h);
+      float o = off / uWide, ray = .6 + .8 * texture(uNoise, vec3(o * .16 + s, x * .7, .3)).g, puff = .7 + .6 * texture(uNoise, vec3(log(far + 1.) * .45 - uFlowing, o * .03, .5 * s)).r;
+      float prof = exp(-o * o * 1.3) * (.62 + .9 * o * o) + .05 * exp(-o * o * .35), fade = pow(1. + far / 26., -1.05) * (1. - smoothstep(${(LONG * 0.2).toFixed(1)}, ${LONG.toFixed(1)}, far)) * smoothstep(.9, 2., far);
+      L += mix(vec3(.50, .72, 1.), uTone, .3) * in_ * prof * ray * puff * fade * .62 / (1. + .5 / h);
     }
     // soft light around the ball, and a thin haze where the field holds particles
     float edge = max(h - 1., 0.), ring = h < 1. && b < 0. ? 0. : 1.;
@@ -221,7 +221,7 @@ function body(U, noise) {
       u.uTilt.value = 0.45 + rnd() * 0.75;
       u.uMag.value = p.mag ? 1 : 0;
       // the opening of the beam gets narrower the slower it turns (Rankin 1993), here never too thin to be seen
-      u.uWide.value = Math.min(0.2, Math.max(0.06, 0.1 / Math.sqrt(p.p)));
+      u.uWide.value = Math.min(0.12, Math.max(0.055, 0.07 / Math.sqrt(p.p)));
       if (p.mag) u.uTone.value.set(0.92, 0.6, 1);
       else u.uTone.value.set(0.56 + 0.1 * rnd(), 0.76, 1);
       // radians that the star turns while light crosses one radius of it

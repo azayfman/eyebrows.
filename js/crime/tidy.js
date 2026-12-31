@@ -10,7 +10,7 @@ const DAY = 864e5;
 /* ---- what is left out, and why ---- */
 // Calls about somebody's health are no crimes, and neither are missing or homeless people. Publishers send some of them all the same.
 const HEALTH =
-    /suicid|psychi|\bill (person|subject|party|man|woman|adult)|(person|subject|party) (is )?ill\b|^ill$|overdose|substance abuse|aid(ed)? (response|case)|aid and transport|\bcrisis\b|nurseline|\bamr\b|baker act|marchman|protect(ive)? custody|protective service|runaway|welfare (check|concern)|well ?being check|health and welfare|(subject|person|man) down|check.{0,12}(welfare|well ?being)|behaviou?r(al)? (health|check)|missing (person|juvenile|child|adult)|(person|people) (lost|missing)|homeless|transient problem|\bcit\b|dead (body|person)|^body$|\bdoa\b/i,
+    /suicid|psychi|\bill (person|subject|party|man|woman|adult)|(person|subject|party) (is )?ill\b|^ill$|overdose|substance abuse|aid(ed)? (response|case)|aid and transport|\bcrisis\b|nurseline|\bamr\b|baker act|marchman|protect(ive)? custody|protective service|runaway|welfare (check|concern)|well ?being check|health and welfare|(subject|person|man) down|check.{0,12}(welfare|well ?being)|behaviou?r(al)? (health|check)|missing (person|juvenile|child|adult)|(person|people) (lost|missing)|homeless|transient problem|\bcit\b|dead (body|person)|^body$|\bdoa\b|d\. ?o\. ?a\.|\bcorpse/i,
   // these are also words for people who were attacked at work, and for what is done to somebody
   CARE = /medical|\bmental|emotional|\bsick\b|\bems\b|\bmedics?\b|paramedic|ambulance/i,
   AGAINST =
@@ -33,7 +33,7 @@ const HEALTH =
     /non-?criminal|\bno offen[cs]e\b|not reportable|unfounded|case closure|courtesy report|^investigate (person|property)|\btow(ed|s)?\b|impound|vehicle misplaced|roadside test|alcohol influence report|license application/i,
   // the daily work of the police, which is no event
   ROUTINE =
-    /follow.?up|supplement(al)? information|added to an earlier report|(traffic|vehicle|subject|person|pedestrian|bicycle|bike|t) stops?\b|suspicious stop|traffic (check|violation cite|enforce|detail|post)|^(traffic )?tickets\b|\bcites?\b|citation|parking enforce|direct(ed)? (traffic|patrol)|selective enforce|(foot|extra|intensive|special|area) patrol|patrol (request|check)|(business|building|area|security|status|premise|property|house|vehicle|bar|location|registration) checks?\b|comm(unity)? (polic|engag|enhanc|orient)|school emphasis|(?<!public )administrati(on|ve)|other admin\b|(paper|subpoena|court order|civil|warrant).{0,3}servi[cn]|^servic(e|ing),? civil|serve (court|paper|warrant)|to be served|\boop service|\bsubpoena\b|probation search|photo radar|speed trap|^info(rmation)?\b|criminal information|information (only|for officer)|(police|general) (information|inquiry)|phone message|walk.?in report|(lost|found|missing|safekeeping).{0,11}propert|^recovered propert|propert.{0,11}(lost|found|missing|pick)|lost (or stolen )?report|loss report|\bassist(?!ing or)|other agency|meet w|tow (truck|report)|^(prisoner|aid and )?.?transport|prisoner|wagon|(911|9-1-1).{0,14}(hang|open|disc|unable|unknown)|hang.?up|officer initiated|(pedestrian|public|pr|police) contact|escort|attempt to (locate|contact)|\btest\b|stand.?by\b|(keep|preserve) the peace|station response|public works|special (detail|event|assignment)|^detail$|guard detail|off duty|out of service|train(ing)?$|maintenance|report writing|^(meal|lunch|break)$|meet(ing)? (with )?(city|citizen)|city employee/i,
+    /follow.?up|supplement(al)? information|added to an earlier report|(traffic|vehicle|subject|person|pedestrian|bicycle|bike|t) stops?\b|suspicious stop|traffic (check|violation cite|enforce|detail|post)|^(traffic )?tickets\b|\bcites?\b|citation|parking enforce|direct(ed)? (traffic|patrol)|selective enforce|(foot|extra|intensive|special|area) patrol|patrol (request|check)|(business|building|area|security|status|premise|property|house|vehicle|bar|location|registration) checks?\b|comm(unity)? (polic|engag|enhanc|orient)|school emphasis|(?<!public )administrati(on|ve)|other admin\b|(paper|subpoena|court order|civil|warrant).{0,3}servi[cn]|^servic(e|ing),? civil|serve (court|paper|warrant)|to be served|\boop service|\bsubpoena\b|probation search|photo radar|speed trap|^info(rmation)?\b|criminal information|information (only|for officer)|(police|general) (information|inquiry)|phone message|walk.?in report|(lost|found|missing|safekeeping|pick ?up).{0,11}propert|^recovered propert|propert.{0,11}(lost|found|missing|pick)|lost (or stolen )?report|lost article|loss report|\bassist(?!ing or)|other agency|meet w|tow (truck|report)|^(prisoner|aid and )?.?transport|prisoner|wagon|(911|9-1-1).{0,14}(hang|open|disc|unable|unknown)|hang.?up|officer initiated|(pedestrian|public|pr|police) contact|escort|attempt to (locate|contact)|\btest\b|stand.?by\b|(keep|preserve) the peace|station response|public works|special (detail|event|assignment)|^detail$|guard detail|off duty|out of service|train(ing)?$|maintenance|report writing|^phone$|meet the citizen|^pick-up$|^traffic control$|^(meal|lunch|break)( break)?$|^want officer|^fixed post|meet(ing)? (with )?(city|citizen)|city employee/i,
   SAYS_NOTHING = /^(all )?others?\b|^misc|^kind not/i;
 /* Why a report is left out: 'home', 'health', 'none' (no crime) or 'daily'. exact: whether the publisher names houses. '' when it is not. */
 function out({ what, detail, exact }) {
@@ -100,16 +100,21 @@ function house(t) {
     exact: !x && !word && first !== 1 && first % 100 > 0,
   };
 }
+/** An address without the number of the flat: "STE 105-1118 MAIN ST", "4512 Main St; Apt 3B". */
+export const noFlat = t =>
+  t
+    .replace(/;/g, ',')
+    .replace(/^\s*((apt|unit|ste|suite|bldg)\b\.?\s*#?(\w*\d\w*|[a-z]{1,2})|#[a-z]\w*)(\s*-\s*|\s+)(?=\d)/i, '')
+    .replace(/([,\s]*(\b(apt|unit|ste|suite|lot|rm|bldg)\b\.?|#)\s*#?\s*([a-z]?[\s-]?\d[\w-]*|[a-z])\b)+(?=\s*(,|$))/gi, '');
 /**
  * Where it was, no more exact than a block: "045XX N KENNETH AVE" and "4512 N Kenneth Ave" both become "4500 block of N Kenneth Ave".
  * exact: it had the number of a house in it.
  */
 export function block(text) {
-  const parts = squeeze(text)
+  const parts = noFlat(squeeze(text))
       .replace(/[\\/][\s\\/]*/g, '/')
       .replace(/_/g, ' ')
       .replace(/\bnull\b| 1\/2\b/g, '')
-      .replace(/(,?\s*(\b(apt|unit|ste|suite|lot|rm|bldg)\b\.?|#)\s*#?(\d\w*|[a-z])\b)+(?=\s*(,|$))/gi, '') // the flat
       .split(/\s*(\/|&|,)\s*/), // every second one is the sign between two streets
     houses = parts.map((t, i) => (i % 2 ? { where: t === ',' ? ', ' : ` ${t} `, exact: false } : house(t)));
   return {

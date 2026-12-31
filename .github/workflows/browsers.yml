@@ -16,15 +16,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.engine == 'webkit' && 'Safari engine (WebKit)' || matrix.engine == 'firefox' && 'Firefox' || 'Chrome engine (Chromium)' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Safari engine (WebKit)
-            engine: webkit
-          - name: Firefox
-            engine: firefox
+        # publishing already tests with Chromium, so it is only added when this is started by hand for a branch
+        engine: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["webkit","firefox","chromium"]' || '["webkit","firefox"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

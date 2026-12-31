@@ -5,12 +5,12 @@ import { checks, serve, browser, context, open, together, phone } from './lib.mj
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
-import { oldCopies } from '../js/crime/search.js';
-import { covers } from '../js/crime/search.js';
+import { covers, oldCopies } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { WHY, block, tidy } from '../js/crime/tidy.js';
 import { american, dated, moment, there } from '../js/crime/time.js';
 import { plain, said } from '../js/crime/words.js';
+import { canberra } from '../js/crime/world.js';
 
 const { check, done } = checks('crime'),
   DAY = 864e5;
@@ -35,6 +35,10 @@ for (const [from, to, exact] of [
   ['2XXX AUBURN AVE, Mt. Auburn', '2000 to 2999 Auburn Ave, Mt. Auburn', false],
   ['1400 - 1499 block of U Street NW', '1400 block of U Street NW', false],
   ['4512 N Kenneth Ave Apt 3B', '4500 block of N Kenneth Ave', true],
+  ['3322 I ST NE APT E302', '3300 block of I St NE', true],
+  ['415 ELLINGSON RD; UNIT 410', '400 block of Ellingson Rd', true],
+  ['STE 105-1118 OUTLET WAY SW', '1100 block of Outlet Way SW', true],
+  ['UNIT BLOCK 5TH ST', 'Unit Block 5th St', false],
   ['Galleria Mall, 1234 Main St', 'Galleria Mall, 1200 block of Main St', true],
   ['104 AV / 109 ST', '104 Av / 109 St', false],
   ['6727 Rainier Ave S', '6700 block of Rainier Ave S', true],
@@ -222,6 +226,9 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
 for (const [from, to] of [
   ['AGG ASSAULT W/ DEADLY WEAPON', 'Aggravated assault with deadly weapon'],
   ['MVA Non Injury', 'Accident, nobody hurt'],
+  ['DUI ANY DRUG', 'DUI any drug'],
+  ['DUI DRUNK DRIVER', 'Drunk driver'],
+  ['ANNOYING TELEPHONE CALL', 'Annoying telephone call'],
   ['Weapon law viol', 'Weapon law violation'],
   ['Simple asslt', 'Simple assault'],
   ['Theft of property-$1,000 or less', 'Theft of property, up to $1,000'],
@@ -341,6 +348,106 @@ for (const [from, to] of [
     });
   check('England: 90 days are the three newest months', uk.map(x => x.id).join() === '10,9,8', uk);
 }
+/* Cities that write in a way of their own. */
+{
+  const ask = (id, more) => {
+      const s = SOURCES.find(s => s.id === id);
+      return s.ask(question(s, { lat: s.lat, lon: s.lon, km: 5, days: 10, limit: 9, ...more }));
+    },
+    when = Date.now() - DAY,
+    features = (...rows) => ({ features: rows.map(attributes => ({ attributes, geometry: { x: -83.1, y: 42.36 } })) }),
+    where = u => new URL(u).searchParams.get('where');
+  let asked = [];
+  const crimes = await ask('detroit', {
+    get: async u => (
+      asked.push(u),
+      features(
+        { incident_entry_id: '1-1', report_number: '7', offense_description: 'CSC 1ST DEGREE - SOMETHING ELSE   ', incident_occurred_at: when }, // prettier-ignore
+        { incident_entry_id: '1-2', report_number: '7', offense_description: 'RETAIL FRAUD - THEFT', incident_occurred_at: when },
+      )
+    ),
+  });
+  check(
+    'Detroit: a kind says no more than it has to, and the offences of one report belong together',
+    crimes.map(x => [x.case, x.what].join()).join('|') === '7,SEXUAL ASSAULT, 1ST DEGREE|7,THEFT FROM A SHOP',
+    crimes,
+  );
+  check('Detroit: what turned out to be nothing is not asked for', /case_status<>'UNFOUNDED'/.test(where(asked[0])), asked);
+  asked = [];
+  const calls = await ask('boise-calls', {
+    get: async u => (
+      asked.push(u),
+      features(
+        { CADIncidentNumber: 'b1', IncidentCategory: 'Society Crimes', GEOID: '16001000900', ResponseDateTimeUTC: when },
+        { CADIncidentNumber: 'b2', IncidentCategory: 'Crash', GEOID: '16001999999', ResponseDateTimeUTC: when },
+      )
+    ),
+    look: async () => features({ GEOID: '16001000900', INTPTLAT: '+43.6', INTPTLON: '-116.2' }),
+  });
+  check(
+    'Boise: calls stand in the middle of their census tract, and those of other tracts are left out',
+    calls.map(x => [x.id, x.what, x.lat, x.lon].join()).join() ===
+      'b1,Disorder, drugs and other offences against the public,43.6,-116.2',
+    calls,
+  );
+  check(
+    'Boise: calls about somebody’s health are not even asked for',
+    asked.every(u => !/mental/i.test(where(u))),
+    asked,
+  );
+  const year = 2031,
+    title = `Metro Nashville Police Department Calls for Service - ${year}`,
+    tables = [],
+    RealDate = Date,
+    now = Date.UTC(year, 5, 12);
+  globalThis.Date = class extends RealDate {
+    constructor(...a) {
+      super(...(a.length ? a : [now]));
+    }
+    static now = () => now;
+  };
+  let n;
+  try {
+    [n] = await ask('nashville-reports', {
+      get: async u => (
+        tables.push(u.split('/query')[0]),
+        features({ Event_Number: 'n1', Tencode_Description: 'VEHICLE ACCIDENT - PERSONAL INJURY', Block: 1200, Street_name: 'BROADWAY', Call_Received: now }) // prettier-ignore
+      ),
+      look: async () => ({
+        results: [
+          { title: title + ' (old)', url: 'https://a.test/0' },
+          { title, url: 'https://b.test/new/FeatureServer' },
+        ],
+      }),
+    });
+  } finally {
+    globalThis.Date = RealDate;
+  }
+  check(
+    'Nashville: the table of a new year is looked up by its name',
+    tables.join() === 'https://b.test/new/FeatureServer/0' &&
+      n.what === 'ACCIDENT, PERSONAL INJURY' &&
+      n.where === '1200 block of BROADWAY',
+    [tables, n],
+  );
+  const alarm = (state, Agency, more = '') =>
+    canberra({
+      state,
+      guid: '5',
+      point: { coordinates: ['-35.2', '149.1'] },
+      description: `Incident: X<br />Location: Hazel Way, Lyneham ACT 2602<br />Status: On Scene<br />Suburb: LYNEHAM<br />Type: HOUSE FIRE<br />Agency: ${Agency}<br />Incident Number: 5<br />Time of Call: 01 Jan 2027 08:43:00${more}`,
+    });
+  const fire = alarm('ACT', 'Fire');
+  check(
+    'Canberra: a fire is read, on the clock there',
+    fire.what === 'HOUSE FIRE' && fire.when === Date.UTC(2026, 11, 31, 21, 43) && fire.lat === -35.2 && fire.lon === 149.1,
+    fire,
+  );
+  check(
+    'Canberra: calls for ambulances and the state around it are left out',
+    !alarm('ACT', 'Ambulance') && !alarm('NSW', 'Fire'),
+  );
+}
 /* What is happening now. */
 {
   const at = (text, tz) => new Date(american(text, tz)).toISOString();
@@ -382,6 +489,12 @@ for (const [from, to] of [
       block(first.where).where === '1 to 99 Main St' &&
       first.when === Date.UTC(2026, 11, 30, 10),
     first,
+  );
+  const several = copied({ updated: new Date().toISOString(), data: [[...row, ['Theft', 'Fraud']]] }, 'a', 72);
+  check(
+    'a copied case with three offences is still one incident',
+    several.map(x => [x.id, x.case, x.what].join()).join(' ') === '1,1,Shots Fired 1/1,1,Theft 1/2,1,Fraud',
+    several,
   );
   let old = '';
   try {

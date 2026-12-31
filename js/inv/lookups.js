@@ -1,3 +1,4 @@
+import { byCode } from './wmi.js';
 import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
@@ -1994,9 +1995,12 @@ def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t)
 });
 def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', async (n, t) => {
   const v = clean('vehicle', n.label),
-    r = (await t.ask('NHTSA vPIC', `https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/${Q(v)}?format=json`, { ttl: 864e5 }))
-      .Results?.[0];
-  if (!r?.Make)
+    { land, maker } = byCode(v),
+    ask = t.ask('NHTSA vPIC', `https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/${Q(v)}?format=json`, { ttl: 864e5 }),
+    // maker and country can be read without the register
+    got = land ? await t.soft('NHTSA vPIC', ask) : await ask,
+    r = got?.Results?.[0] || {};
+  if (!r.Make && !r.Manufacturer && !land)
     return {
       note: 'The US register of vehicle makers does not know this number. It covers vehicles sold in the United States best.',
     };
@@ -2012,12 +2016,22 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
         )
       : null,
     title = s => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()),
+    // the register writes Sindelfingen with one letter too many
+    town = s => title(s).replace('Sindelfindgen', 'Sindelfingen'),
+    european = v.slice(3, 6) === 'ZZZ', // stands there when a maker has nothing to say in these places
+    right = !european && vinChecks(v),
+    // only vehicles made for North America must have a year and a check character in the number
+    american = right || known,
     // the day comes first there: 27/06/2019
     at = x => x.ReportReceivedDate?.split('/').reverse().join('-') || '',
     l = [...(calls?.results || [])].sort((a, b) => at(b).localeCompare(at(a)));
   return {
     facts: {
-      Vehicle: [r.ModelYear, title(r.Make), r.Model, r.Trim].filter(Boolean).join(' '),
+      Vehicle: [american && r.ModelYear, r.Make ? title(r.Make) : maker, r.Model, r.Trim].filter(Boolean).join(' '),
+      'Type of vehicle': r.VehicleType && title(r.VehicleType).replace(/ \(.*/, ''),
+      'First three characters': `${v.slice(0, 3)}: ${[maker, land && regionName(land)].filter(Boolean).join(', ') || 'not known here'}`,
+      'Year by the American code':
+        !american && r.ModelYear ? `${r.ModelYear}. Makers in other countries need not follow that code` : '',
       Body: [r.BodyClass, r.Doors && r.Doors + ' doors'].filter(Boolean).join(', '),
       Engine: [
         r.DisplacementL && (+r.DisplacementL).toFixed(1) + ' litres',
@@ -2027,10 +2041,14 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
       ]
         .filter(Boolean)
         .join(', '),
-      'Built in': [r.PlantCity, r.PlantState, r.PlantCountry?.replace(/\s*\(.*/, '')].filter(Boolean).map(title).join(', '),
-      'Check character': vinChecks(v)
+      'Built in': [r.PlantCity, r.PlantState, r.PlantCountry?.replace(/\s*\(.*/, '')].filter(Boolean).map(town).join(', '),
+      'Check character': right
         ? 'Right'
-        : 'Does not fit. A typing mistake or an altered number, unless the vehicle was made for Europe',
+        : european
+          ? 'None. The ZZZ marks a European number, which has no check character'
+          : /^[1-57L]/.test(v) // North America and China check it
+            ? 'Does not fit. A typing mistake or an altered number'
+            : 'Does not fit. That is normal for vehicles made for Europe and most other countries, whose numbers have none',
       'Recalls of this model and year': calls ? num(l.length) : '',
     },
     items: [
@@ -2041,6 +2059,7 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
         c: 3,
         by: 'NHTSA vPIC',
       },
+      !r.Manufacturer && maker && { kind: 'org', label: maker, rel: 'made by', c: 2, by: 'Maker codes (ISO 3780)' },
       ...l.slice(0, 5).map(x => ({
         kind: 'event',
         label: `Recall ${x.NHTSACampaignNumber}: ${title(x.Component.replace(/:/g, ', ')).slice(0, 80)}`,
@@ -2059,6 +2078,9 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
     note: [
       l.length > 5 ? 'The 5 newest recalls are added.' : '',
       l.length ? 'They are for the model and year. Whether this very vehicle was repaired is told at nhtsa.gov/recalls.' : '',
+      got && !r.Make && !r.Manufacturer
+        ? 'The US register of vehicle makers does not know this number, so only its first characters could be read.'
+        : '',
       'The number says what was built, not who owns it.',
     ]
       .filter(Boolean)

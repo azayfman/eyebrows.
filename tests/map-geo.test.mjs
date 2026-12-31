@@ -207,6 +207,7 @@ const sent = await p.evaluate(async () => {
         [-97.7, 30.3],
       ].map(x => forCase({ title: 'Fire', kind: 'Fire', at, facts: [], source: 'NASA FIRMS' }, x)),
     ),
+    claims: await forCase({ title: 'Italy', kind: 'Ransomware', facts: [] }, [11, 44.7]),
     ship: await forCase(
       { title: 'EXAMPLE', kind: 'Ship', send: ['vessel', 'EXAMPLE'], moves: true, moment: at, facts: [], source: 'Digitraffic' },
       [25, 60],

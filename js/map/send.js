@@ -23,6 +23,7 @@ export function lasting(v) {
   if (m) s = stamp(new Date(+m[3], MONTHS.indexOf(m[2]), +m[1], +m[4], +m[5]));
   return s.trim();
 }
+const BARE = /^(Harm to civilians|Outbreak|Ransomware|Appeal)$/; // their titles are only the name of a country or place
 const WHEN = /^(When|Seen|Heard|Measured|Looked up)$/; // said better by the time of the thing itself
 /* Many things share a title: every fire, every plate reader. Those get the name of the nearest town and their position. */
 const COMMON =
@@ -54,7 +55,7 @@ export async function forCase(d, at) {
     const block = d.brief && (d.facts || []).find(f => f[0] === 'Where')?.[1]?.split('. ')[0];
     kind = 'event';
     label = d.title;
-    if (/^(Harm to civilians|Outbreak)$/.test(d.kind)) label = `${d.kind}: ${d.title}`;
+    if (BARE.test(d.kind)) label = `${d.kind}: ${d.title}`;
     else if (block && /\d|\//.test(block)) label += `, ${block}`;
     else if (COMMON.test(label) || block) label += ` ${await town(where)}`.trimEnd();
     if (!/\b20\d\d\b/.test(label)) label += `, ${readable(stamp(time))}`;
@@ -63,6 +64,7 @@ export async function forCase(d, at) {
   else if (/^(vessel|aircraft|ip|country)$/.test(sent) || (sent === 'org' && (word === d.title || !where)))
     [kind, label] = d.send;
   else if (!where) [kind, label] = ['topic', word || d.title];
+  else if (BARE.test(d.kind)) label = `${d.kind}: ${d.title}`;
   else if (sent === 'phrase') label = word || label;
   else if (!d.placeName && (COMMON.test(label) || CELL.test(d.kind || ''))) label = `${label} ${await town(where)} (${spot})`;
   if (d.kind && !facts.Kind && d.kind !== label) facts.Kind = d.kind;

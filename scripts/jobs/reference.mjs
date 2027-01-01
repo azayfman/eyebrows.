@@ -80,6 +80,7 @@ export const reference = {
     url: 'https://www.geonames.org/',
     min: 25000,
     keep: 0.9,
+    v: 2, // the four parts of Macau that GeoNames files under China stand under Macau, like the rest of it
     async run() {
       const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(
         'utf8',
@@ -88,7 +89,14 @@ export const reference = {
         .split('\n')
         .filter(Boolean)
         .map(l => l.split('\t'))
-        .map(c => [c[1], c[8], c[8] === 'US' ? c[10] : '', r(c[4], 3), r(c[5], 3), r(c[14], 0) || 0])
+        .map(c => [
+          c[1],
+          c[8] === 'CN' && /^(HK|MO)$/.test(c[9]) ? c[9] : c[8],
+          c[8] === 'US' ? c[10] : '',
+          r(c[4], 3),
+          r(c[5], 3),
+          r(c[14], 0) || 0,
+        ])
         .filter(c => placed(c[3], c[4]))
         .sort((a, b) => b[5] - a[5]);
     },

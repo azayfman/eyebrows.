@@ -76,6 +76,7 @@ export function makeFind(U, H) {
   function look() {
     clearTimeout(late);
     late = 0;
+    if (document.activeElement !== input) return;
     const words = input.value.trim();
     job = { words, end: make(words, ++turn) };
     return job.end;
@@ -137,7 +138,7 @@ export function makeFind(U, H) {
     mark(rows.length && words ? 0 : -1);
     if (words) H.tell(rows.length ? `${rows.length} found. ${rows[0].item.name} first.` : 'Nothing found.');
   }
-  /** The list goes, with everything that was still being made for it. */
+  /** The list goes, with everything that was still being made for it: a search that has not begun must not open it again. */
   function close() {
     clearTimeout(late);
     late = 0;

@@ -29,6 +29,7 @@ const CALLED = {
   'trafficnz.info': 'NZ Transport Agency',
   'traveler.modot.org': 'Missouri DOT',
   'valhalla1.openstreetmap.de': 'Valhalla (FOSSGIS)',
+  'wayback.maptiles.arcgis.com/arcgis': 'Esri World Imagery and Wayback',
   'webcams.nyctmc.org': 'New York City DOT',
   'www.klcg.gov.tw': 'Keelung City Government',
   'www.minorplanetcenter.net': 'Minor Planet Center',

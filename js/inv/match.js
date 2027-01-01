@@ -623,3 +623,50 @@ export function lay(a, b) {
   }
   return best;
 }
+
+/* ---- small previews between black bars ---- */
+/**
+ * How many lines at each side of a preview are black: { l, t, r, b }. Cameras put a preview of another shape between black bars, in
+ * the middle. Saving as JPEG leaves traces of a bright picture in the bar beside it, so the mean of a line counts and not its
+ * brightest dot. d: red, green, blue and one more for each dot, so that white is 765 and the black of videos 48.
+ */
+export function bars({ width: w, height: k, data: d }) {
+  const line = (m, at) => {
+      let [sum, top] = [0, 0];
+      for (let i = 0; i < m; i++) {
+        const o = at(i) * 4,
+          v = d[o] + d[o + 1] + d[o + 2];
+        sum += v;
+        if (v > top) top = v;
+      }
+      return [sum / m, top];
+    },
+    lines = (n, m, at) => {
+      // the outermost line tells how dark this black is
+      const [edge] = line(m, i => at(0, i));
+      if (edge >= 60) return 0;
+      for (let j = 0; j < n; j++) {
+        const [mean, top] = line(m, i => at(j, i));
+        if (mean >= edge + 45 || top >= edge + 150) return j;
+      }
+      return n;
+    };
+  return {
+    l: lines(w, k, (x, y) => y * w + x),
+    t: lines(k, w, (y, x) => y * w + x),
+    r: lines(w, k, (x, y) => y * w + w - 1 - x),
+    b: lines(k, w, (y, x) => (k - 1 - y) * w + x),
+  };
+}
+/** The part of a preview w × k that has the given shape (width by height) and only black around it, as [x, y, w, k], or null. */
+export function framed(w, k, { l, t, r, b }, shape) {
+  const fit = (all, mine, before, after) => {
+      const free = all - mine;
+      // the line where bar and picture meet can be half of each
+      if (before + after + 1.5 < free) return null;
+      return [Math.round(Math.min(Math.max(free / 2, free - after), before)), Math.round(mine)];
+    },
+    x = fit(w, Math.min(w, k * shape), l, r),
+    y = fit(k, Math.min(k, w / shape), t, b);
+  return x && y && [x[0], y[0], x[1], y[1]];
+}

@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import { checks } from './lib.mjs';
 import { aiNotes, textsOf } from '../js/inv/aimarks.js';
 import { videoInfo } from '../js/inv/video.js';
-import { shared } from '../js/inv/match.js';
+import { bars, framed, shared } from '../js/inv/match.js';
 import { mapLine } from '../js/inv/geotools.js';
 const { check, done } = checks('media-notes');
 
@@ -169,6 +169,20 @@ x = await textsOf(
   'PNG',
 );
 check('all three kinds of PNG notes', x.map(r => r[1]).join() === 'one,two,drei ü', x);
+// the step that saves moving pictures writes pieces of its own kind behind the picture
+x = aiNotes(
+  await textsOf(
+    new Blob([
+      png(
+        note('IDAT', Buffer.alloc(30)),
+        note('comf', all('prompt\0', sent)),
+        note('comf', all('workflow\0', JSON.stringify(drawn))),
+      ),
+    ]),
+    'PNG',
+  ),
+);
+check('and the plan that ComfyUI puts behind a moving PNG', is(x, 'a red boat') && x.raw.length === 2, x);
 
 /* ---- how much of one picture lies on the other ---- */
 const near = (a, b, by = 1e-9) => Math.abs(a - b) <= by;
@@ -185,6 +199,32 @@ const near = (a, b, by = 1e-9) => Math.abs(a - b) <= by;
   [part] = shared(2, 2, 2, 2, [s, -s, 1, s, s, 1 - Math.SQRT2]);
   check('turned by an eighth', near(part, 2 * (Math.SQRT2 - 1)), part);
   check('beside each other', shared(10, 10, 10, 10, [1, 0, 30, 0, 1, 0])[0] === 0);
+}
+
+/* ---- a small preview between black bars ---- */
+{
+  // 160 × 120 dots: bar(x, y) says whether there is black, with the traces that JPEG leaves in it
+  const view = (bar, black = 0) => {
+      const data = new Uint8ClampedArray(160 * 120 * 4);
+      for (let y = 0, i = 0; y < 120; y++)
+        for (let x = 0; x < 160; x++, i += 4) {
+          const v = !bar(x, y) ? 120 + ((x * 7 + y * 13) % 90) : (x * 31 + y * 17) % 23 ? black + ((x + y) % 6) : 33;
+          data.set([v, v, v, 255], i);
+        }
+      return { width: 160, height: 120, data };
+    },
+    of = (b, shape) => framed(160, 120, b, shape),
+    wide = bars(view((x, y) => y < 6 || y > 112));
+  check('bars with traces of the picture are counted to their last line', String(Object.values(wide)) === '0,6,0,7', wide);
+  check('what stands between them has the shape of the photo', String(of(wide, 1.5)) === '0,6,160,107', of(wide, 1.5));
+  check('the black of videos is black too', String(Object.values(bars(view((x, y) => y < 6 || y > 112, 16)))) === '0,6,0,7');
+  const tall = bars(view(x => x < 53 || x > 106));
+  check('bars wider than the picture', String(of(tall, 0.45)) === '53,0,54,120', [tall, of(tall, 0.45)]);
+  const pano = bars(view((x, y) => y < 46 || y > 72));
+  check('and higher', String(of(pano, 6)) === '0,46,160,27', [pano, of(pano, 6)]);
+  check('a dark ground below does not move it', String(of({ l: 0, t: 6, r: 0, b: 40 }, 1.5)) === '0,6,160,107');
+  check('a picture that was cut has another shape than what stands there', !of(wide, 16 / 9) && !of(tall, 0.35));
+  check('and so has one from a preview without bars', !of({ l: 0, t: 0, r: 0, b: 0 }, 1.4));
 }
 
 /* ---- the lines of Sun and shadow on a flat map ---- */

@@ -23,7 +23,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
-import { goHere } from '../core/here.js';
+import { goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
@@ -864,23 +864,27 @@ function build() {
       { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
   }
-  /** Where the chosen thing is, as { lat, lon, name }. */
+  /** Where the chosen thing is, as { lat, lon, name, own }. */
   const spotNow = name => {
       const [lon, lat] = S.sel.pos || S.at;
-      return { lat, lon, name };
+      return { lat, lon, name, own: S.sel.mine };
+    },
+    /* Where the reader is never stands in an address. Then the other part begins with the shared place or offers it. */
+    lead = (p, hash, whole) => {
+      goHere(p, 'map');
+      location.hash = p.own ? hash : whole;
     },
     onward = (label, hash) =>
       btn(
         label,
         () => {
           const p = spotNow(S.sel.here || S.sel.placeName);
-          goHere(p, 'map');
-          location.hash = `${hash}${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`;
+          lead(p, hash, `${hash}/${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`);
         },
         'sm',
       ),
     geoint = name =>
-      btn('Open in Geoint', () => (location.hash = geoLink(spotNow(name))), 'sm', {
+      btn('Open in Geoint', () => lead(spotNow(name), '#/investigate/geoint', geoLink(spotNow(name))), 'sm', {
         title: 'Older satellite pictures, Sun and shadow, and what is near it',
       });
   /* How far a thing can have moved since it was seen. Around the poles a circle is no circle on the map, so none is drawn there. */
@@ -945,6 +949,7 @@ function build() {
       selB,
       title,
       sub,
+      d.others?.length > 0 && namesakes(d),
       picture,
       d.embed &&
         h('iframe', {
@@ -986,9 +991,9 @@ function build() {
           'div',
           { class: 'row', style: { marginTop: '9px' }, role: 'group', 'aria-label': 'More about this place' },
           h('span', { class: 'fine' }, 'More about this place:'),
-          onward('Crimes', '#/map/crime/'),
-          onward('Cameras', '#/cameras/'),
-          onward('Night sky', '#/astro/sky/'),
+          onward('Crimes', '#/map/crime'),
+          onward('Cameras', '#/cameras'),
+          onward('Night sky', '#/astro/sky'),
           geoint(d.placeName),
         ),
       d.links?.length &&
@@ -1003,6 +1008,25 @@ function build() {
     if (el.dataset.sheet !== 'details') sheet('item');
     // the card lies over the lower part of the map, so the map moves until the spot is in the middle of what is left
     if (at && !trip) ready.then(() => S.sel === d && !trip && map.easeTo({ center: at, padding: padding(), duration: 350 }));
+  }
+  /* After a search the reader may have meant another place of this name. Two stand there at once, so that a phone keeps its room. */
+  function namesakes(d) {
+    const line = all =>
+      set(
+        el,
+        h('span', { class: 'note' }, 'Meant another one?'),
+        (all ? d.others : d.others.slice(0, 2)).map(o =>
+          btn(
+            o.name === d.title && o.sub ? o.sub : [o.name, o.sub].filter(Boolean).join(', '),
+            () => S.go({ ...o, others: [{ ...d.place, others: null }, ...d.others.filter(x => x !== o)] }),
+            'sm',
+          ),
+        ),
+        !all && d.others.length > 2 && btn(`${d.others.length - 2} more`, () => line(true), 'ghost sm'),
+      );
+    const el = h('div', { class: 'row namesakes', role: 'group', 'aria-label': 'Other places of this name' });
+    line(d.others.length < 4);
+    return el;
   }
   /* Things on top of each other can only be clicked one at a time, so the rest are listed. */
   function others(spot, from) {
@@ -1119,7 +1143,9 @@ function build() {
     ).catch(() => null);
     const near = await nearestCity(lat, lng).catch(() => null);
     if (near) {
-      d.facts.unshift(['Nearest city', `${near.name}, ${near.d.toFixed(0)} km`]);
+      // one across the border says so
+      const over = c && c.a2 !== '-99' && near.cc !== c.a2 ? ` (${regionName(near.cc)})` : '';
+      d.facts.unshift(['Nearest city', `${near.name}${over}, ${near.d.toFixed(0)} km`]);
       if (near.d < 30) {
         const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
         d.here = near.name;
@@ -1635,12 +1661,33 @@ function build() {
         send: p.country && ['country', p.name],
         here: !p.country && !p.area && p.name,
         by: p.by,
+        others: p.others,
+        place: p,
+        mine: p.own,
       },
       [p.lon, p.lat],
     );
     if (p.box && p.box[2] - p.box[0] < 170) fit(p.box);
     else fly([p.lon, p.lat], p.box ? Math.min(p.zoom || 2, 2.2) : p.zoom || 11);
   };
+  /* A place that was chosen in another part of the app gets a button here. The map does not fly there by itself: who comes for the
+     earthquakes of the world would find himself over one town. Crime offers it on its own board. */
+  let had = 0; // the newest of these places that the map has shown
+  function offerHere() {
+    const p = here();
+    if (!el.isConnected) return;
+    if (!p) return line.offer();
+    if (/^(map|crime)$/.test(p.by) || (map.getZoom() > 8 && map.getBounds().contains([p.lon, p.lat]))) had = p.at;
+    const { lat, lon, own } = p,
+      name = own ? 'your location' : p.name || 'your pin from Geoint';
+    line.offer(p.at > had && S.module !== 'crime' && `Show ${name}`, () => {
+      S.go({ lat, lon, own, name: own ? 'Your location' : p.name || `${lat.toFixed(4)}, ${lon.toFixed(4)}` });
+      selP.querySelector('button').focus({ preventScroll: true }); // the button that was pressed is gone
+    });
+  }
+  onHere(offerHere);
+  map.on('moveend', offerHere);
+  addEventListener('hb:shown', offerHere); // also when another section of the map opens
   /** Loads a layer again, turning it on when it is off. For boards that change what a layer holds. */
   S.redraw = async id => {
     await ready;

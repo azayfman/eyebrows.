@@ -40,7 +40,7 @@ The address ends with a dot because the repository is called `eyebrows.`. Only i
 
 ## On your own computer
 
-`npm start` (or `python3 -m http.server 8123`), then open <http://localhost:8123>. The files in `data/` are as old as your last download of the code. `npm run data` fetches new ones; it takes several minutes the first time and also makes the cell-tower map, which is not in the repository.
+`npm start` (or `python3 -m http.server 8123`), then open <http://localhost:8123>. The files in `data/` are as old as your last download of the code. `node scripts/large.mjs get` fetches large pictures that are kept outside of Git, if there are any. `npm run data` fetches new ones; it takes several minutes the first time and also makes the cell-tower map, which is not in the repository.
 
 ## What is in it
 
@@ -81,7 +81,7 @@ A neutral address cures this, and gives the site a storage of its own that no ot
 
 Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters.
 
-- **Everything in one file:** "Save everything to a file" in Settings (and "Save everything" on the graph and the Case desk) puts every case with its evidence, your watch words, starred cameras, saved places, layers and other settings into one ZIP. "Load from a file" in Settings puts it back, also on another device: you choose what to take, a newer case is never written over, and lists are joined with those that are there. Keys and the relay address come along only if you ask for it, locked with a passphrase. Highbrow says when changes have not been copied for two weeks; you can choose another time.
+- **Everything in one file:** "Save everything to a file" in Settings (and "Save everything" on the graph and the Case desk) puts every case with its evidence, your watch words, starred cameras, saved places, layers and other settings into one ZIP. "Load from a file" in Settings puts it back, also on another device: you choose what to take, a newer case is never written over, and lists are joined with those that are there. What suits only one device, such as “Save data”, the level of detail in the Universe or 3D mountains, stays as it is on each. Keys and the relay address come along only if you ask for it, locked with a passphrase. Highbrow says when changes have not been copied for two weeks; you can choose another time.
 - **Deleted by mistake:** what you delete from a case, and whole cases, stay in the Bin for 30 days.
 - **iPhone and iPad:** Safari can delete a site's data after about a week without a visit. Adding Highbrow to the home screen (Share, then Add to Home Screen) prevents that. The home-screen copy has its own storage, so save everything to a file in Safari and load it there. It needs iOS 16.4 or newer.
 - **Clearing the map:** each thing shown has a button along the top of the map. Press it to hide that layer and again to bring it back; Hide all takes everything away at once. To let go of something you selected, press it again, press an empty spot, or use Escape or Deselect. Hide panels leaves only the map.

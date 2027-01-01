@@ -81,7 +81,7 @@ export default {
 
 ## Sparing the line, the battery and the memory
 
-- **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once and catalogues that have just begun step back. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. `'soon'`: the same, but before all of `'later'`: the surveys and the web when one is on the way out to them. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
+- **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once, catalogues that have just begun step back, and nothing else begins for as long as it is on its way. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. `'soon'`: the same, but before all of `'later'`: the surveys and the web when one is on the way out to them. `U.files.turn(() => snap('orbiting'))` puts something into this line that is fetched by others. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
 - **Fetch what can be seen.** The web, the surveys of galaxies and the small asteroids come only when one flies out, chooses such a thing or searches for it. A layer that got more emits `more`.
 - **What comes first.** `FIRST` in `universe.js` names the layers of the first picture; the others follow three at a time.
 - **`data/universe/core/`** is kept for use without a connection. `node scripts/universe/offline.mjs` writes `core-files.js` with a mark for each file, which becomes part of its address: a stored copy counts until the file changes. Run it after every change there and after adding a file to `js/universe/`; `tests/offline.test.mjs` checks it.
@@ -97,7 +97,7 @@ What it takes, measured in Chromium without a graphics chip, texts compressed on
 | ---------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------- |
 | Phone left at the Earth, all that came over the line                               | 53 MB                                        | 16 MB                               |
 | First picture on a phone at 9 and at 1.6 Mbit/s                                    | 9.6 s and 45 s                               | 3.6 s and 14 s                      |
-| Leaving after ten seconds                                                          | another 43 MB came                           | nothing                             |
+| Leaving after ten seconds                                                          | another 21 MB came                           | nothing                             |
 | Basic files asked for again at the second opening                                  | 22 of 23                                     | none                                |
 | Graphics memory in a tour of 19 places, phone                                      | 526 MB at its most                           | 264 MB, and 224 MB when it is quiet |
 | The band of the Milky Way on a computer                                            | 179 MB                                       | 17 MB, 67 MB on a very wide screen  |
@@ -140,7 +140,14 @@ Write these first, even in a simple form, and save them at once, so that others 
 
 ## Size
 
-The repository keeps every version of every file for ever: on 31 December 2026 it held 440 MB, of which 280 MB were the files of that day. GitHub asks to stay under 1 GB, and what has once been added cannot be taken out again without rewriting the history, which nobody should do here. So:
+The repository keeps every version of every file for ever: on 1 January 2027 it held 480 MB, of which 290 MB were the files of that day. GitHub asks to stay under 1 GB, and what has once been added cannot be taken out again without rewriting the history, which nobody should do here. So from that day on **a new version of a large file (200 KB and more in `data/` or `assets/`) stays outside of Git**:
+
+- `node scripts/large.mjs put data/universe/planets/moon.jpg` uploads the file to the release "large-files" of this repository, writes it into `scripts/large.json` and takes it out of Git. Commit that. It needs GitHub's program `gh`, signed in as somebody who may write here. Older versions stay in the release, because older code asks for them; on the page of the release they can be deleted for good.
+- `node scripts/large.mjs get` fetches what is kept outside. The workflows do it before every test and before publishing. On your own computer, run it once after you have copied the repository.
+- `node scripts/large.mjs keep` lets a new version into Git after all. There is room for 25 MB of such versions, all together and for ever. When that is used up, only `put` is left.
+- `tests/size.test.mjs` fails as long as nobody has decided about a new version, and nothing is published until then.
+
+Apart from that:
 
 - Make pictures and catalogues anew only when they get visibly better, all of them in one go, and look at them in a folder outside the repository first. Commit only the last version.
 - A script must give the same bytes for the same input (`gzipSync(…, { level: 9 })`, in Python `gzip.compress(…, 9, mtime=0)`, no dates inside). Then Git keeps a file that did not change only once.

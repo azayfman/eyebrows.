@@ -1052,6 +1052,10 @@ kbd {
   border-radius: 18px;
   box-shadow: 0 16px 48px #000000b3;
 }
+/* the Universe has a welcome of its own, and its controls stand where this card does */
+body:has(.astro.whole) .hello {
+  display: none;
+}
 .hello p {
   margin: 6px 0 12px;
   color: var(--dim);
@@ -1421,6 +1425,18 @@ select.found {
   font: 12px var(--mono);
 }
 .pill.all {
+  font-weight: 600;
+}
+/* not a layer but a place from another part of the app, which the map can go to */
+.pill.hot {
+  display: block;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--gem);
+  border-color: #a577ee66;
+  color: #fff;
   font-weight: 600;
 }
 .pill:disabled {

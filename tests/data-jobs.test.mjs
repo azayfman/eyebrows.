@@ -1708,11 +1708,27 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       [
         'TravelInfoCamerasWeather',
         {
-          features: ['https://images.wsdot.wa.gov/a.jpg', 'https://tripcheck.com/RoadCams/cams/b.jpg'].map((ImageURL, i) => ({
+          features: [
+            'https://images.wsdot.wa.gov/a.jpg',
+            'https://tripcheck.com/RoadCams/cams/b.jpg',
+            'https://www.seattle.gov/trafficcams/images/c.jpg',
+          ].map((ImageURL, i) => ({
             attributes: { CameraTitle: 'I-5 ' + i, ImageURL },
             geometry: { x: -122.6, y: 45.6 },
           })),
         },
+      ],
+      [
+        'cctvinventory.js',
+        `var cameras = ${JSON.stringify({
+          features: [
+            ['I-5 at CA Border (Siskiyou)', 42.00549, 'border.JPG'],
+            ['I-5 California at Yreka', 41.73194, 'yreka.jpg'],
+            ['US199 at South of Oregon State Line', 41.99402, 'line.JPG'],
+            ['I-5  Washington - Vancouver  at Main Street', 45.65962, 'main.jpg'],
+            ['Portland - 82nd Ave at Washington St', 45.51839, 'wash.JPG'],
+          ].map(([title, latitude, filename]) => ({ attributes: { title, latitude, longitude: -122.6, filename } })),
+        })};`,
       ],
       [
         'webcams.csv',
@@ -1742,9 +1758,14 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['I-70 E at EX 87 US 29', 'US 50 at Main St', 'C008'],
   );
   same(
-    'cameras: those of Oregon are not listed once more under Washington',
+    'cameras: those of Oregon and Seattle are not listed once more under Washington',
     by('Washington State DOT').map(x => x[0]),
     ['I-5 0'],
+  );
+  same(
+    'cameras: those of California and Washington are not listed once more under Oregon, whose copies may be old',
+    by('Oregon DOT').map(x => x[0]),
+    ['I-5 at CA Border (Siskiyou)', 'Portland - 82nd Ave at Washington St'],
   );
   same('cameras: British Columbia, only its own ones', by('DriveBC (British Columbia)'), [
     ['Highway 1, looking east', 'https://www.drivebc.ca/images/1.jpg', null],

@@ -154,8 +154,9 @@ const FILES = [
   'vendor/maplibre-gl.css',
   'vendor/satellite.js',
 ];
-// Larger libraries: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
+// Larger files: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
 const LATER = [
+  'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
   'js/core/regions.js', // names of states, seas and deserts for the search
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',

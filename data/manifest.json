@@ -66,14 +66,15 @@
   "v": 2
  },
  "cities": {
-  "updated": "2026-12-30T01:44:20.755Z",
+  "updated": "2027-01-01T02:00:37.402Z",
   "source": "GeoNames",
   "url": "https://www.geonames.org/",
   "group": "static",
   "every": 2160,
-  "count": 34319,
+  "count": 34325,
   "ok": true,
-  "bytes": 1473606
+  "bytes": 1473875,
+  "v": 2
  },
  "cables": {
   "updated": "2026-12-30T01:44:21.266Z",
@@ -133,14 +134,14 @@
   "bytes": 1674281
  },
  "cams": {
-  "updated": "2026-12-31T22:38:54.770Z",
+  "updated": "2027-01-01T02:15:06.461Z",
   "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland), Minnesota DOT, Missouri DOT, Colorado DOT, Indiana DOT, Kansas DOT, Nebraska DOT, Michigan DOT, Oregon DOT, North Dakota DOT, South Dakota DOT, West Virginia DOT, Alabama DOT, Department of Highways, Thailand (through the iTIC Foundation), iTIC Foundation, Thailand, City of Semarang (Indonesia), Keelung City Government (Taiwan), CITA (Luxembourg), DGT (Spain), eismoinfo.lt (Lithuania), DriveBC (British Columbia), City of Vancouver",
   "group": "daily",
   "every": 24,
-  "count": 23947,
+  "count": 23832,
   "ok": true,
-  "bytes": 3371239,
-  "v": 4
+  "bytes": 3356863,
+  "v": 5
  },
  "volcanoes": {
   "updated": "2026-12-30T01:44:21.656Z",
@@ -327,14 +328,14 @@
   "bytes": 629446
  },
  "views": {
-  "updated": "2026-12-31T22:30:01.382Z",
+  "updated": "2027-01-01T02:11:16.639Z",
   "source": "US National Park Service, US Geological Survey, NOAA National Data Buoy Center, GeoNet, Earth Sciences New Zealand, Kinki Regional Development Bureau, Japan, Kyushu Regional Development Bureau, Japan, Nanao City, Japan, City of Rotterdam, Port of Townsville, Australia, Harbour Authority of Portugal Cove, Canada, City of Aransas Pass, Texas",
   "group": "daily",
   "every": 24,
   "count": 352,
   "ok": true,
-  "bytes": 71763,
-  "v": 3
+  "bytes": 71756,
+  "v": 4
  },
  "calls": {
   "updated": "2026-12-30T16:47:12.082Z",

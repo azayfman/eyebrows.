@@ -236,6 +236,69 @@ await together(
         await b.p.waitForFunction(() => !document.querySelector('dialog'));
         await S(b.p, 'S => S.vault.shut()');
       }
+      // a tab from before it was written down which keys are in the lock, and one of them is not
+      const older = async () => {
+        await start({ shodan: 'own' });
+        await S(b.p, `S => S.vault.open('${words}')`);
+        await b.p.evaluate(() => (sessionStorage.removeItem('hb.keysof'), sessionStorage.setItem('hb.keymore', 1)));
+      };
+      await older();
+      check('a tab from before the update still knows that a key is not in the lock', await lacks(b.p));
+      await S(a.p, 'S => S.vault.drop()');
+      await b.p.waitForTimeout(500);
+      check('and keeps it when the lock goes', (await all(b.p)).shodan === 'own', await all(b.p));
+      await older();
+      await S(b.p, `S => S.vault.close('${words}')`);
+      check('locked anew, it is in the lock', !(await lacks(b.p)) && (await S(b.p, `S => S.unlock(S.get('vault'), '${words}')`)).shodan === 'own'); // prettier-ignore
+      // another tab acts while the lock is being made or opened. f: what it does
+      const meanwhile = async (p, job, f) => {
+        await p.evaluate(() => {
+          const real = (SubtleCrypto.prototype.real ||= SubtleCrypto.prototype.deriveKey);
+          const wait = new Promise(r => (window.free = r));
+          window.held = 0;
+          SubtleCrypto.prototype.deriveKey = async function (...a) {
+            window.held++;
+            await wait;
+            return real.apply(this, a);
+          };
+        });
+        const going = S(p, job).catch(e => String(e));
+        await p.waitForFunction(() => window.held);
+        await f();
+        await p.waitForTimeout(500);
+        await p.evaluate(() => {
+          SubtleCrypto.prototype.deriveKey = SubtleCrypto.prototype.real;
+          window.free();
+        });
+        return going;
+      };
+      await start({}, { claude: 'sk-ant-lock' });
+      await S(b.p, `S => S.vault.open('${words}')`);
+      await meanwhile(a.p, `S => S.vault.close('${words}', { ...S.secret.all(), shodan: 'two' })`, () => S(b.p, 'S => S.vault.shut()')); // prettier-ignore
+      check('a tab that made the lock has all its keys, also when another one locked them meanwhile', await is(a.p, { claude: 'sk-ant-lock', shodan: 'two' }), await all(a.p)); // prettier-ignore
+      await S(a.p, 'S => S.vault.clear()');
+      await soon(b.p, {});
+      await set(a.p, 'claude', 'sk-ant-open', true);
+      await meanwhile(a.p, `S => S.vault.close('${words}')`, () => set(b.p, 'shodan', 'since', true));
+      check('what another tab keeps openly since is not taken away', (await all(b.p)).shodan === 'since' && !(await b.p.evaluate(() => localStorage['hb.key.claude'])), await all(b.p)); // prettier-ignore
+      await start({});
+      const told = await meanwhile(b.p, `S => S.vault.open('${words}')`, () => S(a.p, 'S => S.vault.clear()'));
+      check('keys that were removed meanwhile do not come back', (await is(b.p, {})) && /taken the lock away/.test(told), [told, await all(b.p)]); // prettier-ignore
+      // one key for this tab, and another one of that name that is kept openly
+      for (const [answer, left] of [
+        ['Keep it', 'sk-ant-kept'],
+        ['Remove it too', undefined],
+      ]) {
+        await S(a.p, 'S => S.vault.clear()');
+        await set(a.p, 'claude', 'sk-ant-mine');
+        await a.p.evaluate(() => localStorage.setItem('hb.key.claude', 'sk-ant-kept'));
+        await a.p.click('#top button:text-is("Settings")');
+        await a.p.locator('dialog input[placeholder^="sk-ant"]').fill('');
+        await a.p.click('dialog button:text-is("Save")');
+        await a.p.click(`dialog button:text-is("${answer}")`);
+        await a.p.waitForFunction(() => !document.querySelector('dialog'));
+        check(`a key that the box does not show goes only when the reader says so: ${answer}`, (await a.p.evaluate(() => localStorage['hb.key.claude'])) === left && !(await a.p.evaluate(() => sessionStorage['hb.key.claude'])), await all(a.p)); // prettier-ignore
+      }
       // a browser that is full
       const full = (p, where) =>
           p.evaluate(where => {

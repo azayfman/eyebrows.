@@ -231,17 +231,23 @@ export function show(at) {
         'bad',
       );
     }
+    /* Another tab keeps another key openly under one of these names, and it would go or be written over now. The box does not show it. */
+    const openly = how.value === 'open',
+      all = chose || how.value === 'pass',
+      goes = secret.twins().filter(k => (all ? true : mine.some(([n, x]) => n === k && (!x || openly)))),
+      spare = goes.length && !(await alsoOpen(goes)) ? goes : [],
+      removed = pref('keysgone', {}).at;
     let ok = keepAddress();
-    if (newPass) ok = ok && (await vault.close(pass.value, v));
+    if (newPass) ok = ok && (await vault.close(pass.value, v, { spare }));
     else if (ok) {
       // The others stay where they are, unless all are to be kept in another way from now on. What another tab has stored openly
       // since stays as well
-      ok = secret.put(chose || how.value === 'pass' ? v : Object.fromEntries(mine), how.value === 'open', {
-        beside: !chose && how.value === 'tab',
-      });
+      ok = secret.put(all ? v : Object.fromEntries(mine), openly, { beside: !chose && how.value === 'tab', spare });
       if (ok && (how.value !== 'pass' || !some)) vault.drop();
     }
     if (!ok && vault.locked()) return askFirst(); // another tab was faster
+    if (!ok && pref('keysgone', {}).at !== removed)
+      return toast('Another tab has removed the keys meanwhile, so nothing was stored.', 'bad');
     if (!ok)
       return toast(
         'This browser refused to store that, so your keys stay as they were. A private window, blocked site data or a full device can cause this.',
@@ -251,22 +257,40 @@ export function show(at) {
     d.close();
     toast('Saved');
   };
-  /** This tab has keys of its own, and the lock holds others under the same names. Gives true when those are to be used. */
-  const whichKeys = names =>
+  /** Asks a question about the keys with these names. yes, no: what the buttons say. Gives true for yes, and false when it is closed. */
+  const askKeys = (title, words, names, yes, no) =>
     new Promise(done => {
       const what = names.map(k => ({ claude: 'Claude key', shodan: 'Shodan key', relay: 'relay password' })[k]),
         q = modal(
-          'Which one do you want to use?',
-          h('p', `This tab has another ${what.join(' and another ')} than the lock.`),
+          title,
+          h('p', words(what.join(' and another '))),
           h(
             'div',
             { class: 'row', style: { marginTop: '12px' } },
-            btn('The one in the lock', () => (done(true), q.close()), 'hot'),
-            btn('The one of this tab', () => q.close()),
+            btn(yes, () => (done(true), q.close()), 'hot'),
+            btn(no, () => q.close()),
           ),
         );
       q.addEventListener('close', () => done(false));
     });
+  /** This tab has keys of its own, and the lock holds others under the same names. Gives true when those are to be used. */
+  const whichKeys = names =>
+      askKeys(
+        'Which one do you want to use?',
+        w => `This tab has another ${w} than the lock.`,
+        names,
+        'The one in the lock',
+        'The one of this tab',
+      ),
+    /** Another key than the one of this tab is kept openly. Gives true when it may go too. */
+    alsoOpen = names =>
+      askKeys(
+        'Remove the openly kept key too?',
+        w => `This browser also keeps another ${w} openly, perhaps from another tab. This tab uses its own.`,
+        names,
+        'Remove it too',
+        'Keep it',
+      );
   const unlock = h(
     'form',
     {

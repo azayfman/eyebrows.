@@ -4,7 +4,7 @@
 // nobody would notice when a source changes or stops. At the end it compares the addresses it has asked with those in the code of the
 // page: each must be asked here or stand in UNASKED in asked.mjs with the reason.
 //
-//   node scripts/live.mjs [--state=sources.json] [part of a name ...]
+//   node scripts/live.mjs [--state=sources.json] [all | part of a name ...]
 //
 // What fails is asked once more at the end. sources.json remembers how each one did before: only what has worked and then fails, or
 // finds nothing, in two runs in a row goes into the report. A source that has never answered here may refuse the machines of GitHub
@@ -253,7 +253,7 @@ export async function askAll(only = []) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2),
     file = args.find(a => a.startsWith('--state='))?.slice(8),
-    only = args.filter(a => !a.startsWith('--')),
+    only = args.filter(a => !a.startsWith('--') && a !== 'all'),
     was = file ? JSON.parse(await fs.readFile(file, 'utf8').catch(() => '{}')) : {},
     { seen, hosts } = await askAll(only),
     state = remember(was, seen, new Date().toISOString().slice(0, 10), !only.length);

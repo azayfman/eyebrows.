@@ -345,7 +345,7 @@ export async function astro() {
     pickDate.value = field(S.t);
     written = pickDate.value;
   }
-  addEventListener('hb:units', refresh);
+  for (const e of ['hb:units', 'hb:shown']) addEventListener(e, () => showFacts()); // also when units were chosen elsewhere
   function setT(t) {
     S.t = Math.max(RANGE[0], Math.min(RANGE[1], +t));
     S.live = false;

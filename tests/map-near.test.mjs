@@ -146,7 +146,7 @@ const jobs = [
       Object.assign(window, { fetch: real });
       return [took, early];
     });
-    check('the pictures at the end of a flight are fetched when it starts', early.filter(u => /arcgis/.test(u) && z(u) >= 16).length > 5, early); // prettier-ignore
+    check('the pictures at the end of a flight are fetched when it starts', early.filter(u => /arcgisonline/.test(u) && z(u) >= 16).length > 5, early); // prettier-ignore
     check('and the flight is short', took > 700 && took <= 2400, took);
     check('two servers share the work', new Set(photos.map(u => new URL(u).host)).size === 2);
     // counted from the jump on, and only pictures of this place: some of the place before may still be on their way
@@ -154,7 +154,7 @@ const jobs = [
     await p.evaluate(() => S.map.jumpTo({ center: [-70, -30], zoom: 9 }));
     const here = u => +u.match(/tile\/\d+\/\d+\/(\d+)/)[1] / 2 ** z(u) < 0.36,
       closer = n => photos.some(u => z(u) === n && here(u));
-    for (let i = 0; i < 300 && !(closer(11) && closer(12)); i++) await sleep(100);
+    for (let i = 0; i < 300 * SLOW && !(closer(11) && closer(12)); i++) await sleep(100);
     check('at rest the next two steps closer are fetched', closer(11) && closer(12), photos.map(z).join());
     await ctx.close();
   },

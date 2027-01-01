@@ -129,6 +129,7 @@ const FILES = [
   'js/inv/pastweather.js',
   'js/inv/shadows.js',
   'js/inv/shot.js',
+  'js/inv/spots.js',
   'js/inv/streets.js',
   'js/inv/graph.js',
   'js/inv/graphtab.js',

@@ -122,6 +122,20 @@ export function travels(S, P) {
   };
   /* Close to the ground the map is flat: it turns into a globe between step 12 and 11. */
   const isPlane = () => map.getZoom() > 11;
+  /* What the panels leave of the map, as the pixels they cover on each side. p: see padding(). */
+  function free(p) {
+    const c = P.cover.covered(),
+      w = box.clientWidth,
+      t = box.clientHeight,
+      few = compact() ? 80 : 120, // pixels that are enough
+      // on a phone a strip above the sheet is all there is, and it holds the whole of it
+      most = compact() ? Math.max(t * 0.62, t - c.top - few) : t * 0.62,
+      room = { top: c.top, left: c.left, right: c.right, bottom: Math.min(most, Math.max(c.bottom, p.bottom)) };
+    // a small window whose panels leave hardly any room: then what lies under them counts too
+    if (w - room.left - room.right < 200) room.left = room.right = 0;
+    if (t - room.top - room.bottom < few) room.top = 0;
+    return room;
+  }
   /** Shows a box, [west, south, east, north], as large as fits between the panels. */
   function fit(b) {
     // the flat map does not know how a large part of the Earth looks on the globe, and would leave some of it under a panel
@@ -130,17 +144,8 @@ export function travels(S, P) {
     shows(null);
     travel(() => {
       const p = padding(),
-        c = P.cover.covered(),
-        w = box.clientWidth,
-        t = box.clientHeight,
-        edge = compact() ? 14 : Math.min(40, w * 0.05),
-        few = compact() ? 80 : 120, // pixels that are enough
-        // on a phone a strip above the sheet is all there is, and it holds the whole of it
-        most = compact() ? Math.max(t * 0.62, t - c.top - few) : t * 0.62,
-        room = { top: c.top, left: c.left, right: c.right, bottom: Math.min(most, Math.max(c.bottom, p.bottom)) };
-      // a small window whose panels leave hardly any room: then what lies under them counts too
-      if (w - room.left - room.right < 200) room.left = room.right = 0;
-      if (t - room.top - room.bottom < few) room.top = 0;
+        room = free(p),
+        edge = compact() ? 14 : Math.min(40, box.clientWidth * 0.05);
       if (compact()) making = room;
       else map.setPadding(p);
       const corners = [
@@ -179,8 +184,10 @@ export function travels(S, P) {
     P.tilt.free();
     shows(null);
     travel(() => {
-      const p = padding(),
-        c = P.cover.covered(),
+      const phone = compact(),
+        // on a phone the middle of the globe stands in the middle of what the sheet leaves, also of one that was opened by hand
+        p = phone ? free(padding()) : padding(),
+        c = phone ? p : P.cover.covered(),
         [w, t] = [box.clientWidth, box.clientHeight],
         [x, y] = [(w + p.left - p.right) / 2, (t + p.top - p.bottom) / 2], // where the middle of the globe stands
         room = {
@@ -189,9 +196,9 @@ export function travels(S, P) {
           top: y - c.top,
           bottom: t - Math.max(c.bottom, p.bottom) - y,
         },
-        air = compact() ? edge : Math.min(edge, w * 0.05),
-        free = Object.fromEntries(Object.entries(room).map(([k, n]) => [k, Math.max(70, n - air)])),
-        { at, zoom } = how(free, eyeAt(map, t)),
+        air = phone ? edge : Math.min(edge, w * 0.05),
+        clear = Object.fromEntries(Object.entries(room).map(([k, n]) => [k, Math.max(phone ? 24 : 70, n - air)])),
+        { at, zoom } = how(clear, eyeAt(map, t)),
         center = [at.lon, at.lat];
       if (compact()) making = p;
       takeOff(() => map.flyTo({ center, zoom, bearing: 0, padding: p, duration: 1600 }));

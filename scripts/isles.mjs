@@ -479,9 +479,13 @@ for (let turn = 1, more = true; more; turn++) {
     if (has(seen, k)) return false;
     put(seen, k);
     const own = on || whose(k),
-      [is, claimed] = toldAt(k) || [];
-    if (!own || claimed || is === own || (is && !on && !clearly(k, own))) return false; // claimed by several, or right
-    (few[`${own} is ${is || 'sea'}${on ? '' : ' (main)'}`] ||= []).push(k);
+      [lat, lon] = spot(k),
+      [is, claimed] = told(lat, lon) || [];
+    if (!own || claimed) return false; // claimed by several
+    // its middle can be right and a corner told as sea, where the outlines are just too far away
+    if (is === own && [-0.49, 0.49].every(a => [-0.49, 0.49].every(b => told(lat + a / N, lon + b / N)))) return false;
+    if (is && is !== own && !on && !clearly(k, own)) return false;
+    (few[`${own} is ${is === own ? 'partly sea' : is || 'sea'}${on ? '' : ' (main)'}`] ||= []).push(k);
     add(k, own);
     return true;
   };
@@ -503,6 +507,10 @@ for (let turn = 1, more = true; more; turn++) {
   };
   for (let i = 0; i < coast.length; i++) if (coast[i]) for (let b = 0; b < 8; b++) if (has(coast, 8 * i + b)) from(8 * i + b);
   for (const k of deep) from(k);
+  // and far from the coast a spot every five kilometres: the outlines leave out the islands in the mouth of the Amazon
+  if (turn === 1)
+    for (let r = 2; r < H; r += WIDE)
+      for (let k = r * W + 2; k < (r + 1) * W; k += WIDE) if (has(inside, k) && !has(seen, k) && !toldAt(k)) from(k);
   for (const [k, own] of tiny) {
     if (!own || rocks.has(k)) continue;
     const [is, claimed] = told((Math.floor(k / 360 / T) + 0.5) / T - 90, ((k % (360 * T)) + 0.5) / T - 180) || [];

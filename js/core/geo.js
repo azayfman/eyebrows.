@@ -1049,6 +1049,13 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     // "Black Sea, Ukraine": the list does not say which countries lie around a sea
     const loose = rest.length && !a.cc;
     if (loose ? !deep : rest.length && !a.cc.split(' ').some(k => fits(k, '', a.lat, a.lon))) continue;
+    // the river Irrawaddy is not the region of that name
+    if (a.kind === 'River' && !meant && KIND.test(q.split(',')[0].trim())) continue;
+    // the Colorado River of Texas is another one, and for "Nile, Egypt" the spot in Sudan is no answer: see where its spot lies
+    if (loose && a.kind === 'River') {
+      const at = inOutline(a.lat, a.lon);
+      if (!meant || !nations.every(x => x && (x === at?.a2 || x === at?.n))) continue;
+    }
     const same = meant && !loose;
     if (loose) like = meant ? { n: 5, plainly: true, named: true } : like?.n > 3 ? { ...like, n: 2 } : null;
     if (loose && !like) continue;

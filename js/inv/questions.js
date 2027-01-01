@@ -13,7 +13,7 @@ import {
   isTown,
   alsoCalled,
   isProvince,
-  provincesNamed,
+  regionsOf,
   isGiven,
   townsNamed,
   townsCalled,
@@ -437,10 +437,12 @@ const bareTown = x =>
       land = c && codeName(CARS[c] || c);
     return land && inside(town.trim(), land) === true ? land : '';
   };
+/** The countries that have a province of this name, as two letters each. */
+const countriesWith = name => regionsOf(name).map(x => x.cc);
 /** “Pune 411001, Maharashtra” is in India: only one country has a province of this name, and the town lies in it. */
 function landByRegion(l) {
   const [town, region] = l.length > 1 ? l.slice(-2).map(bareTown) : [],
-    lands = (town && isProvince(region) && provincesNamed(region)) || [];
+    lands = (town && isProvince(region) && countriesWith(region)) || [];
   return lands.length === 1 && words(town) !== words(region) && isSomewhere(town) && inside(town, region) === true
     ? codeName(lands[0])
     : '';
@@ -1309,7 +1311,7 @@ function byTown(t, land, code, only) {
         (/^(?:city|town|municipality)\b/i.test(p[1]) && regions.length && !regions.includes(code))
       )
         continue;
-      const own = provincesNamed(town),
+      const own = countriesWith(town),
         { l, form } = townsMeant(town, x.text, cell, zip),
         here = l.filter(
           c => c[1] === cc && (!code || (code in STATES ? c[2] === code : lies(town, PROVINCES.get(code).name) === true)),

@@ -474,7 +474,7 @@ export async function cameras() {
     h(
       'p',
       { class: 'fine' },
-      'Cities are found in a built-in list. Anything else you search for is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails. Videos and pictures come straight from the owners of the cameras.',
+      'Large cities are found in a built-in list. Anything else you search for, small towns too, is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails. Videos and pictures come straight from the owners of the cameras.',
     ),
     sources(all),
   );

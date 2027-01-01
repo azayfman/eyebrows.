@@ -158,7 +158,7 @@ const jobs = [
       });
       await keep({ kind: 'place', label: 'A bridge', from: 'OpenStreetMap', lat: 48.1, lon: 11.5 });
     });
-    await p.click('.toast button:text-is("See the list")');
+    await p.click('#toasts button:text-is("See the list")');
     const d = p.locator('dialog[open]'),
       line = d.locator('li', { hasText: 'Earthquake near a town' });
     await line.waitFor();

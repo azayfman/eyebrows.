@@ -27,6 +27,8 @@ for (const u of [
 check('other site', (await rq('https://api.adsb.lol/v2/mil', 'https://evil.test')).status === 403);
 check('no POST', (await rq('https://api.adsb.lol/v2/mil', undefined, 'POST')).status === 405);
 check('nothing else was fetched', asked.length === 1);
+check('the one list of the Highway Patrol', (await rq('https://media.chp.ca.gov/sa_xml/sa.xml')).status === 200);
+check('but nothing else there', (await rq('https://media.chp.ca.gov/sa_xml/other.xml')).status === 403);
 /* refusals can be read by the page, and hold no data */
 {
   const r = await rq('https://api.adsb.lol/v2/mil', 'https://new-site.example');

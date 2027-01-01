@@ -16,17 +16,20 @@ export async function keep(what) {
     return null;
   }
 }
-/** The button for it. It says what happened on itself, so that one need not look for a message. */
-export function keepBtn(what, { label = 'Save to case', cls = 'sm' } = {}) {
+/** The button for it. It says what happened on itself, so that one need not look for a message. a: more attributes, such as a longer name. */
+export function keepBtn(what, { label = 'Save to case', cls = 'sm', a } = {}) {
   const b = btn(
     label,
     async () => {
       b.disabled = true;
       const n = await keep(what);
       b.disabled = false;
-      if (n) b.replaceChildren('Saved ', h('span', { 'aria-hidden': 'true' }, '✓'));
+      if (!n) return;
+      b.removeAttribute('aria-label');
+      b.replaceChildren('Saved ', h('span', { 'aria-hidden': 'true' }, '✓'));
     },
     cls,
+    a,
   );
   return b;
 }

@@ -300,7 +300,7 @@ async function things() {
   check('a search without a match says so', /matches “zzz”/.test(await text(p, '.picklist')));
   await pick(p, 'Asteroids', 'apophis');
   check('an asteroid is marked in the picture', await within(p, async () => (await ring(p)) > 30), await ring(p));
-  check('and says how exact it is', /150,000 km/.test(await fact(p, 'How exact')));
+  check('and says how exact it is', /Within 2,000 km of JPL's path/.test(await fact(p, 'How exact')), await fact(p, 'How exact'));
 
   await pick(p, 'Missions', 'voyager 1');
   check(

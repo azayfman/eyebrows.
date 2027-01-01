@@ -45,6 +45,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       uTexel: { value: 1 / 1024 },
       uMade: { value: new THREE.Vector4(20, 1, 0, 0) },
       uInside: { value: 0 },
+      uNearer: { value: 0 },
     },
     material = new THREE.ShaderMaterial({
       uniforms,
@@ -63,10 +64,10 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       side: THREE.DoubleSide,
       vertexShader: `#include <common>
         #include <logdepthbuf_pars_vertex>
-        attribute vec3 dir; uniform vec3 uAt; uniform float uR, uRound; centroid varying vec3 vN, vQ; centroid varying float vR;
+        attribute vec3 dir; uniform vec3 uAt; uniform float uR, uRound, uNearer; centroid varying vec3 vN, vQ; centroid varying float vR;
         void main(){ vN = dir; vQ = position; vR = length((uAt + position) / uR * vec3(1., 1., uRound)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
         #include <logdepthbuf_vertex>
-        }`,
+        vFragDepth = max(vFragDepth - uNearer, 1e-3); }`,
       fragmentShader: `#include <common>
         #include <logdepthbuf_pars_fragment>
         centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uRound, uInside;
@@ -146,6 +147,9 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       uniforms.uTexel.value = 1 / map.width();
       const high = Math.hypot(...eye);
       uniforms.uInside.value = high < A ? 1 : 0;
+      // from afar the ball of the clouds is so coarse that mountains, and the ground between its corners, would cut holes into it: it counts
+      // as some km nearer than it is. From close by nothing is changed, and the highest peaks stand out of the clouds as they do
+      uniforms.uNearer.value = Math.min(Math.max(0, high - A - 30) * 0.15, 30 + (high - A) * 3e-5);
       // lightning on the night side
       if (high < A * 20 && eye[0] * s.sun.x + eye[1] * s.sun.y + eye[2] * s.sun.z < high * 0.2) U.stir(12);
       ground.group.visible = map.ready();

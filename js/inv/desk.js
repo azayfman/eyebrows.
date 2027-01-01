@@ -168,6 +168,12 @@ let section;
  * On the graph, kind is one of the step by step lookups. at: { lat, lon } of a place.
  */
 export async function ask(tab, kind, text = '', at) {
+  // from another screen: this section is built first
+  if (!section)
+    await new Promise(r => {
+      addEventListener('hb:shown', r, { once: true });
+      location.hash = '#/investigate/' + tab;
+    });
   await section.open(tab);
   section.tab(tab)?.ask?.(kind, text, at);
 }

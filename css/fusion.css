@@ -86,10 +86,33 @@
 .srcwhy {
   margin: 0 0 4px 26px;
 }
-.judgehead {
-  margin-top: 14px;
+/* the numbers in one line, so that the assessment is what one sees first */
+.mini {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+.mini button {
+  min-height: 46px;
+  padding: 5px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--float);
+  color: inherit;
+  cursor: pointer;
+}
+.mini b {
+  display: block;
+  font: 600 18px/1.15 var(--head);
+}
+.mini span {
+  display: block;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--dim);
 }
 .judgehead {
+  margin-top: 12px;
   flex-wrap: wrap;
 }
 .judgehead h3 {
@@ -127,6 +150,44 @@
 }
 .brief {
   margin: 8px 0;
+}
+/* an item with the button that saves it */
+.list > .entry {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.entry > div {
+  flex: 1;
+  min-width: 0;
+}
+.entry > .btn {
+  flex: none;
+}
+.lookups {
+  gap: 2px 6px;
+  margin-left: -9px;
+}
+/* the sources on a phone: the state stands first */
+.states .top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.states .top .tag {
+  flex: none;
+}
+.folded summary {
+  cursor: pointer;
+  padding: 2px 0;
+}
+@media (pointer: coarse) {
+  .folded summary {
+    padding: 11px 0;
+  }
+}
+.talkrow {
+  margin-top: 12px;
 }
 a.item {
   color: inherit;
@@ -200,28 +261,11 @@ div.item {
   .judge .how {
     width: 100%;
   }
-  /* the six tiles as one line of small ones */
-  .mini {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 5px;
-  }
   .mini button {
-    min-height: 46px;
     padding: 4px 2px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--float);
-    color: inherit;
-    cursor: pointer;
   }
   .mini b {
-    display: block;
-    font: 600 17px/1.15 var(--head);
-  }
-  .mini span {
-    font-size: 12px;
-    color: var(--dim);
+    font-size: 17px;
   }
   .fus .judgehead {
     margin-top: 10px;

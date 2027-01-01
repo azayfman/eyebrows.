@@ -50,6 +50,20 @@ vec3 ground(vec3 c, vec3 gain){
 }
 `;
 
+/**
+ * The ground of Mars. The colours of the Viking map are stretched: its dark plains are violet and its bright slopes bluish white. Here the map
+ * only says how bright the ground is, and the colour follows from that: dark brown, rust, light tan, as the rovers see it. Only the ice at the
+ * poles (bright, without colour, close to a pole) stays white.
+ */
+const RUST = /* glsl */ `
+vec3 rust(vec3 c, vec3 gain, vec3 n){
+  vec3 a = pow(c, vec3(2.2)) * gain; float l = dot(a, vec3(.3, .59, .11)), top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+  vec3 tone = mix(mix(vec3(1.48, .85, .66), vec3(1.78, .77, .42), smoothstep(.03, .15, l)), vec3(1.55, .86, .56), smoothstep(.25, .6, l));
+  float ice = smoothstep(.86, .95, abs(n.z)) * smoothstep(.48, .66, low) * smoothstep(.3, .14, (top - low) / max(top, .01));
+  return mix(tone * l / (1. + .8 * l), a, ice);
+}
+`;
+
 /** Shadow of rings that lie square to the axis (z). */
 export const RINGSHADE = /* glsl */ `
 uniform sampler2D uRing;  // from the inner to the outer edge: colour, and how much light is held back
@@ -100,6 +114,9 @@ ${ECLIPSE}
 #ifdef EARTH
   uniform sampler2D uSea0, uSea1, uCity0, uCity1, uCloud0, uCloud1; uniform float uSeaMix, uCityMix, uCloudMix, uCloudTurn, uCloudHigh, uLamps;
   ${BARE}${SNOW}
+#endif
+#ifdef RUSTY
+  ${RUST}
 #endif
 #ifdef GAS
   uniform float uFine; uniform vec4 uWind;  // how far the bands have moved: two turns of the same story, their weight, and how lively it is
@@ -158,6 +175,8 @@ void main(){
   #endif
   #ifdef EARTH
     vec3 albedo = ground(c, uGain);
+  #elif defined(RUSTY)
+    vec3 albedo = rust(c, uGain, n);
   #else
     vec3 albedo = pow(c, vec3(2.2)) * uGain;
   #endif
@@ -216,7 +235,7 @@ void main(){
  * the real surface needs to get ready.
  */
 let round = null;
-function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }, earth) {
+function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }, { earth, rusty }) {
   if (!round) {
     round = lasting(new THREE.SphereGeometry(1, 96, 48));
     round.rotateX(Math.PI / 2);
@@ -225,7 +244,7 @@ function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }, earth) 
     round,
     new THREE.ShaderMaterial({
       uniforms: { uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight },
-      defines: earth ? { EARTH: 1 } : {},
+      defines: earth ? { EARTH: 1 } : rusty ? { RUSTY: 1 } : {},
       vertexShader: `#include <common>
         #include <logdepthbuf_pars_vertex>
         varying vec3 vN; void main(){ vN = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
@@ -236,6 +255,9 @@ function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }, earth) 
         uniform sampler2D uMap0, uMap1; uniform float uMapMix; uniform vec3 uSun, uLight, uGain, uNight; varying vec3 vN;
         #ifdef EARTH
           ${SNOW}
+        #elif defined(RUSTY)
+          ${RUST}
+          #define ground(c, gain) rust(c, gain, n)
         #else
           #define ground(c, gain) (pow(c, vec3(2.2)) * gain)
         #endif
@@ -253,7 +275,7 @@ const mod = (x, m) => ((x % m) + m) % m;
 
 /**
  * A mapped body. o (see bodies.js): { id, a, c (half widths in km), map: { name, top }, tiles, relief: { file, step, zero }, made: { top, rough, pits,
- * share, look }, air, gain, moonlike, tone, gas, ring, earth }.
+ * share, look }, air, gain, moonlike, tone, gas, ring, earth, rusty (the colours of Mars) }.
  * Gives { group, ready(), update(s, f), ground(dir) }. s: { rel, turn (the body's axes in the world), eye, km, px, sun, light, blocks, … }, filled by planets.js.
  */
 export function makeSurface(U, o) {
@@ -308,6 +330,7 @@ export function makeSurface(U, o) {
     uniforms.uWind = { value: new THREE.Vector4() };
     uniforms.uSpot = { value: new THREE.Vector4(...(o.gas.spot || [0, 0, 0, 0])) };
   }
+  if (o.rusty) defines.RUSTY = 1;
   const made = o.made && { rough: 0.1, pits: 0, share: 0.5, look: [1, 0.5], ...o.made };
   if (made || o.gas) {
     defines.DETAIL_STEPS = U.q.name === 'high' ? 13 : U.q.name === 'medium' ? 10 : 6;
@@ -386,7 +409,7 @@ export function makeSurface(U, o) {
   const body = new THREE.Group();
   body.add(ground.group);
   group.add(body);
-  let stand = standIn(uniforms, o.earth),
+  let stand = standIn(uniforms, o),
     shown = 0,
     wait = 0;
   stand.scale.set(a, o.b ?? a, c);

@@ -155,7 +155,10 @@ export const leaving = new Set();
 /* A case that is on the screen or in memory would still be there, so the page starts anew. */
 function forgetCases() {
   holdKey();
-  if (leaving.size) location.reload();
+  if (!leaving.size) return;
+  location.reload();
+  // a browser may drop the reload when the address changes right after it
+  addEventListener('hashchange', () => location.reload());
 }
 /** Waits until the cases are open: asks for the passphrase if they are locked. Ends with an error when the reader does not open them. */
 export const casesOpen = async () => {

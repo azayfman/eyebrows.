@@ -233,12 +233,15 @@ setTimeout(() => {
 }, 20000); // the first screen comes first
 
 /* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
-let cover = $('#loading');
-const FETCH = 'Fetching the newest data',
+let cover = $('#loading'),
+  usable;
+const firstScreen = new Promise(r => (usable = r)),
+  FETCH = 'Fetching the newest data',
   step = text => cover?.querySelector('ul').append(h('li', text)),
   uncover = () => {
     const c = cover;
     cover = null;
+    usable();
     if (!c) return;
     greet();
     c.classList.add('done'); // it fades, and the screen below can be used from this moment on
@@ -422,4 +425,4 @@ go();
 addEventListener('offline', () =>
   toast('You are offline. What is stored here is shown, with its age. Live layers and lookups will not answer.'),
 );
-update.start();
+update.start(firstScreen);

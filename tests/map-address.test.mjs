@@ -53,11 +53,7 @@ const quake = (id, lat, lon) => ({
     properties: { mag: 5, place: 'place ' + id, time: Date.now() - 36e5, url: 'https://earthquake.usgs.gov/x', tsunami: 0 },
     geometry: { type: 'Point', coordinates: [lon, lat, 10] },
   }),
-  asked = [],
-  answers = {
-    'earthquake.usgs.gov': { features: [quake('a', 10, 10), quake('c', 40, 60)] },
-    'open-meteo.com': url => (asked.push(url), { status: 503, body: '' }),
-  },
+  answers = { 'earthquake.usgs.gov': { features: [quake('a', 10, 10), quake('c', 40, 60)] } },
   quiet = {
     'on.world': ['quakes'],
     'on.economy': [],
@@ -114,7 +110,11 @@ const jobs = [
       await hashOf(p),
     );
     await p.evaluate(() => S.choose('quakes', S.data.quakes.rows?.[1] ?? 1));
-    check('what is chosen stands in it too', await until(p, () => /item=quakes~c/.test(location.hash)), await hashOf(p));
+    check(
+      'what is chosen stands in it too',
+      await until(p, () => /item=quakes~@40.00000,60.00000/.test(location.hash)),
+      await hashOf(p),
+    );
     await p.evaluate(() => S.map.jumpTo({ center: [58.5, 39.5], zoom: 5.5 }));
     check('and it follows', await until(p, () => /\/@39\.5,58\.5,5\.5z/.test(location.hash)), await hashOf(p));
     check(
@@ -210,7 +210,8 @@ const jobs = [
     check('and it can be deleted', (await box.locator('.views li').count()) === 0 && /None yet/.test(await box.innerText()));
     await p.keyboard.press('Escape');
 
-    asked.length = 0;
+    const asked = [];
+    p.on('request', r => /open-meteo|arcgis.*(config|metadata)/i.test(r.url()) && asked.push(r.url()));
     await p.evaluate(() => S.go({ lat: 47.3769, lon: 8.5417, own: true, name: 'your location', zoom: 12 }));
     check('the map goes to where the reader is', await stands(p, 8.5417, 47.3769, 12), await where(p));
     await p.locator('.maplibregl-ctrl-zoom-out').click();

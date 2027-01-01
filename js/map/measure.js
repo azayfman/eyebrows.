@@ -167,7 +167,13 @@ export function measurer(map, { changed } = {}) {
     set(
       out,
       !p.length
-        ? h('p', { class: 'note' }, 'Click the first point. With the keyboard, move the map and press Enter for the middle.')
+        ? h(
+            'p',
+            { class: 'note' },
+            matchMedia('(pointer: coarse)').matches
+              ? 'Tap the first point on the map.'
+              : 'Click the first point. With the keyboard, move the map and press Enter for the middle.',
+          )
         : p.length === 1
           ? h('p', { class: 'note' }, 'Click the next point.')
           : [

@@ -24,7 +24,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url)),
   },
   OTHER = 15,
   // there these are run in pieces: the jobs that such a file gives to together() are dealt out (see tests/lib.mjs)
-  PIECES = process.env.CI ? { crime: 4, 'map-near': 2, 'map-view': 2, 'map-boards': 2 } : {},
+  PIECES = process.env.CI ? { crime: 4, 'map-near': 2, 'map-view': 2, 'map-boards': 2, 'map-kinds': 2, 'map-handy': 2 } : {},
   name = f => f.replace('.test.mjs', ''),
   long = ([f, , of]) => (LONG[name(f)] || OTHER) / of,
   [part, parts] = (process.env.PART || '1/1').split('/').map(Number),

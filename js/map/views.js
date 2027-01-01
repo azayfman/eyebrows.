@@ -24,7 +24,9 @@ export function viewAddress(module, { view, on, by, item, place } = {}) {
     at += `${near(view.lat, d)},${near(view.lon, d)},${near(view.zoom, 1)}z${turn ? `,${turn}r` : ''}`;
   }
   // commas and the like may stand in an address as they are, and are easier to read
-  const q = more.size ? '?' + String(more).replace(/%2C/g, ',').replace(/%7E/g, '~').replace(/%3A/g, ':') : '';
+  const q = more.size
+    ? '?' + String(more).replace(/%2C/g, ',').replace(/%7E/g, '~').replace(/%3A/g, ':').replace(/%40/g, '@')
+    : '';
   return `#/map/${module}${at.length > 1 || q ? '/' + at + q : ''}`;
 }
 /** What such an address says, in the same words, or null when it says nothing of the kind. */

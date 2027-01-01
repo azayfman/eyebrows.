@@ -184,7 +184,7 @@ const jobs = [
       key = p.locator('.legendbox');
     check('the colour key is there', await until(p, () => document.querySelector('.legendbox .keystrip')));
     const small = await boxOf(p, '.legendbox');
-    check('on a small map it is a strip with both ends', small.h < 60 && /1 million/.test(await key.innerText()), [
+    check('on a small map it is a strip with both ends', small.h < 60 && /1M\s+7M/.test(await key.innerText()), [
       small,
       await key.innerText(),
     ]);
@@ -296,7 +296,12 @@ const jobs = [
       await until(p, () => location.hash.startsWith('#/map/earth')),
       await p.evaluate(() => location.hash),
     );
-    for (const k of ['layers', 'details', 'board']) {
+    const solid = s => p.evaluate(s => getComputedStyle(document.querySelector(s)).backgroundImage !== 'none', s);
+    for (const [k, panel] of [
+      ['layers', '.side.l .panel'],
+      ['details', '.side.r .panel:not([hidden])'],
+      ['board', '.board .panel'],
+    ]) {
       const b = p.locator(`.mobtabs [data-k=${k}]`);
       if (!(await b.isVisible())) continue;
       await b.tap();
@@ -309,6 +314,7 @@ const jobs = [
         return n * 20;
       });
       check(`${k}: a good part of the map stays beside it`, free > 220, free);
+      check(`${k}: the map does not shine through it`, await solid(panel));
     }
     check('nothing is wider than the screen', (await wide()) <= 0, await wide());
     check('sideways: no errors', !errs.length, errs);

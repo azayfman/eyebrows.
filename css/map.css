@@ -370,10 +370,10 @@
 /* A phone held sideways has room beside the map, not under it: cards, lists, the board and the ruler stand at the side */
 @media (max-height: 500px) and (pointer: coarse) {
   .mapview {
-    --sheet: clamp(270px, 36%, 360px);
+    --beside: clamp(270px, 36%, 360px);
   }
   .mapview[data-sheet='board'] {
-    --sheet: clamp(310px, 48%, 470px);
+    --beside: clamp(310px, 48%, 470px);
   }
   .mobtabs {
     height: calc(44px + env(safe-area-inset-bottom));
@@ -392,7 +392,7 @@
     bottom: calc(48px + env(safe-area-inset-bottom));
     left: auto !important;
     right: 4px !important;
-    width: var(--sheet);
+    width: var(--beside);
     max-height: none;
     padding: 0;
   }
@@ -414,16 +414,19 @@
   }
   /* what stands on the map itself makes room */
   .mapview.mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .maplibregl-ctrl-top-right {
-    right: calc(var(--sheet) + 4px);
+    right: calc(var(--beside) + 4px);
   }
   .mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .strip {
-    --to: calc(var(--sheet) + 138px);
+    --to: calc(var(--beside) + 138px);
   }
   .mapview.mapview[data-sheet='layers'] .strip {
-    --from: calc(var(--sheet) + 10px);
+    --from: calc(var(--beside) + 10px);
+  }
+  .mapview[data-sheet='layers'] .maplibregl-ctrl-bottom-left {
+    display: none;
   }
   .mapview[data-sheet='layers'] .legendbox {
-    left: calc(var(--sheet) + 10px);
+    left: calc(var(--beside) + 10px);
   }
   .measurebox,
   .mapnote,

@@ -39,7 +39,7 @@ import { ahead, lean } from './near.js';
 import { onlyKind } from './only.js';
 import { flownOn } from './aloft.js';
 import { player } from './play.js';
-import { bestSide, boxOf, zoomOn } from './side.js';
+import { bestSide, boxOf, boxOn, isWide, zoomOn } from './side.js';
 import { strip } from './strip.js';
 import { latelyUsed, layerFinder, usedLayer } from './layerfind.js';
 import { NOW, hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
@@ -110,7 +110,7 @@ function build() {
     );
   const { own: wasHome, whole: wasWhole, ...lastView } = pref('camera', {}),
     asked = readView(location.hash)?.view, // the address may say where to begin
-    stayWhole = asked ? wasWhole && Math.abs(asked.zoom - lastView.zoom) < 0.06 : wasWhole || !lastView.zoom;
+    stayWhole = asked ? wasWhole && Math.abs(asked.zoom - lastView.zoom) < 0.06 : wasWhole || lastView.zoom == null;
   if (asked) Object.assign(lastView, { center: [asked.lon, asked.lat], zoom: asked.zoom, bearing: asked.bearing });
   // 'auto': the map leans over as one gets closer. 'flat': the 3D button is off. 'hand': it stays as somebody just tilted it.
   let tilt = pref('flat', false) ? 'flat' : 'auto',
@@ -2100,8 +2100,12 @@ function build() {
     const { lat, lng } = maplibregl.LngLat.convert(at).wrap();
     bar.going({ lat, lon: lng, zoom: Math.min(zoom, map.getMaxZoom()), bearing });
   };
+  /* Close to the ground the map is flat: it turns into a globe between step 12 and 11. */
+  const isPlane = () => map.getZoom() > 11;
   /** Shows a box, [west, south, east, north], as large as fits between the panels. */
   function fit(b) {
+    // the flat map does not know how a large part of the Earth looks on the globe, and would leave some of it under a panel
+    if (isPlane() && isWide(b)) return facing((room, eye) => boxOn(b, room, eye), compact() ? 14 : 40);
     if (tilt === 'hand') tilt = 'auto';
     shows(null);
     travel(() => {
@@ -2131,40 +2135,49 @@ function build() {
           duration: 1600,
         },
         to = map.cameraForBounds(corners, how);
-      map.fitBounds(corners, how);
+      takeOff(() => map.fitBounds(corners, how));
       if (to) goingTo(to.center, to.zoom, 0);
     });
   }
   /* Shows places that can be far apart, [{ lat, lon }], as large as they fit between the panels. Gives those that are behind the globe
      then, because no side of it shows them all. */
   function fitAll(places) {
-    const { at, reach, seen, behind } = bestSide(places);
+    const { at, reach, seen, behind } = bestSide(places),
+      most = behind.length ? 4 : 16; // it says that this is not all
     if (reach < 12 && !behind.length) fit(boxOf(seen));
-    else {
-      if (tilt === 'hand') tilt = 'auto';
-      shows(null);
-      travel(() => {
-        const p = padding(),
-          c = covered(),
-          [w, t] = [box.clientWidth, box.clientHeight],
-          edge = compact() ? 26 : Math.min(60, w * 0.05), // with a little room for the names
-          [x, y] = [(w + p.left - p.right) / 2, (t + p.top - p.bottom) / 2], // where the middle of the globe stands
-          buttons = 46, // of the map itself stand in this much of the right side
-          room = {
-            left: x - c.left,
-            right: w - c.right - buttons - x,
-            top: y - c.top,
-            bottom: t - Math.max(c.bottom, p.bottom) - y,
-          },
-          free = Object.fromEntries(Object.entries(room).map(([k, n]) => [k, Math.max(70, n - edge)])),
-          eye = t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * (Math.PI / 180)),
-          zoom = Math.min(zoomOn(seen, at, free, eye), behind.length ? 4 : 16); // it says that this is not all
-        if (compact()) making = p;
-        map.flyTo({ center: [at.lon, at.lat], zoom, bearing: 0, padding: p, duration: 1600 });
-        goingTo([at.lon, at.lat], zoom, 0);
-      });
-    }
+    else
+      facing(
+        (room, eye) => ({ at, zoom: Math.min(zoomOn(seen, at, room, eye), most) }),
+        compact() ? 26 : 60, // with a little room for the names
+        46, // the buttons of the map itself stand in this much of the right side
+      );
     return behind;
+  }
+  /* Turns the globe to one of its sides. how(room, eye): gives { at, zoom }, see zoomOn(). edge: pixels to keep free all around, right:
+     and some more there. */
+  function facing(how, edge, right = 0) {
+    if (tilt === 'hand') tilt = 'auto';
+    shows(null);
+    travel(() => {
+      const p = padding(),
+        c = covered(),
+        [w, t] = [box.clientWidth, box.clientHeight],
+        [x, y] = [(w + p.left - p.right) / 2, (t + p.top - p.bottom) / 2], // where the middle of the globe stands
+        room = {
+          left: x - c.left,
+          right: w - c.right - right - x,
+          top: y - c.top,
+          bottom: t - Math.max(c.bottom, p.bottom) - y,
+        },
+        air = compact() ? edge : Math.min(edge, w * 0.05),
+        free = Object.fromEntries(Object.entries(room).map(([k, n]) => [k, Math.max(70, n - air)])),
+        eye = t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * (Math.PI / 180)),
+        { at, zoom } = how(free, eye),
+        center = [at.lon, at.lat];
+      if (compact()) making = p;
+      takeOff(() => map.flyTo({ center, zoom, bearing: 0, padding: p, duration: 1600 }));
+      goingTo(center, zoom, 0);
+    });
   }
   let visit = new AbortController(); // stops what the boards of the view just left were still doing
   S.openBoard = (tab, arg) => {
@@ -2341,6 +2354,26 @@ function build() {
   map.on('moveend', () => {
     if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
   });
+  /* Up close the map is flat, and there it would bend the goal of a flight to what a flat map can show: who leaves a street to see the
+     Earth from the north would arrive over the equator. So the limits of the flat map are off until the globe is there.
+     go(): sets out. */
+  function takeOff(go) {
+    map.stop();
+    if (!isPlane()) return go();
+    const back = () => {
+      if (map.isMoving() && isPlane()) return;
+      map.off('move', back);
+      map.off('moveend', back);
+      map.setTransformConstrain(null);
+    };
+    map.setTransformConstrain((center, zoom) => ({ center, zoom }));
+    map.on('move', back);
+    map.on('moveend', back);
+    go();
+    if (map.isMoving()) return;
+    back(); // who asked for less movement is there already, as well as the flat map could tell
+    if (!isPlane()) go();
+  }
   /** A short flight. What will be on screen at the end is fetched at the start. zoom: a number, or a function that says it when the
    *  flight begins. circle: the one it goes to, see circled(). */
   function fly(at, zoom = map.getZoom(), circle = null, more = {}) {
@@ -2354,13 +2387,14 @@ function build() {
         from = map.getCenter(),
         far = Math.hypot(((at[0] - from.lng + 540) % 360) - 180, at[1] - from.lat);
       if (compact()) making = p;
-      map.flyTo({
+      const how = {
         center: at,
         zoom: z,
         padding: p,
         duration: Math.min(2400, 700 + 90 * Math.abs(z - map.getZoom()) + 8 * far),
         ...more,
-      });
+      };
+      takeOff(() => map.flyTo(how));
     });
     goingTo(at, to(), more.bearing);
   }
@@ -2399,7 +2433,7 @@ function build() {
         to = { ...start(), ...(!compact() && { zoom: wholeZoom(p) }) };
       if (compact()) making = p;
       fitted = to.zoom;
-      map.flyTo({ ...to, padding: p, duration: 1500 });
+      takeOff(() => map.flyTo({ ...to, padding: p, duration: 1500 }));
       goingTo(to.center, to.zoom, 0);
     });
   };
@@ -2497,7 +2531,7 @@ function build() {
       S.go({ ...p, name, sub: within.join(', '), country: p.wide === 'country', area: p.wide === 'area' }, true);
     } else if (p) place(p.lon, p.lat);
     // Back to where the reader is, which only this browser knows
-    else if (!v.view && home && history.state?.own) {
+    else if (!v.view && home && history.state?.own != null) {
       const at = { lat: home[1], lon: home[0], zoom: history.state.own, bearing: 0 };
       see(at);
       S.go({ ...at, own: true, name: 'your location' }, true);

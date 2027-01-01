@@ -49,6 +49,7 @@ const { check, done } = checks('map address');
       !readView('#/cameras') &&
       !readView('#/map/world/@951,7,3z').view &&
       !readView('#/map/world/@51,7,3-4z').view &&
+      !readView('#/map/world/@51,7,-50z').view &&
       !readView('#/map/world/@hello').view,
   );
   check(

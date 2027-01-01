@@ -6,7 +6,8 @@
 //   every                       milliseconds between refreshes while it is on screen
 //   key                         [[colour, meaning, some], ...] when colours differ. A meaning can be a function, for words that depend on the units.
 //                               some: words for those of a group that have it, "with video", where "9 has video" would be no English
-//   mixed                       how many of the key's colours its button shows, for a layer whose dots have several
+//   mixed                       how many of the first lines of the key are colours of its things, when the others are about something else
+//   marks                       for each of these lines the shape of its dots ('worst', 'bad', 'dot') or 'stripes' for an area, for those who do not tell the colours apart (marks.js)
 //   what                        what many of them are called in a group, when that is not the name
 //   only                        [words, name]: a choice to show only a part. It is kept under that name, and load() looks it up
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
@@ -95,11 +96,6 @@ export function points(rows, la, lo, describe, meta = {}) {
   });
   return { type: 'points', n, lat, lon, rows: ok, left: rows.length - n, get: i => describe(ok[i]), ...meta };
 }
-/** The sign of a layer in lists and on buttons: its colour, or a circle in equal parts of several. */
-export const swatch = ({ color, mixed, key }) => {
-  const l = mixed && key.slice(0, mixed).map(k => k[0]);
-  return l ? `conic-gradient(${l.map((c, i) => `${c} ${i / l.length}turn ${(i + 1) / l.length}turn`).join()})` : color;
-};
 export const fromSnap = s => ({
   mode: 'copy',
   updated: s.updated,
@@ -2495,6 +2491,7 @@ export const GROUPS = [
       name: 'Rivers in flood (US)',
       color: '#2f8fe0',
       mixed: 3,
+      marks: ['worst', 'bad', 'dot', 'dot'],
       note: 'River gauges of the US weather service that stand above the level at which the river floods',
       key: [
         ['#c65bff', 'Major flooding'],
@@ -2677,6 +2674,7 @@ export const GROUPS = [
       name: 'Disaster alerts',
       color: '#ff9f2e',
       mixed: 3,
+      marks: ['worst', 'bad', 'dot'],
       note: 'GDACS. Going on now or ended in the last 4 days',
       key: [
         ['#ff4d5e', 'Red, large impact expected'],
@@ -2851,6 +2849,7 @@ export const GROUPS = [
         ['#c9c2b8', 'Contested or not known'],
         ['#4fd18b', 'Taken back by Ukraine'],
       ],
+      marks: ['', '', '', 'stripes'],
       every: 18e5,
       load: async () => (await conflict()).frontLine(),
     },

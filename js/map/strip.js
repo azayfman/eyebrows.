@@ -18,7 +18,8 @@ export const arrange = (list, offAt, hidden) =>
       ];
 /**
  * turn(id, on): shows or hides one. all(): hides everything, or brings back what was hidden that way.
- * update(list, hidden): list of { id, name, color, sign, on, text }; sign: what stands in place of its colour; hidden: the ids that "Hide all" took away, if it did.
+ * update(list, hidden): list of { id, name, color, sign, wide, on, text }; sign: what stands in place of its colour, wide: how many shapes
+ * are in it (see marks.js); hidden: the ids that "Hide all" took away, if it did.
  * An item with act is no layer but a button after the one before it: { id, name, says, icon, on: true, act }. act() runs when it is pressed.
  * offer(text, f): one more button before all others, which is no layer: f() runs when it is pressed. Without a text it goes away.
  */
@@ -117,7 +118,9 @@ export function strip({ turn, all }) {
           continue;
         }
         m.b.style.setProperty('--lc', l.color);
-        if (l.sign) m.b.style.setProperty('--lm', l.sign);
+        l.sign ? m.b.style.setProperty('--lm', l.sign) : m.b.style.removeProperty('--lm');
+        m.b.classList.toggle('shapes', !!l.wide);
+        m.b.style.setProperty('--n', l.wide || 1);
         m.b.setAttribute('aria-pressed', l.on);
         m.b.title = `${l.on ? 'Hide' : 'Show'} ${l.name}`;
         m.c.textContent = !l.on ? '' : typeof l.text === 'number' ? num(l.text) : l.text || '';

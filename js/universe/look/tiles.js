@@ -86,7 +86,7 @@ export function tileWindow(U, o) {
       failed.clear();
       luck.forEach(l => (l.bad = 0));
     };
-  addEventListener('online', forgive);
+  addEventListener('online', forgive, { signal: U.life.signal });
   let busy = 0,
     dead = false,
     cleared = false,

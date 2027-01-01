@@ -180,6 +180,7 @@ export async function cellsHere(b) {
     brief: i => ({ run: who(out[i]), kind: RAD[newest(out[i])] }),
     total: count(out),
     what: 'places with phone cells',
+    many: l => count(l.map(i => out[i])),
     here: l => `${num(count(l.map(i => out[i])))} at ${plural(l.length, 'place')}`,
   };
 }

@@ -1,5 +1,5 @@
 // How the universe spares the line, the battery and the memory: what it fetches when, how often it draws, how sharp, and that it lets go.
-import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
+import { browser, checks, chromium, context, open, phone, serve, together } from './lib.mjs';
 import { makePace } from '../js/universe/pace.js';
 import { loader } from '../js/universe/files.js';
 import { guess, room } from '../js/universe/level.js';
@@ -218,6 +218,21 @@ async function again() {
     { away, now },
   );
   check('the old one is gone', await p.evaluate(() => !window.old.universe && !window.old.isConnected));
+  if (chromium) {
+    // whatever still listens, runs or is kept for all would hold some hundred megabytes; only this browser can be asked to tidy up
+    await p.evaluate(() => {
+      window.held = new WeakRef(window.old);
+      window.old = null;
+    });
+    const cdp = await ctx.newCDPSession(p);
+    let held = true;
+    for (let i = 0; i < 40 && held; i++) {
+      await cdp.send('HeapProfiler.collectGarbage');
+      await p.waitForTimeout(250);
+      held = await p.evaluate(() => !!window.held.deref());
+    }
+    check('and nothing holds its memory', !held);
+  }
   // a universe of its own, that rests after half a second
   const rest = await p.evaluate(async () => {
     const { universe } = await import(new URL('js/universe/universe.js', document.baseURI).href),

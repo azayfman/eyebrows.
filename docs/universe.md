@@ -16,7 +16,7 @@ Our design is our own. Do not open, copy or imitate cosmoscope.space or its mode
 
 | Part       | Files                                                                                                                                                                                                                     | Data and builder                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| foundation | `universe.js engine.js space.js items.js layers.js glsl.js`, `js/astro/astro.js`, `sw.js`, `index.html`                                                                                                                   | –                                                                    |
+| foundation | `universe.js engine.js files.js core-files.js kept.js level.js pace.js memory.js space.js items.js layers.js glsl.js`, `js/astro/astro.js`, `sw.js`, `index.html`                                                         | –                                                                    |
 | `stars`    | `layers/stars.js layers/constellations.js layers/clusters.js look/star.js`                                                                                                                                                | `data/universe/stars/`, `scripts/universe/stars.mjs`                 |
 | `planets`  | `layers/planets.js look/surface.js look/air.js look/rings.js` (and more under `look/`)                                                                                                                                    | `data/universe/planets/`, `scripts/universe/planets.mjs`             |
 | `small`    | `layers/rocks.js layers/comets.js layers/satellites.js layers/craft.js look/rock.js look/craft.js`                                                                                                                        | `data/universe/small/`, `scripts/universe/small.mjs`                 |
@@ -67,9 +67,9 @@ export default {
 
 `f`: `{ now, dt (s), t (ms), d (days, see ephem.js), w, h (drawn pixels), px (pixels in a radian), q, room }`. `update` must be cheap: no new arrays in the hot path, no more than about 1 ms for a layer on a computer. Heavy work goes into a worker or is spread over pictures. Return early when nothing of the layer can be seen.
 
-`U.q` is the level of detail: `{ name: 'low' | 'medium' | 'high', phone, dpr, steps, seg, tex, lots, msaa }`. Every layer must work well at all three; `medium` is a good phone. Load less for `lots < 1`.
+`U.q` is the level of detail: `{ name: 'low' | 'medium' | 'high', phone, save, dpr, steps, seg, tex, lots, msaa }`, see `level.js`. Every layer must work well at all three; `medium` is a good phone. Load less for `lots < 1`. `save`: the person wants to save data.
 
-`U.load('stars/bright.bin.gz')` reads a file under `data/universe/` (unpacks `.gz`; `'json'` as second argument parses). Add `?v=2` when a published file changes. No single file above 25 MB, and pieces of 0.2 to 4 MB are best. Resources from other addresses need `crossOrigin = 'anonymous'` and must fail quietly; without a connection the built-in data has to be enough.
+`U.load('stars/bright.bin.gz', 'buffer', 'later')` reads a file under `data/universe/` (unpacks `.gz`; `'json'` as second argument parses). The third argument is its rank, see below. Add `?v=2` when a published file changes. No single file above 25 MB, and pieces of 0.2 to 4 MB are best. Resources from other addresses need `crossOrigin = 'anonymous'` and must fail quietly; without a connection the built-in data has to be enough.
 
 **Points at extreme speed.** The field of lights right around the camera would be a different one in every picture and flicker. After `vec2 l = lamp(m);` write `l.y *= steady(d);` with `d`, the distance in parsecs. `LAMP` holds `steady` and declares `uStep` (the parsecs flown in one picture, set by the flight part): do not declare it again. The streaks take over from what fades.
 
@@ -77,7 +77,31 @@ export default {
 
 `U.sun` (`{ id, place, colour, lum, r }`) is the star that lights the surroundings. The `stars` part sets it to the closest one.
 
-`U.wake(ms)` keeps the picture at full speed; call it while something fades. `U.on('choose' | 'arrive' | 'leave' | 'layer' | 'resize' | 'draw' | 'load' | 'complete', f)`.
+`U.wake(ms)` keeps the picture at full speed; call it while something fades. `U.stir(pixels a second)`: call it in `update` for what moves by itself for as long as it can be seen, see below. `U.on('choose' | 'arrive' | 'leave' | 'layer' | 'resize' | 'draw' | 'load' | 'complete', f)`.
+
+## Sparing the line, the battery and the memory
+
+- **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once and catalogues that have just begun step back. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
+- **Fetch what can be seen.** The web, the surveys of galaxies and the small asteroids come only when one flies out, chooses such a thing or searches for it. A layer that got more emits `more`.
+- **What comes first.** `FIRST` in `universe.js` names the layers of the first picture; the others follow three at a time.
+- **`data/universe/core/`** is kept for use without a connection. `node scripts/universe/offline.mjs` writes `core-files.js` with a mark for each file, which becomes part of its address: a stored copy counts until the file changes. Run it after every change there and after adding a file to `js/universe/`; `tests/offline.test.mjs` checks it.
+- **Pictures a second.** At full speed only while somebody flies, something fades or time runs fast. Otherwise 8, or as many as the quickest movement in sight needs (what is close and moves past is measured, `U.stir` tells the rest), and none while time is stopped. `U.u.uTime` stands still then too.
+- **Sharpness** (`pace.js`). The rhythm of the screen is learned first; the picture becomes coarser only when it misses that rhythm, and sharp again as soon as it can.
+- **Level** (`level.js`). Automatic begins at medium, or high on chips known to be strong; one picture is timed while nothing moves, and the result is remembered for this device.
+- **Memory** (`memory.js`). All that goes to the graphics chip is counted: `U.memory.now`, `most`, `tight`. Give back what has not been seen for `U.keep(ms)`: that is much shorter when memory is short. `const used = U.passing(ms, drop)` does it for one large thing: call `used()` in every picture that shows it. Do not keep a copy in the program of what is on the chip.
+- **Closing.** The universe is closed 90 seconds (phone) or 15 minutes after one has left it, and built again at the same place; also when a phone takes the graphics chip away. So: listeners on `window` or `document` and workers end with `U.life.signal`; things that several parts of one universe share are made with `kept(U, key, make)`, and shapes or pictures that stay for the whole visit with `lasting(x)` (`kept.js`). Nothing at the top of a module may hold a `U`.
+
+What it takes, measured in Chromium without a graphics chip (before these rules, the same places and the same script):
+
+|                                                                   | before                                       | now                      |
+| ----------------------------------------------------------------- | -------------------------------------------- | ------------------------ |
+| Phone at the Earth, all that came over the line                   | 73 MB                                        | 20 MB, then nothing more |
+| First picture on a phone at 9 and at 1.6 Mbit/s                   | 16.6 s and 56 s                              | 5.6 s and 23 s           |
+| Leaving after a few seconds                                       | another 43 MB                                | nothing                  |
+| Graphics memory at the Earth, phone                               | 260 MB                                       | 150 MB                   |
+| Search for the closest galaxy in a flight to M31, medium and high | 1.5 and 3.1 ms a picture, at worst 20 and 52 | 0.3 ms, at worst 2.6     |
+
+The sizes that the Layers panel names (`SIZE` in `level.js`) are measured the same way: everything that comes until it is quiet at the Earth, and the galaxy surveys and the web on top.
 
 ## An item
 

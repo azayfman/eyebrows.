@@ -3,6 +3,7 @@
 import * as THREE from '../../../vendor/three.mjs';
 import { ECLIPSE } from './surface.js';
 import { dice } from '../glsl.js';
+import { lasting } from '../kept.js';
 
 /**
  * The rings that are drawn here. Saturn's come from Cassini's pictures; the others from published places, widths and densities:
@@ -78,7 +79,7 @@ function annulus() {
     p.push(Math.cos(a), Math.sin(a), 0, Math.cos(a), Math.sin(a), 1);
     if (i < seg) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
   }
-  sheet = new THREE.BufferGeometry();
+  sheet = lasting(new THREE.BufferGeometry());
   sheet.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   sheet.setIndex(idx);
   return sheet;
@@ -322,6 +323,7 @@ export function makeRings(U, o) {
       ice.visible = d > 0.02;
       if (!ice.visible) return;
       ice.position.set(x, y, z);
+      U.stir(12); // each piece turns
       const u = ice.material.uniforms;
       u.uDense.value = d * Math.min(1, Math.max(0, 3 - Math.abs(z)));
       for (const [i, L] of [0.36, 2.4].entries()) u.uOff.value[i].set(x % L, y % L, z);

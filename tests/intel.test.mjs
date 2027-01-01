@@ -18,6 +18,7 @@ const STUB = `
 const wait = ms => new Promise(r => setTimeout(r, ms)),
   names = { ok: 'Good register', part: 'Half register', bad: 'Broken register' };
 export const outs = () => [['Elsewhere', 'https://example.org/']];
+export const pagesLeft = () => globalThis.LEFT || null;
 export const byId = id => ({
   id, name: names[globalThis.MODE?.[id]] || id, src: 'Source ' + id, fits: () => true,
   async run(n, o) {
@@ -26,6 +27,25 @@ export const byId = id => ({
     if (n.label === 'slow.example') await wait(500);
     globalThis.ASKED = [...(globalThis.ASKED || []), id + (o.fresh ? ' again' : '')];
     if (m === 'hangs' && !o.fresh) await new Promise((ok, no) => o.signal.addEventListener('abort', () => no(new DOMException('Stopped', 'AbortError'))));
+    if (m === 'wrong') return { note: 'It is not written like that. Nothing was asked.', skipped: true };
+    if (m === 'many') return {
+      facts: { Seen: 'by ' + id, Founded: '1916' },
+      items: [
+        { kind: 'org', label: 'Firm of ' + n.label + ' weak', rel: 'similar name', c: 1, facts: { Note: 'x' } },
+        { kind: 'org', label: 'Firm of ' + n.label + ' sure', rel: 'owner', c: 3, url: 'https://example.org/sure', about: { Since: '2001' } },
+        { kind: 'org', label: 'Firm of ' + n.label + ' likely', rel: 'owner', c: 2 },
+      ],
+      note: 'The first sentence of ' + id + ' says how it was counted. ' + 'And here is a long rest of it. '.repeat(9) + 'The very end.',
+    };
+    if (m === 'maybe') return n.facts.LEI
+      ? { facts: { LEI: n.facts.LEI, Seen: 'read by number' } }
+      : { items: [1, 2].map(k => ({ kind: 'org', label: 'Twin ' + k, rel: 'may be', c: 1, facts: { LEI: 'L' + k } })), note: '2 have this name. Join the right one to this item (select both, then Merge) and run the lookup again.' };
+    if (m === 'number') return { facts: { Number: n.facts.LEI || 'none' } };
+    if (m === 'parts') {
+      o.part({ items: [{ kind: 'org', label: 'Quick firm', rel: 'owner', c: 3 }], failed: [] });
+      await wait(700);
+      return { items: [{ kind: 'org', label: 'Slow firm', rel: 'owner', c: 3 }, { kind: 'org', label: 'Quick firm', rel: 'owner', c: 3 }] };
+    }
     if (m === 'ok') return { items: [{ kind: 'org', label: 'Firm of ' + n.label, rel: 'owner', c: 3, by: 'Real register', facts: { Note: '=1+1' } }] };
     if (m === 'part') return { failed: [{ site: 'Register A', error: 'x' }] };
     if (m === 'bad') throw new Error('This source did not answer.');
@@ -49,8 +69,8 @@ export async function newsAbout(q) {
 let ports = [['Gdańsk', 54.35, 18.66, 1, 'POL', 100, 'PLGDN'], ['Old row', 1, 2]], // prettier-ignore
   down = '';
 const srv = await serve(async p => {
-    if (p === 'js/inv/intel.js')
-      return (await fs.readFile(new URL('../js/inv/intel.js', import.meta.url), 'utf8')).replace(
+    if (p === 'js/inv/intel.js' || p === 'js/inv/results.js')
+      return (await fs.readFile(new URL('../' + p, import.meta.url), 'utf8')).replace(
         "from './lookups.js'",
         "from './lookups-stub.js'",
       );
@@ -199,7 +219,7 @@ const srv = await serve(async p => {
   await find('Acme');
   check(
     'a part that did not answer is named',
-    await sees(out, /No answer from Register A[\s\S]*Nothing found in the sources that answered/),
+    await sees(out, /Nothing found in the sources that answered[\s\S]*No answer from Register A/),
     await text(out),
   );
   await all('none');
@@ -244,6 +264,91 @@ const srv = await serve(async p => {
   await out.getByRole('button', { name: 'Try again' }).click();
   await p.waitForFunction(() => document.body.innerText.split('Firm of Epsilon').length === 3);
   check('a source that failed can be asked again', !/did not answer/.test(await out.innerText()), await text(out));
+
+  /* many results: a fixed order, the surest first, each detail with its source, and what found nothing folded away */
+  await mode(p, { wdorg: 'none', gleif: 'many', registers: 'many', states: 'bad', wiki: 'ok' });
+  await find('Zeta');
+  await sees(out, /Still waiting/, 300);
+  await sees(out, /States|states/);
+  const parts = out.locator('.finds'),
+    names = () => out.locator('.hit .name').allInnerTexts();
+  check(
+    'results stand in the order of the list, the surest first in each part',
+    (await names()).join('|') ===
+      [...Array(2).fill(['Zeta sure', 'Zeta likely', 'Zeta weak']).flat(), 'Zeta'].map(x => 'Firm of ' + x).join('|') &&
+      (await parts.count()) === 3,
+    await names(),
+  );
+  check(
+    'two sources that say different things both keep theirs, under their name',
+    /Source gleif[\s\S]*Seen by gleif[\s\S]*Source registers[\s\S]*Seen by registers/.test(await out.innerText()),
+    await out.innerText(),
+  );
+  check(
+    'the name opens the source, and the details of the link are told',
+    (await parts.first().getByRole('link', { name: 'Firm of Zeta sure' }).getAttribute('href')) === 'https://example.org/sure' &&
+      /Since: 2001/.test(await parts.first().innerText()),
+  );
+  check('a long note shows its first sentence only', !(await parts.first().getByText('The very end.').first().isVisible())); // prettier-ignore
+  await parts.first().getByText('The first sentence of gleif').click();
+  check('and opens', await parts.first().getByText('The very end.').first().isVisible());
+  check(
+    'what found nothing is one line that opens, what gave no answer is said at the top',
+    /Nothing found in 9 more lookups/.test(await out.innerText()) &&
+      /7 results from 3 of 13 lookups, 9 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
+    await out.innerText(),
+  );
+  await out.getByRole('tab', { name: 'Likely 2' }).click();
+  check('only the likely ones', (await names()).join() === 'Firm of Zeta likely,Firm of Zeta likely', await names());
+  await out.getByRole('tab', { name: 'Name match only 2' }).click();
+  check('only the weak ones', (await names()).join() === 'Firm of Zeta weak,Firm of Zeta weak', await names());
+  await out.getByRole('tab', { name: 'All 7' }).click();
+  const [, many] = await saved(p, () => out.getByRole('button', { name: 'Export' }).click());
+  check('the export has the details with their source too', /"Detail","1916","Founded","","Source gleif"/.test(many), many);
+  await parts.nth(1).getByRole('button', { name: 'Add Firm of Zeta sure' }).click();
+  check(
+    'one result goes on the graph, and the details with the sources that gave them',
+    await p.evaluate(async () => {
+      const { M } = await import(new URL('js/inv/model.js', document.baseURI)),
+        n = M.c.nodes.find(x => x.label === 'Zeta');
+      return (
+        M.c.nodes.some(x => x.label === 'Firm of Zeta sure') &&
+        !M.c.nodes.some(x => x.label === 'Firm of Zeta weak') &&
+        n.facts.Seen === 'by gleif' &&
+        n.facts['Seen (Source registers)'] === 'by registers' &&
+        n.said.Founded.join() === 'Source gleif,Source registers'
+      );
+    }),
+  );
+  check('and is marked', (await parts.nth(1).getByText('On the graph').count()) === 1);
+
+  /* several of one name */
+  await mode(p, { wdorg: 'number', gleif: 'maybe' });
+  await find('Eta');
+  await sees(out, /Twin 2/);
+  check('the text tells what can be done here', /Press “This is the one”/.test(await out.innerText()) && !/Merge/.test(await out.innerText()), await text(out)); // prettier-ignore
+  await out.locator('.hit', { hasText: 'Twin 2' }).getByRole('button', { name: 'This is the one' }).click();
+  check(
+    'the chosen one gives its number to every lookup',
+    (await sees(out, /Taken as Twin 2[\s\S]*Number L2[\s\S]*Seen read by number/)) && !/Twin 1/.test(await out.innerText()),
+    await out.innerText(),
+  );
+  await out.getByRole('button', { name: 'Add to graph' }).click();
+  check(
+    'a search that found details only can still go on the graph',
+    await p.evaluate(async () =>
+      (await import(new URL('js/inv/model.js', document.baseURI))).M.c.nodes.some(n => n.label === 'Eta' && n.facts.LEI === 'L2'),
+    ),
+  );
+  await out.getByRole('button', { name: /^Undo/ }).click();
+  check('and that can be undone', await sees(out, /Twin 1/), await text(out));
+
+  /* a lookup that asks many registers */
+  await mode(p, { registers: 'parts' });
+  await find('Theta');
+  check('what the quick register says is shown while the slow one is awaited', await sees(out, /Still waiting for Source registers[\s\S]*Quick firm/), await text(out)); // prettier-ignore
+  check('then all of it, each once', (await sees(out, /Slow firm/)) && (await names()).join() === 'Slow firm,Quick firm', await names()); // prettier-ignore
+
   for (const c of await p.locator('.ck input').all()) await c.uncheck();
   await find('Gamma');
   check('no source ticked asks for one', await sees(p.locator('#toasts'), /Tick at least one source/));
@@ -267,6 +372,54 @@ const srv = await serve(async p => {
   await p.getByLabel('IMO or MMSI number', { exact: true }).last().fill('261234567');
   check('a typed number is explained', await sees(p.locator('.note'), /registered in Poland/));
   await p.close();
+}
+{
+  /* a text in the wrong search */
+  const { p, errs } = await open(ctx, srv.base, '#/investigate/threat'),
+    out = body(p),
+    find = async (label, t) => {
+      await p.getByLabel(label, { exact: true }).fill(t);
+      await p.keyboard.press('Enter');
+    };
+  await p.getByLabel('Suspicious address', { exact: true }).waitFor();
+  await find('Suspicious address', 'd41d8cd98f00b204e9800998ecf8427e');
+  check(
+    'the fingerprint of a file is searched as one, and that is said once',
+    (await sees(out, /This looks like the fingerprint of a file, so it was searched as one\./)) &&
+      (await p.getByRole('tab', { name: 'File hash' }).getAttribute('aria-selected')) === 'true' &&
+      (await p.getByLabel('File hash', { exact: true }).inputValue()).startsWith('d41d8') &&
+      (await p.evaluate(() => globalThis.ASKED.join())) === 'scanned',
+    await text(out),
+  );
+  await p.getByRole('tab', { name: 'Suspicious address' }).click();
+  await find('Suspicious address', '0x28C6c06298d514Db089934071355E5743bf21d60');
+  check('a search of another screen is used from here', await sees(out, /address of a crypto wallet, so it was searched as one, as in Corporate intel/), await text(out)); // prettier-ignore
+  await p.evaluate(() => (globalThis.ASKED = []));
+  await find('Suspicious address', 'not an address');
+  check(
+    'what fits no search is told, and nobody is asked',
+    (await sees(
+      p.locator('form'),
+      /is not right for the search “Suspicious address”\. It should look like 8\.8\.8\.8\. Nothing was asked/,
+    )) && (await p.evaluate(() => globalThis.ASKED.length)) === 0,
+  );
+  await mode(p, { scanned: 'wrong' });
+  await p.getByRole('tab', { name: 'File hash' }).click();
+  await find('File hash', 'ab'.repeat(16));
+  check('a lookup that refuses the text is no "nothing found"', (await sees(out, /Nothing was asked, so this says nothing/)) && !/Nothing found/.test(await out.innerText()), await text(out)); // prettier-ignore
+  check('no page errors in Threat intel', !errs.length, errs);
+  await p.close();
+  const n = await open(ctx, srv.base, '#/investigate/network');
+  await n.p.evaluate(() => (globalThis.LEFT = { left: 3, of: 5 }));
+  await n.p.getByRole('tab', { name: 'IP address' }).click();
+  await n.p.getByRole('tab', { name: 'Website' }).click();
+  const loads = n.p.locator('label.ck', { hasText: 'loads' }).first();
+  check(
+    'opening a page is counted, so it is only done when it is ticked',
+    /3 of 5 left today/.test(await loads.innerText()) && !(await loads.locator('input').isChecked()),
+    await loads.innerText(),
+  );
+  await n.p.close();
 }
 {
   const { p } = await open(ctx, srv.base, '#/investigate/threat'),
@@ -345,6 +498,26 @@ await ctx.close();
     check(`${t} fits a phone`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await p.close();
   }
+  /* results on a phone: name, how sure, source and the button all fit */
+  const { p } = await open(c, srv.base, '#/investigate/corporate'),
+    q = p.getByLabel('Company', { exact: true });
+  await q.waitFor();
+  await mode(p, { gleif: 'many', registers: 'maybe' });
+  await q.fill('Zeta');
+  await q.press('Enter');
+  await p.getByText('Twin 2').waitFor();
+  const seen = await p.evaluate(() =>
+    [...document.querySelectorAll('.hit')].map(x => {
+      const parts = ['.name', '.tag', '.fine', '.btn.add'].map(s => x.querySelector(s).getBoundingClientRect());
+      return parts.every(r => r.left >= 0 && r.right <= innerWidth) && parts[3].height >= 40;
+    }),
+  );
+  check('a phone shows the name, how sure it is, the source and a button that a finger can press', seen.length === 5 && seen.every(Boolean), seen); // prettier-ignore
+  check(
+    'and no table that has to be pushed sideways',
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+  );
+  await p.close();
   await c.close();
 }
 await br.close();

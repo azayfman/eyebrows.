@@ -1,6 +1,7 @@
 // The site works without a connection, stores data by its date, and offers new versions.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const firefox = process.env.BROWSER === 'firefox';
 const { check, done } = checks('offline');
@@ -43,6 +44,20 @@ const gone = (
   )
 ).filter(Boolean);
 check('no listed file is missing', !gone.length, gone);
+// the basic files of the universe carry a mark in their address: a stored copy counts until the mark changes
+const { CORE } = await import('../js/universe/core-files.js'),
+  core = await walk('data/universe/core'),
+  stale = [];
+for (const f of core) {
+  const b = await fs.readFile(path.join(root, f)),
+    [mark, size] = CORE[f.slice('data/universe/core/'.length)] || [];
+  if (mark !== createHash('sha256').update(b).digest('hex').slice(0, 8) || size !== b.length) stale.push(f);
+}
+check(
+  'the marks of the basic universe files are up to date (node scripts/universe/offline.mjs)',
+  core.length === Object.keys(CORE).length && !stale.length,
+  stale,
+);
 
 let build = 'one',
   stamp = '2026-12-29T10:00:00.000Z';
@@ -56,7 +71,7 @@ const { base, close, pause } = await serve(rel =>
           : undefined,
   ),
   br = await browser(),
-  ctx = await context(br, { serviceWorkers: 'allow' });
+  ctx = await context(br, { serviceWorkers: 'allow', kept: true });
 await ctx.addInitScript(() => localStorage.setItem('hb.sw-test', '1'));
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea');
@@ -123,6 +138,7 @@ const now = Date.now(),
   iso = t => new Date(t).toISOString(),
   live = f => () => (up ? f() : null),
   c2 = await context(br, {
+    kept: true,
     answers: {
       'summary/2.5_week.geojson': live(() => ({
         features: [

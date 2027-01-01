@@ -102,6 +102,17 @@ function readDate(v, tell = toast) {
 
 const GREENWICH = { name: 'Greenwich', lat: 51.48, lon: 0 };
 /** The place that somebody looks at in another part of the app, if it has a name. */
+/** The place in an address such as #/astro/sky/41.8781,-87.6298,Chicago, or null. The address then forgets it, so that Back does not set it again. */
+function inAddress() {
+  const [la, lo, ...name] = (location.hash.split('/')[3] || '').split(',');
+  if (!la || !lo || !(Math.abs(+la) <= 90) || !(Math.abs(+lo) <= 180)) return null;
+  history.replaceState(null, '', location.hash.split('/').slice(0, 3).join('/'));
+  try {
+    return { lat: +la, lon: +lo, name: decodeURIComponent(name.join(',')).slice(0, 80) || `${la}, ${lo}` };
+  } catch {
+    return null;
+  }
+}
 const elsewhere = () => (here()?.name ? { name: here().name, lat: here().lat, lon: here().lon } : null);
 
 export async function astro() {
@@ -1361,11 +1372,15 @@ export async function astro() {
   Promise.all(['sky', 'craft', 'asteroids'].map(fetchFile)).then(() => fetchFile('comets'));
   return {
     el,
-    /** sub: "universe", or "universe/saturn" to be at something in it. */
+    /** sub: "solar", "sky", "deep" or "universe", and "universe/saturn" to be at something in it. "sky/41.88,-87.63,Chicago" also sets the place. */
     open(sub) {
       if (sub === 'universe') {
         wanted = decodeURIComponent(location.hash.split('/').slice(3).join('/')) || null;
         if (S.mode !== 'universe' || wanted) mode('universe');
+      } else if (Object.hasOwn(TITLE, sub)) {
+        if (S.mode !== sub) mode(sub);
+        const p = inAddress();
+        if (p) setPlace(p);
       }
       pic.redraw();
     },

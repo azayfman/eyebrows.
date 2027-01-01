@@ -1,6 +1,7 @@
 // What surrounds a black hole farther out: the wide part of the disc, the two jets, and the gas that a star beside it loses.
 import * as THREE from '../../../vendor/three.mjs';
 import { dice } from '../glsl.js';
+import { lasting } from '../kept.js';
 import { SOFT, noiseBlock } from './noise-block.js';
 
 const GLOW = /* glsl */ `
@@ -28,7 +29,7 @@ function grid(n, m) {
       const k = i * (m + 1) + j;
       idx.push(k, k + m + 1, k + 1, k + 1, k + m + 1, k + m + 2);
     }
-  const g = new THREE.BufferGeometry();
+  const g = lasting(new THREE.BufferGeometry());
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setIndex(idx);
   grids.set(id, g);

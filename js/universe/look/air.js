@@ -1,6 +1,7 @@
 // Air around a ball: light from the star that is scattered on its way, with the blue rim, the orange of dusk and haze.
 // Two ways to use it: airShell() draws the air around any ball; the AIR functions let a surface work out the air in front of itself.
 import * as THREE from '../../../vendor/three.mjs';
+import { lasting } from '../kept.js';
 
 /**
  * Shader functions. All lengths are in radii of the ball, seen from its middle, and squashed so that a flattened planet is a ball too.
@@ -111,7 +112,7 @@ export function airUniforms({
 export const airSteps = q => (q.steps > 50 ? 12 : q.steps > 30 ? 9 : 6);
 
 const balls = new Map(),
-  ball = n => balls.get(n) || balls.set(n, new THREE.SphereGeometry(1, n, n / 2)).get(n);
+  ball = n => balls.get(n) || balls.set(n, lasting(new THREE.SphereGeometry(1, n, n / 2))).get(n);
 
 /**
  * Air around a ball, to be laid over it after it is drawn. o: see airUniforms. squash: flattening (Saturn: 0.098), pole: its axis.

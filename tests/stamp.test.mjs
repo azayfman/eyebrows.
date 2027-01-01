@@ -78,7 +78,7 @@ const { base, close, pause } = await serve(rel => {
     return fs.readFile(path.join(now.d, rel === '.' || rel === './' || rel === '' ? 'index.html' : rel));
   }),
   br = await browser(),
-  ctx = await context(br, { serviceWorkers: 'allow' });
+  ctx = await context(br, { serviceWorkers: 'allow', kept: true });
 await ctx.addInitScript(() => localStorage.setItem('hb.sw-test', '1'));
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea');

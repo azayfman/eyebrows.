@@ -2,6 +2,7 @@
 import { h, set, btn, modal, link, toast, when } from './core/dom.js';
 import { get as pref, put, secret, vault, room, persist } from './core/store.js';
 import { imperial, setUnits } from './core/units.js';
+import { saving, setSaving } from './core/saver.js';
 import { testKey } from './core/claude.js';
 import * as update from './core/update.js';
 
@@ -47,7 +48,8 @@ export function show() {
     keyMsg = h('p', { class: 'note', role: 'status' }),
     shMsg = h('p', { class: 'note', role: 'status' }),
     newMsg = h('p', { class: 'note', role: 'status' }),
-    roomMsg = h('p', { class: 'note' }, '…');
+    roomMsg = h('p', { class: 'note' }, '…'),
+    copies = h('div');
   how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
   const showHow = () => {
     passF.hidden = locked || how.value !== 'pass';
@@ -209,6 +211,18 @@ export function show() {
       h('option', { value: 'us', selected: imperial() }, 'Miles, feet and Fahrenheit'),
     ),
     h('p', { class: 'note' }, 'Used everywhere from now on. Distances in space stay in kilometres and light years.'),
+    h('h3', 'Save data'),
+    h(
+      'label',
+      { class: 'lay' },
+      h('input', { type: 'checkbox', checked: saving(), onchange: e => setSaving(e.target.checked) }),
+      h('span', { class: 'n' }, 'Load no pictures ahead'),
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      'Good away from Wi-Fi. The map then only fetches the photos on the screen. Moving and coming closer shows them a little later.',
+    ),
     h('h3', 'Keys and the relay'),
     h('p', { class: 'note' }, 'Everything works without these. Each one adds something.'),
     locked && unlock,
@@ -269,6 +283,7 @@ export function show() {
     ),
     h('h3', 'Space on this device'),
     roomMsg,
+    copies,
     h('h3', 'Version'),
     h(
       'p',
@@ -295,6 +310,11 @@ export function show() {
   const heard = () => showNews();
   addEventListener('hb:update', heard);
   d.addEventListener('close', () => removeEventListener('hb:update', heard));
+  // saving and opening all cases at once
+  import('./inv/copies.js').then(
+    m => set(copies, h('h3', 'Copies of your cases'), m.copyBox()),
+    () => {},
+  );
   const showRoom = async () => {
     const r = await room();
     if (!r) return set(roomMsg, 'This browser does not say how much space the site uses.');

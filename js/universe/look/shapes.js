@@ -1,6 +1,7 @@
 // Measured shapes: meshes from spacecraft and radar (data/universe/small/shapes/), and the outlines that astronomers worked out
 // from how the light of thousands of asteroids goes up and down while they turn (the DAMIT collection).
 import * as THREE from '../../../vendor/three.mjs';
+import { kept } from '../kept.js';
 
 const TILT = (23.4392911 * Math.PI) / 180;
 /** The end of an axis given by right ascension and declination in degrees, on the ecliptic axes used here. */
@@ -69,12 +70,10 @@ export async function measured(U, name) {
 }
 
 // Outlines: distances from the middle along fixed directions, on a grid over the six sides of a cube
-const books = new Map(); // which thousand of numbers -> what the file holds
-let list = null;
 /** The outline of the asteroid with this number, or null -> { at(direction) in radii, turn: quaternion, hours, phase, from (day) }. */
 export async function outline(U, number) {
-  list ??= U.load('small/shapes/outlines.json', 'json').catch(() => null);
-  const l = await list,
+  const books = kept(U, 'outlines', () => new Map()), // which thousand of numbers -> what the file holds
+    l = await kept(U, 'outline list', () => U.load('small/shapes/outlines.json', 'json').catch(() => null)),
     k = l?.files.findIndex(([from, to]) => number >= from && number <= to);
   if (!l || k < 0) return null;
   if (!books.has(k)) books.set(k, U.load(`small/shapes/outlines-${k + 1}.bin.gz`, 'buffer'));

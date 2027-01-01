@@ -139,7 +139,7 @@
   "every": 24,
   "count": 23947,
   "ok": true,
-  "bytes": 3370703,
+  "bytes": 3371239,
   "v": 4
  },
  "volcanoes": {
@@ -360,15 +360,15 @@
   "bytes": 388259
  },
  "tools": {
-  "updated": "2026-12-30T21:47:27.213Z",
+  "updated": "2026-12-31T23:46:19.310Z",
   "source": "OSINT Framework (MIT licence)",
   "url": "https://osintframework.com/",
   "group": "daily",
   "every": 720,
-  "count": 958,
+  "count": 907,
   "ok": true,
-  "note": "213 entries left out: dead ones, and tools that look up private people.",
-  "bytes": 185015
+  "note": "213 entries left out that are marked as dead or look up private people, and 51 whose address no longer works.",
+  "bytes": 174841
  },
  "delays": {
   "updated": "2026-12-30T18:00:18.496Z",
@@ -476,5 +476,16 @@
   "ok": true,
   "note": "Crimes of the last 30 days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.",
   "bytes": 537525
+ },
+ "claims": {
+  "updated": "2026-12-31T22:48:59.838Z",
+  "source": "ransomware.live (index of all claims)",
+  "url": "https://www.ransomware.live/",
+  "group": "daily",
+  "every": 24,
+  "count": 36179,
+  "ok": true,
+  "note": "What the gangs claim, not proven. It says whether a name is among the claims, and holds no names.",
+  "bytes": 1286965
  }
 }

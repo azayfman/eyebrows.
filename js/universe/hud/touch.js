@@ -55,7 +55,7 @@ export function makeFull(U, H, el) {
     [icon('full'), h('span', { class: 'tx' }, 'Whole screen')],
     () => set(!el.classList.contains('fill')),
     'sm ubtn ufull',
-    { 'aria-pressed': false, title: 'Whole screen' },
+    { 'aria-pressed': el.classList.contains('fill'), title: 'Whole screen' },
   );
   function set(yes) {
     el.classList.toggle('fill', yes);
@@ -65,8 +65,12 @@ export function makeFull(U, H, el) {
     H.changed();
     U.wake();
   }
-  document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && el.classList.contains('fill')) set(false);
-  });
+  document.addEventListener(
+    'fullscreenchange',
+    () => {
+      if (!document.fullscreenElement && el.classList.contains('fill')) set(false);
+    },
+    { signal: U.life.signal },
+  );
   return { button, set, on: () => el.classList.contains('fill') };
 }

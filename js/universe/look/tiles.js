@@ -3,6 +3,7 @@
 // tiles take the place of those that were left behind. The surface shader lays the levels over each other, so there are no edges between
 // tiles, a missing one shows the coarser level below, and a new one fades in.
 import * as THREE from '../../../vendor/three.mjs';
+import { lasting } from '../kept.js';
 
 /** For the fragment shader: tiled(colour, lon, lat, du) lays the levels over a colour. du: size of a drawn pixel, in turns round the body. */
 export const TILED = /* glsl */ `
@@ -29,20 +30,22 @@ vec3 tiled(vec3 c, float u, float v, float du){
 const cam = new THREE.Camera(),
   scene = new THREE.Scene(),
   quad = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0),
-    new THREE.ShaderMaterial({
-      uniforms: { a: { value: null }, box: { value: new THREE.Vector4() }, k: { value: 1 }, grey: { value: 0 } },
-      vertexShader:
-        'uniform vec4 box; varying vec2 vUv; void main(){ vUv = position.xy; gl_Position = vec4((box.xy + position.xy * box.zw) * 2. - 1., 0., 1.); }',
-      fragmentShader:
-        'uniform sampler2D a; uniform float k; varying vec2 vUv; void main(){ vec4 c = texture2D(a, vUv); gl_FragColor = vec4(c.rgb, 1.) * c.a * k; }',
-      depthTest: false,
-      depthWrite: false,
-    }),
+    lasting(new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0)),
+    lasting(
+      new THREE.ShaderMaterial({
+        uniforms: { a: { value: null }, box: { value: new THREE.Vector4() }, k: { value: 1 }, grey: { value: 0 } },
+        vertexShader:
+          'uniform vec4 box; varying vec2 vUv; void main(){ vUv = position.xy; gl_Position = vec4((box.xy + position.xy * box.zw) * 2. - 1., 0., 1.); }',
+        fragmentShader:
+          'uniform sampler2D a; uniform float k; varying vec2 vUv; void main(){ vec4 c = texture2D(a, vUv); gl_FragColor = vec4(c.rgb, 1.) * c.a * k; }',
+        depthTest: false,
+        depthWrite: false,
+      }),
+    ),
   );
 quad.frustumCulled = false;
 scene.add(quad);
-const none = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+const none = lasting(new THREE.DataTexture(new Uint8Array(4), 1, 1));
 none.needsUpdate = true;
 
 /**

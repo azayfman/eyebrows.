@@ -30,7 +30,7 @@ export default {
       ]),
       field = starfield(U),
       items = new Map(), // the stars that somebody has asked for, id -> item
-      tiers = TIERS[U.q.name] || 3;
+      tiers = U.q.save ? 1 : TIERS[U.q.name] || 3;
     U.items.kind('star', 'Stars', 5);
     U.starLimit = COMPLETE[0] - 2; // until the first files are in
 
@@ -295,7 +295,7 @@ export default {
     }
     async function loadFile(no) {
       const n = index.files[no][1],
-        b = new Uint8Array(await U.load(`stars/stars/${no}.bin.gz?v=${index.v}`));
+        b = new Uint8Array(await U.load(`stars/stars/${no}.bin.gz?v=${index.v}`, 'buffer', 'later'));
       for (const c of cubes) {
         if (c.file !== no) continue;
         const a = new Uint16Array(c.n * 4);

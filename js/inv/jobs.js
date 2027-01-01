@@ -1,26 +1,32 @@
-import { plural } from '../core/dom.js';
+import { plural, toast } from '../core/dom.js';
 import * as G from './model.js';
 import { bus } from './model.js';
 import { byId, RECIPES } from './lookups.js';
 import { stopped } from './ask.js';
 import { ownBase, valid, SAMPLE } from './kinds.js';
 // Running lookups: several at a time, each kind of lookup at an easy pace, every result into the case it was started in.
-/** Running jobs: { id, name, c: the case, text, done, total, now: Set of "item|lookup", stop() } */
+/** Running jobs: { id, name, c: the case, text, done, total, silent: how many got no answer, now: Set of "item|lookup", stop() } */
 export const jobs = [];
 const tell = () => bus.dispatchEvent(new Event('job'));
 const KEY = (n, id) => (n.id || n) + '|' + id;
 /** Whether this lookup is running for this item now. */
 export const running = (n, id) => jobs.some(j => j.now.has(KEY(n, id)));
-let count = 0;
-function begin(c, name, total) {
+/* While a job runs, this tab holds a lock with its name. So another tab, or this one after a reload, can tell whether a job that
+   is written down in a case is still being worked on or was cut off. */
+const LOCK = 'hb-job-';
+/** st: what is kept with the case: { id, t, name, total, done, silent, queue: [[item id, lookup]], … }, or null for a job that is not kept. */
+function begin(c, name, total, st) {
   const ac = new AbortController(),
     letGo = G.hold(c);
+  let over;
   const j = {
-    id: 'job' + ++count,
+    id: st?.id || 'job' + Math.random().toString(36).slice(2, 10),
     name,
     c,
+    st,
     text: 'Starting…',
-    done: 0,
+    done: st?.done || 0,
+    silent: st?.silent || 0,
     part: 0,
     total,
     now: new Set(),
@@ -30,37 +36,85 @@ function begin(c, name, total) {
       ac.abort();
       tell();
     },
+    /** Writes down how far it is. left: the tasks that are not done. */
+    note(left) {
+      if (!st) return;
+      Object.assign(st, {
+        done: j.done,
+        silent: j.silent,
+        total: j.total,
+        beat: Date.now(),
+        queue: left.map(t => [t.n.id, t.id]),
+      });
+      G.noteJob(c, { ...st });
+    },
     end() {
       jobs.splice(jobs.indexOf(j), 1);
+      if (st) G.noteJob(c, st, true);
+      over?.();
       letGo();
       tell();
     },
   };
+  if (st) navigator.locks?.request(LOCK + j.id, () => new Promise(ok => (over = ok))).catch(() => {});
   jobs.push(j);
   tell();
   return j;
 }
+const fresh = (name, more) => ({
+  id: 'job' + Math.random().toString(36).slice(2, 10),
+  t: Date.now(),
+  name,
+  done: 0,
+  silent: 0,
+  ...more,
+});
+/** Says that a job is over, wherever the reader is by now. */
+function told(j, text) {
+  if (G.isGone(j.c)) return;
+  const where = j.c === G.M.c ? '' : ` In “${j.c.name || j.c.id}”.`;
+  toast(`${text}${where}`, j.silent && j.silent >= j.done ? 'bad' : undefined);
+}
+const quiet = j => (j.silent ? ` ${j.silent} of ${plural(j.done, 'lookup')} got no answer or only part of one.` : '');
 
 /** Puts what a lookup found on the graph of the case that is being written to. L: { id, src }. Gives the items it touched. */
-export function put2graph(n, r, L) {
+/* asked: the person chose these results one by one, so nothing is left out. Else what was deleted or refused before stays away,
+   and the number of such results is in out.no. */
+export function put2graph(n, r, L, { asked = false } = {}) {
   for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, L.src);
   if (r.at && n.lat == null && r.at.every(Number.isFinite)) [n.lat, n.lon] = r.at;
-  const out = [];
+  const out = [],
+    no = new Set(),
+    /** Whether the person does not want this one back. What is on the graph now is wanted. */
+    away = (i, by, from) => {
+      if (asked || !G.refused(i, by)) return false;
+      if (G.which(i.kind, i.label, { facts: i.facts, lat: i.at?.[0], lon: i.at?.[1], by, far: FAR }, { node: from }))
+        return false;
+      no.add(i.kind + i.label);
+      return true;
+    };
   for (const i of r.items || []) {
-    const by = i.by || L.src,
-      from = i.on ? G.add(i.on.kind, i.on.label, { by }, i.on.rel && { node: n, rel: i.on.rel, c: i.on.c ?? 3, via: L.id }) : n;
+    const by = i.by || L.src;
+    if (i.on && away({ ...i.on, rel: i.on.rel || 'may be' }, by, n)) continue; // what belongs to a refused company stays away with it
+    const from = i.on
+      ? G.add(i.on.kind, i.on.label, { by }, i.on.rel && { node: n, rel: i.on.rel, c: i.on.c ?? 3, via: L.id })
+      : n;
+    if (away(i, by, from)) continue;
     const o = G.add(
       i.kind,
       i.label,
-      { facts: i.facts, url: i.url, by, lat: i.at?.[0], lon: i.at?.[1] },
+      { facts: i.facts, url: i.url, by, lat: i.at?.[0], lon: i.at?.[1], far: FAR },
       from && { node: from, rel: i.rel, c: i.c ?? 2, back: i.back, via: L.id, about: i.about },
     );
     if (!o) continue;
     out.push(o);
-    for (const [k, l, rel, c] of i.extra || []) G.add(k, l, { by }, { node: o, rel, c: c || 2, via: L.id });
+    for (const [k, l, rel, c] of i.extra || [])
+      if (!away({ kind: k, label: l, rel }, by, o)) G.add(k, l, { by }, { node: o, rel, c: c || 2, via: L.id });
   }
+  out.no = no.size;
   return out;
 }
+const FAR = 30; // km: two sources rarely give the same middle of a town
 // lists of the newest things: an entry that drops off them has not gone anywhere
 const ROLLING = /^(news|posts|web|mentions|frreg|sec|wallet|ransom)$/;
 const NOTHING = { out: [], added: [], links: [], facts: [], lost: [], ok: false };
@@ -92,7 +146,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
     const m = G.node(nid);
     if (!m) {
       G.log(`${L.name} for ${n.label}: the item was deleted meanwhile, so the result was not used.`);
-      return NOTHING;
+      return { ...NOTHING, note: 'deleted' };
     }
     if (r.skipped) {
       G.log(`${L.name}: ${r.note}`, true);
@@ -104,7 +158,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
       before = { ...m.facts },
       out = put2graph(m, r, L),
       added = out.filter(x => !had.has(x.id)),
-      links = c.edges.filter(x => !hadLinks.has(x.id)),
+      links = c.edges.filter(x => !hadLinks.has(x.id) && x.label !== G.SAME),
       facts = Object.keys(m.facts).filter(k => String(m.facts[k]) !== String(before[k])),
       gaps = r.failed || [],
       lost = [];
@@ -130,6 +184,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
         r.note,
         r.deeper && found === 'nothing found' && 'Run it again to ask the source itself, which can take 40 seconds.',
         gaps.length && `Incomplete, no answer from ${gaps.map(f => `${f.site} (${f.error})`).join(', ')}`,
+        out.no && `${out.no} left out, because you deleted or refused ${out.no === 1 ? 'it' : 'them'} before (see Bin)`,
         lost.length && `No longer listed: ${lost.map(e => G.node(e.a === nid ? e.b : e.a)?.label).join(', ')}`,
       ]
         .filter(Boolean)
@@ -171,6 +226,9 @@ async function work(j, queue, { limit = Infinity, each } = {}) {
     last = new Map(),
     tired = new Map(); // lookups whose source asked for a pause -> how many were left out
   let going = 0;
+  const doing = new Set(), // tasks that have started and are not over
+    note = () => j.note([...doing, ...queue]);
+  note();
   const pick = () => {
     for (let i = 0; i < queue.length; i++) {
       const { id } = queue[i];
@@ -196,6 +254,7 @@ async function work(j, queue, { limit = Infinity, each } = {}) {
       busy.set(t.id, (busy.get(t.id) || 0) + 1);
       last.set(t.id, Date.now());
       const k = KEY(t.n, t.id);
+      doing.add(t);
       j.now.add(k);
       j.text = `${byId(t.id).name}, ${t.n.label}`;
       tell();
@@ -213,7 +272,10 @@ async function work(j, queue, { limit = Infinity, each } = {}) {
       if (r.tired && !tired.has(t.id)) tired.set(t.id, 0);
       if (!r.stopped) {
         j.done++;
+        if (r.part || (!r.ok && !r.note)) j.silent++;
+        doing.delete(t);
         each?.(t, r);
+        note();
       }
       going--;
       tell();
@@ -243,30 +305,60 @@ export function plan(ns, ids, { again = true } = {}) {
   );
   return again ? all : all.filter(({ n, id }) => !n.done?.[id] || n.miss?.[id]);
 }
-/** Runs lookups on items. Gives { started, left, results: [{ n, id, ...result }] }. */
-export async function lookup(ns, ids, { c = G.M.c, name, again = true } = {}) {
+/** Runs lookups on items. Gives { started, left, results: [{ n, id, ...result }] }. keep: it can go on after a reload. */
+export async function lookup(ns, ids, { c = G.M.c, name, again = true, keep = true } = {}) {
   const tasks = plan(ns, ids, { again });
   if (!tasks.length) {
     // one lookup on one item that does not fit: say why instead of doing nothing
     if (ns.length === 1 && ids.length === 1) await runOn(c, ns[0], ids[0]);
     return { started: 0, left: 0, results: [] };
   }
-  const queue = tasks.slice(0, MOST),
-    j = begin(c, name || (ids.length === 1 ? byId(ids[0]).name : plural(ids.length, 'lookup')), queue.length),
+  const title =
+    name || (ids.length === 1 ? byId(ids[0]).name : plural(ids.length, 'lookup')) + (ns.length === 1 ? `: ${ns[0].label}` : '');
+  return batch(c, title, tasks.slice(0, MOST), tasks.length - MOST, keep && fresh(title));
+}
+async function batch(c, name, queue, over, st) {
+  const all = queue.length,
+    before = st?.done || 0,
+    items = c.nodes.length,
+    j = begin(c, name, before + all, st || null),
     results = [];
   try {
     const { started, left } = await work(j, queue, { each: (t, r) => results.push({ ...t, ...r }) }),
-      over = tasks.length - MOST;
-    if (!G.isGone(c) && (left || over > 0 || j.signal.aborted))
+      done = before + results.length,
+      stop = j.signal.aborted;
+    if (!G.isGone(c) && (left || over > 0 || stop))
       G.within(c, () =>
         G.log(
-          j.signal.aborted
-            ? `You stopped the lookups. ${results.length} of ${tasks.length} were done.`
-            : `${results.length} of ${tasks.length} lookups were done. One run is limited to ${MOST}: choose “Run all” again for the rest.`,
+          stop
+            ? `You stopped the lookups. ${done} of ${before + all + Math.max(0, over)} were done.`
+            : `${done} of ${before + all + Math.max(0, over)} lookups were done. One run is limited to ${MOST}: choose “Run all” again for the rest.`,
           true,
         ),
       );
-    return { started, left: tasks.length - results.length, results, stopped: j.signal.aborted };
+    if (st) {
+      const r = results[0],
+        more = c.nodes.length - items,
+        found =
+          more > 0
+            ? `${plural(more, 'new item')}`
+            : results.some(x => x.links?.length || x.facts?.length)
+              ? 'new details'
+              : 'nothing new';
+      told(
+        j,
+        stop
+          ? `Stopped “${name}” after ${plural(done, 'lookup')}.`
+          : all === 1 && r
+            ? r.error
+              ? `${name}: no answer. ${r.error}`
+              : r.note === 'deleted'
+                ? `${name}: the item was deleted meanwhile.`
+                : `${name}: ${found}.${r.note ? ' ' + r.note.slice(0, 160) + (r.note.length > 160 ? '…' : '') : ''}`
+            : `Finished ${name}: ${found}.${quiet(j)}`,
+      );
+    }
+    return { started, left: all + Math.max(0, over) - results.length, results, stopped: stop };
   } finally {
     j.end();
   }
@@ -286,27 +378,48 @@ export async function recipe(id, text) {
   }
   G.changed();
   G.pick([n.id]);
-  const own = R.kind === 'domain' ? ownBase(n.label).name : '',
-    cap = R.deep ? 160 : 40,
-    j = begin(c, `${R.name}: ${n.label}`, R.steps.flat().length),
-    seen = new Set(),
-    level = new Map([[n.id, 0]]),
-    alone = R.layout && c.nodes.length === 1;
-  // until the person moves something or picks another arrangement
-  const tidy = () => alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange'));
-  if (alone) {
-    c.layout = R.layout;
-    tidy();
-  }
-  let done = 0,
-    left = 0,
-    skipped = 0;
+  const alone = !!R.layout && c.nodes.length === 1;
+  if (alone) c.layout = R.layout;
   G.log(`Started “${R.name}” for ${n.label}`);
+  return follow(
+    c,
+    R,
+    n.id,
+    fresh(`${R.name}: ${n.label}`, {
+      recipe: id,
+      item: n.id,
+      round: 0,
+      seen: [],
+      level: [[n.id, 0]],
+      left: 0,
+      skipped: 0,
+      alone,
+    }),
+  );
+}
+/** Works through the rounds of a recipe. st: how far it is, so that one that was cut off goes on where it was. */
+async function follow(c, R, nid, st, rest) {
+  const n = G.within(c, () => G.node(nid)),
+    name = `${R.name}: ${n.label}`,
+    own = R.kind === 'domain' ? ownBase(n.label).name : '',
+    cap = R.deep ? 160 : 40,
+    j = begin(c, name, st.total || R.steps.flat().length, st),
+    seen = new Set(st.seen),
+    level = new Map(st.level);
+  // until the person moves something or picks another arrangement
+  const tidy = () => st.alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange'));
+  tidy();
+  let done = st.done || 0;
   try {
-    for (const round of R.steps) {
+    for (; st.round < R.steps.length; st.round++) {
       // the item is read again each round: earlier rounds may have found its numbers
-      const queue = round.map(id => ({ n: G.within(c, () => G.node(n.id)) || n, id })).filter(t => byId(t.id).fits(t.n));
+      const queue =
+        rest || R.steps[st.round].map(id => ({ n: G.within(c, () => G.node(nid)) || n, id })).filter(t => byId(t.id).fits(t.n));
+      rest = null;
       queue.forEach(t => seen.add(KEY(t.n, t.id)));
+      st.seen = [...seen];
+      // what does not fit this item is not counted as something still to come
+      j.total = j.done + queue.length + R.steps.slice(st.round + 1).flat().length;
       const w = await work(j, queue, {
         limit: cap - done,
         each(t, r) {
@@ -319,35 +432,80 @@ export async function recipe(id, text) {
               seen.add(KEY(o, s));
               // mail and name servers belong to other companies, whose websites were not asked about
               if (o.kind === 'domain' && own && ownBase(o.label).name !== own) {
-                skipped++;
+                st.skipped++;
                 continue;
               }
               if (!level.has(o.id)) level.set(o.id, lv + 1);
               queue.push({ n: o, id: s });
               j.total++;
             }
+          st.seen = [...seen];
+          st.level = [...level];
         },
       });
       done += w.started;
-      left += w.left;
+      st.left += w.left;
       if (j.signal.aborted || done >= cap) break;
     }
-    if (!G.isGone(c))
+    const stop = j.signal.aborted;
+    if (!G.isGone(c)) {
       G.within(c, () =>
         G.log(
           [
-            j.signal.aborted
+            stop
               ? `You stopped “${R.name}” after ${plural(j.done, 'lookup')}`
               : `Finished “${R.name}”: ${plural(done, 'lookup')}, ${plural(c.nodes.length, 'item')} on the graph`,
-            left && !j.signal.aborted && `${plural(left, 'lookup')} were not done, because this recipe stops at ${cap}`,
-            skipped && `Websites outside ${own} were not looked up`,
+            st.left && !stop && `${plural(st.left, 'lookup')} were not done, because this recipe stops at ${cap}`,
+            st.skipped && `Websites outside ${own} were not looked up`,
           ]
             .filter(Boolean)
             .join('. ') + '.',
         ),
       );
-    return { done, left };
+      told(
+        j,
+        `${stop ? 'Stopped' : 'Finished'} “${name}”: ${plural(j.done, 'lookup')}, ${plural(c.nodes.length, 'item')} on the graph.${quiet(j)}`,
+      );
+    }
+    return { done, left: st.left };
   } finally {
     j.end();
   }
+}
+
+/* ---- searches that were cut off, because the page was closed or loaded again ---- */
+/** The jobs of a case that nobody is working on any more. */
+export async function cutOff(c = G.M.c) {
+  const l = c.jobs.filter(st => !jobs.some(j => j.id === st.id));
+  if (!l.length) return [];
+  let held;
+  try {
+    held = new Set((await navigator.locks.query()).held.map(x => x.name));
+  } catch {
+    held = null; // an old browser: a job that wrote nothing down for a while is taken as cut off
+  }
+  return l.filter(
+    st => (held ? !held.has(LOCK + st.id) : Date.now() - (st.beat || st.t) > 60e3) && !jobs.some(j => j.id === st.id),
+  );
+}
+/** Goes on with a search where it was cut off. */
+export function goOn(c, st) {
+  if (jobs.some(j => j.id === st.id)) return null;
+  const queue = G.within(c, () =>
+      st.queue.map(([i, id]) => ({ n: G.node(i), id })).filter(t => t.n && byId(t.id) && byId(t.id).fits(t.n)),
+    ),
+    R = st.recipe && RECIPES.find(r => r.id === st.recipe);
+  st = { ...st, told: false };
+  G.within(c, () => G.log(`Went on with “${st.name}”, which had been cut off after ${plural(st.done || 0, 'lookup')}`));
+  if (R && G.within(c, () => G.node(st.item))) return follow(c, R, st.item, st, queue);
+  if (queue.length) return batch(c, st.name, queue, 0, st);
+  G.noteJob(c, st, true);
+  return null;
+}
+/** The person does not want it to go on. What was not asked is written down, because the gaps do not mean that there is nothing. */
+export function letBe(c, st) {
+  G.noteJob(c, st, true);
+  G.within(c, () =>
+    G.log(`“${st.name}” was not finished: ${st.done || 0} of ${plural(st.total || 0, 'lookup')} were done.`, true),
+  );
 }

@@ -8,6 +8,7 @@ const LARGE = 5e5, // from so many people on
   SMALLER = 15e4, // in Europe, where many towns have a name in each of several languages
   EUROPE = 'AT BE CH CZ DE DK ES FI FR GB GR HR HU IE IT NL NO PL PT RO SE SK UA'.split(' '),
   OUT = new URL('../js/core/othernames.js', import.meta.url),
+  { names } = JSON.parse(await fs.readFile(new URL('./jobs/geonames.json', import.meta.url), 'utf8')), // as the list of cities has them
   text = process.argv[2]
     ? await fs.readFile(process.argv[2], 'utf8')
     : String(unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })));
@@ -20,7 +21,8 @@ const CLUTTER =
 const lines = [];
 let n = 0;
 for (const r of text.split('\n').map(l => l.split('\t'))) {
-  const [, name, , all, , , , , cc] = r;
+  const [id, old, , all, , , , , cc] = r,
+    name = names[id] || old;
   if (!(+r[14] >= (EUROPE.includes(cc) ? SMALLER : LARGE))) continue;
   const own = fold(name),
     others = new Map();

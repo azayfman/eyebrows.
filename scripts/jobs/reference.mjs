@@ -1,4 +1,5 @@
 // Jobs for lists that hardly change: countries, towns, ports, airports, power plants and the stars one sees.
+import fs from 'node:fs/promises';
 import { DAY, csvObjects, get, placed, plain, portwatch, r, unzipFirst } from '../helpers.mjs';
 import { borders } from '../copies.mjs';
 import { anyTagged, findOSM, findSites, tagged } from '../osm.mjs';
@@ -76,12 +77,15 @@ export const reference = {
   cities: {
     group: 'static',
     every: 90 * DAY,
-    source: 'GeoNames',
+    source: 'GeoNames; OpenStreetMap',
     url: 'https://www.geonames.org/',
     min: 25000,
     keep: 0.9,
-    v: 2, // the four parts of Macau that GeoNames files under China stand under Macau, like the rest of it
+    // the four parts of Macau that GeoNames files under China stand under Macau, like the rest of it. Towns in Japan that it has under the
+    // name of one of their quarters have their own, and parts of cities are where they are (geonames.json, by number, see districts.mjs)
+    v: 3,
     async run() {
+      const { names, places } = JSON.parse(await fs.readFile(new URL('./geonames.json', import.meta.url), 'utf8'));
       const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(
         'utf8',
       );
@@ -90,11 +94,10 @@ export const reference = {
         .filter(Boolean)
         .map(l => l.split('\t'))
         .map(c => [
-          c[1],
+          names[c[0]] || c[1],
           c[8] === 'CN' && /^(HK|MO)$/.test(c[9]) ? c[9] : c[8],
           c[8] === 'US' ? c[10] : '',
-          r(c[4], 3),
-          r(c[5], 3),
+          ...(places[c[0]] || [r(c[4], 3), r(c[5], 3)]),
           r(c[14], 0) || 0,
         ])
         .filter(c => placed(c[3], c[4]))

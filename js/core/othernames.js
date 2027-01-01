@@ -926,7 +926,7 @@ Hiroshima|JP|Chirosima/Hirosima/Hirosimo/Hiroszima/Hiroxima/Khiroshima/Khirosima
 Himeji|JP|Himeci/Himedi/Himegi/Himezi/Khimedzhi/Khimedzi/Khimehdzi/Khimeđi
 Hamamatsu|JP|Hamamacu/Hamamatu/Khamamacu
 Hachiōji|JP|Hachiouji/Haciodzis/Haciogi/Hatiozi/Khachiodzhi/Khachiodzi/Khatiodzi
-Honchō|JP|Funabashi/Funabasi/Furabeshi/Hunabasi
+Funabashi|JP|Funabasi/Furabeshi/Honcho/Hunabasi
 Fukuoka|JP|Fucuoca/Fukuoko/Hukuoka
 Aihara|JP|Aikhara/Sagamihara
 Matsuyama|JP|Macujama/Matsujama/Matuyama

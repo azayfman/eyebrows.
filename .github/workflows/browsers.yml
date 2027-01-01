@@ -71,6 +71,7 @@ jobs:
           PART: ${{ matrix.part }}/2
           TRIAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
+          git config --global --add safe.directory "$PWD" # the image runs as another user than the one the files belong to
           code=0
           read -ra only <<< "$ONLY"
           screen=()

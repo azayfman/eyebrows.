@@ -972,7 +972,8 @@ for (const [what, more] of [
       p.evaluate(sel => {
         const e = [...document.querySelectorAll(sel)].at(-1);
         let box = e.parentElement;
-        while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+        while (box.scrollHeight < box.clientHeight + 3 || !/auto|scroll/.test(getComputedStyle(box).overflowY))
+          box = box.parentElement;
         const a = e.getBoundingClientRect(),
           b = box.getBoundingClientRect();
         return { top: a.top - b.top, under: b.bottom - a.bottom, high: a.height, box: b.height, at: box.scrollTop };

@@ -1,0 +1,118 @@
+// What a passphrase keeps shut: locking the keys again, by hand and after some hours, and what Settings says about the relay.
+import { serve, browser, context, open, checks, together } from './lib.mjs';
+const { check, done } = checks('locks'),
+  { base, close } = await serve(),
+  br = await browser(),
+  yes = p =>
+    p.then(
+      () => true,
+      () => false,
+    );
+const key = p => p.evaluate(async () => (await import('./js/core/store.js')).secret.get('claude')),
+  hours = (p, n) =>
+    p.evaluate(n => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + n * 36e5;
+    }, n),
+  look = p => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
+  lockUp = p =>
+    p.evaluate(async () => {
+      const { secret, vault } = await import('./js/core/store.js');
+      secret.set('claude', 'sk-ant-made-up', false);
+      await vault.close('correct horse');
+      dispatchEvent(new Event('hb:keys'));
+    });
+await together(
+  [
+    /* the keys */
+    async () => {
+      const c = await context(br, { kept: true }),
+        { p, errs } = await open(c, base, '#/fusion');
+      await p.waitForSelector('#view .panel');
+      await lockUp(p);
+      const { p: q } = await open(c, base, '#/fusion');
+      await q.waitForSelector('#view .panel');
+      check('another tab starts with locked keys', !(await key(q)));
+      await q.evaluate(async () => {
+        await (await import('./js/core/store.js')).vault.open('correct horse');
+        dispatchEvent(new Event('hb:keys'));
+      });
+      await p.reload();
+      await p.waitForSelector('#view .panel');
+      check('an open key outlasts a reload', (await key(p)) === 'sk-ant-made-up');
+      await p.click('#top button:text-is("Settings")');
+      await p.click('dialog button:text-is("Lock the keys now")');
+      check(
+        'it can be locked at once',
+        !(await key(p)) && !(await p.evaluate(() => JSON.stringify(sessionStorage))).includes('made-up'),
+      );
+      check(
+        'and every other tab forgets it too',
+        await yes(q.waitForFunction(async () => !(await import('./js/core/store.js')).secret.get('claude'))),
+      );
+      await p.click('#top button:text-is("Settings")');
+      check('Settings then asks for the passphrase', await yes(p.waitForSelector('dialog button:text-is("Unlock")')));
+      await p.fill('dialog input[autocomplete=current-password]', 'correct horse');
+      await p.click('dialog button:text-is("Unlock")');
+      await p.waitForFunction(() => document.querySelector('dialog input[type=password]')?.value === 'sk-ant-made-up');
+      await p.click('dialog button:text-is("Close")');
+      /* hours */
+      await hours(p, 3.9);
+      await look(p);
+      check('for some hours it stays open', (await key(p)) === 'sk-ant-made-up');
+      await hours(p, 0.2);
+      await p.mouse.click(5, 400); // the first touch after the break must not keep it open
+      check('after four hours without a touch it is locked', !(await key(p)));
+      check('and says so', await yes(p.waitForSelector('#toasts :text("after 4 hours")')));
+      // a tab that was asleep, and opens again
+      await lockUp(p);
+      await p.evaluate(() => sessionStorage.setItem('hb.used', Date.now() - 5 * 36e5));
+      await p.reload();
+      await p.waitForSelector('#view .panel');
+      check('also when the tab was asleep meanwhile', !(await key(p)));
+      check('locks without errors', !errs.length, errs);
+    },
+    /* the relay */
+    async () => {
+      const says = { a: '{"ok":true,"password":false}', b: '{"ok":true,"password":true}', c: '{"ok":true}' },
+        c = await context(br, {
+          answers: {
+            'relay-a.example': says.a,
+            'relay-b.example': says.b,
+            'relay-c.example': says.c,
+            'relay-d.example': '<p>hello</p>',
+            'relay-e.example': {
+              status: 401,
+              contentType: 'text/plain',
+              headers: { 'X-Relay': 'refused', 'Access-Control-Expose-Headers': 'X-Relay' },
+              body: 'the relay password is missing or wrong. Enter it in Settings.',
+            },
+          },
+        }),
+        { p, errs } = await open(c, base, '#/fusion');
+      await p.waitForSelector('#view .panel');
+      await p.click('#top button:text-is("Settings")');
+      for (const [id, words] of [
+        ['a', /The relay works\. It has no password/],
+        ['b', /The relay works, and only with its password/],
+        ['c', /The relay works\. It is an older one/],
+        ['d', /it is not this relay/],
+        ['e', /password is missing or wrong/],
+      ]) {
+        await p.fill('dialog input[inputmode=url]', `https://relay-${id}.example`);
+        await p.click('dialog button:text-is("Test the relay")');
+        check(
+          `testing the relay says what is there (${id})`,
+          await yes(p.waitForFunction(t => new RegExp(t).test(document.querySelector('dialog').innerText), words.source)),
+        );
+      }
+      const text = await p.innerText('dialog');
+      check('a key of its own with a limit is advised', /key only for Highbrow[^.]*monthly limit/.test(text));
+      check('relay without errors', !errs.length, errs);
+    },
+  ],
+  e => check('no step breaks off', false, e.stack),
+);
+await br.close();
+close();
+done();

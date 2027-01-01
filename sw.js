@@ -185,11 +185,19 @@ const FILES = [
   'js/map/trains.js',
   'js/map/usa.js',
   'js/map/wall.js',
+  'vendor/fonts/ibm-plex-mono-latin-400-normal.woff2',
+  'vendor/fonts/ibm-plex-mono-latin-500-normal.woff2',
+  'vendor/fonts/ibm-plex-sans-latin-400-normal.woff2',
+  'vendor/fonts/ibm-plex-sans-latin-500-normal.woff2',
+  'vendor/fonts/ibm-plex-sans-latin-600-normal.woff2',
+  'vendor/fonts/saira-condensed-latin-500-normal.woff2',
+  'vendor/fonts/saira-condensed-latin-600-normal.woff2',
   'vendor/d3-force.js',
   'vendor/maplibre-gl.css',
   'vendor/satellite.js',
 ];
 // Larger files: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
+// Those of the Universe wait until somebody has opened it, and some libraries until they are used: see later().
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
   'js/core/regions.js', // names of states, seas and deserts for the search
@@ -199,6 +207,7 @@ const LATER = [
   'vendor/libheif.mjs',
   'vendor/libheif.wasm',
   'vendor/tz-lookup.js',
+  'vendor/anthropic.js',
   'vendor/hls.mjs',
   'vendor/three.mjs',
   // universe: written by scripts/universe/offline.mjs
@@ -324,6 +333,15 @@ async function fits(bytes, mark) {
     .join('')
     .startsWith(mark);
 }
+/** The answer, if it is the file as this version has it. It is made anew from the bytes that were checked. */
+async function exact(r, mark) {
+  if (!r?.ok) return;
+  const b = await r.arrayBuffer();
+  if (await fits(b, mark))
+    return new Response(b, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } });
+}
+/** What another site of the same address put into a store is not ours to read or to delete. */
+const ours = async c => (await c.keys()).filter(q => q.url.startsWith(root.href));
 /** The stores of earlier versions of this site, the newest first. Older versions gave them general names, which others may use too. */
 async function stores(kind) {
   const names = (await caches.keys()).filter(k => k !== SHELL).reverse(),
@@ -331,20 +349,37 @@ async function stores(kind) {
   for (const k of names) {
     if (kind === 'shell' ? !/^(highbrow-)?shell-/.test(k) : k !== 'data-1') continue;
     const c = await caches.open(k);
-    if ((await c.keys())[0]?.url.startsWith(root.href)) out.push([k, c]);
+    if ((await ours(c)).length) out.push([k, c]);
   }
   return out;
+}
+/** Deletes a store of an earlier version, or only what is ours in it when another site uses one of the same name. */
+async function drop(name) {
+  const c = await caches.open(name),
+    all = (await c.keys()).length,
+    mine = await ours(c);
+  if (mine.length === all) return caches.delete(name);
+  for (const q of mine) await c.delete(q);
 }
 /** A file as an earlier version stored it, if it has not changed since. */
 async function carried(f, old) {
   if (MARKS[f])
     for (const [, c] of old) {
-      const r = await c.match(at(f));
-      if (r && (await fits(await r.clone().arrayBuffer(), MARKS[f]))) return r;
+      const r = await exact(await c.match(at(f)), MARKS[f]);
+      if (r) return r;
     }
 }
-/** The newest copy. "reload" goes past the browser's own ten-minute copy, so files of two versions never mix. */
+/**
+ * The file as this version has it. What the browser still has from this very visit is taken when its fingerprint is right, so that
+ * nothing is loaded twice. Otherwise "reload" goes past the browser's own ten-minute copy, so files of two versions never mix.
+ */
 async function fetched(f) {
+  if (MARKS[f]) {
+    const had = await fetch(at(f), { cache: 'force-cache' })
+      .then(r => exact(r, MARKS[f]))
+      .catch(() => null);
+    if (had) return had;
+  }
   const r = await fetch(new Request(at(f), { cache: 'reload' }));
   if (!r.ok) throw new Error(`${f}: ${r.status}`);
   return r;
@@ -373,7 +408,7 @@ addEventListener('activate', e => {
   e.waitUntil(
     (async () => {
       await moveIn().catch(() => {});
-      for (const [k] of await stores('shell')) await caches.delete(k);
+      for (const [k] of await stores('shell')) await drop(k);
       await clearSky().catch(() => {});
       await clients.claim();
     })(),
@@ -383,13 +418,13 @@ addEventListener('activate', e => {
 async function moveIn() {
   for (const [k, c] of await stores('data')) {
     const to = await caches.open(DATA);
-    for (const q of await c.keys()) {
+    for (const q of await ours(c)) {
       const f = new URL(q.url).pathname.slice(root.pathname.length),
         r = await c.match(q);
       if (f.startsWith('data/universe/')) await stash(f, r).catch(() => {});
       else if (!(await to.match(q))) await to.put(q, r);
     }
-    await caches.delete(k);
+    await drop(k);
   }
 }
 
@@ -413,11 +448,14 @@ async function had(url) {
   if (!f.startsWith('data/') || PIECES.test(f)) return;
   if (!(await (await caches.open(DATA)).match(url))) await dataFile(new Request(url), url);
 }
+/* Large and of no use to most: live video and Claude need a connection anyway, and few people open a photo of an iPhone's own kind.
+   They are kept from the first time they are used, and carried over to new versions like the rest. */
+const WHEN_USED = /^vendor\/(hls|anthropic|libheif)/;
 async function later() {
   const c = await caches.open(SHELL),
     all = !!((await c.match(OPENED)) || (await c.match(at('js/universe/engine.js'))));
   for (const f of LATER) {
-    if (!all && (f.startsWith('js/universe/') || f === 'vendor/three.mjs')) continue;
+    if (WHEN_USED.test(f) || (!all && (f.startsWith('js/universe/') || f === 'vendor/three.mjs'))) continue;
     if (!(await c.match(at(f))))
       await fetched(f).then(
         r => c.put(at(f), r),

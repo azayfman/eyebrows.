@@ -2,16 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- Only this site's own code may run. Data may come from any https address, because the list of sources is long and the relay's address is the visitor's own. -->
+    <!-- Only this site's own code may run. Data may come from any https address, because the list of sources is long and the relay's address is the visitor's own. Only YouTube's player is ever shown in a frame. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self' https: blob: data:; frame-src https:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self' https: blob: data:; frame-src https://www.youtube-nocookie.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Highbrow</title>
     <meta name="description" content="A world monitor and investigation desk built on public sources. Runs in the browser." />
     <meta name="theme-color" content="#0b0910" />
     <meta name="referrer" content="no-referrer" />
+    <!-- A tool for one person: search engines leave it out. A link preview still works. -->
+    <meta name="robots" content="noindex, nofollow" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Highbrow" />
     <meta property="og:description" content="A world monitor and investigation desk built on public sources." />

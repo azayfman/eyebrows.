@@ -82,5 +82,40 @@ check('nothing else was fetched', asked.length === 1);
     'one visitor cannot flood it',
     last.status === 429 && (await ask('ping', { 'CF-Connecting-IP': '192.0.2.10' }, {})).status === 200,
   );
+  check(
+    'it says whether it has a password',
+    (await (await ask('ping', { 'CF-Connecting-IP': '192.0.2.11', 'X-Relay-Key': 'long secret' })).json()).password === true &&
+      (await (await ask('ping', { 'CF-Connecting-IP': '192.0.2.11' }, {})).json()).password === false,
+  );
+  /* guessing the password */
+  const guess = async (ip, n) => {
+    const l = [];
+    for (let i = 0; i < n; i++) l.push((await ask('ping', { 'CF-Connecting-IP': ip, 'X-Relay-Key': 'guess ' + i })).status);
+    return l;
+  };
+  const real = Date.now;
+  Date.now = () => 1e12;
+  const tries = await guess('192.0.2.20', 1000);
+  check(
+    'after ten wrong passwords in a minute none is looked at any more',
+    tries.filter(x => x === 401).length === 10 && tries.slice(10).every(x => x === 429),
+    tries.slice(0, 14),
+  );
+  const right = ip => ask('ping', { 'CF-Connecting-IP': ip, 'X-Relay-Key': 'long secret' });
+  check('not even the right one', (await right('192.0.2.20')).status === 429);
+  check('everybody else is let in', (await right('192.0.2.21')).status === 200);
+  Date.now = () => 1e12 + 61000;
+  check('a minute later the right one counts again', (await right('192.0.2.20')).status === 200);
+  check(
+    'other addresses of the same line do not help',
+    (await guess('2001:db8:1:2:aaaa::1', 10)).at(-1) === 401 &&
+      (await guess('2001:db8:1:2:bbbb:0:0:7', 1)).join() === '429' &&
+      (await guess('2001:0db8:0001:0002::9', 1)).join() === '429' &&
+      (await guess('2001:db8:1:3::1', 1)).join() === '401',
+  );
+  let missing;
+  for (let i = 0; i < 20; i++) missing = (await ask('ping', { 'CF-Connecting-IP': '192.0.2.30' })).status;
+  check('no password at all is no guess', missing === 401 && (await right('192.0.2.30')).status === 200);
+  Date.now = real;
 }
 done();

@@ -294,6 +294,42 @@ const jobs = [
     await ctx.close();
   },
 
+  /* the scale bar is as long as it says, in the middle of what is free, also beside a board and in the other unit */
+  async () => {
+    const { ctx, p } = await start('#/map/seismic', { ...phone, viewport: { width: 844, height: 390 } }),
+      // how long the bar is, and how long it has to be for what it says
+      scale = () =>
+        p.evaluate(() => {
+          const m = S.map,
+            e = m.getContainer().querySelector('.maplibregl-ctrl-scale'),
+            [, n, unit] = /^([\d.]+) (km|mi|ft|m)$/.exec(e.textContent) || [],
+            c = m.project(m.getCenter()),
+            metres = m.unproject([c.x - 10, c.y]).distanceTo(m.unproject([c.x + 10, c.y])) / 20;
+          return [
+            parseFloat(e.style.width),
+            (n * { km: 1000, mi: 1609.344, ft: 0.3048, m: 1 }[unit]) / metres,
+            e.textContent,
+            Math.round(c.x),
+          ];
+        }),
+      right = ([is, should]) => is > 20 && is <= 111 && Math.abs(is / should - 1) < 0.03;
+    await p.locator('.mobtabs [data-k=board]').tap();
+    await until(p, () => S.map.getPadding().right + S.map.getPadding().left > 60);
+    await still(p);
+    const whole = await scale();
+    check('scale bar: right beside an open board', right(whole), whole);
+    for (const zoom of [3, 9.3, 15.8]) {
+      await p.evaluate(zoom => S.map.jumpTo({ center: [8, 47], zoom }), zoom);
+      const s = await scale();
+      check(`scale bar: right at step ${zoom}`, right(s), s);
+    }
+    await p.evaluate(async () => (await import(new URL('js/core/units.js', document.baseURI).href)).setUnits?.('imperial'));
+    await until(p, () => /mi|ft/.test(document.querySelector('.maplibregl-ctrl-scale').textContent), null, 4000);
+    const feet = await scale();
+    check('scale bar: and in feet and miles', right(feet) && /mi|ft/.test(feet[2]), feet);
+    await ctx.close();
+  },
+
   /* every list of place suggestions stays on the screen of a phone */
   ...[
     ['the search at the top', '#/map/world', '.goto.top input'],

@@ -467,7 +467,7 @@ export function geoTab() {
     if (compact())
       map.once('load', () => mapB.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
     map.addControl(new maplibregl.NavigationControl({}), 'top-right');
-    scaleBar(map, new maplibregl.ScaleControl({}));
+    scaleBar(map);
     map.on('click', e => {
       const p = e.lngLat.wrap();
       if (held.some(f => f(e.point))) return;

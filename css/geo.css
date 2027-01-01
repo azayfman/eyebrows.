@@ -113,6 +113,36 @@
 }
 
 /* Geoint */
+/* a position, written in one of its ways: a press copies it */
+.copyline {
+  display: inline-block;
+  max-width: 100%;
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-decoration: underline dotted var(--dim) 1px;
+  text-underline-offset: 4px;
+  cursor: copy;
+}
+.copyline:is(:hover, :focus-visible) {
+  background: var(--lit);
+  color: var(--bright);
+}
+@media (pointer: coarse) {
+  .copyline {
+    padding: 10px 6px;
+    margin: -6px;
+  }
+  .facts:has(.copyline) {
+    align-items: baseline;
+  }
+}
 .gwrap .way {
   flex: 1 1 100%;
 }
@@ -181,9 +211,12 @@
 /* all tabs in sight, in two rows where one is too short */
 .tabs.all {
   flex-wrap: wrap;
-  padding-right: 10px;
+  padding: 4px 0 6px;
   -webkit-mask-image: none;
   mask-image: none;
+}
+.tabs.all button {
+  padding-inline: 10px;
 }
 select.far {
   flex: none;

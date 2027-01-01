@@ -58,7 +58,7 @@ const node = (id, lat, lon, tags) => ({ type: 'node', id, lat, lon, tags }),
         elements: [
           node(11, 52.161, 4.5, { man_made: 'water_tower', name: 'Old tower' }),
           node(12, 52.17, 4.51, { man_made: 'water_tower' }),
-          // 222 m north of the first, and 111 m south of the second
+          // 223 m north of the first, and 111 m south of the second
           node(21, 52.163, 4.5, { railway: 'station', name: 'East halt' }),
           node(22, 52.169, 4.51, { railway: 'halt' }),
         ],
@@ -172,16 +172,48 @@ async function shadows() {
   await tab('Spot');
   check(
     'the nearest city is given with its distance',
-    await sees(side, /Nearest city\s*[^\n]*, \d+(\.\d)? km away/),
+    await sees(side, /Nearest city\s*[^\n]*\. Its middle is \d+(\.\d)? km away/),
     await words(side),
+  );
+  // pressed like buttons, so that one is enough for any other program
+  await p.evaluate(() => {
+    window.COPIED = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => void window.COPIED.push(t) } });
+  });
+  for (const l of await side.locator('.copyline').all()) await l.click();
+  // as PROJ, GeoTrans and the library for plus codes write this spot
+  check(
+    'each way to write the place is copied by pressing it',
+    (await p.evaluate(() => window.COPIED.join('; '))) ===
+      '48.900000, 2.600000; 48°54′0.0″N 2°36′0.0″E; 31U 470684 5416416; 31U DQ 70684 16416; 8FW4WJ22+22',
+    await p.evaluate(() => window.COPIED),
   );
   await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
   check(
     'in miles and feet for those who chose them',
-    (await sees(side, /Nearest city\s*[^\n]*, \d+(\.\d)? mi away[^]*About 112 ft above sea level/)) &&
+    (await sees(side, /Nearest city\s*[^\n]*\. Its middle is \d+(\.\d)? mi away[^]*About 112 ft above sea level/)) &&
       !/\d (km|m) away/.test(await side.innerText()),
     await words(side),
   );
+  // none of the tabs may hide behind the edge of the narrow panel
+  for (const width of [1280, 390]) {
+    await p.setViewportSize({ width, height: 800 });
+    check(
+      `every tab is in sight, ${width} px wide`,
+      await p.waitForFunction(() => {
+        const all = [...document.querySelectorAll('.tabs.all [role=tab]')],
+          box = all[0].closest('.panel').getBoundingClientRect();
+        return (
+          all.length === 6 &&
+          all.every(t => {
+            const r = t.getBoundingClientRect();
+            return r.left >= box.left && r.right <= Math.min(box.right, innerWidth) && t.scrollWidth <= t.clientWidth + 1;
+          }) &&
+          new Set(all.map(t => Math.round(t.getBoundingClientRect().top))).size <= 2
+        );
+      }).then(() => true, () => false), // prettier-ignore
+    );
+  }
   await end();
   await p.close().catch(() => {});
 }
@@ -215,7 +247,7 @@ async function spots() {
   await press('Next ›');
   check(
     'and the next ones one press away',
-    (await sees(bubble, /Old tower\s*Water tower\s*Railway station 222 m north/)) && (await sees(side, /2 of 2/)),
+    (await sees(bubble, /Old tower\s*Water tower\s*Railway station 223 m north/)) && (await sees(side, /2 of 2/)),
     await words(bubble),
   );
   const third = side.getByLabel('Third thing', { exact: true });

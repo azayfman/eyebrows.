@@ -7,7 +7,8 @@ import * as U from '../core/units.js';
 import { maplibregl, baseStyle, scaleBar } from '../map/map.js';
 import { areaOf, leg, lengths, movable, shapesOf } from '../map/measure.js';
 import * as G from './model.js';
-import { area, dist, dms, heading, mapLinks, utm } from './geotools.js';
+import { area, dist, dms, heading, mapLinks } from './geotools.js';
+import { mgrs, plus, utm } from './grids.js';
 import { importedFiles } from './geofiles.js';
 import { newPictures, olderPictures } from './geosat.js';
 import { nearTool, spotTool } from './nearby.js';
@@ -552,6 +553,9 @@ export function geoTab() {
   }
   function spot(lat, lon, signal) {
     const at = `${lat.toFixed(6)}, ${lon.toFixed(6)}`,
+      /** A line that a press copies. */
+      own = text =>
+        text && h('button', { type: 'button', class: 'copyline', title: 'Copy this line', onclick: () => copy(text) }, text),
       cell = () => h('span', '…'),
       [high, addr, city, shot] = [cell(), cell(), cell(), cell()];
     let name = null; // only a real address becomes the name on the graph, never an error text
@@ -575,18 +579,20 @@ export function geoTab() {
     set(
       sideB,
       facts([
-        ['Coordinates', at],
-        ['Degrees', `${dms(lat, 'N', 'S')} ${dms(lon, 'E', 'W')}`],
-        ['UTM', utm(lat, lon) || 'Not defined this close to a pole'],
+        ['Coordinates', own(at)],
+        ['Degrees', own(`${dms(lat, 'N', 'S')} ${dms(lon, 'E', 'W')}`)],
+        ['UTM', own(utm(lat, lon)) || 'Not defined this close to a pole'],
+        ['MGRS', own(mgrs(lat, lon))],
+        ['Plus code', own(plus(lat, lon))],
         ['Address', addr],
         ['Nearest city', city],
         ['Height', high],
         !map.blank && ['Satellite picture', shot],
       ]),
+      h('p', { class: 'fine', style: { margin: '6px 0' } }, `${tap()} one of the first five lines to copy it.`),
       h(
         'div',
         { class: 'row' },
-        btn('Copy', () => copy(at), 'sm'),
         btn(
           'Add to graph',
           () => addG(name || at, { lat, lon, facts: { Coordinates: at, Address: name && addr.textContent }, by: 'Geolocation' }),
@@ -610,7 +616,7 @@ export function geoTab() {
     ask(city, async () => {
       const c = await nearestCity(lat, lon);
       return c
-        ? `${c.name}, ${regionName(c.cc) || c.cc}, ${c.d < 1 ? `less than ${U.dist(1)}` : U.dist(c.d)} away`
+        ? `${c.name}, ${regionName(c.cc) || c.cc}. Its middle is ${c.d < 1 ? `less than ${U.dist(1)}` : U.dist(c.d)} away`
         : 'None in the built-in list';
     });
     older.taken(t => !signal.aborted && (shot.textContent = t));

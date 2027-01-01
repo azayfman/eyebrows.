@@ -1,13 +1,14 @@
 // The sums of Geoint and of the camera data, against values that were worked out with other programs.
 import { checks } from './lib.mjs';
-import { dms, lineLength, mapLinks, ringArea, sunDay, trackFacts, utm } from '../js/inv/geotools.js';
+import { dms, lineLength, mapLinks, ringArea, sunDay, trackFacts } from '../js/inv/geotools.js';
+import { mgrs, plus, utm } from '../js/inv/grids.js';
 import { daysFit, placesFit, seen, shadow, timesFit } from '../js/inv/shadows.js';
 import { declination } from '../js/inv/magnetic.js';
 import { cameraWords, clocks, farZone, placeWords, pointedWords, shotAt, shotTime } from '../js/inv/shot.js';
 import { km, sun } from '../js/core/geo.js';
 import { onward, way } from '../js/core/earth.js';
 import { areaOf } from '../js/map/measure.js';
-import { geoLink, readGeoLink } from '../js/core/coords.js';
+import { geoLink, parseCoords, readGeoLink } from '../js/core/coords.js';
 import { moment } from '../js/crime/time.js';
 import zoneOf from '../vendor/tz-lookup.js';
 const { check, done } = checks('geomath');
@@ -18,15 +19,28 @@ check(
   dms(40.99999999, 'N', 'S') === '41°0′0.0″N' && dms(-0.0166666, 'E', 'W') === '0°1′0.0″W',
   dms(40.99999999, 'N', 'S'),
 );
-check(
-  'a grid reference is right to the metre',
-  utm(48.858222, 2.2945) === 'Zone 31 north, 448252 m east, 5411935 m north',
-  utm(48.858222, 2.2945),
-);
-check('there is no zone 61', /^Zone 1 /.test(utm(10, 180)), utm(10, 180));
-check('Bergen is in the wide zone 32', utm(60, 5) === 'Zone 32 north, 276980 m east, 6658157 m north', utm(60, 5));
-check('Svalbard has zones of its own', /^Zone 33 /.test(utm(78, 10)) && /^Zone 31 /.test(utm(78, 8)));
-check('no grid reference at the poles', utm(85, 0) === null && utm(-81, 0) === null);
+/* Positions for other programs: UTM from PROJ 9, MGRS from GeoTrans (the mgrs library), plus codes from Google's own openlocationcode. */
+for (const [lat, lon, grid, square, code] of [
+  [48.858222, 2.2945, '31U 448252 5411935', '31U DQ 48251 11935', '8FW4V75V+7R'],
+  [0, 0, '31N 166021 0', '31N AA 66021 00000', '6FG22222+22'],
+  [-33.8568, 151.2153, '56H 334901 6252289', '56H LH 34900 52288', '4RRH46V8+74'],
+  [64.1466, -21.9426, '27W 454138 7113690', '27W VM 54138 13689', '99PW43W4+JX'],
+  [-0.0001, -78.5, '17M 778276 9999989', '17M QV 78276 99988', '67F3XGX2+X2'],
+  [60, 5, '32V 276980 6658157', '32V KM 76979 58157', '9FG72222+22'], // Bergen is in the wide zone 32
+  [78, 10, '33X 384085 8663320', '33X UG 84085 63320', 'CFCG2222+22'], // and Svalbard has zones of its own
+  [83.9, 20, '33X 559246 9319502', '33X WP 59245 19502', 'CGM2W222+22'],
+  [-79.9, -179.9999, '1C 441295 1128062', '1C DM 41294 28062', '22G24222+22'],
+]) {
+  const l = [utm(lat, lon), mgrs(lat, lon), plus(lat, lon)];
+  check(`${lat}, ${lon} on three grids`, l.join() === [grid, square, code].join(), l);
+  check(
+    `${lat}, ${lon}: what is written can be read again`,
+    l.map(t => way(parseCoords(t) || [NaN, NaN], [lat, lon]).km * 1e3).every((m, i) => m < [0.8, 0.8, 11][i]),
+    l.map(parseCoords),
+  );
+}
+check('there is no zone 61', /^1P /.test(utm(10, 180)), utm(10, 180));
+check('no grid at the poles, but a plus code', !utm(85, 0) && !mgrs(-81, 0) && plus(90, 0) === 'CFX2X2X2+X2', plus(90, 0));
 const L = Object.fromEntries(mapLinks(52.5, 13.4));
 check('Yandex gets longitude first, and a pin', /ll=13\.4\d*,52\.5\d*&pt=13\.4\d*,52\.5/.test(L.Yandex), L.Yandex);
 check('Google gets latitude first, and a pin', /query=52\.5\d*,13\.4/.test(L['Google Maps']), L['Google Maps']);

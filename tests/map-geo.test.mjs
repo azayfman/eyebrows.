@@ -7,6 +7,17 @@ const { check, done } = checks('map-geo'),
   // OpenStreetMap's search, as it answers for a park: extent is west, north, east, south
   c = await context(b, {
     answers: {
+      'q=Example%20Tower': {
+        // the same park twice, some hundred metres apart, and one of that name in the next town
+        features: [
+          [-88.3, 36.3, 'Paris'],
+          [-88.301, 36.302, 'Paris'],
+          [-88.35, 36.35, 'Nextville'],
+        ].map(([x, y, city]) => ({
+          geometry: { coordinates: [x, y] },
+          properties: { name: 'Example Tower Park', city, state: 'Tennessee', country: 'United States', countrycode: 'US' },
+        })),
+      },
       'photon.komoot.io': {
         features: [
           {
@@ -400,6 +411,36 @@ const park = await p.evaluate(async () => {
   return (await g.findPlaces('Example Valley Park')).at(0);
 });
 check('a park found outside is shown whole', park?.box?.join() === '-111.15,44.13,-109.82,45.11' && park.zoom < 9, park);
+
+const parts = await p.evaluate(async () => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+    near = async (...at) => {
+      const c = await g.nearestCity(...at);
+      return `${c.name} ${c.d.toFixed(1)}`;
+    };
+  return {
+    parks: (await g.findPlaces('Example Tower')).map(x => `${x.name}, ${x.sub}`),
+    eiffel: await near(48.8583, 2.2945),
+    kreuzberg: await near(52.4987, 13.403),
+    square: await near(40.758, -73.9855),
+    issy: await near(48.8245, 2.2743),
+  };
+});
+check(
+  'one place that the search outside has twice is offered once, and the one in the next town stays',
+  parts.parks.filter(x => /Example/.test(x)).join('; ') ===
+    'Example Tower Park, Paris, Tennessee, United States; Example Tower Park, Nextville, Tennessee, United States',
+  parts.parks,
+);
+// kilometres to the middle of each city as GeoNames has it
+check(
+  'the nearest city is a city and no part of one, and a town beside a large city stays what it is',
+  /^Paris 4\.\d$/.test(parts.eiffel) &&
+    /^Berlin 2\.\d$/.test(parts.kreuzberg) &&
+    /^New York City \d\.\d$/.test(parts.square) &&
+    /^Issy-les-Moulineaux 0/.test(parts.issy),
+  parts,
+);
 
 /* ---- the ruler ---- */
 const m = await p.evaluate(async () => {

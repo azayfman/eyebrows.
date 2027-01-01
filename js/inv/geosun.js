@@ -1,7 +1,7 @@
 // Sun and shadow in Geoint, on the clock of the place.
 import { h, set, btn, facts, link, day, plural, regionName, spinner } from '../core/dom.js';
 import { get } from '../core/net.js';
-import { compass, km, nearestCity, sun } from '../core/geo.js';
+import { compass, km, nearestCity, partOf, sun } from '../core/geo.js';
 import * as U from '../core/units.js';
 import { moment, there } from '../crime/time.js';
 import { draft } from './drafts.js';
@@ -376,8 +376,8 @@ export function sunTool(X) {
       set(where, spinner('Looking which cities lie in it…'));
       const [l, near] = await Promise.all([
         // the parts of a large city stand in the list under names of their own: "Paris 15 Vaugirard"
-        citiesFit({ t, dir, len }).then(
-          l => l.filter((c, i) => !l.slice(0, Math.min(i, 200)).some(b => c[1] === b[1] && c[0].startsWith(b[0] + ' '))),
+        Promise.all([citiesFit({ t, dir, len }), partOf()]).then(
+          ([l, part]) => l.filter(c => !part(c)),
           () => [],
         ),
         Promise.all(middles.map(async m => [m, await nearestCity(...m).catch(() => null)])),

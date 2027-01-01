@@ -17,43 +17,6 @@ export function dms(v, plus, minus) {
   return `${Math.floor(t / 36000)}°${Math.floor(t / 600) % 60}′${((t % 600) / 10).toFixed(1)}″${v < 0 ? minus : plus}`;
 }
 
-/** The UTM grid reference, or null near the poles, where that grid is not defined. */
-export function utm(lat, lon) {
-  if (lat < -80 || lat > 84) return null;
-  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
-  let z = Math.floor((lon + 180) / 6) + 1;
-  // southern Norway and Svalbard have zones of their own width
-  if (lat >= 56 && lat < 64 && lon >= 3 && lon < 12) z = 32;
-  if (lat >= 72 && lon >= 0 && lon < 42) z = lon < 9 ? 31 : lon < 21 ? 33 : lon < 33 ? 35 : 37;
-  const a = 6378137,
-    e2 = 0.00669438,
-    k = 0.9996,
-    f = lat * R,
-    l = (lon - (z * 6 - 183)) * R,
-    N = a / Math.sqrt(1 - e2 * Math.sin(f) ** 2),
-    T = Math.tan(f) ** 2,
-    ep = e2 / (1 - e2),
-    C = ep * Math.cos(f) ** 2,
-    A = Math.cos(f) * l,
-    M =
-      a *
-      ((1 - e2 / 4 - (3 * e2 * e2) / 64 - (5 * e2 ** 3) / 256) * f -
-        ((3 * e2) / 8 + (3 * e2 * e2) / 32 + (45 * e2 ** 3) / 1024) * Math.sin(2 * f) +
-        ((15 * e2 * e2) / 256 + (45 * e2 ** 3) / 1024) * Math.sin(4 * f) -
-        ((35 * e2 ** 3) / 3072) * Math.sin(6 * f)),
-    east = k * N * (A + ((1 - T + C) * A ** 3) / 6 + ((5 - 18 * T + T * T + 72 * C - 58 * ep) * A ** 5) / 120) + 5e5,
-    north =
-      k *
-        (M +
-          N *
-            Math.tan(f) *
-            ((A * A) / 2 +
-              ((5 - T + 9 * C + 4 * C * C) * A ** 4) / 24 +
-              ((61 - 58 * T + T * T + 600 * C - 330 * ep) * A ** 6) / 720)) +
-      (lat < 0 ? 1e7 : 0);
-  return `Zone ${z} ${lat < 0 ? 'south' : 'north'}, ${east.toFixed(0)} m east, ${north.toFixed(0)} m north`;
-}
-
 /** The same spot on other maps. Most take latitude first; Yandex takes longitude first. */
 export function mapLinks(lat, lon) {
   const a = lat.toFixed(6),

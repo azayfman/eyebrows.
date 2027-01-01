@@ -141,10 +141,9 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
 }
 {
   const DAY = 864e5,
-    awake = (days, more = []) =>
+    awake = days =>
       run('awake.sh', [], {
         answers: [
-          ...more,
           [
             'commits/' + A,
             { commit: { committer: { date: new Date(performance.timeOrigin + performance.now() - days * DAY).toISOString() } } },
@@ -152,23 +151,14 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
           ['issue list', []],
         ],
       }),
-    put = r => r.asked.filter(a => a.includes('PUT')).map(a => a.at(-1).match(/workflows\/(.*)\/enable/)?.[1]),
     made = r => r.asked.find(a => a[1] === 'create')?.join(' ') || '';
   let r = awake(3);
-  check('with new code about nothing is done for the timers', r.code === 0 && !put(r).length && !made(r), r);
-  r = awake(41);
-  const timed = fs
-    .readdirSync(path.join(root, '.github/workflows'))
-    .filter(f => /^ {2}schedule:/m.test(fs.readFileSync(path.join(root, '.github/workflows', f), 'utf8')));
-  check(
-    'after 40 days every workflow with a timer is switched on again',
-    r.code === 0 && put(r).sort().join() === timed.sort().join() && !made(r),
-    [put(r), timed],
-  );
-  r = awake(45, [['PUT', null]]);
-  check('a failure is no trouble yet on day 45', r.code === 0 && !made(r), r);
-  r = awake(52, [['PUT', null]]);
-  check('on day 52 the owner is told what to press', r.code === 0 && /Enable workflow/.test(made(r)), r);
+  check('with new code about nothing is said about the timers', r.code === 0 && !made(r), r);
+  r = awake(44);
+  check('nor on day 44', r.code === 0 && !made(r), r);
+  r = awake(46);
+  check('from day 45 on the owner is told what to press', r.code === 0 && /Enable workflow/.test(made(r)), r);
+  check('and GitHub keeps its rule: nothing is switched on again by itself', !r.asked.some(a => a.includes('PUT')), r.asked);
   const size = (mb, kb) =>
     run('size.sh', [String(mb)], {
       answers: [

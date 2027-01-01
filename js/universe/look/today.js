@@ -103,6 +103,7 @@ export function today(U, S) {
       bad.set(day, [n, performance.now() + (n > 2 ? 6e5 : 15000 * n)]);
     } finally {
       busy = false;
+      if (day !== want && !dead) U.wake(300);
     }
   }
   function draw(bitmap) {
@@ -182,9 +183,9 @@ export function today(U, S) {
         since = now;
       }
       // while time runs fast nothing is asked for: each picture is half a megabyte or more
-      if (want && want !== shown && !busy && ready && around > 150 && now - since > 900 && !(now < bad.get(want)?.[1]))
-        clouds(want);
-      else if (want && want !== shown) U.wake(1200);
+      if (want && want !== shown && !busy && ready && around > 150 && !(now < bad.get(want)?.[1]))
+        // only this short moment needs pictures: what cannot be had, or not yet, must not keep the device busy
+        now - since > 900 ? clouds(want) : U.wake(1200);
       // the clouds of the day before will do until those of the day have come
       const near = shown && want && Math.abs(Date.parse(shown) - Date.parse(want)) <= DAY,
         k = S.uCloudDayMix.value,

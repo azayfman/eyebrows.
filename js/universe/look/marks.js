@@ -1,6 +1,6 @@
 // Names for what is too large to be one thing: clusters, superclusters, walls, voids. Nothing is drawn here, the galaxies in them are.
 import { LY, MPC, PC, SOL, amount, fromRaDec, length, place, say } from '../space.js';
-import { travel } from './cosmos.js';
+import { redshift, travel } from './cosmos.js';
 import { CRASHES, filled, front } from './crowd.js';
 import { FIELDS, LENSES } from './lens.js';
 import { kept } from '../kept.js';
@@ -75,7 +75,8 @@ export async function marks(U, kinds, seen) {
             ['Distance today', `${g.how ? '' : 'about '}${say(g.d * MPC, 3)}`],
             ...(g.z > 0.01
               ? [
-                  ['Light on its way for', years(travel(g.z))],
+                  // from the distance above, not from the redshift: where both are measured they differ a little
+                  ['Light on its way for', years(travel(redshift(g.d)))],
                   ['Redshift', String(g.z)],
                 ]
               : []),

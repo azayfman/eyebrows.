@@ -1041,7 +1041,7 @@ export async function fusion() {
             h(
               'div',
               { class: 'row', style: { padding: '4px 0 10px' } },
-              btn('Put on the graph', () => toGraph(g), 'sm'),
+              btn('Add to graph', () => toGraph(g), 'sm'),
             ),
           );
           d.addEventListener('toggle', () => (d.open ? S.open.add(g.k) : S.open.delete(g.k)));

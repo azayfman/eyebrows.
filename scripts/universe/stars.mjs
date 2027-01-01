@@ -12,7 +12,7 @@ import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
 import { BALLS, INSIDE, OPEN } from './stars-clusters.mjs';
-import { EXTRA, NOTES, PAIRS, PLACED } from './stars-text.mjs';
+import { EXTRA, LATE, NOTES, PAIRS, PLACED } from './stars-text.mjs';
 
 export const OUT = new URL('../../data/universe/', import.meta.url).pathname;
 /** Splits numbers into their bytes, all first bytes together, then all second ones: that packs far better. */
@@ -114,11 +114,16 @@ const FULL = 40000, // stars in a cube before it gets children
   FILE = 170000, // stars in a file, about a megabyte
   CUBE = 4096; // parsecs: size of the cube around the Sun before it is cut
 
-/** Stars with planets, from the NASA Exoplanet Archive: one row for each star. */
+/** Stars with planets, from the NASA Exoplanet Archive: one row for each planet there, one for each star here. */
 function hosts(dir) {
   const got = new Map();
   for (const r of table(join(dir, 'misc/hosts.csv'))) {
-    if (got.has(r.hostname)) continue;
+    // pulsars have a list of their own (milkyway.mjs), and their planets hang on them there
+    if (/^PSR |^M62H$/.test(r.hostname)) continue;
+    if (got.has(r.hostname)) {
+      got.get(r.hostname).planets++; // (sy_pnum would count those of the other stars of its system as well)
+      continue;
+    }
     got.set(r.hostname, {
       host: r.hostname,
       hip: +(/HIP (\d+)/.exec(r.hip_name) || [])[1] || 0,
@@ -135,7 +140,7 @@ function hosts(dir) {
       m: +r.st_mass || 0,
       age: +r.st_age || 0,
       stars: +r.sy_snum || 1,
-      planets: +r.sy_pnum || 0,
+      planets: 1,
     });
   }
   return [...got.values()];
@@ -417,7 +422,8 @@ export const codeM = m => Math.max(0, Math.min(255, Math.round((m + 11) * 8))),
 
 /** What was written by hand goes into the lists: well-known stars without a planet stand beside the hosts of planets. */
 function known(dir) {
-  const own = hosts(dir),
+  // (the second star of a close pair stands in PAIRS, at its place beside the first)
+  const own = hosts(dir).filter(h => !PAIRS.some(p => p.name === h.host)),
     byGaia = new Map(own.filter(h => h.gaia).map(h => [h.gaia, h])),
     byName = new Map(own.map(h => [h.host, h]));
   for (const e of EXTRA) {
@@ -448,7 +454,7 @@ function known(dir) {
 
 async function stars(dir) {
   const own = known(dir),
-    { hyg, n, A } = await gather(dir, new Map(own.filter(h => h.gaia).map(h => [h.gaia, h]))),
+    { hyg, n, A } = await gather(dir, new Map([...own, ...PAIRS].filter(h => h.gaia && !LATE.has(h.gaia)).map(h => [h.gaia, h]))),
     abs = new Float32Array(n),
     dist = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -457,7 +463,8 @@ async function stars(dir) {
   }
   for (const f of ['stars', 'ids']) rmSync(join(OUT, 'stars', f), { recursive: true, force: true });
   // v: goes into the addresses of the files; raise it whenever they change, or a stored file meets an index that does not fit it
-  const index = { v: 2, n: 0, files: [], cubes: [] };
+  // out: [cube, row] of the stars of LATE, which the layer does not draw from there
+  const index = { v: 2, n: 0, files: [], cubes: [], out: [] };
   let done = new Uint8Array(n),
     bytes = 0;
   TIER.forEach((tier, t) => {
@@ -480,6 +487,7 @@ async function stars(dir) {
           for (let k = 0; k < 3; k++) q[k][o] = Math.min(65535, Math.round(((A.x[i * 3 + k] - c.at[k]) / c.size) * 65535));
           q[3][o] = codeM(abs[i]);
           q[4][o] = codeT(A.t[i]);
+          if (LATE.has(String(A.id[i]))) index.out.push([index.cubes.length - 1, o - index.cubes.at(-1)[2]]);
           id[o++] = A.id[i];
         }
       }
@@ -540,6 +548,7 @@ function named(hyg, own) {
       const f = (facts[id] ??= [0, 0, 0, 0, 0, 0]);
       [w.r, w.m, w.age, w.t].forEach((v, i) => v && (f[i] = v));
       if (w.n || w.stars) f[5] = w.n || w.stars;
+      if (w.planets) f[4] = w.planets;
     };
   for (const h of own) {
     const s = byHip.get(h.hip) || byGaia.get(h.gaia);
@@ -670,7 +679,6 @@ const DEG = Math.PI / 180,
 async function figures(dir) {
   const read = f => JSON.parse(readFileSync(join(dir, 'misc', f), 'utf8')).features,
     hyg = bright(dir).filter(s => s.hip && s.v < 7.5),
-    english = Object.fromEntries(read('constellations.json').map(f => [f.id, f.properties.en])),
     out = {};
   let worst = 0;
   const starAt = (ra, dec) => {
@@ -726,7 +734,6 @@ async function figures(dir) {
     const own = hyg.filter(s => s.con === id);
     out[id] = {
       name: CON[id].name,
-      english: english[id],
       ...FIGURES[id],
       lines,
       // lines borrow stars of the neighbours: the corner of Pegasus is the head of Andromeda
@@ -795,8 +802,10 @@ function balls(dir) {
 function saveClusters(flocks) {
   for (const c of flocks) if (INSIDE[c.id]) Object.assign(c, { d: INSIDE[c.id], known: true });
   const r = (v, n = 4) => +(+v).toPrecision(n),
+    // the first is its title. Hardly anybody uses the numbers of Caldwell's list: they stand last, for the search
+    titles = l => [...l.filter(n => !/^Caldwell/.test(n)), ...l.filter(n => /^Caldwell/.test(n))],
     old = balls(dir).map(c => {
-      const [first, ...more] = [...c.also, c.id];
+      const [first, ...more] = titles([...c.also, c.id]);
       return [
         first,
         more,
@@ -818,7 +827,7 @@ function saveClusters(flocks) {
         half = c.r || Math.max(0.6, Math.min(7, size * 0.36)),
         many = c.stars || Math.round(Math.max(60, Math.min(2500, (c.n || 40) * 2.2)));
       // the catalogue gives two of them both of their names in one: "Herbig 1,CBJC 3b", "S 242,Sh2 242"
-      const [name, ...also] = [c.name, ...c.also, c.id].flatMap(n => n.split(',').filter(n => !/^S \d/.test(n)));
+      const [name, ...also] = titles([c.name, ...c.also, c.id]).flatMap(n => n.split(',').filter(n => !/^S \d/.test(n)));
       return [
         name,
         also.filter((n, i) => n !== name && also.indexOf(n) === i),

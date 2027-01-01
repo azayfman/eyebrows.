@@ -259,7 +259,7 @@ export default {
   name: 'Pulsars',
   async make(U) {
     const [rows, { noiseBox }] = await Promise.all([
-        U.load('core/milkyway-pulsars.json.gz?v=3', 'json'),
+        U.load('core/milkyway-pulsars.json.gz?v=4', 'json'),
         import('../look/cloud.js'),
       ]),
       n = rows.length,
@@ -333,16 +333,22 @@ export default {
                 : p.p < 0.03
                   ? 'The dead core of a star, heavier than the Sun and as wide as a city. Matter from a partner has spun it up to hundreds of turns a second.'
                   : 'The dead core of a star, heavier than the Sun and as wide as a city. It turns like a lighthouse and sends out two beams.'),
-            facts: () => [
+            facts: () => {
+              const w = U.layers.get('worlds'),
+                own = w?.systems?.find(s => s.id === p.name);
+              return [
               ['One turn takes', lap(p)],
               ['Distance', p.sure ? say(p.pc * PC, 3) : `about ${say(p.pc * PC, 2)} (estimated from its radio waves)`],
               ...(p.place ? [p.place] : []),
               ['Width', 'about 24 km'],
               ...(age ? [['Age, from how it slows down', `about ${amount(age)} years`]] : []),
               ...(field ? [['Magnetic field', `about ${amount(field / 0.5)} times that of the Earth`]] : []),
-              ...(p.pair ? [['Partner', 'yes, another star circles with it']] : []),
+              // where planets are known they are what the catalogue means, unless a second sun is known as well
+              ...(p.pair && (!own || own.pair) ? [['Partner', 'yes, another star circles with it']] : []),
+              ...(own ? [['Known planets', `${own.planets.length}: ${own.planets.map((_, i) => w.item(own, i).name).join(', ')}`]] : []),
               ...(p.p < LEAST ? [['Shown here', `${+(LEAST / p.p).toPrecision(2)} times slower than it really turns, because fast flashing is harmful to some people`]] : []),
-            ],
+              ];
+            },
             made: 'Place, turning and field are measured. The tilt of the beams is chosen, and beams and field lines are drawn so that they can be seen.',
           }; // prettier-ignore
         items.set(p, it);
@@ -356,7 +362,8 @@ export default {
       of = { pulsar: rest.filter(p => !p.mag), magnetar: rest.filter(p => p.mag) };
     U.items.add(own.map(item));
     U.items.source({
-      find: id => (byName.has(id) ? item(byName.get(id)) : null),
+      // (those with planets were stars of their own once: "host:PSR B1257+12")
+      find: id => (byName.has(id.replace(/^host:/, '')) ? item(byName.get(id.replace(/^host:/, ''))) : null),
       named: {
         n: rest.length,
         of: i => [rest[i].title, ...rest[i].also, rest[i].name],

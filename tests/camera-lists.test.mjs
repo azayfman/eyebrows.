@@ -1,5 +1,6 @@
 // How the lists of cameras are checked before they are published: which streams are on, which pictures show nothing, and what the
 // cameras are called. The answers of the owners are made up; nothing is downloaded.
+import { readFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import { dated, pictures, signature, silent } from '../scripts/camera-check.mjs';
 import {
@@ -15,12 +16,13 @@ import {
   newYork,
   numbered,
   oregonView,
+  reads,
   roadSide,
   thai,
   toldApart,
   vancouverView,
 } from '../scripts/camera-names.mjs';
-import { ROADS, onePicture, oneStream, stateFinder, tidy } from '../scripts/cameras.mjs';
+import { ROADS, onePicture, oneStream, stateFinder, strayStream, tidy } from '../scripts/cameras.mjs';
 import { blackness, doubtful, drawn, empty, makeup, squares } from '../scripts/picture.mjs';
 import { pace } from '../scripts/helpers.mjs';
 import { checks } from './lib.mjs';
@@ -551,6 +553,19 @@ each('what Vancouver writes over a picture', vancouverView, [
   ['', ''],
 ]);
 same(
+  'Vancouver: where the file and the words for the blind agree against the words over a picture, they win',
+  [
+    vancouverView('East', 'cameraimages/ArbutusLahbSouth.jpg', 'Arbutus St and W Lahb Ave - South'),
+    vancouverView('South', 'cameraimages/ArbutusLahbWest.jpg', 'Arbutus St and W Lahb Ave - West'),
+    // only one of the two says something else: the words over the picture stay
+    vancouverView('East', 'cameraimages/TerminalEast_Main.jpg', 'Main St and Terminal Ave - North'),
+    vancouverView('North', 'cameraimages/GranvilleNorth_Nelson_South.jpg', 'Granville St and Nelson St - North'),
+    vancouverView('South West', 'cameraimages/AWest.jpg', 'A - West'),
+    vancouverView('', 'cameraimages/clark1north.jpg', 'Clark Drive'),
+  ],
+  ['looking south', 'looking west', 'looking east', 'looking north', 'looking south-west', 'looking north'],
+);
+same(
   'what Oregon says in the name of a file',
   [
     oregonView('I-84 at Pendleton 215.85 WB_pid4934.jpg', 'I-84 at Pendleton'),
@@ -564,6 +579,10 @@ same(
     oregonView('MyrtleCreekN_pid2.JPG', 'I-5 at Myrtle Creek'),
     oregonView('I-5 at OR_pid3.jpg', 'I-5'),
     oregonView('plain.jpg', 'I-5'),
+    // over these three stands another side than the letter
+    oregonView('Lava Butte S_pid1923.JPG', 'US97 at Lava Butte'),
+    oregonView('US101 at Bullards Bridge N_pid2908.JPG', 'US101 at Bullards Bridge'),
+    oregonView('US101 at Bullards Bridge W_pid2912.JPG', 'US101 at Bullards Bridge'),
   ],
   [
     'mile 215.85, westbound',
@@ -577,8 +596,37 @@ same(
     'looking north',
     '',
     '',
+    'looking north',
+    'looking south',
+    'looking north',
   ],
 );
+{
+  // pairs as their owners write them; each of the second list is two places
+  const pair = ([a, b]) => reads(a) === reads(b),
+    one = [
+      ['US-131 @ I196', 'US-131 @ I-196'],
+      ['I-65 at EXIT 164 (US31), Montgomery', 'I-65 at EXIT 164 (US 31), Montgomery'],
+      ['AL210 at US231, Dothan', 'AL 210 at US 231, Dothan'],
+      ['141 AT I-44 EB RAMPS', '141 @ I-44 EB Ramps'],
+      ['Broadway @ 46 St', 'Broadway @ 46 Street'],
+      ['SR-91: Harbor Boulevard', 'SR-91: Harbor Blvd'],
+      ['I-84 at Meacham WB', 'I-84 at Meacham, westbound'],
+      ['US-101: at SR-116', 'US-101: SR-116'],
+    ],
+    two = [
+      ['A-6 km 3.5', 'A-6 km 35'],
+      ['I-74 at mile 52', 'I-74 at mile 5.2'],
+      ['Lane 1, 2nd St', 'Lane 12, nd St'],
+      ['I-5 NB', 'I-5 SB'],
+      ['constructor', ''],
+    ];
+  same(
+    'names that a reader takes for one are one, however they are spelt',
+    [one.filter(x => !pair(x)), two.filter(pair)],
+    [[], []],
+  );
+}
 {
   const say = { 1: 'looking north', 2: 'looking south', 3: 'deck', 4: 'deck', 5: 'looking east' };
   same(
@@ -645,6 +693,47 @@ same(
     ]).map(x => x[0]),
     ['A, the western one', 'A, the eastern one', 'B, the southern one', 'B, the northern one', 'C', 'C', 'D', 'D', 'D', 'A'],
   );
+  same(
+    'so are two of one name that are spelt differently, and a bare name next to one with words',
+    byPlace([
+      at('I-65 at EXIT 164 (US31)', 32.2656, -86.3547),
+      at('I-65 at EXIT 164 (US 31)', 32.2665, -86.3567),
+      at('US-131 @ I196, middle of the road', 42.9721, -85.6779),
+      at('US-131 @ I-196', 42.9736, -85.6777),
+      // words for both, or the same spot: nothing to add
+      at('E, looking north', 40, -80),
+      at('E, looking south', 41, -80),
+      at('F', 40, -80),
+      at('F, looking south', 40, -80),
+      at('G', 40, -80),
+      at('G, looking north', 41, -80),
+      at('G, looking south', 42, -80),
+    ]).map(x => x[0]),
+    [
+      'I-65 at EXIT 164 (US31), the eastern one',
+      'I-65 at EXIT 164 (US 31), the western one',
+      'US-131 @ I196, middle of the road, the southern one',
+      'US-131 @ I-196, the northern one',
+      'E, looking north',
+      'E, looking south',
+      'F',
+      'F, looking south',
+      'G',
+      'G, looking north',
+      'G, looking south',
+    ],
+  );
+}
+{
+  // what is published: no two of one owner whose names a reader takes for one
+  const { by, rows } = JSON.parse(await readFile(new URL('../data/cams.json', import.meta.url))).data;
+  same(
+    'in the list itself no two cameras of an owner have one name',
+    [...Map.groupBy(rows, x => `${x[4]} ${reads(x[0])}`).values()]
+      .filter(l => l.length > 1)
+      .map(l => [by[l[0][4]], ...l.map(x => x[0])]),
+    [],
+  );
 }
 same(
   'a picture of one owner is there once; a camera with a video of its own stays with that',
@@ -685,6 +774,18 @@ same(
     cam('Another', '', 1, 'https://t.example/PER_11_008.stream/a.m3u8'),
   ]).map(x => x[0]),
   ['Camera PER-11-008, towards Bangkok', 'Another'],
+);
+
+same(
+  'Thailand: a camera with the stream of another number is left out, the second one at a place is not',
+  [
+    ['PER-11-010 ทิศทางมุ่งหน้าเข้า จ.ร้อยเอ็ด', 'https://t.example/PER-11/PER_11_008.stream/a.m3u8'],
+    ['PER-12-001 ทิศทาง', 'https://t.example/PER-11/PER_11_001.stream/a.m3u8'],
+    ['PER-11-010 ทิศทาง', 'https://t.example/PER-11/PER_11_010_IN.stream/a.m3u8'],
+    ['PER-11-123 ทิศทาง', 'https://t.example/PER-11/PER_11_023.stream/a.m3u8'],
+    ['(กรุงเทพมหานคร) แยกประชานิเวศน์', 'https://t.example/other.stream/a.m3u8'],
+  ].map(x => strayStream(...x)),
+  [true, true, false, false, false],
 );
 
 /* ---------- states ---------- */

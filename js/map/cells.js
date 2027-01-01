@@ -2,6 +2,7 @@
 // spot are shown as one mast.
 import { get, snap } from '../core/net.js';
 import { day, h, num, plural } from '../core/dom.js';
+import { height } from '../core/units.js';
 import { fromSnap, points } from './layers.js';
 
 const RAD = ['GSM (2G)', 'UMTS (3G)', 'LTE (4G)', 'NR (5G)', 'CDMA', 'Other'],
@@ -154,7 +155,7 @@ export async function cellsHere(b) {
             h(
               'div',
               h('div', `Area ${x[5]}, cell ${x[6]}`),
-              h('div', { class: 'note' }, `${plural(x[8], 'report')}, last heard ${day(x[9] * 864e5)}, reach ${num(x[7])} m`),
+              h('div', { class: 'note' }, `${plural(x[8], 'report')}, last heard ${day(x[9] * 864e5)}, reach ${height(x[7])}`),
             );
         return {
           title: who(m),

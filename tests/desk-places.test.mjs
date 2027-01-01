@@ -98,6 +98,47 @@ const jobs = [
     check('on the map without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },
+  /* sent somewhere in the very moment the map is shown again, before it knows its size */
+  async () => {
+    const { ctx, p, errs } = await start({}, '#/map/world');
+    await S(p, async S => (await S.ready, S.fly([20, 10], 2)));
+    await until(p, () => S(p, S => !S.map.isMoving() && Math.abs(S.map.getCenter().lng - 20) < 1));
+    for (const how of ['fit', 'fly']) {
+      await p.evaluate(() => (location.hash = '#/investigate/graph'));
+      await until(p, () => S(p, S => !S.map.getContainer().clientWidth && parseInt(S.map.getCanvas().style.width) < 500));
+      await S(
+        p,
+        async (S, how) => {
+          const box = S.map.getContainer(),
+            { port1, port2 } = new MessageChannel();
+          location.hash = '#/map/world';
+          await new Promise(ok => {
+            port1.onmessage = () => (box.clientWidth ? ok() : port2.postMessage(0));
+            port2.postMessage(0);
+          });
+          how === 'fit' ? S.fit([4, 51, 10, 54]) : S.fly([-70, -30], 5);
+        },
+        how,
+      );
+      check(
+        `a map that was just shown again goes where it is sent (${how})`,
+        await until(p, () =>
+          S(
+            p,
+            (S, how) =>
+              !S.map.isMoving() &&
+              S.map.getZoom() > 4.5 &&
+              Math.abs(S.map.getCenter().lng - (how === 'fit' ? 7 : -70)) < 2 &&
+              S.map.getCanvas().clientWidth === S.map.getContainer().clientWidth,
+            how,
+          ),
+        ),
+        await S(p, S => [S.map.getCenter(), S.map.getZoom()]),
+      );
+    }
+    check('shown again without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
   /* without any place, and a file for Google Earth */
   async () => {
     const { ctx, p, errs } = await start({ acceptDownloads: true });

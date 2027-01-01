@@ -153,7 +153,7 @@ export default {
             ['Distance', `${years(+(o.d / LY).toPrecision(o.how === 1 ? 1 : 3))} light years${HOW[o.how || 0]}`],
             [
               'Size',
-              `about ${size < 10 ? +size.toPrecision(2) : years(+size.toPrecision(2))} light years across${o.how === 1 ? ', if the distance is right' : ''}`,
+              `about ${size < 10 ? +size.toPrecision(2) : years(+size.toPrecision(2))} ${+size.toPrecision(2) === 1 ? 'light year' : 'light years'} across${o.how === 1 ? ', if the distance is right' : ''}`,
             ],
           ],
           made: o.great

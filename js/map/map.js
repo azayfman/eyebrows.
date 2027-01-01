@@ -27,11 +27,11 @@ import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
-import { speed, temp } from '../core/units.js';
+import { dist, speed, temp } from '../core/units.js';
 import { get, snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
-import { baseStyle, photo } from './style.js';
+import { baseStyle, photo, scaleBar } from './style.js';
 import { drawer, collect, groupWords } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
@@ -49,7 +49,7 @@ maplibregl.setWorkerCount(Math.max(2, Math.min(4, (navigator.hardwareConcurrency
 maplibregl.setMaxParallelImageRequests(24);
 maplibregl.addProtocol('photo', photo);
 export { maplibregl };
-export { baseStyle, DEM, SATELLITE } from './style.js';
+export { baseStyle, DEM, SATELLITE, scaleBar } from './style.js';
 
 const LOOKS = [
   ['sat', 'Satellite photo', true],
@@ -222,7 +222,7 @@ function build() {
     { onAdd: () => h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, tiltBtn, measureBtn), onRemove: () => {} },
     'top-right',
   );
-  map.addControl(new maplibregl.ScaleControl({ maxWidth: 110 }), 'bottom-left');
+  scaleBar(map, new maplibregl.ScaleControl({ maxWidth: 110 }));
 
   /* ---- pictures that do not arrive ---- */
   const lost = {},
@@ -529,7 +529,7 @@ function build() {
     }
     if (M) l.push({ id: 'choro', name: M.name, color: rampOf(M)[3], on: !!S.measure });
     line.update(l, away && [...away.on, away.measure ? 'choro' : '']);
-    if (offBtn) offBtn.textContent = away ? 'Show again' : 'Turn all off';
+    if (offBtn) offBtn.textContent = away ? 'Show again' : 'Hide all';
   }
   function hideAll() {
     away = { on: [...S.on], measure: S.measure || '' };
@@ -948,7 +948,7 @@ function build() {
         {
           id: 'layers',
           cls: 'fill',
-          actions: (offBtn = btn(away ? 'Show again' : 'Turn all off', () => (away ? bringBack() : hideAll()), 'sm ghost', {
+          actions: (offBtn = btn(away ? 'Show again' : 'Hide all', () => (away ? bringBack() : hideAll()), 'sm ghost', {
             title: 'Every layer and the country colours',
           })),
         },
@@ -956,7 +956,7 @@ function build() {
     );
   }
 
-  /* ---- right: selected, happening now, in this area ---- */
+  /* ---- right: selected, news and alerts, in this area ---- */
   const selB = h('div'),
     feedB = h('div'),
     area = areaPanel(
@@ -974,10 +974,12 @@ function build() {
       showKind,
     );
   const selP = panel('Selected', selB, {
-      actions: btn('Deselect', () => select(null), 'sm ghost', { title: 'Let go of it. Escape does the same.' }),
+      actions: btn('Close', () => select(null), 'sm ghost', {
+        title: 'Closes this and lets go of what was chosen. Escape does the same.',
+      }),
       hide: false,
     }),
-    feedP = panel('Happening now', feedB, { id: 'feed', cls: 'grow2' }),
+    feedP = panel('News and alerts', feedB, { id: 'feed', cls: 'grow2' }),
     areaP = panel('In this area', area.el, { id: 'area' }),
     asideB = h('div'),
     asideP = panel('Reports', asideB, { id: 'aside', cls: 'grow2' }); // a board may put a list of its own here
@@ -1303,6 +1305,17 @@ function build() {
     location.hash = '#/investigate/graph';
   }
   S.select = select;
+  // kilometres or miles, chosen anew in Settings: what is on the screen is written again, where it stands
+  addEventListener('hb:units', () => {
+    const { layer, i } = S.from || {},
+      d = layer && shown(layer);
+    layerPanel();
+    paintCountries(S.measure);
+    area.now();
+    if (!feedP.hidden) showFeed();
+    if (S.sel?.placeName) place(...S.at);
+    else if (S.sel && d && i < d.n) select(described(layer, d, i), S.at, { quiet: true });
+  });
   /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */
   S.choose = async (id, row) => {
     let d;
@@ -1360,7 +1373,7 @@ function build() {
     if (near) {
       // one across the border says so
       const over = c && c.a2 !== '-99' && near.cc !== c.a2 ? ` (${regionName(near.cc)})` : '';
-      d.facts.unshift(['Nearest city', `${near.name}${over}, ${near.d.toFixed(0)} km`]);
+      d.facts.unshift(['Nearest city', `${near.name}${over}, ${dist(near.d, 0)}`]);
       if (near.d < 30) {
         const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
         d.here = near.name;
@@ -1543,7 +1556,7 @@ function build() {
     if ([...S.on].some(id => shown(id)?.type === 'lines')) area.draw();
   });
 
-  /* ---- happening now ---- */
+  /* ---- news and alerts ---- */
   let feedFor, feedKey;
   async function showFeed() {
     const id = S.module;
@@ -1854,6 +1867,9 @@ function build() {
       held = !box.clientWidth;
       if (held) return;
       starting = true;
+      // shown again just now, the map still has the size it had while it was hidden, and would find no way to fit anything in
+      const { clientWidth: w, clientHeight: t } = map.getCanvas();
+      if (w !== box.clientWidth || t !== box.clientHeight) map.resize();
       run();
       starting = false;
       if (!map.isMoving()) trip = null; // it was there already, or the reader asked for less movement

@@ -429,7 +429,7 @@ export const NOTES = [
     114046,
     'Lacaille 9352',
     { r: 0.474, m: 0.479, t: 3672, age: 4.6, rank: 66 },
-    'The brightest red dwarf of all in our sky, with at least two planets.',
+    'The brightest red dwarf of all in our sky, with several planets.',
   ],
   [
     24186,
@@ -483,7 +483,7 @@ export const NOTES = [
     43587,
     '55 Cancri',
     { r: 0.943, m: 0.905, t: 5172, age: 8.6, rank: 74, n: 2 },
-    'A star like the Sun with five known planets, one of them so hot that its surface may be molten.',
+    'A star like the Sun with five known planets, one of them so hot that its surface may be molten. A small red star that belongs to it has two more.',
   ],
   [
     7513,
@@ -511,9 +511,19 @@ export const NOTES = [
   ],
   [
     98298,
-    'Cygnus X-1',
-    { r: 22.3, m: 40.6, t: 31100, age: 0.004, d: 2220, rank: 84, n: 2, flat: 1.1 },
-    'A blue supergiant that loses gas to an unseen companion: the first black hole that was ever recognised.',
+    'HD 226868',
+    {
+      also: ['HDE 226868', 'Star of Cygnus X-1', 'V1357 Cygni'],
+      r: 22.3,
+      m: 40.6,
+      t: 31100,
+      age: 0.004,
+      d: 2220,
+      rank: 70,
+      n: 2,
+      flat: 1.1,
+    },
+    'A blue supergiant that loses gas to an unseen companion, Cygnus X-1: the first black hole that was ever recognised.',
   ],
   [
     74995,
@@ -763,7 +773,7 @@ export const NOTES = [
     114622,
     'HR 8832',
     { also: ['HD 219134'], r: 0.778, m: 0.81, t: 4699, age: 11, rank: 56 },
-    'An orange star close to us with at least five planets, two of which pass in front of it.',
+    'An orange star close to us with several planets, two of which pass in front of it.',
   ],
   [12114, 'HR 753', { rank: 30, n: 3 }, 'Three stars, one of them among the lightest that still shine as stars do.'],
   [73695, '44 Boötis', { rank: 40, n: 3 }, 'Three stars, two of which touch each other and circle in less than seven hours.'],
@@ -795,9 +805,32 @@ export const PLACED = {
 };
 
 /**
+ * Stars of EXTRA that came after the files of Gaia's stars had been published, by their number there. They stay in those files, which are a
+ * megabyte each, and the index says that they are not drawn from them. Empty this list when the files are made anew for another reason.
+ */
+export const LATE = new Set(['6117085769513415168']);
+
+/**
  * Stars that are not in Hipparcos. gaia: number in Gaia's third catalogue where it is known. ra, dec: degrees; d: parsecs; v: brightness in our sky.
  */
 export const EXTRA = [
+  // Mamajek and others 2012; distance: Gaia
+  {
+    name: 'J1407',
+    also: ['V1400 Centauri', '1SWASP J140747.93-394542.6'],
+    gaia: '6117085769513415168',
+    ra: 211.94957,
+    dec: -39.76197,
+    d: 137.9,
+    v: 12.31,
+    t: 4400,
+    r: 0.96,
+    m: 0.9,
+    age: 0.016,
+    sp: 'K5IV',
+    rank: 50,
+    text: 'A young star, 16 million years old. In 2007 something dimmed it again and again for 56 days: perhaps a planet with a huge system of rings that passed in front of it.',
+  },
   // Steeghs and Casares 2002; distance: Arnason and others 2021
   {
     name: 'Scorpius X-1',
@@ -1031,7 +1064,7 @@ export const EXTRA = [
     age: 8,
     sp: 'M7V',
     rank: 70,
-    text: 'A tiny, quiet red dwarf that was overlooked until 2003. Two or three planets of the weight of the Earth circle it.',
+    text: 'A tiny, quiet red dwarf that was overlooked until 2003. Three planets of about the weight of the Earth circle it.',
   },
   {
     name: 'EBLM J0555-57Ab',
@@ -1474,5 +1507,37 @@ export const PAIRS = [
     sp: 'B0V',
     rank: 44,
     text: 'The hot blue companion of the red giant VV Cephei.',
+  },
+  // stars of close pairs that have planets of their own. Zucker and others 2003: half a second of arc from the larger star
+  {
+    id: 'hd-41004-b',
+    name: 'HD 41004 B',
+    of: 28393,
+    at: [17, -11, -9],
+    v: 12.33,
+    t: 3560,
+    r: 0.42,
+    m: 0.4,
+    sp: 'M2V',
+    planets: 1,
+    rank: 30,
+    text: 'A red dwarf beside the orange star HD 41004 A. A brown dwarf, 18 times as heavy as Jupiter, races round it in 32 hours.',
+  },
+  // Teske and others 2016; its place beside the other star is that of Gaia
+  {
+    id: 'hd-133131-b',
+    name: 'HD 133131 B',
+    gaia: '6224633983987511552',
+    of: 73674,
+    at: [86, -147, 339],
+    v: 8.42,
+    t: 5805,
+    r: 0.99,
+    m: 0.93,
+    age: 9.7,
+    sp: 'G2V',
+    planets: 1,
+    rank: 30,
+    text: 'One of two stars that are almost the same in size, heat and age, 380 times as far apart as the Earth and the Sun. Each of them has planets of its own.',
   },
 ];

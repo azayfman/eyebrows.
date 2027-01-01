@@ -11,6 +11,24 @@ import { showBin } from './bin.js';
 
 export const caseName = c => c.name || 'Unnamed investigation';
 const done = c => c.status === 'Closed';
+/**
+ * Draws a part of the screen again because something else has changed. What is being typed stays as it is, the keyboard stays on the
+ * button it was on, and a table keeps the order that was chosen.
+ */
+export async function anew(el, draw) {
+  const was = el.contains(document.activeElement) && document.activeElement,
+    words = x => x.getAttribute('aria-label') || (x.closest('label') || x).textContent,
+    k = was && words(was),
+    th = el.querySelector('th[aria-sort]'),
+    way = th?.getAttribute('aria-sort'),
+    col = th && [...th.parentNode.children].indexOf(th);
+  if (was && was.matches('input:not([type=checkbox]), textarea, select')) return;
+  await draw();
+  const now = th && !th.isConnected && el.querySelectorAll('th')[col];
+  for (let i = 0; now && i < 2 && now.getAttribute('aria-sort') !== way; i++) now.querySelector('button')?.click();
+  if (was && !was.isConnected && document.activeElement === document.body)
+    [...el.querySelectorAll('button, input, summary, [tabindex]')].find(x => words(x) === k)?.focus({ preventScroll: true });
+}
 /** All cases, those that are closed at the end, the newest change first. */
 export const sorted = async () => (await G.cases()).sort((a, b) => done(a) - done(b));
 /** The state of a case, when it is not simply open. */
@@ -144,7 +162,9 @@ export function caseList(view) {
     filters = h('div', { class: 'row', hidden: true }, h('div', { class: 'grow' }, find), state);
   const act = f => async e => {
     e.stopPropagation(); // the row itself opens the case
-    const b = e.currentTarget;
+    const b = e.currentTarget,
+      had = document.activeElement === b,
+      name = b.getAttribute('aria-label');
     b.disabled = true;
     try {
       await f(b.getBoundingClientRect());
@@ -152,14 +172,20 @@ export function caseList(view) {
       toast(x.message, 'bad');
     }
     b.disabled = false;
+    // a button that was switched off loses the keyboard, and the list may have been drawn again meanwhile
+    if (had && document.activeElement === document.body)
+      [...box.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === name)?.focus({ preventScroll: true });
   };
   const go = async c => {
     if (c.id === M.c.id || (await G.open(c.id))) view();
   };
+  let turn = 0;
   async function draw() {
-    const all = await sorted(),
-      files = await idb.all('files').catch(() => []),
-      q = find.value.trim().toLowerCase(),
+    const mine = ++turn,
+      all = await sorted(),
+      files = await idb.all('files').catch(() => []);
+    if (mine !== turn) return; // a newer one is on its way
+    const q = find.value.trim().toLowerCase(),
       l = all.filter(
         c =>
           (!state.value || (c.status || 'Open') === state.value) &&
@@ -245,7 +271,7 @@ export function caseList(view) {
   const bin = btn('Bin', showBin, 'sm', { title: 'Deleted items and investigations, for 30 days' });
   find.oninput = debounce(draw, 150);
   state.onchange = draw;
-  const later = debounce(() => el.isConnected && !box.contains(document.activeElement) && draw(), 300);
+  const later = debounce(() => el.isConnected && anew(box, draw), 300);
   for (const e of ['saved', 'cases', 'dropped', 'open', 'files']) bus.addEventListener(e, later);
   const el = h(
     'div',

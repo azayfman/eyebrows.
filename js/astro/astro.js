@@ -390,7 +390,7 @@ export async function astro() {
     ],
     fullB =
       document.fullscreenEnabled &&
-      btn('Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()), 'sm');
+      btn('Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()), 'sm fullb');
   if (fullB)
     document.addEventListener('fullscreenchange', () => {
       fullB.textContent = document.fullscreenElement === box ? 'Leave full screen' : 'Full screen';

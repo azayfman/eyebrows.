@@ -272,9 +272,12 @@ const { base, close } = await serve(),
       H = await import('./js/core/here.js'),
       all = () =>
         [U.dist(0.35), U.dist(12.34), U.dist(4.26, 1), U.height(100), U.speed(100), U.temp(-5), U.area(100)].join(' | '),
-      out = { none: H.here(), km: all() };
+      more = () =>
+        [U.rain(0.5), U.rain(20), U.dense(100), U.spot('60 km W of Example'), U.spot('Example'), U.area(0.5, 2)].join(' | '),
+      out = { none: H.here(), km: all(), kmMore: more() };
     U.setUnits(true);
     out.mi = all();
+    out.miMore = more();
     U.setUnits(false);
     let heard = 0;
     const off = H.onHere(() => heard++);
@@ -295,6 +298,12 @@ const { base, close } = await serve(),
     'and in miles and Fahrenheit',
     r.mi === '1,148 ft | 7.7 mi | 2.6 mi | 328 ft | 62 mph | 23 °F | 38.6 sq mi' || r.mi,
     r.mi,
+  );
+  check(
+    'rain, people for the area and the places of publishers follow too',
+    r.kmMore === '0.5 mm | 20 mm | 100 per km² | 60 km W of Example | Example | 500,000 m²' &&
+      r.miMore === '0.02 in | 0.8 in | 259 per sq mi | 37 mi W of Example | Example | 123.55 acres',
+    [r.kmMore, r.miMore],
   );
   check('the place one looks at is passed on', r.none === null && r.heard === 1 && r.here === 'Chicago, north', r);
   check('one without a name is called by its position', r.bare === '35.60700, 36.44200', r.bare);

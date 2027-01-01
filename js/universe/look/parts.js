@@ -122,7 +122,7 @@ const ARMS = {
  */
 /* prettier-ignore */
 export const PARTS = [
-  ['centre', 'Centre of the Milky Way', ['Galactic Centre', 'Galactic Center'], [0, 0, 0], 150, 74, 'The crowded middle of the galaxy, 26,700 light years from us. Stars stand a million times closer together than around the Sun, and all circle a black hole of four million suns.'],
+  ['centre', 'Centre of the Milky Way', ['Galactic Centre', 'Galactic Center'], [0, 0, 0], 150, 74, 'The crowded middle of the galaxy, 26,700 light years from us. In the same space there are a million times more stars than around the Sun, and all circle a black hole of four million suns.'],
   ['bar', 'Central Bar', ['Galactic Bar', 'Bulge'], on(27, 2300), 4000, 60, 'A long bar of old stars through the middle of the galaxy. Its near end points almost at us, so from the Earth it looks like a round bulge.', () => Array.from({ length: 73 }, (_, i) => {
     const t = (i / 72) * 2 * Math.PI, u = 4300 * Math.cos(t), v = 900 * Math.sin(t);
     return [-0.891 * u + 0.454 * v, 0.454 * u + 0.891 * v, 0];
@@ -145,6 +145,37 @@ export const PARTS = [
   ['sagstream', 'Sagittarius Stream', ['Sagittarius Dwarf Stream'], seen(5.6, -14.2, 26300), 40000, 58, 'The Milky Way is taking the Sagittarius Dwarf Galaxy apart. Its lost stars stretch in a loop once around our whole galaxy.', sagittarius, 170000],
   ['magstream', 'Magellanic Stream', [], seen(330, -78, 72000), 60000, 58, 'A ribbon of gas that the two Magellanic Clouds leave behind them, half way round our sky. How far away its end is nobody knows well.', () => through([[284, -37, 52], [298, -46, 58], [297, -58, 62], [304, -68, 67], [330, -78, 72], [45, -82, 80], [76, -70, 88], [86, -58, 97], [90, -46, 107], [97, -30, 118]].map(([l, b, d]) => seen(l, b, d * 1000))), 210000],
 ];
+
+/**
+ * What the panel says about a part: id -> rows. The arms, how close they come and how wide they are, after Reid and others 2019; the
+ * Perseus Arm also after Xu and others 2006; the bar after Wegg and others 2015 and Portail and others 2017; the halo after Deason and
+ * others 2019; the bubbles after Su and others 2010; the Local Bubble after Zucker and others 2022; the wave after Alves and others 2020;
+ * the clouds after Zucker and others 2020, their weight after Goldsmith and others 2008 and Wilson and others 2005; Canis Major after Martin
+ * and others 2004; the Magellanic Stream after Nidever and others 2010. The lengths of arms and streams are those of the lines here.
+ */
+const FROM = 'Distance from the Sun';
+/* prettier-ignore */
+export const FACTS = {
+  centre: [[FROM, '26,700 light years'], ['Width', 'about 1,000 light years']],
+  bar: [[FROM, '27,000 light years to its middle, about 15,000 to its near end'], ['Length', 'about 30,000 light years'], ['Width', 'about 6,000 light years'], ['One turn takes', 'about 160 million years']],
+  perseus: [[FROM, 'about 6,000 light years where it is closest'], ['Length', 'about 100,000 light years as it is drawn here'], ['Width', 'about 2,300 light years']],
+  scutum: [[FROM, 'about 9,000 light years where it is closest'], ['Length', 'about 75,000 light years as it is drawn here'], ['Width', 'about 1,500 light years']],
+  sagittarius: [[FROM, 'about 4,000 light years where it is closest'], ['Length', 'about 77,000 light years as it is drawn here'], ['Width', 'about 1,800 light years']],
+  norma: [[FROM, 'about 12,000 light years where it is closest'], ['Length', 'about 72,000 light years as it is drawn here'], ['Width', 'about 900 light years']],
+  outer: [[FROM, 'about 15,000 light years where it is closest'], ['Length', 'about 110,000 light years as it is drawn here'], ['Width', 'about 4,200 light years']],
+  local: [[FROM, 'none: we are in it, about 1,000 light years from the middle of the arm'], ['Length', 'at least 25,000 light years'], ['Width', 'about 2,000 light years']],
+  near3: [[FROM, 'about 15,000 light years where it is closest'], ['Length', 'about 30,000 light years as it is drawn here'], ['Width', 'about 1,200 light years']],
+  halo: [[FROM, 'none: we are inside it'], ['Width', 'about 200,000 light years for most of its stars, a few are much farther out'], ['All its stars weigh', 'about 1.4 billion suns, one in fifty of the galaxy']],
+  fermi: [[FROM, 'about 27,000 light years to where they meet'], ['Height', '25,000 light years each'], ['Width', 'about 18,000 light years']],
+  bubble: [[FROM, 'none: we are inside it'], ['Width', 'about 1,000 light years'], ['Age', 'about 14 million years']],
+  wave: [[FROM, 'about 1,000 light years where it is closest'], ['Length', 'about 9,000 light years'], ['Width', 'about 1,300 light years'], ['It swings', 'about 500 light years up and down']],
+  rift: [[FROM, 'about 500 to 3,000 light years'], ['Length', 'about 3,500 light years, a quarter of the way around our sky']],
+  taurus: [[FROM, '460 light years'], ['Width', 'about 110 light years'], ['Weight', 'about 24,000 suns']],
+  orion: [[FROM, 'about 1,350 light years'], ['Width', 'about 420 light years'], ['Weight', 'about 200,000 suns']],
+  canismajor: [[FROM, 'about 25,000 light years'], ['Width', 'about 11,000 light years'], ['Stars', 'about a billion, if it is a galaxy']],
+  sagstream: [[FROM, 'between about 55,000 and 320,000 light years'], ['Length', 'about 840,000 light years as it is drawn here, once around our galaxy']],
+  magstream: [[FROM, 'about 170,000 light years at its near end, perhaps 380,000 at its far end'], ['Length', 'about 600,000 light years, half way around our sky']],
+};
 
 /** The lines of a part on our axes, in parsecs from its own middle. */
 export function linesOf([, , , mid, , , , lines]) {

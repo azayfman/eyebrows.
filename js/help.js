@@ -47,7 +47,7 @@ export function show(open) {
       { class: 'note' },
       'The box ',
       h('b', compact() ? 'Find…' : 'Find anything…'),
-      ' at the top knows places, airport codes, map layers, screens, planets and stars, and offers to look up websites, addresses and companies.',
+      ' at the top knows places, airport codes, map layers, screens, planets and stars, and offers to look up websites, addresses and companies. While you type nothing is sent anywhere. When you press Go for something it does not know, your words go to OpenStreetMap.',
     ),
     h('h3', 'What each part is for'),
     h(
@@ -80,7 +80,7 @@ export function show(open) {
       h(
         'li',
         h('b', 'To let go of something you chose: '),
-        'press “Deselect”, or an empty spot on the map',
+        'press “Close” on its card, or an empty spot on the map',
         touch ? '.' : ', or the Esc key.',
       ),
       h('li', h('b', 'For more room: '), touch ? 'press “Map” at the bottom.' : 'press “Hide panels” at the top.'),

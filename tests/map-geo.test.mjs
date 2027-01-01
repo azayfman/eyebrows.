@@ -651,6 +651,23 @@ check(
   [found.Canton, found.Calcutta],
 );
 check('what few call a city is looked up outside first', first('Bienne').small !== false, first('Bienne'));
+{
+  // the lists for look-ups that ask nobody: an island in a river is not the river, and a river is in them once
+  const deep = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+    return Promise.all(
+      ['Tiber Island', 'Hans Island', 'Saint Lawrence River'].map(async q => {
+        const [x] = await g.localPlaces(q, 6, { deep: true });
+        return `${x?.name}, ${x?.sub}${x?.sure ? '' : ' ?'}`;
+      }),
+    );
+  });
+  check(
+    'Tiber Island and Hans Island are islands, and the Saint Lawrence River is one place',
+    deep.join('; ') === 'Tiber Island, Island, Italy; Hans Island, Island; St. Lawrence River, River',
+    deep,
+  );
+}
 check('dots make no other country', first('U.K.').cc === 'GB' && first('St Lucia').cc === 'LC', [
   first('U.K.'),
   first('St Lucia'),

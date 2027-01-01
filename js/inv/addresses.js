@@ -40,7 +40,7 @@ const list = s => new Set(s.split(' ')),
     ['IE', /(?:^|[ ,])(?:[AC-FHKNPRTV-Y]\d{2}|D6W) ?[AC-FHKNPRTV-Y\d]{4}$/, true],
   ];
 /** The form of a postcode: “38200” is '5', “411 15” '3 2', “1016 EE” 'NL'. '' for anything else. */
-export function zipForm(s) {
+function zipForm(s) {
   const x = String(s)
     .trim()
     .replace(/^(?:[A-Z]{1,3}[-–. ]\s?|〒)(?=\d)/, '');

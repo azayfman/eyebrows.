@@ -203,7 +203,7 @@ export const vault = {
   /**
    * Puts the keys back for this tab. False when the passphrase is wrong. A key that this tab has of its own stays, and one of the same
    * name in the lock is only used when which(names) says so. Ends with an error when the browser does not take them, or another tab has
-   * changed the lock meanwhile.
+   * taken the lock away meanwhile.
    */
   async open(pass, which) {
     const v = get('vault'),
@@ -214,12 +214,8 @@ export const vault = {
       two = mine.filter(k => keys[k] && keys[k] !== inTab(k)),
       swap = two.length && which ? await which(two) : false,
       now = Object.fromEntries(Object.entries(keys).filter(([k, x]) => KEYS.includes(k) && x && (swap || !two.includes(k))));
-    if (get('vault')?.iv !== v.iv)
-      throw new Error(
-        vault.exists()
-          ? 'Another tab has locked other keys meanwhile. Enter the passphrase again.'
-          : 'Another tab has taken the lock away meanwhile, so there is nothing to open.',
-      );
+    if (!vault.exists()) throw new Error('Another tab has taken the lock away meanwhile, so there is nothing to open.');
+    if (get('vault').iv !== v.iv) return vault.open(pass, which); // it has locked others meanwhile
     if (!secret.put(now, false)) throw new Error('This browser refused to store your keys, so they stay locked.');
     // what this tab had from an older lock and is not in this one was removed in another tab
     for (const k of from) if (!keys[k]) box(() => sessionStorage.removeItem(P + 'key.' + k));

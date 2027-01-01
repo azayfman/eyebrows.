@@ -47,23 +47,10 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci --ignore-scripts
-      # jq is for tests/publishing.test.mjs. Firefox ends the sound of a page when there is nothing to play it on, so it gets a
-      # loudspeaker that leads nowhere
-      - env:
+      - run: bash .github/scripts/image.sh
+        env:
           HOME: /root
           BROWSER: ${{ matrix.engine }}
-        run: |
-          want=(jq)
-          if [ "$BROWSER" = firefox ]; then want+=(pulseaudio pulseaudio-utils); fi
-          for try in 1 2 3; do
-            timeout --kill-after=10 100 bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends "$@"' _ "${want[@]}" > /dev/null && break
-            echo "::warning::Try $try to install ${want[*]} did not work"
-          done
-          if [ "$BROWSER" = firefox ]; then
-            pulseaudio --start --exit-idle-time=-1
-            pactl load-module module-null-sink sink_name=nowhere
-            pactl set-default-sink nowhere
-          fi
       - env:
           HOME: /root # Firefox wants a home that belongs to whoever starts it
           BROWSER: ${{ matrix.engine }}

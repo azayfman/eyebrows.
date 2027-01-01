@@ -77,7 +77,8 @@ export function mergeQuakes(items) {
 }
 
 /* ---- what could not be checked ---- */
-/** One sentence per source that did not answer, is switched off or only has an old copy. */
+const flownOld = t => (t ? `those that have flown are as of ${ago(t)}` : 'the list of those that have flown did not answer');
+/** One sentence per source that did not answer, is switched off or only has an old copy. part: most of it is there. */
 export function gaps(state, off, only) {
   const out = [];
   for (const [id, name] of SRC) {
@@ -91,6 +92,7 @@ export function gaps(state, off, only) {
       });
     else if (s?.late) out.push({ id, t: `${name}: the newest copy is from ${ago(s.late)}.` });
     else if (s?.n == null) out.push({ id, t: `${name}: still being read.` });
+    else if (s.flown != null && s.flown !== true) out.push({ id, part: true, t: `${name}: ${flownOld(s.flown)}.` });
   }
   return out;
 }
@@ -113,6 +115,11 @@ export function gapText(state, off, only) {
       m => !m.off && state[m.id]?.late && !state[m.id].err,
       m => `${nameOf(m.id)} (${ago(state[m.id].late)})`,
     ),
+    say(
+      'Only part of',
+      m => m.part,
+      m => `${nameOf(m.id)} (${flownOld(state[m.id].flown)})`,
+    ),
     say('Still being read', m => !m.off && !state[m.id]?.err && state[m.id]?.n == null),
     say('Switched off by you', m => m.off),
   ].filter(Boolean);
@@ -130,14 +137,23 @@ const names = (l, n = 4) =>
     .map(x => short(x.title))
     .join('; ') + (l.length > n ? `; and ${l.length - n} more` : '');
 const HOUR = 36e5;
+/** Since when the headlines of each outlet that is read here are complete: { outlet: date }, of the news lists that are switched on. */
+export const outlets = (state, off = new Set()) =>
+  Object.assign({}, ...['news', 'aid', 'cyber'].map(id => (off.has(id) ? null : state[id]?.from)));
 /**
- * How far back the headlines of the news sources go. from: { outlet: since when its headlines are complete }. The feeds of many papers
- * hold a few hours only, so a count over three days is only true for those whose older headlines were kept.
+ * How far back the headlines of the news sources go. from: see outlets(). The feeds of many papers hold a few hours only, so a count
+ * over three days is only true for those whose older headlines were kept. short: one sentence about the others, or an empty text.
  */
 export function reach(from, hours = 72, now = Date.now()) {
   const l = Object.keys(from || {}),
-    whole = l.filter(k => Date.parse(from[k]) <= now - hours * HOUR + 3 * HOUR);
-  return { whole: new Set(whole), all: l.length };
+    whole = l.filter(k => Date.parse(from[k]) <= now - hours * HOUR + 3 * HOUR),
+    less = l.length - whole.length,
+    far = hours > 48 ? `${num(Math.round(hours / 24))} days` : `${num(Math.round(hours))} hours`;
+  return {
+    whole: new Set(whole),
+    all: l.length,
+    short: less ? `${num(less)} of the ${num(l.length)} news sources do not reach back ${far} yet, so they count for less.` : '',
+  };
 }
 /** Headlines per three hours over the last three days, only of sources that are complete for that time: [[time, number], ...]. */
 export function rhythmOf(items, from, now = Date.now()) {
@@ -159,8 +175,9 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
     // an old answer still counts, a missing one does not
     has = id => !off.has(id) && state[id]?.n != null,
     of = (id, days) => items.filter(x => x.feed === id && x.at <= now && now - x.at < days * DAY),
-    { whole } = reach((state.news || state.aid)?.from, 72, now);
+    { whole, all, short: less } = reach(outlets(state, off), 72, now);
   // what most separate news sources write about
+  let weight = Infinity; // the biggest story stays the first of them
   told
     .filter(g => g.from.size > 1)
     .slice(0, 3)
@@ -170,7 +187,7 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
       out.push([
         2,
         `${i ? '' : 'Biggest story: '}“${g.lead.title}” (${g.lead.src}). ${plural(g.heads.length, 'headline')} from ${plural(g.from.size, 'news source')} ${[...g.from].every(s => whole.has(s)) ? 'in the last three days' : 'among those collected so far'}${more ? `, and ${plural(more, 'item')} from other lists` : ''}.${other ? ` Also: “${other.title}” (${other.src}).` : ''}`,
-        g.from.size + Math.min(8, g.heads.length / 2) - i / 10,
+        (weight = Math.min(weight - 0.1, g.from.size + Math.min(8, g.heads.length / 2))),
       ]);
     });
   const lands = countBy(
@@ -178,7 +195,11 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
     c => c,
   ).slice(0, 5);
   if (lands.length > 2)
-    out.push([2, `Countries in most headlines of the last three days: ${lands.map(([c, n]) => `${c} (${n})`).join(', ')}.`, 2.5]);
+    out.push([
+      2,
+      `Countries named most in the headlines ${all && !less ? 'of the last three days' : 'collected so far, from three days at most'}: ${lands.map(([c, n]) => `${c} (${n})`).join(', ')}.${less ? ' ' + less : ''}`,
+      2.5,
+    ]);
   const strong = of('quakes', 7)
       .filter(x => magOf(x) >= 6.5 || /red/i.test(x.level || ''))
       .sort((a, b) => magOf(b) - magOf(a)),
@@ -220,7 +241,7 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
   if (down.length)
     out.push([
       2,
-      `IODA measured ${plural(down.length, 'internet outage')} of whole countries or large parts of them in three days: ${[...new Set(down.flatMap(x => x.cc))].join(', ')}.`,
+      `IODA measured ${plural(down.length, 'internet outage')} of whole countries or parts of them in three days: ${[...new Set(down.flatMap(x => x.cc))].join(', ')}.`,
       3,
     ]);
   const rw = of('ransom', 1),

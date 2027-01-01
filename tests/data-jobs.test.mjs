@@ -9,6 +9,7 @@ import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
 import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
+import { tagged } from '../scripts/osm.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
@@ -19,21 +20,13 @@ const { check, done } = checks('data jobs');
 pace.factor = 0; // no waiting between tries
 const same = (what, got, want) => check(what, JSON.stringify(got) === JSON.stringify(want), got);
 
-/** Answers questions about OpenStreetMap the way QLever does. things: [[a word of the question, [{ id, lat, lon, timestamp, tags }]], ...] */
-const qlever = things => [
-  'qlever.dev',
-  (u, o) => {
-    const found = things.find(([word]) => o.body.includes(word))?.[1] || [],
-      iri = x => `<https://www.openstreetmap.org/node/${x.id}>`,
-      text = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
-    if (o.body.includes('SELECT DISTINCT ?s (geof:centroid'))
-      return '?s\t?c\n' + found.map(x => `${iri(x)}\tPOINT(${x.lon} ${x.lat})\n`).join('');
-    const rows = found.flatMap(x => [
-      ...Object.entries(x.tags).map(([k, v]) => `${iri(x)}\t<https://www.openstreetmap.org/wiki/Key:${k}>\t${text(v)}\n`),
-      ...(x.timestamp ? [`${iri(x)}\t<https://www.openstreetmap.org/meta/timestamp>\t${x.timestamp}\n`] : []),
-    ]);
-    return '?s\t?k\t?v\n' + rows.join('');
-  },
+/** Answers questions about OpenStreetMap the way Postpass does. things: [[a word of the question, [{ id, lat, lon, tags }]], ...] */
+const postpass = (things, timestamp = '2026-06-14T08:00:00Z') => [
+  'postpass.geofabrik.de',
+  (u, o) => ({
+    postpass_properties: { generator: 'Postpass API 0.2', timestamp },
+    result: things.find(([word]) => o.body.get('data').includes(word))?.[1] || [],
+  }),
 ];
 /* A job run against made-up answers: answers is [[part of the address, body or function], ...] */
 const realFetch = globalThis.fetch;
@@ -93,6 +86,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         entry('Green Fog Warning issued for France - D', 'D', code('FR002')),
         entry('Red Fog Warning issued for France - E', 'E', code('FR003'), '', '2026-12-31T11:00:00+00:00'),
         entry('Red Fog Warning issued for France - F', 'F', ''),
+        entry('Yellow Fog Warning issued for France - G', 'G', code('FR004'), '', ''),
       ),
       'FR',
       now,
@@ -100,9 +94,10 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   same('an area comes once with all its warnings, the strongest first, and nothing that is over or green', rows, [
     ['FR', 'A & B', 'FR001', [[4, 'Wind', '2026-12-31T20:00Z', '2027-01-01T05:00Z'], [2, 'Rain flood', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]], // prettier-ignore
     ['FR', 'C', [[6, 46, 7, 46, 7, 47, 6, 46]], [[3, 'Fog', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]],
+    ['FR', 'G', 'FR004', [[2, 'Fog', '2026-12-31T20:00Z', '']]],
   ]);
   same(
-    'the list of the WMO is counted by country and kind',
+    'the list of the WMO is counted by country and kind, and a warning without an end still holds',
     byLand(
       [
         { url: 'cn-cma-xx/1.xml', event: 'gale', s: 2, expires: '2027-01-01 00:00:00', areaDesc: 'One' },
@@ -110,11 +105,24 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         { url: 'cn-cma-xx/3.xml', event: 'cold wave', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
         { url: 'cn-cma-xx/4.xml', event: 'old', s: 4, expires: '2026-12-31 11:00:00', areaDesc: '' },
         { url: 'de-dwd-en/5.xml', event: 'wind', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
+        { url: 'cn-cma-xx/6.xml', event: 'gale', s: 2, expires: '', areaDesc: 'Three' },
+        { url: 'hk-hko-en/7.xml', event: 'Fire Danger Warning', s: 3, expires: '', areaDesc: 'Hong Kong' },
+        {
+          url: 'kr-kma-en/8.xml',
+          event: 'Fog',
+          s: 1,
+          expires: '',
+          areaDesc: `North; South;${'Mountainous areas of '.repeat(4)}; ;East;West`,
+        },
       ],
       new Set(['DE']),
       now,
     ),
-    [['CN', 4, 3, [[4, 'cold wave', 1, '2027-01-01T00:00Z', []], [2, 'gale', 2, '2027-01-02T00:00Z', ['One', 'Two']]]]], // prettier-ignore
+    [
+      ['CN', 4, 4, [[4, 'cold wave', 1, '2027-01-01T00:00Z', [], 0], [2, 'gale', 3, '2027-01-02T00:00Z', ['One', 'Two', 'Three'], 1]]],
+      ['HK', 3, 1, [[3, 'Fire Danger Warning', 1, '', ['Hong Kong'], 1]]],
+      ['KR', 1, 1, [[1, 'Fog', 1, '', ['North', 'South', 'Mountainous areas of Mountainous areas of Mountainous areas …', 'East'], 1]]],
+    ], // prettier-ignore
   );
   const wavy = Array.from({ length: 101 }, (_, i) => [i / 100, i % 2 ? 0.001 : 0]);
   same('an outline loses only the corners that nobody can see', simpler([...wavy, [1, 1], [0, 1], [0, 0]], 0.01), [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]); // prettier-ignore
@@ -534,21 +542,21 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['removed:man_made', [removed]],
       ['a[ln]pr', [reader(1), reader(3), reader(2, { model: 'Falcon', 'camera:direction': '10' }, { lat: 5 })]],
     ],
-    last = ['MAX(?t)', '?last\n"2026-06-14T08:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>\n'],
-    a = await run('alpr', [last, qlever(answers)]);
+    a = await run('alpr', [postpass(answers)]);
   check(
     'readers: twins at the same spot are one, and everything comes from OpenStreetMap',
     a.data?.rows.length === 2 &&
       a.data.rows.some(x => x[6]?.model === 'Falcon' && x[2] === 90) &&
       a.data.gone.length === 1 &&
       a.data.op[a.data.gone[0][4]] === 'A "B" C' &&
-      a.data.gone[0][6].noted === '2026-02-03' &&
+      !('noted' in a.data.gone[0][6]) &&
       a.data.planned.length === 0 &&
-      a.asked.every(u => u.startsWith('https://qlever.dev/')),
+      a.asked.length === 2 &&
+      a.asked.every(u => u.startsWith('https://postpass.geofabrik.de/')),
     a,
   );
-  same('readers: dated by the newest change among them', a.extra.asOf, '2026-06-14');
-  const undated = await run('alpr', [qlever(answers)]);
+  same('readers: dated by the day of the map they come from', a.extra.asOf, '2026-06-14');
+  const undated = await run('alpr', [postpass(answers, null)]);
   check('readers: without that date the list still comes', undated.data?.rows.length === 2 && !undated.extra.asOf, undated);
 
   /* OpenStreetMap when it does not answer, or only half */
@@ -562,7 +570,15 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       },
     },
     // the question about the removed ones is not answered
-    part = [['removed:man_made', '<html>too busy</html>'], last, qlever(answers)],
+    part = [
+      [
+        'postpass.geofabrik.de',
+        (u, o) =>
+          o.body.get('data').includes('removed:man_made')
+            ? '<html>too busy</html>'
+            : { postpass_properties: {}, result: answers[1][1] },
+      ],
+    ],
     half1 = await run('alpr', part, { prev }),
     first = await run('alpr', part);
   check(
@@ -575,17 +591,42 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     first.data && !('gone' in first.data) && !('planned' in first.data) && first.extra.late.length === 1,
     first,
   );
-  const none = await run('alpr', [['qlever.dev', '<html>too busy</html>']], { prev }),
-    placeless = await run('alpr', [['geof:centroid', '?s\t?c\n'], last, qlever(answers)]);
+  const none = await run('alpr', [['postpass.geofabrik.de', '<html>too busy</html>']], { prev }),
+    placeless = await run('alpr', [postpass([['a[ln]pr', [{ id: 1, lat: null, lon: null, tags: {} }]]])]);
   check('readers: without an answer the job fails, so that the older copy stays', !!none.error && !none.data, none);
   check('readers: an answer without places is a failure', /without their place/.test(placeless.error || ''), placeless);
+
+  // the service does not say when something was last changed
+  const past = (hours, gone) => ({ updated: hoursAgo(hours), data: { brand: [''], op: [''], rows: [], gone } }),
+    was = (id, noted) => [[3, 4, 90, 0, 0, null, { tag: 'removed', id, noted }]],
+    noted = async prev => (await run('alpr', [postpass(answers)], { prev })).data.gone[0][6].noted;
+  same('readers: the day on which one was marked as removed stays', await noted(past(24, was('7', '2026-02-03'))), '2026-02-03');
+  same(
+    'readers: one that was not marked yesterday was marked today',
+    await noted(past(24, was('8', '2026-02-03'))),
+    '2026-06-14',
+  );
+  same('readers: after a long break nobody knows the day', await noted(past(240, was('8', '2026-02-03'))), undefined);
 }
 
 /* cameras seen from far */
 {
-  const half = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105\t-900\t7\n105\t-90']]),
-    whole = await run('surv', [['qlever.dev', '?a\t?o\t?n\n105.0\t-900.0\t7\n-1\t-1\t2\n']]);
-  check('cameras seen from far: an answer that breaks off is a failure', /broke off/.test(half.error || ''), half);
+  const sql = [],
+    squares = [
+      { a: 105, o: -900, n: 7 },
+      { a: -1, o: -1, n: 2 },
+    ],
+    half = await run('surv', [['postpass.geofabrik.de', '{"result" : [ {"a":105,"o":-900,"n":7}, {"a":10']]),
+    whole = await run('surv', [
+      [
+        'postpass.geofabrik.de',
+        (u, o) => {
+          sql.push(o.body.get('data'));
+          return postpass([['GROUP BY', squares]])[1](u, o);
+        },
+      ],
+    ]);
+  check('cameras seen from far: an answer that breaks off is a failure', !half.data && /other than data/.test(half.error), half);
   same('cameras seen from far: counted in squares, without plate readers', whole.data, {
     total: 9,
     noalpr: true,
@@ -594,7 +635,17 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       [10.55, -89.95, 7],
     ],
   });
-  check('cameras seen from far: the question leaves plate readers out', whole.asked[0].includes('?type != "ALPR"'), whole.asked);
+  check(
+    'cameras seen from far: the question leaves plate readers out',
+    /AND NOT tags @> '\{"surveillance:type":"ALPR"\}'/.test(sql[0]),
+    sql,
+  );
+  // the other way to write it reads the whole world instead of an index
+  check(
+    'questions about the whole world use the index',
+    tagged('name', "O'Hare") === `tags @> '{"name":"O''Hare"}'::jsonb`,
+    tagged('name', "O'Hare"),
+  );
 }
 
 /* towns for police technology */
@@ -1608,7 +1659,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
 }
 {
   /* pictures that show nothing, names that are codes, and the lists of Canada */
-  const png = n => Buffer.concat([Buffer.from('\x89PNG', 'latin1'), Buffer.alloc(300 + n, n)]),
+  const png = n => {
+      // as many bytes as a real picture of this size has: 20 by 15 points. Much fewer would be a drawn sign
+      const b = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1'), Buffer.alloc(300 + n, n)]);
+      b.writeUInt32BE(20, 16);
+      b.writeUInt32BE(15, 20);
+      return b;
+    },
     ia = (n, more) => ({
       attributes: {
         FID: n,

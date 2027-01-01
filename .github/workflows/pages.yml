@@ -36,6 +36,7 @@ jobs:
       ref: ${{ steps.which.outputs.ref }}
       test: ${{ steps.which.outputs.test }}
       try: ${{ steps.which.outputs.try }}
+      image: ${{ steps.browsers.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,18 +55,19 @@ jobs:
           restore-keys: failed-${{ github.sha }}-
       - id: which
         run: bash .github/scripts/which.sh
+      - id: browsers
+        run: bash .github/scripts/playwright.sh
   test:
     needs: code
     if: needs.code.outputs.test == 'yes'
-    name: test (${{ matrix.part }} of 2)
+    name: test (${{ matrix.part }} of 3)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
-    # Playwright's own image has the browser and all it needs, in the version of package-lock.json (tests/publishing.test.mjs looks)
     container:
-      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      image: ${{ needs.code.outputs.image }}
       options: --ipc=host
     timeout-minutes: 20
     permissions:
@@ -84,7 +86,7 @@ jobs:
         run: npm run lint
       - env:
           HOME: /root
-          PART: ${{ matrix.part }}/2
+          PART: ${{ matrix.part }}/3
         run: npm test
   # Writes the note that this commit passed, or how often it failed (see which.sh)
   tested:

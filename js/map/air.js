@@ -6,7 +6,9 @@ import { LAYERS, fromSnap, live, points } from './layers.js';
 // US limits for a whole day (EPA, 2024), used here as a yardstick for a reading of a few minutes
 const step = v => [9, 35.4, 55.4, 125.4, 225.4].filter(t => v > t).length,
   N = ['good', 'moderate', 'unhealthy for sensitive people', 'unhealthy', 'very unhealthy', 'hazardous'],
-  color = v => LAYERS.air.key[step(v)][0];
+  color = v => LAYERS.air.key[step(v)][0],
+  // what is written decides over the colour and the word: an average of 9.7 is shown as 10, and 10 is no longer good
+  tenths = v => Math.round(v * 10) / 10;
 
 const SIDE = 0.3; // degrees: a square and those around it reach 30 to 50 km
 /** How many of a sorted list are below v. */
@@ -69,7 +71,7 @@ export async function sensors() {
     const v = x.sensordatavalues.find(q => q.value_type === 'P2');
     if (!v || seen.has(x.location.id) || +v.value > 900) continue;
     seen.add(x.location.id);
-    all.push([+x.location.latitude, +x.location.longitude, +v.value, x.location.country, x.location.id]);
+    all.push([+x.location.latitude, +x.location.longitude, tenths(+v.value), x.location.country, x.location.id]);
   }
   const wrong = misfits(all),
     rows = all.filter(r => !wrong.has(r));
@@ -96,7 +98,7 @@ export async function sensors() {
     mean: {
       of: rows.map(r => r[2]),
       steps: [0, 10, 36, 56, 126, 226].map((v, i) => [v, LAYERS.air.key[i][0]]),
-      words: v => `on average ${v.toFixed(0)} µg/m³`,
+      words: v => `on average ${Math.round(v)} µg/m³`,
     },
   };
 }
@@ -106,7 +108,7 @@ export async function cities() {
     { from, rows } = s.data,
     hour = Math.max(0, Math.min(rows[0][4].length - 1, Math.floor((Date.now() / 1e3 - from) / 3600))),
     at = (from + hour * 3600) * 1e3,
-    l = rows.map(r => [...r.slice(0, 4), r[4][hour]]).filter(r => r[4] != null);
+    l = rows.map(r => [...r.slice(0, 4), r[4][hour] == null ? null : Math.round(r[4][hour])]).filter(r => r[4] != null);
   return {
     ...points(
       l,
@@ -114,7 +116,7 @@ export async function cities() {
       r => r[3],
       r => ({
         id: r[0] + r[1],
-        title: `${r[0]}: ${num(Math.round(r[4]))} µg/m³ PM2.5`,
+        title: `${r[0]}: ${num(r[4])} µg/m³ PM2.5`,
         sub: `A whole day like this would be ${N[step(r[4])]}`,
         kind: 'Air in a city',
         text: 'Worked out by the model of Copernicus, the European Union’s programme, for a square of about 45 km. Beside a busy road or a fire the air can be much worse.',

@@ -1,5 +1,5 @@
 // How the universe spares the line, the battery and the memory: what it fetches when, how often it draws, how sharp, and that it lets go.
-import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
+import { browser, checks, chromium, context, open, phone, serve, together } from './lib.mjs';
 import { makePace } from '../js/universe/pace.js';
 import { loader } from '../js/universe/files.js';
 import { guess, room } from '../js/universe/level.js';
@@ -91,6 +91,7 @@ check('one level more only where it would still be quick', room(3, 'medium', 'hi
   await tick();
   const n = asked.length;
   F.load('more', 'json').then(() => got.push('more'));
+  F.load('web', 'json', 'soon').then(() => got.push('web'));
   await tick();
   check('nothing is fetched while nobody looks', asked.length === n && !F.state.busy.length, F.state);
   F.pause(false);
@@ -98,7 +99,13 @@ check('one level more only where it would still be quick', room(3, 'medium', 'hi
     await tick();
     asked.forEach(x => x.end());
   }
-  check('and afterwards everything arrives', got.sort().join() === 'big1,big2,big3,first,mars,more' && F.due === F.done, got);
+  const order = asked.slice(n).map(x => x.name);
+  check(
+    'what one flies to comes before the other catalogues',
+    order.indexOf('web') > order.indexOf('more') && order.indexOf('web') < order.indexOf('big1'),
+    order,
+  );
+  check('and afterwards everything arrives', got.sort().join() === 'big1,big2,big3,first,mars,more,web' && F.due === F.done, got);
   globalThis.fetch = real;
 }
 
@@ -218,6 +225,21 @@ async function again() {
     { away, now },
   );
   check('the old one is gone', await p.evaluate(() => !window.old.universe && !window.old.isConnected));
+  if (chromium) {
+    // whatever still listens, runs or is kept for all would hold some hundred megabytes; only this browser can be asked to tidy up
+    await p.evaluate(() => {
+      window.held = new WeakRef(window.old);
+      window.old = null;
+    });
+    const cdp = await ctx.newCDPSession(p);
+    let held = true;
+    for (let i = 0; i < 40 && held; i++) {
+      await cdp.send('HeapProfiler.collectGarbage');
+      await p.waitForTimeout(250);
+      held = await p.evaluate(() => !!window.held.deref());
+    }
+    check('and nothing holds its memory', !held);
+  }
   // a universe of its own, that rests after half a second
   const rest = await p.evaluate(async () => {
     const { universe } = await import(new URL('js/universe/universe.js', document.baseURI).href),

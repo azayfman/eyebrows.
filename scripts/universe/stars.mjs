@@ -695,8 +695,10 @@ function core(hyg, read) {
     hip[i] = s.hip - (i ? list[i - 1].hip : 0);
     const heat = heatOf({ ...s, col: s.col ?? null }, read.get(s.hip));
     if (s.note?.t) return;
-    const sooty = heat.sure && isSoot(s, heat.t);
-    if (Math.abs(Math.log(heat.t / t[i])) > Math.log(sooty ? 1.03 : 1.15)) better.push([s.hip, Math.round(heat.t / 10)]);
+    const sooty = heat.sure && isSoot(s, heat.t),
+      // a few percent make a red giant twice as wide: hardly any of its light is the kind that one sees
+      fine = sooty || (heat.sure && heat.t < 3700 && /^M/.test(s.sp) && s.v + 5 - 5 * Math.log10(s.d) < 2);
+    if (Math.abs(Math.log(heat.t / t[i])) > Math.log(fine ? 1.03 : 1.15)) better.push([s.hip, Math.round(heat.t / 10)]);
     if (!heat.sure) return unsure.push(s.hip);
     const all = { ...s, col: s.col ?? null },
       dust = dustOf(all, heat.t);

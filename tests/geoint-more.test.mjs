@@ -454,6 +454,17 @@ async function drawing(finger) {
   await sees(side, /Sun height\s*33\.3°/);
   /** Presses so many pixels from the middle of the map, where the pin is. */
   const on = async (x, y) => {
+    // on a slow machine the page still moves after the last words have come, and a press would miss by a few pixels
+    await map.evaluate(async e => {
+      await document.fonts.ready;
+      const now = () =>
+        JSON.stringify([e.getBoundingClientRect(), ...['width', 'height'].map(k => e.querySelector('canvas').style[k])]);
+      for (let was = '', same = 0; same < 4; await new Promise(requestAnimationFrame)) {
+        const is = now();
+        same = is === was ? same + 1 : 0;
+        was = is;
+      }
+    });
     const b = await map.boundingBox(),
       to = [b.x + b.width / 2 + x, b.y + b.height / 2 + y];
     await (finger ? p.touchscreen.tap(...to) : p.mouse.click(...to));

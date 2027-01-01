@@ -128,7 +128,7 @@ PR|puerto rican
 GS|south georgia
 ST|sao tome
 VI|us virgin islands
--|new england|indian ocean|west indian|south american|south americans|north american|latin american|central american|south america|north america|latin america|gulf of mexico|guinea pig|guinea pigs|michael jordan|jordan peterson|jim jordan|jordan spieth|jordan pickford|jordan henderson|chad kelly|london, ontario|korean war|vietnam war|french open|spanish flu|german shepherd|cuba gooding|paris hilton|turkey trot|israel adesanya`;
+-|new england|indian ocean|west indian|south american|south americans|north american|latin american|central american|south america|north america|latin america|central america|gulf of mexico|guinea pig|guinea pigs|michael jordan|jordan peterson|jim jordan|jordan spieth|jordan pickford|jordan henderson|chad kelly|london, ontario|korean war|vietnam war|french open|spanish flu|german shepherd|cuba gooding|paris hilton|turkey trot|israel adesanya`;
 /* Those of the names above that are a place inside the country and not another name for all of it: asked about Kashmir, nobody
    wants to read about all of India. The states of the USA belong here too. */
 const INSIDE = new Set(
@@ -158,6 +158,8 @@ const strip = s =>
     .replace(/[’‘]/g, "'");
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/* America alone is the United States for those who ask, and not where it only belongs to a name. */
+const AMERICA = "(?<!(?<!\\p{L})(?:bank of|voice of|captain|miss|copa) )america(?!'s (?:cup|got talent))";
 /* Parts of the world, as people and headlines call them: [how they are called, the continent of the map file or the countries]. */
 const AREAS = [
     ['africa|african|africans', 'Africa'],
@@ -207,7 +209,7 @@ export function countryFinder(list) {
   const all = `(${[...map.keys(), 'u.s.', 'us', 'usa', 'uk']
       .sort((a, b) => b.length - a.length)
       .map(esc)
-      .join('|')})(?![\\p{L}\\p{N}])`,
+      .join('|')}|${AMERICA})(?![\\p{L}\\p{N}])`,
     re = new RegExp(`(?<![\\p{L}\\p{N}])${all}`, 'giu'),
     full = new RegExp(`(?<![\\p{L}\\p{N}])(?:${TITLE})?${all}`, 'giu');
   const areas = new Map(
@@ -239,6 +241,9 @@ export function countryFinder(list) {
       let land;
       if (key === 'us' || key === 'u.s.' || key === 'usa') {
         if (said === said.toUpperCase() || (loose && /\bthe $/i.test(t.slice(0, m.index)))) land = us;
+      } else if (key === 'america') {
+        // in a headline it can be anything, in a question it is the country
+        if (loose) land = us;
       } else if (key === 'uk') {
         if (loose || said === 'UK') land = uk;
       } else if (loose || said[0] !== said[0].toLowerCase()) land = key === 'georgia' && US_GEORGIA.test(t) ? us : map.get(key);

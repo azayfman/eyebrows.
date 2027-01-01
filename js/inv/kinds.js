@@ -1039,7 +1039,8 @@ const tidyNo = (k, v) =>
     : String(v)
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]/gu, '')
-        .replace(/^(imo|mmsi)(?=\d+$)/, '')
+        .replace(/^(imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen)(?=\d+b?$)/, '')
+        .replace(/^(\d+)b$/, (x, n) => (/^hr/i.test(k) ? n : x)) // “HRB 12345 B” is in Berlin
         .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
 export const plainKey = k => k.replace(/ \(.*\)$/, '');
@@ -1048,7 +1049,9 @@ const REGISTERED = /^(registration|tail)/i,
   MARKED = /\d|^\s*[a-z]{1,2}-[a-z]{3,4}\s*$/i,
   // the serial number beside a person or a company is that of a row, a payment or a paper
   // and a registration beside a person that of a car, or for an event
-  NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i };
+  NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i },
+  // a person, a building or a ship has no number in a register of firms: it is that of its owner or employer
+  OF_FIRMS = /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
 const numberKeys = new Map(), // the name of a detail -> that of the number it is, or ''
   numberKey = k => {
     let p = numberKeys.get(k);
@@ -1066,7 +1069,7 @@ export const numbersOf = (facts, kind = '') => {
   // a list can have thousands of things of one name, and each of them is held against all the others
   for (const k in facts) {
     const p = numberKey(k);
-    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p)) continue;
+    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p) || (kind && kind !== 'org' && OF_FIRMS.test(p))) continue; // prettier-ignore
     const n = tidyNo(p, facts[k]);
     if (n) out.push([ALIKE[p.toLowerCase()] || p.toLowerCase(), n]);
   }

@@ -107,10 +107,9 @@ const aimed = (s, countries) => {
 const FAR =
   /(?<![\p{L}\d.,])(?:(?:under|over|above|below|within|(?:more|less|deeper|closer|further|farther) than|at) )?\d+(?:[.,]\d+)? ?(?:km|kilomet\p{L}*|miles?|met(?:re|er)s?)(?![\p{L}\d])(?: (?:deep|away|depth|from|of|around)(?!\p{L}))?/iu;
 const PIECES = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, ''));
-/** After something was left out, "no launch" and "the next one of all" only go for the others. */
-const others = t =>
-  t
-    .replace(/^No (?=(?:planned |failed )?(?:launch|earthquake|item|entry|claim)(?! on the list has))/gm, 'No other ')
+/** After something was left out, "no launch" and "the next one of all" only go for the others. none: there was none before, either. */
+const others = (t, none) =>
+  (none ? t : t.replace(/^No (?=(?:planned |failed )?(?:launch|earthquake|item|entry|claim)(?! on the list has))/gm, 'No other '))
     .replace(/^Nothing (?=collected|new )/gm, 'Nothing else ')
     .replace(/The (next|last) one(?: of all| planned)?(?=:)/g, 'The $1 of the others')
     .replace(/The (strongest|weakest) on the list(?=:)/g, 'The $1 of the others')
@@ -191,23 +190,30 @@ export function analyst(q, x, no = '') {
         if (r && fold(o.q).match(LAUNCH)) no = 'launches';
         continue;
       }
-      // only what stands on the list that the answer is about can be left out of it
-      const own = whole.filter(i => (r.of === 'launches' ? i.feed === 'launches' : !r.feeds || r.feeds.includes(i.feed))),
+      // only what stands on the list that the answer is about can be left out of it, and of the launches only those that were asked for
+      const flew = r.of === 'launches',
+        list = whole.filter(i => (flew ? i.feed === 'launches' : !r.feeds || r.feeds.includes(i.feed))),
+        all = flew ? analyst(o.q, { ...less, items: x.items, back: x.back }, no) : null,
+        asked = all?.of === 'launches' ? all.asked || all.items || [] : [],
+        own = asked.length ? asked : list,
         said = (l, and = 'and') =>
           l
             .map(p => `“${p.said}”`)
             .join(', ')
             .replace(/, (?=“[^”]*”$)/, ` ${and} `),
-        flew = r.of === 'launches',
         hits = o.out.filter(p => own.some(p.test)),
         // an ocean is on no list, so an entry only counts for it when it has the word
         sea = o.out.filter(p => p.kind === 'region' || SEA.test(p.said)),
-        none = o.out.filter(p => !hits.includes(p) && !sea.includes(p)),
+        rest = o.out.filter(p => !hits.includes(p) && !sea.includes(p)),
+        // on the list, but not among those asked for: "launches next week except Tuesday", and none is on that day
+        apart = rest.filter(p => own !== list && list.some(p.test)),
+        none = rest.filter(p => !apart.includes(p)),
         unnamed = sea.filter(p => !hits.includes(p)),
         gone = flew || r.feeds ? hits : o.out.filter(p => !unnamed.includes(p)),
         n = own.filter(i => hits.some(p => p.test(i))).length,
         note = [
-          gone.length && `Left out, as you asked: ${said(gone)}${flew ? `, ${plural(n, 'launch', 'launches')}` : ''}.`,
+          gone.length && `Left out, as you asked: ${said(gone)}${own !== list ? `, ${plural(n, 'launch', 'launches')}` : ''}.`,
+          apart.length && `None of the launches asked for fits ${said(apart, 'or')}, so there was nothing to leave out${hits.length ? ' for that' : ''}.`, // prettier-ignore
           none.length &&
             (flew || r.feeds
               ? `${flew ? 'No launch' : 'Nothing'} on ${flew ? 'the' : 'this'} list fits ${said(none, 'or')}, so there was nothing to leave out${hits.length ? ' for that' : ''}.`
@@ -216,7 +222,7 @@ export function analyst(q, x, no = '') {
           unnamed.length && `No entry names ${said(unnamed, 'or')}, so I could not leave that out.`,
           sea.length > unnamed.length && `For ${said(sea.filter(p => hits.includes(p)))} I can only go by the words in an entry.`,
         ].filter(Boolean);
-      return { ...r, t: `${unused}${note.join(' ')}\n${hits.length ? others(r.t) : r.t}` };
+      return { ...r, t: `${unused}${note.join(' ')}\n${hits.length ? others(r.t, flew && own === list) : r.t}` };
     }
   }
   const s = fold(inFull(q)),

@@ -310,6 +310,22 @@ await together(
         await a.p.waitForFunction(() => !document.querySelector('dialog'));
         check(`a key that the box does not show goes only when the reader says so: ${answer}`, (await a.p.evaluate(() => localStorage['hb.key.claude'])) === left && !(await a.p.evaluate(() => sessionStorage['hb.key.claude'])), await all(a.p)); // prettier-ignore
       }
+      // only one key can be kept openly, and whoever saves is told that the other one goes
+      for (const [answer, left] of [
+        ['The one of this tab', 'sk-ant-mine'],
+        ['The other one', 'sk-ant-kept'],
+      ]) {
+        await S(a.p, 'S => S.vault.clear()');
+        await set(a.p, 'claude', 'sk-ant-mine');
+        await a.p.evaluate(() => localStorage.setItem('hb.key.claude', 'sk-ant-kept'));
+        await a.p.click('#top button:text-is("Settings")');
+        await a.p.locator('dialog select:has(option[value="open"])').selectOption('open');
+        await a.p.click('dialog button:text-is("Save")');
+        const said = await a.p.locator('dialog p:has-text("there is room for one")').innerText();
+        await a.p.click(`dialog button:text-is("${answer}")`);
+        await a.p.waitForFunction(() => !document.querySelector('dialog'));
+        check(`of two keys one is kept openly, and the reader says which: ${answer}`, (await a.p.evaluate(() => localStorage['hb.key.claude'])) === left && /yours is gone when you close this tab/.test(said), [said, await all(a.p)]); // prettier-ignore
+      }
       // the same when the keys are locked: what was kept openly is still there after the lock has been opened again
       await S(a.p, 'S => S.vault.clear()');
       await set(a.p, 'claude', 'sk-ant-mine');

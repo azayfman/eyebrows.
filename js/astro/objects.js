@@ -42,6 +42,7 @@ export async function load(id) {
     } else {
       // brightest first, with the direction worked out once
       D.sky = { ...f.data, stars: [...f.data.stars].sort((a, b) => a[2] - b[2]) };
+      D.sky.messier = D.sky.messier.map(m => m.map((x, i) => (i === 2 ? x.replace('´', "'") : x)));
       D.sky.dirs = D.sky.stars.map(s => E.dir(s[0], s[1]));
       D.sky.nameDirs = D.sky.names.map(n => E.dir(n[2], n[3]));
       D.sky.paths = D.sky.lines.flatMap(l => l.g.map(s => s.map(p => E.dir(p[0], p[1]))));
@@ -88,6 +89,11 @@ export function brightComets(d) {
   const key = Math.floor(d * 2) + '/' + D.comets.length;
   if (lights.key !== key) lights = { key, l: brightOn(D.comets, d, 10.5) };
   return lights.l;
+}
+/** How bright a planet is as seen from the Earth, in words. */
+export function planetLight(id, d) {
+  const m = E.bright(id, d);
+  return `Magnitude ${m.toFixed(1).replace('-', '−')}, ${m < -1.5 ? 'brighter than every star' : m < 1.3 ? 'like the brightest stars' : m < 13 ? needs(m) : 'only for large telescopes'}`;
 }
 /** "Magnitude about 8, to be seen with binoculars", or '' for one that nobody has measured. */
 export function cometLight(id, d) {

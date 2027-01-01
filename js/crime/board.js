@@ -645,7 +645,7 @@ export function near(ctx, wish) {
           h('br'),
           'This is no emergency service. In danger, call the emergency number of the place you are in.',
           h('br'),
-          'The place you look for is sent to the publishers named here. Cities are found in a built-in list; to find anything else, what you type is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails.',
+          'The place you look for is sent to the publishers named here. Large cities are found in a built-in list; to find anything else, small towns too, what you type is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails.',
         ),
     );
   }

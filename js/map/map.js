@@ -154,7 +154,8 @@ function build() {
     viewData: {}, // layer -> what its view.load() gave for the part on screen
     kind: {}, // layer -> the one kind of its things that is shown, when somebody chose one
     // layer -> { busy, asking, blank, wait, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop }. busy: what it has of the
-    // whole world is on its way. asking: so is what it has in the part in view, and which part; blank: of which nothing is here yet
+    // whole world is on its way. asking: so is what it has in the part in view, and which part; blank: of which nothing is here yet; got: the
+    // part that the last answer was about
     state: {},
     looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) },
     measure: null,
@@ -500,7 +501,8 @@ function build() {
     if (!again && had) return note(id, { asking: '' });
     const stop = new AbortController(),
       tell = st => valid() && (note(id, st), area.draw()); // what is in view says so too
-    tell({ stop, asking: part, blank: !had, far: false, wait: '' });
+    // far out an answer never reaches the edges of the screen. What came for this very part is still here while it is asked for again
+    tell({ stop, asking: part, blank: !had && !(S.viewData[id] && S.state[id]?.got === part), far: false, wait: '' });
     try {
       const all = await L.view.load(b, z, { signal: stop.signal, say: wait => tell({ wait }) });
       if (!valid()) return;
@@ -512,7 +514,7 @@ function build() {
       if (L.load) D.show('L-' + id, false);
       S.state[id].near = true;
       area.count(id);
-      note(id, { asking: '', near: true, viewErr: null, stale: null, viewAt: Date.now() });
+      note(id, { asking: '', got: part, near: true, viewErr: null, stale: null, viewAt: Date.now() });
       follow(id);
     } catch (e) {
       if (!valid() || e.name === 'AbortError') return;

@@ -77,7 +77,7 @@ const rounds = opts => async () => {
   ip = '192.0.2.78';
   await p.evaluate(async () => (await import('./js/inv/watch.js')).checkDue());
   await count(p).waitFor();
-  await p.evaluate(async () => (await import('./js/inv/desk.js')).ask('case', 'history'));
+  await p.evaluate(async () => (await import('./js/inv/desk.js')).ask('case', 'hist'));
   await p.evaluate(async () => (await import('./js/inv/desk.js')).ask('case', 'over'));
   const other = p.locator('.watchbox button[aria-label="Show what changed in Watched case"]');
   await other.waitFor();
@@ -90,6 +90,74 @@ const rounds = opts => async () => {
     await (await import('./js/inv/watch.js')).checkDue();
   });
   check(on + 'a case that is gone counts no more', !(await p.evaluate(() => localStorage['hb.watch.new'])));
+};
+/* many changed items: the list is higher than the screen, and the number goes away all the same */
+const many = (on, opts, n) => async () => {
+  const ctx = await context(br, opts),
+    { p, errs } = await open(ctx, base, '#/investigate/case');
+  all.push([ctx, errs]);
+  await p.waitForFunction(() => document.querySelector('main').innerText.includes('No investigation yet'), null, {
+    timeout: 30000 * SLOW,
+  });
+  /** n watched items, of which the last ones changed. */
+  const fill = k =>
+      p.evaluate(
+        async ([n, k]) => {
+          const G = await import('./js/inv/model.js');
+          const l = Array.from({ length: n }, (_, i) => G.add('domain', `site-${i}.example`));
+          for (const x of l) x.changes = [{ t: Date.now(), changed: true, what: 'Changed: IP address 192.0.2.1 to 192.0.2.77.' }];
+          G.M.c.targets = l.map(x => x.id);
+          G.changed();
+          localStorage['hb.watch.new'] = JSON.stringify({ [G.M.c.id]: l.slice(-k).map(x => x.id) });
+          dispatchEvent(new Event('hb:watched'));
+        },
+        [n, k],
+      ),
+    gone = () =>
+      p
+        .waitForFunction(() => !document.querySelector('nav .investigate .count'), null, { timeout: 15000 * SLOW })
+        .then(() => true)
+        .catch(() => false);
+  await fill(n);
+  await p.evaluate(async () => (await import('./js/inv/desk.js')).ask('case', 'over'));
+  await p.waitForSelector('.watchbox li.new');
+  await count(p).waitFor();
+  const high = await p.evaluate(() => {
+    const el = document.querySelector('.watchbox');
+    return { box: el.offsetHeight, screen: innerHeight, top: el.getBoundingClientRect().top };
+  });
+  check(`${on}the list of ${n} is much higher than the screen`, high.box > high.screen * 1.5, high);
+  if (high.top > high.screen) {
+    await p.waitForFunction(() => new Promise(r => setTimeout(() => r(true), 2000)));
+    check(on + 'as long as nobody has scrolled to it, the number stays', (await count(p).textContent()) === String(n));
+  }
+  await p.locator('.watchbox li.new').nth(3).scrollIntoViewIfNeeded();
+  check(`${on}with ${n} changed items the number goes away too`, await gone());
+  check(on + 'and the list still says which are new', (await p.locator('.watchbox .newtag').count()) === n);
+  /* one of many: it stands first */
+  await p.evaluate(async () => (await import('./js/inv/desk.js')).ask('case', 'hist'));
+  await p.locator('.watchbox').waitFor({ state: 'detached' });
+  await p.evaluate(async n => {
+    const G = await import('./js/inv/model.js');
+    localStorage['hb.watch.new'] = JSON.stringify({ [G.M.c.id]: [G.M.c.targets[n - 1]] });
+    dispatchEvent(new Event('hb:watched'));
+    await (await import('./js/inv/watch.js')).show(G.M.c.id);
+  }, n);
+  await p.locator('.watchbox .newtag').waitFor();
+  const first = await p.locator('.watchbox li').first().innerText();
+  check(on + 'what changed stands first in the list', first.includes(`site-${n - 1}.example`) && first.includes('New'), first);
+  check(on + 'and is on the screen after “Show”', await gone());
+  /* what changed is watched no more */
+  await p.evaluate(async () => {
+    const G = await import('./js/inv/model.js');
+    localStorage['hb.watch.new'] = JSON.stringify({ [G.M.c.id]: [G.M.c.targets[0]] });
+    G.M.c.targets = G.M.c.targets.slice(1);
+    dispatchEvent(new Event('hb:watched'));
+    (await import('./js/inv/desk.js')).ask('case', 'hist');
+  });
+  await p.locator('.watchbox').waitFor({ state: 'detached' });
+  await p.evaluate(async () => (await import('./js/inv/desk.js')).ask('case', 'over'));
+  check(on + 'nor does a number stay for an item that is watched no more', await gone());
 };
 const silent = async () => {
   const ctx = await context(br, { answers: { 'dns.google': { status: 503, body: 'x' }, 'cloudflare-dns.com': { status: 503, body: 'x' } } }), // prettier-ignore
@@ -119,8 +187,15 @@ const silent = async () => {
   });
   check('locked cases wait', r.read === 0 && !r.dialog, r);
 };
-await together([rounds({}), rounds(phone), silent], e =>
-  check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' ')),
+await together(
+  [
+    rounds({}),
+    rounds(phone),
+    many('phone: ', phone, 30),
+    many('low window: ', { viewport: { width: 1280, height: 620 } }, 16),
+    silent,
+  ],
+  e => check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' ')),
 );
 for (const [ctx, errs] of all) {
   check('no errors on the page', !errs.length, errs);

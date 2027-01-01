@@ -46,6 +46,7 @@ import { aiNotes, comment, labelNotes, textsOf, webpParts } from './aimarks.js';
 import { comparePanel, previewOf } from './comparing.js';
 import { clock, player, videoInfo } from './video.js';
 import { officeInfo } from './office.js';
+import { readingOf } from './reading.js';
 import { wrongName } from './filename.js';
 // Media forensics and the evidence room. Files are read on this device only.
 const percent = (n, all) => Math.floor((n / (all || 1)) * 100) + '%';
@@ -332,6 +333,8 @@ export function mediaTab() {
         source = p.EXIF ? await bare(p.EXIF) : null;
         labels = p['XMP '] ? await p['XMP '].text() : '';
       }
+      // of a Blob the reader sees the first 64 kB only, and notes of AI programs and camera makers are longer
+      if (source && source !== f) source = await source.arrayBuffer();
       if (isRaw(kind)) {
         const d = await rawData(f, kind).catch(() => ({}));
         source = d.source || null;
@@ -479,7 +482,22 @@ export function mediaTab() {
         Object.entries(ex)
           .filter(([, v]) => v != null && typeof v !== 'object' && v !== '')
           .map(([k, v]) => [k, String(v).length > 300 ? String(v).slice(0, 300) + '… (cut)' : String(v)]),
-      pics = h('div', { class: 'imgbox' });
+      pics = h('div', { class: 'imgbox' }),
+      /** The file as an item of the graph. */
+      onGraph = () =>
+        G.add('document', f.name, {
+          by: 'Photos and files',
+          facts: {
+            'SHA-256': hash,
+            Size: size(f.size),
+            Taken: film ? film.taken || (film.made && when(film.made, 'UTC')) : shotAt(shot),
+            Camera: film ? [film.make, film.model].filter(Boolean).join(' ') : ex && cameraWords(ex),
+            Software: film ? film.software : ex?.Software,
+            ...said,
+            'Made with AI':
+              ai && (ai.by ? `Probably, by its notes (${ai.by})` : `Perhaps, it has a note called “${ai.raw[0][0]}”`),
+          },
+        });
     set(
       out,
       h(
@@ -497,19 +515,7 @@ export function mediaTab() {
           'Add to graph',
           () => {
             G.step();
-            const n = G.add('document', f.name, {
-              by: 'Photos and files',
-              facts: {
-                'SHA-256': hash,
-                Size: size(f.size),
-                Taken: film ? film.taken || (film.made && when(film.made, 'UTC')) : shotAt(shot),
-                Camera: film ? [film.make, film.model].filter(Boolean).join(' ') : ex && cameraWords(ex),
-                Software: film ? film.software : ex?.Software,
-                ...said,
-                'Made with AI':
-                  ai && (ai.by ? `Probably, by its notes (${ai.by})` : `Perhaps, it has a note called “${ai.raw[0][0]}”`),
-              },
-            });
+            const n = onGraph();
             if (g)
               G.add(
                 'place',
@@ -685,6 +691,13 @@ export function mediaTab() {
     pics.after(
       h('label', { class: 'f', style: { maxWidth: '300px', margin: '8px 0' } }, h('span', 'Quality used for the check: ', qv), q),
       examples,
+      readingOf(img, (kind, label, facts) => {
+        G.step();
+        const n = G.add(kind, label, { facts, by: 'Photos and files' }, { node: onGraph(), rel: 'shows', c: 2 });
+        G.changed();
+        G.pick([n.id]);
+        toast('Added to the graph');
+      }),
       h('h3', 'Find where else it appears'),
       h(
         'p',

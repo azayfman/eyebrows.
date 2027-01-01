@@ -285,12 +285,26 @@ await drop(0, [
 ]);
 t = await shows(/notes of ComfyUI.*a red boat/s);
 check('those of ComfyUI too', t === true, t);
+await drop(0, [
+  'pair.png',
+  'image/png',
+  withText(
+    'prompt',
+    '{"3":{"class_type":"KSampler","inputs":{"positive":["6",0],"negative":["7",0]}},"6":{"class_type":"CLIPTextEncode","inputs":{"text":"a red boat"}},"7":{"class_type":"CLIPTextEncode","inputs":{"text":"blurry, people"}}}',
+  ),
+]);
+t = await shows(/a red boat\s*Not wanted in the picture: blurry, people/);
+check('words that were to be kept out are named as that', t === true, t);
+await drop(0, ['words.png', 'image/png', withText('prompt', 'a small house by the sea')]);
+t = await shows(/has a note called “prompt”.*a small house by the sea/s);
+check('a note called "prompt" is pointed out', t === true && !/No label about AI/.test(await result.innerText()), t);
 await drop(0, ['plain.png', 'image/png', withText('Comment', 'taken from the pier')]);
 t = await shows(/No label about AI or editing was found/);
 check('an ordinary remark is no sign of AI', t === true, t);
 
 /* ---- the preview inside a photo ---- */
-const jpg = await drawn('image/jpeg', 640, 480),
+const own = await drawn('image/jpeg', 640, 480),
+  jpg = own,
   // the photo itself, made smaller, as a camera does it
   inside = Buffer.from(
     await p.evaluate(
@@ -319,7 +333,7 @@ const jpg = await drawn('image/jpeg', 640, 480),
     [...inside],
   ),
   // camera data with only a preview: first list empty, second list says where the preview is
-  carrying = b => {
+  carrying = (b, jpg = own) => {
     const entry = (tag, v) => Buffer.concat([be(2, tag), be(2, 4), be(4, 1), be(4, v)]),
       tiff = Buffer.concat([
         Buffer.from('MM\0*'),
@@ -343,6 +357,52 @@ await drop(0, ['swapped.jpg', 'image/jpeg', carrying(other)]);
 t = await shows(/preview inside shows something else than the picture/);
 check('a preview that shows something else is named', t === true, t);
 
+// a narrow preview of the whole picture: one of its lines is more than a hundredth of it
+const narrow = await p.evaluate(async () => {
+  const P = await import(new URL('js/inv/picture.js', document.baseURI)),
+    c = Object.assign(document.createElement('canvas'), { width: 1600, height: 720 }),
+    x = c.getContext('2d'),
+    save = async c => [...new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85))).arrayBuffer())],
+    bars = f => {
+      const o = Object.assign(document.createElement('canvas'), { width: 160, height: 120 }),
+        y = o.getContext('2d');
+      y.fillRect(0, 0, 160, 120);
+      f(y);
+      return save(o);
+    };
+  for (let i = 0; i < 160; i++) {
+    x.fillStyle = `hsl(${(i * 67) % 360} 60% ${20 + ((i * 29) % 60)}%)`;
+    x.fillRect((i * 977) % 1600, (i * 571) % 720, 30 + ((i * 41) % 170), 20 + ((i * 53) % 110));
+  }
+  const whole = P.shrink(c, 160, 72),
+    // the same photo saved upright by a program that forgot its preview
+    up = Object.assign(document.createElement('canvas'), { width: 720, height: 1600 }),
+    u = up.getContext('2d');
+  u.setTransform(0, 1, -1, 0, 720, 0);
+  u.drawImage(c, 0, 0);
+  const less = Object.assign(document.createElement('canvas'), { width: 1440, height: 720 });
+  less.getContext('2d').drawImage(c, 0, 0);
+  return {
+    photo: await save(c),
+    up: await save(up),
+    less: await save(less),
+    small: await save(whole),
+    barred: await bars(y => y.drawImage(whole, 0, 24)),
+  };
+});
+for (const [name, photo, small] of [
+  ['small', narrow.photo, narrow.small],
+  ['between black bars', narrow.photo, narrow.barred],
+  ['of a photo that was only turned', narrow.up, narrow.barred],
+]) {
+  await drop(0, [`${name}.jpg`, 'image/jpeg', carrying(small, Buffer.from(photo))]);
+  t = await shows(new RegExp(`${name}\\.jpg.*small preview inside the file.*It shows the same as the picture`, 's'));
+  check(`no alarm for a narrow preview ${name}`, t === true && !/shows more than/.test(await result.innerText()), t);
+}
+await drop(0, ['less.jpg', 'image/jpeg', carrying(narrow.barred, Buffer.from(narrow.less))]);
+t = await shows(/preview inside shows more than the picture, so the picture was probably cut/);
+check('but one that shows a tenth more is named', t === true, t);
+
 /* ---- videos ---- */
 await drop(0, ['IMG_3.MOV', 'video/quicktime', MOV]);
 t = await shows(
@@ -355,6 +415,25 @@ check(
   /#\/investigate\/geoint\/48\.858300,2\.294500\/t=2026-05-01T12%3A04%3A05Z/.test(await geo.getAttribute('href')),
   await geo.getAttribute('href'),
 );
+{
+  const value = text => box('data', be(4, 1), be(4, 0), text),
+    plan = JSON.stringify({
+      prompt:
+        '{"1":{"class_type":"KSampler","inputs":{}},"6":{"class_type":"CLIPTextEncode","inputs":{"text":"a dragon over a city"}}}',
+    });
+  await drop(0, [
+    'dragon.mp4',
+    'video/mp4',
+    Buffer.concat([
+      box('ftyp', 'isom', be(4, 0)),
+      box('moov', box('udta', box('meta', be(4, 0), box('hdlr', Buffer.alloc(24)), box('ilst', box('desc', value(plan)))))),
+    ]),
+  ]);
+  t = await shows(/notes of ComfyUI.*this video was made or changed by AI.*a dragon over a city/s);
+  check('the notes of an AI program in a video are read', t === true, t);
+  const all = await result.innerText();
+  check('and not said to be missing, nor shown as a description', !/No label about AI|Description/.test(all), all.slice(0, 900));
+}
 await drop(0, ['ramp.webm', 'video/webm', WEBM]);
 t = await shows(/Length\s*1 seconds?.*64 × 48 pixels, 10 pictures a second, VP8.*Title\s*Harbour.*written by FFmpeg/s);
 check('a WebM file is read as well', t === true, t);
@@ -455,6 +534,37 @@ check(
     return c.length === 2 && at(1, 0.55, 0.5)[0] > 200 && Math.max(...at(1, 0.03, 0.97).slice(0, 3)) < 110;
   }),
 );
+
+{
+  const wide = await said.nth(3).locator('.pair canvas').first().evaluate(c => c.getBoundingClientRect().width); // prettier-ignore
+  check('on a wide screen the two are large', wide > 300, wide);
+  await said.nth(3).getByRole('button', { name: 'See altered.jpg large' }).click();
+  const box = p.getByRole('dialog', { name: 'Look closely' }),
+    big = box.locator('.flip'),
+    // the middle of the part that was pasted in, which is what is shown at first
+    spot = () =>
+      big.locator('canvas').evaluate(c => [...c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data].slice(0, 3)),
+    pale = d => Math.abs(d[0] - 0xe8) + Math.abs(d[1] - 0xe2) + Math.abs(d[2] - 0xd0) < 40;
+  await big.waitFor();
+  check('a press shows the changed part large', pale(await spot()), await spot());
+  await big.click();
+  check('another one the first picture at the same spot', !pale(await spot()), await spot());
+  check(
+    'and says which it is',
+    (await box.getByRole('button', { name: 'First: first.jpg' }).getAttribute('aria-pressed')) === 'true' &&
+      /^first\.jpg/.test(await big.getAttribute('aria-label')),
+  );
+  await box.getByLabel('What to look at').selectOption({ label: 'The whole picture' });
+  const shape = await big.locator('canvas').evaluate(c => c.width / c.height);
+  check('the whole picture can be seen too', Math.abs(shape - 4 / 3) < 0.02, shape);
+  await box.getByRole('button', { name: 'Close' }).click();
+  await said.nth(1).getByRole('button', { name: 'See cut.jpg large' }).click();
+  await big.waitFor();
+  const edge = await big.locator('canvas').evaluate(c => [...c.getContext('2d').getImageData(3, 3, 1, 1).data].slice(0, 3));
+  check('what was cut off stays empty', Math.max(...edge) < 12, edge);
+  await p.keyboard.press('Escape');
+  await box.waitFor({ state: 'detached' });
+}
 
 await drop(1, ['one.txt', 'image/png', 'not a picture'], ['two.txt', 'image/png', 'nor this']);
 await p

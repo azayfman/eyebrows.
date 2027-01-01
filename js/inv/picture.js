@@ -321,7 +321,7 @@ function tint(a, b, t) {
 /** Whether there is anything in a picture to compare. */
 const plain = x => x.detail < 1.5 || x.marked < 0.02;
 /**
- * Compares two gists: { like: 0 to 1, verdict, how, parts, t, aShown, bShown }.
+ * Compares two gists: { like: 0 to 1, verdict, how, parts, t, aShown, bShown, aOver, bOver }.
  * verdict: same, changed (the same, but parts differ), partly (much of it differs), similar, different, or plain (nothing to compare).
  * how: what else was done to b, as words. parts: where they differ, in shares of a. t: how b lies on a. aShown: how much of a is on b.
  * o: what lay() gave, when it was worked out elsewhere.
@@ -347,8 +347,10 @@ export function alike(a, b, o) {
   const r = reads(o.t),
     turn = Math.round(r.turn),
     how = [];
-  if (o.aShown < 0.985) how.push('cut');
-  if (o.bShown < 0.985) how.push(o.aShown < 0.985 ? 'moved' : 'framed');
+  // two pictures never fit to the dot, so a small one has to miss more than a line or two at an edge
+  const less = (share, over) => share < 0.985 && over > 2;
+  if (less(o.aShown, o.aOver)) how.push('cut');
+  if (less(o.bShown, o.bOver)) how.push(how.length ? 'moved' : 'framed');
   if (r.mirror) how.push(Math.abs(turn) > 178 ? 'mirrored top to bottom' : 'mirrored');
   if (Math.abs(turn) > 1 && !(r.mirror && Math.abs(turn) > 178))
     how.push(Math.abs(turn) > 178 ? 'upside down' : `turned by ${Math.abs(turn)}°`);
@@ -362,6 +364,8 @@ export function alike(a, b, o) {
     t: o.t,
     aShown: o.aShown,
     bShown: o.bShown,
+    aOver: o.aOver,
+    bOver: o.bOver,
   };
 }
 /** The same for one gist against many, worked out beside the page so that it stays usable. seen(n): n are done. */

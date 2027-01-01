@@ -205,6 +205,7 @@ const srv = await serve(),
 const told = [],
   spans = [];
 let height = { elevation: [34] },
+  mute = false, // no answer about when a picture was taken
   zone = null, // what Open-Meteo says about the time zone
   sky = false,
   past = null,
@@ -239,6 +240,7 @@ const answers = {
     },
     'metadata.test/m': u => {
       const [, id, layer] = /m(\d+)\/(\d+)\/query/.exec(u);
+      if (mute) return null;
       told.push(+layer);
       // the closest table is empty here, as it often is
       if (+layer < 6) return { features: [] };
@@ -464,6 +466,17 @@ check(
     (await sees(side, TAKEN)) && !/older picture|side by side/.test(await text(side)),
     await text(side),
   );
+  mute = true;
+  await go('41.88, -87.63');
+  const silent = /When it was taken could not be asked\./;
+  check(
+    'without an answer about the day, both say that, and nothing of the place before',
+    (await sees(bar, silent, 20000)) && (await sees(side, silent)) && !/12 Apr 2025 by|Asking/.test(await side.innerText()),
+    [await text(bar), await text(side)],
+  );
+  mute = false;
+  await bar.getByRole('button', { name: 'Try again' }).first().click();
+  check('asked again, the answer comes', (await sees(bar, TAKEN)) && (await sees(side, TAKEN)), await text(bar));
 }
 
 /* Sun */

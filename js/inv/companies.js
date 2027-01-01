@@ -874,7 +874,7 @@ export async function littlesis(n, t = tools()) {
     want = n.kind === 'person' ? 'Person' : 'Org',
     of = x => ({ id: x.id, url: x.links?.self, ...x.attributes }),
     known = /^\d+$/.exec(n.facts?.['LittleSis number'] || '')?.[0],
-    about = x => ({ Described: x.blurb, 'LittleSis number': String(x.id) });
+    about = x => ({ Described: x.blurb?.trim(), 'LittleSis number': String(x.id) });
   let hit;
   if (known) hit = of((await t.ask('LittleSis', `${L}/${known}`)).data);
   else {
@@ -902,7 +902,7 @@ export async function littlesis(n, t = tools()) {
       rel: 'holds or held a position with',
       back: want === 'Org',
       c: 2,
-      facts: { Described: x.blurb },
+      facts: { Described: x.blurb?.trim() },
       url: x.url,
     })),
     note: `${

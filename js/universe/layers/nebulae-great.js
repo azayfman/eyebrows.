@@ -163,6 +163,6 @@ export const LIST = [
     shape: KINDS.remnant, seed: 106, a: [0.86, 0.022, 0.7, 0.03], b: [1, 1, 1, 0.55], stars: [], ...SHOCK, gain: 4.06, ownA: [0.9, 0.3, 0.3], ownB: [0.5, 0.7, 1], text: 'The brightest star explosion that people have written about, in the year 1006. It threw shadows at night.' },
   { id: 'IC443', name: 'Jellyfish Nebula', also: ['IC 443', 'Sh2-248'], rank: 68, ra: 94.25, dec: 22.57, d: 1500, r: 12.5, size: 70,
     shape: KINDS.remnant, seed: 43, a: [0.70, 0.085, 0.0, 0.03], b: [1, 1.1, 1, 0.25], stars: [], ...SHOCK, gain: 1.81, text: 'A remnant that runs into a dense cloud on one side, where its threads are brightest.' },
-  { id: 'Simeis147', name: 'Spaghetti Nebula', also: ['Simeis 147', 'Sh2-240'], rank: 64, ra: 84.75, dec: 27.9, d: 1200, r: 34, size: 200,
-    shape: KINDS.remnant, seed: 147, a: [0.84, 0.10, 0.6, 0.01], b: [1, 1.05, 1, 0.12], stars: [], ...SHOCK, gain: 1.19, grain: 0.9, text: 'Very old and very faint: threads of hydrogen from an explosion about 40,000 years ago, in the sky six times as wide as the Moon.' },
+  { id: 'Simeis147', name: 'Spaghetti Nebula', also: ['Simeis 147', 'Sh2-240'], rank: 64, ra: 84.75, dec: 27.9, d: 1333, r: 37.7, size: 220, // Dincel and others 2015
+    shape: KINDS.remnant, seed: 147, a: [0.84, 0.10, 0.6, 0.01], b: [1, 1.05, 1, 0.12], stars: [], ...SHOCK, gain: 1.19, grain: 0.9, text: 'Very old and very faint: threads of hydrogen from an explosion 30,000 to 40,000 years ago, in the sky six times as wide as the Moon.' },
 ];

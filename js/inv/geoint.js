@@ -22,8 +22,9 @@ import { goHere, here } from '../core/here.js';
 import { height } from '../core/units.js';
 import { overpass, osmLink } from '../map/layers.js';
 import { maplibregl, baseStyle } from '../map/map.js';
+import { areaOf, shapesOf } from '../map/measure.js';
 import * as G from './model.js';
-import { area, bearing, dist, dms, heading, lineLength, mapLinks, ringArea, utm } from './geotools.js';
+import { area, bearing, dist, dms, heading, lineLength, mapLinks, utm } from './geotools.js';
 import { importedFiles } from './geofiles.js';
 import { newPictures, olderPictures } from './geosat.js';
 import { sunTool } from './geosun.js';
@@ -331,7 +332,7 @@ export function geoTab() {
         legs.length > 0 && [
           h('b', `${legs.length > 1 ? 'Total ' : ''}${dist(lineLength(pts))}`),
           h('span', `, ${legs.length > 1 ? 'last part ' + dist(legs.at(-1)[0]) + ' ' : ''}towards ${heading(legs.at(-1)[1])}`),
-          pts.length > 2 && h('span', `, area inside ${area(ringArea(pts))}`),
+          pts.length > 2 && h('span', `, area inside ${area(areaOf(pts))}`),
           legs.length > 1 &&
             h(
               'details',
@@ -343,19 +344,22 @@ export function geoTab() {
             ),
         ],
       );
-      src(
-        'ruler',
-        [...(pts.length > 1 ? [shape('LineString', pts)] : []), ...pts.map(p => shape('Point', p))],
-        [
-          { id: 'ruler', type: 'line', paint: { 'line-color': '#ffd873', 'line-width': 3 } },
-          {
-            id: 'rulerp',
-            type: 'circle',
-            filter: ['==', ['geometry-type'], 'Point'],
-            paint: { ...POINT, 'circle-color': '#ffd873', 'circle-radius': 5 },
-          },
-        ],
-      );
+      // along the shortest way, as it is measured, which is a curve on this flat map
+      src('ruler', shapesOf(pts).features, [
+        {
+          id: 'rulera',
+          type: 'fill',
+          filter: ['==', ['get', 'k'], 'a'],
+          paint: { 'fill-color': '#ffd873', 'fill-opacity': 0.14 },
+        },
+        { id: 'ruler', type: 'line', filter: ['==', ['get', 'k'], 'l'], paint: { 'line-color': '#ffd873', 'line-width': 3 } },
+        {
+          id: 'rulerp',
+          type: 'circle',
+          filter: ['==', ['get', 'k'], 'p'],
+          paint: { ...POINT, 'circle-color': '#ffd873', 'circle-radius': 5 },
+        },
+      ]);
     }
     return [mb, undo, out];
   }

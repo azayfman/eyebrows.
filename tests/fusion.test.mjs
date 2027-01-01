@@ -7,6 +7,7 @@ import { countryFinder, properNames } from '../js/fusion/names.js';
 import { analyst, pickFor } from '../js/fusion/analyst.js';
 import { SRC, assess, digest, gapText, gaps, keyBelow, keyOf, mergeQuakes, rhythmOf, sureOf } from '../js/fusion/read.js';
 import { byCountry, stories } from '../js/fusion/stories.js';
+import { timeIn } from '../js/fusion/when.js';
 import { hasWord, inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
 import { apart, cuts, leftOut, losses, ofOne, sizeName, WITNESSES } from '../js/map/outages.js';
 const { check, done } = checks('fusion'),
@@ -344,9 +345,35 @@ check(
     find('cuba strikes trmup'),
   );
   check('also with one other word only', find('cuba zebra').some.length === 2, titles(find('cuba zebra').some));
-  const typed = q => searchItems(l, searchTerms(q, land, { typing: l })).all;
+  const typed = q => searchItems(l, searchTerms(q, land, { within: l, typing: true })).all;
   check('the word being typed may be unfinished', typed('hav').length === 1);
   check('until it is there as a whole word', typed('car').length === 0 && typed('fal').length === 1);
+}
+/* a finished word that stands nowhere is the beginning of longer ones */
+{
+  const l = [
+      item('news', 'Zelenskyy meets ministers', { src: 'A' }),
+      item('news', 'New airstrikes near the coast', { src: 'B' }),
+      item('news', 'Hotels and hospitality grow', { src: 'B' }),
+      item('news', 'An important day for the constructor', { src: 'B' }),
+    ],
+    of = q => searchTerms(q, land, { within: l }),
+    found = q =>
+      searchItems(l, of(q))
+        .all.map(x => x.title.split(' ')[0])
+        .join();
+  check('"zelensk" finds Zelenskyy, and is marked as a beginning', found('zelensk talks ') === '' && of('zelensk')[0].begins);
+  check('which does find him', found('zelensk') === 'Zelenskyy' && !of('zelenskyy')[0].begins, found('zelensk'));
+  check('but never makes another word of one', found('hospital') === '' && found('import') === '', [
+    found('hospital'),
+    found('import'),
+  ]);
+  check(
+    '"air strikes" is also found as one word',
+    found('air strikes') === 'New' && found('strikes') === '',
+    found('air strikes'),
+  );
+  check('a word that is also a name in the language of the code is a word', found('constructor') === 'An');
 }
 /* the forms of a word */
 for (const [w, yes, no] of [
@@ -361,10 +388,32 @@ for (const [w, yes, no] of [
   ['eruption', 'erupts erupted eruptions', ''],
   ['quake', 'earthquake earthquakes', ''],
   ['cyber', 'cyberattacks cybersecurity', ''],
+  ['crypto', 'cryptocurrency cryptocurrencies cryptographic cryptomus', ''],
+  ['cryptocurrency', 'crypto cryptocurrencies', ''],
+  ['europe', 'european europeans', 'euro'],
+  ['european', 'europe europeans', ''],
+  ['africa', 'african africans', ''],
+  ['finance', 'financial finances financing', 'final finished'],
+  ['financial', 'finance finances', 'final'],
+  ['crime', 'crimes criminal criminals', ''],
+  ['globe', 'global', 'glove'],
+  ['defence', 'defense', 'defendant'],
+  ['strike', 'struck striking', 'strict'],
+  ['ceasefire', 'ceasefires cease-fire', 'decease'],
+  ['general', 'generals', 'generation generous generic'],
+  ['press', '', 'pressure president'],
+  ['official', 'officials', 'office'],
+  ['several', '', 'severe'],
+  ['republic', 'republics', 'republicans'],
+  ['generous', '', 'generation generic'],
+  ['health', 'healthcare', 'healing'],
+  ['battle', 'battles battlefield', 'battery'],
+  ['direct', 'directed', 'directory'],
+  ['expert', 'experts', 'experiment'],
   ['bank', 'banks banking', 'bankrupt'],
   ['banned', 'ban bans banning', 'bank'],
   ['economy', 'economic economies', ''],
-  ['war', 'wars', 'warns warm'],
+  ['war', 'wars wartime', 'warns warm'],
   ['news', 'news', 'new'],
 ]) {
   const wrong = [
@@ -510,7 +559,11 @@ check(
   r,
 );
 r = ask('health of the economy');
-check('the economy is no outbreak', !r.items?.length && /Nothing collected mentions/.test(r.t), r);
+check(
+  'the economy is no outbreak',
+  !r.items?.some(i => i.feed === 'who') && /(No item has|Nothing collected mentions) “health” and “economy”/.test(r.t),
+  r,
+);
 r = ask('Ransomware in Japan');
 check('ransomware in Japan finds the victims there', r.items?.length === 1 && /Takeda/.test(r.items[0].title), r);
 r = ask('When is the next rocket launch?');
@@ -592,6 +645,118 @@ check('a list that could not be read is no "none"', /could not be read, so I can
   a = q('What did Apple launch this week?');
   check('a launch of another kind is no rocket', !a.items?.some(x => x.feed === 'launches') && /Apple/.test(a.t), a);
 }
+/* times and names of rockets */
+{
+  const y = new Date(now).getFullYear(),
+    M = (t, o = { month: 'long' }) => new Date(t).toLocaleString('en', o),
+    at = (yy, m, d = 15) => +new Date(yy, m, d, 12),
+    fly = (title, t, more = {}) =>
+      item('launches', title, { kind: 'Launch', at: t, cc: [], ...(t < now ? { status: 'Launch Successful' } : {}), ...more }),
+    q = (s, ...l) =>
+      analyst(s, {
+        ...view(),
+        items: [
+          item('ransom', 'Chewy named by Falcon', { kind: 'Ransomware', cc: [], text: 'Retail. An attack.' }),
+          item('aid', `Food aid planned for March ${y + 1}, launches later`, { src: 'A' }),
+          ...l,
+        ],
+      }),
+    flown = [
+      fly('Falcon 9 Block 5 | Starlink Group 1', now - 2 * 24 * hour),
+      fly('Starship | Flight 16', now - 9 * 24 * hour),
+      fly('Long March 2C | Yaogan', now - 12 * 24 * hour),
+    ],
+    plan = [
+      fly('Falcon 9 Block 5 | Crew-14', now + 5 * 24 * hour),
+      fly('Ariane 62 | Galileo L15', now + 20 * 24 * hour),
+      fly('Long March 12 | SatNet', now + 21 * 24 * hour),
+      fly('Starship | Flight 17', now + 30 * 24 * hour, { loose: true }),
+      fly('Electron | Aspera', at(y + 1, 2)),
+      fly('New Glenn | Blue Moon', at(y + 1, 2, 20)),
+    ],
+    all_ = [...flown, ...plan],
+    names = a => (a.items || []).map(x => x.title.split(' | ')[0]).join();
+  let a = q(`How many launches are planned in March ${y + 1}?`, ...all_);
+  check(
+    'a month with its year is understood',
+    names(a) === 'Electron,New Glenn' && a.t.startsWith(`2 launches planned in March ${y + 1}`),
+    a,
+  );
+  a = q(`launch on March 20, ${y + 1}`, ...all_);
+  check('so is a date', names(a) === 'New Glenn', a);
+  a = q(`How many launches were there in ${M(now - 400 * 24 * hour)} ${new Date(now - 400 * 24 * hour).getFullYear()}?`, ...all_);
+  check('a time before the list begins is no "none"', /goes back to .* only, so I cannot say what flew/.test(a.t), a);
+  a = q(`launches in ${y + 1}`, ...all_);
+  check('a year alone', /New Glenn/.test(names(a)) && /The list ends on .*so there can be more/.test(a.t), a);
+  const then = new Date(now - 2 * 24 * hour);
+  a = q(`How many rockets flew on ${then.getDate()} ${M(then)}?`, ...all_);
+  check('a day that is over', names(a) === 'Falcon 9 Block 5' && /^1 launch on .*successful/.test(a.t), a);
+  for (const [s, want] of [
+    ['When is the next Falcon 9?', 'Falcon 9 Block 5 | Crew-14'],
+    ['next Starship flight', 'Starship | Flight 17'],
+    ['When is the next Starship?', 'Starship | Flight 17'],
+    ['When does Starship fly?', 'Starship | Flight 17'],
+    ['When may Starship fly?', 'Starship | Flight 17'],
+    ['next Electron', 'Electron | Aspera'],
+    ['next Long March', 'Long March 12 | SatNet'],
+    ['next Ariane 6', 'Ariane 62 | Galileo L15'],
+    ['next Galileo', 'Ariane 62 | Galileo L15'],
+  ]) {
+    a = q(s, ...all_);
+    check(
+      `"${s}" gives the next one first`,
+      a.items?.[0]?.title === want && /^The next launch with/.test(a.t) && !a.items.some(i => i.at < now),
+      a,
+    );
+  }
+  a = q('last Starship', ...all_);
+  check(
+    'the last one of a rocket',
+    names(a) === 'Starship' && /^The last launch with “Starship”: Starship \| Flight 16/.test(a.t),
+    a,
+  );
+  a = q('next Falcon Heavy', ...all_);
+  check('another rocket of that family is not taken for it', /^No planned launch with “Falcon Heavy”/.test(a.t), a);
+  a = q('last Falcon attack', ...all_);
+  check('a gang with the name of a rocket stays a gang', /Chewy/.test(a.items[0].title), a);
+  a = q('rocket fire from Lebanon', ...all_);
+  check('rocket fire is no launch to space', !a.items?.some(i => i.feed === 'launches'), a);
+}
+/* the time in a question, on a fixed day: Friday, 1 January 2027 */
+{
+  const day = +new Date(2027, 0, 1, 10),
+    d = t => (t === Infinity ? 'open' : new Date(t).toLocaleDateString('sv')); // 2027-01-31
+  for (const [q, back, ahead = back] of [
+    ['launches in march 2027', '2027-03-01 2027-04-01'],
+    ['in december', '2026-12-01 2027-01-01', '2027-12-01 2028-01-01'],
+    ['january', '2027-01-01 2027-02-01'],
+    ['how many flew in 2026', '2026-01-01 2027-01-01'],
+    ['last month', '2026-12-01 2027-01-01'],
+    ['next year', '2028-01-01 2029-01-01'],
+    ['on january 7', '2026-01-07 2026-01-08', '2027-01-07 2027-01-08'],
+    ['the 7th of march 2027', '2027-03-07 2027-03-08'],
+    ['2026-12-28', '2026-12-28 2026-12-29'],
+    ['from 3 to 5 march 2027', '2027-03-03 2027-03-06'],
+    ['on monday', '2026-12-28 2026-12-29', '2027-01-04 2027-01-05'],
+    ['last friday', '2026-12-25 2026-12-26'],
+    ['this weekend', '2026-12-26 2026-12-28', '2027-01-02 2027-01-04'],
+    ['next week', '2027-01-04 2027-01-11'],
+    ['yesterday', '2026-12-31 2027-01-01'],
+    ['3 days ago', '2026-12-29 2026-12-30'],
+    ['in the last two weeks', '2026-12-18 2027-01-01'],
+    ['since 30 december', '2026-12-30 2027-01-01'],
+    ['after february 2027', '2027-03-01 open'],
+    ['next long march'],
+    ['when may starship fly'],
+    ['a protest march in paris'],
+    ['march on washington'],
+    ['over 2000 people'],
+  ]) {
+    const t = timeIn(q, day),
+      got = t && [t.back, t.ahead].map(p => `${d(p.from)} ${d(p.to)}`);
+    check(`"${q}" is the right time`, back ? got && got[0] === back && got[1] === ahead : t === null, got);
+  }
+}
 r = ask('upcoming Falcon launches');
 check('so are other ways to ask for launches', r.items?.length === 2 && /Soon/.test(r.items[0].title), r);
 r = ask('Russia launches attack');
@@ -638,8 +803,29 @@ for (const q of ['Was a hospital hit by a cyberattack?', 'ransomware against hos
 }
 r = ask('What is new with cholera?');
 check('what is new with one thing is a question about that thing', r.items?.length === 1 && /Cholera/.test(r.items[0].title), r);
-r = ask('What happened yesterday?');
-check('a day alone gets the assessment, with its period', /last three days/.test(r.t) && r.all, r);
+r = ask('What matters most today?');
+check('what matters today is the assessment', r.all && /Biggest story|Confirmed|Reported/.test(r.t), r);
+{
+  const days = n => new Date(now).setHours(12, 0, 0, 0) - n * 24 * hour,
+    l = [
+      item('news', 'Harbour closed after the storm', { src: 'A', at: days(1) }),
+      item('news', 'Parliament in Oslo meets', { src: 'A', at: days(4) }),
+    ],
+    on = new Date(days(4)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+    q = s => analyst(s, { ...view(), items: l, told: null });
+  let a = q('What happened yesterday?');
+  check('a day alone gets what was reported on it', String(a.items) === String([l[0]]) && /^1 item yesterday/m.test(a.t), a);
+  a = q(`What happened on ${on}?`);
+  check('so does a date', a.items?.length === 1 && /Oslo/.test(a.items[0].title), [on, a]);
+  a = q('What happened in 1999?');
+  check('and a time before everything says so', !a.items && /from that time: in 1999\. The oldest item is from/.test(a.t), a);
+  a = q('storm yesterday');
+  check('a time and a word', a.items.length === 1 && /1 item yesterday with “storm”/.test(a.t), a);
+  a = q('Oslo yesterday');
+  check('a word of another day is not hidden', /No item|Nothing|other days/.test(a.t) && !/^1 item yesterday/m.test(a.t), a);
+}
+r = ask('What is happening in Latin America?');
+check('a region that is no country is looked for and not dropped', /Latin America/.test(r.t) && !r.all, r);
 r = ask('Any news on Japan?');
 check('news first, planned launches last', r.items.length === 3 && /H3/.test(r.items.at(-1).title), r);
 r = ask('Any volcano erupting?');
@@ -1109,7 +1295,22 @@ for (const [what, more] of [
       while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
       return box.scrollTop < was - 100 || box.scrollTop === 0;
     }, was);
-    await settled();
+    // Safari's engine glides on for a while, longer on a busy machine: wait until the box stands still
+    await p.evaluate(() => {
+      let box = document.querySelector('.chat'),
+        last = -1,
+        same = 0;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      return new Promise(done => {
+        const look = () => {
+          same = box.scrollTop === last ? same + 1 : 0;
+          last = box.scrollTop;
+          if (same < 20) requestAnimationFrame(look);
+          else done();
+        };
+        look();
+      });
+    });
     const at = (await place('.chat .turn')).at;
     await write(3);
     check('a reader who scrolls is left alone', Math.abs((await place('.chat .turn')).at - at) < 60, [

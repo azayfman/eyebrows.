@@ -40,7 +40,11 @@ const lands = await p.evaluate(async () => {
     const x = g.countryAt(la, lo);
     return x ? [x.n, x.say || ''].filter(Boolean).join('. ') : '';
   };
-  return Object.fromEntries(
+  const wrong = (await g.cities()).filter(([, cc, , la, lo]) => {
+    const x = g.countryAt(la, lo);
+    return !x || (x.a2 !== cc && x.a2 !== '-99' && !/^(GP|MQ|RE|GF|YT|BQ|SJ|CX|CC|TK)$/.test(cc));
+  });
+  const out = Object.fromEntries(
     Object.entries({
       Manhattan: [40.7831, -73.9712],
       Lagos: [6.45, 3.39],
@@ -49,12 +53,34 @@ const lands = await p.evaluate(async () => {
       Juárez: [31.72, -106.46],
       Detroit: [42.3314, -83.0458],
       Windsor: [42.3, -83.02],
+      // close to a border, with a larger city on the other side of it
+      Shenzhen: [22.544, 114.08],
+      Gangxia: [22.541, 114.0596],
+      'Shenzhen, beside the river': [22.532, 114.117],
+      'Sheung Shui': [22.501, 114.128],
+      Kousséri: [12.078, 15.0306],
+      "N'Djamena": [12.107, 15.044],
+      Aflao: [6.119, 1.19],
+      Lomé: [6.13, 1.222],
+      Macau: [22.19, 113.54],
+      "St Peter's Square": [41.9022, 12.4568],
+      Trastevere: [41.889, 12.469],
+      Malé: [4.1755, 73.5093],
+      'an atoll of the Maldives': [1.9, 73.55],
+      Chonhar: [46.03, 34.55],
+      'the bay west of Armyansk': [45.9, 33.66],
+      // towns beside a disputed area, and in it
+      Adler: [43.43, 39.92],
+      'La Línea': [36.168, -5.348],
+      Gibraltar: [36.14, -5.353],
+      Gagra: [43.28, 40.27],
       Yalta: [44.4952, 34.1663],
       Laayoune: [27.1536, -13.2033],
       'New York, 40 km out': [40.3, -73.4],
       'middle of the Atlantic': [30, -40],
     }).map(([k, v]) => [k, spot(...v)]),
   );
+  return { ...out, wrong: wrong.slice(0, 9).map(c => c.slice(0, 2).join()) };
 });
 for (const [k, v] of Object.entries({
   Manhattan: 'United States',
@@ -64,11 +90,53 @@ for (const [k, v] of Object.entries({
   Juárez: 'Mexico',
   Detroit: 'United States',
   Windsor: 'Canada',
+  Shenzhen: 'China',
+  Gangxia: 'China',
+  'Shenzhen, beside the river': 'China',
+  'Sheung Shui': 'Hong Kong',
+  Kousséri: 'Cameroon',
+  "N'Djamena": 'Chad',
+  Aflao: 'Ghana',
+  Lomé: 'Togo',
+  Macau: 'Macao',
+  "St Peter's Square": 'Vatican',
+  Trastevere: 'Italy',
+  Malé: 'Maldives',
+  'an atoll of the Maldives': 'Maldives',
+  Chonhar: 'Ukraine',
+  'the bay west of Armyansk': 'Crimea (claimed by Russia and Ukraine)',
+  Adler: 'Russia',
+  'La Línea': 'Spain',
+  Gibraltar: 'Gibraltar (claimed by',
+  Gagra: 'Abkhazia (claimed by',
 }))
   check(`${k} is in ${v}`, lands[k].startsWith(v), lands[k]);
+check('every city of the list is in its own country, and none is at sea', !lands.wrong.length, lands.wrong);
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);
 check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
 check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);
+
+/* ---- what stands under a layer ---- */
+const twice = await p.evaluate(async () => {
+  const at = f => new URL(f, document.baseURI).href,
+    { GROUPS } = await import(at('js/map/layers.js')),
+    told = await (await fetch(at('data/manifest.json'))).json(),
+    from = { ransom: 'ransomware', rad: 'radiation', mil: 'milair', censor: 'ooni', choke: 'chokepoints' },
+    words = t =>
+      new Set(
+        t
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter(w => w.length > 3),
+      );
+  // sentences of which nearly every word stands in the other text too
+  return GROUPS.flatMap(g => g.layers)
+    .map(l => [l.id, l.note, told[from[l.id] || l.id]?.note])
+    .filter(
+      ([, a, b]) => a && b && b.split('. ').some(x => [...words(x)].filter(w => words(a).has(w)).length / words(x).size > 0.5),
+    );
+});
+check('no layer says the same thing twice', !twice.length, twice);
 
 /* ---- the search ---- */
 const found = await p.evaluate(async () => {
@@ -87,6 +155,11 @@ const found = await p.evaluate(async () => {
     'Paris, Texas',
     'Georgia',
     'Springfield',
+    'Bali',
+    'Bali, Indonesia',
+    'Santiago',
+    'Santa Cruz',
+    'Florida',
   ])
     out[q] = (await g.localPlaces(q, 6)).map(o => ({ name: o.name, sub: o.sub, sure: !!o.sure, box: o.box, cc: o.cc }));
   out.fr = g.countryAt(48.8, 2.3).main;
@@ -116,6 +189,24 @@ check('Georgia and Springfield could be several places', !first('Georgia').sure 
   first('Georgia'),
   first('Springfield'),
 ]);
+check(
+  'Bali is not taken for a suburb of Kolkata: the island comes first, and it is asked',
+  /Indonesia/.test(first('Bali').sub) && !first('Bali').sure && found.Bali.some(x => /India$/.test(x.sub)),
+  found.Bali,
+);
+check(
+  'two towns of one name in one country can be told apart',
+  new Set(found.Bali.map(x => x.name + x.sub)).size === found.Bali.length &&
+    found.Bali.some(x => x.sub === 'near Kolkata, India') &&
+    new Set(found['Santa Cruz'].map(x => x.name + x.sub)).size === found['Santa Cruz'].length,
+  [found.Bali, found['Santa Cruz']],
+);
+check('with its country there is no question', first('Bali, Indonesia').sure, first('Bali, Indonesia'));
+check(
+  'a small province far away is no reason to ask',
+  first('Santiago').sure && first('Santiago').cc === 'CL' && first('Florida').sure && first('Florida').cc === 'US',
+  [first('Santiago'), first('Florida')],
+);
 
 /* ---- answers from outside bring their outline ---- */
 const park = await p.evaluate(async () => {
@@ -126,7 +217,7 @@ check('a park found outside is shown whole', park?.box?.join() === '-111.15,44.1
 
 /* ---- the ruler ---- */
 const m = await p.evaluate(async () => {
-  const { areaOf, shortest } = await import(new URL('js/map/measure.js', document.baseURI).href),
+  const { areaOf, shapesOf, shortest } = await import(new URL('js/map/measure.js', document.baseURI).href),
     way = shortest([
       [-0.1276, 51.5072],
       [139.6917, 35.6895],
@@ -163,6 +254,12 @@ const m = await p.evaluate(async () => {
     low: Math.min(...south.map(c => c[1])),
     jump: Math.max(...south.slice(1).map((c, i) => Math.abs(c[0] - south[i][0]))),
     ends: [way[0], way.at(-1)],
+    // an area as it is drawn, here and in Geoint: from the North Atlantic over the Caspian Sea to the Gulf of Guinea
+    drawn: shapesOf([
+      [-40, 50],
+      [51, 42],
+      [3, 2],
+    ]).features.map(f => [f.properties.k, f.geometry.type, f.geometry.coordinates.flat(f.geometry.type === 'Polygon' ? 1 : 0)]),
   };
 });
 check('Seattle, Los Angeles and Miami hold 2.9 million km²', Math.abs(m.three / 2.93e6 - 1) < 0.01, m.three);
@@ -171,6 +268,13 @@ check('an area round the pole is not the rest of the world', m.cap > 2e7 && m.ca
 check('one degree at the equator', Math.abs(m.deg / 12364 - 1) < 0.005, m.deg);
 check('London to Tokyo goes over the far north', m.top > 69 && m.top < 73 && m.steps > 90, m);
 check('Sydney to Santiago goes far south, in one piece over the date line', m.low < -60 && m.jump < 20, m);
+check(
+  'the ruler draws the curve it measures, and the area with the same sides',
+  m.drawn.map(d => d[0]).join('') === 'alppp' &&
+    Math.max(...m.drawn[1][2].map(c => c[1])) > 56 &&
+    m.drawn[1][2].every(c => m.drawn[0][2].some(d => d.join() === c.join())),
+  m.drawn.map(d => [d[0], d[1], d[2].length]),
+);
 check(
   'a way begins and ends where it was pressed',
   Math.abs(m.ends[0][1] - 51.5072) < 1e-6 && Math.abs(m.ends[1][0] - 139.6917) < 1e-6,
@@ -192,10 +296,20 @@ const sent = await p.evaluate(async () => {
         facts: [
           ['Depth', '10 km'],
           ['When', 'x'],
+          ['Rain', 'yellow'],
+          ['Rain', 'orange'],
+          ['Rain', 'yellow'],
         ],
         links: [
           ['USGS', 'https://example.com/q'],
           ['More', 'https://example.com/m'],
+          ['t.me', 'https://example.com/1'],
+          ['t.me', 'https://example.com/2'],
+          ['t.me', 'https://example.com/3'],
+          ['t.me', 'https://example.com/2'],
+          ['x.com', 'https://example.com/4'],
+          ['y.com', 'https://example.com/5'],
+          ['z.com', 'https://example.com/6'],
         ],
         source: 'USGS',
       },
@@ -240,6 +354,15 @@ check(
     q.facts['Link, More'],
   q,
 );
+check(
+  'every link arrives, also when several have the same name',
+  Object.entries(q.facts)
+    .filter(([k]) => /^Link/.test(k))
+    .map(([k, v]) => k.slice(6) + v.at(-1))
+    .join() === 'Morem,t.me1,t.me (2)2,t.me (3)3,x.com4,y.com5,z.com6',
+  q.facts,
+);
+check('and every fact', q.facts.Rain === 'yellow' && q.facts['Rain (2)'] === 'orange' && !q.facts['Rain (3)'], q.facts);
 check(
   'two fires are told apart',
   sent.fires[0].label !== sent.fires[1].label && /near .*Texas/.test(sent.fires[1].label),

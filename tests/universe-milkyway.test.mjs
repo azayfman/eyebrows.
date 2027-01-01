@@ -1,7 +1,7 @@
 // The Milky Way, the nebulae and the pulsars: the catalogues, and in a real browser that the galaxy, a nebula from inside and a pulsar show.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { browser, checks, context, open, serve } from './lib.mjs';
+import { browser, checks, context, open, rough, serve } from './lib.mjs';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
 import { GREATS, LOOKS, TILES, lookOf } from '../js/universe/layers/nebulae-kinds.js';
 import { PARTS, linesOf } from '../js/universe/look/parts.js';
@@ -123,10 +123,33 @@ check('a nebula gets the same look every time', String(lookOf('Sh2-101', 'hii'))
       'Sh2-216': 'PNG158.6+00.7',
       'NGC 2238': 'NGC2237',
       'G263.9-03.3': 'vela-snr',
+      'NGC 7538': 'Sh2-158',
+      'NGC 2175': 'Sh2-252',
+      'IC 2159': 'Sh2-252',
+      'HII G039.887-01.273': 'Sh2-74',
+      'HII G076.361-00.625': 'Sh2-106',
+      'NGC 7822': 'Sh2-171',
+      'NGC 2467': 'Sh2-311',
+      'NGC 1624': 'Sh2-212',
+      'NGC 6857': 'Sh2-100',
+      'IC 1470': 'Sh2-156',
+      'IC 5134': 'NGC7129',
+      'IC 2948': 'IC2944',
+      'vdB 36': 'IC2118',
     }).filter(
       ([n, id]) => !of(id).includes(n) || neb.list.some(r => r[0] !== id && (r[0] === n || r[1] === n || r[2].includes(n))),
     );
   check('what has two numbers is there only once and answers to both', !twice.length, twice);
+  // no number of a catalogue of glowing clouds may lead to two of them
+  const numbers = new Map();
+  for (const [id, l] of [...great, ...neb.list.filter(r => r[3] < 2).map(r => [r[0], [r[1], ...r[2]]])])
+    for (const n of l) {
+      const k = n.replace(/^(Sharpless |S(?=\d))/, 'Sh2-').replace(/\s/g, '');
+      if (/^(Sh2-|NGC|IC|RCW|vdB)\d/.test(k)) numbers.set(k, (numbers.get(k) || new Set()).add(id));
+    }
+  const shared = [...numbers].filter(([, s]) => s.size > 1).map(([n, s]) => [n, ...s]);
+  check('no number leads to two nebulae', numbers.size > 600 && !shared.length, shared);
+  check('and each has a name', !neb.list.some(r => [r[1], ...r[2]].some(n => !n.trim())));
   check('no name is cut off', !neb.list.some(r => [r[1], ...r[2]].some(n => /\([^)]*$/.test(n))));
   const call = Object.entries({
     'Medusa Nebula': 'PNG205.1+14.2',
@@ -158,8 +181,32 @@ check('a nebula gets the same look every time', String(lookOf('Sh2-101', 'hii'))
       ['PSR J1856+0113', 'SNRG034.7-00.4'],
       ['PSR J1513-5908', 'SNRG320.4-01.2'],
       ['PSR J0835-4510', 'vela-snr'],
+      ['PSR J0538+2817', 'Simeis147'],
+      ['PSR J1841-0456', 'SNRG027.4+00.0'],
+      ['PSR J1016-5857', 'SNRG284.3-01.8'],
+      ['PSR J2229+6114', 'SNRG106.3+02.7'],
+      ['Swift J1834.9-0846', 'SNRG023.3-00.3'],
     ].filter(([a, b]) => Math.abs(pul.find(p => p[0] === a)[4] - at(b)) > 8);
   check('pulsars stand in what is left of their star', !apart.length, apart);
+  const { old, young } = json('stars-clusters.json.gz'),
+    /** Parsecs between a pulsar and the star cluster that it is said to be in. */
+    from = (p, l) =>
+      (c => (c ? Math.hypot(...fromRaDec(p[2], p[3], p[4]).map((v, i) => v - c[2 + i])) : Infinity))(l.find(c => c[0] === p[9])),
+    balls = pul.filter(p => p[8] & 8),
+    // the farthest ones, at the edge of M15 and NGC 6517, are 45 parsecs from the middle
+    lone = balls.filter(p => p[9] && from(p, old) > 60);
+  check('pulsars of a ball of stars stand in it', balls.length > 250 && !lone.length, lone);
+  check(
+    'and every one says in which, but for the one in a cluster that is not in the list',
+    balls.filter(p => !p[9]).length <= 1,
+    balls.filter(p => !p[9]),
+  );
+  const open = pul.filter(p => p[8] & 32);
+  check(
+    'the magnetar of Westerlund 1 stands in it, and others in their clusters',
+    open.some(p => p[9] === 'Westerlund 1') && open.every(p => from(p, young) < 30),
+    open.map(p => [p[0], p[9], from(p, young)]),
+  );
   check(
     'the magnetar at the middle of the galaxy stands beside its black hole',
     (p => Math.hypot(...fromRaDec(p[2], p[3], p[4]).map((v, i) => v - CENTRE[i])) < 0.3)(
@@ -288,6 +335,57 @@ check(
       /if the distance is right/.test(facts.find(f => f[0] === 'Size')[1]),
     facts,
   );
+}
+{
+  // one cloud, one entry, whichever of its numbers somebody types
+  const want = {
+      'NGC 7538': 'Sh2-158',
+      'Sharpless 158': 'Sh2-158',
+      'NGC 2175': 'Sh2-252',
+      'Monkey Head Nebula': 'Sh2-252',
+      'Sharpless 74': 'Sh2-74',
+      'HII G039.887-01.273': 'Sh2-74',
+      'Sharpless 106': 'Sh2-106',
+      'HII G076.361-00.625': 'Sh2-106',
+    },
+    got = await uni(async (U, l) => {
+      const out = {};
+      for (const q of l) {
+        const same = s => s.replace(/\s/g, '').toLowerCase();
+        out[q] = (await U.items.search(q, 20)).filter(x => x.kind === 'nebula' && [x.name, ...x.also].some(n => same(n) === same(q))).map(x => x.id); // prettier-ignore
+      }
+      return out;
+    }, Object.keys(want));
+  check(
+    'a cloud with several numbers is found once by each of them',
+    Object.entries(want).every(([q, id]) => String(got[q]) === id),
+    got,
+  );
+  const rows = await uni(
+    (U, l) => l.map(id => Object.fromEntries(U.items.find(id).facts(0))),
+    ['PSR J1641+3627G', 'PSR J1841-0456', 'PSR J1016-5857'],
+  );
+  check(
+    'a pulsar says which cluster or which remnant it belongs to, and when that is not sure',
+    rows[0]['Star cluster'] === 'M13' &&
+      rows[1]['Left of the same star'] === 'Kes 73' &&
+      rows[2]['Perhaps from the same star'] === 'MSH 10-53' &&
+      /^about .*radio waves/.test(rows[2].Distance),
+    rows,
+  );
+  const all = await uni(async U => {
+      const out = [];
+      for (const k of ['nebula', 'pulsar', 'magnetar', 'part'])
+        for (const x of await U.items.list(k, 0, 500))
+          for (const [a, b] of typeof x.facts === 'function' ? await x.facts(0) : x.facts || [])
+            if (/^(Width|Length|Size|Distance)/.test(a)) out.push([x.id, a, String(b)]);
+      return out;
+    }),
+    fine = all.filter(x => !rough(x[2]));
+  check('no distance and no size is given finer than it is known', all.length > 1500 && !fine.length, [
+    all.length,
+    fine.slice(0, 5),
+  ]);
 }
 check('and lists count them', (await uni(U => U.items.count('nebula'))) > 4000);
 

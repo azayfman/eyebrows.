@@ -63,7 +63,8 @@ const places = {
             same: true,
           }),
         ];
-      const l = (await localPlaces(q.text).catch(() => [])).map(to),
+      const found = await localPlaces(q.text).catch(() => []),
+        l = found.map(p => to({ ...p, others: p.same ? found.filter(o => o !== p && o.same) : [] })),
         code = /^[a-z]{3,4}$/i.test(q.text) && q.text.toUpperCase();
       const ports = (await air)
         .map(a => [a, code && (a[3] === code || a[4] === code) ? 4 : Math.min(3, fits(q, a[0]))])
@@ -203,24 +204,25 @@ const DESK = {
   hash: ['threat', 'file by its fingerprint'],
   vessel: ['marint', 'ship'],
   aircraft: ['airint', 'aircraft'],
+  flight: ['airint', 'flight'],
 };
-const CERTAIN = ['domain', 'ip', 'asn', 'email', 'phone', 'vehicle', 'crypto', 'cve', 'hash', 'vessel'];
 const lookups = {
   id: 'lookups',
   title: 'Look it up in Investigate',
   async load() {
-    const { guess, refang } = await import('./inv/kinds.js');
+    const { ways, refang } = await import('./inv/kinds.js');
     return (q, go) => {
-      const text = refang(q.text.trim());
-      let kind = guess(text),
-        label = text;
-      if (kind === 'url')
+      const text = refang(q.text.trim()),
+        w = ways(text); // what it can be looked up as, the same answer as in Investigate
+      let { sure, label, kinds } = w;
+      if (kinds[0] === 'url')
         try {
           label = new URL(/^https?:/i.test(text) ? text : 'https://' + text).hostname.replace(/^www\./, '');
-          kind = 'domain';
+          kinds = ['domain'];
         } catch {
           return [];
         }
+      kinds = kinds.filter(k => DESK[k]);
       const as = k => `as ${/^[aei]/.test(DESK[k][1]) ? 'an' : 'a'} ${DESK[k][1]}`;
       const line = (k, sure) => ({
         ...(sure ? { name: label, sub: `Look it up ${as(k)}` } : { name: `Look up “${label}” ${as(k)}` }),
@@ -229,13 +231,10 @@ const lookups = {
         further: !sure, // only an offer
         pick: () => go.lookup(DESK[k][0], k, label),
       });
-      if (CERTAIN.includes(kind)) return [line(kind, true)];
+      if (sure && kinds.length) return kinds.map(k => line(k, true));
       if (label.length < 3 || parseCoords(text)) return [];
-      const one = !/\s/.test(label);
       return [
-        ...(kind === 'aircraft' ? [line('aircraft')] : []),
-        line('org'),
-        ...(one ? (label.length < 31 ? [line('username')] : []) : [line('person')]),
+        ...kinds.filter(k => k !== 'username' || label.length < 31).map(k => line(k)),
         { name: `Look for “${label}” in the news`, further: true, pick: () => go.lookup('newsint', '', label) },
       ];
     };
@@ -463,6 +462,7 @@ export function finder(form, input, box, open) {
       had = new Set(l.find(g => g.id === 'places')?.rows.map(p => p.name + p.sub)),
       more = found
         .filter(p => !had.has(p.name + p.sub))
+        .map(p => ({ ...p, others: found.filter(o => o !== p && fold(o.name) === fold(p.name)) }))
         .map(p => ({ ...p, score: Math.max(2.5, fits(q, p.name)), sure: false, pick: () => go.place(p) }));
     if (me !== turn) return;
     l = await gather(q, more);

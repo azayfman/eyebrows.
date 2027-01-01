@@ -2,7 +2,7 @@
 // The map screen itself: what is on it, what the panels say, and that nothing is left behind.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { checks, serve, browser, context, open, phone, root, together } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, phone, root, together } from './lib.mjs';
 
 const { check, done } = checks('map view');
 /* As the published site will be: with a small file of counts beside the large list of plate readers. */
@@ -119,7 +119,7 @@ const station = (stationuuid, geo_long, host = stationuuid) => ({
 });
 const heard = []; // what was asked of the stations and of their list
 /* Waits until f gives something true inside the page. */
-const until = (p, f, arg, ms = 25000) =>
+const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,
@@ -332,7 +332,7 @@ const jobs = [
       const real = Date.now;
       window.ahead = 0;
       Date.now = () => real() + window.ahead;
-      S.select({ title: 'Cam', img: 'https://cam.test/a.png', liveImg: true }, [10, 10]);
+      S.select({ title: 'Cam', img: 'https://cam.test/a.png', liveImg: true, pace: 20 }, [10, 10]);
     });
     await until(p, () => document.querySelector('.camimg')?.naturalWidth);
     const n1 = pictures;

@@ -1776,12 +1776,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
 }
 {
+  let n = 50; // each stands at a spot of its own
   const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
     cam = (id, more) => ({
       title: 'Cam ' + id,
       url: page + id,
       status: 'Active',
-      latitude: '44.5',
+      latitude: '44.' + n++,
       longitude: '-110.8',
       relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park', states: 'WY,MT,ID' }],
       ...more,
@@ -1800,6 +1801,14 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           cam('test', { title: 'Test' }),
           cam('off', { status: 'Inactive' }),
           cam('quiz', { title: 'Question 3' }),
+          cam('empty'),
+          cam('over'),
+          cam('player'),
+          // the same one again, without its place
+          cam('player2', { title: 'Cam player', latitude: '', longitude: '' }),
+          cam('asks'),
+          // three of different names at one spot
+          ...['Lake', 'Peak', 'Gate'].map(n => cam('spot' + n, { title: n, latitude: '44.1', longitude: '-110.1' })),
         ],
       },
     ],
@@ -1807,6 +1816,15 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=still', '<img alt="" id="webcamRefreshImage" src="https&#x3a;&#x2f;&#x2f;www.nps.gov&#x2f;webcams-yell&#x2f;a.jpg" />'],
     ['id=live', '<iframe src="https://www.youtube.com/embed/abcdefghijk?rel=0"></iframe>'],
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
+    ['watch?v=notallowed1', new Response('', { status: 401 })],
+    ['id=over', '<iframe src="https://www.youtube.com/embed/nolonger901"></iframe>'],
+    ['id=empty', '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>'],
+    [
+      'id=player',
+      '<div class="Multimedia__WebcamContainer"><script src=\'https://share.earthcam.net/embed/Yell/\'></script></div><div class="Multimedia__Content">',
+    ],
+    ['id=asks', '<img id="webcamRefreshImage" src="https://pixelcaster.com/yosemite/webcams/ahwahnee2.jpg" />'],
+    ...['Lake', 'Peak', 'Gate'].map(n => ['id=spot' + n, `<img id="webcamRefreshImage" src="/webcams-yell/${n}.jpg" />`]),
     ['id=gone', '<iframe src="https://www.youtube.com/embed/ended567890"></iframe> Thanks to Explore.org'],
     ['id=film', '<iframe src="https://www.youtube.com/embed/bestof67890"></iframe>'],
     ['watch?v=abcdefghijk', { title: 'x' }],
@@ -1860,9 +1878,27 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   );
   same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
     ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell, 0],
-    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0],
-    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell, 0],
-    ['Cam gone', 44.5, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    // without a place of its own: somewhere in this park
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
+    ['Cam closed', 44.52, -110.8, '', 0, '', page + 'closed', yell, 0],
+    ['Cam gone', 44.53, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    // one that can only be watched on its page, once, and one whose owner wants to be asked first
+    ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
+    ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    // the park gives one spot to cameras that stand apart
+    ...['Lake', 'Peak', 'Gate'].map(n => [
+      n,
+      44.1,
+      -110.1,
+      `https://www.nps.gov/webcams-yell/${n}.jpg`,
+      0,
+      '',
+      page + 'spot' + n,
+      yell,
+      0,
+      '',
+      1,
+    ]),
     ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea', 1],
     [
       'North',
@@ -1887,6 +1923,11 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       3,
     ],
   ]);
+  check(
+    'parks: pages that show nothing are left out, and a pace is there for every owner of pictures',
+    !rows.some(x => /empty|over/.test(x[6])) && data.pace.length === data.by.length && data.pace.slice(0, 4).every(n => n >= 60),
+    data.pace,
+  );
   same(
     'parks: every camera belongs to a state, a country or the sea, and each of these to a group',
     [data.in.slice(0, 4), data.land.slice(0, 4)],
@@ -2074,13 +2115,14 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   }
   const sky = (await read('orbiting.json')).data.rows,
     silent = sky.filter(q => !q[11] && !/DEB|R\/B/.test(q[1])),
-    missing = ['VANGUARD 1', 'ENVISAT', 'LANDSAT 1', 'COBE', 'SYNCOM 3', 'TOPEX/POSEIDON'].filter(
-      n => !sky.some(q => q[1].startsWith(n)),
-    );
+    missing =
+      'VANGUARD 1,VANGUARD 2,VANGUARD 3,ENVISAT,LANDSAT 1,COBE,SYNCOM 3,TOPEX/POSEIDON,TERRA,ALOUETTE 1,DFH 1,PROSPERO,SPOT 1,SPOT 2,HIMAWARI-1,TELSTAR 1,HIPPARCOS'
+        .split(',')
+        .filter(n => !sky.some(q => q[1].startsWith(n)));
   check('the copy of what circles the Earth has the famous silent satellites', !missing.length, missing);
   check(
     'and most kinds of them, not only Soviet ones',
-    silent.filter(q => !q[1].startsWith('COSMOS')).length > 600,
+    silent.filter(q => !q[1].startsWith('COSMOS')).length > 1500,
     silent.length,
   );
   check('every point in the copies is a place on Earth', !bad.length, bad.slice(0, 5));
@@ -2112,6 +2154,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       'TV RING 1,1999-001A,30001,PAY,+,US,1999-01-01,,EA,\n' +
       Array.from({ length: 40 }, (_, i) => `QUIET ${i},1970-0${10 + i}A,${40000 + i},PAY,-,US,1970-01-01,,EA,\n`).join('') +
       'GONE,1980-001A,11111,PAY,-,US,1980-01-01,1990-01-01,EA,\n' +
+      'USA 1,1981-001A,11112,PAY,-,US,1981-01-01,,EA,NEA\nUSA 2,1981-002A,11113,PAY,+,US,1981-01-01,,EA,NEA\n' +
       'AT THE MOON,2009-031A,35315,PAY,+,US,2009-06-18,,MO,\n',
     all = [
       ['satcat.csv', cat],
@@ -2133,8 +2176,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   );
   check('orbiting: one that is only in the ring list still works when the catalogue says so', has(first, 30001)?.[11] === 1);
   check(
-    'orbiting: what has fallen down or circles the Moon is not asked for',
-    !first.asked.some(u => /CATNR=(11111|35315)/.test(u)) && first.asked.filter(u => /CATNR=/.test(u)).length < 30,
+    'orbiting: what has fallen down, circles the Moon or has no published orbit is not asked for',
+    !first.asked.some(u => /CATNR=(1111|35315)/.test(u)) && first.asked.filter(u => /CATNR=/.test(u)).length < 30,
     first.asked.filter(u => /CATNR=/.test(u)).length,
   );
   const second = await run(
@@ -2157,13 +2200,91 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     blind.data?.rows.length === first.data.rows.length && has(blind, 30001)?.[11] === 1 && has(blind, 27386)?.[11] === 0,
     blind.error || [blind.data.rows.length, first.data.rows.length],
   );
-  const old = first.data.rows.map(q => (q[0] === 5 ? q.with(3, q[3] - 30) : q)),
-    third = await run(
-      'orbiting',
-      all.filter(([k]) => !/CATNR/.test(k)),
-      { prev: { data: { ...first.data, rows: old } } },
-    );
-  check('orbiting: an orbit of a month ago is not kept', third.data && !has(third, 5), third.error);
+  const aged = days => ({
+      prev: { data: { ...first.data, rows: first.data.rows.map(q => (q[0] === 5 ? q.with(3, q[3] - days) : q)) } },
+    }),
+    quiet = all.filter(([k]) => !/CATNR/.test(k)),
+    month = await run('orbiting', quiet, aged(30)),
+    older = await run('orbiting', quiet, aged(45));
+  check('orbiting: a silent satellite is still there when its last orbit is a month old', has(month, 5)?.[11] === 0, month.error);
+  check('orbiting: but not when it is much older', older.data && !has(older, 5), older.error);
+  const stale = await run(
+    'orbiting',
+    [
+      ['satcat.csv', cat],
+      ['raw.githubusercontent.com', [orbit(25544, 'ISS (ZARYA)', '1998-067A', 15)]],
+      ['CATNR=', []],
+    ],
+    { prev: { data: first.data } },
+  );
+  check(
+    'orbiting: when only an older copy of the working ones answers, the newer orbit stays and nobody is asked for one by one',
+    has(stale, 25544)?.[3] === has(first, 25544)[3] && !stale.asked.some(u => /CATNR/.test(u)),
+    stale.error || stale.asked.filter(u => /CATNR/.test(u)).length,
+  );
+  check(
+    'orbiting: it is said how many have no published orbit',
+    / 2 satellites are missing because nobody publishes their orbits/.test(first.extra.note),
+    first.extra.note,
+  );
+}
+/* two months of it, two runs a day: who is silent must not come and go */
+{
+  const start = Date.parse('2027-03-01T05:00:00Z'),
+    clock = Date.now,
+    DAY = 864e5,
+    // half of them have a name that a list brings, the others are asked for one by one. Number 7 never has an orbit
+    silent = Array.from({ length: 520 }, (_, i) => [50000 + i, i % 2 ? `QUIET ${i}` : `SAT ${i}`, i % 97 === 7]),
+    later = Array.from({ length: 60 }, (_, i) => [60000 + i, `LATE ${i}`, false]),
+    json = l =>
+      l.map(([id, n]) => ({
+        NORAD_CAT_ID: id, OBJECT_NAME: n, OBJECT_ID: '1970-010A', EPOCH: new Date(Date.now() - DAY).toISOString().slice(0, 19),
+        MEAN_MOTION: 15, ECCENTRICITY: 0.001, INCLINATION: 98, RA_OF_ASC_NODE: 1, ARG_OF_PERICENTER: 2, MEAN_ANOMALY: 3, BSTAR: 0,
+      })), // prettier-ignore
+    gone = new Map(), // number -> in how many runs it was missing
+    most = [];
+  let copy = null;
+  try {
+    for (let i = 0; i < 124; i++) {
+      // now and then a run does not happen, and for two days CelesTrak is silent
+      if (i % 11 === 5) continue;
+      Date.now = () => start + (i * DAY) / 2;
+      const shut = i >= 60 && i < 64,
+        // one stops working every day, so the list of those to ask for never stays the same
+        now = [...silent, ...later.slice(0, i >> 1)],
+        open = now.filter(x => !x[2]),
+        got = await run(
+          'orbiting',
+          shut
+            ? []
+            : [
+                [
+                  'satcat.csv',
+                  'OBJECT_NAME,OBJECT_ID,NORAD_CAT_ID,OBJECT_TYPE,OPS_STATUS_CODE,OWNER,LAUNCH_DATE,DECAY_DATE,ORBIT_CENTER,DATA_STATUS_CODE\n' +
+                    now.map(([id, n]) => `${n},1970-010A,${id},PAY,-,US,1970-01-01,,EA,`).join('\n'),
+                ],
+                ['GROUP=active', json([[25544, 'ISS (ZARYA)']])],
+                ['NAME=SAT', () => json(open.filter(x => x[1].startsWith('SAT')))],
+                ['CATNR=', u => json(open.filter(x => x[0] === +u.match(/CATNR=(\d+)/)[1]))],
+                ['gp.php', []],
+              ],
+          { prev: copy && { data: copy } },
+        );
+      if (!got.data) throw new Error(got.error);
+      copy = got.data;
+      most.push(got.asked.length);
+      const have = new Set(copy.rows.map(q => q[0]));
+      if (i > 32) for (const [id] of silent.filter(x => !x[2])) if (!have.has(id)) gone.set(id, (gone.get(id) || 0) + 1);
+      if (i === 123) {
+        const late = later.slice(0, 50).filter(x => !have.has(x[0]));
+        check('orbiting: what fell silent meanwhile is there too', !late.length, late.length);
+      }
+    }
+  } finally {
+    Date.now = clock;
+  }
+  check('orbiting: for two months no silent satellite comes and goes', !gone.size, [gone.size, [...gone].slice(0, 5)]);
+  check('orbiting: and CelesTrak is asked for little each time', Math.max(...most.slice(1)) < 40, Math.max(...most.slice(1)));
 }
 {
   const land = (n, a2, pop, x) => ({ n, a2, pop, x, t: 'Polygon', g: [[[x, 0]]] }),

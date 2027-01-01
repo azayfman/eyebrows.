@@ -2,6 +2,7 @@
 import { h, set, btn, facts, num, pickFile, plural, toast, day } from '../core/dom.js';
 import { height, imperial, speed } from '../core/units.js';
 import { km } from '../core/geo.js';
+import { shortest } from '../map/measure.js';
 import { there } from '../crime/time.js';
 import * as G from './model.js';
 import { area, dist, readShapes } from './geotools.js';
@@ -13,6 +14,25 @@ const PINK = '#ff9ecb',
     const m = Math.round(s / 60);
     return s < 90 ? `${Math.round(s)} seconds` : m < 90 ? `${m} minutes` : `${Math.floor(m / 60)} h ${m % 60} min`;
   };
+
+/* Lines as their length is counted: along the shortest way between two points, which shows on the map when they are far apart. */
+const asMeasured = ({ type, coordinates: c }) => ({
+  type,
+  coordinates: type === 'LineString' ? shortest(c) : type === 'MultiLineString' ? c.map(l => shortest(l)) : c,
+});
+/* [[west, south], [east, north]] of all that is drawn. A curve goes further than the points it joins. */
+const boxOf = features => {
+  const b = [
+      [Infinity, Infinity],
+      [-Infinity, -Infinity],
+    ],
+    walk = c => {
+      if (Array.isArray(c[0])) return c.forEach(walk);
+      for (const i of [0, 1]) [b[0][i], b[1][i]] = [Math.min(b[0][i], c[i]), Math.max(b[1][i], c[i])];
+    };
+  for (const f of features) walk(f.geometry.coordinates);
+  return b;
+};
 
 /** X: the desk, with { map(), ready(), tell(position, content), names(id, colour) }. Gives { tab, hit }. */
 export function importedFiles(X) {
@@ -155,7 +175,7 @@ export function importedFiles(X) {
       );
     };
     const fit = f => {
-        X.map().fitBounds(f.box, { padding: 50, maxZoom: 16 });
+        X.map().fitBounds(f.view, { padding: 50, maxZoom: 16 });
         X.look();
       },
       drop = f => {
@@ -202,13 +222,13 @@ export function importedFiles(X) {
         g.zone = await zoneNear(y, x).catch(() => 'UTC');
         await X.ready();
         const map = X.map();
-        map.addSource(g.id, {
-          type: 'geojson',
-          data: {
-            type: 'FeatureCollection',
-            features: g.features.map(({ type, geometry, properties }) => ({ type, geometry, properties })),
-          },
-        });
+        const features = g.features.map(({ type, geometry, properties }) => ({
+          type,
+          geometry: asMeasured(geometry),
+          properties,
+        }));
+        g.view = boxOf(features);
+        map.addSource(g.id, { type: 'geojson', data: { type: 'FeatureCollection', features } });
         const of = (kind, type, geometry, paint) =>
           map.addLayer({ id: g.id + kind, type, source: g.id, filter: ['==', ['geometry-type'], geometry], paint });
         of('f', 'fill', 'Polygon', { 'fill-color': PINK, 'fill-opacity': 0.18 });

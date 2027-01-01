@@ -185,6 +185,8 @@ for (const [name, lat, lon, zone, day, at, alt, az, rise, set, top] of [
 }
 check('directions', Math.round(bearing([0, 0], [0, 1])) === 90 && Math.round(bearing([0, 179.5], [0, -179.5])) === 90);
 check('an area', Math.abs(ringArea([[0, 0], [1, 0], [1, 1], [0, 1]]) - 12364) < 10); // prettier-ignore
+check('an area round a pole', Math.abs(ringArea([[0, 60], [90, 60], [180, 60], [-90, 60]]) / 1e6 - 34.17) < 0.05); // prettier-ignore
+check('a large area with straight sides', Math.abs(ringArea([[0, 0], [90, 0], [0, 90]]) / 1e6 - 40.59) < 0.05); // prettier-ignore
 
 /* ---- the screen ---- */
 const srv = await serve(),
@@ -843,6 +845,68 @@ check(
     check('from far away too', right(l) && l[0][2] === 5, l);
     l = await lines(20);
     check('and from close by, as long as before', right(l) && l[0][2] === 20, l);
+
+    // far apart, the ruler follows the globe: Seattle, Los Angeles and Miami. On a straight line to Miami 99° west is at 29.9° north
+    await p.evaluate(() => window.geoMap.jumpTo({ center: [-100, 38], zoom: 2 }));
+    await p.getByRole('button', { name: 'Measure' }).click();
+    for (const [at, said] of [
+      [[-122.33, 47.61], /the next point/],
+      [[-118.24, 34.05], /towards \d+°/],
+      [[-80.19, 25.76], /area inside/],
+    ]) {
+      // the line of text above the map makes it lower, and the map follows a moment later
+      const spot = await p.waitForFunction(at => {
+        const m = window.geoMap,
+          [a, b] = [m.getCanvas(), m.getContainer()].map(e => e.getBoundingClientRect());
+        if (Math.abs(a.height - b.height) > 1) return null;
+        const q = m.project(at);
+        return [q.x + a.x, q.y + a.y];
+      }, at);
+      const [x, y] = await spot.jsonValue();
+      await p.mouse.click(x, y);
+      await sees(p.locator('.gmeas'), said);
+      await p.waitForTimeout(350); // two quick clicks would zoom
+    }
+    const said = await text(p.locator('.gmeas')),
+      inside = +/area inside ([\d,]+) km/.exec(said)?.[1].replace(/,/g, '');
+    check('the area between three far towns is that on the globe', Math.abs(inside / 2.93e6 - 1) < 0.03, said);
+    const way = await p.evaluate(() => {
+      const f = window.geoMap
+        .getSource('ruler')
+        .serialize()
+        .data.features.find(f => f.geometry.type === 'LineString');
+      return f.geometry.coordinates;
+    });
+    check(
+      'and the line between two of them is the shortest way, a curve',
+      way.length > 30 && way.some(([x, y]) => x > -101 && x < -97 && y > 31),
+      way.length,
+    );
+    await p.getByRole('button', { name: 'Stop measuring' }).click();
+    // and so does a line of a file, here from London to Tokyo, which is shown whole
+    await side.getByRole('tab', { name: 'Import' }).click();
+    await load('far.geojson', geo({ type: 'LineString', coordinates: [[-0.13, 51.51], [139.69, 35.69]] })); // prettier-ignore
+    await sees(side, /far\.geojson/);
+    check(
+      'a far line of a file is a curve too, and all of it is in view',
+      await p
+        .waitForFunction(
+          () => {
+            const m = window.geoMap,
+              b = m.getBounds();
+            return !m.isMoving() && b.getNorth() > 71 && b.getSouth() < 35 && b.getWest() < 0 && b.getEast() > 139;
+          },
+          null,
+          { timeout: 15000 * SLOW },
+        )
+        .then(
+          () => true,
+          () => false,
+        ),
+      await p.evaluate(() => window.geoMap.getBounds().toArray()),
+    );
+    await side.getByRole('button', { name: 'Remove far.geojson from the map' }).click();
+    await side.getByRole('tab', { name: 'Sun and shadow' }).click();
   }
   await time.fill('2026-06-21T17:00');
   await time.press('Tab');

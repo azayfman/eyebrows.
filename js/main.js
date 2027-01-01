@@ -154,18 +154,19 @@ const lost = () => toast('This part did not arrive. Check the connection and try
 addEventListener('hb:settings', e => settings(e.detail));
 const help = () => import('./help.js').then(m => m.show(show), lost);
 addEventListener('hb:help', help);
-/* the first look: one small card, once, when the first screen can be used */
+/* The first look: one small card, once, when the first screen can be used. Not over an open window, and not in the Universe, which
+   has a welcome of its own and no free corner: then it waits for another screen or for the next visit. */
 function greet() {
   if (pref('met')) return;
-  put('met', Date.now());
-  setTimeout(
-    () =>
-      import('./help.js').then(
-        m => document.querySelector('dialog[open]') || m.welcome(show),
-        () => put('met'), // next time then
-      ),
-    2500,
-  );
+  const wait = setInterval(() => {
+    if (document.querySelector('dialog[open], #view .astro.whole')) return;
+    clearInterval(wait);
+    put('met', Date.now());
+    import('./help.js').then(
+      m => m.welcome(show),
+      () => put('met'), // next time then
+    );
+  }, 2500);
 }
 /* somebody with cases or lists of their own hears now and then that they are in no file yet. The words are in js/inv/copies.js. */
 setTimeout(() => {
@@ -257,6 +258,7 @@ async function go(say) {
     const back = shown[a] === location.hash;
     shown[a] = location.hash;
     const opened = v.open?.(sub);
+    shown[a] = location.hash; // a screen may have put into it what it shows
     dispatchEvent(new Event('hb:shown'));
     if (v.drawn) {
       // opening the map starts its data, but the globe can be used as soon as it is drawn, however slow the sources are

@@ -4,7 +4,7 @@ import * as G from './model.js';
 import { M, bus, KINDS, kindName, guess } from './model.js';
 import { RECIPES, pagesLeft } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
-import { learnPlaces, valid, SAMPLE } from './kinds.js';
+import { learnPlaces, read, valid, ways, SAMPLE } from './kinds.js';
 import { saveMenu, openFile } from './files.js';
 import { copyBox } from './copies.js';
 import { showBin } from './bin.js';
@@ -32,6 +32,9 @@ function addPanel() {
       Object.entries(KINDS).map(([k, v]) => h('option', { value: k }, v[0])),
     ),
     lk = h('p', { class: 'fine', 'aria-live': 'polite' }),
+    ask = h('div', { class: 'tries' }), // "What is this?", for a text that could be anything
+    said = new Map(), // text -> kind: the answers
+    kindOf = x => said.get(x) || guess(x),
     lines = () => [
       ...new Set(
         ta.value
@@ -41,13 +44,39 @@ function addPanel() {
       ),
     ];
   let told = null; // the text the last message was about
+  /** Asks about the first line that says nothing by its form. Who does not answer gets a topic, which can be changed later. */
+  function askKind() {
+    const x =
+      !kd.value &&
+      lines()
+        .slice(0, 50)
+        .find(x => !said.has(x) && guess(x) === 'topic');
+    set(
+      ask,
+      x && [
+        h('span', { class: 'fine' }, `What is “${x.slice(0, 60)}${x.length > 60 ? '…' : ''}”?`),
+        ...[...ways(x).kinds, 'event', 'topic'].map(k =>
+          btn(
+            kindName(k),
+            () => {
+              said.set(x, k);
+              look();
+              ask.querySelector('button')?.focus() ?? add.focus();
+            },
+            'sm',
+          ),
+        ),
+      ],
+    );
+  }
   const look = debounce(() => {
+    askKind();
     if (ta.value === told) return; // that message must not be written over
     told = null;
     const l = lines();
     lk.textContent = !l.length
       ? ''
-      : (kd.value ? '' : `Looks like: ${tally(l.slice(0, MOST).map(guess))}.`) +
+      : (kd.value ? '' : `Looks like: ${tally(l.slice(0, MOST).map(kindOf))}.`) +
         (l.length > MOST ? ` ${num(l.length)} lines: the first ${num(MOST)} are added, the rest stays in the box.` : '');
   }, 200);
   ta.oninput = kd.onchange = look;
@@ -68,8 +97,9 @@ function addPanel() {
         ...new Set(
           now
             .map(x => {
-              const k = kd.value || guess(x),
-                o = G.add(k, x);
+              const k = kd.value || kindOf(x),
+                { label, facts } = read(x, k),
+                o = G.add(k, label, { facts });
               if (o && kd.value && !valid(k, o.label)) odd.push(o.label);
               return o;
             })
@@ -82,6 +112,8 @@ function addPanel() {
         known = n.length - fresh;
       G.log(`You added ${plural(fresh, 'item')}`);
       ta.value = told = rest.join('\n');
+      said.clear();
+      set(ask);
       lk.textContent = [
         `${plural(fresh, 'item')} added.`,
         known ? `${num(known)} ${known === 1 ? 'was' : 'were'} on the graph already.` : '',
@@ -95,7 +127,7 @@ function addPanel() {
     },
     'hot',
   );
-  return panel('Add to the graph', h('div', { class: 'col' }, ta, h('div', { class: 'row nowrap' }, kd, add), lk), {
+  return panel('Add to the graph', h('div', { class: 'col' }, ta, ask, h('div', { class: 'row nowrap' }, kd, add), lk), {
     id: 'gadd',
   });
 }

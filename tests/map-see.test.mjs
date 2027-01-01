@@ -1,7 +1,7 @@
 /* global S */ // the map, put on the page by start()
 // What can be seen on the map and what can be reached: whole places after a search, the scale, the photo without buildings, names,
 // numbers of several layers, the row of buttons, the count of the area, the card on a phone, and little fetched ahead there.
-import { checks, serve, browser, context, open, phone, together } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, phone, together } from './lib.mjs';
 
 const { check, done } = checks('map see');
 const { base, close } = await serve();
@@ -16,7 +16,7 @@ const quakes = Array.from({ length: 160 }, (_, i) => ({
   properties: { mag: 4, place: 'place ' + i, time: Date.now() - 36e5, url: 'https://earthquake.usgs.gov/x', tsunami: 0 },
   geometry: { type: 'Point', coordinates: [-176 + (i % 16) * 23, -63 + Math.floor(i / 16) * 14, 10] },
 }));
-const until = (p, f, arg, ms = 25000) =>
+const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,

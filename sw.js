@@ -72,12 +72,14 @@ const FILES = [
   'js/fusion/names.js',
   'js/fusion/read.js',
   'js/fusion/stories.js',
+  'js/fusion/when.js',
   'js/fusion/words.js',
   'js/help.js',
   'js/inv/accounts.js',
   'js/inv/aimarks.js',
   'js/inv/ask.js',
   'js/inv/bin.js',
+  'js/inv/brief.js',
   'js/inv/case.js',
   'js/inv/claims.js',
   'js/inv/companies.js',
@@ -113,6 +115,7 @@ const FILES = [
   'js/inv/results.js',
   'js/inv/ships.js',
   'js/inv/startside.js',
+  'js/inv/stream.js',
   'js/inv/timeline.js',
   'js/inv/watch.js',
   'js/inv/wmi.js',
@@ -154,8 +157,9 @@ const FILES = [
   'vendor/maplibre-gl.css',
   'vendor/satellite.js',
 ];
-// Larger libraries: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
+// Larger files: stored quietly after the first visit, so that they do not slow it down. If one fails it is stored when first used.
 const LATER = [
+  'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
   'js/core/regions.js', // names of states, seas and deserts for the search
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',

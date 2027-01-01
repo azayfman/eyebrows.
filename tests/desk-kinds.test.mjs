@@ -6,7 +6,19 @@ const { check, done } = checks('desk-kinds'),
   { p, errs } = await open(await context(br), base, '#/investigate/graph');
 await p.waitForSelector('textarea', { timeout: 20000 });
 const want = {
-  place: ['New York', 'Paris', 'Paris, France', '51.5, -0.12', '40.7128° N 74.006° W', '31U DQ 48251 11932', 'Springfield, IL'],
+  place: [
+    'New York',
+    'Paris',
+    'Paris, France',
+    '51.5, -0.12',
+    '40.7128° N 74.006° W',
+    '31U DQ 48251 11932',
+    'Springfield, IL',
+    '10 Downing Street, London',
+    '221B Baker St',
+    'Unter den Linden 77, Berlin',
+    '5 Avenue Anatole France, Paris',
+  ],
   country: ['United States', 'France', 'Niger', 'Côte d’Ivoire', 'the Netherlands', 'USA'],
   topic: [
     'Machine Learning',
@@ -18,13 +30,25 @@ const want = {
     'node.js',
     '2026-05-10',
     '1998',
+    '1234567', // a ship of this number would be younger than all others
+    '9074728', // the check digit is wrong
   ],
-  document: ['report.pdf'],
-  username: ['hgcmsummerday1984', 'JohnDoe99', 'john.smith', '@octocat', 'some_name'],
+  document: ['report.pdf', 'photo.jpg', 'backup.sql'],
+  username: [
+    'ABC123',
+    'MS13',
+    'AK47',
+    'RVHJWBXLJ1RFUBSY1F31',
+    'hgcmsummerday1984',
+    'JohnDoe99',
+    'john.smith',
+    '@octocat',
+    'some_name',
+  ],
   phone: ['2025550100', '(202) 555-0100', '+44 20 7946 0000', '0044 20 7946 0000', '020 7946 0000'],
   domain: ['example.org', 'example[.]org', 'example.org:8080', 'münchen.de', 'пример.рф', 'example.org/', 'www.example.co.uk'],
   url: ['hxxps://example[.]org/a', 'www.example.org/path', 'https://example.org', 'linkedin.com/in/someone'],
-  ip: ['8.8.8.8', '::1', '2001:4860:4860:0:0:0:0:8888', '8.8.8.0/24', '8.8.8[.]8'],
+  ip: ['8.8.8.8', '::1', '2001:4860:4860:0:0:0:0:8888', '8.8.8.0/24', '8.8.8[.]8', '8.8.8.8:443', '[2001:4860:4860::8888]:53'],
   asn: ['AS13335', 'as 13335'],
   email: ['A@Example.org', 'name[at]example[.]org'],
   account: ['@user@mastodon.social'],
@@ -36,8 +60,20 @@ const want = {
   ],
   hash: ['1f3870be274f6c49b3e31a0c6728957f', '3'.padEnd(128, 'a')],
   person: ['Geoffrey Hinton', 'Ursula von der Leyen', 'Jean-Claude Juncker', 'Владимир Путин', 'Osama bin Laden'],
-  org: ['Acme Holdings Ltd', 'Siemens AG', 'Siemens', 'World Health Organization', 'Bank of America'],
-  vessel: ['IMO 9074729', 'IMO9074729', 'MMSI 636012345'],
+  org: [
+    'Acme Holdings Ltd',
+    'Siemens AG',
+    'Siemens',
+    'World Health Organization',
+    'Bank of America',
+    'RVHJWBXLJ1RFUBSY1F30',
+    'CIK 0000012927',
+    'KRS 0000028860',
+    '33.000.167/0001-01',
+    'CHE-105.909.036',
+  ],
+  flight: ['BA117', 'BAW117', 'BA 117', 'RYR4TK', 'U2 123'],
+  vessel: ['9074729', 'IMO 9074729', 'IMO9074729', 'MMSI 636012345'],
   aircraft: ['N100UN', 'G-BOAC'],
   // the last one is written small, which only counts when its check character is right
   vehicle: ['WVWZZZ1JZXW000001', '1HGCM82633A004352', '1hgcm82633a004352'],
@@ -49,6 +85,39 @@ const r = await p.evaluate(async want => {
   return Object.fromEntries(Object.values(want).flatMap(l => l.map(x => [x, K.guess(x)])));
 }, want);
 for (const [k, l] of Object.entries(want)) for (const x of l) check(`“${x}” is a ${k}`, r[x] === k, r[x]);
+
+const read = await p.evaluate(async () => {
+  const { read, ways } = await import('./js/inv/kinds.js');
+  return {
+    lei: read('RVHJWBXLJ1RFUBSY1F30'),
+    cik: read('CIK 0000012927'),
+    port: read('8.8.8.8:443'),
+    imo: read('9074729'),
+    hand: read('9074729', 'topic'),
+    sure: ways('BA117'),
+    name: ways('Boeing'),
+    two: ways('Jane Roe'),
+  };
+});
+check(
+  'a number is known by its meaning: company, stock market office, port, ship',
+  read.lei.facts.LEI === 'RVHJWBXLJ1RFUBSY1F30' &&
+    read.cik.facts['SEC number'] === '12927' &&
+    read.port.label === '8.8.8.8' &&
+    read.port.facts.Port === '443' &&
+    read.imo.label === 'IMO 9074729' &&
+    read.hand.label === '9074729',
+  read,
+);
+check(
+  'what a text can be looked up as: one thing when it is sure, else a choice',
+  read.sure.sure &&
+    read.sure.kinds.join() === 'flight' &&
+    !read.name.sure &&
+    read.name.kinds.join() === 'org,username,place' &&
+    read.two.kinds.join() === 'person,org,place',
+  read,
+);
 
 const same = [
   ['ip', '2001:4860:4860::8888', '2001:4860:4860:0:0:0:0:8888'],

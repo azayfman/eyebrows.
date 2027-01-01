@@ -1025,7 +1025,8 @@ export async function astro() {
     if (v && id !== 'earth' && type !== 'station') {
       const e = E.earthAt(d),
         k = Math.hypot(...v.map((c, i) => c - e[i]));
-      f.push(['From Earth', au(k)], ['Light takes', light(k)]);
+      // at the Earth itself, as on the day of its start, there is nothing to tell
+      if (k * E.AU > 7000) f.push(['From Earth', au(k)], ['Light takes', light(k)]);
     }
     const at = type !== 'station' && height(id, d);
     if (at) {

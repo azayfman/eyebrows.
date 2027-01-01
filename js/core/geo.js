@@ -73,86 +73,147 @@ const inRing = (r, x, y) => {
     if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
   return c;
 };
-const holds = (c, lat, lon) =>
+/* The part of a country's outline that a spot is in. */
+const partAt = (c, lat, lon) =>
     lon >= c.bb[0] &&
     lon <= c.bb[2] &&
     lat >= c.bb[1] &&
     lat <= c.bb[3] &&
-    sheets(c).some(p => inRing(p[0], lon, lat) && !p.slice(1).some(q => inRing(q, lon, lat))),
-  inOutline = (lat, lon) => cs?.find(c => holds(c, lat, lon));
+    sheets(c).find(p => inRing(p[0], lon, lat) && !p.slice(1).some(q => inRing(q, lon, lat))),
+  inOutline = (lat, lon) => cs?.find(c => partAt(c, lat, lon));
 
 /* ---- which country a spot is in ---- */
-// The outlines are coarse: a few kilometres of coast are missing from them, and a border can run on the wrong side of a town.
-// The list of cities knows the country of each one, so close to a border or a coast it has the last word.
+// The outlines are made for drawing: some kilometres of coast are missing from them, and a border can run on the wrong side of a
+// town. So three more things are looked at: the borders and the small islands from a much finer map (borderlines.js), and the list
+// of cities, which knows the country of each one.
 const SQUARE = 0.5, // degrees
   square = v => Math.floor(v / SQUARE),
   // places that Natural Earth counts to another country than the list of cities does
-  PART = { GP: 'FR', MQ: 'FR', RE: 'FR', GF: 'FR', YT: 'FR', BQ: 'NL', SJ: 'NO', CX: 'AU', CC: 'AU', TK: 'NZ' };
-let towns, grids;
+  PART = { GP: 'FR', MQ: 'FR', RE: 'FR', GF: 'FR', YT: 'FR', BQ: 'NL', SJ: 'NO', CX: 'AU', CC: 'AU', TK: 'NZ' },
+  BORDER = 12, // km from a border within which the finer line decides
+  TOWN = 2; // km from a town within which the town decides, when the lines put even the town itself on the wrong side
+let towns, fine, grids;
 /** Loads what countryAt() looks at. */
 export const borders = async () => {
-  await Promise.all([countries(), cities().then(l => (towns = l))]);
+  await Promise.all([
+    countries(),
+    cities().then(l => (towns = l)),
+    // without the finer lines the outlines answer alone
+    import('./borderlines.js').then(
+      m => (fine = m),
+      () => {},
+    ),
+  ]);
 };
-/* Edges of outlines and cities, sorted into squares, so that only the ones close by have to be looked at. */
+/* Edges of outlines, borders, islands and cities, sorted into squares, so that only the ones close by have to be looked at. */
 function grid() {
-  if (grids && grids.towns === towns) return grids;
-  const edges = new Map(),
-    places = new Map(),
-    put = (m, x, y, v) => {
+  if (grids && grids.towns === towns && grids.fine === fine) return grids;
+  const put = (m, x, y, v) => {
       const k = x * 1000 + y;
       (m.get(k) || m.set(k, []).get(k)).push(v);
-    };
+    },
+    range = (m, [w, s, e, n], v) => {
+      for (let x = square(w); x <= square(e); x++) for (let y = square(s); y <= square(n); y++) put(m, x, y, v);
+    },
+    by = mainOf(cs, c => c.a2),
+    named = new Map(cs.map(c => [c.n, c])),
+    land = k => by.get(k) || named.get(k),
+    edges = new Map(),
+    lines = new Map(),
+    isles = new Map(),
+    places = new Map();
   for (const c of cs)
     for (const p of sheets(c))
-      for (const r of p)
-        for (let i = 1; i < r.length; i++) {
-          const [a, b] = [r[i - 1], r[i]];
-          for (let x = square(Math.min(a[0], b[0])); x <= square(Math.max(a[0], b[0])); x++)
-            for (let y = square(Math.min(a[1], b[1])); y <= square(Math.max(a[1], b[1])); y++) put(edges, x, y, [a, b, c]);
-        }
+      for (const r of p) for (let i = 1; i < r.length; i++) range(edges, around([r[i - 1], r[i]]), [r[i - 1], r[i], c]);
+  const spots = t => t.split(' ').map(v => v / 1000);
+  for (const l of fine?.LINES.trim().split('\n') || []) {
+    const [left, right, ...way] = l.split('|');
+    way.map(spots).reduce((a, d) => {
+      const b = [a[0] + d[0], a[1] + d[1]];
+      range(lines, around([a, b]), [a, b, land(left), land(right)]);
+      return b;
+    });
+  }
+  for (const l of fine?.ISLANDS.trim().split('\n') || []) {
+    const [cc, [w, s], [x, y]] = l.split('|').map((t, i) => (i ? spots(t) : t)),
+      box = [w, s, w + x, s + y];
+    if (land(cc)) range(isles, box, [box, land(cc)]);
+  }
   for (const t of towns || []) put(places, square(t[4]), square(t[3]), t);
-  return (grids = { edges, places, towns, by: mainOf(cs, c => c.a2), own: new Map() });
+  return (grids = { edges, lines, isles, places, towns, fine, by, own: new Map() });
 }
 const nearby = (m, lat, lon, f) => {
   const wide = Math.min(6, Math.ceil(0.25 / Math.cos(lat * R) / SQUARE));
   for (let x = -wide; x <= wide; x++) for (let y = -1; y <= 1; y++) m.get((square(lon) + x) * 1000 + square(lat) + y)?.forEach(f);
 };
-/* How far a spot is from a line between two points, in km. Good enough for short ways. */
+/* How far a spot is from a line between two points, in km. Good enough for short ways. side: how far it lies to the left of the
+   whole line that runs on through both points, or to the right when that is less than nothing. */
 function fromEdge(lat, lon, a, b) {
   const k = Math.cos(lat * R) * 111.2,
     [ax, ay, bx, by] = [(a[0] - lon) * k, (a[1] - lat) * 111.2, (b[0] - lon) * k, (b[1] - lat) * 111.2],
     [dx, dy] = [bx - ax, by - ay],
     t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(ax + t * dx, ay + t * dy);
+  return { far: Math.hypot(ax + t * dx, ay + t * dy), side: (ax * by - ay * bx) / (Math.hypot(dx, dy) || 1) };
+}
+/* The country on this side of the nearest border, or nothing when none is near. */
+function besideBorder(lat, lon) {
+  let d = BORDER,
+    off = 0,
+    c;
+  nearby(grid().lines, lat, lon, ([a, b, left, right]) => {
+    const { far, side } = fromEdge(lat, lon, a, b);
+    // where the line has a corner, two parts are equally near: the one that the spot lies further beside of knows the side
+    if (far > d + 1e-6 || (far > d - 1e-6 && Math.abs(side) <= off)) return;
+    d = Math.min(d, far);
+    off = Math.abs(side);
+    c = side > 0 ? left : right;
+  });
+  return c;
+}
+const onLand = (lat, lon) => {
+  const c = inOutline(lat, lon);
+  return c && (besideBorder(lat, lon) || c);
+};
+/* The closest city within d km, and how far it is. Its size does not count: a large one on the other side would hide the town one
+   stands in. */
+function closest(lat, lon, d) {
+  const k = Math.cos(lat * R) * 111.2;
+  let town;
+  nearby(grid().places, lat, lon, t => {
+    const x = Math.hypot((t[4] - lon) * k, (t[3] - lat) * 111.2);
+    if (x < d) [town, d] = [t, x];
+  });
+  return [town, d];
 }
 function findCountry(lat, lon) {
-  const c = inOutline(lat, lon),
+  const c = onLand(lat, lon),
     g = grid(),
     of = t => PART[t[1]] || t[1],
     k = Math.cos(lat * R) * 111.2;
-  // the closest city; a large one reaches further out from its middle
-  let town,
-    d = 25;
-  nearby(g.places, lat, lon, t => {
-    const x = Math.hypot((t[4] - lon) * k, (t[3] - lat) * 111.2) - 0.005 * Math.sqrt(t[5]);
-    if (x < d) [town, d] = [t, x];
-  });
-  const byTown = () =>
-    g.by.get(of(town)) || { n: placeName(town[1]), a2: town[1], a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] };
+  const [town, d] = closest(lat, lon, 25),
+    byTown = () =>
+      g.by.get(of(town)) || { n: placeName(town[1]), a2: town[1], a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] };
   if (c) {
-    if (!town || of(town) === c.a2 || c.a2 === '-99') return c;
-    // the outline puts a town of another country in this one, so close to it the outline is wrong
-    if (!g.own.has(town)) g.own.set(town, inOutline(town[3], town[4]));
-    return d < 5 && g.own.get(town)?.a2 !== of(town) ? byTown() : c;
+    if (!town || d > TOWN || of(town) === c.a2 || c.a2 === '-99') return c;
+    if (!g.own.has(town)) g.own.set(town, onLand(town[3], town[4]));
+    return g.own.get(town)?.a2 === of(town) ? c : byTown();
   }
   const coast = new Map();
   nearby(g.edges, lat, lon, ([a, b, c]) => {
-    const x = fromEdge(lat, lon, a, b);
-    if (x < 9.5 && x < (coast.get(c) ?? 9.5)) coast.set(c, x);
+    const { far } = fromEdge(lat, lon, a, b);
+    if (far < 9.5 && far < (coast.get(c) ?? 9.5)) coast.set(c, far);
   });
   const l = [...coast].sort((a, b) => a[1] - b[1]);
   if (l.length && l[0][1] < 8 && (l.length === 1 || !town || l[1][1] > l[0][1] + 1.5)) return l[0][0];
-  return town && d < 20 ? byTown() : l[0]?.[1] < 8 ? l[0][0] : undefined;
+  if (town && d < 20) return byTown();
+  if (l[0]?.[1] < 8) return l[0][0];
+  let isle,
+    gap = 5;
+  nearby(g.isles, lat, lon, ([b, c]) => {
+    const x = Math.hypot(Math.max(b[0] - lon, lon - b[2], 0) * k, Math.max(b[1] - lat, lat - b[3], 0) * 111.2);
+    if (x < gap) [isle, gap] = [c, x];
+  });
+  return isle;
 }
 let names;
 const placeName = code => {
@@ -178,16 +239,28 @@ const claimed = (lat, lon) =>
   DISPUTED.find(
     ({ box: b, g }) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3] && g.some(ring => inRing(ring, lon, lat)),
   );
-/* The coast of a disputed area is as coarse as every other. */
-const besideClaimed = (lat, lon) =>
-  DISPUTED.find(
-    ({ box: b, g }) =>
-      lon > b[0] - 0.15 &&
-      lon < b[2] + 0.15 &&
-      lat > b[1] - 0.1 &&
-      lat < b[3] + 0.1 &&
-      g.some(ring => ring.some((p, i) => i && fromEdge(lat, lon, ring[i - 1], p) < 8)),
+const beside = (d, lat, lon, km) => d.g.some(ring => ring.some((p, i) => i && fromEdge(lat, lon, ring[i - 1], p).far < km));
+/* A spot just outside a disputed area, in the water or on land that the outlines draw as one piece with it. Crimea is a part of its
+   own there, a little larger than its exact shape, and what is over must not be told as the land of one side. */
+const besideClaimed = (lat, lon) => {
+  const near = DISPUTED.filter(
+    d =>
+      lon > d.box[0] - 0.15 && lon < d.box[2] + 0.15 && lat > d.box[1] - 0.1 && lat < d.box[3] + 0.1 && beside(d, lat, lon, 10),
   );
+  if (!near.length) return;
+  const c = inOutline(lat, lon),
+    own = c && around(partAt(c, lat, lon)[0]);
+  if (own)
+    return near.find(({ box: b }) => own[0] > b[0] - 0.2 && own[1] > b[1] - 0.2 && own[2] < b[2] + 0.2 && own[3] < b[3] + 0.2);
+  // Adler lies beside Abkhazia and is Russian: the border between them knows, and so does a town that is clearly outside
+  const side = besideBorder(lat, lon),
+    [town] = closest(lat, lon, TOWN);
+  return near.find(
+    d =>
+      (!side || side.a2 === '-99' || d.by.includes(placeName(side.a2))) &&
+      (!town || claimed(town[3], town[4]) === d || beside(d, town[3], town[4], 1.5)),
+  );
+};
 /**
  * The country of a spot, or undefined at sea. Call borders() first; with countries() alone, coasts and borders are less exact.
  * An area that more than one side claims is no country's: its name says who claims it, "Crimea (claimed by Russia and Ukraine)",
@@ -195,8 +268,7 @@ const besideClaimed = (lat, lon) =>
  */
 export function countryAt(lat, lon) {
   if (!cs) return;
-  let c = findCountry(lat, lon);
-  const area = claimed(lat, lon) || ((!c || !holds(c, lat, lon)) && !inOutline(lat, lon) && besideClaimed(lat, lon));
+  const area = claimed(lat, lon) || besideClaimed(lat, lon);
   if (area) {
     if (area.in) return (area.as ||= { ...grid().by.get(area.in), say: area.say });
     return (area.as ||= {
@@ -209,7 +281,8 @@ export function countryAt(lat, lon) {
       say: `Claimed by ${area.by}. ${area.say}`,
     });
   }
-  const say = c && (CLAIMED[c.a2] || CLAIMED[c.n]);
+  const c = findCountry(lat, lon),
+    say = c && (CLAIMED[c.a2] || CLAIMED[c.n]);
   if (say && !c.say) c.say = say;
   return c;
 }
@@ -341,6 +414,9 @@ export async function localPlaces(q, n = 6) {
   folded ||= all.map(c => fold(c[0]));
   const nameOf = new Map([...mainOf(ctry, c => c.a2)].map(([k, c]) => [k, c.n])),
     code = nm.length < 4, // two or three letters may be a code as well as a name
+    typed = q.split(',')[0].trim().toLowerCase(),
+    asTyped = names => (names.some(x => x.toLowerCase() === typed) ? 4 : 1), // "Bali" is rather Bali than Bāli
+    span = b => 1e5 * Math.sqrt((b[2] - b[0]) * (b[3] - b[1])), // how much a province counts, as if that many people lived in it
     nick = fold(CITY[nm] || ''),
     /* "Paris, Texas", "London, Ontario", "Berlin, DE" */
     fits = (cc, st, lat, lon) =>
@@ -381,8 +457,7 @@ export async function localPlaces(q, n = 6) {
       same = a.fold.includes(nm) || (code && !!st && st.toLowerCase() === nm);
     if (!same && !a.fold.some(f => f.startsWith(nm)) && !(nm.length > 3 && a.fold[0].includes(' ' + nm))) continue;
     if (rest.length && !(a.cc && fits(a.cc, '', a.lat, a.lon))) continue;
-    const [w, s, e, t] = a.box,
-      big = Math.min(3e5, (e - w) * (t - s) * 1e4), // the larger of two with the same name stands first
+    const big = Math.min(3e5, span(a.box)) * asTyped(a.names), // the larger of two with the same name stands first
       known = /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
     out.push({
       name: a.names[0],
@@ -424,7 +499,7 @@ export async function localPlaces(q, n = 6) {
       pop: c[5],
       cc: c[1],
       by: 'GeoNames',
-      rank: (same ? 1e10 : 0) + c[5],
+      rank: same ? 1e10 + c[5] * asTyped([c[0]]) : c[5],
       same,
     });
   });
@@ -439,19 +514,38 @@ export async function localPlaces(q, n = 6) {
   // "Niger" means the country, "Lebanon, Pennsylvania" the town, and "Paris" the bigger Paris
   out.sort((a, b) => b.rank - a.rank);
   const [a] = out,
-    b = out.find((o, i) => i && o.same && !a.main?.includes(o));
-  if (a)
-    a.sure =
-      !!a.same &&
-      (!b ||
-        // a state of the same name is as likely as the country, and two letters can stand for several places
-        (a.country && !(code && !ALSO[nm]) && b.area !== 2) ||
-        (!a.country &&
-          !b.country &&
-          (a.area || 0) >= (b.area || 0) &&
-          (a.pop || a.area * 1e6 || 0) > 8 * (b.pop || (b.area || 0) * 1e6 || 1)));
+    /* How often a place is meant, in people: a well-known state like a city of two million, other provinces by their size. */
+    often = o => o.pop || (o.area === 2 ? 2.1e6 : Math.max(1e4, span(o.box))),
+    beats = o =>
+      a.country
+        ? // a state of the same name is as likely as the country, and two letters can stand for several places
+          !(code && !ALSO[nm]) && o.area !== 2
+        : !o.country && often(a) > 8 * often(o);
+  // every other place of the name counts, wherever it stands in the list: Bali is a town in India and an island of Indonesia
+  if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   for (const o of out) delete o.main;
-  return out.slice(0, n);
+  const same = (a, b) => a !== b && a.sub === b.sub && fold(a.name) === fold(b.name),
+    apart = (o, lat, lon) => Math.hypot((lon - o.lon) * Math.cos(o.lat * R), lat - o.lat) * 111.2, // km, for short ways
+    shown = [],
+    alike = o => shown.some(x => same(x, o));
+  for (const o of out) {
+    if (shown.length >= n) break;
+    // the list has a few towns twice, some kilometres apart
+    if (!o.pop || !shown.some(x => same(x, o) && apart(o, x.lat, x.lon) < 25)) shown.push(o);
+  }
+  // two towns of one name in one country are told apart by the largest city around them, or else by the closest larger one
+  for (const best of [c => c[5], (c, far) => 1 / (1 + far)]) {
+    const near = shown.filter(alike).map(o => {
+      const l = all.flatMap(c => {
+        const far = c[1] === o.cc && c[5] > o.pop && fold(c[0]) !== fold(o.name) ? apart(o, c[3], c[4]) : 999;
+        return far < 150 ? [[best(c, far), c[0]]] : [];
+      });
+      return [o, l.sort((a, b) => b[0] - a[0])[0]?.[1]];
+    });
+    for (const [o, city] of near) if (city) o.sub = `near ${city}, ${(o.land ??= o.sub)}`;
+  }
+  for (const o of shown) delete o.land;
+  return shown;
 }
 /* [west, south, east, north], for a box that goes over the date line with an east of more than 180 */
 const boxed = (w, s, e, n) => ([w, s, e, n].every(Number.isFinite) && n > s ? [w, s, e < w ? e + 360 : e, n] : undefined);

@@ -304,7 +304,8 @@ async function outages(ctx, arg) {
   };
   const read = async (cc, days) => {
     const now = Math.floor(Date.now() / 6e5) * 600,
-      from = now - days * 86400,
+      // over a long time each point is the average of a day, so it starts with a whole one
+      from = (days > 7 ? Math.floor(now / 86400) * 86400 : now) - days * 86400,
       back = Math.max(days, 90),
       o = { timeout: 50000 },
       most = 92 * 86400, // IODA gives the signals of less than 100 days in one answer
@@ -331,8 +332,14 @@ async function outages(ctx, arg) {
     const all = (sig.value || []).flatMap(x => x.data.flat()),
       series = Object.keys(N)
         .map(id => {
-          const at = new Map(); // where two answers meet, both have the same day
-          for (const s of all) if (s.datasource === id) s.values.forEach((v, i) => at.set((s.from + i * s.step) * 1e3, v));
+          const at = new Map(); // where two answers meet, the later one has the whole of that day
+          for (const s of all)
+            if (s.datasource === id)
+              s.values.forEach((v, i) => {
+                const t = s.from + i * s.step;
+                // the average of a day that has only begun says more about the hour than about the day
+                if (t + s.step <= now) at.set(t * 1e3, v);
+              });
           const top = Math.max(0, ...at.values()) || 1;
           return { name: SIGNALS[id], color: N[id], points: [...at].map(([t, v]) => [t, v == null ? null : (v / top) * 100]) };
         })

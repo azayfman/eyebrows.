@@ -2,7 +2,7 @@
 // Around stars where nobody has found a planet yet, a believable system is made up, and says so.
 import { COMMON, LAMP, SPOT, dice, heat } from '../glsl.js';
 import { AU, PC, fromEq, length, place, say } from '../space.js';
-import { EARTH_KM, KINDS, describe, guess, mildZone, n3, sizeOf, span } from '../look/world-kind.js';
+import { EARTH_KM, KINDS, describe, goes, guess, mildZone, n3, sizeOf, span } from '../look/world-kind.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
 import { warmNoise } from '../look/noise-block.js';
@@ -134,11 +134,37 @@ export default {
     }
     /** The orbit of one planet: measured where it is known, otherwise from its name, always the same. */
     function orbit(s, p, i) {
-      const [tail, also, P, a, e, w, inc, transit, close, r, rGuess, m, mGuess, teq, light, year, how, who, , doubt, least] = p,
+      // zeros at the end of a row are left out of the file, and place 0 in the lists is a name as well
+      const [
+          tail,
+          also,
+          P,
+          a,
+          e,
+          w,
+          inc,
+          transit,
+          close,
+          r,
+          rGuess,
+          m,
+          mGuess,
+          teq,
+          light,
+          year,
+          how = 0,
+          who = 0,
+          ,
+          doubt,
+          least,
+        ] = p,
         name = nameOf(s.name, tail),
         rnd = dice('orbit ' + name),
         sun = s.star_,
-        ax = a || (P ? Math.cbrt(sun.mass * (P / 365.25) ** 2) : 1 + 4 * rnd()),
+        // the year is what was watched and the distance is worked out, so a distance that cannot be right, and the light and warmth that
+        // were worked out from it, do not count. Where a planet only bent the light of a star both are guesses
+        slip = data.how[how] !== 'Microlensing' && !goes(P, a, s.star[2]),
+        ax = (!slip && a) || (P ? Math.cbrt(sun.mass * (P / 365.25) ** 2) : 1 + 4 * rnd()),
         x = {
           name,
           also: also || [],
@@ -149,7 +175,7 @@ export default {
           // how well size and mass are known, as numbers for the sentences in facts()
           known: {
             P: !!P,
-            a: !!a,
+            a: !!a && !slip,
             r: r ? ['yes', '', 'least', 'most'][rGuess || 0] : '',
             m: m ? ['yes', 'least', '', 'most'][mGuess || 0] : '',
             phase: transit != null || close != null,
@@ -172,13 +198,13 @@ export default {
         E0 = 2 * Math.atan(Math.sqrt((1 - x.e) / (1 + x.e)) * Math.tan(f0 / 2));
       x.n = (2 * Math.PI) / x.days;
       x.M0 = transit != null ? E0 - x.e * Math.sin(E0) - x.n * transit : close != null ? -x.n * close : rnd() * 2 * Math.PI;
-      const L = light ?? sun.lum / ax ** 2;
+      const L = (slip ? null : light) ?? sun.lum / ax ** 2;
       x.g = guess(name, {
         // of a size that is only a lower limit the mass tells more
         r: rGuess === 2 && m ? Math.max(r, sizeOf(m)) : r,
         m,
         most: x.known.m === 'most',
-        teq,
+        teq: slip ? null : teq,
         light: L,
         teff: sun.teff,
         mass: sun.mass,

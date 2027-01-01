@@ -296,8 +296,20 @@ for (const f of fs.readdirSync(scripts))
       /TRIAL: \$\{\{ github\.event_name == 'workflow_dispatch' \}\}/.test(all['browsers.yml']),
   );
 
+  // what is kept outside of Git has to be there before anything is tested or published
+  const steps = all['pages.yml'].split(/^ {2}build:$/m)[1].split(/^ {2}deploy:$/m)[0];
+  check(
+    'large files that are kept outside of Git are fetched before the site is put together',
+    steps.indexOf('scripts/large.mjs get') > 0 && steps.indexOf('scripts/large.mjs get') < steps.indexOf('build-data.mjs'),
+  );
+  check(
+    'and before every test',
+    /^node scripts\/large\.mjs get \|\| exit 1$/m.test(fs.readFileSync(path.join(scripts, 'image.sh'), 'utf8')) &&
+      Object.entries(all).every(([, t]) => [...t.matchAll(/npm test|tests\/run\.mjs/g)].length === 0 || t.includes('image.sh')),
+  );
+
   // every test file goes to exactly one of the machines, and each has about as much to do
-  for (const of of [1, 2, 3]) {
+  for (const of of [1, 2, 3, 4]) {
     const parts = [...all['pages.yml'].matchAll(/PART: \$\{\{ matrix\.part \}\}\/(\d)/g)].map(m => +m[1]),
       said = execFileSync(process.execPath, [path.join(root, 'tests/run.mjs')], {
         encoding: 'utf8',
@@ -315,7 +327,7 @@ for (const f of fs.readdirSync(scripts))
         Math.max(...time) < Math.min(...time) * 1.15,
       said,
     );
-    if (of === 3)
+    if (of === 4)
       check(
         'publishing uses as many machines as it deals the tests out to',
         parts.length === 1 &&

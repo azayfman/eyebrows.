@@ -28,7 +28,7 @@ export async function allCameras() {
             land: s.data.land?.[i] || '',
             la: r[1],
             lo: r[2],
-            make,
+            make: (by, r) => make(by, r, s.data.pace),
             view,
             video,
             live: video && (isLive(r[5]) || isChannel(r[5])),
@@ -145,12 +145,12 @@ export function mix(some) {
 export const away = k => (k == null ? '' : `, ${dist(k)} away`);
 
 /**
- * A wall of tiles. show([{ x: camera, k: distance or nothing }]) fills it, step at a time.
+ * A wall of tiles. show([{ x: camera, k: distance or nothing }], n) fills it, step at a time, with n at first.
  * foot(details, camera, tile element, distance): what stands under the picture, one element or several.
  * onpicture(camera): what pressing a still picture does.
  * most(): how many live videos may start by themselves; they do so while their tile is on screen.
  */
-export function wallOf({ foot, step = 12, every = 30e3, most = () => 0, onpicture }) {
+export function wallOf({ foot, step = 12, most = () => 0, onpicture }) {
   const grid = h('div', { class: 'wall' }),
     more = h('div'),
     el = h('div', { class: 'col' }, grid, more);
@@ -192,12 +192,11 @@ export function wallOf({ foot, step = 12, every = 30e3, most = () => 0, onpictur
     }
     tiles = [];
   };
-  function add() {
-    for (const { x, k } of list.splice(0, step)) {
+  function add(n = step) {
+    for (const { x, k } of list.splice(0, n)) {
       const d = x.make(x.by, x.r),
         t = { x, k, self: false, starts: x.video && !x.view, el: h('article', { class: 'tile' }) };
       t.cam = camera(d, {
-        every,
         words: false,
         ended: failed => {
           t.off = true;
@@ -212,17 +211,19 @@ export function wallOf({ foot, step = 12, every = 30e3, most = () => 0, onpictur
       grid.append(t.el);
       eye.observe(t.el);
     }
-    set(more, list.length > 0 && btn('Show more', add, 'sm'));
+    set(more, list.length > 0 && btn('Show more', () => add(), 'sm'));
   }
   return {
     el,
     sync,
-    show(l) {
+    show(l, n) {
       drop();
       set(grid);
       list = [...l];
-      add();
+      add(n);
     },
+    /** How many tiles there are now. */
+    count: () => tiles.length,
     /** The cameras that are in the wall now or would follow after "Show more", in their order. */
     all: () => [...tiles.map(({ x, k }) => ({ x, k })), ...list],
     playing: () => tiles.some(t => t.cam.playing()),

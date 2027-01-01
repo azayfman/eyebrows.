@@ -1,6 +1,6 @@
-// Writes js/core/regions.js (states, provinces, deserts, seas and lakes for the place search) and js/core/disputed.js (areas that more
-// than one side claims) from Natural Earth, which is in the public domain. These hardly ever change, so they are part of the
-// code and not of the hourly data. Run it by hand after changing something here: node scripts/places.mjs [folder with the files]
+// Writes js/core/regions.js (states, provinces, deserts, seas and lakes for the place search), js/core/disputed.js (areas that more
+// than one side claims) and js/core/borderlines.js (where countries meet, exactly) from Natural Earth, which is in the public
+// domain. These hardly ever change, so they are part of the code and not of the hourly data. Run it by hand after changing something here: node scripts/places.mjs [folder with the files]
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -194,6 +194,90 @@ out.push({
   say: 'Russia has claimed this region since 2022 and holds part of it. The UN General Assembly and most countries count it as part of Ukraine.',
   g: shape(regions, 0.03),
 });
+/* ---- where countries meet ---- */
+/* The outlines in data/countries.json are made for drawing: a border can lie some kilometres off, and small islands are missing.
+   These lines and islands are for telling which country a spot is in. */
+const exact = await read('ne_10m_admin_0_countries'),
+  coarse = (await read('ne_50m_admin_0_countries')).flatMap(f => rings(f.geometry)).map(p => ({ ring: p[0], box: around(p[0]) })),
+  codeOf = ({ properties: p }) => (/^[A-Z]{2}$/.test(p.ISO_A2_EH) ? p.ISO_A2_EH : p.NAME_LONG),
+  name = c => c[0].toFixed(5) + ' ' + c[1].toFixed(5),
+  whole = c => c.map(v => Math.round(v * 1000));
+function around(ring) {
+  const b = [180, 90, -180, -90];
+  for (const c of ring) for (const k of [0, 1]) [b[k], b[k + 2]] = [Math.min(b[k], c[k]), Math.max(b[k + 2], c[k])];
+  return b;
+}
+/* Every stretch that is in the outlines of two countries, from a to b, with the one on its left and the one on its right. */
+const stretches = new Map();
+for (const f of exact)
+  for (const poly of rings(f.geometry))
+    poly.forEach((ring, hole) => {
+      const turn = ring.reduce((n, c, i) => (i ? n + ring[i - 1][0] * c[1] - c[0] * ring[i - 1][1] : 0), 0),
+        inside = turn > 0 !== hole > 0; // the country is to the left of its outline
+      for (let i = 1; i < ring.length; i++) {
+        const [a, b] = [ring[i - 1], ring[i]],
+          [m, n] = [name(a), name(b)],
+          on = m < n,
+          k = on ? m + '|' + n : n + '|' + m;
+        if (m === n) continue;
+        if (!stretches.has(k)) stretches.set(k, on ? { a, b } : { a: b, b: a });
+        stretches.get(k)[inside === on ? 'left' : 'right'] = codeOf(f);
+      }
+    });
+const pairs = new Map(
+  // Natural Earth has the Vatican as a dot of a hundred metres, so its walls are written down here
+  Object.entries({
+    'IT|VA': [[12.4457, 41.9021], [12.4491, 41.9046], [12.4528, 41.9074], [12.455, 41.9073], [12.4565, 41.9053], [12.4567, 41.9035], [12.4583, 41.9034], [12.4585, 41.9018], [12.4557, 41.9012], [12.4517, 41.9002], [12.4474, 41.9005], [12.4457, 41.9021]], // prettier-ignore
+  }).map(([k, l]) => [k, l.slice(1).map((c, i) => [l[i], c])]),
+);
+const byHand = new Set(pairs.keys());
+for (const { a, b, left, right } of stretches.values()) {
+  if (!left || !right || left === right) continue;
+  const [k, s] = left < right ? [left + '|' + right, [a, b]] : [right + '|' + left, [b, a]];
+  if (!byHand.has(k)) (pairs.get(k) || pairs.set(k, []).get(k)).push(s);
+}
+const lines = [];
+for (const [k, all] of pairs) {
+  const from = new Map(all.map(s => [name(s[0]), s])),
+    to = new Set(all.map(s => name(s[1])));
+  // the open lines from their first point, then those that go all round, like the one of San Marino
+  for (const s of [...all.filter(s => !to.has(name(s[0]))), ...all]) {
+    const way = [s[0]];
+    for (let x = from.get(name(s[0])); x; x = from.get(name(x[1]))) {
+      from.delete(name(x[0]));
+      way.push(x[1]);
+    }
+    if (way.length < 2) continue;
+    const by = size(way) < 0.05 ? 0.0005 : 0.002, // two hundred metres, less where a country is hardly larger
+      half = way.length >> 1,
+      round = name(way[0]) === name(way.at(-1)),
+      l = (round ? [...thin(way.slice(0, half + 1), by), ...thin(way.slice(half), by)] : thin(way, by)).map(whole);
+    lines.push(
+      [k, ...l.map((c, i) => (i ? [c[0] - l[i - 1][0], c[1] - l[i - 1][1]] : c).join(' ')).filter(x => x !== '0 0')].join('|'),
+    );
+  }
+}
+/* Islands that are not in the coarser outlines, nor close to them, as the box around each: country|west south|width height */
+const edgeNear = ([x, y]) =>
+  coarse.some(({ ring, box: b }) => {
+    if (x < b[0] - 0.3 || x > b[2] + 0.3 || y < b[1] - 0.06 || y > b[3] + 0.06) return false;
+    const k = Math.cos((y * Math.PI) / 180);
+    let inside = false;
+    for (let i = 1; i < ring.length; i++) {
+      const [p, q] = [ring[i - 1], ring[i]].map(c => [(c[0] - x) * k, c[1] - y]),
+        d = [q[0] - p[0], q[1] - p[1]],
+        t = Math.max(0, Math.min(1, -(p[0] * d[0] + p[1] * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1)));
+      if (Math.hypot(p[0] + t * d[0], p[1] + t * d[1]) < 0.05) return true;
+      if (p[1] > 0 !== q[1] > 0 && 0 < p[0] - (p[1] * d[0]) / d[1]) inside = !inside;
+    }
+    return inside;
+  });
+const islands = exact.flatMap(f =>
+  rings(f.geometry)
+    .map(p => around(p[0]))
+    .filter(b => b[2] - b[0] < 0.6 && !edgeNear([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]))
+    .map(b => `${codeOf(f)}|${whole([b[0], b[1]]).join(' ')}|${whole([b[2] - b[0], b[3] - b[1]]).join(' ')}`),
+);
 const MADE = '// Made by scripts/places.mjs from Natural Earth (public domain). Change that file, not this one.\n';
 await fs.writeFile(
   OUT + 'regions.js',
@@ -214,4 +298,17 @@ ${out.map(a => `  // prettier-ignore\n  ${JSON.stringify(a)},`).join('\n')}
 ];
 `,
 );
-console.log(rows.length, 'names,', out.length, 'disputed areas');
+await fs.writeFile(
+  OUT + 'borderlines.js',
+  `${MADE}// Thousandths of a degree, longitude before latitude.
+// One line for each border: the country on its left|the one on its right|first point|from there to the next point|and so on
+export const LINES = \`
+${lines.sort().join('\n')}
+\`;
+// Small islands that are missing in data/countries.json: country|west south|width height
+export const ISLANDS = \`
+${islands.sort().join('\n')}
+\`;
+`,
+);
+console.log(rows.length, 'names,', out.length, 'disputed areas,', lines.length, 'borders,', islands.length, 'small islands');

@@ -219,12 +219,59 @@ check('the cities of the list are in their own countries, and none is at sea', l
       ['IL', 31.7815, 35.2019], // the west of Jerusalem
       ['LU', 49.86861, 6.26778],
       ['RU', 47.12, 38.32], // beside an area that Russia claims, where the look-up broke off
+      ['NL', 51.4424, 4.8801], // beside Baarle, where a piece squeezed flat had no inside
+      ['DE', 49.8892, 6.2955], // across from Wallendorf: the river belongs to both, and each bank has a line
     ],
     off = await p.evaluate(async l => {
       const g = await import(new URL('js/core/geo.js', document.baseURI).href);
       return l.map(x => [...x, g.countryAt(x[1], x[2])?.a2]).filter(x => x[0] !== x[3]);
     }, spots);
   check('no stripes of the wrong country behind a border', !off.length, off);
+}
+{
+  const flat = await p.evaluate(async () => {
+    const { LINES } = await import(new URL('js/core/borderlines.js', document.baseURI).href);
+    return LINES.trim()
+      .split('\n')
+      .filter(l => {
+        const v = l.split('|').slice(2).join(' ').match(/-?\d+/g).map(Number); // prettier-ignore
+        let [x, y, area] = [0, 0, 0];
+        for (let i = 2; i < v.length; i += 2) {
+          area += x * v[i + 1] - y * v[i];
+          [x, y] = [x + v[i], y + v[i + 1]];
+        }
+        return !x && !y && !area; // it comes back to where it begins, and there is nothing within
+      });
+  });
+  check('no piece of a country is squeezed flat', !flat.length, flat);
+}
+/* Small islands and reefs that several countries claim are told as that, and the land beside them as it is. */
+{
+  const names = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+    return [
+      [15.15, 117.8],
+      [37.0498, 27.1502],
+      [44.5025, -67.101],
+      [35.9144, -5.4185],
+      [-12.3, 46.48],
+      [8.645, 111.915], // in the Spratly Islands
+      [35.9085, -5.4185],
+      [80.827, -66.45],
+    ].map(([la, lo]) => (c => (c ? `${c.n}. ${c.say || ''}` : 'sea'))(g.countryAt(la, lo)));
+  });
+  for (const [i, n] of [
+    'Scarborough Shoal',
+    'Imia / Kardak',
+    'Machias Seal Island',
+    'Perejil Island',
+    'Banc du Geyser',
+    'Spratly Islands',
+  ].entries())
+    // prettier-ignore
+    check(`${n}: told who claims it`, names[i].startsWith(`${n} (claimed by `), names[i]);
+  check('the coast beside Perejil is Morocco', names[6].startsWith('Morocco.'), names[6]);
+  check('Hans Island is told as shared', /^Greenland\. Canada and Denmark have shared/.test(names[7]), names[7]);
 }
 /* What the water is called. */
 {
@@ -240,6 +287,28 @@ check('the cities of the list are in their own countries, and none is at sea', l
   check('190 km out it is open water', names[1] === 'Open water, Portugal 190', names);
   check('between two coasts both are named', /^Sea between (Greece and Turkey|Turkey and Greece),/.test(names[2]), names);
   check('a coast that two countries claim is none of theirs', /^Sea near Crimea,/.test(names[3]), names);
+  const said = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+    return {
+      sea: [[29.5, 34.93], [-54.9, -35.2], [-56.5, -27.9], [22.6, 36.4], [38.55, 128.7], [61.9, -7.6], [13.4, -16.9]].map(c => g.seaAt(...c).name), // prettier-ignore
+      names: 'KP KR RU LA BN CV SZ FM FO FK GS'.split(' ').map(c => g.commonName(c)).join(', '), // prettier-ignore
+      same: [[39.03, 125.75], [55.75, 37.6], [17.97, 102.6]].map(([la, lo]) => g.commonName(g.countryAt(la, lo), lo)), // prettier-ignore
+    };
+  });
+  check('three coasts are a list', /^Sea between [A-Z]\w+, [A-Z]\w+ and [A-Z]\w+$/.test(said.sea[0]), said.sea);
+  check(
+    'coasts have the names that everybody uses',
+    said.sea.slice(1).join(' | ') ===
+      'Sea near South Georgia | Sea near the South Sandwich Islands | Sea between the Halayib Triangle and Egypt | Sea near South Korea | Sea near the Faroe Islands | Sea near the Gambia',
+    said.sea,
+  );
+  check(
+    'and so have countries',
+    said.names ===
+      'North Korea, South Korea, Russia, Laos, Brunei, Cape Verde, Eswatini, Micronesia, Faroe Islands, Falkland Islands, South Georgia' &&
+      said.same.join() === 'North Korea,Russia,Laos',
+    said,
+  );
   check('the other side of the 180th meridian is not far away', /^Sea near Fiji,|^Open water, Fiji \d0$/.test(names[4]), names);
 }
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);

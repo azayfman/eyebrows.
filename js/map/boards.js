@@ -26,7 +26,7 @@ import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
 import { dist, spot } from '../core/units.js';
-import { borders, countries, countryAt, byCode, STATES } from '../core/geo.js';
+import { borders, countries, countryAt, byCode, commonName, STATES } from '../core/geo.js';
 import {
   FLED,
   LAYERS,
@@ -1451,7 +1451,8 @@ async function fires(ctx) {
   const s = await LAYERS.fires.load({ all: true }),
     g = new Map();
   for (const r of s.rows) {
-    const c = countryAt(r[0], r[1])?.n || 'At sea',
+    const land = countryAt(r[0], r[1]),
+      c = land ? commonName(land, r[1]) : 'At sea',
       x = g.get(c) || g.set(c, { c, n: 0, p: 0, top: r }).get(c);
     x.n++;
     x.p += r[2];

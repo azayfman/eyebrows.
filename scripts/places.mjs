@@ -245,6 +245,17 @@ out.push({
   say: 'Russia has claimed this region since 2022 and holds part of it. The UN General Assembly and most countries count it as part of Ukraine.',
   g: shape(regions, 0.03),
 });
+/* Small islands and reefs, as boxes: west, south, east, north. They have no water around them in which the dispute counts as well. */
+const box = ([w, s, e, n]) => [[w, s], [e, s], [e, n], [w, n], [w, s]], // prettier-ignore
+  ISLETS = [
+  ['Scarborough Shoal', 'China, Taiwan and the Philippines', 'China has controlled who gets there since 2012.', [[117.73, 15.1, 117.86, 15.24]]],
+  ['Imia / Kardak', 'Greece and Turkey', 'Two islets where nobody lives.', [[27.143, 37.046, 27.152, 37.051]]],
+  ['Machias Seal Island', 'Canada and the United States', 'Canada runs the lighthouse there.', [[-67.105, 44.498, -67.092, 44.509], [-67.09, 44.536, -67.085, 44.54]]],
+  ['Perejil Island', 'Morocco and Spain', 'Nobody lives there. After a clash in 2002 both agreed to leave it empty.', [[-5.424, 35.9118, -5.4152, 35.9172]]],
+  ['Banc du Geyser', 'the Comoros, France and Madagascar', 'A reef that is mostly under water.', [[46.42, -12.37, 46.5, -12.28]]],
+  ['Hans Island', undefined, 'Canada and Denmark have shared this island since 2022. The border runs across it.', [[-66.5, 80.818, -66.41, 80.836]], 'GL'],
+]; // prettier-ignore
+for (const [n, by, say, g, held] of ISLETS) out.push({ n, by, in: held, say, tight: true, g: g.map(box) });
 /* ---- where countries meet ---- */
 /* The outlines in data/countries.json are made for drawing: a border can lie some kilometres off, and small islands are missing.
    The borders for telling which country a spot is in come from the Large Scale International Boundaries of the US Department of
@@ -414,6 +425,27 @@ const closed = way => way.length > 3 && km(way[0], way.at(-1)) < 0.02,
         }
     return side && (deep % 2 ? (side === a ? b : a) : side);
   };
+/* On which side of the one bank of a river the other bank lies, or of the one edge of a piece that two countries claim the other: more
+   than nothing on the left. others: the lines over there. */
+function gapBeside(way, others) {
+  const step = Math.ceil(way.length / 300);
+  let sum = 0;
+  for (let i = step; i < way.length; i += step) {
+    const at = [(way[i - 1][0] + way[i][0]) / 2, (way[i - 1][1] + way[i][1]) / 2],
+      k = Math.cos((at[1] * Math.PI) / 180);
+    let [d, x, y] = [1e9];
+    for (const { way: o } of others)
+      for (let j = 1; j < o.length; j++) {
+        const [p, q] = [o[j - 1], o[j]].map(c => [(c[0] - at[0]) * k, c[1] - at[1]]),
+          [dx, dy] = [q[0] - p[0], q[1] - p[1]],
+          t = Math.max(0, Math.min(1, -(p[0] * dx + p[1] * dy) / (dx * dx + dy * dy || 1))),
+          far = Math.hypot(p[0] + t * dx, p[1] + t * dy);
+        if (far < d) [d, x, y] = [far, p[0] + t * dx, p[1] + t * dy];
+      }
+    if (x !== undefined) sum += Math.sign((way[i][0] - way[i - 1][0]) * k * y - (way[i][1] - way[i - 1][1]) * x);
+  }
+  return sum;
+}
 // the long lines first, then the pieces inside
 all.sort((x, y) => closed(x.way) - closed(y.way));
 for (const { a: one, b: two, pocket, label, way } of all) {
@@ -426,7 +458,8 @@ for (const { a: one, b: two, pocket, label, way } of all) {
     b = holder[b]?.(a) || a;
   }
   if (a === b) {
-    put(a, a, way);
+    const turn = gapBeside(way, all.filter(l => l.b === two && l.pocket === pocket && l.a !== one)); // prettier-ignore
+    put(turn > 0 ? '' : a, turn < 0 ? '' : a, way);
     continue;
   }
   // the two sides: of a piece inside another country, by the border around it; of other lines, as most places along them say, close
@@ -543,12 +576,16 @@ const room = c => {
       }
     return out;
   },
-  drawn = lines.map(([left, right, way], n) => {
+  /* Twice the area that a closed line goes around, in the square of the unit of its points. */
+  area = l => Math.abs(l.reduce((n, c, i) => (i ? n + (l[i - 1][0] - l[0][0]) * (c[1] - l[0][1]) - (c[0] - l[0][0]) * (l[i - 1][1] - l[0][1]) : 0), 0)), // prettier-ignore
+  drawn = lines.flatMap(([left, right, way], n) => {
     const some = fit(
         way,
         way.map(() => 0.01),
       ).map(i => way[i]),
-      may = some.map(c => (left === right || beside(c, n) ? 0.01 : room(c)));
+      // a piece of a few hundred metres, as those in Baarle, must keep its shape
+      wide = closed(way) ? 11.1 * Math.sqrt((area(way) / 2) * Math.cos((way[0][1] * Math.PI) / 180)) : 1,
+      may = some.map(c => (!left || !right || beside(c, n) ? 0.01 : Math.min(room(c), Math.max(0.01, wide))));
     let at, l, k;
     /* At a narrow bend a line with points left out can cross itself, and everything behind such a knot, for kilometres, would be on
        the wrong side of it. So these bends keep all their points. */
@@ -559,10 +596,10 @@ const room = c => {
       k = knots(l);
     }
     if (k.length) console.log('Crosses itself:', left, right, l[k[0][0]]);
+    // one without an inside would give its country to the land around it
+    if (closed(way) && !area(l)) return (console.log('Too small to keep:', left, right, way[0]), []);
     return [
-      left,
-      right,
-      ...l.map((c, i) => (i ? [c[0] - l[i - 1][0], c[1] - l[i - 1][1]] : c).join(' ')).filter(x => x !== '0 0'),
+      [left, right, ...l.map((c, i) => (i ? [c[0] - l[i - 1][0], c[1] - l[i - 1][1]] : c).join(' ')).filter(x => x !== '0 0')],
     ];
   });
 /* Islands that are not in the coarser outlines of their country, nor close to them, as the box around each:
@@ -602,7 +639,8 @@ ${rows
 await fs.writeFile(
   OUT + 'disputed.js',
   `${MADE}// n: name, by: who claims it, say: what a reader should know, side: whose side of the exact
-// border it is on, where one runs along it, g: outlines, in: the country it is told under all the same
+// border it is on, where one runs along it, g: outlines, in: the country it is told under all the same,
+// tight: nothing around it belongs to it
 export const DISPUTED = [
 ${out.map(a => `  // prettier-ignore\n  ${JSON.stringify(a)},`).join('\n')}
 ];
@@ -612,7 +650,7 @@ await fs.writeFile(
   OUT + 'borderlines.js',
   `${MADE}// Longitude before latitude. The borders are those of the US Department of State (LSIB, public domain), the line through Cyprus
 // that of OpenStreetMap (ODbL), in ten-thousandths of a degree: the country on the left|the one on the right|first point|from there
-// to the next point|and so on
+// to the next point|and so on. Nothing stands for the water of a river that two countries share, or a piece that both claim
 export const LINES = \`
 ${drawn
   .map(l => l.join('|'))

@@ -14,6 +14,19 @@ export function globeZoom(wide, lat, eye) {
     R = (p * (p + Math.hypot(p, eye))) / eye;
   return Math.log2((2 * Math.PI * R * Math.cos(lat * RAD)) / 512);
 }
+/**
+ * Whether the line of sight through a spot of the screen meets the Earth, worked out from how the map is held alone. Going there and
+ * back with unproject() and project() tells it as well, but not while the relief is on its way: then a spot on the ground comes back
+ * some pixels off too. x, y: how far the spot is from the middle of the map. eye: as above.
+ */
+export function onGlobe(x, y, { zoom, lat, pitch, eye }) {
+  const R = (512 * 2 ** zoom) / (2 * Math.PI * Math.cos(lat * RAD)),
+    // the middle of the Earth as the eye sees it: so far down, and so far ahead
+    down = R * Math.sin(pitch * RAD),
+    ahead = eye + R * Math.cos(pitch * RAD),
+    along = (y * down + eye * ahead) / Math.hypot(x, y, eye);
+  return along > 0 && down ** 2 + ahead ** 2 - along ** 2 <= R ** 2;
+}
 
 /**
  * The buttons in the upper right corner of the map keep clear of what stands below them: a board, a card, the credits, the ruler. Where

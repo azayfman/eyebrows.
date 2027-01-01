@@ -1,9 +1,10 @@
 // How the lists of cameras are checked before they are published: which streams are on, which pictures show nothing, and what the
 // cameras are called. The answers of the owners are made up; nothing is downloaded.
+import { deflateSync } from 'node:zlib';
 import { dated, pictures, signature, silent } from '../scripts/camera-check.mjs';
 import { california, indiana, iowa, isCode, keelung, newYork, numbered, thai } from '../scripts/camera-names.mjs';
 import { oneStream, stateFinder } from '../scripts/cameras.mjs';
-import { doubtful, drawn, empty, makeup, squares } from '../scripts/picture.mjs';
+import { blackness, doubtful, drawn, empty, makeup, squares } from '../scripts/picture.mjs';
 import { pace } from '../scripts/helpers.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('camera lists');
@@ -170,6 +171,29 @@ const jpeg = (start, length, head = 'time') => {
     () => (++looks < 3 ? { body: Buffer.alloc(9000) } : full(jpeg('a road', 30000))),
     () => pictures([cam('being written', 'https://a.example/now', 0), cam('fine', 'https://b.example/fine', 1)]),
   );
+  const late = { slow: 0, closed: 0 },
+    d = await during(
+      u => {
+        const n = u.includes('closed') ? 'closed' : 'slow';
+        if (n === 'closed') return ++late[n] < 3 ? 'never' : { status: 403 };
+        return ++late[n] < 3 ? 'never' : { status: 404 };
+      },
+      () =>
+        pictures(
+          [
+            cam('slow', 'https://slow.example/a', 0),
+            cam('no answer', 'https://closed.example/a', 1),
+            cam('no answer', 'https://closed.example/b', 1),
+            cam('not allowed', 'https://closed.example/c', 1),
+          ],
+          { wait: 100, from: 0 },
+        ),
+    );
+  same(
+    'a server that gives no answer at first is asked again, one that refuses is not',
+    [[...d.dark], late],
+    [['https://slow.example/a'], { slow: 3, closed: 3 }],
+  );
   check('a picture that its server was only just writing is not left out', !c.dark.size && looks > 2, [looks, ...c.dark]);
   const b = await during(
     () => ({ status: 404 }),
@@ -300,17 +324,58 @@ function file(wide, high, of, { small = false, every = 0, name = '' } = {}) {
     Array(5).fill(false),
   );
   check('a white sky makes one look at the whole picture, a road does not', doubtful(look(half)) && !doubtful(look(road)));
-  const png = (w, h) => {
-    const b = Buffer.alloc(40);
-    b.write('\x89PNG', 'latin1');
-    b.writeUInt32BE(w, 16);
-    b.writeUInt32BE(h, 20);
-    return b;
+  /** A PNG file whose points have the grey of(x, y); its rows are stored in all five ways in turn. */
+  const png = (w, h, of = () => 0) => {
+    const part = (kind, data) => {
+        const head = Buffer.alloc(8);
+        head.writeUInt32BE(data.length);
+        head.write(kind, 4);
+        return Buffer.concat([head, data, Buffer.alloc(4)]);
+      },
+      size = Buffer.alloc(13),
+      at = (x, y) => (x < 0 || y < 0 ? 0 : of(x, y)),
+      near = (a, b, c) => [a, b, c].sort((p, q) => Math.abs(a + b - c - p) - Math.abs(a + b - c - q))[0],
+      rows = Array.from({ length: h }, (_, y) => [
+        y % 5,
+        ...Array.from({ length: w }, (_, x) => {
+          const [a, b, c] = [at(x - 1, y), at(x, y - 1), at(x - 1, y - 1)],
+            v = (of(x, y) - [0, a, b, (a + b) >> 1, near(a, b, c)][y % 5]) & 255;
+          return [v, v, v];
+        }).flat(),
+      ]);
+    size.writeUInt32BE(w, 0);
+    size.writeUInt32BE(h, 4);
+    size.set([8, 2], 8);
+    return Buffer.concat([
+      Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+      part('IHDR', size),
+      part('IDAT', deflateSync(Buffer.from(rows.flat()))),
+      part('IEND', Buffer.alloc(0)),
+    ]);
   };
   same(
     'a PNG file that holds hardly anything is a sign',
-    [drawn(png(1920, 1080), 21107), drawn(png(320, 240), 50000), drawn(file(40, 40, road), 20), drawn(png(0, 0), 0)],
+    [drawn(png(192, 108), 211), drawn(png(32, 24), 500), drawn(file(40, 40, road), 20), drawn(png(0, 0), 0)],
     [true, false, false, false],
+  );
+  const light = (x, y) => Math.round(Math.max((x * x + y) % 7, 200 - 20 * Math.hypot(x - 90, y - 70))),
+    lamp = png(300, 200, light),
+    grey = png(300, 200, (x, y) => light(x, y) + 50);
+  check(
+    'the black part of a PNG file is measured',
+    Math.abs(blackness(lamp) - (1 - (Math.PI * 8.8 ** 2) / 6e4)) < 0.001 && blackness(grey) === 0,
+    [blackness(lamp), blackness(grey)],
+  );
+  same(
+    'a black PNG file is a sign by day; at night only if it is as even as letters on one ground',
+    [
+      [lamp, 4400, true],
+      [lamp, 4400, false],
+      [lamp, 1200, false],
+      [grey, 4400, false],
+      [lamp.subarray(0, 80), 4400, false],
+    ].map(a => drawn(...a)),
+    [true, false, true, true, true],
   );
 
   // the lights of a car fill most of the picture: a white spot that fades out
@@ -335,13 +400,14 @@ function file(wide, high, of, { small = false, every = 0, name = '' } = {}) {
       'sign-3': file(40, 40, sign([255, 0], 3), { name: 'Notes of a program. '.repeat(600) }),
       sky: file(40, 40, half),
       night: file(40, 40, sign([12, 0], 3)),
+      lamp,
     },
     at = { status: 206, headers: { 'last-modified': new Date().toUTCString() } },
     rows = Object.keys(list).map(n => cam(n, `https://o.example/${n}`, 0));
   // on the equator, where it is noon now and where it is midnight
   const noon = 180 - (Date.now() % 864e5) / 240e3;
   for (const [what, lon, dark] of [
-    ['by day', noon, 'night,sign-1,sign-2,sign-3'],
+    ['by day', noon, 'lamp,night,sign-1,sign-2,sign-3'],
     ['at night', noon > 0 ? noon - 180 : noon + 180, 'sign-1,sign-2,sign-3'],
   ]) {
     const a = await during(

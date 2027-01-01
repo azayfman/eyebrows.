@@ -1,13 +1,18 @@
 import { snap } from '../core/net.js';
 import { num, usd, day, plural } from '../core/dom.js';
 import { Q, tools, list, stopped } from './ask.js';
-import { bare, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
+import { agree, bare, differ, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
 // Companies and people in public registers.
 /* Names repeat. When a source has more than one entry that fits, or none that fits exactly, nothing is written on the item:
    each entry becomes an item of its own, linked with "may be". Joining the right one to the item settles it, because the
    entry's number is then known and used from then on. */
 export const may = (kind, label, facts, url, more) => ({ kind, label, rel: 'may be', c: 1, facts, url, ...more });
 export const PICK = 'Join the right one to this item (select both, then Merge) and run the lookup again.';
+/** The same for an entry whose details contradict the item, or of which only the name agrees. why: “born 1961 and 1984” or ''. */
+export const notThis = (kind, why) =>
+  why
+    ? `${kind === 'person' ? 'The person of this name there is somebody else' : 'The one of this name there is another one'}, as far as is known: ${why}. Nothing was written on this item. The other one is added as “may be”, in case a detail is wrong.`
+    : `Only the name agrees, so nothing was written on this item. The entry is added as “may be”. ${PICK}`;
 /** Whether two company names are the same apart from the legal form. */
 export const sameOrg = (a, b) => norm(a) === norm(b) || bare(a) === bare(b);
 
@@ -223,9 +228,12 @@ export async function wikidata(n, person, t = tools()) {
     human = x => val(x, 'P31').some(v => v.id === 'Q5'),
     fits = x => (person ? human(x) : !human(x) && (x.claims?.P856 || x.claims?.P159 || x.claims?.P452 || x.claims?.P571)),
     size = x => Object.values(x.claims || {}).reduce((n, l) => n + l.length, 0),
+    me = { kind: person ? 'person' : 'org', facts: n.facts || {} },
+    // an entry can give two dates or several numbers: the one that the item has is taken, else the first
+    best = (l, name) => l.find(v => v && agree(me, { kind: me.kind, facts: { [name]: v } })) || l[0],
     about = x => ({
       Described: x.descriptions?.en?.value,
-      Born: person && wdDate(val(x, 'P569')[0]),
+      Born: person && best(val(x, 'P569').map(wdDate), 'Born'),
       Died: person && wdDate(val(x, 'P570')[0]),
       'Wikidata number': x.id,
       Wikipedia: x.sitelinks?.enwiki && 'https://en.wikipedia.org/wiki/' + encodeURI(x.sitelinks.enwiki.title.replace(/ /g, '_')),
@@ -240,9 +248,25 @@ export async function wikidata(n, person, t = tools()) {
     );
   if (!all.length)
     return { note: person ? 'No public figure under this name in Wikidata.' : 'No organisation under this name in Wikidata.' };
-  let hit = exact.length === 1 ? exact[0] : null;
-  if (!hit && !person && exact.length > 1) {
-    const [a, b] = [...exact].sort((x, y) => size(y) - size(x));
+  /* A name can belong to several. What the item says already, such as the year of birth or a number, decides between them, and rules
+     out an entry that contradicts it. */
+  const several = (name, l) => Object.fromEntries(l.filter(Boolean).map((v, i) => [i ? `${name} (${i + 1})` : name, v])),
+    dates = (x, p) =>
+      val(x, p)
+        .filter(v => !(v.precision < 9)) // a decade is no year
+        .map(wdDate),
+    self = x => ({
+      kind: me.kind,
+      facts: person
+        ? { ...several('Born', dates(x, 'P569')), ...several('Died', dates(x, 'P570')) }
+        : { ...several('LEI', val(x, 'P1278')), ...several('SEC number', val(x, 'P5531')) },
+    }),
+    agreed = known ? [] : exact.filter(x => agree(me, self(x))),
+    against = known ? [] : exact.filter(x => differ(me, self(x))),
+    able = agreed.length ? agreed : exact.filter(x => !against.includes(x));
+  let hit = able.length === 1 ? able[0] : null;
+  if (!hit && !person && able.length > 1) {
+    const [a, b] = [...able].sort((x, y) => size(y) - size(x));
     if (size(a) >= LEAST * size(b)) hit = a;
   }
   const others = (l, max) =>
@@ -257,10 +281,18 @@ export async function wikidata(n, person, t = tools()) {
           'https://www.wikidata.org/wiki/' + x.id,
         ),
       );
+  if (!hit && !able.length && against.length)
+    return {
+      items: others(against, 6),
+      note:
+        against.length > 1
+          ? `The ${against.length} entries of this name are others, as far as is known: ${differ(me, self(against[0]))}. They are added as “may be”, in case a detail is wrong.`
+          : notThis(me.kind, differ(me, self(against[0]))),
+    };
   if (!hit)
     return {
-      items: others(exact.length ? exact : all, 6),
-      note: `${exact.length ? `${exact.length} entries have this name` : 'No entry has exactly this name; the closest are shown'}. ${PICK}`,
+      items: others(able.length ? able : all, 6),
+      note: `${able.length ? `${able.length} entries have this name${against.length ? `, without ${against.length} that cannot be this one (${differ(me, self(against[0]))})` : ''}` : 'No entry has exactly this name; the closest are shown'}. ${PICK}`,
     };
   const props = person ? PERSON : ORG,
     words = person ? ['P106'] : ['P452', 'P1056', 'P414'],
@@ -342,8 +374,8 @@ export async function wikidata(n, person, t = tools()) {
     ['P12361', 'Bluesky'],
   ])
     for (const v of val(hit, p).slice(0, 1)) items.push({ kind: 'account', label: `${a}: ${v}`, rel: 'account', c });
-  const more = exact.length - 1;
-  if (more > 0) items.push(...others(exact, 4));
+  const more = able.length - 1;
+  if (more > 0) items.push(...others(able, 4));
   return {
     items,
     facts: {
@@ -358,16 +390,18 @@ export async function wikidata(n, person, t = tools()) {
             Makes: many('P1056', 6),
             'Traded on': many('P414', 4),
             Employees: val(hit, 'P1128')[0] && num(+val(hit, 'P1128')[0].amount),
-            'SEC number': val(hit, 'P5531')[0],
-            LEI: val(hit, 'P1278')[0],
+            'SEC number': best(val(hit, 'P5531'), 'SEC number'),
+            LEI: best(val(hit, 'P1278'), 'LEI'),
           }),
     },
     note: [
       known
         ? 'Read from the entry chosen earlier.'
         : more > 0
-          ? `Taken from the fullest of ${exact.length} entries with this name; the others are added as “may be”.`
-          : 'Matched by name. Check that it is the right one.',
+          ? `Taken from the fullest of ${able.length} entries with this name; the others are added as “may be”.`
+          : agreed.length
+            ? `Matched by name and ${person ? 'date of birth' : 'number'}.`
+            : `Matched by name. Check that it is the right one.${against.length ? ` Not ${plural(against.length, 'other')} of this name (${differ(me, self(against[0]))}).` : ''}`,
       left ? `${left} more links are in the entry itself.` : '',
     ]
       .filter(Boolean)

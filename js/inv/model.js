@@ -77,6 +77,25 @@ function same(a, b) {
   const k = Object.keys(a).filter(x => a[x] !== undefined);
   return k.length === Object.keys(b).filter(x => b[x] !== undefined).length && k.every(x => same(a[x], b[x]));
 }
+const MARKS = { updated: 0, saved: 0, rev: 0, checked: 0 };
+/** What a case says, without where things lie by themselves and what is only noted about this copy of it. */
+const gist = c => ({
+  ...c,
+  ...MARKS,
+  cut: 0,
+  jobs: [],
+  log: c.log?.filter(x => !x.mute),
+  nodes: c.nodes?.map(n => ({
+    ...n,
+    vx: undefined,
+    vy: undefined,
+    fx: undefined,
+    fy: undefined,
+    index: undefined,
+    fresh: undefined,
+    ...(!c.hand && { x: undefined, y: undefined }), // put there by hand, a place is part of the work
+  })),
+});
 // moving an item is not an edit when deciding whether a deletion elsewhere should stand
 const edited = (a, b) => {
   const NO = { x: undefined, y: undefined, vx: undefined, vy: undefined, fx: undefined, fy: undefined },
@@ -181,7 +200,16 @@ async function write(c, mine) {
     const saved = await idb.change('cases', mine.id, now => {
       mixed = !!now && (now.rev || 0) !== was.rev;
       const o = mixed ? { ...combine(was.base, mine, now), id: mine.id } : mine;
-      return { ...o, updated: Date.now(), rev: Math.max(now?.rev || 0, was.rev) + 1 };
+      /* "updated" is when its content last changed, not when it was last written: a case that was only opened, or whose picture
+         arranged itself, is no newer than its copy on another device */
+      const old = now || was.base,
+        at = Date.now();
+      return {
+        ...o,
+        updated: old && same(gist(old), gist(o)) ? old.updated || at : at,
+        saved: at,
+        rev: Math.max(now?.rev || 0, was.rev) + 1,
+      };
     });
     seen.set(c, { rev: saved.rev, base: saved });
     c.updated = saved.updated;
@@ -445,14 +473,17 @@ function enter(m, n) {
   for (const [t, v] of numbersOf(n.facts)) put(m.numbers, `${n.kind}|${t}|${v}`);
 }
 export const SAME = 'same name'; // the link between two people of whom only the name is known to agree
+/** Whether the person entered this item. Writing on one that a source gave does not count. */
+export const byHand = n => n.by === 'You' || !!n.more?.includes('You');
 /**
  * Which item this is: { n: the item or undefined, twins: people of this name who may be the same or not }.
- * o: { facts, lat, lon, by, far: km from which two positions are two places }, from: { node } it is linked to.
+ * o: { facts, like: more that is known about it, lat, lon, by, far: km from which two positions are two places }, from: { node } it is
+ * linked to.
  */
 function match(kind, label, o = {}, from) {
   const m = index(),
-    x = { kind, facts: o.facts, lat: o.lat, lon: o.lon };
-  for (const [t, v] of numbersOf(o.facts)) {
+    x = { kind, facts: { ...o.like, ...o.facts }, lat: o.lat, lon: o.lon };
+  for (const [t, v] of numbersOf(x.facts)) {
     const n = m.numbers.get(`${kind}|${t}|${v}`)?.[0];
     if (n) return { n, twins: [] };
   }
@@ -468,6 +499,11 @@ function match(kind, label, o = {}, from) {
             e => e.label !== SAME && ((e.a === n.id && e.b === from.node.id) || (e.b === n.id && e.a === from.node.id)),
           )),
     );
+    return { n: here, twins: here ? [] : like };
+  }
+  if (kind === 'person' && o.by && o.by !== 'You') {
+    // sent from another screen: one that only a register named may be somebody else
+    const here = like.find(n => agree(n, x)) || like.find(n => sources(n).includes(o.by)) || like.find(byHand);
     return { n: here, twins: here ? [] : like };
   }
   const day = n => readDate(n.facts?.Date)?.iso;
@@ -558,9 +594,10 @@ export function putFact(n, key, value, by = 'You') {
 const MOVES = /^(vessel|aircraft|vehicle)$/;
 /**
  * Adds or updates one item. from = { node, rel, c, maybe, back, via } links it to an existing one. far: how many km two
- * positions may differ and still be one place (lookups give the middle of a town, each its own).
+ * positions may differ and still be one place (lookups give the middle of a town, each its own). like: what else is known about
+ * it, only to find the right one of several with this name.
  */
-export function add(kind, label, { facts, url, note, by = 'You', lat, lon, color, far } = {}, from) {
+export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, color, far } = {}, from) {
   if (!KINDS[kind]) kind = 'topic';
   label = clean(kind, label).slice(0, kind === 'url' ? 2000 : 300);
   if (!label) return null;
@@ -570,7 +607,7 @@ export function add(kind, label, { facts, url, note, by = 'You', lat, lon, color
   const nodes = C().nodes,
     names = index(),
     ids = byId(),
-    found = match(kind, label, { facts, lat, lon, by, far }, from),
+    found = match(kind, label, { facts, like, lat, lon, by, far }, from),
     fresh = !found.n;
   let n = found.n;
   if (!n) {
@@ -622,13 +659,13 @@ export function add(kind, label, { facts, url, note, by = 'You', lat, lon, color
     });
   for (const t of found.twins.slice(0, 4))
     if (!C().apart.includes(pairKey(t.id, n.id))) connect(n, t, SAME, { c: 1, by: 'Highbrow' });
-  // once more is known, two people may turn out to be two after all
-  if (kind === 'person' && linked(n.id).size) dropTwins(n);
+  dropTwins(n);
   n.fresh = fresh;
   return n;
 }
-/** Takes away "same name" links to people who are now known to be somebody else. */
-function dropTwins(n) {
+/** Once more is known, two people may turn out to be two after all: takes away their "same name" links. */
+export function dropTwins(n) {
+  if (n.kind !== 'person' || !linked(n.id).size) return;
   const c = C(),
     out = c.edges.filter(e => {
       if (e.label !== SAME || (e.a !== n.id && e.b !== n.id)) return false;
@@ -735,8 +772,7 @@ export const unsure = (c = C()) =>
       }
     };
     // a detail or a new name written by hand does not say that it is the right one
-    const typed = n => n.by === 'You' || n.more?.includes('You'),
-      roots = new Set(c.nodes.filter(n => typed(n) || c.targets.includes(n.id)).map(n => n.id)),
+    const roots = new Set(c.nodes.filter(n => byHand(n) || c.targets.includes(n.id)).map(n => n.id)),
       left = new Set(out);
     walk(all, roots, i => left.delete(i));
     // a group of items without anything entered by hand: its oldest one stands for it
@@ -930,9 +966,10 @@ export function pick(ids) {
   emit('sel');
 }
 const LINES = 5000;
-export function log(text, bad) {
+/** Adds a line to the history. mute: it says something about this copy of the case and does not make it a newer one. */
+export function log(text, bad, mute) {
   const c = C();
-  c.log.push({ t: Date.now(), text, bad: !!bad });
+  c.log.push({ t: Date.now(), text, bad: !!bad, ...(mute && { mute }) });
   if (c.log.length > LINES) {
     c.log.splice(0, 500);
     c.cut += 500;
@@ -1175,10 +1212,9 @@ export const eraseCase = async id => {
 const emptyBin = async () => {
   for (const c of await dropped()) if (Date.now() - c.dropped > KEEP) await eraseCase(c.id);
 };
-const MARKS = { updated: 0, rev: 0, checked: 0 };
 /** Whether two saved copies of a case hold the same, whatever order it was written in and by whichever version. */
 export const alike = (a, b) => {
-  const [x, y] = [a, b].map(o => ({ ...without(tidy({ ...blank(), ...copyOf(o) })), ...MARKS }));
+  const [x, y] = [a, b].map(o => gist(without(tidy({ ...blank(), ...copyOf(o) }))));
   return same(x, y);
 };
 /**
@@ -1198,7 +1234,7 @@ export async function putCase(o, how = 'new') {
       name: `${here.name || here.id} (as it was before a file was opened)`,
       dropped: Date.now(),
     });
-    await idb.put('cases', { ...plain, rev: (here.rev || 0) + 1 });
+    await idb.put('cases', { ...plain, saved: Date.now(), rev: (here.rev || 0) + 1 });
     const l = live(c.id);
     if (l) {
       held.delete(c.id);
@@ -1206,7 +1242,7 @@ export async function putCase(o, how = 'new') {
     }
   } else {
     if (here) plain.id = code();
-    await idb.put('cases', { ...plain, rev: 1 });
+    await idb.put('cases', { ...plain, saved: Date.now(), rev: 1 });
   }
   tell({ saved: plain.id });
   emit('cases');
@@ -1217,9 +1253,9 @@ export async function load(o) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
   if (!(await letGo())) return false;
   const c = tidy({ ...blank(), ...copyOf(o) });
-  delete c.rev;
-  delete c.dropped;
+  for (const k of ['rev', 'saved', 'dropped']) delete c[k];
   if (live(c.id) || (await idb.get('cases', c.id))) c.id = code();
+  seen.set(c, { rev: 0, base: copyOf(c) }); // it is as old as it says, until something in it changes
   swap(c);
   touch();
   return true;
@@ -1231,7 +1267,7 @@ export const start = () =>
     for (const d of drafts()) {
       // the page was closed before these changes reached the database
       const now = await idb.get('cases', d.c.id).catch(() => null),
-        mixed = now && (now.rev || 0) !== d.rev ? (d.at > (now.updated || 0) ? combine(null, d.c, now) : null) : d.c;
+        mixed = now && (now.rev || 0) !== d.rev ? (d.at > (now.saved || now.updated || 0) ? combine(null, d.c, now) : null) : d.c;
       if (!mixed) {
         dropDraft(d.c.id);
         continue;

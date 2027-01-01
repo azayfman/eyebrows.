@@ -425,6 +425,105 @@ const jobs = [
     await other.ctx.close();
     await ctx.close();
   },
+  /* an older file that was opened here does not count as newer than the copy of everything */
+  async () => {
+    const { ctx, p, errs } = await start({ kept: true });
+    const id = await three(p),
+      stored = q =>
+        q.evaluate(async id => {
+          const { idb } = await import('./js/core/store.js');
+          return idb.get('cases', id);
+        }, id),
+      old = await stored(p);
+    await later(30);
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      G.step('x');
+      G.add('org', 'Delta Ltd');
+      G.changed();
+      await G.flush();
+    });
+    const late = await stored(p);
+    check('a change makes a case newer', late.updated > old.updated && late.nodes.length === 4, [old.updated, late.updated]);
+
+    const other = await start({ kept: true }),
+      q = other.p;
+    await q.evaluate(
+      async json => {
+        const { openFile } = await import('./js/inv/files.js'),
+          G = await import('./js/inv/model.js');
+        await openFile(new File([json], 'old.json', { type: 'application/json' }));
+        await G.flush();
+        // the picture arranges itself, which is saved too
+        G.M.c.hand = false;
+        G.touch();
+        await G.flush();
+      },
+      JSON.stringify({ ...old, hand: false }),
+    );
+    await q.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      G.M.c.nodes[1].x += 40;
+      G.touch();
+      await G.flush();
+    });
+    const opened = await stored(q);
+    check(
+      'a case from a file is as old as the file says, also after it was saved here',
+      opened.updated === old.updated && opened.nodes.length === 3 && opened.rev > 1,
+      [old.updated, opened.updated, opened.rev],
+    );
+    const all = c =>
+      q.evaluate(async c => {
+        const { openAll } = await import('./js/inv/copies.js'),
+          file = o => new Blob([JSON.stringify(o)]);
+        window.opening = openAll(
+          new Map([
+            ['highbrow.json', file({ cases: [{ id: c.id, name: c.name, dir: 'cases/001/' }] })],
+            ['cases/001/case.json', file(c)],
+          ]),
+        );
+      }, c);
+    await all(late);
+    const ask = q.locator('dialog[open]');
+    await ask.waitFor();
+    const words = await ask.evaluate(d => d.textContent);
+    check(
+      'the copy with the later change is called the newer one, with what is in each',
+      /Newer in the file/.test(words) && !/Newer here/.test(words) && /In the file: 4 items.*Here: 3 items/.test(words),
+      words,
+    );
+    await ask.locator('button:text-is("Go on")').click();
+    await q.evaluate(() => window.opening);
+    const now = await stored(q),
+      bin = await q.evaluate(async () => (await (await import('./js/inv/model.js')).dropped()).map(c => c.nodes.length));
+    check('and it is the one that is kept, with the other in the bin', now.nodes.length === 4 && bin.join() === '3', [
+      now.nodes.length,
+      bin,
+    ]);
+    // the other way round: the older file brings something that was deleted here since
+    await q.evaluate(async id => {
+      const G = await import('./js/inv/model.js');
+      await G.open(id);
+      G.step('x');
+      G.remove([G.find('org', 'Gamma Ltd').id]);
+      G.changed();
+      await G.flush();
+    }, id);
+    await all(late);
+    await ask.waitFor();
+    const back = await ask.evaluate(d => d.textContent);
+    check(
+      'what only the older one has is named before anything is chosen',
+      /Newer here/.test(back) && /Only in the older one: 1 item \(Gamma Ltd\) and 1 link/.test(back),
+      back,
+    );
+    await ask.locator('button:text-is("Cancel")').click();
+    await q.evaluate(() => window.opening);
+    check('an older file without errors', !errs.length && !other.errs.length, errs.concat(other.errs).join(' | '));
+    await other.ctx.close();
+    await ctx.close();
+  },
 ];
 let broken = '';
 await together(jobs, e => (broken += e.stack));

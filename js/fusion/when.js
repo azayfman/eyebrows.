@@ -471,7 +471,7 @@ function inThat(s, now) {
   return null;
 }
 /** Each beginning with the next end after it, as [beginning, end]. An end that is there only once, as "the end of the month", goes with
-    the last beginning before it: after 10 January 2027, and not after the one a year earlier. Both are lists of [time, text]. */
+    the last beginning before it: after the 10 January that comes next, and not after the one a year earlier. Both are lists of [time, text]. */
 function paired(begins, ends) {
   const l = begins
     .sort((a, b) => a[0] - b[0])

@@ -296,7 +296,7 @@ export function results(title) {
       failed.length > 0 &&
         h(
           'div',
-          { class: 'gaps' },
+          { class: 'noanswer' },
           failed.map(id => {
             const g = found.get(id);
             return [fault(id, g), g.note && small(sentences(noteOf(g)), 130)];

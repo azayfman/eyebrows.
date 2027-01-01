@@ -263,6 +263,16 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
   check('young clusters stand in the clouds that they light', !off.length, off);
   const two = [...clusters.old, ...clusters.young].filter(c => [c[0], ...c[1]].some(n => n.includes(',')));
   check('no cluster has two names in one', !two.length, two);
+  // two clusters were there twice: the catalogue of open ones had them too, at another distance
+  const by = new Map(),
+    again = [];
+  for (const c of [...clusters.old, ...clusters.young])
+    for (const n of [c[0], ...c[1]]) {
+      // h and Chi Persei are two and share this one
+      if (by.has(n) && n !== 'Double Cluster') again.push([n, by.get(n), c[0]]);
+      by.set(n, c[0]);
+    }
+  check('no cluster is there twice', !again.length, again);
   // "Caldwell 86" is a number that hardly anybody uses. It is there for the search only
   const all = [...clusters.old, ...clusters.young],
     rare = all.filter(c => /^Caldwell/.test(c[0])).map(c => c[0]);

@@ -142,6 +142,8 @@ function circle(ctx, still) {
   ctx.circle([now.at.lon, now.at.lat], now.km, still);
 }
 let address = '#/map/crime'; // of the place that was looked for last, never of the reader's own position
+/* Puts an address into the bar, unless the reader has gone on to another part of the app while this one was still loading. */
+const inBar = a => /^#\/map\/crime(?![^/])/.test(location.hash) && history.replaceState(null, '', a);
 /* Away from "Happening now": its calls leave the map, and the address names the place again. */
 function narrow({ S, aside }) {
   if (!wide.on) return;
@@ -149,7 +151,7 @@ function narrow({ S, aside }) {
   wide.on = false;
   aside();
   dots(S, ['crime', 'crimelive', 'crimeareas']);
-  history.replaceState(null, '', address);
+  inBar(address);
 }
 /* Forgets the search, for when there is nothing to look for. */
 function clear({ S, map, circle }) {
@@ -409,7 +411,7 @@ export function near(ctx, wish) {
     now.only = now.word = now.day = now.hour = word.value = where = '';
     // the address holds the place, so that it can be kept or sent to somebody; never the reader's own position
     address = '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
-    history.replaceState(null, '', address);
+    inBar(address);
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
     // another part, and a case, know no middle of this map: there the position is its name
     goHere({ ...at, own: keep === false, ...(fleeting(at.name) && keep !== false && { name: '' }) }, 'crime');
@@ -1164,7 +1166,7 @@ export function happening(ctx) {
   wide.on = true;
   strayed = true;
   ctx.circle();
-  history.replaceState(null, '', '#/map/crime/now');
+  inBar('#/map/crime/now');
   if (S.sel) S.select(null);
   if (map.getSource(RING)) drawer(map).drop(RING);
   dots(S, ['crime', 'crimelive'], true);

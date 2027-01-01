@@ -56,6 +56,32 @@ Arabian Gulf/The Gulf|Sea||26.9|51.5|47.9|24|56.4|30.5
 East Sea|Sea||40|135|127.4|34|142.2|51.8
 Kharg Island|Island|IR|29.24|50.31
 Channel Islands|Islands||49.4|-2.4|-2.8|49.1|-1.9|49.8
+Middle East/Near East/Mideast|Region||29|45|26|12|63|42
+North Africa/Northern Africa|Region||28|10|-17|15|37|38
+West Africa/Western Africa|Region||13|-3|-17.5|4|16|27
+East Africa/Eastern Africa|Region||2|38|29|-12|51.5|18
+Central Africa|Region||3|20|8|-13.5|31.5|23.5
+Southern Africa|Region||-24|24|11.5|-35|41|-8
+South Asia/Southern Asia|Region||22|79|60|5|97.5|38.5
+Southeast Asia/South East Asia|Region||8|110|92|-11|141|28.5
+East Asia/Eastern Asia/Far East|Region||38|115|73.5|18|146|53.6
+Eastern Europe|Region||52|33|14|40|68|70
+Western Europe|Region||48|5|-10.5|36|17|61
+Northern Europe|Region||62|15|-24.5|53|32|71.5
+Southern Europe|Region||41|15|-9.5|34.5|30|47
+Latin America|Region||-10|-65|-118|-56|-34|33
+US Gulf Coast/Gulf Coast/American Gulf Coast|Coast|US|29.5|-90|-97.9|24.5|-80.9|31.5
+San Francisco Bay Area/Bay Area/SF Bay Area|Region|US|37.8|-122.3|-123.1|36.9|-121.2|38.9
+Kashmir/Kashmir region|Region||34.5|76|72.5|32.2|80.4|37.1
+Silesia|Region||50.6|17.5|14.8|49.5|19.5|52
+Black Forest/Schwarzwald|Mountains|DE|48.3|8.2|7.5|47.5|8.8|49
+Urals/The Urals|Mountains|RU|60|59.5|54|51|66|68.5
+Strait of Messina/Messina Strait|Strait|IT|38.2|15.6|15.5|38|15.7|38.3
+Ross Ice Shelf|Ice shelf|AQ|-81.5|-175
+Three Gorges Dam|Dam|CN|30.82|111
+Natanz nuclear site/Natanz Enrichment Plant|Nuclear site|IR|33.72|51.73
+Philadelphi Corridor/Philadelphi Route|Border strip||31.27|34.25
+Lake District|Region|GB|54.5|-3.1|-3.6|54.2|-2.7|54.8
 Abu Musa|Island||25.87|55.03
 Greater and Lesser Tunbs/Greater Tunb/Tunb Islands|Islands||26.26|55.3
 Perim/Mayyun|Island|YE|12.66|43.41
@@ -83,7 +109,7 @@ Chornobyl/Chernobyl|Town|UA|51.27|30.22
 Pripyat/Prypiat|Town|UA|51.4|30.06
 Zaporizhzhia Nuclear Power Plant/Zaporizhzhia NPP|Nuclear power plant|UA|47.51|34.59
 Kakhovka Dam|Dam|UA|46.78|33.37
-Kerch Bridge/Crimean Bridge|Bridge|UA RU|45.31|36.51
+Kerch Bridge/Crimean Bridge/Crimea Bridge|Bridge|UA RU|45.31|36.51
 Sudzha|Town|RU|51.19|35.27
 Ust-Luga|Port|RU|59.67|28.29
 Primorsk|Port|RU|60.35|28.62

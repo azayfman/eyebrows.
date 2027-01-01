@@ -354,6 +354,38 @@ async function addresses() {
   await end();
 }
 
+/* Somebody who leaves Crimes while it is still loading stays where he went, also in the address. */
+async function inHurry() {
+  const { p, side, go, address, end } = await desk();
+  let release, reached;
+  const held = new Promise(r => (release = r)),
+    asked = new Promise(r => (reached = r));
+  await p.route('**/js/crime/board.js', async route => {
+    reached();
+    await held;
+    await route.continue();
+  });
+  await go('48.8583, 2.2945');
+  await sees(side, /48\.858300, 2\.294500/);
+  await p.evaluate(() => (location.hash = '#/map/crime/48.8583,2.2945,Paris'));
+  await asked;
+  await p.evaluate(() => (location.hash = '#/investigate/media'));
+  await p.locator('.drop:visible').first().waitFor();
+  release();
+  // Crimes has come and taken over the place, which it does right after it wrote its address
+  const by = await p.evaluate(async () => {
+    const H = await import(new URL('js/core/here.js', document.baseURI));
+    for (let i = 0; i < 200 && H.here()?.by !== 'crime'; i++) await new Promise(r => setTimeout(r, 100));
+    return H.here()?.by;
+  });
+  check(
+    'Crimes that come late do not change the address of another screen',
+    by === 'crime' && (await address()) === '#/investigate/media',
+    [by, await address()],
+  );
+  await end();
+}
+
 async function onPhone() {
   const { p, side, tab, press, go, end } = await desk('', { ...phone });
   const map = p.locator('.gwrap'),
@@ -420,7 +452,7 @@ async function onPhone() {
 }
 const press_ = (p, name) => p.getByRole('button', { name, exact: true }).click();
 
-await together([shadows, spots, addresses, onPhone], e =>
+await together([shadows, spots, addresses, inHurry, onPhone], e =>
   check('a part of the test broke off', false, String(e.stack || e).slice(0, 700)),
 );
 await br.close();

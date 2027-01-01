@@ -92,6 +92,33 @@ const jobs = [
     check('no errors while they fly', !errs.length, errs);
     await ctx.close();
   },
+  /* far out the answer never reaches the edges of the screen */
+  async () => {
+    let free = null,
+      n = 0;
+    const { ctx, p, errs, asked } = await start(() => (n++ < 2 ? there(412) : new Promise(r => (free = () => r(there(411))))));
+    await until(p, () => S.viewData.planes?.n === 2);
+    await p.evaluate(() => S.map.jumpTo({ center: [-73.9, 40.7], zoom: 5 }));
+    await until(p, () => S.state.planes.at !== 0 && S.state.planes.got && !S.state.planes.asking);
+    await p.waitForFunction(() => !S.map.isMoving() && S.map.loaded());
+    n = 2; // from now on the source takes its time
+    const before = asked.length;
+    await p.evaluate(() => {
+      window.SAID = new Set();
+      const area = [...document.querySelectorAll('.side.r .panel')].find(x => /In this area/.test(x.textContent));
+      setInterval(() => window.SAID.add(/Still loading/.test(area.textContent)), 20);
+      S.state.planes.viewAt = 1;
+    });
+    await until(p, () => S.state.planes.asking);
+    const lacks = await p.evaluate(() => S.lacks('planes'));
+    await p.waitForTimeout(400);
+    free?.();
+    await until(p, () => !S.state.planes.asking);
+    const said = await p.evaluate(() => [...window.SAID]);
+    check('far out, aircraft that are there are not called loading when they are asked for again', asked.length === before + 1 && !lacks && !said.includes(true), [asked.length - before, lacks, said]); // prettier-ignore
+    check('no errors far out', !errs.length, errs);
+    await ctx.close();
+  },
   /* height in colours, the way so far, the usual route, and the edge of what is known */
   async () => {
     let n = 0;

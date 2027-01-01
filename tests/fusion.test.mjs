@@ -554,6 +554,27 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
       again.every(x => x.start !== t - 100 * 3600 || Math.round(x.deep) === 30),
     again,
   );
+  // down by 27% for twenty days, of which IODA lists pieces, the first of them two days late
+  const low = x => (x >= t - 22 * 86400 && x < t - 2 * 86400 ? 730 : 1000),
+    pieces = listed(
+      seen(
+        [
+          drop('TN', 20 * 24, 19 * 60, 'ping-slash24', 0, { alarm: 21 }),
+          drop('TN', 17 * 24, 20 * 60, 'ping-slash24', 0, { alarm: 21 }),
+          drop('TN', 12 * 24, 5 * 24 * 60, 'ping-slash24', 0, { alarm: 21 }),
+        ],
+        low,
+      ),
+    ).drops;
+  check(
+    'a long fall that is listed in pieces keeps its length, and the low days before count as low',
+    pieces.map(x => [x.duration / 3600, Math.round(x.deep) > 26].join()).join(';') === '120,true;20,true;19,true',
+    pieces,
+  );
+  const peak = listed(
+    seen([drop('EG', 20, 50, 'ping-slash24', 0, { alarm: 24 })], x => (Math.abs(x - t + 20 * 3600) < 3600 ? 1300 : 1000)),
+  );
+  check('an alarm while more than usual answered is no drop', !peak.drops.length && peak.usual === 1, peak);
   check(
     'the size goes by the number that is written',
     [4.4, 4.6, 19.5, 49.6].map(deep => sizeName({ deep, duration: 7200 }) + ' ' + upTo(deep)).join() ===

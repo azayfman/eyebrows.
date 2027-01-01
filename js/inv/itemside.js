@@ -7,6 +7,8 @@ import { jobs, lookup, plan, running, MOST } from './jobs.js';
 import { sureTag } from './case.js';
 import { linkForm } from './linkform.js';
 import { pairKey } from './kinds.js';
+import { draft, drafted } from './drafts.js';
+import { hostOf, pageLink, phished, risky } from './risky.js';
 // The right side of the graph: what is known about the selection, what can be looked up, and what the lookups found.
 const COLORS = [
   ['', 'Colour of its kind'],
@@ -17,7 +19,17 @@ const COLORS = [
   ['#d6a3ff', 'Purple'],
   ['#f1eef6', 'White'],
 ];
-const web = v => /^https?:\/\/[^\s/]+/i.test(v);
+/** Whether a detail is an address that can be opened. A source may give one that is none, such as https://example.com:99999/. */
+const web = v => /^https?:\/\/[^\s/]+/i.test(v) && !!hostOf(v);
+/** A piece of the panel. When something in it cannot be read, a line says so and the rest of the panel is still drawn. */
+const piece = f => {
+  try {
+    return f();
+  } catch (e) {
+    console.warn(e);
+    return h('p', { class: 'fine warn' }, 'A part of this could not be shown.');
+  }
+};
 /** Draws again and puts the keyboard back on the button it was on. */
 function again(el, f) {
   const k = el.contains(document.activeElement) && document.activeElement.dataset.k;
@@ -176,7 +188,7 @@ export function itemSide(V, act) {
       h(
         'p',
         { class: 'note' },
-        'Choose an item to see what is known about it. Hold Shift and drag to choose several, or press “Select several”. Right-click, or press and hold, for more.',
+        'Press an item to see what is known about it. Press it twice to go closer. Hold Shift and drag to choose several, or press “Select several”. Right-click, or press and hold, for more. Nothing is asked of other sites until you choose a lookup.',
       ),
       top().length > 0 && [
         h('h3', 'Most linked'),
@@ -236,7 +248,8 @@ export function itemSide(V, act) {
         list: 'details',
         autocomplete: 'off',
       }),
-      v = h('input', { placeholder: 'Detail (empty removes it)', 'aria-label': 'Detail' });
+      v = h('input', { placeholder: 'Detail (empty removes it)', 'aria-label': 'Detail' }),
+      kept = draft(draftOf(n, 'detail'), { k, v });
     k.onchange = () => {
       if (!v.value && n.facts[k.value] != null) v.value = n.facts[k.value];
     };
@@ -259,6 +272,7 @@ export function itemSide(V, act) {
             delete m.facts[key];
             delete m.said?.[key];
           }
+          kept.drop();
           document.activeElement.blur();
           G.changed();
         },
@@ -275,8 +289,11 @@ export function itemSide(V, act) {
       h('div', { class: 'row' }, btn('Save detail', null, 'sm', { type: 'submit' })),
     );
   }
-  function rename(n) {
+  /** What a half-written form of this item is kept under. */
+  const draftOf = (n, form) => `${M.c.id}|${form}|${n.id}`;
+  function rename(n, done) {
     const i = h('input', { value: n.label, 'aria-label': 'Name' }),
+      kept = draft(draftOf(n, 'name'), { i }),
       f = h(
         'form',
         {
@@ -287,6 +304,7 @@ export function itemSide(V, act) {
               m = node(n.id),
               other = t && G.find(n.kind, t, n.facts, n.lat != null && [n.lat, n.lon]);
             if (!t || !m) return;
+            kept.drop();
             if (other && other !== m) {
               document.activeElement.blur();
               toast(`“${other.label}” is on the graph already. Join the two instead.`);
@@ -295,11 +313,13 @@ export function itemSide(V, act) {
             G.step(`the new name of “${m.label}”`);
             G.rename(m, t);
             document.activeElement.blur();
+            if (t === n.label) done();
             G.changed();
           },
         },
         i,
         btn('Save', null, 'sm hot', { type: 'submit' }),
+        btn('Cancel', () => (kept.drop(), done()), 'sm ghost', { type: 'button' }),
       );
     return [f, i];
   }
@@ -414,22 +434,34 @@ export function itemSide(V, act) {
           btn(
             'Rename',
             () => {
-              const [f, i] = rename(n);
+              const [f, i] = rename(n, title);
               set(head, f);
               i.select();
             },
             'sm ghost',
           ),
         ),
-      miss = Object.entries(n.miss || {});
+      miss = Object.entries(n.miss || {}),
+      bad = risky(),
+      site = /^(url|domain)$/.test(n.kind),
+      no = site && bad(n.label);
     G.typed(note, `the note on “${n.label}”`, v => {
       const m = node(n.id); // an undo or another tab may have replaced it
       if (m) m.note = v;
     });
-    title();
+    if (drafted(draftOf(n, 'name'))) set(head, rename(n, title)[0]);
+    else title();
     set(
       selB,
       head,
+      no &&
+        h(
+          'p',
+          { class: 'alarm' },
+          phished(n.facts)
+            ? `Reported for phishing. Do not open ${n.kind === 'url' ? 'this page' : 'this site'}.`
+            : 'Its site was reported for phishing. Do not open this page.',
+        ),
       note,
       others(n),
       h(
@@ -455,10 +487,10 @@ export function itemSide(V, act) {
       facts(
         Object.entries(n.facts).map(([k, v]) => [
           k,
-          [web(v) ? link(new URL(v).hostname.replace(/^www\./, '') + ' (other site)', v) : String(v), said(n, k)],
+          piece(() => [web(v) ? pageLink(`${hostOf(v)} (other site)`, v, {}, bad) : String(v), said(n, k)]),
         ]),
       ),
-      h('details', { class: 'grp' }, h('summary', 'Add or change a detail'), detailForm(n)),
+      h('details', { class: 'grp', open: drafted(draftOf(n, 'detail')) }, h('summary', 'Add or change a detail'), detailForm(n)),
       h(
         'p',
         { class: 'fine' },
@@ -477,8 +509,8 @@ export function itemSide(V, act) {
       h(
         'div',
         { class: 'row' },
-        n.url && link('Open source page', n.url),
-        n.kind === 'url' && web(n.label) && n.label !== n.url && link('Open page', n.label),
+        n.url && (!no || !bad(n.url)) && pageLink('Open source page', n.url, {}, bad),
+        n.kind === 'url' && web(n.label) && (no || n.label !== n.url) && pageLink('Open page', n.label, {}, bad),
         (n.lat != null || act.way(n)) && btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' }),
         n.kind === 'place' && btn('Everything around it', () => act.around(n), 'sm', { 'data-k': 'around' }),
         n.lat != null &&
@@ -497,7 +529,7 @@ export function itemSide(V, act) {
         (() => {
           const box = h('div'),
             more = k => {
-              E.slice(box.childElementCount, k).forEach(e => box.append(linkLine(n, e)));
+              E.slice(box.childElementCount, k).forEach(e => box.append(piece(() => linkLine(n, e))));
               const left = E.length - box.childElementCount;
               b.hidden = !left;
               b.textContent =
@@ -580,7 +612,12 @@ export function itemSide(V, act) {
         ? [
             btn(many ? 'Run all for the selection…' : 'Run all…', () => askAll(s, l), 'sm', { 'data-k': 'all' }),
             [...new Set(l.map(x => x.group))].map(g =>
-              h('div', { class: 'lookgrp' }, h('h4', g), l.filter(x => x.group === g).map(row)),
+              h(
+                'div',
+                { class: 'lookgrp' },
+                h('h4', g),
+                l.filter(x => x.group === g).map(x => piece(() => row(x))),
+              ),
             ),
           ]
         : h(
@@ -614,8 +651,14 @@ export function itemSide(V, act) {
     stale = false;
     const s = [...M.sel].map(node).filter(Boolean);
     if (!s.length) return nothing();
-    again(selB, () => (s.length > 1 ? several(s) : one(s[0])));
-    again(lookB, () => lookups(s));
+    for (const [el, f] of [
+      [selB, () => (s.length > 1 ? several(s) : one(s[0]))],
+      [lookB, () => lookups(s)],
+    ]) {
+      const trouble = piece(() => again(el, f));
+      // what was chosen before must not stay there as if it were this
+      if (trouble) set(el, h('h3', { class: 'seltitle' }, s.map(n => n.label).join(', ')), trouble);
+    }
   }
   selB.addEventListener('focusout', () => setTimeout(() => stale && draw(), 0));
   const logL = h('ul', { class: 'list log' }),

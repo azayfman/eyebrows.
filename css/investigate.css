@@ -169,6 +169,20 @@
 .note.warn {
   color: var(--warn);
 }
+/* a site that was reported for phishing: words in place of the link */
+.alarm {
+  margin: 6px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--bad);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
+  font-weight: 600;
+}
+.noopen .bad,
+.said dd.bad {
+  color: var(--bad);
+}
 .swatch {
   width: 24px;
   height: 24px;

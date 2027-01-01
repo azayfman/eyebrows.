@@ -29,6 +29,7 @@ import { linkForm, dropLink } from './linkform.js';
 import { jobBar } from './jobbar.js';
 import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
+import { risky } from './risky.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
 /** Goes to the world map. A section of the map that opens lets go of what was chosen, so it is opened before anything is shown. */
 const worldMap = async () => {
@@ -134,7 +135,7 @@ function sharedWords() {
 
 export function graphTab() {
   let whole = false; // the graph fills the screen
-  const V = graphView({ menu: around, open: quick, line: linkForm }),
+  const V = graphView({ menu: around, open: closer, line: linkForm }),
     ALL = LOOKUPS;
   /* ---- what can be done with items ---- */
   const act = {
@@ -212,17 +213,10 @@ export function graphTab() {
     V.refresh();
     list();
   }
-  /** Double click: the first lookups that fit and were not done yet. */
-  function quick(n) {
-    const l = forKind(n.kind)
-      .filter(L => L.fits(n) && (!n.done?.[L.id] || n.miss?.[L.id]) && !running(n, L.id))
-      .slice(0, 3);
-    if (!l.length) return toast(`Nothing new to look up for ${n.label}. Under “Lookups” each one can be asked again.`);
-    toast(`Looking up ${n.label}: ${l.map(L => L.name).join(', ')}`);
-    lookup(
-      [n],
-      l.map(L => L.id),
-    );
+  /** Double click: goes closer, with the details beside it. It asks nobody anything: a name only leaves here when a lookup is chosen. */
+  function closer(n) {
+    G.pick([n.id]);
+    V.near(n.id);
   }
   function around(n, x, y) {
     if (!n)
@@ -270,7 +264,9 @@ export function graphTab() {
       many && { t: 'Link…', run: () => askLink(s) },
       many && { t: 'Merge…', run: () => askMerge(s) },
       { t: 'Copy', run: () => copy(s.map(q => q.label).join('\n')) },
-      !many && /^https?:/i.test(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
+      !many &&
+        /^https?:/i.test(n.url) &&
+        !risky()(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
       !many && (n.lat != null || routeOf(n)) && { t: 'Show on the map', run: () => toMap(n) },
       !many && n.kind === 'place' && { t: 'Everything around it', run: () => aroundIt(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },

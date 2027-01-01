@@ -1,7 +1,8 @@
-import { h, set, btn, link, num, plural, safeUrl } from '../core/dom.js';
+import { h, set, btn, num, plural, safeUrl } from '../core/dom.js';
 import { M, KINDS, node, pick, nameOf } from './model.js';
 import { ownBase } from './kinds.js';
 import { list } from './ask.js';
+import { pageLink } from './risky.js';
 // The Branches view: one item, a branch for each way in which others are linked to it, and the names on the branch. Sites of
 // one company stand together. It is made of text, so that every name can be read, on a phone too.
 
@@ -226,7 +227,7 @@ export function branchView(opts) {
           { class: 'fine' },
           near ? plural(near, 'link') : hits ? 'Nothing here fits the search.' : 'Nothing is linked to it yet.',
         ),
-        n.kind === 'domain' && link('Open the site', safeUrl('https://' + n.label), { class: 'fine' }),
+        n.kind === 'domain' && pageLink('Open the site', safeUrl('https://' + n.label), { class: 'fine' }),
         chosen && btn(`Links of ${nameOf(chosen)}`, () => ((root = chosen.id), more.clear(), turned.clear(), draw()), 'sm'),
       ),
       // what did not answer is missing in the picture, and the picture must say so

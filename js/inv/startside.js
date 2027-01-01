@@ -110,7 +110,6 @@ function addPanel() {
       G.pick(n.map(x => x.id));
       const fresh = M.c.nodes.length - had,
         known = n.length - fresh;
-      G.log(`You added ${plural(fresh, 'item')}`);
       ta.value = told = rest.join('\n');
       said.clear();
       set(ask);

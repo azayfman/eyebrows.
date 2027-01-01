@@ -1038,6 +1038,14 @@ export function graphView(opts) {
       paint();
       return l;
     },
+    /** Goes closer to one item: as near as it takes to read its neighbours, and nearer with each further call. */
+    near(id) {
+      const n = node(id);
+      if (!n) return;
+      v = { x: -n.x, y: -n.y, k: Math.min(4, Math.max(1.2, v.k * 1.6)) };
+      own = true;
+      paint();
+    },
     show(id) {
       const n = node(id);
       if (!n) return;

@@ -1,5 +1,6 @@
-import { get, snap } from '../core/net.js';
+import { get, oldAt, snap } from '../core/net.js';
 import { ago, toDate } from '../core/dom.js';
+import { STATES } from '../core/geo.js';
 import { LAYERS, ioda, outbreakNotices } from './layers.js';
 import { cuts } from './outages.js';
 // The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }, and where it is known cc: countries, tags: more words.
@@ -20,14 +21,13 @@ const news = async (kinds, keep = () => true) =>
  * The newest 25 launches that have flown, about three weeks of them. The list of the map holds only those to come. An anonymous reader
  * may ask Launch Library 15 times an hour, so this is asked once in three hours.
  */
-const flown = async () =>
-  (
-    await get('https://ll.thespacedevs.com/2.3.0/launches/previous/?limit=25&mode=normal', {
-      src: 'Launch Library 2, past launches',
-      ttl: 3 * 36e5,
-      last: 'launches-past',
-    })
-  ).results.map(x => ({
+const flown = async () => {
+  const j = await get('https://ll.thespacedevs.com/2.3.0/launches/previous/?limit=25&mode=normal', {
+    src: 'Launch Library 2, past launches',
+    ttl: 3 * 36e5,
+    last: 'launches-past',
+  });
+  const l = j.results.map(x => ({
     id: x.id,
     title: x.name,
     at: x.net,
@@ -40,11 +40,19 @@ const flown = async () =>
       ['State', x.status?.name],
       ['By', x.launch_service_provider?.name],
       ['Pad', x.pad?.name],
+      ['Site', x.pad?.location?.name],
       ['Mission', x.mission?.type],
     ].filter(f => f[1]),
     text: x.mission?.description || '',
     source: 'Launch Library',
   }));
+  return Object.assign(l, { old: oldAt(j) });
+};
+/** Where a rocket starts, with the state in full, so that "Florida" finds "Cape Canaveral SFS, FL, USA". */
+const site = x =>
+  x.facts
+    ?.find(f => f[0] === 'Site')?.[1]
+    ?.replace(/, ([A-Z]{2}), USA$/, (all, st) => (STATES[st] ? `, ${STATES[st]}, USA` : all));
 /* Central banks publish little, so world news is searched for these words as well. */
 const MONEY =
   /\b(econom\w*|inflation|tariffs?|trade|markets?|stocks?|shares|banks?|banking|oil|gas|fuel|prices?|currenc\w+|dollar|euro|yuan|debt|budgets?|jobs|unemployment|interest rates?|gdp|exports?|imports?|sanctions?|shipping|ports?|tax\w*|invest\w*|imf|world bank|wages|recession|bankrupt\w*|factor(y|ies)|energy|mining|supply)\b/i;
@@ -108,7 +116,8 @@ export const FEEDS = {
       j = await ioda(`outages/events?entityType=country&from=${now - 8 * 86400}&until=${now}&limit=2000`, { timeout: 45000 });
     return cuts(j.data || [], now);
   },
-  // those to come and those that have flown. flown: false when the second list did not answer, so that nobody reads "none" into it
+  // those to come and those that have flown. flown: false when the second list did not answer, the time of an older copy when there is
+  // only that, so that nobody reads "none" into it
   launches: async () => {
     const [next, past] = await Promise.allSettled([fromLayer('launches', 'Launch Library'), flown()]);
     if (next.reason) throw next.reason;
@@ -118,11 +127,11 @@ export const FEEDS = {
       // one that has just flown stands on both lists for a day
       [...next.value.filter(x => !had.has(x.id)), ...done].map(x => ({
         ...x,
-        tags: [x.run, x.status].filter(Boolean),
+        tags: [x.run, x.status, site(x)].filter(Boolean),
         // the day is only a guess so far
         loose: /to be (determined|confirmed)/i.test(x.status || ''),
       })),
-      { old: next.value.old, flown: !past.reason },
+      { old: next.value.old, flown: past.reason ? false : past.value.old || true },
     );
   },
   volcanoes: async () => {

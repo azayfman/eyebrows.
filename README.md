@@ -13,7 +13,7 @@ Every change on the `main` branch is tested and then published by **Actions → 
 - A source that fails keeps its older copy. When one keeps failing (three times its interval, at least a day), the job opens an issue here called “Some sources have stopped refreshing”, and closes it when all is well again. It does the same for code that fails its tests, for a site that grows too large, and for timers that are about to stop. GitHub sends you a mail for each.
 - **Actions → Other browsers** runs the same tests in the engines behind Safari and Firefox. It never holds up publishing.
 - **Actions → Weekly checks** looks every Tuesday at what nobody would notice otherwise: whether the tests will still pass in 60 and 400 days, whether the sources that the page asks itself still answer, and whether a library has a known fault or a newer version. It changes nothing. What it finds becomes an issue here, and the issue closes itself when all is well.
-- GitHub switches timers off after 60 days without a change of the code. The job switches them on again from day 40 on. Should that not work, an issue tells you what to press.
+- GitHub switches timers off after 60 days without a change of the code. From day 45 on an issue tells you when that will be and what to press.
 
 ### A real clock
 

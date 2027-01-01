@@ -305,6 +305,14 @@ const aimed = await uni(U => {
 });
 check('a direction towards it means it', aimed === 'M42', aimed);
 
+await uni(U => U.jump('homunculus'));
+check(
+  'around a small nebula between bright stars these step back',
+  await until(
+    U => U.layers.get('nebulae').list.find(o => o.id === 'homunculus').cloud?.fade === 1 && U.veil.uVeilOnly.value > 0.95,
+  ),
+);
+
 await uni(U => U.jump('Crab Pulsar'));
 check('the Crab Pulsar has a body, field lines and beams', await until(U => U.layers.get('pulsars').near.children[0]?.visible));
 const beam = await light();

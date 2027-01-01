@@ -228,7 +228,7 @@ export function copyBox({ small = false, names = ['Save everything', 'Open every
   const say = h('p', { class: 'fine', 'aria-live': 'polite' }),
     every = h(
       'select',
-      { 'aria-label': 'Remind me', style: { width: 'auto' }, onchange: () => put(EVERY, +every.value) },
+      { 'aria-label': 'Remind me', style: { width: 'auto', flex: 'none' }, onchange: () => put(EVERY, +every.value) },
       Object.entries(DAYS)
         .sort((a, b) => (+a[0] || 999) - (+b[0] || 999))
         .map(([k, t]) => h('option', { value: k, selected: +k === days() }, t)),

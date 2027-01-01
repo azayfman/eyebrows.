@@ -242,7 +242,8 @@ const jobs = [
     check('a press chooses, a second one on the same spot lets go', a[0].includes('place a') && b.join() === ',none', [a, b]);
     await press(dot);
     await press(empty);
-    check('so does a press beside it', (await sel())[0] === '', await sel());
+    // it waits a moment, because a second press would bring the map closer and leave the choice alone
+    check('so does a press beside it', await until(p, () => !S.sel), await sel());
     await press(empty);
     check('with nothing chosen, an empty spot tells what is there', await until(p, () => !!S.sel?.title), await sel());
     await p.keyboard.press('Escape');

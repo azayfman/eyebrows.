@@ -195,6 +195,53 @@ check('the cities of the list are in their own countries, and none is at sea', l
     off.slice(0, 30),
   ]);
 }
+/* Small islands and tips of land that the outlines leave in the sea or give to a neighbour (js/core/isles.js). */
+{
+  const rows = (await fs.readFile(new URL('isle-spots.txt', import.meta.url), 'utf8')).split('\n').filter(l => l && l[0] !== '#'),
+    off = await p.evaluate(async l => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return l.filter(x => {
+        const [cc, la, lo] = x.split(' ');
+        return g.countryAt(+la, +lo)?.a2 !== cc;
+      });
+    }, rows);
+  check('islands and tips of land are not at sea, and in their own country', rows.length > 180 && !off.length, off);
+}
+/* Behind a narrow bend, or beside two lines that run side by side, the far side was told the other country. */
+{
+  const spots = [
+      ['RU', 45.4569, 133.3818], // Lesozavodsk
+      ['RU', 44.9337, 133.0036],
+      ['BD', 25.964, 89.2698],
+      ['DE', 49.9167, 6.3167], // Hommerdingen
+      ['DE', 49.937, 6.3397],
+      ['DE', 50.7233, 6.3056],
+      ['IL', 31.7815, 35.2019], // the west of Jerusalem
+      ['LU', 49.86861, 6.26778],
+      ['RU', 47.12, 38.32], // beside an area that Russia claims, where the look-up broke off
+    ],
+    off = await p.evaluate(async l => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return l.map(x => [...x, g.countryAt(x[1], x[2])?.a2]).filter(x => x[0] !== x[3]);
+    }, spots);
+  check('no stripes of the wrong country behind a border', !off.length, off);
+}
+/* What the water is called. */
+{
+  const names = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+      at = (la, lo, what) => {
+        const { name, coast, km } = g.seaAt(la, lo, what);
+        return `${name}, ${coast} ${km < 10 ? 'close' : Math.round(km / 10) * 10}`;
+      };
+    return [at(41.6, 12.07), at(38.6, -11.6), at(36.18, 29.62), at(44.35, 34.2), at(-17, 179.99), at(42, 50.5, 'Water')];
+  });
+  check('20 km out the sea has the name of the coast', names[0] === 'Sea near Italy, Italy 20', names);
+  check('190 km out it is open water', names[1] === 'Open water, Portugal 190', names);
+  check('between two coasts both are named', /^Sea between (Greece and Turkey|Turkey and Greece),/.test(names[2]), names);
+  check('a coast that two countries claim is none of theirs', /^Sea near Crimea,/.test(names[3]), names);
+  check('the other side of the 180th meridian is not far away', /^Sea near Fiji,|^Open water, Fiji \d0$/.test(names[4]), names);
+}
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);
 check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
 check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);

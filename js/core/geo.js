@@ -85,8 +85,8 @@ const partAt = (c, lat, lon) =>
 
 /* ---- which country a spot is in ---- */
 // The outlines are made for drawing: some kilometres of coast are missing from them, and a border can run on the wrong side of a
-// town. So three more things are looked at: the exact borders and the small islands (borderlines.js), and the list of cities, which
-// knows the country of each one.
+// town. So more things are looked at: the exact borders and the small islands (borderlines.js), the land that is still told wrong with all
+// that (isles.js), and the list of cities, which knows the country of each one.
 const SQUARE = 0.5, // degrees
   square = v => Math.floor(v / SQUARE),
   CELL = 0.125, // degrees: the squares for the borders, which have many more parts
@@ -94,7 +94,7 @@ const SQUARE = 0.5, // degrees
   // places that Natural Earth counts to another country than the list of cities does
   PART = { GP: 'FR', MQ: 'FR', RE: 'FR', GF: 'FR', YT: 'FR', BQ: 'NL', SJ: 'NO', CX: 'AU', CC: 'AU', TK: 'NZ' },
   BORDER = 12; // km from a border within which the exact line decides
-let towns, fine, grids;
+let towns, fine, more, grids;
 /** Loads what countryAt() looks at. */
 export const borders = async () => {
   await Promise.all([
@@ -103,6 +103,10 @@ export const borders = async () => {
     // without the exact lines the outlines answer alone
     import('./borderlines.js').then(
       m => (fine = m),
+      () => {},
+    ),
+    import('./isles.js').then(
+      m => (more = m),
       () => {},
     ),
   ]);
@@ -157,7 +161,7 @@ function readLines(text, land) {
 const bare = code => ({ n: placeName(code), a2: code, a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] });
 /* Edges of outlines, borders, islands and cities, sorted into squares, so that only the ones close by have to be looked at. */
 function grid() {
-  if (grids && grids.towns === towns && grids.fine === fine) return grids;
+  if (grids && grids.towns === towns && grids.fine === fine && grids.more === more) return grids;
   const put = (m, x, y, v) => {
       const k = x * 1000 + y;
       (m.get(k) || m.set(k, []).get(k)).push(v);
@@ -171,6 +175,11 @@ function grid() {
     edges = new Map(),
     lines = fine && readLines(fine.LINES, k => land(k) || bare(k)),
     isles = new Map(),
+    boxes = [], // the same, each once
+    isle = (...v) => {
+      boxes.push(v);
+      range(isles, v[0], v);
+    },
     places = new Map();
   for (const c of cs)
     for (const p of sheets(c))
@@ -179,10 +188,26 @@ function grid() {
   for (const l of fine?.ISLANDS.trim().split('\n') || []) {
     const [cc, [w, s], [x, y]] = l.split('|').map((t, i) => (i ? spots(t) : t)),
       box = [w, s, w + x, s + y];
-    if (land(cc)) range(isles, box, [box, land(cc)]);
+    if (land(cc)) isle(box, land(cc));
   }
+  /* Squares of a hundredth and of a twentieth of a degree, whose land is all of one country: country|gap,how many in a row ... */
+  for (const [n, text] of [
+    [100, more?.PARTS],
+    [20, more?.ISLES],
+  ])
+    for (const l of (text || '').split('\n').filter(Boolean)) {
+      const [cc, runs] = l.split('|');
+      let k = 0;
+      for (const run of runs.split(' ')) {
+        const [gap, long = 1] = run.split(',').map(v => parseInt(v, 36)),
+          [x, y] = [((k += gap) % (360 * n)) / n - 180, Math.floor(k / 360 / n) / n - 90],
+          box = [x, y, x + long / n, y + 1 / n];
+        isle(box, land(cc), true);
+        k += long;
+      }
+    }
   for (const t of towns || []) put(places, square(t[4]), square(t[3]), t);
-  return (grids = { edges, lines, isles, places, towns, fine, by });
+  return (grids = { edges, lines, isles, boxes, places, towns, fine, more, by });
 }
 const nearby = (m, lat, lon, f) => {
   const wide = Math.min(6, Math.ceil(0.25 / Math.cos(lat * R) / SQUARE));
@@ -203,6 +228,7 @@ function nearestBorder(lat, lon, told) {
   const { lines } = grid(),
     wide = Math.min(40, Math.ceil(BORDER / 111 / Math.cos(lat * R) / CELL)),
     near = new Map(), // for each country its own nearest border: how far it is, how far beside it the spot lies, and on whose side
+    each = new Map(), // the same for each line
     seen = new Set();
   if (!lines) return;
   let d = BORDER,
@@ -228,10 +254,14 @@ function nearestBorder(lat, lon, told) {
         if (closer(d, off)) [d, off, past, pair, side] = [Math.min(d, e.far), b, !(e.t % 1), both, here];
         if (told && both[0] !== both[1] && both.includes(told) && closer(...(near.get(told) || [BORDER, 0])))
           near.set(told, [e.far, b, here]);
+        if (closer(...(each.get(lines.of[i]) || [BORDER, 0]))) each.set(lines.of[i], [e.far, b, here]);
       }
   /* The nearest border may be one of two other countries: across the water, as Egypt and Israel are from Jordan's shore, or because
      the outlines are wrong where three countries meet. The country's own nearest border tells which. */
   if (told && pair && pair[0] !== pair[1] && !pair.includes(told) && (!near.has(told) || near.get(told)[2] === told)) side = told;
+  /* Some borders are two lines side by side: the banks of a river that belongs to both, or a railway of one country through the other.
+     From two kilometres off both are equally near, but for what rounding does to them, and there the outlines know. */
+  if (told && d > 2 && [...each.values()].some(l => l[0] < d + 0.025 && l[2] === told)) side = told;
   return pair && { far: d, side, end: past && parts === 1 && d > 3 };
 }
 /* The country on this side of the nearest border, if that says anything. Far beyond its end at the sea a border has no sides: Corfu lies
@@ -259,10 +289,13 @@ function closest(lat, lon, d) {
 }
 const codeOf = town => town && (PART[town[1]] || town[1]);
 function findCountry(lat, lon) {
-  const c = onLand(lat, lon);
-  if (c) return c;
   const g = grid(),
-    k = Math.cos(lat * R) * 111.2;
+    sure = g.isles
+      .get(square(lon) * 1000 + square(lat))
+      ?.find(([b, , all]) => all && lon >= b[0] && lon < b[2] && lat >= b[1] && lat < b[3]),
+    c = sure?.[1] || onLand(lat, lon);
+  if (c) return c;
+  const k = Math.cos(lat * R) * 111.2;
   const [town, d] = closest(lat, lon, 25),
     byTown = () => g.by.get(codeOf(town)) || bare(town[1]);
   const coast = new Map();
@@ -343,7 +376,7 @@ const besideClaimed = (lat, lon) => {
     [town] = closest(lat, lon, 2);
   return near.find(
     d =>
-      (!side || side.a2 === '-99' || d.by.includes(placeName(side.a2))) &&
+      (!side || side.a2 === '-99' || side.a2 === d.in || d.by?.includes(placeName(side.a2))) &&
       (!town || claimed(town[3], town[4]) === d || beside(d, town[3], town[4], 1.5)),
   );
 };
@@ -371,6 +404,53 @@ export function countryAt(lat, lon) {
     say = c && (CLAIMED[c.a2] || CLAIMED[c.n]);
   if (say && !c.say) c.say = say;
   return c;
+}
+// names that need "the" in a sentence
+const THE =
+    /^(United|Republic|Russian|Dem|Federated|Kingdom|Central|Czech|Dominican Republic|Lao PDR|Netherlands|Philippines|Bahamas|Maldives|Seychelles|Comoros|Isle|British|French S)|Is(lands|\.)\b/,
+  withThe = n => (THE.test(n) ? 'the ' : '') + n;
+/**
+ * What to call a spot in the water, by the nearest coast: { name, km, coast }. Close to one it is "Sea near Greece", and "Sea between
+ * Greece and Turkey" where two are about equally near, since the outlines are some kilometres off; further out "Open water". what: the
+ * word for water that is not the sea. Call borders() first.
+ */
+export function seaAt(lat, lon, what = 'Sea') {
+  if (!cs) return { name: 'Open water' };
+  const near = new Map(), // for each country the nearest point of its coast: [km, latitude, longitude]
+    turn = x => ((((x - lon) % 360) + 540) % 360) - 180 + lon,
+    put = (c, d, y, x) => d < (near.get(c)?.[0] ?? 1e9) && near.set(c, [d, y, x]),
+    edge = (c, a, b) => {
+      const [p, q] = [turn(a[0]), turn(b[0])];
+      if (Math.abs(a[1] - lat) > 3 || Math.abs(p - q) > 180) return put(c, km(lat, lon, a[1], a[0]), a[1], a[0]);
+      const { t, far } = fromEdge(lat, lon, [p, a[1]], [q, b[1]]);
+      // the short way of measuring is only right close by
+      put(c, far < 200 ? far : km(lat, lon, a[1], a[0]), a[1] + t * (b[1] - a[1]), a[0] + t * (q - p));
+    };
+  const shores = (c, rings) => {
+    for (const r of rings) for (let i = 1; i < r.length; i++) edge(c, r[i - 1], r[i]);
+  };
+  for (const c of cs)
+    shores(
+      c,
+      sheets(c).map(p => p[0]),
+    );
+  for (const a of DISPUTED) shores(a, a.g);
+  for (const [[w, s, e, n], c] of grid().boxes) {
+    const x = Math.max(w, Math.min(e, turn(w) === w ? lon : lon + w - turn(w))),
+      y = Math.max(s, Math.min(n, lat));
+    put(c, km(lat, lon, y, x), y, x);
+  }
+  const l = [...near].sort((a, b) => a[1][0] - b[1][0]).slice(0, 4),
+    d = l[0][1][0],
+    names = new Set();
+  // who a coast belongs to is asked at the coast itself, which may be claimed by several
+  for (const [c, [far, y, x]] of l)
+    if (far < d + 12 && (far < 25 || far === d)) {
+      const own = countryAt(y, x) || c;
+      names.add(withThe(own.short || own.n));
+    }
+  const coast = [...names].join(' and ');
+  return { name: d > 25 ? 'Open water' : `${what} ${names.size > 1 ? 'between' : 'near'} ${coast}`, km: d, coast };
 }
 /* Of several entries with one code, such as a country and islands that belong to it, the one with the most people is meant. */
 const mainOf = (l, code) => {

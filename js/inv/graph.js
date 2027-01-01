@@ -456,7 +456,7 @@ export function graphView(opts) {
   /** Lets items find their places. only: ids that may move; everything else stays where it is. */
   function organic(only) {
     // results that come in quickly must not stop the ones before them halfway, on top of each other
-    if (only && settling) only = new Set([...settling, ...only]);
+    if (only && settling && !M.c.hand) only = new Set([...settling, ...only]);
     halt();
     prepare();
     const l = visible(),

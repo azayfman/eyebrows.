@@ -1378,6 +1378,13 @@ function build() {
             },
             'sm',
           ),
+        // on a phone this card covers the button on the map that does the same
+        at &&
+          !d.inCase &&
+          S.module !== 'crime' &&
+          btn('Link to this', showViews, 'sm', {
+            title: 'An address that opens the map here with this chosen, and your saved views',
+          }),
         at && !isPlace && geoint(d.title),
       ),
       // for a place: straight on to what the other parts of the app know about it
@@ -1954,11 +1961,14 @@ function build() {
         c = covered(),
         w = box.clientWidth,
         t = box.clientHeight,
-        edge = Math.min(40, w * 0.05),
-        room = { top: c.top, left: c.left, right: c.right, bottom: Math.min(t * 0.62, Math.max(c.bottom, p.bottom)) };
+        edge = compact() ? 14 : Math.min(40, w * 0.05),
+        few = compact() ? 80 : 120, // pixels that are enough
+        // on a phone a strip above the sheet is all there is, and it holds the whole of it
+        most = compact() ? Math.max(t * 0.62, t - c.top - few) : t * 0.62,
+        room = { top: c.top, left: c.left, right: c.right, bottom: Math.min(most, Math.max(c.bottom, p.bottom)) };
       // a small window whose panels leave hardly any room: then what lies under them counts too
       if (w - room.left - room.right < 200) room.left = room.right = 0;
-      if (t - room.top - room.bottom < 120) room.top = 0;
+      if (t - room.top - room.bottom < few) room.top = 0;
       if (!compact()) map.setPadding(p);
       map.fitBounds(
         [

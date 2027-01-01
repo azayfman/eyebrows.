@@ -1,8 +1,15 @@
 // Star clusters that people know: names and texts, and measured values where the catalogues are wrong or silent. Used by stars.mjs.
 // Distances of the open ones: Cantat-Gaudin et al. 2020, from Gaia, when they are given here (parsecs).
 
+/**
+ * The catalogue of open clusters still has these three, but they have turned out to be balls of old stars and stand in that
+ * list: Minniti et al. 2017 (FSR 1716), Cantat-Gaudin et al. 2018 (the other two).
+ */
+export const TURNED = ['FSR 1716', 'FSR 1758', 'vdBergh-Hagen 140'];
+
 /** Balls of old stars: number in the catalogue, other names, how notable (0 to 100), text. */
 export const BALLS = {
+  'BH 140': [['BH 140', 'vdBergh-Hagen 140']],
   'NGC 5139': [
     ['Omega Centauri'],
     90,

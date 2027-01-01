@@ -370,10 +370,12 @@ check(
   // the shadow of an upright stick at 15:30 on that day, from the reference above
   await set('2026-06-21T15:30');
   const dir = side.getByLabel('Direction the shadow points in degrees'),
-    len = side.getByLabel('Shadow length divided by the height of the object'),
+    len = side.getByLabel('Length of the shadow'),
+    tall = side.getByLabel('Height of the object'),
     work = side.getByRole('button', { name: 'What time was it?' });
   await dir.fill('45.8');
   await len.fill('0.62');
+  await tall.fill('1');
   await work.click();
   check(
     'a shadow gives the time back, for the day chosen above',
@@ -386,6 +388,7 @@ check(
   check('where nothing fits, the day is named', await sees(side, /No time on 31 Dec 2026 fits/), await text(side));
   await dir.fill('');
   await len.fill('');
+  await tall.fill('');
 }
 zone = 'Europe/Madrid';
 await go('43.35, -1.78'); // at the border of France and Spain

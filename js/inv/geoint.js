@@ -57,11 +57,14 @@ export function geoTab() {
     tab = 'spot',
     mine = null, // the address this desk wrote itself; null until it has read the one it was opened with
     big = false, // the reader wants a large map on a phone
+    big0 = null, // the same before something was drawn, for which the map is large
     asked = 0, // counts place searches, so that a slow one cannot move the pin later
     stop = null, // ends the questions about an earlier pin
-    onClick = null, // set while measuring
-    onPoint = () => false, // whether a point of the ruler is at this spot of the map
+    onClick = null, // set while something is measured or drawn
+    stopMeasuring = () => {},
     bubble = null; // the little window that names what was pressed
+  const held = [], // each tells whether a point that can be moved is at this spot of the map
+    hint = h('div', { class: 'ghint', role: 'status', hidden: true }); // over the map, while something is drawn
   /** What the other parts of this desk need to know. */
   const X = {
       side: sideB,
@@ -82,6 +85,21 @@ export function geoTab() {
         X.look();
       },
       changed: () => write(),
+      movable: f => held.push(f),
+      /** The next presses on the map go to f(lat, lon) and not to the pin. text says what to press. Without f it is over. */
+      press(f, text, stop) {
+        if (f) stopMeasuring();
+        onClick = f;
+        set(hint, f && [h('span', text), btn('Stop', stop, 'sm')]);
+        hint.hidden = !f;
+        // on a phone the map is large until then
+        if (f) big0 ??= big;
+        big = !!f || (big0 ?? big);
+        if (!f) big0 = null;
+        sizes();
+        wrap.classList.toggle('drawing', !!f);
+        if (f) X.look();
+      },
       /** A place that was worked out, chosen by the reader. */
       goTo(r) {
         share(r);
@@ -445,7 +463,8 @@ export function geoTab() {
     scaleBar(map, new maplibregl.ScaleControl({}));
     map.on('click', e => {
       const p = e.lngLat.wrap();
-      if (onClick) return onPoint(e.point) || onClick(p.lat, p.lng);
+      if (held.some(f => f(e.point))) return;
+      if (onClick) return onClick(p.lat, p.lng);
       // a dot says what it is; only the bare map takes the pin
       if (near.hit(e.point) || spots.hit(e.point) || streets.hit(e.point) || imported.hit(e.point, p)) return;
       placed(p.lat, p.lng);
@@ -457,18 +476,22 @@ export function geoTab() {
       map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
     }
     set(bar, older.el, streets.bar, measure(), news.bar);
+    mapB.append(hint);
   }
   function measure() {
-    let pts = [];
+    let pts = [],
+      on = false;
     const out = h('div', { class: 'gmeas', role: 'status' }),
       undo = btn('Undo', () => (pts.pop(), draw()), 'sm', { hidden: true }),
       mb = btn(
         'Measure',
         () => {
-          onClick = onClick ? null : (lat, lon) => (pts.push([lon, lat]), draw());
+          on = !on;
+          if (on) sunny.still();
+          onClick = on ? (lat, lon) => (pts.push([lon, lat]), draw()) : null;
           pts = [];
-          mb.setAttribute('aria-pressed', !!onClick);
-          mb.textContent = onClick ? 'Stop measuring' : 'Measure';
+          mb.setAttribute('aria-pressed', on);
+          mb.textContent = on ? 'Stop measuring' : 'Measure';
           draw();
         },
         'sm',
@@ -480,7 +503,7 @@ export function geoTab() {
         total = legs.reduce((s, l) => s + l.km, 0);
       set(
         out,
-        onClick &&
+        on &&
           pts.length < 2 &&
           h('span', { class: 'note' }, `${tap()} ${pts.length ? 'the next point' : 'the first point'} on the map.`),
         legs.length > 0 && [
@@ -516,8 +539,12 @@ export function geoTab() {
         lengths('rulert', '#ffe9ae'),
       ]);
     }
-    onPoint = movable(map, () => onClick && pts, draw);
-    addEventListener('keydown', e => e.key === 'Escape' && onClick && mapB.isConnected && !document.querySelector('dialog[open]') && mb.click()); // prettier-ignore
+    held.push(movable(map, () => on && pts, draw));
+    stopMeasuring = () => on && mb.click();
+    addEventListener('keydown', e => {
+      if (e.key === 'Escape' && onClick && mapB.isConnected && !document.querySelector('dialog[open]'))
+        on ? mb.click() : sunny.still();
+    });
     return [mb, undo, out];
   }
 

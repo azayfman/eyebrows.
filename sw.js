@@ -108,6 +108,7 @@ const FILES = [
   'js/inv/diary.js',
   'js/inv/drafts.js',
   'js/inv/drawn.js',
+  'js/inv/drawshadow.js',
   'js/inv/evidence.js',
   'js/inv/grids.js',
   'js/inv/inflate.js',

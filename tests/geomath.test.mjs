@@ -385,6 +385,18 @@ for (const [where, lat, lon, day, d] of [
   const got = declination(lat, lon, Date.parse(day));
   check(`a compass in ${where} in ${day.slice(0, 4)}`, Math.abs(got - d) < 0.06, got);
 }
+/* From the World Magnetic Model 2025 itself (pygeomag 1.1). Both models are about as far from the truth as from each other. */
+for (const [where, lat, lon, t, d] of [
+  ['Paris', 48.8583, 2.2945, 2026, 2.03],
+  ['Cape Town', -33.9249, 18.4241, 2026, -26.74],
+  ['Anchorage', 61.2181, -149.9003, 2027, 13.78],
+  ['Seattle', 47.6062, -122.3321, 2028, 14.66],
+  ['Auckland', -36.8485, 174.7633, 2029, 20.5],
+  ['Delhi', 28.6139, 77.209, 2026, 1.32],
+]) {
+  const got = declination(lat, lon, Date.UTC(t, 6, 2));
+  check(`a compass in ${where} in ${t}, by the World Magnetic Model`, Math.abs(got - d) < 0.1, [got, d]);
+}
 check('beside the magnetic pole a compass says nothing', declination(82, -110, Date.parse('2016-01-01')) === null);
 
 /* ---- what a photo says ---- */

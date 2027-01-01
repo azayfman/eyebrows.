@@ -251,7 +251,7 @@ select.far {
   .gwrap.geo.low .gmap {
     height: 31vh;
   }
-  .desk:has(> .gwrap.geo.low) .panel [role='status'] {
+  .desk:has(> .gwrap.geo.low) .panel :is(form, [role='status']) {
     scroll-margin-top: calc(31vh + 10px);
   }
   .gwrap.geo:has(.maplibregl-popup) .btn.bigger {
@@ -474,4 +474,37 @@ audio.sound {
   .viewer :is(.btn, select, input[type='range']) {
     min-height: 40px;
   }
+}
+
+/* two short boxes beside each other */
+.halves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 10px;
+  align-items: end;
+}
+/* something is being drawn on the map: what to press next stands over it, and the pin does not hide the spot */
+.ghint {
+  position: absolute;
+  z-index: 3;
+  left: 10px;
+  top: 10px;
+  max-width: calc(100% - 64px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 12px;
+  background: rgb(20 15 32 / 0.92);
+  border: 1px solid var(--line);
+}
+.ghint[hidden] {
+  display: none;
+}
+.gwrap.drawing .maplibregl-canvas-container {
+  cursor: crosshair;
+}
+.gwrap.drawing .maplibregl-marker {
+  opacity: 0.35 !important;
+  pointer-events: none;
 }

@@ -1,7 +1,7 @@
 // "Compare pictures" in Media forensics, and the small preview that many photos carry inside.
 import { h, set, panel, num, toast, modal, btn } from '../core/dom.js';
 import { alikeAll, canvas, gist, openPicture, shrink } from './picture.js';
-import { inverse } from './match.js';
+import { bars, framed, inverse } from './match.js';
 import { sha256 } from './evidence.js';
 
 const percent = v => (v > 0.994 && v < 1 ? 'more than 99%' : Math.round(v * 100) + '%'),
@@ -325,26 +325,25 @@ async function photoshopPreview(f) {
   }
   return null;
 }
-/** Cameras put a preview of another shape between black bars. They are cut off. */
-function unbarred(c) {
-  const { width: w, height: k } = c,
-    d = c.getContext('2d').getImageData(0, 0, w, k).data,
-    dark = (n, m, at) => {
-      let s = 0;
-      for (let i = 0; i < m; i++) s = Math.max(s, d[at(n, i)] + d[at(n, i) + 1] + d[at(n, i) + 2]);
-      return s < 60;
+/** What of a preview is compared with its photo: all of it, or what stands between its bars. shape: that of the photo. */
+function insides(c, shape) {
+  const { width: w, height: k } = c;
+  // without another shape there are no bars, and a dark edge is part of the picture
+  if (Math.abs(Math.log(w / k / shape)) < 0.02) return [c];
+  const black = bars(c.getContext('2d').getImageData(0, 0, w, k)),
+    piece = ([x, y, W, K]) => {
+      const o = canvas(W, K);
+      o.getContext('2d').drawImage(c, -x, -y);
+      return o;
     },
-    row = (y, x) => (y * w + x) * 4,
-    col = (x, y) => (y * w + x) * 4;
-  let [t, b, l, r] = [0, k, 0, w];
-  while (t < k * 0.3 && dark(t, w, row)) t++;
-  while (k - b < k * 0.3 && dark(b - 1, w, row)) b--;
-  while (l < w * 0.3 && dark(l, k, col)) l++;
-  while (w - r < w * 0.3 && dark(r - 1, k, col)) r--;
-  if (!t && b === k && !l && r === w) return c;
-  const o = canvas(r - l, b - t);
-  o.getContext('2d').drawImage(c, -l, -t);
-  return o;
+    // some programs turn the photo and forget its preview
+    whole = framed(w, k, black, shape) || framed(w, k, black, 1 / shape);
+  if (whole) return [piece(whole)];
+  // the photo was cut, so its shape says nothing about the bars. They are alike on both sides; what is dark on one is picture
+  const both = (a, b) => [Math.min(a, b + 1), Math.min(b, a + 1)],
+    [x, r] = both(black.l, black.r),
+    [y, b] = both(black.t, black.b);
+  return x + r + y + b && w - x - r > 8 && k - y - b > 8 ? [piece([x, y, w - x - r, k - y - b]), c] : [c];
 }
 /**
  * The preview inside a photo, compared with the photo: { canvas, text, said }, or null when there is none. said: [strong, sentence]
@@ -374,13 +373,11 @@ export async function previewOf(source, exifr, img) {
   p.drawImage(t, 0, 0);
   t.close();
   const b = { gist: gist(img), view: view(img) },
-    // black bars are only there when the preview has another shape than the photo; a dark edge is part of the picture
-    bars = Math.abs(Math.log(c.width / c.height / (img.width / img.height))) > 0.02 && unbarred(c),
-    tries = [c, bars && bars !== c && bars].filter(Boolean),
+    tries = insides(c, img.width / img.height),
     fits = await Promise.all(tries.map(async t => (await alikeAll(gist(t), [b.gist]))[0])),
     rank = x =>
       ['same', 'plain', 'changed', 'partly', 'similar', 'different'].indexOf(x.verdict) * 2 + (x.how.includes('cut') ? 1 : 0),
-    best = fits.length > 1 && rank(fits[1]) < rank(fits[0]) ? 1 : 0,
+    best = fits.reduce((m, f, i) => (rank(f) < rank(fits[m]) ? i : m), 0),
     [clean, x] = [tries[best], fits[best]],
     odd = x.verdict === 'changed' || x.verdict === 'partly' || x.verdict === 'different' || x.verdict === 'similar',
     cut = x.how.includes('cut') || x.how.includes('moved'),

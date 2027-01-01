@@ -59,12 +59,75 @@ export function within(c, f) {
 const here = () => C() === M.c;
 
 /* ---- undo ----
-   Each step keeps the whole graph and what was written about it, as it was before the change. */
+   Each step keeps the whole graph and what was written about it, as it was before the change. Most of it is the same from one step to
+   the next, so every item, link and field is a text of its own, and steps share the texts that are alike. Where the items lie is kept
+   apart as numbers, because an arrangement moves all of them. */
 let undo = [],
   redo = [];
 const FIELDS = 'nodes edges targets apart off no bin name objective summary status group auto every hand layout'.split(' '),
-  part = c => Object.fromEntries(FIELDS.map(k => [k, c[k]])),
-  snap = (c = M.c) => JSON.stringify(part(c));
+  LYING = { x: undefined, y: undefined, vx: undefined, vy: undefined, fx: undefined, fy: undefined, index: undefined },
+  lists = 'nodes edges targets apart off no bin'.split(' '),
+  /** { nodes: [texts], edges: [texts], …, name: text, …, at: [x, y, x, y, …] }. like: a step whose texts are used again where they are the same. */
+  snap = (c = M.c, like) => {
+    const s = { at: Float64Array.from(c.nodes.flatMap(n => [n.x || 0, n.y || 0])) };
+    for (const k of FIELDS) {
+      if (!lists.includes(k)) {
+        s[k] = JSON.stringify(c[k]);
+        continue;
+      }
+      const l = (c[k] || []).map(x => JSON.stringify(k === 'nodes' ? { ...x, ...LYING } : x)),
+        had = like && new Map(like[k].map(t => [t, t]));
+      s[k] = had ? l.map(t => had.get(t) ?? t) : l;
+    }
+    return s;
+  },
+  /** The same as a case again. */
+  unsnap = s => {
+    const o = Object.fromEntries(
+      FIELDS.map(k => [k, lists.includes(k) ? s[k].map(t => JSON.parse(t)) : s[k] && JSON.parse(s[k])]),
+    );
+    o.nodes.forEach((n, i) => ([n.x, n.y] = [s.at[i * 2], s.at[i * 2 + 1]]));
+    return o;
+  },
+  alikeIn = (a, b, fields) =>
+    fields.every(k => (lists.includes(k) ? a[k].length === b[k].length && a[k].every((t, i) => t === b[k][i]) : a[k] === b[k])),
+  /** Whether two steps say the same. */
+  equal = (a, b) => a.at.every((x, i) => x === b.at[i]) && alikeIn(a, b, FIELDS),
+  /** The same graph, wherever its items are. */
+  still = (a, b) =>
+    alikeIn(
+      a,
+      b,
+      FIELDS.filter(k => k !== 'hand' && k !== 'layout'),
+    ),
+  textsOf = s => FIELDS.flatMap(k => s[k] ?? []),
+  // a text with letters from other alphabets takes two bytes for each letter
+  bytes = l => l.reduce((n, t) => n + t.length * (/[^\0-\xff]/.test(t) ? 2 : 1), 0),
+  // how many bytes all steps together may take: a phone has less memory to give
+  ROOM = matchMedia('(pointer: coarse)').matches ? 1e7 : 6e7;
+/** Gives up the oldest steps when there are too many, or when they take too much room. Each counts for what the next one does not share. */
+function thin() {
+  let size = 0;
+  for (let i = undo.length - 1; i >= 0; i--) {
+    const next = undo[i + 1]?.s;
+    if (undo[i].own == null || undo[i].next !== next) {
+      const l = textsOf(undo[i].s),
+        had = next && new Set(textsOf(next));
+      undo[i].own = bytes(next ? l.filter(t => !had.has(t)) : l) + undo[i].s.at.byteLength + l.length * 8;
+      undo[i].next = next;
+    }
+    size += undo[i].own;
+    if (i < undo.length - 1 && (size > ROOM || undo.length - i > 60)) {
+      undo.splice(0, i + 1);
+      return;
+    }
+  }
+}
+/** How many steps can be undone, and about how many bytes they take. */
+export const undoSize = () => {
+  thin();
+  return { steps: undo.length, bytes: undo.reduce((n, x) => n + x.own, 0), room: ROOM };
+};
 
 /* ---- saving ----
    Every change is written half a second later, and at once when the case or the page is left. The same case may be open in
@@ -93,19 +156,14 @@ const gist = c => ({
   log: c.log?.filter(x => !x.mute),
   nodes: c.nodes?.map(n => ({
     ...n,
-    vx: undefined,
-    vy: undefined,
-    fx: undefined,
-    fy: undefined,
-    index: undefined,
+    ...LYING,
     fresh: undefined,
-    ...(!c.hand && { x: undefined, y: undefined }), // put there by hand, a place is part of the work
+    ...(c.hand && { x: n.x, y: n.y }), // put there by hand, a place is part of the work
   })),
 });
 // moving an item is not an edit when deciding whether a deletion elsewhere should stand
 const edited = (a, b) => {
-  const NO = { x: undefined, y: undefined, vx: undefined, vy: undefined, fx: undefined, fy: undefined },
-    f = o => (plainObj(o) ? { ...o, ...NO, index: undefined, fresh: undefined } : o);
+  const f = o => (plainObj(o) ? { ...o, ...LYING, fresh: undefined } : o);
   return !same(f(a), f(b));
 };
 /** Combines two edited copies of the same thing. Where both changed the same detail, mine wins. */
@@ -186,8 +244,8 @@ function rebase(was, now) {
   if (!undo.length && !redo.length) return;
   const a = snap(was),
     b = snap(now);
-  if (still(a) === still(b)) return; // items were only moved: undoing does not touch that
-  const [base, theirs] = [JSON.parse(a), JSON.parse(b)],
+  if (still(a, b)) return; // items were only moved: undoing does not touch that
+  const [base, theirs] = [unsnap(a), unsnap(b)],
     t0 = performance.now();
   for (const l of [undo, redo])
     for (let i = l.length - 1; i >= 0; i--) {
@@ -196,7 +254,8 @@ function rebase(was, now) {
         l.splice(0, i + 1);
         break;
       }
-      l[i].s = JSON.stringify(combine(base, JSON.parse(l[i].s), theirs));
+      l[i].s = snap(combine(base, unsnap(l[i].s), theirs), l[i + 1]?.s || b);
+      l[i].own = null;
     }
 }
 async function write(c, mine) {
@@ -352,14 +411,13 @@ export function step(what, { run, move } = {}) {
   if (!here() || one) return;
   if (run && undo.at(-1)?.run === run) return;
   tellAll(); // what the step before this one did
-  const x = { s: snap(), what: what || 'the last change', run, move };
+  const x = { s: snap(M.c, undo.at(-1)?.s), what: what || 'the last change', run, move };
   undo.push(x);
   if (!run && !move) {
     told = { c: M.c, x, lines: lines, named: !!what };
     queueMicrotask(tellAll);
   }
-  let size = undo.reduce((n, x) => n + x.s.length, 0);
-  while (undo.length > 1 && (undo.length > 60 || size > 6e7)) size -= undo.shift().s.length;
+  thin();
   redo = [];
   emit('undo');
 }
@@ -383,7 +441,7 @@ function tellAll() {
   const t = told;
   told = null;
   if (!t || t.c !== M.c || t.lines !== lines) return;
-  const was = JSON.parse(t.x.s),
+  const was = unsnap(t.x.s),
     l = changes(was, M.c);
   if (!t.named) {
     const had = new Set(was.nodes.map(n => n.id)),
@@ -407,10 +465,8 @@ export function typed(field, what, write) {
   });
   return field;
 }
-// the same graph, wherever its items are
-const still = s => s.replace(/"[xy]":-?[\d.e+-]+,/g, '').replace(/,?"(hand|layout)":("\w+"|true|false)/g, '');
 function apply(x) {
-  const o = JSON.parse(x.s),
+  const o = unsnap(x.s),
     now = new Map(M.c.nodes.map(n => [n.id, n]));
   if (!x.move) {
     for (const n of o.nodes) {
@@ -428,10 +484,10 @@ function apply(x) {
 }
 function goBack(from, to) {
   tellAll();
-  const now = snap();
+  const now = snap(M.c, from.at(-1)?.s);
   while (from.length) {
     const x = from.pop();
-    if (x.s === now || (!x.move && still(x.s) === still(now))) continue; // that step changed nothing after all
+    if (equal(x.s, now) || (!x.move && still(x.s, now))) continue; // that step changed nothing after all
     to.push({ ...x, s: now });
     apply(x);
     if (!x.move) log(`You ${from === undo ? 'took back' : 'did again'}: ${x.what}`);

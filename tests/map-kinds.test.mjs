@@ -282,12 +282,19 @@ const jobs = [
   async () => {
     const { ctx, p, errs } = await start('#/map/internet', { ...none, 'measure.internet': '', 'on.internet': ['cables', 'landings'], camera: { center: [20, 15], zoom: 2, pitch: 0, bearing: 0 } }); // prettier-ignore
     await until(p, () => S.data.cables && S.data.landings?.n === 2 && S.map.getLayer('L-landings-p'));
+    // the map makes room for the board below it first: a place on the screen that is looked up before that is the wrong one after it
+    await until(p, () => {
+      const still = !S.map.isMoving() && S.map.getPadding().bottom > 100,
+        at = S.map.project([S.data.landings.lon[0], S.data.landings.lat[0]]),
+        was = window.STOOD;
+      window.STOOD = still ? [at.x, at.y].join() : '';
+      return still && was === window.STOOD && S.map.queryRenderedFeatures(at, { layers: ['L-landings-p'] }).length;
+    });
     const at = await p.evaluate(() => {
       const q = S.map.project([S.data.landings.lon[0], S.data.landings.lat[0]]),
         b = S.map.getContainer().getBoundingClientRect();
       return [q.x + b.left, q.y + b.top];
     });
-    await until(p, () => S.map.queryRenderedFeatures(S.map.project([0, 10]), { layers: ['L-landings-p'] }).length);
     await p.mouse.click(...at);
     const ok = await until(p, () => S.sel?.title === 'West, Land'),
       said = await p.evaluate(() => [...document.querySelectorAll('.side.r .atspot li')].map(x => x.textContent));
@@ -343,7 +350,7 @@ const jobs = [
     await ctx.close();
   },
 ];
-await together(jobs);
+await together(jobs, e => check('a job broke off', false, String(e.stack || e).slice(0, 700)));
 await br.close();
 close();
 done();

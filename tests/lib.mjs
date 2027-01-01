@@ -49,9 +49,18 @@ export function checks(name) {
   const bad = [];
   // a file that breaks off still says what had failed before
   process.on('exit', () => told || bad.forEach(b => console.log(b)));
+  // one that is stopped because it takes too long says how far it has come, and after which checks it stood still
+  const from = performance.now(),
+    last = [];
+  process.on('SIGTERM', () => {
+    console.log(`${name}: stopped after ${n} checks. The last ones: ${last.join(' | ') || 'none'}`);
+    process.exit(1);
+  });
   return {
     check(what, ok, more = '') {
       n++;
+      last.push(`${((performance.now() - from) / 1e3).toFixed(0)} s ${what}`);
+      if (last.length > 8) last.shift();
       if (!ok) bad.push(`FAIL ${name}: ${what} ${typeof more === 'string' ? more : JSON.stringify(more)}`.trimEnd());
       return !!ok;
     },

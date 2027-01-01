@@ -340,17 +340,20 @@ export function notAName(text) {
 /**
  * The address of Geoint with a pin at a place. Other parts of the app only need this link. at: a time in ms, or the clock time
  * there as it stands in a photo ("2026-05-01T13:04:05", without a zone). dir: where the camera pointed, in degrees. mag: that
- * was counted from magnetic north. name: what the place or the photo is called.
+ * was counted from magnetic north. name: what the place or the photo is called. tab: the part of Geoint that is open; it stands only
+ * in an address that Geoint wrote itself, and there name is the place and from the photo the time came with.
  */
-export function geoLink({ lat, lon, at, dir, mag, name }) {
+export function geoLink({ lat, lon, at, dir, mag, name, tab, from }) {
   const more = new URLSearchParams();
   if (at != null && at !== '') more.set('t', typeof at === 'number' ? new Date(at).toISOString().slice(0, 19) + 'Z' : at);
   if (Number.isFinite(dir)) more.set('dir', Math.round(dir * 10) / 10);
   if (mag) more.set('mag', 1);
   if (name) more.set('name', String(name).slice(0, 80));
+  if (from) more.set('from', String(from).slice(0, 80));
+  if (tab) more.set('tab', tab);
   return `#/investigate/geoint/${(+lat).toFixed(6)},${(+lon).toFixed(6)}${more.size ? '/' + more : ''}`;
 }
-/** What such an address says, or null: { lat, lon, at, dir, mag, name }. */
+/** What such an address says, or null: { lat, lon, at, dir, mag, name, tab, from }. */
 export function readGeoLink(hash) {
   const m = /^#\/investigate\/geoint\/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\/(.*))?$/.exec(hash),
     at = m && ok(+m[1], +m[2]);
@@ -365,5 +368,7 @@ export function readGeoLink(hash) {
     dir: dir !== null && +dir >= 0 && +dir <= 360 ? +dir : null,
     mag: q.has('mag'),
     name: (q.get('name') || '').slice(0, 80),
+    tab: (q.get('tab') || '').slice(0, 20),
+    from: (q.get('from') || '').slice(0, 80),
   };
 }

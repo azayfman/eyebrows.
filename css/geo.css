@@ -34,7 +34,7 @@
   margin: 2px 0;
 }
 /* a picture that opens large when it is pressed (.look alone is a lookup's button, in app.css) */
-:is(.compared, .pair) .look,
+:is(.compared, .pair, .imgbox, .evshow) .look,
 .flip {
   display: block;
   padding: 0;
@@ -43,8 +43,8 @@
   background: none;
   cursor: zoom-in;
 }
-:is(.compared, .pair) .look:hover,
-:is(.compared, .pair) .look:focus-visible {
+:is(.compared, .pair, .imgbox, .evshow) .look:hover,
+:is(.compared, .pair, .imgbox, .evshow) .look:focus-visible {
   box-shadow: 0 0 0 2px var(--hot);
 }
 .compared .top > .look {
@@ -135,6 +135,108 @@
 }
 .picbar:empty {
   display: none;
+}
+.streetpics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.streetpics button {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.streetpics button:hover {
+  border-color: var(--line2);
+  background: var(--lit);
+}
+.streetpics img {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+}
+.streetpics span {
+  padding: 5px 7px;
+}
+/* what stands in the place of a picture that did not come */
+.streetpics em {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2 / 1;
+  padding: 4px 8px;
+  text-align: center;
+  color: var(--faint);
+  background: var(--well);
+}
+/* all tabs in sight, in two rows where one is too short */
+.tabs.all {
+  flex-wrap: wrap;
+  padding-right: 10px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+select.far {
+  flex: none;
+  width: auto;
+  min-width: 92px;
+}
+.roomy tr.pick.on td {
+  background: var(--lit);
+}
+.gfound:not(:empty) {
+  margin-bottom: 8px;
+}
+.gfound .btn {
+  white-space: normal;
+  text-align: left;
+}
+.btn.bigger {
+  display: none;
+}
+@media (max-width: 860px) and (min-height: 501px) {
+  /* While the panel is read on a phone, a small map stays in sight above it, and what stands over the map scrolls away. */
+  .gwrap.geo.low {
+    position: sticky;
+    top: calc(-1 * var(--above, 0px));
+    z-index: 3;
+    border-radius: 0 0 var(--R) var(--R);
+    box-shadow: 0 10px 20px -8px #000c;
+  }
+  .gwrap.geo.low .gmap {
+    height: 31vh;
+  }
+  .desk:has(> .gwrap.geo.low) .panel [role='status'] {
+    scroll-margin-top: calc(31vh + 10px);
+  }
+  .gwrap.geo:has(.maplibregl-popup) .btn.bigger {
+    visibility: hidden; /* it would lie over the text about a place */
+  }
+  .btn.bigger:not([hidden]) {
+    display: block;
+    position: absolute;
+    left: 8px;
+    top: calc(var(--above, 0px) + 8px);
+    z-index: 2;
+  }
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  /* one page that scrolls, without a window inside it that scrolls as well */
+  .desk.roomy > .stack > .panel.fill:not(.evlist) {
+    max-height: none;
+  }
+  .desk.roomy > .stack > .panel.fill:not(.evlist) > .body {
+    overflow: visible;
+  }
 }
 
 /* two satellite pictures over each other, cut at a line that can be pushed */
@@ -259,5 +361,70 @@ input[type='range'].swiper {
   }
   .places .place {
     min-height: 42px;
+  }
+}
+
+/* a picture as large as the screen, with another view of it faded in */
+dialog.viewer {
+  width: 96vw;
+  height: 94vh;
+  height: 94dvh;
+  max-height: none;
+}
+dialog.viewer > .in {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  max-height: none;
+  padding: 14px 16px;
+  overflow: hidden;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.viewer h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewstage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.viewstage.held {
+  cursor: grabbing;
+}
+.viewstage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.viewkeys .btn {
+  min-width: 40px;
+}
+.viewfade input {
+  flex: 1;
+  min-width: 80px;
+}
+.viewfade select {
+  width: auto;
+}
+audio.sound {
+  width: 100%;
+  margin-top: 10px;
+}
+@media (max-width: 860px) {
+  .viewer :is(.btn, select, input[type='range']) {
+    min-height: 40px;
   }
 }

@@ -40,7 +40,11 @@ const lands = await p.evaluate(async () => {
     const x = g.countryAt(la, lo);
     return x ? [x.n, x.say || ''].filter(Boolean).join('. ') : '';
   };
-  return Object.fromEntries(
+  const wrong = (await g.cities()).filter(([, cc, , la, lo]) => {
+    const x = g.countryAt(la, lo);
+    return !x || (x.a2 !== cc && x.a2 !== '-99' && !/^(GP|MQ|RE|GF|YT|BQ|SJ|CX|CC|TK)$/.test(cc));
+  });
+  const out = Object.fromEntries(
     Object.entries({
       Manhattan: [40.7831, -73.9712],
       Lagos: [6.45, 3.39],
@@ -49,12 +53,29 @@ const lands = await p.evaluate(async () => {
       Juárez: [31.72, -106.46],
       Detroit: [42.3314, -83.0458],
       Windsor: [42.3, -83.02],
+      // close to a border, with a larger city on the other side of it
+      Shenzhen: [22.544, 114.08],
+      Gangxia: [22.541, 114.0596],
+      'Shenzhen, beside the river': [22.532, 114.117],
+      'Sheung Shui': [22.501, 114.128],
+      Kousséri: [12.078, 15.0306],
+      "N'Djamena": [12.107, 15.044],
+      Aflao: [6.119, 1.19],
+      Lomé: [6.13, 1.222],
+      Macau: [22.19, 113.54],
+      "St Peter's Square": [41.9022, 12.4568],
+      Trastevere: [41.889, 12.469],
+      Malé: [4.1755, 73.5093],
+      'an atoll of the Maldives': [1.9, 73.55],
+      Chonhar: [46.03, 34.55],
+      'the bay west of Armyansk': [45.9, 33.66],
       Yalta: [44.4952, 34.1663],
       Laayoune: [27.1536, -13.2033],
       'New York, 40 km out': [40.3, -73.4],
       'middle of the Atlantic': [30, -40],
     }).map(([k, v]) => [k, spot(...v)]),
   );
+  return { ...out, wrong: wrong.slice(0, 9).map(c => c.slice(0, 2).join()) };
 });
 for (const [k, v] of Object.entries({
   Manhattan: 'United States',
@@ -64,11 +85,49 @@ for (const [k, v] of Object.entries({
   Juárez: 'Mexico',
   Detroit: 'United States',
   Windsor: 'Canada',
+  Shenzhen: 'China',
+  Gangxia: 'China',
+  'Shenzhen, beside the river': 'China',
+  'Sheung Shui': 'Hong Kong',
+  Kousséri: 'Cameroon',
+  "N'Djamena": 'Chad',
+  Aflao: 'Ghana',
+  Lomé: 'Togo',
+  Macau: 'Macao',
+  "St Peter's Square": 'Vatican',
+  Trastevere: 'Italy',
+  Malé: 'Maldives',
+  'an atoll of the Maldives': 'Maldives',
+  Chonhar: 'Ukraine',
+  'the bay west of Armyansk': 'Crimea (claimed by Russia and Ukraine)',
 }))
   check(`${k} is in ${v}`, lands[k].startsWith(v), lands[k]);
+check('every city of the list is in its own country, and none is at sea', !lands.wrong.length, lands.wrong);
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);
 check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
 check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);
+
+/* ---- what stands under a layer ---- */
+const twice = await p.evaluate(async () => {
+  const at = f => new URL(f, document.baseURI).href,
+    { GROUPS } = await import(at('js/map/layers.js')),
+    told = await (await fetch(at('data/manifest.json'))).json(),
+    from = { ransom: 'ransomware', rad: 'radiation', mil: 'milair', censor: 'ooni', choke: 'chokepoints' },
+    words = t =>
+      new Set(
+        t
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter(w => w.length > 3),
+      );
+  // sentences of which nearly every word stands in the other text too
+  return GROUPS.flatMap(g => g.layers)
+    .map(l => [l.id, l.note, told[from[l.id] || l.id]?.note])
+    .filter(
+      ([, a, b]) => a && b && b.split('. ').some(x => [...words(x)].filter(w => words(a).has(w)).length / words(x).size > 0.5),
+    );
+});
+check('no layer says the same thing twice', !twice.length, twice);
 
 /* ---- the search ---- */
 const found = await p.evaluate(async () => {

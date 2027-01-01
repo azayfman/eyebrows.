@@ -1025,7 +1025,7 @@ export const GROUPS = [
       id: 'alpr',
       name: 'License plate readers',
       color: '#ff6b57',
-      note: 'Mapped by volunteers in OpenStreetMap, so many are missing',
+      note: 'Cameras that read number plates, from OpenStreetMap',
       heavy: true,
       ...alprLayer(false),
     },
@@ -1361,7 +1361,7 @@ export const GROUPS = [
       id: 'ransom',
       name: 'Ransomware victims',
       color: '#e17177',
-      note: 'Claims by the gangs themselves, by country. Not confirmed by the victims',
+      note: 'Victims that the gangs name themselves, by country',
       load: async () => {
         const s = await snap('ransomware');
         return byCountry(
@@ -1904,7 +1904,7 @@ export const GROUPS = [
       id: 'rad',
       name: 'Radiation sensors',
       color: '#c6ff6b',
-      note: 'Safecast, readings of the last 7 days',
+      note: 'Readings from Safecast',
       load: async () => {
         const s = await snap('radiation');
         return points(
@@ -1981,7 +1981,7 @@ export const GROUPS = [
       id: 'fires',
       name: 'Active fires',
       color: '#ff9f1c',
-      note: 'Heat seen from orbit in the last 24 hours, weak signals left out. From far away a warmth, with a dot for each strong fire',
+      note: 'Heat seen from orbit. From far away a warmth, with a dot for each strong fire',
       key: [
         ['#ffe08a', 'Under 10 MW, often a burning field'],
         ['#ff9f1c', '10 to 100 MW'],

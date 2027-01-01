@@ -1,6 +1,6 @@
 // The Settings window. Loaded when it is first opened.
 import { h, set, btn, modal, link, spinner, toast, when } from './core/dom.js';
-import { get as pref, put, secret, vault, room, persist, IDLE } from './core/store.js';
+import { get as pref, put, secret, vault, caseLock, room, persist, IDLE } from './core/store.js';
 import { imperial, setUnits } from './core/units.js';
 import { saving, setSaving } from './core/saver.js';
 import { choices, choose, mayLook, mostLooks, setLook, testKey } from './core/claude.js';
@@ -56,14 +56,39 @@ export function show(at) {
     only = h(
       'p',
       { class: 'note' },
-      'The passphrase locks the keys only. Cases and evidence are not locked, see “What others can see”.',
+      'This passphrase locks the keys only. Cases and evidence have a lock of their own, see “A lock for your cases”.',
     ),
     relayMsg = h('p', { class: 'note', role: 'status' }),
     keyMsg = h('p', { class: 'note', role: 'status' }),
     shMsg = h('p', { class: 'note', role: 'status' }),
     newMsg = h('p', { class: 'note', role: 'status' }),
     roomMsg = h('p', { class: 'note' }, '…'),
-    copies = h('div', { class: 'col' }, spinner('One moment…'));
+    copies = h('div', { class: 'col' }, spinner('One moment…')),
+    caseBox = h('div', { class: 'col' }, spinner('One moment…')),
+    open = h('p', { class: 'note', style: { marginTop: '8px' } });
+  /** Who can read what is stored here. */
+  const sayOpen = () => {
+    const pages = [
+      'any other page on ',
+      location.host,
+      /\.github\.io$/.test(location.host) ? ', which means every site of the same GitHub account. ' : '. ',
+    ];
+    set(
+      open,
+      caseLock.on()
+        ? [
+            h('b', 'Your cases and evidence are locked.'),
+            ' While they are, only how many there are and how large they are can be seen. Settings, watch words and briefings still lie open in this browser for whoever uses it, and for ',
+          ]
+        : [
+            h('b', 'Cases, evidence and settings lie open in this browser.'),
+            ' Whoever uses it on this device can read them. So could ',
+          ],
+      pages,
+      caseLock.on() ? '' : 'You can lock your cases below.',
+    );
+  };
+  sayOpen();
   how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
   const showHow = () => {
     passF.hidden = locked || how.value !== 'pass';
@@ -215,7 +240,10 @@ export function show(at) {
       style: { margin: '10px 0' },
       onsubmit: async e => {
         e.preventDefault();
-        if (await vault.open(e.target.elements[0].value)) {
+        const typed = e.target.elements[0].value;
+        if (await vault.open(typed)) {
+          // many people use the same words for both
+          if (caseLock.shut()) await import('./core/sealed.js').then(m => m.enter(typed)).catch(console.error);
           dispatchEvent(new Event('hb:keys'));
           d.close();
           toast('Keys unlocked for this tab');
@@ -253,7 +281,7 @@ export function show(at) {
       h('option', { value: 'km', selected: !imperial() }, 'Kilometres, metres and Celsius'),
       h('option', { value: 'us', selected: imperial() }, 'Miles, feet and Fahrenheit'),
     ),
-    h('p', { class: 'note' }, 'Used everywhere from now on. In space, distances and sizes stay in kilometres and light years.'),
+    h('p', { class: 'note' }, 'Used everywhere from now on, in space too. What is very far away stays in light years.'),
     h('h3', 'Dark or light'),
     h(
       'select',
@@ -390,22 +418,16 @@ export function show(at) {
       /\.github\.io$/.test(location.host) ? ', which holds the name of the GitHub account. ' : '. ',
       'So a service you ask about a website, a company or an e-mail address can tell which site the question came from. The browser adds this by itself and no page can leave it out. What you type goes only to the sources that are named with each search.',
     ),
+    open,
     h(
       'p',
       { class: 'note', style: { marginTop: '8px' } },
-      h('b', 'Cases, evidence and settings lie open in this browser.'),
-      ' Whoever uses it on this device can read them. So could any other page on ',
-      location.host,
-      /\.github\.io$/.test(location.host) ? ', which means every site of the same GitHub account. ' : '. ',
-      'The passphrase locks the keys only.',
-    ),
-    h(
-      'p',
-      { class: 'note', style: { marginTop: '8px' } },
-      'A neutral web address that nothing else uses keeps other pages out, and tells the sources nothing about you: ',
+      'Only a neutral web address that nothing else uses keeps other pages out for good, and it tells the sources nothing about you: ',
       link('how to get one', 'https://github.com/azayfman/eyebrows./blob/main/README.md#what-the-sources-see'),
       '.',
     ),
+    h('h3', 'A lock for your cases'),
+    caseBox,
     h('h3', 'Save or move everything'),
     copies,
     h('h3', 'Space on this device'),
@@ -469,10 +491,18 @@ export function show(at) {
     if (el.matches('button')) el.focus({ preventScroll: true });
   };
   aim();
+  const late = () => h('p', { class: 'note' }, 'This part did not arrive. Check the connection and open Settings again.');
+  caseLock
+    .closed()
+    .then(() => import('./caselock.js'))
+    .then(
+      m => (set(caseBox, m.box(sayOpen)), aim()),
+      () => set(caseBox, late()),
+    );
   import('./backup.js')
     .then(m => m.box())
     .then(
       b => (set(copies, b), aim()),
-      () => set(copies, h('p', { class: 'note' }, 'This part did not arrive. Check the connection and open Settings again.')),
+      () => set(copies, late()),
     );
 }

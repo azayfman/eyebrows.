@@ -12,8 +12,8 @@ export default {
   id: 'web',
   name: 'Cosmic web',
   async make(U) {
-    U.items.kind('structure', 'Superclusters and walls', 44);
-    U.items.kind('void', 'Voids', 46);
+    U.items.kind('structure', 'Superclusters and walls of galaxies', 44);
+    U.items.kind('void', 'Voids: empty spaces between the galaxies', 46);
     const { THREE } = U,
       far = new THREE.Group(),
       web = threads(U),
@@ -33,7 +33,7 @@ export default {
       names = await marks(U, ['structure', 'void'], () => gaze.open * clamp(Math.log2(gaze.apart / 12)));
     far.add(web.mesh, light.mesh, bubbles.mesh, quasars.mesh);
     U.items.kind('light', 'The oldest light', 54);
-    U.items.kind('idea', 'Ideas', 56);
+    U.items.kind('idea', 'Other universes, only an idea', 56);
     U.items.add([
       {
         id: 'cmb',

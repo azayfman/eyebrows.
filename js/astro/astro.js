@@ -1,5 +1,6 @@
 // Astro: the solar system, the night sky from a place, and pictures of deep space.
 import {
+  COMPACT,
   add,
   btn,
   compact,
@@ -23,11 +24,12 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { findPlaces, notAName } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
-import { degrees } from '../core/units.js';
+import { read } from './address.js';
 import { cometEvents, lapOf } from './comets.js';
 import { story } from './craft.js';
 import * as E from './ephem.js';
 import { events, launchEvents, riseSet, sunCovered } from './events.js';
+import { local, plain, told } from './lengths.js';
 import * as O from './objects.js';
 import { pictures, skyPicture } from './pictures.js';
 import { RANGE, view } from './view.js';
@@ -73,9 +75,8 @@ const DAY = 864e5,
     sky: 'Picture of the night sky. Arrow keys look around, plus and minus zoom, Home looks south, Escape clears the selection.',
   },
   ALSO = ' Everything in the picture can also be chosen from the lists beside it.';
-/** A distance: kilometres near the Earth, and AU with kilometres further out. */
-const au = v =>
-  v < 0.02 ? `${num(+(v * E.AU).toPrecision(4))} km` : `${v.toFixed(3)} AU (${num(Math.round((v * E.AU) / 1e6))} million km)`;
+/** A distance: kilometres near the Earth, and AU further out, where told() in lengths.js puts the kilometres or miles beside it. */
+const au = v => (v < 0.02 ? `${num(+(v * E.AU).toPrecision(4))} km` : `${v.toFixed(3)} AU`);
 const light = v => {
   const min = v * 8.316746;
   return min < 1.5
@@ -192,7 +193,8 @@ export async function astro() {
     el = h('div', { class: 'astro' }, left, box, right);
 
   /* ---- time ---- */
-  const clock = h('span', { class: 'mono clock' }),
+  const small = matchMedia(COMPACT),
+    clock = h('span', { class: 'mono clock' }),
     pace = h('span', { class: 'fine pace' }), // only when it is not simply now
     controls = h('div', { class: 'timeparts', id: nextId() }),
     /** Shows the date, and folds the controls away. In the universe they are folded until somebody wants them. */
@@ -310,9 +312,25 @@ export async function astro() {
       btn('Go to date', null, 'sm', { type: 'submit' }),
     ),
   ]);
+  /**
+   * On a phone the controls stand in a panel inside the picture of the universe, because what is below the picture is outside of the
+   * screen there. box: that panel, or nothing to have them back in the bar.
+   */
+  function seat(box) {
+    if (box) {
+      controls.hidden = false;
+      set(box, h('p', { class: 'utimenow' }, clock, pace, nowB), controls);
+    } else if (!tools.contains(controls)) {
+      add(headB, [clock, pace]);
+      add(tools, [nowB, controls]);
+    }
+    tools.hidden = S.mode === 'deep' || (S.mode === 'universe' && small.matches);
+    fold();
+  }
+  small.addEventListener('change', () => seat(small.matches && controls.closest('.ubody')));
   function fold() {
     const open = pref('astro.time', {})[S.mode === 'universe' ? 'universe' : 'else'] ?? S.mode !== 'universe';
-    controls.hidden = !open;
+    controls.hidden = !open && tools.contains(controls); // in a panel of the universe they are never folded
     headB.setAttribute('aria-expanded', open);
     showTime();
   }
@@ -345,7 +363,7 @@ export async function astro() {
     pickDate.value = field(S.t);
     written = pickDate.value;
   }
-  addEventListener('hb:units', refresh);
+  for (const e of ['hb:units', 'hb:shown']) addEventListener(e, () => showFacts()); // also when units were chosen elsewhere
   function setT(t) {
     S.t = Math.max(RANGE[0], Math.min(RANGE[1], +t));
     S.live = false;
@@ -369,6 +387,15 @@ export async function astro() {
     showPasses();
     freshComets();
   }
+  // kilometres or miles: chosen in Settings while this stands there
+  addEventListener('hb:units', () => {
+    fill(true);
+    showCompare();
+    eventKey = '';
+    showEvents(true);
+    showNear(true);
+    if (S.sel) detail();
+  });
   let shownAt = 0;
   whileShown(el, 250, () => {
     if (!S.play) return;
@@ -401,13 +428,15 @@ export async function astro() {
   function mode(m) {
     S.mode = m;
     put('astro.mode', m);
+    // an address of another tab would lead there when the page is loaded again, and a press on the same link would do nothing
+    if (opened && /^#\/astro\/\w/.test(location.hash) && location.hash.split('/')[2] !== m)
+      history.replaceState(null, '', '#/astro/' + m);
     modeB.forEach(([id, b]) => b.setAttribute('aria-pressed', id === m));
     solarOnly.forEach(b => (b.hidden = m !== 'solar'));
     zoomB.forEach(b => (b.hidden = m === 'deep' || m === 'universe'));
     deep.hidden = m !== 'deep';
     pic.cv.hidden = m === 'deep' || m === 'universe';
-    tools.hidden = m === 'deep';
-    fold();
+    seat(m === 'universe' && controls.closest('.ubody'));
     if (HINT[m]) pic.cv.setAttribute('aria-label', HINT[m] + ALSO);
     // the universe fills the screen and has lists of its own
     el.classList.toggle('whole', m === 'universe');
@@ -421,7 +450,10 @@ export async function astro() {
     pic.redraw();
   }
   /* ---- the universe: loaded when it is opened for the first time ---- */
-  let uni, wanted, onLeave; // called when one leaves the universe
+  let opened = false, // an address has been asked for; until then it must not be touched
+    uni,
+    wanted,
+    onLeave; // called when one leaves the universe
   async function space(yes) {
     if (!yes) onLeave?.();
     if (uni) {
@@ -429,7 +461,8 @@ export async function astro() {
       if (u) {
         u.el.hidden = !(yes && S.mode === 'universe');
         u.play(!u.el.hidden);
-        if (wanted && !u.el.hidden) u.open(wanted);
+        // an address that the universe wrote itself, come back to or loaded again, leads to where one was and not to the thing anew
+        if (wanted && !u.el.hidden) u.open(wanted, !!history.state?.universe);
         wanted = null;
         return;
       }
@@ -440,7 +473,7 @@ export async function astro() {
     const wait = h('div', { class: 'universe' }, h('div', { class: 'uwait' }, spinner('Opening the universe…')));
     stage.append(wait);
     uni = import('../universe/universe.js').then(m =>
-      m.universe(S, { say: toast, tick: pic.tick, back: (id, to = 'solar') => (mode(to), select(id), go(id)) }),
+      m.universe(S, { say: toast, tick: pic.tick, time: seat, back: (id, to = 'solar') => (mode(to), select(id), go(id)) }),
     );
     try {
       const u = await uni;
@@ -550,12 +583,13 @@ export async function astro() {
       return [E.SUN, ...P.slice(0, 3), E.LUNA, ...P.slice(3)]
         .map(p => [p.id, p.n, p.dwarf ? 'Dwarf planet' : p.note])
         .concat(words ? E.MOONS.map(m => [m[0], m[0], 'Moon of ' + E.byId(m[1]).n]) : []);
-    if (S.tab === 'craft') return D.craft.map(c => [c.id, c.n, `${c.who}. ${c.note}`, [c.launch, ...(c.also || [])].join(' ')]);
+    if (S.tab === 'craft')
+      return D.craft.map(c => [c.id, c.n, local(`${c.who}. ${c.note}`), [c.launch, ...(c.also || [])].join(' ')]);
     if (S.tab === 'asteroids')
       return D.rocks.orbits.map(o => [
         o[0],
         o[0],
-        [O.rockKind(o), o[9] && `${num(+(+o[9]).toPrecision(3))} km across`].filter(Boolean).join(', '),
+        [O.rockKind(o), o[9] && local(`${num(+(+o[9]).toPrecision(3))} km across`)].filter(Boolean).join(', '),
       ]);
     if (S.tab === 'bodies')
       return [
@@ -962,7 +996,7 @@ export async function astro() {
     set(
       selB,
       h('h3', { class: 'big' }, O.nameOf(id)),
-      h('p', { class: 'note' }, note),
+      h('p', { class: 'note' }, local(note)),
       aboutB,
       h(
         'div',
@@ -1018,7 +1052,7 @@ export async function astro() {
       f.push(
         ['Radius', num(Math.round(x.r)) + ' km'],
         ['Mass', x.mass],
-        ['Temperature', degrees(x.temp)],
+        ['Temperature', x.temp],
         x.day && [
           'Turns once in',
           Math.abs(x.day) < 3 ? (Math.abs(x.day) * 24).toFixed(1) + ' hours' : Math.abs(x.day).toFixed(1) + ' days',
@@ -1133,7 +1167,7 @@ export async function astro() {
     }
     f.push(['How exact', O.exact(id, d)]);
     if (S.t < Date.UTC(1582, 9, 15)) f.push(['Calendar', "Today's calendar, carried back. Old books use another one"]);
-    set(factsB, facts(f));
+    set(factsB, facts(told(f)));
   }
 
   /* ---- right: dates ---- */
@@ -1177,7 +1211,11 @@ export async function astro() {
     let wrong = '';
     const t = readDate(other.value, m => (wrong = m));
     if (t == null) return set(cmpB, h('p', { class: 'note' }, wrong));
-    const col = (t, d = E.days(t)) => ({ t: day(t), n: 1, f: p => Math.hypot(...E.fromEarth(p.id, d)).toFixed(2) + ' AU' });
+    const col = (t, d = E.days(t)) => ({
+      t: day(t),
+      n: 1,
+      f: p => plain(Math.hypot(...E.fromEarth(p.id, d)).toFixed(2) + ' AU'),
+    });
     set(
       cmpB,
       table([{ t: 'From Earth', f: p => p.n }, col(S.t), col(t)], [E.SUN, ...E.PLANETS.filter(p => p.id !== 'earth')], {
@@ -1287,7 +1325,8 @@ export async function astro() {
             },
             h('span', { class: 't' }, e.title),
             h('span', { class: 's' }, e.rough ? day(e.date || e.t) : when(e.t, true)),
-            (e.note || e.ecl || e.cross) && h('span', { class: 's' }, e.ecl ? eclipseText(e) : e.cross ? crossText(e) : e.note),
+            (e.note || e.ecl || e.cross) &&
+              h('span', { class: 's' }, e.ecl ? eclipseText(e) : e.cross ? crossText(e) : local(e.note)),
           ),
           // these are worth seeing from out there
           (e.ecl || e.pair || e.kind === 'comets') && watchB(e, e.t, e.title),
@@ -1419,11 +1458,11 @@ export async function astro() {
     i?.select();
   }
   let nearKey = '';
-  function showNear() {
+  function showNear(force) {
     const info = D.ready.asteroids,
       l = D.rocks.near.filter(x => E.time(x[5]) > S.t - 36e5),
       key = [l[0]?.[5], info?.updated, D.failed.asteroids].join();
-    if (key === nearKey) return;
+    if (key === nearKey && !force) return;
     nearKey = key;
     const first = info && Date.parse(info.updated);
     set(
@@ -1447,7 +1486,7 @@ export async function astro() {
                         t: 'Name and size',
                         f: x => [
                           x[0],
-                          h('small', O.sizeOf(x)),
+                          h('small', local(O.sizeOf(x))),
                           O.find(x[0]) && watchB({ pass: x[0], km: x[2] * E.AU }, E.time(x[5]), x[0], 'Watch'),
                         ],
                       },
@@ -1459,7 +1498,7 @@ export async function astro() {
                           const moons = (x[2] * E.AU) / 384400;
                           return [
                             `${moons.toFixed(moons < 1 ? 2 : 1)}\u00a0×\u00a0Moon`,
-                            h('small', `${x[3].toFixed(1)} km/s`),
+                            h('small', local(`${x[3].toFixed(1)} km/s`)),
                             moons < 1 && h('span', { class: 'tag warn' }, 'Closer than the Moon'),
                           ];
                         },
@@ -1526,8 +1565,11 @@ export async function astro() {
     el,
     /** sub: "solar", "sky", "deep" or "universe", and "universe/saturn" to be at something in it. "sky/41.88,-87.63,Chicago" also sets the place. */
     open(sub) {
+      opened = true;
       if (sub === 'universe') {
-        wanted = decodeURIComponent(location.hash.split('/').slice(3).join('/')) || null;
+        const to = read(location.hash);
+        wanted = to?.id;
+        if (to?.t != null && to.t >= RANGE[0] && to.t <= RANGE[1] && Math.abs(to.t - S.t) >= 6e4) setT(to.t);
         if (S.mode !== 'universe' || wanted) mode('universe');
       } else if (Object.hasOwn(TITLE, sub)) {
         if (S.mode !== sub) mode(sub);

@@ -261,7 +261,9 @@ export function coast(s, dt, mu = GM) {
           const k = Math.sqrt(-1 / al),
             sign = Math.sign(dt) || 1,
             x = (-2 * al * Math.abs(dt) * q) / (sign * rv + k * (1 - r0 * al));
-          return x > 1 ? sign * k * Math.log(x) : (q * dt) / r0;
+          // all but a parabola: close to the start the time grows with X, far from it with its cube. Too large a step would overflow,
+          // as it did for sungrazers like ISON
+          return x > 1 ? sign * k * Math.log(x) : sign * Math.min((q * Math.abs(dt)) / r0, Math.cbrt(6 * q * Math.abs(dt)));
         })();
   let X = start,
     C,

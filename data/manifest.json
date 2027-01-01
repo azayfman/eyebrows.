@@ -241,16 +241,16 @@
   "bytes": 6413341
  },
  "asteroids": {
-  "updated": "2027-01-01T04:32:29.190Z",
+  "updated": "2027-01-01T08:39:56.881Z",
   "source": "NASA/JPL Small-Body Database",
   "url": "https://ssd.jpl.nasa.gov/",
   "group": "daily",
   "every": 24,
-  "count": 403,
+  "count": 404,
   "ok": true,
   "asOf": "2027-01-01",
   "note": "Orbits follow the pull of the planets for eleven years either way, and since 1990 for those that a spacecraft has visited.",
-  "bytes": 554427,
+  "bytes": 558158,
   "v": 3
  },
  "craft": {

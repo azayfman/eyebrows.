@@ -1,7 +1,9 @@
 // The search of the universe: one field, results while one types, Enter flies there.
-import { COMPACT, h, nextId, set } from '../../core/dom.js';
+import { COMPACT, h, nextId, num, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
-import { gap, say } from './words.js';
+import { answer } from '../names.js';
+import { NOTE, kindsFor } from './kinds.js';
+import { away } from './words.js';
 import { icon } from './icons.js';
 
 const START = ['earth', 'saturn', 'sun', 'milkyway', 'M31', 'M42']; // offered when nothing has been looked for yet
@@ -51,14 +53,15 @@ export function makeFind(U, H) {
     asked = null, // the Enter that waits for its answer
     warming = null; // the names that are still being fetched for the first search
   const recent = () => pref('universe.recent', []);
-  function row({ item, whole, rank }, more) {
-    const pl = item.at(U.days()),
+  function row({ item, whole, rank, by: more }) {
+    // a row can also lead to a list
+    const to = item.list != null,
       el = h(
         'div',
-        { class: 'urow', role: 'option', id: nextId(), 'aria-selected': false },
+        { class: 'urow' + (to ? ' to' : ''), role: 'option', id: nextId(), 'aria-selected': false, 'data-id': item.id },
         h('i', { style: { '--c': item.colour || '#b9a2e8' } }),
         h('span', { class: 't' }, item.name, more && h('small', more)),
-        h('span', { class: 's' }, pl ? say(gap(U.cam.at, item, U.days())) : 'place not known now'),
+        h('span', { class: 's' }, to ? item.n && num(item.n) : away(U.cam.at, item, U.days())),
       );
     // the field keeps the focus, or its list would close before the press arrives
     el.addEventListener('pointerdown', e => e.preventDefault());
@@ -95,10 +98,12 @@ export function makeFind(U, H) {
     if (made?.words !== w) return none ? [`Looking for “${w}”…`, true] : [];
     if (asked)
       return [`Still looking for “${w}”: some parts are still loading.${none ? '' : ' You can also choose one of these.'}`, true];
-    if (!none) return soon ? ['Some parts are still loading, so more may turn up.', true] : [];
+    if (!none && !made?.none) return soon ? ['Some parts are still loading, so more may turn up.', true] : [];
     if (soon || warming) return [`“${w}” is not here yet. Some parts are still loading.`, true];
     if (H.more()) return [`Nothing here is called “${w}”. Some parts are still loading, so it may turn up in a moment.`, true];
-    return [`Nothing here is called “${w}”. Try another spelling or a catalogue number.`];
+    return [
+      `Nothing here is called “${w}”. Try another spelling or a catalogue number${none ? '' : ', or look through the lists'}.`,
+    ];
   }
   function state() {
     const [text, busy] = how();
@@ -129,56 +134,89 @@ export function makeFind(U, H) {
     });
     return mine.end;
   }
+  /** What was found, under the names of its kinds. */
+  function byKind(got) {
+    const groups = new Map(),
+      kinds = new Map(U.items.kinds().map(k => [k.id, k.name]));
+    for (const x of got) {
+      const k = kinds.get(x.item.kind) || 'Other';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(x);
+    }
+    return [...groups];
+  }
+  const withKind = item => ({ item, by: H.kindOf(item) });
+  /** What the list shows for typed words: [heading, rows] each. Nothing when somebody has typed on meanwhile. */
+  async function found(mine) {
+    // what is still on its way is not waited for here: the list is made again when it has come
+    const got = await U.items.hits(mine.words, 40, () => mine !== job, false);
+    if (mine !== job) return null;
+    const said = answer(mine.words),
+      whole = kindsFor(mine.words, U.items.kinds()).map(k => ({
+        item: { id: 'list:' + k.id, list: k.id, name: k.name, n: k.n },
+        by: NOTE[k.id],
+        whole: true,
+        rank: 90,
+      })),
+      [top] = got;
+    if (said) {
+      const l = said.ids.map(H.resolve).filter(Boolean);
+      return [
+        [said.text, l.map(item => ({ ...withKind(item), whole: true, rank: 90 }))],
+        ...byKind(got.filter(x => x.whole && !l.includes(x.item))),
+      ];
+    }
+    if (whole.length) {
+      // "GPS" and "comets" mean a whole kind, unless one well known thing is called so: the Moon comes before the moons
+      const first = top?.whole && top.rank >= 50 ? byKind([top]) : [];
+      return [...first, ['Lists', whole], ...byKind(first.length ? got.slice(1) : got)];
+    }
+    // a few things that only begin like this, and nothing that is called so: perhaps it was meant to be something else
+    if (got.length > 3 || got.some(x => x.whole) || H.loading() || warming) return byKind(got);
+    const close = (await U.items.close(mine.words)).filter(x => !got.some(y => y.item === x)).map(withKind);
+    if (top) return [...(close.length ? [['Did you mean?', close]] : []), ...byKind(got)];
+    const on = { item: { id: 'list:', list: '', name: 'Look through the lists of everything' } };
+    mine.none = !close.length;
+    return [...(close.length ? [['Did you mean?', close]] : []), ['', [on]]];
+  }
   async function make(mine) {
-    let got,
-      head = '';
-    if (mine.words) {
+    let groups = [];
+    if (mine.words)
       try {
-        // what is still on its way is not waited for here: the list is made again when it has come
-        got = await U.items.hits(mine.words, 40, () => mine !== job, false);
-        if (mine !== job) return;
-        if (!got.length && !H.loading() && !warming) {
-          got = (await U.items.close(mine.words)).map(item => ({ item }));
-          if (got.length) head = 'Did you mean?';
-        }
+        groups = await found(mine);
       } catch (e) {
         console.error(e);
-        got = [];
       }
-    } else {
-      got = recent().map(H.resolve).filter(Boolean);
-      head = got.length ? 'Looked for before' : 'For a start';
-      if (!got.length) got = START.map(H.resolve).filter(Boolean);
-      got = got.map(item => ({ item }));
+    else {
+      const l = recent().map(H.resolve).filter(Boolean);
+      groups = [
+        [l.length ? 'Looked for before' : 'For a start', (l.length ? l : START.map(H.resolve).filter(Boolean)).map(withKind)],
+      ];
     }
+    if (mine !== job) return;
     const again = () => made?.words === mine.words;
     while (mine === job && again() && performance.now() < hold) await new Promise(ok => setTimeout(ok, 100));
     if (mine !== job || document.activeElement !== input) return;
-    const groups = new Map();
-    for (const x of got) {
-      const k = head || U.items.kinds().find(y => y.id === x.item.kind)?.name || 'Other';
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push([x, x.by || (head && H.kindOf(x.item))]);
-    }
-    const flat = [...groups.values()].flat(),
+    groups = groups.filter(g => g[1].length);
+    const flat = groups.flatMap(g => g[1]),
       had = again() ? rows : null,
       same = r => rows.findIndex(x => x.item.id === r?.item.id);
     made = mine;
-    if (had?.length !== flat.length || flat.some(([x], i) => x.item.id !== had[i].item.id)) {
+    if (had?.length !== flat.length || flat.some((x, i) => x.item.id !== had[i].item.id)) {
       const from = list.scrollTop,
         seen = had && from && had.find(r => r.el.offsetTop + r.el.offsetHeight > from),
         off = seen && from - seen.el.offsetTop,
         chosen = byHand && had?.[cur];
-      rows = flat.map(x => row(...x));
+      rows = flat.map(row);
       let n = 0;
       set(
         list,
-        [...groups].map(([name, l]) => {
+        groups.map(([name, l]) => {
           const id = nextId();
           return h(
             'div',
             { role: 'group', 'aria-labelledby': id },
-            h('div', { class: 'uhead', id }, name),
+            h('div', { class: 'uhead' + (name.length > 60 ? ' say' : ''), id, hidden: !name }, name),
             l.map(() => rows[n++].el),
           );
         }),
@@ -189,10 +227,10 @@ export function makeFind(U, H) {
       const at = seen && rows[same(seen)],
         i = chosen ? same(chosen) : -1;
       list.scrollTop = at ? at.el.offsetTop + off : 0;
-      mark(i >= 0 ? i : rows.length && mine.words ? 0 : -1, { byHand: i >= 0 });
+      mark(i >= 0 ? i : rows.length && mine.words && !mine.none ? 0 : -1, { byHand: i >= 0 });
       if (mine.words && (!had || rows[0]?.item.id !== had[0]?.item.id))
         H.tell(
-          rows.length
+          rows.length && !mine.none
             ? `${rows.length} found. ${rows[0].item.name} first.`
             : H.loading() || warming
               ? 'Nothing yet.'
@@ -225,6 +263,12 @@ export function makeFind(U, H) {
   function take(i) {
     const r = rows[i];
     if (!r) return;
+    if (r.item.list != null) {
+      input.value = '';
+      close();
+      U.canvas.focus({ preventScroll: true });
+      return H.list(r.item.list);
+    }
     put('universe.recent', [r.item.id, ...recent().filter(x => x !== r.item.id)].slice(0, 8));
     input.value = '';
     close();
@@ -286,7 +330,7 @@ export function makeFind(U, H) {
     if (!here()) return;
     asked = null;
     state();
-    take(0);
+    if (!made?.none) take(0);
   }
   input.addEventListener('input', () => {
     clearTimeout(late);

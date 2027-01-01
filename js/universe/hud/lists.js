@@ -1,7 +1,8 @@
 // Lists of everything there is, by kind, with what was saved and where one has been.
 import { btn, h, num, set, spinner } from '../../core/dom.js';
 import { SOL, distance, place } from '../space.js';
-import { gap, say } from './words.js';
+import { GROUPS, NOTE } from './kinds.js';
+import { away } from './words.js';
 
 const STEP = 60;
 export function lists(U, H, body, panel) {
@@ -12,9 +13,8 @@ export function lists(U, H, body, panel) {
     watch;
 
   const sunward = item => distance(place(SOL), item.at(U.days()) || place(SOL)),
-    row = (item, { id = item?.id, name = item?.name, more } = {}) => {
-      const pl = item?.at(U.days());
-      return h(
+    row = (item, { id = item?.id, name = item?.name, more } = {}) =>
+      h(
         'li',
         h(
           'button',
@@ -34,10 +34,9 @@ export function lists(U, H, body, panel) {
           },
           h('i', { style: { '--c': item?.colour || '#b9a2e8' } }),
           h('span', { class: 't' }, name, more && h('small', more)),
-          h('span', { class: 's' }, pl ? say(gap(U.cam.at, item, U.days())) : item ? 'place not known now' : ''),
+          h('span', { class: 's' }, item ? away(U.cam.at, item, U.days()) : ''),
         ),
       );
-    };
   const group = (id, name, n, text) =>
     h(
       'li',
@@ -60,18 +59,25 @@ export function lists(U, H, body, panel) {
       group('saved', 'Saved', H.saved().length, 'Shared with the other parts of Astro'),
       group('visited', 'Where you have been', H.visited().length),
     );
+    // in groups, from the Earth outwards
+    const all = U.items.kinds().filter(k => k.n),
+      put = new Set(GROUPS.flatMap(g => g.kinds)),
+      rest = all.filter(k => !put.has(k.id)),
+      part = (name, text, l) =>
+        l.length && [
+          h('h3', { class: 'ugroup' }, name),
+          text && h('p', { class: 'note' }, text),
+          h(
+            'ul',
+            { class: 'uplain' },
+            l.map(k => group(k.id, k.name, k.n, NOTE[k.id])),
+          ),
+        ];
     set(
       body,
       top,
-      h('h3', 'By kind'),
-      h(
-        'ul',
-        { class: 'uplain' },
-        U.items
-          .kinds()
-          .filter(k => k.n)
-          .map(k => group(k.id, k.name, k.n)),
-      ),
+      GROUPS.map(g => part(g.name, g.text, g.kinds.map(id => all.find(k => k.id === id)).filter(Boolean))),
+      part('More', '', rest),
       H.loading() && spinner('More is on its way…'),
     );
     body.scrollTop = from;
@@ -150,5 +156,7 @@ export function lists(U, H, body, panel) {
       if (view === null || view === 'saved' || view === 'visited') view ? open(view, title.textContent) : kinds();
     },
     kinds,
+    /** The list of one kind, asked for from elsewhere. */
+    open,
   };
 }

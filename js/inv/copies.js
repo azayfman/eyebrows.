@@ -1,5 +1,5 @@
 import { h, set, btn, modal, plural, ago, when, download, pickFile, toast } from '../core/dom.js';
-import { idb, get as pref, put } from '../core/store.js';
+import { idb, get as pref, put, caseLock, casesOpen } from '../core/store.js';
 import * as G from './model.js';
 import { bus } from './model.js';
 import { evidenceEntries, evidenceIn, zip } from './evidence.js';
@@ -40,6 +40,7 @@ const safe = s =>
     .slice(0, 40);
 /** Every case with its evidence, and the settings, as one ZIP file. pass: the keys too, locked with this passphrase. */
 export async function packAll(pass) {
+  await casesOpen();
   await G.flush();
   const cases = await G.cases(),
     files = await idb.all('files').catch(() => []),
@@ -63,6 +64,7 @@ export async function packAll(pass) {
   return { blob, at, cases, files: files.filter(f => cases.some(c => c.id === f.case)).length };
 }
 export async function saveAll(pass) {
+  await casesOpen();
   toast('Preparing the copy…');
   const now = mark(),
     { blob, at, cases, files } = await packAll(pass);
@@ -76,7 +78,7 @@ export async function saveAll(pass) {
 /** Adds the evidence that the case does not have yet. Gives the names of the files that did not fit. */
 export async function addEvidence(files, id) {
   if (!files.length) return [];
-  const have = new Set((await idb.all('files')).filter(f => f.case === id).map(f => f.sha + f.name)),
+  const have = new Set((await idb.list()).filter(f => f.case === id).map(f => f.sha + f.name)),
     lost = [];
   for (const f of files)
     if (!have.has(f.sha + f.name))
@@ -102,6 +104,7 @@ export async function openAll(all, tell = toast, name = 'a copy of everything') 
     info = null;
   }
   if (!Array.isArray(info?.cases)) throw new Error('This file is not a copy of all cases, or it is damaged.');
+  await casesOpen();
   await G.flush();
   const fresh = [],
     newer = [],
@@ -309,6 +312,8 @@ export function copyBox({ small = false, names = ['Save everything', 'Open every
         .map(([k, t]) => h('option', { value: k, selected: +k === days() }, t)),
     ),
     draw = async () => {
+      if (await caseLock.closed())
+        return set(say, 'Your cases are locked. You are asked for the passphrase before they go into a file.');
       const k = await lastCopy();
       say.classList.toggle('warn', (k.open > 0 || k.lists) && !!days() && Date.now() - k.since > days() * 864e5);
       say.textContent =

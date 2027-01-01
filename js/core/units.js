@@ -1,6 +1,5 @@
 // Kilometres or miles, Celsius or Fahrenheit: one choice for the whole app, made in Settings. Sums are always done in metric;
-// only what is shown goes through here. Distances and sizes in space (Astro) stay in kilometres, light years and the like; how warm it
-// is there follows the choice.
+// only what is shown goes through here. Space has lengths of its own, which follow the same choice: js/astro/lengths.js.
 import { get, put } from './store.js';
 import { num } from './dom.js';
 

@@ -1,5 +1,5 @@
 import { csv, day, download, modal, h, plural, toast } from '../core/dom.js';
-import { idb } from '../core/store.js';
+import { idb, casesOpen } from '../core/store.js';
 import { proofText } from './proof.js';
 import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
@@ -298,6 +298,7 @@ export async function openFile(f) {
     throw new Error(NOTCASE);
   }
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error(NOTCASE);
+  await casesOpen();
   // the same copy opened twice must not make look-alike cases
   await G.flush();
   const was = typeof o.id === 'string' && o.id ? await idb.get('cases', o.id) : null,

@@ -349,6 +349,8 @@ export default {
         i,
         model,
         host,
+        // the search tells these with their station
+        within: host != null ? 'sat:' + rows[host][ROW.ID] : /^ISS (OBJECT|DEB)/.test(row[ROW.NAME]) ? 'sat:25544' : undefined,
         s, // place and speed at the last moment asked for, km from the middle of the Earth
         look: star?.[5] ?? kind[2],
         at(d) {
@@ -396,6 +398,7 @@ export default {
                   ['Place', `Not known for this day. The orbits here are good for about two weeks around ${day(asOf)}`],
                   ['One orbit', span(1440 / row[ROW.MOTION])],
                 ]),
+            ...parts(i),
             ['Tilt of the orbit', `${row[ROW.TILT].toFixed(1)}° against the equator`],
             ...(date ? [['Launched', `${day(date)}${OWNER[who] ? ', for ' + OWNER[who] : ''}`]] : []),
             ['Number', `${n} in the American catalogue, ${row[ROW.DESIGN]} in the international one`],
@@ -428,6 +431,22 @@ export default {
       return kind[4];
     };
     const docked = new Map(); // ships and parts of a station -> the station
+    /** What a station is made of and which ships are there, by the names that they have in the catalogue. */
+    function parts(h) {
+      const all = [...docked].filter(x => x[1] === h).map(x => item(x[0]).name),
+        part = n => /^(ISS|CSS) \(|^(Poisk|Nauka|Prichal)$/.test(n),
+        some = (label, l) => (l.length ? [[label, l.join(', ')]] : []);
+      return [
+        ...some(
+          'Parts with a number of their own',
+          all.filter(part).map(n => n.replace(/^(ISS|CSS) \((.+)\)$/, '$2')),
+        ),
+        ...some(
+          'Ships docked there',
+          all.filter(n => !part(n)),
+        ),
+      ];
+    }
 
     /* ---- the data ---- */
     const load = async () => {
@@ -528,6 +547,21 @@ export default {
         colour: '#c9a6ff',
         at: d => earthAt(d),
         text: 'At 35,786 km above the equator a satellite goes round once a day, as fast as the Earth turns. Seen from the ground it stands still, so a dish can point to it for good. Several hundred share this ring, most of them for television.',
+      });
+      U.items.add({
+        id: 'van-allen-belts',
+        name: 'Van Allen belts',
+        also: ['Van Allen belt', 'Radiation belts', 'Radiation belt', 'Van Allen radiation belt', 'Magnetosphere'],
+        kind: 'region',
+        rank: 43,
+        r: 6e4,
+        view: 1.9e5,
+        from: [0.2, -0.95, 0.25],
+        whole: true,
+        parent: 'earth',
+        colour: '#9ad0ff',
+        at: d => earthAt(d),
+        text: 'Two rings of fast particles that the magnetic field of the Earth holds fast: one from about 1,000 to 12,000 km above the ground, the other from about 13,000 to 60,000 km. They cannot be seen, so the picture shows nothing of them, only the satellites that fly below, between and above them. Explorer 1, the first American satellite, found them in 1958.',
       });
       ready = true;
       U.emit('satellites', n);

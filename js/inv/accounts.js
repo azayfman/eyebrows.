@@ -7,7 +7,8 @@ const site = address => {
   const s = siteOf(address);
   return s && [...s, 'links to'];
 };
-/* accounts with the same username */
+/* Accounts with the same username. Each site: [name, (username, ask) => the account, a list of them, or nothing]. An account can bring
+   user: its name there, when that is not just the same. */
 export const SITES = [
   [
     'GitHub',
@@ -50,20 +51,30 @@ export const SITES = [
   [
     'Bluesky',
     async (u, j) => {
-      const r = await j(
-        'Bluesky',
-        'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=' + Q(u.includes('.') ? u : u + '.bsky.social'),
-      );
-      return {
-        url: 'https://bsky.app/profile/' + r.handle,
-        facts: {
-          Name: r.displayName,
-          About: short(r.description, 240),
-          Followers: num(r.followersCount),
-          Posts: num(r.postsCount),
-          Since: day(r.createdAt),
-        },
-      };
+      const API = 'https://public.api.bsky.app/xrpc/app.bsky.actor.',
+        like = s => s?.toLowerCase().replace(/^@/, '') === u.toLowerCase(),
+        show = r => ({
+          user: r.handle,
+          url: 'https://bsky.app/profile/' + r.handle,
+          facts: {
+            Name: r.displayName,
+            About: short(r.description, 240),
+            Followers: r.followersCount == null ? '' : num(r.followersCount),
+            Posts: r.postsCount == null ? '' : num(r.postsCount),
+            Since: day(r.createdAt),
+          },
+        }),
+        // organisations and journalists often use their own website as their name there: nasa.gov, not nasa.bsky.social
+        [one, l] = await Promise.allSettled([
+          j('Bluesky', `${API}getProfile?actor=${Q(u.includes('.') ? u : u + '.bsky.social')}`),
+          j('Bluesky', `${API}searchActors?limit=50&q=${Q(u)}`),
+        ]),
+        got = one.status === 'fulfilled' ? [one.value] : [],
+        more = l.status === 'fulfilled' ? l.value.actors || [] : [];
+      for (const r of more)
+        if ((like(r.handle) || like(r.handle.split('.')[0])) && !got.some(x => x.handle === r.handle)) got.push(r);
+      if (!got.length && l.status === 'rejected') throw l.reason;
+      return got.slice(0, 6).map(show);
     },
   ],
   [
@@ -87,7 +98,7 @@ export const SITES = [
       const r = await j('DEV', 'https://dev.to/api/users/by_username?url=' + Q(u));
       return {
         url: 'https://dev.to/' + r.username,
-        facts: { Name: r.name, About: r.summary, Place: r.location, Since: r.joined_at },
+        facts: { Name: r.name, About: r.summary, Place: r.location, Since: day(r.joined_at) },
         extra: [
           r.github_username && ['account', 'GitHub: ' + r.github_username, 'names account'],
           r.website_url && site(r.website_url),
@@ -205,7 +216,144 @@ export const SITES = [
       return r && { url: r.link, facts: { Reputation: num(r.reputation), Place: r.location, Since: day(r.creation_date * 1e3) } };
     },
   ],
+  [
+    'Hugging Face',
+    async (u, j) => {
+      const r = await j('Hugging Face', `https://huggingface.co/api/users/${Q(u)}/overview`);
+      return (
+        r.user && {
+          url: 'https://huggingface.co/' + Q(r.user),
+          facts: { Name: r.fullname, About: short(r.details, 240), Followers: num(r.numFollowers), Since: day(r.createdAt) },
+        }
+      );
+    },
+  ],
+  [
+    'Gravatar',
+    async (u, j) => {
+      const r = await j('Gravatar', 'https://api.gravatar.com/v3/profiles/' + Q(u.toLowerCase()));
+      return {
+        url: r.profile_url,
+        facts: {
+          Name: r.display_name,
+          About: short(r.description, 240),
+          Place: r.location,
+          Company: r.company,
+          Work: r.job_title,
+        },
+        extra: (r.verified_accounts || [])
+          .filter(x => !x.is_hidden && /^https?:/.test(x.url))
+          .slice(0, 8)
+          .map(x => ['url', x.url, 'proved to own', 3]),
+      };
+    },
+  ],
+  [
+    'Bitbucket',
+    async (u, j) => {
+      const r = await j('Bitbucket', 'https://api.bitbucket.org/2.0/workspaces/' + Q(u.toLowerCase()));
+      return { url: r.links?.html?.href, facts: { Name: r.name, Since: day(r.created_on) } };
+    },
+  ],
+  [
+    'crates.io',
+    async (u, j) => {
+      const r = (await j('crates.io', 'https://crates.io/api/v1/users/' + Q(u))).user;
+      return { url: 'https://crates.io/users/' + Q(r.login), facts: { Name: r.name, Since: day(r.created_at) } };
+    },
+  ],
+  [
+    'Codeforces',
+    async (u, j) => {
+      const r = (await j('Codeforces', 'https://codeforces.com/api/user.info?handles=' + Q(u))).result[0];
+      return {
+        url: 'https://codeforces.com/profile/' + Q(r.handle),
+        facts: {
+          Name: [r.firstName, r.lastName].filter(Boolean).join(' '),
+          Place: [r.city, r.country].filter(Boolean).join(', '),
+          Company: r.organization,
+          Since: day(r.registrationTimeSeconds * 1e3),
+          'Last seen': day(r.lastOnlineTimeSeconds * 1e3),
+        },
+      };
+    },
+  ],
+  [
+    'Mixcloud',
+    async (u, j) => {
+      const r = await j('Mixcloud', `https://api.mixcloud.com/${Q(u)}/`);
+      return (
+        !r.error && {
+          url: r.url,
+          facts: {
+            Name: r.name,
+            About: short(r.biog, 240),
+            Place: [r.city, r.country].filter(Boolean).join(', '),
+            Followers: num(r.follower_count),
+            Since: day(r.created_time),
+          },
+        }
+      );
+    },
+  ],
+  [
+    'Speedrun.com',
+    async (u, j) => {
+      const r = (await j('Speedrun.com', 'https://www.speedrun.com/api/v1/users?lookup=' + Q(u))).data.find(
+        x => x.names.international.toLowerCase() === u.toLowerCase(),
+      );
+      return (
+        r && {
+          url: r.weblink,
+          facts: { Country: r.location?.country?.names.international, Since: day(r.signup) },
+          extra: [r.twitch, r.youtube, r.twitter].filter(x => x?.uri).map(x => ['url', x.uri, 'names account']),
+        }
+      );
+    },
+  ],
+  [
+    'iNaturalist',
+    async (u, j) => {
+      const r = (await j('iNaturalist', 'https://api.inaturalist.org/v1/users/autocomplete?per_page=5&q=' + Q(u))).results.find(
+        x => x.login.toLowerCase() === u.toLowerCase() && !x.spam && !x.suspended,
+      );
+      return (
+        r && {
+          url: 'https://www.inaturalist.org/people/' + Q(r.login),
+          facts: { Name: r.name, Observations: num(r.observations_count), Since: day(r.created_at) },
+        }
+      );
+    },
+  ],
 ];
+/** Sites that give an app like this one no answer, with the address an account has there. The reader looks, and ticks what was seen. */
+export const BYHAND = [
+  ['X', u => `https://x.com/${u}`],
+  ['Instagram', u => `https://www.instagram.com/${u}/`],
+  ['Facebook', u => `https://www.facebook.com/${u}`],
+  ['YouTube', u => `https://www.youtube.com/@${u}`],
+  ['TikTok', u => `https://www.tiktok.com/@${u}`],
+  ['Reddit', u => `https://www.reddit.com/user/${u}`],
+  ['Telegram', u => `https://t.me/${u}`],
+  ['Threads', u => `https://www.threads.com/@${u}`],
+  ['Twitch', u => `https://www.twitch.tv/${u}`],
+  ['Steam', u => `https://steamcommunity.com/id/${u}`],
+  ['Pinterest', u => `https://www.pinterest.com/${u}/`],
+  ['Medium', u => `https://medium.com/@${u}`],
+  ['SoundCloud', u => `https://soundcloud.com/${u}`],
+  ['Patreon', u => `https://www.patreon.com/${u}`],
+  ['VK', u => `https://vk.com/${u}`],
+].map(([name, at]) => [name, u => at(Q(u))]);
+/** An account of this name on a site, as an item of a case. */
+export const account = (site, u, more) => ({
+  kind: 'account',
+  label: `${site}: ${u}`,
+  rel: 'same username on',
+  c: 1, // the same name can belong to somebody else
+  by: site,
+  ...more,
+  facts: { Site: site, ...more?.facts },
+});
 /** Asks every site whether it has this username. */
 export async function sweep(u, t = tools()) {
   const items = [];
@@ -213,18 +361,10 @@ export async function sweep(u, t = tools()) {
   await Promise.all(
     SITES.map(async ([name, f]) => {
       try {
-        const r = await f(u, t.ask);
-        if (r)
-          items.push({
-            kind: 'account',
-            label: `${name}: ${u}`,
-            rel: 'same username on',
-            c: 1,
-            by: name,
-            url: r.url,
-            facts: { Site: name, ...r.facts },
-            extra: r.extra?.filter(Boolean),
-          });
+        const l = [await f(u, t.ask)].flat().filter(Boolean);
+        for (const { user = u, url, facts, extra } of l)
+          items.push(account(name, user, { url, facts, extra: extra?.filter(Boolean) }));
+        if (l.length && n < SITES.length - 1) t.part?.({ items: [...items] }); // what is found is shown at once
       } catch (e) {
         if (stopped(e)) throw e;
         if (e.status !== 404 && e.status !== 400) t.fail(name, e); // 400: a name this site does not allow
@@ -232,10 +372,11 @@ export async function sweep(u, t = tools()) {
       t.step?.(++n / SITES.length);
     }),
   );
-  const asked = SITES.length - t.failed.length;
+  const asked = SITES.length - t.failed.length,
+    on = new Set(items.map(i => i.by)).size;
   return {
     items,
-    note: `${items.length} of the ${asked} sites that answered have this username. The same name can belong to different people.`,
+    note: `${on} of the ${asked} sites that answered have this username. The same name can belong to different people.`,
   };
 }
 const needText = q => {

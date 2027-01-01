@@ -138,7 +138,7 @@ const line = (r, { ring, color, says, open }) =>
       'button',
       { type: 'button', class: 'item crimeitem', 'data-id': r.id, onclick: () => open(r) },
       h('i', { class: ring ? 'ringed' : '', style: { '--lc': color } }),
-      h('span', { class: 't' }, r.what, r.detail && h('span', { class: 'more' }, ` ${r.detail}`)),
+      h('span', { class: 't' }, r.what, r.detail && h('span', { class: 'more', lang: r.s.lang }, ` ${r.detail}`)),
       h('span', { class: 's' }, says(r).filter(Boolean).join(', ')),
     ),
   );

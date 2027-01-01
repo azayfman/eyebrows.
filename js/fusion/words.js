@@ -22,46 +22,125 @@ export function stem(w) {
 }
 
 /* ---- the forms of a word ----
-   Somebody who types "hospital" means hospitals, and not hospitality. So a word is looked for in all its forms and with the endings
-   that keep its meaning, and never just as the beginning of any longer word ("mine" is no minister, "store" no storm). */
+   Somebody who types "hospital" means hospitals, and not hospitality. Somebody who types "Europe" means European leaders as well. So a
+   word is looked for in all its forms and with the endings that keep its meaning, and not just as the beginning of any longer word
+   ("mine" is no minister, "store" no storm). Only a word that stands nowhere at all is taken as the beginning of one, see below. */
 const NO_PLURAL = new Set('news mars less us this his was has its always perhaps series species'.split(' ')),
-  ONE_SOUND = /^[^aeiou]*[aeiou][^aeiouwxy]$/, // plan, stop, hit: the last letter is doubled, planned
-  ALIKE = { quake: 'earthquake', earthquake: 'quake', woman: 'women', women: 'woman', child: 'children', children: 'child' };
-/** The words that this one can be a form of: "planned" -> planned, plan. */
+  ONE_SOUND = /^[^aeiou]*[aeiou][^aeiouwxy]$/; // plan, stop, hit: the last letter is doubled, planned
+/* Words that belong together and that no ending links. */
+const KIN = new Map();
+for (const l of `quake earthquake|woman women|man men|child children|foot feet|life lives|thief thieves|crypto cryptocurrency|globe global
+|tribe tribal|crime criminal|volcano volcanic|violence violent|independence independent|terror terrorist terrorism|islam islamic islamist
+|diplomat diplomacy diplomatic|democrat democracy democratic|migrant migration|immigrant immigration|critic criticism criticize criticise
+|tourist tourism|vaccine vaccinate|evacuate evacuee|apply application|destroy destruction|fail failure|injure injury|depart departure
+|die dying dead death|bury burial|strike struck|shoot shot|fight fought|steal stole stolen|sink sank sunk|win won winner|bid bidder|run ran runner|flee fled|build built
+|send sent|sell sold|buy bought|hold held|lose lost|speak spoke spoken|break broke broken|choose chose chosen|drive drove driven
+|fall fell fallen|hide hid hidden|freeze froze frozen|rob robber robbery|drug drugged|defence defense|centre center|theatre theater
+|labour labor|harbour harbor|neighbour neighbor|colour color|armour armor|programme program|antarctica antarctic`
+  .replace(/\n/g, '')
+  .split('|')
+  .map(x => x.split(' ')))
+  for (const w of l) KIN.set(w, l);
+/* Words that look like a form of a shorter one and are another word: a counter does not belong to "count". */
+const OTHER =
+  `several(?:ly)? statements? department(?:s|al)? apartments? internal(?:s|ly)? personal(?:ly|i[sz]ed?)? officials? officially critical(?:ly)?
+  median organi[sz](?:e[drs]?|ers|ing|ations?) authori[sz](?:e[ds]?|ing|ations?) central(?:ly)? corner(?:s|ed|ing)? counter(?:s|ed|ing)?
+  showers? tower(?:s|ing)? champions? sections? station(?:s|ed|ing)? question(?:s|ed|ing)? matters? summers? batter(?:y|ies) classical
+  partial(?:ly)? general(?:s|ly)? passports? transport(?:s|ed|ing)? pressures? creatures? pleasures? director(?:y|ies) inventor(?:y|ies)
+  accessor(?:y|ies) committees? victorians? freeman confidential(?:ly|ity)? colonial(?:s|ism|ist|ists)? brokers? brokerage republicans?
+  responsib(?:le|ly|ility|ilities) positives? positively
+  (?:spring|mans|west|wake|green|fair|bloom)field tribunals? starships?`
+    .split(/\s+/)
+    .map(x => [x, new RegExp(`^(?:${x})$`)]);
+/** The words that this one can be a form of: "planned" -> planned, plan. "European" -> european, europe. */
 function rootsOf(w) {
-  const out = new Set([w]);
-  if (w.length > 4 && /ies$/.test(w)) out.add(w.slice(0, -3) + 'y');
-  if (w.length > 3 && /(s|x|z|ch|sh|o)es$/.test(w)) out.add(w.slice(0, -2));
-  if (w.length > 3 && /[^sui]s$/.test(w) && !NO_PLURAL.has(w)) out.add(w.slice(0, -1));
-  const cut = /^(.{3,})(?:(?<!e)ed|ing)$/.exec(w)?.[1];
-  if (cut && /[aeiouy]/.test(cut)) {
-    if (!ONE_SOUND.test(cut)) out.add(cut);
-    if (!/[aeiou]$/.test(cut)) out.add(cut + 'e');
-    if (/([bdfgklmnprtz])\1$/.test(cut)) out.add(cut.slice(0, -1));
+  const out = new Set([w]),
+    cut = (re, ...ends) => {
+      const r = re.exec(w)?.[1];
+      if (r) for (const e of ends) out.add(r + e);
+    };
+  cut(/^(.{2,})ies$/, 'y');
+  cut(/^(.{2,})ied$/, 'y', 'ie');
+  if (w.length > 3) cut(/^(.*(?:s|x|z|ch|sh|o))es$/, '');
+  cut(/^(.{3,}s)es$/, 'is'); // crises
+  if (w.length > 3 && !NO_PLURAL.has(w)) cut(/^(.*[^sui])s$/, '');
+  const did = /^(.{3,})(?:(?<!e)ed|ing)$/.exec(w)?.[1];
+  if (did && /[aeiouy]/.test(did)) {
+    if (!ONE_SOUND.test(did)) out.add(did);
+    if (!/[aeio]$/.test(did)) out.add(did + 'e');
+    if (/([bdfgklmnprtz])\1$/.test(did)) out.add(did.slice(0, -1));
   }
-  const did = /^(.{4,}[st])ions?$/.exec(w)?.[1]; // eruption, evacuation
-  if (did) out.add(did).add(did + 'e');
-  for (const r of [...out]) if (ALIKE[r]) out.add(ALIKE[r]);
+  cut(/^(.{4,}[st])ions?$/, '', 'e'); // eruption, evacuation
+  cut(/^(.{3,}[aeiou])sions?$/, 'de'); // invasion, explosion
+  if (!/^(median|guardian|veteran|african|american|republican)s?$/.test(w)) cut(/^(.{5,})ans?$/, ''); // european
+  cut(/^(.{5,}a)ns?$/, ''); // african
+  if (!/^(personal|internal|official|hospital|capital|informal|general|tribun)/.test(w))
+    cut(/^(.{6,}|coast|natur|arriv|remov)al(?:ly)?$/, '', 'e'); // coastal, agricultural
+  cut(/^(?!confident|colon)(.{5,})ial(?:ly)?$/, '', 'y'); // presidential, industrial
+  cut(/^(?!offic|spec|artific)(.{3,}c)ial(?:ly)?$/, 'e'); // financial, commercial
+  cut(/^(?!crit)(.{4,})ical(?:ly)?$/, 'y', 'ic', 'ics');
+  cut(/^(?!gener|plast|crit)(.{5,})ic$/, 'y', 'e'); // economic, climatic
+  cut(/^(?!gener|numer)(.{5,})ous$/, ''); // dangerous
+  const z = /^(.{4,}i)([sz])(e[drs]?|ing|ations?)$/.exec(w); // organised, organized
+  if (z) out.add(z[1] + (z[2] === 's' ? 'z' : 's') + z[3]);
+  for (const r of [...out]) for (const k of KIN.get(r) || []) out.add(k);
   return [...out];
 }
+/* The second half of words that are written in one: wartime, airstrikes, heatwave, gunmen. */
+const HALVES =
+  'attacks?|security|criminals?|crimes?|currenc(?:y|ies)|space|falls?|storms?|waters?|fires?|fight(?:ers?|ing)|keep(?:ers?|ing)|makers?|workers?|strikes?|waves?|slides?|ships?|craft|planes?|ports?|fare|time|fields?|zones?|power|bases?|m[ae]n|wom[ae]n|wide|care|(?:east|west)(?:ern)?';
+const IN_TWO = new RegExp(`^(.{3,})(${HALVES})$`),
+  // first halves: whatever follows belongs to them, cyberattack, cryptocurrency, cryptographic
+  OPEN = /^(cyber|crypto|narco|petro|nano)$/;
 /** All forms of a word as the inside of a pattern. more: also with the endings that make other words of the same meaning. */
 function formsOf(w, more) {
   const out = [];
   for (const r of rootsOf(w)) {
     const e = /e$/.test(r) && r.slice(0, -1),
       y = /[^aeiou]y$/.test(r) && r.slice(0, -1),
-      twice = ONE_SOUND.test(r) && r + r.at(-1);
+      short = ONE_SOUND.test(r),
+      last = r.at(-1);
     out.push(r);
     if (!NO_PLURAL.has(r + 's')) out.push(y ? y + 'ies' : /(s|x|z|ch|sh|o)$/.test(r) ? r + '(?:es|s)' : r + 's');
-    if (r.length > 2) out.push(y ? `${y}ied|${r}ing` : e ? `${e}(?:ed|ing|ers?)` : `${twice || r}(?:ed|ing|ers?)`);
-    if (more && r.length > 3)
+    if (r.length > 2)
       out.push(
-        `${r}(?:ern|ics?|ical|ly|wide|(?:east|west)(?:ern)?|attacks?|security|criminals?|crimes?|space|falls?|storms?|waters?|fires?|fight(?:ers?|ing)|keep(?:ers?|ing)|makers?|workers?)`,
+        y
+          ? `${y}ied|${r}ing`
+          : e
+            ? `${e}(?:ed|ing|ers?)`
+            : short
+              ? `${r + last}(?:ed|ing${r.length > 3 ? '|ers?' : ''})` // a cop has nothing to do with copper
+              : /ic$/.test(r)
+                ? `${r}k(?:ed|ing|ers?)` // trafficking
+                : /[aeiou][lmpt]$/.test(r)
+                  ? `${r}${last}?(?:ed|ing|ers?)` // kidnapped, signalled
+                  : `${r}(?:ed|ing|ers?)`,
       );
-    if (more && r.length > 4)
-      out.push(`${r}(?:als?|ally|ions?|ations?|ists?|ism|ments?|ary|ians?|ors?|ive|able|ful|less|ships?|ware|like)`);
-    if (more && e && e.length > 4) out.push(`${e}(?:ions?|ations?|ors?|ive|able)`);
-    if (more && y && y.length > 4) out.push(`${y}(?:ics?|ical|ically|ists?|ial)`);
+    if (!more) continue;
+    if (OPEN.test(r)) out.push(r + '\\p{L}*');
+    const two = IN_TWO.exec(r);
+    if (two) out.push(`${two[1]} ${two[2]}s?`); // ceasefire is also written cease-fire
+    if (r.length > 3 || /^(air|war|gun|oil|gas|sea|sun|ice|jet|law|spy)$/.test(r)) out.push(`${r}(?:${HALVES})`);
+    if (r.length > 3) out.push(`${r}(?:ern|ics?|ical|ly)`);
+    if (r.length > 3 && /a$/.test(r) && r !== 'mega') out.push(r + 'ns?'); // africa, asia
+    if (r.length > 4) {
+      out.push(
+        `${r}(?:als?|ally|alists?|alism|ial|ially|ions?|ations?|ists?|isms?|i[sz](?:e[ds]?|ing|ations?)|ments?|ians?|ors?|ives?|[ai]ble|ful|less|ships?|ware|like|ous|ously|ness|en(?:s|ed|ing)?|ees?)`,
+      );
+      if (/(ment|[st]ion|dget|planet)$/.test(r)) out.push(r + 'ary'); // parliamentary, but no secretary
+      if (/nd$/.test(r)) out.push(r.slice(0, -1) + 'sions?'); // expand, suspend
+      if (e) {
+        out.push(`${r}ans?|${e}(?:ives?|ory)`); // european
+        if (/[sz]e$/.test(r)) out.push(e + 'ures?'); // close, seize
+        if (/ce$/.test(r)) out.push(e + 'ial(?:ly)?'); // finance, commerce
+        if (/[aeiou]de$/.test(r)) out.push(r.slice(0, -2) + 'sions?'); // invade, explode
+        if (/uce$/.test(r)) out.push(e + 'tions?'); // reduce
+      }
+    }
+    if (e && e.length > 4) out.push(`${e}(?:ions?|ations?|ors?|able|al|ally|ic|ically|i[sz]ed|i[sz]ation)`);
+    if (e && e.length > 5) out.push(`${e}(?:ists?|ism)`); // extreme, but active is no activist
+    if (/ify$/.test(r)) out.push(y + 'ications?');
+    if (y && y.length > 4 && y !== 'alban') out.push(`${y}(?:ics?|ical|ically|ists?|ial|ially|ians?)`);
   }
   return out.join('|');
 }
@@ -72,7 +151,11 @@ function patternOf(w, more) {
   if (!re) {
     if (patterns.size > 2000) patterns.clear();
     // a number, or a word of two letters, has no forms
-    patterns.set(k, (re = new RegExp(` (?:${/^\p{L}{3,}$/u.test(w) ? formsOf(w, more) : w}) `, 'u')));
+    const forms = /^\p{L}{3,}$/u.test(w) ? formsOf(w, more) : w,
+      other = OTHER.filter(o => !o[1].test(w))
+        .map(o => o[0])
+        .join('|'); // unless it is the word asked for
+    patterns.set(k, (re = new RegExp(` (?!(?:${other}) )(?:${forms}) `, 'u')));
   }
   return re;
 }
@@ -133,17 +216,19 @@ const HACKED = /^(hack(s|ed|ers?|ing)?|breach(es|ed)?|cyber ?attack(s|ed)?|victi
 export const tradeOf = w => TRADES.find(([re]) => re.test(fold(w)))?.[1] || '';
 const inTrade = (x, trade) => x.feed === 'ransom' && (x.text || '').startsWith(trade);
 
+/* Endings that make another word of one: nobody who types "hospital" means hospitality, nor an important thing with "import". */
+const APART = '(?:it(?:y|ies)|an(?:t|ts|ce|ces)|ar(?:y|ies)|[ai]bl[ey]|ets?|i[sz]\\p{L}*|er\\p{L}*)';
 /**
- * What somebody searches for, as a list of { say, test(item), trade }. Words count in any order, "words in quotation marks" stand
- * together, abbreviations in capitals are only found in capitals, and "Japanese" also finds what is only filed under Japan.
- * typing: the items searched, when the last word may not be finished yet. It is one as soon as an item has it, and until then
- * the beginning of a word.
+ * What somebody searches for, as a list of { say, test(item), trade, begins }. Words count in any order, "words in quotation marks"
+ * stand together, abbreviations in capitals are only found in capitals, and "Japanese" also finds what is only filed under Japan.
+ * within: all items that are searched. A word that stands in none of them, in no form, is taken as the beginning of longer ones, and
+ * then begins is true. typing: the last word may not be finished yet, so there that goes for a few letters as well.
  * hacked: the question is about hacking. Then "hospitals" are also the victims filed under healthcare, and every victim was "hacked".
  */
 export function searchTerms(
   q,
   countries,
-  { typing, hacked = /\b(ransom\w*|hack\w*|gangs?|cyber\w*|breach\w*|victims?)\b/i.test(q) } = {},
+  { within = [], typing, hacked = /\b(ransom\w*|hack\w*|gangs?|cyber\w*|breach\w*|victims?)\b/i.test(q) } = {},
 ) {
   const out = [];
   let left = String(q).replace(/[“”„"]([^“”„"]+)[“”"]/g, (_, p) => {
@@ -157,18 +242,30 @@ export function searchTerms(
   const words = oneWord(left)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(w => w.length > 1 || noSpaces.test(w));
+  // "air strikes" also stands as one word
+  const joined = words.slice(1).map((w, i) => {
+    const one = fold(words[i] + w);
+    return /^\p{L}{3,}$/u.test(words[i]) && /^\p{L}{3,}$/u.test(w) && within.some(x => hasWord(x, one)) && one;
+  });
   words.forEach((w, i) => {
-    const caps = capitals(w),
+    const k = fold(w),
+      ones = [joined[i - 1], joined[i]].filter(Boolean),
+      caps = capitals(w),
       trade = hacked ? tradeOf(w) : '',
       has = trade
         ? x => hasWord(x, w) || inTrade(x, trade)
-        : hacked && HACKED.test(fold(w))
+        : hacked && HACKED.test(k)
           ? x => x.feed === 'ransom' || hasWord(x, w)
-          : x => hasWord(x, w),
+          : x => hasWord(x, w) || ones.some(o => hasWord(x, o)),
       last = typing && i === words.length - 1 && /[\p{L}\p{N}]$/u.test(q);
     if (caps) out.push({ say: w, test: x => wordsIn(x).caps.has(caps) });
-    else if (last && !typing.some(has)) out.push({ say: w, test: x => wordsIn(x).text.includes(' ' + fold(w)) });
-    else out.push({ say: w, trade, test: has });
+    else if (last && !within.some(has)) out.push({ say: w, test: x => wordsIn(x).text.includes(' ' + k) });
+    else {
+      const longer =
+          within.length > 0 && /^\p{L}{5,}$/u.test(k) && !within.some(has) && new RegExp(` ${k}(?!${APART} )\\p{L}`, 'u'),
+        begins = longer && within.some(x => longer.test(wordsIn(x).text));
+      out.push({ say: w, trade, begins, test: begins ? x => longer.test(wordsIn(x).text) : has });
+    }
   });
   return out;
 }

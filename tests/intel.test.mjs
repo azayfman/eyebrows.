@@ -1,4 +1,4 @@
-// The searching screens (Socmint, Newsint, Marint and the others), with stand-ins for the lookups and made-up answers.
+// The searching screens (Social media, News, Ships and the others), with stand-ins for the lookups and made-up answers.
 import fs from 'node:fs/promises';
 import { serve, browser, context, open, checks, phone } from './lib.mjs';
 import { aboutNumber, imoValid, mmsiCountry } from '../js/inv/ships.js';
@@ -18,7 +18,7 @@ const STUB = `
 const wait = ms => new Promise(r => setTimeout(r, ms)),
   names = { ok: 'Good register', part: 'Half register', bad: 'Broken register' };
 export const outs = () => [['Elsewhere', 'https://example.org/']];
-export const pagesLeft = () => globalThis.LEFT || null;
+export const pagesLeft = () => globalThis.LEFT || null, leakDay = s => String(s), companyOf = async no => ({ label: 'Company of ' + no.label, facts: no.facts });
 export const byId = id => ({
   id, name: names[globalThis.MODE?.[id]] || id, src: 'Source ' + id, fits: () => true,
   async run(n, o) {
@@ -175,7 +175,7 @@ const srv = await serve(async p => {
     (await import(new URL('js/inv/model.js', document.baseURI))).M.c.edges.map(x => ({ c: x.c, maybe: x.maybe })),
   );
   check('one word in a text is a weak link', e.length === 1 && (e[0].c === 1 || e[0].maybe === true), e);
-  check('no page errors in Socmint', !errs.length, errs);
+  check('no page errors in Social media', !errs.length, errs);
   await p.close();
 }
 {
@@ -188,6 +188,7 @@ const srv = await serve(async p => {
       'registers',
       'states',
       'overseas',
+      'littlesis',
       'sec',
       'spend',
       'records',
@@ -297,7 +298,7 @@ const srv = await serve(async p => {
   check(
     'what found nothing is one line that opens, what gave no answer is said at the top',
     /Nothing found in 9 more lookups/.test(await out.innerText()) &&
-      /7 results from 3 of 13 lookups, 9 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
+      /7 results from 3 of 14 lookups, 10 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
     await out.innerText(),
   );
   await out.getByRole('tab', { name: 'Likely 2' }).click();
@@ -378,7 +379,7 @@ const srv = await serve(async p => {
   for (const c of await p.locator('.ck input').all()) await c.uncheck();
   await find('Gamma');
   check('no source ticked asks for one', await sees(p.locator('#toasts'), /Tick at least one source/));
-  check('no page errors in Corporate intel', !errs.length, errs);
+  check('no page errors in Companies', !errs.length, errs);
   await p.close();
 }
 {
@@ -419,7 +420,7 @@ const srv = await serve(async p => {
   );
   await p.getByRole('tab', { name: 'Suspicious address' }).click();
   await find('Suspicious address', '0x28C6c06298d514Db089934071355E5743bf21d60');
-  check('a search of another screen is used from here', await sees(out, /address of a crypto wallet, so it was searched as one, as in Corporate intel/), await text(out)); // prettier-ignore
+  check('a search of another screen is used from here', await sees(out, /address of a crypto wallet, so it was searched as one, as under Companies/), await text(out)); // prettier-ignore
   await p.getByRole('tab', { name: 'Company named by a gang?' }).click();
   await find('Company named by a gang?', 'https://www.zeta.com/en');
   check('the address of a page is a website, not a company', (await sees(out, /so it was searched as one\./)) && (await p.getByRole('tab', { name: 'Website' }).getAttribute('aria-selected')) === 'true', await text(out)); // prettier-ignore
@@ -433,11 +434,17 @@ const srv = await serve(async p => {
       /is not right for the search “Suspicious address”\. It should look like 8\.8\.8\.8\. Nothing was asked/,
     )) && (await p.evaluate(() => globalThis.ASKED.length)) === 0,
   );
+  check(
+    'what it can be searched as is one press away',
+    (await p.locator('form .tries button').allInnerTexts()).join() ===
+      'Search it as: company,Search it as: person,Search it as: place,Look in the news',
+    await text(p.locator('form')),
+  );
   await mode(p, { scanned: 'wrong' });
   await p.getByRole('tab', { name: 'File hash' }).click();
   await find('File hash', 'ab'.repeat(16));
   check('a lookup that refuses the text is no "nothing found"', (await sees(out, /Nothing was asked, so this says nothing/)) && !/Nothing found/.test(await out.innerText()), await text(out)); // prettier-ignore
-  check('no page errors in Threat intel', !errs.length, errs);
+  check('no page errors in Threats', !errs.length, errs);
   await p.close();
   const n = await open(ctx, srv.base, '#/investigate/network');
   await n.p.evaluate(() => (globalThis.LEFT = { left: 3, of: 5 }));

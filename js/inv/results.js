@@ -3,6 +3,7 @@ import * as G from './model.js';
 import { kindName, clean } from './model.js';
 import { shortAnswer } from './brief.js';
 import { byId, forKind, outs } from './lookups.js';
+import { account, BYHAND } from './accounts.js';
 import { short } from './ask.js';
 import { PICK } from './companies.js';
 import { differ, given } from './kinds.js';
@@ -104,7 +105,7 @@ export function results(title) {
       // what is known about it decides which one of this name in the case is meant, or that it is none of them
       n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title, like: known(), far: 30 }),
       of = new Map(); // lookup -> the item that its answer is about
-    for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen.src);
+    for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen?.src || title);
     for (const id of ids) {
       const facts = Object.fromEntries(found.get(id)?.facts || []),
         other = differ(n, { kind: n.kind, facts }); // two sources can mean two of one name
@@ -242,6 +243,12 @@ export function results(title) {
             h('span', { class: 'tag' }, kindName(root.kind)),
           ),
           left.length > 0 && btn(view ? `Add these ${left.length} to graph` : 'Add all to graph', () => add(left), 'sm hot'),
+          all().some(g => g.route?.length > 1) &&
+            btn(
+              'Show on the map',
+              async () => (await import('./desk.js')).wayToMap(root.label, all().find(g => g.route).route),
+              'sm',
+            ),
           !l.length && all().some(has) && btn('Add to graph', () => add([]), 'sm hot'),
           (l.length > 0 || all().some(has)) && btn('Export', save, 'sm'),
         ),
@@ -313,6 +320,7 @@ export function results(title) {
       able = ids.length - unfit.length,
       nothing = !waiting.size && ids.length > 0 && !all().some(has),
       told = found.get(empty[0]),
+      hand = root?.kind === 'username' && ids.includes('sweep'),
       // what else can be asked about this, once the first answers are in
       more = root && !waiting.size ? forKind(root.kind).filter(L => !ids.includes(L.id) && L.fits(asked())) : [];
     set(
@@ -382,12 +390,15 @@ export function results(title) {
             more.length > 1 && btn('Ask them all', () => also(more.map(L => L.id)), 'sm hot'),
           ),
         ),
+      hand && byHand(),
       root &&
         h(
           'div',
           { class: 'row', style: { marginTop: '10px', gap: '3px 12px' } },
           h('span', { class: 'fine' }, 'On other sites:'),
-          outs(root).map(([t, u]) => link(t, u)),
+          outs(root)
+            .filter(([t]) => !hand || !BYHAND.some(x => x[0] === t))
+            .map(([t, u]) => link(t, u)),
         ),
     );
   }
@@ -449,6 +460,50 @@ export function results(title) {
     const on = found.get(id)?.on;
     found.set(id, { rows: [], facts: [], from: {}, note: '', failed: [], on: on || new Set() });
   };
+  const seenAt = site => account(site, root.label, { by: 'You looked', url: BYHAND.find(x => x[0] === site)[1](root.label) });
+  /** Writes down that the reader looked on a site: true when the account is there, false when it is not. The same again takes it back. */
+  function look(site, there) {
+    root.looked.get(site) === there ? root.looked.delete(site) : root.looked.set(site, there);
+    const g = found.get('sweep'),
+      i = seenAt(site),
+      key = [i.kind, i.label, i.rel].join('|');
+    g.rows = g.rows.filter(r => r.key !== key);
+    if (root.looked.get(site)) g.rows.push({ i, id: 'sweep', g, key, src: 'You looked', sure: 1 });
+    draw('sweep');
+    end.querySelector(`[data-look="${site}|${there}"]`)?.focus({ preventScroll: true });
+  }
+  /** The sites that only the reader can look at, in one row, each with "there" and "not there". */
+  const byHand = () =>
+    h(
+      'div',
+      { class: 'byhand' },
+      h('h4', 'Look yourself'),
+      h(
+        'p',
+        { class: 'fine' },
+        `These sites give an app like this one no answer. Open one, and tick whether ${root.label} is there: what you tick as there joins the results.`,
+      ),
+      h(
+        'ul',
+        BYHAND.map(([site, at]) => {
+          const was = root.looked.get(site),
+            tick = (there, sign, words) =>
+              btn(sign, () => look(site, there), 'sm ' + (there ? 'yes' : 'no'), {
+                'data-look': `${site}|${there}`,
+                'aria-pressed': String(was === there),
+                'aria-label': `${site}: ${words}`,
+                title: words,
+              });
+          return h(
+            'li',
+            { class: was === undefined ? '' : was ? 'there' : 'not' },
+            link(site, at(root.label)),
+            tick(true, '✓', 'the account is there'),
+            tick(false, '✕', 'no such account'),
+          );
+        }),
+      ),
+    );
   /** Takes down what a lookup has found, or has found so far. */
   function keep(id, r) {
     const g = found.get(id),
@@ -466,6 +521,7 @@ export function results(title) {
     g.rows = [];
     g.facts = filled(r.facts);
     g.from = r.from || {};
+    g.route = r.route;
     g.note = r.note || '';
     g.deeper = r.deeper;
     g.failed = r.failed || [];
@@ -475,6 +531,7 @@ export function results(title) {
       put(one);
       for (const [k, l, rel, c] of i.extra || []) put({ kind: k, label: l, rel, c: c || 1, by: i.by });
     }
+    if (id === 'sweep') for (const [site, there] of root.looked) if (there) put(seenAt(site));
     // the surest first, and otherwise in the order that the source gave
     g.rows.sort((a, b) => b.sure - a.sure);
   }
@@ -528,12 +585,12 @@ export function results(title) {
   /** Goes on with one of several entries of the same name: its number is known from here on. */
   const take = r =>
     run(root.kind, root.label, ids, { pick: { label: r.i.label, facts: { ...r.i.facts }, id: r.id, src: r.src } });
-  /** why: a word on how the text was understood. pick: the entry of an earlier search that the person chose. */
-  async function run(kind, label, which, { why, pick } = {}) {
+  /** why: a word on how the text was understood. given: what is known already, such as the number that was typed. pick: the entry of an earlier search that the person chose. */
+  async function run(kind, label, which, { why, pick, given } = {}) {
     turn.stop?.abort();
     const me = (turn = { stop: new AbortController() });
     chosen = pick || null;
-    root = { kind, label, why, given: pick?.facts || {} };
+    root = { kind, label, why, looked: new Map(), given: pick?.facts || given || {} };
     ids = [...which];
     view = 0;
     found.clear();

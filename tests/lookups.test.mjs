@@ -372,7 +372,11 @@ const lei = (id, name, o = {}) => ({
     },
   });
 r = await run('gleif', 'org', 'Zeta AG', register([lei('Z1', 'Zeta Aktiengesellschaft', { lang: 'de', land: 'DE' }), lei('Z2', 'Zeta Energy AG')])); // prettier-ignore
-check('a legal form written out in the register is the same form', r.facts?.LEI === 'Z1' && r.items[0].label === 'Rome, DE', r);
+check(
+  'a legal form written out in the register is the same form',
+  r.facts?.LEI === 'Z1' && r.items[0].label === 'Rome, Germany',
+  r,
+);
 r = await run('gleif', 'org', 'Zeta Motor', register([lei('J1', 'ゼータ株式会社', { lang: 'ja', en: 'Zeta Motor Corporation' }), lei('J2', 'Zeta Motor Credit Corp')])); // prettier-ignore
 check('a name in another script is found by the English one beside it', r.facts?.LEI === 'J1' && r.facts['Name in English'] === 'Zeta Motor Corporation', r); // prettier-ignore
 r = await run('gleif', 'org', 'Theta', {
@@ -405,7 +409,7 @@ r = await run('gleif', 'org', 'Iota', {
 });
 check(
   'without that number both are offered',
-  labels(r) === 'Iota (Rome, IT) | Iota Oy (Rome, IT)' && /2 legal entities/.test(r.note),
+  labels(r) === 'Iota (Rome, Italy) | Iota Oy (Rome, Italy)' && /2 legal entities/.test(r.note),
   r,
 );
 
@@ -604,6 +608,7 @@ check(
 );
 r = await run('behind', 'domain', 'small.example', {
   ...behind({}),
+  'dns.google': { Status: 0, Answer: [{ type: 1, data: '192.0.2.8' }] },
   'ipwho.is': { success: true, connection: { org: 'Cloudflare, Inc.' } },
 });
 check(
@@ -685,21 +690,6 @@ check(
   /^About 412 discussions found/.test(r.note),
   r.note,
 );
-r = await run('leaks', 'email', 'someone@leaky.example', {
-  'check-email': { breaches: [['Monthly', 'Daily']] },
-  'v1/breaches': {
-    exposedBreaches: [
-      { breachID: 'Monthly', breachedDate: '2026-12-01T00:00:00+00:00', exposedRecords: 5, exposedData: [] },
-      { breachID: 'Daily', breachedDate: '2026-10-17T00:00:00+00:00', exposedRecords: 5, exposedData: [] },
-    ],
-  },
-});
-check(
-  'a breach of which only the month is known has no day',
-  r.facts['Newest breach'] === 'Dec 2026' && r.items.map(i => i.facts.Date).join() === 'Dec 2026,17 Oct 2026',
-  r,
-);
-
 /* what a website connects to */
 const report = (policy, end = 'https://www.brandsite.org/') => ({
   'observatory-api.mdn': {
@@ -729,18 +719,21 @@ check(
     r.facts['Outside services it may use'] === 'Any site; 9 are named',
   r.items,
 );
+check('a list that also allows any site says so', /also allows any site at all/.test(r.note) && !/anything/.test(r.note), r.note);
 r = await run(
   'permits',
   'domain',
   'manylang.org',
-  report("default-src 'self' de.manylang.org en.manylang.org fr.manylang.org it.manylang.org pics.net"),
+  report(
+    "default-src 'self' de.manylang.org en.manylang.org fr.manylang.org it.manylang.org pics.net",
+    'https://www.manylang.org/',
+  ),
 );
 check(
   'the site’s own names, such as one for each language, are one row',
   labels(r) === 'pics.net | de.manylang.org' && /^3 more names that belong to manylang\.org/.test(r.items[1].about.Also),
   r.items,
 );
-check('a list that also allows any site says so', /also allows any site at all/.test(r.note) && !/anything/.test(r.note), r.note);
 for (const [i, rule] of ["default-src 'self' https:", "default-src 'self'; script-src *", 'img-src http://*:* wss:'].entries()) {
   r = await run('permits', 'domain', `open${i}.org`, report(rule));
   check(
@@ -876,7 +869,7 @@ check(
   labels(r) === 'Twice breach | Other breach | Twice Forum breach' &&
     r.items[2].by === 'XposedOrNot' &&
     r.items[2].c === 2 &&
-    r.items[2].facts.Date === '1 Mar 2024',
+    r.items[2].facts.Date === 'Mar 2024', // of most breaches only the month is known, and the lists write its first day
   r,
 );
 r = await run('breach', 'domain', 'down.example', { haveibeenpwned: { status: 429, body: '' }, xposedornot: bad });
@@ -886,7 +879,7 @@ check('no list of breaches answered: an error, not a clean bill', !!r.error && !
 const LEAKS = {
   exposedBreaches: [
     leak('Shop-2021', '2021-05-01', { exposedData: ['Email addresses', 'Passwords'] }),
-    leak('Forum', '2023-05-01', { verified: false }),
+    leak('Forum', '2023-05-17', { verified: false }),
     leak('Dates', '2024-05-01', { sensitive: true }),
   ],
 };
@@ -910,6 +903,7 @@ check(
   'breaches of an address: newest first, with what leaked',
   labels(r) === 'Forum breach | Shop 2021 breach' &&
     r.items[0].c === 2 &&
+    r.items.map(i => i.facts.Date).join() === '17 May 2023,May 2021' &&
     r.facts['Known data breaches'] === '2' &&
     r.facts['Passwords leaked'] === 'In 1 of them',
   r,
@@ -1540,6 +1534,8 @@ r = await run('registers', 'org', 'Nordfirma AS', {
   'prh.fi': bad,
   'ares.gov.cz': { pocetCelkem: 1, ekonomickeSubjekty: [{ obchodniJmeno: 'Nordfirma  s.r.o.' }] },
   'rik.ee': { data: [{ name: 'Nordfirma Eesti OÜ', reg_code: 5, status: 'R' }] },
+  'ld.admin.ch': { results: { bindings: [] } },
+  'api.gleif.org': { data: [] },
   'statistics.sk': {
     results: [
       {
@@ -1670,6 +1666,100 @@ check(
     r.items[0].facts.Address === 'Avenida Do Teste 65, Rio De Janeiro, RJ' &&
     !r.items[0].facts.Closed &&
     !/SECRET/.test(JSON.stringify(r)),
+  r,
+);
+
+/* the same username on other sites */
+r = await run('sweep', 'username', 'testorg', {
+  'getProfile?actor=testorg.bsky.social': { status: 400, body: '{}' },
+  searchActors: {
+    actors: [
+      { handle: 'testorg.gov', displayName: 'Test Organisation' },
+      { handle: 'fan-of-testorg.bsky.social' },
+      { handle: 'other.example', displayName: 'testorg' },
+    ],
+  },
+  'codeforces.com': { status: 'OK', result: [{ handle: 'TestOrg', firstName: 'Test', registrationTimeSeconds: 1.5e9 }] },
+  'inaturalist.org': { results: [{ login: 'testorganism' }] },
+  'speedrun.com': { data: [] },
+  'mixcloud.com': bad,
+  'gitlab.com': [],
+  'hacker-news': 'null',
+  'keybase.io': { them: [null] },
+  'wikipedia.org': { query: { users: [{ missing: '' }] } },
+  'stackexchange.com': { items: [] },
+  'https://': { status: 404, body: '{}' },
+});
+check(
+  'username: an organisation that uses its own website as its name on Bluesky is found, and nobody who is only called like it',
+  r.items
+    .map(i => i.label)
+    .sort()
+    .join(' | ') === 'Bluesky: testorg.gov | Codeforces: testorg',
+  r.items,
+);
+check(
+  'username: a silent site is not counted as an answer',
+  /^2 of the 20 sites that answered/.test(r.note) && r.failed.map(f => f.site).join() === 'Mixcloud',
+  [r.note, r.failed],
+);
+r = await p.evaluate(async () => {
+  const { BYHAND } = await import('./js/inv/accounts.js');
+  return BYHAND.map(([, at]) => at('a b'));
+});
+check(
+  'username: a link for each site that gives an app no answer',
+  r.length > 9 && r.every(u => /^https:\/\/\S+a%20b/.test(u)),
+  r,
+);
+
+/* flights and aircraft */
+const airport = (name, iata_code, latitude, longitude) => ({
+  name,
+  iata_code,
+  latitude,
+  longitude,
+  municipality: 'Town',
+  country_name: 'Land',
+});
+r = await run('route', 'flight', 'XT 123', {
+  'v0/callsign/XT123': {
+    response: {
+      flightroute: {
+        callsign_iata: 'XT123',
+        callsign_icao: 'XTA123',
+        airline: { name: 'Test Air', iata: 'XT', icao: 'XTA', country: 'Land', callsign: 'TESTY' },
+        origin: airport('First Airport', 'AAA', 10, 20),
+        destination: airport('Second Airport', 'BBB', 30, 40),
+      },
+    },
+  },
+});
+check(
+  'a flight: who flies it, from where and to where, with the line for the map',
+  r.items.map(i => `${i.rel} ${i.label}`).join(' | ') ===
+    'flown by Test Air | leaves from First Airport (AAA) | flies to Second Airport (BBB)' &&
+    r.items[1].at.join() === '10,20' &&
+    JSON.stringify(r.route) === '[[20,10],[40,30]]' &&
+    r.facts['Call sign on the radio'] === 'XTA123',
+  r,
+);
+r = await run('route', 'flight', 'XT999', { 'v0/callsign/XT999': { status: 404, body: '{"response":"unknown callsign"}' } });
+check('a flight that the list does not know is said to be so', /does not know this flight/.test(r.note) && !r.error, r);
+r = await run(
+  'plane',
+  'aircraft',
+  'ZABEEL03',
+  {
+    'v0/aircraft/896459': {
+      response: { aircraft: { type: 'A380', registration: 'A6-TST', mode_s: '896459', registered_owner: 'Test Air' } },
+    },
+  },
+  { facts: { 'Transponder code': '896459', 'Call sign': 'BAW117' } },
+);
+check(
+  'an aircraft from the map without a registration is asked for by its transponder code, and its call sign is a flight',
+  r.facts.Registration === 'A6-TST' && labels(r) === 'BAW117 | Test Air' && r.items[0].kind === 'flight',
   r,
 );
 

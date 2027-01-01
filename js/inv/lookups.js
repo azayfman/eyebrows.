@@ -2,12 +2,13 @@ import { byCode } from './wmi.js';
 import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
+import { dist } from '../core/units.js';
 import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
 import { record, whoisPage } from './rdap.js';
-import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
+import { BYHAND, SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
 import { watchlists, icij, wikidata, openalex, gleif, sec, siteOwner, spend, littlesis } from './companies.js';
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
 import {
@@ -20,6 +21,7 @@ import {
   ipOf,
   isHost,
   valid,
+  numberOf,
   countryOf,
   SAMPLE,
   kindName,
@@ -1551,7 +1553,7 @@ def(
         url: x.url,
       })),
       note: r.length
-        ? `${r.older ? 'More than ' : ''}${plural(r.length, 'post')} found${r.length > 12 ? ', the 12 newest added' : ''}. The Social media tab shows them all.`
+        ? `${r.older ? 'More than ' : ''}${plural(r.length, 'post')} found${r.length > 12 ? ', the 12 newest added' : ''}. The tab Social media shows them all.`
         : 'No posts on the sites that answered.',
     };
   },
@@ -1657,58 +1659,27 @@ def(
   'around',
   ['place'],
   'Place',
-  'Cameras and sites nearby',
-  'OpenStreetMap, city cameras, Global Power Plant Database',
+  'What is around it: cameras, crimes, hazards, airports and more',
+  'The layers of the map and the Crime section',
   async (n, t) => {
     let { lat, lon } = n;
     if (lat == null) {
       const p = await locate(n, t);
       if (!p) return { note: 'No place with this name was found.' };
+      if (p.country) return { note: 'This is a whole country. Choose a town or an address in it.' };
       if (p.unsure)
         return { items: [p, ...p.others].map(spot), note: 'Several places fit. Choose one first: join it to this item.' };
       ({ lat, lon } = p);
     }
-    const [a, c, w] = await Promise.all([
-        t.soft('Plate readers (OpenStreetMap)', t.copy('alpr')),
-        t.soft('City cameras', t.copy('cams')),
-        t.soft('Power plants', t.copy('plants')),
-      ]),
-      near = (s, i, k) =>
-        s &&
-        s.data.rows
-          .map(x => [km(lat, lon, x[i], x[i + 1]), x])
-          .filter(x => x[0] <= k)
-          .sort((p, q) => p[0] - q[0]),
-      A = near(a, 0, 5),
-      C = near(c, 1, 5),
-      P = near(w, 1, 25);
-    if (!A && !C && !P) throw new Error('None of the three lists could be read.');
+    const { look, found } = await import('./around.js'),
+      rows = await look({ name: n.label, lat, lon }, { signal: t.signal }),
+      bad = rows.filter(r => r.err);
+    for (const r of bad) t.fail(r.name, new Error(r.err));
+    if (bad.length === rows.length) throw new Error('None of the lists could be read.');
     return {
       at: [lat, lon],
-      facts: {
-        'Plate readers within 5 km': A && num(A.length),
-        'Live traffic cameras within 5 km': C && num(C.length),
-        'Power plants within 25 km': P && num(P.length),
-      },
-      items: [
-        ...(C || []).slice(0, 4).map(([k, x]) => ({
-          kind: 'url',
-          label: x[3] || x[5],
-          rel: `camera, ${k.toFixed(1)} km`,
-          c: 3,
-          by: c.data.by?.[x[4]] || 'City cameras',
-          facts: { Name: x[0] },
-          url: x[3] || x[5],
-        })),
-        ...(P || []).slice(0, 3).map(([k, x]) => ({
-          kind: 'place',
-          label: x[0],
-          rel: `power plant, ${k.toFixed(0)} km`,
-          c: 3,
-          at: [x[1], x[2]],
-        })),
-      ],
-      note: 'Plate readers are mapped by volunteers, mostly in the United States. None listed does not mean there are none.',
+      ...(await found(rows)),
+      note: `${rows.filter(r => r.n).length} of ${rows.length} lists know something near by. The tab “Around a place” shows each with its distance and newest entry. Many lists are kept by volunteers or cover only some countries, so none listed does not mean there are none.`,
     };
   },
 );
@@ -1973,13 +1944,74 @@ def('extorted', ['crypto'], 'Checks', 'Took ransoms?', 'Ransomwhere', extorted, 
   fits: isBitcoin,
   why: () => 'The list of Ransomwhere holds only Bitcoin addresses.',
 });
+/** A call sign that stands for a flight on a timetable, or ''. */
+const flightOf = n => {
+  const c = String(n.facts?.['Call sign'] || n.facts?.Callsign || '').trim();
+  return numberOf(c)?.kind === 'flight' ? c : '';
+};
+def('route', ['flight'], 'Transport', 'Airline, from and to', 'adsbdb', async (n, t) => {
+  const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/callsign/' + Q(clean('flight', n.label)))))?.response
+    ?.flightroute;
+  if (!r)
+    return {
+      note: 'adsbdb does not know this flight. It knows most flights of airlines on a timetable, and no private or military ones.',
+    };
+  const port = x => x && `${x.name}${x.iata_code ? ` (${x.iata_code})` : ''}`,
+    stop = (x, rel) =>
+      x && {
+        kind: 'place',
+        label: port(x),
+        rel,
+        c: 2,
+        at: [x.latitude, x.longitude],
+        facts: {
+          Town: x.municipality,
+          Country: x.country_name,
+          'Airport codes': [x.iata_code, x.icao_code].filter(Boolean).join(', '),
+        },
+      },
+    [a, b] = [r.origin, r.destination],
+    far = a && b && km(a.latitude, a.longitude, b.latitude, b.longitude);
+  return {
+    facts: {
+      Airline: r.airline?.name,
+      From: port(a),
+      To: port(b),
+      'Distance in a straight line': far && dist(far),
+      'Number on tickets': r.callsign_iata,
+      'Call sign on the radio': r.callsign_icao,
+      'Spoken as': r.airline?.callsign && r.callsign_icao && `${r.airline.callsign} ${r.callsign_icao.slice(3)}`,
+    },
+    items: [
+      r.airline && {
+        kind: 'org',
+        label: r.airline.name,
+        rel: 'flown by',
+        c: 2,
+        facts: { Country: r.airline.country, 'Airline codes': [r.airline.iata, r.airline.icao].filter(Boolean).join(', ') },
+      },
+      stop(a, 'leaves from'),
+      stop(r.midpoint, 'stops at'),
+      stop(b, 'flies to'),
+    ].filter(Boolean),
+    route: [a, r.midpoint, b].filter(Boolean).map(x => [x.longitude, x.latitude]),
+    note: 'adsbdb is kept by volunteers. It tells the usual route, and not whether the flight is in the air today. The links below show that.',
+  };
+});
 def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t) => {
-  const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(n.label.toUpperCase()))))?.response
-    ?.aircraft;
+  // from the map some come without a registration: then their transponder code is asked for
+  const own =
+      n.facts?.Registration ||
+      (/^[0-9A-F]{6}$/i.test(n.facts?.['Transponder code'] || '') && n.facts['Transponder code']) ||
+      n.label,
+    flies = flightOf(n),
+    air = flies && { kind: 'flight', label: flies, rel: 'flew as', c: 3 };
+  const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(own.toUpperCase()))))?.response?.aircraft;
   return r
     ? {
         facts: { Type: r.type, Maker: r.manufacturer, Registration: r.registration, 'Transponder code': r.mode_s },
         items: [
+          air,
           r.registered_owner && { kind: 'org', label: r.registered_owner, rel: 'registered to', c: 2 },
           r.registered_owner_country_name && {
             kind: 'country',
@@ -1990,7 +2022,7 @@ def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t)
         ].filter(Boolean),
         note: 'adsbdb is kept by volunteers. National registers have the last word.',
       }
-    : { note: 'adsbdb does not know this registration.' };
+    : { items: air ? [air] : [], note: 'adsbdb does not know this aircraft.' };
 });
 def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', async (n, t) => {
   const v = clean('vehicle', n.label),
@@ -2090,6 +2122,25 @@ export const LOOKUPS = L,
   byId = id => L.find(l => l.id === id),
   forKind = k => L.filter(l => l.kinds.includes(k));
 
+/** The company that a number belongs to, as { label, facts }, or null. no: what numberOf() gives. */
+export async function companyOf(no) {
+  const t = tools(),
+    n = { kind: 'org', label: no.label, facts: no.facts };
+  if (no.facts.LEI) {
+    // asked here first, as the lookup would go on with the name when there is no such number
+    const r = (await t.or404(t.ask('GLEIF', 'https://api.gleif.org/api/v1/lei-records/' + Q(no.facts.LEI))))?.data;
+    return r && { label: r.attributes.entity.legalName.name, facts: no.facts };
+  }
+  if (no.facts['SEC number']) {
+    const r = await t.or404(sec(n, t));
+    return r?.facts && { label: r.facts['Name at the SEC'], facts: no.facts };
+  }
+  const own = /^BR/.test(no.facts['Company number']) ? overseas : registers,
+    r = await own(n, t),
+    name = r.facts?.['Name in the register'];
+  return name ? { label: name, facts: no.facts } : null;
+}
+
 /** Searches that only work on the other site, as links to it. */
 export const outs = n => {
   const q = Q(n.label),
@@ -2140,6 +2191,11 @@ export const outs = n => {
       ['ADS-B Exchange', `https://globe.adsbexchange.com/?reg=${q}`],
       ['Planespotters', `https://www.planespotters.net/search?q=${q}`],
     );
+  if (k === 'flight')
+    o.push(
+      ['FlightAware', `https://www.flightaware.com/live/flight/${q}`],
+      ['Flightradar24', `https://www.flightradar24.com/data/flights/${q.toLowerCase()}`],
+    );
   if (k === 'vessel')
     o.push(
       ['MarineTraffic', `https://www.marinetraffic.com/en/ais/index/search/all?keyword=${q}`],
@@ -2154,13 +2210,7 @@ export const outs = n => {
       ['OpenStreetMap', `https://www.openstreetmap.org/#map=17/${n.lat}/${n.lon}`],
       ['Copernicus Browser', `https://browser.dataspace.copernicus.eu/?zoom=14&lat=${n.lat}&lng=${n.lon}`],
     );
-  if (k === 'username')
-    o.push(
-      ['Reddit', `https://www.reddit.com/user/${q}`],
-      ['Instagram', `https://www.instagram.com/${q}/`],
-      ['YouTube', `https://www.youtube.com/@${q}`],
-      ['TikTok', `https://www.tiktok.com/@${q}`],
-    );
+  if (k === 'username') o.push(...BYHAND.map(([site, at]) => [site, at(n.label)]));
   if (!['hash', 'phone', 'email'].includes(k))
     o.push(
       ['Google', `https://www.google.com/search?q=%22${q}%22`],

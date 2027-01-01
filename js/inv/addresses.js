@@ -334,7 +334,7 @@ export const inEnglish = remembered(value => {
   for (const [cc, re, always] of ENDS) {
     const m = re.exec(s),
       town = m && s.slice(0, m.index).split(/[,/]/).at(-1).replace(/\d[\d-]*/g, '').trim(); // prettier-ignore
-    if (town && (always || [...townsNamed(town), ...townsCalled(town)].some(c => c[1] === cc)))
+    if (town && (always || [...townsNamed(town), ...townsCalled(town), ...townsNamed(town + m[0])].some(c => c[1] === cc)))
       return s.slice(0, m.index) + (/^[JK]/.test(cc) ? s.slice(m.index + m[0].length) : '') + close(codeName(cc));
   }
   return s

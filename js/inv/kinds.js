@@ -272,7 +272,7 @@ Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerqu
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
 Koblenz|DE|Coblence/Coblenza\nKonstanz|DE|Constance\nMulhouse|FR|Mülhausen\nTournai|BE|Doornik\nKortrijk|BE|Courtrai\nIeper|BE|Ypres\nAalst|BE|Alost
 Split|HR|Spalato\nNicosia|CY|Nikosia/Nicosie/Lefkosia\nIrakleion|GR|Heraklion\nChania|GR|Canea\nAlmaty|KZ|Alma Ata\nAleppo|SY|Alep\nTrabzon|TR|Trebizond
-Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nPalma|ES|Palma de Mallorca/Palma de Majorque\nOaxaca|MX|Oaxaca de Juárez\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
+Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nPalma|ES|Palma de Mallorca/Palma de Majorque\nOaxaca|MX|Oaxaca de Juárez\nCusco|PE|Cuzco\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(), // name -> [{ cc, box: [west, south, east, north] }]
@@ -507,12 +507,12 @@ export const townsNamed = name => {
 export const isProvince = name => LANDS.has(fold(name));
 /** The states, provinces and regions of a name in any of their spellings: [{ cc, box: [west, south, east, north] }]. */
 export const regionsOf = name => LANDS.get(fold(name)) || [];
-/** How much of the lists of places is here already, as a text that changes when more of them comes. */
-export const learned = () => `${rows.length} ${ALL.length} ${CALLED.length}`;
+/** How much of the lists of places is here already: a number that grows when more of them comes. */
+export const learned = () => rows.length + ALL.length + CALLED.length;
 /** f() of one text, worked out once for each, as long as no more of those lists comes. */
 export function remembered(f) {
   const was = new Map();
-  let upTo = '';
+  let upTo = 0;
   return x => {
     if (upTo !== learned() || was.size > 2e4) was.clear();
     upTo = learned();

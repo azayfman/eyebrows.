@@ -884,7 +884,7 @@ function build() {
         'sm',
       ),
     geoint = name =>
-      btn('Open in Geoint', () => lead(spotNow(name), '#/investigate/geoint', geoLink(spotNow(name))), 'sm', {
+      btn('Open in Geolocation', () => lead(spotNow(name), '#/investigate/geoint', geoLink(spotNow(name))), 'sm', {
         title: 'Older satellite pictures, Sun and shadow, and what is near it',
       });
   /* How far a thing can have moved since it was seen. Around the poles a circle is no circle on the map, so none is drawn there. */
@@ -1644,9 +1644,9 @@ function build() {
     if (tilt === 'hand') tilt = 'auto';
     travel(() => map.flyTo({ ...start(), padding: padding(), duration: 1500 }));
   };
-  /** p.your: the name is "your location" or "your pin ...", which begins the card and means nothing in a case. */
   S.go = p => {
-    if (!p.country && !p.area) goHere(p, 'map');
+    const your = /^your (location|pin)\b/.test(p.name); // begins the card here, and means nothing in a case
+    if (!p.country && !p.area && !p.track) goHere(p, 'map');
     boardEl.classList.remove('full'); // or it would cover the place
     if (compact()) sheet('item');
     // "Paris" alone could be the one in France or the one in Texas, so a case gets the longer name
@@ -1654,21 +1654,24 @@ function build() {
       round = (p.area ? within : [kind, ...within]).join(', ');
     select(
       {
-        title: p.your ? p.name.replace('your', 'Your') : p.name,
+        title: your ? p.name.replace('your', 'Your') : p.name,
         sub: p.sub,
         kind: p.area ? kind : '',
         facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean),
-        placeName: p.your
-          ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`
-          : round && !p.country && !round.startsWith(p.name)
-            ? `${p.name}, ${round}`
-            : p.name,
+        placeName: p.track
+          ? ''
+          : your
+            ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`
+            : round && !p.country && !round.startsWith(p.name)
+              ? `${p.name}, ${round}`
+              : p.name,
         send: p.country && ['country', p.name],
-        here: !p.country && !p.area && p.name,
+        here: !p.country && !p.area && !p.track && p.name,
         by: p.by,
         others: p.others,
         place: p,
         mine: p.own,
+        track: p.track, // a line to draw, such as the way of a flight
       },
       [p.lon, p.lat],
     );
@@ -1686,7 +1689,7 @@ function build() {
     const { lat, lon, own } = p,
       name = own ? 'your location' : p.name;
     line.offer(p.at > had && S.module !== 'crime' && `Show ${name}`, () => {
-      S.go({ lat, lon, own, name, your: /^your /.test(name) });
+      S.go({ lat, lon, own, name });
       selP.querySelector('button').focus({ preventScroll: true }); // the button that was pressed is gone
     });
   }

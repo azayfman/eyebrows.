@@ -1,9 +1,9 @@
 // Makes reports of all publishers alike: readable words, a group, the distance, one line for each incident, and nothing that points at a
 // person or a home.
 import { km } from '../core/geo.js';
-import { RANK, armed, burning, groupOf } from './groups.js';
+import { RANK, armed, burning, deed, groupOf } from './groups.js';
 import { there } from './time.js';
-import { discreet, plain, said, squeeze, told } from './words.js';
+import { asIs, discreet, plain, said, squeeze, told } from './words.js';
 
 const DAY = 864e5;
 
@@ -29,6 +29,12 @@ const CRIME = new RegExp(
   ),
   // a crash is none, but nobody's health and no daily work either, and neither is a quarrel
   CRASH = /\baccident\b|crash|collision|\bmv[aci]\b|struck/i,
+  // somebody on duty who is in trouble: a call, and not about a patient
+  HELPER =
+    /\b(officer|deputy|trooper|police|fire.?fighter|medic|paramedic|ems|ambulance)s?( (unit|crew))?( is| are)? (in (trouble|distress)|(needs?|requests?|requires?) (help|assist|back.?up)|down\b)/i,
+  // and what else happens that has nothing to do with a patient
+  INCIDENT =
+    /(?<!non.{0,3}|\bno |other )\boffen[cs]es?\b|\bcrimes? against|violation|prohibit|ordinance|unlicen[cs]ed|licen[cs]e\b|public (intox|peace|order)|drunk in public|exploit|\binj(ury)? (to )?(an? )?(child|eld|dis)|child (abus|negl|custod)|jacking|\bgrab\b|\bsell\b|\bsale\b|loud|noisy|parking|open burn|cutting|explod|collapse|\briot|protest|demonstration|pursuit|\bhate\b|brandish|disarm|deface?|delinquen|hinder|recording|things on the road|warrant|fugitive|prowler|(court|contact|protect(ion|ive)|restraining) orders?|order of protection|hazmat|hazardous|dangerous goods|gas.{1,3}(leak|odou?r)|odou?r of gas|flood|unauthori[sz]ed|tresspass|suspicious (pers|veh|circ|act|inc|occ|pack|event)|wires? down|(water|elevator|angle|rope) rescue|aggressive driver|(hold.?up|intrusion|intruder|burglary) alarm|abandonment/i,
   QUARREL = /disturbance\b|disorderly|\bfight|\baffray|dispute|quarrel|\bbit(e|ten)\b/i;
 // Calls about somebody's health are no crimes, and neither are missing or homeless people. Publishers send some of them all the same.
 // These words count whatever stands beside them:
@@ -36,7 +42,7 @@ const HEALTH =
     /suicid|self.?(harm|mutil|inflict)|psychi|mental(ly)? (ill|health(?! (restrict|facility$))|patient|disorder(?! prohib)|disturb|subject|person|commit|detain|transp|evaluat)|\bcrisis\b|nurseline|behaviou?r(al)? (health|check)|\bcit\b|\bmcot\b|overdose|naloxone|\bnarcan\b|\bill (person|subject|party|man|woman|adult)|(person|subject|party) (is )?ill\b|^ill$|(subject|person|man|woman) down|\bsick (person|assist|\/)|injured ?\/ ?(sick|ill)|aid(ed)? (response|case)|aid and transport|\bamr\b|baker act|marchman|emergency (certificate|hospitali|transport)|welfare (check|concern)|check.{0,12}(welfare|well ?being)|well ?being check|health and welfare|runaway|missing (person|juvenile|juv\b|child|adult|vulnerable|elder)|(person|people) (lost|missing|found)|(found|lost) (person|elderly|child|adult)/i,
   // and these only where no crime is named
   CARE =
-    /medical|medics?\b|paramedic|\bems\b|^med$|ambulance|working code|cardiac|\bmental|emotional|\bsick\b|substance abuse|protect(ive)? custody|protective service|child welfare|\bdcf\b|homeless|unhoused|transient (problem|$)|deceased|dead (body|person)|^body$|\bdoa\b|d\. ?o\. ?a\.|corpse|drown|^casualty( report)?$|\ba?deaths?\b|injured (person|party)/i,
+    /medical|medics?\b|paramedic|\bems\b|^med$|ambulance|working code|cardiac|\bmental|emotional|\bsick\b|substance abuse|protect(ive)? custody|protective service|child welfare|\bdcf\b|homeless|unhoused|transient (problem|$)|deceased|dead (body|person)|^body$|\bdoa\b|d\. ?o\. ?a\.|corpse|drown|^casualty( report)?$|\ba?deaths?\b|injured (person|party)|^seizures?\b|convulsion|chest pain|breathing|unconscious|unresponsive|^stroke\b|diabet|childbirth|hemorrhag|allergic|dementia|senile|alzheimer|communicable|\babortion|\bpatients?\b/i,
   // who died or was hurt on the road, or by what somebody did, is no case of illness
   CAUSED = /\brun\b|caus(es|ed|ing)\b|impaired|operat|vehic|traffic/i,
   UNEXPLAINED =
@@ -61,14 +67,15 @@ const HEALTH =
   SAYS_NOTHING = /^(all )?others?\b|^misc|^kind not|^administrative/i,
   // titles that say how a case is counted or came in, and not what it is
   HOLLOW = /^(kind not |not reportable\b|station response$|investigate (person|property)$)/i;
-const event = texts => texts.some(t => CRIME.test(t) || CRASH.test(t) || burning(t));
-/* Why a report is left out: 'home', 'health', 'none' (no crime) or 'daily'. exact: whether the publisher names houses. '' when it is not. */
+const event = texts => texts.some(t => CRIME.test(t) || CRASH.test(t) || HELPER.test(t) || burning(t));
+/* Why a report is left out: 'home', 'health', 'register', 'none' (no crime) or 'daily'. exact: whether the publisher names houses. '' when it is not. */
 function out({ what, detail, exact }) {
   const both = [what, detail],
     says = words => both.some(t => words.test(t));
   if (exact && both.some(t => HOME.test(t.replace(NOT_HOME, '')))) return 'home';
-  if (says(HEALTH) || says(REGISTER) || (says(UNEXPLAINED) && !says(WOUND))) return 'health';
-  if (says(CARE) && !event(both) && !says(QUARREL) && !says(CAUSED)) return 'health';
+  if (says(HEALTH) || (says(UNEXPLAINED) && !says(WOUND))) return 'health';
+  if (says(REGISTER)) return 'register';
+  if (says(CARE) && !event(both) && !both.some(deed) && !says(INCIDENT) && !says(QUARREL) && !says(CAUSED)) return 'health';
   if (says(NO_CRIME)) return 'none';
   // the description only counts when the title says nothing
   const title = SAYS_NOTHING.test(what) ? both : [what];
@@ -77,6 +84,7 @@ function out({ what, detail, exact }) {
 /** The reasons in words, in the order in which they are given. */
 export const WHY = [
   ['health', 'about somebody’s health, a death that is not explained, or missing or homeless people'],
+  ['register', 'about people who have to register or report because of an old sentence'],
   ['home', 'domestic, sexual and juvenile cases, because this list gives exact addresses'],
   ['none', 'what the publisher itself calls no crime'],
   ['daily', 'daily work, such as traffic stops, towed cars, patrols, lost property and additions to earlier reports'],
@@ -222,7 +230,7 @@ export function tidy(s, got, at, far) {
       k = km(at.lat, at.lon, lat, lon);
     if (k > far + 0.04) continue; // the publisher's circle may be a little larger
     let what = said(r.what),
-      more = told(r.detail);
+      more = s.lang ? '' : told(r.detail);
     // a title that says nothing gives way to a description that does
     if ((!what || HOLLOW.test(what)) && more && !HOLLOW.test(more)) [what, more] = [more, ''];
     what ||= 'Kind not stated';
@@ -240,7 +248,9 @@ export function tidy(s, got, at, far) {
         s,
         what,
         // what kind of place it was says nothing about what happened: a theft in a hospital is a theft
-        detail: [detail, place.toLowerCase() !== detail.toLowerCase() && place].filter(Boolean).join(', '),
+        detail: [s.lang ? asIs(r.detail) : detail, place.toLowerCase() !== detail.toLowerCase() && place]
+          .filter(Boolean)
+          .join(', '),
         group,
         groups: [group],
         // two more ways to look through them

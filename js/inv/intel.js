@@ -2,9 +2,9 @@ import { h, set, panel, btn, table, num, day, when, toast, plural, spinner, regi
 import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
-import { clean } from './model.js';
-import { guess, valid, regBase, SAMPLE } from './kinds.js';
-import { byId, pagesLeft } from './lookups.js';
+import { clean, kindName } from './model.js';
+import { guess, valid, regBase, numberOf, ways, SAMPLE } from './kinds.js';
+import { byId, pagesLeft, leakDay, companyOf } from './lookups.js';
 import { listsOf } from './companies.js';
 import { results } from './results.js';
 import { aboutNumber } from './ships.js';
@@ -25,7 +25,7 @@ const OFF = new Set(['loads', 'certhistory']);
 /* Each search: [kind, title, placeholder, lookups] */
 const T = {
   identity: [
-    'Identity intel',
+    'People',
     'Accounts, public figures, email addresses, number prefixes and vehicles. Only public sources; results matched by name alone say so.',
     [
       ['username', 'Username', 'such as torvalds', ['sweep', 'ghub']],
@@ -36,7 +36,7 @@ const T = {
     ],
   ],
   network: [
-    'Network intel',
+    'Websites',
     'What a website, address or network is made of, and what it connects to. Read from public registers; MDN and Microlink open the website’s front page for you, so the site does not see you.',
     [
       [
@@ -64,7 +64,7 @@ const T = {
     ],
   ],
   corporate: [
-    'Corporate intel',
+    'Companies',
     'Who owns a company, who runs it, what it files, who pays it, and which lists it is on. Also what is known about a crypto wallet.',
     [
       [
@@ -77,6 +77,7 @@ const T = {
           'registers',
           'states',
           'overseas',
+          'littlesis',
           'sec',
           'spend',
           'records',
@@ -87,12 +88,12 @@ const T = {
           'wiki',
         ],
       ],
-      ['person', 'Director or owner', 'Full name', ['wdperson', 'lists', 'icij', 'frreg']],
+      ['person', 'Director or owner', 'Full name', ['wdperson', 'littlesis', 'openalex', 'lists', 'icij', 'frreg']],
       ['crypto', 'Crypto wallet', 'Address, or a name such as example.eth', ['holder', 'lists', 'extorted', 'wallet']],
     ],
   ],
   threat: [
-    'Threat intel',
+    'Threats',
     'Weaknesses, bad addresses, breaches and ransomware claims.',
     [
       ['ip', 'Suspicious address', '185.220.101.1', ['c2', 'tor', 'internetdb', 'ipwho', 'iprdap']],
@@ -104,18 +105,26 @@ const T = {
     ['Current lists', threatLists],
   ],
   marint: [
-    'Marint',
+    'Ships',
     'Ships, ports and straits. The Map shows live ships near Finland. Elsewhere live positions need a paid or registered feed, so those open on the tracking sites.',
     [['vessel', 'Ship name, IMO or MMSI number', 'IMO 9074729', ['lists', 'wiki', 'news']]],
     ['Ships, straits and ports', marine],
   ],
   airint: [
-    'Airint',
-    'Aircraft registers, military flights and owners.',
-    [['aircraft', 'Registration or transponder code', 'D-AIMA', ['plane', 'lists']]],
+    'Aircraft',
+    'Who owns an aircraft, where a flight goes, and which military aircraft are in the air.',
+    [
+      ['aircraft', 'Registration or transponder code', 'D-AIMA', ['plane', 'lists']],
+      ['flight', 'Flight number', 'BA117', ['route']],
+    ],
     ['Military aircraft', air],
   ],
 };
+/** Searches in another part of Investigate. */
+async function elsewhereAsk(tab, kind, text) {
+  location.hash = '#/investigate/' + tab;
+  (await import('./desk.js')).ask(tab, kind, text);
+}
 /* Words for a kind of thing inside a sentence. Only kinds that a text shows by its form alone. */
 const SAID = {
   hash: 'the fingerprint of a file',
@@ -129,6 +138,7 @@ const SAID = {
   phone: 'a phone number',
   vehicle: 'a vehicle number',
   aircraft: 'an aircraft registration',
+  flight: 'a flight number',
   vessel: 'the number of a ship',
 };
 /** Kinds that no name of a person, company or ship looks like. */
@@ -142,6 +152,12 @@ const PLAIN = ['hash', 'ip', 'email', 'cve', 'crypto', 'asn'],
 function elsewhere(id, [kind], text) {
   let to = guess(text);
   if (to === kind) return null;
+  const no = numberOf(text);
+  if (no && !PLAIN.includes(no.kind))
+    for (const home of [id, ...Object.keys(T).filter(t => t !== id)]) {
+      const search = T[home][2].find(s => s[0] === no.kind);
+      if (search) return { kind: no.kind, text, search, said: no.what, home: home === id ? '' : T[home][0] };
+    }
   const fits =
     kind in SAMPLE
       ? valid(kind, clean(kind, text)) && !(PLAIN.includes(to) && kind !== 'crypto')
@@ -179,47 +195,70 @@ export function intelTab(id) {
         form();
       },
     ),
-    tell = t => {
-      say.textContent = t;
+    tell = (t, ...more) => {
+      set(say, t, more);
       say.hidden = !t;
-    };
+    },
+    /** What else the text can be searched as, each one press away. */
+    instead = text =>
+      h(
+        'span',
+        { class: 'tries' },
+        ways(text).kinds.flatMap(k => {
+          const home =
+            k === 'place' ? 'around' : [id, ...Object.keys(T).filter(t => t !== id)].find(t => T[t][2].some(s => s[0] === k));
+          return home
+            ? btn(`Search it as: ${kindName(k).toLowerCase()}`, () => (home === id ? ask(k, text) : elsewhereAsk(home, k, text)), 'sm') // prettier-ignore
+            : [];
+        }),
+        btn('Look in the news', () => elsewhereAsk('newsint', '', text), 'sm'),
+      );
+  /** Searches for the thing that a number belongs to. Of a company the number gives the name first, and then all know it. */
+  async function numbered(text, ids, why = '') {
+    const no = numberOf(text);
+    if (no.kind !== 'org') return res.run(no.kind, no.label, ids, { why, given: no.facts });
+    say.textContent = `This is ${no.what}. Asking whose it is…`;
+    say.hidden = false;
+    try {
+      const who = await companyOf(no);
+      if (!who) return tell(`This looks like ${no.what}, but the register does not know it. Check it for a typing slip.`);
+      tell('');
+      await res.run('org', who.label, ids, { why: `${no.label} is ${no.what}: ${who.label}.`, given: who.facts });
+    } catch (e) {
+      tell(`This looks like ${no.what}. Its register did not answer: ${e.message} Try again, or type the name.`);
+    }
+  }
   function form(text = '') {
     tell('');
     const early = () => navigator.connection?.saveData || cur[3].forEach(l => COPIES[l] && snap(COPIES[l]).catch(() => {})), // told when searched
       i = h('input', { placeholder: cur[2], 'aria-label': cur[1], autocomplete: 'off', value: text, onfocus: early }),
       ck = cur[3].map(l => [l, h('input', { type: 'checkbox', checked: !OFF.has(l) })]),
       left = h('span'),
-      search = () => {
+      search = async () => {
         const text = i.value.trim();
         if (!clean(cur[0], text)) return toast(`Type something first, for example: ${cur[2]}`);
         const to = elsewhere(id, cur, text);
         if (to?.bad)
           return tell(
             `“${text.slice(0, 60)}” is not right for the search “${cur[1]}”. It should look like ${SAMPLE[cur[0]]}. Nothing was asked.`,
+            instead(text),
           );
         if (to) {
-          const why = `This looks like ${SAID[to.kind]}, so it was searched as one${to.home ? `, as in ${to.home}` : ''}.`,
+          const why = `This looks like ${to.said || SAID[to.kind]}, so it was searched as one${to.home ? `, as under ${to.home}` : ''}.`,
             k = searches.indexOf(to.search);
           if (k >= 0) {
             cur = to.search;
             tb.pick(k);
             form(text);
           }
-          return res.run(
-            to.kind,
-            to.text,
-            to.search[3].filter(l => !OFF.has(l)),
-            { why },
-          );
+          const ids = to.search[3].filter(l => !OFF.has(l));
+          return numberOf(to.text) ? numbered(to.text, ids, why) : res.run(to.kind, to.text, ids, { why });
         }
         if (!ck.some(c => c[1].checked)) return toast('Tick at least one source.');
         tell('');
-        res.run(
-          cur[0],
-          clean(cur[0], text),
-          ck.filter(c => c[1].checked).map(c => c[0]),
-          { why: byName(cur, text) },
-        );
+        const ids = ck.filter(c => c[1].checked).map(c => c[0]);
+        if (numberOf(text)?.kind === cur[0]) return numbered(text, ids);
+        res.run(cur[0], clean(cur[0], text), ids, { why: byName(cur, text) });
       };
     count = () => {
       const p = pagesLeft();
@@ -405,7 +444,7 @@ function threatLists(b) {
           max: 60,
           onpick: x =>
             toG('event', x.Title + ' breach', {
-              facts: { Date: day(x.BreachDate), Accounts: num(x.PwnCount) },
+              facts: { Date: leakDay(x.BreachDate), Accounts: num(x.PwnCount) },
               url: 'https://haveibeenpwned.com/Breach/' + x.Name,
               by: 'Have I Been Pwned',
             }),

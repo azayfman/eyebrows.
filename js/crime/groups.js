@@ -20,7 +20,7 @@ export const GROUPS = [
     'damage',
     'Damage and fire',
     '#ff9a3c',
-    /damag|\bdam\b|vand|\bdest(\b|ruct)|arson|\b(wild|bush)?fire(?!arm|s? (service|dep|unit|assist))|graffiti|mischief|deface|injury to property|explos|burn|\bsmoke (in|from|smell|seen|condition|investig|looked)|(smell|odou?r) of smoke/i,
+    /damag|\bdam\b|vand|\bdest(\b|ruct)|arson|\b(wild|bush)?fire(?!arm|.?fighter|s? (service|dep|unit|assist))|graffiti|mischief|deface|injury to property|explos|burn|\bsmoke (in|from|smell|seen|condition|investig|looked)|(smell|odou?r) of smoke/i,
   ],
   [
     'vehicles',
@@ -36,9 +36,10 @@ export const GROUPS = [
   ],
   ['other', 'Everything else', '#ffffff', /(?:)/],
 ];
-/* An alarm that rings is nothing yet, and somebody who looks suspicious has done nothing. */
-const ALARM = /\balarms?\b/i,
-  NOTHING_YET = /\balarms?\b|^(wanted|lookout)\b|\bsuspicious\b(?!.{0,12}(fire|death))/i,
+/* An alarm that rings is nothing yet, and somebody who looks suspicious has done nothing. "Causing alarm to another" rings no bell. */
+const ALARM =
+    /(?<!\b(caus(e|es|ing)|annoy(ing|ance)?|harass(ing|ment)?|warrants?|affront,?|fear,?)( (or|and|an))? )\balarms?\b(?! (or|and) (annoy|distress|affront)| to (another|others|a person)| deactivation)/i,
+  NOTHING_YET = new RegExp(`${ALARM.source}|^(wanted|lookout)\\b|\\bsuspicious\\b(?!.{0,12}(fire|death))`, 'i'),
   ANIMALS =
     /(cruel|abuse|neglect|tortur).*\b(animals?|livestock|dogs?|cats?)\b|\b(animals?|livestock|dogs?|cats?)\b.*(cruel|abuse|neglect|tortur)/i,
   /* A crash that damaged something is a crash, no vandalism. */
@@ -79,5 +80,10 @@ const named = GROUPS.slice(0, -1),
   };
 /** The group of a report: 'violence', 'theft' and so on. What follows a comma in the description may be about the place: "Other, parking lot". */
 export const groupOf = (what, detail = '') => fits(what) || fits(detail.split(',')[0]) || 'other';
+/* Words that name a group and stand in calls about somebody's health as well: "Sick child", "Drug reaction", "Burns", "Intoxicated person". */
+const WEAK =
+  /(?<!\b(injury|harm|crimes?|offen[cs]es?|acts?|abuse|cruelty|violence) (to|against|of|with|on|upon) (an? )?)\b(child(ren|birth)?|minors?|sleeping|(liquor|alcohol)(?! (law|viol|offen[cs]e|sale))|drugs?(?! (law|viol|offen[cs]e|sale|activ|equip|deal|house|parapher))|cocaine|heroin|fentanyl|meth|intoxic\w*|drunk(en)?(?! driv)|drinking|burn(s|ed|ing)?|cars?|auto(mobile)?|vehicles?|motorists?|motorcycles?|scooters?|bicycles?|pedestrians?|drivers?|driving|traffic|roadside|roadway|in the (street|road)|parking|peace|loud|disturbed|screaming|camp(ing)?|encampment|lodging|domestic|party|identity)\b/gi;
+/** Whether a title names an offence or an accident, for titles that speak of an ambulance as well. */
+export const deed = text => !['other', undefined].includes(fits(text.replace(WEAK, ' ')));
 /** The groups in the order in which they name an incident that is made of several offences: the gravest first. */
 export const RANK = GROUPS.map(g => g[0]);

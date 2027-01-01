@@ -2,6 +2,7 @@ import { csv, day, download, modal, h, plural, toast } from '../core/dom.js';
 import { idb } from '../core/store.js';
 import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
+import { given } from './kinds.js';
 import { evidenceOf, pack, unpack } from './evidence.js';
 import { copied, isAll, openAll } from './copies.js';
 import { isMore, load } from '../backup.js';
@@ -137,7 +138,6 @@ const NODE = [
     ['note', 'string', e => e.note],
     ['no_longer_listed', 'string', e => iso(e.gone)],
   ];
-const given = v => v != null && v !== '';
 /** GEXF 1.3, for Gephi and others. */
 export function gexf(c) {
   const vals = (l, o) => {

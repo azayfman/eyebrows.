@@ -7,7 +7,7 @@ import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
 import { dist } from '../core/units.js';
 import { sources } from '../map/wall.js';
-import { bigView, kept } from './big.js';
+import { bigView, kept, ownLink } from './big.js';
 import { near } from './camera.js';
 import { LONG, allCameras, away, idle, mine, mix, named, star, wallOf } from './wall.js';
 
@@ -18,7 +18,22 @@ const KINDS = [
     ['all', 'All, with pictures too', () => true],
   ],
   NEAR = 60, // km: from further away than this, it is said that nothing closer was found
-  REST = 10 * 60e3; // videos that started by themselves stop when nothing was touched for this long
+  REST = 10 * 60e3, // videos that started by themselves stop when nothing was touched for this long
+  OWN = 'your location';
+/** The address of what is shown. Where the reader is never stands in it. */
+const addressOf = p =>
+  '#/cameras' +
+  (!p
+    ? ''
+    : p.area
+      ? '/' + encodeURIComponent(p.area)
+      : p.text
+        ? '/find:' + encodeURIComponent(p.text)
+        : p.mine
+          ? '/mine'
+          : p.own
+            ? '/near'
+            : `/${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`);
 
 export async function cameras() {
   const all = await allCameras(),
@@ -40,7 +55,9 @@ export async function cameras() {
       matchMedia('(prefers-reduced-motion: reduce)').matches,
     most = () => (compact() ? 2 : 6);
   let auto = pref('cams.auto', !calm),
-    at = null, // { name, lat, lon }, { area }, { text } or { mine }
+    at = null, // { name, lat, lon, own }, { area }, { text } or { mine }
+    chosen = false, // the reader chose that here; otherwise it is everywhere, or the place from another part of the app
+    again = null, // how the list was left, when Back brings it once more
     far = false, // the reader wants the nearest live video, however far away it is
     resting = false; // nothing was touched for a long time, so the videos stopped
 
@@ -118,7 +135,7 @@ export async function cameras() {
     most: () => (auto && !resting && !covered ? most() : 0),
     foot: (d, x, el, k) => {
       const where = h('p', { class: 's' }, d.sub + away(k));
-      near(x).then(t => t && where.append(`, ${t}`));
+      near(d).then(t => t && where.append(`, ${t}`));
       return [
         h(
           'div',
@@ -145,6 +162,7 @@ export async function cameras() {
           btn('Whole screen', () => large(x), 'sm ghost whole', { 'aria-label': `Whole screen: ${d.title}` }),
           btn('On the map', () => onMap(d, x), 'sm ghost', { 'aria-label': `On the map: ${d.title}` }),
           keepBtn(() => kept(d, x), { cls: 'sm ghost' }),
+          ownLink(d),
         ),
       ];
     },
@@ -157,6 +175,18 @@ export async function cameras() {
     W.go({ name: d.title, lat: x.la, lon: x.lo, zoom: 13 });
     W.select(d, [x.lo, x.la]);
   }
+
+  /* How the list of each place was left, by its address: the going back in the browser finds it like that. */
+  const left = new Map();
+  function leave() {
+    if (!title.textContent) return;
+    const a = addressOf(at);
+    left.delete(a);
+    left.set(a, { kind: kind.value, far, list: tiles.all(), n: tiles.count(), top: el.scrollTop });
+    if (left.size > 10) left.delete(left.keys().next().value);
+  }
+  /** Fills the wall. A list that was left is the same again, also where it was a mix. */
+  const fill = l => tiles.show(again && !at?.mine ? again.list : l, again?.n);
 
   const words = { live: 'live video', video: 'video', views: 'views of nature', all: '' };
   /** A button that shows what the chosen kind leaves out. */
@@ -181,7 +211,7 @@ export async function cameras() {
     if (at?.mine) {
       const { cams, lost } = mine.find(all.cams);
       title.textContent = 'My cameras';
-      tiles.show(cams.map(x => ({ x })));
+      fill(cams.map(x => ({ x })));
       out.textContent = cams.length
         ? 'In the order in which you added them. They are kept in this browser.'
         : lost.length
@@ -196,7 +226,7 @@ export async function cameras() {
         some = pool.filter(fits),
         text = at?.text && `“${at.text}”`;
       title.textContent = !at ? 'From everywhere' : at.area || text;
-      tiles.show(mix(some.length ? some : pool));
+      fill(mix(some.length ? some : pool));
       if (!pool.length) {
         out.textContent = text
           ? `No camera has ${text} in its name. Type a city or an address to see the nearest ones.`
@@ -222,14 +252,14 @@ export async function cameras() {
       good = close.filter(c => fits(c.x));
     title.textContent = 'Near ' + at.name;
     if (good.length || !close.length || far) {
-      tiles.show(some);
+      fill(some);
       out.textContent = good.length
         ? `${plural(good.length, 'camera')}${withWord} within ${dist(NEAR)}, the nearest first.`
         : `No camera${withWord} within ${dist(NEAR)} of ${at.name}. The nearest one is ${dist(some[0].k)} away.`;
       offerRest(close.length - good.length, 'here');
     } else {
       // nobody streams here, but there is something to see
-      tiles.show(close);
+      fill(close);
       out.textContent = `No ${word} within ${dist(NEAR)} of ${at.name} in these lists. ${only(close.map(c => c.x))}, the nearest first.`;
       offer.append(
         btn(
@@ -289,8 +319,12 @@ export async function cameras() {
         : mid && { name: text, lat: mid.la, lon: mid.lo };
     if (p && round(p) && (area ? at?.area === area : at?.text === text)) goHere({ name: p.name, lat: p.lat, lon: p.lon }, 'cams');
   }
-  /** p: { name, lat, lon }, { area }, { text }, { mine } or null for everywhere. quiet: the reader did not type or press this just now. */
-  function show(p, { quiet, secret } = {}) {
+  /**
+   * p: { name, lat, lon, own }, { area }, { text }, { mine } or null for everywhere. quiet: the reader did not type or press this just
+   * now. lent: it comes from another part of the app.
+   */
+  function show(p, { quiet, lent } = {}) {
+    leave();
     at = !p
       ? null
       : p.area
@@ -299,30 +333,23 @@ export async function cameras() {
           ? { text: p.text }
           : p.mine
             ? { mine: true }
-            : { name: p.name, lat: p.lat, lon: p.lon };
-    put('cams.at', at || undefined);
-    far = false;
+            : { name: p.own ? OWN : p.name, lat: p.lat, lon: p.lon, ...(p.own && { own: true }) };
+    chosen = !lent;
+    if (!lent) put('cams.at', at || undefined);
+    const was = quiet && left.get(addressOf(at));
+    again = was?.kind === kind.value ? was : null;
+    far = !!again?.far;
     if (!quiet) wake();
-    if (!quiet && at?.name) goHere({ ...at, own: secret }, 'cams');
+    if (!quiet && at?.name) goHere(at, 'cams');
     if (!quiet && (at?.area || at?.text)) share(at);
-    if (!quiet && !secret) {
-      // the address holds the place, so that it can be kept or sent to somebody
-      const s = !at
-        ? ''
-        : '/' +
-          (at.area
-            ? encodeURIComponent(at.area)
-            : at.text
-              ? 'find:' + encodeURIComponent(at.text)
-              : at.mine
-                ? 'mine'
-                : `${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
-      history.replaceState(null, '', '#/cameras' + s);
-    }
+    // the address holds the place, so that it can be kept or sent to somebody, and each new one is a step for going back
+    if (!quiet && location.hash !== addressOf(at)) location.hash = addressOf(at);
     draw();
     // on a phone the search takes up the first screen, so the cameras are brought into view
-    if (quiet) el.scrollTop = 0;
-    else if (compact()) {
+    if (quiet) {
+      el.scrollTop = again?.top || 0;
+      again = null;
+    } else if (compact()) {
       search.input.blur();
       title.scrollIntoView();
     } else el.scrollTop = 0;
@@ -340,7 +367,7 @@ export async function cameras() {
       navigator.geolocation.getCurrentPosition(
         x => {
           me.disabled = false;
-          show({ name: 'your location', lat: x.coords.latitude, lon: x.coords.longitude }, { secret: true });
+          show({ own: true, lat: x.coords.latitude, lon: x.coords.longitude });
         },
         e => {
           me.disabled = false;
@@ -354,11 +381,11 @@ export async function cameras() {
       );
     }),
     // the place that was looked at in another part of the app
-    same = btn('', () => show(here(), { secret: here().own }), '', { hidden: true });
+    same = btn('', () => show(here()), '', { hidden: true });
   function offerHere() {
     const p = here();
     same.hidden = !p || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
-    same.textContent = p ? 'Near ' + (p.own ? 'your location' : p.name) : '';
+    same.textContent = p ? 'Near ' + (p.own ? OWN : p.name) : '';
   }
 
   /* When nobody has touched anything for a long time, the videos stop: they would go on loading all night. */
@@ -442,29 +469,39 @@ export async function cameras() {
   addEventListener('hb:units', () => title.textContent && draw());
   return {
     el,
-    /* sub: what stands after #/cameras/ in the address: an area, "find:" and a name, "mine", or a place as "lat,lon,name" */
+    /* sub: what stands after #/cameras/ in the address: an area, "find:" and a name, "mine", "near", or a place as "lat,lon,name" */
     open(sub) {
-      let p = null;
-      const [la, lo, ...name] = (sub || '').split(',');
+      const first = !title.textContent,
+        last = first && pref('cams.at', null),
+        [la, lo, ...name] = (sub || '').split(',');
+      let p; // stays undefined when the address names nothing that is known
       try {
         if (name.length && Math.abs(+la) <= 90 && Math.abs(+lo) <= 180)
           p = { lat: +la, lon: +lo, name: decodeURIComponent(name.join(',')).slice(0, 80) };
         else if (sub === 'mine') p = { mine: true };
+        else if (sub === 'near') p = [at, last, here()].find(x => x?.own);
         else if (sub) {
           const text = decodeURIComponent(sub);
-          p = text.startsWith('find:') ? { text: text.slice(5, 85) } : known(text) ? { area: text } : null;
-        }
+          if (text.startsWith('find:')) p = { text: text.slice(5, 85) };
+          else if (known(text)) p = { area: text };
+        } else if (chosen && history.state?.cams === 'everywhere') p = null; // noted below
       } catch {
-        /* an address that cannot be read shows everything */
+        /* an address that cannot be read shows what is there already, or everything */
       }
-      const equal =
-        p && at && p.area === at.area && p.text === at.text && p.mine === at.mine && p.name === at.name && p.lat === at.lat;
-      if (p && !equal) show(p, { quiet: true });
-      else if (!title.textContent) {
-        const last = pref('cams.at', null);
-        at = last?.area ? (known(last.area) ? last : null) : last?.name || last?.text || last?.mine ? last : null;
-        draw();
+      if (p !== undefined) {
+        if (first || addressOf(p) !== addressOf(at)) show(p, { quiet: true });
+      } else {
+        if (first && (last?.area ? known(last.area) : last?.name || last?.text || last?.mine))
+          show({ ...last, own: last.own || last.name === OWN }, { quiet: true });
+        // who has chosen nothing here yet begins with the place from another part of the app; where the reader is waits for a press
+        const h = here();
+        if (!chosen && h && !h.own && h.by !== 'cams') {
+          if (addressOf(h) !== addressOf(at)) show(h, { quiet: true, lent: true });
+        } else if (!title.textContent) draw();
       }
+      // the bare address means "go on here", so this step of the history is given the address of what it shows
+      if (at ? location.hash !== addressOf(at) : sub || !history.state)
+        history.replaceState(at ? null : { cams: 'everywhere' }, '', addressOf(at));
       wake();
       offerHere();
       tiles.sync();

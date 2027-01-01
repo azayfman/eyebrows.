@@ -19,6 +19,8 @@
 //   every   minutes between two looks at it, where the usual two would be too many
 //   terms   [what the publisher says about reuse, where]
 //   note    what a reader should know about it
+//   lang    the language of its descriptions where that is not English: 'sv'. They are shown as they came, and nothing is concluded from
+//           their words, because what the rest of the code knows are English words. The titles are translated all the same
 //   ask(q)  asks for the reports; see ask.js. Its rows: { id, what, when, lat, lon } and, where they are known, detail, where, state,
 //           place (what kind of place it was) and case (the number of the incident, which several offences can share)
 import { MORE } from './more.js';

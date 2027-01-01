@@ -1,6 +1,8 @@
-import { h, set, panel, btn, link, toast, plural, num, fold, debounce, ago, spinner, safeUrl } from '../core/dom.js';
+import { h, set, panel, btn, link, toast, plural, num, fold, debounce, ago, spinner, safeUrl, compact } from '../core/dom.js';
+import { get as pref, put } from '../core/store.js';
 import { snap } from '../core/net.js';
 // The tool directory: other people's tools for open research, sorted, with a search. Only links; nothing is asked from here.
+// A row: [name, address, text, group, subgroup, marks, [[group, subgroup], ...] when it stands under more subjects].
 const MARKS = [
     [1, 'Needs an account'],
     [2, 'Paid', 'warn'],
@@ -11,7 +13,8 @@ const MARKS = [
     [64, 'The other side may notice', 'warn'],
     [128, 'Gave no answer when we checked', 'warn'],
   ],
-  STEP = 60;
+  STEP = 60,
+  STARS = 'tools.mine'; // the addresses of the tools with a star
 export function toolsTab() {
   let s,
     most = STEP;
@@ -21,24 +24,60 @@ export function toolsTab() {
     free = tick('Only free ones'),
     open = tick('Only without an account'),
     web = tick('Only what runs in the browser'),
+    mine = tick(''),
+    limits = [mine, free, open, web],
+    starred = () => pref(STARS, []),
+    subjects = r => [r.slice(3, 5), ...(r[6] || [])],
     on = l => l.firstChild.checked,
     out = h('div', spinner()),
     about = h('p', { class: 'fine' });
+  /** Says how many limits are set, for when they are folded away on a phone. */
+  const more = h('summary', 'Subject and limits');
+  function star(r) {
+    const has = () => starred().includes(r[1]),
+      b = btn('', () => {
+        if (!put(STARS, has() ? starred().filter(u => u !== r[1]) : [...starred(), r[1]]))
+            toast('This browser would not keep it. It may have no room left.', 'bad');
+        say();
+        count();
+        if (on(mine) && !has()) draw();
+      }, 'sm star'), // prettier-ignore
+      say = () => {
+        b.textContent = has() ? '★' : '☆';
+        b.setAttribute('aria-pressed', has());
+        b.setAttribute('aria-label', has() ? `Remove the star of ${r[0]}` : `Give ${r[0]} a star`);
+      };
+    say();
+    return b;
+  }
+  const count = () => set(mine.lastChild, `★ My tools (${num(starred().length)})`);
   function draw() {
     if (!s) return;
+    const set_ = limits.filter(on).length + (of.value !== '');
+    more.textContent = `Subject and limits${set_ ? ` (${set_} set)` : ''}`;
     const w = fold(q.value).split(/\s+/).filter(Boolean),
+      my = new Set(starred()),
       not = (on(free) ? 2 | 4 : 0) | (on(open) ? 1 : 0) | (on(web) ? 8 : 0),
       hits = s.data.rows.filter(
-        r => (of.value === '' || r[3] === +of.value) && !(r[5] & not) && (!w.length || w.every(x => s.words.get(r).includes(x))),
+        r =>
+          (of.value === '' || subjects(r).some(x => x[0] === +of.value)) &&
+          !(r[5] & not) &&
+          (!on(mine) || my.has(r[1])) &&
+          (!w.length || w.every(x => s.words.get(r).includes(x))),
       );
-    // a tool that carries the word in its name comes first
-    if (w.length) hits.sort((a, b) => w.every(x => fold(b[0]).includes(x)) - w.every(x => fold(a[0]).includes(x)));
+    // those with a star come first, then those that carry the word in their name
+    const first = r => 2 * my.has(r[1]) + (w.length && w.every(x => fold(r[0]).includes(x)));
+    hits.sort((a, b) => first(b) - first(a));
     set(
       out,
       h(
         'p',
         { class: 'note', role: 'status' },
-        hits.length ? plural(hits.length, 'tool') : 'No tool fits. Try another word, or fewer limits.',
+        hits.length
+          ? plural(hits.length, 'tool')
+          : on(mine) && !my.size
+            ? 'No tool has a star yet. Press the star beside one to find it again here.'
+            : 'No tool fits. Try another word, or fewer limits.',
       ),
       h(
         'ul',
@@ -49,11 +88,18 @@ export function toolsTab() {
             h(
               'div',
               { class: 'row' },
+              star(r),
               h('b', { style: { overflowWrap: 'anywhere' } }, link(r[0], safeUrl(r[1]))),
               MARKS.filter(m => r[5] & m[0]).map(m => h('span', { class: 'tag ' + (m[2] || '') }, m[1])),
             ),
             r[2] && h('div', r[2]),
-            h('div', { class: 'fine' }, [s.data.groups[r[3]], r[4]].filter(Boolean).join(', ')),
+            h(
+              'div',
+              { class: 'fine' },
+              subjects(r)
+                .map(([g, sub]) => [s.data.groups[g], sub].filter(Boolean).join(', '))
+                .join(' · '),
+            ),
           ),
         ),
       ),
@@ -63,12 +109,21 @@ export function toolsTab() {
   const again = () => ((most = STEP), draw());
   q.oninput = debounce(again, 150);
   of.onchange = again;
-  for (const l of [free, open, web]) l.firstChild.onchange = again;
+  for (const l of limits) l.firstChild.onchange = again;
+  count();
   function load() {
     set(out, spinner());
     snap('tools')
       .then(x => {
-        s = { ...x, words: new Map(x.data.rows.map(r => [r, fold([r[0], r[2], x.data.groups[r[3]], r[4]].join(' '))])) };
+        s = {
+          ...x,
+          words: new Map(
+            x.data.rows.map(r => [
+              r,
+              fold([r[0], r[2], ...subjects(r).map(([g, sub]) => `${x.data.groups[g]} ${sub}`)].join(' ')),
+            ]),
+          ),
+        };
         of.append(
           ...x.data.groups
             .map((g, i) => [g, i])
@@ -79,7 +134,7 @@ export function toolsTab() {
           about,
           'The list is the ',
           link('OSINT Framework', 'https://osintframework.com/'),
-          ` (MIT licence), copied ${ago(x.updated)}. Once a month Highbrow checks that their addresses still work. It does not run or judge these tools. Left out: tools that look up private people, faces, phones or leaked passwords, and cameras that are not meant to be public.`,
+          ` (MIT licence), copied ${ago(x.updated)}. Once a month Highbrow checks that their addresses still work. It does not run or judge these tools. Left out is what says of itself that it looks up private people, faces, phones or leaked passwords, or shows cameras that are not meant to be public, and what nobody describes.`,
         );
         draw();
       })
@@ -102,11 +157,8 @@ export function toolsTab() {
           { class: 'col' },
           h('p', { class: 'note' }, 'Tools of others for open research, sorted by subject. Each opens on its own site.'),
           q,
-          of,
-          free,
-          open,
-          web,
-          about,
+          // on a phone the tools come right under the search
+          h('details', { class: 'grp', open: !compact() }, more, h('div', { class: 'col' }, of, limits, about)),
         ),
         { hide: false },
       ),
@@ -117,7 +169,7 @@ export function toolsTab() {
   el.ask = (kind, text) => {
     q.value = text;
     of.value = '';
-    for (const l of [free, open, web]) l.firstChild.checked = false;
+    for (const l of limits) l.firstChild.checked = false;
     most = STEP;
     draw();
   };

@@ -462,7 +462,8 @@ export function itemSide(V, act) {
       h(
         'p',
         { class: 'fine' },
-        `From ${G.sources(n)
+        // not “From”: a person in a register of Norway need not be from Norway
+        `Source: ${G.sources(n)
           .map(x => (x === 'You' ? 'you' : x))
           .join(', ')}. Added ${ago(n.at)}.`,
       ),
@@ -478,7 +479,8 @@ export function itemSide(V, act) {
         { class: 'row' },
         n.url && link('Open source page', n.url),
         n.kind === 'url' && web(n.label) && n.label !== n.url && link('Open page', n.label),
-        n.lat != null && btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' }),
+        (n.lat != null || act.way(n)) && btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' }),
+        n.kind === 'place' && btn('Everything around it', () => act.around(n), 'sm', { 'data-k': 'around' }),
         n.lat != null &&
           h(
             'a',
@@ -487,7 +489,7 @@ export function itemSide(V, act) {
               href: geoLink({ lat: n.lat, lon: n.lon, name: n.label }),
               title: 'Satellite pictures, Sun and shadow, and what is near it',
             },
-            'Open in Geoint',
+            'Open in Geolocation',
           ),
       ),
       E.length > 0 && [

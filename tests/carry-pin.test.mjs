@@ -47,7 +47,9 @@ const jobs = [
 
   // new to every part, so each begins with it or offers it
   await go('#/cameras');
-  await ok('Cameras offers it', button, ['.camfind', `Near ${name}`]);
+  await ok('Cameras begins with it', x => document.querySelector('.camhead')?.textContent === x, `Near ${name}`);
+  await go('#/investigate/around');
+  await ok('Around a place offers it', button, ['.desk .tries', `Start at ${name}`]);
   await go('#/astro/sky');
   await ok('the Night sky is the one over it', sky, name);
   await go('#/map/world');
@@ -68,9 +70,7 @@ const jobs = [
   await go('#/map/crime');
   await ok('coordinates typed in Geoint are offered in Crime', button, ['.crimeboard', `Near ${TYPED}`]);
   await go('#/cameras');
-  await ok('and in Cameras', button, ['.camfind', `Near ${TYPED}`]);
-  await p.click(`.camfind button:text-is("Near ${TYPED}")`);
-  await ok('where one press shows what is near', x => document.querySelector('.camhead')?.textContent === x, `Near ${TYPED}`);
+  await ok('and Cameras shows what is near', x => document.querySelector('.camhead')?.textContent === x, `Near ${TYPED}`);
   await go('#/astro/sky');
   await ok('and the Night sky moves there', sky, TYPED);
 

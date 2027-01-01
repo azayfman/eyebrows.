@@ -9,8 +9,8 @@ import { covers, oldCopies } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { WHY, block, tidy } from '../js/crime/tidy.js';
 import { american, dated, moment, there } from '../js/crime/time.js';
-import { plain, said } from '../js/crime/words.js';
-import { canberra } from '../js/crime/world.js';
+import { WHOLE, plain, said } from '../js/crime/words.js';
+import { canberra, sweden } from '../js/crime/world.js';
 
 const { check, done } = checks('crime'),
   DAY = 864e5;
@@ -138,10 +138,102 @@ check(
   check('neither are those that publishers really wrote', !seen.length, seen);
   const weakAlone = weak.slice(0, -1).filter(t => !why(t));
   check('the same words alone are no crime', !weakAlone.length, weakAlone);
-  const strong = ['Mental health', 'Overdose', 'Missing person', 'Suicide', 'Sex offender registration'].filter(
-    t => why(`${t} - assault`) !== 'health',
+  const strong = ['Mental health', 'Overdose', 'Missing person', 'Suicide'].filter(t => why(`${t} - assault`) !== 'health');
+  check('what tells about somebody’s health stays out beside a crime too', !strong.length, strong);
+  // offences as the FBI names them, and what callers report; each with every way to write that an ambulance came too
+  const notes = [
+      '{} Medical',
+      '{} Medic',
+      '{}, medics',
+      '{}, medics on scene',
+      '{} / EMS',
+      '{}, ambulance called',
+      'Medical - {}',
+    ],
+    offences = [
+      ...['Animal cruelty', 'Arson', 'Aggravated assault', 'Simple assault', 'Intimidation', 'Bribery', 'Burglary'],
+      ...['Counterfeiting', 'Destruction of property', 'Embezzlement', 'Extortion', 'False pretenses', 'Impersonation'],
+      ...['Credit card fraud', 'Identity theft', 'Hacking', 'Gambling offense', 'Murder', 'Negligent manslaughter'],
+      ...['Human trafficking', 'Kidnapping', 'Shoplifting', 'Theft from building', 'Motor vehicle theft', 'Pornography'],
+      ...['Prostitution', 'Robbery', 'Rape', 'Sodomy', 'Fondling', 'Incest', 'Stolen property offense', 'Weapon law violation'],
+      ...['Drug violation', 'Drug equipment violation', 'Bad checks', 'Curfew violation', 'Disorderly conduct', 'Trespass'],
+      ...['Driving under the influence', 'Family offenses', 'Liquor law violation', 'Peeping tom', 'Flight to avoid arrest'],
+      ...['Sex offences', 'Sex crimes', 'Violence or sexual offence', 'Domestic violence', 'Home invasion', 'Injury to a child'],
+      ...[
+        'Cutting',
+        'Stabbing',
+        'Shooting',
+        'Shots fired',
+        'Explosion',
+        'Fireworks',
+        'Graffiti',
+        'Hostage',
+        'Carjacking',
+        'Riot',
+      ],
+      ...['Break and enter', 'Car taken without permission', 'False imprisonment', 'Drunk driver', 'Hit and run', 'Fight'],
+      ...['Officer in trouble', 'Officer needs help', 'Hazardous materials', 'Gas leak', 'Violation of a court order', 'UUMV'],
+    ],
+    hidden = offences.flatMap(t => notes.map(n => n.replace('{}', t)).filter(t => why(t)));
+  check('an offence with an ambulance beside it is never left out', !hidden.length, hidden);
+  const ill = [
+      ...['Sick child', 'Child choking', 'Childbirth', 'Burns', 'Drug reaction', 'Allergic reaction', 'Chest pain', 'Seizure'],
+      ...['Intoxicated person', 'Drugs', 'Alcohol', 'Motorist', 'Person in the street', 'Man sleeping in car', 'Elderly person'],
+      ...['Injured person', 'Unconscious person', 'Fall', 'Patient', 'Unknown problem', 'Child', 'Alarm', 'Diabetic', 'Trauma'],
+    ],
+    told = ill.flatMap(t => notes.map(n => n.replace('{}', t)).filter(t => why(t) !== 'health'));
+  check('somebody who is ill stays out, whatever else the title says about them', !told.length, told);
+  check(
+    'an illness is left out without an ambulance too',
+    !left({}, 'SENILE PERSON', 'COMMUNICABLE DISEASE', 'CHEST PAIN', 'Unconscious person', 'Seizure').length,
   );
-  check('what tells about somebody’s health or a register stays out beside a crime too', !strong.length, strong);
+  // the words put in place of a short title have to do with what is left out: none of them may hide a report
+  const own = Object.entries(WHOLE).filter(([k, t]) => t && why(k) === 'health');
+  check('our own words for a title never make it a call about health', !own.length, own);
+  check(
+    'an officer, medic or firefighter in trouble is shown',
+    left({}, 'dpd dems dfd n tro', 'EMS UNIT NEEDS ASSISTANCE').join('|') ===
+      'Officer, medic or firefighter in trouble|Ems unit needs assistance',
+    left({}, 'dpd dems dfd n tro', 'EMS UNIT NEEDS ASSISTANCE'),
+  );
+  const registers = ['SEX OFFENDER REGISTRATION', 'Fail to register - sex offender', 'VIOLATION AFTER INCARCERATION'];
+  check(
+    'registers of offenders are left out for a reason of their own',
+    registers.every(t => why(t) === 'register'),
+    registers.map(t => why(t)),
+  );
+  // Sweden: sentences in another language are shown as they came, and nothing is concluded from their words
+  const swedish = (type, summary) => {
+      const r = sweden({
+        id: 1,
+        type,
+        summary,
+        datetime: '2026-06-01 20:00:00 +02:00',
+        location: { name: 'Malå', gps: '65.18,18.74' },
+      });
+      return (
+        r && tidy({ id: 'sweden', kind: 'crime', lang: 'sv', tz: 'Europe/Stockholm' }, [r], { lat: 65.18, lon: 18.74 }, 5).rows[0]
+      );
+    },
+    sentence = 'Från Malå: frågor om ett fel på sex bilar, mc och res/hab w/o vapen vid S:t Eriksplan.',
+    abroad = swedish('Stöld', sentence),
+    other = swedish('Övrigt', 'Man med gun och fire, shooting, sex personer.');
+  check('a Swedish sentence stays as it is written', abroad?.detail === sentence && abroad.what === 'Theft', abroad);
+  check('and so does the name of the place', abroad?.where === 'Malå', abroad);
+  check('its words name no group, no weapon and no fire', other.group === 'other' && !other.guns && !other.fires, other);
+  check('a kind without an English word keeps its own', swedish('Ny sort', 'Från Umeå.')?.detail === 'Ny sort. Från Umeå.');
+  check(
+    'hours of the press office, missing people and illness are no events',
+    ![
+      swedish('Övrigt', 'Efter klockan 22:00 finns ingen presstalesperson i tjänst.'),
+      swedish('Försvunnen person', 'Man i Malå.'),
+      swedish('Sjukdom/olycksfall', 'Man i Malå.'),
+    ].some(Boolean),
+  );
+  check(
+    'every publisher that writes in another language says so',
+    SOURCES.filter(s => /are in (?!English)[A-Z]/.test(s.note)).every(s => /^[a-z]{2}$/.test(s.lang)),
+  );
   const medical = ['WORKING CODE', 'Cardiac arrest', 'DOA Medical', 'Transient/Homeless', 'Drowning'].filter(
     t => why(t) !== 'health',
   );
@@ -222,6 +314,10 @@ for (const [group, ...titles] of [
   ['other', 'Auto Fire Alarm', 'BURGLARY ALARM', 'Robbery alarm', 'Suspicious person in vehicle', 'SUSPICIOUS VEHICLE'],
   ['drugs', 'NARCOTICS', 'Anti-social behaviour', 'Public order offence', 'CRIMINAL TRESPASS', 'Disorderly conduct'],
   ['other', 'INTERFERENCE WITH PUBLIC OFFICER', 'Other crime', ''],
+  // somebody who is alarmed, and a firefighter, are no alarm and no fire
+  ['drugs', 'Public Indecency - Exposure of Genitals Causing Alarm to Another', 'Disorderly conduct, annoy or alarm'],
+  ['other', 'Officer, medic or firefighter in trouble', 'Medical alarm', 'Alarm to check'],
+  ['theft', 'THEFT OF ALARM DEACTIVATION DEVICES'],
 ])
   for (const t of titles) check(`“${t}” belongs to ${group}`, groupOf(t) === group, groupOf(t));
 for (const [t, is] of Object.entries({
@@ -346,6 +442,27 @@ for (const [from, to] of [
   ['Robbery by Force or Fear Medic', 'Robbery by Force or Fear, ambulance called'],
   ['ASSAULT W/DEADLY WEAPON:NOT F/ARM', 'Assault with deadly weapon: not a firearm'],
   ['ILL DISCHARGE OF FIREARM', 'Illegal discharge of firearm'],
+  // short forms that mean several things
+  ['THEFT OF PROP (AUTO ACC) <$100 - (NOT EMP)', 'Theft of property (car parts), up to $100 - (not emp)'],
+  ['CHILD ABUSE W/POSS GBI/DTH', 'Child abuse with possible great bodily injury / death'],
+  ['DIST OF SEXUALLY EXPLICIT IMAGES', 'Distribution of sexually explicit images'],
+  ['DIST PEACE', 'Disturbing the peace'],
+  ['Dis Conduct', 'Disorderly Conduct'],
+  ['THEFT BY FAIL TO MAKE REQ DISP OF PROPERTY', 'Theft by fail to make required disposition of property'],
+  ['HARASSMENT-REPEATED ELECTRONIC COMM - THREAT', 'Harassment-repeated electronic communication - threat'],
+  ['COMP THEFT', 'Computer theft'],
+  ['DRIV:SUSP/ETC LIC', 'Driv: suspended / etc lic'],
+  ['FALSE PRETENSE/SWINDL/CONF GAM', 'False pretense / swindl / confidence game'],
+  ['TRAF IN MARIJUANA', 'Trafficking in marijuana'],
+  ['MVI REQUIRED/EXPIRED', 'Vehicle inspection required / expired'],
+  ['OBSTRUCT CRIMINAL INVEST', 'Obstruct criminal investigation'],
+  ['GREAT WESTERN HWY', 'Great western highway'],
+  ['RCVD STLN VEH FOR OTHER AGENCY', 'Recovered stolen vehicle for other agency'],
+  // titles that are only known once their short forms are words
+  ['theft unauth use of ftd', 'Theft with a bank card'],
+  ['MMDP - MISD MARIJUANA DIVERISON PROGRAM', 'Marijuana, a small amount'],
+  ['UUMV Medical', 'Car taken without permission, ambulance called'],
+  ['Assault on EMS', 'Assault on EMS'],
   ['', ''],
 ])
   check(`“${from}” is shown in whole words`, said(from) === to, said(from));
@@ -356,6 +473,9 @@ for (const [from, to] of [
     all.every(t => said(t) === t),
     all,
   );
+  // what is shown came through once already where a copy of it is kept
+  const twice = Object.keys(WHOLE).filter(t => said(said(t)) !== said(t));
+  check('and our own words do too', !twice.length, twice);
 }
 
 /* ---- what is measured with ---- */

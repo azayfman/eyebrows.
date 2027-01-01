@@ -332,7 +332,7 @@ const jobs = [
       const real = Date.now;
       window.ahead = 0;
       Date.now = () => real() + window.ahead;
-      S.select({ title: 'Cam', img: 'https://cam.test/a.png', liveImg: true }, [10, 10]);
+      S.select({ title: 'Cam', img: 'https://cam.test/a.png', liveImg: true, pace: 20 }, [10, 10]);
     });
     await until(p, () => document.querySelector('.camimg')?.naturalWidth);
     const n1 = pictures;

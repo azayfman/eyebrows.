@@ -27,17 +27,20 @@ for (const [on, opts] of [
   await look('Chicago');
   check(
     `${on}: the card of a place leads on to the other parts`,
-    (await p.locator(card + ' button').allTextContents()).join() === 'Crimes,Cameras,Night sky,Open in Geoint',
+    (await p.locator(card + ' button').allTextContents()).join() === 'Crimes,Cameras,Night sky,Open in Geolocation',
     await p.locator(card + ' button').allTextContents(),
   );
 
   // looked up once, and then only the parts are opened
   await go('#/cameras');
   check(
-    `${on}: Cameras offers it`,
-    await comes(() =>
-      [...document.querySelectorAll('.camscreen button')].some(b => b.textContent === 'Near Chicago' && b.offsetWidth),
+    `${on}: Cameras begins with it`,
+    await comes(
+      () =>
+        document.querySelector('.camhead')?.textContent === 'Near Chicago' &&
+        /^#\/cameras\/41\.\d+,-87\.\d+,Chicago$/.test(location.hash),
     ),
+    p.url(),
   );
   await go('#/astro/sky');
   check(`${on}: the Night sky is the one over it`, await comes(() => document.querySelector('#astroplace')?.value === 'Chicago'));
@@ -57,7 +60,7 @@ for (const [on, opts] of [
   for (const [place, button, right] of [
     ['Denver', 'Cameras', () => /Denver/.test(document.querySelector('.camhead')?.textContent)],
     ['Boston', 'Night sky', () => location.hash === '#/astro/sky' && document.querySelector('#astroplace')?.value === 'Boston'],
-    ['Seattle', 'Open in Geoint', () => /Shown: Seattle/.test(document.querySelector('.desk')?.textContent)],
+    ['Seattle', 'Open in Geolocation', () => /Shown: Seattle/.test(document.querySelector('.desk')?.textContent)],
     ['Houston', 'Crimes', () => /^#\/map\/crime\/29\.\d+,-95\.\d+,Houston$/.test(location.hash)],
   ]) {
     await go('#/map/world');

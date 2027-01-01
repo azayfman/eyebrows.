@@ -1,0 +1,145 @@
+// "Around a place": the layers of the map and the crimes around one spot, in one table. Also the line with all parts of Investigate.
+import { serve, browser, context, open, checks, phone, told } from './lib.mjs';
+const { check, done } = checks('around');
+
+const day = n => new Date(Date.now() - n * 864e5).toISOString(),
+  file = (data, more) => JSON.stringify({ updated: day(0), source: 'Test list', data, ...more }),
+  // around 41.88, -87.63: two readers within 5 km and one in another town
+  FILES = {
+    alpr: file({ brand: ['Maker A'], op: [''], rows: [[41.89, -87.63, 90, 0, 0], [41.9, -87.64, -1, 0, 0], [30, -87, 0, 0, 0]] }), // prettier-ignore
+    airports: null, // missing: this list cannot be read
+    nofly: file({
+      rows: [['1/1', 'VIP', 'Chicago, IL', day(1), day(-1), [{ name: 'Area A', times: [], ring: [[-88, 41], [-87, 41], [-87, 42.5], [-88, 42.5], [-88, 41]] }]]], // prettier-ignore
+    }),
+  };
+const srv = await serve(p => {
+    const id = /^data\/(\w+)\.json$/.exec(p)?.[1];
+    if (id && FILES[id] === null) throw new Error('missing');
+    if (id && FILES[id]) return FILES[id];
+  }),
+  br = await browser(),
+  answers = {
+    'earthquake.usgs.gov': {
+      features: [
+        { id: 'a', geometry: { coordinates: [-87.6, 41.5, 5] }, properties: { mag: 2.5, place: 'near Testville', time: Date.now() - 36e5, url: 'https://example.org/q' } }, // prettier-ignore
+        { id: 'b', geometry: { coordinates: [-87.6, 42.4, 5] }, properties: { mag: 2.1, place: 'near Oldtown', time: Date.now() - 5 * 36e5, url: 'https://example.org/r' } }, // prettier-ignore
+      ],
+    },
+  };
+
+for (const [on, opts] of [
+  ['desktop', {}],
+  ['phone', phone],
+]) {
+  const ctx = await context(br, { answers, ...opts }),
+    { p, errs } = await open(ctx, srv.base, '#/investigate/around'),
+    out = p.locator('.around'),
+    row = name => out.locator('tr', { has: p.getByRole('button', { name, exact: true }) }),
+    says = async l => (await l.innerText()).replace(/\s+/g, ' ');
+  const q = p.getByLabel('Town, address or coordinates');
+  await q.fill('41.88, -87.63');
+  await q.press('Enter');
+  await p.getByText(/lists? of \d+ know something around/).waitFor({ timeout: 90e3 });
+  let t = await says(row('License plate readers'));
+  check(`${on}: how many there are, how far the nearest is`, /2 within 5 km.*(1\.1|1\.2) km/.test(t), t);
+  t = await says(row('Earthquakes'));
+  check(`${on}: the newest and the nearest need not be the same`, /2 within 200 km.*42 km.*60 min ago|1 h ago/.test(t), t);
+  t = await says(row('Temporary no-fly zones (US)'));
+  check(`${on}: inside an area is “right here”`, /1 within 50 km.*Right here/.test(t), t);
+  t = await says(out.locator('.noanswer'));
+  check(
+    `${on}: a list that cannot be read is named and can be asked again`,
+    /Airports did not answer/.test(t) && /Try again/.test(t),
+    t,
+  );
+  t = await says(out);
+  check(
+    `${on}: what has nothing near by is named too, with how far it was looked`,
+    /Nothing near by in:.*Sea ports \(50 km/.test(t),
+    t.slice(-700),
+  );
+  check(`${on}: and that this proves nothing`, /none found does not mean there are none/.test(t));
+  const more = row('License plate readers').getByRole('button', { name: 'License plate readers' });
+  await more.click();
+  check(
+    `${on}: a row opens, keeps the focus and lists the nearest`,
+    (await more.getAttribute('aria-expanded')) === 'true' &&
+      (await more.evaluate(e => e === document.activeElement)) &&
+      (await out.locator('.nearby .hit').count()) === 2,
+  );
+  await out.locator('.nearby .hit').first().getByRole('button', { name: 'Add' }).click();
+  await out.locator('.nearby').getByText('Saved').waitFor();
+  await row('Earthquakes').getByRole('button', { name: 'Add' }).click();
+  await p.waitForFunction(() => /Saved to your case/.test(globalThis.TOLD.join()));
+  const c = await p.evaluate(async () => {
+    const { M } = await import(new URL('js/inv/model.js', document.baseURI));
+    return { nodes: M.c.nodes.map(n => [n.kind, n.label, n.facts]), edges: M.c.edges.map(e => e.label) };
+  });
+  const place = c.nodes.find(n => /^41\.88/.test(n[1]));
+  check(
+    `${on}: the number goes into the case with the place, and the nearest ones with their distance`,
+    place?.[0] === 'place' &&
+      JSON.stringify(place[2]).includes('"2"') &&
+      c.nodes.filter(n => n[0] === 'event' && /near (Testville|Oldtown)/.test(n[1])).length === 2 &&
+      c.edges.includes('near'),
+    c,
+  );
+  check(`${on}: what was saved is told`, /with 1 number and 2 items/.test(await told(p)), await told(p));
+  await q.fill('France');
+  await q.press('Enter');
+  await p.getByText('is a whole country').waitFor();
+  check(`${on}: fits the width`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  /* ---- the line with the parts ---- */
+  const bar = p.locator('.tabbar'),
+    width = () => bar.evaluate(e => [e.firstChild.scrollWidth <= e.clientWidth, e.querySelectorAll('button').length]);
+  const [fits, buttons] = await width();
+  check(
+    `${on}: all parts are in sight or in a menu, nothing is cut off`,
+    fits && (on === 'phone' ? buttons === 1 : buttons > 6),
+    [fits, buttons],
+  );
+  if (on === 'desktop') {
+    await bar.getByRole('button', { name: 'Ships and aircraft' }).click();
+    t = await says(p.locator('.menu'));
+    check('a group opens as a menu with plain names and the words of the trade', /^Ships ?Marint Aircraft ?Airint$/.test(t), t);
+    await p.keyboard.press('ArrowDown');
+    await p.keyboard.press('Enter');
+    await p.waitForFunction(() => location.hash === '#/investigate/airint');
+    t = await says(bar.locator('[aria-current=page]'));
+    check('the part that is open is named on its group', t === 'Aircraft Ships and aircraft', t);
+    await p.setViewportSize({ width: 1900, height: 900 });
+    await bar.getByRole('tab', { name: 'Companies' }).waitFor();
+    check('on a wide screen every part has its own tab', (await bar.getByRole('tab').count()) === 15 && (await width())[0]);
+    await bar.getByRole('tab', { name: 'Companies' }).click();
+    await p.waitForFunction(() => location.hash === '#/investigate/corporate');
+    check('and the open one is marked', (await bar.getByRole('tab', { selected: true }).innerText()).startsWith('Companies'));
+  } else {
+    await bar.getByRole('button').click();
+    t = await says(p.locator('.menu'));
+    check(
+      'on a phone one menu holds all parts, in groups',
+      /People and companies.*Companies.*Places.*Around a place.*Tools/.test(t),
+      t,
+    );
+    await p.getByRole('menuitem', { name: /^Companies/ }).click();
+    await p.waitForFunction(() => location.hash === '#/investigate/corporate');
+    check('and then says which one is open', /^Companies/.test(await says(bar)), await says(bar));
+  }
+  await p.getByRole('tab', { name: 'Crypto wallet' }).waitFor();
+  check(
+    `${on}: every search of a part is in sight`,
+    await p.evaluate(() =>
+      [...document.querySelectorAll('.desk .panel .tabs')].every(
+        t =>
+          t.scrollWidth <= t.clientWidth &&
+          [...t.children].every(b => b.getBoundingClientRect().right <= t.getBoundingClientRect().right + 1),
+      ),
+    ),
+  );
+  check(`${on}: no page errors`, !errs.filter(e => !/missing .*airports/.test(e)).length, errs);
+  await ctx.close();
+}
+await br.close();
+srv.close();
+done();

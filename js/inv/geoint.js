@@ -197,7 +197,7 @@ export function geoTab() {
    * pressed on the map, is called after the closest city: "your pin 12 km from Oslo".
    */
   function share({ lat, lon, name, own }) {
-    goHere({ lat, lon, own, name: name || 'your pin from Geoint' }, 'geoint');
+    goHere({ lat, lon, own, name: name || 'your pin' }, 'geoint');
     if (name) return;
     nearestCity(lat, lon).then(
       c => {
@@ -449,7 +449,7 @@ export function geoTab() {
         btn('Copy', () => copy(at), 'sm'),
         btn(
           'Add to graph',
-          () => addG(name || at, { lat, lon, facts: { Coordinates: at, Address: name && addr.textContent }, by: 'Geoint' }),
+          () => addG(name || at, { lat, lon, facts: { Coordinates: at, Address: name && addr.textContent }, by: 'Geolocation' }),
           'sm hot',
         ),
       ),
@@ -650,7 +650,7 @@ export function geoTab() {
 
   let pick; // the row of tabs
   const left = panel(
-    'Geoint',
+    'Geolocation',
     [
       h('p', { class: 'fine', style: { margin: '0 0 6px' } }, `${tap()} the map to drop a pin, or search above it.`),
       h(

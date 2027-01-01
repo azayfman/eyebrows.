@@ -1,5 +1,6 @@
 // Runs every tests/*.test.mjs file, several at a time. Name some to run only those: node tests/run.mjs cases map
-// PART=1/2 runs one half of them, for two machines that share the work. Then the other must run PART=2/2.
+// PART=1/3 runs a third of them, for three machines that share the work. Then the others must run PART=2/3 and PART=3/3.
+// DEAL=1 only says what each part would get.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -8,25 +9,50 @@ import { fileURLToPath } from 'node:url';
 
 const dir = path.dirname(fileURLToPath(import.meta.url)),
   only = process.argv.slice(2),
-  // the longest first, so that no machine waits for one that began last. Seconds on GitHub; the others take less than 40.
-  LONG = { crime: 240, 'map-near': 110, 'map-view': 90, 'map-boards': 70, 'universe-whole': 80, 'universe-worlds': 55 },
+  // Seconds on GitHub, where four run at once. The longest begin first, so that no machine waits for one that began last, and all
+  // parts get the same work. A file that is not here counts as OTHER; the end of a run says which numbers have grown wrong.
+  // prettier-ignore
+  LONG = {
+    crime: 330, 'map-near': 150, 'map-view': 90, 'map-boards': 85, find: 70, 'desk-safe': 70, 'universe-whole': 70,
+    carry: 60, 'map-see': 55, 'universe-speed': 50, 'universe-planets': 45, 'universe-worlds': 40, screens: 40, geoint: 40,
+    'universe-galaxies': 30, shell: 30, 'universe-milkyway': 25, 'universe-search': 25, 'universe-stars': 25, fusion: 25, astro: 25,
+    phone: 25, media: 25, intel: 25, stamp: 25, offline: 20, cameras: 20,
+    'map-data': 5, 'map-geo': 5, core: 5, cases: 5, sanctions: 2, publishing: 3, investigate: 5, 'universe-small': 7,
+    'desk-look': 5, 'desk-kinds': 2, 'desk-model': 2, 'desk-same': 3, branches: 3, 'astro-numbers': 1, craft: 1, dated: 1,
+    relay: 1, size: 1, sources: 1, weekly: 1, 'camera-lists': 1, 'data-jobs': 5, 'data-runner': 3, 'media-notes': 3,
+  },
+  OTHER = 15,
   // there these are run in pieces: the jobs that such a file gives to together() are dealt out (see tests/lib.mjs)
   PIECES = process.env.CI ? { crime: 4, 'map-near': 2, 'map-view': 2, 'map-boards': 2 } : {},
   name = f => f.replace('.test.mjs', ''),
-  long = ([f, , of]) => (LONG[name(f)] || 0) / of,
+  long = ([f, , of]) => (LONG[name(f)] || OTHER) / of,
   [part, parts] = (process.env.PART || '1/1').split('/').map(Number),
   all = (await fs.readdir(dir))
     .filter(f => f.endsWith('.test.mjs') && (!only.length || only.some(o => f.startsWith(o))))
     // [file, which piece, of how many]
     .flatMap(f => Array.from({ length: PIECES[name(f)] || 1 }, (_, i, of = PIECES[name(f)] || 1) => [f, i + 1, of]))
     .sort((a, b) => long(b) - long(a) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1])),
-  // dealt out like cards, back and forth: 1 2 2 1 1 2 2 1
-  files = all.filter((f, i) => [i % parts, parts - 1 - (i % parts)][Math.floor(i / parts) % 2] === part - 1),
+  // the longest first, each to the part that has the least to do so far
+  hands = all.reduce(
+    (l, x) => {
+      const to = l.reduce((a, b) => (b.time < a.time ? b : a));
+      to.files.push(x);
+      to.time += long(x);
+      return l;
+    },
+    Array.from({ length: parts }, () => ({ time: 0, files: [] })),
+  ),
+  files = hands[part - 1]?.files || [],
   queue = [...files],
+  took = new Map(),
   failed = [];
-if (!(part >= 1 && part <= parts)) throw new Error('PART is one of the parts, for example 1/2');
+if (!(part >= 1 && part <= parts)) throw new Error('PART is one of the parts, for example 1/3');
 const title = ([f, piece, of]) => f + (of > 1 ? `, piece ${piece} of ${of}` : ''),
   names = l => l.map(title).join('; ');
+if (process.env.DEAL) {
+  for (const [i, h] of hands.entries()) console.log(`${i + 1}/${parts}, ${Math.round(h.time)} s: ${names(h.files)}`);
+  process.exit();
+}
 const one = x =>
   new Promise(res => {
     const [f, piece, of] = x,
@@ -46,8 +72,10 @@ const one = x =>
       clearTimeout(stop);
       // a file that was stopped, or that crashed the program, ends without a number: that is a failure too
       if (code !== 0) failed.push(x);
-      const part = of > 1 ? `piece ${piece} of ${of}, ` : '';
-      console.log(`${out.trimEnd()}  (${part}${((Date.now() - t) / 1000).toFixed(0)} s)`);
+      const part = of > 1 ? `piece ${piece} of ${of}, ` : '',
+        s = (Date.now() - t) / 1000;
+      took.set(x, Math.min(s, took.get(x) ?? Infinity));
+      console.log(`${out.trimEnd()}  (${part}${s.toFixed(0)} s)`);
       res(code ?? 1);
     });
   });
@@ -80,5 +108,11 @@ for (const f of again) {
   if (!(await one(f))) late.push(f);
 }
 if (late.length) console.log(`${process.env.CI ? '::warning::' : '\n'}Passed only on the second try: ${names(late)}`);
+// Files that have grown: with a wrong number here one part gets more work than the others, and a change takes longer to go live
+const grown = files.filter(x => took.get(x) > 30 && took.get(x) > long(x) * 2);
+if (process.env.CI && parts > 1 && grown.length)
+  console.log(
+    `::notice::These take much longer than LONG in tests/run.mjs says: ${grown.map(x => `${title(x)} ${Math.round(took.get(x))} s`).join('; ')}`,
+  );
 console.log(failed.length ? `\nFailed: ${names(failed)}` : `\nAll ${new Set(files.map(x => x[0])).size} test files passed`);
 process.exit(failed.length || !all.length ? 1 : 0);

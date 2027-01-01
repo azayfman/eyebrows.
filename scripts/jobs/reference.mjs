@@ -1,7 +1,7 @@
 // Jobs for lists that hardly change: countries, towns, ports, airports, power plants and the stars one sees.
 import { DAY, csvObjects, get, placed, plain, portwatch, r, unzipFirst } from '../helpers.mjs';
 import { borders } from '../copies.mjs';
-import { findOSM, key } from '../osm.mjs';
+import { anyTagged, findOSM, tagged } from '../osm.mjs';
 import { countryFinder, fromOSM, fromWRI, mergePlants } from '../plants.mjs';
 
 /**
@@ -163,17 +163,27 @@ export const reference = {
       const states = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
       // The server leaves out what cannot be 100 MW; fromOSM() then reads the size properly
       const live = (
-        await findOSM(
-          `?s ${key('power')} "plant" . ?s ${key('plant:output:electricity')} ?size . FILTER(REGEX(?size, "[1-9][0-9][0-9]|GW", "i")) .`,
-          ['name', 'name:en', 'operator', 'operator:en', 'plant:source', 'plant:output:electricity'],
-        )
-      )
+        await findOSM(`${tagged('power', 'plant')} AND tags->>'plant:output:electricity' ~* '[1-9][0-9][0-9]|GW'`, [
+          'name',
+          'name:en',
+          'operator',
+          'operator:en',
+          'plant:source',
+          'plant:output:electricity',
+        ])
+      ).list
         .map(fromOSM)
         .filter(Boolean);
       if (live.length < 6000) throw new Error(`OpenStreetMap gave only ${live.length} plants`);
       const closed = (
-        await findOSM(`VALUES ?was { ${states.map(k => key(k + ':power')).join(' ')} } ?s ?was "plant" .`, ['name'])
-      )
+        await findOSM(
+          anyTagged(
+            states.map(k => k + ':power'),
+            'plant',
+          ),
+          ['name'],
+        )
+      ).list
         .filter(e => placed(e.lat, e.lon))
         .map(e => ({ la: e.lat, lo: e.lon }));
       const wri = csvObjects(

@@ -1,58 +1,46 @@
-// OpenStreetMap for whole-world questions, through QLever: a search engine of the University of Freiburg that holds the complete map,
-// usually as it was less than a day ago. It answers in seconds what the public Overpass servers are mostly too busy for.
+// OpenStreetMap for whole-world questions, through Postpass: a public service of Geofabrik that holds the whole map, minutes old, in
+// a database that is asked in SQL. It answers in seconds what the public Overpass servers are mostly too busy for.
+// Its rules (https://postpass.geofabrik.de/): one question at a time, few of them, keep the answers, use the indexes, say who asks.
+// Indexed are `tags @> '{"key":"value"}'` and `tags ? 'key'`, but not `tags->>'key' = 'value'`, which reads the whole world.
 import { get, r } from './helpers.mjs';
 
-const BASE = 'https://qlever.dev/api/osm-planet',
-  KEY = 'https://www.openstreetmap.org/wiki/Key:',
-  PREFIXES = `PREFIX osm: <https://www.openstreetmap.org/>
-PREFIX meta: <https://www.openstreetmap.org/meta/>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX geo: <http://www.opengis.net/ont/geosparql#>
-PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
-`;
-/** A tag's name as the query language wants it: "plant:source" to <https://www.openstreetmap.org/wiki/Key:plant:source>. */
-export const key = k => `<${KEY}${k}>`;
+const BASE = 'https://postpass.geofabrik.de/api/interpreter';
+/** A text as SQL wants it. */
+const text = s => `'${String(s).replace(/'/g, "''")}'`;
+/** The condition that a tag has this value. */
+export const tagged = (k, v) => `tags @> ${text(JSON.stringify({ [k]: v }))}::jsonb`;
+/** The condition that one of several tags has this value: lifecycle words in front of a tag, for example. */
+export const anyTagged = (keys, v) => '(' + keys.map(k => tagged(k, v)).join(' OR ') + ')';
 
-/** One cell of the table that comes back: "text", "text"@en, <address>, POINT(1 2) or a number. */
-export function cellText(s) {
-  const m = s.match(/^"([\s\S]*)"(?:@[\w-]+|\^\^\S+)?$/);
-  if (m) return m[1].replace(/\\(.)/g, (all, c) => ({ n: '\n', t: '\t', r: '\r' })[c] ?? c);
-  return s.replace(/^<(.*)>$/, '$1');
-}
-/** Asks one question. Gives the rows as lists of texts, without the line of names. */
-export async function askOSM(query) {
-  const t = await get(BASE, {
-    as: 'text',
-    timeout: 120e3,
-    method: 'POST',
-    headers: { accept: 'text/tab-separated-values', 'content-type': 'application/sparql-query' },
-    body: PREFIXES + query,
+// one question after the other, whichever jobs they belong to
+let before = Promise.resolve();
+/** Asks one question. Gives { rows, at }: the rows as objects, and the moment the map was taken from. */
+export function askOSM(sql) {
+  const mine = before.then(async () => {
+    const j = await get(BASE, {
+      timeout: 180e3,
+      tries: 2,
+      first: 20e3,
+      method: 'POST',
+      body: new URLSearchParams({ data: sql, 'options[geojson]': 'false' }),
+    });
+    if (!Array.isArray(j?.result)) throw new Error('postpass.geofabrik.de sent something other than a table');
+    return { rows: j.result, at: j.postpass_properties?.timestamp || '' };
   });
-  if (!t.startsWith('?')) throw new Error('qlever.dev sent something other than a table');
-  // an answer that broke off in the middle has no line end
-  if (!t.endsWith('\n')) throw new Error('the answer of qlever.dev broke off');
-  return t
-    .split('\n')
-    .slice(1, -1)
-    .map(l => l.split('\t').map(cellText));
+  before = mine.catch(() => {});
+  return mine;
 }
 /**
- * The objects that fit a pattern about ?s, with their tags: [{ id, lat, lon, timestamp, tags }]. For areas the place is the middle.
- * keys: the tags that are wanted; without it all of them, and the time of the last change.
+ * The objects whose tags fit a condition: { at, list: [{ id, lat, lon, tags }] }. For lines and areas the place is the middle.
+ * keys: the tags that are wanted, without it all of them.
  */
-export async function findOSM(pattern, keys) {
-  const found = new Map(),
-    at = s => found.get(s) || found.set(s, { id: +s.replace(/^.*\//, ''), tags: {} }).get(s);
-  const places = await askOSM(
-    `SELECT DISTINCT ?s (geof:centroid(?g) AS ?c) WHERE { ${pattern} ?s geo:hasGeometry/geo:asWKT ?g }`,
-  );
-  for (const [s, c] of places) {
-    const m = c.match(/^POINT\((\S+) (\S+)\)/);
-    if (m) Object.assign(at(s), { lon: r(m[1], 7), lat: r(m[2], 7) });
-  }
-  const wanted = keys ? `VALUES ?k { ${keys.map(key).join(' ')} }` : '';
-  for (const [s, k, v] of await askOSM(`SELECT DISTINCT ?s ?k ?v WHERE { ${pattern} ${wanted} ?s ?k ?v }`))
-    if (k.startsWith(KEY)) at(s).tags[k.slice(KEY.length)] = v;
-    else if (k.endsWith('/meta/timestamp')) at(s).timestamp = v;
-  return [...found.values()];
+export async function findOSM(where, keys) {
+  const tags = keys
+      ? `(SELECT jsonb_object_agg(key, value) FROM jsonb_each(tags) WHERE key = ANY(ARRAY[${keys.map(text).join(', ')}]))`
+      : 'tags',
+    { rows, at } = await askOSM(`SELECT osm_id AS id, ST_X(c) AS lon, ST_Y(c) AS lat, tags FROM
+      (SELECT osm_id, ST_Centroid(geom) AS c, ${tags} AS tags
+        FROM postpass_pointlinepolygon WHERE ${where}) AS found`),
+    place = v => (v == null || v === '' ? undefined : r(v, 7));
+  return { at, list: rows.map(x => ({ id: +x.id, lat: place(x.lat), lon: place(x.lon), tags: x.tags || {} })) };
 }

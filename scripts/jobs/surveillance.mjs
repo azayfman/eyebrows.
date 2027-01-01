@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DAY, csvObjects, cut, get, placed, plain, r, table, unzipFirst } from '../helpers.mjs';
 import { ROADS, VIEWS, roadCameras, viewCameras } from '../cameras.mjs';
-import { askOSM, findOSM, key } from '../osm.mjs';
+import { anyTagged, askOSM, findOSM, tagged } from '../osm.mjs';
 import { GONE, PLANNED, details, lifeRow, plateGrid, plateRow, speller } from '../plates.mjs';
 import { townFinder } from '../towns.mjs';
 
@@ -24,6 +24,8 @@ const READER = [
   'check_date',
 ];
 
+const recent = prev => Date.now() - Date.parse(prev.updated) < 3 * DAY;
+
 export const surveillance = {
   // All plate readers of the world, as volunteers enter them in OpenStreetMap. (DeFlock shows the same ones, but refuses the machines
   // that build this site.)
@@ -37,22 +39,26 @@ export const surveillance = {
     limit: 10 * 60e3,
     async run({ prev, extra }) {
       // Some are entered as "camera;ALPR" or, in Europe, as "ANPR"
-      const kind = `?s ${key('surveillance:type')} ?type . FILTER(REGEX(?type, "(^|[^a-z])a[ln]pr", "i"))`,
-        all = await findOSM(kind + ' .', READER);
+      const { list: all, at } = await findOSM(
+        `tags ? 'surveillance:type' AND tags->>'surveillance:type' ~* '(^|[^a-z])a[ln]pr'`,
+        READER,
+      );
       if (all.filter(x => x.lat == null).length > all.length / 100) throw new Error('many readers came back without their place');
+      extra.asOf = at.match(/^\d{4}-\d\d-\d\d/)?.[0];
       let marked = null;
       try {
-        marked = await findOSM(
-          `VALUES ?state { ${[...PLANNED, ...GONE].map(k => key(k + ':man_made')).join(' ')} } ?s ?state "surveillance" .`,
-        );
+        const states = [...PLANNED, ...GONE].map(k => k + ':man_made'),
+          had = new Map([...(prev?.data.planned || []), ...(prev?.data.gone || [])].map(x => [x[6]?.id, x[6]?.noted]));
+        // The service does not say when something was last changed. A day that is known stays, and what was not marked in the
+        // copy of a day or two ago was marked since.
+        marked = (await findOSM(anyTagged(states, 'surveillance'))).list.map(x => ({
+          ...x,
+          timestamp: had.get(String(x.id)) || (had.size && !had.has(String(x.id)) && recent(prev) ? extra.asOf : ''),
+        }));
       } catch (e) {
         console.warn(`     alpr: ${e.message}`);
         extra.late = ['Planned and removed readers'];
       }
-      // The service holds a copy of the map that is hours to days old, so the newest change among the readers dates them
-      extra.asOf = (
-        await askOSM(`SELECT (MAX(?t) AS ?last) WHERE { ${kind} . ?s meta:timestamp ?t }`).catch(() => [])
-      )[0]?.[0]?.match(/^\d{4}-\d\d-\d\d/)?.[0];
       const tags = [...all, ...(marked || [])].map(x => x.tags),
         maker = speller(tags.map(t => t.manufacturer || t.brand || t['removed:manufacturer'])),
         operator = speller(tags.map(t => t.operator || t['removed:operator'])),
@@ -180,13 +186,11 @@ export const surveillance = {
     async run({ extra }) {
       // World overview only: how many surveillance devices sit in each 0.1 degree cell. Close up, the page asks OpenStreetMap itself.
       // Plate readers are left out, as they are close up, because they have a layer of their own.
-      const rows = (
-        await askOSM(`SELECT ?a ?o (COUNT(DISTINCT ?s) AS ?n) WHERE {
-          ?s ${key('man_made')} "surveillance" . ?s rdf:type osm:node . ?s geo:hasGeometry/geo:asWKT ?g .
-          OPTIONAL { ?s ${key('surveillance:type')} ?type } FILTER(!BOUND(?type) || ?type != "ALPR")
-          BIND(FLOOR(geof:latitude(?g) * 10) AS ?a) BIND(FLOOR(geof:longitude(?g) * 10) AS ?o) } GROUP BY ?a ?o`)
-      )
-        .map(([a, o, n]) => [r((+a + 0.5) / 10, 2), r((+o + 0.5) / 10, 2), +n])
+      const { rows: squares, at } = await askOSM(`SELECT FLOOR(ST_Y(geom) * 10) AS a, FLOOR(ST_X(geom) * 10) AS o, COUNT(*) AS n
+        FROM postpass_point WHERE ${tagged('man_made', 'surveillance')} AND NOT ${tagged('surveillance:type', 'ALPR')} GROUP BY 1, 2`);
+      extra.asOf = at.match(/^\d{4}-\d\d-\d\d/)?.[0];
+      const rows = squares
+        .map(x => [r((+x.a + 0.5) / 10, 2), r((+x.o + 0.5) / 10, 2), +x.n])
         .filter(x => placed(x[0], x[1]) && x[2] > 0)
         .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       extra.note = 'Only devices that volunteers have mapped, so an empty area does not mean that there are none.';

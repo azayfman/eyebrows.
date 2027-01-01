@@ -720,7 +720,8 @@ function codeIn(code, p) {
       // a state or province says the country: "Atlanta, GA", "Toronto, ON"
       if (at) return codeOf(landOfArea(at)) !== code ? 0 : x.either && x.prov ? MAY : THERE;
       if (x.land) return codeOf(x.land) === code ? THERE : 0;
-      if (x.may.some(c => codeOf(landOfArea(c)) === code)) return MAY;
+      // “Georgia” alone is the country when somebody asks for the United States
+      if (x.may.some(c => codeOf(landOfArea(c)) === code) && !/ georgia $/.test(` ${words(x.text)} `)) return MAY;
       if ((key && !WHERE.test(key)) || x !== sites.at(-1) || end !== code || end === s) return 0;
       return twin || x.may.length ? MAY : THERE;
     }),

@@ -346,7 +346,10 @@ export const REPORTS = {
         await socrata('data.norfolk.gov', 'r7bn-2egr', 'inci_id,offense,date_occu,hour_occu,streetno,street', 'date_occu', from)
       ).map(x => ({
         id: x.inci_id,
-        what: (x.offense || '').replace(/-LEO$/, ' ON AN OFFICER').replace(/ \((all others|FELONY|MISD)\)/, ''),
+        what: (x.offense || '')
+          .replace(/-LEO$/, ' ON AN OFFICER')
+          .replace(/^(OBJECT SEXUAL PENETRATION|FORCIBLE SODOMY)$/, 'SEXUAL ASSAULT')
+          .replace(/ \((all others|FELONY|MISD)\)/, ''),
         when: joined(x.date_occu, x.hour_occu, tz),
         where: `${+x.streetno >= 0 ? `${x.streetno} BLOCK ` : ''}${x.street || ''}`,
       })),

@@ -341,7 +341,7 @@ const jobs = [
     check('all cases go into one ZIP', /^highbrow-\d{4}-\d\d-\d\d\.zip$/.test(d.suggestedFilename()), d.suggestedFilename());
     const said = await until(
       () => box.innerText(),
-      t => /just now/.test(t),
+      t => /Last copy of everything: just now/.test(t),
     );
     check('it says when the last copy was made', /Last copy of everything: just now/.test(said), said);
     const data = await fs.readFile(file);

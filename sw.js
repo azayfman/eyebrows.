@@ -86,6 +86,7 @@ const FILES = [
   'js/fusion/collect.js',
   'js/fusion/copies.js',
   'js/fusion/kept.js',
+  'js/fusion/launches.js',
   'js/fusion/origin.js',
   'js/fusion/tools.js',
   'js/fusion/watch.js',
@@ -136,6 +137,7 @@ const FILES = [
   'js/inv/jobs.js',
   'js/inv/kinds.js',
   'js/inv/linkform.js',
+  'js/inv/letters.js',
   'js/inv/lists.js',
   'js/inv/lookups.js',
   'js/inv/match.js',
@@ -146,6 +148,7 @@ const FILES = [
   'js/inv/caselist.js',
   'js/inv/howto.js',
   'js/inv/intake.js',
+  'js/inv/tables.js',
   'js/inv/onmap.js',
   'js/inv/savedlist.js',
   'js/inv/sample.js',
@@ -154,7 +157,9 @@ const FILES = [
   'js/inv/picture.js',
   'js/inv/questions.js',
   'js/inv/raw.js',
+  'js/inv/reading.js',
   'js/inv/readings.js',
+  'js/inv/readworker.js',
   'js/inv/report.js',
   'js/inv/branches.js',
   'js/inv/bring.js',
@@ -208,6 +213,7 @@ const FILES = [
   'js/map/radiobar.js',
   'js/map/route.js',
   'js/map/send.js',
+  'js/map/side.js',
   'js/map/spot.js',
   'js/map/strip.js',
   'js/map/style.js',
@@ -241,6 +247,11 @@ const LATER = [
   'vendor/exifr.js',
   'vendor/libheif.mjs',
   'vendor/libheif.wasm',
+  'vendor/tesseract.mjs',
+  'vendor/tesseract.wasm.gz',
+  'vendor/tesseract-eng.gz',
+  'vendor/zxing.mjs',
+  'vendor/zxing.wasm',
   'vendor/tz-lookup.js',
   'vendor/anthropic.js',
   'vendor/hls.mjs',
@@ -489,9 +500,10 @@ async function had(url) {
   if (!f.startsWith('data/') || PIECES.test(f)) return;
   if (!(await (await caches.open(DATA)).match(url))) await dataFile(new Request(url), url);
 }
-/* Large and of no use to most: live video and Claude need a connection anyway, and few people open a photo of an iPhone's own kind.
+/* Large and of no use to most: live video and Claude need a connection anyway, and few people open a photo of an iPhone's own kind
+   or have the text in a picture read.
    They are kept from the first time they are used, and carried over to new versions like the rest. */
-const WHEN_USED = /^vendor\/(hls|anthropic|libheif)/;
+const WHEN_USED = /^vendor\/(hls|anthropic|libheif|tesseract|zxing)/;
 async function later() {
   const c = await caches.open(SHELL),
     all = !!((await c.match(OPENED)) || (await c.match(at('js/universe/engine.js'))));

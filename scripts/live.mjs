@@ -32,7 +32,7 @@ const EXAMPLES = {
   person: 'Albert Einstein',
   vessel: 'IMO 9811000',
   aircraft: 'G-STBA',
-  vehicle: '1HGCM82633A004352',
+  vehicle: ['1HGCM82633A004352', '18-BXP-9'], // the number of a car in the examples of the American office, and the plate of a bus
   phone: '+44 20 7946 0000',
   // the first block of Bitcoin, the gift address of the Ethereum foundation, and the contract of a coin on Tron
   crypto: [

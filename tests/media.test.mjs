@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import { serve, browser, context, open, checks, phone, chromium, SLOW } from './lib.mjs';
 import { Sha256, unzip } from '../js/inv/evidence.js';
-import { HEIC, MOV, WEBM } from './media-files.mjs';
+import { HEIC, MOV, WEBM, withData } from './media-files.mjs';
 const { check, done } = checks('media'),
   srv = await serve(),
   br = await browser();
@@ -156,7 +156,7 @@ const be = (n, v) => {
     const all = Buffer.concat(b.map(x => Buffer.from(x)));
     return Buffer.concat([be(4, all.length + 8), Buffer.from(kind), all]);
   },
-  photo = twoSteps => {
+  photo = (twoSteps, data) => {
     const tiff = Buffer.concat([
         Buffer.from('MM\0*'),
         be(4, 8),
@@ -168,7 +168,7 @@ const be = (n, v) => {
         be(4, 0),
         Buffer.from('TestCam\0'),
       ]),
-      exif = Buffer.concat([be(4, 6), Buffer.from('Exif\0\0'), tiff]),
+      exif = Buffer.concat([be(4, 6), data || Buffer.concat([Buffer.from('Exif\0\0'), tiff])]),
       build = at =>
         Buffer.concat([
           box('ftyp', 'heic\0\0\0\0mif1heic'),
@@ -208,6 +208,23 @@ for (const two of [false, true]) {
   await drop(0, [`${two}.heic`, 'image/heic', photo(two)]);
   t = await shows(new RegExp(`${two}\\.heic.*Camera\\s*TestCam`, 's'));
   check(`camera data of an iPhone photo is read, placed in ${two ? 'two steps' : 'one step'}`, t === true, t);
+}
+// the plans of AI programs are often longer than the first 64 kB, which is all that the reader of camera data sees of a file
+{
+  const plan = withData(Buffer.from([0xff, 0xd8]), {
+      271: 'workflow:' + JSON.stringify({ nodes: [], links: [], about: 'x'.repeat(95e3) }),
+      272: 'prompt:{"3":{"class_type":"KSampler","inputs":{"seed":1}},"6":{"class_type":"CLIPTextEncode","inputs":{"text":"a lighthouse in a storm"}}}',
+    }).subarray(6), // without the marks of a JPEG
+    len = Buffer.alloc(4);
+  len.writeUInt32LE(plan.length);
+  for (const [name, type, file] of [
+    ['long.webp', 'image/webp', Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBPEXIF'), len, plan])],
+    ['long.heic', 'image/heic', photo(false, plan)],
+  ]) {
+    await drop(0, [name, type, file]);
+    t = await shows(new RegExp(name + '.*notes of ComfyUI.*a lighthouse in a storm', 's'));
+    check(`the long plan of an AI program is read in ${name}`, t === true, t);
+  }
 }
 
 // a whole iPhone photo: decoded here where the browser cannot do it

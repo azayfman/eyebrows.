@@ -68,8 +68,20 @@ const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
     () => true,
     () => false,
   );
-const start = async (hash, { stored = quiet, ...opts } = {}) => {
+// late: how many ms after the address has changed the app hears of it, as on a busy phone
+const start = async (hash, { stored = quiet, late = 0, ...opts } = {}) => {
   const ctx = await context(br, { answers, ...opts });
+  // before the app listens itself: the window asks in the order in which they came
+  if (late)
+    await ctx.addInitScript(late => {
+      window.HELD = 0;
+      addEventListener('hashchange', e => {
+        if (!e.isTrusted) return;
+        e.stopImmediatePropagation();
+        window.HELD++;
+        setTimeout(() => dispatchEvent(new HashChangeEvent('hashchange', { oldURL: e.oldURL, newURL: e.newURL })), late);
+      });
+    }, late);
   await ctx.addInitScript(o => {
     for (const k in o) if (localStorage.getItem('hb.' + k) == null) localStorage.setItem('hb.' + k, JSON.stringify(o[k]));
     window.COPIED = [];
@@ -193,6 +205,86 @@ const jobs = [
       await p.locator('.side.r').innerText(),
     );
     check('Back: no errors', !errs.length, errs);
+    await ctx.close();
+  },
+  /* Back pressed at any moment, on a device so busy that the address is opened long after it has changed */
+  async () => {
+    const { ctx, p, errs } = await start('#/map/world', { late: 900 }),
+      towns = {
+        Austin: [-97.743, 30.267],
+        London: [-0.1276, 51.5072],
+        Tokyo: [139.6917, 35.6895],
+      },
+      at = (name, more = 0.3) =>
+        until(
+          p,
+          ([name, [lon, lat], more]) => {
+            const c = S.map.getCenter();
+            return (
+              !S.map.isMoving() &&
+              Math.hypot(c.lng - lon, c.lat - lat) < more &&
+              document.querySelector('.seltitle')?.textContent === name &&
+              location.hash.includes(name)
+            );
+          },
+          [name, towns[name], more],
+        ),
+      state = async () => [await where(p), await hashOf(p), await p.evaluate(() => history.length)];
+    await p.evaluate(() => {
+      const real = Date.now;
+      let ahead = 0;
+      Date.now = () => real() + ahead;
+      window.later = () => (ahead += 2e4);
+    });
+    for (const name in towns) {
+      await p.evaluate(
+        ([name, [lon, lat]]) => {
+          window.later();
+          S.go({ lat, lon, name, sub: 'Somewhere', zoom: 9 });
+        },
+        [name, towns[name]],
+      );
+      await at(name);
+    }
+    for (const [way, name] of [
+      ['back', 'London'],
+      ['back', 'Austin'],
+      ['forward', 'London'],
+      ['forward', 'Tokyo'],
+    ]) {
+      await p.evaluate(way => history[way](), way);
+      check(`${way} leads to ${name}, however late the address is opened`, await at(name), await state());
+    }
+    const n = await p.evaluate(() => history.length);
+    for (const when of ['moved before', 'let go in between']) {
+      // after a flight the map leans, and writes nothing until that is over
+      await p.evaluate(async () => {
+        for (let still = 0; still < 12; still = S.map.isMoving() ? 0 : still + 1) await new Promise(ok => setTimeout(ok, 100));
+      });
+      // the map is moved right before Back is pressed, or its card is closed when the address has changed already and is not opened yet
+      await p.evaluate(when => {
+        S.map.getCanvasContainer().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        if (when === 'moved before') S.map.panBy([40, 20], { duration: 0 });
+        else addEventListener('popstate', () => S.select(null), { once: true });
+        history.back();
+      }, when);
+      check(`Back leads to the place before, ${when}`, await at('London'), await state());
+      await p.evaluate(() => history.forward());
+      check('and forward is still the place one was at', await at('Tokyo', 0.6), await state());
+    }
+    check('moving the map added nothing to the history', (await p.evaluate(() => history.length)) === n, await state());
+    await p.evaluate(() => {
+      window.later();
+      S.go({ lat: -33.868, lon: 151.207, name: 'Sydney', sub: 'Australia', zoom: 9 });
+      setTimeout(() => history.back(), 300);
+    });
+    check('Back during the flight leads to where it began', await at('Tokyo', 0.6), await state());
+    check(
+      'the app really heard of every step late',
+      (await p.evaluate(() => window.HELD)) >= 9,
+      await p.evaluate(() => window.HELD),
+    );
+    check('busy device: no errors', !errs.length, errs);
     await ctx.close();
   },
   /* saved views, and where the reader is */

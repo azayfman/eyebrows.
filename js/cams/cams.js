@@ -34,6 +34,7 @@ const addressOf = p =>
           : p.own
             ? '/near'
             : `/${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`);
+const inCams = () => /^#\/cameras(?![^/])/.test(location.hash);
 
 export async function cameras() {
   const all = await allCameras(),
@@ -345,7 +346,8 @@ export async function cameras() {
     if (!quiet && at?.name) goHere(at, 'cams');
     if (!quiet && (at?.area || at?.text)) share(at);
     // the address holds the place, so that it can be kept or sent to somebody, and each new one is a step for going back
-    if (!quiet && location.hash !== addressOf(at)) location.hash = addressOf(at);
+    // but whoever has gone on to another part of the app, while the place was still being looked up, is not fetched back
+    if (!quiet && inCams() && location.hash !== addressOf(at)) location.hash = addressOf(at);
     draw();
     // on a phone the search takes up the first screen, so the cameras are brought into view
     if (quiet) {

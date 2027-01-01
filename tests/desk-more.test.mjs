@@ -180,10 +180,13 @@ const twice = async () => {
   await p.waitForSelector('.report .origin');
   check('and the report does, before anything else', await p.evaluate(() => document.querySelector('.report .origin').previousElementSibling.previousElementSibling.matches('h1'))); // prettier-ignore
   check('what the file says about Claude is not taken as done here', /came with the file, which names Claude/.test(await p.innerText('.report'))); // prettier-ignore
+  const line = () => G(p, G => G.onlyTold(G.M.c.nodes[0]));
+  check('so does the line with the sources of an item', /^, as the file says/.test(await line()), await line());
   await G(p, G => {
     G.M.c.nodes[0].done = { where: Date.now() + 5 };
     G.changed();
   });
+  check('one lookup here does not vouch for all it says', /some of it only as the file says/.test(await line()), await line());
   await page(p, 'Overview');
   await p.waitForFunction(() => /asked again here about 1 of/.test(document.querySelector('.panel .origin')?.innerText));
   await G(p, async G => {
@@ -192,7 +195,7 @@ const twice = async () => {
     G.changed();
     await G.flush();
   });
-  check('a case that was made here has no such note', await G(p, G => G.origin() === null));
+  check('a case that was made here has no such note', await G(p, G => G.origin() === null && !G.onlyTold(G.M.c.nodes[0])));
   await p.evaluate(() => (location.hash = '#/investigate/graph'));
   const future = await p.evaluate(async () => {
     const F = await import('./js/inv/files.js'),
@@ -203,6 +206,101 @@ const twice = async () => {
     return G.origin();
   });
   check('a file cannot pretend that its items were looked up here', future?.all === 1 && future.asked === 0, future);
+};
+
+/* Whatever becomes of a case, its evidence stays with it: the one in the bin, and a copy that came without its files. */
+const proof = async () => {
+  const p = await start(),
+    d = p.locator('dialog'),
+    at = (p, id) =>
+      G(
+        p,
+        async (G, id) => {
+          const { idb } = await import('./js/core/store.js'),
+            l = await idb.files(id);
+          return [l.length, l.length ? await l[0].blob.text() : ''];
+        },
+        id,
+      ),
+    shown = async id => {
+      await G(p, async (G, id) => (await G.open(id), G.pick([G.M.c.nodes.find(n => n.label === 'Kite Ltd').id])), id);
+      await p.locator('.proofs .look', { hasText: 'later.txt' }).waitFor();
+      return !(await p.getByText('this file is not in this browser').count());
+    };
+  const { id, text } = await G(p, async G => {
+    G.M.c.name = 'Kites';
+    G.add('org', 'Kite Ltd');
+    G.changed();
+    await G.flush();
+    const older = JSON.stringify(G.M.c);
+    const { addEvidence } = await import('./js/inv/copies.js'),
+      { sha256 } = await import('./js/inv/evidence.js'),
+      blob = new Blob(['what it says'], { type: 'text/plain' }),
+      sha = await sha256(blob);
+    await addEvidence([{ id: crypto.randomUUID(), name: 'later.txt', type: 'text/plain', size: blob.size, sha, at: 1e12, note: 'n', blob }], G.M.c.id); // prettier-ignore
+    G.M.c.nodes[0].files = [{ sha, name: 'later.txt' }];
+    G.changed();
+    await G.flush();
+    return { id: G.M.c.id, text: [older, JSON.stringify(G.M.c).replace('"Kites"', '"Kites, sent"')] };
+  });
+  await give(p, text[0], 'older.json');
+  await d.locator('button:text-is("Replace the one here")').click();
+  await gave(p);
+  const binned = await G(p, async G => (await G.dropped())[0].id);
+  check('the version in the bin has its evidence', (await at(p, binned)).join() === '1,what it says', await at(p, binned));
+  check('and so has the one that is here now', (await at(p, id)).join() === '1,what it says');
+  await G(p, async (G, id) => (await G.undropCase(id), 1), binned);
+  check('put back from the bin, its item shows the file', await shown(binned));
+  await G(p, async (G, id) => (await G.dropCase(id), await G.eraseCase(id), 1), id);
+  check('also when the other one is deleted for good', (await at(p, binned))[0] === 1 && (await at(p, id))[0] === 0);
+  /* a copy without evidence files, kept beside the case that has them */
+  const mine = JSON.stringify({ ...JSON.parse(text[1]), id: binned });
+  await give(p, mine);
+  await d.locator('button:text-is("Keep both")').click();
+  await gave(p);
+  const second = await G(p, G => G.M.c.id);
+  check('a copy that is kept beside it finds the files that are here', second !== binned && (await shown(second)));
+  await G(p, async (G, id) => (await G.dropCase(id), 1), second);
+  await give(p, JSON.stringify({ ...JSON.parse(mine), id: second }));
+  await gave(p);
+  const third = await G(p, G => G.M.c.id);
+  check('so does one of a case that is in the bin', third !== second && (await shown(third)));
+  /* an article put into a note */
+  const long = await G(p, async G => {
+    const a = G.add('org', 'With an article'),
+      b = G.add('org', 'Another'),
+      e = G.connect(a, b, 'owns');
+    a.note = e.note = 'word '.repeat(10000);
+    G.changed();
+    await G.flush();
+    const id = G.M.c.id;
+    await G.fresh();
+    await G.open(id);
+    return [G.M.c.nodes.find(n => n.label === a.label).note.length, G.M.c.edges.find(x => x.note).note.length];
+  });
+  check(
+    'a long note is not cut when the case is opened again',
+    long.join() === '49999,49999' || long.join() === '50000,50000',
+    long,
+  );
+  /* no room left */
+  const full = await G(
+    p,
+    async (G, [id, text]) => {
+      const real = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (v, ...a) {
+        if (v.blob) throw new DOMException('no room', 'QuotaExceededError');
+        return real.call(this, v, ...a);
+      };
+      const count = async () => [(await G.cases()).length, (await G.dropped()).length],
+        was = await count(),
+        said = await G.putCase({ ...JSON.parse(text), id, name: 'Other' }, 'instead').catch(e => e.message);
+      IDBObjectStore.prototype.put = real;
+      return { said, was, now: await count(), name: (await G.cases()).find(c => c.id === id).name };
+    },
+    [binned, mine],
+  );
+  check('without room for its evidence nothing is replaced, and it says so', /was not replaced.*no room left/.test(full.said) && full.was.join() === full.now.join() && full.name !== 'Other', full); // prettier-ignore
 };
 
 const off = async () => {
@@ -336,7 +434,9 @@ const undo = async () => {
     );
   }
 };
-await together([spans, twice, off, sizes, undo], e => check('no step fails', false, e.stack.split('\n').slice(0, 4).join(' ')));
+await together([spans, twice, proof, off, sizes, undo], e =>
+  check('no step fails', false, e.stack.split('\n').slice(0, 4).join(' ')),
+);
 for (const [ctx, errs] of all) {
   check('no page errors', !errs.length, errs.slice(0, 3));
   await ctx.close();

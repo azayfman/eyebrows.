@@ -21,6 +21,33 @@ export function stem(w) {
   return s.length > 3 ? s.replace(/e$/, '') : s;
 }
 
+/* ---- short forms ---- */
+const LONG = { s: ' is', ll: ' will', re: ' are', ve: ' have', d: ' would', m: ' am' };
+/**
+ * A question as it is typed or spoken, with its apostrophes set right: phones write them in several ways or leave them out. "Whens the
+ * next one" -> "When's the next one", "todays news" -> "today's news". own(word): whether it is a name, as in "Irans president".
+ */
+export const spoken = (q, own = () => false) =>
+  String(q)
+    .replace(/[\u2018\u2019\u201b\u02b9\u02bc\u2032\u00b4\u0060\uff07]/g, "'")
+    .replace(/\b(lift|blast|take)[- ](offs?)\b/gi, '$1$2')
+    .replace(/\b(what|when|where|why|how|who)(s|ll|re|ve|d)\b/gi, (m, w, end) => (/^whore$/i.test(m) ? m : `${w}'${end}`))
+    .replace(/\b(today|tonight|tomorrow|yesterday|(?:this|next|last) (?:week|month|year))s\b/gi, "$1's")
+    .replace(/\b(january|february|march|april|june|july|august|september|october|november|december)s\b/gi, "$1's")
+    .replace(/(?<![\p{L}\p{N}'.-])(\p{L}{4,})s(?![\p{L}\p{N}'-])/gu, (m, w) =>
+      !/^(turkey|jordan|jersey|guinea|chad)$/i.test(w) && own(w) && !own(m) ? `${w}'s` : m,
+    );
+/** The same without any short form: "When's Falcon 9's next flight" -> "When is Falcon 9 next flight". For spoken() texts. */
+export const inFull = q =>
+  q
+    .replace(/\b(what|when|where|why|how)'d\b/gi, '$1 did')
+    .replace(
+      /\b(what|when|where|why|how|who|that|there|here|it|he|she|i|you|we|they)'(s|ll|re|ve|d|m)\b/gi,
+      (m, w, end) => w + LONG[end.toLowerCase()],
+    ) // prettier-ignore
+    .replace(/(?<=[\p{L}\p{N}])'(s|ll|re|ve|d)(?![\p{L}\p{N}])/giu, '')
+    .replace(/'/g, '');
+
 /* ---- the forms of a word ----
    Somebody who types "hospital" means hospitals, and not hospitality. Somebody who types "Europe" means European leaders as well. So a
    word is looked for in all its forms and with the endings that keep its meaning, and not just as the beginning of any longer word

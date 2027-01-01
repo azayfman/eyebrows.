@@ -901,7 +901,8 @@ export const numbersOf = facts =>
 const valuesOf = (facts, name) =>
   Object.entries(facts || {})
     .filter(([k]) => plainKey(k) === name)
-    .map(([, v]) => dateIn(v)?.from.iso.slice(0, 10))
+    // “05/02/1961” is in May or in February, but in any case in 1961
+    .map(([, v]) => dateIn(v)?.from.iso.slice(0, 10) || /(?<!\d)(?:1[5-9]|20)\d\d(?!\d)/.exec(v)?.[0])
     .filter(Boolean);
 // “1961” and “1961-05-02” may be one birthday
 const fits = (a, b) => {

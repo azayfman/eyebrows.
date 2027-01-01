@@ -8,7 +8,7 @@ export { KINDS, kindName, guess, clean } from './kinds.js';
 const uid = () => Math.random().toString(36).slice(2, 9),
   code = () => {
     const d = new Date();
-    return `HB-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    return `HB-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
   };
 export const blank = () => ({
   id: code(),
@@ -829,11 +829,13 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
   n.fresh = fresh;
   return n;
 }
+/* The links between people of whom only the name is known to agree. */
+const sameLinks = () => cached(C().edges, 'same', () => new Set(C().edges.filter(e => e.label === SAME)));
 /** Once more is known, two people may turn out to be two after all: takes away their "same name" links. */
 export function dropTwins(n) {
   if (n.kind !== 'person' || !linked(n.id).size) return;
   const c = C(),
-    out = c.edges.filter(e => {
+    out = [...sameLinks()].filter(e => {
       if (e.label !== SAME || (e.a !== n.id && e.b !== n.id)) return false;
       const o = node(e.a === n.id ? e.b : e.a);
       return o && differ(n, o);
@@ -870,6 +872,7 @@ export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 
     e = { id: uid(), a: a.id, b: b.id, label, c, maybe: c < 2, by, at: Date.now() };
     l.push(e);
     index.set(key, e);
+    if (label === SAME) sameLinks().add(e);
     // the list of neighbours follows along, as results often come by the hundred
     for (const [x, y] of [
       [e.a, e.b],
@@ -1296,6 +1299,7 @@ export function answer(q, a, who) {
 
 /* ---- reading a case that may be damaged ---- */
 const str = (x, max = 20000) => (typeof x === 'string' ? x : typeof x === 'number' ? String(x) : '').slice(0, max);
+const NOTE = 1e6; // letters in a note: a whole article that somebody put there is not to be cut when the case is opened again
 const time = x => (Number.isFinite(+x) && x !== null && x !== '' ? +x : Date.now());
 const list = x => (Array.isArray(x) ? x.filter(plainObj) : []);
 const web = u => (/^(https?:|mailto:)/i.test(str(u)) ? str(u, 4000) : '');
@@ -1358,7 +1362,7 @@ function tidy(c) {
     if (n.changes != null) n.changes = list(n.changes).map(x => ({ ...x, t: time(x.t), what: str(x.what, 2000) }));
     for (const k of ['note', 'url', 'color'])
       if (n[k] != null) {
-        n[k] = k === 'url' ? web(n[k]) : str(n[k]);
+        n[k] = k === 'url' ? web(n[k]) : str(n[k], NOTE);
         if (!n[k] || (k === 'color' && !/^#[0-9a-f]{3,8}$/i.test(n[k]))) delete n[k];
       }
     if (n.lat != null || n.lon != null)
@@ -1394,7 +1398,7 @@ function tidy(c) {
         e[k] = texts(e[k]);
         if (!e[k].length) delete e[k];
       }
-    if (e.note != null && !(e.note = str(e.note))) delete e.note;
+    if (e.note != null && !(e.note = str(e.note, NOTE))) delete e.note;
     filesIn(e);
     if (e.checked != null && !(e.checked = +e.checked || 0)) delete e.checked;
     e.at = time(e.at);
@@ -1592,9 +1596,52 @@ export function origin(c = C()) {
     asked = all.filter(n => askedHere(n, c)).length;
   return asked && asked === all.length ? null : { ...c.from, all: all.length, asked };
 }
+/** A number for a case that no other one has, also not in the bin: whatever is stored under a number takes the place of what was there. */
+async function freeCode() {
+  for (;;) {
+    const id = code();
+    if (!live(id) && !(await idb.get('cases', id))) return id;
+  }
+}
+/** The fingerprints of all files that a case points to. */
+export const shasIn = c => new Set([...c.nodes, ...c.edges].flatMap(x => (x.files || []).map(f => f.sha)));
+/**
+ * Gives a case its own copies of files that lie at another one. only: the fingerprints of those that are wanted, or nothing for all of
+ * them. Gives the names of the files that found no room. whole: all or none, so then it ends with an error and leaves nothing behind.
+ */
+export async function copyFiles(from, to, { only, whole = false } = {}) {
+  const l = await idb.list(),
+    have = new Set(l.filter(f => f.case === to).map(f => f.sha + f.name)),
+    made = [],
+    lost = [];
+  for (const { id, name } of l.filter(f => f.case === from && (!only || only.has(f.sha)) && !have.has(f.sha + f.name))) {
+    let f;
+    try {
+      f = await idb.get('files', id);
+    } catch (e) {
+      if (e.name === 'Locked') throw e;
+    }
+    if (!f) continue; // damaged, or deleted in another tab: there is nothing to copy
+    const own = crypto.randomUUID();
+    try {
+      await idb.put('files', { ...f, id: own, case: to });
+      made.push(own);
+    } catch (e) {
+      if (!whole) {
+        lost.push(name);
+        continue;
+      }
+      for (const x of made) await idb.del('files', x).catch(() => {});
+      throw e;
+    }
+  }
+  emit('files');
+  return lost;
+}
 /**
  * Stores a case from a file without opening it. file: the name of that file. how: 'new' (there is none with its number, or it gets a number of its own) or
- * 'instead' (it takes the place of the one here, which goes into the bin). Gives the number it ends up with.
+ * 'instead' (it takes the place of the one here, which goes into the bin with copies of its evidence; when there is no room for them,
+ * nothing is replaced). Gives the number it ends up with.
  */
 export async function putCase(o, how = 'new', file) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
@@ -1603,12 +1650,22 @@ export async function putCase(o, how = 'new', file) {
     here = await idb.get('cases', c.id),
     plain = without(quiet(file == null ? c : cameFrom(c, file), here));
   if (here && how === 'instead') {
-    await idb.put('cases', {
-      ...here,
-      id: code(),
-      name: `${here.name || here.id} (as it was before a file was opened)`,
-      dropped: Date.now(),
-    });
+    const old = await freeCode();
+    try {
+      await idb.put('cases', {
+        ...here,
+        id: old,
+        name: `${here.name || here.id} (as it was before a file was opened)`,
+        dropped: Date.now(),
+      });
+      await copyFiles(here.id, old, { whole: true });
+    } catch (e) {
+      await idb.del('cases', old).catch(() => {});
+      throw new Error(
+        `The one that is here could not go into the bin with its evidence, so it was not replaced. ${saveError(e)}`,
+        { cause: e },
+      );
+    }
     await idb.put('cases', { ...plain, saved: Date.now(), rev: (here.rev || 0) + 1 });
     const l = live(c.id);
     if (l) {
@@ -1616,7 +1673,7 @@ export async function putCase(o, how = 'new', file) {
       if (l === M.c) swap(take(await idb.get('cases', c.id)));
     }
   } else {
-    if (here) plain.id = code();
+    if (here) plain.id = await freeCode();
     await idb.put('cases', { ...plain, saved: Date.now(), rev: 1 });
   }
   put('watch.next', 0); // it may have checks that are due (js/inv/watch.js)
@@ -1631,7 +1688,7 @@ export async function load(o, file) {
   const c = quiet(tidy({ ...blank(), ...copyOf(o) }));
   if (file != null) cameFrom(c, file);
   for (const k of ['rev', 'saved', 'dropped']) delete c[k];
-  if (live(c.id) || (await idb.get('cases', c.id))) c.id = code();
+  if (live(c.id) || (await idb.get('cases', c.id))) c.id = await freeCode();
   seen.set(c, { rev: 0, base: copyOf(c) }); // it is as old as it says, until something in it changes
   swap(c);
   touch();

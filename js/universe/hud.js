@@ -205,7 +205,7 @@ export function makeHud(U, { el, back, time } = {}) {
       boxesAt = now;
       const o = el.getBoundingClientRect();
       // also while the frame is out of sight, or names would jump away each time the mouse moves
-      boxes = [...root.querySelectorAll('.bar > *, .ug')]
+      boxes = [...root.querySelectorAll('.bar > *, .ug, .uwhen')]
         .filter(x => x.offsetWidth)
         .map(x => x.getBoundingClientRect())
         .map(r => [r.left - o.left, r.top - o.top + up, r.right - o.left, r.bottom - o.top + up])

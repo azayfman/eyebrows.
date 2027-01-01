@@ -1,6 +1,6 @@
 // Everything that can be named, found and flown to. See docs/universe.md for the fields of an item.
 import { fold } from '../core/dom.js';
-import { EVERYDAY, WHY, apart, joined, maybe, query, rate, slips, without } from './names.js';
+import { EVERYDAY, WHY, apart, asNumber, joined, maybe, query, rate, slips, without } from './names.js';
 
 export function registry() {
   const byId = new Map(),
@@ -199,6 +199,7 @@ export function registry() {
      * patient: words that nothing begins with wait for the names that are still on their way, see later().
      */
     async hits(words, n = 30, stale = () => false, patient = true) {
+      words = asNumber(words);
       const q = query(words);
       if (!q.key) return [];
       const got = new Map(), // id -> [points, by, points of the name alone, item]
@@ -248,7 +249,7 @@ export function registry() {
         .map(([all, by, own, item]) => ({
           item,
           // why it is here: a sentence, or the other name that fitted. An id such as "moon-tycho" says nothing to anybody
-          by: WHY[item.id]?.[by] || (by && !rate(q, item.name) && !(by === item.id && /-/.test(by)) ? by : undefined),
+          by: WHY[item.id]?.[by] || (by && !rate(q, asNumber(item.name)) && !(by === item.id && /-/.test(by)) ? by : undefined),
           whole: own >= 60,
           rank: all - own,
         }));
@@ -256,6 +257,7 @@ export function registry() {
     search: async (words, n) => (await R.hits(words, n)).map(h => h.item),
     /** For words that fit nothing: well known things with nearly the same name. */
     async close(words, n = 5) {
+      words = asNumber(words);
       const q = query(without(words) || words).key,
         most = q.length > 7 ? 2 : 1,
         digits = t => t.replace(/\D+/g, ''),

@@ -2,7 +2,8 @@
 // closer by it breaks up into stars, the brightest first, and the glow keeps the light of those that cannot be told apart yet.
 // The places, sizes and numbers are measured; the single stars are generated from them. See docs/universe/stars.md.
 import { COMMON, LAMP, dice } from '../glsl.js';
-import { LY, PC, length, place } from '../space.js';
+import { LY, PC, length, place, say } from '../space.js';
+import { the } from '../hud/words.js';
 import { codeOfKelvin, starfield, tint } from '../look/starfield.js';
 import { along, ordinary } from '../look/starkind.js';
 
@@ -247,7 +248,7 @@ export default {
   name: 'Star clusters',
   async make(U) {
     const { THREE } = U,
-      data = await U.load('core/stars-clusters.json.gz?v=3', 'json'),
+      data = await U.load('core/stars-clusters.json.gz?v=4', 'json'),
       stars = await new Promise(done => {
         const look = () => U.layers.get('stars')?.star && done(U.layers.get('stars'));
         look();
@@ -297,7 +298,7 @@ export default {
       c.far = length(c.at);
       c.key = 'cluster:' + c.id;
       const pl = place(U.anchor(c.key, c.at)),
-        ly = pc => number((pc * PC) / LY);
+        within = +((c.half * PC) / LY).toPrecision(2);
       c.item = {
         id: c.key,
         name: c.name,
@@ -317,9 +318,9 @@ export default {
               : 'A group of stars that were born together from one cloud of gas. In the end they will drift apart.'),
         facts: () => [
           ['Kind', c.old ? 'Ball of old stars (globular cluster)' : 'Open cluster'],
-          ['Distance from the Sun', `${ly(c.far)} light years`],
+          ['Distance from the Sun', say(c.far * PC, 3)],
           c.old ? ['Stars', `about ${big(c.mass / 0.4)}`] : ['Stars', `about ${number(c.n)}${c.text ? '' : ' (estimated)'}`],
-          ['Half of them within', `${+((c.half * PC) / LY).toPrecision(2)} light years of the middle`],
+          ['Half of them within', `${within} light year${within === 1 ? '' : 's'} of the middle`],
           ...(c.old ? [['Mass', `${big(c.mass)} × the Sun`]] : []),
           ['Age', c.old ? 'about 11 to 13 billion years, like nearly all of its kind' : 'about ' + years(c.age)],
           ...(c.old ? [['Metals in its stars', `${+(100 * 10 ** c.fe).toPrecision(2)} percent of what the Sun has`]] : []),
@@ -339,7 +340,7 @@ export default {
       const s = field.read(c.set, i);
       return stars.star({
         id: `${c.key}#${i}`,
-        name: `Star in ${c.name}`,
+        name: `Star in ${the(c.name)}`,
         at: s.at,
         abs: s.abs,
         teff: s.teff,
@@ -354,6 +355,8 @@ export default {
       find(id) {
         const m = byStar.exec(id),
           c = m && list.find(x => x.id === m[1]);
+        // some had another name in front once, and links from that time still name it
+        if (!m) return id.startsWith('cluster:') ? list.find(x => x.also.includes(id.slice(8)))?.item || null : null;
         return c?.set && +m[2] < c.set.n ? member(c, +m[2]) : null;
       },
     });

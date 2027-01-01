@@ -299,6 +299,8 @@
     "data/asteroids.json fe9858694774": 219488,
     "data/cables.json a67863b7aa46": 153966,
     "data/cams.json 4db823bfc1c2": 594938,
+    "data/cams.json 871fe28d8925": 595194,
+    "data/cams.json 8e9357534ca8": 594888,
     "data/cams.json d14d15171038": 594882,
     "data/craft.json 040ea3b73203": 202954,
     "data/devices.json ffcf892f6a42": 86261,
@@ -306,9 +308,12 @@
     "data/orbiting.json 2aa1dcc5ca93": 1341003,
     "data/sanctions.json ecd4c642946c": 1494475,
     "data/sanctions.json fe3078fe8393": 1510140,
+    "data/universe/core/galaxies.json.gz ac81089e3f6d": 402741,
     "data/universe/core/stars-hip.bin.gz d74d335e8c64": 1229090,
+    "data/universe/core/stars-names.json.gz 375fd20d70ac": 435543,
     "data/universe/core/stars-names.json.gz c9113e232265": 435423,
-    "data/universe/core/stars-names.json.gz efe6fcb130ee": 435138
+    "data/universe/core/stars-names.json.gz efe6fcb130ee": 435138,
+    "data/universe/core/worlds-planets.json.gz f6dc88d70bfe": 495491
   },
   "outside": {}
 }

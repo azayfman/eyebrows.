@@ -298,6 +298,33 @@ for (const [words, id] of [
     fine.slice(0, 5),
   ]);
 }
+{
+  // space has grown while the light was on its way: it cannot have travelled for more years than the thing is light years away today
+  const late = await uni(async U => {
+    const many = { thousand: 1e3, million: 1e6, billion: 1e9 },
+      num = s => {
+        const m = String(s).match(/([\d.,]+) ?(thousand|million|billion)?/);
+        return m ? +m[1].replaceAll(',', '') * (many[m[2]] || 1) : NaN;
+      },
+      out = [];
+    let n = 0;
+    for (const k of ['galaxy-cluster', 'structure', 'void', 'lens', 'early', 'quasar'])
+      for (const x of await U.items.list(k, 0, 300)) {
+        const f = Object.fromEntries(typeof x.facts === 'function' ? await x.facts(U.days()) : x.facts || []),
+          far = Object.entries(f).find(([a]) => /^Distance/.test(a))?.[1],
+          way = f['Light on its way for'];
+        if (!far || !way) continue;
+        n++;
+        if (!(num(way) <= num(far) * 1.01)) out.push([x.id, far, way]);
+      }
+    return { n, out };
+  });
+  check(
+    'light is never longer on its way than the distance allows',
+    late.n > 30 && !late.out.length,
+    JSON.stringify(late).slice(0, 600),
+  );
+}
 /** Light in the middle of the picture against that near its corners, 0 to 255. */
 const light = () =>
   uni(U => {

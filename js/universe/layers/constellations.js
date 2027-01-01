@@ -4,7 +4,8 @@ import { COMMON } from '../glsl.js';
 import { LY, PC, fromRaDec, length, place } from '../space.js';
 
 const MONTHS = 'January February March April May June July August September October November December'.split(' '),
-  FADE = [3, 28], // parsecs from the Sun: from here on the figures fade, and there they are gone
+  // parsecs from the Sun: from here on the figures fade, and there they are gone. At other suns they would only be a web of lines
+  FADE = [0.5, 1.6],
   smooth = (a, b, x) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -44,7 +45,7 @@ export default {
   name: 'Constellations',
   async make(U) {
     const { THREE } = U,
-      data = await U.load('core/stars-figures.json.gz?v=2', 'json'),
+      data = await U.load('core/stars-figures.json.gz?v=3', 'json'),
       group = new THREE.Group();
     // the stars know their own places; they may still be on their way
     const stars = await new Promise(done => {
@@ -190,7 +191,7 @@ export default {
       g.item = {
         id: 'con:' + g.id,
         name: c.name,
-        also: [c.english, g.id].filter(n => n !== c.name),
+        also: [c.english, ...(c.also || []), g.id].filter(n => n !== c.name),
         kind: 'constellation',
         rank: Math.round(66 - Math.max(0, bright.v) * 7),
         at: () => pl,
@@ -203,7 +204,7 @@ export default {
         colour: '#a99cc8',
         text: c.text,
         facts: () => [
-          ...(c.english !== c.name ? [['In English', c.english]] : []),
+          ['In English', c.english],
           ['Brightest star', U.items.find('star:' + bright.hip)?.name || ''],
           ['Its stars are', `${ly(near)} to ${ly(far)} light years away`],
           ['Size', `${c.area} square degrees, ${+((c.area / 41253) * 100).toFixed(1)} percent of the sky`],

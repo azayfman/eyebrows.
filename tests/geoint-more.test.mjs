@@ -292,7 +292,7 @@ async function addresses() {
     ['Cameras', /^#\/cameras\/48\.8583,2\.2945,/, /Find cameras by place/],
     ['Crimes', /^#\/map\/crime\/48\.8583,2\.2945,/, /Crimes and incidents/],
     ['Night sky', /^#\/astro\/sky/, /Night sky/],
-    ['World map', /^#\/map\/world/, /Happening now/],
+    ['World map', /^#\/map\/world/, /News and alerts/],
     ['What is there', /^#\/investigate\/around/, /48\.858|your pin|Paris/i],
   ]) {
     await press(name);

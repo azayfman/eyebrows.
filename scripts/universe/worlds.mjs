@@ -121,7 +121,10 @@ function given() {
 }
 
 /* ---- planets of other stars ---- */
-const TAP = 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync?format=csv&query=select+',
+const AU_IN_PC = 206264.806, // distances of the Earth from the Sun in a parsec
+  // what the archive calls a pulsar that the catalogue of pulsars has under its number only
+  PULSARS = { M62H: 'PSR J1701-3006H' },
+  TAP = 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync?format=csv&query=select+',
   HOW = [
     'Transit',
     'Radial Velocity',
@@ -190,14 +193,18 @@ function pairs() {
 /**
  * The ids that the part for stars has given to the stars with planets: planets must hang on the star that is drawn, or it stands there twice.
  * of(host, row): by name, else the one star with planets at that place in the sky, as bright as it should be.
+ * twin(host): { id, at } of the second star of a pair, and where it stands. beside(id): whether the star has one that is drawn.
+ * pulsar(host): { id, at } of a pulsar: those are in the list of the part for the Milky Way, which has to be built before this.
  */
 function starIds() {
-  const { names, more, facts } = JSON.parse(zlib.gunzipSync(fs.readFileSync(OUT + 'core/stars-names.json.gz'))),
+  const { names, more, facts, pairs } = JSON.parse(zlib.gunzipSync(fs.readFileSync(OUT + 'core/stars-names.json.gz'))),
     b = zlib.gunzipSync(fs.readFileSync(OUT + 'core/stars-hip.bin.gz')),
     n = b.readUInt32LE(0),
     // the numbers lie in planes: all first bytes, then all second ones
     word = (from, many, bytes, i) => Buffer.from(Array.from({ length: bytes }, (_, k) => b[from + k * many + i])),
     by = new Map(),
+    main = new Map(more.map(m => [m[0], m.slice(3, 6)])), // where the stars are that have a companion
+    dead = new Map(),
     sky = [];
   for (const [hip, name, also] of names) for (const x of [name, ...also.split('|')]) by.set(key(x), 'star:' + hip);
   for (const [id, name, also] of more) for (const x of [name, ...also.split('|')]) if (!by.has(key(x))) by.set(key(x), id);
@@ -207,9 +214,18 @@ function starIds() {
     const at = [0, 1, 2].map(k => word(4, n * 3, 4, k * n + i).readFloatLE()),
       far = Math.hypot(...at);
     sky.push(['star:' + hip, at.map(v => v / far), word(4 + n * 12, n, 2, i).readInt16LE() / 100]);
+    main.set('star:' + hip, at);
   }
+  for (const [name, also, ra, dec, pc] of JSON.parse(zlib.gunzipSync(fs.readFileSync(OUT + 'core/milkyway-pulsars.json.gz'))))
+    for (const x of [name, ...also]) dead.set(x, { id: name, at: fromRaDec(ra, dec, pc) });
   return {
     has: id => id in facts,
+    beside: id => pairs.some(p => p[2] === id),
+    twin(host) {
+      const p = pairs.find(x => key(x[1]) === key(host));
+      return p && { id: p[0], at: main.get(p[2]).map((v, i) => v + p[3][i] / AU_IN_PC) };
+    },
+    pulsar: host => dead.get(PULSARS[host] || host),
     of(host, r) {
       const u = fromRaDec(+r.ra, +r.dec, 1),
         near = sky.find(
@@ -237,11 +253,11 @@ async function planets() {
     if (r.k2_name !== r.pl_name) more(r.pl_name, r.k2_name);
     more('star ' + r.pl_name, r.epic_id);
   }
-  const { NOTES, EXTRA } = await import('./worlds-notes.mjs'),
+  const { NOTES, EXTRA, BETTER, SUNS } = await import('./worlds-notes.mjs'),
     hosts = new Map();
   for (const r of list) {
     if (!hosts.has(r.hostname)) hosts.set(r.hostname, []);
-    hosts.get(r.hostname).push(r);
+    hosts.get(r.hostname).push(Object.assign(r, BETTER[r.pl_name]));
   }
   const places = [], // who found them
     where = f => (places.includes(f) ? places.indexOf(f) : places.push(f) - 1),
@@ -251,8 +267,10 @@ async function planets() {
   let lost = 0;
   for (const [host, ps] of hosts) {
     const s = ps[0],
-      d = +s.sy_dist;
-    if (!d) {
+      d = +s.sy_dist,
+      own = drawn.pulsar(host) || drawn.twin(host);
+    if (/^PSR/.test(host) && !own) throw new Error('This pulsar is not in the list of pulsars: ' + host);
+    if (!d && !own) {
       lost += ps.length; // nobody knows how far away: it cannot be placed
       continue;
     }
@@ -260,7 +278,9 @@ async function planets() {
       gaia = s.gaia_dr3_id && 'gaia:' + s.gaia_dr3_id.replace(/\D*DR3 /, ''),
       // two stars of a pair may share one number in the Hipparcos catalogue: the second gets its other one
       ids = [hip && 'star:' + hip, gaia, 'host:' + host].filter(Boolean),
-      id = [...ids.filter(drawn.has), ...(ids.some(drawn.has) ? [] : [drawn.of(host, s)]), ...ids].find(x => x && !used.has(x)),
+      id =
+        own?.id ||
+        [...ids.filter(drawn.has), ...(ids.some(drawn.has) ? [] : [drawn.of(host, s)]), ...ids].find(x => x && !used.has(x)),
       // everybody says Kepler-90, only the archive says KOI-351
       full =
         (/^KOI-/.test(host) &&
@@ -285,13 +305,16 @@ async function planets() {
     let pair = null;
     const b = other?.inner,
       both = s.cb_flag === '1';
-    if (b && (both || (b.a && b.a < 200))) pair = trim([+both, b.P, b.a, b.e, b.i, ...b.stars[1]]);
+    if (SUNS[host]) pair = SUNS[host];
+    else if (!both && (own || drawn.beside(id)))
+      pair = null; // the part for stars draws its companion
+    else if (b && (both || (b.a && b.a < 200))) pair = trim([+both, b.P, b.a, b.e, b.i, ...b.stars[1]]);
     else if (both) pair = [1];
     out.push([
       id,
       full,
       [...names],
-      fromRaDec(+s.ra, +s.dec, d).map(v => +v.toPrecision(9)),
+      (own?.at || fromRaDec(+s.ra, +s.dec, d)).map(v => +v.toPrecision(9)),
       trim([
         num(s.st_teff, 4),
         num(s.st_rad, 4),
@@ -347,7 +370,7 @@ async function planets() {
   }
   for (const x of EXTRA)
     out.push([
-      x.id,
+      drawn.of(x.name, x),
       x.name,
       x.also,
       fromRaDec(x.ra, x.dec, x.pc).map(v => +v.toPrecision(9)),
@@ -378,6 +401,8 @@ async function planets() {
       ),
       null,
     ]);
+  const alone = out.filter(s => !drawn.has(s[0]) && !/^PSR/.test(s[0]));
+  if (alone.length) throw new Error('Planets whose star is not drawn: ' + alone.map(s => s[1]));
   const off = s => Math.hypot(...s[3]);
   out.sort((a, b) => off(a) - off(b));
   const all = out.flatMap(s => s[5].map(p => (/^[ .]/.test(p[0]) ? s[1] + p[0] : p[0]))),
@@ -402,10 +427,7 @@ async function planets() {
   });
   const worlds = out.flatMap(s => s[5]);
   console.log(
-    `${out.length} systems, ${worlds.length} planets, ${out.filter(s => s[6]).length} with a second sun, ${lost} left out without a distance, at stars that the part for stars does not have: ${out
-      .filter(s => !drawn.has(s[0]))
-      .map(s => s[1])
-      .join(', ')}`,
+    `${out.length} systems, ${worlds.length} planets, ${out.filter(s => s[6]).length} with a second sun, ${lost} left out without a distance`,
   );
   console.log(`${worlds.filter(p => p[1].some(x => votes.has(x))).length} of ${iau.planet.size} given names used`);
 }
@@ -606,6 +628,9 @@ async function holes() {
       continue;
     }
     const id = g[F.id],
+      // "M60*", as the galaxies are called here; books also write "M 60*". A name that two galaxies share is of no use
+      short = id.replace(/^(NGC|IC|UGC)(\d)/, '$1 $2'),
+      whole = g[F.name] && !/\)$/.test(g[F.name]) ? g[F.name] : short,
       log = +c[2].match(/[\d.]+/)[0],
       agn = +(c[8].match(/^[\d.]+/) || [0])[0],
       [rank, text, more] = KNOWN[id] || KNOWN[name] || [],
@@ -613,8 +638,10 @@ async function holes() {
     if (GIANTS.some(x => x.id === id + '*')) continue;
     put({
       id: id + '*',
-      name: (g[F.name] || id.replace(/^(NGC|IC|UGC|M)(\d)/, '$1 $2')) + '*',
-      also: [id + '*', id.replace(/^(NGC|IC|UGC|M)(\d)/, '$1 $2') + '*', 'The black hole of ' + (g[F.name] || id)],
+      name: whole + '*',
+      also: [...new Set([id + '*', id.replace(/^(NGC|IC|UGC|M)(\d)/, '$1 $2') + '*', 'The black hole of ' + whole])].filter(
+        x => x !== whole + '*',
+      ),
       sort: 'galaxy',
       at: spot(g[F.ra], g[F.dec], g[F.d] * 1e6),
       m: +(10 ** log).toPrecision(3),
@@ -639,6 +666,9 @@ async function holes() {
   // two that became one: what LIGO, Virgo and KAGRA heard. Numbers as collected by the group in Cardiff from the official catalogue
   const gw = JSON.parse(got('gwcat.json', 'https://data.cardiffgravity.org/gwcat-data/data/gwosc_gracedb.json')).data;
   let blind = 0;
+  // some days had two or three: only one of them can go by the date alone
+  const day = id => id.replace(/_\d+$/, ''),
+    days = Object.keys(gw).reduce((n, id) => n.set(day(id), [...(n.get(day(id)) || []), id]), new Map());
   for (const [id, e] of Object.entries(gw)) {
     const v = k => e[k]?.best;
     if (!v('M1') || !v('DL') || !v('z')) continue;
@@ -657,8 +687,8 @@ async function holes() {
     }
     put({
       id,
-      name: id.replace(/_\d+$/, ''),
-      also: id.includes('_') ? [id] : [],
+      name: days.get(day(id)).length > 1 ? id : day(id),
+      also: id.includes('_') && days.get(day(id)).length === 1 ? [id] : [],
       sort: 'merger',
       at: spot(dir[0], dir[1], comoving(v('z'))),
       m: +(v('Mfinal') || (v('M1') + v('M2')) * 0.955).toPrecision(3),

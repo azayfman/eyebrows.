@@ -171,6 +171,72 @@ await together(
       check('no errors', !errs.length, errs.join(' | '));
       await ctx.close();
     },
+    /* robots that tell of one thing in their own words, each with its page written in the text */
+    async () => {
+      const USGS = 'https://earthquake.usgs.gov/earthquakes/eventpage/',
+        quake = (n, h, text, o) => bsky(n, h, `M ${text}`, o),
+        ctx = await context(br, {
+          answers: {
+            ...answers,
+            'app.bsky.feed.searchPosts': url =>
+              /limit=1&/.test(url)
+                ? { posts: [], hitsTotal: 5 }
+                : {
+                    hitsTotal: 9,
+                    posts: [
+                      quake(1, 1, `2.9, 46 km E of Yakutat. ${USGS}aka2027aajmlp`, { who: 'robot1.example' }),
+                      quake(2, 1.1, `2.90 near Yakutat, Alaska, 12 km deep (${USGS}aka2027aajmlp).`, { who: 'robot2.example' }),
+                      // the same number on a page of its own
+                      quake(3, 1.2, `2.9 Alaska https://quakes.example/q/aka2027aajmlp?utm_source=x`, { who: 'robot3.example' }),
+                      // cut short in the text, whole in what comes with it
+                      {
+                        ...quake(4, 1.3, '2.9 in the north, earthquake.usgs.gov/earthquak...', { who: 'robot4.example' }),
+                        record: {
+                          ...quake(4, 1.3, '2.9 in the north, earthquake.usgs.gov/earthquak...').record,
+                          facets: [{ features: [{ uri: `${USGS}aka2027aajmlp` }] }],
+                        },
+                      },
+                      quake(5, 2, `3.1, 5 km N of Ouzinkie. ${USGS}aka2027bbbbbb`, { who: 'robot1.example' }),
+                      // one robot writes the address of its map under everything
+                      quake(6, 3, '4.0 near Testville. All quakes: https://robot5.example/map', { who: 'robot5.example' }),
+                      quake(7, 4, '4.4 near Oldtown. All quakes: https://robot5.example/map', { who: 'robot5.example' }),
+                      // and a list of many is none of them
+                      quake(8, 5, `of the day: ${USGS}aka2027aajmlp ${USGS}aka2027bbbbbb ${USGS}aka2027cccccc`, {
+                        who: 'daily.example',
+                      }),
+                    ],
+                  },
+            'timelines/tag/': [
+              {
+                ...toot(1, 1.5, ''),
+                content: `<p>Quake 2.9 <a href="https://m.example/tags/quake" class="mention hashtag" rel="tag">#quake</a> <a href="${USGS}aka2027aajmlp"><span class="invisible">https://</span><span>earthquake.usgs.gov/ea</span></a></p>`,
+              },
+            ],
+          },
+        }),
+        { p, errs } = await open(ctx, base, '#/investigate/socmint'),
+        out = p.locator('.desk.two .stack').last(),
+        rows = out.locator('tbody tr:has(.acts)');
+      await p.getByLabel('Word, name or hashtag').fill('big quake');
+      await p.keyboard.press('Enter');
+      await until(
+        () => out.locator('summary').allInnerTexts(),
+        l => l.some(t => /^4 more/.test(t)),
+      );
+      const l = (await rows.allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
+      check(
+        'several robots with one page of an earthquake are one row, also when the address only stands in the text',
+        l.filter(t => /4 more posts with the same text or link/.test(t)).length === 1 && /robot1\.example/.test(l[0]),
+        l,
+      );
+      check(
+        'another earthquake of the same robot, its map under every post and a list of many quakes join nothing',
+        l.length === 5 && ['Ouzinkie', 'Testville', 'Oldtown', 'of the day'].every(x => l.some(t => t.includes(x))),
+        l,
+      );
+      check('robots: no errors', !errs.length, errs.join(' | '));
+      await ctx.close();
+    },
     async () => {
       const { ctx, p, errs, out } = await start(phone);
       await out.locator('.perday svg').waitFor();

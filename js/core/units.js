@@ -23,12 +23,19 @@ export const height = m => (imperial() ? `${num(Math.round(m * 3.28084))} ft` : 
 export const speed = kmh => (imperial() ? `${round(kmh / 1.609344, 0)} mph` : `${round(kmh, 0)} km/h`);
 /** A temperature given in °C. */
 export const temp = (c, digits = 0) => (imperial() ? `${round(c * 1.8 + 32, digits)} °F` : `${round(c, digits)} °C`);
-/** An area given in km². */
-export const area = km2 =>
+/** Rain in millimetres. */
+export const rain = mm => (imperial() ? `${+(mm / 25.4).toFixed(mm < 2 ? 2 : 1)} in` : `${mm} mm`);
+/** People for the area, given for each km². */
+export const dense = n => (imperial() ? `${num(Math.round(n * 2.589988))} per sq mi` : `${num(Math.round(n))} per km²`);
+/** A place as its publisher words it: "144 km S of Oslo". */
+export const spot = text =>
+  imperial() && typeof text === 'string' ? text.replace(/^(\d+(?:\.\d+)?) ?km\b/, (_, n) => dist(+n)) : text;
+/** An area given in km². digits: as many decimals, else chosen by size. */
+export const area = (km2, digits) =>
   imperial()
     ? km2 < 2.59
-      ? `${round(km2 * 247.105)} acres`
-      : `${round(km2 / 2.589988)} sq mi`
-    : km2 < 0.1
+      ? `${round(km2 * 247.105, digits)} acres`
+      : `${round(km2 / 2.589988, digits)} sq mi`
+    : km2 < (digits ? 1 : 0.1)
       ? `${num(Math.round(km2 * 1e6))} m²`
-      : `${round(km2)} km²`;
+      : `${round(km2, digits)} km²`;

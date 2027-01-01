@@ -1,4 +1,6 @@
 // How the map itself looks: photo, roads, borders, buildings and names. The "slot" layers mark where data is put in between.
+import { imperial } from '../core/units.js';
+
 export const DEM = {
   type: 'raster-dem',
   tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
@@ -114,7 +116,7 @@ function names() {
       layout: along,
     }),
     label('peak', 'mountain_peak', {
-      text: peakText(false),
+      text: peakText(imperial()),
       tint: '#e6d3bd',
       minzoom: 8,
       filter: ['all', ['has', 'name'], first(1, 11, 2, 12, 4, 13, 20)],
@@ -344,4 +346,15 @@ export function baseStyle({ globe = true } = {}) {
       ...names(),
     ],
   };
+}
+
+/** Puts the scale bar on a map. It and the heights of mountains follow the unit chosen in Settings. */
+export function scaleBar(map, bar) {
+  const unit = () => bar.setUnit(imperial() ? 'imperial' : 'metric');
+  map.addControl(bar, 'bottom-left');
+  unit();
+  addEventListener('hb:units', () => {
+    unit();
+    if (map.getLayer('n-peak')) map.setLayoutProperty('n-peak', 'text-field', peakText(imperial()));
+  });
 }

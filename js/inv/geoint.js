@@ -4,7 +4,7 @@ import { parseCoords, notAName, onePlace, km, dest, nearestCity } from '../core/
 import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
-import { maplibregl, baseStyle } from '../map/map.js';
+import { maplibregl, baseStyle, scaleBar } from '../map/map.js';
 import { areaOf, shapesOf } from '../map/measure.js';
 import * as G from './model.js';
 import { area, bearing, dist, dms, heading, lineLength, mapLinks, utm } from './geotools.js';
@@ -438,7 +438,7 @@ export function geoTab() {
     if (compact())
       map.once('load', () => mapB.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
     map.addControl(new maplibregl.NavigationControl({}), 'top-right');
-    map.addControl(new maplibregl.ScaleControl({}), 'bottom-left');
+    scaleBar(map, new maplibregl.ScaleControl({}));
     map.on('click', e => {
       const p = e.lngLat.wrap();
       if (onClick) return onClick(p.lat, p.lng);

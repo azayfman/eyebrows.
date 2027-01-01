@@ -50,9 +50,10 @@ export function makeHud(U, { el, back } = {}) {
       told = setTimeout(() => (live.textContent = t), 60);
     },
     kindOf: item => one(U.items.kinds().find(k => k.id === item.kind)?.name, item.kind, item.name) || '',
-    loading: () => !done,
-    /** Some of the catalogues are still on their way. */
-    more: () => !done || U.files.due > U.files.done,
+    /** Some things cannot be found yet, because their catalogue is still on its way. */
+    loading: () => !U.whole || U.items.coming > 0,
+    /** Something is still on its way, if only finer detail. */
+    more: () => H.loading() || U.files.due > U.files.done,
     /** An item for an id, also for the ids that other parts of Astro use for the same thing. */
     resolve(id) {
       return U.items.find(id) || byName(id);
@@ -355,8 +356,6 @@ export function makeHud(U, { el, back } = {}) {
     visit(item);
     H.tell(`Arrived at ${the(item.name)}.`);
   });
-  let done = false;
-  U.on('complete', () => (done = true));
 
   let tick = 0;
   U.on('draw', f => {

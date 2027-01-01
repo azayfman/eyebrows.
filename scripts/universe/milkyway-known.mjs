@@ -317,6 +317,9 @@ export const HOME = {
 /** Right ascensions with a slip in the catalogue of pulsars, as the names of the pulsars and the places of their neighbours show. */
 export const SLIPS = { 'J0514-4002E': '05:14:06.7', 'J1431-6328': '14:31:21.23' };
 
+/** Kiloparsecs, where the catalogue's choice is older than its own measurement: the parallax of Shamohammadi and others 2024. */
+export const NEARER = { 'J2322-2650': 0.77 };
+
 /** Where the place in the catalogue is too rough: this one is thrown off by a star, WR 124, which stands in its middle. */
 export const PLACES = { 'Sh2-80': [287.8786, 16.8606] };
 

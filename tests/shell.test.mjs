@@ -72,6 +72,12 @@ await Promise.all([
       'the page has one main heading with the name of the screen',
       (await p.innerText('h1')) === 'Fusion Center' && (await p.locator('h1').count()) === 1,
     );
+    check(
+      'and it stands inside the main part of the page, where a screen reader looks for it',
+      await p.evaluate(
+        () => !!document.querySelector('main h1') && document.querySelector('main').contains(document.querySelector('#view')),
+      ),
+    );
     await p.click('.nav.areas a:text-is("Investigate")');
     await p.waitForSelector('textarea');
     check('focus moves to the new screen', (await p.evaluate(() => document.activeElement.id)) === 'view');
@@ -173,6 +179,12 @@ await Promise.all([
       'suggestions find Zürich without asking outside',
       (await p.locator('.sugg button').count()) > 0 && !asked.length,
       asked,
+    );
+    check(
+      'the box says to whom the words go when one presses Go',
+      /photon\.komoot\.io.*nominatim\.openstreetmap\.org/.test(await p.getAttribute('.goto input', 'title')) &&
+        /photon\.komoot\.io.*nominatim\.openstreetmap\.org/.test(await p.textContent('.sugg')),
+      await p.textContent('.sugg'),
     );
     await p.focus('.goto input');
     await p.keyboard.press('ArrowDown');

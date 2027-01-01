@@ -72,6 +72,29 @@ check(
     own,
   );
 }
+{
+  // by hand: a list in the net calls the Great Bear by the name of its tail, two others both "Compass" and one "Poop Deck"
+  const usual = {
+      UMa: 'Great Bear',
+      UMi: 'Little Bear',
+      Pup: 'Stern',
+      Nor: 'Carpenter’s Square',
+      Lib: 'Scales',
+      Hya: 'Water Snake',
+      Cae: 'Engraver’s Chisel',
+      Cir: 'Drawing Compasses',
+      Pyx: 'Mariner’s Compass',
+      Ori: 'Hunter',
+    },
+    odd = Object.entries(usual).filter(([id, n]) => figures[id].english !== n),
+    words = Object.values(figures).map(c => c.english);
+  check(
+    'constellations have their usual English names',
+    !odd.length,
+    odd.map(([id]) => [id, figures[id].english]),
+  );
+  check('each has one, and no two the same', words.every(Boolean) && new Set(words).size === 88, words);
+}
 check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, c) => s + c.area, 0) - 41253) < 10);
 {
   // the light of giants, times the Sun: published values, and what size and temperature in the file make of it
@@ -87,7 +110,7 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     'Eta Carinae': 5e6,
     R136a1: 7e6,
     'WR 102': 3.8e5,
-    'Cygnus X-1': 4e5,
+    'HD 226868': 4e5, // the star of Cygnus X-1
     Antares: 7.6e4,
     Betelgeuse: 9e4,
     Rigel: 1.2e5,
@@ -240,6 +263,42 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
   check('young clusters stand in the clouds that they light', !off.length, off);
   const two = [...clusters.old, ...clusters.young].filter(c => [c[0], ...c[1]].some(n => n.includes(',')));
   check('no cluster has two names in one', !two.length, two);
+  // "Caldwell 86" is a number that hardly anybody uses. It is there for the search only
+  const all = [...clusters.old, ...clusters.young],
+    rare = all.filter(c => /^Caldwell/.test(c[0])).map(c => c[0]);
+  check(
+    'a cluster is called by its usual name or number',
+    !rare.length && ['NGC 6397', 'NGC 6752'].every(n => all.some(c => c[0] === n && c[1].some(a => /^Caldwell/.test(a)))),
+    rare,
+  );
+  const words = { million: 1e6, thousand: 1e3 },
+    other = [],
+    said = [];
+  for (const c of clusters.old) {
+    const m = String(c[6]).match(/(more than |about )?([\d.,]+|a|ten)( million| thousand)?(?: stars| suns|, seen)\b/i),
+      more = /^more/i.test(m?.[1]);
+    if (!m || /small stars|sometimes collide/.test(c[6])) continue;
+    const n = ({ a: 1, ten: 10 }[m[2].toLowerCase()] ?? +m[2].replaceAll(',', '')) * (words[m[3]?.trim()] || 1),
+      by = c.at(-2) / 0.4 / n; // as layers/clusters.js counts them from the mass
+    said.push(c[0]);
+    if (by < (more ? 1 : 0.85) || by > (more ? 2.2 : 1.15)) other.push([c[0], c[6], by]);
+  }
+  check('the texts of the clusters give them as many stars as their facts', said.length >= 5 && !other.length, [said, other]);
+}
+{
+  // "five known planets" and "Known planets: 7" cannot both stand in one panel
+  const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'],
+    other = [],
+    said = [];
+  for (const [id, [text]] of Object.entries(names.notes)) {
+    const m = text.match(/\b(at least )?(one|two|three|four|five|six|seven|eight) (?:\w+ )?planets?\b/i);
+    if (!m || /brown dwarfs|as if the planets|more than one planet/.test(text)) continue;
+    const n = WORDS.indexOf(m[2].toLowerCase()),
+      there = names.facts[id]?.[4] || 0;
+    said.push(id);
+    if (m[1] ? there < n : there !== n) other.push([id, text, there]);
+  }
+  check('the texts of the stars count as many planets as their facts', said.length >= 5 && !other.length, [said, other]);
 }
 check('clusters old and young', clusters.old.length > 150 && clusters.young.length > 2000, [
   clusters.old.length,
@@ -382,6 +441,16 @@ const look = async () => {
     `const C = U.layers.get('constellations'); U.jump('con:Ori'); const end = Date.now() + 6000, a = U.rel({ a: U.anchor('sun'), p: [0, 0, 0] });
      for (let i = 0; i < 30; i++) U.draw(); return { from: Math.hypot(...a), lines: C.mid.children[0].geometry.instanceCount };`,
   );
+  // from other suns the lines would only be a web across the picture
+  const lines = await uni(
+    p,
+    `const C = U.layers.get('constellations'), out = {};
+     for (const [k, at] of [['home', [0, 0, 0]], ['Trappist', [12.07, -2.5, -1.1]]]) {
+       U.choose(null); U.cam.at = { a: U.anchor('test:' + k, at), p: [0, 1e9, 0] };
+       for (let i = 0; i < 40; i++) { U.draw(); await new Promise(r => setTimeout(r, 15)); }
+       out[k] = C.mid.visible && C.mid.children.filter(m => m.visible).length; } return out;`,
+  );
+  check('their lines are there at home and gone at the next suns', lines.home > 0 && !lines.Trappist, lines);
   check('a constellation is looked at from home', far.from < 1e13, far);
   check('and its lines are drawn', far.lines > 20, far);
   check('no errors', !errs.length && !bad.length, [...errs, ...bad]);

@@ -160,7 +160,7 @@ export async function cameras() {
             'sm ghost',
             { 'aria-label': `Change the size: ${d.title}` },
           ),
-          btn('Whole screen', () => large(x), 'sm ghost whole', { 'aria-label': `Whole screen: ${d.title}` }),
+          btn('Full screen', () => large(x), 'sm ghost whole', { 'aria-label': `Full screen: ${d.title}` }),
           btn('On the map', () => onMap(d, x), 'sm ghost', { 'aria-label': `On the map: ${d.title}` }),
           keepBtn(() => kept(d, x), { cls: 'sm ghost' }),
           ownLink(d),

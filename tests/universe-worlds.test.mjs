@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { axes, kepler, nameOf } from '../js/universe/layers/worlds.js';
-import { imagine } from '../js/universe/layers/worlds-made.js';
-import { goes, guess, heaviest, massOf, mildZone, sizeOf } from '../js/universe/look/world-kind.js';
+import { barren, imagine } from '../js/universe/layers/worlds-made.js';
+import { goes, guess, heaviest, massOf, mildZone, sizeOf, stretched } from '../js/universe/look/world-kind.js';
 import { styleOf } from '../js/universe/look/world-style.js';
 import { horizon } from '../js/universe/look/hole.js';
 import { AU, length } from '../js/universe/space.js';
@@ -61,6 +61,23 @@ const { check, done } = checks('universe-worlds'),
     row && row[5].length > 0 && /made up/.test(row.made),
     row,
   );
+  check(
+    'but none for stars that live too short or explode',
+    barren({ teff: 53000, lum: 7e6, mass: 200, kind: 'wind' }) && // R136a1
+      barren({ teff: 3600, lum: 9e4, mass: 17, kind: 'super' }) && // Betelgeuse
+      barren({ teff: 14500, lum: 3000, mass: 6, kind: 'dwarf' }) && // Achernar
+      barren({ teff: 3600, lum: 600, mass: 1.1, kind: 'giant', suns: 2, giant: true }) && // T Coronae Borealis
+      !barren({ teff: 5600, lum: 1, mass: 1, kind: 'dwarf' }) &&
+      !barren({ teff: 3000, lum: 0.002, mass: 0.1, kind: 'dwarf', suns: 2 }) &&
+      !barren({ teff: 4300, lum: 170, mass: 1.1, kind: 'giant', giant: true }),
+  );
+  // the mass of the planet against that of its star, and its radius against the way between them: WASP-12 b, HD 189733 b, the Earth
+  const eggs = [stretched(1.0e-3, 0.0395), stretched(1.35e-3, 0.0167), stretched(3e-6, 4.26e-5)];
+  check(
+    'the closest giants are drawn out to an egg, the others stay round',
+    eggs[0] > 1.15 && eggs[0] < 1.35 && eggs[1] < 1.02 && eggs[2] < 1.001,
+    eggs,
+  );
 }
 
 /* ---- the data ---- */
@@ -102,8 +119,22 @@ const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/c
   });
   check('no small planet is drawn as heavier than a ball of iron', !dense.length, dense.map(d => d[0]).slice(0, 9));
   const names = json('stars-names.json.gz'),
-    astray = systems.filter(s => !(s[0] in names.facts)).map(s => s[1]);
-  check('planets hang on the stars that are drawn', astray.length <= 4, astray);
+    dead = new Set(json('milkyway-pulsars.json.gz').map(p => p[0])),
+    astray = systems.filter(s => !(s[0] in names.facts) && !dead.has(s[0])).map(s => s[1]);
+  check('every planet hangs on a star that is drawn', !astray.length, astray);
+  const star = n => systems.find(s => s[5].some(p => nameOf(s[1], p[0]) === n))?.[0];
+  const home = {
+      'Gamma Piscium b': 'star:114971',
+      'HD 41004 B b': 'star:hd-41004-b',
+      'PSR B1257+12 c': 'PSR J1300+1240', // the same pulsar under its newer number
+      'PSR B1620-26 b': 'PSR J1623-2631',
+    },
+    wrong_ = Object.entries(home).filter(([n, id]) => star(n) !== id);
+  check(
+    'and those with two names for their star on the right one',
+    !wrong_.length,
+    wrong_.map(([n]) => [n, star(n)]),
+  );
 
   const page = v => `<th>BH mass (M<sub>1</sub>)</th>\n<td>\n ${v} </td><td>x</td> Dynamically confirmed BH`;
   check('a mass is read from a range', weighed(page('8.4 &ndash; 10.4')).m === 9.4);
@@ -120,6 +151,13 @@ const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/c
     '3C 273': 3e8,
   }).filter(([n, m]) => holes.get(n)?.m !== m);
   check('black holes have the masses that were measured', !wrong.length, wrong);
+  const spelled = [...holes.keys()].filter(n => /^M \d/.test(n)),
+    merged = [...holes.keys()].filter(n => /^GW190521/.test(n));
+  check(
+    'holes in galaxies are written like these, and two that merged on one day can be told apart',
+    !spelled.length && merged.length === 2,
+    [spelled, merged],
+  );
   const { fields, list } = json('galaxies.json.gz'),
     far = Object.fromEntries(list.map(g => [g[0], g[fields.indexOf('d')] * 1e6])),
     off = Object.entries({
@@ -256,6 +294,56 @@ check('no row of any planet has a gap in it', !odd.all.length && / Gaia /.test(o
   odd.all.length,
   odd.all.slice(0, 5),
 ]);
+{
+  const told = await uni(async U => {
+    const of = async id => Object.fromEntries(await U.items.find('planet:' + id).facts(U.days())),
+      t = await of('TYC 8998-760-1 b'),
+      c = await of('TOI-1634 c'),
+      p = U.items.find('planet:PSR B1257+12 c'),
+      dead = p && U.items.find(p.system.id),
+      egg = U.items.find('planet:WASP-12 b');
+    return {
+      doubt: t.Doubt,
+      light: t.Light,
+      glow: t.Temperature,
+      size: c.Size,
+      mass: c.Mass,
+      dead: dead && [dead.kind, ...dead.facts(U.days()).map(f => f.join(': '))],
+      old: U.items.find('host:PSR B1257+12')?.id === dead?.id,
+      apart: p && Math.hypot(...U.rel(p.at(U.days())).map((v, i) => v - U.rel(dead.at(U.days()))[i])),
+      egg: egg.world.long,
+      shape: (await of('WASP-12 b')).Shape,
+      round: U.items.find('planet:K2-18 b').world.long,
+      two: U.items.find('GW190814').text,
+    };
+  });
+  check('a doubt is about what it is, not whether it is there', /whether it is a planet/.test(told.doubt), told);
+  check(
+    'a planet far outside gets almost no light and glows by itself',
+    told.light === 'almost none' && /still hot/.test(told.glow),
+    told,
+  );
+  check(
+    'what nobody has measured is called assumed in both rows',
+    [told.size, told.mass].every(v => /\(not known, assumed\)/.test(v)),
+    told,
+  );
+  check(
+    'the first planets ever found circle the pulsar itself, not a second one beside it',
+    told.dead?.some(f => /^Known planets: 3: /.test(f)) && told.old && told.apart < 1e9,
+    told,
+  );
+  check(
+    'WASP-12 b has the shape of an egg, and its facts say so',
+    told.egg > 1.1 && /longer than high/.test(told.shape) && !(told.round > 1.01),
+    told,
+  );
+  check(
+    'nobody knows what the small one of GW190814 was',
+    /heaviest neutron star or the lightest black hole/.test(told.two),
+    told.two,
+  );
+}
 check('a mass that cannot be is told as such', /nothing is that dense/.test(tell[1]), tell[1]);
 
 // from system to system: the planet is always in the middle of the picture, with a ground of its own

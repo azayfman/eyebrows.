@@ -1,6 +1,7 @@
 // Measuring on a map: distance and direction along a line of points, and the area inside them.
-import { h, set, btn, num } from '../core/dom.js';
+import { h, set, btn } from '../core/dom.js';
 import { km, compass } from '../core/geo.js';
+import { area, dist, imperial } from '../core/units.js';
 
 const R = 6371.0088,
   rad = d => (d * Math.PI) / 180,
@@ -68,8 +69,8 @@ export function shapesOf(p) {
   }
   return { type: 'FeatureCollection', features: out };
 }
-const len = d => (d < 1 ? `${num(Math.round(d * 1e3))} m` : d < 100 ? `${d.toFixed(2)} km` : `${num(Math.round(d))} km`),
-  size = a => (a < 1 ? `${num(Math.round(a * 1e6))} m²` : a < 100 ? `${a.toFixed(2)} km²` : `${num(Math.round(a))} km²`);
+// two decimals up to 100 of the unit
+const len = d => dist(d, d < (imperial() ? 161 : 100) ? 2 : 0);
 
 /**
  * A measuring tool for one map. Put `el` on the page, call `toggle()` to start and stop, and send every click to `click(lngLat)`
@@ -111,7 +112,8 @@ export function measurer(map, { changed } = {}) {
                 { class: 'fine' },
                 `${legs.length > 1 ? `Last part ${len(legs.at(-1))}, going ` : 'Going '}${compass(heading(p.at(-2), p.at(-1)))} (${heading(p.at(-2), p.at(-1)).toFixed(0)}°)`,
               ),
-              p.length > 2 && h('p', { class: 'fine' }, `Area inside, back to the start: ${size(areaOf(p))}`),
+              p.length > 2 &&
+                h('p', { class: 'fine' }, `Area inside, back to the start: ${area(areaOf(p), areaOf(p) < 100 ? 2 : 0)}`),
             ],
     );
     const data = shapesOf(p);
@@ -129,6 +131,7 @@ export function measurer(map, { changed } = {}) {
       'circle-stroke-width': 1.6,
     });
   }
+  addEventListener('hb:units', () => me.on && draw());
   const me = {
     el,
     on: false,

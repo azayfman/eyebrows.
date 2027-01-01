@@ -126,7 +126,12 @@ export const NOTES = {
   'WASP-12 b': [
     79,
     'It is so close to its star that it is pulled into the shape of an egg and torn apart: its gas flows over to the star. In about three million years it will be gone. It reflects almost no light and is as black as fresh asphalt.',
-    { type: 'hot', look: { tail: 1, heat: [3000, 1500, 0.9, 1500] }, links: [NASA('wasp-12-b')] },
+    {
+      type: 'hot',
+      look: { tail: 0.5, stream: 1, heat: [2100, 1100, 0.22, 1500] },
+      hues: ['#08080b', '#0c0b0f', '#121015', '#18151b', '#201c22', '#060609', '#0a090c'],
+      links: [NASA('wasp-12-b')],
+    },
   ],
   'WASP-76 b': [
     74,
@@ -181,7 +186,12 @@ export const NOTES = {
   'TrES-2 b': [
     58,
     'The darkest planet known. It reflects less than one percent of the light, less than coal, and glows a faint, deep red.',
-    { type: 'hot', hues: ['#0a0a10', '#0f0e16', '#15131c', '#1c1922', '#24202a', '#08080c', '#0c0b12'] },
+    // (Kipping and Spiegel 2011: only the heat of its day side gives the deep red)
+    {
+      type: 'hot',
+      hues: ['#050509', '#08070c', '#0c0a10', '#110e14', '#171318', '#040407', '#07060a'],
+      look: { heat: [1500, 1000, 0.16, 1500], air: null },
+    },
   ],
   'HAT-P-7 b': [
     44,
@@ -263,6 +273,23 @@ export const NOTES = {
     58,
     'The outermost of three planets of a dead star, four times as heavy as the Earth. Its name is Phobetor.',
     { type: 'carbon' },
+  ],
+  // Bailes and others 2011
+  'PSR J1719-1438 b': [
+    54,
+    'What is left of a star that its neighbour, a pulsar, has stripped bare: as heavy as Jupiter but less than half as wide, and so dense that it is probably a crystal of carbon and oxygen. It became known as the diamond planet.',
+    { type: 'carbon', also: ['Diamond planet'] },
+  ],
+  // Zhang and others 2025
+  'PSR J2322-2650 b': [
+    56,
+    'A planet as heavy as Jupiter that races round a pulsar in less than eight hours. The pull of the pulsar stretches it into the shape of a lemon. In 2025 the Webb telescope found air of helium and carbon there, as on no other planet, and nobody can say how it came to be.',
+    {
+      type: 'hot',
+      also: ['Lemon planet'],
+      look: { heat: [2300, 900, 0.35, 1500] },
+      hues: ['#0b0808', '#150d0b', '#1f130f', '#2b1a13', '#382219', '#090606', '#0d0908'],
+    },
   ],
   'PSR B1620-26 b': [
     60,
@@ -405,6 +432,7 @@ export const NOTES = {
       type: 'young',
       kind: 'giant',
       made: 'The rings are drawn as the flicker of the star was read in 2015. The planet between them is made up.',
+      doubt: 'it has been noticed only once, and nobody knows whether it still exists',
       rings: {
         inner: 6,
         outer: 900,
@@ -419,28 +447,49 @@ export const NOTES = {
   ],
 };
 
+/**
+ * What the archive has wrong, or not at all, by its name for the planet, in its own columns.
+ * Kepler-1520 b: the archive takes the cloud of dust for the planet. The world inside is no more than 0.7 Earths wide (van Werkhoven and
+ * others 2014) and weighs no more than 0.02 Earths, or the dust could not leave it (Perez-Becker and Chiang 2013).
+ * HD 41004 B b: the archive gives its star the light and the heat of the larger one beside it (Zucker and others 2003).
+ * PSR B1620-26 b: one turn and the shape of its orbit from Sigurdsson and others 2003, the age of its star cluster from Hansen and others 2002.
+ */
+export const BETTER = {
+  'Kepler-1520 b': {
+    pl_rade: '0.7',
+    pl_radelim: '1',
+    pl_bmasse: '0.02',
+    pl_bmasselim: '1',
+    pl_bmassprov: 'Mass',
+    pl_orbincl: '',
+  },
+  // no wider than that, or the pulsar would tear them apart: Bailes and others 2011, Spiewak and others 2018, Vleeschower and others 2024
+  'PSR J1719-1438 b': { pl_rade: '4.5', pl_radelim: '1' },
+  'PSR J2322-2650 b': { pl_rade: '9.3', pl_rade_reflink: '', pl_radelim: '1' },
+  'M62H b': { pl_rade: '7.5', pl_radelim: '1' },
+  'HD 41004 B b': { st_teff: '3560', st_rad: '0.42', st_lum: '-1.59', sy_vmag: '12.33' },
+  'PSR B1620-26 b': { pl_orbper: '24837', pl_orbeccen: '0.13', st_age: '12.7' },
+};
+/**
+ * Second suns that no catalogue has in full: [1 if the planets go round both, days, AU, how stretched, tilt, name, mass, radius, kelvin,
+ * angle of the closest point, day on which it passed in front of the first one, from noon of 1 January 2000].
+ */
+export const SUNS = {
+  // Doyle and others 2011
+  'Kepler-16': [1, 41.07922, 0.22431, 0.15944, 90.34, 'Kepler-16 B', 0.20255, 0.22623, null, 263.46, 3667.1232],
+  // the white dwarf beside the pulsar: Sigurdsson and others 2003
+  'PSR B1620-26': [1, 191.44281, 0.77, 0.0253, 55, 'PSR B1620-26 B', 0.34, 0.025, 25200],
+};
 /** Systems that are not in the archive but in every book: rows in the form of the data file, see docs/universe/worlds.md. */
 export const EXTRA = [
   // V1400 Centauri: Mamajek and others 2012, Kenworthy and Mamajek 2015
   {
-    id: 'host:J1407',
     name: 'J1407',
     also: ['V1400 Centauri', '1SWASP J140747.93-394542.6'],
-    ra: 211.9497,
-    dec: -39.7619,
-    pc: 139,
+    ra: 211.94957,
+    dec: -39.76197,
+    pc: 137.9,
     star: [4400, 0.96, 0.9, -0.47, 0.016],
     planets: [['b', { days: 4015, a: 4.8, e: 0.6, m: 6000, r: 12, year: 2012 }]],
-  },
-  // in the star cluster Messier 4: Sigurdsson and others 2003
-  {
-    id: 'host:PSR B1620-26',
-    name: 'PSR B1620-26',
-    also: ['PSR J1623-2631'],
-    ra: 245.9093,
-    dec: -26.5316,
-    pc: 1850,
-    star: [null, null, 1.35, null, 12.7],
-    planets: [['b', { days: 24837, a: 23, e: 0.13, m: 795, r: 13.3, year: 1993 }]],
   },
 ];

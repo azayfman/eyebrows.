@@ -1,6 +1,6 @@
 // The stars: 3.5 million real ones at their real places in space, from Hipparcos and Gaia. See docs/universe/stars.md.
 import { dice } from '../glsl.js';
-import { LY, PC, SOL, length, place } from '../space.js';
+import { LY, PC, SOL, length, place, say } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';
 import { RSUN, absOfSize, explain, kindOf, life, mass, power, radius, words } from '../look/starkind.js';
 
@@ -25,8 +25,8 @@ export default {
   async make(U) {
     const [hipFile, names, index] = await Promise.all([
         U.load('core/stars-hip.bin.gz?v=4'),
-        U.load('core/stars-names.json.gz?v=5', 'json'),
-        U.load('core/stars-index.json?v=2', 'json'),
+        U.load('core/stars-names.json.gz?v=6', 'json'),
+        U.load('core/stars-index.json?v=3', 'json'),
       ]),
       field = starfield(U),
       items = new Map(), // the stars that somebody has asked for, id -> item
@@ -60,6 +60,8 @@ export default {
         teff,
         lum,
         abs,
+        mass: heavy || undefined, // in suns, as `suns` is their number: the part for planets asks for both
+        suns: stars,
         look: kind,
         flat: own.flat,
         spin: own.days || own.axis ? { days: own.days || 20, axis: own.axis } : undefined,
@@ -69,7 +71,7 @@ export default {
           const span = life(real, teff, kind),
             q = more ? await more().catch(() => []) : [];
           return [
-            ['Distance from the Sun', `${number((far * PC) / LY, 4)} light years`],
+            ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years` : say(far * PC, 3)],
             ...(v === undefined ? [] : [['Brightness in our sky', `${v.toFixed(1)} mag${v < 6 ? ' (visible to the eye)' : ''}`]]),
             ['Kind', words(kind, teff) + (sp ? `, spectral type ${sp}` : '')],
             ['Temperature', `${number(teff, 3)} K${t || sp ? '' : ' (from its colour)'}`],
@@ -232,10 +234,14 @@ export default {
           from = of.startsWith('star:') ? p : mp,
           main = [from[row * 3], from[row * 3 + 1], from[row * 3 + 2]],
           abs = v + 5 - 5 * Math.log10(length(main)),
-          own = place(
-            U.anchor(of, main),
-            off.map(x => x * AU),
-          );
+          at = main.map((v, i) => v + (off[i] * AU) / PC),
+          // one that has planets is the anchor of them
+          own = known[id]?.[4]
+            ? place(U.anchor(id, at))
+            : place(
+                U.anchor(of, main),
+                off.map(x => x * AU),
+              );
         return { id, name, of, main, off, abs, teff, sp, v, own };
       });
     const twinStar = t => items.get(t.id) || star({ ...t, at: t.main, rank: 40, extra: { at: () => t.own, parent: t.of } });
@@ -305,6 +311,8 @@ export default {
           a[i * 4 + 2] = b[4 * n + j] | (b[5 * n + j] << 8);
           a[i * 4 + 3] = b[6 * n + j] | (b[7 * n + j] << 8);
         }
+        // a few stand in the list of names as well: here the one after them takes their place
+        for (const [cube, i] of index.out || []) if (cube === c.no) a.copyWithin(i * 4, i * 4 + 4, i * 4 + 8);
         c.set = field.add({ id: 'gaia:' + c.no, n: c.n, at: c.at, size: c.size, a, item: i => gaiaStar(c, i) });
         await new Promise(r => setTimeout(r, 0)); // room for a picture in between
       }

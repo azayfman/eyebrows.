@@ -48,7 +48,9 @@ export function lists(U, H, body, panel) {
         h('span', { class: 's' }, n == null ? '' : num(n)),
       ),
     );
-  function kinds() {
+  /** The list of all kinds. again: it is only brought up to date and stays where it is. */
+  function kinds(again) {
+    const from = again === true ? body.scrollTop : 0;
     view = null;
     turn++;
     watch?.disconnect();
@@ -61,7 +63,7 @@ export function lists(U, H, body, panel) {
     set(
       body,
       top,
-      h('h4', 'By kind'),
+      h('h3', 'By kind'),
       h(
         'ul',
         { class: 'uplain' },
@@ -72,7 +74,7 @@ export function lists(U, H, body, panel) {
       ),
       H.loading() && spinner('More is on its way…'),
     );
-    body.scrollTop = 0;
+    body.scrollTop = from;
   }
   async function open(id, name) {
     view = id;
@@ -141,7 +143,8 @@ export function lists(U, H, body, panel) {
     watch.observe(end);
     more();
   }
-  U.on('layer', () => view === null && !panel.el.hidden && !body.contains(document.activeElement) && kinds());
+  for (const e of ['layer', 'more', 'complete'])
+    U.on(e, () => view === null && !panel.el.hidden && !body.contains(document.activeElement) && kinds(true));
   return {
     opened() {
       if (view === null || view === 'saved' || view === 'visited') view ? open(view, title.textContent) : kinds();

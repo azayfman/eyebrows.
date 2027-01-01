@@ -7,6 +7,7 @@ import { h, set, btn, table, plural, num, compact, link, ago } from '../core/dom
 import { tiles } from '../core/charts.js';
 import { onePlace, notAName, compass, km } from '../core/geo.js';
 import { get, snap } from '../core/net.js';
+import { dist as far } from '../core/units.js';
 import { reader } from './layers.js';
 import { drawer } from './draw.js';
 
@@ -189,7 +190,9 @@ export async function quietest(a, b, rows, { tell = () => {}, signal } = {}) {
   }
   if (!ways.length)
     throw new Error(
-      'No way to drive between these two places was found. They may not be joined by road, or lie more than about 1,500 km apart.',
+      'No way to drive between these two places was found. They may not be joined by road, or lie more than about ' +
+        far(1500) +
+        ' apart.',
     );
   const fast = fastestOf(ways),
     done = early => ({ fast, quiet: quietestOf(ways), tried: ways.length, limited, early });
@@ -389,10 +392,7 @@ export function routePlanner(ctx) {
   }
   const minutes = s => (s < 5400 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
   function result({ fast, quiet, tried, limited, early }, s) {
-    const tile = (name, w, how) => [
-        plural(w.counted.length, 'reader'),
-        `${name}: ${minutes(w.s)}, ${num(+(w.m / 1e3).toFixed(1))} km. ${how}`,
-      ],
+    const tile = (name, w, how) => [plural(w.counted.length, 'reader'), `${name}: ${minutes(w.s)}, ${far(w.m / 1e3, 1)}. ${how}`],
       n = quiet.counted.length,
       blank = quiet.counted.filter(c => !facing(c.r).length).length,
       extra = Math.round((quiet.s - fast.s) / 60);
@@ -419,7 +419,7 @@ export function routePlanner(ctx) {
             { t: 'Still on the way', f: c => reader(s.data, c.r).sub },
             { t: 'Run by', f: c => reader(s.data, c.r).run || 'Not recorded' },
             { t: 'Faces', f: c => facing(c.r).map(compass).join(', ') || 'Not recorded' },
-            { t: 'After', n: 1, f: c => (c.m / 1e3).toFixed(1) + ' km', sort: c => c.m },
+            { t: 'After', n: 1, f: c => far(c.m / 1e3, 1), sort: c => c.m },
           ],
           quiet.counted,
           {

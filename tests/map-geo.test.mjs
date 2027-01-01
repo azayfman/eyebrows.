@@ -413,10 +413,20 @@ check(
 /* ---- what goes to a case ---- */
 const sent = await p.evaluate(async () => {
   const { forCase, lasting, stamp } = await import(new URL('js/map/send.js', document.baseURI).href),
+    { h, when } = await import(new URL('js/core/dom.js', document.baseURI).href),
     at = Date.UTC(2026, 4, 6, 7, 8);
   return {
     stamp: [stamp(at), stamp('2026-05'), stamp('2026-05-06'), stamp(''), stamp('no date')],
     lasting: [lasting('6 May 2026 (3 days ago)'), lasting('13 min ago'), lasting('Up (since 2024)'), lasting(null)],
+    // the panel also shows details that are parts of a page, such as the times of a no-fly zone and the warnings of a country
+    parts: [
+      lasting(h('div', h('div', `${when(at)} to ${when(at + 36e5)}`), h('div', `Until ${when(at + 72e5)}`))),
+      lasting(h('div', h('div', '1,200, severe, no end given'), h('div', { class: 'note' }, 'North; South'))),
+      lasting(h('span', 'see ', h('a', { href: 'https://example.com/' }, 'the notice'))),
+      lasting(['a', h('b', 'c')]),
+      lasting({}),
+      lasting('6 May 2026, 09:08 (07:08 UTC)'),
+    ],
     quake: await forCase(
       {
         title: 'M 5.1, 20 km W of Example',
@@ -470,6 +480,12 @@ const sent = await p.evaluate(async () => {
 });
 check('times are written in one form', sent.stamp.join('|') === '2026-05-06 07:08 UTC|2026-05|2026-05-06||', sent.stamp);
 check('what is only true today is not written down', sent.lasting.join('|') === '6 May 2026||Up (since 2024)|', sent.lasting);
+check(
+  'parts of a page are written down in their words, with times as world time, and never as “[object …]”',
+  sent.parts.join('|') ===
+    '2026-05-06 07:08 UTC to 2026-05-06 08:08 UTC; Until 2026-05-06 09:08 UTC|1,200, severe, no end given; North; South|see the notice|a c||6 May 2026, 09:08 (07:08 UTC)',
+  sent.parts,
+);
 const q = sent.quake;
 check(
   'an earthquake arrives with its time, place, facts, source and links',

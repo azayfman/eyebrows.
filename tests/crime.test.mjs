@@ -201,6 +201,8 @@ check(
     'Fail to register - sex offender',
     'VIOLATION AFTER INCARCERATION',
     'Fail Reg Gain/Lv Resid',
+    'FL TO REGISTER-SX OFFNS-OTHR J',
+    'OFFENDER CHECK',
   ];
   check(
     'registers of offenders are left out for a reason of their own',
@@ -569,6 +571,11 @@ for (const [from, to] of [
   ['Auto Theft-Theft prop>=$750<$2', 'Auto Theft-Theft property, $750 or more'],
   ['FINANCIAL ABUSE ELDERLY >=$30K<$150', 'Financial abuse elderly, $30k or more'],
   ['Theft cattle/horse/exotic LS<$30', 'Theft cattle / horse / exotic LS'],
+  ['Crim IMP/INT PUB SERVICE <$30,0', 'Criminal IMP / INT PUB SERVICE'],
+  ['PC 32.21(e-1)(5) Forgery Financial Instrument >=$3', 'Forgery Financial Instrument'],
+  ['DWI BAC > OR EQUAL TO 0.15', 'DWI, much alcohol'],
+  ['TRADEMARK COUNTERFEITING > OR EQUAL TO $100 < $750 PC32.23 (e2)', 'Trademark counterfeiting, $100 to $750'],
+  ['CONC PRICE TAG > OR EQUAL TO $2500 BUT <$30K', 'Conc price tag, $2500 or more but less than $30k'],
   // one letter with two meanings: a class of crimes in Texas
   ['ASSAULT C', 'Assault, class C'],
   ['LOCATION RESTRICT KNIFE CLS C', 'Location restrict knife class C'],

@@ -22,6 +22,7 @@ import { nearestCity } from '../core/geo.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
+import { myPosition } from '../core/position.js';
 import { dist, imperial } from '../core/units.js';
 import { drawer } from '../map/draw.js';
 import { forCase } from '../map/send.js';
@@ -481,25 +482,9 @@ export function near(ctx, wish) {
       go: 'Search',
       cls: 'wide',
     }),
-    me = btn('Near me', () => {
-      if (!navigator.geolocation) return toast('This browser cannot tell your location. Type a place instead.');
-      me.disabled = true;
-      navigator.geolocation.getCurrentPosition(
-        x => {
-          me.disabled = false;
-          goOwn(x.coords.latitude, x.coords.longitude);
-        },
-        e => {
-          me.disabled = false;
-          toast(
-            e.code === 1
-              ? 'The browser did not allow it. Allow location for this page in its settings, or type a place.'
-              : 'Your location could not be found. Type a place instead.',
-            'bad',
-          );
-        },
-        { maximumAge: 6e5, timeout: 15e3 },
-      );
+    me = btn('Near me', async () => {
+      const x = await myPosition({ button: me, type: () => box.input.focus() });
+      if (x) goOwn(x.lat, x.lon);
     }),
     middle = btn('Use the middle of the map', async () => {
       const c = ctx.map.getCenter().wrap(),

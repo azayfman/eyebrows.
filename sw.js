@@ -210,6 +210,7 @@ const FILES = [
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
   'js/core/regions.js', // names of states, seas and deserts for the search
+  'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',

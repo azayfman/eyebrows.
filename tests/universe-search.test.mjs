@@ -398,6 +398,8 @@ const WANT = {
     'BD+60 2522': 'gaia:2014149897293278848',
     'Cyg A': 'CygnusA',
     'Cen A': 'NGC5128',
+    tau: 'star:8102', // and nobody who begins to type means the galaxy or the cloud there
+    vir: 'con:Vir',
     'o Ceti': 'star:10826',
     'e Eridani': 'star:16537',
     'a Lyrae': 'star:91262',

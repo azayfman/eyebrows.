@@ -761,7 +761,7 @@ async function otherNames() {
     for (const l of OLDNAMES.trim().split('\n')) {
       const [, k, name, open, , at] = l.match(/^(.+\|..)\|([^?@]+)(\?)?(@(.+))?$/),
         f = plain(name);
-      others.set(k, [...(others.get(k) || []).filter(x => x.f !== f), { name, f, open: !!open, at }]);
+      others.set(k, [...(others.get(k) || []).filter(x => x.f !== f), { name, f, open: !!open, at, old: true }]);
     }
   }
   return others;
@@ -1223,6 +1223,8 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
   if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   // the list does not know everything: a small town that is the only one in it may share its name with a better known place
   if (a?.sure && !rest.length) a.small = !a.country && !a.area && !nick && a.pop < 3e5;
+  // in the same country too, as Mihama in Japan does. The list of GeoNames has another name for such a town
+  else if (a?.sure && !deep && a.pop < 1e5) a.small = !!more.get(`${a.name}|${a.cc}`)?.some(x => x.old);
   // another name can also be one that only few use, or the real one of a place that is not in the list: then that is asked for too
   if (a?.whole) {
     if (out.some(o => o !== a && o.same && !a.main?.includes(o))) a.sure = false;

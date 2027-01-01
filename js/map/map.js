@@ -1421,7 +1421,7 @@ function build() {
       h(
         'div',
         { class: 'row', style: { marginTop: '9px' } },
-        at && btn('Go closer', () => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15))), 'sm'),
+        at && btn('Go closer', () => leave(() => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15)))), 'sm'),
         d.board && btn(d.board[2] || 'Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
         // what is from the open case is there already
         d.inCase
@@ -1433,7 +1433,7 @@ function build() {
         btn('What you saved', async () => (await import('../inv/savedlist.js')).showSaved(), 'sm ghost', {
           title: 'The list of all you saved from the map and other parts, with your notes',
         }),
-        d.lit?.length > 0 && btn('See all of it', () => whole(d.lit), 'sm'),
+        d.lit?.length > 0 && btn('See all of it', () => leave(() => whole(d.lit)), 'sm'),
         at &&
           btn(
             'Copy position',
@@ -1977,25 +1977,27 @@ function build() {
       const t = box.clientHeight;
       // the board takes up to this much of the height, see --board in css/map.css
       if (!compact()) return { ...NONE, bottom: el.classList.contains('boardopen') ? t * (share() - 0.02) : 0 };
-      const list = round && el.dataset.sheet === 'board';
+      const list = el.dataset.sheet === 'board';
       if (!list && (!S.sel || !/item|details/.test(el.dataset.sheet))) return NONE;
       const c = covered();
-      if (list) return { ...c, bottom: Math.min(c.bottom, t * 0.75) };
-      return { ...c, bottom: Math.min(c.bottom, t * 0.62) };
+      if (list && !round && !peeps(c)) return NONE; // nobody sees where the middle is
+      return { ...c, bottom: Math.min(c.bottom, t * (list ? 0.75 : 0.62)) };
     },
+    /* Whether a phone shows some of the map beside or above what covers it. Most boards fill its screen. */
+    peeps = (c = covered()) => box.clientHeight - c.bottom > 80,
     alike = (a, b) => Object.keys(b).every(k => Math.abs((a[k] || 0) - b[k]) <= (compact() ? 24 : 1)),
     pad = () => {
       if (!box.clientWidth) return;
       const p = padding(),
-        now = (round && trip && making) || map.getPadding(),
+        now = (trip && making) || map.getPadding(),
         to = !compact() && !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
         zoom = to != null && Math.abs(to - map.getZoom()) > 0.04 && to;
       foldLegend();
       if (zoom === false && alike(now, p)) return;
       // the circle of a board is fitted anew when there is more or less room for it, unless the reader has moved the map since
       if (round && compact() && /^(board)?$/.test(el.dataset.sheet)) return circled();
-      // making room must not end a flight: the flight starts again and makes room on its way, or the room waits for its end
-      if (trip && !compact()) trip();
+      // making room must not end a flight: the flight starts again and makes room on its way. Only the card of a phone waits for its end
+      if (trip && (!compact() || el.dataset.sheet === 'board')) trip();
       else if (map.isMoving()) map.once('moveend', () => setTimeout(pad));
       else {
         if (zoom !== false) fitted = zoom;
@@ -2004,10 +2006,35 @@ function build() {
     };
   // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
-    making = null; // on a phone, the room that the flight to it makes
+    making = null, // on a phone, the room that the flight under way makes
+    before = null; // leads back to what the map showed with the list of a board, after one of its lines was opened
+  /* The map shows something else now, maybe a circle, and there is no way back to what it showed. */
+  const shows = c => {
+    round = c;
+    before = null;
+  };
+  /* Moves to a thing, or closer to it. On a phone the list gives way to its card, and what the map showed comes back with the list.
+     view: the way back where the board shows no circle. */
+  const leave = (move, view) => {
+    const c = round,
+      back = before || (c ? () => circled(c) : view);
+    shows(null);
+    move();
+    before = back;
+  };
+  /* The way back to what the map shows now, or to where it is flying. */
+  const thisView = () => {
+    if (trip) {
+      const { run } = trip;
+      return () => travel(run);
+    }
+    const { lng, lat } = map.getCenter(),
+      [zoom, bearing] = [map.getZoom(), map.getBearing()];
+    return () => fly([lng, lat], zoom, null, { bearing });
+  };
   /* Shows that circle as large as fits. On a phone the board covers most of the map, so it goes into the strip that stays in sight. */
   function circled(c = round) {
-    round = c;
+    shows(c);
     const small = compact(),
       { clientWidth: w, clientHeight: t } = box,
       p = padding(),
@@ -2018,17 +2045,16 @@ function build() {
     if (!small) map.setPadding(p);
     fly(c.at, Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512), c);
     if (!small) return;
-    making = trip && p;
     // a list that is still being put together covers less than it will: what counts is how much it covers once it has been painted
     requestAnimationFrame(() => setTimeout(() => round === c && compact() && !alike(p, padding()) && pad()));
   }
   map.on('movestart', e => {
-    if (e.originalEvent) round = null;
+    if (e.originalEvent) shows(null);
   });
   /** Shows a box, [west, south, east, north], as large as fits between the panels. */
   function fit(b) {
     if (tilt === 'hand') tilt = 'auto';
-    round = null;
+    shows(null);
     travel(() => {
       const p = padding(),
         c = covered(),
@@ -2080,16 +2106,19 @@ function build() {
         signal,
         alive: () => !signal.aborted,
         /** Moves the map from a board: a board that fills the screen makes room first. */
-        go: (at, zoom) => {
-          full(false);
-          sheet('');
-          if (el.getBoundingClientRect().top < 0) scrollTo(0, 0); // a long board can have pushed the map off the screen
-          bar.leap();
-          fly(at, Math.max(map.getZoom(), zoom || 0));
-        },
+        go: (at, zoom) =>
+          leave(() => {
+            full(false);
+            sheet('');
+            if (el.getBoundingClientRect().top < 0) scrollTo(0, 0); // a long board can have pushed the map off the screen
+            bar.leap();
+            fly(at, Math.max(map.getZoom(), zoom || 0));
+          }, thisView()),
+        /** Shows a place while the board stays as it is: in the middle of what it leaves free. */
+        look: (at, zoom) => fly(at, zoom),
         /** Shows a circle around a place, as large as fits. still: a board that fills the screen stays as it is. Nothing: lets go of it. */
         circle: (at, km, still) => {
-          if (!at) return void (round = null);
+          if (!at) return shows(null);
           if (!still) full(false);
           circled({ at, km });
         },
@@ -2112,7 +2141,10 @@ function build() {
         },
       }),
     );
-    if (compact() && tab) sheet('board');
+    if (compact() && tab) {
+      before = null; // this is another list
+      sheet('board');
+    }
   };
   const boardBtn = btn('Show board', () => S.openBoard(), 'sm boardbtn', { hidden: true });
   el.append(boardBtn);
@@ -2130,13 +2162,19 @@ function build() {
   );
   el.append(mt);
   function sheet(k) {
+    const was = el.dataset.sheet;
     el.dataset.sheet = k;
     mt.querySelectorAll('button').forEach(b => {
       b.setAttribute('aria-pressed', b.dataset.k === k);
       b.hidden = b.dataset.k === 'board' && !BOARDS[S.module];
     });
     if (k === 'board' && boardEl.hidden) S.openBoard();
-    if (compact()) pad();
+    if (!compact()) return;
+    if (k !== 'board' || was === k || !box.clientWidth) return pad();
+    // back at the list: the map shows again what it showed with it
+    const back = (peeps() && before) || (round && circled);
+    before = null;
+    back ? back() : pad();
   }
 
   /* ---- printing ---- */
@@ -2173,7 +2211,7 @@ function build() {
     lastMeasure = away?.measure || '';
     S.measure = pref('measure.' + id, M.measure || '') || null;
     boardEl.classList.remove('full');
-    round = null;
+    shows(null);
     if (tool.on) tool.toggle(false);
     layerPanel();
     S.openBoard();
@@ -2205,6 +2243,7 @@ function build() {
       held = !box.clientWidth;
       if (held) return;
       starting = true;
+      making = null;
       // shown again just now, the map still has the size it had while it was hidden, and would find no way to fit anything in
       const { clientWidth: w, clientHeight: t } = map.getCanvas();
       if (w !== box.clientWidth || t !== box.clientHeight) map.resize();
@@ -2212,6 +2251,7 @@ function build() {
       starting = false;
       if (!map.isMoving()) trip = null; // it was there already, or the reader asked for less movement
     };
+    trip.run = run;
     trip();
   }
   map.on('moveend', () => {
@@ -2220,15 +2260,17 @@ function build() {
   /** A short flight. What will be on screen at the end is fetched at the start. circle: the one it goes to, see circled(). */
   function fly(at, zoom = map.getZoom(), circle = null, more = {}) {
     if (tilt === 'hand') tilt = 'auto';
-    round = circle;
+    shows(circle);
     soon.go(at, zoom);
     travel(() => {
-      const from = map.getCenter(),
+      const p = padding(),
+        from = map.getCenter(),
         far = Math.hypot(((at[0] - from.lng + 540) % 360) - 180, at[1] - from.lat);
+      if (compact()) making = p;
       map.flyTo({
         center: at,
         zoom,
-        padding: padding(),
+        padding: p,
         duration: Math.min(2400, 700 + 90 * Math.abs(zoom - map.getZoom()) + 8 * far),
         ...more,
       });
@@ -2257,7 +2299,7 @@ function build() {
   S.reset = () => {
     bar.leap();
     least = 0;
-    round = null;
+    shows(null);
     if (tilt === 'hand') tilt = 'auto';
     travel(() => {
       const p = padding(),
@@ -2408,8 +2450,8 @@ function build() {
       if (box.clientWidth) sized();
     }),
   ).observe(box);
-  // the board of a phone grows while results come in, and the circle it shows stays in the part that is free
-  new ResizeObserver(() => round && compact() && requestAnimationFrame(pad)).observe(boardEl);
+  // the board of a phone grows while results come in, and what the map shows with it stays in the part that is free
+  new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad)).observe(boardEl);
   looks();
   select(null);
   return S;

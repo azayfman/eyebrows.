@@ -189,6 +189,7 @@ const FILES = [
   'js/map/trains.js',
   'js/map/usa.js',
   'js/map/wall.js',
+  'js/map/ways.js',
   'vendor/fonts/ibm-plex-mono-latin-400-normal.woff2',
   'vendor/fonts/ibm-plex-mono-latin-500-normal.woff2',
   'vendor/fonts/ibm-plex-sans-latin-400-normal.woff2',

@@ -309,7 +309,7 @@ async function large(opts, name) {
   if (!opts.isMobile) {
     await p.mouse.move(left + m[0], top + m[1]);
     await p.mouse.wheel(0, -700);
-    await p.waitForFunction(() => parseFloat(document.querySelector('.viewsize').textContent) > 150);
+    await p.waitForFunction(n => parseFloat(document.querySelector('.viewsize').textContent) > n, fit * dpr * 250);
     const n = await mark(p);
     check(`${name}: the wheel goes closer to what is under the mouse`, near(n, m, 6) && n[2] > m[2] * 2.5, [m, n]);
   }

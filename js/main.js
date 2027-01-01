@@ -249,6 +249,13 @@ const FETCH = 'Fetching the newest data',
     setTimeout(() => c.remove(), 300);
   };
 
+// a button that needs the cases, and a reader who did not open them
+addEventListener('unhandledrejection', e => {
+  if (e.reason?.name !== 'Locked') return;
+  e.preventDefault();
+  toast(e.reason.message, 'bad');
+});
+
 /* routes: each view is built once and kept */
 const views = {};
 let cur;

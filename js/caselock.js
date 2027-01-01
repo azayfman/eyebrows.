@@ -1,7 +1,7 @@
 // The lock on cases and evidence, as the reader sees it: the question for the passphrase in place of Investigate or in a window, and
 // the part of Settings where the lock is put on and taken off. js/core/sealed.js does the work.
 import { h, set, btn, copy, download, modal, panel, plural, toast } from './core/dom.js';
-import { caseLock, vault, IDLE } from './core/store.js';
+import { caseLock, vault, Locked, IDLE } from './core/store.js';
 import * as S from './core/sealed.js';
 
 const LEAST = 8;
@@ -119,7 +119,7 @@ export const ask = () =>
         ok();
       }),
       d = modal('Your cases are locked', e.el);
-    d.addEventListener('close', () => open || no(new Error('Your cases stayed locked.')));
+    d.addEventListener('close', () => open || no(new Locked('Your cases stayed locked.')));
     e.focus();
   }).finally(() => (asking = null)));
 

@@ -30,6 +30,7 @@ export function comment(v) {
     .trim();
 }
 
+/** The note pieces of a PNG file. "comf" is no part of the format: ComfyUI writes its plan so into moving pictures, behind them. */
 async function png(f) {
   const out = [];
   for (let at = 8; at + 12 <= f.size;) {
@@ -37,13 +38,13 @@ async function png(f) {
       len = new DataView(head.buffer).getUint32(0),
       kind = latin(head.subarray(4));
     if (kind === 'IEND' || at + 12 + len > f.size + 4) break;
-    if (/^(tEXt|zTXt|iTXt)$/.test(kind) && len < MOST)
+    if (/^(tEXt|zTXt|iTXt|comf)$/.test(kind) && len < MOST)
       try {
         const d = await bytes(f, at + 8, at + 8 + len),
           z = d.indexOf(0),
           key = latin(d.subarray(0, z));
         let text;
-        if (kind === 'tEXt') {
+        if (kind === 'tEXt' || kind === 'comf') {
           // the rules ask for latin letters, but these programs write UTF-8
           const raw = d.subarray(z + 1);
           try {

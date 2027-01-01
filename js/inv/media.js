@@ -104,13 +104,15 @@ function filmFacts(v, ai) {
     [
       'Length',
       v.seconds > 0 &&
-        (v.seconds < 60 ? `${+v.seconds.toFixed(1)} seconds` : `${clock(v.seconds)} ${v.seconds < 3600 ? 'minutes' : 'hours'}`),
+        (v.seconds < 60
+          ? plural(+v.seconds.toFixed(1), 'second')
+          : `${clock(v.seconds)} ${v.seconds < 3600 ? 'minutes' : 'hours'}`),
     ],
     [
       'Video',
       [
         v.w && `${num(v.w)} × ${num(v.k)} pixels`,
-        v.fps && `${num(Math.round(v.fps * 100) / 100)} pictures a second`,
+        v.fps && `${plural(Math.round(v.fps * 100) / 100, 'picture')} a second`,
         v.codec,
         v.turn && `held sideways, turned by ${v.turn}°`,
       ]

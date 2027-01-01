@@ -1,5 +1,5 @@
 // What a video says about itself (MP4, MOV, 3GP, WebM and MKV), and a player that goes picture by picture.
-import { h, set, btn, num } from '../core/dom.js';
+import { h, set, btn, plural } from '../core/dom.js';
 
 const bytes = async (f, a, b) => new Uint8Array(await f.slice(Math.max(0, a), b).arrayBuffer()),
   latin = b => new TextDecoder('latin1').decode(b),
@@ -422,6 +422,6 @@ export function player(f, { fps, still }) {
       URL.revokeObjectURL(url);
     },
     /** For the still: how many pictures a second were counted. */
-    info: `${num(Math.round((1 / step) * 100) / 100)} pictures a second`,
+    info: `${plural(Math.round((1 / step) * 100) / 100, 'picture')} a second`,
   };
 }

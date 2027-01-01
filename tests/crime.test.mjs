@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone, SLOW } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
-import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
+import { copied, fireName, highway, portugal, seattle } from '../js/crime/more.js';
 import { covers, lateness, oldCopies } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { WHY, block, tally, tidy } from '../js/crime/tidy.js';
@@ -577,6 +577,46 @@ for (const [from, to] of [
     'London and Chicago are covered, the open sea is not',
     at(51.5, -0.12).includes('uk') && at(41.88, -87.63).includes('chicago') && !at(0, -30).length,
   );
+}
+/* The roads of California: only what happened on the road, and nothing that the officers write to each other. */
+{
+  const s = SOURCES.find(s => s.id === 'california'),
+    log = (id, type, place, area, at) =>
+      `<Log ID = "${id}">\n<LogTime>"Jan 1 2027  8:43PM"</LogTime><LogType>"${type}"</LogType><Location>"${place}"</Location><LocationDesc>"JOHN DOE"</LocationDesc><Area>"${area}"</Area><LATLON>"${at}"</LATLON><LogDetails><details><IncidentDetail>"RP IS JOHN DOE"</IncidentDetail></details></LogDetails></Log>`,
+    rows = highway(
+      `<State><Dispatch>${[
+        log('a', '1183-Trfc Collision-Unkn Inj', 'I5 N / Sr44 E Onr', 'Redding', '40304249:121005666'),
+        log('b', 'FEATHER-Missing Indigenous', 'Main St', 'Ukiah', '40304249:121005666'),
+        log('c', '1144-Fatality', 'Main St', 'Ukiah', '40304249:121005666'),
+        log('d', 'CLOSURE of a Road', '2600 Mm395 N Las 26.00', 'Fr', '0:0'),
+        log('e', '1125A-Animal Hazard', '11204 Sr89', 'Quincy', '40304249:121005666'),
+      ].join('')}</Dispatch></State>`,
+      s.tz,
+    );
+  check(
+    'of the list of the Highway Patrol only crashes, hazards and closed roads are read, in plain words',
+    rows.map(r => [r.what, r.where, r.lat, r.lon].join('|')).join('\n') ===
+      [
+        'Crash, not known whether anybody is hurt|I-5 N / SR 44 E on-ramp, Redding area|40.304249|-121.005666',
+        'Closed road|Route 395 N, mile 26.00||',
+        'Animal on the road|11204 SR 89, Quincy area|40.304249|-121.005666',
+      ].join('\n') &&
+      rows[0].when === Date.UTC(2027, 0, 2, 4, 43) &&
+      !/DOE/.test(JSON.stringify(rows)),
+    rows,
+  );
+  const at = (lat, lon) => covers(s, { lat, lon }, 1);
+  check(
+    'it stands for California and not for its neighbours',
+    at(34.05, -118.25) && at(38.94, -119.98) && !at(39.53, -119.81) && !at(36.17, -115.14),
+  );
+  let failed = '';
+  try {
+    highway('<html>Sorry</html>', s.tz);
+  } catch (e) {
+    failed = e.message;
+  }
+  check('a page in place of the list is a fault', /other than the list/.test(failed));
 }
 /* What two of them make of a real answer, shortened. */
 {

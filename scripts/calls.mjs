@@ -3,7 +3,7 @@
 //
 // The lists only hold what is going on at the moment, or have no positions. The copy keeps the last day or two of them, already without
 // house numbers, medical calls and everything else that js/crime/tidy.js leaves out: what must not be shown is not stored either.
-import { nashville } from '../js/crime/more.js';
+import { CHP, highway, nashville } from '../js/crime/more.js';
 import { block, noFlat, tidy } from '../js/crime/tidy.js';
 import { km } from '../js/core/geo.js';
 import { american, joined, local, moment, there } from '../js/crime/time.js';
@@ -46,7 +46,8 @@ const findable = t =>
     .replace(/ ?\/ ?/g, ' & ')
     .trim();
 
-/* name: [middle, reach in km, its clock, rows()]. A row: { id, what, when, where } with lat and lon, or in a town to be looked up. */
+/* name: its middle, reach in km, clock and read(tz), which gives rows { id, what, when, where } with lat and lon, or in a town to be looked up.
+   known: true where read() has already chosen the kinds. */
 export const CALLS = {
   orlando: {
     lat: 28.5,
@@ -146,6 +147,14 @@ export const CALLS = {
       }
     },
   },
+  california: {
+    lat: 37.2,
+    lon: -119.3,
+    reach: 680,
+    tz: 'America/Los_Angeles',
+    known: true,
+    read: async tz => highway(await get(CHP, { as: 'text' }), tz),
+  },
   monroe: {
     lat: 43.16,
     lon: -77.65,
@@ -174,19 +183,20 @@ export const CALLS = {
 };
 /** The rows of one publisher for the copy: [name, id, time, kind, lat, lon, place]. older: those of the last copy. */
 export async function callRows(name, older, now = Date.now()) {
-  const { town, read, days = 1, ...s } = CALLS[name],
+  const { town, read, known, days = 1, ...s } = CALLS[name],
     raw = await read(s.tz),
     had = new Map(older.map(x => [x[1], x])),
     fresh = raw.filter(
-      x => x.id && !had.has(x.id) && now - x.when < days * DAY && EVENT.test(x.what) && (!town || /\w \w/.test(x.where)),
+      x =>
+        x.id && !had.has(x.id) && now - x.when < days * DAY && (known || EVENT.test(x.what)) && (!town || /\w \w/.test(x.where)),
     );
   if (raw.length && !raw.some(x => Number.isFinite(x.when) && x.what)) throw new Error('the list has a new form');
   if (town) {
-    const known = await census(
+    const found = await census(
       fresh.map(x => [x.id, findable(x.where), x.city || town[0]]),
       town[1],
     );
-    for (const x of fresh) [x.lat, x.lon] = known.get(x.id) || [];
+    for (const x of fresh) [x.lat, x.lon] = found.get(x.id) || [];
   }
   return [
     ...older,

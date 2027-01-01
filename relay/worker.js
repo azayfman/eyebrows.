@@ -13,6 +13,8 @@ const ALLOW_ORIGIN = ['https://YOUR-NAME.github.io', 'http://localhost:8123'];
 const ALLOW = {
   'api.adsb.lol':
     /^\/v2\/(mil|ladd|pia|hex\/[0-9a-f~,]+|callsign\/\w+|reg\/[\w-]+|type\/\w+|(lat\/-?[\d.]+\/lon\/-?[\d.]+\/dist\/\d+)|point\/-?[\d.]+\/-?[\d.]+\/\d+)$/i,
+  // what the California Highway Patrol is busy with right now
+  'media.chp.ca.gov': /^\/sa_xml\/sa\.xml$/,
   'api.gdeltproject.org': /^\/api\/v2\/(doc|geo)\/(doc|geo)$/,
 };
 const MAX = 8e6; // bytes

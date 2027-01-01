@@ -62,7 +62,7 @@ Many sources let any web page read them, so those are live. Others refuse, or ar
 ## Optional extras, in Settings
 
 - **Claude API key.** Written briefings, graph analysis and questions in your own words. It is your own key and you pay for its use; the price stands on each button before you press it, and the exact use below each answer. It goes only to Anthropic, together with the question and the graph or feed it is about. Settings offers three strengths: “Best” needs an account with 30-day data retention, and a question that the two stronger ones decline is passed to another Claude model. For an answer Claude may look things up in this app, at most eight times: what was collected, layers of the map around a place, reported crimes and some public registers. Each step is shown, and you are asked before a name goes to another website. This can be switched off in Settings.
-- **Relay.** `relay/worker.js` is a small Cloudflare Worker for sources that refuse web pages: live aircraft and three months of world news. The file starts with the steps. Set a password for it, or others can use up your free allowance.
+- **Relay.** `relay/worker.js` is a small Cloudflare Worker for sources that refuse web pages: live aircraft, three months of world news and what the California Highway Patrol is busy with. The file starts with the steps. Set a password for it, or others can use up your free allowance.
 - **Shodan key.**
 
 Keys are forgotten when the tab closes unless you choose to keep them. Every GitHub Pages site of one account shares one web address, so a key kept without a lock can be read by any other site you publish there. Choose **locked with a passphrase** to keep one safely. Do not type keys into a copy of this site that you do not control.

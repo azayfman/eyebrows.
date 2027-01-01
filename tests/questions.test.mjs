@@ -41,7 +41,7 @@ await together(
         true,
         /cdn|ns1|other/,
       );
-      await is('Which websites share an address with one.example?', /^one\.example shares an address[^]*example\.org/, true);
+      await is('Which websites share an address with one.example?', /^one\.example shares an IP address[^]*example\.org/, true);
       await is('Which websites share a registrar?', /Test Registrar Inc\.: example\.org, other\.example/, true);
       await is('Which websites share a name server?', /^No websites on the graph share a name server/, true);
       await is('Which websites share an address in Norway?', /Not used[^]*“Norway”/, false);

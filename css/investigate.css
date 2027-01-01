@@ -169,6 +169,20 @@
 .note.warn {
   color: var(--warn);
 }
+/* a site that was reported for phishing: words in place of the link */
+.alarm {
+  margin: 6px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--bad);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
+  font-weight: 600;
+}
+.noopen .bad,
+.said dd.bad {
+  color: var(--bad);
+}
 .swatch {
   width: 24px;
   height: 24px;
@@ -1005,5 +1019,122 @@
   .byhand .btn {
     min-width: 40px;
     min-height: 40px;
+  }
+}
+
+/* what each typed line is taken for, before it is added */
+.guessed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guessed:empty {
+  display: none;
+}
+.guessed .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.guessed .fine.grow {
+  white-space: normal;
+}
+.guessed select {
+  flex: none;
+  width: 46%;
+  min-height: 32px;
+  padding-block: 3px;
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .guessed select {
+    min-height: 40px;
+  }
+}
+
+/* what waits for an answer about the chosen item */
+.asks {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: #b78ef614;
+}
+.asks p {
+  margin: 0 0 8px;
+}
+dialog.wide {
+  width: min(1100px, calc(100vw - 24px));
+}
+.choose {
+  width: 100%;
+  border-collapse: collapse;
+}
+.choose th {
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.choose th,
+.choose td {
+  padding: 7px 9px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.choose tbody tr {
+  cursor: pointer;
+}
+.choose tbody tr:hover {
+  background: #b78ef612;
+}
+.choose input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+.choose td {
+  overflow-wrap: anywhere;
+}
+/* stays in view below a long table */
+.choosefoot {
+  position: sticky;
+  bottom: -2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 14px;
+  background: linear-gradient(#0000, #1f192b 12px);
+}
+/* on a narrow screen each entry is a block: its name, and what is known below it */
+@media (max-width: 700px) {
+  .choose,
+  .choose tbody {
+    display: block;
+  }
+  .choose thead {
+    display: none;
+  }
+  .choose tbody tr {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .choose td {
+    grid-column: 2;
+    padding: 1px 0;
+    border: 0;
+  }
+  .choose td:first-child {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+  }
+  .choose td.none {
+    display: none;
+  }
+  .choose td[data-t]:not([data-t='Name'])::before {
+    content: attr(data-t) ': ';
+    color: var(--dim);
   }
 }

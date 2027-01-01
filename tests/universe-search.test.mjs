@@ -413,6 +413,47 @@ for (const town of ['Puebla, Mexico', 'Kawasaki, Japan', 'Campinas, Brazil', 'Jo
   const l = await uni(`return (await U.items.search(x, 2)).map(i => [i.name, i.rank])`, town);
   check(`"${town}" gives the city first and then the village`, l[0]?.[0] === town.split(',')[0] && l[0][1] > l[1]?.[1] + 10, l);
 }
+// what a town is called in other languages or was called before, and what stands first is never lost to such a name
+const SECOND = {
+    Cologne: 'Köln',
+    Mecca: 'Makkah',
+    Bombay: 'Mumbai',
+    Bangalore: 'Bengaluru',
+    Saigon: 'Ho Chi Minh City',
+    Constantinople: 'Istanbul',
+    Kiev: 'Kyiv', // these six are small asteroids as well
+    Tokio: 'Tokyo',
+    Peking: 'Beijing',
+    Praha: 'Prague',
+    Medina: 'Madinah',
+    'Den Bosch': "'s-Hertogenbosch",
+    münchen: 'Munich', // and not Ottobrunn bei München
+    'New York, USA': 'New York City',
+    'London, England': 'London',
+    'Cardiff Wales': 'Cardiff',
+    'Glasgow, Scotland': 'Glasgow',
+    'Cologne, Germany': 'Köln',
+    'Prague, Czechia': 'Prague',
+    Logos: 'Logos',
+    Sol: 'The Sun',
+    Victoria: 'Victoria',
+    Pekin: 'Pekin',
+    Canton: 'Canton',
+    'London, Canada': 'London, Canada',
+  },
+  called = await uni(
+    `const out = {}; for (const w of x) { const l = await U.items.hits(w, 9); out[w] = l.map(h => [h.item.name, h.item.kind, h.by, h.whole]); } return out;`,
+    [...Object.keys(SECOND), 'Barrow in Furness, Wales'],
+  );
+for (const [w, name] of Object.entries(SECOND))
+  check(`"${w}" gives ${name} first`, called[w][0]?.[0] === name, called[w].slice(0, 3));
+check('and the list says by which name', called.Cologne[0]?.join() === 'Köln,town,Cologne,true', called.Cologne[0]);
+check('the town comes after the thing that bears the name itself', called.Logos.some(h => h[0] === 'Lagos') && called.Canton.some(h => h[0] === 'Guangzhou'), [called.Logos, called.Canton]); // prettier-ignore
+check(
+  'an English town does not lie in Wales',
+  !called['Barrow in Furness, Wales'].some(h => h[3]),
+  called['Barrow in Furness, Wales'],
+);
 const others = PLACES.flatMap(([, name, , , , , , also = []]) => also.map(w => [w, name])),
   missed = await uni(
     `const out = []; for (const [w, name] of x) if (!(await U.items.search(w, 3)).some(i => i.name === name)) out.push(w); return out;`,

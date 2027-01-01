@@ -105,7 +105,8 @@ export function registry() {
      * that changes may be a function.
      * named: { n, of(i) -> names of thing i, the main one first, rank(i), item(i) } is all that the search needs. search(words, n) -> items
      * begin: names count only from their beginning. search
-     * is only for what has no name in named, such as things that are looked up by a number. list and search may return a promise.
+     * is only for what has no name in named, such as things that are looked up by a number. Instead of an item it may give [item, the name
+     * that fits, how well known the thing is by that name]. list and search may return a promise.
      */
     source(s) {
       sources.push(s);
@@ -259,8 +260,10 @@ export function registry() {
             // only the best become items
             for (const [f, i] of few.sort((a, b) => b[0][0] - a[0][0]).slice(0, n)) put(s.named.item(i), f);
           }
-          for (const x of (await s.search?.(fold(words), n)) || [])
-            put(x, best(namesOf(x), x.rank || 0) || [15 + (x.rank || 0), undefined, 0]);
+          for (const hit of (await s.search?.(fold(words), n)) || []) {
+            const [x, name, rank = x.rank || 0] = [hit].flat();
+            put(x, best(name ? [x.name, name] : namesOf(x), rank) || [15 + rank, undefined, 0]);
+          }
         };
       for (const s of [...sources]) await scan(s);
       if (stale()) return [];

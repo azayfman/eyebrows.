@@ -774,8 +774,11 @@ function landOf(name, all) {
   return short && !(form === 'state' && short === 'georgia') ? lands.get(landWords(short)) : undefined;
 }
 let others;
-/** Other names of large cities, such as Bombay and München, and of some small towns: Map of "name|country" -> [{ name, f }]. */
-async function otherNames() {
+/**
+ * Other names of large cities, such as Bombay and München, and of some small towns: Map of "name|country" -> [{ name, f, open, at }].
+ * open: a place elsewhere in that country has it as well. at: only the town of this latitude has it, as it stands in cities().
+ */
+export async function otherNames() {
   if (!others) {
     const { OTHERNAMES, OLDNAMES } = await import('./othernames.js');
     others = new Map(readNames(OTHERNAMES));

@@ -1,10 +1,11 @@
 // Cities and countries of the Earth, and one's own place, for the search and the lists of the universe. They come from the files of the
 // rest of the app (data/cities.json, data/countries.json), which are only fetched when somebody opens the search or one of the lists.
 import { fold, num } from '../../core/dom.js';
-import { STATES, cities, countries } from '../../core/geo.js';
+import { STATES, cities, countries, otherNames } from '../../core/geo.js';
 import { here } from '../../core/here.js';
 import { get as pref } from '../../core/store.js';
 import * as E from '../../astro/ephem.js';
+import { plain } from '../names.js';
 
 const ALSO = {
     'New York City': ['New York', 'NYC'],
@@ -21,6 +22,22 @@ const ALSO = {
   NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' }),
   country = code => (/^[A-Z]{2}$/.test(code) && NAMES.of(code)) || '',
   clean = s => s.slice(0, 80);
+// Names in everyday use that small asteroids or villages bear as well: who types one of these means the large town
+const USUAL = new Set(
+  'aarhus,batavia,beograd,bruxelles,danzig,den bosch,ekaterinburg,firenze,genua,ghent,kiev,leningrad,madras,medina,moskva,nanking,nurnberg,peking,plzen,pondicherry,praha,roma,san sebastian,stalingrad,tiflis,tokio,torino,xian'.split(
+    ',',
+  ),
+);
+const BRITISH = ['England', 'Scotland', 'Wales', 'Northern Ireland'];
+/** Which of its four countries a town of the United Kingdom lies in, by borders as straight as these names need them. */
+const britain = (lat, lon) =>
+  lon < -5.4 && lat > 54 && lat < 55.35
+    ? 'Northern Ireland'
+    : lat > Math.max(lon > -4 ? 54.95 : 54.6, 55 + 0.8 * (lon + 3.06))
+      ? 'Scotland'
+      : lon < -2.95 && lat > 51.37 && lat < 53.5 && (lat < 53.28 || lon < -3.2) && !(lon > -3.1 && lat > 52.8 && lat < 52.95)
+        ? 'Wales'
+        : 'England';
 /** How well known a city is: a village of the list counts less than an asteroid with a name, a city of millions more than a crater. */
 const rankOf = people => (people >= 1e5 ? 20 + 8 * Math.log10(people / 1e5) : Math.max(1, 3 + 8 * Math.log10(people / 1e4)));
 /** km for a good look from above: the whole of the city. */
@@ -142,7 +159,11 @@ export function towns(U, onGround) {
   }, ['land']);
 
   U.items.later(async () => {
-    const [l, lands] = await Promise.all([cities(), nations().catch(() => [])]),
+    const [l, lands, others] = await Promise.all([
+        cities(),
+        nations().catch(() => []),
+        otherNames().catch(() => new Map()), // without them every town still has its own name
+      ]),
       called = new Map(lands.map(c => [c.a2, c.n])),
       region = c => [c[1] === 'US' && STATES[c[2]], called.get(c[1]) || country(c[1])].filter(Boolean).join(', '),
       first = new Set(),
@@ -154,13 +175,8 @@ export function towns(U, onGround) {
         return more ? `${c[0]}, ${(c[1] === 'US' && STATES[c[2]]) || region(c)}` : c[0];
       }),
       /** Other names: with the country, and those that people use. */
-      also = i => [`${l[i][0]}, ${region(l[i])}`, ...(names[i] === l[i][0] ? ALSO[names[i]] || [] : [])];
-    return source(
-      'town',
-      l,
-      i => rankOf(l[i][5]),
-      i => [names[i], ...also(i)],
-      i => {
+      also = i => [`${l[i][0]}, ${region(l[i])}`, ...(names[i] === l[i][0] ? ALSO[names[i]] || [] : [])],
+      one = i => {
         const c = l[i];
         return item(`town:${c[3]},${c[4]},${Math.round(viewOf(c[5]))},${names[i]}`, {
           full: true,
@@ -170,6 +186,63 @@ export function towns(U, onGround) {
           facts: [['In', region(c)], c[5] && people(c[5])].filter(Boolean),
         });
       },
-    );
+      towns = source(
+        'town',
+        l,
+        i => rankOf(l[i][5]),
+        i => [names[i], ...also(i)],
+        one,
+      );
+    /*
+     * "Cologne", "Mecca", "Bombay": what a town is called in other languages or was called before. There are eight times as many of these
+     * names as towns that have one, so they count only as a whole, or a few letters would find hundreds that nobody means. And whatever
+     * bears such a name itself stands above the town, even a village: Pekin in Illinois, and the asteroids Logos (Lagos) and Bilbo (Bilbao).
+     */
+    const byName = new Map(), // a name -> [number of a town, the name as it is written]
+      second = new Map(), // the same for those other names
+      put = (to, name, i) => {
+        const key = plain(name);
+        to.set(key, [...(to.get(key) || []), [i, name]]);
+      },
+      seen = new Set();
+    l.forEach((c, i) => {
+      const key = `${c[0]}|${c[1]}`;
+      for (const o of others.get(key) || []) if (o.at ? Math.abs(o.at - c[3]) < 0.011 : !seen.has(key)) put(second, o.name, i);
+      seen.add(key);
+    });
+    // any name of a country -> [its code, the name]
+    const land = new Map([
+      ...BRITISH.map(n => [plain(n), ['GB', n]]),
+      ...lands.flatMap(c =>
+        [c.n, country(c.a2), ...(ALSO[c.n] || [])].filter(n => n && !BRITISH.includes(n)).map(n => [plain(n), [c.a2, n]]),
+      ),
+    ]);
+    /** "London, England", "New York USA", "Cologne, Germany": a town by any of its names, with any name of its country behind it. */
+    function abroad(words) {
+      const parts = words.split(' ');
+      for (let k = Math.min(4, parts.length - 1); k; k--) {
+        const [code, name] = land.get(parts.slice(-k).join(' ')) || [],
+          town = parts.slice(0, -k).join(' ');
+        if (!code) continue;
+        // (made only when somebody asks like this)
+        if (!byName.size)
+          l.forEach((c, i) => [c[0], ...(names[i] === c[0] ? ALSO[c[0]] || [] : [])].forEach(n => put(byName, n, i)));
+        return [...(byName.get(town) || []), ...(second.get(town) || [])]
+          .filter(([i]) => l[i][1] === code && (!BRITISH.includes(name) || britain(l[i][3], l[i][4]) === name))
+          .map(([i, n]) => [i, `${n}, ${name}`]);
+      }
+      return [];
+    }
+    towns.search = typed => {
+      const words = plain(typed),
+        rank = i => rankOf(l[i][5]),
+        // (an asteroid with a name of two words has 32 points more than one with a single word, see fit() in items.js)
+        usual = USUAL.has(words) && (words.includes(' ') ? 32 : 0);
+      return [
+        ...(second.get(words) || []).map(([i, name]) => [one(i), name, usual === false ? 0 : usual + rank(i)]),
+        ...abroad(words).map(([i, name]) => [one(i), name, rank(i)]),
+      ];
+    };
+    return towns;
   }, ['town']);
 }

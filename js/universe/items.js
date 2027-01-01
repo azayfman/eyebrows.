@@ -5,15 +5,15 @@ import { EVERYDAY, WHY, apart, joined, maybe, query, rate, slips, without } from
 export function registry() {
   const byId = new Map(),
     sources = [], // for catalogues that are too large to hold as objects
-    later = [], // functions that fetch another one when somebody looks for something for the first time
+    later = [], // and those that are only fetched when somebody looks for something: { get, kinds, job }
     kinds = new Map(), // kind -> { name, order }
     lists = new Map(), // kind -> how far its list has been made, see list()
     pools = new Map(), // source -> all names of each of its things as one string
     own = new WeakMap(); // the same for single items
   /** All names of an item. An id like "NGC4151" or "M31" is a name too, "star:11767" is not. */
   const namesOf = x => apart([x.name, ...(x.also || []), ...(/^[a-z][^:]*$/i.test(x.id) ? [x.id] : [])]);
-  let last = 0,
-    coming = null;
+  let last = 0;
+  const soon = kind => later.some(l => l.kinds.includes(kind));
   /** Lets a picture be drawn when this has gone on for a while. */
   const breath = (ms = 10) => {
     if (performance.now() - last < ms) return null;
@@ -52,7 +52,11 @@ export function registry() {
   const R = {
     /** Names a kind for lists: kind('planet', 'Planets', 10). A lower order comes first. */
     kind: (id, name, order = 100) => kinds.set(id, { name, order }),
-    kinds: () => [...kinds].sort((a, b) => a[1].order - b[1].order).map(([id, k]) => ({ id, name: k.name, n: R.count(id) })),
+    /** n: how many there are. soon: nobody knows how many yet, because their list is only fetched when it is opened, see later(). */
+    kinds: () =>
+      [...kinds]
+        .sort((a, b) => a[1].order - b[1].order)
+        .map(([id, k]) => ({ id, name: k.name, n: R.count(id), ...(soon(id) && { soon: true }) })),
     /**
      * An id belongs to one thing in the whole universe. The same thing may come again and takes the place of the old one. Another one
      * with an id that is taken stays out, or a moon would be gone because a supercluster is called like it: see doubles.
@@ -73,7 +77,8 @@ export function registry() {
       for (const id of ids) byId.delete(id);
     },
     /**
-     * A large catalogue: { find(id) -> item or null, kinds: { kind: count }, list(kind, from, n) -> items, named, search }.
+     * A large catalogue: { find(id) -> item or null, kinds: { kind: count }, list(kind, from, n) -> items, named, search }. A count
+     * that changes may be a function.
      * named: { n, of(i) -> names of thing i, the main one first, rank(i), item(i) } is all that the search needs. search(words, n) -> items
      * begin: names count only from their beginning. search
      * is only for what has no name in named, such as things that are looked up by a number. list and search may return a promise.
@@ -83,24 +88,24 @@ export function registry() {
       R.changed?.();
     },
     sources: () => sources,
-    /** A source whose file is only fetched when somebody opens the search: get() -> promise of a source. */
-    later: get => later.push(get),
-    /** Fetches those. true when there is something new. */
-    async fetchLater() {
-      const due = later.splice(0);
-      if (due.length)
-        coming = Promise.all([
-          coming,
-          ...due.map(get =>
-            get()
-              .then(R.source)
-              .catch(e => {
-                console.warn('universe search', e);
-                later.push(get); // the next search tries again
-              }),
-          ),
-        ]);
-      await coming;
+    /** A source whose file is only fetched when somebody opens the search or a list of these kinds: get() -> promise of a source. */
+    later: (get, kinds = []) => later.push({ get, kinds }),
+    /** Fetches those, or only the ones with a kind. true when there is something new. */
+    async fetchLater(kind) {
+      const mine = later.filter(l => !kind || l.kinds.includes(kind)),
+        due = mine.filter(l => !l.job);
+      for (const l of due)
+        l.job = l.get().then(
+          s => {
+            later.splice(later.indexOf(l), 1);
+            R.source(s);
+          },
+          e => {
+            console.warn('universe search', e);
+            l.job = null; // the next search tries again
+          },
+        );
+      await Promise.all(mine.map(l => l.job));
       return due.length > 0;
     },
     /** So many catalogues are on their way although their layer is there already. */
@@ -126,14 +131,17 @@ export function registry() {
     count(kind) {
       let n = 0;
       for (const x of byId.values()) if (x.kind === kind) n++;
-      for (const s of sources) n += s.kinds?.[kind] || 0;
+      for (const { kinds: k } of sources) n += (typeof k?.[kind] === 'function' ? k[kind]() : k?.[kind]) || 0;
       return n;
     },
     /**
      * Most important first, through the single items and all catalogues. Each catalogue gives its own part in its own order; the next
-     * one is always the best known of those that stand first. From the beginning the list is made anew.
+     * one is always the best known of those that stand first. From the beginning the list is made anew. It fails when a file that it
+     * needs does not come.
      */
     async list(kind, from = 0, n = 100) {
+      if (soon(kind)) await R.fetchLater(kind);
+      if (soon(kind)) throw new Error('No list of ' + kind);
       let l = from && lists.get(kind);
       if (!l) {
         const own = [...byId.values()]

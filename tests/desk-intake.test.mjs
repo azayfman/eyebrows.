@@ -114,6 +114,16 @@ const whole = async () => {
         headed: of('Name\nJane Roe\nSam Poe'),
         born: of('Name,Date of birth,City\nJohn Smith,05/02/1961,Leeds\nJohn Smith,11/09/1984,York'),
         numbers: of('Company,Company no.,City\nAcme Ltd,0123,Leeds\nAcme Ltd,456,York\nAcme Ltd,123,Hull'),
+        // things of one name that are told apart stay so, also when the list names an employer, an owner or a director
+        jobs: of('Name,Born,Employer\nJane Roe,1975,Acme Ltd\nJane Roe,1961,Kite Ltd'),
+        dob: of('person_name,date_of_birth,City,Company\nJane Roe,1975-02-03,Leeds,Acme Ltd\nJane Roe,1961-05-05,York,Kite Ltd'),
+        owned: of('Vessel,IMO number,Owner\nEver Given,9811000,Acme Ltd\nEver Given,9074729,Kite Ltd'),
+        named: of('Name,IMO,Flag,Owner\nEver Given,IMO 9811000,Panama,Acme Ltd\nEver Given,9811000,Malta,Kite Ltd'),
+        number: of('Company,Company number\nKite Ltd,01234567\nKite Ltd,07654321'),
+        board: of('CompanyName,CompanyNumber,Country,Director,Born\nKite Ltd,1,Malta,Jane Roe,1975\nKite Ltd,2,Italy,Jane Roe,1961\nKite Ltd,2,Italy,Sam Poe,1950'), // prettier-ignore
+        theirs: of('Person,Employer,LEI\nJane Roe,Acme Ltd,5493001KJTIIGC8Y1R12\nSam Poe,Acme Ltd,5493001KJTIIGC8Y1R13'),
+        manager: of('Name,Born,Manager\nJane Roe,1975,Sam Poe\nJane Roe,1961,Tom Fox'),
+        towns2: of('Place,Lat,Lon,State,Owner\nSpringfield,39.8,-89.6,Illinois,Acme Ltd\nSpringfield,42.1,-72.6,Massachusetts,Kite Ltd'), // prettier-ignore
         ship: of('Ship,Lat,Lon,Date\nEver Given,30,32.5,2021-03-23\nEver Given,31,32.6,2021-03-29\nEver Given,n/a,,2021-04-01'),
         paid: of('Source,Target,Amount,Date\nAcme,Beta,5,2020-01-01\nAcme,Beta,7,2020-02-01\nBeta,,9,2020-03-01'),
         same: of('Name,Phone,Phone,Page\nAcme,1,2,acme\nAcme,3,4,acme'),
@@ -149,6 +159,18 @@ const whole = async () => {
       ),
     r.numbers,
   );
+  const facts = x => x.nodes.map(n => [n[0], n[1], n[2]]),
+    firms2 = [['org', 'Acme Ltd', {}], ['org', 'Kite Ltd', {}]], // prettier-ignore
+    mix = (a, b) => [a, firms2[0], b, firms2[1]];
+  check('two people of one name with other employers stay two', r.jobs.many === 0 && is(facts(r.jobs), mix(['person', 'Jane Roe', { Born: '1975' }], ['person', 'Jane Roe', { Born: '1961' }])), r.jobs); // prettier-ignore
+  check('also with headings that a program has written, and each keeps its town', is(facts(r.dob), mix(['person', 'Jane Roe', { Born: '1975-02-03', City: 'Leeds' }], ['person', 'Jane Roe', { Born: '1961-05-05', City: 'York' }])), r.dob); // prettier-ignore
+  check('two ships of one name with other numbers and owners stay two', is(facts(r.owned), mix(['vessel', 'Ever Given', { 'IMO number': '9811000' }], ['vessel', 'Ever Given', { 'IMO number': '9074729' }])), r.owned); // prettier-ignore
+  check('one ship with two owners is one', r.named.items === 3 && r.named.nodes[0][0] === 'vessel' && r.named.nodes[0][2].Flag === 'Panama (Owner Acme Ltd); Malta (Owner Kite Ltd)', r.named); // prettier-ignore
+  check('the column “Company number” keeps its name and tells two companies apart', is(facts(r.number), [['org', 'Kite Ltd', { 'Company number': '01234567' }], ['org', 'Kite Ltd', { 'Company number': '07654321' }]]), r.number); // prettier-ignore
+  check('companies and their directors are told apart in one list', r.board.items === 5 && r.board.links === 3 && is(facts(r.board).map(n => Object.values(n[2]).join()), ['1,Malta', '1975', '2,Italy', '1961', '1950']), r.board); // prettier-ignore
+  check('a number that only companies have goes to the company', is(facts(r.theirs).map(n => [n[0], Object.keys(n[2]).join()]), [['person', ''], ['org', 'LEI'], ['person', ''], ['org', 'LEI']]), r.theirs); // prettier-ignore
+  check('the year of birth beside a manager is that of the one in the list', r.manager.items === 4 && r.manager.nodes[0][2].Born === '1975' && r.manager.nodes[2][2].Born === '1961', r.manager); // prettier-ignore
+  check('two places of one name stay two, each with its state', r.towns2.items === 4 && r.towns2.nodes[0][2].State === 'Illinois' && r.towns2.nodes[2][2].State === 'Massachusetts', r.towns2); // prettier-ignore
   check('every position of a ship is kept with its date', r.ship.items === 1 && r.ship.nodes[0][0] === 'vessel' && /^2021-03-23 \(Position 30, 32\.5\); 2021-03-29 \(Position 31, 32\.6\); 2021-04-01$/.test(r.ship.nodes[0][2].Date) && r.ship.nodes[0][2].Lat === 'n/a', r.ship.nodes); // prettier-ignore
   check('two payments between the same two are both on the link', r.paid.links === 1 && r.paid.edges[0][3].Amount === '5 (Date 2020-01-01); 7 (Date 2020-02-01)' && r.paid.nodes[1][2].Amount === '9', r.paid); // prettier-ignore
   check('two columns of one name and what is no web address stay', is(r.same.nodes[0][2], { Phone: '1 (Phone 2 2); 3 (Phone 2 4)', Page: 'acme' }), r.same); // prettier-ignore
@@ -169,17 +191,18 @@ const whole = async () => {
   check('the reader decides whether the first row is a heading', !(await d.getByText('is read like the others').isVisible()));
   await p.keyboard.press('Escape');
   await d.waitFor({ state: 'detached' });
-  await choose(p, [['firms.csv', 'Company,Born,Chief\nAcme Ltd,1961,Jane Roe\nAcme Ltd,1984,Sam Poe']]);
+  await choose(p, [['firms.csv', 'Company,Born,Desk,Chief\nAcme Ltd,1961,3,Jane Roe\nAcme Ltd,1984,4,Sam Poe']]);
   const what = k => d.locator(`select[aria-label="What is “${k}”?"]`);
   await what('Chief').waitFor();
   await what('Chief').selectOption('to');
   await d.getByText('1 name stands in several rows').waitFor();
-  check('what stands beside a link goes to the link once there is one', (await what('Born').inputValue()) === 'relfact');
-  await what('Born').selectOption('tofact');
+  check('what stands beside a link goes to the link once there is one', (await what('Desk').inputValue()) === 'relfact');
+  check('and a year of birth to the person and not to the company', (await what('Born').inputValue()) === 'tofact');
+  await what('Desk').selectOption('tofact');
   await d.locator('button.hot').click();
   await d.waitFor({ state: 'detached' });
   const g = await graph(p);
-  check('and to what it leads to when the reader says so', g.nodes.find(n => n.label === 'Sam Poe').facts.Born === '1984' && g.links.length === 2, g); // prettier-ignore
+  check('and to what it leads to when the reader says so', is(g.nodes.find(n => n.label === 'Sam Poe').facts, { Born: '1984', Desk: '4' }) && g.links.length === 2, g); // prettier-ignore
   await choose(p, [['many.csv', 'Name\n' + Array.from({ length: 6000 }, (_, i) => `Firm ${i} Ltd`).join('\n')]]);
   await d.getByText('Nothing of it is added. Cut the file into parts.').waitFor();
   check('too long a list says so and adds nothing', await d.locator('button.hot').isDisabled());
@@ -235,6 +258,46 @@ const lists = on => async () => {
   await p.locator('#toasts', { hasText: 'Save the sheet as CSV' }).waitFor();
   check(say('a workbook is refused with what to do'), true);
 };
+/* A second list says something else about a link that is there: both answers stay, and each says where it is from. */
+const disagree = on => async () => {
+  const p = await start({ kept: true, ...(on === 'phone' && phone) }),
+    say = t => `${on}: ${t}`,
+    d = p.locator('dialog'),
+    bring = async (name, t) => {
+      await choose(p, [[name, t]]);
+      await d.locator('button.hot:not([disabled])').click();
+      await d.waitFor({ state: 'detached' });
+      return graph(p);
+    },
+    is = (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    list = stake => `Company,Owner,Stake\nKite Ltd,Acme Ltd,${stake}`;
+  await bring('a2023.csv', list('10%'));
+  let g = await bring('b2024.csv', list('25%'));
+  const both = { Stake: '10%', 'Stake (in “b2024.csv”)': '25%' };
+  check(say('what another list says about a link stays beside it'), g.links.length === 1 && is(g.links[0].facts, both), g.links);
+  await p.locator('#toasts', { hasText: '2 items and 1 link that were there already and now have both' }).waitFor();
+  check(say('and the message says that the link was there'), true);
+  g = await bring('b2024.csv', list('25%'));
+  check(say('the same list once more adds nothing'), is(g.links[0].facts, both), g.links);
+  g = await bring('b2024.csv', list('30%'));
+  const three = { ...both, 'Stake (in “b2024.csv”, 2)': '30%' };
+  check(say('a newer one of the same name takes the place of none'), is(g.links[0].facts, three), g.links);
+  // the same for a detail of an item
+  await bring('c.csv', 'Company,Sector\nKite Ltd,Shipping');
+  await bring('d.csv', 'Company,Sector\nKite Ltd,Trade');
+  g = await bring('d.csv', 'Company,Sector\nKite Ltd,Mining');
+  check(say('nor does one about an item'), is(g.nodes.find(n => n.label === 'Kite Ltd').facts, { Sector: 'Shipping', 'Sector (in “d.csv”)': 'Trade', 'Sector (in “d.csv”, 2)': 'Mining' }), g.nodes); // prettier-ignore
+  await G(p, G => G.flush());
+  await p.reload();
+  await p.waitForSelector('#view .panel', { state: 'attached', timeout: 30000 });
+  g = await graph(p);
+  check(say('all of it is still there after a reload'), is(g.links[0].facts, three) && g.links[0].by === 'the file “a2023.csv”', g.links); // prettier-ignore
+  const who = await G(p, G => [G.M.c.edges[0].said, G.sources(G.M.c.edges[0])]);
+  check(say('with who said what'), is(who, [{ 'Stake (in “b2024.csv”)': ['the file “b2024.csv”'], 'Stake (in “b2024.csv”, 2)': ['the file “b2024.csv”'] }, ['the file “a2023.csv”', 'the file “b2024.csv”']]), who); // prettier-ignore
+  await choose(p, [['two.csv', 'Name,Born,Employer\nJane Roe,1975,Acme Ltd\nJane Roe,1961,Kite Ltd']]);
+  await d.getByText('This gives 4 items and 2 links. 1 name stands for more than one item').waitFor();
+  check(say('the window says that two of one name stay two'), true);
+};
 const others = async () => {
   const p = await start(),
     d = p.locator('dialog');
@@ -252,6 +315,14 @@ const others = async () => {
   await d.waitFor({ state: 'detached' });
   g = await graph(p);
   check('so is one from Gephi', g.links.some(l => l.t === 'Jane Roe | linked to | Sam Poe') && g.nodes.find(n => n.label === 'Jane Roe').facts.Degree === '3', g); // prettier-ignore
+  const paid = `<gexf xmlns="http://www.gexf.net/1.2draft" version="1.2"><graph><attributes class="edge"><attribute id="0" title="Amount" type="string"/><attribute id="1" title="Day" type="string"/></attributes><nodes><node id="1" label="Payer Ltd"/><node id="2" label="Payee Ltd"/></nodes><edges>${[['5', '1 May'], ['5', '2 May'], ['7', '3 May']].map(([a, t], i) => `<edge id="${i}" source="1" target="2" label="paid"><attvalues><attvalue for="0" value="${a}"/><attvalue for="1" value="${t}"/></attvalues></edge>`).join('')}</edges></graph></gexf>`; // prettier-ignore
+  await choose(p, [['paid.gexf', paid]]);
+  await d.getByText('This gives 2 items and 1 link.').waitFor();
+  await d.locator('button.hot').click();
+  await d.waitFor({ state: 'detached' });
+  g = await graph(p);
+  const pay = g.links.find(l => l.t === 'Payer Ltd | paid | Payee Ltd');
+  check('several links between the same two in a graph file keep what each of them says', pay?.facts.Amount === '5 (Day 1 May); 5 (Day 2 May); 7 (Day 3 May)', pay); // prettier-ignore
   for (const [name, t, say] of [
     ['bad.graphml', '<graphml><node', /damaged/],
     ['page.xml', '<html><b/></html>', /holds no graph/],
@@ -331,7 +402,7 @@ const back = async () => {
   const links = await graph(p);
   check('links alone find their items', links.nodes.length === was.nodes.length && links.nodes.every((n, i) => n.more?.join() === was.nodes[i].more?.join()), links.nodes.slice(0, 3)); // prettier-ignore
 };
-await together([reading, whole, lists('desktop'), lists('phone'), others, back], e => check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' '))); // prettier-ignore
+await together([reading, whole, lists('desktop'), lists('phone'), disagree('desktop'), disagree('phone'), others, back], e => check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' '))); // prettier-ignore
 for (const [ctx, errs] of all) {
   check('no errors on the page', !errs.length, errs);
   await ctx.close();

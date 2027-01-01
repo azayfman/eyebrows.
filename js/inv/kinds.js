@@ -881,13 +881,15 @@ export function keyOf(kind, label) {
    A name alone does not say that two things are the same. Their numbers, years of life, positions and dates do. */
 /** Details that belong to one thing only: equal ones make two items the same, whatever they are called. */
 const NUMBERS =
-  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|Registration number|Record number)$/i;
+  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number)$/i;
+const ALIKE = { imo: 'imo number', 'mmsi number': 'mmsi' }; // two names for one number
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)
     ? /(\d{4}-){3}\d{3}[\dX]/i.exec(v)?.[0].toUpperCase() || ''
     : String(v)
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]/gu, '')
+        .replace(/^(imo|mmsi)(?=\d+$)/, '')
         .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
 const plainKey = k => k.replace(/ \(.*\)$/, '');
@@ -896,7 +898,7 @@ export const numbersOf = facts =>
   Object.entries(facts || {}).flatMap(([k, v]) => {
     const p = plainKey(k),
       n = NUMBERS.test(p) && tidyNo(p, v);
-    return n ? [[p.toLowerCase(), n]] : [];
+    return n ? [[ALIKE[p.toLowerCase()] || p.toLowerCase(), n]] : [];
   });
 const valuesOf = (facts, name) =>
   Object.entries(facts || {})

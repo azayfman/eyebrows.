@@ -134,7 +134,7 @@ const FLIES =
     /^(batch(es)?|groups?|sets?|pairs?|trios?|quartets?|dozens?|hundreds|thousands|series|stacks?|swarms?|fleets?|loads?|numbers?|lots?|first|second|third|next|last|versions?|generations?|demonstrations?|tests?|flights?|rest|more)$/,
   /* Satellites and ships by name: the list has them only now and then. */
   SERIES =
-    /^(transporter|bandwagon|sentinel|progress|cygnus|galileo|gps|glonass|beidou|navstar|copernicus|kuiper|oneweb|guowang|qianfan|geesat\w*|yaogan|gaofen|shijian|shiyan|tianlian|tianwen|tiangong|chang'?e|chinasat|fengyun|kosmos|resurs|dragonfly|griffin|peregrine|x-37b|escapade|nrol|ussf|landsat|meteosat|metop|inmarsat|intelsat|eutelsat|cubesats?|smallsats?)(-?\w{1,4})?$/;
+    /^(transporter|bandwagon|sentinel|progress|cygnus|galileo|gps|glonass|beidou|navstar|copernicus|kuiper|oneweb|guowang|qianfan|geesat\w*|yaogan|gaofen|shijian|shiyan|tianlian|tianwen|tiangong|chinasat|fengyun|kosmos|resurs|dragonfly|griffin|peregrine|x-37b|escapade|nrol|ussf|landsat|meteosat|metop|inmarsat|intelsat|eutelsat|cubesats?|smallsats?)(-?\w{1,4})?$/;
 // what one asks for about the launches of somebody: "Starlink launches tracker"
 const FOLLOWS = /^(track(s|ers?|ing)?|alerts?|reminders?|results?|outcomes?|summar(y|ies)|breakdowns?|guides?|lists?)$/;
 const ENDS_THING = new RegExp(`(?:${THINGS.source}|\\b(?:tvs?|(?:range|land) rovers?)\\b)$`),
@@ -299,7 +299,7 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
     where = /^ (?:in|into|near|around|over|off|against) (?:the )?(.*)/.exec(task)?.[1];
   if (where && [...countries.named(where), ...countries.places(where)].some(c => where.startsWith(c.key))) return true;
   const cargo = CARGO.test(others),
-    unknown = w => !plain(w) && !pool.some(i => hasWord(i, w));
+    unknown = w => !plain(w) && !SERIES.test(w) && !pool.some(i => hasWord(i, w));
   // "What did Japan launch to help the economy?"
   if (
     !time &&
@@ -555,7 +555,8 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
             (byName || /\b(launch\w*|rockets?)\b/.test(wordsIn(i).text)),
         );
     if (told) return null;
-    const strange = rest.filter(w => !known(w) && !BANG.test(fold(w))),
+    // "Sentinel launches": none of them on the list is an answer as well
+    const strange = rest.filter(w => !known(w) && !BANG.test(fold(w)) && !SERIES.test(fold(w))),
       low = strange.map(fold),
       sure = names.all.some(n => n.rocket) || spaceIn(s) || CARGO.test(s);
     // a company that flies rockets can launch an app as well
@@ -659,7 +660,7 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
             : n[0][1] === n[1][1]
               ? ` ${n.length > 2 ? 'The first two have' : 'Both have'} the same number.`
               : ` ${n[0][0][0].toUpperCase()}${n[0][0].slice(1)} ${when_ === 'Planned' ? 'has' : 'had'} more${n.length > 2 ? ' than any other of them' : ''}.`;
-        return `${when_}${when_ === 'Flown' && !p ? ` since ${day(first)}, which is as far back as the list goes` : when_ === 'Planned' && !p ? ` until ${day(to)}, where the list ends` : upTo}: ${n.map(([who, k]) => `${who} ${num(k)}`).join(', ')}.${lead}${twice ? ` ${some(twice)} ${twice > 1 ? 'count' : 'counts'} for more than one of them.` : ''}`;
+        return `${when_}${with_}${when_ === 'Flown' && !p ? ` since ${day(first)}, which is as far back as the list goes` : when_ === 'Planned' && !p ? ` until ${day(to)}, where the list ends` : upTo}: ${n.map(([who, k]) => `${who} ${num(k)}`).join(', ')}.${lead}${twice ? ` ${some(twice)} ${twice > 1 ? 'count' : 'counts'} for more than one of them.` : ''}`;
       },
       part = (l, when_) => {
         const own = l.filter(i => here(i) && tests.every(t => t.test(i)));

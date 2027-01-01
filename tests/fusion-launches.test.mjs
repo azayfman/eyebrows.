@@ -337,6 +337,10 @@ const TABLE = [
   ['launches today and tomorrow', LEO, 9, /^No launch is planned in the next 24 hours and tomorrow/i],
   ['launches neither from China nor by SpaceX', 'Aspera', 4, /^Left out, as you asked/],
   ['which rockets have not launched yet?', LEO, 9, /^The next launch/],
+  // a series of satellites that the list does not have now
+  ['Sentinel-3 launches', LEO, 1, /^No planned launch with “Sentinel-3” is on the list\. The next one of all/i],
+  ['Progress launch', LEO, 1, /^No planned launch with “Progress” is on the list/i],
+  ['when does GPS launch?', LEO, 1, /^No planned launch with “GPS” is on the list/i],
   // two sides
   ['Who launched more, China or SpaceX', '', 5, /^Flown since 6 Dec 2026, .*: “SpaceX” 3, China 2\. “SpaceX” had more\.$/i],
   ['did China launch more than SpaceX?', '', 5, /: “SpaceX” 3, China 2\. “SpaceX” had more/i],

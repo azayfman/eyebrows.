@@ -1,7 +1,7 @@
 // The search at the top: one box for places, screens, map layers, things in the Universe and lookups. While somebody types, nothing
 // is sent anywhere: everything comes from lists that belong to the app. Only "Go" and the last lines of the list ask outside.
 import { h, set, fold, spinner, toast, debounce, plural } from './core/dom.js';
-import { findPlaces, localPlaces, parseCoords } from './core/geo.js';
+import { findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
 import { snap } from './core/net.js';
 import { BOARDTABS, LAYERNAMES, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
 import { GROUPS, MEASURES, MODULES } from './map/layers.js';
@@ -393,7 +393,8 @@ export function finder(form, input, box, open) {
     group = (title, rows) =>
       h('div', { role: 'group', 'aria-label': title }, h('p', { class: 'head', 'aria-hidden': 'true' }, title), rows);
   function show(q, l, { asked, silent } = {}) {
-    const certain = l.some(g => g.id === 'lookups');
+    const certain = l.some(g => g.id === 'lookups'),
+      why = notAName(q.text); // a link or a mistyped position, which is looked up nowhere
     set(
       box,
       asked &&
@@ -403,7 +404,7 @@ export function finder(form, input, box, open) {
           { class: 'note' },
           silent
             ? 'The search for streets and small places did not answer. Check the connection, or try again in a moment.'
-            : `No place is called “${q.text}”.`,
+            : why || `No place is called “${q.text}”.`,
         ),
       l.map(g => group(g.title, g.rows.map(row))),
       q.t.length > 1 &&
@@ -411,6 +412,7 @@ export function finder(form, input, box, open) {
         group('Search further', [
           l.further.map(row),
           !asked &&
+            !why &&
             h(
               'button',
               { type: 'button', onclick: () => enter(true) },

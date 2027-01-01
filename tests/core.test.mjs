@@ -1,5 +1,5 @@
 // Dates, numbers, positions, place search, windows, tabs, menus and requests.
-import { geoLink, parseCoords, readGeoLink } from '../js/core/coords.js';
+import { geoLink, nearestCode, notAName, parseCoords, readGeoLink, shortCode } from '../js/core/coords.js';
 import { serve, browser, context, open, checks } from './lib.mjs';
 const { check, done } = checks('core');
 
@@ -35,6 +35,100 @@ for (const s of [
 ])
   near(s, ...PARIS);
 near('31U DQ 48251 11932', ...PARIS, 0.001);
+/* what people share and paste: links of map apps and sites, and positions as programs, notices and this app write them */
+for (const s of [
+  // Apple Maps on an iPhone, now and before
+  'https://maps.apple.com/place?address=5%20Avenue%20Anatole%20France&coordinate=48.858400,2.294500&name=Eiffel%20Tower&place-id=I63&map=explore',
+  'https://maps.apple.com/?address=Paris&auid=1&ll=48.8584,2.2945&lsp=9902&q=Eiffel%20Tower',
+  'https://zoom.earth/#view=48.8584,2.2945,10z',
+  'https://zoom.earth/maps/satellite/#view=48.8584,2.2945,10z/overlays=radar',
+  'https://www.suncalc.org/#/48.8584,2.2945,17/2026.06.21/15:30/1/3',
+  'https://satellites.pro/France_map#48.858400,2.294500,17',
+  'https://wego.here.com/?map=48.8584,2.2945,15,normal',
+  'https://share.here.com/l/48.8584,2.2945,Eiffel?z=15',
+  'https://www.waze.com/live-map/directions?to=ll.48.8584%2C2.2945',
+  'https://wikimapia.org/#lang=en&lat=48.8584&lon=2.2945&z=12',
+  'https://www.windy.com/?48.8584,2.2945,5',
+  'https://opentopomap.org/#map=15/48.8584/2.2945',
+  'https://explore.panoramax.fr/#focus=map&map=17/48.8584/2.2945',
+  'https://osm.org/go/0BOdUs9e--',
+  'https://geohack.toolforge.org/geohack.php?pagename=Eiffel_Tower&params=48_51_30.2_N_2_17_40.2_E_region:FR-75',
+  // the name is more exact than the middle of the view behind the @
+  `https://www.google.com/maps/place/48%C2%B051'30.2%22N+2%C2%B017'40.2%22E/@48.85,2.28,17z/data=!4m4`,
+  // the name of the place comes along when one shares from an app
+  'Eiffel Tower\nhttps://www.google.com/maps/@48.8584,2.2945,17z',
+  '485130N0021740E',
+  '485130.2N 0021740.2E',
+  'N485130 E0021740',
+  'POINT(2.2945 48.8584)',
+  'SRID=4326;POINT Z (2.2945 48.8584 35)',
+  '{"type":"Point","coordinates":[2.2945,48.8584]}',
+  '+48.8584+002.2945+035.000/',
+  'Zone 31 north, 448252 m east, 5411955 m north',
+  'UTM 31U 448252 5411955',
+])
+  near(s, ...PARIS);
+for (const s of ['40.7128, –74.0060', '40.7128, — 74.0060', '40.7128 −74.0060']) near(s, ...NY);
+near('4851N00217E005', 48.85, 2.2833);
+near('Zone 56 south, 334904 m east, 6252283 m north', -33.8568, 151.2153);
+near('https://2gis.ru/moscow?m=37.6177%2C55.7558%2F12', 55.7558, 37.6177);
+near('https://osm.org/go/0EEQjE--', 51.511, 0.055, 0.001); // the example of OpenStreetMap's own description
+/* Short plus codes, from the test list of their inventors (google/open-location-code, shortCodeTests.csv) */
+for (const [full, lat, lon, short] of [
+  ['9C3W9QCJ+2VX', 51.3708675, -1.217765625, 'CJ+2VX'],
+  ['9C3W9QCJ+2VX', 51.3550125, -1.217765625, '9QCJ+2VX'],
+  ['8FVC2GGG+GG', 46.976, 8.526, '2GGG+GG'],
+  ['8FRCXGGG+GG', 47.026, 8.526, 'XGGG+GG'],
+  ['8FR9GXGG+GG', 46.526, 8.026, 'GXGG+GG'],
+  ['8FRCG2GG+GG', 46.526, 7.976, 'G2GG+GG'],
+  ['CFX22222+22', 89.6, 0, '2222+22'],
+  ['2CXXXXXX+XX', -81, 0, 'XXXXXX+XX'],
+]) {
+  const [a, b] = [nearestCode(short, lat, lon), parseCoords(full)];
+  check(`the short code ${short} is ${full}`, a && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6, [a, b]);
+}
+check(
+  'a short code and its town are told apart',
+  shortCode('V75V+8Q Paris, France')?.town === 'Paris, France' && !shortCode('8FW4V75V+8Q'),
+);
+/* what is no name of a place is never looked up outside */
+for (const [s, re] of [
+  ['https://maps.app.goo.gl/AbCdEf123', /short link hides its position/],
+  ['maps.app.goo.gl/AbCdEf123', /short link/],
+  ['Eiffel Tower https://maps.app.goo.gl/AbCdEf123', /short link/],
+  ['https://maps.apple/p/AbCdEf', /short link/],
+  ['https://maps.apple.com/?q=Somewhere', /no position in this link/],
+  ['example.com/a', /no position in this link/],
+  ['91.5, 10', /Latitude goes from -90 to 90/],
+  ['10, 190', /Longitude goes from -180 to 180/],
+  ['48.8583', /two numbers/],
+  [`48°75'N 2°17'E`, /cannot be read as a position/],
+  ['40.7128 – 74.0060', /cannot be read/],
+  ['+1 202 555 0100', /cannot be read/],
+  ['///filled.count.soap', /what3words/],
+  ['V75V+8Q', /needs its town/],
+  ['31UDQ482511193', /grid reference/],
+  ['someone@example.com', /e-mail/],
+])
+  check(`“${s}” is refused with a sentence`, re.test(notAName(s)), notAName(s));
+for (const s of [
+  'Paris',
+  '10115',
+  '110 00',
+  '100-0001',
+  '75007 Paris',
+  'SE1 9SE',
+  'E14',
+  'N1',
+  'St.Gallen',
+  'Area 51',
+  '10 Downing Street',
+  'V75V+8Q Paris',
+  'Springfield, Illinois',
+  '48.85, 2.29',
+  '',
+])
+  check(`“${s}” may be looked up`, notAName(s) === '', notAName(s));
 near('56H LH 34904 52283', -33.8568, 151.2153, 0.001);
 near('https://maps.google.com/?q=40,-74', 40, -74);
 /* Military grid references as they are usually written, in one piece. The references and positions were worked out with the mgrs
@@ -104,6 +198,71 @@ for (const s of [
 
 const { base, close } = await serve(),
   br = await browser();
+/* links and positions that cannot be read go nowhere; a short plus code sends only its town */
+{
+  const out = [],
+    ctx = await context(br, {
+      answers: {
+        'photon.komoot.io': u => {
+          out.push(new URL(u).searchParams.get('q'));
+          const f = (name, lat, lon) => ({
+            properties: { name, country: 'Testland', type: 'city' },
+            geometry: { coordinates: [lon, lat] },
+          });
+          return { features: [f('Testville', 48.9, 2.4)] };
+        },
+        'nominatim.openstreetmap.org': u => (out.push(u), []),
+      },
+    }),
+    { p } = await open(ctx, base, '#/map/world'),
+    r = await p.evaluate(async () => {
+      const { findPlaces } = await import('./js/core/geo.js'),
+        all = {};
+      for (const s of [
+        'https://maps.app.goo.gl/AbCdEf123',
+        '91.5, 10',
+        'V75V+8Q',
+        'V75V+8Q Paris',
+        'V75V+8Q Testville',
+        'V75V+8Q France',
+      ])
+        all[s] = await findPlaces(s).then(l => ({ why: l.why, l: l.map(x => [x.name, x.lat, x.lon, x.sure]) }));
+      return all;
+    });
+  check('links and wrong positions are sent to nobody', out.join() === 'Testville', out);
+  check(
+    'the reason comes back',
+    /short link/.test(r['https://maps.app.goo.gl/AbCdEf123'].why) && /Latitude/.test(r['91.5, 10'].why),
+    r,
+  );
+  const [name, lat, lon, sure] = r['V75V+8Q Paris'].l[0] || [];
+  check(
+    'a short code with a known town is completed without asking anybody',
+    name === 'V75V+8Q Paris' && sure && Math.abs(lat - 48.8583) < 0.0002 && Math.abs(lon - 2.2944) < 0.0002,
+    r['V75V+8Q Paris'],
+  );
+  check('and with a town found outside', Math.abs(r['V75V+8Q Testville'].l[0]?.[1] - 48.8583) < 0.0002, r['V75V+8Q Testville']);
+  check(
+    'a country is no town',
+    !r['V75V+8Q France'].l.length && /was not found/.test(r['V75V+8Q France'].why),
+    r['V75V+8Q France'],
+  );
+  await p.getByLabel('Find anything').fill('91.5, 10');
+  await p.keyboard.press('Enter');
+  check(
+    'the search at the top says why',
+    await p
+      .getByText(/Latitude goes from -90 to 90/)
+      .first()
+      .waitFor({ timeout: 15000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+  );
+  check('and sends nothing either', out.join() === 'Testville', out);
+  await ctx.close();
+}
 /* kilometres or miles, and the place that goes from one part of the app to the next */
 {
   const ctx = await context(br),

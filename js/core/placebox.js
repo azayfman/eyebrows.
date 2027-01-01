@@ -23,13 +23,17 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
     },
     line = (p, l) =>
       h('button', { type: 'button', onclick: () => choose(p, l) }, p.name, p.sub && h('span', { class: 'fine' }, '  ' + p.sub)),
-    /* silent: the search on the internet did not answer, so the place may well exist */
-    list = (l, silent) => {
-      const none = silent ? 'The search for addresses does not answer right now. Cities still work.' : 'No place found.';
+    /* silent: the search on the internet did not answer, so the place may well exist. why: the text was not looked up */
+    list = (l, silent, why) => {
+      const none = why
+        ? why
+        : silent
+          ? 'The search for addresses does not answer right now. Cities still work.'
+          : 'No place found.';
       set(
         box,
         l.map(p => line(p, l)),
-        (silent || !l.length) && h('p', { class: 'note', role: 'status', style: { padding: '6px' } }, none),
+        (silent || why || !l.length) && h('p', { class: 'note', role: 'status', style: { padding: '6px' } }, none),
       );
       box.hidden = false;
     },
@@ -98,7 +102,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
         // the only one that the built-in list knows may be another place than the one that could not be looked up
         const only = l.length === 1 && !last.length && (!found.silent || l[0].same || l[0].pick);
         if (only || (l[0]?.sure && !first.length)) choose(l[0], l);
-        else list([...l, ...last], found.silent);
+        else list([...l, ...last], found.silent, found.why);
       },
       onkeydown: e => {
         if (e.key === 'Escape') also.hidden = true;

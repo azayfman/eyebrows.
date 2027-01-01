@@ -84,7 +84,7 @@ export const KINDS = [
   ['station', 'Space stations and visitors', 2, '#ffffff', 'soyuz', 'A visitor to a space station, or a part of one.'],
   [
     'starlink',
-    'Starlink',
+    'Starlink satellites',
     5.6,
     '#6db7ff',
     'starlink',
@@ -92,7 +92,7 @@ export const KINDS = [
   ],
   [
     'fleet',
-    'Other internet and phone fleets',
+    'Other internet and phone satellites',
     6.5,
     '#59e0c5',
     'box',
@@ -100,17 +100,17 @@ export const KINDS = [
   ],
   [
     'nav',
-    'Navigation',
+    'Navigation satellites',
     7,
     '#8dff8a',
     'nav',
     'A navigation satellite. Phones and cars work out where they are from the time signals of at least four of them.',
   ],
-  ['weather', 'Weather', 5.5, '#ffe06b', 'watch', 'A weather satellite.'],
-  ['science', 'Science and telescopes', 5.5, '#ff9ae8', 'watch', 'A satellite for science.'],
+  ['weather', 'Weather satellites', 5.5, '#ffe06b', 'watch', 'A weather satellite.'],
+  ['science', 'Telescopes and science satellites', 5.5, '#ff9ae8', 'watch', 'A satellite for science.'],
   [
     'earth',
-    'Watching the Earth',
+    'Satellites that watch the Earth',
     6.5,
     '#ffb45c',
     'watch',
@@ -118,7 +118,7 @@ export const KINDS = [
   ],
   [
     'geo',
-    'Television and relay, high ring',
+    'Television and relay satellites',
     5,
     '#c9a6ff',
     'geo',
@@ -143,7 +143,7 @@ export const KINDS = [
   ],
   [
     'debris',
-    'Pieces',
+    'Bits of space junk',
     9.5,
     '#a2705f',
     'piece',

@@ -89,9 +89,9 @@ export default {
       made = new Map();
     U.items.kind('galaxy', 'Galaxies', 40);
     U.items.kind('galaxy-cluster', 'Clusters of galaxies', 42);
-    U.items.kind('lens', 'Lenses of gravity', 48);
+    U.items.kind('lens', 'Galaxies that bend light', 48);
     U.items.kind('early', 'The first galaxies', 50);
-    U.items.kind('field', 'Deep looks', 52);
+    U.items.kind('field', 'The deepest looks into space', 52);
     U.items.kind('quasar', 'Quasars', 60);
     far.add(close.mesh, close.dots, blown.mesh, young.mesh, bent.mesh, hot.mesh);
 

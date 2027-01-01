@@ -1,12 +1,16 @@
 // How the map itself looks: photo, roads, borders, buildings and names. The "slot" layers mark where data is put in between.
 import { imperial } from '../core/units.js';
+import { compact } from '../core/dom.js';
+import { saving } from '../core/saver.js';
 
 export const DEM = {
   type: 'raster-dem',
   tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
   encoding: 'terrarium',
   tileSize: 512,
-  maxzoom: 12, // the last step that covers the whole world
+  /* Step 12 covers the whole world. Closer ones are only there for some countries: for the rest the server says "not found", and the
+     map library then takes the last step there is. Each tile is 60 to 200 kB, so a phone stops one step earlier. */
+  maxzoom: saving() ? 12 : compact() ? 13 : 14,
   attribution: '<a href="https://mapterhorn.com/attribution">Elevation: Mapterhorn</a>',
 };
 // Two servers with the same pictures. Browsers fetch only six at a time from each, so two are twice as fast.

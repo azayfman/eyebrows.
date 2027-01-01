@@ -67,8 +67,9 @@ export function registry() {
       for (const o of q.other)
         for (const t of names) {
           const r = rate(o, o.number ? t : t.replace(/[¹²³]/g, '')), // Albireo is Beta¹ Cygni
-            points = (r >= 100 ? o.points : r === 20 || r === 40 ? 19 : -99) + well / 25;
-          if (points > (more || all || [0])[0]) more = [points, t, 0];
+            points = r >= 100 ? o.points + (well * o.known) / 100 : (r === 20 || r === 40 ? 19 : -99) + well / 25;
+          // such a name counts as a whole one too, or the page would put its guesses ("Did you mean?") above it
+          if (points > (more || all || [0])[0]) more = [points, t, r >= 100 ? 60 : 0];
         }
     return more || all || null;
   }
@@ -278,7 +279,9 @@ export function registry() {
         .map(([all, by, own, item]) => ({
           item,
           // why it is here: a sentence, or the other name that fitted. An id such as "moon-tycho" says nothing to anybody
-          by: WHY[item.id]?.[by] || (by && !rate(q, asNumber(item.name)) && !(by === item.id && /-/.test(by)) ? by : undefined),
+          by:
+            WHY[item.id]?.[by] ||
+            (by && by !== item.name && !rate(q, asNumber(item.name)) && !(by === item.id && /-/.test(by)) ? by : undefined),
           whole: own >= 60,
           rank: all - own,
         }));

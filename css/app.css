@@ -288,6 +288,16 @@ main:focus-visible {
   background: var(--gem);
   box-shadow: 0 1px 10px #8c52d480;
 }
+/* new matches of the reader's watch words */
+.nav .count {
+  margin-left: 6px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--hot);
+  color: #fff;
+  font: 700 12px/1 var(--head);
+  letter-spacing: 0;
+}
 .topright {
   margin-left: auto;
   display: flex;
@@ -1431,7 +1441,7 @@ select.found {
 /* not a layer but a place from another part of the app, which the map can go to */
 .pill.hot {
   display: block;
-  max-width: 230px;
+  max-width: min(330px, 74vw); /* "Show your pin 154 km from ...": the town comes last */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

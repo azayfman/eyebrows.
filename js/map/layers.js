@@ -19,6 +19,8 @@
 //   brief(i)  only { kind, made, run } of what get(i) gives, for counting thousands of them where get(i) takes long
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
+//   group  up to this zoom near points are one group with a number, however few there are (without it: from 120 on, and up to 13)
+//   kinds  what the colours mean, in the form of the layer's key, where that key does not hold for these points
 //   parts  [{ color, of }]: how many things of each colour a point with a weight stands for      mean  { of, steps, words }: groups show an average
 //   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
 //   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time

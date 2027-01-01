@@ -54,8 +54,8 @@ const SUN_KM = 695700,
           ? `${+days.toPrecision(3)} days`
           : `${+(days / 365.25).toPrecision(3)} years`;
 
-/** The black hole of our own galaxy. Mass: GRAVITY collaboration 2022. */
-const OURS = {
+/** The black hole of our own galaxy. Mass: GRAVITY collaboration 2022. Each universe works with a copy, or a closed one would stay in memory. */
+const OURS = Object.freeze({
   id: 'SgrA*',
   name: 'Sagittarius A*',
   also: ['Sgr A*', 'Sagittarius A', 'The black hole of the Milky Way', 'Milky Way centre'],
@@ -68,7 +68,7 @@ const OURS = {
   rank: 97,
   text: 'The black hole in the middle of the Milky Way, as heavy as four million suns. Stars race around it; following them for thirty years proved what it is and won a Nobel Prize in 2020. In 2022 there was a first picture of its shadow, a dark spot in a ring of glowing gas.',
   links: [['Event Horizon Telescope', 'https://eventhorizontelescope.org/']],
-};
+});
 
 export default {
   id: 'blackholes',
@@ -288,8 +288,8 @@ export default {
       return out;
     }
     for (const [id, name, order] of Object.values(KINDS)) U.items.kind(id, name, order);
-    let ours = OURS;
-    ours = add(OURS);
+    const ours = { ...OURS };
+    add(ours);
     for (const h of data.holes) add(h);
     U.items.add(holes.map(h => h.item));
     // a star that the catalogue of stars has is not added again

@@ -2,8 +2,8 @@ import { h, set, panel, btn, table, num, day, when, toast, plural, spinner, regi
 import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
-import { clean, kindName } from './model.js';
-import { guess, valid, regBase, numberOf, ways, SAMPLE } from './kinds.js';
+import { clean } from './model.js';
+import { guess, kindWord, valid, regBase, numberOf, ways, SAMPLE } from './kinds.js';
 import { byId, pagesLeft, leakDay, companyOf } from './lookups.js';
 import { listsOf } from './companies.js';
 import { results } from './results.js';
@@ -94,11 +94,11 @@ const T = {
   ],
   threat: [
     'Threats',
-    'Weaknesses, bad addresses, breaches and ransomware claims.',
+    'Security flaws, bad addresses, breaches and ransomware claims.',
     [
-      ['ip', 'Suspicious address', '185.220.101.1', ['c2', 'tor', 'internetdb', 'ipwho', 'iprdap']],
+      ['ip', 'Suspicious IP address', '185.220.101.1', ['c2', 'tor', 'internetdb', 'ipwho', 'iprdap']],
       ['domain', 'Website', 'example.org', ['phish', 'breach', 'ransom', 'behind', 'dns', 'rdap']],
-      ['cve', 'Weakness', 'CVE-2024-3400', ['cve']],
+      ['cve', 'Security flaw (CVE)', 'CVE-2024-3400', ['cve']],
       ['org', 'Company named by a gang?', 'Company name', ['ransom']],
       ['hash', 'File hash', 'MD5, SHA-1 or SHA-256', ['scanned']],
     ],
@@ -128,11 +128,12 @@ async function elsewhereAsk(tab, kind, text) {
 /* Words for a kind of thing inside a sentence. Only kinds that a text shows by its form alone. */
 const SAID = {
   hash: 'the fingerprint of a file',
-  ip: 'an internet address',
+  bank: 'a bank account number',
+  ip: 'an IP address',
   domain: 'a website',
   url: 'the address of a page',
   email: 'an email address',
-  cve: 'the number of a weakness',
+  cve: 'the number of a security flaw',
   crypto: 'the address of a crypto wallet',
   asn: 'a network number',
   phone: 'a phone number',
@@ -208,7 +209,7 @@ export function intelTab(id) {
           const home =
             k === 'place' ? 'around' : [id, ...Object.keys(T).filter(t => t !== id)].find(t => T[t][2].some(s => s[0] === k));
           return home
-            ? btn(`Search it as: ${kindName(k).toLowerCase()}`, () => (home === id ? ask(k, text) : elsewhereAsk(home, k, text)), 'sm') // prettier-ignore
+            ? btn(`Search it as: ${kindWord(k)}`, () => (home === id ? ask(k, text) : elsewhereAsk(home, k, text)), 'sm') // prettier-ignore
             : [];
         }),
         btn('Look in the news', () => elsewhereAsk('newsint', '', text), 'sm'),
@@ -400,7 +401,7 @@ function threatLists(b) {
         h('p', { class: 'fine' }, copyOf(s)),
         table(
           [
-            { t: 'Address', f: r => r[0] },
+            { t: 'IP address', f: r => r[0] },
             { t: 'Malware', f: r => r[5] },
             { t: 'Network', f: r => r[3] },
             { t: 'Country', f: r => regionName(r[4]) },
@@ -420,7 +421,7 @@ function threatLists(b) {
       return table(
         [
           { t: 'Listed', f: x => day(x.dateAdded) },
-          { t: 'Weakness', f: x => h('div', h('b', x.cveID), ' ', x.vulnerabilityName) },
+          { t: 'Security flaw', f: x => h('div', h('b', x.cveID), ' ', x.vulnerabilityName) },
           { t: 'Maker', f: x => x.vendorProject },
           { t: 'Ransomware', f: x => (x.knownRansomwareCampaignUse === 'Known' ? h('span', { class: 'tag bad' }, 'Yes') : '') },
         ],
@@ -457,7 +458,7 @@ function threatLists(b) {
     b,
     [
       ['rw', 'Ransomware claims'],
-      ['kev', 'Attacked weaknesses'],
+      ['kev', 'Attacked security flaws'],
       ['br', 'Newest breaches'],
       ['c2', 'Botnet servers'],
     ],

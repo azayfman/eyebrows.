@@ -10,10 +10,11 @@ const REACH = [0.0015, 0.0067, 0.01, 0.0066, 0.355, 0.436, 0.469, 0.776];
  * Keeps as few points of a path as possible while follow() stays within "tol" AU of every point that was given,
  * and closer than that near a planet: within 3% of the distance to it, but not finer than 1,500 km.
  * rows: [d, x, y, z, vx, vy, vz] from the Sun, in order of time. Returns rows with the number of the ruling body at the end.
+ * tol can be a function of the day, where a part has to be closer.
  */
 export function thin(rows, tol) {
   const far = rows.map(q => PLANETS.slice(0, 8).map(p => len(q.slice(1), helio(p, q[0])))),
-    limit = far.map(f => Math.min(tol, Math.max(1e-5, 0.03 * Math.min(...f)))),
+    limit = far.map((f, i) => Math.min(tol.call ? tol(rows[i][0]) : tol, Math.max(1e-5, 0.03 * Math.min(...f)))),
     // what rules at each point: 0 the Sun, 1 to 8 a planet
     rule = far.map(f => 1 + f.findIndex((x, i) => x < REACH[i]));
   const good = (i, j, c) => {
@@ -52,7 +53,7 @@ const round = (x, n) => +x.toFixed(n);
 /** Points as they are written to the file: day, position ("digits" 7 is 15 km), speed to match, and the ruling body where it is not the Sun. */
 export const pack = (p, digits = 7) =>
   p.map(q => [
-    round(q[0], 3),
+    round(q[0], 5), // within a second: close to a planet things move many km in one
     ...q.slice(1, 4).map(x => round(x, digits)),
     ...q.slice(4, 7).map(x => round(x, digits + 2)),
     ...(q[7] ? [q[7]] : []),

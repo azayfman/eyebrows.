@@ -66,6 +66,27 @@ for (const [n, t, id, real, off] of [
     km = len(v.map((x, i) => x - real[i]));
   check(`${n} on ${t.slice(0, 10)} is where JPL has it`, km < off, Math.round(km));
 }
+/* a craft that spends months beside an asteroid on its way is drawn beside it, not where its path and that of the asteroid are rough */
+{
+  const rocks = JSON.parse(fs.readFileSync(path.join(root, 'data/asteroids.json'), 'utf8')).data.orbits,
+    at = (n, d) => E.follow(rocks.find(o => o[0].startsWith(n + ' '))[12], d),
+    km = (a, b) => len(a.map((x, i) => (x - b[i]) * E.AU));
+  for (const [n, body, came, during, left] of [
+    ['Dawn', '4', '2011-07-16T00:00', '2011-08-01T00:00', '2012-09-05T00:00'],
+    ['OSIRIS-APEX', '101955', '2018-12-03T00:00', '2020-10-20T00:00', '2021-05-10T00:00'],
+    ['Hayabusa2', '162173', '2018-06-27T00:00', '2019-02-21T00:00', '2019-11-13T00:00'],
+  ]) {
+    const c = by(n),
+      d = day(during);
+    check(
+      `${n} is at ${body} on ${during.slice(0, 10)}`,
+      K.hostOn(c, d) === body && K.how(c, d) === 'there' && km(K.craftAt(c, d, at), at(body, d)) < 1,
+    );
+    // where the measured path is taken over it is close by, so nothing jumps
+    const gap = [day(came) - 1, day(left) + 1].map(d => Math.round(km(K.craftAt(c, d, at), at(body, d))));
+    check(`${n} is close by a day before and a day after`, Math.max(...gap) < 120000 && K.how(c, day(left) + 1) !== 'there', gap);
+  }
+}
 /* the numbers of an orbit as they were on 31 December 2026, and the craft some laps earlier */
 for (const [n, t, orbit, real] of [
   [

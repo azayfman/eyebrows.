@@ -92,7 +92,7 @@ export const LIST = [
   { id: 'M45n', name: 'Pleiades reflection nebula', also: ['Merope Nebula', 'NGC 1435', 'Maia Nebula'], rank: 66, ra: 56.72, dec: 24.05, d: 136, r: 3, size: 15,
     shape: GREAT.pleiades, seed: 45, stars: [[-0.05, -0.02, 0, 0.05, 0], [0.12, 0.1, 0.05, 0.03, 0], [0.09, -0.12, 0.02, 0.035, 0], [-0.28, -0.03, 0.1, 0.02, 0]], ...DUST, gain: 0.896, shine: 5, thick: 1.6, blue: [0.36, 0.56, 1],
     text: 'The Seven Sisters pass through a cloud of dust by chance. It throws back their blue light in fine threads.' },
-  { id: 'IC2118', name: 'Witch Head Nebula', also: ['IC 2118', 'NGC 1909'], rank: 64, ra: 76.7, dec: -7.2, d: 280, r: 8, size: 40,
+  { id: 'IC2118', name: 'Witch Head Nebula', also: ['IC 2118', 'NGC 1909'], rank: 64, ra: 76.7, dec: -7.2, d: 265, r: 7.6, size: 40, // as Rigel
     shape: GREAT.witch, seed: 21, stars: [[-1.2, -0.65, 0.2, 0.95, 0]], ...DUST, gain: 2.68, shine: 3, blue: [0.4, 0.62, 1], thick: 5, text: 'A ragged cloud of dust that throws back the blue light of Rigel, a star 35 light years away from it.' },
   { id: 'rho-oph', name: 'Rho Ophiuchi Cloud', also: ['Rho Ophiuchi', 'IC 4604', 'Antares Nebula'], rank: 80, ra: 246.7, dec: -24.6, d: 139, r: 7.6, size: 45,
     shape: GREAT.rho, seed: 12, stars: [[0.1, 0.33, 0.12, 0.05, 0], [0.13, -0.42, 0.1, 0.07, 0], [0.42, -0.2, -0.05, 0.035, 0.8], [0.45, 0.2, 0.1, 0.03, 0]], ...DUST, gain: 1.65, shine: 4, thick: 9, tints: [[0.4, 0.62, 1], [1, 0.62, 0.24], [0.9, 0.2, 0.2], [0.45, 0.6, 1]],

@@ -1,15 +1,25 @@
 // The dots of the Crime section: what the search holds, in the form the map draws. See js/map/layers.js for that form.
-import { plural } from '../core/dom.js';
+import { num, plural } from '../core/dom.js';
+import { imperial } from '../core/units.js';
 import { points } from '../map/layers.js';
 import { GROUPS, LIVE } from './groups.js';
 import { chosen, wide } from './live.js';
-import { isFull, now, placesOf, shown, strict } from './search.js';
+import { isFull, lateness, now, placesOf, shown, strict } from './search.js';
 import { SOURCES } from './sources.js';
 import { dated, there } from './time.js';
+import { translated } from './words.js';
 
 const NAME = Object.fromEntries(GROUPS.map(g => [g[0], g[1]])),
   COLOR = Object.fromEntries(GROUPS.map(g => [g[0], g[2]]));
-export const far = k => (k < 0.95 ? `${Math.max(50, Math.round(k * 20) * 50)} m` : `${k.toFixed(1)} km`);
+/** How far away, no more exact than a block. */
+export const far = k =>
+  imperial()
+    ? k < 0.3
+      ? `${num(Math.max(1, Math.round((k * 3280.84) / 100)) * 100)} ft`
+      : `${(k / 1.609344).toFixed(1)} mi`
+    : k < 0.95
+      ? `${Math.max(50, Math.round(k * 20) * 50)} m`
+      : `${k.toFixed(1)} km`;
 
 /* Publishers put every report of a block or street at one and the same point. There they are drawn side by side, a few metres apart, like
    the seeds of a sunflower, so that one can see how many there are and press each of them. */
@@ -33,7 +43,9 @@ function spread(rows) {
 /** Everything about one report, for the panel "Selected". near: the name of the place it was looked for around. */
 export function details(r, near) {
   const { s } = r,
-    live = s.kind === 'live';
+    live = s.kind === 'live',
+    part = !near && now.parts.find(p => p.s === s),
+    late = lateness(part || { s }, '');
   return {
     title: r.what,
     sub: [live ? 'Emergency call' : NAME[r.group], dated(r, s.tz)].join(', '),
@@ -44,6 +56,7 @@ export function details(r, near) {
     facts: [
       ['Details', r.detail],
       ['Offences', r.n && `${r.n} in this one incident${r.also.length ? `. Also: ${r.also.join('; ')}` : ''}`],
+      ['Calls', r.calls && `${r.calls} at the same minute and place, most likely about the same thing`],
       ['When', dated(r, s.tz) + (r.only ? `. Only the ${r.only} is published` : ', on the clock there')],
       [
         'Where',
@@ -52,7 +65,7 @@ export function details(r, near) {
       ],
       wide.on && !near ? ['Area', s.area] : ['Distance', `About ${far(r.k)} from ${near || now.at?.name || 'the place'}`],
       ['Outcome', r.state],
-      ['Published', s.late[0].toUpperCase() + s.late.slice(1)],
+      ['Published', late[0].toUpperCase() + late.slice(1)],
     ],
     layer: s.name,
     text: [
@@ -65,7 +78,7 @@ export function details(r, near) {
         ? 'The dot is the middle of a larger area; it happened somewhere in it.'
         : 'The dot stands for the block or street, not for a house.',
     ].join(' '),
-    links: [['The data set', s.page]],
+    links: [['The data set', s.page], ...(s.lang && r.detail ? [['Translate the description', translated(r)]] : [])],
     pos: [r.lon, r.lat],
     placeName: `${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
   };
@@ -94,7 +107,17 @@ export function load(which) {
     r => r.x,
     details,
     {
-      nocluster: true, // the colours say more than a number would
+      // around a place the colours say more than a number would. From far away a thousand calls of one city would look like one
+      ...(wide.on
+        ? {
+            group: 8,
+            kinds: GROUPS.map(([id, name, color]) => [
+              color,
+              name,
+              id === 'other' ? 'of other kinds' : `about ${name.toLowerCase()}`,
+            ]),
+          }
+        : { nocluster: true }),
       id: i => rows[i].id,
       // all that a count of the kinds needs: get() writes a whole page about each, and there are thousands
       brief: i => ({ kind: rows[i].s.kind === 'live' ? rows[i].what : NAME[rows[i].group] }),

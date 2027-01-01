@@ -1,7 +1,10 @@
 // The planets, all their moons and the large bodies beyond Neptune: where they are, how they are lit, and what is drawn of them.
 import * as E from '../../astro/ephem.js';
 import { SOL, length, place, say } from '../space.js';
+import { day, when } from '../../core/dom.js';
+import { snap } from '../../core/net.js';
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
+import { moonName } from '../names.js';
 import { ABOUT, ALBEDO, LUMPS } from '../look/about.js';
 import { LOOK, MOON_YEARS, axesOf, frameOf, lockedAxes, moonPath } from '../look/bodies.js';
 import { makeAurora, makeClouds } from '../look/clouds.js';
@@ -121,8 +124,10 @@ export default {
 
     /* ---- places ---- */
     const bigAt = ([a, e, i, om, w, ma, per, epoch], d) => E.orbitAt(a, e, i, om, w, ma + ((d - epoch) / per) * 360),
+      /** AU from the Sun: the path that follows the pull of the planets where there is one. */
+      solo = (b, d) => (b.path ? E.follow(b.path, d) : b.orbit.el ? bigAt(b.orbit.el, d) : E.helio(b.orbit, d)),
       onOwn = (b, d, out) => {
-        const v = b.orbit.el ? bigAt(b.orbit.el, d) : E.helio(b.orbit, d);
+        const v = solo(b, d);
         for (let i = 0; i < 3; i++) out[i] = v[i] * AU;
       },
       /** A moon: where its planet is, and from there. local(d) gives km from the planet. */
@@ -147,7 +152,7 @@ export default {
     const moon = (id, up, r, lap, local, rank, o) => {
       const b = add({
         id,
-        name: id,
+        name: moonName(id),
         kind: 'moon',
         r,
         up: byId.get(up),
@@ -248,6 +253,23 @@ export default {
       return b.axes;
     }
 
+    /* ---- from the daily files ---- */
+    let counted = null; // how many moons each planet has
+    snap('asteroids')
+      .then(({ data }) => {
+        counted = data.moons;
+        // the large bodies on the paths that the planets bend, where they have one
+        for (const b of bodies) {
+          const row = b.orbit?.el && data.orbits.find(o => ` ${o[0].replace(/[()]/g, ' ')} `.includes(` ${b.name} `));
+          if (!Array.isArray(row?.[12])) continue;
+          b.path = row[12];
+          b.when = NaN;
+          if (b.from) b.drawn = NaN; // its line too
+        }
+        U.wake(300);
+      })
+      .catch(() => {});
+
     /* ---- items ---- */
     U.items.kind('planet', 'Planets', 10);
     U.items.kind('dwarf', 'Dwarf planets and large bodies far out', 15);
@@ -269,7 +291,7 @@ export default {
         rank: b.rank,
         colour: b.colour,
         parent: b.up?.id || 'sun',
-        also: { moon: ['Moon', 'Luna'], '1 Ceres': ['1 Ceres'], '4 Vesta': ['4 Vesta'] }[b.id],
+        also: b.also || { moon: ['Moon', 'Luna'], '1 Ceres': ['1 Ceres'], '4 Vesta': ['4 Vesta'] }[b.id] || (b.up && [b.id]),
         text:
           ABOUT[b.id] ||
           (b.up
@@ -301,7 +323,20 @@ export default {
           else if (b.h) f.push(['One turn', `${nice(b.h)} hours`]);
           if (p?.mass) f.push(['Mass', p.mass]);
           if (p?.temp) f.push(['Temperature', p.temp]);
-          if (b.kids.length) f.push(['Known moons', String(b.kids.length)]);
+          if (b.id === 'moon') {
+            const now = E.moonPhase(d),
+              on = a => when(E.time(E.nextPhase(d, a)));
+            f.push(
+              ['Phase', `${now.name}, ${Math.round(now.lit * 100)}% lit`],
+              ['Next New Moon', on(0)],
+              ['Next Full Moon', on(180)],
+            );
+          }
+          if (b.kids.length) {
+            // the number of JPL's own list, which is asked for every day. New moons stand there before their orbits do
+            const n = counted?.[b.id];
+            f.push(['Known moons', n ? `${n} (JPL's list, ${day(counted.asOf)})` : String(b.kids.length)]);
+          }
           return f;
         },
         from: b.id === 'saturn' ? overRings : d => sunny(b, d),
@@ -740,7 +775,7 @@ export default {
           return [v[0] - o[0], v[1] - o[1], v[2] - o[2]];
         });
       }
-      const at = t => (b.orbit.el ? bigAt(b.orbit.el, t) : E.helio(b.orbit, t)),
+      const at = t => solo(b, t),
         h = b.lap / 5000,
         p = at(d),
         q = at(d + h),

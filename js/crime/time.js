@@ -23,9 +23,10 @@ const writers = new Map(),
     month: { year: 'numeric', month: 'long' },
     day: { year: 'numeric', month: 'short', day: 'numeric' },
     time: { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' },
+    clock: { hour: '2-digit', minute: '2-digit' },
     weekday: { weekday: 'long', day: 'numeric', month: 'long' },
   };
-/** A moment on the clock there, in one of the FORMS: "October 2026", "22 Dec 2026", "22 Dec 2026, 13:05" or "Tuesday 22 December". */
+/** A moment on the clock there, in one of the FORMS: "October 2026", "22 Dec 2026", "22 Dec 2026, 13:05", "13:05" or "Tuesday 22 December". */
 export function write(ms, form, tz) {
   const k = form + tz;
   if (!writers.has(k)) writers.set(k, new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...FORMS[form] }));

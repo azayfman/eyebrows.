@@ -354,7 +354,7 @@ const jobs = [
     );
 
     await board.getByRole('tab', { name: 'Devices' }).click();
-    await board.getByRole('tab', { name: 'Weaknesses' }).click();
+    await board.getByRole('tab', { name: 'Security flaws' }).click();
     check(
       'a list that fails says so, with a way to try again',
       await says(p, /fault right now[\s\S]*Try again/),

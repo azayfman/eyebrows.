@@ -207,20 +207,51 @@ function together(rows) {
     };
   });
 }
+/* One event that several people call about gets several numbers. Calls of the same kind, minute and block are one line that says how many
+   there were. Not where only an area is known: that is no place two calls could share. */
+function calledTwice(s, rows) {
+  if (s.apart || s.spot || !(s.kind === 'live' || s.calls)) return rows;
+  const at = new Map();
+  return rows.filter(r => {
+    if (r.only || !r.where) return true;
+    const k = [r.what, r.detail, Math.floor(r.when / 6e4), r.lat, r.lon, r.where].join('|'),
+      first = at.get(k);
+    if (!first) return at.set(k, r);
+    first.calls = (first.calls || 1) + 1;
+    if (r.id < first.id) first.id = r.id; // the same one at every look, whatever order they come in
+    return false;
+  });
+}
+/** How many of those left out lie in a circle and a time: { lost, kept, why }. from: in ms; the circle only when it is given. */
+export function tally(out, from = -Infinity, at, far) {
+  let lost = 0,
+    kept = 0;
+  const why = {};
+  for (const r of out) {
+    if (r.when < from || (at && r.lat != null && km(at.lat, at.lon, r.lat, r.lon) > far)) continue;
+    if (r.out === 'lost') lost++;
+    else {
+      kept++;
+      why[r.out] = (why[r.out] || 0) + 1;
+    }
+  }
+  return { lost, kept, why };
+}
 /**
- * Takes the rows of source s as they came. at, far: the circle in km. since: older ones are left out.
- * Gives { rows, lost, kept, why }: lost have no position, kept are left out on purpose, and why counts the reasons, see above.
+ * Takes the rows of source s as they came. at, far: the circle in km.
+ * Gives { rows, out, lost, kept, why }: lost have no position, kept are left out on purpose, and why counts the reasons, see above. out holds
+ * one { out: reason, when, lat, lon } for each of them, for tally().
  */
 export function tidy(s, got, at, far) {
-  let lost = 0;
   const found = [],
+    left = [],
     homes = new Set();
   for (const [id, r] of each(s, got)) {
     const y = r.lat == null ? NaN : +r.lat,
       x = r.lon == null ? NaN : +r.lon;
     // some publishers write 0, 0 for "not known"; a date in the future is a typing error
     if (!Number.isFinite(x) || !Number.isFinite(y) || (!x && !y) || !Number.isFinite(r.when) || r.when > Date.now() + DAY) {
-      lost++;
+      left.push({ out: 'lost', when: r.when });
       continue;
     }
     const { where, exact: house } = block(r.where),
@@ -272,15 +303,17 @@ export function tidy(s, got, at, far) {
   }
   // the other offences of a case that is left out for its address would give the same address away
   for (const r of found) if (homes.has(r.case)) r.out = 'home';
-  const rows = together(found.filter(r => !r.out)).sort((a, b) => b.when - a.when),
-    shown = new Set(rows.map(r => r.case).filter(Boolean)),
-    why = {};
+  const rows = calledTwice(
+      s,
+      together(found.filter(r => !r.out)).sort((a, b) => b.when - a.when),
+    ),
+    shown = new Set(rows.map(r => r.case).filter(Boolean));
   for (const r of found) {
     // of an incident that is shown, nothing is missing that matters; of one that is not, one line is
     if (!r.out || (r.case && shown.has(r.case))) continue;
     if (r.case) shown.add(r.case);
-    why[r.out] = (why[r.out] || 0) + 1;
+    left.push({ out: r.out, when: r.when, lat: r.lat, lon: r.lon });
   }
   for (const r of rows) r.mix = [...r.id].reverse().join('');
-  return { rows, lost, kept: Object.values(why).reduce((a, b) => a + b, 0), why };
+  return { rows, out: left, ...tally(left) };
 }

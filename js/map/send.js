@@ -1,6 +1,7 @@
 // What goes from the map to a case: everything known about the thing chosen, in words that are still true next year.
 import { nearestCity, STATES } from '../core/geo.js';
 import { regionName, toDate } from '../core/dom.js';
+import { fleeting } from '../core/here.js';
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 /** A moment as a case keeps it: "2026-12-30 14:05 UTC", or "2026-12-30" when only the day (or month) is known. */
@@ -64,7 +65,7 @@ export async function forCase(d, at) {
     if (k && s && !(happened && WHEN.test(k))) put(k, s);
   }
   let kind = 'place',
-    label = d.placeName || d.title;
+    label = fleeting(d.placeName) ? spot : d.placeName || d.title;
   if (happened) {
     // crimes and emergency calls have a short text for lists, and say the block or street
     const block = d.brief && (d.facts || []).find(f => f[0] === 'Where')?.[1]?.split('. ')[0];

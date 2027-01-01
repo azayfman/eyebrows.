@@ -259,7 +259,7 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
     );
     // a copy with another date than its source, as earlier versions made them, is made again once
     old.second.updated = new Date().toISOString();
-    old.first.updated = new Date().toISOString().replace(/\d\dZ$/, '00Z');
+    old.first.updated = new Date(Date.parse(old.second.updated) - 1000).toISOString();
     await fs.writeFile(f, JSON.stringify(old));
     const r3 = await runJobs(list, { out: tmp, only: [], group: 'daily' }),
       r4 = await runJobs(list, { out: tmp, group: 'daily' });
@@ -300,6 +300,22 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
       'the tries are counted for each source, the day since when something is wrong stays',
       again.fails === 2 && other.fails === 1 && other.since === bad.good.since,
       [again, other],
+    );
+  }
+  {
+    // a copy that was made before the list said how often its job runs, and that is not due for a year
+    const file = path.join(tmp, 'manifest.json'),
+      old = {
+        ...(await read('manifest.json')),
+        yearly: { updated: new Date().toISOString(), source: 'S', group: 'static', ok: true },
+      };
+    await fs.writeFile(file, JSON.stringify(old));
+    await runJobs({ yearly: { ...base, every: 365 * DAY, group: 'static' } }, { out: tmp, group: 'static' });
+    const m = (await read('manifest.json')).yearly;
+    check(
+      'how often a job runs is said at once, and not only when it runs again',
+      m.every === 8760 && m.updated === old.yearly.updated,
+      m,
     );
   }
   const slow = Object.fromEntries(['a', 'b', 'c'].map(k => [k, { ...base, run: () => sleep(60e3) }])),

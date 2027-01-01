@@ -87,7 +87,8 @@ export function makeFind(U, H) {
     const by = new Map(); // says why something was found when its name does not
     if (words) {
       try {
-        const hits = await U.items.hits(words, 40);
+        const hits = await U.items.hits(words, 40, () => mine !== turn);
+        if (mine !== turn) return;
         for (const h of hits) if (h.by) by.set(h.item, h.by);
         got = hits.map(h => h.item);
         if (!got.length) {
@@ -176,9 +177,10 @@ export function makeFind(U, H) {
   async function enter() {
     if (!(await settled())) return;
     const words = made,
-      top = rows[0]?.item;
-    // "Paris" is an asteroid until the cities have come, so the first search gives them a moment. None of them beats a planet
-    if (words && warming && cur < 1 && !(top?.rank >= 50 && key(top.name) === key(words))) {
+      top = rows[0]?.item,
+      sure = top?.rank >= 50 && [top.name, top.id, ...(top.also || [])].some(n => key(n) === key(words));
+    // "Paris" is an asteroid until the cities have come, so the first search gives them a moment. None of them beats a planet or M1
+    if (words && warming && cur < 1 && !sure) {
       await Promise.race([warming, new Promise(ok => setTimeout(ok, 2500))]);
       if (input.value.trim() !== words || !(await settled())) return;
     }

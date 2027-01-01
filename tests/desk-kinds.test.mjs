@@ -28,11 +28,12 @@ const want = {
     '12:30:45',
     'aa:bb:cc:dd:ee:ff',
     'node.js',
-    '2026-05-10',
     '1998',
     '1234567', // a ship of this number would be younger than all others
     '9074728', // the check digit is wrong
   ],
+  event: ['2026-05-10', '5 March 2020', 'March 2020', '12.03.2020', '2020-03-05 Meeting in Bern', '2020-03-05 14:30'],
+  bank: ['DE89 3704 0044 0532 0130 00', 'GB29NWBK60161331926819', 'IBAN: CH93 0076 2011 6238 5295 7'],
   document: ['report.pdf', 'photo.jpg', 'backup.sql'],
   username: [
     'ABC123',
@@ -59,7 +60,16 @@ const want = {
     '0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060',
   ],
   hash: ['1f3870be274f6c49b3e31a0c6728957f', '3'.padEnd(128, 'a')],
-  person: ['Geoffrey Hinton', 'Ursula von der Leyen', 'Jean-Claude Juncker', 'Владимир Путин', 'Osama bin Laden'],
+  person: [
+    'Geoffrey Hinton',
+    'Ursula von der Leyen',
+    'Jean-Claude Juncker',
+    'Владимир Путин',
+    'Osama bin Laden',
+    'John',
+    'JOHN SMITH',
+    'VLADIMIR PUTIN',
+  ],
   org: [
     'Acme Holdings Ltd',
     'Siemens AG',
@@ -73,8 +83,8 @@ const want = {
     'CHE-105.909.036',
   ],
   flight: ['BA117', 'BAW117', 'BA 117', 'RYR4TK', 'U2 123'],
-  vessel: ['9074729', 'IMO 9074729', 'IMO9074729', 'MMSI 636012345'],
-  aircraft: ['N100UN', 'G-BOAC'],
+  vessel: ['9074729', 'IMO 9074729', 'IMO9074729', 'MMSI 636012345', 'EVER GIVEN', 'MSC Oscar', 'MV Example', 'HMS Victory'],
+  aircraft: ['N100UN', 'G-BOAC', '9V-SMF', '9M-MRO', '4X-EKA', 'T7-ABC', '9v-smf'],
   // the last one is written small, which only counts when its check character is right
   vehicle: [
     'WVWZZZ1JZXW000001',
@@ -97,6 +107,47 @@ const r = await p.evaluate(async want => {
   return Object.fromEntries(Object.values(want).flatMap(l => l.map(x => [x, K.guess(x)])));
 }, want);
 for (const [k, l] of Object.entries(want)) for (const x of l) check(`“${x}” is a ${k}`, r[x] === k, r[x]);
+
+// several things in one line
+const lists = await p.evaluate(async () => {
+  const { pieces, read } = await import('./js/inv/kinds.js');
+  return {
+    many: [
+      'example.org, example.com, example.net',
+      'example.org; 8.8.8.8;name@example.org',
+      'Germany, France, Spain',
+      'https://example.org/a,https://example.org/b',
+      'Siemens AG; Jane Roe',
+      'example.org\t8.8.8.8',
+    ].map(x => pieces(x).length),
+    one: [
+      '10 Downing Street, London',
+      'London, United Kingdom',
+      '47.3769, 8.5417',
+      'Acme Holdings, Inc.',
+      'Bank of America, National Association',
+      'Roe, Jane',
+      'https://example.org/map?at=1,2;3',
+      'a meeting, a phone call, a letter',
+      'March 5, 2020',
+    ].map(x => pieces(x).join('|')),
+    bank: read('de89370400440532013000'),
+    day: read('5 March 2020'),
+    told: read('2020-03-05 Meeting in Bern'),
+  };
+});
+check('a list in one line is taken apart', lists.many.join() === '3,3,3,2,2,2', lists.many);
+check('a name or an address with a comma stays whole', !lists.one.some(x => x.includes('|')), lists.one);
+check(
+  'a bank account says its country and its bank, a date becomes the day of an event',
+  lists.bank.label === 'DE89 3704 0044 0532 0130 00' &&
+    lists.bank.facts.Country === 'Germany' &&
+    lists.bank.facts['Number of the bank'] === '37040044' &&
+    lists.day.facts.Date === '2020-03-05' &&
+    lists.told.label === 'Meeting in Bern' &&
+    lists.told.facts.Date === '2020-03-05',
+  lists,
+);
 
 const read = await p.evaluate(async () => {
   const { read, ways } = await import('./js/inv/kinds.js');

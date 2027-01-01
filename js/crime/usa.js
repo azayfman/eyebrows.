@@ -148,6 +148,16 @@ const nashvilleCall = (what, more) =>
       .replace(/^RETAIL FRAUD - THEFT$/, 'THEFT FROM A SHOP')
       .replace(/^MOTOR VEHICLE AS STOLEN PROPERTY.*/, 'STOLEN CAR FOUND')
       .replace(/^FAMILY - ABUSE.*/, 'FAMILY, ABUSE OR NEGLECT');
+/* Washington has a small list of the last 30 days and a layer for every year, "Crime Incidents - 2026", found by its name. */
+const MPD = 'https://maps2.dcgis.dc.gov/dcgis/rest/services/FEEDS/MPD/FeatureServer/',
+  washington = async q => {
+    if (q.days <= 31) return MPD + 39;
+    const { layers } = await q.look(MPD + '?f=json'),
+      wanted = years(q).map(y => `Crime Incidents - ${y}`),
+      found = layers.filter(l => wanted.includes(l.name));
+    if (!found.length) throw new Error('Its list of this year was not found');
+    return found.map(l => MPD + l.id);
+  };
 const COPIED =
   'A copy that this site makes a few times a day and that goes back 30 days, because the publisher gives an address and no position.';
 export const USA = [
@@ -363,7 +373,8 @@ export const USA = [
     late: 'about 2 days later',
     page: item('3618d694d0014d18b0119e27b40cef0b'),
     terms: ['City of Houston, all rights reserved, for general reference', 'https://www.houstontx.gov/police/cs/index-2.htm'],
-    note: 'Holds about the last month. Times are to the hour. The city reserves all rights and offers its data for general reference.',
+    holds: 30,
+    note: 'Times are to the hour. The city reserves all rights and offers its data for general reference.',
     ask: arcgis(
       [0, 1, 2].map(n => `https://mycity2.houstontx.gov/gisweb02/rest/services/HPD/NIBRS_Recent_Crime_Reports/MapServer/${n}`),
       {
@@ -546,8 +557,8 @@ export const USA = [
     late: 'about 1 day later',
     page: item('dc3289eab3d2400ea49c154863312434'),
     terms: CCBY,
-    note: 'Holds the last 30 days. Dots stand in the middle of the block.',
-    ask: arcgis('https://maps2.dcgis.dc.gov/dcgis/rest/services/FEEDS/MPD/FeatureServer/39', {
+    note: 'Dots stand in the middle of the block.',
+    ask: arcgis(washington, {
       time: 'REPORT_DAT',
       cols: ['CCN', 'OFFENSE', 'METHOD', 'BLOCK'],
       row: a => ({
@@ -826,7 +837,7 @@ export const USA = [
     late: 'less than a day later',
     page: item('a1f2d9204a184404b5a4c7e0fdceb6d0'),
     terms: none('https://data.raleighnc.gov/'),
-    note: 'Holds the last 90 days.',
+    holds: 90,
     ask: arcgis(
       'https://services.arcgis.com/v400IkDOw1ad7Yad/arcgis/rest/services/Raleigh_Police_Incidents_Last_90_Days/FeatureServer/0',
       {
@@ -1086,7 +1097,7 @@ export const USA = [
     lon: -90.05,
     reach: 32,
     lag: 3,
-    late: 'about 2 days later',
+    late: '2 to 3 days later',
     page: item('12b51ce4d5a14493ab6cc05d32e0c1ee'),
     terms: none('https://data.memphistn.gov/'),
     ask: arcgis(
@@ -1257,7 +1268,7 @@ export const USA = [
     lon: -82.999,
     reach: 25,
     lag: 4,
-    late: 'about 3 days later',
+    late: '3 to 4 days later',
     page: item('b70656e5b22d4a7db8af9b4289bf8c27'),
     terms: CC0,
     ask: arcgis('https://services1.arcgis.com/9yy6msODkIBzkUXU/arcgis/rest/services/Police_Incident_Reports/FeatureServer/0', {
@@ -1488,7 +1499,7 @@ export const USA = [
     lon: -104.985,
     reach: 22,
     lag: 3,
-    late: 'about 2 days later',
+    late: '2 to 3 days later',
     exact: true,
     page: item('16d9c82bb36c4475bf87189cfaed653c'),
     terms: ['As is, no warranty', 'https://opendata-geospatialdenver.hub.arcgis.com/'],
@@ -1795,7 +1806,7 @@ export const USA = [
     lon: -111.789,
     reach: 15,
     lag: 5,
-    late: 'about 4 days later',
+    late: '2 to 4 days later',
     calls: true,
     page: item('17b4bc49edba472797df994821a4f6b3'),
     terms: none('https://data.gilbertaz.gov/'),
@@ -1873,7 +1884,7 @@ export const USA = [
     late: 'about 2 days later',
     page: 'https://data.oaklandca.gov/d/ym6k-rx7a',
     terms: none('https://data.oaklandca.gov/'),
-    note: 'Holds the last 90 days.',
+    holds: 90,
     ask: socrata('data.oaklandca.gov', 'ym6k-rx7a', {
       at: 'location_1',
       time: 'datetime',
@@ -2046,6 +2057,7 @@ export const USA = [
     exact: true,
     page: item('240c2a5cb06e4d3487fcaf1fbd40924e'),
     terms: ['For information only, City of Beaverton', 'https://www.beavertonoregon.gov/'],
+    holds: 30,
     ask: arcgis('https://services.arcgis.com/mpOrhWpH9jj0z4rU/arcgis/rest/services/Crime_Maps_Data/FeatureServer/0', {
       time: 'evt_date',
       cols: ['xml_primary_key', 'rucr_ext_exp_d', 'evt_time', 'location'],
@@ -2097,7 +2109,7 @@ export const USA = [
     lon: -76.147,
     reach: 10,
     lag: 4,
-    late: 'about 3 days later',
+    late: '3 to 4 days later',
     page: item('ed0ea6abf9a04ee7a1b6e8e96b677f64'),
     terms: ['City of Syracuse terms', 'https://data.syr.gov/pages/termsofuse'],
     ask: arcgis(
@@ -2239,6 +2251,7 @@ export const USA = [
     page: item('a2d8d72a6e454343a2d557b86ab06105'),
     terms: CCBY,
     note: 'Calls to the police, not confirmed crimes.',
+    holds: 90,
     ask: arcgis(
       'https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/CallsForService_Internal_DTI_view_last3months/FeatureServer/0',
       {
@@ -2696,6 +2709,7 @@ export const USA = [
     page: 'https://data.honolulu.gov/d/vg88-5rn5',
     terms: none('https://data.honolulu.gov/'),
     note: 'Broad kinds only. ' + COPIED,
+    holds: 30,
     ask: reports('honolulu'),
   },
   {
@@ -2716,6 +2730,7 @@ export const USA = [
     note:
       'Calls of the sheriff, who serves Cupertino, Saratoga, Los Altos Hills and the land between the towns, and not the city of San Jose. ' +
       COPIED,
+    holds: 30,
     ask: reports('santa-clara'),
   },
   {
@@ -2733,6 +2748,7 @@ export const USA = [
     page: 'https://data.providenceri.gov/d/rz3y-pz8v',
     terms: none('https://data.providenceri.gov/'),
     note: 'Dots stand at the block. ' + COPIED,
+    holds: 30,
     ask: reports('providence'),
   },
   {
@@ -2750,6 +2766,7 @@ export const USA = [
     page: 'https://data.norfolk.gov/d/r7bn-2egr',
     terms: none('https://data.norfolk.gov/'),
     note: 'Dots stand at the block. ' + COPIED,
+    holds: 30,
     ask: reports('norfolk'),
   },
   {
@@ -2767,6 +2784,7 @@ export const USA = [
     page: item('d1877e350fad45d192d233d2b2600156'),
     terms: CCBY,
     note: 'Dots stand at the block. ' + COPIED,
+    holds: 30,
     ask: reports('charlottesville'),
   },
   {
@@ -2785,6 +2803,7 @@ export const USA = [
     page: 'https://data.auburnwa.gov/d/8g4u-7zzy',
     terms: PUBLIC,
     note: 'Reports for which the city names no kind are left out. ' + COPIED,
+    holds: 30,
     ask: reports('auburn'),
   },
   {
@@ -2802,6 +2821,7 @@ export const USA = [
     page: 'https://www.transparentrichmond.org/d/t3nu-7bbq',
     terms: none('https://www.transparentrichmond.org/'),
     note: 'Dots stand at the block. ' + COPIED,
+    holds: 30,
     ask: reports('richmond'),
   },
 ];

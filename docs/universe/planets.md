@@ -6,7 +6,9 @@ Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/uni
 
 - Planets, the Moon and the large moons: `js/astro/ephem.js`, the same as in the Solar system view. All other moons: `moonPath` in `bodies.js`, an ellipse that turns slowly, whose plane turns slowly, and that swings a little ahead and behind. Its numbers are fitted to JPL Horizons over 2006 to 2047 by `scripts/universe/moonfit.mjs` (command `moons`, about ten minutes the first time, answers are kept). Each row holds how far it can be off in degrees: half of them less than 6, the worst 28 (small far moons that the Sun pulls about). The facts of a moon say it from 5 degrees on. JPL's own table of mean elements is not used for places: its starting angles were wrong by up to half an orbit for many moons.
 - Moons of the bodies beyond Neptune: Horizons for Dysnomia, Weywot, Vanth and Actaea. For the others nobody publishes where on the orbit they are; the facts say that it is a guess.
-- Bodies beyond Neptune, Ceres and Vesta: orbit elements of JPL's Small-Body Database, as a plain ellipse around the Sun.
+- Bodies beyond Neptune, Ceres and Vesta: the paths of `data/asteroids.json`, which follow the pull of the planets (Ceres and Vesta are JPL's own since 1990, so that Dawn finds them). Until that file is there, a plain ellipse from the elements of JPL's Small-Body Database.
+- The number of known moons in the facts is that of JPL's list, which the daily files hold. One of Saturn's moons, S/2009 S 1, is in that list but in no table of orbits: it is drawn on its ring at a guessed place, and its facts say so.
+- Landing places on the Moon (`places.js`) are those where NASA's Lunar Reconnaissance Orbiter photographed the machines; failed landings are named as such.
 - Axis and first meridian: the IAU's report on cartographic coordinates (2009, 2015), the Earth by sidereal time. Moons without an entry turn with their orbit. A body whose axis nobody knows gets a likely one, always the same.
 - Latitude on a map counts by the plumb line. Ceres and Vesta are turned into that by `planets.py`, since their sources count from the middle.
 
@@ -21,6 +23,8 @@ Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/uni
 - Rings: brightness from the angle of the Sun and of the eye (single scattering), the shadow of the planet on them and theirs on the planet; ringlets and single pieces of ice close up are generated.
 - Eclipses: up to four bodies of the same family that stand between a body and the Sun. The clouds of the Earth use the same numbers, so that the shadow of the Moon is seen on them too.
 - A place on the ground that one has chosen while it lies in the night gets a soft light from the east (`nightLight`), and the lamps of the cities are turned down there (`uLamps`), or one would look at nothing. The clouds of the Earth open over a chosen place (`BARE` in `surface.js`: `uClear`, `uClearR`).
+- Mars: the map is made of Viking's stretched colours, with violet plains and bluish slopes. `RUST` in `surface.js` takes only the brightness from it and gives each brightness its colour: dark brown, rust, light tan. The ice at the poles stays white.
+- The clouds of the Earth count as some km nearer than they are when one is far away (`uNearer` in `clouds.js`), or mountains would cut small dark holes into their coarse ball.
 - Snow and ice: the map of the Earth is made greener and lighter for the eye above the air. `SNOW` in `surface.js` leaves out the green for what is bright and grey in the map already, or the ice sheets would look like mint.
 - Orbits: planets as the ellipse that fits where they are now, moons by following their own path. Moon orbits show only near their planet.
 

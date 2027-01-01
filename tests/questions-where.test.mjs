@@ -558,6 +558,38 @@ const MORE = [
       ['Which people are from the rest of England?', /not.*“rest”[^]*Cy Moss/i, false],
     ],
   ],
+  // an address that stands in several details, and a town with the country of a namesake
+  [
+    [
+      ['Thames', '1 Fleet Street, London, England'],
+      ['Dufferin', { Address: '300 Dufferin Avenue, London', Country: 'Canada' }],
+      ['Talbot', { City: 'London', Province: 'ON' }],
+      ['Poplar', { Address: '100 N Poplar St, Paris', State: 'TN' }],
+      ['Matignon', '23 avenue Matignon, 75008 Paris'],
+      ['Latah', { Address: '206 E Third St, Moscow', Country: 'USA' }],
+      ['Tverskaya', { City: 'Moscow', Country: 'Russia' }],
+      ['Meia', { Address: 'Rua da Barroca 5, Lagos', Country: 'Portugal' }],
+      ['Ikeja', { Office: '4 Allen Avenue, Lagos', 'Registered in': 'Nigeria' }],
+      ['Swan', '12 High Street, Perth'],
+      ['Ancha', 'Calle Ancha 4, 24001 León'],
+      ['Liffey', 'St Stephen’s Green 12, Dublin 2'],
+      ['Alzette', { Address: '5 rue Neuve, Esch-sur-Alzette', Country: 'Luxembourg' }],
+    ],
+    [
+      [IN + 'London, England?', 'Thames', true],
+      [IN + 'London, Canada?', 'Dufferin,Talbot', true],
+      [IN + 'London, Ontario?', 'Talbot', false, 'Dufferin'],
+      [IN + 'Paris, France?', 'Matignon', true],
+      [IN + 'Paris, Tennessee?', 'Poplar', true],
+      [IN + 'Moscow, Russia?', 'Tverskaya', true],
+      [IN + 'Lagos, Nigeria?', 'Ikeja', true],
+      [IN + 'Lagos, Portugal?', 'Meia', false, 'Ikeja'],
+      [IN + 'Perth, Australia?', '', false, 'Swan'],
+      [IN + 'León, Mexico?', '', false, 'Ancha'],
+      [IN + 'Dublin, Ireland?', 'Liffey', true],
+      [IN + 'Luxembourg?', 'Alzette', true],
+    ],
+  ],
 ];
 try {
   const ctx = await context(br),

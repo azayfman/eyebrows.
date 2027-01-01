@@ -43,6 +43,7 @@ import {
   abroad,
   placeIn,
   TOWN_KEY,
+  BY_LAW,
   lies,
   bareTown,
   isTownLine,
@@ -105,12 +106,7 @@ function about(n, edges) {
   /** What those of the places say for which f(words of the detail or link) is true. */
   const part = f => {
     const l = places.filter(x => f(x[3]));
-    return {
-      places: l,
-      at: textOf(l.map(placeIn)),
-      lands: new Set(l.flatMap(landsIn)),
-      sited: l.some(([o, k]) => (k ? NEAR.test(k) : o.kind === 'place' && o !== n)),
-    };
+    return { ...placesOf(l), sited: l.some(([o, k]) => (k ? NEAR.test(k) : o.kind === 'place' && o !== n)) };
   };
   return {
     own: textOf(own),
@@ -124,6 +120,8 @@ function about(n, edges) {
     birth: { ...part(x => BIRTH.test(x)), said: textOf([]) },
   };
 }
+/** What some details say about a place, as about() has it. */
+const placesOf = l => ({ places: l, at: textOf(l.map(placeIn)), lands: new Set(l.flatMap(landsIn)) });
 /** Gives a function that reads each item once: f(item) -> about(). */
 export function reader() {
   const ends = new Map(),
@@ -234,9 +232,7 @@ const standsIn = (text, names, longer = []) => {
       i = l.findIndex(x => words(x) === 'washington');
     return i >= 0 && !/\b(?:state|law|registered|incorporated|jurisdiction)\b/i.test(key) && (!i || STREET.test(l[i - 1]));
   };
-/* Here a place is not the one where somebody sits: “Incorporated in: Delaware”. */
-const BY_LAW = /\b(?:law|registered|incorporat\w*|jurisdiction|nation\w*|citizen\w*)\b/i,
-  BOTH = /\b(?:and|or)\b|[&+]/;
+const BOTH = /\b(?:and|or)\b|[&+]/;
 /**
  * The same for a US state or a province of Canada or Australia. Its letters can mean something else, and its name can be that of a town:
  * “Delaware, OH” is not in Delaware. only(what): called with the doubt when it only may be there.
@@ -365,10 +361,9 @@ function townIn(p, name, only = () => {}, t = null) {
     return isSomewhere(before) || isLand(words(before)) || /\bNY\b/.test(x.text) ? 0 : (only('land'), MAY);
   }
   function sited(x) {
-    const text =
-        x.prov || x.st
-          ? x.text.replace(/(?<=\p{L}{3}) (?=[A-Z]{2,3}(?: [A-Z\d]{3} ?[A-Z\d]{3}| \d{4,5})?(?:,|$))/gu, ', ')
-          : x.text, // “Québec QC G1R 4S9”
+    const own = x.own ?? x.text, // “Country: Luxembourg” is not the town
+      text =
+        x.prov || x.st ? own.replace(/(?<=\p{L}{3}) (?=[A-Z]{2,3}(?: [A-Z\d]{3} ?[A-Z\d]{3}| \d{4,5})?(?:,|$))/gu, ', ') : own, // “Québec QC G1R 4S9”
       all = text.split(/\s*[,;/()|]\s*|\s+[-–]\s+/).filter(y => words(y)),
       cells = all.filter(y => bareTown(y)), // without “L-1855” alone
       alone = all.filter(y => !bareTown(y)).join(' '),
@@ -589,6 +584,23 @@ function meansTown(x) {
   const [town, cell, zip] = townPart(x) || [];
   return town && !sizeOf(words(town)) ? { town, own: countriesWith(town), ...townsMeant(town, x.text, cell, zip) } : null;
 }
+/* Here a town can have the name of a small one in Spain or Portugal that is in no list: “Trujillo”, “Medellín”. */
+const COPIED = { ES: 'MX AR CO CL PE VE EC BO PY UY CU DO GT HN SV NI CR PA PR PH', PT: 'BR' };
+/** Whether all towns that an address can mean lie in one country, state or province. */
+function onlyIn(x, place) {
+  const code = areaOf(place),
+    cc = codeOf(code ? landOfArea(code) : countryOf(place)),
+    means = x.means === undefined ? (x.means = meansTown(x)) : x.means,
+    old = Object.keys(COPIED).find(c => COPIED[c].includes(cc));
+  return (
+    !!means?.l.length &&
+    !means.odd &&
+    means.l.every(c => c[1] === cc && (!code || isIn(means.town, c, code))) &&
+    (!old || means.l.some(c => c[5] > 1e6) || ruledOut(x.text, x.left.at(-1) || x.text, codeName(old), x.zip))
+  );
+}
+/** Whether a town of the list lies in a US state or a province. */
+const isIn = (town, c, code) => (code in STATES ? c[2] === code : lies(town, PROVINCES.get(code).name) === true);
 /** An item in “10117 Berlin” may be in Germany, and one in “Chicago” in Illinois, also when nobody has written that down. */
 function byTown(t, land, code, only) {
   const cc = codeOf(land),
@@ -607,9 +619,7 @@ function byTown(t, land, code, only) {
         means = (!at || (code && at === land)) && (x.means === undefined ? (x.means = meansTown(x)) : x.means);
       if (!means || (/^(?:city|town|municipality)\b/i.test(p[1]) && regions.length && !regions.includes(code))) continue;
       const { town, own, l, form, odd } = means,
-        here = l.filter(
-          c => c[1] === cc && (!code || (code in STATES ? c[2] === code : lies(town, PROVINCES.get(code).name) === true)),
-        ),
+        here = l.filter(c => c[1] === cc && (!code || isIn(town, c, code))),
         people = Math.max(0, ...here.map(c => c[5])),
         others = l.filter(c => c[1] !== cc || (code && !here.includes(c))),
         most = Math.max(0, ...others.map(c => c[5]));
@@ -690,20 +700,30 @@ export function inBoth(t, group, asked, only = () => {}) {
     return level(t, group);
   }
   return Math.max(...at.map(p => Math.min(sure.get(p), said(p))));
+  /** What a few details say, as if the item had no others. */
+  function around(l) {
+    const at = placesOf(l);
+    return { ...at, named: at.at, said: textOf([]), sited: true };
+  }
   /** The same for one detail in which the town stands. */
   function said(p) {
-    const text = textOf([placeIn(p)]),
-      land = landIn(p),
+    const land = landIn(p),
       area = areaIn(p),
-      one = { places: [p], at: text, named: text, said: textOf([]), lands: new Set(landsIn(p)), sited: true },
+      one = around([p]),
       here = level(one, lands);
-    if (here >= MAY) return known ? THERE : here;
+    if (here === THERE) return THERE;
     // the same place is in another country or state
-    if (lands.some(x => (areaOf(x) ? (land && land !== landOfArea(areaOf(x))) || (area && area !== areaOf(x)) : land || area)))
+    if (
+      here < VAGUE &&
+      lands.some(x => (areaOf(x) ? (land && land !== landOfArea(areaOf(x))) || (area && area !== areaOf(x)) : land || area))
+    )
       return 0;
-    if (level(t, lands) === THERE) return THERE;
-    // “City: Paris” and “Country: United States” are two details of one address
-    if (t.lands.size && (!known || /^(?:city|town|municipality)\b/i.test(p[1]))) return 0;
+    // no other town of that name fits: “Torstraße 105, 10119 Berlin”
+    if (lands.every(x => sitesOf(p).every(s => onlyIn(s, x)))) return THERE;
+    // “Registered in: Norway”. Another address, “Dallas, Texas”, says nothing about this one in “Paris”
+    const rest = t.places.filter(q => (q[1] ? !NEAR.test(q[1]) : q[0].kind !== 'place'));
+    if (known && rest.length && level(around(rest), lands) === THERE) return THERE;
+    if (!known && t.lands.size) return 0;
     // “Torstraße 105, 10119 Berlin” is in none of the towns of that name in the United States
     const not = lands.map(x => (areaOf(x) ? landOfArea(areaOf(x)) : countryOf(x))).filter(Boolean);
     if (sitesOf(p).every(x => not.some(l => ruledOut(x.text, x.left.at(-1) || x.text, l, x.zip)))) return 0;

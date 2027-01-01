@@ -82,8 +82,11 @@ const FRENCH =
   PORTUGUESE = 'BR PT AO MZ CV GW ST TL',
   ROADS = [
     [/ (?:via|viale|piazza|piazzale|corso|vicolo|lungomare|localita) \S/, 'IT SM VA CH'],
-    [/ (?:rue|quai|impasse|chemin) | (?:avenue|boulevard|place|allee|route|cours|square) (?:de|du|des|d|l|la|le) /, FRENCH],
-    [/ (?:rua|travessa|rodovia|alameda|praca|largo|avenida (?:da|do|dos|das)) /, PORTUGUESE, 'MO IT'],
+    [
+      / (?:rue|quai|impasse|chemin) |^ \d+ (?:avenue|boulevard|allee) (?!\S{1,2} |road )\S+ | (?:avenue|boulevard|place|allee|route|cours|square) (?:de|du|des|d|l|la|le) /,
+      FRENCH,
+    ],
+    [/ (?:rua|travessa|rodovia|alameda|praca|largo|avenida (?:da|do|dos|das)) /, PORTUGUESE, 'MO IT ES'],
     [/ (?:calle|carrera|carretera|avenida|paseo) /, SPANISH, 'US PH ' + PORTUGUESE],
     [/ (?:strada|calea|bulevardul|str \p{L}+) /u, 'RO MD', 'IT'],
     [/(?:strasse|gasse|platz|allee) |str \d|(?:damm|ufer) \d/, 'DE AT CH LI LU', 'IT BE'],
@@ -217,6 +220,8 @@ export function townsMeant(name, text, cell, zip = '') {
   let l = [...all.values()];
   // in the United States the first digits say the state too
   if (form) l = l.filter(c => hasForm(form, c[1]) !== false && (c[1] !== 'US' || zipState(post) === c[2]));
+  // “Dublin 2” and “Kingston 6” are districts of a town, and those in North America and Australia are not written like that
+  if (/^\D*\p{L} \d{1,2}$/u.test(cell)) l = l.filter(c => !/US|CA|AU/.test(c[1]));
   const roads = roadsOf(text),
     fit = roads ? l.filter(c => roads.all.has(c[1])) : [];
   return { l: fit.length ? fit : l, form, odd: !!roads && !fit.length };

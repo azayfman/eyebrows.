@@ -170,7 +170,7 @@ const US_GEORGIA =
 /* What stands before the name of a state when it is called in full: the Kingdom of Denmark, the Federal Republic of Germany. The
    Islamic State of Iraq is a group. */
 const TITLE =
-  "(?!islamic state)(?:(?:federal|federative|democratic|people's|islamic|arab|bolivarian|plurinational|hashemite|united|independent|co-?operative|oriental|socialist) )*(?:republic|kingdom|state|sultanate|emirate|commonwealth|principality|grand duchy) of (?:the )?";
+  "(?<!islamic )(?!islamic state)(?:(?:federal|federative|democratic|people's|islamic|arab|bolivarian|plurinational|hashemite|united|independent|co-?operative|oriental|socialist) )*(?:republic|kingdom|state|sultanate|emirate|commonwealth|principality|grand duchy) of (?:the )?";
 const strip = s =>
   String(s ?? '')
     .normalize('NFD')

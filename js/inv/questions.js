@@ -2,7 +2,7 @@ import { plural, num } from '../core/dom.js';
 import * as G from './model.js';
 import { M, KINDS, kindName, node } from './model.js';
 import { STATES } from '../core/geo.js';
-import { words, countryOf, codeOf, landNames, longerNames, regBase, ascii } from './kinds.js';
+import { words, countryOf, codeOf, codeName, landNames, longerNames, regBase, ascii } from './kinds.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
 
 /** Words people use for each kind of item, one and many. */
@@ -142,13 +142,13 @@ const ofName = n => [n, ...G.namesakes(n)].slice(0, 12),
 
 /* ---- the words of a question that name a condition, such as “Norway” in “Which companies are in Norway?” ---- */
 const EMPTY = new Set(
-    'a an and the of in on at to from by for with this that these those there here it its they them their he she his her is are was were be been being do does did have has had having can could would will shall may might i me my we us our you your all any every each some please also as about into which what who whose whom where when how many much number count list show name names give tell find get see display print say total kind kinds type types called named graph case investigation chart picture item items thing things node nodes entry entries exist present altogether overall linked connected connect links link connection connections ties tie one ones'.split(
+    'a an and the of in on at to from by for with this that these those there here it its they them their he she his her is are was were be been being do does did have has had having can could would will shall may might i me my we us our you your all both any every each some please also as about into which what who whose whom where when how many much number count list show name names give tell find get see display print say total kind kinds type types called named graph case investigation chart picture item items thing things node nodes entry entries exist present altogether overall linked connected connect links link connection connections ties tie one ones'.split(
       ' ',
     ),
   ),
   // these turn the meaning round or compare: a search for words cannot answer them
   TURNS = new Set(
-    'not no non never without except excluding neither nor other than after before since until between during more less fewer least most older younger newer oldest youngest earlier later larger largest bigger biggest smaller smallest richest highest lowest above below over under last first latest newest recent recently same different both only if why should likely probably important central'.split(
+    'not no non never without except excluding neither nor other than after before since until between during more less fewer least most older younger newer oldest youngest earlier later larger largest bigger biggest smaller smallest richest highest lowest above below over under last first latest newest recent recently same different only if why should likely probably important central'.split(
       ' ',
     ),
   ),
@@ -166,7 +166,8 @@ function textOf(list) {
   return { t, stems: new Set(t.split(' ').map(stem)) };
 }
 /** Whether a word stands in a text, whatever its ending. Short ones must stand alone: “AI” is not in “air”. */
-const holds = ({ t, stems }, w) => stems.has(stem(w)) || (stem(w).length > 4 && t.includes(' ' + stem(w)));
+const holds = ({ t, stems }, w) =>
+  (w.includes(' ') && t.includes(` ${w} `)) || stems.has(stem(w)) || (stem(w).length > 4 && t.includes(' ' + stem(w)));
 /** What is written about an item: its own words with those of the places it is linked to, and those of its other links. */
 function about(n) {
   const own = [n.label, n.note, n.url, ...G.sources(n), ...Object.entries(n.facts).flat()],
@@ -189,7 +190,7 @@ const WHERE =
     /\b(?:countr(?:y|ies)|nation\w*|citizen\w*|jurisdiction|flag|registered in|incorporated in|law of|address|place|seat|located|location|office|area|found as)\b/i,
   // here US registers write their own states
   LAW = /incorporated in|law of/i,
-  STATE_NAMES = new Set(Object.values(STATES).map(words)),
+  STATE_NAMES = new Map(Object.entries(STATES).map(([c, name]) => [words(name), c])),
   SPOKEN = { US: /(?<![\p{L}\p{N}])(?:USA?|U\.S\.)(?![\p{L}\p{N}])/u, GB: /(?<![\p{L}\p{N}])(?:UK|U\.K\.)(?![\p{L}\p{N}])/u };
 STATE_NAMES.delete('georgia'); // also a country
 /** How sure it is that one text means this country: 2 it says so, 1 it may also mean a US state, 0 it does not say so. */
@@ -225,25 +226,47 @@ function inLand(t, land) {
   const may = Math.max(sure, named ? 1 : 0); // Georgia is a US state as well
   return may && code !== 'US' && inLand(t, countryOf('united states')) === 2 ? 0 : may;
 }
+/** The same for a US state. Its letters can mean a country. */
+function inState(t, code) {
+  if (t.own.t.includes(` ${words(STATES[code])} `)) return 2;
+  const end = new RegExp(`(?:^|[,;/(]\\s*)${code}( \\d{5}(?:-\\d{4})?)?\\)?$`),
+    sure = Math.max(
+      0,
+      ...t.places.map(([, key, value]) => {
+        const s = String(value).trim(),
+          m = (!key || WHERE.test(key)) && end.exec(s);
+        return s === 'US-' + code || m?.[1] ? 2 : !m || m[0] === s ? 0 : codeName(code) ? 1 : 2;
+      }),
+    );
+  return sure === 1 && inLand(t, countryOf('united states')) === 2 ? 2 : sure;
+}
 /**
  * The words of the question that say something and were not used otherwise: { w: to look for, off: those that turn the meaning
- * round or compare, or: whether one of them is enough }. Names of countries stay together.
+ * round or compare, or: whether one of them is enough, here: those that stand after “in” or “from” and so are about the item itself }.
+ * Names of countries and states stay together.
  */
 function conditions(rest) {
   const l = rest.trim().split(/ +/).filter(Boolean),
     w = [],
-    off = [];
-  for (let i = 0; i < l.length; i++) {
-    const land = landAt(l, i);
+    off = [],
+    here = new Set();
+  for (let i = 0, place = false; i < l.length; i++) {
+    const two = l.slice(i, i + 2).join(' '),
+      land = two === 'northern ireland' || (two.includes(' ') && STATE_NAMES.has(two)) ? { n: 2 } : landAt(l, i);
+    if (/^(?:in|from|near)$/.test(l[i])) place = true;
+    else if (EMPTY.has(l[i]) && !land) place &&= /^(?:the|a|an|of)$/.test(l[i]);
+    else if (place) here.add(land ? l.slice(i, i + land.n).join(' ') : l[i]);
     if (land) {
       w.push(l.slice(i, i + land.n).join(' '));
       i += land.n - 1;
     } else if (TURNS.has(l[i])) off.push(l[i]);
     else if (!EMPTY.has(l[i]) && l[i] !== 'or' && (l[i].length > 1 || /\d/.test(l[i]))) w.push(l[i]);
   }
-  return { w: [...new Set(w)], off, or: l.includes('or') };
+  return { w: [...new Set(w)], off, or: l.includes('or'), here };
 }
-const quote = l => l.map(x => `“${x}”`).join(', ');
+/** A place as it is written, and any other word as it was typed. */
+const placeName = x => (countryOf(x) || STATES[STATE_NAMES.get(x)] || x).replace(/ SAR China$/, ''),
+  quote = l => l.map(x => `“${placeName(x)}”`).join(', ');
 /* “owned by Siemens” is written on a link in several ways */
 const OWN = { owner: /\b(?:owns?|owned|subsidiary)$/, owned: /\bowned by$|\bpart of$/ };
 /**
@@ -283,7 +306,7 @@ function told(s, n, word) {
  * were let go, turned: those that the links only say the other way round, may: items that fit if two letters mean the country and not a
  * US state, or: one word was enough, by: links that say it }.
  */
-function narrow(l, { w, or }, texts = new Map(), told = () => null) {
+function narrow(l, { w, or, here }, texts = new Map(), told = () => null) {
   // “registered in Norway”: the country says it all
   if (w.some(countryOf)) w = w.filter(x => !PLACED.test(x));
   if (!w.length) return { l, used: [], no: [], let: [], turned: [], may: [], by: new Map() };
@@ -292,12 +315,16 @@ function narrow(l, { w, or }, texts = new Map(), told = () => null) {
     by = new Map(),
     hit = w.map(x => {
       const land = countryOf(x),
-        links = !land && told(x),
+        state = !land && STATE_NAMES.get(x),
+        links = !land && !state && told(x),
+        // “in Oslo” is about the item, and not about one that it is linked to
+        own = PARTS.has(x) || (here.has(x) && l.some(n => holds(t(n).own, x))),
         level = n => {
           if (links) return links.has(n.id) ? 2 : 0;
           if (land) return inLand(t(n), land);
+          if (state) return inState(t(n), state);
           if (/^subdomains?$/.test(x)) return n.kind === 'domain' && regBase(n.label) !== (ascii(n.label) || n.label) ? 2 : 0;
-          return holds(t(n).own, x) || holds(t(n).far, x) ? 2 : 0;
+          return holds(t(n).own, x) || (!own && holds(t(n).far, x)) ? 2 : 0;
         },
         m = new Map(l.map(n => [n, level(n)]).filter(v => v[1]));
       if (links) for (const n of m.keys()) by.set(n.id, links.get(n.id));
@@ -488,7 +515,7 @@ export function plain(q) {
       // the links themselves show which way round it is
       say = n => (by.has(n.id) ? line(by.get(n.id)) : G.nameOf(n)),
       link = used.every(x => !countryOf(x)) && fit.length > 0 && fit.every(n => by.has(n.id)),
-      said = used.map(x => `“${countryOf(x) || x}”`).join(or ? ' or ' : ' and '),
+      said = used.map(x => `“${placeName(x)}”`).join(or ? ' or ' : ' and '),
       // the only part of a kind that can be worked out from the name
       subs = used.length === 1 && /^subdomain/.test(used[0]);
     return {

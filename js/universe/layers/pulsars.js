@@ -260,7 +260,7 @@ export default {
   name: 'Pulsars',
   async make(U) {
     const [rows, { noiseBox }] = await Promise.all([
-        U.load('core/milkyway-pulsars.json.gz?v=2', 'json'),
+        U.load('core/milkyway-pulsars.json.gz?v=3', 'json'),
         import('../look/cloud.js'),
       ]),
       n = rows.length,
@@ -283,6 +283,11 @@ export default {
             pair: !!(r[8] & 1),
             mag: !!(r[8] & 2),
             crowd: !!(r[8] & 8), // dozens of them in one cluster: their names would cover it
+            // the star cluster that it is in, or what else is left of the star that it was
+            place: r[9] && [
+              r[8] & 40 ? 'Star cluster' : r[8] & 16 ? 'Perhaps from the same star' : 'Left of the same star',
+              r[9],
+            ],
           };
         at.set(p.at, i * 3);
         // visible light of a cooling neutron star is very weak; young ones are brighter
@@ -333,6 +338,7 @@ export default {
             facts: () => [
               ['One turn takes', say(p)],
               ['Distance', `${Math.round(p.pc / LY).toLocaleString('en-US')} light years${p.sure ? '' : ' (estimated from its radio waves)'}`],
+              ...(p.place ? [p.place] : []),
               ['Width', 'about 24 km'],
               ...(age ? [['Age, from how it slows down', `about ${big(age)} years`]] : []),
               ...(field ? [['Magnetic field', `${big(field / 0.5)} times that of the Earth`]] : []),

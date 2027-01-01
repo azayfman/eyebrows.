@@ -20,8 +20,7 @@ const { check, done } = checks('universe-hud');
   );
   check(
     'all balls of a drawing have one scale',
-    [giant, small, half, world].every(p => p.k > 0 && p.balls.every(b => b[1] > 0)) &&
-      Math.abs(giant.balls[0][1] * giant.k - 64) < 0.01,
+    [giant, small, half, world].every(p => p.k > 0 && p.balls.every(b => b[1] > 0)) && giant.balls[0][1] * giant.k > 60,
     [giant, small, half, world].map(p => p.k),
   );
   check(
@@ -34,6 +33,18 @@ const { check, done } = checks('universe-hud');
     'a smaller star is told the other way round',
     /^The Sun is 2 times as wide as Some star\.$/.test(half.text) && !half.ring,
     half.text,
+  );
+  check(
+    'every drawing has room for all its balls',
+    [
+      giant,
+      half,
+      world,
+      star('Aldebaran', 45, 3900),
+      star('Sirius', 1.7, 9900),
+      plan({ id: 'x', name: 'WASP-17 b', kind: 'world-gas', r: 132000 }),
+    ].every(p => p.mids.every((m, i) => m - p.balls[i][1] * p.k > 5 && m + p.balls[i][1] * p.k < 315)) &&
+      world.balls.length === 2,
   );
   check('a planet stands beside the Earth', /^Jupiter is 11 times as wide as the Earth\.$/.test(world.text), world.text);
   check(

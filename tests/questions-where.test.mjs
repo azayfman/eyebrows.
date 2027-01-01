@@ -828,7 +828,226 @@ const MORE = [
       [IN + 'Boston, Texas?', '', false],
     ],
   ],
+  // places called “Lyon, France”, towns behind a street without a comma, and numbers behind a town
+  [
+    [
+      ['Bellecour', {}, 'org', 'Lyon, France'],
+      ['Zocodover', {}, 'org', 'Toledo, Spain'],
+      ['Beacon', '5 Main St Boston, MA 02110'],
+      ['Whitehall', '10 Downing St London SW1A 2AA'],
+      ['Camelback', '5 Main Ave Phoenix, AZ'],
+      ['Moreno', 'La Plata 1900, Buenos Aires'],
+      ['Liffey', 'Dublin 15, Blanchardstown'],
+      ['Eulach', 'Winterthur 8400, Zürich'],
+      ['Lambrate', 'Via Roma 5 20121 Milano'],
+      ['Gila', '15 Church Street Lancaster, CA 93534'],
+    ],
+    [
+      [IN + 'Lyon, France?', 'Bellecour', true],
+      [IN + 'Lyon?', 'Bellecour', true],
+      [IN + 'France?', 'Bellecour', true],
+      [IN + 'Toledo, Spain?', 'Zocodover', true],
+      [IN + 'Boston?', 'Beacon', true],
+      [IN + 'Boston, Massachusetts?', 'Beacon', true],
+      [IN + 'London?', 'Whitehall', true],
+      [IN + 'Phoenix?', 'Camelback', true],
+      [IN + 'Phoenix, Arizona?', 'Camelback', true],
+      [IN + 'La Plata?', 'Moreno', true],
+      [IN + 'Dublin?', 'Liffey', true],
+      [IN + 'Winterthur?', 'Eulach', true],
+      [IN + 'Milan?', 'Lambrate', true],
+      [IN + 'Lancaster, California?', 'Gila', true],
+    ],
+  ],
+  // places whose own name holds that of another, and those that are in no list
+  [
+    [
+      ['Berghaven', 'Prins Hendrikstraat 1, Hoek van Holland'],
+      ['Cedar', '5 Main Street, New Paris, OH 45347'],
+      ['Clarence', '3 Castle Street, Kingston upon Thames KT1 1SS'],
+      ['Jumeirah', 'Dubai Marina, Dubai'],
+      ['Palmerah', 'Jalan Panjang 5, West Jakarta'],
+      ['Carreau', '5 rue de Rivoli, Le Marais, Paris'],
+      ['Riachuelo', 'San Luis del Palmar, Corrientes'],
+      ['Chelsea', '200 W Adams St, West Village, New York'],
+      ['Valira', '5 MAIN STREET, ANDORRA LA VELLA, ANDORRA'],
+      ['Retiro', 'Calle Serrano 12, Madrid'],
+    ],
+    [
+      [IN + 'Hoek van Holland?', 'Berghaven', true],
+      [IN + 'New Paris?', 'Cedar', true],
+      [IN + 'Paris?', 'Carreau', true],
+      [IN + 'Kingston upon Thames?', 'Clarence', true],
+      [IN + 'Dubai Marina?', 'Jumeirah', true],
+      [IN + 'Dubai?', 'Jumeirah', true],
+      [IN + 'West Jakarta?', 'Palmerah', true],
+      [IN + 'Jakarta?', 'Palmerah', true],
+      [IN + 'Le Marais?', 'Carreau', true],
+      [IN + 'San Luis del Palmar?', 'Riachuelo', true],
+      [IN + 'San Luis?', '', false],
+      [IN + 'West Village?', 'Chelsea', true],
+      [IN + 'Andorra la Vella?', 'Valira', true],
+      [IN + 'Rue de Rivoli?', 'Carreau', true],
+      [IN + 'Rue de Rivoli, Paris?', 'Carreau', true],
+      [IN + 'Calle Serrano?', 'Retiro', true],
+    ],
+  ],
+  // saints, and regions beside each other
+  [
+    [
+      ['Mounds', '75 Kellogg Blvd, Saint Paul, MN 55102'],
+      ['Sunken', '1 Beach Dr, St. Petersburg, FL 33701'],
+      ['Neva', 'Nevsky Prospekt 1, Saint Petersburg, Russia'],
+      ['Traisen', 'Rathausplatz 1, 3100 Sankt Pölten'],
+      ['Neckar', 'Königstraße 1, Stuttgart, Baden-Württemberg'],
+      ['Pegnitz', 'Hauptmarkt 1, Nürnberg, Bayern'],
+    ],
+    [
+      [IN + 'St. Paul?', 'Mounds', true],
+      [IN + 'Saint Paul?', 'Mounds', true],
+      [IN + 'Saint Petersburg, Russia?', 'Neva', true],
+      [IN + 'St. Petersburg, Florida?', 'Sunken', true],
+      [IN + 'St. Pölten?', 'Traisen', true],
+      [IN + 'Bavaria?', 'Pegnitz', true],
+      [IN + 'Baden-Württemberg?', 'Neckar', true],
+    ],
+  ],
+  // letters of a state beside the town or the country, each in a detail of its own
+  [
+    [
+      ['Lagoa', { City: 'Florianópolis', State: 'SC', Country: 'Brazil' }],
+      ['Parma', { City: 'Milano', Province: 'MI', Country: 'Italy' }],
+      ['Mysuru', { City: 'Chennai', State: 'TN', Country: 'India' }],
+      ['Swan', { Address: '5 Oak Rd, Perth', State: 'WA' }],
+      ['Cumberland', { City: 'Lebanon', State: 'PA' }],
+      ['Wabash', { City: 'Peru', State: 'IN' }],
+      ['Congaree', { City: 'Columbia', State: 'SC' }],
+      ['Puget', { City: 'Seattle', State: 'WA' }],
+    ],
+    [
+      [IN + 'South Carolina?', 'Congaree', true],
+      [IN + 'Michigan?', '', false],
+      [IN + 'Tennessee?', '', false],
+      [IN + 'Brazil?', 'Lagoa', true],
+      [IN + 'Italy?', 'Parma', true],
+      [IN + 'India?', 'Mysuru', true],
+      [IN + 'Perth, Australia?', 'Swan', true],
+      [IN + 'the state of Washington?', 'Puget', true],
+      [IN + 'Lebanon, Pennsylvania?', 'Cumberland', true],
+      [IN + 'the United States?', 'Cumberland,Wabash,Congaree,Puget', true],
+      [IN + 'Indiana?', 'Wabash', true],
+    ],
+  ],
+  // the region or the country in front, and regions that are called after their town
+  [
+    [
+      ['Bayou', 'Texas, Houston, 5 Main Street'],
+      ['Rioni', 'Georgia, Poti, 12 High Street'],
+      ['Colchis', 'Kutaisi, 120 King Ave, Georgia'],
+      ['Nazas', 'Cortés, San Pedro Sula'],
+      ['Quebrada', 'Calle Balcarce 5, Salta, Salta'],
+      ['Borinquen', 'Caguas, 5 Main Street, Puerto Rico'],
+      ['Alisio', { City: 'Las Palmas de Gran Canaria', Region: 'Canary Islands' }],
+      ['Mactan', 'Osmeña Boulevard 1, Cebu City, Pilipinas'],
+      ['Rumorosa', 'Tijuana, Baja California'],
+      ['Nasser', { City: 'Khan Yunis', Region: 'Gaza', Country: 'Palestinian Territories' }],
+    ],
+    [
+      [IN + 'Houston, Texas?', 'Bayou', true],
+      [IN + 'Texas?', 'Bayou', true],
+      [IN + 'Poti, Georgia?', 'Rioni', true],
+      [IN + 'Kutaisi, Georgia?', 'Colchis', true],
+      [IN + 'San Pedro Sula, Honduras?', 'Nazas', true],
+      [IN + 'Salta, Argentina?', 'Quebrada', true],
+      [IN + 'Caguas, Puerto Rico?', 'Borinquen', true],
+      [IN + 'Las Palmas de Gran Canaria, Spain?', 'Alisio', true],
+      [IN + 'Spain?', 'Alisio', true],
+      [IN + 'Cebu City, Philippines?', 'Mactan', true],
+      [IN + 'Baja California?', 'Rumorosa', true],
+      [IN + 'California?', '', false],
+      [IN + 'Khan Yunis, Gaza?', 'Nasser', true],
+    ],
+  ],
 ];
+/* Everyday addresses for towns of all countries, each way of writing them with towns of its own: what is asked, and who then is missing or named wrongly. */
+async function everyday() {
+  const [G, { plain }, K, { zipState }, { STATES }, { landName }] = await Promise.all(
+      ['inv/model', 'inv/questions', 'inv/kinds', 'inv/addresses', 'core/geo', 'core/lands'].map(x => import(`./js/${x}.js`)),
+    ),
+    // [number, town, country, postcode, state, its letters] -> the address, the details, or the name of a place
+    ways = [
+      ['a street, the town and the country', (n, t, l) => `${n} High Street, ${t}, ${l}`],
+      ['the postcode in front of the town', (n, t, l, z) => `Main Road ${n}, ${z} ${t}, ${l}`],
+      ['the postcode behind the town', (n, t, l, z) => `${n} Station Rd, ${t} ${z}, ${l}`],
+      ['no comma behind the street', (n, t, l) => `${n} King St ${t}, ${l}`],
+      ['no comma at all', (n, t, l) => `${n} Park Ave ${t} ${l}`],
+      ['a number behind the town', (n, t, l) => `${t} ${n}, ${l}`],
+      ['the town in front of the street', (n, t, l) => `${t}, Poststr. ${n}, ${l}`],
+      ['only capital letters', (n, t, l) => `${n} HIGH STREET, ${t}, ${l}`.toUpperCase()],
+      ['the town and the country', (n, t, l) => `${t}, ${l}`],
+      ['a place called like the town and the country', (n, t, l) => ({ place: `${t}, ${l}` })],
+      ['the town and the country as details', (n, t, l) => ({ City: t, Country: l })],
+      ['a street, the town and the country as details', (n, t, l) => ({ Address: `Via Roma ${n}`, City: t, Country: l })],
+      ['the town alone', (n, t) => t],
+      ['a street in front of a state', (n, t, l, z, s, c) => `${n} Main St, ${t}, ${c}`],
+      ['no comma behind the street, a state and a postcode', (n, t, l, z, s, c) => `${n} Main St ${t}, ${c} ${z}`],
+      ['a suite, a state and a postcode', (n, t, l, z, s, c) => `${n} Park Ave Suite 200 ${t}, ${c} ${z}`],
+      ['no comma at all in front of a state', (n, t, l, z, s, c) => `${n} Oak Rd ${t} ${c}`],
+      ['the town and the letters of the state as details', (n, t, l, z, s, c) => ({ City: t, State: c })],
+      ['the town, the state and the country as details', (n, t, l, z, s) => ({ City: t, State: s, Country: l })],
+    ],
+    wrong = [];
+  await K.learnPlaces(60000);
+  const { data: rows } = await (await fetch('data/cities.json')).json(),
+    lands = new Map();
+  // the largest towns of each country whose name no other place has
+  for (const [name, cc, state] of rows.sort((a, b) => b[5] - a[5])) {
+    const l = lands.get(cc) || lands.set(cc, []).get(cc);
+    // Brooklyn is in New York City too
+    if (
+      l.length < (cc === 'US' ? 90 : 5) &&
+      K.townsCalled(name).length === 1 &&
+      !K.regionsOf(name).length &&
+      !K.countryOf(name) &&
+      name !== 'New York City'
+    )
+      l.push([name, landName(cc), state]);
+  }
+  const all = [...lands].sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([cc, l]) => (cc === 'US' ? [] : l)),
+    home = lands.get('US');
+  let asked = 0;
+  ways.forEach(([way, write], i) => {
+    const l = i < 13 ? all : home,
+      step = Math.floor(l.length / 30),
+      towns = Array.from({ length: 30 }, (_, j) => l[(i * 5 + j * step) % l.length]);
+    G.M.c = { ...G.blank() };
+    towns.forEach(([t, land, c], j) => {
+      const zip = c
+          ? [...Array(1000).keys()].map(x => `${1000 + x}`.slice(1) + '01').find(z => zipState(z) === c)
+          : 20100 + j * 11,
+        at = write(j * 7 + 3, t, land, zip, STATES[c], c),
+        one = G.add('org', `Zz${j}`, { by: 'Register', facts: at.place ? {} : typeof at === 'string' ? { Address: at } : at });
+      if (at.place) G.connect(one, G.add('place', at.place, { by: 'Register' }), 'is in', { by: 'Register' });
+    });
+    G.changed();
+    const ask = (place, fits) => {
+      const a = plain(`Which companies are in ${place}?`) || { t: '' },
+        named = a.t.split('\n').filter(x => /^Zz\d+$/.test(x)),
+        want = towns.flatMap((x, j) => (fits(x) ? [`Zz${j}`] : []));
+      asked++;
+      if (!a.sure || named.join() !== want.join()) wrong.push([way, place, `wanted ${want}, got ${named}`, a.t.slice(0, 200)]);
+    };
+    for (const [t, land, c] of towns) {
+      ask(t, x => x[0] === t);
+      if (way !== 'the town alone') {
+        ask(`${t}, ${c ? STATES[c] : land}`, x => x[0] === t);
+        // “Georgia” is a country too
+        if (c !== 'GA') ask(c ? STATES[c] : land, x => (c ? x[2] === c : x[1] === land));
+      }
+    }
+  });
+  return { asked, wrong, towns: all.length + home.length, ways: ways.map(x => x[0]) };
+}
 try {
   const ctx = await context(br),
     { p, errs } = await open(ctx, base, '#/investigate/graph');
@@ -849,8 +1068,11 @@ try {
       const first = asked.map(q => plain(q));
       const on = (graph, questions) => {
         G.M.c = { ...G.blank() };
-        for (const [name, at, kind = 'org'] of graph)
-          G.add(kind, name, { by: 'Register', facts: typeof at === 'string' ? { Address: at } : at });
+        // [name, its address or its details, its kind, the place that it is linked to]
+        for (const [name, at, kind = 'org', spot] of graph) {
+          const n = G.add(kind, name, { by: 'Register', facts: typeof at === 'string' ? { Address: at } : at });
+          if (spot) G.connect(n, G.add('place', spot, { by: 'Register' }), 'is in', { by: 'Register' });
+        }
         G.changed();
         return questions.map(q => plain(q));
       };
@@ -900,6 +1122,19 @@ try {
       `whether “${at}” is in ${place} is not sure, and the answer says why`,
       !a.sure && a.t.includes(why) && /: Alone\.$/.test(a.t),
       a,
+    );
+  }
+  const { asked, towns, ways, wrong } = await p.evaluate(everyday);
+  check(`everyday addresses: ${ways.length} ways of writing them, with towns of all countries`, asked > 1500 && towns > 900, {
+    asked,
+    towns,
+  });
+  for (const way of ways) {
+    const l = wrong.filter(x => x[0] === way);
+    check(
+      `everyday addresses, ${way}: each town, its state and its country are found, and nothing else`,
+      !l.length,
+      l.slice(0, 5),
     );
   }
   check('no page errors', !errs.length, errs.join(' | '));

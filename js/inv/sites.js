@@ -16,7 +16,7 @@ import {
   remembered,
 } from './kinds.js';
 import { zipState, areaLand, landByZip, hasAreas, inEnglish, partOfTown } from './addresses.js';
-import { regionsCalled, isInRegion } from './areas.js';
+import { regionsCalled, regionsNamed, isInRegion } from './areas.js';
 // What one detail of an item says about its place: the country, the state or province, the postcode and the town in an address, however
 // it is written. where.js works out with it whether an item is in the place that a question asks for.
 
@@ -110,7 +110,9 @@ export function abroad(name) {
     LEARNT.set('', '');
     const AZ = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
       codes = AZ.flatMap(a => AZ.map(b => a + b)).filter(c => codeName(c));
-    for (const lang of 'it es de fr nl pt pl sv da nb fi cs sk hu ro tr hr sl et lv lt ca el ru uk bg ja zh ko'.split(' '))
+    for (const lang of 'it es de fr nl pt pl sv da nb fi cs sk hu ro tr hr sl et lv lt ca el ru uk bg ar he fil id vi ja zh ko'.split(
+      ' ',
+    ))
       try {
         const say = new Intl.DisplayNames([lang], { type: 'region', fallback: 'none' });
         for (const c of codes) {
@@ -159,6 +161,19 @@ function landAbroad(s) {
   }
   return '';
 }
+/* The end of a street in front of a town without a comma: “5 Main St Boston”, “9 King Street West Hamilton”, “12 Elm Ave Suite 200 Toledo”. */
+const STREET_END = new RegExp(`(?: \\d.* ${ROAD}(?: (?:[nsew]|north|south|east|west))?| (?!fort|port|mont|mount|lake|new|old|north|south|east|west|saint)\\S{3,} st)(?: (?:suite|ste|unit|floor|apt))?(?: [\\p{L}\\d]*\\d[\\p{L}\\d]*){0,2} $`, 'u'); // prettier-ignore
+/** Whether an address has only a street in front of this name, both in words: “ 5 main st boston ”. */
+export const isBehindStreet = (s, name) => STREET_END.test(s.slice(0, s.indexOf(` ${name} `) + 1));
+/** The towns that can stand there, the longest name first: “East Orange” and “Orange” in “5 Main Street East Orange”. */
+const townsBehind = x => {
+  const l = x.split(' '),
+    s = ` ${words(x)} `;
+  return [4, 3, 2, 1]
+    .filter(n => n < l.length)
+    .map(n => l.slice(-n).join(' '))
+    .filter(y => isSomewhere(y) && s.endsWith(` ${words(y)} `) && isBehindStreet(s, words(y)));
+};
 /** “Ohio 45036” without the postcode. */
 const noZip = s => s.replace(/ \d{5}(?:-\d{4})?$/, '');
 /** The country that the last words of a detail say, or ''. */
@@ -228,7 +243,7 @@ export const CANADA = { A: 'NL', B: 'NS', C: 'PE', E: 'NB', G: 'QC', H: 'QC', J:
   AREA_KEY = /\b(?:state|province|region|law|jurisdiction|incorporat\w*|registered in)\b/i,
   LISTED = /\b(?:places|locations|offices|states|countries|regions|provinces|cities|addresses)\b/i,
   // “Fort Washington” is no more in Washington than “Lake Ohio” is in Ohio
-  BEFORE_NAME = /(?:^| )(?:fort|port|mount|mt|lake|new|old|north|south|east|west|upper|lower|little|avenue|rue|via|calle)$/;
+  BEFORE_NAME = /(?:^| )(?:fort|port|mount|mt|lake|new|old|north|south|east|west|upper|lower|little|avenue|rue|via|calle|baja)$/;
 /** Whether a town lies in a state, a province or a country: as inside() in kinds.js, which knows provinces less well. */
 export function lies(a, b) {
   const regions = sizeOf(words(b)) ? [] : regionsCalled(words(b));
@@ -250,24 +265,58 @@ export function lies(a, b) {
 }
 /** “Via Roma 12, Milano” is not in Rome, and “Münchener Platz” not in Munich: in many languages the kind of street stands in front, in others
    behind it. “Col. Roma” is a quarter in Mexico. “5th Avenue New York” is no street in front of a town, and “23 avenue Matignon” one. */
+const ROAD_OF =
+    '(?:via|viale|corso|piazza|piazzale|rue|quai|calle|carrer|passeig|cl|carrera|cra|avenida|avda|colonia|col|fracc|barrio|rua|ulica|ul|jalan|jl|jln)(?: (?:de|di|du|da|do|des|del|della|dela|la|las|los|l|d))*|(?:avenue|boulevard|place|route|chemin|allee|cours|impasse|plaza|paseo|carretera|praca|travessa|largo)(?: (?:de|du|des|del|da|do|d|la|las|los|l))+',
+  AVENUE = '(?:av|ave|avenue|boulevard|bd|blvd)',
+  ROAD_BEHIND =
+    '(?:(?:north|south|east|west|middle) (?:road|rd|street|st|avenue|ave)|gate|circuit|close|crescent|parade|esplanade|place|gardens|row|mews|walk|strasse|str|platz|allee|weg|straat|laan|plein|kade|gatan|gata|gade|vej|veien|utca|caddesi|sokak|katu)',
+  A_ROAD = new RegExp(
+    `^(?:${ROAD_OF}|${AVENUE}) |(?: ${ROAD}| ${ROAD_BEHIND}|strasse|straat|str|platz|allee|weg|gatan|gata|gade)$`,
+  );
 export const noStreets = (s, name) => {
   if (!s.includes(` ${name} `)) return s;
   return s
+    .replace(new RegExp(` (?:${ROAD_OF}) ${name}(?= )`, 'g'), ' |')
+    .replace(new RegExp(`^( (?:\\d+ )?)${AVENUE} ${name}(?= )`), '$1|')
+    .replace(new RegExp(` ${name} ${ROAD_BEHIND}(?= )`, 'g'), ' |');
+};
+/** Whether a name is that of a street: “rue de rivoli”, “hamburger allee”. */
+export const isRoadName = x => A_ROAD.test(x);
+/** A street in one way of writing: “Berliner Str.” is “Berliner Straße”, “Av. Córdoba” Avenida Córdoba and “Calle Sevilla” Calle de Sevilla. */
+const asRoad = s =>
+  s
+    .replace(/str(?= |$)/g, 'strasse')
+    .replace(/(^| )(?:avenida|avinguda|avda|avenue|ave)(?= |$)/g, '$1av')
+    .replace(/ (street|road)$/, (_, x) => (x === 'road' ? ' rd' : ' st'))
     .replace(
-      new RegExp(
-        ` (?:(?:via|viale|corso|piazza|piazzale|rue|quai|calle|carrer|passeig|cl|carrera|cra|avenida|avda|colonia|col|fracc|barrio|rua|ulica|ul|jalan|jl|jln)(?: (?:de|di|du|da|do|des|del|della|dela|la|las|los|l|d))*|(?:avenue|boulevard|place|route|chemin|allee|cours|impasse|plaza|paseo|carretera|praca|travessa|largo)(?: (?:de|du|des|del|da|do|d|la|las|los|l))+) ${name}(?= )`,
-        'g',
-      ),
-      ' |',
-    )
-    .replace(new RegExp(`^( (?:\\d+ )?)(?:av|ave|avenue|boulevard|bd|blvd) ${name}(?= )`), '$1|')
-    .replace(
-      new RegExp(
-        ` ${name} (?:circuit|close|crescent|parade|esplanade|place|gardens|row|mews|walk|strasse|str|platz|allee|weg|straat|laan|plein|kade|gatan|gata|gade|vej|veien|utca|caddesi|sokak|katu)(?= )`,
-        'g',
-      ),
-      ' |',
+      /((?:^| )(?:calle|av|rua|via|plaza|praca|carrer|rue|place)) (?:de la|de los|de las|de|da|do|della|del|des|du|di|d)(?= )/,
+      '$1',
     );
+/** The names of several words in an address, between its commas and without numbers: “Dubai Marina”, “Rue de Rivoli” in “8 Rue de Rivoli”. */
+const namesIn = remembered(text => {
+  const l = text.split(/[,;/()|]|\s[-–]\s/).flatMap(x => {
+    const name = words(x).replace(/^(?:\d+\p{L}? )+|(?: \d+\p{L}?)+$/gu, '');
+    return [
+      name,
+      words(bareTown(x).replace(/ (?:[A-Z]{2}|NSW|QLD|VIC|TAS|ACT)$/, '')),
+      // “Avenue des Champs-Élysées”
+      /^(?:avenue|boulevard|rue) des \S+ \S/.test(name) && name.replace(/^\S+ des /, ''),
+    ];
+  });
+  return new Set(l.filter(x => x && x.includes(' ')).map(asRoad));
+});
+/** Whether a detail has exactly this name of several words in its address. */
+export const hasName = (p, x) => namesIn(String(placeIn(p) || '')).has(asRoad(x));
+/** A test for such names that stand in an address of one of these items. They are read when it is used. */
+export const nameFinder = nodes => {
+  let all;
+  return x =>
+    x.includes(' ') &&
+    (all ||= new Set(
+      nodes.flatMap(n =>
+        [[n, '', n.label], ...Object.entries(n.facts).map(f => [n, ...f])].flatMap(p => [...namesIn(String(placeIn(p) || ''))]),
+      ),
+    )).has(asRoad(x));
 };
 /* Words that make the name of another town out of one: “Miami Shores”, “Fort Worth”, “New Berlin”. “West Berlin” can be a part of it. */
 export const BEHIND =
@@ -303,7 +352,7 @@ export function mainTown(town) {
   return town;
 }
 /** Whether something is a street and a house, and not “5020 Salzburg”. */
-const isRoad = x => STREET.test(x) && !isSomewhere(bareTown(x));
+const isRoad = x => STREET.test(x) && !isSomewhere(bareTown(x)) && !townsBehind(x).length;
 /** “A-5020 Salzburg”, “1012 AB Amsterdam”, “111 22 Stockholm” and “Singapore 048616” without the postcode. */
 export const bareTown = x =>
     x
@@ -338,9 +387,9 @@ function landsByRegion(l) {
   const [town, region] = l.slice(-2).map(bareTown),
     last = bareTown(l.at(-1) || ''),
     names = regions => [...new Set(regions.map(r => codeName(r.cc)))],
-    // “Bornova, İzmir” and “Armenia, Quindío”
-    near = region && words(town) !== words(region) ? [...regionsOf(region), ...regionsCalled(words(region))] : [],
-    both = names(near.filter(r => townsCalled(town).some(c => isInRegion(c, r))));
+    around = (town, region) => [...regionsOf(region), ...regionsNamed(words(region))].filter(r => townsCalled(town).some(c => isInRegion(c, r))), // prettier-ignore
+    // “Bornova, İzmir”, “Armenia, Quindío” and “Salta, Salta”, also the other way round: “Alberta, Edmonton”
+    both = region ? names([...around(town, region), ...(l.length < 4 ? around(bareTown(l[1]), bareTown(l[0])) : [])]) : [];
   // “Castelnuovo, Toscana”, where nobody knows the town
   return both.length === 1 ? both : isSomewhere(last) || sizeOf(words(last)) ? [] : names(regionsCalled(words(last)));
 }
@@ -378,6 +427,7 @@ const ends = remembered(text => {
       .replace(/(?<=\p{Ll})[-–](?=(?:A[CLMP]|BA|CE|DF|ES|GO|M[AGST]|P[ABEIR]|R[JNORS]|S[CEP]|TO)(?:[\s,)/–-]|$))/gu, ', ') // “Santos-SP”
       .replace(/\s*[(|/]\s*|\s+[-–]\s+/g, ', ')
       .replace(/[)\]]/g, ' ')
+      .replace(/(?<=\p{L}[^,\d]* \d{1,4}\p{L}?) (?=\d{4,5} \p{Lu}\p{L})/gu, ', ') // “Via Roma 5 20121 Milano”
       .replace(/\s+/g, ' ')
       .replace(/\s*,[\s,]*/g, ', ')
       .replace(/^[, ]+|[, .]+$/g, ''),
@@ -417,6 +467,7 @@ const ends = remembered(text => {
       if (!a) return null;
       out.area = true;
       [out.land, out.lands] = [a.land || '', a.lands || []];
+      if (out.lands.length && out.lands.join() === codeName(c)) [out.land, out.lands] = [codeName(c), []]; // “Coyotepec, MX”
       return a;
     };
   {
@@ -428,7 +479,7 @@ const ends = remembered(text => {
       const was = s;
       s = parts.slice(0, -1).join(', ');
       zipAt();
-      const m = /(?:^|, | )([A-Z]{2})$/.exec(s);
+      const m = !isSomewhere(bareTown(s.split(', ').at(-1))) && /(?:^|, | )([A-Z]{2})$/.exec(s); // “Paolo VI” is a town
       if (
         m &&
         !(m[1] in STATES && codeName(end) && lies(bareTown(parts.at(-2)), STATES[m[1]]) === true) &&
@@ -454,22 +505,24 @@ const ends = remembered(text => {
     is(code);
     return done();
   }
-  m = /(^|, | )([A-Z]{2,4}|Ont|Q[ueé]{1,2}|Qc|Alta|Sask|Nfld)$/.exec(s);
+  m =
+    !(last().includes(' ') && isSomewhere(bareTown(last()))) && /(^|, | )([A-Z]{2,4}|Ont|Q[ueé]{1,2}|Qc|Alta|Sask|Nfld)$/.exec(s);
   if (m) {
-    const town = bareTown(s.slice(0, m.index).split(', ').at(-1)),
+    const raw = s.slice(0, m.index).split(', ').at(-1),
+      behind = townsBehind(raw),
+      town = behind[0] || bareTown(raw),
       two = m[2] in STATES ? m[2] : '',
       upper = m[2].toUpperCase().replace('É', 'E'),
       up = OLD[upper] || upper,
       [ca, au] = ['CA-' + up, 'AU-' + up].map(x => (PROVINCES.has(x) ? x : '')),
       abroad = m[2].length === 2 && m[1] === ', ' && !/^(?:YT|NU|NF)$/.test(m[2]) ? codeName(m[2]) : '',
-      raw = s.slice(0, m.index).split(', ').at(-1),
       all = [two, ca, au].filter(Boolean),
-      at = c => lies(town, c in STATES ? STATES[c] : c === 'AU-VIC' ? 'state of victoria' : PROVINCES.get(c).name) === true,
-      // a town of the United States that is called like a state: “Indiana, PA”, “Nevada City, CA”
-      twin = two && (STATE_NAMES.has(words(town).replace(/ city$/, '')) || words(town) === 'georgia');
+      at = c => [town, ...behind].some(x => lies(x, c in STATES ? STATES[c] : c === 'AU-VIC' ? 'state of victoria' : PROVINCES.get(c).name) === true), // prettier-ignore
+      // a town of the United States that is called like a state or a country: “Indiana, PA”, “Nevada City, CA”, “Mexico, MO”
+      twin = two && (STATE_NAMES.has(words(town).replace(/ city$/, '')) || !['', abroad].includes(countryOf(town)));
     let sure = '';
     // “20121 Milano MI”, “Porto Alegre/RS”
-    const area = !land && !/^(?:CA|AU)$/.test(post) && /^[A-Z]{2}$/.test(m[2]) && !(post === 'US' && two && zipState(out.zip) === two) && !all.some(at) && m.index && province(m[2], m.index); // prettier-ignore
+    const area = !land && !twin && !/^(?:CA|AU)$/.test(post) && /^[A-Z]{2}$/.test(m[2]) && !(post === 'US' && two && zipState(out.zip) === two) && !all.some(at) && m.index && province(m[2], m.index); // prettier-ignore
     if (area) {
       if (area.lands) {
         out.may = post === 'IN' || post === 'BR' ? [] : all;
@@ -523,7 +576,13 @@ const ends = remembered(text => {
     name = n ? w.slice(-n).join(' ') : '',
     front = w.slice(0, -n).join(' '),
     before = s.split(', ').slice(0, -1);
-  if (name && !BEFORE_NAME.test(front) && !/\b(?:county|city)$/.test(front)) {
+  // “Cerro Colorado” and “West New York” are towns
+  if (
+    name &&
+    !BEFORE_NAME.test(front) &&
+    !/\b(?:county|city)$/.test(front) &&
+    !(front && townsNamed(words(bareTown(l))).length)
+  ) {
     const named = name === 'georgia' ? 'GA' : STATE_NAMES.get(name) || PROVINCE_NAMES.get(name),
       town = bareTown(front ? l.split(' ').slice(0, -n).join(' ') : before.at(-1) || ''),
       of = named in STATES ? 'US' : named.slice(0, 2),
@@ -541,20 +600,34 @@ const ends = remembered(text => {
       out.town = name;
       is(zip);
     } else if (named === 'GA' && !land && zip !== 'GA') {
-      // also a country
-      if (town && inside(town, 'GA') === true && inside(town, 'GE') !== true) is('GA');
-      else if (!town || inside(town, 'GE') !== true) out.may = ['GA'];
-      else out.land = codeName('GE');
+      // also a country. “Kutaisi, 120 King Ave, Georgia”
+      const near = [l.split(' ').slice(0, -n).join(' '), ...before].flatMap(x => [bareTown(x), ...townsBehind(x)]).filter(Boolean), // prettier-ignore
+        lies = c => near.some(x => inside(x, c) === true);
+      if (lies('GA') && !lies('GE')) is('GA');
+      else if (lies('GE') && !(town && inside(town, 'GA') === true && inside(town, 'GE') !== true)) out.land = codeName('GE');
+      else out.may = ['GA'];
       return keep();
     } else if (named === 'AU-VIC' && !land && post !== 'AU' && !(town && !alone && lies(town, 'state of victoria') === true))
       out.town = name;
     else {
       // “410 George Street, New Brunswick”: the province, or the town in New Jersey
-      out.either = alone && !!before.length && elsewhere && !land && !post && named !== 'WA';
+      out.either =
+        alone &&
+        !!before.length &&
+        elsewhere &&
+        !land &&
+        !post &&
+        named !== 'WA' &&
+        !before.some(x => lies(bareTown(x), name) === true);
       is(named);
       return keep();
     }
   }
+  // the other way round: “Texas, Houston” and “Georgia, Poti, 12 High St”
+  const [first, second = ''] = s.split(', ').map(bareTown),
+    lead = second && (words(first) === 'georgia' ? 'GA' : STATE_NAMES.get(words(first)) || PROVINCE_NAMES.get(words(first)));
+  if (lead === 'GA' && inside(second, 'GE') === true) out.land = inside(second, 'GA') === true ? '' : codeName('GE');
+  else if (lead && lies(second, first) === true) is(lead);
   // the postcode alone says it in Canada, and in the United States where the country stands there
   if (!out.st && !out.prov) {
     if (post === 'CA' && CANADA[out.zip[0]]) is('CA-' + CANADA[out.zip[0]]);
@@ -582,7 +655,7 @@ function besides([n, key], text) {
     // “Bavaria”, and not “EMEA”
     area = (k, v) => {
       const [s] = sitesOf([n, k, v]);
-      return s?.st ? `US-${s.st}` : s?.prov || (isProvince(v) ? v : '');
+      return s?.st ? `US-${s.st}` : s?.prov || (!/region/i.test(k) || isProvince(v) || regionsNamed(words(v)).length ? v : '');
     };
   for (const [k, v] of Object.entries(n.facts))
     for (const w in BESIDE)
@@ -602,9 +675,11 @@ export function sitesOf(p) {
   const [one] = out,
     more = out.length === 1 && !one.st && !one.prov && besides(p, text),
     land = one?.land || countryOf(text),
-    // “City: Lebanon” and “Country: United States”: also the name of a town there
-    isTownThere = () =>
-      townsNamed(bareTown(one.left.at(-1) || one.town)).some(c => c[1] === codeOf(more.land || '') && codeOf(land) !== c[1]);
+    // “City: Lebanon” with “State: PA” or “Country: United States”: also the name of a town there, and mostly a small one
+    isTownThere = () => {
+      const there = more.land || landOfArea(more.state.replace('US-', ''));
+      return TOWN_KEY.test(p[1]) && !!there && there !== land && !PART_OF[codeOf(there)]?.includes(codeOf(land));
+    };
   if (more && (!land || isTownThere())) {
     const { town, state, zip, land } = more,
       end = [town, [state, zip].filter(Boolean).join(' '), land].filter(Boolean).join(', ');
@@ -620,7 +695,7 @@ export function sitesOf(p) {
   return out;
 }
 function readSites(p, text = String(p[2])) {
-  const [, key, value] = p,
+  const [, key] = p,
     out = [],
     /** The country that one of several addresses says. */
     saidBy = x => landSaid([p[0].kind === 'country' ? p[0] : { kind: 'place' }, key, x]),
@@ -660,10 +735,15 @@ function readSites(p, text = String(p[2])) {
         out[out.length - 1] = endOf(`${was.text}, ${x}`); // prettier-ignore
       else if (!was || site.left.length || site.st || site.prov) out.push(site);
     }
-  // “State: TX”
-  if (out.length === 1 && /\b(?:state|province)\b/i.test(key) && /^[A-Z]{2,3}$/.test(String(value).trim())) {
-    const c = ['', 'CA-', 'AU-'].map(x => x + String(value).trim()).find(x => x in STATES || PROVINCES.has(x));
+  // “State: TX”. With “City: Florianópolis” or “Country: Brazil” beside it, SC is no state of the United States, and WA none with “5 Oak Rd, Perth”
+  if (out.length === 1 && /\b(?:state|province)\b/i.test(key) && /^[A-Z]{2,3}$/.test(text.trim())) {
+    const beside = re => Object.entries(p[0].facts || {}).find(([k, v]) => v && re.test(k) && !BY_LAW.test(k) && BIRTH.test(k) === BIRTH.test(key)) || ['', ''], // prettier-ignore
+      [town, country] = [beside(BESIDE.town)[1] || beside(MAIN)[1], landSaid([p[0], ...beside(BESIDE.land)])],
+      can = ['', 'CA-', 'AU-'].map(x => x + text.trim()).filter(x => x in STATES || PROVINCES.has(x)),
+      is = !country && town && can.length ? endOf(`${town}, ${text.trim()}`) : { st: '', prov: '', land: country, lands: [] },
+      c = is.st || is.prov || (is.land || is.lands.length ? can.find(x => landOfArea(x) === country) : can[0]);
     if (c) Object.assign(out[0], { may: [], [c in STATES ? 'st' : 'prov']: c });
+    else if (can.length) Object.assign(out[0], { may: [], land: is.land, lands: is.lands, area: true });
   }
   if (out.length === 1) {
     const [one] = out,

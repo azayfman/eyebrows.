@@ -338,7 +338,7 @@ const jobs = [
     await until(p, () => /Depth/.test(document.querySelector('.panel:has(.seltitle)')?.textContent));
     const was = [await scale(), await card()],
       news = () => p.locator('.panel', { has: p.getByRole('heading', { name: 'News and alerts' }) }).innerText();
-    await until(p, () => / km [NSEW]/.test(document.body.innerText));
+    await until(p, () => [...document.querySelectorAll('.panel .list')].some(e => / km [NSEW].*ago/s.test(e.innerText)));
     const list = [await news()];
     check('a map in kilometres', /\sk?m$/.test(was[0]) && /10 km/.test(was[1]), was);
     await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));

@@ -142,8 +142,9 @@ function circle(ctx, still) {
   ctx.circle([now.at.lon, now.at.lat], now.km, still);
 }
 let address = '#/map/crime'; // of the place that was looked for last, never of the reader's own position
-/* Puts an address into the bar, unless the reader has gone on to another part of the app while this one was still loading. */
-const inBar = a => /^#\/map\/crime(?![^/])/.test(location.hash) && history.replaceState(null, '', a);
+/* The reader may go on to another part of the app while this one is still loading: then nothing of it is looked for or put into the bar. */
+const inCrime = () => /^#\/map\/crime(?![^/])/.test(location.hash),
+  inBar = a => inCrime() && history.replaceState(null, '', a);
 /* Away from "Happening now": its calls leave the map, and the address names the place again. */
 function narrow({ S, aside }) {
   if (!wide.on) return;
@@ -413,6 +414,7 @@ export function near(ctx, wish) {
 
   /* ---- what to look for ---- */
   function go(at, { keep } = {}) {
+    if (ctx.signal.aborted) return; // the answer about the place came when another section of the map was open
     // a whole country has a middle, but nobody wants the crimes there
     if (at.country) return country(at);
     most = { crime: 40, live: 6 };
@@ -986,11 +988,21 @@ export function near(ctx, wish) {
       const p = here();
       return !now.at && p && !p.own ? p : null;
     },
-    first = wish || inAddress() || elsewhere();
+    first = wish || inAddress() || elsewhere(),
+    since = Date.now(),
+    away = !(S.el.isConnected && inCrime());
+  let late = away && first && !same(first, now.at) ? first : null; // it waits until the reader comes back
   // so does one that goes on after the reader was there and has not had a place yet
-  const returned = () => el.isConnected && here()?.by !== 'crime' && elsewhere() && go(elsewhere());
+  const returned = () => {
+    if (!el.isConnected) return;
+    const p = here(),
+      chosen = p?.by !== 'crime' && p?.at > since, // something newer, meanwhile
+      next = inAddress() || (!chosen && late) || (p?.by !== 'crime' && elsewhere());
+    late = null;
+    if (next && !same(next, now.at)) go(next);
+  };
   addEventListener('hb:shown', returned, { signal: ctx.signal });
-  if (first && !same(first, now.at)) go(first);
+  if (first && !away && !same(first, now.at)) go(first);
   else if (now.at) {
     ring(ctx);
     if (strayed) circle(ctx, true);

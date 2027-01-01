@@ -188,6 +188,10 @@ await together(
                       quake(2, 1.1, `2.90 near Yakutat, Alaska, 12 km deep (${USGS}aka2027aajmlp).`, { who: 'robot2.example' }),
                       // the same number on a page of its own
                       quake(3, 1.2, `2.9 Alaska https://quakes.example/q/aka2027aajmlp?utm_source=x`, { who: 'robot3.example' }),
+                      quake(9, 1.25, `2.9 live https://live.example/map?focus=usgs%3Aaka2027aajmlp`, { who: 'robot6.example' }),
+                      // two pages of one account, whose name has a figure in it
+                      quake(10, 1.26, `1.1 on film https://films.example/shakywatch24/one`, { who: 'robot7.example' }),
+                      quake(11, 1.27, `1.2 on film https://films.example/shakywatch24/two`, { who: 'robot8.example' }),
                       // cut short in the text, whole in what comes with it
                       {
                         ...quake(4, 1.3, '2.9 in the north, earthquake.usgs.gov/earthquak...', { who: 'robot4.example' }),
@@ -221,17 +225,20 @@ await together(
       await p.keyboard.press('Enter');
       await until(
         () => out.locator('summary').allInnerTexts(),
-        l => l.some(t => /^4 more/.test(t)),
+        l => l.some(t => /^5 more/.test(t)),
       );
       const l = (await rows.allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
       check(
         'several robots with one page of an earthquake are one row, also when the address only stands in the text',
-        l.filter(t => /4 more posts with the same text or link/.test(t)).length === 1 && /robot1\.example/.test(l[0]),
+        l.filter(t => /5 more posts with the same text or link/.test(t)).length === 1 && /robot1\.example/.test(l[0]),
         l,
       );
       check(
         'another earthquake of the same robot, its map under every post and a list of many quakes join nothing',
-        l.length === 5 && ['Ouzinkie', 'Testville', 'Oldtown', 'of the day'].every(x => l.some(t => t.includes(x))),
+        l.length === 7 &&
+          ['Ouzinkie', 'Testville', 'Oldtown', 'of the day', 'M 1.1 on film', 'M 1.2 on film'].every(x =>
+            l.some(t => t.includes(x)),
+          ),
         l,
       );
       check('robots: no errors', !errs.length, errs.join(' | '));

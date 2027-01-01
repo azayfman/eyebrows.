@@ -269,7 +269,7 @@ export function transit(id, d) {
 }
 /**
  * Everything between two moments (milliseconds): { t, title, id, kind, note, ecl, cross, minor }. kind: moon, beside, planets, eclipses, seasons,
- * meteors. cross: what transit() gives. minor: so common that it is only listed when its kind is asked for. rough: only the day is sure.
+ * meteors. cross: what transit() gives. pair: the two planets that meet. minor: so common that it is only listed when its kind is asked for. rough: only the day is sure.
  */
 export function events(t0, t1) {
   // the kinds of event below look at the same planets on the same days, so each position is worked out once
@@ -384,6 +384,7 @@ export function events(t0, t1) {
           sun = angle(from(a, d), from('sun', d));
         if (near > 2 || sun < 12) return; // too far apart to be striking, or lost in the glare
         put(d, 'planets', `${byId(a).n} and ${byId(b).n} close together`, b, {
+          pair: [a, b],
           note: `${degrees(near)} apart, ${sun.toFixed(0)}° from the Sun`,
         });
       });

@@ -433,7 +433,7 @@
   cursor: pointer;
 }
 .aslink:hover {
-  color: #fff;
+  color: var(--bright);
 }
 /* On a phone each row of a table becomes a small card: its title, then the rest in short lines with their headings. */
 @media (max-width: 600px) {

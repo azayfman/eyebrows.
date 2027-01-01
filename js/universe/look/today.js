@@ -106,6 +106,7 @@ export function today(U, S) {
       setTimeout(() => !dead && day === want && U.wake(300), pause + 100);
     } finally {
       busy = false;
+      if (day !== want && !dead) U.wake(300);
     }
   }
   function draw(bitmap) {

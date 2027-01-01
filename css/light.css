@@ -1,0 +1,154 @@
+/* The light look, chosen in Settings. Everything here only changes colours, and only on a screen: paper has colours of its own in app.css.
+   js/look.js puts "light" on the page. What stands inside maps, the graph and pictures of the sky keeps the dark ones, see the top of
+   app.css. :where() adds no weight, so that a rule here stands exactly where the one it replaces stood. */
+@media screen {
+  .light {
+    color-scheme: light;
+    --ink: #e9e4f1;
+    --well: #fff;
+    --panel: #fcfbfe;
+    --panel2: #f0ebf7;
+    --panel3: #e0d7ee;
+    --line: #4a2f7a24;
+    --line2: #4a2f7a47;
+    --edge: #7d6c9b;
+    --text: #1b1623;
+    --dim: #41384f;
+    --faint: #5a5069;
+    --bright: #14091f;
+    --hot: #7a3fc8;
+    --hot2: #6530a8;
+    /* no weave: light falls on satin */
+    --weave: none;
+    --light:
+      radial-gradient(1000px 460px at 8% -8%, #b78ef647, #b78ef600),
+      radial-gradient(900px 620px at 100% 108%, #b78ef638, #b78ef600);
+    --carbon: linear-gradient(#e9e4f1, #e9e4f1);
+    --sheet: linear-gradient(168deg, #fff, #faf8fd);
+    --float: linear-gradient(168deg, #fff, #f3eefa);
+    --soft: linear-gradient(#ffffff26, #ffffff0a);
+    --btn: #ebe4f6;
+    --btnover: #ddd0f1;
+    --btndown: #cebbe9;
+    --btnline: #6530a833;
+    --btnedge: #6530a880;
+    --pill: #fffffff5;
+    --drop: #2b1a4440;
+    --lit: #8c52d42e;
+    --ring: inset 0 0 0 1px #7a3fc8b3;
+    --fade: linear-gradient(90deg, #4a2f7a00, #4a2f7a38 16%, #4a2f7a38 84%, #4a2f7a00) 1;
+    --good: #0d6b48;
+    --warn: #7a5200;
+    --bad: #a82234;
+    --c1: #7a47cf;
+    --c2: #b4511c;
+    --c3: #137a65;
+  }
+  .light :is(.mapview .canvas, .gwrap, .sky, .skypic, .bigcam) {
+    color: var(--text);
+  }
+  :where(.light) * {
+    scrollbar-color: #b3a3cf transparent;
+  }
+  :where(.light) #top {
+    background: linear-gradient(#fff, #f3eff9);
+  }
+  :where(.light) #top::after {
+    background: linear-gradient(#f3eff9, #f3eff999 40%, #f3eff900);
+  }
+  :where(.light) :is(.logo b, #loading b) {
+    background-image: linear-gradient(100deg, #2b1a44 10%, #6530a8 55%, #8c52d4);
+  }
+  :where(.light) .panel:not(.shut):has(> .body:last-child)::after,
+  :where(.light) .panel:not(.shut) > header:has(+ .body)::after {
+    background: linear-gradient(#fbf9fd00, #fbf9fd);
+  }
+  :where(.light) .panel:not(.shut) > header:has(+ .body)::after {
+    background: linear-gradient(#fefdff, #fefdff00);
+  }
+  /* on purple the words stay light, also the small ones */
+  .light
+    :is(
+      .btn.on,
+      .btn[aria-pressed='true'],
+      .btn.hot,
+      .pill.hot,
+      .crimekinds .pill[aria-pressed='true'],
+      .msg.me,
+      .newer,
+      #toasts div
+    ) {
+    --text: #fff;
+    --dim: #ece4f8;
+    --faint: #ece4f8;
+    --bright: #fff;
+    --hot2: #e6d8ff;
+  }
+  :where(.light) .tag.good {
+    background: #d3f0e2;
+    color: #0c5539;
+  }
+  :where(.light) .tag.warn {
+    background: #fbe7bf;
+    color: #684500;
+  }
+  :where(.light) .tag.bad {
+    background: #fadae1;
+    color: #8c1d33;
+  }
+  :where(.light) .camscreen .tile .live {
+    color: #fff;
+  }
+  /* the eye is white: on a light page it needs an edge */
+  :where(.light) :is(.logo, #loading) svg circle:first-of-type {
+    stroke: #6530a8;
+    stroke-width: 1.4;
+  }
+  /* the bars melt into the page, but not into a dark map */
+  :where(.light) body:has(.mapview) #top::after,
+  :where(.light) body:has(.mapview) .mobtabs::before {
+    display: none;
+  }
+  /* pale colours of a key need an edge as well, and a picture that has not come yet is a dark screen */
+  :where(.light) :is(.dot, .key i, .classes i, .pill i) {
+    box-shadow: 0 0 0 1px #2b1a4438;
+  }
+  :where(.light) video {
+    background: #15121c;
+  }
+  :where(.light) .tbl th {
+    background: linear-gradient(#fbf9fd 80%, #fbf9fd00);
+  }
+  :where(.light) .tiles .tile {
+    background: linear-gradient(150deg, #e9dffa, #f5f0fc);
+  }
+  :where(.light) dialog::backdrop {
+    background: #2b1a4480;
+  }
+  :where(.light) .report {
+    box-shadow: 0 6px 30px var(--drop);
+  }
+  :where(.light) .msg.me {
+    color: #fff;
+  }
+  :where(.light) .tabbar :is([aria-selected='true'], [aria-current]) small {
+    color: var(--dim);
+  }
+  :where(.light) .choosefoot {
+    background: linear-gradient(#fff0, #f9f6fc 12px);
+  }
+  :where(.light) .selbar.over {
+    background: #efe7fbf2;
+  }
+}
+@media screen and (max-width: 860px), screen and (max-height: 500px) and (pointer: coarse) {
+  :where(.light) .mobtabs {
+    background: linear-gradient(#fff, #f0ebf7);
+  }
+  :where(.light) .mobtabs::before {
+    background: linear-gradient(#f3eff900, #f3eff999 60%, #f3eff9);
+  }
+  :where(.light) .desk.graph > .sheet {
+    background: #f3eff9f2;
+  }
+}

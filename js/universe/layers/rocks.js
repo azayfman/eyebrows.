@@ -8,7 +8,7 @@ import { COMMON, LAMP, SPOT } from '../glsl.js';
 import { AU, C, PC, SOL, length, place, say } from '../space.js';
 import { rockBody } from '../look/rock.js';
 import { thread } from '../look/thread.js';
-import { CLASSES, GM, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
+import { CLASSES, GM, columns, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
 import { NOTABLE, lucy } from '../small/notable.js';
 import { alone, dots, lamp, openness, sunlit } from '../small/dots.js';
 
@@ -142,6 +142,11 @@ export default {
       }
       f.g.attributes.m0.needsUpdate = true;
     };
+    const codeOf = row => encode(row[0].match(/^\((.+)\)$/)?.[1] || row[0].split(' ')[0]),
+      rows = new Map(known.orbits.map(o => [codeOf(o), o]));
+    /** Those of Astro's list that are not in the first file, such as a small one that passes tomorrow and was found yesterday. */
+    let fresh = { n: 0, code: [] },
+      young = new Set(); // their codes
     const addFile = buffer => {
       const f = unpack(buffer),
         g = (f.g = new THREE.BufferGeometry()),
@@ -157,6 +162,7 @@ export default {
         el[j + 3] = f.H[i];
         for (let k = 0; k < 3; k++) look[j + k] = t[k] * 255;
         look[j + 3] = c === 9 || c === 10 ? 255 : 0;
+        if (young.has(f.code[i])) el[j + 3] = 60; // it is followed one by one
       }
       f.el = el;
       g.setAttribute('position', new THREE.BufferAttribute(f.p, 3)); // three.js wants one; the shader works out its own
@@ -179,6 +185,15 @@ export default {
     };
     let asked = 0;
     addFile(first);
+    {
+      const here = new Set(files[0].code);
+      young = new Set([...rows.keys()].filter(c => c && !here.has(c)));
+      fresh = columns(
+        [...young].map(c => rows.get(c)),
+        codeOf,
+      );
+      fresh.id = -1;
+    }
 
     /** The rest of the catalogue, largest first, one piece after the other. Nothing before somebody needs it. */
     const many = Math.round((about.pieces || 0) * Math.min(1, U.q.lots)),
@@ -205,14 +220,13 @@ export default {
 
     /* ---- which one is it ---- */
     const items = new Map(), // code -> item
-      rows = new Map(known.orbits.map(o => [encode(o[0].match(/^\((.+)\)$/)?.[1] || o[0].split(' ')[0]), o])),
       passes = new Map();
     for (const p of known.near) {
       const c = encode(p[6]);
       if (c) passes.set(c, [...(passes.get(c) || []), p]);
     }
     const seek = code => {
-      for (const f of files) {
+      for (const f of [fresh, ...files]) {
         const i = f.code.indexOf(code);
         if (i >= 0) return [f, i];
       }
@@ -353,12 +367,14 @@ export default {
       sorted = new Map();
     const count = f => {
       for (let i = 0; i < f.n; i++) {
+        if (f !== fresh && young.has(f.code[i])) continue;
         const k = kindOf(f, i);
         kinds[k] = (kinds[k] || 0) + 1;
       }
       sorted.clear();
     };
     count(files[0]);
+    count(fresh);
     U.items.source({
       kinds,
       find(id) {
@@ -399,9 +415,9 @@ export default {
       list(kind, from, n) {
         if (!sorted.has(kind)) {
           const l = [];
-          for (const f of files)
+          for (const f of [fresh, ...files])
             for (let i = 0; i < f.n; i++)
-              if (kindOf(f, i) === kind)
+              if (kindOf(f, i) === kind && (f === fresh || !young.has(f.code[i])))
                 l.push([f, i, f.H[i] - (NOTABLE[f.code[i]]?.[0] || (f.id || i >= names.length ? -8 : 0))]);
           sorted.set(
             kind,
@@ -491,6 +507,7 @@ export default {
         it.far = 1e24;
         own.push(it);
         // the cloud leaves this one out
+        if (it.file === fresh) return;
         it.file.el[4 * it.i + 3] = 60;
         it.file.g.attributes.el.needsUpdate = true;
       };

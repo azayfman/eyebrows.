@@ -29,8 +29,13 @@ const linkOf = u => {
     return '';
   }
 };
-/* The same thing has one number on several sites: an earthquake is /eventpage/aka2027aajmlp on one and /quakes/aka2027aajmlp on another. */
-const numberOf = l => /\/(?=[a-z]*\d)(?=\d*[a-z])([a-z\d]{10,})(?=\/|\?|$)/i.exec(l)?.[1].toLowerCase();
+/* The same thing has one number on several sites: an earthquake is /eventpage/us7000u9qg on one and ?eq=us7000u9qg on another. At
+   the end of an address it is the number of a page; in the middle it can be the name of an account with many pages. */
+const MIXED = '(?=[a-z]*\\d)(?=\\d*[a-z])([a-z\\d]{10,})',
+  atEnd = new RegExp(`/${MIXED}(?:\\?|$)|/eventpage/${MIXED}`, 'i'),
+  asked = new RegExp(`[=:]${MIXED}(?=&|$)`, 'gi');
+const numberOf = l => atEnd.exec(l)?.slice(1).find(Boolean)?.toLowerCase();
+const asksFor = l => [...l.split('?').slice(1).join('?').replace(/%3A/gi, ':').matchAll(asked)].map(x => x[1].toLowerCase());
 /** The addresses a post names in its text, as linkOf() writes them. */
 const inText = r => [
   ...new Set([...(r.links || []), ...(String(r.text || r.t || '').match(/https?:\/\/[^\s<>"“”]+/g) || [])].map(u => linkOf(u.replace(/[.,;:!?)\]…]+$/, '')))),
@@ -53,12 +58,21 @@ export function folded(rows) {
     own = (r, a) => under.get(`${r.site || ''} ${r.who || r.s || ''} ${a}`)?.size > 1,
     by = new Map(), // text, address or number -> row
     out = new Set();
+  const mine = r => {
+      const [main, ...rest] = named.get(r);
+      // a list of many things is none of them
+      return [main, ...(rest.length < 3 ? rest.filter(a => !own(r, a)) : [])].filter(Boolean);
+    },
+    // what an address asks for can be anything, so it only counts when it is the number of a page that another post names
+    numbers = new Set(rows.flatMap(mine).map(numberOf).filter(Boolean));
   for (const r of rows) {
     const text = bare(r.text || r.t),
-      [main, ...rest] = named.get(r),
-      // a list of many things is none of them
-      links = [main, ...(rest.length < 3 ? rest.filter(a => !own(r, a)) : [])].filter(Boolean),
-      keys = [...(text.length > 11 ? ['t' + text] : []), ...links.map(a => 'l' + a), ...links.map(numberOf).filter(Boolean).map(n => 'n' + n)], // prettier-ignore
+      links = mine(r),
+      keys = [
+        ...(text.length > 11 ? ['t' + text] : []),
+        ...links.map(a => 'l' + a),
+        ...links.flatMap(a => [numberOf(a), ...asksFor(a).filter(n => numbers.has(n))].filter(Boolean)).map(n => 'n' + n),
+      ],
       found = [...new Set(keys.map(k => by.get(k)).filter(Boolean))];
     let x = found[0];
     if (!x) out.add((x = { ...r, same: [] }));

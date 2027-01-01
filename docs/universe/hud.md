@@ -77,3 +77,7 @@ About seventy things that Hubble and Webb made famous show those pictures first.
 ## Compare
 
 After a flight every ball fills the same part of the picture. The tab "Compare" draws a star beside the Sun, and beside the Earth too when it is a white dwarf, and for giants the orbit of the Earth as a dashed ring; a planet or a moon stands beside the Earth, a large one beside Jupiter as well. One scale for all in a drawing (`plan()` in `compare.js`), and the same in words, which a screen reader gets too.
+
+## Tests
+
+`universe-hud` (the frame as a whole), `universe-ways` (back, addresses, the next visit, lengths), `universe-frame` (names in the picture of something else, the welcome, a phone upright and sideways), `universe-search` (names and answers). `tests/universe-page.mjs` opens the universe for them with only the layers that a test needs.

@@ -341,7 +341,9 @@ await Promise.all([
     await until(p, () => /Live 3/.test(document.querySelector('.seltitle')?.textContent));
     check(
       'a camera can be seen on the map',
-      (await p.innerText('.seltitle')) === 'Live 3' && (await p.evaluate(() => location.hash)) === '#/map/surveillance',
+      (await p.innerText('.seltitle')) === 'Live 3' &&
+        /^#\/map\/surveillance(\/@.*)?$/.test(await p.evaluate(() => location.hash)), // it may say already what is in view
+      await p.evaluate(() => [document.querySelector('.seltitle').textContent, location.hash]),
     );
     const sent = await p.evaluate(async () => {
       const get = f => import(new URL(f, document.baseURI).href),

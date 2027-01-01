@@ -252,7 +252,7 @@ div.item {
   color: var(--dim);
 }
 .subj .chip[aria-pressed='true'] {
-  color: #fff;
+  color: var(--bright);
   border-color: var(--hot);
   background-color: var(--lit);
 }

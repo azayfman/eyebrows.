@@ -129,6 +129,10 @@ Anything that can be named, found and flown to:
 
 Large catalogues do not become objects: give `U.items.source({ find, kinds, list, named })`, see `items.js`. `named` (`{ n, of(i) -> names, rank(i), item(i) }`) is all the search needs: it compares every name in one way (`names.js`: "M31", "M 31" and "Messier 31" are the same, spaces, dashes and accents do not count), a whole catalogue number comes first, and the rest by `rank`. Everyday names and questions ("pole star", "closest star") stand in the table at the end of `names.js`. `U.items.later(() => promise of a source)` is for names whose file is only fetched when somebody opens the search, such as the cities of the Earth; what is called exactly as typed does not wait for them. Ids of others: `star:<HIP number>` for a star in the Hipparcos catalogue, `gaia:<source id>` otherwise.
 
+## Events of the calendar
+
+"Watch in the Universe" in Astro's calendar is `watch.js`. `plan(e, d, at)` says for an event of `js/astro/events.js` or `comets.js`, or for `{ pass: 'name of an asteroid' }`, where to stand, when to begin and end, and how fast time runs (about half a minute for the whole event); it only calculates, so a test can check it. `watch(u, e, d, sync)` waits for what is needed, sets the time, flies there, lets time run and sets it back to its usual speed at the end, unless somebody has touched the clock meanwhile.
+
 ## Looks that others use
 
 - `look/star.js` (stars): `starBody(U, { id, r, teff, seed, kind })` gives `{ group, update(f, place) }`, the glowing ball with its glare, for the near picture.

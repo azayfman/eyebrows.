@@ -114,7 +114,11 @@ const jobs = [
   /* the first source has given all its answers */
   async () => {
     const { ctx, p, errs, asked } = await start(u =>
-      u.includes('adsb.lol') ? spent : u.includes('adsb.fi') ? { ac: [FLIGHT] } : '{"ok":true,"knows":["opendata.adsb.fi"]}',
+      u.includes('adsb.lol')
+        ? spent
+        : u.includes('adsb.fi')
+          ? { ac: [FLIGHT] }
+          : '{"ok":true,"password":true,"knows":["opendata.adsb.fi"]}',
     );
     check('when the first source refuses, the second is asked', await until(p, () => S.viewData.planes?.n === 1), asked);
     check(
@@ -149,7 +153,8 @@ const jobs = [
     await said.waitFor();
     check(
       'Settings say how much is left',
-      (await said.textContent()) === 'The relay works. 0 of 500 free questions for live aircraft are left today.',
+      (await said.textContent()) ===
+        'The relay works, and only with its password. 0 of 500 free questions for live aircraft are left today.',
       await said.textContent(),
     );
     check('no errors with the second source', !errs.length, errs);

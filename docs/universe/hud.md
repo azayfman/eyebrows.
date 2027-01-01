@@ -30,7 +30,7 @@ The ring and the name of the chosen thing fade when it takes up 12 to 25 % of th
 
 ## The search
 
-The list is made from the names that are there, and once more whenever a layer arrives (`layer`, `more`, `complete`), because the galaxies come before the nebulae and "M1" would stay the Sombrero Galaxy (M104). A row that was marked by hand stays marked, and nothing moves while one is pointing at a row or pressing it. The last line says that parts are still loading. Enter goes to the first row, but waits for the remaining parts (`H.loading()`) unless a name fits wholly and the thing is so well known (rank 80) that it shares it with nothing in another part. It waits for the names of towns for 15 seconds at most, and for 2.5 when only the beginning of a name was typed.
+The list is made from the names that are there, and once more whenever a layer arrives (`layer`, `more`, `complete`), because the galaxies come before the nebulae and "M1" would stay the Sombrero Galaxy (M104). A row that was marked by hand stays marked, and nothing moves while one is pointing at a row or pressing it. The last line says that parts are still loading. Enter goes to the first row, but waits for the remaining parts (`H.loading()`) unless a name fits wholly and the thing is so well known (rank 80) that it shares it with nothing in another part. It waits for the names of towns too, but only for 2.5 seconds when nothing more than the beginning of a name was typed.
 
 ## Tours
 

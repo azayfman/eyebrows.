@@ -50,7 +50,7 @@ const dot = (a, b) => {
   for (const [k, v] of a) s += v * (b.get(k) || 0);
   return s;
 };
-/* The kinds of event a measured item can share with a headline. */
+/* The kinds of event that another list can share with a headline. */
 const EVENTS = {
   quake: /\b(earth)?quakes?\b|\bseismic\b|\btremors?\b/i,
   volcano: /\bvolcan(o|oes|ic)\b|\berupt(s|ed|ion|ions|ing)?\b/i,
@@ -58,16 +58,54 @@ const EVENTS = {
   storm: /\b(tropical )?(cyclones?|storms?)\b|\bhurricanes?\b|\btyphoons?\b/i,
   fire: /\b(wild|bush|forest )fires?\b/i,
   drought: /\bdroughts?\b/i,
+  hack: /\bransomware\b|\bhack(s|ed|ers?|ing)?\b|\bcyber ?(attack|security|incident)s?\b|\b(data )?breach(es|ed)?\b|\bextort(s|ed|ion)?\b/i,
+  block:
+    /^(?=.*\b(block(s|ed|ing)?|ban(s|ned|ning)?|censor(s|ed|ship)?|restrict(s|ed|ions?)?|shut(s|ting)? ?downs?|cuts? off)\b).*\b(internet|social media|web ?sites?|apps?|vpns?|whatsapp|telegram|signal|facebook|instagram|tiktok|youtube|twitter|wikipedia)\b/i,
   outage: /\binternet (shut ?down|blackout|outage|access|cut)|\b(power|nationwide) (cut|outage|blackout)s?\b|\bblackouts?\b/i,
 };
+const KIND = {
+  quakes: ['quake'],
+  volcanoes: ['volcano'],
+  outages: ['outage', 'block'],
+  ooni: ['block', 'outage'],
+  ransom: ['hack'],
+};
 const eventsOf = x =>
-  x.feed === 'quakes'
-    ? ['quake']
-    : x.feed === 'volcanoes'
-      ? ['volcano']
-      : x.feed === 'outages'
-        ? ['outage']
-        : Object.keys(EVENTS).filter(k => EVENTS[k].test(`${x.title} ${x.feed === 'gdacs' ? x.kind : ''}`));
+  KIND[x.feed] || Object.keys(EVENTS).filter(k => EVENTS[k].test(`${x.title} ${x.feed === 'gdacs' ? x.kind : ''}`));
+/* What a notice of the WHO says besides the name of the disease. */
+const NOT_A_DISEASE = new Set(
+  `middle east respiratory syndrome virus viruses viral disease diseases outbreak outbreaks acute severe infection infections infected
+  human humans case cases cluster fever haemorrhagic hemorrhagic unknown undetermined undiagnosed etiology aetiology origin due associated
+  caused type types global region regions country multi update situation illness illnesses deaths republic federation states kingdom`
+    .split(/\s+/)
+    .map(stem),
+);
+/** The words of a text that tell something, in the same cut form as those of a headline. */
+const telling = t =>
+  plainText(t)
+    .trim()
+    .split(' ')
+    .filter(w => w.length > 2 && !EMPTY.has(w) && !EMPTY_STEMS.has(stem(w)) && !/^\d+$/.test(w))
+    .map(stem);
+/**
+ * The headline behind a computer-read press report, out of the address of the story: GDELT itself only gives a place and a kind of
+ * event, and both are often wrong. Nothing when the address has no words.
+ */
+function slugOf(url) {
+  let path;
+  try {
+    path = decodeURIComponent(new URL(url).pathname);
+  } catch {
+    return [];
+  }
+  const part = path
+    .split('/')
+    .map(p => p.replace(/\.\w{2,5}$/, ''))
+    // the part with the most words, and not the long numbers of some papers
+    .map(p => p.split(/[-_+. ]+/).filter(w => /^\p{L}+$/u.test(w) && !/^[a-f]{6,}$/.test(w)))
+    .sort((a, b) => b.length - a.length)[0];
+  return part?.length > 2 ? [...new Set(telling(part.join(' ')))] : [];
+}
 const HOUR = 36e5;
 /** Two lists that measured the same thing in the same place. */
 const sameSpot = (a, b) =>
@@ -215,29 +253,71 @@ export function stories(items, hours = 72, now = Date.now()) {
         dot(vec[i], sum) *
         (/\?|^(opinion|analysis|watch|video|live|what|why|how|who)\b|\blive\b/i.test(heads[i].title) ? 0.6 : 1),
       ranked = [...l].sort((a, b) => close(b) - close(a)).map(i => heads[i]);
-    return { lead: ranked[0], ranked, heads: ranked, land };
+    return { lead: ranked[0], ranked, heads: ranked, land, sum };
   });
-  // what was measured joins the headlines about it
+  // what other lists say about the same event joins the headlines about it
   const facts = recent.filter(x => !HEADLINES.has(x.feed) && x.feed !== 'launches');
   for (const g of out) {
-    const kinds = Object.keys(EVENTS).filter(k => g.heads.filter(x => EVENTS[k].test(x.title)).length * 2 > g.heads.length),
-      words = new Set(g.heads.flatMap(x => [...wordsOf(x)].filter(([, v]) => v === 1).map(([k]) => k))),
-      last = Math.max(...g.heads.map(x => x.at)),
-      first = Math.min(...g.heads.map(x => x.at));
-    g.also = facts.filter(x => {
-      if (x.at > last + DAY || x.at < first - 2 * DAY) return false;
-      if (x.feed === 'ransom') return [...(x.w || [])].some(w => w.length > 4 && words.has(stem(w))) && words.has('ransomware');
-      if (!x.cc.some(c => g.land.includes(c))) return false;
-      if (eventsOf(x).some(e => kinds.includes(e))) return true;
-      // a press report or an outbreak notice needs its town or its disease in the headlines as well
-      return (
-        ['gdelt', 'who', 'ooni'].includes(x.feed) &&
-        plainText(x.feed === 'gdelt' ? x.title.replace(/^[^:]*:/, '') : x.title)
-          .trim()
-          .split(' ')
-          .some(w => w.length > 3 && !x.cc.some(c => plainText(c).includes(` ${w} `)) && words.has(stem(w)) && !EMPTY.has(w))
-      );
-    });
+    g.also = [];
+    g.kinds = Object.keys(EVENTS).filter(k => g.heads.filter(x => EVENTS[k].test(x.title)).length * 2 > g.heads.length);
+    g.last = Math.max(...g.heads.map(x => x.at));
+    g.first = Math.min(...g.heads.map(x => x.at));
+    g.words = new Map(); // word -> in how many of its headlines
+    for (const x of g.heads) for (const [k, v] of wordsOf(x)) if (v === 1) g.words.set(k, (g.words.get(k) || 0) + 1);
+  }
+  const inTime = (g, x) => x.at <= g.last + DAY && x.at >= g.first - 2 * DAY,
+    // the words that are only the name of a country, as in "Russian" and "Russia"
+    landWords = l => [...new Set(l.flatMap(x => x.cc))].flatMap(c => plainText(c).trim().split(' ')),
+    isLand = (w, l) => l.some(c => c.length > 3 && w.slice(0, 4) === c.slice(0, 4));
+  for (const g of out) g.lands = landWords(g.heads);
+  for (const g of out) {
+    const near = facts.filter(x => inTime(g, x) && x.feed !== 'gdelt' && eventsOf(x).some(e => g.kinds.includes(e))),
+      names = x =>
+        telling(x.feed === 'ransom' ? x.title.split(' named by ')[0] : x.title.split(':')[0]).some(
+          w => w.length > 3 && !isLand(w, landWords([x])) && g.heads.some(h => h.w?.has(w)), // as a name, not as any word
+        ),
+      here = near.filter(x => x.feed !== 'ransom' && x.cc.some(c => g.land.includes(c)));
+    for (const feed of new Set(here.map(x => x.feed))) {
+      // several eruptions or quakes in one country: the one that the headlines name, else the strongest, and of volcanoes none
+      const l = here.filter(x => x.feed === feed),
+        named = l.filter(names);
+      if (named.length) g.also.push(...named);
+      else if (l.length === 1 || !['quakes', 'volcanoes'].includes(feed)) g.also.push(...l);
+      else if (feed === 'quakes') g.also.push(l.reduce((a, x) => ((x.mag || 0) > (a.mag || 0) ? x : a)));
+    }
+    // a victim must be named in the headlines, as gangs have victims everywhere, and so must a disease
+    g.also.push(...near.filter(x => x.feed === 'ransom' && names(x)));
+    g.also.push(
+      ...facts.filter(
+        x =>
+          x.feed === 'who' &&
+          inTime(g, x) &&
+          x.cc.some(c => g.land.includes(c)) &&
+          telling(x.title).some(
+            w =>
+              w.length > 2 && !NOT_A_DISEASE.has(w) && !isLand(w, landWords([x])) && (g.words.get(w) || 0) * 3 > g.heads.length,
+          ),
+      ),
+    );
+  }
+  // A report that a computer read out of the press belongs to the one story that the article behind it is about. That its place has
+  // a word in common with a headline, as in "South Carolina" and "South Africans", says nothing.
+  for (const x of facts.filter(x => x.feed === 'gdelt')) {
+    const l = slugOf(x.links?.[0]?.[1]),
+      v = new Map(l.map(k => [k, idf(k)])),
+      len = Math.sqrt(l.reduce((s, k) => s + Math.log(n / (df.get(k) || 1)) ** 2, 0)) || 1;
+    let best = null;
+    for (const g of out) {
+      if (!inTime(g, x)) continue;
+      const shared = l.filter(k => g.words.has(k)),
+        event = shared.filter(k => !isLand(k, g.lands));
+      // the event and the country have to fit: the country by the article or by the place. A story without a country needs more words
+      if (!event.length || shared.length < (g.land.length ? 2 : 3)) continue;
+      if (g.land.length && shared.length === event.length && !x.cc.some(c => g.land.includes(c))) continue;
+      const s = shared.reduce((s, k) => s + (v.get(k) / len) * (g.sum.get(k) || 0), 0) / g.heads.length;
+      if (s > 0.1 && (!best || s > best.s)) best = { g, s };
+    }
+    best?.g.also.push(x);
   }
   // things that two lists measured in one place, without a headline
   const taken = new Set(out.flatMap(g => g.also));
@@ -266,7 +346,8 @@ export function stories(items, hours = 72, now = Date.now()) {
         srcs,
         feeds: new Set(all.map(x => x.feed)),
         from,
-        score: from.size * 2 + Math.min(12, g.heads.length) + Math.min(3, g.also.length),
+        // papers count most, then headlines; what a computer read only decides between equals
+        score: from.size * 2 + Math.min(20, g.heads.length) + Math.min(0.9, g.also.length / 4),
       };
     })
     .filter(g => g.srcs.size > 1)

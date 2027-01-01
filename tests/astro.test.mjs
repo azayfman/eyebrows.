@@ -98,6 +98,20 @@ async function time() {
     (await frames(p)) - n,
   );
 
+  // somebody types a date; until the button is pressed the clock runs on, and must not write over it
+  const typed = await p.evaluate(() => {
+      const i = document.querySelector('.skytools input[type=datetime-local]');
+      i.focus();
+      i.value = '2031-05-06T07:08';
+      i.blur();
+      return i.value;
+    }),
+    then = await frames(p);
+  await within(p, async () => (await frames(p)) - then > 2);
+  const left = await p.inputValue('.skytools input[type=datetime-local]');
+  check('a typed date stays while time runs on', left === typed, left);
+  await p.click('.skytools >> text="Go to date"');
+  check('and is used', /6 May 2031/.test(await text(p, '.clock')), await text(p, '.clock'));
   await goTo(p, '20270-01-01T10:00');
   check('a mistyped year says what is allowed', /1000 to 3000/.test(await told(p)), await told(p));
   n = await frames(p);

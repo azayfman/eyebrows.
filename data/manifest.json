@@ -304,16 +304,17 @@
   "bytes": 317568
  },
  "cells": {
-  "updated": "2026-12-30T01:51:23.133Z",
+  "updated": "2026-12-31T23:51:27.531Z",
   "source": "OpenCelliD (CC BY-SA 4.0), from a copy on Hugging Face by yuiseki",
   "url": "https://huggingface.co/datasets/yuiseki/opencellid",
   "group": "weekly",
   "every": 720,
-  "count": 5502843,
+  "count": 4258108,
   "ok": true,
   "asOf": "2026-10-06",
-  "note": "Positions are estimates, worked out from where phones heard each cell. The copy is made by a volunteer and may be months old.",
-  "bytes": 780509
+  "note": "Positions are estimates, worked out from where phones heard each cell. Cells with only one or two reports are left out. The copy is made by a volunteer and may be months old.",
+  "bytes": 669686,
+  "v": 2
  },
  "contractors": {
   "updated": "2026-12-30T13:35:51.329Z",

@@ -111,6 +111,7 @@ export function compare(x) {
       'p',
       { class: 'fine' },
       ring && 'The dashed ring is the orbit of the Earth. ',
+      x.guess && 'The size of this one has not been measured, only estimated. ',
       'All is drawn at one scale, without spots or clouds.',
     ),
   );

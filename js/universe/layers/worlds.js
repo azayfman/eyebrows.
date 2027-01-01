@@ -348,6 +348,7 @@ export default {
           Math.round((s.made ? 6 : 18) + (g.kind === 'mild' ? 14 : 0) + 14 * Math.max(0, 1 - far / 40) - (x.doubt ? 6 : 0)),
         parent: s.id,
         r: x.r,
+        guess: !x.known.r, // the size has not been measured
         view: x.r * (g.rings ? Math.max(6.5, x.wide * 2.7) : both ? 7 : x.long > 1.1 ? 5.5 : 4),
         colour: TINT[g.type],
         text: x.note.text || describe(g, x),

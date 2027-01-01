@@ -123,6 +123,7 @@ Anything that can be named, found and flown to:
   text: 'One or two plain sentences.',
   facts: d => [['Distance', '…']], // may be async
   made: 'The surface is generated from its size and temperature.',
+  guess: true,              // the size (r) has not been measured: "Compare" says so
   links: [['NASA', 'https://…']],
 }
 ```

@@ -302,6 +302,7 @@ async function views() {
       { met: 1 },
     ),
     show = id => uni(p, (U, id) => U.choose(U.items.find(id)), id);
+  await uni(p, U => U.items.add([{ ...U.items.find('star:27989'), id: 'x-guess', name: 'Guess', guess: true }]));
   await show('star:27989'); // Betelgeuse
   await p.click('.ufacts [role=tab] >> text="Compare"');
   const said = await p.getAttribute('.ucompare svg', 'aria-label'),
@@ -318,6 +319,15 @@ async function views() {
     line,
   );
   check('a click on it opens its page', (await p.getAttribute('.ufamous a', 'href')) === 'https://esawebb.org/images/weic2312a/');
+  const fine = async id => (
+    await show(id),
+    await p.click('.ufacts [role=tab] >> text="Compare"'),
+    await text(p, '.ucompare .fine')
+  );
+  check(
+    'an estimated size is called that',
+    !/estimated/.test(await fine('star:27989')) && /estimated/.test(await fine('x-guess')),
+  );
   await ctx.route('**://cdn.esawebb.org/**', r => r.abort());
   await show('star:27321'); // Beta Pictoris
   await p.click('.ufacts [role=tab] >> text="Photos"');

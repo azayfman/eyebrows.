@@ -159,11 +159,11 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
   };
   U.days = () => E.days(S.t);
   U.where = (item, d = U.days()) => (typeof item === 'string' ? U.items.find(item) : item)?.at(d) || null;
-  /** Turns a direction (any length) into the way the camera looks. up: what is up in the picture. */
+  /** Turns a direction (any length) into the way the camera looks. up: what is up in the picture (any length). */
   U.facing = (dir, up = [0, 0, 1]) => {
     const n = length(dir) || 1,
       z = new THREE.Vector3(-dir[0] / n, -dir[1] / n, -dir[2] / n);
-    let y = new THREE.Vector3(...up);
+    let y = new THREE.Vector3(...up).normalize();
     if (Math.abs(z.dot(y)) > 0.9995) y = new THREE.Vector3(0, 1, 0);
     const x = new THREE.Vector3().crossVectors(y, z).normalize();
     y.crossVectors(z, x);

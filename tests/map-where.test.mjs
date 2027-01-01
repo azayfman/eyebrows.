@@ -126,6 +126,7 @@ const jobs = [
     );
     await p.keyboard.press('Escape');
     await find.click();
+    await box.waitFor(); // the browser has said no once more
     await p.evaluate(() => (window.GEO = [47.3769, 8.5417, 60]));
     await box.getByRole('button', { name: 'Try again' }).click();
     check(

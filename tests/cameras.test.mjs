@@ -1,5 +1,5 @@
 // The Cameras screen: searching by place, live video that starts by itself, and what is said where there is none.
-import { checks, serve, browser, context, open, phone } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, phone } from './lib.mjs';
 
 const { check, done } = checks('cameras'),
   J = (id, data) => JSON.stringify({ id, updated: new Date().toISOString(), data }),
@@ -368,6 +368,64 @@ await Promise.all([
     check('no errors', !errs.length, errs);
     await ctx.close();
   })(),
+  /* the wall on the map, where no video starts by itself */
+  (async () => {
+    for (const saver of [false, true]) {
+      const ctx = await context(br, {
+          answers: {
+            'pic.test': { status: 200, contentType: 'image/png', body: PNG },
+            'live.test': { status: 200, contentType: 'text/plain', body: 'no stream' },
+          },
+        }),
+        { p, errs } = await open(ctx, base, '#/map/world');
+      await p.evaluate(on => {
+        localStorage['hb.met'] = '1';
+        if (on) localStorage['hb.saver'] = 'true';
+      }, saver);
+      await p.evaluate(() => (location.hash = '#/map/surveillance'));
+      await p.reload();
+      const board = p.locator('.board');
+      await board.getByRole('tab', { name: 'Watch cameras' }).click();
+      await p.waitForSelector('.board .tile', { timeout: 20000 });
+      const has = name =>
+        p.evaluate(name => {
+          const t = [...document.querySelectorAll('.board .tile')].find(t => t.querySelector('.t').textContent === name);
+          return [!!t?.querySelector('canvas.camimg'), t?.querySelector('.cam').innerText || ''];
+        }, name);
+      if (!saver)
+        check(
+          'the mix from everywhere begins with cameras that have a picture',
+          (await board.locator('.tile').evaluateAll(l => l.slice(0, 3).map(t => !!t.querySelector('.cam img')))).every(Boolean),
+          await board.locator('.tile .t').allTextContents(),
+        );
+      await board.getByRole('searchbox').fill('Quay');
+      await until(p, () => document.querySelectorAll('.board .tile').length === 2); // the harbour has the word too
+      await board.locator('.wall').evaluate(w => w.scrollIntoView());
+      if (saver) {
+        await p.waitForTimeout(1500);
+        check('who saves data gets no picture out of a video', !(await has('Quay'))[0], await has('Quay'));
+      } else {
+        await until(p, () => document.querySelector('.board .tile canvas'));
+        const quay = await has('Quay');
+        check(
+          'a camera that only sends video shows one picture out of it, and says so',
+          quay[0] && /From the video at \d\d:\d\d/.test(quay[1]) && /Watch live/.test(quay[1]),
+          quay,
+        );
+        check('the video itself has ended', await p.evaluate(() => !document.querySelector('.board .peek')));
+        await board.getByRole('button', { name: 'Watch live: Quay' }).click();
+        check('it can still be started', (await board.locator('.tile img[alt="Live video from Quay"]').count()) === 1);
+        await board.getByRole('button', { name: 'Stop the video: Quay' }).click();
+        check('and then the picture is back', (await has('Quay'))[0]);
+        await board.getByRole('searchbox').fill('Live 5');
+        await until(p, () => /Live 5/.test(document.querySelector('.board .tile')?.textContent));
+        await until(p, () => /only sends video/.test(document.querySelector('.board .tile .noimg')?.textContent));
+        check('one whose video does not come says what it said before', /only sends video/.test((await has('Live 5'))[1]), await has('Live 5')); // prettier-ignore
+      }
+      check('no errors with the wall on the map', !errs.length, errs);
+      await ctx.close();
+    }
+  })(),
   /* addresses and one's own place */
   (async () => {
     const { ctx, p, errs } = await start('#/cameras/43.6135,-116.2035,Our%20street', {
@@ -498,6 +556,7 @@ await Promise.all([
     await back();
     check('phone: also where the list was left further down', low > 1400 && (await offered()), [low, await roll(0)]);
     await roll(900);
+    for (let i = 0; i < 10 * SLOW && (await offered()); i++) await p.waitForTimeout(100); // the page hears of it a moment later
     check('phone: and it makes room for who goes on with the cameras', !(await offered()), await roll(0));
     await search(p, 'Testland');
     await until(p, () => document.querySelector('.camhead').textContent === 'Testland');

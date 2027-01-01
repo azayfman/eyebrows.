@@ -312,6 +312,22 @@ async function things() {
     (await fact(p, 'Launched')) === '5 Sept 1977' || (await fact(p, 'Launched')) === '5 Sep 1977',
     await fact(p, 'Launched'),
   );
+  await pick(p, 'Missions', 'chandrayaan-2');
+  const words = await p.evaluate(async () => {
+    const { setUnits } = await import('./js/core/units.js'),
+      say = () => document.querySelector('.chosen .note').textContent,
+      out = [say()];
+    for (const us of [true, false]) {
+      setUnits(us);
+      out.push(say());
+    }
+    return out;
+  });
+  check(
+    'what is said about a craft follows the units at once',
+    /\d km up/.test(words[0]) && /\d mi(les)? up/.test(words[1]) && words[2] === words[0],
+    words,
+  );
   await pick(p, 'Missions', 'juice');
   await goTo(p, '2020-01-01T00:00');
   check('a craft before its launch says why it is not there', /launched on 14 Apr 2023/.test(await text(p, '.chosen')));

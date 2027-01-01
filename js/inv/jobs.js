@@ -1,4 +1,4 @@
-import { plural, toast } from '../core/dom.js';
+import { num, plural, toast } from '../core/dom.js';
 import * as G from './model.js';
 import { bus } from './model.js';
 import { byId, RECIPES } from './lookups.js';
@@ -28,6 +28,7 @@ function begin(c, name, total, st) {
     text: 'Starting…',
     done: st?.done || 0,
     silent: st?.silent || 0,
+    mute: [], // what gave no answer or only part of one: [item, lookup]
     part: 0,
     total,
     now: new Set(),
@@ -74,7 +75,26 @@ const fresh = (name, more) => ({
 function told(j, text) {
   if (G.isGone(j.c)) return;
   const where = j.c === G.M.c ? '' : ` In “${j.c.name || j.c.id}”.`;
-  toast(`${text}${where}`, j.silent && j.silent >= j.done ? 'bad' : undefined);
+  toast(
+    `${text}${where}`,
+    j.silent && j.silent >= j.done ? 'bad' : undefined,
+    j.mute.length > 0 && {
+      t: 'Ask these again',
+      run: async () => (j.c.id === G.M.c.id || (await G.open(j.c.id))) && askAgain(j.mute),
+    },
+  );
+}
+/** Asks once more what gave no answer, in the open case. l: [[id of the item, id of the lookup]]. */
+export async function askAgain(l) {
+  const c = G.M.c,
+    tasks = l.flatMap(([i, id]) => {
+      const n = G.node(i),
+        L = byId(id);
+      return n && L?.kinds.includes(n.kind) && L.fits(n) && !running(n, id) ? [{ n, id }] : [];
+    });
+  if (!tasks.length) return toast('None of these can be asked about any more.');
+  const name = tasks.length === 1 ? `${byId(tasks[0].id).name}: ${tasks[0].n.label}` : `${num(tasks.length)} lookups asked again`;
+  return batch(c, name, tasks.slice(0, MOST), tasks.length - MOST, fresh(name));
 }
 const quiet = j => (j.silent ? ` ${j.silent} of ${plural(j.done, 'lookup')} got no answer or only part of one.` : '');
 
@@ -289,7 +309,7 @@ async function work(j, queue, { limit = Infinity, each } = {}) {
       const { id } = queue[i];
       if (tired.has(id)) {
         tired.set(id, tired.get(id) + 1);
-        queue.splice(i--, 1);
+        j.mute.push([queue.splice(i--, 1)[0].n.id, id]);
         j.done++;
       } else if ((busy.get(id) || 0) < 2 && Date.now() - (last.get(id) || 0) >= (GAP[id] || LEAST)) return queue.splice(i, 1)[0];
     }
@@ -327,7 +347,10 @@ async function work(j, queue, { limit = Infinity, each } = {}) {
       if (r.tired && !tired.has(t.id)) tired.set(t.id, 0);
       if (!r.stopped) {
         j.done++;
-        if (r.part || (!r.ok && !r.note)) j.silent++;
+        if (r.part || (!r.ok && !r.note)) {
+          j.silent++;
+          j.mute.push([t.n.id, t.id]);
+        }
         doing.delete(t);
         each?.(t, r);
         note();

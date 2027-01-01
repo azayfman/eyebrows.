@@ -170,8 +170,12 @@ export function kml(c) {
         .filter(Boolean)
         .join('\n'),
     day = n => {
-      const d = String(n.facts.Date || '').slice(0, 10);
-      return DAY.test(d) ? `<TimeStamp><when>${d}</when></TimeStamp>` : '';
+      const [d, end] = [n.facts.Date, n.kind === 'event' && n.facts.Until].map(x => String(x || '').slice(0, 10));
+      return !DAY.test(d)
+        ? ''
+        : DAY.test(end)
+          ? `<TimeSpan><begin>${d}</begin><end>${end}</end></TimeSpan>`
+          : `<TimeStamp><when>${d}</when></TimeStamp>`;
     };
   return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">

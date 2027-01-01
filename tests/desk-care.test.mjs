@@ -1,5 +1,5 @@
 // Cases from other people, pages that must not be opened, half-written text, and a history that tells all that was done.
-import { serve, browser, context, open, checks, together, SLOW } from './lib.mjs';
+import { serve, browser, context, open, checks, together, SLOW, until } from './lib.mjs';
 const { check, done } = checks('desk-care'),
   { base, close } = await serve(),
   br = await browser();
@@ -177,7 +177,7 @@ const jobs = [
       return l;
     });
     await B.locator('.seltitle:text-is("Alpha Ltd")').waitFor();
-    await B.locator('summary:text-is("Add or change a detail")').click();
+    await B.locator('summary:text-is("Add a detail")').click();
     await B.locator('input[aria-label="Name of the detail"]').fill('LEI');
     await B.locator('input[aria-label="Detail"]').fill('half a num');
     await p.locator('input[aria-label="Find on the graph"]').focus();
@@ -344,7 +344,7 @@ const jobs = [
       G.add('org', 'Example AG');
       G.changed();
     });
-    await p.waitForFunction(async () => !(await import('./js/inv/model.js')).M.c.nodes.some(n => 'vx' in n));
+    await until(p, async () => !(await import('./js/inv/model.js')).M.c.nodes.some(n => 'vx' in n));
     await p.waitForTimeout(300);
     const r = await p.locator('.gwrap canvas').boundingBox();
     await p.mouse.dblclick(r.x + r.width / 2, r.y + r.height / 2);

@@ -49,13 +49,33 @@ async function names() {
       }
       return U.named().filter(n => /Remnant|Sharpless|Galaxy|Cluster 77|Painted/.test(n));
     };
-    return { on: await look('x-cloud'), off: await look(null) };
+    const on = await look('x-cloud'),
+      off = await look(null);
+    // and Saturn, whose rings one can see through
+    U.jump('saturn');
+    const v = U.rel(U.where('saturn')),
+      n = Math.hypot(...v),
+      aside = U.cam.q.clone(),
+      side = new U.THREE.Vector3(0.36, 0, 0).applyQuaternion(aside);
+    others.length = 0;
+    others.push({ id: 'x-7', name: 'Veiled Nebula', kind: 'nebula', rank: 90, r: 20 * LY, at: at(...[0, 1, 2].map(i => (v[i] / n + side.getComponent(i)) * 2000)) }); // prettier-ignore
+    U.items.add(others);
+    const rings = async pick => {
+      U.choose(pick);
+      for (let i = 0; i < 8; i++) {
+        U.draw();
+        await new Promise(r => setTimeout(r, 130));
+      }
+      return U.named().includes('Veiled Nebula');
+    };
+    return { on, off, rings: [await rings('saturn'), await rings(null)] };
   });
   check(
     'names of things behind it stay out of the picture of a nebula',
     !shown.on.some(n => /Remnant|Famous Galaxy/.test(n)) && shown.off.some(n => /Remnant|Famous Galaxy/.test(n)),
     shown,
   );
+  check('nor do they stand in the rings of Saturn', !shown.rings[0] && shown.rings[1], shown.rings);
   check('numbers of a catalogue also beside it', !shown.on.includes('Sharpless 54'), shown.on);
   check('what belongs to it keeps its name', shown.on.includes('Cluster 77') && shown.on.includes('Painted Pillar'), shown.on);
   check('and so does what is known, beside it', shown.on.includes('Quiet Galaxy'), shown.on);

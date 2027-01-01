@@ -2,6 +2,7 @@
 import { get, snap } from '../core/net.js';
 import { h, num, plural, regionName, utc, when } from '../core/dom.js';
 import { STATES } from '../core/geo.js';
+import { height } from '../core/units.js';
 import { LAYERS, fromSnap, live, points } from './layers.js';
 
 const F = (geometry, properties) => ({ type: 'Feature', geometry, properties });
@@ -36,7 +37,10 @@ export async function volcanoAlerts() {
           ['Colour for aircraft', cap(v.color_code)],
           ['Last notice', when(utc(v.sent_utc))],
           ['Where', v.on.region],
-          ['Height', v.on.elevation_meters == null ? null : num(v.on.elevation_meters) + ' m'],
+          // some are mountains under the sea
+          v.on.elevation_meters < 0
+            ? ['Top under water', height(-v.on.elevation_meters)]
+            : ['Height', v.on.elevation_meters == null ? null : height(v.on.elevation_meters)],
           ['Watched by', v.obs_fullname],
         ],
         links: [
@@ -196,7 +200,7 @@ export async function noFlyZones() {
     ...fromSnap(s),
     frame: s.updated + use.map(x => x.state[0]).join(''), // a zone can come into force between two copies
     left: bare.length,
-    leftWhy: 'notices for the whole country or without an outline are not drawn',
+    leftWhy: ['notice for the whole country or without an outline is not drawn', 'notices for the whole country or without an outline are not drawn'], // prettier-ignore
     part: lost ? `${plural(lost, 'notice')} could not be read` : '',
   };
 }

@@ -599,7 +599,13 @@ export const read = (text, kind = guess(text)) => {
   const no = numberOf(refang(String(text))) || (kind === 'vehicle' && vinOf(text, true) ? numberOf('VIN ' + text) : null);
   if (no?.kind === kind) return { kind, label: no.label, facts: no.facts };
   const d = kind === 'event' && dated(text);
-  return d ? { kind, label: d.what || String(text).trim(), facts: { Date: d.iso.replace('T', ' ') } } : { kind, label: text };
+  return d
+    ? {
+        kind,
+        label: d.what || String(text).trim(),
+        facts: { Date: d.iso.replace('T', ' '), ...(d.until && { Until: d.until.replace('T', ' ') }) },
+      }
+    : { kind, label: text };
 };
 /* A date, alone or in front of what happened then: “5 March 2020”, “2020-03-05 Meeting in Bern”. A year alone could be anything. */
 const DAY =
@@ -608,7 +614,14 @@ function dated(text) {
   const s = String(text).trim(),
     x = DAY.exec(s),
     d = x ? readDate(x[1]) : /^(?:[a-z]{3,9}\.?,?\s+\d{4}|\d{4}-\d\d)$/i.test(s) && readDate(s);
-  return d ? { iso: d.iso, what: x?.[2] || '' } : null;
+  if (!d) return null;
+  // “10 May 2024 - 12 May 2024 Meeting in Bern”
+  const more =
+      x?.[2] && /^\s*(?:[–-]|to\b|until\b)/i.test(s.slice(x[1].length)) && DAY.exec(x[2].replace(/^(?:to|until)\s+/i, '')),
+    end = more && readDate(more[1]);
+  return end && !backwards(d, end)
+    ? { iso: d.iso, until: end.iso === d.iso ? '' : end.iso, what: more[2] || '' }
+    : { iso: d.iso, what: x?.[2] || '' };
 }
 /* Kinds that a text shows by its form alone. */
 const CERTAIN = new Set('domain url ip asn email phone vehicle crypto bank cve hash flight account'.split(' '));
@@ -886,7 +899,7 @@ export const numbersOf = facts =>
 const valuesOf = (facts, name) =>
   Object.entries(facts || {})
     .filter(([k]) => plainKey(k) === name)
-    .map(([, v]) => readDate(v)?.iso.slice(0, 10))
+    .map(([, v]) => dateIn(v)?.from.iso.slice(0, 10))
     .filter(Boolean);
 // “1961” and “1961-05-02” may be one birthday
 const fits = (a, b) => {
@@ -932,7 +945,10 @@ export function differ(a, b, { far = 1, part = false } = {}) {
   return '';
 }
 /** The day, or day and time, of an event. */
-const dayOf = facts => (facts?.Date ? readDate(facts.Date)?.iso || String(facts.Date) : '');
+const dayOf = facts => {
+  const s = String(facts?.Date || '');
+  return s && ((/^\d{4}-/.test(s) ? readDate(s) : dateIn(s)?.from)?.iso || s);
+};
 /** True when two words differ by at most one letter. */
 export function oneOff(a, b) {
   if (a === b) return true;
@@ -1014,7 +1030,13 @@ export function doubles(nodes, apart = []) {
     }
   return out;
 }
-const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '),
+  // nothing may be left over behind a date: it would be lost without a word
+  HOUR = String.raw`(?:,?\s+(?:at\s+)?(\d\d?:\d\d)(?::\d\d(?:\.\d+)?)?\s?(?:Z|UTC|GMT)?)?\.?$`,
+  WRITTEN = [
+    new RegExp(String.raw`^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})` + HOUR, 'i'),
+    new RegExp(String.raw`^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})` + HOUR, 'i'),
+  ];
 /**
  * Reads a date, also when only the year or the month is known. at: its first moment (UTC), iso: 2020, 2020-03, 2020-03-05 or
  * 2020-03-05T14:30. zone: true when the text says that its time is UTC or how far from it, so that at is the very moment.
@@ -1032,10 +1054,8 @@ export function readDate(text) {
       const at = Date.parse(s.replace(' ', 'T'));
       return Number.isFinite(at) ? { at, iso: new Date(at).toISOString().slice(0, 16), zone: true } : null;
     }
-  } else if ((x = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
-    [, d, m, y, t = ''] = x;
-  else if ((x = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
-    [, m, d, y, t = ''] = x;
+  } else if ((x = WRITTEN[0].exec(s))) [, d, m, y, t = ''] = x;
+  else if ((x = WRITTEN[1].exec(s))) [, m, d, y, t = ''] = x;
   else if ((x = /^([a-z]{3,9})\.?,?\s+(\d{4})$/i.exec(s))) [, m, y] = x;
   else if ((x = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s))) [, d, m, y] = x;
   else if ((x = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s)) && (+x[1] > 12 || +x[2] > 12))
@@ -1050,6 +1070,80 @@ export function readDate(text) {
     );
   if (!Number.isFinite(at) || (d && new Date(at).getUTCDate() !== +d)) return null;
   return t && /\d\s?(?:Z|UTC|GMT)$/i.test(s) ? { at, iso, zone: true } : { at, iso };
+}
+/**
+ * Reads a date, or a time from one date to another, such as “10 May 2024 - 12 May 2024”, “10 to 12 May 2024” or “2019-2021”:
+ * { from, to }, each as readDate() gives it. to is only there with an end. null when it is neither.
+ */
+export function readSpan(text) {
+  const s = String(text ?? '')
+      .trim()
+      .replace(/^from\s+/i, ''),
+    one = readDate(s);
+  if (one) return { from: one };
+  for (const x of s.matchAll(/\s*[–—-]\s*|\s+(?:to|until|till)\s+|\//gi)) {
+    let a = s.slice(0, x.index),
+      b = s.slice(x.index + x[0].length);
+    if (!a || !b) continue;
+    // what both dates have in common is often written once
+    if (/^\d{1,2},? \d{4}$/.test(b) && /^[a-z]{3,9}\.? \d/i.test(a)) b = a.split(' ')[0] + ' ' + b;
+    const year = /\b\d{4}$/.exec(b)?.[0],
+      from =
+        readDate(a) || (year && (readDate(`${a} ${year}`) || readDate(a + b.replace(/^\d{1,2}(?:st|nd|rd|th|\.)?/, '')))) || null,
+      to = readDate(from?.iso.length > 10 && /^\d\d?:\d\d$/.test(b) ? `${from.iso.slice(0, 10)} ${b}` : b);
+    if (from && to) return { from, to };
+  }
+  return null;
+}
+/** Whether a time ends before it begins. “2020-03-05 until 2020” is fine: the year is not over on that day. */
+export const backwards = (from, to) => {
+  const n = Math.min(from.iso.length, to.iso.length);
+  return to.iso.slice(0, n) < from.iso.slice(0, n);
+};
+const START =
+  /^(?:\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d)?|\d{1,2}(?:st|nd|rd|th)? \p{L}{3,9}\.?,? \d{4}(?:,? \d\d:\d\d)?|\p{L}{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4})(?!\d)/u;
+/** The same for the texts of sources, which may say more behind the date, as in “5 May 1961 (age 63)”. */
+export function dateIn(text) {
+  const s = String(text ?? '')
+      .trim()
+      .replace(/^Sept |(?<= )Sept /, 'Sep '),
+    m = START.exec(s);
+  return readSpan(s) || (m && readDate(m[0]) ? { from: readDate(m[0]) } : null);
+}
+/** A date as people write it: “31 Aug 1995”, “Aug 1995”, “1995” or “31 Aug 1995, 02:00”. iso: as readDate() gives it. */
+export function inWords(iso) {
+  const [, y, m, d, t] = /^(\d{4})(?:-(\d\d))?(?:-(\d\d))?(?:[T ](\d\d:\d\d))?/.exec(iso) || [];
+  if (!y) return String(iso);
+  const name = m && MONTHS[m - 1];
+  return [d && +d, name && name[0].toUpperCase() + name.slice(1), y].filter(Boolean).join(' ') + (t ? `, ${t}` : '');
+}
+const LAND = /^(?:registered in|country|flag|jurisdiction|nationality|citizenship|incorporated in)(?: \(.*\))?$/i,
+  // sources write these days and moments the way computers do
+  MOMENT = /^\d{4}-\d\d(?:-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?\s?(?:Z|UTC|[+-]\d\d:?\d\d)?)?)?$/;
+/** Two letters that a source gave for a country, as its name: “Registered in: CH” is Switzerland and “US-DE” is Delaware. */
+export function landInWords(key, value) {
+  if (!LAND.test(key) || !/^[A-Z]{2}(?:-[A-Z\d]{2,3})?(?:, [A-Z]{2}(?:-[A-Z\d]{2,3})?)*$/.test(value)) return value;
+  return value
+    .split(', ')
+    .map(x => {
+      const [cc, part] = x.split('-'),
+        land = codeName(cc);
+      return !land || (part && part === cc) || !part
+        ? land || x
+        : cc === 'US' && STATES[part]
+          ? `${STATES[part]}, ${land}`
+          : `${land} (${x})`;
+    })
+    .join(', ');
+}
+/** A detail as it is written for a reader: a date in words, and a country by its name. */
+export function plainly(key, value) {
+  const s = String(value).trim(),
+    d = MOMENT.test(s) && readDate(s);
+  if (!d) return landInWords(key, value);
+  // midnight on the dot is how sources write a day without a time
+  const iso = d.iso.replace(/T00:00$/, '');
+  return inWords(iso) + (d.zone && iso.length > 10 ? ' UTC' : '');
 }
 /** The same date on the viewer's own clock, where the text says which clock it is from: { at, iso }. Others stay as they are. */
 export function onOwnClock(d) {

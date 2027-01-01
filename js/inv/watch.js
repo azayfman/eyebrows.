@@ -1,6 +1,7 @@
 import { plural, toast } from '../core/dom.js';
 import * as G from './model.js';
 import { bus } from './model.js';
+import { get as pref, put, caseLock } from '../core/store.js';
 import { byId, forKind } from './lookups.js';
 import { lookup } from './jobs.js';
 // Looking watched items up again, to see what changed.
@@ -9,6 +10,26 @@ const NOT = ['posts', 'web', 'around', 'todomain', 'phone', 'shodan'];
 export const checksFor = n => forKind(n.kind).filter(L => !NOT.includes(L.id) && L.fits(n));
 export const EVERY = { 1: 'every hour', 6: 'every 6 hours', 24: 'once a day', 168: 'once a week' };
 export const due = c => !!c.auto && c.targets?.length > 0 && Date.now() - (c.checked || 0) > (c.every || 24) * 36e5;
+/* When the next round is due stands in the settings, so that js/main.js knows it without opening a case: it starts a round on every
+   screen. Once a day it looks anyway, in case something changed a case by another way. */
+const NEXT = 'watch.next',
+  DAY = 864e5,
+  when = c => (c.auto && !c.asks && c.targets?.length ? (c.checked || 0) + (c.every || 24) * 36e5 : Infinity),
+  plan = cs => put(NEXT, Math.min(Date.now() + DAY, ...cs.map(when)));
+bus.addEventListener('saved', () => when(G.M.c) < pref(NEXT, Infinity) && plan([G.M.c]));
+/* What changed and was not looked at yet: { number of the case: [numbers of its items] }. How many they are stands on the button of
+   Investigate. */
+const NEW = 'watch.new',
+  news = f => {
+    const o = pref(NEW, {});
+    f(o);
+    put(NEW, Object.keys(o).length ? o : undefined);
+    dispatchEvent(new Event('hb:watched'));
+  };
+export const unseen = id => pref(NEW, {})[id] || [];
+export const unseenCases = () => Object.keys(pref(NEW, {}));
+/** They were looked at. */
+export const saw = id => unseen(id).length && news(o => delete o[id]);
 const checking = new Set();
 export const isChecking = c => checking.has(c.id);
 const cutText = s => (String(s).length > 60 ? String(s).slice(0, 58) + '…' : String(s));
@@ -44,6 +65,7 @@ function compare(n, results, first) {
     ),
     bad = results.filter(r => !r.ok && !r.note).map(r => byId(r.id).name),
     part = results.filter(r => r.part).map(r => byId(r.id).name),
+    begun = results.filter(r => first.has(r.id) && r.ok).map(r => byId(r.id).name), // without an answer it is still to come
     asked = results.length - bad.length,
     changed = links.length + lost.length + facts.length > 0;
   return {
@@ -59,7 +81,7 @@ function compare(n, results, first) {
           (asked
             ? `No change in ${plural(asked, 'lookup')}${bad.length || part.length ? ' that answered' : ''}`
             : 'Could not be checked'),
-        first.size > 0 && `Looked up for the first time: ${names([...first].map(i => byId(i).name))}`,
+        begun.length && `Looked up for the first time: ${names(begun)}`,
         bad.length && `Not checked, because the source did not answer: ${names(bad)}`,
         part.length && `Only partly checked: ${names(part)}`,
       ]
@@ -67,8 +89,8 @@ function compare(n, results, first) {
         .join('. ') + '.',
   };
 }
-/** Looks up every watched item of a case. Gives how many changed, or null when it was not done. */
-export async function check(c) {
+/** Looks up every watched item of a case. Gives how many changed, or null when it was not done. asked: somebody waits for it. */
+export async function check(c, { asked: byHand = true } = {}) {
   if (checking.has(c.id) || !c.targets.length) return null;
   const go = async () => {
     checking.add(c.id);
@@ -84,7 +106,7 @@ export async function check(c) {
         const ids = checksFor(n).map(L => L.id),
           first = new Set(ids.filter(i => !n.done?.[i]));
         if (!ids.length) continue;
-        const r = await lookup([n], ids, { c, name: `Checking ${n.label}`, keep: false });
+        const r = await lookup([n], ids, { c, name: `Checking ${n.label}`, keep: false, told: false });
         if (G.isGone(c)) return null;
         if (r.stopped) break;
         asked++;
@@ -95,18 +117,18 @@ export async function check(c) {
           m.changes = [x, ...(m.changes || [])].slice(0, 20);
           if (x.changed) {
             changed++;
+            news(o => (o[c.id] = [...new Set([...(o[c.id] || []), id])]));
             G.log(`Watched item ${m.label}. ${x.what}`);
           }
           G.touch();
         });
       }
       const name = c === G.M.c ? '' : ` in “${c.name || c.id}”`;
-      if (asked)
-        toast(
-          changed
-            ? `Watched items${name}: ${changed} of ${asked} changed`
-            : `Watched items checked${name}. See the case desk for the details.`,
-        );
+      if (asked && changed)
+        toast(`Watched items${name}: ${changed} of ${asked} changed`, undefined, { t: 'Show', run: () => show(c.id) });
+      // nobody on another screen has to hear that nothing happened
+      else if (asked && (byHand || document.body.dataset.area === 'investigate'))
+        toast(`Watched items checked${name}. See the case desk for the details.`);
       return changed;
     } finally {
       checking.delete(c.id);
@@ -119,21 +141,40 @@ export async function check(c) {
   if (navigator.locks) return navigator.locks.request('hb-check-' + c.id, { ifAvailable: true }, l => (l ? go() : null));
   return go();
 }
+/** Opens a case at its watched items. */
+export async function show(id) {
+  if (id !== G.M.c.id && !(await G.open(id))) return;
+  await (await import('./desk.js')).ask('case', 'over');
+  for (let i = 0, el; i < 60 && !el; i++) {
+    await new Promise(r => setTimeout(r, 50));
+    el = document.querySelector('.watchbox');
+    el?.scrollIntoView({ block: 'center' });
+  }
+}
 let round = null;
-/** Checks every saved case that asked for it and whose time has come. */
+/** Checks every saved case that asked for it and whose time has come. It never asks for the passphrase: locked cases wait. */
 export const checkDue = () =>
   (round ||= (async () => {
-    if (!navigator.onLine) return;
-    for (const s of await G.cases()) {
+    if (!navigator.onLine || (await caseLock.closed())) return;
+    const all = await G.cases();
+    for (const s of all) {
       if (!due(s)) continue;
       const c = await G.grab(s.id); // the open case may have changed since it was saved
-      if (c && due(c)) await check(c);
+      if (c && due(c)) await check(c, { asked: false });
     }
-  })().finally(() => {
-    round = null;
-  }));
+    const now = await G.cases(),
+      here = new Set(now.map(c => c.id));
+    plan(now);
+    if (unseenCases().some(id => !here.has(id))) news(o => Object.keys(o).forEach(id => here.has(id) || delete o[id]));
+  })()
+    .catch(e => {
+      if (e.name !== 'Locked') throw e; // locked meanwhile
+    })
+    .finally(() => {
+      round = null;
+    }));
 let on = false;
-/** Starts the regular checks. They run while this section has been opened in a tab that is still there. */
+/** Starts the regular checks of this section. On the other screens js/main.js looks whether one is due. */
 export function watchCases() {
   if (on) return;
   on = true;

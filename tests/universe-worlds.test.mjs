@@ -4,12 +4,31 @@ import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { axes, kepler, nameOf } from '../js/universe/layers/worlds.js';
 import { barren, imagine } from '../js/universe/layers/worlds-made.js';
-import { goes, guess, heaviest, massOf, mildZone, sizeOf, stretched } from '../js/universe/look/world-kind.js';
+import {
+  TORN,
+  describe,
+  goes,
+  guess,
+  heaviest,
+  massOf,
+  mildZone,
+  sizeOf,
+  starlight,
+  stretched,
+  warmth,
+} from '../js/universe/look/world-kind.js';
 import { styleOf } from '../js/universe/look/world-style.js';
 import { horizon } from '../js/universe/look/hole.js';
 import { AU, length } from '../js/universe/space.js';
 import { weighed } from '../scripts/universe/worlds.mjs';
 const { check, done } = checks('universe-worlds'),
+  // ordinary planets to which the archive gives the warmth of a wrong star or orbit
+  OLD =
+    'K2-133 d,Wendelstein-1 b,Wendelstein-2 b,Kepler-770 b,Kepler-770 c,Kepler-770 d,Kepler-1025 b,Kepler-1492 b,Kepler-959 b,K2-52 b,K2-403 b,HD 240210 b,HD 114082 b,Lupus-TR-3 b,TOI-4511 b,ZTF J1230-2655 b'.split(
+      ',',
+    ),
+  // so close to their star that the sum for their shape ends nowhere, and one whose size and mass are assumed
+  EGGS = 'Kepler-1520 b,Kepler-974 c,PSR J2322-2650 b,PSR J1719-1438 b,ZTF J1230-2655 b,M62H b,KIC 10001893 b'.split(','),
   close = (a, b, k = 0.02) => Math.abs(a - b) <= Math.abs(b) * k;
 
 /* ---- sums ---- */
@@ -78,6 +97,26 @@ const { check, done } = checks('universe-worlds'),
     eggs[0] > 1.15 && eggs[0] < 1.35 && eggs[1] < 1.02 && eggs[2] < 1.001,
     eggs,
   );
+  check('and none further than it could hold together', stretched(1e-5, 0.4) === TORN && stretched(1e-3, 0.2) === TORN);
+
+  check('the Sun gives the light of one sun', starlight(1, 5772) === 1 && close(starlight(0.117, 2566), 0.00053, 0.05));
+  // K2-133 d: 1.7 times the light of the Earth's. The archive has 823 K, from a list that took its red dwarf for a much larger star
+  const slip = warmth(5.9, { light: 75, teq: 823 }),
+    fits = warmth(5.9, { light: 6.4, teq: 410 }),
+    born = warmth(3e-5, { teq: 1700, own: true }),
+    cold = warmth(0.05, { teq: 110, own: true });
+  check('warmth and light that its star cannot give are not believed', slip.light === 5.9 && !slip.teq && !slip.heat, slip);
+  check('those that go with the star are', fits.light === 6.4 && fits.teq === 410 && !fits.heat, fits);
+  check('heat from its birth has only what was seen itself', born.heat === 1700 && born.teq === 1700, born);
+  check('and only when it is more than its star gives', !cold.heat, cold);
+  const blind = guess('a', { teq: 500, light: 0.01, teff: 6000, a: 30, young: true }),
+    bare = guess('b', { light: 1, teff: 5000, a: 0.8 });
+  check('a photographed planet that nobody could weigh is taken for a giant', blind.kind === 'giant' && blind.m > 300, blind);
+  check(
+    'and its text says that this is not known',
+    /^Nobody knows how large or heavy it is\./.test(describe(blind, { known: {} })),
+  );
+  check('one without any measurement is not called mild', bare.kind !== 'mild', bare);
 }
 
 /* ---- the data ---- */
@@ -118,6 +157,17 @@ const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/c
     return p[9] && p[9] < 4 && g.m > heaviest(p[9]) * 1.05;
   });
   check('no small planet is drawn as heavier than a ball of iron', !dense.length, dense.map(d => d[0]).slice(0, 9));
+  // the mark for heat of its own: everything that was photographed, and the two that were found by their pull and seen later
+  const own = [...planets].filter(([, p]) => p[20] & 4).map(([n]) => n);
+  check(
+    'only planets that were seen themselves may be hot from their birth',
+    own.length > 60 &&
+      ['HR 8799 e', 'Beta Pictoris b', 'Beta Pictoris c', 'Epsilon Indi A b'].every(n => own.includes(n)) &&
+      !own.some(n => /^(Kepler|K2|WASP|TOI|HAT|HD 114082|Wendelstein)/.test(n)),
+    [own.length, own.slice(0, 40)],
+  );
+  // HD 40307 b weighs at least four Earths. The archive's "at most 1,189" only says what could not be ruled out
+  check('what is only known not to be a giant is none', planets.get('HD 40307 b')[11] < 10, planets.get('HD 40307 b'));
   const names = json('stars-names.json.gz'),
     dead = new Set(json('milkyway-pulsars.json.gz').map(p => p[0])),
     astray = systems.filter(s => !(s[0] in names.facts) && !dead.has(s[0])).map(s => s[1]);
@@ -321,6 +371,43 @@ check('no row of any planet has a gap in it', !odd.all.length && / Gaia /.test(o
       two: U.items.find('GW190814').text,
     };
   });
+  // the heat of a birth, a shape in percent: only where somebody has measured what it takes
+  const rows = await uni(
+    async (U, l) => {
+      const out = {};
+      for (const n of l) {
+        const x = U.items.find('planet:' + n);
+        out[n] = x ? { ...Object.fromEntries(await x.facts(U.days())), text: x.text } : null;
+      }
+      return out;
+    },
+    [...OLD, ...EGGS, 'Beta Pictoris c', 'MWC 758 c', 'WASP-12 b', 'HD 40307 b'],
+  );
+  const warm = OLD.filter(n => !/°C$/.test(rows[n]?.['Temperature without air']) || rows[n].Temperature);
+  check(
+    'the warmth of ordinary planets is not called heat from their birth',
+    !warm.length,
+    warm.map(n => [n, rows[n]]),
+  );
+  check('that of a young planet that was seen is', /still hot from its birth/.test(rows['Beta Pictoris c'].Temperature), rows);
+  check(
+    'text and facts of MWC 758 c agree: it is hot',
+    /^227 °C, .*from its birth/.test(rows['MWC 758 c'].Temperature) && !/\bcold\b/i.test(rows['MWC 758 c'].text),
+    rows['MWC 758 c'],
+  );
+  const sure = EGGS.filter(n => !rows[n]?.Shape || /\d/.test(rows[n].Shape));
+  check(
+    'no number for a shape that nobody can work out',
+    !sure.length,
+    sure.map(n => [n, rows[n]?.Shape]),
+  );
+  check('but one where size and mass were measured', /\b\d\d percent longer/.test(rows['WASP-12 b'].Shape), rows['WASP-12 b']);
+  check(
+    'WASP-12 b is dark and glows: the text goes with the bright ball beside it',
+    /reflects almost no light/.test(rows['WASP-12 b'].text) && /glows orange by itself/.test(rows['WASP-12 b'].text),
+    rows['WASP-12 b'].text,
+  );
+  check('HD 40307 b is no giant', /^at least 4/.test(rows['HD 40307 b'].Mass), rows['HD 40307 b']);
   check('a doubt is about what it is, not whether it is there', /whether it is a planet/.test(told.doubt), told);
   check(
     'a planet far outside gets almost no light and glows by itself',

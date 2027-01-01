@@ -253,10 +253,22 @@ async function planets() {
     if (r.k2_name !== r.pl_name) more(r.pl_name, r.k2_name);
     more('star ' + r.pl_name, r.epic_id);
   }
-  const { NOTES, EXTRA, BETTER, SUNS } = await import('./worlds-notes.mjs'),
+  const msini = new Map(
+      rows(
+        got(
+          'msini.csv',
+          TAP.replace('select+', 'select+pl_name,pl_msinie+from+pscomppars+where+pl_bmasselim=1+and+pl_msinie+is+not+null'),
+        ).toString(),
+      ).map(r => [r.pl_name, r.pl_msinie]),
+    ),
+    { NOTES, EXTRA, BETTER, SUNS } = await import('./worlds-notes.mjs'),
     hosts = new Map();
   for (const r of list) {
     if (!hosts.has(r.hostname)) hosts.set(r.hostname, []);
+    // where only an upper limit is known and no size, the least that it weighs says more about it: HD 40307 b is no giant of 1,200 Earths,
+    // only because nobody could rule that out (Kiefer and others 2021), but weighs four or a little more
+    const least = r.pl_bmasselim === '1' && !r.pl_rade && msini.get(r.pl_name);
+    if (least) Object.assign(r, { pl_bmasse: least, pl_bmasselim: '0', pl_bmassprov: 'Msini' });
     hosts.get(r.hostname).push(Object.assign(r, BETTER[r.pl_name]));
   }
   const places = [], // who found them
@@ -361,8 +373,11 @@ async function planets() {
             where(p.disc_facility),
             num(p.pl_trueobliq || p.pl_projobliq, 3),
             +p.pl_controv_flag || 0,
-            // 1: the year is at least so long, 2: the orbit is at least so wide
-            +(limit(p.pl_orbperlim) === 'least') + 2 * (limit(p.pl_orbsmaxlim) === 'least'),
+            // 1: the year is at least so long, 2: the orbit is at least so wide, 4: the warmth is its own, seen in its light, and not worked
+            // out from its star. For planets that were photographed the archive gives just that (see its description of pl_eqt)
+            +(limit(p.pl_orbperlim) === 'least') +
+              2 * (limit(p.pl_orbsmaxlim) === 'least') +
+              4 * (p.discoverymethod === 'Imaging' || !!p.seen),
           ]);
         }),
       pair,

@@ -129,18 +129,21 @@ async function address() {
     U.choose('jupiter');
     U.draw();
   });
-  const view = U => {
-      const v = U.rel(U.where('jupiter')),
+  const view = (U, id) => {
+      const v = U.rel(U.where(id)),
         n = Math.hypot(...v);
       return v.map(x => x / n).concat(n);
     },
     same = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < (i < 3 ? 0.01 : a[3] * 0.01)),
-    was = await uni(p, view);
+    was = await uni(p, view, 'jupiter');
   check('the address follows what one is at', await hash(p, '^#/astro/universe/jupiter/2040-01-02T03:04Z$'), await p.evaluate(() => location.hash)); // prettier-ignore
   await p.reload();
   await still(p);
   await until(p, U => U.chosen?.id === 'jupiter');
-  check('a page that is loaded again shows the same picture', same(was, await uni(p, view)), [was, await uni(p, view)]);
+  check('a page that is loaded again shows the same picture', same(was, await uni(p, view, 'jupiter')), [
+    was,
+    await uni(p, view, 'jupiter'),
+  ]);
   check('of the same day', (await when()).join() === 'false,2040-01-02T03:04', await when());
 
   // over to the map and back: everything stands as it was left
@@ -151,7 +154,10 @@ async function address() {
   await p.goBack();
   await p.waitForFunction(s => document.querySelector(s)?.getBoundingClientRect().height > 100, SPACE);
   await p.waitForTimeout(400);
-  check('coming back from another screen changes nothing', same(was, await uni(p, view)), [was, await uni(p, view)]);
+  check('coming back from another screen changes nothing', same(was, await uni(p, view, 'jupiter')), [
+    was,
+    await uni(p, view, 'jupiter'),
+  ]);
 
   // the same link once more is a wish to go there
   await uni(p, U => (U.jump('mars'), U.choose('mars'), U.draw()));
@@ -169,6 +175,21 @@ async function address() {
   await q.goto(site.base + '#/astro/universe');
   await still(q);
   check('the next visit goes on there', (await near(q, 'neptune')) && (await chosen(q)) === 'neptune', await chosen(q));
+  await q.close();
+  // the app opened from the home screen of a phone has no address at all
+  await uni(p, U => {
+    U.jump('neptune', { far: 9e5, from: [0.3, -0.5, 0.8] });
+    U.choose('neptune');
+    U.draw();
+    dispatchEvent(new PageTransitionEvent('pagehide'));
+  });
+  const mine = await uni(p, view, 'neptune');
+  const r = await ctx.newPage();
+  await r.goto(site.base);
+  await still(r);
+  await until(r, U => U.chosen?.id === 'neptune');
+  const again = await uni(r, view, 'neptune');
+  check('and so does the app that is opened without an address', same(mine, again), [mine, again]);
   check('no error on the way (address)', !errs.length, errs);
   await ctx.close();
 

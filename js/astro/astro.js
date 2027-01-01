@@ -1429,7 +1429,7 @@ export async function astro() {
                         f: x => {
                           const moons = (x[2] * E.AU) / 384400;
                           return [
-                            `${moons.toFixed(moons < 1 ? 2 : 1)} × Moon`,
+                            `${moons.toFixed(moons < 1 ? 2 : 1)}\u00a0×\u00a0Moon`,
                             h('small', `${x[3].toFixed(1)} km/s`),
                             moons < 1 && h('span', { class: 'tag warn' }, 'Closer than the Moon'),
                           ];

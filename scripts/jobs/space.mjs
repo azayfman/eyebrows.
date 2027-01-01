@@ -265,7 +265,7 @@ export const space = {
           return { p: pack(thin(rows, 2e-5)), ...c };
         };
       for (const m of MISSIONS) {
-        const { id, n, launch, who, note, also, steps, over } = m,
+        const { id, n, launch, who, note, also, steps, stays, over } = m,
           words = {
             id,
             n,
@@ -275,6 +275,7 @@ export const space = {
             ...(also && { also }),
             ...(m.old && { done: true }),
             ...(steps && { steps }),
+            ...(stays && { stays: stays.map(([k, a, b]) => [k, d(at(a)), d(at(b))]) }),
             ...(over && { over: over[1], end: d(at(over[0])) }),
           },
           old = prev?.data?.find?.(x => x.id === id && x.p?.[0]?.length > 5),
@@ -307,11 +308,13 @@ export const space = {
     group: 'daily',
     every: DAY,
     min: 100,
-    v: 2,
+    limit: 15 * 60e3, // the first run asks for the long paths below
+    v: 3,
     source: 'NASA/JPL Small-Body Database',
     url: 'https://ssd.jpl.nasa.gov/',
     async run({ prev, extra }) {
       const { carrier, state, horizons, thin, pack } = await import('../orbits.mjs'),
+        { earthAt } = await import('../../js/astro/ephem.js'),
         api = 'https://ssd-api.jpl.nasa.gov/',
         // blank values come first when JPL sorts, so bodies without a brightness are left out
         q = (more, where = { AND: ['H|DF'] }) =>
@@ -320,38 +323,72 @@ export const space = {
           ),
         // dwarf planets, bodies that craft have visited, famous asteroids and three comets
         known =
-          '1 2 3 4 10 16 21 243 253 433 588 617 624 951 1036 1221 1566 1862 2060 2062 2867 3200 3548 4179 5535 10199 11351 15094 20000 21900 25143 28978 50000 52246 65803 90377 90482 99942 101955 136108 136199 136472 152830 162173 225088 1P 2P 67P'.split(
+          '2 3 10 588 624 1036 1221 1566 1862 2060 2062 3200 10199 20000 28978 50000 55565 90377 90482 120347 136108 136199 136472 174567 208996 225088 307261 532037 1P 2P 67P'.split(
+            ' ',
+          ),
+        // those that a craft has been to or is going to, with JPL's own path since 1990: a spacecraft beside them has to be beside
+        // them in the picture too. Within 1,500 km
+        visited =
+          '1 4 16 21 243 253 433 617 951 2867 3548 4179 5535 9969 11351 15094 21900 25143 52246 65803 98943 99942 101955 132524 152830 162173 486958'.split(
             ' ',
           );
       const [pha, main, famous, soon, big] = await Promise.all([
         q('&sb-group=pha&sort=H&limit=250'),
         q('&sb-class=MBA&sort=H&limit=60'),
-        q('', { OR: known.map(k => 'pdes|EQ|' + k) }),
+        q('', { OR: [...known, ...visited].map(k => 'pdes|EQ|' + k) }),
         get(api + 'cad.api?dist-max=0.05&date-min=now&date-max=%2B60&fullname=true'),
         // the larger ones that come closer than about 8 times the Moon in the next ten years
         get(api + 'cad.api?dist-max=0.02&h-max=21&date-min=now&date-max=%2B3650&fullname=true'),
       ]);
       const near = [...soon.data, ...big.data]
-        .map(d => [d.at(-1).trim(), d[3], r(d[4], 5), r(d[7], 1), +d[10], r(+d[2] - 2451545, 3), d[0]])
+        .map(d => [d.at(-1).trim(), d[3], r(d[4], 8), r(d[7], 1), +d[10], r(+d[2] - 2451545, 4), d[0]])
         .filter((x, i, l) => l.findIndex(y => y[6] === x[6] && y[5] === x[5]) === i)
         .sort((a, b) => a[5] - b[5]);
       // orbits for the visitors too, so that they can be found and drawn
       const have = new Set([...pha.data, ...main.data, ...famous.data].map(x => x[12])),
         want = [...new Set(near.map(x => x[6]))].filter(k => !have.has(k)),
-        visitors = want.length
-          ? await q('', { OR: want.map(k => `pdes|RE|^${k.replace(/ /g, '.')}$`) }).catch(e => {
-              console.warn('   asteroids visitors', e.message);
-              return { data: [] };
-            })
-          : { data: [] };
+        visitors = [];
+      // a name with a space in it can only be asked for as a pattern, and JPL goes through its whole list for each: a few at a time
+      for (let i = 0; i < want.length; i += 12)
+        await q('', { OR: want.slice(i, i + 12).map(k => (/ /.test(k) ? `pdes|RE|^${k.replace(/ /g, '.')}$` : 'pdes|EQ|' + k)) })
+          .then(j => visitors.push(...j.data))
+          .catch(e => console.warn('   asteroids visitors', e.message));
       const Y = 365.25,
         now = Date.now() / DAY - 10957.5,
         old = new Map((prev?.data?.orbits || []).filter(o => Array.isArray(o[12])).map(o => [o[0], o])),
         carry = carrier(now - 11 * Y, now + 11 * Y),
         fine = new Set(known),
+        /** Its passes inside the orbit of the Moon, or hardly outside of it. */
+        passes = k => near.filter(y => y[6] === k && y[2] < 0.003),
+        t = d => (d + 10957.5) * DAY,
+        /**
+         * JPL's own path of a body: since 1990 for those that craft have been to, within 1,500 km. Where it passes inside the orbit of
+         * the Moon the Earth bends it, and the picture has to be right within 50 km. The page's own Earth is up to 1,400 km from JPL's,
+         * so for those days the path is asked for from the middle of the Earth and put on the Earth of the page.
+         */
+        exactly = async (k, passes) => {
+          const from = visited.includes(k) ? Date.parse('1990-01-01T00:00Z') : t(now - 11 * Y),
+            to = t(now + 11 * Y),
+            close = passes.map(x => [Math.floor(x[5]) - 2.5, Math.floor(x[5]) + 3.5]),
+            inside = d => close.some(([a, b]) => d >= a && d <= b),
+            rows = await horizons(get, k + ';', [[from, to, '2d']]);
+          let all = rows.filter(x => !inside(x[0]));
+          for (const [a, b] of close) {
+            const side = await horizons(get, k + ';', [[t(a), t(b), '1h']], 399);
+            all.push(
+              ...side.map(([d, ...x]) => {
+                const e = earthAt(d),
+                  [p, q] = [earthAt(d - 0.01), earthAt(d + 0.01)];
+                return [d, ...x.map((v, i) => (i < 3 ? v + e[i] : v + (q[i - 3] - p[i - 3]) / 0.02))];
+              }),
+            );
+          }
+          all = all.sort((x, y) => x[0] - y[0]);
+          return pack(thin(all, d => (inside(d) ? 3e-7 : 1e-5)));
+        },
         orbits = [],
         seen = new Set();
-      for (const x of [...famous.data, ...main.data, ...pha.data, ...(visitors.data || [])]) {
+      for (const x of [...famous.data, ...main.data, ...pha.data, ...visitors]) {
         const name = x[0].trim(),
           el = x.slice(1, 8).map(Number);
         if (seen.has(name) || el.some(v => !Number.isFinite(v)) || el[0] >= 1) continue;
@@ -368,21 +405,30 @@ export const space = {
             x[11],
           ],
           was = old.get(name);
-        // the same orbit as last time that still reaches far enough ahead needs no new work
-        if (was && [1, 2, 3, 4, 5, 6, 7].every(i => was[i] === row[i]) && was[12].at(-1)[0] > now + 10 * Y) row.push(was[12]);
-        else if (x[12] === '99942')
-          // the Earth will bend this one's path so sharply in 2029 that only JPL's own path will do
-          row.push(
-            pack(thin(await horizons(get, '99942;', [[Date.now() - 11 * Y * DAY, Date.now() + 11 * Y * DAY, '1d']]), 2e-4)),
-          );
-        else row.push(pack(thin(carry(el[6] - 2451545, state(el)), fine.has(x[12]) ? 3e-4 : 6e-4), 5));
+        // the same orbit as last time that still reaches far enough ahead needs no new work, unless a close pass has been found since
+        if (
+          was &&
+          passes(x[12]).every(y => was[12].some(z => Math.abs(z[0] - y[5]) < 1.5)) &&
+          [1, 2, 3, 4, 5, 6, 7].every(i => was[i] === row[i]) &&
+          was[12].at(-1)[0] > now + 10 * Y
+        )
+          row.push(was[12]);
+        else if (visited.includes(x[12]) || passes(x[12]).length) row.push(await exactly(x[12], passes(x[12])));
+        else {
+          // what comes past the Earth is looked at from close by
+          const [tol, digits] = near.some(y => y[6] === x[12]) ? [1e-4, 6] : [fine.has(x[12]) ? 3e-4 : 6e-4, 5];
+          row.push(pack(thin(carry(el[6] - 2451545, state(el)), tol), digits));
+        }
         orbits.push(row);
         await new Promise(ok => setImmediate(ok)); // other jobs run at the same time and must not wait
       }
+      // when the question about the visitors fails, those of the last time are still there
+      for (const [name] of near) if (!seen.has(name) && old.has(name) && seen.add(name)) orbits.push(old.get(name));
       const page = await get('https://ssd.jpl.nasa.gov/sats/discovery.html', { as: 'text' }).catch(() => ''),
         moons = Object.fromEntries([...page.matchAll(/Satellites\s+of\s+(\w+):\s*(\d+)/g)].map(m => [m[1].toLowerCase(), +m[2]]));
       extra.asOf = new Date().toISOString().slice(0, 10);
-      extra.note = 'Orbits follow the pull of the planets for eleven years either way.';
+      extra.note =
+        'Orbits follow the pull of the planets for eleven years either way, and since 1990 for those that a spacecraft has visited.';
       return { orbits, near, moons: Object.keys(moons).length > 4 ? { ...moons, asOf: extra.asOf } : prev?.data?.moons || null };
     },
   },

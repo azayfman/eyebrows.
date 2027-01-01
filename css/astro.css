@@ -211,6 +211,10 @@
 .astro .dates select {
   margin: 6px 0;
 }
+/* the table stands in a narrow column */
+.astro .dates :is(th, td).n {
+  white-space: normal;
+}
 .astro .dates td small {
   display: block;
   color: var(--dim);

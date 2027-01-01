@@ -1,7 +1,7 @@
 // Everything that can be selected in Astro: what it is called, where it is on a day, and how exact that is.
 import { snap } from '../core/net.js';
 import { day, fold, num } from '../core/dom.js';
-import { craftAt, how, known as placed, outside } from './craft.js';
+import { craftAt, hostOn, how, known as placed, outside } from './craft.js';
 import { brightOn, brightness, cometAt, closest, needs, readComets } from './comets.js';
 import * as E from './ephem.js';
 
@@ -215,7 +215,11 @@ export function sizeOf([name, , , , H]) {
 }
 const round2 = x => num(+x.toPrecision(2));
 const byNumber = n => D.rocks.orbits.find(o => o[0].startsWith(n + ' ') || o[0].startsWith(n + '/')),
-  hostOf = c => c.then && (E.byId(c.then) ? c.then : byNumber(c.then)?.[0]);
+  /** The id of the body at which a craft is on a day, or at which its path ends. */
+  hostOf = (c, d) => {
+    const to = hostOn(c, d);
+    return to && (E.byId(to) ? to : byNumber(to)?.[0]);
+  };
 /** Position from the Sun in AU, or null when nobody knows it for that day. */
 export function where(id, d) {
   const o = find(id);
@@ -248,7 +252,7 @@ export function about(id, d) {
       : '';
   }
   if (o?.type !== 'craft') return '';
-  const host = hostOf(o.x);
+  const host = hostOf(o.x, d);
   return outside(o.x, d, host && ({ moon: 'the Moon', earth: 'the Earth' }[host] || shortName(host)));
 }
 /** The limits stated here are measured in tests/astro-numbers.test.mjs. */
@@ -280,7 +284,10 @@ export function exact(id, d) {
   if (o.type === 'rock') {
     const p = o.x[12];
     return d >= p[0][0] && d <= p.at(-1)[0]
-      ? "Mostly within 0.001 AU (150,000 km) of JPL's path. For comets, and after a close pass of the Earth, up to 0.01 AU"
+      ? // those that craft have been to, or that come very close, follow JPL's own path
+        p[0][0] < -3000
+        ? "Within 2,000 km of JPL's path"
+        : "Mostly within 0.001 AU (150,000 km) of JPL's path. For comets, and after a close pass of the Earth, up to 0.01 AU"
       : `An estimate: the pull of the planets is only followed from ${new Date(E.time(p[0][0])).getFullYear()} to ${new Date(E.time(p.at(-1)[0])).getFullYear()}`;
   }
   if (o.type === 'comet') {
@@ -316,7 +323,7 @@ export const fixed = o => (o.type === 'messier' ? [o.x[6], o.x[7]] : o.type === 
 export function company(c, d) {
   const v = where(c.id, d);
   if (!v) return '';
-  const list = [...E.PLANETS.map(p => p.id), 'moon', !E.byId(c.then) && hostOf(c)].filter(Boolean),
+  const list = [...E.PLANETS.map(p => p.id), 'moon', !E.byId(hostOn(c, d)) && hostOf(c, d)].filter(Boolean),
     [id, far] = list.map(id => [id, Math.hypot(...where(id, d).map((x, i) => x - v[i])) * E.AU]).sort((a, b) => a[1] - b[1])[0],
     high = far - (find(id).x.r || 0),
     w = how(c, d);

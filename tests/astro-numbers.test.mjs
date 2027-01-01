@@ -89,10 +89,37 @@ for (const [n, d, ...v] of JPL.loose) {
     if (k < best[0]) best = [k, E.time(d)];
   }
   check(
-    'Apophis passes 38,000 km from the middle of the Earth on 13 April 2029 at 21:46',
-    Math.abs(best[0] * E.AU - 38000) < 1500 && minutes(best[1], utc('2029-04-13T21:46')) < 10,
+    'Apophis passes 38,012 km from the middle of the Earth on 13 April 2029 at 21:46',
+    Math.abs(best[0] * E.AU - 38012) < 60 && minutes(best[1], utc('2029-04-13T21:46')) < 5,
     [best[0] * E.AU, new Date(best[1]).toISOString()],
   );
+}
+// what craft have been to follows JPL's own path since 1990 (from JPL Horizons, seen from the middle of the Sun)
+for (const [n, t, v] of [
+  ['4 Vesta', '2011-08-01T00:00', [1.4705765, -1.6806793, -0.1281265]],
+  ['4 Vesta', '2000-01-01T00:00', [-1.3583808, -1.6694347, 0.2153732]],
+  ['4 Vesta', '2035-06-01T00:00', [-1.78869, 1.6555418, 0.1689936]],
+  ['1 Ceres', '2015-03-06T00:00', [0.2397882, -2.8542515, -0.1338801]],
+  ['433 Eros', '2001-02-12T00:00', [1.3043197, 0.5520651, 0.2655253]],
+  ['101955 Bennu', '2020-10-20T00:00', [-0.5770392, -1.2189217, -0.1266345]],
+  ['162173 Ryugu', '2019-02-21T00:00', [0.6390284, -1.2479736, 0.1031116]],
+  ['25143 Itokawa', '2005-11-25T00:00', [-0.622856, -0.7215594, 0.009187]],
+  ['65803 Didymos', '2022-09-26T00:00', [1.0444803, 0.0716072, -0.0582901]],
+  ['486958 Arrokoth', '2019-01-01T00:00', [12.0448326, -41.5425676, 1.4753704]],
+  ['153814 (2001 WN5)', '2028-06-26T05:23', [0.0848905, -1.0131691, -0.001404]],
+]) {
+  const o = rocks.orbits.find(o => o[0].startsWith(n + ' ') || o[0] === n),
+    km = o ? apart(E.follow(o[12], E.days(utc(t))), v) * E.AU : NaN;
+  check(`${n} within 2,000 km of JPL in ${t.slice(0, 4)}`, km < 2000, km);
+}
+{
+  // JPL's table of passes and the path that is drawn have to tell the same: within one part in 25, closer than the Moon one in 100
+  const wrong = rocks.near.flatMap(([name, when, far, , , t]) => {
+    const p = rocks.orbits.find(o => o[0] === name)?.[12],
+      ours = p && apart(E.follow(p, t), E.earthAt(t));
+    return p && Math.abs(ours / far - 1) < (far < 0.00257 ? 0.01 : 0.04) ? [] : [[name, when, far, ours]];
+  });
+  check('every pass is as close on its path as JPL says', !wrong.length, wrong);
 }
 for (const n of [
   '1 Ceres',

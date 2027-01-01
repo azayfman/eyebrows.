@@ -1,4 +1,10 @@
 // A few plain sentences about the planets and moons, and the numbers that Astro does not have.
+/**
+ * The bright rings of Saturn, as everything here tells it. Across: the outer edge of the A ring is 136,775 km from the middle of Saturn
+ * (NASA, Saturnian Rings Fact Sheet, https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html). Thick: "typically about 30 feet"
+ * (NASA, https://science.nasa.gov/saturn/facts/).
+ */
+export const SATURN_RINGS = { across: '270,000 km', thick: 'about ten metres' };
 export const ABOUT = {
   mercury: 'The smallest planet and the fastest. It has hardly any air, so its craters stay as they are for billions of years.',
   venus:
@@ -7,8 +13,7 @@ export const ABOUT = {
   mars: 'A cold desert with the highest volcano and one of the longest canyons known. Water once flowed here.',
   jupiter:
     'The largest planet. What we see are clouds in fast streams, and a storm wider than the Earth that has blown for centuries.',
-  saturn:
-    'Its rings are pieces of ice, from dust to the size of houses, spread over 280,000 km but only some tens of metres thick.',
+  saturn: `Its rings are pieces of ice, from dust to the size of houses. They are ${SATURN_RINGS.across} across, but mostly only ${SATURN_RINGS.thick} thick.`,
   uranus: 'It lies on its side, so each pole has 42 years of sunlight and then 42 years of night. Thin dark rings go around it.',
   neptune: 'The farthest planet, with the fastest winds measured anywhere among the planets.',
   pluto:
@@ -22,6 +27,8 @@ export const ABOUT = {
   Callisto: 'One of the oldest faces in the solar system: craters over craters, their fresh ice shining.',
   Amalthea: 'The largest of the inner moons of Jupiter, very red, and longer than it is wide.',
   Mimas: 'Known for the crater Herschel, a third as wide as the moon itself.',
+  S2009_S_1:
+    'A lump of ice some 300 metres wide in the B ring. Cassini found it in 2009 by the long shadow it threw on the rings.',
   Enceladus:
     'The whitest world we know. From cracks at its south pole, water of a hidden ocean sprays into space and feeds a ring.',
   Tethys: 'Almost pure ice, with a canyon that runs three quarters of the way around it.',

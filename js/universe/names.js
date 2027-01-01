@@ -2,6 +2,9 @@
 // spaces, dashes and accents do not count, and the usual short forms of catalogues mean the same as the long ones.
 import { fold } from '../core/dom.js';
 
+/** The name of a moon that has only a number yet, as astronomers write it: S2009_S_1 is S/2009 S 1. */
+export const moonName = id => id.replace(/^S(\d{4})_([A-Z])_?(\d+)$/, 'S/$1 $2 $3');
+
 // what stands on the right is what both sides become; only in front of a number
 const SHORT = [
     [/\bmessier(?= ?\d)/g, 'm'],

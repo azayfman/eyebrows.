@@ -249,10 +249,27 @@ const travel = async () => {
     );
     check(`${l.id}: takes some seconds, however far it is`, l.secs > 1.3 && l.secs < 9.6, l);
     check(`${l.id}: never touches anything on the way`, l.low > 1.0005, l);
-    check(`${l.id}: the picture turns evenly`, l.turn < 0.16 && l.jump < 0.16, l);
+    check(`${l.id}: the picture turns evenly`, l.turn < 0.1 && l.jump < 0.1, l);
     check(`${l.id}: stands still at the end`, l.rest === 0 && l.warp < 0.3, l);
   }
   check('the lines of light belong to the long flights', legs[3].fastest > 1e14 && legs[0].fastest < 3e6, legs[3]);
+  // where the things stand depends on the day, and on some days a flight has to turn and to roll at once
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const l = await fly('moon', "S.t += 4 * 864e5; U.jump('earth'); run(0.5);"),
+      tilt = await uni(p, `return Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(U.cam.q).z);`);
+    days.push([l.turn, l.jump, tilt, l.off].map(v => +v.toFixed(3)));
+  }
+  check(
+    'on no day is the picture whirled around',
+    days.every(([turn, jump]) => turn < 0.1 && jump < 0.1),
+    days,
+  );
+  check(
+    'and it stands upright at the end',
+    days.every(([, , tilt, off]) => tilt < 0.12 && off < 0.02),
+    days,
+  );
   check('the camera counts from what is close', legs[3].at === 'a star' && legs[6].at === 'a deep star', legs[6].at);
   // from the far side of a planet and of the Sun
   const around = [

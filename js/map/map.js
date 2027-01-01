@@ -23,6 +23,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
+import { goHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
@@ -719,12 +720,12 @@ function build() {
       crowded();
     };
     rows[l.id]();
-    return h(
+    return (rows[l.id].line = h(
       'div',
       { style: { '--lc': l.color } },
       h('label', { class: 'lay' }, inp, h('span', { class: 'n' }, l.name), c, sub),
       under,
-    );
+    ));
   }
   const counts = {};
   function layerPanel() {
@@ -850,6 +851,25 @@ function build() {
       { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
   }
+  /** Where the chosen thing is, as { lat, lon, name }. */
+  const spotNow = name => {
+      const [lon, lat] = S.sel.pos || S.at;
+      return { lat, lon, name };
+    },
+    onward = (label, hash) =>
+      btn(
+        label,
+        () => {
+          const p = spotNow(S.sel.here || S.sel.placeName);
+          goHere(p, 'map');
+          location.hash = `${hash}${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`;
+        },
+        'sm',
+      ),
+    geoint = name =>
+      btn('Open in Geoint', () => (location.hash = geoLink(spotNow(name))), 'sm', {
+        title: 'Older satellite pictures, Sun and shadow, and what is near it',
+      });
   /* How far a thing can have moved since it was seen. Around the poles a circle is no circle on the map, so none is drawn there. */
   function reach(at, km) {
     const ok = at && km && Math.abs(at[1]) + km / 111 < 85,
@@ -943,17 +963,21 @@ function build() {
             },
             'sm',
           ),
-        at &&
-          btn(
-            'Open in Geoint',
-            () => {
-              const [lon, lat] = S.sel.pos || S.at;
-              location.hash = geoLink({ lon, lat, name: d.title });
-            },
-            'sm',
-            { title: 'Older satellite pictures, Sun and shadow, and what is near it' },
-          ),
+        at && (!d.placeName || d.here === false) && geoint(d.title),
       ),
+      // for a place: straight on to what the other parts of the app know about it
+      at &&
+        d.placeName &&
+        d.here !== false && // the middle of a country or a sea is no place one looks at
+        h(
+          'div',
+          { class: 'row', style: { marginTop: '9px' }, role: 'group', 'aria-label': 'More about this place' },
+          h('span', { class: 'fine' }, 'More about this place:'),
+          onward('Crimes', '#/map/crime/'),
+          onward('Cameras', '#/cameras/'),
+          onward('Night sky', '#/astro/sky/'),
+          geoint(d.placeName),
+        ),
       d.links?.length &&
         h(
           'div',
@@ -1079,6 +1103,7 @@ function build() {
       d.facts.unshift(['Nearest city', `${near.name}, ${near.d.toFixed(0)} km`]);
       if (near.d < 30) {
         const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
+        d.here = near.name;
         d.placeName = `Near ${[near.name, land].filter(Boolean).join(', ')} (${d.placeName})`;
       }
       again();
@@ -1114,9 +1139,9 @@ function build() {
       .sort((a, b) => flat(a) - flat(b))
       .filter(f => !seen.has(keyOf(f)) && seen.add(keyOf(f)));
   }
-  const keyOf = f => f.layer.source + (f.properties.i ?? f.properties.id ?? 'c' + f.properties.cluster_id);
+  const keyOf = f => f.layer.source.replace('~', '') + (f.properties.i ?? f.properties.id ?? 'c' + f.properties.cluster_id);
   const itemOf = f => {
-    const id = f.layer.source.slice(2),
+    const id = f.layer.source.slice(2).replace('~', ''), // the path of a storm belongs to the storm
       d = f.layer.source[0] === 'V' ? S.viewData[id] : S.data[id];
     return { id, d, i: d?.take ? d.take(f) : f.properties.i };
   };
@@ -1264,7 +1289,7 @@ function build() {
         k = l.map(x => x.title).join() + failed + old,
         line = x => [
           h('span', { class: 't' }, x.title),
-          h('span', { class: 's' }, [x.source, ago(x.at)].filter(Boolean).join(', ')),
+          h('span', { class: 's' }, [x.why, x.source, ago(x.at)].filter(Boolean).join(', ')),
         ];
       // a list somebody is walking through with the keyboard stays as it is until it has really changed
       if (k === feedKey && feedB.contains(document.activeElement)) return;
@@ -1575,6 +1600,7 @@ function build() {
     travel(() => map.flyTo({ ...start(), padding: padding(), duration: 1500 }));
   };
   S.go = p => {
+    if (!p.country && !p.area) goHere(p, 'map');
     boardEl.classList.remove('full'); // or it would cover the place
     if (compact()) sheet('item');
     // "Paris" alone could be the one in France or the one in Texas, so a case gets the longer name
@@ -1588,6 +1614,7 @@ function build() {
         facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean),
         placeName: round && !p.country && !round.startsWith(p.name) ? `${p.name}, ${round}` : p.name,
         send: p.country && ['country', p.name],
+        here: !p.country && !p.area && p.name,
         by: p.by,
       },
       [p.lon, p.lat],
@@ -1599,6 +1626,21 @@ function build() {
   S.redraw = async id => {
     await ready;
     return S.on.has(id) ? refresh(id).then(area.draw) : turn(id, true);
+  };
+  /** Switches on a layer, or a colour for the countries, that was chosen outside the map, and shows its line among the layers. */
+  S.show = async id => {
+    const L = LAYERS[id],
+      name = L?.name || MEASURES.find(m => m.id === id)?.name;
+    if (!name) return;
+    const going = L ? turn(id, true) : chooseMeasure(id);
+    const line = L ? rows[id]?.line : pick,
+      group = line?.closest('details');
+    if (group) group.open = true;
+    if (!compact()) line?.scrollIntoView({ block: 'nearest' });
+    line?.classList.add('found');
+    setTimeout(() => line?.classList.remove('found'), 2600);
+    toast(`“${name}” is on the map. Switch it off under Layers.`);
+    await going;
   };
   new ResizeObserver(() =>
     requestAnimationFrame(() => {

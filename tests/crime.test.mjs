@@ -624,6 +624,8 @@ export const SOURCES = [
   S('calls', { lat: 40, kind: 'live', lag: 0, late: 'within minutes, later when busy', whole: true }),
   S('monthly', { lat: 45, lag: 60, late: 'about 2 months later', coarse: 'month' }),
   S('police', { lat: -40, calls: true }),
+  S('acts', { lat: -62 }),
+  S('rounds', { lat: -62, calls: true }),
   S('slow', { lat: -40, kind: 'live', lag: 0, hours: 7, late: 'about 7 hours later' }),
   S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 'area', whole: true }),
   // a list that is renewed at night, one whose answer comes in two parts, and one that knows only of wildfires, by itself in Portugal
@@ -1012,6 +1014,8 @@ const jobs = [
         'forest.test': [crime(5, 'Grass fire', 0.1, { lat: -45.1 })],
         'one.test': [crime(6, 'THEFT', 6, { lat: -50 })],
         'two.test': () => ({ status: 503, body: '' }),
+        'acts.test': [crime(7, 'THEFT', 6, { lat: -62 }), crime(8, 'THEFT', 7, { lat: -62 })],
+        'rounds.test': [crime(9, 'FIGHT', 6, { lat: -62 })],
       }),
       { p, board } = t,
       go = async at => {
@@ -1054,6 +1058,12 @@ const jobs = [
       ),
       await board.innerText(),
     );
+    await go('-62.0, -100.0');
+    check(
+      'where there are both, crimes and calls are counted apart',
+      await t.says(/2 reported crimes and 1 call to the police within/),
+      await t.head(),
+    );
     check('no errors with calls', !t.errs.length, t.errs);
     await t.ctx.close();
   },
@@ -1091,7 +1101,7 @@ const jobs = [
     /* the list of them all */
     await p.getByRole('tab', { name: 'Covered places' }).click();
     await p.getByRole('table', { name: 'Places with open data' }).waitFor();
-    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 11);
+    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 13);
     await p.locator('.board tbody tr', { hasText: 'monthly office' }).click();
     check('a place in it can be opened', await t.says(/within 1 km of monthly/), await board.innerText());
     /* a whole country */

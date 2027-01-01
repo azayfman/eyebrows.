@@ -1,8 +1,8 @@
 // Public cameras side by side: the list of them all, and a wall of tiles that plays their live video.
-import { h, set, btn, fold, regionName, toast } from '../core/dom.js';
+import { h, set, btn, fold, toast } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { snap } from '../core/net.js';
-import { STATES, nearestCity, sun } from '../core/geo.js';
+import { sun } from '../core/geo.js';
 import { dist } from '../core/units.js';
 import { roadCam, viewCam } from '../map/layers.js';
 import { camera, isChannel, isLive, watchable } from './camera.js';
@@ -45,22 +45,21 @@ export const useful = c => c.r[3] || !c.view || watchable({ yt: c.r[5] });
 const words = new WeakMap(); // camera -> its searchable text, worked out when first needed
 /** Whether a camera has all these words in its name, its owner's or its park's. The name of a road is found however it is written. */
 export const named = text => {
-  const [, kind, n] = text.trim().match(/^([a-z]{1,3})[ -]?(\d{1,4}[a-z]?)$/i) || [],
-    // "I-5" must find "I 5" and "I5", but not "I-55"
-    road = kind && new RegExp(`(^|[^a-z0-9])${kind}[ -]?0*${n}([^a-z0-9]|$)`, 'i'),
-    want = fold(text.trim()).split(/\s+/).filter(Boolean);
+  const roads = [],
+    rest = fold(text)
+      .replace(/\binterstate\s+(?=\d)/g, 'i-')
+      // "I-5" must find "I 5" and "I5", but not "I-55"
+      .replace(/(?<=^|\s)([a-z]{1,3})[ -]?0*(\d{1,4}[a-z]?)(?=\s|$)/g, (_, kind, n) => {
+        roads.push(new RegExp(`(^|[^a-z0-9])${kind}[ -]?0*${n}([^a-z0-9]|$)`));
+        return '';
+      }),
+    want = rest.split(/\s+/).filter(Boolean);
   return c => {
     if (!words.has(c)) words.set(c, fold([c.r[0], c.by[c.r[4]], c.view && c.r[7]].filter(Boolean).join(' ')));
-    return road ? road.test(words.get(c)) : want.every(w => words.get(c).includes(w));
+    const has = words.get(c);
+    return roads.every(r => r.test(has)) && want.every(w => has.includes(w));
   };
 };
-/** "near Saraburi, Thailand": the closest town, for cameras whose name says little about where they are. Empty when all are far. */
-export async function near({ la, lo }) {
-  const t = await nearestCity(la, lo).catch(() => null);
-  if (!t || t.d > 100) return '';
-  const land = t.cc === 'US' ? STATES[t.st] : regionName(t.cc);
-  return (t.d < 20 ? 'near ' : dist(t.d) + ' from ') + t.name + (land && land !== t.name ? ', ' + land : '');
-}
 
 /* ---- the reader's own choice, kept in this browser ---- */
 const MINE = 'cams.mine', // [[picture, video, name, owner, latitude, longitude], ...], in the order in which they were added
@@ -117,6 +116,15 @@ export function star(c, title) {
   draw();
   return b;
 }
+
+/* When somebody last touched the page, for videos that must not go on for nobody */
+let touched = Date.now();
+for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'])
+  addEventListener(e, () => (touched = Date.now()), { capture: true, passive: true });
+/** For how many milliseconds nobody has touched anything. */
+export const idle = () => Date.now() - touched;
+/** Even a video that was started by hand ends after this long without a touch. */
+export const LONG = 60 * 60e3;
 
 /** Cameras from everywhere, as wallOf().show() takes them: one of each owner in turn, those with video first, and where it is day. */
 export function mix(some) {

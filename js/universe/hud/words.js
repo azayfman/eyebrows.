@@ -32,6 +32,9 @@ const ONE = {
   hole: 'Black hole of a dead star',
   merger: 'Two black holes that merged',
   part: 'Part of the Milky Way',
+  town: 'City',
+  land: 'Country',
+  home: 'On the Earth',
 };
 /** What a thing is, from its kind and the name of the list it stands in: "Planets" -> "Planet". */
 export const one = (many, kind, name) =>

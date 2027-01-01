@@ -408,7 +408,7 @@ const jobs = [
     const readers = await row(/^License plate readers/);
     check('a count for the whole world does not say "here"', /\d{3},\d{3}/.test(readers) && !/\d here/.test(readers), readers);
     await until(p, () => S.state.cells?.viewErr);
-    const cells = await row(/^Cell towers/);
+    const cells = await row(/^Phone cells/);
     check(
       'a missing piece of the map is told and not taken for an empty place',
       /failed/.test(cells) && /not on this site/.test(cells),

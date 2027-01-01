@@ -1,4 +1,4 @@
-// What the universe is made of, in the order in which it is loaded: what one sees first comes first.
+// What the universe is made of, in the order in which it is loaded: what one sees first comes first (see bring() in universe.js).
 // Each file holds { id, name, make(U) }, see docs/universe.md. A layer that cannot be loaded is left out; the rest works on.
 export const LAYERS = [
   ['stars', () => import('./layers/stars.js')],

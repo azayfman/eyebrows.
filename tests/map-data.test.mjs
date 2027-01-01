@@ -1,4 +1,5 @@
 // What the map's layers make of their sources: right places, right times, and a word about what is missing.
+import zlib from 'node:zlib';
 import { checks, serve, browser, context, open } from './lib.mjs';
 
 const { check, done } = checks('map data');
@@ -25,6 +26,13 @@ const event = (id, level, toHours, more = {}) => ({
     ...more,
   },
 });
+const storm = (name, id) => {
+  const e = event(id, 'Green', 48, { eventtype: 'TC', name, iscurrent: 'true' });
+  e.properties.url = {
+    geometry: `https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype=TC&eventid=${id}&episodeid=1`,
+  };
+  return e;
+};
 const warn = (id, areaDesc, geometry) => ({
   geometry,
   properties: {
@@ -69,7 +77,27 @@ const answers = {
     return pics.photos ? J({ features: pics.photos }) : { status: 503, body: '' };
   },
   'eventlist=EQ;TC': () => J({ features: [event(1, 'Red', -20), event(2, 'Orange', -200), event(3, 'Orange', 48)] }),
-  EVENTS4APP: () => J({ features: [event(3, 'Orange', 48), event(4, 'Green', -1)] }),
+  EVENTS4APP: () => J({ features: [event(3, 'Orange', 48), event(4, 'Green', -1), storm('Found-26', 8), storm('Lost-26', 9)] }),
+  'getgeometry?eventtype=TC&eventid=9': () => ({ status: 503, body: '' }),
+  'getgeometry?eventtype=TC&eventid=8': () => {
+    const part = (Class, geometry, more) => ({
+        geometry,
+        properties: { Class, fromdate: '2026-12-28T12:00:00', polygondate: '2026-12-31T18:00:00', ...more },
+      }),
+      around = { type: 'Polygon', coordinates: [[[10, 20], [12, 20], [12, 22], [10, 22], [10, 20]]] }, // prettier-ignore
+      line = { type: 'LineString', coordinates: [[8, 18], [9, 19]] }; // prettier-ignore
+    return J({
+      features: [
+        part('Point_Centroid', { type: 'Point', coordinates: [9, 19] }),
+        part('Poly_Green', around, { polygonlabel: '60 km/h' }),
+        part('Line_Line_0', line, { forecast: false }),
+        part('Line_Line_1', line, { forecast: true }),
+        part('Point_Polygon_Point_0', around, { polygonlabel: '31/12 06:00 UTC' }),
+        part('Point_Polygon_Point_1', around, { polygonlabel: '01/01 06:00 UTC' }),
+        part('Poly_Cones', around, { polygonlabel: 'Uncertainty Cones' }),
+      ],
+    });
+  },
   diseaseoutbreaknews: url => {
     asked.push(url);
     return J({
@@ -316,6 +344,66 @@ const station = (stationuuid, geo_lat, geo_long, more = {}) => ({
   geo_long,
   ...more,
 });
+/* Weather warnings: a list for Europe with areas, and only numbers for the other countries */
+/* Phone cells: [lat, lon, kind, country, network, area, number, reach, reports, day] */
+const CELLS = [
+  [1.5, 2.5, 2, 234, 10, 7, 256 * 9 + 1, 900, 40, 20000],
+  [1.5004, 2.5, 2, 234, 10, 7, 256 * 9 + 2, 900, 30, 20010], // the same station by its number
+  [1.503, 2.5, 2, 234, 10, 7, 256 * 9 + 3, 900, 5, 20000], // too, though 300 m off
+  [1.5002, 2.5001, 0, 234, 10, 7, 4711, 5000, 20, 19000], // another kind at the same spot
+  [1.5, 2.5, 2, 234, 15, 7, 256 * 9 + 1, 900, 40, 20000], // another network there
+  [1.51, 2.51, 1, 234, 10, 7, 12, 900, 9, 20000], // the same network a kilometre away
+  [1.52, 2.52, 1, 234, 10, 7, 13, 900, 2, 20000], // heard only twice
+];
+{
+  const b = Buffer.alloc(CELLS.length * 30);
+  CELLS.forEach(([la, lo, ...v], i) => {
+    b.writeUInt16LE(Math.round((la - 1) * 65535), i * 30);
+    b.writeUInt16LE(Math.round((lo - 2) * 65535), i * 30 + 2);
+    b.writeUInt8(v[0], i * 30 + 4);
+    b.writeUInt16LE(v[1], i * 30 + 6);
+    b.writeUInt16LE(v[2], i * 30 + 8);
+    b.writeUInt32LE(v[3], i * 30 + 10);
+    b.writeDoubleLE(v[4], i * 30 + 14);
+    b.writeUInt32LE(v[5], i * 30 + 22);
+    b.writeUInt16LE(v[6], i * 30 + 26);
+    b.writeUInt16LE(v[7], i * 30 + 28);
+  });
+  files['data/cells/1_2.bin.gz'] = zlib.gzipSync(b);
+  files['data/cells.json'] = JSON.stringify({ updated: iso(now), source: 'OpenCelliD', data: { total: 7, rows: [[1.6, 2.6, 7]] } }); // prettier-ignore
+}
+files['data/warnareas.json'] = JSON.stringify({
+  updated: iso(now),
+  source: 'MeteoAlarm',
+  data: { FR001: [[0, 45, 1, 45, 1, 46, 0, 45]] },
+});
+{
+  const at = h => iso(now + h * H);
+  files['data/warnings.json'] = JSON.stringify({
+    updated: iso(now - H),
+    source: 'MeteoAlarm',
+    data: {
+      rows: [
+        ['FR', 'Rhône', 'FR001', [[4, 'wind', at(-2), at(5)], [2, 'rain', at(3), at(9)]]],
+        ['CH', 'Oron', [[6, 46, 7, 46, 7, 47, 6, 46], [8, 46, 9, 46, 9, 47, 8, 46]], [[2, 'snow ice', at(-9), at(-1)], [2, 'thunderstorms', at(1), at(2)]]],
+        ['FR', 'Over', 'FR001', [[3, 'fog', at(-9), at(-1)]]],
+        ['PL', 'Unknown', 'PL999', [[2, 'fog', at(-9), at(1)]]],
+      ], // prettier-ignore
+      world: [
+        ['CN', 4, 30, [[4, 'rain storm', 2, at(4), ['Chongren', 'Julu']], [3, 'cold wave', 5, at(-1), []], [1, 'gale', 20, at(6), []]]],
+        ['AR', 2, 7, [[2, 'Viento', 7, at(-1), []]]],
+      ], // prettier-ignore
+    },
+  });
+}
+files['data/cityair.json'] = JSON.stringify({
+  updated: iso(now - 2 * H),
+  source: 'Copernicus',
+  data: {
+    from: Math.floor(now / H) * 3600 - 7200,
+    rows: [['Delhi', 'IN', 28.6, 77.2, [90, 120, 180, 200]], ['Quito', 'EC', -0.2, -78.5, [3, 4, 6, 9]], ['Nowhere', 'XX', 1, 1, [1, 1, null, 1]]], // prettier-ignore
+  },
+});
 /* 90 minutes ago: a transport at 300 knots, one on the ground, one very fast, one that sent no speed */
 files['data/milair.json'] = JSON.stringify({
   updated: iso(now - 1.5 * H),
@@ -494,7 +582,63 @@ const dis = await inPage(async m => {
   const d = await m.all('gdacs');
   return [d.items.map(x => x.title).sort(), d.items[0].at, (await m.FEEDS.gdacs()).map(x => x.level)];
 });
-check('disaster alerts leave out what ended long ago', dis[0].join() === 'Flood 1,Flood 3,Flood 4', dis[0]);
+const now5 = await inPage(m => {
+  const at = Date.now(),
+    of = (source, n, from, more = {}) => Array.from({ length: n }, (_, i) => ({ title: source + i, source, at: at - (from + i) * 36e5, ...more })), // prettier-ignore
+    l = [
+      ...of('ABC', 20, 0),
+      ...of('BBC', 6, 1),
+      ...of('USGS', 1, 30, { mag: 7.4 }),
+      ...of('USGS', 1, 3, { mag: 5.1 }),
+      ...of('USGS', 1, 90, { mag: 8 }),
+      ...of('GDACS', 5, 6, { level: 'Orange' }),
+    ].sort((a, b) => b.at - a.at),
+    out = m.mixed(l),
+    first = out.slice(0, 8).map(x => x.source);
+  return { n: out.length, all: l.length, top: out.slice(0, 2), first, most: Math.max(...['ABC', 'BBC', 'GDACS'].map(s => first.filter(x => x === s).length)), alone: m.mixed(of('ABC', 9, 0)).map(x => x.title).join() }; // prettier-ignore
+});
+check(
+  'what happens now starts with the strongest quake of two days and the newest strong alert',
+  now5.top[0].mag === 7.4 && /Strongest/.test(now5.top[0].why) && now5.top[1].title === 'GDACS0',
+  now5.top,
+);
+check('no source has more than two of the first eight lines, and nothing is lost', now5.most <= 2 && now5.n === now5.all, now5);
+check('a source that is alone keeps its order', now5.alone === 'ABC0,ABC1,ABC2,ABC3,ABC4,ABC5,ABC6,ABC7,ABC8', now5.alone);
+const cells = await inPage(async m => {
+  const b = { getSouth: () => 1.4, getNorth: () => 1.6, getWest: () => 2.4, getEast: () => 2.6 },
+    d = await m.LAYERS.cells.view.load(b);
+  return { n: d.n, total: d.total, here: d.here([0, 1, 2]), items: Array.from({ length: d.n }, (_, i) => [d.get(i).title, d.get(i).sub, d.get(i).facts.length, d.brief(i).kind]) }; // prettier-ignore
+});
+check(
+  'cells of one network at one spot are one mast with a list, and what was heard twice is left out',
+  cells.n === 3 && cells.total === 6 && cells.here === '6 at 3 places' &&
+    cells.items[0].slice(0, 2).join() === 'O2 UK,4 phone cells: 3 × 4G, 1 × 2G', // prettier-ignore
+  cells,
+);
+check(
+  'networks that share a spot stay apart',
+  cells.items.map(x => x[0]).sort().join() === 'O2 UK,O2 UK,Vodafone UK', // prettier-ignore
+  cells.items,
+);
+check('disaster alerts leave out what ended long ago', dis[0].join() === 'Flood 1,Flood 3,Flood 4,Found-26,Lost-26', dis[0]);
+const cyclones = await inPage(async m => {
+  const d = await m.LAYERS.gdacs.load(),
+    i = Array.from({ length: d.n }, (_, k) => d.get(k)).findIndex(x => x.kind === 'Tropical cyclone');
+  return { i, paths: d.paths.map(f => [f.properties.i, f.properties.part]), time: d.paths.find(f => f.properties.part === 'time'), part: d.part }; // prettier-ignore
+});
+check(
+  'a tropical storm that goes on has its path, the way ahead and the area it may reach',
+  cyclones.i >= 0 &&
+    cyclones.paths.every(x => x[0] === cyclones.i) &&
+    cyclones.paths.map(x => x[1]).join() === 'past,ahead,time,cone',
+  cyclones,
+);
+check(
+  'the expected position stands in the middle of its circle, with its time read as UTC',
+  cyclones.time?.geometry.coordinates.join() === '11,21' && cyclones.time.properties.t === Date.UTC(2027, 0, 1, 6),
+  cyclones.time,
+);
+check('a path that did not load is told', /The path of Lost-26 did not load/.test(cyclones.part), cyclones.part);
 check('disaster times are read as UTC', Math.abs(dis[1] - (now - 13 * H)) < 2000, (dis[1] - now) / H);
 check('the news list has only the serious disasters', dis[2].length === 2 && !dis[2].includes('Green'), dis[2]);
 
@@ -602,15 +746,63 @@ check(
 );
 
 /* warnings */
-const storm = await inPage(m => m.all('storms'));
-check('warnings that only name an area get its outline', storm.n === 3 && storm.left === 1, [storm.n, storm.left]);
+const usa = await inPage(m => m.all('storms'));
+check('warnings that only name an area get its outline', usa.n === 3 && usa.left === 1, [usa.n, usa.left]);
 
+const euro = await inPage(async m => {
+  const d = await m.LAYERS.warneu.load();
+  return { n: d.n, left: d.left, colors: d.fc.features.map(f => f.properties.color), shapes: d.fc.features.map(f => f.geometry.coordinates.length), items: [0, 1].map(d.get) }; // prettier-ignore
+});
+check(
+  'warnings in Europe have the outline of their area, by its code or their own, the strongest on top',
+  euro.n === 2 && euro.shapes.join() === '2,1' && euro.colors.join() === '#ffd23d,#ff3d71' && euro.left === 1,
+  euro,
+);
+check(
+  'an area says all its warnings, without those that are over',
+  euro.items[1].title === 'Wind and 1 more warning' &&
+    euro.items[1].facts[1].join().startsWith('Wind, red,Now, until') &&
+    euro.items[1].facts[2].join().startsWith('Rain, yellow,') &&
+    euro.items[0].title === 'Thunderstorms',
+  euro.items,
+);
+const others = await inPage(async m => {
+  const d = await m.LAYERS.warnworld.load();
+  return { n: d.n, w: d.weight, total: d.total, parts: d.parts.map(p => p.of[0]), item: d.get(0).title, sub: d.get(0).sub };
+});
+check(
+  'the other countries have a ring with how many warnings are in force, by severity',
+  others.n === 1 && others.w[0] === 25 && others.total === 25 && others.parts.join() === '2,0,0,23,0' &&
+    others.item === 'China: 25 weather warnings' && /extreme/.test(others.sub), // prettier-ignore
+  others,
+);
 /* sensors */
 const air = await inPage(m => m.all('air'));
 check(
   'very dirty air is called hazardous',
   /hazardous/.test(air.items[0]?.sub) && air.items[0].text.includes('average of a full day'),
   air.items[0],
+);
+const odd = await inPage(async m => {
+  const { misfits } = await m.load('map/air.js'),
+    town = (n, v) => Array.from({ length: n }, (_, i) => [50.1 + i / 1000, 10.1, v(i)]),
+    left = l => [...misfits(l)].map(r => r[2]).join();
+  return {
+    high: left([...town(20, i => 4 + i / 10), [50.15, 10.15, 480]]),
+    low: left([...town(20, i => 22 + i), [50.15, 10.15, 0]]),
+    clean: left([...town(20, i => i / 10), [50.15, 10.15, 0]]), // nothing between zeros and ones is no fault
+    smog: left([...town(20, i => 8 + i * 6)]), // from one street to the next
+    alone: left([[50.1, 10.1, 480], [50.1, 10.11, 3]]), // prettier-ignore
+  };
+});
+check('a sensor that contradicts all around it is left out', odd.high === '480' && odd.low === '0', odd);
+check('clean air, smog and a sensor without neighbours stay', !odd.clean && !odd.smog && !odd.alone, odd);
+const cityAir = await inPage(m => m.all('cityair'));
+check(
+  'the air in cities is that of this hour',
+  cityAir.items.map(x => x.title).join() === 'Delhi: 180 µg/m³ PM2.5,Quito: 6 µg/m³ PM2.5' &&
+    /very unhealthy/.test(cityAir.items[0].sub) && /not|model/.test(cityAir.items[0].text), // prettier-ignore
+  cityAir.items,
 );
 const rest = await inPage(async m => {
   const orig = m.LAYERS;
@@ -1064,13 +1256,13 @@ const names = await inPage(m => [
   Object.values(m.LAYERS)
     .filter(
       l =>
-        /^(air|drought|storms|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos|rain|himawari|radar|fires|aurora)$/.test(
+        /^(air|cityair|drought|storms|warneu|warnworld|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos|rain|himawari|radar|fires|aurora)$/.test(
           l.id,
         ) && !l.key,
     )
     .map(l => l.id),
   Object.values(m.LAYERS)
-    .filter(l => /goes|himawari|meteosat|outages|launches|aurora|ships|trains|usvolc/.test(l.id) && !l.every)
+    .filter(l => /goes|himawari|meteosat|outages|launches|aurora|ships|trains|usvolc|warn|cityair/.test(l.id) && !l.every)
     .map(l => l.id),
 ]);
 check(

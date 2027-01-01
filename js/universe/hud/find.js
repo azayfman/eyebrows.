@@ -32,7 +32,7 @@ export function makeFind(U, H) {
   // a phone has room for one word only
   const small = matchMedia(COMPACT),
     hint = () => (input.placeholder = small.matches ? 'Find…' : 'Find anything in the universe');
-  small.addEventListener('change', hint);
+  small.addEventListener('change', hint, { signal: U.life.signal });
   hint();
   let rows = [],
     cur = -1,
@@ -117,7 +117,7 @@ export function makeFind(U, H) {
           'p',
           { class: 'note', role: 'presentation' },
           `Nothing here is called “${words}”.`,
-          H.loading()
+          H.more()
             ? ' Some parts are still loading, so it may turn up in a moment.'
             : ' Try another spelling or a catalogue number.',
         ),
@@ -138,11 +138,19 @@ export function makeFind(U, H) {
     U.canvas.focus({ preventScroll: true });
     H.go(r.item);
   }
+  /** More names arrive when somebody looks for something for the first time: then the list is made once more. */
+  const warm = () =>
+    U.items
+      .warm()
+      .then(more => more && !list.hidden && input.value.trim() && cur < 1 && look())
+      .catch(() => {});
   input.addEventListener('input', () => {
     clearTimeout(late);
     late = setTimeout(look, input.value.trim() ? 90 : 0);
   });
-  input.addEventListener('focus', () => (H.shut(), U.items.warm().catch(() => {}), look()));
+  // what was not there a moment ago may have come
+  for (const e of ['more', 'layer']) U.on(e, () => !list.hidden && !rows.length && !late && (late = setTimeout(look, 300)));
+  input.addEventListener('focus', () => (H.shut(), warm(), look()));
   input.addEventListener('blur', () => (turn++, show(false)));
   input.addEventListener('keydown', async e => {
     const to = { ArrowDown: cur + 1, ArrowUp: cur < 0 ? rows.length - 1 : cur - 1, PageDown: cur + 8, PageUp: cur - 8 }[e.key],

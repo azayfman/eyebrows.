@@ -2,6 +2,7 @@
 // One look costs far less than working the noise out for each pixel, and shaders that use it are built in a moment.
 import * as THREE from '../../../vendor/three.mjs';
 import { dice } from '../glsl.js';
+import { lasting } from '../kept.js';
 
 const N = 64, // samples along a side
   CELLS = 8; // waves along a side
@@ -78,7 +79,7 @@ export function noiseBlock() {
   if (block) return block;
   let data;
   for (const d of (work ??= slabs())) data = d;
-  block = new THREE.Data3DTexture(data ?? last, N, N, N);
+  block = lasting(new THREE.Data3DTexture(data ?? last, N, N, N));
   block.format = THREE.RGBAFormat;
   block.type = THREE.HalfFloatType;
   block.minFilter = block.magFilter = THREE.LinearFilter;

@@ -26,6 +26,13 @@ const { check, done } = checks('map-geo'),
   { p, errs } = await open(c, s.base + '#/map/world');
 
 /* ---- which country ---- */
+const early = await p.evaluate(async () => {
+  // a page of its own, on which only the outlines have been loaded
+  const g = await import(new URL('js/core/geo.js?alone', document.baseURI).href);
+  await g.countries();
+  return [g.countryAt(48.85, 2.35)?.n, g.countryAt(30, -40)?.n];
+});
+check('it also works before the cities have arrived', early[0] === 'France' && !early[1], early);
 const lands = await p.evaluate(async () => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href);
   await g.borders();
@@ -200,6 +207,7 @@ const sent = await p.evaluate(async () => {
         [-97.7, 30.3],
       ].map(x => forCase({ title: 'Fire', kind: 'Fire', at, facts: [], source: 'NASA FIRMS' }, x)),
     ),
+    claims: await forCase({ title: 'Italy', kind: 'Ransomware', facts: [] }, [11, 44.7]),
     ship: await forCase(
       { title: 'EXAMPLE', kind: 'Ship', send: ['vessel', 'EXAMPLE'], moves: true, moment: at, facts: [], source: 'Digitraffic' },
       [25, 60],

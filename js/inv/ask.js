@@ -5,12 +5,14 @@ export const Q = encodeURIComponent;
 export const stopped = e => e?.name === 'AbortError';
 const ONE = 12000, // the longest wait for one answer, in ms
   ALL = 20000; // and for all the answers of one lookup, which may have to ask one after the other
+const REST = 5 * 6e4, // how long a source that did not answer is left alone, in ms
+  down = new Map(); // source -> until when
 /**
  * The tools one run of a lookup gets. A source that does not answer is kept in `failed`, so a gap never reads as "nothing
  * found". fresh: the lookup is done again on purpose, so an answer remembered from minutes ago will not do.
- * itself: the source is to be asked, not this site's copy of it.
+ * itself: the source is to be asked, not this site's copy of it. part(result): takes what has been found so far.
  */
-export function tools({ signal, step, fresh, itself } = {}) {
+export function tools({ signal, step, fresh, itself, part } = {}) {
   const failed = [],
     began = Date.now(),
     t = {
@@ -18,6 +20,8 @@ export function tools({ signal, step, fresh, itself } = {}) {
       step,
       fresh,
       itself,
+      /** Shows what has been found so far, for a lookup that asks many sources at once. */
+      part: r => part?.({ ...r, failed: [...failed] }),
       failed,
       patience: ALL,
       /** How long this lookup has been running, in ms. */
@@ -37,6 +41,27 @@ export function tools({ signal, step, fresh, itself } = {}) {
           return await p;
         } catch (e) {
           if (stopped(e)) throw e;
+          t.fail(site, e);
+          return or;
+        }
+      },
+      /**
+       * Like soft(), for one of many sources that do not need each other. One that did not answer some minutes ago is left out at
+       * once instead of holding up the rest again; "Try again" (fresh) asks it all the same.
+       */
+      async each(site, ask, or = null) {
+        if (!fresh && down.get(site) > Date.now()) {
+          t.fail(site, 'It did not answer some minutes ago, so it was left out this time');
+          return or;
+        }
+        try {
+          const r = await ask();
+          down.delete(site);
+          return r;
+        } catch (e) {
+          if (stopped(e)) throw e;
+          // a refusal or "not found" is an answer; silence and faults of its own are not
+          if ((!e.status || e.status >= 500) && navigator.onLine !== false) down.set(site, Date.now() + REST);
           t.fail(site, e);
           return or;
         }

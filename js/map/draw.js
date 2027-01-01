@@ -33,7 +33,7 @@ function classes(id, d) {
 export function groupWords(id, d, props) {
   const total = d?.weight ? props.w : props.point_count,
     { name, key = [] } = LAYERS[id],
-    words = `${num(total)} ${name.toLowerCase()}`;
+    words = `${num(total)} ${d?.what || name.toLowerCase()}`;
   if (d?.mean) return `${words}, ${d.mean.words(props.m / props.point_count)}`;
   const l = classes(id, d || {})
     .map((c, k) => [key.find(x => x[0] === c)?.[1], props['k' + k]])
@@ -98,7 +98,7 @@ const SHAPES = {
 };
 
 const NEAR = 6, // where a warmth has become dots
-  GLOW = '~'; // the source of the soft light that belongs to a layer of points is called like it, with this behind
+  GLOW = '~'; // the source of the soft light or of the paths that belong to a layer of points is called like it, with this behind
 
 export function drawer(map) {
   const made = {}; // source -> how it was made, which cannot be changed later: with groups or not, and of which colours
@@ -285,6 +285,7 @@ export function drawer(map) {
     if (map.getSource(sid) && made[sid] !== how) drop(sid);
     made[sid] = how;
     if (d.glow) light(sid + GLOW, d.glow);
+    if (d.paths) paths(sid + GLOW, d.paths);
     put(
       sid,
       asPoints(d),
@@ -354,6 +355,23 @@ export function drawer(map) {
         ...(d.attribution && { attribution: d.attribution }),
       },
     );
+  }
+  /* The way of a storm: where it was, where it is expected, and how sure that is. */
+  function paths(sid, features) {
+    const add = (name, part, type, rest) =>
+      map.addLayer({ id: sid + name, type, source: sid, filter: ['==', ['get', 'part'], part], ...rest }, 'slot-top');
+    put(sid, collect(features), () => {
+      const c = '#e8e4ff',
+        width = ['interpolate', ['linear'], ['zoom'], 1, 1.4, 6, 3];
+      add('-f', 'cone', 'fill', { paint: { 'fill-color': c, 'fill-opacity': 0.22, 'fill-outline-color': c } });
+      add('-l', 'past', 'line', { paint: { 'line-color': c, 'line-width': width } });
+      add('-a', 'ahead', 'line', { paint: { 'line-color': c, 'line-width': width, 'line-dasharray': [2, 1.6] } });
+      add('-n', 'time', 'symbol', {
+        minzoom: 3,
+        layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.6, 0] }, // prettier-ignore
+        paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
+      });
+    });
   }
   /* From far away many points are a warmth, each as strong as its share of 1. From closer by they are dots. */
   function warmth(sid) {

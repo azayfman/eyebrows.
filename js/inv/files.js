@@ -3,6 +3,8 @@ import { idb } from '../core/store.js';
 import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
 import { evidenceOf, pack, unpack } from './evidence.js';
+import { copied, isAll, openAll } from './copies.js';
+import { isMore, load } from '../backup.js';
 // The case in files: a full copy with its evidence, spreadsheets, and formats other graph programs read.
 const file = c =>
   c.id +
@@ -14,6 +16,8 @@ const file = c =>
         .replace(/^-|-$/g, '')
         .slice(0, 40)
     : '');
+/** The case as it goes into a file of its own: what was deleted and what was still running stay here. */
+const clean = c => JSON.stringify({ ...c, bin: [], jobs: [] }, null, 1);
 const iso = t => (t ? new Date(t).toISOString().slice(0, 19) + 'Z' : '');
 
 /* ---- spreadsheets ---- */
@@ -24,7 +28,8 @@ export function itemRows(c) {
   const keys = [...many].sort((a, b) => b[1] - a[1]).map(x => x[0]),
     own = keys.slice(0, 60),
     rest = new Set(keys.slice(60)),
-    links = new Map();
+    links = new Map(),
+    odd = G.unsure(c);
   for (const e of c.edges) for (const i of [e.a, e.b]) links.set(i, (links.get(i) || 0) + 1);
   return [
     [
@@ -42,6 +47,7 @@ export function itemRows(c) {
       'Note',
       ...own,
       ...(rest.size ? ['Other details'] : []),
+      'Shares only a name',
     ],
     ...c.nodes.map(n => [
       n.id,
@@ -65,6 +71,7 @@ export function itemRows(c) {
               .join('; '),
           ]
         : []),
+      odd.has(n.id) ? 'Yes, not confirmed' : '',
     ]),
   ];
 }
@@ -73,14 +80,12 @@ export function linkRows(c) {
   return [
     ['From', 'Link', 'To', 'How sure', 'Sources', 'Details', 'Added (UTC)', 'No longer listed since (UTC)', 'From ID', 'To ID'],
     ...c.edges.map(e => [
-      by.get(e.a)?.label,
+      by.has(e.a) ? G.nameOf(by.get(e.a)) : '',
       e.label,
-      by.get(e.b)?.label,
+      by.has(e.b) ? G.nameOf(by.get(e.b)) : '',
       G.sureOf(e),
       G.sources(e).join('; '),
-      Object.entries(e.facts || {})
-        .map(([k, v]) => `${k}: ${v}`)
-        .join('; '),
+      [...Object.entries(e.facts || {}).map(([k, v]) => `${k}: ${v}`), e.note && `Note: ${e.note}`].filter(Boolean).join('; '),
       iso(e.at),
       iso(e.gone),
       e.a,
@@ -129,6 +134,7 @@ const NODE = [
           .map(([k, v]) => `${k}: ${v}`)
           .join('; '),
     ],
+    ['note', 'string', e => e.note],
     ['no_longer_listed', 'string', e => iso(e.gone)],
   ];
 const given = v => v != null && v !== '';
@@ -205,11 +211,12 @@ export async function saveMenu(c, picture) {
       run: guard(async () => {
         toast('Preparing the copy…');
         const blob = await pack(c.id, [
-          ['case.json', JSON.stringify(c, null, 1)],
+          ['case.json', clean(c)],
           ['items.csv', csv(itemRows(c))],
           ['links.csv', csv(linkRows(c))],
         ]);
         save(file(c) + '.zip', blob, 'application/zip');
+        copied(c);
         toast('Saved. “Open a file” puts this copy back, evidence included.');
       }),
     },
@@ -217,7 +224,8 @@ export async function saveMenu(c, picture) {
       t: 'Case without evidence files',
       s: 'JSON',
       run: guard(() => {
-        save(file(c) + '.json', JSON.stringify(c, null, 1));
+        save(file(c) + '.json', clean(c));
+        if (!n) copied(c);
         toast(n ? `Saved without the ${plural(n, 'evidence file')} of this case. The full copy has them.` : 'Saved');
       }),
     },
@@ -244,6 +252,8 @@ export async function openFile(f) {
     text;
   if (zipped) {
     const z = await unpack(f);
+    if (isMore(z.all)) return load(z.all, openAll);
+    if (isAll(z.all)) return openAll(z.all);
     ({ files, bad } = z);
     text = z.texts.get('case.json');
     if (!text) throw new Error('This ZIP file holds no saved investigation. Evidence alone can be opened in the Evidence room.');

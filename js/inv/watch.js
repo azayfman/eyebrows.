@@ -66,7 +66,7 @@ export async function check(c) {
         const ids = checksFor(n).map(L => L.id),
           first = new Set(ids.filter(i => !n.done?.[i]));
         if (!ids.length) continue;
-        const r = await lookup([n], ids, { c, name: `Checking ${n.label}` });
+        const r = await lookup([n], ids, { c, name: `Checking ${n.label}`, keep: false });
         if (G.isGone(c)) return null;
         if (r.stopped) break;
         asked++;

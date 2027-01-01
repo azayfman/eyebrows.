@@ -1,6 +1,6 @@
-// Asks every source that the page itself asks, once, the way a reader's browser does: the crime lists, the lookups and the live map
-// layers, with neutral examples. For the weekly check on GitHub (.github/workflows/checks.yml), because the tests never leave this
-// computer and nobody would notice when a source changes or stops.
+// Asks every source that the page itself asks, once, the way a reader's browser does: the crime lists, the lookups, the live map
+// layers and the maps of the planets in the universe, with neutral examples. For the weekly check on GitHub
+// (.github/workflows/checks.yml), because the tests never leave this computer and nobody would notice when a source changes or stops.
 //
 //   node scripts/live.mjs [--state=sources.json] [part of a name ...]
 //
@@ -83,8 +83,10 @@ export function table(state, seen) {
 /* Runs in the page. Gives the names of all things to try. */
 const listing = async examples => {
   const load = n => import(new URL('js/' + n, document.baseURI).href),
-    [lookups, layers, crime, search, net] = await Promise.all(
-      ['inv/lookups.js', 'map/layers.js', 'crime/sources.js', 'crime/search.js', 'core/net.js'].map(load),
+    [lookups, layers, crime, search, net, bodies] = await Promise.all(
+      ['inv/lookups.js', 'map/layers.js', 'crime/sources.js', 'crime/search.js', 'core/net.js', 'universe/look/bodies.js'].map(
+        load,
+      ),
     ),
     run = {},
     // the part of a city that somebody could be looking at
@@ -137,6 +139,18 @@ const listing = async examples => {
         const d = how ? await l.view.load(bounds, 15, { signal }) : await l.load({ signal });
         if (!d || d.mode === 'copy') return null; // the builder looks after those
         return d.n ?? d.fc?.features.length ?? (d.tiles ? 1 : 0);
+      };
+    }
+  // one picture from the middle of the coarsest and of the finest level of each map
+  const maps = Object.entries(bodies.LOOK).map(([id, l]) => [id, l.tiles]);
+  for (const [id, tiles] of [...maps, ['earth at night', bodies.night()]])
+    for (const [how, t] of tiles?.length ? Object.entries({ 'from afar': tiles[0], 'close up': tiles.at(-1) }) : []) {
+      names[`ground ${id} ${how}`] = `Universe: ground of ${id[0].toUpperCase() + id.slice(1)}, ${how}`;
+      run[`ground ${id} ${how}`] = async signal => {
+        const wide = t.nx / (t.cut || 1),
+          r = await fetch(t.url(Math.floor(wide / 2), Math.floor(wide / 4)), { signal });
+        if (!r.ok) throw new Error(`It answers with error ${r.status}`);
+        return (await createImageBitmap(await r.blob())).width > 1 ? 1 : 0;
       };
     }
   window.tried = { run, health: net.health };

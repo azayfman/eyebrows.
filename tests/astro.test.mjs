@@ -385,8 +385,13 @@ async function failures() {
   );
   await tab(p, 'Missions');
   await mode(p, 'Night sky');
-  await p.waitForTimeout(100);
-  check('the night sky shows the planets without the stars', (await p.locator(list).count()) === 10);
+  await p.waitForSelector(`${list}:has-text("Hubble")`);
+  const wanderers = await text(p, '.picklist');
+  check(
+    'the night sky shows the planets and the space stations without the stars',
+    (await p.locator(list).count()) === 13 && /Pluto/.test(wanderers) && /Tiangong/.test(wanderers),
+    wanderers,
+  );
   await tab(p, 'Stars');
   check('the empty list says why', /could not be loaded/.test(await text(p, '.picklist')));
   broken = null;
@@ -462,7 +467,11 @@ async function missions() {
     /clouds of Saturn on 15 September 2017/.test(await text(p, '.chosen')),
   );
   await goTo(p, '2010-01-01T12:00');
-  check('and is found on its days', /^Saturn, about/.test(await fact(p, 'Close to')), await fact(p, 'Close to'));
+  check(
+    'and is found on its days',
+    await within(p, async () => /^Saturn, about/.test(await fact(p, 'Close to'))),
+    await fact(p, 'Close to'),
+  );
   await pick(p, 'Missions', 'soho');
   await goTo(p, '2027-08-15T12:00');
   check(

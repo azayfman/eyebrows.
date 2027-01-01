@@ -257,3 +257,437 @@
 .skypics .btn[data-dull]:not([aria-pressed='true']) {
   opacity: 0.6;
 }
+
+/* The results of a search: one part for each lookup, one line for each thing it found */
+.finds {
+  border-top: 1px solid var(--line);
+  border-image: var(--fade);
+  padding: 9px 0 6px;
+}
+.finds > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 9px;
+  margin: 0 0 3px;
+}
+.finds > h3 .cnt {
+  margin-left: auto;
+  font: 500 12px/1.35 var(--mono);
+  color: var(--hot2);
+}
+.finds p.fine {
+  margin: 2px 0;
+}
+.fine.more summary {
+  cursor: pointer;
+  list-style: none;
+}
+.fine.more summary::-webkit-details-marker {
+  display: none;
+}
+.fine.more:not([open]) summary::after {
+  content: ' … more';
+  color: var(--hot2);
+}
+.said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 4px 0 6px;
+  font-size: 13px;
+}
+.said > div {
+  overflow-wrap: anywhere;
+}
+.said dt,
+.said dd {
+  display: inline;
+  margin: 0;
+}
+.said dt {
+  color: var(--faint);
+}
+.hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+}
+.hit + .hit {
+  border-top: 1px solid var(--line);
+  border-image: var(--fade);
+}
+.hit > .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hit .name {
+  font-weight: 600;
+  font-size: 14px;
+}
+.hit .tag {
+  margin-right: 2px;
+}
+.hit .fine {
+  margin: 2px 0 0;
+}
+.hit .does {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  max-width: 45%;
+}
+/* the lookups that gave no answer */
+.noanswer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 8px 14px;
+  border: 1px solid #f0b5418c;
+  border-radius: 14px;
+}
+.noanswer > p {
+  margin: 0;
+}
+.panel .fine .warn {
+  color: var(--warn);
+}
+@media (max-width: 860px), (pointer: coarse) {
+  .hit .does .btn,
+  .finds .btn,
+  .noanswer .btn {
+    min-height: 40px;
+  }
+  /* two buttons beside a long name leave no room for it */
+  .hit.two {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hit.two > .grow {
+    flex-basis: 100%;
+  }
+  .hit.two .does {
+    max-width: none;
+    margin-left: auto;
+  }
+  /* the name is what one taps */
+  a.name {
+    display: inline-block;
+    padding: 5px 0 3px;
+  }
+}
+
+/* The Branches view: an item, a branch for each kind of link, and the names on it */
+.branches {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 14px 16px;
+}
+.branches select {
+  width: auto;
+  max-width: min(100%, 320px);
+}
+.trunk {
+  position: relative;
+  margin: 8px 0 0 12px;
+  padding-top: 2px;
+}
+.branch {
+  position: relative;
+  padding: 0 0 10px 22px;
+}
+/* the trunk, and from it a twig to each branch */
+.branch::before,
+.branch::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  background: #84779b;
+}
+.branch::before {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.branch:last-child::before {
+  bottom: auto;
+  height: 17px;
+}
+.branch::after {
+  top: 16px;
+  width: 18px;
+  height: 2px;
+}
+.branch > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 2px 9px;
+  min-height: 34px;
+  padding-top: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.branch > summary::-webkit-details-marker {
+  display: none;
+}
+.branch > summary > svg {
+  color: #84779b;
+}
+.branch > summary::after {
+  content: '▸';
+  margin-left: auto;
+  color: var(--hot2);
+}
+.branch[open] > summary::after {
+  content: '▾';
+}
+.branch > summary .cnt {
+  font: 500 13px/1.35 var(--mono);
+  color: var(--hot2);
+}
+.branch > summary .peek {
+  flex: 1 1 100%;
+  order: 1;
+  margin: 0;
+}
+.branch[open] > summary .peek {
+  display: none;
+}
+.branch ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.branch > ul {
+  columns: 260px;
+  column-gap: 22px;
+  margin-left: 14px;
+}
+.branch li {
+  break-inside: avoid;
+  padding: 2px 0;
+}
+.branch .firm {
+  margin: 4px 0;
+  padding: 3px 0 3px 10px;
+  border-left: 2px solid var(--line);
+}
+.branch .leaf .look {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  padding: 1px 4px;
+  margin-left: -4px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.branch .leaf .look[aria-pressed='true'] {
+  background: var(--sel, #b78ef633);
+  box-shadow: 0 0 0 1px var(--hot2);
+  border-radius: 5px;
+}
+.branch .leaf > .fine {
+  display: block;
+  margin: 0;
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .branches {
+    flex: none;
+    max-height: 72vh;
+    max-height: 72dvh;
+    padding: 8px 12px 12px;
+  }
+  .branches select {
+    min-height: 40px;
+  }
+  .trunk {
+    margin-left: 4px;
+  }
+  .branch > summary {
+    min-height: 44px;
+    padding-top: 10px;
+  }
+  .branch::after {
+    top: 20px;
+  }
+  .branch:last-child::before {
+    height: 21px;
+  }
+  .branch .leaf .look {
+    display: block;
+    min-height: 40px;
+    padding: 9px 4px;
+  }
+  .branch .leaf > .fine {
+    margin: -7px 0 6px;
+  }
+}
+
+/* searches that are running, over the graph and on the Case desk */
+.jobbar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  border-image: var(--fade);
+  background: linear-gradient(90deg, #a577ee00, #a577ee24 12%, #a577ee24 88%, #a577ee00);
+}
+.jobbar[hidden] {
+  display: none;
+}
+.jobbar .job {
+  font-size: 13.5px;
+}
+.jobbar .job + .job {
+  margin-top: 6px;
+}
+.jobbar .grow {
+  min-width: 0;
+}
+.jobbar .what {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jobbar .prog {
+  margin-top: 5px;
+}
+.casehead {
+  gap: 8px;
+  padding-right: 12px;
+}
+.casehead .tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+/* an item: the note under its name, links that wait for a decision, and others of its name */
+.itemnote {
+  margin: 6px 0;
+  min-height: 0;
+}
+.also {
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--warn);
+}
+.lline > .fine .tag {
+  margin-right: 4px;
+}
+.linkform .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* the graph over the whole screen */
+.laym {
+  display: none;
+}
+.desk.graph.full > .gwrap {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background-color: #120e1a;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.desk.graph.full > .gwrap > :is(.chips, .qa, .ask) {
+  display: none;
+}
+.desk.graph.full .gcan {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .gbar .seg {
+    display: none;
+  }
+  .laym {
+    display: inline-flex;
+  }
+  /* one row to be pushed sideways, so that the picture keeps its room */
+  .gbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 7px 8px;
+  }
+  .gbar > * {
+    flex: none;
+  }
+  .gbar > .grow {
+    display: none;
+  }
+  .gwrap .gcan {
+    height: 58vh;
+    height: 58dvh;
+  }
+}
+
+/* whether the case is saved, and its name; the name is what gives way when there is little room */
+.subbar .caseid {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 96px;
+  max-width: 300px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.caseid .mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.caseid .mark::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.caseid .mark.good {
+  color: var(--good);
+}
+.caseid .mark.bad {
+  color: var(--bad);
+}
+.caseid .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.caseid:hover .nm,
+.caseid:focus-visible .nm {
+  color: var(--text);
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .subbar .caseid {
+    max-width: 100%;
+    min-height: 40px;
+    margin: -8px 0 -4px; /* a finger needs the height, the eye does not */
+    padding: 0 14px;
+  }
+}

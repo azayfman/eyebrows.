@@ -139,7 +139,7 @@
   "every": 24,
   "count": 23947,
   "ok": true,
-  "bytes": 3370703,
+  "bytes": 3371239,
   "v": 4
  },
  "volcanoes": {
@@ -304,16 +304,17 @@
   "bytes": 317568
  },
  "cells": {
-  "updated": "2026-12-30T01:51:23.133Z",
+  "updated": "2026-12-31T23:51:27.531Z",
   "source": "OpenCelliD (CC BY-SA 4.0), from a copy on Hugging Face by yuiseki",
   "url": "https://huggingface.co/datasets/yuiseki/opencellid",
   "group": "weekly",
   "every": 720,
-  "count": 5502843,
+  "count": 4258108,
   "ok": true,
   "asOf": "2026-10-06",
-  "note": "Positions are estimates, worked out from where phones heard each cell. The copy is made by a volunteer and may be months old.",
-  "bytes": 780509
+  "note": "Positions are estimates, worked out from where phones heard each cell. Cells with only one or two reports are left out. The copy is made by a volunteer and may be months old.",
+  "bytes": 669686,
+  "v": 2
  },
  "contractors": {
   "updated": "2026-12-30T13:35:51.329Z",
@@ -359,15 +360,15 @@
   "bytes": 388259
  },
  "tools": {
-  "updated": "2026-12-30T21:47:27.213Z",
+  "updated": "2026-12-31T23:46:19.310Z",
   "source": "OSINT Framework (MIT licence)",
   "url": "https://osintframework.com/",
   "group": "daily",
   "every": 720,
-  "count": 958,
+  "count": 907,
   "ok": true,
-  "note": "213 entries left out: dead ones, and tools that look up private people.",
-  "bytes": 185015
+  "note": "213 entries left out that are marked as dead or look up private people, and 51 whose address no longer works.",
+  "bytes": 174841
  },
  "delays": {
   "updated": "2026-12-30T18:00:18.496Z",
@@ -424,16 +425,46 @@
   "bytes": 88174
  },
  "orbiting": {
-  "updated": "2026-12-31T22:46:45.706Z",
+  "updated": "2026-12-31T23:10:29.399Z",
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
   "every": 12,
-  "count": 31817,
+  "count": 31811,
   "ok": true,
   "asOf": "2026-12-31",
   "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
-  "bytes": 3772464
+  "bytes": 3771753
+ },
+ "cityair": {
+  "updated": "2026-12-31T23:00:32.759Z",
+  "source": "Copernicus Atmosphere Monitoring Service through Open-Meteo",
+  "url": "https://open-meteo.com/en/docs/air-quality-api",
+  "group": "fast",
+  "every": 6,
+  "count": 500,
+  "ok": true,
+  "bytes": 50556
+ },
+ "warnareas": {
+  "updated": "2026-12-31T23:19:55.382Z",
+  "source": "MeteoAlarm",
+  "url": "https://gitlab.com/meteoalarm-pm-group/documents",
+  "group": "static",
+  "every": 720,
+  "count": 2016,
+  "ok": true,
+  "bytes": 577601
+ },
+ "warnings": {
+  "updated": "2026-12-31T23:20:08.929Z",
+  "source": "MeteoAlarm (EUMETNET) and the World Meteorological Organization",
+  "url": "https://meteoalarm.org/",
+  "group": "fast",
+  "every": 1,
+  "count": 1222,
+  "ok": true,
+  "bytes": 257299
  },
  "reports": {
   "updated": "2026-12-31T22:44:49.985Z",
@@ -445,5 +476,16 @@
   "ok": true,
   "note": "Crimes of the last 30 days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.",
   "bytes": 537525
+ },
+ "claims": {
+  "updated": "2026-12-31T22:48:59.838Z",
+  "source": "ransomware.live (index of all claims)",
+  "url": "https://www.ransomware.live/",
+  "group": "daily",
+  "every": 24,
+  "count": 36179,
+  "ok": true,
+  "note": "What the gangs claim, not proven. It says whether a name is among the claims, and holds no names.",
+  "bytes": 1286965
  }
 }

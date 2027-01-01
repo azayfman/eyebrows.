@@ -377,6 +377,39 @@ const jobs = [
     check('no errors with the cables', !errs.length, errs);
     await ctx.close();
   },
+  /* the same on a phone, where the button is reached by scrolling the card: what has been scrolled out of it covers nothing */
+  async () => {
+    const { ctx, p, errs } = await start('#/map/internet', { ...none, 'measure.internet': '', 'on.internet': ['cables'], camera: { center: [0, 10], zoom: 15, pitch: 0, bearing: 0 } }, phone); // prettier-ignore
+    await until(p, () => S.data.cables && S.map.getLayer('L-cables'));
+    await p.evaluate(() => S.select(S.data.cables.get(0)));
+    const all = p.getByRole('button', { name: 'See all of it' }),
+      card = () =>
+        p.evaluate(() => {
+          const s = document.querySelector('.side.r'),
+            b = S.map.getContainer().getBoundingClientRect();
+          return { scrolled: s.scrollTop, covers: b.bottom - s.getBoundingClientRect().top, counted: S.covered().bottom };
+        });
+    await all.waitFor();
+    await until(p, () => document.querySelector('.side.r').getAnimations().length === 0);
+    await p.evaluate(() => (document.querySelector('.side.r').scrollTop = 1e4));
+    const is = await card();
+    check('a card that has been scrolled covers as much of the map as it did', is.scrolled > 20 && Math.abs(is.covers - is.counted) < 3, is); // prettier-ignore
+    await all.tap();
+    const at = () =>
+      p.evaluate(() => {
+        const [a, b] = [[0, 10], [40, 10]].map(c => S.map.project(c)), // prettier-ignore
+          { top, bottom } = S.covered(),
+          { clientWidth: w, clientHeight: h } = S.map.getContainer();
+        return { a: [a.x, a.y], b: [b.x, b.y], top, w, free: h - bottom, still: !S.map.isMoving() };
+      });
+    let now;
+    const good = ({ a, b, top, w, free, still }) =>
+      still && [a, b].every(([x, y]) => x > 0 && x < w && y > top && y < free) && b[0] - a[0] > w * 0.5;
+    for (const end = Date.now() + 40000; !good((now = await at())) && Date.now() < end;) await p.waitForTimeout(200);
+    check('from a street to all of the cable, which takes up most of the width that is free', good(now), now);
+    check('no errors with a cable on a phone', !errs.length, errs);
+    await ctx.close();
+  },
   /* planned and removed */
   async () => {
     const { ctx, p, errs } = await start('#/map/surveillance', {

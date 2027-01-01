@@ -2061,13 +2061,16 @@ function build() {
   const over = node => {
     const b = box.getBoundingClientRect(),
       r = node.getBoundingClientRect(),
+      frame = node.closest('.side, .board') || node,
+      // what has been scrolled out of its column covers nothing
+      c = frame.getBoundingClientRect(),
       // a card that is still sliding in counts where it will stand
-      { e: dx, f: dy } = new DOMMatrixReadOnly(getComputedStyle(node.closest('.side, .board') || node).transform),
+      { e: dx, f: dy } = new DOMMatrixReadOnly(getComputedStyle(frame).transform),
       o = {
-        left: Math.max(0, r.left - b.left - dx),
-        top: Math.max(0, r.top - b.top - dy),
-        right: Math.min(b.width, r.right - b.left - dx),
-        bottom: Math.min(b.height, r.bottom - b.top - dy),
+        left: Math.max(0, Math.max(r.left, c.left) - b.left - dx),
+        top: Math.max(0, Math.max(r.top, c.top) - b.top - dy),
+        right: Math.min(b.width, Math.min(r.right, c.right) - b.left - dx),
+        bottom: Math.min(b.height, Math.min(r.bottom, c.bottom) - b.top - dy),
       };
     return o.right - o.left > 1 && o.bottom - o.top > 1 && o;
   };

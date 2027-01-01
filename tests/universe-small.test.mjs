@@ -210,10 +210,16 @@ const look = async () => {
       webb: at('James Webb Space Telescope'),
       kinds: U.items.kinds().map(k => [k.id, k.n]),
       silent: ['Envisat', 'Vanguard 1', 'Telstar 1', 'Syncom 3', 'Landsat 1'].map(n => found(n)?.kind),
+      // JPL's list of asteroids has the dwarf planets too, under their numbers. The planets show them, so they must not be here again
+      numbered: (await Promise.all(['tno', 'asteroid'].map(k => U.items.list(k, 0, 400))))
+        .flat()
+        .filter(x => /^Asteroid (90,377|136,199|50,000|90,482|28,978|225,088)$/.test(x.name))
+        .map(x => x.name),
       facts: await Promise.all(['ISS', '433 Eros', '1P/Halley', 'Voyager 1'].map(async n => (await found(n)?.facts(d))?.length)),
     };
   });
   check('everything famous can be found', !got.missing.length, got.missing);
+  check('dwarf planets are not there a second time as asteroids', !got.numbered.length, got.numbered);
   check(
     'all have facts',
     got.facts.every(n => n >= 4),

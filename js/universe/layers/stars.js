@@ -2,14 +2,21 @@
 import { dice } from '../glsl.js';
 import { LY, PC, SOL, length, place, say } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';
-import { RSUN, absOfSize, explain, kindOf, life, mass, power, radius, words } from '../look/starkind.js';
+import { RSUN, UNSURE, absOfSize, explain, fits, kindOf, life, mass, power, radius, words } from '../look/starkind.js';
 
 const TIERS = { low: 1, medium: 2, high: 3 }, // how many of the three parts of the catalogue are loaded
   COMPLETE = [9.75, 11, 11.9], // down to which brightness, seen from the Sun, nothing is missing then
   number = (v, digits = 3) =>
     v >= 1000 ? Math.round(+v.toPrecision(digits)).toLocaleString('en-US') : String(+v.toPrecision(digits)),
   years = y =>
-    (y >= 1e9 ? number(y / 1e9, 2) + ' billion' : y >= 1e6 ? number(y / 1e6, 2) + ' million' : number(y, 2)) + ' years';
+    (y >= 1e9 ? number(y / 1e9, 2) + ' billion' : y >= 1e6 ? number(y / 1e6, 2) + ' million' : number(y, 2)) + ' years',
+  // where a distance comes from that nobody has measured: `as` in core/stars-index.json
+  HOW = {
+    nebula: ' (as far as the nebula it belongs to)',
+    cluster: ' (as far as the cluster it belongs to)',
+    galaxy: ' (as far as the small galaxy it belongs to)',
+    guess: ' (a rough guess from its type and its light)',
+  };
 
 /** Bytes that lie in planes (all first bytes, then all second ones) back to numbers. */
 function unplane(b, at, n, Type) {
@@ -23,10 +30,11 @@ export default {
   id: 'stars',
   name: 'Stars',
   async make(U) {
-    const [hipFile, names, index] = await Promise.all([
+    const [hipFile, names, index, heats] = await Promise.all([
         U.load('core/stars-hip.bin.gz?v=5'),
         U.load('core/stars-names.json.gz?v=7', 'json'),
-        U.load('core/stars-index.json?v=4', 'json'),
+        U.load('core/stars-index.json?v=5', 'json'),
+        U.load('core/stars-heat.json.gz?v=1', 'json'),
       ]),
       field = starfield(U),
       items = new Map(), // the stars that somebody has asked for, id -> item
@@ -36,18 +44,22 @@ export default {
 
     /* ---- what is known of a star, as an item ---- */
     const { facts: known, notes = {}, pairs = [] } = names;
-    function star({ id, name, also = [], at, abs, teff, sp = '', rank = 0, anchor, extra, more, v }) {
+    function star({ id, name, also = [], at, abs, teff, sp = '', rank = 0, anchor, extra, more, v, unsure = false }) {
       if (items.has(id)) return items.get(id);
       const [r, m, age, t, planets, stars] = known[id] || [],
         [text, notable, own = {}] = notes[id] || [];
-      if (t) teff = t;
+      if (t) [teff, unsure] = [t, false];
+      if (!unsure && !fits(sp, teff)) sp = '';
       // Dust hides much of the light of far stars, and the hottest and coolest ones shine mostly in colours that no eye sees. Where the
       // size has been measured, size and temperature tell how much light it really gives.
       const real = r ? absOfSize(r, teff) : abs,
         kind = own.kind || kindOf(real, teff, sp),
         size = r || radius(abs, teff),
-        heavy = m || mass(real, teff, kind),
+        heavy = m || (unsure ? null : mass(real, teff, kind)),
+        sort = unsure && kind !== 'wind' && !own.kind ? 'Star' : words(kind, teff),
         far = length(at),
+        // nothing else stands as far away as the stars of the two Magellanic Clouds, which are all put into the middle of theirs
+        how = HOW[index.as[id] || (far > 45e3 && far < 65e3 && 'galaxy')] || '',
         lum = power(real, teff);
       let pl;
       const it = {
@@ -58,6 +70,7 @@ export default {
         rank: notable || rank,
         r: size * RSUN,
         guess: !r, // the size has not been measured
+        unsure: unsure && !r, // and nobody can tell it
         teff,
         lum,
         abs,
@@ -67,19 +80,29 @@ export default {
         flat: own.flat,
         spin: own.days || own.axis ? { days: own.days || 20, axis: own.axis } : undefined,
         at: () => (pl ??= place(U.anchor(anchor || id, at))),
-        text: text || `${words(kind, teff)}. ${explain(kind, teff)}`,
+        text: text || (sort === 'Star' ? UNSURE : `${sort}. ${explain(kind, teff)}`),
         facts: async () => {
-          const span = life(real, teff, kind),
+          const span = !unsure && life(real, teff, kind),
             q = more ? await more().catch(() => []) : [];
           return [
-            ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years` : say(far * PC, 3)],
+            ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years${how}` : say(far * PC, 3)],
             ...(v === undefined ? [] : [['Brightness in our sky', `${v.toFixed(1)} mag${v < 6 ? ' (visible to the eye)' : ''}`]]),
-            ['Kind', words(kind, teff) + (sp ? `, spectral type ${sp}` : '')],
-            ['Temperature', `${number(teff - 273, 3)} °C${t || sp ? '' : ' (from its colour)'}`],
-            ['Size', `${number(size)} × the Sun${r ? '' : ' (estimated from light and temperature)'}`],
+            ['Kind', sort + (sp ? `, spectral type ${sp}` : '')],
+            [
+              'Temperature',
+              !unsure
+                ? `${number(teff - 273, 3)} °C${t ? '' : ' (estimated from its light)'}`
+                : kind === 'wind'
+                  ? 'several times as hot as the Sun'
+                  : 'not known',
+            ],
+            [
+              'Size',
+              unsure && !r ? 'not known' : `${number(size)} × the Sun${r ? '' : ' (estimated from light and temperature)'}`,
+            ],
             ...(heavy ? [['Mass', `${number(heavy)} × the Sun${m ? '' : ' (estimated)'}`]] : []),
             // within some 300 light years there is hardly any dust
-            [r || far < 100 ? 'Light' : 'Light that gets through to us', `${number(lum)} × the Sun`],
+            ...(unsure ? [] : [[r || far < 100 ? 'Light' : 'Light that gets through to us', `${number(lum)} × the Sun`]]),
             ...(age ? [['Age', years(age * 1e9)]] : span ? [['Stars like it live for', 'about ' + years(span)]] : []),
             ...(stars > 1 ? [['Stars in its system', String(stars)]] : []),
             ...(planets ? [['Known planets', String(planets)]] : []),
@@ -142,9 +165,14 @@ export default {
       step = unplane(raw, 4 + N * 16, N, Uint16Array),
       hip = new Uint32Array(N),
       p = new Float32Array(N * 3),
-      k = new Float32Array(N * 2);
+      k = new Float32Array(N * 2),
+      // what is known better than in that file, and the stars of which nobody can tell how hot they are (scripts/universe/stars-heat.mjs)
+      sums = (l, h = 0) => l.map(s => (h += s)),
+      better = new Map(sums(heats.hip).map((h, i) => [h, heats.t[i] * 10])),
+      unsure = new Set(sums(heats.unsure));
     for (let i = 0, h = 0; i < N; i++) {
       hip[i] = h += step[i];
+      T[i] = better.get(h) || T[i];
       for (let j = 0; j < 3; j++) p[i * 3 + j] = xyz[j * N + i];
       k[i * 2] = V[i] / 100 + 5 - 5 * Math.log10(Math.hypot(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]));
       k[i * 2 + 1] = codeOfKelvin(T[i]);
@@ -181,6 +209,7 @@ export default {
           at: [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
           abs: k[i * 2],
           teff: T[i],
+          unsure: unsure.has(hip[i]),
           v: V[i] / 100,
           sp: n?.[3],
           rank: n ? rankOf(n[1], V[i] / 100) : 2,
@@ -215,11 +244,12 @@ export default {
         })
       );
     };
-    // planets of other stars hang on the place of their star: whoever was first has set it
+    // planets of other stars hang on the place of their star: whoever was first has set it. And a measured temperature gives the colour
     for (const id in known) {
       const row = id.startsWith('star:') ? rowOf(+id.slice(5)) : moreRow.get(id),
         to = id.startsWith('star:') ? p : mp;
       if (row === undefined || row < 0) continue;
+      if (known[id][3]) (to === p ? k : mk)[row * 2 + 1] = codeOfKelvin(known[id][3]);
       const own = [to[row * 3], to[row * 3 + 1], to[row * 3 + 2]],
         a = U.anchor(id) || U.anchor(id, own);
       a.at.forEach((v, j) => (to[row * 3 + j] = v));

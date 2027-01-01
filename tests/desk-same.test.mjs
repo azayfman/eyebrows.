@@ -59,6 +59,29 @@ check('when only the name agrees there are two, with a dotted link', maybe.n ===
 check('a chain over that link is not certain', /not confirmed/.test(maybe.way.t) && maybe.way.sure === false, maybe.way);
 check('the link goes when their years of birth differ', maybe.later[0].join() === '1950,1951' && !maybe.later[1], maybe.later);
 
+/* ---- one number in two ways of writing ---- */
+const ships = await run(async () => {
+  const { agree, differ } = await import('./js/inv/kinds.js'),
+    ship = facts => ({ kind: 'vessel', label: 'EVER GIVEN', facts }),
+    two = (a, b) => [agree(ship(a), ship(b)), differ(ship(a), ship(b))];
+  return [
+    two({ IMO: 'IMO 9811000' }, { 'IMO number': '9811000' }),
+    two({ MMSI: '353136000' }, { 'MMSI number': 'MMSI 353136000' }),
+    two({ IMO: '9811000' }, { 'IMO number': '9074729' }),
+    two({ MMSI: '353136000' }, { 'MMSI number': '636012345' }),
+  ];
+});
+check(
+  '“IMO 9811000” and “9811000” are one ship, so is one MMSI number',
+  ships.slice(0, 2).every(x => x[0] && !x[1]),
+  ships,
+);
+check(
+  'ships with other numbers are two',
+  ships.slice(2).every(x => !x[0] && /^different (IMO|MMSI)/.test(x[1])),
+  ships,
+);
+
 const agree = await run(async () => {
   const G = await import('./js/inv/model.js'),
     { put2graph } = await import('./js/inv/jobs.js');

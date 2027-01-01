@@ -8,7 +8,7 @@ import { COMMON, LAMP, SPOT } from '../glsl.js';
 import { AU, C, PC, SOL, length, place, say } from '../space.js';
 import { rockBody } from '../look/rock.js';
 import { thread } from '../look/thread.js';
-import { CLASSES, GM, columns, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
+import { CLASSES, GM, LARGE, columns, decode, encode, kepler, placeOf, sizeOf, typeOf, unpack } from '../small/rockdata.js';
 import { NOTABLE, lucy } from '../small/notable.js';
 import { alone, dots, lamp, openness, sunlit } from '../small/dots.js';
 
@@ -143,7 +143,7 @@ export default {
       f.g.attributes.m0.needsUpdate = true;
     };
     const codeOf = row => encode(row[0].match(/^\((.+)\)$/)?.[1] || row[0].split(' ')[0]),
-      rows = new Map(known.orbits.map(o => [codeOf(o), o]));
+      rows = new Map(known.orbits.filter(o => !LARGE.has(o[0].split(' ')[0])).map(o => [codeOf(o), o]));
     /** Those of Astro's list that are not in the first file, such as a small one that passes tomorrow and was found yesterday. */
     let fresh = { n: 0, code: [] },
       young = new Set(); // their codes

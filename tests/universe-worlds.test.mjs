@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { axes, kepler, nameOf } from '../js/universe/layers/worlds.js';
 import { imagine } from '../js/universe/layers/worlds-made.js';
-import { guess, heaviest, massOf, mildZone, sizeOf } from '../js/universe/look/world-kind.js';
+import { goes, guess, heaviest, massOf, mildZone, sizeOf } from '../js/universe/look/world-kind.js';
 import { styleOf } from '../js/universe/look/world-style.js';
 import { horizon } from '../js/universe/look/hole.js';
 import { AU, length } from '../js/universe/space.js';
@@ -29,6 +29,8 @@ const { check, done } = checks('universe-worlds'),
   check('the Earth is in the mild zone of the Sun, Venus is not', a > 0.8 && a < 1 && b > 1.3 && b < 1.9);
   check('size and mass agree with each other', close(massOf(sizeOf(5)), 5, 0.1) && close(massOf(1), 1, 0.1));
   const earth = guess('x', { r: 1, m: 1, teq: 255, light: 1, teff: 5772, mass: 1, a: 1, P: 365, age: 4.5 });
+  check('the year of the Earth goes with its distance', goes(365.25, 1, 1) && goes(365.25, 1.4, 1) && goes(0, 1, 1));
+  check('3.7 years at a thirtieth of it do not', !goes(1344, 0.0336, 0.987));
   check('a second Earth may be mild', earth.kind === 'mild', earth);
   check('and is not locked to its star', !earth.locked);
   check(
@@ -235,6 +237,25 @@ const tell = await uni(async U => {
   return [await row('planet:Kepler-80 f', 'Mass'), await row('planet:Kepler-203 c', 'Mass'), await row('GS1354-64', 'Mass')];
 });
 check('a limit is told as a limit', /^at most 4,?460/.test(tell[0]) && /^at least 7\.6/.test(tell[2]), tell);
+// "a year there takes 3.7 years" and "so close to its star that iron can be gas" cannot both be true
+const odd = await uni(async U => {
+  const x = U.items.find('planet:Gaia-14 AB b'),
+    all = [];
+  for (const k of U.items.kinds())
+    if (/^world-/.test(k.id))
+      for (const w of await U.items.list(k.id, 0, 1e4))
+        for (const f of await w.facts(U.days())) if (/undefined|null|NaN/.test(f.join())) all.push(w.name + ': ' + f.join());
+  return { kind: x.kind, facts: Object.fromEntries(await x.facts(U.days())), all };
+});
+check(
+  'the distance of a planet goes with its year, even where the archive holds a slip',
+  odd.kind === 'world-giant' && /^2\.\d+ × the way/.test(odd.facts['Distance from its star']),
+  odd,
+);
+check('no row of any planet has a gap in it', !odd.all.length && / Gaia /.test(odd.facts.Found), [
+  odd.all.length,
+  odd.all.slice(0, 5),
+]);
 check('a mass that cannot be is told as such', /nothing is that dense/.test(tell[1]), tell[1]);
 
 // from system to system: the planet is always in the middle of the picture, with a ground of its own

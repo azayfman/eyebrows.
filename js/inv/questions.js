@@ -2,7 +2,7 @@ import { plural, num } from '../core/dom.js';
 import * as G from './model.js';
 import { M, KINDS, kindName, node } from './model.js';
 import { STATES } from '../core/geo.js';
-import { words, countryOf, codeOf, codeName, landNames, longerNames, regBase, ascii } from './kinds.js';
+import { words, countryOf, codeOf, codeName, landNames, longerNames, regBase, ascii, readDate } from './kinds.js';
 import { short } from './ask.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
 
@@ -360,6 +360,236 @@ function narrow(l, { w, or, here }, texts = new Map(), told = () => null) {
     by,
   };
 }
+/* ---- questions with an answer of their own: what is shared, when, and what rests on a name only ---- */
+/** The words that say something and were not used, as a sentence. */
+const leftOver = l => (l.length ? `\nNot used, because it cannot be worked out by counting: ${quote(l)}.` : '');
+const saying = (l, skip) => l.filter(x => x && !EMPTY.has(x) && !skip.has(x));
+// who or what is linked most
+const MOST =
+  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|central|key (?:player|players|item|items)) /;
+const SHARES = /^(?:shares?|shared|sharing|same|common)$/;
+/**
+ * “Which websites share an address?”: things that hang on one and the same thing, or have the same detail, such as a registrar.
+ * rest: the question without the names of items. Null when it does not say what is shared.
+ */
+function sharing(rest, inQ) {
+  const l = rest.trim().split(/ +/),
+    i = l.findIndex(x => SHARES.test(x));
+  if (i < 0) return null;
+  // “what do A and B have in common?”
+  if (inQ.length > 1) {
+    const [a, b] = inQ.slice(0, 2).map(n => new Set(ofName(n).flatMap(x => [...G.linked(x.id)]))),
+      both = nodesOf([...a].filter(x => b.has(x) && !inQ.some(n => n.id === x))),
+      out = saying([...l.slice(0, i), ...l.slice(i + 1)], new Set(['in', ...KIND.keys()]));
+    return {
+      t:
+        (both.length
+          ? `${plural(both.length, 'item is', 'items are')} linked to both ${G.nameOf(inQ[0])} and ${G.nameOf(inQ[1])}:\n${both.map(G.nameOf).join('\n')}`
+          : `No item on the graph is linked to both ${G.nameOf(inQ[0])} and ${G.nameOf(inQ[1])}.`) + leftOver(out),
+      sure: !out.length,
+      show: both.map(n => n.id),
+    };
+  }
+  const ks = kindsIn(` ${l.slice(0, i).join(' ')} `),
+    after = l.slice(i + 1).filter(x => !SHARES.test(x)),
+    text = ` ${after.join(' ')} `,
+    // these servers are websites on the graph, and only the link says what they are for
+    role = / name ?servers? /.test(text) ? 'name server' : / mail servers? /.test(text) ? 'mail server' : '',
+    at = after.findIndex(x => KIND.has(x)),
+    what = role ? 'domain' : at < 0 ? '' : KIND.get(after[at]),
+    used = new Set([
+      ...(role ? ['name', 'nameserver', 'nameservers', 'mail', 'server', 'servers'] : at < 0 ? [] : [after[at]]),
+      'with',
+      'in',
+    ]),
+    words_ = saying(after, used),
+    groups = [], // [what is shared, [[item, link]]]
+    mine = n => !ks.length || ks.includes(n.kind);
+  let thing = role || (what && kindName(what).toLowerCase()),
+    out = words_;
+  if (what)
+    for (const t of M.c.nodes) {
+      if (t.kind !== what) continue;
+      const on = new Map();
+      for (const e of M.c.edges) {
+        if (e.gone || (e.a !== t.id && e.b !== t.id)) continue;
+        if (role && !(role === 'name server' ? /name server/ : /gets mail at/).test(e.label)) continue;
+        const o = node(e.a === t.id ? e.b : e.a);
+        if (o && mine(o) && (role || !ks.length || o.kind !== what || ks.includes(what)) && !(on.get(o)?.c >= e.c)) on.set(o, e);
+      }
+      if (on.size > 1) groups.push([G.nameOf(t), [...on]]);
+    }
+  else {
+    // a detail that several have: “share a registrar”
+    const word = words_[0];
+    if (!word) return null;
+    const by = new Map();
+    let key = '';
+    for (const n of M.c.nodes.filter(mine))
+      for (const [k, v] of Object.entries(n.facts))
+        if (holds(textOf([k]), word)) {
+          key ||= k;
+          const id = words(String(v));
+          (by.get(id) || by.set(id, [String(v), new Map()]).get(id))[1].set(n, null);
+        }
+    if (!key) return null;
+    thing = key.toLowerCase();
+    out = words_.slice(1);
+    for (const [v, on] of by.values()) if (on.size > 1) groups.push([v, [...on]]);
+  }
+  const l2 = inQ.length ? groups.filter(g => g[1].some(([n]) => inQ.some(q => ofName(q).includes(n)))) : groups,
+    who = ks.length ? ks.map(k => namesOf(k)[namesOf(k).length > 1 ? 1 : 0]).join(' or ') : 'items',
+    an = /^[aeiou]/.test(thing) ? 'an' : 'a';
+  l2.sort((a, b) => b[1].length - a[1].length);
+  return {
+    t:
+      (l2.length
+        ? `${inQ.length ? `${G.nameOf(inQ[0])} shares ${an} ${thing} with others` : `These ${who} on the graph share ${an} ${thing}`}:\n` +
+          l2
+            .slice(0, 20)
+            .map(([t, on]) => `${t}: ${on.map(([n, e]) => G.nameOf(n) + (e ? doubt(e) : '')).join(', ')}`)
+            .join('\n') +
+          (l2.length > 20 ? `\nand ${l2.length - 20} more` : '')
+        : `No ${who} on the graph share ${an} ${thing}${inQ.length ? ` with ${G.nameOf(inQ[0])}` : ''}. Only what has been looked up is known here.`) +
+      leftOver(out),
+    sure: !out.length,
+    show: l2.flatMap(g => g[1].map(([n]) => n.id)),
+  };
+}
+const nodesOf = ids => ids.map(node).filter(Boolean);
+/* Details whose value is a date, also when it is only a year. Any other number may be anything. */
+const DATED =
+  /\b(?:born|died|founded|registered|since|date|expires?|closed|created|first|last|newest|oldest|updated|changed|published|reported|from|until|ended|started|dissolved|seen|listed|filed|archived|built)\b/i;
+const dateIn = (k, v) => {
+  const d = readDate(v);
+  return d && (DATED.test(k) || !/^\d{4}$/.test(String(v).trim())) ? d : null;
+};
+/* What people say for what stands in the details in other words. */
+const SAYS = {
+  created: 'registered founded since',
+  started: 'registered founded since first',
+  begin: 'registered founded since first',
+  opened: 'founded since',
+  made: 'founded built',
+  old: 'registered founded born since',
+  expire: 'expires',
+  end: 'expires until closed ended',
+  hacked: 'breached',
+  leaked: 'breached',
+  renewed: 'changed',
+  updated: 'changed',
+};
+/** All dates of an item: [{ k: what happened, v: the date as it is written, at }], from its details and its links. */
+function datesOf(n) {
+  const out = Object.entries(n.facts).flatMap(([k, v]) => {
+    const d = dateIn(k, v);
+    return d ? [{ k, v: String(v), at: d.at }] : [];
+  });
+  for (const e of M.c.edges) {
+    if (e.gone || (e.a !== n.id && e.b !== n.id)) continue;
+    const o = node(e.a === n.id ? e.b : e.a),
+      from = e.facts?.From,
+      to = e.facts?.Until,
+      own = o?.kind === 'event' || o?.kind === 'document' ? o.facts.Date : '',
+      text = own || [from, to && `until ${to}`].filter(Boolean).join(' '),
+      d = readDate(own || from || to);
+    if (d) out.push({ k: line(e) + doubt(e), v: String(text), at: d.at });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+/** “When was it registered?” */
+function dated(s, inQ, ks, cond) {
+  if (!s.includes(' when ')) return null;
+  const it =
+      !inQ.length && M.sel.size === 1 && / (?:it|he|she|they|this|that) /.test(s) ? [node([...M.sel][0])] : inQ.slice(0, 1),
+    of = it.length ? ofName(it[0]) : ks.length ? M.c.nodes.filter(n => ks.includes(n.kind)) : [],
+    want = [...cond.w, ...cond.off],
+    fits = (x, w) => [w, ...(SAYS[w] || SAYS[stem(w)] || '').split(' ')].some(y => y && holds(textOf([x.k]), y)),
+    say = x => `${x.k}: ${x.v}`;
+  if (!of.length || (!it.length && !want.length)) return null;
+  const all = of.map(n => [n, datesOf(n)]),
+    found = all.map(([n, l]) => [n, want.length ? l.filter(x => want.every(w => fits(x, w))) : l]).filter(x => x[1].length);
+  if (found.length)
+    return {
+      t: found
+        .sort((a, b) => a[1][0].at - b[1][0].at)
+        .slice(0, 60)
+        .map(([n, l]) => (it.length ? `${G.nameOf(n)}\n${l.map(say).join('\n')}` : `${G.nameOf(n)}, ${l.map(say).join('; ')}`))
+        .join('\n'),
+      sure: it.length > 0 || found.length === of.length,
+      show: found.map(x => x[0].id),
+    };
+  const other = all.flatMap(x => x[1]);
+  return {
+    t: `Nothing on the graph says when ${it.length ? `this happened to ${G.nameOf(it[0])}` : 'that happened'}${want.length ? ` (${quote(want)})` : ''}.${
+      it.length && other.length
+        ? ` These dates are known:\n${other.slice(0, 20).map(say).join('\n')}`
+        : ' It may not have been looked up.'
+    }`,
+    sure: false,
+    show: it.map(n => n.id),
+  };
+}
+/** “Which items are only name matches?” and “Which links are certain?” */
+function howSure(s, ks, count) {
+  const level =
+    / (?:name match(?:es)?|match(?:es|ed)? by name|(?:share|by) (?:only )?(?:a |the |their )?(?:same )?name(?: only)?|unconfirmed|not confirmed|unsure|uncertain|not certain|not sure|doubtful) /.test(
+      s,
+    )
+      ? 1
+      : / likely /.test(s)
+        ? 2
+        : / (?:certain|sure|confirmed) /.test(s)
+          ? 3
+          : 0;
+  if (/ (?:links|link|connections|connection) /.test(s) && level) {
+    const l = M.c.edges.filter(e => e.c === level),
+      say = { 1: 'rest on a shared name only', 2: 'are likely', 3: 'are certain' }[level];
+    return {
+      t: `${num(l.length)} of ${plural(M.c.edges.length, 'link')} ${l.length === 1 ? say.replace('rest', 'rests').replace('are', 'is') : say}.${l.length && !count ? '\n' + l.slice(0, 60).map(line).join('\n') : ''}${l.length > 60 && !count ? `\nand ${l.length - 60} more` : ''}`,
+      sure: true,
+      show: [...new Set(l.flatMap(e => [e.a, e.b]))],
+    };
+  }
+  if (level !== 1) return null;
+  const set = G.unsure(),
+    l = M.c.nodes.filter(n => set.has(n.id) && (!ks.length || ks.includes(n.kind))),
+    by = n => M.c.edges.find(e => e.c === 1 && (e.a === n.id || e.b === n.id));
+  return {
+    t: l.length
+      ? `${plural(l.length, 'item hangs', 'items hang')} on a shared name only, so ${l.length === 1 ? 'it' : 'each'} may be somebody or something else:\n${l
+          .slice(0, 60)
+          .map(n => (by(n) ? line(by(n)) : G.nameOf(n)))
+          .join('\n')}${l.length > 60 ? `\nand ${l.length - 60} more` : ''}`
+      : `No ${ks.length ? 'such item' : 'item'} on the graph hangs on a shared name only.`,
+    sure: true,
+    show: l.map(n => n.id),
+  };
+}
+/** Questions about the open graph that are answered without Claude, with names that are on it. */
+export function examples() {
+  const l = M.c.nodes,
+    top = G.byLinks(),
+    out = [];
+  if (l.length < 2) return out;
+  if (M.c.edges.length) out.push('What has the most links?');
+  const many = k => l.filter(n => n.kind === k).length;
+  if (many('domain') > 1 && many('ip')) out.push('Which websites share an address?');
+  for (const k of ['Registered', 'Founded', 'Born', 'First seen']) {
+    const n = top.find(n => n.facts[k] && n.label.length < 40 && named(n.label).length === 1);
+    if (n) {
+      out.push(`When was ${n.label} ${k.toLowerCase()}?`);
+      break;
+    }
+  }
+  if (G.unsure().size) out.push('Which items are only name matches?');
+  const a = top.find(n => n.label.length < 40),
+    b = a && top.find(n => n !== a && n.label.length < 40 && !G.linked(a.id).has(n.id) && chain(a, n, 1));
+  if (b) out.push(`How are ${a.label} and ${b.label} connected?`);
+  const k = [...new Set(l.map(n => n.kind))].sort((x, y) => many(y) - many(x))[0];
+  if (many(k) > 1 && namesOf(k)[1]) out.push(`Which ${namesOf(k)[1]} are there?`);
+  return out.filter(q => plain(q)?.sure !== false && plain(q)).slice(0, 6);
+}
 const MAY = 'What is written there can mean a US state or a country';
 /** Answers a simple question: { t: text, sure, show: ids to select }, or null when it needs written analysis. */
 export function plain(q) {
@@ -391,6 +621,8 @@ export function plain(q) {
     ofKind = k
       ? ` of the ${ks.length > 1 ? 'kinds' : 'kind'} ${ks.map(x => `“${kindName(x).toLowerCase()}”`).join(' and ')}`
       : '';
+  const own = (!count && sharing(rest, inQ)) || dated(s, inQ, ks, cond) || howSure(s, ks, count);
+  if (own) return own;
   if (
     (inQ.length > 1 && !((count || list) && k)) ||
     (has(/ (connect|connected|link|linked|path|between|chain) /) && M.sel.size === 2 && !has(/ (most|many) /) && !k)
@@ -413,10 +645,10 @@ export function plain(q) {
     };
   }
   const all = k ? nodes.filter(n => ks.includes(n.kind)) : nodes;
-  if (has(/ (most (linked|connected|important)|central|key (player|players|item|items)) /)) {
+  if (has(MOST)) {
     const c = {
         ...cond,
-        w: cond.w.filter(x => !/^(key|player|players)$/.test(x)),
+        w: cond.w.filter(x => !/^(key|player|players|best)$/.test(x)),
         off: cond.off.filter(x => !/^(most|important|central)$/.test(x)),
       },
       { l: fit, used, no } = narrow(all, c),
@@ -557,7 +789,25 @@ export function plain(q) {
           .filter(Boolean)
           .join('\n');
       };
-    return { t: l.map(tell).join('\n\n'), show: l.map(n => n.id) };
+    // “who owns it”: a question about one thing is not answered with everything that is known
+    const want = [...cond.w, ...cond.off].filter(
+        x => !/^(?:knows?|known|details?|info|information|facts?|everything|happened)$/.test(x),
+      ),
+      hits = l.flatMap(n =>
+        want.flatMap(x => [
+          ...Object.entries(n.facts)
+            .filter(([k]) => holds(textOf([k]), x))
+            .map(([k, v]) => `${k}: ${v}`),
+          ...[...(told(s, n, x)?.values() || [])].map(e => line(e) + doubt(e)),
+        ]),
+      );
+    if (want.length && hits.length)
+      return { t: [...new Set(hits)].slice(0, 30).join('\n'), sure: want.length === 1, show: l.map(n => n.id) };
+    return {
+      t: `${want.length ? `Nothing on the graph says ${quote(want)} about ${G.nameOf(inQ[0])}. What is known:\n\n` : ''}${l.map(tell).join('\n\n')}`,
+      sure: !want.length,
+      show: l.map(n => n.id),
+    };
   }
   return null;
 }

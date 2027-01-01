@@ -2466,6 +2466,7 @@ export const GROUPS = [
         return {
           ...d,
           frame: s.updated + strong,
+          note: () => s.note?.replace('about 5 km', `about ${dist(5)}`) || '',
           nocluster: true,
           colors: d.rows.map(r => LAYERS.fires.key[[10, STRONG, 500].filter(t => r[2] >= t).length][0]),
           heat: d.rows.map(r => Math.min(1, Math.max(5, r[2]) / STRONG)),

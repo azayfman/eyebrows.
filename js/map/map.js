@@ -25,7 +25,7 @@ import { frugal, saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
-import { shapeOf, shapes, signOf, swatch } from './marks.js';
+import { SHAPES, colorsOf, shapeOf, shapes, signOf, swatch } from './marks.js';
 import { borders, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { dist, imperial } from '../core/units.js';
@@ -237,13 +237,15 @@ function build() {
       ...[...S.on].filter(shown).map(id => {
         const d = shown(id),
           t = d.asOf ? dated(d.asOf) : d.updated ? when(d.updated) : '',
+          key = d.key || LAYERS[id].key || [],
+          colors = colorsOf(LAYERS[id], d),
           none = d.type === 'points' && !area.any(d), // that there is none is worth knowing as well, but not the names of 35 sources
           source = d.mode !== 'yours' && !(none && d.source?.length > 90) && d.source;
         return {
           name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
-          color: LAYERS[id].color,
+          color: colors.length < 2 ? colors[0] : colors.find(c => !key.some(k => k[0] === c)), // the others stand in the key
           from: [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '),
-          key: (none ? [] : d.key || LAYERS[id].key || []).map(([c, t]) => [c, typeof t === 'function' ? t() : t]),
+          key: (none ? [] : key).map(([c, t]) => [c, typeof t === 'function' ? t() : t, SHAPES[shapeOf(LAYERS[id], c)]]),
         };
       }),
       S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
@@ -455,7 +457,6 @@ function build() {
       else delete S.kind[id];
       renarrow(id);
     }
-    D.order();
     cones();
     area.now();
   }
@@ -470,7 +471,6 @@ function build() {
       S.data[id] = d;
       if (!same) {
         D.draw(id, d);
-        D.order(); // what it was drawn with may have been made anew
         film.renew(id, d);
       }
       if (S.viewData[id]) D.show('L-' + id, false);
@@ -519,7 +519,6 @@ function build() {
     } else {
       if (LAYERS[id].load) await refresh(id);
       if (LAYERS[id].view && S.on.has(id)) await inView(id);
-      D.order();
     }
     cones();
     area.draw();
@@ -1687,7 +1686,10 @@ function build() {
     layerPanel();
     paintCountries(S.measure);
     area.now();
-    if (!feedP.hidden) showFeed();
+    if (news) {
+      news.items = news.items.map(x => ({ ...x, ...x.anew?.() }));
+      paintFeed();
+    }
     if (S.sel?.place) S.go(S.sel.place, true);
     else if (S.sel?.placeName) place(...S.at);
     else if (S.sel && d && i < d.n) select(described(layer, d, i), S.at, { quiet: true });
@@ -1972,65 +1974,70 @@ function build() {
   });
 
   /* ---- news and alerts ---- */
-  let feedFor, feedKey;
+  let feedFor, feedKey, news;
   const units = () => (imperial() ? 'miles' : 'km'),
     newsItem = x => ({ ...x, news: units(), facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])] }); // prettier-ignore
+  function paintFeed() {
+    const { items, failed, old } = news;
+    const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
+    if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
+    const l = items.slice(0, 60),
+      k = l.map(x => x.title).join() + failed + old,
+      line = x => [
+        h('span', { class: 't' }, x.title),
+        h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
+      ];
+    // a list somebody is walking through with the keyboard stays as it is until it has really changed
+    if (k === feedKey && feedB.contains(document.activeElement)) return;
+    feedKey = k;
+    set(
+      feedB,
+      failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
+      old.length > 0 &&
+        h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
+      l.length
+        ? h(
+            'ul',
+            { class: 'list' },
+            l.map(x =>
+              h(
+                'li',
+                x.lat != null
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'item',
+                        onclick: () => {
+                          bar.leap();
+                          select(newsItem(x), [x.lon, x.lat]);
+                          fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
+                        },
+                      },
+                      line(x),
+                    )
+                  : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
+              ),
+            ),
+          )
+        : h('p', { class: 'note' }, 'Nothing new.'),
+    );
+  }
   async function showFeed() {
     const id = S.module;
     if (feedFor !== id) {
       feedFor = id;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, spinner());
     }
     try {
-      const { items, failed, old } = await feed(id);
+      const got = await feed(id);
       if (S.module !== id) return;
-      const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
-      if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
-      const l = items.slice(0, 60),
-        k = l.map(x => x.title).join() + failed + old,
-        line = x => [
-          h('span', { class: 't' }, x.title),
-          h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
-        ];
-      // a list somebody is walking through with the keyboard stays as it is until it has really changed
-      if (k === feedKey && feedB.contains(document.activeElement)) return;
-      feedKey = k;
-      set(
-        feedB,
-        failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
-        old.length > 0 &&
-          h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
-        l.length
-          ? h(
-              'ul',
-              { class: 'list' },
-              l.map(x =>
-                h(
-                  'li',
-                  x.lat != null
-                    ? h(
-                        'button',
-                        {
-                          type: 'button',
-                          class: 'item',
-                          onclick: () => {
-                            bar.leap();
-                            select(newsItem(x), [x.lon, x.lat]);
-                            fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
-                          },
-                        },
-                        line(x),
-                      )
-                    : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
-                ),
-              ),
-            )
-          : h('p', { class: 'note' }, 'Nothing new.'),
-      );
+      news = got;
+      paintFeed();
     } catch (e) {
       if (S.module !== id) return;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, h('p', { class: 'err' }, e.message), btn('Try again', showFeed, 'sm'));
     }
   }

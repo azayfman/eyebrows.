@@ -3,7 +3,7 @@ import { num, usd, day, plural, regionName } from '../core/dom.js';
 import { STATES } from '../core/geo.js';
 import { Q, tools, list, stopped } from './ask.js';
 import { agree, bare, differ, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
-import { namedBy, readings } from './readings.js';
+import { british, namedBy, readings } from './readings.js';
 // Companies and people in public registers.
 /* Names repeat. When a source has more than one entry that fits, or none that fits exactly, nothing is written on the item:
    each entry becomes an item of its own, linked with "may be". Joining the right one to the item settles it, because the
@@ -55,17 +55,17 @@ function indexOfLists(data) {
         if (m) (ids.get(tidyId(m[2])) || ids.set(tidyId(m[2]), []).get(tidyId(m[2]))).push([m[1], r]);
       }
       const all = [r[1], ...(r[4] || [])],
-        split = n => norm(n).split(' '),
+        split = n => norm(n).split(' ').map(british),
         // “Haqqani Network (HQN)” is found by its name alone, and by HQN
         read = r[2] === 'entity' ? all.map(n => readings(n)) : [],
         full = [...all, ...read.flatMap(o => [...o.lead, ...o.also])],
         // “Tupolev Public Joint Stock Company” is found as Tupolev. [words, how, whether the sort of company is left out]
-        own = r[2] === 'entity' ? full.map(n => [namedBy(n), FORM_APART, true]) : [];
+        own = r[2] === 'entity' ? full.map(n => [namedBy(n).map(british), FORM_APART, true]) : [];
       return [
         ...full.map(n => [split(n), 'Full name']),
-        ...own.filter(([w], i) => w.join(' ') !== norm(full[i])),
+        ...own.filter(([w], i) => w.join(' ') !== split(full[i]).join(' ')),
         ...read.flatMap(o => o.short).map(n => [split(n), 'Short form in its name']),
-      ];
+      ].map(([w, how, apart]) => [w, how, apart, w.join('')]);
     });
   const o = { ids, names };
   listIndex.set(data, o);
@@ -108,13 +108,17 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       );
   /* names */
   const byName = !m && !/^(crypto|email|domain|phone)$/.test(kind),
-    asked = byName ? norm(label).split(' ').filter(Boolean) : [],
-    named = byName ? namedBy(label) : [],
+    asked = byName ? norm(label).split(' ').filter(Boolean).map(british) : [],
+    named = byName ? namedBy(label).map(british) : [],
+    [askedAsOne, namedAsOne] = [asked.join(''), named.join('')],
     longer = []; // names that have the one word which was asked for, and others
   if (asked.length)
     data.forEach((r, i) => {
-      for (const [w, how, apart] of names[i]) {
+      for (const [w, how, apart, asOne] of names[i]) {
         const q = apart ? named : asked;
+        // one list writes “T-Bank” and another “TBank”
+        if (w.length !== q.length && asOne.length > 3 && asOne === (apart ? namedAsOne : askedAsOne))
+          put(r, 3.9, 'Full name, apart from a space or a hyphen');
         if (q.every(x => w.includes(x))) {
           if (w.length === q.length) return put(r, /^Full/.test(how) ? 4 : 3, how);
           if (q.length > 1) put(r, 3, 'Every word of the name you gave');

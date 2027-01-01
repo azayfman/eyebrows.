@@ -87,6 +87,8 @@ async function desk() {
     'and opened again with the question mark, with the keyboard in it',
     await p.evaluate(() => document.querySelector('.uintro').contains(document.activeElement)),
   );
+  await p.waitForTimeout(300);
+  check('and only that, not the Help of the whole app as well', !(await p.locator('dialog[open]').count()));
   await p.click('.ucredits summary');
   check('it says where everything comes from', /Gaia[^]*CC BY-SA 4.0[^]*Planck/.test(await text(p, '.ucredits')));
   await p.keyboard.press('Escape');

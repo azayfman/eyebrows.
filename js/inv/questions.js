@@ -401,7 +401,9 @@ function conditions(rest, places = []) {
       const far = at(i, x => abroad(x) && !IN_BRITAIN.test(x) && !isGiven(capital(x)) && !isTown(x) && !places.includes(x) && !onGraph(x)); // “Deutschland”
       if (far) return { n: far.n, x: words(abroad(far.x)) };
       return (
-        at(i, x => places.includes(x) || isTown(x) || (x.includes(' ') && isSomewhere(x) && x.split(' ').some(isTown)) || isOther(x, prep) || isArea(x, prep, i + x.split(' ').length >= l.length) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
+        // “Miami Shores” is in no list, and an address on the graph has it
+        (isTown(l[i]) && at(i, x => x.includes(' ') && !isSomewhere(x) && !EMPTY.has(x.split(' ')[1]) && onGraph(x))) ||
+        at(i, x => places.includes(x) || isTown(x) || (x.includes(' ') && isSomewhere(x) && !x.split(' ').some(y => TURNS.has(y) || KIND.has(y))) || isOther(x, prep) || (isArea(x, prep, i + x.split(' ').length >= l.length) && !at(i, y => y.length > x.length && isSomewhere(y))) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
         // a small town, where a country or state comes after it
         at(i, x => !TURNS.has(x) && !KIND.has(x) && (isSomewhere(x) || !x.includes(' ')) && !isPlace(x) && /\p{L}{3}/u.test(x) && !!nextLand(i + x.split(' ').length)) // prettier-ignore
       );
@@ -1287,6 +1289,7 @@ const DOUBT = {
   britain: 'It is in the United Kingdom, and nothing says in which part of it',
   part: 'It is in New York City, and nothing says in which part of it',
   name: 'Only the name says it, and nothing else says where that is',
+  longer: 'The name there is a longer one, which can be that of another town',
   region: 'Only the town is written there, which is in that region or close to it',
   land: 'The town has the name of the country or state around it, and nothing says which of them is meant',
 };

@@ -171,7 +171,9 @@ const bad = await b.p.evaluate(async () => {
         'settings.json',
         JSON.stringify({
           settings: {
-            'fus.words': [5, null, { a: 1 }, 'Kiev'],
+            'fus.words': [5, null, { a: 1 }, ' ', 'Kiev'],
+            'astro.saved': [{}, 'mars'],
+            watch: [1, { ip: 5 }],
             relay: 'https://evil.example',
             vault: {},
             'key.claude': 'x',
@@ -195,6 +197,7 @@ check(
     s.locked &&
     s.units === 'us' &&
     s.cams === 1 &&
+    s.saved.join() === 'jupiter,mars' &&
     s.words.join() === 'Airbus,boeing,Kiev',
   s,
 );

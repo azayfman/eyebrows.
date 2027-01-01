@@ -1110,11 +1110,6 @@ kbd {
   max-height: 320px;
   overflow: auto;
 }
-/* at the right edge of the window there is only room to the left */
-#top .sugg {
-  left: auto;
-  width: max(100%, 260px);
-}
 .sugg button {
   display: block;
   width: 100%;
@@ -1142,7 +1137,7 @@ kbd {
 .sugg .note {
   margin: 6px 10px;
 }
-/* the search at the top: its list ends where the box ends, so that it never makes the page wider */
+/* the search at the top: at the right edge of the window there is only room to the left, so its list ends where the box ends */
 .goto.top .sugg {
   left: auto;
   right: 0;

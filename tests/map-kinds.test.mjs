@@ -24,6 +24,7 @@ const files = {
     planned: [],
     gone: Array.from({ length: 200 }, (_, i) => [35 + (i % 10) / 50, -100 + Math.floor(i / 10) / 50, -1, 0, 0, null, {}]),
   }),
+  'data/devices.json': copy('devices', { total: 0, flock: { t: [], r: [] }, marked: { t: [], r: [] } }),
   'data/cables.json': copy('cables', {
     cables: [
       { id: 'one', n: 'Cable One', c: '#ff0000', g: [[[0, 10], [20, 12], [40, 10]]], km: 6605, y: 2018, o: 'Meta, Telxius', m: 'Maker', at: [0, 1] }, // prettier-ignore

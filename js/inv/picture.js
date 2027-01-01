@@ -1,6 +1,7 @@
 // Looks into files on this device: what kind they are, what they say about themselves, and whether two pictures are the same.
 import { h } from '../core/dom.js';
 import { inverse, lay, reads } from './match.js';
+import { insidePicture, isRaw, rawStart, tiffKind } from './raw.js';
 
 /* ---- what kind of file it is, from its first bytes: phones and mail programs often leave the type out ---- */
 export async function kindOf(f) {
@@ -11,13 +12,14 @@ export async function kindOf(f) {
   if (s.startsWith('GIF8')) return 'GIF';
   if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'WebP';
   if (s.startsWith('BM')) return 'BMP';
-  if (s.startsWith('II*\0') || s.startsWith('MM\0*')) return 'TIFF';
+  if (/^(II[*+]\0|MM\0[*+])/.test(s)) return tiffKind(f);
+  if (rawStart(s)) return rawStart(s);
   if (s.slice(0, 32).includes('%PDF-')) return 'PDF';
   if (s.slice(4, 8) === 'ftyp') {
     const brands = s.slice(8, 48);
     if (/avif|avis/.test(brands)) return 'AVIF';
     if (/hei[cxms]|hev[cxms]|mif1|msf1/.test(brands)) return 'HEIC';
-    return /^M4[AB] /.test(brands) ? 'Audio' : 'Video';
+    return /^(M4[ABP]|F4[AB]) /.test(brands) ? 'Audio' : 'Video';
   }
   // older QuickTime files begin without a name, WebM and MKV with these four bytes
   if (/^(moov|mdat|wide|free|skip|pnot)$/.test(s.slice(4, 8)) || s.startsWith('\x1aE\xdf\xa3')) return 'Video';
@@ -29,7 +31,8 @@ export async function kindOf(f) {
   if (/^audio\//.test(f.type)) return 'Audio';
   return '';
 }
-export const PICTURE = new Set(['JPEG', 'PNG', 'GIF', 'WebP', 'BMP', 'TIFF', 'AVIF', 'HEIC']);
+const PICTURE = new Set(['JPEG', 'PNG', 'GIF', 'WebP', 'BMP', 'TIFF', 'AVIF', 'HEIC']);
+export const isPicture = kind => PICTURE.has(kind) || isRaw(kind);
 
 /**
  * The camera data of an iPhone photo (HEIC) or an AVIF picture, as a piece of the file, or null when it has none. Such a file is a
@@ -233,7 +236,10 @@ export async function openPicture(f, kind) {
   try {
     return await createImageBitmap(f);
   } catch (e) {
-    if ((kind ?? (await kindOf(f))) !== 'HEIC') throw e;
+    kind ??= await kindOf(f);
+    const img = isRaw(kind) && (await insidePicture(f).catch(() => null));
+    if (img) return Object.assign(img, { inside: true });
+    if (kind !== 'HEIC') throw e;
     return (await import('./heic.js')).decodeHeic(f);
   }
 }

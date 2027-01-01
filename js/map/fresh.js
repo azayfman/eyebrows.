@@ -81,6 +81,17 @@ export async function picturesOf(kind, lat, lon, { signal, days = 60, most = 30,
     box: f.bbox,
   }));
 }
+/* What the makers of the photos found at each dot of 20 metres, by the numbers of their own map of it (the "SCL" layer). */
+const GROUND = { 0: 'nothing', 3: 'shadow', 8: 'cloud', 9: 'cloud', 10: 'thin' };
+/** What one photo shows at a spot: 'clear', 'cloud', 'thin' (a veil of cloud), 'shadow' (of a cloud) or 'nothing' (outside of it). */
+export async function groundAt(x, lat, lon, { signal } = {}) {
+  const j = await get(
+    `${PC}data/v1/item/point/${lon.toFixed(5)},${lat.toFixed(5)}?collection=${FRESH.photo.set}&item=${encodeURIComponent(x.id)}&assets=SCL`,
+    { signal, ttl: 864e5, src: SRC },
+  );
+  if (!Number.isFinite(j.values?.[0])) throw new Error('No answer about this spot');
+  return GROUND[j.values[0]] || 'clear';
+}
 /** One of those pictures, as a source for a map. */
 export const pictureSource = x => ({
   type: 'raster',

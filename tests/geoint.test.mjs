@@ -1,192 +1,7 @@
-// Geoint: the calculations, and the screen with made-up answers from the outside services.
+// Geoint: the screen, with made-up answers from the outside services. Its sums are in geomath.test.mjs, more of it in geoint-more.test.mjs.
 import { serve, browser, context, open, checks, phone, SLOW } from './lib.mjs';
-import { bearing, dms, mapLinks, ringArea, shadowTimes, sunDay, trackFacts, utm } from '../js/inv/geotools.js';
-import { sun } from '../js/core/geo.js';
-import { moment } from '../js/crime/time.js';
-import zoneOf from '../vendor/tz-lookup.js';
 import { zip } from '../js/inv/evidence.js';
 const { check, done } = checks('geoint');
-
-/* ---- calculations ---- */
-check(
-  'seconds never read 60',
-  dms(40.99999999, 'N', 'S') === '41°0′0.0″N' && dms(-0.0166666, 'E', 'W') === '0°1′0.0″W',
-  dms(40.99999999, 'N', 'S'),
-);
-check(
-  'a grid reference is right to the metre',
-  utm(48.858222, 2.2945) === 'Zone 31 north, 448252 m east, 5411935 m north',
-  utm(48.858222, 2.2945),
-);
-check('there is no zone 61', /^Zone 1 /.test(utm(10, 180)), utm(10, 180));
-check('Bergen is in the wide zone 32', utm(60, 5) === 'Zone 32 north, 276980 m east, 6658157 m north', utm(60, 5));
-check('Svalbard has zones of its own', /^Zone 33 /.test(utm(78, 10)) && /^Zone 31 /.test(utm(78, 8)));
-check('no grid reference at the poles', utm(85, 0) === null && utm(-81, 0) === null);
-const L = Object.fromEntries(mapLinks(52.5, 13.4));
-check('Yandex gets longitude first, and a pin', /ll=13\.4\d*,52\.5\d*&pt=13\.4\d*,52\.5/.test(L.Yandex), L.Yandex);
-check('Google gets latitude first, and a pin', /query=52\.5\d*,13\.4/.test(L['Google Maps']), L['Google Maps']);
-check('Bing shows a pin', /sp=point\.52\.5\d*_13\.4/.test(L.Bing), L.Bing);
-{
-  const at = s => Date.parse(s + ':00Z'),
-    near = (a, b) => Math.abs(a - b) < 3 * 6e4;
-  let d = sunDay(at('2026-06-21T12:00'), 52.52, 13.4);
-  check(
-    'sunrise and sunset in Berlin at midsummer',
-    near(d.rise, at('2026-06-21T02:43')) && near(d.set, at('2026-06-21T19:33')),
-    d,
-  );
-  d = sunDay(at('2026-06-21T12:00'), 69.65, 18.95);
-  check('Tromsø has midnight sun', !d.rise && !d.set && d.low > 0, d);
-  d = sunDay(at('2026-12-21T12:00'), 69.65, 18.95);
-  check('and polar night', !d.rise && !d.set && d.high < 0, d);
-  d = sunDay(at('2026-06-21T00:00'), -36.8, 174.7);
-  check('sunrise in New Zealand is on the day before in UTC', new Date(d.rise).toISOString().startsWith('2026-06-20T19:3'), d);
-  const t = at('2026-03-10T09:30'),
-    s = sun(t, 48, 11),
-    r = shadowTimes({ day: '2026-03-10', lat: 48, lon: 11, dir: (s.az + 180) % 360, len: 1 / Math.tan((s.alt * Math.PI) / 180) });
-  check('a shadow gives its time back', r.length === 1 && r[0][0] <= t && r[0][1] >= t && r[0][1] - r[0][0] < 40 * 6e4, r);
-}
-/* Worked out with PyEphem 4 (its own theory of the Sun): place, zone, day, time there; height and direction of the Sun then;
-   sunrise, sunset and highest point in UTC on that day of the clocks there. Horizon at -50′ for the middle of the Sun, no air. */
-for (const [name, lat, lon, zone, day, at, alt, az, rise, set, top] of [
-  [
-    'Paris',
-    48.8583,
-    2.2945,
-    'Europe/Paris',
-    '2026-06-21',
-    '15:30',
-    58.161,
-    225.786,
-    '06-21T03:47:10',
-    '06-21T19:58:06',
-    '06-21T11:52:38',
-  ],
-  [
-    'Sydney',
-    -33.8568,
-    151.2153,
-    'Australia/Sydney',
-    '2026-12-21',
-    '09:00',
-    38.515,
-    94.48,
-    '12-20T18:40:39',
-    '12-21T09:05:20',
-    '12-21T01:52:59',
-  ],
-  [
-    'Kathmandu',
-    27.7172,
-    85.324,
-    'Asia/Kathmandu',
-    '2019-03-10',
-    '16:45',
-    17.523,
-    255.456,
-    '03-10T00:34:27',
-    '03-10T12:24:10',
-    '03-10T06:29:06',
-  ],
-  // the clocks change that day
-  [
-    'New York',
-    40.7128,
-    -74.006,
-    'America/New_York',
-    '2026-03-08',
-    '12:00',
-    42.072,
-    157.336,
-    '03-08T11:18:52',
-    '03-08T22:55:10',
-    '03-08T17:06:42',
-  ],
-  // the Sun sets just after midnight and rises again
-  [
-    'Reykjavik',
-    64.1466,
-    -21.9426,
-    'Atlantic/Reykjavik',
-    '2026-06-21',
-    '20:00',
-    17.763,
-    287.252,
-    '06-21T02:55:12',
-    '06-21T00:03:46',
-    '06-21T13:29:36',
-  ],
-  [
-    'Singapore',
-    1.3521,
-    103.8198,
-    'Asia/Singapore',
-    '2014-09-23',
-    '18:00',
-    14.275,
-    269.53,
-    '09-22T22:53:58',
-    '09-23T11:00:26',
-    '09-23T04:57:12',
-  ],
-  [
-    'Ushuaia',
-    -54.8019,
-    -68.303,
-    'America/Argentina/Ushuaia',
-    '2026-06-21',
-    '13:00',
-    11.397,
-    8.201,
-    '06-21T12:58:51',
-    '06-21T20:11:16',
-    '06-21T16:35:04',
-  ],
-]) {
-  const next = new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10),
-    t = moment(`${day}T${at}`, zone),
-    s = sun(t, lat, lon),
-    d = sunDay(t, lat, lon, [moment(day, zone), moment(next, zone)]),
-    off = (a, b) => Math.abs(a - Date.parse(`${day.slice(0, 5)}${b}Z`)) / 6e4;
-  check(`the Sun over ${name} stands where it should`, Math.abs(s.alt - alt) < 0.02 && Math.abs(s.az - az) < 0.03, s);
-  check(
-    `sunrise, sunset and noon in ${name} are right to a good minute`,
-    off(d.rise, rise) < 1.2 && off(d.set, set) < 1.2 && off(d.top, top) < 1.2,
-    d,
-  );
-  // Ushuaia lies at the border of Chile, where the small map of zones is off; on the screen Open-Meteo corrects that
-  if (name !== 'Ushuaia')
-    check(`the time zone of ${name} is found without asking anybody`, zoneOf(lat, lon) === zone, zoneOf(lat, lon));
-}
-{
-  // two kilometres north in 20 minutes, 30 m up and 10 m down, with a metre of noise
-  const at = i => Date.parse('2026-05-01T10:00:00Z') + i * 6e4,
-    l = Array.from({ length: 21 }, (_, i) => [
-      2,
-      48 + (i * 0.1) / 111.195,
-      i < 16 ? 100 + i * 2 + (i % 2) : 131 - (i - 15) * 2,
-      at(i),
-    ]),
-    f = trackFacts([l]);
-  check(
-    'a track gives its speed, heights and climb',
-    f.from === at(0) &&
-      f.to === at(20) &&
-      f.seconds === 1200 &&
-      Math.abs(f.speed - 6) < 0.02 &&
-      Math.abs(f.top - 6) < 0.02 &&
-      f.low === 100 &&
-      f.high === 131 &&
-      Math.abs(f.up - 30) < 3 &&
-      Math.abs(f.down - 10) < 3,
-    f,
-  );
-  check('a track that only knows zeros has no heights', trackFacts([[[1, 1, 0, null], [1, 2, 0, null]]]) === null); // prettier-ignore
-}
-check('directions', Math.round(bearing([0, 0], [0, 1])) === 90 && Math.round(bearing([0, 179.5], [0, -179.5])) === 90);
-check('an area', Math.abs(ringArea([[0, 0], [1, 0], [1, 1], [0, 1]]) - 12364) < 10); // prettier-ignore
-check('an area round a pole', Math.abs(ringArea([[0, 60], [90, 60], [180, 60], [-90, 60]]) / 1e6 - 34.17) < 0.05); // prettier-ignore
-check('a large area with straight sides', Math.abs(ringArea([[0, 0], [90, 0], [0, 90]]) / 1e6 - 40.59) < 0.05); // prettier-ignore
 
 /* ---- the screen ---- */
 const srv = await serve(),
@@ -264,6 +79,8 @@ const answers = {
       };
     },
     'api.open-meteo.com/v1/forecast': () => zone && { timezone: zone },
+    // what the makers of the photos found at the spot: 8 is cloud, 4 plants and 3 the shadow of a cloud
+    'item/point/': u => ({ values: [{ P1: 8, O1: 3 }[new URL(u).searchParams.get('item')] ?? 4] }),
     'stac/v1/search': u => {
       const { searchParams: s } = new URL(u),
         radar = /sentinel-1/.test(s.get('collections')),
@@ -429,7 +246,7 @@ check(
   );
   const follows = re =>
     side
-      .getByRole('tab', { name: 'Spot' })
+      .getByRole('tab', { name: 'Spot', exact: true })
       .click()
       .then(() => sees(side, re));
   check(
@@ -537,7 +354,7 @@ check(
   await set('2026-06-21T15:30');
   const dir = side.getByLabel('Direction the shadow points in degrees'),
     len = side.getByLabel('Shadow length divided by the height of the object'),
-    work = side.getByRole('button', { name: 'Work out the time' });
+    work = side.getByRole('button', { name: 'What time was it?' });
   await dir.fill('45.8');
   await len.fill('0.62');
   await work.click();
@@ -563,7 +380,7 @@ check(
   (await sees(side, /Choose a date and a time/)) && !/NaN|Invalid/.test(await side.innerText()),
 );
 await side.getByLabel('Direction the shadow points in degrees').fill('500');
-await side.getByRole('button', { name: 'Work out the time' }).click();
+await side.getByRole('button', { name: 'What time was it?' }).click();
 check('an impossible direction is refused', await sees(side, /between 0 and 360 degrees/));
 
 /* Nearby */
@@ -601,7 +418,7 @@ check('with smaller and smaller circles', asked.length === 2 && asked[1] < asked
     'with the list and the choice',
     /Near one[\s\S]*Far one/.test(await side.innerText()) && (await side.getByLabel('How far').inputValue()) === '25',
   );
-  await side.getByRole('tab', { name: 'Spot' }).click();
+  await side.getByRole('tab', { name: 'Spot', exact: true }).click();
   await side.getByRole('tab', { name: 'Nearby' }).click();
   check('also after looking at another tab', /Near one/.test(await side.innerText()));
 }
@@ -697,7 +514,7 @@ for (const [name, body, re] of [
 }
 await side.getByRole('button', { name: 'Remove c.gpx from the map' }).click();
 check('a file can be removed again', !/c\.gpx/.test(await side.innerText()) && /b\.kmz/.test(await side.innerText()));
-await side.getByRole('tab', { name: 'Spot' }).click();
+await side.getByRole('tab', { name: 'Spot', exact: true }).click();
 await side.getByRole('tab', { name: 'Import' }).click();
 check('the list of files stays', /b\.kmz/.test(await side.innerText()));
 
@@ -717,7 +534,7 @@ check('three points have parts and an area', await sees(m, /Total .* last part .
 await p.getByRole('button', { name: 'Undo' }).click();
 check('the last point can be taken back', !/Total/.test(await text(m)), await text(m));
 await p.getByRole('button', { name: 'Stop measuring' }).click();
-await side.getByRole('tab', { name: 'Spot' }).click();
+await side.getByRole('tab', { name: 'Spot', exact: true }).click();
 await side.getByRole('button', { name: 'Pin the middle of the map' }).click();
 check('a pin can be set without a mouse', await sees(side, /Coordinates\s*-?\d/));
 check(
@@ -740,9 +557,11 @@ check(
   for (let i = 2; i--;) await side.getByRole('button', { name: 'Try again' }).first().click();
   const b = side.locator('[data-pic]');
   await b.nth(2).waitFor();
+  const best = side.getByRole('button', { name: 'Show the newest clear one, 17 Dec' });
+  check('the newest photo without a cloud over the spot is one press away', await sees(best, /./), await text(side));
   check(
-    'the newest pictures of the spot are listed, one of each flight, with their clouds',
-    (await b.allInnerTexts()).join('|').replace(/\s+/g, ' ') === '20 Dec 71% cloud|17 Dec 0% cloud|21 Dec' &&
+    'the newest pictures of the spot are listed, one of each flight, and whether the spot is clear in them',
+    (await b.allInnerTexts()).join('|').replace(/\s+/g, ' ') === '20 Dec cloud here|17 Dec clear here|21 Dec' &&
       flown.at(-1).includes('[1,1]'),
     [await b.allInnerTexts(), flown.at(-1)],
   );
@@ -750,6 +569,8 @@ check(
     'a cloudy one stands back',
     (await b.first().getAttribute('data-dull')) != null && (await b.nth(1).getAttribute('data-dull')) == null,
   );
+  await best.click();
+  check('which puts it on the map', await sees(bar, /Photo, 2026-12-17, 10:00 UTC, clear here/), await text(bar));
   await b.first().click();
   check('one can be put on the map, with its date', await sees(bar, /Photo, 2026-12-20, 10:00 UTC/), await text(bar));
   await bar.getByRole('button', { name: 'Older', exact: true }).click();
@@ -768,15 +589,21 @@ check(
   await show.click();
   check(
     'pictures of a day long ago can be asked for, and the closest is marked',
-    (await sees(side, /19 Jun 2016 5% cloud closest/)) && /2016-05-21T00:00:00Z\/2016-07-21T00:00:00Z/.test(spans.at(-1)),
+    (await sees(side, /19 Jun 2016 cloud shadow here closest/)) &&
+      /2016-05-21T00:00:00Z\/2016-07-21T00:00:00Z/.test(spans.at(-1)),
     [await text(side), spans.at(-1)],
+  );
+  check(
+    'and the closest without a cloud over the spot',
+    await sees(side, /Show the closest clear one, 8 Jul 2016/),
+    await text(side),
   );
   await day.fill('2014-12-01');
   await show.click();
   check('before the first photo that is said', await sees(side, /The first ones are from 1 Jul 2015/), await text(side));
   past = null;
-  await side.getByRole('button', { name: 'Newest' }).click();
-  check('and the way back leads to the newest', await sees(side, /20 Dec\s*71% cloud/), await text(side));
+  await side.getByRole('button', { name: 'Newest', exact: true }).click();
+  check('and the way back leads to the newest', await sees(side, /20 Dec\s*cloud here/), await text(side));
   await go('40.0, 40.0');
   check('a pin elsewhere takes the picture away', await bar.getByText('Photo,').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false)); // prettier-ignore
 }
@@ -789,7 +616,7 @@ check(
   check(
     'a photo opens with its place, its time there and where the camera pointed',
     (await sees(side, /Time and direction from IMG_7\.jpg/)) &&
-      (await sees(side, /Sun height\s*58\.2°[\s\S]*Camera pointed\s*60° \(\w+-east\), from magnetic north/)) &&
+      (await sees(side, /Sun height\s*58\.2°[\s\S]*Camera pointed\s*62° \([\w-]+east\), which is 60° from magnetic north/)) &&
       (await time.inputValue()) === '2026-06-21T15:30',
     await text(side),
   );
@@ -826,7 +653,7 @@ check(
                   Math.round(m.getZoom()),
                 ];
               });
-            return l.length === 3 && l.every(x => x[1] > 60 && x[1] < 200) ? l : null;
+            return l.length === 3 && l.every(x => x[1] > 60 && x[1] < 270) ? l : null;
           },
           null,
           { timeout: 20000 * SLOW },
@@ -834,9 +661,9 @@ check(
         .then(h => h.jsonValue())
         .catch(() => null);
     };
-    // Sun at 225.8 degrees at 15:30 in Paris (PyEphem), its shadow opposite, the camera at 60
+    // Sun at 225.8 degrees at 15:30 in Paris (PyEphem), its shadow opposite, the camera at 60 by its compass, which pointed 2.0° too far east there (IGRF)
     const right = l =>
-      l && Math.abs(l[0][0] - 225.8) < 0.3 && Math.abs(Math.abs(l[0][0] - l[1][0]) - 180) < 0.2 && Math.abs(l[2][0] - 60) < 0.2;
+      l && Math.abs(l[0][0] - 225.8) < 0.3 && Math.abs(Math.abs(l[0][0] - l[1][0]) - 180) < 0.2 && Math.abs(l[2][0] - 62) < 0.2;
     await time.press('Tab');
     await p.evaluate(() => window.dispatchEvent(new Event('hb:units'))); // draws the panel anew, so that the map is found
     let l = await lines();
@@ -915,7 +742,7 @@ check(
     (await sees(side, /Direction from IMG_7\.jpg/)) && !/Time and direction from/.test(await side.innerText()),
     await text(side),
   );
-  await side.getByRole('tab', { name: 'Spot' }).click();
+  await side.getByRole('tab', { name: 'Spot', exact: true }).click();
   check('at the right spot', await sees(side, /48\.858300, 2\.294500/));
   await p.getByLabel('Coordinates, map link or place').fill('41.88, -87.63');
   await p.getByLabel('Coordinates, map link or place').press('Enter');
@@ -928,7 +755,7 @@ check(
   );
   await p.getByLabel('Coordinates, map link or place').fill('48.8583, 2.2945');
   await p.getByLabel('Coordinates, map link or place').press('Enter');
-  await side.getByRole('tab', { name: 'Spot' }).click();
+  await side.getByRole('tab', { name: 'Spot', exact: true }).click();
   await sees(side, /48\.858300, 2\.294500/);
   await to('#/investigate/media');
   await p.evaluate(async () =>

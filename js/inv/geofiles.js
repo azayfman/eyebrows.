@@ -136,9 +136,7 @@ export function importedFiles(X) {
                     type: 'button',
                     class: 'place',
                     onclick: () => {
-                      X.map().flyTo({ center: x.geometry.coordinates, zoom: Math.max(14, X.map().getZoom()) });
-                      open(f, x);
-                      X.look();
+                      X.go(x.geometry.coordinates, Math.max(14, X.zoom()), card(f, p, f.places.indexOf(x)));
                     },
                   },
                   h('span', p.name || `Place ${i + 1}`),
@@ -175,7 +173,7 @@ export function importedFiles(X) {
       );
     };
     const fit = f => {
-        X.map().fitBounds(f.view, { padding: 50, maxZoom: 16 });
+        X.fit(f.view, 16);
         X.look();
       },
       drop = f => {

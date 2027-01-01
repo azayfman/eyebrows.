@@ -282,7 +282,7 @@ export async function cameras() {
     ]
       .filter(([f]) => l.some(f))
       .map(k => k[1]);
-    return `Here ${l.length === 1 ? 'is' : 'are'} ${plural(l.length, 'camera')} with ${kinds.join(kinds.length > 2 ? ', ' : ' or ') || 'a page of their own'}`;
+    return `Here ${l.length === 1 ? 'is' : 'are'} ${plural(l.length, 'camera')} with ${kinds.join(kinds.length > 2 ? ', ' : ' or ') || (l.length === 1 ? 'a page of its own' : 'a page of their own')}`;
   };
 
   /* The buttons for places. The first row has the largest groups, the second the areas of the chosen one. The numbers follow the kind. */
@@ -381,11 +381,22 @@ export async function cameras() {
       );
     }),
     // the place that was looked at in another part of the app
-    same = btn('', () => show(here()), '', { hidden: true });
+    same = btn('', () => show(here()), '', { hidden: true }),
+    newer = h('div', { class: 'row camoffer' });
+  /*
+   * It stands with the search. The list comes back as far down as it was left, on a phone always below the search, and then it stands
+   * under the title, and floats over the cameras until the reader goes on with these.
+   */
+  let from = null; // how far down the list was when it began to float
   function offerHere() {
     const p = here();
     same.hidden = !p || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
     same.textContent = p ? 'Near ' + (p.own ? OWN : p.name) : '';
+    const low = !same.hidden && el.isConnected && me.getBoundingClientRect().top < el.getBoundingClientRect().top;
+    from = low ? el.scrollTop : null;
+    newer.classList.toggle('floats', low);
+    set(newer, low && same);
+    if (!low) me.after(same);
   }
 
   /* When nobody has touched anything for a long time, the videos stop: they would go on loading all night. */
@@ -421,7 +432,7 @@ export async function cameras() {
     panel(
       'Find cameras by place',
       [
-        h('div', { class: 'row camfind' }, search, me, same, kind),
+        h('div', { class: 'row camfind' }, search, me, kind),
         groups,
         places,
         h(
@@ -453,6 +464,7 @@ export async function cameras() {
       { id: 'camfind' },
     ),
     title,
+    newer,
     out,
     offer,
     rest,
@@ -466,6 +478,15 @@ export async function cameras() {
   );
   mine.on(choices);
   onHere(offerHere);
+  el.addEventListener(
+    'scroll',
+    () => {
+      if (from == null || Math.abs(el.scrollTop - from) < el.clientHeight) return;
+      from = null;
+      newer.classList.remove('floats');
+    },
+    { passive: true },
+  );
   addEventListener('hb:units', () => title.textContent && draw());
   return {
     el,

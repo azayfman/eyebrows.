@@ -18,9 +18,11 @@ Measured: places, distances, sizes and kinds; the bar's angle (27 degrees) and t
 
 What belongs together stands together, also when its parts come from different catalogues:
 
-- **A nebula with several numbers** is there once and answers to all of them. Entries join when they lie on each other and are of about the same size, when they touch and share a number (the WISE catalogue says which region is Sharpless 74 or NGC 7538), or when `SAME` in `milkyway-known.mjs` says so. Places of Sharpless nebulae are those of his coordinates for 1900, which are finer than his galactic ones.
+- **A nebula with several numbers** is there once and answers to all of them. Entries join when they lie on each other and are of about the same size, when they touch and share a number (the WISE catalogue says which region is Sharpless 74 or NGC 7538), or when `SAME` in `milkyway-known.mjs` says so. Places of Sharpless nebulae are those of his coordinates for 1900, which are finer than his galactic ones, but still up to a quarter of a degree off.
+- **Shed skins of dying stars that Sharpless took for glowing clouds** are only there as what they are. The catalogue of Strasbourg and ESO says which of his numbers they have; the other way is that both lie on each other and are of about the same size.
+- **Stars and the nebula that they light, or that they have thrown off.** Where the star is measured better, the nebula goes to the star (`FAR`: number of Henry Draper or of Hipparcos). Where the nebula is measured better, because its distance comes from many stars or from a radio source, the star goes to the nebula (`MOVED`, also for bright stars of clusters). For reflection nebulae and shed skins no list is needed: the star that van den Bergh names, or the one that Hipparcos has seen in the very middle. `milkyway.mjs` writes the moved stars into `core/stars-hip.bin.gz`. It stops when one of the hottest stars (types O, W and B0) stands in the middle of a cloud for the eye and somewhere else in space, until somebody has looked it up and put it into `MOVED` or `FAR`, or into `PASSING` when it is only in front or behind. It also stops when a star in these lists is not where the nebula is in the sky.
 - **Pulsars** take the distance of the star cluster or the remnant that the ATNF catalogue names (`HOME` translates names such as S147). A remnant that nobody has measured takes the distance of its pulsar. Where the catalogue puts a question mark, the pulsar only moves when its own distance comes from radio waves alone, which is often wrong by a third or more.
-- **Young clusters** whose distance Gaia does not confirm stand in the nebula that they light (`MEMBERS`, and `EMBEDDED` for those that were found by looking into nebulae). `milkyway.mjs` writes them into `core/stars-clusters.json.gz`, so run it again after `stars.mjs`.
+- **Young clusters** whose distance Gaia does not confirm stand in the nebula that they light (`MEMBERS`, and `EMBEDDED` for those that were found by looking into nebulae). `milkyway.mjs` writes them into `core/stars-clusters.json.gz`, so run it again after `stars.mjs`. Running it twice changes nothing more.
 - **Clouds of one group** in the WISE catalogue take the distance of the part whose parallax is measured; in W3, W4 and W5 the speed of the gas says nothing about distance (`SPEED`).
 
 ## Sources
@@ -42,6 +44,8 @@ What belongs together stands together, also when its parts come from different c
 | Dark clouds                            | Barnard 1927; distances of clouds: Zucker et al. 2020, Chen et al. 2020                                              | VizieR                                 |
 | Remnants of exploded stars             | Green's catalogue; distances: Ranasinghe & Leahy 2022                                                                | VizieR                                 |
 | Planetary nebulae                      | Chornay & Walton 2021 (Gaia); from their light: Bucciarelli & Stanghellini 2023, Stanghellini & Haywood 2010         | VizieR                                 |
+| Shed skins with a number of Sharpless  | Strasbourg-ESO Catalogue of Galactic Planetary Nebulae, Acker et al. 1992                                            | VizieR                                 |
+| Hot stars in nebulae                   | Sharpless 1959; Avedisova & Kondratenko 1984 as Wikipedia cites it; van der Hucht 2001; Rate & Crowther 2020         | published facts                        |
 | Single nebulae                         | the papers named line by line in `scripts/universe/milkyway-known.mjs`                                               | published numbers                      |
 | Other names and nebulae                | OpenNGC (github.com/mattiaverga/OpenNGC)                                                                             | CC BY-SA 4.0                           |
 | Pulsars                                | ATNF Pulsar Catalogue, Manchester et al. 2005 (atnf.csiro.au/research/pulsar/psrcat)                                 | free, credit asked                     |
@@ -62,11 +66,11 @@ The names, places and sizes from OpenNGC in `core/milkyway-nebulae.json.gz` stay
 ```
 python -I scripts/universe/milkyway-maps.py sky  milkyway_2020_8k_gal.exr data/universe/milkyway data/universe/core
 python -I scripts/universe/milkyway-maps.py disc data/universe/milkyway      # numpy, scipy, Pillow, OpenEXR; six minutes
-node scripts/universe/milkyway.mjs <folder with the tables> <hyg41.csv>     # nebulae, pulsars, young clusters; after stars.mjs
+node scripts/universe/milkyway.mjs <folder with the tables> <hyg41.csv>     # nebulae, pulsars, young clusters, stars in nebulae; after stars.mjs
 node scripts/universe/milkyway-sprites.mjs                                   # after any change to a shape, a look or the cloud shader
 ```
 
-The tables are saved from VizieR as text with tabs (`asu-tsv`, all columns, all rows) under these names: `sharpless` VII/20, `foster` J/AJ/150/147, `brand` J/A+A/275/67, `wise` J/ApJS/212/1, `vdb` VII/21, `barnard` VII/220A, `zucker` J/A+A/633/A51, `chen` J/MNRAS/493/351, `green` VII/284, `snrdist` J/ApJ/940/63, `chornay` J/A+A/656/A110, `bucciarelli` J/A+A/680/A104, `stanghellini` J/ApJ/714/1096, `magnetar` J/ApJS/212/6; beside them `psrcat.db`, `NGC.csv` and `addendum.csv`.
+The tables are saved from VizieR as text with tabs (`asu-tsv`, all columns, all rows) under these names: `sharpless` VII/20, `foster` J/AJ/150/147, `brand` J/A+A/275/67, `wise` J/ApJS/212/1, `vdb` VII/21, `barnard` VII/220A, `zucker` J/A+A/633/A51, `chen` J/MNRAS/493/351, `green` VII/284, `snrdist` J/ApJ/940/63, `chornay` J/A+A/656/A110, `secpn` V/84 (its table `main`), `bucciarelli` J/A+A/680/A104, `stanghellini` J/ApJ/714/1096, `magnetar` J/ApJS/212/6; beside them `psrcat.db`, `NGC.csv` and `addendum.csv`.
 
 `milkyway-known.mjs` holds what the catalogues do not say: distances of single nebulae and of groups of clouds, which entries are one and the same thing, the names that people use, and nebulae that are in no catalogue. `SAME` joins two entries; the names of the one that goes are kept.
 

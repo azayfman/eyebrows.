@@ -8,6 +8,8 @@
 //   around: [planet or 'moon', day of arrival, a usual day there when it is over] for a craft that circles a body: from the
 //   arrival on the size and the tilt of its orbit are kept, not every lap
 //   hours: a point every so many hours, for short flights. by: 'earth' counts them from the Earth, for flights that stay near it
+//   stays: [[body, first day, last day], ...] asteroids or comets beside which it has spent a time on its way. Its path is only good
+//   to a few thousand km, which would be far from so small a body
 //   also: other names people look for. over: [last day, what became of it]. old: finished, its path is asked for only once
 const M = (id, n, launch, who, note, more = {}) => ({ id, n, launch, who, note, ...more });
 export const MISSIONS = [
@@ -94,6 +96,7 @@ export const MISSIONS = [
   M('-64', 'OSIRIS-APEX', '2016-09-08', 'NASA', 'Brought back a sample of the asteroid Bennu in 2023.', {
     also: ['OSIRIS-REx', 'Apex'],
     goal: '99942',
+    stays: [['101955', '2018-12-03', '2021-05-10']],
     steps: [['2029-04-21', 'month', 'reach the asteroid Apophis', 'Reached the asteroid Apophis']],
   }),
   M(
@@ -116,6 +119,7 @@ export const MISSIONS = [
     'Brought back a sample of the asteroid Ryugu in 2020, then flew on towards smaller ones.',
     {
       also: ['Hayabusa 2'],
+      stays: [['162173', '2018-06-27', '2019-11-13']],
       steps: [
         ['2026-07-05', 'day', 'fly past the asteroid Torifune', 'Flew past the asteroid Torifune', true],
         ['2028-04-15', 'month', 'fly past the small asteroid 2015 BM510', 'Flew past the small asteroid 2015 BM510'],
@@ -447,7 +451,7 @@ export const MISSIONS = [
     '2007-09-27',
     'NASA',
     'Circled the two largest bodies of the asteroid belt: Vesta in 2011 and Ceres from 2015. It is still there, without fuel.',
-    { rest: ['1', '2015-03-06'], old: true },
+    { rest: ['1', '2015-03-06'], stays: [['4', '2011-07-16', '2012-09-05']], old: true },
   ),
   M(
     '-227',

@@ -1,4 +1,5 @@
 // The tours: where they go, and what is said there.
+import { SATURN_RINGS } from '../look/about.js';
 import { until } from '../small/notable.js';
 /**
  * A stop: [ids or names to look for, one or two sentences, more]. more.with: something drawn beside it in its true size.
@@ -75,7 +76,7 @@ export const STOPS = [
       ],
       [
         'saturn',
-        'The rings reach 270,000 km from side to side, but in most places they are only about ten metres thick. They are pieces of ice.',
+        `The rings reach ${SATURN_RINGS.across} from side to side, but in most places they are only ${SATURN_RINGS.thick} thick. They are pieces of ice.`,
       ],
       ['Titan', 'The only moon with thick air, with rain, rivers and seas. They are not water but liquid methane, at −179 °C.'],
       ['Enceladus', 'Water from a hidden ocean shoots out of cracks near its south pole and feeds one of the rings of Saturn.'],

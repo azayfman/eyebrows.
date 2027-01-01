@@ -163,11 +163,11 @@ export const BIG = [
     'Salacia',
     { r: 423, p: 0.042, c: '#6a615a', rank: 48, h: 6.09, moons: [['Actaea', 143, 5724, 5.494, 120120347]] },
   ],
-  ['307261', '2002-ms4', '2002 MS4', { r: 398, p: 0.1, c: '#8a7a6c', rank: 45, h: 14.25 }],
-  ['55565', '2002-aw197', '2002 AW197', { r: 384, p: 0.11, c: '#94705a', rank: 42, h: 8.78 }],
+  ['307261', '2002-ms4', 'Mani', { also: ['2002 MS4'], r: 398, p: 0.1, c: '#8a7a6c', rank: 45, h: 14.25 }],
+  ['55565', '2002-aw197', 'Aya', { also: ['2002 AW197'], r: 384, p: 0.11, c: '#94705a', rank: 42, h: 8.78 }],
   ['174567', 'varda', 'Varda', { r: 370, p: 0.1, c: '#93715c', rank: 46, h: 11.82, moons: [['Ilmare', 163, 4809, 5.751]] }],
-  ['532037', '2013-fy27', '2013 FY27', { r: 370, p: 0.17, c: '#a09488', rank: 40, h: 12 }],
-  ['208996', '2003-az84', '2003 AZ84', { r: 386, p: 0.097, c: '#807a74', rank: 42, h: 6.79 }],
+  ['532037', '2013-fy27', 'Chiminigagua', { also: ['2013 FY27'], r: 370, p: 0.17, c: '#a09488', rank: 40, h: 12 }],
+  ['208996', '2003-az84', 'Achlys', { also: ['2003 AZ84'], r: 386, p: 0.097, c: '#807a74', rank: 42, h: 6.79 }],
   ['28978', 'ixion', 'Ixion', { r: 355, p: 0.11, c: '#8f6a56', rank: 48, h: 12.4 }],
 ];
 
@@ -265,6 +265,10 @@ if (what === 'moons') {
       }),
     moons = [],
     big = [];
+  // Known to JPL, but in none of its tables of orbits: a lump of 300 m in the B ring of Saturn that Cassini saw once, by its shadow. Its
+  // distance is measured, the time for a lap follows from it, and where on its ring it is nobody knows
+  // (https://ssd.jpl.nasa.gov/sats/discovery.html, IAU Circular 9091)
+  const unplaced = [['S2009_S_1', 'saturn', 117000, 0, 0, 0, 0, 0, 0.471, 0, 0, [40.6, 83.5], EPOCH, 0.15, 180]];
   for (const row of table) {
     const id = ids(row[0]);
     if (!id) throw new Error('Horizons has no ' + row[0]);
@@ -290,6 +294,8 @@ if (what === 'moons') {
       ...swings.map((x, i) => (i % 3 === 2 ? sig(x, 7) : +x.toFixed(3))),
     ]);
   }
+  const last = moons.findLastIndex(m => m[1] === 'saturn') + 1;
+  moons.splice(last, 0, ...unplaced);
   for (const [des, id, name, more] of BIG) {
     for (const m of more.moons || []) if (m[4]) m[4] = await orbit(dir, m[4], des);
     const o = JSON.parse(

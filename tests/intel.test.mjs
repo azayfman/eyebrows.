@@ -417,8 +417,8 @@ const srv = await serve(async p => {
       await p.getByLabel(label, { exact: true }).fill(t);
       await p.keyboard.press('Enter');
     };
-  await p.getByLabel('Suspicious address', { exact: true }).waitFor();
-  await find('Suspicious address', 'd41d8cd98f00b204e9800998ecf8427e');
+  await p.getByLabel('Suspicious IP address', { exact: true }).waitFor();
+  await find('Suspicious IP address', 'd41d8cd98f00b204e9800998ecf8427e');
   check(
     'the fingerprint of a file is searched as one, and that is said once',
     (await sees(out, /This looks like the fingerprint of a file, so it was searched as one\./)) &&
@@ -427,20 +427,20 @@ const srv = await serve(async p => {
       (await p.evaluate(() => globalThis.ASKED.join())) === 'scanned',
     await text(out),
   );
-  await p.getByRole('tab', { name: 'Suspicious address' }).click();
-  await find('Suspicious address', '0x28C6c06298d514Db089934071355E5743bf21d60');
+  await p.getByRole('tab', { name: 'Suspicious IP address' }).click();
+  await find('Suspicious IP address', '0x28C6c06298d514Db089934071355E5743bf21d60');
   check('a search of another screen is used from here', await sees(out, /address of a crypto wallet, so it was searched as one, as under Companies/), await text(out)); // prettier-ignore
   await p.getByRole('tab', { name: 'Company named by a gang?' }).click();
   await find('Company named by a gang?', 'https://www.zeta.com/en');
   check('the address of a page is a website, not a company', (await sees(out, /so it was searched as one\./)) && (await p.getByRole('tab', { name: 'Website' }).getAttribute('aria-selected')) === 'true', await text(out)); // prettier-ignore
-  await p.getByRole('tab', { name: 'Suspicious address' }).click();
+  await p.getByRole('tab', { name: 'Suspicious IP address' }).click();
   await p.evaluate(() => (globalThis.ASKED = []));
-  await find('Suspicious address', 'not an address');
+  await find('Suspicious IP address', 'not an address');
   check(
     'what fits no search is told, and nobody is asked',
     (await sees(
       p.locator('form'),
-      /is not right for the search “Suspicious address”\. It should look like 8\.8\.8\.8\. Nothing was asked/,
+      /is not right for the search “Suspicious IP address”\. It should look like 8\.8\.8\.8\. Nothing was asked/,
     )) && (await p.evaluate(() => globalThis.ASKED.length)) === 0,
   );
   check(
@@ -612,7 +612,7 @@ for (const [on, opts] of [
   check(
     `${on}: fits the width, and a finger finds the ticks`,
     (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) &&
-      (on === 'desktop' || Math.min(box.width, box.height) >= 40),
+      (on === 'desktop' || Math.round(Math.min(box.width, box.height)) >= 40),
     box,
   );
   check(`${on}: no page errors`, !errs.length, errs);

@@ -1,6 +1,8 @@
 // What the map's layers make of their sources: right places, right times, and a word about what is missing.
 import zlib from 'node:zlib';
 import { checks, serve, browser, context, open } from './lib.mjs';
+import { ioda } from './ioda.mjs';
+import { pack } from '../js/map/packed.js';
 
 const { check, done } = checks('map data');
 const files = {}, // copies made up for this test
@@ -33,6 +35,19 @@ const storm = (name, id) => {
   };
   return e;
 };
+/* A drought that was looked at again an hour ago, and things whose strength GDACS writes in its own way. */
+const of = (eventtype, id, toHours, severity, severitytext, more) =>
+    event(id, 'Green', toHours, { eventtype, severitydata: { severity, severitytext }, datemodified: bare(now - H), ...more }),
+  strong = [
+    of('DR', 31, -50, 24432, 'Minor impact for agricultural drought in 24432 km2', {
+      name: 'Drought in Colombia, , Ecuador',
+      country: 'Colombia, , Ecuador',
+    }),
+    of('FL', 35, -80, 0, 'Magnitude 0 ', { datemodified: bare(now - 79 * H) }),
+    of('EQ', 32, -5, 4.7, 'Magnitude 4.7M, Depth:10km', { name: 'Earthquake in Greece', fromdate: bare(now - 5 * H) }),
+    of('WF', 33, -5, 8197, 'Green impact for forestfire in 8197 ha', { name: 'Forest fires in Brazil' }),
+    of('TC', 34, -5, 157.4064, 'Tropical Storm (maximum wind speed of 157 km/h)', { name: 'Old-26' }),
+  ];
 const warn = (id, areaDesc, geometry) => ({
   geometry,
   properties: {
@@ -64,12 +79,24 @@ const plan = (id, name, codes, sum = 5e6) => ({
   years: [{ year: '2026' }],
 });
 const appeal = { atype: 1, amount_requested: '9000', amount_funded: '900', end_date: '2099-01-01' };
+const sky = { asked: [], full: false }; // the source of the wind
+let noIx = true;
 const asked = [],
   pics = {
     ask: [],
     list: [],
     photos: [{ id: 'S2X', bbox: [1, 1, 3, 3], properties: { datetime: iso(now - 72 * H), 'eo:cloud_cover': 3 } }],
   };
+const outages = ioda([
+  { cc: 'IR', ago: 30, hours: 12, deep: 97, alarm: 40 },
+  { cc: 'IR', source: 'gtr', ago: 20, hours: 1, deep: 30 },
+  { cc: 'KM', source: 'ping-slash24', ago: 100, hours: 10, deep: 45, alarm: 21 },
+  { cc: 'PF', source: 'ping-slash24', ago: 240, hours: 240, deep: 26, real: 1 }, // back after an hour, but IODA's list lets it go on
+  { cc: 'PR', source: 'merit-nt', ago: 5, hours: 4, deep: 90 },
+  { cc: 'CO', source: 'gtr', ago: 8, hours: 3, deep: 40 },
+  ...['AD', 'AG', 'BB', 'BT', 'CF', 'CV', 'DJ', 'DM', 'ER', 'FJ', 'FM', 'GD', 'GY', 'KI', 'KN', 'KP', 'LC', 'LS', 'MC', 'MH', 'PW', 'TO', 'TV', 'VA'] // prettier-ignore
+    .map((cc, i) => ({ cc, ago: 240, hours: 240, deep: 1 + i / 2 })),
+]);
 const answers = {
   'mosaic/register': (url, r) => (pics.ask.push(JSON.parse(r.postData())), J({ searchid: 'abc123' })),
   'stac/v1/search': url => {
@@ -77,7 +104,8 @@ const answers = {
     return pics.photos ? J({ features: pics.photos }) : { status: 503, body: '' };
   },
   'eventlist=EQ;TC': () => J({ features: [event(1, 'Red', -20), event(2, 'Orange', -200), event(3, 'Orange', 48)] }),
-  EVENTS4APP: () => J({ features: [event(3, 'Orange', 48), event(4, 'Green', -1), storm('Found-26', 8), storm('Lost-26', 9)] }),
+  EVENTS4APP: () =>
+    J({ features: [event(3, 'Orange', 48), event(4, 'Green', -1), storm('Found-26', 8), storm('Lost-26', 9), ...strong] }),
   'getgeometry?eventtype=TC&eventid=9': () => ({ status: 503, body: '' }),
   'getgeometry?eventtype=TC&eventid=8': () => {
     const part = (Class, geometry, more) => ({
@@ -115,6 +143,32 @@ const answers = {
       })),
     });
   },
+  'peeringdb.com/api/fac?': () =>
+    J({ data: [1, 2, 3].map(id => ({ id, name: 'House ' + id, latitude: id, longitude: 5, country: 'NL', city: 'Town', net_count: 9, org_name: 'Owner' })) }), // prettier-ignore
+  'peeringdb.com/api/ix?': () => J({ data: [{ id: 7, name: 'SMALL-IX', net_count: 3 }, { id: 8, name: 'BIG-IX', net_count: 900 }] }), // prettier-ignore
+  'peeringdb.com/api/ixfac': () => (noIx ? { status: 503, body: '' } : J({ data: [[7, 1], [8, 1], [8, 3]].map(([ix_id, fac_id]) => ({ ix_id, fac_id })) })), // prettier-ignore
+  'll.thespacedevs.com': () =>
+    J({
+      results: [
+        ['m', '2027-01-31T00:00:00Z', 7, 2],
+        ['d', '2027-01-29T00:00:00Z', 5, 8],
+        ['q', '2027-03-31T00:00:00Z', 8, 2],
+        ['h', '2027-01-16T14:05:00Z', 1, 1],
+        ['y', '2027-12-31T00:00:00Z', 14, 2],
+      ].map(([id, net, sure, state]) => ({
+        id,
+        name: 'Rocket ' + id,
+        net,
+        net_precision: { id: sure },
+        status: { id: state, name: 'To Be Determined', abbrev: 'TBD' },
+        pad: { name: 'Pad 1', latitude: 5, longitude: -52, location: { name: 'Kourou' } },
+      })),
+    }),
+  'VC.IHR.PSRC.P5': () =>
+    J([
+      { page: 1 },
+      [wb('FR', 'FRA', 1.3), { ...wb('SY', 'SYR', 2.1), date: '2010' }, { ...wb('TH', 'THA', 4.8), date: '2016' }],
+    ]),
   'api.worldbank.org': url =>
     // an answer that their server does not let a page read looks like a lost connection
     /FP\.CPI.*per_page=400/.test(url)
@@ -221,38 +275,27 @@ const answers = {
     ]),
   'ioda.inetintel': url => {
     asked.push(url);
-    const until = +new URL(url).searchParams.get('until'),
-      // how many hours ago it began, how many it lasted, and how deep it was in per cent
-      drop = (code, datasource, ago, hours, deep) => ({
-        location: 'country/' + code,
-        start: until - ago * 3600,
-        duration: hours * 3600,
-        datasource,
-        score: deep * hours * 60,
-      });
-    return J({
-      data: [
-        drop('IR', 'bgp', 30, 12, 60),
-        drop('IR', 'gtr', 20, 1, 30),
-        drop('KM', 'ping-slash24', 100, 10, 20),
-        drop('PR', 'merit-nt', 5, 4, 90),
-        ...['AD', 'AG', 'BB', 'BT', 'CF', 'CV', 'DJ', 'DM', 'ER', 'FJ', 'FM', 'GD', 'GY', 'KI', 'KN', 'KP', 'LC', 'LS', 'MC', 'MH', 'PW', 'TO', 'TV', 'VA'] // prettier-ignore
-          .map((c, i) => drop(c, 'bgp', 240, 240, 1 + i / 2)),
-      ],
-    });
+    return J(outages(url));
   },
   'open-meteo.com': url => {
     asked.push(url);
-    const q = new URL(url).searchParams;
+    const l = new URL(url).searchParams.get('latitude').split(',');
+    sky.asked.push(l.length);
+    if (sky.full)
+      return { ...J({ error: true, reason: 'Daily API request limit exceeded. Please try again tomorrow.' }), status: 429 };
     return J(
-      q
-        .get('latitude')
-        .split(',')
-        .map(() => ({ current: { time: '2026-12-30T10:00', wind_speed_10m: 9, wind_direction_10m: 90, wind_gusts_10m: 12 } })),
+      l.map(() => ({ current: { time: '2026-12-30T10:00', wind_speed_10m: 9, wind_direction_10m: 90, wind_gusts_10m: 12 } })),
     );
   },
   overpass: (url, req) => {
-    asked.push(decodeURIComponent(req.postData()));
+    const q = decodeURIComponent(req.postData().replace(/\+/g, ' '));
+    asked.push(q);
+    if (osmDown.left-- > 0) return { status: 504, body: '' };
+    if (/node\(77\)/.test(q)) return J({ elements: [] });
+    if (/node\(\d+\)/.test(q))
+      return J({
+        elements: [{ type: 'node', id: 76, tags: { man_made: 'surveillance', note: 'Seen in May', operator: 'New owner' } }],
+      });
     return J({
       elements: Array.from({ length: 3 }, (_, i) => ({
         type: 'node',
@@ -298,6 +341,49 @@ const train = (id, more = {}) => ({
     ],
   }),
   from = (a, b) => [iso(now + a * H), iso(now + b * H)];
+/* Cameras one by one, in a file for each whole degree, and the two short lists of devices */
+const osmDown = { left: 0 }, // how many questions to OpenStreetMap go unanswered
+  cam = (id, lat, lon, tags) => ({ id, lat, lon, tags: { 'surveillance:type': 'camera', ...tags } }),
+  zip = l => zlib.gzipSync(JSON.stringify(pack(l)));
+files['data/surv.json'] = JSON.stringify({
+  updated: iso(now),
+  asOf: '2026-12-30',
+  source: 'OpenStreetMap',
+  data: {
+    total: 5,
+    noalpr: true,
+    tiles: 'now',
+    rows: [[40.05, -99.95, 1], [51.55, -0.05, 3], [51.55, 0.05, 1]], // prettier-ignore
+  },
+});
+files['data/surv/51_-1.json.gz'] = zip([
+  cam(76, 51.5, -0.1, { operator: 'City of London', 'camera:direction': '90' }),
+  cam(77, 51.52, -0.05, {}),
+  cam(78, 51.9, -0.9, {}), // in the same file, but out of view
+]);
+files['data/surv/51_0.json.gz'] = zip([cam(79, 51.5, 0.05, { 'surveillance:type': 'guard' })]);
+files['data/devices.json'] = JSON.stringify({
+  updated: iso(now),
+  source: 'OpenStreetMap',
+  data: {
+    total: 3,
+    flock: pack([
+      cam(1, 40, -99, { manufacturer: 'Flock Safety' }),
+      cam(2, 41, -99, { brand: 'Flock Safety', 'surveillance:type': 'gunshot_detector' }),
+    ]),
+    marked: pack([{ id: 3, lat: 50, lon: 8, tags: { 'removed:man_made': 'surveillance', 'removed:surveillance:type': 'camera' } }]), // prettier-ignore
+  },
+});
+files['data/c2.json'] = JSON.stringify({
+  updated: iso(now),
+  source: 'abuse.ch',
+  asOf: '2026-03-12',
+  data: [
+    ['192.0.2.1', 443, 'online', 'Example', 'US', 'QakBot', '2025-12-30 13:56:31', '2026-03-12'],
+    ['192.0.2.2', 443, 'offline', 'Example', 'US', 'Emotet', '2025-12-30 13:56:31', '2026-03-01'],
+    ['192.0.2.3', 443, 'online', 'Example', 'JP', 'Emotet', iso(now - 48 * H), iso(now - H).slice(0, 10)],
+  ],
+});
 files['data/nofly.json'] = JSON.stringify({
   updated: iso(now - H),
   source: 'FAA',
@@ -610,6 +696,32 @@ const dis = await inPage(async m => {
   const d = await m.all('gdacs');
   return [d.items.map(x => x.title).sort(), d.items[0].at, (await m.FEEDS.gdacs()).map(x => x.level)];
 });
+const big = await inPage(async m => {
+  const l = (await m.all('gdacs')).items,
+    d = await m.LAYERS.gdacs.load(),
+    f = id => Object.fromEntries(l.find(x => x.id === id).facts);
+  return {
+    dry: f('DR31'),
+    quake: f('EQ32'),
+    fire: f('WF33'),
+    storm: f('TC34'),
+    flood: f('FL35'),
+    title: l.find(x => x.id === 'DR31').title,
+    twin: l.map((x, i) => [x.id, d.twin.is(i)]).filter(x => x[1]).map(x => x[0]), // prettier-ignore
+  };
+});
+check('a drought that is looked at every day goes on', /^Going on, last assessed \d/.test(big.dry.Until), big.dry);
+check('a flood that ended is over', /^\d+ \w+ \d{4}$/.test(big.flood.Until), big.flood);
+check('a gap in a list of countries is closed', big.dry.Countries === 'Colombia, Ecuador' && big.title === 'Drought in Colombia, Ecuador', big); // prettier-ignore
+check(
+  'how strong a disaster is stands there in plain words',
+  [big.dry, big.quake, big.fire, big.storm].map(x => x.Strength).join('|') ===
+    'Fields in about 24,432 km² are too dry|Magnitude 4.7, 10 km deep|About 82 km² burnt|Winds up to 157 km/h' &&
+    !big.flood.Strength,
+  big,
+);
+check('an earthquake has one moment, no beginning and end', !!big.quake.When && !big.quake.From, big.quake);
+check('only small earthquakes are left to the layer of earthquakes', big.twin.join() === 'EQ32', big.twin);
 const now5 = await inPage(m => {
   const at = Date.now(),
     of = (source, n, from, more = {}) => Array.from({ length: n }, (_, i) => ({ title: source + i, source, at: at - (from + i) * 36e5, ...more })), // prettier-ignore
@@ -649,7 +761,12 @@ check(
   cells.items.map(x => x[0]).sort().join() === 'O2 UK,O2 UK,Vodafone UK', // prettier-ignore
   cells.items,
 );
-check('disaster alerts leave out what ended long ago', dis[0].join() === 'Flood 1,Flood 3,Flood 4,Found-26,Lost-26', dis[0]);
+check(
+  'disaster alerts leave out what ended long ago',
+  dis[0].join() ===
+    'Drought in Colombia, Ecuador,Earthquake in Greece,Flood 1,Flood 3,Flood 35,Flood 4,Forest fires in Brazil,Found-26,Lost-26,Old-26',
+  dis[0],
+);
 const cyclones = await inPage(async m => {
   const d = await m.LAYERS.gdacs.load(),
     i = Array.from({ length: d.n }, (_, k) => d.get(k)).findIndex(x => x.kind === 'Tropical cyclone');
@@ -742,6 +859,71 @@ check(
   JSON.stringify(energy) === '[[["ALB",25.593603],["BES",1.5],["DEU",2789.883]],"2024 to 2025"]',
   energy,
 );
+
+const old = await inPage(async m => {
+  const M = m.MEASURES.find(x => x.id === 'VC.IHR.PSRC.P5'),
+    v = await M.load();
+  return { all: [...v], years: v.years, of: [...v.of], old: ['FRA', 'THA', 'SYR'].map(v.old), gone: [...v.gone], warm: M.warm };
+});
+check(
+  'a figure from long ago is left out, an older one is marked, and each has its year',
+  JSON.stringify([old.all, old.years, old.of, old.old, old.gone]) ===
+    '[[["FRA",1.3],["THA",4.8]],"2016 to 2024",[["FRA",2024],["THA",2016]],[false,true,false],[["SYR",[2.1,2010]]]]',
+  old,
+);
+check('what is bad has the warm colours', old.warm === true, old.warm);
+
+/* data centres and exchanges */
+const houses = () =>
+  inPage(async m => {
+    const d = await m.LAYERS.dcs.load();
+    return {
+      part: d.part,
+      l: [0, 1, 2].map(i => [d.get(i).kind, d.get(i).facts.find(f => /Exchange/.test(f[0]))?.[1], d.colors[i]]),
+    };
+  });
+let dc = await houses();
+check('without the list of exchanges the buildings still stand, and it says so', dc.l.length === 3 && /exchanges did not load/.test(dc.part), dc); // prettier-ignore
+noIx = false;
+dc = await houses();
+check(
+  'a building names the exchanges inside, the largest first',
+  dc.l[0][1] === 'BIG-IX (900 networks), SMALL-IX (3 networks)' && !dc.l[1][1] && dc.l[0][2] === dc.l[2][2] && dc.l[0][2] !== dc.l[1][2] && !dc.part, // prettier-ignore
+  dc,
+);
+
+/* rocket launches */
+const flights = await inPage(async m => {
+  const d = await m.all('launches'),
+    { forCase } = await m.load('map/send.js'),
+    { launchSort } = await m.load('map/launch.js');
+  return {
+    l: d.items.map(x => [x.said, x.facts[0][1], x.status, x.loose]),
+    kept: (await Promise.all(d.items.map(x => forCase(x, [-52, 5])))).map(x => x.facts.Date),
+    order: [['a', '2027-01-31T00:00:00Z', 7], ['b', '2027-01-31T00:00:00Z', 1], ['c', '2027-01-02T00:00:00Z', 5]] // prettier-ignore
+      .map(([id, net, k]) => ({ id, net, net_precision: { id: k } }))
+      .sort((a, b) => (launchSort(a) < launchSort(b) ? -1 : 1))
+      .map(x => x.id)
+      .join(''),
+  };
+});
+check(
+  'a launch says its date only as exactly as it is known',
+  flights.l.map(x => x[0]).join('|').replace(/\d\d:05/, 'TIME') === 'January 2027|29 Jan 2027|January to March 2027|16 Jan 2027, TIME|2027', // prettier-ignore
+  flights.l,
+);
+check(
+  'no days are counted until a launch of which only the month is known',
+  flights.l.map(x => /\(/.test(x[1])).join() === 'false,true,false,true,false' && flights.l.map(x => x[3]).join() === 'true,false,true,false,true', // prettier-ignore
+  flights.l,
+);
+check(
+  'whether the date is fixed is said in plain words',
+  flights.l.map(x => x[2]).join('|') === 'Date not known yet|Date not confirmed|Date not known yet|Date fixed|Date not known yet',
+  flights.l,
+);
+check('a case keeps no more of it than that', flights.kept.join('|') === '2027-01|2027-01-29|2027|2027-01-16 14:05 UTC|2027', flights.kept); // prettier-ignore
+check('launches with a known day come before those of the same month', flights.order === 'cba', flights.order);
 
 /* aid */
 const aid = await inPage(async m => [
@@ -986,8 +1168,9 @@ check(
   'an outage says how deep it was and how much of it lies in the 24 hours',
   JSON.stringify(down[0]) ===
     JSON.stringify([
-      ['Iran', 'Very large drop: 60% for 6 h', '6 h of these 24 hours', 'Routes announced (BGP)', 'Size is how much was gone: v'.slice(0, 27)],
-      ['Puerto Rico', 'Drop in background traffic only', '4 h of these 24 hours', 'Background traffic (telescope)', 'Only the background traffic'],
+      ['Iran', 'Very large drop: up to 97% for 6 h', '6 h of these 24 hours', 'Routes announced (BGP)', 'Size is how much was gone at'.slice(0, 27)],
+      ['Puerto Rico', 'Drop in background traffic only', '4 h of these 24 hours', 'Background traffic (telescope)', 'Only Google traffic or backg'.slice(0, 27)],
+      ['Colombia', 'Drop in Google traffic only', '3 h of these 24 hours', 'Google traffic', 'Only Google traffic or backg'.slice(0, 27)],
     ]), // prettier-ignore
   down[0],
 );
@@ -997,8 +1180,8 @@ check(
   down[1],
 );
 check(
-  'colours by outage are how deep it was, and only of drops that can be trusted',
-  JSON.stringify(down[2]) === '[["IRN",60],["COM",20]]',
+  'colours by outage are how deep it was at the worst moment, and only of drops that can be trusted',
+  JSON.stringify(down[2]) === '[["IRN",97],["COM",45]]',
   down[2],
 );
 check(
@@ -1024,16 +1207,45 @@ const gusts = asked.filter(u => /open-meteo.*wind_gusts/.test(u) && /latitude=-\
 check('wind is asked for on both sides of the date line', wind.east > 0 && wind.lon.every(x => x >= -180 && x <= 180), wind);
 check('a small move asks for no wind it already has', gusts.length === 1, gusts.length);
 
+/* wind: each point is one question of a few thousand a day */
+const blow = (w, e, s, n) =>
+  p.evaluate(
+    async ([m, w, e, s, n]) => {
+      const b = { getWest: () => w, getEast: () => e, getSouth: () => s, getNorth: () => n };
+      try {
+        const d = await m.LAYERS.wind.view.load(b, 3, {});
+        return { n: d.n, part: d.part, title: d.n && d.get(0).title };
+      } catch (e) {
+        return { err: e.message };
+      }
+    },
+    [mods, w, e, s, n],
+  );
+sky.asked.length = 0;
+const views = [
+  await blow(-20, 44, 30, 62),
+  await blow(-20, 44, 30, 62),
+  await blow(-4, 28, 38, 54),
+  await blow(-180, 180, -80, 80),
+];
+check(
+  'the wind asks for few points, and never twice for one it has',
+  sky.asked.length === 3 && sky.asked.every(n => n <= 60) && sky.asked[1] < views[2].n && views[0].n >= 15 && views[0].title === '9 km/h', // prettier-ignore
+  [sky.asked, views],
+);
+sky.full = true;
+const spent = [await blow(10, 74, 30, 62), await blow(100.01, 100.02, 10.01, 10.02)];
+check(
+  'when the day is used up it says so, and what is known stays',
+  spent[0].n > 5 && /used up, try again tomorrow/.test(spent[0].part) && /used up, try again tomorrow/.test(spent[1].err),
+  spent,
+);
+
 /* OpenStreetMap */
 const osm = await inPage(async m => {
-  const b = { getWest: () => -100, getEast: () => -98, getNorth: () => 41, getSouth: () => 39 },
-    o = { signal: new AbortController().signal },
-    d = await m.LAYERS.flockother.view.load(b, 12, o),
-    c = t => m.osmCam({ type: 'node', id: 5, lat: 1, lon: 1, tags: t });
+  const c = t => m.osmCam({ type: 'node', id: 5, lat: 1, lon: 1, tags: t });
   return {
-    server: (await m.overpass('x', o)).server,
-    n: d.n,
-    title: d.get(0).title,
+    server: (await m.overpass('x')).server,
     old: c({
       'removed:man_made': 'surveillance',
       'surveillance:type': 'ALPR',
@@ -1044,11 +1256,10 @@ const osm = await inPage(async m => {
     }),
     plan: c({ 'proposed:man_made': 'surveillance', 'proposed:surveillance:type': 'ALPR' }).title,
     gun: c({ man_made: 'surveillance', 'surveillance:type': 'gunshot_detector', manufacturer: 'ShotSpotter' }).title,
+    named: c({ man_made: 'surveillance', 'surveillance:type': 'camera', name: 'Flock Condor' }).title,
   };
 });
-const q = asked.filter(t => /Flock/.test(t)).at(-1) || '';
-check('other Flock equipment only asks for things made by Flock', /"manufacturer"~"Flock"/.test(q) && !/gunshot/.test(q), q);
-check('a Flock camera is named as one', osm.title === 'Flock video camera', osm.title);
+check('a camera that only its name calls Flock is one', osm.named === 'Flock video camera', osm.named);
 check(
   'a removed reader says so, with its details',
   /\(removed\)/.test(osm.old.title) &&
@@ -1059,6 +1270,65 @@ check(
 check('a planned reader says so', /\(planned\)/.test(osm.plan), osm.plan);
 check('a detector by somebody else is not called Flock', !/Flock/.test(osm.gun), osm.gun);
 check('it is known which server answered', /^[\w.-]+$/.test(osm.server || ''), osm.server);
+
+/* devices out of copies, and what the servers say when the site has none */
+{
+  const near = async (w, e, s, n) =>
+    p.evaluate(
+      async ([m, w, e, s, n]) => {
+        const said = [],
+          b = { getWest: () => w, getEast: () => e, getNorth: () => n, getSouth: () => s },
+          d = await m.LAYERS.surv.view.load(b, 14, { signal: new AbortController().signal, say: t => said.push(t) }),
+          l = d.rows.map((_, i) => d.get(i));
+        return { n: d.n, l: l.map(x => [x.title, x.run || '', x.id]), dirs: d.dirs, mode: d.mode, said, box: !!d.box };
+      },
+      [mods, w, e, s, n],
+    );
+  asked.length = 0;
+  const london = await near(-0.2, 0.1, 51.45, 51.6);
+  check(
+    'cameras near a place come from the files of this site, without asking a busy server',
+    london.n === 3 && !asked.length && london.mode === 'copy' && london.box,
+    [london, asked],
+  );
+  check(
+    'with who runs them and where they look',
+    london.l.some(x => x[1] === 'City of London') && london.dirs.includes(90) && london.l.some(x => x[0] === 'Guard post'),
+    london,
+  );
+  const detail = await inPage(async m => {
+    const b = { getWest: () => -0.2, getEast: () => 0.1, getNorth: () => 51.6, getSouth: () => 51.45 },
+      d = await m.LAYERS.surv.view.load(b, 14, {}),
+      pick = id => d.get(d.rows.findIndex(x => x.id === id));
+    return { now: await pick(76).newest(), lost: await pick(77).newest() };
+  });
+  check(
+    'the newest facts of one come from OpenStreetMap when it is picked',
+    detail.now.facts.some(f => f[0] === 'Note' && f[1] === 'Seen in May') && detail.now.run === 'New owner',
+    detail.now,
+  );
+  check('and one that is gone since says so', /no longer has this one/.test(detail.lost.sub), detail.lost);
+
+  // the count is there, its files are not: the servers are asked, and a busy one is asked again
+  osmDown.left = 2;
+  const away = await near(-100, -99.9, 39.95, 40.05);
+  check(
+    'a busy server is asked again after ten seconds, and it says so',
+    away.n === 3 && away.mode === 'live' && away.said.join('|') === 'The server is busy, trying again in 10 seconds|',
+    away,
+  );
+  asked.length = 0;
+  const lists = await inPage(async m => {
+    const [f, g] = [await m.LAYERS.flockother.load(), await m.LAYERS.gone.load()];
+    return { f: f.rows.map((_, i) => f.get(i).title), g: g.rows.map((_, i) => g.get(i)).map(x => `${x.title} ${x.id || ''}`), view: !!m.LAYERS.flockother.view }; // prettier-ignore
+  });
+  check(
+    'other Flock equipment shows for the whole world without a question',
+    lists.f.join() === 'Flock video camera,Flock gunshot microphone (Raven)' && !lists.view && !asked.length,
+    [lists, asked],
+  );
+  check('a removed camera is among what is gone', lists.g.includes('Security camera (removed) node/3'), lists.g.slice(-3));
+}
 
 /* trains */
 const byTitle = (d, t) => d.items.find(x => x.title === t),
@@ -1329,6 +1599,35 @@ check(
   'one spelling for each maker',
   names[0].join() === 'Flock Safety,Flock Safety,Motorola Solutions,,ACME,RTX (Raytheon),',
   names[0],
+);
+const typed = await inPage(m => {
+  const d = {
+    brand: ['Flock', 'Somebody is silly', 'Newcam', 'Axis', ''],
+    op: [
+      'Henrico County Police Division',
+      'Henrico County Police Department',
+      'Polk County Sheriff’s Office',
+      'Polk County Sheriff',
+    ],
+    rows: [0, 1, 2, 2, 2, 3, 4].map(b => [1, 2, -1, b, 0]),
+  };
+  return {
+    made: m.makersOf(d),
+    one: m.reader(d, d.rows[1]).facts.find(f => f[0] === 'Made by')[1],
+    osm: m.osmCam({ type: 'node', id: 1, tags: { man_made: 'surveillance', manufacturer: 'Somebody is silly' } }),
+    run: m.countNames([0, 0, 1, 2, 3], i => d.op[i], '', m.runKey),
+    last: m.countNames(['Other', 'Other', 'Axis'], x => x),
+  };
+});
+check('a maker that one person typed in is not shown as one', typed.made.join() === 'Flock Safety,Other,Newcam,Axis Communications,', typed.made); // prettier-ignore
+check('nor on the card of its reader or camera', typed.one === 'Other' && !/silly/.test(JSON.stringify(typed.osm)), typed);
+check('one force under several names is counted once', JSON.stringify(typed.run) === '[["Henrico County Police Division",3],["Polk County Sheriff’s Office",2]]', typed.run); // prettier-ignore
+check('all others come last', typed.last.map(x => x[0]).join() === 'Axis,Other', typed.last);
+const bots = await inPage(m => m.all('c2'));
+check(
+  'a server seen online long ago is not called online',
+  bots.items.map(x => x.sub).sort().join('|') === '1 control server, 1 online|2 control servers, last seen online 12 Mar 2026' && !/\(online/.test(bots.items.map(x => x.text).join()), // prettier-ignore
+  bots.items,
 );
 check('operators are counted whatever their capitals', JSON.stringify(names[1]) === '[["City Police",3],["Other",1]]', names[1]);
 check(

@@ -3,7 +3,7 @@
 import { h, set, panel, btn, num, ago, day, plural, toDate, toast } from '../core/dom.js';
 import { borders, km as away } from '../core/geo.js';
 import { dist } from '../core/units.js';
-import { goHere, here } from '../core/here.js';
+import { fleeting, goHere, here } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
 import { LAYERS, MODULES } from '../map/layers.js';
@@ -329,8 +329,7 @@ export function aroundTab() {
   const placed = o => {
     let label = [at.name, at.sub].filter(Boolean).join(', ');
     if (/^-?\d/.test(at.name)) label = at.name;
-    // "your pin 12 km from Oslo" means nothing in a case a year later
-    if (/^your /.test(at.name)) label = `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}`;
+    if (fleeting(at.name)) label = `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}`;
     return G.add('place', label, { lat: at.lat, lon: at.lon, by: 'You', ...o });
   };
   /** Puts the place into the case with what these rows say about it. */

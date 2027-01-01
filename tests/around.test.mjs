@@ -55,7 +55,7 @@ for (const [on, opts] of [
   t = await says(out);
   check(
     `${on}: what has nothing near by is named too, with how far it was looked`,
-    /Nothing near by in:.*Sea ports \(50 km/.test(t),
+    /Nothing near by in:.*Active volcanoes \(200 km/.test(t),
     t.slice(-700),
   );
   check(`${on}: and that this proves nothing`, /none found does not mean there are none/.test(t));
@@ -106,6 +106,7 @@ for (const [on, opts] of [
     await p.keyboard.press('ArrowDown');
     await p.keyboard.press('Enter');
     await p.waitForFunction(() => location.hash === '#/investigate/airint');
+    await bar.locator('[aria-current=page]', { hasText: 'Aircraft' }).waitFor(); // the address changes first, then the screen
     t = await says(bar.locator('[aria-current=page]'));
     check('the part that is open is named on its group', t === 'Aircraft Ships and aircraft', t);
     await p.evaluate(() => document.activeElement.blur());
@@ -126,6 +127,7 @@ for (const [on, opts] of [
     );
     await p.getByRole('menuitem', { name: /^Companies/ }).click();
     await p.waitForFunction(() => location.hash === '#/investigate/corporate');
+    await bar.getByText('Companies').waitFor();
     check('and then says which one is open', /^Companies/.test(await says(bar)), await says(bar));
   }
   await p.getByRole('tab', { name: 'Crypto wallet' }).waitFor();
@@ -140,6 +142,66 @@ for (const [on, opts] of [
     ),
   );
   check(`${on}: no page errors`, !errs.filter(e => !/missing .*airports/.test(e)).length, errs);
+  await ctx.close();
+}
+
+/* ---- to the map, which has not been open before ---- */
+{
+  const airport = (name, code, latitude, longitude) => ({ name, iata_code: code, latitude, longitude, country_name: 'Land' }),
+    ctx = await context(br, {
+      answers: {
+        ...answers,
+        'v0/callsign/XT123': {
+          response: {
+            flightroute: {
+              callsign_iata: 'XT123',
+              callsign_icao: 'XTA123',
+              airline: { name: 'Test Air', iata: 'XT', icao: 'XTA', country: 'Land' },
+              origin: airport('First Airport', 'AAA', 10, 20),
+              destination: airport('Second Airport', 'BBB', 30, 40),
+            },
+          },
+        },
+      },
+    }),
+    chosen = p =>
+      p.evaluate(async () => {
+        const S = (await import(new URL('js/map/map.js', document.baseURI))).worldView(),
+          line = S.map.getSource('track')?.serialize().data.features[0]?.geometry.coordinates[0];
+        return { title: S.sel?.title, on: [...S.on], from: line?.[0], to: line?.at(-1), points: line?.length };
+      }),
+    until = async (p, ok) => {
+      let c;
+      for (let i = 0; i < 60; i++) {
+        c = await chosen(p);
+        if (ok(c)) break;
+        await p.waitForTimeout(500);
+      }
+      await p.waitForTimeout(1500); // a section that opens late must not take it away again
+      return chosen(p);
+    };
+  const { p } = await open(ctx, srv.base, '#/investigate/airint');
+  await p.getByRole('tab', { name: 'Flight number' }).click();
+  await p.getByLabel('Flight number', { exact: true }).fill('XT123');
+  await p.getByLabel('Flight number', { exact: true }).press('Enter');
+  await p.getByRole('button', { name: 'Show on the map' }).click();
+  let c = await until(p, c => c.points);
+  check(
+    'a flight is drawn on a map that was not open yet, from one airport to the other',
+    c.title === 'XT123' && c.from?.map(Math.round).join() === '20,10' && c.to?.map(Math.round).join() === '40,30' && c.points > 2,
+    c,
+  );
+  await p.close();
+  const q = (await open(ctx, srv.base, '#/investigate/around')).p;
+  await q.getByLabel('Town, address or coordinates').fill('41.88, -87.63');
+  await q.getByLabel('Town, address or coordinates').press('Enter');
+  await q.getByText(/lists? of \d+ know something around/).waitFor({ timeout: 90e3 });
+  await q
+    .locator('.around tr', { has: q.getByRole('button', { name: 'Temporary no-fly zones (US)' }) })
+    .getByRole('button', { name: 'Show on the map' })
+    .click();
+  c = await until(q, c => c.title && c.on.includes('nofly'));
+  check('a list opens on the map at the place, with its layer switched on', /^41\.88/.test(c.title) && c.on.includes('nofly'), c);
   await ctx.close();
 }
 await br.close();

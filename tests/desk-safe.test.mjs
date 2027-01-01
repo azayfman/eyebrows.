@@ -146,8 +146,8 @@ const jobs = [
     await p.evaluate(() => {
       location.hash = '#/investigate/case';
     });
-    await p.waitForSelector('.casetab select');
-    await p.locator('.casetab select').first().selectOption('Closed');
+    await p.click('.casetab [role=tab]:text-is("Overview")');
+    await p.locator('.casetab select[aria-label="State"]').selectOption('Closed');
     await p.locator('.casetab h2').first().click();
     await p.keyboard.press('Control+z');
     const st = await until(

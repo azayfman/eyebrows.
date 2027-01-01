@@ -128,6 +128,12 @@ export async function runJobs(jobs, { out, only = [], group, fresh = [], limit =
   await fs.mkdir(out, { recursive: true });
   const file = path.join(out, 'manifest.json');
   let manifest = await readJSON(file).catch(() => ({}));
+  // How often a job runs stands in the code. A copy that was made before this was noted, or under another plan, would keep saying
+  // something else until its job runs again, and that can take a year.
+  const plan = JSON.stringify(manifest);
+  for (const [id, j] of Object.entries(jobs))
+    if (manifest[id]?.updated) Object.assign(manifest[id], { group: j.group, every: Math.round(j.every / HOUR), after: j.after });
+  if (JSON.stringify(manifest) !== plan) await writeFile(file, JSON.stringify(manifest, null, 1));
   const due = [],
     followers = id => Object.keys(jobs).filter(k => jobs[k].after === id);
   for (const [id, j] of Object.entries(jobs)) {
@@ -275,10 +281,11 @@ export async function tellActions(jobs, manifest, results, env = process.env) {
   if (env.GITHUB_STEP_SUMMARY) await fs.appendFile(env.GITHUB_STEP_SUMMARY, summary(jobs, manifest, results));
   if (env.GITHUB_OUTPUT) {
     const mark = randomUUID(),
-      cells = results.some(x => x.id === 'cells' && x.ok);
+      // jobs with files of their own that have a cache of their own
+      made = id => (results.some(x => x.id === id && x.ok) ? 'new' : '');
     await fs.appendFile(
       env.GITHUB_OUTPUT,
-      `changed=${results.length ? 'yes' : 'no'}\ncells=${cells ? 'new' : ''}\nalarm<<${mark}\n${alarm}\n${mark}\n`,
+      `changed=${results.length ? 'yes' : 'no'}\ncells=${made('cells')}\nsurv=${made('surv')}\nalarm<<${mark}\n${alarm}\n${mark}\n`,
     );
   }
   return alarm;

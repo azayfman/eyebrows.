@@ -2,6 +2,7 @@ import { ago, plural, num } from '../core/dom.js';
 import { km } from '../core/geo.js';
 import { countBy } from '../core/charts.js';
 import { stories } from './stories.js';
+import { plainText } from './words.js';
 // What Fusion Center makes of the items it collected: how sure they are, gaps, the automatic assessment and the material for Claude.
 // Everything here works on plain data, so it can be tested without a page.
 
@@ -75,28 +76,77 @@ export function mergeQuakes(items) {
     return !same;
   });
 }
+/** The paper or agency whose list an item stands in. For what is only passed on, this is not the one who says it (src). */
+export const outletOf = x => x.outlet || x.src;
+const TITLED = new Set(['news', 'aid', 'cyber', 'who']);
+/**
+ * The same text under the same title counts once, however many lists it stands in: a notice of the WHO that an aid service passes on,
+ * or a report of a news agency in two papers. The one who wrote it stays, else the first one, and its "same" holds the others.
+ */
+export function mergeSame(items) {
+  const by = new Map(),
+    gone = new Set();
+  for (const x of items) {
+    if (!TITLED.has(x.feed)) continue;
+    delete x.same;
+    const k = plainText(x.title).trim();
+    if (k.split(' ').length > 2) (by.get(k) || by.set(k, []).get(k)).push(x);
+  }
+  const rank = x => (x.feed === 'who' ? 0 : x.via ? 2 : 1);
+  for (const l of by.values()) {
+    if (l.length < 2) continue;
+    const kept = [];
+    for (const x of l.sort((a, b) => rank(a) - rank(b) || a.at - b.at)) {
+      const gap = y => Math.abs(y.at - x.at),
+        // a title that one paper uses every day, or a second notice on the same outbreak, is a new text
+        near = kept.filter(y => gap(y) < (outletOf(y) === outletOf(x) ? 0.5 : 4) * DAY).sort((a, b) => gap(a) - gap(b))[0];
+      if (!near) kept.push(x);
+      else {
+        (near.same ||= []).push(x);
+        gone.add(x);
+      }
+    }
+  }
+  return gone.size ? items.filter(x => !gone.has(x)) : items;
+}
+/** Who says it, and who only passes it on: "WHO, also passed on by ReliefWeb". */
+export function saidBy(x) {
+  const others = [...new Set((x.same || []).map(outletOf))].filter(s => s !== outletOf(x)),
+    passed = [...new Set([x.via, ...(x.same || []).map(y => y.via)].filter(Boolean))],
+    also = others.filter(s => !passed.includes(s) && s !== x.src);
+  return [x.src, passed.length && `passed on by ${passed.join(' and ')}`, also.length && `the same text in ${also.join(' and ')}`]
+    .filter(Boolean)
+    .join(', ');
+}
 
 /* ---- what could not be checked ---- */
 const flownOld = t => (t ? `those that have flown are as of ${ago(t)}` : 'the list of those that have flown did not answer');
-/** One sentence per source that did not answer, is switched off or only has an old copy. part: most of it is there. */
+/**
+ * One sentence per source that did not answer, is switched off or only has an old copy. why: 'off', 'err' (no answer), 'late' (only an
+ * older copy), 'busy' (still being read) or 'part' (most of it is there).
+ */
 export function gaps(state, off, only) {
   const out = [];
   for (const [id, name] of SRC) {
     if (only && !only.includes(id)) continue;
     const s = state[id];
-    if (off.has(id)) out.push({ id, off: true, t: `${name}: switched off by you.` });
+    if (off.has(id)) out.push({ id, why: 'off', t: `${name}: switched off by you.` });
     else if (s?.err)
       out.push({
         id,
+        why: 'err',
         t: `${name}: no answer (${s.err})${s.n ? `. The ${plural(s.n, 'item')} of ${ago(s.at)} are still used` : ''}.`,
       });
-    else if (s?.late) out.push({ id, t: `${name}: the newest copy is from ${ago(s.late)}.` });
-    else if (s?.n == null) out.push({ id, t: `${name}: still being read.` });
-    else if (s.flown != null && s.flown !== true) out.push({ id, part: true, t: `${name}: ${flownOld(s.flown)}.` });
+    else if (s?.late) out.push({ id, why: 'late', t: `${name}: the newest copy is from ${ago(s.late)}.` });
+    else if (s?.n == null) out.push({ id, why: 'busy', t: `${name}: still being read.` });
+    else if (s.flown != null && s.flown !== true) out.push({ id, why: 'part', t: `${name}: ${flownOld(s.flown)}.` });
   }
   return out;
 }
 
+/** "the 80 most written about, of 365", when a source holds more than is used here. */
+export const partOf = s =>
+  s?.all > s?.n + (s?.old || 0) ? `the ${num(s.n + (s.old || 0))} most written about, of ${num(s.all)}` : '';
 /** The same as one to four short sentences. */
 export function gapText(state, off, only) {
   const l = gaps(state, off, only),
@@ -107,21 +157,21 @@ export function gapText(state, off, only) {
   return [
     say(
       'No answer from',
-      m => state[m.id]?.err && !m.off,
+      m => m.why === 'err',
       m => `${nameOf(m.id)} (${state[m.id].err}${state[m.id].n ? `; still using what it said ${ago(state[m.id].at)}` : ''})`,
     ),
     say(
       'Only an older copy of',
-      m => !m.off && state[m.id]?.late && !state[m.id].err,
+      m => m.why === 'late',
       m => `${nameOf(m.id)} (${ago(state[m.id].late)})`,
     ),
     say(
       'Only part of',
-      m => m.part,
+      m => m.why === 'part',
       m => `${nameOf(m.id)} (${flownOld(state[m.id].flown)})`,
     ),
-    say('Still being read', m => !m.off && !state[m.id]?.err && state[m.id]?.n == null),
-    say('Switched off by you', m => m.off),
+    say('Still being read', m => m.why === 'busy'),
+    say('Switched off by you', m => m.why === 'off'),
   ].filter(Boolean);
 }
 
@@ -164,7 +214,7 @@ export function rhythmOf(items, from, now = Date.now()) {
   for (let t = end - 72 * HOUR + step; t < end; t += step) n.set(t, 0);
   for (const x of items) {
     const t = Math.floor(x.at / step) * step;
-    if (x.kind === 'News' && whole.has(x.src) && n.has(t)) n.set(t, n.get(t) + 1);
+    if (x.kind === 'News' && whole.has(outletOf(x)) && n.has(t)) n.set(t, n.get(t) + 1);
   }
   return { points: [...n], whole: whole.size, all };
 }
@@ -186,7 +236,7 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
         more = g.items.length - g.heads.length;
       out.push([
         2,
-        `${i ? '' : 'Biggest story: '}“${g.lead.title}” (${g.lead.src}). ${plural(g.heads.length, 'headline')} from ${plural(g.from.size, 'news source')} ${[...g.from].every(s => whole.has(s)) ? 'in the last three days' : 'among those collected so far'}${more ? `, and ${plural(more, 'item')} from other lists` : ''}.${other ? ` Also: “${other.title}” (${other.src}).` : ''}`,
+        `${i ? '' : 'Biggest story: '}“${g.lead.title}” (${g.lead.src}). ${plural(g.heads.length, 'headline')} from ${plural(g.from.size, 'news source')} ${g.heads.every(x => whole.has(outletOf(x))) ? 'in the last three days' : 'among those collected so far'}${more ? `, and ${plural(more, 'item')} from other lists` : ''}.${other ? ` Also: “${other.title}” (${other.src}).` : ''}`,
         (weight = Math.min(weight - 0.1, g.from.size + Math.min(8, g.heads.length / 2))),
       ]);
     });
@@ -257,25 +307,26 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
 export const gangOf = x => x.title.split(' named by ')[1];
 
 /* ---- the material for Claude ---- */
+/** One item as a line of text. Its columns: time, source, how sure, new, title, text, countries. */
+export const lineOf = (x, isNew = () => false) =>
+  [
+    new Date(x.at).toISOString().slice(0, 16) + 'Z',
+    saidBy(x),
+    SURE[x.c][0],
+    isNew(x) ? 'NEW' : '-',
+    x.title,
+    x.feed === 'quakes' ? '' : (x.text || x.sub || '').slice(0, 220),
+    x.cc.join(', '),
+  ]
+    .map(s => s.replace(/[\s|]+/g, ' ').trim())
+    .join(' | ');
 const LIMIT = 300000; // characters, a little under what js/core/claude.js sends at most
 /**
  * All items as text, one per line, plus what is missing. When it is too much, the oldest headlines and press matches go first and
  * the text says how many. Gives { text, used, all }.
  */
 export function digest(items, state, off, isNew, { head, limit = LIMIT } = {}) {
-  const line = x =>
-      [
-        new Date(x.at).toISOString().slice(0, 16) + 'Z',
-        x.src,
-        SURE[x.c][0],
-        isNew(x) ? 'NEW' : '-',
-        x.title,
-        x.feed === 'quakes' ? '' : (x.text || x.sub || '').slice(0, 220),
-        x.cc.join(', '),
-      ]
-        .map(s => s.replace(/[\s|]+/g, ' ').trim())
-        .join(' | '),
-    rows = items.map(x => [x, line(x)]),
+  const rows = items.map(x => [x, lineOf(x, isNew)]),
     bulky = new Set(['gdelt', 'ransom', 'news', 'cyber', 'aid']);
   let size = rows.reduce((s, r) => s + r[1].length + 1, 0);
   const out = new Set(rows);
@@ -293,7 +344,7 @@ export function digest(items, state, off, isNew, { head, limit = LIMIT } = {}) {
       'State of the sources:',
       ...SRC.map(([id, n, who]) => {
         const bad = missing.find(m => m.id === id);
-        return `- ${bad ? bad.t : `${n} (${who}): answered, ${plural(state[id].n, 'item')}.${state[id].quiet ? ` It has published nothing since ${new Date(state[id].quiet).toISOString().slice(0, 10)}.` : ''}`}`;
+        return `- ${bad ? bad.t : `${n} (${who}): answered, ${plural(state[id].n, 'item')}${partOf(state[id]) && `, ${partOf(state[id])}`}.${state[id].quiet ? ` It has published nothing since ${new Date(state[id].quiet).toISOString().slice(0, 10)}.` : ''}`}`;
       }),
       head,
       gone && `The oldest ${num(gone)} headlines were left out because there were too many.`,

@@ -16,16 +16,32 @@ import {
   debounce,
   spinner,
   copy,
+  safeUrl,
   whileShown,
 } from '../core/dom.js';
-import { tiles, bars, countBy, lineChart } from '../core/charts.js';
+import { bars, countBy, lineChart } from '../core/charts.js';
 import { get as pref, put } from '../core/store.js';
 import { health, manifest, hasRelay, recheck, snap } from '../core/net.js';
-import { borders, countries, countryAt } from '../core/geo.js';
-import { FEEDS } from '../map/feed.js';
-import { claudeBusy, estimate, hasClaude, keepText, needKey, price, rich, run } from '../core/claude.js';
+import { borders, countries } from '../core/geo.js';
+import { keepBtn } from '../core/keep.js';
+import {
+  claudeBusy,
+  estimate,
+  hasClaude,
+  keepText,
+  lookNote,
+  mayLook,
+  needKey,
+  price,
+  rich,
+  run,
+  stepsBox,
+} from '../core/claude.js';
 import { analyst, pickFor } from './analyst.js';
-import { countryFinder, properNames } from './names.js';
+import { collect, together } from './collect.js';
+import { isLate, rhythm, rowsOf, supplier } from './copies.js';
+import { asNote, briefs, setBriefs, setTalk, talkOf } from './kept.js';
+import { countryFinder } from './names.js';
 import {
   OLD,
   SRC,
@@ -34,53 +50,24 @@ import {
   digest,
   gaps,
   gapText,
-  keyBelow,
-  keyOf,
-  magOf,
-  mergeQuakes,
   nameOf,
+  outletOf,
   outlets,
+  partOf,
   reach,
   rhythmOf,
+  saidBy,
   short,
-  sureOf,
 } from './read.js';
 import { byCountry, stories } from './stories.js';
+import { toolbox } from './tools.js';
+import { note, tell, unseen } from './watch.js';
 import { SUBJECTS, canWatch, inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from './words.js';
 // Brings the feeds together: what is new, what goes with what, and what matches your watch words.
 const EVERY = 15 * 6e4, // how often the sources are asked while this screen is open
-  STRONG = 4.5, // smaller earthquakes are only shown to somebody who asks about a place
   DAY = 864e5,
   AWAY = 30 * 6e4; // gone for longer than this: the next look is a new visit. Reloading the page is not.
 const tag = c => h('span', { class: 'tag ' + SURE[c][1], title: SURE[c][2] }, SURE[c][0]);
-/** A short stand-in for a key, so that the list of seen items stays small. */
-const hash = s => {
-  let a = 0xdeadbeef,
-    b = 0x41c6ce57;
-  for (let i = 0; i < s.length; i++) {
-    a = Math.imul(a ^ s.charCodeAt(i), 2654435761);
-    b = Math.imul(b ^ s.charCodeAt(i), 1597334677);
-  }
-  return ((a ^ (b >>> 15)) >>> 0).toString(36) + ((b ^ (a >>> 13)) >>> 0).toString(36);
-};
-const HOURS = { fast: 1, daily: 24, weekly: 168, static: 720 }; // for copies made before the list gave exact hours
-const every = e => e?.every || HOURS[e?.group] || 24;
-const rhythm = n =>
-  ({
-    1: 'Every hour at best',
-    24: 'Every day',
-    72: 'Every 3 days',
-    168: 'Every week',
-    720: 'Every month',
-    2160: 'Every 3 months',
-    8760: 'Every year',
-  })[n] || (n % 24 ? `Every ${n} hours` : `Every ${n / 24} days`);
-// GitHub starts many hourly jobs hours late or not at all. "Up to date" is said only of a copy that is as new as it should be;
-// one that is older says how old it is, and one that is late for three rounds, or half a day, has something wrong with it.
-const age = e => (Date.now() - new Date(e.updated)) / 36e5,
-  isLate = e => age(e) > Math.max(12, 3 * every(e)),
-  isOld = e => age(e) > 1.5 * every(e) + 0.5;
-
 export async function fusion() {
   const words0 = pref('fus.words', []),
     S = {
@@ -88,7 +75,7 @@ export async function fusion() {
       items: [], // all that count: what has happened, newest first, then what is planned, soonest first
       back: [], // entries too old or too small to count. The search and the analyst still find them
       told: null, // stories: items of several sources about the same event. Worked out by told() when something shows them
-      // feed -> { busy, n, at, err, late, from: outlet -> since when its headlines are complete, quiet: newest entry, when old,
+      // feed -> { busy, n, all: how many its source holds when only some are used, at, err, late, from: outlet -> since when its headlines are complete, quiet: newest entry, when old,
       // flown: false when only the launches to come could be read, a time when those that have flown are an older copy }
       state: {},
       at: 0,
@@ -100,10 +87,13 @@ export async function fusion() {
       lifted: new Set(), // of these, the ones that were there before with a lower alert level
       more: new Map(), // list -> how many entries it shows
       open: null, // opened groups under Links
-      brief: pref('fus.brief'),
+      briefs: briefs(), // what Claude wrote before, newest first
+      brief: null, // the one that can be shown in the overview
+      alert: new Set(), // matches that came since the alerts were last looked at, marked while the screen stays open
       show: 'auto',
     };
-  if (Date.now() - (S.brief?.at || 0) > 12 * 36e5) S.brief = null;
+  // an older one says little about today. It stays under "Earlier briefings"
+  if (Date.now() - (S.briefs[0]?.at || 0) < 12 * 36e5) S.brief = S.briefs[0];
   const exact = borders().catch(() => {}); // countryAt() reads them
   const land = countryFinder(await countries().catch(() => []));
   await exact;
@@ -111,14 +101,15 @@ export async function fusion() {
   /* ---- visits: what was there last time ----
      known: every item seen so far, by source. base: what was known when this visit began. Each source is kept apart, so one
      that fails today does not make all its old items look new tomorrow. */
-  const KEYS = 3; // raise when keyOf() changes, or a source gives more than before
+  const KEYS = 4; // raise when keyOf() changes, or a source gives more than before
   const readSeen = () => {
     const v = pref('fus.seen');
     if (!v || Array.isArray(v) || !v.known) return { v: KEYS, known: {}, base: null, last: 0 };
     if (v.v !== KEYS) {
-      // these lists were noted under other keys, or without the launches that have flown. Forgetting them is better than calling
+      // these lists were noted under other keys, or without the launches that have flown or the less written about
+      // conflict reports. Forgetting them is better than calling
       // all of them new
-      const ids = [...(v.v === 2 ? [] : ['gdacs', 'volcanoes', 'quakes']), 'launches'];
+      const ids = [...(v.v >= 2 ? [] : ['gdacs', 'volcanoes', 'quakes']), ...(v.v === 3 ? [] : ['launches']), 'gdelt'];
       for (const o of [v.known, v.base?.feeds || {}]) for (const id of ids) delete o[id];
       v.v = KEYS;
     }
@@ -150,8 +141,11 @@ export async function fusion() {
       return red ? 'Raised from orange to red' : 'Raised to orange';
     };
   const fresh = () => inOrder([...S.items, ...S.back.filter(x => x.back === 'old')].filter(isNew));
-  /** Notes the items of one source as seen. Gives those that were not there at the last look. */
-  function learn(id, l) {
+  /**
+   * Notes the items of one source as seen. Gives those that were not there at the last look. rest: keys of more that it holds, which
+   * are not shown.
+   */
+  function learn(id, l, rest = []) {
     seen = { ...readSeen(), base: seen.base };
     const had = seen.known[id],
       old = new Set(had),
@@ -161,7 +155,7 @@ export async function fusion() {
       if (x.below && old.has(x.below)) S.lifted.add(x.id0);
     }
     // whoever has seen the red alert has seen the orange one: going down again is no news
-    const now = l.flatMap(x => (x.below ? [x.id0, x.below] : [x.id0]));
+    const now = [...l.flatMap(x => (x.below ? [x.id0, x.below] : [x.id0])), ...rest];
     seen.known[id] = [...new Set([...now, ...(had || [])])].slice(0, Math.max(700, now.length));
     seen.last = Date.now();
     put('fus.seen', seen);
@@ -225,7 +219,7 @@ export async function fusion() {
     if (c) {
       left.remove();
       right.remove();
-      set(askEl, h('h3', { class: 'vh' }, 'Ask the analyst'), askbox, chat, how);
+      set(askEl, h('h3', { class: 'vh' }, 'Ask the analyst'), askbox, chat, talkRow, how);
       mp.querySelector('header').append(stamp, checkB);
     } else {
       first.before(left);
@@ -235,7 +229,7 @@ export async function fusion() {
       srcP.body.append(srcB);
       wP.body.append(wB);
       schP.body.append(schB);
-      cp.body.append(how, chat);
+      cp.body.append(how, chat, talkRow);
       cp.append(askbox);
     }
   }
@@ -250,39 +244,30 @@ export async function fusion() {
   /* ---- collecting ---- */
   const turns = {};
   async function read(id) {
-    const [, , src, c, file] = SRC.find(s => s[0] === id),
+    const file = SRC.find(s => s[0] === id)[4],
       turn = (turns[id] = Symbol()),
       was = S.state[id];
     S.state[id] = { ...was, busy: true };
     sources();
     try {
-      const got = await (id === 'quakes' ? FEEDS.quakes(2.5) : FEEDS[id]()),
-        l = got.map(x => ({ ...x, at: +new Date(x.at), src: x.source || src, feed: id })).filter(x => x.at);
+      const l = await collect(id, land);
       if (turns[id] !== turn) return [];
-      const now = Date.now();
-      for (const x of l) {
-        x.c = sureOf(x, c);
-        x.id0 = hash(keyOf(x));
-        const below = keyBelow(x);
-        if (below) x.below = hash(below);
-        x.cc = where(x);
-        if (id === 'quakes' && magOf(x) < STRONG) x.back = 'small';
-        else if (now - x.at > OLD) x.back = 'old';
-      }
-      const e = file && (await manifest(6e5).catch(() => null))?.[file],
+      const now = Date.now(),
+        e = file && (await manifest(6e5).catch(() => null))?.[file],
         main = l.filter(x => !x.back),
         newest = Math.max(0, ...l.map(x => x.at));
       S.raw.set(id, l);
       S.state[id] = {
         n: main.length,
+        all: l.rest.length ? l.length + l.rest.length : null,
         old: l.filter(x => x.back === 'old').length,
         quiet: newest && now - newest > OLD ? newest : null,
         at: now,
-        late: got.old || (e?.updated && isLate(e) ? e.updated : null),
+        late: l.old || (e?.updated && isLate(e) ? e.updated : null),
         from: file === 'news' ? await since(l) : null,
-        flown: got.flown,
+        flown: l.flown,
       };
-      return learn(id, l);
+      return learn(id, l, l.rest);
     } catch (e) {
       // what this source said before stays on screen, with its time
       if (turns[id] === turn) S.state[id] = { ...was, busy: false, err: e.message, tried: Date.now() };
@@ -298,24 +283,14 @@ export async function fusion() {
   async function since(l) {
     const f = (await snap('news').catch(() => null))?.from || {},
       oldest = {};
-    for (const x of l) oldest[x.src] = Math.min(oldest[x.src] ?? Infinity, x.at);
+    for (const x of l) oldest[outletOf(x)] = Math.min(oldest[outletOf(x)] ?? Infinity, x.at);
     return Object.fromEntries(Object.entries(oldest).map(([k, t]) => [k, f[k] || new Date(t).toISOString()]));
   }
-  const where = x => {
-    if (x.cc?.length) return [...new Set(x.cc.map(c => land.name(c)))];
-    if (x.lat != null) {
-      const c = countryAt(x.lat, x.lon);
-      if (c) return [land.name(c.a2 === '-99' ? c.n : c.a2)];
-    }
-    const t = land.find(x.title);
-    return (t.length ? t : land.find(x.text || '')).slice(0, 4);
-  };
   function gather() {
-    const l = inOrder(mergeQuakes([...S.raw].flatMap(([id, l]) => (S.off.has(id) ? [] : l)))),
-      w = properNames(l, land);
-    l.forEach((x, i) => {
-      x.w = w[i];
-    });
+    const l = together(
+      [...S.raw].filter(([id]) => !S.off.has(id)).map(r => r[1]),
+      land,
+    );
     S.items = l.filter(x => !x.back);
     S.back = l.filter(x => x.back);
     S.told = null;
@@ -328,18 +303,20 @@ export async function fusion() {
   async function check(ids = SRC.map(s => s[0]).filter(id => !S.off.has(id))) {
     const me = ++round;
     checkB.disabled = true;
-    const arrived = (await Promise.all(ids.map(read))).flat();
+    await Promise.all(ids.map(read));
     if (me === round) checkB.disabled = false;
     S.at = Date.now();
-    // each item arrives once, so nothing is announced twice
-    const n = watched(
-      arrived.filter(x => x.back !== 'small'),
-      S.words,
-      land,
-    ).length;
-    if (n) toast(`${plural(n, 'new alert')} for your watch words. See Alerts.`);
+    heed();
     sources();
     later();
+  }
+  /** Tells of matches that were not there at the last look, here or on another screen. */
+  function heed() {
+    if (!S.words.length || !S.at) return;
+    const l = hits(),
+      seen = S.tab === 'alerts' && el.isConnected && !document.hidden,
+      n = note(l, { seen, whole: !gaps(S.state, S.off).some(m => m.why === 'err' || m.why === 'busy') }).length;
+    if (n) tell(n, () => go('alerts'));
   }
   const later = debounce(() => draw(), 300);
   function sources() {
@@ -382,6 +359,7 @@ export async function fusion() {
               `No new report since ${day(s.quiet)}. The search and the analyst still find the ${num(s.old)} older ones.`,
             ),
           !S.off.has(id) && !s.err && s.late && h('p', { class: 'fine srcwhy' }, `The newest copy is from ${ago(s.late)}.`),
+          !S.off.has(id) && partOf(s) && h('p', { class: 'fine srcwhy' }, `These are ${partOf(s)}.`),
         ];
       }),
       h(
@@ -419,6 +397,7 @@ export async function fusion() {
             if (!S.words.some(w => sameWatch(w, v))) {
               S.words.push(v);
               put('fus.words', S.words);
+              noted();
             }
             wi.value = '';
             watch();
@@ -442,6 +421,7 @@ export async function fusion() {
               onclick: () => {
                 S.words = S.words.filter(x => x !== w);
                 put('fus.words', S.words);
+                noted();
                 watch();
                 draw();
                 wi.focus();
@@ -455,23 +435,73 @@ export async function fusion() {
     );
   }
   // in the order of the items. A report about something long ago is an alert as long as it is new here
-  const hits = () => watched([...S.items, ...S.back.filter(x => x.back === 'old' && isNew(x))], S.words, land);
+  const hits = () => watched([...S.items, ...S.back.filter(x => x.back === 'old' && isNew(x))], S.words, land),
+    /** The words have changed: what they find now was there before, so it is no new alert. */
+    noted = () => S.at && note(hits(), { quiet: true });
 
   /* ---- lists ---- */
   const toMap = x => {
     location.hash = '#/map/world';
     import('../map/map.js').then(m => {
       const w = m.worldView();
-      w.select({ ...x, facts: [['When', when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || [])], source: x.src }, [
-        x.lon,
-        x.lat,
-      ]);
+      w.setModule('world'); // opening it later would let go of what is chosen here
+      w.select(
+        {
+          ...x,
+          facts: [['When', x.said || when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || []).filter(f => f[0] !== 'When')],
+          source: x.src,
+          back: ['Back to the Fusion Center', '#/fusion/' + S.tab],
+        },
+        [x.lon, x.lat],
+      );
       w.fly([x.lon, x.lat], 5);
     });
   };
-  const open1 = x => (x.lat != null ? toMap(x) : x.links?.[0] && open(x.links[0][1], '_blank', 'noopener'));
+  const open1 = x => {
+    if (x.lat != null) return toMap(x);
+    const u = safeUrl(x.links?.[0]?.[1]); // it comes from a source, like the address of any other link
+    if (u) open(u, '_blank', 'noopener');
+  };
+  /** An item as a case keeps it. */
+  const parcel = async x => {
+    const { forCase } = await import('../map/send.js');
+    return forCase(
+      {
+        ...x,
+        source: x.src,
+        facts: [['How sure', SURE[x.c][0]], x.via && ['Passed on by', x.via], ...(x.facts || [])].filter(Boolean),
+      },
+      x.lat != null && [x.lon, x.lat],
+    );
+  };
+  const saveB = x =>
+    keepBtn(() => parcel(x), {
+      label: 'Save',
+      cls: 'sm ghost',
+      a: { 'aria-label': `Save to case: ${short(x.title)}`, title: 'Save to case' },
+    });
+  const LOOK = { org: ['corporate', 'Look up the company'], domain: ['network', 'Look up the website'] };
+  /** Straight on to what the lookups know about the names in it. */
+  const lookUps = x =>
+    x.names?.length > 0 &&
+    h(
+      'div',
+      { class: 'row lookups' },
+      x.names.map(([kind, name]) =>
+        btn(
+          LOOK[kind][1],
+          async () => {
+            const { ask } = await import('../inv/desk.js');
+            location.hash = '#/investigate/' + LOOK[kind][0];
+            ask(LOOK[kind][0], kind, name);
+          },
+          'sm ghost',
+          { title: name },
+        ),
+      ),
+    );
   const newTag = x => {
-    const t = newText(x);
+    const t = newText(x) || (S.alert.has(x.id0) ? 'New' : '');
     return t && [' ', h('span', { class: 'tag' + (t === 'New' ? '' : ' warn') }, t)];
   };
   const entry = x => {
@@ -481,18 +511,24 @@ export async function fusion() {
           'span',
           { class: 's' },
           tag(x.c),
-          ` ${x.src}, ${ago(x.at)}${x.lat != null ? ', on the map' : ''}${x.hit ? `, because of ${x.hit.map(w => `“${w}”`).join(' and ')}` : ''}`,
+          ` ${saidBy(x)}, ${x.said || ago(x.at)}${x.lat != null ? ', on the map' : ''}${x.hit ? `, because of ${x.hit.map(w => `“${w}”`).join(' and ')}` : ''}`,
           newTag(x),
         ),
       ],
       a = { class: 'item', 'data-k': x.id0 };
     return h(
       'li',
-      x.lat != null
-        ? h('button', { type: 'button', ...a, onclick: () => toMap(x) }, inside)
-        : x.links?.[0]
-          ? link(inside, x.links[0][1], a)
-          : h('div', a, inside),
+      { class: 'entry' },
+      h(
+        'div',
+        x.lat != null
+          ? h('button', { type: 'button', ...a, onclick: () => toMap(x) }, inside)
+          : x.links?.[0]
+            ? link(inside, x.links[0][1], a)
+            : h('div', a, inside),
+        lookUps(x),
+      ),
+      saveB(x),
     );
   };
   /** A list that shows its first entries and says how many more there are. id: remembers how far it was opened. */
@@ -536,7 +572,7 @@ export async function fusion() {
       quoted = l => l.map(t => `“${t.say}”`).join(' and '),
       trades = terms.filter(t => t.trade),
       begins = terms.filter(t => t.begins),
-      miss = missing(),
+      miss = missing().filter(m => m.why !== 'late'), // an older copy was searched as well
       many = terms.length > 1,
       head = all.length
         ? `${plural(all.length, 'result')}${many ? ' with all the words' : ''}${all.length > 1 ? ', newest first' : ''}`
@@ -624,11 +660,12 @@ export async function fusion() {
     pick: h('div', { class: 'chips subj', role: 'group', 'aria-label': 'Subject of the items' }),
     list: h('div'),
     cost: h('p', { class: 'fine' }),
+    before: h('details', { class: 'grp', hidden: true }),
   };
   let writing = false,
     failed = false;
   const lines = () => assess(S.items, S.state, S.off, told()),
-    missing = () => gaps(S.state, S.off).filter(m => !m.part);
+    missing = () => gaps(S.state, S.off).filter(m => m.why !== 'part');
   /** What the overview says, as text. The labels stay in, also when it is read aloud. */
   const asText = loud => {
     const miss = gapText(S.state, S.off),
@@ -676,11 +713,67 @@ export async function fusion() {
     if (text) {
       S.brief = { text, at, used: d.used, all: d.all };
       S.show = 'claude';
-      put('fus.brief', S.brief);
+      S.briefs = [S.brief, ...briefs()];
+      if (!setBriefs(S.briefs)) toast('This browser has no room to keep the briefing. Save it to a case, or copy it.', 'bad');
     }
     over();
   }
-  const writeB = btn('', write, 'sm hot'),
+  const briefNote = b => ({
+    kind: 'note',
+    label: `Briefing of ${when(b.at)}`,
+    note: b.text,
+    from: 'Claude',
+    at: b.at,
+    facts: { 'Written from': `${num(b.used)} of ${num(b.all)} items collected until then` },
+  });
+  /** The briefings written before, folded up. Each opens by itself. */
+  function earlier() {
+    const l = S.briefs.filter(b => b !== S.brief || S.show !== 'claude');
+    O.before.hidden = !l.length;
+    swap(
+      O.before,
+      h('summary', `Earlier briefings, ${num(l.length)}`),
+      l.map(b => {
+        const d = h(
+          'details',
+          { class: 'grp' },
+          h('summary', { 'data-k': 'b ' + b.at }, h('span', when(b.at)), h('span', { class: 'cnt' }, ago(b.at))),
+        );
+        d.addEventListener(
+          'toggle',
+          () =>
+            d.append(
+              rich(b.text),
+              h(
+                'div',
+                { class: 'row', style: { padding: '8px 0 10px' } },
+                keepBtn(() => briefNote(b)),
+                btn('Copy', () => copy(b.text), 'sm'),
+                btn(
+                  'Delete',
+                  () => {
+                    const had = S.briefs;
+                    const put1 = l => {
+                      S.briefs = l;
+                      setBriefs(l);
+                      if (!l.includes(S.brief)) [S.brief, S.show] = [null, 'auto'];
+                      over();
+                    };
+                    put1(had.filter(x => x !== b));
+                    toast('The briefing is deleted.', undefined, { t: 'Undo', run: () => put1(had) });
+                  },
+                  'sm',
+                ),
+              ),
+            ),
+          { once: true },
+        );
+        return d;
+      }),
+    );
+  }
+  const saveBrief = h('span'),
+    writeB = btn('', write, 'sm hot'),
     swapB = btn(
       '',
       () => {
@@ -698,35 +791,37 @@ export async function fusion() {
       claude = S.show === 'claude' && S.brief,
       nw = fresh().length,
       up = SRC.filter(s => !S.off.has(s[0]) && S.state[s[0]]?.n != null && !S.state[s[0]].err).length;
-    set(
+    swap(
       O.tiles,
-      small.matches
-        ? h(
-            'div',
-            { class: 'mini' },
-            [
-              [num(last(1).length), 'last 24 h', ''],
-              [seen.base ? num(nw) : '–', 'new', 'new'],
-              [num(told().length), 'stories', 'links'],
-              [num(hits().length), 'alerts', 'alerts'],
-              [`${up}/${SRC.length}`, 'sources', 'src'],
-            ].map(([v, l, id]) =>
-              h(
-                'button',
-                { type: 'button', onclick: () => (id ? go(id) : O.pick.scrollIntoView({ block: 'start' })) },
-                h('b', v),
-                h('span', l),
-              ),
-            ),
-          )
-        : tiles([
-            [num(S.items.length), 'items collected'],
-            [num(last(1).length), 'from the last 24 hours'],
-            [seen.base ? num(nw) : '–', seen.base ? `new since ${when(seen.base.at)}` : 'first visit, nothing to compare yet'],
-            [num(told().length), 'stories in several sources'],
-            [num(hits().length), 'match your watch words'],
-            [`${up} of ${SRC.length}`, 'sources answered'],
-          ]),
+      h(
+        'div',
+        { class: 'mini' },
+        [
+          [num(S.items.length), small.matches ? 'items' : 'items collected', ''],
+          [num(last(1).length), small.matches ? 'last 24 h' : 'last 24 hours', ''],
+          [
+            seen.base ? num(nw) : '–',
+            'new',
+            'new',
+            seen.base ? `New since ${when(seen.base.at)}` : 'First visit, nothing to compare yet',
+          ],
+          [num(told().length), 'stories', 'links', 'Stories in several sources'],
+          [num(hits().length), 'alerts', 'alerts', 'Items that match your watch words'],
+          [`${up} of ${SRC.length}`, 'sources', 'src', 'Sources that answered'],
+        ].map(([v, l, id, title], i) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              title: title || null,
+              'data-k': 'mini-' + i,
+              onclick: () => (id ? go(id) : O.pick.scrollIntoView({ block: 'start' })),
+            },
+            h('b', v),
+            h('span', l),
+          ),
+        ),
+      ),
     );
     set(
       O.gaps,
@@ -762,6 +857,15 @@ export async function fusion() {
       (S.brief ? 'Write a new one with Claude' : 'Write it with Claude') + (d ? `, ${price(d.text.length)}` : '');
     writeB.disabled = writing;
     swapB.hidden = !S.brief || writing;
+    saveBrief.hidden = !claude || writing;
+    if (claude && saveBrief.of !== S.brief) {
+      saveBrief.of = S.brief;
+      set(
+        saveBrief,
+        keepBtn(() => briefNote(S.brief)),
+      );
+    }
+    earlier();
     swapB.textContent = claude ? 'Automatic version' : `Claude’s of ${when(S.brief?.at)}`;
     O.cost.textContent = d
       ? `For Claude: ${d.used === d.all ? `all ${num(d.all)} items` : `${num(d.used)} of the ${num(d.all)} items, the newest of each list,`} are sent to Anthropic with your key, ${estimate(d.text.length)}.`
@@ -850,19 +954,27 @@ export async function fusion() {
       h('h3', { class: 'grow' }, 'Assessment'),
       sayB,
       btn('Copy', () => copy(asText()), 'sm'),
+      saveBrief,
       swapB,
       writeB,
     ),
-    O.note,
     O.gaps,
     O.work,
     O.auto,
+    O.note,
     O.cost,
+    O.before,
     O.charts,
     h('h3', 'Newest'),
     O.pick,
     O.list,
   );
+
+  // on a phone held sideways the numbers alone would fill the screen, so there they stand below the assessment
+  const low = matchMedia('(max-height: 500px)'),
+    place = () => (low.matches ? O.cost.after(O.tiles) : overEl.prepend(O.tiles));
+  low.addEventListener('change', place);
+  place();
 
   /* ---- the other tabs ---- */
   const legend = () =>
@@ -879,7 +991,13 @@ export async function fusion() {
   const V = {
     new() {
       const l = fresh(),
-        miss = missing().filter(m => !m.off),
+        m = missing(),
+        names = why =>
+          m
+            .filter(x => x.why === why)
+            .map(x => nameOf(x.id))
+            .join(', '),
+        late = m.filter(x => x.why === 'late').map(x => `${nameOf(x.id)} (${ago(S.state[x.id].late)})`),
         never = SRC.filter(([id]) => seen.base && !seen.base.feeds[id] && S.state[id]?.n != null);
       return [
         h(
@@ -890,8 +1008,13 @@ export async function fusion() {
             : 'This is your first visit. Come back later and everything that arrived in between is listed here.' +
                 (l.length ? ` ${plural(l.length, 'item')} arrived while this page was open.` : ''),
         ),
-        miss.length > 0 &&
-          h('p', { class: 'err' }, 'Not compared, because there was no answer: ' + miss.map(m => nameOf(m.id)).join(', ') + '.'),
+        // on a first visit there is nothing to compare with, so nothing is missing from the comparison either
+        seen.base && [
+          names('err') && h('p', { class: 'err' }, `Not compared, because there was no answer: ${names('err')}.`),
+          names('busy') && h('p', { class: 'fine' }, `Still being read: ${names('busy')}.`),
+          late.length > 0 &&
+            h('p', { class: 'fine' }, `Compared only up to an older copy, because there is no newer one: ${late.join(', ')}.`),
+        ],
         never.length > 0 &&
           h('p', { class: 'fine' }, `Read for the first time, so nothing to compare: ${never.map(s => s[1]).join(', ')}.`),
         SRC.map(([id, n]) => {
@@ -974,26 +1097,34 @@ export async function fusion() {
           ),
         ];
       const l = hits(),
-        miss = missing().filter(m => !m.off);
+        m = missing(),
+        none = m.filter(x => x.why === 'err').map(x => nameOf(x.id)),
+        late = m.filter(x => x.why === 'late').map(x => `${nameOf(x.id)} (${ago(S.state[x.id].late)})`);
+      if (S.at) {
+        for (const id of unseen()) S.alert.add(id);
+        note(l, { seen: true });
+      }
       return [
         box,
         h(
           'p',
-          { class: 'note' },
-          `${plural(l.length, 'item matches', 'items match')} ${S.words.map(w => `“${w}”`).join(', ')}. Checked while this page is open. Nothing is sent to you when it is closed.`,
+          { class: 'note', style: { marginTop: '8px' } },
+          `${plural(l.length, 'item matches', 'items match')} ${S.words.map(w => `“${w}”`).join(', ')}. The sources are asked every 15 minutes while Highbrow is open, on every screen, and the button of the Fusion Center shows how many matches are new. Nothing is sent to you when it is closed.`,
         ),
-        miss.length > 0 &&
-          h('p', { class: 'err' }, 'Not searched, because there was no answer: ' + miss.map(m => nameOf(m.id)).join(', ') + '.'),
+        none.length > 0 && h('p', { class: 'err' }, `Not searched, because there was no answer: ${none.join(', ')}.`),
+        late.length > 0 &&
+          h('p', { class: 'fine' }, `Searched in an older copy, because there is no newer one: ${late.join(', ')}.`),
         l.length > 0 && small.matches && feedList(l, 'alerts', 14),
         l.length > 0 &&
           !small.matches &&
           table(
             [
               { t: 'When', f: x => ago(x.at), sort: x => x.at },
-              { t: 'What', f: x => h('div', h('b', x.title), newTag(x)) },
+              { t: 'What', f: x => h('div', h('b', x.title), newTag(x), lookUps(x)) },
               { t: 'Because of', f: x => x.hit.join(', '), sort: x => x.hit.join(', ') },
               { t: 'How sure', f: x => tag(x.c), sort: x => x.c },
-              { t: 'Source', f: x => x.src, sort: x => x.src },
+              { t: 'Source', f: x => saidBy(x), sort: x => x.src },
+              { t: '', f: saveB },
             ],
             l,
             { onpick: open1, label: 'Items that match your watch words', max: 100 },
@@ -1002,89 +1133,84 @@ export async function fusion() {
     },
     async src() {
       const m = await manifest().catch(() => null),
-        live = [...health].filter(([k]) => !k.startsWith('file:'));
-      const state = x =>
-        !x.ok
-          ? [
-              h('span', { class: 'tag warn' }, 'Last try failed'),
-              h(
-                'div',
-                { class: 'fine' },
-                `${x.error ? x.error.replace(/\.$/, '') + '. ' : ''}The copy of ${when(x.updated)} is still used${x.since ? `. Failing since ${when(x.since)}` : ''}.`,
-              ),
-            ]
-          : isLate(x)
-            ? [
-                h('span', { class: 'tag warn' }, 'Late'),
-                h('div', { class: 'fine' }, 'The scheduled job has not delivered a newer copy.'),
-              ]
-            : x.late?.length
-              ? [
-                  h('span', { class: 'tag warn' }, 'Partly old'),
-                  h('div', { class: 'fine' }, 'Older copy used for: ' + x.late.join(', ') + '.'),
-                ]
-              : isOld(x)
-                ? [
-                    h('span', { class: 'tag' }, `${ago(x.updated).replace(/ ago$/, '')} old`),
-                    h('div', { class: 'fine' }, 'The next copy is due. GitHub often starts these jobs hours late.'),
-                  ]
-                : h('span', { class: 'tag good' }, 'Up to date');
+        live = [...health]
+          .filter(([k]) => !k.startsWith('file:'))
+          .map(([name, x]) => ({
+            name,
+            x,
+            state: x.ok ? [4, 'Working', 'good', ''] : [0, 'No answer', 'warn', x.error],
+            took: `${((x.ms || 0) / 1e3).toFixed(1)} s`,
+          }))
+          .sort((a, b) => a.state[0] - b.state[0] || a.name.localeCompare(b.name)),
+        copies = m && rowsOf(m),
+        word = s => h('span', { class: 'tag ' + s[2] }, s[1]),
+        why = s => s[3] && h('div', { class: 'fine' }, s[3]),
+        about = e => e.note && h('details', { class: 'fine folded' }, h('summary', 'About this copy'), e.note),
+        // on a phone the state stands in front of the name, and the numbers below it
+        lines = (l, f) =>
+          h(
+            'ul',
+            { class: 'list states' },
+            l.map(r => h('li', h('div', { class: 'top' }, word(r.state), h('b', r.name)), why(r.state), f(r))),
+          ),
+        bad = copies?.filter(r => r.state[0] < 3).length;
       return [
         small.matches && [h('h3', 'What is collected'), srcB],
         legend(),
         h('h3', 'Live sources used in this visit'),
-        live.length
-          ? table(
-              [
-                { t: 'Source', f: x => x[0], sort: x => x[0] },
-                {
-                  t: 'State',
-                  f: x =>
-                    x[1].ok
-                      ? h('span', { class: 'tag good' }, 'Working')
-                      : [h('span', { class: 'tag warn' }, 'No answer'), h('div', { class: 'fine' }, x[1].error)],
-                  sort: x => (x[1].ok ? 1 : 0),
-                },
-                { t: 'Answer time', n: 1, f: x => ((x[1].ms || 0) / 1e3).toFixed(1) + ' s', sort: x => x[1].ms || 0 },
-                { t: 'Asked', f: x => ago(x[1].at), sort: x => x[1].at },
-              ],
-              live.sort((a, b) => a[1].ok - b[1].ok || a[0].localeCompare(b[0])),
-              { label: 'Live sources' },
-            )
-          : h('p', { class: 'note' }, 'None yet.'),
+        !live.length
+          ? h('p', { class: 'note' }, 'None yet.')
+          : small.matches
+            ? lines(live, r => h('div', { class: 'fine' }, `Asked ${ago(r.x.at)}, answered in ${r.took}`))
+            : table(
+                [
+                  { t: 'Source', f: r => r.name, sort: r => r.name },
+                  { t: 'State', f: r => [word(r.state), why(r.state)], sort: r => r.state[0] },
+                  { t: 'Answer time', n: 1, f: r => r.took, sort: r => r.x.ms || 0 },
+                  { t: 'Asked', f: r => ago(r.x.at), sort: r => r.x.at },
+                ],
+                live,
+                { label: 'Live sources' },
+              ),
         h('h3', 'Copies made on a schedule'),
         h(
           'p',
           { class: 'note' },
-          'These sources do not allow direct use in a web page, or are too large. GitHub fetches them and stores a copy with the site. It is asked to do so every hour for the quick ones, but starts only some of these jobs, so the age beside each copy is what counts.',
+          'These sources do not allow direct use in a web page, or are too large. GitHub fetches them and stores a copy with the site. It is asked to do so every hour for the quick ones, but starts only some of these jobs, so the age beside each copy is what counts.' +
+            (copies
+              ? ` ${bad ? `${plural(bad, 'copy has', 'copies have')} trouble now and ${bad > 1 ? 'stand' : 'stands'} first.` : 'None has trouble now.'}`
+              : ''),
         ),
-        m
-          ? table(
-              [
-                {
-                  t: 'Source',
-                  f: x => [link(x[1].source, x[1].url), x[1].note && h('div', { class: 'fine' }, x[1].note)],
-                  sort: x => x[1].source,
-                },
-                { t: 'Items', n: 1, f: x => num(x[1].count), sort: x => x[1].count || 0 },
-                {
-                  t: 'Copied',
-                  f: x => [ago(x[1].updated), x[1].asOf && h('div', { class: 'fine' }, 'Data from ' + x[1].asOf)],
-                  sort: x => +new Date(x[1].updated),
-                },
-                { t: 'Refreshed', f: x => rhythm(every(x[1])), sort: x => every(x[1]) },
-                {
-                  t: 'State',
-                  f: x => state(x[1]),
-                  sort: x => (!x[1].ok ? 0 : isLate(x[1]) ? 1 : x[1].late?.length ? 2 : isOld(x[1]) ? 3 : 4),
-                },
-              ],
-              Object.entries(m)
-                .filter(x => x[1]?.source && !x[1].after) // what is made from another copy is no source of its own
-                .sort((a, b) => a[1].source.localeCompare(b[1].source)),
-              { label: 'Copies made on a schedule' },
-            )
-          : h('p', { class: 'err' }, 'The list of copies could not be read. Check the connection and press Check now.'),
+        !copies
+          ? h('p', { class: 'err' }, 'The list of copies could not be read. Check the connection and press Check now.')
+          : small.matches
+            ? lines(copies, ({ e }) => [
+                h(
+                  'div',
+                  { class: 'fine' },
+                  `${plural(e.count, 'item')}, copied ${ago(e.updated)}, ${rhythm(e)}${e.asOf ? `. Data from ${e.asOf}` : ''}`,
+                ),
+                supplier(e),
+                about(e),
+              ])
+            : table(
+                [
+                  { t: 'What', f: r => [h('b', r.name), supplier(r.e), about(r.e)], sort: r => r.name },
+                  { t: 'State', f: r => [word(r.state), why(r.state)], sort: r => r.state[0] },
+                  { t: 'Items', n: 1, f: r => num(r.e.count), sort: r => r.e.count || 0 },
+                  {
+                    t: 'Copied',
+                    f: r => [
+                      ago(r.e.updated),
+                      h('div', { class: 'fine' }, rhythm(r.e)),
+                      r.e.asOf && h('div', { class: 'fine' }, 'Data from ' + r.e.asOf),
+                    ],
+                    sort: r => +new Date(r.e.updated),
+                  },
+                ],
+                copies,
+                { label: 'Copies made on a schedule' },
+              ),
         h('p', { class: 'fine' }, hasRelay() ? 'Your relay is set up.' : 'No relay set up. See Settings.'),
       ];
     },
@@ -1162,7 +1288,74 @@ export async function fusion() {
     ci = h('input', { placeholder: 'Ask about what was collected', 'aria-label': 'Ask the analyst' }),
     how = h('p', { class: 'note' }),
     // the talk with Claude: earlier turns and the material they were about
-    talk = { hist: [], items: [], ids: new Set(), data: '', at: 0 };
+    talk = { hist: [], items: [], ids: new Set(), data: '', at: 0 },
+    said = talkOf(), // the conversation as it is kept for the next visit, see kept.js
+    talkRow = h('div', { class: 'row talkrow' }),
+    asked = (q, at) => `${q}\n\n(Asked at ${new Date(at).toISOString().slice(0, 16)}Z.)`;
+  /** One question with its answers, out of an earlier visit. */
+  const past = x =>
+    h(
+      'div',
+      { class: 'turn' },
+      h('div', { class: 'msg me' }, x.q),
+      h(
+        'div',
+        { class: 'msg' },
+        h('p', { class: 'fine' }, `Asked on ${when(x.at)}`),
+        x.t && h('p', { class: 'answer' }, x.t),
+        x.gap && h('p', { class: 'err' }, x.gap),
+        x.items?.length > 0 && feedList(x.items, 'was ' + x.at, 6),
+        x.claude &&
+          h(
+            'div',
+            { class: x.t ? 'viaclaude' : null },
+            rich(x.claude.text),
+            stepsBox(x.claude.steps),
+            h('p', { class: 'fine' }, `By Claude. ${x.claude.bill || ''}`),
+          ),
+      ),
+    );
+  /** Keeps the conversation, and offers what can be done with it. */
+  function keepTalk() {
+    setTalk(said);
+    talkRow.hidden = !said.length;
+    set(
+      talkRow,
+      keepBtn(
+        () => ({
+          kind: 'note',
+          label: `Questions about the news, ${when(said[0].at)}`,
+          note: asNote(said),
+          from: 'Fusion Center',
+          at: said[0].at,
+        }),
+        { label: 'Save the conversation to the case' },
+      ),
+      btn('New conversation', startOver, 'sm'),
+    );
+  }
+  function startOver() {
+    if (chat.querySelector('[aria-busy]')) return toast('Claude is still writing. Wait for it, or stop it first.', 'bad');
+    const had = said.splice(0),
+      seen = [...chat.childNodes],
+      was = { ...talk };
+    set(chat);
+    Object.assign(talk, { hist: [], items: [], ids: new Set(), data: '', at: 0 });
+    keepTalk();
+    offer();
+    ready.open = true;
+    toast('A new conversation begins. The one before is gone.', undefined, {
+      t: 'Undo',
+      run: () => {
+        said.unshift(...had);
+        chat.prepend(...seen);
+        talk.hist.unshift(...was.hist);
+        if (!talk.data) Object.assign(talk, { items: was.items, ids: was.ids, data: was.data, at: was.at });
+        keepTalk();
+        offer();
+      },
+    });
+  }
   const explain = () => {
     how.textContent = hasClaude()
       ? 'Ask is free: it matches and counts what was collected here, and sends nothing. Claude can answer as well. It then reads the items that fit your question, which go to Anthropic with your own key, at the price on the button.'
@@ -1184,15 +1377,16 @@ export async function fusion() {
   /** What Claude gets for one question, and what that costs. Material it has read in the last minutes is not sent anew. */
   function material(q) {
     const l = pickFor(q, view()),
-      again = talk.hist.length > 0 && l.every(x => talk.ids.has(x.id0));
-    if (again) return { ...talk, cost: price(talk.data.length, { again: Date.now() - talk.at < 4.5 * 6e4, written: 1500 }) };
+      again = talk.hist.length > 0 && !!talk.data && l.every(x => talk.ids.has(x.id0)),
+      prices = (data, o) => ({ cost: price(data.length, o), most: lookNote(data.length, o) });
+    if (again) return { ...talk, ...prices(talk.data, { again: Date.now() - talk.at < 4.5 * 6e4, written: 1500 }) };
     const items = [...new Set([...l, ...(talk.hist.length ? talk.items : [])])].slice(0, 200),
       data = digest(items, S.state, S.off, isNew, {
         head: `Picked out for this question: ${num(items.length)} of the ${num(S.items.length)} items collected. Say so when the answer would need more.\nCounted from all of them:\n${lines()
           .map(l => `- ${SURE[l[0]][0]}: ${l[1]}`)
           .join('\n')}`,
       }).text;
-    return { items, ids: new Set(items.map(x => x.id0)), data, cost: price(data.length, { written: 1500 }) };
+    return { items, ids: new Set(items.map(x => x.id0)), data, ...prices(data, { written: 1500 }) };
   }
   /**
    * Keeps the start of an answer in sight while it is being written: as far up as it goes, with the Stop button in view, and at the
@@ -1220,31 +1414,48 @@ export async function fusion() {
     return stop;
   }
   const askC = btn('', () => say(ci.value, true), 'sm'),
-    askRow = h('div', { class: 'row askc' }, askC);
+    askMost = h('p', { class: 'fine' }),
+    askRow = h('div', { class: 'askc' }, askC, askMost);
   /** The price on the button is that of the question in the box. */
   function offer() {
     const on = hasClaude() && S.items.length > 0;
     askRow.hidden = !on;
-    if (on) askC.textContent = `Ask Claude instead, ${material(ci.value || 'What matters most today?').cost}`;
+    if (!on) return;
+    const m = material(ci.value || 'What matters most today?');
+    askC.textContent = `Ask Claude instead, ${m.cost}`;
+    askMost.textContent = m.most;
   }
   ci.addEventListener('input', debounce(offer, 300));
-  /** m: where the answer goes. turn: what should stand at the top of the box with it. */
-  async function claude(q, m, turn = m) {
+  /** What was collected, for the searches of Claude. */
+  const collected = {
+    items: () => [...S.items, ...S.back],
+    land,
+    isNew,
+    gaps: () => gapText(S.state, S.off),
+  };
+  /** rec: the turn as it is kept. m: where the answer goes. turn: what should stand at the top of the box with it. */
+  async function claude(rec, m, turn = m) {
     if (claudeBusy()) return toast('Claude is still writing another answer. Wait for it, or stop it first.', 'bad');
-    const d = material(q),
-      asked = run(m, {
-        task: `${q}\n\n(Asked at ${new Date().toISOString().slice(0, 16)}Z. Answer in at most 170 words and name the sources.)`,
+    const { q } = rec,
+      now = Date.now(),
+      d = material(q),
+      answer = run(m, {
+        task: `${asked(q, now)} Answer in at most 170 words and name the sources.`,
         data: d.data,
         history: talk.hist.slice(-6),
+        tools: mayLook() && toolbox(collected),
       }),
       end = follow(turn),
-      r = await asked;
+      r = await answer;
     // once more when the finished answer has its full size
     requestAnimationFrame(() => requestAnimationFrame(end));
     if (r?.done) {
-      talk.hist.push({ role: 'user', content: q }, { role: 'assistant', content: r.text });
+      talk.hist.push({ role: 'user', content: asked(q, now) }, { role: 'assistant', content: r.text });
       Object.assign(talk, { items: d.items, ids: d.ids, data: d.data, at: Date.now() });
     }
+    const text = keepText(r);
+    if (text) rec.claude = { text, done: r.done, at: now, steps: r.steps, bill: m.querySelector('.bill')?.textContent };
+    if (text && said.includes(rec)) keepTalk();
     offer();
   }
   async function say(q, paid = false) {
@@ -1257,17 +1468,21 @@ export async function fusion() {
     const m = h('div', { class: 'msg' }),
       turn = h('div', { class: 'turn' }, h('div', { class: 'msg me' }, q), m);
     chat.append(turn);
-    if (paid) return claude(q, m, turn);
+    const rec = { q, at: Date.now() };
+    said.push(rec);
+    if (paid) {
+      keepTalk();
+      return claude(rec, m, turn);
+    }
     letGo(); // the newest answer is the one to read
     const a = analyst(q, view()),
+      t = a?.t || 'I match words and count, and found nothing to match in that question. Name a country, a person or a topic.',
       ai = h('div', { class: 'viaclaude' });
+    Object.assign(rec, { t, gap: a?.gap, items: a?.items });
+    keepTalk();
     set(
       m,
-      h(
-        'p',
-        { class: 'answer' },
-        a?.t || 'I match words and count, and found nothing to match in that question. Name a country, a person or a topic.',
-      ),
+      h('p', { class: 'answer' }, t),
       a?.gap && h('p', { class: 'err' }, a.gap),
       a?.items?.length > 0 && feedList(a.items, 'say ' + Math.random(), 6),
       hasClaude() && [
@@ -1279,7 +1494,7 @@ export async function fusion() {
             e => {
               if (claudeBusy()) return toast('Claude is still writing another answer. Wait for it, or stop it first.', 'bad');
               e.currentTarget.parentElement.remove();
-              claude(q, ai);
+              claude(rec, ai);
             },
             'sm',
           ),
@@ -1369,6 +1584,12 @@ export async function fusion() {
     arrange();
     draw();
   });
+  set(chat, said.map(past));
+  for (const x of said)
+    if (x.claude?.done)
+      talk.hist.push({ role: 'user', content: asked(x.q, x.claude.at) }, { role: 'assistant', content: x.claude.text });
+  ready.open = !said.length;
+  keepTalk();
   watch();
   explain();
   sources();
@@ -1386,7 +1607,8 @@ export async function fusion() {
       if (ids.includes(sub)) turnTo(sub);
       visit();
       sources();
-      if (S.at && Date.now() - S.at > EVERY) check();
+      // the watch on the other screens may have found something that is not here yet
+      if (S.at && (Date.now() - S.at > EVERY || [...unseen()].some(i => !S.items.some(x => x.id0 === i)))) check();
       else if (S.at) draw();
     },
   };

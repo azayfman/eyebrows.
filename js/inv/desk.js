@@ -6,6 +6,7 @@ import { graphTab } from './graphtab.js';
 import { watchCases } from './watch.js';
 import { dateText } from './kinds.js';
 import { saveMenu } from './files.js';
+import { caseMenu } from './caselist.js';
 import { remind } from './copies.js';
 import { PARTS, tabbar } from './tabbar.js';
 // The investigation section: its tabs, the open case, and what other parts of the site may call.
@@ -31,6 +32,7 @@ export async function sendToGraph(kind, label, o = {}) {
     facts: { ...o.facts, ...(date && { Date: date }) },
     url: safeUrl(o.url) && /^https?:/i.test(o.url) ? o.url : '',
   });
+  if (n && !/^#\/investigate/.test(location.hash)) n.kept = Date.now(); // it stands in the list of what was saved
   G.changed();
   if (n) {
     G.pick([n.id]);
@@ -40,7 +42,9 @@ export async function sendToGraph(kind, label, o = {}) {
     toast(
       fresh ? `Saved to ${where}: ${n.label}` : `“${G.nameOf(n)}” is in ${where} already. Anything new about it was added.`,
       undefined,
-      /^#\/investigate/.test(location.hash) ? undefined : { t: 'Open', run: () => (location.hash = '#/investigate/graph') },
+      /^#\/investigate/.test(location.hash)
+        ? undefined
+        : { t: 'See the list', run: async () => (await import('./savedlist.js')).showSaved() },
     );
   }
   return n;
@@ -55,8 +59,9 @@ export async function desk() {
     id = h('button', {
       type: 'button',
       class: 'caseid',
+      'aria-haspopup': 'menu',
       async onclick() {
-        if (G.state.ok) return (location.hash = '#/investigate/case');
+        if (G.state.ok) return caseMenu(id);
         const r = id.getBoundingClientRect();
         menu(r.left, r.bottom + 4, await saveMenu(M.c));
       },
@@ -69,9 +74,14 @@ export async function desk() {
     const name = M.c.name || 'Unnamed investigation',
       s = !G.state.ok ? ['bad', 'Not saved'] : M.c.rev ? ['good', 'Saved'] : ['', 'New'];
     id.title = G.state.ok
-      ? `${name}, ${M.c.id}. ${M.c.rev ? 'Saved on this device.' : 'Nothing to save yet.'} Opens the Case desk.`
+      ? `${name}, ${M.c.id}. ${M.c.rev ? 'Saved on this device.' : 'Nothing to save yet.'} Press for another case, a new one or a copy.`
       : `${name}, ${M.c.id}. ${G.state.error} Press to save a copy in a file.`;
-    set(id, h('span', { class: 'mark ' + s[0] }, s[1]), h('span', { class: 'nm' }, name));
+    set(
+      id,
+      h('span', { class: 'mark ' + s[0] }, s[1]),
+      h('span', { class: 'nm' }, name),
+      h('span', { class: 'down', 'aria-hidden': 'true' }),
+    );
   };
   for (const e of ['open', 'case']) bus.addEventListener(e, badge);
   bus.addEventListener('saved', badge);
@@ -158,6 +168,12 @@ let section;
  * On the graph, kind is one of the step by step lookups. at: { lat, lon } of a place.
  */
 export async function ask(tab, kind, text = '', at) {
+  // from another screen: this section is built first
+  if (!section)
+    await new Promise(r => {
+      addEventListener('hb:shown', r, { once: true });
+      location.hash = '#/investigate/' + tab;
+    });
   await section.open(tab);
   section.tab(tab)?.ask?.(kind, text, at);
 }

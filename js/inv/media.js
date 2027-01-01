@@ -22,7 +22,8 @@ import { geoLink } from '../core/coords.js';
 import { height } from '../core/units.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
-import { evidenceOf, listCsv, pack, sha256 } from './evidence.js';
+import { bytes as size, evidenceOf, listCsv, pack, sha256, wanted } from './evidence.js';
+import { belongs, ownersOf } from './proof.js';
 import { boxedCameraData, contains, errorLevels, isPicture, kindOf, openPicture, pdfInfo, shrink } from './picture.js';
 import { isCut, isRaw, rawData } from './raw.js';
 import { enlarge } from './viewer.js';
@@ -45,9 +46,7 @@ import { aiNotes, comment, labelNotes, textsOf, webpParts } from './aimarks.js';
 import { comparePanel, previewOf } from './comparing.js';
 import { clock, player, videoInfo } from './video.js';
 // Media forensics and the evidence room. Files are read on this device only.
-const size = n =>
-    n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' kB',
-  percent = (n, all) => Math.floor((n / (all || 1)) * 100) + '%';
+const percent = (n, all) => Math.floor((n / (all || 1)) * 100) + '%';
 export function dropZone(text, accept, on, many) {
   const z = h(
     'div',
@@ -680,15 +679,17 @@ export function mediaTab() {
 /* ---- evidence room ---- */
 const said = t => (t ? `“${String(t).slice(0, 200)}”` : 'nothing');
 let warned = false; // said once
-/** Gives 'kept', 'twin' (the same file is there already) or false. quiet: the caller says how it went, except when it failed. */
-async function keep(f, hash, note = '', quiet = false) {
+/** Gives the fingerprint of the file, or false when it was not kept. quiet: the caller says how it went, except when it failed.
+    twin() is called when the same file is there already. */
+export async function keep(f, hash, note = '', quiet = false, twinned) {
   try {
     const sha = hash || (await sha256(f)),
       twin = (await evidenceOf(M.c.id)).find(x => x.sha === sha);
     if (twin) {
       if (!quiet)
         toast(`Already kept${twin.name === f.name ? '' : ` as “${twin.name}”`} on ${when(twin.at)}. Nothing was added.`);
-      return 'twin';
+      twinned?.();
+      return sha;
     }
     await idb.put('files', {
       id: crypto.randomUUID(),
@@ -711,7 +712,7 @@ async function keep(f, hash, note = '', quiet = false) {
       warned = true;
       toast('This browser does not promise to keep stored files. Export the evidence now and then.');
     });
-    return 'kept';
+    return sha;
   } catch (e) {
     toast(`“${f.name}” was NOT kept. ${saveError(e)}`, 'bad');
     return false;
@@ -746,6 +747,32 @@ export function evidenceTab() {
     work.textContent = '';
     draw();
   }
+  /** The items a file belongs to and the links it proves, each one press away, and a button to choose them. */
+  const owners = f => {
+    const { items, links } = ownersOf(f.sha),
+      go = ids => e => {
+        e.stopPropagation();
+        G.pick(ids);
+        location.hash = '#/investigate/graph';
+      },
+      name = i => G.nameOf(G.node(i)).slice(0, 40);
+    return h(
+      'div',
+      { class: 'owners' },
+      (items.length > 0 || links.length > 0) && h('span', { class: 'fine' }, 'Belongs to'),
+      items.map(n => btn(G.nameOf(n).slice(0, 60), go([n.id]), 'sm')),
+      links.map(e => btn(`${name(e.a)} ${e.label.slice(0, 40)} ${name(e.b)}`, go([e.a, e.b]), 'sm')),
+      btn(
+        items.length ? 'Change' : 'Belongs to…',
+        e => {
+          e.stopPropagation();
+          belongs(f, draw);
+        },
+        'sm ghost',
+        { 'aria-label': `Choose what ${f.name} belongs to` },
+      ),
+    );
+  };
   const check = l =>
     busy(async () => {
       const bad = [];
@@ -786,12 +813,21 @@ export function evidenceTab() {
       return set(out, h('p', { class: 'err' }, `The evidence could not be read. ${e.message || ''}`));
     }
     if (viewing && !l.some(f => f.id === viewing.id)) unview();
+    // a file that was pressed on an item or a link
+    const want = wanted.sha && l.find(f => f.sha === wanted.sha);
+    wanted.sha = '';
+    if (want) view(want).then(() => pv.scrollIntoView({ block: 'nearest' }));
     if (!l.length) return set(out, h('p', { class: 'note' }, 'No evidence in this case yet.'), work);
     const remove = async f => {
       if (!confirm(`Delete “${f.name}” from this browser? The case log keeps its name and fingerprint, but not the file.`))
         return;
       try {
         await idb.del('files', f.id);
+        for (const x of Object.values(ownersOf(f.sha)).flat()) {
+          x.files = x.files.filter(y => y.sha !== f.sha);
+          if (!x.files.length) delete x.files;
+        }
+        bus.dispatchEvent(new Event('files'));
         G.log(`Evidence deleted: ${f.name}, SHA-256 ${f.sha}, kept ${when(f.at)}`);
         G.touch();
         draw();
@@ -823,6 +859,7 @@ export function evidenceTab() {
                 h('b', { class: 'name' }, f.name),
                 h('div', { class: 'fine' }, `${size(f.size)}, kept ${when(f.at)}`),
                 h('div', { class: 'fine mono' }, f.sha.slice(0, 16) + '…'),
+                owners(f),
                 c &&
                   h(
                     'div',
@@ -973,14 +1010,18 @@ export function evidenceTab() {
             '',
             async fs => {
               if (fs.length === 1) return keep(fs[0]);
-              const n = { kept: 0, twin: 0, false: 0 };
+              const n = { kept: 0, twin: 0, lost: 0 };
               for (const [i, f] of fs.entries()) {
                 work.textContent = `Keeping ${i + 1} of ${fs.length}: ${f.name}`;
-                n[await keep(f, null, '', true)]++;
+                const ok = await keep(f, null, '', true, () => {
+                  n.twin++;
+                  n.kept--;
+                });
+                n[ok ? 'kept' : 'lost']++;
               }
               work.textContent = '';
               toast(
-                `${plural(n.kept, 'file')} kept${n.twin ? `, ${n.twin} already here` : ''}${n.false ? `, ${n.false} NOT kept` : ''}.`,
+                `${plural(n.kept, 'file')} kept${n.twin ? `, ${n.twin} already here` : ''}${n.lost ? `, ${n.lost} NOT kept` : ''}.`,
               );
             },
             true,

@@ -1,6 +1,7 @@
 // The boards under the map, the route planner first.
 /* global S */ // the map, put on the page by start()
 import { SLOW, checks, serve, browser, context, open, together } from './lib.mjs';
+import { ioda } from './ioda.mjs';
 
 const { check, done } = checks('map boards');
 const J = o => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }),
@@ -216,26 +217,22 @@ const jobs = [
     let kev = 503;
     const outage = {
       down: true, // the question about one country
-      rows: url => {
-        const q = new URL(url).searchParams,
-          // how many hours ago it began, how many it lasted, and how deep it was in per cent
-          drop = (cc, datasource, ago, hours, deep) => ({
-            location: 'country/' + cc,
-            start: q.get('until') - ago * 3600,
-            duration: hours * 3600,
-            datasource,
-            score: deep * hours * 60,
-          });
-        return [
-          drop('LS', 'gtr', 30, 10, 37),
-          drop('BI', 'bgp', 100, 50, 6),
-          drop('PR', 'merit-nt', 50, 50, 80),
-          drop('IR', 'gtr', 400, 20, 40),
-          ...['IR', ...Array.from({ length: 24 }, (_, i) => 'Z' + String.fromCharCode(65 + i))].map((c, i) =>
-            drop(c, 'bgp', 240, 240, 1 + i / 2),
-          ),
-        ].filter(x => !q.has('entityCode') || q.get('entityCode').includes(x.location.slice(8)));
-      },
+      gone: '', // a signal that does not load
+      answer: ioda([
+        { cc: 'LS', source: 'ping-slash24', ago: 30, hours: 10, deep: 63, alarm: 23 },
+        { cc: 'BI', ago: 100, hours: 50, deep: 6 },
+        // back after an hour, but IODA's list lets it go on
+        { cc: 'EG', source: 'ping-slash24', ago: 250, hours: 250, deep: 24, real: 1 },
+        { cc: 'PR', source: 'merit-nt', ago: 50, hours: 50, deep: 80 },
+        { cc: 'MC', source: 'gtr', ago: 400, hours: 5, deep: 40 },
+        { cc: 'IR', source: 'ping-slash24', ago: 400, hours: 20, deep: 97, alarm: 40 },
+        ...['IR', ...Array.from({ length: 24 }, (_, i) => 'Z' + String.fromCharCode(65 + i))].map((cc, i) => ({
+          cc,
+          ago: 240,
+          hours: 240,
+          deep: 1 + i / 2,
+        })),
+      ]),
     };
     const { ctx, p, errs, board } = await start('#/map/internet', {
       'searchcomplete/data.json': () =>
@@ -267,19 +264,13 @@ const jobs = [
               ],
             }),
       'ioda.inetintel': url => {
-        if (/entityCode=/.test(url)) return outage.down ? { status: 500, body: '' } : J({ data: outage.rows(url) });
-        if (url.includes('/events')) return J({ data: outage.rows(url) });
-        const q = new URL(url).searchParams,
-          secs = q.get('until') - q.get('from'),
-          of = datasource => ({
-            datasource,
-            from: +q.get('from'),
-            step: 86400,
-            values: Array(Math.ceil(secs / 86400)).fill(500),
-          });
-        return secs < 100 * 86400
-          ? J({ data: [[of('bgp')], [of('ping-slash24')]] })
-          : { status: 400, body: '{"error":"less than 100 days"}' };
+        if ((outage.down && /entityCode=/.test(url)) || (outage.gone && url.includes('datasource=' + outage.gone)))
+          return { status: 500, body: '' };
+        try {
+          return J(outage.answer(url));
+        } catch (e) {
+          return { status: 400, body: JSON.stringify({ error: e.message }) };
+        }
       },
     });
     check(
@@ -289,21 +280,28 @@ const jobs = [
     );
     check(
       'drops say how deep they were and how long they lasted in the period',
-      await says(p, /last 7 days\s*Lesotho\s*Large, 37% for 10 h\s*Burundi\s*Medium, 6% for 50 h[\s\S]*Only in background traffic.*Puerto Rico/),
+      await says(p, /last 7 days\s*Lesotho\s*Very large, 63%, 10 h\s*Burundi\s*Medium, 6%, 50 h[\s\S]*background traffic.*Puerto Rico/),
       await board.innerText(),
     ); // prettier-ignore
     const long = await p.evaluate(() => [...document.querySelectorAll('.board .bars .b')].map(b => parseFloat(b.style.width)));
-    check('and their bars go up in steps', long.join() === '75,50', long);
+    check('and their bars go up in steps', long.join() === '100,50', long);
+    check('a drop that was over long ago is not among them', !/Egypt\s*(Small|Medium|Large|Very)/.test(await board.innerText()));
     check(
       'what very many countries have at one moment is not in the list, and that is told',
       await says(p, /Left out: 25 countries that fell by 1 to 13% together with many others/),
       await board.innerText(),
     );
     outage.down = false;
+    outage.gone = 'gtr';
     await board.getByRole('button', { name: '90 days' }).click();
     check(
       'nor among the drops of one country',
-      await says(p, /Started[\s\S]*20 h[\s\S]*40%[\s\S]*Large[\s\S]*Left out: 1 drop that many countries had/),
+      await says(p, /Started[\s\S]*20 h[\s\S]*97%[\s\S]*Very large[\s\S]*Left out: 1 drop that many countries had/),
+      await board.innerText(),
+    );
+    check(
+      'a signal that did not load is named',
+      await says(p, /Drops seen in Google traffic are missing: the signal did not load/),
       await board.innerText(),
     );
     await board.getByRole('button', { name: '1 year' }).click();
@@ -356,7 +354,7 @@ const jobs = [
     );
 
     await board.getByRole('tab', { name: 'Devices' }).click();
-    await board.getByRole('tab', { name: 'Weaknesses' }).click();
+    await board.getByRole('tab', { name: 'Security flaws' }).click();
     check(
       'a list that fails says so, with a way to try again',
       await says(p, /fault right now[\s\S]*Try again/),
@@ -391,7 +389,7 @@ const jobs = [
       mark,
     );
     await board.getByRole('button', { name: 'Full size' }).click();
-    await board.locator('tbody tr').first().click();
+    await board.locator('tbody tr td').first().click();
     check(
       'a row chosen on a full-size board brings the map back',
       !(await p.evaluate(() => document.querySelector('.board').classList.contains('full'))),

@@ -1,4 +1,4 @@
-import { h, set, btn, $, toast, zoneName, compact, swapIn, rollBack } from './core/dom.js';
+import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack } from './core/dom.js';
 import { get as pref, put } from './core/store.js';
 import * as update from './core/update.js';
 import { MODULES } from './map/layers.js';
@@ -174,6 +174,40 @@ setTimeout(() => {
   if (pref('case') || ['fus.words', 'cams.mine', 'astro.saved'].some(k => pref(k)?.length))
     import('./inv/copies.js').then(m => m.remind()).catch(() => {});
 }, 25000);
+
+/* The reader's watch words. The Fusion Center looks for them itself while it is on screen; on every other screen they are looked for
+   here, every 15 minutes, unless the browser was told to save data. How many matches nobody has seen yet stands on its button. */
+const alerts = () => {
+  const l = pref('fus.told')?.new,
+    n = pref('fus.words')?.length && Array.isArray(l) ? l.length : 0,
+    a = nav.querySelector('.fusion');
+  a.querySelector('.count')?.remove();
+  n ? a.setAttribute('aria-label', `Fusion Center, ${plural(n, 'new alert')}`) : a.removeAttribute('aria-label');
+  if (n) a.append(h('b', { class: 'count' }, n > 99 ? '99+' : n));
+};
+addEventListener('hb:alerts', alerts);
+addEventListener('storage', e => e.key === 'hb.fus.told' && alerts()); // seen in another tab
+alerts();
+let looking = false;
+const watchWords = async () => {
+  if (
+    looking ||
+    document.hidden ||
+    !navigator.onLine ||
+    navigator.connection?.saveData ||
+    document.body.dataset.area === 'fusion'
+  )
+    return;
+  if (!pref('fus.words')?.length || Date.now() - (pref('fus.told')?.at || 0) < 15 * 6e4) return;
+  looking = true;
+  await import('./fusion/watch.js').then(m => m.look()).catch(() => {});
+  looking = false;
+};
+setTimeout(() => {
+  watchWords();
+  setInterval(watchWords, 6e4);
+  document.addEventListener('visibilitychange', watchWords);
+}, 20000); // the first screen comes first
 
 /* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
 let cover = $('#loading');

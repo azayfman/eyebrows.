@@ -2,14 +2,35 @@ import { h, set, btn, plural } from '../core/dom.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
 import { jobs, cutOff, goOn, letBe } from './jobs.js';
+import { allow, wants } from './watch.js';
 // The bar over the graph and on the Case desk: which searches are running, how far they are, and those that were cut off.
 /** A bar that is only there while it has something to say. */
 export function jobBar() {
   const run = h('div'),
     cut = h('div', { 'aria-live': 'polite' }),
-    el = h('div', { class: 'jobbar', hidden: true, role: 'group', 'aria-label': 'Searches' }, run, cut);
+    ask = h('div', { 'aria-live': 'polite' }),
+    el = h('div', { class: 'jobbar', hidden: true, role: 'group', 'aria-label': 'Searches' }, ask, run, cut);
   let rows = new Map();
-  const seen = () => (el.hidden = !run.childElementCount && !cut.childElementCount);
+  const seen = () => (el.hidden = !run.childElementCount && !cut.childElementCount && !ask.childElementCount);
+  /** A case from a file that wants to look things up by itself has to be allowed to. */
+  function drawAsk() {
+    const c = M.c,
+      n = c.asks ? c.targets.length : 0;
+    if (ask.dataset.for === (n ? `${c.id}|${n}|${c.every}` : '')) return;
+    ask.dataset.for = n ? `${c.id}|${n}|${c.every}` : '';
+    set(
+      ask,
+      n > 0 &&
+        h(
+          'div',
+          { class: 'job row' },
+          h('div', { class: 'grow' }, `${wants(c)} Allow it?`),
+          btn('Allow', () => allow(c, true), 'sm hot'),
+          btn('Do not allow', () => allow(c, false), 'sm'),
+        ),
+    );
+    seen();
+  }
   /** One line for each running job. The lines stay the same elements, so the Stop button does not run away from a press. */
   function draw() {
     const now = new Map();
@@ -100,10 +121,13 @@ export function jobBar() {
   bus.addEventListener('job', draw);
   bus.addEventListener('open', () => {
     draw();
+    drawAsk();
     look();
   });
+  bus.addEventListener('case', drawAsk);
   document.addEventListener('visibilitychange', () => document.hidden || !M.c.jobs.length || look());
   draw();
+  drawAsk();
   look();
   return el;
 }

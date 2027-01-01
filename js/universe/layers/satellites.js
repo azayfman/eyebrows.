@@ -430,7 +430,7 @@ export default {
 
     /* ---- the data ---- */
     const load = async () => {
-      const f = await snap('orbiting');
+      const f = await U.files.turn(() => snap('orbiting')); // a large file
       rows = f.data.rows;
       launches = f.data.launches || {};
       // small devices show every third piece, rocket and COSMOS that no longer works, and all others

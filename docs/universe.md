@@ -81,7 +81,7 @@ export default {
 
 ## Sparing the line, the battery and the memory
 
-- **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once and catalogues that have just begun step back. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. `'soon'`: the same, but before all of `'later'`: the surveys and the web when one is on the way out to them. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
+- **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once, catalogues that have just begun step back, and nothing else begins for as long as it is on its way. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. `'soon'`: the same, but before all of `'later'`: the surveys and the web when one is on the way out to them. `U.files.turn(() => snap('orbiting'))` puts something into this line that is fetched by others. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
 - **Fetch what can be seen.** The web, the surveys of galaxies and the small asteroids come only when one flies out, chooses such a thing or searches for it. A layer that got more emits `more`.
 - **What comes first.** `FIRST` in `universe.js` names the layers of the first picture; the others follow three at a time.
 - **`data/universe/core/`** is kept for use without a connection. `node scripts/universe/offline.mjs` writes `core-files.js` with a mark for each file, which becomes part of its address: a stored copy counts until the file changes. Run it after every change there and after adding a file to `js/universe/`; `tests/offline.test.mjs` checks it.
@@ -97,7 +97,7 @@ What it takes, measured in Chromium without a graphics chip, texts compressed on
 | ---------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------- |
 | Phone left at the Earth, all that came over the line                               | 53 MB                                        | 16 MB                               |
 | First picture on a phone at 9 and at 1.6 Mbit/s                                    | 9.6 s and 45 s                               | 3.6 s and 14 s                      |
-| Leaving after ten seconds                                                          | another 43 MB came                           | nothing                             |
+| Leaving after ten seconds                                                          | another 21 MB came                           | nothing                             |
 | Basic files asked for again at the second opening                                  | 22 of 23                                     | none                                |
 | Graphics memory in a tour of 19 places, phone                                      | 526 MB at its most                           | 264 MB, and 224 MB when it is quiet |
 | The band of the Milky Way on a computer                                            | 179 MB                                       | 17 MB, 67 MB on a very wide screen  |

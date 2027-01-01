@@ -324,6 +324,30 @@ const jobs = [
     check('no errors while changing sections', !errs.length, errs);
     await ctx.close();
   },
+  /* kilometres or miles, chosen anew while the map is open */
+  async () => {
+    const { ctx, p, errs } = await start('#/map/world', { stored: quiet }),
+      scale = () => p.textContent('.maplibregl-ctrl-scale'),
+      card = () => p.textContent('.panel:has(.seltitle)');
+    await until(p, () => S.data.quakes);
+    await p.evaluate(() => S.choose('quakes', S.data.quakes.rows[2]));
+    await until(p, () => /Depth/.test(document.querySelector('.panel:has(.seltitle)')?.textContent));
+    const was = [await scale(), await card()];
+    check('a map in kilometres', / k?m$/.test(was[0]) && /10 km/.test(was[1]), was);
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
+    const is = [await scale(), await card()];
+    check('the scale bar and what is selected change to miles at once', / (mi|ft)$/.test(is[0]) && /6\.2 mi/.test(is[1]), is);
+    await p.getByRole('button', { name: 'Measure distance and area' }).click();
+    for (const x of [600, 700]) await p.locator('.maplibregl-canvas').click({ position: { x, y: 400 } });
+    check(
+      'the ruler measures in miles',
+      await until(p, () => / mi$/.test(document.querySelector('.measurebox .big')?.textContent)),
+    );
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(false));
+    check('and in kilometres again', / km$/.test(await p.textContent('.measurebox .big')));
+    check('no errors when the units change', !errs.length, errs);
+    await ctx.close();
+  },
   /* cameras, measuring, printing */
   async () => {
     const { ctx, p, errs } = await start('#/map/world', { stored: quiet });

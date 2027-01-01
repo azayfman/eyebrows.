@@ -32,6 +32,8 @@ async function early(hash, opts) {
   await p.waitForFunction(s => document.querySelector(s)?.universe && !document.querySelector('.uwait'), SPACE, {
     timeout: 60000,
   });
+  // the picture does not matter here, and a machine without a graphics chip would spend all its time on it
+  await p.evaluate(s => (document.querySelector(s).universe.renderer.render = () => {}), SPACE);
   return {
     p,
     errs,
@@ -103,15 +105,30 @@ async function enter() {
   u.arrive('satellites');
   check('and goes to the telescope', (await u.went()) === 'sat:20580', await u.chosen());
 
+  check('no errors on the page', !u.errs.length, u.errs);
+  await u.close();
+}
+
+/** The names of towns are fetched for the first search. */
+async function towns() {
+  const u = await early('#/astro/universe', { viewport: { width: 900, height: 600 } });
+  for (const x of ['galaxies', 'nebulae', 'satellites']) u.arrive(x);
   await u.type('Paris');
   await u.p.keyboard.press('Enter');
   await u.says('Still looking for “Paris”');
+  await u.p.waitForFunction(
+    s => {
+      const U = document.querySelector(s).universe;
+      return U.whole && !U.items.coming && document.querySelector('.ures .urow');
+    },
+    SPACE,
+    { timeout: 60000 },
+  );
   await u.p.waitForTimeout(3000); // so long it had waited before
   check('Paris is not the asteroid while the towns are on their way', (await u.chosen()) === null, await u.chosen());
   u.arrive('towns');
   const town = await u.went();
   check('but the town', /^town:48\.\d+,2\.\d+,/.test(town || ''), town);
-  check('no errors on the page', !u.errs.length, u.errs);
   await u.close();
 }
 
@@ -165,6 +182,6 @@ async function link() {
   await u.close();
 }
 
-await together([enter, list, link], e => check('the run went through', false, String(e.stack || e).slice(0, 600)));
+await together([enter, list, towns, link], e => check('the run went through', false, String(e.stack || e).slice(0, 600)));
 await br.close();
 done();

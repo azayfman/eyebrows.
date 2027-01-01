@@ -326,7 +326,7 @@ const sides = (way, far) => {
   return out;
 };
 /* The north side of the strip between the two parts of Cyprus, which is not in the public domain files: read from OpenStreetMap
-   (ODbL) on 1 January 2027, as the map shows it. Ten-thousandths of a degree, west to east. */
+   (ODbL) on 2027-01-01, as the map shows it. Ten-thousandths of a degree, west to east. */
 // prettier-ignore
 const CYPRUS = [
   '325985 351791|17 -37|17 -22|17 -4|59 4|81 18|24 11|23 23|19 45|1 35|11 16|28 14',

@@ -4,6 +4,7 @@
 // and whatever sends a name to another website shows that name to the reader and asks first.
 import { ago, day, num, plural } from '../core/dom.js';
 import { borders, findPlaces, km as away } from '../core/geo.js';
+import { dist } from '../core/units.js';
 import { asText } from '../map/send.js';
 import { lineOf } from './read.js';
 import { searchItems, searchTerms } from './words.js';
@@ -190,7 +191,7 @@ async function around({ place: name, km, days }, signal, step, on) {
       .filter(x => x.lat != null)
       .map(x => [x, away(p.lat, p.lon, x.lat, x.lon)])
       .filter(x => x[1] <= r);
-  s.end(`Looked at what was collected within ${num(r)} km of ${p.name}: ${l.length ? plural(l.length, 'item') : 'nothing'}`);
+  s.end(`Looked at what was collected within ${dist(r)} of ${p.name}: ${l.length ? plural(l.length, 'item') : 'nothing'}`);
   return [
     `Place: ${spot(p)}. ${plural(l.length, 'item')} with a position within ${num(r)} km.`,
     l.length > 0 && `distance | ${HEAD}`,

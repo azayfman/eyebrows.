@@ -23,8 +23,13 @@ const start = async opts => {
       return clear.apply(this, a);
     };
     window.rest = async () => {
-      const t = (at = performance.now());
-      while (performance.now() - at < 2500 && performance.now() - t < 60000) await new Promise(r => setTimeout(r, 50));
+      const t = (at = performance.now()),
+        // Safari's engine has no idea what a short address in here belongs to
+        { M } = await import(new URL('js/inv/model.js', document.baseURI).href),
+        // items carry a speed until they have found their places, also when a busy computer draws nothing for seconds
+        moving = () => M.c.nodes.some(n => 'vx' in n);
+      while ((performance.now() - at < 2500 || moving()) && performance.now() - t < 60000)
+        await new Promise(r => setTimeout(r, 50));
     };
   });
   const { p, errs } = await open(ctx, base, '#/investigate/graph');

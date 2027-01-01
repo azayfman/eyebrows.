@@ -19,6 +19,8 @@ for (const [a, b] of [
   ['ʻOumuamua', "'oumuamua"],
   ['SMSS J0313−6708', 'SMSS J0313-6708'],
   ['α Centauri', 'Alpha Centauri'],
+  ['Theta¹ Orionis C', 'Theta1 Orionis C'],
+  ['Theta¹ Orionis C', 'θ1 Orionis C'],
   ['The Moon', 'moon'],
 ])
   check(`"${a}" and "${b}" are the same name`, key(a) === key(b), [key(a), key(b)]);

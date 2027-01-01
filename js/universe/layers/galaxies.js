@@ -771,6 +771,7 @@ export default {
         seen.bent = bent.mesh.visible;
         seen.crowds = crowds;
         seen.gas = hot.mesh.visible;
+        seen.only = focus.on > 0.9 ? focus.id : null;
         open.value += (to - open.value) * (Math.abs(to - open.value) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
         gaze.open = open.value;
         // eased, by the clock: the web must not flicker when one flies past something

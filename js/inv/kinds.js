@@ -416,7 +416,10 @@ export function inside(a, b) {
         (st && land === 'US' && state === st) ||
         cc.some(c => c === land && code?.st !== c) ||
         // a province, but not where a smaller town is known by the same name: “Dubai, Abu Dhabi”
-        (lands.some(({ cc, box: [w, s, e, n] }) => cc.includes(land) && lon >= w && lon <= e && lat >= s && lat <= n) &&
+        (lands.some(
+          ({ cc, box: [w, s, e, n] }) =>
+            cc.includes(land) && (lon < w ? lon + 360 : lon) >= w && (lon < w ? lon + 360 : lon) <= e && lat >= s && lat <= n,
+        ) &&
           !round.some(c => c[5] > 1e5 && (meant(n) ? c[1] === land && c[5] < n : c[5] > n))) ||
         // a part of a city: “Kreuzberg, Berlin”
         round.some(c => meant(n) && c[1] === land && c[5] > n && km(lat, lon, c[3], c[4]) < 16),

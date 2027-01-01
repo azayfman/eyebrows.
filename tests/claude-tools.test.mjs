@@ -159,9 +159,13 @@ for (const [name, ...some] of [
   // the list has them under a longer or another name
   ['Newcastle', 'Newcastle, Australia', 'Newcastle upon Tyne, United Kingdom'],
   ['Hanover', 'Hannover, Germany', 'Hanover, Maryland, United States'],
+  // where the Starship is launched, and a town on another sea; a nuclear site, and a town in another state
+  ['Boca Chica', 'Starbase, Launch site, United States', 'Boca Chica, Dominican Republic'],
+  ['Timbuktu', 'Timbuktu, Mali', 'Tombouctou, Region, Mali'],
+  ['Hanford', 'Hanford Site, Nuclear site, United States', 'Hanford, California, United States'],
 ]) {
   r = await use('items_near', { place: name });
-  const l = (r.bad || '').split('\n- ').slice(1),
+  const l = (r.bad || '').split('\n').flatMap(x => (x.startsWith('- ') ? [x.slice(2)] : [])),
     each = [];
   for (const o of l) each.push(await use('items_near', { place: o }));
   check(
@@ -275,7 +279,16 @@ Gulf of Fonseca|13.2|-87.7|Gulf of Sirte|31.5|18|Gulf of Siam|9.5|102|Tokyo Bay|
 GERD|11.2|35.1|Aswan Dam|24|32.9|Mosul Dam|36.6|42.8|Hoover Dam|36|-114.7|Pivdennyi|46.6|31|Kursk Nuclear Power Plant|51.7|35.6
 Midwest|42|-93|New England|44|-71|Transylvania|46.5|24|Vojvodina|45.3|19.9|Alsace|48.4|7.5|Empty Quarter|20|50|Puntland|9|49.5
 Darien Gap|7.9|-77.4|Golden Triangle, Thailand|20.4|100.1|Shebaa Farms|33.3|35.7|Korean DMZ|38.1|127.3|Pearl Harbor|21.4|-158
-Wrangel Island|71.2|-179.4|Gulf of Anadyr|64|-178.5`
+Wrangel Island|71.2|-179.4|Gulf of Anadyr|64|-178.5
+Boca Chica, Texas|26|-97.2|Boca Chica, TX|26|-97.2|Boca Chica Beach|26|-97.2|Boca Chica Village, Texas|26|-97.2|Starbase, TX|26|-97.2
+Boca Chica, Dominican Republic|18.5|-69.6|Guiana Space Centre|5.2|-52.8|Jiuquan Satellite Launch Center|41|100.3|Mahia|-39.2|177.9
+Tanegashima|30.6|131|Esrange|67.9|21.1|Andøya|69.1|15.8|SaxaVord|60.8|-0.8|Hanford Site|46.6|-119.5|Hanford, Washington|46.6|-119.5
+White House|38.9|-77|The White House, Washington, D.C.|38.9|-77|Kremlin|55.8|37.6|Pentagon|38.9|-77.1|Pentagon, Virginia|38.9|-77.1
+Jonestown|7.7|-59.9|Jonestown, Guyana|7.7|-59.9|Big Ben, London|51.5|-0.1|Tahrir Square, Cairo|30|31.2|Camp David, MD|39.7|-77.5
+Caesarea|32.5|34.9|Moria, Greece|39.1|26.5|Galata, Istanbul|41|29|Christiania, Copenhagen|55.7|12.6|Nicaea|40.4|29.7|Sion|46.2|7.4
+Lenin Peak|39.3|72.9|Aghdam|40|46.9|Agdam, Azerbaijan|40|46.9|Aitutaki|-18.9|-159.8|Lau Islands|-18.3|-178.5|Plain of Jars|19.4|103.2
+Santa Catarina Island|-27.6|-48.5|McMurdo Sound|-77.5|165|Novolazarevskaya Station|-70.8|11.8|Salt Lake|40.8|-111.9
+Ross Sea|-75|-175|Sakhalin|50|143|Kiribati|1.4|173`
   .trim()
   .split('\n')
   .join('|')
@@ -289,6 +302,12 @@ for (let i = 0; i < MEANT.length; i += 3) {
     missed.push([name, r.t?.slice(0, 120) || r.bad?.slice(0, 200)]);
 }
 check(`${MEANT.length / 3} well-known places are found where they are, by the name people give them`, !missed.length, missed);
+r = await use('items_near', { place: 'Itaipu Dam' });
+check(
+  'a dam between two countries stands in both, and nobody claims it',
+  /^Place: Itaipu Dam, Dam, Brazil and Paraguay \(/.test(r.t),
+  r,
+);
 /* a place of another sort, or one that has the words only in a longer name, is never taken without asking: Claude gets the name, or the
    reader is asked */
 for (const name of [

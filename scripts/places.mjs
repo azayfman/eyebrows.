@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { boxOf, spotOf } from './shapes.mjs';
 
 const HOME = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/',
   OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../js/core/');
@@ -19,31 +20,6 @@ const r = (n, d = 1) => +n.toFixed(d);
 const rings = g => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
 
 /* ---- names of areas, with the box around them ---- */
-/* The box around the main part of a shape and what lies close to it, so that far islands do not make it half a world wide. */
-function boxOf(polys) {
-  const parts = polys.map(p => {
-    const xs = p[0].map(c => c[0]),
-      ys = p[0].map(c => c[1]),
-      b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    return { b, size: (b[2] - b[0]) * (b[3] - b[1]) * Math.cos((((b[1] + b[3]) / 2) * Math.PI) / 180) };
-  });
-  parts.sort((a, b) => b.size - a.size);
-  let box = [...parts[0].b],
-    grew = true;
-  const left = parts.slice(1);
-  while (grew) {
-    grew = false;
-    for (let i = left.length - 1; i >= 0; i--) {
-      const { b, size } = left[i],
-        gap = Math.max(b[0] - box[2], box[0] - b[2], b[1] - box[3], box[1] - b[3], 0);
-      if (gap > (size > parts[0].size / 4 ? 12 : 2.5)) continue;
-      box = [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])];
-      left.splice(i, 1);
-      grew = true;
-    }
-  }
-  return box;
-}
 // countries whose first level has hundreds of small parts are left out, or go by their well-known larger regions
 const SKIP = new Set(['Slovenia', 'Latvia', 'Macedonia', 'Malta', 'Moldova', 'Kosovo', 'Uganda', 'Azerbaijan', 'The Bahamas', 'Seychelles', 'Montenegro', 'Maldives', 'Hong Kong S.A.R.', 'Cape Verde', 'Hungary', 'Thailand', 'Vietnam', 'Philippines', 'Antarctica']), // prettier-ignore
   GROUPED = { Italy: 'region', France: 'region', Spain: 'region', 'United Kingdom': 'geonunit' },
@@ -64,23 +40,69 @@ const short = n =>
 const rows = [];
 /* Names that are wrong or out of date in Natural Earth, with the older one behind it where people still type that */
 const FIXED = {
-  'Enugu Nigeria': 'Niger Delta',
-  Odessa: 'Odesa/Odessa',
-  'of Bougainville': 'Bougainville',
-  'West Soudan': 'West Darfur',
-};
+    'Enugu Nigeria': 'Niger Delta',
+    Odessa: 'Odesa/Odessa',
+    'of Bougainville': 'Bougainville',
+    'West Soudan': 'West Darfur',
+    'Appennino Ligure': 'Apennines/Apennine Mountains/Appennini',
+    'Cordillera Blanca': 'Cordillera Central',
+    'Columbia Kootenay Mountain': 'Columbia Mountains',
+    'Crystal Mountain': 'Crystal Mountains',
+    'Serra da Mantiquiera': 'Serra da Mantiqueira/Mantiqueira Mountains',
+    Ahag: 'Ahaggar Mountains/Hoggar Mountains',
+    'Tikahtnu Inlet': 'Cook Inlet/Tikahtnu Inlet',
+    'Northern Red Sea': 'Northern Red Sea/Semenawi Keyih Bahri',
+    Uruzgan: 'Uruzgan/Urozgan',
+    'Stanovoy Range|Plateau': 'Stanovoy Highlands/Stanovoy Upland',
+    // the whole coast, and not the region around Mogadishu
+    'Banadir|Region': 'Banaadir Coast/Benadir Coast',
+    'Amazon basin': 'Amazon basin/Amazon',
+    Amazon: 'Mouth of the Amazon',
+  },
+  SORT = { 'Iberian Peninsula': 'Peninsula', Labrador: 'Region' },
+  /* Where the shape is only a sliver of the water, lies beside the place or says little about it: latitude, longitude and the box */
+  PLACED = {
+    'Drake Passage|': [-58.5, -65, -70, -62.5, -56, -55.5],
+    'Scotia Sea|': [-57.5, -40, -55, -61, -26, -53.5],
+    'Ross Sea|': [-75, -175, 160, -85.2, 205, -71.5],
+    'Luzon Strait|': [20.5, 121, 120, 18.6, 122.3, 22],
+    'Salt Range|': [32.6, 72.5, 71.3, 32.2, 73.8, 33.1],
+    'Cordillera Real|': [-16.1, -68.2, -69, -17, -67.5, -15.4],
+    'Govisümber|MN': [46.4, 108.4, 107.7, 45.8, 109.1, 46.9],
+    'Kiribati|KI': [1.4, 173, 172.7, -2.7, 176.9, 3.5], // the islands around the capital
+    'Aleutian Islands|': [52.1, -173.5],
+    'Azores|PT': [38.6, -28],
+    'Hawaiian Islands|': [20.8, -156.9], // and not the reefs that go on for 2,000 km
+    'Hawaii|US': [20.8, -156.9],
+    'Fiji|': [-17.8, 178],
+    'White Sea|': [65.5, 38],
+    'Transantarctic Mountains|': [-84.3, 166.5],
+    'Pitcairn Islands|PN': [-25.1, -130.1], // the only one with people on it
+  };
 const add = (names, kind, cc, polys, at) => {
-  if (cc !== 'US') names = names.map(x => FIXED[x] || x);
-  const [n, ...more] = [...new Set(names.flatMap(x => (x ? x.split('/') : [])).map(x => x.trim()))],
-    b = boxOf(polys);
-  const inBox = at && at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3];
-  const [x, y] = inBox ? at : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
   // some kinds are given in two languages or ways, as "Voivodeship|Province"
   const first = kind.split('|')[0],
-    row = [[n, ...more].join('/'), KIND[first] || first, cc, r(y), r(x), ...b.map(v => r(v))];
+    sort = KIND[first] || first;
+  if (cc !== 'US') names = names.map(x => FIXED[`${x}|${sort}`] || FIXED[x] || x);
+  const [n, ...more] = [...new Set(names.flatMap(x => (x ? x.split('/') : [])).map(x => x.trim()))],
+    right = PLACED[`${n}|${cc}`],
+    b = right?.[2] ? right.slice(2) : boxOf(polys),
+    [x, y] = right ? [right[1], right[0]] : spotOf(polys, b, at),
+    [w, s, e, top] = b.map(v => r(v)),
+    // a small island can be so flat that its middle is rounded out of its box
+    row = [[n, ...more].join('/'), SORT[n] || sort, cc, Math.min(top, Math.max(s, r(y))), r(x), w, s, e, top];
   if (row.join('|').split('|').length !== 9 || !row.slice(3).every(Number.isFinite)) throw new Error('A broken line: ' + row);
   rows.push(row.join('|'));
 };
+/* Provinces that stand in the file under the name of another one. The name that GeoNames has for the same shape is told beside it, and
+   here that is the right one: Panjshir is called Parwan, and in Guyana and Eritrea nearly all of them are mixed up. */
+const MIXED = { AF: /^(Uruzgan|Parwan)$/, EC: /^(Napo|Tungurahua)$/, ER: /^(Anseba|Debub$|Maekel|Semenawi)/, GY: /./ },
+  nameOf = p =>
+    MIXED[p.iso_a2]?.test(p.name)
+      ? [p.gn_name.replace(/^(?:Provincia del? |Wilayat-e )| Region$/g, '')]
+      : p.iso_a2 === 'US'
+        ? [p.name]
+        : [p.name_en || p.name, short(p.name_en || p.name), p.name];
 {
   const groups = new Map(),
     british = new Map();
@@ -94,13 +116,9 @@ const add = (names, kind, cc, polys, at) => {
       (groups.get(k) || groups.set(k, { cc: p.iso_a2, polys: [], by }).get(k)).polys.push(...rings(f.geometry));
       continue;
     }
-    const full = p.name_en || p.name;
     if (p.name === 'Crimea') add(['Crimea'], 'Peninsula', 'UA RU', rings(f.geometry), [p.longitude, p.latitude]);
     else if (p.name !== 'Sevastopol')
-      add(p.iso_a2 === 'US' ? [p.name] : [full, short(full), p.name], p.type_en || 'Region', p.iso_a2, rings(f.geometry), [
-        p.longitude,
-        p.latitude,
-      ]);
+      add(nameOf(p), p.type_en || 'Region', p.iso_a2, rings(f.geometry), [p.longitude, p.latitude]);
   }
   for (const [k, g] of groups)
     add([ENGLISH[k] || k, ...(ENGLISH[k] ? [k] : [])], g.by === 'geonunit' ? 'Country of the UK' : 'Region', g.cc, g.polys);
@@ -133,7 +151,10 @@ const add = (names, kind, cc, polys, at) => {
     const n = p.NAME_EN[0].toUpperCase() + p.NAME_EN.slice(1);
     put(n, '', KIND[p.FEATURECLA] || p.FEATURECLA, f);
   }
-  for (const f of await read('ne_50m_geography_marine_polys')) put(f.properties.name_en || f.properties.name, '', 'Sea', f);
+  for (const f of await read('ne_50m_geography_marine_polys')) {
+    const p = f.properties;
+    put(p.name_en || p.name, '', p.featurecla === 'river' ? 'River' : 'Sea', f);
+  }
   for (const f of await read('ne_50m_lakes'))
     if (f.properties.name && !/Reservoir|Rés/.test(f.properties.name)) put(...lake(f.properties), 'Lake', f);
   // "Alaska" and "Sicily" are there once, as the state and the region
@@ -221,6 +242,17 @@ out.push({
   say: 'Russia has claimed this region since 2022 and holds part of it. The UN General Assembly and most countries count it as part of Ukraine.',
   g: shape(regions, 0.03),
 });
+/* Small islands and reefs, as boxes: west, south, east, north. They have no water around them in which the dispute counts as well. */
+const box = ([w, s, e, n]) => [[w, s], [e, s], [e, n], [w, n], [w, s]], // prettier-ignore
+  ISLETS = [
+  ['Scarborough Shoal', 'China, Taiwan and the Philippines', 'China has controlled who gets there since 2012.', [[117.73, 15.1, 117.86, 15.24]]],
+  ['Imia / Kardak', 'Greece and Turkey', 'Two islets where nobody lives.', [[27.143, 37.046, 27.152, 37.051]]],
+  ['Machias Seal Island', 'Canada and the United States', 'Canada runs the lighthouse there.', [[-67.105, 44.498, -67.092, 44.509], [-67.09, 44.536, -67.085, 44.54]]],
+  ['Perejil Island', 'Morocco and Spain', 'Nobody lives there. After a clash in 2002 both agreed to leave it empty.', [[-5.424, 35.9118, -5.4152, 35.9172]]],
+  ['Banc du Geyser', 'the Comoros, France and Madagascar', 'A reef that is mostly under water.', [[46.42, -12.37, 46.5, -12.28]]],
+  ['Hans Island', undefined, 'Canada and Denmark have shared this island since 2022. The border runs across it.', [[-66.5, 80.818, -66.41, 80.836]], 'GL'],
+]; // prettier-ignore
+for (const [n, by, say, g, held] of ISLETS) out.push({ n, by, in: held, say, tight: true, g: g.map(box) });
 /* ---- where countries meet ---- */
 /* The outlines in data/countries.json are made for drawing: a border can lie some kilometres off, and small islands are missing.
    The borders for telling which country a spot is in come from the Large Scale International Boundaries of the US Department of
@@ -390,6 +422,27 @@ const closed = way => way.length > 3 && km(way[0], way.at(-1)) < 0.02,
         }
     return side && (deep % 2 ? (side === a ? b : a) : side);
   };
+/* On which side of the one bank of a river the other bank lies, or of the one edge of a piece that two countries claim the other: more
+   than nothing on the left. others: the lines over there. */
+function gapBeside(way, others) {
+  const step = Math.ceil(way.length / 300);
+  let sum = 0;
+  for (let i = step; i < way.length; i += step) {
+    const at = [(way[i - 1][0] + way[i][0]) / 2, (way[i - 1][1] + way[i][1]) / 2],
+      k = Math.cos((at[1] * Math.PI) / 180);
+    let [d, x, y] = [1e9];
+    for (const { way: o } of others)
+      for (let j = 1; j < o.length; j++) {
+        const [p, q] = [o[j - 1], o[j]].map(c => [(c[0] - at[0]) * k, c[1] - at[1]]),
+          [dx, dy] = [q[0] - p[0], q[1] - p[1]],
+          t = Math.max(0, Math.min(1, -(p[0] * dx + p[1] * dy) / (dx * dx + dy * dy || 1))),
+          far = Math.hypot(p[0] + t * dx, p[1] + t * dy);
+        if (far < d) [d, x, y] = [far, p[0] + t * dx, p[1] + t * dy];
+      }
+    if (x !== undefined) sum += Math.sign((way[i][0] - way[i - 1][0]) * k * y - (way[i][1] - way[i - 1][1]) * x);
+  }
+  return sum;
+}
 // the long lines first, then the pieces inside
 all.sort((x, y) => closed(x.way) - closed(y.way));
 for (const { a: one, b: two, pocket, label, way } of all) {
@@ -402,7 +455,8 @@ for (const { a: one, b: two, pocket, label, way } of all) {
     b = holder[b]?.(a) || a;
   }
   if (a === b) {
-    put(a, a, way);
+    const turn = gapBeside(way, all.filter(l => l.b === two && l.pocket === pocket && l.a !== one)); // prettier-ignore
+    put(turn > 0 ? '' : a, turn < 0 ? '' : a, way);
     continue;
   }
   // the two sides: of a piece inside another country, by the border around it; of other lines, as most places along them say, close
@@ -519,12 +573,16 @@ const room = c => {
       }
     return out;
   },
-  drawn = lines.map(([left, right, way], n) => {
+  /* Twice the area that a closed line goes around, in the square of the unit of its points. */
+  area = l => Math.abs(l.reduce((n, c, i) => (i ? n + (l[i - 1][0] - l[0][0]) * (c[1] - l[0][1]) - (c[0] - l[0][0]) * (l[i - 1][1] - l[0][1]) : 0), 0)), // prettier-ignore
+  drawn = lines.flatMap(([left, right, way], n) => {
     const some = fit(
         way,
         way.map(() => 0.01),
       ).map(i => way[i]),
-      may = some.map(c => (left === right || beside(c, n) ? 0.01 : room(c)));
+      // a piece of a few hundred metres, as those in Baarle, must keep its shape
+      wide = closed(way) ? 11.1 * Math.sqrt((area(way) / 2) * Math.cos((way[0][1] * Math.PI) / 180)) : 1,
+      may = some.map(c => (!left || !right || beside(c, n) ? 0.01 : Math.min(room(c), Math.max(0.01, wide))));
     let at, l, k;
     /* At a narrow bend a line with points left out can cross itself, and everything behind such a knot, for kilometres, would be on
        the wrong side of it. So these bends keep all their points. */
@@ -535,10 +593,10 @@ const room = c => {
       k = knots(l);
     }
     if (k.length) console.log('Crosses itself:', left, right, l[k[0][0]]);
+    // one without an inside would give its country to the land around it
+    if (closed(way) && !area(l)) return (console.log('Too small to keep:', left, right, way[0]), []);
     return [
-      left,
-      right,
-      ...l.map((c, i) => (i ? [c[0] - l[i - 1][0], c[1] - l[i - 1][1]] : c).join(' ')).filter(x => x !== '0 0'),
+      [left, right, ...l.map((c, i) => (i ? [c[0] - l[i - 1][0], c[1] - l[i - 1][1]] : c).join(' ')).filter(x => x !== '0 0')],
     ];
   });
 /* Islands that are not in the coarser outlines of their country, nor close to them, as the box around each:
@@ -578,7 +636,8 @@ ${rows
 await fs.writeFile(
   OUT + 'disputed.js',
   `${MADE}// n: name, by: who claims it, say: what a reader should know, side: whose side of the exact
-// border it is on, where one runs along it, g: outlines, in: the country it is told under all the same
+// border it is on, where one runs along it, g: outlines, in: the country it is told under all the same,
+// tight: nothing around it belongs to it
 export const DISPUTED = [
 ${out.map(a => `  // prettier-ignore\n  ${JSON.stringify(a)},`).join('\n')}
 ];
@@ -588,7 +647,7 @@ await fs.writeFile(
   OUT + 'borderlines.js',
   `${MADE}// Longitude before latitude. The borders are those of the US Department of State (LSIB, public domain), the line through Cyprus
 // that of OpenStreetMap (ODbL), in ten-thousandths of a degree: the country on the left|the one on the right|first point|from there
-// to the next point|and so on
+// to the next point|and so on. Nothing stands for the water of a river that two countries share, or a piece that both claim
 export const LINES = \`
 ${drawn
   .map(l => l.join('|'))

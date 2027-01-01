@@ -17,7 +17,6 @@ import {
   plural,
   compact,
   toDate,
-  regionName,
   whileShown,
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
@@ -26,7 +25,7 @@ import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { SHAPES, colorsOf, shapeOf, shapes, signOf, swatch } from './marks.js';
-import { borders, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
+import { borders, commonName, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { dist, imperial } from '../core/units.js';
 import { snap } from '../core/net.js';
@@ -41,7 +40,7 @@ import { onlyKind } from './only.js';
 import { flownOn } from './aloft.js';
 import { player } from './play.js';
 import { bestSide, boxOf, boxOn, isWide, zoomOn } from './side.js';
-import { buttonRoom, FILL, globeZoom, sizeAt } from './room.js';
+import { buttonRoom, FILL, globeZoom, onGlobe, sizeAt } from './room.js';
 import { strip } from './strip.js';
 import { latelyUsed, layerFinder, usedLayer } from './layerfind.js';
 import { NOW, hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
@@ -213,8 +212,8 @@ function build() {
     const c = map.getCenter().wrap(),
       z = map.getZoom(),
       city = z > 7 && (await nearestCity(c.lat, c.lng).catch(() => null)),
-      land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng)?.n);
-    return city && city.d < 60 ? `Near ${city.name}` : land || MODULES[S.module].name;
+      land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng));
+    return city && city.d < 60 ? `Near ${city.name}` : land ? commonName(land, c.lng) : MODULES[S.module].name;
   }
   async function showViews() {
     const crime = S.module === 'crime', // it has addresses of its own, which never say where the reader is
@@ -274,7 +273,7 @@ function build() {
       spoke = performance.now();
     };
   let spoke = 0, // when something was last said to people who hear the page
-    moved = 0,
+    moved = 0, // when the reader last moved the map: a sheet that opens over it moves it too, and does not talk over what was chosen
     able = false; // whether the map has taken up its style
   ready.then(() => (able = true));
 
@@ -1722,7 +1721,7 @@ function build() {
     const c = countryAt(lat, lng),
       { on, fine } = ground(lng, lat);
     // the outlines are some kilometres off and count the water along the coast to the country: the squares of the map know it better
-    if (c && !(fine && on === 'sea')) return { title: c.n, c };
+    if (c && !(fine && on === 'sea')) return { title: commonName(c, lng), c };
     const sea = seaAt(lat, lng, on === 'water' ? 'Water' : 'Sea'),
       far =
         sea.km < 10
@@ -1730,7 +1729,7 @@ function build() {
           : `about ${dist(sea.km < 100 ? 5 * Math.round(sea.km / 5) : 10 * Math.round(sea.km / 10), 0)}`;
     return {
       // a rock that no list has: no country is made up for it
-      title: fine && on === 'land' ? (sea.km > 25 ? 'A small island' : sea.name.replace(/^Sea/, 'Land')) : sea.name,
+      title: on !== 'land' ? sea.name : sea.km > 25 ? 'A small island' : fine ? sea.name.replace(/^Sea/, 'Land') : sea.name,
       say: c?.say,
       coast: sea.coast && `${sea.coast[0].toUpperCase()}${sea.coast.slice(1)}, ${far}`,
     };
@@ -1778,10 +1777,10 @@ function build() {
     const near = await nearestCity(lat, lng).catch(() => null);
     if (near) {
       // one across the border says so, and out at sea every one
-      const over = !c || (c.a2 !== '-99' && near.cc !== c.a2) ? ` (${regionName(near.cc)})` : '';
+      const over = !c || (c.a2 !== '-99' && near.cc !== c.a2) ? ` (${commonName(near.cc)})` : '';
       d.facts.unshift(['Nearest city', `${near.name}${over}, ${dist(near.d, 0)}`]);
       if (near.d < 30) {
-        const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
+        const land = near.cc === 'US' ? STATES[near.st] : commonName(near.cc);
         d.here = near.name;
         d.placeName = `Near ${[near.name, land].filter(Boolean).join(', ')} (${d.placeName})`;
       }
@@ -1848,11 +1847,23 @@ function build() {
     const z = await src.getClusterExpansionZoom(c);
     map.easeTo({ center: f.geometry.coordinates, zoom: Math.max(z, map.getZoom() + 1.5) });
   }
+  // how many pixels the eye is away from the middle of a map of this height
+  const eyeAt = t => t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * (Math.PI / 180));
+  /* Whether a spot of the screen is beside the globe: the way back from the place there leads somewhere else, and nothing is in sight. */
+  function offGlobe(pt, at) {
+    const back = map.project(at),
+      { left = 0, right = 0, top = 0, bottom = 0 } = map.getPadding(),
+      { clientWidth: w, clientHeight: t } = box,
+      view = { zoom: map.getZoom(), lat: map.getCenter().lat, pitch: map.getPitch(), eye: eyeAt(t) };
+    return (
+      !(Math.hypot(back.x - pt.x, back.y - pt.y) <= 3) &&
+      !onGlobe(pt.x - (w + left - right) / 2, pt.y - (t + top - bottom) / 2, view)
+    );
+  }
   /* keys: pressed with the keyboard, which has Escape to let go and always asks about the middle */
   function press(pt, at, pad, keys) {
     if (tool.on) return tool.click(at, pt);
-    const back = map.project(at),
-      beside = Math.hypot(back.x - pt.x, back.y - pt.y) > 3; // the globe
+    const beside = offGlobe(pt, at);
     if (asker.on) return beside || asker.click(at);
     const found = under(pt, pad),
       f = found[0];
@@ -1941,8 +1952,8 @@ function build() {
   map.on('mouseout', () => {
     hint.hidden = true;
   });
+  map.on('move', e => e.originalEvent && (moved = performance.now()));
   map.on('moveend', () => {
-    moved = performance.now();
     const c = map.getCenter().wrap();
     put('camera', {
       center: [c.lng, c.lat],
@@ -1959,10 +1970,11 @@ function build() {
   });
   map.on(
     'moveend',
-    debounce(() => {
+    debounce(async () => {
       for (const id of S.on) if (LAYERS[id].view) inView(id);
-      // what was selected in the meantime matters more
-      if (document.activeElement === canvas && spoke < moved) {
+      const unsaid = () => document.activeElement === canvas && spoke < moved; // what was selected in the meantime matters more
+      if (unsaid()) await borders().catch(() => {});
+      if (unsaid()) {
         const c = map.getCenter().wrap(),
           there = named(c.lng, c.lat).title;
         say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.items(), 'item')} in view.`);
@@ -2100,7 +2112,7 @@ function build() {
         [w, t] = [box.clientWidth, box.clientHeight],
         // what is open on a phone comes and goes, so the globe does not change its size with it
         room = compact() ? Math.min(w, t - c.top) : Math.min(w - c.left - c.right, t - c.top - p.bottom);
-      return globeZoom(Math.max(150, room * FILL), lat, t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * (Math.PI / 180)));
+      return globeZoom(Math.max(150, room * FILL), lat, eyeAt(t));
     },
     isWhole = () => fitted != null && Math.abs(sizeNow() - fitted) < 0.05;
   /* The room the map keeps free, so that its middle is the middle of what can be seen. */
@@ -2570,7 +2582,8 @@ function build() {
     select(d, [p.lon, p.lat]);
     if (spot) enrich(d, p.lat, p.lon);
     if (still) return;
-    if (p.box && p.box[2] - p.box[0] < 170) fit(p.box);
+    // an ocean is as wide as half the globe, and then its middle is better in sight than one of its corners
+    if (p.box && p.box[2] - p.box[0] < (p.area ? 110 : 170)) fit(p.box);
     else fly([p.lon, p.lat], p.box ? Math.min(p.zoom || 2, 2.2) : p.zoom || 11);
   };
   /* Goes to a view that an address describes, unless the map shows it already. */

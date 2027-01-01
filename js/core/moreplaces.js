@@ -6,6 +6,7 @@ Abadla|Town|DZ|31.02|-2.73
 Abajo Mountains|Mountains|US|37.85|-109.55
 Abau|Village|PG|-10.04|148.57
 Abaí|Town|PY|-26.03|-55.94
+Abbey Road|Street|GB|51.53|-0.18
 Aboa Station|Research station|AQ|-75.05|-13.42
 Abra Pampa|Town|AR|-22.72|-65.7
 Abruka|Island|EE|58.15|22.51
@@ -29,7 +30,6 @@ Aegina/Aegina Island|Island|GR|37.72|23.49
 Aeroe/Ærø|Island|DK|54.88|10.33
 Agalega Islands|Dependency|MU|-10.4|56.5|56.5|-10.4|56.6|-10.3
 Agapa|Village|RU|71.45|89.25
-Agdam|Village|AZ|40.91|45.56
 Agistri/Nisí Agkístri|Island|GR|37.69|23.35
 Agordat|Town|ER|15.55|37.89
 Agrihan|Island|MP|18.78|145.67
@@ -42,7 +42,7 @@ Ailsa Craig|Island|GB|55.25|-5.12
 Ain al-Asad/Al Asad Air Base|Base|IQ|33.79|42.44
 Aiplspitz|Mountain|DE|47.67|11.92
 Aiquile|Town|BO|-18.19|-65.18
-Aitutaki Atoll/Aitutaki Islands|Region|CK|-19.3|-158.9|-159|-19.3|-158.9|-19.2
+Aitutaki/Aitutaki Atoll/Aitutaki Islands|Island|CK|-18.86|-159.79
 Akchâr|Desert|MR|20.73|-11.81|-13.6|19.6|-10|21.9
 Akimiski Island|Island|CA|52.98|-81.38|-82|52.7|-80.7|53.2
 Akkuyu/Akkuyu Nuclear Power Plant|Nuclear power plant|TR|36.14|33.54
@@ -54,7 +54,7 @@ Akun Island/Akoun Island|Island|US|54.19|-165.53
 Akutan Island/Akoutan Island|Island|US|54.13|-165.92
 Al Dhafra/Al Dhafra Air Base|Base|AE|24.25|54.55
 Al Ghaydah|Town|YE|16.24|52.16
-Al Hajar Mountains|Mountains||24.18|57.65|55.9|22.2|59.4|26.2
+Al Hajar Mountains|Mountains||23.68|57.35|55.9|22.2|59.4|26.2
 Al Jaghbub|Town|LY|29.75|24.52
 Al Qunfudhah|Village|SA|19.13|41.08
 Al Quwayiyah|Town|SA|24.07|45.28
@@ -66,12 +66,13 @@ Alaid Volcano/Vulkan Alaid|Mountain|RU|50.86|155.57
 Aland/Aland Islands/Fasta Åland|Islands|AX|60.2|20|19.3|59.7|21.1|60.5
 Alausí|Town|EC|-2.19|-78.85
 Alban Hills/Colli Albani|Mountains|IT|41.75|12.75
-Albemarle Sound|Strait||36.17|-76.18|-76.7|35.7|-75.6|36.7
+Albemarle Sound|Strait||36.09|-76.08|-76.7|35.7|-75.6|36.7
 Alboran Island/Alborán|Island|ES|35.94|-3.03
 Alboran Sea|Sea||35.96|-3.43|-5.6|35.1|-1.2|36.8
 Albula Alps/Albula|Mountains|CH|46.55|9.8
 Alcatraz Island|Island|US|37.83|-122.42
-Aldabra/Aldabra Island|Island|SC|-9.39|46.37|46.2|-9.5|46.5|-9.3
+Alcântara Launch Center/Alcântara Launch Centre|Launch site|BR|-2.32|-44.37
+Aldabra/Aldabra Island|Island|SC|-9.41|46.39|46.2|-9.5|46.5|-9.3
 Aldama|Town|MX|22.92|-98.07
 Alderney|Island||49.72|-2.2
 Aldra|Island|NO|66.43|13.07
@@ -108,6 +109,7 @@ Ama Dablam/Ama Dablan|Mountain|NP|27.86|86.86
 Amager|Island|DK|55.62|12.62
 Amami|Island|JP|28.3|129.4|129.1|28.1|129.8|28.6
 Amatignak Island|Island|US|51.26|-179.11
+Amazon River|River||-3.1|-60|-73.5|-5|-50|0.5
 Amazonia/Amazon rainforest/The Amazon|Region||-4|-62|-78|-16|-48|6
 Amba Alagi/Āmba Ālagē|Mountain|ET|12.98|39.55
 Amba Farit|Mountain|ET|10.95|39.1
@@ -138,6 +140,8 @@ Andoas|Village|PE|-2.9|-76.4
 Andreanof Islands|Islands|US|51.82|-175.55
 Androka|Village|MG|-25.02|44.07
 Andros|Island|BS|24.47|-77.98|-78.4|23.8|-77.5|25.2
+Andøya Spaceport/Andøya Space|Launch site|NO|69.11|15.59
+Andøya|Island|NO|69.13|15.85
 Aneityum/Anatom/Aneityum Island/Anatom Island/Keamu Island|Island|VU|-20.19|169.82|169.7|-20.2|169.9|-20.1
 Aneto/Pico de Aneto|Mountain|ES|42.63|0.66
 Angangxi|Town|CN|47.16|123.8
@@ -186,7 +190,7 @@ Area 51/Groom Lake|Base|US|37.24|-115.81
 Aremberg|Mountain|DE|50.42|6.81
 Arenal/Arenal Volcano|Mountain|CR|10.46|-84.7
 Argentia|Town|CA|47.3|-53.99
-Argentino Lake|Lake||-50.3|-72.6|-73.3|-50.6|-72|-50
+Argentino Lake|Lake||-50.3|-72.7|-73.3|-50.6|-72|-50
 Argun|Mountain|ET|6.11|36.75
 Armorican Massif/Massif Armoricain|Region|FR|48|-3
 Arorae|Island|KI|-2.62|176.81
@@ -218,8 +222,8 @@ Athabasca|Town|CA|54.72|-113.27
 Atherton Tableland|Plateau|AU|-17.39|145.25|144.4|-18.2|146.1|-16.6
 Atherton|Town|AU|-17.27|145.47
 Atikokan|Town|CA|48.75|-91.62
-Atiu Island|Region|CK|-19.9|-158.2|-158.3|-20|-158.1|-19.8
-Atka Island/Atka/Atkha Island|Island|US|52.2|-174.64|-175.3|52|-174|52.4
+Atiu Island|Region|CK|-20|-158.1|-158.3|-20|-158.1|-19.8
+Atka Island/Atka/Atkha Island|Island|US|52.18|-174.46|-175.3|52|-174|52.4
 Atqasuk|Village|US|70.47|-157.4
 Attawapiskat|Town|CA|52.92|-82.43
 Attu/Attu Island|Island|US|52.9|172.9
@@ -266,7 +270,7 @@ Bairiga|Mountain|CN|29.17|96.72
 Bairin Zuoqi|Town|CN|43.98|119.18
 Bajram Curri|Town|AL|42.33|20.08
 Balancán|Town|MX|17.8|-91.53
-Balaton Lake/Balaton|Lake||46.9|17.7|17.3|46.7|18.2|47.1
+Balaton Lake/Balaton|Lake||46.9|17.8|17.3|46.7|18.2|47.1
 Baldy Mountain|Mountain|CA|51.45|-100.71
 Balfrin|Mountain|CH|46.14|7.88
 Bali Sea|Sea||-8.01|115.81|114.4|-9.1|117.2|-6.9
@@ -299,7 +303,7 @@ Barclayville|Town|LR|4.8|-8.17
 Bardarbunga|Mountain|IS|64.64|-17.53
 Barentsz Sea|Sea||74.3|43|17|66.8|68.9|81.9
 Barentsøya|Island|SJ|78.45|21.25
-Barisan Mountains/Pegunungan Barisan|Mountains|ID|-2.43|102.43|100|-5.3|104.8|0.4
+Barisan Mountains/Pegunungan Barisan|Mountains|ID|-2.73|102.26|100|-5.3|104.8|0.4
 Barker Dam|Dam|US|34.03|-116.15
 Barkly Tableland|Plateau|AU|-17.38|136.24|133.5|-19.4|139|-15.3
 Barossa Valley/The Barossa|Valley|AU|-34.53|138.95
@@ -389,7 +393,7 @@ Bietschhorn|Mountain|CH|46.39|7.85
 Bifoum|Village|GA|-0.33|10.38
 Big Beaver House|Village|CA|52.95|-89.88
 Big Bend|Desert||30.06|-103.69|-104.7|29|-102.7|31.1
-Big Ben|Mountain|HM|-53.1|73.52
+Big Ben|Building|GB|51.5|-0.12
 Big Delta|Village|US|64.15|-145.84
 Big Island/Hawaii Island/Big Island of Hawaii|Island|US|19.6|-155.5|-156.1|18.9|-154.8|20.3
 Biggar|Town|CA|52.05|-107.98
@@ -418,7 +422,7 @@ Biscayne Bay|Bay|US|25.58|-80.23
 Biscoe Islands|Islands|AQ|-65.96|-66.33|-67.4|-66.6|-65.3|-65.3
 Bishop|Town|US|37.36|-118.39
 Bishorn|Mountain|CH|46.12|7.71
-Bitterroot Range|Mountains|US|46.08|-114.08|-116.8|44|-111.4|48.2
+Bitterroot Range|Mountains|US|46.15|-114.35|-116.8|44|-111.4|48.2
 Bjarkøya|Island|NO|68.99|16.56
 Bjarnarey|Island|IS|63.45|-20.19
 Black Elk Peak/Harney Peak|Mountain|US|43.89|-103.54
@@ -426,7 +430,7 @@ Black Forest/Schwarzwald|Mountains|DE|48.3|8.2|7.5|47.5|8.8|49
 Black Hills|Mountains|US|44.08|-103.97|-104.9|43.4|-103.1|44.8
 Black Mountain|Mountain|US|68.56|-160.34
 Black River|Town|JM|18.03|-77.85
-Black Rock Desert|Desert|US|41.08|-118.94|-119.3|40.7|-118.6|41.4
+Black Rock Desert|Desert|US|41.04|-118.81|-119.3|40.7|-118.6|41.4
 Black Sea Lowland|Plain|UA|47|33
 Blanca Peak|Mountain|US|37.58|-105.49
 Blaník/Velký Blaník|Mountain|CZ|49.64|14.87
@@ -476,6 +480,7 @@ Boulia|Village|AU|-22.9|139.9
 Bounty Islands|Island||-47.69|178.9
 Bourke|Town|AU|-30.1|145.93
 Bouvetøya|Region|NO|-54.4|3.4|3.3|-54.5|3.5|-54.4
+Bowen Orbital Spaceport|Launch site|AU|-19.96|148.11
 Bowen|Town|AU|-20|148.21
 Boyarka|Town|RU|70.77|97.5
 Brabant Island|Island|AQ|-64.26|-62.35|-62.6|-64.5|-62.1|-64
@@ -503,13 +508,14 @@ Brus Laguna|Town|HN|15.75|-84.48
 Bubiyan Island/Bubiyan|Island|KW|29.78|48.25
 Buccaneer Archipelago|Islands|AU|-16.12|123.33
 Buchans|Village|CA|48.82|-56.87
+Buckingham Palace|Building|GB|51.5|-0.14
 Buckland Tableland|Plateau|AU|-24.52|147.67|146.8|-25.1|148.5|-24
 Bugala Island|Island|UG|-0.64|32.31
 Bugrino|Village|RU|68.81|49.3
 Bugt|Town|CN|48.78|121.93
 Bui Dam|Dam|GH|8.28|-2.24
 Bukachacha|Town|RU|52.98|116.92
-Bukhtarminskoye Vodokhranilishche|Lake||48.7|83.8|83|47.7|84.5|49.7
+Bukhtarminskoye Vodokhranilishche|Lake||48.5|83.5|83|47.7|84.5|49.7
 Bukit Pagon|Mountain||4.3|115.33
 Bukit Raya|Mountain|ID|-0.67|112.68
 Bukit Timah|Mountain|SG|1.35|103.79
@@ -556,6 +562,7 @@ Cabo de Santa Marta Grande|Cape|BR|-28.57|-48.8
 Cabo de São Tomé|Cape|BR|-21.97|-40.99
 Cacolo|Village|AO|-10.15|19.26
 Cadillac|Town|US|44.25|-85.41
+Caesarea|Town|IL|32.5|34.9
 Cagayan Valley|Region|PH|17.4|121.8|121|16|122.5|21.2
 Cajabamba|Town|PE|-7.62|-78.04
 Calais|Town|US|45.17|-67.24
@@ -578,8 +585,8 @@ Camp Lemonnier|Base|DJ|11.54|43.15
 Campbell Island|Island|NZ|-52.51|169.12
 Campi Flegrei/Phlegraean Fields|Region|IT|40.83|14.14
 Canal Perigoso|Strait||0.06|-49.74|-50|-0.1|-49.5|0.2
-Canal do Norte|Strait||0.32|-50.71|-51.3|-0.2|-50.1|0.9
-Canal do Sul|Strait||-0.23|-50.15|-51|-0.5|-49.3|0
+Canal do Norte|Strait||0.24|-50.69|-51.3|-0.2|-50.1|0.9
+Canal do Sul|Strait||-0.15|-49.71|-51|-0.5|-49.3|0
 Canatlan|Town|MX|24.52|-104.78
 Cangamba|Town|AO|-13.7|19.86
 Canisteo Peninsula|Peninsula|AQ|-74.42|-100.72|-102.9|-75.2|-98.6|-73.6
@@ -592,7 +599,7 @@ Cape Adare|Cape|AQ|-71.33|170.27
 Cape Agassiz|Cape|AQ|-68.46|-62.87
 Cape Agulhas|Cape|ZA|-34.8|19.99
 Cape Aniva|Cape|RU|46.08|143.43
-Cape Ann|Cape|AQ|-66.16|51.41
+Cape Ann|Cape|US|42.65|-70.6
 Cape Arnhem|Cape|AU|-12.3|136.91
 Cape Bauld|Cape|CA|51.57|-55.43
 Cape Bojador/Cabo Bojador|Cape|MA|26.16|-14.47
@@ -806,6 +813,7 @@ Chos Malal|Town|AR|-37.38|-70.27
 Chosan|Town|KP|40.83|125.8
 Chota Nagpur Plateau|Plateau|IN|23.14|83.31|79.7|21|86.9|25.2
 Chota|Town|PE|-6.55|-78.65
+Christiania/Freetown Christiania|District|DK|55.67|12.6
 Christines Hill|Mountain|US|40.61|-75.26
 Christmas Island|Island|AU|-10.47|105.67
 Chu Yang Sin/Chuo Yang Sin|Mountain|VN|12.4|108.43
@@ -856,7 +864,7 @@ Cominotto/Kemmunett|Island|MT|36.01|14.32
 Commander Islands|Islands|RU|54.89|166.96|165.7|54.3|168.2|55.5
 Comondante Luis Piedrabuena|Village|AR|-49.97|-68.9
 Compassberg/Kompasberg|Mountain|ZA|-31.77|24.53
-Con Dao/Con Dao Islands/Con Son Island|Islands|VN|8.69|106.6
+Con Dao/Con Dao Islands/Con Son/Con Son Island|Islands|VN|8.69|106.6
 Concepcion volcano|Mountain|NI|11.54|-85.62
 Concordia Research Station|Research station|AQ|-74.67|124.17
 Concordia Station/Concordia Station (Fr. and It.)|Plateau|AQ|-75.09|123.36
@@ -869,11 +877,12 @@ Copahue|Mountain||-37.86|-71.18
 Coracora|Town|PE|-15.02|-73.79
 Coral Harbour|Village|CA|64.15|-83.18
 Cordillera Apolobamba|Mountains|PE|-14.65|-69.23
+Cordillera Blanca|Mountains|PE|-9.2|-77.5|-78.2|-10.2|-76.9|-8.5
 Cordillera Central of Luzon|Mountains|PH|17.1|121|120.4|16|121.6|18.4
 Cordillera Vilcanota/Cordillera de Vilcanota|Mountains|PE|-13.77|-71.3
 Cordillera de Mérida/Cord. de Mérida|Mountains||9.29|-70.31|-72.4|7.5|-68.3|11
 Cordillera del Paine/Torres del Paine|Mountain|CL|-50.96|-73
-Cordova Bay|Bay||55.15|-132.85|-133.5|54.7|-132.2|55.6
+Cordova Bay|Bay||55.12|-132.86|-133.5|54.7|-132.2|55.6
 Cordova|Town|US|60.54|-145.76
 Corfu|Island|GR|39.6|19.85
 Corinth Canal|Canal|GR|37.93|22.98
@@ -909,7 +918,6 @@ Cross Fell|Mountain|GB|54.7|-2.49
 Crown Mountain|Mountain|VI|18.36|-64.97
 Crown Prince Christian Land|Region|GL|81.09|-16.52|-21.6|80|-11.4|82.1
 Cruach nam Miseag/Grampian Mountains|Mountains|GB|56.58|-3.82|-5.5|55.9|-2.1|57.2
-Crystal Mountains/Monts de Cristal|Mountains||-3.9|12.7|10.1|-9|15.2|1.2
 Crêt de la Neige|Mountain|FR|46.27|5.94
 Csepel Island/Csepel-sziget|Island|HU|47.25|18.95
 Cuangar|Village|NA|-17.61|18.62
@@ -976,7 +984,7 @@ Deccan|Plateau||16.3|77.7|74.2|12.5|81.3|20.1
 Deception Island|Island|AQ|-62.95|-60.61
 Deer Lake|Town|CA|49.17|-57.43
 Dehibat|Town|TN|32.02|10.7
-Delaware Bay|Bay||39.38|-75.24|-75.6|38.8|-74.9|40
+Delaware Bay|Bay||39.17|-75.22|-75.6|38.8|-74.9|40
 Delmarva Peninsula|Peninsula|US|38.4|-75.6|-76.3|37.1|-75|39.7
 Delos/Nisí Dílos|Island|GR|37.39|25.27
 Delémont|Town|CH|47.37|7.34
@@ -997,7 +1005,7 @@ Devil's Island|Island|GF|5.29|-52.58
 Devils Lake|Town|US|48.11|-98.86
 Devils Paw|Mountain||58.74|-133.86
 Devils Tower|Mountain|US|44.59|-104.72
-Devon Island|Island|CA|75.76|-88.16|-96.9|74.5|-79.4|77
+Devon Island|Island|CA|75.44|-87.61|-96.9|74.5|-79.4|77
 Dhaulagiri|Mountain|NP|28.7|83.5
 Dhuusa Mareeb|Village|SO|5.74|46.51
 Diablo Range|Mountains|US|36.37|-120.64
@@ -1019,7 +1027,7 @@ Dingli Cliffs|Mountain|MT|35.86|14.4
 Diomede Islands|Islands||65.77|-168.99
 Dirj|Village|LY|30.17|10.46
 Dirk Hartog Island|Island|AU|-25.8|113.02
-Disko Bay|Bay||69.53|-52.28|-54.3|68.5|-50.3|70.5
+Disko Bay|Bay||69.39|-51.96|-54.3|68.5|-50.3|70.5
 Disko Island/Qeqertarsuaq|Island|GL|69.82|-53.41|-54.9|69.3|-51.9|70.3
 Dixon Entrance|Strait||54.38|-132.37|-133.1|54|-131.7|54.7
 Djado|Village|NE|21.01|12.31
@@ -1051,6 +1059,7 @@ Dondra Head|Cape|LK|5.93|80.59
 Douglas|Town|US|42.76|-105.38
 Douro Valley|Valley|PT|41.16|-7.6
 Dover Strait/Strait of Dover|Strait||51.02|1.51
+Downing Street/10 Downing Street|Street|GB|51.5|-0.13
 Doyle's Delight|Mountain|BZ|16.5|-89.04
 Drachenfels|Mountain|DE|50.67|7.21
 Dreiländerspitze|Mountain||46.85|10.14
@@ -1098,11 +1107,11 @@ Edgeøya|Island|NO|77.76|22.89|20.9|77.3|24.9|78.3
 Efate|Island|VU|-17.67|168.37|168.2|-17.8|168.6|-17.5
 Egilsstaðir|Town|IS|65.27|-14.39
 Egvekinot|Town|RU|66.32|-179.18
-Eiao|Island|PF|-7.99|-140.68|-140.7|-8|-140.6|-7.9
+Eiao|Island|PF|-7.99|-140.7|-140.7|-8|-140.6|-7.9
 Eidsvold|Village|AU|-25.37|151.13
 Eiger|Mountain|CH|46.58|8.01
 Eigg/Eigg Island|Island|GB|56.9|-6.17
-Eighty Mile Beach|Coast|AU|-19.52|120.78|119.9|-20.1|121.6|-19
+Eighty Mile Beach|Coast|AU|-19.7|120.83|119.9|-20.1|121.6|-19
 Einödriegel|Mountain|DE|48.93|13.03
 Eisenstadt|Town|AT|47.83|16.53
 El Agheila/Al Ugaylah|Village|LY|30.26|19.2
@@ -1126,6 +1135,7 @@ Elephanta/Elephanta Island/Gharapuri Island/Pory Island|Island|IN|18.96|72.93
 Elephantine/Jazīrat Aswān|Island|EG|24.09|32.89
 Ellidaey Rock/Elliðaey|Island|IS|63.47|-20.18
 Elqui Valley|Valley|CL|-30|-70.6
+Elysee Palace|Building|FR|48.87|2.32
 Ely|Town|US|47.9|-91.83
 Emba Soira/Soira|Mountain|ER|14.75|39.53
 Emerald|Town|AU|-23.51|148.17
@@ -1159,6 +1169,7 @@ Esil|Town|KZ|51.96|66.38
 Esperance|Town|AU|-33.86|121.89
 Esperanza Base/Esperanza Station|Research station|AQ|-63.38|-57.03
 Espungabera|Village|MZ|-20.45|32.77
+Esrange/Esrange Space Center|Launch site|SE|67.89|21.1
 Etolin Island|Island|US|56.1|-132.36
 Etosha pan|Desert|NA|-18.72|16.46|15.8|-19.1|17.1|-18.3
 Etzel|Mountain|CH|47.18|8.77
@@ -1229,7 +1240,7 @@ Flinders Island|Island|AU|-39.99|148.05|147.8|-40.3|148.3|-39.7
 Flinders Ranges|Mountains|AU|-31.56|138.89|138|-33.3|139.8|-29.8
 Floreana Island|Island|EC|-1.3|-90.43
 Flores Sea|Sea||-7.19|119.96|117|-8.9|122.9|-5.5
-Florida Bay|Sea||24.8|-80.6|-83|23|-78.2|26.7
+Florida Bay|Sea||24.6|-80.3|-83|23|-78.2|26.7
 Florida Keys|Islands|US|24.8|-80.9|-82|24.5|-80.2|25.4
 Florida Panhandle|Region|US|30.5|-85.5|-87.6|29.5|-83.5|31
 Flotta|Island|GB|58.83|-3.12
@@ -1255,7 +1266,7 @@ Fort Stockton|Town|US|30.89|-102.88
 Fort Yukon|Village|US|66.56|-145.27
 Forteau|Village|CA|51.45|-56.95
 Fortin Falcon|Village|PY|-23.05|-59.85
-Fortunate Isles/The Canaries|Region|ES|28.5|-15.8|-18.2|27.6|-13.4|29.3
+Fortunate Isles/The Canaries|Region|ES|28.3|-16.6|-18.2|27.6|-13.4|29.3
 Four Corners|Region|US|37|-109.05
 Fouta Djallon|Plateau||11.06|-12.4|-14.4|9.5|-10.4|12.6
 Fox Bay/Fox Bay West|Village|FK|-51.95|-60.09
@@ -1267,13 +1278,13 @@ Fraser Island|Island|AU|-25.25|153.17|153|-25.8|153.4|-24.7
 Frauenchiemsee/Fraueninsel|Island|DE|47.87|12.43
 French Riviera/Cote d'Azur/Riviera|Coast|FR|43.5|7|6|43|7.5|43.8
 Frias|Town|AR|-28.65|-65.15
-Frisian Islands|Islands|NL|53.46|6.32|4.6|53|8|53.9
+Frisian Islands|Islands|NL|53.55|6.24|4.6|53|8|53.9
 Frobisher Bay|Bay||62.98|-67.21|-68.9|62.2|-65.5|63.8
 Front Range|Mountains|US|39.7|-105.48|-106.4|38.4|-104.6|41
 Fualefeke|Island|TV|-8.43|179.12
 Fuday|Island|GB|57.05|-7.38
 Fuerte Olimpo|Town|PY|-21.07|-57.9
-Fuerteventura|Island|ES|28.4|-14.16|-14.5|28.1|-13.8|28.7
+Fuerteventura|Island|ES|28.41|-14.03|-14.5|28.1|-13.8|28.7
 Fugloy|Island|FO|62.34|-6.3
 Fukushima Daiichi/Fukushima Daiichi Nuclear Power Plant/Fukushima nuclear plant|Nuclear power plant|JP|37.42|141.03
 Fulacunda|Town|GW|11.77|-15.19
@@ -1288,6 +1299,7 @@ Gadabay|Town|AZ|40.57|45.82
 Gagauzia|Region|MD|46.1|28.7|28.2|45.8|29.1|46.5
 Gairsay|Island|GB|59.08|-2.98
 Galapagos Islands/Archipiélago De Colón|Islands|EC|-0.38|-90.57|-92|-1.8|-89.1|1
+Galata|District|TR|41.03|28.97
 Galdhøpiggen/Galdhpiggen|Mountain|NO|61.64|8.31
 Galena|Village|US|64.73|-156.93
 Galenstock|Mountain|CH|46.61|8.42
@@ -1324,7 +1336,7 @@ Gen. O'Higgins Base/Base General Bernardo O'Higgins Riquelme|Research station|AQ
 General Conesa|Town|AR|-40.1|-64.43
 General Eugenio Alejandrino Garay/Fortin Coronel Eugenia Garay|Village|PY|-20.52|-62.21
 Geographe Bay|Bay||-31.98|115.38|115|-33.6|115.7|-30.3
-George VI Sound|Strait||-71.59|-70.75|-74.7|-73.7|-66.8|-69.5
+George VI Sound|Strait||-72.29|-70.55|-74.7|-73.7|-66.8|-69.5
 Georgetown|Town|GM|13.55|-14.77
 Geraldton|Town|CA|49.72|-86.97
 Gerlachovský štít/Gerlach|Mountain|SK|49.17|20.13
@@ -1347,6 +1359,7 @@ Glorioso Islands/Glorieuses Islands/Îles Glorieuses|Islands|TF|-11.55|47.33
 Gluggarnir|Mountain|FO|61.55|-6.87
 Gobernador Gregores|Town|AR|-48.77|-70.25
 Gogland/Hogland|Island|RU|60.05|26.98
+Goheung|County|KR|34.61|127.28
 Gold Coast|Coast|GH|5.45|-0.75|-2.5|4.8|1|6.1
 Golden Gate|Strait|US|37.82|-122.49
 Golden Hinde|Mountain|CA|49.68|-125.76
@@ -1386,7 +1399,7 @@ Governours Island/Governador Island|Island|BR|-22.81|-43.21
 Govorovo|Village|RU|70.21|125.99
 Gozo|Island|MT|36.05|14.25
 Graham Bell Island/Greem Bell Island|Island|RU|80.95|63.98|62.5|80.7|65.4|81.2
-Grain Coast|Coast||5.99|-10.22|-12.9|4.4|-7.5|7.6
+Grain Coast|Coast||5.9|-9.94|-12.9|4.4|-7.5|7.6
 Gramsh|Town|AL|40.87|20.2
 Gran Canaria|Island|ES|27.95|-15.6|-15.8|27.7|-15.4|28.2
 Grand Bahama|Island|BS|26.62|-78.44|-79|26.5|-77.9|26.7
@@ -1446,13 +1459,14 @@ Guam Island|Region|GU|13.5|144.8|144.6|13.2|145|13.7
 Guantanamo Bay|Bay|CU|19.94|-75.15
 Guapi|Town|CO|2.56|-77.86
 Guayana Esequiba|Region|GY|6|-59.5|-61.4|1.2|-57.3|8.6
-Guba Gusinaya|Bay||72|146.07|145|71.7|147.1|72.3
+Guba Gusinaya|Bay||71.94|145.86|145|71.7|147.1|72.3
 Guddu Barrage|Dam|PK|28.42|69.71
 Gueppi|Village|PE|-0.12|-75.23
 Guernsey|Island||49.46|-2.58
 Guerrero Negro|Town|MX|27.99|-114.17
 Gugu|Mountain|ET|8.21|39.96
 Guiana Island|Island|AG|17.12|-61.73
+Guiana Space Centre/Guiana Space Center/Centre Spatial Guyanais|Launch site|GF|5.22|-52.77
 Guide|Town|CN|36.05|101.42
 Guinea Highlands|Mountains||8.28|-8.82|-10.5|7|-7.1|9.6
 Gulf St Vincent|Gulf||-34.23|137.09|135.7|-35.9|138.5|-32.6
@@ -1462,7 +1476,7 @@ Gulf of Antalya|Gulf|TR|36.5|31|30.4|36|32.2|37
 Gulf of Aqaba|Gulf||28.77|34.69|34.4|28|35|29.6
 Gulf of Bahrain/Gulf of Bahrein|Gulf|BH|25.67|50.58
 Gulf of Batabano|Gulf|CU|22.2|-82.5
-Gulf of Boothia|Gulf||69.11|-88.87|-92.9|67.2|-84.9|71
+Gulf of Boothia|Gulf||69.32|-88.27|-92.9|67.2|-84.9|71
 Gulf of Cadiz/Bay of Cádiz/Bahía de Cádiz|Gulf||36.6|-7|-9|35.8|-6|37.3
 Gulf of Cambay|Gulf|IN|21.5|72.5|71.9|20.7|73|22.4
 Gulf of Corcovado/Golfo Corcovado|Gulf||-43.49|-73.16|-74|-45.5|-72.3|-41.5
@@ -1486,7 +1500,7 @@ Gulf of Masirah/Gulf of Masira|Gulf||19.81|58.18|57.7|19|58.6|20.6
 Gulf of Morbihan/Golfe du Morbihan|Gulf|FR|47.57|-2.81
 Gulf of Mottama|Gulf|MM|16.2|96.8|95.5|14.8|97.8|17.5
 Gulf of Naples/Bay of Naples/Golfo di Napoli|Gulf|IT|40.7|14.3
-Gulf of Ob|Gulf||69.61|73.97|69|66.2|78.9|73
+Gulf of Ob|Gulf||69.38|73.6|69|66.2|78.9|73
 Gulf of Papua|Gulf||-8.2|144.42|142.2|-8.9|146.6|-7.5
 Gulf of Patras|Gulf|GR|38.25|21.5|21.1|38.1|21.8|38.4
 Gulf of Penas/Golfo de Penas|Gulf||-47.13|-74.85|-75.6|-47.8|-74.1|-46.5
@@ -1496,14 +1510,14 @@ Gulf of Siam|Gulf||9.5|102|99|6|105|13.5
 Gulf of Sidra|Gulf||31.21|17.75|15.4|30.3|20.2|32.1
 Gulf of Sirte|Gulf|LY|31.5|18|15.3|30.2|20.1|32.5
 Gulf of St. Lawrence|Gulf|CA|48|-61.5|-66|45.6|-56.5|51.5
-Gulf of Suez|Gulf||28.6|33.28|32.4|27.2|34.2|30
+Gulf of Suez|Gulf||28.5|33.23|32.4|27.2|34.2|30
 Gulf of Tadjoura/Gulf of Tadjourah|Gulf|DJ|11.7|43|42.6|11.5|43.4|11.9
 Gulf of Taranto|Gulf|IT|39.8|17.3|16.5|39|18.4|40.5
 Gulf of Tehuantepec/Golfo de Tehuantepec|Gulf||15.87|-94.62|-96.2|15.3|-93|16.4
 Gulf of Tomini|Gulf||-0.44|121.76|120|-1.4|123.5|0.5
 Gulf of Trieste|Gulf||45.65|13.6|13.3|45.5|13.9|45.8
 Gulf of Tunis|Gulf|TN|37|10.6|10.2|36.7|11|37.2
-Gulf of Urabá/Golfo de Urabá|Gulf||8.25|-77|-77.3|7.9|-76.7|8.6
+Gulf of Urabá/Golfo de Urabá|Gulf||8.3|-76.92|-77.3|7.9|-76.7|8.6
 Gulf of Venezuela|Gulf||11.5|-71|-72|10.9|-70|12.2
 Gulkana|Village|US|62.27|-145.38
 Gummfluh|Mountain|CH|46.44|7.19
@@ -1539,7 +1553,7 @@ Haleakalā|Mountain|US|20.72|-156.22
 Half Dome|Mountain|US|37.75|-119.53
 Half Moon Caye/Half Moon Cay|Island|BZ|17.21|-87.54
 Halki/Nisí Chálki|Island|GR|36.23|27.57
-Hall Basin|Gulf||81.46|-64.91|-68.7|80.9|-61.1|82
+Hall Basin|Gulf||81.5|-63.52|-68.7|80.9|-61.1|82
 Hall Beach|Village|CA|68.77|-81.24
 Hallasan/Halla-san/Mount Auckland/Halla Mountain|Mountain|KR|33.36|126.52
 Halley Station|Research station|AQ|-76.09|-26.47
@@ -1550,10 +1564,11 @@ Hamada de Tinrhert|Desert||29.71|10.16|6.1|28.3|14.2|31.1
 Hambantota Port|Port|LK|6.12|81.11
 Hamburger Hallig|Peninsula|DE|54.6|8.82
 Hamersley Range/Hamersley Ra.|Mountains|AU|-22.28|117.9|116.2|-22.9|119.6|-21.6
-Hamilton Inlet|Bay||53.85|-58.9|-60.4|53.3|-57.4|54.4
+Hamilton Inlet|Bay||53.88|-59.06|-60.4|53.3|-57.4|54.4
 Hammerfest|Town|NO|70.66|23.69
 Hamo Island|Island|AU|-20.35|148.96
 Hancock|Town|US|47.13|-88.58
+Hanford Site/Hanford/Hanford Nuclear Reservation|Nuclear site|US|46.55|-119.5
 Hangayn Nuruu|Mountains||47.2|99.8|95.8|45.6|103.8|48.8
 Hanggin Houqi|Town|CN|40.88|107.14
 Hangzhouwan/Hangzhou Bay|Bay||30.4|121.1|120.2|29.9|122|30.9
@@ -1632,7 +1647,7 @@ Homer|Town|US|59.64|-151.55
 Hon Quan|Town|VN|11.65|106.6
 Hong Kong/Hong Kong Island|Island|HK|22.27|114.18
 Hongtu Zhang|Mountain|CN|23.77|115.94
-Honshū Island|Island||37.5|136.4|130.9|33.5|142|41.5
+Honshū Island|Island||36.7|138|130.9|33.5|142|41.5
 Hoonah|Village|US|58.12|-135.44
 Hooper Bay|Town|US|61.53|-166.1
 Hoover Dam/Boulder Dam|Dam|US|36.02|-114.74
@@ -1725,7 +1740,7 @@ Inukjuak/Inoucdjouac/Port Harrison|Town|CA|58.47|-78.14
 Inuvik|Town|CA|68.35|-133.7
 Inverell|Town|AU|-29.77|151.11
 Inírida/Obando/Puerto Inirida|Town|CO|3.85|-67.91
-Inútil Bay/Bay Inútil|Bay||-53.94|-69.84|-70.6|-54.6|-69|-53.3
+Inútil Bay/Bay Inútil|Bay||-53.86|-70.3|-70.6|-54.6|-69|-53.3
 Iona|Island|GB|56.32|-6.42
 Ios/Nisí Íos|Island|GR|36.72|25.33
 Iqaluit|Town|CA|63.75|-68.5
@@ -1774,9 +1789,9 @@ Ittoqqortoormiit|Village|GL|70.48|-21.97
 Itu Aba/Taiping Island|Island||10.38|114.37
 Ituni|Village|GY|5.43|-58.25
 Ituri|Province|CD|1.6|29.5|27.5|0.5|31.3|3.7
-Iturup Island/Iturup|Islands|RU|44.97|147.85|146.8|44.4|148.9|45.5
+Iturup Island/Iturup|Islands|RU|45.04|147.81|146.8|44.4|148.9|45.5
 Ivanhoe|Village|AU|-32.9|144.3
-Ivory Coast|Coast||4.89|-4.99|-7.5|4.4|-2.5|5.4
+Ivory Coast|Coast||5.09|-5.89|-7.5|4.4|-2.5|5.4
 Ivugivik|Village|CA|62.42|-77.9
 Iwo Jima|Island|JP|24.77|141.31|141.3|24.7|141.4|24.8
 Iwoto/Ioto|Island|JP|24.78|141.32
@@ -1789,7 +1804,7 @@ Jabal Bin Ghunaymah|Mountains||24.12|15.24|13.2|21.9|17.2|26.3
 Jabal Hamoyet|Mountain||17.55|38
 Jabal Is|Mountain|EG|22.05|35.47
 Jabal Jihaf|Mountain|YE|13.74|44.52
-Jabal Nafüsah|Plain||32.83|12.07|9.8|31.8|14.3|33.9
+Jabal Nafüsah|Plain||32.42|13.64|9.8|31.8|14.3|33.9
 Jabal Oda|Mountain|SD|20.34|36.67
 Jabal Ram/Jabal Ramm|Mountain|JO|29.57|35.4
 Jabal Sawda|Mountain|SA|18.26|42.36
@@ -1829,11 +1844,13 @@ Jiehkkevárri|Mountain|NO|69.47|19.88
 Jimaní|Town|DO|18.49|-71.85
 Jirisan/Chiri-san|Mountain|KR|35.34|127.73
 Jiuling Mountains/Jiuling Shan|Mountain|CN|28.88|114.95
+Jiuquan Satellite Launch Center/Jiuquan Satellite Launch Centre/Jiuquan Space Center|Launch site|CN|40.96|100.29
 Johanna Island/Anjouan Island|Region|KM|-12.2|44.5|44.2|-12.4|44.5|-12.1
 John Day|Town|US|44.42|-118.95
 Joinville Island|Island|AQ|-63.26|-55.79|-56.5|-63.4|-55.1|-63.1
 Jones Mountains|Mountains|AQ|-73.59|-93.77|-95.1|-74|-92.5|-73.2
 Jones Sound|Strait||76.08|-84.95|-91.4|75.4|-78.5|76.8
+Jonestown|Former village|GY|7.73|-59.9
 Jordan Valley|Valley||32.1|35.55|35.4|31.7|35.7|32.7
 Jos Plateau|Plateau|NG|9.82|9.09|8.3|9|9.9|10.7
 Joseph Bonaparte Gulf|Gulf||-14.47|128.44|127|-15.3|129.8|-13.6
@@ -1885,7 +1902,7 @@ Kalima|Village|CD|-2.51|26.43
 Kalmar Strait/Kalmarsund|Strait|SE|56.67|16.42
 Kalsoy|Island|FO|62.31|-6.76
 Kaltag|Village|US|64.33|-158.72
-Kaltukatjara|Village|AU|-25.79|129
+Kaltukatjara/Docker River|Village|AU|-24.87|129.08
 Kamaran Island/Kamaran|Island|YE|15.35|42.58
 Kamchatka Gulf/Gulf of Kamchatka|Gulf||55.67|162.38|161.7|54.8|163|56.5
 Kamet|Mountain|IN|30.92|79.59
@@ -1906,14 +1923,14 @@ Kanin Peninsula|Peninsula|RU|67.87|45.01|43.3|67|46.7|68.7
 Kanton Island|Island||-2.76|-171.72
 Kanyato|Village|TZ|-4.46|30.26
 Kao Bay/Gulf of Kau|Gulf||1.6|128.33|127.6|0.8|129|2.4
-Kaokoland|Region||-16.35|12.75|11.7|-20.1|13.8|-12.6
+Kaokoland|Region||-16.96|11.96|11.7|-20.1|13.8|-12.6
 Kao|Mountain|TO|-19.75|-175.08
 Kapingamarangi|Island||1.08|154.78
 Kapiti Island|Island|NZ|-40.85|174.91
 Kapoeta|Town|SS|4.77|33.59
 Kapuskasing|Town|CA|49.42|-82.43
 Kapustin Yar|Launch site|RU|48.58|45.75
-Kara Strait/Karskiye Strait|Strait||70.52|58.2|57.4|70.3|59|70.8
+Kara Strait/Karskiye Strait|Strait||70.71|57.57|57.4|70.3|59|70.8
 Karaginsky Gulf/Karaginskiy Gulf|Gulf||59.1|164.16|162|57.7|166.4|60.5
 Karaginsky Island/Karaginskiy Island|Island|RU|58.87|164.04|163.4|58.5|164.7|59.2
 Karakorum/Karakorum Range|Mountains||35.6|76.5|72|33|80|38
@@ -2019,8 +2036,8 @@ Kimmirut|Village|CA|62.85|-69.88
 Kindersley|Town|CA|51.47|-109.13
 King Christian IX Land|Region|GL|68.07|-30.96|-39.7|65.5|-22.2|70.6
 King Christian X Land|Region|GL|72.22|-25.35|-30.4|69.8|-20.3|74.6
-King Frederick VI Coast/King Frederik VI Coast|Coast|GL|62.59|-42.08|-44.5|59.8|-39.7|65.4
-King Frederick VIII Land/King Frederik VIII Land|Region|GL|78.52|-19.94|-24.3|76.3|-15.6|80.7
+King Frederick VI Coast/King Frederik VI Coast|Coast|GL|62.48|-42.42|-44.5|59.8|-39.7|65.4
+King Frederick VIII Land/King Frederik VIII Land|Region|GL|78.71|-21.21|-24.3|76.3|-15.6|80.7
 King George Island|Island|AQ|-62.13|-58.42|-59.2|-62.3|-57.6|-61.9
 King Island|Island|AU|-39.85|143.99|143.8|-40.1|144.1|-39.6
 King Peninsula|Peninsula|AQ|-73.15|-100.64|-103.3|-73.6|-98|-72.7
@@ -2111,6 +2128,7 @@ Krasheninnikov volcano/Krasheninnikov|Mountain|RU|54.6|160.27
 Krasino|Village|RU|70.73|54.42
 Krasnogorsk|Town|RU|48.46|142.09
 Krasnoturinsk|Town|RU|59.79|60.48
+Kremlin/The Kremlin/Moscow Kremlin|Building|RU|55.75|37.62
 Krk/Otok Krk|Island|HR|45.08|14.62
 Krn|Mountain|SI|46.27|13.66
 Kronotsky Gulf/Kronotskiy Gulf|Gulf||53.85|160.68|159.8|53.1|161.5|54.6
@@ -2126,7 +2144,7 @@ Kullorsuaq|Village|GL|74.58|-57.22
 Kullu Valley|Valley|IN|32|77.1
 Kulusuk/Kap Dan|Village|GL|65.57|-37.18
 Kumaka|Town|GY|3.9|-58.38
-Kunashir Island/Kunashir|Island|RU|44.08|146|145.4|43.7|146.6|44.5
+Kunashir Island/Kunashir|Island|RU|44.18|145.96|145.4|43.7|146.6|44.5
 Kundiawa|Town|PG|-6.02|144.96
 Kunoy|Island|FO|62.3|-6.65
 Kununurra|Town|AU|-15.77|128.73
@@ -2149,7 +2167,7 @@ Kythira/Cythera/Kythera/Cythera Island/Kittern Island|Island|GR|36.25|23
 Kållandsö|Island|SE|58.67|13.15
 Kékes|Mountain|HU|47.88|20.01
 Köketau|Mountain||45.17|80.94
-Kölen|Mountains||64.3|15|5.6|58.5|24.4|70.1
+Kölen|Mountains||64.4|12.9|5.6|58.5|24.4|70.1
 Kūh-e Fāreghān|Mountain|IR|27.89|56.35
 Kūh-e Garīn|Mountain|IR|33.96|48.48
 Kūh-e Hezār|Mountain|IR|29.51|57.27
@@ -2179,7 +2197,7 @@ Laccadive Islands|Islands||9.98|72.89|71.9|8.1|73.9|11.9
 Lachin Corridor|Region|AZ|39.7|46.55
 Lachin|Town|AZ|39.64|46.55
 Lagginhorn|Mountain|CH|46.16|8
-Lagoon Mirim|Lake||-32.9|-53.1|-53.6|-33.6|-52.6|-32.2
+Lagoon Mirim|Lake||-32.8|-52.9|-53.6|-33.6|-52.6|-32.2
 Lagunas|Village|CL|-20.98|-69.68
 Lahaina|Town|US|20.88|-156.68
 Lake Abbe/Lake Abhe Bad/Abhé Bad|Lake||11.19|41.79
@@ -2257,7 +2275,7 @@ Lata Mountain|Mountain|AS|-14.24|-169.49
 Latady Island|Island|AQ|-70.84|-75.03|-76.5|-71.1|-73.6|-70.6
 Lata|Village|SB|-10.74|165.86
 Latin America|Region||-10|-65|-118|-56|-34|33
-Lau Group|Islands||-18.93|179.82|179.6|-19.4|180|-18.4
+Lau Group/Lau Islands|Islands|FJ|-18.3|-178.5|-179.9|-20.8|-178.1|-16.8
 Lauteraarhorn|Mountain|CH|46.58|8.13
 Lavan Island|Island|IR|26.8|53.27
 Laverton|Village|AU|-28.63|122.4
@@ -2274,13 +2292,13 @@ Leikanger/Hermansverk|Town|NO|61.18|6.85
 Lemberg|Mountain|DE|48.15|8.75
 Lemnos/Lemnos Island|Island|GR|39.94|25.24
 Lemsid|Village|MA|26.55|-13.85
-Lenin Peak/Lenina|Mountain|RU|55.69|37.51
+Lenin Peak/Ibn Sina Peak/Lenin Atyndagy Choku|Mountain|KG TJ|39.34|72.88
 Leningradskiy Island|Island|AQ|-70.13|12.83
 Leonara|Village|AU|-28.88|121.33
 Lerwick|Town|GB|60.15|-1.15
 Lesbos/Lesvos/Mytilene Island/Mitylene Island/Lesbos Island/Nísos Lésvos|Island|GR|39.2|26.3|25.8|38.9|26.6|39.4
 Lethem|Village|GY|3.39|-59.8
-Levant/Levant Coast|Coast||34.24|35.47|34.7|32|36.2|36.5
+Levant/Levant Coast|Coast||34.36|35.89|34.7|32|36.2|36.5
 Levantine Sea/Levantine Basin|Sea||34|33|27|31|36.3|37
 Leyte Gulf|Gulf||10.76|125.36|125|10.4|125.7|11.1
 Lhotse|Mountain||27.96|86.93
@@ -2292,6 +2310,7 @@ Lidder Valley|Valley|IN|34|75.3
 Liddon Gulf|Gulf||75.06|-113.04|-115|74.7|-111|75.4
 Ligonha|Town|MZ|-15.18|37.74
 Ligurian Alps/Alpi Liguri|Mountains|IT|44.17|8.08
+Ligurian Apennines/Appennino Ligure|Mountains|IT|44.5|9|8.2|44.1|9.9|44.8
 Ligurian Sea|Sea||43.72|8.79|7.8|43|9.8|44.4
 Lihue|Town|US|21.98|-159.37
 Lijevče|Plain|BA|44.96|17.35
@@ -2330,7 +2349,7 @@ Llullaillaco/Volcán Llullaillaco|Mountain||-24.72|-68.54
 Loch Lomond|Lake|GB|56.08|-4.6
 Loch Ness|Lake|GB|57.3|-4.45
 Lodja|Town|CD|-3.49|23.42
-Lofoten|Island|NO|68.15|14.01|12.8|67.8|15.2|68.5
+Lofoten|Island|NO|68.21|14.03|12.8|67.8|15.2|68.5
 Logashkino|Village|RU|70.85|153.9
 Loi Leng|Mountain|MM|22.66|98.09
 Loire Valley/Val de Loire|Valley|FR|47.3|0.7|-1.6|46.8|3|48
@@ -2354,7 +2373,7 @@ Lorengau|Town|PG|-2.03|147.28
 Los Alamos|Town|US|35.89|-106.3
 Los Blancos|Town|AR|-23.6|-62.6
 Lough Corrib|Lake|IE|53.43|-9.23
-Louisiade Archipelago|Islands||-11.07|153.45|152.4|-11.9|154.5|-10.3
+Louisiade Archipelago|Islands|PG|-11.22|153.34|152.4|-11.9|154.5|-10.3
 Luan Chau|Town|VN|21.74|103.34
 Luangwa|Town|MZ|-15.62|30.41
 Luanza|Village|CD|-8.7|28.7
@@ -2397,7 +2416,9 @@ Maghreb/The Maghreb|Region||31|1|-13.2|21|25|37.5
 Maglić|Mountain||43.28|18.74
 Magta Lajar|Village|MR|17|-13.5
 Mahendragiri/Mahendra Giri|Mountain|IN|18.97|84.36
-Mahé/Mahé Island|Island|SC|-4.67|55.47|55.4|-4.8|55.5|-4.6
+Mahia/Mahia Peninsula|Peninsula|NZ|-39.17|177.88
+Mahé/Mahé Island|Island|SC|-4.66|55.48|55.4|-4.8|55.5|-4.6
+Maidan Nezalezhnosti/Maidan|Square|UA|50.45|30.52
 Maikal Hills/Maikala Range|Mountains|IN|22.5|81.5
 Main Caucasus Range/Glavnyy Kavkazskiy Khrebet|Mountains|AZ|43.13|42.92
 Mainau|Island|DE|47.71|9.2
@@ -2436,14 +2457,14 @@ Manoel Island/Il-Gżira ta’ Forti Manoel|Island|MT|35.9|14.5
 Manono Island|Island|WS|-13.85|-172.11
 Mansa Konko|Town|GM|13.38|-15.68
 Mansel Island|Island|CA|62.01|-79.78|-80.3|61.6|-79.3|62.4
-Mantiqueira Mountains/Serra da Mantiqueira|Mountains|BR|-22.43|-44.94
 Manui/Île Manui|Island|PF|-23.23|-134.95
 Manus Island|Island|PG|-2.1|147|146.5|-2.3|147.5|-1.9
 Maoke Mountains|Mountains|ID|-3.86|138.09|135.5|-4.8|140.7|-2.9
 Maotou Shan|Mountain|CN|24.52|100.63
 Mapai|Village|MZ|-22.84|31.96
-Maputo Bay/Baia de Maputo|Bay||-25.87|32.79|32.6|-26.3|33|-25.5
+Maputo Bay/Baia de Maputo|Bay||-25.59|32.85|32.6|-26.3|33|-25.5
 Maqat|Town|KZ|47.65|53.33
+Mar-a-Lago|Building|US|26.68|-80.04
 Mara Island/Giffard Island/Marado|Island|KR|33.12|126.27
 Maradah|Town|LY|29.23|19.22
 Marajó Bay/Baía de Marajó|Bay||-1.48|-48.91|-49.8|-2.7|-48|-0.3
@@ -2452,13 +2473,13 @@ Marambio Base/Vicecomodoro Marambio Base|Research station|AQ|-64.23|-56.65
 Marathon|Town|CA|48.75|-86.37
 Margaret Island/Margit-sziget|Island|HU|47.53|19.05
 Marguerite Bay|Bay||-68.36|-68.54|-70.4|-69.6|-66.7|-67.1
-Mariana Islands/Mariana Isands|Islands||16.85|145.43|144.4|12.7|146.4|21
+Mariana Islands/Mariana Isands|Islands||16.83|145.58|144.4|12.7|146.4|21
 Maridi|Town|SS|4.92|29.48
 Mariental|Town|NA|-24.62|17.96
 Marinette|Town|US|45.1|-87.63
 Mariscal Estigarribia/Mariscal Jose F. Estigarribia|Town|PY|-22.03|-60.61
 Marjayoun|Town|LB|33.36|35.59
-Marlborough Sounds|Coast|NZ|-41.04|173.92|173.5|-41.4|174.4|-40.7
+Marlborough Sounds|Coast|NZ|-41.17|173.67|173.5|-41.4|174.4|-40.7
 Marmot Island|Island|US|58.22|-151.84
 Maromokotro|Mountain|MG|-14.02|48.97
 Marrah Mountains|Mountains|SD|14.27|25.55|23.5|12.4|27.6|16.1
@@ -2498,11 +2519,11 @@ Mazatlán|Town|MX|29.02|-110.13
 Mazong Mountain/Mazong Shan|Mountain|CN|41.52|97.12
 Mazowe|Town|ZW|-17.52|30.97
 Mbamba Bay|Town|TZ|-11.28|34.77
-Mbang Mountains|Mountains||7.55|14.33|13|6.7|15.7|8.4
+Mbang Mountains|Mountains||7.82|14.31|13|6.7|15.7|8.4
 Mbe|Town|CM|7.85|13.6
 McCook|Town|US|40.21|-100.63
 McGrath|Village|US|62.96|-155.6
-McMurdo Sound|Strait||-75.63|165.38|160.9|-78.3|169.9|-72.9
+McMurdo Sound|Strait|AQ|-77.5|165|162.5|-78.2|167.5|-76.9
 McMurdo Station|Research station|AQ|-77.73|166.87
 Meadow Lake|Town|CA|54.13|-108.43
 Meander River|Village|CA|59.03|-117.68
@@ -2582,6 +2603,7 @@ Mogollon Rim|Mountains|US|34.28|-110.6|-111.9|33.5|-109.3|35
 Mogotón/Pico Mogotón|Mountain||13.76|-86.39
 Mohembo|Village|BW|-18.3|21.8
 Mohéli Island|Region|KM|-12.3|43.7|43.6|-12.4|43.9|-12.2
+Mojave Air and Space Port|Launch site|US|35.06|-118.15
 Mojave/Mojave Desert|Desert|US|35|-116|-118.8|33.8|-113.5|37.5
 Moldavia|Region||47|27|25.3|45.4|29|48.5
 Moldoveanu Peak/Moldoveanu|Mountain|RO|45.61|24.75
@@ -2642,6 +2664,7 @@ Monticello|Town|US|37.87|-109.34
 Montjuïc|Mountain|ES|41.36|2.17
 Montpelier|Town|US|44.26|-72.58
 Monts Bagzane/Mont Bagzane|Mountain|NE|18.67|8.67
+Monts de Cristal|Mountains||-3.3|12.3|10.1|-9|15.2|1.2
 Monts de la Lékéti|Mountain|CG|-2.52|14.18
 Montón de Trigo|Mountain|ES|40.8|-4.07
 Monument Valley|Valley|US|36.95|-109.92
@@ -2656,6 +2679,8 @@ Morawa|Village|AU|-29.22|116
 Moree|Town|AU|-29.47|149.83
 Morganza Spillway|Dam|US|30.78|-91.62
 Morgenberghorn|Mountain|CH|46.62|7.79
+Moria Camp/Moria refugee camp|Refugee camp|GR|39.13|26.5
+Moria|Village|GR|39.13|26.52
 Moritzberg|Mountain|DE|49.47|11.31
 Morne Diablotins|Mountain|DM|15.5|-61.4
 Morne Seychellois|Mountain|SC|-4.63|55.44
@@ -2913,7 +2938,7 @@ Muisne|Town|EC|0.61|-80.02
 Mukhomornoye|Village|RU|66.42|173.33
 Mulhacén|Mountain|ES|37.05|-3.31
 Mundybash|Town|RU|53.23|87.32
-Murchison Sound|Strait||77.62|-69.46|-72.7|77.1|-66.3|78.1
+Murchison Sound|Strait||77.52|-70.06|-72.7|77.1|-66.3|78.1
 Murray Bridge|Town|AU|-35.13|139.26
 Murray Hill|Mountain|AU|-10.49|105.62
 Mus-Khaya Mountain/Gora Mus-Khaya|Mountain|RU|62.59|140.88
@@ -2959,6 +2984,7 @@ Nanumea|Island||-5.68|176.14
 Napa Valley|Valley|US|38.5|-122.4|-122.6|38.2|-122.2|38.7
 Napf|Mountain|CH|47|7.94
 Nargen Island/Naissaar|Island|EE|59.57|24.52
+Naro Space Center/Naro Space Centre|Launch site|KR|34.43|127.54
 Narrabri|Town|AU|-30.33|149.79
 Narragansett Bay|Bay|US|41.57|-71.33
 Narrogin|Town|AU|-32.93|117.17
@@ -3083,9 +3109,9 @@ Noshaq/Nowshak|Mountain||36.42|71.78
 Nosy Be Island/Nosy Be|Island|MG|-13.31|48.26
 Nosy Komba/Nosy Ambariovato|Island|MG|-13.47|48.35
 Nosy Mangabe|Island|MG|-15.5|49.77
-Noto Peninsula|Peninsula|JP|37.17|137.03|136.7|36.8|137.3|37.5
+Noto Peninsula|Peninsula|JP|37.18|136.82|136.7|36.8|137.3|37.5
 Nottingham Island|Island|CA|63.33|-77.92
-Novolazarevskaya Station|Research station|AQ|-71.3|-11.85
+Novolazarevskaya/Novolazarevskaya Station|Research station|AQ|-70.78|11.82
 Novy Port|Town|RU|67.7|72.93
 Novyy Island|Island|AQ|-70.86|-2.81
 Novyy Uoyin|Town|RU|56.13|111.73
@@ -3119,7 +3145,7 @@ Oesel/Ösel|Island|EE|58.4|22.5|21.8|57.9|23.4|58.7
 Ogasawara Islands|Islands|JP|27.1|142.2
 Ogilvie Mountains|Mountains|CA|64.37|-138.08|-141|63.6|-135.2|65.1
 Oglodak Island|Island|US|51.98|-175.45
-Ogo Mountains|Mountains|SO|10.77|47.88|44.5|9.6|51.2|12
+Ogo Mountains|Mountains|SO|10.7|46.58|44.5|9.6|51.2|12
 Ohio Valley/Ohio River Valley|Valley|US|38.6|-84.5|-89.2|36.9|-80|40.7
 Ojos del Salado/Nevado Ojos del Salado|Mountain||-27.11|-68.54
 Okandja|Town|GA|-0.68|13.78
@@ -3142,6 +3168,7 @@ Olyokminsk|Town|RU|60.5|120.39
 Omaruru|Town|NA|-21.44|15.95
 Omboué|Town|GA|-1.57|9.25
 Omchak|Village|RU|61.63|147.92
+Omelek/Omelek Island|Island|MH|9.05|167.74
 Omo Valley/Lower Omo Valley|Valley|ET|5.4|36|35.4|4.5|36.7|7
 Omolon|Town|RU|65.25|160.5
 Omsukchan|Town|RU|62.53|155.8
@@ -3186,7 +3213,7 @@ Outeniqua Mountains/Outeniekwaberge|Mountains|ZA|-33.75|23
 Outjo|Town|NA|-20.11|16.14
 Outlook Peak|Mountain|CA|79.76|-91.42
 Ouyen|Town|AU|-35.07|142.32
-Owen Stanley Range/Owen Stanley Ra.|Mountains|PG|-8.93|148.32|146.7|-10.2|149.9|-7.6
+Owen Stanley Range/Owen Stanley Ra.|Mountains|PG|-9.05|148.03|146.7|-10.2|149.9|-7.6
 Oxford House|Village|CA|54.95|-95.27
 Oxia Island/Sivriada|Island|TR|40.88|28.97
 Oymyakon/Oimekon|Village|RU|63.42|142.77
@@ -3196,6 +3223,7 @@ Oğuz|Town|AZ|41.07|47.46
 Paamiut|Town|GL|62|-49.64
 Pacaya|Mountain|GT|14.38|-90.6
 Pacific Northwest|Region||46.5|-121|-125|42|-111|52
+Pacific Spaceport Complex/Kodiak Launch Complex|Launch site|US|57.44|-152.34
 Padilla|Town|BO|-19.3|-64.31
 Padre Island|Island|US|26.84|-97.37
 Pagan|Island|MP|18.12|145.78
@@ -3203,10 +3231,11 @@ Pakaraima Mountains/S. de Pakaraima|Mountains||4|-62.45|-65|3|-59.9|5
 Pakhachi|Village|RU|60.58|169.05
 Palana|Town|RU|59.08|159.95
 Palatka|Town|US|29.65|-81.65
-Palau/PALAU Islands|Islands||6.44|133.37|131.8|5|134.9|7.9
+Palau Islands|Islands|PW|7.4|134.5|134.1|6.8|134.8|8.2
 Palk Bay|Bay||9.4|79.3|78.9|9|80|10
 Palk Strait|Strait||9.62|79.67|78.9|8.9|80.4|10.3
 Palm Jumeirah|Island|AE|25.11|55.14
+Palmachim/Palmachim Air Base/Palmachim Airbase|Base|IL|31.9|34.69
 Palma|Town|MZ|-10.78|40.48
 Palmeira dos Índios|Town|BR|-9.42|-36.62
 Palmer Station|Research station|AQ|-64.76|-64.05
@@ -3261,6 +3290,7 @@ Peloritani/Monti Peloritani|Mountains|IT|38.05|15.33
 Pemba Island/Pemba|Island|TZ|-5.2|39.75|39.6|-5.5|39.9|-4.8
 Peng Chau|Island|HK|22.29|114.04
 Penola|Town|AU|-37.38|140.82
+Pentagon/The Pentagon|Building|US|38.87|-77.06
 Pentecost Island/Pentecost|Island|VU|-15.72|168.2|168.1|-16|168.3|-15.5
 Península Valdés|Peninsula||-42.5|-64.1|-64.6|-42.9|-63.6|-42.1
 Peregrebnoye|Village|RU|62.97|65.09
@@ -3350,7 +3380,7 @@ Piz Segnas|Mountain|CH|46.91|9.24
 Piz Sesvenna|Mountain|CH|46.71|10.4
 Pizol|Mountain|CH|46.96|9.39
 Pizzo Rotondo|Mountain|CH|46.52|8.47
-Plain of Jars|Plain|LA|20.55|101.89
+Plain of Jars|Plain|LA|19.43|103.15
 Plateau du Tademaït/Plat. du Tademaït|Plateau|DZ|28.75|2.5|0.1|27.4|4.9|30.1
 Plati Island/Bulwer's Island/Yassıada|Island|TR|40.86|28.99
 Plesetsk/Plesetsk Cosmodrome|Launch site|RU|62.93|40.57
@@ -3402,7 +3432,7 @@ Pratas Island/Dongsha Island|Island|TW|20.7|116.72
 Prekmurje|Region|SI|46.67|16.17
 Presevo Valley|Region|RS|42.4|21.7
 Presque Isle|Town|US|46.79|-68
-Pribilof Islands/Northern Fur Seal Islands|Island|US|56.9|-169.95|-170.4|56.6|-169.5|57.2
+Pribilof Islands/Northern Fur Seal Islands|Island|US|57.18|-170.25|-170.4|56.6|-169.5|57.2
 Price|Town|US|39.6|-110.81
 Pridnestrovie|Region|MD|47|29.5|28.7|46.4|30.2|48.2
 Prieska|Town|ZA|-29.66|22.73
@@ -3415,7 +3445,7 @@ Prince Rupert|Town|CA|54.32|-130.33
 Prince Sultan Air Base|Base|SA|24.06|47.58
 Prince William Sound|Strait||60.58|-147.16|-148.6|59.9|-145.7|61.2
 Prince of Wales Island|Island|CA|72.58|-99.58|-102.7|71.3|-96.4|73.9
-Prince of Wales Strait|Strait||72.55|-117.56|-120.5|71.6|-114.6|73.5
+Prince of Wales Strait|Strait||72.47|-118.87|-120.5|71.6|-114.6|73.5
 Principe da Beira|Village|BR|-12.42|-64.42
 Pripyat/Prypiat|Town|UA|51.4|30.06
 Progress|Village|RU|49.75|129.62
@@ -3423,7 +3453,7 @@ Proserpine|Town|AU|-20.42|148.58
 Provideniya|Town|RU|64.42|-173.23
 Prudhoe Bay|Town|US|70.29|-148.67
 Prune Island|Island|VC|12.59|-61.4
-Prydz Bay|Bay||-70.54|72.82|66.5|-73.3|79.1|-67.8
+Prydz Bay|Bay||-69.75|72|66.5|-73.3|79.1|-67.8
 Puca Urco|Village|PE|-2.33|-71.92
 Puerto Acosta|Town|BO|-15.5|-69.17
 Puerto Armuelles|Town|PA|8.28|-82.87
@@ -3490,7 +3520,7 @@ Qiongzhou Strait/Hainan Strait|Strait||20.2|110.21|109.8|20|110.7|20.4
 Quail Mountain|Mountain|US|34.01|-116.24
 Queen Charlotte Islands|Islands|CA|53|-132|-133.2|51.9|-131|54.3
 Queen Charlotte Sound|Strait||52.01|-129.46|-131.2|50.7|-127.7|53.3
-Queen Charlotte Strait|Strait||50.58|-126.38|-127.9|50|-124.9|51.1
+Queen Charlotte Strait|Strait||50.68|-126.55|-127.9|50|-124.9|51.1
 Queen Mary's Peak|Mountain|SH|-37.09|-12.27
 Queen Victoria Sea|Sea||81.5|38
 Queenstown|Town|AU|-42.08|145.55
@@ -3554,7 +3584,7 @@ Reichenau Island/Reichenau|Island|DE|47.69|9.07
 Reiderland|Region|NL|53.12|7.08
 Rekareka/Atoll Tehuata|Atoll|PF|-16.83|-141.92
 Ren'ai Jiao/Renai Reef/Ren'ai Reef|Shoal||9.73|115.86
-Rennell Island/Rennell|Island|SB|-11.65|160.28|160|-11.8|160.6|-11.5
+Rennell Island/Rennell|Island|SB|-11.65|160.32|160|-11.8|160.6|-11.5
 Republika Srpska|Region|BA|44.8|17.3|16.2|42.5|19.7|45.3
 Resolute|Village|CA|74.68|-94.9
 Revelstoke|Town|CA|51|-118.18
@@ -3587,13 +3617,14 @@ Rinconada|Town|AR|-22.43|-66.17
 Rio Grande Valley/Lower Rio Grande Valley|Valley|US|26.3|-98.2|-99.2|25.8|-97.1|26.9
 Risnjak|Mountain|HR|45.43|14.62
 Ritacuba Blanco|Mountain|CO|6.49|-72.3
+River Thames/Thames|River|GB|51.5|-0.1|-2.1|51.3|0.7|51.8
 Rivercess|Town|LR|5.46|-9.58
 Riverton|Town|US|43.03|-108.4
 Rmeilan|Base|SY|37|41.96
 Roatán|Town|HN|16.33|-86.52
 Robben Island|Island|ZA|-33.81|18.37
 Robertsport|Town|LR|6.75|-11.37
-Robeson Channel|Strait||81.85|-59.44|-62.3|81.4|-56.6|82.3
+Robeson Channel|Strait||82.03|-59.98|-62.3|81.4|-56.6|82.3
 Robinson Crusoe Island/Island Robinson Crusoe|Island|CL|-33.59|-78.87
 Roboré|Town|BO|-18.33|-59.76
 Robotyne|Village|UA|47.45|35.83
@@ -3601,6 +3632,7 @@ Rocas Atoll/Atol das Rocas|Atoll|BR|-3.86|-33.81
 Rochers de Naye|Mountain|CH|46.43|6.98
 Rock of Gibraltar/The Rock|Mountain||36.13|-5.34
 Rockall|Island||57.6|-13.69
+Rocket Lab Launch Complex 1/Mahia Launch Complex|Launch site|NZ|-39.26|177.86
 Rockies/The Rockies|Mountains||45|-112|-127|35|-104.5|59
 Rodeo|Village|AR|-30.22|-69.14
 Rodrigues Island/Rodriguez Island|Dependency|MU|-19.7|63.5|63.3|-19.8|63.5|-19.7
@@ -3652,10 +3684,11 @@ Sacramento Valley|Valley|US|39.2|-122|-122.8|38|-121.2|40.7
 Sacred Valley/Sacred Valley of the Incas|Valley|PE|-13.3|-72.1
 Safford|Town|US|32.83|-109.71
 Sagastyr|Village|RU|73.38|126.59
+Saghalian Island|Region|RU|49.9|143.7|141.6|43.4|156.5|54.4
 Sahel region|Region||15|5|-17.5|12|39|18
-Saimaa|Lake||62.3|28.4|26.9|61.1|30|63.6
+Saimaa|Lake||62|29|26.9|61.1|30|63.6
 Saint Kitts/St. Kitts|Island|KN|17.34|-62.76
-Saint Lawrence River|Strait||47.66|-69.61|-74.7|45|-64.5|50.3
+Saint Lawrence River|Strait||48.98|-67.41|-74.7|45|-64.5|50.3
 Saint Lucia/St. Lucia/Saint Lucia Island|Island|LC|13.92|-60.98
 Saint Mary Peak|Mountain|AU|-31.5|138.55
 Saint Vincent/St. Vincent|Island|VC|13.27|-61.21
@@ -3670,7 +3703,7 @@ Sale|Town|AU|-38.11|147.06
 Salher|Mountain|IN|20.71|73.93
 Salif/As Salif|Port|YE|15.31|42.67
 Salinas Valley|Valley|US|36.4|-121.3|-121.9|35.8|-120.7|36.8
-Salish Sea|Sea||48.74|-123.74|-125.2|47.1|-122.2|50.4
+Salish Sea|Sea||48.82|-123.56|-125.2|47.1|-122.2|50.4
 Salluit|Village|CA|62.18|-75.66
 Salma Dam|Dam|AF|34.33|63.83
 Salmon River Mountains|Mountains|US|44.85|-115.12|-116.4|44.1|-113.9|45.6
@@ -3696,7 +3729,7 @@ San Cristobal volcano|Mountain|NI|12.7|-87
 San Diego Bay|Bay|US|32.65|-117.13
 San Fernando Valley|Valley|US|34.2|-118.5|-118.7|34.1|-118.3|34.4
 San Francisco Bay Area/Bay Area/SF Bay Area|Region|US|37.8|-122.3|-123.1|36.9|-121.2|38.9
-San Francisco Bay|Bay||37.81|-122.02|-122.5|37.5|-121.5|38.1
+San Francisco Bay|Bay||37.89|-122.4|-122.5|37.5|-121.5|38.1
 San Félix Island/Island San Félix|Island|CL|-26.27|-80.1|-80.2|-26.3|-80|-26.2
 San Gabriel|Town|EC|0.61|-77.84
 San Giorgio in Alga|Island|IT|45.42|12.29
@@ -3728,7 +3761,7 @@ Sangihe Islands|Islands|ID|3.02|125.43|125.2|2.2|125.7|3.8
 Sanna|Island|NO|66.51|12.05
 Santa Ana volcano/Ilamatepec/Volcán de Santa Ana|Mountain|SV|13.85|-89.63
 Santa Catalina island/Isla de Santa Catalina|Island|ES|35.91|-5.29
-Santa Catarina Island/Ilha de Santa Catarina|State|BR|-27|-51.2|-53.8|-29.4|-48.4|-26
+Santa Catarina Island/Ilha de Santa Catarina|Island|BR|-27.6|-48.49|-48.7|-27.9|-48.3|-27.3
 Santa Cruz Islands|Islands||-10.84|166.45|165.4|-12.1|167.5|-9.6
 Santa Cruz Mountains|Mountains|US|37.11|-121.84
 Santa Lucia Range|Mountains|US|36.05|-121.47
@@ -3760,6 +3793,7 @@ Savanna-la-Mar/Sav-la-Mar/Sav|Town|JM|18.16|-77.95
 Savu Island/Sawu Island/Sabu Island/Sawoe Island/Havu Island/Hawu Island/Hawoe Island|Island|ID|-10.53|121.87
 Savu Sea|Sea||-9.56|121.8|118.5|-10.9|125.1|-8.3
 Sawahlunto|Town|ID|-0.67|100.78
+SaxaVord/SaxaVord Spaceport|Launch site|GB|60.82|-0.77
 Sayan Mountains/Sayans|Mountains||53|96|88.5|50.5|103.5|56
 Sayhut al Ghamirah/Sayhut|Village|YE|15.21|51.25
 Saywun|Town|YE|15.94|48.79
@@ -3780,7 +3814,7 @@ Scoresby Sound/Kangertittivaq/Scoresbysund|Sea||70.81|-25.35|-29.1|70|-21.6|71.6
 Scott Base|Research station|AQ|-77.85|166.75
 Scottsbluff|Town|US|41.87|-103.66
 Scottsdale|Town|US|33.69|-111.87
-Sea Islands|Coast|US|31.96|-80.35|-81.6|30.5|-79.1|33.4
+Sea Islands|Coast|US|32.8|-79.93|-81.6|30.5|-79.1|33.4
 Sea of Azov|Sea||46.27|37.07|34.8|45.3|39.3|47.3
 Sea of Cortez|Gulf|MX|27|-111|-114.9|22.9|-105.5|31.8
 Sea of Crete|Sea||36.58|25.43|22.7|35.1|28.1|38
@@ -3796,12 +3830,13 @@ Sellafield|Nuclear site|GB|54.42|-3.5
 Seltjarnarnes|Peninsula|IS|64.15|-21.99
 Sembe|Town|CG|1.64|14.58
 Semipalatinsk Test Site/Semipalatinsk Polygon|Nuclear test site|KZ|50.1|78.4
+Semnan Space Center/Semnan Space Centre/Imam Khomeini Spaceport/Imam Khomeini Space Center|Launch site|IR|35.23|53.92
 Sendai Plain/Sendai Heiya|Plain|JP|38.25|141
 Senkakus|Islands||25.75|123.6|123.4|25.7|124.6|25.9
 Senlin Shan|Mountain|CN|43.18|130.63
 Senmonorom|Town|KH|12.45|107.2
 Seno Otway|Strait||-53.14|-71.85|-72.5|-53.5|-71.2|-52.8
-Seno Skyring/Seno de Skyring|Strait||-52.88|-72.32|-73.1|-53.2|-71.5|-52.5
+Seno Skyring/Seno de Skyring|Strait||-52.72|-72.43|-73.1|-53.2|-71.5|-52.5
 Seoraksan/Sorak-san|Mountain|KR|38.14|128.47
 Sepulveda Dam|Dam|US|34.17|-118.47
 Serebryansk|Village|KZ|49.7|83.42
@@ -3815,7 +3850,7 @@ Serra da Ibiapaba|Mountains|BR|-4.96|-40.84|-41.5|-6.8|-40.2|-3.1
 Serra de Curupira|Mountains||1.45|-64.7|-66.4|0.3|-63|2.6
 Serra do Barbado|Mountain|BR|-13.3|-41.91
 Serra do Cachimbo/S. do Cachimbo|Mountains|BR|-8.38|-55.89|-57.9|-10.6|-53.9|-6.2
-Serra do Espinho/Serra do Espinhaço|Mountains|BR|-16.4|-48.43|-49.6|-19.9|-47.2|-12.9
+Serra do Espinhaço/Espinhaço Mountains|Mountains|BR|-17.5|-43.5|-44.5|-20.7|-41.5|-10.5
 Serra dos Gradaús/S. dos Gradaús|Mountains|BR|-8.42|-50.71|-52.1|-11.1|-49.3|-5.8
 Serrania de Santiago|Mountain|BO|-18.12|-60.03
 Seven Hunters/Flannan Isles|Islands|GB|58.28|-7.61
@@ -3885,7 +3920,7 @@ Sinai Peninsula/Sinai|Peninsula|EG|29.5|33.8|32.2|27.7|34.9|31.3
 Singleton|Town|AU|-32.57|151.16
 Sinnamary|Town|GF|5.38|-52.96
 Sioux Lookout|Town|CA|50.26|-91.92
-Siple Island|Island|AQ|-73.77|-125.62|-127.4|-74.3|-123.8|-73.3
+Siple Island|Island|AQ|-73.75|-126.16|-127.4|-74.3|-123.8|-73.3
 Sir Bani Yas|Island|AE|24.32|52.6
 Sirri Island|Island|IR|25.91|54.53
 Sisimiut|Town|GL|66.95|-53.67
@@ -3907,7 +3942,7 @@ Skokholm Island|Island|GB|51.7|-5.28
 Skovorodino|Town|RU|53.98|123.92
 Skyang Kangri|Mountain|CN|35.93|76.57
 Skúvoy|Island|FO|61.77|-6.83
-Slave Coast|Coast||6.3|2.95|1|6|4.9|6.7
+Slave Coast|Coast||6.43|2.98|1|6|4.9|6.7
 Slavonia|Region|HR|45.4|17.9|16.5|45|19.1|46
 Slesse Mountain|Mountain|CA|49.03|-121.6
 Slide Mountain|Mountain|US|42.01|-74.38
@@ -3915,7 +3950,7 @@ Slieve Donard|Mountain|GB|54.18|-5.92
 Slieve Mish Mountains|Mountains|IE|52.2|-9.77
 Slættaratindur|Mountain|FO|62.3|-6.99
 Smith Peninsula|Peninsula|AQ|-74.38|-61.5|-62.3|-74.5|-60.7|-74.2
-Smith Sound|Strait||52.07|-127.4|-128.1|51.3|-126.7|52.8
+Smith Sound|Strait||78.4|-74|-76|77.9|-72|78.9
 Smithers|Town|CA|54.77|-127.17
 Smithton|Town|AU|-40.83|145.12
 Smoky Mountains/Great Smoky Mountains/The Smokies|Mountains|US|35.6|-83.5|-84.1|35.4|-82.9|35.9
@@ -3933,7 +3968,7 @@ Socorro Island/Isla Socorro|Island|MX|18.79|-110.99
 Socorro|Town|US|34.06|-106.9
 Socotra|Island|YE|12.52|53.91|53.3|12.3|54.5|12.7
 Sodankylä|Town|FI|67.42|26.6
-Sognefjord/Sognefjorden|Sea||61.19|6.24|4.9|60.9|7.6|61.4
+Sognefjord/Sognefjorden|Sea||61.14|6.23|4.9|60.9|7.6|61.4
 Sohae|Launch site|KP|39.66|124.71
 Sohano|Town|PG|-5.43|154.67
 Sokolo|Town|ML|14.73|-6.13
@@ -3954,12 +3989,12 @@ Soufriere Hills|Mountain|MS|16.72|-62.18
 South Asia/Southern Asia|Region||22|79|60|5|97.5|38.5
 South Atlantic/South Atlantic Ocean|Sea||-25|-15|-65|-60|20|0
 South Caucasus/Transcaucasia|Region||41|45|40|38.4|50.4|43.6
-South Georgia|Island|GS|-54.43|-36.94|-38|-54.9|-35.9|-54
+South Georgia|Island|GS|-54.36|-36.71|-38|-54.9|-35.9|-54
 South Magnetic Pole/South Magnetic Pole 2005 (est)|Pole||-64.52|137.85
 South Orkney Islands|Islands|AQ|-60.62|-45.24|-46.1|-60.8|-44.4|-60.5
 South Pacific/South Pacific Ocean|Sea||-25|-140|145|-60|290|0
 South Pagai|Island|ID|-3.06|100.32|100.2|-3.3|100.5|-2.8
-South Sandwich Islands|Islands||-57.91|-27.15|-28.4|-59.7|-25.9|-56.1
+South Sandwich Islands|Islands|GS|-57.77|-26.44|-28.4|-59.7|-25.9|-56.1
 South Stack|Island|GB|53.31|-4.7
 South Teton|Mountain|US|43.72|-110.82
 South Tyrol/Alto Adige|Region|IT|46.7|11.4|10.4|46.2|12.5|47.1
@@ -3978,6 +4013,7 @@ Southern Thailand/South Thailand|Region|TH|8|99.5|97.7|5.6|102.1|11
 Southwest Cay|Island||11.43|114.33
 Soya Strait/La Perouse Strait|Strait||45.75|142|141.3|45.3|142.9|46.2
 Spaatz Island|Island|AQ|-73.21|-75.17|-76.1|-73.6|-74.3|-72.8
+Spaceport America|Launch site|US|32.99|-106.97
 Spencer|Town|US|43.15|-95.15
 Spin Ghar/Safed Koh/White Mountains of Afghanistan|Mountains||34|70.1|69.3|33.7|71|34.3
 Spinalonga/Spinalonga Island|Island|GR|35.3|25.74
@@ -3997,14 +4033,14 @@ St Kilda/Saint Kilda|Island|GB|57.82|-8.58
 St-Augustin|Town|CA|51.24|-58.65
 St. Anthony|Village|CA|51.38|-55.6
 St. Augustine|Town|US|29.89|-81.31
-St. Helena Bay|Bay||-32.18|18.13|17.9|-32.8|18.3|-31.6
+St. Helena Bay|Bay||-32.56|18.3|17.9|-32.8|18.3|-31.6
 St. Lawrence Island|Island|US|63.34|-170.27|-171.8|63|-168.7|63.7
-St. Matthew Island|Island|US|60.46|-172.65|-173.1|60.3|-172.2|60.6
+St. Matthew Island|Island|US|60.43|-172.71|-173.1|60.3|-172.2|60.6
 St. Thomas|Region|VI|18.4|-64.9|-65|18.3|-64.8|18.4
 Stadsholmen|Island|SE|59.32|18.07
 Staffelberg|Mountain|DE|50.09|11.03
 Stanserhorn|Mountain|CH|46.93|8.34
-Starbase|Launch site|US|25.99|-97.16
+Starbase/Boca Chica/Boca Chica Beach/Boca Chica Village|Launch site|US|25.99|-97.16
 Starbuck Island/Starbuck|Island|KI|-5.62|-155.9|-155.9|-5.6|-155.9|-5.6
 Starorybnoye|Village|RU|72.77|104.8
 Staten Island/Isla de los Estados|Island|AR|-54.78|-64.33
@@ -4026,11 +4062,11 @@ Strait of Belle Isle|Strait||51.71|-56.21|-57|51.3|-55.4|52.1
 Strait of Bonifacio|Strait||41.3|9.2
 Strait of Hormuz|Strait||26.57|56.25
 Strait of Juan de Fuca/Juan de Fuca Strait|Strait||48.3|-124|-124.8|48|-122.7|48.7
-Strait of Magellan/Estrecho de Magellanes|Strait||-53.17|-71.67|-74.6|-54.1|-68.7|-52.2
+Strait of Magellan/Estrecho de Magellanes|Strait||-53.1|-73.36|-74.6|-54.1|-68.7|-52.2
 Strait of Messina/Messina Strait/Stretto di Messina|Strait|IT|38.2|15.6|15.5|38|15.7|38.3
 Strait of Otranto|Strait||40.2|19|18.5|39.6|19.5|40.6
 Strait of Sicily/Sicilian Channel/Sicilian Strait/Sicilian Narrows/Sicily Channel/Channel of Sicily|Strait||37.1|11.4|10.3|35.5|13.5|38
-Strait of Tartary/Tatar Strait|Strait||52.64|141.36|140.8|51.9|141.9|53.4
+Strait of Tartary/Tatar Strait/Tartary Strait|Strait||50|141|139.5|46|142.6|52.5
 Strait of Tiran/Straits of Tiran/Tiran Strait|Strait||28|34.48|34.3|27.8|34.7|28.1
 Streaky Bay|Town|AU|-32.81|134.21
 Strelka|Village|RU|61.87|152.25
@@ -4042,7 +4078,7 @@ Stóra Dímun|Island|FO|61.69|-6.76
 Sub-Saharan Africa|Region||0|20|-17.6|-35|51.5|18
 Subi Reef|Reef||10.92|114.08
 Subic Bay|Bay|PH|14.79|120.23
-Sudetes/Sudetes Mountains|Mountains||50.6|15.84|14.2|49.9|17.5|51.3
+Sudetes/Sudetes Mountains|Mountains||50.7|15.94|14.2|49.9|17.5|51.3
 Sudzha|Town|RU|51.19|35.27
 Suilven|Mountain|GB|58.12|-5.14
 Sula Sgeir|Island|GB|59.1|-6.16
@@ -4051,7 +4087,7 @@ Sulawesi Sea|Sea||4.3|121.3|117.1|0.8|125.6|7.8
 Sule Skerry|Island|GB|59.09|-4.41
 Sule Stack/Stack Skerry|Island|GB|59.02|-4.51
 Sulzberger Bay|Bay||-76.96|-151.76|-158|-77.8|-145.5|-76.1
-Sumbawa|Island|ID|-8.59|117.95|116.8|-9.1|119.1|-8.1
+Sumbawa|Island|ID|-8.63|117.27|116.8|-9.1|119.1|-8.1
 Sumba|Island|ID|-9.8|119.9|119|-10.3|120.8|-9.3
 Summit Camp/Summit Station|Plateau|GL|72.58|-38.45
 Sun Belt|Region|US|32.5|-98|-120|25|-78|37
@@ -4081,7 +4117,7 @@ Swona|Island|GB|58.74|-3.06
 Sylt|Island|DE|54.9|8.34
 Szczecin Lagoon/Stettiner Haff/Zalew Szczecinski|Lagoon||53.85|14.19|13.8|53.6|14.6|54.1
 São Miguel Island/São Miguel/The Green Island/Ilha de São Miguel|Island|PT|37.81|-25.51|-25.8|37.7|-25.2|37.9
-São Nicolau|Island|CV|16.59|-24.22|-24.4|16.5|-24|16.7
+São Nicolau|Island|CV|16.6|-24.25|-24.4|16.5|-24|16.7
 Säntis|Mountain|CH|47.25|9.34
 Taal/Taal Volcano|Mountain|PH|14|120.99
 Tabiteuea|Island|KI|-1.2|174.76
@@ -4090,10 +4126,12 @@ Tabqa Dam/Euphrates Dam|Dam|SY|35.87|38.57
 Tabuaeran/Fanning Island|Island|KI|3.87|-159.33
 Taedong|Town|KP|40.62|125.45
 Tagalak Island|Island|US|51.96|-175.72
+Tahrir Square|Square|EG|30.04|31.24
 Tai Mo Shan|Mountain|HK|22.41|114.12
 Taihu Lake/Lake Tai/Lake Taihu|Lake||31.2|120.3|119.9|30.9|120.6|31.5
 Taipa/Kai Kiong Island/Ilha da Taipa|Island|MO|22.16|113.56
 Taitailei/Península de Taitao|Peninsula|CL|-46.58|-75.34|-75.7|-46.9|-75|-46.2
+Taiyuan Satellite Launch Center/Taiyuan Satellite Launch Centre|Launch site|CN|38.85|111.61
 Tajarhi/Tegerhi/Tajirhi|Town|LY|24.37|14.47
 Taksimo|Town|RU|56.33|114.89
 Takuan Group/Takuan|Mountain|PG|-6.48|155.61
@@ -4111,6 +4149,8 @@ Tanacross|Village|US|63.39|-143.35
 Tanami Desert|Desert|AU|-19.65|131.66|130.3|-20.7|133.1|-18.6
 Tanana|Village|US|65.17|-152.08
 Tanda Dam|Dam|PK|33.57|71.4
+Tanegashima Space Center/Tanegashima Space Centre|Launch site|JP|30.4|130.97
+Tanegashima/Tanegashima Island|Island|JP|30.59|131
 Tanimbar Islands|Islands|ID|-7.5|131.37|130.6|-8.4|132.2|-6.6
 Tanjona Angontsy/Cap Est|Cape|MG|-15.27|50.5
 Tanjona Vilanandro/Cap Saint André|Cape|MG|-16.17|44.47
@@ -4169,7 +4209,7 @@ Texas Panhandle|Region|US|35.4|-101.5|-103.1|34.3|-100|36.5
 Texel|Island|NL|53.08|4.83
 Thabana Ntlenyana|Mountain|ZA|-29.47|29.27
 Thames Valley|Valley|GB|51.6|-1.1|-1.9|51.3|-0.4|51.9
-Thames|Town|NZ|-37.14|175.59
+Thames|Town|NZ|-37.14|175.55
 Thargomindah|Village|AU|-28|143.82
 Thasos/Thaso Island/Thassos Island|Island|GR|40.69|24.66
 The Bluff|Mountain||19.75|-79.73
@@ -4188,12 +4228,14 @@ Thitu Island/Pag-asa Island/Thitu/Zhongye Island|Island||11.05|114.28
 Thompson|Town|CA|55.75|-97.87
 Thrace/Western Thrace/Eastern Thrace|Region||41.3|26.5|24.3|40.3|29|42.4
 Three Gorges Dam|Dam|CN|30.82|111
+Three Mile Island|Nuclear power plant|US|40.15|-76.72
 Three Springs|Village|AU|-29.53|115.75
 Thudaka Peak/Thudaka Mountain|Mountain|CA|57.93|-126.85
 Thunderhead Mountain|Mountain|US|35.57|-83.71
 Thuringian Forest/Thüringer Wald|Mountains|DE|50.67|10.83
 Thursday Island|Island|AU|-10.58|142.22
 Thurston Island|Island|AQ|-72.19|-98.91|-102.3|-72.6|-95.5|-71.8
+Tiananmen Square/Tiananmen|Square|CN|39.9|116.39
 Tiber Island/Isola Tiberina|Island|IT|41.89|12.48
 Tibidabo|Mountain|ES|41.42|2.12
 Ticao Island|Island|PH|12.53|123.7
@@ -4202,7 +4244,7 @@ Tien Shan/Tianshan|Mountains||42|79|69|39.5|95|45
 Tierra Amarilla|Town|CL|-27.48|-70.28
 Tigres Island/Ilha dos Tigres|Island|AO|-16.6|11.7
 Tihama|Plain||16.5|42.5|39.5|12.7|43.6|21.5
-Tihāmah|Plain||17.9|41.41|39.4|14.3|43.4|21.5
+Tihāmah|Plain||18.38|41.75|39.4|14.3|43.4|21.5
 Tikopia|Island||-12.29|168.83
 Tiksi|Town|RU|71.63|128.83
 Tillamook|Town|US|45.46|-123.84
@@ -4260,7 +4302,7 @@ Troglav|Mountain||43.96|16.61
 Troll Station|Research station|AQ|-72.02|2.53
 Tromelin/Tromelin Island/Île Tromelin|Island|TF|-15.89|54.52
 Tronador/Monte Tronador|Mountain||-41.16|-71.88
-Trondheimsfjord/Trondheimsfjorden|Sea||63.72|10.11|8.8|63.4|11.5|64
+Trondheimsfjord/Trondheimsfjorden|Sea||63.68|9.18|8.8|63.4|11.5|64
 Trondra/Trondra Island|Island|GB|60.12|-1.28
 Trossö|Island|SE|56.16|15.59
 Trout River|Village|CA|49.48|-58.12
@@ -4310,7 +4352,8 @@ US Southwest/American Southwest/Southwestern United States|Region|US|34|-108|-11
 Ua Pu/Ua Pou|Island|PF|-9.39|-140.09|-140.1|-9.4|-140|-9.3
 Ubinas|Mountain|PE|-16.35|-70.9
 Ubomba|Village|ZA|-27.57|32.08
-Uchiura Bay|Bay||41.5|141.78|140.3|40.4|143.2|42.6
+Uchinoura/Uchinoura Space Center|Launch site|JP|31.25|131.08
+Uchiura Bay/Volcano Bay|Bay|JP|42.33|140.67
 Uda Gulf/Uda Bay|Bay||55.13|136.71|135.2|53.8|138.2|56.5
 Uelen/Whalen/Ugelen|Village|RU|66.15|-169.81
 Ugamak Island/Ougamok Island|Island|US|54.21|-164.82
@@ -4334,6 +4377,7 @@ Unalaska|Town|US|53.87|-166.53
 Unalga Island|Island|US|53.98|-166.14
 Uncompahgre Peak|Mountain|US|38.07|-107.48
 Unimak Island/Ounimak Island|Island|US|54.73|-163.99|-164.9|54.4|-163.1|55.1
+Unst|Island|GB|60.75|-0.88
 Upernavik|Town|GL|72.71|-56.14
 Upolu|Island|WS|-13.93|-171.75|-172|-14|-171.4|-13.8
 Upper Galilee|Region|IL|33|35.45|35.1|32.9|35.6|33.3
@@ -4362,7 +4406,7 @@ Ust-Olenyok/Ust Olensk|Village|RU|73|119.77
 Utirik|Island||11.24|169.85|169.8|11.2|169.9|11.3
 Utkholok|Village|RU|57.55|157.23
 Utqiaġvik|Town|US|71.29|-156.79
-Uummannaq fjord|Sea||71.36|-52.72|-54.8|70.4|-50.7|72.4
+Uummannaq fjord|Sea||71.1|-52.98|-54.8|70.4|-50.7|72.4
 Uummannaq|Town|GL|70.68|-52.12
 Uvs Lake/Uvs Nuur|Lake||50.33|92.75
 Uyar|Town|RU|55.81|94.32
@@ -4395,12 +4439,12 @@ Vendsyssel-Thy/Vendsyssel|Region|DK|57.33|10
 Verblyud Island|Island|AQ|-69.88|16.05
 Vergara|Town|UY|-32.93|-53.95
 Verkhnevilyuysk|Town|RU|63.45|120.32
-Verkhoyanskiy Khrebet|Mountains||66.7|132.9|126.3|62.7|139.5|70.6
+Verkhoyanskiy Khrebet|Mountains||66.2|128.4|126.3|62.7|139.5|70.6
 Verkhoyansk|Town|RU|67.54|133.38
 Vernal|Town|US|40.46|-109.53
 Vernon|Town|US|34.15|-99.29
 Vesiloo|Island|EE|58.4|21.83
-Vesterålen|Island|NO|68.79|15.46|14.4|68.3|16.5|69.3
+Vesterålen|Island|NO|68.72|15.57|14.4|68.3|16.5|69.3
 Vestfjorden|Sea||67.65|15.2|12.8|66.7|17.6|68.7
 Vestre Bokn|Island|NO|59.19|5.42
 Vicente Guerrero|Town|MX|30.76|-116.01
@@ -4459,7 +4503,7 @@ Wachau|Region|AT|48.33|15.42
 Wadden Sea/Waddenzee|Lagoon||53.17|5.4|4.7|52.9|6.1|53.5
 Wadi Araba/Arava/Arava Valley/Arabah/Wadi Arabah|Valley||30.3|35.2|34.9|29.6|35.5|31
 Wadi Rum|Valley|JO|29.58|35.42
-Wager Bay|Bay||65.62|-89.55|-91.4|65.3|-87.7|66
+Wager Bay|Bay||65.62|-89.23|-91.4|65.3|-87.7|66
 Wagga Wagga|Town|AU|-35.12|147.34
 Wagin|Town|AU|-33.3|117.35
 Wahiba Sands|Desert|OM|21.78|58.73|58.2|21.1|59.3|22.4
@@ -4469,6 +4513,7 @@ Waitangi|Village|NZ|-44.03|-176.37
 Walcheren|Region|NL|51.52|3.58
 Walensee/Lake Walen/Lake Walenstadt|Lake|CH|47.12|9.19
 Walfisch|Island|DE|53.94|11.43
+Wall Street|Street|US|40.71|-74.01
 Wallace|Town|US|47.47|-115.93
 Wallachia|Region|RO|44.5|26|22.5|43.6|28.1|45.6
 Wallaroo|Town|AU|-33.93|137.63
@@ -4490,6 +4535,7 @@ Weipa|Town|AU|-12.67|141.87
 Weisshorn|Mountain|CH|46.1|7.72
 Weissmies|Mountain|CH|46.13|8.01
 Wellington Island/Isla Wellington|Island|CL|-49.36|-74.96|-75.5|-50|-74.5|-48.7
+Wenchang Space Launch Site/Wenchang Satellite Launch Center/Wenchang Spacecraft Launch Site|Launch site|CN|19.61|110.95
 Wenmen Island/Isla Wolf|Island|EC|1.38|-91.81
 West Africa/Western Africa|Region||13|-3|-17.5|4|16|27
 West Cape Howe|Cape|AU|-35.1|117.6
@@ -4500,6 +4546,7 @@ Western Europe|Region||48|5|-10.5|36|17|61
 Western Mediterranean|Sea||39.5|4|-5.6|35|13|44.4
 Western New Guinea|Region|ID|-4|136|129.3|-9.2|141|0.1
 Westerplatte|Peninsula|PL|54.41|18.67
+Westminster|District|GB|51.5|-0.14
 Westport|Town|NZ|-41.76|171.6
 Wetar|Island|ID|-7.78|126.31|125.8|-8|126.8|-7.6
 Wetaskiwin|Town|CA|52.97|-113.38
@@ -4508,10 +4555,12 @@ Wheeler Hydroelectric Project|Dam|US|34.81|-87.38
 Wheeler Peak|Mountain|US|38.99|-114.31
 White Carniola|Region|SI|45.58|15.25
 White Hill|Mountain|CA|46.7|-60.61
+White House/The White House|Building|US|38.9|-77.04
 White Island/Whakaari|Island|NZ|-37.52|177.18
 White Mountain Peak|Mountain|US|37.63|-118.26
 White Sands|Desert|US|32.92|-106.3|-106.5|32.8|-106.1|33.1
 White Sulphur Springs|Town|US|37.79|-80.3
+Whitehall|Street|GB|51.5|-0.13
 Whitsun Reef|Reef||9.99|114.66
 Whitsunday Island/Whitsunday Group/Whitsunday Islands/Whitsundays|Islands|AU|-20.3|149|148.8|-20.6|149.2|-20
 Whittier|Village|US|60.78|-148.68
@@ -4519,7 +4568,7 @@ Wiarton|Town|CA|44.73|-81.13
 Wicklow Mountains|County|IE|53|-6.4|-6.8|52.7|-6|53.2
 Wick|Town|GB|58.43|-3.08
 Wilcannia|Village|AU|-31.57|143.38
-Wild Coast|Coast|ZA|-31.25|29.08|26.4|-33.7|31.7|-28.8
+Wild Coast|Coast|ZA|-31.66|29.14|26.4|-33.7|31.7|-28.8
 Wildgall|Mountain|IT|46.9|12.14
 Wildhorn|Mountain|CH|46.35|7.36
 Wildspitze|Mountain|AT|46.89|10.87
@@ -4557,6 +4606,7 @@ Wuzhi Mountain/Wuzhi Shan|Mountain|CN|18.91|109.71
 Wyndham|Village|AU|-15.37|128.36
 Wynniatt Bay|Bay||72.63|-111.05|-111.9|72.3|-110.2|73
 Wyre|Island|GB|59.12|-2.97
+Xichang Satellite Launch Center/Xichang Satellite Launch Centre|Launch site|CN|28.25|102.03
 Xinjiang Uyghur/Xinjiang Uygur|Autonomous Region|CN|41|85|73.5|34.3|96.4|49.2
 Xinxiang|Town|CN|35.32|113.87
 Yakobi Island|Island|US|57.99|-136.47
@@ -4580,7 +4630,7 @@ Yaupi|Village|EC|-2.85|-77.94
 Yazdan/Hesar-e Yazdan|Town|IR|33.51|60.89
 Yeghegnadzor|Town|AM|39.76|45.33
 Yellowstone/Yellowstone National Park|National park|US|44.6|-110.5|-111.2|44.1|-109.8|45.1
-Yenisei Gulf/Yenisey Gulf|Gulf||71.72|80.92|78.1|70.1|83.7|73.4
+Yenisei Gulf/Yenisey Gulf|Gulf||72.01|81.25|78.1|70.1|83.7|73.4
 Yeonpyeong/Yeonpyeong Island|Island|KR|37.67|125.7
 Yeppoon|Town|AU|-23.13|150.76
 Yerema|Village|RU|60.38|107.78
@@ -4596,13 +4646,13 @@ Yosemite/Yosemite National Park|National park|US|37.75|-119.6|-119.9|37.5|-119.2
 Young|Town|AU|-34.31|148.29
 Ype Jhu|Village|PY|-23.91|-55.46
 Ypsilon Mountain|Mountain|US|40.46|-105.68
-Yucatán Channel|Strait||21.65|-85.94|-87|21.4|-84.9|21.9
+Yucatán Channel|Strait||21.7|-85.9|-87|21.4|-84.9|21.9
 Yulara|Village|AU|-25.24|130.99
 Yunaska Island/Younaska/Jounaska|Island|US|52.63|-170.7
 Yunwu Mountain/Yunwu Shan|Mountain|CN|41.1|116.7
 Yunxian|Town|CN|32.81|110.81
 Yuscarán|Town|HN|13.94|-86.85
-Yushan Main Peak/Yu Shan/Jade Mountain|Mountain|TW|23.47|120.96
+Yushan/Yu Shan/Jade Mountain|Mountain|TW|23.47|120.96
 Yélimané|Village|ML|15.13|-10.57
 ZNPP|Nuclear power plant|UA|47.51|34.59
 Zaatari/Zaatari Camp/Za'atari|Refugee camp|JO|32.29|36.33
@@ -4718,7 +4768,6 @@ Albany|US|Albania
 Alchevsk|UA|Alchevs'k
 Aleksandrovsk|RU|Alexandrovsk
 Alexandroupoli|GR|Alexandroupolis
-Aliamanu / Salt Lakes / Foster Village|US|Salt Lake
 Almaty|KZ|Alma-Ata
 Alor Setar|MY|Alor Star
 Altai|MN|Altay

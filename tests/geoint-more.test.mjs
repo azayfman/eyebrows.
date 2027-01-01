@@ -168,6 +168,20 @@ async function shadows() {
       /archive-api.*start_date=2016-06-20&end_date=2016-06-21/.test(weather.at(-1)),
     weather.at(-1),
   );
+  await go('48.9, 2.6');
+  await tab('Spot');
+  check(
+    'the nearest city is given with its distance',
+    await sees(side, /Nearest city\s*[^\n]*, \d+(\.\d)? km away/),
+    await words(side),
+  );
+  await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
+  check(
+    'in miles and feet for those who chose them',
+    (await sees(side, /Nearest city\s*[^\n]*, \d+(\.\d)? mi away[^]*About 112 ft above sea level/)) &&
+      !/\d (km|m) away/.test(await side.innerText()),
+    await words(side),
+  );
   await end();
   await p.close().catch(() => {});
 }

@@ -240,6 +240,7 @@ Biscoe Islands|Islands|AQ|-65.96|-66.33|-67.4|-66.6|-65.3|-65.3
 Bishop|Town|US|37.36|-118.39
 Bitterroot Range|Mountains|US|46.08|-114.08|-116.8|44|-111.4|48.2
 Black Elk Peak/Harney Peak|Mountain|US|43.89|-103.54
+Black Forest/Schwarzwald|Mountains|DE|48.3|8.2|7.5|47.5|8.8|49
 Black Hills|Mountains|US|44.08|-103.97|-104.9|43.4|-103.1|44.8
 Black Mountain|Mountain|US|68.56|-160.34
 Black River|Town|JM|18.03|-77.85
@@ -430,6 +431,7 @@ Cat Lake|Village|CA|51.72|-91.8
 Catió|Town|GW|11.22|-15.17
 Ceduna|Town|AU|-32.1|133.66
 Celeken|Town|TM|39.44|53.12
+Central Africa|Region||3|20|8|-13.5|31.5|23.5
 Central Asia|Region||43|66|50|35.1|87.3|55.4
 Central Brahui Range/Central Bruhui Range|Mountains|PK|29.45|66.96|66.3|28.5|67.6|30.4
 Central Makran Range/Central Makran|Mountains||27.19|64.25|62.4|26.1|66.1|28.3
@@ -661,12 +663,15 @@ Duqm|Town|OM|19.66|57.7
 Dzhugdzhur Mountains/Dzhugdzhur Range|Mountains|RU|57.13|137|133.8|55.2|140.2|59
 Eagle Mountain|Mountain|US|47.9|-90.56
 Eagle|Village|US|64.79|-141.2
+East Africa/Eastern Africa|Region||2|38|29|-12|51.5|18
+East Asia/Eastern Asia/Far East|Region||38|115|73.5|18|146|53.6
 East Falkland|Island|FK|-51.79|-58.79|-59.8|-52.3|-57.8|-51.3
 East Korea Bay|Bay||39.37|127.85|127.4|38.7|128.3|40
 East Sea|Sea||40|135|127.4|34|142.2|51.8
 East Siberian Sea|Sea||73|159.19|138.8|68.5|179.5|77.5
 Easter Island/Island de Pascua|Island|CL|-27.1|-109.37
 Eastern Desert|Desert|EG|26.33|33.8|30.7|22|36.9|30.6
+Eastern Europe|Region||52|33|14|40|68|70
 Eastmain|Village|CA|52.23|-78.52
 Ebon|Island||4.6|168.74
 Eclipse Sound|Strait||72.58|-79.13|-81.2|71.9|-77|73.3
@@ -1135,6 +1140,7 @@ Karungu|Town|KE|-0.85|34.15
 Kasaji|Town|CD|-10.37|23.45
 Kasane|Town|BW|-17.81|25.15
 Kashmir Valley/Vale of Kashmir|Valley|IN|33.25|76.22|75|32.6|77.5|33.9
+Kashmir/Kashmir region|Region||34.5|76|72.5|32.2|80.4|37.1
 Katakwi|Town|UG|1.89|33.97
 Katanning|Town|AU|-33.7|117.55
 Katherine|Town|AU|-14.47|132.27
@@ -1156,7 +1162,7 @@ Kendu Bay|Town|KE|-0.36|34.64
 Kenge|Village|CD|-4.83|16.9
 Kennedy Channel|Strait||80.84|-65.92|-67.8|80.3|-64.1|81.4
 Kennedy Peak|Mountain|MM|23.33|93.77
-Kerch Bridge/Crimean Bridge|Bridge|UA RU|45.31|36.51
+Kerch Bridge/Crimean Bridge/Crimea Bridge|Bridge|UA RU|45.31|36.51
 Kerem Shalom|Border crossing|IL|31.23|34.28
 Kerema|Town|PG|-7.93|145.84
 Kerewan|Town|GM|13.49|-16.09
@@ -1287,6 +1293,7 @@ Laccadive Islands|Islands||9.98|72.89|71.9|8.1|73.9|11.9
 Lagunas|Village|CL|-20.98|-69.68
 Lahaina|Town|US|20.88|-156.68
 Lake City|Town|US|30.19|-82.64
+Lake District|Region|GB|54.5|-3.1|-3.6|54.2|-2.7|54.8
 Lake Maracaibo/Lago de Maracaibo|Lagoon||9.91|-71.58|-72.1|9|-71.1|10.8
 Lake Minchumina|Village|US|63.88|-152.31
 Lake Pontchartrain|Lagoon||30.2|-90.07|-90.4|30|-89.7|30.4
@@ -1311,6 +1318,7 @@ Las Vegas|Town|US|35.6|-105.22
 Lascano|Town|UY|-33.67|-54.2
 Latady Island|Island|AQ|-70.84|-75.03|-76.5|-71.1|-73.6|-70.6
 Lata|Village|SB|-10.74|165.86
+Latin America|Region||-10|-65|-118|-56|-34|33
 Lau Group|Islands||-18.93|179.82|179.6|-19.4|180|-18.4
 Laverton|Village|AU|-28.63|122.4
 Lavrentiya|Town|RU|65.58|-171.02
@@ -1486,6 +1494,7 @@ Merredin|Town|AU|-31.48|118.27
 Meta Incognita Peninsula|Peninsula|CA|62.84|-67.86|-69.7|61.9|-66|63.8
 Metula|Town|IL|33.28|35.58
 Mezen|Town|RU|65.85|44.24
+Middle East/Near East/Mideast|Region||29|45|26|12|63|42
 Miercurea Cuic|Town|RO|46.36|25.52
 Mikhalkino|Village|RU|69.42|161.48
 Mikhaylov Island|Island|AQ|-66.84|85.6
@@ -1697,6 +1706,7 @@ Narsarsuaq|Village|GL|61.17|-45.42
 Narvik|Town|NO|68.38|17.29
 Nasir|Town|SS|8.6|33.07
 Natal|Town|BR|-6.98|-60.27
+Natanz nuclear site/Natanz Enrichment Plant|Nuclear site|IR|33.72|51.73
 Natara|Village|RU|68.41|123.93
 Natashquan|Village|CA|50.19|-61.81
 Nata|Town|BW|-20.21|26.19
@@ -1757,6 +1767,7 @@ Nordaustlandet|Island|NO|79.84|22.56|17.9|79.2|27.2|80.5
 Nordvik|Village|RU|74.02|111.51
 Norman Wells|Town|CA|65.28|-126.85
 Norseman|Town|AU|-32.2|121.77
+North Africa/Northern Africa|Region||28|10|-17|15|37|38
 North Cape/Nordkapp|Cape|NO|71.15|25.66
 North Caucasus/Ciscaucasia|Region|RU|43.8|44|37|41.2|48.6|46.2
 North Island Volcanic Plateau/N.Island Volcanic Plateau|Plateau|NZ|-39.25|175.66|175.3|-39.6|176|-38.9
@@ -1766,6 +1777,7 @@ North Waziristan|District|PK|33|70|69.4|32.6|70.7|33.3
 North West Cape|Cape|AU|-21.8|114.16
 North-Estonian Coastal Plain/Baltic Plains|Plain||57.44|24.6|21|55.2|28.2|59.6
 Northam|Town|AU|-31.66|116.65
+Northern Europe|Region||62|15|-24.5|53|32|71.5
 Norton Sound|Strait||63.97|-162.87|-165|63|-160.8|64.9
 Norway House|Town|CA|53.97|-97.83
 Noto Peninsula|Peninsula|JP|37.17|137.03|136.7|36.8|137.3|37.5
@@ -1889,6 +1901,7 @@ Peterborough|Town|AU|-32.97|138.83
 Petoskey|Town|US|45.37|-84.96
 Pevek|Town|RU|69.7|170.31
 Phangnga|Town|TH|8.45|98.53
+Philadelphi Corridor/Philadelphi Route|Border strip||31.27|34.25
 Philippines|Islands|PH|12.75|122.01|116.9|4.5|127.1|21
 Phnom Aural|Mountain|KH|12.05|104.18
 Phoenix Islands|Islands||-3.69|-172.7|-175|-5.1|-170.4|-2.3
@@ -2118,6 +2131,7 @@ Ronne Entrance|Strait||-72.39|-74.73|-75.7|-73|-73.8|-71.8
 Roosevelt Island|Island|AQ|-79.28|-161.64|-164.2|-79.8|-159|-78.7
 Ros Comain|Town|IE|53.63|-8.18
 Rosario|Town|PY|-24.42|-57.1
+Ross Ice Shelf|Ice shelf|AQ|-81.5|-175
 Ross Island|Island|AQ|-77.51|167.81|166.3|-77.9|169.4|-77.2
 Rothera Station|Research station|AQ|-67.56|-68.12
 Round Mountain|Mountain|AU|-30.44|152.23
@@ -2156,6 +2170,7 @@ Samar Sea|Sea||12.08|124.2|123.1|11.1|125.2|13
 Samoan Islands/SAMOA Islands|Islands||-13.98|-170.56|-173.1|-14.8|-168|-13.2
 San Antonio de los Cobres|Town|AR|-24.18|-66.35
 San Carlos|Town|NI|11.19|-84.78
+San Francisco Bay Area/Bay Area/SF Bay Area|Region|US|37.8|-122.3|-123.1|36.9|-121.2|38.9
 San Francisco Bay|Bay||37.81|-122.02|-122.5|37.5|-121.5|38.1
 San Félix Island/Island San Félix|Island|CL|-26.27|-80.1|-80.2|-26.3|-80|-26.2
 San Gabriel|Town|EC|0.61|-77.84
@@ -2262,6 +2277,7 @@ Sierra El Viejo|Mountain|MX|24|-99.73
 Sierra Mojada|Village|MX|27.29|-103.29
 Siglan|Village|RU|59.03|152.42
 Signy Research Station|Research station|AQ|-60.63|-45.6
+Silesia|Region||50.6|17.5|14.8|49.5|19.5|52
 Simeulue|Island|ID|2.63|96.09|95.7|2.4|96.5|2.9
 Simpson Desert|Desert|AU|-25.32|137.36|135.8|-26.9|139|-23.7
 Simushir|Island|RU|46.97|152|151.7|46.8|152.3|47.1
@@ -2305,6 +2321,7 @@ Somerset Island|Island|CA|73.09|-93|-95.6|72|-90.4|74.2
 Sorata|Town|BO|-15.79|-68.66
 Sorø|Town|DK|55.43|11.57
 Sotik|Town|KE|-0.68|35.12
+South Asia/Southern Asia|Region||22|79|60|5|97.5|38.5
 South Caucasus/Transcaucasia|Region||41|45|40|38.4|50.4|43.6
 South Georgia|Island|GS|-54.43|-36.94|-38|-54.9|-35.9|-54
 South Magnetic Pole/South Magnetic Pole 2005 (est)|Pole||-64.52|137.85
@@ -2314,8 +2331,11 @@ South Sandwich Islands|Islands||-57.91|-27.15|-28.4|-59.7|-25.9|-56.1
 South Waziristan|District|PK|32.3|69.7|69.2|32|70.3|32.7
 South West Cape|Cape|AU|-43.54|146.03
 Southampton Island|Island|CA|64.52|-83.73|-87.2|63.1|-80.3|65.9
+Southeast Asia/South East Asia|Region||8|110|92|-11|141|28.5
+Southern Africa|Region||-24|24|11.5|-35|41|-8
 Southern Carpathians/Transylvanian Alps|Mountains||45.29|24.17|21.6|44.6|26.7|46
 Southern Cross|Village|AU|-31.22|119.32
+Southern Europe|Region||41|15|-9.5|34.5|30|47
 Spaatz Island|Island|AQ|-73.21|-75.17|-76.1|-73.6|-74.3|-72.8
 Spencer|Town|US|43.15|-95.15
 Spitsbergen|Island|NO|78.32|16.06|10.7|76.6|21.4|80.1
@@ -2344,6 +2364,7 @@ Stony Rapids|Village|CA|59.27|-105.83
 Storfjorden|Sea||77.63|19.32|17|76.6|21.7|78.6
 Strait of Belle Isle|Strait||51.71|-56.21|-57|51.3|-55.4|52.1
 Strait of Magellan/Estrecho de Magellanes|Strait||-53.17|-71.67|-74.6|-54.1|-68.7|-52.2
+Strait of Messina/Messina Strait|Strait|IT|38.2|15.6|15.5|38|15.7|38.3
 Strait of Tartary/Tatar Strait|Strait||52.64|141.36|140.8|51.9|141.9|53.4
 Streaky Bay|Town|AU|-32.81|134.21
 Strelka|Village|RU|61.87|152.25
@@ -2436,6 +2457,7 @@ Theodore|Village|AU|-24.95|150.08
 Thermopolis|Town|US|43.65|-108.21
 Thessalon|Town|CA|46.25|-83.55
 Thompson|Town|CA|55.75|-97.87
+Three Gorges Dam|Dam|CN|30.82|111
 Three Springs|Village|AU|-29.53|115.75
 Thurston Island|Island|AQ|-72.19|-98.91|-102.3|-72.6|-95.5|-71.8
 Tidjikdja|Town|MR|18.55|-11.42
@@ -2499,6 +2521,7 @@ Turpan Depression|Depression|CN|42.77|89.34
 Turukhansk|Town|RU|65.84|87.95
 Tutuila|Island|AS|-14.31|-170.69|-170.8|-14.4|-170.6|-14.3
 Tuwayq Mountains|Mountains|SA|22.83|46.25|45.4|20.4|47.1|25.3
+US Gulf Coast/Gulf Coast/American Gulf Coast|Coast|US|29.5|-90|-97.9|24.5|-80.9|31.5
 Ua Pu/Ua Pou|Island|PF|-9.39|-140.09|-140.1|-9.4|-140|-9.3
 Ubomba|Village|ZA|-27.57|32.08
 Uchiura Bay|Bay||41.5|141.78|140.3|40.4|143.2|42.6
@@ -2520,6 +2543,7 @@ Uncompahgre Peak|Mountain|US|38.07|-107.48
 Unimak Island|Island|US|54.73|-163.99|-164.9|54.4|-163.1|55.1
 Upernavik|Town|GL|72.71|-56.14
 Upolu|Island|WS|-13.93|-171.75|-172|-14|-171.4|-13.8
+Urals/The Urals|Mountains|RU|60|59.5|54|51|66|68.5
 Uranium City|Village|CA|59.57|-108.62
 Uruará|Village|BR|-3.83|-54.03
 Urubamba|Town|PE|-13.3|-72.12
@@ -2614,9 +2638,11 @@ Waycross|Town|US|31.21|-82.35
 Waziristan|Region|PK|32.6|69.9|69.2|32|70.7|33.3
 Weipa|Town|AU|-12.67|141.87
 Wellington Island/Isla Wellington|Island|CL|-49.36|-74.96|-75.5|-50|-74.5|-48.7
+West Africa/Western Africa|Region||13|-3|-17.5|4|16|27
 West Cape Howe|Cape|AU|-35.1|117.6
 West Falkland|Island|FK|-51.78|-60.11|-61|-52.2|-59.3|-51.4
 Western Balkans|Region||43|20|15.7|39.6|23|46.2
+Western Europe|Region||48|5|-10.5|36|17|61
 Westport|Town|NZ|-41.76|171.6
 Wetar|Island|ID|-7.78|126.31|125.8|-8|126.8|-7.6
 Wetaskiwin|Town|CA|52.97|-113.38

@@ -68,7 +68,8 @@ const jobs = [
     const t = await says(p, 'Security cameras');
     check('opened at a place: a busy server is named', /The server is busy, trying again in 10 seconds/.test(t.row), t);
     check('and no number stands for what is not here yet', /^Security camerasloading/.test(t.row) && !/5,321/.test(t.row + t.pill), t); // prettier-ignore
-    await until(p, () => /Still loading/.test(document.querySelector('.side.r').textContent));
+    // the area is drawn a moment after the row
+    await until(p, () => /Still loading[^.]*busy/.test(document.querySelector('.side.r').textContent));
     const u = await says(p, 'Security cameras');
     check(
       'the area says that it waits, not that there is nothing',

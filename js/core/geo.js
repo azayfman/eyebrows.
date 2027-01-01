@@ -688,8 +688,21 @@ function steps(a, b) {
   }
   return row[b.length];
 }
-const plainer = s => landWords(s).replace(COMMON, ' ').replace(/ +/g, ' ').trim(),
-  heardAs = new Map(); // name -> [its words, the bones of its sound], since all names are compared each time
+const plainer = s =>
+    /^(?:the )?(?:gulf|bay|sea|straits?|islands?|city|town|desert) (?!of )/.test(plain(s))
+      ? landWords(s) // the Gulf Coast is no coast called Gulf
+      : landWords(s).replace(COMMON, ' ').replace(/ +/g, ' ').trim(),
+  // an island is no lake of the same name
+  SORTS = [
+    /\b(islands?|isles?|archipelago)\b/,
+    /\b(mount|mountains?)\b/,
+    /\b(straits?|sea|gulf|bay|lake)\b/,
+    /\bdesert\b/,
+    /\bpeninsula\b/,
+    /\b(city|town)\b/,
+  ],
+  sortOf = s => SORTS.findIndex(r => r.test(s)),
+  heardAs = new Map(); // name -> [its words, the bones of its sound, what sort it is], since all names are compared each time
 /**
  * For a name that is in no list as it is written: gives f(name of a place) -> how close that one comes.
  * 5: it begins with all the words, as "Frankfurt am Main" does with "Frankfurt". 4: it has them further on, or differs only in a word
@@ -697,15 +710,19 @@ const plainer = s => landWords(s).replace(COMMON, ' ').replace(/ +/g, ' ').trim(
  */
 function closeTo(asked) {
   const w = ` ${landWords(asked)} `,
+    sort = sortOf(w),
     bare = plainer(asked),
     voice = sound(bare || w.trim()),
     frame = bones(voice);
   return name => {
-    if (!heardAs.has(name)) heardAs.set(name, [` ${landWords(name)} `, bones(sound(plainer(name)))]);
-    const [n, b] = heardAs.get(name);
+    if (!heardAs.has(name)) {
+      const n = ` ${landWords(name)} `;
+      heardAs.set(name, [n, bones(sound(plainer(name))), sortOf(n)]);
+    }
+    const [n, b, its] = heardAs.get(name);
     if (w.length > 4 && n.startsWith(w)) return 5;
     if (w.length > 5 && n.includes(w)) return 4;
-    if (b !== frame || !bare) return 0;
+    if (b !== frame || !bare || (sort >= 0 && its >= 0 && its !== sort)) return 0;
     const same = plainer(name);
     if (same === bare) return 4;
     if (voice.length < 4) return 0;

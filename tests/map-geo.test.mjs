@@ -214,6 +214,10 @@ const sent = await p.evaluate(async () => {
       ].map(x => forCase({ title: 'Strong fire, 152 MW', kind: 'Fire', at, facts: [] }, x)),
     ),
     claims: await forCase({ title: 'Italy', kind: 'Ransomware', facts: [] }, [11, 44.7]),
+    sat: await forCase(
+      { title: 'EXAMPLE 1', kind: 'Satellite', by: 'CelesTrak, orbits from 3 days ago', home: 'https://example.com/', facts: [] },
+      [10, 20],
+    ),
     ship: await forCase(
       { title: 'EXAMPLE', kind: 'Ship', send: ['vessel', 'EXAMPLE'], moves: true, moment: at, facts: [], source: 'Digitraffic' },
       [25, 60],
@@ -248,9 +252,36 @@ check(
 );
 check('a list for a country is not taken for the country', sent.claims.label === 'Ransomware: Italy', sent.claims);
 check(
+  'a source is written down without words that are soon wrong, and with its page when the thing has none',
+  sent.sat.from === 'CelesTrak' && sent.sat.url === 'https://example.com/',
+  sent.sat,
+);
+check(
   'a ship says when it was there',
   sent.ship.kind === 'vessel' && sent.ship.facts['Position at'] === '2026-05-06 07:08 UTC',
   sent.ship,
+);
+
+/* ---- who published it, in a layer of many publishers ---- */
+const owners = await p.evaluate(async () => {
+  const { worldView } = await import(new URL('js/map/map.js', document.baseURI).href),
+    { forCase } = await import(new URL('js/map/send.js', document.baseURI).href),
+    S = worldView();
+  await S.redraw('cams');
+  const d = S.data.cams,
+    out = [];
+  for (const i of [0, Math.floor(d.n / 2), d.n - 1]) {
+    await S.choose('cams', d.rows[i]);
+    const o = await forCase(S.sel, S.at);
+    out.push([o.from, S.sel.run, !!(o.facts.Picture || o.facts.Video), o.url]);
+  }
+  S.select(null);
+  return out;
+});
+check(
+  'a camera goes to a case with its own owner, not with the names of all of them, and with its picture',
+  owners.every(([from, run, pic, url]) => from === run && pic && /^https:/.test(url)),
+  owners,
 );
 
 /* ---- the same words for disputed land on the fires board and in the Fusion Center ---- */

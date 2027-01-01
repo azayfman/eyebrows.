@@ -392,7 +392,7 @@ export function show(at) {
     ),
     h(
       'p',
-      { class: 'note' },
+      { class: 'note', style: { marginTop: '8px' } },
       h('b', 'Cases, evidence and settings lie open in this browser.'),
       ' Whoever uses it on this device can read them. So could any other page on ',
       location.host,
@@ -401,8 +401,8 @@ export function show(at) {
     ),
     h(
       'p',
-      { class: 'note' },
-      'An address that is neutral and that nothing else uses cures both: ',
+      { class: 'note', style: { marginTop: '8px' } },
+      'A neutral web address that nothing else uses keeps other pages out, and tells the sources nothing about you: ',
       link('how to get one', 'https://github.com/azayfman/eyebrows./blob/main/README.md#what-the-sources-see'),
       '.',
     ),

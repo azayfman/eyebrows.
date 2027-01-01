@@ -12,7 +12,6 @@
     <meta name="description" content="A world monitor and investigation desk built on public sources. Runs in the browser." />
     <meta name="theme-color" content="#0b0910" />
     <meta name="referrer" content="no-referrer" />
-    <script src="js/look.js"></script>
     <!-- A tool for one person: search engines leave it out. A link preview still works. -->
     <meta name="robots" content="noindex, nofollow" />
     <meta property="og:type" content="website" />
@@ -63,6 +62,8 @@
       </ul>
       <p class="vh" role="status"></p>
     </div>
+    <!-- Dark or light. Here, and not further up, so that the cover is there even when this does not arrive. It waits for the stylesheets above, and runs before they are first used. -->
+    <script src="js/look.js"></script>
     <header id="top"></header>
     <main aria-labelledby="where">
       <h1 id="where" class="vh">Highbrow</h1>

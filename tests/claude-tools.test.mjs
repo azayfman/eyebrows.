@@ -173,7 +173,7 @@ for (const [name, ...some] of [
   );
   check(
     `and the reader sees what happened with ${name}`,
-    / can be one of \d+ places, so Claude was asked/.test(r.said.at(-1)),
+    / can mean \d+ places, so Claude was asked/.test(r.said.at(-1)),
     r,
   );
 }
@@ -307,7 +307,7 @@ check(
 await p.locator('.looked summary').last().click();
 check(
   'both steps can be read below the answer',
-  /“Athens” can be one of \d places, so Claude was asked which one it means[\s\S]*of Athens, Greece: 1 item/.test(
+  /“Athens” can mean \d places, so Claude was asked which one[\s\S]*of Athens, Greece: 1 item/.test(
     await p.locator('.looked').last().innerText(),
   ),
   await p.locator('.looked').last().innerText(),

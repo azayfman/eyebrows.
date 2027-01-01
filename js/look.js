@@ -1,5 +1,5 @@
-/* Dark, light, or as the device has it: chosen in Settings. Stands before the stylesheets have drawn anything and in old syntax, so that
-   no page flashes up in the wrong look. Everything else about the light look is in css/light.css. */
+/* Dark, light, or as the device has it: chosen in Settings. Runs before anything is drawn and in old syntax, so that no page
+   flashes up in the wrong look. Everything else about the light look is in css/light.css. */
 (function () {
   var page = document.documentElement,
     device = window.matchMedia('(prefers-color-scheme: light)');

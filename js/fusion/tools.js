@@ -140,7 +140,7 @@ async function place(name, say, step, signal) {
   signal?.throwIfAborted();
   if (l.length === 1) return [l[0], s];
   if (l.length) {
-    s.end(`“${q}” can be one of ${num(l.length)} places, so Claude was asked which one it means`);
+    s.end(`“${q}” can mean ${num(l.length)} places, so Claude was asked which one`);
     throw new Error(
       `“${q}” can mean several places, so nothing was looked up yet. Ask again with the one that is meant, written exactly like this:\n${l
         .slice(0, 12)

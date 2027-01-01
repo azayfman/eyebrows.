@@ -202,7 +202,21 @@ async function alike(q) {
   const best = Math.max(0, ...all.map(x => x.close)),
     least = best > 4 ? 5 : best > 2 ? 3 : best > 1 ? best : rest.length ? 1 : 9,
     l = places(all.filter(x => x.close >= (x.country ? Math.min(least, 4) : least))); // "Congo" is no mere basin
-  return Object.assign(l, { clear: l.length === 1 && sure(l[0], rest.length > 0) });
+  return Object.assign(l, { clear: l.length === 1 && sure(l[0], rest.length > 0) && (await beside(l[0], rest.at(-1))) });
+}
+/* These have islands and lands far away: "Guam, United States", "Tahiti, France", "Greenland, Denmark". */
+const OVERSEAS = /^(AU|DK|FR|GB|NL|NO|NZ|US)$/;
+/** Whether a country, an island, a sea or another area lies in or beside the land that was named with it: Cuba in Portugal is a town. */
+async function beside(x, name) {
+  const land = name && x.box && (x.area || x.country) && (await known(name).catch(() => []))[0];
+  if (!land?.box || (land.country && OVERSEAS.test(land.cc))) return true;
+  const [w, s, e, n] = x.box,
+    [west, south, east, north] = land.box,
+    wide = Math.cos((Math.max(-80, Math.min(80, (s + n) / 2)) * Math.PI) / 180);
+  // in degrees of latitude, and the short way around the world
+  return [-360, 0, 360].some(
+    t => Math.hypot(Math.max(0, w + t - east, west - e - t) * wide, Math.max(0, s - north, south - n)) < 3,
+  );
 }
 /**
  * Whether the only place with a name like the one asked for is the one that is meant. Anywhere in the world there is a town that sounds

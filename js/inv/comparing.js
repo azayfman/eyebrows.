@@ -313,7 +313,8 @@ export function comparePanel(dropZone, stage) {
 /* ---- the small preview inside a photo ---- */
 /** The preview that Photoshop keeps in a part of its own, as the bytes of a JPEG, or null. */
 async function photoshopPreview(f) {
-  const b = new Uint8Array(await f.slice(0, 1e6).arrayBuffer());
+  const head = f.slice(0, 1e6), // f: a file, or its camera data as bytes
+    b = new Uint8Array(head.arrayBuffer ? await head.arrayBuffer() : head);
   for (let i = 0; i + 40 < b.length; i++) {
     // 8BIM, then number 1036
     if (b[i] !== 0x38 || b[i + 1] !== 0x42 || b[i + 2] !== 0x49 || b[i + 3] !== 0x4d || b[i + 4] !== 4 || b[i + 5] !== 0x0c)

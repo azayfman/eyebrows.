@@ -332,6 +332,8 @@ export function mediaTab() {
         source = p.EXIF ? await bare(p.EXIF) : null;
         labels = p['XMP '] ? await p['XMP '].text() : '';
       }
+      // of a Blob the reader sees the first 64 kB only, and notes of AI programs and camera makers are longer
+      if (source && source !== f) source = await source.arrayBuffer();
       if (isRaw(kind)) {
         const d = await rawData(f, kind).catch(() => ({}));
         source = d.source || null;

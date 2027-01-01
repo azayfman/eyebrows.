@@ -48,7 +48,8 @@ export function details(r, near) {
     late = lateness(part || { s }, '');
   return {
     title: r.what,
-    sub: [live ? 'Emergency call' : NAME[r.group], dated(r, s.tz)].join(', '),
+    // the reader's clock may show another hour, and a case is read anywhere
+    sub: `${live ? 'Emergency call' : NAME[r.group]}, ${dated(r, s.tz)}${r.only ? '' : ' there'}`,
     brief: [dated(r, s.tz), r.detail].filter(Boolean).join(', '),
     kind: live ? r.what : NAME[r.group],
     at: r.when,

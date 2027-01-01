@@ -118,7 +118,7 @@ const places = l => one(l.filter(x => !x.area || !l.some(y => y.pop && away(x.la
 async function known(q) {
   const l = await look(q),
     [first, ...rest] = q.split(',').map(x => x.trim());
-  if (l.why) throw new Error(l.why);
+  if (l.why) throw new Error([l.why, l.map(x => x.name).join(' or ')].filter(Boolean).join(' '));
   // written the way it was offered: "Gaza, Province, Mozambique". "Russia, country" is clear as well
   const offered = l =>
     l.find(x => words(full(x)) === words(q) || (x.country && x.same && rest.length === 1 && words(rest[0]) === 'country'));

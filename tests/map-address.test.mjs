@@ -123,6 +123,15 @@ const jobs = [
       await p.evaluate(() => history.length),
     );
     kept = await hashOf(p);
+    await p.locator('.side.r').getByRole('button', { name: 'Link to this' }).click();
+    await p.locator('dialog[open]').getByRole('button', { name: 'Copy link to this view' }).click();
+    check(
+      'the card of a thing has a button for its link',
+      (await p.evaluate(() => window.COPIED.at(-1) === location.href)) && /item=/.test(kept),
+      await p.evaluate(() => [window.COPIED, location.href]),
+    );
+    await p.keyboard.press('Escape');
+    check('closing that window lets nothing go', await p.evaluate(() => !!S.sel));
     await p.keyboard.press('Escape');
     check('letting go takes it out again', await until(p, () => !/item=/.test(location.hash)), await hashOf(p));
     check('address: no errors', !errs.length, errs);

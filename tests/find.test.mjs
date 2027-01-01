@@ -145,7 +145,40 @@ for (const [on, opts] of [
   );
   l = await look('Boeing', 'company');
   check(`${on}: a company can be looked up`, has(l, 'Search further', /^Look up “Boeing” as a company/), l);
+  // a European vehicle number with a letter O in it, where a zero belongs
+  l = await look('WVWZZZ1JZXW00O001', 'vehicle');
+  check(
+    `${on}: a vehicle number with a slip is offered as one, and it says what it is read as`,
+    /^Look up “WVWZZZ1JZXW000001” as a vehicle number.*the letter O as a zero/.test(l['Search further']?.[0]) &&
+      has(l, 'Search further', /“WVWZZZ1JZXW00O001” as a username/) &&
+      !has(l, 'Search further', /^Streets/),
+    l,
+  );
+  const LINK = 'https://example.com/map?pos=2.2945,48.8584';
+  l = await look(LINK, 'Somalia');
+  check(
+    `${on}: a link that does not say which number is the latitude gives both places`,
+    /^48\.85840, 2\.29450 .*Paris.*France/.test(l.Places?.[0]) && /^2\.29450, 48\.85840 .*Somalia/.test(l.Places?.[1]),
+    l,
+  );
+  l = await look('@48.8584,2.2945,17z', 'This position');
+  check(
+    `${on}: a piece of a link is a position, and nobody is offered to look it up`,
+    has(l, 'Places', /^48\.85840, 2\.29450/) && !has(l, 'Search further', /^Streets/),
+    l,
+  );
   check(`${on}: typing asks nobody outside`, !asked.length, asked);
+  for (const text of ['WVWZZZ1JZXW00O001', LINK]) {
+    await p.fill(box, text);
+    await p.press(box, 'Enter');
+    await p.waitForSelector(`${list}:not([hidden]) p.note`, { timeout: 15000 }).catch(() => {});
+    const said = await p.evaluate(s => document.querySelector(s).innerText, list);
+    check(
+      `${on}: Go with “${text}” asks nobody and says why`,
+      !asked.length && (text === LINK ? /does not say which.*48\.85840.*Somalia/s : /number of a vehicle.*Look up/s).test(said),
+      [asked, said],
+    );
+  }
 
   await to(
     'JFK',

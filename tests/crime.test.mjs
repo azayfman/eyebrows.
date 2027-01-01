@@ -5,9 +5,9 @@ import { checks, serve, browser, context, open, together, phone, SLOW } from './
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { both, copied, fireName, highway, portugal, seattle } from '../js/crime/more.js';
-import { covers, lateness, oldCopies } from '../js/crime/search.js';
+import { covers, lateness, oldCopies, says } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
-import { WHY, block, tally, tidy } from '../js/crime/tidy.js';
+import { WHY, block, gather, tally, tidy } from '../js/crime/tidy.js';
 import { american, dated, moment, there } from '../js/crime/time.js';
 import { WHOLE, plain, said, translated } from '../js/crime/words.js';
 import { canberra, sweden } from '../js/crime/world.js';
@@ -415,16 +415,54 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
       lateness({ s: { ...s, late: 'about 5 days later' } }) === 'published about 5 days later',
     [sent(3), sent(40)],
   );
-  const left = tidy(s, [row(1, 'OVERDOSE'), row(2, 'THEFT'), { ...row(3, 'THEFT'), lat: 0, lon: 0 }], at, 1);
+  const left = tidy(s, [row(1, 'OVERDOSE'), row(2, 'THEFT'), { ...row(3, 'THEFT'), lat: 0, lon: 0 }], at, 1),
+    far = { found: left.raw.found.map(r => ({ ...r, k: 6 })), lost: left.raw.lost };
   check(
     'what is left out can be counted again for a shorter time and a smaller circle',
     left.lost === 1 &&
       left.kept === 1 &&
       tally(left.out).kept === 1 &&
       tally(left.out, Infinity).kept === 0 &&
-      tally(left.out, -Infinity, { lat: at.lat + 1, lon: at.lon }, 5).kept === 0,
+      gather(s, left.raw, 1).kept === 1 &&
+      gather(s, far, 5).kept === 0,
     left,
   );
+  {
+    // the worse half of an incident happened a street further on, outside the smaller circle
+    const two = tidy(
+        s,
+        [
+          row('2b', 'BATTERY', { case: 'two', lat: at.lat + 0.01 }),
+          row('2a', 'VANDALISM', { case: 'two' }),
+          row('2c', 'VANDALISM', { lat: at.lat + 0.0093 }),
+        ],
+        at,
+        2,
+      ),
+      say = x => x.rows.map(r => r.what + (r.n || '')).join(),
+      small = [gather(s, two.raw, 1), gather(s, two.raw, 2), gather(s, two.raw, 2)].map(say);
+    check(
+      'a smaller circle made of a larger answer holds what the publisher would have given for it, and the larger one all of it again',
+      small[0] === 'Vandalism' && small[1] === small[2] && small[1] === say(two) && /Battery2/.test(small[1]),
+      small,
+    );
+    const alone = tidy(
+        s,
+        [row('3a', 'BATTERY', { case: 'x' }), row('3b', 'VANDALISM', { case: 'x', lat: at.lat + 0.01 })],
+        at,
+        2,
+      ),
+      [one] = gather(s, alone.raw, 1).rows;
+    check(
+      'and its words are looked through anew',
+      says(one, 'battery') && !says(one, 'vandalism') && says(gather(s, alone.raw, 2).rows[0], 'vandalism'),
+      one,
+    );
+    check(
+      'what lies a little outside the circle is not in it',
+      tidy(s, [row(1, 'THEFT', { lat: at.lat + 0.0093 }), row(2, 'THEFT', { lat: at.lat + 0.0088 })], at, 1).rows.length === 1,
+    );
+  }
   check('reports that all carry one and the same number are not taken for one', tidy(s, stuck, at, 1).rows.length === 6);
   check(
     'neither are those without a number',
@@ -1056,7 +1094,7 @@ export const SOURCES = [
   S('calls', { lat: 40, kind: 'live', lag: 0, late: 'within minutes, later when busy', whole: true }),
   S('monthly', { lat: 45, lag: 60, late: 'about 2 months later', coarse: 'month' }),
   S('police', { lat: -40, calls: true }),
-  S('acts', { lat: -62, holds: 7 }),
+  S('acts', { lat: -62, holds: 7, terms: ['City of Acts, all rights reserved, for general reference and nothing else', 'https://acts.test/terms'] }),
   S('rounds', { lat: -62, calls: true }),
   S('slow', { lat: -40, kind: 'live', lag: 0, hours: 7, late: 'about 7 hours later' }),
   S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 'area', whole: true }),
@@ -1170,12 +1208,14 @@ const start = async (hash, answers, opts = {}) => {
       }, ms),
   };
 };
-const HERE = '#/map/crime/40,-100,Testville';
+const HERE = '#/map/crime/40,-100,Testville',
+  // the other live lists, for "Happening now"
+  QUIET = { 'forest.test': [], 'nightly.test': [], 'left.test': [], 'right.test': [] };
 
 const jobs = [
   /* a search from start to end */
   async () => {
-    const t = await start('#/map/crime', { 'town.test': TOWN, 'county.test': [], 'calls.test': CALLS }),
+    const t = await start('#/map/crime', { 'town.test': TOWN, 'county.test': [], 'calls.test': CALLS, ...QUIET }),
       { p, board } = t;
     await board.waitFor();
     check('nothing is asked before somebody looks for a place', !t.asked.length && /Type a place/.test(await board.innerText()));
@@ -1188,10 +1228,14 @@ const jobs = [
     const over = await p.evaluate(async year => {
       const { overNewYear } = await import(new URL('js/crime/more.js', document.baseURI).href),
         now = [{ id: 'n', case: 'GO-3', what: 'Theft', when: Date.now() }],
-        ask = async (name, since, rows = now) => {
-          const q = { tz: 'America/Chicago', since: Date.parse(since) },
+        ask = async (name, since, rows = now, lat = 40) => {
+          const q = { tz: 'America/Chicago', since: Date.parse(since), box: { s: lat - 0.1, n: lat + 0.1, w: -100.1, e: -99.9 } },
             got = await overNewYear(name, async () => rows)(q);
-          return got.map(r => [r.case, r.what, r.where].join(' ')).join() + (q.partly ? ' partly' : '');
+          return (
+            got.map(r => [r.case, r.what, r.where].join(' ')).join() +
+            (q.partly ? ' partly' : '') +
+            (q.begins ? ' begins ' + new Date(q.begins).toISOString().slice(5, 10) : '')
+          );
         };
       return [
         await ask('old', `${year + 1}-01-05`),
@@ -1200,6 +1244,13 @@ const jobs = [
         await ask('old', `${year}-10-05`, [{ case: 'GO-2', what: 'Robbery', where: 'x' }]),
         await ask('stale', `${year}-12-15`),
         await ask('nobody', `${year}-12-15`),
+        // longer ago than what was kept: with the list emptied, with the old year still in it, and where nothing was kept
+        await ask('old', `${year}-08-05`),
+        await ask('old', `${year}-08-05`, [
+          { case: 'GO-1', what: 'Theft', where: 'x' },
+          { case: 'GO-2', what: 'Robbery', where: 'x' },
+        ]),
+        await ask('old', `${year}-08-05`, [], 50),
       ];
     }, LAST);
     check(
@@ -1212,6 +1263,9 @@ const jobs = [
           'GO-2 Robbery x,GO-1 Theft Downtown',
           'GO-3 Theft  partly',
           'GO-3 Theft  partly',
+          'GO-3 Theft ,GO-1 Theft Downtown,GO-2 Robbery Downtown begins 10-01',
+          'GO-1 Theft x,GO-2 Robbery x',
+          ' begins 10-01',
         ].join('|'),
       over,
     );
@@ -1333,8 +1387,8 @@ const jobs = [
     check('a longer time finds more', await t.says(/4 reported crimes within 5 km/), await t.head());
     const last = new URL(t.asked.findLast(u => u.includes('town.test'))).searchParams;
     check(
-      'the publisher is asked for that circle, and for as much longer as it is late',
-      last.get('km') === '5' && last.get('days') === '95',
+      'the publisher is asked for that circle and a little around it, and for as much longer as it is late',
+      last.get('km') === '5.1' && last.get('days') === '95',
       String(last),
     );
     await p.evaluate(() => (location.hash = '#/map/world'));
@@ -1347,6 +1401,20 @@ const jobs = [
     check('crimes are not among the layers of the world', !/Reported crimes/.test(await p.locator('.side.l').innerText()));
     await p.evaluate(() => (location.hash = '#/map/crime'));
     check('and come back with it', (await t.says(/4 reported crimes within 5 km/)) && (await t.drawn('crime', 4)));
+    /* the whole continent, and back to the place */
+    const zoomed = f => t.until(f);
+    await p.getByRole('tab', { name: 'Happening now' }).click();
+    await zoomed(() => S.map.getZoom() < 4 && !S.map.isMoving());
+    await p.getByRole('tab', { name: 'Near a place' }).click();
+    check(
+      'back from what is happening everywhere, the map goes back to the circle that the list is about',
+      (await t.says(/4 reported crimes within 5 km/)) &&
+        (await zoomed(() => {
+          const c = S.map.getCenter();
+          return S.map.getZoom() > 9 && Math.abs(c.lat - 40) < 0.02 && Math.abs(c.lng + 100) < 0.02 && !S.map.isMoving();
+        })),
+      await p.evaluate(() => [S.map.getZoom(), String(S.map.getCenter())]),
+    );
     check('no errors while searching', !t.errs.length, t.errs);
     await t.ctx.close();
   },
@@ -1450,15 +1518,18 @@ const jobs = [
   /* what is there already is not asked for again; days, hours, words, a table, and a case */
   async () => {
     const many = [
-        ...Array.from({ length: 24 }, (_, i) =>
-          crime('n' + i, i % 2 ? 'THEFT' : 'BATTERY', 6 + (i % 4), { detail: i ? '' : 'Red kayak' }),
-        ),
-        ...Array.from({ length: 30 }, (_, i) => crime('o' + i, 'THEFT', 36 + (i % 9))),
-        crime('day', 'ARSON', 8, { when: moment(there(T0 - 8 * DAY, TZ).slice(0, 10), TZ) }),
-        crime('far', 'ARSON', 7, { lat: 40.03 }),
-      ],
-      t = await start(HERE, {
-        'town.test': many,
+      ...Array.from({ length: 24 }, (_, i) =>
+        crime('n' + i, i % 2 ? 'THEFT' : 'BATTERY', 6 + (i % 4), { detail: i ? '' : 'Red kayak' }),
+      ),
+      // two a day, 31 to 53 days ago
+      ...Array.from({ length: 46 }, (_, i) => crime('o' + i, 'THEFT', 31 + (i % 23))),
+      crime('day', 'ARSON', 8, { when: moment(there(T0 - 8 * DAY, TZ).slice(0, 10), TZ) }),
+      crime('edge', 'ARSON', 7, { lat: 40.0093 }), // 1.03 km away
+      crime('far', 'ARSON', 7, { lat: 40.03 }),
+    ];
+    let begins = 400; // days that the list goes back
+    const t = await start(HERE, {
+        'town.test': u => within(many, u).filter(r => r.when > T0 - begins * DAY),
         'county.test': [],
         'calls.test': [
           crime('c1', 'Alarm', 0.01, { lat: 40.004 }),
@@ -1506,7 +1577,7 @@ const jobs = [
     check('back at the longer time everything is there again', await t.says(/25 reported crimes within 1 km/), await t.head());
     const before = town();
     await board.getByLabel('How far around').selectOption('5');
-    check('a larger circle is asked for', (await t.says(/26 reported crimes within 5 km/)) && town() === before + 1, [
+    check('a larger circle is asked for', (await t.says(/27 reported crimes within 5 km/)) && town() === before + 1, [
       await t.head(),
       t.asked,
     ]);
@@ -1516,6 +1587,14 @@ const jobs = [
       (await t.says(/25 reported crimes within 1 km/)) && town() === before + 1,
       await t.head(),
     );
+    await board.getByLabel('How far around').selectOption('5');
+    check(
+      'back at the larger circle all of it is there again, and not only what lay in the small one',
+      (await t.says(/27 reported crimes within 5 km/)) && (await t.drawn('crime', 27)) && town() === before + 1,
+      [await t.head(), town() - before],
+    );
+    await board.getByLabel('How far around').selectOption('1');
+    await t.drawn('crime', 25);
 
     /* days and hours */
     const days = board.getByRole('group', { name: 'Reports per day' }),
@@ -1559,7 +1638,7 @@ const jobs = [
     await board.getByRole('button', { name: 'Compare with the 30 days before' }).click();
     check(
       'the days before are counted over the same time',
-      await t.says(/25 in the 24 days up to the newest report, \d+ in the 24 days before\. That is \d+% (more|fewer)/),
+      await t.says(/25 in the 24 days up to the newest report, 46 in the 24 days before\. That is 46% fewer/),
       await board.locator('.crimetrend').innerText(),
     );
 
@@ -1598,6 +1677,31 @@ const jobs = [
       return M.c.nodes.map(n => [n.label, sources(n), n.lat, n.lon, n.url].join(' | ')).join();
     });
     check('with its place, its source and the link', /town office \| 40(\.\d+)? \| -100/.test(kept), kept);
+    const note = await p.evaluate(async () => {
+      const { M } = await import(new URL('js/inv/model.js', document.baseURI).href);
+      return [M.c.nodes[0].note, M.c.nodes[0].facts.Date, M.c.nodes[0].at];
+    });
+    check(
+      'its note has the time on the clock there and says so, and its date the same moment in world time',
+      /, \d+ \w+ \d{4}, \d\d:\d\d there\. /.test(note[0]) &&
+        !/UTC/.test(note[0]) &&
+        note[0].includes(dated({ when: Date.parse(note[1].replace(' UTC', 'Z').replace(' ', 'T')) }, TZ) + ' there'),
+      note,
+    );
+
+    /* another place, whose list begins in the middle of the time before */
+    begins = 34;
+    await board.getByLabel('City, address or area').fill('40.0005, -100.0');
+    await board.getByRole('button', { name: 'Search' }).click();
+    await t.says(/25 reported crimes within 1 km of 40\.0005/);
+    const compares = board.getByRole('button', { name: 'Compare with the 30 days before' });
+    check('a comparison does not stay when the place is another', await until(() => compares.isEnabled()));
+    await compares.click();
+    check(
+      'a list that does not go back far enough is not compared, and no rise is made up',
+      await t.says(/nothing that could be compared\. Not compared: town office, because that list does not go back far enough/),
+      await board.locator('.crimetrend').innerText(),
+    );
     check('no errors with the pictures', !t.errs.length, t.errs);
     await t.ctx.close();
   },
@@ -1821,6 +1925,38 @@ const jobs = [
         (await board.locator('.col .btn').count()) === 1,
       await board.innerText(),
     );
+    /* two places of one name */
+    await board.getByLabel('City, address or area').fill('Ottawa');
+    await board.getByRole('button', { name: 'Search' }).click();
+    const twin = board.getByRole('button', { name: /^Ottawa: did you mean Illinois/ });
+    await twin.waitFor();
+    const under = await board.evaluate(el => {
+      const r = el.querySelector('.twins').getBoundingClientRect();
+      return [...el.querySelectorAll('button, select')]
+        .filter(b => !b.closest('.twins'))
+        .filter(b => {
+          const q = b.getBoundingClientRect();
+          return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
+        })
+        .map(b => b.textContent);
+    });
+    check('the other place of the same name is offered without covering a button', !under.length, under);
+    await t.back('90 days');
+    check(
+      'so the days can be pressed at once, and the offer stays',
+      (await board.getByRole('button', { name: '90 days' }).getAttribute('aria-pressed')) === 'true' && (await twin.isVisible()),
+    );
+    await t.back('30 days');
+    await twin.click();
+    await board.locator('.sugg button').first().click();
+    check(
+      'and the other one is a press away',
+      (await until(async () => /41\.3\d+,-88\.8/.test(await p.evaluate(() => location.hash)))) && !(await twin.count()),
+      await p.evaluate(() => location.hash),
+    );
+    await board.getByLabel('City, address or area').fill('Portugal');
+    await board.getByRole('button', { name: 'Search' }).click();
+    await t.says(/No open data about crimes in Portugal is known/);
     /* a list of wildfires is no list of emergency calls */
     await board.locator('.col .btn').click();
     check(
@@ -1982,6 +2118,18 @@ const jobs = [
           )),
       await board.innerText(),
     );
+    const words = await board.locator('.crimeplaces a').evaluateAll(l =>
+      l
+        .filter(a => {
+          const r = document.createRange(),
+            box = a.getBoundingClientRect();
+          r.selectNodeContents(a);
+          const said = r.getBoundingClientRect();
+          return said.left < box.left || said.right > box.right || said.top < box.top || said.bottom > box.bottom;
+        })
+        .map(a => a.innerText),
+    );
+    check('long names of a licence stay inside their button', !words.length, words);
     await board.getByRole('button', { name: /^town/ }).click();
     check('and opens with a press', await t.says(/within 1 km of town/), await board.innerText());
     check('no errors with failing lists', !t.errs.length, t.errs);
@@ -2206,7 +2354,7 @@ const jobs = [
   async () => {
     const t = await start(
         '#/map/crime',
-        { 'town.test': TOWN, 'county.test': [], 'calls.test': CALLS },
+        { 'town.test': TOWN, 'county.test': [], 'calls.test': CALLS, ...QUIET },
         { ...phone, viewport: { width: 360, height: 740 } },
       ),
       { p, board } = t;
@@ -2236,16 +2384,18 @@ const jobs = [
           free: (document.querySelector('.mapview').dataset.sheet === 'board' ? board.top : box.bottom) - box.top,
         };
       });
-    let seen = null;
-    for (let i = 0; i < 200 && !(seen && seen.n > seen.top && seen.s < seen.top + seen.free); i++) {
-      await p.waitForTimeout(100);
-      seen = await free();
-    }
-    check(
-      'the circle lies in the part of the map that the board leaves free, and fills it',
-      seen && seen.n > seen.top && seen.s < seen.top + seen.free && seen.s - seen.n > seen.free * 0.4,
-      seen,
-    );
+    const fits = x => x && x.n > x.top && x.s < x.top + x.free && x.s - x.n > x.free * 0.4,
+      /* Waits until the circle fills the part of the map that is free, and gives what was seen last. */
+      fitted = async () => {
+        let x = null;
+        for (let i = 0; i < 200 && !fits(x); i++) {
+          await p.waitForTimeout(100);
+          x = await free();
+        }
+        return x;
+      };
+    let seen = await fitted();
+    check('the circle lies in the part of the map that the board leaves free, and fills it', fits(seen), seen);
     const then = seen;
     await p.locator('.mobtabs').getByRole('button', { name: 'Map' }).tap();
     for (let i = 0; i < 200 && !(seen && seen.free > then.free * 1.5 && seen.s - seen.n > (then.s - then.n) * 1.5); i++) {
@@ -2256,7 +2406,39 @@ const jobs = [
       then,
       seen,
     ]);
-    await p.locator('.mobtabs').getByRole('button', { name: 'Board' }).tap();
+    const bar = p.locator('.mobtabs').getByRole('button', { name: 'Board' });
+    await bar.tap();
+    /* every way back to the list shows the circle that it is about */
+    await p.getByRole('button', { name: 'Hide board' }).tap();
+    await t.until(() => document.querySelector('.board').hidden);
+    await bar.tap();
+    seen = await fitted();
+    check('so it does after the board was hidden and called back', fits(seen) && (await t.says(/3 reported crimes/)), seen);
+    await p.evaluate(() => (location.hash = '#/map/world'));
+    await t.until(() => S.module === 'world');
+    await p.evaluate(() => {
+      S.map.jumpTo({ center: [10, 50], zoom: 4 });
+      location.hash = '#/map/crime';
+    });
+    await t.says(/3 reported crimes/);
+    seen = await fitted();
+    check('and after a look at another section', fits(seen), seen);
+    await p.getByRole('tab', { name: 'Happening now' }).tap();
+    await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
+    const calls = await p.evaluate(() => {
+      const top = S.map.getContainer().getBoundingClientRect().top,
+        y = lat => S.map.project([-95, lat]).y + top;
+      return [top + S.covered().top, y(49), y(30), document.querySelector('.board .panel').getBoundingClientRect().top];
+    });
+    check(
+      'what is happening now is looked at from afar, and the United States lie in the part that is free',
+      calls.every((y, i) => !i || y > calls[i - 1]),
+      calls,
+    );
+    await p.getByRole('tab', { name: 'Near a place' }).tap();
+    await t.says(/3 reported crimes/);
+    seen = await fitted();
+    check('and after a look at what is happening everywhere', fits(seen), seen);
     const rows = await board
       .locator('.crimekinds .pill')
       .evaluateAll(l => new Set(l.map(x => x.getBoundingClientRect().top)).size);

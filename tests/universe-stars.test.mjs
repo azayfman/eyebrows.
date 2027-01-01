@@ -263,6 +263,16 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
   check('young clusters stand in the clouds that they light', !off.length, off);
   const two = [...clusters.old, ...clusters.young].filter(c => [c[0], ...c[1]].some(n => n.includes(',')));
   check('no cluster has two names in one', !two.length, two);
+  // two clusters were there twice: the catalogue of open ones had them too, at another distance
+  const by = new Map(),
+    again = [];
+  for (const c of [...clusters.old, ...clusters.young])
+    for (const n of [c[0], ...c[1]]) {
+      // h and Chi Persei are two and share this one
+      if (by.has(n) && n !== 'Double Cluster') again.push([n, by.get(n), c[0]]);
+      by.set(n, c[0]);
+    }
+  check('no cluster is there twice', !again.length, again);
   // "Caldwell 86" is a number that hardly anybody uses. It is there for the search only
   const all = [...clusters.old, ...clusters.young],
     rare = all.filter(c => /^Caldwell/.test(c[0])).map(c => c[0]);
@@ -447,8 +457,10 @@ const look = async () => {
     `const C = U.layers.get('constellations'), out = {};
      for (const [k, at] of [['home', [0, 0, 0]], ['Trappist', [12.07, -2.5, -1.1]]]) {
        U.choose(null); U.cam.at = { a: U.anchor('test:' + k, at), p: [0, 1e9, 0] };
-       for (let i = 0; i < 40; i++) { U.draw(); await new Promise(r => setTimeout(r, 15)); }
-       out[k] = C.mid.visible && C.mid.children.filter(m => m.visible).length; } return out;`,
+       const seen = () => C.mid.visible && C.mid.children.filter(m => m.visible).length;
+       // they fade by the clock, and a slow machine draws few pictures in that time
+       for (let i = 0, end = Date.now() + 20000; i < 40 || (k !== 'home' && seen() && Date.now() < end); i++) { U.draw(); await new Promise(r => setTimeout(r, 15)); }
+       out[k] = seen(); } return out;`,
   );
   check('their lines are there at home and gone at the next suns', lines.home > 0 && !lines.Trappist, lines);
   check('a constellation is looked at from home', far.from < 1e13, far);

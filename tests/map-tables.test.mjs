@@ -93,6 +93,12 @@ const jobs = [
     );
     check('phone: the rest says what it is', /Amount/.test(look.said) && look.role === 'cell', look);
     check('phone: nothing runs out of the board', look.aside <= 0, look);
+    const low = await p.evaluate(() =>
+      matchMedia('(pointer: coarse)').matches
+        ? [...document.querySelectorAll('.board button')].filter(b => b.checkVisibility() && b.getBoundingClientRect().height < 40).map(b => b.textContent) // prettier-ignore
+        : [],
+    );
+    check('phone: every button is high enough for a finger', !low.length, low);
     check('phone: a row can be saved', await save(p, board.locator('tbody tr').first()));
     const [x] = await inCase(p);
     check(
@@ -176,6 +182,38 @@ const jobs = [
     );
     check('and one number says how many there are', /3\s*direct neighbours/.test(t), t);
     check('no errors on these boards', !errs.length, errs);
+    await ctx.close();
+  },
+  /* an address with open ports, and a security flaw */
+  async () => {
+    const { ctx, p, errs, board } = await start('#/map/internet', {
+      'internetdb.shodan.io/192.0.2.53': () => J({ ip: '192.0.2.53', ports: [23, 53], hostnames: ['dns.example.com'], tags: [], cpes: [], vulns: ['CVE-2026-0001'] }), // prettier-ignore
+      'ipwho.is/192.0.2.53': () => J({ success: true, latitude: 50, longitude: 8, city: 'Town', country: 'Germany', connection: { asn: 64500, org: 'Example Net' } }), // prettier-ignore
+      'known_exploited_vulnerabilities.json': () =>
+        J({ vulnerabilities: [{ cveID: 'CVE-2026-0001', vendorProject: 'Example', product: 'Router', vulnerabilityName: 'Example Router Flaw', dateAdded: '2026-11-05', requiredAction: 'Install the update.', knownRansomwareCampaignUse: 'Known' }] }), // prettier-ignore
+    });
+    await board.getByRole('tab', { name: 'Devices', exact: true }).click();
+    for (const time of ['first', 'second']) {
+      await board.getByRole('textbox').fill('192.0.2.53');
+      await board.getByRole('button', { name: 'Search', exact: true }).click();
+      await until(p, () => document.querySelectorAll('.board tbody tr').length === 2);
+      const t = await board.innerText();
+      check(`an address with open ports is shown, the ${time} time too`, /Telnet/.test(t) && /Should not face the internet/.test(t) && /dns\.example\.com/.test(t) && /1 possible security flaw/.test(t), t); // prettier-ignore
+    }
+    check(
+      'and is remembered once for the map',
+      await p.evaluate(() => JSON.parse(localStorage['hb.devices']).map(x => x.ip + ' ' + x.ports).join()) === '192.0.2.53 23,53', // prettier-ignore
+    );
+    await board.getByRole('tab', { name: 'Security flaws' }).click();
+    await until(p, () => /Example Router Flaw/.test(document.querySelector('.board tbody')?.textContent));
+    await save(p, board.locator('tbody tr').first());
+    const [x] = await inCase(p);
+    check(
+      'a security flaw is saved with what is known of it',
+      x?.label === 'CVE-2026-0001' && /Example Router Flaw/.test(x.all) && /Install the update/.test(x.all) && /5 Nov 2026/.test(x.all), // prettier-ignore
+      x,
+    );
+    check('no errors with devices', !errs.length, errs);
     await ctx.close();
   },
   /* every table made from the copies of this site has the button */

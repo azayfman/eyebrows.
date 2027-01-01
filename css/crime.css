@@ -188,6 +188,10 @@
 .crimeplaces .row {
   margin-top: 5px;
 }
+/* the name of a place or of a licence can be longer than the line of a phone: then it takes two */
+.crimeboard .row > .btn {
+  white-space: normal;
+}
 
 @media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   /* two lines that slide together, so that the reports begin high up. The faded edge shows that there is more */

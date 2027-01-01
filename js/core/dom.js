@@ -163,11 +163,14 @@ export function tabs(list, cur, pick, { of, ...a } = {}) {
   if (!bs.some(b => b.tabIndex === 0) && bs[0]) bs[0].tabIndex = 0;
   return el;
 }
+/* What h() draws nothing for. */
+const nothing = v => v == null || v === false || v === '' || (Array.isArray(v) && v.every(nothing));
+/** [name, value] in two columns. A value that would show nothing, such as the false of "n > 0 && ...", is left out with its name. */
 export const facts = rows =>
   h(
     'dl',
     { class: 'facts' },
-    rows.filter(r => r && r[1] != null && r[1] !== '').map(([k, v]) => [h('dt', k), h('dd', v)]),
+    rows.filter(r => r && !nothing(r[1])).map(([k, v]) => [h('dt', k), h('dd', v)]),
   );
 /**
  * cols: { t: heading, f: row => cell, n: number column, sort: row => value } (sort makes the heading a button).
@@ -540,6 +543,12 @@ export const day = t => {
   const d = toDate(plain(t));
   return isNaN(d) ? '' : clock(DAY).format(d);
 };
+/**
+ * How a server in a copied list is doing. "online" is what was so on the day it was last seen, and after a few days that is no news
+ * any more.
+ */
+export const serverState = (said, seen) =>
+  !/online/i.test(said) ? 'Offline' : Date.parse(seen) > Date.now() - 4 * 864e5 ? 'Online' : 'Not known now';
 /** Date and time on the viewer's own clock. zone: true adds which clock that is ("GMT-5"); a zone name shows another place's clock. */
 export const when = (t, zone) => {
   t = plain(t);

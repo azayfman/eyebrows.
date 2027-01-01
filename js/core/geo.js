@@ -1,8 +1,9 @@
 import { get, snap } from './net.js';
 import { fold } from './dom.js';
-import { nearestCode, notAName, parseCoords, shortCode } from './coords.js';
+import { eitherWay, nearestCode, notAName, parseCoords, shortCode } from './coords.js';
 import { DISPUTED } from './disputed.js';
-export { notAName, parseCoords };
+import { dist } from './units.js';
+export { eitherWay, notAName, parseCoords };
 const R = Math.PI / 180;
 export function km(a, b, c, d) {
   const x = Math.sin(((c - a) * R) / 2) ** 2 + Math.cos(a * R) * Math.cos(c * R) * Math.sin(((d - b) * R) / 2) ** 2;
@@ -954,18 +955,42 @@ async function byTown({ code, town }, opts) {
       (!out.length && !l.silent ? `The town “${town.slice(0, 60)}” beside this short code was not found. Add its country.` : ''),
   });
 }
+/** Both places that a link can mean which does not say which of its numbers is the latitude, the one closer to a city first. */
+async function bothWays(two) {
+  const l = await Promise.all(
+    two.map(async ([lat, lon]) => {
+      const c = await nearestCity(lat, lon).catch(() => null);
+      return {
+        name: `${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+        sub: c ? `${c.d < 1 ? 'in' : dist(c.d) + ' from'} ${c.name}${c.cc ? ', ' + placeName(c.cc) : ''}` : '',
+        lat,
+        lon,
+        zoom: 15,
+        far: c?.d ?? 0,
+      };
+    }),
+  );
+  return l.sort((a, b) => a.far - b.far);
+}
 /** Who is asked about a place that is not in the bundled list, as it is said wherever one can type one. */
 export const ASKED = 'OpenStreetMap (photon.komoot.io, or nominatim.openstreetmap.org if that fails)';
 /**
  * Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or
- * nominatim.openstreetmap.org). ask: ask it also when the bundled list is sure. silent is true on the list when neither answered. why: a sentence on an empty list, when the text
- * was not looked up at all, because it is a link or a position that cannot be read. deep: see localPlaces().
+ * nominatim.openstreetmap.org). ask: ask it also when the bundled list is sure. silent is true on the list when neither answered. why: a sentence on the list, when the text was not
+ * looked up at all: it is a link or a position that cannot be read, and then the list is empty, or one that can be read in two ways. deep: see localPlaces().
  */
 export async function findPlaces(q, { online = true, ask = false, n = 6, deep = false } = {}) {
   const p = parseCoords(q);
   if (p) return [{ name: p.map(x => x.toFixed(5)).join(', '), lat: p[0], lon: p[1], zoom: 15, sure: true }];
   const why = notAName(q);
-  if (why) return Object.assign([], { why });
+  if (why) {
+    const two = eitherWay(q);
+    return Object.assign(two ? await bothWays(two) : [], {
+      why: two
+        ? 'This link does not say which of its two numbers is the latitude. The place closer to a city stands first.'
+        : why,
+    });
+  }
   const code = shortCode(q);
   if (code) return byTown(code, { online, ask, n });
   const out = await localPlaces(q, n, { deep }),
@@ -1043,10 +1068,13 @@ export async function findPlaces(q, { online = true, ask = false, n = 6, deep = 
   all.silent = silent;
   return all;
 }
-/** The one place a text most likely means, for forms that need a single answer. unsure is true when others share the name. */
+/**
+ * The one place a text most likely means, for forms that need a single answer. unsure is true when others share the name. why: what
+ * there is to know about it, as a sentence, see findPlaces.
+ */
 export async function onePlace(q, opts) {
   const l = await findPlaces(q, opts);
-  return l[0] && { ...l[0], unsure: !l[0].sure && l.length > 1, others: l.slice(1, 4) };
+  return l[0] && { ...l[0], unsure: !l[0].sure && l.length > 1, others: l.slice(1, 4), why: l.why };
 }
 export function sun(date, lat, lon) {
   // altitude and azimuth in degrees (NOAA, about 0.1 degree)

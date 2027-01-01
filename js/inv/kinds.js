@@ -293,8 +293,9 @@ export function guess(text) {
   if (/^(?:bc1[a-z0-9]{25,62}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33}|ltc1[a-z0-9]{25,62})$/.test(s))
     return 'crypto';
   if (/^(?:IMO[\s:]*\d{7}|MMSI[\s:]*\d{9})$/i.test(s)) return 'vessel';
-  if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s)) return 'place';
-  if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
+  if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s, { alone: true }))
+    return 'place';
+  if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s, { alone: true })) return 'place';
   if (isPhone(s)) return 'phone';
   if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
   if (TAIL.test(s)) return 'aircraft';
@@ -353,6 +354,7 @@ const ibanOf = s => {
 const BANK = { AE: [4, 7], AT: [4, 9], BE: [4, 7], CH: [4, 9], DE: [4, 12], DK: [4, 8], ES: [4, 8], FI: [4, 7], FR: [4, 9], GB: [4, 8], IE: [4, 8], IT: [5, 10], LI: [4, 9], LU: [4, 7], NL: [4, 8], NO: [4, 8], PL: [4, 12], PT: [4, 8], SA: [4, 6], SE: [4, 7], TR: [4, 9] }; // prettier-ignore
 const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6], // of a ship's number
   ownCheck = s => [...s].reduce((a, c) => (a * (c > '9' ? 100 : 10) + parseInt(c, 36)) % 97, 0) === 1; // of a legal entity number
+const readAs = ({ vin, as }) => `Read as ${vin}: ${as}, because a vehicle number never has the letters I, O and Q.`;
 /**
  * What a number belongs to when its form or its check digits leave no doubt: { kind, label, facts, what }. Else null.
  * facts: the number under the name that the lookups know it by.
@@ -409,7 +411,7 @@ export function numberOf(text) {
       label: x.vin,
       facts: x.as ? { 'Typed as': s } : {},
       what: 'a vehicle number',
-      note: x.as && `Read as ${x.vin}: ${x.as}, because a vehicle number never has the letters I, O and Q.`,
+      note: x.as && readAs(x),
     };
   return null;
 }
@@ -458,8 +460,9 @@ export function pieces(line) {
 /* Kinds that a text shows by its form alone. */
 const CERTAIN = new Set('domain url ip asn email phone vehicle crypto bank cve hash flight account'.split(' '));
 /**
- * What a text can be looked up as, the likeliest first: { sure, kinds, label, note }. Every search box of the app that takes more than
- * one kind of thing asks here. sure: its form leaves no doubt. note: a sentence about what was read into it.
+ * What a text can be looked up as, the likeliest first: { sure, kinds, label, note, maybe }. Every search box of the app that takes more
+ * than one kind of thing asks here. sure: its form leaves no doubt. note: a sentence about what was read into it. maybe: it can be
+ * a vehicle number with a letter O, I or Q in it where a 0 or 1 belongs, and then { kind, label, note } for that.
  */
 export function ways(text) {
   const s = refang(String(text).trim()),
@@ -468,10 +471,12 @@ export function ways(text) {
   if (CERTAIN.has(kind) || numberOf(s) || /^MMSI[\s:]*\d{9}$/i.test(s))
     return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
   const one = !/\s/.test(s),
+    v = kind !== 'vehicle' && vinOf(s, true),
+    maybe = v?.as && vinLike(s, v.vin) ? { kind: 'vehicle', label: v.vin, note: readAs(v) } : undefined,
     able = [...(kind === 'topic' || kind === 'event' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k =>
       valid(k, clean(k, s)),
     );
-  return { sure: false, kinds: [...new Set(able)], label };
+  return { sure: false, kinds: [...new Set(maybe ? ['vehicle', ...able] : able)], label, maybe };
 }
 function isPhone(s) {
   if (!/^\+?[\d\s().\-/]+$/.test(s)) return false;
@@ -500,7 +505,12 @@ export const vinChecks = s => {
  */
 function vinOf(text, sure = false) {
   const s = String(text).trim(),
-    bare = s.replace(/^(?:VIN|FIN|chassis)(?:[\s-]*(?:no|nr|number|code))?[\s.:#-]+/i, ''),
+    bare = s
+      .replace(/^\*+|\*+$/g, '') // as it is stamped into the frame
+      .replace(
+        /^(?:(?:V\.?I\.?N|F\.?I\.?N|chassis|vehicle(?: identification)?)(?:[\s.-]*(?:no|nr|number|code))?[\s.:#=-]+|VIN(?=\w{17}$))/i,
+        '',
+      ),
     whole = bare.replace(/[\s.-]/g, ''),
     vin = whole.toUpperCase().replace(/I/g, '1').replace(/[OQ]/g, '0');
   if (!/^[A-Z\d]{17}$/.test(vin) || !/[A-Z]/.test(vin) || !/\d/.test(whole)) return null;
@@ -514,6 +524,21 @@ function vinOf(text, sure = false) {
   // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
   const known = !!byCode(vin).land && (whole.match(/\d/g) || []).length > 4;
   return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
+}
+/**
+ * Whether seventeen signs with an I, O or Q among them can be a vehicle number with a slip. European numbers have no check character
+ * that could tell, so this is only good enough for an offer: “WVWZZZ1JZXW00O001”, but not “UNITED NATIONS 2024”.
+ */
+function vinLike(text, vin) {
+  const parts = text.split(/[\s.-]+/),
+    { land, maker } = byCode(vin);
+  return (
+    !!land &&
+    /\d{4}$/.test(vin) &&
+    // a username often ends in a year; a vehicle number has digits further in front too, or begins like those of a known maker
+    (!!maker || /\d/.test(parts.join('').slice(0, 12))) &&
+    (parts.length === 1 || !parts.some(x => /^\p{L}{4,}$/u.test(x)))
+  );
 }
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>

@@ -165,6 +165,13 @@ const SAMEAS = [
   // two places, or two events, of one name are two when they lie in different towns or streets
   LIES = /^(place|event)$/,
   ownersOf = k => OWNERS.find(o => o[1].test(k))?.[0] || [],
+  /** Whether column i says where something lies: what stands above it does, or it holds the numbers of the houses of the streets before it. */
+  isWhere = (heads, rows, i) => saysWhere(heads[i]) || hasHouses(heads, rows, i),
+  hasHouses = (heads, rows, i) => {
+    if (!i || !isHouse(heads[i], heads[i - 1])) return false;
+    const l = rows.slice(0, 300).filter(r => r[i]);
+    return l.length > 0 && l.every(r => /^\d{1,4} ?[a-z]?(?: ?[-–/] ?\d{1,4} ?[a-z]?)?$/i.test(r[i].trim()) && r[i - 1] && !/\d/.test(r[i - 1])); // prettier-ignore
+  },
   /**
    * Whether a column only numbers the rows: 1, 2, 3, or a “Record ID” that stands before the name. It says nothing about the things in
    * them, whatever it is called. head: what stands above it, name: the column with the names.
@@ -261,7 +268,7 @@ export function detailsOf(heads, rows, roles, only = () => true, { kind = '', to
       // a serial number beside two companies is that of what goes from one to the other, and a registration beside a person that of a visit
       if (/^(serial|registration$)/i.test(sameAs(inWords(x))) && nameKind(i) && !owners.includes(nameKind(i)) && !(to >= 0 && owners.includes(toKinds(i)))) return ''; // prettier-ignore
       if (a || b) return a && !(b && toIs.length > nameIs.length) ? 'fact' : 'tofact';
-      if (saysWhere(x, heads[i - 1]) && LIES.test(nameKind(i))) return 'fact';
+      if (isWhere(heads, rows, i) && LIES.test(nameKind(i))) return 'fact';
       return owners.length ? whose(owners, i) : OFPERSON.test(inWords(x)) ? whose(['person'], i) : '';
     },
     open = heads.map((_, i) => i).filter(i => roles[i] && isDetail(roles[i]) && only(i));
@@ -271,7 +278,7 @@ export function detailsOf(heads, rows, roles, only = () => true, { kind = '', to
   }
   const rest = open.filter(i => !(out[i] = told(heads[i], i))),
     // one name can stand for several things, each with its own number, year or place
-    isApart = (x, i) => !counts(rows, i, x, name) && ownersOf(sameAs(inWords(x)) || sameAs(bareOf(x, heads[name])) || inWords(x)).length || (saysWhere(x, heads[i - 1]) && LIES.test(nameKind(i))), // prettier-ignore
+    isApart = (x, i) => !counts(rows, i, x, name) && ownersOf(sameAs(inWords(x)) || sameAs(bareOf(x, heads[name])) || inWords(x)).length || (isWhere(heads, rows, i) && LIES.test(nameKind(i))), // prettier-ignore
     apart = heads.flatMap((x, i) => (/^(lat|lon)$/.test(out[i]) || (out[i] === 'fact' && isApart(x, i)) ? [i] : [])),
     keys = rows.map(r => r[name] && JSON.stringify([r[name], ...apart.map(i => r[i])])),
     // one thing that stands in several rows, each time with another value
@@ -332,7 +339,7 @@ export function headsIn(rows) {
 }
 /** The kind that a word stands for, such as “Company” or “Ship”. */
 const WORDS = {
-  org: 'organisation organization company companies firm business corporation entity agency ngo bank unternehmen firma organisation',
+  org: 'organisation organization company companies firm business corporation entity agency ngo bank unternehmen firma organisation företag bolag selskab virksomhed bedrijf onderneming entreprise société empresa sociedad azienda società spółka yritys',
   person: 'people human individual man woman name personen',
   domain: 'domain site host hostname webseite internet',
   url: 'link web address webpage article uri',
@@ -357,7 +364,8 @@ const SOFT = /^(org|person|topic|place|vessel|username|document|country)$/;
  */
 function kindUnder(head, x, row = []) {
   const g = guess(x),
-    k = saidKind(thing(head)) || row.map(([k]) => ownersOf(k)).find(o => o.length === 1 && o[0] !== 'event')?.[0];
+    // the number of a firm can stand beside one who works there
+    k = saidKind(thing(head)) || row.map(([k]) => ownersOf(k)).find(o => o.length === 1 && o[0] !== 'event' && !(o[0] === 'org' && ((g === 'person' && isNamed(x)) || row.some(([k]) => toKind(k) === 'org'))))?.[0]; // prettier-ignore
   // “Drone DJI” is nobody's name when it stands under “Item” and has a serial number
   if (/^(item|product|device|model|equipment|article|gerät|artikel)$/i.test(thing(head)) && SOFT.test(g) && row.some(([k]) => /^serial number$/i.test(k))) return 'topic'; // prettier-ignore
   if (!/^(org|person|vessel|aircraft|vehicle|place|country|event)$/.test(k)) return g;
@@ -399,7 +407,7 @@ export function detailNames(heads, roles, rows = []) {
     const whose = /^(to|rel)fact$/.test(roles[i]) ? roles[i] : 'fact',
       bare = whose === 'relfact' ? '' : bareOf(x, heads[roles.indexOf(whose === 'fact' ? 'name' : 'to')]),
       own =
-        (isHouse(x, heads[i - 1]) && 'House number') || sameAs(inWords(x)) || sameAs(bare) || (bare || x).replace(/^\p{Ll}/u, c => (bare ? c.toUpperCase() : c)).slice(0, 80) || `Column ${i + 1}`; // prettier-ignore
+        (hasHouses(heads, rows, i) && 'House number') || sameAs(inWords(x)) || sameAs(bare) || (bare || x).replace(/^\p{Ll}/u, c => (bare ? c.toUpperCase() : c)).slice(0, 80) || `Column ${i + 1}`; // prettier-ignore
     let k = detailKey(own);
     if (counts(rows, i, x, roles.indexOf('name')) && numbersOf({ [k]: '1' }).length) k += ' in the list';
     for (let n = 2; had.has(`${whose} ${k.toLowerCase()}`); n++) k = `${own} ${n}`;

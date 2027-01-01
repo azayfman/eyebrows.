@@ -398,7 +398,11 @@ await together(
               far_wordpress: ['Fire in Leeds', 'Flood in York', 'https://blog.example/?p=12'],
               far_ages: ['Missing 14-year-old from Hove', 'Missing 61-year-old from Hove', 'https://police.example/hove'],
               far_km: ['One dead in crash at km 12', 'One dead in crash at km 47', 'https://police.example/a7'],
-              far_building: ['3 killed in strike on building 12', '3 killed in strike on building 40', 'https://news.example/x7Kq2'],
+              far_building: [
+                '3 killed in strike on building 12',
+                '3 killed in strike on building 40',
+                'https://news.example/x7Kq2',
+              ],
               far_york: ['Fire in York', 'Fire in New York', 'https://alarm.example/news'],
               far_watch: ['Tornado watch for Kern County', 'Tornado warning for Kern County', 'https://warn.example/alerts'],
               far_niger: ['Coup attempt in Niger', 'Coup attempt in Nigeria', 'https://news.example/x7Kq2'],

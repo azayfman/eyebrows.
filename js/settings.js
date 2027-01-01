@@ -235,7 +235,7 @@ export function show(at) {
     const openly = how.value === 'open',
       all = chose || how.value === 'pass',
       goes = secret.twins().filter(k => (all ? true : mine.some(([n, x]) => n === k && (!x || openly)))),
-      spare = goes.length && !(await alsoOpen(goes)) ? goes : [],
+      spare = goes.length && !(await (openly && some ? oneOpen : alsoOpen)(goes)) ? goes : [],
       removed = pref('keysgone', {}).at;
     let ok = keepAddress();
     if (newPass) ok = ok && (await vault.close(pass.value, v, { spare }));
@@ -291,6 +291,15 @@ export function show(at) {
         names,
         'Remove it too',
         'Keep it',
+      ),
+    /** Only one key of a name can be kept openly. Gives true when it is the one of this tab. */
+    oneOpen = names =>
+      askKeys(
+        'Which one do you want to keep?',
+        w => `This browser already keeps another ${w} without a lock, perhaps from another tab, and there is room for one. If that one stays, yours is gone when you close this tab.`, // prettier-ignore
+        names,
+        'The one of this tab',
+        'The other one',
       );
   let opening = false;
   const unlock = h(
@@ -325,6 +334,11 @@ export function show(at) {
     btn('Unlock', null, 'hot', { type: 'submit' }),
   );
   const gate = h('div'),
+    beside = h(
+      'p',
+      { class: 'note', hidden: true },
+      'Another key is kept without a lock, and it is in use while these are locked.',
+    ),
     tests = [btn('Test the key', testClaude, 'sm'), btn('Test the key', testShodan, 'sm')],
     unlocked = h(
       'div',
@@ -374,6 +388,7 @@ export function show(at) {
     // not just hidden, or a browser would offer a password for it
     if (locked !== before)
       set(gate, locked ? unlock : before && h('p', { class: 'note', tabindex: -1 }, 'Your keys are open now.'));
+    beside.hidden = !(locked && secret.anyKept());
     unlocked.hidden = locked || !vault.exists();
     showHow();
   };
@@ -440,6 +455,7 @@ export function show(at) {
     h('h3', 'Keys and the relay'),
     h('p', { class: 'note' }, 'Everything works without these. Each one adds something.'),
     gate,
+    beside,
     h('h3', 'Claude'),
     h(
       'p',

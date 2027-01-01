@@ -80,6 +80,8 @@ function visit(ctx) {
     'hashchange',
     () => {
       if (location.hash === '#/map/crime/now' && !wide.on) S.openBoard('now');
+      // the way from Help and from the search at the top: to the box where one types a place
+      if (location.hash === '#/map/crime/near') S.el.querySelector('.crimefind') ? ctx.sheet('board') : S.openBoard('near');
       const p = inAddress();
       if (p && !same(p, now.at)) S.openBoard('near', p);
     },
@@ -661,12 +663,13 @@ export function near(ctx, wish) {
   const there = h('span', { class: 'row' }),
     offer = () => {
       const p = here(),
-        other = p?.name && p.by !== 'crime' && !same(p, now.at) && (now.at || p.own);
+        other = p?.name && p.by !== 'crime' && !same(p, now.at);
       there.hidden = !other;
       set(there, other && btn('Near ' + (p.own ? 'your location' : p.name), () => (p.own ? goOwn(p.lat, p.lon) : go(p))));
     };
   offer();
-  const off = onHere(() => (el.isConnected ? offer() : off()));
+  // all through the visit, also while the map is out of the page: this board is still here when the reader comes back
+  ctx.signal.addEventListener('abort', onHere(offer));
   const el = h(
     'div',
     { class: 'crimeboard' },
@@ -702,8 +705,14 @@ export function near(ctx, wish) {
   matchMedia(COMPACT).addEventListener('change', turned, { signal: ctx.signal });
   addEventListener('hb:sides', turned, { signal: ctx.signal });
   // a visit without a place begins with the one that was looked at in another part of the app
-  const last = here(),
-    first = wish || inAddress() || (!now.at && last?.name && !last.own ? last : null);
+  const elsewhere = () => {
+      const p = here();
+      return !now.at && p?.name && !p.own ? p : null;
+    },
+    first = wish || inAddress() || elsewhere();
+  // so does one that goes on after the reader was there and has not had a place yet
+  const returned = () => el.isConnected && here()?.by !== 'crime' && elsewhere() && go(elsewhere());
+  addEventListener('hb:shown', returned, { signal: ctx.signal });
   if (first && !same(first, now.at)) go(first);
   else if (now.at) {
     ring(ctx);

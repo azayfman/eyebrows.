@@ -1,0 +1,140 @@
+// The shared place, for parts that were open already: the map offers what was chosen elsewhere, and Crime hears of it while it is away.
+import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
+const { base, close } = await serve(),
+  br = await browser({ maps: true }),
+  { check, done } = checks('carry-back'),
+  CHICAGO = { geolocation: { latitude: 41.87811, longitude: -87.62983 }, permissions: ['geolocation'] };
+
+/** Opens a screen and gives what the jobs below need. */
+async function start(name, hash, opts) {
+  const c = await context(br, opts),
+    { p, errs } = await open(c, base, hash),
+    comes = (f, x) =>
+      p.waitForFunction(f, x, { timeout: 25000 }).then(
+        () => true,
+        () => false,
+      ),
+    now = () =>
+      p.evaluate(() => [
+        location.hash,
+        document.querySelector('.strip')?.textContent,
+        document.querySelector('.crimefind')?.textContent,
+        document.querySelector('.seltitle')?.textContent,
+      ]);
+  await p.waitForFunction(() => window.highbrowStarted, null, { timeout: 30000 });
+  return {
+    c,
+    p,
+    comes,
+    go: h => p.evaluate(x => (location.hash = x), h),
+    ok: async (what, f, x) => check(`${name}: ${what}`, await comes(f, x), await now()),
+    not: async (what, f, x) => check(`${name}: ${what}`, !(await p.evaluate(f, x)), await now()),
+    /** Chooses a place in Cameras. */
+    async cams(place) {
+      await p.evaluate(() => (location.hash = '#/cameras'));
+      await p.fill('.camscreen input[type=search]', place);
+      await p.press('.camscreen input[type=search]', 'Enter');
+      await comes(x => document.querySelector('.camhead')?.textContent.includes(x), place);
+    },
+    async help(line) {
+      await p.click('#top button[aria-label="Help"]');
+      await p.click(`dialog[aria-label="Help"] button:text-is("${line}")`);
+    },
+    async end() {
+      check(`${name}: without errors`, !errs.length, errs.join(' | '));
+      await c.close();
+    },
+  };
+}
+/* run in the page */
+const button = ([where, text]) =>
+    [...document.querySelectorAll(where + ' button')].some(b => b.textContent === text && b.offsetWidth > 0),
+  center = async () => {
+    const c = (await import('./js/map/map.js')).worldView().map.getCenter();
+    return [c.lat, c.lng];
+  };
+
+const jobs = [];
+for (const [on, opts] of [
+  ['computer', { viewport: { width: 1280, height: 800 } }],
+  ['phone', phone],
+]) {
+  jobs.push(async () => {
+    const t = await start(on, '#/cameras', opts),
+      near = async (lat, lon) => {
+        const [a, b] = await t.p.evaluate(center);
+        return Math.hypot(a - lat, b - lon) < 1.5;
+      };
+    await t.cams('Oslo');
+    await t.go('#/map/world');
+    await t.ok('the map offers the place that was chosen in Cameras', button, ['.strip', 'Show Oslo']);
+    check(`${on}: and does not move by itself`, !(await near(59.9, 10.7)));
+    await t.p.click('.strip button:text-is("Show Oslo")');
+    await t.ok('one press, and its card is there', () => document.querySelector('.seltitle')?.textContent === 'Oslo');
+    await t.ok(
+      'and the map goes there',
+      async () => {
+        const c = (await import('./js/map/map.js')).worldView().map.getCenter();
+        return Math.hypot(c.lat - 59.9, c.lng - 10.7) < 1.5;
+      },
+      null,
+    );
+    await t.not('then it is offered no longer', button, ['.strip', 'Show Oslo']);
+
+    // Crime keeps its board while the map is out of the page
+    await t.go('#/map/crime');
+    await t.ok('Crime begins with it', () => /,Oslo$/.test(location.hash));
+    await t.cams('Denver');
+    await t.p.goBack();
+    await t.ok('back in Crime, the newer place is offered', button, ['.crimefind', 'Near Denver']);
+    await t.p.click('.crimefind button:text-is("Near Denver")');
+    await t.ok('and Crime goes there', () => /,Denver$/.test(location.hash));
+    await t.not('then it is offered no longer', button, ['.crimefind', 'Near Denver']);
+    await t.cams('Boston');
+    await t.help('Look for crimes near a place');
+    await t.ok('the same when one comes through Help', button, ['.crimefind', 'Near Boston']);
+    await t.go('#/map/world');
+    await t.ok('and on the map itself', button, ['.strip', 'Show Boston']);
+    await t.end();
+  });
+  jobs.push(async () => {
+    const t = await start(on + ', Crime without a place', '#/map/crime', opts);
+    await t.ok('asks for one', () => /Type a place to see/.test(document.querySelector('.crimeboard')?.textContent));
+    await t.cams('Boston');
+    await t.p.goBack();
+    await t.ok('begins with the one chosen meanwhile', () => /,Boston$/.test(location.hash));
+    await t.go('#/map/crime/now');
+    await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));
+    await t.help('Look for crimes near a place');
+    await t.ok('Help leads from the live list to the search', () => document.querySelector('.crimefind')?.offsetWidth > 0);
+    await t.end();
+  });
+}
+jobs.push(async () => {
+  const t = await start('own place', '#/cameras', CHICAGO),
+    bare = () => t.p.evaluate(() => !/\d\.\d/.test(location.hash));
+  await t.p.click('.camscreen button:text-is("Near me")');
+  await t.ok('Cameras shows it', () => document.querySelector('.camhead')?.textContent === 'Near your location');
+  await t.go('#/map/world');
+  await t.ok('the map offers it', button, ['.strip', 'Show your location']);
+  await t.p.click('.strip button:text-is("Show your location")');
+  await t.ok('and shows it', () => document.querySelector('.seltitle')?.textContent === 'Your location');
+  for (const [name, right] of [
+    ['Crimes', () => [...document.querySelectorAll('.crimefind button')].some(b => b.textContent === 'Near your location')],
+    ['Cameras', () => document.querySelector('.camscreen')],
+    ['Night sky', () => document.querySelector('#astroplace')?.value === 'My location'],
+    ['Open in Geoint', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
+  ]) {
+    await t.go('#/map/world');
+    await t.comes(button, ['.strip', 'Show your location']);
+    if (!(await t.p.locator('.seltitle').isVisible())) await t.p.click('.strip button:text-is("Show your location")');
+    await t.p.click(`[aria-label="More about this place"] button:text-is("${name}")`);
+    await t.ok(`${name} has it`, right);
+    check(`own place: and it never stands in the address of ${name}`, await bare(), t.p.url());
+  }
+  await t.end();
+});
+await together(jobs, e => check('runs to its end', false, String(e.stack || e).slice(0, 400)));
+await br.close();
+close();
+done();

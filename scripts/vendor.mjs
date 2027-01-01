@@ -13,6 +13,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
   packages = path.join(root, 'vendor/node_modules');
@@ -26,8 +27,10 @@ export const MADE = {
     "export { parquetMetadataAsync, parquetRead } from 'hyparquet'; export { compressors } from 'hyparquet-compressors';",
   'vendor/satellite.js': "export { json2satrec, propagate, gstime, eciToGeodetic, degreesLat, degreesLong } from 'satellite.js';",
   'vendor/three.mjs': "export * from 'three';",
+  'vendor/zxing.mjs': "export { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';",
 };
-/* file: a file of a package, taken as it is. Only the line that points to its source map is left out. */
+/* file: a file of a package, taken as it is, or packed when its name here ends in .gz. Only the line that points to its source map is
+   left out. */
 export const TAKEN = {
   'vendor/maplibre-gl.mjs': 'maplibre-gl/dist/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs': 'maplibre-gl/dist/maplibre-gl-worker.mjs',
@@ -36,7 +39,11 @@ export const TAKEN = {
   'scripts/vendor/h3.cjs': 'h3-js/dist/h3-js.umd.js',
   'vendor/libheif.mjs': 'libheif-js/libheif-wasm/libheif.js',
   'vendor/libheif.wasm': 'libheif-js/libheif-wasm/libheif.wasm',
+  'vendor/tesseract.mjs': 'tesseract.js-core/tesseract-core-simd-lstm.js',
+  'vendor/tesseract.wasm.gz': 'tesseract.js-core/tesseract-core-simd-lstm.wasm',
+  'vendor/tesseract-eng.gz': '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
   'vendor/tz-lookup.js': '@photostructure/tz-lookup/tz.js',
+  'vendor/zxing.wasm': 'zxing-wasm/dist/reader/zxing_reader.wasm',
   ...Object.fromEntries(
     ['ibm-plex-mono 400', 'ibm-plex-mono 500', 'ibm-plex-sans 400', 'ibm-plex-sans 500', 'ibm-plex-sans 600']
       .concat('saira-condensed 500', 'saira-condensed 600')
@@ -47,10 +54,11 @@ export const TAKEN = {
 /* Files that are no modules get a last line that makes them one: [what goes, what comes]. */
 const MODULE = {
   'vendor/libheif.mjs': [/$/, '\nexport default libheif;\n'],
+  'vendor/tesseract.mjs': [/if\(typeof exports===.*$/s, 'export default TesseractCore;\n'],
   'vendor/tz-lookup.js': [/"undefined"!=typeof module&&.*$/s, 'export default tzlookup;\n'],
 };
 /* Their part of LICENSES.txt is written by hand; the whole text of libheif's licence has its own file. */
-const OWN_WORDS = ['libheif-js', '@photostructure/tz-lookup'];
+const OWN_WORDS = ['libheif-js', '@photostructure/tz-lookup', '@tesseract.js-data/eng'];
 const HEAD = /^== (\S+) (\d\S*)(.*)$/;
 
 /** All files as they come out: [Map of name to bytes, Map of package to version]. */
@@ -82,14 +90,16 @@ async function make() {
     const b = await fs.readFile(path.join(packages, from));
     out.set(
       f,
-      /\.(woff2|wasm)$/.test(f)
+      /\.(woff2|wasm)$/.test(f) || from.endsWith('.gz')
         ? b
-        : Buffer.from(
-            b
-              .toString()
-              .replace(/\/\/# sourceMappingURL=\S*\s*$/, '')
-              .replace(...(MODULE[f] || ['', ''])),
-          ),
+        : f.endsWith('.gz')
+          ? gzipSync(b, { level: 9 })
+          : Buffer.from(
+              b
+                .toString()
+                .replace(/\/\/# sourceMappingURL=\S*\s*$/, '')
+                .replace(...(MODULE[f] || ['', ''])),
+            ),
     );
     await use(from.match(/^(?:@[^/]+\/)?[^/]+/)[0]);
   }
@@ -178,6 +188,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const [f, b] of out) {
       const had = await fs.readFile(path.join(root, f)).catch(() => null);
       if (had?.equals(b)) continue;
+      // another version of Node may pack the same thing differently
+      if (had && f.endsWith('.gz') && gunzipSync(had).equals(gunzipSync(b))) continue;
       changed.push(f);
       if (!process.argv.includes('--check')) await fs.writeFile(path.join(root, f), b);
     }

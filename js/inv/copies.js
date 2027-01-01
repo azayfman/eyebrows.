@@ -226,7 +226,11 @@ export const askOne = (o, here) =>
             less && h('div', { class: 'fine' }, `Only here: ${less}.`),
           ),
         ),
-        h('p', { class: 'note' }, 'When you replace it, the one that is here now goes into the bin for 30 days.'),
+        h(
+          'p',
+          { class: 'note' },
+          'When you replace it, the one that is here now goes into the bin for 30 days, with its evidence.',
+        ),
         h(
           'div',
           { class: 'row', style: { marginTop: '10px' } },
@@ -356,6 +360,7 @@ export function copyBox({ small = false, names = ['Save everything', 'Open every
     );
   const soon = () => el.isConnected && draw();
   for (const e of ['copied', 'saved', 'cases', 'dropped']) bus.addEventListener(e, soon);
+  addEventListener('hb:cases', soon); // opened, or no longer locked
   draw().catch(() => set(say, ''));
   return el;
 }

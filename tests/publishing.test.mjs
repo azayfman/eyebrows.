@@ -216,7 +216,8 @@ function run(script, args, { answers = [], env = {}, files = {} } = {}) {
       };
     },
     now = make({
-      'sw.js': "const BUILD = '__BUILD__',\n  MARKS = {};\nconst FILES = [\n  'js/main.js',\n];\n",
+      'sw.js':
+        "const BUILD = '__BUILD__',\n  MARKS = {};\nconst FILES = [\n  'js/main.js',\n];\nconst LATER = [\n  'js/map/map.js',\n];\n",
       'vendor/hyparquet.js': '',
       'scripts/stamp.mjs': fs.readFileSync(path.join(root, 'scripts/stamp.mjs'), 'utf8'),
     }),

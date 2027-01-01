@@ -13,7 +13,8 @@ const vec = ({ lat, lon }) => [
     const l = Math.hypot(...a);
     return l > 1e-9 ? a.map(x => x / l) : null;
   },
-  spot = ([x, y, z]) => ({ lat: Math.asin(z) / RAD, lon: Math.atan2(y, x) / RAD });
+  // never the very pole: every way from there leads to the south, and the map would stop somewhere beside it
+  spot = ([x, y, z]) => ({ lat: Math.max(-89.9, Math.min(89.9, Math.asin(z) / RAD)), lon: Math.atan2(y, x) / RAD });
 /* The one that is furthest from c. */
 const furthest = (c, l) => l.reduce((a, b) => (dot(c, b) < dot(c, a) ? b : a));
 /* The middle of the smallest circle around points that fit on one half of the Earth: it goes to the furthest one in ever smaller steps. */

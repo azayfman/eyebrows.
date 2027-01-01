@@ -319,6 +319,17 @@ check(
     i => /BADEGE/i.test(i.label) && /UN Security Council/.test(i.facts.Lists || i.facts.List),
   ),
 );
+// one list writes T-Bank and another TBank, and the US writes Center where the UK writes Centre
+for (const [is, ...asks] of [
+  [/^(?:the )?t-?bank$/i, 'T-Bank', 'TBank', 't bank'],
+  [/^(?:the )?special technology cent(?:er|re)(?: llc)?$/i, 'Special Technology Center', 'Special Technology Centre'],
+]) {
+  const want = file.data.filter(r => is.test(r[1])).map(r => `${r[0]}: ${r[1]}`);
+  for (const q of asks) {
+    const l = (await ask(q, { kind: 'org' })).items.filter(i => /^Full name/.test(i.facts.Match)).map(i => i.label);
+    check(`“${q}” finds every list it is on, however that writes it`, want.length && want.every(x => l.includes(x)), [want, l]);
+  }
+}
 check(
   'one letter off is found, and said to be',
   /Nearly/.test((await ask('Eric Badegge', { kind: 'person' })).items[0]?.facts.Match || ''),

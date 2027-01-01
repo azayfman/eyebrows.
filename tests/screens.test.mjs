@@ -41,6 +41,16 @@ await Promise.all(
         await p.waitForTimeout(900);
         const t = await p.innerText('#view');
         check(r + ' has content', t.length > 60 && (!text || t.includes(text)), t.slice(0, 80));
+        const odd = await p.evaluate(() =>
+          [...document.querySelectorAll('[aria-label], [title], [placeholder]')]
+            .filter(e =>
+              ['aria-label', 'title', 'placeholder'].some(a =>
+                /^(false|true|null|undefined|NaN)?$/.test(e.getAttribute(a) ?? 'x'),
+              ),
+            )
+            .map(e => e.outerHTML.slice(0, 120)),
+        );
+        check(r + ': nothing is called “false” or has an empty name', !odd.length, odd.slice(0, 4));
         check(r + ' fits the width', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       } catch (e) {
         check(r, false, e.message.split('\n')[0]);

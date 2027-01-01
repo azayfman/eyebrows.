@@ -136,6 +136,7 @@ const FILES = [
   'js/inv/itemside.js',
   'js/inv/jobbar.js',
   'js/inv/jobs.js',
+  'js/inv/endings.js',
   'js/inv/kinds.js',
   'js/inv/linkform.js',
   'js/inv/letters.js',

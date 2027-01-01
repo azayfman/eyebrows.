@@ -49,7 +49,7 @@ export function makeSide(U, H, list) {
       button = btn([icon(id), !round && h('span', { class: 'tx' }, name)], () => (now === id ? shut(true) : open(id)), cls, {
         'aria-expanded': false,
         'aria-controls': body.id,
-        'aria-label': round && name,
+        'aria-label': round ? name : null, // the others have their name written on them
         title: name,
       });
     all.set(id, { el, body, head, button, sheet: makeSheet(U, el, { onshut: () => shut() }) });

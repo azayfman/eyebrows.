@@ -457,7 +457,6 @@ function build() {
       else delete S.kind[id];
       renarrow(id);
     }
-    D.order();
     cones();
     area.now();
   }
@@ -472,7 +471,6 @@ function build() {
       S.data[id] = d;
       if (!same) {
         D.draw(id, d);
-        D.order(); // what it was drawn with may have been made anew
         film.renew(id, d);
       }
       if (S.viewData[id]) D.show('L-' + id, false);
@@ -521,7 +519,6 @@ function build() {
     } else {
       if (LAYERS[id].load) await refresh(id);
       if (LAYERS[id].view && S.on.has(id)) await inView(id);
-      D.order();
     }
     cones();
     area.draw();
@@ -1689,7 +1686,10 @@ function build() {
     layerPanel();
     paintCountries(S.measure);
     area.now();
-    if (!feedP.hidden) showFeed();
+    if (news) {
+      news.items = news.items.map(x => ({ ...x, ...x.anew?.() }));
+      paintFeed();
+    }
     if (S.sel?.place) S.go(S.sel.place, true);
     else if (S.sel?.placeName) place(...S.at);
     else if (S.sel && d && i < d.n) select(described(layer, d, i), S.at, { quiet: true });
@@ -1974,65 +1974,70 @@ function build() {
   });
 
   /* ---- news and alerts ---- */
-  let feedFor, feedKey;
+  let feedFor, feedKey, news;
   const units = () => (imperial() ? 'miles' : 'km'),
     newsItem = x => ({ ...x, news: units(), facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])] }); // prettier-ignore
+  function paintFeed() {
+    const { items, failed, old } = news;
+    const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
+    if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
+    const l = items.slice(0, 60),
+      k = l.map(x => x.title).join() + failed + old,
+      line = x => [
+        h('span', { class: 't' }, x.title),
+        h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
+      ];
+    // a list somebody is walking through with the keyboard stays as it is until it has really changed
+    if (k === feedKey && feedB.contains(document.activeElement)) return;
+    feedKey = k;
+    set(
+      feedB,
+      failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
+      old.length > 0 &&
+        h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
+      l.length
+        ? h(
+            'ul',
+            { class: 'list' },
+            l.map(x =>
+              h(
+                'li',
+                x.lat != null
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'item',
+                        onclick: () => {
+                          bar.leap();
+                          select(newsItem(x), [x.lon, x.lat]);
+                          fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
+                        },
+                      },
+                      line(x),
+                    )
+                  : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
+              ),
+            ),
+          )
+        : h('p', { class: 'note' }, 'Nothing new.'),
+    );
+  }
   async function showFeed() {
     const id = S.module;
     if (feedFor !== id) {
       feedFor = id;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, spinner());
     }
     try {
-      const { items, failed, old } = await feed(id);
+      const got = await feed(id);
       if (S.module !== id) return;
-      const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
-      if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
-      const l = items.slice(0, 60),
-        k = l.map(x => x.title).join() + failed + old,
-        line = x => [
-          h('span', { class: 't' }, x.title),
-          h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
-        ];
-      // a list somebody is walking through with the keyboard stays as it is until it has really changed
-      if (k === feedKey && feedB.contains(document.activeElement)) return;
-      feedKey = k;
-      set(
-        feedB,
-        failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
-        old.length > 0 &&
-          h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
-        l.length
-          ? h(
-              'ul',
-              { class: 'list' },
-              l.map(x =>
-                h(
-                  'li',
-                  x.lat != null
-                    ? h(
-                        'button',
-                        {
-                          type: 'button',
-                          class: 'item',
-                          onclick: () => {
-                            bar.leap();
-                            select(newsItem(x), [x.lon, x.lat]);
-                            fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
-                          },
-                        },
-                        line(x),
-                      )
-                    : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
-                ),
-              ),
-            )
-          : h('p', { class: 'note' }, 'Nothing new.'),
-      );
+      news = got;
+      paintFeed();
     } catch (e) {
       if (S.module !== id) return;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, h('p', { class: 'err' }, e.message), btn('Try again', showFeed, 'sm'));
     }
   }
@@ -2417,13 +2422,19 @@ function build() {
     for (const i of fresh.filter(i => LAYERS[i].heavy)) if (!signal.aborted && S.on.has(i)) await turn(i, true, true);
   };
   /* The flight under way, so that it can be started again. A map whose screen is not shown yet, as right after it was built, has
-     no size: a flight would lead to the wrong place or end when the size comes. So it waits for that. */
+     no size: a flight would lead to the wrong place or end when the size comes. And until its style is there it does not know that the
+     Earth is round. So a flight waits for both. */
   let trip = null,
-    held = false, // it waits for the map to get a size
+    held = false, // it waits
+    styled = false,
     starting = false;
+  map.once('style.load', () => {
+    styled = true;
+    if (held) trip?.();
+  });
   function travel(run) {
     trip = () => {
-      held = !box.clientWidth;
+      held = !box.clientWidth || !styled;
       if (held) return;
       starting = true;
       making = null;
@@ -2442,29 +2453,22 @@ function build() {
   map.on('moveend', () => {
     if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
   });
-  /* Up close the map is flat, and there it would bend the goal of a flight to what a flat map can show: who leaves a street to see the
-     Earth from the north would arrive over the equator. So the limits of the flat map are off until the globe is there.
-     go(): sets out. */
+  /* Sets out: go() starts the flight. Up close the map is flat, and there it would bend the goal to what a flat map can show: who leaves
+     a street to see the Earth from the north would arrive over the equator. So the limits of the flat map are off during such a flight. */
   function takeOff(go) {
     map.stop();
     if (!isPlane()) return go();
-    const back = () => {
-      if (map.isMoving() && isPlane()) return;
-      map.off('move', back);
-      map.off('moveend', back);
-      map.setTransformConstrain(null);
-    };
     map.setTransformConstrain((center, zoom) => ({ center, zoom }));
-    map.on('move', back);
-    map.on('moveend', back);
+    map.once('moveend', () => map.setTransformConstrain(null)); // it has arrived, or somebody has taken hold of the map
     go();
-    if (map.isMoving()) return;
-    back(); // who asked for less movement is there already, as well as the flat map could tell
-    if (!isPlane()) go();
+    // who asked for less movement is there already, as well as the flat map could tell. Now it is a globe, and can do it exactly
+    if (!map.isMoving() && !isPlane()) go();
   }
   /** A short flight. What will be on screen at the end is fetched at the start. zoom: a number, or a function that says it when the
    *  flight begins. circle: the one it goes to, see circled(). */
-  function fly(at, zoom = map.getZoom(), circle = null, more = {}) {
+  function fly([lon, lat], zoom = map.getZoom(), circle = null, more = {}) {
+    // every way from a pole leads to the south, and the map would stop somewhere beside it
+    const at = [lon, Math.max(-89.9, Math.min(89.9, lat))];
     if (tilt === 'hand') tilt = 'auto';
     shows(circle);
     const to = () => (typeof zoom === 'function' ? zoom() : zoom);

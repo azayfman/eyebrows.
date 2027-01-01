@@ -49,17 +49,19 @@ const inText = r => [
 ].filter(Boolean); // prettier-ignore
 /**
  * The addresses that an account attaches to posts about different things, such as a page with all warnings of a state or all victims of
- * a gang, as “account address”. Two posts can be about one article: then they do not begin with the same words, as those of a robot do.
+ * a gang, as “account address”. Two posts can be about one article: then they do not begin with the same words, as those of a robot do:
+ * “Flash Flood Warning for Kern County” and “Flood Warning for Inyo County” have two of their first three words in common.
  */
 function overviews(rows, key) {
   const texts = new Map(),
-    begin = t => t.split(' ').slice(0, 3).join(' ');
+    begin = t => [...new Set(t.split(' '))].slice(0, 3),
+    alike = ([a, b]) => begin(a).filter(w => begin(b).includes(w)).length > 1;
   for (const r of rows) {
     const a = linkOf(r.link),
       t = bare(r.text || r.t);
     if (a && r.who && t && !isOne(a)) (texts.get(key(r, a)) || texts.set(key(r, a), new Set()).get(key(r, a))).add(t);
   }
-  return new Set([...texts].filter(([, s]) => s.size > 2 || (s.size > 1 && new Set([...s].map(begin)).size < 2)).map(x => x[0]));
+  return new Set([...texts].filter(([, s]) => s.size > 2 || (s.size > 1 && alike([...s]))).map(x => x[0]));
 }
 /** One row for everything that says the same or points to the same page: [{ ...first, same: [the others] }], in the given order. */
 export function folded(rows) {

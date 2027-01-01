@@ -64,6 +64,8 @@ const TOPICS = [
   ],
   ['gdacs', ['gdacs'], /\b(natural )?disasters?( alerts?)?\b/g, 'alert alerts natural'],
 ];
+/* What the two lists of a topic hold, for saying which of it is not known. */
+const IN_LIST = { outages: 'outages', ooni: 'blocked sites and apps', ransom: 'claims by gangs', cyber: 'security headlines' };
 /* The words every question is made of. None of them is ever something to look for. */
 const ASKING = new Set(
   `a about above across after again against ago all almost alone along already also although always am among an and another any anybody anyone
@@ -248,7 +250,9 @@ export function analyst(q, x, no = '') {
   }
   // a count over some days is not complete when some papers only offer their last hours
   const thinOf = p => {
-    const short = p?.from && p.from < now - 25 * HOUR ? reach(outlets(x.state, x.off), (now - p.from) / HOUR, now).short : '';
+    // "before Christmas" has no beginning: there the day before it says enough
+    const from = p && (p.from || p.to - DAY),
+      short = p && from < now - 25 * HOUR ? reach(outlets(x.state, x.off), (now - from) / HOUR, now).short : '';
     return short && short + '\n';
   };
   /** What several papers wrote about in a time, and only what they wrote then. */
@@ -356,12 +360,20 @@ export function analyst(q, x, no = '') {
       .map(id => [id, Math.min(...pool.filter(i => i.feed === id).map(i => i.at))])
       .filter(([id, t]) => t < Infinity || (x.state[id]?.n === 0 && past.to < now - DAY)),
     from = ([id, t]) => `he list “${nameOf(id)}” ${t < Infinity ? `goes back to ${day(t)} only` : 'has no entries now'}`,
+    // those that begin after all of the time meant: then it says nothing that they have nothing
+    late = begin.filter(([, t]) => t >= past.to),
+    unknown = late.length > 0 && late.length === begin.length,
+    // where only one of two lists begins too late, the other one can still answer
+    lists = topic && (unknown ? topic[1] : topic[1].filter(id => !late.some(b => b[0] === id))),
     goes = begin
-      .filter(([, t]) => t > past.from + DAY)
-      .map(b => `T${from(b)}${b[1] < Infinity ? ', so nothing from before that is counted here' : ''}.\n`)
+      .map(b =>
+        late.includes(b)
+          ? `T${from(b)}, so I cannot say which ${IN_LIST[b[0]] || 'entries'} there were${at}${ago}.\n`
+          : b[1] > past.from + DAY && (past.from || b[1] > now - 730 * DAY)
+            ? `T${from(b)}${b[1] < Infinity ? ', so nothing from before that is counted here' : ''}.\n`
+            : '',
+      )
       .join(''),
-    // all of the time meant lies before the lists begin: then it says nothing that they have nothing
-    unknown = begin.length > 0 && begin.every(([, t]) => t >= past.to),
     cannot = () => ({
       t: `${first_}T${begin.map(from).join(' and t')}, so I cannot say what there was${at}${ago}${rest.length ? ` with ${said}` : ''}.`,
       gap: lack(topic[1]),
@@ -371,7 +383,7 @@ export function analyst(q, x, no = '') {
   const inTime = i => i.at <= now && within(i, past),
     all = pool.filter(i => inTime(i) || (!topic && !past && i.feed === 'launches')),
     near = all.filter(here),
-    list = topic && topic[1].map(id => `“${nameOf(id)}”`).join(' and '),
+    list = topic && lists.map(id => `“${nameOf(id)}”`).join(' and '),
     thin = topic ? '' : thinOf(past);
 
   /* ---- a place inside a country that no entry names: the country is another answer, and is called so ---- */
@@ -404,12 +416,13 @@ export function analyst(q, x, no = '') {
         items: lands.length ? small : [],
       });
     }
+    const entries = pool.filter(i => lists.includes(i.feed));
     if (!near.length)
       return done(
         wider(near)?.items?.length
           ? wider(near)
           : {
-              t: `No entry under ${list}${at}${ago}.${pool.length && topic[1].some(k => x.state[k]?.n != null) ? ` The ${topic[1].length > 1 ? 'lists have' : 'list has'} ${plural(pool.length, 'entry', 'entries')} in all.` : ''}`,
+              t: `${old(near, id)}No entry under ${list}${at}${ago}.${entries.length && lists.some(k => x.state[k]?.n != null) ? ` The ${lists.length > 1 ? 'lists have' : 'list has'} ${plural(entries.length, 'entry', 'entries')} in all.` : ''}`,
             },
       );
     if (id === 'volcanoes') {

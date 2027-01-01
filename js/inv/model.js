@@ -565,6 +565,7 @@ export const back = () => goBack(undo, redo),
    Items: { id, kind, label, x, y, by, more: other sources, at, facts, said: { fact: sources }, url, note, lat, lon, color, pin, hide,
             was: other names it is known by, as [kind, name], done: { lookup: time }, miss: { lookup: what went wrong }, changes }
    Links: { id, a, b, label, c: 3 certain | 2 likely | 1 name match only, maybe: c < 2, by, more, facts, at,
+            said: { fact: sources }, only for those that the source in "by" did not give,
             via: the lookup that gave it, seen: when it last did, gone: since when it no longer does, note,
             checked: when the person checked it, hand: its sureness was set by hand, set: facts set by hand,
             was: its wordings before it was changed, as "a|b|label" } */
@@ -756,6 +757,32 @@ export function putFact(n, key, value, by = 'You') {
   if (whose.includes(by)) n.said[key] = whose.filter(x => x !== by);
   return put(`${key} (${by})`);
 }
+/** Who gave a detail of a link. Most are from the source of the link, so only the others are written down. */
+const toldBy = (e, k) => e.said?.[k] || [e.set?.includes(k) ? 'You' : e.by],
+  /** Takes away what needs no writing down. */
+  plainly = e => {
+    for (const [k, l] of Object.entries(e.said || {}))
+      if (!(k in (e.facts || {})) || (l.length === 1 && l[0] === e.by)) delete e.said[k];
+    if (e.said && !Object.keys(e.said).length) delete e.said;
+  };
+/** Writes one detail of a link, by the same rules as one of an item. What was set or taken away by hand stays as it is. */
+function putAbout(e, key, value, by) {
+  if (!given(value) || e.set?.includes(key)) return;
+  e.facts ||= {};
+  if (key in e.facts) e.said = { ...e.said, [key]: toldBy(e, key) };
+  putFact(e, key, value, by);
+  plainly(e);
+}
+/**
+ * The name for an answer that differs from the one that is there, such as “Stake (in “b2024.csv”)”. An answer that is there under such a
+ * name already keeps it, and one of another wording gets a number, so that it takes the place of none.
+ */
+function beside(facts, key, value, whose) {
+  for (let i = 1; ; i++) {
+    const k = `${key} (${whose}${i > 1 ? `, ${i}` : ''})`;
+    if (!(k in facts) || String(facts[k]) === String(value)) return k;
+  }
+}
 const MOVES = /^(vessel|aircraft|vehicle)$/;
 /**
  * Adds or updates one item. from = { node, rel, c, maybe, back, via } links it to an existing one. far: how many km two
@@ -880,7 +907,7 @@ export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 
     ])
       (around().get(x) || around().set(x, new Set()).get(x)).add(y);
   }
-  for (const [k, v] of Object.entries(about || {})) if (given(v) && !e.set?.includes(k)) (e.facts ||= {})[k] = text(v);
+  for (const [k, v] of Object.entries(about || {})) putAbout(e, k, v, by);
   if (via) {
     e.via = via;
     e.seen = Date.now();
@@ -904,9 +931,11 @@ export function editLink(e, { label = e.label, c = e.c, note, turn: round = fals
   for (const [k, v] of Object.entries(facts || {})) {
     if (String(e.facts?.[k] ?? '') === String(v)) continue;
     e.set = [...new Set([...(e.set || []), k])];
+    delete e.said?.[k];
     if (v === '') delete e.facts?.[k];
     else (e.facts ||= {})[k] = v;
   }
+  plainly(e);
 }
 /** Takes links away by hand. A lookup that finds them again leaves them out. */
 export function unlink(l) {
@@ -1069,24 +1098,28 @@ function absorb(n, o, other, as) {
     if (f === 'Also known as') continue;
     const who = o.said?.[f]?.length ? o.said[f] : [o.by];
     // an answer that differs keeps the name of the item it came from
-    if (f in n.facts && String(n.facts[f]) !== String(v)) putFact(n, `${f} (${whose})`, v, who[0]);
-    else for (const w of who) putFact(n, f, v, w);
+    const k = f in n.facts && String(n.facts[f]) !== String(v) ? beside(n.facts, f, v, whose) : f;
+    for (const w of who) putFact(n, k, v, w);
   }
   for (const s of [o.by, ...(o.more || [])]) also(n, s); // who gave a detail came with it
   if (o.url && !n.url) n.url = o.url;
-  else if (o.url && o.url !== n.url) putFact(n, `Source page (${whose})`, o.url, o.by);
+  else if (o.url && o.url !== n.url) putFact(n, beside(n.facts, 'Source page', o.url, whose), o.url, o.by);
   if (o.lat != null && n.lat == null) [n.lat, n.lon] = [o.lat, o.lon];
-  else if (o.lat != null && Math.hypot(o.lat - n.lat, o.lon - n.lon) > 0.01)
-    putFact(n, `Position (${whose})`, `${o.lat}, ${o.lon}`, o.by);
+  else if (o.lat != null && Math.hypot(o.lat - n.lat, o.lon - n.lon) > 0.01) {
+    const at = `${o.lat}, ${o.lon}`;
+    putFact(n, beside(n.facts, 'Position', at, whose), at, o.by);
+  }
   if (o.files) n.files = allFiles(n, o);
   if (o.kept) n.kept = Math.max(o.kept, n.kept || 0);
   if (o.color && !n.color) n.color = o.color;
   if (o.pin) n.pin = true;
   if (!o.hide) delete n.hide;
-  if (o.note && !n.note?.includes(o.note)) n.note = [n.note, o.note].filter(Boolean).join('\n');
+  if (o.note) n.note = joined(n.note, o.note);
   n.at = Math.min(n.at, o.at);
   n.done = { ...o.done, ...n.done };
   n.miss = { ...o.miss, ...n.miss };
+  // what the checks of both found, the newest first, as watch.js keeps it
+  if (o.changes) n.changes = [...(n.changes || []), ...o.changes].sort((a, b) => b.t - a.t).slice(0, 20);
 }
 /** The other names that came with that. by: the items that were joined. */
 function alsoKnown(n, other, by) {
@@ -1094,39 +1127,74 @@ function alsoKnown(n, other, by) {
   n.facts['Also known as'] = [...other].join('; ');
   n.said['Also known as'] = [...new Set(by.flatMap(o => o.said?.['Also known as'] || []).concat('You'))];
 }
-/** Links, watches and refusals of items that went into others now belong to those, and the items go. into: Map(number -> new number). */
-function movedTo(into) {
+const joined = (a, b) => [a, b && !a?.includes(b) && b].filter(Boolean).join('\n'); // two notes as one
+/** All that link e knows goes to link to, which says the same of the same two. whose: what an answer that differs is called by. */
+function absorbLink(to, e, whose) {
+  if (!to.hand) {
+    to.c = e.hand ? e.c : Math.max(to.c, e.c);
+    to.maybe = to.c < 2;
+  }
+  const facts = (to.facts ||= {}),
+    said = {}, // who gave what is there now, worked out before the sources of both are put together
+    kept = new Set(to.set);
+  for (const k of Object.keys(facts)) said[k] = toldBy(to, k);
+  for (const [f, v] of Object.entries(e.facts || {})) {
+    const k = f in facts && String(facts[f]) !== String(v) ? beside(facts, f, v, whose) : f;
+    facts[k] = v;
+    said[k] = [...new Set([...(said[k] || []), ...toldBy(e, f)])];
+    if (e.set?.includes(f)) kept.add(k);
+  }
+  // what the person took away there stays away, unless this one has it
+  for (const f of e.set || []) if (!(f in (e.facts || {})) && !(f in facts)) kept.add(f);
+  sources(e).forEach(s => also(to, s));
+  for (const k of kept) delete said[k]; // that is what “set” says
+  to.said = said;
+  plainly(to);
+  if (!Object.keys(facts).length) delete to.facts;
+  if (kept.size) to.set = [...kept];
+  if (e.was) to.was = [...new Set([...(to.was || []), ...e.was])];
+  if (e.files) to.files = allFiles(to, e);
+  if (e.note) to.note = joined(to.note, e.note);
+  for (const f of ['hand', 'checked', 'via', 'seen']) if (e[f] && !to[f]) to[f] = e[f];
+}
+/** A link between two items that are one now has nowhere to lead. What was written down about it stays with the item. */
+function keepLink(n, e) {
+  for (const [f, v] of Object.entries(e.facts || {}))
+    for (const w of toldBy(e, f)) putFact(n, beside(n.facts, f, v, e.label.slice(0, 60)), v, w);
+  if (e.files) n.files = allFiles(n, e);
+  if (e.note) n.note = joined(n.note, e.note);
+}
+/**
+ * Links, watches and refusals of items that went into others now belong to those, and the items go. into: Map(number -> new number).
+ * whose(number): what an answer of a link of that item is called by, when the link that is there says something else.
+ */
+function movedTo(into, whose) {
   const c = C(),
-    to = i => into.get(i) ?? i;
+    to = i => into.get(i) ?? i,
+    moves = e => into.has(e.a) || into.has(e.b);
   if (c.targets.some(t => into.has(t))) c.targets = [...new Set(c.targets.map(to))];
   const links = new Map(),
     renewed = s => {
       const [a, b, ...l] = s.split('|');
       return linkKey(to(a), to(b), l.join('|'));
     };
-  for (const e of c.edges) {
+  // the links that were at the item that stays come first: theirs are the answers that keep their names
+  for (const e of [...c.edges.filter(e => !moves(e)), ...c.edges.filter(moves)]) {
+    const by = moves(e) ? whose(into.has(e.a) ? e.a : e.b) : e.by;
     e.a = to(e.a);
     e.b = to(e.b);
-    if (e.a === e.b) continue;
+    if (e.a === e.b) {
+      keepLink(node(e.a), e);
+      continue;
+    }
     if (e.was) e.was = e.was.map(renewed);
     const q = linkKey(e.a, e.b, e.label),
-      was = links.get(q);
-    if (was) {
-      if (!was.hand) {
-        was.c = e.hand ? e.c : Math.max(was.c, e.c);
-        was.maybe = was.c < 2;
-      }
-      sources(e).forEach(s => also(was, s));
-      if (e.facts) was.facts = { ...e.facts, ...was.facts };
-      if (e.files) was.files = allFiles(was, e);
-      if (e.note && !was.note?.includes(e.note)) was.note = [was.note, e.note].filter(Boolean).join('\n');
-      for (const f of ['hand', 'checked', 'via', 'seen']) if (e[f] && !was[f]) was[f] = e[f];
-      if (e.was || e.set)
-        [was.was, was.set] = [e.was, e.set].map((l, i) => [...new Set([...((i ? was.set : was.was) || []), ...(l || [])])]);
-    } else links.set(q, e);
+      same = links.get(q);
+    same ? absorbLink(same, e, by) : links.set(q, e);
   }
+  const stay = new Set(links.values());
   c.off = [...new Set(c.off.map(renewed))];
-  c.edges = [...links.values()];
+  c.edges = c.edges.filter(e => stay.has(e));
   c.nodes = c.nodes.filter(x => !into.has(x.id));
 }
 /** Joins items into the first one. Nothing is lost: other names, answers that differ, sources, position and "watched" all move over. */
@@ -1139,7 +1207,7 @@ export function merge(ids) {
   const other = new Set((n.facts['Also known as'] || '').split('; ').filter(Boolean));
   for (const o of others) absorb(n, o, other);
   alsoKnown(n, other, [n, ...others]);
-  movedTo(new Map(others.map(o => [o.id, k])));
+  movedTo(new Map(others.map(o => [o.id, k])), i => others.find(o => o.id === i).label.slice(0, 60));
   changed();
   pick([k]);
   log(`You merged ${others.map(o => `“${o.label}”`).join(', ')} into “${n.label}”`);
@@ -1147,7 +1215,8 @@ export function merge(ids) {
 /**
  * Puts items of another case into this one, with the links between them. An item that is here already takes in what is new about it, by
  * the same rules as everywhere: things of one name whose facts differ stay two. ids: which items, or nothing for the whole case; then
- * its questions, its summary, what is watched and what was refused come along too. Gives { added, met, links }.
+ * its questions, its summary, what is watched and what was refused come along too. Gives { added: new items, met: items that were here
+ * already, links: new links, known: links that were here already }.
  */
 export function pour(from, ids) {
   const c = C(),
@@ -1215,20 +1284,18 @@ export function pour(from, ids) {
       return linkKey(to(a), to(b), l.join('|'));
     },
     both = s => s.split('|', 2).every(i => came.has(i));
+  const lines = from.edges
+    .filter(e => came.has(e.a) && came.has(e.b))
+    .map(o => {
+      const e = marked(copy(o));
+      if (links.has(e.id)) e.id = uid();
+      [e.a, e.b] = [to(e.a), to(e.b)];
+      if (e.was) e.was = e.was.map(renewed);
+      e.at = now;
+      return e;
+    });
   c.nodes = [...c.nodes, ...came.values()];
-  c.edges = [
-    ...c.edges,
-    ...from.edges
-      .filter(e => came.has(e.a) && came.has(e.b))
-      .map(o => {
-        const e = marked(copy(o));
-        if (links.has(e.id)) e.id = uid();
-        [e.a, e.b] = [to(e.a), to(e.b)];
-        if (e.was) e.was = e.was.map(renewed);
-        e.at = now;
-        return e;
-      }),
-  ];
+  c.edges = [...c.edges, ...lines];
   if (!ids) {
     const pair = p => pairKey(...p.split('|').map(to));
     c.targets = [...new Set([...c.targets, ...from.targets.map(to)])];
@@ -1257,7 +1324,7 @@ export function pour(from, ids) {
     absorb(n, o, other, `in “${called}”`);
     alsoKnown(n, other, [n, o]);
   }
-  movedTo(into);
+  movedTo(into, () => `in “${called}”`);
   // a link that was taken away here is wanted again when it is brought along by hand
   const keys = new Set(c.edges.map(e => linkKey(e.a, e.b, e.label)));
   c.off = c.off.filter(k => !keys.has(k));
@@ -1268,10 +1335,12 @@ export function pour(from, ids) {
       const n = came.get(i);
       if (!c.apart.includes(pairKey(t.id, n.id)) && !differ(n, t)) connect(n, t, SAME, { c: 1, by: 'Highbrow' });
     }
+  const stay = new Set(c.edges);
   return {
     added: list.length - meets.size,
     met: [...meets.keys()].filter(i => !came.get(i).ref).length,
     links: Math.max(0, c.edges.length - before),
+    known: lines.filter(e => !stay.has(e)).length,
   };
 }
 export function pick(ids) {
@@ -1393,6 +1462,10 @@ function tidy(c) {
     e.maybe = e.c < 2;
     more(e);
     if (e.facts != null && !plainObj(e.facts)) delete e.facts;
+    if (e.said != null) {
+      e.said = Object.fromEntries(Object.entries(plainObj(e.said) ? e.said : {}).map(([k, l]) => [k, who(l, e.by)]));
+      plainly(e);
+    }
     for (const k of ['was', 'set'])
       if (e[k] != null) {
         e[k] = texts(e[k]);

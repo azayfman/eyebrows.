@@ -19,10 +19,11 @@ async function proofOf(c, ids) {
     );
   return files.filter(f => shas.has(f.sha));
 }
-export const SAYS = ({ added, met, links, files }) =>
+export const SAYS = ({ added, met, known, links, files }) =>
   [
     added && `${plural(added, 'new item')}`,
-    met && `${plural(met, 'item')} that ${met === 1 ? 'was' : 'were'} there already and now ${met === 1 ? 'has' : 'have'} both`,
+    met &&
+      `${plural(met, 'item')}${known ? ` and ${plural(known, 'link')}` : ''} that ${met + known === 1 ? 'was' : 'were'} there already and now ${met + known === 1 ? 'has' : 'have'} both`,
     links && plural(links, 'link'),
     files && plural(files, 'evidence file'),
   ]

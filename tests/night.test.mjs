@@ -431,7 +431,9 @@ async function look() {
     n = await frames();
   await p.click('label:has-text("Milky Way")');
   await p.waitForFunction(n => +[...document.querySelectorAll('.stage canvas')].find(c => c.names).dataset.frames > n, n);
-  const off = await light();
+  // that picture may have been on its way before the press
+  let off = await light();
+  for (let i = 0; i < 20 * SLOW && !(on.right > off.right * 1.15); i++) (await p.waitForTimeout(150), (off = await light()));
   check('the Milky Way shines on the right, where Sagittarius is, and can be switched off', on.right > off.right * 1.15, [
     on,
     off,

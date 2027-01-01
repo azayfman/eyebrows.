@@ -133,8 +133,8 @@ async function desk(opts = {}) {
     /** Reads, and gives what is said when it is done. */
     async read() {
       await press('Read it');
-      await part.locator('.spin').first().waitFor();
-      await part.locator('.spin').waitFor({ state: 'detached', timeout: 40000 * SLOW });
+      // the button is off from the press until the answer is there, however soon that is
+      await part.locator('.btn:enabled', { hasText: /^Read it$/ }).waitFor({ timeout: 40000 * SLOW });
       return state.innerText();
     },
     /** Where the box is, in parts of what is shown: left, top, width, height. */

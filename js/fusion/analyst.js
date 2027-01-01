@@ -64,6 +64,8 @@ const TOPICS = [
   ],
   ['gdacs', ['gdacs'], /\b(natural )?disasters?( alerts?)?\b/g, 'alert alerts natural'],
 ];
+/* What the two lists of a topic hold, for saying which of it is not known. */
+const IN_LIST = { outages: 'outages', ooni: 'blocked sites and apps', ransom: 'claims by gangs', cyber: 'security headlines' };
 /* The words every question is made of. None of them is ever something to look for. */
 const ASKING = new Set(
   `a about above across after again against ago all almost alone along already also although always am among an and another any anybody anyone
@@ -95,7 +97,9 @@ const AWAY =
 /** Rockets are fired at Ukraine and not launched from there: the words after "at", "into" or "against" begin with a country. */
 const aimed = (s, countries) => {
   const to = /\b(?:rockets?|launch\w*)\b.*?\b(?:at|into|against|towards?) (?:the )?(.+)/.exec(s)?.[1];
-  return !!to && countries.named(to).some(c => to.startsWith(c.said)) && !/\bspace ?(port|center|centre|base)\b/.test(to);
+  // at Haifa or Tel Aviv, but in Florida they start
+  const there = to ? [...countries.named(to), ...(/\brockets?\b/.test(s) ? countries.places(to).filter(p => !p.code) : [])] : [];
+  return there.some(c => to.startsWith(c.said)) && !/\bspace ?(port|center|centre|base)\b/.test(to);
 };
 /** Whether an item is about a place inside a country: its text names it, or USGS wrote "Ridgecrest, CA". */
 const atPlace = (i, p) =>
@@ -137,7 +141,7 @@ export function analyst(q, x, no = '') {
     time = timeIn(
       fold(names.left)
         .replace(/\b(per|each|every) (day|week|month|year)\b/g, ' ')
-        .replace(/(\bhow (?:many|often)\b.*)\ba (day|week|month)\b(?! (?:ago|from|later|before))/g, '$1')
+        .replace(/(\bhow (?:many|often)\b.*)\ba (day|week|month|year)\b(?! (?:ago|from|later|before))/g, '$1')
         .replace(/\b(launch\w*|rockets?|flights?) (of|in) the (?=(week|month|year)\b)/g, '$1 $2 this '),
       now,
     ),
@@ -149,15 +153,17 @@ export function analyst(q, x, no = '') {
   if (!topic && !loud && /\bWHO\b/.test(q)) topic = named('who');
   const regions = x.countries.regions(q), // Latin America and others that are no country
     split = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
-    bare = inFull(x.countries.without(q)),
-    left = split(bare),
-    /** The words to look for: everything that is not a country, the topic, the time or part of the question itself. */
+    // "so far this year": neither word is one to look for, but "far right" is
+    bare = inFull(x.countries.without(q)).replace(/\b(so far|thus far|to date|(up |un)?till? now|up to now)\b/gi, ' ');
+  let left = split(bare);
+  const /** The words to look for: everything that is not a country, the topic, the time or part of the question itself. */
     toFind = (topic, dated) => {
       const idle = new Set([topic?.[3] || ''].flat().flatMap(w => w.split(' '))),
         // the names of rockets are kept apart
         l = (topic?.[0] === 'launches' ? split(namesIn(bare).left) : left).filter(w => {
           const k = fold(w);
           if (topic && k.replace(topic[2], '') !== k && !apps.includes(k)) return false;
+          if (topic?.[0] === 'launches' && /^\d+(st|nd|rd|th)$/.test(k)) return false; // the 2nd launch of the year
           if (banned && k.replace(BLOCKED, '') !== k) return false;
           if (dated && k.split(/[.-]/).every(w => time?.words.has(w))) return false;
           if (changed && VISIT.test(k)) return false;
@@ -172,7 +178,14 @@ export function analyst(q, x, no = '') {
   if (byName) topic = named('launches');
   const hacked = ['ransom', 'hack'].includes(topic?.[0]), // then “hospitals” are also the victims filed under healthcare
     termsOf = (l, within = [...x.items, ...back]) => [
-      ...searchTerms(l.filter(w => !regions.includes(w)).join(' '), null, { hacked, within }),
+      ...searchTerms(
+        l
+          .filter(w => !regions.includes(w))
+          .map(w => (/ /.test(w) ? `“${w}”` : w))
+          .join(' '),
+        null,
+        { hacked, within },
+      ),
       // “South American” is also found as South America
       ...regions.map(say => ({ say, test: i => wordsIn(i).text.includes(' ' + fold(say).replace(/n?s?$/, '')) })),
     ],
@@ -197,6 +210,20 @@ export function analyst(q, x, no = '') {
     return other && !other.items?.length && /^Nothing collected/m.test(other.t)
       ? { ...other, t: `${other.t} The list of rocket launches does not have it either.` }
       : other;
+  }
+  // “Uganda launches oil exports”: what is launched matters, and few reports on it have the word “launch” as well
+  if (no === 'launches' && left.some(w => /^launch/i.test(w))) {
+    const all = left,
+      l = termsOf(toFind(topic, true));
+    if (!x.items.some(i => here(i) && l.every(t => t.test(i)))) {
+      left = left
+        .filter(w => !/^(launch\w*|dates?|upcoming)$/i.test(w))
+        // “Switch 2” is the name, and not “switch”
+        .flatMap((w, i, l) =>
+          /^\d\d?$/.test(w) ? [] : /^\d\d?$/.test(l[i + 1]) && toFind(topic, true).includes(w) ? `${w} ${l[i + 1]}` : w,
+        );
+      if (!topic && !toFind(topic, true).length) left = all;
+    }
   }
   let rest = toFind(topic, true),
     past = time?.back || null, // the time meant
@@ -225,7 +252,9 @@ export function analyst(q, x, no = '') {
   }
   // a count over some days is not complete when some papers only offer their last hours
   const thinOf = p => {
-    const short = p?.from && p.from < now - 25 * HOUR ? reach(outlets(x.state, x.off), (now - p.from) / HOUR, now).short : '';
+    // "before Christmas" has no beginning: there the day before it says enough
+    const from = p && (p.from || p.to - DAY),
+      short = p && from < now - 25 * HOUR ? reach(outlets(x.state, x.off), (now - from) / HOUR, now).short : '';
     return short && short + '\n';
   };
   /** What several papers wrote about in a time, and only what they wrote then. */
@@ -333,12 +362,20 @@ export function analyst(q, x, no = '') {
       .map(id => [id, Math.min(...pool.filter(i => i.feed === id).map(i => i.at))])
       .filter(([id, t]) => t < Infinity || (x.state[id]?.n === 0 && past.to < now - DAY)),
     from = ([id, t]) => `he list “${nameOf(id)}” ${t < Infinity ? `goes back to ${day(t)} only` : 'has no entries now'}`,
+    // those that begin after all of the time meant: then it says nothing that they have nothing
+    late = begin.filter(([, t]) => t >= past.to),
+    unknown = late.length > 0 && late.length === begin.length,
+    // where only one of two lists begins too late, the other one can still answer
+    lists = topic && (unknown ? topic[1] : topic[1].filter(id => !late.some(b => b[0] === id))),
     goes = begin
-      .filter(([, t]) => t > past.from + DAY)
-      .map(b => `T${from(b)}${b[1] < Infinity ? ', so nothing from before that is counted here' : ''}.\n`)
+      .map(b =>
+        late.includes(b)
+          ? `T${from(b)}, so I cannot say which ${IN_LIST[b[0]] || 'entries'} there were${at}${ago}.\n`
+          : b[1] > past.from + DAY && (past.from || b[1] > now - 730 * DAY)
+            ? `T${from(b)}${b[1] < Infinity ? ', so nothing from before that is counted here' : ''}.\n`
+            : '',
+      )
       .join(''),
-    // all of the time meant lies before the lists begin: then it says nothing that they have nothing
-    unknown = begin.length > 0 && begin.every(([, t]) => t >= past.to),
     cannot = () => ({
       t: `${first_}T${begin.map(from).join(' and t')}, so I cannot say what there was${at}${ago}${rest.length ? ` with ${said}` : ''}.`,
       gap: lack(topic[1]),
@@ -348,7 +385,7 @@ export function analyst(q, x, no = '') {
   const inTime = i => i.at <= now && within(i, past),
     all = pool.filter(i => inTime(i) || (!topic && !past && i.feed === 'launches')),
     near = all.filter(here),
-    list = topic && topic[1].map(id => `“${nameOf(id)}”`).join(' and '),
+    list = topic && lists.map(id => `“${nameOf(id)}”`).join(' and '),
     thin = topic ? '' : thinOf(past);
 
   /* ---- a place inside a country that no entry names: the country is another answer, and is called so ---- */
@@ -381,12 +418,13 @@ export function analyst(q, x, no = '') {
         items: lands.length ? small : [],
       });
     }
+    const entries = pool.filter(i => lists.includes(i.feed));
     if (!near.length)
       return done(
         wider(near)?.items?.length
           ? wider(near)
           : {
-              t: `No entry under ${list}${at}${ago}.${pool.length && topic[1].some(k => x.state[k]?.n != null) ? ` The ${topic[1].length > 1 ? 'lists have' : 'list has'} ${plural(pool.length, 'entry', 'entries')} in all.` : ''}`,
+              t: `${old(near, id)}No entry under ${list}${at}${ago}.${entries.length && lists.some(k => x.state[k]?.n != null) ? ` The ${lists.length > 1 ? 'lists have' : 'list has'} ${plural(entries.length, 'entry', 'entries')} in all.` : ''}`,
             },
       );
     if (id === 'volcanoes') {

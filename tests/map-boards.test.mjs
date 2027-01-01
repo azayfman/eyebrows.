@@ -508,6 +508,18 @@ const jobs = [
     await until(p, () => /^Corner 0/.test(document.querySelector('.wall .t')?.innerText));
     const near = await names();
     check('cameras: from close up the nearest come first', near.slice(0, 4).join() === 'Corner 0,Bridge,Corner 1,Corner 2', near);
+    const miles = us =>
+        p.evaluate(async us => (await import(new URL('js/core/units.js', document.baseURI).href)).setUnits(us), us),
+      far = () => p.locator('.wall .tile .s').allInnerTexts(),
+      km = await far();
+    await miles(true);
+    const mi = await far();
+    await miles(false);
+    check(
+      'cameras: how far away they are follows the choice of miles at once',
+      km.length > 3 && km.some(t => / km away/.test(t)) && mi.some(t => / mi away/.test(t)) && !mi.some(t => /\d k?m\b/.test(t)),
+      [km, mi],
+    );
     const first = board.locator('.wall .tile').first();
     check(
       'cameras: the picture of a camera can be opened from its tile',

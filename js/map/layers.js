@@ -6,7 +6,8 @@
 //   every                       milliseconds between refreshes while it is on screen
 //   key                         [[colour, meaning, some], ...] when colours differ. A meaning can be a function, for words that depend on the units.
 //                               some: words for those of a group that have it, "with video", where "9 has video" would be no English
-//   mixed                       how many of the key's colours its button shows, for a layer whose dots have several
+//   mixed                       how many of the first lines of the key are colours of its things, when the others are about something else
+//   marks                       for each of these lines the shape of its dots ('worst', 'bad', 'dot') or 'stripes' for an area, for those who do not tell the colours apart (marks.js)
 //   what                        what many of them are called in a group, when that is not the name
 //   only                        [words, name]: a choice to show only a part. It is kept under that name, and load() looks it up
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
@@ -95,11 +96,6 @@ export function points(rows, la, lo, describe, meta = {}) {
   });
   return { type: 'points', n, lat, lon, rows: ok, left: rows.length - n, get: i => describe(ok[i]), ...meta };
 }
-/** The sign of a layer in lists and on buttons: its colour, or a circle in equal parts of several. */
-export const swatch = ({ color, mixed, key }) => {
-  const l = mixed && key.slice(0, mixed).map(k => k[0]);
-  return l ? `conic-gradient(${l.map((c, i) => `${c} ${i / l.length}turn ${(i + 1) / l.length}turn`).join()})` : color;
-};
 export const fromSnap = s => ({
   mode: 'copy',
   updated: s.updated,
@@ -1076,16 +1072,20 @@ function strength(type, d) {
 }
 /* In lists of countries a place that belongs to none of them leaves a gap: "Colombia, , Ecuador". */
 const named = s => (s || '').split(',').map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean).join(', '); // prettier-ignore
-/** From when until when. What lasts for weeks is looked at again every day or so, and its "end" is only the day of the newest look. */
-function lasts(p, from, to, at) {
-  if (from === to) return [['When', when(from)]];
+/**
+ * From when until when. What lasts for weeks is looked at again every day or so, and its "end" is only the day of the newest look. Its
+ * dates are days and no times: the 21st is the 21st everywhere, and not the evening before in America.
+ */
+export function lasts(p, from, to, at) {
   const slow = /^(DR|FL|WF)$/.test(p.eventtype),
-    on = slow && at > Date.now() - 3 * 864e5 && to > Date.now() - 4 * 864e5;
+    [first, last] = [p.fromdate, p.todate].map(t => String(t || '').slice(0, 10));
+  if (from === to) return [['When', slow ? day(first) : when(from)]];
+  const on = slow && at > Date.now() - 3 * 864e5 && to > Date.now() - 4 * 864e5;
   return [
-    ['From', slow ? day(from) : when(from)],
+    ['From', slow ? day(first) : when(from)],
     on
-      ? ['Until', `Going on, last assessed ${day(to)}`]
-      : [to > Date.now() ? 'Expected until' : 'Until', slow ? day(to) : when(to)],
+      ? ['Until', `Going on, last assessed ${day(last)}`]
+      : [to > Date.now() ? 'Expected until' : 'Until', slow ? day(last) : when(to)],
   ];
 }
 /**
@@ -2470,6 +2470,7 @@ export const GROUPS = [
         return {
           ...d,
           frame: s.updated + strong,
+          note: () => s.note?.replace('about 5 km', `about ${dist(5)}`) || '',
           nocluster: true,
           colors: d.rows.map(r => LAYERS.fires.key[[10, STRONG, 500].filter(t => r[2] >= t).length][0]),
           heat: d.rows.map(r => Math.min(1, Math.max(5, r[2]) / STRONG)),
@@ -2495,6 +2496,7 @@ export const GROUPS = [
       name: 'Rivers in flood (US)',
       color: '#2f8fe0',
       mixed: 3,
+      marks: ['worst', 'bad', 'dot', 'dot'],
       note: 'River gauges of the US weather service that stand above the level at which the river floods',
       key: [
         ['#c65bff', 'Major flooding'],
@@ -2677,6 +2679,7 @@ export const GROUPS = [
       name: 'Disaster alerts',
       color: '#ff9f2e',
       mixed: 3,
+      marks: ['worst', 'bad', 'dot'],
       note: 'GDACS. Going on now or ended in the last 4 days',
       key: [
         ['#ff4d5e', 'Red, large impact expected'],
@@ -2851,6 +2854,7 @@ export const GROUPS = [
         ['#c9c2b8', 'Contested or not known'],
         ['#4fd18b', 'Taken back by Ukraine'],
       ],
+      marks: ['', '', '', 'stripes'],
       every: 18e5,
       load: async () => (await conflict()).frontLine(),
     },

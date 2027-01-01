@@ -166,9 +166,12 @@ check(
     return x.by === 'geoint' && x.name === 'Springfield' && Math.round(x.lat) === 40;
   }),
 );
-check('missing older pictures are said, with another try', await sees(p.locator('.gbar'), /not available right now/));
+check(
+  'missing older pictures are said, with another try',
+  await sees(p.locator('.gbar'), /not available right now\. Press the button to try again/),
+);
 wayback = way;
-await p.locator('.gbar').getByRole('button', { name: 'Try again' }).click();
+await p.locator('.gbar').getByRole('button', { name: 'Older satellite pictures' }).click();
 const TAKEN = /Taken 12 Apr 2025 by GeoEye-1, 30 cm a dot, position good to about 8 m\./;
 check(
   'and they come back, with the day the newest was taken',
@@ -239,7 +242,7 @@ check(
   const bar = p.locator('.gbar'),
     pick = bar.getByLabel('Satellite picture'),
     older = bar.getByRole('button', { name: '‹ Older' });
-  await bar.getByRole('button', { name: 'Older satellite pictures' }).click();
+  // that press has opened them already
   check(
     'only versions that show another picture are offered',
     await sees(bar, /2 different pictures since 2014/),

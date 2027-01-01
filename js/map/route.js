@@ -4,8 +4,9 @@
 // spots, 50 at a time. So: take the fastest way, forbid the spots where it passes a reader, ask again, forbid the readers on that one too,
 // and so on. A long drive passes more readers than fit in one question, so it is cut into parts that are each asked about on their own.
 import { h, set, btn, table, plural, num, link, ago, download } from '../core/dom.js';
-import { onePlace, notAName, compass, km } from '../core/geo.js';
+import { onePlace, notAName, compass, km, nearestCity } from '../core/geo.js';
 import { get, snap } from '../core/net.js';
+import { myPosition } from '../core/position.js';
 import { dist as far } from '../core/units.js';
 import { reader } from './layers.js';
 import { drawer } from './draw.js';
@@ -274,10 +275,17 @@ export async function quietest(a, b, rows, { tell = () => {}, signal } = {}) {
 }
 
 /* ---- on screen ---- */
-let draft = { a: '', b: '' };
+let draft = { a: '', b: '' }; // what stands in the two fields, and as aAt and bAt the places that were chosen for it
+const MINE = 'My position';
 /* Times as they stand on the screen, in whole minutes, so that the difference of two of them is the one a reader would work out. */
 const mins = s => Math.round(s / 60),
   span = m => (m < 90 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+/** What the lines and dots of a route mean. */
+export const WAYS = [
+  ['#57e0a5', 'The chosen way'],
+  ['#e9e4f2', 'The fastest way'],
+  ['#ff6b57', 'Plate reader on it'],
+];
 const IDS = ['route-fast', 'route-edge', 'route-quiet', 'route-hits', 'route-ends'];
 /** The tab "Quiet route". ctx: what map.js gives every board. */
 export function routePlanner(ctx) {
@@ -289,21 +297,91 @@ export function routePlanner(ctx) {
         oninput: e => {
           draft[k] = e.target.value;
           delete draft[k + 'At']; // a place picked from the list belongs to the old text
+          if (!stop) mark();
         },
       }),
     A = field('From', 'a'),
     B = field('To', 'b'),
+    /* One end with the two ways to fill it in without typing. */
+    end = (title, k, box) => {
+      const mine = btn(
+          MINE,
+          async () => {
+            const x = await myPosition({ button: mine, type: () => (box.focus(), box.select()) });
+            if (x && !ctx.signal.aborted) put(k, { ...x, name: MINE, own: true });
+          },
+          'sm',
+          { 'aria-label': `${MINE}: ${k.toUpperCase()}` },
+        ),
+        pick = btn(
+          'Pick on the map',
+          async () => {
+            const at = await ctx.ask(title);
+            if (at === false || ctx.signal.aborted) return;
+            pick.focus({ preventScroll: true });
+            if (!at) return;
+            put(k, { ...at, name: `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}` });
+            const city = await nearestCity(at.lat, at.lon).catch(() => null),
+              there = draft[k + 'At'];
+            if (city?.d < 60 && there?.lat === at.lat && there.lon === at.lon) there.sub = `near ${city.name}`;
+          },
+          'sm',
+          { 'aria-label': `Pick on the map: ${k.toUpperCase()}` },
+        );
+      return h('div', h('label', h('span', title), box), h('div', { class: 'row' }, mine, pick));
+    },
     out = h('div', { 'aria-live': 'polite' }),
     used = h('div'),
     go = btn('Find the quietest way', null, 'hot', { type: 'submit' }),
     halt = btn('Stop', () => stop?.abort(), '', { hidden: true }),
+    swap = btn('Swap A and B', () => {
+      draft = { a: draft.b, b: draft.a, aAt: draft.bAt, bAt: draft.aAt };
+      [A.value, B.value] = [draft.a, draft.b];
+      // the answer on the screen was for the other direction, where the times and the readers are not the same
+      if (stop) run();
+      else mark();
+    }),
     { map } = ctx,
     D = drawer(map);
-  let stop;
-  const wipe = () => IDS.forEach(i => map.getSource(i) && D.drop(i));
+  let stop, // the search that runs or ran last; nothing when there is none and no answer either
+    again = null, // writes the answer anew
+    able = false; // things can be drawn
+  /* A place that was chosen and not typed. */
+  const put = (k, p) => {
+    draft[k] = p.name;
+    draft[k + 'At'] = p;
+    (k === 'a' ? A : B).value = p.name;
+    if (stop) clear(); // what stood there was between other places
+    mark();
+  };
+  /* A and B on the map, as soon as it is known where they are. */
+  const mark = (l = [draft.aAt, draft.bAt]) => {
+    if (!able || ctx.signal.aborted) return;
+    const ends = l.map((p, i) => p && D.point([p.lon, p.lat], { t: 'AB'[i] })).filter(Boolean);
+    D.single(IDS[4], ends, {
+      type: 'symbol',
+      layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': 20, 'text-allow-overlap': true },
+      paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 3 },
+    });
+  };
+  ctx.S.ready.then(() => {
+    able = true;
+    mark();
+  });
+  const wipe = () => IDS.forEach(i => map.getSource(i) && D.drop(i)),
+    clear = () => {
+      stop?.abort();
+      stop = again = null;
+      wipe();
+      set(out);
+      set(used);
+      go.disabled = false;
+      halt.hidden = true;
+    };
   ctx.signal.addEventListener('abort', () => (stop?.abort(), wipe()), { once: true });
+  addEventListener('hb:units', () => again?.(), { signal: ctx.signal });
   const lineOf = w => [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: w.line } }];
-  function draw(fast, way, a, b) {
+  function draw(fast, way, ends) {
     wipe();
     const layout = { 'line-cap': 'round', 'line-join': 'round' };
     if (fast !== way)
@@ -322,11 +400,7 @@ export function routePlanner(ctx) {
         paint: { 'circle-radius': 7, 'circle-color': '#ff6b57', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 },
       },
     );
-    D.single(IDS[4], [D.point(a, { t: 'A' }), D.point(b, { t: 'B' })], {
-      type: 'symbol',
-      layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': 20, 'text-allow-overlap': true },
-      paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 3 },
-    });
+    mark(ends);
   }
   /* All ways to choose from in one view, between the panels. */
   const fit = ways =>
@@ -365,8 +439,13 @@ export function routePlanner(ctx) {
     set(used, say('A', 'a', p), say('B', 'b', q));
   }
   async function find(k, letter) {
-    const text = draft[k].trim(),
-      p = draft[k + 'At'] || (await onePlace(text));
+    const text = draft[k].trim();
+    if (!draft[k + 'At'] && text.toLowerCase() === MINE.toLowerCase()) {
+      const x = await myPosition();
+      if (!x) throw new Error(`Type a place for ${letter}, or pick it on the map.`);
+      draft[k + 'At'] = { ...x, name: MINE, own: true };
+    }
+    const p = draft[k + 'At'] || (await onePlace(text));
     if (!p)
       throw new Error(
         notAName(text)
@@ -383,6 +462,7 @@ export function routePlanner(ctx) {
       text = h('span', 'Looking up the two places…');
     go.disabled = true;
     halt.hidden = false;
+    again = null;
     set(used);
     set(out, h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', text));
     try {
@@ -402,8 +482,9 @@ export function routePlanner(ctx) {
         // the two ends by the names the reader knows them by
         ends = [p, q].map(o => o.name),
         show = w => {
-          draw(x.fast, w, a, b);
-          set(shown, result(x, s, w, show, ends));
+          draw(x.fast, w, [p, q]);
+          again = () => set(shown, result(x, s, w, show, ends));
+          again();
         };
       show(x.quiet);
       set(out, shown);
@@ -547,27 +628,8 @@ export function routePlanner(ctx) {
             run();
           },
         },
-        h('div', { class: 'ends' }, h('label', h('span', 'From (A)'), A), h('label', h('span', 'To (B)'), B)),
-        h(
-          'div',
-          { class: 'row' },
-          go,
-          halt,
-          btn(
-            'Clear',
-            () => {
-              stop?.abort();
-              stop = null;
-              wipe();
-              set(out);
-              set(used);
-              go.disabled = false;
-              halt.hidden = true;
-            },
-            'ghost',
-            { title: 'Take the ways off the map' },
-          ),
-        ),
+        h('div', { class: 'ends' }, end('From (A)', 'a', A), end('To (B)', 'b', B)),
+        h('div', { class: 'row' }, go, halt, swap, btn('Clear', clear, 'ghost', { title: 'Take the ways off the map' })),
       ),
       used,
     ),

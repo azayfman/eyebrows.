@@ -25,22 +25,24 @@ const SAID = {
 export function show(at) {
   if (document.querySelector('dialog[open][aria-label="Settings"]')) return;
   // While the keys are locked their boxes cannot be filled in: what is in the lock is not known, so saving would throw it away.
-  const locked = vault.locked(),
-    shut = locked && { disabled: true, placeholder: 'Locked. Unlock your keys above to see or change it.' },
-    field = (label, el) => h('label', { class: 'f', style: { margin: '8px 0' } }, label, el),
-    key = h('input', { type: 'password', value: secret.get('claude'), placeholder: 'sk-ant-…', autocomplete: 'off', ...shut }),
-    sh = h('input', { type: 'password', value: secret.get('shodan'), autocomplete: 'off', ...shut }),
+  // They can also be opened, locked or changed in another tab while this window is open, see look().
+  let locked;
+  const address = pref('relay', ''),
+    typed = new Set(); // the boxes that the reader has changed: what stands there is not overwritten
+  const field = (label, el) => h('label', { class: 'f', style: { margin: '8px 0' } }, label, el),
+    key = h('input', { type: 'password', autocomplete: 'off' }),
+    sh = h('input', { type: 'password', autocomplete: 'off' }),
     rel = h('input', {
-      value: pref('relay', ''),
+      value: address,
       placeholder: 'https://your-relay.example.workers.dev',
       inputmode: 'url',
       autocomplete: 'off',
     }),
-    relKey = h('input', { type: 'password', value: secret.get('relay'), autocomplete: 'off', ...shut }),
+    relKey = h('input', { type: 'password', autocomplete: 'off' }),
     pass = h('input', { type: 'password', autocomplete: 'new-password' }),
     how = h(
       'select',
-      { 'aria-label': 'Where to keep the keys', disabled: locked },
+      { 'aria-label': 'Where to keep the keys' },
       h('option', { value: 'tab' }, 'Forget them when this tab closes'),
       h('option', { value: 'pass' }, 'Keep them, locked with a passphrase'),
       h('option', { value: 'open' }, 'Keep them without a lock'),
@@ -90,15 +92,12 @@ export function show(at) {
     copies.querySelector('.openfile')?.toggleAttribute('hidden', !caseLock.on());
   };
   sayOpen();
-  how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
   const showHow = () => {
     passF.hidden = locked || how.value !== 'pass';
     risk.hidden = how.value !== 'open';
     only.hidden = how.value !== 'pass';
   };
   how.onchange = showHow;
-  showHow();
-  if (vault.exists() && !vault.locked()) pass.placeholder = 'Leave empty to keep the one you have';
 
   const cleanRelay = () => rel.value.trim().replace(/\/+$/, '');
   /** What the answer of the relay says about the live aircraft: whether it knows both sources, and how much is left of the first. */
@@ -195,7 +194,17 @@ export function show(at) {
       rel.focus();
       return toast('The relay address must start with https://', 'bad');
     }
-    const odd = !locked && oddKey();
+    // only what was changed here: another tab may have stored a newer address meanwhile
+    const keepAddress = () => u === address || put('relay', u || undefined);
+    // The boxes say nothing about keys that are in the lock. Only the address can have changed; the lock and what is in it stay as they are
+    if (locked || vault.locked()) {
+      if (typed.size) return askFirst();
+      if (!keepAddress()) return toast('This browser refused to store the settings.', 'bad');
+      dispatchEvent(new Event('hb:keys'));
+      d.close();
+      return toast(vault.locked() ? 'Saved. Your keys stay locked.' : 'Saved');
+    }
+    const odd = oddKey();
     if (odd) {
       key.focus();
       return toast(odd, 'bad');
@@ -214,17 +223,11 @@ export function show(at) {
         'bad',
       );
     }
-    let ok = put('relay', u || undefined);
-    if (vault.locked()) {
-      // only the address can have changed; the lock and what is in it stay as they are
-      if (!ok) return toast('This browser refused to store the settings.', 'bad');
-      dispatchEvent(new Event('hb:keys'));
-      d.close();
-      return toast('Saved. Your keys stay locked.');
-    }
+    let ok = keepAddress();
     for (const [k, x] of Object.entries(v)) ok = secret.set(k, x, how.value === 'open') && ok;
     if (newPass) ok = (await vault.close(pass.value)) && ok;
     else if (how.value !== 'pass' || !some) vault.drop();
+    if (!ok && vault.locked()) return askFirst(); // another tab was faster
     if (!ok)
       return toast(
         'This browser refused to store the settings. They may be gone when the page closes. Private windows and blocked site data cause this.',
@@ -241,14 +244,14 @@ export function show(at) {
       style: { margin: '10px 0' },
       onsubmit: async e => {
         e.preventDefault();
-        const typed = e.target.elements[0].value;
-        if (await vault.open(typed)) {
+        const words = e.target.elements[0].value;
+        if (await vault.open(words)) {
           // many people use the same words for both
-          if (caseLock.shut()) await import('./core/sealed.js').then(m => m.enter(typed)).catch(console.error);
-          dispatchEvent(new Event('hb:keys'));
-          d.close();
+          if (caseLock.shut()) await import('./core/sealed.js').then(m => m.enter(words)).catch(console.error);
+          e.target.reset();
+          dispatchEvent(new Event('hb:keys')); // now they can be seen and changed: turned() fills the boxes
+          gate.firstChild?.focus();
           toast('Keys unlocked for this tab');
-          show(); // now they can be seen and changed
         } else toast('That passphrase does not fit.', 'bad');
       },
     },
@@ -260,6 +263,58 @@ export function show(at) {
     ),
     btn('Unlock', null, 'hot', { type: 'submit' }),
   );
+  const gate = h('div'),
+    tests = [btn('Test the key', testClaude, 'sm'), btn('Test the key', testShodan, 'sm')],
+    unlocked = h(
+      'div',
+      { class: 'row', style: { margin: '8px 0' } },
+      h(
+        'span',
+        { class: 'note grow' },
+        `Your keys are open in this tab. They are locked again when you close it, after ${IDLE} hours without a touch, or now.`,
+      ),
+      btn('Lock the keys now', () => {
+        vault.shut();
+        dispatchEvent(new Event('hb:keys'));
+        d.close();
+        toast('Your keys are locked. Any other open tab forgets them too.');
+      }),
+    );
+  const boxes = [
+    [key, 'claude', 'sk-ant-…'],
+    [sh, 'shodan', ''],
+    [relKey, 'relay', ''],
+  ];
+  for (const [box] of boxes) box.oninput = () => typed.add(box);
+  /** Fills the boxes for the keys, or closes them while the keys are locked. */
+  const look = () => {
+    const before = locked;
+    locked = vault.locked();
+    for (const [box, k, eg] of boxes) {
+      if (!typed.has(box)) box.value = locked ? '' : secret.get(k);
+      box.disabled = locked;
+      box.placeholder = locked ? 'Locked. Unlock your keys above to see or change it.' : eg;
+    }
+    for (const b of tests) b.disabled = locked;
+    how.disabled = locked;
+    how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
+    pass.placeholder = vault.exists() && !locked ? 'Leave empty to keep the one you have' : '';
+    // not just hidden, or a browser would offer a password for it
+    set(gate, locked ? unlock : before && h('p', { class: 'note', tabindex: -1 }, 'Your keys are open now.'));
+    unlocked.hidden = locked || !vault.exists();
+    showHow();
+  };
+  look();
+  /** Something was typed, and meanwhile another tab has made a lock or changed what is in it. Saving would throw one of the two away. */
+  const askFirst = () => {
+    look();
+    unlock.scrollIntoView({ block: 'center' });
+    unlock.elements[0].focus({ preventScroll: true });
+    toast(
+      'Your keys were locked or changed in another tab. Unlock them first, then press Save. What you typed stays here.',
+      'bad',
+    );
+  };
   const news = h('div', { class: 'newer', hidden: true }),
     showNews = (yes = update.waiting()) => {
       news.hidden = !yes;
@@ -314,7 +369,7 @@ export function show(at) {
     ),
     h('h3', 'Keys and the relay'),
     h('p', { class: 'note' }, 'Everything works without these. Each one adds something.'),
-    locked && unlock,
+    gate,
     h('h3', 'Claude'),
     h(
       'p',
@@ -331,7 +386,7 @@ export function show(at) {
       ' in the Console. Then a key that gets lost cannot cost much, and you can delete it there without touching anything else.',
     ),
     field('Claude API key', key),
-    h('div', { class: 'row' }, btn('Test the key', testClaude, 'sm', { disabled: locked }), keyMsg),
+    h('div', { class: 'row' }, tests[0], keyMsg),
     field(
       'Which Claude answers',
       h(
@@ -370,25 +425,9 @@ export function show(at) {
     h('h3', 'Shodan'),
     h('p', { class: 'note' }, 'Optional. Turns on the full Shodan record for an internet address.'),
     field('Shodan key', sh),
-    h('div', { class: 'row' }, btn('Test the key', testShodan, 'sm', { disabled: locked }), shMsg),
+    h('div', { class: 'row' }, tests[1], shMsg),
     h('h3', 'Keeping the keys'),
-    vault.exists() &&
-      !locked &&
-      h(
-        'div',
-        { class: 'row', style: { margin: '8px 0' } },
-        h(
-          'span',
-          { class: 'note grow' },
-          `Your keys are open in this tab. They are locked again when you close it, after ${IDLE} hours without a touch, or now.`,
-        ),
-        btn('Lock the keys now', () => {
-          vault.shut();
-          dispatchEvent(new Event('hb:keys'));
-          d.close();
-          toast('Your keys are locked. Any other open tab forgets them too.');
-        }),
-      ),
+    unlocked,
     how,
     passF,
     only,
@@ -401,13 +440,10 @@ export function show(at) {
         if (vault.locked() && !confirm('Your keys are locked. Remove them for good?')) return;
         for (const k of ['claude', 'shodan', 'relay']) secret.set(k);
         vault.drop();
-        key.value = sh.value = relKey.value = '';
+        typed.clear();
         dispatchEvent(new Event('hb:keys'));
+        look();
         toast('Keys removed. The relay address stays until you clear it.');
-        if (locked) {
-          d.close();
-          show();
-        }
       }),
     ),
     h('h3', 'What others can see'),
@@ -456,9 +492,17 @@ export function show(at) {
       newMsg,
     ),
   );
-  const heard = () => showNews();
+  const heard = () => showNews(),
+    // the passphrase of the cases can open the keys too, and another tab or a long sleep can lock them
+    turned = () => locked !== vault.locked() && look();
   addEventListener('hb:update', heard);
-  d.addEventListener('close', () => removeEventListener('hb:update', heard));
+  addEventListener('hb:keys', turned);
+  addEventListener('storage', turned);
+  d.addEventListener('close', () => {
+    removeEventListener('hb:update', heard);
+    removeEventListener('hb:keys', turned);
+    removeEventListener('storage', turned);
+  });
   const showRoom = async () => {
     const r = await room();
     if (!r) return set(roomMsg, 'This browser does not say how much space the site uses.');

@@ -34,12 +34,12 @@ export function readView(hash) {
   const m = /^#\/map\/([a-z]+)(?:\/[^@?]*)?\/@([^?]*)(?:\?(.*))?$/.exec(hash);
   if (!m) return null;
   const q = new URLSearchParams(m[3] || ''),
-    [, lat, lon, zoom, , turn] = /^(-?[\d.]+),(-?[\d.]+),([\d.]+)z(,(-?\d+)r)?$/.exec(m[2]) || [],
+    [, lat, lon, zoom, , turn] = /^(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)z(,(-?\d+)r)?$/.exec(m[2]) || [],
     p = /^(-?[\d.]+),(-?[\d.]+)(?:,(.*))?$/.exec(q.get('place') || ''),
     good = (la, lo) => Math.abs(+la) <= 90 && Math.abs(+lo) <= 180;
   return {
     module: m[1],
-    view: good(lat, lon) && +zoom <= 22 ? { lat: +lat, lon: +lon, zoom: +zoom, bearing: +turn || 0 } : null,
+    view: good(lat, lon) && +zoom >= -6 && +zoom <= 22 ? { lat: +lat, lon: +lon, zoom: +zoom, bearing: +turn || 0 } : null,
     on: q.has('on') ? q.get('on').split(',').filter(Boolean) : null,
     by: q.get('by') || '',
     item: q.get('item') || '',
@@ -55,7 +55,7 @@ const BARE = '#/map/world'; // what an address without any words means
 /**
  * Keeps the address of the page in step with the map, without filling the browser's history. Nothing is written before the reader has
  * done something: see used(). at(): the section whose address may be written, or nothing while another screen is open. now(to): what
- * viewAddress() needs, or nothing while the map moves. to: the view that it sets out for, instead of the one it shows. own: how close
+ * viewAddress() needs, with moving: true while the map moves: then only the layers are written, beside the view that stands there. to: the view that it sets out for, instead of the one it shows. own: how close
  * the map is to where the reader is, which the address never says; the history of this browser notes it, for the way back.
  */
 export function addressBar(at, now) {
@@ -73,17 +73,20 @@ export function addressBar(at, now) {
   const write = to => {
     clearTimeout(timer);
     timer = 0;
-    const s = busy && location.hash === mine && ours() && now(to);
+    let s = busy && location.hash === mine && ours() && now(to);
     if (!s) return;
+    const { moving } = s;
+    if (moving) s = { ...readView(mine || ''), on: s.on, by: s.by, own: history.state?.own };
     const hash = viewAddress(at(), s),
       // the mark says that the reader has been at this place, so that it is never given away
-      state = { ...(!step && history.state), map: true, own: s.own };
+      state = { ...((!step || moving) && history.state), map: true, own: s.own };
     try {
-      if (hash !== mine && step) {
+      if (hash !== mine && step && !moving) {
         history.pushState(state, '', hash);
         dispatchEvent(new Event('hb:entry'));
       } else if (hash !== mine || s.own !== history.state?.own) history.replaceState(state, '', hash);
       mine = location.hash;
+      if (moving) return; // the view itself follows when the map stands still
       wrote = true;
       step = false;
     } catch {
@@ -128,7 +131,7 @@ export function addressBar(at, now) {
         came = 0;
       }
       leaping = true;
-      step = Date.now() - came > 5000 && !!(readView(mine)?.view || history.state?.own);
+      step = Date.now() - came > 5000 && !!(readView(mine)?.view || history.state?.own != null);
       came = Date.now();
     },
     /** Where the map sets out for, { lat, lon, zoom, bearing }. So the address is right from the start, also for a Back during the flight. */
@@ -145,9 +148,9 @@ const KEY = 'views',
 export const savedViews = () => pref(KEY, []).filter(v => typeof v?.name === 'string' && /^#\/map\/[a-z]/.test(v.hash));
 /**
  * The window with the link to this view and the views that were saved. address: of what the map shows now. name: what to call it.
- * mine: whether the map shows where the reader is. open(hash): goes to a view.
+ * mine: whether the map shows where the reader is. open(hash): goes to a view. picture(): makes a picture of the map.
  */
-export function viewsWindow({ address, name, mine, open }) {
+export function viewsWindow({ address, name, mine, open, picture }) {
   const list = h('div'),
     said = h('p', { class: 'note', role: 'status' }),
     full = hash => location.href.split('#')[0] + hash,
@@ -224,6 +227,9 @@ export function viewsWindow({ address, name, mine, open }) {
       'div',
       { class: 'row', style: { margin: '9px 0' } },
       btn(share ? 'Send a link to this view' : 'Copy link to this view', () => give(address, field.value, mine), 'hot'),
+      btn('Make a picture of it', () => (d.close(), picture()), '', {
+        title: 'With the date, the layers, the scale and the credits, to save or to keep in the case',
+      }),
     ),
     said,
     h(

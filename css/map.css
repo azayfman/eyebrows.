@@ -173,6 +173,18 @@
   border-radius: 2px;
 }
 
+/* a shape, as the things of this layer have it on the map */
+.key i.shape {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background-size: 100%;
+  box-shadow: none;
+}
+.key i.striped {
+  width: 14px;
+  border-radius: 2px;
+}
 /* in the words under the country colours: what stripes over a country look like */
 .striped {
   display: inline-block;
@@ -238,13 +250,22 @@
 .canvas.measuring .maplibregl-canvas {
   cursor: crosshair !important;
 }
-.mapnote,
-.measurebox {
+/* a message of the map, and the ruler below it */
+.says {
   position: absolute;
   top: 10px;
-  right: 400px; /* beside the map's own buttons, clear of the legend on the left */
+  right: calc(355px + var(--ctls, 45px)); /* beside the map's own buttons, clear of the legend on the left */
   z-index: 6;
   max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.mapnote,
+.measurebox {
+  pointer-events: auto;
   background: var(--float);
   border: 1px solid var(--line2);
   border-radius: 16px;
@@ -256,15 +277,15 @@
 }
 .measurebox {
   width: 250px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
-.sidehid .mapnote,
-.sidehid .measurebox {
-  right: 60px;
+.sidehid .says {
+  right: calc(15px + var(--ctls, 45px));
 }
 @media (max-width: 1100px) {
-  .mapnote,
-  .measurebox {
-    right: 352px;
+  .says {
+    right: calc(307px + var(--ctls, 45px));
     max-width: 200px;
   }
   .legendbox {
@@ -277,16 +298,10 @@
 .measurebox .row {
   margin-top: 7px;
 }
-.mapnote:not([hidden]) ~ .measurebox {
-  top: 84px;
-}
 /* below the row of buttons, not over it */
-@media (min-width: 861px) and (min-height: 501px) {
-  .mapview:has(.strip:not([hidden])) :is(.mapnote, .measurebox) {
+@media (min-width: 861px) {
+  .mapview:has(.strip:not([hidden])) > .says {
     top: 54px;
-  }
-  .mapview:has(.strip:not([hidden])) .mapnote:not([hidden]) ~ .measurebox {
-    top: 128px;
   }
 }
 .ctl-measure {
@@ -339,32 +354,37 @@
     max-height: 38vh;
     overflow: auto;
   }
-  .measurebox,
-  .mapnote,
-  .sidehid .measurebox,
-  .sidehid .mapnote {
+  .says,
+  .sidehid .says {
     top: auto;
     left: 8px;
     right: 8px;
-    width: auto;
     max-width: none;
-    bottom: calc(88px + env(safe-area-inset-bottom));
+    align-items: stretch;
+    bottom: calc(64px + var(--credits, 24px) + env(safe-area-inset-bottom)); /* above the credits and the scale */
   }
-  .mapnote:not([hidden]) ~ .measurebox {
-    top: auto;
-    bottom: 180px;
+  .measurebox {
+    width: auto;
   }
   /* a sheet over the map needs the room */
-  .mapview:not([data-sheet='']) > .mapnote,
-  .mapview:not([data-sheet='']) > .measurebox {
+  .mapview:not([data-sheet='']) > .says {
     display: none;
   }
   .boardbtn {
     display: none; /* the tab at the bottom does this */
   }
+  /* few lines, beside the scale */
+  .mapview .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    box-sizing: border-box;
+    max-width: calc(100vw - 130px);
+  }
+  .maplibregl-ctrl-group .ctl-globe {
+    display: block;
+  }
 }
-/* A phone held sideways has room beside the map, not under it: cards, lists, the board and the ruler stand at the side */
-@media (max-height: 500px) and (pointer: coarse) {
+/* A phone held sideways has room beside the map, not under it: cards, lists, the board and the ruler stand at the side. The same rule
+   as in app.css, also for a small window of a computer */
+@media (max-height: 500px) and (pointer: coarse), (max-height: 500px) and (min-width: 560px) and (max-width: 860px) {
   .mapview {
     --beside: clamp(270px, 36%, 360px);
   }
@@ -409,11 +429,15 @@
     max-height: 100%;
   }
   /* what stands on the map itself makes room */
-  .mapview.mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .maplibregl-ctrl-top-right {
+  .mapview.mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board'])
+    :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right) {
     right: calc(var(--beside) + 4px);
   }
+  .mapview.mapview:not([data-sheet='']) .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    max-width: calc(100vw - var(--beside) - 134px);
+  }
   .mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .strip {
-    --to: calc(var(--beside) + 138px);
+    --to: calc(var(--beside) + 10px + var(--ctls, 54px));
   }
   .mapview.mapview[data-sheet='layers'] .strip {
     --from: calc(var(--beside) + 10px);
@@ -424,19 +448,20 @@
   .mapview[data-sheet='layers'] .legendbox {
     left: calc(var(--beside) + 10px);
   }
-  .measurebox,
-  .mapnote,
-  .sidehid .measurebox,
-  .sidehid .mapnote {
-    top: 50px;
+  .says,
+  .sidehid .says {
+    top: 56px;
     bottom: auto;
     left: auto;
-    right: 8px;
-    width: 220px;
+    right: calc(8px + var(--ctls, 54px));
+    width: 260px;
+    max-height: calc(100% - 108px - env(safe-area-inset-bottom)); /* down to the tabs */
   }
-  .mapnote:not([hidden]) ~ .measurebox {
-    top: auto;
-    bottom: calc(52px + env(safe-area-inset-bottom));
+  .mapnote {
+    overflow: auto;
+  }
+  .measurebox {
+    flex: none;
   }
 }
 @media print {
@@ -741,6 +766,12 @@
   background: #b78ef626;
   border-radius: 10px;
 }
+/* ---- only where the top of the page has no room for "Reset map" ---- */
+.ctl-globe {
+  display: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23eee' stroke-width='1.6'%3E%3Ccircle cx='14.500' cy='14.500' r='8.500'/%3E%3Cpath d='M6 14.500h17M14.500 6c-5.500 5-5.500 12 0 17 5.500-5 5.500-12 0-17'/%3E%3C/svg%3E")
+    center no-repeat;
+}
 /* ---- the button for links and saved views: a pennant ---- */
 .ctl-view {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23eee' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M9.500 6.500h10v16l-5-4.200-5 4.200z'/%3E%3C/svg%3E")
@@ -769,4 +800,18 @@
   .keystrip {
     min-height: 40px;
   }
+}
+/* ---- the two ends of a route: the ways to fill one in without typing ---- */
+.ends .row {
+  gap: 6px;
+  margin-top: 6px;
+}
+/* ---- the map as a picture ---- */
+.mappic {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 56vh;
+  margin: 8px auto;
+  border-radius: 10px;
 }

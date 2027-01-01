@@ -93,6 +93,21 @@ for (const [on, opts] of [
   await q.press('Enter');
   await p.getByText('is a whole country').waitFor();
   check(`${on}: fits the width`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // what else has that name: the state of Berlin is the same place, the one around New York City is not
+  await q.fill('Berlin');
+  await q.press('Enter');
+  await p.getByText(/around Berlin[:.]/).waitFor();
+  check(`${on}: a city is not asked about the area that is the same place`, !(await p.locator('.twins').count()));
+  await q.fill('New York');
+  await q.press('Enter');
+  const twin = p.getByRole('button', { name: 'New York: did you mean the state (United States)?' });
+  await twin.waitFor();
+  const [low, next] = await Promise.all([twin, p.getByText('How far to look')].map(l => l.boundingBox()));
+  check(
+    `${on}: another place of the name is said to be a state, and lies over nothing`,
+    low.y + low.height <= next.y + 1 || low.x >= next.x + next.width || low.x + low.width <= next.x,
+    [low, next],
+  );
   // where little happens, the police and fire services are asked about a wider circle, and that one is told
   await q.fill('59.33, 18.07');
   await q.press('Enter');

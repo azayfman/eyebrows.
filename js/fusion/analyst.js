@@ -194,7 +194,7 @@ export function analyst(q, x, no = '') {
     if (r) return r;
     // “What did Apple launch in China?” is about something else
     const other = analyst(q, x, 'launches');
-    return other && !other.items?.length && /^Nothing collected/.test(other.t)
+    return other && !other.items?.length && /^Nothing collected/m.test(other.t)
       ? { ...other, t: `${other.t} The list of rocket launches does not have it either.` }
       : other;
   }
@@ -327,12 +327,22 @@ export function analyst(q, x, no = '') {
       topic ? topic[1].includes(i.feed) : !i.back || (i.back === 'old' && past?.from < now - OLD),
     ),
     since = l => when(Math.min(...l.map(i => i.at))),
-    /** Says from when on a list has anything, when the question is about an earlier time. */
-    goes = ((past && topic?.[1]) || [])
+    /* From when on the lists meant have anything, when the question is about an earlier time. One that is empty now, as the
+       internet outages often are, says nothing about days gone by either. */
+    begin = ((past && topic?.[1]) || [])
       .map(id => [id, Math.min(...pool.filter(i => i.feed === id).map(i => i.at))])
-      .filter(([, t]) => t < Infinity && t > past.from + DAY)
-      .map(([id, t]) => `The list “${nameOf(id)}” goes back to ${day(t)} only.\n`)
+      .filter(([id, t]) => t < Infinity || (x.state[id]?.n === 0 && past.to < now - DAY)),
+    from = ([id, t]) => `he list “${nameOf(id)}” ${t < Infinity ? `goes back to ${day(t)} only` : 'has no entries now'}`,
+    goes = begin
+      .filter(([, t]) => t > past.from + DAY)
+      .map(b => `T${from(b)}${b[1] < Infinity ? ', so nothing from before that is counted here' : ''}.\n`)
       .join(''),
+    // all of the time meant lies before the lists begin: then it says nothing that they have nothing
+    unknown = begin.length > 0 && begin.every(([, t]) => t >= past.to),
+    cannot = () => ({
+      t: `${first_}T${begin.map(from).join(' and t')}, so I cannot say what there was${at}${ago}${rest.length ? ` with ${said}` : ''}.`,
+      gap: lack(topic[1]),
+    }),
     done = r => r && { ...r, t: first_ + goes + r.t, gap: lack(topic ? topic[1] : null) };
 
   const inTime = i => i.at <= now && within(i, past),
@@ -354,6 +364,7 @@ export function analyst(q, x, no = '') {
 
   /* ---- one list, no other words ---- */
   if (topic && !rest.length) {
+    if (unknown) return cannot();
     const id = topic[0];
     if (id === 'quakes') {
       const min = +(/\b(?:m|mag|magnitude|above|over|than)\s*(\d(?:\.\d)?)\b/.exec(s)?.[1] || 4.5),
@@ -441,7 +452,7 @@ export function analyst(q, x, no = '') {
 
   /* ---- a country or place, no other words ---- */
   if (!rest.length) {
-    if (!near.length) return done(wider(near)) || done({ t: `Nothing collected is${at}${ago}.` });
+    if (!near.length) return done(wider(near)) || done({ t: `${thin}Nothing collected is${at}${ago}.` });
     const g = storiesIn(past).find(g =>
         places.length ? g.heads.filter(here).length * 2 > g.heads.length : g.land.slice(0, 2).some(c => lands.includes(c)),
       ),
@@ -495,7 +506,7 @@ export function analyst(q, x, no = '') {
   const ever = past && pool.filter(i => i.at <= now && here(i) && terms.every(t => t.test(i)));
   if (ever?.length)
     return done({
-      t: `Nothing collected${topic ? ` under ${list}` : ''}${at}${ago} mentions ${said}. ${plural(ever.length, 'item')} from other days, newest first:`,
+      t: `${thin}Nothing collected${topic ? ` under ${list}` : ''}${at}${ago} mentions ${said}. ${plural(ever.length, 'item')} from other days, newest first:`,
       items: inOrder(ever, now),
     });
   const some = (
@@ -508,12 +519,13 @@ export function analyst(q, x, no = '') {
   ).some.filter(i => i.feed !== 'launches');
   if (some.length)
     return done({
-      t: `No item${at}${ago} has ${rest.length > 2 ? 'all of ' : ''}${said}. These have ${rest.length > 2 ? 'some' : 'one'} of the words:`,
+      t: `${thin}No item${at}${ago} has ${rest.length > 2 ? 'all of ' : ''}${said}. These have ${rest.length > 2 ? 'some' : 'one'} of the words:`,
       items: some,
     });
+  if (unknown) return cannot();
   const left_ = near.filter(i => !i.back);
   return done({
-    t: `Nothing collected${topic ? ` under ${list}` : ''}${at}${ago} mentions ${said}.${lands.length && left_.length ? ` ${plural(left_.length, 'item')} on ${where} without it, newest first:` : ''}`,
+    t: `${thin}Nothing collected${topic ? ` under ${list}` : ''}${at}${ago} mentions ${said}.${lands.length && left_.length ? ` ${plural(left_.length, 'item')} on ${where} without it, newest first:` : ''}`,
     items: lands.length ? inOrder(left_, now) : [],
   });
 }

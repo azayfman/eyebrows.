@@ -408,7 +408,7 @@ async function addresses() {
 
 /* Somebody who leaves Crimes while it is still loading stays where he went, also in the address. */
 async function inHurry() {
-  const { p, side, go, address, end } = await desk();
+  const { p, side, go, at, address, end } = await desk();
   let release, reached;
   const held = new Promise(r => (release = r)),
     asked = new Promise(r => (reached = r));
@@ -424,17 +424,24 @@ async function inHurry() {
   await p.evaluate(() => (location.hash = '#/investigate/media'));
   await p.locator('.drop:visible').first().waitFor();
   release();
-  // Crimes has come and taken over the place, which it does right after it wrote its address
-  const by = await p.evaluate(async () => {
-    const H = await import(new URL('js/core/here.js', document.baseURI));
-    for (let i = 0; i < 200 && H.here()?.by !== 'crime'; i++) await new Promise(r => setTimeout(r, 100));
-    return H.here()?.by;
+  const after = await p.evaluate(async () => {
+    const load = f => import(new URL(f, document.baseURI));
+    await load('js/crime/board.js');
+    await new Promise(r => setTimeout(r, 700)); // nothing tells that nothing happens
+    return [(await load('js/core/here.js')).here()?.by, (await load('js/crime/search.js')).now.at];
   });
   check(
     'Crimes that come late do not change the address of another screen',
-    by === 'crime' && (await address()) === '#/investigate/media',
-    [by, await address()],
+    (await address()) === '#/investigate/media',
+    await address(),
   );
+  check('nor the place, and they look for nothing until one is back', after[0] === 'geoint' && after[1] === null, after);
+  await p.goBack();
+  check('which they do then', await at(/^#\/map\/crime\/48\.8583,2\.2945,Paris$/), await address());
+  const found = () => import(new URL('js/crime/search.js', document.baseURI)).then(m => m.now.at?.name);
+  let name;
+  for (let i = 0; i < 100 && (name = await p.evaluate(found)) !== 'Paris'; i++) await p.waitForTimeout(100);
+  check('at the place of the address', name === 'Paris', name);
   await end();
 }
 
@@ -523,6 +530,33 @@ async function drawing(finger) {
     await tab('Spot');
     await on(30, 30);
     check('another tab ends it, and a press sets the pin again', await at(/geoint\/48\.858[01]/), await address());
+  } else {
+    await p.getByRole('button', { name: 'Measure', exact: true }).click();
+    check('on a phone: measuring says over the map what to press', await sees(map, /Tap the first point on the map/));
+    const tops = [],
+      spots = [[0, 0], [60, 20], [0, 80], [-50, 40]]; // prettier-ignore
+    for (const [x, y] of spots) {
+      await on(x, y); // the first lies under the pin and on the foot of the shadow, which are no obstacle now
+      tops.push(await map.evaluate(e => Math.round(e.getBoundingClientRect().top)));
+    }
+    check('on a phone: length, direction and area stand over the map', await sees(map.locator('.gmeas'), /Total \d+ m, last part \d+ m towards \d+° .*, area inside/), await words(map.locator('.ghint'))); // prettier-ignore
+    check('on a phone: the map stays where it is under the finger', new Set(tops).size === 1, tops);
+    const seen = await p.evaluate(() => {
+      const wide = innerWidth,
+        m = document.querySelector('.gmap').getBoundingClientRect();
+      return {
+        out: [...document.querySelectorAll('.gbar *, .ghint *')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > wide || e.getBoundingClientRect().left < 0)).map(e => e.className || e.tagName), // prettier-ignore
+        over: [...document.querySelectorAll('.ghint, .ghint button')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()).every(r => r.top >= m.top && r.bottom <= m.bottom && r.height >= 40), // prettier-ignore
+        share: document.querySelector('.ghint').offsetHeight / m.height,
+        rows: new Set([...document.querySelectorAll('.gbar button')].filter(e => e.offsetParent && /pictures|photos|Measure/.test(e.textContent)).map(e => e.offsetTop)).size, // prettier-ignore
+      };
+    });
+    check('on a phone: nothing of it is outside the screen, and most of the map stays free', !seen.out.length && seen.over && seen.share < 0.4 && seen.rows === 1, seen); // prettier-ignore
+    await map.getByRole('button', { name: 'Undo' }).click();
+    await map.getByRole('button', { name: 'Undo' }).click();
+    check('on a phone: Undo takes the last points back', await sees(map.locator('.gmeas'), /^\d+ m, towards/), await words(map.locator('.ghint'))); // prettier-ignore
+    await map.getByRole('button', { name: 'Stop' }).click();
+    check('on a phone: Stop ends it, and the map is small again', (await map.locator('.ghint').isHidden()) && (await map.evaluate(e => e.clientHeight < innerHeight / 2)) && /48\.858300,2\.294500/.test(await address())); // prettier-ignore
   }
   await end();
 }
@@ -537,11 +571,12 @@ async function onPhone() {
     await sees(side.locator('.gfound'), /Shown: Springfield/),
   );
   check('and the keyboard goes away', await p.evaluate(() => !/INPUT/.test(document.activeElement?.tagName)));
-  const small = await box(map);
+  const small = await box(map),
+    shown = await box(p.locator('.gmap'));
   check(
     'the map and the start of the answer fill the screen',
-    small.top > -5 && small.height < 330 && (await box(side)).top < 480,
-    small,
+    shown.top > 50 && shown.top < 160 && shown.height < 230 && (await box(side)).top < 480,
+    [small, shown, await box(side)],
   );
   await tab('Sun and shadow');
   await sees(side, /Sunrise/);

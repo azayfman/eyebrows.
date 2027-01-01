@@ -1,4 +1,4 @@
-import { ago, plural, num } from '../core/dom.js';
+import { ago, day, num, plural } from '../core/dom.js';
 import { km } from '../core/geo.js';
 import { countBy } from '../core/charts.js';
 import { stories } from './stories.js';
@@ -192,17 +192,23 @@ export const outlets = (state, off = new Set()) =>
   Object.assign({}, ...['news', 'aid', 'cyber'].map(id => (off.has(id) ? null : state[id]?.from)));
 /**
  * How far back the headlines of the news sources go. from: see outlets(). The feeds of many papers hold a few hours only, so a count
- * over three days is only true for those whose older headlines were kept. short: one sentence about the others, or an empty text.
+ * over three days is only true for those whose older headlines were kept. short: what to say about the others, or an empty text.
  */
 export function reach(from, hours = 72, now = Date.now()) {
   const l = Object.keys(from || {}),
     whole = l.filter(k => Date.parse(from[k]) <= now - hours * HOUR + 3 * HOUR),
     less = l.length - whole.length,
-    far = hours > 48 ? `${num(Math.round(hours / 24))} days` : `${num(Math.round(hours))} hours`;
+    far = hours > 48 ? `${num(Math.round(hours / 24))} days` : `${num(Math.round(hours))} hours`,
+    first = Math.min(...l.map(k => Date.parse(from[k])));
   return {
     whole: new Set(whole),
     all: l.length,
-    short: less ? `${num(less)} of the ${num(l.length)} news sources do not reach back ${far} yet, so they count for less.` : '',
+    // where no source goes back that far, none counts for less than the others, and it helps to know from when on they do
+    short: !less
+      ? ''
+      : whole.length
+        ? `${num(less)} of the ${num(l.length)} news sources do not reach back ${far} yet, so they count for less.`
+        : `No news source reaches back ${far} yet: their headlines are complete from ${day(first)} at the earliest.`,
   };
 }
 /** Headlines per three hours over the last three days, only of sources that are complete for that time: [[time, number], ...]. */

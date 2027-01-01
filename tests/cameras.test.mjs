@@ -73,7 +73,7 @@ const until = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 20000, polling
   },
   said = p => p.innerText('.camscreen [role=status]'),
   names = p => p.locator('.camscreen .tile .t').evaluateAll(l => l.map(x => x.lastChild.data)),
-  videos = p => p.locator('.camscreen video').count(),
+  videos = p => p.locator('.camscreen video:not([aria-hidden])').count(),
   search = async (p, q) => {
     await p.fill('.camfind input', q);
     await p.keyboard.press('Enter');
@@ -109,7 +109,7 @@ await Promise.all([
     /* playing */
     await until(p, () => /not coming/.test(document.querySelector('.tile').textContent));
     check('a camera that does not send says so', /not coming/.test(await p.innerText('.tile >> nth=0')));
-    await until(p, () => document.querySelectorAll('.camscreen video').length === 6);
+    await until(p, () => document.querySelectorAll('.camscreen video:not([aria-hidden])').length === 6);
     check('six videos start by themselves, one in place of the failed one', (await videos(p)) === 6, await videos(p));
     check('they are silent', await p.evaluate(() => [...document.querySelectorAll('.camscreen video')].every(v => v.muted)));
     await p.getByRole('button', { name: 'Show more' }).click();
@@ -117,7 +117,7 @@ await Promise.all([
     await p.evaluate(() => document.querySelector('.camscreen .wall').lastElementChild.scrollIntoView());
     // of those on screen the first six play, so the very last one may have to wait
     const moved = () => {
-      const on = [...document.querySelectorAll('.camscreen .tile')].map(t => !!t.querySelector('video'));
+      const on = [...document.querySelectorAll('.camscreen .tile')].map(t => !!t.querySelector('video:not([aria-hidden])'));
       return !on.slice(0, 9).includes(true) && on.slice(9).filter(Boolean).length === 6;
     };
     await until(p, moved);
@@ -447,6 +447,23 @@ await Promise.all([
   /* a phone */
   (async () => {
     const { ctx, p, errs } = await start('#/cameras', phone);
+    const pictures = await p
+      .locator('.camscreen .tile')
+      .evaluateAll(l => l.map(t => [t.querySelector('.t').lastChild.data, !!t.querySelector('img.camimg')]));
+    check(
+      'phone: where no video starts by itself, cameras with a picture come first',
+      pictures[0][1] && pictures.findLastIndex(x => x[1]) < pictures.findIndex(x => !x[1]),
+      pictures,
+    );
+    check('phone: one that only YouTube shows waits behind all others', !pictures.some(x => x[0] === 'Kuma River'), pictures);
+    await p.locator('.camscreen .tile', { hasText: 'Quay' }).evaluate(t => t.scrollIntoView({ block: 'center' }));
+    await until(p, () => document.querySelector('.camscreen .tile canvas'));
+    const quay = await p.locator('.camscreen .tile', { hasText: 'Quay' }).locator('.cam').innerText();
+    check(
+      'phone: one that only sends video shows a picture out of it',
+      (await p.locator('.camscreen .tile canvas').count()) === 1 && /From the video at \d\d:\d\d/.test(quay),
+      quay,
+    );
     await p.evaluate(() => (location.hash = '#/cameras/Testland')); // something for Back to go to
     check('phone: nothing is wider than the screen', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await search(p, 'Denver');
@@ -465,7 +482,7 @@ await Promise.all([
     // the nearest one sends nothing, so the next ones are what plays
     await p.evaluate(() => document.querySelectorAll('.camscreen .tile')[1].scrollIntoView({ block: 'center' }));
     const plays = () => {
-      const on = [...document.querySelectorAll('.camscreen .tile')].map(t => !!t.querySelector('video'));
+      const on = [...document.querySelectorAll('.camscreen .tile')].map(t => !!t.querySelector('video:not([aria-hidden])'));
       return on[1] && on.filter(Boolean).length <= 2;
     };
     await until(p, plays);
@@ -627,8 +644,10 @@ await Promise.all([
     await p.waitForSelector('.camscreen .tile', { timeout: 20000 });
     const tile = p.locator('.camscreen .tile', { hasText: /Live 3(?!\d)/ }),
       met = () =>
-        p.evaluate(() => document.querySelectorAll('.camscreen video').forEach(v => v.dispatchEvent(new Event('playing'))));
-    await until(p, () => document.querySelectorAll('.camscreen video').length === 6);
+        p.evaluate(() =>
+          document.querySelectorAll('.camscreen video:not([aria-hidden])').forEach(v => v.dispatchEvent(new Event('playing'))),
+        );
+    await until(p, () => document.querySelectorAll('.camscreen video:not([aria-hidden])').length === 6);
     await met();
     const before = await p.evaluate(() => window.loads);
     await p.clock.runFor(18000);
@@ -653,7 +672,7 @@ await Promise.all([
       await videos(p),
     );
     await p.getByRole('button', { name: 'Close', exact: true }).click();
-    await until(p, () => document.querySelectorAll('.camscreen video').length === 6);
+    await until(p, () => document.querySelectorAll('.camscreen video:not([aria-hidden])').length === 6);
     check('and go on when it is closed', (await videos(p)) === 6, await videos(p));
     await p.getByLabel('Start the videos').uncheck();
     await p.getByRole('button', { name: 'Watch live: Live 5', exact: true }).click();

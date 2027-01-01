@@ -34,6 +34,7 @@ const addressOf = p =>
           : p.own
             ? '/near'
             : `/${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`);
+const inCams = () => /^#\/cameras(?![^/])/.test(location.hash);
 
 export async function cameras() {
   const all = await allCameras(),
@@ -227,7 +228,7 @@ export async function cameras() {
         some = pool.filter(fits),
         text = at?.text && `“${at.text}”`;
       title.textContent = !at ? 'From everywhere' : at.area || text;
-      fill(mix(some.length ? some : pool));
+      fill(mix(some.length ? some : pool, { still: !auto }));
       if (!pool.length) {
         out.textContent = text
           ? `No camera has ${text} in its name. Type a city or an address to see the nearest ones.`
@@ -345,7 +346,8 @@ export async function cameras() {
     if (!quiet && at?.name) goHere(at, 'cams');
     if (!quiet && (at?.area || at?.text)) share(at);
     // the address holds the place, so that it can be kept or sent to somebody, and each new one is a step for going back
-    if (!quiet && location.hash !== addressOf(at)) location.hash = addressOf(at);
+    // but whoever has gone on to another part of the app, while the place was still being looked up, is not fetched back
+    if (!quiet && inCams() && location.hash !== addressOf(at)) location.hash = addressOf(at);
     draw();
     // on a phone the search takes up the first screen, so the cameras are brought into view
     if (quiet) {
@@ -458,7 +460,7 @@ export async function cameras() {
             'p',
             { class: 'fine' },
             compact()
-              ? 'At most two at a time. That can use 2 GB of data in an hour, so on a phone it is switched off at first.'
+              ? 'At most two at a time. That can use 2 GB of data in an hour, so on a phone it is switched off at first. Until then a camera that only sends video shows one picture out of it.'
               : 'At most six at a time. That can use 8 GB of data in an hour, depending on the cameras.',
           ),
         ),

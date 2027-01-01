@@ -416,6 +416,8 @@ for (const [w, yes, no] of [
   ['economy', 'economic economies', ''],
   ['war', 'wars wartime', 'warns warm'],
   ['news', 'news', 'new'],
+  ['democracy', 'democracies democratic', 'democrats demography'],
+  ['democrats', 'democrat', 'democracy'],
 ]) {
   const wrong = [
     ...yes.split(' ').filter(t => t && !hasWord(item('news', `The ${t} today`, { src: 'A' }), w)),
@@ -423,6 +425,70 @@ for (const [w, yes, no] of [
   ];
   check(`"${w}" finds its own forms and no other word`, !wrong.length, wrong);
 }
+
+/* names made of everyday words: what somebody asks for is not the country, the party or the paper that is called so */
+{
+  const l = named([
+      item('news', 'A new alternative for democracy: a Serbian story', { src: 'A' }),
+      item('news', 'Thousands march for democratic reforms in Georgia', { src: 'B' }),
+      item('who', 'Ebola disease in the Democratic Republic of the Congo', { kind: 'Outbreak' }),
+      item('news', 'Drought grips Democratic Republic of Congo', { src: 'B' }),
+      item('news', "Democratic People's Republic of Korea fires a missile", { src: 'B' }),
+      item('news', 'Democrats question the strikes', { src: 'C' }),
+      item('news', 'The incoming Democratic majority wants a vote', { src: 'C' }),
+      item('news', 'Islamic Revolutionary Guard Corps seizes a tanker', { src: 'B' }),
+      item('news', 'Islamist fighters attack a village', { src: 'B' }),
+      item('news', 'United States sends ships', { src: 'B' }),
+      item('news', 'Turkish state media name a new minister', { src: 'B' }),
+      item('news', 'A book on birds', { src: 'Global Voices' }),
+      item('news', 'The oldest map of the globe', { src: 'D' }),
+    ]),
+    at = (...n) => n.map(i => l[i].title).join('\n'),
+    have = r => r.map(x => x.title).join('\n');
+  for (const [q, ...n] of [
+    ['democracy', 0, 1],
+    ['democrats', 5, 6],
+    ['islamist', 8],
+    ['state', 10],
+    ['globe', 12],
+    // the word itself is still found in a name
+    ['democratic', 0, 1, 2, 3, 4, 6],
+    ['"democratic republic"', 2, 3],
+    ['islamic', 7, 8],
+    ['united', 9],
+  ]) {
+    const r = have(l.filter(x => searchTerms(q, land).every(t => t.test(x))));
+    check(`"${q}" finds what is meant and no name that holds the word`, r === at(...n), r);
+  }
+  const a = analyst('Any news on democracy?', {
+    items: l,
+    back: [],
+    state: all(),
+    off: new Set(),
+    fresh: [],
+    first: true,
+    countries: land,
+  });
+  check('so does the analyst', a.items.length === 2 && a.items.every(x => /for democra/.test(x.title)), a);
+}
+/* a state by its full name is that state and nothing more */
+for (const [q, want] of [
+  ['Democratic Republic of Congo', 'DR Congo'],
+  ['Dem. Rep. Congo', 'DR Congo'],
+  ['Republic of Congo', 'Republic of the Congo'],
+  ['Congo-Brazzaville', 'Republic of the Congo'],
+  ['DPRK', 'North Korea'],
+  ['Federal Republic of Germany', 'Germany'],
+  ['Kingdom of Saudi Arabia', 'Saudi Arabia'],
+  ['Islamic Republic of Pakistan', 'Pakistan'],
+  ['Republic of the Philippines', 'Philippines'],
+])
+  check(`"${q}" is ${want}`, String(land.named(q).map(x => x.land)) === want && !land.without(q).trim(), [
+    land.named(q),
+    land.without(q),
+  ]);
+
+check('the Islamic State of Iraq is a group', /islamic state/i.test(land.without('Islamic State of Iraq')));
 
 /* the subject of a headline */
 for (const [t, want] of [
@@ -648,6 +714,74 @@ check(
 );
 r = ask('Ransomware in Japan');
 check('ransomware in Japan finds the victims there', r.items?.length === 1 && /Takeda/.test(r.items[0].title), r);
+// a time from before a list begins: that nothing is there says nothing
+{
+  const day = 24 * hour,
+    old = new Date(now - 400 * day),
+    then = `${old.toLocaleString('en', { month: 'long' })} ${old.getFullYear()}`,
+    low = [
+      quake('M 5.2, near Town', { at: now - 3 * day, mag: 5.2 }),
+      quake('M 4.9, near Town', { at: now - 2 * hour, mag: 4.9 }),
+    ],
+    x = (items, state = all()) => ({ ...view(state), items, back: [] });
+  for (const q of [
+    'Any earthquakes',
+    'Any earthquakes in Japan',
+    'How many ransomware attacks',
+    'Any hacks',
+    'Any cholera outbreaks',
+  ]) {
+    r = analyst(
+      `${q} in ${then}?`,
+      x([
+        ...low,
+        item('ransom', 'Shop named by qilin', { kind: 'Ransomware', at: now - 2 * day }),
+        item('cyber', 'A hole in a program', { at: now - 9 * day }),
+        item('who', 'Measles in Chad', { kind: 'Outbreak', at: now - 90 * day }),
+      ]),
+    );
+    check(
+      `"${q}" before the list begins is no "none"`,
+      /^The list “.*” goes back to .* only.*, so I cannot say what there was .*\.$/.test(r.t) &&
+        !/\bNo\b/.test(r.t) &&
+        !r.items?.length,
+      r,
+    );
+  }
+  r = analyst('Any earthquakes above 7 in the last 30 days?', x(low));
+  check(
+    'a list that begins inside the time says so before it says "no"',
+    /^The list “Earthquakes.*” goes back to .* only, so nothing from before that is counted here\.\nNo earthquake of M 7 or more in the last 30 days/.test(
+      r.t,
+    ),
+    r,
+  );
+  r = analyst('Any earthquakes above 7 in the last 2 days?', x(low));
+  check('a time the list holds is answered without that', /^No earthquake of M 7 or more/.test(r.t), r);
+  r = analyst(`Any internet outages in ${then}?`, x(low, all({ outages: { n: 0, at: now }, ooni: { n: 0, at: now } })));
+  check('a list that is empty now cannot tell either', /has no entries now.* so I cannot say what there was/.test(r.t), r);
+
+  // the same for headlines: from when on they are complete
+  const from = h => ({
+      news: { n: 2, at: now, from: Object.fromEntries(h.map((n, i) => ['S' + i, new Date(now - n * day).toISOString()])) },
+    }),
+    killed = [item('news', 'Ten killed in a fire', { src: 'S0' }), item('news', 'Two killed on a road', { src: 'S1' })];
+  r = analyst('How many people were killed in the last 30 days?', x(killed, all(from([7, 2, 1]))));
+  check(
+    'where no news source goes back that far, the day is named from which on they do',
+    /^No news source reaches back 30 days yet: their headlines are complete from .* at the earliest\.\n2 items/.test(r.t) &&
+      !/count for less/.test(r.t),
+    r,
+  );
+  r = analyst('How many people were killed in the last 30 days?', x(killed, all(from([40, 2, 1]))));
+  check(
+    'where some do, the others are counted',
+    /^2 of the 3 news sources do not reach back 30 days yet, so they count for less/.test(r.t),
+    r,
+  );
+  r = analyst('Any protests in the last 30 days?', x(killed, all(from([7, 2, 1]))));
+  check('and it is said too when nothing is found', /^No news source reaches back 30 days yet.*\nNothing collected/.test(r.t), r);
+}
 r = ask('When is the next rocket launch?');
 check('the next launch is the soonest one', /^The next launch: .*Soon/.test(r.t) && /Soon/.test(r.items[0].title), r);
 r = ask('rocket launches this week');

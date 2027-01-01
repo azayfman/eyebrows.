@@ -653,6 +653,9 @@ Object.assign(answers, {
           units: 'kcfs',
           flood: '50',
         }),
+        // a lake with levels that stand for none, and a sensor on a street whose small levels are meant
+        gauge({ gaugelid: 'C', status: 'major', waterbody: 'Example Lake', location: 'Shore', observed: '49.7', flood: '0.1', moderate: '0.2', major: '0.3' }), // prettier-ignore
+        gauge({ gaugelid: 'D', status: 'minor', waterbody: 'Street', location: 'Corner', observed: '0.9', flood: '0.75', moderate: '1.75', major: '2.75' }), // prettier-ignore
       ],
     }),
   'Power_Outages_(View)': () =>
@@ -718,7 +721,7 @@ Object.assign(answers, {
     const at = (locode, locationName) => ({ locode, properties: { locode, locationName } });
     return J({
       ssnLocations: {
-        features: [at('SEVVK', 'Vastervik'), at('FIKTK', 'Kotka'), at('PLGDN', 'Gdansk (ex Danzig)'), at('FIHEL', 'Helsinki'), at('GAETA', 'Somewhere'), at('ITGAE', 'Gaeta')], // prettier-ignore
+        features: [at('SEVVK', 'Vastervik'), at('FIKTK', 'Kotka'), at('PLGDN', 'Gdansk (ex Danzig)'), at('FIHEL', 'Helsinki (Helsingfors)'), at('EEVAN', 'Vanasadam'), at('RULED', 'Saint Petersburg (ex Leningrad)'), at('GAETA', 'Somewhere'), at('ITGAE', 'Gaeta')], // prettier-ignore
       },
     });
   },
@@ -1557,7 +1560,7 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   );
   check('a fire without an outline is counted', f.left === 1, f.left);
   const r = await inPage(m => m.all('rivers')),
-    [big, small] = r.items;
+    [big, small, street, lake] = r.items;
   check(
     'rivers in flood come with the worst first, in metres or as water that flows by',
     big.title === 'Large River' &&
@@ -1568,6 +1571,15 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
       !fact(small, 'Major from'),
     r.items,
   );
+  check(
+    'a level that only stands for none is not shown as one, and such a lake is no major flood',
+    lake.title === 'Example Lake' &&
+      !fact(lake, 'Flooding begins at') &&
+      /no real flood level/.test(fact(lake, 'What that means')) &&
+      (await inPage(async m => (await m.LAYERS.rivers.load()).colors[3] === m.LAYERS.rivers.key[3][0])),
+    lake,
+  );
+  check('a small level that is meant is shown', fact(street, 'Flooding begins at') === '0.23 m', street);
   const feet = await inPage(async m => {
     const { stage } = await m.load('map/hazards.js'),
       units = await m.load('core/units.js');
@@ -1589,6 +1601,16 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
     'with the reason in words',
     fact(at('1'), 'Reason') === 'A wire came down' && fact(at('2'), 'Reason') === 'Not said' && at('1').sub === 'Kern County, California, Pacific Gas and Electric', // prettier-ignore
     c.items,
+  );
+  const notes = await inPage(async m => {
+    const { cutWhy } = await m.load('map/hazards.js');
+    return ['BRKN POLE', 'BRKN UG EQUIPMNT', 'BRKN POLE EQUIPMNT', 'NG CONNECTION', 'THRD PARTY', 'DAMGE UG CABLE', 'POLE FIRE', 'BROKEN POLE', 'REPLCE TXFMR', 'VEH HIT POLE', 'STORM', 'BAD QZX', 'Snow and ice', 'The start time for today’s planned outage has been delayed', 'Unplanned outage', 'Unknown', ''].map(cutWhy); // prettier-ignore
+  });
+  check(
+    'the short notes of the crews are in plain words, and one that nobody knows is called what it is',
+    notes.join('|') ===
+      'A broken pole|Broken equipment under the ground|Broken equipment on a pole|A bad connection|Caused by somebody outside the power company|A faulty cable under the ground|A pole caught fire|A broken pole|A transformer is being replaced|Vehicle hit pole|Storm|BAD QZX (the company’s own short note)|Snow and ice|Planned work|Unplanned outage|Not known yet|Not said',
+    notes,
   );
   check(
     'a planned cut is called one, and has no start that lies ahead',
@@ -1624,7 +1646,7 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   asked.length = 0;
   const s = await inPage(async m => {
     const d = await m.LAYERS.ships.load(),
-      bound = x => x.facts.filter(f => /Bound|typed/.test(f[0]) && f[1]).map(f => f[1]),
+      bound = x => x.facts.filter(f => /Bound|Sails|typed/.test(f[0]) && f[1]).map(f => f[1]),
       l = [];
     for (let i = 0; i < d.n; i++) {
       const x = d.get(i),
@@ -1642,7 +1664,7 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   check(
     'two ports and a canal are read as well',
     s.l[1][0][0] === 'Gdansk, Poland, from Kotka, Finland' &&
-      s.l[2][0][0] === 'Helsinki, Finland and Vastervik, Sweden' &&
+      s.l[2][0][0] === 'between Helsinki (Helsingfors), Finland and Vastervik, Sweden' &&
       s.l[5][0][0] === 'Gdansk, Poland, via the Kiel Canal',
     s.l,
   );
@@ -1650,6 +1672,31 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
     'plain words stay as they are, also when they look like a code',
     s.l[3][0].join() === 'GAETA' && s.l[4][0].join() === 'FOR ORDERS',
     s.l,
+  );
+  const says = {
+      'EEVAN-FIHEL': 'between Vanasadam, Estonia and Helsinki (Helsingfors), Finland',
+      'EEVAN-HELSINKI': 'between Vanasadam, Estonia and Helsinki (Helsingfors)',
+      'SEVVK-EEVAN-FIKTK': 'between Vastervik, Sweden and Vanasadam, Estonia and Kotka, Finland',
+      'EEVAN><FIKTK><SEVVK': 'between Vanasadam, Estonia and Kotka, Finland and Vastervik, Sweden',
+      'RULED-RUSSIA': 'Saint Petersburg, Russia',
+      'FIKTK/FIHEL': 'Kotka, Finland and Helsinki (Helsingfors), Finland',
+      'FIKTK-FIMAR/LAN': 'Kotka, Finland - FIMAR/LAN',
+      'KANTASATAMA - FIKTK': 'KANTASATAMA - Kotka, Finland',
+      'FIKTK, ESCORT TUG': 'Kotka, Finland, escort tug',
+      'PLGDN FOR ORDERS': 'Gdansk, Poland, for orders',
+      'SEVVK VIA FLINT': 'Vastervik, Sweden, via Flint',
+      'RULED>>FI KTK': 'Kotka, Finland, from Saint Petersburg, Russia',
+      'LAN-KOK-LAN': '',
+      'UST-LUGA': '',
+    },
+    read = await p.evaluate(async l => {
+      const { portName } = await import(new URL('js/map/harbours.js', document.baseURI));
+      return l.map(portName);
+    }, Object.keys(says));
+  check(
+    'several codes in one destination are all read, and what is no code stays as it was typed',
+    JSON.stringify(read) === JSON.stringify(Object.values(says)),
+    read,
   );
   check('the list of ports is read once, and only for a ship that is pressed', asked.length === 1, asked);
   check('the depth has a decimal', s.draught === '6.1 m', s.draught);

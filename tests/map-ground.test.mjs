@@ -32,6 +32,26 @@ const heights = m => {
     part('IEND', Buffer.alloc(0)),
   ]);
 };
+/* A square of the map (Mapbox vector tile) that is all water of one class, or has none in it. */
+const water = kind => {
+  const num = n => (n > 127 ? [(n & 127) | 128, ...num(n >> 7)] : [n]),
+    part = (k, b) => [(k << 3) | 2, ...num(b.length), ...b],
+    to = (x, y) => [x, y].flatMap(v => num(v < 0 ? -2 * v - 1 : 2 * v)),
+    // a ring around the whole square: to one corner, three lines, back to the start
+    ring = [9, ...to(0, 0), 26, ...to(4096, 0), ...to(0, 4096), ...to(-4096, 0), 15],
+    text = s => [...Buffer.from(s)];
+  if (!kind) return Buffer.alloc(0);
+  return Buffer.from(
+    part(3, [
+      ...[0x78, 2], // version
+      ...part(1, text('water')),
+      ...part(2, [...part(2, [0, 0]), 0x18, 3, ...part(4, ring)]),
+      ...part(3, text('class')),
+      ...part(4, part(1, text(kind))),
+      ...[0x28, ...num(4096)],
+    ]),
+  );
+};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
@@ -133,6 +153,68 @@ const jobs = [
       !(await p.evaluate(() => /not arriving: .*mountain/i.test(document.querySelector('.mapnote').textContent))),
     );
     check('no errors with mountains', !errs.filter(e => !/^missing .*mapterhorn/.test(e)).length, errs);
+    await ctx.close();
+  },
+  /* what a spot is called: the squares of the map know where water is, better than the outlines of the countries */
+  async () => {
+    const lands = [
+        [14.242, 40.5505, ''], // Capri
+        [-40, 40, ''], // a rock that no list has
+        [6.6, 46.48, 'lake'], // Lake Geneva
+      ],
+      {
+        ctx,
+        p: page,
+        errs,
+      } = await start({
+        answers: {
+          'openfreemap.org/planet': url => {
+            const at = url.match(/(\d+)\/(\d+)\/(\d+)\.pbf/)?.slice(1).map(Number); // prettier-ignore
+            if (!at) return { tiles: ['https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14 };
+            const [z, x, y] = at,
+              lon = ((x + 0.5) / 2 ** z) * 360 - 180,
+              lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z))) * 180) / Math.PI,
+              land = z > 9 && lands.find(l => Math.hypot(l[0] - lon, l[1] - lat) < 0.06);
+            return { status: 200, contentType: 'application/x-protobuf', body: water(land ? land[2] : 'ocean') };
+          },
+        },
+      });
+    const press = async (lat, lon, zoom) => {
+      await page.evaluate(
+        ([lat, lon, zoom]) => {
+          S.select(null);
+          const still = new Promise(ok => S.map.once('idle', ok));
+          S.map.jumpTo({ center: [lon, lat], zoom });
+          return still;
+        },
+        [lat, lon, zoom],
+      );
+      await page.evaluate(() => S.near());
+      await until(page, () => S.sel);
+      return page.evaluate(() => [S.sel.title, ...S.sel.facts.filter(f => f[0] === 'Nearest coast').map(f => f[1])].join(' | '));
+    };
+    const told = {};
+    for (const [k, ...at] of [
+      ['Capri', 40.5505, 14.242, 12],
+      ['Capri from far away', 40.5505, 14.242, 6],
+      ['beside Capri', 40.48, 14.2, 12],
+      ['beside Rome', 41.6, 12.07, 12],
+      ['off Portugal', 38.6, -11.6, 12],
+      ['Lake Geneva', 46.48, 6.6, 12],
+      ['a rock in the Atlantic', 40, -40, 12],
+    ])
+      told[k] = await press(...at);
+    for (const [k, v] of Object.entries({
+      Capri: 'Italy',
+      'Capri from far away': 'Italy',
+      'beside Capri': 'Sea near Italy | Italy, less than 10 km',
+      'beside Rome': 'Sea near Italy | Italy, about 25 km',
+      'off Portugal': 'Open water | Portugal, about 190 km',
+      'Lake Geneva': 'Switzerland',
+    }))
+      check(`a spot is called what it is: ${k}`, told[k] === v, told[k]);
+    check('and no country is made up for a rock', /^A small island \| Portugal, about \d+ km$/.test(told['a rock in the Atlantic']), told); // prettier-ignore
+    check('no errors when spots are pressed', !errs.length, errs);
     await ctx.close();
   },
   /* a slow device: somebody goes on to a place before the map can hold anything. Without movement a flight ends at once. */

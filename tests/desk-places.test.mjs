@@ -6,8 +6,13 @@ const { check, done } = checks('desk-places'),
   { base, close } = await serve(),
   br = await browser({ maps: true });
 const start = async (opts, hash = '#/investigate/graph') => {
-    const ctx = await context(br, opts),
-      { p, errs } = await open(ctx, base, hash);
+    const ctx = await context(br, opts);
+    // a message with a button stays for twelve seconds, which is too short for a machine that draws the globe without a graphics chip
+    await ctx.addInitScript(() => {
+      const later = window.setTimeout;
+      window.setTimeout = (f, ms, ...a) => later(f, ms === 12000 ? 12e4 : ms, ...a);
+    });
+    const { p, errs } = await open(ctx, base, hash);
     await p.waitForFunction(() => document.querySelector('.caseid, .maplibregl-canvas'), null, { timeout: 60000 });
     return { ctx, p, errs };
   },

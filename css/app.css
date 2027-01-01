@@ -1658,29 +1658,25 @@ main {
   background: linear-gradient(#1b1428, #130e1c);
   box-shadow: inset 0 1px #b9a2e833;
 }
+/* the name and the place are one button, which leads back to the station on the map */
 .radiobar .rwhat {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
-  display: flex;
   align-items: baseline;
+  justify-content: flex-start;
   gap: 8px;
+  margin-right: auto;
+  padding-inline: 4px;
+}
+.radiobar .rwhat span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .radiobar .rname {
-  flex: 0 1 auto;
-  min-width: 0;
-  display: block;
-  padding-inline: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--bright);
-}
-.radiobar .rplace {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .radiobar input[type='range'] {
   width: 110px;
@@ -1722,6 +1718,10 @@ main {
   body:has(.radiobar:not([hidden])) {
     --radio: 46px;
   }
+  /* the bar stands right below the header, whose soft edge would lie over the name */
+  body:has(.radiobar:not([hidden])) #top::after {
+    display: none;
+  }
   .radiobar {
     order: 1;
     height: 46px;
@@ -1733,15 +1733,17 @@ main {
     order: 2;
   }
   .radiobar .rwhat {
+    flex: 1;
     flex-direction: column;
-    gap: 0;
     align-items: stretch;
-  }
-  .radiobar .rname {
-    min-height: 0;
+    justify-content: center;
+    gap: 1px;
+    height: 42px;
     padding: 0;
     text-align: left;
-    line-height: 1.3;
+  }
+  .radiobar .rwhat span {
+    flex: none;
   }
 }
 /* a finger has the keys of the phone for that, and an iPhone lets no page change it */

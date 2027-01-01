@@ -249,10 +249,27 @@ const travel = async () => {
     );
     check(`${l.id}: takes some seconds, however far it is`, l.secs > 1.3 && l.secs < 9.6, l);
     check(`${l.id}: never touches anything on the way`, l.low > 1.0005, l);
-    check(`${l.id}: the picture turns evenly`, l.turn < 0.16 && l.jump < 0.16, l);
+    check(`${l.id}: the picture turns evenly`, l.turn < 0.1 && l.jump < 0.1, l);
     check(`${l.id}: stands still at the end`, l.rest === 0 && l.warp < 0.3, l);
   }
   check('the lines of light belong to the long flights', legs[3].fastest > 1e14 && legs[0].fastest < 3e6, legs[3]);
+  // where the things stand depends on the day, and on some days a flight has to turn and to roll at once
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const l = await fly('moon', "S.t += 4 * 864e5; U.jump('earth'); run(0.5);"),
+      tilt = await uni(p, `return Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(U.cam.q).z);`);
+    days.push([l.turn, l.jump, tilt, l.off].map(v => +v.toFixed(3)));
+  }
+  check(
+    'on no day is the picture whirled around',
+    days.every(([turn, jump]) => turn < 0.1 && jump < 0.1),
+    days,
+  );
+  check(
+    'and it stands upright at the end',
+    days.every(([, , tilt, off]) => tilt < 0.12 && off < 0.02),
+    days,
+  );
   check('the camera counts from what is close', legs[3].at === 'a star' && legs[6].at === 'a deep star', legs[6].at);
   // from the far side of a planet and of the Sun
   const around = [
@@ -306,6 +323,9 @@ const travel = async () => {
      U.fly.to('mars'); run(1.5); await fly('moon'); o.other = await home();
      await fly('mars'); U.fly.back(); run(1); key('KeyD', true); run(0.1); key('KeyD', false); run(1); await ticks(); o.stopped = U.fly.flying; o.again = await home();
      await fly('mars'); await fly('moon'); U.fly.back(); run(0.5); o.twice = await home();
+     const last = async () => { await ticks(); await fly(U.chosen.id); U.fly.back(); run(12, () => U.fly.flying); await ticks(); return [U.chosen?.id, away('earth')]; };
+     await fly('mars'); await fly('moon'); U.fly.gear = 64; key('KeyS', true); run(5); key('KeyS', false); U.fly.gear = 1; run(2); o.hand = await last();
+     await fly('mars'); U.fly.to('a star'); run(3); key('KeyD', true); run(0.1); key('KeyD', false); run(2.5); o.broken = await last();
      return o;`,
   );
   for (const [what, k] of [
@@ -317,6 +337,8 @@ const travel = async () => {
     ['one went back twice', 'twice'],
   ])
     check(`back chooses where one was: ${what}`, back[k][0] === 'earth' && back[k][1] === 'earth' && Math.abs(back[k][2] - 1) < 0.05, back[k]); // prettier-ignore
+  check('back to where one has flown by hand, far from everything, chooses what was chosen there', back.hand[0] === 'moon' && back.hand[1] > 1e9, back.hand); // prettier-ignore
+  check('and so it does where a flight was broken off', back.broken[0] === 'a star' && back.broken[1] > 1e8, back.broken);
   check('a key takes over on the way back too', back.stopped === false, back.stopped);
   // the change of the camera's anchor cannot be seen, also a billion light years away
   const anchors = await uni(

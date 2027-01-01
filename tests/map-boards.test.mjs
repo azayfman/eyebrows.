@@ -20,15 +20,16 @@ const alpr = JSON.stringify({
   updated: new Date().toISOString(),
   data: { brand: ['Flock'], op: ['City Police'], rows: readers },
 });
-/* Public cameras: a row of pictures along latitude 40, one of them with video, and two in parks. */
+/* Public cameras: a row of pictures along latitude 40, one of them with video, one with video further west, and two in parks. */
 const cams = JSON.stringify({
     id: 'cams',
     updated: new Date().toISOString(),
     data: {
-      by: ['City', 'State'],
+      by: ['City', 'State', 'Coast'],
       rows: [
         ...Array.from({ length: 14 }, (_, i) => [`Corner ${i}`, 40, -100 + i / 10, `https://cam.test/${i}.png`, 0]),
         ['Bridge', 40, -100.01, '', 1, 'https://cam.test/bridge.m3u8'],
+        ['Pier', 45, -110.2, '', 2, 'https://cam.test/pier.m3u8'],
       ],
     },
   }),
@@ -483,11 +484,11 @@ const jobs = [
         await p.evaluate(() => (Date.now = window.realNow));
         return names();
       };
-    // the sun is up at the corners and the bridge, and not yet at the two parks further west
+    // the sun is up at the corners and the bridge, and not yet at the pier further west
     const dawn = await mixAt(11, 45);
     check(
       'cameras: places in daylight come before places in the dark',
-      /^Corner/.test(dawn[0]) && dawn[1] === 'Bridge' && ['Geyser', 'Ended'].includes(dawn[2]),
+      /^Corner/.test(dawn[0]) && dawn[1] === 'Bridge' && dawn[2] === 'Pier',
       dawn,
     );
     const mixed = await mixAt(19);
@@ -495,12 +496,13 @@ const jobs = [
       'cameras: from far out there is a mix, one of each owner in turn, those with a picture first',
       mixed.length === 12 &&
         /^Corner/.test(mixed[0]) &&
-        mixed.slice(1, 3).includes('Bridge') &&
-        mixed.slice(1, 3).some(n => ['Geyser', 'Ended'].includes(n)) &&
-        /^Corner/.test(mixed[3]) &&
-        ['Geyser', 'Ended'].includes(mixed[4]),
+        mixed.slice(1, 3).sort().join() === 'Bridge,Pier' &&
+        mixed.slice(3).every(n => /^Corner/.test(n)),
       mixed,
     );
+    await board.getByRole('button', { name: 'Show more' }).click();
+    const last = (await names()).slice(-2).sort().join();
+    check('cameras: those that only YouTube shows have no picture before they are pressed, so they come last', last === 'Ended,Geyser', last); // prettier-ignore
     check('cameras: one that can only be watched on its own page is not on the wall', !mixed.includes('Only its page'));
     await p.evaluate(() => S.map.jumpTo({ center: [-100, 40], zoom: 9 }));
     await until(p, () => /^Corner 0/.test(document.querySelector('.wall .t')?.innerText));
@@ -521,7 +523,7 @@ const jobs = [
     await board.getByRole('button', { name: 'Show more' }).click();
     check(
       'cameras: Show more adds the rest and goes away',
-      (await names()).length === 17 && !(await board.getByRole('button', { name: 'Show more' }).count()),
+      (await names()).length === 18 && !(await board.getByRole('button', { name: 'Show more' }).count()),
     );
     await board.getByRole('button', { name: 'Watch live: Bridge' }).click();
     await until(p, () => /video is not coming/.test(document.querySelector('.wall').innerText), null, 40000);

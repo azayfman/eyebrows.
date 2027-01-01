@@ -94,7 +94,8 @@ export function registry() {
     async fetchLater(kind) {
       const mine = later.filter(l => !kind || l.kinds.includes(kind)),
         due = mine.filter(l => !l.job);
-      for (const l of due)
+      for (const l of due) {
+        l.failed = false;
         l.job = l.get().then(
           s => {
             later.splice(later.indexOf(l), 1);
@@ -102,12 +103,16 @@ export function registry() {
           },
           e => {
             console.warn('universe search', e);
+            l.failed = true;
             l.job = null; // the next search tries again
           },
         );
+      }
       await Promise.all(mine.map(l => l.job));
       return due.length > 0;
     },
+    /** The names of the kinds whose file was asked for and did not come. */
+    missing: () => later.filter(l => l.failed).flatMap(l => l.kinds.map(k => kinds.get(k)?.name || k)),
     /** So many catalogues are on their way although their layer is there already. */
     coming: 0,
     /** Says so for one of them. done: when it is over, however it ends. Resolves then too. */

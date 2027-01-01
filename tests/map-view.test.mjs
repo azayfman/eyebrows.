@@ -860,7 +860,15 @@ const jobs = [
   },
   /* on a phone */
   async () => {
-    const { ctx, p, errs } = await start('#/map/world', { ...phone, stored: quiet });
+    const { ctx, p, errs } = await start('#/map/world', {
+      ...phone,
+      stored: quiet,
+      answers: {
+        ...answers,
+        'json/url/': () => J({ ok: true }),
+        'radio.test': { status: 200, contentType: 'audio/wav', body: silence },
+      },
+    });
     await until(p, () => S.data.quakes);
     await p.evaluate(() => S.map.jumpTo({ center: [-30, 30], zoom: 4 }));
     await p.locator('.maplibregl-canvas').tap({ position: { x: 190, y: 200 } });
@@ -871,6 +879,22 @@ const jobs = [
     check(
       'a weather report that failed is told',
       /WeatherDid not load/.test(await p.evaluate(() => document.querySelector('.side.r').textContent)),
+    );
+    /* fingers need larger buttons: the two lines of the radio's bar still have to fit */
+    await p.evaluate(
+      async s => (await import(new URL('js/map/radiobar.js', document.baseURI))).playRadio(s, 'Radio one', 'United Kingdom'),
+      station('one', 2),
+    );
+    await until(p, () => /Playing|United Kingdom/.test(document.querySelector('.radiobar')?.textContent));
+    const bar = await p.evaluate(() => {
+      const r = e => document.querySelector(e).getBoundingClientRect(),
+        [b, n, t, press] = ['.radiobar', '.rname', '.rplace', '.rwhat'].map(r);
+      return [b.top, n.top, n.bottom, t.top, t.bottom, b.bottom, press.height].map(Math.round);
+    });
+    check(
+      'a phone shows the name of the station and its place inside the bar, one right under the other',
+      bar[1] >= bar[0] && bar[3] >= bar[2] - 1 && bar[3] - bar[2] <= 4 && bar[4] <= bar[5] && bar[6] >= 40,
+      bar,
     );
     check('no errors on a phone', !errs.length, errs);
     await ctx.close();

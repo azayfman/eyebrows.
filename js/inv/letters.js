@@ -81,7 +81,8 @@ const grey = c => {
   return { w: c.width, h: c.height, grey: g };
 };
 /**
- * The text in a picture: { text, sure: 0 to 100 }. canvases: the same part in several sizes. writing: a code of WRITINGS, or '' for
+ * The text in a picture: { text, sure: 0 to 100, turn: how many degrees it was turned to be level, missed: words that are not in it, though
+ * another try has read them }. canvases: the same part in several sizes. writing: a code of WRITINGS, or '' for
  * Latin letters. seen(percent) tells how far it is.
  */
 export function readText(canvases, { writing = '', whole = false, seen } = {}) {

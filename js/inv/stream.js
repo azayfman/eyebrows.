@@ -322,7 +322,7 @@ export function socmint() {
       put(HIDDEN, hidden.size ? [...hidden] : undefined);
     };
   const el = stream(
-    'Socmint',
+    'Social media',
     'Searches public posts on Bluesky, Hacker News and Lemmy by word, and Mastodon by hashtag only. Platforms that need a login (X, Instagram, TikTok) are not searched.',
     'Word, name or hashtag',
     posts,
@@ -460,7 +460,7 @@ export function socmint() {
 }
 export function newsint() {
   const el = stream(
-    'Newsint',
+    'News',
     `Searches the headlines that this site collects from news and aid feeds, every hour at best and every few hours at worst${hasRelay() ? ' and three months of world news in GDELT.' : '. Add a relay in Settings to search three months of world news in GDELT.'}`,
     'Word, name or place',
     newsAbout,

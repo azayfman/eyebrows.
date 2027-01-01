@@ -132,7 +132,7 @@ jobs.push(async () => {
   for (const [name, right] of [
     ['Cameras', () => document.querySelector('.camscreen')],
     ['Night sky', () => document.querySelector('#astroplace')?.value === 'My location'],
-    ['Open in Geoint', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
+    ['Open in Geolocation', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
     // last, because another section of the map closes the card
     ['Crimes', () => [...document.querySelectorAll('.crimefind button')].some(b => b.textContent === 'Near your location')],
   ]) {

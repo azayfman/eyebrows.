@@ -313,7 +313,7 @@ const answers = {
     await q.fill(t);
     await q.press('Enter');
   },
-  side = p.locator('.panel', { has: p.getByRole('heading', { name: 'Geoint' }) }),
+  side = p.locator('.panel', { has: p.getByRole('heading', { name: 'Geolocation' }) }),
   sees = (l, re, ms = 6000) =>
     l
       .filter({ hasText: re })
@@ -958,7 +958,7 @@ check(
     G.pick([n.id]);
     location.hash = '#/investigate/graph';
   });
-  const a = p.getByRole('link', { name: 'Open in Geoint' });
+  const a = p.getByRole('link', { name: 'Open in Geolocation' });
   await a.click();
   check('a place on the graph opens in Geoint', await sees(side, /51\.482600, -0\.007700/), await text(side));
   await p.evaluate(async () => {
@@ -967,7 +967,7 @@ check(
     for (let i = 0; i < 100 && !document.querySelector('.mapview canvas'); i++) await new Promise(r => setTimeout(r, 100));
     S.select({ title: 'A harbour', facts: [] }, [4.1, 51.95]);
   });
-  await p.locator('.mapview').getByRole('button', { name: 'Open in Geoint' }).click();
+  await p.locator('.mapview').getByRole('button', { name: 'Open in Geolocation' }).click();
   check('and so does what was chosen on the world map', await sees(side, /51\.950000, 4\.100000/), await text(side));
 }
 check('no page errors', !errs.length, errs);

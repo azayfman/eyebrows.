@@ -463,7 +463,7 @@ export function mediaTab() {
           () => {
             G.step();
             const n = G.add('document', f.name, {
-              by: 'Media forensics',
+              by: 'Photos and files',
               facts: {
                 'SHA-256': hash,
                 Size: size(f.size),
@@ -505,7 +505,7 @@ export function mediaTab() {
               }),
               title: 'The place on a satellite map, with the Sun and the shadows at that time',
             },
-            'Open in Geoint',
+            'Open in Geolocation',
           ),
       ),
       facts(F.filter(r => r[1])),
@@ -621,7 +621,7 @@ export function mediaTab() {
       'div',
       { class: 'stack' },
       panel(
-        'Media forensics',
+        'Photos and files',
         h(
           'div',
           { class: 'col' },

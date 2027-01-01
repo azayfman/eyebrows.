@@ -50,6 +50,24 @@ export function areaOf(p) {
   const inside = Math.abs((s * R * R) / 2);
   return Math.min(inside, 4 * Math.PI * R * R - inside);
 }
+/**
+ * What a ruler draws for its points, as it is measured: the area inside them (k: 'a'), the way through them ('l'), and the points
+ * ('p'). An area with a pole in it is closed by way of the pole.
+ */
+export function shapesOf(p) {
+  const f = (type, coordinates, k) => ({ type: 'Feature', properties: { k }, geometry: { type, coordinates } }),
+    out = p.map(c => f('Point', c, 'p'));
+  if (p.length > 1) out.unshift(f('LineString', shortest(p), 'l'));
+  if (p.length > 2) {
+    const ring = shortest([...p, p[0]]);
+    if (Math.abs(ring.at(-1)[0] - ring[0][0]) > 180) {
+      const pole = p.reduce((n, c) => n + c[1], 0) > 0 ? 89.9 : -89.9;
+      ring.push([ring.at(-1)[0], pole], [ring[0][0], pole], ring[0]);
+    }
+    out.unshift(f('Polygon', [ring], 'a'));
+  }
+  return { type: 'FeatureCollection', features: out };
+}
 const len = d => (d < 1 ? `${num(Math.round(d * 1e3))} m` : d < 100 ? `${d.toFixed(2)} km` : `${num(Math.round(d))} km`),
   size = a => (a < 1 ? `${num(Math.round(a * 1e6))} m²` : a < 100 ? `${a.toFixed(2)} km²` : `${num(Math.round(a))} km²`);
 
@@ -96,23 +114,7 @@ export function measurer(map, { changed } = {}) {
               p.length > 2 && h('p', { class: 'fine' }, `Area inside, back to the start: ${size(areaOf(p))}`),
             ],
     );
-    const f = (type, coordinates, k) => ({ type: 'Feature', properties: { k }, geometry: { type, coordinates } }),
-      line = shortest(p),
-      round = p.length > 2 ? shortest([...p, p[0]]) : [],
-      turns = round.length ? Math.round((round.at(-1)[0] - round[0][0]) / 360) : 0;
-    // an area with a pole in it is closed by way of the pole
-    if (turns) {
-      const pole = p.reduce((n, c) => n + c[1], 0) > 0 ? 89.9 : -89.9;
-      round.push([round.at(-1)[0], pole], [round[0][0], pole], round[0]);
-    }
-    const data = {
-      type: 'FeatureCollection',
-      features: [
-        round.length > 0 && f('Polygon', [round], 'a'),
-        line.length > 1 && f('LineString', line, 'l'),
-        ...p.map(c => f('Point', c, 'p')),
-      ].filter(Boolean),
-    };
+    const data = shapesOf(p);
     if (map.getSource('measure')) return map.getSource('measure').setData(data);
     if (!p.length) return;
     map.addSource('measure', { type: 'geojson', data });

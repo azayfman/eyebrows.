@@ -1143,7 +1143,7 @@ function build() {
           d.links.map(l => l[1] && link(l[0], l[1])),
         ),
       d.members && parted(d.members),
-      spot?.length > 1 && others(spot, from),
+      others(spot, from, d.members),
     );
     if (!compact()) return;
     if (el.dataset.sheet !== 'details') sheet('item');
@@ -1198,34 +1198,32 @@ function build() {
     draw(l.length > few + 2 ? few : l.length);
     return h('div', { class: 'atspot' }, h('h3', title), list);
   }
-  /* Things on top of each other can only be clicked one at a time, so the rest are listed. */
-  function others(spot, from) {
-    const same = o => o.id === from?.layer && o.i === from.i;
+  /* Things on top of each other can only be clicked one at a time, so the rest are listed, without those that are listed already. */
+  function others(spot, from, members) {
+    const listed = new Set(members?.l.map(x => x.title)),
+      rest = (spot || [])
+        .filter(o => !(o.id === from?.layer && o.i === from.i))
+        .map(o => ({ o, x: o.d.get(o.i) }))
+        .filter(({ x }) => !listed.has(x.title));
+    if (!rest.length) return null;
     return h(
       'div',
       { class: 'atspot' },
-      h('h3', `${spot.length - 1} more at this spot`),
+      h('h3', `${rest.length} more at this spot`),
       h(
         'ul',
         { class: 'list' },
-        spot
-          .filter(o => !same(o))
-          .map(o => {
-            const x = o.d.get(o.i);
-            return h(
-              'li',
-              h(
-                'button',
-                { type: 'button', class: 'item', onclick: () => choose(o, S.at, spot) },
-                h('span', { class: 't' }, x.title),
-                h(
-                  'span',
-                  { class: 's' },
-                  x.brief || [LAYERS[o.id].name, x.kind !== x.title && x.kind].filter(Boolean).join(', '),
-                ),
-              ),
-            );
-          }),
+        rest.map(({ o, x }) =>
+          h(
+            'li',
+            h(
+              'button',
+              { type: 'button', class: 'item', onclick: () => choose(o, S.at, spot) },
+              h('span', { class: 't' }, x.title),
+              h('span', { class: 's' }, x.brief || [LAYERS[o.id].name, x.kind !== x.title && x.kind].filter(Boolean).join(', ')),
+            ),
+          ),
+        ),
       ),
     );
   }

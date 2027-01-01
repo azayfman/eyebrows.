@@ -16,6 +16,7 @@ export const NAMES = {
   views: 'Cameras in parks, at volcanoes and at sea',
   atlas: 'Surveillance tools of US police',
   surv: 'Surveillance cameras',
+  devices: 'Flock equipment, and cameras planned or removed',
   contractors: 'Companies with US contracts',
   sanctions: 'Sanctions lists',
   cables: 'Undersea cables',

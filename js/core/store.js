@@ -108,8 +108,48 @@ export const vault = {
     for (const [k, x] of Object.entries(keys)) if (KEYS.includes(k)) secret.set(k, x, false);
     return true;
   },
+  /** Locks them again: this tab forgets the open copies, and so does every other one (see guard). */
+  shut() {
+    if (!vault.exists()) return false;
+    for (const k of KEYS) secret.set(k);
+    put('shut', Date.now());
+    return true;
+  },
   drop: () => put('vault', undefined),
 };
+/* What a passphrase has opened does not stay open for weeks, as a tab on a phone does: after some hours without a touch it is
+   locked again, and a tab that wakes up looks first. */
+export const IDLE = 4; // hours
+const USED = P + 'used';
+let guarding = false;
+export function guard(onShut) {
+  if (guarding) return;
+  guarding = true;
+  const used = () => +box(() => sessionStorage.getItem(USED)) || 0,
+    touch = () => box(() => sessionStorage.setItem(USED, Date.now())),
+    look = () => {
+      if (!vault.exists() || vault.locked()) return;
+      const at = used(),
+        elsewhere = get('shut', 0) > at; // pressed in another tab
+      if (at && (elsewhere || Date.now() - at > IDLE * 36e5)) {
+        for (const k of KEYS) secret.set(k);
+        onShut(elsewhere);
+      } else if (!at) touch();
+    };
+  look();
+  let noted = 0;
+  const here = () => {
+    if (Date.now() - noted < 3e4) return;
+    look(); // before the touch counts, or the first one after a week would keep it open
+    noted = Date.now();
+    touch();
+  };
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, here, true);
+  addEventListener('hb:keys', touch);
+  addEventListener('storage', e => e.key === P + 'shut' && look());
+  document.addEventListener('visibilitychange', () => document.hidden || look());
+  setInterval(look, 6e4);
+}
 /** How much this site stores, and whether the browser promised to keep it. */
 export async function room() {
   try {

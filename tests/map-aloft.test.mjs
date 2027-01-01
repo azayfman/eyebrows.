@@ -119,7 +119,8 @@ const jobs = [
     check('when the first source refuses, the second is asked', await until(p, () => S.viewData.planes?.n === 1), asked);
     check(
       'about the same place',
-      asked[0].match(/v2\/point\/(40\.7\d\/-73\.90\/\d+)$/)?.[1] === asked[1].replace(/^.*\/v3\/lat\//, '').replace(/(lon|dist)\//g, ''),
+      asked[0].match(/v2\/point\/(40\.7\d\/-73\.90\/\d+)$/)?.[1] ===
+        asked[1].replace(/^.*\/v3\/lat\//, '').replace(/(lon|dist)\//g, ''),
       asked,
     );
     const d = await p.evaluate(() => ({

@@ -950,7 +950,16 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   });
   check('ransom wallets: dated by the newest report', wal.extra.asOf === '2024-10-03', wal.extra);
 
-  const tool = (name, url, o) => ({ name, type: 'url', url, status: 'live', pricing: 'free', opsec: 'passive', ...o }),
+  const tool = (name, url, o) => ({
+      name,
+      type: 'url',
+      url,
+      status: 'live',
+      pricing: 'free',
+      opsec: 'passive',
+      description: 'A tool.',
+      ...o,
+    }),
     fill = Array.from({ length: 600 }, (_, i) => tool(`Map ${i}`, `https://maps.example/${i}`)),
     names = (u, status = /nobody\./.test(u) ? 3 : /lost\d?\./.test(u) ? 2 : 0) => ({
       Status: status,
@@ -965,6 +974,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['sold.example', page('This domain is for sale')],
       ['drowsy.example', () => { throw new Error('no answer'); }], // prettier-ignore
       ['asleep.example', () => { throw new Error('no answer'); }], // prettier-ignore
+      ['www.google.com/alerts', page('A tool')],
       ['.example/', page('A tool')],
     ],
     dir = await run(
@@ -994,6 +1004,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
                       tool('Faces', 'https://pimeyes.com/en'),
                       tool('Nice name', 'https://c.example/', { description: 'A people search engine.' }),
                       tool('Costly', 'http://d.example/', { pricing: 'paid', status: 'degraded' }),
+                      tool('Says nothing', 'https://h.example/', { description: '' }),
+                      tool('Dialler', 'https://i.example/', { description: 'Finds who has a phone number.' }),
+                      tool('Alerts', 'https://www.google.com/alerts', { description: undefined }),
                       tool('No such name', 'https://nobody.example/x'),
                       tool('No such page', 'https://g.example/old'),
                       tool('Sold', 'https://sold.example/'),
@@ -1011,6 +1024,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
               { name: 'Dating', children: [tool('Hearts', 'https://e.example/')] },
               { name: 'IP & MAC Address', children: [{ name: 'IP Loggers', children: [tool('Trap', 'https://f.example/')] }] },
               { name: 'Archives', children: [tool('Lost archive', 'https://nobody.example/y')] },
+              { name: 'Training', children: [tool('Finder', 'http://www.a.example', { description: 'The same' })] },
             ],
           },
         ],
@@ -1019,13 +1033,14 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       { prev: { data: { silent: { 'https://asleep.example/': '2026-01-02', 'https://lost2.example/': '2026-01-02' } } } },
     );
   same('tool directory: dead, doubled and harmful entries stay out, and what to know is marked', dir.data?.rows.slice(600), [
-    ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64],
-    ['Costly', 'http://d.example/', '', 1, 'Search', 2 | 32],
-    ['Asleep', 'https://asleep.example/', '', 1, 'Search', 128],
-    ['Drowsy', 'https://drowsy.example/', '', 1, 'Search', 0],
-    ['Lost', 'https://lost.example/', '', 1, 'Search', 128], // nobody can open it, which is said at once
-    ['Not known', 'https://hush.example/', '', 1, 'Search', 0],
-    ['Fill in', 'https://g.example/user/%3Cname%3E', '', 1, 'Search', 16],
+    ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64, [[2, '']]], // under two subjects, and one row
+    ['Costly', 'http://d.example/', 'A tool.', 1, 'Search', 2 | 32],
+    ['Alerts', 'https://www.google.com/alerts', 'Sends a mail when Google finds something new for your words.', 1, 'Search', 0],
+    ['Asleep', 'https://asleep.example/', 'A tool.', 1, 'Search', 128],
+    ['Drowsy', 'https://drowsy.example/', 'A tool.', 1, 'Search', 0],
+    ['Lost', 'https://lost.example/', 'A tool.', 1, 'Search', 128], // nobody can open it, which is said at once
+    ['Not known', 'https://hush.example/', 'A tool.', 1, 'Search', 0],
+    ['Fill in', 'https://g.example/user/%3Cname%3E', 'A tool.', 1, 'Search', 16],
   ]);
   check(
     'tool directory: says how many addresses no longer work',
@@ -1040,7 +1055,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     'https://drowsy.example/': now,
     'https://hush.example/': now,
   });
-  same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username']);
+  same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username', 'Training']);
   const cut = await run(
     'tools',
     [
@@ -1878,13 +1893,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   );
   same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
     ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell, 0],
-    // without a place of its own: somewhere in this park
-    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
     ['Cam closed', 44.52, -110.8, '', 0, '', page + 'closed', yell, 0],
     ['Cam gone', 44.53, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
     // one that can only be watched on its page, once, and one whose owner wants to be asked first
     ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
     ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    // without a place of its own: somewhere in this park
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
     // the park gives one spot to cameras that stand apart
     ...['Lake', 'Peak', 'Gate'].map(n => [
       n,

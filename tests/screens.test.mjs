@@ -18,6 +18,7 @@ const routes = [
     'identity',
     'network',
     'socmint',
+    'around',
     'geoint',
     'media',
     'corporate',

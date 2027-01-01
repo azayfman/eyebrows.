@@ -32,6 +32,7 @@ const word = x => typeof x === 'string' && x.trim().toLowerCase(),
 const LISTS = {
   'fus.words': [word, 'watch word'],
   'cams.mine': [camera, 'starred camera'],
+  'tools.mine': [name, 'starred tool'],
   'astro.saved': [name, 'saved object in space'],
   watch: [address, 'watched address'],
   devices: [address, 'checked address'],

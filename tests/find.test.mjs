@@ -16,7 +16,7 @@ const { base, close } = await serve(),
     },
     all = [
       ...(await tabs('js/map/boards.js', "crimes = board('Crime'", '\n};')),
-      ...(await tabs('js/inv/desk.js', 'const TABS = [', '\n];')),
+      ...(await tabs('js/inv/tabbar.js', 'export const PARTS = [', '\n];')),
       ...(await tabs('js/fusion/fusion.js', "['over', 'Overview']", 'filter(Boolean)')),
     ],
     // found under another name, or a part of a screen that is found
@@ -108,10 +108,10 @@ for (const [on, opts] of [
   );
   l = await look('fusion', 'Fusion Center');
   check(`${on}: “fusion” is a screen`, has(l, 'Screens', /^Fusion Center/), l);
-  l = await look('whois', 'Network intel');
+  l = await look('whois', 'Websites');
   check(
     `${on}: “whois” leads to the tab that knows it`,
-    has(l, 'Screens', /^Network intel/) && has(l, 'Lookups and tools', /tools? of others/),
+    has(l, 'Screens', /^Websites/) && has(l, 'Lookups and tools', /tools? of others/),
     l,
   );
   l = await look('Mars', 'Planet');
@@ -194,13 +194,13 @@ for (const [on, opts] of [
       location.hash === '#/investigate/network' &&
       document.querySelector('.desk .from') &&
       document.querySelector('.desk form input')?.value === 'example.com',
-    'a website is looked up in Network intel',
+    'a website is looked up under Websites',
   );
   await to(
     'Boeing',
     'company',
     () => location.hash === '#/investigate/corporate' && document.querySelector('.desk form input')?.value === 'Boeing',
-    'a company is looked up in Corporate intel',
+    'a company is looked up under Companies',
   );
   await to(
     'Full footprint',

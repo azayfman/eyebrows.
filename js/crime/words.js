@@ -18,11 +18,14 @@ export function plain(text) {
   return capital(s);
 }
 const capital = s => s && s[0].toUpperCase() + s.slice(1);
+/** Names, and sentences in another language, as they came: none of the short forms below means there what it means in English. */
+export const asIs = text => capital(squeeze(text));
 /** Takes the number of the law away: "PC 459(A) BURGLARY" or "211 PC Robbery". */
 export const uncode = text => squeeze(text).replace(/^(?:[A-Z]{2,3} )?\d[\dA-Z.-]*(?:\(\w+\))*\s+(?:(?:PC|VC|HS|BP|WI) )?/, '');
 
 /* ---- whole titles ---- */
-const WHOLE = {
+/** Titles in small letters, and what they mean. tests/crime.test.mjs sees to it that none of these words hides a report. */
+export const WHOLE = {
   uumv: 'Car taken without permission',
   uuv: 'Car taken without permission',
   udaa: 'Car taken without permission',
@@ -153,7 +156,7 @@ const PARTS = [
   [/ - \$25k and over\b/i, ', $25,000 or more'],
   [/ - victim 17 or under\b/i, ''],
   [/ - attempt$/i, ', attempted'],
-  [/(?<!phone) call$/i, ''],
+  [/(?<!phone|emerge?ncy|emerg|911|9-1-1|obscene|annoying|threatening|kind of) call$/i, ''],
   [/ supplement$/i, ', added to an earlier report'],
   [/,? criminal attempt$/i, ', attempted'],
   [/ attempt$/i, ', attempted'],
@@ -182,11 +185,6 @@ const PARTS = [
   [/\bpo ?\/ ?fire\b/gi, 'officer or firefighter'],
   [/ ?\/ ?susp \d+ ?yrs old\w*/i, ''],
   [/\bsusp(?= (over|under)\b)/gi, 'suspect'],
-  // an ambulance was sent along
-  [
-    /(?<=(robbery|fear|disturbance|shooting|stabbing|assault|fight|accident|domestic|weapon|burglary)[^/,]*) (medic|medical)$/i,
-    ', ambulance called',
-  ],
   // the law
   [/^((pc|hsc|tc|trc|abc) )?\d[\d.]*(\([\w, -]+\))+\d?(auto)? ?(20\d\d )?\s*(?=[a-z])/i, ''],
   [/^(\([a-z\d]\) ?)+|^[BG] (?=[A-Z][a-z])/i, ''],
@@ -197,6 +195,7 @@ const PARTS = [
     / ?\(?(\b(pc|p\.c\.|hsc|boc|lgc) ?)?(?<![\d$])(\d{2,3}\.?a?\.\d{2,}|\*+\.\*+)( ?\([\w,-]+\))*( \d{5})?( \d\d[\da-z])?\)?$/i,
     '',
   ],
+  [/ tc \d[\d.]*(\([\w-]+\)\d?)*$/i, ''],
   [/(?<=\d[k\d]*) [a-c]$/i, ''],
   [/^[fm]: /i, ''],
   [/( - |: ?)[fm]$/i, ''],
@@ -217,7 +216,9 @@ const PARTS = [
   [/ bac >= ?0?\.\d+/i, ', much alcohol'],
   [/ ?=?[<>]=?\d+ ?(g|gr|oz|lbs?)(?![a-z])/gi, ''],
   [/ or >=?$/, ''],
+  // groups of drugs in the laws of Texas
   [/\bpg ?\d(-?[ab])?( \/ \d-?[ab]?)?/gi, ''],
+  [/ (not in )?pen grp\b( \d(-?[ab])?\b)*(( \/ | or )\d(-?[ab])?\b)*( au\b)?/gi, ''],
   [/,? ?>= ?\$(\d[\d,]*k?)-\$(\d[\d,]*k?)/gi, ', $$$1 to $$$2'],
   [/ 2 ?\/ ?more pr[a-z ]*$/i, ', not for the first time'],
   // a list cuts its titles after so many letters: what hangs over says nothing
@@ -256,6 +257,51 @@ const PARTS = [
   [/\(hpd officer\)/i, '(police officer)'],
   [/\(major a \/ fv relatd\)/i, '(family)'],
   [/\bhmn trfk\b/i, 'human trafficking,'],
+  // Short forms that stand for several words. Where the words beside them do not tell which, they stay as they are: a riddle is better
+  // than a wrong word.
+  [/\bposs(?= (gbi|sbi|great bodily|serious bodily|injur|death|patient))/gi, 'possible'],
+  [/\bposs ?\/ ?acc\b/gi, 'possession of or access to'],
+  [/\(auto acc\)/gi, '(car parts)'],
+  [/\bfirearm acc child\b/gi, 'firearm accessible to a child,'],
+  [/\bacc(?= fire)/gi, 'accidental'],
+  [/(?<=\b(injury|traffic|vehicle|veh|scuba|run|fatal) )acc\b/gi, 'accident'],
+  [/\brcvd\b(?=.*\bfor other\b)/gi, 'recovered'],
+  [/\brcvd\b/gi, 'received'],
+  [/\bdisp ?\/ ?dist\b/gi, 'dispensing or distributing'],
+  [/\breq disp\b/gi, 'required disposition'],
+  [/\bdis(?= conduct)/gi, 'disorderly'],
+  [/\bdist ?\/? ?peace\b/gi, 'disturbing the peace'],
+  [/(?<=prod ?\/ ?)dist\b|\bdist(?= (of|obsc\w*|harr?ass)\b)/gi, 'distribution'],
+  [/\bbus dist\b/gi, 'business district'],
+  [/^dist$|(?<=\b(major|minor|family|domestic|loud) )dist\b/gi, 'disturbance'],
+  [/\bobscn? (mat|mtr)\b/gi, 'obscene material'],
+  [/\bobscn?\b/gi, 'obscene'],
+  [/\bmtr\b(?= ?-?veh|cycle)/gi, 'motor'],
+  [/\bcomp(?= (sec|theft|crime|fraud|tresp\w*)\b)/gi, 'computer'],
+  [/\bcomp(?= animal)/gi, 'companion'],
+  [/\bmult comp\b/gi, 'several computers'],
+  [/\bprov comp\b/gi, 'providing payment'],
+  [/(?<=\b(animal|noise|parking|dog|party|traffic|music) )comp\b|\bcompl\b/gi, 'complaint'],
+  [/\bconf gam\b|(?<=\bswin\w* ?\/ ?)conf\b/gi, 'confidence game'],
+  [/(?<=\bto )traff?\b(?= in\b)/gi, 'traffic'],
+  [/\b(traff?|trf)(?= (in|con|cont)\b)/gi, 'trafficking'],
+  [/^tc(?=$|[ -]+[a-z])/i, 'traffic collision'],
+  [/\bmvi\b(?= (required|expired)|\))/gi, 'vehicle inspection'],
+  [/\bcomm(?= (oriented|polic|service|cent(er|re))\b)/gi, 'community'],
+  [/\belec(tr?)? comm\b/gi, 'electronic communication'],
+  [/(?<=\b(electronic|equip) ?(\/ ?)?)comm\b/gi, 'communication'],
+  [/\bsusp(?= ?\d)/gi, 'suspect'],
+  [/(?<=\b(rev|revoked|conv|driv|l|lic\w*) ?[:/]* ?)susp\b|\bsusp(?= ?\/ ?(rev|etc lic))/gi, 'suspended'],
+  [/(?<=breath ?\/ ?)circ\b/gi, 'circulation'],
+  [/\bpers(?= prop)/gi, 'personal'],
+  [
+    /(?<=\b(while|vict|victim|suspicious|susp|by|freeway -reckless) ?\/? ?)intox\b|\bintox\b\.?(?= ?(\/|person|pers|driv\w*|pedestrian|drug|sub)\b)/gi,
+    'intoxicated',
+  ],
+  [/\bintox\b/gi, 'intoxication'],
+  [/\bpublic intoxicated\b/gi, 'public intoxication'],
+  [/\bdth\b/gi, 'death'],
+  [/\bchld\b/gi, 'child'],
   [/\bmnr\b/gi, 'minor'],
   [/\brelatd\b/gi, 'related'],
   [/\b(evidn?)\b/gi, 'evidence'],
@@ -282,7 +328,6 @@ const PARTS = [
   [/\bdriving whle lic invld\b.*/i, 'driving without a valid licence'],
   [/\bdriving while lic invld\b.*/i, 'driving without a valid licence'],
   [/\bhouseh\b/gi, 'household'],
-  [/\brcvd\b/gi, 'received'],
   [/\bmot\b(?= veh)/gi, 'motor'],
   [/(?<=[a-z]) jh$/i, ', just happened'],
   [/ - nfv\b/i, ' outside the family'],
@@ -304,11 +349,12 @@ const PARTS = [
   [/\bmva\b/gi, 'accident'],
   [/\bmv[ci]\b( - )?/gi, 'crash, '],
   [/\bcrash, pi\b/i, 'crash, somebody hurt'],
-  [/\btc\b/gi, 'traffic collision'],
   [/^(.*?)[ ,-]*\bnon?[ -]?inj(ury|uries)?\b(.*)$/i, '$1$3, nobody hurt'],
-  [/\bpersonal injury acc\b/i, 'accident, somebody hurt'],
+  [/\bpersonal injury acc(ident)?$/i, 'accident, somebody hurt'],
   [/\bassault-adw\b/gi, 'assault with a deadly weapon'],
   [/\badw\b/gi, 'assault with a deadly weapon'],
+  [/(?<=assault with a deadly weapon) with deadly weapon\b/gi, ''],
+  [/\b(assault|of) (?=\1\b)/gi, ''],
   [/\b(agg|aggr|aggrav)\b\.?/gi, 'aggravated'],
   [/\b(asslt|aslt|aslts?|assalt)\b/gi, 'assault'],
   [/\bbatt\b/gi, 'battery'],
@@ -334,7 +380,6 @@ const PARTS = [
   [/\bocc\b/gi, 'occupied'],
   [/\boccup\b/gi, 'occupied'],
   [/\bdwell\b/gi, 'home'],
-  [/\bmtr\b/gi, 'motor'],
   [/\bmv\b/gi, 'motor vehicle'],
   [/\bstln\b/gi, 'stolen'],
   [/\bprop\b/gi, 'property'],
@@ -346,7 +391,9 @@ const PARTS = [
   [/\bposs(es)?\.(?=[a-z])/gi, 'possession '],
   [/\bposs(es)?\b\.?/gi, 'possession'],
   [/\bpossession ?of\b/gi, 'possession of'],
-  [/\bcntl sub\b|\bcont\. ?sub\b\.?|\bcs(?= (pg|\W|$))|\bcs$/gi, 'controlled substance'],
+  [/\b(cntl|controlled) sub\b\.?|\bcont?\.? ?sub\b\.?|\bcs(?= (pg|\W|$))|\bcs$/gi, 'controlled substance'],
+  // how much of it there was, in the signs of the law
+  [/(?<=controlled substance)( *((<|>|=|or equals?\b) ?)+(\d+ ?(g|oz|lbs?|au)?\b)?| *\d+ ?(g|oz|lbs?|au)\b)+/gi, ''],
   [/\bcds(a)?\b/gi, 'drugs'],
   [/\bpcs\b/gi, 'possession of'],
   [/\bmarij\b/gi, 'marijuana'],
@@ -359,39 +406,32 @@ const PARTS = [
   [/\bunl\b/gi, 'unlawful'],
   [/\bunauth\b/gi, 'unauthorized'],
   [/\btbut( or disp(osition)?)?\b[ ,-]*/gi, 'theft: '],
-  [/\bdisp?\b(?= )/gi, 'disturbance'],
-  [/\bdist\b/gi, 'disturbance'],
   [/\bdisturbanc\b|\bdisturb\b(?=,|$)/gi, 'disturbance'],
   [/\bunk(n)?\b/gi, 'unknown'],
-  [/\bacc\b/gi, 'accident'],
   [/\baccs\b/gi, 'accessories'],
   [/\bmisd\b/gi, 'misdemeanor'],
   [/\bfel\b/gi, 'felony'],
   [/\bmisc\b\.?/gi, 'miscellaneous'],
-  [/\bcomp\b/gi, 'complaint'],
-  [/\bcompl\b/gi, 'complaint'],
   [/\brpt\b|\brept\b/gi, 'report'],
   [/\baud\b/gi, 'audible'],
   [/\bcomm sex\b/gi, 'commercial sex'],
   [/\bpurch\b/gi, 'buy'],
   [/\bloitr\b/gi, 'loiter'],
-  [/\bcomm\b/gi, 'business'],
+  [/(?<=\b(burglary|armed in) )comm\b/gi, 'business'],
+  [/\bcomm\b\.?/gi, 'commercial'],
   [/\bfr\b/gi, 'from'],
-  [/\bobscn mat\b/gi, 'obscene material'],
   [/\bmsltr\b/gi, 'manslaughter'],
   [/\bnon-negl\b/gi, 'non-negligent'],
   [/\bswin\b/gi, 'swindle'],
-  [/\bconf\b/gi, 'confidence game'],
   [/\billeg\b/gi, 'illegal'],
   [/\bill(?= (alter|bomb|carry|cont|discharge|dump|ent\b|gambl|litter|opn|poss|sale|sell|sex act|theft|use|xfer))/gi, 'illegal'],
-  [/\bintox\b/gi, 'intoxicated'],
   [/\boffn\b/gi, 'offence'],
   [/\bpolice ofc\b|\bpc\b(?= \/)/gi, 'police officer'],
   [/\bs\.b\. ?injury\b/gi, 'serious injury'],
   [/\btraf\b/gi, 'traffic'],
-  [/\bhwy\b/gi, 'road'],
+  [/\bhwy\b/gi, 'highway'],
   [/\belec\b/gi, 'electrical'],
-  [/\binvest\b/gi, 'looked into'],
+  [/\binvest\b/gi, 'investigation'],
   [/\bendagerment\b/gi, 'endangerment'],
   [/\bshopliftng\b/gi, 'shoplifting'],
   [/\bcommerical\b/gi, 'commercial'],
@@ -418,12 +458,18 @@ export const said = text => {
 };
 /** The same for a description. A code that nobody explains says nothing, and is left out. */
 export const told = text => words(text).t;
+/* An ambulance that was sent along stands at the end: "Disturbance Medical", "Cutting, medics on scene". Behind "assault on" or "officer, "
+   it is the one who was hurt. */
+const SENT =
+  /(?<!\b(on|of|to|and|or|an?|the|for|by|with|without|from|in|emergency|fire|police|officer|firefighter|false)[\s,/]*)(?<![-:&]\s*)[\s,/(]+(medics?|medical|paramedics?|ems|ambulance)( (is |are |was |were )?(on scene|called|requested|needed|notified|sent|en ?route|responding|standing by))?\)?$/i;
 function spoken(t) {
   const whole = WHOLE[t.toLowerCase()];
   if (whole != null) return whole;
+  const rest = t.replace(SENT, '');
+  if (rest !== t && /\p{L}{2}/u.test(rest)) return `${spoken(rest) || 'Kind not stated'}, ambulance called`;
   let s = t;
   for (const [a, b] of PARTS) s = s.replace(a, b);
-  return capital(
+  s = capital(
     s
       .replace(/\(\s*\)?/g, m => (m.includes(')') ? '' : '('))
       .replace(/\s+([,:;)])/g, '$1')
@@ -431,6 +477,8 @@ function spoken(t) {
       .replace(/^[\s,;:*-]+|[\s,;:*-]+$/g, '')
       .replace(/\s+/g, ' '),
   );
+  // some titles are only known once their short forms are words
+  return WHOLE[s.toLowerCase()] ?? s;
 }
 /* What a name of a crime tells about the health or the home of somebody is nobody's business: of "Rape, victim with a mental disability" the
    first word is enough. */

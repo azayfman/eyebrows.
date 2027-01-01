@@ -435,7 +435,7 @@ t = await shows(
   /Kind\s*Video.*Taken\s*1 May 2026, 14:04 on the camera’s own clock, UTC\+2.*Camera\s*Apple iPhone 16 Pro.*Position\s*48\.85830, 2\.29450, 35 m above sea level.*Length\s*0\.4 seconds.*32 × 32 pixels, 25 pictures a second, H\.264/s,
 );
 check('a video says when, where and with what it was taken', t === true, t);
-const geo = result.getByRole('link', { name: 'Open in Geoint' });
+const geo = result.getByRole('link', { name: 'Open in Geolocation' });
 check(
   'and opens in Geoint with place and time',
   /#\/investigate\/geoint\/48\.858300,2\.294500\/t=2026-05-01T12%3A04%3A05Z/.test(await geo.getAttribute('href')),

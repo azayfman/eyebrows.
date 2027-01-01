@@ -1,8 +1,8 @@
 import { get, snap } from './net.js';
 import { fold } from './dom.js';
-import { parseCoords } from './coords.js';
+import { nearestCode, notAName, parseCoords, shortCode } from './coords.js';
 import { DISPUTED } from './disputed.js';
-export { parseCoords };
+export { notAName, parseCoords };
 const R = Math.PI / 180;
 export function km(a, b, c, d) {
   const x = Math.sin(((c - a) * R) / 2) ** 2 + Math.cos(a * R) * Math.cos(c * R) * Math.sin(((d - b) * R) / 2) ** 2;
@@ -524,14 +524,59 @@ export async function localPlaces(q, n = 6) {
   // every other place of the name counts, wherever it stands in the list: Bali is a town in India and an island of Indonesia
   if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   for (const o of out) delete o.main;
-  return out.slice(0, n);
+  const same = (a, b) => a !== b && a.sub === b.sub && fold(a.name) === fold(b.name),
+    apart = (o, lat, lon) => Math.hypot((lon - o.lon) * Math.cos(o.lat * R), lat - o.lat) * 111.2, // km, for short ways
+    shown = [],
+    alike = o => shown.some(x => same(x, o));
+  for (const o of out) {
+    if (shown.length >= n) break;
+    // the list has a few towns twice, some kilometres apart
+    if (!o.pop || !shown.some(x => same(x, o) && apart(o, x.lat, x.lon) < 25)) shown.push(o);
+  }
+  // two towns of one name in one country are told apart by the largest city around them, or else by the closest larger one
+  for (const best of [c => c[5], (c, far) => 1 / (1 + far)]) {
+    const near = shown.filter(alike).map(o => {
+      const l = all.flatMap(c => {
+        const far = c[1] === o.cc && c[5] > o.pop && fold(c[0]) !== fold(o.name) ? apart(o, c[3], c[4]) : 999;
+        return far < 150 ? [[best(c, far), c[0]]] : [];
+      });
+      return [o, l.sort((a, b) => b[0] - a[0])[0]?.[1]];
+    });
+    for (const [o, city] of near) if (city) o.sub = `near ${city}, ${(o.land ??= o.sub)}`;
+  }
+  for (const o of shown) delete o.land;
+  return shown;
 }
 /* [west, south, east, north], for a box that goes over the date line with an east of more than 180 */
 const boxed = (w, s, e, n) => ([w, s, e, n].every(Number.isFinite) && n > s ? [w, s, e < w ? e + 360 : e, n] : undefined);
-/** Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or nominatim.openstreetmap.org). silent is true on the list when neither answered. */
+/** A short plus code beside each of the towns that its words can mean: “V75V+8Q Paris”. */
+async function byTown({ code, town }, opts) {
+  const l = await findPlaces(town, opts),
+    fits = l.filter(t => t.same), // “France” is no short name for Franceville
+    out = (fits.length ? fits : l).flatMap(t => {
+      // a country or a province is no help: the same code stands in it many times
+      const at = !t.country && !t.area && nearestCode(code, t.lat, t.lon);
+      return at ? [{ ...t, name: `${code} ${t.name}`, lat: at[0], lon: at[1], zoom: 17, box: undefined, pop: 0 }] : [];
+    });
+  return Object.assign(out, {
+    silent: l.silent,
+    why:
+      l.why ||
+      (!out.length && !l.silent ? `The town “${town.slice(0, 60)}” beside this short code was not found. Add its country.` : ''),
+  });
+}
+/**
+ * Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or
+ * nominatim.openstreetmap.org). silent is true on the list when neither answered. why: a sentence on an empty list, when the text
+ * was not looked up at all, because it is a link or a position that cannot be read.
+ */
 export async function findPlaces(q, { online = true, n = 6 } = {}) {
   const p = parseCoords(q);
   if (p) return [{ name: p.map(x => x.toFixed(5)).join(', '), lat: p[0], lon: p[1], zoom: 15, sure: true }];
+  const why = notAName(q);
+  if (why) return Object.assign([], { why });
+  const code = shortCode(q);
+  if (code) return byTown(code, { online, n });
   const out = await localPlaces(q, n);
   // a well-known city or a country needs no outside search
   if (!online || q.trim().length < 4 || (out[0]?.sure && !/\d/.test(q))) return out;

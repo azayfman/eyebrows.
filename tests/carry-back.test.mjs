@@ -71,14 +71,10 @@ for (const [on, opts] of [
     check(`${on}: and does not move by itself`, !(await near(59.9, 10.7)));
     await t.p.click('.strip button:text-is("Show Oslo")');
     await t.ok('one press, and its card is there', () => document.querySelector('.seltitle')?.textContent === 'Oslo');
-    await t.ok(
-      'and the map goes there',
-      async () => {
-        const c = (await import('./js/map/map.js')).worldView().map.getCenter();
-        return Math.hypot(c.lat - 59.9, c.lng - 10.7) < 1.5;
-      },
-      null,
-    );
+    // asked from here: waitForFunction does not wait for what an async function finds out
+    let there = false;
+    for (let n = 0; n < 200 && !(there = await near(59.9, 10.7)); n++) await t.p.waitForTimeout(150);
+    check(`${on}: and the map goes there`, there, await t.p.evaluate(center));
     await t.not('then it is offered no longer', button, ['.strip', 'Show Oslo']);
 
     // Crime keeps its board while the map is out of the page
@@ -132,7 +128,7 @@ jobs.push(async () => {
   for (const [name, right] of [
     ['Cameras', () => document.querySelector('.camscreen')],
     ['Night sky', () => document.querySelector('#astroplace')?.value === 'My location'],
-    ['Open in Geoint', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
+    ['Open in Geolocation', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
     // last, because another section of the map closes the card
     ['Crimes', () => [...document.querySelectorAll('.crimefind button')].some(b => b.textContent === 'Near your location')],
   ]) {
@@ -141,6 +137,13 @@ jobs.push(async () => {
     await t.ok(`${name} has it`, right);
     check(`own place: and it never stands in the address of ${name}`, await bare(), t.p.url());
   }
+  await t.go('#/investigate/around');
+  await t.ok('Around a place offers it', button, ['.tries', 'Start at your location']);
+  await t.p.click('.tries button:text-is("Start at your location")');
+  await t.ok('and looks there', () => /around your location/.test(document.querySelector('.desk')?.textContent));
+  const at = await t.p.evaluate(() => JSON.parse(localStorage.getItem('hb.here')));
+  check('own place: it stays the own one, and not to the door', at.own && at.lat === 41.878 && at.lon === -87.63, at);
+  await t.not('then it is offered no longer', button, ['.tries', 'Start at your location']);
   await t.end();
 });
 await together(jobs, e => check('runs to its end', false, String(e.stack || e).slice(0, 400)));

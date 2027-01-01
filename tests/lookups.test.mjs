@@ -1669,6 +1669,50 @@ check(
   r,
 );
 
+/* the same username on other sites */
+r = await run('sweep', 'username', 'testorg', {
+  'getProfile?actor=testorg.bsky.social': { status: 400, body: '{}' },
+  searchActors: {
+    actors: [
+      { handle: 'testorg.gov', displayName: 'Test Organisation' },
+      { handle: 'fan-of-testorg.bsky.social' },
+      { handle: 'other.example', displayName: 'testorg' },
+    ],
+  },
+  'codeforces.com': { body: JSON.stringify({ status: 'OK', result: [{ handle: 'TestOrg', registrationTimeSeconds: 1.5e9 }] }) },
+  'inaturalist.org': { results: [{ login: 'testorganism' }] },
+  'speedrun.com': { data: [] },
+  'mixcloud.com': bad,
+  'gitlab.com': [],
+  'hacker-news': 'null',
+  'keybase.io': { them: [null] },
+  'wikipedia.org': { query: { users: [{ missing: '' }] } },
+  'stackexchange.com': { items: [] },
+  'https://': { status: 404, body: '{}' },
+});
+check(
+  'username: an organisation that uses its own website as its name on Bluesky is found, and nobody who is only called like it',
+  r.items
+    .map(i => i.label)
+    .sort()
+    .join(' | ') === 'Bluesky: testorg.gov | Codeforces: testorg',
+  r.items,
+);
+check(
+  'username: a silent site is not counted as an answer',
+  /^2 of the 20 sites that answered/.test(r.note) && r.failed.map(f => f.site).join() === 'Mixcloud',
+  [r.note, r.failed],
+);
+r = await p.evaluate(async () => {
+  const { BYHAND } = await import('./js/inv/accounts.js');
+  return BYHAND.map(([, at]) => at('a b'));
+});
+check(
+  'username: a link for each site that gives an app no answer',
+  r.length > 9 && r.every(u => /^https:\/\/\S+a%20b/.test(u)),
+  r,
+);
+
 /* flights and aircraft */
 const airport = (name, iata_code, latitude, longitude) => ({
   name,

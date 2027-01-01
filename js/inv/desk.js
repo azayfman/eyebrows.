@@ -1,4 +1,4 @@
-import { h, set, swapIn, toast, tabs, spinner, menu, plural, safeUrl } from '../core/dom.js';
+import { h, set, swapIn, toast, spinner, menu, plural, safeUrl } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
@@ -7,6 +7,7 @@ import { watchCases } from './watch.js';
 import { dateText } from './kinds.js';
 import { saveMenu } from './files.js';
 import { remind } from './copies.js';
+import { PARTS, tabbar } from './tabbar.js';
 // The investigation section: its tabs, the open case, and what other parts of the site may call.
 export { put2graph, runOn, lookup, recipe } from './jobs.js';
 export { toMap, wayToMap } from './graphtab.js';
@@ -46,22 +47,7 @@ export async function sendToGraph(kind, label, o = {}) {
 }
 
 /* ---- the section with its tabs ---- */
-const TABS = [
-  ['case', 'Case desk'],
-  ['graph', 'Graph'],
-  ['identity', 'Identity intel'],
-  ['network', 'Network intel'],
-  ['socmint', 'Socmint'],
-  ['geoint', 'Geoint'],
-  ['media', 'Media forensics'],
-  ['corporate', 'Corporate intel'],
-  ['threat', 'Threat intel'],
-  ['newsint', 'Newsint'],
-  ['marint', 'Marint'],
-  ['airint', 'Airint'],
-  ['evidence', 'Evidence room'],
-  ['tools', 'Tools'],
-];
+const IDS = PARTS.flatMap(([, ...l]) => l.map(x => x[0]));
 export async function desk() {
   await G.start();
   const made = {},
@@ -76,7 +62,7 @@ export async function desk() {
       },
     }),
     hold = h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }),
-    t = tabs(TABS, 'graph', x => (location.hash = '#/investigate/' + x), { of: hold }),
+    t = tabbar(x => (location.hash = '#/investigate/' + x), hold),
     el = h('div', { class: 'work' }, h('div', { class: 'subbar' }, t, id), hold);
   // whether the case is safe comes first, because the name is what gets cut when there is little room
   const badge = () => {
@@ -135,6 +121,7 @@ export async function desk() {
     if (x === 'geoint') return (await import('./geoint.js')).geoTab();
     if (x === 'media') return (await import('./media.js')).mediaTab();
     if (x === 'evidence') return (await import('./media.js')).evidenceTab();
+    if (x === 'around') return (await import('./around.js')).aroundTab();
     if (x === 'tools') return (await import('./toolbox.js')).toolsTab();
     return (await import('./intel.js')).intelTab(x);
   }
@@ -143,12 +130,9 @@ export async function desk() {
     el,
     tab: x => made[x],
     async open(s) {
-      const x = (now = TABS.some(q => q[0] === s) ? s : pref('inv.tab', 'graph'));
+      const x = (now = IDS.includes(s) ? s : pref('inv.tab', 'graph'));
       put('inv.tab', x);
       t.pick(x);
-      [...t.children]
-        .find(b => b.getAttribute('aria-selected') === 'true')
-        ?.scrollIntoView({ inline: 'center', block: 'nearest' });
       if (!made[x]) {
         swapIn(hold, spinner());
         try {
@@ -171,9 +155,9 @@ export async function desk() {
 let section;
 /**
  * Searches in a tab as if the reader had typed there: ask('corporate', 'org', 'Boeing'). Without a text the cursor waits in the box.
- * On the graph, kind is one of the step by step lookups.
+ * On the graph, kind is one of the step by step lookups. at: { lat, lon } of a place.
  */
-export async function ask(tab, kind, text = '') {
+export async function ask(tab, kind, text = '', at) {
   await section.open(tab);
-  section.tab(tab)?.ask?.(kind, text);
+  section.tab(tab)?.ask?.(kind, text, at);
 }

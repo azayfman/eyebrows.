@@ -135,6 +135,51 @@ const jobs = [
     check('no errors with mountains', !errs.filter(e => !/^missing .*mapterhorn/.test(e)).length, errs);
     await ctx.close();
   },
+  /* a slow device: somebody goes on to a place before the map can hold anything. Without movement a flight ends at once. */
+  async () => {
+    const ctx = await context(br, { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    await ctx.addInitScript(() => {
+      // the style of the map is taken up with the next picture of the screen, which is held back here
+      const real = window.requestAnimationFrame.bind(window),
+        held = [];
+      let free = false;
+      window.requestAnimationFrame = f => (free ? real(f) : held.push(f));
+      window.letGo = () => {
+        free = true;
+        held.forEach(real);
+      };
+    });
+    const { p, errs } = await open(ctx, base, '#/map/crime/41.8781,-87.6298,Chicago');
+    const there = await until(p, () => document.querySelector('.board .crimefind, .board .err'));
+    check(
+      'a place that is opened before the map is ready has its board',
+      there && !(await p.locator('.board .err').count()),
+      await p.evaluate(() => document.querySelector('.board')?.innerText.slice(0, 300)),
+    );
+    const steep = async () => {
+        const { map } = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
+        return map.getZoom() > 8.5 && !!map.getTerrain();
+      },
+      found = () =>
+        p.evaluate(async () => {
+          const { map } = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
+          return [map.getZoom(), map.getTerrain(), document.querySelector('.boot')?.innerText];
+        });
+    await p.evaluate(() => window.letGo());
+    check('and the mountains there come as soon as it is', await until(p, steep), await found());
+    // the same with an address that holds a view and a place
+    await p.goto('about:blank');
+    await p.goto(base + '#/map/world/@45.97,7.66,15z?on=&place=45.97,7.66,Zermatt');
+    check(
+      'an address with a view opens before the map is ready',
+      await until(p, () => document.querySelector('.seltitle')?.textContent === 'Zermatt'),
+      await p.evaluate(() => document.querySelector('#view').innerText.slice(0, 300)),
+    );
+    await p.evaluate(() => window.letGo());
+    check('with its mountains too', await until(p, steep), await found());
+    check('no errors on the slow device', !errs.length, errs);
+    await ctx.close();
+  },
 ];
 await together(jobs, e => check('a job broke off', false, String(e.stack || e)));
 await br.close();

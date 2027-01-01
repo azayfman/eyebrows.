@@ -89,6 +89,21 @@ const file = f => zlib.gunzipSync(fs.readFileSync(path.join(root, 'data/universe
       off = dist(E.coast(perihelion(way).s, d - way[7]), p) * E.AU;
     check(`${id} is in the right place on ${day}`, off < 1e5, Math.round(off));
   }
+  // sungrazers like ISON have paths so close to a parabola that the way to the answer can overflow
+  const lost = comets.rows.flatMap(row =>
+    [-30000, 0, 9862, 30000].flatMap(d => {
+      const t = d - row[7],
+        p = E.coast(perihelion(row).s, t),
+        r = Math.hypot(...p.slice(0, 3)),
+        [e, q] = [row[2], row[3]],
+        most =
+          e < 1
+            ? (q * (1 + e)) / (1 - e)
+            : q + 1.3 * Math.cbrt(4.5 * E.GM * t * t) + Math.sqrt((E.GM * (e - 1)) / q) * Math.abs(t);
+      return r >= q * 0.999 && r <= most * 1.001 + 1 ? [] : [`${row[0]} ${d} ${r}`];
+    }),
+  );
+  check('no comet is thrown out of the solar system', !lost.length, lost.slice(0, 5));
   check(
     'a comet without old numbers keeps its own',
     visit(halley, undefined, 0) === halley &&

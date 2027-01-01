@@ -1,5 +1,5 @@
 import { h, set, btn, modal, menu, panel, pickFile, plural, ago, when, debounce, num, table, toast } from '../core/dom.js';
-import { idb } from '../core/store.js';
+import { idb, caseLock } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
 import { bytes } from './evidence.js';
@@ -76,8 +76,7 @@ export async function duplicate(id) {
     log: [...(o.log || []), { t: at, text: `Copied from “${caseName(o)}”, ${o.id}` }],
   });
   let lost = 0;
-  for (const f of (await idb.all('files')).filter(f => f.case === id))
-    await idb.put('files', { ...f, id: crypto.randomUUID(), case: now }).catch(() => lost++);
+  for (const f of await idb.files(id)) await idb.put('files', { ...f, id: crypto.randomUUID(), case: now }).catch(() => lost++);
   if (lost)
     toast(
       `${plural(lost, 'evidence file')} did not fit in this browser and ${lost === 1 ? 'is' : 'are'} missing in the copy.`,
@@ -87,7 +86,7 @@ export async function duplicate(id) {
 }
 /** Asks before a case is deleted, and says what goes with it. */
 export async function askDelete(c, then = () => {}) {
-  const n = (await idb.all('files').catch(() => [])).filter(f => f.case === c.id).length,
+  const n = (await idb.list().catch(() => [])).filter(f => f.case === c.id).length,
     d = modal(
       'Delete this investigation?',
       h(
@@ -126,6 +125,7 @@ const caseDesk = async page => {
   location.hash = '#/investigate/case';
   (await import('./desk.js')).ask('case', page);
 };
+const lockUp = async () => (await import('../caselock.js')).lockNow().catch(e => toast(e.message, 'bad'));
 /** The menu on the name of the open case: another one, a new one, or a copy of this one. */
 export async function caseMenu(at) {
   const l = (await sorted()).filter(c => c.id !== M.c.id),
@@ -141,6 +141,7 @@ export async function caseMenu(at) {
     { head: 'Start' },
     { t: 'New investigation', run: () => G.fresh() },
     { t: 'Open a file…', run: openPicked },
+    caseLock.on() && { t: 'Lock my cases', run: lockUp },
   ]);
 }
 
@@ -183,7 +184,7 @@ export function caseList(view) {
   async function draw() {
     const mine = ++turn,
       all = await sorted(),
-      files = await idb.all('files').catch(() => []);
+      files = await idb.list().catch(() => []);
     if (mine !== turn) return; // a newer one is on its way
     const q = find.value.trim().toLowerCase(),
       l = all.filter(

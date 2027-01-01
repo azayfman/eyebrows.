@@ -497,6 +497,7 @@ export function aroundTab() {
     if (focus) out.querySelector(`[data-id="${focus}"]`)?.focus({ preventScroll: true });
     saveAll.hidden = busy || !has.length;
   }
+  addEventListener('hb:units', draw);
   const saveAll = btn('Save all numbers to case', () => save(rows.filter(r => !r.err)), 'sm', { hidden: true });
   /* a button for the place that was looked at in another part of the app, also when that was after the last look around here */
   const offer = () => {

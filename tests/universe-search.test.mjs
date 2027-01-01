@@ -2,7 +2,8 @@
 // finger, and what the real search box does with them.
 import { readFileSync } from 'node:fs';
 import { browser, checks, context, open, serve } from './lib.mjs';
-import { EVERYDAY, key, plain, query, rate, slips } from '../js/universe/names.js';
+import { kindsFor } from '../js/universe/hud/kinds.js';
+import { ANSWERS, EVERYDAY, answer, key, plain, query, rate, slips } from '../js/universe/names.js';
 import { PLACES } from '../js/universe/look/places.js';
 const { check, done } = checks('universe-search');
 
@@ -201,6 +202,59 @@ const given = await uni(
 );
 check('a search that nobody waits for any more stops in the middle', given[0] === 40 && !given[1] && given[2] < 50, given);
 
+/* ---- lists of a kind: the best known first, whichever catalogue it comes from ---- */
+const stars = await uni(
+  `await U.items.warm();
+   const all = await U.items.list('star', 0, 90), on = await U.items.list('star', 60, 30), names = all.map(x => x.name);
+   return { names, ranks: all.map(x => x.rank || 0), twice: names.length - new Set(all.map(x => x.id)).size, on: on.map(x => x.id).join() === all.slice(60).map(x => x.id).join() };`,
+);
+check(
+  'the list of stars begins with the best known ones',
+  ['The Sun', 'Sirius', 'Polaris', 'Betelgeuse', 'Vega'].every(n => stars.names.indexOf(n) >= 0 && stars.names.indexOf(n) < 20),
+  stars.names.slice(0, 20),
+);
+check(
+  'and goes down from there, without gaps and doubles',
+  stars.ranks.every((r, i) => !i || r <= stars.ranks[i - 1]) && !stars.twice && stars.on,
+  stars,
+);
+
+/* ---- what people type who do not know how a thing is called here ---- */
+const EASY = {
+    'biggest star': 'gaia:4253084565963481856',
+    'north pole': 'earth-north-pole',
+    'great red spot': 'jupiter-great-red-spot',
+    'red spot': 'jupiter-great-red-spot',
+    'dark side of the moon': 'moon-far-side-of-the-moon',
+    'far side of the moon': 'moon-far-side-of-the-moon',
+    sunspots: 'sun',
+    heliopause: 'heliosphere',
+    'van allen belts': 'van-allen-belts',
+    giotto: '1P/Halley',
+    sputnik: 'earth-baikonur',
+    skylab: 'earth-cape-canaveral',
+    '2024 YR4': '(2024 YR4)',
+    'space station': 'sat:25544',
+  },
+  easy = await first(Object.keys(EASY));
+for (const [w, id] of Object.entries(EASY)) check(`"${w}" leads to ${id}`, easy[w]?.id === id, easy[w]);
+for (const [w, ids] of [
+  ['GPS', 'sat-nav'],
+  ['comet', 'comet'],
+  ['galaxies', 'galaxy'],
+  ['nebulas', 'nebula'],
+  ['exoplanets', 'world-mild'],
+  ['space junk', 'sat-debris'],
+]) {
+  const got = kindsFor(w, await uni('return U.items.kinds()')).map(k => k.id);
+  check(`"${w}" means a whole list`, got[0] === ids, got);
+}
+const nowhere = await uni(
+  'return x.filter(id => !U.items.find(id))',
+  ANSWERS.flatMap(a => a.ids),
+);
+check('what nobody has found has an answer that leads somewhere', !!answer('Wormholes') && !nowhere.length, nowhere);
+
 /* ---- the search box itself ---- */
 const rows = () => page.locator('.ures [role=option] .t').allInnerTexts(),
   type = async words => {
@@ -265,6 +319,43 @@ for (const [when, words, id, how] of [
 }
 check('whoever types on after Enter is not taken away', (await dash('Mars', { list: 400, then: ' Ex' })) === null);
 check('Enter in an empty box leads nowhere', (await dash('')) === null);
+
+/* ---- where there is nothing to fly to ---- */
+await type('wormhole');
+check(
+  'the box says that nobody has found a wormhole and offers what comes closest',
+  /Nobody has ever found one/.test(await page.innerText('.ures')) && /Sagittarius/.test((await rows())[0]),
+  await page.innerText('.ures'),
+);
+await type('ISS');
+check(
+  'the space station stands there once, without its parts',
+  (await rows()).filter(t => /^(International Space Station|ISS \()/.test(t)).length === 1,
+  await rows(),
+);
+check(
+  'its parts stand in its facts',
+  /Zvezda/.test(await uni(`const i = U.items.find('sat:25544'); return JSON.stringify(i.facts(U.days()))`)),
+);
+await type('qqqxyz');
+await page.waitForFunction(() => /Look through the lists/.test(document.querySelector('.ures').textContent));
+await page.keyboard.press('Enter');
+check('Enter leads nowhere when nothing is found', await page.locator('.uleft').first().isHidden());
+await page.click('.ures [role=option]');
+check(
+  'but a click leads to the lists, which go from the Earth outwards',
+  /On the Earth and around it[^]*The solar system[^]*Stars and their planets[^]*Black holes[^]*Galaxies and beyond/.test(
+    await page.innerText('.uleft:not([hidden])'),
+  ),
+);
+await type('gps');
+await page.keyboard.press('Enter');
+await page.waitForSelector('.uleft:not([hidden]) .uplain [data-id]');
+check(
+  'a word for a whole kind opens its list',
+  (await page.innerText('.uleft:not([hidden]) .utitle')) === 'Navigation satellites',
+  await page.innerText('.uleft:not([hidden]) .utitle'),
+);
 check('no errors on the page', !errs.length, errs);
 await br.close();
 site.close();

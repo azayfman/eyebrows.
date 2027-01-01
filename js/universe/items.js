@@ -1,12 +1,13 @@
 // Everything that can be named, found and flown to. See docs/universe.md for the fields of an item.
 import { fold } from '../core/dom.js';
-import { EVERYDAY, apart, joined, maybe, query, rate, slips, without } from './names.js';
+import { EVERYDAY, WHY, apart, joined, maybe, query, rate, slips, without } from './names.js';
 
 export function registry() {
   const byId = new Map(),
     sources = [], // for catalogues that are too large to hold as objects
     later = [], // functions that fetch another one when somebody looks for something for the first time
     kinds = new Map(), // kind -> { name, order }
+    lists = new Map(), // kind -> how far its list has been made, see list()
     pools = new Map(), // source -> all names of each of its things as one string
     own = new WeakMap(); // the same for single items
   /** All names of an item. An id like "NGC4151" or "M31" is a name too, "star:11767" is not. */
@@ -128,24 +129,43 @@ export function registry() {
       for (const s of sources) n += s.kinds?.[kind] || 0;
       return n;
     },
-    /** Most important first. */
+    /**
+     * Most important first, through the single items and all catalogues. Each catalogue gives its own part in its own order; the next
+     * one is always the best known of those that stand first. From the beginning the list is made anew.
+     */
     async list(kind, from = 0, n = 100) {
-      const own = [...byId.values()]
+      let l = from && lists.get(kind);
+      if (!l) {
+        const own = [...byId.values()]
           .filter(x => x.kind === kind)
-          .sort((a, b) => (b.rank || 0) - (a.rank || 0) || (a.name < b.name ? -1 : 1)),
-        out = own.slice(from, from + n);
-      let skip = Math.max(0, from - own.length);
-      for (const s of sources) {
-        if (out.length >= n) break;
-        const has = s.kinds?.[kind] || 0;
-        if (!has) continue;
-        if (skip >= has) skip -= has;
-        else {
-          out.push(...(await s.list(kind, skip, n - out.length)));
-          skip = 0;
-        }
+          .sort((a, b) => (b.rank || 0) - (a.rank || 0) || (a.name < b.name ? -1 : 1));
+        l = {
+          out: [],
+          ways: [
+            { got: own, i: 0, end: true },
+            ...sources.filter(s => s.kinds?.[kind]).map(s => ({ got: [], i: 0, n: 0, take: (from, n) => s.list(kind, from, n) })),
+          ],
+        };
+        lists.set(kind, l);
       }
-      return out;
+      const size = Math.max(n, 50);
+      while (l.out.length < from + n) {
+        let best = null;
+        for (const w of l.ways) {
+          if (w.i >= w.got.length && !w.end) {
+            const more = await w.take(w.n, size);
+            w.n += more.length;
+            w.end = more.length < size;
+            w.got = more;
+            w.i = 0;
+          }
+          const x = w.got[w.i];
+          if (x && (!best || (x.rank || 0) > (best.got[best.i].rank || 0))) best = w;
+        }
+        if (!best) break;
+        l.out.push(best.got[best.i++]);
+      }
+      return l.out.slice(from, from + n);
     },
     /** Makes the search ready before somebody types. true when it knows more names now than at first. */
     async warm() {
@@ -206,11 +226,13 @@ export function registry() {
         if (less) return R.hits(less, n, stale, patient);
       }
       return [...got.values()]
+        .filter(g => !(g[3].within && got.has(g[3].within))) // the parts of a station are told with the station
         .sort((a, b) => b[0] - a[0])
         .slice(0, n)
         .map(([all, by, own, item]) => ({
           item,
-          by: by && !rate(q, item.name) ? by : undefined,
+          // why it is here: a sentence, or the other name that fitted. An id such as "moon-tycho" says nothing to anybody
+          by: WHY[item.id]?.[by] || (by && !rate(q, item.name) && !(by === item.id && /-/.test(by)) ? by : undefined),
           whole: own >= 60,
           rank: all - own,
         }));

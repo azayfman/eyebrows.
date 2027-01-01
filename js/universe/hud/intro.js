@@ -14,6 +14,7 @@ const MOUSE = [
   KEYS = [
     [['Q', 'E'], 'down and up'],
     [['F'], 'fly to what is chosen'],
+    [['B'], 'back to where you were'],
     [['Z', 'C'], 'tilt'],
     [['Home'], 'back to the Earth'],
     [['?'], 'this card'],
@@ -25,7 +26,7 @@ const MOUSE = [
     ['Tap', 'choose'],
     ['Tap twice', 'fly there'],
     ['Two fingers', 'glide sideways'],
-    ['Round button', 'a stick to fly'],
+    ['Round buttons', 'back, home, time, and a stick to fly'],
   ];
 export function makeIntro(U, H) {
   const el = h('section', { class: 'uintro ug', 'aria-label': 'How to fly', tabindex: -1, hidden: true });
@@ -71,6 +72,7 @@ export function makeIntro(U, H) {
   }
   return {
     el,
+    now: () => !el.hidden,
     open,
     close,
     toggle: () => (el.hidden ? open() : close(true)),

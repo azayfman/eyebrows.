@@ -1,6 +1,8 @@
 // Asteroids worth a visit: number -> [rank, what is special about it, its form if known, more names, km across].
 // Forms: 'shape:<name>' is a measured shape in data/universe/small/shapes/. A size stands here
 // only where the catalogue has none or an old one.
+import { encode } from './rockdata.js';
+
 /** One wording until the end of a day, another from then on, so that no text has to be changed when a planned day has passed. */
 export const until = (day, before, after) => (Date.now() < Date.parse(day) + 864e5 ? before : after);
 /** What the spacecraft Lucy has planned. After the day it "was due" there: whether all went well is not known in advance. */
@@ -199,3 +201,13 @@ export const NOTABLE = {
   202421: [38, 'An icy body beyond Neptune, about 500 km across.', '', [], 500],
   120178: [38, 'A bright body rich in water ice, probably a piece knocked off Haumea.', '', [], 274],
 };
+// one without a number
+NOTABLE[encode('2024 YR4')] = [
+  61,
+  'In February 2025 it had a chance of 3% of hitting the Earth in December 2032, more than any other body of its size before. Better measurements have ruled that out. It ' +
+    until('2032-12-22', 'will pass', 'passed') +
+    ' the Earth at about 278,000 km and the Moon at about 23,000 km.',
+  '',
+  [],
+  0.06,
+];

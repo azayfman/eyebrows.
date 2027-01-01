@@ -1,5 +1,5 @@
 import { plural } from '../core/dom.js';
-import { idb, get as pref, put, persist, saveError } from '../core/store.js';
+import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
 import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, given, pairKey } from './kinds.js';
@@ -153,6 +153,7 @@ const tell = m => tabsLink?.postMessage({ ...m, from: PAGE });
 const waiting = new Set(), // cases with changes that are not stored yet
   gone = new WeakSet(); // cases that were deleted: nothing may bring them back
 let timer,
+  writes = 0, // how many were begun so far
   writing = Promise.resolve(true);
 export const state = { ok: true, error: '' };
 export const isGone = c => gone.has(c);
@@ -199,8 +200,10 @@ function rebase(was, now) {
       l[i].s = JSON.stringify(combine(base, JSON.parse(l[i].s), theirs));
     }
 }
-async function write(c, mine) {
-  const was = known(c);
+async function write(c) {
+  // as it is now: what another tab has changed may have come in while this waited for its turn
+  const mine = copyOf(c),
+    was = known(c);
   let mixed = false;
   try {
     const saved = await idb.change('cases', mine.id, now => {
@@ -246,11 +249,12 @@ export function flush() {
   for (const c of [...waiting]) {
     waiting.delete(c);
     if (empty(c) || gone.has(c)) continue;
-    const mine = copyOf(c);
-    jobs.push((writing = writing.then(() => write(c, mine))));
+    writes++;
+    jobs.push((writing = writing.then(() => write(c))));
   }
   return jobs.length ? Promise.all(jobs).then(l => l.every(Boolean)) : writing;
 }
+leaving.add(flush);
 const save = c => {
   waiting.add(c);
   clearTimeout(timer);
@@ -258,8 +262,30 @@ const save = c => {
 };
 /* A page that is being closed cannot wait for the database, so the newest state is also kept as a draft. */
 const DRAFT = 'draft';
-const drafts = () => [pref(DRAFT)].flat().filter(d => plainObj(d?.c) && d.c.id);
-const putDrafts = l => put(DRAFT, l.length ? l : undefined);
+const inTab = {
+  get() {
+    try {
+      return JSON.parse(sessionStorage.getItem('hb.' + DRAFT)) || [];
+    } catch {
+      return [];
+    }
+  },
+  put(l) {
+    try {
+      l.length ? sessionStorage.setItem('hb.' + DRAFT, JSON.stringify(l)) : sessionStorage.removeItem('hb.' + DRAFT);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+const drafts = () => [pref(DRAFT), inTab.get()].flat().filter(d => plainObj(d?.c) && d.c.id);
+// what every page of this address can read is no place for a case that is locked: then the draft stays in this tab
+const putDrafts = l => {
+  const own = caseLock.on(),
+    kept = put(DRAFT, l.length && !own ? l : undefined);
+  return inTab.put(own ? l : []) && kept;
+};
 const dropDraft = id => {
   const l = drafts();
   if (l.some(d => d.c.id === id)) putDrafts(l.filter(d => d.c.id !== id));
@@ -304,9 +330,13 @@ tabsLink?.addEventListener('message', async ({ data: m }) => {
   if (m.saved) {
     emit('cases');
     const c = live(m.saved);
-    if (!c || m.rev <= known(c).rev || waiting.has(c)) return; // a tab with changes of its own combines when it saves
-    const now = await idb.get('cases', c.id).catch(() => null);
-    if (!now || live(m.saved) !== c || waiting.has(c) || now.rev <= known(c).rev) return;
+    if (!c) return;
+    // what is being written here at this moment is in the case but not in the stored copy, and must not be taken for deleted there
+    for (let w; w !== writing;) await (w = writing);
+    if (m.rev <= known(c).rev || waiting.has(c)) return; // a tab with changes of its own combines when it saves
+    const begun = writes,
+      now = await idb.get('cases', c.id).catch(() => null);
+    if (!now || live(m.saved) !== c || waiting.has(c) || begun !== writes || now.rev <= known(c).rev) return;
     seen.set(c, { rev: now.rev, base: copyOf(now) });
     adopt(c, copyOf(c), now);
   }
@@ -1238,7 +1268,13 @@ export const fresh = async () => {
   swap(blank());
   return true;
 };
-const stored = async () => (await idb.all('cases').catch(() => [])).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+const stored = async () =>
+  (
+    await idb.all('cases').catch(e => {
+      if (e.name === 'Locked') throw e; // not the same as having none
+      return [];
+    })
+  ).sort((a, b) => (b.updated || 0) - (a.updated || 0));
 export const cases = async () => (await stored()).filter(c => !c.dropped);
 /** Deleted cases that can still be put back. */
 export const dropped = async () => (await stored()).filter(c => c.dropped).sort((a, b) => b.dropped - a.dropped);
@@ -1277,7 +1313,7 @@ export const undropCase = async id => {
 export const eraseCase = async id => {
   const c = await idb.get('cases', id);
   if (c && !c.dropped) return;
-  for (const f of await idb.all('files')) if (f.case === id) await idb.del('files', f.id);
+  for (const f of await idb.list()) if (f.case === id) await idb.del('files', f.id);
   await idb.del('cases', id);
   emit('cases');
 };
@@ -1345,8 +1381,13 @@ export async function load(o) {
   return true;
 }
 let ready;
-export const start = () =>
-  (ready ||= (async () => {
+/** Brings back the case that was open last. Asks for the passphrase first if cases are locked. */
+export const start = async () => {
+  await casesOpen();
+  return (ready ||= begin());
+};
+const begin = () =>
+  (async () => {
     const id = last();
     for (const d of drafts()) {
       // the page was closed before these changes reached the database
@@ -1367,4 +1408,4 @@ export const start = () =>
     // never let one bad record stop the whole section
     console.error(e);
     swap(blank());
-  }));
+  });

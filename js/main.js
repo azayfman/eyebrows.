@@ -1,5 +1,5 @@
 import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack, menu } from './core/dom.js';
-import { get as pref, put, guard, IDLE } from './core/store.js';
+import { get as pref, put, guard, caseLock, IDLE } from './core/store.js';
 import * as update from './core/update.js';
 import { MODULES } from './map/layers.js';
 import { sameMap } from './map/views.js';
@@ -119,9 +119,13 @@ const finder = () =>
 /** Goes to an address and waits until its screen is there. */
 const show = hash =>
   new Promise(r => {
-    if (location.hash === hash && shown[was] === hash) return r();
+    const there = location.hash === hash;
+    // the Universe writes into the address what one is at, but one may have flown on since: then it has to be asked
+    if (there && shown[was] === hash && !hash.startsWith('#/astro/universe/')) return r();
     addEventListener('hb:shown', r, { once: true });
-    location.hash = hash;
+    if (!there) return (location.hash = hash);
+    history.replaceState(null, '', hash); // no longer the mark of the Universe that one is there already
+    go();
   });
 addEventListener('keydown', e => {
   const k = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
@@ -233,17 +237,27 @@ setTimeout(() => {
 }, 20000); // the first screen comes first
 
 /* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
-let cover = $('#loading');
-const FETCH = 'Fetching the newest data',
+let cover = $('#loading'),
+  usable;
+const firstScreen = new Promise(r => (usable = r)),
+  FETCH = 'Fetching the newest data',
   step = text => cover?.querySelector('ul').append(h('li', text)),
   uncover = () => {
     const c = cover;
     cover = null;
+    usable();
     if (!c) return;
     greet();
     c.classList.add('done'); // it fades, and the screen below can be used from this moment on
     setTimeout(() => c.remove(), 300);
   };
+
+// a button that needs the cases, and a reader who did not open them
+addEventListener('unhandledrejection', e => {
+  if (e.reason?.name !== 'Locked') return;
+  e.preventDefault();
+  toast(e.reason.message, 'bad');
+});
 
 /* routes: each view is built once and kept */
 const views = {};
@@ -265,6 +279,8 @@ async function build(area) {
   step(FETCH);
   return area === 'cameras' ? m.cameras() : m.fusion();
 }
+// opened, here or in Settings: the question makes room for Investigate
+addEventListener('hb:cases', () => document.body.dataset.area === 'investigate' && !views.investigate && go());
 const AREAS = ['map', 'cameras', 'astro', 'investigate', 'fusion'],
   NAMES = { cameras: 'Cameras', astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
 const shown = {}; // screen -> the address it had when it was last seen
@@ -300,6 +316,17 @@ async function go(say) {
     step(a === 'map' ? 'Building the map' : `Opening ${a === 'fusion' ? 'the ' : ''}${name}`);
   }
   try {
+    if (a === 'investigate' && !views[a] && (await caseLock.closed())) {
+      // nothing of it is built before the cases are open
+      const s = (await import('./caselock.js')).screen();
+      if (cur !== token) return;
+      swapIn(view, s.el);
+      window.highbrowStarted = true;
+      was = a;
+      uncover();
+      if (!document.querySelector('dialog[open]')) s.focus();
+      return;
+    }
     const v = await (views[a] ||= build(a));
     if (cur !== token) return;
     if (v.el.parentNode !== view) {
@@ -402,4 +429,4 @@ go();
 addEventListener('offline', () =>
   toast('You are offline. What is stored here is shown, with its age. Live layers and lookups will not answer.'),
 );
-update.start();
+update.start(firstScreen);

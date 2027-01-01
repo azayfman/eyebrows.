@@ -1,7 +1,8 @@
 // What is known about the chosen thing: beside the picture on a computer, a sheet from below on a phone.
 import { btn, copy, facts, h, link, set, spinner, tabs } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
-import { degrees } from '../../core/units.js';
+import { write } from '../../astro/address.js';
+import { local, told } from '../../astro/lengths.js';
 import * as O from '../../astro/objects.js';
 import { pictures, skyPicture } from '../../astro/pictures.js';
 import { LY, PC, parsecs, toEq } from '../space.js';
@@ -11,8 +12,8 @@ import { comparable, compare } from './compare.js';
 import { famous, hasFamous } from './photos.js';
 
 const DEG = 180 / Math.PI;
-/** The address that opens the universe at something. */
-export const address = id => `${location.origin}${location.pathname}#/astro/universe/${encodeURIComponent(id)}`;
+/** The address that opens the universe at something, at the moment that is shown when that is not now. S: the clock of Astro. */
+export const address = (id, S) => location.origin + location.pathname + write(id, S && !S.live ? S.t : null);
 
 /** Where something far away is in our sky, in the form that skyPicture() reads, or null when a photograph would show nothing. */
 function inSky(item, d) {
@@ -92,9 +93,9 @@ export function makeFacts(U, H) {
     old = -1;
     sub = 'facts';
     set(name, item.name);
-    set(text, degrees(item.text));
+    set(text, local(item.text));
     text.hidden = !item.text;
-    set(made, item.made);
+    set(made, local(item.made));
     made.hidden = !item.made;
     set(grid);
     orbitB =
@@ -125,7 +126,7 @@ export function makeFacts(U, H) {
       inSolar = known && ['sun', 'moon', 'planet', 'sat', 'craft', 'rock', 'comet'].includes(known.type);
     set(
       more,
-      press('Copy link', () => copy(address(item.id))),
+      press('Copy link', () => copy(address(item.id, U.S))),
       H.back && inSolar && press('Show in the solar system', () => H.back(aid, 'solar')),
       H.back && up && press('Show in the night sky', () => H.back(aid, 'sky')),
     );
@@ -203,7 +204,7 @@ export function makeFacts(U, H) {
       f = null;
     }
     if (mine !== turn) return;
-    f = (f || []).filter(r => r && r[1] != null && r[1] !== '').map(r => [r[0], degrees(r[1])]);
+    f = told((f || []).filter(r => r && r[1] != null && r[1] !== ''));
     const key = JSON.stringify(f.map(r => [r[0], r[1].textContent ?? r[1]]));
     if (key === rows) return;
     const first = !rows;
@@ -226,12 +227,16 @@ export function makeFacts(U, H) {
     saveB.setAttribute('aria-pressed', kept);
     if (Math.abs(U.S.t - old) > 900) fill();
   }
+  // kilometres or miles: chosen in Settings while this stands there
   addEventListener(
     'hb:units',
     () => {
       if (!item) return;
-      set(text, degrees(item.text));
+      set(text, local(item.text));
+      set(made, local(item.made));
       fill();
+      follow();
+      U.wake();
     },
     { signal: U.life.signal },
   );

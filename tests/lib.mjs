@@ -116,7 +116,7 @@ const noteToasts = () => {
 /** All short messages since the page was opened, the newest last. */
 export const told = p => p.evaluate(() => window.TOLD.join('\n'));
 /** A test window of Safari's engine forgets the store of files with every reload. Only one with a folder of its own keeps it, as an iPhone does. */
-async function keeper(br, opts) {
+export async function keeper(br, opts) {
   if (process.env.BROWSER !== 'webkit') return br.newContext(opts);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'highbrow-')),
     ctx = await createRequire(import.meta.url)('playwright').webkit.launchPersistentContext(dir, opts),

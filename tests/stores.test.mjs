@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { stamp } from '../scripts/stamp.mjs';
-import { serve, browser, context, open, checks, root, SLOW } from './lib.mjs';
+import { serve, browser, context, keeper, open, checks, root, SLOW } from './lib.mjs';
 const { check, done } = checks('stores'),
   d = await fs.mkdtemp(path.join(os.tmpdir(), 'highbrow-'));
 for (const f of ['index.html', 'sw.js', 'app.webmanifest', 'assets', 'css', 'js', 'vendor'])
@@ -24,7 +24,7 @@ const { base, close, pause } = await serve(rel => {
 
 /* stores of another site of the same address, and one that an early version of this site shared with it */
 const before = await ctx.newPage();
-await before.goto(base + 'app.webmanifest');
+await before.goto(base + 'css/light.css'); // any file that a browser shows instead of saving it
 await before.evaluate(
   async ([base, other]) => {
     const put = async (name, ...urls) => {
@@ -149,7 +149,7 @@ const TYPES = {
     s.end(b);
   });
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
-const plain = await br.newContext({ proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost' } });
+const plain = await keeper(br, { proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost' } });
 await plain.addInitScript(() => (localStorage.setItem('hb.sw-test', '1'), localStorage.setItem('hb.met', '1')));
 const q = await plain.newPage();
 await q.goto(`http://localhost:${srv.address().port}/#/investigate/graph`);

@@ -2,7 +2,7 @@
 // and the photos and radar pictures of the Sentinel satellites around any day.
 import { h, set, btn, day, spinner, plural, compact } from '../core/dom.js';
 import { get } from '../core/net.js';
-import { height } from '../core/units.js';
+import { dist, height } from '../core/units.js';
 import { groundAt, picturesOf, pictureSource } from '../map/fresh.js';
 import { maplibregl } from '../map/map.js';
 
@@ -591,7 +591,7 @@ export function newPictures(X) {
         h(
           'p',
           { class: 'fine' },
-          '“Clear here” and “cloud here” are about the pinned spot, as the makers of the photos found it, for a dot 20 m wide. A share of clouds is that of the whole picture, about 110 km wide.',
+          `“Clear here” and “cloud here” are about the pinned spot, as the makers of the photos found it, for a dot ${height(20)} wide. A share of clouds is that of the whole picture, about ${dist(110)} wide.`,
         ),
         h('h3', 'Radar'),
         box('radar'),
@@ -599,7 +599,7 @@ export function newPictures(X) {
           'p',
           { class: 'fine' },
           'Radar also sees at night and through clouds. Water is dark; ships, bridges and buildings shine. ' +
-            'One dot is 10 metres wide in both kinds, so ships, large buildings and new building sites show, but no cars or people.',
+            `One dot is ${height(10)} wide in both kinds, so ships, large buildings and new building sites show, but no cars or people.`,
         ),
       );
     };

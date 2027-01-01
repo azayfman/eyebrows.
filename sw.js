@@ -175,6 +175,7 @@ const FILES = [
   'js/inv/risky.js',
   'js/inv/ships.js',
   'js/inv/startside.js',
+  'js/inv/fold.js',
   'js/inv/stream.js',
   'js/inv/timeline.js',
   'js/inv/watch.js',

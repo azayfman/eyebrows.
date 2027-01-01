@@ -250,7 +250,7 @@ await together(
       );
       /* an address that stands under posts about different things, whoever wrote it there, joins none of them */
       const groups = await p.evaluate(async () => {
-        const { folded } = await import('./js/inv/stream.js'),
+        const { folded } = await import('./js/inv/fold.js'),
           form = 'https://form.example/report-a-quake.php',
           page = n => `https://quakes.example/info/${n}/quake.html`,
           post = (who, text, link, links = []) => ({ site: 'Bluesky', who, text, link, links }),
@@ -383,15 +383,61 @@ await together(
                 'Storm hits Oslo: at least 5 dead',
                 'https://news.example/world/oslo-storm-latest',
               ],
-              one_story: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://news.example/story/48213377'],
-              one_short: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://short.example/x7Kq2'],
-              one_decimal: ['Inflation at 3.5 percent', 'Inflation at 3.9 percent', 'https://news.example/inflation'],
+              doubt_story: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://news.example/story/48213377'],
+              doubt_short: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://short.example/x7Kq2'],
+              doubt_decimal: ['Inflation at 3.5 percent', 'Inflation at 3.9 percent', 'https://news.example/inflation'],
               one_slip: ['Bridge colapse in Springfield', 'Bridge collapse in Springfield', 'https://news.example/news'],
-              one_more: ['HUGE FIRE IN PORTO', 'HUGE FIRE IN PORTO UNDER CONTROL', 'https://news.example/news'],
-              one_toll: ['Ferry sinks off Greece, 3 dead', 'Ferry sinks off Greece, 5 dead', 'https://news.example/latest'],
+              doubt_more: ['HUGE FIRE IN PORTO', 'HUGE FIRE IN PORTO UNDER CONTROL', 'https://news.example/news'],
+              doubt_toll: ['Ferry sinks off Greece, 3 dead', 'Ferry sinks off Greece, 5 dead', 'https://news.example/latest'],
               one_toll_ja: ['地震 熊本 3人 死亡', '地震 熊本 5人 死亡 確認', 'https://news.example/world'],
             }).map(([k, [a, b, link]]) => [k, names([post('x', a, link), post('x', b, link)])]),
           ),
+          // on all kinds of pages: with a number, a short name, and the name of an authority, a region or a river
+          hidden: `Structure fire, Oak Lane | Medical aid, Elm Street
+            Flood warning: River Thames at Reading | Flood warning: River Thames at Windsor
+            Magnitude 4.1 earthquake near Parkfield | Magnitude 3.2 earthquake near Parkfield
+            akira has just published a new victim: acme.example | akira has just published a new victim: kite.example
+            outage in barnet | outage in barnes
+            qilin added northwind traders | qilin added contoso ltd
+            Brush fire off Route 9 near Cooper Hill | Kitchen fire on Dayton Street
+            Gale force 8 in Fisher | Gale force 9 in Dogger
+            CVE-2026-4411 in Zyxel routers exploited | CVE-2026-4390 in Zyxel firewalls exploited
+            Gas leak evacuates school in Derby | Gas leak evacuates hospital in Derby
+            Crash on the Bay Bridge | Crash on the Golden Gate Bridge
+            San Diego police investigate shooting in Logan Heights | San Diego police investigate shooting in City Heights
+            Amber alert cancelled: girl found in Reno | Amber alert: boy missing from Sparks
+            Zone B evacuation order | Zone C evacuation order
+            RER A : trafic perturbé | RER B : trafic interrompu
+            Amtliche Warnung vor Frost für Landkreis Kassel | Amtliche Warnung vor Frost für Landkreis Gießen
+            Ostrzeżenie 2 stopnia: burze w powiecie radomskim | Ostrzeżenie 2 stopnia: upał w powiecie płockim
+            Пожар на складе в Туле | Пожар на рынке в Рязани
+            停電 千葉県 | 停電 茨城県
+            زلزال يضرب أغادير | زلزال يضرب وهران`
+            .split('\n')
+            .map(l => l.trim().split(' | '))
+            .flatMap(([a, b]) =>
+              'zone4 p2000 gauge/12345 site/07374000 a1B2c quakes derby akira flood-warnings-for-the-river-thames city-of-san-diego-police-department weather-and-travel-warnings-for-the-north updates-from-our-control-room'
+                .split(' ')
+                .filter(
+                  p => names([post('x', a, `https://warn.example/${p}`), post('x', b, `https://warn.example/${p}`)]).length < 2,
+                )
+                .map(p => `${a} | ${b} @ ${p}`),
+            ),
+          split:
+            `world/asia/landslide-buries-village-in-nepal | Landslide buries village in Nepal | Rescuers dig for survivors after landslide in Nepal
+            us-news/hurricane-anna-makes-landfall-in-florida-1234567 | Hurricane Anna makes landfall in Florida | Florida braces as Hurricane Anna comes ashore
+            politik/bundestag-beschliesst-haushalt-2027-a-123456.html | Bundestag beschließt Haushalt 2027 | Haushalt 2027: So stimmte der Bundestag ab
+            inrikes/stor-brand-i-sodertalje | Stor brand i Södertälje | Branden i Södertälje: fabriken brinner ner
+            advisories/critical-flaw-in-ivanti-connect-secure | Critical flaw in Ivanti Connect Secure | Ivanti Connect Secure: patch now, says agency
+            story/x9 | Museum heist in Paris | Paris museum heist: crown still missing
+            a/8812345 | Explosion at chemical plant kills 2 | Explosion at chemical plant kills 7
+            blog/how-we-tracked-the-ghost-fleet | How we tracked the ghost fleet | New: our method for following tankers without AIS`
+              .split('\n')
+              .map(l => l.trim().split(' | '))
+              .filter(
+                ([p, a, b]) =>
+                  names([post('x', a, `https://news.example/${p}`), post('x', b, `https://news.example/${p}`)]).length > 1,
+              ),
           // an article that its paper posts once more when there is more to say
           update: names([
             post('paper', 'Bridge collapse in Springfield kills 3', 'https://news.example/bridge'),
@@ -453,6 +499,10 @@ await together(
         ...Object.keys(groups).filter(k => k.startsWith('far_')),
       ])
         check(`two reports about different things are two rows: ${k}`, groups[k].length === 2, groups[k]);
+      for (const k of Object.keys(groups).filter(k => k.startsWith('doubt_')))
+        check(`what can be one article or two reports is two rows: ${k.slice(6)}`, groups[k].length === 2, groups[k]);
+      check('two reports are never one row, whatever page they have in common', !groups.hidden.length, groups.hidden);
+      check('an article whose page is called like one of its two posts is one row', !groups.split.length, groups.split);
       for (const k of Object.keys(groups).filter(k => k.startsWith('one_')))
         check(`one article in two wordings is one row: ${k.slice(4)}`, groups[k].length === 1, groups[k]);
       check('an article that is posted once more with other numbers is one row', groups.update.length === 1, groups.update);

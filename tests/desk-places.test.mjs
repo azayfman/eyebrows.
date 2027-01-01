@@ -192,6 +192,8 @@ const jobs = [
     check('it is stored with the case', kept === 2, kept);
     await d.locator('li', { hasText: 'A bridge' }).locator('button:text-is("Delete")').click();
     check('deleting takes it out', await until(p, async () => (await d.locator('li').count()) === 1));
+    await d.locator('button:text-is("Put it back")').click();
+    check('and it can be put back right there', await until(p, async () => (await d.locator('li').count()) === 2));
     await d.locator('button:text-is("Open the investigation")').click();
     check('and from there on to the graph', (await p.evaluate(() => location.hash)) === '#/investigate/graph');
     check('saved list without errors', !errs.length, errs.join(' | '));

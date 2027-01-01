@@ -142,13 +142,7 @@
   "every": 24,
   "count": 23687,
   "ok": true,
-  "late": [
-   "City of Calgary"
-  ],
-  "lateSince": {
-   "City of Calgary": "2027-01-01T03:43:42.919Z"
-  },
-  "bytes": 3349637,
+  "bytes": 3349626,
   "v": 7
  },
  "volcanoes": {

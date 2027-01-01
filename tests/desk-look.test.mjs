@@ -325,6 +325,7 @@ const jobs = [
       G.putFact(two, 'Born', '1972', 'Singapore (ACRA)'); // stands under “Born (Singapore (ACRA))”
       G.add('org', 'Example Argentina AS', { facts: { 'Registered in': 'NO' }, by: 'GLEIF' });
       G.add('org', 'Example Page Ltd', { by: 'Register', url: 'https://www.example.co.uk/norway' });
+      G.add('org', 'Example Bank', { facts: { State: 'DE' }, by: 'Register' });
       G.changed();
       const go = l => Object.fromEntries(l.map(t => [t, plain(t)])),
         first = go([
@@ -343,6 +344,8 @@ const jobs = [
           'Which companies are in Norway?',
           'Which companies are in Argentina?',
           'Which companies are in the UK?',
+          'Which companies are in Delaware?',
+          'Which companies are in Germany?',
           'How many links are from Norway?',
           'Who is the most linked person in Norway?',
         ]);
@@ -355,7 +358,12 @@ const jobs = [
       G.changed();
       return {
         first,
-        then: go(['Which people are in Norway?', 'Which people were born in Norway?', 'Which people are in Oslo?']),
+        then: go([
+          'Which people are in Norway?',
+          'Which people are from Norway?',
+          'Which people were born in Norway?',
+          'Which people are in Oslo?',
+        ]),
         brief: JSON.parse(brief()).items.find(x => x.name === 'Ann Example'),
       };
     });
@@ -377,12 +385,12 @@ const jobs = [
     where(
       w.first,
       'Which people are in Jordan?',
-      /not answered[^]*in passing[^]*Michael Jordan\.$/,
+      /not answered[^]*in another way[^]*Michael Jordan\.$/,
       false,
       'a family name is no country',
     );
-    where(w.first, 'Which people live in London?', /not answered[^]*in passing[^]*Jack London\.$/, false, 'nor a town');
-    where(w.first, 'Which people are in France?', /not answered[^]*in passing[^]*Cleo Example\.$/, false);
+    where(w.first, 'Which people live in London?', /not answered[^]*in another way[^]*Jack London\.$/, false, 'nor a town');
+    where(w.first, 'Which people are in France?', /not answered[^]*in another way[^]*Cleo Example\.$/, false);
     where(
       w.first,
       'Which people are from the Brønnøysund registers?',
@@ -393,17 +401,25 @@ const jobs = [
     where(w.first, 'Which people are from the Norway (Brønnøysund registers)?', /^4 of 5 /, true);
     where(w.first, 'How many people are linked by LittleSis?', /^1 of 5 /, true);
     where(w.first, 'Which people are from LittleSis?', /^1 of 5 [^]*Cleo/, true);
-    where(w.first, 'Which companies are in Norway?', /^2 of 3 [^]*Shipping[^]*Argentina/, true);
-    where(w.first, 'Which companies are in Argentina?', /not answered[^]*in passing[^]*Argentina AS\.$/, false);
+    where(w.first, 'Which companies are in Norway?', /^2 of 4 [^]*Shipping[^]*Argentina/, true);
+    where(w.first, 'Which companies are in Argentina?', /not answered[^]*in another way[^]*Argentina AS\.$/, false);
     where(w.first, 'Which companies are in the UK?', /not answered/, false, 'a web address is no place either');
+    where(w.first, 'Which companies are in Delaware?', /^1 of 4 [^]*Example Bank$/, true, 'DE as a state is Delaware');
+    where(w.first, 'Which companies are in Germany?', /not answered/, false, 'and not Germany');
     where(w.first, 'How many links are from Norway?', /^0 links /, false);
     where(w.first, 'Who is the most linked person in Norway?', /Not used[^]*“Norway”/, false);
     where(
       w.then,
       'Which people are in Norway?',
-      /^3 of 7 [^]*\nAnn Example\nEva Example\nFinn Example\n1 more names “Norway” only in passing[^]*Dora Example/,
+      /^2 of 7 [^]*\nAnn Example\nFinn Example\n2 more mention “Norway” in another way[^]*Dora Example; Eva Example\.$/,
       false,
-      'who lives there, was born there or has an address there is found, and who left is not',
+      'who lives there or has an address there is found, and who left it or was only born there is not',
+    );
+    where(
+      w.then,
+      'Which people are from Norway?',
+      /^3 of 7 [^]*\nAnn Example\nEva Example\nFinn Example\n1 more mentions/,
+      false,
     );
     where(w.then, 'Which people were born in Norway?', /^1 of 7 [^]*\nEva Example\n/, false);
     where(w.then, 'Which people are in Oslo?', /^1 of 7 [^]*\nFinn Example$/, true);

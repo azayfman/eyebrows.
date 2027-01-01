@@ -1264,7 +1264,7 @@ function build() {
         k = l.map(x => x.title).join() + failed + old,
         line = x => [
           h('span', { class: 't' }, x.title),
-          h('span', { class: 's' }, [x.source, ago(x.at)].filter(Boolean).join(', ')),
+          h('span', { class: 's' }, [x.why, x.source, ago(x.at)].filter(Boolean).join(', ')),
         ];
       // a list somebody is walking through with the keyboard stays as it is until it has really changed
       if (k === feedKey && feedB.contains(document.activeElement)) return;

@@ -1,4 +1,4 @@
-// Cell towers: an overview for everyone, and detail tiles that are built on the server only.
+// Phone cells: an overview for everyone, and detail tiles that are built on the server only.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -12,6 +12,8 @@ export const cells = {
     url: 'https://huggingface.co/datasets/yuiseki/opencellid',
     min: 1e6,
     limit: 15 * 60e3,
+    v: 2,
+    keep: 0.4,
     // the overview is in the repository, the tiles are not; both must be from the same snapshot
     async missing(out) {
       const read = f => fs.readFile(path.join(out, f), 'utf8').then(JSON.parse);
@@ -27,7 +29,7 @@ export const cells = {
       const snapshot = f.path.split('/')[1];
       extra.asOf = snapshot;
       extra.note =
-        'Positions are estimates, worked out from where phones heard each cell. The copy is made by a volunteer and may be months old.';
+        'Positions are estimates, worked out from where phones heard each cell. Cells with only one or two reports are left out. The copy is made by a volunteer and may be months old.';
       const raw = await get('https://huggingface.co/datasets/yuiseki/opencellid/resolve/main/' + f.path, {
         as: 'buffer',
         timeout: 240e3,
@@ -51,7 +53,8 @@ export const cells = {
           onComplete: rows => {
             for (const c of rows) {
               const [radio, mcc, net, area, cell, lon, lat, range, samples, upd] = c;
-              if (!placed(lat, lon)) continue;
+              // one or two phones that passed by say too little about where a cell is, or whether it exists
+              if (!placed(lat, lon) || samples < 3) continue;
               total++;
               const k = Math.floor(lat * 4) + ',' + Math.floor(lon * 4);
               grid.set(k, (grid.get(k) || 0) + 1);

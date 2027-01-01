@@ -418,10 +418,12 @@ export function near(ctx, wish) {
     most = { crime: 40, live: 6 };
     now.only = now.word = now.day = now.hour = word.value = where = '';
     // the address holds the place, so that it can be kept or sent to somebody; never the reader's own position
-    address = '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
+    address = '#/map/crime';
+    if (keep !== false)
+      address += `/${at.lat.toFixed(4)},${at.lon.toFixed(4)}${/^the (middle|place) /.test(at.name) ? '' : `,${encodeURIComponent(at.name)}`}`;
     inBar(address);
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
-    // another part, and a case, know no middle of this map: there the position is its name
+    // another part, and a case, know no middle of this map and no address: there the position is its name
     goHere({ ...at, own: keep === false, ...(fleeting(at.name) && keep !== false && { name: '' }) }, 'crime');
     if (compact()) {
       ctx.sheet('board'); // first, because the circle is fitted into what the sheet leaves free

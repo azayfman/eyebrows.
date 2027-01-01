@@ -2452,6 +2452,12 @@ const jobs = [
     );
     const named = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
     check('and has a name that other parts and a case can use', named === '45.00000, -100.00000', named);
+    const bar = await p.evaluate(() => location.hash);
+    check('the address, which somebody else may open, names no middle of a map', bar === '#/map/crime/45.0000,-100.0000', bar);
+    await p.evaluate(() => (location.hash = '#/map/crime/40.0000,-100.0000'));
+    check('a place without a name in the address can be looked at', await t.says(/within 1 km of the place in the address/));
+    const other = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
+    check('and is called by its position elsewhere', other === '40.00000, -100.00000', other);
     await t.ctx.close();
     const no = await start('#/map/crime', {}, { permissions: [] });
     await no.board.getByRole('button', { name: 'Near me' }).click();

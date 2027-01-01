@@ -363,7 +363,7 @@ function build() {
     },
     'top-right',
   );
-  scaleBar(map, new maplibregl.ScaleControl({ maxWidth: 110 }));
+  scaleBar(map, 110);
 
   /* ---- pictures that do not arrive ---- */
   const lost = {},

@@ -1,6 +1,6 @@
 // How the map itself looks: photo, roads, borders, buildings and names. The "slot" layers mark where data is put in between.
 import { imperial } from '../core/units.js';
-import { compact } from '../core/dom.js';
+import { compact, h } from '../core/dom.js';
 import { saving } from '../core/saver.js';
 
 export const DEM = {
@@ -352,13 +352,38 @@ export function baseStyle({ globe = true } = {}) {
   };
 }
 
-/** Puts the scale bar on a map. It and the heights of mountains follow the unit chosen in Settings. */
-export function scaleBar(map, bar) {
-  const unit = () => bar.setUnit(imperial() ? 'imperial' : 'metric');
-  map.addControl(bar, 'bottom-left');
-  unit();
+/**
+ * Puts the scale bar on a map, at most so many points long. It holds for the middle of the part that is free: the one of the library
+ * measures in the middle of the window, and beside a board or a card that is the edge of the globe, or the sky. It and the heights of
+ * mountains follow the unit chosen in Settings.
+ */
+export function scaleBar(map, most = 100) {
+  const el = h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-scale' }),
+    HALF = 20, // a short piece in the middle: a long one would bend with the globe
+    draw = () => {
+      const c = map.project(map.getCenter()),
+        at = x => map.unproject([c.x + x, c.y]),
+        metres = at(-HALF).distanceTo(at(HALF)) / (2 * HALF); // in one point
+      if (!(metres > 0)) return;
+      const [name, one] = imperial()
+          ? metres * most > 1609
+            ? ['mi', 1609.344]
+            : ['ft', 0.3048]
+          : metres * most >= 1000
+            ? ['km', 1000]
+            : ['m', 1],
+        room = (metres * most) / one,
+        ten = 10 ** Math.floor(Math.log10(room)),
+        n = ten * [5, 3, 2, 1].find(x => x * ten <= room * 1.0001);
+      el.style.width = (n * one) / metres + 'px';
+      const text = `${+n.toPrecision(2)} ${name}`;
+      if (el.textContent !== text) el.textContent = text;
+    };
+  map.addControl({ onAdd: () => el, onRemove: () => el.remove() }, 'bottom-left');
+  for (const e of ['move', 'projectiontransition', 'resize']) map.on(e, draw);
+  draw();
   addEventListener('hb:units', () => {
-    unit();
+    draw();
     if (map.getLayer('n-peak')) map.setLayoutProperty('n-peak', 'text-field', peakText(imperial()));
   });
 }

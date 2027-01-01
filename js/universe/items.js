@@ -2,6 +2,7 @@
 import { fold } from '../core/dom.js';
 import { EVERYDAY, WHY, apart, asNumber, joined, maybe, query, rate, slips, without } from './names.js';
 
+const BARE = /^(asteroid |planet |no\.? |number )?[\d,]+$/; // a number without a catalogue
 /* The kinds of what goes round the Sun with a number of its own. */
 const ROCKS = new Set(['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'dwarf']);
 
@@ -51,9 +52,9 @@ export function registry() {
       if (r >= 100 && r < 200 && (i || (rank < 25 && q.parts.length < 2))) r -= 40;
       if (r > best) ((best = r), (by = t));
     });
-    // another number that begins with this one, 50000 for 5000: however well known, it stands below everything whose name begins with just
-    // this one (40 and more). But above what only contains it: M1 offers M104 and M13 before the forty comets of the kind C/2006 M1
-    if (best === 5 || best === 1) rank = Math.min(rank, 30 + (rank - 30) / 15);
+    // Another number that begins with this one. Of bare numbers it stands below everything that fits: 5000 is not Quaoar (50000). In a
+    // catalogue it stands below what is called exactly so, but above small things that only begin alike: M3 offers M31 before M 3-19
+    if (best === 5 || best === 1) rank = BARE.test(q.raw) ? rank / 20 : Math.min(rank, 50 + (rank - 50) / 12);
     return best ? [best + rank, by, best] : null;
   }
   const R = {

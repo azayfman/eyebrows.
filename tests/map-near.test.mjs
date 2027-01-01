@@ -188,6 +188,27 @@ const jobs = [
     await p.reload();
     await p.waitForSelector('.strip .pill');
     check('and after a reload still hidden', (await pills(p)) === OFF, await pills(p));
+    // what was chosen on a layer leaves the address with it, also while the map moves
+    const left = await p.evaluate(async () => {
+      const { addressBar } = await import(new URL('js/map/views.js', document.baseURI).href),
+        was = location.hash,
+        tell = async on => {
+          history.replaceState(null, '', '#/map/world/@10,20,5z?on=quakes,volcanoes&item=quakes~a1&place=10,20');
+          const bar = addressBar(
+            () => 'world',
+            () => ({ on, by: '', moving: true }),
+          );
+          bar.opened();
+          bar.used();
+          bar.now();
+          await new Promise(ok => setTimeout(ok, 50));
+          return location.hash;
+        },
+        said = [await tell(['volcanoes']), await tell(['quakes'])];
+      history.replaceState(null, '', was);
+      return said;
+    });
+    check('a chosen earthquake goes from the address with its layer', !/item|place/.test(left[0]) && /on=volcanoes/.test(left[0]) && /item=quakes~a1/.test(left[1]), left); // prettier-ignore
     await pill('Show again').click();
     for (let i = 0; i < 50 && !(await pills(p)).includes('volcanoes|true'); i++) await sleep(100);
     const order = await p.evaluate(async () => {

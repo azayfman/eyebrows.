@@ -20,7 +20,7 @@ import {
   zoneName,
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { findPlaces } from '../core/geo.js';
+import { findPlaces, notAName } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
 import { cometEvents, lapOf } from './comets.js';
 import { story } from './craft.js';
@@ -724,7 +724,8 @@ export async function astro() {
             h(
               'p',
               { class: 'err' },
-              `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
+              notAName(q) ||
+                `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
             ),
           );
       },

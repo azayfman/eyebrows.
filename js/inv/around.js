@@ -291,7 +291,7 @@ export function aroundTab() {
       },
       MODES.map(([x, t]) => h('option', { value: x, selected: x === wide }, t)),
     ),
-    box = placeBox(go, { label: 'Town, address or coordinates', go: 'Look around' });
+    box = placeBox(go, { label: 'Town, address or coordinates', go: 'Look around', cls: 'full' });
   async function go(p) {
     if (p.country) return void (said.textContent = `${p.name} is a whole country. Type a town or an address in it.`);
     stop.abort();

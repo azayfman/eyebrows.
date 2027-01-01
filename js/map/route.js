@@ -5,7 +5,7 @@
 // and so on. A long drive passes more readers than fit in one question, so it is cut into parts that are each asked about on their own.
 import { h, set, btn, table, plural, num, compact, link, ago } from '../core/dom.js';
 import { tiles } from '../core/charts.js';
-import { onePlace, compass, km } from '../core/geo.js';
+import { onePlace, notAName, compass, km } from '../core/geo.js';
 import { get, snap } from '../core/net.js';
 import { reader } from './layers.js';
 import { drawer } from './draw.js';
@@ -343,7 +343,12 @@ export function routePlanner(ctx) {
   async function find(k, letter) {
     const text = draft[k].trim(),
       p = draft[k + 'At'] || (await onePlace(text));
-    if (!p) throw new Error(`Nothing was found for ${letter}, “${text}”. Add the city or the country, or paste coordinates.`);
+    if (!p)
+      throw new Error(
+        notAName(text)
+          ? `${letter}: ${notAName(text)}`
+          : `Nothing was found for ${letter}, “${text}”. Add the city or the country, or paste coordinates.`,
+      );
     return p;
   }
   async function run() {

@@ -282,7 +282,7 @@ export const DIRECT = {
   // registries whose address the page knows by itself; wikipedia.org leads to one from the list of IANA
   ...Object.fromEntries(
     [
-      ['identity.digital', 'https://rdap.identitydigital.services/rdap/', 'registry.io'],
+      ['identity.digital', 'https://rdap.identitydigital.services/rdap/', 'nic.io'],
       ['nic.ch', 'https://rdap.nic.ch/', 'nic.ch'],
       ['registry.co', 'https://rdap.registry.co/co/', 'registry.co'],
       ['website.ws', 'https://rdap.website.ws/', 'website.ws'],

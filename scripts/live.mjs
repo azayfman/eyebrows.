@@ -21,7 +21,7 @@ const EXAMPLES = {
   domain: 'wikipedia.org',
   url: 'https://www.wikipedia.org/',
   ip: '8.8.8.8',
-  asn: 'AS13335',
+  asn: 'AS3333',
   email: 'info@example.com',
   username: 'octocat',
   account: 'GitHub: octocat',
@@ -125,8 +125,8 @@ const listing = async examples => {
         km = s.id === 'uk' ? 2 : s.reach > 100 ? s.reach : Math.max(...search.RADII, s.wide || 0),
         r = await search.ask(s, signal, s.kind === 'live' ? 2 : 30 + (s.lag || 0), { at, km }, 4e4);
       if (r.made) return null;
-      // on a good day nothing burns and nobody is warned
-      return r.rows.length || (/fire|warning/.test(s.id) ? 1 : 0);
+      // on a good day nothing burns, nobody is warned, and nothing is going on right now
+      return r.rows.length || (/fire|warning/.test(s.id) || /right now/.test(s.note) ? 1 : 0);
     };
   }
   for (const L of lookups.LOOKUPS)

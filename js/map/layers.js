@@ -2549,11 +2549,18 @@ const WB = (id, name, fmt) => ({
   url: 'https://data.worldbank.org/indicator/' + id,
   fmt,
   load: async () => {
-    const [j, m] = await Promise.all([
-        get(`https://api.worldbank.org/v2/country/all/indicator/${id}?format=json&per_page=400&mrnev=1`, {
+    const ask = n =>
+        get(`https://api.worldbank.org/v2/country/all/indicator/${id}?format=json&per_page=${n}&mrnev=1`, {
           src: 'World Bank',
           ttl: 864e5,
           timeout: 40000,
+        }),
+      [j, m] = await Promise.all([
+        // Now and then their server keeps an answer for a day that it forgot to open to web pages. The same question with another
+        // number of lines, still more than there are countries, gets a new one.
+        ask(400).catch(e => {
+          if (e.status) throw e;
+          return ask(500);
         }),
         byCode(),
       ]),

@@ -790,6 +790,25 @@ const STANDS = [
   ['Jiangjin', 29.29, 106.259, 'Jiangjin'],
   ['City hall, Mitaka', 35.6835, 139.5597, 'Mitaka'],
   ['Buccinasco', 45.42, 9.113, 'Buccinasco'],
+  // beside a district of a city whose middle is far away, and in the town that is close
+  ['City hall, Riverside', 33.9806, -117.3755, 'Riverside'],
+  ['Choshi, in the west', 35.7295, 140.795, 'Choshi'],
+  ['Winnersh', 51.4302, -0.8768, 'Wokingham'],
+  ['Bostonia', 32.813, -116.944, 'Bostonia'],
+  ['Station, Xuzhou', 34.2655, 117.2, 'Xuzhou'],
+  ['Johor Bahru, in the north', 1.545, 103.76, 'Johor Bahru'],
+  ['City hall, Makinohara', 34.74, 138.2247, 'Makinohara'],
+  ['City hall, Musashino', 35.717, 139.566, 'Musashino'],
+  ['Airport, Miami', 25.7959, -80.287, 'Miami'],
+  ['Airport, Nashville', 36.1245, -86.6782, 'Nashville'],
+  ['Airport, Gdansk', 54.3776, 18.4662, 'Gdańsk'],
+  ['Airport, Guarulhos', -23.4356, -46.4731, 'Guarulhos'],
+  ['Airport, Louisville', 38.1744, -85.736, 'Louisville'],
+  // and not in the larger one across the border
+  ['Ciudad Juárez', 31.739, -106.487, 'Ciudad Juárez'],
+  ['Windsor, Ontario', 42.3149, -83.0364, 'Windsor'],
+  ['Airport, Aqaba', 29.6116, 35.0181, 'Aqaba'],
+  ['Gongbei port, Zhuhai', 22.2176, 113.5494, 'Zhuhai'],
 ];
 const stands = await p.evaluate(async l => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href);
@@ -801,6 +820,50 @@ const stands = await p.evaluate(async l => {
     'well-known places lie in their city, not in a district of it, and towns beside one stay their own',
     !wrong.length,
     wrong,
+  );
+}
+
+{
+  const l = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+      all = await g.cities(),
+      said = async q => {
+        const [x] = await g.localPlaces(q);
+        return x ? `${x.name}, ${x.sub}` : '';
+      };
+    return {
+      // Point Roberts, and a spot in the middle of Ciudad Juárez, where El Paso is closer
+      over: [await g.nearestCity(48.985, -123.06), await g.nearestCity(31.739, -106.487)].map(c => `${c.name} ${c.over || ''}`),
+      people: ['Kumakogen|JP', 'Ogimi|JP', 'Pujiang|CN', 'Kakamega|KE', 'Bannu|PK'].map(
+        k => all.find(c => `${c[0]}|${c[1]}` === k)?.[5],
+      ),
+      twice: ['Amakusa|JP', 'Buenaventura|CO', 'Bahawalnagar|PK', 'Komárno|SK', 'Talagang|PK'].map(
+        k => all.filter(c => `${c[0]}|${c[1]}` === k).length,
+      ),
+      old: await Promise.all(['Tianpeng', 'Yunjinghong', 'Gujangbagh', 'Tengyue, China', 'Tor Lupara', 'Puqi'].map(said)),
+      other: await Promise.all(['Tohoku, Japan', 'Tohoku', 'Kansai', 'Chugoku, Japan'].map(said)),
+    };
+  });
+  check(
+    'a city across the border comes with the country of the spot, when none of its own is close',
+    l.over.join() === 'Delta US,Ciudad Juárez ',
+    l.over,
+  );
+  check(
+    'towns that had the people of a whole region have their own',
+    l.people.every((n, i) => n > 0 && n <= [9e3, 4e3, 6e5, 1e5, 7e4][i]),
+    l.people,
+  );
+  check('no town is in the list twice', l.twice.join() === '1,1,1,1,1', l.twice);
+  check(
+    'towns are found by the names they had before in the list, however small they are',
+    l.old.join('; ') === 'Pengzhou, China; Jinghong, China; Hotan, China; Tengchong, China; Fonte Nuova, Italy; Chibi, China',
+    l.old,
+  );
+  check(
+    'the regions of Japan are known, and Tohoku is not the small town of that name',
+    l.other.join('; ') === 'Tohoku, Region, Japan; Tohoku, Region, Japan; Kansai, Region, Japan; Chugoku, Region, Japan',
+    l.other,
   );
 }
 

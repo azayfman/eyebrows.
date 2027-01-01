@@ -16,7 +16,7 @@ const B = '(?<![\\p{L}\\d-])',
 const WAYS = [
   [
     'sure',
-    `(?:but |and )?(?:except(?:ing)?(?: for)?|excluding|exclusive of|other than|apart from|aside from|not counting|not including|leav(?:e|ing) (?:out|aside))`,
+    `(?:but |and )?(?:except(?:ing)?(?: for)?|excluding|exclusive of|other than|apart from|aside from|with the exception of|not counting|not including|leav(?:e|ing) (?:out|aside))`,
   ],
   ['but', `(?:(?:from |in |by |of )?(?:any|every)(?:thing|one|body|where)|all) (?:but|except(?: for)?)(?: not)?`],
   ['but', `(?<=${B}(?:every|all|any|each)(?: [\\p{L}'-]+){0,2}(?: ${LIST.replace('everything|anything|all|', '')}){1,2} )but`],
@@ -25,6 +25,7 @@ const WAYS = [
     'often',
     `${OWN}(?<!\\b(?:doctors|reporters|engineers|lawyers|teachers|news(?= without borders \\p{L})) (?=without borders))(?:but |and )?(?:without|with no|minus|besides|exclude|skip|ignor(?:e|ing)|(?:from |by |in )?neither)`,
   ],
+  ['bar', `(?<=${B}${LIST} )(?:bar(?:ring)?|save for)`],
   ['no', `(?<=[,;–-] ?|${B}(?:but|and|please) |${LIST} )no`],
   [
     'not',
@@ -58,6 +59,10 @@ const WHERE = /^(?:for|in|on|from|by|of|about|at|with|during|near)$/i,
   // places that are a part of a country and no town: outside of a town is near it
   WIDE =
     /^(crimea|donbas|gaza|west bank|england|scotland|wales|northern ireland|kashmir|catalonia|darfur|tigray|new south wales|transnistria|nagorno karabakh|cabo delgado|falklands)$/;
+/* A question about everything: "what matters most today". */
+const BROAD =
+  /^(?!(?:(?:what|whats|what's|is|are|there|the|so|on|far)(?: |$))+$)(?:(?:(?:show|give|tell)(?: me| us)?|all|any|every|other|the|today'?s?|latest|world|what|whats|what's|is|are|matters?|most|happened|happens|happening|new|news|headlines|stories|items|articles|reports|everything|anything|now|this|week|month|yesterday|so|far|going|on|else|there|important)(?: |$))+$/i;
+export const broad = s => BROAD.test(s.trim());
 const DAY = 864e5;
 const bare = s => s.replace(/^\P{L}+$/u, s => s.replace(/[,.;:?!)]+$/, '')).replace(/(?<!^(?:\p{L}\.)+\p{L}?)[,.;:?!)]+$/u, ''),
   letters = s => /[\p{L}\p{N}]/u.test(s);
@@ -102,7 +107,12 @@ function landsIn(i, countries) {
 export const inArea = (i, a, countries) =>
   i.cc.some(c => a.lands.has(c)) ||
   (i.feed !== 'launches' && [...landsIn(i, countries)].some(c => a.lands.has(c))) ||
-  [a.key, a.name.toLowerCase()].some(k => wordsIn(i).text.includes(` ${k}${k.length < 4 ? ' ' : ''}`));
+  // MERS has the Middle East in its name wherever it breaks out
+  [a.key, a.name.toLowerCase()].some(k =>
+    wordsIn(i)
+      .text.replace(/ middle east(?:ern)?(?= respiratory)/g, '')
+      .includes(` ${k}${k.length < 4 ? ' ' : ''}`),
+  );
 /** Whether an item is about a place inside a country: its text names it, or USGS wrote "Ridgecrest, CA". */
 export const atPlace = (i, p) =>
   p.names.some(n => wordsIn(i).text.includes(` ${n} `)) || (!!p.code && new RegExp(`, ${p.code}(?![\\p{L}])`, 'u').test(i.title));
@@ -161,6 +171,23 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
     }
     return l;
   };
+  /** "Everything except the war in Ukraine": the first n words and the place behind them, as one thing. */
+  const joinAt = (s, l, n, kind, all) => {
+    if (flights || !/^(?:in|on|against|over|with)$/i.test(l[n]?.word || '') || l[n - 1].end || !all) return null;
+    const from = n + 1 + /^the$/i.test(l[n + 1]?.word),
+      part = (a, b) => s.slice(l[a].from, l[b - 1].to),
+      m = [4, 3, 2, 1].find(m => l.length >= from + m && /^(land|area|place)$/.test(kindOf(part(from, from + m))));
+    if (!m) return null;
+    const place = part(from, from + m);
+    return {
+      size: from + m,
+      kind: 'joined',
+      parts: [
+        { text: part(0, n), kind },
+        { text: place, kind: kindOf(place) },
+      ],
+    };
+  };
   /** The longest phrase at the beginning of these words that is something known: { size, kind }, or null. */
   const knownAt = (s, l, kind, before) => {
     for (let n = Math.min(7, l.length); n; n--) {
@@ -171,12 +198,14 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
         k = kindOf(t);
       if (!k) continue;
       const next = l[n - 1].end ? '' : l[n]?.word || '';
+      const both = /^(topic|subject|proper)$/.test(k) && joinAt(s, l, n, k, broad(before) || (kind === 'but' && !before.trim()));
+      if (both) return both;
       // "except launches from China" begins with no subject of its own, and "news without launches" does
       // and "rockets that have not launched" leave nothing out
       if (k === 'topic' && (/(?:ed|ing|own)$/i.test(t) || /^(?:from|by|in|of|on|with|that|which|to|at)$/i.test(next) || topicOf(t) === topicOf(before))) continue; // prettier-ignore
       // "non-Starlink Falcon 9 launches": only the first name
       if (kind === 'non' && k === 'name' && namesIn(inFull(t)).all.length > 1) continue;
-      if (k === 'subject' && !ALWAYS.includes(subjectOf(t)) && kind !== 'sure' && !new RegExp(`${B}${LIST}(?!\\p{L})`, 'iu').test(before)) continue; // prettier-ignore
+      if (k === 'subject' && !ALWAYS.includes(subjectOf(t)) && kind !== 'sure' && !broad(before) && !new RegExp(`${B}${LIST}(?!\\p{L})`, 'iu').test(before)) continue; // prettier-ignore
       // "may", "march" and "the 7th" of something
       if (k === 'time' && /^\p{L}+$/u.test(next) && /\d(?:st|nd|rd|th)$/.test(t) && !STOP.test(next)) continue;
       return { size: n, kind: k };
@@ -186,7 +215,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
   /* ---- the list behind one of the words: { pieces: [{ said, text, kind }], to: where it ends, loose }, or null ---- */
   const pieces = (s, from, kind, before) => {
     const out = [],
-      listed = new RegExp(`${B}${LIST},?$`, 'iu').test(before.trim());
+      listed = (kind !== 'not' && broad(before)) || new RegExp(`${B}${LIST},?$`, 'iu').test(before.trim());
     let pos = from,
       last = from, // where the last piece ends
       lead = null,
@@ -206,12 +235,14 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
         l = l.slice(1);
       }
       if (!l.length) break;
+      // "except SpaceX, which launches are in January"
+      if (turn && /^(?:which|who|what|when|where|how|why|show|tell|give|list|are|is|do|does|did|will|any)$/i.test(wordsFrom(s, pos)[0].word)) break; // prettier-ignore
       if (!turn && /^(not|no|but)$/.test(kind) && NEVER.test(l[0].word) && !(got && /\d/.test(l[0].word))) return null;
       // "not in January and from Florida": what begins anew is no part of the list
       if (turn && prep && prep !== lead && !/(?:^|[ ,])n?or $/i.test(s.slice(from, pos))) break;
       let size = got?.size || 0,
         known = !!got;
-      const strict = kind === 'not' || kind === 'outside';
+      const strict = /^(not|outside|bar)$/.test(kind);
       if (got) {
         if (!turn && kind === 'outside') {
           const t = s.slice(l[0].from, l[size - 1].to),
@@ -227,7 +258,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
           if (!last && !(where ? /^(from|about|by|in|on|of|near)$/ : /^(from|about|by)$/).test(prep)) return null;
         }
         // "Chinese military launches": what stands right behind belongs to it
-        if (!/^(time|topic|subject)$/.test(got.kind) && kind !== 'non') {
+        if (!/^(time|topic|subject|joined)$/.test(got.kind) && kind !== 'non') {
           let n = size;
           while (
             n < l.length &&
@@ -266,13 +297,17 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
                 : (kind === 'sure' || ((/^(often|but|no)$/.test(kind) || (kind === 'not' && prep)) && listed) || butNot) &&
                   words.length < 3;
         if (!words.length || !able) break;
+        got = joinAt(s, l, n, '', broad(before) || (kind === 'but' && !before.trim()));
+        known = !!got;
+        size = got?.size || (kind === 'non' ? 1 : n);
+        const behind = got ? s.slice(l[size - 1].to) : rest;
         // "without crew, NASA says"
         if (turn && !/(?:and|or|nor|&) (?:\p{L}+ )?$/iu.test(s.slice(from, l[0].from)) && !known) {
-          if (!/ (?:and|or|nor|&) /i.test(rest) || !out.at(-1).kind) break;
+          if (!/ (?:and|or|nor|&) /i.test(behind) || !out.at(-1).kind) break;
         }
         // in a list only the last one or one of several can be unknown
-        if (turn && !/^\W*$/.test(rest) && !/^,? (?:and|or|nor|&) |^, \p{L}+(?: \p{L}+)?,? (?:and|or|nor) /u.test(rest)) break;
-        size = kind === 'non' ? 1 : n;
+        if (turn && !/^\W*$/.test(behind) && !/^,? (?:and|or|nor|&) |^, \p{L}+(?: \p{L}+)?,? (?:and|or|nor) /u.test(behind))
+          break;
         if (flights) loose = true;
       }
       const text = s.slice(l[0].from, l[size - 1].to),
@@ -280,7 +315,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
       // "Indonesian waters": the second word goes with it and says nothing more
       if (got?.kind === 'land' && size < l.length && !l[size - 1].end && GENERAL.test(l[size].word)) size++;
       const to = l[size - 1].to;
-      out.push({ said: s.slice(start, to), text, kind: known ? got.kind : '', prep: prep || lead || '' });
+      out.push({ said: s.slice(start, to), text, kind: known ? got.kind : '', prep: prep || lead || '', parts: got?.parts });
       if (!turn) lead = prep;
       pos = last = to;
       if (kind === 'non') break;
@@ -291,7 +326,11 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
     return out.length ? { pieces: out, to: last, loose } : null;
   };
   /* ---- a piece as a test for an item, or null when it names nothing ---- */
-  const testOf = ({ text, kind, prep }, context) => {
+  const testOf = ({ text, kind, prep, parts }, context) => {
+    if (parts) {
+      const l = parts.map(p => testOf(p, context));
+      return l.every(Boolean) ? i => l.every(t => t(i)) : null;
+    }
     if (kind === 'topic') {
       const t = topicOf(text);
       return i =>
@@ -382,6 +421,8 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
 
   /* ---- the question itself ---- */
   let q = typed
+      // "no launches from China"
+      .replace(/^no ((?:rocket )?launches|news|headlines|stories) (?=(?:from|by|about|on) [^,:]{2,40}$)/i, '$1 not ')
       .replace(/(?<=\p{L}{2})\/(?=\p{L}{2})/gu, ' / ')
       .replace(/\s+/g, ' ')
       .trim(),
@@ -413,7 +454,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
   }
   if (!found.length) return null;
   const context = timeIn(fold(namesIn(inFull(q)).left), now),
-    out = found.map(p => ({ said: p.said, test: testOf(p, context) }));
+    out = found.map(p => ({ said: p.said, kind: p.kind, test: testOf(p, context) }));
   return out.some(p => p.test) || found.some(p => p.kind === 'time')
     ? { q, out: out.filter(p => p.test), lost: out.filter(p => !p.test), loose }
     : null;

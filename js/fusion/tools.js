@@ -122,12 +122,17 @@ async function known(q) {
   // written the way it was offered: "Gaza, Province, Mozambique". "Russia, country" is clear as well
   const offered = l =>
     l.find(x => words(full(x)) === words(q) || (x.country && x.same && rest.length === 1 && words(rest[0]) === 'country'));
-  const written = rest.length > 0 && offered(await look(first));
+  let written = rest.length > 0 && offered(await look(first));
+  // only the list of lesser known places tells the small town of Mihama in Japan from the one that has a nuclear plant
+  const small = /^near /.test(rest[0]) || (written?.pop > 0 && written.pop < 1e5);
+  if (small) written = offered(await look(first, true));
   if (written) return [written];
   if (l[0]?.sure && !l[0].small) {
-    // the Midlands are a province of Zimbabwe and a part of England, which only the list of lesser known places has
-    const others = l[0].area === 1 && !rest.length ? (await look(q, true)).filter(x => x.same && x.area) : [];
-    return others.length > 1 ? one([l[0], ...others.filter(x => away(x.lat, x.lon, l[0].lat, l[0].lon) > 300)]) : [l[0]];
+    // and that the Midlands are a province of Zimbabwe and a part of England
+    const [a] = l,
+      others = small || (a.area === 1 && !rest.length) ? (await look(q, true)).filter(x => x.same && (small || x.area)) : [];
+    if (small && others.length) return one(others);
+    return others.length > 1 ? one([a, ...others.filter(x => away(x.lat, x.lon, a.lat, a.lon) > 300)]) : [a];
   }
   // "Donetsk Oblast", "Province of Aceh": the lists hold them without the word that says what it is
   const named = first.replace(/^(?:the )?((?:autonomous )?\p{L}+) of (?:the )?(.+)$/iu, (all, kind, name) =>
@@ -203,12 +208,15 @@ async function alike(q) {
  * Whether the only place with a name like the one asked for is the one that is meant. Anywhere in the world there is a town that sounds
  * like a strait, a dam or a region of another country, so it has to be of the sort that was asked for, or else a region of that name in
  * the country that was named: the Swat Valley is the district of Swat. And without a country, a name that begins with the words or has
- * them in it is only taken when a large city is called so, as Las Palmas de Gran Canaria is.
+ * them in it is only taken when a large city is called so, as Las Palmas de Gran Canaria is. Where a letter or two differ, it is most often
+ * another and smaller place than those of the lists, Cerva and not Cervia, unless they lead to a large city. In China they always
+ * can be another one: Tengyue is 2,000 km from Tengzhou.
  */
 const sure = (x, land) => {
   if (x.off || x.plainly) return x.plainly && (!x.off || (land && x.area > 0));
   if (x.close >= 4) return x.pop >= (land ? 1e5 : 3e5) || (land && x.area > 0);
-  return land ? x.close >= 2 : x.close === 3 && !!x.long;
+  if (x.close === 3 && x.long) return !x.country || !land;
+  return land && !x.country && (x.pop >= 1e5 ? x.close === 3 || x.cc !== 'CN' : x.close === 3 && x.area > 0);
 };
 /* Short forms that could be something else for a person who types, but not in the words of Claude. */
 const SHORT = {

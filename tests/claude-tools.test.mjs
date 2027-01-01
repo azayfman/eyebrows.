@@ -163,6 +163,9 @@ for (const [name, ...some] of [
   ['Boca Chica', 'Starbase, Launch site, United States', 'Boca Chica, Dominican Republic'],
   ['Timbuktu', 'Timbuktu, Mali', 'Tombouctou, Region, Mali'],
   ['Hanford', 'Hanford Site, Nuclear site, United States', 'Hanford, California, United States'],
+  // the one with the nuclear plant, and a larger one; the port of Shizuoka, and a town beside it
+  ['Mihama, Japan', 'Mihama, near Osaka, Japan', 'Mihama in Fukui, Town, Japan'],
+  ['Shimizu, Japan', 'Port of Shimizu, Port, Japan'],
 ]) {
   r = await use('items_near', { place: name });
   const l = (r.bad || '').split('\n').flatMap(x => (x.startsWith('- ') ? [x.slice(2)] : [])),
@@ -230,6 +233,11 @@ for (const [name, want] of Object.entries({
   CAR: /^Place: Central African Republic, Country/,
   'Palma Mozambique': /^Place: Palma, Town, Mozambique/,
   'Athens Georgia': /^Place: Athens, Georgia, United States/,
+  // the names of two towns before they were renamed: nothing is taken for them that only sounds alike, 2,000 km away
+  'Tengyue, China': /^Place: Tengchong, China \(25\./,
+  'Yunjinghong, China': /^Place: Jinghong, China \(22\./,
+  // the region, and not the small town in it
+  'Tohoku, Japan': /^Place: Tohoku, Region, Japan/,
   'State of Georgia': /^Place: Georgia, State, United States/,
 })) {
   r = await use('items_near', { place: name });
@@ -243,6 +251,10 @@ for (const [name, ...some] of [
   ['Korea', 'Republic of Korea, Country', 'Dem. Rep. Korea, Country'],
   ['Kivu', 'North Kivu, Province, Democratic Republic of the Congo', 'Lake Kivu, Lake'],
   ['northern Iraq', 'Iraq, Country'],
+  // towns that the lists do not have, and the larger ones whose names are almost the same
+  ['Cerva, Italy', 'Cervia, Italy'],
+  ['Lunestedt, Germany', 'Lennestadt, Germany'],
+  ['Wilmer, United States', 'Willmar, Minnesota, United States'],
 ]) {
   r = await use('items_near', { place: name });
   const l = (r.bad || '').split('\n').flatMap(x => (x.startsWith('- ') ? [x.slice(2)] : [])),

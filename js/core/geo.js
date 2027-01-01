@@ -453,6 +453,7 @@ export function countryAt(lat, lon) {
 const THE =
     /^(United|Republic|Democratic|Central|Dominican Republic|Netherlands|Philippines|Bahamas|Maldives|Seychelles|Comoros|Isle|British|French S)|(Islands|Triangle|Glacier|Valley|Heights)$/,
   withThe = n => (THE.test(n) ? 'the ' + n : n.replace(/^The /, 'the '));
+export { withThe };
 /**
  * What to call a spot in the water, by the nearest coast: { name, km, coast }. Close to one it is "Sea near Greece", and "Sea between
  * Greece and Turkey" where two are about equally near, since the outlines are some kilometres off; further out "Open water". what: the
@@ -538,8 +539,22 @@ export async function byCode() {
 export async function cities() {
   return (await snap('cities')).data;
 } // [name, country, usState, lat, lon, population]
+/**
+ * The square of 2 km in which a place lies, counted from that of a row of cities(): two letters, "hh" for the same one. Seven squares
+ * away or more there is none. scripts/districts.mjs notes with them where the city of a part is not the right one.
+ */
+export function patch(lat, lon, row) {
+  const side = 0.018, // degrees; a degree of longitude is shorter in the north
+    y = Math.round(lat / side),
+    wide = side / Math.max(0.2, Math.cos((Math.round(y * side) * Math.PI) / 180)),
+    at = [y - Math.round(row[3] / side), Math.round(lon / wide) - Math.round(row[4] / wide)];
+  return at.some(x => Math.abs(x) > 7) ? '' : at.map(x => String.fromCharCode(104 + x)).join('');
+}
 let parts;
-/** Gives f(row of cities()) -> the name of the city that it is only a part of, as Kreuzberg is of Berlin, or ''. */
+/**
+ * Gives f(row of cities()) -> the name of the city that it is only a part of, as Kreuzberg is of Berlin, or ''. With a place, f(row, lat,
+ * lon) is also '' where the part is the closest row, but the place lies in another town: Riverside beside a part of Jurupa Valley.
+ */
 export async function partOf() {
   if (!parts) {
     const { DISTRICTS } = await import('./districts.js'),
@@ -547,40 +562,69 @@ export async function partOf() {
     for (const l of DISTRICTS.trim().split('\n')) {
       const [city, cc, all] = l.split('|');
       for (const x of all.split(';')) {
-        const [name, at] = x.split('@'),
-          [lat, lon] = (at || '').split('/'),
+        const [, name, lat, lon, not] = x.match(/^([^@~]+)(?:@([^/~]+)(?:\/([^~]+))?)?(?:~(.+))?$/),
           k = `${name}|${cc}`;
-        of.set(k, [...(of.get(k) || []), { city, lat, lon }]);
+        of.set(k, [...(of.get(k) || []), { city, lat, lon, not }]);
       }
     }
     const close = (a, b) => !a || Math.abs(a - b) < 0.011;
-    parts = c => of.get(`${c[0]}|${c[1]}`)?.find(x => close(x.lat, c[3]) && close(x.lon, c[4]))?.city || '';
+    parts = (c, lat, lon) => {
+      const x = of.get(`${c[0]}|${c[1]}`)?.find(x => close(x.lat, c[3]) && close(x.lon, c[4])),
+        at = x && lat !== undefined && patch(lat, lon, c);
+      // and where it is further away than any part reaches
+      return !x || at === '' || (at && x.not?.match(/../g).includes(at)) ? '' : x.city;
+    };
   }
   return parts;
 }
+let north; // the cities from south to north
 /**
  * The closest city in the bundled list (places of 15,000 people or more), however far away it is: d is in km, to its middle. In a part
- * of a large city that has a line of its own there, it is that city.
+ * of a large city that has a line of its own there, it is that city. Beside a border it is the closest one of the same country, unless
+ * that is much further away; then over is the two letters of the country that the place itself is in.
  */
 export async function nearestCity(lat, lon) {
-  const [all, part] = await Promise.all([cities(), partOf().catch(() => () => '')]),
-    closest = fits => {
+  const [all, part] = await Promise.all([cities(), partOf().catch(() => () => '')]);
+  if (north?.length !== all.length) north = [...all].sort((a, b) => a[3] - b[3]);
+  const closest = (fits, most = 1e9) => {
       let b,
-        bd = 1e9;
-      for (const c of all) {
-        // a degree of latitude is 111 km, so most of the list can be skipped cheaply
-        if (Math.abs(c[3] - lat) * 111 > bd || (fits && !fits(c))) continue;
-        const d = km(lat, lon, c[3], c[4]);
-        if (d < bd) {
+        bd = most,
+        n = 0;
+      for (let top = north.length; n < top;) {
+        const m = (n + top) >> 1;
+        if (north[m][3] < lat) n = m + 1;
+        else top = m;
+      }
+      // from here to the north and to the south, as long as a degree of latitude, which is 111 km, leaves room for a closer one
+      for (let s = n - 1; ;) {
+        const up = n < north.length ? (north[n][3] - lat) * 111 : 1e9,
+          down = s >= 0 ? (lat - north[s][3]) * 111 : 1e9;
+        if (Math.min(up, down) >= bd) break;
+        const c = up < down ? north[n++] : north[s--],
+          d = km(lat, lon, c[3], c[4]);
+        if (d < bd && (!fits || fits(c))) {
           bd = d;
           b = c;
         }
       }
       return b && { name: b[0], cc: b[1], st: b[2], d: bd, row: b };
     },
-    near = closest(),
-    whole = near && part(near.row),
-    city = (whole && closest(c => c[0] === whole && c[1] === near.cc && !part(c))) || near;
+    cityOf = near => {
+      if (!near || !part(near.row)) return near;
+      const whole = part(near.row, lat, lon);
+      return closest(c => c[1] === near.cc && (!whole || c[0] === whole) && !part(c)) || near;
+    },
+    near = closest();
+  let city = cityOf(near);
+  const land = await borders().then(
+    () => countryAt(lat, lon)?.a2,
+    () => '',
+  );
+  if (near && land && land !== '-99' && land !== codeOf(near.row)) {
+    const own = cityOf(closest(c => codeOf(c) === land, near.d * 2 + 10));
+    if (own) city = own;
+    else city.over = land;
+  }
   delete city?.row;
   return city;
 }
@@ -728,7 +772,7 @@ function landOf(name, all) {
   return short && !(form === 'state' && short === 'georgia') ? lands.get(landWords(short)) : undefined;
 }
 let others;
-/** Other names of large cities, such as Bombay and München: Map of "name|country" -> [{ name, f }]. */
+/** Other names of large cities, such as Bombay and München, and of some small towns: Map of "name|country" -> [{ name, f }]. */
 async function otherNames() {
   if (!others) {
     const { OTHERNAMES } = await import('./othernames.js');
@@ -1121,7 +1165,7 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     only = deep && nations.findLast(x => x?.length === 2); // the country that was named: only its cities have to be compared
   all.forEach((c, i) => {
     const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5),
-      names = (deep || c[5] > 1.4e5) && (!only || c[1] === only) && !same && more.get(`${c[0]}|${c[1]}`),
+      names = (!only || c[1] === only) && !same && more.get(`${c[0]}|${c[1]}`),
       called =
         names && // "Marawi" is another name of Marawi City
         (folded[i].startsWith(begins) ? deep && names.find(x => x.f === nm) : byOther(names));
@@ -1201,15 +1245,32 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     // the list has a few towns twice, some kilometres apart
     if (!o.pop || !shown.some(x => same(x, o) && apart(o, x.lat, x.lon) < 25)) shown.push(o);
   }
+  /* A small town far from a region, or from a better known place, that has its name in the same country: Mihama in Japan. A town of some
+     size in the region gave it the name, and is not told apart from it. Tohoku is smaller than that. */
+  const other = o =>
+    o.same &&
+    o.pop > 0 &&
+    o.pop < 1e5 &&
+    o.sub === nameOf.get(o.cc) &&
+    shown.some(
+      x =>
+        x.same &&
+        !x.pop &&
+        x.cc === o.cc &&
+        apart(o, x.lat, x.lon) > 30 &&
+        !(o.pop > 17e3 && x.box && within(x.box, o.lat, o.lon)),
+    );
   // two towns of one name in one country are told apart by the largest city around them, or else by the closest larger one
   for (const best of [c => c[5], (c, far) => 1 / (1 + far)]) {
-    const near = shown.filter(alike).map(o => {
-      const l = all.flatMap(c => {
-        const far = c[1] === o.cc && c[5] > o.pop && fold(c[0]) !== fold(o.name) ? apart(o, c[3], c[4]) : 999;
-        return far < 150 ? [[best(c, far), c[0]]] : [];
+    const near = shown
+      .filter(o => alike(o) || other(o))
+      .map(o => {
+        const l = all.flatMap(c => {
+          const far = c[1] === o.cc && c[5] > o.pop && fold(c[0]) !== fold(o.name) ? apart(o, c[3], c[4]) : 999;
+          return far < 150 ? [[best(c, far), c[0]]] : [];
+        });
+        return [o, l.sort((a, b) => b[0] - a[0])[0]?.[1]];
       });
-      return [o, l.sort((a, b) => b[0] - a[0])[0]?.[1]];
-    });
     for (const [o, city] of near) if (city) o.sub = `near ${city}, ${(o.land ??= o.sub)}`;
   }
   for (const o of shown) delete o.land;

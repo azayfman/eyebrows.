@@ -153,7 +153,8 @@ async function list() {
   await u.rest();
   await u.says('Sombrero');
   check('first comes what there is', /Sombrero/.test(await first()), await first());
-  await u.p.keyboard.press('ArrowDown');
+  // the last one of the list: it has to stay when better ones push it out
+  await u.p.keyboard.press('ArrowUp');
   const mine = await marked();
   check('another row can be marked', mine && mine !== (await first()), mine);
   u.arrive('nebulae');

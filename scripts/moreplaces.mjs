@@ -820,6 +820,7 @@ Galata|District|TR|41.03|28.97
 Christiania/Freetown Christiania|District|DK|55.67|12.6
 Kaltukatjara/Docker River|Village|AU|-24.87|129.08
 Novolazarevskaya/Novolazarevskaya Station|Research station|AQ|-70.78|11.82
+Aboa/Aboa Station|Research station|AQ|-73.04|-13.41
 Mount of Olives|Mountain||31.78|35.24
 Temple Mount/Haram al-Sharif/Al-Aqsa/Al Aqsa Mosque|Holy site||31.78|35.24
 Masada|Ancient fortress|IL|31.32|35.35
@@ -865,7 +866,6 @@ Sir Bani Yas|Island|AE|24.32|52.6
 Yas Island|Island|AE|24.49|54.61
 Palm Jumeirah|Island|AE|25.11|55.14
 Hengam Island|Island|IR|26.64|55.88
-Aitutaki|Island|CK|-18.86|-159.79
 Lau Group/Lau Islands|Islands|FJ|-18.3|-178.5|-179.9|-20.8|-178.1|-16.8
 Palau Islands|Islands|PW|7.4|134.5|134.1|6.8|134.8|8.2
 Santa Catarina Island/Ilha de Santa Catarina|Island|BR|-27.6|-48.49|-48.7|-27.9|-48.3|-27.3
@@ -1073,13 +1073,14 @@ async function* linesOf(name) {
 
 /* ---- cities ---- */
 const city = new Map(),
+  { names } = JSON.parse(await fs.readFile(new URL('./jobs/geonames.json', import.meta.url), 'utf8')), // as the list of cities has them
   squares = new Map(),
   near = (lat, lon) =>
     [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(k => squares.get(`${Math.floor(lat * 5) + i},${Math.floor(lon * 5) + k}`) || []));
 for (const l of String(unzipFirst(await zip('cities15000.zip'))).split('\n')) {
   const c = l.split('\t');
   if (!(+c[14] > 0)) continue;
-  city.set(c[0], { name: c[1], cc: c[8], at: [+c[4], +c[5]], pop: +c[14], more: new Map() });
+  city.set(c[0], { name: names[c[0]] || c[1], cc: c[8], at: [+c[4], +c[5]], pop: +c[14], more: new Map() });
   const k = `${Math.floor(c[4] * 5)},${Math.floor(c[5] * 5)}`;
   (squares.get(k) || squares.set(k, []).get(k)).push(c);
 }

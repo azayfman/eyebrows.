@@ -876,8 +876,13 @@ export function keyOf(kind, label) {
    A name alone does not say that two things are the same. Their numbers, years of life, positions and dates do. */
 /** Details that belong to one thing only: equal ones make two items the same, whatever they are called. */
 const NUMBERS =
-  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number)$/i;
-const ALIKE = { imo: 'imo number', 'mmsi number': 'mmsi' }; // two names for one number
+  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number|Registration|Tail number|Number plate|VIN|Serial number)$/i;
+const ALIKE = {
+  imo: 'imo number',
+  'mmsi number': 'mmsi',
+  registration: 'registration number',
+  'tail number': 'registration number',
+}; // two names for one number
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)
     ? /(\d{4}-){3}\d{3}[\dX]/i.exec(v)?.[0].toUpperCase() || ''
@@ -933,7 +938,7 @@ export function differ(a, b, { far = 1, part = false } = {}) {
   const no = new Map(numbersOf(a.facts));
   for (const [k, v] of numbersOf(b.facts))
     if (no.has(k) && no.get(k) !== v)
-      return `different ${k === 'lei' ? 'LEI' : k.replace(/^(imo|mmsi|sec|fdic|orcid)\b/, x => x.toUpperCase())}`;
+      return `different ${k === 'lei' ? 'LEI' : k.replace(/^(imo|mmsi|sec|fdic|orcid|vin)\b/, x => x.toUpperCase())}`;
   if (a.kind === 'event') {
     const [x, y] = [dayOf(a.facts), dayOf(b.facts)];
     if (x && y && x !== y && !(part && fits(x, y))) return `${x.replace('T', ' ')} and ${y.replace('T', ' ')}`;

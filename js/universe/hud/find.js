@@ -203,15 +203,23 @@ export function makeFind(U, H) {
     while (mine === job && again() && performance.now() < hold) await new Promise(ok => setTimeout(ok, 100));
     if (mine !== job || document.activeElement !== input) return;
     groups = groups.filter(g => g[1].length);
+    const had = again() ? rows : null,
+      marked = byHand && had?.[cur];
+    // what somebody has marked stays in the list, also when forty others fit better by now
+    if (marked && !groups.some(g => g[1].some(x => x.item.id === marked.item.id))) {
+      const kind = U.items.kinds().find(k => k.id === marked.item.kind)?.name || 'Other',
+        g = groups.find(g => g[0] === kind);
+      if (g) g[1].push(marked);
+      else groups.push([kind, [marked]]);
+    }
     const flat = groups.flatMap(g => g[1]),
-      had = again() ? rows : null,
       same = r => rows.findIndex(x => x.item.id === r?.item.id);
     made = mine;
     if (had?.length !== flat.length || flat.some((x, i) => x.item.id !== had[i].item.id)) {
       const from = list.scrollTop,
         seen = had && from && had.find(r => r.el.offsetTop + r.el.offsetHeight > from),
         off = seen && from - seen.el.offsetTop,
-        chosen = byHand && had?.[cur];
+        chosen = marked;
       rows = flat.map(row);
       let n = 0;
       set(

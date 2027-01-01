@@ -48,8 +48,9 @@ export function registry() {
       if (r >= 100 && r < 200 && (i || (rank < 25 && q.parts.length < 2))) r -= 40;
       if (r > best) ((best = r), (by = t));
     });
-    // another number that begins with this one, 50000 for 5000: however well known, it stands below everything that fits
-    if (best === 5 || best === 1) rank /= 20;
+    // another number that begins with this one, 50000 for 5000: however well known, it stands below everything whose name begins with just
+    // this one (40 and more). But above what only contains it: M1 offers M104 and M13 before the forty comets of the kind C/2006 M1
+    if (best === 5 || best === 1) rank = Math.min(rank, 30 + (rank - 30) / 15);
     return best ? [best + rank, by, best] : null;
   }
   const R = {

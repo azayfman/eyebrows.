@@ -286,7 +286,7 @@ Tanegashima|30.6|131|Esrange|67.9|21.1|Andøya|69.1|15.8|SaxaVord|60.8|-0.8|Hanf
 White House|38.9|-77|The White House, Washington, D.C.|38.9|-77|Kremlin|55.8|37.6|Pentagon|38.9|-77.1|Pentagon, Virginia|38.9|-77.1
 Jonestown|7.7|-59.9|Jonestown, Guyana|7.7|-59.9|Big Ben, London|51.5|-0.1|Tahrir Square, Cairo|30|31.2|Camp David, MD|39.7|-77.5
 Caesarea|32.5|34.9|Moria, Greece|39.1|26.5|Galata, Istanbul|41|29|Christiania, Copenhagen|55.7|12.6|Nicaea|40.4|29.7|Sion|46.2|7.4
-Lenin Peak|39.3|72.9|Aghdam|40|46.9|Agdam, Azerbaijan|40|46.9|Aitutaki|-18.9|-159.8|Lau Islands|-18.3|-178.5|Plain of Jars|19.4|103.2
+Lenin Peak|39.3|72.9|Aghdam|40|46.9|Agdam, Azerbaijan|40|46.9|Aitutaki|-18.9|-159.8|Aboa Station|-73|-13.4|Lau Islands|-18.3|-178.5|Plain of Jars|19.4|103.2
 Santa Catarina Island|-27.6|-48.5|McMurdo Sound|-77.5|165|Novolazarevskaya Station|-70.8|11.8|Salt Lake|40.8|-111.9
 Ross Sea|-75|-175|Sakhalin|50|143|Kiribati|1.4|173`
   .trim()

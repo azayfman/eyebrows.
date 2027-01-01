@@ -67,15 +67,15 @@
   "v": 3
  },
  "cities": {
-  "updated": "2027-01-01T02:00:37.402Z",
-  "source": "GeoNames",
+  "updated": "2027-01-01T17:11:03.658Z",
+  "source": "GeoNames; OpenStreetMap",
   "url": "https://www.geonames.org/",
   "group": "static",
   "every": 2160,
-  "count": 34325,
+  "count": 34323,
   "ok": true,
-  "bytes": 1473875,
-  "v": 2
+  "bytes": 1473449,
+  "v": 3
  },
  "cables": {
   "updated": "2027-01-01T05:25:00.296Z",

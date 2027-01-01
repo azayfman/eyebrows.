@@ -87,7 +87,88 @@ await together(
       await save(a.p);
       await closed(a.p);
       check('the address of the relay is still there', (await a.p.evaluate(() => localStorage['hb.relay'])) === '"https://relay.example"'); // prettier-ignore
+      // a tab has a key for itself only, and another one has made a lock in the meantime
+      await b.p.evaluate(async () => {
+        const { secret, vault } = await import('./js/core/store.js');
+        vault.clear();
+        secret.set('shodan', 'for this tab', false);
+      });
+      await a.p.waitForFunction(async () => !(await import('./js/core/store.js')).secret.get('claude'));
+      await a.p.evaluate(async () => {
+        const { secret, vault } = await import('./js/core/store.js');
+        secret.set('claude', 'sk-ant-locked', false);
+        await vault.close('correct horse');
+      });
+      await show(b.p);
+      check('the lock of the other tab opens beside a key of this tab', (await unlock(b.p)) && (await shodan(b.p).inputValue()) === 'for this tab'); // prettier-ignore
+      await b.p.click('dialog button:text-is("Lock the keys now")');
+      check('a key that is not in the lock is not thrown away with the others', (await all(b.p)).shodan === 'for this tab' && /not in the lock/.test(await b.p.innerText('#toasts')), await b.p.innerText('#toasts')); // prettier-ignore
+      await save(b.p);
+      check('nor called saved', /does not hold/.test(await b.p.innerText('#toasts')) && (await b.p.locator('dialog').isVisible()), await b.p.innerText('#toasts')); // prettier-ignore
+      await b.p.fill(pass, 'correct horse');
+      await save(b.p);
+      await closed(b.p);
+      const third = await inLock(b.p);
+      check('the passphrase puts it into the lock', third?.claude === 'sk-ant-locked' && third.shodan === 'for this tab', third);
+      // all keys are removed in one tab: the other one has them open
+      await a.p.evaluate(async () => (await import('./js/core/store.js')).vault.open('correct horse'));
+      check('both tabs have the keys open', Object.keys(await all(a.p)).length === 2, await all(a.p));
+      await show(b.p);
+      await b.p.click('dialog button:text-is("Remove all keys")');
+      check('removed keys are gone from the other tab too', await yes(a.p.waitForFunction(async () => !Object.keys((await import('./js/core/store.js')).secret.all()).length, null, { timeout: 15000 })), await all(a.p)); // prettier-ignore
+      await b.p.keyboard.press('Escape');
+      await closed(b.p);
       check('no errors with two tabs', !a.errs.length && !b.errs.length, [a.errs, b.errs]);
+      /* without a lock */
+      const kept = (p, k) => p.evaluate(k => localStorage['hb.key.' + k], k),
+        relKey = p => p.locator('dialog label', { hasText: 'Relay password' }).locator('input');
+      await show(a.p);
+      await a.p.fill(claude, 'sk-ant-open');
+      await a.p.selectOption('dialog select[aria-label^=Where]', 'open');
+      await save(a.p);
+      await closed(a.p);
+      await show(a.p);
+      await show(b.p);
+      check(
+        'a key kept without a lock is there in the other tab',
+        (await b.p.locator(claude).first().inputValue()) === 'sk-ant-open',
+      );
+      await shodan(b.p).fill('of the second tab');
+      await save(b.p);
+      await closed(b.p);
+      check('a window that is open shows what another tab stores', await yes(a.p.waitForFunction(() => [...document.querySelectorAll('dialog input')].some(i => i.value === 'of the second tab'), null, { timeout: 15000 }))); // prettier-ignore
+      await relKey(a.p).fill('word');
+      await save(a.p);
+      await closed(a.p);
+      check('saving one key leaves the one of the other tab', (await kept(a.p, 'shodan')) === 'of the second tab' && (await kept(a.p, 'relay')) === 'word' && (await kept(a.p, 'claude')) === 'sk-ant-open', await all(a.p)); // prettier-ignore
+      await show(a.p);
+      await show(b.p);
+      await b.p.click('dialog button:text-is("Remove all keys")');
+      await a.p.fill(relay, 'https://other.example');
+      await save(a.p);
+      await closed(a.p);
+      check('and a removed one does not come back', !Object.keys(await all(a.p)).length && !Object.keys(await all(b.p)).length, await all(a.p)); // prettier-ignore
+      await b.p.fill(claude, 'sk-ant-mine');
+      await a.p.evaluate(async () => (await import('./js/core/store.js')).secret.set('shodan', 'open', true));
+      await save(b.p);
+      await closed(b.p);
+      check('nobody keeps a key openly because another tab does so', !(await kept(b.p, 'claude')) && (await all(b.p)).claude === 'sk-ant-mine' && (await kept(b.p, 'shodan')) === 'open', await all(b.p)); // prettier-ignore
+      // a browser that takes nothing for the tab: no empty lock, and no word of another tab
+      await b.p.evaluate(async () => {
+        (await import('./js/core/store.js')).vault.clear();
+        const real = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) {
+          if (this === sessionStorage && /key\./.test(k)) throw new DOMException('full', 'QuotaExceededError');
+          return real.call(this, k, v);
+        };
+      });
+      await show(b.p);
+      await b.p.fill(claude, 'sk-ant-refused');
+      await b.p.selectOption('dialog select[aria-label^=Where]', 'pass');
+      await b.p.fill(pass, 'correct horse');
+      await save(b.p);
+      await b.p.waitForSelector('#toasts :text("refused to store")');
+      check('a browser that refuses the keys does not get an empty lock', !(await b.p.evaluate(() => localStorage['hb.vault'])) && (await b.p.locator('dialog').isVisible())); // prettier-ignore
       await c.close();
     },
     /* the keys */

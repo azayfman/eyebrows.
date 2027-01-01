@@ -158,6 +158,12 @@ export function importedFiles(X) {
         facts(rows(f)),
         f.lost > 0 && h('p', { class: 'note' }, `${plural(f.lost, 'point')} left out, because the numbers are not a position.`),
         f.without > 0 && h('p', { class: 'note' }, `${plural(f.without, 'line')} without a position left out.`),
+        f.aside &&
+          h(
+            'p',
+            { class: 'note' },
+            `The column “${f.aside}” was taken for the direction of a road or the wind, not for a part of the positions. If it does belong to them, call it lat_dir or lon_dir.`,
+          ),
         h(
           'div',
           { class: 'row' },

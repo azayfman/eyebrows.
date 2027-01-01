@@ -2579,22 +2579,21 @@ export const MEASURES = [
     id: 'energy',
     name: 'Energy used',
     source: 'Our World in Data',
-    url: 'https://ourworldindata.org/grapher/primary-energy-cons',
+    url: 'https://ourworldindata.org/grapher/energy-mix?metric=total&source=total&tab=map',
     fmt: v => num(Math.round(v)) + ' TWh',
     load: async () => {
-      const t = await get('https://ourworldindata.org/grapher/primary-energy-cons.csv?csvType=filtered&tab=map', {
-          as: 'text',
-          src: 'Our World in Data',
-          ttl: 864e5,
-        }),
+      const t = await get(
+          'https://ourworldindata.org/grapher/energy-mix.csv?metric=total&source=total&csvType=filtered&tab=map',
+          { as: 'text', src: 'Our World in Data', ttl: 864e5 },
+        ),
         m = new Map(),
         years = [];
       for (const l of t.trim().split('\n').slice(1)) {
-        // name, three letters, year, value: only the name can hold a comma, so count from the end
-        const [a3, y, v] = l.split(',').slice(-3);
-        if (!/^[A-Z]{3}$/.test(a3) || v === '' || isNaN(v)) continue;
+        // name, three letters, year, value, and the real year where an older figure stands in. Only the name can hold a comma.
+        const [, a3, y, v, real] = l.match(/,([A-Z]{3}),(\d{4}),([\d.eE+-]+)(?:,(\d{4})?)?\s*$/) || [];
+        if (!a3 || isNaN(v)) continue;
         m.set(a3, +v);
-        years.push(y);
+        years.push(real || y);
       }
       if (!m.size) throw new Error('Our World in Data sent no figures for this');
       return Object.assign(m, { years: span(years) });

@@ -17,6 +17,7 @@
 //   wide    km around the place that are always asked for, where little happens within a smaller circle
 //   whole   true: ask() can also be asked for all of its area at once, from its middle with its reach, in one small answer. Then it is
 //           part of the list "Happening now"
+//   apart   true: calls about one and the same thing stay apart. Only for the copies that scripts/calls.mjs makes
 //   every   minutes between two looks at it, where the usual two would be too many
 //   terms   [what the publisher says about reuse, where]
 //   note    what a reader should know about it

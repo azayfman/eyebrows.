@@ -837,7 +837,7 @@ export const USA = [
     late: 'less than a day later',
     page: item('a1f2d9204a184404b5a4c7e0fdceb6d0'),
     terms: none('https://data.raleighnc.gov/'),
-    note: 'Holds the last 90 days.',
+    holds: 90,
     ask: arcgis(
       'https://services.arcgis.com/v400IkDOw1ad7Yad/arcgis/rest/services/Raleigh_Police_Incidents_Last_90_Days/FeatureServer/0',
       {
@@ -1097,7 +1097,7 @@ export const USA = [
     lon: -90.05,
     reach: 32,
     lag: 3,
-    late: 'about 2 days later',
+    late: '2 to 3 days later',
     page: item('12b51ce4d5a14493ab6cc05d32e0c1ee'),
     terms: none('https://data.memphistn.gov/'),
     ask: arcgis(
@@ -1268,7 +1268,7 @@ export const USA = [
     lon: -82.999,
     reach: 25,
     lag: 4,
-    late: 'about 3 days later',
+    late: '3 to 4 days later',
     page: item('b70656e5b22d4a7db8af9b4289bf8c27'),
     terms: CC0,
     ask: arcgis('https://services1.arcgis.com/9yy6msODkIBzkUXU/arcgis/rest/services/Police_Incident_Reports/FeatureServer/0', {
@@ -1499,7 +1499,7 @@ export const USA = [
     lon: -104.985,
     reach: 22,
     lag: 3,
-    late: 'about 2 days later',
+    late: '2 to 3 days later',
     exact: true,
     page: item('16d9c82bb36c4475bf87189cfaed653c'),
     terms: ['As is, no warranty', 'https://opendata-geospatialdenver.hub.arcgis.com/'],
@@ -1806,7 +1806,7 @@ export const USA = [
     lon: -111.789,
     reach: 15,
     lag: 5,
-    late: 'about 4 days later',
+    late: '2 to 4 days later',
     calls: true,
     page: item('17b4bc49edba472797df994821a4f6b3'),
     terms: none('https://data.gilbertaz.gov/'),
@@ -1884,7 +1884,7 @@ export const USA = [
     late: 'about 2 days later',
     page: 'https://data.oaklandca.gov/d/ym6k-rx7a',
     terms: none('https://data.oaklandca.gov/'),
-    note: 'Holds the last 90 days.',
+    holds: 90,
     ask: socrata('data.oaklandca.gov', 'ym6k-rx7a', {
       at: 'location_1',
       time: 'datetime',
@@ -2109,7 +2109,7 @@ export const USA = [
     lon: -76.147,
     reach: 10,
     lag: 4,
-    late: 'about 3 days later',
+    late: '3 to 4 days later',
     page: item('ed0ea6abf9a04ee7a1b6e8e96b677f64'),
     terms: ['City of Syracuse terms', 'https://data.syr.gov/pages/termsofuse'],
     ask: arcgis(
@@ -2251,6 +2251,7 @@ export const USA = [
     page: item('a2d8d72a6e454343a2d557b86ab06105'),
     terms: CCBY,
     note: 'Calls to the police, not confirmed crimes.',
+    holds: 90,
     ask: arcgis(
       'https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/CallsForService_Internal_DTI_view_last3months/FeatureServer/0',
       {

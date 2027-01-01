@@ -1203,6 +1203,16 @@ function build() {
         return choose(spot[0], undefined, spot);
       }
     }
+    // a town that was one group from far away comes apart with one press
+    if (d?.group) {
+      const l = (await src.getClusterLeaves(c, n, 0)).map(p => p.geometry.coordinates),
+        side = k => [Math.min(...l.map(p => p[k])), Math.max(...l.map(p => p[k]))],
+        [[w, e], [s, t]] = [side(0), side(1)],
+        zoom = d.group + 1.2,
+        across = ((e - w) * 512 * 2 ** zoom) / 360;
+      if (across < box.clientWidth && t - s < ((e - w) * box.clientHeight) / box.clientWidth + 1)
+        return fly([(w + e) / 2, (s + t) / 2], zoom);
+    }
     const z = await src.getClusterExpansionZoom(c);
     map.easeTo({ center: f.geometry.coordinates, zoom: Math.max(z, map.getZoom() + 1.5) });
   }
@@ -1414,8 +1424,10 @@ function build() {
   const padding = () => {
       const t = box.clientHeight;
       if (!compact()) return { ...NONE, bottom: el.classList.contains('boardopen') ? t * 0.44 : 0 };
-      if (!S.sel || !/item|details/.test(el.dataset.sheet)) return NONE;
+      const list = round && el.dataset.sheet === 'board';
+      if (!list && (!S.sel || !/item|details/.test(el.dataset.sheet))) return NONE;
       const c = covered();
+      if (list) return { ...c, bottom: Math.min(c.bottom, t * 0.75) };
       return { ...c, bottom: Math.min(c.bottom, t * 0.62) };
     },
     pad = () => {
@@ -1424,11 +1436,30 @@ function build() {
         now = map.getPadding(),
         few = compact() ? 24 : 1;
       if (Object.keys(p).every(k => Math.abs((now[k] || 0) - p[k]) <= few)) return;
+      // the circle of a board is fitted anew when there is more or less room for it, unless the reader has moved the map since
+      if (round && compact() && /^(board)?$/.test(el.dataset.sheet)) return circled();
       // making room must not end a flight: the flight starts again and makes room on its way, or the room waits for its end
       if (trip && !compact()) trip();
       else if (map.isMoving()) map.once('moveend', () => setTimeout(pad));
       else map.easeTo({ padding: p, duration: compact() ? 250 : 400 });
     };
+  let round = null; // the circle that a board shows, { at, km }, as long as nothing else has moved the map
+  /* Shows that circle as large as fits. On a phone the board covers most of the map, so it goes into the strip that stays in sight. */
+  function circled(c = round) {
+    round = c;
+    const small = compact(),
+      { clientWidth: w, clientHeight: t } = box,
+      p = padding(),
+      room = small
+        ? Math.max(90, Math.min(w * 0.88, (t - p.top - p.bottom) * (p.bottom ? 0.92 : 0.8)))
+        : Math.max(180, Math.min(w - 700, t * 0.7)), // the panels cover the rest, and the map leans
+      across = room / (2 * c.km * 1e3); // pixels in a metre
+    if (!small) map.setPadding(p);
+    fly(c.at, Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512), c);
+  }
+  map.on('movestart', e => {
+    if (e.originalEvent) round = null;
+  });
   /** Shows a box, [west, south, east, north], as large as fits between the panels. */
   function fit(b) {
     if (tilt === 'hand') tilt = 'auto';
@@ -1462,6 +1493,7 @@ function build() {
   S.openBoard = (tab, arg) => {
     const list = BOARDS[S.module],
       { signal } = visit;
+    round = null;
     boardEl.hidden = !list;
     setTimeout(pad);
     el.classList.toggle('boardopen', !!list);
@@ -1489,11 +1521,7 @@ function build() {
         /** Shows a circle around a place, as large as fits. */
         circle: (at, km) => {
           full(false);
-          const { clientWidth: w, clientHeight: t } = map.getContainer(),
-            room = Math.min(compact() ? w * 0.88 : w - 700, t * (compact() ? 0.8 : 0.7)), // the panels cover the rest, and the map leans
-            across = Math.max(180, room) / (2 * km * 1e3); // pixels in a metre
-          map.setPadding(padding());
-          fly(at, Math.log2((across * 40075016 * Math.cos((at[1] * Math.PI) / 180)) / 512));
+          circled({ at, km });
         },
         /** Puts something beside the map, under a title of its own. Nothing: takes it away. */
         aside: (title, node) => {
@@ -1612,9 +1640,10 @@ function build() {
   map.on('moveend', () => {
     if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
   });
-  /** A short flight. What will be on screen at the end is fetched at the start. */
-  function fly(at, zoom = map.getZoom()) {
+  /** A short flight. What will be on screen at the end is fetched at the start. circle: the one it goes to, see circled(). */
+  function fly(at, zoom = map.getZoom(), circle = null) {
     if (tilt === 'hand') tilt = 'auto';
+    round = circle;
     soon.go(at, zoom);
     travel(() => {
       const from = map.getCenter(),
@@ -1715,6 +1744,8 @@ function build() {
       held ? trip?.() : pad();
     }),
   ).observe(box);
+  // the board of a phone grows while results come in, and the circle it shows stays in the part that is free
+  new ResizeObserver(() => round && compact() && requestAnimationFrame(pad)).observe(boardEl);
   looks();
   select(null);
   return S;

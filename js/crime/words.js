@@ -499,3 +499,6 @@ export const discreet = text => {
   }, '');
   return capital((kept || t).trim());
 };
+/** A page that translates the description of a report. Nothing is sent before somebody opens it. */
+export const translated = r =>
+  'https://translate.google.com/?' + new URLSearchParams({ sl: r.s.lang, tl: 'en', op: 'translate', text: r.detail });

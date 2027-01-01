@@ -27,13 +27,14 @@ const asPoints = d =>
 function classes(id, d) {
   if (d.parts) return d.parts.map(p => p.color);
   if (!d.colors || d.mean) return [];
-  const key = (LAYERS[id]?.key || []).map(k => k[0]);
+  const key = (d.kinds || LAYERS[id]?.key || []).map(k => k[0]);
   return [...key, ...new Set(d.colors.filter(c => !key.includes(c)))];
 }
 /** What a group is, in words: how many, and what most of them are. */
 export function groupWords(id, d, props) {
   const total = d?.weight ? props.w : props.point_count,
-    { name, what = lower(name.replace(/ \([^)]*\)$/, '')), key = [] } = LAYERS[id],
+    { name, what = lower(name.replace(/ \([^)]*\)$/, '')) } = LAYERS[id],
+    key = d?.kinds || LAYERS[id].key || [],
     words = `${num(total)} ${d?.what || what}`;
   if (d?.mean) return `${words}, ${d.mean.words(props.m / props.point_count)}`;
   const l = classes(id, d || {})
@@ -280,7 +281,7 @@ export function drawer(map) {
     });
   }
   function points(id, sid, d, color) {
-    const cluster = !d.nocluster && !d.arrows && !d.heat && d.n > 120,
+    const cluster = !d.nocluster && !d.arrows && !d.heat && (!!d.group || d.n > 120),
       colors = d.parts || (cluster && !d.weight) ? classes(id, d) : [],
       how = `${cluster}${colors}${d.faded || ''}`;
     if (map.getSource(sid) && made[sid] !== how) drop(sid);
@@ -343,7 +344,7 @@ export function drawer(map) {
       {
         cluster,
         clusterRadius: 44,
-        clusterMaxZoom: 13,
+        clusterMaxZoom: d.group || 13,
         ...(cluster && {
           clusterProperties: {
             ...(d.weight && { w: ['+', ['get', 'w']] }),

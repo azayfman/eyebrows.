@@ -29,8 +29,8 @@ const FONT = 'Saira, "Arial Narrow", sans-serif',
   },
   // what has no edge to look at, or is all around: other names may stand in front of it
   LOOSE = ['constellation', 'area', 'void', 'structure', 'field', 'light', 'part'],
-  /** Only a number in a catalogue, like "Sharpless 54" or "Remnant G025.1-02.3". The Messier numbers are names by now: M31, M87. */
-  bare = name => /\d\d|[A-Z]\d|\d[+-]\d| \d+$/.test(name) && !/^M ?\d+\*?$/.test(name),
+  /** Only a number in a catalogue, like "Sharpless 54" or "Remnant G025.1-02.3". The Messier numbers are names by now (M31), and so is 47 Tucanae. */
+  bare = name => /\d\d|[A-Z]\d|\d[+-]\d| \d+$/.test(name) && !/^M ?\d+\*?$|^\d+ [A-Z][a-z]/.test(name),
   SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
   group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
   smooth = (a, b, x) => {
@@ -295,7 +295,7 @@ export function makeLabels(U, { blocks, calm }) {
       if (stage && c.p < 55 && t.km > 1e5 * stage.km) continue;
       if (hidden(t, block)) continue;
       t.alien = !!whose && !belongs(t, whose);
-      if (t.alien && ((c.p < 60 && bare(c.item.name)) || inside(t.x, t.y, t.x, t.y))) continue;
+      if (t.alien && (bare(c.item.name) || inside(t.x, t.y, t.x, t.y))) continue;
       list.push([c.p + (t.on ? 7 : 0) + Math.min(8, t.r / 8), id, t]);
     }
     list.sort((a, b) => b[0] - a[0]);

@@ -214,6 +214,7 @@ async function address() {
   await p.evaluate(() => (location.hash = '#/astro/universe/neptune'));
   check('a link that is followed meanwhile leads there', (await near(p, 'neptune')) && (await chosen(p)) === 'neptune');
 
+  await hash(p, 'neptune/2040');
   // now again, and a visit without any address
   await p.evaluate(() => [...document.querySelectorAll('.sky .btn')].find(b => b.textContent === 'Now').click());
   check('now needs no day in the address', await hash(p, '^#/astro/universe/neptune$'), await p.evaluate(() => location.hash));
@@ -243,9 +244,11 @@ async function link() {
   const copied = await p.evaluate(() => window.COPIED);
   check('the link that one copies says the day as well', /#\/astro\/universe\/mars\/2035-09-15T10:00Z$/.test(copied), copied);
   const facts = await p.locator('.ufacts').first().textContent();
-  check('the facts speak of kilometres', /Distance from the Sun[\d.,]+ million km/.test(facts) && !/\d AU(?! \()/.test(facts), facts.slice(0, 500)); // prettier-ignore
+  check('the facts speak of kilometres', /Distance from the Sun[\d.]+ AU \(\d+ million km, light takes \d+ minutes\)/.test(facts) && !/\d AU(?! \()/.test(facts), facts.slice(0, 500)); // prettier-ignore
   await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
-  await p.waitForFunction(() => /Distance from the Sun[\d.,]+ million miles/.test(document.querySelector('.ufacts').textContent));
+  await p.waitForFunction(() =>
+    /Distance from the Sun[\d.]+ AU \([\d.]+ million miles/.test(document.querySelector('.ufacts').textContent),
+  );
   const miles = await p.locator('.ufacts').first().textContent();
   check('and of miles for those who have chosen them', /Diameter[\d,]+ miles/.test(miles) && !/\d km\b/.test(miles), miles.slice(0, 500)); // prettier-ignore
   await ctx.close();
@@ -306,10 +309,10 @@ async function names() {
 
   /* comets that nobody can see are worked out in turns */
   await uni(p, U => U.complete);
-  const moved = await uni(p, U => {
+  const moved = await uni(p, async U => {
     U.jump('earth');
     for (let i = 0; i < 70; i++) U.draw();
-    const all = [...U.items.all()].filter(i => i.kind === 'comet'),
+    const all = await U.items.list('comet', 0, 5000),
       note = () => all.map(i => i.rel[0]),
       count = (a, b) => a.filter((v, i) => v !== b[i]).length,
       step = km => ((U.cam.at.p[0] += km), U.draw());
@@ -357,10 +360,10 @@ async function hand() {
   check('and fits', low.every(Boolean), low);
   const t = await uni(p, U => U.S.t);
   await panel.locator('.steps .btn').last().tap();
-  await p.waitForFunction(() => document.querySelector('.uwhen') && !document.querySelector('.uwhen').hidden);
+  await until(p, () => !document.querySelector('.uwhen').hidden);
   check('a step changes the day, and the day is written beside the clock', Math.abs((await uni(p, U => U.S.t)) - t) > 36e5 && /\d/.test(await p.locator('.uwhen').textContent())); // prettier-ignore
-  await label('Time').tap();
-  check('a second tap puts it away', !(await panel.isVisible()));
+  await panel.locator('[aria-label="Close Time"]').tap();
+  check('and it can be put away', !(await panel.isVisible()) && (await label('Time').isVisible()));
   const one = await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetWidth && /full screen/i.test(b.title + b.ariaLabel + b.textContent)).length); // prettier-ignore
   check('there is one button for the full screen, not two', one === 1, one);
   check('no error on the way (phone)', !errs.length, errs);

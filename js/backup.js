@@ -267,12 +267,11 @@ export async function box() {
       { class: 'note' },
       'What you make here is kept in this browser only. One file holds all of it: your cases with their evidence, watch words, starred cameras, saved places, layers and other settings. Load that file on your phone or another computer to have everything there too.',
     ),
-    caseLock.on() &&
-      h(
-        'p',
-        { class: 'note' },
-        'The file itself is not locked: whoever has it can read the cases in it. Keep it in a safe place.',
-      ),
+    h(
+      'p',
+      { class: 'note openfile', hidden: !caseLock.on() }, // js/settings.js shows it when the lock is put on there
+      'The file itself is not locked: whoever has it can read the cases in it. Keep it in a safe place.',
+    ),
     hasKeys() && [
       h('label', { class: 'ck' }, keys, h('span', 'Take my keys and the relay along, locked with a passphrase')),
       passRow,

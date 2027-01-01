@@ -69,8 +69,8 @@ for (const f of fonts) if (!(await has('vendor/fonts/' + f))) missing.push(f);
 check('the letters are stored with the first visit', fonts.length === 7 && !missing.length, missing);
 check(
   'what many never open is not loaded ahead: the Universe, Claude, video and photos of an iPhone’s own kind',
-  !asked.some(f => /^js\/universe\/engine|^vendor\/(three|hls|libheif|anthropic)/.test(f)),
-  asked.filter(f => /universe|^vendor\/(three|hls|libheif|anthropic)/.test(f)),
+  !asked.some(f => /^js\/universe\/engine|^vendor\/(three|hls|libheif|anthropic|tesseract|zxing)/.test(f)),
+  asked.filter(f => /universe|^vendor\/(three|hls|libheif|anthropic|tesseract|zxing)/.test(f)),
 );
 const names = await p.evaluate(async () => {
   const out = {};

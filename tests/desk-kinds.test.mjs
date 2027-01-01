@@ -305,6 +305,16 @@ const read = await p.evaluate(async () => {
       'WVWZZZ IJZXW 000001',
       'Wvwzzz 1jzxw00o001', // a phone writes the first letter large
     ].map(ways),
+    // Ford and DS: letters alone up to the year, and the zero of the maker's code is the slip
+    letters: [
+      'WFO AXXGCD A8R12345',
+      'WFOAX XGCDA 8R12345',
+      'WFOAXXGCD A8R12345',
+      'WFOA XXGC BBEK 12345',
+      'WFOAXX GCBBE K12345',
+      'VFI UPHNKS L5012345',
+      'VRIUP HNKSL 50123 45',
+    ].map(x => ways(x).maybe?.label),
     groups: ['WBAVN 31O10 AZ12345', 'WBAV N31O 10AZ 12345', 'VF1R FBOO 0623 45678'].map(x => ways(x).maybe?.label),
     other: [
       'photographer12345',
@@ -319,6 +329,11 @@ const read = await p.evaluate(async () => {
       'Trujillo 157B 24881',
       '1234 MAPLE AVE 90210',
       'US 50 AT SIXTY FOOT RD',
+      'WFO CHEYENNE 82009',
+      'SALINA TEXAS B12345',
+      'KIA MOTORS OF 12345',
+      'WINTER GARDEN 34787',
+      'WINTER HAVEN B12345',
     ].map(x => ways(x).kinds.some(k => k === 'vehicle' || k === 'bank')),
     plates: ['18-bxp-9', '18BXP9', 'ab1234', '12 ab 34', '1-abc-23', '999-XX-9'].map(x => read(x, 'vehicle').label),
     // dates, parts and aircraft look like one, and are none without a word that says so
@@ -361,8 +376,9 @@ check(
   ) &&
     read.maybe.slice(1).every(w => w.maybe.label === 'WVWZZZ1JZXW000001' && /username|org/.test(w.kinds.slice(1).join())) &&
     read.maybe[0].maybe.label === 'TMBJJ7NE8L0000002' &&
-    read.groups.join() === 'WBAVN31010AZ12345,WBAVN31010AZ12345,VF1RFB00062345678',
-  [read.maybe, read.groups],
+    read.groups.join() === 'WBAVN31010AZ12345,WBAVN31010AZ12345,VF1RFB00062345678' &&
+    read.letters.every(x => /^(WF0|VF1|VR1)[A-Z\d]{14}$/.test(x)),
+  [read.maybe, read.groups, read.letters],
 );
 check('other texts of seventeen signs are none', !read.other.some(Boolean), read.other);
 check(

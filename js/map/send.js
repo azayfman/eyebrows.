@@ -85,8 +85,8 @@ export async function forCase(d, at) {
       for (let n = 2; k in facts && facts[k] !== v; n++) k = `${name} (${n})`;
       facts[k] = v;
     };
-  for (const [k, v] of d.facts || []) {
-    const s = v === false ? '' : lasting(v);
+  for (const [k, v, now] of d.facts || []) {
+    const s = v === false || now ? '' : lasting(v); // now: only true at this moment, see NOW in spot.js
     if (k && s && !(happened && WHEN.test(k))) put(k, s);
   }
   let kind = 'place',

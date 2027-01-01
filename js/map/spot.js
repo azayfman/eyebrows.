@@ -5,7 +5,10 @@ import { frugal } from '../core/saver.js';
 import { dist, speed, temp } from '../core/units.js';
 import { get } from '../core/net.js';
 import { LAYERS, swatch } from './layers.js';
+import { lower } from './names.js';
 
+/** The third part of a detail that is only true at this moment, such as the weather: it is shown, and never goes into a case. */
+export const NOW = 'now';
 /** How the Sun stands there now. */
 export const sunWords = (lat, lon) => {
   const { alt } = sun(Date.now(), lat, lon);
@@ -19,10 +22,10 @@ export async function weatherOf(lat, lon) {
   ).catch(e => ({ why: e.message }));
   return w?.current
     ? [
-        ['Weather', `${temp(w.current.temperature_2m, 1)}, wind ${speed(w.current.wind_speed_10m)}`],
-        ['Local time', new Date(Date.now() + w.utc_offset_seconds * 1e3).toISOString().slice(11, 16)],
+        ['Weather', `${temp(w.current.temperature_2m, 1)}, wind ${speed(w.current.wind_speed_10m)}`, NOW],
+        ['Local time', new Date(Date.now() + w.utc_offset_seconds * 1e3).toISOString().slice(11, 16), NOW],
       ]
-    : [['Weather', `Did not load${w?.why ? `: ${w.why}` : ''}`]];
+    : [['Weather', `Did not load${w?.why ? `: ${w.why}` : ''}`, NOW]];
 }
 
 /* ---- the photo ---- */
@@ -50,6 +53,7 @@ const covers = (id, { lat, lon }) =>
   id === 'storms'
     ? (lat > 17 && lat < 72 && lon > -180 && lon < -64) || (lat > 12 && lat < 21 && lon > 143) // with Hawaii, Puerto Rico and Guam
     : id !== 'warneu' || (lat > 27 && lat < 72 && lon > -32 && lon < 46);
+const FIRST = 3; // lines that stand there at once. The others wait behind a button that names them, so that the card stays short
 /**
  * The part of the card that lists what is near: one line for each layer that holds something, which shows it on the map.
  * place: { lat, lon, name, own }. auto: looks at once, unless data should be saved; otherwise a button does. show(row): puts it on
@@ -59,56 +63,90 @@ export function nearHere(place, { auto, show, isOn }) {
   const el = h('div', { class: 'atspot nearhere' }),
     stop = new AbortController(),
     rows = [];
-  let busy = false;
+  let busy = false,
+    open = false,
+    circleWords; // comes with the part that looks
+  const line = r =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'kind near',
+        'data-id': r.id,
+        'aria-pressed': String(isOn(r.id)),
+        title: ASKS.includes(r.id) ? 'Opens the Crime section here' : isOn(r.id) ? 'It is on the map' : 'Puts it on the map',
+        onclick: () => show(r),
+      },
+      h('span', { class: 'dot', style: { background: swatch(LAYERS[r.id]) } }),
+      h('span', { class: 'grow' }, r.name, h('span', { class: 's' }, words(r))),
+      h('span', { class: 'mono' }, count(r)),
+    );
+  const count = r => num(r.n) + (r.cut ? '+' : '');
   const draw = () => {
     const l = WANTED.map(id => rows.find(r => r.id === id)).filter(r => r?.n),
       none = rows.filter(r => !r.err && !r.n && !r.none).map(r => r.name),
       silent = rows.some(r => r.none), // nobody publishes crimes there
-      bad = rows.filter(r => r.err).map(r => r.name);
+      bad = rows.filter(r => r.err).map(r => r.name),
+      rest = open || l.length <= FIRST + 1 ? [] : l.slice(FIRST),
+      held = el.contains(document.activeElement) && document.activeElement.dataset.id;
+    el.classList.toggle('busy', busy);
     set(
       el,
-      h('h3', 'Near here'),
-      l.map(r =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'kind near',
-            'data-id': r.id,
-            'aria-pressed': String(isOn(r.id)),
-            title: ASKS.includes(r.id) ? 'Opens the Crime section here' : isOn(r.id) ? 'It is on the map' : 'Puts it on the map',
-            onclick: () => show(r),
-          },
-          h('span', { class: 'dot', style: { background: swatch(LAYERS[r.id]) } }),
-          h('span', { class: 'grow' }, r.name, h('span', { class: 's' }, words(r))),
-          h('span', { class: 'mono' }, num(r.n) + (r.cut ? '+' : '')),
-        ),
-      ),
+      h('div', { class: 'row nowrap' }, h('h3', { class: 'grow' }, 'Near here'), busy && spinner('Looking…')),
+      l.slice(0, l.length - rest.length).map(line),
       !l.length && !busy && !bad.length && h('p', { class: 'note' }, 'Nothing that this app knows of.'),
-      busy && spinner('Looking…'),
-      !busy && none.length > 0 && h('p', { class: 'fine' }, `Nothing near: ${none.join(', ')}.`),
-      !busy && silent && h('p', { class: 'fine' }, 'No police force that this app knows publishes crimes of this place.'),
       bad.length > 0 && h('p', { class: 'fine err' }, `Did not answer: ${bad.join(', ')}.`),
-      // where the reader is goes to no police force before somebody asks for it
-      place.own &&
+      open && [
+        none.length > 0 && h('p', { class: 'fine' }, `Nothing near: ${none.join(', ')}.`),
+        silent && h('p', { class: 'fine' }, 'No police force that this app knows publishes crimes of this place.'),
+      ],
+      h(
+        'div',
+        { class: 'row' },
         !busy &&
-        btn('Crimes near you', () => show({ id: 'crime' }), 'sm', {
-          title: 'Opens the Crime section, which asks for your area',
-        }),
+          (rest.length > 0 || none.length > 0 || silent) &&
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn sm more',
+              'data-id': 'more',
+              'aria-expanded': String(open),
+              onclick: () => {
+                open = !open;
+                draw();
+              },
+            },
+            open
+              ? 'Show less'
+              : rest.length
+                ? [h('b', `${rest.length} more: `), rest.map(r => `${lower(r.name)} ${count(r)}`).join(', ')]
+                : 'What else was looked for',
+          ),
+        // where the reader is goes to no police force before somebody asks for it
+        place.own &&
+          !busy &&
+          btn('Crimes near you', () => show({ id: 'crime' }), 'sm', {
+            'data-id': 'own',
+            title: 'Opens the Crime section, which asks for your area',
+          }),
+      ),
     );
+    if (held) el.querySelector(`[data-id="${held}"]`)?.focus({ preventScroll: true });
   };
   const words = r => {
     const k = r.nearK ?? r.near[0]?.k,
       close = k == null ? '' : k < 0.05 ? 'right here' : `the nearest ${dist(k)} away`;
-    return [r.span, r.km ? `within ${dist(r.km)}` : 'at this place', r.id === 'crime' ? '' : close].filter(Boolean).join(', ');
+    return [r.span, circleWords(r), r.id === 'crime' ? '' : close].filter(Boolean).join(', ');
   };
   async function go() {
     busy = true;
     draw();
     try {
-      const { look } = await import('../inv/around.js');
+      const around = await import('../inv/around.js');
+      circleWords = around.circleWords;
       const ids = WANTED.filter(id => covers(id, place) && !(place.own && ASKS.includes(id)));
-      await look(place, {
+      await around.look(place, {
         ids,
         signal: stop.signal,
         tell: r => {

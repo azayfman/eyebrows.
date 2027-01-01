@@ -73,8 +73,7 @@ export async function duplicate(id) {
       jobs: [],
       log: [...(o.log || []), { t: at, text: `Copied from “${caseName(o)}”, ${o.id}` }],
     });
-  let lost = 0;
-  for (const f of await idb.files(id)) await idb.put('files', { ...f, id: crypto.randomUUID(), case: now }).catch(() => lost++);
+  const lost = (await G.copyFiles(id, now)).length;
   if (lost)
     toast(
       `${plural(lost, 'evidence file')} did not fit in this browser and ${lost === 1 ? 'is' : 'are'} missing in the copy.`,

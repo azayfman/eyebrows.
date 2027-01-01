@@ -279,8 +279,14 @@ export function itemSide(V, act) {
           const i = h('textarea', {
               value: String(v),
               'aria-label': k,
-              rows: Math.min(6, 1 + Math.floor(String(v).length / 30)),
+              rows: 1,
+              oninput: () => fit(),
             }),
+            // as high as what stands in it, however many lines that are
+            fit = () => {
+              i.style.height = 'auto';
+              if (i.scrollHeight) i.style.height = `${Math.min(i.scrollHeight + 2, innerHeight * 0.5)}px`;
+            },
             kept = draft(key, { i }),
             write = val => {
               const m = node(n.id);
@@ -317,6 +323,8 @@ export function itemSide(V, act) {
             }
           };
           set(dd, f);
+          fit();
+          requestAnimationFrame(fit); // the list may not be on the page yet
           return i;
         };
       drafted(key) ? edit() : shown();
@@ -597,9 +605,7 @@ export function itemSide(V, act) {
         // not “From”: a person in a register of Norway need not be from Norway
         `Source: ${G.sources(n)
           .map(x => (x === 'You' ? 'you' : x))
-          .join(
-            ', ',
-          )}${G.askedHere(n) || !G.sources(n).some(x => x !== 'You') ? '' : ', as the file says that this case came from'}. Added ${ago(n.at)}.`,
+          .join(', ')}${G.onlyTold(n)}. Added ${ago(n.at)}.`,
       ),
       miss.length > 0 &&
         h(

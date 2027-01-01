@@ -175,13 +175,40 @@ export function caseTab() {
     const watchB = h('div', { class: 'watchbox' }),
       drawWatch = () => {
         lately = [...new Set([...lately, ...unseen(c.id)])];
-        anew(watchB, () => set(watchB, otherB, watched(lately)));
+        anew(watchB, () => {
+          set(watchB, otherB, watched(lately));
+          look.disconnect();
+          onView.clear();
+          const rows = watchB.querySelectorAll('li.new');
+          for (const r of rows) look.observe(r);
+          // what changed is watched no more, so there is nothing left to look at
+          if (!rows.length) saw(c.id);
+        });
       },
-      otherB = h('div');
-    // once they are really on screen, they no longer count as new on the button of this section
-    new IntersectionObserver(l => l.some(x => x.isIntersecting) && !document.hidden && setTimeout(() => saw(c.id), 1500), {
-      threshold: 0.2,
-    }).observe(watchB);
+      otherB = h('div'),
+      /* Once somebody has had what changed in front of them for a moment, it no longer counts as new on the button of this section.
+         One line of it is enough, and it goes by the line: a long list as a whole never fits on a phone. */
+      onView = new Set(),
+      seen = () => {
+        if (!onView.size || !unseen(c.id).length) soon = clearTimeout(soon);
+        else
+          soon ||= setTimeout(() => {
+            soon = 0;
+            if (document.hidden) seen();
+            else if (watchB.isConnected) saw(c.id);
+          }, 1500);
+      },
+      look = new IntersectionObserver(
+        l => {
+          for (const x of l)
+            onView[x.isIntersecting && (x.intersectionRatio > 0.6 || x.intersectionRect.height > 70) ? 'add' : 'delete'](
+              x.target,
+            );
+          seen();
+        },
+        { threshold: Array.from({ length: 21 }, (_, i) => i / 20) },
+      );
+    let soon = 0;
     others(otherB);
     drawCount();
     drawWatch();
@@ -301,7 +328,9 @@ export function caseTab() {
   /** lately: the items whose change is new to the reader. */
   function watched(lately) {
     const c = M.c,
-      tg = c.targets.map(node).filter(Boolean),
+      isNew = n => lately.includes(n.id),
+      all = c.targets.map(node).filter(Boolean),
+      tg = [...all.filter(isNew), ...all.filter(n => !isNew(n))], // what changed comes first
       busy = isChecking(c),
       auto = h('input', {
         type: 'checkbox',
@@ -359,13 +388,14 @@ export function caseTab() {
           const [last, ...old] = n.changes || [];
           return h(
             'li',
+            { class: isNew(n) && 'new' },
             h(
               'div',
               { class: 'row nowrap' },
               h(
                 'button',
                 { class: 'item grow', onclick: () => go(n) },
-                h('span', { class: 't' }, n.label, lately.includes(n.id) && h('b', { class: 'tag newtag' }, 'New')),
+                h('span', { class: 't' }, n.label, isNew(n) && h('b', { class: 'tag newtag' }, 'New')),
                 h('span', { class: 's' }, kindName(n.kind)),
               ),
               btn(

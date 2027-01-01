@@ -296,7 +296,7 @@ export function drawer(map) {
     if (map.getSource(sid) && made[sid] !== how) drop(sid);
     made[sid] = how;
     if (d.glow) light(sid + GLOW, d.glow);
-    if (d.paths) paths(sid + GLOW, d.paths);
+    if (d.paths) paths(sid + GLOW, d.paths, d.own);
     put(
       sid,
       asPoints(d),
@@ -328,26 +328,36 @@ export function drawer(map) {
           paint: {
             'circle-color': d.colors ? ['get', 'c'] : color,
             // small from far away, where many of them share a little room
-            'circle-radius': d.glow
-              ? ['interpolate', ['exponential', 2], ['zoom'], 0, 2, 8, 512]
-              : d.heat
-                ? ['interpolate', ['linear'], ['zoom'], 0, 1.6, 3, 2.4, NEAR, warm(2, 5), 12, warm(4, 10)]
-                : d.size
-                  ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
-                  : ['interpolate', ['linear'], ['zoom'], ...(d.grow || [0, 2.6, 3, 3.8, 10, 5.5, 16, 8])],
+            'circle-radius': d.own
+              ? ['interpolate', ['linear'], ['zoom'], 0, 4.5, 3, 5.5, 10, 7, 16, 9]
+              : d.glow
+                ? ['interpolate', ['exponential', 2], ['zoom'], 0, 2, 8, 512]
+                : d.heat
+                  ? ['interpolate', ['linear'], ['zoom'], 0, 1.6, 3, 2.4, NEAR, warm(2, 5), 12, warm(4, 10)]
+                  : d.size
+                    ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
+                    : ['interpolate', ['linear'], ['zoom'], ...(d.grow || [0, 2.6, 3, 3.8, 10, 5.5, 16, 8])],
             // under a glow they are only there to be pointed at
             'circle-opacity': d.glow ? 0 : d.size ? 0.5 : d.ring ? 0.25 : 0.95,
             'circle-stroke-opacity': d.glow ? 0 : 1,
-            'circle-stroke-color': (d.ring || d.size) && d.colors ? ['get', 'c'] : d.size || d.ring ? color : '#0b0910',
-            'circle-stroke-width': d.heat
-              ? ['interpolate', ['linear'], ['zoom'], 2, 0.3, NEAR, 1.2]
-              : d.ring
-                ? 2.6
-                : d.size
-                  ? 1.5
-                  : d.grow
-                    ? 0.8
-                    : 1.3,
+            'circle-stroke-color': d.own
+              ? '#fff'
+              : (d.ring || d.size) && d.colors
+                ? ['get', 'c']
+                : d.size || d.ring
+                  ? color
+                  : '#0b0910',
+            'circle-stroke-width': d.own
+              ? 1.8
+              : d.heat
+                ? ['interpolate', ['linear'], ['zoom'], 2, 0.3, NEAR, 1.2]
+                : d.ring
+                  ? 2.6
+                  : d.size
+                    ? 1.5
+                    : d.grow
+                      ? 0.8
+                      : 1.3,
           },
         });
       },
@@ -368,8 +378,9 @@ export function drawer(map) {
       },
     );
   }
-  /* The way of a storm: where it was, where it is expected, and how sure that is. */
-  function paths(sid, features) {
+  /* The way of a storm: where it was, where it is expected, and how sure that is. own: the places of the reader's case and the lines
+     between them, which have their names from any height. */
+  function paths(sid, features, own) {
     const add = (name, part, type, rest) =>
       map.addLayer({ id: sid + name, type, source: sid, filter: ['==', ['get', 'part'], part], ...rest }, 'slot-top');
     put(sid, collect(features), () => {
@@ -384,11 +395,18 @@ export function drawer(map) {
         layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': 'Aircraft are only known inside this circle', 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, -0.9] }, // prettier-ignore
         paint: { 'text-color': c, 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
       });
-      add('-n', 'time', 'symbol', {
-        minzoom: 3,
-        layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.6, 0] }, // prettier-ignore
-        paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
-      });
+      /* The names. Those of a case go to another side of the dot where there is no room, first of all towards the middle of the case: a
+         view that shows all of it has its panels and buttons at the edges. */
+      const name = (id, part, layout, rest) =>
+          add(id, part, 'symbol', {
+            layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': own ? 13 : 12, ...layout },
+            paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
+            ...rest,
+          }),
+        sides = l => ({ 'text-variable-anchor': l, 'text-radial-offset': 0.8, 'text-justify': 'auto' });
+      if (!own) return name('-n', 'time', { 'text-anchor': 'left', 'text-offset': [0.6, 0] }, { minzoom: 3 });
+      name('-n', 'time', sides(['left', 'top', 'bottom', 'right']));
+      name('-e', 'east', sides(['right', 'top', 'bottom', 'left']));
     });
   }
   /* From far away many points are a warmth, each as strong as its share of 1. From closer by they are dots. */
@@ -484,10 +502,13 @@ export function drawer(map) {
       for (const l of [...layersOf(sid), ...layersOf(sid + GLOW)])
         map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
     },
-    /** Cameras stay on top of everything else, and no dot covers a number. */
+    /** Cameras stay on top of everything else, no dot covers a number, and nothing covers what the reader has in the case. */
     order() {
       const all = map.getStyle().layers.filter(l => /^[LV]-/.test(l.id)),
-        rank = l => (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) + 2 * l.id.endsWith('-n'),
+        rank = l =>
+          (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) +
+          2 * l.id.endsWith('-n') +
+          4 * /^L-mycase(-p|~-[ne])$/.test(l.id),
         want = [...all].sort((a, b) => rank(a) - rank(b));
       if (want.every((l, i) => l === all[i])) return;
       const above = map.getLayer('pin') ? 'pin' : undefined; // the ring around what is selected

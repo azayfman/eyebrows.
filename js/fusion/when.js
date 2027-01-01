@@ -11,13 +11,45 @@ const M =
   D = '(0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?',
   Y = '((?:19|20)\\d\\d)',
   N = `(\\d{1,3}|${NUMBERS.join('|')}|a|an|few|a few|couple|a couple of|couple of)`,
-  UNIT = '(hour|day|week|month|year)s?';
+  UNIT = '(hour|day|week|month|year)s?',
+  SEASONS = ['spring', 'summer', 'autumn', 'winter'],
+  PART =
+    '(early|mid|late|beginning|start|middle|end|first half|second half|(?:first|second|third|fourth|last|1st|2nd|3rd|4th) quarter)';
 const month = s => MONTHS.findIndex(m => m.startsWith(s.slice(0, 3))),
   number = s => +s || NUMBERS.indexOf(s) + 1 || (/few/.test(s) ? 3 : /couple/.test(s) ? 2 : 1),
   SIZE = { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
 /** Midnight of a day. Months and days may run over, as Date has it. */
 const at = (y, m, d = 1) => +new Date(y, m, d);
 const both = p => ({ back: p, ahead: p });
+
+/** A part of a month or a year, with its days: "late January" is from the 21st on, "the second half of 2027" from July on. */
+function partOf([from, to, text], part) {
+  const a = new Date(from),
+    year = to - from > 40 * DAY,
+    [k, n] =
+      { early: [0, 3], mid: [1, 3], middle: [1, 3], late: [2, 3], 'first half': [0, 2], 'second half': [1, 2] }[part] ||
+      (/quarter/.test(part)
+        ? [[/^(first|1)/, /^(second|2)/, /^(third|3)/, /./].findIndex(r => r.test(part)), 4]
+        : /end/.test(part)
+          ? [year ? 5 : 2, year ? 6 : 3] // the end of a year is its last two months
+          : [0, year ? 6 : 3]),
+    cut = i =>
+      i === n
+        ? to
+        : year
+          ? +new Date(a.getFullYear(), (12 / n) * i)
+          : +new Date(a.getFullYear(), a.getMonth(), 1 + Math.round(30 / n) * i);
+  const how = /^(early|mid|late)$/.test(part) ? `in ${part}` : `${/half|quarter|middle/.test(part) ? 'in' : 'at'} the ${part} of`;
+  return [cut(k), cut(k + 1), `${how} ${text.replace(/^in /, '')} ${spanned(cut(k), cut(k + 1))}`];
+}
+const spanned = (a, b) => `(${day(a)} to ${day(b - HOUR)})`,
+  /** The season of a year. Winter is that which ends in it. */
+  season = (name, now) => y => {
+    const k = SEASONS.indexOf(name === 'fall' ? 'autumn' : name),
+      a = at(k === 3 ? y - 1 : y, 2 + 3 * k),
+      b = at(k === 3 ? y - 1 : y, 5 + 3 * k);
+    return [a, b, `in ${name === 'fall' ? 'fall' : SEASONS[k]} ${y} ${spanned(a, b)}`, now];
+  };
 
 /* Each rule: a pattern, and what it means: { back, ahead } as [from, to, how to say it]. */
 const RULES = [
@@ -38,7 +70,121 @@ const RULES = [
         return [a, plus(b, 1), `from ${day(a)} to ${day(b)}`];
       }),
   ],
+  // 30 December to 5 January, January 7 to January 12, January 7 to 12
+  ...[
+    [`\\b${D} (?:of )?${M},? ?(?:-|to|until|till|and) ?${D} (?:of )?${M}\\b(?:,? ${Y}\\b)?`, 1, 2, 3, 4],
+    [`\\b${M} ${D},? ?(?:-|to|until|till|and) ?${M} ${D}(?!\\d)(?:,? ${Y}\\b)?`, 2, 1, 4, 3],
+    [`\\b${M} ${D} ?(?:-|to|until|till|and) ?${D}(?!\\d)(?:,? ${Y}\\b)?`, 2, 1, 3, 1, 4],
+  ].map(([re, d1, m1, d2, m2, yy = 5]) => [
+    re,
+    (m, now) =>
+      dated(m[yy], now, y => {
+        const a = month(m[m1]),
+          b = month(m[m2]),
+          from = at(b < a ? y - 1 : y, a, +m[d1]),
+          to = at(y, b, +m[d2]);
+        return [from, plus(to, 1), `from ${day(from)} to ${day(to)}`];
+      }),
+  ]),
   [`\\b${D} (?:of )?${M}\\b(?:,? ${Y}\\b)?`, (m, now) => oneDay(m[1], m[2], m[3], now)],
+  // January and February 2027, from January to March
+  [
+    `\\b${M}(?:,? ${Y})? ?(?:-|to|until|till|through|and|or|&) ?${M}\\b(?:,? ${Y}\\b)?(?! \\d)`,
+    (m, now) =>
+      dated(m[4] || m[2], now, y => {
+        const [a, b] = [month(m[1]), month(m[3])],
+          from = at(b < a && !m[2] ? y - 1 : +m[2] || y, a),
+          to = at(y, b + 1);
+        const [one, two] = [from, at(y, b)].map(t => monthOf(new Date(t).getFullYear(), new Date(t).getMonth())[2].slice(3)),
+          same = one.slice(-4) === two.slice(-4);
+        return [from, to, `in ${same ? one.slice(0, -5) : one} ${(b - a + 12) % 12 === 1 ? 'and' : 'to'} ${two}`];
+      }),
+  ],
+  // early February, the end of this month, the first quarter of 2027
+  [
+    `\\b(?:the )?${PART}(?: of)?[ -](?:the )?(?:${M}(?:,? ${Y}\\b)?\\b|${Y}\\b|(this |last |next )?(month|year)\\b)`,
+    (m, now) => {
+      const d = new Date(now),
+        n = { last: -1, next: 1 }[m[5]?.trim()] || 0,
+        part = m[1],
+        cut = t => ({ back: partOf(t.back, part), ahead: partOf(t.ahead, part) });
+      if (m[2]) {
+        const f = y => partOf(monthOf(y, month(m[2])), part);
+        return /quarter/.test(part) ? null : dated(m[3], now, f);
+      }
+      if (m[4]) return cut(both(yearOf(+m[4])));
+      if (m[6] === 'month') return /quarter/.test(part) ? null : cut(both(monthOf(d.getFullYear(), d.getMonth() + n)));
+      return cut(both(yearOf(d.getFullYear() + n)));
+    },
+  ],
+  [
+    `\\bq([1-4])(?:[ /-]?(?:of )?${Y})?\\b`,
+    (m, now) => dated(m[2], now, y => [at(y, 3 * m[1] - 3), at(y, 3 * m[1]), `in the quarter ${spanned(at(y, 3 * m[1] - 3), at(y, 3 * m[1]))}`]), // prettier-ignore
+  ],
+  [
+    '\\b(this|next|last|the current) quarter\\b(?! of)',
+    (m, now) => {
+      const d = new Date(now),
+        k = Math.floor(d.getMonth() / 3) + ({ next: 1, last: -1 }[m[1]] || 0),
+        [a, b] = [at(d.getFullYear(), 3 * k), at(d.getFullYear(), 3 * k + 3)];
+      return both([a, b, `in the quarter ${spanned(a, b)}`]);
+    },
+  ],
+  // seasons need a year or a small word, as "the Arab Spring" and "the fall of a city" are no times
+  [
+    `\\b(?:(this|next|last) |(?:early|late|in|during|for|by|until|till|since|before|after) (?:the )?)?(spring|summer|autumn|fall|winter)(?:(?: of)?,? ${Y})?\\b(?! (?:of|offensives?|breaks?|waters?|festivals?|olympics?|games|storms?|uprising|schools?|camps?|sales?|in|from|apart|under)\\b)`,
+    (m, now) => {
+      if (!/ /.test(m[0])) return null;
+      const t = dated(m[3], now, season(m[2], now));
+      if (m[1] === 'last' && t.back[1] > now) return both(season(m[2])(new Date(t.back[1]).getFullYear() - 1));
+      return m[1] === 'next' ? both(t.ahead[0] > now ? t.ahead : season(m[2])(new Date(t.ahead[1]).getFullYear() + 1)) : t;
+    },
+  ],
+  [
+    '\\b(?:the )?(?:rest|remainder) of (?:the |this )?(week|month|year)\\b|\\blater (?:this|in the) (week|month|year)\\b',
+    (m, now) => {
+      const d = new Date(now),
+        unit = m[1] || m[2],
+        to = { week: plus(d.setHours(0, 0, 0, 0), 7 - ((d.getDay() + 6) % 7)), month: at(d.getFullYear(), d.getMonth() + 1), year: at(d.getFullYear() + 1, 0) }[unit]; // prettier-ignore
+      return both([now, to, `in the rest of this ${unit}, until ${day(to - HOUR)}`]);
+    },
+  ],
+  [
+    '\\b(?:(?:on|since|after|before|by|until|till|(around|over)|at) (?:the )?)?(christmas(?: eve| day)?|boxing day|new years? (?:eve|day))\\b',
+    (m, now) => {
+      if (m[0] === 'christmas') return null; // the Christmas market
+      const [mon, d] = /^c/.test(m[2])
+        ? [11, /eve/.test(m[2]) ? 24 : 25]
+        : m[2] === 'boxing day'
+          ? [11, 26]
+          : /eve/.test(m[2])
+            ? [11, 31]
+            : [0, 1];
+      return dated(0, now, y => {
+        const t = at(y, mon, d);
+        return m[1] ? [plus(t, -3), plus(t, 4), `around ${day(t)}`] : [t, plus(t, 1), `on ${day(t)}`];
+      });
+    },
+  ],
+  [
+    '\\b(?:in|of|this|during) (?:the )?new year\\b',
+    (m, now) => {
+      const d = new Date(now);
+      return both(yearOf(d.getFullYear() + (d.getMonth() > 5 ? 1 : 0)));
+    },
+  ],
+  // the 7th, without a month: the last one that was, or the next
+  [
+    `\\b(?:on|by|until|till|before|after|since) the (0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)\\b(?! (?:of|\\p{L}+))`,
+    (m, now) => {
+      const d = new Date(now),
+        days = [-2, -1, 0, 1, 2]
+          .map(k => at(d.getFullYear(), d.getMonth() + k, +m[1]))
+          .filter(t => new Date(t).getDate() === +m[1])
+          .map(t => [t, plus(t, 1), `on ${day(t)}`]);
+      return { back: days.filter(p => p[0] <= now).at(-1), ahead: days.find(p => p[1] > now) };
+    },
+  ],
   [`\\b${M} (?:the )?${D}(?!\\d)\\b(?:,? ${Y}\\b)?`, (m, now) => oneDay(m[2], m[1], m[3], now)],
   [`\\b${M},? ${Y}\\b`, (m, now) => oneMonth(m[1], m[2], now)],
   [
@@ -50,6 +196,8 @@ const RULES = [
     `(?<!\\b(?:long|protest|a|the|to) )\\b(${MONTHS.filter(m => m !== 'may').join('|')})\\b(?<!\\bmarch(?= (?:on|for|against|to|through)\\b))`,
     (m, now) => oneMonth(m[1], 0, now),
   ],
+  // "launches jan": in short only at the end, as Jan is a name
+  ['\\b(jan|feb|apr|aug|sept?|oct|nov|dec)\\b(?= launches\\b|\\W*$)', (m, now) => oneMonth(m[1], 0, now)],
   [
     '(?<!\\bthe )\\b(this|last|next) (year|month)\\b',
     (m, now) => {
@@ -80,6 +228,15 @@ const RULES = [
     `\\b(?:(last|past|previous)|(next|coming|following)) ${N} ${UNIT}\\b`,
     (m, now) => span(number(m[3]) * SIZE[m[4]], now, m[1] ? 'back' : 'ahead', amount(number(m[3]), m[4])),
   ],
+  // the coming weeks, in recent days
+  [
+    '\\b(last|past|recent|previous|next|coming|following|upcoming) (day|week|month)s\\b',
+    (m, now) => {
+      const [n, text] = { day: [7, '7 days'], week: [30, '30 days'], month: [90, '3 months'] }[m[2]];
+      return span(n, now, /last|past|recent|prev/.test(m[1]) ? 'back' : 'ahead', text);
+    },
+  ],
+  [`\\b${N} ${UNIT} from now\\b`, (m, now) => span(number(m[1]) * SIZE[m[2]], now, 'ahead', amount(number(m[1]), m[2]))],
   [
     `\\b(?:in|within)(?: the)?(?: space of)? ${N} ${UNIT}\\b`,
     (m, now) => span(number(m[1]) * SIZE[m[2]], now, '', amount(number(m[1]), m[2])),
@@ -121,7 +278,7 @@ const RULES = [
       return { back: of(n && n - 7), ahead: of(n) };
     },
   ],
-].map(([re, f]) => [new RegExp(re), f]);
+].map(([re, f]) => [new RegExp(re, 'u'), f]);
 /** So many days later, also over the change to summer time. */
 function plus(t, n) {
   const d = new Date(t);
@@ -175,9 +332,14 @@ const oneDay = (d, m, y, now) =>
 /**
  * The time in a question in small letters: { back, ahead, words, year }, or null. back is the time meant when the question is about the
  * past, ahead when it is about what comes: { from, to, text }. They only differ where the question leaves it open ("in March",
- * "this week"). words: the words it was written with. year: it is only a year, which can as well be a name ("the 2026 World Cup").
+ * "this week"). words: the words it was written with, left: the question without them. year: it is only a year, which can as well be a name ("the 2026 World Cup").
  */
 export function timeIn(s, now = Date.now()) {
+  // "by the end of January" is until January is over
+  const whole = / end of /.test(s);
+  s = s
+    .replace(/\b(by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?(?=(month|year|week)\b)/g, '$1 end of this ')
+    .replace(/\b(?:by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?/g, 'until ');
   for (const [re, f] of RULES) {
     const m = re.exec(s);
     if (!m) continue;
@@ -188,7 +350,7 @@ export function timeIn(s, now = Date.now()) {
         /\b(since|after|until|till|before|by)(?: the| last| this| next)? ?$/.exec(s.slice(0, m.index))?.[1] ||
         /^(since|after|until|till|before|by)\b/.exec(m[0])?.[1],
       turn = ([from, to, text], way) => {
-        const name = text.replace(/^(?:in|on) /, '');
+        const name = text.replace(/^(?:in|on|at) /, '');
         if (!edge) return { from, to, text };
         if (edge === 'since') return { from, to: now, text: `since ${day(from)}` };
         if (edge === 'after') return { from: to, to: way === 'back' && to < now ? now : Infinity, text: `after ${name}` };
@@ -199,7 +361,8 @@ export function timeIn(s, now = Date.now()) {
       back: turn(t.back, 'back'),
       ahead: edge === 'since' ? turn(t.back, 'back') : turn(t.ahead, 'ahead'),
       year: !!t.year,
-      words: new Set(m[0].split(/[^\p{L}\p{N}]+/u).concat(edge || [])),
+      words: new Set(m[0].split(/[^\p{L}\p{N}]+/u).concat(edge || [], whole ? ['end'] : [])),
+      left: `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`,
     };
   }
   return null;

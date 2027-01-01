@@ -327,6 +327,7 @@ const sent = await p.evaluate(async () => {
         [-97.7, 30.3],
       ].map(x => forCase({ title: 'Strong fire, 152 MW', kind: 'Fire', at, facts: [] }, x)),
     ),
+    pin: await forCase({ title: 'Your pin 2 km from Oslo', placeName: 'your pin 2 km from Oslo', facts: [] }, [10.75, 59.91]),
     claims: await forCase({ title: 'Italy', kind: 'Ransomware', facts: [] }, [11, 44.7]),
     sat: await forCase(
       { title: 'EXAMPLE 1', kind: 'Satellite', by: 'CelesTrak, orbits from 3 days ago', home: 'https://example.com/', facts: [] },
@@ -373,6 +374,7 @@ check(
   sent.strong[0].label !== sent.strong[1].label && /near .*Texas/.test(sent.strong[1].label),
   sent.strong.map(f => f.label),
 );
+check('a pin is written down by its position, not as “your pin”', sent.pin.label === '59.91000, 10.75000', sent.pin);
 check('a list for a country is not taken for the country', sent.claims.label === 'Ransomware: Italy', sent.claims);
 check(
   'a source is written down without words that are soon wrong, and with its page when the thing has none',

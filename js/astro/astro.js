@@ -20,7 +20,7 @@ import {
   zoneName,
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { findPlaces } from '../core/geo.js';
+import { findPlaces, notAName } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
 import { cometEvents, lapOf } from './comets.js';
 import { story } from './craft.js';
@@ -101,7 +101,6 @@ function readDate(v, tell = toast) {
 }
 
 const GREENWICH = { name: 'Greenwich', lat: 51.48, lon: 0 };
-/** The place that somebody looks at in another part of the app, if it has a name. */
 /** The place in an address such as #/astro/sky/41.8781,-87.6298,Chicago, or null. The address then forgets it, so that Back does not set it again. */
 function inAddress() {
   const [la, lo, ...name] = (location.hash.split('/')[3] || '').split(',');
@@ -113,8 +112,9 @@ function inAddress() {
     return null;
   }
 }
+/** The place that somebody looks at in another part of the app, or null. */
 const elsewhere = () =>
-  here()?.name ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
+  here() ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
 
 export async function astro() {
   const S = {
@@ -724,7 +724,8 @@ export async function astro() {
             h(
               'p',
               { class: 'err' },
-              `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
+              notAName(q) ||
+                `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
             ),
           );
       },
@@ -740,6 +741,7 @@ export async function astro() {
             l,
             btn(`Look up “${q}” on the internet`, () => outside(q), 'sm'),
           );
+        if (q === S.place.name) return set(out); // "My location" and "your pin 12 km from Oslo" are in no list
         outside(q);
       };
     return panel(

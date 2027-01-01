@@ -282,7 +282,7 @@ export async function cameras() {
     ]
       .filter(([f]) => l.some(f))
       .map(k => k[1]);
-    return `Here ${l.length === 1 ? 'is' : 'are'} ${plural(l.length, 'camera')} with ${kinds.join(kinds.length > 2 ? ', ' : ' or ') || 'a page of their own'}`;
+    return `Here ${l.length === 1 ? 'is' : 'are'} ${plural(l.length, 'camera')} with ${kinds.join(kinds.length > 2 ? ', ' : ' or ') || (l.length === 1 ? 'a page of its own' : 'a page of their own')}`;
   };
 
   /* The buttons for places. The first row has the largest groups, the second the areas of the chosen one. The numbers follow the kind. */
@@ -384,7 +384,7 @@ export async function cameras() {
     same = btn('', () => show(here()), '', { hidden: true });
   function offerHere() {
     const p = here();
-    same.hidden = !(p?.name || p?.own) || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
+    same.hidden = !p || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
     same.textContent = p ? 'Near ' + (p.own ? OWN : p.name) : '';
   }
 
@@ -495,7 +495,7 @@ export async function cameras() {
           show({ ...last, own: last.own || last.name === OWN }, { quiet: true });
         // who has chosen nothing here yet begins with the place from another part of the app; where the reader is waits for a press
         const h = here();
-        if (!chosen && h?.name && !h.own && h.by !== 'cams') {
+        if (!chosen && h && !h.own && h.by !== 'cams') {
           if (addressOf(h) !== addressOf(at)) show(h, { quiet: true, lent: true });
         } else if (!title.textContent) draw();
       }

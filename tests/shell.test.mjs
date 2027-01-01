@@ -98,7 +98,7 @@ await Promise.all([
         p.evaluate(() =>
           Math.max(...[...document.querySelectorAll('#view, #view *')].map(e => (e.clientHeight > 100 ? e.scrollTop : 0))),
         );
-    await p.waitForSelector('#view .panel li, #view .panel a[target]', { timeout: 20000 });
+    await p.locator('#view .panel a[target] >> visible=true').first().waitFor({ timeout: 20000 });
     await p.evaluate(() => {
       for (const e of document.querySelectorAll('#view *'))
         if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 300) e.scrollTop = 250;

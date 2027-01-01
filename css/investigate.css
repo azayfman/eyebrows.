@@ -765,6 +765,15 @@
 .tabbar [aria-current] small {
   color: #d9cdf2;
 }
+.tabbar .tight small {
+  display: none;
+}
+.tabbar .tight button {
+  padding: 3px 8px;
+}
+.tabbar .tight [aria-haspopup] {
+  column-gap: 6px;
+}
 .tabbar .begins {
   position: relative;
   margin-left: 11px;
@@ -823,6 +832,14 @@
 }
 
 /* Around a place */
+.goto.full input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.around tr > td:nth-of-type(1) .fine {
+  white-space: nowrap;
+}
 .around table {
   width: 100%;
   border-collapse: collapse;

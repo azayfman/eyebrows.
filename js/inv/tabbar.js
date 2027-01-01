@@ -45,7 +45,30 @@ export function tabbar(go, of) {
         h('span', label),
         h('span', { class: 'down', 'aria-hidden': 'true' }),
       );
-  /** Three ways to show the parts, the roomiest first. */
+  /** Two parts by themselves, and a menu for each group. tight: the names alone. */
+  const groups = tight => () =>
+    h(
+      'nav',
+      { class: tight ? 'tabs tight' : 'tabs', 'aria-label': 'Parts of Investigate' },
+      PARTS.flatMap(([group, ...l]) => {
+        const on = l.find(x => x[0] === now);
+        return group
+          ? drop(group, on ? [on[1], h('small', group)] : group, () => items(l), on)
+          : l.map(x =>
+              h(
+                'button',
+                {
+                  type: 'button',
+                  'data-key': x[0],
+                  'aria-current': x[0] === now ? 'page' : null,
+                  onclick: () => go(x[0]),
+                },
+                face(x),
+              ),
+            );
+      }),
+    );
+  /** The ways to show the parts, the roomiest first. */
   const ways = [
     () => {
       strip = tabs(
@@ -57,28 +80,8 @@ export function tabbar(go, of) {
       [...strip.children].forEach((b, i) => i && first.has(all[i][0]) && b.classList.add('begins'));
       return strip;
     },
-    () =>
-      h(
-        'nav',
-        { class: 'tabs', 'aria-label': 'Parts of Investigate' },
-        PARTS.flatMap(([group, ...l]) => {
-          const on = l.find(x => x[0] === now);
-          return group
-            ? drop(group, on ? [on[1], h('small', group)] : group, () => items(l), on)
-            : l.map(x =>
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    'data-key': x[0],
-                    'aria-current': x[0] === now ? 'page' : null,
-                    onclick: () => go(x[0]),
-                  },
-                  face(x),
-                ),
-              );
-        }),
-      ),
+    groups(),
+    groups(true),
     () =>
       h(
         'nav',
@@ -93,7 +96,7 @@ export function tabbar(go, of) {
   ];
   function draw() {
     const room = bar.clientWidth,
-      held = bar.contains(document.activeElement) && document.activeElement.dataset.key;
+      held = bar.contains(document.activeElement) ? document.activeElement.dataset.key || 'on' : ''; // the keyboard is in the line
     if (!room) return; // not on screen yet
     for (const way of ways) {
       strip = null;
@@ -101,7 +104,10 @@ export function tabbar(go, of) {
       set(bar, el);
       if (el.scrollWidth <= room) break;
     }
-    if (held != null) (bar.querySelector(`[data-key="${held}"]`) || bar.querySelector('button')).focus({ preventScroll: true });
+    if (held)
+      (bar.querySelector(`[data-key="${held}"]`) || bar.querySelector('[aria-current], [aria-selected="true"]'))?.focus({
+        preventScroll: true,
+      });
   }
   let wide = 0;
   new ResizeObserver(() => {
@@ -109,7 +115,7 @@ export function tabbar(go, of) {
     wide = bar.clientWidth;
     draw();
   }).observe(bar);
-  document.fonts?.ready.then(draw); // other letters are wider or narrower
+  document.fonts?.addEventListener('loadingdone', draw); // letters that come later are wider or narrower
   bar.pick = id => {
     now = id;
     strip ? strip.pick(id) : draw();

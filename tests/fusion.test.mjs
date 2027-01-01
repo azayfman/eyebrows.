@@ -9,7 +9,8 @@ import { SRC, assess, digest, gapText, gaps, keyBelow, keyOf, mergeQuakes, rhyth
 import { byCountry, stories } from '../js/fusion/stories.js';
 import { timeIn } from '../js/fusion/when.js';
 import { hasWord, inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
-import { apart, cuts, leftOut, losses, ofOne, sizeName, WITNESSES } from '../js/map/outages.js';
+import { apart, cuts, leftOut, listed, losses, measure, ofOne, sizeName, suspects, upTo, WITNESSES } from '../js/map/outages.js';
+import { listedDrop, signal } from './ioda.mjs';
 const { check, done } = checks('fusion'),
   now = Date.now(),
   hour = 36e5,
@@ -436,68 +437,128 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
 
 /* internet outages: what IODA measures, without the noise */
 {
-  const t = now / 1e3,
-    // IODA's score is the share that was lost, in per cent, times the minutes
-    row = (cc, ago, minutes, datasource = 'bgp', deep = 30) => ({
-      location: 'country/' + cc,
-      start: t - ago * 3600,
-      duration: minutes * 60,
-      datasource,
-      score: deep * minutes,
-    }),
+  const t = Math.floor(now / 18e5) * 1800,
+    drop = (cc, ago, minutes, source = 'bgp', deep = 30, more = {}) => ({ cc, ago, hours: minutes / 60, source, deep, ...more }),
+    row = (...d) => listedDrop(drop(...d), t),
+    // IODA's list, and what the signals show of it
+    seen = (l, usual) => {
+      const lines = new Set(l.map(d => d.source + ' ' + d.cc));
+      return measure(
+        l.map(d => listedDrop(d, t)),
+        [...lines].map(k => signal(l, k.split(' ')[1], k.split(' ')[0], { until: t, from: t - 50 * 86400, usual })),
+      );
+    },
     codes = (n, from = 0) => Array.from({ length: n }, (_, i) => 'Z' + String.fromCharCode(65 + from + i)),
     l = cuts(
-      [
-        row('LY', 30, 300),
-        row('LY', 24.5, 30),
-        row('AF', 40, 15),
-        row('PY', 50, 30),
-        row('PY', 50, 30, 'ping-slash24'),
-        row('BR', 60, 600, 'merit-nt'),
-        row('VE', 200, 600),
-        row('MO', 45, 600, 'bgp', 4), // a small part of it for long is no news
+      seen([
+        drop('LY', 30, 300),
+        drop('LY', 24.5, 30),
+        drop('AF', 40, 15),
+        drop('PY', 50, 30),
+        drop('PY', 50, 30, 'ping-slash24'),
+        drop('BR', 60, 600, 'merit-nt', 90),
+        drop('CO', 60, 600, 'gtr', 40), // a holiday does that
+        drop('VE', 200, 600),
+        drop('MO', 45, 600, 'bgp', 4), // a small part of it for long is no news
         // one who reports the routes is silent: a little less everywhere. Or the computer that asks has a fault: everybody seems gone
-        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map((c, i) => row(c, 70 + i / 60, 90, 'bgp', 5 + i)),
-        ...codes(25).map(c => row(c, 90, 90, 'ping-slash24', 92)),
-      ],
+        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map((c, i) => drop(c, 70 + i / 60, 90, 'bgp', 5 + i)),
+        ...codes(25).map(c => drop(c, 90, 90, 'ping-slash24', 92)),
+        // back after an hour and a half, but still open in IODA's list
+        drop('PF', 120, 120 * 60, 'ping-slash24', 26, { real: 1.5 }),
+      ]),
       t,
     ),
     cc = l.map(x => x.cc[0]);
-  check('an outage counts from an hour on, or when two measurements show it', String(cc.sort()) === 'LY,PY', cc);
-  const ly = l.find(x => x.cc[0] === 'LY');
+  check('an outage counts from an hour on, or when two measurements show it', String(cc.sort()) === 'LY,PF,PY', cc);
+  const ly = l.find(x => x.cc[0] === 'LY'),
+    pf = l.find(x => x.cc[0] === 'PF');
   check(
     'two drops shortly after each other are one outage, and it says how deep it was',
-    /30% fewer\), for 6 hours/.test(ly.text) && /Libya/.test(ly.title),
+    /up to 30% fewer\), for 6 hours/.test(ly.text) && /Libya/.test(ly.title),
     ly,
   );
-  const cable = cuts(
-    ['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => row(c, 20, 90, 'ping-slash24', 25)),
-    t,
+  check('what IODA leaves open ends when the signal is back', /up to 26% fewer\), for 2 hours/.test(pf.text), pf);
+  const going = cuts(seen([drop('GA', 72, 72 * 60, 'ping-slash24', 97, { alarm: 40 })]), t);
+  check(
+    'one that goes on says so, with its worst moment',
+    /up to 97% fewer\), still going on after 3 days/.test(going[0]?.text),
+    going,
   );
+  const cable = cuts(seen(['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => drop(c, 20, 90, 'ping-slash24', 25))), t);
   check(
     'a deep drop that a few countries share is a broken cable, not a fault',
     cable.length === 7 && cable.every(x => /6 other countries fell at the same moment/.test(x.text)),
     cable[0],
   );
+  const slow = cuts(seen(['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => drop(c, 20, 90, 'bgp', 25, { alarm: 2 }))), t);
+  check('also when it was shallow as the alarm went off', slow.length === 7, slow);
   const all = [
-      ...codes(25).map((c, i) => row(c, 238, 238 * 60, 'bgp', 1 + i / 2)), // began long before and goes on
-      row('LY', 30, 12 * 60, 'bgp', 40), // half of it lies in the last 24 hours
-      row('LY', 5, 20, 'bgp', 60),
-      row('PR', 50, 50 * 60, 'merit-nt', 80),
-      row('MK', 36 * 24, 36 * 24 * 60, 'ping-slash24', 26), // one whose end was not seen
+      ...codes(25).map((c, i) => drop(c, 238, 238 * 60, 'bgp', 1 + i / 2)), // began long before and goes on
+      drop('LY', 30, 12 * 60, 'bgp', 90, { alarm: 40 }), // half of it lies in the last 24 hours
+      drop('LY', 5, 20, 'bgp', 60),
+      drop('PR', 50, 50 * 60, 'merit-nt', 80),
+      drop('MK', 36 * 24, 36 * 24 * 60, 'ping-slash24', 26), // one whose end was not seen
+      drop('PF', 10 * 24, 10 * 24 * 60, 'ping-slash24', 26, { real: 2 }),
     ],
-    day = losses(all, t - 86400, t);
+    day = losses(seen(all), t - 86400, t);
   check(
-    'only the part of a drop inside the period counts, and what 25 countries share is left out',
+    'only the part of a drop inside the period counts, at its worst, and what 25 countries share is left out',
     day.lands.map(x => x.cc + x.weak).join() === 'LYfalse,PRtrue' &&
       day.lands[0].drops.map(x => [sizeName(x), Math.round(x.deep), x.secs / 3600].join()).join(';') ===
-        'Large,40,6;Large,60,' + 1 / 3 &&
-      day.shared.n === 25,
+        'Very large,90,6;Large,60,' + 1 / 3 &&
+      day.shared.n === 25 &&
+      !day.unread.length,
     day,
   );
   const said = leftOut(day.shared, x => new Date(x).getUTCDate());
   check('and that is told', /^Left out: 25 countries that fell by 1 to 13% together/.test(said), said);
-  check('a drop ends after two weeks when nobody saw its end', !losses(all, t - 7 * 86400, t).lands.some(x => x.cc === 'MK'));
+  const raw = all.map(d => listedDrop(d, t));
+  check(
+    'only what can be a drop of its own is looked at in the signals',
+    suspects(raw, t - 86400, t).map(x => x.location.slice(8)).sort().join() === 'LY,LY,PF,PR',
+    suspects(raw, t - 86400, t),
+  ); // prettier-ignore
+  check(
+    'a drop that could not be looked at is not told, and its signal is named',
+    losses(raw, t - 86400, t).lands.length === 0 &&
+      losses(raw, t - 86400, t)
+        .unread.sort()
+        .join() === 'bgp,merit-nt,ping-slash24',
+    losses(raw, t - 86400, t),
+  );
+  const week = losses(seen(all), t - 7 * 86400, t).lands.map(x => x.cc);
+  check('a drop ends after two weeks when nobody saw its end, or when the signal is back', !/MK|PF/.test(week), week);
+  // Google is asked less at night, and some signals jump all the time
+  const wave = x => 1000 + 800 * Math.sin((x % 86400) / 13750.98),
+    jumpy = x => (Math.floor(x / 1800) % 5 ? 1000 : 600),
+    google = listed(seen([drop('NI', 20, 300, 'gtr', 40)], wave)).drops,
+    often = listed(seen([drop('NF', 20, 300, 'gtr', 0)], jumpy));
+  check(
+    'Google traffic is compared with the same time of other days',
+    google.length === 1 && Math.round(google[0].deep) === 40 && google[0].duration === 5 * 3600,
+    google,
+  );
+  check('a fall that the signal often has is none', !often.drops.length && often.usual === 1, often);
+  const high = listed(seen([drop('IQ', 20, 300, 'merit-nt', 97)], x => (Math.floor(x / 1800) % 5 ? 1000 : 5000))).drops;
+  check('one that often jumps up does not hide a fall', high.length === 1 && high[0].duration === 5 * 3600, high);
+  const again = listed(
+    seen([
+      drop('SY', 100, 100 * 60, 'ping-slash24', 30, { real: 5 }),
+      drop('SY', 50, 3 * 60, 'ping-slash24', 24),
+      drop('SY', 20, 3 * 60, 'ping-slash24', 12),
+    ]),
+  ).drops;
+  check(
+    'a second fall counts when it is deep enough for an alarm of its own',
+    again.filter(x => x.start === t - 100 * 3600 && x.duration === 5 * 3600).length === 1 &&
+      again.every(x => x.start !== t - 100 * 3600 || Math.round(x.deep) === 30),
+    again,
+  );
+  check(
+    'the size goes by the number that is written',
+    [4.4, 4.6, 19.5, 49.6].map(deep => sizeName({ deep, duration: 7200 }) + ' ' + upTo(deep)).join() ===
+      'Small up to 4%,Medium up to 5%,Large up to 20%,Very large up to 50%',
+  );
   // of one country: those asked about with it show what was no drop of its own
   const one = ofOne('ER', [...['ER', ...WITNESSES.slice(0, 7)].map(c => row(c, 900, 60, 'bgp', 12)), row('ER', 700, 60)]);
   check('the drops of one country do not hold those that all had', one.left === 1 && one.own.length === 1, one);

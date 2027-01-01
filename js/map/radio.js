@@ -110,6 +110,7 @@ function station(s, rough) {
       ['Sound', [s.codec !== 'UNKNOWN' && s.codec, s.bitrate > 0 && num(s.bitrate) + ' kbit/s'].filter(Boolean).join(', ')],
       ['Last answered', when(s.lastcheckoktime_iso8601)],
     ],
+    ...(rough && { zoomTo: 0 }),
     links: [
       /^https?:\/\//.test(s.homepage || '') && ['The station’s own page', s.homepage],
       ['This entry at the Radio Browser', 'https://www.radio-browser.info/history/' + encodeURIComponent(s.stationuuid)],

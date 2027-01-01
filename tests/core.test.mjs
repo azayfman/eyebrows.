@@ -399,6 +399,23 @@ for (const s of ['30UXC9931016', '30U XC 99 3101', '30UXC12345678901'])
     [a, b],
   );
   check('a clock time without a zone stays one', c.at === '2026-05-01T13:04:05' && c.dir === null, c);
+  const how = near => [geoLink({ lat: 1, lon: 2, near }), readGeoLink(geoLink({ lat: 1, lon: 2, near })).near];
+  check(
+    'a link into Geoint says when a place is more than one spot, as a country is, and nothing for a street',
+    JSON.stringify([0, 11, 15, undefined].map(how)) ===
+      JSON.stringify([
+        ['#/investigate/geoint/1.000000,2.000000/near=0', 0],
+        ['#/investigate/geoint/1.000000,2.000000/near=11', 11],
+        ['#/investigate/geoint/1.000000,2.000000', undefined],
+        ['#/investigate/geoint/1.000000,2.000000', undefined],
+      ]),
+    [0, 11, 15, undefined].map(how),
+  );
+  check(
+    'and what somebody wrote there that is no such number is left out',
+    ['x', '-3', '40', ''].every(v => readGeoLink('#/investigate/geoint/1,2/near=' + v).near === undefined),
+    ['x', '-3', '40', ''].map(v => readGeoLink('#/investigate/geoint/1,2/near=' + v).near),
+  );
   check('other addresses are none', !readGeoLink('#/investigate/geoint') && !readGeoLink('#/investigate/geoint/95,10'));
 }
 for (const s of [

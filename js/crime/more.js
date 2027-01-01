@@ -844,7 +844,7 @@ export const MORE = [
     ...AMERICA,
     lag: 0,
     late: 'minutes later',
-    spot: 'area',
+    spot: 9,
     slack: 60,
     wide: 50,
     every: 10,

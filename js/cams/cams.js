@@ -1,7 +1,7 @@
 // The screen "Cameras": type a place and watch the public cameras around it, live video first.
 import { h, set, btn, panel, num, plural, fold, compact } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { km, localPlaces } from '../core/geo.js';
+import { km, localPlaces, viewFor } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
@@ -175,7 +175,7 @@ export async function cameras() {
     location.hash = '#/map/surveillance';
     const W = (await import('../map/map.js')).worldView();
     W.setModule('surveillance');
-    W.go({ name: d.title, lat: x.la, lon: x.lo, zoom: 13 });
+    W.go({ name: d.title, lat: x.la, lon: x.lo, zoom: viewFor(d.zoomTo, 13) });
     W.select(d, [x.lo, x.la]);
   }
 

@@ -815,9 +815,10 @@ await Promise.all([
     /* how often a picture is asked for, and where a camera stands that has no exact place */
     const facts = await p.evaluate(async () => {
       const at = f => import(new URL(f, document.baseURI).href),
-        [{ pace, fresh, near, camera }, { roadCam, viewCam }] = await Promise.all([
+        [{ pace, fresh, near, camera }, { roadCam, viewCam }, { kept }] = await Promise.all([
           at('js/cams/camera.js'),
           at('js/map/layers.js'),
+          at('js/cams/big.js'),
         ]),
         road = r => roadCam(['Quick', 'Slow'], r, [10, 300]),
         slow = road(['B', 40, -105, 'https://pic.test/b', 1]),
@@ -837,6 +838,12 @@ await Promise.all([
         film: await near(road(['Motorway A1, its cameras in turn', 49.6, 6.2, '', 1, 'https://live.test/a1.m3u8'])),
         park: await near(viewCam(['Parks'], ['Lake', 44.1, -110.1, 'https://pic.test/l', 0, '', '', 'Old Park', 0, '', 1])),
         spot: await near(viewCam(['Parks'], ['Lake', 39.74, -104.99, 'https://pic.test/l', 0, '', '', 'Old Park', 0])),
+        closer: [
+          road(['Motorway A1, its cameras in turn', 49.6, 6.2, '', 1, 'https://live.test/a1.m3u8']),
+          viewCam(['Parks'], ['Lake', 44.1, -110.1, 'https://pic.test/l', 0, '', '', 'Old Park', 0, '', 1]),
+          viewCam(['Buoys'], ['Buoy 41041', 14.3, -46.1, 'https://pic.test/b', 2, '', '', '', 0]),
+          slow,
+        ].map(d => [d.zoomTo ?? 'street', kept(d, { la: 1, lo: 2 }).zoomTo ?? 'street'].join()),
       };
     });
     const twice = await p.evaluate(async () => {
@@ -862,6 +869,11 @@ await Promise.all([
       'a camera saved from its tile and from its card on the map is one item in a case, also when its name begins with a digit',
       twice.length === 4 && twice.every(([a, b, one]) => a === b && one),
       twice,
+    );
+    check(
+      '“Go closer” shows the way of cameras in turn, a park, and the sea around a buoy, and the street only for a camera that stands there',
+      facts.closer.join(' ') === '11,11 10,10 0,0 street,street',
+      facts.closer,
     );
     check(
       'a picture is asked for as often as its owner makes one, and large ones less often',

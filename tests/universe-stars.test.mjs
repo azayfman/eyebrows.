@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
 import { absOfSize, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
-import { browser, checks, context, open, rough, serve, together } from './lib.mjs';
+import { SLOW, browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
 /* ---- the files ---- */
@@ -354,9 +354,7 @@ const look = async () => {
         document.querySelector('canvas.space')?.universe?.layers.has(l),
       ),
     null,
-    {
-      timeout: 30000,
-    },
+    { timeout: 30000 * Math.min(SLOW, 3) },
   );
   await uni(p, `await U.ready; U.play(false);`);
   const found = await uni(

@@ -427,7 +427,7 @@ const jobs = [
     await p.evaluate(() => S.map.jumpTo({ center: [-84.4, 33.75], zoom: 12.2 }));
     check(
       'from close up each reader is there',
-      await until(p, () => S.viewData.alpr?.n > 1000, null, 15000),
+      await until(p, () => S.viewData.alpr?.n > 1000),
       gets.filter(g => /alpr/.test(g)),
     );
     const readers = await row(/^License plate readers/);

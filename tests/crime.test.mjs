@@ -1192,6 +1192,16 @@ const circles = p => {
     };
   return { free, fits, fitted };
 };
+/* "Happening now" on a phone: whether all of the United States lies between the buttons at the top of the map and the board. */
+const allOfUS = p => {
+  const at = () =>
+    p.evaluate(() => {
+      const top = S.map.getContainer().getBoundingClientRect().top,
+        y = lat => S.map.project([-95, lat]).y + top;
+      return [top + S.covered().top, y(49), y(30), document.querySelector('.board .panel').getBoundingClientRect().top];
+    });
+  return { at, inSight: () => until(async () => (await at()).every((y, i, l) => !i || y > l[i - 1])) };
+};
 /* early: runs in the page before the app does */
 const start = async (hash, answers, { early, ...opts } = {}) => {
   const asked = [],
@@ -2401,6 +2411,7 @@ const jobs = [
     for (const i of [1, 2]) {
       await p.getByRole('tab', { name: 'Happening now' }).tap();
       await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
+      check(`what is happening now lies above the complete board, ${i}`, await allOfUS(p).inSight(), await allOfUS(p).at());
       await p.getByRole('tab', { name: 'Near a place' }).tap();
       await t.says(/3 reported crimes/);
       const seen = await fitted();
@@ -2522,15 +2533,11 @@ const jobs = [
     check('and after a look at another section', fits(seen), seen);
     await p.getByRole('tab', { name: 'Happening now' }).tap();
     await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
-    const calls = () => {
-      const top = S.map.getContainer().getBoundingClientRect().top,
-        y = lat => S.map.project([-95, lat]).y + top;
-      return [top + S.covered().top, y(49), y(30), document.querySelector('.board .panel').getBoundingClientRect().top];
-    };
+    const usa = allOfUS(p);
     check(
       'what is happening now is looked at from afar, and the United States lie in the part that is free',
-      await until(async () => (await p.evaluate(calls)).every((y, i, l) => !i || y > l[i - 1])),
-      await p.evaluate(calls),
+      await usa.inSight(),
+      await usa.at(),
     );
     await p.getByRole('tab', { name: 'Near a place' }).tap();
     await t.says(/3 reported crimes/);

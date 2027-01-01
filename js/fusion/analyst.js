@@ -20,7 +20,7 @@ const TOPICS = [
   [
     'launches',
     ['launches'],
-    /\b(rockets?|space(craft)?|satellites?) launch\w*|\blaunch(es)? (of )?(a )?rockets?\b|\brockets?\b|\blift ?offs?\b|\b(next|upcoming|planned|scheduled) launch(es)?\b|\blaunch(es)? (today|tomorrow|this week|next week|this month)\b/g,
+    /\b(rockets?|space(craft)?|satellites?) launch\w*|\blaunch(es)? (of )?(a )?rockets?\b|\brockets?\b|\blift ?offs?\b|\b(next|upcoming|planned|scheduled)\b.{0,30}\blaunch(es)?\b|\blaunch(es)? (today|tomorrow|this|next|in|from|by)\b|\blaunch(es)?\W*$/g,
     'launch launches launched next upcoming planned scheduled schedule soon space start starts',
   ],
   [
@@ -44,7 +44,7 @@ const TOPICS = [
   [
     'ransom',
     ['ransom'],
-    /\bransomware\b|\bransom\b|\b(cyber|hacker|ransomware) gangs?\b/g,
+    /\bransomware\b|\bransom\b|\b(cyber|hacker|ransomware) gangs?\b|\bgangs?\b(?=.*\b(compan(y|ies)|firms?|hospitals?|business(es)?|banks?|schools?|victims?|data)\b)/g,
     'gang gangs victim victims company companies firm firms attack attacks attacked group groups claimed',
   ],
   [
@@ -67,6 +67,16 @@ const TOPICS = [
   ],
   ['gdacs', ['gdacs'], /\b(natural )?disasters?( alerts?)?\b/g, 'alert alerts natural'],
 ];
+/* How ransomware.live files the victims, by the words people use for them. */
+const TRADES = [
+  [/^(hospitals?|clinics?|doctors?|medical)$/, 'Healthcare'],
+  [/^(banks?|insurers?|insurance)$/, 'Financial Services'],
+  [/^(schools?|universit(y|ies)|colleges?)$/, 'Education'],
+  [/^(factor(y|ies)|makers?)$/, 'Manufacturing'],
+  [/^(shops?|stores?)$/, 'Retail'],
+  [/^(hotels?|restaurants?)$/, 'Hospitality'],
+];
+const MONTHS = 'january february march april may june july august september october november december'.split(' ');
 const ASKING = new Set(
   `a about across after all am an and any anything anyone anywhere are around as at be been being big biggest between by can cases claims could
   countries country current currently day days did do does down during each else ever everything everywhere find for from get give going had
@@ -115,7 +125,9 @@ export function analyst(q, x) {
     // an app and a word for blocking: that is a question about censorship, whichever way round it is asked
     banned = apps.length > 0 && !!s.match(BLOCKED);
   let topic = banned ? TOPICS.find(t => t[0] === 'ooni') : TOPICS.find(([, , re]) => s.match(re));
-  if (topic?.[0] === 'launches' && /\bmissiles?\b/.test(s)) topic = null;
+  // “Russia launches an attack” is no launch of that kind
+  if (topic?.[0] === 'launches' && /\b(missiles?|drones?|attacks?|strikes?|offensive|operation|war|campaign)\b/.test(s))
+    topic = null;
   if (!topic && !loud && /\bWHO\b/.test(q)) topic = TOPICS.find(t => t[0] === 'who');
   const idle = new Set((topic?.[3] || '').split(' ')),
     // the words to look for: everything that is not a country, a topic or part of the question itself
@@ -131,6 +143,7 @@ export function analyst(q, x) {
             const k = fold(w);
             if (topic && k.replace(topic[2], '') !== k && !apps.includes(k)) return false;
             if (banned && k.replace(BLOCKED, '') !== k) return false;
+            if (topic?.[0] === 'launches' && MONTHS.includes(k)) return false;
             if (!loud && capitals(w) && k !== 'who') return true;
             return k.length > 2 && !ASKING.has(k) && !idle.has(k);
           })
@@ -146,17 +159,25 @@ export function analyst(q, x) {
       const g = gapText(x.state, x.off);
       return { t: g.length ? g.join('\n') : 'Every source answered.' };
     }
-    if (/\bwhat(s| is| has)? (new|changed)\b|\bsince (i|my) (was|last)\b|\bnew since\b/.test(s))
+    if (
+      /\bwhat(s| is| has)? (new|changed)\b|\bsince (i|my) (was|last)\b|\bnew since\b/.test(s) &&
+      rest.every(w => /^(chang\w*|visit\w*|arriv\w*|check\w*|look\w*|open\w*)$/i.test(w))
+    )
       return x.first
         ? { t: 'This is your first visit, so there is nothing to compare with yet.' }
         : { t: `${plural(x.fresh.length, 'item')} arrived since ${when(x.since)}.`, items: inOrder(x.fresh, now), gap: lack() };
     if (
-      /\b(matters?|important|biggest|top|main|summary|summari[sz]e|overview|briefing|going on|happening|news)\b/.test(s) &&
+      /\b(matters?|important|biggest|top|main|summary|summari[sz]e|overview|briefing|going on|happen(ing|ed|s)?|news)\b/.test(
+        s,
+      ) &&
       rest.every(w => /^(important|summary|overview|briefing|summari[sz]e)$/i.test(w))
     )
       return {
-        t: assess(x.items, x.state, x.off, told)
-          .map(l => `${SURE[l[0]][0]}: ${l[1]}`)
+        t: [
+          /\byesterday\b/.test(s) && 'This is about the last three days. It does not tell single days apart.',
+          ...assess(x.items, x.state, x.off, told).map(l => `${SURE[l[0]][0]}: ${l[1]}`),
+        ]
+          .filter(Boolean)
           .join('\n'),
         gap: lack(),
         all: true,
@@ -165,7 +186,12 @@ export function analyst(q, x) {
   if (!topic && !lands.length && !rest.length) return null;
 
   const span = spanOf(s),
-    said = rest.map(w => `“${w}”`).join(rest.length > 2 ? ', ' : ' and '),
+    said = rest
+      .map(w => {
+        const trade = topic?.[0] === 'ransom' && TRADES.find(([re]) => re.test(fold(w)))?.[1];
+        return trade ? `“${w}” or in the line of business “${trade}”` : `“${w}”`;
+      })
+      .join(rest.length > 2 ? ', ' : ' and '),
     where = places.length ? places.map(p => p.said).join(' or ') : lands.map(the).join(' or '),
     at =
       where && ` ${topic && !['ransom', 'hack'].includes(topic[0]) ? (topic[0] === 'launches' ? 'from' : 'in') : 'on'} ${where}`,
@@ -173,7 +199,11 @@ export function analyst(q, x) {
     inLand = i => !lands.length || i.cc.some(c => lands.includes(c)),
     here = i =>
       places.length ? places.some(p => atPlace(i, p)) || (whole.length && i.cc.some(c => whole.includes(c))) : inLand(i),
-    terms = searchTerms(rest.join(' '), null),
+    trades = topic?.[0] === 'ransom' ? TRADES.filter(([re]) => rest.some(w => re.test(fold(w)))) : [],
+    terms = searchTerms(rest.join(' '), null).map(t => {
+      const trade = trades.find(([re]) => re.test(fold(t.say)))?.[1];
+      return trade ? { ...t, test: i => t.test(i) || (i.text || '').startsWith(trade) } : t;
+    }),
     // entries of the lists meant; the old ones too, as somebody who asks for a list wants all of it
     pool = [...x.items, ...back].filter(i => (!topic || topic[1].includes(i.feed)) && (topic || !i.back)),
     since = l => when(Math.min(...l.map(i => i.at))),
@@ -182,8 +212,9 @@ export function analyst(q, x) {
   /* ---- launches: the only list that looks ahead ---- */
   if (topic?.[0] === 'launches') {
     const plan = pool.filter(i => i.at > now - HOUR).sort((a, b) => a.at - b.at),
-      l = plan.filter(i => here(i) && terms.every(t => t.test(i))),
-      with_ = rest.length ? ` with ${said}` : '',
+      month = MONTHS.findIndex(m => new RegExp(`\\b${m}\\b`).test(s)),
+      l = plan.filter(i => here(i) && terms.every(t => t.test(i)) && (month < 0 || new Date(i.at).getMonth() === month)),
+      with_ = `${rest.length ? ` with ${said}` : ''}${month < 0 ? '' : ` in ${MONTHS[month][0].toUpperCase()}${MONTHS[month].slice(1)}`}`,
       line = i => `${i.title}, ${i.loose ? `around ${day(i.at)}, day not fixed yet` : when(i.at)}`,
       start = new Date(now).setHours(24, 0, 0, 0),
       soon = span && l.filter(i => (span.tomorrow ? i.at >= start && i.at < start + DAY : i.at < now + span.days * DAY)),

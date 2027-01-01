@@ -85,7 +85,7 @@ export async function fusion() {
       raw: new Map(), // feed -> its items
       items: [], // all that count: what has happened, newest first, then what is planned, soonest first
       back: [], // entries too old or too small to count. The search and the analyst still find them
-      told: [], // stories: items of several sources about the same event
+      told: null, // stories: items of several sources about the same event. Worked out by told() when something shows them
       state: {}, // feed -> { busy, n, at, err, late, from: outlet -> since when its headlines are complete, quiet: newest entry, when old }
       at: 0,
       tab: pref('fus.tab', 'over'), // arrange() goes back to the overview when this screen has no such tab
@@ -307,11 +307,12 @@ export async function fusion() {
     });
     S.items = l.filter(x => !x.back);
     S.back = l.filter(x => x.back);
-    S.told = stories(S.items);
+    S.told = null;
     sources();
-    offer();
     later();
   }
+  // grouping the headlines takes a slow phone a moment, so it is done once for all sources that answer together
+  const told = () => (S.told ||= stories(S.items));
   let round = 0;
   async function check(ids = SRC.map(s => s[0]).filter(id => !S.off.has(id))) {
     const me = ++round;
@@ -320,7 +321,11 @@ export async function fusion() {
     if (me === round) checkB.disabled = false;
     S.at = Date.now();
     // each item arrives once, so nothing is announced twice
-    const n = watched(arrived, S.words, land).length;
+    const n = watched(
+      arrived.filter(x => x.back !== 'small'),
+      S.words,
+      land,
+    ).length;
     if (n) toast(`${plural(n, 'new alert')} for your watch words. See Alerts.`);
     sources();
     later();
@@ -438,7 +443,8 @@ export async function fusion() {
       ),
     );
   }
-  const hits = () => watched(S.items, S.words, land); // in the order of the items
+  // in the order of the items. A report about something long ago is an alert as long as it is new here
+  const hits = () => watched([...S.items, ...S.back.filter(x => x.back === 'old' && isNew(x))], S.words, land);
 
   /* ---- lists ---- */
   const toMap = x => {
@@ -584,7 +590,7 @@ export async function fusion() {
   };
   let writing = false,
     failed = false;
-  const lines = () => assess(S.items, S.state, S.off, S.told),
+  const lines = () => assess(S.items, S.state, S.off, told()),
     missing = () => gaps(S.state, S.off);
   /** What the overview says, as text. The labels stay in, also when it is read aloud. */
   const asText = loud => {
@@ -664,7 +670,7 @@ export async function fusion() {
             [
               [num(last(1).length), 'last 24 h', ''],
               [seen.base ? num(nw) : '–', 'new', 'new'],
-              [num(S.told.length), 'stories', 'links'],
+              [num(told().length), 'stories', 'links'],
               [num(hits().length), 'alerts', 'alerts'],
               [`${up}/${SRC.length}`, 'sources', 'src'],
             ].map(([v, l, id]) =>
@@ -680,7 +686,7 @@ export async function fusion() {
             [num(S.items.length), 'items collected'],
             [num(last(1).length), 'from the last 24 hours'],
             [seen.base ? num(nw) : '–', seen.base ? `new since ${when(seen.base.at)}` : 'first visit, nothing to compare yet'],
-            [num(S.told.length), 'stories in several sources'],
+            [num(told().length), 'stories in several sources'],
             [num(hits().length), 'match your watch words'],
             [`${up} of ${SRC.length}`, 'sources answered'],
           ]),
@@ -857,7 +863,7 @@ export async function fusion() {
       ];
     },
     links() {
-      const G = S.told,
+      const G = told(),
         C = byCountry(S.items);
       S.open ||= new Set(G.slice(0, 2).map(g => g.k));
       const group = g => {
@@ -1068,6 +1074,7 @@ export async function fusion() {
   }
   async function draw() {
     if (sq.value) search();
+    offer();
     // these two stay as they are while somebody types or reads in them
     if (S.tab === 'ask' || S.tab === 'find') {
       const el = S.tab === 'ask' ? askEl : schB;
@@ -1128,7 +1135,7 @@ export async function fusion() {
   const view = () => ({
     items: S.items,
     back: S.back,
-    told: S.told,
+    told: told(),
     state: S.state,
     off: S.off,
     fresh: fresh(),

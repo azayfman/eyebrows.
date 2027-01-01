@@ -23,7 +23,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
-import { goHere } from '../core/here.js';
+import { goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
@@ -346,6 +346,8 @@ function build() {
       S.viewData[id] = d;
       if (!same) D.draw(id, d, 'V-' + id);
       if (L.load) D.show('L-' + id, false);
+      S.state[id].near = true;
+      area.count(id);
       note(id, { busy: false, near: true, viewErr: null, stale: null, viewAt: Date.now() });
       follow(id);
     } catch (e) {
@@ -381,6 +383,9 @@ function build() {
     }
   });
 
+  /* Of the whole world all there are; of what is only loaded from close up, those in view. */
+  const howMany = (d, id) => area.seen(id) ?? d.total ?? d.n;
+
   /* ---- what is shown, as buttons on the map ---- */
   const shownHere = new Set(), // everything that was on since this section was opened, so that it can be brought back
     line = strip({
@@ -391,7 +396,7 @@ function build() {
   let away = null, // what "Hide all" took away
     lastMeasure;
   // how many, or the words that say more than a number; "on" is what the button itself says
-  const pillText = d => (d.text === 'on' ? '' : d.text || (d.total ?? d.n));
+  const pillText = (d, id) => (d.text === 'on' ? '' : d.text || howMany(d, id));
   function chips() {
     const M = MEASURES.find(m => m.id === (S.measure || lastMeasure)),
       l = Object.keys(LAYERS)
@@ -404,7 +409,7 @@ function build() {
             name: LAYERS[id].name,
             color: LAYERS[id].color,
             on: S.on.has(id),
-            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d) : '',
+            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d, id) : '',
           };
         });
     if (M) l.push({ id: 'choro', name: M.name, color: RAMP[4], on: !!S.measure });
@@ -693,7 +698,7 @@ function build() {
             ? 'loading'
             : !d
               ? ''
-              : d.text || num(d.total ?? d.n) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
+              : d.text || num(howMany(d, l.id)) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
       sub.className = 'sub' + (bad ? ' err' : '');
       sub.textContent = about(l);
       // buttons and colour keys are only made anew when they change, so that the keyboard does not lose its place
@@ -817,11 +822,19 @@ function build() {
   /* ---- right: selected, happening now, in this area ---- */
   const selB = h('div'),
     feedB = h('div'),
-    area = areaPanel(S, shown, (id, d, i) => {
-      const at = spotOf(d, i);
-      choose({ id, d, i });
-      map.easeTo({ center: at });
-    });
+    area = areaPanel(
+      S,
+      shown,
+      (id, d, i) => {
+        const at = spotOf(d, i);
+        choose({ id, d, i });
+        map.easeTo({ center: at });
+      },
+      id => {
+        rows[id]?.();
+        chips();
+      },
+    );
   const selP = panel('Selected', selB, {
       actions: btn('Deselect', () => select(null), 'sm ghost', { title: 'Let go of it. Escape does the same.' }),
       hide: false,
@@ -851,23 +864,27 @@ function build() {
       { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
   }
-  /** Where the chosen thing is, as { lat, lon, name }. */
+  /** Where the chosen thing is, as { lat, lon, name, own }. */
   const spotNow = name => {
       const [lon, lat] = S.sel.pos || S.at;
-      return { lat, lon, name };
+      return { lat, lon, name, own: S.sel.mine };
+    },
+    /* Where the reader is never stands in an address. Then the other part begins with the shared place or offers it. */
+    lead = (p, hash, whole) => {
+      goHere(p, 'map');
+      location.hash = p.own ? hash : whole;
     },
     onward = (label, hash) =>
       btn(
         label,
         () => {
           const p = spotNow(S.sel.here || S.sel.placeName);
-          goHere(p, 'map');
-          location.hash = `${hash}${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`;
+          lead(p, hash, `${hash}/${p.lat.toFixed(4)},${p.lon.toFixed(4)},${encodeURIComponent(p.name)}`);
         },
         'sm',
       ),
     geoint = name =>
-      btn('Open in Geoint', () => (location.hash = geoLink(spotNow(name))), 'sm', {
+      btn('Open in Geoint', () => lead(spotNow(name), '#/investigate/geoint', geoLink(spotNow(name))), 'sm', {
         title: 'Older satellite pictures, Sun and shadow, and what is near it',
       });
   /* How far a thing can have moved since it was seen. Around the poles a circle is no circle on the map, so none is drawn there. */
@@ -974,9 +991,9 @@ function build() {
           'div',
           { class: 'row', style: { marginTop: '9px' }, role: 'group', 'aria-label': 'More about this place' },
           h('span', { class: 'fine' }, 'More about this place:'),
-          onward('Crimes', '#/map/crime/'),
-          onward('Cameras', '#/cameras/'),
-          onward('Night sky', '#/astro/sky/'),
+          onward('Crimes', '#/map/crime'),
+          onward('Cameras', '#/cameras'),
+          onward('Night sky', '#/astro/sky'),
           geoint(d.placeName),
         ),
       d.links?.length &&
@@ -1001,7 +1018,7 @@ function build() {
         (all ? d.others : d.others.slice(0, 2)).map(o =>
           btn(
             o.name === d.title && o.sub ? o.sub : [o.name, o.sub].filter(Boolean).join(', '),
-            () => S.go({ ...o, others: [d.place, ...d.others.filter(x => x !== o)] }),
+            () => S.go({ ...o, others: [{ ...d.place, others: null }, ...d.others.filter(x => x !== o)] }),
             'sm',
           ),
         ),
@@ -1292,7 +1309,7 @@ function build() {
       if (document.activeElement === canvas && spoke < moved) {
         const c = map.getCenter().wrap(),
           there = countryAt(c.lat, c.lng)?.n || 'open water';
-        say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.count(), 'item')} in view.`);
+        say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.items(), 'item')} in view.`);
       }
     }, 300),
   );
@@ -1646,12 +1663,31 @@ function build() {
         by: p.by,
         others: p.others,
         place: p,
+        mine: p.own,
       },
       [p.lon, p.lat],
     );
     if (p.box && p.box[2] - p.box[0] < 170) fit(p.box);
     else fly([p.lon, p.lat], p.box ? Math.min(p.zoom || 2, 2.2) : p.zoom || 11);
   };
+  /* A place that was chosen in another part of the app gets a button here. The map does not fly there by itself: who comes for the
+     earthquakes of the world would find himself over one town. Crime offers it on its own board. */
+  let had = 0; // the newest of these places that the map has shown
+  function offerHere() {
+    const p = here();
+    if (!el.isConnected) return;
+    if (!p) return line.offer();
+    if (/^(map|crime)$/.test(p.by) || (map.getZoom() > 8 && map.getBounds().contains([p.lon, p.lat]))) had = p.at;
+    const { lat, lon, own } = p,
+      name = own ? 'your location' : p.name || 'your pin from Geoint';
+    line.offer(p.at > had && S.module !== 'crime' && `Show ${name}`, () => {
+      S.go({ lat, lon, own, name: own ? 'Your location' : p.name || `${lat.toFixed(4)}, ${lon.toFixed(4)}` });
+      selP.querySelector('button').focus({ preventScroll: true }); // the button that was pressed is gone
+    });
+  }
+  onHere(offerHere);
+  map.on('moveend', offerHere);
+  addEventListener('hb:shown', offerHere); // also when another section of the map opens
   /** Loads a layer again, turning it on when it is off. For boards that change what a layer holds. */
   S.redraw = async id => {
     await ready;

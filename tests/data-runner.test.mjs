@@ -139,13 +139,18 @@ check(
 );
 check('a new shape is due at once', isDue({ ...daily, v: 2 }, { updated: past(HOUR) }, now));
 {
-  const m = (fails, ago) => ({ updated: past(9 * DAY), ok: false, fails, tried: past(ago) });
+  const m = (fails, ago, { source } = daily) => ({ updated: past(9 * DAY), ok: false, source, fails, tried: past(ago) });
   check(
     'a failing source is asked less and less often',
-    isDue(hourly, m(1, HOUR), now) &&
-      !isDue(hourly, m(4, HOUR), now) &&
+    isDue(hourly, m(1, HOUR, hourly), now) &&
+      !isDue(hourly, m(4, HOUR, hourly), now) &&
       !isDue(daily, m(9, 5 * HOUR), now) &&
       isDue(daily, m(9, 23 * HOUR), now),
+  );
+  // DeFlock refused for a day, and then the list came from somewhere else
+  check(
+    'a job that asks another source now does not wait because of the old one',
+    isDue({ ...daily, source: 'New' }, m(9, 60e3), now) && isDue({ ...daily, url: 'https://example.com/' }, m(9, 60e3), now),
   );
 }
 
@@ -285,6 +290,18 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
       (await read('good.json')).data.length === 3,
     bad.good,
   );
+  {
+    const down = async source =>
+      (await runJobs({ good: { ...base, source, run: () => Promise.reject(new Error('down')) } }, { out: tmp, only: ['good'] }))
+        .manifest.good;
+    const again = await down(base.source),
+      other = await down('Another');
+    check(
+      'the tries are counted for each source, the day since when something is wrong stays',
+      again.fails === 2 && other.fails === 1 && other.since === bad.good.since,
+      [again, other],
+    );
+  }
   const slow = Object.fromEntries(['a', 'b', 'c'].map(k => [k, { ...base, run: () => sleep(60e3) }])),
     t2 = Date.now(),
     cutoff = await runJobs(slow, { out: tmp, limit: 80 });
@@ -329,7 +346,7 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
       path.join(stored, 'manifest.json'),
       JSON.stringify({
         cachenew: { updated: B, ok: false, error: 'down', since: B, fails: 3 },
-        reponew: { updated: A },
+        reponew: { updated: A, ok: false, error: 'down', since: B, tried: B, fails: 4, source: 'Old' },
         reshaped: { updated: B },
       }),
     ),
@@ -339,6 +356,7 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
     m = JSON.parse(await fs.readFile(path.join(out, 'manifest.json'), 'utf8'));
   check('a newer copy of an earlier run is used', (await who('cachenew')) === 'cache' && m.cachenew.fails === 3, m.cachenew);
   check('a newer file in the repository wins', (await who('reponew')) === 'repo' && m.reponew.updated === B, m.reponew);
+  check('and it is known whose refusal is noted there', m.reponew.fails === 4 && m.reponew.source === 'Old', m.reponew);
   check(
     'a file in the new shape wins over a newer one in the old shape',
     (await who('reshaped')) === 'repo' && m.reshaped.v === 2,

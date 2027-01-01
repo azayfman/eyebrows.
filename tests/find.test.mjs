@@ -25,6 +25,14 @@ const { base, close } = await serve(),
   check('every tab can be found by its name', all.length > 40 && !lost.length, [all.length, lost]);
 }
 
+// and the other names of map layers belong to layers that exist
+{
+  const { LAYERNAMES } = await import('../js/find-names.js'),
+    s = await fs.readFile(new URL('../js/map/layers.js', import.meta.url), 'utf8'),
+    lost = Object.keys(LAYERNAMES).filter(id => !s.includes(`id: '${id}'`));
+  check('other names stand for layers that are there', !lost.length, lost);
+}
+
 const asked = [],
   answers = {
     'photon.komoot.io': u => {
@@ -92,6 +100,12 @@ for (const [on, opts] of [
     ];
   }, list);
   check(`${on}: the list stays inside the window`, w[0] >= 0 && w[1] <= w[2] && page[0] <= page[1], { w, page });
+  l = await look('submarine cables', 'Internet cables');
+  check(
+    `${on}: a layer is found under another name, which is told`,
+    has(l, 'On the map', /^Internet cables Map layer, Internet: submarine cables/),
+    l,
+  );
   l = await look('fusion', 'Fusion Center');
   check(`${on}: “fusion” is a screen`, has(l, 'Screens', /^Fusion Center/), l);
   l = await look('whois', 'Network intel');
@@ -340,11 +354,43 @@ for (const [on, opts] of [
     t,
   );
   await p.keyboard.press('Escape');
+  // what Help says the map shows has to be among its layers
+  const shows = /from (\w+) and (\w+) to (\w+) and ([\w ]+?)\./.exec(t)?.slice(1) || [],
+    gone = [];
+  for (const name of shows) {
+    await p.fill('.goto.top input', name);
+    await p.waitForSelector('.goto.top .sugg [aria-label="On the map"] button', { timeout: 15000 }).catch(() => gone.push(name));
+    await p.fill('.goto.top input', '');
+    await p.waitForSelector('.goto.top .sugg', { state: 'hidden' });
+  }
+  check(`${on}: Help names only layers that are there`, shows.length === 4 && !gone.length, [shows, gone]);
   await p.reload();
   await p.waitForFunction(() => window.highbrowStarted);
   await p.waitForTimeout(4500);
   check(`${on}: the second visit is not`, !(await p.locator('.hello').count()));
   check(`${on}: welcome and Help without errors`, !errs.length, errs.join(' | '));
+  await c.close();
+}
+
+/* the Universe welcomes by itself, and has no room for a second card */
+{
+  const c = await context(br, { first: true });
+  await c.route('**/js/universe/universe.js', r => r.abort()); // the frame around it is enough here
+  const { p } = await open(c, base, '#/astro/universe');
+  await p.waitForSelector('.astro.whole');
+  await p.waitForFunction(() => window.highbrowStarted);
+  await p.waitForTimeout(6000);
+  check('a first visit that begins in the Universe has one welcome only', !(await p.locator('.hello').count()));
+  await p.click('.astro button:text-is("Night sky")');
+  check(
+    'the general one comes on the next screen',
+    await p.waitForSelector('.hello', { timeout: 15000 }).then(
+      () => true,
+      () => false,
+    ),
+  );
+  await p.click('.astro button:text-is("Universe")');
+  check('and steps aside when the Universe opens under it', await p.locator('.hello').isHidden());
   await c.close();
 }
 

@@ -20,7 +20,11 @@ export function goHere({ lat, lon, name, own }, by) {
   put('here', now);
   for (const f of heard) f(now);
 }
-/** f(place) runs on every change. Gives a function that stops it. A part should only offer or load a new place while it is on screen. */
+/**
+ * f(place) runs on every change. Gives a function that stops it. Screens are built once and kept, so do not stop listening because
+ * yours is out of the page: when it comes back, it has to offer what was chosen meanwhile. Only load or move things while it is
+ * on screen; the event hb:shown tells when it is there again.
+ */
 export const onHere = f => {
   heard.add(f);
   return () => heard.delete(f);

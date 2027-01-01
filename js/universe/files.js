@@ -3,8 +3,9 @@
 import { CORE } from './core-files.js';
 
 const FOLDER = new URL('../../data/universe/', import.meta.url),
-  RANK = ['now', 'next', 'later'],
-  AT_ONCE = 2; // so many files of the last rank share the line
+  RANK = ['now', 'next', 'soon', 'later'],
+  ALONE = 5000, // milliseconds for which a map that is looked at keeps others from beginning
+  AT_ONCE = 2; // so many files of the last two ranks share the line
 
 /** core/ files carry a mark of what is in them in their address, so a stored copy counts for as long as nothing in it changes. */
 export function address(path) {
@@ -41,6 +42,8 @@ export function loader(changed = () => {}) {
       promise.then(over, over);
       return promise;
     },
+    /** Something that is fetched by someone else, when its turn has come. get: begins it, and gives a promise. */
+    turn: (get, rank = 'soon') => ask({ path: 'turn', get, size: 0 }, rank),
     /** The first picture stands: the catalogues may come now. */
     open() {
       open = true;
@@ -70,15 +73,18 @@ export function loader(changed = () => {}) {
 
   /**
    * Names that end in .gz are unpacked. as: 'json', 'buffer' or 'text'.
-   * rank: 'now' for the map of something that is looked at, 'later' for catalogues that only add to what is there, 'next' for the rest.
+   * rank: 'now' for the map of something that is looked at, 'next' for what a layer needs to begin,
+   * 'later' for catalogues that only add to what is there, 'soon' for those of them that one is flying to.
    * Files under core/ are kept for use without a connection, so only small ones belong there.
    */
   function load(path, as = 'buffer', rank = 'next') {
-    const size = CORE[path.replace(/^core\//, '').split('?')[0]]?.[1] || 0;
+    return ask({ path, as, size: CORE[path.replace(/^core\//, '').split('?')[0]]?.[1] || 0 }, rank);
+  }
+  function ask(x, rank) {
     F.due++;
-    F.size += size;
+    F.size += x.size;
     return new Promise((ok, no) => {
-      line.push({ path, as, rank: RANK.indexOf(rank), ok, no, size, got: 0, stop: null, backs: 0 });
+      line.push({ ...x, rank: RANK.indexOf(rank), ok, no, got: 0, stop: null, backs: 0, since: 0 });
       line.sort((a, b) => a.rank - b.rank); // keeps the order of those of one rank
       changed();
       next();
@@ -86,9 +92,11 @@ export function loader(changed = () => {}) {
   }
   function next() {
     if (paused) return;
+    const alone = () => [...busy].some(x => !x.rank && x.stop && performance.now() - x.since < ALONE);
     for (let i = 0; i < line.length; i++) {
       const x = line[i];
-      if (x.rank === 2) {
+      if (x.rank && alone()) return;
+      if (x.rank > 1) {
         const others = [...busy];
         if (!open || others.length >= AT_ONCE || others.some(y => y.rank < 2)) return;
       }
@@ -110,11 +118,13 @@ export function loader(changed = () => {}) {
   async function run(x) {
     busy.add(x);
     const stop = (x.stop = new AbortController());
+    x.since = performance.now();
+    if (!x.rank) setTimeout(next, ALONE + 50); // when it takes that long, the others need not wait any more
     // what one looks at has the line for itself: a catalogue that has only just begun goes back, once
-    if (!x.rank) for (const y of [...busy]) if (y.rank === 2 && !y.backs && y.part < 0.5) back(y);
+    if (!x.rank) for (const y of [...busy]) if (y.rank > 1 && !y.backs && y.part < 0.5) back(y);
     let value, error;
     try {
-      value = await fetched(x, stop.signal);
+      value = await (x.get ? x.get() : fetched(x, stop.signal));
     } catch (e) {
       error = e;
     }
@@ -129,7 +139,7 @@ export function loader(changed = () => {}) {
   }
   async function fetched(x, signal) {
     x.part = 0;
-    const r = await fetch(address(x.path), { signal, priority: ['high', 'auto', 'low'][x.rank] });
+    const r = await fetch(address(x.path), { signal, priority: ['high', 'auto', 'low', 'low'][x.rank] });
     if (!r.ok) throw new Error(`${x.path}: ${r.status}`);
     const all = +r.headers.get('content-length') || x.size;
     let n = 0;

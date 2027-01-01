@@ -55,7 +55,7 @@ export function show(open) {
       { class: 'helps' },
       row(
         'Map',
-        `The world with ${Object.keys(LAYERS).length} layers, from ships and fires to cameras and power cuts. Tick a layer to see it, press a mark to read about it. The sections above the map (Crime, Internet, Economy and so on) each bring the layers and a board that belong together.`,
+        `The world with ${Object.keys(LAYERS).length} layers, from ships and fires to cameras and internet outages. Tick a layer to see it, press a mark to read about it. The sections above the map (Crime, Internet, Economy and so on) each bring the layers and a board that belong together.`,
       ),
       row('Cameras', 'Public cameras near a place you choose, those with live video first.'),
       row('Astro', 'Where the planets are, the sky above you, space pictures, and a universe you can fly through.'),

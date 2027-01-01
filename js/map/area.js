@@ -5,8 +5,11 @@ import { dist } from '../core/units.js';
 import { LAYERS } from './layers.js';
 import { countNames } from './names.js';
 
-/** S: the map view. shown(id): a layer's data as it is drawn now. pick(id, data, i): selects one item. */
-export function areaPanel(S, shown, pick) {
+/**
+ * S: the map view. shown(id): a layer's data as it is drawn now. pick(id, data, i): selects one item. recounted(id): called when the
+ * number of a close-up layer, as seen(id) gives it, has changed.
+ */
+export function areaPanel(S, shown, pick, recounted = () => {}) {
   const { map } = S,
     el = h('div'),
     open = new Set(); // lists the reader asked to see in full
@@ -45,6 +48,35 @@ export function areaPanel(S, shown, pick) {
       return known.get(key);
     };
   }
+  /* The points of a layer that are in view, how many things they stand for, and the words for that. */
+  const within = (d, inside) => {
+    const l = [];
+    let n = 0;
+    for (let i = 0; i < d.n; i++)
+      if (inside(d.lat[i], d.lon[i])) {
+        l.push(i);
+        n += d.weight ? d.weight[i] : 1;
+      }
+    if (d.many) n = d.many(l);
+    return { l, n, words: d.here ? d.here(l) : num(n) };
+  };
+  /* A layer that is loaded only for the part in view brings more than one sees: its box holds the whole slanted view, and what lies
+     under the panels. What is told of it, on its button as in the list, is what this panel counts as well. */
+  const inSight = new Map(),
+    closeUp = id => {
+      const d = S.state[id]?.near && shown(id);
+      return d?.type === 'points' && !d.whole;
+    };
+  function keep(id, n) {
+    if (inSight.get(id) === n) return;
+    inSight.set(id, n);
+    recounted(id);
+  }
+  /** Counts a close-up layer that has just come, before it is told how many there are. */
+  const count = id => closeUp(id) && inSight.set(id, within(shown(id), inView(shown(id).n)).n);
+  /** How many of a close-up layer are in view. Nothing for the other layers. */
+  const seen = id => (closeUp(id) ? inSight.get(id) : undefined);
+
   /* The box around each area of a layer, worked out once. */
   const boxes = new WeakMap(),
     boxesOf = d => {
@@ -117,14 +149,16 @@ export function areaPanel(S, shown, pick) {
     ];
   };
   function now() {
-    if (!el.isConnected) return;
-    const inside = inView([...S.on].reduce((n, id) => n + (shown(id)?.type === 'points' ? shown(id).n : 0), 0)),
+    const there = el.isConnected, // on a phone this list is only there while somebody looks at it
+      ids = [...S.on].filter(id => there || closeUp(id));
+    if (!ids.length && !there) return;
+    const inside = inView(ids.reduce((n, id) => n + (shown(id)?.type === 'points' ? shown(id).n : 0), 0)),
       out = [],
       wait = [],
       bad = [],
       far = [];
     near = [];
-    for (const id of S.on) {
+    for (const id of ids) {
       const d = shown(id),
         L = LAYERS[id],
         s = S.state[id] || {};
@@ -137,17 +171,13 @@ export function areaPanel(S, shown, pick) {
         const n = d.type === 'areas' ? areasIn(d, inside) : drawn(id);
         if (n) out.push([L, num(n)]);
       } else {
-        const here = [];
-        let n = 0;
-        for (let i = 0; i < d.n; i++)
-          if (inside(d.lat[i], d.lon[i])) {
-            here.push(i);
-            n += d.weight ? d.weight[i] : 1;
-            if (!d.weight) near.push([id, d, i]);
-          }
-        if (n) out.push([L, d.here ? d.here(here) : num(n)]);
+        const { l, n, words } = within(d, inside);
+        if (!d.weight) for (const i of l) near.push([id, d, i]);
+        if (n) out.push([L, words]);
+        if (closeUp(id)) keep(id, n);
       }
     }
+    if (!there) return;
     if (listing) return nearest();
     // describing a hundred thousand items takes a while, so names come from a sample then
     const step = Math.max(1, Math.floor(near.length / 6000)),
@@ -224,5 +254,5 @@ export function areaPanel(S, shown, pick) {
     now();
     (el.querySelector('.item') || el.querySelector('.btn'))?.focus();
   }
-  return { el, now, draw: debounce(now, 250), list, count: () => near.length };
+  return { el, now, draw: debounce(now, 250), list, count, seen, items: () => near.length };
 }

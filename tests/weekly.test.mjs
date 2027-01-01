@@ -1,7 +1,8 @@
 // The weekly checks (.github/workflows/checks.yml): what they remember, and when they tell somebody. Nothing here asks a source.
 import fs from 'node:fs';
 import path from 'node:path';
-import { remember, report, table } from '../scripts/live.mjs';
+import { addresses, DIRECT, fits, LISTED, UNASKED } from '../scripts/asked.mjs';
+import { code, forgotten, remember, report, table } from '../scripts/live.mjs';
 import { MADE, TAKEN, newsText } from '../scripts/vendor.mjs';
 import { checks, root } from './lib.mjs';
 const { check, done } = checks('weekly');
@@ -45,6 +46,57 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   check(
     'an answer from outside cannot call people or break the text',
     !/[@<>`|]/.test(report(nasty)) && !/\nEND/.test(report(nasty)),
+  );
+}
+
+/* no address is forgotten */
+{
+  const all = addresses(await code()),
+    own = addresses([['scripts/asked.mjs', read('scripts/asked.mjs').split('/* ---------- every address in the code')[0]]]),
+    // the sources in these files go through a list that the check asks as a whole, and its run names those that it did not reach
+    lists =
+      /^js\/(crime\/|inv\/(accounts|companies|lookups|rdap|registers|wallets)\.js|map\/(air|conflict|fresh|glow|layers|photos|radio|trains|usa|weather)\.js|universe\/look\/bodies\.js)/;
+  check('addresses are found in the code of the page', all.size > 300, all.size);
+  const alone = [...all].filter(([name, files]) => !(name in UNASKED) && !own.has(name) && !files.some(f => lists.test(f)));
+  check('each is asked by the weekly check, or stands in scripts/asked.mjs with the reason why not', !alone.length, alone);
+  const text = (await code()).map(([, t]) => t).join('\n'),
+    gone = [...Object.keys(UNASKED), ...own.keys()].filter(
+      h => ![...all.keys()].some(n => fits(h, n)) && !text.includes(h.replace(/^\*/, '')),
+    );
+  check('the weekly check names no address that is gone from the code', !gone.length, gone);
+  const asks = Object.entries(UNASKED).filter(
+    ([h, why]) =>
+      /link/.test(why) &&
+      new RegExp(`\\b(get|ask|fetch)\\(\\s*('[^'\n]*',\\s*)?[\`']https://${h.replace(/\./g, '\\.')}[/\`']`).test(text),
+  );
+  check('what is called a link is not asked', !asks.length, asks);
+
+  const wrong = [];
+  for (const [id, [name, what, good]] of Object.entries(DIRECT)) {
+    if (!name || !what) wrong.push(id);
+    for (const empty of [{}, [], '', null])
+      if ((await good(async () => empty).catch(() => false)) === true)
+        wrong.push(id + ' is content with ' + JSON.stringify(empty));
+  }
+  check('an answer without the fields that the app reads is not good enough', !wrong.length, wrong);
+
+  const some = addresses([
+    ['js/a.js', "get(`https://${host}.example.org/x`); // https://note.example.com\nget('https://new.example.net/')"],
+    ['js/crime/b.js', "page: 'https://terms.example.com'"],
+  ]);
+  check(
+    'a name that is put together counts with a star, a note does not',
+    [...some.keys()].join() === '*.example.org,new.example.net,terms.example.com',
+    [...some],
+  );
+  check(
+    'what nobody asked is named with its file, but not the links of the crime lists',
+    forgotten(some, ['one.example.org']).join() === 'new.example.net (js/a.js)' && LISTED.test('js/crime/b.js'),
+    forgotten(some, ['one.example.org']),
+  );
+  check(
+    'and stands on the page of the run',
+    /did not ask them:\n\n- new\.example\.net/.test(table({}, [], ['new.example.net (js/a.js)'])),
   );
 }
 

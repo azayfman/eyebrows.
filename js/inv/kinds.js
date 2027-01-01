@@ -214,6 +214,19 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
 export const countryOf = s => COUNTRIES.get(fold(s).replace(/^the /, '')) || '';
 /** Its two letters, such as NO. */
 export const codeOf = s => CODES.get(countryOf(s)) || '';
+const BY_CODE = new Map([...CODES].map(([n, c]) => [c, n]));
+/** The country of two letters, or ''. */
+export const codeName = c => BY_CODE.get(c) || '';
+/** Every name a country goes by here, in lower case words: “czechia” and “czech republic”. */
+export const landNames = land => [...COUNTRIES].filter(x => x[1] === land).map(x => words(x[0]));
+/** Names of other places that hold the name of this country: “new mexico” for Mexico, “south sudan” for Sudan. */
+export const longerNames = land => {
+  const own = landNames(land),
+    others = [...COUNTRIES].filter(x => x[1] !== land).map(x => words(x[0]));
+  return [...others, ...Object.values(STATES).map(words), 'northern ireland']
+    .filter(x => own.some(o => x !== o && ` ${x} `.includes(` ${o} `)))
+    .sort((a, b) => b.length - a.length);
+};
 const TOWNS = new Set(Object.values(STATES).map(fold)); // US states now, larger cities once their list is here
 TOWNS.delete('georgia'); // the country
 let towns;
@@ -527,7 +540,8 @@ const tidyNo = (k, v) =>
     ? /(\d{4}-){3}\d{3}[\dX]/i.exec(v)?.[0].toUpperCase() || ''
     : String(v)
         .toLowerCase()
-        .replace(/[^\p{L}\p{N}]/gu, '');
+        .replace(/[^\p{L}\p{N}]/gu, '')
+        .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
 const plainKey = k => k.replace(/ \(.*\)$/, '');
 /** The numbers of an item as ["LEI", value] pairs. */
@@ -566,7 +580,10 @@ export function differ(a, b, { far = 1, part = false } = {}) {
       ['Died', 'died'],
     ]) {
       const [x, y] = [valuesOf(a.facts, k), valuesOf(b.facts, k)];
-      if (x.length && y.length && !x.some(p => y.some(q => fits(p, q)))) return `${w} ${x[0]} and ${y[0]}`;
+      if (x.length && y.length && !x.some(p => y.some(q => fits(p, q)))) {
+        const n = x[0].slice(0, 4) === y[0].slice(0, 4) ? 10 : 4; // the years say it, unless it is the same year
+        return `${w} ${x[0].slice(0, n)} and ${y[0].slice(0, n)}`;
+      }
     }
   const no = new Map(numbersOf(a.facts));
   for (const [k, v] of numbersOf(b.facts))

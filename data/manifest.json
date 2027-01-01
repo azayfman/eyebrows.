@@ -458,14 +458,14 @@
   "bytes": 577601
  },
  "warnings": {
-  "updated": "2026-12-31T23:20:08.929Z",
+  "updated": "2027-01-01T02:18:31.705Z",
   "source": "MeteoAlarm (EUMETNET) and the World Meteorological Organization",
   "url": "https://meteoalarm.org/",
   "group": "fast",
   "every": 1,
-  "count": 1222,
+  "count": 1214,
   "ok": true,
-  "bytes": 257299
+  "bytes": 254921
  },
  "reports": {
   "updated": "2026-12-31T22:44:49.985Z",

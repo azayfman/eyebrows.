@@ -1,14 +1,18 @@
-// Asks every source that the page itself asks, once, the way a reader's browser does: the crime lists, the lookups, the live map
-// layers and the maps of the planets in the universe, with neutral examples. For the weekly check on GitHub
-// (.github/workflows/checks.yml), because the tests never leave this computer and nobody would notice when a source changes or stops.
+// Asks the sources that the page itself asks, once, the way a reader's browser does: the crime lists, the lookups, the live map layers,
+// the maps of the planets in the universe, and what asked.mjs names (the map itself, place search, routes, boards, pictures), with
+// neutral examples. For the weekly check on GitHub (.github/workflows/checks.yml), because the tests never leave this computer and
+// nobody would notice when a source changes or stops. At the end it compares the addresses it has asked with those in the code of the
+// page: each must be asked here or stand in UNASKED in asked.mjs with the reason.
 //
-//   node scripts/live.mjs [--state=sources.json] [part of a name ...]
+//   node scripts/live.mjs [--state=sources.json] [all | part of a name ...]
 //
 // What fails is asked once more at the end. sources.json remembers how each one did before: only what has worked and then fails, or
 // finds nothing, in two runs in a row goes into the report. A source that has never answered here may refuse the machines of GitHub
 // and still work for readers, so it is only listed on the page of the run.
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addresses, fits, LISTED, UNASKED } from './asked.mjs';
 
 const PATIENCE = 2; // runs in a row
 
@@ -30,7 +34,12 @@ const EXAMPLES = {
   aircraft: 'G-STBA',
   vehicle: '1HGCM82633A004352',
   phone: '+44 20 7946 0000',
-  crypto: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+  // the first block of Bitcoin, the gift address of the Ethereum foundation, and the contract of a coin on Tron
+  crypto: [
+    '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+    '0xde0B295669a9FD93d5F28D9Ec85E40f4cb697BAe',
+    'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+  ],
   hash: '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f',
   cve: 'CVE-2021-44228',
   malware: 'Emotet',
@@ -67,14 +76,17 @@ export function report(state) {
     'The rest of the page goes on working and says what is missing. A source may have moved, changed its form or shut down; its own site usually says so. This issue closes itself when all of them answer again.',
   ].join('\n');
 }
-/** The table on the page of the run. */
-export function table(state, seen) {
+/** The table on the page of the run. left: addresses in the code that nobody asked. */
+export function table(state, seen, left = []) {
   const bad = seen.filter(x => !x.ok);
   return [
     `## Sources that the page asks itself: ${seen.length - bad.length} of ${seen.length} answered`,
     '',
     ...(bad.length ? ['| Source | This time | Last worked | Runs in a row |', '| --- | --- | --- | ---: |'] : []),
     ...bad.map(x => `| ${cell(x.name)} | ${cell(x.error)} | ${state[x.id].worked || 'never here'} | ${state[x.id].bad} |`),
+    ...(left.length
+      ? ['', 'These addresses are in the code of the page, but this run did not ask them:', '', ...left.map(x => `- ${cell(x)}`)]
+      : []),
     '',
   ].join('\n');
 }
@@ -83,10 +95,15 @@ export function table(state, seen) {
 /* Runs in the page. Gives the names of all things to try. */
 const listing = async examples => {
   const load = n => import(new URL('js/' + n, document.baseURI).href),
-    [lookups, layers, crime, search, net, bodies] = await Promise.all(
-      ['inv/lookups.js', 'map/layers.js', 'crime/sources.js', 'crime/search.js', 'core/net.js', 'universe/look/bodies.js'].map(
-        load,
-      ),
+    [lookups, layers, crime, search, bodies, asked] = await Promise.all(
+      [
+        'inv/lookups.js',
+        'map/layers.js',
+        'crime/sources.js',
+        'crime/search.js',
+        'universe/look/bodies.js',
+        '../scripts/asked.mjs',
+      ].map(load),
     ),
     run = {},
     // the part of a city that somebody could be looking at
@@ -112,20 +129,41 @@ const listing = async examples => {
       return r.rows.length || (/fire|warning/.test(s.id) ? 1 : 0);
     };
   }
-  for (const L of lookups.LOOKUPS) {
-    const n = L.kinds
+  for (const L of lookups.LOOKUPS)
+    // the first example that fits; of a kind with several sources behind one lookup, each
+    for (const [i, n] of L.kinds
       .filter(k => examples[k])
-      .map(k => ({ id: 'x', kind: k, facts: {}, ...(examples[k].label ? examples[k] : { label: examples[k] }) }))
-      .find(L.fits);
-    if (!n) continue;
-    names['lookup ' + L.id] = `Lookup: ${L.name}`;
-    run['lookup ' + L.id] = async signal => {
-      const r = await L.run(n, { signal });
-      if (r.skipped) return null;
-      if (r.failed?.length) throw new Error(r.failed.map(f => `${f.site}: ${f.error}`).join('; '));
-      return (r.items?.length || 0) + Object.values(r.facts || {}).filter(Boolean).length + (r.at ? 1 : 0) + (r.note ? 1 : 0);
-    };
-  }
+      .map(k =>
+        [examples[k]]
+          .flat()
+          .map(x => ({ id: 'x', kind: k, facts: {}, ...(x.label ? x : { label: x }) }))
+          .filter(L.fits),
+      )
+      .find(l => l.length)
+      ?.entries() || []) {
+      const id = `lookup ${L.id}${i ? ' ' + (i + 1) : ''}`;
+      names[id] = `Lookup: ${L.name}${i ? ` (example ${i + 1})` : ''}`;
+      run[id] = async signal => {
+        const r = await L.run(n, { signal });
+        if (r.skipped) return null;
+        if (r.failed?.length) throw new Error(r.failed.map(f => `${f.site}: ${f.error}`).join('; '));
+        return (r.items?.length || 0) + Object.values(r.facts || {}).filter(Boolean).length + (r.at ? 1 : 0) + (r.note ? 1 : 0);
+      };
+    }
+  /** One tile of a layer that is made of tiles, where Berlin is. Gives 1 when something comes back that the map can draw. */
+  const oneTile = async (d, signal) => {
+    const z = Math.min(d.maxzoom ?? 22, Math.max(d.minzoom ?? 0, 4)),
+      n = 2 ** z,
+      x = Math.floor(((13.4 + 180) / 360) * n),
+      y = Math.floor((1 - Math.asinh(Math.tan((52.52 * Math.PI) / 180)) / Math.PI) * (n / 2)),
+      half = 20037508.342789244,
+      edge = [x * (2 / n) - 1, 1 - (y + 1) * (2 / n), (x + 1) * (2 / n) - 1, 1 - y * (2 / n)].map(v => v * half),
+      url = d.tiles[0].replace('{z}', z).replace('{x}', x).replace('{y}', y).replace('{bbox-epsg-3857}', edge.join()),
+      r = await fetch(url, { signal });
+    if (!r.ok) throw new Error(`${new URL(url).host} answers with error ${r.status}`);
+    if (d.type === 'raster') return (await createImageBitmap(await r.blob())).width > 1 ? 1 : 0;
+    return (await r.arrayBuffer()).byteLength > 0 ? 1 : 0;
+  };
   // these wait for a place or a key of the reader; the crime lists are asked above
   const later = ['devices', 'crime', 'crimelive', 'flockother'];
   for (const [id, l] of Object.entries(layers.LAYERS))
@@ -138,9 +176,14 @@ const listing = async examples => {
       run[`layer ${id}${how}`] = async signal => {
         const d = how ? await l.view.load(bounds, 15, { signal }) : await l.load({ signal });
         if (!d || d.mode === 'copy') return null; // the builder looks after those
-        return d.n ?? d.fc?.features.length ?? (d.tiles ? 1 : 0);
+        if (d.tiles) return oneTile(d, signal);
+        return d.n ?? d.fc?.features.length ?? 0;
       };
     }
+  for (const m of layers.MEASURES) {
+    names['measure ' + m.id] = `Map: countries by ${m.name.toLowerCase()} (${m.source})`;
+    run['measure ' + m.id] = async signal => (await m.load({ signal })).size;
+  }
   // one picture from the middle of the coarsest and of the finest level of each map
   const maps = Object.entries(bodies.LOOK).map(([id, l]) => [id, l.tiles]);
   for (const [id, tiles] of [...maps, ['earth at night', bodies.night()]])
@@ -153,7 +196,24 @@ const listing = async examples => {
         return (await createImageBitmap(await r.blob())).width > 1 ? 1 : 0;
       };
     }
-  window.tried = { run, health: net.health };
+  // what stands in no list
+  const answer = async (signal, url, { as = 'json', ...more } = {}) => {
+    const r = await fetch(url, { ...more, signal });
+    if (!r.ok) throw new Error(`${new URL(url).host} answers with error ${r.status}`);
+    if (as === 'picture') return (await createImageBitmap(await r.blob())).width;
+    if (as === 'start') {
+      const file = r.body.getReader(),
+        { value } = await file.read();
+      file.cancel().catch(() => {});
+      return new TextDecoder().decode(value);
+    }
+    return as === 'buffer' ? r.arrayBuffer() : r.json();
+  };
+  for (const [id, [name, what, good]] of Object.entries(asked.DIRECT)) {
+    names['page ' + id] = `${name}: ${what}`;
+    run['page ' + id] = async signal => ((await good((url, more) => answer(signal, url, more))) ? 1 : 0);
+  }
+  window.tried = { run };
   return names;
 };
 /* Runs in the page. Tries one thing: { n } (null: nothing to ask here) or { error }. */
@@ -167,11 +227,26 @@ const trying = id => {
 // Things that are missing on purpose, not faults
 const NEEDS = /needs a relay|relay \(see Settings\)|\bkey\b|has not been able to renew its copy|is not on this site/i;
 
+/** The code of the page: [[path, text], ...]. */
+export async function code() {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
+    files = (await fs.readdir(path.join(root, 'js'), { recursive: true })).filter(f => f.endsWith('.js'));
+  return Promise.all(files.map(async f => ['js/' + f.replace(/\\/g, '/'), await fs.readFile(path.join(root, 'js', f), 'utf8')]));
+}
+/** The addresses in the code that are neither among those asked nor excused. */
+export const forgotten = (all, asked) =>
+  [...all]
+    .filter(([name, files]) => !(name in UNASKED) && !files.every(f => LISTED.test(f)) && ![...asked].some(h => fits(h, name)))
+    .map(([name, files]) => `${name} (${files.join(', ')})`);
+
+/** Gives { seen: [{ id, name, ok, n, error }], hosts: a Set of every host that was asked }. */
 export async function askAll(only = []) {
   const { browser, serve } = await import('../tests/lib.mjs'),
     site = await serve(rel => (rel === 'blank.html' ? '<!doctype html><title>.</title>' : undefined)),
     br = await browser(),
-    p = await (await br.newContext()).newPage();
+    p = await (await br.newContext()).newPage(),
+    hosts = new Set();
+  p.on('request', q => hosts.add(new URL(q.url()).host));
   try {
     await p.goto(site.base + 'blank.html');
     const names = await p.evaluate(listing, EXAMPLES),
@@ -196,7 +271,7 @@ export async function askAll(only = []) {
       await new Promise(ok => setTimeout(ok, 45e3));
       await round(again);
     }
-    return ids
+    const seen = ids
       .filter(id => got[id].n !== null && !NEEDS.test(got[id].error || ''))
       .map(id => ({
         id,
@@ -205,6 +280,7 @@ export async function askAll(only = []) {
         n: got[id].n,
         error: got[id].error || (got[id].n > 0 ? undefined : 'It answers, but nothing is found in the answer'),
       }));
+    return { seen, hosts };
   } finally {
     await br.close();
     site.close();
@@ -214,12 +290,12 @@ export async function askAll(only = []) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2),
     file = args.find(a => a.startsWith('--state='))?.slice(8),
-    only = args.filter(a => !a.startsWith('--')),
+    only = args.filter(a => !a.startsWith('--') && a !== 'all'),
     was = file ? JSON.parse(await fs.readFile(file, 'utf8').catch(() => '{}')) : {},
-    seen = await askAll(only),
+    { seen, hosts } = await askAll(only),
     state = remember(was, seen, new Date().toISOString().slice(0, 10), !only.length);
   if (file) await fs.writeFile(file, JSON.stringify(state, null, 1));
-  const text = table(state, seen);
+  const text = table(state, seen, only.length ? [] : forgotten(addresses(await code()), hosts));
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, text);
   if (process.env.GITHUB_OUTPUT)

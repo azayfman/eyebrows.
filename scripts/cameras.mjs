@@ -220,8 +220,8 @@ export const ROADS = [
         )
       )
         .map(f => [title(f.attributes.CameraTitle), ...place(f.geometry?.y, f.geometry?.x), f.attributes.ImageURL])
-        // the cameras of Oregon near the border come from Oregon itself
-        .filter(x => !/^https?:\/\/(www\.)?tripcheck\.com\//i.test(x[3])),
+        // the cameras of Oregon near the border and the one of Seattle come from their owners
+        .filter(x => !/^https?:\/\/(www\.)?(tripcheck\.com|seattle\.gov)\//i.test(x[3])),
   },
   {
     name: 'City of Calgary',
@@ -329,11 +329,17 @@ export const ROADS = [
     land: US,
     run: async () => {
       const js = await get('https://tripcheck.com/Scripts/map/data/cctvinventory.js', { as: 'text' });
-      return JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1)).features.map(({ attributes: a }) => [
-        title(a.title),
-        ...place(a.latitude, a.longitude),
-        a.filename ? 'https://tripcheck.com/RoadCams/cams/' + encodeURIComponent(a.filename) : '',
-      ]);
+      return (
+        JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1))
+          .features.map(({ attributes: a }) => [
+            title(a.title),
+            ...place(a.latitude, a.longitude),
+            a.filename ? 'https://tripcheck.com/RoadCams/cams/' + encodeURIComponent(a.filename) : '',
+          ])
+          // Its neighbours' cameras come from themselves: Oregon's copies may be months old and still carry the time of today.
+          // California begins at 42 degrees north; across the river it shows only those of Vancouver, Washington.
+          .filter(x => x[1] >= 42 && !/ Washington - Vancouver\b/.test(x[0]))
+      );
     },
   },
   {

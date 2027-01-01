@@ -60,6 +60,8 @@ export function jobBar() {
         G.noteJob(c, st);
         G.log(
           `“${st.name}” was cut off after ${st.done || 0} of ${plural(st.total || 0, 'lookup')}, because the page was closed or loaded again`,
+          false,
+          true,
         );
       }
     set(

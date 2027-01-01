@@ -57,7 +57,7 @@ for (const [from, to, exact] of [
 
 check(
   'shouting is taken out of the words',
-  plain('POSS. W/INTENT _ DUI/OTHER') === 'Poss. with intent DUI / other',
+  plain('POSS. W/INTENT _ DUI/OTHER') === 'Poss. with intent, DUI / other',
   plain('POSS. W/INTENT _ DUI/OTHER'),
 );
 
@@ -94,6 +94,84 @@ check(
     'Assault on medical personnel',
   ];
   check('crimes are not taken for calls about health', left({}, ...crimes).length === crimes.length, left({}, ...crimes));
+  // a named crime stays one beside every word that leaves a report out when it stands alone
+  const why = (what, detail) =>
+      Object.keys(tidy(s, [{ id: 1, what, detail, when: Date.UTC(2026, 5, 1, 20), where: 'Main St', ...at }], at, 1).why)[0],
+    weak = [
+      'medic',
+      'medical',
+      'ambulance',
+      'homeless person',
+      'prisoner',
+      'request for assistance',
+      'impound',
+      'citation',
+      'death',
+    ],
+    lost = [
+      ...[
+        'Robbery',
+        'Shooting',
+        'Stabbing',
+        'Assault',
+        'Burglary',
+        'Arson',
+        'Criminal solicitation',
+        'Hit and run',
+        'Kidnapping',
+      ],
+      ...['Theft', 'Homicide', 'Extortion', 'Sodomy', 'Vandalism', 'Escape', 'Reckless driving', 'Drug possession'],
+    ].flatMap(crime => weak.flatMap(w => [`${crime} ${w}`, `${w} - ${crime}`]).filter(t => why(t)));
+  check('a named crime is never left out for a word that stands beside it', !lost.length, lost);
+  const seen = [
+    ['Robbery by Force or Fear Medic'],
+    ['Disturbance Medical'],
+    ['HOMICIDE', 'CRUELTY TO ELDER/DEPENDENT ADULT WITH LIKELY GBI OR DEATH'],
+    ['ALL OTHER OFFENSES', 'LEAVING SCENE OF ACCIDENT/FAILURE TO RENDER AID OR ASSISTANCE'],
+    ['Interfer w/emergency req for assistance', 'ASSAULT'],
+    ['ESCAPE - PRISONER'],
+    ['ONLINE SOLICITATION OF A MINOR'],
+    ['PROSTITUTION - SOLICITATION/PROMOTION'],
+    ['SOLICITATION OF MURDER'],
+    ['ACCIDENT WITH IMPOUND'],
+  ].filter(row => why(...row));
+  check('neither are those that publishers really wrote', !seen.length, seen);
+  const weakAlone = weak.slice(0, -1).filter(t => !why(t));
+  check('the same words alone are no crime', !weakAlone.length, weakAlone);
+  const strong = ['Mental health', 'Overdose', 'Missing person', 'Suicide', 'Sex offender registration'].filter(
+    t => why(`${t} - assault`) !== 'health',
+  );
+  check('what tells about somebody’s health or a register stays out beside a crime too', !strong.length, strong);
+  const medical = ['WORKING CODE', 'Cardiac arrest', 'DOA Medical', 'Transient/Homeless', 'Drowning'].filter(
+    t => why(t) !== 'health',
+  );
+  check('calls for an ambulance are left out under other names too', !medical.length, medical);
+  check(
+    '“no crime” is only said of what the publisher itself calls so',
+    why('Not a crime') === 'none' && why('ANY NON CRIMINAL CHARGE') === 'none' && !why('Not Reportable', 'Eluding'),
+  );
+  const named = (what, detail) =>
+    tidy(s, [{ id: 1, what, detail, when: Date.UTC(2026, 5, 1, 20), where: 'Main St', ...at }], at, 1).rows[0]?.what;
+  check(
+    'a title that only says how a case is counted gives way to the one that says what it is',
+    named('Not Reportable', 'Careless driving causing injury') === 'Careless driving causing injury',
+    named('Not Reportable', 'Careless driving causing injury'),
+  );
+  const burns = (what, detail) =>
+    tidy(s, [{ id: 1, what, detail, when: Date.UTC(2026, 5, 1, 20), where: 'Main St', ...at }], at, 1).rows[0].fires;
+  check(
+    '“Fire” beside a title that says something else is the service that comes',
+    !burns('VEHICLE ACCIDENT', 'Fire') &&
+      !burns('FIRE ALARM', 'Fire') &&
+      burns('Other Incident', 'Fire') &&
+      burns('Bushfire', 'Fire'),
+  );
+  check(
+    'a name of a crime keeps to itself what it says about the person',
+    named('ASSAULT ON HOMELESS PERSON') === 'Assault' &&
+      named('RAPE - 2ND DEGREE (MENTALLY INCAPACITATED)') === 'Rape - 2nd degree',
+    [named('ASSAULT ON HOMELESS PERSON'), named('RAPE - 2ND DEGREE (MENTALLY INCAPACITATED)')],
+  );
   check(
     'unexplained deaths and registers of persons stay out',
     !left({}, 'SC UNEXPLAINED DEATH', 'FAILURE TO COMPLY - SEX OFFENDER').length,
@@ -123,6 +201,17 @@ check(
 
 /* ---- groups ---- */
 for (const [group, ...titles] of [
+  [
+    'violence',
+    'Forcible Fondling',
+    'Forcible Sodomy',
+    'Sodomy - Juvenile',
+    'Sodomy force',
+    'Incest',
+    'Online solicitation of a minor',
+  ],
+  ['violence', 'Cruelty to elder', 'Peeping Tom', 'Weapon fire into occupied building'],
+  ['other', 'Cruelty to animals', 'Water Rescue', 'High Angle Rescue', 'Armed robbery alarm', 'Obstructing a peace officer'],
   ['violence', 'BATTERY', 'Robbery', 'Weapons violation', 'Vehicular hijacking', 'Shots fired', 'Violence or sexual offence'],
   // what is stolen is stolen, a car too: whoever looks for thefts has to find it
   ['theft', 'MOTOR VEHICLE THEFT', 'Vehicle crime', 'Theft from vehicle', 'Unauthorized use of a vehicle', 'Stolen vehicle'],
@@ -153,6 +242,10 @@ for (const [t, is] of Object.entries({
   [said('Menacing felony w weap')]: true,
   'Aggravated Assault No Firearm': false,
   'Robbery No Firearm': false,
+  'Armed robbery alarm': false,
+  'Alarm, armed robbery': false,
+  'Armed robbery': true,
+  'Weapon fire into occupied building': true,
 }))
   check(`“${t}” is ${is ? '' : 'not '}about weapons`, armed(t) === is);
 for (const [t, is] of Object.entries({
@@ -167,6 +260,12 @@ for (const [t, is] of Object.entries({
   'Smoke detector': false,
   'Assist by Fire': false,
   'False report of a fire': false,
+  'Explosion no fire': false,
+  'Weapon fire into occupied building': false,
+  'Water Rescue': false,
+  'Alarms of Fire': false,
+  'Fire Protection Equipment, Tampering with': false,
+  'Fire in a building': true,
 }))
   check(`“${t}” is ${is ? '' : 'not '}about a fire`, burning(t) === is);
 check('the description helps when the title says nothing', groupOf('OTHER OFFENSE', 'Harassment by telephone') === 'violence');
@@ -236,6 +335,17 @@ for (const [from, to] of [
   ['Simple asslt', 'Simple assault'],
   ['Theft of property-$1,000 or less', 'Theft of property, up to $1,000'],
   ['Domdos', 'Kind not explained by the source (Domdos)'],
+  ['THEFT F/AUTO', 'Theft from a car'],
+  ['14-224(A)* EVADE RESPONSIBILITY', 'Evade responsibility'],
+  ['THEFT OF MEDICAL RECORDS 1ST 218A.322 41849 90Z', 'Theft of medical records 1st'],
+  ['41.24(A), Trespass On Pvt Property', 'Trespass On Pvt Property'],
+  ['SEX CRIME:LEWD ACT-CHILD 14-15/SUSP 10YRS OLDR', 'Sex crime: lewd act-child 14-15'],
+  ['Assault, Aggravated - Deadly Weapon - Int/Kn', 'Assault, Aggravated - Deadly Weapon'],
+  ['RECOVERED O/S STOLEN', 'Vehicle found again, stolen in another place'],
+  ['CMP CHLDPORN/EXPLOIT', 'Child pornography or exploitation of a child'],
+  ['Robbery by Force or Fear Medic', 'Robbery by Force or Fear, ambulance called'],
+  ['ASSAULT W/DEADLY WEAPON:NOT F/ARM', 'Assault with deadly weapon: not a firearm'],
+  ['ILL DISCHARGE OF FIREARM', 'Illegal discharge of firearm'],
   ['', ''],
 ])
   check(`“${from}” is shown in whole words`, said(from) === to, said(from));
@@ -376,6 +486,72 @@ for (const [from, to] of [
     crimes,
   );
   check('Detroit: what turned out to be nothing is not asked for', /case_status<>'UNFOUNDED'/.test(where(asked[0])), asked);
+  const la = (nibr_code, nibr_description) => ({
+      uniquenibrno: nibr_description,
+      nibr_code,
+      nibr_description,
+      date_occ: '2026-12-20T00:00:00.000',
+      time_occ: '1200',
+      lat: '34.05',
+      lon: '-118.24', // prettier-ignore
+    }),
+    city = await ask('los-angeles', {
+      get: async () => [
+        la('290', '594(B)(1) - PC - F - Vandalism - Deface Property - 290'),
+        la('36B', '261.5 - PC - F - Sex With Minor - 36B'),
+        la('', '21453(A) - VC - I - Fail Stop At Red -'),
+      ],
+    });
+  check(
+    'Los Angeles: titles are words and no numbers of laws',
+    city.map(x => x.what).join('|') === 'Vandalism|Statutory rape|Fail Stop At Red' && city.every(x => !/\d/.test(x.detail)),
+    city,
+  );
+  const forms = await ask('kansas-city', {
+      look: async u => ({ results: [{ resource: { id: 'set', name: new URL(u).searchParams.get('names') } }] }),
+      get: async () => [
+        { report: '1', offense: 'Alcohol Influence Report', description: 'Driving Under the Influence' },
+        { report: '2', offense: 'Dead Body', description: 'Murder and Nonnegligent Manslaughter' },
+        { report: '3', offense: 'Stealing', description: 'All Other Larceny' },
+      ],
+    }),
+    bay = await ask('san-francisco-fire', {
+      get: async () => [
+        { incident_number: '1', call_type: 'Water Rescue', call_type_group: 'Fire' },
+        { incident_number: '2', call_type: 'Structure Fire / Smoke in Building', call_type_group: 'Alarm' },
+      ],
+    });
+  check(
+    'Kansas City: a report named after its form is called what it is about',
+    forms
+      .slice(0, 3)
+      .map(x => x.what)
+      .join('|') === 'Driving Under the Influence|Murder and Nonnegligent Manslaughter|Stealing',
+    forms,
+  );
+  check(
+    'San Francisco: a rescue is no fire because the fire service came',
+    bay.map(x => burning(`${x.what} ${x.detail}`)).join() === 'false,true',
+    bay,
+  );
+  const north = await ask('seattle', {
+    get: async u => (
+      asked.push(u),
+      [
+        {
+          offense_id: '1',
+          nibrs_offense_code_description: 'Not Reportable to NIBRS',
+          nibrs_crime_against_category: 'NOT_A_CRIME',
+        },
+        { offense_id: '2', nibrs_offense_code_description: 'Robbery', nibrs_crime_against_category: 'PROPERTY' },
+      ]
+    ),
+  });
+  check(
+    'Seattle: what its own column calls no crime is called so, and nothing else',
+    north.map(x => x.what).join('|') === 'Not a crime|Robbery' && /nibrs_crime_against_category/.test(asked.at(-1)),
+    north,
+  );
   asked = [];
   const calls = await ask('boise-calls', {
     get: async u => (

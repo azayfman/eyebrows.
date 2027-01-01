@@ -48,6 +48,7 @@ export const byId = id => ({
     }
     if (m === 'ok') return { items: [{ kind: 'org', label: 'Firm of ' + n.label, rel: 'owner', c: 3, by: 'Real register', facts: { Note: '=1+1' } }] };
     if (m === 'part') return { failed: [{ site: 'Register A', error: 'x' }] };
+    if (m === 'long') return { items: [{ kind: 'org', label: 'Maker', rel: 'owner', c: 3, facts: { Versions: '10.20.30, '.repeat(40) } }] };
     if (m === 'bad') throw new Error('This source did not answer.');
     return {};
   },
@@ -361,6 +362,11 @@ const srv = await serve(async p => {
       !/not written like that|Ask all of these again/.test(box),
     unfit.slice(0, 900),
   );
+
+  /* a detail with many numbers in it */
+  await mode(p, { gleif: 'long' });
+  await find('Kappa');
+  check('a long detail ends after a whole number, with a sign that there is more', await sees(out, /Versions: (10\.20\.30, ){10,}10\.20\.30 …/), await text(out)); // prettier-ignore
 
   /* a lookup that asks many registers */
   await mode(p, { registers: 'parts' });

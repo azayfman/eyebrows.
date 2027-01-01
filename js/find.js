@@ -3,7 +3,7 @@
 import { h, set, fold, spinner, toast, debounce, plural } from './core/dom.js';
 import { findPlaces, localPlaces, parseCoords } from './core/geo.js';
 import { snap } from './core/net.js';
-import { BOARDTABS, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
+import { BOARDTABS, LAYERNAMES, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
 import { GROUPS, MEASURES, MODULES } from './map/layers.js';
 
 /* ---- how well a name fits ---- */
@@ -113,14 +113,24 @@ const layers = {
   async load() {
     const all = [
       ...GROUPS.flatMap(g =>
-        g.layers.map(l => ({ id: l.id, name: l.name, sub: 'Map layer, ' + g.name, group: g.id, also: [g.name] })),
+        g.layers.map(l => ({
+          id: l.id,
+          name: l.name,
+          sub: 'Map layer, ' + g.name,
+          group: g.id,
+          within: g.name,
+          also: LAYERNAMES[l.id],
+        })),
       ),
-      ...MEASURES.map(m => ({ id: m.id, name: m.name, sub: 'Colours the countries', also: [] })),
+      ...MEASURES.map(m => ({ id: m.id, name: m.name, sub: 'Colours the countries' })),
     ];
     return (q, go) =>
       all.flatMap(l => {
-        const score = Math.max(fits(q, l.name), ...l.also.map(a => fits(q, a) * 0.4));
-        return score > 0.9 ? [{ name: l.name, sub: l.sub, score, sure: score === 4, pick: () => go.layer(l) }] : [];
+        const { score: s, by } = best(q, l.name, l.also),
+          score = Math.max(s, l.within ? fits(q, l.within) * 0.4 : 0);
+        return score > 0.6
+          ? [{ name: l.name, sub: by ? `${l.sub}: ${by}` : l.sub, score, sure: score === 4, pick: () => go.layer(l) }]
+          : [];
       });
   },
 };
@@ -421,7 +431,7 @@ export function finder(form, input, box, open) {
   }
   async function look() {
     const text = input.value.trim();
-    if (text === done) return; // that is what the list or the search under way is about
+    if (text && text === done) return; // that is what the list or the search under way is about
     const me = ++turn;
     if (text.length < 2) return (box.hidden = true);
     const q = query(text),

@@ -1262,7 +1262,7 @@ main {
   border-top: 1px solid var(--line);
   border-image: var(--fade);
 }
-.grp summary {
+.grp > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1272,10 +1272,10 @@ main {
   font: 600 14.5px/1.2 var(--head);
   letter-spacing: 0.03em;
 }
-.grp summary::-webkit-details-marker {
+.grp > summary::-webkit-details-marker {
   display: none;
 }
-.grp summary::after {
+.grp > summary::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -1285,11 +1285,11 @@ main {
   margin: -3px 3px 0 auto;
   transition: transform 0.28s var(--ease);
 }
-.grp[open] summary::after {
+.grp[open] > summary::after {
   transform: rotate(225deg);
   margin-top: 3px;
 }
-.grp summary .cnt {
+.grp > summary .cnt {
   font: 500 12px/1.35 var(--mono);
   color: var(--hot2);
 }

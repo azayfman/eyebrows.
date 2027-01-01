@@ -177,7 +177,9 @@ export const LOOKS = {
     ball: 0.24,
     core: 0.055,
   },
-  HCG92: { rows: [['The fifth one', 'NGC 7320 is not here: it only stands in the same direction, seven times closer to us']] },
+  HCG92: {
+    rows: [['The fifth one', 'NGC 7320 is not here: it only stands in the same direction, about six times closer to us']],
+  },
   // small ones that are full of young stars and glowing gas
   NGC1569: { mix: [0.5, 1.5, 3.2], disc: 0.6 },
   NGC4449: { mix: [0.35, 1.8, 3.4], disc: 0.55 },

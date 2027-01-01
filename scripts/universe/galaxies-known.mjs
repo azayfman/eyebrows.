@@ -268,7 +268,7 @@ export const KNOWN = {
     how: 'z',
     r: 45,
     rank: 78,
-    text: 'Four galaxies in a tight dance that pull each other apart. The fifth in the famous picture, NGC 7320, only happens to stand in front of them: it is seven times closer to us.',
+    text: 'Four galaxies in a tight dance that pull each other apart. The fifth in the famous picture, NGC 7320, only happens to stand in front of them: it is about six times closer to us.',
   },
   IC1101: {
     name: 'IC 1101',

@@ -150,6 +150,13 @@ const TABLE = [
   ["yesterday's launch", VEGA, 5, /^No launch yesterday/],
   ['launches before Christmas', 'SatNet 9', 5],
   ['launches around Christmas', VEGA, 3],
+  // after a day that is still to come, not after the same day a year ago
+  ['launches after January 20', 'Aspera', 6, /planned after 20 Jan(uary)? 2027/],
+  ['How many launches after January 20?', 'Aspera', 6, /^6 launches/],
+  ['launches after February', 'Crew-14', 2],
+  ['SpaceX launches after January 15', 'Flight 17', 2],
+  ['launches after Christmas', VEGA, 2, /after 25 Dec(ember)? 2026/],
+  ['launches after December 10', VEGA, 5],
   [
     'launches in summer',
     LEO,

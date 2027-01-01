@@ -26,6 +26,7 @@ const FILES = [
   'js/astro/craft.js',
   'js/astro/ephem.js',
   'js/astro/events.js',
+  'js/astro/night.js',
   'js/astro/objects.js',
   'js/astro/passes.js',
   'js/astro/pictures.js',

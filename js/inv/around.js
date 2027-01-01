@@ -37,23 +37,37 @@ export function gap(g, lat, lon) {
   const kx = 111.32 * Math.cos((lat * Math.PI) / 180),
     flat = ([x, y]) => [(((x - lon + 540) % 360) - 180) * kx, (y - lat) * 110.57];
   let best = Infinity;
+  /* Whether the place is inside is counted along its own meridian up to the north pole: an odd number of edges on that way means yes.
+     Along its parallel the way would go round the whole earth, and an area on the other side, at the date line, would be crossed once. */
   const line = l => {
+      // every step of a band round the whole earth lies on the edge of the map
+      const band = l.every(p => Math.abs(p[0]) === 180);
       let inside = false,
+        turn = 0, // degrees that the line goes round the earth
         [ax, ay] = flat(l[0]);
       best = Math.min(best, Math.hypot(ax, ay));
       for (let i = 1; i < l.length; i++) {
         const [bx, by] = flat(l[i]),
+          step = l[i][0] - l[i - 1][0],
           dx = bx - ax,
           dy = by - ay,
           t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
-        // a step over the date line is no line over the whole world
-        if (Math.abs(dx) < 180 * kx) {
-          best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
-          if (ay > 0 !== by > 0 && ax - (ay * dx) / dy > 0) inside = !inside;
+        if (Math.abs(step) === 360 && (band || Math.abs(l[i][1]) > 89.9)) {
+          // from edge to edge of the map, as along the pole: every meridian is crossed
+          turn += step;
+          if (by > 0) inside = !inside;
+        } else {
+          turn += ((((step + 180) % 360) + 360) % 360) - 180;
+          // a step over the other side of the earth is no line over this side
+          if (Math.abs(dx) < 180 * kx) {
+            best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+            if (ax > 0 !== bx > 0 && ay - (ax * dy) / dx > 0) inside = !inside;
+          }
         }
         [ax, ay] = [bx, by];
       }
-      return inside;
+      // round the north pole the way ends inside of the area
+      return Math.abs(turn) > 180 && l.reduce((n, p) => n + p[1], 0) > 0 ? !inside : inside;
     },
     area = rings => {
       // in a hole of the area is outside of it

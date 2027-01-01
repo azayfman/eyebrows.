@@ -175,6 +175,18 @@ async function ring(ctx) {
 
 /* ---- what both lists are made of ---- */
 const say = text => text && h('p', { class: 'note' }, text);
+/*
+ * Like set(), but leaves everything alone when it would look the same. The board is drawn with every answer that comes in, and a button
+ * that is made anew under a finger loses the press. about: what the buttons act on; with other things they are made anew all the same.
+ */
+const acts = new WeakMap();
+function renew(box, about, ...kids) {
+  const next = h('div', kids),
+    was = acts.get(box);
+  acts.set(box, about);
+  if (was?.length === about.length && about.every((x, i) => x === was[i]) && box.innerHTML === next.innerHTML) return;
+  box.replaceChildren(...next.childNodes);
+}
 /** One line. ring: a call. says: what stands under the title. near: the name of the place it was looked for around. */
 const line = (r, { ring, color, says, open, near }) =>
   h(
@@ -537,8 +549,9 @@ export function near(ctx, wish) {
           ];
     const text = h('p', l).textContent;
     if (text !== head.textContent) set(head, l);
-    set(
+    renew(
       words,
+      [now.at, ...now.parts],
       bare && nobody(),
       trouble(now.parts, again),
       say(oldCopies(now.parts)),
@@ -1046,8 +1059,9 @@ export function happening(ctx) {
         draw();
       },
     );
-    set(
+    renew(
       words,
+      parts,
       trouble(parts, askAgain, p => p.s.area),
     );
     set(
@@ -1061,8 +1075,9 @@ export function happening(ctx) {
       say(oldCopies(parts)),
     );
     drawRows(rows);
-    set(
+    renew(
       from,
+      parts,
       h('h3', 'Who publishes this'),
       h(
         'ul',

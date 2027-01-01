@@ -92,7 +92,7 @@ async function tooSlow(ms, moving) {
     })
     .catch(() => null);
   check(`${ms} ms for a picture ${how}: this device gets less detail from now on`, !!learned);
-  await p.getByRole('button', { name: 'Do it now' }).click({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Do it now' }).click({ timeout: 15000 * SLOW }); // pictures of 430 ms leave little time for a press
   await p.waitForFunction(s => document.querySelector(s)?.universe?.q.name === 'low', SPACE, { timeout: 60000 }).catch(() => {});
   check('and at once if one likes', (await uni(p, U => U.q.name)) === 'low');
   check('no errors', !errs.length, errs);

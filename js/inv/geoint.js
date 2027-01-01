@@ -45,7 +45,8 @@ const FIND = [
 ];
 const SEARCHES = ['Photon (OpenStreetMap search)', 'Nominatim (OpenStreetMap search)'],
   MOST = 500, // results asked for at once
-  POINT = { 'circle-stroke-color': '#0b0910', 'circle-stroke-width': 2 };
+  DARK = '#0b0910',
+  POINT = { 'circle-stroke-color': DARK, 'circle-stroke-width': 2 };
 const tap = () => (matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click');
 
 export function geoTab() {
@@ -76,7 +77,15 @@ export function geoTab() {
       pin: () => pin,
       zoom: () => map.getZoom(),
       draw: features =>
-        src('sun', features, [{ id: 'sun', type: 'line', paint: { 'line-color': ['get', 'c'], 'line-width': 5 } }]),
+        src('sun', features, [
+          // the dark line of the shadow would be lost on trees and water, the yellow one on roofs
+          {
+            id: 'sun-edge',
+            type: 'line',
+            paint: { 'line-color': ['match', ['get', 'c'], DARK, '#f4f1fb', DARK], 'line-width': 8, 'line-opacity': 0.75 },
+          },
+          { id: 'sun', type: 'line', paint: { 'line-color': ['get', 'c'], 'line-width': 5 } },
+        ]),
       /** On a phone the map stands above the panel: brings it back into view after something was put on it. */
       look: () => compact() && mapB.scrollIntoView({ block: 'center' }),
       tell,
@@ -122,7 +131,7 @@ export function geoTab() {
         'text-radial-offset': 0.8,
         'text-max-width': 11,
       },
-      paint: { 'text-color': colour, 'text-halo-color': '#0b0910', 'text-halo-width': 1.6 },
+      paint: { 'text-color': colour, 'text-halo-color': DARK, 'text-halo-width': 1.6 },
     });
   }
 
@@ -289,6 +298,7 @@ export function geoTab() {
       placed(p.lat, p.lng);
     });
     map.on('zoomend', older.zoomed);
+    map.on('zoom', sunny.zoomed);
     map.on('mouseenter', 'found', () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', 'found', () => (map.getCanvas().style.cursor = ''));
     set(bar, older.el, measure(), news.bar);
@@ -363,7 +373,7 @@ export function geoTab() {
     stop = new AbortController();
     if (map) {
       // these belong to the pin and the tab they were made for
-      src('sun', []);
+      sunny.off();
       if (tab !== 'find') near.hide();
     }
     if (tab === 'more') return imported.tab(sideB);
@@ -406,7 +416,7 @@ export function geoTab() {
         ['Address', addr],
         ['Nearest city', city],
         ['Height', high],
-        ['Satellite picture', shot],
+        !map.blank && ['Satellite picture', shot],
       ]),
       h(
         'div',

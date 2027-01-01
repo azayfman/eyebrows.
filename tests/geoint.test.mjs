@@ -1,5 +1,5 @@
 // Geoint: the calculations, and the screen with made-up answers from the outside services.
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, SLOW } from './lib.mjs';
 import { bearing, dms, mapLinks, ringArea, shadowTimes, sunDay, trackFacts, utm } from '../js/inv/geotools.js';
 import { sun } from '../js/core/geo.js';
 import { moment } from '../js/crime/time.js';
@@ -205,6 +205,7 @@ const srv = await serve(),
 const told = [],
   spans = [];
 let height = { elevation: [34] },
+  mute = false, // no answer about when a picture was taken
   zone = null, // what Open-Meteo says about the time zone
   sky = false,
   past = null,
@@ -239,6 +240,7 @@ const answers = {
     },
     'metadata.test/m': u => {
       const [, id, layer] = /m(\d+)\/(\d+)\/query/.exec(u);
+      if (mute) return null;
       told.push(+layer);
       // the closest table is empty here, as it often is
       if (+layer < 6) return { features: [] };
@@ -423,6 +425,16 @@ check(
     await sees(bar, /Taken 6 May 2018 by WorldView-3, 30 cm a dot, position good to about 10 m\./),
     await text(bar),
   );
+  const follows = re =>
+    side
+      .getByRole('tab', { name: 'Spot' })
+      .click()
+      .then(() => sees(side, re));
+  check(
+    'the list beside the map speaks of the picture on the map too',
+    await follows(/Satellite picture\s*Taken 6 May 2018 by WorldView-3.*This is an older picture, chosen above the map\./),
+    await text(side),
+  );
   check('and is put on the map', await loads);
   check('there is nothing older', (await older.isDisabled()) && (await bar.getByRole('button', { name: 'Newer ›' }).isEnabled()));
   await bar.getByRole('button', { name: 'Side by side' }).click();
@@ -431,6 +443,12 @@ check(
     'two of them can be compared, the older one on the left',
     (await p.locator('.twonames .tag').allInnerTexts()).join('|') === 'taken 6 May 2018|Newest, taken 12 Apr 2025',
     await p.locator('.twonames .tag').allInnerTexts(),
+  );
+  check(
+    'and both are dated',
+    (await sees(bar, /Left: taken 6 May 2018 by WorldView-3.* Right: taken 12 Apr 2025 by GeoEye-1/)) &&
+      (await sees(side, /Two pictures side by side\. Left: taken 6 May 2018/)),
+    [await text(bar), await text(side)],
   );
   const line = p.getByLabel('Move the line between the two pictures');
   await line.focus();
@@ -443,6 +461,22 @@ check(
   await p.locator('.swipe').waitFor({ state: 'detached' });
   await bar.getByRole('button', { name: 'Newer ›' }).click();
   await sees(bar, TAKEN);
+  check(
+    'back at the newest, the list says so again',
+    (await sees(side, TAKEN)) && !/older picture|side by side/.test(await text(side)),
+    await text(side),
+  );
+  mute = true;
+  await go('41.88, -87.63');
+  const silent = /When it was taken could not be asked\./;
+  check(
+    'without an answer about the day, both say that, and nothing of the place before',
+    (await sees(bar, silent, 20000)) && (await sees(side, silent)) && !/12 Apr 2025 by|Asking/.test(await side.innerText()),
+    [await text(bar), await text(side)],
+  );
+  mute = false;
+  await bar.getByRole('button', { name: 'Try again' }).first().click();
+  check('asked again, the answer comes', (await sees(bar, TAKEN)) && (await sees(side, TAKEN)), await text(bar));
 }
 
 /* Sun */
@@ -762,6 +796,54 @@ check(
     /The Sun was behind the camera, so it lit what the picture shows/.test(await side.innerText()),
     await text(side),
   );
+  {
+    // the lines, measured on the screen itself: direction from the pin and length
+    await p.evaluate(async () => {
+      const { maplibregl } = await import(new URL('js/map/map.js', document.baseURI)),
+        was = maplibregl.Map.prototype.getZoom;
+      maplibregl.Map.prototype.getZoom = function () {
+        if (this.getContainer().classList.contains('gmap')) window.geoMap = this;
+        return was.call(this);
+      };
+    });
+    const lines = async zoom => {
+      if (zoom) await p.evaluate(z => window.geoMap.jumpTo({ zoom: z }), zoom);
+      // the map has arrived, and the lines are drawn for the height it has now
+      return p
+        .waitForFunction(
+          () => {
+            const m = window.geoMap;
+            if (!m || m.isMoving() || !m.getSource('sun')) return null;
+            const s = m.getSource('sun').serialize().data,
+              l = (s.features || []).map(f => {
+                const [a, b] = f.geometry.coordinates.map(c => m.project(c)),
+                  [x, y] = [b.x - a.x, b.y - a.y];
+                return [
+                  (((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360).toFixed(1),
+                  Math.round(Math.hypot(x, y)),
+                  Math.round(m.getZoom()),
+                ];
+              });
+            return l.length === 3 && l.every(x => x[1] > 60 && x[1] < 200) ? l : null;
+          },
+          null,
+          { timeout: 20000 * SLOW },
+        )
+        .then(h => h.jsonValue())
+        .catch(() => null);
+    };
+    // Sun at 225.8 degrees at 15:30 in Paris (PyEphem), its shadow opposite, the camera at 60
+    const right = l =>
+      l && Math.abs(l[0][0] - 225.8) < 0.3 && Math.abs(Math.abs(l[0][0] - l[1][0]) - 180) < 0.2 && Math.abs(l[2][0] - 60) < 0.2;
+    await time.press('Tab');
+    await p.evaluate(() => window.dispatchEvent(new Event('hb:units'))); // draws the panel anew, so that the map is found
+    let l = await lines();
+    check('the lines at the pin point where they should after the flight', right(l) && l[0][2] === 16, l);
+    l = await lines(5);
+    check('from far away too', right(l) && l[0][2] === 5, l);
+    l = await lines(20);
+    check('and from close by, as long as before', right(l) && l[0][2] === 20, l);
+  }
   await time.fill('2026-06-21T17:00');
   await time.press('Tab');
   check(

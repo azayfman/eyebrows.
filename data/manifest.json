@@ -360,15 +360,15 @@
   "bytes": 388259
  },
  "tools": {
-  "updated": "2026-12-31T23:46:19.310Z",
+  "updated": "2027-01-01T01:08:57.333Z",
   "source": "OSINT Framework (MIT licence)",
   "url": "https://osintframework.com/",
   "group": "daily",
   "every": 720,
-  "count": 907,
+  "count": 906,
   "ok": true,
-  "note": "213 entries left out that are marked as dead or look up private people, and 51 whose address no longer works.",
-  "bytes": 174841
+  "note": "213 entries left out that are marked as dead or look up private people, and 52 whose address no longer works.",
+  "bytes": 178281
  },
  "delays": {
   "updated": "2026-12-30T18:00:18.496Z",

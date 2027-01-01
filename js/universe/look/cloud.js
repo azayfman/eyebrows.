@@ -548,8 +548,8 @@ export const VEIL = /* glsl */ `
 uniform sampler2D uVeil; uniform vec3 uVeilAt; // distance of the middle and radius of the cloud in parsecs; how much it counts, 0 to 1
 uniform float uVeilOnly; // 1: a small cloud was chosen, and the stars that do not belong to it step back
 float veil(vec4 at, float pc){
-  float to = (pc - uVeilAt.x) / max(uVeilAt.y, 1e-6), in_ = smoothstep(0., .7, to) * uVeilAt.z, k = mix(1., .1, uVeilOnly * uVeilAt.z * smoothstep(.8, 1.3, abs(to)));
-  return in_ <= 0. ? k : k * pow(clamp(textureLod(uVeil, at.xy / at.w * .5 + .5, 0.).a, .002, 1.), in_);
+  float to = (pc - uVeilAt.x) / max(uVeilAt.y, 1e-6), in_ = smoothstep(0., .7, to) * uVeilAt.z, k = mix(1., .03, uVeilOnly * uVeilAt.z * smoothstep(.8, 1.3, abs(to)));
+  return in_ <= 0. ? k : k * pow(clamp(textureLod(uVeil, at.xy / at.w * .5 + .5, 0.).a, .002, 1.), 1.7 * in_); // more than in truth, or the brightest stars would still shine through the darkest cloud
 }`;
 const CLEAR = lasting(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1));
 CLEAR.needsUpdate = true;

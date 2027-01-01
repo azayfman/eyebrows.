@@ -1,5 +1,5 @@
 // The calculations behind Geoint: directions, grid references, the Sun's day, links to other maps, and reading track files.
-import { compass, dest, km, sun } from '../core/geo.js';
+import { compass, km, sun } from '../core/geo.js';
 import * as U from '../core/units.js';
 import { unzip } from './evidence.js';
 const R = Math.PI / 180;
@@ -125,7 +125,19 @@ export function shadowTimes({ day, lat, lon, dir = null, len = null, span }) {
   }
   return out;
 }
-export const sunLine = (lat, lon, az, d) => [[lon, lat], dest(lat, lon, az, d)];
+/**
+ * A line that leaves a place towards az (degrees from north) and is so many pixels long on a flat map at that zoom: [[lon, lat], [lon, lat]].
+ * It is worked out on the map itself. A line to a far point on the globe would leave the place in another direction on a flat map,
+ * many degrees off when it is some hundred kilometres long.
+ */
+export function mapLine(lat, lon, az, pixels, zoom) {
+  const world = 512 * 2 ** zoom, // pixels round the Earth
+    y = Math.asinh(Math.tan(lat * R)) + ((pixels * Math.cos(az * R)) / world) * 2 * Math.PI;
+  return [
+    [lon, lat],
+    [lon + ((pixels * Math.sin(az * R)) / world) * 360, Math.atan(Math.sinh(y)) / R],
+  ];
+}
 
 /* ---- lengths and areas; positions as [lon, lat], the order files use ---- */
 export const lineLength = c => c.slice(1).reduce((s, p, i) => s + km(c[i][1], c[i][0], p[1], p[0]), 0);

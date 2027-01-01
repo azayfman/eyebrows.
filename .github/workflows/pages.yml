@@ -230,7 +230,6 @@ jobs:
     permissions:
       contents: read # the scripts below, and the date of the last change
       issues: write
-      actions: write # switches the timers on again
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}

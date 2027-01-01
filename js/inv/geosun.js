@@ -3,7 +3,7 @@ import { h, set, btn, facts, link, day } from '../core/dom.js';
 import { get } from '../core/net.js';
 import { compass, km, sun } from '../core/geo.js';
 import { moment, there } from '../crime/time.js';
-import { shadowTimes, sunDay, sunLine } from './geotools.js';
+import { mapLine, shadowTimes, sunDay } from './geotools.js';
 
 const RAD = Math.PI / 180,
   HOUR = 36e5,
@@ -57,8 +57,20 @@ const seenFrom = (az, dir) => {
     : `in front of the camera${words(a) === 'straight' ? '' : ', ' + words(a)}, so shadows come towards it`;
 };
 
-/** X: the desk, with { draw(features), zoom() }. Gives { tab, take }. */
+const LONG = 130; // pixels: longer than the pin is high, which hides a line to the north, and short enough for a phone
+/** X: the desk, with { draw(features), zoom() }. Gives { tab, take, zoomed, off }. */
 export function sunTool(X) {
+  let rays = [], // the lines at the pin: [direction in degrees, colour]
+    pinned = null;
+  /** Draws them for the present zoom, so that they are as long on the screen from every height. */
+  const draw = () =>
+    X.draw(
+      rays.map(([az, c]) => ({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: mapLine(...pinned, az, LONG, X.zoom()) },
+        properties: { c, az },
+      })),
+    );
   // The reader's time is kept when the pin moves. clock: what a clock showed; at: a moment; neither: now.
   const S = { clock: null, at: null, by: 'place', dir: null, mag: false, from: '', timed: false, spot: null };
   /** A time and a direction that came with a photo taken at lat, lon. at: ms, or clock time there as text. */
@@ -141,7 +153,7 @@ export function sunTool(X) {
         z = tz();
       so.replaceChildren(); // an answer for another day would mislead
       if (isNaN(t)) {
-        X.draw([]);
+        off();
         set(say);
         which.textContent = '';
         return set(o, h('p', { class: 'note' }, 'Choose a date and a time.'));
@@ -215,16 +227,17 @@ export function sunTool(X) {
             '.',
           ),
       );
-      const k = Math.max(0.02, 40000 / 2 ** X.zoom() / 6),
-        ray = (az, c) => ({
-          type: 'Feature',
-          geometry: { type: 'LineString', coordinates: sunLine(lat, lon, az, k) },
-          properties: { c },
-        });
-      X.draw([
-        ...(up ? [ray(s.az, '#ffd873'), ray(s.az + 180, '#0b0910')] : []),
-        ...(S.dir != null ? [ray(S.dir, '#b98cff')] : []),
-      ]);
+      pinned = [lat, lon];
+      rays = [
+        ...(up
+          ? [
+              [s.az, '#ffd873'],
+              [(s.az + 180) % 360, '#0b0910'],
+            ]
+          : []),
+        ...(S.dir != null ? [[S.dir, '#b98cff']] : []),
+      ];
+      draw();
     }
     const solve = e => {
       e.preventDefault();
@@ -338,5 +351,10 @@ export function sunTool(X) {
         });
       });
   }
-  return { tab, take };
+  /** Another place or another tab: the lines go. */
+  function off() {
+    rays = [];
+    X.draw([]);
+  }
+  return { tab, take, off, zoomed: () => rays.length && draw() };
 }

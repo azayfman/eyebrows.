@@ -89,7 +89,8 @@ function filmTime(v) {
   if (w) return w.z === null ? new Date(w.t).toISOString().slice(0, 19) : w.t - w.z * 6e4;
   return v.made;
 }
-function filmFacts(v) {
+/** ai: what aiNotes() found. Such a note can be as long as a book and stands below in full. */
+function filmFacts(v, ai) {
   const w = wall(v.taken);
   return [
     ['Taken', w && `${saidTime(w.t)} on the camera’s own clock${w.z === null ? ', time zone not given' : ', ' + ahead(w.z)}`],
@@ -120,9 +121,10 @@ function filmFacts(v) {
     ['Software', [v.software, v.android && `Android ${v.android}`].filter(Boolean).join(', ')],
     ['Title', v.title],
     ['Author', v.author],
-    ['Description', v.text],
+    ['Description', v.text && !ai?.raw.some(r => r[1] === v.text.trim()) && short(v.text, 600)],
   ];
 }
+const short = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
 function filmHints(v) {
   const out = [];
   if (v.cut) out.push([1, 'This video is cut off or damaged: a part that the file announces is missing.']);
@@ -166,8 +168,8 @@ const zone = s => {
     timeZone: 'UTC',
   }),
   saidTime = t => DATE.format(t);
-/** Hints from the data inside a picture: [strong, sentence]. Each says what was seen and what it does not prove. */
-function hints(ex, marks, ai) {
+/** Hints from the data inside a picture or a video: [strong, sentence]. Each says what was seen and what it does not prove. */
+function hints(ex, marks, ai, it = 'picture') {
   const out = [],
     soft = String(ex?.Software || ex?.CreatorTool || ''),
     took = wall(ex?.DateTimeOriginal),
@@ -176,21 +178,23 @@ function hints(ex, marks, ai) {
     out.push([
       2,
       h(
-        'span',
+        'div',
         ai.by
-          ? `The file carries the notes of ${ai.by}, which makes pictures from words. That is a strong sign that this picture was made by AI, although anyone can write such notes into a file.`
+          ? `The file carries the notes of ${ai.by}. That is a strong sign that this ${it} was made or changed by AI, although anyone can write such notes into a file.`
           : `The file has a note called “${ai.raw[0][0]}”, as programs write it that make pictures with AI. Read it below.`,
-        ai.prompt && h('blockquote', { class: 'typed' }, ai.prompt.length > 600 ? ai.prompt.slice(0, 600) + '…' : ai.prompt),
-        ai.model && `Model: ${ai.model.slice(0, 200)}.`,
+        ai.prompt && h('blockquote', { class: 'typed' }, short(ai.prompt, 600)),
+        ai.not && h('p', { class: 'typed' }, h('b', `Not wanted in the ${it}: `), short(ai.not, 400)),
+        ai.other && h('p', { class: 'typed' }, h('b', 'Also in the notes, but perhaps not used: '), short(ai.other, 400)),
+        ai.model && h('p', { class: 'typed' }, `Model: ${short(ai.model, 200)}.`),
       ),
     ]);
   if (marks.has(AI_PART))
     out.push([
       1,
-      'A label in the file says that parts of the picture were made or changed with AI. It does not say which parts, and a picture taken with a camera can carry it after a small touch-up.',
+      `A label in the file says that parts of the ${it} were made or changed with AI. It does not say which parts, and a ${it} taken with a camera can carry it after a small touch-up.`,
     ]);
   else if (marks.has(AI_WHOLE))
-    out.push([1, 'A label in the file says that the picture was made by AI. Labels can be added or removed by anyone.']);
+    out.push([1, `A label in the file says that the ${it} was made by AI. Labels can be added or removed by anyone.`]);
   if (marks.has('c2pa'))
     out.push([
       1,
@@ -198,7 +202,7 @@ function hints(ex, marks, ai) {
         'span',
         'The file carries Content Credentials, a signed record of how it was made and changed. This page does not check the signature. ',
         link('Check it there', 'https://contentcredentials.org/verify'),
-        ' (you upload the picture to that site).',
+        ` (you upload the ${it} to that site).`,
       ),
     ]);
   const edited = /photoshop|gimp|lightroom|snapseed|canva|affinity|firefly|midjourney|dall|pixelmator|facetune|picsart/i.test(
@@ -254,21 +258,25 @@ export function mediaTab() {
   let turn = null, // the file on screen; an answer for an earlier one is dropped
     shown = null, // its opened picture
     playing = null; // or its video
-  /** from: { file, name, at, hash } when f is a picture taken out of a video. */
-  async function look(f, from) {
-    const me = (turn = Symbol()),
-      mine = () => turn === me,
-      step = h('span', 'Reading the file…');
+  /** Makes the field free for something new: { box, mine }. mine() is false once something else came after it. */
+  function stage() {
+    const me = (turn = Symbol());
     shown?.close?.(); // a decoded phone photo takes some 50 MB
     playing?.stop();
     shown = playing = null;
-    set(out, h('p', { class: 'note', role: 'status' }, h('span', { class: 'spin' }), ' ', step));
     // on a phone the answer lies below what was pressed
     if (compact()) {
       const p = out.closest('.panel');
       p.classList.add('landing'); // tall enough to reach the top of the screen while it is still empty
       p.scrollIntoView({ block: 'start' });
     }
+    return { box: out, mine: () => turn === me };
+  }
+  /** from: { file, name, at, hash } when f is a picture taken out of a video. */
+  async function look(f, from) {
+    const step = h('span', 'Reading the file…');
+    set(out, h('p', { class: 'note', role: 'status' }, h('span', { class: 'spin' }), ' ', step));
+    const { mine } = stage();
     let kind, hash;
     try {
       kind = await kindOf(f);
@@ -412,11 +420,15 @@ export function mediaTab() {
       const marks = await contains(f.size > 64e6 ? f.slice(0, 64e6) : f, [AI_PART, AI_WHOLE, 'c2pa']).catch(() => new Set());
       if (!mine()) return;
       if (film) {
-        F.push(...filmFacts(film));
+        ai = aiNotes([...film.notes, ...labelNotes(film.xmp)]);
+        // a large file can have its labels behind the pictures
+        for (const m of [AI_PART, AI_WHOLE]) if (film.xmp.includes(m)) marks.add(m);
+        if (film.ids.has('d8fec3d6')) marks.add('c2pa');
+        F.push(...filmFacts(film, ai));
         ex = Object.fromEntries(film.raw);
         warn.push(...filmHints(film));
       } else warn.push([1, 'What this video says about itself could not be read. MP4, MOV, 3GP, WebM and MKV files can.']);
-      warn.push(...hints(null, marks, null));
+      warn.push(...hints(null, marks, ai, 'video'));
     } else
       warn.push([
         0,
@@ -458,7 +470,8 @@ export function mediaTab() {
                   ? [film.make, film.model].filter(Boolean).join(' ')
                   : ex && [ex.Make, ex.Model].filter(Boolean).join(' '),
                 Software: film ? film.software : ex?.Software,
-                'Made with AI': ai && `Yes, by its notes${ai.by ? ` (${ai.by})` : ''}`,
+                'Made with AI':
+                  ai && (ai.by ? `Probably, by its notes (${ai.by})` : `Perhaps, it has a note called “${ai.raw[0][0]}”`),
               },
             });
             if (g)
@@ -598,7 +611,7 @@ export function mediaTab() {
   }
   const pr = panel('Result', out, { hide: false });
   pr.classList.add('fill');
-  set(out, h('p', { class: 'note' }, 'What the file says about itself appears here.'));
+  set(out, h('p', { class: 'note' }, 'What the file says about itself, or how the pictures compare, appears here.'));
   return h(
     'div',
     { class: 'desk two roomy' },
@@ -628,7 +641,7 @@ export function mediaTab() {
         ),
         { hide: false },
       ),
-      comparePanel(dropZone),
+      comparePanel(dropZone, stage),
     ),
     h('div', { class: 'stack' }, pr),
   );

@@ -128,6 +128,7 @@ export function areas() {
         .join(', '),
       facts: l.map(s => [kindOf(s), `${s.name}, published ${s.late}`]),
       layer: plural(l.length, 'open data set'),
+      source: [...new Set(l.map(s => s.name))].join(', '), // who publishes them, for a case
       links: l.map(s => [`${s.name}, ${kindOf(s).toLowerCase()}`, s.page]),
       board: ['near', { name: l[0].area, lat: l[0].lat, lon: l[0].lon }, 'Show reports there'],
     }),

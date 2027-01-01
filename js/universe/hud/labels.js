@@ -404,7 +404,7 @@ export function makeLabels(U, { blocks, calm }) {
       hover,
       ...todo.map(t => `${t.item.id}${t.box[0].toFixed(1)},${t.box[1].toFixed(1)},${t.a.toFixed(2)},${t.r.toFixed(1)}`),
       chosen &&
-        `${chosen.item.id}${chosen.x.toFixed(1)},${chosen.y.toFixed(1)},${chosen.a.toFixed(2)},${chosen.ring?.toFixed(1)},${chosen.far},${chosen.out?.toFixed(2)}`,
+        `${chosen.item.id}${chosen.x.toFixed(1)},${chosen.y.toFixed(1)},${chosen.a.toFixed(2)},${chosen.ring?.toFixed(1)},${chosen.far},${chosen.out?.toFixed(2)},${chosen.box?.map(v => v.toFixed(1))}`, // the box: a panel may have opened on it
       compare?.name,
     ].join();
     if (key === drawn) return;

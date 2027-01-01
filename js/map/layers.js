@@ -22,6 +22,7 @@
 //   kind  the one kind of its things that is left, when somebody chose one (js/map/only.js), and all: the data with everything
 //   twin  { of, is(i), words(n) }: things that another layer has as well, and that are left to it while it is on
 //   name, key  in place of those of the layer, when they depend on what there is
+//   course  what flownOn() of aloft.js needs to move each point on between two answers, or null for one that stands
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
 //   group  up to this zoom near points are one group with a number, however few there are (without it: from 120 on, and up to 13)
@@ -48,6 +49,7 @@ import { OTHER, SEVERAL, countriesIn, knownMaker, lower, maker } from './names.j
 import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 import { isChannel } from '../cams/camera.js';
 import { isMilitary, planeType } from './planes.js';
+import { aloft, course, pace, REACH } from './aloft.js';
 import {
   BEFORE,
   LONGEST,
@@ -272,16 +274,8 @@ async function camerasHere(b, signal) {
       return pieces.get(k);
     }),
   );
-  return {
-    ...devicePoints(
-      l.flat().filter(x => x.lat >= b[0] && x.lat <= b[2] && x.lon >= b[1] && x.lon <= b[3]),
-      fromSnap(s),
-    ),
-    get(i) {
-      return copied(s)(this.rows[i]);
-    },
-    box: b,
-  };
+  const here = l.flat().filter(x => x.lat >= b[0] && x.lat <= b[2] && x.lon >= b[1] && x.lon <= b[3]);
+  return { ...devicePoints(here, fromSnap(s)), get: i => copied(s)(here[i]), box: b };
 }
 /* One of the two lists of devices for the whole world. */
 const deviceList = async k => {
@@ -922,7 +916,7 @@ async function ships() {
     part: v ? '' : 'Ship names did not load',
   };
 }
-/* [address, callsign, registration, type, lat, lon, height, speed, heading]; height, speed and heading are null when not sent */
+/* [address, callsign, registration, type, lat, lon, height, speed, heading, heard]; height, speed and heading are null when not sent */
 const plane = a => [
   a.hex,
   (a.flight || '').trim(),
@@ -933,6 +927,7 @@ const plane = a => [
   a.alt_baro === 'ground' ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
   a.gs ?? null,
   a.track ?? a.true_heading ?? null,
+  Date.now() - (a.seen_pos || 0) * 1000,
 ];
 /* What is known about an aircraft in a copy: where it was then, and how far it can have come since at the speed it had. */
 function planeThen(a, updated) {
@@ -966,32 +961,43 @@ const planeLayer = (r, text, meta) => ({
       text,
       ...then,
       send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
-      links: [['Track on adsb.lol', 'https://adsb.lol/?icao=' + a[0]]],
+      links: [
+        [
+          `Track on ${meta.source}`,
+          meta.source === 'adsb.fi' ? 'https://globe.adsb.fi/?icao=' + a[0] : 'https://adsb.lol/?icao=' + a[0],
+        ],
+      ],
     }),
     meta,
   ),
   id: i => r[i][0],
+  // the live ones go on between two answers
+  ...(meta.mode === 'live' && { course: r.map(a => course(a[4], a[5], a[6] === 0 ? 0 : a[7], a[8], a[9])) }),
   arrows: r.map(a => [a[8] || 0, 0.9]),
   icon: 'plane',
   faded: meta.mode === 'copy',
   moves: true,
 });
+/* A question is about a little more than the screen, so that a small move needs no new one. */
 async function planesInView(b, z, { signal }) {
   const c = b.getCenter(),
-    lon = ((((c.lng + 180) % 360) + 360) % 360) - 180,
-    // the feed gives at most 250 nautical miles around a point
-    far = km(c.lat, c.lng, b.getNorth(), b.getEast()) / 1.852,
-    j = await get(
-      `https://api.adsb.lol/v2/point/${Math.max(-89, Math.min(89, c.lat)).toFixed(2)}/${lon.toFixed(2)}/${Math.min(250, Math.ceil(far))}`,
-      { via: 'relay', src: 'adsb.lol', ttl: 1e4, signal },
-    );
+    [south, west, north, east] = box(b),
+    far = km(c.lat, c.lng, north, east) / 1.852, // one of the four corners, and the others are as far, or nearly
+    wide = Math.max(far, km(c.lat, c.lng, south, west) / 1.852),
+    at = {
+      lat: Math.max(-89, Math.min(89, c.lat)).toFixed(2),
+      lon: (((((c.lng + 180) % 360) + 360) % 360) - 180).toFixed(2),
+      far: Math.min(REACH, Math.ceil(wide) + 1),
+    },
+    f = await aloft(at, signal);
   return {
     ...planeLayer(
-      j.ac.filter(a => a.lat != null).map(plane),
+      f.list.filter(a => a.lat != null).map(plane),
       'Heard by volunteers’ receivers. Aircraft that broadcast nothing, and places without a receiver, are missing.',
-      live('adsb.lol', 'https://adsb.lol/'),
+      live(f.name, f.url),
     ),
-    note: far > 250 ? 'Only within 460 km of the middle of the map' : '',
+    ...(wide <= REACH && { box: [south, west, north, east] }),
+    note: [wide > REACH && 'Only within 460 km of the middle of the map', f.note].filter(Boolean).join('. '),
   };
 }
 
@@ -2180,12 +2186,18 @@ export const GROUPS = [
       id: 'planes',
       name: 'Aircraft, live',
       color: '#ff9ff3',
-      note: 'Every aircraft in view that broadcasts its position',
+      note: 'Every aircraft in view that broadcasts its position. Asked for once in 45 seconds, and moved on by speed and heading in between',
       needs: () =>
         hasRelay()
           ? ''
           : 'Needs a relay. Free aircraft feeds refuse web pages from other sites, and a small relay of your own fixes that.',
-      view: { from: 4.5, every: 15e3, load: planesInView },
+      view: {
+        from: 4.5,
+        get every() {
+          return pace(45e3);
+        },
+        load: planesInView,
+      },
     },
     {
       id: 'trains',
@@ -2681,13 +2693,15 @@ export const GROUPS = [
       name: 'Military aircraft',
       color: '#a3ff8f',
       note: 'Broadcasting their position',
-      every: 3e4,
+      get every() {
+        return hasRelay() ? pace(6e4) : 6e5;
+      },
       load: async () => {
         if (hasRelay()) {
-          const j = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol', ttl: 2e4 });
-          const l = j.ac.filter(isMilitary),
+          const f = await aloft(),
+            l = f.list.filter(isMilitary),
             here = l.filter(a => a.lat != null);
-          return planeLayer(here.map(plane), '', { ...live('adsb.lol', 'https://adsb.lol/'), left: l.length - here.length });
+          return planeLayer(here.map(plane), '', { ...live(f.name, f.url), note: f.note, left: l.length - here.length });
         }
         const s = await snap('milair');
         return planeLayer(s.data, '', {

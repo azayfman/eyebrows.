@@ -142,13 +142,7 @@
   "every": 24,
   "count": 23687,
   "ok": true,
-  "late": [
-   "City of Calgary"
-  ],
-  "lateSince": {
-   "City of Calgary": "2027-01-01T03:43:42.919Z"
-  },
-  "bytes": 3349637,
+  "bytes": 3349626,
   "v": 7
  },
  "volcanoes": {
@@ -197,15 +191,15 @@
   "v": 2
  },
  "sanctions": {
-  "updated": "2027-01-01T03:30:18.827Z",
+  "updated": "2027-01-01T05:45:03.054Z",
   "source": "US Treasury OFAC, UN Security Council, UK Foreign Office and European Commission",
   "url": "https://sanctionslist.ofac.treas.gov/",
   "group": "daily",
   "every": 24,
-  "count": 29200,
+  "count": 26804,
   "ok": true,
-  "bytes": 5464900,
-  "v": 3
+  "bytes": 5320675,
+  "v": 4
  },
  "radiation": {
   "updated": "2026-12-30T01:44:24.292Z",

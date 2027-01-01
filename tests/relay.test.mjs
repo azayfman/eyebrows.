@@ -64,6 +64,26 @@ check('but nothing else there', (await rq('https://media.chp.ca.gov/sa_xml/other
   const e = await rq('https://api.adsb.lol/v2/mil');
   check('faults are not stored', e.status === 503 && e.headers.get('Cache-Control') === 'no-store');
 }
+/* the second source of aircraft, and what the first one says about its allowance */
+{
+  globalThis.fetch = async () =>
+    new Response('{}', { status: 200, headers: { 'x-ratelimit-limit': '500, 500;w=86400', 'x-ratelimit-remaining': '12' } });
+  const ok = async u => (await rq('https://opendata.adsb.fi/api/' + u)).status === 200;
+  check(
+    'the second source of aircraft: near a point and the military ones',
+    (await ok('v3/lat/40.70/lon/-73.90/dist/250')) &&
+      (await ok('v2/mil')) &&
+      !(await ok('v2/snapshot')) &&
+      !(await ok('v2/mil/x')),
+  );
+  const h = (await rq('https://api.adsb.lol/v2/mil')).headers;
+  check(
+    'what is left of an allowance goes through, and a page may read it',
+    h.get('X-RateLimit-Remaining') === '12' &&
+      /Remaining/.test(h.get('Access-Control-Expose-Headers')) &&
+      !h.has('X-RateLimit-Reset'),
+  );
+}
 /* password, ping and the limit for one visitor */
 {
   globalThis.fetch = async () => new Response('{}', { status: 200 });
@@ -74,6 +94,8 @@ check('but nothing else there', (await rq('https://media.chp.ca.gov/sa_xml/other
     (await ask('ping')).status === 401 && (await ask('ping', { 'X-Relay-Key': 'long secreT' })).status === 401,
   );
   check('password: right is accepted', (await ask('ping', { 'X-Relay-Key': 'long secret' })).status === 200);
+  const hi = await (await ask('ping', { 'X-Relay-Key': 'long secret' })).json();
+  check('it says which sources it knows, so that an old one can be told', hi.ok && hi.knows.includes('opendata.adsb.fi'), hi);
   const pre = await relay.fetch(
     new Request('https://relay.test/', { method: 'OPTIONS', headers: { Origin: 'http://localhost:8123' } }),
   );

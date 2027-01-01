@@ -1,6 +1,8 @@
-// Asks every source that the page itself asks, once, the way a reader's browser does: the crime lists, the lookups, the live map
-// layers and the maps of the planets in the universe, with neutral examples. For the weekly check on GitHub
-// (.github/workflows/checks.yml), because the tests never leave this computer and nobody would notice when a source changes or stops.
+// Asks the sources that the page itself asks, once, the way a reader's browser does: the crime lists, the lookups, the live map layers,
+// the maps of the planets in the universe, and what asked.mjs names (the map itself, place search, routes, boards, pictures), with
+// neutral examples. For the weekly check on GitHub (.github/workflows/checks.yml), because the tests never leave this computer and
+// nobody would notice when a source changes or stops. At the end it compares the addresses it has asked with those in the code of the
+// page: each must be asked here or stand in UNASKED in asked.mjs with the reason.
 //
 //   node scripts/live.mjs [--state=sources.json] [part of a name ...]
 //
@@ -8,7 +10,9 @@
 // finds nothing, in two runs in a row goes into the report. A source that has never answered here may refuse the machines of GitHub
 // and still work for readers, so it is only listed on the page of the run.
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addresses, fits, UNASKED } from './asked.mjs';
 
 const PATIENCE = 2; // runs in a row
 
@@ -67,14 +71,17 @@ export function report(state) {
     'The rest of the page goes on working and says what is missing. A source may have moved, changed its form or shut down; its own site usually says so. This issue closes itself when all of them answer again.',
   ].join('\n');
 }
-/** The table on the page of the run. */
-export function table(state, seen) {
+/** The table on the page of the run. left: addresses in the code that nobody asked. */
+export function table(state, seen, left = []) {
   const bad = seen.filter(x => !x.ok);
   return [
     `## Sources that the page asks itself: ${seen.length - bad.length} of ${seen.length} answered`,
     '',
     ...(bad.length ? ['| Source | This time | Last worked | Runs in a row |', '| --- | --- | --- | ---: |'] : []),
     ...bad.map(x => `| ${cell(x.name)} | ${cell(x.error)} | ${state[x.id].worked || 'never here'} | ${state[x.id].bad} |`),
+    ...(left.length
+      ? ['', 'These addresses are in the code of the page, but this run did not ask them:', '', ...left.map(x => `- ${cell(x)}`)]
+      : []),
     '',
   ].join('\n');
 }
@@ -83,10 +90,15 @@ export function table(state, seen) {
 /* Runs in the page. Gives the names of all things to try. */
 const listing = async examples => {
   const load = n => import(new URL('js/' + n, document.baseURI).href),
-    [lookups, layers, crime, search, net, bodies] = await Promise.all(
-      ['inv/lookups.js', 'map/layers.js', 'crime/sources.js', 'crime/search.js', 'core/net.js', 'universe/look/bodies.js'].map(
-        load,
-      ),
+    [lookups, layers, crime, search, bodies, asked] = await Promise.all(
+      [
+        'inv/lookups.js',
+        'map/layers.js',
+        'crime/sources.js',
+        'crime/search.js',
+        'universe/look/bodies.js',
+        '../scripts/asked.mjs',
+      ].map(load),
     ),
     run = {},
     // the part of a city that somebody could be looking at
@@ -153,7 +165,18 @@ const listing = async examples => {
         return (await createImageBitmap(await r.blob())).width > 1 ? 1 : 0;
       };
     }
-  window.tried = { run, health: net.health };
+  // what stands in no list
+  const answer = async (signal, url, { as = 'json', ...more } = {}) => {
+    const r = await fetch(url, { ...more, signal });
+    if (!r.ok) throw new Error(`${new URL(url).host} answers with error ${r.status}`);
+    if (as === 'picture') return (await createImageBitmap(await r.blob())).width;
+    return as === 'buffer' ? r.arrayBuffer() : r.json();
+  };
+  for (const [id, [name, what, good]] of Object.entries(asked.DIRECT)) {
+    names['page ' + id] = `${name}: ${what}`;
+    run['page ' + id] = async signal => ((await good((url, more) => answer(signal, url, more))) ? 1 : 0);
+  }
+  window.tried = { run };
   return names;
 };
 /* Runs in the page. Tries one thing: { n } (null: nothing to ask here) or { error }. */
@@ -167,11 +190,26 @@ const trying = id => {
 // Things that are missing on purpose, not faults
 const NEEDS = /needs a relay|relay \(see Settings\)|\bkey\b|has not been able to renew its copy|is not on this site/i;
 
+/** The code of the page: [[path, text], ...]. */
+export async function code() {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
+    files = (await fs.readdir(path.join(root, 'js'), { recursive: true })).filter(f => f.endsWith('.js'));
+  return Promise.all(files.map(async f => ['js/' + f.replace(/\\/g, '/'), await fs.readFile(path.join(root, 'js', f), 'utf8')]));
+}
+/** The addresses in the code that are neither among those asked nor excused. */
+export const forgotten = (all, asked) =>
+  [...all]
+    .filter(([name]) => !(name in UNASKED) && ![...asked].some(h => fits(h, name)))
+    .map(([name, files]) => `${name} (${files.join(', ')})`);
+
+/** Gives { seen: [{ id, name, ok, n, error }], hosts: a Set of every host that was asked }. */
 export async function askAll(only = []) {
   const { browser, serve } = await import('../tests/lib.mjs'),
     site = await serve(rel => (rel === 'blank.html' ? '<!doctype html><title>.</title>' : undefined)),
     br = await browser(),
-    p = await (await br.newContext()).newPage();
+    p = await (await br.newContext()).newPage(),
+    hosts = new Set();
+  p.on('request', q => hosts.add(new URL(q.url()).host));
   try {
     await p.goto(site.base + 'blank.html');
     const names = await p.evaluate(listing, EXAMPLES),
@@ -196,7 +234,7 @@ export async function askAll(only = []) {
       await new Promise(ok => setTimeout(ok, 45e3));
       await round(again);
     }
-    return ids
+    const seen = ids
       .filter(id => got[id].n !== null && !NEEDS.test(got[id].error || ''))
       .map(id => ({
         id,
@@ -205,6 +243,7 @@ export async function askAll(only = []) {
         n: got[id].n,
         error: got[id].error || (got[id].n > 0 ? undefined : 'It answers, but nothing is found in the answer'),
       }));
+    return { seen, hosts };
   } finally {
     await br.close();
     site.close();
@@ -216,10 +255,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     file = args.find(a => a.startsWith('--state='))?.slice(8),
     only = args.filter(a => !a.startsWith('--')),
     was = file ? JSON.parse(await fs.readFile(file, 'utf8').catch(() => '{}')) : {},
-    seen = await askAll(only),
+    { seen, hosts } = await askAll(only),
     state = remember(was, seen, new Date().toISOString().slice(0, 10), !only.length);
   if (file) await fs.writeFile(file, JSON.stringify(state, null, 1));
-  const text = table(state, seen);
+  const text = table(state, seen, only.length ? [] : forgotten(addresses(await code()), hosts));
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, text);
   if (process.env.GITHUB_OUTPUT)

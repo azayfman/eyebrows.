@@ -104,6 +104,13 @@ const answers = {
         value: i + 1,
       })),
     ]),
+  spending_by_geography: () =>
+    J({
+      results: ['Kansas', 'Texas', 'Ohio', 'Iowa', 'Utah', 'Maine', 'Idaho'].map((display_name, i) => ({
+        display_name,
+        per_capita: 700.4 + i * 100,
+      })),
+    }),
   'weather-maps.json': () =>
     J({
       host: 'https://tilecache.rainviewer.com',
@@ -246,6 +253,38 @@ const jobs = [
       await until(p, () => !S.map.getLayer('choro') && S.map.getPaintProperty('sat', 'raster-brightness-max')[4] > 0.8),
     );
     check('no errors with a measure', !errs.length, errs);
+    await ctx.close();
+  },
+  /* a measure of the states of the US, chosen while Africa is on the screen */
+  async () => {
+    const at = { center: [20, 5], zoom: 2.4, pitch: 0, bearing: 0 };
+    const { ctx, p, errs } = await start('#/map/government', { ...none, 'on.government': [], camera: at }, phone); // prettier-ignore
+    const way = p.locator('.legendbox .way'),
+      there = () => until(p, () => { const c = S.map.getCenter(); return !S.map.isMoving() && c.lng < -80 && c.lng > -110 && c.lat > 25; }); // prettier-ignore
+    await until(p, () => S.choro?.M.states && !document.querySelector('.legendbox .way')?.hidden);
+    check('the key of a measure of the US leads there when it is out of sight', await way.isVisible());
+    const key = await p.evaluate(() => {
+      const b = document.querySelector('.legendbox').getBoundingClientRect();
+      return { in: [...document.querySelectorAll('.legendbox .ends span')].every(x => x.getBoundingClientRect().right <= b.right), text: document.querySelector('.legendbox').textContent }; // prettier-ignore
+    });
+    check('the folded key shows both ends whole on a phone', key.in, key);
+    check('and says once what the amounts are for', /\$700 to \$1,300 a person/.test(key.text), key.text);
+    await way.click();
+    check('a press on it shows the United States', await there(), await p.evaluate(() => S.map.getCenter()));
+    check('and the button is gone', await until(p, () => document.querySelector('.legendbox .way').hidden));
+    const choose = id =>
+      p.evaluate(id => {
+        const s = document.querySelector('.side.l select');
+        s.value = id;
+        s.dispatchEvent(new Event('change'));
+      }, id);
+    await choose('SP.POP.TOTL');
+    await until(p, () => S.choro?.M.id === 'SP.POP.TOTL');
+    check('a measure of the countries has no such button', !(await p.locator('.legendbox .way').count()));
+    await p.evaluate(c => S.map.jumpTo(c), at);
+    await choose('grants');
+    check('choosing it from the list goes there at once', await there(), await p.evaluate(() => S.map.getCenter()));
+    check('no errors with the states of the US', !errs.length, errs);
     await ctx.close();
   },
   /* the last two hours of the rain, on a phone */

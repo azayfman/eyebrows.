@@ -33,6 +33,7 @@ import {
   MEASURES,
   SIGNALS,
   aidPlans,
+  each,
   ioda,
   looked,
   makersOf,
@@ -1396,7 +1397,8 @@ async function profile() {
   const out = slot(),
     I = [
       ['NY.GDP.MKTP.CD', 'Size of the economy', usd],
-      ['NY.GDP.PCAP.CD', 'Income per person', usd],
+      ['NY.GDP.PCAP.CD', 'Economic output per person (GDP)', each],
+      ['NY.GNP.PCAP.PP.CD', 'Income per person, at equal prices', each],
       ['NY.GDP.MKTP.KD.ZG', 'Growth', v => v.toFixed(1) + '%'],
       ['FP.CPI.TOTL.ZG', 'Inflation', v => v.toFixed(1) + '%'],
       ['SL.UEM.TOTL.ZS', 'Unemployment', v => v.toFixed(1) + '%'],
@@ -1850,7 +1852,7 @@ async function appeals() {
 }
 async function refugees() {
   const m = await byCode(),
-    [o, a] = await Promise.allSettled(['refo', 'refa'].map(i => MEASURES.find(x => x.id === i).load())),
+    [o, a, share] = await Promise.allSettled(['refo', 'refa', 'refahead'].map(i => MEASURES.find(x => x.id === i).load())),
     l = x => [...x].map(([c, n]) => [m.get(c)?.n || c, n]).sort((p, q) => q[1] - p[1]);
   if (o.reason && a.reason) throw o.reason;
   return h(
@@ -1876,6 +1878,11 @@ async function refugees() {
       'div',
       h('h3', 'Where they live now'),
       part(a, 'This list', v => bars(l(v), { fmt: big, color: 'var(--c3)' })),
+    ),
+    h(
+      'div',
+      h('h3', 'Where they live now, for every 1,000 inhabitants'),
+      part(share, 'This list', v => bars(l(v), { fmt: MEASURES.find(x => x.id === 'refahead').fmt, color: 'var(--c3)' })),
     ),
   );
 }

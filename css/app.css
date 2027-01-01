@@ -2619,7 +2619,7 @@ main {
   .legendbox {
     left: 6px;
     top: 52px;
-    max-width: 200px;
+    max-width: 232px;
   }
   .mapview.mapview .strip {
     --from: 6px;

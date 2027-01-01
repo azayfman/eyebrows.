@@ -81,6 +81,13 @@ const start = () => ({
 /* A date the source gives, or its own words when it is not a plain date. */
 const dated = t => (isNaN(+toDate(t)) ? String(t) : day(t));
 
+/* "$705 a person" and "$806 a person" as "$705 to $806 a person": what both end with is said once. */
+const bare = (a, b) => {
+    const end = / .+$/.exec(a)?.[0];
+    return end && b.endsWith(end) ? a.slice(0, -end.length) : a;
+  },
+  range = (a, b) => `${bare(a, b)} to ${b}`;
+
 let V; // the one map view
 export function worldView() {
   return (V ||= build());
@@ -746,7 +753,7 @@ function build() {
               ? `Under ${f(q[0])}`
               : i === q.length
                 ? `${f(q[i - 1])} or more`
-                : `${f(q[i - 1])} to ${f(q[i])}`;
+                : range(f(q[i - 1]), f(q[i]));
       set(
         legend,
         h(
@@ -763,7 +770,7 @@ function build() {
           h(
             'span',
             { class: 'ends' },
-            h('span', f(vals[0])),
+            h('span', bare(f(vals[0]), f(vals.at(-1)))),
             h('i', { class: 'ramp' }, colors.map(c => h('i', { style: { background: c } }))), // prettier-ignore
             h('span', f(vals.at(-1))),
           ),
@@ -776,7 +783,7 @@ function build() {
         h(
           'div',
           { class: 'fine' },
-          `${plural(vals.length, 'place')}, from ${f(vals[0])} to ${f(vals.at(-1))}.${v.years ? ` Figures of ${v.years}.` : ''} `,
+          `${plural(vals.length, 'place')}, from ${range(f(vals[0]), f(vals.at(-1)))}.${v.years ? ` Figures of ${v.years}.` : ''} `,
           aged.length > 0 && [
             h('i', { class: 'striped', style: { '--lc': ramp[3] } }),
             ` Striped: ${plural(aged.length, 'older figure')}, of ${span(aged)}. `,
@@ -787,8 +794,10 @@ function build() {
           M.note && M.note + ' ',
           link(M.source, M.url),
         ),
+        M.states && wayBtn,
       );
       foldLegend();
+      way();
     } catch (e) {
       if (run !== paint) return;
       dim(false);
@@ -803,8 +812,30 @@ function build() {
   const chooseMeasure = id => {
     put('measure.' + S.module, id || '');
     bar.now();
-    return paintCountries(id);
+    const painted = paintCountries(id);
+    if (MEASURES.find(m => m.id === id)?.states && !statesSeen()) toStates();
+    return painted;
   };
+  /* A measure of the states of the US says nothing where none of them is on the screen. Then its key leads there. */
+  const LOWER48 = [-125, 24, -66.5, 49.5],
+    statesSeen = () => {
+      const c = covered(),
+        [w, t] = [box.clientWidth, box.clientHeight],
+        p = map.project([-96, 38.5]), // Kansas, and the globe must not turn it away
+        back = map.unproject(p);
+      return (
+        !w ||
+        (p.x > c.left && p.x < w - c.right && p.y > c.top && p.y < t - c.bottom && km(38.5, -96, back.lat, back.lng) < 300) ||
+        (c => c.lng > LOWER48[0] && c.lng < LOWER48[2] && c.lat > LOWER48[1] && c.lat < LOWER48[3])(map.getCenter().wrap())
+      );
+    },
+    toStates = () => {
+      bar.leap();
+      fit(LOWER48);
+    },
+    wayBtn = btn('Show the United States', toStates, 'sm way', { hidden: true }),
+    way = () => (wayBtn.hidden = !S.choro?.M.states || statesSeen());
+  map.on('moveend', way);
 
   /* ---- how the map looks ---- */
   async function looks() {
@@ -1041,7 +1072,13 @@ function build() {
       'select',
       { onchange: () => chooseMeasure(pick.value), 'aria-label': 'Colour countries by' },
       h('option', { value: '' }, 'No colours'),
-      MEASURES.map(m => h('option', { value: m.id }, m.name)),
+      [false, true].map(us =>
+        h(
+          'optgroup',
+          { label: us ? 'The states of the US' : 'The countries' },
+          MEASURES.filter(m => !!m.states === us).map(m => h('option', { value: m.id }, m.name)),
+        ),
+      ),
     );
     pick.value = S.measure || '';
     /* What fits the words in the box beside the layers of this section: measures for the countries, and layers of other sections. */
@@ -1079,7 +1116,7 @@ function build() {
             'details',
             { class: 'grp', open: !!S.measure },
             h('summary', 'Countries'),
-            h('p', { class: 'fine' }, 'Colour every country by one measure.'),
+            h('p', { class: 'fine' }, 'Colours the countries, or the states of the US, by one measure.'),
             pick,
             h('div', { style: { height: '9px' } }),
           ),

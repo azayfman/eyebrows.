@@ -6,7 +6,11 @@ import { pack } from '../js/map/packed.js';
 
 const { check, done } = checks('map data');
 const files = {}, // copies made up for this test
-  { base, close } = await serve(rel => files[rel]);
+  { base, close } = await serve(rel => {
+    // whoever built the data here has real copies of the cameras as well
+    if (rel.startsWith('data/surv/') && !files[rel]) throw new Error('not in this test');
+    return files[rel];
+  });
 const br = await browser();
 const now = Date.now(),
   iso = ms => new Date(ms).toISOString(),
@@ -178,6 +182,12 @@ const answers = {
           [wb('1W', 'WLD', 8.2e9), wb('1A', 'ARB', 4e8), wb('FR', 'FRA', 6.8e7), wb('XK', 'XKX', 1.6e6), wb('DE', 'DEU', 8.3e7)],
         ]),
   // an older figure stands in for a year that is not there yet, and says so in the last column
+  'energy-mix.csv?metric=per_capita': () => ({
+    status: 200,
+    contentType: 'text/csv',
+    headers: { 'access-control-allow-origin': '*' },
+    body: 'Entity,Code,Year,Total energy supply,Original Year\nChad,TCD,2025,383.3,2024\nIceland,ISL,2025,206917,\n',
+  }),
   'ourworldindata.org/grapher/energy-mix.csv': () => ({
     status: 200,
     contentType: 'text/csv',
@@ -238,6 +248,8 @@ const answers = {
         row('VEN', 417010, 6042706),
         row('COL', 1464, '2810778'),
         row('AAA', '0', '0'),
+        row('FRA', '1020000', '0'),
+        row('DEU', '5000', '0'),
         ...Array.from({ length: 20 }, (_, i) => row('X' + i, '5', '0')),
       ],
     });
@@ -868,6 +880,27 @@ check(
   'energy: every country with a figure, and the real years of the figures',
   JSON.stringify(energy) === '[[["ALB",25.593603],["BES",1.5],["DEU",2789.883]],"2024 to 2025"]',
   energy,
+);
+
+const heads = await inPage(async m => {
+  const M = id => m.MEASURES.find(x => x.id === id),
+    l = async id => [...(await M(id).load())].map(([c, v]) => c + ' ' + M(id).fmt(v)).join('|');
+  return {
+    energy: await l('energyhead'),
+    fled: await l('refohead'),
+    names: [M('NY.GDP.PCAP.CD').name, M('NY.GNP.PCAP.PP.CD').name],
+  };
+});
+check('energy for each person is there as well', heads.energy === 'TCD 380 kWh|ISL 210,000 kWh', heads.energy);
+check(
+  'people who fled are also counted for every 1,000 inhabitants, where both numbers are known',
+  heads.fled === 'FRA 15|DEU 0.06',
+  heads.fled,
+);
+check(
+  'what a country makes is not called the income of its people',
+  /^Economic output.*GDP/.test(heads.names[0]) && /^Income per person/.test(heads.names[1]),
+  heads.names,
 );
 
 const old = await inPage(async m => {

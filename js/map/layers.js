@@ -2989,8 +2989,47 @@ const WB = (id, name, fmt, more) => ({
 /** Who is in UNHCR's figures here, and who is not. */
 export const FLED =
   'Refugees, and others abroad who need protection. Without people still waiting for an answer on asylum, people displaced inside their own country, and Palestinians cared for by UNRWA.';
+/** Energy from every source in a year, in TWh for a country ('total') or in kWh for each person ('per_capita'). */
+const energy = (id, name, metric, fmt, more) => ({
+  id,
+  name,
+  ...more,
+  source: 'Our World in Data',
+  url: `https://ourworldindata.org/grapher/energy-mix?metric=${metric}&source=total&tab=map`,
+  fmt,
+  load: async () => {
+    const t = await get(
+        `https://ourworldindata.org/grapher/energy-mix.csv?metric=${metric}&source=total&csvType=filtered&tab=map`,
+        { as: 'text', src: 'Our World in Data', ttl: 864e5 },
+      ),
+      rows = [];
+    for (const l of t.trim().split('\n').slice(1)) {
+      // name, three letters, year, value, and the real year where an older figure stands in. Only the name can hold a comma.
+      const [, a3, y, v, real] = l.match(/,([A-Z]{3}),(\d{4}),([\d.eE+-]+)(?:,(\d{4})?)?\s*$/) || [];
+      if (!a3 || isNaN(v)) continue;
+      rows.push([a3, +v, real || y]);
+    }
+    if (!rows.length) throw new Error('Our World in Data sent no figures for this');
+    return figures(rows);
+  },
+});
+/** An amount for one person: "$254", "$89,900". */
+export const each = v => '$' + num(+v.toPrecision(3));
+/* People for every 1,000 inhabitants: "0.02", "7.5", "134". */
+const some = v => (v < 0.001 ? 'almost 0' : v < 10 ? String(+v.toPrecision(v < 1 ? 1 : 2)) : num(Math.round(v)));
+/** A count of people in each country, for every 1,000 who live there. */
+async function perHead(counts) {
+  const [n, people] = await Promise.all([counts, MEASURES.find(m => m.id === 'SP.POP.TOTL').load()]),
+    l = [...n].filter(([c]) => people.get(c) > 0).map(([c, v]) => [c, (v / people.get(c)) * 1000]);
+  return Object.assign(new Map(l), { years: n.years });
+}
 export const MEASURES = [
-  WB('NY.GDP.PCAP.CD', 'Income per person', usd),
+  WB('NY.GDP.PCAP.CD', 'Economic output per person (GDP)', each, {
+    note: 'The value of all that a country makes in a year, divided by its people. In tax havens and small rich countries it is far more than people there earn.',
+  }),
+  WB('NY.GNP.PCAP.PP.CD', 'Income per person, at equal prices', each, {
+    note: 'All income of a country in a year, divided by its people, in dollars that buy the same everywhere. It includes what companies and the state earn, so most people have less.',
+  }),
   WB('SP.POP.TOTL', 'Population', big),
   WB('SP.DYN.LE00.IN', 'Life expectancy', v => v.toFixed(1) + ' years'),
   WB('IT.NET.USER.ZS', 'People online', v => v.toFixed(0) + '%'),
@@ -2999,28 +3038,10 @@ export const MEASURES = [
   WB('EN.POP.DNST', 'Population density', dense),
   WB('VC.IHR.PSRC.P5', 'Murders per 100,000 people', v => v.toFixed(1), { warm: true }),
   WB('EG.ELC.ACCS.ZS', 'People with electricity', v => v.toFixed(0) + '%'),
-  {
-    id: 'energy',
-    name: 'Energy used',
-    source: 'Our World in Data',
-    url: 'https://ourworldindata.org/grapher/energy-mix?metric=total&source=total&tab=map',
-    fmt: v => num(Math.round(v)) + ' TWh',
-    load: async () => {
-      const t = await get(
-          'https://ourworldindata.org/grapher/energy-mix.csv?metric=total&source=total&csvType=filtered&tab=map',
-          { as: 'text', src: 'Our World in Data', ttl: 864e5 },
-        ),
-        rows = [];
-      for (const l of t.trim().split('\n').slice(1)) {
-        // name, three letters, year, value, and the real year where an older figure stands in. Only the name can hold a comma.
-        const [, a3, y, v, real] = l.match(/,([A-Z]{3}),(\d{4}),([\d.eE+-]+)(?:,(\d{4})?)?\s*$/) || [];
-        if (!a3 || isNaN(v)) continue;
-        rows.push([a3, +v, real || y]);
-      }
-      if (!rows.length) throw new Error('Our World in Data sent no figures for this');
-      return figures(rows);
-    },
-  },
+  energy('energy', 'Energy used', 'total', v => num(Math.round(v)) + ' TWh'),
+  energy('energyhead', 'Energy used per person', 'per_capita', v => num(+v.toPrecision(2)) + ' kWh', {
+    note: 'For everything in a year: power, heat, transport and industry. A small country that makes oil, gas or metal for others has a high figure.',
+  }),
   {
     id: 'refo',
     name: 'Refugees and others who fled',
@@ -3032,6 +3053,16 @@ export const MEASURES = [
     load: () => unhcr('coo'),
   },
   {
+    id: 'refohead',
+    name: 'People who fled, per 1,000 inhabitants',
+    warm: true,
+    source: 'UNHCR',
+    url: 'https://www.unhcr.org/refugee-statistics/',
+    fmt: some,
+    note: `For every 1,000 people who live in the country they left. ${FLED}`,
+    load: () => perHead(unhcr('coo')),
+  },
+  {
     id: 'refa',
     name: 'Refugees and others taken in',
     source: 'UNHCR',
@@ -3039,6 +3070,15 @@ export const MEASURES = [
     fmt: big,
     note: FLED,
     load: () => unhcr('coa'),
+  },
+  {
+    id: 'refahead',
+    name: 'Refugees taken in, per 1,000 inhabitants',
+    source: 'UNHCR',
+    url: 'https://www.unhcr.org/refugee-statistics/',
+    fmt: some,
+    note: `Shows where they are many for the size of the country, also in a small one. ${FLED}`,
+    load: () => perHead(unhcr('coa')),
   },
   {
     id: 'ioda',
@@ -3062,7 +3102,7 @@ export const MEASURES = [
     name: 'US federal grants, by state',
     source: 'USAspending',
     url: 'https://www.usaspending.gov/',
-    fmt: v => usd(v) + ' a person',
+    fmt: v => each(v) + ' a person',
     states: true,
     load: async () => {
       const n = new Date(),

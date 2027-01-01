@@ -257,25 +257,26 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
 export const gangOf = x => x.title.split(' named by ')[1];
 
 /* ---- the material for Claude ---- */
+/** One item as a line of text. Its columns: time, source, how sure, new, title, text, countries. */
+export const lineOf = (x, isNew = () => false) =>
+  [
+    new Date(x.at).toISOString().slice(0, 16) + 'Z',
+    x.src,
+    SURE[x.c][0],
+    isNew(x) ? 'NEW' : '-',
+    x.title,
+    x.feed === 'quakes' ? '' : (x.text || x.sub || '').slice(0, 220),
+    x.cc.join(', '),
+  ]
+    .map(s => s.replace(/[\s|]+/g, ' ').trim())
+    .join(' | ');
 const LIMIT = 300000; // characters, a little under what js/core/claude.js sends at most
 /**
  * All items as text, one per line, plus what is missing. When it is too much, the oldest headlines and press matches go first and
  * the text says how many. Gives { text, used, all }.
  */
 export function digest(items, state, off, isNew, { head, limit = LIMIT } = {}) {
-  const line = x =>
-      [
-        new Date(x.at).toISOString().slice(0, 16) + 'Z',
-        x.src,
-        SURE[x.c][0],
-        isNew(x) ? 'NEW' : '-',
-        x.title,
-        x.feed === 'quakes' ? '' : (x.text || x.sub || '').slice(0, 220),
-        x.cc.join(', '),
-      ]
-        .map(s => s.replace(/[\s|]+/g, ' ').trim())
-        .join(' | '),
-    rows = items.map(x => [x, line(x)]),
+  const rows = items.map(x => [x, lineOf(x, isNew)]),
     bulky = new Set(['gdelt', 'ransom', 'news', 'cyber', 'aid']);
   let size = rows.reduce((s, r) => s + r[1].length + 1, 0);
   const out = new Set(rows);

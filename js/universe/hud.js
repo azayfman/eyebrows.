@@ -298,21 +298,29 @@ export function makeHud(U, { el, back } = {}) {
   U.canvas.addEventListener('pointerleave', () => names.hover(null));
 
   /* ---- keys ---- */
+  const asleep = () => !playing || document.querySelector('dialog[open]'),
+    writing = e => e.target.closest?.('input, select, textarea, [contenteditable]'),
+    plain = e => !e.ctrlKey && !e.metaKey && !e.altKey;
+  // these mean something in the whole app too; here the Universe comes first
   addEventListener(
     'keydown',
     e => {
-      if (!playing || document.querySelector('dialog[open]')) return;
-      const typing = e.target.closest?.('input, select, textarea, [contenteditable]'),
-        mine = !e.target.closest || e.target === document.body || el.contains(e.target) || e.target.id === 'view';
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        awake();
-        return find.focus();
-      }
-      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (asleep()) return;
+      const k = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k',
+        act = k || e.key === '/' ? () => find.focus() : e.key === '?' && (() => intro.toggle());
+      if (!act || (!k && (writing(e) || !plain(e)))) return;
+      e.preventDefault();
+      awake();
+      act();
+    },
+    { signal: U.life.signal, capture: true },
+  );
+  addEventListener(
+    'keydown',
+    e => {
+      if (asleep() || e.defaultPrevented || writing(e) || !plain(e)) return;
+      const mine = !e.target.closest || e.target === document.body || el.contains(e.target) || e.target.id === 'view';
       const act = {
-        '/': () => find.focus(),
-        '?': () => intro.toggle(),
         f: () => U.chosen && H.go(U.chosen),
         F: () => U.chosen && H.go(U.chosen),
         Home: () => mine && H.go('earth'),

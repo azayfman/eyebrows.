@@ -7,6 +7,7 @@ import {
   between,
   blockGroups,
   ckan,
+  inParts,
   layer,
   oneOf,
   placed,
@@ -1694,14 +1695,16 @@ export const USA = [
       );
       const rows = await all(
         q,
-        tables.map(id =>
-          sql(
-            q,
-            host,
-            `SELECT "INCIDENT_NUM","CALL_RECEIVED","FINAL_CALL_TYPE","HUNDREDBLOCKADDR","GRID","DISPOSITION" FROM "${id}" WHERE ${oneOf(
-              '"GRID"',
-              grid.map(g => g.key.padEnd(6)),
-            )} ORDER BY "_id" DESC`,
+        tables.flatMap(id =>
+          inParts(grid, 80).map(part =>
+            sql(
+              q,
+              host,
+              `SELECT "INCIDENT_NUM","CALL_RECEIVED","FINAL_CALL_TYPE","HUNDREDBLOCKADDR","GRID","DISPOSITION" FROM "${id}" WHERE ${oneOf(
+                '"GRID"',
+                part.map(g => g.key.padEnd(6)),
+              )} ORDER BY "_id" DESC`,
+            ),
           ),
         ),
       );

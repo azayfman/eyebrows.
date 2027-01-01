@@ -3,8 +3,11 @@ import { idb, get as pref, put } from '../core/store.js';
 import * as G from './model.js';
 import { bus } from './model.js';
 import { evidenceEntries, evidenceIn, zip } from './evidence.js';
-// Copies of everything: all cases with their evidence in one ZIP file, back again, and a word when the last copy is old.
-/* What is remembered about copies: { at: when everything was last saved, of: { case number: when it was last saved } } */
+import { parts, mark } from '../backup.js';
+// Copies of everything: all cases with their evidence, and the settings (js/backup.js), in one ZIP file, back again, and a word when
+// the last copy is old.
+/* What is remembered about copies: { at: when everything was last saved, of: { case number: when it was last saved },
+   mark: the reader's own lists as they were then, moved: when they were first seen to be others } */
 const KEY = 'copied',
   EVERY = 'copy.days',
   known = () => ({ at: 0, of: {}, ...pref(KEY) });
@@ -16,11 +19,18 @@ export function copied(c) {
   bus.dispatchEvent(new Event('copied'));
 }
 const filled = c => c.nodes?.length || c.summary || c.objective || c.qa?.length;
-/** { at: when everything was last saved, open: how many cases changed since their last copy, since: when the oldest of these changed first } */
+/**
+ * { at: when everything was last saved, open: how many cases changed since their last copy, lists: whether watch words, starred
+ * cameras or other lists did, since: when the oldest of these changed first }
+ */
 export async function lastCopy() {
   const k = known(),
-    l = (await G.cases()).filter(c => filled(c) && c.updated > (k.of[c.id] || 0));
-  return { at: k.at, open: l.length, since: l.length ? Math.min(...l.map(c => k.of[c.id] || c.created || c.updated)) : 0 };
+    l = (await G.cases()).filter(c => filled(c) && c.updated > (k.of[c.id] || 0)),
+    lists = mark() !== (k.mark || '');
+  // nothing says when a list was changed, so the first look that finds it changed counts
+  if (lists !== !!k.moved) put(KEY, { ...k, moved: (k.moved = lists ? Date.now() : undefined) });
+  const since = [...l.map(c => k.of[c.id] || c.created || c.updated), ...(lists ? [k.moved] : [])];
+  return { at: k.at, open: l.length, lists, since: since.length ? Math.min(...since) : 0 };
 }
 const safe = s =>
   String(s)
@@ -28,8 +38,8 @@ const safe = s =>
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 40);
-/** Every case with its evidence as one ZIP file. */
-export async function packAll() {
+/** Every case with its evidence, and the settings, as one ZIP file. pass: the keys too, locked with this passphrase. */
+export async function packAll(pass) {
   await G.flush();
   const cases = await G.cases(),
     files = await idb.all('files').catch(() => []),
@@ -39,7 +49,6 @@ export async function packAll() {
       dir: `cases/${String(i + 1).padStart(3, '0')}-${safe(c.name || c.id) || c.id}/`,
     })),
     at = Date.now();
-  if (!cases.length) throw new Error('There are no saved cases yet.');
   const blob = await zip([
     [PLACE, JSON.stringify({ what: 'All cases of Highbrow', at, cases: list }, null, 1)],
     ...cases.flatMap((c, i) => [
@@ -49,23 +58,28 @@ export async function packAll() {
         list[i].dir,
       ),
     ]),
+    ...(await parts(pass)),
   ]);
   return { blob, at, cases, files: files.filter(f => cases.some(c => c.id === f.case)).length };
 }
-export async function saveAll() {
+export async function saveAll(pass) {
   toast('Preparing the copy…');
-  const { blob, at, cases, files } = await packAll();
+  const now = mark(),
+    { blob, at, cases, files } = await packAll(pass);
   download(`highbrow-${new Date(at).toISOString().slice(0, 10)}.zip`, blob, 'application/zip');
-  put(KEY, { at, of: Object.fromEntries(cases.map(c => [c.id, at])) });
+  put(KEY, { at, of: Object.fromEntries(cases.map(c => [c.id, at])), mark: now });
   bus.dispatchEvent(new Event('copied'));
   toast(
-    `Saved ${plural(cases.length, 'case')}${files ? ` with ${plural(files, 'evidence file')}` : ''}. “Open everything” puts them back, on any device.`,
+    `Saved ${cases.length ? plural(cases.length, 'case') + (files ? ` with ${plural(files, 'evidence file')}` : '') + ' and ' : ''}your settings${pass ? ', with your keys locked' : ''}. “Load from a file” in Settings puts everything back, on any device.`,
   );
 }
 /** Whether an unpacked ZIP is a copy of everything. */
 export const isAll = all => all.has(PLACE);
-/** Puts the cases of such a copy into this browser. all: Map(path -> Blob). Nothing that is here is lost, whatever is chosen. */
-export async function openAll(all) {
+/**
+ * Puts the cases of such a copy into this browser. all: Map(path -> Blob). Nothing that is here is lost, whatever is chosen.
+ * tell: gets the closing words, for a window that has more to say.
+ */
+export async function openAll(all, tell = toast) {
   let info;
   try {
     info = JSON.parse(await all.get(PLACE).text());
@@ -135,7 +149,7 @@ export async function openAll(all) {
     ]
       .filter(Boolean)
       .join(' ');
-  if (bad.length)
+  if (bad.length && tell === toast)
     modal(
       'Not everything came through',
       h('p', words),
@@ -145,7 +159,12 @@ export async function openAll(all) {
         bad.map(b => h('li', b)),
       ),
     );
-  else toast(words);
+  else
+    tell(
+      bad.length
+        ? `${words} These could not be read, did not fit into this browser, or do not match their fingerprint any more: ${bad.join(', ')}.`
+        : words,
+    );
   return true;
 }
 /** Asks what to do with cases that are in the file and here, but not alike. */
@@ -205,7 +224,7 @@ const openFileAll = async () => {
   if (f) await (await import('./files.js')).openFile(f);
 };
 /** The buttons and the date of the last copy, for the Case desk, the graph and Settings. */
-export function copyBox({ small = false } = {}) {
+export function copyBox({ small = false, names = ['Save everything', 'Open everything'], pass } = {}) {
   const say = h('p', { class: 'fine', 'aria-live': 'polite' }),
     every = h(
       'select',
@@ -216,12 +235,15 @@ export function copyBox({ small = false } = {}) {
     ),
     draw = async () => {
       const k = await lastCopy();
-      say.classList.toggle('warn', k.open > 0 && !!days() && Date.now() - k.since > days() * 864e5);
+      say.classList.toggle('warn', (k.open > 0 || k.lists) && !!days() && Date.now() - k.since > days() * 864e5);
       say.textContent =
         (k.at ? `Last copy of everything: ${ago(k.at)}.` : 'No copy of everything was saved yet.') +
         (k.open
           ? ` ${plural(k.open, 'case has', 'cases have')} changed since ${k.open === 1 ? 'its' : 'their'} last copy.`
-          : k.at
+          : '') +
+        (k.lists
+          ? ' Your watch words, stars or saved places are in no copy yet.'
+          : k.at && !k.open
             ? ' Nothing has changed since.'
             : '');
     },
@@ -229,6 +251,7 @@ export function copyBox({ small = false } = {}) {
       'div',
       { class: 'col' },
       !small &&
+        !pass &&
         h(
           'p',
           { class: 'note' },
@@ -237,8 +260,12 @@ export function copyBox({ small = false } = {}) {
       h(
         'div',
         { class: 'row' },
-        btn('Save everything', guard(saveAll), 'sm hot'),
-        btn('Open everything', guard(openFileAll), 'sm'),
+        btn(
+          names[0],
+          guard(() => saveAll(pass?.())),
+          'sm hot',
+        ),
+        btn(names[1], guard(openFileAll), 'sm'),
       ),
       say,
       !small && h('label', { class: 'ck' }, 'Remind me when changes are not copied', every),
@@ -252,11 +279,11 @@ export function copyBox({ small = false } = {}) {
 export async function remind() {
   if (!days() || Date.now() - pref('copy.told', 0) < 3 * 864e5) return;
   const k = await lastCopy();
-  if (!k.open || Date.now() - k.since < days() * 864e5) return;
+  if ((!k.open && !k.lists) || Date.now() - k.since < days() * 864e5) return;
   put('copy.told', Date.now());
   toast(
-    `${plural(k.open, 'case has', 'cases have')} changes that are in no file yet. ${k.at ? `Your last copy of everything is from ${ago(k.at)}.` : 'You have not saved a copy of everything so far.'} This browser is the only place they are kept.`,
+    `${k.open ? plural(k.open, 'case has', 'cases have') : 'Your watch words, stars or saved places have'} changes that are in no file yet. ${k.at ? `Your last copy of everything is from ${ago(k.at)}.` : 'You have not saved a copy of everything so far.'} This browser is the only place they are kept.`,
     'stay',
-    { t: 'Save everything', run: guard(saveAll) },
+    { t: 'Save everything', run: guard(() => saveAll()) },
   );
 }

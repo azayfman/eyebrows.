@@ -315,6 +315,11 @@ const pile = named([
     item('who', 'Cholera, Chad', { kind: 'Outbreak' }),
     item('news', 'Dam in northern California holds after the floods', { src: 'A' }),
     item('ransom', 'Takeda named by Red John', { kind: 'Ransomware', cc: ['Japan'] }),
+    item('ransom', 'Clinic Nord named by Red John', {
+      kind: 'Ransomware',
+      cc: ['Denmark'],
+      text: 'Healthcare. The gang’s own claim.',
+    }),
     item('volcanoes', 'Kanlaon, Philippines: new unrest', { kind: 'Volcano', status: 'New Unrest', id: 'Kanlaon' }),
     item('volcanoes', 'Etna, Italy: continuing eruptive activity', {
       kind: 'Volcano',
@@ -363,6 +368,25 @@ r = ask('rocket launches tomorrow');
 check('no launch in that time: the next one is named', /No launch is planned tomorrow\. The next one: .*Soon/.test(r.t), r);
 r = ask('Japanese rocket launches');
 check('a day that is not fixed is said to be so', /around .*day not fixed yet/.test(r.t) && r.items.length === 1, r);
+{
+  const m = new Date(now + 90 * 24 * hour).toLocaleString('en', { month: 'long' });
+  r = ask(`launches in ${m}`);
+  check('a month is understood', r.items?.length === 1 && /Far away/.test(r.items[0].title) && r.t.includes(`in ${m}:`), r);
+}
+r = ask('upcoming Falcon launches');
+check('so are other ways to ask for launches', r.items?.length === 2 && /Soon/.test(r.items[0].title), r);
+r = ask('Russia launches attack');
+check('an army that launches an attack is no rocket launch', !r.items?.some(x => x.feed === 'launches'), r);
+r = ask('Which gangs attacked hospitals?');
+check(
+  'gangs and hospitals: a question about ransomware, by the line of business',
+  r.items?.length === 1 && /Clinic/.test(r.items[0].title) && /line of business “Healthcare”/.test(r.t),
+  r,
+);
+r = ask('What is new with cholera?');
+check('what is new with one thing is a question about that thing', r.items?.length === 1 && /Cholera/.test(r.items[0].title), r);
+r = ask('What happened yesterday?');
+check('a day alone gets the assessment, with its period', /last three days/.test(r.t) && r.all, r);
 r = ask('Any news on Japan?');
 check('news first, planned launches last', r.items.length === 3 && /H3/.test(r.items.at(-1).title), r);
 r = ask('Any volcano erupting?');

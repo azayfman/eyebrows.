@@ -103,8 +103,9 @@ const listing = async examples => {
     names['crime ' + s.id] = `Crime: ${s.name}`;
     run['crime ' + s.id] = async signal => {
       const at = { name: s.area, lat: s.lat, lon: s.lon },
-        // a list for a whole country has no middle, so all of it is taken; police.uk gives only so many for one circle
-        km = s.id === 'uk' ? 2 : s.reach > 100 ? s.reach : 8,
+        // a list for a whole country has no middle, so all of it is taken; police.uk gives only so many for one circle; for the others
+        // the widest circle that the page offers, because a longer list of areas could be refused where the page never is
+        km = s.id === 'uk' ? 2 : s.reach > 100 ? s.reach : Math.max(...search.RADII, s.wide || 0),
         r = await search.ask(s, signal, s.kind === 'live' ? 2 : 30 + (s.lag || 0), { at, km }, 4e4);
       if (r.made) return null;
       // on a good day nothing burns and nobody is warned

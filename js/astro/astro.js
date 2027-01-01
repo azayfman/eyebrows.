@@ -227,6 +227,7 @@ export async function astro() {
       'Now',
       () => {
         Object.assign(S, { live: true, play: true, rate: 1, t: Date.now() });
+        written = pickDate.value;
         sync();
         refresh();
       },
@@ -256,6 +257,9 @@ export async function astro() {
     nowB,
     clock,
   ]);
+  // What the date field held when it was last filled in here. Anything else has been typed: it stays until it is used, also while the
+  // press on the button is still on its way.
+  let written = '';
   /** The controls show the state. They are never rebuilt, so the keyboard stays where it is. */
   function sync() {
     playB.textContent = S.play ? 'Pause' : 'Play';
@@ -271,11 +275,14 @@ export async function astro() {
     const off = (S.t - Date.now()) / DAY;
     if (Math.abs(range.value - off) >= 0.5) range.value = off;
     range.setAttribute('aria-valuetext', day(S.t));
-    if (document.activeElement !== pickDate) pickDate.value = field(S.t);
+    if (document.activeElement === pickDate || (pickDate.value && pickDate.value !== written)) return;
+    pickDate.value = field(S.t);
+    written = pickDate.value;
   }
   function setT(t) {
     S.t = Math.max(RANGE[0], Math.min(RANGE[1], +t));
     S.live = false;
+    written = pickDate.value;
     sync();
     refresh();
   }

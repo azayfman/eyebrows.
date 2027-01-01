@@ -15,6 +15,19 @@ export const put = (k, v) => {
     return false;
   }
 };
+/** Everything that was stored with put(), by name. */
+export const everything = () => {
+  try {
+    return Object.fromEntries(
+      Object.keys(localStorage)
+        .filter(k => k.startsWith(P))
+        .map(k => [k.slice(P.length), get(k.slice(P.length))])
+        .filter(x => x[1] !== undefined),
+    );
+  } catch {
+    return {}; // storage blocked
+  }
+};
 /* Keys. Three places: this tab only (sessionStorage), kept openly (localStorage), or kept behind a passphrase ("vault").
    Openly kept keys can be read by any other page on the same web address, and every GitHub Pages site of one account shares its
    address, so Settings recommends the passphrase. */
@@ -38,6 +51,8 @@ export const secret = {
     }) ?? !v,
   kept: k => !!box(() => localStorage.getItem(P + 'key.' + k)),
   anyKept: () => KEYS.some(k => secret.kept(k)),
+  /** The keys in use now, by name. */
+  all: () => Object.fromEntries(KEYS.map(k => [k, secret.get(k)]).filter(x => x[1])),
 };
 const b64 = {
   to: b => btoa(String.fromCharCode(...new Uint8Array(b))),
@@ -51,39 +66,47 @@ const keyFrom = async (pass, salt) =>
     false,
     ['encrypt', 'decrypt'],
   );
+/** Something locked with a passphrase, as plain text parts: { salt, iv, data }. */
+export async function lock(x, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)),
+    iv = crypto.getRandomValues(new Uint8Array(12)),
+    data = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      await keyFrom(pass, salt),
+      new TextEncoder().encode(JSON.stringify(x)),
+    );
+  return { salt: b64.to(salt), iv: b64.to(iv), data: b64.to(data) };
+}
+/** What was locked, or null when the passphrase does not fit. */
+export async function unlock(v, pass) {
+  try {
+    const raw = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64.from(v.iv) },
+      await keyFrom(pass, b64.from(v.salt)),
+      b64.from(v.data),
+    );
+    return JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return null;
+  }
+}
 export const vault = {
   exists: () => !!get('vault'),
   locked: () => vault.exists() && !KEYS.some(k => secret.get(k)),
   /** Encrypts the keys that are in use now and forgets the open copies. Refuses while an older lock is shut: its keys would be lost. */
   async close(pass) {
     if (vault.locked()) return false;
-    const salt = crypto.getRandomValues(new Uint8Array(16)),
-      iv = crypto.getRandomValues(new Uint8Array(12)),
-      keys = Object.fromEntries(KEYS.map(k => [k, secret.get(k)]).filter(x => x[1])),
-      data = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv },
-        await keyFrom(pass, salt),
-        new TextEncoder().encode(JSON.stringify(keys)),
-      );
-    if (!put('vault', { salt: b64.to(salt), iv: b64.to(iv), data: b64.to(data) })) return false;
+    const keys = secret.all();
+    if (!put('vault', await lock(keys, pass))) return false;
     for (const [k, v] of Object.entries(keys)) secret.set(k, v, false);
     return true;
   },
   /** Puts the keys back for this tab. False when the passphrase is wrong. */
   async open(pass) {
-    const v = get('vault');
-    try {
-      const raw = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: b64.from(v.iv) },
-        await keyFrom(pass, b64.from(v.salt)),
-        b64.from(v.data),
-      );
-      for (const [k, x] of Object.entries(JSON.parse(new TextDecoder().decode(raw))))
-        if (KEYS.includes(k)) secret.set(k, x, false);
-      return true;
-    } catch {
-      return false;
-    }
+    const keys = await unlock(get('vault'), pass);
+    if (!keys) return false;
+    for (const [k, x] of Object.entries(keys)) if (KEYS.includes(k)) secret.set(k, x, false);
+    return true;
   },
   drop: () => put('vault', undefined),
 };

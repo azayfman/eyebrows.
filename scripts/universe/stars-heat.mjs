@@ -55,20 +55,45 @@ function gaiaColour(t) {
   }
   return a;
 }
+/** How much light dust has swallowed, in magnitudes, after each of the two colours: dust makes a star redder than others of its heat. */
+const swallowed = ({ bv = null, col = null }, t) => [
+  ...(bv === null ? [] : [3.1 * (bv - along(COLOUR, t))]),
+  ...(col === null ? [] : [2.3 * (col - gaiaColour(t))]), // what Gaia's colour reddens by is larger for the same dust
+];
 /**
- * Whether a hot star that looks too faint for its heat really is that faint: dust that swallows light also makes a star redder, and this one is
- * not red enough for even half of what is missing. Such stars are small, like the bare core HD 49798, or their type is an old slip. Of two
- * colours the redder one counts, so that nobody is called small because of one wrong colour. t: the temperature that the app shows.
+ * Whether a hot star that looks too faint for its heat really is that faint: it is not red enough for even half of what is missing. Such stars
+ * are small, like the bare core HD 49798, or their type is an old slip. Of two colours the redder one counts, so that nobody is called small
+ * because of one wrong colour. t: the temperature that the app shows.
  */
-export function small({ bv = null, col = null, v, d }, t) {
-  const missing = v + 5 - 5 * Math.log10(d) - ordinary(t);
-  if (t < 1e4 || missing <= 1 || (bv === null && col === null)) return false;
-  const dust = Math.max(
-    bv === null ? 0 : 3.1 * (bv - along(COLOUR, t)),
-    col === null ? 0 : 2.3 * (col - gaiaColour(t)), // what Gaia's colour reddens by is larger for the same dust
-  );
-  return dust < missing / 2;
+export function small(s, t) {
+  const missing = s.v + 5 - 5 * Math.log10(s.d) - ordinary(t),
+    dust = swallowed(s, t);
+  return t >= 1e4 && missing > 1 && dust.length > 0 && Math.max(...dust) < missing / 2;
 }
+/**
+ * The light that a hot star has lost in dust, in magnitudes; 0 where nobody can tell. Only for stars whose heat comes from their type, because
+ * a heat that comes from the colour has the dust in it already, and for the white supergiants. Against published sizes of 32 hot stars this
+ * brings the mean error from a quarter too small to nothing, and a typical one from 55 to 24 percent.
+ */
+export function dustOf(s, t) {
+  const type = kelvinOfType(s.sp),
+    great = t >= 7500 && /^[BA][\d.]*I(?!II|V)/.test(s.sp);
+  if (!type || gap(type, t) > 0.1 || !(t >= 1e4 || great) || s.d < 50) return 0;
+  // (the brightest stars blind Gaia, so its colours of them are often wrong)
+  const l = swallowed(s.v < 4 && s.bv !== null ? { bv: s.bv } : s, t);
+  if (!l.length) return 0;
+  // where the two contradict each other the smaller one is safer: gas around a star can glow red as well
+  const a = l.length < 2 || Math.abs(l[0] - l[1]) > 1 ? Math.min(...l) : (l[0] + l[1]) / 2,
+    // and no type may turn into another one: a star of class V gives about as much light as an ordinary one
+    room = /[^IV]I(?![IV])/.test(s.sp) ? 6 : /II/.test(s.sp) ? 3 : /V/.test(s.sp) ? 1 : 1.9,
+    full = s.v + 5 - 5 * Math.log10(s.d) - ordinary(t) + room;
+  return Math.min(a, full) < 0.25 ? 0 : Math.min(a, full, 6);
+}
+/** Carbon stars: their soot swallows blue light, so their colour makes them far too cool. Measured ones have 2,800 K, give or take 270 (van Belle and others 2013). */
+export const isSoot = (s, t) => /^(C|N|R[5-9]|SC)/.test(s.sp || '') && t < 3700 && s.v + 5 - 5 * Math.log10(s.d) < 3;
+const SOOTY = 2600;
+/** Giants that swell and shrink within a year or so, such as Mira: glowing gas in a cool spectrum. Their light changes up to a thousandfold. */
+export const isSwinging = s => /^(M[4-9]?(?!\d*V)[^+/]*|[SC][^+]*)e|^Md/i.test(s.sp || '') && s.v + 5 - 5 * Math.log10(s.d) < 8;
 
 /** Temperature from the type. Giants are cooler than small stars of the same type, also where the type does not say that it is one. */
 function typed(sp, abs) {
@@ -93,16 +118,27 @@ export function heatOf({ sp = '', bv = null, col = null, v, d }, { fit = 0, line
   // the colour: Gaia's is four times as good, but not for stars that blind it, and stars of carbon hide their blue light from it
   let seen =
     hip && (!gaia || v < 4 || (v < 6 && gap(hip, gaia) > Math.log(1.2)) || (/^[CNS]/.test(sp) && hip < 4000)) ? hip : gaia;
+  // (the type and Hipparcos agree, and Gaia has measured the other star of a pair, such as the white dwarf beside Gliese 905.2 A)
+  const says = kelvinOfType(sp);
+  if (hip && gaia && says && gap(hip, says) < NEAR && gaia > says * 1.8) seen = hip;
   // (between 10,000 and 17,000 K Gaia's colour makes them too hot and that of Hipparcos too cool, by the same share)
   if (seen === gaia && gaia > 1e4 && gaia < 17000 && bv !== null && kelvin(bv) > 9000) seen = Math.sqrt(gaia * kelvin(bv));
   const own = seen > 12000 && hot ? hot : seen;
 
   // Wolf-Rayet stars are far hotter than any colour can tell, and their types give no number. Faint ones are ordinary stars with a wrong type
   if (/^W/.test(sp)) return abs > 2.5 && seen && /^[FGKM]$/.test(sort) ? yes(seen) : no(45000);
+  if (seen && (isSoot({ sp, v, d }, seen) || (/^S/.test(sp) && seen < SOOTY))) return yes(Math.max(seen, SOOTY));
   const type = typed(sp, abs),
-    exact = /^(?:e?sd|usd|d|g|c)?[OBAFGKM]\d/.test(sp);
-  if (!type || (!exact && !isHot)) return seen ? yes(own) : fit || lines || type ? yes(fit || lines || type) : no(5800);
-  if (!seen) return yes(type);
+    exact = /^(?:e?sd|usd|d|g|c)?[OBAFGKM]\d/.test(sp),
+    // a short type that makes a star a hundred times brighter than it is
+    slip = type && abs > ordinary(type) + 5 && !/^(e?sd|usd|D)|[IV]/.test(sp);
+  // the colour of a star that pulses depends on the day, its type is that of a cool giant all the time
+  if (type && type < 3700 && isSwinging({ sp, v, d })) return yes(type);
+  if (!type || (!exact && !isHot)) {
+    if (seen) return seen < SOOTY && abs < 3 && !/^M/.test(sp) ? no(own) : yes(own);
+    return fit || lines || (type && !slip) ? yes(fit || lines || type) : no(type || 5800);
+  }
+  if (!seen) return slip ? no(type) : yes(type);
 
   // how much light dust would have to swallow if the type were right, in magnitudes, and how bright the star would be without it
   const dust = Math.max(0, 3.1 * ((seen === hip ? bv : along(COLOUR, seen)) - along(COLOUR, type))),

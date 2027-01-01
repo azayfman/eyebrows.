@@ -72,7 +72,7 @@ export function makeFind(U, H) {
       const i = rows.findIndex(r => r.el === el);
       if (i !== cur) mark(i, { byHand: true });
     });
-    return { item, el, whole, rank };
+    return { item, el, whole, rank, by: more }; // with what stands beside its name, for when it is kept in the list
   }
   function mark(i, { scroll, byHand: hand = false } = {}) {
     if (rows[cur]) rows[cur].el.setAttribute('aria-selected', false);

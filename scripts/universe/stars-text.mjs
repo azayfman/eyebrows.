@@ -819,6 +819,8 @@ export const NOTES = [
 export const TYPES = {
   139: 'O5.5V',
   12031: 'DA',
+  26207: 'O8III', // Meissa
+  26220: 'B0.5V', // Theta¹ Orionis A: Simón-Díaz and others 2006
   23692: 'DA',
   34297: 'O7.5V',
   38430: 'O5.5V',

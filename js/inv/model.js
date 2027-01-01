@@ -2,7 +2,7 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, dateIn, detailKey, numbersOf, agree, differ, spotOf, given, pairKey } from './kinds.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 const uid = () => Math.random().toString(36).slice(2, 9),
@@ -635,24 +635,27 @@ function enter(m, n) {
     else if (!l.includes(n)) l.push(n);
   };
   for (const [k, l] of namesOf(n)) put(m.names, nameKey(k, l));
-  for (const [t, v] of numbersOf(n.facts)) put(m.numbers, `${n.kind}|${t}|${v}`);
+  for (const [t, v] of numbersOf(n.facts, n.kind)) put(m.numbers, `${n.kind}|${t}|${v}`);
 }
 export const SAME = 'same name'; // the link between two people of whom only the name is known to agree
 /** Whether the person entered this item. Writing on one that a source gave does not count. */
 export const byHand = n => n.by === 'You' || !!n.more?.includes('You');
 /**
  * Which item this is: { n: the item or undefined, twins: people of this name who may be the same or not }.
- * o: { facts, like: more that is known about it, lat, lon, by, far: km from which two positions are two places, not: ids it cannot be },
+ * o: { facts, like: more that is known about it, lat, lon, by, far: km from which two positions are two places, not: ids it cannot be,
+ * where: its town and its address come from a list, see differ() },
  * from: { node } it is linked to.
  */
 function match(kind, label, o = {}, from) {
   const m = index(),
     x = { kind, facts: { ...o.like, ...o.facts }, lat: o.lat, lon: o.lon };
-  for (const [t, v] of numbersOf(x.facts)) {
+  for (const [t, v] of numbersOf(x.facts, kind)) {
     const n = m.numbers.get(`${kind}|${t}|${v}`)?.find(n => !o.not?.has(n.id));
     if (n) return { n, twins: [] };
   }
-  const like = (m.names.get(nameKey(kind, label)) || []).filter(n => !o.not?.has(n.id) && !differ(n, x, { far: o.far }));
+  const like = (m.names.get(nameKey(kind, label)) || []).filter(
+    n => !o.not?.has(n.id) && !differ(n, x, { far: o.far, where: o.where }),
+  );
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so
     const here = like.find(
@@ -671,13 +674,15 @@ function match(kind, label, o = {}, from) {
     const here = like.find(n => agree(n, x)) || like.find(n => sources(n).includes(o.by)) || like.find(byHand);
     return { n: here, twins: here ? [] : like };
   }
-  const day = n => dateIn(n.facts?.Date)?.from.iso;
+  const day = n => dateIn(n.facts?.Date)?.from.iso,
+    there = o.where ? like.filter(n => spotOf(n, x) === true) : [], // in the same town, or at the same address
+    l = there.length ? there : like;
   return {
     n:
       like.find(n => agree(n, x)) ||
-      (kind === 'event' && like.find(n => day(n) === day(x))) ||
-      (x.lat != null && like.find(n => n.lat != null)) ||
-      like[0],
+      (kind === 'event' && l.find(n => day(n) === day(x))) ||
+      (x.lat != null && l.find(n => n.lat != null)) ||
+      l[0],
     twins: [],
   };
 }
@@ -695,7 +700,7 @@ export function apartBy(n) {
   const f = n.facts,
     day = f.Date && dateIn(f.Date)?.from.iso.replace('T', ' '),
     pos = n.lat != null && `${(+n.lat).toFixed(2)}, ${(+n.lon).toFixed(2)}`,
-    no = numbersOf(f)[0]?.[1].toUpperCase(),
+    no = numbersOf(f, n.kind)[0]?.[1].toUpperCase(),
     near = () => {
       const e = C()
         .edges.filter(e => (e.a === n.id || e.b === n.id) && e.label !== SAME)
@@ -747,7 +752,7 @@ export function putFact(n, key, value, by = 'You') {
   const put = k => {
     const was = n.facts[k];
     n.facts[k] = v;
-    if (numbersOf({ [k]: v }).length && byId().get(n.id) === n) enter(index(), n);
+    if (numbersOf({ [k]: v }, n.kind).length && byId().get(n.id) === n) enter(index(), n);
     n.said[k] = String(was) === String(v) ? [...new Set([...(n.said[k] || []), by])] : [by];
     return String(was) !== String(v);
   };
@@ -791,7 +796,7 @@ const MOVES = /^(vessel|aircraft|vehicle)$/;
  * positions may differ and still be one place (lookups give the middle of a town, each its own). like: what else is known about
  * it, only to find the right one of several with this name. not: the ids of those that it cannot be.
  */
-export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, color, far, not } = {}, from) {
+export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, color, far, not, where } = {}, from) {
   if (!KINDS[kind]) kind = 'topic';
   label = clean(kind, label).slice(0, kind === 'url' ? 2000 : 300);
   if (!label) return null;
@@ -801,7 +806,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
   const nodes = C().nodes,
     names = index(),
     ids = byId(),
-    found = match(kind, label, { facts, like, lat, lon, by, far, not }, from),
+    found = match(kind, label, { facts, like, lat, lon, by, far, not, where }, from),
     fresh = !found.n;
   let n = found.n;
   if (!n) {
@@ -1015,7 +1020,7 @@ export function remove(ids, { refuse = false } = {}) {
       t: b.t,
       names: namesOf(n),
       facts: Object.fromEntries(
-        Object.entries(n.facts).filter(([k, v]) => /^(Born|Died|Date)\b/.test(k) || numbersOf({ [k]: v }).length),
+        Object.entries(n.facts).filter(([k, v]) => /^(Born|Died|Date)\b/.test(k) || numbersOf({ [k]: v }, n.kind).length),
       ),
       ...(n.lat != null && { lat: n.lat, lon: n.lon }),
       by: sources(n).filter(x => x !== 'You'),
@@ -1074,7 +1079,7 @@ const refusals = () =>
       put = (map, k, x) => (map.get(k) || map.set(k, []).get(k)).push(x);
     for (const x of C().no) {
       for (const [k, l] of x.names) put(m.names, nameKey(k, l), x);
-      for (const [t, v] of numbersOf(x.facts)) put(m.numbers, `${x.names[0][0]}|${t}|${v}`, x);
+      for (const [t, v] of numbersOf(x.facts, x.names[0][0])) put(m.numbers, `${x.names[0][0]}|${t}|${v}`, x);
     }
     return m;
   });
@@ -1084,7 +1089,7 @@ export function refused(i, by) {
   const m = refusals(),
     x = { kind: i.kind, facts: i.facts, lat: i.at?.[0], lon: i.at?.[1] },
     hit = [
-      ...numbersOf(i.facts).flatMap(([t, v]) => m.numbers.get(`${i.kind}|${t}|${v}`) || []),
+      ...numbersOf(i.facts, i.kind).flatMap(([t, v]) => m.numbers.get(`${i.kind}|${t}|${v}`) || []),
       ...(m.names.get(nameKey(i.kind, i.label)) || []).filter(q => !differ({ ...q, kind: i.kind }, x, { far: 30 })),
     ];
   return hit.some(q => (q.match && i.rel === 'may be') || q.by.some(w => w === by || partOf(w, by)));
@@ -1262,7 +1267,7 @@ export function pour(from, ids) {
       twins = [];
     if (n && used.has(n.id)) n = null;
     for (const [k, l] of n ? [] : namesOf(o)) {
-      const m = match(k, l, { facts: o.facts, lat: o.lat, lon: o.lon, by: byHand(o) ? 'You' : o.by, not: used });
+      const m = match(k, l, { facts: o.facts, lat: o.lat, lon: o.lon, by: byHand(o) ? 'You' : o.by, not: used, where: true });
       if ((n = m.n)) break;
       twins = [...twins, ...m.twins];
     }

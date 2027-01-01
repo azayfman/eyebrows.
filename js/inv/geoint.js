@@ -367,7 +367,8 @@ export function geoTab() {
       tab = photo ? 'sun' : TABS.some(([id]) => id === l.tab) ? l.tab : tab;
       pick.pick(tab);
       goTo({ ...l, name: photo ? '' : l.name, zoom: 16 });
-      if (!l.tab) say(h('p', { class: 'note' }, 'Shown: ', h('b', l.name || `${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`), '.'));
+      // what was said about the spot before is over in any case
+      say(!l.tab && h('p', { class: 'note' }, 'Shown: ', h('b', l.name || `${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`), '.'));
       return compact() && requestAnimationFrame(reveal);
     }
     // what was chosen here before counts only after a reload, when there is no pin yet

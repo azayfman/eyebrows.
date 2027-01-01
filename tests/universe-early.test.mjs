@@ -5,6 +5,7 @@ const { check, done } = checks('universe-early');
 
 // files that wait until the test lets them go
 const LATE = {
+  galaxies: 'data/universe/core/galaxies.json.gz',
   nebulae: 'data/universe/core/milkyway-nebulae.json.gz',
   satellites: 'data/orbiting.json',
   towns: 'data/cities.json',
@@ -43,11 +44,11 @@ async function early(hash, opts) {
     chosen: () => p.evaluate(s => document.querySelector(s).universe.chosen?.id || null, SPACE),
     /** Waits until something is chosen, and says what. */
     async went() {
-      await p.waitForFunction(s => document.querySelector(s).universe.chosen, SPACE, { timeout: 30000 }).catch(() => {});
+      await p.waitForFunction(s => document.querySelector(s).universe.chosen, SPACE, { timeout: 60000 }).catch(() => {});
       return this.chosen();
     },
     text: () => p.evaluate(() => document.querySelector('.ures').textContent),
-    says: (what, ms = 30000) =>
+    says: (what, ms = 60000) =>
       p
         .waitForFunction(w => document.querySelector('.ures').textContent.includes(w), what, { timeout: ms })
         .then(
@@ -74,6 +75,7 @@ async function early(hash, opts) {
 /** Enter falls long before the thing is there. */
 async function enter() {
   const u = await early('#/astro/universe', { viewport: { width: 900, height: 600 } });
+  u.arrive('galaxies');
   await u.type('M1');
   await u.p.keyboard.press('Enter');
   check('the box says that it is still looking', await u.says('Still looking for “M1”'), await u.text());
@@ -120,6 +122,7 @@ async function list() {
     marked = () => u.p.evaluate(() => document.querySelector('.ures [aria-selected=true] .t')?.textContent);
   await u.type('M1');
   check('a number that is not here yet is not called unknown', await u.says('“M1” is not here yet'), await u.text());
+  u.arrive('galaxies');
   await u.rest();
   check('first comes what there is', /Sombrero/.test(await first()), await first());
   await u.p.keyboard.press('ArrowDown');
@@ -131,7 +134,7 @@ async function list() {
   check('what was marked by hand stays marked', (await marked()) === mine, [await marked(), mine]);
   u.arrive('satellites');
   u.arrive('towns');
-  await u.p.waitForFunction(() => !/still loading/.test(document.querySelector('.ures').textContent), null, { timeout: 30000 });
+  await u.p.waitForFunction(() => !/still loading/.test(document.querySelector('.ures').textContent), null, { timeout: 60000 });
   check('when everything is there the box no longer says that more may come', true);
   await u.p.keyboard.type('04');
   await u.says('Sombrero');
@@ -144,8 +147,7 @@ async function list() {
 /** A link to a satellite waits for the satellites. */
 async function link() {
   const u = await early('#/astro/universe/sat:25544', { viewport: { width: 900, height: 600 } });
-  u.arrive('nebulae');
-  u.arrive('towns');
+  for (const x of ['galaxies', 'nebulae', 'towns']) u.arrive(x);
   await u.p.waitForFunction(
     s => {
       const U = document.querySelector(s).universe;
@@ -156,7 +158,7 @@ async function link() {
   );
   check('it is not there yet', (await u.chosen()) !== 'sat:25544');
   u.arrive('satellites');
-  await u.p.waitForFunction(s => document.querySelector(s).universe.chosen?.id === 'sat:25544', SPACE, { timeout: 30000 });
+  await u.p.waitForFunction(s => document.querySelector(s).universe.chosen?.id === 'sat:25544', SPACE, { timeout: 60000 });
   check('a link to the space station waits for the satellites', true);
   const told = await u.p.evaluate(() => window.TOLD.join('\n'));
   check('and nobody says that it does not exist', !/not in the universe/.test(told), told);

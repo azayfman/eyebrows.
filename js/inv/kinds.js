@@ -247,7 +247,7 @@ Fribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisb
 Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
 Tallinn|EE|Reval/Tallin\nAachen|DE|Aix la Chapelle\nThe Hague|NL|s Gravenhage\nGothenburg|SE|Göteborg\nA Coruña|ES|Corunna
 Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerque/Dünkirchen\nRome|IT|Rom\nMunich|DE|Monaco di Baviera\nFrankfurt am Main|DE|Frankfurt\nPisa|IT|Pise
-Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
+Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(); // name -> [{ cc, box: [west, south, east, north] }]
@@ -475,14 +475,6 @@ export const townsCalled = name => placesOf(name);
 export const townsNamed = name => {
   const w = words(name);
   return placesOf(name).filter(c => words(c[0]) === w || shortNames(c).some(x => words(x) === w));
-};
-/**
- * The large town that is surely meant where only its name is written, as townsNamed() gives it, or null: “Berlin” is the one in Germany, and
- * “Birmingham” can be one of two. same(a, b): whether two of them lie in one and the same country or state.
- */
-export const mainTown = (name, same) => {
-  const l = placesOf(name).sort((a, b) => b[5] - a[5]);
-  return l[0]?.[5] >= 5e4 && l.every(c => same(c, l[0]) || c[5] * 10 < l[0][5]) ? l[0] : null;
 };
 /** Whether a name is that of a state, a province or an island in the lists. */
 export const isProvince = name => LANDS.has(fold(name));

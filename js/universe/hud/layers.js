@@ -82,15 +82,15 @@ export function layers(U, H, body) {
   }
   set(
     body,
-    h('h4', 'Show'),
+    h('h3', 'Show'),
     box,
     note,
-    h('h4', 'Detail'),
+    h('h3', 'Detail'),
     level,
     save,
     much,
     again,
-    h('h4', 'Flight'),
+    h('h3', 'Flight'),
     U.fly.level &&
       tick(
         'level',

@@ -287,7 +287,7 @@ await Promise.all([
     /* over the whole screen */
     await search(p, 'Denver');
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
-    await p.getByRole('button', { name: 'Whole screen: Live 3', exact: true }).click();
+    await p.getByRole('button', { name: 'Full screen: Live 3', exact: true }).click();
     const shown = () => p.innerText('.bigcam h2');
     check('a camera fills the screen', (await shown()) === 'Live 3' && (await p.locator('.bigcam video').count()) === 1);
     check(
@@ -585,7 +585,7 @@ await Promise.all([
     check('and it says why', /nothing was touched for 10 minutes/.test(await p.innerText('.camscreen .rest')));
     await p.getByRole('button', { name: 'Go on' }).click();
     check('one press and they go on', (await videos(p)) === 6 && !(await p.locator('.camscreen .rest').isVisible()));
-    await p.getByRole('button', { name: 'Whole screen: Live 4', exact: true }).click();
+    await p.getByRole('button', { name: 'Full screen: Live 4', exact: true }).click();
     check(
       'while one fills the screen, those behind it rest',
       (await videos(p)) === 0 && (await p.locator('.bigcam video').count()) === 1,

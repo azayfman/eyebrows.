@@ -4,7 +4,7 @@ import { STATES } from '../core/geo.js';
 import { LAYERS, outageDrops, outbreakNotices } from './layers.js';
 import { cuts } from './outages.js';
 import { origin } from '../fusion/origin.js';
-// The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }, and where it is known cc: countries, tags: more words.
+// The "News and alerts" lists: one common shape { id, title, at, source, lat, lon, links, kind }, and where it is known cc: countries, tags: more words.
 // Each of these throws when its source does not answer, so that a gap is never shown as "nothing happened". When the last answer is
 // still on this device, that one is given, and its time stands on the list as "old".
 const fromLayer = async (id, source, keep = () => true) => {

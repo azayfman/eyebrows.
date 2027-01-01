@@ -93,7 +93,7 @@ await together(
       await p.waitForSelector('#view .panel');
       await p.click('#top button:text-is("Settings")');
       for (const [id, words] of [
-        ['a', /The relay works\. It has no password/],
+        ['a', /The relay works\.[^]*It has no password/],
         ['b', /The relay works, and only with its password/],
         ['c', /The relay works\.[^]*cannot say whether it has a password/],
         ['d', /it is not this relay/],

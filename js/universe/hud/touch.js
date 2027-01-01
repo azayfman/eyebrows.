@@ -51,15 +51,15 @@ export function makeStick(U, H) {
 
 /** Not every phone lets a page fill the screen; the picture then lies over the rest of the page instead. */
 export function makeFull(U, H, el) {
-  const button = btn(
-    [icon('full'), h('span', { class: 'tx' }, 'Whole screen')],
-    () => set(!el.classList.contains('fill')),
-    'sm ubtn ufull',
-    { 'aria-pressed': el.classList.contains('fill'), title: 'Whole screen' },
-  );
+  const word = h('span', { class: 'tx' }, 'Full screen');
+  const button = btn([icon('full'), word], () => set(!el.classList.contains('fill')), 'sm ubtn ufull', {
+    'aria-pressed': el.classList.contains('fill'),
+    title: 'Full screen',
+  });
   function set(yes) {
     el.classList.toggle('fill', yes);
     button.setAttribute('aria-pressed', yes);
+    word.textContent = button.title = yes ? 'Leave full screen' : 'Full screen';
     if (yes) el.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {});
     else if (document.fullscreenElement === el) document.exitFullscreen();
     H.changed();

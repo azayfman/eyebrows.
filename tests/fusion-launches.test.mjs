@@ -76,6 +76,23 @@ const REST = [
 ];
 /* A country launches something, and it does fly to space; words next to "launch" that no launch has and that only describe them. */
 const ROCKETS = [
+  ['SpaceX launches secret satellite', 'Amazon Leo 5'],
+  ['SpaceX launches 21 satellites for the military', 'Amazon Leo 5'],
+  ['SpaceX launches cargo mission to the space station', 'Amazon Leo 5'],
+  ['NASA launches moon rover', ''],
+  ['China launches weather satellite', ''],
+  ['China launches satellite internet', 'SatNet 10'],
+  ['Russia launches Progress cargo ship', ''],
+  ['Norway launches satellite', ''],
+  ['Europe launches climate satellite into orbit', ''],
+  ['Vega launches Biomass satellite', 'Iride 1'],
+  ['Starlink launches from Florida', ''],
+  ['Starlink launches tracker', ''],
+  ['rideshare mission launches', ''],
+  ['GPS launches', ''],
+  ['Transporter-17 launch', ''],
+  ['Transporter-17 launches', ''],
+  ['Transporter 17 launches', ''],
   ['Japan launches rocket', 'Radar 4'],
   ['Japan launches spy satellite', 'Radar 4'],
   ['China launches satellites', 'SatNet 10'],
@@ -292,6 +309,8 @@ const TABLE = [
   ['exciting launches in January', LEO, 5, /^No launch on the list has “exciting”, so I left that word out\.\n5 launches/],
   ['How many boring launches were there in 2026?', VEGA, 7, /“boring”, so I left that word out/],
   ['How much does the next Falcon 9 launch cost?', LEO, 3, /“cost”, so I left that word out/],
+  ['What flies after the 8th?', 'Weather 2', 8],
+  ['What goes up after the 20th?', 'Aspera', 6],
   // short forms and figures, which are no words on their own
   ['launches on 7.1.', LEO, 1, /^1 launch planned on 7 Jan 2027\.$/i],
   ['launches on 7/1', LEO, 1, /^I read “7\/1” as 7 January, with the day first\.\n1 launch planned on 7 Jan 2027\./i],
@@ -366,6 +385,28 @@ for (const [q, first] of ROCKETS)
       a.items?.map(i => i.title),
     ]);
   }
+/* With the article itself in the news: it is found, although those who launch something there fly rockets too. */
+const told = {
+  ...view,
+  items: [
+    ...view.items,
+    item('news', 'Blue Origin to lay off 1,400 workers', d(12, 31), { text: 'The rocket company announced layoffs on Friday.' }),
+    item('news', 'SpaceX tender offer values the company at a record', d(12, 31), { text: 'Employees can sell shares.' }),
+    item('news', 'Norway opens new forecast centre in Tromso', d(12, 31), {
+      text: 'Norway launched the forecast centre on Friday.',
+    }),
+    item('news', 'Starlink goes live in India', d(12, 31), { text: 'The internet service launched today.' }),
+  ],
+};
+for (const [q, has] of [
+  ['Blue Origin launches layoffs', /lay off/],
+  ['SpaceX launches tender offer', /tender/],
+  ['Norway launches forecast centre', /forecast/],
+  ['Starlink launches in India', /goes live/],
+]) {
+  const a = analyst(q, told);
+  check(`"${q}" finds the news on it`, has.test(a?.items?.[0]?.title), [a?.t, a?.items?.map(i => i.title)]);
+}
 check('“Switch 2” is looked for as a name', /mentions “Switch 2”/.test(ask('Switch 2 launches').t), ask('Switch 2 launches').t);
 /* ---- what is no question about rockets ---- */
 for (const [q, has] of [
@@ -424,6 +465,30 @@ for (const [q, has] of [
   ['Switch 2 launches'],
   ['PS6 launches'],
   ['F1 launches'],
+  // the last word of what is launched is no thing that flies, whoever launches it and whatever else is in the headline
+  ['Blue Origin launches layoffs'],
+  ['SpaceX launches tender offer'],
+  ['SpaceX launches legal battle'],
+  ['Rocket Lab launches share sale'],
+  ['NASA launches student contest'],
+  ['ISRO launches recruitment'],
+  ['Space Force launches cyber unit'],
+  ['Vulcan launches steel plant'],
+  ['Vega launches perfume'],
+  ['Falcon launches airline'],
+  ['Norway launches forecast centre'],
+  ['China launches space law'],
+  ['Iran launches satellite internet jamming'],
+  ['India launches moon bakery'],
+  ['Mars launches new chocolate bar'],
+  ['Kenya launches test flights'],
+  ['satellite phone launches'],
+  ['satellite TV launches'],
+  ['Range Rover launches'],
+  ['UN mission launches in Haiti'],
+  ['Starlink launches in India'],
+  ['When will Starlink launch in South Africa?'],
+  ['nuclear launch codes'],
 ])
   for (const f of forms(q)) {
     const a = ask(f);

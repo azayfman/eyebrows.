@@ -608,8 +608,8 @@ export async function localPlaces(q, n = 6) {
         : !o.country && often(a) > 8 * often(o);
   // every other place of the name counts, wherever it stands in the list: Bali is a town in India and an island of Indonesia
   if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
-  // the list does not know everything: a small town or province that is the only one in it may share its name with a better known place
-  if (a?.sure && !rest.length) a.small = a.area === 1 ? !!a.cc : !a.country && !a.area && !nick && a.pop < 3e5;
+  // the list does not know everything: a small town that is the only one in it may share its name with a better known place
+  if (a?.sure && !rest.length) a.small = !a.country && !a.area && !nick && a.pop < 3e5;
   for (const o of out) delete o.main;
   const same = (a, b) => a !== b && a.sub === b.sub && fold(a.name) === fold(b.name),
     apart = (o, lat, lon) => Math.hypot((lon - o.lon) * Math.cos(o.lat * R), lat - o.lat) * 111.2, // km, for short ways
@@ -654,20 +654,20 @@ async function byTown({ code, town }, opts) {
 }
 /**
  * Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or
- * nominatim.openstreetmap.org). silent is true on the list when neither answered. why: a sentence on an empty list, when the text
+ * nominatim.openstreetmap.org). ask: ask it also when the bundled list is sure. silent is true on the list when neither answered. why: a sentence on an empty list, when the text
  * was not looked up at all, because it is a link or a position that cannot be read.
  */
-export async function findPlaces(q, { online = true, n = 6 } = {}) {
+export async function findPlaces(q, { online = true, ask = false, n = 6 } = {}) {
   const p = parseCoords(q);
   if (p) return [{ name: p.map(x => x.toFixed(5)).join(', '), lat: p[0], lon: p[1], zoom: 15, sure: true }];
   const why = notAName(q);
   if (why) return Object.assign([], { why });
   const code = shortCode(q);
-  if (code) return byTown(code, { online, n });
+  if (code) return byTown(code, { online, ask, n });
   const out = await localPlaces(q, n),
     [first] = out;
   // a well-known city or a country needs no outside search
-  if (!online || q.trim().length < 4 || (first?.sure && !first.small && !/\d/.test(q))) return out;
+  if (!online || q.trim().length < 4 || (!ask && first?.sure && !first.small && !/\d/.test(q))) return out;
   const more = [];
   let silent = false; // neither search service answered
   try {
@@ -697,10 +697,11 @@ export async function findPlaces(q, { online = true, n = 6 } = {}) {
         ttl: 6e5,
         timeout: 9000,
       })) {
-        const [s, t, w, e] = (a.boundingbox || []).map(Number);
+        const [s, t, w, e] = (a.boundingbox || []).map(Number),
+          [first, ...around] = a.display_name.split(', ');
         more.push({
-          name: a.name || a.display_name.split(',')[0],
-          sub: a.display_name,
+          name: a.name || first,
+          sub: (a.name && a.name !== first ? [first, ...around] : around).join(', '),
           lat: +a.lat,
           lon: +a.lon,
           zoom: 14,

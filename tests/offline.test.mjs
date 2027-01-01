@@ -26,10 +26,10 @@ check(
   own.filter(f => !stored(f)),
 );
 const sheets = await Promise.all((await walk('css')).map(f => fs.readFile(path.join(root, f), 'utf8'))),
-  drawn = [...sheets.join('').matchAll(/url\(\.\.\/(assets\/[^)]+)\)/g)].map(m => m[1]);
+  drawn = [...sheets.join('').matchAll(/url\(\.\.\/((?:assets|vendor)\/[^)]+)\)/g)].map(m => m[1]);
 check(
-  'every picture the stylesheets draw with is stored for offline use',
-  drawn.length > 0 && drawn.every(f => listed.includes(f)),
+  'every picture and every font of the stylesheets is stored for offline use',
+  drawn.some(f => f.startsWith('assets/')) && drawn.some(f => f.endsWith('.woff2')) && drawn.every(f => listed.includes(f)),
   drawn.filter(f => !listed.includes(f)),
 );
 const gone = (

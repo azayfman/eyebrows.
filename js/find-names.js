@@ -222,7 +222,7 @@ export const LAYERNAMES = {
 /** In the Settings window: [name, other names…] */
 export const SETTINGS = [
   ['Settings', 'preferences', 'options'],
-  ['Keys', 'api key', 'claude key', 'shodan key', 'passphrase'],
+  ['Keys', 'api key', 'claude key', 'shodan key', 'passphrase', 'lock the keys now', 'lock now'],
   ['Kilometres or miles', 'units', 'miles', 'feet', 'fahrenheit', 'metric', 'imperial'],
   ['Save everything to a file', 'backup', 'export', 'move to another device', 'save a copy'],
   ['Load from a file', 'restore', 'import'],

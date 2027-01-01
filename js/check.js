@@ -1,5 +1,27 @@
-/* Runs before the app, in old syntax on purpose: explains itself when the browser is too old or a file did not arrive. */
+/* Runs before the app, in old syntax on purpose: explains itself when the browser is too old or a file did not arrive, and keeps the
+   app from starting inside somebody else's page. */
 (function () {
+  // GitHub Pages cannot send the rule against that, and a page cannot state it about itself. What is shown instead does nothing.
+  if (window.top !== window.self) {
+    var body = document.createElement('body'),
+      box = document.createElement('div'),
+      why = document.createElement('p'),
+      out = document.createElement('a');
+    document.documentElement.replaceChild(body, document.body); // what is still to come, the app, belongs to the old one and never runs
+    window.stop();
+    box.className = 'boot';
+    why.textContent = 'Highbrow does not open inside another page.';
+    why.style.marginBottom = '12px';
+    out.textContent = 'Open Highbrow';
+    out.href = location.href.split('#')[0];
+    out.target = '_blank';
+    out.rel = 'noopener noreferrer';
+    out.className = 'btn hot';
+    box.appendChild(why);
+    box.appendChild(out);
+    body.appendChild(box);
+    return;
+  }
   var cover = document.getElementById('loading');
   function say(title, text) {
     var v = document.getElementById('view');

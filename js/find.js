@@ -465,14 +465,14 @@ export function finder(form, input, box, open) {
       if (meant && !meant.small) return take(meant);
     }
     // a small town that the list knows may share its name with a better known place, which OpenStreetMap can tell
-    const found = await findPlaces(text, meant ? {} : { n: 0 }).catch(() => Object.assign([], { silent: true })),
-      had = new Set(l.find(g => g.id === 'places')?.rows.map(p => p.name + p.sub)),
+    const found = await findPlaces(text, { ask: true, n: 8 }).catch(() => Object.assign([], { silent: true })),
+      had = new Set((await localPlaces(text, 8).catch(() => [])).map(p => p.name + p.sub)),
       more = found
         .filter(p => !had.has(p.name + p.sub))
-        .map(p => ({ ...p, others: found.filter(o => o !== p && fold(o.name) === fold(p.name)) }))
-        .map((p, i) => ({
+        .map(p => ({
           ...p,
-          score: meant && !i && p === found[0] ? 5 : Math.max(2.5, fits(q, p.name)),
+          others: found.filter(o => o !== p && fold(o.name) === fold(p.name)),
+          score: meant && p === found[0] ? 5 : Math.max(2.5, fits(q, p.name)), // the better known one of the name first
           sure: false,
           pick: () => go.place(p),
         }));

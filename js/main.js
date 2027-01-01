@@ -1,10 +1,15 @@
 import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack } from './core/dom.js';
-import { get as pref, put } from './core/store.js';
+import { get as pref, put, guard, IDLE } from './core/store.js';
 import * as update from './core/update.js';
 import { MODULES } from './map/layers.js';
 
 const top = $('#top'),
   view = $('#view');
+// before anything else can use a key that should no longer be open
+guard(elsewhere => {
+  dispatchEvent(new Event('hb:keys'));
+  toast(elsewhere ? 'Your keys were locked in another tab.' : `Your keys were locked again after ${IDLE} hours without a touch.`);
+});
 const areas = [
   ['#/map/world', 'Map', 'map'], // only shown where the map's own sections sit on a second line
   ['#/cameras', 'Cameras', 'cameras'],

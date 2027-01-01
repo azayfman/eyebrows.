@@ -249,7 +249,11 @@ for (const [name, ...some] of [
   );
 }
 r = await use('items_near', { place: 'Frankfurt, Germany' }, false);
-check('asked for once more, it is another place, and the reader is asked', /Frankfurt, Germany/.test(r.may[0]), r);
+check(
+  'asked for once more, it is another place, and the reader is asked',
+  /Frankfurt, Germany.*another one than those of this app/.test(r.may[0]),
+  r,
+);
 r = await use('items_near', { place: 'Athens, Georgia' });
 check('the reader sees which one was looked at', /of Athens, Georgia, United States: /.test(r.said.at(-1)), r);
 r = await p.evaluate(async () => {

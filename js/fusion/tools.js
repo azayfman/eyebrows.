@@ -235,7 +235,8 @@ async function place(name, say, step, signal, heard) {
       );
     }
   }
-  if (!(await s.may(`Claude asks for the place “${q}”, which this app does not know. Ask the place search of OpenStreetMap?`))) {
+  const other = heard.has(words(q)) ? 'and means another one than those of this app' : 'which this app does not know';
+  if (!(await s.may(`Claude asks for the place “${q}”, ${other}. Ask the place search of OpenStreetMap?`))) {
     s.end(`Not searched for, as you wished: “${q}”`, true);
     throw new Error('The reader did not want this name to be sent to a place search. Use a larger town nearby or coordinates.');
   }

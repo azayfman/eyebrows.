@@ -149,7 +149,7 @@ function show() {
 let box;
 function bar() {
   if (box) return box;
-  const name = btn('', show, 'ghost sm rname', { title: 'Show it on the map' }),
+  const name = h('span', { class: 'rname' }),
     place = h('span', { class: 'fine rplace' }),
     press = btn('▶ Play', () => now?.again(), 'sm hot', { hidden: true }),
     loud = h('input', {
@@ -169,7 +169,7 @@ function bar() {
     'section',
     { class: 'radiobar', 'aria-label': 'Radio', hidden: true },
     h('span', { class: 'rwaves', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-    h('span', { class: 'rwhat' }, name, place),
+    btn([name, place], show, 'ghost sm rwhat', { title: 'Show it on the map' }),
     press,
     loud,
     btn('Stop', () => stopRadio(), 'sm', { 'aria-label': 'Stop the radio' }),

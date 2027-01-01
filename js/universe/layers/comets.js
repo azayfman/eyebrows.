@@ -158,7 +158,7 @@ export default {
             return pl;
           },
           // the whole comet with its tails when it has them, otherwise the lump itself
-          get view() {
+          view() {
             const d = U.days();
             if (!(Math.abs(it.when - d) < 1)) it.go(d);
             return it.act.strong > 0.04 ? 0.95 * it.act.long : km * 1.7;

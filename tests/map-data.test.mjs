@@ -932,8 +932,9 @@ check('aircraft from a copy are faded, and those without a position are counted'
 check(
   'each says when it was there and how far it can be by now',
   /^Was here,.*\d:\d\d.*, 2 h ago$/.test(then.l[0].facts[0].join()) &&
-    /up to 830 km away by now: the faded circle/.test(then.l[0].text) &&
-    Math.abs(then.l[0].reach - 833) < 5,
+    /up to 8[3-9]0 km away by now: the faded circle/.test(then.l[0].text) &&
+    then.l[0].reach > 828 &&
+    then.l[0].reach < 838 * (1 + (Date.now() - now) / 72e5), // it flies on while the test runs
   then.l[0],
 );
 check('one on the ground stood there', then.l[1].facts[0][0] === 'Stood here' && !then.l[1].reach, then.l[1]);

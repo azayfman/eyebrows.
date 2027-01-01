@@ -176,6 +176,20 @@ const jobs = [
     await pill('Show again').click();
     for (let i = 0; i < 50 && !(await pills(p)).includes('volcanoes|true'); i++) await sleep(100);
     check('and comes back together', (await pills(p)) === ON, await pills(p));
+    // a page that is left while the map is still on its way keeps what was switched off as well
+    await p.evaluate(async () => {
+      window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
+      S.map.flyTo({ center: [60, 20], zoom: 4, duration: 3e4 });
+    });
+    await pill('Hide all').click();
+    await until(p, () => !S.on.size);
+    const [moving, address] = await p.evaluate(() => [S.map.isMoving(), location.hash]);
+    check('hidden while the map moves', moving && /[?&]on=(?:&|$)/.test(address), [moving, address]);
+    await p.reload();
+    await p.waitForSelector('.strip .pill');
+    check('and after a reload still hidden', (await pills(p)) === OFF, await pills(p));
+    await pill('Show again').click();
+    for (let i = 0; i < 50 && !(await pills(p)).includes('volcanoes|true'); i++) await sleep(100);
     const order = await p.evaluate(async () => {
       const { arrange } = await import(new URL('js/map/strip.js', document.baseURI).href),
         l = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id, on: id === 'e' })),

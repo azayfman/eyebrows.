@@ -2483,6 +2483,14 @@ const jobs = [
       await t.says(/3 reported crimes within 1 km of your location/),
       await board.innerText(),
     );
+    check(
+      'a picture of the map can say who published them and from when they are',
+      await t.until(() => {
+        const [a, b] = ['crime', 'crimelive'].map(k => (S.viewData[k] || S.data[k])?.told());
+        return /^town office, \d+ \w+ \d{4} to \d+ \w+ \d{4}$/.test(a) && b === 'none known here';
+      }),
+      await p.evaluate(() => ['crime', 'crimelive'].map(k => (S.viewData[k] || S.data[k])?.told())),
+    );
     const q = new URL(t.asked[0]).searchParams;
     check('the publishers learn the position only roughly', q.get('lat') === '40.001' && q.get('lon') === '-100.005', String(q));
     check('and the address does not hold it', (await p.evaluate(() => location.hash)) === '#/map/crime');
@@ -2526,10 +2534,21 @@ const jobs = [
       { p } = t,
       { fits, fitted } = circles(p);
     await t.says(/3 reported crimes/);
-    for (const i of [1, 2]) {
+    for (const i of [1, 2, 3]) {
+      // the last time on a phone so busy that the map has arrived before the app gets to measure the board
+      if (i === 3)
+        await p.evaluate(() => {
+          const soon = window.setTimeout;
+          window.setTimeout = (f, ms, ...a) => soon(f, ms || 2800, ...a);
+        });
       await p.getByRole('tab', { name: 'Happening now' }).tap();
       await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
       check(`what is happening now lies above the complete board, ${i}`, await allOfUS(p).inSight(), await allOfUS(p).at());
+      // the buttons for what is on the map can come later than the map, and take some of its room
+      const was = await p.evaluate(() => ((document.querySelector('.strip').hidden = true), S.map.getZoom()));
+      await t.until(z => S.map.getZoom() > z + 0.05 && !S.map.isMoving(), was);
+      await p.evaluate(() => (document.querySelector('.strip').hidden = false));
+      check(`also when the buttons at the top come later, ${i}`, await allOfUS(p).inSight(), await allOfUS(p).at());
       await p.getByRole('tab', { name: 'Near a place' }).tap();
       await t.says(/3 reported crimes/);
       const seen = await fitted();

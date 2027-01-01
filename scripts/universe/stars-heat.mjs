@@ -44,6 +44,32 @@ const COLOUR = [
 ];
 const BLUE = COLOUR.map(([t, c]) => [c, t]).reverse();
 
+/** Gaia's colour of a star so hot without dust. */
+function gaiaColour(t) {
+  let a = -0.6,
+    b = 5;
+  for (let i = 0; i < 30; i++) {
+    const m = (a + b) / 2;
+    if (kelvinOfGaia(m) > t) a = m;
+    else b = m;
+  }
+  return a;
+}
+/**
+ * Whether a hot star that looks too faint for its heat really is that faint: dust that swallows light also makes a star redder, and this one is
+ * not red enough for even half of what is missing. Such stars are small, like the bare core HD 49798, or their type is an old slip. Of two
+ * colours the redder one counts, so that nobody is called small because of one wrong colour. t: the temperature that the app shows.
+ */
+export function small({ bv = null, col = null, v, d }, t) {
+  const missing = v + 5 - 5 * Math.log10(d) - ordinary(t);
+  if (t < 1e4 || missing <= 1 || (bv === null && col === null)) return false;
+  const dust = Math.max(
+    bv === null ? 0 : 3.1 * (bv - along(COLOUR, t)),
+    col === null ? 0 : 2.3 * (col - gaiaColour(t)), // what Gaia's colour reddens by is larger for the same dust
+  );
+  return dust < missing / 2;
+}
+
 /** Temperature from the type. Giants are cooler than small stars of the same type, also where the type does not say that it is one. */
 function typed(sp, abs) {
   const t = kelvinOfType(sp);
@@ -99,7 +125,9 @@ export function heatOf({ sp = '', bv = null, col = null, v, d }, { fit = 0, line
   if (isHot) {
     // above 20,000 K the colour hardly changes any more, so a small difference means nothing
     if (dust < 0.35 && !(seen < 11000 && sort === 'A' && votes < 0)) return yes(type);
-    if ((votes < 0 && /^[AFGKM]$/.test(sort)) || votes <= -4) return yes(seen);
+    // (a hot star with glowing gas around it is often newborn and hides in its own dust: then Gaia has to see cool lines, not only red light)
+    const veiled = /^[OB][^+/]*e/.test(sp) && !lines && !(fit && gap(fit, seen) < NEAR);
+    if ((votes < 0 && /^[AFGKM]$/.test(sort)) || votes <= -4) return veiled ? no(seen) : yes(seen);
     if (d < 100 && dust > 0.8) return yes(seen); // there is no such dust so near to us
     return !/^(e?sd|usd)/.test(sp) && bare > ordinary(type) + 1.7 ? no(seen) : yes(type);
   }

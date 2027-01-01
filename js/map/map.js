@@ -179,7 +179,7 @@ function build() {
     atHome = ({ lat, lon } = centre()) => !!home && km(lat, lon, home[1], home[0]) < 30,
     bar = addressBar(
       () => el.isConnected && S.module !== 'crime' && S.module,
-      to => (to || !map.isMoving()) && viewNow({ to }),
+      to => (to || !map.isMoving() ? viewNow({ to }) : { on: [...S.on], by: S.measure || '', moving: true }),
     );
   /* What is chosen, as far as an address can name it. What belongs to the reader's own case stays out. */
   function chosenNow() {
@@ -244,12 +244,13 @@ function build() {
         return {
           name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
           color: colors.length < 2 ? colors[0] : colors.find(c => !key.some(k => k[0] === c)), // the others stand in the key
-          from: [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '),
+          from: d.told?.() || [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '), // prettier-ignore
           key: (none ? [] : key).map(([c, t]) => [c, typeof t === 'function' ? t() : t, SHAPES[shapeOf(LAYERS[id], c)]]),
         };
       }),
       S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
-      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', key: WAYS },
+      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', from: 'worked out from OpenStreetMap', key: WAYS },
+      tool.words() && { name: 'Measured line', color: '#ffffff', from: tool.words() },
     ].filter(Boolean),
     missing: [
       ...[...S.on].flatMap(id => {
@@ -306,7 +307,7 @@ function build() {
     onclick: showViews,
   });
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-  // on a phone "Reset map" has no room at the top. This one stays over the place that is in the middle
+  // it stays over the place that is in the middle. "Reset map" at the top, which a phone has no room for, goes to the Atlantic
   box.querySelector('.maplibregl-ctrl-zoom-out').after(
     h('button', {
       type: 'button',
@@ -2078,7 +2079,12 @@ function build() {
   const credits = box.querySelector('.maplibregl-ctrl-attrib'),
     setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, says].map(over).filter(Boolean)]);
   let tidying = 0;
-  const tidy = () => (tidying ||= requestAnimationFrame(() => ((tidying = 0), setButtons()))),
+  const tidy = () =>
+      (tidying ||= requestAnimationFrame(() => {
+        tidying = 0;
+        el.style.setProperty('--credits', Math.max(24, credits.offsetHeight) + 'px');
+        setButtons();
+      })),
     sizes = new ResizeObserver(tidy); // a card grows while its words come in
   for (const x of [side, right, selP, boardEl, credits, says, ...box.querySelector('.maplibregl-ctrl-top-right').children])
     sizes.observe(x);
@@ -2132,7 +2138,7 @@ function build() {
       }
       placed = true;
     };
-  // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
+  // the circle that a board shows, { at, km }, or what it looks at, { at, zoom() }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
     making = null, // on a phone, the room that the flight under way makes
     before = null; // leads back to what the map showed with the list of a board, after one of its lines was opened
@@ -2173,7 +2179,7 @@ function build() {
         across = room / (2 * c.km * 1e3); // pixels in a metre
       return Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512);
     };
-    fly(c.at, zoom, c);
+    fly(c.at, c.zoom || zoom, c);
   }
   map.on('movestart', e => {
     if (e.originalEvent) shows(null);
@@ -2293,7 +2299,8 @@ function build() {
             fly(at, Math.max(map.getZoom(), zoom || 0));
           }, thisView()),
         /** Shows a place while the board stays as it is: in the middle of what it leaves free. zoom: as in fly(). */
-        look: (at, zoom) => fly(at, zoom),
+        /** zoom: a number, or a function that says it. Then a phone asks it again when there is more or less room, like for a circle. */
+        look: (at, zoom) => (compact() && typeof zoom === 'function' ? circled({ at, zoom }) : fly(at, zoom)),
         /** Shows a circle around a place, as large as fits. still: a board that fills the screen stays as it is. Nothing: lets go of it. */
         circle: (at, km, still) => {
           if (!at) return shows(null);
@@ -2682,8 +2689,11 @@ function build() {
       if (box.clientWidth) sized();
     }),
   ).observe(box);
-  // the board of a phone grows while results come in, and what the map shows with it stays in the part that is free
-  new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad)).observe(boardEl);
+  // the board of a phone grows while results come in, and the buttons at the top come later than the map. What the map shows with the
+  // board stays in the part that is free
+  const freed = new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad));
+  freed.observe(boardEl);
+  freed.observe(line.el);
   looks();
   select(null);
   return S;

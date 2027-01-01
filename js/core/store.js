@@ -96,32 +96,45 @@ export async function unlock(v, pass) {
     return null;
   }
 }
+/* Which lock the keys of this tab belong to. Another tab can have changed them and locked them anew since. */
+const FITS = P + 'keylock',
+  mark = v => box(() => (v ? sessionStorage.setItem(FITS, v) : sessionStorage.removeItem(FITS))),
+  inUse = () => KEYS.some(k => secret.get(k)),
+  forgetKeys = () => (mark(), KEYS.forEach(k => secret.set(k)));
 export const vault = {
   exists: () => !!get('vault'),
-  locked: () => vault.exists() && !KEYS.some(k => secret.get(k)),
+  /** Whether this tab does not know what is in the lock: nobody has opened it here, or another tab has changed it since. */
+  locked: () => vault.exists() && (!inUse() || box(() => sessionStorage.getItem(FITS)) !== get('vault').iv),
   /** Encrypts the keys that are in use now and forgets the open copies. Refuses while an older lock is shut: its keys would be lost. */
   async close(pass) {
     if (vault.locked()) return false;
-    const keys = secret.all();
-    if (!put('vault', await lock(keys, pass))) return false;
+    const keys = secret.all(),
+      was = get('vault')?.iv,
+      made = await lock(keys, pass);
+    if (get('vault')?.iv !== was || !put('vault', made)) return false; // another tab was faster
+    mark(made.iv);
     for (const [k, v] of Object.entries(keys)) secret.set(k, v, false);
     return true;
   },
   /** Puts the keys back for this tab. False when the passphrase is wrong. */
   async open(pass) {
-    const keys = await unlock(get('vault'), pass);
+    const v = get('vault'),
+      keys = await unlock(v, pass);
     if (!keys) return false;
+    // what this tab had from an older lock and is not in this one was removed in another tab
+    if (box(() => sessionStorage.getItem(FITS))) for (const k of KEYS) secret.set(k);
+    mark(v.iv);
     for (const [k, x] of Object.entries(keys)) if (KEYS.includes(k)) secret.set(k, x, false);
     return true;
   },
   /** Locks them again: this tab forgets the open copies, and so does every other one (see guard). */
   shut() {
     if (!vault.exists()) return false;
-    for (const k of KEYS) secret.set(k);
+    forgetKeys();
     put('shut', Date.now());
     return true;
   },
-  drop: () => put('vault', undefined),
+  drop: () => (mark(), put('vault', undefined)),
 };
 /* Cases and evidence can have a lock of their own (js/core/sealed.js does the work, js/caselock.js asks for the passphrase). What it
    is made of lies here, so that everybody can see at once whether there is one, and in the database beside what it locks: another
@@ -199,14 +212,14 @@ export function guard(onShut) {
   const used = () => +box(() => sessionStorage.getItem(USED)) || 0,
     touch = () => box(() => sessionStorage.setItem(USED, Date.now())),
     look = () => {
-      const keys = vault.exists() && !vault.locked(),
+      const keys = vault.exists() && inUse(),
         cases = caseLock.on() && !caseLock.shut();
       if (!keys && !cases) return;
       const at = used(),
         late = Date.now() - at > IDLE * 36e5;
       if (!at) return touch();
       if (keys && (late || get('shut', 0) > at)) {
-        for (const k of KEYS) secret.set(k);
+        forgetKeys();
         onShut(!late);
       }
       if (!cases) return;

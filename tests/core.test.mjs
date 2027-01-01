@@ -581,6 +581,15 @@ const { base, close } = await serve(),
         t => D.day(t) + '|' + D.when(t),
       ),
       later: D.day('2026-12-31T00:01:00Z'),
+      warned: (await import('./js/map/layers.js'))
+        .lasts(
+          { eventtype: 'DR', fromdate: '2026-04-21T00:00:00', todate: '2026-12-30T00:00:00' },
+          Date.UTC(2026, 3, 21),
+          Date.UTC(2026, 11, 30),
+          0,
+        )
+        .map(x => x[1])
+        .join(),
       when: D.when('2026-12-22'),
       none: [D.day(null), D.when(''), D.ago(undefined), D.num(''), D.num(null), D.big(''), D.num(0)],
       ago: [D.ago(iso(0)), D.ago(iso(-1)), D.ago(iso(-3))],
@@ -630,6 +639,7 @@ const { base, close } = await serve(),
     r.midnight.every(x => x === '31 Dec 2026|31 Dec 2026') && r.later === '30 Dec 2026',
     r,
   );
+  check('and so do the days of a drought on the map', r.warned === '21 Apr 2026,30 Dec 2026', r.warned);
   check('a date stays that day in New York', r.day === '22 Dec 2026' && r.when === '22 Dec 2026', r);
   check('missing dates and numbers are not 1970 or zero', JSON.stringify(r.none) === '["","","","–","–","–","0"]', r.none);
   check('today, yesterday, days ago', r.ago.join() === 'today,yesterday,3 days ago', r.ago);

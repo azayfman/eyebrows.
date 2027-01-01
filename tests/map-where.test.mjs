@@ -31,27 +31,27 @@ const code = pts => {
   }
   return s;
 };
-const asked = [],
-  router = {
-    // times whose own halves of a minute do not add up: 21 min 29 s and 24 min 31 s are 21 and 25 minutes, and 3 min 2 s apart
-    'valhalla1.openstreetmap.de': url => {
-      const q = JSON.parse(new URL(url).searchParams.get('json')),
-        [a, b] = q.locations.map(p => [p.lon, p.lat]),
-        round = q.exclude_locations?.length;
-      asked.push(q);
-      return J({
-        trip: {
-          legs: [
-            {
-              shape: code(round ? [a, [a[0], 40.02], [b[0], 40.02], b] : [a, b]),
-              maneuvers: [{ instruction: 'Drive on.', length: 9.9, begin_shape_index: 0 }],
-            },
-          ],
-          summary: { time: round ? 1471 : 1289, length: round ? 21.3 : 19.9 },
-        },
-      });
-    },
-  };
+/* asked: collects the questions of one page */
+const router = asked => ({
+  // times whose own halves of a minute do not add up: 21 min 29 s and 24 min 31 s are 21 and 25 minutes, and 3 min 2 s apart
+  'valhalla1.openstreetmap.de': url => {
+    const q = JSON.parse(new URL(url).searchParams.get('json')),
+      [a, b] = q.locations.map(p => [p.lon, p.lat]),
+      round = q.exclude_locations?.length;
+    asked.push(q);
+    return J({
+      trip: {
+        legs: [
+          {
+            shape: code(round ? [a, [a[0], 40.02], [b[0], 40.02], b] : [a, b]),
+            maneuvers: [{ instruction: 'Drive on.', length: 9.9, begin_shape_index: 0 }],
+          },
+        ],
+        summary: { time: round ? 1471 : 1289, length: round ? 21.3 : 19.9 },
+      },
+    });
+  },
+});
 /** geo: what the browser says when it is asked: 'no', 'lost', or [lat, lon, metres]. It can be changed later as window.GEO. */
 const start = async (hash, geo, { answers, stored = {}, ...opts } = {}) => {
   const ctx = await context(br, { answers, ...opts });
@@ -126,6 +126,7 @@ const jobs = [
     );
     await p.keyboard.press('Escape');
     await find.click();
+    await box.waitFor(); // the browser has said no once more
     await p.evaluate(() => (window.GEO = [47.3769, 8.5417, 60]));
     await box.getByRole('button', { name: 'Try again' }).click();
     check(
@@ -188,9 +189,10 @@ const jobs = [
     await ctx.close();
   },
   ...[false, true].map(small => async () => {
-    const on = small ? 'phone: ' : '';
+    const on = small ? 'phone: ' : '',
+      asked = [];
     const { ctx, p, errs } = await start('#/map/surveillance/@40,-99.95,11z', [40, -99.9, 30], {
-        answers: router,
+        answers: router(asked),
         stored: few,
         ...(small && tall),
       }),

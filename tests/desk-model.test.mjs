@@ -20,6 +20,36 @@ check('two sources that disagree are both kept', facts.f.Owner === 'Three' && fa
 check('a source corrects itself', facts.said.Owner.join() === 'A', facts.said);
 check('two sources that agree are both named', facts.said.Country.join() === 'A,B' && facts.by.join() === 'A,B', facts);
 
+/* “constructor” is a word of JavaScript, and a column in every list of racing cars */
+const odd = await run(async () => {
+  const G = await import('./js/inv/model.js'),
+    I = await import('./js/inv/tables.js'),
+    F = await import('./js/inv/files.js'),
+    bad = [],
+    both = (what, x) => ['Ferrari', 'Lotus'].every(w => JSON.stringify(x).includes(w)) || bad.push([what, x]);
+  for (const k of ['constructor', 'toString', 'valueOf', '__proto__', 'hasOwnProperty'])
+    try {
+      const as = v => JSON.parse(`{"${k}":"${v}"}`);
+      G.add('org', 'Team ' + k, { facts: as('Ferrari'), by: 'A' });
+      both('item ' + k, G.add('org', 'Team ' + k, { facts: as('Lotus'), by: 'B' }).facts);
+      const [a, b] = ['One ', 'Two '].map(x => G.add('org', x + k));
+      G.connect(a, b, 'races for', { c: 2, by: 'A', about: as('Ferrari') });
+      both('link ' + k, G.connect(a, b, 'races for', { c: 2, by: 'B', about: as('Lotus') }).facts);
+      const heads = ['Name', k],
+        rows = [
+          ['Jane Roe', 'Ferrari'],
+          ['Sam Poe', 'Lotus'],
+        ];
+      both('table ' + k, G.tidied(I.graphOf(rows, heads, I.rolesOf(heads, rows), { name: 'cars.csv' }).c).nodes);
+      both('file ' + k, G.tidied({ nodes: ['Ferrari', 'Lotus'].map(v => ({ kind: 'org', label: v[0], facts: as(v) })) }).nodes);
+      both('words ' + k, F.detailsIn(`${k}: Ferrari, Lotus; Since: 1950`, '; '));
+    } catch (e) {
+      bad.push([k, String(e)]);
+    }
+  return bad;
+});
+check('details called like something in JavaScript are kept as well', !odd.length, odd);
+
 const links = await run(async () => {
   const G = await import('./js/inv/model.js');
   await G.fresh();

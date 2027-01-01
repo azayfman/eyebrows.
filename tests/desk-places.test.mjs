@@ -58,6 +58,8 @@ const TOWNS = {
   'Cape Town': [-33.92, 18.42],
   Beijing: [39.9, 116.4],
   Washington: [38.9, -77.04],
+  'New York': [40.71, -74.01],
+  Santiago: [-33.45, -70.67],
 };
 const spots = (...l) => l.map(name => ({ name, lat: TOWNS[name][0], lon: TOWNS[name][1] }));
 {
@@ -162,6 +164,9 @@ const jobs = [
     [phone, ['London', 'Tokyo'], []],
     [phone, ['Oslo', 'Lagos', 'Cape Town'], []],
     [phone, ['London', 'Dubai'], ['Sydney']],
+    // the best side is over a pole, where the map draws the globe larger
+    [phone, ['New York', 'Beijing'], []],
+    [phone, ['Santiago', 'Sydney', 'Cape Town'], []],
     // from a street, where the map is flat: the best side of the globe is far in the north
     [phone, ['London', 'Tokyo'], [], true],
     [{}, ['Beijing', 'Washington'], [], true],

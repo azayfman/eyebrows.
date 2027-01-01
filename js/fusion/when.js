@@ -10,13 +10,13 @@ const M =
     '(?<!\\blong )(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)',
   D = '(0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?',
   Y = '((?:19|20)\\d\\d)',
-  N = `(\\d{1,3}|${NUMBERS.join('|')}|a|an|few|a few|couple|a couple of|couple of)`,
+  N = `((?<![\\d.,])\\d{1,3}(?:[.,]\\d)?|${NUMBERS.join('|')}|a|an|few|a few|couple|a couple of|couple of)`,
   UNIT = '(hour|day|week|month|year)s?',
   SEASONS = ['spring', 'summer', 'autumn', 'winter'],
   PART =
     '(early|mid|late|beginning|start|middle|end|first half|second half|(?:first|second|third|fourth|last|1st|2nd|3rd|4th) quarter)';
 const month = s => MONTHS.findIndex(m => m.startsWith(s.slice(0, 3))),
-  number = s => +s || NUMBERS.indexOf(s) + 1 || (/few/.test(s) ? 3 : /couple/.test(s) ? 2 : 1),
+  number = s => +s.replace(',', '.') || NUMBERS.indexOf(s) + 1 || (/few/.test(s) ? 3 : /couple/.test(s) ? 2 : 1),
   SIZE = { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
 /** Midnight of a day. Months and days may run over, as Date has it. */
 const at = (y, m, d = 1) => +new Date(y, m, d);
@@ -99,6 +99,48 @@ const RULES = [
           same = one.slice(-4) === two.slice(-4);
         return [from, to, `in ${same ? one.slice(0, -5) : one} ${(b - a + 12) % 12 === 1 ? 'and' : 'to'} ${two}`];
       }),
+  ],
+  // the week after next
+  [
+    '\\b(?:the )?(week|month) after next\\b',
+    (m, now) => {
+      const d = new Date(now),
+        mon = mondayOf(now, 2);
+      return both(
+        m[1] === 'month'
+          ? monthOf(d.getFullYear(), d.getMonth() + 2)
+          : [mon, plus(mon, 7), `in the week after next, ${day(mon)} to ${day(plus(mon, 6))}`],
+      );
+    },
+  ],
+  // the week of January 10
+  [
+    `\\bweek (?:of|from|starting|beginning)(?: on)? (?:the )?(?:${D} (?:of )?${M}|${M} ${D}(?!\\d))\\b(?:,? ${Y}\\b)?`,
+    (m, now) =>
+      dated(m[5], now, y => {
+        const d = at(y, month(m[2] || m[3]), +(m[1] || m[4])),
+          a = / of /.test(m[0].slice(0, 8)) ? mondayOf(d) : d;
+        return [a, plus(a, 7), `in the week from ${day(a)} to ${day(plus(a, 6))}`];
+      }),
+  ],
+  // the first week of January, the last ten days of the month
+  [
+    `\\b(?:the )?(first|second|third|fourth|last|final|1st|2nd|3rd|4th)(?: (?:(\\d{1,2})|(${NUMBERS.join('|')})))? (week|day)(s?) (?:of|in) (?:the )?(?:${M}(?:,? ${Y}\\b)?\\b|(?:(this|last|next) )?month\\b)`,
+    (m, now) => {
+      const few = +m[2] || NUMBERS.indexOf(m[3]) + 1 || 1,
+        k = { first: 0, '1st': 0, second: 1, '2nd': 1, third: 2, '3rd': 2, fourth: 3, '4th': 3 }[m[1]],
+        size = (m[4] === 'week' ? 7 : 1) * few,
+        // "the first day of January" is a single day, and "the second two weeks" is nothing that anybody says
+        cut = ([from, to]) => {
+          const a = k === undefined ? plus(to, -size) : plus(from, k * size),
+            b = Math.min(to, plus(a, size));
+          return [a, b, size === 1 ? `on ${day(a)}` : `from ${day(a)} to ${day(b - HOUR)}`];
+        };
+      if (m[5] && few === 1) return null;
+      if (m[6]) return dated(m[7], now, y => cut(monthOf(y, month(m[6]))));
+      const d = new Date(now);
+      return both(cut(monthOf(d.getFullYear(), d.getMonth() + ({ last: -1, next: 1 }[m[8]] || 0))));
+    },
   ],
   // early February, the end of this month, the first quarter of 2027
   [
@@ -269,9 +311,16 @@ const RULES = [
   [
     '\\bnext week\\b',
     (m, now) => {
-      const d = new Date(now),
-        mon = plus(d.setHours(0, 0, 0, 0), 7 - ((new Date(now).getDay() + 6) % 7));
+      const mon = mondayOf(now, 1);
       return both([mon, plus(mon, 7), `next week, ${day(mon)} to ${day(plus(mon, 6))}`]);
+    },
+  ],
+  // as a limit it is the week by the calendar: "after this week"
+  [
+    '(?<=\\b(?:since|after|before|by|until|till|asfrom) )this week\\b',
+    (m, now) => {
+      const mon = mondayOf(now);
+      return both([mon, plus(mon, 7), `this week, ${day(mon)} to ${day(plus(mon, 6))}`]);
     },
   ],
   ['\\b(?:(last|past|previous) )?(?:week|7 days)\\b', (m, now) => span(7, now, m[1] && 'back', '7 days')],
@@ -288,7 +337,9 @@ const RULES = [
         of = k => [plus(d, k), plus(d, k + 1), `on ${m[2][0].toUpperCase() + m[2].slice(1)}, ${day(plus(d, k))}`];
       if (/last|past/.test(m[1])) return both(of(n - 7));
       if (/next/.test(m[1])) return both(of(n || 7));
-      return { back: of(n && n - 7), ahead: of(n) };
+      // "before Friday", asked on a Friday, is the next one
+      const before = /\b(before|by|until|till) $/.test(m.input.slice(0, m.index));
+      return { back: of(n && n - 7), ahead: of(before ? n || 7 : n) };
     },
   ],
 ].map(([re, f]) => [new RegExp(re, 'u'), f]);
@@ -297,6 +348,11 @@ function plus(t, n) {
   const d = new Date(t);
   return +new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
+/** The Monday of the week of a time, or of one some weeks later. */
+function mondayOf(t, weeks = 0) {
+  const d = new Date(t);
+  return at(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + 7 * weeks);
+}
 const amount = (n, unit) => `${n === 1 ? '' : n + ' '}${unit}${n === 1 ? '' : 's'}`;
 function span(days, now, way, text) {
   const back = [now - days * DAY, now, `in the last ${text}`],
@@ -304,7 +360,7 @@ function span(days, now, way, text) {
   return way ? both(way === 'back' ? back : ahead) : { back, ahead };
 }
 function dayFrom(now, n, text) {
-  const d = plus(now, n);
+  const d = plus(now, Math.round(n));
   return both([d, plus(d, 1), text]);
 }
 function ago(n, unit, now) {
@@ -405,11 +461,102 @@ function inThat(s, now) {
     let text = rest.replace(part, (x, edge, w) => `${edge} ${day_(w)} `).replace(/\s+/g, ' ');
     // "from 10 February to 20 February 2027"
     if (l.length > 1) text = text.replace(/ \d{4}(?= (to|and|until|till) \d)/, '');
-    // the month or the week is the other limit
-    if (l.length === 1 && (/^(after|asfrom)$/.test(l[0][1]) || /\bfrom \d[\p{L}\d ]*? on(wards?)?\b/u.test(text)))
+    // the month or the week is the other limit, but not in "after the 20th of next month"
+    const other = l.length === 1 && !/^,? ?of /.test(m[0]);
+    if (other && (/^(after|asfrom)$/.test(l[0][1]) || /\bfrom \d[\p{L}\d ]*? on(wards?)?\b/u.test(text)))
       text += ` until ${last}`;
-    if (l.length === 1 && /^(by|until|till|before)$/.test(l[0][1])) text += ` asfrom ${name ? `1 ${name}` : said(first)}`;
+    if (other && /^(by|until|till|before)$/.test(l[0][1])) text += ` asfrom ${name ? `1 ${name}` : said(first)}`;
     return { text, words: [m[0], ...l.map(x => x[0])] };
+  }
+  return null;
+}
+/** Each beginning with the next end after it, as [beginning, end]. An end that is there only once, as "the end of the month", goes with
+    the last beginning before it: after 10 January 2027, and not after the one a year earlier. Both are lists of [time, text]. */
+function paired(begins, ends) {
+  const l = begins
+    .sort((a, b) => a[0] - b[0])
+    .flatMap(a => {
+      const e = ends.find(e => e[0] > a[0]);
+      return e ? [[a, e]] : [];
+    });
+  return l.filter(([, e], i) => l[i + 1]?.[1][0] !== e[0]);
+}
+/* "31/12", "7.1.", "10.01.2027" and "31-12-26" are written out before anything is read, the day first. After a word such as "from" or
+   "on", or with a year: "above 6.5" is no date, nor are "24/7" and "since 9/11". */
+const FIGURES = new RegExp(
+  `(\\b(?:on|by|until|till|before|after|since|from|asfrom|between|to|and|or|of|past|than|for|through|launch\\w*) (?:the )?|^| - ?)?(?<![\\d.,/:-]|\\bm ?)(\\d{1,2})([./-])(\\d{1,2})(?:\\3((?:19|20)?\\d\\d))?(\\.?)(?![\\d/:]|[.,-]\\d|[%€$£]| ?(?:(?:m|b|tr)illion|percent|per cent|km|kilomet|miles?|metres?|meters?|hours?|days?|weeks?|months?|years?|magnitude|and up|or more|or (?:above|higher|stronger)|quakes?|earthquakes?|tons?|points?|degrees?)\\b)`,
+  'gu',
+);
+function inWords(s) {
+  const read = [],
+    words = [],
+    text = s.replace(FIGURES, (said, front = '', a, sign, b, y, dot) => {
+      // 12/31 can only be the month first
+      const [d, m] = +b > 12 && +a <= 12 && sign === '/' ? [b, a] : [a, b],
+        flies = /\blaunch|\brocket/.test(s);
+      if (!+d || !+m || +m > 12 || +d > new Date(+y || 2024, +m, 0).getDate()) return said;
+      if (!y) {
+        if (sign === '-' || !front.trim() || said.trim().endsWith('9/11')) return said;
+        // "from 4.5 to 5.5" can be the strength of earthquakes: a day has a dot behind the month, a 0 in front of it, or comes after "on"
+        if (sign === '.' && !dot && b.length < 2 && +a < 10 && !flies && !/\bon (the )?$/.test(front)) return said;
+        if (/\bquake|earthquake|magnitude|seismic/.test(s) && sign === '.' && !dot && b.length < 2) return said;
+      }
+      const name = `${+d} ${MONTHS[m - 1]}`,
+        typed = said.slice(front.length);
+      if (sign === '/' && +a <= 12 && +b <= 12 && +a !== +b) read.push([typed, `${+d} ${MONTHS[m - 1][0].toUpperCase()}${MONTHS[m - 1].slice(1)}`]); // prettier-ignore
+      words.push(a, b, y || '', typed);
+      return `${front}${name}${y ? ` ${y.length < 4 ? 20 + y : y}` : ''}`;
+    });
+  return { text, read, words };
+}
+/** A time at the very beginning of a text, as its rule gives it, and how long it is: { t, size }. */
+function timeAt(text, now) {
+  if (/^(now|right now|today|tonight|this moment)\b/.test(text))
+    return { t: both([now, now, 'now']), now: true, size: /^(now|right now|today|tonight|this moment)/.exec(text)[0].length };
+  // some are only known after a small word: on Christmas, on the 10th
+  for (const front of ['', 'on ', 'on the ', 'before ', 'in '])
+    for (const [re, f] of RULES) {
+      const m = re.exec(front + text);
+      if (!m || m.index > front.length || m[0].length <= front.length || (front && !(front + text).startsWith(m[0]))) continue;
+      const t = (m.index === front.length || m[0].startsWith(front)) && f(m, now);
+      if (t) return { t, size: m.index + m[0].length - front.length };
+    }
+  return null;
+}
+/**
+ * "between Christmas and New Year", "from Monday to Friday", "between now and 15 January": any two times with a word between them.
+ * { back, ahead, words, left }, or null when one of them is none, or when a rule knows the whole of it.
+ */
+function fromTo(s, now) {
+  for (const m of s.matchAll(/\b(between|from|starting|asfrom) (?:the )?(?=(.+))/gu)) {
+    const a = timeAt(m[2], now),
+      link = a && /^(?: on)?,? (?:and|to|until|till|through|up to) (?:the )?/.exec(m[2].slice(a.size));
+    if (!link) continue;
+    const behind = m[2].slice(a.size + link[0].length),
+      b = timeAt(behind, now);
+    if (!b) continue;
+    const ends = (b.now ? [now] : [b.t.back[1], b.t.ahead[1]]).sort((x, y) => x - y).map(e => [e]),
+      begins = [a.t.back, a.t.ahead].map(p => [p[0]]),
+      // "from Monday to Friday" is the Friday of the same week
+      weekday = new RegExp(`^(${WEEK.join('|')})s?\\b`).exec(behind),
+      pairs = weekday
+        ? begins.map(([from]) => [[from], [plus(from, ((WEEK.indexOf(weekday[1]) - new Date(from).getDay() + 7) % 7 || 7) + 1)]])
+        : paired(begins, ends),
+      l = pairs.map(([[from], [to]]) => ({
+        from,
+        to,
+        text: a.now ? `until ${day(to - HOUR)}` : b.now ? `since ${day(from)}` : `from ${day(from)} to ${day(to - HOUR)}`,
+      })),
+      said = s.slice(m.index, m.index + m[0].length + a.size + link[0].length + b.size),
+      // on its last day the week that comes is meant
+      last = weekday ? plus(now, 1) : now;
+    if (l.length)
+      return {
+        back: l.filter(p => p.from <= now).at(-1) || l[0],
+        ahead: l.find(p => p.to > last) || l.at(-1),
+        said,
+        left: s.replace(said, ' '),
+      };
   }
   return null;
 }
@@ -445,15 +592,21 @@ function findTime(s, now) {
  * The time in a question in small letters: { back, ahead, words, year }, or null. back is the time meant when the question is about the
  * past, ahead when it is about what comes: { from, to, text }. They only differ where the question leaves it open ("in March",
  * "this week"). words: the words it was written with, left: the question without them. year: it is only a year, which can as well be a name ("the 2026 World Cup").
+ * read: dates in figures that could also be read the other way round, as [typed, in words].
  */
 export function timeIn(s, now = Date.now()) {
   // "by the end of January" is until January is over
   const whole = / end of /.test(s),
+    figures = inWords(s),
     typed = s;
-  s = s
+  s = figures.text
     .replace(/\b(by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?(?=(month|year|week)\b)/g, '$1 end of this ')
     .replace(/\b(?:by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?/g, 'until ');
   for (const [re, edge] of OTHERWISE) s = s.replace(re, edge);
+  const wordsOf = l => new Set([...l, ...figures.words].flatMap(w => w.split(/[^\p{L}\p{N}]+/u)).filter(Boolean)),
+    read = figures.read,
+    both_ = fromTo(s, now);
+  if (both_) return { back: both_.back, ahead: both_.ahead, year: false, left: both_.left, read, words: wordsOf([both_.said]) };
   const exact = inThat(s, now);
   if (exact) s = exact.text;
   const one = findTime(s, now);
@@ -461,7 +614,8 @@ export function timeIn(s, now = Date.now()) {
   const { t, m, edge } = one,
     bare = text => text.replace(/^(?:in|on|at) /, ''),
     turn = ([from, to, text], way) => {
-      const name = bare(text);
+      const both = /^from (.+) to (.+)$/.exec(text), // after the last day of them, and before the first one
+        name = both ? both[/before|since/.test(edge) ? 1 : 2] : bare(text);
       if (!edge) return { from, to, text };
       if (edge === 'since') return { from, to: now, text: `since ${day(from)}` };
       if (edge === 'after') return { from: to, to: way === 'back' && to < now ? now : Infinity, text: `after ${name}` };
@@ -488,14 +642,11 @@ export function timeIn(s, now = Date.now()) {
         a.edge === 'after' ? [to, `after ${bare(text)}`] : [from, `${a.edge === 'since' ? 'since' : 'from'} ${day(from)}`],
       end = ([from, to, text]) => (b.edge === 'before' ? [from, `before ${bare(text)}`] : [to, `until ${day(to - HOUR)}`]),
       ends = [b.t.back, b.t.ahead].map(end).sort((x, y) => x[0] - y[0]),
-      // each beginning goes with the next end after it
-      l = [a.t.back, a.t.ahead].map(begin).flatMap(([from, says]) => {
-        const e = ends.find(e => e[0] > from);
-        if (!e) return [];
-        const span =
-          a.edge === 'asfrom' ? `${says} to ${day(e[0] - HOUR)}` : `${says}${/^until/.test(e[1]) ? '' : ' and'} ${e[1]}`;
-        return [{ from, to: e[0], text: span }];
-      });
+      l = paired([a.t.back, a.t.ahead].map(begin), ends).map(([[from, says], [to, ends_]]) => ({
+        from,
+        to,
+        text: a.edge === 'asfrom' ? `${says} to ${day(to - HOUR)}` : `${says}${/^until/.test(ends_) ? '' : ' and'} ${ends_}`,
+      }));
     if (l.length) {
       back = l.filter(p => p.from <= now).at(-1) || l[0];
       ahead = a.edge === 'since' ? back : l.find(p => p.to > now) || l.at(-1);
@@ -506,5 +657,5 @@ export function timeIn(s, now = Date.now()) {
   }
   // the words of a limit as they were typed
   if (edge) words.push(...(typed.match(/\b(onwards?|forward|starting|beginning|earlier|later|prior|through|including|until|till|before|after|past)\b/g) || [])); // prettier-ignore
-  return { back, ahead, ...out, words: new Set(words.flatMap(w => w.split(/[^\p{L}\p{N}]+/u)).filter(Boolean)) };
+  return { back, ahead, ...out, read, words: wordsOf(words) };
 }

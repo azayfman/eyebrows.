@@ -292,12 +292,58 @@ const DOUBTS = [
   ['Springfield, DE', 'Delaware', 'can mean a US state or a country'],
   ['Luxembourg', 'Luxembourg City', 'has the name of the country or state around it'],
 ];
+/* Towns under the names that they have in other languages, and streets that are called after a town. */
+const ABROAD = [
+    ['Toledo', 'Via Toledo 1, 80134 Napoli, Italia'],
+    ['Sigla', 'Via Toledo 3, 80134 Napoli (NA)'],
+    ['Gulf', '5th Avenue S, Naples, FL 34102'],
+    ['Corso', 'Via del Corso 10, 00186 Roma, Italy'],
+    ['Duomo', 'Via Roma 12, Milano, Italy'],
+    ['Maranoa', '5 Edwardes Street, Roma QLD 4455, Australia'],
+    ['Graben', 'Graben 1, 1010 Wien, Austria'],
+    ['Maple', '100 Maple Ave, Vienna, VA 22180'],
+    ['Isar', 'Marienplatz 1, 80331 München, Germany'],
+    ['Vltava', 'Vodičkova 1, 110 00 Praha 1, Česko'],
+    ['Wisla', 'Marszałkowska 1, 00-624 Warszawa, Polska'],
+    ['Vesterbro', 'Vesterbrogade 1, 1620 København V, Danmark'],
+    ['Wet', 'Wetstraat 1, 1000 Brussel, België'],
+    ['Spui', 'Spui 1, 2511 Den Haag, Nederland'],
+    ['Zocalo', 'Londres 5, Ciudad de México'],
+    ['Thames', '1 Strand, Londres, Royaume-Uni'],
+    ['Marco', 'San Marco 1, 30124 Venezia'],
+    ['Loop', '1 State Street, Chicago'],
+    ['Woonsocket', '1 Main Street, Newport, Rhode Island'],
+  ],
+  ASKED_ABROAD = [
+    [IN + 'Naples?', 'Toledo,Sigla,Gulf', true],
+    [IN + 'Napoli?', 'Toledo,Sigla', true],
+    [IN + 'Naples, Italy?', 'Toledo,Sigla', true],
+    [IN + 'Naples, Florida?', 'Gulf', true],
+    [IN + 'Rome?', 'Corso', true],
+    [IN + 'Roma?', 'Corso,Maranoa', true],
+    [IN + 'Milan?', 'Duomo', true],
+    [IN + 'Vienna?', 'Graben,Maple', true],
+    [IN + 'Vienna, Austria?', 'Graben', true],
+    [IN + 'Munich?', 'Isar', true],
+    [IN + 'Prague?', 'Vltava', true],
+    [IN + 'Warsaw, Poland?', 'Wisla', true],
+    [IN + 'Copenhagen?', 'Vesterbro', true],
+    [IN + 'Brussels?', 'Wet', true],
+    [IN + 'The Hague?', 'Spui', true],
+    [IN + 'London?', 'Thames', true],
+    [IN + 'Venice?', 'Marco', true],
+    [IN + 'Italy?', 'Toledo,Sigla,Corso,Duomo', false, 'Marco'],
+    [IN + 'Germany?', 'Isar', true],
+    [IN + 'Illinois?', '', false, 'Loop'],
+    [IN + 'Belgium?', 'Wet', true],
+    [IN + 'Denmark?', 'Vesterbro', true],
+  ];
 try {
   const ctx = await context(br),
     { p, errs } = await open(ctx, base, '#/investigate/graph');
   await p.waitForSelector('.ask input', { timeout: 20000 });
   const got = await p.evaluate(
-    async ([companies, asked, twins, askedTwins, places, askedPlaces, doubts]) => {
+    async ([companies, asked, twins, askedTwins, places, askedPlaces, abroad, askedAbroad, doubts]) => {
       const G = await import('./js/inv/model.js'),
         { plain } = await import('./js/inv/questions.js');
       await (await import('./js/inv/kinds.js')).learnPlaces(60000);
@@ -321,14 +367,25 @@ try {
         ...first,
         ...on(twins, askedTwins),
         ...on(places, askedPlaces),
+        ...on(abroad, askedAbroad),
         ...doubts.flatMap(([at, place]) => on([['Alone', at]], [`Which companies are in ${place}?`])),
       ];
     },
-    [COMPANIES, ASKED.map(x => x[0]), TWINS, ASKED_TWINS.map(x => x[0]), PLACES, ASKED_PLACES.map(x => x[0]), DOUBTS],
+    [
+      COMPANIES,
+      ASKED.map(x => x[0]),
+      TWINS,
+      ASKED_TWINS.map(x => x[0]),
+      PLACES,
+      ASKED_PLACES.map(x => x[0]),
+      ABROAD,
+      ASKED_ABROAD.map(x => x[0]),
+      DOUBTS,
+    ],
   );
   const names = s => [...s].filter(Boolean).sort().join(),
-    known = new Set([...[...COMPANIES, ...TWINS, ...PLACES].map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
-  for (const [i, [q, want, sure, may = '']] of [...ASKED, ...ASKED_TWINS, ...ASKED_PLACES].entries()) {
+    known = new Set([...[...COMPANIES, ...TWINS, ...PLACES, ...ABROAD].map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
+  for (const [i, [q, want, sure, may = '']] of [...ASKED, ...ASKED_TWINS, ...ASKED_PLACES, ...ASKED_ABROAD].entries()) {
     const a = got[i] || { t: '' },
       found = a.t.split('\n').filter(x => known.has(x)),
       doubt = [...a.t.matchAll(/may belong here\.[^\n]*: ([^:\n]*)\.(?:\n|$)/g)].flatMap(x => x[1].split('; '));

@@ -122,13 +122,14 @@ let kept = ''; // an address made by the page, which another browser opens
 
 const jobs = [
   async () => {
-    /* places that the search finds on both sides of the date line, and an ocean that is half the globe wide: longitude, latitude, and how
+    /* places that the search finds on both sides of the date line, and oceans, which are up to half the globe wide: longitude, latitude, and how
        far from that the middle of the view may be */
     const { ctx, p, errs } = await start('#/map/world');
     for (const [name, lon, lat, least] of [
       ['Bering Sea', -179, 59, 4],
       ['Aleutian Islands', -173, 53, 4],
       ['Pacific Ocean', -150, 0, 20],
+      ['Atlantic Ocean', -31, 4, 5],
     ]) {
       await p.evaluate(async q => {
         const { localPlaces } = await import(new URL('js/core/geo.js', document.baseURI).href);

@@ -18,6 +18,8 @@ const day = d => d * 2 * Math.PI,
     const e = earthAt(d);
     return place(SOL, [e[0] + Math.cos(day(d) * 16) * 6790, e[1] + Math.sin(day(d) * 16) * 6790, 0]);
   } },
+  // its place is known for some days only
+  probe = { id: 'probe', name: 'A probe', kind: 'craft', parent: 'earth', r: 0.05, view: 0.3, lost: 'Only known for a few days.', at: d => (Math.abs(d - (window.knownAt ?? d)) < 20 ? station.at(d + 0.02) : null) },
   mars = { id: 'mars', name: 'Mars', kind: 'planet', parent: 'sun', r: 3390, at: d => place(SOL, [Math.cos(day(d) / 687 + 3.1) * 1.5 * AU, Math.sin(day(d) / 687 + 3.1) * 1.5 * AU, 2e6]) },
   A = anchor('a star', [900, -400, 300]),
   star = { id: 'a star', name: 'A star', kind: 'star', r: 9e5, at: () => place(A) },
@@ -29,7 +31,7 @@ const day = d => d * 2 * Math.PI,
   deep = { id: 'a deep star', name: 'A star over there', kind: 'star', r: 8e5, at: () => place(B) },
   _ = (B.at = G.at.map((v, i) => v + H.p[i] / PC)),
   figure = { id: 'a figure', name: 'A figure', kind: 'constellation', still: true, r: 1e15, view: 6e15, from: [-0.6, 0.64, -0.48], at: () => place(SOL, [3.6e15, -3.84e15, 2.88e15]) },
-  list = [sun, earth, moon, station, mars, star, world, galaxy, deep, figure],
+  list = [sun, earth, moon, station, probe, mars, star, world, galaxy, deep, figure],
   things = {
     id: 'planets', name: 'Things',
     make(U) {
@@ -42,10 +44,10 @@ const day = d => d * 2 * Math.PI,
       return { near, mid: lamps, update(f) {
         this.best = { km: 1e24, item: null };
         for (const x of list) {
-          const pl = x.at(f.d); U.put(x.mesh, pl);
+          const pl = x.at(f.d); x.mesh.visible = false; if (!pl) continue; U.put(x.mesh, pl);
           x.mesh.visible = x !== galaxy && x !== figure;
           const D = length(U.rel(pl)), km = x === galaxy ? Math.max(D - x.r, 0.04 * Math.max(D, x.r * 0.1)) : Math.max(0, D - x.r);
-          if (km < this.best.km && x !== station && x !== figure) this.best = { km, item: x };
+          if (km < this.best.km && x !== station && x !== probe && x !== figure) this.best = { km, item: x };
         }
       }, room() { return this.best; } };
     },
@@ -112,6 +114,28 @@ const keys = async () => {
   check('it goes slower the closer the ground is', down.top > 1000 && down.rest < 1, down);
   const told = await p.evaluate(() => document.querySelector('#toasts').innerText);
   check('and one is told that this is the ground, once', told.split('This is the surface of the Earth').length === 2, told);
+  // time runs on until nobody knows any more where the thing is that one follows
+  const left = await uni(
+    p,
+    `U.jump('probe'); run(0.3); window.knownAt = U.days(); const t0 = S.t, beside = away('probe'); T.day = 2.016e7; run(2); const on = away('probe'); run(1);
+     await ticks(); run(8); const far = away('earth') / 6371; T.day = 0; run(0.2);
+     const o = { beside, on, far, off: off('earth'), chosen: U.chosen?.id, ride: U.fly.state.ride, told: document.querySelector('#toasts').innerText };
+     delete window.knownAt; S.t = t0; run(0.1); return o;`,
+  );
+  check(
+    'beside something small one stays with it while time runs',
+    left.on < 2 && Math.abs(left.on / left.beside - 1) < 0.5,
+    left,
+  );
+  check(
+    'when its place is not known any more one is beside the planet it went around, and is told why',
+    left.far < 12 &&
+      left.off < 0.05 &&
+      left.chosen === 'earth' &&
+      left.ride === 'earth' &&
+      /Only known for a few days. You are beside the Earth now/.test(left.told),
+    left,
+  );
   // over the ground sideways, with the horizon in the picture
   const along = await uni(
     p,

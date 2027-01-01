@@ -1214,6 +1214,16 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
             'monroecounty',
             `<item><title>SEE/SMELL SMOKE at 740 CLIFFORD AVE ROC: @UNIT</title><pubDate>${new Date(Date.now() - 6e5).toUTCString()}</pubDate><guid>https://a.test/x?M1</guid><geo:lat>+43.1755</geo:lat><geo:long>-77.6034</geo:long></item>`,
           ],
+          [
+            'media.chp.ca.gov',
+            `<State><Log ID = "h1"><LogTime>"${new Date(Date.now() - 12e5)
+              .toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' })
+              .replace(/,/g, '')
+              .replace(
+                /\s+([AP]M)/,
+                '$1',
+              )}"</LogTime><LogType>"1182-Trfc Collision-No Inj"</LogType><Location>"11204 Sr89"</Location><Area>"Quincy"</Area><LATLON>"40047275:120979956"</LATLON><LogDetails></Log></State>`,
+          ],
         ],
         {
           prev: {
@@ -1227,6 +1237,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       calls.data?.map(x => [x[0], x[1], x[4], x[5], x[6]]),
       [
         ['monroe', 'M1', 43.175, -77.603, '700 block of Clifford Ave'],
+        ['california', 'h1', 40.047, -120.98, '11200 block of SR 89, Quincy area'],
         ['rockford', 'n1', 42.271, -89.051, '1200 block of Main St'],
         ['orlando', 'x', 28.5, -81.3, ''],
         ['rockford', 'o1', 42.25, -89.05, '100 block of Main St'],

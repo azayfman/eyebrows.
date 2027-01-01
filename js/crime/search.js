@@ -27,6 +27,7 @@ export function covers(s, at, r = 0) {
     const la = r / 111,
       lo = la / Math.max(0.2, Math.cos((at.lat * Math.PI) / 180));
     if (at.lat < s.box[0] - la || at.lat > s.box[2] + la || at.lon < s.box[1] - lo || at.lon > s.box[3] + lo) return false;
+    if (s.within && !s.within(at)) return false;
   } else if (km(at.lat, at.lon, s.lat, s.lon) > s.reach + r) return false;
   // the outlines of countries are coarse, so a spot that seems to be in the sea may still be on the coast
   const c = s.cc && countryAt(at.lat, at.lon);
@@ -140,8 +141,8 @@ export const reachOf = s => Math.max(now.km, s.wide || 0);
 export const hoursOf = s => (s.hours ? 48 : 24);
 /** The reports of the last days from one source, around a place. wait: ms that one request may take. */
 export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachOf(s) }, wait = WAIT) {
-  const get = ttl => (url, as) =>
-      fetched(url, { as, signal, src: `${s.name}: ${s.kind === 'live' ? 'calls' : 'crimes'}`, timeout: wait, ttl }),
+  const get = ttl => (url, as, via) =>
+      fetched(url, { as, via, signal, src: `${s.name}: ${s.kind === 'live' ? 'calls' : 'crimes'}`, timeout: wait, ttl }),
     q = question(s, {
       ...at,
       km,

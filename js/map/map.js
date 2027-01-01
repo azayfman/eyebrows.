@@ -37,6 +37,7 @@ import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
 import { ahead, lean } from './near.js';
 import { onlyKind } from './only.js';
+import { flownOn } from './aloft.js';
 import { player } from './play.js';
 import { strip } from './strip.js';
 import { keep, keepBtn } from '../core/keep.js';
@@ -139,13 +140,16 @@ function build() {
     data: {}, // layer -> what its load() gave
     viewData: {}, // layer -> what its view.load() gave for the part on screen
     kind: {}, // layer -> the one kind of its things that is shown, when somebody chose one
-    state: {}, // layer -> { busy, wait, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop }
+    state: {}, // layer -> { busy, wait, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop, asking }
     looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) },
     measure: null,
   };
   const soon = ahead(map, () => S.looks, leanAt);
   // Things can be drawn as soon as the map knows its style. Its 'load' comes later, after every photo in view: too long to wait.
-  const ready = new Promise(r => map.once('style.load', r)),
+  // The map is built before it stands on the page, with a size of its own. What is in view is asked for when it has the real one.
+  let sized;
+  const settled = new Promise(r => (sized = () => (map.isMoving() ? map.once('moveend', r) : r()))),
+    ready = new Promise(r => map.once('style.load', r)),
     D = drawer(map),
     shown = id => S.viewData[id] || S.data[id],
     say = t => {
@@ -381,6 +385,8 @@ function build() {
       b.getNorth() <= d.box[2] &&
       b.getEast() <= d.box[3]);
   async function inView(id, again) {
+    await settled;
+    if (!S.on.has(id)) return;
     const L = LAYERS[id],
       z = map.getZoom(),
       needs = L.needs?.() || '';
@@ -392,15 +398,17 @@ function build() {
       delete S.viewData[id];
       if (L.load) D.show('L-' + id, true);
       nextRun(id, 'viewRun');
-      note(id, { near: false, far: !L.load, viewErr: null, ...((!L.load || S.data[id]) && { busy: false }) });
+      note(id, { asking: '', near: false, far: !L.load, viewErr: null, ...((!L.load || S.data[id]) && { busy: false }) });
       return cones();
     }
     const b = map.getBounds();
     if (!again && covers(S.viewData[id], b)) return;
+    const part = [b.toArray(), map.getPitch()].join(); // in short which part of the map this is about
+    if (S.state[id]?.asking === part) return; // the answer is on its way
     S.state[id]?.stop?.abort(); // the last question is about a part of the map we have left
     const stop = new AbortController(),
       valid = nextRun(id, 'viewRun');
-    note(id, { stop, busy: true, far: false, wait: '' });
+    note(id, { stop, busy: true, asking: part, far: false, wait: '' });
     try {
       const all = await L.view.load(b, z, { signal: stop.signal, say: wait => valid() && note(id, { wait }) });
       if (!valid()) return;
@@ -412,7 +420,7 @@ function build() {
       if (L.load) D.show('L-' + id, false);
       S.state[id].near = true;
       area.count(id);
-      note(id, { busy: false, near: true, viewErr: null, stale: null, viewAt: Date.now() });
+      note(id, { busy: false, asking: '', near: true, viewErr: null, stale: null, viewAt: Date.now() });
       follow(id);
     } catch (e) {
       if (!valid() || e.name === 'AbortError') return;
@@ -424,7 +432,13 @@ function build() {
         delete S.viewData[id];
         if (L.load) D.show('L-' + id, true);
       }
-      note(id, { busy: false, viewAt: Date.now(), near: !!keep, ...(keep ? { stale: e.message } : { viewErr: e.message }) });
+      note(id, {
+        busy: false,
+        asking: '',
+        viewAt: Date.now(),
+        near: !!keep,
+        ...(keep ? { stale: e.message } : { viewErr: e.message }),
+      });
     }
     cones();
     area.draw();
@@ -444,6 +458,25 @@ function build() {
       minute = now;
       for (const id of S.on) rows[id]?.(); // "2 minutes ago" should not stand still
       if (S.looks.daynight) night();
+    }
+  });
+
+  /* Aircraft fly on between two answers. From far away a few seconds of that are less than a pixel. */
+  let flown = 0;
+  whileShown(el, 1000, () => {
+    const now = Date.now(),
+      z = map.getZoom();
+    if (now - flown < (z > 9 ? 900 : z > 6 ? 2900 : 9900) || map.isMoving()) return;
+    flown = now;
+    for (const id of S.on) {
+      const near = S.viewData[id],
+        d = near || S.data[id];
+      if (!d?.course) continue;
+      d.course.forEach((c, i) => c && ([d.lat[i], d.lon[i]] = flownOn(c, now)));
+      D.draw(id, d, (near ? 'V-' : 'L-') + id);
+      const f = S.from,
+        i = S.sel && f?.layer === id ? d.lat.findIndex((_, i) => d.id(i) === f.key) : -1;
+      if (i >= 0 && d.course[i]) pin((S.at = spotOf(d, i)));
     }
   });
 
@@ -1934,6 +1967,7 @@ function build() {
     requestAnimationFrame(() => {
       map.resize();
       held ? trip?.() : pad();
+      if (box.clientWidth) sized();
     }),
   ).observe(box);
   // the board of a phone grows while results come in, and the circle it shows stays in the part that is free

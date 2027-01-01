@@ -137,9 +137,8 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       c: c === 5 ? 3 : 1,
       by: OFFICE[r[0]],
       facts: {
-        [r[8] ? 'Lists' : 'List']: listsOf(r)
-          .map(x => listName(x[0]))
-          .join('; '),
+        // one list may have somebody twice, for two reasons
+        [r[8] ? 'Lists' : 'List']: [...new Set(listsOf(r).map(x => listName(x[0])))].join('; '),
         Type: r[2],
         Programme: [...new Set(listsOf(r).map(x => (r[8] ? `${x[2]} (${x[0]})` : x[2])))].join('; '),
         'Record number': listsOf(r)

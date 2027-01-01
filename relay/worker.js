@@ -14,11 +14,17 @@ const ALLOW_ORIGIN = ['https://YOUR-NAME.github.io', 'http://localhost:8123'];
 const ALLOW = {
   'api.adsb.lol':
     /^\/v2\/(mil|ladd|pia|hex\/[0-9a-f~,]+|callsign\/\w+|reg\/[\w-]+|type\/\w+|(lat\/-?[\d.]+\/lon\/-?[\d.]+\/dist\/\d+)|point\/-?[\d.]+\/-?[\d.]+\/\d+)$/i,
+  // asked while adsb.lol gives no answer
+  'opendata.adsb.fi': /^\/api\/(v2\/mil|v3\/lat\/-?[\d.]+\/lon\/-?[\d.]+\/dist\/\d+)$/,
+  // what the California Highway Patrol is busy with right now
+  'media.chp.ca.gov': /^\/sa_xml\/sa\.xml$/,
   'api.gdeltproject.org': /^\/api\/v2\/(doc|geo)\/(doc|geo)$/,
 };
 const MAX = 8e6; // bytes
 const PER_MINUTE = 60; // requests from one visitor
 const WRONG = 10; // wrong passwords from one visitor in a minute; then none is looked at any more until the minute is over
+// what a source says about its allowance, so that Highbrow can show how much is left today
+const TOLD = ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'];
 
 /* Only the part a browser sends as Origin counts: "https://you.github.io/page/" and "https://you.github.io" mean the same. */
 const originOf = a => {
@@ -123,7 +129,7 @@ export default {
     if (times(asked, who, true) > PER_MINUTE) return no(429, 'too many requests, wait a minute.');
     const ask = new URL(req.url).searchParams;
     if (ask.has('ping'))
-      return new Response(JSON.stringify({ ok: true, password: !!env.RELAY_KEY }), {
+      return new Response(JSON.stringify({ ok: true, password: !!env.RELAY_KEY, knows: Object.keys(ALLOW) }), {
         headers: { ...head, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
       });
     let u;
@@ -144,7 +150,8 @@ export default {
       // redirects are not followed, so an allowed host cannot send the relay elsewhere
       const r = await fetch(u, {
         redirect: 'manual',
-        headers: { 'User-Agent': 'public-data-relay/1.0', Accept: 'application/json' },
+        // anything will do as well: the Highway Patrol has only XML, and answers 406 to who wants nothing but JSON
+        headers: { 'User-Agent': 'public-data-relay/1.0', Accept: 'application/json, */*;q=0.5' },
         cf: { cacheTtlByStatus: { '200-299': 15, '300-599': 0 }, cacheEverything: true },
         signal: AbortSignal.timeout(45000),
       });
@@ -157,6 +164,8 @@ export default {
           'Content-Type': r.ok ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': r.ok ? 'max-age=15' : 'no-store',
+          'Access-Control-Expose-Headers': TOLD.join(', '),
+          ...Object.fromEntries(TOLD.filter(k => r.headers.has(k)).map(k => [k, r.headers.get(k)])),
         },
       });
     } catch {

@@ -1,15 +1,20 @@
-// The sanctions lists of the United Kingdom and the European Union, and one row for everybody who is on several lists.
-// Rows: [list, name, type, programme, other names, record number, identifiers, details, also: [[list, record number, programme]]]
+// The sanctions lists of the United States, the United Nations, the United Kingdom and the European Union as rows of one kind:
+// [list, name, type, programme, other names, record number, identifiers, details, also: [[list, record number, programme]]]
+// Three more parts only help parties.mjs to tell who is who, and are not written to the file: the number of the United Nations, the
+// numbers of somebody's papers and all birthdays.
 import { csv, csvObjects, plain, tag } from './helpers.mjs';
+import { names, papers } from './parties.mjs';
 
 const blankZ = s => ((s || '').trim() === '-0-' ? '' : (s || '').trim());
+/* Shipping companies have numbers of the same kind as ships. Those of ships begin with 7, 8 or 9. */
+const imo = n => (/^[789]/.test(n) ? 'IMO ' : 'Company-IMO ') + n;
 /** Pulls the numbers and addresses people search for out of the free-text remarks of the US list. */
 export function identifiers(remarks) {
   const out = [],
     add = (re, f) => {
       for (const m of remarks.matchAll(re)) out.push(f(m));
     };
-  add(/\bIMO\s*:?\s*(\d{7})\b/gi, m => 'IMO ' + m[1]);
+  add(/\bIMO\s*:?\s*(\d{7})\b/gi, m => imo(m[1]));
   add(/\bMMSI\)?\s*:?\s*(\d{9})\b/gi, m => 'MMSI ' + m[1]);
   add(/Digital Currency Address\s*-\s*(\w+)\s+([A-Za-z0-9:]{20,})/g, m => `${m[1]} ${m[2]}`);
   add(/Email Address\s+([^\s;,]+@[^\s;,]+)/gi, m => 'Email ' + m[1].replace(/\.$/, '').toLowerCase());
@@ -19,6 +24,19 @@ export function identifiers(remarks) {
   add(/Phone Number\s+([+\d][\d\s().-]{6,20}\d)/gi, m => 'Phone ' + m[1].replace(/\D/g, ''));
   return [...new Set(out)];
 }
+const details = (born, land, more = []) =>
+  [born.length && 'DOB ' + [...new Set(born)].slice(0, 3).join(', '), land && 'nationality ' + land, ...more]
+    .filter(Boolean)
+    .join('; ')
+    .slice(0, 160);
+/** All birthdays, for parties.mjs. */
+const allBorn = born => (born.length ? 'DOB ' + born.join(', ') : '');
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+/** 12 Nov 1967, Nov 1967 or 1967, from day, month and year, of which the first two may be missing. */
+const birthday = (d, m, y) => (+y ? [+d && +m && +d, +m && MONTHS[m - 1], +y].filter(Boolean).join(' ') : '');
+/* The numbers of papers in the remarks of the US list. Its other numbers, such as those of decrees, belong to many. */
+const NUMBERS =
+  /\b(?:Tax ID No\.|Registration (?:Number|ID)|(?:Company|Enterprise|Business|Identification|Legal Entity|Registration System|Registry|Foreign ID) Number|Passport|National ID No\.|Cedula No\.|(?:RUC|NIT|RIF) #|V\.A\.T\. Number)\s+([A-Z0-9][A-Z0-9./-]{5,})/g;
 export function usSanctions(sdn, alt, more = '', list = 'US') {
   const group = (rows, i) => {
     const m = new Map();
@@ -40,13 +58,10 @@ export function usSanctions(sdn, alt, more = '', list = 'US') {
         ids = identifiers(remarks),
         former = [...remarks.matchAll(/\b[afn]\.k\.a\.? '([^']+)'/g)].map(m => m[1]);
       if (call) ids.push('Call sign ' + call);
-      const details = remarks
-        .split(';')
-        .map(t => t.trim())
-        .filter(t => /^(DOB|POB|nationality|citizen|Gender)\b/i.test(t))
-        .slice(0, 4)
-        .join('; ')
-        .slice(0, 160);
+      const said = remarks.split(';').map(t => t.trim().replace(/\.$/, '')),
+        // “07 Oct 1952” is written “7 Oct 1952” by everybody else
+        born = said.flatMap(t => /^(?:alt\. )?DOB (.+)$/.exec(t)?.[1].replace(/\b0(?=\d )/g, '') || []),
+        about = said.filter(t => /^(?:POB|nationality|citizen|Gender)\b/i.test(t)).slice(0, 3);
       return [
         list,
         blankZ(x[1]),
@@ -55,7 +70,11 @@ export function usSanctions(sdn, alt, more = '', list = 'US') {
         [...new Set([...(aka.get(id) || []).map(blankZ), ...former])],
         id,
         ids,
-        details,
+        details(born, '', about),
+        [],
+        '',
+        papers([...remarks.matchAll(NUMBERS)].map(m => m[1]).join(' ; ')),
+        allBorn(born),
       ];
     });
 }
@@ -81,7 +100,11 @@ export function unSanctions(xml) {
       if (!name) continue;
       const born = [...b.matchAll(/<INDIVIDUAL_DATE_OF_BIRTH>([\s\S]*?)<\/INDIVIDUAL_DATE_OF_BIRTH>/g)]
           .map(m => tag(m[1], 'DATE') || tag(m[1], 'YEAR') || tag(m[1], 'FROM_YEAR'))
-          .filter(Boolean),
+          .filter(Boolean)
+          .map(t => {
+            const [y, m, d] = t.split('-');
+            return birthday(d, m, y);
+          }),
         nat = tag((b.match(/<NATIONALITY>[\s\S]*?<\/NATIONALITY>/) || [''])[0], 'VALUE');
       rows.push([
         'UN',
@@ -91,46 +114,16 @@ export function unSanctions(xml) {
         [...new Set((b.match(/<ALIAS_NAME>([\s\S]*?)<\/ALIAS_NAME>/g) || []).map(plain).filter(Boolean))],
         tag(b, 'REFERENCE_NUMBER'),
         identifiers(plain(b)),
-        [born.length && 'DOB ' + born.slice(0, 3).join(', '), nat && 'nationality ' + nat]
-          .filter(Boolean)
-          .join('; ')
-          .slice(0, 160),
+        details(born, nat),
+        [],
+        '',
+        papers([...b.matchAll(/<NUMBER>([^<]*)<\/NUMBER>/g)].map(m => m[1]).join(' ; ')),
+        allBorn(born),
       ]);
     }
   return rows;
 }
 
-/** A name as its words in alphabetical order, so that "DOE, John" and "John Doe" are the same. */
-export const nameKey = s =>
-  String(s)
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/['’`‘]/g, '')
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
-    .sort()
-    .join(' ');
-/** The names of a row without those that are the same but for the order, the capitals or an accent. The first one leads. */
-const names = l => {
-  const by = new Map();
-  for (const n of l) {
-    const t = String(n || '')
-        .replace(/\s+/g, ' ')
-        .trim(),
-      k = nameKey(t);
-    if (k && !by.has(k)) by.set(k, t);
-  }
-  return [...by.values()];
-};
-const details = (born, land, more = []) =>
-  [born.length && 'DOB ' + [...new Set(born)].slice(0, 3).join(', '), land && 'nationality ' + land, ...more]
-    .filter(Boolean)
-    .join('; ')
-    .slice(0, 160);
-const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-/** 12 Nov 1967, Nov 1967 or 1967, from day, month and year, of which the first two may be missing. */
-const birthday = (d, m, y) => (+y ? [+d && +m && +d, +m && MONTHS[m - 1], +y].filter(Boolean).join(' ') : '');
 /* the longest names of regimes, shortened to what they are about */
 const regime = t =>
   t
@@ -148,16 +141,23 @@ export function ukSanctions(text) {
   for (const x of csvObjects(text.replace(/^\uFEFF?Report Date[^\n]*\n/, '')).map(of))
     if (x['Unique ID']) (by.get(x['Unique ID']) || by.set(x['Unique ID'], []).get(x['Unique ID'])).push(x);
   return [...by].flatMap(([id, l]) => {
-    const name = x => [1, 2, 3, 4, 5, 6].map(i => x['Name ' + i]).filter(Boolean).join(' '),
+    const name = x =>
+        [1, 2, 3, 4, 5, 6]
+          .map(i => x['Name ' + i])
+          .filter(Boolean)
+          .join(' '),
       first = l.find(x => /^primary name$/i.test(x['Name type'])) || l[0],
       all = names([name(first), ...l.map(name), ...l.map(x => x['Name non-latin script'])]),
       each = k => [...new Set(l.map(x => x[k]).filter(Boolean))],
       ids = [
-        ...each('IMO number').flatMap(t => (t.match(/\d{7}/g) || []).map(n => 'IMO ' + n)),
+        ...each('IMO number').flatMap(t => (t.match(/\d{7}/g) || []).map(imo)),
         ...each('Website').flatMap(t => (t.match(/(?<![@\w.-])(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) || []).map(u => 'Site ' + u.toLowerCase().replace(/^www\./, ''))),
         ...each('Email address').flatMap(t => (t.match(/[^\s;,()]+@[^\s;,()]+\.[a-z]{2,}/gi) || []).map(u => 'Email ' + u.toLowerCase())),
         ...each('Phone number').map(t => t.replace(/\D/g, '')).filter(n => n.length > 7 && n.length < 16).map(n => 'Phone ' + n),
-      ]; // prettier-ignore
+      ], // prettier-ignore
+      born = each('D.O.B')
+        .map(t => birthday(...t.split('/')))
+        .filter(Boolean);
     if (!all.length) return [];
     return [
       [
@@ -168,13 +168,13 @@ export function ukSanctions(text) {
         all.slice(1),
         id,
         [...new Set(ids)],
-        details(
-          each('D.O.B').map(t => birthday(...t.split('/'))).filter(Boolean),
-          each('Nationality(/ies)')[0],
-        ),
+        details(born, each('Nationality(/ies)')[0]),
         [],
-        // not written to the file: what the lists call each other
         first['UN Reference Number'],
+        papers(
+          ['Business registration number (s)', 'National Identifier number', 'Passport number'].flatMap(each).join(' ; '),
+        ),
+        allBorn(born),
       ],
     ]; // prettier-ignore
   });
@@ -211,12 +211,9 @@ export function euSanctions(text) {
         .filter(x => x[at.BirthDate_Year])
         .map(x => birthday(x[at.BirthDate_Day], x[at.BirthDate_Month], x[at.BirthDate_Year])),
       said = [...each('Address_ContactInfo'), ...each('Entity_Remark'), ...each('NameAlias_Remark')].join(' ; '),
-      // shipping companies have numbers of the same kind as ships, and ships begin with 7, 8 or 9
-      imo = l
+      ships = l
         .filter(x => x[at.Identification_TypeCode] === 'imo')
-        .flatMap(x =>
-          (x[at.Identification_Number].match(/\d{7}/) || []).map(n => (/^[789]/.test(n) ? 'IMO ' : 'Company-IMO ') + n),
-        ),
+        .flatMap(x => (x[at.Identification_Number].match(/\d{7}/) || []).map(imo)),
       contact = [
         ...(said.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map(t => 'Email ' + t.toLowerCase()),
         ...[...said.matchAll(/(?:https?:\/\/|www\.)([\w-]+(?:\.[\w-]+)+)/gi)]
@@ -229,14 +226,17 @@ export function euSanctions(text) {
       [
         'EU',
         all[0],
-        l[0][at.Entity_SubjectType] === 'P' ? 'individual' : imo.some(x => x.startsWith('IMO')) ? 'vessel' : 'entity',
+        l[0][at.Entity_SubjectType] === 'P' ? 'individual' : ships.some(x => x.startsWith('IMO')) ? 'vessel' : 'entity',
         EU[p] || p,
         all.slice(1),
         `${l[0][at.Entity_EU_ReferenceNumber]} (${id})`,
-        [...new Set([...imo, ...contact, ...identifiers(said).filter(t => !/^(?:Email|Site|Phone) /.test(t))])],
+        [...new Set([...ships, ...contact, ...identifiers(said).filter(t => !/^(?:Email|Site|Phone) /.test(t))])],
         details(born, each('Citizenship_CountryDescription')[0]),
         [],
         each('Entity_UnitedNationId')[0] || '',
+        // “7831000122 (taxid-Tax identification number) (INN)”
+        papers(each('Identification_Number').map(t => t.split(' (')[0]).join(' ; ')),
+        allBorn(born),
       ],
     ]; // prettier-ignore
   });
@@ -276,61 +276,4 @@ function* semicolons(text) {
     }
   }
   if (cur || from < text.length || row.length) yield [...row, cur + text.slice(from)];
-}
-
-/* ---- one row for everybody ---- */
-const bornOn = t => (/\bDOB ([^;]+)/.exec(t || '')?.[1].match(/(?:\d{1,2} )?(?:[A-Z][a-z]{2} )?\d{4}/g) || []).map(x => x.trim());
-/** Whether two people can be the same: born on the same day, or in the same year where no more is known. */
-const sameBirth = (a, b) => {
-  const x = bornOn(a),
-    y = bornOn(b),
-    days = l => l.filter(t => / .* /.test(t)),
-    years = l => new Set(l.map(t => t.slice(-4)));
-  if (!x.length || !y.length) return false;
-  if (days(x).length && days(y).length) return days(x).some(t => days(y).includes(t));
-  return [...years(x)].some(t => years(y).has(t));
-};
-/**
- * Joins the rows of those who are on several lists. They are the same when one list names the number of the other, when a ship has
- * the same number, when a person has the same name and birthday, and when a company has the same name and no other has it.
- * The row that comes first stays the main one.
- */
-export function joinedLists(rows) {
-  const out = [],
-    by = new Map(), // what somebody is known by -> rows
-    note = (k, r) => (by.get(k) || by.set(k, new Set()).get(k)).add(r),
-    lists = r => [r[0], ...r[8].map(x => x[0])],
-    keysOf = r => ({
-      sure: [
-        r[0].startsWith('US') && 'us ' + r[5],
-        r[0] === 'UN' && 'un ' + r[5].toLowerCase(),
-        r[9] && 'un ' + r[9].toLowerCase(),
-        ...(r[2] === 'vessel' ? r[6].filter(x => x.startsWith('IMO ')) : []),
-      ].filter(Boolean),
-      name: [r[1], ...r[4]]
-        .map(nameKey)
-        .filter(k => k.length > 6 && (r[2] !== 'individual' || k.includes(' ')))
-        .map(k => r[2] + ' ' + k),
-    });
-  for (const raw of rows) {
-    const r = [...raw];
-    r[8] = [...(raw[8] || [])];
-    const { sure, name } = keysOf(r),
-      // the number of the US, of the UN or of a ship
-      one = sure.map(k => [...(by.get(k) || [])].find(x => x[2] === r[2])).find(Boolean),
-      like = new Set(r[2] === 'vessel' ? [] : name.flatMap(k => [...(by.get(k) || [])])),
-      fits = [...like].filter(x => !lists(x).includes(r[0]) && (r[2] !== 'individual' || sameBirth(x[7], r[7]))),
-      to = one || (fits.length === 1 && (r[2] === 'individual' || like.size === 1) ? fits[0] : null);
-    if (!to) {
-      out.push(r);
-      for (const k of [...sure, ...name]) note(k, r);
-      continue;
-    }
-    to[8].push([r[0], r[5], r[3]]);
-    to[4] = names([to[1], ...to[4], r[1], ...r[4]]).slice(1);
-    to[6] = [...new Set([...to[6], ...r[6]])];
-    to[7] ||= r[7];
-    for (const k of [...sure, ...name]) note(k, to);
-  }
-  return out.map(r => (r[8].length ? r.slice(0, 9) : r.slice(0, 8)));
 }

@@ -305,6 +305,12 @@ async function addresses() {
     await p.evaluate(() => (location.hash = '#/investigate/geoint'));
     check('and the way back finds the pin', (await at(/^#\/investigate\/geoint\/48\.858300,2\.294500/)) && (await sees(side, /48\.858300, 2\.294500/)), await address()); // prettier-ignore
   }
+  // an address with another spot: what was said about the one before is gone
+  await p.evaluate(() => (location.hash = '#/investigate/geoint/48.8583,2.2945'));
+  const told = p.getByText('Shown:').locator('visible=true');
+  await told.first().waitFor();
+  await p.evaluate(() => (location.hash = '#/investigate/geoint/51.95,4.05/tab=spot'));
+  check('a new address leaves no word about the old spot', (await sees(side, /51\.950000, 4\.050000/)) && !(await told.count()), await told.allInnerTexts()); // prettier-ignore
   // where the reader is stands in no address
   await p.evaluate(() => (location.hash = '#/investigate/media'));
   await p.locator('.drop:visible').first().waitFor();

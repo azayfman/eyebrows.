@@ -453,22 +453,31 @@ export function finder(form, input, box, open) {
     box.hidden = false;
     await Promise.race([Promise.all(loading), new Promise(r => setTimeout(r, 4000))]);
     const q = query(text);
-    let l = await gather(q);
+    let l = await gather(q),
+      meant;
     if (me !== turn) return;
     if (!further) {
       const sure = l.filter(g => g.rows[0].sure),
         here = sure.filter(g => (FIRST[area()] || []).includes(g.id)),
         one = g => g.rows.filter(x => x.sure).length === 1;
-      if (sure.length === 1 && one(sure[0])) return take(sure[0].rows[0]);
-      if (here.length === 1 && one(here[0])) return take(here[0].rows[0]);
+      if (sure.length === 1 && one(sure[0])) meant = sure[0].rows[0];
+      else if (here.length === 1 && one(here[0])) meant = here[0].rows[0];
+      if (meant && !meant.small) return take(meant);
     }
-    const found = await findPlaces(text, { n: 0 }).catch(() => Object.assign([], { silent: true })),
-      had = new Set(l.find(g => g.id === 'places')?.rows.map(p => p.name + p.sub)),
+    // a small town that the list knows may share its name with a better known place, which OpenStreetMap can tell
+    const found = await findPlaces(text, { ask: true, n: 8 }).catch(() => Object.assign([], { silent: true })),
+      had = new Set((await localPlaces(text, 8).catch(() => [])).map(p => p.name + p.sub)),
       more = found
         .filter(p => !had.has(p.name + p.sub))
-        .map(p => ({ ...p, others: found.filter(o => o !== p && fold(o.name) === fold(p.name)) }))
-        .map(p => ({ ...p, score: Math.max(2.5, fits(q, p.name)), sure: false, pick: () => go.place(p) }));
+        .map(p => ({
+          ...p,
+          others: found.filter(o => o !== p && fold(o.name) === fold(p.name)),
+          score: meant && p === found[0] ? 5 : Math.max(2.5, fits(q, p.name)), // the better known one of the name first
+          sure: false,
+          pick: () => go.place(p),
+        }));
     if (me !== turn) return;
+    if (meant && found[0]?.sure) return take({ ...meant, others: [...meant.others, ...more.filter(p => p.same)] });
     l = await gather(q, more);
     if (me !== turn) return;
     if (

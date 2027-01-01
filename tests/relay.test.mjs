@@ -3,8 +3,10 @@ import relay from '../relay/worker.js';
 import { checks } from './lib.mjs';
 const { check, done } = checks('relay');
 const asked = [];
-globalThis.fetch = async u => {
+globalThis.fetch = async (u, { headers } = {}) => {
   asked.push(String(u));
+  // like the server of the Highway Patrol, which has only XML
+  if (/chp/.test(u) && !/\*\/\*/.test(headers?.Accept)) return new Response('', { status: 406 });
   return new Response('{}', { status: 200 });
 };
 const rq = (url, origin = 'http://localhost:8123', method = 'GET') =>
@@ -27,6 +29,8 @@ for (const u of [
 check('other site', (await rq('https://api.adsb.lol/v2/mil', 'https://evil.test')).status === 403);
 check('no POST', (await rq('https://api.adsb.lol/v2/mil', undefined, 'POST')).status === 405);
 check('nothing else was fetched', asked.length === 1);
+check('the one list of the Highway Patrol', (await rq('https://media.chp.ca.gov/sa_xml/sa.xml')).status === 200);
+check('but nothing else there', (await rq('https://media.chp.ca.gov/sa_xml/other.xml')).status === 403);
 /* refusals can be read by the page, and hold no data */
 {
   const r = await rq('https://api.adsb.lol/v2/mil', 'https://new-site.example');
@@ -62,6 +66,26 @@ check('nothing else was fetched', asked.length === 1);
   const e = await rq('https://api.adsb.lol/v2/mil');
   check('faults are not stored', e.status === 503 && e.headers.get('Cache-Control') === 'no-store');
 }
+/* the second source of aircraft, and what the first one says about its allowance */
+{
+  globalThis.fetch = async () =>
+    new Response('{}', { status: 200, headers: { 'x-ratelimit-limit': '500, 500;w=86400', 'x-ratelimit-remaining': '12' } });
+  const ok = async u => (await rq('https://opendata.adsb.fi/api/' + u)).status === 200;
+  check(
+    'the second source of aircraft: near a point and the military ones',
+    (await ok('v3/lat/40.70/lon/-73.90/dist/250')) &&
+      (await ok('v2/mil')) &&
+      !(await ok('v2/snapshot')) &&
+      !(await ok('v2/mil/x')),
+  );
+  const h = (await rq('https://api.adsb.lol/v2/mil')).headers;
+  check(
+    'what is left of an allowance goes through, and a page may read it',
+    h.get('X-RateLimit-Remaining') === '12' &&
+      /Remaining/.test(h.get('Access-Control-Expose-Headers')) &&
+      !h.has('X-RateLimit-Reset'),
+  );
+}
 /* password, ping and the limit for one visitor */
 {
   globalThis.fetch = async () => new Response('{}', { status: 200 });
@@ -72,6 +96,8 @@ check('nothing else was fetched', asked.length === 1);
     (await ask('ping')).status === 401 && (await ask('ping', { 'X-Relay-Key': 'long secreT' })).status === 401,
   );
   check('password: right is accepted', (await ask('ping', { 'X-Relay-Key': 'long secret' })).status === 200);
+  const hi = await (await ask('ping', { 'X-Relay-Key': 'long secret' })).json();
+  check('it says which sources it knows, so that an old one can be told', hi.ok && hi.knows.includes('opendata.adsb.fi'), hi);
   const pre = await relay.fetch(
     new Request('https://relay.test/', { method: 'OPTIONS', headers: { Origin: 'http://localhost:8123' } }),
   );

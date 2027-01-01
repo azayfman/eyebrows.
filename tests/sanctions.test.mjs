@@ -2,7 +2,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
-import { euSanctions, joinedLists, nameKey, separated, ukSanctions, unSanctions, usSanctions } from '../scripts/sanctions.mjs';
+import { birthdays, joinedLists, nameKey } from '../scripts/parties.mjs';
+import { euSanctions, separated, ukSanctions, unSanctions, usSanctions } from '../scripts/sanctions.mjs';
 import { tooFew } from '../scripts/runner.mjs';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const { check, done } = checks('sanctions');
@@ -114,6 +115,58 @@ check(
   );
 }
 
+/* who is the same: rows as the lists give them, [list, name, type, programme, other names, number, numbers, details, , UN number, papers, birthdays] */
+{
+  let n = 0;
+  const row =
+      type =>
+      (list, name, { why = 'RUSSIA-EO14024', also = [], ids = [], dob = '', un: no = '', papers: p = [] } = {}) => [
+        list, name, type, why, also, `${list}${++n}`, ids, dob && `DOB ${dob}`, [], no, p, dob && `DOB ${dob}`,
+      ], // prettier-ignore
+    who = row('individual'),
+    body = row('entity'),
+    /** How many parties the rows are, and which lists each of them is on. */
+    parties = (...l) => joinedLists(l).map(r => [r[0], ...(r[8] || []).map(x => x[0])].join('+')).join(', '); // prettier-ignore
+  const one = [
+      ['a birthday written 07 Oct and 7 Oct', who('US', 'PUTIN, Vladimir Vladimirovich', { dob: '07 Oct 1952' }), who('UK', 'Vladimir Vladimirovich PUTIN', { dob: '7 Oct 1952' }), who('EU', 'Vladimir Putin', { dob: '7 Oct 1952' })],
+      ['the same birthday and another spelling', who('US', 'MOSKVICHEV, Evgeny Sergeyevich', { dob: '28 Sep 1957' }), who('UK', 'Yevgeny Sergeevich Moskvichyov', { dob: '28 Sep 1957' }), who('EU', 'Evgenij Sergeevich MOSKVICHEV', { dob: '28 Sep 1957' })],
+      ['a second birthday that only one list has', who('US', 'EXAMPLE, Ann', { dob: '3 May 1960, 4 Jun 1961, 5 Jul 1962, 6 Aug 1963' }), who('UK', 'Ann Example', { dob: '6 Aug 1963' }), who('EU', 'Ann EXAMPLE', { dob: '3 May 1960' })],
+      ['day and month the other way round, under a full name', who('US', 'KOZHANOVA, Irina Andreyevna', { dob: '6 Jul 1987' }), who('UK', 'Irina Andreyevna KOZHANOVA', { dob: '7 Jun 1987' }), who('EU', 'Irina Andreyevna KOZHANOVA', { dob: '6 Jul 1987' })],
+      ['a company of the same name, though another one goes by it too', body('US', 'BANK ROSSIYA', { also: ['ROSSIYA JOINT STOCK BANK'] }), body('UK', 'Bank Rossiya'), body('EU', 'Bank Rossiya', { also: ['AB Rossiya'] })],
+      ['a company with its form in English and in Russian', body('US', 'JOINT STOCK COMPANY PRIMER AVIA'), body('UK', 'AO Primer Avia'), body('EU', 'Primer Avia PJSC')],
+      ['the same tax number under another name', body('US', 'ZAVOD PRIMER', { papers: ['7831000122'] }), body('UK', 'Primer Plant Number Nine', { papers: ['7831000122'] }), body('EU', 'Zavod Primer')],
+    ], // prettier-ignore
+    apart = [
+      ['another tax number', body('US', 'AVTOMATIKA', { papers: ['7831000122'] }), body('EU', 'AVTOMATIKA', { papers: ['7705000011'] })],
+      ['a name of one short word under another reason', body('US', 'NEPTUNE', { why: 'SYRIA' }), body('EU', 'Neptune', { why: 'Ukraine' })],
+      ['brothers born on one day', who('US', 'AL-EXAMPLE, Kamal Mustafa', { dob: '4 May 1955' }), who('EU', 'Jamal Mustafa AL-EXAMPLE', { dob: '4 May 1955' })],
+      ['one name and two birthdays', who('US', 'KIM, Yong Chol', { dob: '18 Feb 1962' }), who('EU', 'Yong Chol KIM', { dob: '23 Dec 1947' })],
+      ['a short name of which nobody knows more', who('US', 'KIM, Chol', { why: 'DPRK' }), who('EU', 'Chol Kim', { why: 'North Korea' })],
+      ['a wrong number of the United Nations', who('UN', 'DARYUSH EXAMPLE'), who('UK', 'Azim Sample', { un: 'UN99' })],
+      ['a birthday of 1 January, which stands for some time in that year', who('US', 'SALEH, Omar', { dob: '1 Jan 1970' }), who('EU', 'Omar Bakri', { dob: '1 Jan 1970' })],
+    ]; // prettier-ignore
+  apart.find(x => /wrong number/.test(x[0]))[1][5] = 'UN99';
+  for (const [what, ...l] of one) check(`one party: ${what}`, parties(...l) === 'US+UK+EU', parties(...l));
+  for (const [what, ...l] of apart) check(`two parties: ${what}`, joinedLists(l).length === 2, parties(...l));
+  const rivals = [body('US', 'ALMAZ PLANT', { ids: ['Site almaz.example'] }), body('EU', 'Almaz Plant', { ids: ['Site almaz.example'] }), body('EU', 'Almaz Plant', { ids: ['Site other.example'] })]; // prettier-ignore
+  check(
+    'of two records with one name, the one with the same website is taken',
+    parties(...rivals) === 'US+EU, EU',
+    parties(...rivals),
+  );
+  check('no row carries the parts that are only for joining', joinedLists(one[0].slice(1)).every(r => r.length < 10)); // prettier-ignore
+  check(
+    'birthdays: all of them, and a span of years is no day',
+    birthdays('DOB 07 Oct 1952, 1960, Apr 1961; POB Chad').map(x => x.day || x.y).join() === '1952-10-07,1960,1961' &&
+      birthdays('DOB 8 Nov 1985 to 7 Nov 1986').map(x => x.day || x.y).join() === '1985,1986',
+  ); // prettier-ignore
+}
+check(
+  'a birthday is written one way, and all of them are there for joining',
+  usSanctions('7,"DOE, Ann","individual","SDGT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"DOB 07 Oct 1952; alt. DOB 08 Nov 1953; nationality Chad."', '', '')[0][7]
+    .startsWith('DOB 7 Oct 1952, 8 Nov 1953;'),
+); // prettier-ignore
+
 /* an empty answer never replaces good data */
 const refuses = (...a) => {
   try {
@@ -135,7 +188,7 @@ check(
 );
 check('the sanctions job has a lowest count', jobs.sanctions.min >= 20000);
 
-/* the check itself, against the real file */
+/* the check itself, against the real file, in which nobody may be there twice because two offices write him differently */
 const { base, close } = await serve(),
   br = await browser(),
   { p, errs } = await open(await context(br), base, '#/investigate/graph');
@@ -146,6 +199,27 @@ const file = JSON.parse(await fs.readFile(path.join(root, 'data/sanctions.json')
     .flatMap(r => r[6])
     .find(x => x.startsWith('XBT '))
     ?.slice(4);
+{
+  const on = (re, type) =>
+      file.data.filter(r => r[2] === type && re.test(r[1])).map(r => [r[0], ...(r[8] || []).map(x => x[0])].join('+')), // prettier-ignore
+    twice = new Map();
+  for (const [what, re, type] of [
+    ['Bank Rossiya', /^bank rossiya$/i, 'entity'],
+    ['Vladimir Putin', /\bputin\b.*vladimir|vladimir.*\bputin\b/i, 'individual'],
+    ['Mehr Bank', /^(bank mehr|mehr bank)$/i, 'entity'],
+    ['National Iranian Tanker Company', /^national iranian tanker company$/i, 'entity'],
+  ])
+    check(
+      `${what} is there once, with all its lists`,
+      on(re, type).length === 1 && /US.*UK.*EU/.test(on(re, type)[0]),
+      on(re, type),
+    );
+  for (const r of file.data.filter(x => x[2] === 'individual'))
+    for (const b of birthdays(r[7]).filter(x => x.day && !x.day.endsWith('-01-01')))
+      twice.set(`${nameKey(r[1])} ${b.day}`, [...(twice.get(`${nameKey(r[1])} ${b.day}`) || []), `${r[0]} ${r[5]}`]);
+  const left = [...twice].filter(x => new Set(x[1]).size > 1);
+  check('no two entries have one name and one birthday', !left.length, left.slice(0, 5));
+}
 for (const q of ['7406784', 'IMO 7406784', 'IMO7406784', 'imo: 7406784']) {
   const r = await ask(q, { kind: 'vessel' });
   check(`ship number “${q}” is found`, r.items[0]?.label === 'US: EBANO' && r.items[0].c === 3, r.note);

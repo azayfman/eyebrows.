@@ -41,6 +41,15 @@ export const FILES = {
   // ETOPO 2022, NOAA (public domain)
   'earth-height.tif':
     'https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_surface_elev_gtif/ETOPO_2022_v1_60s_N90W180_surface.tif',
+  // Blue Marble Next Generation, every month of 2004, NASA Earth Observatory (public domain)
+  ...Object.fromEntries(
+    'january february march april may june july august september october november december'
+      .split(' ')
+      .map((name, i) => [
+        `earth-month-${i + 1}.jpg`,
+        `https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/${name}/world.2004${String(i + 1).padStart(2, '0')}.3x5400x2700.jpg`,
+      ]),
+  ),
   // Solar System Scope (CC BY 4.0)
   'jupiter.jpg': SSS + '8k_jupiter.jpg',
   'saturn.jpg': SSS + '8k_saturn.jpg',
@@ -52,7 +61,7 @@ export const FILES = {
 };
 // Maps that NASA offers in tiles: [address, first level, columns, rows, size of a tile, ending]
 export const TILES = {
-  earth: [GIBS + 'BlueMarble_NextGeneration/default/2004-12-01/500m/', 4, 20, 10, 512, '.jpeg'],
+  earth: [GIBS + 'BlueMarble_NextGeneration/default/2004-08-01/500m/', 4, 20, 10, 512, '.jpeg'], // it has only this one month
   'earth-night': [GIBS + 'VIIRS_Black_Marble/default/2016-01-01/500m/', 4, 20, 10, 512, '.png'],
   mars: [TREK + 'Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m/1.0.0/default/default028mm/', 4, 32, 16, 256, '.jpg'],
   mercury: [

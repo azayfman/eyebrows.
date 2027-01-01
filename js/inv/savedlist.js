@@ -1,6 +1,6 @@
-import { h, set, btn, modal, plural, when } from '../core/dom.js';
+import { h, set, btn, debounce, modal, plural, when } from '../core/dom.js';
 import * as G from './model.js';
-import { M, kindName, node } from './model.js';
+import { M, bus, kindName, node } from './model.js';
 import { caseName } from './caselist.js';
 import { toMap } from './graphtab.js';
 // A simple list of what was put into the open case from other parts of the app, such as the map: what it is, where it is, a note and
@@ -12,7 +12,8 @@ export async function showSaved() {
   const box = h('div'),
     d = modal('What you saved', box);
   d.classList.add('wide');
-  let most = FIRST;
+  let most = FIRST,
+    gone; // what was deleted last, so that it can be put back right here
   const draw = () => {
     const l = M.c.nodes.filter(n => n.kept).sort((a, b) => b.kept - a.kept);
     set(
@@ -74,6 +75,13 @@ export async function showSaved() {
           ),
         ),
       ),
+      gone?.c === M.c &&
+        h(
+          'p',
+          { class: 'note', role: 'status' },
+          `Deleted “${gone.bin.nodes[0].label}”. `,
+          btn('Put it back', () => (G.putBack(gone.bin, gone.undo), (gone = null), draw()), 'sm'),
+        ),
       l.length > most && btn(`Show ${Math.min(FIRST, l.length - most)} more`, () => ((most += FIRST), draw()), 'sm'),
       h(
         'div',
@@ -91,5 +99,13 @@ export async function showSaved() {
     );
   };
   draw();
+  const takeOut = x => (gone = { ...x, c: M.c }),
+    later = debounce(() => d.open && !box.contains(document.activeElement?.closest('input')) && draw(), 200);
+  bus.addEventListener('binned', takeOut);
+  bus.addEventListener('graph', later);
+  d.addEventListener('close', () => {
+    bus.removeEventListener('binned', takeOut);
+    bus.removeEventListener('graph', later);
+  });
   return d;
 }

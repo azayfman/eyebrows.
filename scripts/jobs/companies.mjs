@@ -1,6 +1,7 @@
 // Jobs about companies and people under sanctions, and about who sells to the US government.
 import { DAY, get, inParts, r } from '../helpers.mjs';
-import { euSanctions, joinedLists, separated, ukSanctions, unSanctions, usSanctions } from '../sanctions.mjs';
+import { joinedLists } from '../parties.mjs';
+import { euSanctions, separated, ukSanctions, unSanctions, usSanctions } from '../sanctions.mjs';
 
 export const companies = {
   // USAspending may take half a minute for one question, so the page looks a company up in this copy first
@@ -75,7 +76,7 @@ export const companies = {
     url: 'https://sanctionslist.ofac.treas.gov/',
     min: 20000,
     limit: 15 * 60e3,
-    v: 3, // raise when the shape of the rows changes, so that a stored older copy is replaced at once
+    v: 4, // raise when the shape of the rows or the way they are joined changes, so that a stored older copy is replaced at once
     async run({ prev, extra }) {
       const text = (url, timeout = 90e3) => get(url, { as: 'text', timeout }),
         // never publish half a list as the whole of it

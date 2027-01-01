@@ -1153,7 +1153,9 @@ parts.push(
     check('only the new item is new', /^[\s\S]*1 new item since/.test(t) && /Second visit story/.test(t), t.slice(0, 300));
     check(
       'a failed source is named there, with the age of what stands in for it',
-      /Compared only up to an older copy, because there is no newer one: Earthquakes[^.]*\(([^)]* ago|just now)\)/.test(t),
+      /Compared only up to an older copy, because there is no newer one: Earthquakes, M 4\.5 and up \(([^)]* ago|just now)\)/.test(
+        t,
+      ),
       t.slice(0, 400),
     );
     await p.reload();

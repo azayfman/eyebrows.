@@ -2,7 +2,7 @@
 //
 // Nothing here comes from an app in which people report things: none of them lets others read it, see docs/SOURCES.md.
 import { STATES } from '../core/geo.js';
-import { snap } from '../core/net.js';
+import { hasRelay, snap } from '../core/net.js';
 import { all, arcgis, inside, layer } from './ask.js';
 import { NONE, item, none } from './terms.js';
 import { american, dated, moment, there } from './time.js';
@@ -256,6 +256,8 @@ const madeOf = ({ parts, updated }, name) => Date.parse(parts?.[name] || updated
 export function copied({ data, parts, updated, late }, name, hours = 24) {
   const made = madeOf({ parts, updated }, name),
     rows = data.filter(r => r[0] === name);
+  // new in the code, and the copy was made before that
+  if (parts && !parts[name] && !rows.length) throw new Error('This list is not in the copy of this site yet');
   if (!(Date.now() - made < hours * 36e5) || (!rows.length && late?.includes(name)))
     throw new Error('This site has not been able to renew its copy of this list for a day or more');
   return rows.flatMap(([, id, when, what, lat, lon, where, also = []]) =>
@@ -357,6 +359,81 @@ async function dispatched(q) {
     ),
     found = new Map(locations.filter(l => l.score >= 80).map(l => [l.attributes.ResultID, l.location]));
   return rows.map((r, i) => ({ ...r, lat: found.get(i + 1)?.y, lon: found.get(i + 1)?.x }));
+}
+
+/* ---- California Highway Patrol: what its dispatchers are busy with on all roads of the state outside of the cities ---- */
+// Only these kinds, in words that everybody knows. The list also holds missing persons, deaths, road works and the weather, and with every
+// entry what the officers write to each other: none of that is read.
+const ROAD = [
+  [/^1179\b/, 'Crash, ambulance on its way'],
+  [/^1180\b/, 'Crash, people badly hurt'],
+  [/^1181\b/, 'Crash, minor injuries'],
+  [/^1182\b/, 'Crash, nobody hurt'],
+  [/^1183\b/, 'Crash, not known whether anybody is hurt'],
+  [/^20001\b/, 'Hit and run, somebody hurt'],
+  [/^20002\b/, 'Hit and run, nobody hurt'],
+  [/^1125\b/, 'Traffic hazard'],
+  [/^(1125A|ANIMAL)\b/, 'Animal on the road'],
+  [/^FIRE\b/, 'Fire'],
+  [/^FLOOD\b/, 'Flooded road'],
+  [/^SLIDE\b/, 'Mud, dirt or rocks on the road'],
+  [/^SPINOUT\b/, 'Car that spun out'],
+  [/^CLOSURE\b/, 'Closed road'],
+];
+/* "Sr89" is State Route 89, "I5 N" Interstate 5 to the north, and "2600 Mm395 N Las 26.00" a milestone on Route 395. */
+const road = t =>
+  t
+    .replace(/^\d+ Mm(\d+) ([NSEW]) \w+ ([\d.]+)$/i, 'Route $1 $2, mile $3')
+    .replace(/\bI(\d+)\b/gi, 'I-$1')
+    .replace(/\b(SR|US)(\d+)\b/gi, (_, a, n) => `${a.toUpperCase()} ${n}`)
+    .replace(/\bofr\b/gi, 'off-ramp')
+    .replace(/\bonr\b/gi, 'on-ramp')
+    .replace(/\bjso\b/gi, 'just south of')
+    .replace(/\bjno\b/gi, 'just north of')
+    .replace(/\bjeo\b/gi, 'just east of')
+    .replace(/\bjwo\b/gi, 'just west of');
+/* The office in charge: "Susanville". Two letters are only the code of a patrol for cars that broke down. */
+const office = t => (t.length > 2 ? [`${t.replace(/\bLa$/, 'Los Angeles').replace(/\bSac$/, 'Sacramento')} area`] : []);
+const MONTHS = 'JanFebMarAprMayJunJulAugSepOctNovDec';
+export const CHP = 'https://media.chp.ca.gov/sa_xml/sa.xml';
+/** The entries of that list. */
+export function highway(xml, tz) {
+  if (!/<State\b/.test(xml)) throw new Error('media.chp.ca.gov sent something other than the list');
+  return [...xml.matchAll(/<Log ID\s*=\s*"([^"]+)">([\s\S]*?)<LogDetails/g)].flatMap(([, id, x]) => {
+    const of = name => new RegExp(`<${name}>"([^"]*)"<`).exec(x)?.[1].trim() || '',
+      what = ROAD.find(([k]) => k.test(of('LogType')))?.[1],
+      [lat, lon] = of('LATLON').split(':').map(Number);
+    if (!what) return [];
+    return {
+      id,
+      what,
+      // "Dec 31 2026  8:43PM"
+      when: american(
+        of('LogTime').replace(/^(\w{3}) +(\d+) +(\d{4}) +/, (_, m, d, y) => `${MONTHS.indexOf(m) / 3 + 1}/${d}/${y} `),
+        tz,
+      ),
+      where: [road(of('Location')), ...office(of('Area'))].filter(Boolean).join(', '),
+      // millionths of a degree, the second one to the west
+      ...(lat && lon && { lat: lat / 1e6, lon: lon / -1e6 }),
+    };
+  });
+}
+/* Web pages may not read it. The relay can, when one is set up; the copy of this site also remembers what is over. */
+async function highways(q) {
+  const old = copy('california');
+  if (!hasRelay()) return old(q);
+  return both(
+    q,
+    q.get(CHP, 'text', 'relay').then(t => highway(t, q.tz)),
+    old(q),
+  );
+}
+/** The list of what goes on now, and the copy for what is over by now. Only without the list itself is anything out of date. */
+export async function both(q, now, old) {
+  let live = false;
+  const rows = await all(q, [now.then(l => ((live = true), l)), old]);
+  if (live) q.made = undefined;
+  return rows;
 }
 
 /** The name of a fire. "25 MILE" is no house; "0966 SIXTH STREET" begins with the number of the case, and "LAC-475138" is nothing else. */
@@ -640,6 +717,31 @@ export const MORE = [
           where: (r.Address || '').replace(/^0 /, ''),
         }));
     },
+  },
+  {
+    id: 'california',
+    name: 'California Highway Patrol',
+    area: 'California roads',
+    owner: 'State of California',
+    kind: 'live',
+    about: 'crashes and trouble on the road',
+    whole: true,
+    tz: LA,
+    lat: 37.2,
+    lon: -119.3,
+    reach: 680,
+    wide: 10,
+    box: [32.5, -124.5, 42.05, -114.35],
+    // the square around the state holds half of Nevada
+    within: ({ lat, lon }) => lon < -120 || lat < 39 - (lon + 120) * 0.745,
+    cc: 'US',
+    lag: 0,
+    late: 'minutes later through a relay, otherwise up to some hours',
+    exact: true,
+    page: 'https://cad.chp.ca.gov/',
+    terms: ['Public domain', 'https://www.chp.ca.gov/about-us/conditions-of-use/'],
+    note: 'Crashes, hazards and closed roads outside of the cities, where the Highway Patrol is in charge. Who is hurt or missing is not read.',
+    ask: highways,
   },
   {
     id: 'ventura-fire',

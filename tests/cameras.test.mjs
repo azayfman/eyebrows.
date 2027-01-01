@@ -497,7 +497,19 @@ await Promise.all([
     check('phone: also where the list was left further down', low > 1400 && (await offered()), [low, await roll(0)]);
     await roll(900);
     check('phone: and it makes room for who goes on with the cameras', !(await offered()), await roll(0));
+    await search(p, 'Testland');
+    await until(p, () => document.querySelector('.camhead').textContent === 'Testland');
+    await p.waitForTimeout(300);
+    check(
+      'phone: after a newer choice here it is not offered any more',
+      !(await p.getByRole('button', { name: 'Near Boise' }).count()),
+    );
+    await p.goBack();
     await gone();
+    await p.evaluate(async () => {
+      const { goHere } = await import(new URL('js/core/here.js', document.baseURI).href);
+      goHere({ name: 'Boise', lat: 43.6135, lon: -116.2035 }, 'map');
+    });
     await back();
     await p.getByRole('button', { name: 'Near Boise' }).tap();
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Boise');

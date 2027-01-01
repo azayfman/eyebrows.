@@ -95,7 +95,7 @@ await together(
       for (const [id, words] of [
         ['a', /The relay works\. It has no password/],
         ['b', /The relay works, and only with its password/],
-        ['c', /The relay works\. It is an older one/],
+        ['c', /The relay works\.[^]*cannot say whether it has a password/],
         ['d', /it is not this relay/],
         ['e', /password is missing or wrong/],
       ]) {

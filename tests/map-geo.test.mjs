@@ -1,4 +1,5 @@
 // Which country a spot is in, disputed land, the search for places larger than a town, the ruler, and what the map gives to a case.
+import fs from 'node:fs/promises';
 import { serve, browser, context, open, checks } from './lib.mjs';
 const { check, done } = checks('map-geo'),
   s = await serve(),
@@ -56,7 +57,8 @@ const lands = await p.evaluate(async () => {
       // close to a border, with a larger city on the other side of it
       Shenzhen: [22.544, 114.08],
       Gangxia: [22.541, 114.0596],
-      'Shenzhen, beside the river': [22.532, 114.117],
+      'Shenzhen, beside the river': [22.532, 114.1135],
+      'Hong Kong, across from there': [22.532, 114.117],
       'Sheung Shui': [22.501, 114.128],
       Kousséri: [12.078, 15.0306],
       "N'Djamena": [12.107, 15.044],
@@ -67,6 +69,32 @@ const lands = await p.evaluate(async () => {
       Trastevere: [41.889, 12.469],
       Malé: [4.1755, 73.5093],
       'an atoll of the Maldives': [1.9, 73.55],
+      // in the middle of cities at a border, some hundred metres from it
+      'downtown Brownsville': [25.9017, -97.4975],
+      'the west of Brownsville': [25.91, -97.5148],
+      'the north of Laredo': [27.5195, -99.5131],
+      'the south of El Paso': [31.7545, -106.4845],
+      'Renaissance Center, Detroit': [42.3293, -83.0398],
+      'Belle Isle': [42.34, -82.985],
+      'the middle of Heihe': [50.2445, 127.515],
+      Gongbei: [22.223, 113.548],
+      Hengqin: [22.125, 113.5],
+      Taipa: [22.155, 113.557],
+      'Eleftheria Square, Nicosia': [35.1697, 33.3613],
+      'the north of Nicosia': [35.19, 33.362],
+      'Saint-Louis': [16.0264, -16.504],
+      'the south of Móng Cái': [21.5097, 107.9922],
+      'Foz do Iguaçu': [-25.5478, -54.5882],
+      'the west of Asunción': [-25.304, -57.6669],
+      // pieces of a country inside another one
+      'Baarle-Hertog': [51.4358, 4.9268],
+      Llívia: [42.4645, 1.9805],
+      Campione: [45.969, 8.972],
+      Büsingen: [47.697, 8.69],
+      'Aqaba, across from Egypt': [29.45, 34.975],
+      // beside a line that divides a disputed area, or runs along one
+      'the Old City of Jerusalem': [31.778, 35.232],
+      'the Knesset': [31.7767, 35.2053],
       Chonhar: [46.03, 34.55],
       'the bay west of Armyansk': [45.9, 33.66],
       // towns beside a disputed area, and in it
@@ -93,6 +121,7 @@ for (const [k, v] of Object.entries({
   Shenzhen: 'China',
   Gangxia: 'China',
   'Shenzhen, beside the river': 'China',
+  'Hong Kong, across from there': 'Hong Kong',
   'Sheung Shui': 'Hong Kong',
   Kousséri: 'Cameroon',
   "N'Djamena": 'Chad',
@@ -103,6 +132,29 @@ for (const [k, v] of Object.entries({
   Trastevere: 'Italy',
   Malé: 'Maldives',
   'an atoll of the Maldives': 'Maldives',
+  'downtown Brownsville': 'United States',
+  'the west of Brownsville': 'United States',
+  'the north of Laredo': 'United States',
+  'the south of El Paso': 'United States',
+  'Renaissance Center, Detroit': 'United States',
+  'Belle Isle': 'United States',
+  'the middle of Heihe': 'China',
+  Gongbei: 'China',
+  Hengqin: 'China',
+  Taipa: 'Macao',
+  'Eleftheria Square, Nicosia': 'Cyprus',
+  'the north of Nicosia': 'Northern Cyprus',
+  'Saint-Louis': 'Senegal',
+  'the south of Móng Cái': 'Vietnam',
+  'Foz do Iguaçu': 'Brazil',
+  'the west of Asunción': 'Paraguay',
+  'Baarle-Hertog': 'Belgium',
+  Llívia: 'Spain',
+  Campione: 'Italy',
+  Büsingen: 'Germany',
+  'Aqaba, across from Egypt': 'Jordan',
+  'the Old City of Jerusalem': 'East Jerusalem (claimed by',
+  'the Knesset': 'Israel',
   Chonhar: 'Ukraine',
   'the bay west of Armyansk': 'Crimea (claimed by Russia and Ukraine)',
   Adler: 'Russia',
@@ -111,7 +163,27 @@ for (const [k, v] of Object.entries({
   Gagra: 'Abkhazia (claimed by',
 }))
   check(`${k} is in ${v}`, lands[k].startsWith(v), lands[k]);
-check('every city of the list is in its own country, and none is at sea', !lands.wrong.length, lands.wrong);
+// a few of them have a position on the wrong side, such as Hekou, whose point lies across the river in Vietnam
+check('the cities of the list are in their own countries, and none is at sea', lands.wrong.length < 12, lands.wrong);
+/* Spots in 160 cities beside a border, 250 m to 2.5 km from it, with the country that OpenStreetMap has them in. */
+{
+  const rows = (await fs.readFile(new URL('border-spots.txt', import.meta.url), 'utf8'))
+      .split('\n')
+      .filter(l => l && l[0] !== '#'),
+    off = await p.evaluate(async l => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return l.filter(x => {
+        const [cc, la, lo] = x.split(' '),
+          c = g.countryAt(+la, +lo);
+        return c?.a2 !== cc && !/claimed by/.test(c?.n);
+      });
+    }, rows);
+  check('in cities beside a border the whole city is in its country', rows.length > 900 && off.length < rows.length / 100, [
+    rows.length,
+    off.length,
+    off.slice(0, 30),
+  ]);
+}
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);
 check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
 check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);
@@ -160,13 +232,70 @@ const found = await p.evaluate(async () => {
     'Santiago',
     'Santa Cruz',
     'Florida',
+    'Greater Poland',
+    'Benghazi',
+    'Essex',
+    'Suffolk',
+    'Cornwall',
+    'Surrey',
+    'Sussex',
+    'Uzhhorod',
+    'Kalispell',
   ])
-    out[q] = (await g.localPlaces(q, 6)).map(o => ({ name: o.name, sub: o.sub, sure: !!o.sure, box: o.box, cc: o.cc }));
+    out[q] = (await g.localPlaces(q, 6)).map(o => ({
+      name: o.name,
+      sub: o.sub,
+      sure: !!o.sure,
+      small: !!o.small,
+      box: o.box,
+      cc: o.cc,
+    }));
   out.fr = g.countryAt(48.8, 2.3).main;
   return out;
 });
+/* ---- the list of regions ---- */
+{
+  const { REGIONS } = await import('../js/core/regions.js'),
+    rows = REGIONS.trim()
+      .split('\n')
+      .map(l => l.split('|')),
+    broken = rows.filter(
+      ([name, kind, cc, lat, lon, w, s, e, n, ...more]) =>
+        !name ||
+        !kind ||
+        !/^([A-Z]{2}( [A-Z]{2})*)?$/.test(cc) ||
+        more.length ||
+        ![lat, lon, w, s, e, n].every(v => v && Number.isFinite(+v)) ||
+        !(+s <= +lat && +lat <= +n && +w <= +lon && +lon <= +e) ||
+        Math.abs(lat) > 90,
+    );
+  check('every line of the list of regions is whole', rows.length > 3900 && !broken.length, broken.slice(0, 9));
+}
 const first = q => found[q][0] || {},
   wide = ([w, , e] = [0, 0, 400]) => e - w;
+check(
+  'Greater Poland is in Poland, and Benghazi has no second owner',
+  first('Greater Poland').sub === 'Province, Poland' &&
+    first('Greater Poland').box[0] > 14 &&
+    found.Benghazi.every(x => /Libya$/.test(x.sub)),
+  [first('Greater Poland'), found.Benghazi],
+);
+check(
+  'Essex, Suffolk, Cornwall and Sussex are counties of England',
+  ['Essex', 'Suffolk', 'Cornwall', 'Sussex'].every(q => first(q).cc === 'GB' && /^County/.test(first(q).sub) && first(q).sure),
+  ['Essex', 'Suffolk', 'Cornwall', 'Sussex'].map(first),
+);
+check(
+  'a small town that the list knows once is not certain yet, a province and a large city are',
+  ['Uzhhorod', 'Kalispell'].every(q => first(q).small) &&
+    ['Greater Poland', 'Essex', 'Benghazi'].every(q => first(q).sure && !first(q).small),
+  ['Uzhhorod', 'Kalispell', 'Greater Poland', 'Essex', 'Benghazi'].map(first),
+);
+check(
+  'Surrey could be the county or the large city in Canada',
+  !first('Surrey').sure && found.Surrey.some(x => x.cc === 'CA') && found.Surrey.some(x => x.cc === 'GB'),
+  found.Surrey,
+);
 check(
   'California is the state, with its outline',
   /^State/.test(first('California').sub) && wide(first('California').box) < 13,

@@ -400,7 +400,6 @@ function build() {
       else delete S.kind[id];
       renarrow(id);
     }
-    D.order();
     cones();
     area.now();
   }
@@ -415,7 +414,6 @@ function build() {
       S.data[id] = d;
       if (!same) {
         D.draw(id, d);
-        D.order(); // what it was drawn with may have been made anew
         film.renew(id, d);
       }
       if (S.viewData[id]) D.show('L-' + id, false);
@@ -464,7 +462,6 @@ function build() {
     } else {
       if (LAYERS[id].load) await refresh(id);
       if (LAYERS[id].view && S.on.has(id)) await inView(id);
-      D.order();
     }
     cones();
     area.draw();

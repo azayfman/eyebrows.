@@ -163,7 +163,8 @@ await q.goto(`http://localhost:${srv.address().port}/#/investigate/graph`);
 await q.waitForSelector('textarea');
 // counted from here and not with caches.match in the page: in Chrome that holds up a worker that is filling its store
 for (let i = 0; i < 60 * SLOW && !twice.includes('vendor/tz-lookup.js'); i++) await q.waitForTimeout(500);
-const again = twice.filter((f, i) => twice.indexOf(f) !== i && !/^(index\.html|sw\.js|data\/.*)$/.test(f));
+// the name card of the app (1 KB) is asked for by the browser itself, in Safari's engine past its own store
+const again = twice.filter((f, i) => twice.indexOf(f) !== i && !/^(index\.html|sw\.js|app\.webmanifest|data\/.*)$/.test(f));
 check('nothing is loaded twice on a first visit', twice.includes('vendor/tz-lookup.js') && !again.length, again);
 await plain.close();
 await fs.rm(folder, { recursive: true, force: true });

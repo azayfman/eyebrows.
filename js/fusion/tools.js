@@ -202,8 +202,8 @@ const oneOf = l =>
 /**
  * Finds a place by its name or coordinates and gives it with the step that shows the work: [place, step]. say(name): what the step says.
  * When the name can mean several places, Claude hears which, and names one. Only what is in none of the lists is asked for outside, and
- * the reader is asked before that. heard: the names for which Claude has been given similar ones already; asked for once more, such a
- * name is really another place.
+ * the reader is asked before that. heard(name): whether Claude has been given similar names for this one in an earlier round;
+ * asked for once more, such a name is really another place. heard(name, true): it is given them now.
  */
 async function place(name, say, step, signal, heard) {
   const typed = text(name, 'The place'),
@@ -221,12 +221,13 @@ async function place(name, say, step, signal, heard) {
     s.end(`“${q}” can mean ${num(l.length)} places, so Claude was asked which one`);
     throw new Error(`“${q}” can mean several places, so nothing was looked up yet. ${oneOf(l)}`);
   }
-  if (!heard.has(words(q))) {
+  const other = heard(words(q));
+  if (!other) {
     const near = await alike(q);
     signal?.throwIfAborted();
     if (near.clear) return [{ ...near[0], asked: q }, s];
     if (near.length) {
-      heard.add(words(q));
+      heard(words(q), true);
       s.end(
         `No place is called just “${q}” here, but ${near.length > 1 ? `${num(near.length)} have` : 'one has'} a name like it, so Claude was asked which one`,
       );
@@ -235,8 +236,8 @@ async function place(name, say, step, signal, heard) {
       );
     }
   }
-  const other = heard.has(words(q)) ? 'and means another one than those of this app' : 'which this app does not know';
-  if (!(await s.may(`Claude asks for the place “${q}”, ${other}. Ask the place search of OpenStreetMap?`))) {
+  const which = other ? 'and means another one than those of this app' : 'which this app does not know';
+  if (!(await s.may(`Claude asks for the place “${q}”, ${which}. Ask the place search of OpenStreetMap?`))) {
     s.end(`Not searched for, as you wished: “${q}”`, true);
     throw new Error('The reader did not want this name to be sent to a place search. Use a larger town nearby or coordinates.');
   }
@@ -517,13 +518,15 @@ const DO = { search_items: searched, items_near: around, map_near: mapped, crime
  * land: the country finder, isNew(x), gaps() -> sentences about sources that did not answer }.
  */
 export function toolbox(on) {
-  const heard = new Set(); // names for which Claude was given similar ones
+  const given = new Map(); // name for which Claude was given similar ones -> in which round, since those of one round know nothing of each other
   return {
     list: Object.values(TOOLS).filter(t => on || !/^(search_items|items_near)$/.test(t.name)),
-    async use(name, input, { signal, step }) {
+    async use(name, input, { signal, step, round }) {
       if (!Object.hasOwn(DO, name) || (!on && /^(search_items|items_near)$/.test(name)))
         throw new Error('There is no tool of that name.');
-      return DO[name](input && typeof input === 'object' ? input : {}, signal, step, on, heard);
+      return DO[name](input && typeof input === 'object' ? input : {}, signal, step, on, (q, now) =>
+        now ? given.set(q, round) : given.has(q) && given.get(q) !== round,
+      );
     },
   };
 }

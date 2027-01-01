@@ -3,7 +3,9 @@
 //   arm   [how many, opening (tangent), direction of the first, way round]   bar [length, strength, how torn the arms are, unevenness]
 //   ring  [radius, width, strength, how empty the rest is]                    mix [dust, young stars, glowing gas]
 //   tail  [strength, length, bend, spokes]   disc, ball: light of both   core: size of the ball   flat: its flatness   thick: of the disc
-//   jet   [kind, length in radii of the galaxy, width, direction (0 along the axis), light]: 1 narrow jet, 2 lobes on both sides, 3 torn wind
+//   jet   [kind, length in radii of the galaxy, width, direction (0 along the axis), light]: 1 narrow jet, 2 lobes on both sides, 3 torn wind,
+//         4 threads of glowing gas on all sides
+//   rows  more rows for the panel
 const turn = deg => Math.tan((deg * Math.PI) / 180);
 
 export const LOOKS = {
@@ -22,6 +24,7 @@ export const LOOKS = {
     bar: [0, 0, 0.72, 1.25],
     ring: [0, 0.05, 0, 0],
     mix: [0.55, 1.9, 1.9],
+    disc: 0.75,
     ball: 0.03,
     core: 0.04,
     thick: 0.03,
@@ -32,7 +35,7 @@ export const LOOKS = {
     ring: [0, 0.05, 0, 0],
     mix: [0.3, 2, 2.4],
     ball: 0,
-    disc: 0.5,
+    disc: 1.05,
     thick: 0.05,
   },
   SMC: {
@@ -41,8 +44,8 @@ export const LOOKS = {
     ring: [0, 0.05, 0, 0],
     mix: [0.25, 0.8, 2.2],
     ball: 0,
-    disc: 0.55,
-    thick: 0.07,
+    disc: 0.8,
+    thick: 0.045,
   },
   // the famous ones
   M51: {
@@ -111,6 +114,7 @@ export const LOOKS = {
     thick: 0.05,
     jet: [3, 0.95, 0.42, 0, 0.55],
   },
+  NGC1275: { jet: [4, 1.25, 1.25, Math.PI / 2, 0.75] },
   M87: { lit: 0.14, jet: [1, 0.045, 0.0035, 1, 16] },
   NGC5128: {
     arm: [2, turn(10), 0],
@@ -125,7 +129,7 @@ export const LOOKS = {
     jet: [2, 5.5, 0.9, 0.5, 0.06],
   },
   // torn apart: a photograph with the tails, flat in our sky
-  NGC4038: { ball: 0, disc: 1.25, thick: 0.012, light: 1.5, flatly: true },
+  NGC4038: { ball: 0, disc: 0.62, thick: 0.012, light: 1.1, flatly: true },
   NGC4676: { ball: 0, disc: 1.25, thick: 0.012, light: 1.5, flatly: true },
   PGC57129: { ball: 0, disc: 1.25, thick: 0.012, light: 1.5, flatly: true },
   PGC2248: {
@@ -173,7 +177,15 @@ export const LOOKS = {
     ball: 0.24,
     core: 0.055,
   },
+  HCG92: { rows: [['The fifth one', 'NGC 7320 is not here: it only stands in the same direction, seven times closer to us']] },
+  // small ones that are full of young stars and glowing gas
+  NGC1569: { mix: [0.5, 1.5, 3.2], disc: 0.6 },
+  NGC4449: { mix: [0.35, 1.8, 3.4], disc: 0.55 },
+  IC10: { mix: [0.8, 1.3, 3], disc: 0.5 },
   // seen from the side
+  NGC3115: { disc: 0.5, ball: 0.55, core: 0.09, flat: 0.55, thick: 0.045, mix: [0.05, 0.02, 0.01], bar: [0, 0, 0.5, 0.3] },
+  NGC4762: { disc: 0.75, ball: 0.4, core: 0.06, flat: 0.5, thick: 0.02, mix: [0.1, 0.02, 0.01], bar: [0.3, 0.4, 0.5, 0.3] },
+  NGC5866: { disc: 0.45, ball: 0.6, core: 0.11, flat: 0.6, thick: 0.045, mix: [2.6, 0.05, 0.02], ring: [0.2, 0.14, 1.2, 0.2] },
   NGC4565: { bar: [0.2, 0.5, 0.35, 0.8], mix: [1.7, 0.7, 0.4], ball: 0.42, core: 0.08, thick: 0.014 },
   NGC891: { bar: [0.18, 0.4, 0.45, 1], mix: [1.9, 0.8, 0.6], ball: 0.36, core: 0.09, thick: 0.017 },
   NGC4631: { bar: [0.3, 0.4, 0.95, 2.2], mix: [1.2, 1.4, 1.4], ball: 0.05, thick: 0.03 },

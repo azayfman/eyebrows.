@@ -6,6 +6,8 @@ import { pictures, skyPicture } from '../../astro/pictures.js';
 import { LY, PC, parsecs, toEq } from '../space.js';
 import { gap, say, solid } from './words.js';
 import { makeSheet } from './sheet.js';
+import { comparable, compare } from './compare.js';
+import { famous, hasFamous } from './photos.js';
 
 const DEG = 180 / Math.PI;
 /** The address that opens the universe at something. */
@@ -131,36 +133,32 @@ export function makeFacts(U, H) {
       sub = t;
       body.scrollTop = 0;
       if (t === 'facts') return void set(pane, text, grid, made, around, links, more);
+      if (t === 'size') return void set(pane, compare(item));
+      const best = famous(item);
       if (known) {
         const box = h('div');
-        set(pane, box);
+        set(pane, best, box);
         pictures(box, aid, () => still() && turn === mine && sub === 'pics');
       } else
         set(
           pane,
-          skyPicture(sky, { alt: `${item.name}, photographed from the ground` }),
-          h(
-            'p',
-            { class: 'fine' },
-            solid(item) ? 'The star is in the middle. ' : '',
-            'Photographed from the ground: Digitized Sky Survey, served by CDS Strasbourg.',
-          ),
+          best,
+          sky && skyPicture(sky, { alt: `${item.name}, photographed from the ground` }),
+          sky &&
+            h(
+              'p',
+              { class: 'fine' },
+              solid(item) ? 'The star is in the middle. ' : '',
+              'Photographed from the ground: Digitized Sky Survey, served by CDS Strasbourg.',
+            ),
         );
     };
-    set(
-      body,
-      (known || sky) &&
-        tabs(
-          [
-            ['facts', 'Facts'],
-            ['pics', 'Photos'],
-          ],
-          sub,
-          open,
-          { of: pane, 'aria-label': 'About ' + item.name },
-        ),
-      pane,
-    );
+    const views = [
+      ['facts', 'Facts'],
+      (known || sky || hasFamous(item)) && ['pics', 'Photos'],
+      comparable(item) && ['size', 'Compare'],
+    ].filter(Boolean);
+    set(body, views.length > 1 && tabs(views, sub, open, { of: pane, 'aria-label': 'About ' + item.name }), pane);
     open('facts');
     follow();
     fill();

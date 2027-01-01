@@ -257,6 +257,12 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
           { class: 'note' },
           S.on.size ? 'Nothing from the layers you have on is in view.' : 'Turn on a layer to see what is here.',
         ),
+      // other layers may well have something here; from far away "here" would be half a continent
+      !out.length &&
+        !wait.length &&
+        map.getZoom() > 6 &&
+        !S.sel?.placeName &&
+        btn('See what is near here', () => S.near(), 'sm', { title: 'Looks through the other layers of this app' }),
       wait.length > 0 && h('p', { class: 'fine' }, `Still loading: ${wait.join(', ')}.`),
       bad.length > 0 && h('p', { class: 'fine err' }, `Did not load, so not counted: ${bad.join(', ')}.`),
       far.length > 0 && h('p', { class: 'fine' }, `Move closer to see: ${far.join(', ')}.`),

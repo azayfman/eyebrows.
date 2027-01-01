@@ -6,10 +6,13 @@ import { comoving, redshift, travel } from '../js/universe/look/cosmos.js';
 import { fromRaDec } from '../js/universe/space.js';
 import { axes, code, decode, lookOf, pack, unpack } from '../js/universe/look/galaxy.js';
 import { CRASHES, crowd } from '../js/universe/look/crowd.js';
+import { LIST } from '../js/universe/layers/nebulae-great.js';
+import { FAMOUS } from '../js/universe/hud/famous.js';
 
 const { check, done } = checks('universe-galaxies'),
   dir = new URL('../data/universe/', import.meta.url),
   data = f => gunzipSync(readFileSync(new URL(f, dir))),
+  json = f => JSON.parse(data(f)),
   near = (a, b, share = 0.01) => Math.abs(a - b) <= Math.abs(b) * share;
 
 /* ---- sums ---- */
@@ -193,6 +196,30 @@ check(
   );
 }
 
+{
+  // galaxies without order are torn and have their bar beside the middle, all others have arms or none, but never that
+  const look = (id, t) => lookOf(id, t, 0, 0.4);
+  check(
+    'irregular galaxies get a look of their own',
+    look('NGC1569', 10).wild === 1 && look('NGC1569', 10).bar[1] > 0 && !look('M51', 4).wild,
+  );
+}
+{
+  // the pictures of Hubble and Webb belong to things that exist here
+  const ids = new Set([
+      ...LIST.map(g => g.id),
+      ...json('core/milkyway-nebulae.json.gz').list.map(n => n[0]),
+      ...json('core/galaxies.json.gz').list.map(g => g[0]),
+      ...json('core/galaxies-great.json.gz').list.map(g => g[0]),
+      ...Object.keys(json('core/stars-names.json.gz').facts),
+      ...Object.values(json('core/stars-clusters.json.gz'))
+        .flat()
+        .map(c => 'cluster:' + c[0]),
+    ]),
+    lost = Object.keys(FAMOUS).filter(id => !ids.has(id));
+  check('every famous picture has its thing in the universe', !lost.length, lost);
+}
+
 /* ---- in a browser ---- */
 const site = await serve(),
   br = await browser({ maps: true }),
@@ -297,6 +324,24 @@ for (const [words, id] of [
     all.length,
     fine.slice(0, 5),
   ]);
+}
+{
+  // galaxies that are known for how they lie in our sky are met from the side of the Earth
+  const off = await uni(U =>
+    ['NGC3115', 'NGC4762', 'NGC5866', 'NGC1569', 'HCG92', 'M33', 'LMC', 'NGC4026', 'NGC5907'].filter(id => {
+      const x = U.items.find(id),
+        v = [x.at(0)].map(p => U.rel(p).map((k, i) => k - U.rel(U.where('sun'))[i]))[0],
+        f = typeof x.from === 'function' ? x.from(0) : x.from;
+      return !(-v.reduce((s, k, i) => s + k * f[i], 0) / Math.hypot(...v) / Math.hypot(...f) > 0.999);
+    }),
+  );
+  check('flat galaxies and those with a name are shown from the side of the Earth', !off.length, off);
+  const near = await uni(U =>
+    ['LMC', 'SMC', 'M33'].map(id => [id, U.items.find(id).made]).filter(x => !/surveys of the whole sky/.test(x[1])),
+  );
+  check('the nearest large galaxies have their own shape, and say where it comes from', !near.length, near);
+  const five = await uni(U => Object.fromEntries(U.items.find('HCG92').facts())['The fifth one']);
+  check("Stephan's Quintet says where the fifth one is", /seven times closer/.test(five), five);
 }
 {
   // space has grown while the light was on its way: it cannot have travelled for more years than the thing is light years away today

@@ -649,6 +649,16 @@ const who2 = await inPage(async m => {
   return [d.left, (await m.FEEDS.who()).map(x => x.title + '|' + x.cc)];
 });
 check('an outbreak notice without a country is counted as such', who2[0] === 1, who2[0]);
+const notices = await inPage(async m => {
+  const d = await m.LAYERS.who.load(),
+    every = Array.from({ length: d.n }, (_, i) => i);
+  return [d.total, d.many(every), every.reduce((n, i) => n + d.weight[i], 0)];
+});
+check(
+  'a notice that names several countries is counted once in the area in view, as in the list of layers',
+  notices[0] === notices[1] && notices[2] > notices[1],
+  notices,
+);
 check(
   'the outbreak feed has one entry for each notice',
   who2[1].length === 4 && /Nigeria,South Sudan$/.test(who2[1][1]),

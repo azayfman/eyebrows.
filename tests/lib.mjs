@@ -45,13 +45,20 @@ export const SLOW = process.env.CI ? 4 : 1;
 /** Collects results. Call done() last: it prints the failures and a total, and sets the exit code. */
 export function checks(name) {
   let n = 0,
-    told = false;
+    told = false,
+    last = 'none';
   const bad = [];
   // a file that breaks off still says what had failed before
   process.on('exit', () => told || bad.forEach(b => console.log(b)));
+  // and one that waits for ever, which tests/run.mjs stops, where that was
+  process.once('SIGTERM', () => {
+    console.log(`${name}: ${n} checks were made, the last one: ${last}`);
+    process.exit(1);
+  });
   return {
     check(what, ok, more = '') {
       n++;
+      last = what;
       if (!ok) bad.push(`FAIL ${name}: ${what} ${typeof more === 'string' ? more : JSON.stringify(more)}`.trimEnd());
       return !!ok;
     },

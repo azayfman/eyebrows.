@@ -593,7 +593,7 @@ const HOME = {
   RA000549: ['CH'],
 };
 /* The parts of a country that have a company law or a register of their own, by their ISO code: all that the register of legal
-   entity numbers used on 1 January 2027, and the other parts of the same countries. */
+   entity numbers used on 2027-01-01, and the other parts of the same countries. */
 const PARTS = {
   US: STATES,
   ...Object.fromEntries(

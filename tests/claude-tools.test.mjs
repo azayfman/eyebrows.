@@ -171,11 +171,7 @@ for (const [name, ...some] of [
       new Set(each.map(e => e.t.split(')')[0])).size === l.length,
     [r, each.map(e => e.t?.slice(0, 80) || e)],
   );
-  check(
-    `and the reader sees what happened with ${name}`,
-    / can mean \d+ places, so Claude was asked/.test(r.said.at(-1)),
-    r,
-  );
+  check(`and the reader sees what happened with ${name}`, / can mean \d+ places, so Claude was asked/.test(r.said.at(-1)), r);
 }
 for (const [name, want] of Object.entries({
   'Athens, Greece': /^Place: Athens, Greece \(37\.9/,

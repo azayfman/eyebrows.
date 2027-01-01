@@ -309,16 +309,16 @@ await together(
       const { S, ctx, p, errs } = await start({}, '#/fusion', { coming: [20, 50, 90].map(h => now + h * hour) }),
         mid = p.locator('.stack.first'),
         chat = p.locator('.chat'),
-        /** Waits until each of the open and closed lists has its arrow the right way round, and gives how they stand if not. */
+        /** Each list of briefings on the screen: [open, its arrow shows up], once every arrow has turned as it should or after a while. */
         arrows = async () => {
-          const way = () =>
-            [...document.querySelectorAll('.stack.first details.grp')]
+          const way = wait => {
+            const l = [...document.querySelectorAll('.stack.first details.grp')]
               .filter(d => !d.hidden && d.checkVisibility() && /briefings|\d\d:\d\d/.test(d.firstChild.textContent))
               .map(d => [d.open, new DOMMatrix(getComputedStyle(d.firstChild, '::after').transform).a < 0]);
-          await p
-            .waitForFunction(`(${way})().every(([open, up]) => open === up)`, null, { timeout: 5000 * SLOW })
-            .catch(() => {});
-          return p.evaluate(way);
+            return !wait || l.every(x => x[0] === x[1]) ? l : null;
+          };
+          await p.waitForFunction(way, true, { timeout: 5000 * SLOW }).catch(() => {});
+          return p.evaluate(way, false);
         };
       await p.evaluate(() => {
         localStorage['hb.fus.brief'] = JSON.stringify({

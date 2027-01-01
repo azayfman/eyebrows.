@@ -332,6 +332,7 @@ const AREAS = [
   ['Halayib Triangle', ['Halayib Triangle'], 'Egypt and Sudan', 'Held by Egypt.'],
   ['Ilemi Triangle', ['Ilemi Triangle'], 'Kenya and South Sudan', 'Held by Kenya.'],
   ['Essequibo', ['West of Essequibo River'], 'Guyana and Venezuela', 'Held by Guyana.', 'GY'],
+  ['Corner of Artigas / Rincón de Artigas', ['Corner of Artigas'], 'Brazil and Uruguay', 'Held by Brazil.', 'BR'],
   ['Gibraltar', ['Gibraltar'], 'Spain and the United Kingdom', 'Held by the United Kingdom.', 'GI'],
   ['Senkaku / Diaoyu Islands', ['Pinnacle Is.'], 'China, Japan and Taiwan', 'Held by Japan.'],
   ['Dokdo / Takeshima', ['Dokdo'], 'Japan and South Korea', 'Held by South Korea.'],
@@ -371,17 +372,26 @@ out.push({
   say: 'Russia has claimed this region since 2022 and holds part of it. The UN General Assembly and most countries count it as part of Ukraine.',
   g: shape(regions, 0.03),
 });
-/* Small islands and reefs, as boxes: west, south, east, north. They have no water around them in which the dispute counts as well. */
+/* Small islands and reefs, as boxes: west, south, east, north. They have no water around them in which the dispute counts as well. Islands
+   in a river have other countries close by, so they have their outline, a point a hundred metres or so, from OpenStreetMap (ODbL). */
 const box = ([w, s, e, n]) => [[w, s], [e, s], [e, n], [w, n], [w, s]], // prettier-ignore
+  outline = l => Array.from({ length: l.length / 2 }, (_, i) => l.slice(2 * i, 2 * i + 2)),
   ISLETS = [
   ['Scarborough Shoal', 'China, Taiwan and the Philippines', 'China has controlled who gets there since 2012.', [[117.73, 15.1, 117.86, 15.24]]],
   ['Imia / Kardak', 'Greece and Turkey', 'Two islets where nobody lives.', [[27.143, 37.046, 27.152, 37.051]]],
   ['Machias Seal Island', 'Canada and the United States', 'Canada runs the lighthouse there.', [[-67.105, 44.498, -67.092, 44.509], [-67.09, 44.536, -67.085, 44.54]]],
   ['Perejil Island', 'Morocco and Spain', 'Nobody lives there. After a clash in 2002 both agreed to leave it empty.', [[-5.424, 35.9118, -5.4152, 35.9172]]],
+  ['Abu Musa', 'Iran and the United Arab Emirates', 'Held by Iran since 1971.', [[55.008, 25.855, 55.058, 25.901]]],
+  ['Greater Tunb', 'Iran and the United Arab Emirates', 'Held by Iran since 1971.', [[55.284, 26.246, 55.325, 26.284]]],
+  ['Lesser Tunb', 'Iran and the United Arab Emirates', 'Held by Iran since 1971.', [[55.137, 26.234, 55.158, 26.25]]],
+  ['Brazilian Island / Isla Brasilera', 'Brazil and Uruguay', 'An island in the Uruguay River. Held by Brazil.', [[-57.6304, -30.1779, -57.6129, -30.1804, -57.6071, -30.1835, -57.6129, -30.1883, -57.6157, -30.1883, -57.6245, -30.1859, -57.6324, -30.1863, -57.6443, -30.192, -57.6392, -30.1807, -57.6366, -30.1792, -57.6304, -30.1779]]],
+  ['Vukovar Island / Vukovarska ada', 'Croatia and Serbia', 'An island in the Danube. Held by Serbia.', [[19.0109, 45.3584, 19.0144, 45.3573, 19.0207, 45.3528, 19.0243, 45.3513, 19.0399, 45.349, 19.0475, 45.3485, 19.0537, 45.3454, 19.0311, 45.345, 19.0251, 45.3474, 19.0152, 45.3528, 19.0111, 45.3565, 19.0102, 45.3579, 19.0109, 45.3584]]],
+  ['Šarengrad Island / Šarengradska ada', 'Croatia and Serbia', 'An island in the Danube. Held by Serbia.', [[19.251, 45.2719, 19.2554, 45.2716, 19.2583, 45.27, 19.2609, 45.2648, 19.2613, 45.2604, 19.2587, 45.2553, 19.2576, 45.2496, 19.2587, 45.2454, 19.2475, 45.2476, 19.2328, 45.2535, 19.204, 45.2631, 19.2106, 45.2627, 19.2216, 45.264, 19.2352, 45.2672, 19.244, 45.2706, 19.251, 45.2719]]],
   ['Banc du Geyser', 'the Comoros, France and Madagascar', 'A reef that is mostly under water.', [[46.42, -12.37, 46.5, -12.28]]],
   ['Hans Island', undefined, 'Canada and Denmark have shared this island since 2022. The border runs across it.', [[-66.5, 80.818, -66.41, 80.836]], 'GL'],
 ]; // prettier-ignore
-for (const [n, by, say, g, held] of ISLETS) out.push({ n, by, in: held, say, tight: true, shared: held && true, g: g.map(box) });
+for (const [n, by, say, g, held] of ISLETS)
+  out.push({ n, by, in: held, say, tight: true, shared: held && true, g: g.map(l => (l.length > 4 ? outline(l) : box(l))) });
 /* ---- where countries meet ---- */
 /* The outlines in data/countries.json are made for drawing: a border can lie some kilometres off, and small islands are missing.
    The borders for telling which country a spot is in come from the Large Scale International Boundaries of the US Department of
@@ -551,6 +561,23 @@ const closed = way => way.length > 3 && km(way[0], way.at(-1)) < 0.02,
         }
     return side && (deep % 2 ? (side === a ? b : a) : side);
   };
+/* Pieces of Armenia and of Azerbaijan that lie in the other country and have been held by it since the war of the early 1990s: a spot in
+   each, in: the country that both say it belongs to. */
+for (const [n, by, say, held, at] of [
+  [
+    'Artsvashen / Bashkend',
+    'Armenia and Azerbaijan',
+    'Held by Azerbaijan since 1992. It was a part of Armenia in Soviet times.',
+    undefined,
+    [45.525, 40.64],
+  ],
+  ['Karki / Tigranashen', undefined, 'Armenia has held this part of Azerbaijan since the early 1990s.', 'AZ', [44.953, 39.79]],
+  ['Barkhudarli', undefined, 'Armenia has held this part of Azerbaijan since the early 1990s.', 'AZ', [45.01, 41.065]],
+  ['Yukhari Askipara', undefined, 'Armenia has held this part of Azerbaijan since the early 1990s.', 'AZ', [45.21, 41]],
+]) {
+  const { way } = all.find(l => closed(l.way) && /^(AM|AZ)$/.test(l.a) && inRing(l.way, at));
+  out.push({ n, by, in: held, say, tight: true, g: [thin(way, 0.0005).map(c => c.map(v => r(v, 4)))] });
+}
 /* On which side of the one bank of a river the other bank lies, or of the one edge of a piece that two countries claim the other: more
    than nothing on the left. others: the lines over there. */
 function gapBeside(way, others) {

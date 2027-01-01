@@ -420,14 +420,17 @@ function conditions(rest, places = [], sent = false) {
       const far = at(i, x => abroad(x) && !IN_BRITAIN.test(x) && !isGiven(capital(x)) && !isTown(x) && !places.includes(x) && !onGraph(x)); // “Deutschland”
       if (far) return { n: far.n, x: words(abroad(far.x)) };
       return (
+        at(i, x => x.endsWith(' s') && (isSomewhere(x) || isSomewhere(x.replace(/^st /, 'saint ')))) || // “St. George’s”
         // “Miami Shores” is in no list, and an address on the graph has it
         (isTown(l[i]) && at(i, x => x.includes(' ') && !isSomewhere(x) && !EMPTY.has(x.split(' ')[1]) && onGraph(x))) ||
         at(i, x => places.includes(x) || isTown(x) || (x.includes(' ') && isSomewhere(x) && !x.split(' ').some(y => TURNS.has(y) || KIND.has(y))) || isOther(x, prep) || (isArea(x, prep, i + x.split(' ').length >= l.length) && !at(i, y => y.length > x.length && isSomewhere(y))) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
+        // “St Peter Port” is in no list, and its words belong together
+        at(i, x => /^(?:st|saint) \S/.test(x) && !x.split(' ').some(y => (y !== 's' && EMPTY.has(y)) || TURNS.has(y) || /^(?:and|or|in|from)$/.test(y)) && !sizeOf(x.split(' ').at(-1))) ||
         // a small town, where a country or state comes after it
         at(i, x => !TURNS.has(x) && !KIND.has(x) && (isSomewhere(x) || !x.includes(' ')) && !isPlace(x) && /\p{L}{3}/u.test(x) && !!nextLand(i + x.split(' ').length)) // prettier-ignore
       );
     },
-    nextLand = i => (EMPTY.has(l[i]) ? null : landAt(l, i) || at(i, x => isArea(x, prep) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x) || STATE.test(x))); // prettier-ignore
+    nextLand = i => (EMPTY.has(l[i]) ? null : landAt(l, i) || at(i, x => isArea(x, prep) || IN_BRITAIN.test(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x) || STATE.test(x))); // prettier-ignore
   let prep = '', // the “in” or “from” that the words belong to
     verbs = new Set(), // what was said before it: “born”, “live”
     sits = false,

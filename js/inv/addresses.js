@@ -1,4 +1,15 @@
-import { codeName, codeOf, inside, isSomewhere, townsNamed, townsCalled, alsoCalled, words } from './kinds.js';
+import {
+  codeName,
+  codeOf,
+  countryOf,
+  inside,
+  isSomewhere,
+  remembered,
+  townsNamed,
+  townsCalled,
+  alsoCalled,
+  words,
+} from './kinds.js';
 import { STATES } from '../core/geo.js';
 // What an address says about its country without naming it: the form of its postcode, the letters of a province, and the language of its
 // streets. Many towns have the name of another one: “38200 Vienne” is in France, and “1060 Vienne” is how a Frenchman writes Vienna.
@@ -37,6 +48,7 @@ const list = s => new Set(s.split(' ')),
     ['NL', /(?:^|, |\bNL[- ])\d{4} ?(?!N[EW]|S[EW])[A-Z]{2} (?=\p{Lu})/u, true],
     ['PL', /(?:^|, |\bPL[- ])\d{2}-\d{3} (?=\p{Lu})/u, true],
     ['PT', /(?:^|, |\bPT?[- ])\d{4}-\d{3} (?=\p{Lu})/u],
+    ['PT', /(?:^|[ ,])\d{4}-\d{3}$/, true],
     ['BR', /(?:^|[ ,])\d{5}-\d{3}(?!\d)/],
     ['JP', /〒 ?\d{3}-?\d{4}/],
     ['JP', /(?:^|[ ,])\d{3}-\d{4}$/, true],
@@ -288,10 +300,44 @@ const EAST = [
   [/부산(?:광역)?시/, 'Busan, South Korea'],
   [/인천(?:광역)?시/, 'Incheon, South Korea'],
 ];
-/** An address with the town and the country behind it in English, where it is written in Chinese, Japanese or Korean letters. */
-export function inEnglish(value) {
+/* How old addresses shorten the states: “Mobile, Ala. 36602”. */
+const SHORT = Object.fromEntries(
+    'Ala AL Ariz AZ Ark AR Calif CA Colo CO Conn CT Del DE Fla FL Ga GA Ill IL Ind IN Kan KS Ky KY La LA Mass MA Md MD Mich MI Minn MN Miss MS Mo MO Mont MT Neb NE Nev NV Okla OK Ore OR Pa PA Tenn TN Tex TX Va VA Vt VT Wash WA Wis WI Wyo WY'
+      .match(/\S+ \S+/g)
+      .map(x => x.split(' ')),
+  ),
+  /* What an address can end with in place of its country, where the town in front of it is one there. true: nobody else writes it. */
+  ENDS = [
+    ['MX', /,? (?:Ags|Chih|Chis|Coah|Dgo|Gto|Hgo|Jal|Oax|Pue|Qro|Tamps|Tlax|Yuc|Zac|Edo\.? (?:de )?M[eé]x)\.(?:,? (?:C\.?P\.? ?)?\d{5})?$/, true], // prettier-ignore
+    ['MX', /,? (?:Ags|B\.? ?C(?:\. ?S)?|Camp|Chih|Chis|Coah|Col|Dgo|Gto|Gro|Hgo|Jal|Mich|Mor|Nay|N\.? ?L|Oax|Pue|Qro|Q\.? ?R(?:oo)?|S\.? ?L\.? ?P|Sin|Son|Tab|Tamps|Tlax|Ver|Yuc|Zac)\.?(?:,? (?:C\.?P\.? ?)?\d{5})?$/], // prettier-ignore
+    ['DO', /,? R\.? ?D\.?$/],
+    ['CL', /,? (?:R\.? ?M\.?|Regi[oó]n Metropolitana)$/],
+    ['JP', /-(?:shi|to|fu)(?=$|[ ,])/],
+    ['KR', /-si(?=$|[ ,])/],
+  ];
+/** An address as everybody else would write it: with the country that its letters or its short forms say at the end. */
+export const inEnglish = remembered(value => {
   const s = String(value ?? '');
-  if (!/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(s)) return value;
-  const at = EAST.find(([re]) => re.test(s));
-  return at ? `${s}, ${at[1]}` : value;
-}
+  if (/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(s)) {
+    const at = EAST.find(([re]) => re.test(s));
+    return at ? `${s}, ${at[1]}` : s;
+  }
+  const isLand = countryOf(s.split(',').at(-1)),
+    close = land => (isLand ? '' : `, ${land}`);
+  // “31062 Toulouse Cedex 9”: the French post for firms. Islands far away have their own countries here
+  const post = /^(.*\p{L}) cedex(?: \d{1,2})?(?=$|,)(.*)$/iu.exec(s);
+  if (post) return post[1] + post[2] + (/\b9[78]\d{3}\b/.test(s) ? '' : close('France'));
+  if (/(?:^|, )(?!9[78])\d{5} Sainte?-\p{Lu}[^,]*$/u.test(s)) return `${s}, France`;
+  // “9494 Schaan, FL” and “FL-9494 Schaan” are in Liechtenstein
+  const fl = /^(.*?)(FL[- ])?(94(?:8[5-9]|9\d) \p{L}[^,\d]*?)(,? \(?FL\)?)?$/u.exec(s);
+  if (fl && (fl[2] || fl[4])) return `${fl[1]}${fl[3]}, Liechtenstein`;
+  for (const [cc, re, always] of ENDS) {
+    const m = re.exec(s),
+      town = m && s.slice(0, m.index).split(/[,/]/).at(-1).replace(/\d[\d-]*/g, '').trim(); // prettier-ignore
+    if (town && (always || [...townsNamed(town), ...townsCalled(town)].some(c => c[1] === cc)))
+      return s.slice(0, m.index) + (/^[JK]/.test(cc) ? s.slice(m.index + m[0].length) : '') + close(codeName(cc));
+  }
+  return s
+    .replace(/(?<=\p{L},? )(Vic|Qld|Tas|Nsw)\.?(?=,? \d{4}(?:$|,))/u, x => x.replace('.', '').toUpperCase())
+    .replace(/(?<=\p{L}, )(\p{Lu}\p{Ll}{1,4})\.(?= \d{5}|$|,)/u, (all, x) => SHORT[x] || all);
+});

@@ -272,7 +272,7 @@ export async function gather(dir, skip = new Map()) {
     join(dir, 'gaia/beside.csv'),
     ['hip,source_id', ...hyg.filter(s => s.hip && s.gaia && !taken.has(s)).map(s => s.hip + ',' + s.gaia)].join('\n') + '\n',
   );
-  return { hyg, n, A };
+  return { hyg, n, A, flocks };
 }
 
 /** Rows of a table of HEASARC, which divides its columns with strokes. */
@@ -385,7 +385,6 @@ function settle(flocks, A) {
     }
   }
   console.log(`${flocks.length} open clusters, ${found} found again in Gaia, ${moved} stars moved to theirs`);
-  saveClusters(flocks);
 }
 
 /** Cuts a set of stars into cubes: every cube holds the most luminous ones of its space, its children the rest. */
@@ -460,9 +459,13 @@ function known(dir) {
 
 async function stars(dir) {
   const own = known(dir),
-    { hyg, n, A } = await gather(dir, new Map([...own, ...PAIRS].filter(h => h.gaia && !LATE.has(h.gaia)).map(h => [h.gaia, h]))),
+    { hyg, n, A, flocks } = await gather(
+      dir,
+      new Map([...own, ...PAIRS].filter(h => h.gaia && !LATE.has(h.gaia)).map(h => [h.gaia, h])),
+    ),
     abs = new Float32Array(n),
     dist = new Float32Array(n);
+  saveClusters(flocks);
   for (let i = 0; i < n; i++) {
     dist[i] = Math.hypot(A.x[i * 3], A.x[i * 3 + 1], A.x[i * 3 + 2]);
     abs[i] = A.v[i] + 5 - 5 * Math.log10(dist[i]);

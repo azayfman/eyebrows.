@@ -24,55 +24,43 @@ concurrency:
   group: browsers-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
-  # Which image the browsers come in, and how many machines share the work: three for all tests, two for some
+  # Which image the browsers come in, and how many machines share the work: three for all tests, two for some. When no tests are wanted
+  # but sources, it asks those: whether one answers the machines of GitHub shows only there. Nothing is kept.
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     permissions:
       contents: read
     outputs:
       image: ${{ steps.browsers.outputs.image }}
-      parts: ${{ steps.parts.outputs.parts }}
+      parts: ${{ steps.what.outputs.parts }}
+      tests: ${{ steps.what.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github
       - id: browsers
         run: bash .github/scripts/playwright.sh
-      - id: parts
+      - id: what
         env:
           ONLY: ${{ inputs.only }}
         run: |
           read -ra only <<< "$ONLY"
           if [ ${#only[@]} = 0 ]; then echo 'parts=[1,2,3]'; else echo 'parts=[1,2]'; fi >> "$GITHUB_OUTPUT"
-  # Whether a source answers the machines of GitHub shows only there. It is asked once and nothing is kept.
-  ask:
-    needs: plan
-    if: startsWith(inputs.only, 'fetch:') || startsWith(inputs.only, 'live:')
-    runs-on: ubuntu-latest
-    container:
-      image: ${{ needs.plan.outputs.image }}
-      options: --ipc=host
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: npm ci --ignore-scripts
-      - shell: bash
+          if [[ $ONLY =~ ^(fetch|live): ]]; then echo 'tests=no'; else echo 'tests=yes'; fi >> "$GITHUB_OUTPUT"
+      - if: steps.what.outputs.tests == 'no'
         env:
-          HOME: /root
           ONLY: ${{ inputs.only }}
         run: |
           read -ra names <<< "${ONLY#*:}"
           [ ${#names[@]} -gt 0 ] || { echo "::error::Name at least one source"; exit 1; }
-          if [[ $ONLY == fetch:* ]]; then node scripts/build-data.mjs "${names[@]}"; else node scripts/live.mjs "${names[@]}"; fi
+          npm ci --ignore-scripts
+          if [[ $ONLY == fetch:* ]]; then node scripts/build-data.mjs "${names[@]}"; exit; fi
+          npx playwright install --with-deps chromium
+          node scripts/live.mjs "${names[@]}"
   test:
     needs: plan
-    if: ${{ !startsWith(inputs.only, 'fetch:') && !startsWith(inputs.only, 'live:') }}
+    if: needs.plan.outputs.tests == 'yes'
     name: ${{ matrix.engine == 'webkit' && 'Safari engine (WebKit)' || matrix.engine == 'firefox' && 'Firefox' || 'Chrome engine (Chromium)' }}, ${{ matrix.part }} of ${{ endsWith(needs.plan.outputs.parts, '3]') && 3 || 2 }}
     strategy:
       fail-fast: false

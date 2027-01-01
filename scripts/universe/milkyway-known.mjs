@@ -43,10 +43,17 @@ export const GROUPS = [
   ['Vela Remnant', 129.5, -45.6, 4, 287], // Dodson and others 2003
 ];
 
-/** Distances in parsecs of single nebulae, or the HD number of the star that lights it. They win over what the catalogues say. */
+/**
+ * Where the speed of the gas does not tell its distance: [name, galactic longitude from, to, latitude from, to, parsecs]. In the Perseus
+ * Arm it moves so oddly that it seems to be twice as far away as it is (Xu and others 2006, Hachisuka and others 2006).
+ */
+export const SPEED = [['W3, W4 and W5', 133, 138.7, 0, 1.75, 1954]];
+
+/** Distances in parsecs of single nebulae, or the HD number of the star or the cluster that lights it. They win over what the catalogues say. */
 export const FAR = {
   NGC1333: 294, // Ortiz-Leon and others 2018
   IC348: 320,
+  IC446: 720, // Monoceros R1, as IC 447
   NGC1977: 400,
   NGC1980: 400,
   NGC2023: 400,
@@ -81,6 +88,21 @@ export const FAR = {
   'Sh2-313': 'HD 112313', // the star of Abell 35
   'Sh2-142': 2600, // NGC 7380: Chen and others 2011
   'Sh2-237': 2300, // NGC 1931: Lim and others 2015
+  'Sh2-3': 1340, // RCW 120: Russeil 2003
+  'Sh2-100': 8000, // Brand and Blitz 1993
+  'Sh2-109': 1400, // Cygnus X: Rygl and others 2012
+  'Sh2-115': 3000, // the cluster Berkeley 90: Maiz Apellaniz and others 2020
+  'Sh2-158': 2650, // NGC 7538: Moscadelli and others 2009
+  'Sh2-201': 1954, // in the east of W5
+  'Sh2-236': 3300, // the cluster NGC 1893; Brand and Blitz 1993 have 3200
+  'Sh2-284': 4500, // the cluster Dolidze 25: Negueruela and others 2015
+  IC1310: 'Berkeley 50',
+  vdB130: 'vdBergh 130',
+  NGC2183: 780, // Monoceros R2
+  'HII133.712+01.221': 1954, // W3: Xu and others 2006
+  'HII336.515-01.479': 1200, // RCW 108, beside NGC 6188
+  'SNRG343.1-02.3': 2600, // as the pulsar B1706-44 beside it: Dodson and Golap 2002
+  'SNRG284.3-01.8': 3200, // as its pulsar: Klingler and others 2022; Ruiz and May 1986 have 2900
   'SNRG039.7-02.0': 5500, // W50, blown up by SS 433: Blundell and Bowler 2004
   'PNG054.2-03.4': 4600, // the Necklace: Corradi and others 2011
 };
@@ -126,6 +148,102 @@ export const SAME = {
   NGC3586: 'NGC3576',
   NGC1975: 'Sh2-279',
   NGC1973: 'Sh2-279',
+  NGC7538: 'Sh2-158',
+  'HII111.543+00.775': 'Sh2-158',
+  'HII111.567+00.751': 'Sh2-158',
+  IC1470: 'Sh2-156',
+  IC2162: 'Sh2-255',
+  NGC2175: 'Sh2-252',
+  IC2159: 'Sh2-252',
+  NGC7822: 'Sh2-171',
+  NGC2467: 'Sh2-311',
+  NGC1624: 'Sh2-212',
+  NGC6823: 'Sh2-86',
+  NGC6847: 'Sh2-97',
+  NGC6857: 'Sh2-100',
+  'Sh2-99': 'Sh2-100',
+  'HII070.329+01.589': 'Sh2-100',
+  'HII105.635+00.345': 'Sh2-138',
+  NGC6997: 'NGC7000',
+  IC466: 'Sh2-288',
+  IC1283: 'Sh2-37',
+  IC2948: 'IC2944',
+  IC5132: 'NGC7129',
+  IC5133: 'NGC7129',
+  IC5134: 'NGC7129',
+  vdB146: 'NGC7129',
+  'HII105.401+09.886': 'NGC7129',
+  vdB28: 'NGC1555',
+  vdB33: 'NGC1788',
+  vdB36: 'IC2118', // lit by Rigel
+  vdB100: 'IC4592',
+  vdB118: 'NGC6589',
+  'HII133.678+01.212': 'HII133.712+01.221',
+  'HII133.739+01.186': 'HII133.712+01.221',
+  'HII208.921-19.268': 'M42',
+  'HII286.260-00.155': 'IC2599',
+  'HII291.614-00.525': 'NGC3603',
+  'HII295.015-01.861': 'IC2944',
+};
+
+/** What the catalogue of pulsars calls remnants and clusters -> what they are called here. A pulsar -> '': not from the remnant that it says. */
+export const HOME = {
+  S147: 'Simeis 147',
+  Crab: 'Crab Nebula',
+  Vela: 'Vela Remnant',
+  'RX_J0852.0-4622': 'G266.2-1.2',
+  'G106.6+2.9': 'G106.3+2.7',
+  'G327.24-0.13': 'G327.2-0.1',
+  Terzan_6: 'Ter 6',
+  MT91_213: 'Cyg OB2', // the star that J2032+4127 circles
+  'J0633+0632': '', // it moves away from the Rosette Nebula, not from the Monoceros remnant: Danilenko and others 2020
+};
+
+/** Right ascensions with a slip in the catalogue of pulsars, as the names of the pulsars and the places of their neighbours show. */
+export const SLIPS = { 'J0514-4002E': '05:14:06.7', 'J1431-6328': '14:31:21.23' };
+
+/** Names of clusters that were found by looking into known nebulae: Dutra and Bica 2001, Bica and others 2003, Dutra and others 2003. */
+export const EMBEDDED = /^(DBSB|BDSB|DB2001|CBJC|IRAS|W|Sh2) ?\d/;
+
+/**
+ * Other young clusters and the nebula that they are in and mostly light. When Gaia does not confirm the distance of the cluster in the
+ * catalogue of Kharchenko and others 2013, it stands where the nebula stands.
+ */
+export const MEMBERS = {
+  'NGC 7538': 'Sh2-158',
+  'NGC 2175': 'Sh2-252',
+  'NGC 2183': 'NGC2183',
+  'NGC 2467': 'Sh2-311',
+  'NGC 2467-east': 'Sh2-311',
+  'Haffner 18': 'Sh2-311',
+  'Haffner 19': 'Sh2-311',
+  'NGC 1624': 'Sh2-212',
+  'NGC 1893': 'Sh2-236',
+  'NGC 6383': 'Sh2-12',
+  'NGC 6604': 'Sh2-54',
+  'NGC 6823': 'Sh2-86',
+  'Berkeley 59': 'Sh2-171',
+  'Cep OB4': 'Sh2-171',
+  'Berkeley 90': 'Sh2-115',
+  'Dolidze 25': 'Sh2-284',
+  'Markarian 50': 'Sh2-157',
+  'Mayer 1': 'Sh2-173',
+  'SBB 2': 'Sh2-132',
+  'Stock 8': 'Sh2-234',
+  'Stock 18': 'Sh2-170',
+  'vdBergh 92': 'Sh2-296',
+  'vdBergh-Hagen 121': 'IC2944',
+  'vdBergh-Hagen 205': 'IC4628',
+  'IC 2948': 'IC2944',
+  'IC 5146': 'IC5146',
+  'IC 446': 'IC446',
+  'Collinder 95': 'IC447',
+  'vdBergh 80': 'vdB80',
+  'B 30': 'B30',
+  'B 35': 'B35',
+  'Pismis 24': 'NGC6357',
+  'Trumpler 15': 'NGC3372',
+  'Bochum 10': 'NGC3372',
 };
 
 /** Entries that are no nebula of our galaxy: Maffei 1 and 2 are galaxies, the others are clouds in one. */
@@ -157,7 +275,13 @@ export const NAMES = {
   'Sh2-313': ['Abell 35', [], 14, ''],
   'Sh2-64': ['Westerhout 40', ['W40'], 24, ''],
   'Sh2-136': ['Ghost Nebula', [], 32, 'Dust with ghostly figures, lit from inside by stars that are just being born.'],
-  'Sh2-252': ['Monkey Head Nebula', [], 38, ''],
+  'Sh2-252': ['Monkey Head Nebula', ['NGC 2174'], 38, 'Seen in pictures the cloud has the profile of a monkey. The young cluster NGC 2175 in its middle makes it glow.'],
+  'Sh2-158': ['NGC 7538', [], 34, 'Very heavy stars are being born here. One that still hides in its dust is surrounded by a disc hundreds of times as wide as our solar system.'],
+  'Sh2-171': ['NGC 7822', ['Cosmic Question Mark'], 34, 'A wide cloud around the very young cluster Berkeley 59, one of whose stars is among the hottest within three thousand light years.'],
+  'Sh2-311': ['NGC 2467', ['Skull and Crossbones Nebula'], 32, 'One hot star lights up most of this cloud. Groups of younger stars stand around it.'],
+  'Sh2-3': ['RCW 120', ['Green Ring Nebula', 'Gum 58'], 32, 'An almost perfect ring: the light of one hot star has pushed the gas away on all sides. New stars are being born in the rim.'],
+  'HII133.712+01.221': ['Westerhout 3', ['W3', 'W3 Main'], 32, 'Beside the Heart Nebula, and hidden behind dust: one of the closest places where many very heavy stars are being born at once.'],
+  NGC7129: ['NGC 7129', [], 32, 'A rosebud of dust around a group of stars that are hardly a million years old.'],
   'Sh2-261': ["Lower's Nebula", [], 24, ''],
   'Sh2-106': ['Snow Angel Nebula', ['Celestial Snow Angel'], 38, 'A very young, heavy star sends gas out to both sides. A ring of dust around its middle gives the cloud the shape of an hourglass.'],
   'Sh2-206': ['Fossil Footprint Nebula', [], 26, ''],
@@ -185,6 +309,7 @@ export const NAMES = {
   'SNRG320.4-01.2': ['Hand of God', ['Cosmic Hand'], 46, 'In X-rays it looks like a hand reaching for the stars. A small pulsar in its palm, only 20 kilometres wide, drives a cloud of 150 light years.'],
   'SNRG039.7-02.0': ['Manatee Nebula', [], 44, 'The remnant of an exploded star, blown up from inside by the jets of SS 433 until it had the shape of a sea cow.'],
   'SNRG260.4-03.4': ['Puppis A', [], 40, ''],
+  'SNRG027.4+00.0': ['Kes 73', [], 30, 'What is left of a star that exploded about two thousand years ago. In its middle sits the magnetar 1E 1841-045.'],
   'SNRG266.2-01.2': ['Vela Junior', [], 36, 'A young remnant that hides behind the much larger one in Vela. It was only found in 1998, in X-rays.'],
   B59: ['Pipe Nebula', ['Barnard 77', 'Barnard 78', 'Mouthpiece of the Pipe'], 42, 'A dark cloud in the shape of a pipe in front of the bright middle of the Milky Way. This is its mouthpiece, where stars are being born; the bowl is Barnard 78.'],
   B72: ['Snake Nebula', [], 38, 'A dark band in the shape of an S that winds across the stars of Ophiuchus.'],

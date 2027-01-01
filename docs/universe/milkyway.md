@@ -16,6 +16,13 @@ Files: `js/universe/layers/milkyway.js`, `nebulae.js`, `nebulae-great.js`, `nebu
 
 Measured: places, distances, sizes and kinds; the bar's angle (27 degrees) and the arms on our side of the galaxy; periods, slowing and fields of the pulsars. Of the great nebulae also the main structure, as published. Generated: the far side of the galaxy, the branches, clumps and dust of the arms; the depth and the fine detail of every nebula; all shapes of nebulae that are only an entry in a catalogue; the tilt of the beams. The distance of a nebula is, in this order: what `milkyway-known.mjs` says from a paper about it; what its catalogue says; that of the star that lights it, of the star cluster with the same name, or of the group of clouds in that part of the sky; for shed skins of stars what follows from light and width. Only where none of these is known it is guessed from the size. The facts say which of these it is. Every such thing has a `made` text.
 
+What belongs together stands together, also when its parts come from different catalogues:
+
+- **A nebula with several numbers** is there once and answers to all of them. Entries join when they lie on each other and are of about the same size, when they touch and share a number (the WISE catalogue says which region is Sharpless 74 or NGC 7538), or when `SAME` in `milkyway-known.mjs` says so. Places of Sharpless nebulae are those of his coordinates for 1900, which are finer than his galactic ones.
+- **Pulsars** take the distance of the star cluster or the remnant that the ATNF catalogue names (`HOME` translates names such as S147). A remnant that nobody has measured takes the distance of its pulsar. Where the catalogue puts a question mark, the pulsar only moves when its own distance comes from radio waves alone, which is often wrong by a third or more.
+- **Young clusters** whose distance Gaia does not confirm stand in the nebula that they light (`MEMBERS`, and `EMBEDDED` for those that were found by looking into nebulae). `milkyway.mjs` writes them into `core/stars-clusters.json.gz`, so run it again after `stars.mjs`.
+- **Clouds of one group** in the WISE catalogue take the distance of the part whose parallax is measured; in W3, W4 and W5 the speed of the gas says nothing about distance (`SPEED`).
+
 ## Sources
 
 | What                                   | Source                                                                                                               | Terms                                  |
@@ -48,14 +55,14 @@ The names, places and sizes from OpenNGC in `core/milkyway-nebulae.json.gz` stay
 - `milkyway/disc1024.webp`, `disc2048.webp`: four grey tiles, old stars and young stars above, gas and dust below; the root of value / (5, 6, 2, 6). `disc-old/young/gas/dust.webp`: the same, 4096 wide, for fast devices. 40 kiloparsecs a side, the middle in the middle, the Sun to the left.
 - `core/milkyway-nebulae.json.gz`: `{ kinds, names: great nebula → what else it is called in the catalogues, notes: id → [how notable, text], list: [id, name, other names, kind, right ascension, declination, parsecs, how one knows the distance (0 measured, 1 guessed, 2 as what it belongs to, 3 from its light), radius in parsecs] }`.
 - `core/milkyway-looks.json`: how strongly each generated look is lit. `milkyway/nebulae.webp`: 16 by 8 pictures of 128 pixels, light above (root of light / 1.6), dust below; order as `LOOKS` in `nebulae-kinds.js`.
-- `core/milkyway-pulsars.json.gz`: `[name, other names, right ascension, declination, parsecs, 1 if the distance comes from radio waves only, period in seconds, slowing, bits (1 partner, 2 magnetar, 4 Magellanic Clouds, 8 globular cluster), cluster or remnant]`.
+- `core/milkyway-pulsars.json.gz`: `[name, other names, right ascension, declination, parsecs, 1 if the distance comes from radio waves only, period in seconds, slowing, bits (1 partner, 2 magnetar, 4 Magellanic Clouds, 8 globular cluster, 16 not sure that it belongs to the next, 32 open cluster), the cluster or the remnant that it belongs to]`.
 
 ## Building the data again
 
 ```
 python -I scripts/universe/milkyway-maps.py sky  milkyway_2020_8k_gal.exr data/universe/milkyway data/universe/core
 python -I scripts/universe/milkyway-maps.py disc data/universe/milkyway      # numpy, scipy, Pillow, OpenEXR; six minutes
-node scripts/universe/milkyway.mjs <folder with the tables> <hyg41.csv>     # nebulae and pulsars, after stars.mjs
+node scripts/universe/milkyway.mjs <folder with the tables> <hyg41.csv>     # nebulae, pulsars, young clusters; after stars.mjs
 node scripts/universe/milkyway-sprites.mjs                                   # after any change to a shape, a look or the cloud shader
 ```
 

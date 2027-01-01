@@ -455,6 +455,7 @@ await Promise.all([
       pictures[0][1] && pictures.findLastIndex(x => x[1]) < pictures.findIndex(x => !x[1]),
       pictures,
     );
+    check('phone: one that only YouTube shows waits behind all others', !pictures.some(x => x[0] === 'Kuma River'), pictures);
     await p.locator('.camscreen .tile', { hasText: 'Quay' }).evaluate(t => t.scrollIntoView({ block: 'center' }));
     await until(p, () => document.querySelector('.camscreen .tile canvas'));
     const quay = await p.locator('.camscreen .tile', { hasText: 'Quay' }).locator('.cam').innerText();

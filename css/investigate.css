@@ -943,15 +943,15 @@
     display: inline-flex;
   }
   /* one row to be pushed sideways, so that the picture keeps its room */
-  .gbar {
+  .graph .gbar {
     flex-wrap: nowrap;
     overflow-x: auto;
     padding: 7px 8px;
   }
-  .gbar > * {
+  .graph .gbar > * {
     flex: none;
   }
-  .gbar > .grow {
+  .graph .gbar > .grow {
     display: none;
   }
   .gwrap .gcan {

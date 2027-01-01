@@ -25,7 +25,7 @@ import { frugal, saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
-import { borders, countries, countryAt, dest, km, nearestCity, STATES, sun } from '../core/geo.js';
+import { borders, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { dist } from '../core/units.js';
 import { snap } from '../core/net.js';
@@ -562,6 +562,7 @@ function build() {
   /* Aircraft fly on between two answers. From far away a few seconds of that are less than a pixel. */
   let flown = 0;
   whileShown(el, 1000, () => {
+    if (!map.isMoving()) D.words();
     const now = Date.now(),
       z = map.getZoom();
     if (now - flown < (z > 9 ? 900 : z > 6 ? 2900 : 9900) || map.isMoving()) return;
@@ -1643,11 +1644,39 @@ function build() {
     if (i >= 0) choose({ id, d, i });
   };
 
+  /* What the squares of the map have at a spot: 'sea', 'water' for a lake or a river, 'land', or nothing while they are on their way.
+     fine: from close enough that small islands are in them. */
+  function ground(lng, lat) {
+    const at = map.project([lng, lat]),
+      { clientWidth: w, clientHeight: h } = map.getCanvas();
+    if (!map.isSourceLoaded('osm') || at.x < 0 || at.y < 0 || at.x > w || at.y > h) return {};
+    const [f] = map.queryRenderedFeatures(at, { layers: ['water'] });
+    return { on: !f ? 'land' : f.properties.class === 'ocean' ? 'sea' : 'water', fine: map.getZoom() >= 10 };
+  }
+  /* The name of a spot: { title, c: its country, if it is land or a lake of one, coast: [the nearest one, its distance] out at sea }. */
+  function named(lng, lat) {
+    const c = countryAt(lat, lng),
+      { on, fine } = ground(lng, lat);
+    // the outlines are some kilometres off and count the water along the coast to the country: the squares of the map know it better
+    if (c && !(fine && on === 'sea')) return { title: c.n, c };
+    const sea = seaAt(lat, lng, on === 'water' ? 'Water' : 'Sea'),
+      far =
+        sea.km < 10
+          ? `less than ${dist(10, 0)}`
+          : `about ${dist(sea.km < 100 ? 5 * Math.round(sea.km / 5) : 10 * Math.round(sea.km / 10), 0)}`;
+    return {
+      // a rock that no list has: no country is made up for it
+      title: fine && on === 'land' ? (sea.km > 25 ? 'A small island' : sea.name.replace(/^Sea/, 'Land')) : sea.name,
+      say: c?.say,
+      coast: sea.coast && `${sea.coast[0].toUpperCase()}${sea.coast.slice(1)}, ${far}`,
+    };
+  }
+
   async function place(lng, lat, look) {
     await borders().catch(() => {});
-    const c = countryAt(lat, lng),
+    const { title, c, coast, say: why = c?.say } = named(lng, lat),
       d = {
-        title: c?.n || 'Open water',
+        title,
         placeName: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
         sub: 'This spot on the map',
         by: 'A spot chosen on the map',
@@ -1656,7 +1685,8 @@ function build() {
       },
       again = () => S.sel === d && select(d, [lng, lat], { quiet: true });
     const { M, v, shapes, key } = S.choro || {};
-    if (c?.say) d.facts.push(['Disputed', c.say]);
+    if (coast) d.facts.push(['Nearest coast', coast]);
+    if (why) d.facts.push(['Disputed', why]);
     /* A figure with the year it is from, where the countries have different ones. */
     const figure = k => {
       const [last, year] = v.gone?.get(k) || [];
@@ -1679,10 +1709,12 @@ function build() {
     select(d, [lng, lat]);
     say(`Selected: ${d.title}.`);
     enrich(d, lat, lng);
+    // pressed before the squares of the map were there
+    if (!ground(lng, lat).on) map.once('idle', () => S.sel === d && named(lng, lat).title !== title && place(lng, lat, look));
     const near = await nearestCity(lat, lng).catch(() => null);
     if (near) {
-      // one across the border says so
-      const over = c && c.a2 !== '-99' && near.cc !== c.a2 ? ` (${regionName(near.cc)})` : '';
+      // one across the border says so, and out at sea every one
+      const over = !c || (c.a2 !== '-99' && near.cc !== c.a2) ? ` (${regionName(near.cc)})` : '';
       d.facts.unshift(['Nearest city', `${near.name}${over}, ${dist(near.d, 0)}`]);
       if (near.d < 30) {
         const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
@@ -1865,7 +1897,7 @@ function build() {
       // what was selected in the meantime matters more
       if (document.activeElement === canvas && spoke < moved) {
         const c = map.getCenter().wrap(),
-          there = countryAt(c.lat, c.lng)?.n || 'open water';
+          there = named(c.lng, c.lat).title;
         say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.items(), 'item')} in view.`);
       }
     }, 300),

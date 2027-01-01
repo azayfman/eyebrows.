@@ -9,7 +9,7 @@ import { cameraWords, clocks, farZone, placeWords, pointedWords, shotAt, shotTim
 import { km, sun } from '../js/core/geo.js';
 import { onward, way } from '../js/core/earth.js';
 import { areaOf } from '../js/map/measure.js';
-import { geoLink, parseCoords, readGeoLink } from '../js/core/coords.js';
+import { geoLink, notAName, parseCoords, readGeoLink } from '../js/core/coords.js';
 import { moment } from '../js/crime/time.js';
 import zoneOf from '../vendor/tz-lookup.js';
 const { check, done } = checks('geomath');
@@ -485,8 +485,10 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
   const said = t => {
     const r = listShapes(t);
     return r.features
-      .map(({ geometry: { coordinates: c }, properties: p }) =>
-        [+c[1].toFixed(4), +c[0].toFixed(4), p.name, p.desc, p.time].filter(Boolean).join(' '),
+      .map(({ geometry: { type, coordinates: c }, properties: p }) =>
+        (type === 'Point' ? [+c[1].toFixed(4), +c[0].toFixed(4), p.name, p.desc, p.time] : [type, c.flat(3).join(), p.name])
+          .filter(Boolean)
+          .join(' '),
       )
       .concat(r.without ? `without ${r.without}` : [])
       .join('; ');
@@ -510,6 +512,55 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
       'X,Y,name\n13.4,52.5,Berlin\n13.05,52.4,Potsdam',
       '52.5 13.4 Berlin; 52.4 13.05 Potsdam',
     ],
+    [
+      'lines and areas in WKT, longitude first',
+      'WKT,name\n"LINESTRING (2.2945 48.8584, 2.3 48.86)",Way\n"MULTILINESTRING Z ((2.2945 48.8584 35, 2.3 48.86 36))",Ways\n"POLYGON ((2 48, 3 48, 3 49, 2 48))",Park\n"POINT (2.2945 48.8583)",Tower',
+      'LineString 2.2945,48.8584,2.3,48.86 Way; MultiLineString 2.2945,48.8584,35,2.3,48.86,36 Ways; Polygon 2,48,3,48,3,49,2,48 Park; 48.8583 2.2945 Tower',
+    ],
+    ['one by itself, without quotation marks', 'LINESTRING(2.2945 48.8584, 2.3 48.86)', 'LineString 2.2945,48.8584,2.3,48.86'],
+    [
+      'as a database writes it',
+      'id;the_geom\n1;SRID=4326;LINESTRING M (2.2945 48.8584 0, 2.3 48.86 1)',
+      'LineString 2.2945,48.8584,2.3,48.86',
+    ],
+    [
+      'GeoJSON in a cell',
+      'name,geojson\nWay,"{""type"":""LineString"",""coordinates"":[[2.2945,48.8584],[2.3,48.86]]}"',
+      'LineString 2.2945,48.8584,2.3,48.86 Way',
+    ],
+    [
+      'a line that is cut off gives no place',
+      'WKT,name\n"LINESTRING (2.2945 48.8584, 2.3",Way\n"POINT (2.2945 48.8583)",Tower',
+      '48.8583 2.2945 Tower; without 1',
+    ],
+    [
+      'a point that is no shape',
+      '48.8583, 2.2945 the meeting point (2 km north) of all',
+      '48.8583 2.2945 the meeting point (2 km north) of all',
+    ],
+    [
+      'the directions in columns of their own',
+      'lat,ns,lon,ew,name\n40.7128,N,74.0060,W,New York\n33.8568,S,151.2153,E,Sydney',
+      '40.7128 -74.006 New York; -33.8568 151.2153 Sydney',
+    ],
+    [
+      'also without names of columns',
+      'New York,N,40.7128,W,74.0060\nSydney,S,33.8568,E,151.2153',
+      '40.7128 -74.006 New York; -33.8568 151.2153 Sydney',
+    ],
+    [
+      'as programs for photos write them',
+      'file,GPSLatitude,GPSLatitudeRef,GPSLongitude,GPSLongitudeRef\na.jpg,"33 deg 51\' 24.5""",South,"151 deg 12\' 55""",East',
+      '-33.8568 151.2153 a.jpg',
+    ],
+    ['O for west beside E', 'latitude,longitude,ns,eo\n48.8,2.3,N,E\n40.7,74,N,O', '48.8 2.3; 40.7 -74'],
+    ['the wind is no direction of a place', 'lat,lon,wind,name\n48.5,2.5,N,A\n49.5,3.5,S,B', '48.5 2.5 A; 49.5 3.5 B'],
+    [
+      'degrees, minutes and seconds in columns of their own',
+      'name,lat_deg,lat_min,lat_sec,lat_dir,lon_deg,lon_min,lon_sec,lon_dir\nNew York,40,42,46,N,74,0,21.6,W\nSydney,33,51,24.5,S,151,12,55,E',
+      '40.7128 -74.006 New York; -33.8568 151.2153 Sydney',
+    ],
+    ['a box is its middle', 'name,lat_min,lat_max,lon_min,lon_max\nA,48,49,2,3', '48.5 2.5 A'],
     ['x and y with other words around', 'OID;POINT_Y;POINT_X;Title\n1;52,5;13,4;Berlin', '52.5 13.4 Berlin'],
     ['degrees and minutes', 'lat,lon\n"48°51\'30""N","2°17\'40""E"\n48.85 N,2.29 W', '48.8583 2.2944; 48.85 -2.29'],
     ['no names of columns', 'Tower,48.8583,2.2945\nBridge,51.5055,-0.0754', '48.8583 2.2945 Tower; 51.5055 -0.0754 Bridge'],
@@ -531,6 +582,21 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
     ],
   ])
     check(`a list: ${what}`, said(list) === want, said(list));
+  let why = '';
+  try {
+    listShapes('lat,ns,lon,eo\n48.8,N,2.3,O');
+  } catch (e) {
+    why = e.message;
+  }
+  check('the letter O alone is not guessed', /The letter O means west in French.*Write W or E/.test(why), why);
+  const line = 'LINESTRING (2.2945 48.8584, 2.3 48.86)';
+  check(
+    'a line is no single position in the search, and the reader is told where it goes',
+    parseCoords(line) === null &&
+      /a line or an area.*Import/.test(notAName(line)) &&
+      parseCoords('POINT (2.3 48.86)')?.join() === '48.86,2.3',
+    [parseCoords(line), notAName(line)],
+  );
 }
 
 /* ---- the address ---- */

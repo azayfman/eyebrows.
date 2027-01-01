@@ -61,6 +61,7 @@ export function geoTab() {
     asked = 0, // counts place searches, so that a slow one cannot move the pin later
     stop = null, // ends the questions about an earlier pin
     onClick = null, // set while something is measured or drawn
+    measuring = false,
     stopMeasuring = () => {},
     bubble = null; // the little window that names what was pressed
   const held = [], // each tells whether a point that can be moved is at this spot of the map
@@ -86,19 +87,12 @@ export function geoTab() {
       },
       changed: () => write(),
       movable: f => held.push(f),
+      measuring: () => measuring,
       /** The next presses on the map go to f(lat, lon) and not to the pin. text says what to press. Without f it is over. */
       press(f, text, stop) {
         if (f) stopMeasuring();
         onClick = f;
-        set(hint, f && [h('span', text), btn('Stop', stop, 'sm')]);
-        hint.hidden = !f;
-        // on a phone the map is large until then
-        if (f) big0 ??= big;
-        big = !!f || (big0 ?? big);
-        if (!f) big0 = null;
-        sizes();
-        wrap.classList.toggle('drawing', !!f);
-        if (f) X.look();
+        over(f && [h('span', text), btn('Stop', stop, 'sm')]);
       },
       /** A place that was worked out, chosen by the reader. */
       goTo(r) {
@@ -230,6 +224,17 @@ export function geoTab() {
 
   /* ---- a phone: the map above, the panel below ---- */
   const wide = btn('', () => ((big = !big), sizes()), 'sm bigger');
+  /** Something is drawn on the map: these things stand over it meanwhile, and on a phone it is large. Without them it is over. */
+  function over(content) {
+    set(hint, content);
+    hint.hidden = !content;
+    if (content) big0 ??= big;
+    big = !!content || (big0 ?? big);
+    if (!content) big0 = null;
+    sizes();
+    wrap.classList.toggle('drawing', !!content);
+    if (content) X.look();
+  }
   /** The map is small while the panel is read, and stays in sight above it. */
   function sizes() {
     const low = !big && !!(pin || tab === 'sun');
@@ -490,10 +495,26 @@ export function geoTab() {
         () => {
           on = !on;
           if (on) sunny.still();
+          measuring = on;
           onClick = on ? (lat, lon) => (pts.push([lon, lat]), draw()) : null;
           pts = [];
           mb.setAttribute('aria-pressed', on);
-          mb.textContent = on ? 'Stop measuring' : 'Measure';
+          // on a phone the length stands over the map, like what to press: a bar that grows would push the map away from the finger
+          const phone = on && compact();
+          mb.textContent = on && !phone ? 'Stop measuring' : 'Measure';
+          over(
+            phone && [
+              out,
+              h(
+                'div',
+                { class: 'row' },
+                undo,
+                btn('Stop', () => mb.click(), 'sm'),
+              ),
+            ],
+          );
+          if (!phone) mb.after(undo, out);
+          wrap.classList.toggle('drawing', on); // the pin does not lie in the way
           draw();
         },
         'sm',

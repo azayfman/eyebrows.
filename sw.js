@@ -237,6 +237,7 @@ const FILES = [
 // Those of the Universe wait until somebody has opened it, and some libraries until they are used: see later().
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
+  'js/core/isles.js', // small islands and tips of land, for the same
   'js/core/districts.js', // names that are parts of a city
   'js/core/regions.js', // names of states, seas and deserts for the search
   'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude

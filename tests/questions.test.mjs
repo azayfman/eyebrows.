@@ -174,13 +174,16 @@ await together(
             'Last changed': '7 Sept 2026',
             'Runs at': 'Host Example Inc., Norway',
             'Registrar (sold the name)': 'Names Example Inc.',
+            'Other sites on its server': 'at least 47',
           }),
-          held = add('domain', 'held.example', { Registered: '1 Feb 2015' }),
+          held = add('domain', 'held.example', { Registered: '1 Feb 2015', Server: 'Hosting Example Ltd' }),
+          more = add('domain', 'more.example', { 'Other sites on its server': '25 or more' }),
           acme = add('org', 'Acme Holdings Ltd', { Founded: '1990', 'Registered in': 'Norway', Revenue: '5 million' }),
           gamma = add('org', 'Gamma Ltd', { Founded: '1 May 2001' }),
           moon = add('vessel', 'Sea Moon', { Built: '2003', Shipyard: 'Example Yard' });
         add('org', 'Names Example Inc.', {}, bought, 'registered through');
         add('org', 'Holder Example Inc.', {}, held, 'registered to');
+        add('org', 'Holder of More Ltd', {}, more, 'registered to');
         add('event', 'Example breach', { Date: '2 Dec 2020' }, held, 'was breached');
         add('org', 'Beta Ltd', { Founded: '2005', Founder: 'Bob Example' });
         add('person', 'Ann Example', { Born: '7 Oct 1952' }, acme, 'has director');
@@ -194,6 +197,9 @@ await together(
           ['Who registered bought.example?', /^Nobody is named for that[^]*Names Example Inc\.[^]*\nRegistered: 9 Oct 2007$/, false],
           ['By whom was bought.example registered?', nobody, false],
           ['Who changed bought.example?', /^Nobody is named for that[^]*\nLast changed: 7 Sept 2026$/, false],
+          ['Who serves bought.example?', /^Nobody is named for that[^]*\nOther sites on its server: at least 47$/, false],
+          ['Who serves more.example?', nobody, false],
+          ['Who serves held.example?', /^Server: Hosting Example Ltd$/, true],
           ['Who runs bought.example?', /^Runs at: Host Example Inc\., Norway$/, true],
           ['Who registered held.example?', /^held\.example registered to Holder Example Inc\.$/, true],
           ['Which company registered held.example?', /\nheld\.example registered to Holder Example Inc\.$/, true],

@@ -75,7 +75,10 @@ const jobs = [
     check('the way it was heading, while a parked one stays', Math.abs(now.lat - 40.7) < 0.001 && now.parked === -73.8, now);
     check('the map and the ring around the chosen one go with it', now.drawn > first[0] && now.at > first[0], now);
     check('and nobody is asked for that', asked.length === 1, asked);
-    await p.evaluate(() => S.map.panBy([40, 30], { duration: 0 }));
+    await p.evaluate(() => {
+      S.state.planes.viewAt = Date.now(); // on a slow machine the question that comes every 45 seconds may be due
+      S.map.panBy([40, 30], { duration: 0 });
+    });
     await until(p, () => !S.map.isMoving() && S.map.loaded());
     check('a small move needs no new question', asked.length === 1, asked);
     await p.evaluate(() => S.map.jumpTo({ center: [-80, 40.7] }));
@@ -237,7 +240,16 @@ const jobs = [
     const at = await words();
     check('what the edge means stands on the map, where nothing covers it', at);
     await p.evaluate(() => S.map.jumpTo({ center: [-75, 41.5], zoom: 5.3 }));
-    check('and finds another place when the map was moved', await words(at));
+    const then = await words(at);
+    check('and finds another place when the map was moved', then);
+    // a panel that is opened over them
+    await p.evaluate(() => {
+      const q = S.map.project(S.map.getStyle().sources['V-planes~~'].data.features[0].geometry.coordinates),
+        r = S.map.getCanvas().getBoundingClientRect();
+      document.body.insertAdjacentHTML('beforeend', `<div id="over" style="position:fixed;z-index:99;left:${r.left + q.x - 20}px;top:${r.top + q.y - 20}px;width:40px;height:40px"></div>`); // prettier-ignore
+    });
+    check('and when a panel is opened over them', await words(then));
+    await p.evaluate(() => document.getElementById('over').remove());
     await p.evaluate(() => S.map.jumpTo({ center: [-75, 41.5], zoom: 9 }));
     check('from closer by there is no edge and there are no words', await until(p, () => !S.map.getStyle().sources['V-planes~~'].data.features.length)); // prettier-ignore
     check('no errors with colours and routes', !errs.length, errs);

@@ -1718,6 +1718,10 @@ main {
   body:has(.radiobar:not([hidden])) {
     --radio: 46px;
   }
+  /* the bar stands right below the header, whose soft edge would lie over the name */
+  body:has(.radiobar:not([hidden])) #top::after {
+    display: none;
+  }
   .radiobar {
     order: 1;
     height: 46px;
@@ -2336,13 +2340,18 @@ main {
 .look:hover {
   background-color: #b9a2e81f;
 }
+/* the name has the larger part of the line, however long the list of its sources is */
 .look .t {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .look small {
+  max-width: 40%;
   color: var(--faint);
   font-size: 12px;
   text-align: right;
+  overflow-wrap: break-word;
 }
 .look.done small {
   color: var(--good);

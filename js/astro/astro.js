@@ -101,7 +101,6 @@ function readDate(v, tell = toast) {
 }
 
 const GREENWICH = { name: 'Greenwich', lat: 51.48, lon: 0 };
-/** The place that somebody looks at in another part of the app, if it has a name. */
 /** The place in an address such as #/astro/sky/41.8781,-87.6298,Chicago, or null. The address then forgets it, so that Back does not set it again. */
 function inAddress() {
   const [la, lo, ...name] = (location.hash.split('/')[3] || '').split(',');
@@ -113,8 +112,9 @@ function inAddress() {
     return null;
   }
 }
+/** The place that somebody looks at in another part of the app, or null. */
 const elsewhere = () =>
-  here()?.name ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
+  here() ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
 
 export async function astro() {
   const S = {
@@ -740,6 +740,7 @@ export async function astro() {
             l,
             btn(`Look up “${q}” on the internet`, () => outside(q), 'sm'),
           );
+        if (q === S.place.name) return set(out); // "My location" and "your pin 12 km from Oslo" are in no list
         outside(q);
       };
     return panel(

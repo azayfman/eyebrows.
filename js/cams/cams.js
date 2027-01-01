@@ -357,7 +357,7 @@ export async function cameras() {
     same = btn('', () => show(here(), { secret: here().own }), '', { hidden: true });
   function offerHere() {
     const p = here();
-    same.hidden = !p?.name || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
+    same.hidden = !p || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
     same.textContent = p ? 'Near ' + (p.own ? 'your location' : p.name) : '';
   }
 

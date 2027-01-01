@@ -71,14 +71,10 @@ for (const [on, opts] of [
     check(`${on}: and does not move by itself`, !(await near(59.9, 10.7)));
     await t.p.click('.strip button:text-is("Show Oslo")');
     await t.ok('one press, and its card is there', () => document.querySelector('.seltitle')?.textContent === 'Oslo');
-    await t.ok(
-      'and the map goes there',
-      async () => {
-        const c = (await import('./js/map/map.js')).worldView().map.getCenter();
-        return Math.hypot(c.lat - 59.9, c.lng - 10.7) < 1.5;
-      },
-      null,
-    );
+    // asked from here: waitForFunction does not wait for what an async function finds out
+    let there = false;
+    for (let n = 0; n < 200 && !(there = await near(59.9, 10.7)); n++) await t.p.waitForTimeout(150);
+    check(`${on}: and the map goes there`, there, await t.p.evaluate(center));
     await t.not('then it is offered no longer', button, ['.strip', 'Show Oslo']);
 
     // Crime keeps its board while the map is out of the page

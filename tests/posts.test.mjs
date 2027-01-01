@@ -309,6 +309,28 @@ await together(
             post('coast', 'Flash Flood Warning for Los Angeles', 'https://warn.example/alerts/?state=CA'),
             post('coast', 'Flood Warning for Kern County', 'https://warn.example/alerts/?state=CA'),
           ]),
+          // or when they have nothing in common at all
+          unlike: names([
+            post('coast', 'High wind in Fresno', 'https://warn.example/alerts/?state=CA'),
+            post('coast', 'Flood watch for San Diego', 'https://warn.example/alerts/?state=CA'),
+          ]),
+          // an article that its paper posts once more when there is more to say
+          update: names([
+            post('paper', 'Bridge collapse in Springfield kills 3', 'https://news.example/bridge'),
+            post('paper', 'UPDATE: Bridge collapse in Springfield kills 5', 'https://news.example/bridge'),
+          ]),
+          study: names([
+            post('paper', 'The new report on ocean heat is out', 'https://news.example/science/oceans'),
+            post('paper', 'The new study of the oceans shows record heat', 'https://news.example/science/oceans'),
+          ]),
+          kana: names([
+            post('kisho', '大雨 警報 熊本県', 'https://warn.example/alerts/list'),
+            post('kisho', '大雨 警報 鹿児島県', 'https://warn.example/alerts/list'),
+          ]),
+          claims: names([
+            post('robot', 'Gang claims a new victim: acme.example', 'https://leaks.example/group/gang'),
+            post('robot', 'Gang claims a new victim: beta.example', 'https://leaks.example/group/gang'),
+          ]),
           // one article, twice in the words of the paper and once in those of a reader
           again: names([
             post('paper', 'Why the ground shook', 'https://news.example/why'),
@@ -337,6 +359,11 @@ await together(
       );
       check('three warnings with the page of their state are three rows', groups.warnings.length === 3, groups.warnings);
       check('and so are two that begin nearly alike', groups.twoWarnings.length === 2, groups.twoWarnings);
+      check('two warnings without a word in common are two rows', groups.unlike.length === 2, groups.unlike);
+      check('so are two victims that only differ in their web address', groups.claims.length === 2, groups.claims);
+      check('and warnings in a script without capitals', groups.kana.length === 2, groups.kana);
+      check('an article that is posted once more with other numbers is one row', groups.update.length === 1, groups.update);
+      check('also when its second headline says it in other words', groups.study.length === 1, groups.study);
       check('an article that its paper names twice is still one row', groups.again.join() === 'paper+paper+reader', groups.again);
       check('an app that is advertised under two earthquakes does not join them', groups.app.join() === 'a,b', groups.app);
       check('robots: no errors', !errs.length, errs.join(' | '));

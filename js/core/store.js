@@ -44,6 +44,7 @@ export const secret = {
   /** Returns false when the browser refused to store it. */
   set: (k, v, keep) =>
     box(() => {
+      if (vault.exists() && v !== secret.get(k)) more(true);
       sessionStorage.removeItem(P + 'key.' + k);
       localStorage.removeItem(P + 'key.' + k);
       if (v) (keep ? localStorage : sessionStorage).setItem(P + 'key.' + k, v);
@@ -100,7 +101,16 @@ export async function unlock(v, pass) {
 const FITS = P + 'keylock',
   mark = v => box(() => (v ? sessionStorage.setItem(FITS, v) : sessionStorage.removeItem(FITS))),
   inUse = () => KEYS.some(k => secret.get(k)),
-  forgetKeys = () => (mark(), KEYS.forEach(k => secret.set(k)));
+  // whether this tab has something else than the lock: a key that was only meant for the tab, or one that the browser refused to lock
+  MORE = P + 'keymore',
+  more = yes => box(() => (yes ? sessionStorage.setItem(MORE, 1) : sessionStorage.removeItem(MORE))),
+  forgetKeys = () => (mark(), KEYS.forEach(k => secret.set(k)), more()),
+  /* What other tabs should no longer use: all keys, or only those that they have from the lock that is gone. */
+  tellTabs = all => {
+    const at = Date.now();
+    box(() => sessionStorage.setItem(GONE, at)); // it has done so itself, and what it gets from now on is newer
+    put('keysgone', { at, all });
+  };
 export const vault = {
   exists: () => !!get('vault'),
   /** Whether this tab does not know what is in the lock: nobody has opened it here, or another tab has changed it since. */
@@ -109,11 +119,13 @@ export const vault = {
   async close(pass) {
     if (vault.locked()) return false;
     const keys = secret.all(),
-      was = get('vault')?.iv,
-      made = await lock(keys, pass);
+      was = get('vault')?.iv;
+    if (!Object.keys(keys).length) return false; // the browser did not take them: an empty lock would hide that
+    const made = await lock(keys, pass);
     if (get('vault')?.iv !== was || !put('vault', made)) return false; // another tab was faster
     mark(made.iv);
     for (const [k, v] of Object.entries(keys)) secret.set(k, v, false);
+    more();
     return true;
   },
   /** Puts the keys back for this tab. False when the passphrase is wrong. */
@@ -125,8 +137,11 @@ export const vault = {
     if (box(() => sessionStorage.getItem(FITS))) for (const k of KEYS) secret.set(k);
     mark(v.iv);
     for (const [k, x] of Object.entries(keys)) if (KEYS.includes(k)) secret.set(k, x, false);
+    more(KEYS.some(k => secret.get(k) && !keys[k]));
     return true;
   },
+  /** Whether this tab has a key that is not in the lock. It would be gone with the tab. */
+  lacks: () => vault.exists() && !vault.locked() && !!box(() => sessionStorage.getItem(MORE)),
   /** Locks them again: this tab forgets the open copies, and so does every other one (see guard). */
   shut() {
     if (!vault.exists()) return false;
@@ -134,7 +149,19 @@ export const vault = {
     put('shut', Date.now());
     return true;
   },
-  drop: () => (mark(), put('vault', undefined)),
+  /** The lock goes. Other tabs forget what they have from it: this tab says from now on which keys there are, and where. */
+  drop(all = false) {
+    const was = vault.exists();
+    mark();
+    more();
+    put('vault', undefined);
+    if (was || all) tellTabs(all);
+  },
+  /** All keys go, in every open tab. */
+  clear() {
+    forgetKeys();
+    vault.drop(true);
+  },
 };
 /* Cases and evidence can have a lock of their own (js/core/sealed.js does the work, js/caselock.js asks for the passphrase). What it
    is made of lies here, so that everybody can see at once whether there is one, and in the database beside what it locks: another
@@ -204,14 +231,30 @@ export class Locked extends Error {
 /* What a passphrase has opened does not stay open for weeks, as a tab on a phone does: after some hours without a touch it is
    locked again, and a tab that wakes up looks first. */
 export const IDLE = 4; // hours
-const USED = P + 'used';
+const USED = P + 'used',
+  GONE = P + 'gone'; // the last time that keys were taken away which this tab knows of
 let guarding = false;
 export function guard(onShut) {
   if (guarding) return;
   guarding = true;
   const used = () => +box(() => sessionStorage.getItem(USED)) || 0,
     touch = () => box(() => sessionStorage.setItem(USED, Date.now())),
+    gone = () => {
+      const { at, all } = get('keysgone', {}),
+        seen = +box(() => sessionStorage.getItem(GONE)) || 0;
+      if (!(at > seen)) return;
+      box(() => sessionStorage.setItem(GONE, at));
+      // a tab that is new has nothing to forget, and one whose keys have nothing to do with the lock keeps them
+      if (!seen && !used()) return;
+      if (!inUse() || !(all || box(() => sessionStorage.getItem(FITS)))) return;
+      // kept without a lock since: those are the new ones, and only the copies in this tab are old
+      for (const k of KEYS) box(() => sessionStorage.removeItem(P + 'key.' + k));
+      mark();
+      more();
+      dispatchEvent(new Event('hb:keys'));
+    },
     look = () => {
+      gone();
       const keys = vault.exists() && inUse(),
         cases = caseLock.on() && !caseLock.shut();
       if (!keys && !cases) return;
@@ -237,7 +280,7 @@ export function guard(onShut) {
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, here, true);
   addEventListener('hb:keys', touch);
   addEventListener('storage', e => {
-    if (e.key === P + 'shut' || e.key === P + 'caseshut') look();
+    if ([P + 'shut', P + 'caseshut', P + 'keysgone'].includes(e.key)) look();
     // locked in another tab: what this one shows was open until now
     if (e.key === P + 'caselock' && e.newValue && !e.oldValue && caseLock.shut()) forgetCases();
     if (e.key === P + 'caselock' && !e.newValue) lockGone().catch(console.error);

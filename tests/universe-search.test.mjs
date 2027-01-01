@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { SLOW, browser, checks, context, open, serve } from './lib.mjs';
 import { kindsFor } from '../js/universe/hud/kinds.js';
-import { ANSWERS, EVERYDAY, answer, key, plain, query, rate, slips } from '../js/universe/names.js';
+import { ANSWERS, EVERYDAY, answer, asNumber, key, plain, query, rate, slips } from '../js/universe/names.js';
 import { PLACES } from '../js/universe/look/places.js';
 const { check, done } = checks('universe-search');
 
@@ -52,6 +52,26 @@ check(
   'slips are counted',
   slips('andromida', 'andromeda', 2) === 1 && slips('sautrn', 'saturn', 2) === 1 && slips('abc', 'xyz', 1) > 1,
 );
+// the card says "Asteroid 50,001", and whoever types just that must find it
+for (const [typed, want] of [
+  ['Asteroid 50,001', 'asteroid 50001'],
+  ['50,001', '50001'],
+  ['50 001', '50001'],
+  ['50.001', '50001'],
+  ['50’001', '50001'],
+  ['asteroid no. 433', 'asteroid 433'],
+  ['Asteroid number 99,942', 'asteroid 99942'],
+  ['minor planet 433', 'asteroid 433'],
+  ['#433', '433'],
+  ['(99,942) Apophis', '99942 Apophis'],
+  ['HD 209,458 b', 'HD 209458 b'],
+  // and these stay as they are
+  ...['(2024 YR4)', '2024 YR4', '47 Tucanae', 'M 1-2', 'PSR B1257+12', 'Kepler-186 f', '55 Cancri e', '12,34', 'no'].map(x => [
+    x,
+    x,
+  ]),
+])
+  check(`"${typed}" is read as "${want}"`, asNumber(typed) === want, asNumber(typed));
 
 /* ---- in the running app ---- */
 const site = await serve(),
@@ -307,6 +327,40 @@ check(
   stars.ranks.every((r, i) => !i || r <= stars.ranks[i - 1]) && !stars.twice && stars.on,
   stars,
 );
+
+/* ---- asteroids by their numbers, in every way that a number is written ---- */
+{
+  // as long as the rest of the catalogue has not come, a satellite that has this number too is no answer
+  const early = await uni(`return (await U.items.hits('Asteroid 50,001', 9)).map(h => h.item.id)`);
+  check('"Asteroid 50,001" gives no satellite', !early.some(id => id.startsWith('sat:')), early);
+  await page.waitForFunction(
+    () => ['asteroid 50001', 'asteroid 60123'].every(id => document.querySelector('canvas.space').universe.items.find(id)),
+    null,
+    { timeout: 20000 * SLOW },
+  );
+  const ROCKS = {
+      'Asteroid 50001': 'asteroid 50001',
+      'Asteroid 50,001': 'asteroid 50001',
+      'asteroid number 50,001': 'asteroid 50001',
+      'asteroid 5000': '5000 IAU',
+      '99,942': '99942 Apophis',
+      '(99,942) Apophis': '99942 Apophis',
+      'asteroid no. 433': '433 Eros',
+      '#433': '433 Eros',
+      'minor planet 433': '433 Eros',
+    },
+    found = await first(Object.keys(ROCKS));
+  for (const [w, id] of Object.entries(ROCKS)) check(`"${w}" gives ${id} first`, found[w]?.id.startsWith(id), found[w]);
+  // the number alone can also be that of a satellite: both are offered
+  for (const w of ['50001', '50,001', '50 001']) {
+    const ids = await uni(`return (await U.items.search(x, 4)).map(i => i.id)`, w);
+    check(`"${w}" offers the asteroid`, ids.includes('asteroid 50001'), ids);
+  }
+  // whatever is written on a card is found by it, and the number needs no second time beside it
+  const cards = ['Asteroid 50,001', 'Asteroid 60,123'],
+    got = await uni(`const out = []; for (const w of x) { const [h] = await U.items.hits(w, 3); out.push([h?.item.name, h?.by || '', h?.whole].join()); } return out;`, cards); // prettier-ignore
+  check('the name on the card of an asteroid finds it', got.join('|') === cards.map(n => `${n},,true`).join('|'), got);
+}
 
 /* ---- what people type who do not know how a thing is called here ---- */
 const EASY = {

@@ -56,6 +56,7 @@ export async function cameras() {
     most = () => (compact() ? 2 : 6);
   let auto = pref('cams.auto', !calm),
     at = null, // { name, lat, lon, own }, { area }, { text } or { mine }
+    picked = pref('cams.at', null)?.t || 0, // when something was last chosen here
     chosen = false, // the reader chose that here; otherwise it is everywhere, or the place from another part of the app
     again = null, // how the list was left, when Back brings it once more
     far = false, // the reader wants the nearest live video, however far away it is
@@ -335,7 +336,8 @@ export async function cameras() {
             ? { mine: true }
             : { name: p.own ? OWN : p.name, lat: p.lat, lon: p.lon, ...(p.own && { own: true }) };
     chosen = !lent;
-    if (!lent) put('cams.at', at || undefined);
+    if (!quiet) picked = Date.now();
+    if (!lent) put('cams.at', at ? { ...at, t: picked } : undefined);
     const was = quiet && left.get(addressOf(at));
     again = was?.kind === kind.value ? was : null;
     far = !!again?.far;
@@ -380,7 +382,7 @@ export async function cameras() {
         { maximumAge: 6e5, timeout: 15e3 },
       );
     }),
-    // the place that was looked at in another part of the app
+    // the place that was looked at in another part of the app since then
     same = btn('', () => show(here()), '', { hidden: true }),
     newer = h('div', { class: 'row camoffer' });
   /*
@@ -390,7 +392,7 @@ export async function cameras() {
   let from = null; // how far down the list was when it began to float
   function offerHere() {
     const p = here();
-    same.hidden = !p || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
+    same.hidden = !p || p.by === 'cams' || p.at < picked || (at?.lat === p.lat && at?.lon === p.lon);
     same.textContent = p ? 'Near ' + (p.own ? OWN : p.name) : '';
     const low = !same.hidden && el.isConnected && me.getBoundingClientRect().top < el.getBoundingClientRect().top;
     from = low ? el.scrollTop : null;

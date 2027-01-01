@@ -1,13 +1,15 @@
-# Runs the same tests in the engines behind Safari and Firefox after every change of the code.
+# Runs the same tests in the engines behind Safari and Firefox after every change of the code, and in all three engines for a change
+# that is only offered (the monthly ones of Dependabot), so that a red or green mark stands there before anybody accepts it.
 # It is separate from publishing on purpose: it never holds the site up, and a failure shows as its own red mark on the commit.
 name: Other browsers
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Test files to run, by the start of their names, for example "map media". Leave empty for all.'
+        description: 'Test files to run, by the start of their names, for example "map media". Leave empty for all. "fetch: alpr" asks the sources of these copies instead, "live: search" sources that the page asks itself: some refuse the machines of GitHub.'
         type: string
         default: ''
       engines:
@@ -22,19 +24,59 @@ concurrency:
   group: browsers-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
+  # Which image the browsers come in
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - id: name
+        run: bash .github/scripts/playwright.sh
+  # Whether a source answers the machines of GitHub shows only there. It is asked once and nothing is kept.
+  ask:
+    needs: image
+    if: startsWith(inputs.only, 'fetch:') || startsWith(inputs.only, 'live:')
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.image.outputs.name }}
+      options: --ipc=host
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - shell: bash
+        env:
+          HOME: /root
+          ONLY: ${{ inputs.only }}
+        run: |
+          read -ra names <<< "${ONLY#*:}"
+          [ ${#names[@]} -gt 0 ] || { echo "::error::Name at least one source"; exit 1; }
+          if [[ $ONLY == fetch:* ]]; then node scripts/build-data.mjs "${names[@]}"; else node scripts/live.mjs "${names[@]}"; fi
   test:
-    name: ${{ matrix.engine == 'webkit' && 'Safari engine (WebKit)' || matrix.engine == 'firefox' && 'Firefox' || 'Chrome engine (Chromium)' }}, ${{ matrix.part }} of 2
+    needs: image
+    if: ${{ !startsWith(inputs.only, 'fetch:') && !startsWith(inputs.only, 'live:') }}
+    name: ${{ matrix.engine == 'webkit' && 'Safari engine (WebKit)' || matrix.engine == 'firefox' && 'Firefox' || 'Chrome engine (Chromium)' }}, ${{ matrix.part }} of ${{ inputs.only && 2 || 3 }}
     strategy:
       fail-fast: false
       matrix:
         # publishing already tests with Chromium, so it is only added when this is started by hand for a branch
-        engine: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["webkit","firefox"]' || inputs.engines == 'all' && '["webkit","firefox","chromium"]' || format('["{0}"]', inputs.engines)) }}
-        part: [1, 2]
+        engine: ${{ fromJSON(github.event_name == 'push' && '["webkit","firefox"]' || (github.event_name == 'pull_request' || inputs.engines == 'all') && '["webkit","firefox","chromium"]' || format('["{0}"]', inputs.engines)) }}
+        # all tests are dealt out to three machines, a few to two
+        part: ${{ fromJSON(inputs.only && '[1,2]' || '[1,2,3]') }}
     runs-on: ubuntu-latest
-    # Playwright's own image has the browsers and all they need. Installing them piece by piece stood still too often.
-    # The number has to be the one in package-lock.json: tests/publishing.test.mjs looks.
     container:
-      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      image: ${{ needs.image.outputs.name }}
       options: --ipc=host
     timeout-minutes: 30
     permissions:
@@ -55,7 +97,7 @@ jobs:
           HOME: /root # Firefox wants a home that belongs to whoever starts it
           BROWSER: ${{ matrix.engine }}
           ONLY: ${{ inputs.only }}
-          PART: ${{ matrix.part }}/2
+          PART: ${{ matrix.part }}/${{ inputs.only && 2 || 3 }}
           TRIAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           code=0

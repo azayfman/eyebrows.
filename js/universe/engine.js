@@ -170,7 +170,7 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   };
   /** How far away something is looked at from, in km from its middle. */
-  U.viewing = item => (item.view ? item.view : (item.r || 1) * 4);
+  U.viewing = item => (typeof item.view === 'function' ? item.view() : item.view || (item.r || 1) * 4);
   /**
    * Is there at once. id: an item or its id. far: distance in km (default: a good view). from: direction from the thing to the camera;
    * without it a side that is lit. Returns false when the thing has no place at this time.

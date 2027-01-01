@@ -1,4 +1,5 @@
 # GitHub offers newer versions of the workflows' actions and of the test tools once a month, each as one change to accept or not.
+# browsers.yml tests such a change, with the image of the browsers that belongs to it (README, Libraries).
 version: 2
 updates:
   - package-ecosystem: github-actions

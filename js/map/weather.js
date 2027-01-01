@@ -9,14 +9,53 @@ const shape = (geometry, properties) => ({ type: 'Feature', geometry, properties
   COLOUR = ['', 'Green', 'Yellow', 'Orange', 'Red'], // of the services that belong to MeteoAlarm
   color = level => LAYERS.storms.key[4 - level][0],
   cap = s => s.charAt(0).toUpperCase() + s.slice(1),
-  time = ([, , from, until], now) => (Date.parse(from) > now ? `${when(from)} to ${when(until)}` : `Now, until ${when(until)}`);
+  // a warning without an end holds until its service takes it back
+  holds = (until, now) => !until || Date.parse(until) > now,
+  time = ([, , from, until], now) =>
+    Date.parse(from) > now
+      ? until
+        ? `${when(from)} to ${when(until)}`
+        : `From ${when(from)}, no end given`
+      : until
+        ? `Now, until ${when(until)}`
+        : 'Now, no end given';
+/* What the kinds of MeteoAlarm are about. Its feeds only have short labels for them, such as "Coastalevent" and "Snow-ice". */
+const KIND = {
+  wind: 'Strong wind',
+  'snow ice': 'Snow or ice',
+  thunderstorm: 'Thunderstorms',
+  thunderstorms: 'Thunderstorms',
+  fog: 'Fog',
+  'high temperature': 'Heat',
+  'low temperature': 'Cold',
+  coastalevent: 'High waves or flooding at the coast',
+  'forest fire': 'Danger of forest fires',
+  forestfire: 'Danger of forest fires',
+  avalanche: 'Danger of avalanches',
+  avalanches: 'Danger of avalanches',
+  rain: 'Heavy rain',
+  flooding: 'Floods',
+  flood: 'Floods',
+  'rain flood': 'Rain that may cause floods',
+  'marine hazard': 'Danger at sea',
+  drought: 'Drought',
+};
+/** Words of a weather service, easier to read: "HeavySnow Advisory" and "ALERTA AMARILLA" are written by machines. */
+const readable = s => cap(s === s.toUpperCase() ? s.toLowerCase() : s.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')),
+  kindName = s =>
+    KIND[
+      s
+        .toLowerCase()
+        .replace(/[-_ ]+/g, ' ')
+        .trim()
+    ] || readable(s);
 
 /** Every area in Europe that its weather service warns for, in the colour of the strongest warning. */
 export async function europe() {
   const [s, areas] = await Promise.all([snap('warnings'), snap('warnareas')]),
     now = Date.now(),
     all = s.data.rows
-      .map(([cc, name, where, l]) => ({ cc, name, where, l: l.filter(w => Date.parse(w[3]) > now) }))
+      .map(([cc, name, where, l]) => ({ cc, name, where, l: l.filter(w => holds(w[3], now)) }))
       .filter(x => x.l.length),
     use = all
       .map(x => ({ ...x, rings: typeof x.where === 'string' ? areas.data[x.where] : x.where }))
@@ -40,12 +79,12 @@ export async function europe() {
       const { cc, name, l } = use[i],
         [level, kind] = l[0];
       return {
-        title: cap(kind) + (l.length > 1 ? ` and ${plural(l.length - 1, 'more warning')}` : ''),
+        title: kindName(kind) + (l.length > 1 ? ` and ${plural(l.length - 1, 'more warning')}` : ''),
         sub: `${name}, ${regionName(cc)}`,
         kind: 'Weather warning',
         facts: [
           ['Highest level', `${LEVEL[level]} (${COLOUR[level].toLowerCase()})`],
-          ...l.slice(0, 12).map(w => [`${cap(w[1])}, ${COLOUR[w[0]].toLowerCase()}`, time(w, now)]),
+          ...l.slice(0, 12).map(w => [`${kindName(w[1])}, ${COLOUR[w[0]].toLowerCase()}`, time(w, now)]),
         ],
         text: 'Issued by the country’s own weather service and passed on by MeteoAlarm. Delays are possible. For the newest, and for what to do, see MeteoAlarm or the service itself.',
         links: [['Open MeteoAlarm', `https://meteoalarm.org?region=${cc === 'GB' ? 'UK' : cc}`]],
@@ -56,14 +95,25 @@ export async function europe() {
   };
 }
 
+const listed = l => l.reduce((n, w) => n + w[2], 0),
+  /* until when the warnings of one kind hold: some services, above all in China, often give no end */
+  ends = (n, until, open) =>
+    !until
+      ? 'no end given'
+      : `${n - open > 1 ? 'the last ' : ''}until ${when(until)}` + (open ? `, ${num(open)} with no end given` : '');
 /** The countries that neither MeteoAlarm nor the US service covers: one ring for each, with how many warnings are in force. */
 export async function others() {
   const [s, m] = await Promise.all([snap('warnings'), byCode()]),
     now = Date.now(),
     rows = s.data.world
       .map(([cc, , total, l]) => {
-        const ended = l.filter(w => !(Date.parse(w[3]) > now)).reduce((n, w) => n + w[2], 0);
-        return { cc, c: m.get(cc), n: total - ended, l: l.filter(w => Date.parse(w[3]) > now) };
+        // of a kind whose last given end is over, those without an end still hold
+        const left = l
+          .map(([level, event, n, until, places, open = 0]) =>
+            Date.parse(until) > now ? [level, event, n, until, places, open] : [level, event, open, '', places, open],
+          )
+          .filter(w => w[2]);
+        return { cc, c: m.get(cc), n: total - listed(l) + listed(left), l: left };
       })
       .filter(x => x.l.length),
     d = points(
@@ -75,15 +125,15 @@ export async function others() {
         title: `${regionName(cc)}: ${plural(n, 'weather warning')}`,
         sub: `The strongest is ${LEVEL[l[0][0]].toLowerCase()}`,
         kind: 'Weather warnings of a country',
-        facts: l.map(([level, event, count, until, places]) => [
-          cap(event),
+        facts: l.map(([level, event, count, until, places, open]) => [
+          readable(event),
           h(
             'div',
-            h('div', `${num(count)}, ${LEVEL[level].toLowerCase()}, the last until ${when(until)}`),
+            h('div', `${num(count)}, ${LEVEL[level].toLowerCase()}, ${ends(count, until, open)}`),
             places.length && h('div', { class: 'note' }, places.join('; ') + (count > places.length ? ' and more' : '')),
           ),
         ]),
-        text: 'Drawn in the middle of the country, not where the warnings are. In the words of the country’s own weather service.',
+        text: 'Drawn in the middle of the country, not where the warnings are. In the words of the country’s own weather service. A warning without an end holds until the service takes it back.',
         links: [['Open the WMO’s map of warnings', 'https://severeweather.wmo.int/']],
       }),
       fromSnap(s),
@@ -96,10 +146,9 @@ export async function others() {
     parts: LAYERS.storms.key.map(([c], k) => ({
       color: c,
       of: d.rows.map(x => {
-        const listed = x.l.reduce((n, w) => n + w[2], 0),
-          own = x.l.filter(w => w[0] === 4 - k).reduce((n, w) => n + w[2], 0);
+        const own = listed(x.l.filter(w => w[0] === 4 - k));
         // the list of a country holds its strongest kinds; what is not in it is as weak as the last one or weaker
-        return own + (4 - k === x.l.at(-1)[0] ? x.n - listed : 0);
+        return own + (4 - k === x.l.at(-1)[0] ? x.n - listed(x.l) : 0);
       }),
     })),
     frame: s.updated + d.rows.map(x => x.n).join(),

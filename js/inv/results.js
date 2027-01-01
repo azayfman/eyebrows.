@@ -48,6 +48,8 @@ function small(parts, most, sep = ' ') {
     : h('p', { class: 'fine' }, start);
 }
 const sentences = s => s.split(/(?<=[.!?”])\s+(?=[\p{Lu}“"\d])/u);
+/** A long detail ends after a whole word, with a sign that there is more: half a number would be a wrong one. */
+const short = s => (s.length > 200 ? s.slice(0, 200).replace(/[\s,;]+\S*$/, '') + ' …' : s);
 const web = v => /^https?:\/\//.test(v);
 const filled = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
 /** Keeps what is being read in its place while something is put in above it. */
@@ -133,7 +135,7 @@ export function results(title) {
     const { i } = r,
       details = [...filled(i.facts).filter(([k]) => k !== 'Title'), ...filled(i.about)]
         .filter(([, v]) => String(v) !== i.label)
-        .map(([k, v]) => `${k}: ${String(v).slice(0, 160)}`),
+        .map(([k, v]) => `${k}: ${short(String(v))}`),
       [word, look] = SURE[r.sure],
       name = i.facts?.Title || i.label,
       to = i.url || (web(i.label) ? i.label : ''),

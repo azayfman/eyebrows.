@@ -203,13 +203,13 @@ export function bars(rows, { fmt = num, color = 'var(--c1)', onpick, max = 12, l
         : h('span', { class: 'k', title: r[0] }, r[0]),
       h(
         'span',
-        { title: `${r[0]}: ${fmt(r[1])}` },
+        { title: `${r[0]}: ${fmt(r[1], r)}` },
         h('span', {
           class: 'b',
           style: { display: 'block', width: Math.max(1, (len ? len(r[1]) : r[1] / top) * 100) + '%', background: r[2] || color },
         }),
       ),
-      h('span', { class: 'v' }, fmt(r[1])),
+      h('span', { class: 'v' }, fmt(r[1], r)),
     ]),
     rest > 0 && h('p', { class: 'fine', style: { gridColumn: '1 / -1' } }, `and ${num(rest)} more`),
   );

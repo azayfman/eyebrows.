@@ -104,8 +104,8 @@ const light = ([, la, lo], at) => [at ?? Date.now(), Date.now() - HOUR].every(t 
  * Looks at the first part of every picture. rows: [name, latitude, longitude, picture, owner, ...]. Gives { dark, day }: the addresses
  * that show nothing (an error, no picture, one older than `days`, a sign, or the same as other cameras of this owner), and the date of
  * those older than a day. What shows nothing is looked at twice more, as a whole, because a server may be writing that file just now and
- * a car may blind a camera for a moment; what only begins like a sign is looked at as a whole too. An owner whose pictures nearly
- * all look dark is left alone: then something else is wrong.
+ * a car may blind a camera for a moment; so is what only begins like a sign, and what gave no answer, which says nothing about the camera. An owner whose pictures
+ * nearly all look dark is left alone: then something else is wrong.
  */
 export async function pictures(rows, { lanes = 8, wait = 20e3, time = 10 * 60e3, days = 7, from = 0.15, same = 3 } = {}) {
   const seen = new Map(),
@@ -124,18 +124,24 @@ export async function pictures(rows, { lanes = 8, wait = 20e3, time = 10 * 60e3,
       return {};
     }
   };
+  const waiting = new Set(camera.keys()), // those whose last look gave no answer
+    closed = new Set(); // servers that do not want to be asked
   const look = async (url, whole) => {
+    const was = seen.get(url),
+      most = whole && !(was?.size > 4e6) ? Infinity : PART,
+      headers = { 'user-agent': UA, ...(most === PART && { range: `bytes=0-${PART - 1}` }) };
+    waiting.add(url);
     try {
-      const was = seen.get(url),
-        most = whole && !(was.size > 4e6) ? Infinity : PART,
-        headers = { 'user-agent': UA, ...(most === PART && { range: `bytes=0-${PART - 1}` }) },
-        a = await fetch(url, { headers, signal: signal(wait) });
+      const a = await fetch(url, { headers, signal: signal(wait) });
       if (!a.ok) {
         const text = [401, 403].includes(a.status) ? await a.text() : void (await a.body?.cancel());
         // the stores of Amazon say "access denied" for a file that is not there
-        if ([404, 410, 416, 500, 502, 503, 504].includes(a.status) || text?.includes('<Code>AccessDenied</Code>'))
-          seen.set(url, { dark: true, gone: a.status < 500 });
-        else return 'refused';
+        if (![404, 410, 416, 500, 502, 503, 504].includes(a.status) && !text?.includes('<Code>AccessDenied</Code>')) {
+          closed.add(new URL(url).host);
+          return 'refused';
+        }
+        waiting.delete(url);
+        seen.set(url, { dark: true, gone: a.status < 500 });
         return;
       }
       const parts = [];
@@ -154,25 +160,27 @@ export async function pictures(rows, { lanes = 8, wait = 20e3, time = 10 * 60e3,
         sizes = [...(was?.sizes || []), ...(size ? [size] : [])],
         // a sign stays the same, a camera that is blinded goes on making new pictures
         blinded = glare && new Set(sizes).size > 1;
+      waiting.delete(url);
       seen.set(url, {
         ...signature(b.subarray(0, PART)),
-        dark: !isPicture(b) || drawn(b, size) || (empty && !blinded),
+        dark: !isPicture(b) || drawn(b, size, light(camera.get(url), at)) || (empty && !blinded),
         doubt,
         size,
         sizes,
         at,
       });
     } catch {
-      // no answer says nothing about the camera
+      return 'refused'; // a server that hardly ever answers would take all the time
     }
   };
   await ask([...camera.keys()], url => look(url), { lanes, time });
   let again = [...seen].filter(([, x]) => x.dark || x.doubt).map(x => x[0]);
   for (const pause of [0, MINUTE]) {
+    again = [...new Set([...again, ...[...waiting].filter(u => !closed.has(new URL(u).host))])];
     if (!again.length || end - Date.now() < pause) break;
     await sleep(pause);
     await ask(again, url => look(url, true), { lanes, time: end - Date.now() });
-    again = again.filter(u => seen.get(u).dark && !seen.get(u).gone);
+    again = again.filter(u => seen.get(u)?.dark && !seen.get(u).gone);
   }
   const dark = new Set(),
     day = new Map();

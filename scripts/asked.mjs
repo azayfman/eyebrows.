@@ -347,7 +347,7 @@ export const UNASKED = Object.fromEntries(
       browser.dataspace.copernicus.eu bsky.app comptroller.texas.gov contentcredentials.org creativecommons.org data.worldbank.org
       deflock.me droughtmonitor.unl.edu egov.sos.state.or.us eventhorizontelescope.org exoplanetarchive.ipac.caltech.edu
       explore.panoramax.fr explorer.ooni.org firms.modaps.eosdis.nasa.gov fts.unocha.org github.com go.ifrc.org gpsjam.org haveibeenflocked.com ica.justice.gov.il
-      images.nasa.gov internetstiftelsen.se ioda.inetintel.cc.gatech.edu lens.google.com main.un.org mapterhorn.com meteoalarm.org
+      images.nasa.gov internetstiftelsen.se ioda.inetintel.cc.gatech.edu lens.google.com main.un.org maps.google.com mapterhorn.com meteoalarm.org
       nasstatus.faa.gov ned.ipac.caltech.edu news.ycombinator.com open-meteo.com opencellid.org opendatacommons.org openphish.com
       orcid.org osintframework.com ourairports.com panoramax.fr platform.claude.com portwatch.imf.org ransomwhe.re
       sanctionssearch.ofac.treas.gov science.nasa.gov search.gleif.org sensor.community service.ct.gov severeweather.wmo.int
@@ -363,7 +363,7 @@ export const UNASKED = Object.fromEntries(
     'needs the key of a reader': 'api.shodan.io',
     'the player for videos, which says nothing to a page': 'www.youtube-nocookie.com www.youtube.com',
     'a name inside a file, or an example':
-      'gexf.net graphml.graphdrawing.org www.w3.org example.org your-relay.example.workers.dev',
+      'gexf.net graphml.graphdrawing.org www.opengis.net www.w3.org example.org your-relay.example.workers.dev',
   }).flatMap(([why, hosts]) =>
     hosts
       .trim()

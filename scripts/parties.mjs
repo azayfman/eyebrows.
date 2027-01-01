@@ -3,6 +3,8 @@
 // Rows are those of sanctions.mjs, with three parts that are not written to the file: [9] the number of the United Nations,
 // [10] the numbers of papers and [11] all birthdays, of which the details only give the first few.
 
+import { FORM, readings } from '../js/inv/readings.js';
+
 /** A name as its words in alphabetical order, so that "DOE, John" and "John Doe" are the same. */
 export const nameKey = s =>
   String(s)
@@ -26,17 +28,19 @@ export const names = l => {
   }
   return [...by.values()];
 };
-/* What a company is, in English and in Russian written with our letters: one list writes “JSC Example”, another “Example AO”. */
-const FORM = new Set(
-  'the of and ao oao pao zao ooo aktsionernoe aktsionernoye obshchestvo obschestvo publichnoe publichnoye otkrytoe otkrytoye zakrytoe zakrytoye s ogranichennoi ogranichennoj ogranichennoy otvetstvennostyu otvetstvennostju jsc pjsc ojsc cjsc joint stock public open closed private company companies co corp corporation inc incorporated ltd limited liability llc plc gmbh ag sa sal sarl srl spa bv nv fze llp pte pty'.split(
-    ' ',
-  ),
-);
 const bare = key =>
-  key
-    .split(' ')
-    .filter(w => !FORM.has(w))
-    .join(' ');
+    key
+      .split(' ')
+      .filter(w => !FORM.has(w))
+      .join(' ') || key,
+  // Ltd and Limited are one word
+  LONG = { ltd: 'limited', co: 'company', corp: 'corporation', inc: 'incorporated' },
+  spelled = key =>
+    key
+      .split(' ')
+      .map(w => LONG[w] || w)
+      .sort()
+      .join(' ');
 
 /* ---- birthdays ---- */
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
@@ -172,8 +176,13 @@ const MAIN = 3, // both lists lead with it, and 2: one of them does
  */
 export function joinedLists(all) {
   const R = all.map((r, i) => {
-      const keys = [...new Set([r[1], ...(r[4] || [])].map(nameKey).filter(Boolean))],
-        person = r[2] === 'individual';
+      const all = [r[1], ...(r[4] || [])],
+        person = r[2] === 'individual',
+        keys = [...new Set(all.map(nameKey).filter(Boolean))],
+        // “Haqqani Network (HQN)” on one list is “Haqqani Network” on another. The EU writes its other names in 24 languages
+        read = person ? [] : all.map((n, i) => readings(n, !i || r[0] !== 'EU')),
+        plain = l => l.map(nameKey).filter(Boolean).map(bare),
+        lead = person ? keys.slice(0, 1) : [...new Set(plain([r[1], ...(read[0]?.lead || [])]))];
       return {
         i,
         r,
@@ -181,9 +190,11 @@ export function joinedLists(all) {
         type: r[2],
         person,
         keys,
-        short: person ? keys : [...new Set(keys.map(k => bare(k) || k))],
+        lead, // all that it is called in the first place
+        short: person ? keys : [...new Set([...lead, ...plain(all), ...read.flatMap(o => plain([...o.lead, ...o.also]))])],
         born: person ? birthdays(r[11] || r[7]) : [],
         papers: (r[10] || []).filter(x => person || (x.length > 8 && !office(x))),
+        brief: person ? [] : (r[10] || []).filter(x => x.length < 9), // another company has the same one in another country
         sites: (r[6] || []).filter(x => /^(?:Site|Email) /.test(x)),
       };
     }),
@@ -251,11 +262,10 @@ export function joinedLists(all) {
   // the same papers, and something of the name too: some numbers are a slip of the pen, or those of the company above
   for (const [x, y] of alike(x => x.papers, 12))
     if (
-      x.person || x.list !== y.list
-        ? together(x, y) && (may(x, y) || x.short[0] === y.short[0])
-        : meet(x.short, y.short) && may(x, y)
+      x.person || x.list !== y.list ? together(x, y) && (may(x, y) || meet(x.lead, y.lead)) : meet(x.short, y.short) && may(x, y)
     )
       join(x, y);
+  for (const [x, y] of alike(x => x.brief, 12)) if (x.list !== y.list && together(x, y) > 1 && may(x, y)) join(x, y);
   // born on the same day. One list has somebody twice only when both records have one name in common, word for word
   for (const [x, y] of alike(x => real(x.born), 99))
     if (x.list === y.list ? meet(x.keys, y.keys) : x.keys.some(a => y.keys.some(b => within(a, b)))) join(x, y);
@@ -263,11 +273,11 @@ export function joinedLists(all) {
   /* by name */
   const fit = ([x, y]) => {
       const same = x.short.filter(k => y.short.includes(k)),
-        at = k => (k === x.short[0]) + (k === y.short[0]),
+        at = k => x.lead.includes(k) + y.lead.includes(k),
         level = Math.max(...same.map(at), x.person && full(x.keys[0], y.keys[0]) ? 1 : 0) + 1,
         best = same.filter(k => at(k) >= Math.max(...same.map(at))),
         site = meet(x.sites, y.sites),
-        exact = x.keys.filter(k => y.keys.includes(k)).length;
+        exact = x.keys.filter(k => y.keys.some(q => q === k || spelled(q) === spelled(k))).length;
       return {
         x,
         y,
@@ -295,19 +305,22 @@ export function joinedLists(all) {
       })
       .sort((a, b) => b.points - a.points),
     those = new Map(), // a row -> all that fit it
-    /** Whether two records of one list are about the same: the same main name, and nothing that differs. */
-    twins = (x, y) =>
+    /**
+     * Whether two records of one list are about the same: the same main name, and nothing that differs. Two reasons, such as Burma and
+     * North Korea, are no difference when by, the record of another list, has both.
+     */
+    twins = (x, y, by) =>
       x.list === y.list &&
       (x.person
         ? birth(x.born, y.born) > 0 && (x.keys[0] === y.keys[0] || x.keys.some(a => y.keys.some(b => full(a, b))))
-        : x.short[0] === y.short[0] &&
-          reason(x) === reason(y) &&
+        : meet(x.lead, y.lead) &&
+          (reason(x) === reason(y) || (clash(x, y) && [x, y].every(z => meet(about(z), about(by))))) &&
           [x.sites, x.papers].every((l, i) => !l.length || ![y.sites, y.papers][i].length || meet(l, [y.sites, y.papers][i]))),
     /** Whether something else on the list of y fits x just as well. */
     rival = (f, x, y) =>
       those.get(x).some(g => {
         const z = g.x === x ? g.y : g.x;
-        return g !== f && g.points >= f.points && z.list === y.list && first(z.i) !== first(y.i) && !twins(z, y) && may(x, z);
+        return g !== f && g.points >= f.points && z.list === y.list && first(z.i) !== first(y.i) && !twins(z, y, x) && may(x, z);
       });
   for (const f of fits) for (const x of [f.x, f.y]) (those.get(x) || those.set(x, []).get(x)).push(f);
   for (const f of fits) {
@@ -315,7 +328,8 @@ export function joinedLists(all) {
     if (first(x.i) === first(y.i) || !may(x, y) || rival(f, x, y) || rival(f, y, x)) continue;
     // one list has somebody twice when there are two reasons, such as Iran and Ukraine, and then under several equal names
     const again = x.person ? twins(x, y) : f.level === MAIN && f.more && x.r[3] !== y.r[3];
-    if (x.list === y.list ? again : of(y).every(q => of(x).every(p => p.list !== q.list || twins(p, q)))) join(x, y);
+    if (x.list === y.list ? again : of(y).every(q => of(x).every(p => p.list !== q.list || twins(p, q, p === x ? y : x))))
+      join(x, y);
   }
 
   return [...parties.values()].map(l => {

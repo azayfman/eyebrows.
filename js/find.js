@@ -1,7 +1,7 @@
 // The search at the top: one box for places, screens, map layers, things in the Universe and lookups. While somebody types, nothing
 // is sent anywhere: everything comes from lists that belong to the app. Only "Go" and the last lines of the list ask outside.
 import { h, set, fold, spinner, toast, debounce, plural } from './core/dom.js';
-import { ASKED, findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
+import { ASKED, eitherWay, findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
 import { snap } from './core/net.js';
 import { BOARDTABS, LAYERNAMES, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
 import { GROUPS, MEASURES, MODULES } from './map/layers.js';
@@ -68,6 +68,8 @@ const places = {
             same: true,
           }),
         ];
+      // a link that does not say which of its numbers is the latitude: both places, and the reader sees which one is meant
+      if (eitherWay(q.text)) return (await findPlaces(q.text)).map(p => to({ ...p, sure: true, same: true }));
       const found = await localPlaces(q.text).catch(() => []),
         l = found.map(p => to({ ...p, others: p.same ? found.filter(o => o !== p && o.same) : [] })),
         code = /^[a-z]{3,4}$/i.test(q.text) && q.text.toUpperCase();
@@ -228,15 +230,17 @@ const lookups = {
           return [];
         }
       kinds = kinds.filter(k => DESK[k]);
-      const as = k => `as ${/^[aei]/.test(DESK[k][1]) ? 'an' : 'a'} ${DESK[k][1]}`;
+      const as = k => `as ${/^[aei]/.test(DESK[k][1]) ? 'an' : 'a'} ${DESK[k][1]}`,
+        // what it is looked up as can be written otherwise: a letter O in a vehicle number is a zero
+        other = k => (w.maybe?.kind === k ? w.maybe : { label });
       const line = (k, sure) => ({
         ...(sure
           ? { name: label, sub: `Look it up ${as(k)}${w.note ? `. ${w.note}` : ''}` }
-          : { name: `Look up “${label}” ${as(k)}` }),
+          : { name: `Look up “${other(k).label}” ${as(k)}`, sub: other(k).note }),
         score: 4,
         sure,
         further: !sure, // only an offer
-        pick: () => go.lookup(DESK[k][0], k, label),
+        pick: () => go.lookup(DESK[k][0], k, sure ? label : w.maybe?.kind === k ? text : label),
       });
       if (sure && kinds.length) return kinds.map(k => line(k, true));
       if (label.length < 3 || parseCoords(text)) return [];
@@ -399,7 +403,7 @@ export function finder(form, input, box, open) {
       h('button', { type: 'button', onclick: () => take(x) }, x.name, x.sub && h('span', { class: 'fine' }, '  ' + x.sub)),
     group = (title, rows) =>
       h('div', { role: 'group', 'aria-label': title }, h('p', { class: 'head', 'aria-hidden': 'true' }, title), rows);
-  function show(q, l, { asked, silent } = {}) {
+  function show(q, l, { asked, silent, note } = {}) {
     const certain = l.some(g => g.id === 'lookups'),
       why = notAName(q.text); // a link or a mistyped position, which is looked up nowhere
     set(
@@ -413,6 +417,7 @@ export function finder(form, input, box, open) {
             ? 'The search for streets and small places did not answer. Check the connection, or try again in a moment.'
             : why || `No place is called “${q.text}”.`,
         ),
+      asked && note && h('p', { class: 'note' }, note),
       l.map(g => group(g.title, g.rows.map(row))),
       q.t.length > 1 &&
         !certain &&
@@ -420,6 +425,7 @@ export function finder(form, input, box, open) {
           l.further.map(row),
           !asked &&
             !why &&
+            !parseCoords(q.text) && // a position is looked up nowhere
             h(
               'button',
               { type: 'button', onclick: () => enter(true) },
@@ -468,8 +474,9 @@ export function finder(form, input, box, open) {
     // a small town that the list knows may share its name with a better known place, which OpenStreetMap can tell
     const found = await findPlaces(text, { ask: true, n: 8 }).catch(() => Object.assign([], { silent: true })),
       had = new Set((await localPlaces(text, 8).catch(() => [])).map(p => p.name + p.sub)),
+      listed = l.find(g => g.id === 'places')?.rows || [], // a position is there already
       more = found
-        .filter(p => !had.has(p.name + p.sub))
+        .filter(p => !had.has(p.name + p.sub) && !listed.some(x => x.name === p.name && x.lat === p.lat && x.lon === p.lon))
         .map(p => ({
           ...p,
           others: found.filter(o => o !== p && fold(o.name) === fold(p.name)),
@@ -490,7 +497,7 @@ export function finder(form, input, box, open) {
       !l.some(g => g.rows[0].score >= 3 && g !== l[0])
     )
       return take(l[0].rows[0]);
-    show(q, l, { asked: true, silent: found.silent });
+    show(q, l, { asked: true, silent: found.silent, note: found.length > 0 && found.why });
     if (further) box.querySelector('button')?.focus();
   }
   const soon = debounce(look, 140);

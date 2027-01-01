@@ -94,6 +94,10 @@ const want = {
     '1HGCM 82633 A004352',
     'VIN: 1HGCM82633A004352',
     'VIN 1hgcm82633a004352',
+    'Vehicle Identification Number: 1HGCM82633A004352',
+    'V.I.N. = 1HGCM82633A004352',
+    'VIN1HGCM82633A004352',
+    '*1HGCM82633A004352*',
     'FIN: WVW-ZZZ-1JZ-XW-000001',
     'WVW ZZZ 1JZ XW 000001',
     '1HGCM82633A0O4352',
@@ -160,9 +164,19 @@ const read = await p.evaluate(async () => {
     vin: read('VIN: 1HGCM 82633 A0O4352'),
     vinWay: ways('1HGCM82633A0O4352'),
     // what only happens to have seventeen signs is no vehicle number
-    other: ['photographer12345', 'UNITED NATIONS 2024', 'Jennifer Lopez 1969', 'FLIGHT NUMBER 12345', 'GOOD MORNING 123456'].map(
-      x => ways(x).kinds.includes('vehicle'),
+    // European numbers have no check character that could tell a slip, so these are only offered
+    maybe: ['WVWZZZ1JZXW00O001', 'WVWZZZIJZXW000001', 'WVW ZZZ 1JZ XW 00O001', 'wvwzzz1jzxw00o001', 'TMBJJ7NE8LOOO0002'].map(
+      ways,
     ),
+    other: [
+      'photographer12345',
+      'UNITED NATIONS 2024',
+      'Jennifer Lopez 1969',
+      'FLIGHT NUMBER 12345',
+      'GOOD MORNING 123456',
+      'mariagonzalez1985',
+      'JOHNBROWNSON12345',
+    ].map(x => ways(x).kinds.includes('vehicle')),
     sure: ways('BA117'),
     name: ways('Boeing'),
     two: ways('Jane Roe'),
@@ -185,6 +199,15 @@ check(
     read.vinWay.label === '1HGCM82633A004352' &&
     /letter O as a zero/.test(read.vinWay.note),
   [read.vin, read.vinWay],
+);
+check(
+  'a European vehicle number with an O or I in it is offered as one, with what was read into it',
+  read.maybe.every(
+    w => !w.sure && w.kinds[0] === 'vehicle' && /^Read as [A-HJ-NPR-Z\d]{17}: the letter [IO]/.test(w.maybe?.note),
+  ) &&
+    read.maybe.slice(0, 4).every(w => w.maybe.label === 'WVWZZZ1JZXW000001' && /username|org/.test(w.kinds.slice(1).join())) &&
+    read.maybe[4].maybe.label === 'TMBJJ7NE8L0000002',
+  read.maybe,
 );
 check('other texts of seventeen signs are none', !read.other.some(Boolean), read.other);
 check(

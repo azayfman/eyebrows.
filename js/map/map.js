@@ -21,7 +21,7 @@ import {
   whileShown,
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { saving, setSaving } from '../core/saver.js';
+import { frugal, saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
@@ -1399,6 +1399,7 @@ function build() {
     const isPlace = at && d.placeName && d.here !== false; // the middle of a country or a sea is no place one looks at
     const picture = d.own ? d.own() : (d.img || d.video || d.yt) && camera(d);
     stopPicture = picture?.stop;
+    if (!frugal()) picture?.peek?.(); // a camera that only sends video shows a picture out of it
     set(
       selB,
       title,

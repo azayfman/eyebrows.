@@ -36,7 +36,6 @@ export async function wall(ctx) {
       ctx.S.select(d, [x.lo, x.la]);
     },
     tiles = wallOf({
-      peek: true,
       onpicture: x => {
         const l = tiles.all();
         tiles.pause();

@@ -948,11 +948,16 @@ for (const [from, to] of [
   const squares = Array.from({ length: 209 }, (_, i) => 'BG' + (10 + i)),
     ring = [[[-112.08, 33.44], [-112.07, 33.44], [-112.07, 33.45], [-112.08, 33.44]]], // prettier-ignore
     called = await ask('phoenix', {
-      look: async () => ({ features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) }),
+      // the table of a new year is looked up in the city's catalogue
+      look: async u =>
+        u.includes('package_show')
+          ? { success: true, result: { resources: [{ name: new Date().getUTCFullYear() + ' Calls for Service', id: 'new' }] } }
+          : { features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) },
       get: async u => {
         asked.push(u);
-        const names = new URL(u).searchParams.get('sql').match(/BG\d+ */g);
-        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID, GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
+        const sql = new URL(u).searchParams.get('sql'),
+          names = sql.match(/BG\d+ */g);
+        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID + /FROM "(.*?)"/.exec(sql)[1], GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
       },
     });
   check(

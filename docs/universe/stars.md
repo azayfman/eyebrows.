@@ -10,7 +10,7 @@ What the part `stars` draws, where its numbers come from, and how to build its f
 - **Constellations**: lines between the real places of their stars, so a figure comes apart when one flies past it. Borders: the official ones of 1930, only for the constellation that is chosen.
 - **Globular clusters**: place, distance, core, half-light radius, edge, mass, light and metals are measured. Their stars are generated from these: as many as can be told apart at that distance, while a soft glow keeps the light of the others and fades when the stars stand apart. In a crowd every star is drawn up to 3.8 magnitudes fainter than it is, or the middle would burn out (`shift` in `starfield.js`).
 - **Open clusters**: place, size, age and number of stars come from a catalogue. Their bright members are real stars of Gaia; the faint ones (below magnitude 12 seen from here) are generated. Two star clouds are too large and too far for single stars of the catalogue: M24 and NGC 206 in the Andromeda Galaxy (`loose` in `stars-clusters.mjs`), all their stars are generated.
-- **What belongs together**: a star that is known to be a member of a cluster or a nebula stands at its distance, since a measured parallax at a few thousand light years can be hundreds of light years off (`INSIDE` in `stars-clusters.mjs`, `PLACED` in `stars-text.mjs`). Young clusters whose distance Gaia does not confirm, and about a hundred stars that light a nebula or have thrown it off (`MOVED` in `milkyway-known.mjs`), are moved into it by `milkyway.mjs`, which has to run after `stars.mjs`.
+- **What belongs together**: a star that is known to be a member of a cluster or a nebula stands at its distance, since a measured parallax at a few thousand light years can be hundreds of light years off (`INSIDE` in `stars-clusters.mjs`, `PLACED` in `stars-text.mjs`). Young clusters whose distance Gaia does not confirm, and the stars that light a nebula or have thrown it off (see `docs/universe/milkyway.md`), are moved into it by `milkyway.mjs`, which has to run after `stars.mjs`.
 
 Gaia measures directions far better than distances. A cluster at 6,000 light years would therefore be drawn out into a needle that points at the Sun. Stars in front of a known cluster whose distance fits within its error are moved to it as far as that error allows; their place in our sky does not change.
 
@@ -23,6 +23,7 @@ Gaia measures directions far better than distances. A cluster at 6,000 light yea
 | Stars with planets                                   | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/)                                                                                              | free with credit                |
 | Globular clusters                                    | [Baumgardt, Hilker and others](https://people.smp.uq.edu.au/HolgerBaumgardt/globular/), [Harris 1996, edition 2010](https://physics.mcmaster.ca/~harris/mwgc.dat) | free for science with credit    |
 | Open clusters                                        | [Kharchenko et al. 2013 (MWSC)](https://heasarc.gsfc.nasa.gov/W3Browse/all/mwsc.html), from NASA's HEASARC                                                        | free with credit                |
+| Types of eight very hot stars                        | Galactic O-Star Spectroscopic Survey: Sota et al. 2011 and 2014, Maíz Apellániz et al. 2016 (VizieR J/ApJS/193/24, 211/10, 224/4)                                 | published facts                 |
 | Figures and borders                                  | [d3-celestial](https://github.com/ofrohn/d3-celestial); borders of the IAU                                                                                        | BSD 3-clause                    |
 | Sizes, masses and ages of about 160 well-known stars | published measurements, written by hand in `stars-text.mjs`                                                                                                       | –                               |
 
@@ -42,14 +43,19 @@ The Gaia archive gives 50,000 rows in one answer and cuts off the rest without a
 - **Names of clusters**: a Caldwell number is never in front, it is hardly used. Old links with such a name still work.
 - **Numbers in texts** (stars of a cluster, planets of a star, light) must fit the facts; the tests compare them.
 - **Planets of a star** are counted from the table of the NASA archive, star by star. Where two stars of a pair have planets of their own, the second one is a star of its own (`PAIRS`: HD 41004 B, HD 133131 B). Pulsars with planets are not in these files, they are in the list of pulsars.
+- **Types that are an old slip** (`TYPES`): eight very hot stars had the type of much cooler ones in HYG. Theirs are from the Galactic O-Star Spectroscopic Survey.
 - **`EXTRA` and `LATE`**: stars that are missing in the sample of Gaia but are known for something. When such a star also stands in the published Gaia files, its number goes into `LATE`, and `stars-index.json` says with `out` ([cube, which star of it]) that it is skipped there. So the large files need not change.
+
+- **Cores of dying stars** (`kind: 'core'`): three stars that throw off a nebula at this moment. They are one to two Suns wide and will be white dwarfs, but are none yet. Sizes from Marcolino and others 2007 (ApJ 654, 1068), Toalá and others 2019 (arXiv 1902.11219) and Herald and Bianchi 2011 (MNRAS 417, 2440), made to go with our distances.
+
+What is called a white dwarf is as small as one: `kindOf()` in `starkind.js` says `faint` for a star that gives much less light than others of its colour and is still wider than four Earths. Most of these stand behind dust, some are bare cores.
 
 ## Files
 
 Numbers lie in planes: first the lowest byte of every number, then the second one of every number, and so on. That packs far better.
 
 - `core/stars-hip.bin.gz`: how many (32 bits), then for all stars x, y, z (32-bit floats, parsecs from the Sun, axes of `space.js`; first all x), brightness × 100 (16 bits), temperature in K (16 bits), step to the next Hipparcos number (16 bits).
-- `core/stars-names.json.gz`: `names` [HIP, name, other names, type]; `more` [id, name, other names, x, y, z, brightness, temperature, type]; `facts` id → [size, mass, age in billions of years, temperature, planets, stars in the system]; `notes` id → [text, how notable, { kind, flat, days, axis }]; `pairs`: companions beside well-known stars.
+- `core/stars-names.json.gz`: `names` [HIP, name, other names, type]; `more` [id, name, other names, x, y, z, brightness, temperature, type]; `facts` id → [size, mass, age in billions of years, temperature, planets, stars in the system]; `notes` id → [text, how notable, { kind, flat, days, axis }]; `pairs`: companions beside well-known stars; `placed`: those in `more` that `milkyway.mjs` has taken from the files of Gaia and put into their nebula.
 - `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest], `out` [cube, which star] for those that are drawn from `stars-names.json.gz` instead.
 - `stars/stars/<n>.bin.gz`: x, y, z as shares of the cube (16 bits each), absolute brightness as (M + 11) × 8 and temperature as log2(T / 1000) × 43 (one byte each). The stars of a cube are sorted by absolute brightness, so the graphics chip gets only the first ones of it: those that can be seen from here.
 - `stars/ids/<n>.bin.gz`: their numbers in the Gaia catalogue, loaded only when somebody asks for the facts of one.

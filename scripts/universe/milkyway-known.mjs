@@ -25,7 +25,7 @@ export const GROUPS = [
   ['Cepheus Flare', 318, 68, 3, 345],
   ['Cepheus Flare, east', 333, 71.5, 2.5, 345],
   ['Around IC 1396', 324.5, 57.5, 1.4, 900],
-  ['Cocoon Nebula', 328.3, 47.3, 0.4, 800],
+  ['Cocoon Nebula', 328.3, 47.3, 0.4, 770], // its star BD+46 3474 in Gaia
   ['Cepheus OB4', 1.2, 67.2, 1.2, 850],
   ['Around NGC 7129', 325.7, 66.2, 0.5, 910],
   ['Monoceros OB1', 98.8, 9.6, 2, 720],
@@ -50,10 +50,10 @@ export const GROUPS = [
 export const SPEED = [['W3, W4 and W5', 133, 138.7, 0, 1.75, 1954]];
 
 /**
- * Distances in parsecs of single nebulae, or the star (number of Henry Draper or of Hipparcos) or the cluster that lights it. They win over what
+ * Distances in parsecs of single nebulae, or the star (number of Henry Draper, Hipparcos or Gaia) or the cluster that lights it. They win over what
  * the catalogues say. A nebula goes to its star where the star is measured better: by Gaia's third catalogue or, when it is near, by Hipparcos.
  * Most numbers in the catalogues of nebulae come from the light of the same star or from the speed of the gas and are good to a fifth at best.
- * Which star it is: Sharpless 1959, Avedisova and Kondratenko 1984, and the paper that is named.
+ * Which star it is: Sharpless 1959, van den Bergh 1966, Avedisova and Kondratenko 1984, Magakian 2003, and the paper that is named.
  */
 export const FAR = {
   'Sh2-1': 'HD 143018', // Pi Scorpii
@@ -96,18 +96,21 @@ export const FAR = {
   IC446: 720, // Monoceros R1, as IC 447
   NGC1977: 400,
   NGC1980: 400,
-  NGC2023: 400,
+  NGC2023: 'HD 37903',
   NGC2071: 400,
   NGC2261: 720, // Hubble's Variable Nebula, with NGC 2264
-  NGC1555: 145, // T Tauri: Galli and others 2018
+  NGC1555: 'HIP 20390', // T Tauri
+  NGC1788: 'Gaia 3213015148094107392', // HD 293815
+  NGC2149: 'Gaia 3005338837787932544', // BD-09 1310
+  NGC2163: 'Gaia 3373609228036492032', // LkHa 208
   NGC2736: 287, // the Pencil is part of the Vela remnant
-  NGC2282: 1650, // Horner and others 1997
+  NGC2282: 'Gaia 3125738079748441344', // HD 289120
   NGC2316: 1100, // Teixeira and others 2004
   NGC2626: 1000, // Vela Molecular Ridge: Liseau and others 1992
   NGC3247: 4160, // Westerlund 2: Vargas Alvarez and others 2013
   IC2599: 2350, // NGC 3324, the Cosmic Cliffs, part of the Carina clouds
-  NGC5367: 670, // Maheswar and others 2004
-  NGC6164: 1150, // HD 148937 in Gaia
+  NGC5367: 'Gaia 6114205804964036096', // the brighter one of a pair, CD-39 8581
+  NGC6164: 'HD 148937',
   NGC6188: 1200, // Ara OB1, with NGC 6193
   NGC7027: 890, // Masson 1989
   NGC3503: 2900, // Pinheiro and others 2010
@@ -115,20 +118,36 @@ export const FAR = {
   IC4955: 2000,
   'Sh2-101': 2200, // the Tulip, beside Cygnus X-1: Miller-Jones and others 2021
   'Sh2-308': 1510, // EZ Canis Majoris in Gaia
-  'Sh2-136': 345, // Cepheus Flare
+  'Sh2-136': 'Gaia 2222370083595582592', // BD+67 1300
   'Sh2-185': 'HD 5394', // Gamma Cassiopeiae
   IC59: 'HD 5394',
   IC63: 'HD 5394',
   IC2220: 'HD 65750',
   IC1287: 'HD 170740',
+  IC1271: 1330, // HD 165052 in the Lagoon Nebula
+  IC444: 1654, // 12 Geminorum, in Sharpless 249
+  IC1995: 'HD 23985', // Barnard saw a glow around this star
+  IC2631: 'HD 97300',
+  IC4591: 'HD 145482', // 13 Scorpii
+  IC4592: 'HD 145502', // Nu Scorpii
+  IC4601: 'HD 147010',
+  IC4678: 'HD 165345',
+  IC4685: 'HD 165921', // 11 Sagittarii
+  IC4812: 'HD 176269',
+  NGC6589: 'Gaia 4094466956957963904', // HD 167638
+  NGC6590: 'Gaia 4094447921663096704', // HD 313095
+  'HII078.869+02.768': 'HIP 100289', // V1685 Cygni: Hillenbrand and others 1995
   'Sh2-12': 1110, // NGC 6383: Cantat-Gaudin and others 2020
   'Sh2-64': 436, // W40: Ortiz-Leon and others 2017
+  'Sh2-252': 2100, // the radio source in it: Reid and others 2009
+  // one group of clouds with a radio source in its middle: Burns and others 2016
+  ...Object.fromEntries([254, 255, 256, 257, 258].map(n => ['Sh2-' + n, 1780])),
   'Sh2-296': 1180,
   'Sh2-310': 1330, // the cluster NGC 2362 in its middle, Tau Canis Majoris
   'Sh2-313': 'HIP 62905', // LW Hydrae, the star of Abell 35
   'Sh2-142': 2600, // NGC 7380: Chen and others 2011
   'Sh2-237': 2300, // NGC 1931: Lim and others 2015
-  'Sh2-3': 1340, // RCW 120: Russeil 2003
+  'Sh2-3': 'Gaia 5973104687505369088', // RCW 120: CD-38 11636, a close pair
   'Sh2-100': 8000, // Brand and Blitz 1993
   'Sh2-109': 1400, // Cygnus X: Rygl and others 2012
   'Sh2-115': 3000, // the cluster Berkeley 90: Maiz Apellaniz and others 2020
@@ -155,6 +174,7 @@ export const FAR = {
 export const MOVED = {
   M8: [88469, 88581], // 9 Sagittarii, HD 165052
   M16: [89753],
+  M17: [89963], // HD 168625
   M20: [88333], // HD 164492
   NGC281: [4121],
   NGC1333: [16243],
@@ -162,37 +182,55 @@ export const MOVED = {
   NGC2071: [27309],
   NGC2237: [31149, 31303], // HD 46223, HD 46485: Mahy and others 2009
   NGC2359: [35378], // WR 7
-  NGC3372: [52308, 52444, 52488, 52526, 52628], // WR 22, HD 93028, WR 24, QZ Carinae, HD 93403
+  NGC3372: [52308, 52405, 52444, 52488, 52526, 52628], // WR 22, HD 92964, HD 93028, WR 24, QZ Carinae, HD 93403
+  M42: [26345], // HD 37209
+  NGC1981: [26234], // HD 37016
+  NGC6188: [81651], // HD 150041
+  NGC6250: [83008, 83039],
   NGC6726: [93449], // R Coronae Australis
-  IC348: [17465],
-  IC1396: [106886, 106774, 106937], // HD 206267 and two others of Trumpler 37
+  NGC7023: [103763], // HD 200775
+  IC348: [17465, 17468], // the second is BD+31 643
+  IC1396: [106886, 106774, 106937, 107250, 107272], // HD 206267 and four others of Cepheus OB2
   IC1805: [12495],
   IC1848: [13296, 13308, 13468], // HD 17505, HD 17520, HD 237019
   IC2944: [56726, 56757, 56890, 56897], // HD 101131, HD 101190, HD 101413, HD 101436
+  IC2599: [52004], // V370 Carinae: this glowing edge has its first name from the cluster NGC 3324 around it
+  IC4601: [80019, 80062, 80063], // HD 147009, 147103 and 147104
   IC4628: [82936, 82876], // HD 152723, HD 152623
+  IC4706: [89804],
+  IC4812: [93371], // HD 176270, a bright pair with HD 176269
+  vdB80: [31045], // BD-09 1497
   'Sh2-12': [86011, 85985], // HD 159176 and V701 Scorpii in NGC 6383
   'Sh2-37': [89647],
   'Sh2-50': [90299], // WR 115
-  'Sh2-54': [89681, 89729], // MY Serpentis and HD 168112 in NGC 6604
+  'Sh2-54': [89681, 89729, 89769], // MY Serpentis and HD 168112 in NGC 6604, and CV Serpentis
   'Sh2-101': [98418],
+  'Sh2-108': [100804], // HD 194839
+  'Sh2-129': [104883], // V420 Cephei
+  'Sh2-132': [109996, 110362], // in Cepheus OB1
+  'Sh2-134': [108925],
   'Sh2-142': [112470], // DH Cephei
   'Sh2-155': [113218, 113301],
   'Sh2-157': [114685, 114695, 114791], // the last is WR 157 in Markarian 50
-  'Sh2-171': [139, 172, 118113],
+  'Sh2-171': [139, 172, 118113, 118192],
   'Sh2-202': [15063, 15139, 15150, 15584, 15600],
-  'Sh2-232': [26889],
+  'Sh2-232': [26889, 26902], // HD 37737, HD 37767
   'Sh2-236': [25103],
-  'Sh2-249': [30015, 30046], // the second is 11 Geminorum
+  'Sh2-249': [29979, 30015, 30046, 30049], // the last two are 11 and 12 Geminorum
   'Sh2-252': [29216], // HD 42088; the radio source in it has a parallax of 0.476: Reid and others 2009
+  'Sh2-279': [26237], // 42 Orionis
   'Sh2-284': [32327],
   'Sh2-292': [34116], // HD 53367
   'Sh2-293': [33868], // GU Canis Majoris
   'Sh2-295': [33953], // FZ Canis Majoris
-  'Sh2-296': [34234, 34301, 34536, 34612], // V569 Monocerotis, FN Canis Majoris, HD 54662, HD 54879: Fernandes and others 2019
+  // V569 Monocerotis, FN Canis Majoris, HD 54662, HD 54879: Fernandes and others 2019; and three that Gaia puts there within its errors
+  'Sh2-296': [34297, 34234, 34301, 34536, 34612, 33979, 34133, 34395],
   'Sh2-297': [34178],
   'Sh2-310': [35415, 35412], // Tau and 29 Canis Majoris
+  'Sh2-311': [38430], // V402 Puppis
   'red-rectangle': [30089],
   'HII348.691-00.826': [84716], // WR 89 in Havlen-Moffat 1
+  'HII080.079+02.145': [100987],
   'Alpha Persei Cluster': [15863], // Mirfak
   'Southern Pleiades': [52419], // Theta Carinae
   'Ptolemy Cluster': [87472, 87516, 87569, 87616],
@@ -204,20 +242,128 @@ export const MOVED = {
 };
 
 /**
- * Hot stars that only stand in front of a cloud or far behind it, or that are not said to belong to it: nebula -> numbers of Hipparcos. The
- * builder stops at every other one that stands in the middle of a cloud in our sky and away from it in space, so that somebody looks at it.
+ * Stars that Hipparcos has not seen and that are only numbers among the millions of Gaia, though they light a nebula: [number of Gaia, name,
+ * nebula, type, [what is told, how notable]]. They stand where it stands.
+ */
+export const LIGHTS = [
+  ['4066021251120282496', 'Herschel 36', 'M8', 'O7V', ['The star that makes the brightest part of the Lagoon Nebula glow.', 34]],
+  [
+    '3219148876788465024',
+    'HD 38563 N',
+    'M78',
+    'B2',
+    ['One of the two stars that light up the dust of Messier 78. They are hardly born.', 32],
+  ],
+  [
+    '3219148876788783488',
+    'HD 38563 S',
+    'M78',
+    'B5',
+    ['One of the two stars that light up the dust of Messier 78. They are hardly born.', 30],
+  ],
+  ['6114205804964036352', 'CD-39 8581 B', 'NGC5367', 'B'],
+  ['5973104683194015360', 'CD-38 11636 B', 'Sh2-3', 'O8V'],
+  ['6245698187231874816', 'Nu Scorpii C', 'IC4592', 'B8V'],
+  ['2218012096241598976', 'V361 Cephei', 'NGC7129', 'B3V'],
+  ['2061381102909847296', 'HD 228789', 'vdB130', 'B'],
+];
+
+/** Great ones that an exploded star has left: they shine by themselves, and hot stars in front of them and behind them mean nothing. */
+export const BURST = ['M1', 'NGC6992', 'cas-a', 'vela-snr', 'SN1987A', 'tycho-snr', 'kepler-snr', 'SN1006', 'IC443', 'Simeis147'];
+
+/**
+ * Stars that stand in front of a cloud or behind it, as Gaia has measured them: nebula -> numbers of Hipparcos, or what else they are called.
+ * The builder stops at every other one that it finds in a cloud in our sky and away from it in space, so that somebody looks at it. What its
+ * parallax allows within two and a half times its error to be in the cloud, and no other reason speaks against, went into MOVED.
  */
 export const PASSING = {
-  IC4628: [82767],
+  M8: [88506, 88560],
+  M20: [88298, 88396],
+  M42: [26197, 26199, 26241], // in NGC 1980, just south of it
+  pillars: [89743, 89750], // in the Eagle Nebula around them
+  NGC2024: [26727], // Alnitak: the Flame Nebula has a hidden star of its own
+  NGC2237: [31015, 31159, 31305],
+  NGC3372: [52697],
+  NGC7000: [103007, 103322, 103355, 103371, 103525], // lit by a star behind dust: Comeron and Pasquali 2005
+  NGC7635: [115198],
+  IC1396: [106285, 106716, 107500],
+  IC1805: [11818, 12009, 12469],
+  IC1848: [13959],
+  IC2944: [56331, 56561], // the second is Lambda Centauri
+  IC4605: [80804], // HD 148579; the nebula belongs to 22 Scorpii
+  IC4628: [82652, 82767, 82911],
+  IC5070: [103007],
+  'Sh2-2': [83491],
+  'Sh2-5': [84745, 84865],
+  'Sh2-7': [77859],
+  'Sh2-10': [84655],
+  'Sh2-12': [85885, 86146, 86163],
+  'Sh2-17': ['host:Pistol Star'],
+  'Sh2-28': ['gaia:4069167258796371712'], // WR 104
+  'Sh2-34': [88760, 88856, 88884],
+  'Sh2-41': [89736],
+  'Sh2-50': [90267],
+  'Sh2-54': [89436, 89441],
+  'Sh2-59': [91275],
+  'Sh2-65': [92155],
   'Sh2-86': [96990],
-  'Sh2-161': [114815, 114904],
+  // Cygnus X: Gamma Cygni and the association Cygnus OB1 stand before the clouds, others behind them
+  'Sh2-108': [99905, 100069, 100173, 100193, 100289, 100351, 100391, 100438, 100453, 100497, 100542, 100548, 100557],
+  'Sh2-110': [105390],
+  'Sh2-119': [104695, 104742, 105741],
+  'Sh2-126': [111546, 111589],
+  'Sh2-129': [105113],
+  'Sh2-137': [108226],
+  'Sh2-161': [114815, 114817, 114904],
+  'Sh2-171': [379],
+  'Sh2-177': [2409],
+  'Sh2-185': [5000, 5100],
+  'Sh2-202': [15270, 15424, 15941],
+  'Sh2-205': [18151],
+  'Sh2-218': [26769],
+  'Sh2-246': [23431],
+  'Sh2-268': [29310],
+  'Sh2-279': [26268], // 45 Orionis
   'Sh2-284': [32300],
-  // three giants of the association Cygnus OB1, and Cygnus OB2 behind other parts of Cygnus X
-  'HII077.402+00.841': [100557, 100600, 100612],
-  'HII080.307+00.721': [101425],
-  'HII080.362+01.212': [101341, 101425],
-  'HII290.714+00.244': [54606],
+  'Sh2-289': [32407],
+  'Sh2-296': [34221, 34325, 34443, 34499, 34574],
+  'Sh2-303': [33035, 33182, 33294, 33316],
+  'Sh2-306': [36540],
+  'Sh2-308': [33152], // Omicron Canis Majoris
+  'Sh2-311': [38548],
+  vdB48: [26500], // HD 37371, beside HD 37370 that lights it
+  vdB127: [97456], // WR 128
+  vdB156: [113281], // 16 Lacertae
+  'PNG075.9+11.6': ['gaia:2125896459478159360'],
+  'PNG085.3+52.3': [75147],
+  'PNG238.0+34.8': [47369],
+  'HII023.264+00.077': [90965],
+  'HII025.382-00.151': [91360],
+  'HII033.941-00.039': [92711],
+  'HII035.649-00.053': [92968],
+  'HII058.769+00.648': [96623],
+  'HII075.842+00.404': [100404], // BC Cygni in Berkeley 87
+  'HII077.402+00.841': [100173, 100214, 100351, 100391, 100484, 100557, 100600, 100612],
+  'HII078.378+02.785': [100193],
+  'HII078.714+03.115': [99905, 100069, 100193, 100289, 100438],
+  'HII080.307+00.721': [101419, 101425], // in Cygnus OB2
+  'HII080.362+01.212': [101341, 101419, 101425],
+  'HII080.079+02.145': [100912],
+  'HII081.452+00.594': [101832],
+  'HII120.152+03.375': [1895],
+  'HII148.890+02.492': [19485],
+  'HII216.729-00.113': [33361],
+  'HII251.234-01.953': [39365],
+  'HII290.714+00.244': [54572, 54606],
+  'HII295.163-00.675': [57106, 57175],
+  'HII295.728-00.215': [57569],
+  'HII302.384+00.294': [62359],
+  'HII302.391+00.280': [62359],
   'HII305.789+00.138': [64737],
+  'HII311.919+00.204': [68985],
+  'HII317.405+00.091': [72482, 72497],
+  'HII333.093+01.966': [79279],
+  'HII338.934-00.067': [81847],
 };
 
 /** Entries that are something that is there under another number: they only hand on their name. */
@@ -243,6 +389,7 @@ export const SAME = {
   NGC6820: 'Sh2-86',
   NGC2818A: 'NGC2818',
   vdB66: 'NGC2149',
+  vdB75: 'IC444',
   'Sh2-238': 'NGC1555',
   'HII294.793-01.330': 'IC2944',
   'SNRG263.9-03.3': 'vela-snr',
@@ -320,8 +467,8 @@ export const SLIPS = { 'J0514-4002E': '05:14:06.7', 'J1431-6328': '14:31:21.23' 
 /** Kiloparsecs, where the catalogue's choice is older than its own measurement: the parallax of Shamohammadi and others 2024. */
 export const NEARER = { 'J2322-2650': 0.77 };
 
-/** Where the place in the catalogue is too rough: this one is thrown off by a star, WR 124, which stands in its middle. */
-export const PLACES = { 'Sh2-80': [287.8786, 16.8606] };
+/** Where the place in the catalogue is too rough: these are thrown off by a star, WR 124 and HD 148937, which stands in the middle. */
+export const PLACES = { 'Sh2-80': [287.8786, 16.8606], NGC6164: [248.4683, -48.1112] };
 
 /** Names of clusters that were found by looking into known nebulae: Dutra and Bica 2001, Bica and others 2003, Dutra and others 2003. */
 export const EMBEDDED = /^(DBSB|BDSB|DB2001|CBJC|IRAS|W|Sh2) ?\d/;

@@ -1,8 +1,20 @@
 // A box to type a place in, with suggestions. While typing, nothing is sent anywhere; that only happens after pressing the button,
 // and the list says so.
 import { h, set, btn, debounce } from './dom.js';
-import { ASKED, findPlaces, localPlaces, notAName } from './geo.js';
+import { ASKED, findPlaces, km, localPlaces, notAName } from './geo.js';
 import { onHere } from './here.js';
+
+/* Whether an area is hardly more than the chosen city in it, as the state of Berlin is: then it is no other place. */
+const sameSpot = ({ area, box: b }, p) =>
+  area && p.lat > b[1] && p.lat < b[3] && p.lon > b[0] && p.lon < b[2] && km(b[1], b[0], b[3], b[2]) < 100;
+/* "Illinois, United States" tells a town from another one. Of two different kinds the other one has to be named: "the state (Germany)",
+   "the city (Singapore)". */
+const which = ({ sub, area, country, pop }, p) => {
+  const wide = area || country;
+  if (!wide && !p.area && !p.country) return sub;
+  const [kind, ...where] = wide ? sub.split(', ') : [pop > 1e5 ? 'city' : 'town', sub];
+  return `the ${kind.toLowerCase().replace(/\buk$/, 'UK')}${where.length ? ` (${where.join(', ')})` : ''}`;
+};
 
 /**
  * pick(place): called with the chosen place. more(text): further choices for the list, [{ name, sub, pick, sure, last }]; pick then
@@ -68,14 +80,14 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
     /* After the choice, places of the same name stay one press away: the reader may have meant one of those. The line stands between the
        box and what follows it. Lying over that like the suggestions, it would cover the next button, and for as long as it is there. */
     twins = (p, l) => {
-      const rest = l.filter(o => o !== p && o.same && !o.pick);
+      const rest = l.filter(o => o !== p && o.same && !o.pick && !sameSpot(o, p));
       quiet();
       if (!p.same || !rest.length) return;
       set(
         also,
         btn(
           rest.length === 1
-            ? `${rest[0].name}: did you mean ${rest[0].sub}?`
+            ? `${rest[0].name}: did you mean ${which(rest[0], p)}?`
             : `Did you mean another ${p.name}? ${rest.length} more`,
           () => {
             quiet();

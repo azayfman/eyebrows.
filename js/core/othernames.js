@@ -25,7 +25,7 @@ San Miguel de Tucumán|AR|San Migel De Tukuman/Tucuman/Tukuman/Tukumanas
 Salta|AR|Sal'ta
 Rosario|AR|Rasarya/Rosarijas/Rozariyo/Urbs Rosariensis
 Córdoba|AR|Cordova/Corduba/Kordava/Kordoba/Kordobo/Kordov/Kordova/Kordova khot/Kordovae/Kuorduoba
-Vienna|AT|Bec/Bech/Becs/Bienne/Dunaj/Fiena/Veen/Vena/Viden/Viden'/Vieden/Viena/Vienne/Vieno/Viin/Vin/Vindobona/Vine/Viyana/Vjena/Vjenna/Vyana/Wean/Wene/Wenen/Wieden/Wien/Wjedzyn
+Vienna|AT|Bec/Bech/Becs/Dunaj/Fiena/Veen/Vena/Viden/Viden'/Vieden/Viena/Vienne/Vieno/Viin/Vin/Vindobona/Vine/Viyana/Vjena/Vjenna/Vyana/Wean/Wene/Wenen/Wieden/Wien/Wjedzyn
 Salzburg|AT|Estado de Salzburgo/Ijolati Zaltsburg/Saizburg/Salcburg/Salcburk/Salisburgh/Salisburgium/Salisburgo/Salisburgu/Salisburgum/Saltsmpournk/Saltzburg/Salzbourg/Salzburgo/Salzbursko/Zal'cburg/Zalcburg/Zalcburga/Zalcburgas/Zaltsburq
 Linz|AT|Lentia/Linc/Linca/Lincas/Linec/Lints
 Graz|AT|Grac/Graca/Gracas/Graco/Gradac/Gradec/Graecia/Gratz/Nkrats/Qras/Styrsky Hradec
@@ -129,7 +129,7 @@ Bangui|CF|Bangi/Bangis/Mpan'nkoui
 Pointe-Noire|CG|Puent Nuaras
 Brazzaville|CG|Braza/Brazavil/Brazavil'/Brazavilis/Brazavilo/Brazzavil'/Mprazabil/N'Tamo
 Zürich|CH|Cirihe/Cirikh/Ciurichas/Cjurikh/Cjurikh khot/Cjurykh/Cuerih/Curych/Cürih/Suerix/Syurix/Sürix/Tsuerix/Tsurique/Tsürix/Turicum/Turitg/Zeurich/Zirich/Zirik/Zuerich/Zuerigh/Zuerih/Zuricu/Zurigh/Zurigo/Zuriko/Zurique/Zurych/Zyriche/Zyrihu/Zürih
-Geneva|CH|Cenevre/Cenevrə/Cinewra/Genava/Genebe/Genebra/Geneue/Geneve/Genevi/Genevo/Genevra/Genewa/Genf/Genua/Ginebra/Ginevra/Janeva/Jenewa/Jenwe/Xenebra/Zeneva/Zhehneva/Zheneva/Znev/Zənew
+Geneva|CH|Cenevre/Cenevrə/Cinewra/Genava/Genebe/Genebra/Geneue/Geneve/Genevi/Genevo/Genevra/Genewa/Genf/Ginebra/Ginevra/Janeva/Jenewa/Jenwe/Xenebra/Zeneva/Zhehneva/Zheneva/Znev/Zənew
 Basel|CH|Bala/Bale/Basilea/Basileia/Basilej/Basilia/Basle/Baxilea/Baza/Bazel/Bazel'/Bazel' khot/Bazele/Bazeli/Bazelis/Bazelo/Bazilej/Bazylea/Robur/Vasileia
 Bouaké|CI|Buake/Bvake/Bwake
 Abidjan|CI|Abican/Abidzan/Abidzana/Abidzanas/Abidzans/Abidzhan/Abidzhan shaary/Abigano/Abijan/Abiyan/Abizhan khot/Ampitzan

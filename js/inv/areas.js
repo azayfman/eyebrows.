@@ -100,7 +100,6 @@ export const isInRegion = ([name, cc, , lat, lon], r) =>
 export const saysRegion = (name, r) =>
   (index().get(name) || []).some(
     x =>
-      x.cc === r.cc &&
-      (`${x.box}` === `${r.box}` ||
-        (r.kind === 'Old' && holds(r.box, x.box[1], x.box[0], 0.2) && holds(r.box, x.box[3], x.box[2], 0.2))),
+      x === r ||
+      (x.cc === r.cc && r.kind === 'Old' && holds(r.box, x.box[1], x.box[0], 0.2) && holds(r.box, x.box[3], x.box[2], 0.2)),
   );

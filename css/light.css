@@ -113,6 +113,9 @@
   :where(.light) :is(.dot, .key i, .classes i, .pill i) {
     box-shadow: 0 0 0 1px #2b1a4438;
   }
+  .light .pill[style*='--lm'][aria-pressed='false']:not(.shapes) i {
+    background: radial-gradient(closest-side, #fff 58%, #fff0 64%), var(--lm);
+  }
   /* the browser draws its turning ring and its buttons over a dark film */
   :where(.light) video {
     color-scheme: dark;

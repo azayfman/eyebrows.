@@ -24,7 +24,8 @@ import { get as pref, put } from '../core/store.js';
 import { frugal, saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
-import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
+import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
+import { shapeOf, shapes, signOf, swatch } from './marks.js';
 import { borders, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { dist } from '../core/units.js';
@@ -629,8 +630,7 @@ function build() {
           return {
             id,
             name: nameOf(id),
-            color: LAYERS[id].color,
-            sign: LAYERS[id].mixed && swatch(LAYERS[id]),
+            ...signOf(LAYERS[id], d),
             on: S.on.has(id),
             // of areas and lines only what says more than the number of pieces they are drawn with
             text: s.err || s.viewErr ? 'failed' : unread(id) ? '…' : d?.type === 'points' ? pillText(d, id) : (/areas|lines/.test(d?.type) && d.text) || '', // prettier-ignore
@@ -1011,7 +1011,8 @@ function build() {
       name = h('span', { class: 'n' }, l.name),
       c = h('span', { class: 'c' }),
       sub = h('span', { class: 'sub' }),
-      under = h('div', { class: 'layunder' });
+      under = h('div', { class: 'layunder' }),
+      line = h('div', h('label', { class: 'lay' }, inp, name, c, sub), under);
     let was = '';
     rows[l.id] = () => {
       const s = S.state[l.id] || {},
@@ -1030,6 +1031,10 @@ function build() {
               ? ''
               : d.text || num(howMany(d, l.id)) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
       name.textContent = nameOf(l.id);
+      // the colours that are on the map now
+      const sign = swatch(l, d || undefined);
+      line.style.setProperty('--lc', /^#/.test(sign) ? sign : l.color);
+      /^#/.test(sign) ? line.style.removeProperty('--lm') : line.style.setProperty('--lm', sign);
       sub.className = 'sub' + (bad ? ' err' : '');
       sub.textContent = about(l);
       // buttons and colour keys are only made anew when they change, so that the keyboard does not lose its place
@@ -1046,7 +1051,7 @@ function build() {
             h(
               'ul',
               { class: 'key', 'aria-label': 'Colours of ' + l.name },
-              key.map(([k, t]) => h('li', h('i', { style: { background: k } }), typeof t === 'function' ? t() : t)),
+              key.map(([k, t], i) => h('li', h('i', signIn(l, k, i)), typeof t === 'function' ? t() : t)),
             ),
           now.includes('needs') && btn('Open Settings', () => dispatchEvent(new Event('hb:settings')), 'sm'),
           now.includes('err') &&
@@ -1059,12 +1064,13 @@ function build() {
       crowded();
     };
     rows[l.id]();
-    return (rows[l.id].line = h(
-      'div',
-      { style: { '--lc': l.color, ...(l.mixed && { '--lm': swatch(l) }) } },
-      h('label', { class: 'lay' }, inp, name, c, sub),
-      under,
-    ));
+    return (rows[l.id].line = line);
+  }
+  /* A colour in the key under a layer, in the shape that its things have on the map. */
+  function signIn(l, color, line) {
+    const mark = line < (l.marks?.length || 0) && shapeOf(l, color);
+    if (mark === 'stripes') return { class: 'striped', style: { '--lc': color } };
+    return mark ? { class: 'shape', style: { background: shapes([[mark, color]]) } } : { style: { background: color } };
   }
   const counts = {};
   let lately = latelyUsed(() => false, {});

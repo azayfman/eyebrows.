@@ -173,6 +173,18 @@
   border-radius: 2px;
 }
 
+/* a shape, as the things of this layer have it on the map */
+.key i.shape {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background-size: 100%;
+  box-shadow: none;
+}
+.key i.striped {
+  width: 14px;
+  border-radius: 2px;
+}
 /* in the words under the country colours: what stripes over a country look like */
 .striped {
   display: inline-block;

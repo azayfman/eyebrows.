@@ -1379,8 +1379,14 @@ main {
   background: var(--lm, var(--lc)) border-box;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lc) 30%, transparent);
 }
-[style*='--lm'] .lay input:checked {
+[style*='--lm'] .lay input {
   border-color: transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    var(--lm) border-box;
+}
+[style*='--lm'] .lay input:checked {
+  background: var(--lm) border-box;
 }
 .lay:hover .n {
   color: var(--hot2);
@@ -1536,8 +1542,18 @@ main {
   height: 11px;
 }
 .pill[style*='--lm'][aria-pressed='false'] i {
-  background: none;
-  border: 1.5px solid var(--lc);
+  background: radial-gradient(closest-side, #1d182a 58%, #1d182a00 64%), var(--lm);
+}
+/* shapes, as on the map: the worst is a triangle */
+.pill.pill.shapes i {
+  width: calc(var(--n) * 12px + 1px);
+  height: 13px;
+  border-radius: 0;
+  background: var(--lm) center / 100% no-repeat;
+  box-shadow: none;
+}
+.pill.shapes[aria-pressed='false'] i {
+  opacity: 0.45;
 }
 .pill[aria-pressed='false'] {
   color: var(--dim);

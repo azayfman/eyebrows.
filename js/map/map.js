@@ -2563,7 +2563,8 @@ function build() {
     select(d, [p.lon, p.lat]);
     if (spot) enrich(d, p.lat, p.lon);
     if (still) return;
-    if (p.box && p.box[2] - p.box[0] < 170) fit(p.box);
+    // an ocean is as wide as half the globe, and then its middle is better in sight than one of its corners
+    if (p.box && p.box[2] - p.box[0] < (p.area ? 110 : 170)) fit(p.box);
     else fly([p.lon, p.lat], p.box ? Math.min(p.zoom || 2, 2.2) : p.zoom || 11);
   };
   /* Goes to a view that an address describes, unless the map shows it already. */

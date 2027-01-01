@@ -10,7 +10,9 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import zlib from 'node:zlib';
+import { ELSEWHERE } from './elsewhere.mjs';
 import { get, unzipFirst } from './helpers.mjs';
+import { spotOf } from './shapes.mjs';
 import { REGIONS } from '../js/core/regions.js';
 import { OTHERNAMES } from '../js/core/othernames.js';
 import { DISPUTED } from '../js/core/disputed.js';
@@ -611,7 +613,53 @@ Dimona reactor/Negev Nuclear Research Center|Nuclear site|IL|31|35.14
 Sellafield|Nuclear site|GB|54.42|-3.5
 Kennedy Space Center/Cape Kennedy|Launch site|US|28.57|-80.65
 Vandenberg/Vandenberg Space Force Base/Vandenberg Air Force Base|Launch site|US|34.74|-120.57
-Starbase|Launch site|US|25.99|-97.16
+Starbase/Boca Chica/Boca Chica Beach/Boca Chica Village|Launch site|US|25.99|-97.16
+Guiana Space Centre/Guiana Space Center/Centre Spatial Guyanais|Launch site|GF|5.22|-52.77
+Jiuquan Satellite Launch Center/Jiuquan Satellite Launch Centre/Jiuquan Space Center|Launch site|CN|40.96|100.29
+Xichang Satellite Launch Center/Xichang Satellite Launch Centre|Launch site|CN|28.25|102.03
+Taiyuan Satellite Launch Center/Taiyuan Satellite Launch Centre|Launch site|CN|38.85|111.61
+Wenchang Space Launch Site/Wenchang Satellite Launch Center/Wenchang Spacecraft Launch Site|Launch site|CN|19.61|110.95
+Tanegashima Space Center/Tanegashima Space Centre|Launch site|JP|30.4|130.97
+Tanegashima/Tanegashima Island|Island|JP|30.59|131
+Uchinoura/Uchinoura Space Center|Launch site|JP|31.25|131.08
+Naro Space Center/Naro Space Centre|Launch site|KR|34.43|127.54
+Goheung|County|KR|34.61|127.28
+Esrange/Esrange Space Center|Launch site|SE|67.89|21.1
+Andøya Spaceport/Andoya Spaceport/Andøya Space|Launch site|NO|69.11|15.59
+Andøya/Andoya|Island|NO|69.13|15.85
+SaxaVord/SaxaVord Spaceport|Launch site|GB|60.82|-0.77
+Unst|Island|GB|60.75|-0.88
+Mahia/Mahia Peninsula/Māhia|Peninsula|NZ|-39.17|177.88
+Rocket Lab Launch Complex 1/Mahia Launch Complex|Launch site|NZ|-39.26|177.86
+Omelek/Omelek Island|Island|MH|9.05|167.74
+Palmachim/Palmachim Air Base/Palmachim Airbase|Base|IL|31.9|34.69
+Pacific Spaceport Complex/Kodiak Launch Complex|Launch site|US|57.44|-152.34
+Spaceport America|Launch site|US|32.99|-106.97
+Mojave Air and Space Port|Launch site|US|35.06|-118.15
+Alcântara Launch Center/Alcântara Launch Centre|Launch site|BR|-2.32|-44.37
+Semnan Space Center/Semnan Space Centre/Imam Khomeini Spaceport/Imam Khomeini Space Center|Launch site|IR|35.23|53.92
+Bowen Orbital Spaceport|Launch site|AU|-19.96|148.11
+White House/The White House|Building|US|38.9|-77.04
+Pentagon/The Pentagon|Building|US|38.87|-77.06
+Mar-a-Lago|Building|US|26.68|-80.04
+Kremlin/The Kremlin/Moscow Kremlin|Building|RU|55.75|37.62
+Elysee Palace/Élysée Palace|Building|FR|48.87|2.32
+Buckingham Palace|Building|GB|51.5|-0.14
+Big Ben|Building|GB|51.5|-0.12
+Whitehall|Street|GB|51.5|-0.13
+Westminster|District|GB|51.5|-0.14
+Wall Street|Street|US|40.71|-74.01
+Downing Street/10 Downing Street|Street|GB|51.5|-0.13
+Abbey Road|Street|GB|51.53|-0.18
+Tiananmen Square/Tiananmen|Square|CN|39.9|116.39
+Tahrir Square|Square|EG|30.04|31.24
+Maidan Nezalezhnosti/Maidan|Square|UA|50.45|30.52
+Amazon River|River||-3.1|-60|-73.5|-5|-50|0.5
+River Thames/Thames|River|GB|51.5|-0.1|-2.1|51.3|0.7|51.8
+Thames|Town|NZ|-37.14|175.55
+Hanford Site/Hanford/Hanford Nuclear Reservation|Nuclear site|US|46.55|-119.5
+Three Mile Island|Nuclear power plant|US|40.15|-76.72
+Jonestown|Former village|GY|7.73|-59.9
 Wallops Island|Launch site|US|37.85|-75.48
 Baikonur Cosmodrome|Launch site|KZ|45.96|63.31
 Vostochny/Vostochny Cosmodrome|Launch site|RU|51.88|128.33
@@ -758,6 +806,20 @@ Mount Nemrut|Mountain|TR|37.98|38.74
 Mount Cudi/Mount Judi|Mountain|TR|37.37|42.35
 Mount Gerizim|Mountain|PS|32.2|35.27
 Mount Tabor|Mountain|IL|32.69|35.39
+Lenin Peak/Ibn Sina Peak|Mountain|KG TJ|39.34|72.88
+Yushan/Yu Shan/Jade Mountain|Mountain|TW|23.47|120.96
+Serra do Espinhaço/Espinhaço Mountains|Mountains|BR|-17.5|-43.5|-44.5|-20.7|-41.5|-10.5
+Plain of Jars|Plain|LA|19.43|103.15
+Cordillera Blanca|Mountains|PE|-9.2|-77.5|-78.2|-10.2|-76.9|-8.5
+Ligurian Apennines/Appennino Ligure|Mountains|IT|44.5|9|8.2|44.1|9.9|44.8
+Cape Ann|Cape|US|42.65|-70.6
+Caesarea|Town|IL|32.5|34.9
+Moria|Village|GR|39.13|26.52
+Moria Camp/Moria refugee camp|Refugee camp|GR|39.13|26.5
+Galata|District|TR|41.03|28.97
+Christiania/Freetown Christiania|District|DK|55.67|12.6
+Kaltukatjara/Docker River|Village|AU|-24.87|129.08
+Novolazarevskaya/Novolazarevskaya Station|Research station|AQ|-70.78|11.82
 Mount of Olives|Mountain||31.78|35.24
 Temple Mount/Haram al-Sharif/Al-Aqsa/Al Aqsa Mosque|Holy site||31.78|35.24
 Masada|Ancient fortress|IL|31.32|35.35
@@ -790,7 +852,7 @@ Okinotorishima/Okinotori|Island|JP|20.42|136.08
 Tsushima/Tsushima Island|Island|JP|34.4|129.33|129.1|34.05|129.55|34.75
 Bintan/Bintan Island|Island|ID|1.05|104.5
 Mentawai Islands/Mentawai|Islands|ID|-2|99.6|98.5|-3.4|100.5|-0.8
-Con Dao/Con Dao Islands/Con Son Island|Islands|VN|8.69|106.6
+Con Dao/Con Dao Islands/Con Son/Con Son Island|Islands|VN|8.69|106.6
 Langkawi/Langkawi Island|Island|MY|6.35|99.8
 Green Island/Lüdao|Island|TW|22.66|121.49
 Masirah Island/Masirah|Island|OM|20.4|58.8
@@ -803,6 +865,15 @@ Sir Bani Yas|Island|AE|24.32|52.6
 Yas Island|Island|AE|24.49|54.61
 Palm Jumeirah|Island|AE|25.11|55.14
 Hengam Island|Island|IR|26.64|55.88
+Aitutaki|Island|CK|-18.86|-159.79
+Lau Group/Lau Islands|Islands|FJ|-18.3|-178.5|-179.9|-20.8|-178.1|-16.8
+Palau Islands|Islands|PW|7.4|134.5|134.1|6.8|134.8|8.2
+Santa Catarina Island/Ilha de Santa Catarina|Island|BR|-27.6|-48.49|-48.7|-27.9|-48.3|-27.3
+Uchiura Bay/Volcano Bay|Bay|JP|42.33|140.67
+McMurdo Sound|Strait|AQ|-77.5|165|162.5|-78.2|167.5|-76.9
+Strait of Tartary/Tatar Strait/Tartary Strait|Strait||50|141|139.5|46|142.6|52.5
+Yucatán Channel|Strait||21.7|-85.9|-87|21.4|-84.9|21.9
+Smith Sound|Strait||78.4|-74|-76|77.9|-72|78.9
 `;
 /* English names that the list of GeoNames lacks: name of the city|country|others */
 const ALSO = `
@@ -862,6 +933,8 @@ Sabha|LY|Sebha
 Zuwarah|LY|Zuwara
 Bosaso|SO|Bossaso
 Mek'ele|ET|Mekelle/Mekele
+İznik|TR|Nicaea
+Sitten|CH|Sion
 `;
 
 const taken = new Map(); // names the app has already, and those written so far -> what is called so
@@ -904,7 +977,6 @@ const around = polys => {
     // Wrangel Island reaches over the date line: its east is told as 182.5, and not the whole world as its width
     return over[2] - over[0] < b[2] - b[0] - 1 ? over : b;
   },
-  middle = b => [((b[0] + b[2]) / 2 + 180) % 360 - 180, (b[1] + b[3]) / 2], // prettier-ignore
   rings = g => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []),
   inRing = (ring, x, y) => {
     let c = false;
@@ -960,7 +1032,7 @@ const KIND = {
 for (const f of await read('ne_10m_geography_marine_polys')) {
   const p = f.properties,
     b = around(rings(f.geometry)),
-    [x, y] = middle(b);
+    [x, y] = spotOf(rings(f.geometry), b);
   if (p.name_en || p.name) put([big(p.name_en), written(p.name), written(p.namealt)], kindOf(p.featurecla), '', y, x, b);
 }
 for (const f of await read('ne_10m_geography_regions_polys')) {
@@ -968,7 +1040,7 @@ for (const f of await read('ne_10m_geography_regions_polys')) {
     polys = rings(f.geometry),
     b = around(polys);
   if (!p.NAME_EN || p.SCALERANK > 7 || /^(continent|lake)$/i.test(p.FEATURECLA)) continue;
-  const [x, y] = middle(b);
+  const [x, y] = spotOf(polys, b);
   put([big(p.NAME_EN), written(p.NAME), written(p.NAMEALT)], kindOf(p.FEATURECLA), owners(polys, x, y), y, x, b);
 }
 for (const [file, least] of [
@@ -1015,6 +1087,7 @@ for (const l of String(unzipFirst(await zip('cities15000.zip'))).split('\n')) {
 for (const f of await read('ne_10m_populated_places_simple')) {
   const p = f.properties,
     { latitude: y, longitude: x } = p;
+  if (p.name === 'Agdam') continue; // a village far from the city of Aghdam, which everybody means by that
   if (near(y, x).some(c => Math.hypot(c[4] - y, (c[5] - x) * Math.cos(y / 57.3)) < 0.12)) continue;
   put(
     [p.name, p.nameascii, p.namealt],
@@ -1037,6 +1110,7 @@ const had = new Map(
     const f = words(name),
       own = words(c.name);
     if (f.length < 3 || c.more.has(f) || had.get(`${c.name}|${c.cc}`)?.has(f)) return;
+    if (ELSEWHERE.get(`${c.name}|${c.cc}`)?.some(x => words(x) === f)) return;
     if (wanted ? f === own : ` ${own} `.includes(` ${f} `)) return;
     c.more.set(f, name);
   },

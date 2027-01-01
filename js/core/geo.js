@@ -57,6 +57,9 @@ function mainBox(boxes, mid) {
   return box;
 }
 let cs;
+/* Two countries of far islands stand in the file where hardly anybody lives: Kiribati on Christmas Island, 3,300 km from its capital, and
+   the Pitcairn Islands on an empty one. */
+const MIDDLE = { KI: [173, 1.4], PN: [-130.1, -25.07] };
 /** The countries with their outlines. bb: the box around all of it, main: the box to show it in, both [west, south, east, north]. */
 export async function countries() {
   if (cs) return cs;
@@ -64,7 +67,10 @@ export async function countries() {
   for (const c of data) {
     const boxes = sheets(c).map(p => around(p[0]));
     c.bb = boxes.reduce(both);
+    const at = MIDDLE[c.a2];
+    if (at) [c.x, c.y] = at;
     c.main = mainBox(boxes, [c.x, c.y]);
+    if (at) c.main = both(c.main, [...at, ...at]);
   }
   return (cs = data);
 }
@@ -947,8 +953,13 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
             regs.some(a => a.cc.includes(cc) && (a.fold.includes(r) || a.fold.includes(kinds[i])) && within(a.box, lat, lon))) ||
           // "Tiraspol, Transnistria", "Berbera, Somaliland"
           (r.length > 3 && plain(claimed(lat, lon)?.n || '').includes(r)) ||
-          (nations[i]?.length > 2 && inOutline(lat, lon)?.n === nations[i]),
+          (nations[i]?.length > 2 && inOutline(lat, lon)?.n === nations[i]) ||
+          // a place that is no city: "Starbase, TX", and "White House, Washington" with the city it lies in
+          (!st &&
+            ((cc === 'US' && regs.some(a => a.cc === cc && a.names[0] === STATES[r.toUpperCase()] && within(a.box, lat, lon))) ||
+              (deep && (CITY[r] || r.length > 2) && townNear(plain(CITY[r] || r), cc, lat, lon)))),
       ),
+    townNear = (name, cc, lat, lon) => all.some((c, i) => c[1] === cc && folded[i] === name && km(lat, lon, c[3], c[4]) < 40),
     out = [];
   if (!rest.length || deep)
     for (const c of ctry) {
@@ -988,8 +999,10 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
       meant =
         a.fold.includes(nm) ||
         (code && !!st && st.toLowerCase() === nm) ||
-        // the region around a large city goes by the other names of that one too: "Lvov Oblast"
-        (nm.length > 3 && !!more.get(`${a.names[0]}|${a.cc}`)?.some(x => x.f === nm));
+        // the region around a large city goes by the other names of that one too: "Lvov Oblast". Washington State is not around Washington
+        (nm.length > 3 &&
+          !!more.get(`${a.names[0]}|${a.cc}`)?.some(x => x.f === nm) &&
+          all.some(c => c[0] === a.names[0] && c[1] === a.cc && within(a.box, c[3], c[4])));
     let like = meant ? null : likest(a.names.map(x => near(x, a.kind)));
     if (!meant && !like && !a.fold.some(f => f.startsWith(nm)) && !(nm.length > 3 && a.fold[0].includes(' ' + nm))) continue;
     // "Black Sea, Ukraine": the list does not say which countries lie around a sea
@@ -1004,15 +1017,17 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
       name: a.names[0],
       sub: [
         a.kind,
-        a.by || a.cc.length > 2
-          ? 'claimed by ' +
-            (a.by ||
+        a.by
+          ? 'claimed by ' + a.by
+          : / /.test(a.cc)
+            ? // Crimea is claimed by both, and a dam between two countries just stands in both
+              (a.cc === 'UA RU' ? 'claimed by ' : '') +
               a.cc
                 .split(' ')
                 .map(x => placeName(x))
                 .sort()
-                .join(' and '))
-          : nameOf.get(a.cc),
+                .join(' and ')
+            : nameOf.get(a.cc),
       ]
         .filter(Boolean)
         .join(', '),
@@ -1069,9 +1084,9 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
   for (const o of out)
     if (o.whole && real.every(x => (x.area && x.cc === o.cc && within(x.box, o.lat, o.lon)) || (x.pop > 0 && x.pop * 50 < o.pop)))
       Object.assign(o, { same: true, rank: 1e10 + 4 * o.pop });
-  // the city of São Paulo comes before the state around it, which has the same name
+  // the city of São Paulo comes before the state around it, which has the same name, and Timbuktu before a region half of it desert
   for (const c of out)
-    if (c.same && c.pop > 1e5) {
+    if (c.same && c.pop > 5e4) {
       const round = out.filter(o => o.area && o.same && o.cc === c.cc && within(o.box, c.lat, c.lon));
       for (const o of round) c.rank = Math.max(c.rank, o.rank + 1);
       if (round.length) c.main = round;

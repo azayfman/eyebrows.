@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { boxOf, spotOf } from './shapes.mjs';
 
 const HOME = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/',
   OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../js/core/');
@@ -19,31 +20,6 @@ const r = (n, d = 1) => +n.toFixed(d);
 const rings = g => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
 
 /* ---- names of areas, with the box around them ---- */
-/* The box around the main part of a shape and what lies close to it, so that far islands do not make it half a world wide. */
-function boxOf(polys) {
-  const parts = polys.map(p => {
-    const xs = p[0].map(c => c[0]),
-      ys = p[0].map(c => c[1]),
-      b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    return { b, size: (b[2] - b[0]) * (b[3] - b[1]) * Math.cos((((b[1] + b[3]) / 2) * Math.PI) / 180) };
-  });
-  parts.sort((a, b) => b.size - a.size);
-  let box = [...parts[0].b],
-    grew = true;
-  const left = parts.slice(1);
-  while (grew) {
-    grew = false;
-    for (let i = left.length - 1; i >= 0; i--) {
-      const { b, size } = left[i],
-        gap = Math.max(b[0] - box[2], box[0] - b[2], b[1] - box[3], box[1] - b[3], 0);
-      if (gap > (size > parts[0].size / 4 ? 12 : 2.5)) continue;
-      box = [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])];
-      left.splice(i, 1);
-      grew = true;
-    }
-  }
-  return box;
-}
 // countries whose first level has hundreds of small parts are left out, or go by their well-known larger regions
 const SKIP = new Set(['Slovenia', 'Latvia', 'Macedonia', 'Malta', 'Moldova', 'Kosovo', 'Uganda', 'Azerbaijan', 'The Bahamas', 'Seychelles', 'Montenegro', 'Maldives', 'Hong Kong S.A.R.', 'Cape Verde', 'Hungary', 'Thailand', 'Vietnam', 'Philippines', 'Antarctica']), // prettier-ignore
   GROUPED = { Italy: 'region', France: 'region', Spain: 'region', 'United Kingdom': 'geonunit' },
@@ -64,23 +40,69 @@ const short = n =>
 const rows = [];
 /* Names that are wrong or out of date in Natural Earth, with the older one behind it where people still type that */
 const FIXED = {
-  'Enugu Nigeria': 'Niger Delta',
-  Odessa: 'Odesa/Odessa',
-  'of Bougainville': 'Bougainville',
-  'West Soudan': 'West Darfur',
-};
+    'Enugu Nigeria': 'Niger Delta',
+    Odessa: 'Odesa/Odessa',
+    'of Bougainville': 'Bougainville',
+    'West Soudan': 'West Darfur',
+    'Appennino Ligure': 'Apennines/Apennine Mountains/Appennini',
+    'Cordillera Blanca': 'Cordillera Central',
+    'Columbia Kootenay Mountain': 'Columbia Mountains',
+    'Crystal Mountain': 'Crystal Mountains',
+    'Serra da Mantiquiera': 'Serra da Mantiqueira/Mantiqueira Mountains',
+    Ahag: 'Ahaggar Mountains/Hoggar Mountains',
+    'Tikahtnu Inlet': 'Cook Inlet/Tikahtnu Inlet',
+    'Northern Red Sea': 'Northern Red Sea/Semenawi Keyih Bahri',
+    Uruzgan: 'Uruzgan/Urozgan',
+    'Stanovoy Range|Plateau': 'Stanovoy Highlands/Stanovoy Upland',
+    // the whole coast, and not the region around Mogadishu
+    'Banadir|Region': 'Banaadir Coast/Benadir Coast',
+    'Amazon basin': 'Amazon basin/Amazon',
+    Amazon: 'Mouth of the Amazon',
+  },
+  SORT = { 'Iberian Peninsula': 'Peninsula', Labrador: 'Region' },
+  /* Where the shape is only a sliver of the water, lies beside the place or says little about it: latitude, longitude and the box */
+  PLACED = {
+    'Drake Passage|': [-58.5, -65, -70, -62.5, -56, -55.5],
+    'Scotia Sea|': [-57.5, -40, -55, -61, -26, -53.5],
+    'Ross Sea|': [-75, -175, 160, -85.2, 205, -71.5],
+    'Luzon Strait|': [20.5, 121, 120, 18.6, 122.3, 22],
+    'Salt Range|': [32.6, 72.5, 71.3, 32.2, 73.8, 33.1],
+    'Cordillera Real|': [-16.1, -68.2, -69, -17, -67.5, -15.4],
+    'Govisümber|MN': [46.4, 108.4, 107.7, 45.8, 109.1, 46.9],
+    'Kiribati|KI': [1.4, 173, 172.7, -2.7, 176.9, 3.5], // the islands around the capital
+    'Aleutian Islands|': [52.1, -173.5],
+    'Azores|PT': [38.6, -28],
+    'Hawaiian Islands|': [20.8, -156.9], // and not the reefs that go on for 2,000 km
+    'Hawaii|US': [20.8, -156.9],
+    'Fiji|': [-17.8, 178],
+    'White Sea|': [65.5, 38],
+    'Transantarctic Mountains|': [-84.3, 166.5],
+    'Pitcairn Islands|PN': [-25.1, -130.1], // the only one with people on it
+  };
 const add = (names, kind, cc, polys, at) => {
-  if (cc !== 'US') names = names.map(x => FIXED[x] || x);
-  const [n, ...more] = [...new Set(names.flatMap(x => (x ? x.split('/') : [])).map(x => x.trim()))],
-    b = boxOf(polys);
-  const inBox = at && at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3];
-  const [x, y] = inBox ? at : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
   // some kinds are given in two languages or ways, as "Voivodeship|Province"
   const first = kind.split('|')[0],
-    row = [[n, ...more].join('/'), KIND[first] || first, cc, r(y), r(x), ...b.map(v => r(v))];
+    sort = KIND[first] || first;
+  if (cc !== 'US') names = names.map(x => FIXED[`${x}|${sort}`] || FIXED[x] || x);
+  const [n, ...more] = [...new Set(names.flatMap(x => (x ? x.split('/') : [])).map(x => x.trim()))],
+    right = PLACED[`${n}|${cc}`],
+    b = right?.[2] ? right.slice(2) : boxOf(polys),
+    [x, y] = right ? [right[1], right[0]] : spotOf(polys, b, at),
+    [w, s, e, top] = b.map(v => r(v)),
+    // a small island can be so flat that its middle is rounded out of its box
+    row = [[n, ...more].join('/'), SORT[n] || sort, cc, Math.min(top, Math.max(s, r(y))), r(x), w, s, e, top];
   if (row.join('|').split('|').length !== 9 || !row.slice(3).every(Number.isFinite)) throw new Error('A broken line: ' + row);
   rows.push(row.join('|'));
 };
+/* Provinces that stand in the file under the name of another one. The name that GeoNames has for the same shape is told beside it, and
+   here that is the right one: Panjshir is called Parwan, and in Guyana and Eritrea nearly all of them are mixed up. */
+const MIXED = { AF: /^(Uruzgan|Parwan)$/, EC: /^(Napo|Tungurahua)$/, ER: /^(Anseba|Debub$|Maekel|Semenawi)/, GY: /./ },
+  nameOf = p =>
+    MIXED[p.iso_a2]?.test(p.name)
+      ? [p.gn_name.replace(/^(?:Provincia del? |Wilayat-e )| Region$/g, '')]
+      : p.iso_a2 === 'US'
+        ? [p.name]
+        : [p.name_en || p.name, short(p.name_en || p.name), p.name];
 {
   const groups = new Map(),
     british = new Map();
@@ -94,13 +116,9 @@ const add = (names, kind, cc, polys, at) => {
       (groups.get(k) || groups.set(k, { cc: p.iso_a2, polys: [], by }).get(k)).polys.push(...rings(f.geometry));
       continue;
     }
-    const full = p.name_en || p.name;
     if (p.name === 'Crimea') add(['Crimea'], 'Peninsula', 'UA RU', rings(f.geometry), [p.longitude, p.latitude]);
     else if (p.name !== 'Sevastopol')
-      add(p.iso_a2 === 'US' ? [p.name] : [full, short(full), p.name], p.type_en || 'Region', p.iso_a2, rings(f.geometry), [
-        p.longitude,
-        p.latitude,
-      ]);
+      add(nameOf(p), p.type_en || 'Region', p.iso_a2, rings(f.geometry), [p.longitude, p.latitude]);
   }
   for (const [k, g] of groups)
     add([ENGLISH[k] || k, ...(ENGLISH[k] ? [k] : [])], g.by === 'geonunit' ? 'Country of the UK' : 'Region', g.cc, g.polys);
@@ -133,7 +151,10 @@ const add = (names, kind, cc, polys, at) => {
     const n = p.NAME_EN[0].toUpperCase() + p.NAME_EN.slice(1);
     put(n, '', KIND[p.FEATURECLA] || p.FEATURECLA, f);
   }
-  for (const f of await read('ne_50m_geography_marine_polys')) put(f.properties.name_en || f.properties.name, '', 'Sea', f);
+  for (const f of await read('ne_50m_geography_marine_polys')) {
+    const p = f.properties;
+    put(p.name_en || p.name, '', p.featurecla === 'river' ? 'River' : 'Sea', f);
+  }
   for (const f of await read('ne_50m_lakes'))
     if (f.properties.name && !/Reservoir|Rés/.test(f.properties.name)) put(...lake(f.properties), 'Lake', f);
   // "Alaska" and "Sicily" are there once, as the state and the region

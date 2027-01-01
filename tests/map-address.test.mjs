@@ -122,6 +122,35 @@ let kept = ''; // an address made by the page, which another browser opens
 
 const jobs = [
   async () => {
+    /* places that the search finds on both sides of the date line, and an ocean that is half the globe wide: longitude, latitude, and how
+       far from that the middle of the view may be */
+    const { ctx, p, errs } = await start('#/map/world');
+    for (const [name, lon, lat, least] of [
+      ['Bering Sea', -179, 59, 4],
+      ['Aleutian Islands', -173, 53, 4],
+      ['Pacific Ocean', -150, 0, 20],
+    ]) {
+      await p.evaluate(async q => {
+        const { localPlaces } = await import(new URL('js/core/geo.js', document.baseURI).href);
+        S.go((await localPlaces(q))[0]);
+      }, name);
+      check(
+        `${name}: the map goes there, and not to the other end of the world`,
+        await until(
+          p,
+          ([lon, lat, least]) => {
+            const c = S.map.getCenter();
+            return !S.map.isMoving() && Math.hypot(((c.lng - lon + 540) % 360) - 180, c.lat - lat) < least;
+          },
+          [lon, lat, least],
+        ),
+        await where(p),
+      );
+    }
+    check('over the date line: no errors', !errs.length, errs);
+    await ctx.close();
+  },
+  async () => {
     const { ctx, p, errs } = await start('#/map/world');
     await until(p, () => S.data.quakes?.n === 2);
     check('before anybody has touched it the address stays as it was', (await hashOf(p)) === '#/map/world', await hashOf(p));

@@ -3,7 +3,7 @@
 // A wish to look something up may come from a text that Claude has read, so nothing is taken on trust: every input is checked here,
 // and whatever sends a name to another website shows that name to the reader and asks first.
 import { ago, day, fold, num, plural } from '../core/dom.js';
-import { borders, findPlaces, km as away } from '../core/geo.js';
+import { KIND, borders, findPlaces, km as away } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { dist } from '../core/units.js';
 import { asText } from '../map/send.js';
@@ -74,17 +74,26 @@ const text = (v, what) => {
 /* ---- places ---- */
 /** A place with all that tells it apart from others of its name: "Athens, Georgia, United States". */
 const full = p => [p.name, p.sub].filter(Boolean).join(', '),
+  /** The name it was asked for, when the list has it under another one: Palmyra is Tadmur there. */
+  alias = p => (p.also && (p.same || p.close === 6) && words(p.also) !== words(p.name) ? p.also : ''),
   /** The same for the reader, without the word that says what kind of place it is. */
-  called = p => [p.name, p.country ? '' : p.area ? p.sub.split(', ').slice(1).join(', ') : p.sub].filter(Boolean).join(', '),
+  called = p =>
+    [p.name + (alias(p) && ` (${alias(p)})`), p.country ? '' : p.area ? p.sub.split(', ').slice(1).join(', ') : p.sub]
+      .filter(Boolean)
+      .join(', '),
   /** How an answer to Claude says which place it is about. */
   spot = (p, more = '') =>
-    `Place: ${full(p)} (${deg(p)})${more}.${p.small ? ' This app knows no other place of that name. If another one is meant, add its country or give coordinates.' : ''}`,
+    `Place: ${full(p)} (${deg(p)})${more}.${alias(p) && ` Also called ${alias(p)}.`}${
+      p.asked
+        ? ` Taken for “${p.asked}”, because no place here is called exactly that. If another one is meant, give its coordinates.`
+        : p.small
+          ? ' This app knows no other place of that name. If another one is meant, add its country or give coordinates.'
+          : ''
+    }`,
   words = s =>
     fold(s)
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim(),
-  // "Donetsk Oblast", "Gaza City": the lists hold such names without the word that says what it is
-  KIND = /\s+(oblast|region|province|state|governorate|prefecture|county|district|department|city)$/i,
   // "Strait of Malacca" and "Malacca Strait" are the same one, and so are Bosporus and Bosphorus
   waters = s =>
     words(s)
@@ -92,65 +101,165 @@ const full = p => [p.name, p.sub].filter(Boolean).join(', '),
       .replaceAll('ph', 'p')
       .replace(/ +/g, ' ')
       .trim();
+const look = (s, deep) => findPlaces(s, { online: false, n: 60, deep }),
+  one = l => l.filter((x, i) => l.findIndex(y => full(y) === full(x)) === i);
+/* Those of a list that are called just as asked, or are known by just that name too, such as Hannover by "Hanover" when no large city is
+   called so itself. A town and the region it lies in the middle of are as good as one place, and of two of a name near the same city,
+   which words cannot tell apart, the larger one stands for both. */
+function exact(l) {
+  const top = Math.max(0, ...l.map(x => (x.same && x.pop) || 0));
+  return places([...l.filter(x => x.close === 6 && x.pop > 3 * top), ...l.filter(x => x.same)]);
+}
+const places = l => one(l.filter(x => !x.area || !l.some(y => y.pop && away(x.lat, x.lon, y.lat, y.lon) < 30)));
 /**
  * What a name can mean in the lists of this app. One place: it is clear. Several: full() of each leads to just that one.
- * None: the app does not know it.
+ * None: no place is called that.
  */
 async function known(q) {
-  const look = s => findPlaces(s, { online: false, n: 60 }),
-    l = await look(q),
+  const l = await look(q),
     [first, ...rest] = q.split(',').map(x => x.trim());
-  if (l.why) throw new Error(l.why);
+  if (l.why) throw new Error([l.why, l.map(x => x.name).join(' or ')].filter(Boolean).join(' '));
   // written the way it was offered: "Gaza, Province, Mozambique". "Russia, country" is clear as well
-  const written =
-    rest.length > 0 &&
-    (await look(first)).find(
-      x => words(full(x)) === words(q) || (x.country && x.same && rest.length === 1 && words(rest[0]) === 'country'),
-    );
+  const offered = l =>
+    l.find(x => words(full(x)) === words(q) || (x.country && x.same && rest.length === 1 && words(rest[0]) === 'country'));
+  const written = rest.length > 0 && offered(await look(first));
   if (written) return [written];
-  if (l[0]?.sure) return [l[0]];
-  // a town and the region it lies in the middle of are as good as one place
-  const same = l.filter(x => x.same),
-    apart = same.filter(x => !x.area || !same.some(y => !y.area && !y.country && away(x.lat, x.lon, y.lat, y.lon) < 30));
-  // two of a name near the same city cannot be told apart by words, so the larger one stands for both
-  if (apart.length) return apart.filter((x, i) => apart.findIndex(y => full(y) === full(x)) === i);
-  const kind = KIND.exec(first),
+  if (l[0]?.sure && !l[0].small) return [l[0]];
+  // "Donetsk Oblast", "Province of Aceh": the lists hold them without the word that says what it is
+  const named = first.replace(/^(?:the )?((?:autonomous )?\p{L}+) of (?:the )?(.+)$/iu, (all, kind, name) =>
+      KIND.test(` ${kind}`) ? `${name} ${kind}` : all,
+    ),
+    kind = KIND.exec(named),
     town = /city/i.test(kind?.[1]),
-    bare =
-      kind &&
-      (await look([first.slice(0, kind.index), ...rest].join(', '))).filter(x => x.same && !x.country && !x.area === town);
-  if (bare?.length) return bare;
-  // "Congo" and "Darfur" are only a part of what the lists call them
-  const part = l.filter(x => (x.country || x.area) && ` ${words(x.name)} `.includes(` ${words(first)} `));
-  if (part.length) return part;
-  const { places = {} } = await snap('chokepoints').catch(() => ({})),
-    way = Object.entries(places).filter(([n]) => waters(n) === waters(q));
-  if (way.length) return way.map(([name, [lat, lon]]) => ({ name, lat, lon }));
+    ofKind = async deep =>
+      kind
+        ? one(
+            (await look([named.slice(0, kind.index), ...rest].join(', '), deep)).filter(
+              x => x.same && !x.country && !x.area === town,
+            ),
+          )
+        : [];
+  if (!exact(l).length) {
+    const bare = await ofKind();
+    if (bare.length) return bare;
+    const { places = {} } = await snap('chokepoints').catch(() => ({})),
+      // "Strait of Hormuz, Iran", but "Panama, Florida" is no canal
+      asked = /strait|canal|channel|passage/i.test(first) ? first : q,
+      way = Object.entries(places).filter(([n]) => waters(n) === waters(asked));
+    // "Korea" alone is one of two countries, not the strait
+    if (way.length && !l.some(x => x.country)) return way.map(([name, [lat, lon]]) => ({ name, lat, lon }));
+  }
+  // now with lesser known places and names
+  const far = await look(q, true),
+    again = rest.length > 0 && offered(await look(first, true));
+  if (again) return [again];
+  const same = exact(far),
+    top = Math.max(0, ...same.map(x => x.pop || 0));
+  if (same.length) {
+    // "Newcastle" is in Australia and South Africa, but the one upon Tyne may well be meant, and "Halle" the large one on the Saale
+    const longer = same[0].country
+      ? []
+      : far.filter(
+          x => x.close === 5 && (same.length > 1 ? x.country || x.pop > top / 2 : top < 1e5 && (x.country || x.pop > 5 * top)),
+        );
+    return one([...same.slice(0, 8), ...(top ? longer.slice(0, 4) : []), ...same.slice(8)]);
+  }
+  const bare = await ofKind(true);
+  if (bare.length) return bare;
   return /^the /i.test(q) ? known(q.slice(4)) : [];
 }
 /**
+ * For a name that no place is called exactly: those that come closest, such as Frankfurt am Main and Frankfurt (Oder) for
+ * "Frankfurt, Germany". clear is true on the list when there is only one and it can hardly be another.
+ */
+async function alike(q) {
+  const [first, ...rest] = q.split(',').map(x => x.trim()),
+    near = async q => (await look(q, true)).filter(x => x.close);
+  let all = await near(q);
+  // "Springfield, Greene County, Missouri": the lists know no counties of the US
+  if (!all.length && rest.length > 1) {
+    const l = await known([first, rest.at(-1)].join(', '));
+    all = l.length ? l.map(x => ({ ...x, close: 2 })) : await near([first, rest.at(-1)].join(', '));
+  }
+  // "northern Iraq", "the Western Balkans"
+  const part = /^(?:the )?(?:north|south|east|west|central|upper|lower)(?:ern)?(?:[ -]?(?:east|west)(?:ern)?)? (.+)$/i.exec(q);
+  if (!all.length && part) all = (await known(part[1])).map(x => ({ ...x, close: 1.5 }));
+  /* Those that begin with the words, or else have them or sound the same, or else are written nearly the same. What only sounds alike
+     counts where the country fits. */
+  const best = Math.max(0, ...all.map(x => x.close)),
+    least = best > 4 ? 5 : best > 2 ? 3 : best > 1 ? best : rest.length ? 1 : 9,
+    l = places(all.filter(x => x.close >= (x.country ? Math.min(least, 4) : least))); // "Congo" is no mere basin
+  return Object.assign(l, { clear: l.length === 1 && (best > 2 || (best === 2 && rest.length > 0)) });
+}
+/* Short forms that could be something else for a person who types, but not in the words of Claude. */
+const SHORT = {
+  BVI: 'British Virgin Islands',
+  CAR: 'Central African Republic',
+  KPK: 'Khyber Pakhtunkhwa',
+  RF: 'Russia',
+  USVI: 'US Virgin Islands',
+};
+/** The same name the way the lists have it: "Santiago (Chile)" and "Santiago Chile" are "Santiago, Chile", "Mt. Fuji" is Mount Fuji. */
+async function rewritten(q) {
+  const s = SHORT[q] || q.replace(/^(.+?)\s*\(([^()\d]+)\)$/, '$1, $2').replace(/^mt\.? /i, 'Mount '),
+    w = s.split(/\s+/);
+  if (s !== q || q.includes(',')) return s;
+  for (let i = Math.max(1, w.length - 4); i < w.length; i++) {
+    const land = w.slice(i).join(' ');
+    // "Gulf coast of Mexico", "Serbia and Montenegro"
+    if (/^(of|and|the|in|near|to)$/i.test(w[i - 1]) || /^(of|and|the|in|near|to)$/i.test(w[i])) continue;
+    if ((await look(land)).some(x => x.same && (x.country || x.sub === 'State, United States')))
+      return `${w.slice(0, i).join(' ')}, ${land}`;
+  }
+  return s;
+}
+/* What Claude is told to write in the next round. */
+const oneOf = l =>
+  `Ask again with the one that is meant, written exactly like this:\n${l
+    .slice(0, 12)
+    .map(x => `- ${full(x)}`)
+    .join(
+      '\n',
+    )}${l.length > 12 ? `\n… and ${num(l.length - 12)} smaller ones: for those add the state or region and the country.` : ''}`;
+/**
  * Finds a place by its name or coordinates and gives it with the step that shows the work: [place, step]. say(name): what the step says.
  * When the name can mean several places, Claude hears which, and names one. Only what is in none of the lists is asked for outside, and
- * the reader is asked before that.
+ * the reader is asked before that. heard(name): whether Claude has been given similar names for this one in an earlier round;
+ * asked for once more, such a name is really another place. heard(name, true): it is given them now.
  */
-async function place(name, say, step, signal) {
-  const q = text(name, 'The place').replace(/^(.+?)\s*\(([^()\d]+)\)$/, '$1, $2'), // "Georgia (country)"
-    s = step(say(q)),
+async function place(name, say, step, signal, heard) {
+  const typed = text(name, 'The place'),
+    s = step(say(typed));
+  let q = typed,
     l = await known(q);
+  // not before, since "Frankfurt (Oder)" is a name
+  const written = l.length ? q : await rewritten(q);
+  if (written !== q && (l = await known(written)).length) q = written;
   signal?.throwIfAborted();
   if (l.length === 1) return [l[0], s];
   if (l.length) {
     s.end(`“${q}” can mean ${num(l.length)} places, so Claude was asked which one`);
-    throw new Error(
-      `“${q}” can mean several places, so nothing was looked up yet. Ask again with the one that is meant, written exactly like this:\n${l
-        .slice(0, 12)
-        .map(x => `- ${full(x)}`)
-        .join(
-          '\n',
-        )}${l.length > 12 ? `\n… and ${num(l.length - 12)} smaller ones: for those add the state or region and the country.` : ''}`,
-    );
+    throw new Error(`“${q}” can mean several places, so nothing was looked up yet. ${oneOf(l)}`);
   }
-  if (!(await s.may(`Claude asks for the place “${q}”, which this app does not know. Ask the place search of OpenStreetMap?`))) {
+  const other = heard(words(q)) || heard(words(written));
+  if (!other) {
+    let near = await alike(q);
+    if (!near.length && written !== q) near = await alike((q = written));
+    signal?.throwIfAborted();
+    if (near.clear) return [{ ...near[0], asked: q }, s];
+    if (near.length) {
+      heard(words(q), true);
+      s.end(
+        `No place is called just “${q}” here, but ${near.length > 1 ? `${num(near.length)} have` : 'one has'} a name like it, so Claude was asked which one`,
+      );
+      throw new Error(
+        `This app has no place called just “${q}”. Nothing was looked up yet. These have a name like it. ${oneOf(near)}\nIf it is none of them, give its coordinates. Without those, ask for “${q}” once more, and the reader is asked about a search outside.`,
+      );
+    }
+  }
+  q = written;
+  const which = other ? 'and means another one than those of this app' : 'which this app does not know';
+  if (!(await s.may(`Claude asks for the place “${q}”, ${which}. Ask the place search of OpenStreetMap?`))) {
     s.end(`Not searched for, as you wished: “${q}”`, true);
     throw new Error('The reader did not want this name to be sent to a place search. Use a larger town nearby or coordinates.');
   }
@@ -266,8 +375,8 @@ async function searched({ words, days }, signal, step, on) {
     .filter(Boolean)
     .join('\n');
 }
-async function around({ place: name, km, days }, signal, step, on) {
-  const [p, s] = await place(name, q => `Looking for what was collected near ${q}`, step, signal),
+async function around({ place: name, km, days }, signal, step, on, heard) {
+  const [p, s] = await place(name, q => `Looking for what was collected near ${q}`, step, signal, heard),
     r = between(km, 1, 2000, 300),
     l = since(on.items(), between(days, 0.1, 1000))
       .filter(x => x.lat != null)
@@ -286,10 +395,10 @@ async function around({ place: name, km, days }, signal, step, on) {
 }
 const brief = s => (s.length > 120 ? s.slice(0, 120).replace(/,[^,]*$/, ' and others') : s);
 const plainFact = ([k, v]) => k && asText(v) && `${k}: ${asText(v).slice(0, 160)}`;
-async function mapped({ place: name, layers, wider }, signal, step) {
+async function mapped({ place: name, layers, wider }, signal, step, on, heard) {
   const ids = [...new Set(Array.isArray(layers) ? layers : [])].filter(k => Object.hasOwn(LAYERS_FOR, k)).slice(0, 6);
   if (!ids.length) throw new Error(`Name at least one of these layers: ${Object.keys(LAYERS_FOR).join(', ')}.`);
-  const [p, s] = await place(name, q => `Looking at the map around ${q}`, step, signal),
+  const [p, s] = await place(name, q => `Looking at the map around ${q}`, step, signal, heard),
     { look } = await import('../inv/around.js'),
     rows = await look(p, { ids, wide: wider ? 3 : 1, signal });
   s.end(
@@ -312,8 +421,8 @@ async function mapped({ place: name, layers, wider }, signal, step) {
     ),
   ].join('\n');
 }
-async function crimes({ place: name, km, days }, signal, step) {
-  const [p, s] = await place(name, q => `Looking for crimes reported near ${q}`, step, signal),
+async function crimes({ place: name, km, days }, signal, step, on, heard) {
+  const [p, s] = await place(name, q => `Looking for crimes reported near ${q}`, step, signal, heard),
     r = between(km, 0.5, 5, 1),
     d = Math.round(between(days, 1, 90, 30)),
     [C, { SOURCES }, { GROUPS }, { details }] = await Promise.all([
@@ -431,12 +540,15 @@ const DO = { search_items: searched, items_near: around, map_near: mapped, crime
  * land: the country finder, isNew(x), gaps() -> sentences about sources that did not answer }.
  */
 export function toolbox(on) {
+  const given = new Map(); // name for which Claude was given similar ones -> in which round, since those of one round know nothing of each other
   return {
     list: Object.values(TOOLS).filter(t => on || !/^(search_items|items_near)$/.test(t.name)),
-    async use(name, input, { signal, step }) {
+    async use(name, input, { signal, step, round }) {
       if (!Object.hasOwn(DO, name) || (!on && /^(search_items|items_near)$/.test(name)))
         throw new Error('There is no tool of that name.');
-      return DO[name](input && typeof input === 'object' ? input : {}, signal, step, on);
+      return DO[name](input && typeof input === 'object' ? input : {}, signal, step, on, (q, now) =>
+        now ? given.set(q, round) : given.has(q) && given.get(q) !== round,
+      );
     },
   };
 }

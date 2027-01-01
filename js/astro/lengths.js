@@ -1,7 +1,7 @@
 // Lengths in Astro and in the Universe, as people say them. Sums are done in kilometres everywhere; only what is shown goes through here.
 // The reader chooses kilometres or miles in Settings (core/units.js). Nobody has to know what an AU is: the lines of the Universe do
 // without it, and where astronomers use it, the kilometres stand beside it.
-import { imperial } from '../core/units.js';
+import { degrees, imperial } from '../core/units.js';
 
 const AU = 149597870.7, // km
   LY = 9460730472580.8,
@@ -69,8 +69,7 @@ const N = '[−-]?\\d[\\d,]*(?:\\.\\d+)?',
     `(?:(${N})( to | and | or |–))?(${N})(?: (thousand|million|billion|trillion))? (km|kilometres?)(?![²³\\w])(/s|/h)?`,
     'g',
   ),
-  M = new RegExp(`(?:(${N})( to | and | or |–))?(${N}) (m|metres?)(?![²³\\w/])`, 'g'),
-  C_ = new RegExp(`(?:(${N})( to | and | or ))?(${N}) ?°C`, 'g');
+  M = new RegExp(`(?:(${N})( to | and | or |–))?(${N}) (m|metres?)(?![²³\\w/])`, 'g');
 /** A text with the lengths and temperatures in miles, feet and Fahrenheit when the reader wants that, and otherwise as it is. */
 export function local(text) {
   if (!imperial() || typeof text !== 'string') return text;
@@ -79,12 +78,12 @@ export function local(text) {
     pair = (f, unit) => (_, a, mid, b, word) => {
       const n = WORD[word] || 1;
       return `${a ? turn(a, f, n) + mid : ''}${turn(b, f, n)} ${unit}`;
-    },
-    heat = t => `${Math.round(value(t) * 1.8 + 32)}`.replace('-', '−');
-  return text
-    .replace(KM, (...m) => pair(1 / MILE, 'miles')(...m) + ({ '/s': ' a second', '/h': ' an hour' }[m[6]] || ''))
-    .replace(M, (_, a, mid, b) => pair(0.001 / FOOT, 'ft')(_, a, mid, b))
-    .replace(C_, (_, a, mid, b) => `${a ? heat(a) + mid : ''}${heat(b)} °F`);
+    };
+  return degrees(
+    text
+      .replace(KM, (...m) => pair(1 / MILE, 'miles')(...m) + ({ '/s': ' a second', '/h': ' an hour' }[m[6]] || ''))
+      .replace(M, (_, a, mid, b) => pair(0.001 / FOOT, 'ft')(_, a, mid, b)),
+  );
 }
 const ONE_AU = /(\d[\d,]*(?:\.\d+)?) AU(?! \()/g;
 /** A text with the kilometres or miles beside every AU, and the time that light needs for it. */

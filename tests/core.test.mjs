@@ -1,5 +1,6 @@
 // Dates, numbers, positions, place search, windows, tabs, menus and requests.
-import { geoLink, nearestCode, notAName, parseCoords, readGeoLink, shortCode } from '../js/core/coords.js';
+import { eitherWay, geoLink, nearestCode, notAName, parseCoords, readGeoLink, shortCode } from '../js/core/coords.js';
+import { mapLinks } from '../js/inv/geotools.js';
 import { serve, browser, context, open, checks } from './lib.mjs';
 const { check, done } = checks('core');
 
@@ -69,6 +70,74 @@ for (const s of [
 ])
   near(s, ...PARIS);
 for (const s of ['40.7128, –74.0060', '40.7128, — 74.0060', '40.7128 −74.0060']) near(s, ...NY);
+/* Sites that write the longitude first, each as the site itself writes it: the links of Esri's Wayback, the French Geoportail and
+   openrouteservice, the scripts of OpenAerialMap and of NASA's fire map, and the help of Worldview, whose v= holds the edges of the
+   view: west, south, east, north. Read the other way round they all lie in the sea off Somalia. */
+for (const s of [
+  'https://livingatlas.arcgis.com/wayback/#mapCenter=2.29450%2C48.85840%2C17&mode=explore',
+  'https://livingatlas.arcgis.com/wayback/#active=1&ext=2.0945,48.7584,2.4945,48.9584',
+  'https://www.arcgis.com/home/webmap/viewer.html?center=2.2945,48.8584&level=12',
+  'https://www.geoportail.gouv.fr/carte?c=2.2945,48.8584&z=17',
+  'https://cartes.gouv.fr/explorer-les-cartes/?c=2.2945,48.8584&z=17',
+  'https://map.openaerialmap.org/#/2.2945,48.8584,12',
+  'https://maps.openrouteservice.org/#/place/@2.2945,48.8584,14',
+  'https://www.strava.com/heatmap#12/2.2945/48.8584/hot/all',
+  'https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@2.2945,48.8584,10.0z',
+  'https://worldview.earthdata.nasa.gov/?v=2.0945,48.7584,2.4945,48.9584&t=2026-01-01',
+  'https://earth.nullschool.net/#current/wind/surface/level/orthographic=2.29,48.85,3000/loc=2.2945,48.8584',
+  'https://öpnvkarte.de/#2.2945;48.8584;14'.replace('öpnvkarte', 'xn--pnvkarte-m4a'),
+])
+  near(s, ...PARIS);
+near('https://livingatlas.arcgis.com/wayback/#mapCenter=-115.29850%2C36.06400%2C14&mode=explore', 36.064, -115.2985);
+// and sites that write the latitude first, or give the numbers names
+for (const s of [
+  'https://explore.panoramax.fr/?focus=map&map=17/48.858400/2.294500',
+  'https://adresse.data.gouv.fr/carte-base-adresse-nationale#48.8584_2.2945_16',
+  'https://overpass-turbo.eu/?Q=x&C=48.8584;2.2945;12',
+  'https://kartaview.org/map/@48.8584,2.2945,15z',
+  'https://www.ventusky.com/?p=48.8584;2.2945;8',
+  'https://www.flightradar24.com/48.8584,2.2945/12',
+  'https://example.com/map?lon=2.2945&zoom=12&lat=48.8584',
+  'https://example.com/map?x=2.2945&y=48.8584&z=12',
+  // and what people copy out of an address, or write by hand
+  '@48.8584,2.2945,17z',
+  '48.8584,2.2945,17z',
+  '/@48.8584,2.2945,17z/data=!3m1!4b1',
+  'lat=48.8584&lon=2.2945',
+  '!3d48.8584!4d2.2945',
+  'geo:0,0?q=48.8584,2.2945(Eiffel Tower)',
+  'Eiffel Tower 48.8584, 2.2945',
+  '48.8584 2.2945 Paris',
+  'lon: 2.2945, lat: 48.8584',
+  'Lon/Lat: 2.2945, 48.8584',
+  'Longitude 2.2945 Latitude 48.8584',
+  '{"lng":2.2945,"lat":48.8584}',
+  'PSN 485130N0021740E',
+])
+  near(s, ...PARIS);
+// the two numbers of Sydney can only be read in one way, whoever wrote them
+for (const s of ['https://example.com/map?pos=151.2153,-33.8568', 'https://example.com/map?pos=-33.8568,151.2153'])
+  near(s, -33.8568, 151.2153);
+// the app reads its own links to other maps, everywhere on the globe
+for (const at of [PARIS, [-33.8568, 151.2153], [64.1466, -21.9426], [-54.8019, -68.303], [0.3476, 32.5825]])
+  for (const [name, link] of mapLinks(...at)) {
+    const r = parseCoords(link);
+    check(`its own link to ${name} is read at ${at}`, r && Math.hypot(r[0] - at[0], r[1] - at[1]) < 1e-6, [link, r]);
+  }
+// a link of an unknown site with two numbers that could both be the latitude: both are given, and it is no position
+for (const [s, two] of [
+  ['https://example.com/map?pos=2.2945,48.8584', [2.2945, 48.8584]],
+  ['https://example.com/#12/48.8584/2.2945', [48.8584, 2.2945]],
+]) {
+  const r = eitherWay(s);
+  check(
+    `“${s}” can be read in two ways`,
+    !parseCoords(s) && r?.length === 2 && r[0].join() === two.join() && r[1].join() === [...two].reverse().join(),
+    [parseCoords(s), r],
+  );
+  check('and it is said that the order is not known', /48\.8584/.test(notAName(s)) && /2\.2945/.test(notAName(s)), notAName(s));
+}
+check('a position can be read in one way only', !eitherWay('48.8584, 2.2945') && !eitherWay(mapLinks(...PARIS)[5][1]));
 near('4851N00217E005', 48.85, 2.2833);
 near('Zone 56 south, 334904 m east, 6252283 m north', -33.8568, 151.2153);
 near('https://2gis.ru/moscow?m=37.6177%2C55.7558%2F12', 55.7558, 37.6177);
@@ -109,6 +178,17 @@ for (const [s, re] of [
   ['V75V+8Q', /needs its town/],
   ['31UDQ482511193', /grid reference/],
   ['someone@example.com', /e-mail/],
+  ['Eiffel Tower maps.app.goo.gl/AbCdEf123', /short link/],
+  ['geo:91,10', /Latitude goes from -90 to 90/],
+  ['4x.85, 2.29', /letter among the digits/],
+  [`48°51'30"N 2°17'40"O`, /letter O means west/],
+  ['PSN 486130N0021740E', /cannot be read as a position/],
+  ['31U 448252 4411935', /UTM/],
+  ['https://uri.amap.com/marker?position=116.397,39.909', /China/],
+  ['Paris someone@example.com', /e-mail/],
+  ['WVWZZZ1JZXW00O001', /number of a vehicle/],
+  ['VIN: 1HGCM82633A00435', /number of a vehicle/],
+  ['DE89370400440532013000', /no name of a place/],
 ])
   check(`“${s}” is refused with a sentence`, re.test(notAName(s)), notAName(s));
 for (const s of [
@@ -126,6 +206,18 @@ for (const s of [
   'V75V+8Q Paris',
   'Springfield, Illinois',
   '48.85, 2.29',
+  // numbers in the names of streets, roads and houses are no positions with a slip
+  'Av. Paulista, 1.578, 01.310-200 São Paulo',
+  'Via 1° Maggio 12, Roma',
+  'Hauptstr. 12.5',
+  'I-81 @ 0.5',
+  'M25',
+  'E 14',
+  'Zone 1',
+  'Karl-Marx-Str. 12, 10115 Berlin',
+  '5/12 Nguyễn Huệ',
+  'Long Beach 90802',
+  'Vin-sur-Caramy 83170',
   '',
 ])
   check(`“${s}” may be looked up`, notAName(s) === '', notAName(s));
@@ -221,6 +313,13 @@ const { base, close } = await serve(),
       for (const s of [
         'https://maps.app.goo.gl/AbCdEf123',
         '91.5, 10',
+        'Eiffel Tower maps.app.goo.gl/AbCdEf123',
+        'geo:91,10',
+        '4x.85, 2.29',
+        '@48.8584,2.2945,17z',
+        'PSN 485130N0021740E',
+        'WVWZZZ1JZXW00O001',
+        'https://example.com/map?pos=2.2945,48.8584',
         'V75V+8Q',
         'V75V+8Q Paris',
         'V75V+8Q Testville',
@@ -234,6 +333,16 @@ const { base, close } = await serve(),
     'the reason comes back',
     /short link/.test(r['https://maps.app.goo.gl/AbCdEf123'].why) && /Latitude/.test(r['91.5, 10'].why),
     r,
+  );
+  const two = r['https://example.com/map?pos=2.2945,48.8584'];
+  check(
+    'a link that can be read in two ways gives both places, the one near a city first, and neither as certain',
+    two.l.length === 2 &&
+      two.l[0].slice(1, 3).join() === '48.8584,2.2945' &&
+      two.l[1].slice(1, 3).join() === '2.2945,48.8584' &&
+      !two.l.some(x => x[3]) &&
+      /does not say which/.test(two.why),
+    two,
   );
   const [name, lat, lon, sure] = r['V75V+8Q Paris'].l[0] || [];
   check(
@@ -274,10 +383,15 @@ const { base, close } = await serve(),
         [U.dist(0.35), U.dist(12.34), U.dist(4.26, 1), U.height(100), U.speed(100), U.temp(-5), U.area(100)].join(' | '),
       more = () =>
         [U.rain(0.5), U.rain(20), U.dense(100), U.spot('60 km W of Example'), U.spot('Example'), U.area(0.5, 2)].join(' | '),
-      out = { none: H.here(), km: all(), kmMore: more() };
+      warm = () =>
+        ['−180 to 430 °C', '−63 °C on average', '5,500 °C', '4.3 million °C, still hot', 'below -220 °C. Cold', '100 °C', '7 km']
+          .map(U.degrees)
+          .join(' | '),
+      out = { none: H.here(), km: all(), kmMore: more(), c: warm() };
     U.setUnits(true);
     out.mi = all();
     out.miMore = more();
+    out.f = warm();
     U.setUnits(false);
     let heard = 0;
     const off = H.onHere(() => heard++);
@@ -304,6 +418,12 @@ const { base, close } = await serve(),
     r.kmMore === '0.5 mm | 20 mm | 100 per km² | 60 km W of Example | Example | 500,000 m²' &&
       r.miMore === '0.02 in | 0.8 in | 259 per sq mi | 37 mi W of Example | Example | 123.55 acres',
     [r.kmMore, r.miMore],
+  );
+  check(
+    'temperatures within a text follow, and the large ones get no more exact than they were',
+    r.c === '−180 to 430 °C | −63 °C on average | 5,500 °C | 4.3 million °C, still hot | below -220 °C. Cold | 100 °C | 7 km' &&
+      r.f === '−292 to 810 °F | −81 °F on average | 9,900 °F | 7.7 million °F, still hot | below −364 °F. Cold | 212 °F | 7 km',
+    [r.c, r.f],
   );
   check('the place one looks at is passed on', r.none === null && r.heard === 1 && r.here === 'Chicago, north', r);
   check('one without a name is called by its position', r.bare === '35.60700, 36.44200', r.bare);
@@ -484,7 +604,7 @@ const { base, close } = await serve(),
   await p.waitForFunction(() => !document.querySelector('dialog'));
   /* tabs with arrow keys, a menu with arrow keys, a table with Space and sorting */
   const k = await p.evaluate(async () => {
-    const { tabs, menu, table, h, set } = await import('./js/core/dom.js'),
+    const { tabs, menu, table, h, set, facts } = await import('./js/core/dom.js'),
       out = {},
       key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     let picked = '';
@@ -525,9 +645,11 @@ const { base, close } = await serve(),
       [...tb.querySelectorAll('tbody td')].map(x => x.textContent).join() +
       ':' +
       tb.querySelector('.fine').textContent;
+    out.facts = facts([['A', false], ['B', ''], ['C', null], ['D', [false, '']], false, ['E', 0], ['F', ['x', false]]]).textContent; // prettier-ignore
     box.remove();
     return out;
   });
+  check('a fact without a value is left out with its name', k.facts === 'E0Fx', k.facts);
   check('tabs move with the arrow keys', k.tabs === 'c-1,-1,0', k.tabs);
   check('a menu takes focus, moves and gives focus back', k.first === 'One' && k.menu === 'two0C', k);
   check(
@@ -540,7 +662,8 @@ const { base, close } = await serve(),
 }
 /* requests: stop, non-data answers, no endless tries, newer copies of the prepared files */
 {
-  let hits = 0;
+  let hits = 0,
+    rests = 0;
   const ctx = await context(br, {
       answers: {
         'html.example': '<!doctype html><p>Blocked',
@@ -550,6 +673,7 @@ const { base, close } = await serve(),
         },
         'slow.example': () => new Promise(r => setTimeout(() => r({ a: 1 }), 3000)),
         'busy.example': () => ({ status: 503, body: 'x' }),
+        'rest.example': () => (rests++, { status: 429, body: 'Request was throttled. Expected available in 56 minutes.' }),
       },
     }),
     { p } = await open(ctx, base, '#/investigate/graph');
@@ -566,8 +690,29 @@ const { base, close } = await serve(),
       };
     out.took = Date.now() - t;
     for (let i = 0; i < 3; i++) out.gone = await say(get('https://gone.example/' + i));
+    out.rest = [await say(get('https://rest.example/x')), await say(get('https://rest.example/x'))];
+    const { limitWords, waitOf } = await import('./js/core/net.js');
+    out.waits = [
+      waitOf('', '120'),
+      waitOf('Retry after 30 seconds'),
+      waitOf('try again in 2 hours'),
+      waitOf('500 requests in 24 hours'),
+      waitOf('Daily API request limit exceeded. Please try again tomorrow.'),
+    ];
+    out.words = [limitWords('', 30), limitWords('', 3400), limitWords('', 9000), limitWords('Please try again tomorrow')];
     return out;
   });
+  check(
+    'a source that says how long it wants to rest is quoted, and not asked again before',
+    rests === 1 && r.rest.every(x => x === 'Error: Too many requests, try again in 56 minutes'),
+    [rests, r.rest],
+  );
+  check('the wait a source names is understood', r.waits.join() === '120,30,7200,0,0', r.waits);
+  check(
+    'and told in words',
+    r.words.join('|') === 'Too many requests, try again in a minute|Too many requests, try again in 57 minutes|Too many requests, try again in 3 hours|Its free requests for today are used up, try again tomorrow', // prettier-ignore
+    r.words,
+  );
   check('a web page instead of data is explained', /something other than data/.test(r.html), r.html);
   check('a fault at the source is explained', /has a fault/.test(r.busy), r.busy);
   check('Stop ends a request at once', /AbortError/.test(r.stop) && r.took < 2500, r);

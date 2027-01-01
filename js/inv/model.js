@@ -1,5 +1,5 @@
 import { plural } from '../core/dom.js';
-import { idb, get as pref, put, persist, saveError } from '../core/store.js';
+import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
 import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, given, pairKey } from './kinds.js';
@@ -40,8 +40,9 @@ export const blank = () => ({
 
 export const bus = new EventTarget();
 const emit = (t, more) => bus.dispatchEvent(Object.assign(new Event(t), more));
-// loose: cases that got many items while another one was open; they are arranged when they are opened
-export const M = { c: blank(), sel: new Set(), loose: new Set() };
+/* loose: cases that got many items while another one was open; they are arranged when they are opened. fresh: ids of items that were
+   added and that the graph has not given a place yet, because it was not there. */
+export const M = { c: blank(), sel: new Set(), loose: new Set(), fresh: new Set() };
 /* Lookups keep writing to the case they were started in, also when another one is open by then. within(c, f) points everything
    below at that case while f runs. f must not wait for anything. */
 let other = null;
@@ -250,6 +251,7 @@ export function flush() {
   }
   return jobs.length ? Promise.all(jobs).then(l => l.every(Boolean)) : writing;
 }
+leaving.add(flush);
 const save = c => {
   waiting.add(c);
   clearTimeout(timer);
@@ -257,8 +259,30 @@ const save = c => {
 };
 /* A page that is being closed cannot wait for the database, so the newest state is also kept as a draft. */
 const DRAFT = 'draft';
-const drafts = () => [pref(DRAFT)].flat().filter(d => plainObj(d?.c) && d.c.id);
-const putDrafts = l => put(DRAFT, l.length ? l : undefined);
+const inTab = {
+  get() {
+    try {
+      return JSON.parse(sessionStorage.getItem('hb.' + DRAFT)) || [];
+    } catch {
+      return [];
+    }
+  },
+  put(l) {
+    try {
+      l.length ? sessionStorage.setItem('hb.' + DRAFT, JSON.stringify(l)) : sessionStorage.removeItem('hb.' + DRAFT);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+const drafts = () => [pref(DRAFT), inTab.get()].flat().filter(d => plainObj(d?.c) && d.c.id);
+// what every page of this address can read is no place for a case that is locked: then the draft stays in this tab
+const putDrafts = l => {
+  const own = caseLock.on(),
+    kept = put(DRAFT, l.length && !own ? l : undefined);
+  return inTab.put(own ? l : []) && kept;
+};
 const dropDraft = id => {
   const l = drafts();
   if (l.some(d => d.c.id === id)) putDrafts(l.filter(d => d.c.id !== id));
@@ -679,6 +703,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
     };
     nodes.push(n);
     ids.set(n.id, n);
+    M.fresh.add(n.id);
   } else {
     also(n, by);
     // found by its number: from now on it is known by this name too
@@ -1236,7 +1261,13 @@ export const fresh = async () => {
   swap(blank());
   return true;
 };
-const stored = async () => (await idb.all('cases').catch(() => [])).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+const stored = async () =>
+  (
+    await idb.all('cases').catch(e => {
+      if (e.name === 'Locked') throw e; // not the same as having none
+      return [];
+    })
+  ).sort((a, b) => (b.updated || 0) - (a.updated || 0));
 export const cases = async () => (await stored()).filter(c => !c.dropped);
 /** Deleted cases that can still be put back. */
 export const dropped = async () => (await stored()).filter(c => c.dropped).sort((a, b) => b.dropped - a.dropped);
@@ -1275,7 +1306,7 @@ export const undropCase = async id => {
 export const eraseCase = async id => {
   const c = await idb.get('cases', id);
   if (c && !c.dropped) return;
-  for (const f of await idb.all('files')) if (f.case === id) await idb.del('files', f.id);
+  for (const f of await idb.list()) if (f.case === id) await idb.del('files', f.id);
   await idb.del('cases', id);
   emit('cases');
 };
@@ -1343,8 +1374,13 @@ export async function load(o) {
   return true;
 }
 let ready;
-export const start = () =>
-  (ready ||= (async () => {
+/** Brings back the case that was open last. Asks for the passphrase first if cases are locked. */
+export const start = async () => {
+  await casesOpen();
+  return (ready ||= begin());
+};
+const begin = () =>
+  (async () => {
     const id = last();
     for (const d of drafts()) {
       // the page was closed before these changes reached the database
@@ -1365,4 +1401,4 @@ export const start = () =>
     // never let one bad record stop the whole section
     console.error(e);
     swap(blank());
-  }));
+  });

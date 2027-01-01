@@ -27,6 +27,7 @@ const jobs = [
           [...document.querySelectorAll('.camfind button, .strip button, .crimefind button, .gsaid, .seltitle')].map(
             b => b.textContent,
           ),
+          document.querySelector('.boardwrap, .board')?.innerText.slice(0, 300), // what stands there instead
         ]),
       ),
     go = h => p.evaluate(x => (location.hash = x), h),

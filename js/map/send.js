@@ -36,8 +36,9 @@ export function asText(v) {
   }
   return out;
 }
-/* A time on the reader's own clock, as when() writes it. One of another place has its clock behind it. */
-const OWN_TIME = /\b(\d{1,2}) ([A-Z][a-z]{2})[a-z]? (\d{4}), (\d\d):(\d\d)\b(?! ?(?:\(|UTC|GMT|[A-Z]{2,5}\b))/g;
+/* A time on the reader's own clock, as when() writes it. One of another place has its clock behind it, or "there", or "on the clock there". */
+const OWN_TIME =
+  /\b(\d{1,2}) ([A-Z][a-z]{2})[a-z]? (\d{4}), (\d\d):(\d\d)\b(?! ?(?:\(|UTC|GMT|[A-Z]{2,5}\b)|,? (?:on the clock )?there\b)/g;
 /** A detail as it may be written down, or '' when it would soon be wrong. Times on the reader's own clock become world time. */
 export function lasting(v) {
   const s = asText(v).replace(/\s*\([^()]*\)/g, x => (PASSING.test(x) ? '' : x));

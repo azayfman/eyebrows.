@@ -112,6 +112,9 @@ export function makeTours(U, H) {
     t.reading = true;
     timer = setTimeout(() => alive() && !t.paused && go(t.i + 1), ms);
   }
+  addEventListener('hb:units', () => t && !t.over && text.textContent && set(text, local(t.tour.stops[t.i][1])), {
+    signal: U.life.signal,
+  });
   /** Whoever starts to fly during a stop wants to look around, so nothing carries them away. */
   function follow() {
     if (t?.reading && !t.paused && U.fly.orbiting === false) pause(true);

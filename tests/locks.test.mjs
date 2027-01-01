@@ -111,8 +111,8 @@ await together(
       await p.selectOption('dialog select[aria-label="Where to keep the keys"]', 'pass');
       const all = await p.innerText('dialog');
       check(
-        'Settings says that cases lie open, and that the passphrase locks the keys only',
-        /The passphrase locks the keys only\. Cases and evidence are not locked/.test(all) &&
+        'Settings says that cases lie open, and that this passphrase locks the keys only',
+        /This passphrase locks the keys only\. Cases and evidence have a lock of their own/.test(all) &&
           /Cases, evidence and settings lie open in this browser\.[^]*So could any other page on localhost/.test(all),
         all.slice(-1500),
       );

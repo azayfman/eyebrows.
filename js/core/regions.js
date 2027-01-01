@@ -492,6 +492,7 @@ Bosten/Bosten Hu|Lake||42|87.1|86.7|41.8|87.4|42.1
 Botoșani/Botosani|County|RO|47.9|26.8|26.1|47.4|27.4|48.3
 Bouenza|Region|CG|-4.4|13.5|12.6|-4.8|14.4|-3.5
 Bougainville Island|Islands||-6.2|155.3|154.7|-6.9|156|-5.4
+Bougainville/North Solomons|Province|PG|-5.2|154.6|154.1|-6.9|156|-3.2
 Bougouriba|Province|BF|10.9|-3.4|-3.8|10.6|-3.1|11.2
 Boulgou|Province|BF|11.5|-0.4|-0.9|10.9|0.1|12
 Boulkiemdé|Province|BF|12.3|-2.1|-2.5|11.9|-1.8|12.7
@@ -1007,7 +1008,6 @@ English Channel|Sea||49.8|-2.4|-6.6|48.4|1.7|51.2
 Ennedi|Prefecture|TD|18.1|22.1|20|15.7|24|21
 Enriquillo/Lago Enriquillo|Lake||18.5|-71.7|-71.8|18.4|-71.5|18.6
 Entre Ríos|Province|AR|-32|-59.3|-60.8|-34|-57.8|-30.2
-Enugu Nigeria|Delta||5.2|6.1|4.7|4.3|7.6|6.2
 Enugu State/Enugu|State|NG|6.6|7.4|6.9|5.9|7.9|7.1
 Epirus/Ipeiros|Region|GR|39.6|20.7|20|39|21.4|40.3
 Erbil/Arbil|Province|IQ|36.2|44.2|43.3|35.4|45|37.3
@@ -2401,6 +2401,7 @@ Nickerie|District|SR|5.6|-56.9|-57.3|5.2|-56.5|6
 Nicobar Islands|Islands||7.9|93.4|92.4|6.3|94.3|9.5
 Nicosia|District|CY|35|33|32.6|34.9|33.5|35.2
 Nidwalden|Canton|CH|46.9|8.4|8.2|46.8|8.6|47
+Niger Delta|Delta||5.2|6.1|4.7|4.3|7.6|6.2
 Niger State/Niger|State|NG|10|5.5|3.6|8.2|7.3|11.3
 Niigata Prefecture/Niigata|Prefecture|JP|37.5|139|137.6|36.7|139.9|38.5
 Nile Delta|Delta||30.8|30.9|29.8|30.1|32.1|31.6
@@ -2542,7 +2543,7 @@ Occitania/Occitanie|Region|FR|43.7|2.3|-0.3|42.3|4.8|45
 Ocotepeque|Department|HN|14.5|-89|-89.4|14.2|-88.7|14.7
 October Revolution Island|Island||79.5|96.7|93.1|78.8|100.3|80.2
 Oddar Meanchey/Otdar Mean Chey|Province|KH|14.2|103.5|103|13.9|104.1|14.4
-Odessa|Region|UA|46|29.8|28.2|45.2|31.3|48.2
+Odesa/Odessa|Region|UA|46|29.8|28.2|45.2|31.3|48.2
 Odisha|State|IN|20.6|84.4|81.4|17.8|87.5|22.6
 Oe-Cusse Ambeno/Ambeno|District|TL|-9.3|124.2|124|-9.5|124.5|-9.2
 Offaly|County|IE|53.3|-7.5|-8.1|52.9|-7|53.4
@@ -3751,6 +3752,7 @@ West Bačka/Zapadno-Backi|District|RS|45.7|19.2|18.8|45.4|19.6|46
 West Bengal|State|IN|23.1|87.7|85.8|21.5|89.9|27.2
 West Coast|Division|GM|13.2|-16.3|-16.8|13.1|-15.8|13.4
 West Coast|Regional Council|NZ|-43.4|170.4|168.1|-44.5|172.7|-40.8
+West Darfur/Western Darfur|State|SD|14.2|23.1|21.8|12|24.2|15.7
 West End|District|AI|18.2|-63.1|-63.2|18.2|-63.1|18.2
 West Flanders|Province|BE|51|3|2.5|50.7|3.5|51.4
 West Greece/Dytiki Ellada|Region|GR|38|21.7|20.7|37.4|22.4|39.2
@@ -3767,7 +3769,6 @@ West Nusa Tenggara/Nusa Tenggara Barat|Province|ID|-8.6|116.3|115.8|-9.1|119.2|-
 West Papua/Papua Barat|Province|ID|-1.3|132.8|129.7|-4.3|135.3|1.1
 West Pomeranian Voivodeship/West Pomeranian|Province|PL|53.6|15.6|14.1|52.6|17.1|54.6
 West Siberian Plain|Plain||62.7|79.4|65.1|55.5|93.8|69.8
-West Soudan/Western Darfur|State|SD|14.2|23.1|21.8|12|24.2|15.7
 West Sulawesi/Sulawesi Barat|Province|ID|-2.7|119.3|118.8|-3.6|119.9|-0.8
 West Sumatra/Sumatera Barat|Province|ID|-0.6|100.6|98.6|-3.3|101.8|0.9
 West Sussex|County|GB|50.9|-0.5|-1|50.7|0|51.2
@@ -3906,7 +3907,6 @@ Zulia|State|VE|9.6|-72.5|-73.4|8.4|-70.6|11.9
 Zürich|Canton|CH|47.4|8.7|8.4|47.2|9|47.7
 comarca Ngäbe-Buglé/Bocas del Toro|Province|PA|9.2|-82.7|-82.9|8.8|-82|9.6
 districts of Republican Subordination/Tadzhikistan Territories|Region|TJ|39|70.1|68|37.9|72.2|39.6
-of Bougainville/North Solomons|Province|PG|-5.2|154.6|154.1|-6.9|156|-3.2
 Áncash|Department|PE|-9.5|-77.7|-78.7|-10.7|-76.7|-8
 Çanakkale|Province|TR|40.1|26.8|25.7|39.5|27.6|40.7
 Çankırı/Çankiri|Province|TR|40.7|33.2|32.5|40.3|34.2|41.1

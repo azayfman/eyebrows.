@@ -62,7 +62,15 @@ const short = n =>
       '',
     );
 const rows = [];
+/* Names that are wrong or out of date in Natural Earth, with the older one behind it where people still type that */
+const FIXED = {
+  'Enugu Nigeria': 'Niger Delta',
+  Odessa: 'Odesa/Odessa',
+  'of Bougainville': 'Bougainville',
+  'West Soudan': 'West Darfur',
+};
 const add = (names, kind, cc, polys, at) => {
+  if (cc !== 'US') names = names.map(x => FIXED[x] || x);
   const [n, ...more] = [...new Set(names.flatMap(x => (x ? x.split('/') : [])).map(x => x.trim()))],
     b = boxOf(polys);
   const inBox = at && at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3];

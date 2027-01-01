@@ -548,6 +548,28 @@ const said = p.getByRole('list', { name: 'Result of the comparison' }).locator('
 await said.first().waitFor({ timeout: 30000 });
 t = await said.allInnerTexts();
 check('the same file is called that', /Same file/.test(t[0]), t[0]);
+// the small picture stands beside its words and leaves them room, on a computer and on a phone
+for (const [on, width, height] of [
+  ['phone', 390, 844],
+  ['computer', 1280, 800],
+]) {
+  const had = p.viewportSize();
+  await p.setViewportSize({ width, height });
+  const size = await said.evaluateAll(l =>
+    l.map(x =>
+      [x.querySelector('.top .grow'), x.querySelector('.top button')].map(e => {
+        const r = e?.getBoundingClientRect();
+        return r && [r.width, r.height];
+      }),
+    ),
+  );
+  check(
+    `on a ${on} the result is read in lines, not letter by letter`,
+    size.length === 4 && size.every(([words]) => words[0] > 200 && words[1] < 130) && size[0][1]?.[0] >= 40 && size[0][1][0] < 90,
+    size,
+  );
+  await p.setViewportSize(had);
+}
 check('a cut copy is the same picture, and how much of it is left is said', /Same picture, cut.*shows 81% of/s.test(t[1]), t[1]);
 check('a turned copy too', /Same picture, turned by 90°/.test(t[2]), t[2]);
 check('one that was changed in a part says so', /parts differ.*One part differs, \d% of what both show/s.test(t[3]), t[3]);

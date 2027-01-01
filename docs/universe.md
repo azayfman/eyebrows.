@@ -124,9 +124,12 @@ Anything that can be named, found and flown to:
   text: 'One or two plain sentences.',
   facts: d => [['Distance', '…']], // may be async
   made: 'The surface is generated from its size and temperature.',
+  guess: true,              // the size (r) has not been measured: "Compare" says so
   links: [['NASA', 'https://…']],
 }
 ```
+
+**An id belongs to one thing in the whole universe.** Before you give one by hand, look whether another part has it: a supercluster with the id `Hyperion` once took the place of the moon Hyperion, which was gone from the search, the links and the list of Saturn's moons. The ids of Astro belong to the solar system. `add` keeps out another thing with an id that is taken and notes it in `U.items.doubles`; `tests/universe-search.test.mjs` goes through the ids of all parts and catalogues.
 
 Large catalogues do not become objects: give `U.items.source({ find, kinds, list, named })`, see `items.js`. `named` (`{ n, of(i) -> names, rank(i), item(i) }`) is all the search needs: it compares every name in one way (`names.js`: "M31", "M 31" and "Messier 31" are the same, spaces, dashes and accents do not count), a whole catalogue number comes first, and the rest by `rank`. Everyday names and questions ("pole star", "closest star") stand in the table at the end of `names.js`. `U.items.later(() => promise of a source)` is for names whose file is only fetched when somebody opens the search, such as the cities of the Earth; what is called exactly as typed does not wait for them. `U.items.list(kind, from, n)` gives a list with the best known first, whoever its things come from. Ids of others: `star:<HIP number>` for a star in the Hipparcos catalogue, `gaia:<source id>` otherwise.
 

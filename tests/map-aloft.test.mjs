@@ -81,7 +81,7 @@ const jobs = [
     check('another place does', await until(p, () => +S.viewData.planes?.box?.[1] < -79) && asked.length === 2, asked); // prettier-ignore
     const t = await p.evaluate(() => ({
       every: L.LAYERS.planes.view.every,
-      note: S.viewData.planes.note,
+      note: S.viewData.planes.note(),
       mil: L.LAYERS.mil.every,
     }));
     check('the layer says how much is left today', t.note === '412 of 500 free questions to adsb.lol are left today', t);
@@ -130,7 +130,7 @@ const jobs = [
     const d = await p.evaluate(() => ({
       source: S.viewData.planes.source,
       url: S.viewData.planes.url,
-      note: S.viewData.planes.note,
+      note: S.viewData.planes.note(),
       link: S.viewData.planes.get(0).links[0],
     }));
     check(

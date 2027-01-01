@@ -79,7 +79,12 @@ A neutral address cures this, and gives the site a storage of its own that no ot
 
 ## Where your work is stored
 
-Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters. They are not locked: whoever uses that browser can read them, and so can any other site at the same web address. The passphrase in Settings locks the keys only; they lock themselves again when the tab closes, after four hours without a touch, or when you press “Lock the keys now”. Use an address that nothing else uses, as described above, and lock the device itself.
+Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters. As long as you do not lock them, whoever uses that browser can read them, and so can any other site at the same web address. Keys and cases have a lock each, both in Settings:
+
+- **Keys:** choose "Keep them, locked with a passphrase" under "Keeping the keys". It locks the keys only.
+- **Cases and evidence:** choose a passphrase under "A lock for your cases". From then on they are stored sealed (AES-GCM, 256 bits; PBKDF2 with 600,000 rounds), and Investigate asks for the passphrase. What can still be seen is how many there are, how large they are, and their case numbers, which hold the day a case was started. You also get a spare code: write it down. Without the passphrase and without the code nobody can open the cases again, so save everything to a file first. That file is not locked. Settings, watch words and briefings are not locked either.
+
+What is open closes again with the tab, after four hours without a touch, or when you press "Lock the keys now" or "Lock my cases now". A lock protects what is stored. A site at the same address that was built to attack Highbrow could still change the app itself, so use an address that nothing else uses, as described above, and lock the device too.
 
 - **The address is the view:** the address of the page always says what the map shows: the place, how close it is, the layers and what is chosen. So a bookmark brings it back, a link opens the same on your phone, and the Back button leads to the place you looked at before. The bookmark button on the map copies the link and keeps views under a name. Where you are yourself is left out, unless you copy such a link there.
 - **What is near:** a place you search or choose on the map gets a card with the weather, the clock, when the satellite photo was taken, and what the app knows nearby: crimes, cameras, plate readers, earthquakes, warnings and more, each one press from the map. With “Save data” on it waits for a button.

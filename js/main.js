@@ -1,5 +1,5 @@
 import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack, menu } from './core/dom.js';
-import { get as pref, put, guard, IDLE } from './core/store.js';
+import { get as pref, put, guard, caseLock, IDLE } from './core/store.js';
 import * as update from './core/update.js';
 import { MODULES } from './map/layers.js';
 import { sameMap } from './map/views.js';
@@ -267,6 +267,8 @@ async function build(area) {
   step(FETCH);
   return area === 'cameras' ? m.cameras() : m.fusion();
 }
+// opened, here or in Settings: the question makes room for Investigate
+addEventListener('hb:cases', () => document.body.dataset.area === 'investigate' && !views.investigate && go());
 const AREAS = ['map', 'cameras', 'astro', 'investigate', 'fusion'],
   NAMES = { cameras: 'Cameras', astro: 'Astro', investigate: 'Investigate', fusion: 'Fusion Center' };
 const shown = {}; // screen -> the address it had when it was last seen
@@ -302,6 +304,17 @@ async function go(say) {
     step(a === 'map' ? 'Building the map' : `Opening ${a === 'fusion' ? 'the ' : ''}${name}`);
   }
   try {
+    if (a === 'investigate' && !views[a] && (await caseLock.closed())) {
+      // nothing of it is built before the cases are open
+      const s = (await import('./caselock.js')).screen();
+      if (cur !== token) return;
+      swapIn(view, s.el);
+      window.highbrowStarted = true;
+      was = a;
+      uncover();
+      if (!document.querySelector('dialog[open]')) s.focus();
+      return;
+    }
     const v = await (views[a] ||= build(a));
     if (cur !== token) return;
     if (v.el.parentNode !== view) {

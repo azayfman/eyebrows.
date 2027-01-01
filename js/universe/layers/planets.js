@@ -450,8 +450,8 @@ export default {
         };
         return spot;
       },
-      spots = PLACES.filter(p => byId.has(p[0])).map(([of, name, lat, lon, view, rank, text]) =>
-        onGround({ of, id: `${slug(of)}-${slug(name)}`, name, lat, lon, view, rank, text }),
+      spots = PLACES.filter(p => byId.has(p[0])).map(([of, name, lat, lon, view, rank, text, also]) =>
+        onGround({ of, id: `${slug(of)}-${slug(name)}`, name, also, lat, lon, view, rank, text }),
       ),
       /** Those, and a town of the Earth that has been chosen. */
       onShow = () => {

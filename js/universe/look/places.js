@@ -1,8 +1,18 @@
 // Places on planets and moons that are worth a visit, and the points between two bodies where things can stay.
-// [body, name, latitude, longitude to the east, km for a good look from above, rank, text]. The machines on the Moon stand where NASA's
-// Lunar Reconnaissance Orbiter has photographed them. Landings that failed are there too, and say so.
+// [body, name, latitude, longitude to the east, km for a good look from above, rank, text, other names that people look for, such as the
+// number of the flight]. The machines on the Moon stand where NASA's Lunar Reconnaissance Orbiter has photographed them. Landings that
+// failed are there too, and say so.
 export const PLACES = [
-  ['moon', 'Apollo 11, Sea of Tranquility', 0.674, 23.473, 60, 60, 'Here people first walked on another world, on 20 July 1969.'],
+  [
+    'moon',
+    'Apollo 11, Sea of Tranquility',
+    0.674,
+    23.473,
+    60,
+    60,
+    'Here people first walked on another world, on 20 July 1969.',
+    ['Mare Tranquillitatis'],
+  ],
   [
     'moon',
     'Apollo 12, Ocean of Storms',
@@ -11,6 +21,7 @@ export const PLACES = [
     60,
     40,
     'A landing within sight of the robot Surveyor 3, in November 1969.',
+    ['Oceanus Procellarum'],
   ],
   ['moon', 'Apollo 14, Fra Mauro', -3.645, -17.471, 60, 40, 'The hills of Fra Mauro, visited in February 1971.'],
   [
@@ -21,6 +32,7 @@ export const PLACES = [
     70,
     45,
     'Between high mountains and a winding old lava channel, July 1971. The first drive on the Moon.',
+    ['Hadley-Apennine'],
   ],
   ['moon', 'Apollo 16, Descartes', -8.973, 15.5, 60, 40, 'The bright highlands, visited in April 1972.'],
   [
@@ -40,6 +52,7 @@ export const PLACES = [
     80,
     32,
     'The first soft landing on the Moon and the first picture from its ground, February 1966.',
+    ['Lunik 9'],
   ],
   [
     'moon',
@@ -49,6 +62,7 @@ export const PLACES = [
     80,
     34,
     'The first thing from the Earth on another world. It struck the Moon here on 13 September 1959, as planned.',
+    ['Lunik 2'],
   ],
   [
     'moon',
@@ -105,10 +119,28 @@ export const PLACES = [
     'The last of the Surveyors, January 1968, in the wild ground north of the crater Tycho.',
   ],
   ['moon', 'Luna 16', -0.684, 56.3, 80, 25, 'Brought 101 grams of Moon dust home without people, September 1970.'],
-  ['moon', 'Lunokhod 1', 38.238, -34.997, 80, 30, 'The first rover on another world, 1970. It drove 10.5 km.'],
-  ['moon', "Chang'e 4, Von Kármán", -45.444, 177.599, 120, 38, 'The first landing on the far side, January 2019.'],
+  ['moon', 'Lunokhod 1', 38.238, -34.997, 80, 30, 'The first rover on another world, 1970. It drove 10.5 km.', ['Luna 17']],
+  [
+    'moon',
+    "Chang'e 4, Von Kármán",
+    -45.444,
+    177.599,
+    120,
+    38,
+    'The first landing on the far side, January 2019.',
+    ['Yutu-2', 'Jade Rabbit 2'],
+  ],
   ['moon', "Chang'e 6, Apollo Basin", -41.638, -153.978, 120, 34, 'Brought the first ground from the far side home, June 2024.'],
-  ['moon', 'Chandrayaan-3', -69.373, 32.319, 120, 38, 'The first landing near the south pole, August 2023.'],
+  [
+    'moon',
+    'Chandrayaan-3',
+    -69.373,
+    32.319,
+    120,
+    38,
+    'The first landing near the south pole, August 2023.',
+    ['Vikram', 'Pragyan', 'Shiv Shakti Point'],
+  ],
   ['moon', 'Luna 20', 3.786, 56.624, 80, 20, 'Brought 55 grams of ground from the highlands home, February 1972.'],
   [
     'moon',
@@ -118,6 +150,7 @@ export const PLACES = [
     80,
     28,
     'The second Soviet rover, January 1973. It drove 39 km, farther than any other on the Moon, and stands here.',
+    ['Luna 21'],
   ],
   [
     'moon',
@@ -136,6 +169,7 @@ export const PLACES = [
     100,
     32,
     'The first soft landing since 1976 and the first Chinese rover on the Moon, December 2013.',
+    ['Jade Rabbit'],
   ],
   ['moon', "Chang'e 5", 43.058, -51.916, 100, 34, 'Brought 1.7 kg of young lava home, only 2 billion years old, December 2020.'],
   [
@@ -146,6 +180,7 @@ export const PLACES = [
     80,
     34,
     "Japan's first landing, January 2024, within about 55 m of its aim. It came to rest on its nose and still sent pictures.",
+    ['Moon Sniper', 'Smart Lander for Investigating Moon'],
   ],
   [
     'moon',
@@ -155,6 +190,7 @@ export const PLACES = [
     120,
     32,
     'The first landing by a company, February 2024. It broke a leg and tipped over, but worked for six days.',
+    ['IM-1', 'Intuitive Machines 1'],
   ],
   [
     'moon',
@@ -164,6 +200,7 @@ export const PLACES = [
     100,
     34,
     'The first landing by a company that went fully as planned, 2 March 2025. It worked for two weeks, until the sunset.',
+    ['Blue Ghost 1', 'Blue Ghost Mission 1'],
   ],
   [
     'moon',
@@ -173,6 +210,7 @@ export const PLACES = [
     120,
     26,
     'A landing near the south pole that failed: on 6 March 2025 the lander IM-2 tipped over in a small crater and soon had no power left.',
+    ['IM-2', 'Intuitive Machines 2'],
   ],
   [
     'moon',
@@ -182,6 +220,7 @@ export const PLACES = [
     80,
     26,
     'A landing that failed: the lander of an Israeli group crashed here on 11 April 2019.',
+    ['SpaceIL'],
   ],
   [
     'moon',
@@ -200,6 +239,7 @@ export const PLACES = [
     80,
     24,
     'A landing that failed: the lander of the Japanese company ispace ran out of fuel above the ground on 25 April 2023.',
+    ['Hakuto-R Mission 1', 'Hakuto-R M1'],
   ],
   [
     'moon',
@@ -209,6 +249,7 @@ export const PLACES = [
     80,
     24,
     'A landing that failed: the second lander of the company ispace crashed here on 5 June 2025.',
+    ['Hakuto-R Mission 2', 'Hakuto-R M2'],
   ],
   [
     'moon',
@@ -218,6 +259,7 @@ export const PLACES = [
     120,
     26,
     "A landing that failed: Russia's first flight to the Moon in 47 years crashed here on 19 August 2023.",
+    ['Luna-Glob'],
   ],
   [
     'moon',
@@ -230,9 +272,18 @@ export const PLACES = [
   ],
   ['moon', 'Copernicus', 9.62, -20.08, 260, 44, 'A crater 93 km wide with steps on its walls.'],
   ['moon', 'South Pole-Aitken Basin', -53, 191 - 360, 3200, 40, 'The largest and oldest crater of the Moon, some 2,500 km wide.'],
-  ['moon', 'Mare Orientale', -19.4, -92.8, 1500, 38, 'A bull’s eye of three rings of mountains, 930 km wide.'],
+  [
+    'moon',
+    'Mare Orientale',
+    -19.4,
+    -92.8,
+    1500,
+    38,
+    'A bull’s eye of three rings of mountains, 930 km wide.',
+    ['Orientale Basin'],
+  ],
   ['mars', 'Olympus Mons', 18.65, -133.8, 1100, 62, 'The highest volcano known: 22 km high and as wide as France.'],
-  ['mars', 'Valles Marineris', -13.9, -59.2, 2600, 60, 'A canyon 4,000 km long and up to 7 km deep.'],
+  ['mars', 'Valles Marineris', -13.9, -59.2, 2600, 60, 'A canyon 4,000 km long and up to 7 km deep.', ['Mariner Valley']],
   [
     'mars',
     'Gale Crater, Curiosity',
@@ -241,6 +292,7 @@ export const PLACES = [
     260,
     52,
     'The rover Curiosity has been climbing the mountain in this old lake since August 2012.',
+    ['Mount Sharp', 'Aeolis Mons', 'Mars Science Laboratory'],
   ],
   [
     'mars',
@@ -250,9 +302,19 @@ export const PLACES = [
     120,
     52,
     'An old river mouth where the rover Perseverance landed in February 2021, with the helicopter Ingenuity.',
+    ['Mars 2020', 'Octavia E. Butler Landing'],
   ],
-  ['mars', 'Viking 1', 22.27, -47.95, 150, 40, 'The first machine that worked on Mars for long, from July 1976 until 1982.'],
-  ['mars', 'Viking 2', 47.64, 134.29, 150, 34, 'It saw frost on the ground of Mars in 1977.'],
+  [
+    'mars',
+    'Viking 1',
+    22.27,
+    -47.95,
+    150,
+    40,
+    'The first machine that worked on Mars for long, from July 1976 until 1982.',
+    ['Chryse Planitia'],
+  ],
+  ['mars', 'Viking 2', 47.64, 134.29, 150, 34, 'It saw frost on the ground of Mars in 1977.', ['Utopia Planitia']],
   [
     'mars',
     'Pathfinder and Sojourner',
@@ -261,8 +323,9 @@ export const PLACES = [
     150,
     38,
     'The first rover on Mars, July 1997, not larger than a microwave oven.',
+    ['Mars Pathfinder', 'Ares Vallis'],
   ],
-  ['mars', 'Spirit, Gusev Crater', -14.568, 175.473, 200, 38, 'The rover Spirit worked here from 2004 to 2010.'],
+  ['mars', 'Spirit, Gusev Crater', -14.568, 175.473, 200, 38, 'The rover Spirit worked here from 2004 to 2010.', ['MER-A']],
   [
     'mars',
     'Opportunity, Meridiani Planum',
@@ -271,11 +334,39 @@ export const PLACES = [
     150,
     42,
     'Made for 90 days, the rover Opportunity drove 45 km from 2004 to 2018.',
+    ['MER-B'],
   ],
-  ['mars', 'Phoenix', 68.219, -125.749, 150, 30, 'It dug up water ice in the far north in 2008.'],
-  ['mars', 'InSight', 4.502, 135.623, 150, 34, 'It listened to more than 1,300 marsquakes from 2018 to 2022.'],
-  ['mars', 'Zhurong, Utopia Planitia', 25.066, 109.925, 150, 32, 'The first Chinese rover on Mars, 2021.'],
-  ['mars', 'Hellas', -42.4, 70.5, 3000, 40, 'One of the largest craters known: 2,300 km wide and 7 km deep.'],
+  [
+    'mars',
+    'Phoenix',
+    68.219,
+    -125.749,
+    150,
+    30,
+    'It dug up water ice in the far north in 2008.',
+    ['Phoenix lander', 'Green Valley'],
+  ],
+  [
+    'mars',
+    'InSight',
+    4.502,
+    135.623,
+    150,
+    34,
+    'It listened to more than 1,300 marsquakes from 2018 to 2022.',
+    ['Elysium Planitia'],
+  ],
+  ['mars', 'Zhurong, Utopia Planitia', 25.066, 109.925, 150, 32, 'The first Chinese rover on Mars, 2021.', ['Tianwen-1']],
+  [
+    'mars',
+    'Hellas',
+    -42.4,
+    70.5,
+    3000,
+    40,
+    'One of the largest craters known: 2,300 km wide and 7 km deep.',
+    ['Hellas Planitia'],
+  ],
   [
     'mars',
     'North polar cap',
@@ -284,6 +375,7 @@ export const PLACES = [
     1700,
     38,
     'Water ice up to 3 km thick, under a thin winter blanket of frozen carbon dioxide.',
+    ['Planum Boreum'],
   ],
   [
     'venus',
@@ -311,6 +403,7 @@ export const PLACES = [
     2600,
     42,
     'A crater 1,550 km wide. The blow was so strong that it broke up the ground on the other side.',
+    ['Caloris Planitia'],
   ],
   [
     'Titan',
@@ -354,6 +447,7 @@ export const PLACES = [
     1900,
     52,
     'The bright heart. Its western half is a sea of frozen nitrogen that slowly turns over.',
+    ['Sputnik Planitia', 'Heart of Pluto'],
   ],
   [
     'Triton',
@@ -374,7 +468,16 @@ export const PLACES = [
     36,
     'A cliff that may be 20 km high. A stone would fall for some twelve minutes.',
   ],
-  ['1 Ceres', 'Occator', 19.82, -120.67, 260, 46, 'Its bright spots are salt, left when brine rose from below.'],
+  [
+    '1 Ceres',
+    'Occator',
+    19.82,
+    -120.67,
+    260,
+    46,
+    'Its bright spots are salt, left when brine rose from below.',
+    ['Cerealia Facula', 'Bright spots of Ceres'],
+  ],
   [
     '4 Vesta',
     'Rheasilvia',
@@ -404,7 +507,16 @@ export const PLACES = [
   ],
   ['earth', 'North Pole', 90, 0, 6500, 31, 'Ice that floats on a sea 4 km deep. The Sun rises here once a year, in March.'],
   ['earth', 'South Pole', -90, 0, 6500, 31, 'People live here all year round, on ice 2.8 km thick.'],
-  ['earth', 'Mount Everest', 27.988, 86.925, 420, 34, 'The highest mountain of the Earth, 8,849 m.'],
+  [
+    'earth',
+    'Mount Everest',
+    27.988,
+    86.925,
+    420,
+    34,
+    'The highest mountain of the Earth, 8,849 m.',
+    ['Sagarmatha', 'Qomolangma', 'Chomolungma'],
+  ],
   ['earth', 'Grand Canyon', 36.1, -112.1, 420, 30, 'The Colorado river has cut it 1.8 km deep in some 6 million years.'],
   [
     'earth',
@@ -418,7 +530,7 @@ export const PLACES = [
   ['earth', 'Sahara', 23, 12, 4600, 28, 'The largest hot desert, almost as large as the United States.'],
   ['earth', 'Antarctica', -86, 60, 6500, 30, 'Ice up to 4.8 km thick, with seven tenths of all fresh water.'],
   ['earth', 'Baikonur', 45.92, 63.342, 420, 28, 'Sputnik 1 and Yuri Gagarin started here in 1957 and 1961.'],
-  ['earth', 'Cape Canaveral', 28.524, -80.65, 420, 28, 'The flights to the Moon started here.'],
+  ['earth', 'Cape Canaveral', 28.524, -80.65, 420, 28, 'The flights to the Moon started here.', ['Kennedy Space Center']],
 ];
 /** [id, name, body, what it goes around, number, rank, text] */
 export const LAGRANGE = [

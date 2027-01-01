@@ -227,6 +227,17 @@ export function makeFacts(U, H) {
     saveB.setAttribute('aria-pressed', kept);
     if (Math.abs(U.S.t - old) > 900) fill();
   }
+  // kilometres or miles: chosen in Settings while this stands there
+  addEventListener(
+    'hb:units',
+    () => {
+      if (!item) return;
+      set(text, local(item.text));
+      set(made, local(item.made));
+      fill();
+    },
+    { signal: U.life.signal },
+  );
   U.on('choose', x => {
     item = x;
     turn++;
@@ -235,8 +246,6 @@ export function makeFacts(U, H) {
     if (!H.touring) show();
     follow();
   });
-  // kilometres or miles: chosen in Settings while this stands there
-  addEventListener('hb:units', () => item && !el.hidden && build(), { signal: U.life.signal });
   return {
     el,
     follow,

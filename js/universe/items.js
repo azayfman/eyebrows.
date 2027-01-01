@@ -53,10 +53,22 @@ export function registry() {
     /** Names a kind for lists: kind('planet', 'Planets', 10). A lower order comes first. */
     kind: (id, name, order = 100) => kinds.set(id, { name, order }),
     kinds: () => [...kinds].sort((a, b) => a[1].order - b[1].order).map(([id, k]) => ({ id, name: k.name, n: R.count(id) })),
+    /**
+     * An id belongs to one thing in the whole universe. The same thing may come again and takes the place of the old one. Another one
+     * with an id that is taken stays out, or a moon would be gone because a supercluster is called like it: see doubles.
+     */
     add(list) {
-      for (const x of Array.isArray(list) ? list : [list]) byId.set(x.id, x);
+      for (const x of Array.isArray(list) ? list : [list]) {
+        const was = byId.get(x.id);
+        if (was && (was.name !== x.name || was.kind !== x.kind)) {
+          R.doubles.push([x.id, was.name, x.name]);
+          console.warn(`universe: "${x.id}" is the id of ${was.name}, so ${x.name} needs one of its own`);
+        } else byId.set(x.id, x);
+      }
       R.changed?.();
     },
+    /** Things that stayed out because their id was taken: [id, who has it, who wanted it]. There should be none, tests look. */
+    doubles: [],
     remove(ids) {
       for (const id of ids) byId.delete(id);
     },
@@ -70,6 +82,7 @@ export function registry() {
       sources.push(s);
       R.changed?.();
     },
+    sources: () => sources,
     /** A source whose file is only fetched when somebody opens the search: get() -> promise of a source. */
     later: get => later.push(get),
     /** Fetches those. true when there is something new. */

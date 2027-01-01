@@ -25,6 +25,13 @@ export function needs(root, from, seen = new Set()) {
       needs(root, path.posix.join(path.posix.dirname(from), m[1]), seen);
   return seen;
 }
+/** The files that the worker stores, as its two lists name them. Words behind a name do not matter. */
+export const lists = sw =>
+  ['FILES', 'LATER'].flatMap(name => {
+    const [, l] = sw.match(new RegExp(`^const ${name} = \\[\\n(.*?)^\\];`, 'ms')) || [];
+    if (!l) throw new Error(`sw.js has no list ${name}`);
+    return [...l.replace(/\/\/.*$/gm, '').matchAll(/'([^']+)'/g)].map(m => m[1]);
+  });
 export function stamp(root, date = '') {
   const read = f => fs.readFileSync(path.join(root, f)),
     write = (f, t) => fs.writeFileSync(path.join(root, f), t),
@@ -41,9 +48,12 @@ export function stamp(root, date = '') {
   write('index.html', page);
 
   let sw = read('sw.js').toString();
-  const listed = new Set([...sw.matchAll(/^ {2}'([^']+)',$/gm)].map(m => m[1])),
-    // the page itself holds the date, so it has none: it is always fetched
-    table = Object.fromEntries(
+  const listed = new Set(lists(sw)),
+    none = [...listed].filter(f => f !== './' && !marks.has(f));
+  // without a fingerprint a file would quietly be loaded again with every new version
+  if (none.length) throw new Error(`sw.js lists files that are not there: ${none.join(', ')}`);
+  // the page itself holds the date, so it has none: it is always fetched
+  const table = Object.fromEntries(
       [...marks].filter(([f]) => listed.has(f) || f.startsWith('data/universe/')).map(([f, m]) => [f, m.slice(0, 12)]),
     ),
     fill = (from, to) => {

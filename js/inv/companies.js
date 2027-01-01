@@ -3,6 +3,7 @@ import { num, usd, day, plural, regionName } from '../core/dom.js';
 import { STATES } from '../core/geo.js';
 import { Q, tools, list, stopped } from './ask.js';
 import { agree, bare, differ, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
+import { readings } from './readings.js';
 // Companies and people in public registers.
 /* Names repeat. When a source has more than one entry that fits, or none that fits exactly, nothing is written on the item:
    each entry becomes an item of its own, linked with "may be". Joining the right one to the item settles it, because the
@@ -52,7 +53,15 @@ function indexOfLists(data) {
         const m = /^(IMO|MMSI|Call sign|Tail|Mode S|Email|Site|Phone|\S+) (.+)$/.exec(x);
         if (m) (ids.get(tidyId(m[2])) || ids.set(tidyId(m[2]), []).get(tidyId(m[2]))).push([m[1], r]);
       }
-      return [r[1], ...(r[4] || [])].map(n => norm(n).split(' '));
+      const all = [r[1], ...(r[4] || [])],
+        split = n => norm(n).split(' '),
+        // “Haqqani Network (HQN)” is found by its name alone, and by HQN
+        read = r[2] === 'entity' ? all.map(n => readings(n)) : [];
+      return [
+        ...all.map(n => [split(n), 'Full name']),
+        ...read.flatMap(o => [...o.lead, ...o.also]).map(n => [split(n), 'Full name']),
+        ...read.flatMap(o => o.short).map(n => [split(n), 'Short form in its name']),
+      ];
     });
   const o = { ids, names };
   listIndex.set(data, o);
@@ -98,9 +107,9 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
     q = byName ? norm(label).split(' ').filter(Boolean) : [];
   if (q.length)
     data.forEach((r, i) => {
-      for (const w of names[i]) {
+      for (const [w, how] of names[i]) {
         if (q.every(x => w.includes(x))) {
-          if (w.length === q.length) return put(r, 4, 'Full name');
+          if (w.length === q.length) return put(r, how === 'Full name' ? 4 : 3, how);
           if (q.length > 1) put(r, 3, 'Every word of the name you gave');
         } else if (q.length > 1 && w.length > 1 && q.every(x => w.some(y => x === y || (x.length > 4 && oneOff(x, y)))))
           put(r, 2, 'Nearly the same spelling');

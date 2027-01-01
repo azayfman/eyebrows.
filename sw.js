@@ -50,10 +50,12 @@ const FILES = [
   'js/core/geo.js',
   'js/core/here.js',
   'js/core/keep.js',
+  'js/core/maplink.js',
   'js/core/net.js',
   'js/core/othernames.js',
   'js/core/placebox.js',
   'js/core/saver.js',
+  'js/core/sealed.js',
   'js/core/store.js',
   'js/core/units.js',
   'js/core/update.js',
@@ -126,6 +128,7 @@ const FILES = [
   'js/inv/jobs.js',
   'js/inv/kinds.js',
   'js/inv/linkform.js',
+  'js/inv/lists.js',
   'js/inv/lookups.js',
   'js/inv/match.js',
   'js/inv/matchworker.js',
@@ -141,6 +144,7 @@ const FILES = [
   'js/inv/picture.js',
   'js/inv/questions.js',
   'js/inv/raw.js',
+  'js/inv/readings.js',
   'js/inv/report.js',
   'js/inv/branches.js',
   'js/inv/results.js',
@@ -153,6 +157,7 @@ const FILES = [
   'js/inv/wmi.js',
   'js/main.js',
   'js/settings.js',
+  'js/caselock.js',
   'js/inv/rdap.js',
   'js/inv/registers.js',
   'js/inv/tabbar.js',
@@ -212,6 +217,7 @@ const FILES = [
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
   'js/core/regions.js', // names of states, seas and deserts for the search
+  'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',

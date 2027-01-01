@@ -10,7 +10,7 @@ const hms = (h, m, s) => (h + m / 60 + s / 3600) * 15,
 /** Black holes of stars. Places of those in BlackCAT are taken from there (cat: its number). */
 export const STARS = [
   x('CygX-1', 'Cygnus X-1', 299.5903, 35.2016, 2220, 21.2, {
-    also: ['Cyg X-1', 'HDE 226868', 'HD 226868'],
+    also: ['Cyg X-1'], // HDE 226868 is the star beside it, which has a place of its own
     mate: { name: 'HDE 226868', id: 'star:98298', teff: 31100, r: 22.3, m: 40.6 },
     P: 5.5998,
     e: 0.019,

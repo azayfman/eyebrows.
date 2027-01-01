@@ -275,7 +275,6 @@ export const EVERYDAY = [
   ['star:102098', 'Summer Triangle'],
   ['SgrA*', 'Centre of the galaxy', 'Galactic centre', 'Our black hole', 'Closest giant black hole', 'Middle of the Milky Way'],
   ['TON618', 'Biggest black hole', 'Largest black hole', 'Heaviest black hole'],
-  ['TON618*', 'Biggest black hole', 'Largest black hole', 'Heaviest black hole'],
   ['PhoenixA*', 'Biggest black hole', 'Largest black hole'],
   ['GaiaBH1', 'Closest black hole', 'Nearest black hole'],
   ['M87*', 'First picture of a black hole', 'Black hole photo'],

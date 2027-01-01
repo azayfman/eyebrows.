@@ -150,7 +150,10 @@ export async function watch(u, e, d, sync = () => {}) {
 /** The items with these ids or names, as soon as they have all come: Map, or null when one is not there at all. */
 async function all(U, ids, gone) {
   for (;;) {
-    const got = new Map(ids.map(id => [id, U.items.find(id) || U.items.all().find(x => x.name === id || x.also?.includes(id))]));
+    // a list, because iPhones before iOS 18.4 cannot search what all() gives
+    const got = new Map(
+      ids.map(id => [id, U.items.find(id) || [...U.items.all()].find(x => x.name === id || x.also?.includes(id))]),
+    );
     if ([...got.values()].every(Boolean)) return got;
     if (gone() || (U.whole && U.files.due === U.files.done)) return null;
     await new Promise(r => {

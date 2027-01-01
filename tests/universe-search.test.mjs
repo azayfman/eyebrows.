@@ -1,8 +1,10 @@
 // The search of the universe: catalogue numbers in every spelling, planets with and without a space, everyday names, slips of the
 // finger, and what the real search box does with them.
+import { readFileSync } from 'node:fs';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { kindsFor } from '../js/universe/hud/kinds.js';
-import { ANSWERS, answer, key, plain, query, rate, slips } from '../js/universe/names.js';
+import { ANSWERS, EVERYDAY, answer, key, plain, query, rate, slips } from '../js/universe/names.js';
+import { PLACES } from '../js/universe/look/places.js';
 const { check, done } = checks('universe-search');
 
 /* ---- how names are compared ---- */
@@ -63,6 +65,29 @@ await uni('await U.complete; U.play(false);');
 await page.waitForFunction(() => document.querySelector('canvas.space').universe.items.find('sat:25544'), null, {
   timeout: 15000,
 });
+
+/* ---- an id belongs to one thing ---- */
+// the moon Hyperion was gone once because a supercluster had the same id and came later
+const MOONS = JSON.parse(readFileSync(new URL('../data/universe/core/planets-moons.json', import.meta.url))).moons.map(m => m[0]),
+  ids = await uni(
+    `const by = new Map([...U.items.all()].map(x => [x.id, x])), twice = U.items.doubles.map(String), nowhere = [];
+     let n = by.size;
+     await U.items.warm();
+     for (const { named } of U.items.sources())
+       for (let i = 0; i < (named?.n || 0); i++, n++) {
+         const y = named.item(i), was = y && by.get(y.id);
+         if (!y) nowhere.push(named.of(i)[0]);
+         else if (!was) by.set(y.id, y);
+         else if (was.name !== y.name || was.kind !== y.kind) twice.push([y.id, was.name, y.name].join());
+       }
+     return { n, twice, nowhere, moons: x.moons.filter(id => U.items.find(id)?.kind !== 'moon'), lost: x.everyday.filter(id => !U.items.find(id)) };`,
+    // the list of satellites of this test is a short one
+    { moons: MOONS, everyday: EVERYDAY.map(e => e[0]).filter(id => !id.startsWith('sat:')) },
+  );
+check('no two things of the universe have the same id', ids.n > 80000 && !ids.twice.length, [ids.n, ids.twice.slice(0, 20)]);
+check('every moon is still there when all parts have come', MOONS.length > 400 && !ids.moons.length, ids.moons);
+check('everyday words all lead somewhere', !ids.lost.length, ids.lost);
+
 const first = words =>
   uni(
     `const out = {};
@@ -132,6 +157,11 @@ const WANT = {
     'mars rover': 'mars-gale-crater-curiosity',
     crab: 'M1',
     orion: 'con:Ori',
+    Hyperion: 'Hyperion',
+    'Hyperion supercluster': 'HyperionSupercluster',
+    'IM-2': 'moon-athena-failed',
+    'IM 1': 'moon-odysseus',
+    'Luna 21': 'moon-lunokhod-2',
     andromeda: 'M31',
     hubble: 'sat:20580',
     webb: '-170',
@@ -146,6 +176,12 @@ const WANT = {
   },
   have = await first(Object.keys(WANT));
 for (const [w, id] of Object.entries(WANT)) check(`"${w}" gives ${id} first`, have[w]?.id === id, have[w]);
+const others = PLACES.flatMap(([, name, , , , , , also = []]) => also.map(w => [w, name])),
+  missed = await uni(
+    `const out = []; for (const [w, name] of x) if (!(await U.items.search(w, 3)).some(i => i.name === name)) out.push(w); return out;`,
+    others,
+  );
+check('places are found by their other names, such as the number of the flight', others.length > 50 && !missed.length, missed);
 check('"MRO" does not find everybody with these letters', !/imr/i.test((await first(['MRO'])).MRO?.name || ''));
 const slip = await uni(`return (await U.items.close('andromida')).map(i => i.id)`);
 check('a slip of the finger offers what was meant', slip[0] === 'M31', slip);

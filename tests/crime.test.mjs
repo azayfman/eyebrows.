@@ -2530,6 +2530,11 @@ const jobs = [
       await p.getByRole('tab', { name: 'Happening now' }).tap();
       await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
       check(`what is happening now lies above the complete board, ${i}`, await allOfUS(p).inSight(), await allOfUS(p).at());
+      // the buttons for what is on the map can come later than the map, and take some of its room
+      const was = await p.evaluate(() => ((document.querySelector('.strip').hidden = true), S.map.getZoom()));
+      await t.until(z => S.map.getZoom() > z + 0.05 && !S.map.isMoving(), was);
+      await p.evaluate(() => (document.querySelector('.strip').hidden = false));
+      check(`also when the buttons at the top come later, ${i}`, await allOfUS(p).inSight(), await allOfUS(p).at());
       await p.getByRole('tab', { name: 'Near a place' }).tap();
       await t.says(/3 reported crimes/);
       const seen = await fitted();

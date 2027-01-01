@@ -1596,6 +1596,13 @@ export function origin(c = C()) {
     asked = all.filter(n => askedHere(n, c)).length;
   return asked && asked === all.length ? null : { ...c.from, all: all.length, asked };
 }
+/** Words behind the sources of an item that a file brought along. One question asked here does not vouch for the other sources. */
+export const onlyTold = (n, c = C()) =>
+  !c.from || n.at > c.from.t || !sources(n).some(s => s !== 'You')
+    ? ''
+    : askedHere(n, c)
+      ? ', some of it only as the file says that this case came from'
+      : ', as the file says that this case came from';
 /** A number for a case that no other one has, also not in the bin: whatever is stored under a number takes the place of what was there. */
 async function freeCode() {
   for (;;) {

@@ -2,13 +2,15 @@ import { countBy } from '../core/charts.js';
 import { day, fold, plural, when } from '../core/dom.js';
 import { OLD, SURE, assess, gangOf, gapText, magOf, nameOf, outlets, reach } from './read.js';
 import { stories } from './stories.js';
-import { COMING, IDLE, LAUNCH, PAST, byRocket, canBe, launches, namesIn } from './launches.js';
+import { COMING, IDLE, LAUNCH, PAST, byRocket, canBe, launches, namesIn, testsOf } from './launches.js';
+import { leftOut, strength } from './parts.js';
 import { timeIn } from './when.js';
 import { SUBJECTS, capitals, inFull, inOrder, searchItems, searchTerms, spoken, subjectsOf, tradeOf, wordsIn } from './words.js';
 // The built-in analyst: answers by matching and counting what was collected. It costs nothing and sends nothing.
 
 const DAY = 864e5,
-  HOUR = 36e5;
+  HOUR = 36e5,
+  STRONG = 4.5; // earthquakes from here on are listed for the whole world
 const the = n =>
   /^(United|Netherlands|Philippines|Bahamas|Central African|Republic of|Solomon|Marshall|Cook|Falkland|Faroe|Cayman)/.test(n)
     ? 'the ' + n
@@ -105,6 +107,35 @@ const aimed = (s, countries) => {
 const atPlace = (i, p) =>
   p.names.some(n => wordsIn(i).text.includes(` ${n} `)) || (!!p.code && new RegExp(`, ${p.code}(?![\\p{L}])`, 'u').test(i.title));
 
+const PIECES = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
+  NOTHING = new Set([...IDLE, '']);
+/** What "without Starlink" and "not in January" leave out, as a test for an item, or null when the words name nothing. sure: see leftOut(). */
+function avoiding(text, sure, x, pool, now) {
+  const one = piece => {
+      const names = namesIn(inFull(piece)),
+        places = x.countries.places(piece),
+        lands = x.countries.named(piece).map(n => n.land),
+        time = timeIn(fold(names.left), now),
+        words = PIECES(inFull(x.countries.without(names.left))).filter(w => {
+          const k = fold(w);
+          return (
+            (k.length > 2 || capitals(w)) && !ASKING.has(k) && !NOTHING.has(k) && !k.split(/[.-]/).every(p => time?.words.has(p))
+          );
+        }),
+        tests = [
+          ...testsOf(names, pool).map(t => t.test),
+          ...searchTerms(words.join(' '), null, { within: pool }).map(t => t.test),
+        ];
+      if (places.length) tests.push(i => places.some(p => atPlace(i, p)));
+      else if (lands.length) tests.push(i => i.cc.some(c => lands.includes(c)));
+      if (time) tests.push(i => [time.back, time.ahead].some(p => i.at >= p.from && i.at < p.to));
+      if (!tests.length || (!sure && !names.all.length && !places.length && !lands.length && !time)) return null;
+      return i => tests.every(t => t(i));
+    },
+    l = (/\bbetween\b|\bfrom .* to\b/i.test(text) ? [text] : text.split(/,| (?:and|or|nor|&) /i)).map(one).filter(Boolean);
+  return l.length ? i => l.some(t => t(i)) : null;
+}
+
 /**
  * x: { items, back: old and small entries that only count when asked for, state, off, fresh, first, since, countries, told: stories }.
  * Gives { t: what it found, items: the items meant, gap: what could not be checked }, and never answers a different question than the
@@ -117,6 +148,10 @@ export function analyst(q, x, no = '') {
     /(?<!\b(?:let|tell|show|give|for|to|of|at|on|with) )\bus(?= (?:rocket|space|satellite|launch))/g,
     'US',
   );
+  // "above 6.5" is read first and taken out, so that the number is no word to look for and no date
+  const asked = q,
+    power = q.match(LAUNCH) ? null : strength(q);
+  if (power) q = power.left;
   const s = fold(inFull(q));
   // “Russia launches an attack” and “the launch of an app” are no launches to space, and are not looked for among them
   if (!no && !canBe(s, aimed(s, x.countries))) no = 'launches';
@@ -151,8 +186,9 @@ export function analyst(q, x, no = '') {
     ? named('ooni')
     : TOPICS.find(([id, , re]) => id !== no && (id === 'launches' ? fold(names.left) : s).match(re));
   if (!topic && !loud && /\bWHO\b/.test(q)) topic = named('who');
+  if (!topic && power) topic = named('quakes');
   const regions = x.countries.regions(q), // Latin America and others that are no country
-    split = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
+    split = PIECES,
     // "so far this year": neither word is one to look for, but "far right" is
     bare = inFull(x.countries.without(q)).replace(/\b(so far|thus far|to date|(up |un)?till? now|up to now)\b/gi, ' ');
   let left = split(bare);
@@ -176,6 +212,29 @@ export function analyst(q, x, no = '') {
   const byName =
     !topic && !no && byRocket(s, { names, words: () => toFind(named('launches'), true).map(fold), time, items: x.items, now });
   if (byName) topic = named('launches');
+  /* ---- what the question wants to leave out is taken away first, and then the rest of it is asked ---- */
+  const flights = topic?.[0] === 'launches',
+    pool_ = [...x.items, ...back].filter(i => !flights || i.feed === 'launches');
+  for (const c of leftOut(q.replace(/\s+/g, ' '), flights)) {
+    const avoid = avoiding(c.part, c.sure, x, pool_, now);
+    if (!avoid || !c.q) continue;
+    const keep = l => l.filter(i => !avoid(i)),
+      less = { ...x, items: keep(x.items), back: keep(back), told: null, whole: x.whole || pool_ },
+      r =
+        analyst(power ? `${c.q} ${power.said}` : c.q, less, no) ||
+        (/^(?:(?:the|all|any|today'?s|show|me|give) )*(?:news|headlines|stories|items|reports|everything|anything|all)$/i.test(
+          c.q,
+        ) &&
+          analyst('What is in the news?', less, no)),
+      n = pool_.filter(avoid).length;
+    if (!r) continue;
+    const note = !flights
+      ? `Left out, as you asked: “${c.part}”.`
+      : n
+        ? `Left out, as you asked: “${c.part}”, ${plural(n, 'launch', 'launches')}.`
+        : `No launch on the list fits “${c.part}”, so there was nothing to leave out.`;
+    return { ...r, t: `${note}\n${r.t}` };
+  }
   const hacked = ['ransom', 'hack'].includes(topic?.[0]), // then “hospitals” are also the victims filed under healthcare
     termsOf = (l, within = [...x.items, ...back]) => [
       ...searchTerms(
@@ -202,7 +261,24 @@ export function analyst(q, x, no = '') {
     where = places.length ? places.map(p => big(p.said)).join(' or ') : lands.map(the).join(' or ');
   if (topic?.[0] === 'launches') {
     // the only list that looks ahead as well as back, so it has its own ways
-    const on = { s, x, now, names, rest: toFind(topic, true), terms: termsOf, byName, time, today, here, lack },
+    const rest = toFind(topic, true),
+      /* Figures that were no date, no part of a name and no number of launches: they are named, and not dropped without a word. */
+      plainLeft = namesIn(bare).left,
+      figures = [...plainLeft.matchAll(/(?<![\p{L}\d.,/:-])\d[\d.,/:-]*(?![\p{L}\d])/gu)]
+        .map(m => [m[0].replace(/[.,/:-]+$/, ''), m.index])
+        .filter(
+          ([w, at]) =>
+            !rest.includes(w) &&
+            !w.split(/\D+/).every(d => time?.words.has(d)) &&
+            (/[./:]/.test(w) ||
+              /\b(on|by|before|after|since|until|till|from|between|to|at)( the)? $/i.test(plainLeft.slice(0, at))),
+        )
+        .map(([w]) => `“${w}”`),
+      sides = [
+        ...places.map(p => ({ said: p.said, say: big(p.said), test: i => atPlace(i, p) })),
+        ...x.countries.named(q).map(n => ({ said: n.said, say: the(n.land), test: i => i.cc.includes(n.land) })),
+      ],
+      on = { s, q, x, now, names, rest, figures, sides, terms: termsOf, byName, time, today, here, lack },
       r = launches({ ...on, at: where && ` from ${where}` });
     if (r) return r;
     // “What did Apple launch in China?” is about something else
@@ -323,7 +399,7 @@ export function analyst(q, x, no = '') {
   // “What changed in Ukraine since I was last here?”: the same question, asked of the new items only
   if (away) {
     const r = analyst(
-      inFull(q).replace(AWAY, ' '),
+      inFull(asked).replace(AWAY, ' '),
       x.first
         ? x
         : { ...x, items: x.items.filter(i => x.fresh.includes(i)), back: back.filter(i => x.fresh.includes(i)), told: null },
@@ -352,14 +428,15 @@ export function analyst(q, x, no = '') {
     at = where && ` ${topic && !hacked ? 'in' : 'on'} ${where}`,
     ago = past ? ` ${past.text}` : '',
     // entries of the lists meant; the old ones too, as somebody who asks for a list wants all of it
-    pool = [...x.items, ...back].filter(i =>
+    everything = [...x.items, ...back].filter(i =>
       topic ? topic[1].includes(i.feed) : !i.back || (i.back === 'old' && past?.from < now - OLD),
     ),
+    pool = power ? everything.filter(i => i.feed !== 'quakes' || power.test(magOf(i))) : everything,
     since = l => when(Math.min(...l.map(i => i.at))),
     /* From when on the lists meant have anything, when the question is about an earlier time. One that is empty now, as the
        internet outages often are, says nothing about days gone by either. */
     begin = ((past && topic?.[1]) || [])
-      .map(id => [id, Math.min(...pool.filter(i => i.feed === id).map(i => i.at))])
+      .map(id => [id, Math.min(...everything.filter(i => i.feed === id).map(i => i.at))])
       .filter(([id, t]) => t < Infinity || (x.state[id]?.n === 0 && past.to < now - DAY)),
     from = ([id, t]) => `he list “${nameOf(id)}” ${t < Infinity ? `goes back to ${day(t)} only` : 'has no entries now'}`,
     // those that begin after all of the time meant: then it says nothing that they have nothing
@@ -380,12 +457,14 @@ export function analyst(q, x, no = '') {
       t: `${first_}T${begin.map(from).join(' and t')}, so I cannot say what there was${at}${ago}${rest.length ? ` with ${said}` : ''}.`,
       gap: lack(topic[1]),
     }),
-    done = r => r && { ...r, t: first_ + goes + r.t, gap: lack(topic ? topic[1] : null) };
+    /* A date in figures can mean two days, so it is said how it was read. */
+    read = (time?.read || []).map(([typed, as]) => `I read “${typed}” as ${as}, with the day first.\n`).join(''),
+    done = r => r && { ...r, t: read + first_ + goes + r.t, gap: lack(topic ? topic[1] : null) };
 
   const inTime = i => i.at <= now && within(i, past),
     all = pool.filter(i => inTime(i) || (!topic && !past && i.feed === 'launches')),
     near = all.filter(here),
-    list = topic && lists.map(id => `“${nameOf(id)}”`).join(' and '),
+    list = topic && lists.map(id => `“${nameOf(id)}”`).join(' and ') + (power ? `, only those ${power.text},` : ''),
     thin = topic ? '' : thinOf(past);
 
   /* ---- a place inside a country that no entry names: the country is another answer, and is called so ---- */
@@ -404,18 +483,24 @@ export function analyst(q, x, no = '') {
     if (unknown) return cannot();
     const id = topic[0];
     if (id === 'quakes') {
-      const min = +(/\b(?:m|mag|magnitude|above|over|than)\s*(\d(?:\.\d)?)\b/.exec(s)?.[1] || 4.5),
-        by = (a, b) => magOf(b) - magOf(a),
-        big = near.filter(i => magOf(i) >= min).sort(by),
-        small = near.filter(i => magOf(i) < min).sort(by);
-      if (big.length)
+      const by = (a, b) => magOf(b) - magOf(a),
+        quakes = [...x.items, ...back].filter(i => i.feed === 'quakes' && inTime(i) && here(i)).sort(by),
+        what = power || { test: m => m >= STRONG, text: `of M ${STRONG} or more`, min: STRONG },
+        l = quakes.filter(i => what.test(magOf(i))),
+        small = quakes.filter(i => magOf(i) < what.min),
+        // USGS has the small ones of the United States only
+        few =
+          (what.min || 0) < STRONG
+            ? ` Below M ${STRONG} the list only has those in and around the United States, from M 2.5 on.`
+            : '';
+      if (l.length)
         return done({
-          t: `${plural(big.length, 'earthquake')} of M ${min} or more${at}${ago || ` since ${since(big)}`}. The strongest first:`,
-          items: big,
+          t: `${plural(l.length, 'earthquake')} ${what.text}${at}${ago || ` since ${since(l)}`}.${few}${l.length > 1 ? ' The strongest first:' : ''}`,
+          items: l,
         });
       return done({
-        t: `No earthquake of M ${min} or more${at}${ago || ' in the last 7 days'}.${lands.length && small.length ? ` ${plural(small.length, 'smaller one', 'smaller ones')}, the strongest first:` : all.length ? ` The list has ${plural(all.filter(i => !i.back).length, 'entry', 'entries')} in all.` : ''}`,
-        items: lands.length ? small : [],
+        t: `No earthquake ${what.text}${at}${ago || ' in the last 7 days'}.${few}${lands.length && small.length ? ` ${plural(small.length, 'smaller one', 'smaller ones')}, the strongest first:` : power && quakes.length ? ` The ${what.min ? 'strongest' : 'weakest'} on the list: M ${magOf(quakes.at(what.min ? 0 : -1))}.` : quakes.length || all.length ? ` The list has ${plural(x.items.filter(i => i.feed === 'quakes').length, 'entry', 'entries')} in all.` : ''}`,
+        items: lands.length ? small : power && what.min ? small.slice(0, 5) : [],
       });
     }
     const entries = pool.filter(i => lists.includes(i.feed));

@@ -218,6 +218,30 @@ check(
     ]),
     lost = Object.keys(FAMOUS).filter(id => !ids.has(id));
   check('every famous picture has its thing in the universe', !lost.length, lost);
+  check(
+    'the famous deep fields have theirs',
+    ['HDF', 'HUDF', 'COSMOSField'].every(id => FAMOUS[id]?.length) && FAMOUS.HDF[0] === 'opo9601c',
+    FAMOUS.HDF,
+  );
+  // the one in front of Stephan's Quintet: the text goes with the distances of the two
+  const { fields, list, known } = json('core/galaxies.json.gz'),
+    far = id => list.find(g => g[0] === id)[fields.indexOf('d')],
+    times = Math.round(far('HCG92') / far('NGC7320'));
+  check(
+    "how much closer the fifth one of Stephan's Quintet is goes with its distance",
+    times === 6 && / about six times closer/.test(known.HCG92.text),
+    [times, known.HCG92.text],
+  );
+  // and "so many times as wide as our disc" goes with the width in the facts. The Milky Way is 100,000 light years wide there, r is in kpc
+  const word = { 'one and a half times': 1.5, twice: 2, 'five times': 5, 'six times': 6 },
+    wide = Object.entries(known).flatMap(([id, k]) => {
+      const m = /([a-z ]+?) as wide as (?:our|the Milky Way)/.exec(k.text || '');
+      const n = m && word[Object.keys(word).find(w => m[1].endsWith(w))],
+        r = m && list.find(g => g[0] === id)?.[fields.indexOf('r')];
+      return m ? [[id, m[1], n, (2 * r * 3.26156) / 100]] : [];
+    }),
+    off = wide.filter(([, , n, real]) => !(Math.abs(n / real - 1) < 0.15));
+  check('how much wider than the Milky Way a galaxy is goes with its width', wide.length >= 4 && !off.length, [wide.length, off]);
 }
 
 /* ---- in a browser ---- */
@@ -341,7 +365,7 @@ for (const [words, id] of [
   );
   check('the nearest large galaxies have their own shape, and say where it comes from', !near.length, near);
   const five = await uni(U => Object.fromEntries(U.items.find('HCG92').facts())['The fifth one']);
-  check("Stephan's Quintet says where the fifth one is", /seven times closer/.test(five), five);
+  check("Stephan's Quintet says where the fifth one is", / about six times closer/.test(five), five);
 }
 {
   // space has grown while the light was on its way: it cannot have travelled for more years than the thing is light years away today
@@ -461,6 +485,18 @@ await uni(U => U.choose(null));
 check('and then everything is as bright as before', await until(U => !U.galaxies?.only));
 await uni(U => (U.jump('cmb'), U.post.settle(), 1));
 check('the ball of the oldest light is drawn', await until(U => U.galaxies?.light));
+{
+  // on a phone one stands further back. The Milky Way, or the large galaxy next to a small one, must not turn off its light
+  await p.setViewportSize({ width: 390, height: 844 });
+  for (const id of ['LMC', 'SMC', 'M32']) {
+    await uni((U, i) => (U.choose(U.items.find(i)), U.jump(i), U.post.settle(), 1), id);
+    const lit =
+      (await until((U, i) => U.galaxies?.lit(i) > 0.3 && U.galaxies.lit(i), id)) || (await uni((U, i) => U.galaxies.lit(i), id));
+    check(`${id} shines when one goes to see it on a phone`, lit > 0.3, lit);
+  }
+  await uni(U => (U.choose(U.items.find('LMC')), U.jump('earth'), U.post.settle(), 1));
+  check('from the Earth the Large Magellanic Cloud stays faint', await until(U => !(U.galaxies?.lit('LMC') > 0.1)));
+}
 check('nothing went wrong on the page', !errs.length, errs.join('; '));
 await br.close();
 site.close();

@@ -3,6 +3,8 @@
 # jq, for tests/publishing.test.mjs; leave for git to read a folder that belongs to another user; and a loudspeaker, because
 # Firefox ends the sound of a page when there is nothing to play it on. This one leads nowhere.
 git config --global --add safe.directory "$PWD"
+# what is kept outside of Git (docs/universe.md, Size)
+node scripts/large.mjs get || exit 1
 want=(jq)
 if [ "$BROWSER" = firefox ]; then want+=(pulseaudio pulseaudio-utils); fi
 for try in 1 2 3; do

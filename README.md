@@ -40,7 +40,7 @@ The address ends with a dot because the repository is called `eyebrows.`. Only i
 
 ## On your own computer
 
-`npm start` (or `python3 -m http.server 8123`), then open <http://localhost:8123>. The files in `data/` are as old as your last download of the code. `npm run data` fetches new ones; it takes several minutes the first time and also makes the cell-tower map, which is not in the repository.
+`npm start` (or `python3 -m http.server 8123`), then open <http://localhost:8123>. The files in `data/` are as old as your last download of the code. `node scripts/large.mjs get` fetches large pictures that are kept outside of Git, if there are any. `npm run data` fetches new ones; it takes several minutes the first time and also makes the cell-tower map, which is not in the repository.
 
 ## What is in it
 

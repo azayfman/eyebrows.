@@ -6,7 +6,7 @@ import { GROUPS, LIVE } from './groups.js';
 import { chosen, wide } from './live.js';
 import { isFull, lateness, now, placesOf, shown, strict } from './search.js';
 import { SOURCES } from './sources.js';
-import { dated, there } from './time.js';
+import { dated, there, write } from './time.js';
 import { translated } from './words.js';
 
 const NAME = Object.fromEntries(GROUPS.map(g => [g[0], g[1]])),
@@ -96,6 +96,24 @@ function word(which) {
   if (parts.every(p => p.err)) return 'failed';
   return which === 'crime' && strict() && parts.some(p => p.older) ? 'none out yet' : '';
 }
+/* What a picture of the map says of the dots: who published them, and the days they are from. Of none it says why there are none. */
+const SILENT = {
+  '…': 'still loading',
+  failed: 'did not load',
+  'no data': 'nobody publishes any for this place',
+  'none out yet': 'none published yet for these days',
+};
+function told(rows, w) {
+  if (!rows.length) return SILENT[w] || w || 'none known here';
+  const by = [...new Set(rows.map(r => r.s.name))],
+    form = rows.some(r => r.only === 'month') ? 'month' : 'day',
+    times = rows.map(r => r.when).sort((a, b) => a - b),
+    [from, to] = [times[0], times.at(-1)].map(t => write(t, form, rows[0].s.tz));
+  return [
+    by.length > 4 ? `${by.slice(0, 3).join(', ')} and ${by.length - 3} more publishers` : by.join(', '),
+    from === to ? from : `${from} to ${to}`,
+  ].join(', ');
+}
 /** which: 'crime' or 'live'. */
 export function load(which) {
   const rows = (wide.on ? (which === 'live' ? chosen() : []) : shown(which)).reverse(), // what is drawn last lies on top: the newest
@@ -126,6 +144,7 @@ export function load(which) {
       ...(which === 'live'
         ? { ring: true, moves: true, colors: rows.map(r => (wide.on ? COLOR[r.group] : LIVE)) }
         : { colors: rows.map(r => COLOR[r.group]), grow: [0, 1.5, 11, 2.2, 14, 3.9, 16, 7, 18, 10] }),
+      told: () => told(rows, w),
       ...(w && { text: w, total: w }),
     },
   );
@@ -156,7 +175,11 @@ export function areas() {
       links: l.map(s => [`${s.name}, ${kindOf(s).toLowerCase()}`, s.page]),
       board: ['near', { name: l[0].area, lat: l[0].lat, lon: l[0].lon }, 'Show reports there'],
     }),
-    { nocluster: true, ...(wide.on && { text: APART_FROM, total: APART_FROM }) },
+    {
+      nocluster: true,
+      told: () => 'areas whose police publish their reports',
+      ...(wide.on && { text: APART_FROM, total: APART_FROM }),
+    },
   );
 }
 export const KIND = { crime: 'Reported crimes', live: 'Emergency calls' };

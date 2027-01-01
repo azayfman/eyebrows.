@@ -874,12 +874,17 @@ function cityAt(l, i) {
     const x = l.slice(i, i + n).join(' ');
     if (townsNamed(`${x} city`).length) return { n: n + 1, x: `${x} city` };
     if (isLand(x) && townsNamed(x).length) return { n: n + 1, x: `city of ${x}` };
+    // “Nevada City, California”: too small for the list, but nobody else is meant
+    const of = [3, 2, 1].map(k => areaOf(l.slice(i + n + 1, i + n + 1 + k).join(' '))).find(Boolean);
+    if (of && areaOf(x) && of !== areaOf(x)) return { n: n + 1, x: `${x} city` };
   }
   return null;
 }
 /** Whether people say “City” behind the name of a town to tell it from what lies around it: “New York City”, “Quebec City”. */
-const calledCity = x =>
-  x === 'new york' || (!stateOf(x) && townsNamed(x).some(c => (countryOf(x) ? codeOf(countryOf(x)) === c[1] : isProvince(x))));
+const calledCity = x => {
+  const land = provinceOf(x) ? landOfArea(provinceOf(x)) : countryOf(x);
+  return x === 'new york' || (!stateOf(x) && townsNamed(x).some(c => (land ? codeOf(land) === c[1] : isProvince(x))));
+};
 const isLand = x => sizeOf(x) > 0 || isProvince(x),
   BOROUGH = /^(?:manhattan|brooklyn|queens|(?:the )?bronx|staten island)$/,
   /* Parts of New York that stand in an address where the town does, in Queens above all. */
@@ -1362,6 +1367,12 @@ function rowOf({ of, both, joined, apart }) {
 }
 /** A place as it is written, and any other word as it was typed. */
 const capital = x => x.replace(/(^| )\p{L}/gu, c => c.toUpperCase()),
+  SAID = new Map([
+    ['eu', 'EU'],
+    ['district of columbia', 'Washington, DC'],
+    ['state of georgia', 'Georgia, United States'],
+    ['state of victoria', 'Victoria, Australia'],
+  ]),
   placeName = x =>
     x.includes(', ')
       ? partsOf(x)
@@ -1371,12 +1382,7 @@ const capital = x => x.replace(/(^| )\p{L}/gu, c => c.toUpperCase()),
           .replace('Georgia, United States', 'Georgia')
           .replace('Victoria, Australia, Australia', 'Victoria, Australia')
       : (
-          {
-            eu: 'EU',
-            'district of columbia': 'Washington, DC',
-            'state of georgia': 'Georgia, United States',
-            'state of victoria': 'Victoria, Australia',
-          }[x] ||
+          SAID.get(x) ||
           (!CITY.test(x) && (STATES[stateOf(x)] || PROVINCES.get(provinceOf(x))?.name || countryOf(x))) ||
           (isPlace(x) ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '') : x)
         ).replace(/ SAR China$/, ''),

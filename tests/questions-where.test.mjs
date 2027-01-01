@@ -192,6 +192,7 @@ const PLACES = [
   ['Mesabi', 'Virginia, Minnesota 55792'],
   ['James', 'Richmond, VA 23219'],
   ['Inland', '3350 Shelby Street, Ontario, CA 91764'],
+  ['Yuba', 'Nevada City, CA 95959'],
   ['Raritan', '410 George Street, New Brunswick, NJ 08901'],
   ['Chartiers', 'Main Street, Washington, Pennsylvania'],
   ['Puget', 'Seattle, WA 98101'],
@@ -250,7 +251,8 @@ const ASKED_PLACES = [
   [IN + 'Virginia, South Africa?', 'Drakens', true],
   [IN + 'Washington, Pennsylvania?', 'Chartiers', true],
   [IN + 'Washington state?', 'Puget', true],
-  [IN + 'California?', 'Inland', true],
+  [IN + 'California?', 'Inland,Yuba', true],
+  [IN + 'Nevada City, California?', 'Yuba', true],
   [IN + 'Ontario, California?', 'Inland', true],
   [IN + 'Ontario?', 'Forest,Bayview,Argentia', true],
   [IN + 'Ontario, Canada?', 'Forest,Bayview,Argentia', true],
@@ -281,6 +283,7 @@ const ASKED_PLACES = [
   [IN + 'Tennessee?', 'Beale', true],
   [IN + 'Jordan?', '', false],
   [IN + 'Hong Kong?', 'Kowloon', true],
+  [IN + 'constructor?', '', false], // a word that every object in the browser knows
 ];
 /* On an address alone: what it is right to say, and that a doubt says why. */
 const DOUBTS = [

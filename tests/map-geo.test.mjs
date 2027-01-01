@@ -452,6 +452,54 @@ check('dots make no other country', first('U.K.').cc === 'GB' && first('St Lucia
   first('St Lucia'),
 ]);
 
+/* Well-known places that stand in a district which the list of cities has as a town of its own, and towns beside a large city that are
+   their own: the place, its city. */
+const STANDS = [
+  ['National library, Paris', 48.8337, 2.3758, 'Paris'],
+  ['Bastille, Paris', 48.8532, 2.3691, 'Paris'],
+  ['Gare de Lyon, Paris', 48.8443, 2.3744, 'Paris'],
+  ['Lincoln Memorial, Washington', 38.8893, -77.0502, 'Washington'],
+  ['U Street, Washington', 38.917, -77.0365, 'Washington'],
+  ['Copley Square, Boston', 42.35, -71.0765, 'Boston'],
+  ['Place Ville Marie, Montreal', 45.5017, -73.5673, 'Montréal'],
+  ['Christ statue, Rio', -22.9519, -43.2105, 'Rio de Janeiro'],
+  ['Sugarloaf, Rio', -22.9493, -43.1546, 'Rio de Janeiro'],
+  ['Ipanema beach, Rio', -22.9868, -43.2047, 'Rio de Janeiro'],
+  ['Porto', 41.155, -8.645, 'Porto'],
+  ['Petronas Towers, Kuala Lumpur', 3.1579, 101.7116, 'Kuala Lumpur'],
+  ['Civic Center, Shenzhen', 22.5431, 114.0579, 'Shenzhen'],
+  ['Ruins of St Paul, Macau', 22.1976, 113.5409, 'Macau'],
+  ['National Congress, Brasilia', -15.7997, -47.8645, 'Brasília'],
+  ['Altamira, Caracas', 10.4961, -66.849, 'Caracas'],
+  ['Clock tower, Izmir', 38.4189, 27.1287, 'İzmir'],
+  ['Gulshan, Dhaka', 23.7925, 90.4078, 'Dhaka'],
+  ['Motijheel, Dhaka', 23.733, 90.4172, 'Dhaka'],
+  ['Nadodrze, Wroclaw', 51.1247, 17.033, 'Wrocław'],
+  ['Maianga, Luanda', -8.8305, 13.229, 'Luanda'],
+  ['Dragon Bridge, Da Nang', 16.0612, 108.2272, 'Da Nang'],
+  ['Shwedagon, Yangon', 16.7984, 96.1497, 'Yangon'],
+  ['Haeundae, Busan', 35.1587, 129.1604, 'Busan'],
+  ['Hoboken', 40.744, -74.0324, 'Hoboken'],
+  ['Salford', 53.4875, -2.2901, 'Salford'],
+  ['Saint-Denis', 48.9362, 2.3574, 'Saint-Denis'],
+  ['Petaling Jaya', 3.1073, 101.6067, 'Petaling Jaya'],
+  ['Alexandria, Virginia', 38.8048, -77.0469, 'Alexandria'],
+  ['Shanghai', 31.2304, 121.4737, 'Shanghai'],
+  ['East Jerusalem', 31.7834, 35.2339, 'East Jerusalem'],
+];
+const stands = await p.evaluate(async l => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+  return Promise.all(l.map(async ([, lat, lon]) => (await g.nearestCity(lat, lon)).name));
+}, STANDS);
+{
+  const wrong = STANDS.map(([what, , , city], i) => [what, city, stands[i]]).filter(([, city, is]) => city !== is);
+  check(
+    'well-known places lie in their city, not in a district of it, and towns beside one stay their own',
+    !wrong.length,
+    wrong,
+  );
+}
+
 /* ---- answers from outside bring their outline ---- */
 const park = await p.evaluate(async () => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href);

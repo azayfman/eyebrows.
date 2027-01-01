@@ -930,6 +930,9 @@ const stands = await p.evaluate(async l => {
         return x ? `${x.name}, ${x.sub}` : '';
       };
     return {
+      outside: (await Promise.all(['Mihama, Japan', 'Shimizu, Japan', 'Nagoya, Japan'].map(q => g.localPlaces(q)))).map(
+        l => !!l[0].small,
+      ),
       // Point Roberts, and a spot in the middle of Ciudad Juárez, where El Paso is closer
       over: [await g.nearestCity(48.985, -123.06), await g.nearestCity(31.739, -106.487)].map(c => `${c.name} ${c.over || ''}`),
       people: ['Kumakogen|JP', 'Ogimi|JP', 'Pujiang|CN', 'Kakamega|KE', 'Bannu|PK'].map(
@@ -957,6 +960,11 @@ const stands = await p.evaluate(async l => {
     'towns are found by the names they had before in the list, however small they are',
     l.old.join('; ') === 'Pengzhou, China; Jinghong, China; Hotan, China; Tengchong, China; Fonte Nuova, Italy; Chibi, China',
     l.old,
+  );
+  check(
+    'a small town that may share its name with a better known place is looked up outside first, with its country too',
+    l.outside.join() === 'true,true,false',
+    l.outside,
   );
   check(
     'the regions of Japan are known, and Tohoku is not the small town of that name',

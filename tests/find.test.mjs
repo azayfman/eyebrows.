@@ -185,7 +185,7 @@ for (const [on, opts] of [
     for (const text of ['WVWZZZ1JZXW00O001', 'WVWZZZ 1JZXW00O001', LINK]) {
       await p.fill(box, text);
       await p.press(box, 'Enter');
-      await p.waitForSelector(`${list}:not([hidden]) p.note`, { timeout: 15000 }).catch(() => {});
+      await p.waitForSelector(`${list}:not([hidden]) p.note:not(:has(.spin))`, { timeout: 15000 }).catch(() => {});
       const said = await p.evaluate(s => document.querySelector(s).innerText, list);
       check(
         `${on}: Go with “${text}” asks nobody and says why`,

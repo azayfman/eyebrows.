@@ -596,10 +596,8 @@ export async function nearestCity(lat, lon) {
     },
     near = closest();
   let city = cityOf(near);
-  const land = await borders().then(
-    () => countryAt(lat, lon)?.a2,
-    () => '',
-  );
+  if (!towns || !fine || !more) await borders().catch(() => {});
+  const land = towns && countryAt(lat, lon)?.a2;
   if (near && land && land !== '-99' && land !== codeOf(near.row)) {
     const own = cityOf(closest(c => codeOf(c) === land, Math.min(near.d * 2 + 10, near.d + 20)));
     if (own) city = own;
@@ -724,6 +722,7 @@ const CITY = {
   hcmc: 'Ho Chi Minh City',
 };
 let folded, regions;
+const namesOf = new WeakMap(); // a list of other names -> those of each row of cities()
 const inUS = new Set(Object.values(STATES).map(fold));
 /* Dots and a written-out "Saint" make no other name: "St. Louis", "St Louis" and "Saint Louis" are one, and so are "D.C." and "DC". */
 const plain = s => fold(s).replace(/\./g, ' ').replace(/^saint[ -]/, 'st ').replace(/\b([a-z]) (?=[a-z]\b)/g, '$1').replace(/\s+/g, ' ').trim(); // prettier-ignore
@@ -762,7 +761,7 @@ async function otherNames() {
     for (const l of OLDNAMES.trim().split('\n')) {
       const [, k, name, open, , at] = l.match(/^(.+\|..)\|([^?@]+)(\?)?(@(.+))?$/),
         f = plain(name);
-      others.set(k, [...(others.get(k) || []).filter(x => x.f !== f), { name, f, open: !!open, at }]);
+      others.set(k, [...(others.get(k) || []).filter(x => x.f !== f), { name, f, open: !!open, at, old: true }]);
     }
   }
   return others;
@@ -1021,6 +1020,12 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     ]);
   if (nm.length < 2) return [];
   folded ||= all.map(c => plain(c[0]));
+  if (!namesOf.has(more))
+    namesOf.set(
+      more,
+      all.map(c => more.get(`${c[0]}|${c[1]}`)?.filter(x => !x.at || Math.abs(x.at - c[3]) < 0.011)),
+    );
+  const rowNames = namesOf.get(more);
   const nameOf = new Map([...mainOf(ctry, c => c.a2)].map(([k, c]) => [k, commonName(c)])),
     nation = landOf(nm, ctry),
     nations = rest.map(r => landOf(r, ctry)),
@@ -1154,8 +1159,7 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     only = deep && nations.findLast(x => x?.length === 2); // the country that was named: only its cities have to be compared
   all.forEach((c, i) => {
     const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5),
-      names =
-        (!only || c[1] === only) && !same && more.get(`${c[0]}|${c[1]}`)?.filter(x => !x.at || Math.abs(x.at - c[3]) < 0.011),
+      names = (!only || c[1] === only) && !same && rowNames[i],
       called =
         names && // "Marawi" is another name of Marawi City
         (folded[i].startsWith(begins) ? deep && names.find(x => x.f === nm) : byOther(names));
@@ -1219,6 +1223,8 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
   if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   // the list does not know everything: a small town that is the only one in it may share its name with a better known place
   if (a?.sure && !rest.length) a.small = !a.country && !a.area && !nick && a.pop < 3e5;
+  // in the same country too, as Mihama in Japan does. The list of GeoNames has another name for such a town
+  else if (a?.sure && !deep && a.pop < 1e5) a.small = !!more.get(`${a.name}|${a.cc}`)?.some(x => x.old);
   // another name can also be one that only few use, or the real one of a place that is not in the list: then that is asked for too
   if (a?.whole) {
     if (out.some(o => o !== a && o.same && !a.main?.includes(o))) a.sure = false;

@@ -15,6 +15,7 @@ import {
   inside,
 } from './kinds.js';
 import { zipState, areaLand, landByZip, hasAreas, inEnglish, partOfTown } from './addresses.js';
+import { regionsCalled, isInRegion } from './areas.js';
 // What one detail of an item says about its place: the country, the state or province, the postcode and the town in an address, however
 // it is written. where.js works out with it whether an item is in the place that a question asks for.
 
@@ -178,6 +179,8 @@ function landSaid([n, key, value]) {
           ? landAbroad(s)
           : /^(?:countr|nation|flag)/i.test(key) && abroad(words(last))
         : countryOf(last.replace(/ \S*\d\S*$/, '')) || abroad(words(last)));
+  // “Kinshasa, Congo”: two countries are called so
+  if (/^congo$/i.test(last) && inside(bareTown(parts.at(-2) || ''), codeName('CD')) === true) return codeName('CD');
   // Georgia is a US state as well
   if (land && (codeOf(land) !== 'GE' || n.kind === 'country' || /^(?:countr|nation|citizen|jurisdiction|flag)/i.test(key)))
     return land;
@@ -227,6 +230,11 @@ export const CANADA = { A: 'NL', B: 'NS', C: 'PE', E: 'NB', G: 'QC', H: 'QC', J:
   BEFORE_NAME = /(?:^| )(?:fort|port|mount|mt|lake|new|old|north|south|east|west|upper|lower|little|avenue|rue|via|calle)$/;
 /** Whether a town lies in a state, a province or a country: as inside() in kinds.js, which knows provinces less well. */
 export function lies(a, b) {
+  const regions = sizeOf(words(b)) ? [] : regionsCalled(words(b));
+  if (regions.length) {
+    const l = townsNamed(a);
+    return l.length ? l.some(c => regions.some(r => isInRegion(c, r))) || inside(a, b) === true : null;
+  }
   if (IN_BRITAIN.test(words(a))) return codeOf(b) === 'GB' && !IN_BRITAIN.test(words(b));
   if (IN_BRITAIN.test(words(b))) {
     const l = townsNamed(a);

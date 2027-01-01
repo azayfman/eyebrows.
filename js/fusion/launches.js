@@ -139,7 +139,7 @@ const FLIES =
 const FOLLOWS = /^(track(s|ers?|ing)?|alerts?|reminders?|results?|outcomes?|summar(y|ies)|breakdowns?|guides?|lists?)$/;
 const ENDS_THING = new RegExp(`(?:${THINGS.source}|\\b(?:tvs?|(?:range|land) rovers?)\\b)$`),
   ON_EARTH =
-    /^(un|eu|nato|au|ecowas|peace\w*|rescue|humanitarian|aid|relief|trade|training|diplomatic|police|observer|evacuation|fact-finding|naval|border)$/;
+    /^(un|eu|union|nato|au|ecowas|peace\w*|rescue|humanitarian|aid|relief|trade|training|diplomatic|police|observer|evacuation|fact-finding|naval|border)$/;
 /** Whether the words behind "launches" end with an everyday thing that does not fly to space. typed(w): as the question writes it. */
 function grounded(phrase, { rest, pool, typed, space }) {
   const l = [...phrase],
@@ -250,9 +250,16 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
       ENDS_THING.test(before.slice(-2).join(' '))
     )
       return true;
-    // "UN mission launches in Haiti"
-    if (/^missions?$/.test(who) && !names.all.length && before.some(w => ON_EARTH.test(w)) && !apart(false, /\bmissions?\b/g))
+    // "UN mission launches in Haiti", "EU launches naval mission". "EU launches in January" are rockets that start there
+    if (
+      [who, after.at(-1)].some(w => /^missions?$/.test(w)) &&
+      !names.all.length &&
+      before.some(w => ON_EARTH.test(w)) &&
+      !apart(false, /\bmissions?\b/g)
+    )
       return true;
+    // "What's the EU launching?" asks for its plans
+    if (said === 'launching' && /^(eu|european union)$/.test(before.join(' ')) && /\bwhat\b/.test(s) && !apart(false, /$/)) return true; // prettier-ignore
     // those who make rockets do other things as well, and "Vulcan" can be a company too. "Falcon 9 launches Turksat"
     if (!verb || !after.length || (rocket && !(own?.rocket && own.plain))) continue;
     if (!(of || (who ? !/^\d/.test(who) && (who === 'mars' || !KINDS.test(who)) : /^who(ever)?$/.test(stop)))) continue;

@@ -2,7 +2,8 @@
 import { h, set, btn, num, debounce, plural, compact } from '../core/dom.js';
 import { km } from '../core/geo.js';
 import { dist } from '../core/units.js';
-import { LAYERS, swatch } from './layers.js';
+import { LAYERS } from './layers.js';
+import { colorsOf, rainbow, swatch } from './marks.js';
 import { countNames, nameKey, runKey } from './names.js';
 
 /**
@@ -19,13 +20,14 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
   /**
    * Whether a position can be seen: on the screen, not under a panel, not behind the globe. A first test by the box around the view
    * keeps most away. many: how many will be asked for. From a lot of them on, positions that lie next to each other share an answer.
+   * bare: as if no panel lay over the map.
    */
-  function inView(many = 0) {
+  function inView(many = 0, bare = false) {
     const b = map.getBounds(),
       [w, e, s, n] = [b.getWest(), b.getEast(), b.getSouth(), b.getNorth()],
       frame = map.getContainer(),
       [W, H] = [frame.clientWidth, frame.clientHeight],
-      lids = compact() ? [] : S.panels(), // on a phone this very list covers the map, and closing it shows all of it
+      lids = bare || compact() ? [] : S.panels(), // on a phone this very list covers the map, and closing it shows all of it
       round = map.getZoom() < 7,
       exact = (la, lo) => {
         const p = map.project([lo, la]);
@@ -77,6 +79,12 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
   const count = id => closeUp(id) && inSight.set(id, within(shown(id), inView(shown(id).n)).n);
   /** How many of a close-up layer are in view. Nothing for the other layers. */
   const seen = id => (closeUp(id) ? inSight.get(id) : undefined);
+  /** Whether any point of a layer stands on the map as a picture of it shows it, where no panel hides a part. */
+  const any = d => {
+    const inside = inView(d.n, true);
+    for (let i = 0; i < d.n; i++) if (inside(d.lat[i], d.lon[i])) return true;
+    return false;
+  };
 
   /* The box around each area of a layer, worked out once. */
   const boxes = new WeakMap(),
@@ -152,17 +160,19 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
   /* The kinds of things in view. A press on one shows only that kind, where its layer has others too. */
   function kinds(some, step) {
     const all = countNames(some, x => x.kind),
-      have = new Map(), // kind -> the layers that have it, each with its colour
+      have = new Map(), // kind -> the layers that have it, each with its colours
       many = new Map(); // layer -> its kinds
     for (const { id, kind, color } of some) {
       if (!kind) continue;
       const k = nameKey(kind);
       if (!have.has(k)) have.set(k, new Map());
       const of = have.get(k);
-      if (!of.has(id)) of.set(id, color);
-      else if (of.get(id) !== color) of.set(id, null); // its colours tell something else, such as how high an aircraft flies
+      (of.get(id) || of.set(id, new Set()).get(id)).add(color);
       (many.get(id) || many.set(id, new Set()).get(id)).add(k);
     }
+    // in the order of the key of its layer, so that the worst comes first
+    const dot = ([id, set]) =>
+      set.has(undefined) ? swatch(LAYERS[id], shown(id)) : rainbow(colorsOf(LAYERS[id], shown(id)).filter(c => set.has(c)));
     const one = ([kind, n], times) => {
         const from = [...have.get(nameKey(kind))].filter(([id]) => many.get(id).size > 1);
         if (!from.length) return line([kind, n], times);
@@ -178,7 +188,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
                 kind,
               ),
           },
-          h('span', { class: 'dot', style: { background: from[0][1] || swatch(LAYERS[from[0][0]]) } }),
+          h('span', { class: 'dot', style: { background: dot(from[0]) } }),
           h('span', { class: 'grow' }, kind),
           h('span', { class: 'mono' }, num(n * times)),
         );
@@ -246,7 +256,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
           h(
             'span',
             { class: 'row nowrap', style: { gap: '6px' } },
-            h('span', { class: 'dot', style: { background: swatch(l) } }),
+            h('span', { class: 'dot', style: { background: swatch(l, shown(l.id)) } }),
             l.name,
             h('b', n),
           ),
@@ -313,5 +323,5 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
     now();
     (el.querySelector('.item') || el.querySelector('.btn'))?.focus();
   }
-  return { el, now, draw: debounce(now, 250), list, count, seen, items: () => near.length };
+  return { el, now, draw: debounce(now, 250), list, count, seen, any, items: () => near.length };
 }

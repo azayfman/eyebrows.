@@ -24,6 +24,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { findPlaces, notAName } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
+import { myPosition } from '../core/position.js';
 import { read } from './address.js';
 import { cometEvents, lapOf } from './comets.js';
 import { story } from './craft.js';
@@ -866,17 +867,9 @@ export async function astro() {
           offerB,
           btn(
             'Use my location',
-            () => {
-              if (!navigator.geolocation) return toast('This browser cannot tell your location. Type a place instead.');
-              navigator.geolocation.getCurrentPosition(
-                x => use({ name: 'My location', lat: x.coords.latitude, lon: x.coords.longitude, own: true }),
-                e =>
-                  toast(
-                    e.code === 1
-                      ? 'The browser did not allow it. Allow location for this page in its settings, or type a place.'
-                      : 'Your location could not be found. Type a place instead.',
-                  ),
-              );
+            async e => {
+              const x = await myPosition({ button: e.currentTarget, type: () => (p.focus(), p.select()) });
+              if (x) use({ name: 'My location', lat: x.lat, lon: x.lon, own: true });
             },
             'sm',
           ),

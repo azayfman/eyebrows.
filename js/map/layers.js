@@ -20,6 +20,7 @@
 //   parts  [{ color, of }]: how many things of each colour a point with a weight stands for      mean  { of, steps, words }: groups show an average
 //   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
 //   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time
+//   what  what the points are called in a group, when that is not the layer's name
 //   here(l)  words for the points l in view, shown in place of how many they are
 //   aged   when the source did not answer and its last answer from this device is shown: the time of that one
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
@@ -500,84 +501,6 @@ export async function satellites() {
     source: `${f.source}, orbits from ${ago(f.asOf || f.updated)}`,
   };
 }
-/* ---- cell towers ---- */
-const RAD = ['GSM (2G)', 'UMTS (3G)', 'LTE (4G)', 'NR (5G)', 'CDMA', 'Other'];
-/* One file for each whole degree. The overview says where files should be, so a missing file is never taken for "no towers". */
-async function cellTiles(b) {
-  const out = [],
-    { rows } = (await snap('cells')).data,
-    name = (a, o) => a + '_' + o,
-    has = new Set(rows.map(r => name(Math.floor(r[0]), Math.floor(r[1]))));
-  let asked = 0,
-    missing = 0;
-  for (let a = Math.floor(b.getSouth()); a <= Math.floor(b.getNorth()); a++)
-    for (let o = Math.floor(b.getWest()); o <= Math.floor(b.getEast()); o++) {
-      const east = ((((o + 180) % 360) + 360) % 360) - 180; // the view can run past the date line
-      if (!has.has(name(a, east))) continue;
-      asked++;
-      let buf;
-      try {
-        buf = await get(`data/cells/${name(a, east)}.bin.gz`, { as: 'buffer', ttl: 36e5, src: 'file:cells' });
-      } catch (e) {
-        if (e.status !== 404) throw e;
-        missing++;
-        continue;
-      }
-      const v = new DataView(
-        await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
-      );
-      for (let i = 0; i < v.byteLength; i += 30) {
-        const la = a + v.getUint16(i, true) / 65535,
-          part = v.getUint16(i + 2, true) / 65535;
-        if (la < b.getSouth() || la > b.getNorth() || o + part < b.getWest() || o + part > b.getEast()) continue;
-        out.push([
-          la,
-          east + part,
-          v.getUint8(i + 4),
-          v.getUint16(i + 6, true),
-          v.getUint16(i + 8, true),
-          v.getUint32(i + 10, true),
-          v.getFloat64(i + 14, true),
-          v.getUint32(i + 22, true),
-          v.getUint16(i + 26, true),
-          v.getUint16(i + 28, true),
-        ]);
-      }
-    }
-  if (missing && missing === asked)
-    throw new Error('The close-up file for this area is not on this site, so only counts can be shown');
-  return { out, part: missing ? 'Part of this area has no close-up file on this site' : '' };
-}
-const NET = {
-  '310-410': 'AT&T',
-  '310-260': 'T-Mobile US',
-  '311-480': 'Verizon',
-  '312-530': 'T-Mobile US (was Sprint)',
-  '313-100': 'FirstNet (AT&T)',
-  '310-120': 'T-Mobile US (was Sprint)',
-  '234-10': 'O2 UK',
-  '234-15': 'Vodafone UK',
-  '234-20': 'Three UK',
-  '234-30': 'EE',
-  '262-1': 'Telekom Deutschland',
-  '262-2': 'Vodafone DE',
-  '262-3': 'O2 DE',
-  '208-1': 'Orange F',
-  '208-10': 'SFR',
-  '208-15': 'Free',
-  '208-20': 'Bouygues',
-  '302-720': 'Rogers',
-  '302-610': 'Bell',
-  '302-220': 'Telus',
-  '505-1': 'Telstra',
-  '505-2': 'Optus',
-  '505-3': 'Vodafone AU',
-  '440-10': 'NTT Docomo',
-  '440-20': 'SoftBank',
-  '404-45': 'Airtel',
-  '405-857': 'Jio',
-};
-
 /* Fine dust, by the limits the United States set for a whole day. */
 const AIR = [
   ['#4caf50', 'Good, up to 9 µg/m³'],
@@ -1158,46 +1081,15 @@ export const GROUPS = [
       view: { from: 12, load: async () => (await import('./photos.js')).streetPhotos() },
     },
   ]),
-  G('cell', 'Cell towers', [
+  G('cell', 'Phone cells', [
     {
       id: 'cells',
       heavy: true,
-      name: 'Cell towers',
+      name: 'Phone cells',
       color: '#9be564',
-      note: 'From OpenCelliD',
-      load: grid('cells', 'phone cells', 'Move closer to see each cell.', 12),
-      view: {
-        from: 11.5,
-        async load(b) {
-          const { out, part } = await cellTiles(b);
-          return points(
-            out,
-            x => x[0],
-            x => x[1],
-            x => {
-              const code = `${x[3]}-${x[4]}`;
-              return {
-                title: NET[code] || 'Network ' + code,
-                sub: RAD[x[2]] || 'Cell',
-                run: NET[code] || code,
-                kind: RAD[x[2]],
-                facts: [
-                  ['Type', RAD[x[2]]],
-                  ['Last heard', day(x[9] * 864e5)],
-                  ['Phone reports', num(x[8])],
-                  ['Reach', num(x[7]) + ' m'],
-                  ['Country and network code', code],
-                  ['Area code', x[5]],
-                  ['Cell number', x[6]],
-                ],
-                text: 'The position is worked out from where phones reported this cell, so it can be off by hundreds of metres.',
-                links: [['OpenCelliD', 'https://opencellid.org/#zoom=16&lat=' + x[0] + '&lon=' + x[1]]],
-              };
-            },
-            { ...fromSnap(await snap('cells')), part },
-          );
-        },
-      },
+      note: 'What phones connect to, from OpenCelliD. One mast has many cells: one for each network, band and direction. Those heard only once or twice are left out',
+      load: grid('cells', 'phone cells', 'Move closer to see each mast.', 12),
+      view: { from: 11.5, load: async b => (await import('./cells.js')).cellsHere(b) },
     },
   ]),
   G('flock', 'Flock Safety', [

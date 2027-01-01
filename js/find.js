@@ -96,7 +96,7 @@ const screens = {
         .map(([id, m]) => [m.name, 'Section of the map', '#/map/' + id]),
       ...SCREENS,
       ...BOARDTABS.map(([mod, tab, name, ...also]) => [name, `Board under ${MODULES[mod].name}`, [mod, tab], ...also]),
-      ...SETTINGS.map(([name, ...also]) => [name, 'Settings', 'hb:settings', ...also]),
+      ...SETTINGS.map(([name, ...also]) => [name, 'Settings', { event: 'hb:settings', at: name }, ...also]),
       ['Help', 'What this app can do, and how', 'hb:help', 'manual', 'instructions', 'first look', 'how does this work'],
     ];
     return (q, go) =>
@@ -287,6 +287,7 @@ export const goer = open => ({
       await open('#/map/' + to[0]);
       return (await import('./map/map.js')).worldView().openBoard(to[1]);
     }
+    if (to.event) return dispatchEvent(new CustomEvent(to.event, { detail: to.at }));
     to.startsWith('#') ? open(to) : dispatchEvent(new Event(to));
   },
   async layer(l) {

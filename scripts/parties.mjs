@@ -4,6 +4,7 @@
 // [10] the numbers of papers and [11] all birthdays, of which the details only give the first few.
 
 import { FORM, readings } from '../js/inv/readings.js';
+import { saysTheSame } from './tongues.mjs';
 
 /** A name as its words in alphabetical order, so that "DOE, John" and "John Doe" are the same. */
 export const nameKey = s =>
@@ -29,16 +30,31 @@ export const names = l => {
   return [...by.values()];
 };
 // the US writes center, organization and defense
-const BRITISH = { center: 'centre', defense: 'defence', theater: 'theatre', program: 'programme' },
+const plainly = o => Object.assign(Object.create(null), o), // “constructor” is a word of names too
+  BRITISH = plainly({ center: 'centre', defense: 'defence', theater: 'theatre', program: 'programme' }),
+  // “Iran's Revolutionary Guard Corps” and “Iranian Revolutionary Guard Corps”
+  LAND = plainly(
+    Object.fromEntries(
+      'iran:irans,iranian russia:russias,russian syria:syrias,syrian libya:libyas,libyan belarus:belarusian,belorussian korea:koreas,korean crimea:crimean iraq:iraqs,iraqi cuba:cubas,cuban venezuela:venezuelan ukraine:ukrainian china:chinese lebanon:lebanese sudan:sudanese'
+        .split(' ')
+        .map(l => l.split(':'))
+        .flatMap(([land, l]) => l.split(',').map(w => [w, land])),
+    ),
+  ),
+  /** “Voice of Europe S.R.O.” without what sort of company it is, where that is written with dots. */
+  undotted = name =>
+    name.replace(/(?<![\p{L}\p{N}.])(?:\p{L}\.\s?){1,3}\p{L}(?![\p{L}\p{N}])\.?/gu, t =>
+      FORM.has(nameKey(t.replace(/[.\s]/g, ''))) ? ' ' : t,
+    ),
   bare = key =>
     key
       .split(' ')
       .filter(w => !FORM.has(w))
-      .map(w => BRITISH[w] || w.replace(/iz(?=ations?$)/, 'is'))
+      .map(w => BRITISH[w] || LAND[w] || w.replace(/iz(?=ations?$)/, 'is'))
       .sort()
       .join(' ') || key,
   // Ltd and Limited are one word
-  LONG = { ltd: 'limited', co: 'company', corp: 'corporation', inc: 'incorporated' },
+  LONG = plainly({ ltd: 'limited', co: 'company', corp: 'corporation', inc: 'incorporated' }),
   spelled = key =>
     key
       .split(' ')
@@ -139,8 +155,17 @@ export const papers = t => [
 ];
 /* The office where a Russian company pays its taxes has a number too, and thousands of companies pay there. */
 const office = x => /^\d{4}[\dA-Z]{2}001$/.test(x);
-/* Numbers that a company has one of: its tax number and its registration in Russia. Two that differ are two companies. */
-const ONE = [/^\d{10}$/, /^[1-9]\d{12}$/];
+/* Numbers that a company has one of: its tax number and its registration in Russia, which begins with 1 or 5. Two that differ are two
+   companies. Those that begin with 2 or more stand for an entry in the register, and each change has one. */
+const ONE = [/^\d{10}$/, /^[15]\d{12}$/];
+/** Whether two numbers are one with a slip of the pen: 5402534261 and 5402534361, or two digits that changed places. */
+const typo = (a, b) => {
+  const at = [...a].flatMap((c, i) => (c === b[i] ? [] : [i]));
+  return (
+    a.length === b.length &&
+    (at.length === 1 || (at.length === 2 && at[1] === at[0] + 1 && a[at[0]] === b[at[1]] && a[at[1]] === b[at[0]]))
+  );
+};
 
 /* What the programmes of the lists are about. One name of one word, such as Neptune, is another firm under Syria than under Russia. */
 const ABOUT = [
@@ -192,7 +217,11 @@ export function joinedLists(all) {
         keys = [...new Set(all.map(nameKey).filter(Boolean))],
         // “Haqqani Network (HQN)” on one list is “Haqqani Network” on another. The EU writes its other names in 24 languages
         read = person ? [] : all.map((n, i) => readings(n, !i || r[0] !== 'EU')),
-        plain = l => l.map(nameKey).filter(Boolean).map(bare),
+        plain = l =>
+          l
+            .map(n => nameKey(undotted(n || '')) || nameKey(n))
+            .filter(Boolean)
+            .map(bare),
         lead = person ? keys.slice(0, 1) : [...new Set(plain([r[1], ...(read[0]?.lead || [])]))];
       return {
         i,
@@ -246,7 +275,7 @@ export function joinedLists(all) {
       if (v !== w) return false;
       return ONE.every(re => {
         const [v, w] = [p, q].map(l => l.filter(x => re.test(x)));
-        return !v.length || !w.length || meet(v, w);
+        return !v.length || !w.length || v.some(p => w.some(q => p === q || typo(p, q)));
       });
     },
     /* Words such as “bank”, “plant” or “research”, which say little about who somebody is. */
@@ -277,6 +306,34 @@ export function joinedLists(all) {
   for (const [x, y] of alike(x => x.papers, 12))
     if (
       x.person || x.list !== y.list ? together(x, y) && (may(x, y) || meet(x.lead, y.lead)) : meet(x.short, y.short) && may(x, y)
+    )
+      join(x, y);
+  /* The same papers, and names that have no word in common because they are in two languages. */
+  const issuer = x => x.list.slice(0, 2), // “US” and “US other” are lists of one office
+    called = x => [x.r[1], ...(x.r[4] || [])],
+    best = (l, m) => Math.max(...l.flatMap(a => m.map(b => saysTheSame(a, b)))),
+    said = (x, y) => best(called(x), called(y)),
+    /** Whether the main name of one of them is a name of the other. */
+    leads = (x, y) => Math.max(best([x.r[1]], called(y)), best(called(x), [y.r[1]])) === 2,
+    /** Whether two rows have two numbers in common, such as the tax number and the registration. */
+    both = (x, y) =>
+      x.papers.filter(p => y.papers.includes(p)).some((p, i, l) => l.slice(0, i).some(q => !p.includes(q) && !q.includes(p))),
+    /** Whether their parties are on different lists altogether. */
+    strangers = (x, y) => of(x).every(p => of(y).every(q => issuer(p) !== issuer(q))),
+    /** Whether another record on the list of x has both numbers of y as well. Then the name tells which of them y is. */
+    rivals = (x, y, fit) =>
+      R.some(
+        z =>
+          z.type === x.type && issuer(z) === issuer(x) && first(z.i) !== first(x.i) && both(z, y) && !(fit && said(z, y) < fit),
+      );
+  for (const { x, y, two, fit } of alike(x => (x.person ? [] : x.papers), 12)
+    .filter(([x, y]) => strangers(x, y))
+    .map(([x, y]) => ({ x, y, two: both(x, y), fit: said(x, y) }))
+    .sort((a, b) => b.two + b.fit - a.two - a.fit))
+    if (
+      strangers(x, y) &&
+      // a company has its tax number and its registration for itself, whatever it is called by now
+      (two ? may(x, y) && !rivals(x, y, fit) && !rivals(y, x, fit) : fit && (may(x, y) || leads(x, y)))
     )
       join(x, y);
   for (const [x, y] of alike(x => x.brief, 12)) if (x.list !== y.list && together(x, y) > 1 && may(x, y)) join(x, y);
@@ -347,6 +404,9 @@ export function joinedLists(all) {
     if (x.list === y.list ? again : of(y).every(q => of(x).every(p => p.list !== q.list || twins(p, q, p === x ? y : x))))
       join(x, y);
   }
+
+  // the same website, and names that say the same in two languages
+  for (const [x, y] of alike(x => (x.person ? [] : x.sites), 6)) if (strangers(x, y) && may(x, y) && said(x, y) === 2) join(x, y);
 
   return [...parties.values()].map(l => {
     const [r, ...more] = l.sort((a, b) => a.i - b.i).map(x => x.r),

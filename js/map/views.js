@@ -51,23 +51,41 @@ export const sameMap = (a, b) => {
   const [x, y] = [a, b].map(t => /^#\/map\/([a-z]+)/.exec(t || '')?.[1]);
   return !!x && x === y && x !== 'crime';
 };
+const BARE = '#/map/world'; // what an address without any words means
 /**
- * Keeps the address of the page in step with the map, without filling the browser's history. now(): what viewAddress() needs, with the
- * module, or null while nothing should be written. Nothing is written before the reader has done something: see used().
+ * Keeps the address of the page in step with the map, without filling the browser's history. Nothing is written before the reader has
+ * done something: see used(). at(): the section whose address may be written, or nothing while another screen is open. now(to): what
+ * viewAddress() needs, or nothing while the map moves. to: the view that it sets out for, instead of the one it shows. own: how close
+ * the map is to where the reader is, which the address never says; the history of this browser notes it, for the way back.
  */
-export function addressBar(now) {
+export function addressBar(at, now) {
   let busy = false,
     timer = 0,
-    came = 0; // when a new entry of the history was made last, here or by somebody who came from elsewhere
-  const write = () => {
+    due = false, // it is written as soon as the press is dealt with
+    /* The address that was opened or written here last. Any other one belongs to Back, Forward or a link that somebody has just pressed:
+       it will be opened in a moment, on a busy phone in a second or more, and must not be written over until then. */
+    mine = null,
+    wrote = false, // whether it was written here
+    step = false, // the next one is a new entry of the history, and Back leads from there to this one
+    leaping = false,
+    came = 0; // when the last entry was made, here or by somebody who came from elsewhere
+  const ours = () => at() && sameMap(location.hash || BARE, '#/map/' + at());
+  const write = to => {
     clearTimeout(timer);
     timer = 0;
-    const s = busy && now();
-    if (!s || !sameMap(location.hash, '#/map/' + s.module)) return;
-    const hash = viewAddress(s.module, s);
-    if (hash === location.hash) return;
+    const s = busy && location.hash === mine && ours() && now(to);
+    if (!s) return;
+    const hash = viewAddress(at(), s),
+      // the mark says that the reader has been at this place, so that it is never given away
+      state = { ...(!step && history.state), map: true, own: s.own };
     try {
-      history.replaceState(history.state, '', hash);
+      if (hash !== mine && step) {
+        history.pushState(state, '', hash);
+        dispatchEvent(new Event('hb:entry'));
+      } else if (hash !== mine || s.own !== history.state?.own) history.replaceState(state, '', hash);
+      mine = location.hash;
+      wrote = true;
+      step = false;
     } catch {
       // Safari allows a hundred of these in half a minute: the next one will do
     }
@@ -76,29 +94,47 @@ export function addressBar(now) {
     /** The reader has touched the map or something beside it. */
     used: () => (busy = true),
     /** Something has changed: it is written in a moment, several changes at once. */
-    soon: () => busy && (timer ||= setTimeout(write, 500)),
+    soon: () => busy && (timer ||= setTimeout(() => write(), 500)),
     /** The same at once, for the layers: a page that is loaded again right after a press must not bring back what was switched off. */
     now() {
       if (!busy) return;
-      clearTimeout(timer);
-      timer = setTimeout(write);
+      // as soon as the press is dealt with; several layers in one press are written once
+      if (!due) queueMicrotask(() => ((due = false), write()));
+      due = true;
     },
-    /** An address was opened, so Back leads to where the reader was before. */
-    opened: () => {
-      came = Date.now();
+    /** An address is opened. Gives whether it is the one that was written here last: then the map shows it already. */
+    opened() {
+      const same = wrote && location.hash === mine;
       clearTimeout(timer);
       timer = 0;
+      mine = location.hash;
+      wrote = same;
+      step = leaping = false;
+      // who came from another part of the app, or by a link, is not there yet: what follows at once belongs to the same step
+      if (!same) came = history.state?.map ? 0 : Date.now();
+      return same;
     },
-    /** The reader goes to another place in one step: Back leads to the place before. One entry is enough for several quick steps. */
+    /**
+     * The reader goes to another place in one step: Back leads to the place before. One entry is enough for several quick steps.
+     * going() has to follow.
+     */
     leap() {
       busy = true;
       write();
-      const s = now();
-      if (Date.now() - came > 5000 && s && sameMap(location.hash, '#/map/' + s.module)) {
-        history.pushState(null, '', location.hash);
-        dispatchEvent(new Event('hb:entry'));
+      if (!ours()) return;
+      // Back was pressed a moment ago and its place is not open yet: this one is newer, and comes after it
+      if (location.hash !== mine) {
+        mine = location.hash;
+        came = 0;
       }
+      leaping = true;
+      step = Date.now() - came > 5000 && !!(readView(mine)?.view || history.state?.own);
       came = Date.now();
+    },
+    /** Where the map sets out for, { lat, lon, zoom, bearing }. So the address is right from the start, also for a Back during the flight. */
+    going(to) {
+      if (leaping) write(to);
+      leaping = step = false;
     },
   };
 }

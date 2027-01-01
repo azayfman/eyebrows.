@@ -180,10 +180,13 @@ const twice = async () => {
   await p.waitForSelector('.report .origin');
   check('and the report does, before anything else', await p.evaluate(() => document.querySelector('.report .origin').previousElementSibling.previousElementSibling.matches('h1'))); // prettier-ignore
   check('what the file says about Claude is not taken as done here', /came with the file, which names Claude/.test(await p.innerText('.report'))); // prettier-ignore
+  const line = () => G(p, G => G.onlyTold(G.M.c.nodes[0]));
+  check('so does the line with the sources of an item', /^, as the file says/.test(await line()), await line());
   await G(p, G => {
     G.M.c.nodes[0].done = { where: Date.now() + 5 };
     G.changed();
   });
+  check('one lookup here does not vouch for all it says', /some of it only as the file says/.test(await line()), await line());
   await page(p, 'Overview');
   await p.waitForFunction(() => /asked again here about 1 of/.test(document.querySelector('.panel .origin')?.innerText));
   await G(p, async G => {
@@ -192,7 +195,7 @@ const twice = async () => {
     G.changed();
     await G.flush();
   });
-  check('a case that was made here has no such note', await G(p, G => G.origin() === null));
+  check('a case that was made here has no such note', await G(p, G => G.origin() === null && !G.onlyTold(G.M.c.nodes[0])));
   await p.evaluate(() => (location.hash = '#/investigate/graph'));
   const future = await p.evaluate(async () => {
     const F = await import('./js/inv/files.js'),

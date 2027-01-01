@@ -1,0 +1,262 @@
+// Fusion Center: questions about rocket launches, in the words people use and the way they type on a phone. All on made-up lists, on 1 January 2027.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { root, checks } from './lib.mjs';
+import { countryFinder } from '../js/fusion/names.js';
+import { analyst } from '../js/fusion/analyst.js';
+import { SRC, sureOf } from '../js/fusion/read.js';
+import { timeIn } from '../js/fusion/when.js';
+import { inFull, spoken } from '../js/fusion/words.js';
+const { check, done } = checks('fusion-launches');
+const NOW = +new Date(2027, 0, 1, 10);
+Date.now = () => NOW;
+const land = countryFinder(JSON.parse(await fs.readFile(path.join(root, 'data/countries.json'))).data),
+  item = (feed, title, at, more = {}) => {
+    const x = { feed, title, at, src: feed, kind: 'News', links: [], text: '', w: new Set(), ...more };
+    x.cc = more.cc || land.find(title);
+    x.c = sureOf(x, SRC.find(s => s[0] === feed)[3]);
+    return x;
+  },
+  d = (m, n, h = 12) => +new Date(m > 6 ? 2026 : 2027, m - 1, n, h),
+  fly = (title, at, run, cc, place, more = {}) =>
+    item('launches', title, at, {
+      kind: 'Launch',
+      run,
+      cc: [cc],
+      status: at < NOW ? 'Launch Successful' : 'Go for Launch',
+      tags: [run, place],
+      facts: [
+        ['By', run],
+        ['Site', place],
+      ],
+      ...more,
+    }),
+  CAPE = 'Cape Canaveral SFS, Florida, USA',
+  VAND = 'Vandenberg SFB, California, USA',
+  US = 'United States',
+  loose = said => ({ loose: true, said, status: 'To Be Determined' });
+const LISTS = [
+  fly('Falcon 9 Block 5 | Starlink Group 1-1', d(12, 6), 'SpaceX', US, CAPE),
+  fly('Long March 2C | Yaogan 50', d(12, 9), 'China Aerospace Science and Technology Corporation', 'China', 'Jiuquan'),
+  fly('Falcon 9 Block 5 | Starlink Group 1-2', d(12, 12), 'SpaceX', US, VAND),
+  fly('Starship | Starlink Group 30-1 (Starship Flight 16)', d(12, 20), 'SpaceX', US, 'SpaceX Starbase, Texas, USA'),
+  fly('Long March 12 | SatNet 9', d(12, 24), 'China Aerospace Science and Technology Corporation', 'China', 'Wenchang'),
+  fly('Electron | Night Owl', d(12, 27), 'Rocket Lab', 'New Zealand', 'Mahia Peninsula, New Zealand'),
+  fly('Vega-C | Iride 1', d(12, 28), 'Avio S.p.A', 'France', 'Guiana Space Centre, French Guiana'),
+  fly('Falcon 9 Block 5 | Amazon Leo 5', d(1, 7), 'SpaceX', US, CAPE),
+  fly('Falcon 9 Block 5 | Weather 2', d(1, 9), 'SpaceX', US, VAND),
+  fly('Long March 8A | SatNet 10', d(1, 15), 'China Aerospace Science and Technology Corporation', 'China', 'Wenchang'),
+  fly('Electron | Aspera', d(1, 29), 'Rocket Lab', 'New Zealand', 'Mahia Peninsula, New Zealand'),
+  fly(
+    'Starship | Starlink Group 30-2 (Starship Flight 17)',
+    d(1, 31),
+    'SpaceX',
+    US,
+    'SpaceX Starbase, Texas, USA',
+    loose('January 2027'),
+  ),
+  fly('H3-22 | Radar 4', d(2, 20), 'Mitsubishi Heavy Industries', 'Japan', 'Tanegashima, Japan'),
+  fly('Ariane 62 | Galileo L15', d(2, 28), 'Arianespace', 'France', 'Guiana Space Centre, French Guiana', loose('February 2027')),
+  fly('Falcon 9 Block 5 | Crew-14', d(3, 5), 'SpaceX', US, 'Kennedy Space Center, Florida, USA', {
+    text: 'Four astronauts for NASA.',
+  }),
+  fly('New Glenn | Blue Moon 2', d(3, 31), 'Blue Origin', US, CAPE, loose('March 2027')),
+];
+const REST = [
+  item('ransom', 'Chewy named by Falcon', d(12, 30), { kind: 'Ransomware', text: 'Retail. An attack.' }),
+  item('news', 'North Korea fires a missile after the launch of its destroyer', d(12, 31)),
+  item('news', 'Apple launches a new iPhone', d(12, 31)),
+  item('news', 'A man called Starship is arrested in London', d(12, 30)),
+  item('news', 'Police launch an investigation into a fire in Madrid', d(12, 29)),
+  item('news', 'Rocket fire from Lebanon', d(12, 30)),
+  item('quakes', 'M 5.5, near Honshu, Japan', d(12, 29), { kind: 'Earthquake', mag: 5.5 }),
+];
+const view = {
+    items: [...LISTS, ...REST],
+    back: [],
+    state: Object.fromEntries(SRC.map(s => [s[0], { n: 1, at: NOW, flown: true }])),
+    off: new Set(),
+    fresh: [],
+    first: true,
+    countries: land,
+  },
+  ask = q => analyst(q, view) || { t: '' },
+  LEO = 'Amazon Leo 5',
+  S17 = 'Flight 17',
+  VEGA = 'Iride 1';
+
+/* ---- the question, which launch stands first, how many the answer is about, and what it says ---- */
+const TABLE = [
+  // the next one
+  ["When's the next launch?", LEO, 9],
+  ["When'll the next rocket launch?", LEO, 9],
+  ["What's launching next?", LEO, 9],
+  ['date of the next launch', LEO, 9],
+  ["What's the date of the next launch?", LEO, 9],
+  ['countdown to the next rocket launch', LEO, 9],
+  ['How long until the next lift-off?', LEO, 9],
+  ["Could you tell me when the next rocket's going up, please?", LEO, 9],
+  ['When is the next space flight?', LEO, 9],
+  ['launch calendar', LEO, 9],
+  ['launch after the next one', 'Weather 2'],
+  ['next three launches', LEO, 3],
+  // by name
+  ["When's the next Falcon 9?", LEO, 3],
+  ['date of the next Falcon 9 launch', LEO, 3],
+  ['countdown to the next Falcon 9', LEO, 3],
+  ["Falcon 9's next flight", LEO, 3],
+  ["How's the next Starship flight looking?", S17, 1],
+  ["When'll Starship fly again?", S17, 1],
+  ['countdown to Starship flight 17', S17, 1],
+  ["When's the next Electron?", 'Aspera', 1],
+  ["What's the date of the next Ariane 6?", 'Galileo', 1],
+  ["When's SpaceX's next launch?", LEO, 4],
+  ["What's Rocket Lab launching next?", 'Aspera', 1],
+  ["When's Crew-14?", 'Crew-14', 1],
+  ["When's the next launch from Florida?", LEO, 3],
+  ["When's China's next launch?", 'SatNet 10', 1],
+  ["When's the next Vulcan?", LEO, 0, /^No planned launch with “Vulcan” is on the list/i],
+  // the first and the last, how many, and several of one kind
+  ["What's the first launch of 2027?", LEO, 9, /^The first launch in 2027 with a fixed day/],
+  ['first launch of the year', LEO, 9, /^The first launch in 2027/],
+  ['first Falcon 9 of 2027', LEO, 3, /^The first launch with “Falcon 9” in 2027/i],
+  ['second launch in January', 'Weather 2', 5],
+  ['last launch in January', 'Aspera', 5, /1 of them without a fixed day yet/],
+  ['first launch of 2026', 'Starlink Group 1-1', 7, /goes back to 6 Dec 2026 only, so I cannot say which launch was the first/],
+  ['last launch of the year', 'Crew-14', 9, /The list ends on 31 Mar 2027, so I cannot say/],
+  ["What's the last launch of 2026?", VEGA, 7],
+  ['How many Falcon 9s flew in 2026?', 'Starlink Group 1-2', 2, /^2 launches with “Falcon 9” in 2026/i],
+  ['How many Falcon 9s are planned in January?', LEO, 2, /^2 launches with “Falcon 9” planned in January 2027/i],
+  ['How many Starships flew in December?', 'Flight 16', 1],
+  ['How many Long Marches flew in December?', 'SatNet 9', 2],
+  ['total number of launches in 2026', VEGA, 7, /^7 launches in 2026/],
+  ['number of launches in January', LEO, 5, /^5 launches planned in January 2027/],
+  ['How many launches can we expect in February?', 'Radar 4', 2],
+  ['How many times has Falcon 9 flown?', 'Starlink Group 1-2', 2],
+  ['How many launches a week?', VEGA, 7, /^About 1\.9 a week: 7 launches/],
+  ['Which country had the most launches in December?', VEGA, 7, /United States \(3\), China \(2\)/],
+  // times
+  ['launches in spring 2027', 'Crew-14', 2],
+  ['launches in Q1 2027', LEO, 9],
+  ['launches in the first quarter of 2027', LEO, 9],
+  ['launches in the second half of January', 'Aspera', 2],
+  ['launches in early January', LEO, 2],
+  ['launches between 7 and 12 January', LEO, 2],
+  ['launches from January to February', LEO, 7],
+  ['launch on the 7th', LEO, 1],
+  ['launches on 2027-01-07', LEO, 1],
+  ["next week's launches", LEO, 2, /planned next week/],
+  ["today's launches", LEO, 9, /^No launch is planned in the next 24 hours/],
+  ["yesterday's launch", VEGA, 5, /^No launch yesterday/],
+  ['launches before Christmas', 'SatNet 9', 5],
+  ['launches around Christmas', VEGA, 3],
+  [
+    'launches in summer',
+    LEO,
+    9,
+    /No launch is planned in summer 2027 \(1 Jun 2027 to 31 Aug 2027\)\. The list ends on 31 Mar 2027/,
+  ],
+  // what went wrong, and words that stand in no launch: left out and said so
+  ['Did Starship explode?', 'Flight 16', 1, /^No failed launch with “Starship” since 6 Dec 2026/i],
+  ['Any failed launches in December?', VEGA, 1, /^No failed launch in December 2026/],
+  ['exciting launches in January', LEO, 5, /^No launch on the list has “exciting”, so I left that word out\.\n5 launches/],
+  ['How many boring launches were there in 2026?', VEGA, 7, /“boring”, so I left that word out/],
+  ['How much does the next Falcon 9 launch cost?', LEO, 3, /“cost”, so I left that word out/],
+];
+/* As it is typed on a phone or by somebody in a hurry: a curly apostrophe or none, and small letters. */
+const forms = q => [
+  ...new Set([q, q.replace(/'/g, '’'), q.replace(/['’]/g, ''), q.toLowerCase(), q.toLowerCase().replace(/['’?]/g, '')]),
+];
+for (const [q, first, n, says] of TABLE) {
+  const bad = forms(q)
+    .map(f => [f, ask(f)])
+    .filter(
+      ([, a]) =>
+        !a.items?.[0]?.title.includes(first) ||
+        a.items.some(i => i.feed !== 'launches') ||
+        (n && a.items.length !== n) ||
+        (says ? !says.test(a.t) : /so I left/.test(a.t)),
+    );
+  check(
+    `"${q}"`,
+    !bad.length,
+    bad.map(([f, a]) => [f, a.t, a.items?.map(i => i.title)]),
+  );
+}
+/* ---- what is no question about rockets ---- */
+for (const [q, has] of [
+  ['last Falcon attack', /Chewy/],
+  ['Who is the gang Falcon?', /Chewy/],
+  ['Was a man called Starship arrested?', /called Starship/],
+  ['missile launch', /missile/],
+  ['When was the last missile launch?', /missile/],
+  ['rocket fire from Lebanon', /Rocket fire/],
+  ['Did Russia launch rockets at Ukraine yesterday?'],
+  ['launch of an app'],
+  ["When's the app launch?"],
+  ['launch of Windows 12 in 2027'],
+  ["When's the next iPhone launch?", /iPhone/],
+  ['What did Apple launch this week?', /Apple/],
+  ['Did police launch an investigation last week?', /investigation/],
+  ['Starlink launches a phone service'],
+  ['SpaceX stock price'],
+  ['Electron microscope'],
+  ['Atlas mountains'],
+  ["How's the war in Sudan going?"],
+  ['date of the next election'],
+  ['countdown to the next summit'],
+  ['When was the last earthquake in Japan?', /Honshu/],
+])
+  for (const f of forms(q)) {
+    const a = ask(f);
+    check(
+      `no rocket: "${f}"`,
+      !a.items?.some(i => i.feed === 'launches') &&
+        !/\d launch|next launch|planned launch/.test(a.t) &&
+        (!has || has.test(a.items?.[0]?.title)),
+      [a.t, a.items?.map(i => i.title)],
+    );
+  }
+check(
+  'a week ago is a time',
+  /^\d+ items about one week ago/.test(ask('What happened a week ago?').t),
+  ask('What happened a week ago?').t,
+);
+/* ---- the short forms ---- */
+for (const [q, want] of [
+  ['whens the next launch', "when's the next launch"],
+  ['When’s it?', "When's it?"],
+  ['whatll happen', "what'll happen"],
+  ['todays launches', "today's launches"],
+  ['wells in Texas', 'wells in Texas'],
+])
+  check(`"${q}" is read as "${want}"`, spoken(q, land.whole) === want, spoken(q, land.whole));
+for (const [q, want] of [
+  ["when's the next one", 'when is the next one'],
+  ["when'll it fly", 'when will it fly'],
+  ["china's next launch", 'china next launch'],
+])
+  check(`"${q}" in full`, inFull(q).replace(/ +/g, ' ') === want, inFull(q));
+/* ---- times that were not known before ---- */
+const say = t => (t === Infinity ? 'open' : new Date(t).toLocaleDateString('sv'));
+for (const [q, want] of [
+  ['from january to march 2027', '2027-01-01 2027-04-01'],
+  ['between 28 january and 3 february', '2027-01-28 2027-02-04'],
+  ['early february 2027', '2027-02-01 2027-02-11'],
+  ['the second half of january', '2027-01-16 2027-02-01'],
+  ['q2 2027', '2027-04-01 2027-07-01'],
+  ['this quarter', '2027-01-01 2027-04-01'],
+  ['next quarter', '2027-04-01 2027-07-01'],
+  ['this winter', '2026-12-01 2027-03-01'],
+  ['in summer 2027', '2027-06-01 2027-09-01'],
+  ['on the 7th', '2027-01-07 2027-01-08'],
+  ['launches jan', '2027-01-01 2027-02-01'],
+  ['a march in paris'],
+  ['the quarter final'],
+  ['the fall of kabul'],
+]) {
+  const t = timeIn(q, NOW),
+    got = t && `${say(t.ahead.from)} ${say(t.ahead.to)}`;
+  check(`"${q}" is the right time`, want ? got === want : t === null, got);
+}
+await done();

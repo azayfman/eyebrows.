@@ -287,7 +287,7 @@ await Promise.all([
     /* over the whole screen */
     await search(p, 'Denver');
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
-    await p.getByRole('button', { name: 'Whole screen: Live 3', exact: true }).click();
+    await p.getByRole('button', { name: 'Full screen: Live 3', exact: true }).click();
     const shown = () => p.innerText('.bigcam h2');
     check('a camera fills the screen', (await shown()) === 'Live 3' && (await p.locator('.bigcam video').count()) === 1);
     check(
@@ -497,7 +497,19 @@ await Promise.all([
     check('phone: also where the list was left further down', low > 1400 && (await offered()), [low, await roll(0)]);
     await roll(900);
     check('phone: and it makes room for who goes on with the cameras', !(await offered()), await roll(0));
+    await search(p, 'Testland');
+    await until(p, () => document.querySelector('.camhead').textContent === 'Testland');
+    await p.waitForTimeout(300);
+    check(
+      'phone: after a newer choice here it is not offered any more',
+      !(await p.getByRole('button', { name: 'Near Boise' }).count()),
+    );
+    await p.goBack();
     await gone();
+    await p.evaluate(async () => {
+      const { goHere } = await import(new URL('js/core/here.js', document.baseURI).href);
+      goHere({ name: 'Boise', lat: 43.6135, lon: -116.2035 }, 'map');
+    });
     await back();
     await p.getByRole('button', { name: 'Near Boise' }).tap();
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Boise');
@@ -573,7 +585,7 @@ await Promise.all([
     check('and it says why', /nothing was touched for 10 minutes/.test(await p.innerText('.camscreen .rest')));
     await p.getByRole('button', { name: 'Go on' }).click();
     check('one press and they go on', (await videos(p)) === 6 && !(await p.locator('.camscreen .rest').isVisible()));
-    await p.getByRole('button', { name: 'Whole screen: Live 4', exact: true }).click();
+    await p.getByRole('button', { name: 'Full screen: Live 4', exact: true }).click();
     check(
       'while one fills the screen, those behind it rest',
       (await videos(p)) === 0 && (await p.locator('.bigcam video').count()) === 1,

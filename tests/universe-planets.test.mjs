@@ -2,10 +2,13 @@
 // can be seen, lit from the right side, on a computer and on a phone.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { SLOW, browser, checks, context, open, phone, root, serve, together } from './lib.mjs';
 import * as E from '../js/astro/ephem.js';
 import { LOOK, axesOf, moonPath } from '../js/universe/look/bodies.js';
+import { cloudDay, cloudPicture } from '../js/universe/look/today.js';
 const { check, done } = checks('universe-planets');
+const light = c => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   unit = v => v.map(x => x / Math.hypot(...v)),
   data = path.join(root, 'data/universe'),
@@ -120,6 +123,27 @@ check(
 const ring = unit(E.RING);
 check('Saturn stands upright in its rings', dot(axesOf('saturn', 9500)[2], ring) > 0.9999);
 
+/* ---- the clouds of the day ---- */
+const now = Date.UTC(2027, 0, 1, 10),
+  dayFor = s => cloudDay(Date.parse(s), now);
+check('the clouds of a day are those of its own picture', dayFor('2012-10-29T15:00Z') === '2012-10-29');
+check(
+  'for now they are those of the last whole day',
+  dayFor('2027-01-01T10:00Z') === '2026-12-31' && cloudDay(now - 6 * 36e5, now - 6 * 36e5) === '2026-12-30',
+  dayFor('2027-01-01T10:00Z'),
+);
+check('nobody has photographed the future or 1999', dayFor('2027-02-01T00:00Z') === '' && dayFor('1999-06-01T00:00Z') === '');
+check(
+  'each time is asked of a satellite that was there',
+  /LAYERS=MODIS_Terra_/.test(cloudPicture('2005-07-10', 1024)) &&
+    /LAYERS=VIIRS_SNPP_/.test(cloudPicture('2016-07-10', 1024)) &&
+    /LAYERS=VIIRS_NOAA20_.*WIDTH=1024&HEIGHT=512&TIME=2026-12-31/.test(cloudPicture('2026-12-31', 1024)),
+);
+check(
+  'how each month differs from August is there',
+  [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12].every(m => has(`planets/earth-month-${m}.webp`)),
+);
+
 /* ---- on the screen ---- */
 const LAYERS = `export const LAYERS = [['planets', () => import('./layers/planets.js')], ['craft', () => import('./layers/craft.js')]];`,
   site = await serve(p => (p === 'js/universe/layers.js' ? LAYERS : undefined)),
@@ -134,6 +158,30 @@ const LAYERS = `export const LAYERS = [['planets', () => import('./layers/planet
   /** Direction from the body to the camera with the Sun at so many degrees to the right. */
   const beside = (id, deg) => { const v = P.bodies.get(id).item.at(U.days()).p, s = v.map(x => -x / len(v)), l = Math.hypot(s[0], s[1]), side = [-s[1] / l, s[0] / l, 0], a = deg * Math.PI / 180; return [0, 1, 2].map(i => s[i] * Math.cos(a) + side[i] * Math.sin(a)); };`,
   uni = (p, code) => p.evaluate(c => new (Object.getPrototypeOf(async () => {}).constructor)(c)(), TOOLS + code);
+/** A picture of so many texels, made of colour(x, y) -> [red, green, blue]. */
+function png(w, h, colour) {
+  const rows = Buffer.concat(
+      Array.from({ length: h }, (_, y) => Buffer.from([0, ...Array.from({ length: w }, (_, x) => colour(x / w, y / h)).flat()])),
+    ),
+    part = (name, body) => {
+      const b = Buffer.concat([Buffer.from(name), body]),
+        n = Buffer.alloc(4),
+        c = Buffer.alloc(4);
+      n.writeUInt32BE(body.length);
+      c.writeUInt32BE(zlib.crc32(b));
+      return Buffer.concat([n, b, c]);
+    },
+    head = Buffer.alloc(13);
+  head.writeUInt32BE(w);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2], 8);
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    part('IHDR', head),
+    part('IDAT', zlib.deflateSync(rows)),
+    part('IEND', Buffer.alloc(0)),
+  ]);
+}
 async function start(opts = {}, level = 'low') {
   const ctx = await context(br, { viewport: { width: 420, height: 320 }, ...opts });
   await ctx.addInitScript(l => localStorage.setItem('hb.universe.level', JSON.stringify(l)), level);
@@ -331,6 +379,59 @@ const computer = async () => {
   check('no errors', !errs.length && !bad.length, [errs, bad]);
   await ctx.close();
 };
+const weather = async () => {
+  // the satellites saw clouds all over the west of 50 degrees east, and none in the east
+  const sent = [],
+    sky = png(256, 128, x => (x < 230 / 360 ? [235, 235, 235] : [12, 24, 60])),
+    { p, errs, bad, ctx } = await start({
+      clock: '2027-01-01T10:00:00Z',
+      answers: {
+        'wms.cgi': u => {
+          const day = new URL(u).searchParams.get('TIME');
+          sent.push(day);
+          // the server answers mistakes with a text and says that all is well
+          return day === '2010-03-05'
+            ? { status: 200, contentType: 'text/xml', body: '<Error/>' }
+            : { contentType: 'image/png', body: sky };
+        },
+      },
+    });
+  const got = await uni(
+    p,
+    `const b = P.bodies.get('earth'), facts = () => Object.fromEntries(b.item.facts(U.days()));
+     const over = async (t, lat, lon, ready) => { U.S.t = Date.parse(t); const a = P.axes('earth'), r = Math.PI / 180, k = [Math.cos(lat * r) * Math.cos(lon * r), Math.cos(lat * r) * Math.sin(lon * r), Math.sin(lat * r)];
+       U.jump('earth', { from: [0, 1, 2].map(i => k[0] * a[0][i] + k[1] * a[1][i] + k[2] * a[2][i]), up: a[2], far: 16000 });
+       const ok = await until(() => b.surface?.full() && b.surface.settled() && b.surface.day.settled() && ready(b.surface.day)); return { ok, c: seen(0, 0), west: seen(-.22, 0), f: facts() }; };
+     return {
+       winter: await over('2026-12-31T07:20Z', 52, 70, d => d.day() && d.month() === 12),
+       summer: await over('2026-07-01T07:20Z', 52, 70, d => d.day() && d.month() === 7),
+       later: await over('2031-01-20T07:20Z', 52, 70, d => !d.day() && d.month() === 1),
+       none: await over('2010-03-05T07:20Z', 52, 70, d => d.month() === 3),
+     };`,
+  );
+  check('the picture of the day is asked for, once', sent.filter(d => d === '2026-12-31').length === 1, sent);
+  check('the clouds are where the satellites saw them', light(got.winter.west) > light(got.winter.c) * 1.15, got.winter);
+  check('the facts say of which day they are', /photographed on 31 Dec 2026/.test(got.winter.f.Clouds), got.winter.f);
+  check(
+    'the steppe is white in winter and green or brown in summer',
+    light(got.winter.c) > 1.5 * light(got.summer.c) &&
+      /December/.test(got.winter.f['Snow and green']) &&
+      /July/.test(got.summer.f['Snow and green']),
+    got,
+  );
+  check(
+    'in the future the clouds are the built-in ones, and the facts say so',
+    got.later.ok && /same on every date/.test(got.later.f.Clouds) && !sent.some(d => d > '2027'),
+    [got.later, sent],
+  );
+  check(
+    'without a picture the built-in ones stay, and the server is left in peace',
+    /same on every date/.test(got.none.f.Clouds) && sent.filter(d => d === '2010-03-05').length < 5,
+    [got.none, sent],
+  );
+  check('no errors with the clouds of the day', !errs.length && !bad.length, [errs, bad]);
+  await ctx.close();
+};
 const small = async () => {
   const { p, errs, bad, ctx } = await start(phone);
   const m = await uni(
@@ -343,9 +444,9 @@ const small = async () => {
     `U.S.t = Date.UTC(2027, 0, 1, 8, 30); U.jump('earth'); const b = P.bodies.get('earth'); await until(() => b.surface?.full() && b.clouds?.group.visible);
      // the hills have risen and every map has come
      await until(() => b.surface.settled() && b.surface.uniforms.uReach.value.y >= 1 && b.surface.extra.every(e => e.settled()));
-     const u = b.clouds.uniforms.uNearer, was = Object.getOwnPropertyDescriptor(u, 'value'), g = U.renderer.getContext(), W = g.drawingBufferWidth, H = g.drawingBufferHeight;
-     // as it is drawn, with the clouds just where they are, and with the clouds laid over everything
-     const [over, plain, now, again] = [300, 0, null, 300].map(v => { Object.defineProperty(u, 'value', v === null ? was : { get: () => v, set() {}, configurable: true }); U.post.settle?.(); U.draw();
+     const u = b.clouds.uniforms.uNearer, was = Object.getOwnPropertyDescriptor(u, 'value'), g = U.renderer.getContext(), W = g.drawingBufferWidth, H = g.drawingBufferHeight, T = performance.now();
+     // all at the same moment, or the northern lights move on. As it is drawn, with the clouds just where they are, and with the clouds laid over everything
+     const [over, plain, now, again] = [300, 0, null, 300].map(v => { Object.defineProperty(u, 'value', v === null ? was : { get: () => v, set() {}, configurable: true }); U.post.settle?.(); U.draw(T);
        const a = new Uint8Array(4 * W * H); g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, a); return a; });
      Object.defineProperty(u, 'value', was);
      const differ = a => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - over[i]) + Math.abs(a[i + 1] - over[i + 1]) + Math.abs(a[i + 2] - over[i + 2]) > 40) n++; return n; };
@@ -355,7 +456,7 @@ const small = async () => {
   check('no errors on a phone', !errs.length && !bad.length, [errs, bad]);
   await ctx.close();
 };
-await together([computer, small], e => check('runs to the end', false, e.stack), 1);
+await together([computer, weather, small], e => check('runs to the end', false, e.stack), 1);
 await br.close();
 site.close();
 done();

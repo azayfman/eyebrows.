@@ -10,6 +10,7 @@ import { results } from './results.js';
 import { aboutNumber } from './ships.js';
 import { copyOf, newsint, socmint } from './stream.js';
 import { isMilitary, planeType } from '../map/planes.js';
+import { aloft } from '../map/aloft.js';
 /** Copies this site keeps that a lookup reads. They are fetched while the name is being typed. */
 const COPIES = {
   spend: 'contractors',
@@ -623,18 +624,20 @@ function air(b) {
   const show = async () => {
     set(b, spinner());
     let s,
-      missed = false; // a live list was asked for and did not come
+      missed = ''; // a live list was asked for and did not come: why
     try {
       if (hasRelay())
-        s = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol (live aircraft)', ttl: 15000 })
-          .then(r => ({
+        s = await aloft()
+          .then(f => ({
             live: true,
-            data: r.ac
+            by: f.name,
+            more: f.note,
+            data: f.list
               .filter(isMilitary)
               .map(a => [a.hex, (a.flight || '').trim(), a.r, a.t, a.lat, a.lon, a.alt_baro, a.gs, a.track]),
           }))
-          .catch(() => {
-            missed = true;
+          .catch(e => {
+            missed = e.message;
           });
       s ||= await snap('milair');
     } catch (e) {
@@ -648,7 +651,7 @@ function air(b) {
         h(
           'span',
           { class: 'note grow' },
-          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on${s.hidden ? `, and ${num(s.hidden)} more that do not say where they are` : ''}. ${missed ? 'The live list did not answer. ' : ''}${s.live ? 'Live.' : copyOf(s)}`,
+          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on${s.hidden ? `, and ${num(s.hidden)} more that do not say where they are` : ''}. ${missed ? `The live list did not come (${missed}). ` : ''}${s.live ? `Live${s.more ? `. ${s.more}` : ''}.` : copyOf(s)}`,
         ),
         (s.live || missed) && btn('Refresh', show, 'sm'),
       ),
@@ -696,7 +699,7 @@ function air(b) {
                         // live, some say that they fly and not where
                         'Seen at': r[4] == null ? '' : `${r[4]}, ${r[5]}, ${s.live ? when(Date.now()) : when(s.updated)}`,
                       },
-                      by: 'adsb.lol',
+                      by: s.by || 'adsb.lol',
                     }),
                 },
               ),

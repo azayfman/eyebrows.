@@ -1041,7 +1041,7 @@ export async function fusion() {
             h(
               'div',
               { class: 'row', style: { padding: '4px 0 10px' } },
-              btn('Put on the graph', () => toGraph(g), 'sm'),
+              btn('Add to graph', () => toGraph(g), 'sm'),
             ),
           );
           d.addEventListener('toggle', () => (d.open ? S.open.add(g.k) : S.open.delete(g.k)));
@@ -1188,7 +1188,7 @@ export async function fusion() {
                 h(
                   'div',
                   { class: 'fine' },
-                  `${plural(e.count, 'item')}, copied ${ago(e.updated)}, ${rhythm(e)}${e.asOf ? `. Data from ${e.asOf}` : ''}`,
+                  `${plural(e.count, 'item')}, copied ${ago(e.updated)}, ${rhythm(e)}${e.asOf ? `. Data from ${day(e.asOf)}` : ''}`,
                 ),
                 supplier(e),
                 about(e),
@@ -1203,7 +1203,7 @@ export async function fusion() {
                     f: r => [
                       ago(r.e.updated),
                       h('div', { class: 'fine' }, rhythm(r.e)),
-                      r.e.asOf && h('div', { class: 'fine' }, 'Data from ' + r.e.asOf),
+                      r.e.asOf && h('div', { class: 'fine' }, 'Data from ' + day(r.e.asOf)),
                     ],
                     sort: r => +new Date(r.e.updated),
                   },

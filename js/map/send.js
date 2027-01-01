@@ -16,13 +16,37 @@ const readable = s =>
   s.replace(/^(\d{4})-(\d\d)(?:-(\d\d))?/, (_, y, m, d) => [d && +d, MONTHS[m - 1], y].filter(Boolean).join(' '));
 /* "13 min ago" and "in 3 days" are only true today. */
 const PASSING = /\b(?:\d+ (?:min|h|days|months|years) ago|just now|in a moment|in \d+ (?:min|h|days|months|years))\b/;
+/* Parts of the page that stand on a line of their own. */
+const LINE = /^(?:DIV|P|LI|DT|DD|TR|H\d)$/;
+/** What a detail says, in words. The panel also shows details that are parts of a page, such as the times of a no-fly zone one by one. */
+export function asText(v) {
+  if (v == null || v === false) return '';
+  if (Array.isArray(v)) return v.map(asText).filter(Boolean).join(' ');
+  if (typeof v !== 'object') return String(v);
+  if (!v.childNodes) return '';
+  if (v.nodeType === 3) return v.data;
+  let out = '',
+    cut = false; // whether the last part was a line of its own
+  for (const c of v.childNodes) {
+    const t = asText(c),
+      line = LINE.test(c.nodeName);
+    if (!t.trim()) continue;
+    out += (out && (line || cut) ? '; ' : '') + t;
+    cut = line;
+  }
+  return out;
+}
+/* A time on the reader's own clock, as when() writes it. One of another place has its clock behind it. */
+const OWN_TIME = /\b(\d{1,2}) ([A-Z][a-z]{2})[a-z]? (\d{4}), (\d\d):(\d\d)\b(?! ?(?:\(|UTC|GMT|[A-Z]{2,5}\b))/g;
 /** A detail as it may be written down, or '' when it would soon be wrong. Times on the reader's own clock become world time. */
 export function lasting(v) {
-  let s = String(v ?? '').replace(/\s*\([^()]*\)/g, x => (PASSING.test(x) ? '' : x));
+  const s = asText(v).replace(/\s*\([^()]*\)/g, x => (PASSING.test(x) ? '' : x));
   if (PASSING.test(s) || /^(today|yesterday|tomorrow)$/.test(s)) return '';
-  const m = /^(\d{1,2}) ([A-Z][a-z]{2})[a-z]? (\d{4}), (\d\d):(\d\d)$/.exec(s);
-  if (m) s = stamp(new Date(+m[3], MONTHS.indexOf(m[2]), +m[1], +m[4], +m[5]));
-  return s.trim();
+  return s
+    .replace(OWN_TIME, (all, d, m, y, h, min) =>
+      MONTHS.includes(m) ? stamp(new Date(+y, MONTHS.indexOf(m), +d, +h, +min)) || all : all,
+    )
+    .trim();
 }
 /* "CelesTrak, orbits from 3 days ago" is CelesTrak. */
 const who = s =>

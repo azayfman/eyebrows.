@@ -118,6 +118,8 @@ const list = (cols, rows, { keep, ...o } = {}) =>
   );
 /* A thing of a layer, as the map itself would save it. */
 const thing = r => forCase(r, Number.isFinite(r.lat) && Number.isFinite(r.lon) ? [r.lon, r.lat] : undefined);
+/* A day in a column, which stays in one line. */
+const date = t => day(t) && h('span', { class: 'oneline' }, day(t));
 /* The facts that are there, in words. */
 const known = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && v !== false));
 /* The name of a company, a website or a network: a press looks it up. */
@@ -142,9 +144,9 @@ function board(title, list) {
       body.fill(() => (list.find(t => t[0] === id) || list[0])[2](ctx, arg));
     };
     const fb = btn(
-      'Full size',
+      'Full screen',
       () => {
-        fb.textContent = ctx.full() ? 'Show map' : 'Full size';
+        fb.textContent = ctx.full() ? 'Leave full screen' : 'Full screen';
       },
       'sm ghost fullbtn',
     );
@@ -543,12 +545,12 @@ async function censorship() {
         out,
         list(
           [
-            { t: 'Started', f: x => day(x.s), sort: x => x.s },
+            { t: 'Started', f: x => date(x.s), sort: x => x.s },
             { t: 'Where', f: x => x.cc.map(regionName).join(', ') },
             { t: 'What happened', head: true, f: x => h('div', h('b', x.t), h('div', { class: 'fine' }, x.d)) },
             {
               t: 'Ended',
-              f: x => (x.e ? day(x.e) : h('span', { class: 'tag' }, 'No end given')),
+              f: x => (x.e ? date(x.e) : h('span', { class: 'tag' }, 'No end given')),
               sort: x => x.e || '',
             },
             { t: '', f: x => link('Report', 'https://explorer.ooni.org/findings/' + (x.slug || x.id)) },
@@ -681,7 +683,7 @@ async function networks() {
       ]),
       h(
         'div',
-        { class: 'row' },
+        { class: 'row', style: { margin: '8px 0' } },
         keepBtn(() => net(as, a.holder, { 'IPv4 blocks': num(v4.length), 'IPv6 blocks': num(pre.length - v4.length), 'Direct neighbours': num(near.length) })), // prettier-ignore
         btn('Look it up', () => look('network', 'asn', as), 'sm'),
       ),
@@ -1072,7 +1074,7 @@ async function devices(ctx) {
         h('p', { class: 'note' }, `${num(r.length)} security flaws known to be used in attacks, newest first.`),
         list(
           [
-            { t: 'Listed', f: x => day(x.dateAdded) },
+            { t: 'Listed', f: x => date(x.dateAdded) },
             { t: 'Number', f: x => x.cveID },
             { t: 'Product', f: x => `${x.vendorProject} ${x.product}` },
             { t: 'Security flaw', head: true, f: x => x.vulnerabilityName },
@@ -1656,7 +1658,7 @@ async function spending() {
                     { t: 'Paid to', f: x => company(x['Recipient Name']), sort: x => x['Recipient Name'] },
                     { t: 'Amount', n: 1, f: x => usd(x['Award Amount']), sort: x => x['Award Amount'] },
                     { t: 'For', f: x => cut(x.Description, 130) },
-                    { t: 'Since', f: x => day(x['Start Date']), sort: x => x['Start Date'] },
+                    { t: 'Since', f: x => date(x['Start Date']), sort: x => x['Start Date'] },
                     {
                       t: '',
                       f: x => link('Open', award(x)),
@@ -1719,7 +1721,7 @@ async function notices() {
           ),
           list(
             [
-              { t: 'Date', f: x => day(x.publication_date) },
+              { t: 'Date', f: x => date(x.publication_date) },
               { t: 'Type', f: x => x.type },
               {
                 t: 'Title',
@@ -1761,7 +1763,7 @@ async function notices() {
 async function outbreaks() {
   return list(
     [
-      { t: 'Date', f: x => day(x.at), sort: x => x.at },
+      { t: 'Date', f: x => date(x.at), sort: x => x.at },
       { t: 'Notice', head: true, f: x => h('div', link(x.title, x.url), h('div', { class: 'fine' }, cut(x.text, 260))) },
       { t: 'Countries', f: x => x.places.map(c => c.n).join(', ') || 'None named' },
     ],
@@ -1820,7 +1822,7 @@ async function appeals() {
           f: x => (+x.amount_requested ? Math.round((x.amount_funded / x.amount_requested) * 100) + '%' : ''),
           sort: x => (+x.amount_requested ? x.amount_funded / x.amount_requested : -1),
         },
-        { t: 'Until', f: x => day(x.end_date), sort: x => x.end_date },
+        { t: 'Until', f: x => date(x.end_date), sort: x => x.end_date },
       ],
       r,
       {

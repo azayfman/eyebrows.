@@ -53,7 +53,7 @@ export const events = {
   calls: {
     group: 'fast',
     every: HOUR,
-    source: 'Police of Orlando, Rockford, Nashville and Minneapolis, Monroe County 911',
+    source: 'Police of Orlando, Rockford, Nashville and Minneapolis, Monroe County 911, California Highway Patrol',
     url: 'https://www1.cityoforlando.net/opd/activecalls/activecadpolice.xml',
     min: 0, // a quiet hour is a true answer
     limit: 9 * 60e3,

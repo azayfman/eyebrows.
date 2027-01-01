@@ -136,20 +136,14 @@
   "bytes": 1674281
  },
  "cams": {
-  "updated": "2027-01-01T05:17:40.128Z",
+  "updated": "2027-01-01T06:29:16.269Z",
   "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland), Minnesota DOT, Missouri DOT, Colorado DOT, Indiana DOT, Kansas DOT, Nebraska DOT, Michigan DOT, Oregon DOT, North Dakota DOT, South Dakota DOT, West Virginia DOT, Alabama DOT, Department of Highways, Thailand (through the iTIC Foundation), iTIC Foundation, Thailand, City of Semarang (Indonesia), Keelung City Government (Taiwan), CITA (Luxembourg), DGT (Spain), eismoinfo.lt (Lithuania), DriveBC (British Columbia), City of Vancouver",
   "group": "daily",
   "every": 24,
-  "count": 23687,
+  "count": 23686,
   "ok": true,
-  "late": [
-   "City of Calgary"
-  ],
-  "lateSince": {
-   "City of Calgary": "2027-01-01T03:43:42.919Z"
-  },
-  "bytes": 3349637,
-  "v": 7
+  "bytes": 3350629,
+  "v": 8
  },
  "volcanoes": {
   "updated": "2026-12-30T01:44:21.656Z",
@@ -197,15 +191,15 @@
   "v": 2
  },
  "sanctions": {
-  "updated": "2027-01-01T03:30:18.827Z",
+  "updated": "2027-01-01T05:45:03.054Z",
   "source": "US Treasury OFAC, UN Security Council, UK Foreign Office and European Commission",
   "url": "https://sanctionslist.ofac.treas.gov/",
   "group": "daily",
   "every": 24,
-  "count": 29200,
+  "count": 26804,
   "ok": true,
-  "bytes": 5464900,
-  "v": 3
+  "bytes": 5320675,
+  "v": 4
  },
  "radiation": {
   "updated": "2026-12-30T01:44:24.292Z",

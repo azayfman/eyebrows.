@@ -37,6 +37,27 @@ const asked = [],
   answers = {
     'photon.komoot.io': u => {
       asked.push(u);
+      const at = (name, state, country, countrycode, lat, lon) => ({
+        geometry: { coordinates: [lon, lat] },
+        properties: { name, state, country, countrycode, type: 'city' },
+      });
+      // one small town that is the best known place of its name, and one that is not
+      if (/Norfolk/.test(u))
+        return {
+          features: [
+            at('Norfolk', 'England', 'United Kingdom', 'GB', 52.67, 0.95),
+            at('Norfolk', 'Virginia', 'United States', 'US', 36.85, -76.29),
+            at('Norfolk', 'New York', 'United States', 'US', 44.8, -74.99),
+          ],
+        };
+      if (/Kalispell/.test(u)) return { features: [at('Kalispell', 'Montana', 'United States', 'US', 48.197, -114.316)] };
+      if (/Olympia/.test(u))
+        return {
+          features: [
+            at('Olympia', 'Western Greece', 'Greece', 'GR', 37.6447, 21.6247),
+            at('Olympia', 'Washington', 'United States', 'US', 47.045, -122.895),
+          ],
+        };
       return {
         features: /tower/i.test(u)
           ? [
@@ -169,7 +190,7 @@ for (const [on, opts] of [
       .then(t => /Ontario\s+California, United States/.test(t)),
     await p.locator('.side.r').innerText(),
   );
-  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Deselect').click());
+  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Close').click());
   await to(
     'Bali',
     '',
@@ -178,6 +199,41 @@ for (const [on, opts] of [
       return /^Bali\s*Province, Indonesia/.test(b[0]) && b.some(x => /India$/.test(x)) && !document.querySelector('.namesakes');
     },
     'with Bali it asks which one, the island first',
+  );
+  await to(
+    'Olympia',
+    '',
+    () => {
+      const b = [...document.querySelectorAll('.goto.top .sugg:not([hidden]) button')].map(x => x.textContent);
+      return /^Olympia\s*Western Greece, Greece/.test(b[0]) && /^Olympia\s*Washington, United States/.test(b[1]);
+    },
+    'a small town of the list that shares its name with a better known place is not taken for it',
+  );
+  await to(
+    'Norfolk',
+    '',
+    () => {
+      const b = [...document.querySelectorAll('.goto.top .sugg:not([hidden]) button')].map(x => x.textContent),
+        of = t => b.filter(x => x.startsWith('Norfolk') && x.includes(t)).length;
+      return (
+        /^Norfolk\s*County, United Kingdom/.test(b[0]) && of('Virginia') === 1 && of('New York') === 1 && of('Kingdom') === 1
+      );
+    },
+    'with Norfolk it asks which one, each of them once',
+  );
+  await to(
+    'Kalispell',
+    '',
+    () =>
+      /Kalispell/.test(document.querySelector('.side.r')?.textContent) &&
+      !document.querySelector('.goto.top .sugg:not([hidden])'),
+    'and one that is the best known place of its name is',
+  );
+  await to(
+    'Essex',
+    '',
+    () => /Essex\s*County, United Kingdom/.test(document.querySelector('.side.r .namesakes')?.closest('.panel').textContent),
+    'Essex is the county in England, with the town in Maryland one press away',
   );
   await to(
     'drought',
@@ -409,6 +465,19 @@ for (const [on, opts] of [
     'without an answer from outside it says so and does not claim that the place does not exist',
     /did not answer/.test(t) && !/No place/.test(t),
     t,
+  );
+  await p.fill('.goto.top input', 'Kalispell');
+  await p.press('.goto.top input', 'Enter');
+  const small = await p
+    .waitForSelector('.goto.top .sugg .note:not(:has(.spin)) ~ [role=group] button:has-text("Montana, United States")', {
+      timeout: 30000,
+    })
+    .then(() => p.innerText('.goto.top .sugg'))
+    .catch(e => String(e));
+  check(
+    'a small town that could not be compared with others of its name is offered, not taken',
+    /did not answer/.test(small) && /Kalispell\s*Montana, United States/.test(small),
+    small.slice(0, 300),
   );
   await c.close();
 }

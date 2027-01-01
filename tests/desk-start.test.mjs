@@ -67,8 +67,21 @@ const jobs = [
     await p.fill('input[aria-label="Find a case"]', '');
     await row(p, 'The harbour').waitFor();
 
-    await row(p, 'The harbour').locator('button:text-is("Duplicate")').click();
+    await p.click('.cases th button:has-text("Items")');
+    const sized = await names(p);
+    await row(p, 'The harbour').locator('button:text-is("Duplicate")').focus();
+    await p.keyboard.press('Enter');
     await row(p, 'The harbour (copy)').waitFor();
+    check(
+      'the keyboard stays where it was',
+      await until(p, () => p.evaluate(() => document.activeElement.getAttribute('aria-label') === 'Duplicate The harbour')),
+      await p.evaluate(() => document.activeElement.outerHTML.slice(0, 200)),
+    );
+    check(
+      'and the order that was chosen too',
+      sized[0] === 'The harbour' && (await p.locator('.cases th[aria-sort]').innerText()).startsWith('Items'),
+      sized,
+    );
     const twin = await G(
       p,
       async (G, id) => {
@@ -93,7 +106,7 @@ const jobs = [
     check('deleting says what goes', /2 items and 1 evidence file/.test(ask) && /30 days/.test(ask), ask);
     await p.click('dialog[open] button:text-is("Delete it")');
     check('deleted, it is off the list', await until(p, async () => !(await names(p)).includes('The harbour (copy)')));
-    await p.click('.toast button:text-is("Undo")');
+    await p.click('#toasts button:text-is("Undo")');
     check(
       'Undo brings it back and opens it',
       await until(p, () => G(p, G => G.M.c.name === 'The harbour (copy)' && G.M.c.nodes.length === 2)),

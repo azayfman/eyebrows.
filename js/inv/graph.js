@@ -82,7 +82,7 @@ export function graphView(opts) {
     order = [],
     lines = [],
     names = new Map(), // what stands under each item
-    settling = null; // ids of the new items that are still looking for their place
+    settling = null; // ids of the items that are still looking for their place
   const live = !opts.still,
     on = (type, f) => live && bus.addEventListener(type, f);
   let apart = null; // for a picture: the items as they are drawn there
@@ -474,7 +474,7 @@ export function graphView(opts) {
       q = turn,
       refit = !only || !own;
     if (!l.length) return;
-    settling = only || null;
+    settling = only || ids;
     rough = big;
     for (const n of l)
       if (n.pin || (only && !only.has(n.id))) {
@@ -504,8 +504,17 @@ export function graphView(opts) {
       )
       .force('x', forceX(0).strength(0.045))
       .force('y', forceY(0).strength(0.06));
+    /* What is still squeezed between others when all have come to rest is pushed free. */
+    const free = () => {
+      const close = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < R(a) + R(b) + 6;
+      if (big || !l.some((a, i) => l.some((b, j) => j < i && close(a, b)))) return;
+      for (const f of 'qlxy') sim.force(f, null);
+      sim.force('c').iterations(4);
+      sim.tick(60);
+    };
     const over = () => {
       if (q !== turn) return;
+      free();
       halt();
       if (!live) return;
       if (refit && !own) fit();

@@ -1,12 +1,20 @@
 // The Settings window. Loaded when it is first opened.
 import { h, set, btn, modal, link, spinner, toast, when } from './core/dom.js';
-import { get as pref, put, secret, vault, room, persist } from './core/store.js';
+import { get as pref, put, secret, vault, room, persist, IDLE } from './core/store.js';
 import { imperial, setUnits } from './core/units.js';
 import { saving, setSaving } from './core/saver.js';
 import { choices, choose, mayLook, mostLooks, setLook, testKey } from './core/claude.js';
 import * as update from './core/update.js';
+import { allowance } from './map/aloft.js';
 
 const mb = n => (n < 1e6 ? 'less than 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB');
+const answer = t => {
+  try {
+    return JSON.parse(t);
+  } catch {
+    return null;
+  }
+};
 /** What the version line says after a look for a newer one. */
 const SAID = {
   same: 'This is the newest version.',
@@ -61,6 +69,17 @@ export function show(at) {
   if (vault.exists() && !vault.locked()) pass.placeholder = 'Leave empty to keep the one you have';
 
   const cleanRelay = () => rel.value.trim().replace(/\/+$/, '');
+  /** What the answer of the relay says about the live aircraft: whether it knows both sources, and how much is left of the first. */
+  const aboutAircraft = said => {
+    const a = allowance();
+    return [
+      !said.includes('opendata.adsb.fi') &&
+        ' It is an older one: with the newest relay/worker.js it also has a second source for live aircraft, for when the first has given all its answers of the day.',
+      a && ` ${a.left} of ${a.of} free questions for live aircraft are left today.`,
+    ]
+      .filter(Boolean)
+      .join('');
+  };
   const testRelay = async () => {
     const u = cleanRelay();
     if (!/^https:\/\/[^\s/]+/.test(u)) return set(relayMsg, 'The relay address must start with https://');
@@ -70,14 +89,31 @@ export function show(at) {
           headers: relKey.value.trim() ? { 'X-Relay-Key': relKey.value.trim() } : {},
           signal: AbortSignal.timeout(15000),
         }),
-        t = (await r.text()).slice(0, 300);
+        t = (await r.text()).slice(0, 2000),
+        says = r.ok && answer(t);
+      if (!says?.ok)
+        return set(
+          relayMsg,
+          r.headers.get('X-Relay')
+            ? 'The relay answered: ' + t.slice(0, 300)
+            : 'Something answers there, but it is not this relay.',
+        );
+      const open = says.password === false,
+        silent = says.password === undefined;
       set(
         relayMsg,
-        r.ok && t.includes('ok')
-          ? 'The relay works.'
-          : r.headers.get('X-Relay')
-            ? 'The relay answered: ' + t
-            : 'Something answers there, but it is not this relay.',
+        says.password ? 'The relay works, and only with its password.' : 'The relay works.',
+        aboutAircraft(t),
+        (open || silent) && [
+          ' ',
+          h(
+            'b',
+            { class: 'warn' },
+            open
+              ? 'It has no password: anyone who finds the address can use up your free allowance. Step 5 in relay/worker.js says how to set one.'
+              : 'It cannot say whether it has a password, because it is an older one. The current relay/worker.js does.',
+          ),
+        ],
       );
     } catch {
       set(relayMsg, 'No answer. Check the address, and that the worker is deployed with the current relay/worker.js.');
@@ -235,6 +271,13 @@ export function show(at) {
       link('the Claude Console', 'https://platform.claude.com/settings/keys'),
       '. You pay for what you use. Questions, and the graph or feed they are about, are sent to Anthropic.',
     ),
+    h(
+      'p',
+      { class: 'note' },
+      'Make a key only for Highbrow, and set a ',
+      link('monthly limit', 'https://platform.claude.com/settings/limits'),
+      ' in the Console. Then a key that gets lost cannot cost much, and you can delete it there without touching anything else.',
+    ),
     field('Claude API key', key),
     h('div', { class: 'row' }, btn('Test the key', testClaude, 'sm', { disabled: locked }), keyMsg),
     field(
@@ -265,7 +308,7 @@ export function show(at) {
     h(
       'p',
       { class: 'note' },
-      'Some free sources refuse web pages from other sites: live aircraft and three months of world news. A small relay you run yourself fixes that. The file ',
+      'Some free sources refuse web pages from other sites: live aircraft, three months of world news and the roads of California. A small relay you run yourself fixes that. The file ',
       link('relay/worker.js', 'https://github.com/azayfman/eyebrows./blob/main/relay/worker.js', { class: 'mono' }),
       ' explains how to set one up on a free Cloudflare account.',
     ),
@@ -277,6 +320,23 @@ export function show(at) {
     field('Shodan key', sh),
     h('div', { class: 'row' }, btn('Test the key', testShodan, 'sm', { disabled: locked }), shMsg),
     h('h3', 'Keeping the keys'),
+    vault.exists() &&
+      !locked &&
+      h(
+        'div',
+        { class: 'row', style: { margin: '8px 0' } },
+        h(
+          'span',
+          { class: 'note grow' },
+          `Your keys are open in this tab. They are locked again when you close it, after ${IDLE} hours without a touch, or now.`,
+        ),
+        btn('Lock the keys now', () => {
+          vault.shut();
+          dispatchEvent(new Event('hb:keys'));
+          d.close();
+          toast('Your keys are locked. Any other open tab forgets them too.');
+        }),
+      ),
     how,
     passF,
     risk,

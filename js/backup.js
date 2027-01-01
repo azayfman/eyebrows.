@@ -8,7 +8,7 @@ const SETTINGS = 'settings.json',
   LOCKED = 'keys.json';
 /* What stays out of the file and is never taken from one: what belongs to this browser or to this visit, and what was chosen for
    this device. What its graphics chip, its line and its screen can do says nothing about another one. */
-const HERE = 'vault relay last here case sw-test copied copy.told met camera cams.at'.split(' '),
+const HERE = 'vault shut relay last here case sw-test copied copy.told met camera cams.at aircraft.left'.split(' '),
   DEVICE = 'saver cams.auto hills.keep sidehid'.split(' '),
   stays = k => /^(key|shut)\.|^universe\.(level|device|save|stick|folded|met)$/.test(k) || HERE.includes(k) || DEVICE.includes(k);
 /* the same inside a setting that is otherwise the reader's: the heavy parts of the map, which also go off by themselves on a slow device */

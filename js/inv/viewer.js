@@ -194,7 +194,7 @@ export function enlarge(title, img, over = [], start = -1) {
       btn('−', () => zoom(1 / 1.5), 'sm', { 'aria-label': 'Further away' }),
       btn('+', () => zoom(1.5), 'sm', { 'aria-label': 'Closer' }),
       btn('All of it', all, 'sm'),
-      btn('Full size', () => zoom(1 / sharp() / scale), 'sm', { title: 'One dot of the picture for one of the screen' }),
+      btn('Real size', () => zoom(1 / sharp() / scale), 'sm', { title: 'One dot of the picture for one of the screen' }),
       size,
     ),
     over.length > 0 &&

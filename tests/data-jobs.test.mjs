@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { jobs } from '../scripts/build-data.mjs';
+import { NAMES } from '../js/fusion/copies.js';
 import { oneEach } from '../scripts/jobs/reference.mjs';
 import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
@@ -1213,6 +1214,16 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
             'monroecounty',
             `<item><title>SEE/SMELL SMOKE at 740 CLIFFORD AVE ROC: @UNIT</title><pubDate>${new Date(Date.now() - 6e5).toUTCString()}</pubDate><guid>https://a.test/x?M1</guid><geo:lat>+43.1755</geo:lat><geo:long>-77.6034</geo:long></item>`,
           ],
+          [
+            'media.chp.ca.gov',
+            `<State><Log ID = "h1"><LogTime>"${new Date(Date.now() - 12e5)
+              .toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' })
+              .replace(/,/g, '')
+              .replace(
+                /\s+([AP]M)/,
+                '$1',
+              )}"</LogTime><LogType>"1182-Trfc Collision-No Inj"</LogType><Location>"11204 Sr89"</Location><Area>"Quincy"</Area><LATLON>"40047275:120979956"</LATLON><LogDetails></Log></State>`,
+          ],
         ],
         {
           prev: {
@@ -1226,6 +1237,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       calls.data?.map(x => [x[0], x[1], x[4], x[5], x[6]]),
       [
         ['monroe', 'M1', 43.175, -77.603, '700 block of Clifford Ave'],
+        ['california', 'h1', 40.047, -120.98, '11200 block of SR 89, Quincy area'],
         ['rockford', 'n1', 42.271, -89.051, '1200 block of Main St'],
         ['orlando', 'x', 28.5, -81.3, ''],
         ['rockford', 'o1', 42.25, -89.05, '100 block of Main St'],
@@ -1922,6 +1934,119 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
 }
 {
+  /* one name, spelt in two ways by its owner: what the owner says about each, or where it stands, tells them apart */
+  const mi = (road, at, county, la, lo, pic, direction = '') => ({
+      route: road,
+      location: ` @ ${at}`,
+      county: `${county} County <a href="/MiDrive/map?cameras=true&lat=${la}&lon=${lo}&zoom=15">Go to</a>`,
+      direction,
+      image: `<img src="https://mi.example/thumbs/${pic}.flv.jpg?item=1">`,
+    }),
+    ca = (locationName, county, nearbyPlace, latitude, longitude, n) => ({
+      cctv: {
+        inService: 'true',
+        location: { locationName, county, nearbyPlace, latitude, longitude, direction: 'South' },
+        imageData: { static: { currentImageURL: `https://ca.example/${n}.jpg` } },
+      },
+    }),
+    th = (title, latitude, stream) => ({
+      title,
+      latitude,
+      longitude: 100,
+      organization: 'กรมทางหลวง',
+      hls_url: `https://th.example/${stream}.stream/playlist.m3u8`,
+    }),
+    { data } = await run('cams', [
+      ['nyctmc', []],
+      [
+        'MiDrive/camera/list',
+        [
+          mi('US-131', 'I196', 'Kent', 42.9721, -85.6779, 'grand_052', 'View from median camera.'),
+          mi('US-131', 'I-196', 'Kent', 42.97363, -85.67766, 'grand_101'),
+          mi('I-94', 'US12', 'Berrien', 41.7994, -86.7083, 'internet_094', 'Traffic closest to camera is traveling west.'),
+          mi('I-94', 'US 12', 'Washtenaw', 42.2319, -83.5789, 'internet_126', 'Traffic closest to camera is traveling west.'),
+        ],
+      ],
+      [
+        'cctvStatusD04',
+        {
+          data: [
+            ca('TVE90 -- US-101 : AT SR-116', 'Sonoma', 'Petaluma', 38.2354, -122.6193, 1),
+            ca('TV171 -- US-101 : SR-116', 'Sonoma', 'COTATI', 38.3316, -122.713, 2),
+          ],
+        },
+      ],
+      [
+        'StreamingCams2',
+        [
+          {
+            location: '141 AT I-44 EB RAMPS',
+            x: -90.496,
+            y: 38.5386,
+            html: 'https://mo.example/Campbell_and_Primrose.stream/a.m3u8',
+          },
+          {
+            location: '141 @ I-44 EB Ramps',
+            x: -90.496,
+            y: 38.5386,
+            html: 'https://mo.example/141_@_I-44_EB_Ramps.stream/a.m3u8',
+          },
+          { location: 'Another', x: -90.4, y: 38.5, html: 'https://mo.example/x.stream/a.m3u8' },
+        ],
+      ],
+      ['mo.example', '#EXTM3U'],
+      [
+        'camera.longdo.com/feed',
+        [
+          th('PER-11-010 ทิศทางมุ่งหน้ากรุงเทพ', 14, 'PER_11_010'),
+          // the camera of this stream is not in the list today
+          th('PER-11-016 ทิศทางมุ่งหน้ากรุงเทพ', 15, 'PER_11_008'),
+        ],
+      ],
+      ['th.example', '#EXTM3U'],
+      [
+        'web-cam-url-links',
+        [{ name: 'Arbutus and Lahb', url: 'http://v.example/al.htm', geo_point_2d: { lat: 49.25, lon: -123.15 } }],
+      ],
+      [
+        'v.example/al.htm',
+        [
+          ['North', 'North'],
+          ['East', 'South'],
+          ['South', 'West'],
+        ]
+          .map(
+            ([over, is]) =>
+              `<p><strong>${over}</strong></p><img src="cameraimages/al${is}.jpg" alt="Arbutus and Lahb - ${is}" />`,
+          )
+          .join('\n'),
+      ],
+    ]),
+    names = by => data?.rows.filter(x => data.by[x[4]].startsWith(by)).map(x => x[0]);
+  same('cameras: Michigan, one crossing spelt in two ways, and one name in two counties', names('Michigan'), [
+    'US-131 @ I196, middle of the road, the southern one',
+    'US-131 @ I-196, the northern one',
+    'I-94 @ US12, Berrien County',
+    'I-94 @ US 12, Washtenaw County',
+  ]);
+  same('cameras: California, two places where the same roads meet', names('Caltrans'), [
+    'US-101: at SR-116, near Petaluma',
+    'US-101: SR-116, near Cotati',
+  ]);
+  same('cameras: Missouri, a camera that is entered twice is there once, with its own address', names('Missouri'), [
+    '141 @ I-44 EB Ramps',
+    'Another',
+  ]);
+  same('cameras: Thailand, a stream is never shown as that of another camera', names('Department of Highways, Thailand'), [
+    'Camera PER-11-010, towards Bangkok',
+  ]);
+  same('cameras: Vancouver, where the words stand over the wrong pictures', names('City of Vancouver'), [
+    'Arbutus and Lahb, looking north',
+    'Arbutus and Lahb, looking south',
+    'Arbutus and Lahb, looking west',
+  ]);
+}
+{
   let n = 50; // each stands at a spot of its own
   const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
     cam = (id, more) => ({
@@ -2311,6 +2436,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       f && (f.v || manifest[id]?.v || 1) === (j.v || 1) && manifest[id]?.updated === f.updated,
       [f?.updated, manifest[id]?.updated, manifest[id]?.v],
     );
+    check(`${id}: the list of sources has a plain name for it (NAMES in js/fusion/copies.js)`, !!NAMES[id]);
   }
   const bad = [],
     last = (await read('lastyear.json')).data;

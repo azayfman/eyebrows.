@@ -237,7 +237,7 @@ const jobs = [
 
     // failed lists of the news panel are named
     check(
-      'sources missing from Happening now are named',
+      'sources missing from News and alerts are named',
       await until(p, () => /Did not load, so missing.*GDACS/.test(document.querySelector('.side.r').textContent)),
     );
     check('no errors while working with the map', !errs.length, errs);
@@ -265,9 +265,9 @@ const jobs = [
       /Under \$/.test(leg) && /or more/.test(leg) && /Figures of 2024/.test(leg),
       leg,
     );
-    await p.getByRole('button', { name: 'Turn all off' }).click();
+    await p.locator('.side.l').getByRole('button', { name: 'Hide all', exact: true }).click();
     check(
-      'Turn all off takes the country colours away too',
+      'Hide all takes the country colours away too',
       await until(p, () => !S.map.getLayer('choro') && document.querySelector('.legendbox').hidden),
     );
     check('no errors with country colours', !errs.length, errs);
@@ -347,7 +347,7 @@ const jobs = [
     check('and not after leaving the map', pictures === n2, [n2, pictures]);
     await p.evaluate(() => (location.hash = '#/map/world'));
     await until(p, () => document.querySelector('.mapview'));
-    await p.getByRole('button', { name: 'Deselect', exact: true }).click();
+    await p.getByRole('button', { name: 'Close', exact: true }).click();
     const n3 = pictures; // coming back to the map may have asked for one more
     await p.evaluate(() => (window.ahead += 60e3));
     await sleep(5600);

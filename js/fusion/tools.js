@@ -213,10 +213,11 @@ async function alike(q) {
  * can be another one: Tengyue is 2,000 km from Tengzhou.
  */
 const sure = (x, land) => {
+  if (x.open) return false; // the name of a town, and of another place in the same country
   if (x.off || x.plainly) return x.plainly && (!x.off || (land && x.area > 0));
   if (x.close >= 4) return x.pop >= (land ? 1e5 : 3e5) || (land && x.area > 0);
   if (x.close === 3 && x.long) return !x.country || !land;
-  return land && !x.country && (x.pop >= 1e5 ? x.close === 3 || x.cc !== 'CN' : x.close === 3 && x.area > 0);
+  return land && !x.country && (x.pop >= 1e5 ? x.close >= (x.cc === 'CN' ? 3 : 2) : x.close === 3 && x.area > 0);
 };
 /* Short forms that could be something else for a person who types, but not in the words of Claude. */
 const SHORT = {

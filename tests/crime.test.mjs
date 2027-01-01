@@ -1209,7 +1209,7 @@ export const SOURCES = [
   S('acts', { lat: -62, holds: 7, terms: ['City of Acts, all rights reserved, for general reference and nothing else', 'https://acts.test/terms'] }),
   S('rounds', { lat: -62, calls: true }),
   S('slow', { lat: -40, kind: 'live', lag: 0, hours: 7, late: 'about 7 hours later' }),
-  S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 12, whole: true }),
+  S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 9, whole: true }),
   // a list that is renewed at night, one whose answer comes in two parts, and one that knows only of wildfires, by itself in Portugal
   S('nightly', { lat: 5, kind: 'live', lag: 0, hours: 24, daily: true, late: 'up to a day later, each night', whole: true }),
   S('torn', { lat: 7, kind: 'live', lag: 0, late: 'minutes later', whole: true, land: 'US',
@@ -1991,7 +1991,7 @@ const jobs = [
     check('a dot that stands for an area says so', /middle of a larger area/.test(await details()), await details());
     check(
       'and “Go closer” shows that area, not a street in it',
-      (await p.evaluate(() => S.sel.zoomTo)) === 12,
+      (await p.evaluate(() => S.sel.zoomTo)) === 9,
       await p.evaluate(() => S.sel.zoomTo),
     );
     await go('-50.0, -100.0');

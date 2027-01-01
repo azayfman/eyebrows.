@@ -185,8 +185,8 @@ export function analyst(q, x, no = '') {
           .map(w => [fold(w), w]),
       ).values(),
     ],
-    lack = ids => {
-      const g = gapText(x.state, x.off, ids);
+    lack = (ids, state = x.state) => {
+      const g = gapText(state, x.off, ids);
       return g.length ? `Not complete. ${g.join(' ')}` : '';
     };
   if (!lands.length && !topic) {
@@ -254,7 +254,12 @@ export function analyst(q, x, no = '') {
 
   /* ---- launches: the only list that looks ahead as well as back ---- */
   if (topic?.[0] === 'launches') {
-    const month = MONTHS.findIndex(m => new RegExp(`\\b${m}\\b`).test(s)),
+    // that what has flown could not be read says nothing about what is planned, unless the question is about today
+    const coming = r =>
+        span?.days === 1
+          ? done(r)
+          : { ...r, gap: lack(['launches'], { ...x.state, launches: { ...x.state.launches, flown: true } }) },
+      month = MONTHS.findIndex(m => new RegExp(`\\b${m}\\b`).test(s)),
       name = month < 0 ? '' : MONTHS[month][0].toUpperCase() + MONTHS[month].slice(1),
       up = i => i.at <= now && (i.at < now - HOUR || /success|failure/i.test(i.status || '')),
       plan = pool.filter(i => !up(i)).sort((a, b) => a.at - b.at),
@@ -272,7 +277,7 @@ export function analyst(q, x, no = '') {
     if (back_ || (month >= 0 && !COMING.test(s) && !plan.some(inMonth) && flown.some(inMonth))) {
       const ahead = next ? ` The next one planned: ${line(next)}.` : '';
       if (!flown.length)
-        return done({
+        return coming({
           t: `${x.state.launches?.flown === false ? 'The list of launches that have flown could not be read' : 'The list only holds launches that are still planned'}, so I cannot say what has flown.${ahead}`,
           items: next ? [next] : [],
         });
@@ -313,11 +318,11 @@ export function analyst(q, x, no = '') {
       just = span?.days === 1 ? flown.filter(i => fits(i) && now - i.at < DAY) : [],
       gone = just.length ? ` Flown in the last 24 hours: ${just.map(line).join('; ')}.` : '',
       to = plan.at(-1)?.at;
-    if (!plan.length) return done({ t: 'No planned launch is on the list.' });
+    if (!plan.length) return coming({ t: 'No planned launch is on the list.' });
     if (month >= 0) {
       // the list ends somewhere, and a month at its end is not complete
       const end = l.length && l.at(-1).at === to ? ` The list ends on ${day(to)}, so there can be more.` : '';
-      return done(
+      return coming(
         l.length
           ? {
               t: `${plural(l.length, 'launch', 'launches')}${at}${with_} planned in ${name}, the soonest first.${end}`,
@@ -330,21 +335,21 @@ export function analyst(q, x, no = '') {
       );
     }
     if (!l.length)
-      return done({
+      return coming({
         t: `No planned launch${at}${with_} is on the list. The next one of all: ${line(plan[0])}.`,
         items: plan.slice(0, 1),
       });
     if (soon?.length)
-      return done({
+      return coming({
         t: `${plural(soon.length, 'launch', 'launches')}${at}${with_} planned ${ahead}, the soonest first${gone ? `.${gone}` : ':'}`,
         items: [...soon, ...just],
       });
     if (soon)
-      return done({
+      return coming({
         t: `No launch${at}${with_} is planned ${ahead}. The next one: ${line(l[0])}.${gone}`,
         items: [...l, ...just],
       });
-    return done({
+    return coming({
       t: `The next launch${at}${with_}: ${line(l[0])}.${l.length > 1 ? ` ${plural(l.length, 'launch', 'launches')} on the list, the soonest first:` : ''}`,
       items: l,
     });

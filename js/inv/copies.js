@@ -208,7 +208,8 @@ const ask = (newer, older) =>
             return h(
               'li',
               h('b', f.o.name || f.o.id),
-              h('div', { class: 'fine' }, `In the file: ${size(f.o)}. Here: ${size(f.here)}.`),
+              h('div', { class: 'fine' }, `In the file: ${size(f.o)}.`),
+              h('div', { class: 'fine' }, `Here: ${size(f.here)}.`),
               only && h('div', { class: 'fine warn' }, `Only in the older one: ${only}.`),
             );
           }),

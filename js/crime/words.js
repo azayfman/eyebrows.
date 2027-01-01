@@ -189,6 +189,13 @@ const PARTS = [
   // the law
   [/^((pc|hsc|tc|trc|abc) )?\d[\d.]*(\([\w, -]+\))+\d?(auto)? ?(20\d\d )?\s*(?=[a-z])/i, ''],
   [/^(\([a-z\d]\) ?)+|^[BG] (?=[A-Z][a-z])/i, ''],
+  // numbers of laws: "14-224(A)* EVADE RESPONSIBILITY", "41.24(A), Trespass" and "THEFT OF MEDICAL RECORDS 1ST 218A.322 41849 90Z"
+  [/^(?!9-1-1)(pa)?\d+[a-z]?-\d+\S* (?=[a-z]{3})/i, ''],
+  [/^\d[\d.]+(\(\w+\)\d?)*, (?=[a-z]{3})/i, ''],
+  [
+    / ?\(?(\b(pc|p\.c\.|hsc|boc|lgc) ?)?(?<![\d$])(\d{2,3}\.?a?\.\d{2,}|\*+\.\*+)( ?\([\w,-]+\))*( \d{5})?( \d\d[\da-z])?\)?$/i,
+    '',
+  ],
   [/(?<=\d[k\d]*) [a-c]$/i, ''],
   [/^[fm]: /i, ''],
   [/( - |: ?)[fm]$/i, ''],

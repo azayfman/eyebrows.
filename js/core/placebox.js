@@ -52,7 +52,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
     };
   const suggest = debounce(async () => {
     const q = input.value.trim();
-    if (q === done) return;
+    if (q && q === done) return;
     const me = ++n;
     if (q.length < 2) {
       box.hidden = true;

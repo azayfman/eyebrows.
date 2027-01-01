@@ -24,28 +24,35 @@ concurrency:
   group: browsers-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
-  # Which image the browsers come in
-  image:
+  # Which image the browsers come in, and how many machines share the work: three for all tests, two for some
+  plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      name: ${{ steps.name.outputs.image }}
+      image: ${{ steps.browsers.outputs.image }}
+      parts: ${{ steps.parts.outputs.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .github
-      - id: name
+      - id: browsers
         run: bash .github/scripts/playwright.sh
+      - id: parts
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          read -ra only <<< "$ONLY"
+          if [ ${#only[@]} = 0 ]; then echo 'parts=[1,2,3]'; else echo 'parts=[1,2]'; fi >> "$GITHUB_OUTPUT"
   # Whether a source answers the machines of GitHub shows only there. It is asked once and nothing is kept.
   ask:
-    needs: image
+    needs: plan
     if: startsWith(inputs.only, 'fetch:') || startsWith(inputs.only, 'live:')
     runs-on: ubuntu-latest
     container:
-      image: ${{ needs.image.outputs.name }}
+      image: ${{ needs.plan.outputs.image }}
       options: --ipc=host
     timeout-minutes: 25
     permissions:
@@ -64,19 +71,18 @@ jobs:
           [ ${#names[@]} -gt 0 ] || { echo "::error::Name at least one source"; exit 1; }
           if [[ $ONLY == fetch:* ]]; then node scripts/build-data.mjs "${names[@]}"; else node scripts/live.mjs "${names[@]}"; fi
   test:
-    needs: image
+    needs: plan
     if: ${{ !startsWith(inputs.only, 'fetch:') && !startsWith(inputs.only, 'live:') }}
-    name: ${{ matrix.engine == 'webkit' && 'Safari engine (WebKit)' || matrix.engine == 'firefox' && 'Firefox' || 'Chrome engine (Chromium)' }}, ${{ matrix.part }} of ${{ inputs.only && 2 || 3 }}
+    name: ${{ matrix.engine == 'webkit' && 'Safari engine (WebKit)' || matrix.engine == 'firefox' && 'Firefox' || 'Chrome engine (Chromium)' }}, ${{ matrix.part }} of ${{ endsWith(needs.plan.outputs.parts, '3]') && 3 || 2 }}
     strategy:
       fail-fast: false
       matrix:
         # publishing already tests with Chromium, so it is only added when this is started by hand for a branch
         engine: ${{ fromJSON(github.event_name == 'push' && '["webkit","firefox"]' || (github.event_name == 'pull_request' || inputs.engines == 'all') && '["webkit","firefox","chromium"]' || format('["{0}"]', inputs.engines)) }}
-        # all tests are dealt out to three machines, a few to two
-        part: ${{ fromJSON(inputs.only && '[1,2]' || '[1,2,3]') }}
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     runs-on: ubuntu-latest
     container:
-      image: ${{ needs.image.outputs.name }}
+      image: ${{ needs.plan.outputs.image }}
       options: --ipc=host
     timeout-minutes: 30
     permissions:
@@ -97,7 +103,7 @@ jobs:
           HOME: /root # Firefox wants a home that belongs to whoever starts it
           BROWSER: ${{ matrix.engine }}
           ONLY: ${{ inputs.only }}
-          PART: ${{ matrix.part }}/${{ inputs.only && 2 || 3 }}
+          PART: ${{ matrix.part }}/${{ endsWith(needs.plan.outputs.parts, '3]') && 3 || 2 }}
           TRIAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           code=0

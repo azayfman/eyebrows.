@@ -214,6 +214,9 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
 export const countryOf = s => COUNTRIES.get(fold(s).replace(/^the /, '')) || '';
 /** Its two letters, such as NO. */
 export const codeOf = s => CODES.get(countryOf(s)) || '';
+const BY_CODE = new Map([...CODES].map(([n, c]) => [c, n]));
+/** The country of two letters, or ''. */
+export const codeName = c => BY_CODE.get(c) || '';
 /** Every name a country goes by here, in lower case words: “czechia” and “czech republic”. */
 export const landNames = land => [...COUNTRIES].filter(x => x[1] === land).map(x => words(x[0]));
 /** Names of other places that hold the name of this country: “new mexico” for Mexico, “south sudan” for Sudan. */

@@ -77,7 +77,8 @@ export function mergeQuakes(items) {
 }
 
 /* ---- what could not be checked ---- */
-/** One sentence per source that did not answer, is switched off or only has an old copy. */
+const flownOld = t => (t ? `those that have flown are as of ${ago(t)}` : 'the list of those that have flown did not answer');
+/** One sentence per source that did not answer, is switched off or only has an old copy. part: most of it is there. */
 export function gaps(state, off, only) {
   const out = [];
   for (const [id, name] of SRC) {
@@ -91,6 +92,7 @@ export function gaps(state, off, only) {
       });
     else if (s?.late) out.push({ id, t: `${name}: the newest copy is from ${ago(s.late)}.` });
     else if (s?.n == null) out.push({ id, t: `${name}: still being read.` });
+    else if (s.flown != null && s.flown !== true) out.push({ id, part: true, t: `${name}: ${flownOld(s.flown)}.` });
   }
   return out;
 }
@@ -112,6 +114,11 @@ export function gapText(state, off, only) {
       'Only an older copy of',
       m => !m.off && state[m.id]?.late && !state[m.id].err,
       m => `${nameOf(m.id)} (${ago(state[m.id].late)})`,
+    ),
+    say(
+      'Only part of',
+      m => m.part,
+      m => `${nameOf(m.id)} (${flownOld(state[m.id].flown)})`,
     ),
     say('Still being read', m => !m.off && !state[m.id]?.err && state[m.id]?.n == null),
     say('Switched off by you', m => m.off),

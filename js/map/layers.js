@@ -1611,6 +1611,7 @@ export const GROUPS = [
               ['State', x.status?.name],
               ['By', x.launch_service_provider?.name],
               ['Pad', x.pad.name],
+              ['Site', x.pad.location?.name],
               ['Mission', x.mission?.type],
             ],
             text: x.mission?.description,

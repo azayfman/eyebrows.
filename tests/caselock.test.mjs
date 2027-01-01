@@ -519,6 +519,75 @@ await together(
       check('but one can start anew when both are lost', !empty.cases.length && !empty.files.length, empty);
       check('all this without errors', !errs.length && !errs2.length, [errs, errs2]);
     },
+    /* keys and cases with the same passphrase: the cases are opened while Settings stands open, and that opens the keys too */
+    async () => {
+      const c = await context(br, { kept: true }),
+        { p, errs } = await open(c, base, '#/investigate/graph');
+      await graph(p);
+      await p.evaluate(async pass => {
+        const { secret, vault } = await import('./js/core/store.js');
+        secret.set('claude', 'sk-ant-test-of-two', false);
+        await vault.close(pass);
+        await (await import('./js/core/sealed.js')).start(pass);
+      }, PASS);
+      const vaultIn = q => q.evaluate(() => localStorage.getItem('hb.vault')),
+        had = await vaultIn(p),
+        box = 'dialog[aria-label=Settings] input[placeholder^="sk-ant"]',
+        filled = q =>
+          yes(q.waitForFunction(b => document.querySelector(b)?.value === 'sk-ant-test-of-two', box, { timeout: 20000 * SLOW }));
+      for (const way of ['in Settings', 'in the small window']) {
+        const { p: q, errs: errs2 } = await open(c, base, '#/fusion'); // another tab, where both are locked
+        await q.waitForSelector('#view .panel', { timeout: 20000 * SLOW });
+        await settings(q);
+        check(`${way}: the keys are locked at first`, (await q.locator('dialog input[placeholder^=Locked]').count()) === 3);
+        await q.fill('dialog input[inputmode=url]', 'https://relay.example');
+        const lower = 'dialog h3:text-is("A lock for your cases") + div form.unlock';
+        if (way === 'in Settings') {
+          await q.waitForSelector(lower, { timeout: 20000 * SLOW });
+          await typeIt(q, PASS, lower);
+        } else {
+          await q.evaluate(() => void import('./js/core/store.js').then(m => m.casesOpen()));
+          await typeIt(q, PASS, 'dialog[aria-label="Your cases are locked"]');
+        }
+        check(
+          `${way}: Settings shows the keys once they are open`,
+          await filled(q),
+          await q.innerText('dialog[aria-label=Settings]'),
+        );
+        check(
+          `${way}: and no longer asks for their passphrase`,
+          !(await q.isVisible('dialog label:has-text("Your keys are locked")')),
+        );
+        check(
+          `${way}: what was typed before stays`,
+          (await q.inputValue('dialog input[inputmode=url]')) === 'https://relay.example',
+        );
+        await q.click('dialog[aria-label=Settings] button:text-is("Save")');
+        await q.waitForSelector('dialog', { state: 'detached' });
+        check(`${way}: Save keeps the locked keys`, (await vaultIn(q)) === had, await vaultIn(q));
+        check(
+          `${way}: and the open ones`,
+          (await q.evaluate(async () => (await import('./js/core/store.js')).secret.get('claude'))) === 'sk-ant-test-of-two',
+        );
+        // the other way round: locked while Settings shows them
+        await settings(q);
+        await filled(q);
+        await q.evaluate(async () => {
+          (await import('./js/core/store.js')).vault.shut();
+          dispatchEvent(new Event('hb:keys'));
+        });
+        check(
+          `${way}: locked meanwhile, they are no longer in the boxes`,
+          (await q.locator('dialog input[placeholder^=Locked]').evaluateAll(l => l.map(i => i.value + i.disabled).join())) ===
+            'true,true,true',
+        );
+        await q.click('dialog[aria-label=Settings] button:text-is("Save")');
+        check(`${way}: and Save keeps them then too`, (await vaultIn(q)) === had);
+        check(`${way}: without errors`, !errs2.length, errs2);
+        await q.close();
+      }
+      check('nor in the first tab', !errs.length, errs);
+    },
     /* what Settings and the question say, when it was not there that the cases were opened or the lock was taken off */
     async () => {
       const c = await context(br, { kept: true }),

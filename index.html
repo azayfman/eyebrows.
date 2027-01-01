@@ -33,6 +33,7 @@
     <link rel="stylesheet" href="css/investigate.css" />
     <link rel="stylesheet" href="css/fusion.css" />
     <link rel="stylesheet" href="css/geo.css" />
+    <link rel="stylesheet" href="css/light.css" />
     <noscript>
       <style>
         #loading {
@@ -61,6 +62,8 @@
       </ul>
       <p class="vh" role="status"></p>
     </div>
+    <!-- Dark or light. Here, and not further up, so that the cover is there even when this does not arrive. It waits for the stylesheets above, and runs before they are first used. -->
+    <script src="js/look.js"></script>
     <header id="top"></header>
     <main aria-labelledby="where">
       <h1 id="where" class="vh">Highbrow</h1>

@@ -40,7 +40,9 @@
   font-display: swap;
   src: url(../vendor/fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2');
 }
-:root {
+/* Every colour that the light look changes. Pictures of the sky, maps and the graph stay dark there, with all that lies in them. */
+:root,
+.light :is(.mapview .canvas, .gwrap, .sky, .skypic, .bigcam) {
   color-scheme: dark;
   --ink: #0b0910;
   --well: #0d0b13; /* what one types into is a little deeper than the panel */
@@ -53,6 +55,7 @@
   --text: #f1eef6;
   --dim: #c4bcd1;
   --faint: #aba2bb;
+  --bright: #fff; /* what the pointer is on, and what is chosen */
   --hot: #b78ef6; /* amethyst: what is current or under way */
   --hot2: #cfb6ff; /* its light side: links, and what the pointer is on */
   /* Carbon fibre lit with amethyst. The weave is one small tile over a plain colour, which is enough without it.
@@ -71,6 +74,13 @@
     #ffffff05
   ); /* the light on a button; its colour is below it, so that it can glide */
   --gem: linear-gradient(135deg, #8c52d4, #6530a8);
+  --btn: #2c2540;
+  --btnover: #413458;
+  --btndown: #4d3d6c;
+  --btnline: #b9a2e833;
+  --btnedge: #b9a2e870;
+  --pill: #1d182af2;
+  --drop: #000000b3; /* the shadow of what opens above the page */
   --lit: #a577ee38; /* what is on */
   --ring: inset 0 0 0 1px #b78ef6b8, 0 0 16px #a577ee38;
   --fade: linear-gradient(90deg, #b9a2e800, #b9a2e838 16%, #b9a2e838 84%, #b9a2e800) 1;
@@ -81,6 +91,8 @@
   --c1: #9a6be4;
   --c2: #d9743c;
   --c3: #1fa388;
+}
+:root {
   --head: Saira, 'Arial Narrow', sans-serif;
   --body: Plex, system-ui, sans-serif;
   --mono: PlexMono, ui-monospace, monospace;
@@ -272,11 +284,11 @@ p {
     background-color 0.25s;
 }
 .nav a:hover {
-  color: #fff;
+  color: var(--bright);
   background-color: #b9a2e81a;
 }
 .nav a[aria-current='page'] {
-  color: #fff;
+  color: var(--bright);
   background-color: var(--lit);
   box-shadow: var(--ring);
 }
@@ -286,6 +298,7 @@ p {
 }
 .nav a.area[aria-current='page'] {
   background: var(--gem);
+  color: #f1eef6;
   box-shadow: 0 1px 10px #8c52d480;
 }
 /* new matches of the reader's watch words */
@@ -382,8 +395,8 @@ textarea {
   min-height: 64px;
 }
 .btn {
-  background: var(--soft) #2c2540;
-  border: 1px solid #b9a2e833;
+  background: var(--soft) var(--btn);
+  border: 1px solid var(--btnline);
   border-radius: var(--r);
   padding: 6px 11px;
   cursor: pointer;
@@ -404,12 +417,12 @@ textarea {
     opacity 0.22s;
 }
 .btn:hover {
-  background-color: #413458;
-  border-color: #b9a2e870;
-  color: #fff;
+  background-color: var(--btnover);
+  border-color: var(--btnedge);
+  color: var(--bright);
 }
 .btn:active {
-  background-color: #4d3d6c;
+  background-color: var(--btndown);
   transition-duration: 0.04s;
 }
 .btn:disabled {
@@ -438,7 +451,7 @@ textarea {
   color: var(--dim);
 }
 .btn.ghost:hover {
-  color: #fff;
+  color: var(--bright);
   background-color: #b9a2e824;
 }
 /* a newer version waits */
@@ -477,6 +490,7 @@ textarea {
 }
 .btn.bad:hover {
   background-color: #6a2338;
+  color: #fff;
   border-color: #c2566f;
 }
 .row {
@@ -754,7 +768,7 @@ label.ck {
   background-color: #b9a2e81a;
 }
 .tabs button[aria-selected='true'] {
-  color: #fff;
+  color: var(--bright);
   background-color: var(--lit);
   box-shadow: var(--ring);
 }
@@ -986,7 +1000,7 @@ dialog {
   width: min(620px, 94vw);
   max-height: 88vh;
   box-shadow:
-    0 24px 80px #000000b3,
+    0 24px 80px var(--drop),
     0 0 60px #7a45c433;
 }
 dialog::backdrop {
@@ -1060,7 +1074,7 @@ kbd {
   background: var(--float);
   border: 1px solid var(--line2);
   border-radius: 18px;
-  box-shadow: 0 16px 48px #000000b3;
+  box-shadow: 0 16px 48px var(--drop);
 }
 /* the Universe has a welcome of its own, and its controls stand where this card does */
 body:has(.astro.whole) .hello {
@@ -1077,7 +1091,7 @@ body:has(.astro.whole) .hello {
   border: 1px solid var(--line2);
   border-radius: 16px;
   padding: 7px;
-  box-shadow: 0 16px 48px #000000b3;
+  box-shadow: 0 16px 48px var(--drop);
   max-height: 70vh;
   overflow: auto;
   min-width: 220px;
@@ -1121,7 +1135,7 @@ body:has(.astro.whole) .hello {
   border-radius: 16px;
   margin-top: 4px;
   padding: 6px;
-  box-shadow: 0 16px 48px #000000b3;
+  box-shadow: 0 16px 48px var(--drop);
   max-height: 320px;
   overflow: auto;
 }
@@ -1152,6 +1166,14 @@ body:has(.astro.whole) .hello {
 .sugg .note {
   margin: 6px 10px;
 }
+/* to whom the words go stays in sight under a long list */
+.sugg .whom {
+  position: sticky;
+  bottom: -6px;
+  margin: 4px -6px -6px;
+  padding: 8px 16px;
+  background: var(--panel2);
+}
 /* the search at the top: at the right edge of the window there is only room to the left, so its list ends where the box ends */
 .goto.top .sugg {
   left: auto;
@@ -1170,7 +1192,7 @@ select.found {
 }
 
 b.warn {
-  color: #ffdc94;
+  color: var(--warn);
 }
 
 /* views */
@@ -1422,7 +1444,7 @@ main {
   padding: 3px 13px;
   border: 1px solid var(--line2);
   border-radius: 999px;
-  background: var(--soft) #1d182af2;
+  background: var(--soft) var(--pill);
   box-shadow: 0 2px 6px #00000059;
   color: var(--text);
   font: 13px/1.2 var(--body);
@@ -2626,7 +2648,7 @@ main {
     letter-spacing: 0.03em;
   }
   .mobtabs button[aria-pressed='true'] {
-    color: #fff;
+    color: var(--bright);
     background-color: var(--lit);
     box-shadow: var(--ring);
   }
@@ -2970,7 +2992,8 @@ main {
 }
 /* On paper: dark text on white, everything unfolded, no controls */
 @media print {
-  :root {
+  :root,
+  .light :is(.mapview .canvas, .gwrap, .sky, .skypic, .bigcam) {
     color-scheme: light;
     --ink: #fff;
     --well: #fff;
@@ -2983,6 +3006,7 @@ main {
     --text: #111;
     --dim: #333;
     --faint: #555;
+    --bright: #111;
     --hot: #444;
     --hot2: #6530a8;
     /* paper has no weave and no light */

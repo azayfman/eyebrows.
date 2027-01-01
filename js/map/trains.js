@@ -1,6 +1,7 @@
 // Passenger trains where they are right now: North America from Amtraker, Finland from Fintraffic.
 import { get } from '../core/net.js';
-import { ago, num } from '../core/dom.js';
+import { ago } from '../core/dom.js';
+import { speed } from '../core/units.js';
 import { LAYERS, live, points } from './layers.js';
 
 const min = ms => ms / 6e4,
@@ -33,14 +34,7 @@ const facts = x => [
   ['State', x.waiting ? 'Waiting to leave' : ''],
   ['Next stop', x.next && x.next + (x.due ? `, expected ${x.due} on the clock there` : '')],
   ['Late', late(x.late).replace(/^./, c => c.toUpperCase())],
-  [
-    'Speed',
-    x.kmh == null
-      ? 'Not sent'
-      : x.kmh < 2
-        ? 'Not moving'
-        : `${num(Math.round(x.kmh / 1.609344))} mph (${num(Math.round(x.kmh))} km/h)`,
-  ],
+  ['Speed', x.kmh == null ? 'Not sent' : x.kmh < 2 ? 'Not moving' : speed(x.kmh)],
   ['Run by', x.run],
   ['Last heard', ago(x.at)],
 ];

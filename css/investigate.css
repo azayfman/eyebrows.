@@ -999,7 +999,7 @@
   align-items: center;
 }
 .tabbar [aria-current] {
-  color: #fff;
+  color: var(--bright);
   background-color: var(--lit);
   box-shadow: var(--ring);
 }

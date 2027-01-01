@@ -3,12 +3,13 @@
 // Every way is worked out by the same router (Valhalla), so their times can be compared. The router can be told to stay off certain
 // spots, 50 at a time. So: take the fastest way, forbid the spots where it passes a reader, ask again, forbid the readers on that one too,
 // and so on. A long drive passes more readers than fit in one question, so it is cut into parts that are each asked about on their own.
-import { h, set, btn, table, plural, num, compact, link, ago } from '../core/dom.js';
-import { tiles } from '../core/charts.js';
+import { h, set, btn, table, plural, num, link, ago, download } from '../core/dom.js';
 import { onePlace, notAName, compass, km } from '../core/geo.js';
 import { get, snap } from '../core/net.js';
+import { dist as far } from '../core/units.js';
 import { reader } from './layers.js';
 import { drawer } from './draw.js';
+import { appleLink, choices, googleLink, gpx, guides, mixed, turnsOf, turnWords } from './ways.js';
 
 const NEAR = 45, // a reader within this many metres of the road can belong to it
   SEES = 65, // how far a plate reader reads
@@ -110,7 +111,7 @@ async function valhalla(a, b, avoid, more, signal) {
   const q = {
     locations: [a, b].map(p => ({ lon: p[0], lat: p[1] })),
     costing: 'auto',
-    directions_type: 'none',
+    directions_type: 'instructions',
     ...(more && { alternates: more }),
     ...(avoid.length && { exclude_locations: avoid.map(p => ({ lon: +p[0].toFixed(6), lat: +p[1].toFixed(6) })) }),
   };
@@ -121,11 +122,19 @@ async function valhalla(a, b, avoid, more, signal) {
       timeout: 40000,
       signal,
     });
-    return [j.trip, ...(j.alternates || []).map(x => x.trip)].map(t => ({
-      line: t.legs.flatMap(l => decode6(l.shape)),
-      s: t.summary.time,
-      m: t.summary.length * 1e3,
-    }));
+    return [j.trip, ...(j.alternates || []).map(x => x.trip)].map(t => {
+      const line = t.legs.flatMap(l => decode6(l.shape));
+      return {
+        line,
+        s: t.summary.time,
+        m: t.summary.length * 1e3,
+        turns: (t.legs[0].maneuvers || []).map(x => ({
+          t: x.instruction.replace(/\.$/, ''),
+          m: x.length * 1e3,
+          at: line[x.begin_shape_index] || line.at(-1),
+        })),
+      };
+    });
   } catch (e) {
     if (e.status === 400) return []; // it answered: no road leads there
     throw e;
@@ -134,10 +143,16 @@ async function valhalla(a, b, avoid, more, signal) {
 /** Ready-made ways from a second router, for when the first does not answer. It cannot keep off readers. */
 const osrm = (a, b, signal) =>
   get(
-    `https://router.project-osrm.org/route/v1/driving/${a.join()};${b.join()}?alternatives=3&overview=full&geometries=geojson`,
+    `https://router.project-osrm.org/route/v1/driving/${a.join()};${b.join()}?alternatives=3&overview=full&geometries=geojson&steps=true`,
     { src: 'OSRM (routing)', ttl: 6e5, signal },
   ).then(
-    j => (j.routes || []).map(r => ({ line: r.geometry.coordinates, s: r.duration, m: r.distance })),
+    j =>
+      (j.routes || []).map(r => ({
+        line: r.geometry.coordinates,
+        s: r.duration,
+        m: r.distance,
+        turns: (r.legs?.[0]?.steps || []).map(x => ({ t: turnWords(x), m: x.distance, at: x.maneuver.location })),
+      })),
     e => {
       if (e.status === 400) return [];
       throw e;
@@ -169,10 +184,16 @@ async function around(a, b, first, look, rounds, state, signal) {
   }
   return Object.assign(all, { full: spots.size >= 50 });
 }
-const join = l => ({ line: l.flatMap(w => w.line), s: l.reduce((n, w) => n + w.s, 0), m: l.reduce((n, w) => n + w.m, 0) });
+const join = l => ({
+  line: l.flatMap(w => w.line),
+  s: l.reduce((n, w) => n + w.s, 0),
+  m: l.reduce((n, w) => n + w.m, 0),
+  turns: turnsOf(l.map(w => w.turns || [])),
+});
 /**
- * Finds the fastest and the quietest way. a, b: [lon, lat]. tell(text) hears about the progress.
- * Gives { fast, quiet, tried, limited, early }: limited is a sentence when not everything could be asked, early is true after a stop.
+ * Finds the fastest and the quietest way, and ways between the two. a, b: [lon, lat]. tell(text) hears about the progress.
+ * Gives { fast, quiet, pick, tried, limited, early }: pick are the ways to choose from, see choices(); limited is a sentence when not
+ * everything could be asked, early is true after a stop.
  */
 export async function quietest(a, b, rows, { tell = () => {}, signal } = {}) {
   const look = w => ({ ...w, ...passed(w.line, rows) });
@@ -189,13 +210,19 @@ export async function quietest(a, b, rows, { tell = () => {}, signal } = {}) {
   }
   if (!ways.length)
     throw new Error(
-      'No way to drive between these two places was found. They may not be joined by road, or lie more than about 1,500 km apart.',
+      'No way to drive between these two places was found. They may not be joined by road, or lie more than about ' +
+        far(1500) +
+        ' apart.',
     );
   const fast = fastestOf(ways),
-    done = early => ({ fast, quiet: quietestOf(ways), tried: ways.length, limited, early });
+    done = early => {
+      const pick = choices(ways);
+      return { fast, quiet: pick[0], pick, tried: ways.length, limited, early };
+    };
   if (limited || !quietestOf(ways).counted.length) return done(false);
-  /* Cuts a way into parts at spots clear of readers and looks for a quieter way on each part. */
-  const inParts = async (way, parts) => {
+  /* Cuts a way into parts at spots clear of readers and looks for quieter ways on each part, then puts them together: a way round on
+     one part and the fast road on the next is what lies between the two extremes. */
+  const inParts = async (way, parts, rounds) => {
     const cuts = [a];
     let run = 0;
     for (let j = 1; j < way.line.length && cuts.length < parts; j++) {
@@ -204,16 +231,17 @@ export async function quietest(a, b, rows, { tell = () => {}, signal } = {}) {
       if (!way.counted.some(x => dist(x.at, way.line[j]) < 250)) cuts.push(way.line[j]);
     }
     cuts.push(b);
-    const best = [];
+    const sets = [];
     for (let i = 1; i < cuts.length; i++) {
       const where = `Part ${i} of ${cuts.length - 1} of the way`;
       tell(where + '…');
       const [w] = await valhalla(cuts[i - 1], cuts[i], [], 0, signal);
       if (!w) return;
       const say = left => tell(`${where}. Best so far: ${plural(left, 'reader')}…`);
-      best.push(quietestOf(await around(cuts[i - 1], cuts[i], look(w), look, 5, { say }, signal)));
+      sets.push(await around(cuts[i - 1], cuts[i], look(w), look, rounds, { say }, signal));
     }
-    ways.push(look(join(best)));
+    const sums = mixed(sets).map(x => ({ ...x, counted: { length: x.n } }));
+    ways.push(...choices(sums).map(x => look(join(x.use))));
   };
   try {
     const n = fast.counted.length;
@@ -227,10 +255,16 @@ export async function quietest(a, b, rows, { tell = () => {}, signal } = {}) {
     // more readers than can be named in one question: a long drive, or a town full of them
     if (full && quietestOf(ways).counted.length > 2 && dist(a, b) > 5000) {
       const base = quietestOf(ways);
-      await inParts(base, Math.min(8, Math.max(2, Math.ceil(Math.max(base.counted.length / 25, Math.min(4, base.m / 1e4))))));
+      await inParts(base, Math.min(8, Math.max(2, Math.ceil(Math.max(base.counted.length / 25, Math.min(4, base.m / 1e4))))), 5);
       if (quietestOf(ways).counted.length)
         limited =
           'There are more readers here than could all be steered around. Planning the drive in shorter parts may find a quieter way.';
+    }
+    // the quietest way takes much longer: then ways round only some of the readers are worth a look too
+    const quiet = quietestOf(ways);
+    if (quiet.s > fast.s * 1.2 && n > 2 && dist(a, b) > 15000 && choices(ways).length < 4) {
+      tell('Looking for something in between…');
+      await inParts(fast, Math.min(4, Math.max(2, Math.round(fast.m / 6e4))), 2);
     }
   } catch (e) {
     if (e.name === 'AbortError') return done(true);
@@ -241,6 +275,9 @@ export async function quietest(a, b, rows, { tell = () => {}, signal } = {}) {
 
 /* ---- on screen ---- */
 let draft = { a: '', b: '' };
+/* Times as they stand on the screen, in whole minutes, so that the difference of two of them is the one a reader would work out. */
+const mins = s => Math.round(s / 60),
+  span = m => (m < 90 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 const IDS = ['route-fast', 'route-edge', 'route-quiet', 'route-hits', 'route-ends'];
 /** The tab "Quiet route". ctx: what map.js gives every board. */
 export function routePlanner(ctx) {
@@ -266,20 +303,20 @@ export function routePlanner(ctx) {
   const wipe = () => IDS.forEach(i => map.getSource(i) && D.drop(i));
   ctx.signal.addEventListener('abort', () => (stop?.abort(), wipe()), { once: true });
   const lineOf = w => [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: w.line } }];
-  function draw(fast, quiet, a, b) {
+  function draw(fast, way, a, b) {
     wipe();
     const layout = { 'line-cap': 'round', 'line-join': 'round' };
-    if (fast !== quiet)
+    if (fast !== way)
       D.single(IDS[0], lineOf(fast), {
         type: 'line',
         layout: { 'line-join': 'round' },
         paint: { 'line-color': '#e9e4f2', 'line-width': 3.5, 'line-dasharray': [1.6, 1.4] },
       });
-    D.single(IDS[1], lineOf(quiet), { type: 'line', layout, paint: { 'line-color': '#06281b', 'line-width': 9 } });
-    D.single(IDS[2], lineOf(quiet), { type: 'line', layout, paint: { 'line-color': '#57e0a5', 'line-width': 5.5 } });
+    D.single(IDS[1], lineOf(way), { type: 'line', layout, paint: { 'line-color': '#06281b', 'line-width': 9 } });
+    D.single(IDS[2], lineOf(way), { type: 'line', layout, paint: { 'line-color': '#57e0a5', 'line-width': 5.5 } });
     D.single(
       IDS[3],
-      quiet.counted.map(c => D.point([c.r[1], c.r[0]], {})),
+      way.counted.map(c => D.point([c.r[1], c.r[0]], {})),
       {
         type: 'circle',
         paint: { 'circle-radius': 7, 'circle-color': '#ff6b57', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 },
@@ -290,30 +327,17 @@ export function routePlanner(ctx) {
       layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': 20, 'text-allow-overlap': true },
       paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 3 },
     });
-    const box = [...quiet.line, ...fast.line].reduce(
-      (q, c) => [Math.min(q[0], c[0]), Math.min(q[1], c[1]), Math.max(q[2], c[0]), Math.max(q[3], c[1])],
-      [180, 90, -180, -90],
-    );
-    // the panels and the board lie over the map, so the way is fitted into what is left
-    const { clientWidth: w, clientHeight: t } = map.getContainer(),
-      board = out.closest('.board')?.offsetHeight || 0;
-    map.fitBounds(
-      [
-        [box[0], box[1]],
-        [box[2], box[3]],
-      ],
-      {
-        padding: compact()
-          ? { left: 34, right: 60, top: 40, bottom: Math.min(board + 80, t - 130) }
-          : {
-              left: Math.min(330, w * 0.27),
-              right: Math.min(400, w * 0.32),
-              top: 60,
-              bottom: map.getPadding().bottom > 0 ? 60 : Math.min(board + 60, t * 0.55),
-            },
-      },
-    );
   }
+  /* All ways to choose from in one view, between the panels. */
+  const fit = ways =>
+    ctx.S.fit(
+      ways
+        .flatMap(w => w.line)
+        .reduce(
+          (q, c) => [Math.min(q[0], c[0]), Math.min(q[1], c[1]), Math.max(q[2], c[0]), Math.max(q[3], c[1])],
+          [180, 90, -180, -90],
+        ),
+    );
   /* Which place was taken for each text, and the others it could have been. */
   function places(p, q) {
     const say = (letter, k, x) =>
@@ -374,9 +398,18 @@ export function routePlanner(ctx) {
       });
       const x = await quietest(a, b, s.data.rows, { tell: t => (text.textContent = t), signal });
       if (stop !== me || ctx.signal.aborted) return;
-      draw(x.fast, x.quiet, a, b);
-      set(out, result(x, s));
-      if (compact()) out.scrollIntoView({ block: 'nearest' });
+      const shown = h('div'),
+        // the two ends by the names the reader knows them by
+        ends = [p, q].map(o => o.name),
+        show = w => {
+          draw(x.fast, w, a, b);
+          set(shown, result(x, s, w, show, ends));
+        };
+      show(x.quiet);
+      set(out, shown);
+      // the answer may be longer than the board, so its top goes to the top of it
+      out.scrollIntoView({ block: 'start' });
+      requestAnimationFrame(() => fit(x.pick));
     } catch (e) {
       if (stop !== me || ctx.signal.aborted) return;
       set(out, h('p', { class: 'err' }, e.name === 'AbortError' ? 'Stopped before a way was found.' : e.message));
@@ -387,41 +420,105 @@ export function routePlanner(ctx) {
       }
     }
   }
-  const minutes = s => (s < 5400 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
-  function result({ fast, quiet, tried, limited, early }, s) {
-    const tile = (name, w, how) => [
-        plural(w.counted.length, 'reader'),
-        `${name}: ${minutes(w.s)}, ${num(+(w.m / 1e3).toFixed(1))} km. ${how}`,
-      ],
-      n = quiet.counted.length,
-      blank = quiet.counted.filter(c => !facing(c.r).length).length,
-      extra = Math.round((quiet.s - fast.s) / 60);
+  /* The way as another app drives it, and as a list of turns. */
+  function takeAlong({ fast }, w, ends) {
+    // Google takes nine points between start and end, in the browser of a phone three
+    const over = guides(w, fast, matchMedia('(pointer: coarse)').matches ? 3 : 9),
+      [a, b] = [w.line[0], w.line.at(-1)],
+      name = ends.map(t => t.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30)).join('-to-');
     return [
-      tiles(
-        [tile('Quietest way', quiet, 'Solid green'), quiet !== fast && tile('Fastest way', fast, 'Dashed white')].filter(Boolean),
+      h(
+        'div',
+        { class: 'row', role: 'group', 'aria-label': 'Take this way along' },
+        link('Open in Google Maps', googleLink(a, b, over), { class: 'btn sm' }),
+        link('Open in Apple Maps', appleLink(a, b, over), { class: 'btn sm' }),
+        btn('Save as GPX file', () => download(`${name}.gpx`, gpx(w, ends), 'application/gpx+xml'), 'sm', {
+          title: 'The whole way as a line, for navigation apps and devices that open such files',
+        }),
       ),
       h(
         'p',
+        { class: 'fine' },
+        over.length
+          ? `Google and Apple are led over ${plural(over.length, 'point')} of this way and work out the rest themselves, so compare with the green line before you drive. The GPX file holds all of it.`
+          : 'Google and Apple work out the way themselves and may choose another one. The GPX file holds this one.',
+      ),
+      w.turns?.length > 1 &&
+        h(
+          'details',
+          { class: 'grp' },
+          h('summary', 'Turn by turn', h('span', { class: 'cnt' }, num(w.turns.length))),
+          h(
+            'ol',
+            { class: 'turns' },
+            w.turns.map(t =>
+              h(
+                'li',
+                h(
+                  'button',
+                  { type: 'button', class: 'item', title: 'Show this turn on the map', onclick: () => ctx.go(t.at, 16.5) },
+                  h('span', { class: 't' }, t.t),
+                  t.m >= 10 && h('span', { class: 's' }, `then ${far(t.m / 1e3, t.m < 1e4 ? 1 : 0)}`),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+  /* w: the way that is chosen and drawn. show(way): chooses another one. */
+  function result(x, s, w, show, ends) {
+    const { fast, quiet, pick, tried, limited, early } = x,
+      n = w.counted.length,
+      blank = w.counted.filter(c => !facing(c.r).length).length,
+      more = mins(w.s) - mins(fast.s),
+      tile = o => {
+        const name = o === quiet ? 'Quietest way' : o === fast ? 'Fastest way' : 'In between';
+        return h(
+          'button',
+          {
+            type: 'button',
+            class: 'tile',
+            'aria-pressed': String(o === w),
+            onclick: e => {
+              const i = pick.indexOf(o),
+                box = e.currentTarget.closest('.ways').parentNode;
+              show(o);
+              box.querySelectorAll('.ways .tile')[i]?.focus({ preventScroll: true });
+            },
+          },
+          h('b', plural(o.counted.length, 'reader')),
+          h('span', `${name}: ${span(mins(o.s))}, ${far(o.m / 1e3, 1)}`),
+        );
+      };
+    return [
+      h('div', { class: 'tiles ways', role: 'group', 'aria-label': 'Ways to choose from' }, pick.map(tile)),
+      h(
+        'p',
         { class: 'note', style: { margin: '8px 0' } },
-        quiet !== fast
-          ? `${plural(fast.counted.length - n, 'reader')} fewer for ${extra > 0 ? plural(extra, 'more minute') : 'no more time'}.`
-          : n
-            ? `No way with fewer known readers was found. ${plural(tried, 'way')} compared.`
-            : 'The fastest way already passes no known reader.',
+        w !== fast
+          ? `${plural(fast.counted.length - n, 'reader')} fewer than on the fastest way, for ${more > 0 ? `${span(more)} more` : 'no more time'}. `
+          : quiet !== fast
+            ? 'This is the fastest way. '
+            : n
+              ? `No way with fewer known readers was found. ${plural(tried, 'way')} compared. `
+              : 'The fastest way already passes no known reader. ',
+        pick.length > 1 && `The chosen way is green on the map${w !== fast ? ', the fastest one dashed white' : ''}.`,
         blank > 0 && ` For ${num(blank)} of those left nobody noted which way they face, so they are counted to be safe.`,
-        quiet.away.length > 0 && ` ${plural(quiet.away.length, 'more reader')} close by, facing another road, so not counted.`,
+        w.away.length > 0 && ` ${plural(w.away.length, 'more reader')} close by, facing another road, so not counted.`,
       ),
       early && h('p', { class: 'err' }, 'You stopped the search, so there may be a quieter way.'),
       limited && h('p', { class: 'err' }, limited),
+      takeAlong(x, w, ends),
       n > 0 &&
         table(
           [
             { t: 'Still on the way', f: c => reader(s.data, c.r).sub },
             { t: 'Run by', f: c => reader(s.data, c.r).run || 'Not recorded' },
             { t: 'Faces', f: c => facing(c.r).map(compass).join(', ') || 'Not recorded' },
-            { t: 'After', n: 1, f: c => (c.m / 1e3).toFixed(1) + ' km', sort: c => c.m },
+            { t: 'After', n: 1, f: c => far(c.m / 1e3, 1), sort: c => c.m },
           ],
-          quiet.counted,
+          w.counted,
           {
             max: 60,
             label: 'Readers still on the way',
@@ -435,12 +532,12 @@ export function routePlanner(ctx) {
       h('p', { class: 'fine' }, `Readers from OpenStreetMap, copied ${ago(s.updated)}. Times are without traffic.`),
     ];
   }
-  return h(
+  const plan = h(
     'div',
-    { class: 'cols2' },
+    { class: 'plan' },
     h(
       'div',
-      { class: 'col' },
+      { class: 'col ask' },
       h(
         'form',
         {
@@ -450,8 +547,7 @@ export function routePlanner(ctx) {
             run();
           },
         },
-        h('label', h('span', 'From (A)'), A),
-        h('label', h('span', 'To (B)'), B),
+        h('div', { class: 'ends' }, h('label', h('span', 'From (A)'), A), h('label', h('span', 'To (B)'), B)),
         h(
           'div',
           { class: 'row' },
@@ -474,14 +570,15 @@ export function routePlanner(ctx) {
         ),
       ),
       used,
-      h(
-        'p',
-        { class: 'fine' },
-        'Compares ways to drive and picks the one that passes the fewest plate readers that volunteers have entered in OpenStreetMap (',
-        link('DeFlock', 'https://deflock.me/'),
-        ' shows the same ones). Readers nobody has mapped, police cars and moved cameras are not on it, so this lowers the count and does not promise zero. The two places are sent to public map services to work out the way.',
-      ),
     ),
     out,
+    h(
+      'p',
+      { class: 'fine about' },
+      'Compares ways to drive and picks the one that passes the fewest plate readers that volunteers have entered in OpenStreetMap (',
+      link('DeFlock', 'https://deflock.me/'),
+      ' shows the same ones). Readers nobody has mapped, police cars and moved cameras are not on it, so this lowers the count and does not promise zero. The two places are sent to public map services to work out the way.',
+    ),
   );
+  return h('div', { class: 'planner' }, plan); // as wide as its board, which decides how it is laid out
 }

@@ -237,11 +237,53 @@ const jobs = [
       await p.evaluate(() => (location.hash = '#/investigate/graph'));
       await until(p, () => p.evaluate(() => !document.querySelector('.mapview')));
     }
+    // every move of the map from here on, for the report
+    await S(p, S => {
+      const t = performance.now(),
+        note = (...l) => S.moves.push([Math.round(performance.now() - t), ...l]);
+      S.moves = [];
+      for (const k of ['flyTo', 'easeTo', 'jumpTo', 'fitBounds', 'stop', 'resize']) {
+        const f = S.map[k];
+        S.map[k] = function (...a) {
+          const { center, zoom, padding, duration } = a[0] || {};
+          note(
+            k,
+            center,
+            zoom,
+            padding,
+            duration,
+            String(new Error().stack)
+              .match(/[\w-]+\.js[^\n)]*/g)
+              ?.slice(0, 3)
+              .join(' < '),
+          );
+          return f.apply(this, a);
+        };
+      }
+      S.map.on('moveend', () => note('moveend', S.map.getZoom(), S.map.getPadding(), S.covered?.()));
+    });
     await p.evaluate(async () => (await import('./js/inv/onmap.js')).showCase());
     check(
       `${what}: in sight with their names`,
       await inSight(spots(...seen)),
-      await S(p, S => [S.map.getCenter(), S.map.getZoom()]),
+      // what was there instead: where the map stands, what covers it, where the places are and which names are written
+      await S(
+        p,
+        (S, l) => ({
+          at: S.map.getCenter().toArray(),
+          zoom: S.map.getZoom(),
+          moving: S.map.isMoving(),
+          moves: S.moves,
+          covered: S.covered?.(),
+          size: [S.map.getCanvas().clientWidth, S.map.getCanvas().clientHeight],
+          places: l.map(({ name, lat, lon }) => [name, ...Object.values(S.map.project([lon, lat])).map(Math.round)]),
+          names: S.map
+            .queryRenderedFeatures()
+            .filter(f => /^L-mycase~/.test(f.layer.id))
+            .map(f => `${f.layer.id} ${f.properties.label}`),
+        }),
+        spots(...seen),
+      ),
     );
     const words = await p.evaluate(() => window.TOLD.join('\n'));
     check(

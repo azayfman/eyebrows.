@@ -40,6 +40,8 @@ export function travels(S, P) {
       // the board takes up to this much of the height, see --board in css/map.css
       if (!compact()) return { ...NONE, bottom: el.classList.contains('boardopen') ? t * (share() - 0.02) : 0 };
       const list = el.dataset.sheet === 'board';
+      // places far apart stand in what this sheet leaves free, and stay there as long as it is open
+      if (!S.sel && beside && beside === el.dataset.sheet) return free(NONE);
       if (!list && (!S.sel || !/item|details/.test(el.dataset.sheet))) return NONE;
       const c = P.cover.covered();
       if (list && !round && !peeps(c)) return NONE; // nobody sees where the middle is
@@ -51,6 +53,7 @@ export function travels(S, P) {
     alike = (a, b) => Object.keys(b).every(k => Math.abs((a[k] || 0) - b[k]) <= (!compact() ? 1 : trip ? 4 : 24)),
     pad = () => {
       if (!box.clientWidth) return;
+      if (beside !== el.dataset.sheet) beside = '';
       const p = padding(),
         now = (trip && making) || map.getPadding(),
         to = !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
@@ -72,6 +75,7 @@ export function travels(S, P) {
   // the circle that a board shows, { at, km }, or what it looks at, { at, zoom() }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
     making = null, // on a phone, the room that the flight under way makes
+    beside = '', // on a phone, the sheet beside which several places were shown
     before = null; // leads back to what the map showed with the list of a board, after one of its lines was opened
   /* The map shows something else now, maybe a circle, and there is no way back to what it showed. */
   const shows = c => {
@@ -143,6 +147,7 @@ export function travels(S, P) {
     P.tilt.free();
     shows(null);
     travel(() => {
+      beside = compact() && el.dataset.sheet;
       const p = padding(),
         room = free(p),
         edge = compact() ? 14 : Math.min(40, box.clientWidth * 0.05);
@@ -184,6 +189,7 @@ export function travels(S, P) {
     P.tilt.free();
     shows(null);
     travel(() => {
+      beside = compact() && el.dataset.sheet;
       const phone = compact(),
         // on a phone the middle of the globe stands in the middle of what the sheet leaves, also of one that was opened by hand
         p = phone ? free(padding()) : padding(),
@@ -217,6 +223,7 @@ export function travels(S, P) {
     if (held) trip?.();
   });
   function travel(run) {
+    beside = '';
     trip = () => {
       held = !box.clientWidth || !styled;
       if (held) return;

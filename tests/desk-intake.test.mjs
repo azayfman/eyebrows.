@@ -71,6 +71,7 @@ const reading = async () => {
 const whole = async () => {
   const p = await start(),
     r = await p.evaluate(async () => {
+      await import('./js/inv/kinds.js').then(K => K.learnPlaces(20000)); // the window for lists does this too
       const I = await import('./js/inv/tables.js'),
         F = await import('./js/inv/files.js'),
         G = await import('./js/inv/model.js'),
@@ -162,6 +163,34 @@ const whole = async () => {
               dob: 'Name,Date of birth [yyyy-mm-dd],Employer\nJane Roe,1975-01-02,Acme Ltd\nJane Roe,1961-02-03,Kite Ltd',
               either: 'Name,DOB / Year of birth,Employer\nJane Roe,1975,Acme Ltd\nJane Roe,1961,Kite Ltd',
               serial: 'Item,Serial number,Owner\nDrone DJI,SN1,Acme Ltd\nDrone DJI,SN2,Kite Ltd',
+              ...Object.fromEntries(
+                [
+                  // one street in two towns, states and countries
+                  '1 Main Street, York|1 Main Street, Leeds',
+                  '1 Main Street York|1 Main Street Leeds',
+                  'Main Street, York, UK|Main Street, Leeds, UK',
+                  'Town Hall, York|Town Hall, Leeds',
+                  '1 Main St, Springfield, IL 62701|1 Main St, Springfield, MA 01103',
+                  '1 Main St, Portland, Oregon|1 Main St, Portland, Maine',
+                  '1 Main St, London, Ontario|1 Main St, London, UK',
+                  '1 Main St, York, North Yorkshire|1 Main St, Leeds, North Yorkshire',
+                  'Hauptstraße 5, 10115 Berlin|Hauptstr. 5, 80331 München',
+                  'Hauptstraße 5, 10115 Berlin|Hauptstraße 5, 13127 Berlin',
+                  '10 rue de Rivoli, Paris|10 rue de Rivoli, Lyon',
+                  // two streets that sound alike, two sides of one and two parts of a house
+                  '1 Park Street|1 Park Avenue',
+                  '12 King Street|12 King William Street',
+                  '5 Hill Street|5 Court Street',
+                  '5 N Main St|5 S Main St',
+                  'Unit 5, 12 Dock Road|Unit 6, 12 Dock Road',
+                  'Hall 1|Hall 2',
+                ].map(x => [x, `Building,Address,Owner\nWarehouse,"${x.replace('|', '",Acme Ltd\nWarehouse,"')}",Kite Ltd`]),
+              ),
+              states: 'Place,City,Owner\nTown hall,"Springfield, IL",Acme Ltd\nTown hall,"Springfield, MA",Kite Ltd',
+              maine: 'Place,City,Owner\nTown hall,"Portland, Oregon",Acme Ltd\nTown hall,"Portland, Maine",Kite Ltd',
+              beside: 'Place,Address,City,Owner\nTown hall,1 Main Street,York,Acme Ltd\nTown hall,1 Main Street,Leeds,Kite Ltd',
+              meetings:
+                'Event,Address,Organisation\nBoard meeting,"Town Hall, York",Acme Ltd\nBoard meeting,"Town Hall, Leeds",Kite Ltd',
             },
             one: {
               rows: 'Serial number,Company,Owner\n1,Kite Ltd,Acme Ltd\n2,Kite Ltd,Beta Ltd\n3,Other Ltd,Beta Ltd',
@@ -174,6 +203,39 @@ const whole = async () => {
               city: 'Place,City,Owner\nMain Street,New York,Acme Ltd\nMain Street,New York City,Kite Ltd',
               street: 'Building,Address,Owner\nRathaus,Hauptstr. 5,Acme Ltd\nRathaus,Hauptstraße 5,Beta Ltd',
               more: 'Place,Address,Owner\nTown hall,1 Main St.,Acme Ltd\nTown hall,"1 Main Street, Oslo, Norway",Beta Ltd',
+              ...Object.fromEntries(
+                [
+                  'Address|350 Fifth Avenue, New York, NY 10118|350 5th Ave, Suite 300, New York, USA',
+                  'Address|350 Fifth Ave, Manhattan, New York|350 5th Avenue, New York City',
+                  'Address|10 Downing St, London SW1A 2AA|10 Downing Street, Westminster, London, SW1A2AA, England',
+                  'Address|Reuters Building, 30 South Colonnade, London|30 The South Colonnade, London',
+                  'Address|Bahnhof Str. 5, Zürich|Bahnhofstrasse 5, 8001 Zurich, Switzerland',
+                  'Address|5 St. James St, Boston, MA|5 Saint James Street, Boston, Massachusetts',
+                  'Address|1 Main St, Perth, WA|1 Main Street, Perth, Australia',
+                  'Address|Unter den Linden 1, Berlin, DE|Unter den Linden 1, 10117 Berlin, Germany',
+                  'Address|One Microsoft Way, Redmond|1 Microsoft Way, Redmond, WA 98052',
+                  'Country|US|United States',
+                  'Country|DE|Deutschland',
+                  'Country|Italy|Italien',
+                  'Country|CHE|Switzerland',
+                  'Country|Ivory Coast|Côte d’Ivoire',
+                  'Country|Korea, South|South Korea',
+                  'State|Bavaria|Bayern',
+                  'City|Brooklyn, New York|New York',
+                  'City|NYC|New York',
+                  'City|St. Louis|Saint Louis',
+                  'City|Greater London|London',
+                  'City|Köln|Cologne',
+                  'Postcode|SW1A 2AA|SW1A2AA',
+                ].map(x => {
+                  const [k, a, b] = x.split('|');
+                  return [x, `Building,${k},Owner\nWarehouse,"${a}",Acme Ltd\nWarehouse,"${b}",Kite Ltd`];
+                }),
+              ),
+              // a number of the row
+              recordId: 'Record ID,Company,Owner,Stake\nR-1001,Kite Ltd,Acme Ltd,10%\nR-1002,Kite Ltd,Beta Ltd,20%',
+              recordNo: 'Record no.,Name,Phone\n451,Jane Roe,123\n457,Jane Roe,456',
+              visits: 'Name,Registration ID,Event\nJane Roe,E-101,Spring fair\nJane Roe,E-205,Autumn fair',
             },
           }).map(([k, l]) => [
             k,

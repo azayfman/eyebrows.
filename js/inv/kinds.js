@@ -195,6 +195,8 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['burma', 'MM'],
     ['myanmar', 'MM'],
     ['ivory coast', 'CI'],
+    ['cote d ivoire', 'CI'],
+    ['bosnia', 'BA'],
     ['democratic republic of the congo', 'CD'],
     ['dr congo', 'CD'],
     ['republic of the congo', 'CG'],
@@ -218,8 +220,12 @@ export const codeOf = s => CODES.get(countryOf(s)) || '';
 const BY_CODE = new Map([...CODES].map(([n, c]) => [c, n]));
 /** The country of two letters, or ''. */
 export const codeName = c => BY_CODE.get(c) || '';
+const NAMES_OF = new Map();
 /** Every name a country goes by here, in lower case words: “czechia” and “czech republic”. */
-export const landNames = land => [...COUNTRIES].filter(x => x[1] === land).map(x => words(x[0]));
+export const landNames = land => {
+  if (!NAMES_OF.has(land)) NAMES_OF.set(land, [...COUNTRIES].filter(x => x[1] === land).map(x => words(x[0]))); // prettier-ignore
+  return NAMES_OF.get(land);
+};
 /** Names of other places that hold the name of this country: “new mexico” for Mexico, “south sudan” for Sudan. */
 export const longerNames = land => {
   const own = landNames(land),
@@ -233,9 +239,17 @@ const TOWNS = new Map(Object.values(STATES).map(x => [fold(x), Infinity]));
 TOWNS.delete('georgia'); // the country
 /* Other names of cities (Köln, Wien), and the names of states, provinces and islands (Bavaria), also once their lists are here. */
 const ABROAD = new Map(), // name -> “Vienna|AT”
-  /* Towns with a name of their own in other languages that are too small for that list. */
-  SMALLER =
-    'Venice|IT|Venezia/Venedig/Venise/Venecia/Veneza/Venetie/Wenecja/Benatky\nLucerne|CH|Luzern/Lucerna/Luzerna\nBruges|BE|Brugge/Brujas/Brugia\nTrento|IT|Trient/Trent\nLeuven|BE|Louvain/Lowen/Loewen\nMechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracuse|IT|Siracusa/Syrakus\nCoimbra|PT|Coimbre\nFribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia',
+  /* Towns with a name of their own in other languages that are too small for that list, and common names that it leaves out. */
+  SMALLER = `Venice|IT|Venezia/Venedig/Venise/Venecia/Veneza/Venetie/Wenecja/Benatky
+Lucerne|CH|Luzern/Lucerna/Luzerna\nBruges|BE|Brugge/Brujas/Brugia\nTrento|IT|Trient/Trent\nLeuven|BE|Louvain/Lowen/Loewen
+Mechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracuse|IT|Siracusa/Syrakus\nCoimbra|PT|Coimbre
+Fribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia
+Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
+Tallinn|EE|Reval/Tallin\nAachen|DE|Aix la Chapelle\nThe Hague|NL|s Gravenhage\nGothenburg|SE|Göteborg\nA Coruña|ES|Corunna
+Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerque/Dünkirchen\nRome|IT|Rom\nMunich|DE|Monaco di Baviera\nFrankfurt am Main|DE|Frankfurt\nPisa|IT|Pise
+Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
+Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
+Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(); // name -> [{ cc, box: [west, south, east, north] }]
 let towns,
   rows = [], // [name, country, US state, latitude, longitude, people] of the places with 15,000 people or more
@@ -256,8 +270,10 @@ export const learnPlaces = (wait = 2500) =>
         for (const l of `${OTHERNAMES.trim()}\n${SMALLER}`.split('\n')) {
           const [name, cc, all] = l.split('|'),
             names = all.split('/');
-          for (const x of names) if (!ABROAD.has(fold(x))) ABROAD.set(fold(x), `${name}|${cc}`);
-          CALLED.push({ name, cc, names });
+          for (const x of names)
+            for (const k of [fold(x), words(x)]) if (k.length > 2 && !ABROAD.has(k)) ABROAD.set(k, `${name}|${cc}`);
+          const was = CALLED.find(x => x.name === name && x.cc === cc);
+          was ? was.names.push(...names) : CALLED.push({ name, cc, names });
         }
         called = null;
       }, never),
@@ -281,18 +297,24 @@ export const learnPlaces = (wait = 2500) =>
 const CALLED = [];
 let called = null; // words of a name -> what alsoCalled() gives for it
 /**
- * The towns that go by this name, and what they are called in other languages: [{ cc, names: as words() gives them }]. “Naples” and “Napoli”
- * give the same. What is the usual name of one town is not taken for the name that another one has somewhere.
+ * The towns that go by this name, and what they are called in other languages: [{ cc, own: the usual names, names: all of them, each as
+ * words() gives it, towns(): its rows in the list }]. “Naples” and “Napoli” give the same. What is the usual name of one town is not taken
+ * for the name that another one has somewhere.
  */
 export function alsoCalled(name) {
   if (!called) {
     called = new Map();
     const usual = new Set(CALLED.map(x => words(x.name).replace(/^the /, '')));
     for (const { name, cc, names } of CALLED) {
-      const own = words(name).replace(/^the /, ''),
+      const own = [name, ...shortNames([name, cc])].map(x => words(x).replace(/^the /, '')),
         // “Brussel” is left out of the list, because it is the beginning of the usual name
-        it = { cc, names: new Set([own, ...(own.length > 6 ? [own.slice(0, -1)] : []), ...names.map(words)]) };
-      for (const x of it.names) if (x === own || !usual.has(x)) called.has(x) ? called.get(x).push(it) : called.set(x, [it]);
+        it = {
+          cc,
+          own: new Set(own),
+          names: new Set([...own, ...(own[0].length > 6 ? [own[0].slice(0, -1)] : []), ...names.map(words)]),
+          towns: () => townsNamed(name).filter(c => c[1] === cc),
+        };
+      for (const x of it.names) if (it.own.has(x) || !usual.has(x)) called.has(x) ? called.get(x).push(it) : called.set(x, [it]);
     }
   }
   return called.get(name.replace(/^the /, '')) || [];
@@ -417,24 +439,43 @@ export const stateCode = s => {
   if (/^(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/.test(c)) return { cc: 'CA' };
   return /^(?:NSW|VIC|QLD|TAS|ACT)$/.test(c) || (no && /^(?:SA|WA|NT)$/.test(c)) ? { cc: 'AU' } : null;
 };
-const placesOf = name => {
-  if (!named) {
-    named = new Map();
-    for (const c of rows) {
-      const k = fold(c[0]);
-      (named.get(k) || named.set(k, []).get(k)).push(c);
+/* “Biel/Bienne” and “Donostia / San Sebastián” have two names, and “Halle (Saale)” is called Halle. */
+const shortNames = ([name, cc]) =>
+    name.includes('(')
+      ? / \((?!Kreis)/.test(name)
+        ? [name.replace(/ \(.*$/, '')]
+        : []
+      : /^(?:CH|ES)$/.test(cc) && name.includes('/')
+        ? name.split(/\s*\/\s*/)
+        : [],
+  placesOf = name => {
+    if (!named) {
+      named = new Map();
+      const put = (k, c) => (named.get(k) || named.set(k, []).get(k)).push(c);
+      for (const c of rows) {
+        const f = fold(c[0]),
+          w = words(c[0]);
+        put(f, c);
+        // “saint denis” for “Saint-Denis”
+        if (w !== f && w.length > 3) put(w, c);
+        for (const x of shortNames(c)) put(fold(x), c);
+      }
     }
-  }
-  const f = fold(name),
-    [other, cc] = (ABROAD.get(f) || '').split('|');
-  return [
-    ...(named.get(f) || []),
-    ...(named.get(f + ' city') || []),
-    ...(other ? (named.get(fold(other)) || []).filter(c => c[1] === cc) : []),
-  ];
-};
+    const f = fold(name),
+      [other, cc] = (ABROAD.get(f) || '').split('|');
+    return [
+      ...(named.get(f) || []),
+      ...(named.get(f + ' city') || []),
+      ...(other ? (named.get(fold(other)) || []).filter(c => c[1] === cc) : []),
+    ];
+  };
+/** The towns with this name, also where it is the name in another language: rows of the list, as townsNamed() gives them. */
+export const townsCalled = name => placesOf(name);
 /** The towns that are called just so: [name, country, state, latitude, longitude, people] of each. “Jersey” is none, “Jersey City” is one. */
-export const townsNamed = name => placesOf(name).filter(c => fold(c[0]) === fold(name));
+export const townsNamed = name => {
+  const w = words(name);
+  return placesOf(name).filter(c => words(c[0]) === w || shortNames(c).some(x => words(x) === w));
+};
 /**
  * The large town that is surely meant where only its name is written, as townsNamed() gives it, or null: “Berlin” is the one in Germany, and
  * “Birmingham” can be one of two. same(a, b): whether two of them lie in one and the same country or state.
@@ -445,6 +486,8 @@ export const mainTown = (name, same) => {
 };
 /** Whether a name is that of a state, a province or an island in the lists. */
 export const isProvince = name => LANDS.has(fold(name));
+/** The states, provinces and regions of a name in any of their spellings: [{ cc, box: [west, south, east, north] }]. */
+export const regionsOf = name => LANDS.get(fold(name)) || [];
 /** Whether a name is in the list of places with 15,000 people or more. */
 export const isSomewhere = name => placesOf(name).length > 0;
 /**
@@ -795,11 +838,20 @@ const SHORT = {
   assn: 'association',
   intl: 'international',
 };
+const PLAIN = new Map(); // what words() has worked out
 /** Lower case words without accents and punctuation, one space between them. */
-export const words = s =>
-  fold(s)
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
+export const words = s => {
+  // questions ask for the same words of thousands of items again and again
+  let w = typeof s === 'string' ? PLAIN.get(s) : undefined;
+  if (w === undefined) {
+    w = fold(s)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+    if (PLAIN.size > 3e4) PLAIN.clear();
+    if (typeof s === 'string' && s.length < 200) PLAIN.set(s, w);
+  }
+  return w;
+};
 /* Legal forms written out in full, as registers often have them, and the short form that everybody uses. */
 const IN_FULL = [
     ['public limited company', 'plc'],
@@ -954,21 +1006,18 @@ const tidyNo = (k, v) =>
         .replace(/^(imo|mmsi)(?=\d+$)/, '')
         .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
-const plainKey = k => k.replace(/ \(.*\)$/, '');
+export const plainKey = k => k.replace(/ \(.*\)$/, '');
 // “Malta” under “Registration” is no number, but G-ABCD is one
 const REGISTERED = /^(registration|tail)/i,
   MARKED = /\d|^\s*[a-z]{1,2}-[a-z]{3,4}\s*$/i,
   // the serial number beside a person or a company is that of a row, a payment or a paper
-  SERIAL = /^serial/i;
+  // and a registration beside a person that of a car, or for an event
+  NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i };
 /** The numbers of an item as ["LEI", value] pairs. kind: what the item is, if that is known. */
 export const numbersOf = (facts, kind = '') =>
   Object.entries(facts || {}).flatMap(([k, v]) => {
     const p = plainKey(k),
-      n =
-        NUMBERS.test(p) &&
-        !(REGISTERED.test(p) && !MARKED.test(v)) &&
-        !(SERIAL.test(p) && /^(person|org)$/.test(kind)) &&
-        tidyNo(p, v);
+      n = NUMBERS.test(p) && !(REGISTERED.test(p) && !MARKED.test(v)) && !NOT_THEIRS[kind]?.test(p) && tidyNo(p, v);
     return n ? [[ALIKE[p.toLowerCase()] || p.toLowerCase(), n]] : [];
   });
 const valuesOf = (facts, name) =>
@@ -989,88 +1038,13 @@ export function agree(a, b) {
   if (own.size && numbersOf(b.facts, b.kind).some(x => own.has(x.join('|')))) return true;
   return a.kind === 'person' && valuesOf(a.facts, 'Born').some(x => valuesOf(b.facts, 'Born').some(y => fits(x, y)));
 }
-/* ---- where a place or an event lies, in the words that stand under Country, Town or Address ---- */
-const LIES = {
-    land: /^(country|land|pays)$/i,
-    state: /^(state|province)$/i,
-    region: /^region$/i,
-    county: /^county$/i,
-    district: /^district$/i,
-    town: /^(town|city|ort|stadt)$/i,
-    zip: /^(post ?code|zip( ?code)?|plz)$/i,
-    street: /^(address|street|adresse|stra(ß|ss)e)$/i,
-  },
-  WAYS = { st: 'street', str: 'strasse', rd: 'road', ave: 'avenue', av: 'avenue', blvd: 'boulevard', dr: 'drive', ln: 'lane', sq: 'square', pl: 'place', hwy: 'highway' }, // prettier-ignore
-  WAY = new Set([...Object.values(WAYS), ...'hall suite floor unit building no nr way the de la le rue via calle'.split(' ')]),
-  /** The parts between the commas, each as words. */
-  partsOf = s =>
-    String(s)
-      .split(/[,;\n]/)
-      .map(x =>
-        words(x)
-          .replace(/(?<=\p{L}{3})str(?= |$)/gu, 'strasse')
-          .split(' ')
-          .map(w => WAYS[w] || w)
-          .join(' '),
-      )
-      .filter(Boolean),
-  codeOfState = x => fold(STATES[String(x).trim().toUpperCase()] || x),
-  // one says the same as the other and something behind it, or a house number or postcode in front of it
-  holds = (long, short) => {
-    const at = ` ${long} `.indexOf(` ${short} `);
-    return at === 0 || (at > 0 && /\d/.test(long.slice(0, at)));
-  },
-  sameTown = (v, w) => {
-    const [a, b] = [partsOf(v), partsOf(w)],
-      lands = [a, b].map(l => (l.length > 1 ? countryOf(l.at(-1)) : ''));
-    if (lands[0] && lands[1] && lands[0] !== lands[1]) return false;
-    const [x, y] = [a[0] || '', b[0] || ''];
-    return holds(x, y) || holds(y, x) || alsoCalled(x).some(t => t.names.has(y));
-  },
-  sameStreet = (v, w) => {
-    const l = [partsOf(v), partsOf(w)],
-      [a, b] = l,
-      [x, y] = l.map(p => p.join(' '));
-    if (holds(x, y) || holds(y, x) || a.every(p => b.includes(p)) || b.every(p => a.includes(p))) return true;
-    if (a.some(p => /\d/.test(p) && /\p{L}/u.test(p) && b.includes(p))) return true; // what stands before it is a floor or a building
-    const [s, t] = l.map(p => (p.find(p => /\d/.test(p) && /\p{L}/u.test(p)) || p[0] || '').split(' ')),
-      [n, m] = [s, t].map(p => p.filter(w => /\d/.test(w)));
-    if (n.length && m.length && !n.some(w => m.includes(w))) return false;
-    return s.some(w => !/\d/.test(w) && !WAY.has(w) && t.includes(w));
-  },
-  SAMESPOT = {
-    land: (v, w) => (countryOf(v) && countryOf(w) ? countryOf(v) === countryOf(w) : words(v) === words(w)),
-    state: (v, w) => codeOfState(v) === codeOfState(w),
-    town: sameTown,
-    street: sameStreet,
-  };
-/**
- * Whether two places, or two events, of one name lie in one spot as far as their details say: true, false, or null when they say
- * nothing about it that can be compared. Gives the two texts when they are different: [v, w].
- */
-export function spotOf(a, b) {
-  if (!/^(place|event)$/.test(a.kind)) return null;
-  const said = facts => Object.entries(facts || {}).flatMap(([k, v]) => {
-      const t = given(v) && Object.keys(LIES).find(t => LIES[t].test(plainKey(k)));
-      return t ? [[t, String(v)]] : [];
-    }), // prettier-ignore
-    l = said(b.facts);
-  let same = null;
-  for (const [t, v] of said(a.facts)) {
-    const theirs = l.filter(x => x[0] === t).map(x => x[1]);
-    if (!theirs.length) continue;
-    if (!theirs.some(w => (SAMESPOT[t] || ((v, w) => holds(words(v), words(w)) || holds(words(w), words(v))))(v, w)))
-      return [v, theirs[0]];
-    same = true;
-  }
-  return same;
-}
 /**
  * What makes two things of one name different, in words such as “born 1961 and 1984”, or ''. a, b: { kind, facts, lat, lon }.
- * far: from how many km on two positions are two places. part: a day and an hour of that day are no difference. where: what stands
- * under Town or Address in a list tells two places apart; two sources write one address in too many ways for that.
+ * far: from how many km on two positions are two places. part: a day and an hour of that day are no difference. where: spotOf() of
+ * spots.js, for what comes from a list: there the words under Town or Address tell two places apart. Two sources write one address in
+ * too many ways for that.
  */
-export function differ(a, b, { far = 1, part = false, where = false } = {}) {
+export function differ(a, b, { far = 1, part = false, where } = {}) {
   if (agree(a, b)) return '';
   if (a.kind === 'person')
     for (const [k, w] of [
@@ -1095,7 +1069,7 @@ export function differ(a, b, { far = 1, part = false, where = false } = {}) {
     const d = km(+a.lat, +a.lon, +b.lat, +b.lon);
     if (d > far) return `${dist(d)} apart`;
   } else if (where) {
-    const l = spotOf(a, b);
+    const l = where(a, b);
     if (Array.isArray(l)) return `${l[0]} and ${l[1]}`.slice(0, 120);
   }
   return '';

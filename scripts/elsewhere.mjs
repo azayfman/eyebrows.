@@ -55,6 +55,8 @@ Antalya|TR|Olbia
 Ankara|TR|Angara
 Nice|FR|Nicaea/Nicea/Nis
 Oslo|NO|Christiania
+Geneva|CH|Genua
+Vienna|AT|Bienne
 Agadir|MA|Santa Cruz
 Iaşi|RO|Galata
 Târgu Mureş|RO|Neumarkt

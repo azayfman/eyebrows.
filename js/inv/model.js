@@ -2,7 +2,8 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, dateIn, detailKey, numbersOf, agree, differ, spotOf, given, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import { spotOf } from './spots.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 const uid = () => Math.random().toString(36).slice(2, 9),
@@ -654,7 +655,7 @@ function match(kind, label, o = {}, from) {
     if (n) return { n, twins: [] };
   }
   const like = (m.names.get(nameKey(kind, label)) || []).filter(
-    n => !o.not?.has(n.id) && !differ(n, x, { far: o.far, where: o.where }),
+    n => !o.not?.has(n.id) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
   );
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so

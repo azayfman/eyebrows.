@@ -1821,6 +1821,9 @@ function build() {
       held = !box.clientWidth;
       if (held) return;
       starting = true;
+      // shown again just now, the map still has the size it had while it was hidden, and would find no way to fit anything in
+      const { clientWidth: w, clientHeight: t } = map.getCanvas();
+      if (w !== box.clientWidth || t !== box.clientHeight) map.resize();
       run();
       starting = false;
       if (!map.isMoving()) trip = null; // it was there already, or the reader asked for less movement

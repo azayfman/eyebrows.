@@ -1174,6 +1174,10 @@ body:has(.astro.whole) .hello {
   padding: 8px 16px;
   background: var(--panel2);
 }
+.sugg .whom:first-child {
+  margin-top: -6px; /* alone in the list */
+  padding: 12px 16px;
+}
 /* the search at the top: at the right edge of the window there is only room to the left, so its list ends where the box ends */
 .goto.top .sugg {
   left: auto;

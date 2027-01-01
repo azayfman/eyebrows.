@@ -138,7 +138,9 @@ export function firsts(U) {
       const u = mat.uniforms;
       u.uAt.value.set(...s.pos);
       u.uR.value = s.r;
-      u.uOn.value = 0.9 * s.on * Math.max(0.3, s.open);
+      // from inside it is a glow on the whole sky, and must leave the night dark
+      const inside = 1 - THREE.MathUtils.smoothstep(Math.hypot(...s.pos) / s.r, 0.5, 1.6);
+      u.uOn.value = 0.9 * s.on * Math.max(0.3, s.open) * (1 - 0.72 * inside);
     },
   };
 }

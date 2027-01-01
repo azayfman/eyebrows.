@@ -435,7 +435,7 @@ export default {
     U.items.kind('part', 'Parts of the Milky Way', 55);
     const parts = PARTS.map(p => {
         const [id, name, also, mid, r, rank, text, lines, view] = p,
-          at = fromGal([mid[0] + MID[0] * 1000, mid[1], mid[2] + MID[2] * 1000]),
+          at = fromGal(mid.map((v, k) => v + MID[k] * 1000)),
           pl = place(U.anchor('milkyway:' + id, at));
         let drawn = null;
         return {
@@ -453,7 +453,7 @@ export default {
           from:
             id === 'wave'
               ? fromGal([-0.86, 0.43, 0.28])
-              : ['fermi', 'magstream'].includes(id)
+              : ['fermi', 'magstream', 'sagstream'].includes(id)
                 ? fromGal([-0.35, -0.9, 0.22])
                 : item.from,
           up: item.up,
@@ -537,9 +537,7 @@ export default {
         mist.finish();
       },
       /** How much of the line of the chosen part is drawn, 0 to 1. */
-      get line() {
-        return line.mesh.visible ? on : 0;
-      },
+      line: () => (line.mesh.visible ? on : 0),
       labels(f, add) {
         U.rel(middle, away);
         const pc = Math.hypot(...away) / PC;

@@ -527,7 +527,7 @@ export async function fusion() {
   const search = () => {
     const q = sq.value.trim(),
       every = [...S.items, ...S.back],
-      terms = searchTerms(q, land, { typing: every });
+      terms = searchTerms(q, land, { within: every, typing: true });
     if (q.length < 2 || !terms.length) return set(so);
     const { all, some } = searchItems(S.items, terms),
       old = searchItems(S.back, terms),
@@ -535,6 +535,7 @@ export async function fusion() {
       none = terms.filter(t => !every.some(t.test)),
       quoted = l => l.map(t => `“${t.say}”`).join(' and '),
       trades = terms.filter(t => t.trade),
+      begins = terms.filter(t => t.begins),
       miss = missing(),
       many = terms.length > 1,
       head = all.length
@@ -548,6 +549,7 @@ export async function fusion() {
         [
           `${head}.`,
           none.length && many && `No item has ${quoted(none)}.`,
+          begins.length > 0 && `Longer words that begin with ${quoted(begins)} count as well.`,
           ...trades.map(t => `“${t.say}” also finds victims in the line of business “${t.trade}”.`),
           miss.length && `${plural(miss.length, 'source')} could not be searched.`,
         ]

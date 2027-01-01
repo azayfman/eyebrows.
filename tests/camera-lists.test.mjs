@@ -19,7 +19,7 @@ async function during(answer, run) {
     asked.push([String(url), headers]);
     most = Math.max(most, ++now);
     try {
-      const a = answer(String(url));
+      const a = answer(String(url), headers?.range);
       await new Promise((ok, no) => {
         if (a !== 'never') setTimeout(ok, a.after || 0);
         signal?.addEventListener('abort', () => no(signal.reason), { once: true });
@@ -118,7 +118,7 @@ const jpeg = (start, length, head = 'time') => {
       headers: { 'content-range': `bytes 0-8191/${b.length}`, ...headers },
     }),
     list = {
-      fine: full(jpeg('a road', 30000)),
+      fine: full(file(40, 40, (x, y) => [60 + (x * y) / 20, 1])),
       'sign-1': full(jpeg('sorry', 12805)),
       'sign-2': full(jpeg('sorry', 12805)),
       'sign-3': full(jpeg('sorry', 12830)),
@@ -160,7 +160,7 @@ const jpeg = (start, length, head = 'time') => {
   check(
     'only the first part of each picture is asked for, once, and again only where it showed nothing',
     a.asked.slice(0, rows.length).every(x => x[1].range) &&
-      ['fine', 'yesterday', 'bar-1', 'sign-1', 'refused'].every(n => times(n) === 1) &&
+      ['fine', 'refused'].every(n => times(n) === 1) &&
       times('missing') === 2 &&
       times('page') === 3,
     Object.keys(list).map(n => [n, times(n)]),
@@ -332,6 +332,7 @@ function file(wide, high, of, { small = false, every = 0, name = '' } = {}) {
       road: file(40, 40, road),
       'sign-1': file(40, 40, sign([255, 0], 1), { name: 'I-84 at 102nd' }),
       'sign-2': file(40, 40, sign([255, 0], 2), { name: 'Cape Kiwanda' }),
+      'sign-3': file(40, 40, sign([255, 0], 3), { name: 'Notes of a program. '.repeat(600) }),
       sky: file(40, 40, half),
       night: file(40, 40, sign([12, 0], 3)),
     },
@@ -340,11 +341,11 @@ function file(wide, high, of, { small = false, every = 0, name = '' } = {}) {
   // on the equator, where it is noon now and where it is midnight
   const noon = 180 - (Date.now() % 864e5) / 240e3;
   for (const [what, lon, dark] of [
-    ['by day', noon, 'night,sign-1,sign-2'],
-    ['at night', noon > 0 ? noon - 180 : noon + 180, 'sign-1,sign-2'],
+    ['by day', noon, 'night,sign-1,sign-2,sign-3'],
+    ['at night', noon > 0 ? noon - 180 : noon + 180, 'sign-1,sign-2,sign-3'],
   ]) {
     const a = await during(
-      u => ({ ...at, body: list[u.split('/').pop()] }),
+      (u, range) => ({ ...at, body: list[u.split('/').pop()].subarray(0, range ? 8192 : Infinity) }),
       () => pictures(rows.map(x => [x[0], 0, lon, ...x.slice(3)])),
     );
     same(

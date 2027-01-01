@@ -112,10 +112,13 @@ export async function pictures(rows, { lanes = 8, wait = 20e3, time = 10 * 60e3,
     all = rows.filter(x => x[3]),
     camera = new Map(all.map(x => [x[3], x])),
     end = Date.now() + time;
-  /** What a file or its start looks like: { empty, glare, doubt }. A broken file says nothing. */
+  /** What a file or its start looks like: { empty, glare, doubt }. Only JPEG files are read, and a broken one says nothing. */
   const judge = (b, url, at) => {
     try {
-      const m = makeup(squares(b));
+      const s = squares(b);
+      // in some files the drawing begins only after many notes of the program that made them
+      if (!s) return { doubt: b[0] === 0xff };
+      const m = makeup(s);
       return { empty: empty(m, light(camera.get(url), at)), glare: m.glare, doubt: doubtful(m) };
     } catch {
       return {};

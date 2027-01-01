@@ -131,7 +131,8 @@ const many = (on, opts, n) => async () => {
     await p.waitForFunction(() => new Promise(r => setTimeout(() => r(true), 2000)));
     check(on + 'as long as nobody has scrolled to it, the number stays', (await count(p).textContent()) === String(n));
   }
-  await p.locator('.watchbox li.new').nth(3).scrollIntoViewIfNeeded();
+  // in one step: the list may be drawn anew at any moment
+  await p.evaluate(() => document.querySelectorAll('.watchbox li.new')[3].scrollIntoView({ block: 'center' }));
   check(`${on}with ${n} changed items the number goes away too`, await gone());
   check(on + 'and the list still says which are new', (await p.locator('.watchbox .newtag').count()) === n);
   /* one of many: it stands first */

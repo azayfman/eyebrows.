@@ -2,6 +2,7 @@
 import { h, set, btn, facts, num, pickFile, plural, toast, day } from '../core/dom.js';
 import { height, imperial, speed } from '../core/units.js';
 import { km } from '../core/geo.js';
+import { shortest } from '../map/measure.js';
 import { there } from '../crime/time.js';
 import * as G from './model.js';
 import { area, dist, readShapes } from './geotools.js';
@@ -13,6 +14,12 @@ const PINK = '#ff9ecb',
     const m = Math.round(s / 60);
     return s < 90 ? `${Math.round(s)} seconds` : m < 90 ? `${m} minutes` : `${Math.floor(m / 60)} h ${m % 60} min`;
   };
+
+/* Lines as their length is counted: along the shortest way between two points, which shows on the map when they are far apart. */
+const asMeasured = ({ type, coordinates: c }) => ({
+  type,
+  coordinates: type === 'LineString' ? shortest(c) : type === 'MultiLineString' ? c.map(l => shortest(l)) : c,
+});
 
 /** X: the desk, with { map(), ready(), tell(position, content), names(id, colour) }. Gives { tab, hit }. */
 export function importedFiles(X) {
@@ -206,7 +213,7 @@ export function importedFiles(X) {
           type: 'geojson',
           data: {
             type: 'FeatureCollection',
-            features: g.features.map(({ type, geometry, properties }) => ({ type, geometry, properties })),
+            features: g.features.map(({ type, geometry, properties }) => ({ type, geometry: asMeasured(geometry), properties })),
           },
         });
         const of = (kind, type, geometry, paint) =>

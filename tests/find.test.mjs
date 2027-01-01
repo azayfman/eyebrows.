@@ -153,6 +153,32 @@ for (const [on, opts] of [
     'a building is found with Go',
   );
   check(`${on}: for that OpenStreetMap was asked once`, asked.length === 1, asked);
+  // one name, several places
+  await to(
+    'Ontario',
+    '',
+    () => /Province, Canada/.test(document.querySelector('.side.r .namesakes')?.closest('.panel').textContent),
+    'Ontario is the province',
+  );
+  await p.click('.side.r .namesakes button:has-text("California")');
+  check(
+    `${on}: and the other Ontario is one press away, with a way back`,
+    await p
+      .waitForSelector('.side.r .namesakes button:has-text("Province, Canada")', { timeout: 15000 })
+      .then(() => p.locator('.side.r').innerText())
+      .then(t => /Ontario\s+California, United States/.test(t)),
+    await p.locator('.side.r').innerText(),
+  );
+  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Deselect').click());
+  await to(
+    'Bali',
+    '',
+    () => {
+      const b = [...document.querySelectorAll('.goto.top .sugg:not([hidden]) button')].map(x => x.textContent);
+      return /^Bali\s*Province, Indonesia/.test(b[0]) && b.some(x => /India$/.test(x)) && !document.querySelector('.namesakes');
+    },
+    'with Bali it asks which one, the island first',
+  );
   await to(
     'drought',
     'Board under',
@@ -343,6 +369,28 @@ for (const [on, opts] of [
   await p.waitForTimeout(4500);
   check(`${on}: the second visit is not`, !(await p.locator('.hello').count()));
   check(`${on}: welcome and Help without errors`, !errs.length, errs.join(' | '));
+  await c.close();
+}
+
+/* the Universe welcomes by itself, and has no room for a second card */
+{
+  const c = await context(br, { first: true });
+  await c.route('**/js/universe/universe.js', r => r.abort()); // the frame around it is enough here
+  const { p } = await open(c, base, '#/astro/universe');
+  await p.waitForSelector('.astro.whole');
+  await p.waitForFunction(() => window.highbrowStarted);
+  await p.waitForTimeout(6000);
+  check('a first visit that begins in the Universe has one welcome only', !(await p.locator('.hello').count()));
+  await p.click('.astro button:text-is("Night sky")');
+  check(
+    'the general one comes on the next screen',
+    await p.waitForSelector('.hello', { timeout: 15000 }).then(
+      () => true,
+      () => false,
+    ),
+  );
+  await p.click('.astro button:text-is("Universe")');
+  check('and steps aside when the Universe opens under it', await p.locator('.hello').isHidden());
   await c.close();
 }
 

@@ -1,7 +1,7 @@
 // The screen "Cameras": type a place and watch the public cameras around it, live video first.
 import { h, set, btn, panel, num, plural, fold, toast, compact } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { km } from '../core/geo.js';
+import { km, localPlaces } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
@@ -279,6 +279,16 @@ export async function cameras() {
     [groups.scrollLeft, places.scrollLeft] = held;
   }
 
+  /* London is an area with cameras here, and a park a name they carry. Both are places for the other parts of the app; a state is not. */
+  async function share({ area, text }) {
+    const l = all.cams.filter(area ? within(area) : c => c.view && c.r[7] === text),
+      round = p => l.every(c => km(c.la, c.lo, p.lat, p.lon) < NEAR),
+      mid = l[l.length >> 1],
+      p = area
+        ? (await localPlaces(area).catch(() => [])).find(x => x.same && !x.country && !x.area && round(x))
+        : mid && { name: text, lat: mid.la, lon: mid.lo };
+    if (p && round(p) && (area ? at?.area === area : at?.text === text)) goHere({ name: p.name, lat: p.lat, lon: p.lon }, 'cams');
+  }
   /** p: { name, lat, lon }, { area }, { text }, { mine } or null for everywhere. quiet: the reader did not type or press this just now. */
   function show(p, { quiet, secret } = {}) {
     at = !p
@@ -294,6 +304,7 @@ export async function cameras() {
     far = false;
     if (!quiet) wake();
     if (!quiet && at?.name) goHere({ ...at, own: secret }, 'cams');
+    if (!quiet && (at?.area || at?.text)) share(at);
     if (!quiet && !secret) {
       // the address holds the place, so that it can be kept or sent to somebody
       const s = !at

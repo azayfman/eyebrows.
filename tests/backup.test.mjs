@@ -41,6 +41,9 @@ const { base, close } = await serve(),
         cams: get('cams.mine')?.length,
         saved: get('astro.saved'),
         units: get('units'),
+        level: get('universe.level'),
+        looks: get('looks'),
+        device: ['universe.device', 'universe.save', 'saver', 'cams.auto', 'sidehid', 'camera'].filter(k => get(k) != null),
         relay: get('relay'),
         claude: secret.get('claude'),
         open: secret.kept('claude'),
@@ -57,6 +60,15 @@ const a = await device({
   units: 'us',
   relay: 'https://relay.example.com',
   here: { lat: 1, lon: 1, name: 'Nowhere', at: 1 },
+  // chosen for a strong computer on a fast line
+  'universe.level': 'high',
+  'universe.device': { chip: 'Big chip', level: 'high' },
+  'universe.save': false,
+  saver: true,
+  'cams.auto': true,
+  sidehid: true,
+  camera: { center: [2, 2], zoom: 3 },
+  looks: { daynight: true, hills: true, b3d: true },
 });
 await a.p.evaluate(async () => {
   const G = await import('./js/inv/model.js'),
@@ -111,11 +123,18 @@ check(
   text.includes('keys.json') && !text.includes('sk-ant') && !text.includes('relay.example'),
 );
 check('a place looked at a moment ago stays here', !text.includes('Nowhere'));
+check(
+  'and what was chosen for this device',
+  !/universe\.(level|device|save)|saver|cams\.auto|sidehid|Big chip|hills/.test(text) && text.includes('daynight'),
+);
 check('no errors where it was saved', !a.errs.length, a.errs.join(' | '));
 await a.br.close();
 
 // another device, with something of its own
-const b = await device({ 'fus.words': ['Airbus', 'boeing'], 'fus.off': ['gdacs'] }, phone);
+const b = await device(
+  { 'fus.words': ['Airbus', 'boeing'], 'fus.off': ['gdacs'], 'universe.level': 'low', looks: { hills: false, names: false } },
+  phone,
+);
 await load(b.p, full);
 const ask = b.p.locator('dialog[aria-label="What should be loaded?"]');
 let t = await ask.innerText();
@@ -146,7 +165,12 @@ check(
   s.words.join() === 'Airbus,boeing' && s.cams === 1 && s.saved.join() === 'jupiter',
   s,
 );
-check('choices come from the file', s.units === 'us', s);
+check('choices come from the file', s.units === 'us' && s.looks.daynight === true, s);
+check(
+  'but what suits this device stays as it was',
+  s.level === 'low' && !s.device.length && s.looks.hills === false && !('b3d' in s.looks) && s.looks.names === false,
+  s,
+);
 check(
   'keys work at once and are kept locked',
   s.claude === 'sk-ant-test-1' && !s.open && s.locked && s.relay === 'https://relay.example.com',
@@ -180,6 +204,10 @@ const bad = await b.p.evaluate(async () => {
             units: ['us'],
             'cams.mine': 'no',
             case: 'x',
+            // files from before these stayed out
+            'universe.level': 'high',
+            saver: true,
+            looks: { hills: true, b3d: true, shade: true },
           },
         }),
       ],
@@ -199,6 +227,11 @@ check(
     s.cams === 1 &&
     s.saved.join() === 'jupiter,mars' &&
     s.words.join() === 'Airbus,boeing,Kiev',
+  s,
+);
+check(
+  'an older file that still has the settings of its device does not change them either',
+  s.level === 'low' && !s.device.length && s.looks.hills === false && !('b3d' in s.looks) && s.looks.shade === true,
   s,
 );
 

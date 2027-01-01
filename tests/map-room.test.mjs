@@ -296,7 +296,7 @@ const jobs = [
 
   /* the scale bar is as long as it says, in the middle of what is free, also beside a board and in the other unit */
   async () => {
-    const { ctx, p } = await start('#/map/seismic', { ...phone, viewport: { width: 844, height: 390 } }),
+    const { ctx, p } = await start('#/map/crime', { ...phone, viewport: { width: 844, height: 390 } }),
       // how long the bar is, and how long it has to be for what it says
       scale = () =>
         p.evaluate(() => {

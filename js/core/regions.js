@@ -48,7 +48,7 @@ Aimeliik|Region|PW|7.4|134.5|134.5|7.4|134.6|7.5
 Ainaro|District|TL|-9|125.6|125.4|-9.2|125.7|-8.8
 Airai|Region|PW|7.4|134.6|134.5|7.4|134.6|7.4
 Aishihik Lake|Lake||61.5|-137.2|-137.5|61.2|-137|61.7
-Aitutaki|Region|CK|-19.3|-158.9|-159|-19.3|-158.9|-19.2
+Aitutaki|Region|CK|-18.9|-159.8|-159.9|-19|-159.7|-18.8
 Aiwo|Region|NR|-0.5|166.9|166.9|-0.5|166.9|-0.5
 Ajdabiya|Municipality|LY|29|21.7|18.5|27|25|31.3
 Ajloun/Ajlun|Province|JO|32.3|35.8|35.6|32.2|35.9|32.4
@@ -2632,7 +2632,7 @@ Paktika|Province|AF|32.5|68.7|67.8|31.6|69.5|33.4
 Palauli|Region|WS|-13.7|-172.5|-172.6|-13.8|-172.2|-13.6
 Palawan Island|Island||9.7|118.6|117.2|8.4|119.7|11.3
 Palmer Land|Region||-71.7|-65.9|-71.8|-74.5|-60|-68.8
-Palmerston Island/Palmerston|Region|CK|-18.9|-159.8|-159.8|-18.9|-159.8|-18.8
+Palmerston Island/Palmerston|Region|CK|-18.1|-163.2|-163.3|-18.2|-163.1|-18
 Palmyra Atoll|Region|UM|5.9|-162.1|-162.1|5.9|-162.1|5.9
 Pamir mountains|Mountains||38.3|74.1|71.2|37.1|77|39.6
 Pampas|Plain||-32.7|-62.4|-68|-39.9|-56.7|-25.5

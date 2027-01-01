@@ -78,6 +78,9 @@ const FIXED = {
     'White Sea|': [65.5, 38],
     'Transantarctic Mountains|': [-84.3, 166.5],
     'Pitcairn Islands|PN': [-25.1, -130.1], // the only one with people on it
+    // in the file the shape of Aitutaki is called Palmerston, and the one of Manuae Aitutaki
+    'Aitutaki|CK': [-18.9, -159.8, -159.9, -19, -159.7, -18.8],
+    'Palmerston Island|CK': [-18.1, -163.2, -163.3, -18.2, -163.1, -18],
   };
 const add = (names, kind, cc, polys, at) => {
   // some kinds are given in two languages or ways, as "Voivodeship|Province"

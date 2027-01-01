@@ -7,7 +7,7 @@ Abajo Mountains|Mountains|US|37.85|-109.55
 Abau|Village|PG|-10.04|148.57
 Abaí|Town|PY|-26.03|-55.94
 Abbey Road|Street|GB|51.53|-0.18
-Aboa Station|Research station|AQ|-75.05|-13.42
+Aboa/Aboa Station|Research station|AQ|-73.04|-13.41
 Abra Pampa|Town|AR|-22.72|-65.7
 Abruka|Island|EE|58.15|22.51
 Absheron peninsula|Peninsula|AZ|40.4|49.89|49.4|40.2|50.4|40.6
@@ -42,7 +42,7 @@ Ailsa Craig|Island|GB|55.25|-5.12
 Ain al-Asad/Al Asad Air Base|Base|IQ|33.79|42.44
 Aiplspitz|Mountain|DE|47.67|11.92
 Aiquile|Town|BO|-18.19|-65.18
-Aitutaki/Aitutaki Atoll/Aitutaki Islands|Island|CK|-18.86|-159.79
+Aitutaki Atoll/Aitutaki Islands|Region|CK|-18.9|-159.8|-159.9|-19|-159.7|-18.8
 Akchâr|Desert|MR|20.73|-11.81|-13.6|19.6|-10|21.9
 Akimiski Island|Island|CA|52.98|-81.38|-82|52.7|-80.7|53.2
 Akkuyu/Akkuyu Nuclear Power Plant|Nuclear power plant|TR|36.14|33.54

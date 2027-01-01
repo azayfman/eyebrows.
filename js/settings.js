@@ -248,6 +248,23 @@ export function show(at) {
       h('option', { value: 'us', selected: imperial() }, 'Miles, feet and Fahrenheit'),
     ),
     h('p', { class: 'note' }, 'Used everywhere from now on. Distances in space stay in kilometres and light years.'),
+    h('h3', 'Dark or light'),
+    h(
+      'select',
+      {
+        'aria-label': 'Dark or light',
+        onchange: e => {
+          put('look', e.target.value === 'dark' ? undefined : e.target.value);
+          dispatchEvent(new Event('hb:look')); // js/look.js
+        },
+      },
+      [
+        ['dark', 'Dark'],
+        ['light', 'Light'],
+        ['device', 'As this device has it'],
+      ].map(([v, t]) => h('option', { value: v, selected: v === pref('look', 'dark') }, t)),
+    ),
+    h('p', { class: 'note' }, 'Light is easier to read in the sun. Maps, the graph and pictures of the sky stay dark.'),
     h('h3', 'Save data'),
     h(
       'label',

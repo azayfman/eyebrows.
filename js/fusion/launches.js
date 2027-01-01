@@ -1,6 +1,7 @@
 import { countBy } from '../core/charts.js';
 import { day, fold, num, plural, when } from '../core/dom.js';
 import { MONTHS } from './when.js';
+import { COMPARES, sidesIn } from './parts.js';
 import { hasWord, plainText, wordsIn } from './words.js';
 // Questions about rocket launches, for the built-in analyst: whether a question is one, what its words mean then, and the answer.
 // All of it reads small letters without accents, with the short forms written out ("when's" is "when is").
@@ -46,7 +47,7 @@ const ROCKETS = new RegExp(
   },
   FLYER = new RegExp(`\\b(${Object.keys(FLYERS).join('|')})s?\\b`, 'gi'),
   // "Crew-14" and "flight 17" are names as well
-  NUMBERED = /\b(flight|crew|transporter)[ -]?#?(\d{1,3})\b(?! (?:launch|flight|rocket|day|week|month)s?\b)/gi,
+  NUMBERED = /\b(flight|crew|transporter|bandwagon)[ -]?#?(\d{1,3})\b(?! (?:flight|rocket|day|week|month)s?\b)/gi,
   // places that the list writes in another way: the sayings of the reader, and the word to look for
   SITES = { kourou: 'guiana', ksc: 'kennedy', 'boca chica': 'starbase', sriharikota: 'dhawan' },
   SITE = new RegExp(`\\b(${Object.keys(SITES).join('|')})\\b`, 'gi');
@@ -241,7 +242,8 @@ export const IDLE =
   liftoff takeoff blast blasts blasting lifts lifting lifted taking takes took off orbit vehicle vehicles launcher launchers spacecraft
   spaceship spaceships spaceflight spaceflights site sites pad pads location locations spaceport spaceports carry carries carrying carried
   payload payloads include included includes including type types company companies provider providers operator operators agency agencies
-  nation nations behind prepare prepares preparing attempt attempts attempted global globally worldwide reach reaches go`.split(
+  nation nations behind t-0 t-minus compare compared comparing comparison versus share shares percentage percent proportion fraction
+  lead leads leading winning wins race prepare prepares preparing attempt attempts attempted global globally worldwide reach reaches go`.split(
     /\s+/,
   );
 /** Whether a question is about the past and not about what comes. */
@@ -292,7 +294,7 @@ export function namesIn(text) {
   return { all: [...new Map(all.map(n => [n.key + (n.re || ''), n])).values()], named, left };
 }
 /** The names as tests: { say, test(item) }. list: the launches collected. */
-const testsOf = (names, list) =>
+export const testsOf = (names, list) =>
   names.all.map(n => {
     const re = n.re && new RegExp(` ${n.re} `),
       inName = i => re.test(plainText(i.title)),
@@ -344,6 +346,7 @@ const nthOf = n => ORDER[n - 1] || `${num(n)}${/1[123]$/.test(n) ? 'th' : ['th',
 function orderIn(s) {
   const t = s.replace(/\b(first|second|last|1st|2nd) (time|stage|half|quarter|wom[ae]n|m[ae]n)\b/g, ' ');
   if (/\bafter (the )?next\b/.test(t)) return { nth: 2, next: true };
+  if (/\b(second|2nd)[ -](last|latest)\b/.test(t)) return { nth: 2, end: true, word: 'second to last' };
   const many = new RegExp(
       `\\b(next|upcoming|coming|first|earliest|last|latest|past|previous|recent|final) (\\d{1,2}|${NUMBERS.slice(1).join('|')})\\b`,
     ).exec(t),
@@ -381,19 +384,40 @@ const ASKS_BY =
  * s: the question, names: namesIn(s), rest: its other words, terms(words, within): these as tests, byName: it does not say "launch",
  * time: see timeIn(), here(item): whether it starts in a place meant, at: " from Florida", lack(ids, state): what could not be checked.
  */
-export function launches({ s, x, now, names, rest, terms, byName, time, today, here, at, lack }) {
+export function launches({ s, q, x, now, names, rest, figures, sides, terms, byName, time, today, here, at, lack }) {
   const state = x.state.launches || {},
     pool = [...x.items, ...x.back].filter(i => i.feed === 'launches'),
-    tests = testsOf(names, pool);
+    /* All of them, also when the question leaves some out: as far back and ahead as the list goes. */
+    listed = (x.whole || pool).filter(i => i.feed === 'launches');
+  let tests = testsOf(names, pool);
   /* ---- words that stand in no launch: another subject, or an everyday word that is left out and named ---- */
   let out = '';
   const lost = /\bfail/.test(s) || rest.some(w => BANG.test(fold(w))), // “Any failed launches?”, “Did Starship explode?”
     reported = l =>
       x.items.some(i => i.feed !== 'launches' && here(i) && tests.every(t => t.test(i)) && l.every(w => hasWord(i, w)));
   if (!byName && otherThing({ s, rest, pool, names, reported, countries: x.countries, time })) return null;
+  /* ---- two sides: "China or SpaceX" ---- */
+  const chain = sidesIn(q, [
+      ...names.all.map((n, k) => ({ said: n.said, say: `“${tests[k].say}”`, test: tests[k].test, name: n })),
+      ...sides,
+    ]),
+    versus = chain.length > 0 && COMPARES.test(s),
+    // no launch is from China and by SpaceX, so one of them is enough
+    either = !versus && chain.some(c => c.name) && !pool.some(i => chain.every(c => c.test(i)));
+  if (versus || either) {
+    const others = sides.filter(p => !chain.some(c => c.said === p.said));
+    tests = tests.filter((t, k) => !chain.some(c => c.name === names.all[k]));
+    here = i => chain.some(c => c.test(i)) && (!others.length || others.some(p => p.test(i)));
+    at = ` of ${chain.map(c => c.say).join(' or ')}${others.length ? ` from ${others.map(p => p.say).join(' or ')}` : ''}`;
+  }
   if (rest.length) {
     const l = terms(rest, pool),
-      known = w => pool.some(l[rest.indexOf(w)].test),
+      // one word can be several terms ("Transporter-17"), and together they have to stand in one launch
+      termsIn = w => l.filter(t => t.say === w || (!t.say.includes(' ') && w.split(/[^\p{L}\p{N}]+/u).includes(t.say))),
+      known = w => {
+        const own = termsIn(w);
+        return own.length > 0 && pool.some(i => own.every(t => t.test(i)));
+      },
       // what the newspapers write about a launch with exactly these words
       told =
         (!rest.every(known) || !pool.some(i => here(i) && [...tests, ...l].every(t => t.test(i)))) &&
@@ -415,11 +439,13 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
       // "rocket science"
       if (![FLY, ASKS_WHEN, PAST, /\b(how many|number|count|list|time)\b/].some(re => re.test(s))) return null;
       if (!sure && DOES.test(s)) return null;
-      const say = strange.map(w => `“${w}”`);
+      const say = strange.map(w => `“${w}${/^\p{L}(\.\p{L})+$/u.test(w) ? '.' : ''}”`); // L.A.
       out = `No launch on the list has ${say.join(' or ')}, so I left ${say.length > 1 ? 'these words' : 'that word'} out.\n`;
     }
     rest = rest.filter(w => !strange.includes(w) && !BANG.test(fold(w)));
   }
+  if (figures.length) out += `I could not use ${figures.join(' and ')}, so I left ${figures.length > 1 ? 'them' : 'it'} out.\n`;
+  for (const [typed, as] of time?.read || []) out += `I read “${typed}” as ${as}, with the day first.\n`;
   const said = l => l.map(w => `“${w}”`),
     all_ = [...tests, ...terms(rest, pool)],
     with_ = all_.length
@@ -441,9 +467,9 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     line = i =>
       `${i.title}, ${i.loose ? `${i.said || `around ${day(i.at)}`}, day not fixed yet` : i.said || when(i.at)}${/failure/i.test(i.status || '') ? `, ${i.status.toLowerCase()}` : ''}`,
     next = plan.find(i => fits(i)) || plan[0],
-    first = flown.at(-1)?.at, // as far back as the list goes
-    to = plan.at(-1)?.at, // and as far ahead
-    order = orderIn(time ? time.left : s),
+    first = listed.filter(up).reduce((t, i) => Math.min(t, i.at), Infinity), // as far back as the list goes
+    to = listed.filter(i => !up(i)).reduce((t, i) => Math.max(t, i.at), -Infinity), // and as far ahead
+    order = orderIn(time ? time.left.replace(/\s+/g, ' ').replace(time.also || ' ', ' ') : s),
     // "the last launch in January" can still lie ahead: there "last" is the order and not the time
     tense = order && !order.next && time ? time.left.replace(ORDERS, ' ') : s.replace(PASSED, ' after ').replace(OF_MONTH, ' '),
     before = (PAST.test(tense) && !COMING.test(tense)) || lost || /\bsuccess|\bsucceeded/.test(s),
@@ -483,6 +509,57 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     },
     many = /\b(how many|how often|numbers?|total|count)\b/.test(s),
     well = i => (/success/i.test(i.status || '') ? ', successful' : '');
+
+  if (time?.also) out += `I only looked at one time, ${p.text}, and left “${time.also}” out.\n`;
+
+  /* ---- "Who launched more, China or SpaceX?" ---- */
+  const share =
+    /\b(what|which|how big a|how large a) (shares?|proportion|fraction|part)\b|\b(share|proportion|fraction) of\b|\bpercent(age)?\b/.test(
+      s,
+    );
+  if (versus || (share && (names.all.length || sides.length))) {
+    const fit = i => within(i, p) && all_.every(t => t.test(i)) && (!lost || /failure/i.test(i.status || '')),
+      // what has flown, what is planned, or both where the question leaves it open
+      past = flown.filter(i => fit(i) && (versus ? here(i) : true)),
+      soon_ = plan.filter(i => fit(i) && (versus ? here(i) : true)),
+      onlyPast = p ? p.to <= now : before,
+      onlyAhead = p ? p.from > now : !before && COMING.test(s),
+      upTo = p ? ` ${p.text}` : '',
+      count = (l, when_) => {
+        const n = chain.map(c => [c.say, l.filter(c.test).length]).sort((a, b) => b[1] - a[1]),
+          twice = l.filter(i => chain.filter(c => c.test(i)).length > 1).length,
+          lead = !l.length
+            ? ''
+            : n[0][1] === n[1][1]
+              ? ` ${n.length > 2 ? 'The first two have' : 'Both have'} the same number.`
+              : ` ${n[0][0][0].toUpperCase()}${n[0][0].slice(1)} ${when_ === 'Planned' ? 'has' : 'had'} more${n.length > 2 ? ' than any other of them' : ''}.`;
+        return `${when_}${when_ === 'Flown' && !p ? ` since ${day(first)}, which is as far back as the list goes` : when_ === 'Planned' && !p ? ` until ${day(to)}, where the list ends` : upTo}: ${n.map(([who, k]) => `${who} ${num(k)}`).join(', ')}.${lead}${twice ? ` ${some(twice)} ${twice > 1 ? 'count' : 'counts'} for more than one of them.` : ''}`;
+      },
+      part = (l, when_) => {
+        const own = l.filter(i => here(i) && tests.every(t => t.test(i)));
+        return [
+          own,
+          `${when_}${upTo || (when_ === 'Flown' ? ` since ${day(first)}` : ` until ${day(to)}`)}: ${num(own.length)} of ${some(l.length)}${at}${with_}${l.length ? `, ${Math.round((100 * own.length) / l.length)} percent` : ''}.`,
+        ];
+      },
+      short = p && p.from < first && p.to > first ? ` The list goes back to ${day(first)} only.` : '';
+    if (p?.to <= first)
+      return done({
+        t: `The list of launches that have flown goes back to ${day(first)} only, so I cannot compare what flew ${p.text}.`,
+      });
+    if (versus)
+      return done({
+        t: [!onlyAhead && count(past, 'Flown') + short, !onlyPast && count(soon_, 'Planned')].filter(Boolean).join('\n'),
+        items: [...(onlyAhead ? [] : past), ...(onlyPast ? [] : soon_)],
+      });
+    const everyone = l => l.filter(i => within(i, p)),
+      a = !onlyAhead && part(everyone(flown), 'Flown'),
+      b = !onlyPast && part(everyone(plan), 'Planned');
+    return done({
+      t: [a && a[1] + short, b && b[1]].filter(Boolean).join('\n'),
+      items: [a, b].filter(Boolean).flatMap(l => l[0]),
+    });
+  }
 
   /* ---- how many a week, and who launches the most ---- */
   const unit = /\b(?:per|a|each|every) (day|week|month|year)\b/.exec(s)?.[1],

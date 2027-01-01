@@ -1487,8 +1487,17 @@ export async function fusion() {
       return claude(rec, m, turn);
     }
     letGo(); // the newest answer is the one to read
-    const a = analyst(q, view()),
-      t = a?.t || 'I match words and count, and found nothing to match in that question. Name a country, a person or a topic.',
+    let a;
+    try {
+      a = analyst(q, view());
+    } catch (e) {
+      console.error(e); // never a question without an answer
+      a = {
+        t: 'I could not work out that question. Please ask it in other words, for example with a full date or without short forms.',
+      };
+    }
+    const t =
+        a?.t || 'I match words and count, and found nothing to match in that question. Name a country, a person or a topic.',
       ai = h('div', { class: 'viaclaude' });
     Object.assign(rec, { t, gap: a?.gap, items: a?.items });
     keepTalk();

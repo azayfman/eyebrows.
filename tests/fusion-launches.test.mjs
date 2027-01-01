@@ -110,7 +110,13 @@ const view = {
     first: true,
     countries: land,
   },
-  ask = q => analyst(q, view) || { t: '' },
+  ask = q => {
+    try {
+      return analyst(q, view) || { t: '' };
+    } catch (e) {
+      return { t: `no answer: ${e}` };
+    }
+  },
   LEO = 'Amazon Leo 5',
   S17 = 'Flight 17',
   VEGA = 'Iride 1';
@@ -286,6 +292,51 @@ const TABLE = [
   ['exciting launches in January', LEO, 5, /^No launch on the list has “exciting”, so I left that word out\.\n5 launches/],
   ['How many boring launches were there in 2026?', VEGA, 7, /“boring”, so I left that word out/],
   ['How much does the next Falcon 9 launch cost?', LEO, 3, /“cost”, so I left that word out/],
+  // short forms and figures, which are no words on their own
+  ['launches on 7.1.', LEO, 1, /^1 launch planned on 7 Jan 2027\.$/i],
+  ['launches on 7/1', LEO, 1, /^I read “7\/1” as 7 January, with the day first\.\n1 launch planned on 7 Jan 2027\./i],
+  ['launch T-0', LEO, 9],
+  ['launches in L.A.', LEO, 9, /^No launch on the list has “L\.A\.”, so I left that word out/i],
+  ['launch in 2.5 hours', LEO, 9, /^No launch is planned in the next 2\.5 hours/i],
+  ['launches on 31/13', LEO, 9, /^I could not use “31\/13”, so I left it out/i],
+  ['launches at 9:30', LEO, 9, /^I could not use “9:30”, so I left it out/i],
+  // what is to be left out
+  ['launches without Amazon Leo', 'Weather 2', 8, /^Left out, as you asked: “Amazon Leo”, 1 launch\.\nThe next launch/i],
+  ['launches not in January', 'Radar 4', 4, /^Left out, as you asked: “in January”/i],
+  ['launches except SpaceX', 'SatNet 10', 5, /^Left out, as you asked: “SpaceX”, 7 launches/i],
+  ['non-SpaceX launches', 'SatNet 10', 5, /^Left out, as you asked: “SpaceX”/i],
+  ["next launch that isn't SpaceX", 'SatNet 10', 5],
+  ['launches this month but not from China', LEO, 4, /^Left out, as you asked: “from China”/i],
+  [
+    'SpaceX launches without Starlink in January',
+    LEO,
+    2,
+    /^Left out, as you asked: “Starlink”.*\n2 launches with “SpaceX” planned in January/i,
+  ],
+  ['launches not between the 8th and the 20th', LEO, 7],
+  ['launches without cheese', LEO, 9, /^No launch on the list fits “cheese”, so there was nothing to leave out/i],
+  ['What launches in January and on a Friday?', LEO, 5, /“(on )?(a )?Friday”/i],
+  ['launches today and tomorrow', LEO, 9, /^No launch is planned in the next 24 hours and tomorrow/i],
+  // two sides
+  ['Who launched more, China or SpaceX', '', 5, /^Flown since 6 Dec 2026, .*: “SpaceX” 3, China 2\. “SpaceX” had more\.$/i],
+  ['did China launch more than SpaceX?', '', 5, /: “SpaceX” 3, China 2\. “SpaceX” had more/i],
+  ['us vs china launches', '', 11, /the United States 3, China 2/i],
+  [
+    'China vs US launches',
+    '',
+    11,
+    /the United States 3, China 2.*\nPlanned until 31 Mar 2027, .*: the United States 5, China 1\. The United States has more/i,
+  ],
+  [
+    'who launched more in December, Russia or China',
+    '',
+    2,
+    /^Flown in December 2026: China 2, Russia 0\. China had more\. The list goes back to 6 Dec 2026 only/i,
+  ],
+  ['who has more launches in January, China or Japan?', '', 1, /Planned in January 2027: China 1, Japan 0\. China has more/i],
+  ['launches by SpaceX or Rocket Lab in January', LEO, 4, /^4 launches of “SpaceX” or “Rocket Lab” planned in January/i],
+  ['what share of launches is Chinese', '', 3, /^Flown since 6 Dec 2026: 2 of 7 launches from China, 29 percent/i],
+  ['second last launch', 'Night Owl', 7, /^The second to last launch/i],
 ];
 /* As it is typed on a phone or by somebody in a hurry: a curly apostrophe or none, and small letters. */
 const forms = q => [
@@ -415,6 +466,58 @@ for (const [q, want] of [
   );
 }
 /* ---- times that were not known before ---- */
+/* ---- how strong the earthquakes asked about have to be ---- */
+const MAGS = [6.6, 6.5, 6.1, 5.5, 5, 4.6, 3.1, 2.7],
+  shakes = {
+    ...view,
+    items: [
+      ...view.items.filter(i => i.feed !== 'quakes'),
+      ...MAGS.map((mag, i) =>
+        item('quakes', `M ${mag.toFixed(1)}, ${10 + i} km N of ${i % 2 ? 'Town, Japan' : 'Place, Chile'}`, d(12, 31, i), { mag }),
+      ),
+    ],
+  };
+for (const [q, ...want] of [
+  ['Earthquakes above 6.5', 6.6, 6.5],
+  ['earthquakes above 6', 6.6, 6.5, 6.1],
+  ['earthquakes over 6,5', 6.6, 6.5],
+  ['M6.5+', 6.6, 6.5],
+  ['M6.5+ quakes', 6.6, 6.5],
+  ['quakes stronger than 5.5', 6.6, 6.5, 6.1, 5.5],
+  ['quakes > 6', 6.6, 6.5, 6.1],
+  ['anything above magnitude 6?', 6.6, 6.5, 6.1],
+  ['magnitude 6 or more', 6.6, 6.5, 6.1],
+  ['earthquakes with a magnitude of 6.5 or higher', 6.6, 6.5],
+  ['earthquakes of at least 6.5 on the Richter scale', 6.6, 6.5],
+  ['earthquakes bigger than six', 6.6, 6.5, 6.1],
+  ['6+ quakes', 6.6, 6.5, 6.1],
+  ['magnitude 6 earthquakes', 6.6, 6.5, 6.1],
+  ['M 6.1 earthquake', 6.1],
+  ['quakes between 5 and 6', 5.5, 5],
+  ['quakes from magnitude 4.5 to 5.5', 5.5, 5, 4.6],
+  ['earthquakes below 3', 2.7],
+  ['quakes weaker than 3.5', 3.1, 2.7],
+  ['earthquakes above 6.5 in Japan', 6.5],
+  ['earthquakes above 6 not in Japan', 6.6, 6.1],
+  ['earthquakes above 6 yesterday', 6.6, 6.5, 6.1],
+  ['earthquakes', 6.6, 6.5, 6.1, 5.5, 5, 4.6],
+]) {
+  const a = analyst(q, shakes),
+    got = (a?.items || []).filter(i => i.feed === 'quakes').map(i => i.mag);
+  check(`"${q}" are the right ones`, got.join() === want.join(), [a?.t, got.join()]);
+}
+for (const [q, says] of [
+  ['earthquakes above 7', /^No earthquake of M 7 or more .*The strongest on the list: M 6\.6\.$/],
+  ['any 7.1 quakes?', /^No earthquake of M 7\.1 .*The strongest on the list: M 6\.6\.$/],
+  ['earthquakes below 3', /^1 earthquake below M 3 .*Below M 4\.5 the list only has those in and around the United States/],
+  ['earthquakes not in Japan', /^Left out, as you asked: “in Japan”\.\n3 earthquakes of M 4\.5 or more/],
+  ['headlines without Chewy', /^Left out, as you asked: “Chewy”/],
+  ['homes without power', /^(?!Left out)/],
+]) {
+  const a = analyst(q, shakes);
+  check(`"${q}" says so`, says.test(a?.t), a?.t);
+}
+
 const say = t => (t === Infinity ? 'open' : new Date(t).toLocaleDateString('sv'));
 for (const [q, want] of [
   ['from january to march 2027', '2027-01-01 2027-04-01'],

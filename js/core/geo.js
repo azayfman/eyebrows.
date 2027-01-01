@@ -751,7 +751,8 @@ const readAreas = text =>
     .map(l => l.split('|'))
     .map(([names, kind, cc, lat, lon, ...box]) => ({
       names: names.split('/'),
-      fold: names.split('/').map(plain),
+      // “River Danube” as well as “Danube River”
+      fold: names.split('/').flatMap(x => (/ River$/.test(x) ? [plain(x), `river ${plain(x.slice(0, -6))}`] : plain(x))),
       kind,
       cc,
       lat: +lat,
@@ -1051,8 +1052,10 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     const same = meant && !loose;
     if (loose) like = meant ? { n: 5, plainly: true, named: true } : like?.n > 3 ? { ...like, n: 2 } : null;
     if (loose && !like) continue;
-    const big = Math.min(3e5, span(a.box)) * asTyped(a.names), // the larger of two with the same name stands first
-      known = /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
+    const river = a.kind === 'River',
+      // the larger of two with the same name stands first, and whoever types "Ohi" rather means the state than the river
+      big = Math.min(river && !same ? 1e5 : 3e5, span(a.box)) * asTyped(a.names),
+      known = !river && /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
     out.push({
       name: a.names[0],
       sub: [

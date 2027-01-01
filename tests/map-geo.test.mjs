@@ -428,7 +428,8 @@ const found = await p.evaluate(async OTHER => {
   check('every line of the list of regions is whole', rows.length > 3900 && !broken.length, broken.slice(0, 9));
 }
 /* Where places lie, from other maps and not from the lists: name, latitude, longitude, and how many km off the spot may be. Seas and islands on
-   both sides of the date line, groups of islands whose name stood at the smallest of them, and mountains with their middle beside them. */
+   both sides of the date line, groups of islands whose name stood at the smallest of them, mountains with their middle beside them, and great rivers,
+   which give way to a country or a state of the same name. */
 const LIES = `
 Ross Sea|-75|-175|300
 Bering Sea|59|-178|300
@@ -477,7 +478,17 @@ Pernambuco|-8.3|-38|150
 Ceara|-5.2|-39.5|150
 Maranhao|-5|-45.3|150
 Henan|33.9|113.5|150
-Paraguay|-22|-60|300`
+Paraguay|-22|-60|300
+Danube|44.8|20.5|30
+River Danube|44.8|20.5|30
+Nile|21.8|31.3|30
+Mekong River|18|102.6|30
+Yangtze|30.6|114.3|30
+Jordan River|32.3|35.6|30
+Columbia River|45.6|-121.2|30
+River Nile|17.6|33.8|100
+Jordan|30.8|36.4|100
+Mississippi|32.9|-89.7|100`
     .trim()
     .split('\n')
     .map(l => l.split('|')),
@@ -544,7 +555,7 @@ Uruzgan, Afghanistan|32.63|65.87`
     led = Object.entries(TAKEN).filter(([, city], i) =>
       spots[LIES.length + SEATS.length + i].some(o => city.split('|').includes(o[0])),
     );
-  check(`${LIES.length} seas, islands, mountains and provinces are where they are on other maps`, !wrong.length, wrong);
+  check(`${LIES.length} seas, islands, mountains, rivers and provinces are where they are on other maps`, !wrong.length, wrong);
   check('a province has its capital in it, and not that of its neighbour', !out.length, out);
   check('the name of another place does not lead to a city that was once called so', !led.length, led);
 }

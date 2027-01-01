@@ -109,7 +109,6 @@ Ama Dablam/Ama Dablan|Mountain|NP|27.86|86.86
 Amager|Island|DK|55.62|12.62
 Amami|Island|JP|28.3|129.4|129.1|28.1|129.8|28.6
 Amatignak Island|Island|US|51.26|-179.11
-Amazon River|River||-3.1|-60|-73.5|-5|-50|0.5
 Amazonia/Amazon rainforest/The Amazon|Region||-4|-62|-78|-16|-48|6
 Amba Alagi/Āmba Ālagē|Mountain|ET|12.98|39.55
 Amba Farit|Mountain|ET|10.95|39.1
@@ -3617,7 +3616,6 @@ Rinconada|Town|AR|-22.43|-66.17
 Rio Grande Valley/Lower Rio Grande Valley|Valley|US|26.3|-98.2|-99.2|25.8|-97.1|26.9
 Risnjak|Mountain|HR|45.43|14.62
 Ritacuba Blanco|Mountain|CO|6.49|-72.3
-River Thames/Thames|River|GB|51.5|-0.1|-2.1|51.3|0.7|51.8
 Rivercess|Town|LR|5.46|-9.58
 Riverton|Town|US|43.03|-108.4
 Rmeilan|Base|SY|37|41.96

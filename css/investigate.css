@@ -259,24 +259,24 @@
 }
 
 /* The results of a search: one part for each lookup, one line for each thing it found */
-.found {
+.finds {
   border-top: 1px solid var(--line);
   border-image: var(--fade);
   padding: 9px 0 6px;
 }
-.found > h3 {
+.finds > h3 {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 1px 9px;
   margin: 0 0 3px;
 }
-.found > h3 .cnt {
+.finds > h3 .cnt {
   margin-left: auto;
   font: 500 12px/1.35 var(--mono);
   color: var(--hot2);
 }
-.found p.fine {
+.finds p.fine {
   margin: 2px 0;
 }
 .fine.more summary {
@@ -341,18 +341,27 @@
   gap: 5px;
   max-width: 45%;
 }
-.gaps {
-  border-top: 1px solid var(--line);
-  border-image: var(--fade);
-  padding: 6px 0;
+/* the lookups that gave no answer */
+.noanswer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 8px 14px;
+  border: 1px solid #f0b5418c;
+  border-radius: 14px;
+}
+.noanswer > p {
+  margin: 0;
 }
 .panel .fine .warn {
   color: var(--warn);
 }
 @media (max-width: 860px), (pointer: coarse) {
   .hit .does .btn,
-  .found .btn,
-  .gaps .btn {
+  .finds .btn,
+  .noanswer .btn {
     min-height: 40px;
   }
   /* two buttons beside a long name leave no room for it */

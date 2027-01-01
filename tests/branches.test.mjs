@@ -159,9 +159,20 @@ await Promise.all([
       say = await p.textContent('.branches .note.warn');
     check('without the picture of the page the rest is still drawn', l.map(b => b.title).join(' | ') === 'May use, by its own list | Mail | Name servers | Host and addresses', l); // prettier-ignore
     check('and it says what is missing and why', /missing here: sites its page loads from and links to/.test(say) && /5 pages a day/.test(say) && !asked, { say, asked }); // prettier-ignore
-    const note = 'details[data-recipe="sites"] p.fine >> nth=1';
     await p.click('details[data-recipe="sites"] summary');
-    check('the step-by-step search says so beforehand', /the 5 sites of today are used up/.test(await p.textContent(note)), await p.textContent(note)); // prettier-ignore
+    check(
+      'the step-by-step search says so beforehand',
+      await p
+        .waitForFunction(
+          () => /the 5 sites of today are used up/.test(document.querySelector('details[data-recipe="sites"]').textContent),
+          null,
+          { timeout: 5000 },
+        )
+        .then(
+          () => true,
+          () => false,
+        ),
+    );
     await ctx.close();
   })(),
 ]);

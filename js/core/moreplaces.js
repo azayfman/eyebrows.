@@ -4914,7 +4914,7 @@ Bueng Kum|TH|Ban Bueng Kum/Ban Cum
 Bugulma|RU|Bugul'ma
 Bukit Bintang|MY|Starhill/Star Hill
 Bukit Kerinchi|MY|Bangsar South
-Bungo-Takada-shi|JP|Bungo-Takata/BungoTakada
+Bungo-Takada|JP|Bungo-Takata/BungoTakada
 Burao|SO|Burco
 Buri Ram|TH|Buriram
 Burton upon Trent|GB|Burton-on-Trent
@@ -5200,7 +5200,6 @@ Kadiyivka|UA|Stakhanov/Kadiivka
 Kadugli|SD|Kaduqli
 Kafr Qari‘|IL|Kafr Qara
 Kaimori|IN|Kymore
-Kakogawachō-honmachi|JP|Kakogawa
 Kalbatau|KZ|Georgīevka
 Kalgoorlie|AU|Kalgoorlie-Boulder
 Kaliningrad|RU|Königsberg/Koenigsberg
@@ -5808,7 +5807,6 @@ Tirmiz|UZ|Termez
 Tiruchirappalli|IN|Tiruchi
 Tirupati|IN|Tirumala - Tirupati
 Tokat|TR|Evdokia/Eudoxia
-Tondabayashichō|JP|Tondabayashi
 Tongshan|CN|Xuzhou
 Toretsk|UA|Dzerzhyns'k/Dzerzhinsk
 Trinidad|BO|La Santisima Trinidad

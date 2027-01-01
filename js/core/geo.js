@@ -547,12 +547,14 @@ export async function partOf() {
     for (const l of DISTRICTS.trim().split('\n')) {
       const [city, cc, all] = l.split('|');
       for (const x of all.split(';')) {
-        const [name, lat] = x.split('@'),
+        const [name, at] = x.split('@'),
+          [lat, lon] = (at || '').split('/'),
           k = `${name}|${cc}`;
-        of.set(k, [...(of.get(k) || []), { city, lat }]);
+        of.set(k, [...(of.get(k) || []), { city, lat, lon }]);
       }
     }
-    parts = c => of.get(`${c[0]}|${c[1]}`)?.find(x => !x.lat || Math.abs(x.lat - c[3]) < 0.011)?.city || '';
+    const close = (a, b) => !a || Math.abs(a - b) < 0.011;
+    parts = c => of.get(`${c[0]}|${c[1]}`)?.find(x => close(x.lat, c[3]) && close(x.lon, c[4]))?.city || '';
   }
   return parts;
 }

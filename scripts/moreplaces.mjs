@@ -1073,13 +1073,14 @@ async function* linesOf(name) {
 
 /* ---- cities ---- */
 const city = new Map(),
+  { names } = JSON.parse(await fs.readFile(new URL('./jobs/geonames.json', import.meta.url), 'utf8')), // as the list of cities has them
   squares = new Map(),
   near = (lat, lon) =>
     [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(k => squares.get(`${Math.floor(lat * 5) + i},${Math.floor(lon * 5) + k}`) || []));
 for (const l of String(unzipFirst(await zip('cities15000.zip'))).split('\n')) {
   const c = l.split('\t');
   if (!(+c[14] > 0)) continue;
-  city.set(c[0], { name: c[1], cc: c[8], at: [+c[4], +c[5]], pop: +c[14], more: new Map() });
+  city.set(c[0], { name: names[c[0]] || c[1], cc: c[8], at: [+c[4], +c[5]], pop: +c[14], more: new Map() });
   const k = `${Math.floor(c[4] * 5)},${Math.floor(c[5] * 5)}`;
   (squares.get(k) || squares.set(k, []).get(k)).push(c);
 }

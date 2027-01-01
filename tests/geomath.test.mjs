@@ -560,7 +560,34 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
       'name,lat_deg,lat_min,lat_sec,lat_dir,lon_deg,lon_min,lon_sec,lon_dir\nNew York,40,42,46,N,74,0,21.6,W\nSydney,33,51,24.5,S,151,12,55,E',
       '40.7128 -74.006 New York; -33.8568 151.2153 Sydney',
     ],
+    [
+      'the direction of a road is none of a position',
+      'road,lat,lon,direction\nA2 km 12,52.3100,11.5000,E\nA2 km 14,52.3200,11.5300,W',
+      '52.31 11.5 A2 km 12; 52.32 11.53 A2 km 14',
+    ],
+    [
+      'nor is that of a station',
+      'station,lat,lon,dir\nA1 north,52.3,10.5,N\nA1 south,52.3,10.5,S',
+      '52.3 10.5 A1 north; 52.3 10.5 A1 south',
+    ],
+    ['nor are two such columns', 'lat,lon,direction,wind\n52.3,10.5,W,S\n52.4,10.6,E,N', '52.3 10.5; 52.4 10.6'],
+    ['but it is beside both numbers', 'lat,dir,lon,dir,name\n33.45,S,70.66,W,Santiago', '-33.45 -70.66 Santiago'],
+    ['or between them', 'lat,dir,lon,name\n33.8568,S,151.2153,Opera', '-33.8568 151.2153 Opera'],
+    ['or by its name', 'name,lat,lon,hemisphere\nOpera,33.8568,151.2153,S', '-33.8568 151.2153 Opera'],
+    ['a number below zero keeps its side', 'name,lat,lon,ew\nA,40.7,-74,E\nB,40.8,-74.1,W', '40.7 -74 A; 40.8 -74.1 B'],
+    [
+      'short names of columns',
+      'City,LatD,LatM,LatS,NS,lond,lonm,lons,ew\nYoungstown,41,5,59,N,80,39,0,W',
+      '41.0997 -80.65 Youngstown',
+    ],
     ['a box is its middle', 'name,lat_min,lat_max,lon_min,lon_max\nA,48,49,2,3', '48.5 2.5 A'],
+    [
+      'but for a row that has its own position',
+      'name,lat,lon,min_lat,max_lat,min_lon,max_lon\nFrance,46.6034,1.8883,41.3,51.1,-5.1,9.6\nUnited States,39.7837,-100.4459,-14.8,71.6,-180,180\nA,,,48,49,2,3',
+      '46.6034 1.8883 France; 39.7837 -100.4459 United States; 48.5 2.5 A',
+    ],
+    ['a box over the date line', 'name,minlat,minlon,maxlat,maxlon\nFiji,-20,177,-16,-178', '-18 179.5 Fiji'],
+    ['minutes beside degrees that say it all', 'name,lat,lon,lat_min,lon_min\nA,52.5,13.4,30,24', '52.5 13.4 A'],
     ['x and y with other words around', 'OID;POINT_Y;POINT_X;Title\n1;52,5;13,4;Berlin', '52.5 13.4 Berlin'],
     ['degrees and minutes', 'lat,lon\n"48°51\'30""N","2°17\'40""E"\n48.85 N,2.29 W', '48.8583 2.2944; 48.85 -2.29'],
     ['no names of columns', 'Tower,48.8583,2.2945\nBridge,51.5055,-0.0754', '48.8583 2.2945 Tower; 51.5055 -0.0754 Bridge'],
@@ -582,6 +609,15 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
     ],
   ])
     check(`a list: ${what}`, said(list) === want, said(list));
+  {
+    const aside = t => listShapes(t).aside;
+    check(
+      'a column with a direction that was left out is named',
+      aside('road,lat,lon,direction\nA,52.31,11.5,E\nB,52.32,11.53,W') === 'direction' &&
+        aside('lat,lon,lat_dir,lon_dir\n33.4,70.6,S,W') === '' &&
+        aside('lat,lon,class\n33.4,70.6,S') === '',
+    );
+  }
   let why = '';
   try {
     listShapes('lat,ns,lon,eo\n48.8,N,2.3,O');

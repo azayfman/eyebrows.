@@ -4,7 +4,7 @@ import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
 import { birthdays, joinedLists, nameKey } from '../scripts/parties.mjs';
 import { euSanctions, separated, ukSanctions, unSanctions, usSanctions } from '../scripts/sanctions.mjs';
-import { readings } from '../js/inv/readings.js';
+import { namedBy, readings } from '../js/inv/readings.js';
 import { tooFew } from '../scripts/runner.mjs';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const { check, done } = checks('sanctions');
@@ -314,6 +314,46 @@ for (const [q, name, match] of [
     `“${q}” is found as one entry with the lists of the US, the UK and the EU`,
     hit.length === 1 && /OFAC.*UK sanctions list/.test(hit[0].facts.Lists) && /EU/.test(hit[0].facts.Lists),
     items.slice(0, 4).map(i => [i.label, i.facts.Match, i.facts.Lists]),
+  );
+}
+/* a company is asked for by its name, and listed with the sort of company it is */
+for (const q of ['Tupolev', 'PJSC Tupolev', 'Туполев', 'Kalashnikov', 'Transneft', 'MegaFon', 'Cordiant', 'A7']) {
+  const { items } = await ask(q, { kind: 'org' });
+  check(
+    `“${q}” is found, whatever sort of company the list says it is`,
+    items.some(i => /^Full name/.test(i.facts.Match)),
+    items,
+  );
+}
+{
+  const one = file.data.filter(r => r[2] === 'entity' && namedBy(r[1]).length === 1),
+    some = one.filter((_, i) => i % Math.ceil(one.length / 80) === 0),
+    lost = [];
+  for (const r of some) {
+    const { items, note } = await ask(namedBy(r[1])[0], { kind: 'org' });
+    // of more than twelve only the first are shown
+    if (!items.some(i => i.label.endsWith(r[1])) && !/the closest 12/.test(note)) lost.push(r[1]);
+  }
+  check(
+    `companies named by one word are found by it (${some.length} of ${one.length} tried)`,
+    one.length > 1000 && !lost.length,
+    lost,
+  );
+  for (const [name, own] of [
+    ['OBSHCHESTVO S OGRANICHENNOI OTVETSTVENNOSTIU TITUL', 'titul'],
+    ['Aktsionernoe obschestvo Kordiant', 'kordiant'],
+    ['ПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО «ТУПОЛЕВ»', 'туполев'],
+    ['Joint Stock Company “Concern Primer”', 'primer'],
+    ['VOICE OF EUROPE S.R.O.', 'voice europe'],
+    ['Group Ltd', 'group'],
+  ])
+    check(`the name in “${name}” is “${own}”`, namedBy(name).join(' ') === own, namedBy(name));
+  const part = await ask('Radiy', { kind: 'org' }),
+    surname = await ask('Lukashenko', { kind: 'person' });
+  check(
+    'a word that is only a part of longer names is not called “not found”',
+    [part, surname].every(r => r.items.length || (/longer names? on the lists: “/.test(r.note) && !/Not found/.test(r.note))),
+    [part.note, surname.note],
   );
 }
 {

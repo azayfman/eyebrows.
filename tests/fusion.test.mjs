@@ -761,6 +761,36 @@ check('ransomware in Japan finds the victims there', r.items?.length === 1 && /T
   r = analyst(`Any internet outages in ${then}?`, x(low, all({ outages: { n: 0, at: now }, ooni: { n: 0, at: now } })));
   check('a list that is empty now cannot tell either', /has no entries now.* so I cannot say what there was/.test(r.t), r);
 
+  // one of two lists begins too late: it is unknown, and only the other one is answered for
+  const block = ago => item('ooni', 'Gabon blocked WhatsApp', { kind: 'Censorship', at: now - ago * day, cc: ['Gabon'] }),
+    cut = item('outages', 'Internet outage measured in Chad', { kind: 'Outage', at: now - 2 * day }),
+    hole = ago => item('cyber', 'A hole in a program', { at: now - ago * day });
+  for (const [q, l, says] of [
+    [
+      'Any outages',
+      [cut, block(800), block(150)],
+      /^The list “Internet outages” goes back to .* only, so I cannot say which outages there were in .*\.\nOONI writes .*\nNo entry under “Censorship” in .*\. The list has 2 entries in all\.$/,
+    ],
+    [
+      'Any internet outages in Gabon',
+      [cut, block(800), block(150)],
+      /^The list “Internet outages” .* so I cannot say which outages there were in Gabon in .*\n.*\nNo entry under “Censorship” in Gabon/,
+    ],
+    [
+      'Any outages',
+      [cut, block(800), block(400)],
+      /^The list “Internet outages” .* so I cannot say which outages .*\nOONI writes .*\n1 item under “Censorship” in /,
+    ],
+    [
+      'Any hacks',
+      [item('ransom', 'Shop named by qilin', { kind: 'Ransomware', at: now - 2 * day }), hole(900), hole(3)],
+      /^The list “Ransomware claims” .* so I cannot say which claims by gangs there were in .*\nNo entry under “Security news” in .*\. The list has 2 entries in all\.$/,
+    ],
+  ]) {
+    r = analyst(`${q} in ${then}?`, x([...low, ...l]));
+    check(`"${q}": a list that begins too late is unknown, and no "none"`, says.test(r.t), r);
+  }
+
   // the same for headlines: from when on they are complete
   const from = h => ({
       news: { n: 2, at: now, from: Object.fromEntries(h.map((n, i) => ['S' + i, new Date(now - n * day).toISOString()])) },
@@ -781,6 +811,17 @@ check('ransomware in Japan finds the victims there', r.items?.length === 1 && /T
   );
   r = analyst('Any protests in the last 30 days?', x(killed, all(from([7, 2, 1]))));
   check('and it is said too when nothing is found', /^No news source reaches back 30 days yet.*\nNothing collected/.test(r.t), r);
+  const early = new Date(now - 20 * day),
+    before = `${early.getDate()} ${early.toLocaleString('en', { month: 'long' })} ${early.getFullYear()}`;
+  r = analyst(
+    `What happened before ${before}?`,
+    x([item('news', 'A flood in Chad', { at: now - 30 * day, src: 'S0' }), ...killed], all(from([7, 2, 1]))),
+  );
+  check(
+    'nor is the time before a day complete',
+    /^No news source reaches back 2\d days yet: .*\n1 item before /.test(r.t) && r.items.length === 1,
+    r,
+  );
 }
 r = ask('When is the next rocket launch?');
 check('the next launch is the soonest one', /^The next launch: .*Soon/.test(r.t) && /Soon/.test(r.items[0].title), r);

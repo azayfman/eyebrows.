@@ -243,6 +243,7 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
     first = null, // the picture taken out of the video
     taken = '', // and when that was
     peeking = null,
+    tried = false, // whether one was looked for
     watching;
   const keep = c => {
     if (!c) return;
@@ -273,6 +274,7 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
   };
   /* The end that nobody but the reader or the camera itself caused */
   const over = t => {
+    if (t) tried = true; // there is nothing to take a picture of
     still(t);
     ended(!!t);
   };
@@ -353,7 +355,6 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
     if (playing) still();
   };
   /* Gives a promise for the time the picture is on its way, and nothing where there is no need or no way. It tries once. */
-  let tried = false;
   el.peek = () => {
     if (peeking || tried || playing || first || !d.video || (img && !failed)) return;
     tried = true;

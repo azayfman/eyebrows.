@@ -562,6 +562,7 @@ function build() {
   /* Aircraft fly on between two answers. From far away a few seconds of that are less than a pixel. */
   let flown = 0;
   whileShown(el, 1000, () => {
+    if (!map.isMoving()) D.words();
     const now = Date.now(),
       z = map.getZoom();
     if (now - flown < (z > 9 ? 900 : z > 6 ? 2900 : 9900) || map.isMoving()) return;

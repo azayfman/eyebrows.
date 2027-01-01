@@ -1,4 +1,4 @@
-import { allRegions, alsoCalled, learned, townsNamed, words } from './kinds.js';
+import { allRegions, alsoCalled, remembered, townsNamed, words } from './kinds.js';
 // Regions inside countries as a question asks for them: “Which companies are in Bavaria?”, “in Alsace?”, “in Bali?”. US states, the provinces
 // of Canada and Australia and the parts of the United Kingdom are not among them: an address names those, and sites.js reads that.
 
@@ -48,9 +48,7 @@ Yorkshire|GB -2.6 53.3 0.2 54.7`,
   /* These have the kind of their country in the list, as one place among others, and a town in them is not in the region around it. */
   CITY = /^(?:Municipality|Capital|Metropolitan|Special)/,
   OWN = /^(?:US|CA|AU)$/;
-let known = null, // words of a name -> its regions
-  upTo = ''; // how much of the lists was there when these were worked out:
-const asked = new Map(); // words of a name -> what regionsCalled() gives for it
+let known = null; // words of a name -> its regions
 const index = () => {
   const l = allRegions();
   if (known || !l.length) return known || new Map();
@@ -70,20 +68,11 @@ const index = () => {
   return known;
 };
 /** The regions of this name, as words() gives it: [{ cc, box: [west, south, east, north], kind }]. Not one that is called after its town. */
-export const regionsCalled = name => {
-  if (upTo !== learned()) {
-    upTo = learned();
-    asked.clear();
-  }
-  if (!asked.has(name))
-    asked.set(
-      name,
-      (index().get(name) || []).filter(
-        r => !townsNamed(name).some(c => c[1] === r.cc && c[5] > 2e4) && !alsoCalled(name).some(e => e.cc === r.cc),
-      ),
-    );
-  return asked.get(name);
-};
+export const regionsCalled = remembered(name =>
+  (index().get(name) || []).filter(
+    r => !townsNamed(name).some(c => c[1] === r.cc && c[5] > 2e4) && !alsoCalled(name).some(e => e.cc === r.cc),
+  ),
+);
 const holds = ([w, s, e, n], lat, lon, more = 0) =>
   lat >= s - more &&
   lat <= n + more &&

@@ -218,16 +218,22 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
   // “Guinea Bissau”, “Congo - Kinshasa”
   for (const [n, land] of [...COUNTRIES]) if (n.includes('-')) COUNTRIES.set(n.replace(/\s*-\s*/g, ' '), land);
 }
+const MEANT = new Map(); // a text -> the country that it names
 /** The usual English name of a country, or '' when the text is not one. */
 export const countryOf = s => {
-  const f = fold(s).replace(/^the /, '');
-  return (
-    COUNTRIES.get(f) ||
-    COUNTRIES.get(f.replace(/\s*[-–]\s*/g, ' ')) ||
-    COUNTRIES.get(f.replace(/^st\.? /, 'saint ').replace(' & ', ' and ')) ||
-    COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) ||
-    ''
-  );
+  let land = MEANT.get(s);
+  if (land === undefined) {
+    const f = fold(s).replace(/^the /, '');
+    land =
+      COUNTRIES.get(f) ||
+      COUNTRIES.get(f.replace(/\s*[-–]\s*/g, ' ')) ||
+      COUNTRIES.get(f.replace(/^st\.? /, 'saint ').replace(' & ', ' and ')) ||
+      COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) ||
+      '';
+    if (MEANT.size > 3e4) MEANT.clear();
+    MEANT.set(s, land);
+  }
+  return land;
 };
 /** The country that a look-up names, called as everywhere else. England is only a part of one. */
 export const landLabel = s => (/^england$/i.test(s) ? s : countryOf(s) || s);
@@ -503,6 +509,17 @@ export const isProvince = name => LANDS.has(fold(name));
 export const regionsOf = name => LANDS.get(fold(name)) || [];
 /** How much of the lists of places is here already, as a text that changes when more of them comes. */
 export const learned = () => `${rows.length} ${ALL.length} ${CALLED.length}`;
+/** f() of one text, worked out once for each, as long as no more of those lists comes. */
+export function remembered(f) {
+  const was = new Map();
+  let upTo = '';
+  return x => {
+    if (upTo !== learned() || was.size > 2e4) was.clear();
+    upTo = learned();
+    if (!was.has(x)) was.set(x, f(x));
+    return was.get(x);
+  };
+}
 /** All that has a name inside one country in the list of regions, rivers and mountains too: [{ names, kind, cc, box }]. */
 export const allRegions = () => ALL;
 /** Whether a name is in the list of places with 15,000 people or more. */

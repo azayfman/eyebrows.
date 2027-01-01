@@ -1,4 +1,15 @@
-import { codeName, codeOf, countryOf, inside, isSomewhere, townsNamed, townsCalled, alsoCalled, words } from './kinds.js';
+import {
+  codeName,
+  codeOf,
+  countryOf,
+  inside,
+  isSomewhere,
+  remembered,
+  townsNamed,
+  townsCalled,
+  alsoCalled,
+  words,
+} from './kinds.js';
 import { STATES } from '../core/geo.js';
 // What an address says about its country without naming it: the form of its postcode, the letters of a province, and the language of its
 // streets. Many towns have the name of another one: “38200 Vienne” is in France, and “1060 Vienne” is how a Frenchman writes Vienna.
@@ -303,17 +314,10 @@ const SHORT = Object.fromEntries(
     ['CL', /,? (?:R\.? ?M\.?|Regi[oó]n Metropolitana)$/],
     ['JP', /-(?:shi|to|fu)(?=$|[ ,])/],
     ['KR', /-si(?=$|[ ,])/],
-  ],
-  READ = new Map(); // what was read already
+  ];
 /** An address as everybody else would write it: with the country that its letters or its short forms say at the end. */
-export function inEnglish(value) {
-  if (READ.has(value)) return READ.get(value);
-  if (READ.size > 2e4) READ.clear();
-  const s = spelt(String(value ?? ''));
-  READ.set(value, s);
-  return s;
-}
-function spelt(s) {
+export const inEnglish = remembered(value => {
+  const s = String(value ?? '');
   if (/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(s)) {
     const at = EAST.find(([re]) => re.test(s));
     return at ? `${s}, ${at[1]}` : s;
@@ -336,4 +340,4 @@ function spelt(s) {
   return s
     .replace(/(?<=\p{L},? )(Vic|Qld|Tas|Nsw)\.?(?=,? \d{4}(?:$|,))/u, x => x.replace('.', '').toUpperCase())
     .replace(/(?<=\p{L}, )(\p{Lu}\p{Ll}{1,4})\.(?= \d{5}|$|,)/u, (all, x) => SHORT[x] || all);
-}
+});

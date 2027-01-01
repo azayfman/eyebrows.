@@ -13,6 +13,7 @@ import {
   townsCalled,
   isSomewhere,
   inside,
+  remembered,
 } from './kinds.js';
 import { zipState, areaLand, landByZip, hasAreas, inEnglish, partOfTown } from './addresses.js';
 import { regionsCalled, isInRegion } from './areas.js';
@@ -360,6 +361,10 @@ const toronto = s => {
  * before }.
  */
 export function endOf(text) {
+  const x = ends(text);
+  return { ...x, left: [...x.left], may: [...x.may], lands: [...x.lands] };
+}
+const ends = remembered(text => {
   const out = { text, st: '', prov: '', land: '', either: false, may: [], lands: [], twin: false, area: false, town: '', zip: '', left: [] }; // prettier-ignore
   let s = String(text)
       .replace(/(?<![\p{L}\p{N}])\p{Lu}(?:\.\s?\p{Lu})+\.?(?!\p{L})/gu, m => m.replace(/[.\s]/g, '')) // “N.Y.”, “D.C.”
@@ -553,7 +558,7 @@ export function endOf(text) {
     else if (post === 'US' && land === 'US' && zipState(out.zip)) is(zipState(out.zip));
   }
   return done();
-}
+});
 const SITES = new WeakMap(),
   isArea = x => !!countryOf(x) || STATE_NAMES.has(words(x)) || PROVINCE_NAMES.has(words(x));
 /* Here a place is not the one where somebody sits: “Incorporated in: Delaware”. */

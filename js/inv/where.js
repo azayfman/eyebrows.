@@ -68,9 +68,18 @@ import {
 export const stem = w => (w.length > 5 ? w.replace(/(?:ies|ing|ed|es|s|y)$/, '') : w.length > 3 ? w.replace(/s$/, '') : w);
 /** Words of several texts, each with a space around it, and their stems. */
 export function textOf(list) {
-  const raw = list.filter(x => x != null && x !== '').join(' | '),
-    t = ` ${words(raw)} `;
-  return { t, raw, stems: new Set(t.split(' ').map(stem)) };
+  const raw = list.filter(x => x != null && x !== '').join(' | ');
+  let t, stems;
+  // worked out when a question needs them: most ask for little of what an item says
+  return {
+    raw,
+    get t() {
+      return (t ??= ` ${words(raw)} `);
+    },
+    get stems() {
+      return (stems ||= new Set(this.t.split(' ').map(stem)));
+    },
+  };
 }
 /** Whether a link to a place is over. */
 const over = e => {
@@ -114,9 +123,11 @@ function about(n, edges) {
     if (over(e)) continue;
     places.push([o, '', o.label, e.label], ...Object.entries(o.facts).map(([k, v]) => [o, k, v, e.label]));
   }
+  let all = null;
   /** What those of the places say for which f(words of the detail or link) is true. */
   const part = f => {
     const l = places.filter(x => f(x[3]));
+    if (all && l.length === places.length) return all;
     return { ...placesOf(l), sited: l.some(([o, k]) => (k ? NEAR.test(k) : o.kind === 'place' && o !== n)) };
   };
   return {
@@ -127,7 +138,7 @@ function about(n, edges) {
     name: textOf(thing && called ? [n.label] : []),
     said: textOf(said),
     named: textOf(named),
-    from: part(() => true),
+    from: (all = part(() => true)),
     home: part(x => !BIRTH.test(x) && !/^(?:nation|citizen)/i.test(x)),
     birth: { ...part(x => BIRTH.test(x)), name: textOf([]), said: textOf([]) },
   };
@@ -213,8 +224,8 @@ function namesLand(s, land, has) {
   const at = s.st || s.prov,
     road = new RegExp(` (?:${landNames(land).join('|')}) ${ROAD}(?= )`, 'g'),
     says = x => {
-      const t = textOf([x]);
-      return has({ ...t, t: t.t.replace(road, ' |') });
+      const { t, raw } = textOf([x]);
+      return has({ raw, t: t.replace(road, ' |') });
     };
   // Georgia is a US state as well, and the question does not say which one it means
   if (at && !(s.either && s.prov)) return landOfArea(at) === land || (at === 'GA' && codeOf(land) === 'GE');

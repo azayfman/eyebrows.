@@ -200,6 +200,7 @@ export const LOOK = {
     map: { name: 'mars', top: 8, colour: [168, 112, 76] },
     tiles: [...trek('Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', 5, 7), ...ctx(8, 11)],
     gain: [1.75, 1.65, 1.5],
+    rusty: true,
     relief: { file: 'mars-h4.bin.gz', step: 4, most: 21, reach: 1 },
     made: { top: 5, rough: 0.06, pits: 0.6, share: 0.2, look: [1, 0.45] },
     air: {

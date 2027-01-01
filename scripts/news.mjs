@@ -40,14 +40,46 @@ const link = i => {
   const href = (i.match(/<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)/) || [])[1];
   return (tag(i, 'link') || plain(href) || '').replace(/^(https?:\/\/[^/]+)\/\/+/, '$1/');
 };
-/** One feed to items { s: source, k: kind, t: title, d: first lines, u: address, at }. */
+/* ReliefWeb passes on what others publish, and names them in front of the text. */
+const label = (html, name) => {
+  const m = new RegExp(`class=["']tag ${name}["'][^>]*>([\\s\\S]*?)</div>`).exec(html),
+    t = m ? plain(m[1]) : '',
+    l = t.replace(/^[^:]+: */, '');
+  return !l ? undefined : /^(Sources|Countries):/.test(t) ? l.split(', ') : [l];
+};
+function passedOn(raw) {
+  const html = raw
+    .replace(/<!\[CDATA\[|\]\]>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"');
+  return {
+    by: label(html, 'source'),
+    c: label(html, 'country'),
+    d: html.replace(/<div class=["']tag [\s\S]*?<\/div>/g, '').replace(/Please refer to the attached \w+\./i, ''),
+  };
+}
+/**
+ * One feed to items { s: source, k: kind, t: title, d: first lines, u: address, at }, and for what is only passed on by: who wrote
+ * it, c: the countries it is about.
+ */
 export function newsItems(xml, name, kind, now = Date.now()) {
   return items(xml)
     .slice(0, 60)
     .filter(i => !(i.match(/<category[^>]*>[\s\S]*?<\/category>/g) || []).some(c => HOBBY.test(tag(c, 'category'))))
     .map(i => {
       const at = new Date(tag(i, 'pubDate') || tag(i, 'published') || tag(i, 'dc:date') || tag(i, 'updated'));
-      return { s: name, k: kind, t: tag(i, 'title'), d: cut(tag(i, 'description') || tag(i, 'summary'), 260), u: link(i), at };
+      const from =
+        name === 'ReliefWeb' ? passedOn((i.match(/<description[^>]*>([\s\S]*?)<\/description>/) || [])[1] || '') : null;
+      return {
+        s: name,
+        k: kind,
+        t: tag(i, 'title'),
+        d: cut(from ? plain(from.d) : tag(i, 'description') || tag(i, 'summary'), 260),
+        u: link(i),
+        at,
+        ...(from && { by: from.by, c: from.c }),
+      };
     })
     .filter(x => x.t && !isNaN(x.at) && x.at <= now + 36e5 && /^https?:/.test(x.u) && wanted(x))
     .map(x => ({ ...x, at: x.at.toISOString() }));

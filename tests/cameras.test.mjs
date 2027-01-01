@@ -1,5 +1,5 @@
 // The Cameras screen: searching by place, live video that starts by itself, and what is said where there is none.
-import { checks, serve, browser, context, open, phone } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, phone } from './lib.mjs';
 
 const { check, done } = checks('cameras'),
   J = (id, data) => JSON.stringify({ id, updated: new Date().toISOString(), data }),
@@ -498,6 +498,7 @@ await Promise.all([
     await back();
     check('phone: also where the list was left further down', low > 1400 && (await offered()), [low, await roll(0)]);
     await roll(900);
+    for (let i = 0; i < 10 * SLOW && (await offered()); i++) await p.waitForTimeout(100); // the page hears of it a moment later
     check('phone: and it makes room for who goes on with the cameras', !(await offered()), await roll(0));
     await search(p, 'Testland');
     await until(p, () => document.querySelector('.camhead').textContent === 'Testland');

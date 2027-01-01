@@ -94,10 +94,9 @@ export function panel(title, body, { actions = [], cls = '', id, shut = false, h
   const tog =
     hide &&
     btn(
-      shut ? 'Show' : 'Hide',
+      '', // an arrow: the word “Hide” is for what takes something away
       () => {
         const s = p.classList.toggle('shut');
-        tog.textContent = s ? 'Show' : 'Hide';
         tog.setAttribute('aria-expanded', !s);
         tog.setAttribute('aria-label', `${s ? 'Show' : 'Hide'} ${t.textContent}`);
         try {
@@ -106,7 +105,7 @@ export function panel(title, body, { actions = [], cls = '', id, shut = false, h
           /* ignore */
         }
       },
-      'sm ghost',
+      'sm ghost fold',
       { 'aria-expanded': !shut, 'aria-controls': b.id, 'aria-label': `${shut ? 'Show' : 'Hide'} ${title.textContent ?? title}` },
     );
   p.append(h('header', h('h2', t), actions, tog), b);
@@ -313,6 +312,13 @@ const keepClear = () => {
       y = r.top - 8;
   if (y < b.bottom) box.style.bottom = `${(innerHeight - y) / px}px`;
 };
+/* Messages stand above an open window, but never above a menu, where they would lie on what is to be pressed. */
+const rise = () => {
+  const box = $('#toasts');
+  if (!box?.showPopover) return;
+  if (box.matches(':popover-open')) box.hidePopover();
+  if (box.childElementCount && !document.querySelector('.menu')) box.showPopover();
+};
 let sizes = null,
   moved = 0;
 const onMove = () => {
@@ -322,6 +328,8 @@ const onMove = () => {
 /**
  * A short message. kind 'bad' stays longer and is announced at once, 'stay' waits until it is closed, and is given back. It is shown
  * above any open window. act: { t: word, run } puts a button into it, such as Undo, and gives time to reach it.
+ * One message stands there at a time: the next one takes its place, and so does the same one said again. Only one with a button that
+ * could still be wanted, or one that says what went wrong, stays above the next.
  */
 export function toast(t, kind, act) {
   const stay = kind === 'stay',
@@ -333,12 +341,13 @@ export function toast(t, kind, act) {
       stay && btn('×', () => drop(), 'ghost sm', { 'aria-label': 'Close' }),
     ),
     box = $('#toasts');
-  if (box.showPopover) {
-    // going through the top layer again puts it above a dialog that opened later
-    if (box.matches(':popover-open')) box.hidePopover();
-    box.showPopover();
-  }
+  const there = [...box.children].filter(x => !x.classList.contains('stay')),
+    dear = x => x.matches('.bad, :has(button)');
+  for (const x of there) if (x.textContent === d.textContent || !dear(x)) x.remove();
+  const left = there.filter(x => x.isConnected);
+  if (left.length > 1) left[0].remove();
   box.append(d);
+  rise(); // through the top layer again, which puts it above a dialog that opened later
   sizes ||= new ResizeObserver(keepClear);
   for (const x of [box, ...document.querySelectorAll('[data-clear]')]) sizes.observe(x);
   addEventListener('scroll', onMove, { capture: true, passive: true });
@@ -441,11 +450,13 @@ export function menu(x, y, items) {
   };
   m.shut = (back = true) => {
     m.remove();
+    rise();
     removeEventListener('pointerdown', off, true);
     removeEventListener('keydown', off, true);
     if (back && from?.isConnected) from.focus?.({ preventScroll: true });
   };
   (document.querySelector('dialog[open]') || document.body).append(m);
+  rise();
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
   m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
@@ -465,7 +476,53 @@ export function download(name, data, type = 'application/json') {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 5000);
+  // a phone first asks whether to load it, and nobody has to answer quickly
+  setTimeout(() => URL.revokeObjectURL(u), 6e5);
+}
+/**
+ * Gives a file that must not get lost to the reader. On a phone that can hand files on it asks how, since “Save to Files” is the sure
+ * way there. Resolves to whether it was taken.
+ */
+export function keepFile(name, blob) {
+  const f = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  if (!matchMedia('(pointer: coarse)').matches || !navigator.canShare?.({ files: [f] })) {
+    download(name, blob);
+    return Promise.resolve(true);
+  }
+  return new Promise(ok => {
+    let took = false;
+    const no = h('p', { class: 'fine bad', role: 'alert' }),
+      d = modal(
+        'Your file is ready',
+        h('p', { style: { overflowWrap: 'anywhere' } }, name),
+        h('p', { class: 'note' }, 'Press “Save or send” and then “Save to Files” to keep it on this device.'),
+        no,
+        h(
+          'div',
+          { class: 'row', style: { marginTop: '10px' } },
+          btn(
+            'Save or send',
+            async () => {
+              try {
+                await navigator.share({ files: [f] });
+                took = true;
+                d.close();
+              } catch (e) {
+                // closing that sheet without choosing anything is no fault
+                if (e.name !== 'AbortError') no.textContent = 'This device did not take it. “Download” works as well.';
+              }
+            },
+            'hot',
+          ),
+          btn('Download', () => {
+            download(name, blob);
+            took = true;
+            d.close();
+          }),
+        ),
+      );
+    d.addEventListener('close', () => ok(took));
+  });
 }
 export const pickFile = (accept, multiple) =>
   new Promise(res => {

@@ -355,6 +355,8 @@ async function sealing() {
   if (await caseLock.closed()) throw new Locked();
   return caseLock.on() ? import('./sealed.js') : null;
 }
+/** Sealed records that turned out to be damaged, as "store id". */
+export const damaged = new Set();
 async function read(s, l, bare) {
   const S = await sealing();
   if (S) return S.all(s, l, bare);

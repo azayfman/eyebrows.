@@ -28,12 +28,16 @@ export function draft(key, fields) {
   const first = Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, read(f)])),
     was = kept.get(key);
   if (was) for (const [k, f] of Object.entries(fields)) if (k in was) box(f) ? (f.checked = was[k]) : (f.value = was[k]);
-  const note = () => {
+  let over = false;
+  const note = e => {
+    // leaving a field that was saved a moment ago is no new draft
+    if (e.type === 'input') over = false;
+    if (over) return;
     const now = Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, read(f)]));
     kept.delete(key); // the one written last goes to the end
     if (Object.keys(now).some(k => now[k] !== first[k])) kept.set(key, now);
     store();
   };
   for (const f of Object.values(fields)) for (const e of ['input', 'change']) f.addEventListener(e, note);
-  return { back: !!was, drop: () => drop(key) };
+  return { back: !!was, drop: () => ((over = true), drop(key)) };
 }

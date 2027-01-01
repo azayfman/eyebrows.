@@ -227,12 +227,12 @@ await Promise.all([
     const cell = l => p.locator('.report tr', { hasText: l }).first().innerText();
     check(
       'report: each item names the sources it comes from',
-      /GLEIF/.test(await cell('Founded: 2009')) && !/\bYou\b/.test(await cell('Founded: 2009')),
-      await cell('Founded: 2009'),
+      /GLEIF/.test(await cell('Founded: 5 Mar 2009')) && !/\bYou\b/.test(await cell('Founded: 5 Mar 2009')),
+      await cell('Founded: 5 Mar 2009'),
     );
     check(
       'report: answers that differ name who gave them',
-      /Sweden/.test(await cell('Founded: 2009')) && /Wikidata/.test(await cell('Founded: 2009')),
+      /Sweden/.test(await cell('Founded: 5 Mar 2009')) && /Wikidata/.test(await cell('Founded: 5 Mar 2009')),
     );
     const heads = await p.locator('.report h2').allInnerTexts();
     for (const h of [

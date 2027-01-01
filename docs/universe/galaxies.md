@@ -34,6 +34,8 @@ Bent light belongs to one line of sight: ours. So it is drawn on a flat sheet at
 
 The Antennae, the Mice and the Tadpole are torn apart and have no disc to look down on. Their photographs with the long tails lie flat in our sky, since nobody can see how deep they are.
 
+Close to a galaxy, or inside one, all galaxies get little light, so that the sky stays dark and the disc around one does not become a wall of light. What counts is the closest one, in radii. The Milky Way is that closest one beside its own companions, and so is Andromeda beside M32. So the galaxy that was chosen last keeps light of its own (`clear` in `galaxies.js`) up to nine of its radii away. From the Earth, which is further away from it, it is as faint as the others.
+
 A wall, a void or a supercluster has no edge that one could see. While one is chosen (`focus` in `galaxies.js`) it keeps its ring and its name (`area` of an item, `hud/labels.js`), the threads that glow are those at its distance instead of those far behind it, and all that does not belong to it is dim. Around a void its border shines. Of a void only a slice across it is shown, always the one that faces the camera: what lies in front and behind would hide that it is empty. The generated threads know nothing of the real voids, so they are left out inside a chosen one.
 
 ## Sources

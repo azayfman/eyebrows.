@@ -31,6 +31,10 @@ const PARTS = [
       ['Groups', 'Items that hang together in heaps of their own.'],
       ['List', 'The same items as a table.'],
       ['Fit', 'Shows everything at once.'],
+      [
+        'Open a file',
+        'Opens a saved case, or adds a list from a spreadsheet (CSV) or a graph file (GraphML, GEXF) to the open one.',
+      ],
       ['On the map', 'Shows all items that have a place on the world map, with the links between them as lines.'],
       ['Undo, Redo', 'Takes the last change back, and does it again.'],
       ['Select several', 'Each press adds an item to the choice. Then you can link, merge, hide or delete them together.'],
@@ -44,7 +48,11 @@ const PARTS = [
       ['Watch', 'Looks it up again now and then, and tells you what changed.'],
       ['Merge', 'Makes one item of two that are the same thing. Undo takes it back.'],
       ['Pin', 'Keeps it where you put it.'],
-      ['Hide', 'Takes it out of sight. “Show hidden” under the graph brings it back.'],
+      ['Hide item', 'Takes it out of sight. “Show hidden” under the graph brings it back.'],
+      [
+        'Copy to another case',
+        'The item goes there as well, with its notes, sources and evidence. What is there already is not added twice.',
+      ],
       ['Delete', 'Puts it into the bin for 30 days.'],
       ['Attach evidence', 'Photos and documents that belong to it. They stay on this device.'],
     ],

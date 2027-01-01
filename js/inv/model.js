@@ -2,7 +2,7 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, dateIn, numbersOf, agree, differ, given, pairKey } from './kinds.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 const uid = () => Math.random().toString(36).slice(2, 9),
@@ -36,6 +36,8 @@ export const blank = () => ({
   jobs: [], // searches that are running, so that one that was cut off can go on
   cut: 0, // history lines dropped because there were too many
   posts: [],
+  kindsOff: [], // kinds that are switched off on the graph
+  from: null, // { t, name } of the file it was opened from, when it was not made here
 });
 
 export const bus = new EventTarget();
@@ -59,12 +61,75 @@ export function within(c, f) {
 const here = () => C() === M.c;
 
 /* ---- undo ----
-   Each step keeps the whole graph and what was written about it, as it was before the change. */
+   Each step keeps the whole graph and what was written about it, as it was before the change. Most of it is the same from one step to
+   the next, so every item, link and field is a text of its own, and steps share the texts that are alike. Where the items lie is kept
+   apart as numbers, because an arrangement moves all of them. */
 let undo = [],
   redo = [];
 const FIELDS = 'nodes edges targets apart off no bin name objective summary status group auto every hand layout'.split(' '),
-  part = c => Object.fromEntries(FIELDS.map(k => [k, c[k]])),
-  snap = (c = M.c) => JSON.stringify(part(c));
+  LYING = { x: undefined, y: undefined, vx: undefined, vy: undefined, fx: undefined, fy: undefined, index: undefined },
+  lists = 'nodes edges targets apart off no bin'.split(' '),
+  /** { nodes: [texts], edges: [texts], …, name: text, …, at: [x, y, x, y, …] }. like: a step whose texts are used again where they are the same. */
+  snap = (c = M.c, like) => {
+    const s = { at: Float64Array.from(c.nodes.flatMap(n => [n.x || 0, n.y || 0])) };
+    for (const k of FIELDS) {
+      if (!lists.includes(k)) {
+        s[k] = JSON.stringify(c[k]);
+        continue;
+      }
+      const l = (c[k] || []).map(x => JSON.stringify(k === 'nodes' ? { ...x, ...LYING } : x)),
+        had = like && new Map(like[k].map(t => [t, t]));
+      s[k] = had ? l.map(t => had.get(t) ?? t) : l;
+    }
+    return s;
+  },
+  /** The same as a case again. */
+  unsnap = s => {
+    const o = Object.fromEntries(
+      FIELDS.map(k => [k, lists.includes(k) ? s[k].map(t => JSON.parse(t)) : s[k] && JSON.parse(s[k])]),
+    );
+    o.nodes.forEach((n, i) => ([n.x, n.y] = [s.at[i * 2], s.at[i * 2 + 1]]));
+    return o;
+  },
+  alikeIn = (a, b, fields) =>
+    fields.every(k => (lists.includes(k) ? a[k].length === b[k].length && a[k].every((t, i) => t === b[k][i]) : a[k] === b[k])),
+  /** Whether two steps say the same. */
+  equal = (a, b) => a.at.every((x, i) => x === b.at[i]) && alikeIn(a, b, FIELDS),
+  /** The same graph, wherever its items are. */
+  still = (a, b) =>
+    alikeIn(
+      a,
+      b,
+      FIELDS.filter(k => k !== 'hand' && k !== 'layout'),
+    ),
+  textsOf = s => FIELDS.flatMap(k => s[k] ?? []),
+  // a text with letters from other alphabets takes two bytes for each letter
+  bytes = l => l.reduce((n, t) => n + t.length * (/[^\0-\xff]/.test(t) ? 2 : 1), 0),
+  // how many bytes all steps together may take: a phone has less memory to give
+  ROOM = matchMedia('(pointer: coarse)').matches ? 1e7 : 6e7;
+/** Gives up the oldest steps when there are too many, or when they take too much room. Each counts for what the next one does not share. */
+function thin() {
+  let size = 0;
+  for (let i = undo.length - 1; i >= 0; i--) {
+    const next = undo[i + 1]?.s;
+    if (undo[i].own == null || undo[i].next !== next) {
+      const l = textsOf(undo[i].s),
+        had = next && new Set(textsOf(next));
+      undo[i].own = bytes(next ? l.filter(t => !had.has(t)) : l) + undo[i].s.at.byteLength + l.length * 8;
+      undo[i].next = next;
+    }
+    size += undo[i].own;
+    if (i < undo.length - 1 && (size > ROOM || undo.length - i > 60)) {
+      undo.splice(0, i + 1);
+      return;
+    }
+  }
+}
+/** How many steps can be undone, and about how many bytes they take. */
+export const undoSize = () => {
+  thin();
+  return { steps: undo.length, bytes: undo.reduce((n, x) => n + x.own, 0), room: ROOM };
+};
 
 /* ---- saving ----
    Every change is written half a second later, and at once when the case or the page is left. The same case may be open in
@@ -81,7 +146,7 @@ function same(a, b) {
   const k = Object.keys(a).filter(x => a[x] !== undefined);
   return k.length === Object.keys(b).filter(x => b[x] !== undefined).length && k.every(x => same(a[x], b[x]));
 }
-const MARKS = { updated: 0, saved: 0, rev: 0, checked: 0 };
+const MARKS = { updated: 0, saved: 0, rev: 0, checked: 0, kindsOff: 0, from: 0 };
 /** What a case says, without where things lie by themselves and what is only noted about this copy of it. */
 const gist = c => ({
   ...c,
@@ -93,19 +158,14 @@ const gist = c => ({
   log: c.log?.filter(x => !x.mute),
   nodes: c.nodes?.map(n => ({
     ...n,
-    vx: undefined,
-    vy: undefined,
-    fx: undefined,
-    fy: undefined,
-    index: undefined,
+    ...LYING,
     fresh: undefined,
-    ...(!c.hand && { x: undefined, y: undefined }), // put there by hand, a place is part of the work
+    ...(c.hand && { x: n.x, y: n.y }), // put there by hand, a place is part of the work
   })),
 });
 // moving an item is not an edit when deciding whether a deletion elsewhere should stand
 const edited = (a, b) => {
-  const NO = { x: undefined, y: undefined, vx: undefined, vy: undefined, fx: undefined, fy: undefined },
-    f = o => (plainObj(o) ? { ...o, ...NO, index: undefined, fresh: undefined } : o);
+  const f = o => (plainObj(o) ? { ...o, ...LYING, fresh: undefined } : o);
   return !same(f(a), f(b));
 };
 /** Combines two edited copies of the same thing. Where both changed the same detail, mine wins. */
@@ -187,8 +247,8 @@ function rebase(was, now) {
   if (!undo.length && !redo.length) return;
   const a = snap(was),
     b = snap(now);
-  if (still(a) === still(b)) return; // items were only moved: undoing does not touch that
-  const [base, theirs] = [JSON.parse(a), JSON.parse(b)],
+  if (still(a, b)) return; // items were only moved: undoing does not touch that
+  const [base, theirs] = [unsnap(a), unsnap(b)],
     t0 = performance.now();
   for (const l of [undo, redo])
     for (let i = l.length - 1; i >= 0; i--) {
@@ -197,7 +257,8 @@ function rebase(was, now) {
         l.splice(0, i + 1);
         break;
       }
-      l[i].s = JSON.stringify(combine(base, JSON.parse(l[i].s), theirs));
+      l[i].s = snap(combine(base, unsnap(l[i].s), theirs), l[i + 1]?.s || b);
+      l[i].own = null;
     }
 }
 async function write(c) {
@@ -319,6 +380,8 @@ const take = o => {
   seen.set(c, { rev: o.rev || 0, base: o });
   return c;
 };
+/** A case that was put together from another kind of file, in the shape that all of them have. */
+export const tidied = c => tidy({ ...blank(), ...copyOf(c) });
 /** A saved case to work on, without opening it. */
 export async function grab(id) {
   if (live(id)) return live(id);
@@ -374,6 +437,12 @@ export function noteJob(c, st, gone) {
 /** Only positions changed: they are stored, and nothing else has to be drawn again. */
 export const moved = () => save(C());
 
+/** Shows or hides all items of these kinds. That is how this case is looked at, and no change of what it says. */
+export function showKinds(off) {
+  M.c.kindsOff = [...off];
+  save(M.c);
+}
+
 /**
  * Remembers the state before a change. what: words for the button ("deleted 3 items"). run: a lookup run, whose results
  * count as one step until the person changes something in between. move: positions are part of this step.
@@ -382,14 +451,13 @@ export function step(what, { run, move } = {}) {
   if (!here() || one) return;
   if (run && undo.at(-1)?.run === run) return;
   tellAll(); // what the step before this one did
-  const x = { s: snap(), what: what || 'the last change', run, move };
+  const x = { s: snap(M.c, undo.at(-1)?.s), what: what || 'the last change', run, move };
   undo.push(x);
   if (!run && !move) {
     told = { c: M.c, x, lines: lines, named: !!what };
     queueMicrotask(tellAll);
   }
-  let size = undo.reduce((n, x) => n + x.s.length, 0);
-  while (undo.length > 1 && (undo.length > 60 || size > 6e7)) size -= undo.shift().s.length;
+  thin();
   redo = [];
   emit('undo');
 }
@@ -413,7 +481,7 @@ function tellAll() {
   const t = told;
   told = null;
   if (!t || t.c !== M.c || t.lines !== lines) return;
-  const was = JSON.parse(t.x.s),
+  const was = unsnap(t.x.s),
     l = changes(was, M.c);
   if (!t.named) {
     const had = new Set(was.nodes.map(n => n.id)),
@@ -437,10 +505,8 @@ export function typed(field, what, write) {
   });
   return field;
 }
-// the same graph, wherever its items are
-const still = s => s.replace(/"[xy]":-?[\d.e+-]+,/g, '').replace(/,?"(hand|layout)":("\w+"|true|false)/g, '');
 function apply(x) {
-  const o = JSON.parse(x.s),
+  const o = unsnap(x.s),
     now = new Map(M.c.nodes.map(n => [n.id, n]));
   if (!x.move) {
     for (const n of o.nodes) {
@@ -458,12 +524,18 @@ function apply(x) {
 }
 function goBack(from, to) {
   tellAll();
-  const now = snap();
+  const now = snap(M.c, from.at(-1)?.s);
   while (from.length) {
     const x = from.pop();
-    if (x.s === now || (!x.move && still(x.s) === still(now))) continue; // that step changed nothing after all
+    if (equal(x.s, now) || (!x.move && still(x.s, now))) continue; // that step changed nothing after all
     to.push({ ...x, s: now });
     apply(x);
+    // answers stay when a change is taken back, but not those that came with it from another case
+    if (x.came) {
+      const key = q => `${q.t}|${q.q}`,
+        came = new Set(x.came.map(key));
+      M.c.qa = [...(from === undo ? [] : x.came), ...M.c.qa.filter(q => !came.has(key(q)))].sort((a, b) => b.t - a.t);
+    }
     if (!x.move) log(`You ${from === undo ? 'took back' : 'did again'}: ${x.what}`);
     emit('undo');
     return x.what;
@@ -559,17 +631,17 @@ export const SAME = 'same name'; // the link between two people of whom only the
 export const byHand = n => n.by === 'You' || !!n.more?.includes('You');
 /**
  * Which item this is: { n: the item or undefined, twins: people of this name who may be the same or not }.
- * o: { facts, like: more that is known about it, lat, lon, by, far: km from which two positions are two places }, from: { node } it is
- * linked to.
+ * o: { facts, like: more that is known about it, lat, lon, by, far: km from which two positions are two places, not: ids it cannot be },
+ * from: { node } it is linked to.
  */
 function match(kind, label, o = {}, from) {
   const m = index(),
     x = { kind, facts: { ...o.like, ...o.facts }, lat: o.lat, lon: o.lon };
   for (const [t, v] of numbersOf(x.facts)) {
-    const n = m.numbers.get(`${kind}|${t}|${v}`)?.[0];
+    const n = m.numbers.get(`${kind}|${t}|${v}`)?.find(n => !o.not?.has(n.id));
     if (n) return { n, twins: [] };
   }
-  const like = (m.names.get(nameKey(kind, label)) || []).filter(n => !differ(n, x, { far: o.far }));
+  const like = (m.names.get(nameKey(kind, label)) || []).filter(n => !o.not?.has(n.id) && !differ(n, x, { far: o.far }));
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so
     const here = like.find(
@@ -588,7 +660,7 @@ function match(kind, label, o = {}, from) {
     const here = like.find(n => agree(n, x)) || like.find(n => sources(n).includes(o.by)) || like.find(byHand);
     return { n: here, twins: here ? [] : like };
   }
-  const day = n => readDate(n.facts?.Date)?.iso;
+  const day = n => dateIn(n.facts?.Date)?.from.iso;
   return {
     n:
       like.find(n => agree(n, x)) ||
@@ -610,7 +682,7 @@ export const namesakes = n => {
 export function apartBy(n) {
   if (!namesakes(n).length) return '';
   const f = n.facts,
-    day = f.Date && readDate(f.Date)?.iso.replace('T', ' '),
+    day = f.Date && dateIn(f.Date)?.from.iso.replace('T', ' '),
     pos = n.lat != null && `${(+n.lat).toFixed(2)}, ${(+n.lon).toFixed(2)}`,
     no = numbersOf(f)[0]?.[1].toUpperCase(),
     near = () => {
@@ -974,56 +1046,54 @@ export function refused(i, by) {
 }
 /** The evidence of two items or links that become one. */
 const allFiles = (a, b) => [...(a.files || []), ...b.files.filter(f => !a.files?.some(g => g.sha === f.sha))];
-/** Joins items into the first one. Nothing is lost: other names, answers that differ, sources, position and "watched" all move over. */
-export function merge(ids) {
-  const [k, ...r] = ids,
-    n = node(k),
-    c = M.c,
-    others = r.map(node).filter(o => o && o !== n);
-  if (!n || !others.length) return;
-  step('merging ' + labels([n, ...others]));
-  const other = new Set((n.facts['Also known as'] || '').split('; ').filter(Boolean)),
-    drop = new Set(others.map(o => o.id));
-  for (const o of others) {
-    if (o.label !== n.label) other.add(o.label);
-    n.was = [...(n.was || []), ...namesOf(o)].slice(-80); // a lookup that gives the other one means this one now
-    for (const x of String(o.facts['Also known as'] || '').split('; ')) if (x && x !== n.label) other.add(x);
-    for (const [f, v] of Object.entries(o.facts)) {
-      if (f === 'Also known as') continue;
-      const who = o.said?.[f]?.length ? o.said[f] : [o.by];
-      // an answer that differs keeps the name of the item it came from
-      if (f in n.facts && String(n.facts[f]) !== String(v)) putFact(n, `${f} (${o.label.slice(0, 60)})`, v, who[0]);
-      else for (const w of who) putFact(n, f, v, w);
-    }
-    for (const s of [o.by, ...(o.more || [])]) also(n, s); // who gave a detail came with it
-    if (o.url && !n.url) n.url = o.url;
-    else if (o.url && o.url !== n.url) putFact(n, `Source page (${o.label.slice(0, 60)})`, o.url, o.by);
-    if (o.lat != null && n.lat == null) [n.lat, n.lon] = [o.lat, o.lon];
-    else if (o.lat != null && Math.hypot(o.lat - n.lat, o.lon - n.lon) > 0.01)
-      putFact(n, `Position (${o.label.slice(0, 60)})`, `${o.lat}, ${o.lon}`, o.by);
-    if (o.files) n.files = allFiles(n, o);
-    if (o.kept) n.kept = Math.max(o.kept, n.kept || 0);
-    if (o.color && !n.color) n.color = o.color;
-    if (o.pin) n.pin = true;
-    if (!o.hide) delete n.hide;
-    if (o.note && !n.note?.includes(o.note)) n.note = [n.note, o.note].filter(Boolean).join('\n');
-    n.at = Math.min(n.at, o.at);
-    n.done = { ...o.done, ...n.done };
-    n.miss = { ...o.miss, ...n.miss };
+/** Everything that is known about o goes to n. as: what an answer that differs is called by, when it is not the name of o. */
+function absorb(n, o, other, as) {
+  if (o.label !== n.label && (!as || keyOf(o.kind, o.label) !== keyOf(n.kind, n.label))) other.add(o.label);
+  n.was = [...(n.was || []), ...namesOf(o)].slice(-80); // a lookup that gives the other one means this one now
+  const whose = as || o.label.slice(0, 60);
+  for (const x of String(o.facts['Also known as'] || '').split('; ')) if (x && x !== n.label) other.add(x);
+  for (const [f, v] of Object.entries(o.facts)) {
+    if (f === 'Also known as') continue;
+    const who = o.said?.[f]?.length ? o.said[f] : [o.by];
+    // an answer that differs keeps the name of the item it came from
+    if (f in n.facts && String(n.facts[f]) !== String(v)) putFact(n, `${f} (${whose})`, v, who[0]);
+    else for (const w of who) putFact(n, f, v, w);
   }
-  if (other.size) {
-    n.facts['Also known as'] = [...other].join('; ');
-    n.said['Also known as'] = [...new Set([n, ...others].flatMap(o => o.said?.['Also known as'] || []).concat('You'))];
-  }
-  if (c.targets.some(t => drop.has(t))) c.targets = [...new Set(c.targets.map(t => (drop.has(t) ? k : t)))];
+  for (const s of [o.by, ...(o.more || [])]) also(n, s); // who gave a detail came with it
+  if (o.url && !n.url) n.url = o.url;
+  else if (o.url && o.url !== n.url) putFact(n, `Source page (${whose})`, o.url, o.by);
+  if (o.lat != null && n.lat == null) [n.lat, n.lon] = [o.lat, o.lon];
+  else if (o.lat != null && Math.hypot(o.lat - n.lat, o.lon - n.lon) > 0.01)
+    putFact(n, `Position (${whose})`, `${o.lat}, ${o.lon}`, o.by);
+  if (o.files) n.files = allFiles(n, o);
+  if (o.kept) n.kept = Math.max(o.kept, n.kept || 0);
+  if (o.color && !n.color) n.color = o.color;
+  if (o.pin) n.pin = true;
+  if (!o.hide) delete n.hide;
+  if (o.note && !n.note?.includes(o.note)) n.note = [n.note, o.note].filter(Boolean).join('\n');
+  n.at = Math.min(n.at, o.at);
+  n.done = { ...o.done, ...n.done };
+  n.miss = { ...o.miss, ...n.miss };
+}
+/** The other names that came with that. by: the items that were joined. */
+function alsoKnown(n, other, by) {
+  if (!other.size) return;
+  n.facts['Also known as'] = [...other].join('; ');
+  n.said['Also known as'] = [...new Set(by.flatMap(o => o.said?.['Also known as'] || []).concat('You'))];
+}
+/** Links, watches and refusals of items that went into others now belong to those, and the items go. into: Map(number -> new number). */
+function movedTo(into) {
+  const c = C(),
+    to = i => into.get(i) ?? i;
+  if (c.targets.some(t => into.has(t))) c.targets = [...new Set(c.targets.map(to))];
   const links = new Map(),
     renewed = s => {
       const [a, b, ...l] = s.split('|');
-      return linkKey(drop.has(a) ? k : a, drop.has(b) ? k : b, l.join('|'));
+      return linkKey(to(a), to(b), l.join('|'));
     };
   for (const e of c.edges) {
-    if (drop.has(e.a)) e.a = k;
-    if (drop.has(e.b)) e.b = k;
+    e.a = to(e.a);
+    e.b = to(e.b);
     if (e.a === e.b) continue;
     if (e.was) e.was = e.was.map(renewed);
     const q = linkKey(e.a, e.b, e.label),
@@ -1044,10 +1114,152 @@ export function merge(ids) {
   }
   c.off = [...new Set(c.off.map(renewed))];
   c.edges = [...links.values()];
-  c.nodes = c.nodes.filter(x => !drop.has(x.id));
+  c.nodes = c.nodes.filter(x => !into.has(x.id));
+}
+/** Joins items into the first one. Nothing is lost: other names, answers that differ, sources, position and "watched" all move over. */
+export function merge(ids) {
+  const [k, ...r] = ids,
+    n = node(k),
+    others = r.map(node).filter(o => o && o !== n);
+  if (!n || !others.length) return;
+  step('merging ' + labels([n, ...others]));
+  const other = new Set((n.facts['Also known as'] || '').split('; ').filter(Boolean));
+  for (const o of others) absorb(n, o, other);
+  alsoKnown(n, other, [n, ...others]);
+  movedTo(new Map(others.map(o => [o.id, k])));
   changed();
   pick([k]);
   log(`You merged ${others.map(o => `“${o.label}”`).join(', ')} into “${n.label}”`);
+}
+/**
+ * Puts items of another case into this one, with the links between them. An item that is here already takes in what is new about it, by
+ * the same rules as everywhere: things of one name whose facts differ stay two. ids: which items, or nothing for the whole case; then
+ * its questions, its summary, what is watched and what was refused come along too. Gives { added, met, links }.
+ */
+export function pour(from, ids) {
+  const c = C(),
+    now = Date.now(),
+    called = from.name || from.id,
+    wanted = ids && new Set(ids),
+    list = from.nodes.filter(n => !wanted || wanted.has(n.id)),
+    copy = x => JSON.parse(JSON.stringify(x)),
+    // what nobody asked about since that case was opened from a file is still only what the file says
+    told = w => (w === 'You' || w === `the file “${from.from.name}”` ? w : `${w}, as the file “${from.from.name}” says`),
+    only = x => !!from.from && (x.kind ? !askedHere(x, from) : x.at <= from.from.t && !(x.seen > from.from.t)),
+    marked = x => {
+      if (!only(x)) return x;
+      x.by = told(x.by);
+      if (x.more) x.more = x.more.map(told);
+      for (const k of Object.keys(x.said || {})) x.said[k] = x.said[k].map(told);
+      return x;
+    },
+    had = new Set(c.nodes.map(n => n.id)),
+    links = new Set(c.edges.map(e => e.id)),
+    before = c.edges.length,
+    meets = new Map(), // number there -> the item here
+    used = new Set(),
+    maybe = [];
+  const same = o => {
+    const n = node(o.id);
+    return n && nameKey(n.kind, n.label) === nameKey(o.kind, o.label) && !differ(n, o) ? n : null;
+  };
+  // All are compared with what was here before, so that two things that are apart there stay apart here. The ones of which most is
+  // known choose first.
+  const known = o => (same(o) ? 1e6 : 0) + Object.keys(o.facts).length;
+  for (const o of [...list].sort((a, b) => known(b) - known(a))) {
+    let n = same(o),
+      twins = [];
+    if (n && used.has(n.id)) n = null;
+    for (const [k, l] of n ? [] : namesOf(o)) {
+      const m = match(k, l, { facts: o.facts, lat: o.lat, lon: o.lon, by: byHand(o) ? 'You' : o.by, not: used });
+      if ((n = m.n)) break;
+      twins = [...twins, ...m.twins];
+    }
+    if (n) {
+      meets.set(o.id, n);
+      used.add(n.id);
+    } else if (twins.length) maybe.push([o.id, twins]);
+  }
+  // they stand beside what is here, in the order they had
+  const right = had.size ? Math.max(...c.nodes.map(n => n.x)) + 160 - Math.min(...list.map(n => n.x)) : 0,
+    mid = l => l.reduce((a, n) => a + n.y, 0) / (l.length || 1),
+    down = had.size ? mid(c.nodes) - mid(list) : 0,
+    came = new Map(
+      list.map(o => {
+        const n = marked(copy(o));
+        if (had.has(n.id)) n.id = uid();
+        n.x += right;
+        n.y += down;
+        n.at = now;
+        if (meets.has(o.id)) delete n.pin;
+        else delete n.ref;
+        return [o.id, n];
+      }),
+    ),
+    to = i => came.get(i)?.id ?? i,
+    renewed = s => {
+      const [a, b, ...l] = s.split('|');
+      return linkKey(to(a), to(b), l.join('|'));
+    },
+    both = s => s.split('|', 2).every(i => came.has(i));
+  c.nodes = [...c.nodes, ...came.values()];
+  c.edges = [
+    ...c.edges,
+    ...from.edges
+      .filter(e => came.has(e.a) && came.has(e.b))
+      .map(o => {
+        const e = marked(copy(o));
+        if (links.has(e.id)) e.id = uid();
+        [e.a, e.b] = [to(e.a), to(e.b)];
+        if (e.was) e.was = e.was.map(renewed);
+        e.at = now;
+        return e;
+      }),
+  ];
+  if (!ids) {
+    const pair = p => pairKey(...p.split('|').map(to));
+    c.targets = [...new Set([...c.targets, ...from.targets.map(to)])];
+    c.apart = [...new Set([...c.apart, ...from.apart.filter(both).map(pair)])];
+    c.off = [...new Set([...c.off, ...from.off.filter(both).map(renewed)])];
+    c.no = [...c.no, ...copy(from.no).filter(x => !c.no.some(y => y.id === x.id))];
+    c.posts = [...(c.posts || []), ...copy(from.posts || [])];
+    const qa = copy(from.qa).map(x => (from.from && x.t <= from.from.t ? { file: from.from.name, ...x } : x));
+    c.qa = [...c.qa, ...qa].sort((a, b) => b.t - a.t);
+    if (here() && one && undo.length) undo.at(-1).came = qa;
+    if (!c.objective) c.objective = from.objective;
+    c.summary = [
+      c.summary,
+      c.objective !== from.objective && from.objective && `Question of “${called}”: ${from.objective}`,
+      from.summary && (c.summary || c.objective !== from.objective ? `From “${called}”: ${from.summary}` : from.summary),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  const into = new Map();
+  for (const [i, n] of meets) {
+    const o = came.get(i),
+      other = new Set((n.facts['Also known as'] || '').split('; ').filter(Boolean));
+    into.set(o.id, n.id);
+    if (o.ref) continue; // only the end of a link that came
+    absorb(n, o, other, `in “${called}”`);
+    alsoKnown(n, other, [n, o]);
+  }
+  movedTo(into);
+  // a link that was taken away here is wanted again when it is brought along by hand
+  const keys = new Set(c.edges.map(e => linkKey(e.a, e.b, e.label)));
+  c.off = c.off.filter(k => !keys.has(k));
+  c.apart = [...new Set(c.apart.map(p => pairKey(...p.split('|').map(i => into.get(i) ?? i))))];
+  c.edges = c.edges.filter(e => e.label !== SAME || !c.apart.includes(pairKey(e.a, e.b)));
+  for (const [i, l] of maybe)
+    for (const t of l.slice(0, 4)) {
+      const n = came.get(i);
+      if (!c.apart.includes(pairKey(t.id, n.id)) && !differ(n, t)) connect(n, t, SAME, { c: 1, by: 'Highbrow' });
+    }
+  return {
+    added: list.length - meets.size,
+    met: [...meets.keys()].filter(i => !came.get(i).ref).length,
+    links: Math.max(0, c.edges.length - before),
+  };
 }
 export function pick(ids) {
   M.sel = new Set(ids);
@@ -1183,7 +1395,14 @@ function tidy(c) {
     .filter(x => x.text)
     .sort((a, b) => a.t - b.t);
   c.qa = list(c.qa)
-    .map(x => ({ ...x, q: str(x.q), a: str(x.a, 200000), t: time(x.t), by: str(x.by, 60) || 'Claude' }))
+    .map(x => ({
+      ...x,
+      q: str(x.q),
+      a: str(x.a, 200000),
+      t: time(x.t),
+      by: str(x.by, 60) || 'Claude',
+      ...(x.file != null && { file: str(x.file, 200) }),
+    }))
     .filter(x => x.q || x.a)
     .sort((a, b) => b.t - a.t);
   c.targets = [...new Set(Array.isArray(c.targets) ? c.targets : [])].filter(t => ids.has(t));
@@ -1197,6 +1416,8 @@ function tidy(c) {
   c.group = str(c.group, 120).trim();
   c.layout = ['organic', 'tree', 'branches', 'circle', 'kind', 'groups', 'list'].includes(c.layout) ? c.layout : 'organic';
   c.hand = !!c.hand;
+  c.kindsOff = texts(c.kindsOff).filter(k => Object.hasOwn(KINDS, k));
+  c.from = plainObj(c.from) && +c.from.t ? { t: +c.from.t, name: str(c.from.name, 200) } : null;
   c.apart = texts(c.apart);
   c.off = texts(c.off);
   c.no = list(c.no)
@@ -1338,15 +1559,39 @@ const sameThing = (id, a, b) => {
   return !!x && !!y && x.kind === y.kind && x.label === y.label;
 };
 /**
- * Stores a case from a file without opening it. how: 'new' (there is none with its number, or it gets a number of its own) or
+ * Whoever made a file chose which source stands behind everything in it and how sure it is. So the case keeps that it came from
+ * there, and nothing in it is from a time that has not come yet.
+ */
+function cameFrom(c, name) {
+  const t = Date.now(),
+    past = (o, k) => o[k] > t && (o[k] = t);
+  c.from = { t, name: str(name, 200) };
+  for (const l of [c.nodes, c.edges, c.qa, c.log]) for (const x of l) for (const k of ['at', 't', 'seen', 'checked']) past(x, k);
+  for (const n of c.nodes) for (const k of Object.keys(n.done || {})) n.done[k] = Math.min(+n.done[k] || 0, t);
+  return c;
+}
+/** Whether a source was asked about this item here since its case was opened from a file. */
+export const askedHere = (n, c = C()) => !c.from || n.at > c.from.t || Object.values(n.done || {}).some(t => t > c.from.t);
+/**
+ * Where a case came from that was not made here: { t, name, all: how many of its items a source is named for, asked: for how many of
+ * these a source was asked again here }. null when it was made here, or when everything was asked again.
+ */
+export function origin(c = C()) {
+  if (!c.from) return null;
+  const all = c.nodes.filter(n => n.at <= c.from.t && sources(n).some(s => s !== 'You')),
+    asked = all.filter(n => askedHere(n, c)).length;
+  return asked && asked === all.length ? null : { ...c.from, all: all.length, asked };
+}
+/**
+ * Stores a case from a file without opening it. file: the name of that file. how: 'new' (there is none with its number, or it gets a number of its own) or
  * 'instead' (it takes the place of the one here, which goes into the bin). Gives the number it ends up with.
  */
-export async function putCase(o, how = 'new') {
+export async function putCase(o, how = 'new', file) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
   await flush();
   const c = tidy({ ...blank(), ...copyOf(o) }),
     here = await idb.get('cases', c.id),
-    plain = without(quiet(c, here));
+    plain = without(quiet(file == null ? c : cameFrom(c, file), here));
   if (here && how === 'instead') {
     await idb.put('cases', {
       ...here,
@@ -1364,15 +1609,17 @@ export async function putCase(o, how = 'new') {
     if (here) plain.id = code();
     await idb.put('cases', { ...plain, saved: Date.now(), rev: 1 });
   }
+  put('watch.next', 0); // it may have checks that are due (js/inv/watch.js)
   tell({ saved: plain.id });
   emit('cases');
   return plain.id;
 }
-/** Opens a case from a file, as a new one if a case with that number is already here. Files that came with it get the number it ends up with. */
-export async function load(o) {
+/** Opens a case from a file with this name, as a new one if a case with its number is already here. Files that came with it get the number it ends up with. */
+export async function load(o, file) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
   if (!(await letGo())) return false;
   const c = quiet(tidy({ ...blank(), ...copyOf(o) }));
+  if (file != null) cameFrom(c, file);
   for (const k of ['rev', 'saved', 'dropped']) delete c[k];
   if (live(c.id) || (await idb.get('cases', c.id))) c.id = code();
   seen.set(c, { rev: 0, base: copyOf(c) }); // it is as old as it says, until something in it changes

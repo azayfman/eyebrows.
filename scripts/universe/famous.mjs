@@ -76,7 +76,9 @@ const LIST = {
   Earendel: ['heic2203a'],
   'GN-z11': ['weic2406a'],
   // far away
+  HDF: ['opo9601c', 'opo9601a'],
   HUDF: ['heic1214a', 'heic0406a'],
+  COSMOSField: ['weic2603c'],
   SMACS0723: ['weic2209a'],
   A2744: ['weic2305a', 'heic1401a'],
   A370: ['heic1711a'],

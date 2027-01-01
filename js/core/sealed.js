@@ -1,7 +1,7 @@
 // The lock on cases and evidence. While it is on, only sealed records get into the database: js/core/store.js asks here, and
 // everybody else reads and writes plain ones as before. The key is made once and never changes. It lies in the database twice, locked
 // with the passphrase and with a spare code that is shown once, and open only in a tab that was given one of the two.
-import { b64, caseLock, holdKey, leaving, lock, put, raw, setLock, unlock } from './store.js';
+import { b64, caseLock, damaged, holdKey, leaving, lock, Locked, put, raw, setLock, unlock } from './store.js';
 
 const PIECE = 1 << 22, // evidence is sealed 4 MB at a time, so that a long video does not have to fit into memory twice
   IV = 12,
@@ -79,6 +79,8 @@ export async function all(s, l, bare) {
     try {
       out.push(await open(s, r, bare));
     } catch (e) {
+      if (!caseLock.key()) throw new Locked(); // locked while this was going on
+      damaged.add(`${s} ${r.id}`);
       console.error(`${s} ${r.id} cannot be opened`, e);
     }
   return out;

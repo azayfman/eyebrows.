@@ -376,6 +376,39 @@
 .ubody .skypic {
   margin: 6px 0;
 }
+.ufamous {
+  margin: 0 0 12px;
+}
+.ufamous img {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  border-radius: 10px;
+  background: #0f0c16;
+}
+.ufamous figcaption {
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.ucompare svg {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  background: #0f0c16;
+}
+.ucompare text {
+  font: 600 13px var(--body, sans-serif);
+  fill: var(--dim);
+}
+.ucompare .way {
+  fill: none;
+  stroke: var(--hot2);
+  stroke-dasharray: 4 4;
+}
+.ucompare .in {
+  stroke: #1d0f33;
+  stroke-dasharray: 3 3;
+}
 .uhud .ugrip {
   display: none;
 }

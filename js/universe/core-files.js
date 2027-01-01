@@ -2,7 +2,7 @@
 export const CORE = {
   'galaxies-great.json.gz': ['c47d4cc5', 81752],
   'galaxies-near.bin.gz': ['183debbf', 762959],
-  'galaxies.json.gz': ['69de7c25', 402610],
+  'galaxies.json.gz': ['c9c4b8a3', 402860],
   'milkyway-band.webp': ['98201e81', 92442],
   'milkyway-looks.json': ['cb083717', 377],
   'milkyway-nebulae.json.gz': ['624b9847', 117118],

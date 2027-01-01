@@ -10,6 +10,7 @@ The picture comes first. The bars fade after 5 seconds without input, open panel
 | `labels.js`                                     | names in the picture, the ring around the chosen thing, the arrow at the edge |
 | `find.js`, `pick.js`                            | the search; what a click hits                                                 |
 | `facts.js`, `sheet.js`                          | the facts panel; the sheet it becomes on a phone                              |
+| `photos.js`, `famous.js`, `compare.js`          | its tabs "Photos" (the famous pictures and who made them) and "Compare"       |
 | `side.js`, `lists.js`, `layers.js`              | the panel on the left: places, tours, layers                                  |
 | `line.js`, `words.js`                           | where one is, the speed, the scale, the ladder; distances in words            |
 | `tours.js`, `stops.js`                          | the trips; what is said at each stop                                          |
@@ -49,3 +50,9 @@ Whoever begins to fly during a stop pauses the tour. The card stands at the left
 ## Photos
 
 Things that Astro knows show the same photos as there (NASA image library). Other things in the far sky show the piece of sky around them from the CDS sky surveys, through `skyPicture()` in `js/astro/pictures.js`. Nothing is loaded before the photos are opened.
+
+About seventy things that Hubble and Webb made famous show those pictures first. Which ones is a list by hand in `scripts/universe/famous.mjs`; the line of credit is read out of each picture file, and both are written into `famous.js`. ESA gives the pictures free under CC BY 4.0 as long as the whole line of credit stands with them, so it must never be cut. To add one, put its number from esahubble.org or esawebb.org into the list and run the script. A picture that does not load leaves no hole.
+
+## Compare
+
+After a flight every ball fills the same part of the picture. The tab "Compare" draws a star beside the Sun, and beside the Earth too when it is a white dwarf, and for giants the orbit of the Earth as a dashed ring; a planet or a moon stands beside the Earth, a large one beside Jupiter as well. One scale for all in a drawing (`plan()` in `compare.js`), and the same in words, which a screen reader gets too.

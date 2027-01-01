@@ -33,8 +33,10 @@ const BY = ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
       BY,
       '; Cosmicflows; GLADE+; 2MRS; 6dFGS; HyperLEDA; Local Volume Database; OpenNGC, ',
       SA,
+      '; shapes of the Magellanic Clouds and M33: WISE and GALEX (NASA), Gaia',
     ],
     ['The oldest light', 'ESA and the Planck Collaboration'],
+    ['Famous pictures', 'ESA/Hubble and ESA/Webb, ', BY, '; who made each of them stands below it'],
   ];
 
 /** A fold-out with one line for each group. */

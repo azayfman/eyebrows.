@@ -148,6 +148,7 @@ export default {
         z = s.axes[2],
         x = s.axes[0],
         ly = (g[F.d] * 3.26156) / 1000,
+        ours = () => known.rank || close.photo(id) || (g[F.name] && !/\d/.test(g[F.name])) || g[F.ba] < 0.45,
         x0 = {
           id,
           name: g[F.name] || id.replace(/^(NGC|IC|UGC|PGC|HCG)(\d)/, '$1 $2'),
@@ -160,12 +161,12 @@ export default {
             // closer to M87, or its jet would be too small to see
             return r * (LENSES[id]?.view || (id === 'M87' ? 0.45 : 2.7)) * (U.w < U.h ? 1.7 : 1);
           },
-          // the famous ones from where everybody knows them, the others from above
+          // those with a name and the very flat ones from where everybody knows them, the others from above
           get from() {
-            return known.rank || close.photo(id) ? s.at.map(v => -v) : z.map((v, k) => v * 0.8 + x[k] * 0.35);
+            return ours() ? s.at.map(v => -v) : z.map((v, k) => v * 0.8 + x[k] * 0.35);
           },
           get up() {
-            return known.rank || close.photo(id) ? NORTH : z;
+            return ours() ? NORTH : z;
           },
           text: known.text || `${TYPE(g[F.t])}${ly < 0.02 ? ' close to our own' : ''}.`,
           shape: s,
@@ -175,6 +176,7 @@ export default {
             ['Width', `about ${say(2 * r, 2)}`],
             ['Light', `about ${amount(10 ** (-0.4 * (g[F.mv] - 4.83)))} Suns`],
             ...(g[F.z] > 0.003 ? [['Redshift', String(g[F.z])]] : []),
+            ...(LOOKS[id]?.rows || []),
             ...(LENSES[id] ? [['Bent light', 'only seen from the direction of the Earth']] : []),
           ],
           get made() {
@@ -185,6 +187,8 @@ export default {
             const p = close.photo(id);
             if (p && LOOKS[id]?.flatly)
               return `Its shape comes from a photograph (${p}, CC BY 4.0). How deep it is nobody can see, so here it lies flat in our sky.`;
+            if (p && /GALEX/.test(p))
+              return `Its shape comes from surveys of the whole sky (${p}): old stars, young stars, dust and glowing gas, turned so that one can look down on them. Its depth and single stars are generated.`;
             return p
               ? `Its arms come from a photograph (${p}, CC BY 4.0), turned so that one can look down on them; its depth and single stars are generated.`
               : 'Its place, size, tilt and colour are measured; the arms, clouds and single stars are generated to fit.';

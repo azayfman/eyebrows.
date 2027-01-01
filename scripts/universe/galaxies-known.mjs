@@ -268,7 +268,7 @@ export const KNOWN = {
     how: 'z',
     r: 45,
     rank: 78,
-    text: 'Four galaxies in a tight dance that pull each other apart, and a fifth, NGC 7320, that only happens to stand in front, seven times closer.',
+    text: 'Four galaxies in a tight dance that pull each other apart. The fifth in the famous picture, NGC 7320, only happens to stand in front of them: it is seven times closer to us.',
   },
   IC1101: {
     name: 'IC 1101',
@@ -454,6 +454,48 @@ export const KNOWN = {
     r: 1.4,
     rank: 60,
     text: 'A small, uneven galaxy of our group, found in 1884. In it Hubble showed that such nebulae lie far outside the Milky Way.',
+  },
+  // seen exactly from the side: widths, heights and directions from the third reference catalogue (de Vaucouleurs and others 1991)
+  NGC3115: {
+    name: 'Spindle Galaxy',
+    also: ['NGC 3115'],
+    inc: 86,
+    pa: 43,
+    t: -2,
+    rank: 66,
+    text: 'A lens of old stars seen exactly from the side. In its middle sits a black hole of about a billion suns.',
+  },
+  NGC4762: {
+    name: 'NGC 4762',
+    also: ['Paper Kite Galaxy'],
+    inc: 89,
+    pa: 32,
+    t: -2,
+    rank: 60,
+    text: 'One of the flattest galaxies known, seen exactly from the side: a thin line of light, five times as long as it is high.',
+  },
+  NGC5866: {
+    name: 'NGC 5866',
+    also: ['Spindle Galaxy in Draco', 'M102'],
+    inc: 88,
+    pa: 126,
+    t: -1,
+    rank: 62,
+    text: 'A lens-shaped galaxy seen from its side, with a thin dark line of dust along its edge. Perhaps it is the lost number 102 of Messier.',
+  },
+  // small ones without any order: lopsided, torn and full of young stars
+  NGC1569: {
+    name: 'NGC 1569',
+    also: [],
+    pa: 118,
+    rank: 54,
+    text: 'A small galaxy that forms stars a hundred times faster than ours for its size. Its winds have blown huge bubbles of gas.',
+  },
+  NGC4449: {
+    name: 'NGC 4449',
+    also: ['Caldwell 21'],
+    rank: 54,
+    text: 'A small galaxy that forms stars everywhere at once. It is swallowing a smaller one, whose stars trail beside it.',
   },
   IC10: {
     name: 'IC 10',

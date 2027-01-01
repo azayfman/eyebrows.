@@ -161,6 +161,7 @@ export function lookOf(id, t, bar, c, light = 1, more = {}) {
       ring: [0.5, 0.06, 0, 0],
       mix: [0, 0, 0, seed],
       tail: [0, 1, 0.5, 0],
+      wild: 0, // 1 for irregular galaxies, which have no arms and a torn outline
       disc: 0.55, // light of the disc in its middle
       ball: 0.4, // light of the ball
       core: 0.1, // its size
@@ -191,7 +192,10 @@ export function lookOf(id, t, bar, c, light = 1, more = {}) {
       loose ? 2.4 : 0.8 + rnd() * 0.5,
     ];
     s.mix = [k[4], k[5], k[6], seed];
-    if (loose) Object.assign(s, { disc: 0.4, thick: 0.07 });
+    if (loose) {
+      Object.assign(s, { disc: 0.5, thick: 0.07, wild: 1, ball: 0 });
+      s.bar = [0.26 + rnd() * 0.2, 0.55 + rnd() * 0.4, 0.95, 1.8];
+    }
     if (!loose && rnd() < 0.16) s.ring = [Math.max(s.bar[0], 0.3 + rnd() * 0.2), 0.05, 0.5, 0];
   }
   for (const [k, v] of Object.entries(more)) s[k] = Array.isArray(v) && s[k] ? s[k].map((x, i) => v[i] ?? x) : v;
@@ -402,7 +406,7 @@ export function closeups(U, places = 6) {
     blendDst: THREE.SrcAlphaFactor,
   });
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  U.load('galaxies/look/index.json', 'json').then(
+  U.load('galaxies/look/index.json?v=2', 'json').then(
     l => Object.entries(l).forEach(([id, by]) => photos.set(id, { by })),
     () => {},
   );

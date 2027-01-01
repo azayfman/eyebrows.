@@ -2,6 +2,7 @@ import * as G from './model.js';
 import { M, KINDS, kindName, guess } from './model.js';
 import { countryOf, detailKey, isFirm, isNamed, numbersOf } from './kinds.js';
 import { parseCoords } from '../core/coords.js';
+import { isHouse, saysWhere } from './spots.js';
 // Any table as items and links: the rows of a file, what stands above its columns, what each column is, and the case that comes of it.
 // Nothing is left out without a word: what has no place of its own becomes a detail, and rows of one name are put together.
 export const MOST = 5000, // items in one go
@@ -116,9 +117,9 @@ const inWords = x => x.replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2').replace(/['’
   OFPERSON = /^(place ?of ?birth|birth ?place|nationality|geburtsort|staatsangehörigkeit)$/i;
 /* What tells two things of one name apart is looked up by its name in kinds.js, so other words for it are written the same way. */
 const SAMEAS = [
-    ['Born', /^(born( on| in)?|d\.?o\.?b\.?|year born|birth ?(date|year|day)|(date|year) ?of ?birth|geboren( am)?|geburts(datum|jahr|tag)|né le|née le|(date de )?naissance)$/i], // prettier-ignore
+    ['Born', /^(born( on| in)?|d\.?o\.?b\.?|year born|birth ?(date|year|day)|(date|year) ?of ?birth|data (urodzenia|di nascita|de nascimento)|fecha de nacimiento|geboortedatum|f[oöø]d(else|sel)s?(datum|dato)|syntymäaika|дата рождения|geboren( am)?|geburts(datum|jahr|tag)|né le|née le|(date de )?naissance)$/i], // prettier-ignore
     ['Died', /^(died( on| in)?|death ?(date|year)|(date|year) ?of ?death|gestorben( am)?|todes(datum|jahr|tag))$/i],
-    ['Company number', /^((uk )?(company|co\.?|companies house) ?(no\.?|nr\.?|num(ber)?|nummer|reg(istration)?( ?(no\.?|nr\.?|number))?)|crn|(firmen|unternehmens)nummer)$/i], // prettier-ignore
+    ['Company number', /^((uk )?(company|co\.?|companies house) ?(no\.?|nr\.?|num(ber)?|nummer|reg(istration)?( ?(no\.?|nr\.?|number))?)|crn|(firmen|unternehmens)nummer|org(ani[sz]ation(s)?)?\.? ?(no\.?|nr\.?|num(ber|mer)))$/i], // prettier-ignore
     ['Registration number', /^(registration|reg\.?|register|handelsregister) ?-?(no\.?|nr\.?|num(mer|ber)?)$/i],
     ['IMO number', /^imo( ?(no\.?|nr\.?|num(mer|ber)?))?$/i],
     ['MMSI', /^mmsi( ?(no\.?|nr\.?|num(mer|ber)?))?$/i],
@@ -153,7 +154,7 @@ const SAMEAS = [
   OWNERS = [
     [['person'], /^(Born|Died|ORCID)$/i],
     [['vessel'], /^(IMO number|MMSI)$/i],
-    [['org'], /^(LEI|Company number|SEC number|FDIC number)$/i],
+    [['org'], /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i],
     [['org', 'vessel', 'aircraft', 'vehicle'], /^Registration number$/i],
     [['aircraft', 'vehicle', 'vessel'], /^(Registration|Tail number|Number plate|VIN)$/i],
     [['org', 'person'], /^LittleSis number$/i],
@@ -161,8 +162,7 @@ const SAMEAS = [
     [Object.keys(KINDS).filter(k => !/^(org|person)$/.test(k)), /^Serial number$/i],
     [['event'], /^Date$/i],
   ],
-  /* Two places, or two events, of one name are two when they lie in different towns or streets. */
-  WHERE = /^(address|street|town|city|district|county|state|province|region|country|post ?code|zip( ?code)?|adresse|stra(ß|ss)e|ort|stadt|plz|land)$/i, // prettier-ignore
+  // two places, or two events, of one name are two when they lie in different towns or streets
   LIES = /^(place|event)$/,
   ownersOf = k => OWNERS.find(o => o[1].test(k))?.[0] || [],
   /**
@@ -261,7 +261,7 @@ export function detailsOf(heads, rows, roles, only = () => true, { kind = '', to
       // a serial number beside two companies is that of what goes from one to the other, and a registration beside a person that of a visit
       if (/^(serial|registration$)/i.test(sameAs(inWords(x))) && nameKind(i) && !owners.includes(nameKind(i)) && !(to >= 0 && owners.includes(toKinds(i)))) return ''; // prettier-ignore
       if (a || b) return a && !(b && toIs.length > nameIs.length) ? 'fact' : 'tofact';
-      if (WHERE.test(inWords(x)) && LIES.test(nameKind(i))) return 'fact';
+      if (saysWhere(x, heads[i - 1]) && LIES.test(nameKind(i))) return 'fact';
       return owners.length ? whose(owners, i) : OFPERSON.test(inWords(x)) ? whose(['person'], i) : '';
     },
     open = heads.map((_, i) => i).filter(i => roles[i] && isDetail(roles[i]) && only(i));
@@ -271,7 +271,7 @@ export function detailsOf(heads, rows, roles, only = () => true, { kind = '', to
   }
   const rest = open.filter(i => !(out[i] = told(heads[i], i))),
     // one name can stand for several things, each with its own number, year or place
-    isApart = (x, i) => !counts(rows, i, x, name) && ownersOf(sameAs(inWords(x)) || sameAs(bareOf(x, heads[name])) || inWords(x)).length || (WHERE.test(inWords(x)) && LIES.test(nameKind(i))), // prettier-ignore
+    isApart = (x, i) => !counts(rows, i, x, name) && ownersOf(sameAs(inWords(x)) || sameAs(bareOf(x, heads[name])) || inWords(x)).length || (saysWhere(x, heads[i - 1]) && LIES.test(nameKind(i))), // prettier-ignore
     apart = heads.flatMap((x, i) => (/^(lat|lon)$/.test(out[i]) || (out[i] === 'fact' && isApart(x, i)) ? [i] : [])),
     keys = rows.map(r => r[name] && JSON.stringify([r[name], ...apart.map(i => r[i])])),
     // one thing that stands in several rows, each time with another value
@@ -298,7 +298,7 @@ export function detailsOf(heads, rows, roles, only = () => true, { kind = '', to
 const FIGURE = /^[+-]?[\d.,\s%€$£]+$/,
   /** Something that is written in one way only, such as a number, a date or a web address, and never stands above a column. */
   typed = x => FIGURE.test(x) || ['event', 'url', 'email', 'ip', 'phone', 'domain', 'hash', 'asn', 'crypto', 'cve'].includes(guess(x)), // prettier-ignore
-  headish = t => [t, thing(t)].some(x => COLUMN.test(x) || Object.values(HEADS).some(q => q.test(x))),
+  headish = t => [t, thing(t)].some(x => COLUMN.test(x) || saysWhere(x) || Object.values(HEADS).some(q => q.test(x))),
   // these can also be the name of something in a plain list
   EITHER = /^(target|source|owner|title|label|link|page|from|to|node|item|y|x)$/i,
   known = x => !!countryOf(x) || (!headish(x) && ((guess(x) === 'person' && isNamed(x)) || (isFirm(x) && /\s/.test(x))));
@@ -399,7 +399,7 @@ export function detailNames(heads, roles, rows = []) {
     const whose = /^(to|rel)fact$/.test(roles[i]) ? roles[i] : 'fact',
       bare = whose === 'relfact' ? '' : bareOf(x, heads[roles.indexOf(whose === 'fact' ? 'name' : 'to')]),
       own =
-        sameAs(inWords(x)) || sameAs(bare) || (bare || x).replace(/^\p{Ll}/u, c => (bare ? c.toUpperCase() : c)).slice(0, 80) || `Column ${i + 1}`; // prettier-ignore
+        (isHouse(x, heads[i - 1]) && 'House number') || sameAs(inWords(x)) || sameAs(bare) || (bare || x).replace(/^\p{Ll}/u, c => (bare ? c.toUpperCase() : c)).slice(0, 80) || `Column ${i + 1}`; // prettier-ignore
     let k = detailKey(own);
     if (counts(rows, i, x, roles.indexOf('name')) && numbersOf({ [k]: '1' }).length) k += ' in the list';
     for (let n = 2; had.has(`${whose} ${k.toLowerCase()}`); n++) k = `${own} ${n}`;
@@ -478,7 +478,12 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
       return w && (!toKind(w) || NARROW.test(w)) ? [[k === 'kind' ? says('kind', 'Type') : 'Type', w]] : [];
     },
     // what is known so far tells the next row whether it means the same thing
-    learn = (n, l, who) => l.forEach(([k, v]) => k in n.facts || G.putFact(n, k, v, who)),
+    learn = (n, l, who) =>
+      l.forEach(([k, v]) => {
+        if (!(k in n.facts)) G.putFact(n, k, v, who);
+        // “1 Main Street” in one row and “1 Main Street, York” in the next: from then on it is not the one in Leeds
+        else if (LIES.test(n.kind) && saysWhere(k) && !`; ${n.facts[k]}; `.includes(`; ${v}; `)) n.facts[k] += `; ${v}`;
+      }),
     stands = new Map(), // item -> in how many rows it is the one that the row is about
     /* What stands beside the details only to say which row they are from has a name that no column has, or the two would be one. */
     besides = k => (names.some((x, i) => isDetail(roles[i]) && roles[i] && x.toLowerCase() === k.toLowerCase()) ? `${k} 2` : k),

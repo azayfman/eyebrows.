@@ -1,5 +1,6 @@
 // Clouds one can fly through, and the box of noise that gives them (and the Milky Way) their fine structure.
 import * as THREE from '../../../vendor/three.mjs';
+import { kept, lasting } from '../kept.js';
 
 const TILED = /* glsl */ `
 uint mixer(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; return v.x; }
@@ -13,13 +14,12 @@ float cells(vec3 p, int n, uint s){ p *= float(n); ivec3 i = ivec3(floor(p)); ve
   for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++) { ivec3 o = ivec3(x, y, z); vec3 r = vec3(o) + .5 + .45 * lean(i + o, n, s) - f; d = min(d, dot(r, r)); }
   return 1. - sqrt(d); }`;
 
-let box;
 /**
  * A cube of noise that repeats in every direction, 0 to 1 with .5 in the middle:
  * r: soft (4 cells and finer), g: threads, b: heaps, a: fine grain (16 cells and finer). Made once, on the graphics chip.
  */
-export function noiseBox(U) {
-  if (box) return box;
+export const noiseBox = U => kept(U, 'noise box', () => makeBox(U));
+function makeBox(U) {
   const n = U.q.name === 'high' ? 128 : 64,
     t = new THREE.WebGL3DRenderTarget(n, n, n, { type: THREE.UnsignedByteType, depthBuffer: false }),
     m = new THREE.RawShaderMaterial({
@@ -51,10 +51,10 @@ export function noiseBox(U) {
   gl.generateMipmap(gl.TEXTURE_3D);
   U.renderer.resetState();
   m.dispose();
-  return (box = t.texture);
+  return t.texture;
 }
 
-const TRI = new THREE.BufferGeometry();
+const TRI = lasting(new THREE.BufferGeometry());
 TRI.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const one = new THREE.Scene(),
   eye = new THREE.Camera(),
@@ -67,6 +67,7 @@ export function paint(U, material, target, layer = 0) {
   tri.material = material;
   U.renderer.setRenderTarget(target, layer);
   U.renderer.render(one, eye);
+  tri.material = null; // it belongs to someone else
 }
 /** Fills the layers from..to of a box. z: the uniform that says how deep a layer lies (0 to 1). */
 export function bakeBox(U, target, material, z, from = 0, to = target.depth) {
@@ -76,10 +77,14 @@ export function bakeBox(U, target, material, z, from = 0, to = target.depth) {
   }
   U.renderer.setRenderTarget(null);
 }
-/** A picture file of ours as a texture with the numbers exactly as they were written. */
-export async function picture(U, path) {
-  const b = await createImageBitmap(new Blob([await U.load(path)]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }),
+/** A picture file of ours as a texture with the numbers exactly as they were written. grey: only light and dark, a quarter of the room. */
+export async function picture(U, path, rank, grey) {
+  const b = await createImageBitmap(new Blob([await U.load(path, 'buffer', rank)]), {
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    }),
     t = new THREE.Texture(b);
+  if (grey) t.format = THREE.RedFormat;
   t.flipY = false;
   t.colorSpace = THREE.NoColorSpace;
   t.wrapS = THREE.RepeatWrapping;
@@ -88,6 +93,67 @@ export async function picture(U, path) {
   t.needsUpdate = true;
   t.onUpdate = () => b.close();
   return t;
+}
+/** For the shader: a colour from the two textures of split(). */
+export const JOINED = /* glsl */ `
+vec3 joined(sampler2D light, sampler2D hue, vec2 u, vec2 x, vec2 y){ float l = textureGrad(light, u, x, y).r; vec2 h = textureGrad(hue, u, x, y).rg - .50196;
+  return max(vec3(l - h.y + h.x, l + h.y, l - h.y - h.x), 0.); }`;
+/**
+ * A large picture in little more than a third of the room: the light at full size, the colour at half of it, since the eye sees fine
+ * detail in light only. It goes to the graphics chip in strips, so that nothing stutters. Gives { light, hue, w, dispose() }.
+ */
+export async function split(U, path, rank) {
+  const how = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
+    all = await createImageBitmap(new Blob([await U.load(path, 'buffer', rank)]), how),
+    [w, h] = [all.width, all.height],
+    room = (format, k) =>
+      new THREE.WebGLRenderTarget(w / k, h / k, {
+        format,
+        depthBuffer: false,
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        wrapS: THREE.RepeatWrapping,
+        anisotropy: 4,
+      }),
+    parts = [
+      [room(THREE.RedFormat, 1), 1, 'vec4(dot(c, vec3(.25, .5, .25)))'],
+      [room(THREE.RGFormat, 2), 2, 'vec4((c.r - c.b) * .5 + .50196, dot(c, vec3(-.25, .5, -.25)) + .50196, 0., 1.)'],
+    ].map(([target, k, sum]) => ({
+      target,
+      k,
+      m: new THREE.ShaderMaterial({
+        uniforms: { a: { value: null } },
+        vertexShader: 'varying vec2 u; void main(){ u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: `uniform sampler2D a; varying vec2 u; void main(){ vec3 c = texture2D(a, u).rgb; gl_FragColor = ${sum}; }`,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    })),
+    high = 512;
+  for (let y = 0; y < h; y += high) {
+    const b = await createImageBitmap(all, 0, y, w, high, how),
+      t = new THREE.Texture(b);
+    t.flipY = t.generateMipmaps = false;
+    t.colorSpace = THREE.NoColorSpace;
+    t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    await new Promise(r => setTimeout(r, 12));
+    if (U.life.signal.aborted) break;
+    for (const { target, k, m } of parts) {
+      target.texture.generateMipmaps = y + high >= h;
+      for (const box of [target.viewport, target.scissor]) box.set(0, y / k, w / k, high / k);
+      target.scissorTest = true;
+      m.uniforms.a.value = t;
+      paint(U, m, target);
+    }
+    U.renderer.setRenderTarget(null);
+    t.dispose();
+    b.close();
+  }
+  all.close();
+  for (const { m } of parts) m.dispose();
+  const [light, hue] = parts.map(p => p.target);
+  return { light: light.texture, hue: hue.texture, w, dispose: () => (light.dispose(), hue.dispose()) };
 }
 
 const FOG = /* glsl */ `
@@ -485,7 +551,7 @@ float veil(vec4 at, float pc){
   float to = (pc - uVeilAt.x) / max(uVeilAt.y, 1e-6), in_ = smoothstep(0., .7, to) * uVeilAt.z, k = mix(1., .1, uVeilOnly * uVeilAt.z * smoothstep(.8, 1.3, abs(to)));
   return in_ <= 0. ? k : k * pow(clamp(textureLod(uVeil, at.xy / at.w * .5 + .5, 0.).a, .002, 1.), in_);
 }`;
-const CLEAR = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+const CLEAR = lasting(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1));
 CLEAR.needsUpdate = true;
 export function veilOf(U) {
   return (U.veil ??= { uVeil: { value: CLEAR }, uVeilAt: { value: new THREE.Vector3() }, uVeilOnly: { value: 0 } });

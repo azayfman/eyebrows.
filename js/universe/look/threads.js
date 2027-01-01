@@ -5,13 +5,17 @@ import { hidden } from './cloud.js';
 
 /** Radius in megaparsecs of all that can be seen: the oldest light comes from there. */
 export const EDGE = 13880;
-const SIDE = 256,
+// numbers along the side of a box, and how much weaker the threads would get by it: a phone and those who save data get smaller boxes
+const BOX = { 256: 1, 192: 0.9, 128: 0.76 },
+  sideOf = q => (q.save || q.name === 'low' ? 128 : q.phone ? 192 : 256),
+  SEEN = 0.002, // a weaker glow than this cannot be seen, so it is not drawn
   // what the surveys found around us, and a computed universe that repeats itself. Both have the same width and the same cells
   BOXES = ['near', 'far'],
   WIDE = 800;
 
 export function threads(U) {
   const { THREE } = U,
+    SIDE = sideOf(U.q),
     maps = {},
     mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -29,7 +33,7 @@ export function threads(U) {
         uSpot: { value: new THREE.Vector4(0, 0, 0, 1) }, // the chosen wall or void: its middle from the camera, its radius
         uOnly: { value: new THREE.Vector2() }, // how much only that one is shown, and whether it is a void
       },
-      defines: { STEPS: { low: 22, medium: 28, high: 44 }[U.q.name], CELLS: SIDE.toFixed(1) },
+      defines: { STEPS: { low: 22, medium: 28, high: 44 }[U.q.name], CELLS: SIDE.toFixed(1), WEAK: BOX[SIDE].toFixed(2) },
       vertexShader: `out vec2 vQ; void main(){ vQ = position.xy; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `precision highp float; precision highp sampler3D;
         uniform sampler3D near, tile; uniform vec3 uCam; uniform mat3 uTurn; uniform vec2 uView, uOnly; uniform float uReach, uThick, uGlow; uniform vec4 uSpot;
@@ -58,7 +62,7 @@ export function threads(U) {
             float q = ((i + j) / n * 2. - 1.) * 2.1, t = a + uReach + wide * q; if (t > z) break;
             vec3 p = uCam + dir * t; float s_ = max(dt * .3, t * .0025), e = matter(p, s_);
             // what is denser than its surroundings: that leaves the ridges and takes the patches away
-            if (e > .01) e = min(1., (e - .8 * matter(p, s_ * 3.2 + 7.)) / .56); if (e < .01) continue;
+            if (e > .01) e = min(1., (e - .8 * matter(p, s_ * 3.2 + 7.)) / (.56 * WEAK)); if (e < .01) continue;
             // threads are as blue as the young galaxies along them, the knots where they meet as golden as the old ones in there
             vec3 col = mix(mix(vec3(.12, .27, .95), vec3(.44, .56, 1.), smoothstep(.1, .5, e)), vec3(1.15, .76, .44), smoothstep(.33, .7, e));
             if (uOnly.x > 0.) { float x = distance(dir * t, uSpot.xyz) / uSpot.w; e *= mix(1., mix(.12, 1.15, smoothstep(mix(1.3, 1.75, uOnly.y), 1., x)), uOnly.x); }
@@ -107,10 +111,20 @@ export function threads(U) {
     asked = false,
     ready = 0,
     since = 0;
+  // the boxes stay for long: getting them again costs megabytes
+  const used = U.passing(20 * 60e3, () => {
+    for (const name of BOXES) maps[name]?.dispose();
+    target?.dispose();
+    target = null;
+    mat.uniforms.near.value = mat.uniforms.tile.value = null;
+    last.fill(NaN);
+    asked = false;
+    ready = 0;
+  });
 
   /** One box of numbers for the graphics card. */
   async function box(name) {
-    const b = new Uint8Array(await U.load(`galaxies/web-${name}.bin.gz`)),
+    const b = new Uint8Array(await U.load(`galaxies/web-${name}${SIDE < 256 ? '-' + SIDE : ''}.bin.gz`, 'buffer', 'later')),
       row = SIDE * SIDE;
     // what is written is the density (each layer as the difference to the last). What is looked at is how much it glows, since the
     // smaller copies for the distance are averages, and an average of light is right where one of density would hide all threads
@@ -128,9 +142,11 @@ export function threads(U) {
     t.needsUpdate = true;
     maps[name] = t;
     U.renderer.initTexture(t);
+    t.image.data = null; // it lies on the graphics chip now, and nobody else needs it
   }
   async function load() {
     asked = true;
+    used();
     try {
       for (const name of BOXES) await box(name);
       mat.uniforms.near.value = maps.near;
@@ -146,8 +162,8 @@ export function threads(U) {
     mesh: sheet,
     /** cam: place of the camera in megaparsecs. glow: strength. only: the chosen wall or void, see focus in galaxies.js. */
     draw(f, cam, glow, only) {
-      if (glow > 0 && !asked) load();
-      if (!ready || glow <= 0.002) {
+      if (glow > SEEN * 0.6 && !asked) load();
+      if (!ready || glow <= SEEN) {
         sheet.visible = false;
         since = f.now;
         return;
@@ -155,6 +171,7 @@ export function threads(U) {
       const come = Math.min(1, 0.02 + (f.now - since) / 1500);
       if (come < 1) U.wake(200);
       sheet.visible = true;
+      used();
       const share = { low: 0.42, medium: 0.45, high: 0.5 }[U.q.name],
         w = Math.max(2, Math.round(f.w * share)),
         h = Math.max(2, Math.round(f.h * share)),

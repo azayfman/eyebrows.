@@ -1,0 +1,311 @@
+// Which country a spot is in, disputed land, the search for places larger than a town, the ruler, and what the map gives to a case.
+import { serve, browser, context, open, checks } from './lib.mjs';
+const { check, done } = checks('map-geo'),
+  s = await serve(),
+  b = await browser(),
+  // OpenStreetMap's search, as it answers for a park: extent is west, north, east, south
+  c = await context(b, {
+    answers: {
+      'photon.komoot.io': {
+        features: [
+          {
+            geometry: { coordinates: [-110.55, 44.6] },
+            properties: {
+              name: 'Example Valley Park',
+              country: 'United States',
+              state: 'Wyoming',
+              countrycode: 'US',
+              type: 'other',
+              extent: [-111.15, 45.11, -109.82, 44.13],
+            },
+          },
+        ],
+      },
+    },
+  }),
+  { p, errs } = await open(c, s.base + '#/map/world');
+
+/* ---- which country ---- */
+const early = await p.evaluate(async () => {
+  // a page of its own, on which only the outlines have been loaded
+  const g = await import(new URL('js/core/geo.js?alone', document.baseURI).href);
+  await g.countries();
+  return [g.countryAt(48.85, 2.35)?.n, g.countryAt(30, -40)?.n];
+});
+check('it also works before the cities have arrived', early[0] === 'France' && !early[1], early);
+const lands = await p.evaluate(async () => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+  await g.borders();
+  const spot = (la, lo) => {
+    const x = g.countryAt(la, lo);
+    return x ? [x.n, x.say || ''].filter(Boolean).join('. ') : '';
+  };
+  return Object.fromEntries(
+    Object.entries({
+      Manhattan: [40.7831, -73.9712],
+      Lagos: [6.45, 3.39],
+      Stockholm: [59.3293, 18.0686],
+      'El Paso': [31.7587, -106.4869],
+      Juárez: [31.72, -106.46],
+      Detroit: [42.3314, -83.0458],
+      Windsor: [42.3, -83.02],
+      Yalta: [44.4952, 34.1663],
+      Laayoune: [27.1536, -13.2033],
+      'New York, 40 km out': [40.3, -73.4],
+      'middle of the Atlantic': [30, -40],
+    }).map(([k, v]) => [k, spot(...v)]),
+  );
+});
+for (const [k, v] of Object.entries({
+  Manhattan: 'United States',
+  Lagos: 'Nigeria',
+  Stockholm: 'Sweden',
+  'El Paso': 'United States',
+  Juárez: 'Mexico',
+  Detroit: 'United States',
+  Windsor: 'Canada',
+}))
+  check(`${k} is in ${v}`, lands[k].startsWith(v), lands[k]);
+check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);
+check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
+check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);
+
+/* ---- the search ---- */
+const found = await p.evaluate(async () => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+    out = {};
+  await g.borders();
+  for (const q of [
+    'California',
+    'Ontario',
+    'Lake Superior',
+    'Sahara',
+    'Bavaria',
+    'France',
+    'Netherlands',
+    'Paris',
+    'Paris, Texas',
+    'Georgia',
+    'Springfield',
+  ])
+    out[q] = (await g.localPlaces(q, 6)).map(o => ({ name: o.name, sub: o.sub, sure: !!o.sure, box: o.box, cc: o.cc }));
+  out.fr = g.countryAt(48.8, 2.3).main;
+  return out;
+});
+const first = q => found[q][0] || {},
+  wide = ([w, , e] = [0, 0, 400]) => e - w;
+check(
+  'California is the state, with its outline',
+  /^State/.test(first('California').sub) && wide(first('California').box) < 13,
+  first('California'),
+);
+check(
+  'Ontario is the province first, not the town in California',
+  /Canada/.test(first('Ontario').sub) && !!first('Ontario').box,
+  first('Ontario'),
+);
+check('a lake and a desert are found', first('Lake Superior').box && first('Sahara').box, [
+  first('Lake Superior'),
+  first('Sahara'),
+]);
+check('France is its mainland, without the islands far away', wide(first('France').box) < 20, first('France'));
+check('and the Netherlands too', wide(first('Netherlands').box) < 8, first('Netherlands'));
+check('a famous city needs no question', first('Paris').cc === 'FR' && first('Paris').sure, first('Paris'));
+check('with a state named it is the other one', first('Paris, Texas').sub === 'Texas, United States', first('Paris, Texas'));
+check('Georgia and Springfield could be several places', !first('Georgia').sure && !first('Springfield').sure, [
+  first('Georgia'),
+  first('Springfield'),
+]);
+
+/* ---- answers from outside bring their outline ---- */
+const park = await p.evaluate(async () => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+  return (await g.findPlaces('Example Valley Park')).at(0);
+});
+check('a park found outside is shown whole', park?.box?.join() === '-111.15,44.13,-109.82,45.11' && park.zoom < 9, park);
+
+/* ---- the ruler ---- */
+const m = await p.evaluate(async () => {
+  const { areaOf, shortest } = await import(new URL('js/map/measure.js', document.baseURI).href),
+    way = shortest([
+      [-0.1276, 51.5072],
+      [139.6917, 35.6895],
+    ]),
+    south = shortest([
+      [151.2, -33.9],
+      [-70.67, -33.45],
+    ]); // Sydney to Santiago
+  return {
+    three: areaOf([
+      [-122.3321, 47.6062],
+      [-118.2437, 34.0522],
+      [-80.1918, 25.7617],
+    ]),
+    eighth: areaOf([
+      [0, 0],
+      [90, 0],
+      [0, 90],
+    ]),
+    cap: areaOf([
+      [0, 60],
+      [90, 60],
+      [180, 60],
+      [-90, 60],
+    ]),
+    deg: areaOf([
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ]),
+    top: Math.max(...way.map(c => c[1])),
+    steps: way.length,
+    low: Math.min(...south.map(c => c[1])),
+    jump: Math.max(...south.slice(1).map((c, i) => Math.abs(c[0] - south[i][0]))),
+    ends: [way[0], way.at(-1)],
+  };
+});
+check('Seattle, Los Angeles and Miami hold 2.9 million km²', Math.abs(m.three / 2.93e6 - 1) < 0.01, m.three);
+check('an eighth of the globe is an eighth of the globe', Math.abs(m.eighth / 63.76e6 - 1) < 0.005, m.eighth);
+check('an area round the pole is not the rest of the world', m.cap > 2e7 && m.cap < 4e7, m.cap);
+check('one degree at the equator', Math.abs(m.deg / 12364 - 1) < 0.005, m.deg);
+check('London to Tokyo goes over the far north', m.top > 69 && m.top < 73 && m.steps > 90, m);
+check('Sydney to Santiago goes far south, in one piece over the date line', m.low < -60 && m.jump < 20, m);
+check(
+  'a way begins and ends where it was pressed',
+  Math.abs(m.ends[0][1] - 51.5072) < 1e-6 && Math.abs(m.ends[1][0] - 139.6917) < 1e-6,
+  m.ends,
+);
+
+/* ---- what goes to a case ---- */
+const sent = await p.evaluate(async () => {
+  const { forCase, lasting, stamp } = await import(new URL('js/map/send.js', document.baseURI).href),
+    at = Date.UTC(2026, 4, 6, 7, 8);
+  return {
+    stamp: [stamp(at), stamp('2026-05'), stamp('2026-05-06'), stamp(''), stamp('no date')],
+    lasting: [lasting('6 May 2026 (3 days ago)'), lasting('13 min ago'), lasting('Up (since 2024)'), lasting(null)],
+    quake: await forCase(
+      {
+        title: 'M 5.1, 20 km W of Example',
+        kind: 'Earthquake',
+        at,
+        facts: [
+          ['Depth', '10 km'],
+          ['When', 'x'],
+        ],
+        links: [
+          ['USGS', 'https://example.com/q'],
+          ['More', 'https://example.com/m'],
+        ],
+        source: 'USGS',
+      },
+      [-118.123456789, 34.5],
+    ),
+    fires: await Promise.all(
+      [
+        [-120.5, 37.6],
+        [-97.7, 30.3],
+      ].map(x => forCase({ title: 'Fire', kind: 'Fire', at, facts: [], source: 'NASA FIRMS' }, x)),
+    ),
+    strong: await Promise.all(
+      [
+        [-120.5, 37.6],
+        [-97.7, 30.3],
+      ].map(x => forCase({ title: 'Strong fire, 152 MW', kind: 'Fire', at, facts: [] }, x)),
+    ),
+    claims: await forCase({ title: 'Italy', kind: 'Ransomware', facts: [] }, [11, 44.7]),
+    ship: await forCase(
+      { title: 'EXAMPLE', kind: 'Ship', send: ['vessel', 'EXAMPLE'], moves: true, moment: at, facts: [], source: 'Digitraffic' },
+      [25, 60],
+    ),
+  };
+});
+check('times are written in one form', sent.stamp.join('|') === '2026-05-06 07:08 UTC|2026-05|2026-05-06||', sent.stamp);
+check('what is only true today is not written down', sent.lasting.join('|') === '6 May 2026||Up (since 2024)|', sent.lasting);
+const q = sent.quake;
+check(
+  'an earthquake arrives with its time, place, facts, source and links',
+  q.kind === 'event' &&
+    q.facts.Date === '2026-05-06 07:08 UTC' &&
+    q.facts.Depth === '10 km' &&
+    !q.facts.When &&
+    q.lat === 34.5 &&
+    q.lon === -118.123457 &&
+    q.from === 'USGS' &&
+    q.url === 'https://example.com/q' &&
+    q.facts['Link, More'],
+  q,
+);
+check(
+  'two fires are told apart',
+  sent.fires[0].label !== sent.fires[1].label && /near .*Texas/.test(sent.fires[1].label),
+  sent.fires.map(f => f.label),
+);
+check(
+  'two strong fires of one moment too',
+  sent.strong[0].label !== sent.strong[1].label && /near .*Texas/.test(sent.strong[1].label),
+  sent.strong.map(f => f.label),
+);
+check('a list for a country is not taken for the country', sent.claims.label === 'Ransomware: Italy', sent.claims);
+check(
+  'a ship says when it was there',
+  sent.ship.kind === 'vessel' && sent.ship.facts['Position at'] === '2026-05-06 07:08 UTC',
+  sent.ship,
+);
+
+/* ---- the same words for disputed land on the fires board and in the Fusion Center ---- */
+await p.route('**/data/fires.json*', r =>
+  r.fulfill({
+    json: {
+      updated: new Date().toISOString(),
+      source: 'NASA FIRMS (VIIRS, 24 h)',
+      url: 'https://firms.modaps.eosdis.nasa.gov/',
+      data: [
+        [44.95, 34.1, 900, 60, new Date().toISOString(), 'NOAA-20', 'high', 3],
+        [48.2, 31.5, 300, 60, new Date().toISOString(), 'NOAA-20', 'high', 2],
+      ],
+    },
+  }),
+);
+await p.evaluate(() => (location.hash = '#/map/environment'));
+await p.waitForFunction(() => /Fires by country/.test(document.body.textContent) && document.querySelector('.board table td'));
+const board = await p.evaluate(() =>
+  [...document.querySelectorAll('.board table tr')].map(r => r.textContent.replace(/\s+/g, ' ')),
+);
+check(
+  'the fires board says who claims Crimea, and counts it for neither',
+  board.some(r => /Crimea \(claimed by Russia and Ukraine\)\s*1/.test(r)) &&
+    !board.some(r => /Russia(n Federation)?\s*\d/.test(r)),
+  board.slice(0, 6),
+);
+const told = await p.evaluate(async () => {
+  const u = x => import(new URL(x, document.baseURI).href),
+    g = await u('js/core/geo.js'),
+    { countryFinder } = await u('js/fusion/names.js'),
+    c = g.countryAt(44.95, 34.1);
+  return [c.a2, countryFinder(await g.countries()).name(c.n)];
+});
+check(
+  'and the Fusion Center uses the same words',
+  told[0] === '-99' && told[1] === 'Crimea (claimed by Russia and Ukraine)',
+  told,
+);
+
+/* ---- "Save data" in Settings ---- */
+await p.click('#top button:has-text("Settings")');
+const sw = p.getByLabel('Load no pictures ahead'),
+  look = async on => {
+    await sw.setChecked(on);
+    await p.waitForFunction(() => !document.querySelector('dialog[open] label.ck input').getAnimations().length);
+    return p.evaluate(async () => [
+      getComputedStyle(document.querySelector('dialog[open] label.ck input')).backgroundImage,
+      (await import(new URL('js/core/saver.js', document.baseURI).href)).saving(),
+    ]);
+  },
+  [on, off] = [await look(true), await look(false)];
+check('"Save data" in Settings works, and one sees whether it is on', on[1] && !off[1] && on[0] !== off[0], [on, off]);
+
+check('no errors on the page', !errs.length, errs);
+await b.close();
+s.close();
+done();

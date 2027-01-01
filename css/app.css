@@ -998,6 +998,64 @@ dialog h3 {
   font: 600 15px/1.2 var(--head);
   margin: 16px 0 6px;
 }
+/* the Help window */
+.tries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tries .btn {
+  text-align: left;
+  justify-content: flex-start;
+  min-height: 40px;
+}
+.helps {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) 1fr;
+  gap: 7px 14px;
+}
+.helps dt {
+  font-weight: 600;
+}
+.helps dd {
+  margin: 0;
+  color: var(--dim);
+}
+dialog .plain {
+  padding-left: 20px;
+}
+dialog .plain li {
+  margin: 4px 0;
+}
+kbd {
+  font: 600 12px/1 var(--mono);
+  padding: 3px 7px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--well);
+}
+.helpb i {
+  display: none;
+  font-style: normal;
+}
+/* the welcome on the first visit: a card in the corner, over nothing that is needed */
+.hello {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: min(360px, calc(100vw - 24px));
+  padding: 14px 16px;
+  background: var(--float);
+  border: 1px solid var(--line2);
+  border-radius: 18px;
+  box-shadow: 0 16px 48px #000000b3;
+}
+.hello p {
+  margin: 6px 0 12px;
+  color: var(--dim);
+}
 .menu {
   position: fixed;
   z-index: 80;
@@ -1066,6 +1124,34 @@ dialog h3 {
 .sugg button:hover,
 .sugg button:focus {
   background: #b78ef633;
+}
+.sugg .head {
+  margin: 8px 10px 2px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sugg [role='group']:first-child .head {
+  margin-top: 4px;
+}
+.sugg .note {
+  margin: 6px 10px;
+}
+/* the search at the top: at the right edge of the window there is only room to the left, so its list ends where the box ends */
+.goto.top .sugg {
+  left: auto;
+  right: 0;
+  width: min(400px, calc(100vw - 20px));
+  max-height: min(70vh, 560px);
+}
+.goto.top .sugg button {
+  overflow-wrap: anywhere;
+}
+.lay.found,
+.found > .lay,
+select.found {
+  background: #b78ef633;
+  border-radius: 10px;
 }
 
 /* views */
@@ -1244,12 +1330,17 @@ dialog h3 {
   top: 10px;
   z-index: 4;
   display: flex;
+  --l: 6px; /* how far each end melts away: further where more buttons stand behind it */
+  --r: 16px;
+}
+.pills {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   gap: 6px;
   padding: 0 16px 6px 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  --l: 6px; /* how far each end melts away: further where more buttons stand behind it */
-  --r: 16px;
   -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
   mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
 }
@@ -1261,6 +1352,36 @@ dialog h3 {
 }
 .strip[hidden] {
   display: none;
+}
+/* small arrows for a mouse, only where there is more that way */
+.push {
+  display: none;
+  position: absolute;
+  top: 1px;
+  width: 30px;
+  height: 30px;
+  padding: 0 0 3px;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  background: var(--float);
+  color: var(--text);
+  font: 20px/1 var(--body);
+  cursor: pointer;
+}
+.push.left {
+  left: 0;
+}
+.push.right {
+  right: 0;
+}
+.push:hover {
+  border-color: var(--hot);
+}
+@media (hover: hover) and (pointer: fine) {
+  .strip.before .push.left,
+  .strip.after .push.right {
+    display: block;
+  }
 }
 .pill {
   pointer-events: auto;
@@ -1400,9 +1521,15 @@ dialog h3 {
 .camfind {
   align-items: stretch;
 }
-/* the search for cameras is the one to use here */
-body[data-area='cameras'] #top .goto {
-  display: none;
+/* stays in sight, wherever the reader has scrolled to */
+.camscreen .rest {
+  position: sticky;
+  top: 4px;
+  z-index: 3;
+  padding: 10px 13px;
+  background: var(--float);
+  border: 1px solid var(--line2);
+  border-radius: 14px;
 }
 .camscreen .rest .note {
   margin: 0;
@@ -2230,11 +2357,62 @@ body[data-area='cameras'] #top .goto {
     font-size: 15px;
     padding: 0 10px;
   }
+  .topright .helpb span {
+    display: none;
+  }
+  .topright .helpb i {
+    display: inline;
+  }
+  .helps {
+    display: block;
+  }
+  .helps dd {
+    margin-bottom: 10px;
+  }
+  .hello {
+    right: 12px;
+    left: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    width: auto;
+  }
   .topright .hide-s {
     display: none;
   }
   .goto input {
     width: min(27vw, 170px);
+  }
+  .topright .btn.sm,
+  .topright input {
+    min-height: 40px;
+  }
+  /* the keyboard of a phone has a Go of its own */
+  .goto.top > .btn {
+    display: none;
+  }
+  .goto.top input {
+    border-radius: var(--r);
+  }
+  /* while one types, the name of the app makes room for the words */
+  #top:has(.goto.top input:focus) .logo b {
+    display: none;
+  }
+  .goto.top input:focus {
+    width: calc(27vw + 76px);
+  }
+  /* the list of the search takes the whole width, under the first line */
+  .goto.top {
+    position: static;
+  }
+  .goto.top .sugg {
+    top: 48px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 62vh;
+    max-height: 62dvh;
+  }
+  .goto.top .sugg button {
+    padding-block: 10px;
   }
   .logo b {
     font-size: 18px;

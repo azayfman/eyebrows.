@@ -1,5 +1,6 @@
 // A fine line along an orbit. It is worked out around the planet itself, so it goes exactly through it, however large the orbit is.
 import * as THREE from '../../../vendor/three.mjs';
+import { lasting } from '../kept.js';
 
 let strip;
 /** Points along the whole orbit, close together near the planet (x: -1 to 1, y: side of the ribbon). */
@@ -12,7 +13,7 @@ function ribbon(n = 720) {
     at.push(x, -1, 0, x, 1, 0);
     if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
-  strip = new THREE.BufferGeometry();
+  strip = lasting(new THREE.BufferGeometry());
   strip.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   strip.setIndex(idx);
   return strip;

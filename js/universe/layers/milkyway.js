@@ -4,7 +4,7 @@
 // Everywhere else it is a volume: a map of the disc seen from above gives the light of old and young stars, glowing gas and dust,
 // each with its own thickness, and a ray is followed through it. Generated stars (look/swarm.js) stand in it wherever one goes. On the way from one to the other the volume is corrected in every
 // direction from the Sun so that it looks exactly like the photograph there; the correction fades as one gets further away.
-import { RAY, fog, noiseBox, paint, picture } from '../look/cloud.js';
+import { JOINED, RAY, fog, noiseBox, paint, picture, split } from '../look/cloud.js';
 import { PARTS, linesOf } from '../look/parts.js';
 import { strokes } from '../look/stroke.js';
 import { swarm } from '../look/swarm.js';
@@ -133,13 +133,21 @@ export default {
     const sky = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({
-        uniforms: { a: { value: band }, b: { value: band }, k: { value: 0 }, w: { value: 1 }, toG: { value: toG }, uLight },
+        uniforms: {
+          a: { value: band },
+          light: { value: null },
+          hue: { value: null },
+          k: { value: 0 },
+          w: { value: 1 },
+          toG: { value: toG },
+          uLight,
+        },
         vertexShader: `varying vec3 d; void main(){ d = transpose(mat3(viewMatrix)) * vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.);
           gl_Position = vec4(position.xy, 0., 1.); }`,
-        fragmentShader: `uniform sampler2D a, b; uniform float k, w, uLight; uniform mat3 toG; varying vec3 d; ${SPHERE}
+        fragmentShader: `uniform sampler2D a, light, hue; uniform float k, w, uLight; uniform mat3 toG; varying vec3 d; ${SPHERE} ${JOINED}
           void main(){ vec2 u = sphere(normalize(toG * d)), x = dFdx(u), y = dFdy(u);
             x.x -= floor(x.x + .5); y.x -= floor(y.x + .5); // no seam at longitude 180
-            vec3 c = textureGrad(a, u, x, y).rgb; if (k > 0.) c = mix(c, textureGrad(b, u, x, y).rgb, k);
+            vec3 c = k < 1. ? textureGrad(a, u, x, y).rgb : vec3(0.); if (k > 0.) c = mix(c, joined(light, hue, u, x, y), k);
             gl_FragColor = vec4(c * c * (${BAND} * uLight * w), 1.); }`,
         blending: THREE.AdditiveBlending,
         transparent: true,
@@ -181,6 +189,7 @@ export default {
 
     /* ---- what is loaded after the first picture ---- */
     let ready = false,
+      photo = null, // the sharper photograph, see split()
       fresh = false;
     const once = (material, target) => {
       paint(U, material, target);
@@ -188,7 +197,7 @@ export default {
     };
     async function more() {
       const n = U.q.name === 'low' ? 1024 : 2048,
-        sheet = await picture(U, `milkyway/disc${n}.webp`),
+        sheet = await picture(U, `milkyway/disc${n}.webp`, 'later'),
         t = new THREE.WebGLRenderTarget(n, n, {
           depthBuffer: false,
           generateMipmaps: true,
@@ -258,11 +267,25 @@ export default {
       ready = true;
       U.wake();
       // the sharper photograph comes last and fades in
-      if (U.q.name !== 'low') {
-        sky.material.uniforms.b.value = await picture(U, `milkyway/band${U.q.tex >= 8192 && !U.q.phone ? 8192 : 4096}.webp`);
-        fresh = true;
-        U.wake();
+      if (U.q.name !== 'low') await sharpen(U.f);
+    }
+    /** The photograph as wide as this screen can show it: so many of its dots lie all around the sky. */
+    const wide = f => (U.q.tex >= 8192 && !U.q.phone && 2 * Math.PI * f.px > 4700 ? 8192 : 4096);
+    async function sharpen(f) {
+      const s = sky.material.uniforms,
+        old = photo;
+      photo = { w: 1e9 }; // only one at a time
+      try {
+        photo = await split(U, `milkyway/band${wide(f)}.webp`, 'later');
+      } catch (e) {
+        if ((photo = old)) photo.w = 1e9; // the one that is there will do
+        throw e;
       }
+      s.light.value = photo.light;
+      s.hue.value = photo.hue;
+      old?.dispose();
+      fresh = s.k.value < 1;
+      U.wake();
     }
     /* ---- the generated stars ---- */
     let field = null;
@@ -477,12 +500,13 @@ export default {
           shown = null;
         }
         line.draw(shown?.at(), shown?.lines, on, PC, (shown?.view || 1) / PC);
+        if (photo?.w < wide(f) && sky.visible) sharpen(f).catch(e => console.warn('universe band', e.message));
         if (fresh) {
           s.k.value = Math.min(1, s.k.value + f.dt / 1.2);
           if (s.k.value === 1) {
-            s.a.value = s.b.value;
-            s.k.value = 0;
             fresh = false;
+            s.a.value = null;
+            band.dispose();
           }
           U.wake(200);
         }

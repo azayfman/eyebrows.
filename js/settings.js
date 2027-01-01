@@ -1,7 +1,8 @@
 // The Settings window. Loaded when it is first opened.
-import { h, set, btn, modal, link, toast, when } from './core/dom.js';
+import { h, set, btn, modal, link, spinner, toast, when } from './core/dom.js';
 import { get as pref, put, secret, vault, room, persist } from './core/store.js';
 import { imperial, setUnits } from './core/units.js';
+import { saving, setSaving } from './core/saver.js';
 import { testKey } from './core/claude.js';
 import * as update from './core/update.js';
 
@@ -12,7 +13,8 @@ const SAID = {
   unknown: 'That could not be found out. Check the connection and try again.',
   new: 'A newer version is ready.',
 };
-export function show() {
+/** Opens the window. at: the heading or button to show first, such as "Load from a file". */
+export function show(at) {
   if (document.querySelector('dialog[open][aria-label="Settings"]')) return;
   // While the keys are locked their boxes cannot be filled in: what is in the lock is not known, so saving would throw it away.
   const locked = vault.locked(),
@@ -47,7 +49,8 @@ export function show() {
     keyMsg = h('p', { class: 'note', role: 'status' }),
     shMsg = h('p', { class: 'note', role: 'status' }),
     newMsg = h('p', { class: 'note', role: 'status' }),
-    roomMsg = h('p', { class: 'note' }, '…');
+    roomMsg = h('p', { class: 'note' }, '…'),
+    copies = h('div', { class: 'col' }, spinner('One moment…'));
   how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
   const showHow = () => {
     passF.hidden = locked || how.value !== 'pass';
@@ -209,6 +212,18 @@ export function show() {
       h('option', { value: 'us', selected: imperial() }, 'Miles, feet and Fahrenheit'),
     ),
     h('p', { class: 'note' }, 'Used everywhere from now on. Distances in space stay in kilometres and light years.'),
+    h('h3', 'Save data'),
+    h(
+      'label',
+      { class: 'ck' },
+      h('input', { type: 'checkbox', checked: saving(), onchange: e => setSaving(e.target.checked) }),
+      'Load no pictures ahead',
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      'Good away from Wi-Fi. The map then only fetches the photos on the screen. Moving and coming closer shows them a little later.',
+    ),
     h('h3', 'Keys and the relay'),
     h('p', { class: 'note' }, 'Everything works without these. Each one adds something.'),
     locked && unlock,
@@ -267,6 +282,8 @@ export function show() {
       /\.github\.io$/.test(location.host) ? ', which holds the name of the GitHub account. ' : '. ',
       'So a service you ask about a website, a company or an e-mail address can tell which site the question came from. The browser adds this by itself and no page can leave it out. What you type goes only to the sources that are named with each search. The README says how to get a neutral address.',
     ),
+    h('h3', 'Save or move everything'),
+    copies,
     h('h3', 'Space on this device'),
     roomMsg,
     h('h3', 'Version'),
@@ -303,12 +320,16 @@ export function show() {
       `Cases, evidence and stored copies use ${mb(r.usage)}. `,
       r.kept
         ? 'The browser has agreed to keep them.'
-        : 'The browser has not promised to keep them, and may delete them when space runs low. Safari can do so after a week without a visit, unless Highbrow is on the home screen (Share, then Add to Home Screen). Export what matters. ',
+        : 'The browser has not promised to keep them, and may delete them when space runs low. Safari can do so after a week without a visit, unless Highbrow is on the home screen (Share, then Add to Home Screen). Save everything to a file now and then. ',
       !r.kept &&
         btn(
           'Ask it to keep them',
           async () => {
-            toast((await persist(true)) ? 'The browser agreed to keep them' : 'The browser said no. Export what matters.');
+            toast(
+              (await persist(true))
+                ? 'The browser agreed to keep them'
+                : 'The browser said no. Save everything to a file now and then.',
+            );
             showRoom();
           },
           'sm',
@@ -316,4 +337,18 @@ export function show() {
     );
   };
   showRoom();
+  /** Brings what was asked for into sight. */
+  const aim = () => {
+    const el = at && [...d.querySelectorAll('h3, button')].find(e => e.textContent.trim().startsWith(at));
+    if (!el) return;
+    el.scrollIntoView({ block: el.matches('h3') ? 'start' : 'center' });
+    if (el.matches('button')) el.focus({ preventScroll: true });
+  };
+  aim();
+  import('./backup.js')
+    .then(m => m.box())
+    .then(
+      b => (set(copies, b), aim()),
+      () => set(copies, h('p', { class: 'note' }, 'This part did not arrive. Check the connection and open Settings again.')),
+    );
 }

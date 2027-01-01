@@ -72,7 +72,7 @@ export default {
   id: 'nebulae',
   name: 'Nebulae',
   async make(U) {
-    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz?v=2', 'json'), U.load('core/milkyway-looks.json?v=2', 'json')]),
+    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz', 'json'), U.load('core/milkyway-looks.json', 'json')]),
       { THREE } = U,
       group = new THREE.Group(),
       uNear = { value: 1 },
@@ -203,7 +203,7 @@ export default {
     sprites.visible = false;
     group.add(sprites, mist.mesh);
     (U.later ||= []).push(
-      picture(U, 'milkyway/nebulae.webp?v=3')
+      picture(U, 'milkyway/nebulae.webp?v=3', 'later')
         .then(t => {
           // light above and dust below become one picture with four parts
           const target = new THREE.WebGLRenderTarget(TILES[0] * TILES[2], TILES[1] * TILES[2], { depthBuffer: false, generateMipmaps: true });
@@ -299,7 +299,6 @@ export default {
           if (want && o.box.ready && !o.cloud) {
             o.cloud = room.add(o.box, { ...look, gain: o.great ? look.gain : gains[o.look - GREATS.length], axes: o.axes });
             o.cloud.r = o.r;
-            o.idle = 0;
           }
           if (o.cloud) {
             o.cloud.first = o === shown[0];
@@ -318,8 +317,8 @@ export default {
               if (hide < 4) uHide.value[hide++].set(o.i, o.cloud.fade);
             }
           }
-          if (want) o.idle = 0;
-          else if (!(o.cloud?.fade > 0) && ++o.idle > (volumes.size > 5 ? 60 : 900)) {
+          if (want) o.used = f.now;
+          else if (!(o.cloud?.fade > 0) && f.now - o.used > U.keep(volumes.size > 5 ? 2000 : 20000)) {
             o.cloud?.remove();
             o.box?.dispose();
             o.cloud = o.box = null;

@@ -241,47 +241,51 @@ export const listCsv = files =>
     ['File', 'Name', 'Kind', 'Size in bytes', 'SHA-256', 'Kept (UTC)', 'Note'],
     ...files.map(f => [f.path || '', f.name, f.type, f.size, f.sha, new Date(f.at).toISOString(), f.note]),
   ]);
+/** The evidence of a case as ZIP entries: list.json, list.csv and files/001-name, all under dir. l: the files, newest first. */
+export function evidenceEntries(l, dir = '') {
+  l = [...l].reverse(); // numbered in the order they were kept
+  const list = l.map(({ id, name, type, size, sha, at, note }, i) => ({
+    id,
+    name,
+    type,
+    size,
+    sha,
+    at,
+    note,
+    path: `evidence/files/${String(i + 1).padStart(3, '0')}-${safe(name)}`,
+  }));
+  return [
+    [dir + 'evidence/list.json', JSON.stringify(list, null, 1)],
+    [dir + 'evidence/list.csv', listCsv(list)],
+    ...list.map((f, i) => [dir + f.path, l[i].blob]),
+  ];
+}
 /**
  * Everything kept for a case as one ZIP: evidence/list.json, evidence/list.csv, evidence/files/001-name.
  * more: [[path, text or Blob]] puts further files in, such as case.json.
  */
-export async function pack(id, more = [], seen) {
-  const l = (await evidenceOf(id)).reverse(), // numbered in the order they were kept
-    list = l.map(({ id, name, type, size, sha, at, note }, i) => ({
-      id,
-      name,
-      type,
-      size,
-      sha,
-      at,
-      note,
-      path: `evidence/files/${String(i + 1).padStart(3, '0')}-${safe(name)}`,
-    }));
-  return zip(
-    [
-      ...more,
-      ['evidence/list.json', JSON.stringify(list, null, 1)],
-      ['evidence/list.csv', listCsv(list)],
-      ...list.map((f, i) => [f.path, l[i].blob]),
-    ],
-    seen,
-  );
-}
+export const pack = async (id, more = [], seen) => zip([...more, ...evidenceEntries(await evidenceOf(id))], seen);
 /** Reads such a ZIP. files are ready for idb.put('files', { ...f, case: id }); bad: names that are missing or no longer fit their fingerprint. */
 export async function unpack(blob, seen) {
   const all = await unzip(blob),
     texts = new Map(),
-    files = [],
+    { files, bad } = await evidenceIn(all, '', seen);
+  for (const [path, b] of all) if (!/(^|\/)evidence\//.test(path) && b.size < 256e6) texts.set(path, await b.text());
+  return { all, texts, files, bad };
+}
+/** The evidence under dir among the unpacked files of a ZIP. */
+export async function evidenceIn(all, dir = '', seen) {
+  const files = [],
     bad = [];
   let list;
   try {
-    list = JSON.parse((await all.get('evidence/list.json')?.text()) || '[]');
+    list = JSON.parse((await all.get(dir + 'evidence/list.json')?.text()) || '[]');
   } catch {
     throw new Error('The list of evidence in this ZIP cannot be read.');
   }
   if (!Array.isArray(list)) throw new Error('The list of evidence in this ZIP cannot be read.');
   for (const [i, f] of list.entries()) {
-    const b = all.get(f.path);
+    const b = all.get(dir + f.path);
     seen?.(i, list.length);
     if (!b) {
       bad.push(String(f.name));
@@ -299,6 +303,5 @@ export async function unpack(blob, seen) {
       blob: b.slice(0, b.size, String(f.type || '')),
     });
   }
-  for (const [path, b] of all) if (!path.startsWith('evidence/') && b.size < 256e6) texts.set(path, await b.text());
-  return { texts, files, bad };
+  return { files, bad };
 }

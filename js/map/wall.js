@@ -3,6 +3,7 @@ import { h, btn, link, plural, ago, debounce } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { km } from '../core/geo.js';
 import { bigView } from '../cams/big.js';
+import { near } from '../cams/camera.js';
 import { allCameras, away, mix, named, useful, wallOf } from '../cams/wall.js';
 
 const SHOW = [
@@ -36,14 +37,17 @@ export async function wall(ctx) {
     tiles = wallOf({
       onpicture: x => {
         const l = tiles.all();
+        tiles.pause();
         bigView(
           l,
           l.findIndex(t => t.x === x),
           { onMap: show },
         );
       },
-      foot: (d, x, _, k) =>
-        h(
+      foot: (d, x, _, k) => {
+        const where = h('span', { class: 's' }, d.sub + away(k));
+        near(x).then(t => t && where.append(`, ${t}`));
+        return h(
           'button',
           {
             type: 'button',
@@ -52,8 +56,9 @@ export async function wall(ctx) {
             onclick: () => show(d, x),
           },
           h('span', { class: 't' }, d.title),
-          h('span', { class: 's' }, d.sub + away(k)),
-        ),
+          where,
+        );
+      },
     });
   let mixed = false;
   function start() {

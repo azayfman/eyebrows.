@@ -1,5 +1,7 @@
 // A camera's newest picture and its live video. Only cameras that their owners publish for everyone are shown on this site.
-import { h, set, btn, day, link, whileShown } from '../core/dom.js';
+import { h, set, btn, day, link, regionName, whileShown } from '../core/dom.js';
+import { STATES, nearestCity } from '../core/geo.js';
+import { dist } from '../core/units.js';
 
 /** The address of the picture as it is now, not as the browser remembers it. */
 export const fresh = d => (d.liveImg ? d.img + (d.img.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 1e4) : d.img);
@@ -35,6 +37,14 @@ function reel(d, fail) {
     };
   img.onerror = give;
   return { el: img, stop };
+}
+
+/** "near Saraburi, Thailand": the closest town, for cameras whose name says little about where they are. Empty when all are far. */
+export async function near({ la, lo }) {
+  const t = await nearestCity(la, lo).catch(() => null);
+  if (!t || t.d > 100) return '';
+  const land = t.cc === 'US' ? STATES[t.st] : regionName(t.cc);
+  return (t.d < 20 ? 'near ' : dist(t.d) + ' from ') + t.name + (land && land !== t.name ? ', ' + land : '');
 }
 
 /* A stream that stands still for this long is started once more, and given up if it then still does not go on. */
@@ -234,6 +244,8 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
     };
   }
   const el = h('div', { class: 'cam' }, stage, said, note);
+  // elsewhere the line under the camera says it
+  if (words && d.la != null) near(d).then(t => t && el.append(h('p', { class: 'fine' }, `${t[0].toUpperCase() + t.slice(1)}.`)));
   still();
   const end =
     img && d.liveImg

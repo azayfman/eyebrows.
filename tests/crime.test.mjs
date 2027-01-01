@@ -1,7 +1,7 @@
 // The Crime section: looking for reports around a place, with made-up publishers. The real list of publishers is checked for its form.
 /* global S */ // the map, put on the page by start()
 import { readFileSync } from 'node:fs';
-import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
+import { checks, serve, browser, context, open, together, phone, SLOW } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
@@ -395,6 +395,25 @@ for (const [from, to] of [
     asked.every(u => !/mental/i.test(where(u))),
     asked,
   );
+  asked = [];
+  // 209 squares lie within 5 km of the middle of Phoenix. Its server refuses a question that names them all at once.
+  const squares = Array.from({ length: 209 }, (_, i) => 'BG' + (10 + i)),
+    ring = [[[-112.08, 33.44], [-112.07, 33.44], [-112.07, 33.45], [-112.08, 33.44]]], // prettier-ignore
+    called = await ask('phoenix', {
+      look: async () => ({ features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) }),
+      get: async u => {
+        asked.push(u);
+        const names = new URL(u).searchParams.get('sql').match(/BG\d+ */g);
+        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID, GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
+      },
+    });
+  check(
+    'Phoenix: a wide circle is asked for in parts that its server takes, and no square is forgotten',
+    asked.every(u => u.length < 2000) &&
+      new Set(asked.flatMap(u => new URL(u).searchParams.get('sql').match(/BG\d+/g))).size === 209 &&
+      called.length === asked.length,
+    asked.map(u => u.length),
+  );
   const year = 2031,
     title = `Metro Nashville Police Department Calls for Service - ${year}`,
     tables = [],
@@ -605,6 +624,8 @@ export const SOURCES = [
   S('calls', { lat: 40, kind: 'live', lag: 0, late: 'within minutes, later when busy', whole: true }),
   S('monthly', { lat: 45, lag: 60, late: 'about 2 months later', coarse: 'month' }),
   S('police', { lat: -40, calls: true }),
+  S('acts', { lat: -62 }),
+  S('rounds', { lat: -62, calls: true }),
   S('slow', { lat: -40, kind: 'live', lag: 0, hours: 7, late: 'about 7 hours later' }),
   S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 'area', whole: true }),
   // a list that is renewed at night, one whose answer comes in two parts, and one that knows only of wildfires, by itself in Portugal
@@ -653,7 +674,7 @@ const start = async (hash, answers, opts = {}) => {
     window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
   });
   const p = s.p,
-    until = (f, arg, ms = 40000) =>
+    until = (f, arg, ms = 40000 * (SLOW > 1 ? 3 : 1)) =>
       p.waitForFunction(f, arg, { timeout: ms }).then(
         () => true,
         () => false,
@@ -993,6 +1014,8 @@ const jobs = [
         'forest.test': [crime(5, 'Grass fire', 0.1, { lat: -45.1 })],
         'one.test': [crime(6, 'THEFT', 6, { lat: -50 })],
         'two.test': () => ({ status: 503, body: '' }),
+        'acts.test': [crime(7, 'THEFT', 6, { lat: -62 }), crime(8, 'THEFT', 7, { lat: -62 })],
+        'rounds.test': [crime(9, 'FIGHT', 6, { lat: -62 })],
       }),
       { p, board } = t,
       go = async at => {
@@ -1035,6 +1058,12 @@ const jobs = [
       ),
       await board.innerText(),
     );
+    await go('-62.0, -100.0');
+    check(
+      'where there are both, crimes and calls are counted apart',
+      await t.says(/2 reported crimes and 1 call to the police within/),
+      await t.head(),
+    );
     check('no errors with calls', !t.errs.length, t.errs);
     await t.ctx.close();
   },
@@ -1072,7 +1101,7 @@ const jobs = [
     /* the list of them all */
     await p.getByRole('tab', { name: 'Covered places' }).click();
     await p.getByRole('table', { name: 'Places with open data' }).waitFor();
-    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 11);
+    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 13);
     await p.locator('.board tbody tr', { hasText: 'monthly office' }).click();
     check('a place in it can be opened', await t.says(/within 1 km of monthly/), await board.innerText());
     /* a whole country */

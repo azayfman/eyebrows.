@@ -7,7 +7,7 @@ import { browser, checks, context, open, root, serve, together } from './lib.mjs
 import { middle, packMesh, readObj, reduce } from '../scripts/universe/shapes.mjs';
 import { GM, encode, decode, kepler, unpack } from '../js/universe/small/rockdata.js';
 import * as E from '../js/astro/ephem.js';
-import { perihelion, visit } from '../js/universe/layers/comets.js';
+import { perihelion, visit } from '../js/astro/comets.js';
 const { check, done } = checks('universe-small');
 
 const file = f => zlib.gunzipSync(fs.readFileSync(path.join(root, 'data/universe', f))),
@@ -140,6 +140,13 @@ const look = async () => {
         'oort-cloud',
         '3I/ATLAS',
         'starlink',
+        'Envisat',
+        'Vanguard 1',
+        'Telstar 1',
+        'Syncom 3',
+        'Landsat 1',
+        'Mars Reconnaissance Orbiter',
+        'Artemis II',
       ],
       got = new Map();
     for (const n of names) got.set(n, U.items.find(n) || (await U.items.search(n, 5))[0]);
@@ -157,6 +164,7 @@ const look = async () => {
       iss: at('ISS'),
       webb: at('James Webb Space Telescope'),
       kinds: U.items.kinds().map(k => [k.id, k.n]),
+      silent: ['Envisat', 'Vanguard 1', 'Telstar 1', 'Syncom 3', 'Landsat 1'].map(n => found(n)?.kind),
       facts: await Promise.all(['ISS', '433 Eros', '1P/Halley', 'Voyager 1'].map(async n => (await found(n)?.facts(d))?.length)),
     };
   });
@@ -167,6 +175,11 @@ const look = async () => {
     got.facts,
   );
   const count = Object.fromEntries(got.kinds);
+  check(
+    'silent satellites are not only Soviet ones',
+    got.silent.length === 5 && got.silent.every(k => k === 'sat-silent'),
+    got.silent,
+  );
   check('comets and spacecraft are listed', count.comet > 3500 && count.craft >= 20, got.kinds);
   const earth = E.earthAt(got.d);
   check(

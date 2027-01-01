@@ -10,58 +10,66 @@ on:
         description: 'Test files to run, by the start of their names, for example "map media". Leave empty for all.'
         type: string
         default: ''
+      engines:
+        description: 'Browsers to use'
+        type: choice
+        options: [all, chromium, webkit, firefox]
+        default: all
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Trial {0} {1}', inputs.engines, inputs.only) || '' }}
 permissions: {}
+# A new version of the site makes the run of the one before pointless. Trials started by hand run side by side.
 concurrency:
-  group: browsers-${{ github.ref }}
+  group: browsers-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
   test:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.engine == 'webkit' && 'Safari engine (WebKit)' || matrix.engine == 'firefox' && 'Firefox' || 'Chrome engine (Chromium)' }}, ${{ matrix.part }} of 2
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Safari engine (WebKit)
-            engine: webkit
-          - name: Firefox
-            engine: firefox
+        # publishing already tests with Chromium, so it is only added when this is started by hand for a branch
+        engine: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["webkit","firefox"]' || inputs.engines == 'all' && '["webkit","firefox","chromium"]' || format('["{0}"]', inputs.engines)) }}
+        part: [1, 2]
     runs-on: ubuntu-latest
+    # Playwright's own image has the browsers and all they need. Installing them piece by piece stood still too often.
+    # The number has to be the one in package-lock.json: tests/publishing.test.mjs looks.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --ipc=host
     timeout-minutes: 30
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ matrix.engine }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --ignore-scripts
-      # the download sometimes stands still for good, so it gets four minutes and then a new start
+      # jq is for tests/publishing.test.mjs. Firefox ends the sound of a page when there is nothing to play it on, so it gets a
+      # loudspeaker that leads nowhere
       - env:
+          HOME: /root
           BROWSER: ${{ matrix.engine }}
         run: |
+          want=(jq)
+          if [ "$BROWSER" = firefox ]; then want+=(pulseaudio pulseaudio-utils); fi
           for try in 1 2 3; do
-            if timeout --kill-after=10 240 npx playwright install --with-deps "$BROWSER"; then exit 0; fi
-            echo "::warning::Try $try to install $BROWSER did not work"
-            sudo pkill -9 "apt-get|dpkg" || true
-            sudo dpkg --configure -a || true
+            timeout --kill-after=10 100 bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends "$@"' _ "${want[@]}" > /dev/null && break
+            echo "::warning::Try $try to install ${want[*]} did not work"
           done
-          exit 1
-      # Firefox ends the sound of a page when there is nothing to play it on, so it gets a loudspeaker that leads nowhere
-      - if: matrix.engine == 'firefox'
-        run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=nowhere
-          pactl set-default-sink nowhere
+          if [ "$BROWSER" = firefox ]; then
+            pulseaudio --start --exit-idle-time=-1
+            pactl load-module module-null-sink sink_name=nowhere
+            pactl set-default-sink nowhere
+          fi
       - env:
+          HOME: /root # Firefox wants a home that belongs to whoever starts it
           BROWSER: ${{ matrix.engine }}
           ONLY: ${{ inputs.only }}
+          PART: ${{ matrix.part }}/2
+          TRIAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           code=0
           read -ra only <<< "$ONLY"
@@ -75,4 +83,6 @@ jobs:
             grep -E '^FAIL|checks passed|^Failed|^All ' result.txt | cut -c1-300 | head -80 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # GitHub sends an e-mail for every run that fails. A trial is there to find out, so it only says what it found.
+          if [ "$TRIAL" = true ] && [ $code != 0 ]; then echo "::warning::This trial found failing checks"; exit 0; fi
           exit $code

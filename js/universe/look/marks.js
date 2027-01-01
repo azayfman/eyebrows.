@@ -3,6 +3,7 @@ import { LY, MPC, PC, SOL, fromRaDec, length, place, say } from '../space.js';
 import { travel } from './cosmos.js';
 import { CRASHES, filled, front } from './crowd.js';
 import { FIELDS, LENSES } from './lens.js';
+import { kept } from '../kept.js';
 
 const KIND = {
   'galaxy-cluster': [
@@ -13,12 +14,13 @@ const KIND = {
   void: ['Void', 'A huge region with very few galaxies.'],
   field: ['Deep look', 'A small patch of sky that telescopes watched for days.'],
 };
-let table = null;
 /** All rows of the list, loaded once. */
 const rows = U =>
-  (table ??= U.load('core/galaxies-great.json.gz?v=2', 'json').then(({ fields, list }) =>
-    list.map(g => Object.fromEntries(fields.map((f, i) => [f, g[i]]))),
-  ));
+  kept(U, 'great', () =>
+    U.load('core/galaxies-great.json.gz?v=2', 'json').then(({ fields, list }) =>
+      list.map(g => Object.fromEntries(fields.map((f, i) => [f, g[i]]))),
+    ),
+  );
 
 /**
  * Items of some kinds with labels and a way to point at them. seen(): 0 to 1, how much of the far world the eye sees now.

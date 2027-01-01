@@ -250,7 +250,7 @@ await Promise.all([
       ),
       await p.locator('.camscreen .tile', { hasText: 'Geyser' }).innerText(),
     );
-    for (const q of ['i95', 'I-95', 'I 95']) {
+    for (const q of ['i95', 'I-95', 'Interstate 95', 'i95 quay', 'I 95']) {
       await search(p, q);
       check(`a road is found as ${q}`, (await names(p)).join() === 'Harbour, I-95 at the quay', await names(p));
     }
@@ -405,9 +405,11 @@ await Promise.all([
         }),
       swipe = dx =>
         p.evaluate(dx => {
+          // Safari's engine lets nobody make touches, so these are plain events that carry the same facts
           const el = document.querySelector('.bigcam .stage'),
-            at = x => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 })],
-            tell = (type, x, l) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: l, changedTouches: at(x) }));
+            at = x => [{ identifier: 1, target: el, clientX: x, clientY: 300 }],
+            tell = (type, x, touches) =>
+              el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches, changedTouches: at(x) }));
           tell('touchstart', 200, at(200));
           tell('touchend', 200 + dx, []);
         }, dx);
@@ -504,6 +506,22 @@ await Promise.all([
     check('and it says why', /nothing was touched for 10 minutes/.test(await p.innerText('.camscreen .rest')));
     await p.getByRole('button', { name: 'Go on' }).click();
     check('one press and they go on', (await videos(p)) === 6 && !(await p.locator('.camscreen .rest').isVisible()));
+    await p.getByRole('button', { name: 'Whole screen: Live 4', exact: true }).click();
+    check(
+      'while one fills the screen, those behind it rest',
+      (await videos(p)) === 0 && (await p.locator('.bigcam video').count()) === 1,
+      await videos(p),
+    );
+    await p.getByRole('button', { name: 'Close', exact: true }).click();
+    await until(p, () => document.querySelectorAll('.camscreen video').length === 6);
+    check('and go on when it is closed', (await videos(p)) === 6, await videos(p));
+    await p.getByLabel('Start the videos').uncheck();
+    await p.getByRole('button', { name: 'Watch live: Live 5', exact: true }).click();
+    await met();
+    await p.clock.fastForward(601000);
+    check('one that was started by hand goes on', (await videos(p)) === 1, await videos(p));
+    await p.clock.fastForward(3001000);
+    check('but not for longer than an hour without a touch', (await videos(p)) === 0, await videos(p));
     check('no errors with a frozen video', !errs.length, errs);
     await ctx.close();
   })(),

@@ -115,7 +115,7 @@ const EUROPE = [
           place: x.sidlo?.textovaAdresa,
           since: x.datumVzniku,
           closed: x.datumZaniku,
-          url: 'https://ares.gov.cz/ekonomicke-subjekty?ico=' + (x.ico || ''),
+          url: 'https://ares.gov.cz/ekonomicke-subjekty' + (x.ico ? '?ico=' + x.ico : ''),
         })),
       };
     },
@@ -436,61 +436,85 @@ export const REGISTERS = { registers: names(EUROPE), states: names(STATES), over
 const called = (x, land) => `${x.name.replace(/\s+/g, ' ').trim()} (${land}${x.no ? ' ' + x.no : ''})`;
 /** Looks a company up by its exact name, legal form aside, in several registers at once. */
 const search = l => async (n, t) => {
-  const items = [],
-    notes = [];
-  let answers = 0;
+  // once the company has a number, only the register that gave it knows more, and it knows which one is meant
+  const [, home, no] = /^([A-Z]{2}(?:-[A-Z]{2})?) (\S.*)$/.exec(n.facts?.['Company number'] || '') || [],
+    here = l.filter(r => !home || r[1] === home);
+  if (!here.length)
+    return {
+      note: `Its company number, ${home} ${no}, is from ${place(home) || home}. Registers of other places were not asked.`,
+    };
+  const got = here.map(() => null), // { items, note, facts, at } of each register, in the order of the list
+    all = () => {
+      const g = got.filter(Boolean),
+        items = g.flatMap(x => x.items);
+      return {
+        items,
+        facts: g.find(x => x.facts)?.facts,
+        at: g.find(x => x.at)?.at,
+        note: `${g.map(x => x.note).join(' ')} ${items.some(i => i.rel === 'may be') ? PICK : ''}`.trim(),
+      };
+    };
+  async function one([src, cc, find]) {
+    const r = await t.each(
+      src,
+      // one slow register must not hold up the others
+      () => find(core(n.label), (url, o) => t.ask(src, url, { timeout: 9000, ...o })),
+    );
+    if (!r) return null;
+    const land = place(cc),
+      mine = home && r.rows.find(x => x.name && String(x.no) === no),
+      fits = r.rows.filter(x => x.name && same(x.name, n.label)),
+      open = fits.filter(x => !x.closed),
+      hit = mine || (open.length === 1 ? open[0] : fits.length === 1 ? fits[0] : null),
+      about = x => ({
+        'Company number': x.no ? `${cc} ${x.no}` : '',
+        Address: x.place,
+        Registered: x.since,
+        Closed: x.closed === 'yes' ? 'Yes' : x.closed,
+        ...x.facts,
+      });
+    if (!hit)
+      return {
+        items: [...open, ...fits.filter(x => x.closed)]
+          .slice(0, 4)
+          .map(x => may('org', called(x, land), about(x), x.url, { by: src, at: x.at, noNumber: !x.no })),
+        note: fits.length
+          ? `${land}: ${fits.length} companies have this name.`
+          : `${land}: none with exactly this name${r.total ? `, ${num(r.total)} similar` : ''}.`,
+      };
+    // a company of the same name in another country may be a different one, so it stands on its own
+    const label = called(hit, land),
+      on = mine ? undefined : { kind: 'org', label },
+      items = mine ? [] : [may('org', label, about(hit), hit.url, { by: src, at: hit.at, noNumber: !hit.no })];
+    const people = [...(hit.people || []), ...((hit.more && (await t.soft(src + ', people', hit.more()))) || [])];
+    for (const p of people.slice(0, 15))
+      items.push({
+        kind: p.kind || 'person',
+        label: p.label,
+        rel: p.rel || `has officer (${(p.role || 'role not given').toLowerCase()})`,
+        c: 3,
+        on,
+        by: src,
+        facts: p.facts,
+      });
+    const w = hit.web && siteOf(hit.web);
+    if (w) items.push({ kind: w[0], label: w[1], rel: 'website', c: 3, on, by: src });
+    return {
+      items,
+      facts: mine && { 'Name in the register': hit.name, ...about(hit) },
+      at: mine && hit.at,
+      note: `${land}: ${mine ? 'read by its number' : 'found'}${people.length > 15 ? `, with 15 of ${people.length} officers` : ''}.`,
+    };
+  }
+  let left = here.length;
   await Promise.all(
-    l.map(async ([src, cc, find]) => {
-      const r = await t.soft(
-        src,
-        // one slow register must not hold up the others
-        find(core(n.label), (url, o) => t.ask(src, url, { timeout: 9000, ...o })),
-      );
-      if (!r) return;
-      answers++;
-      const land = place(cc),
-        fits = r.rows.filter(x => x.name && same(x.name, n.label)),
-        open = fits.filter(x => !x.closed),
-        hit = open.length === 1 ? open[0] : fits.length === 1 ? fits[0] : null,
-        about = x => ({
-          'Company number': x.no ? `${cc} ${x.no}` : '',
-          Address: x.place,
-          Registered: x.since,
-          Closed: x.closed === 'yes' ? 'Yes' : x.closed,
-          ...x.facts,
-        });
-      if (!hit) {
-        for (const x of [...open, ...fits.filter(x => x.closed)].slice(0, 4))
-          items.push(may('org', called(x, land), about(x), x.url, { by: src, at: x.at }));
-        notes.push(
-          fits.length
-            ? `${land}: ${fits.length} companies have this name.`
-            : `${land}: none with exactly this name${r.total ? `, ${num(r.total)} similar` : ''}.`,
-        );
-        return;
-      }
-      // a company of the same name in another country may be a different one, so it stands on its own
-      const label = called(hit, land),
-        on = { kind: 'org', label };
-      items.push(may('org', label, about(hit), hit.url, { by: src, at: hit.at }));
-      const people = [...(hit.people || []), ...((hit.more && (await t.soft(src + ', people', hit.more()))) || [])];
-      for (const p of people.slice(0, 15))
-        items.push({
-          kind: p.kind || 'person',
-          label: p.label,
-          rel: p.rel || `has officer (${(p.role || 'role not given').toLowerCase()})`,
-          c: 3,
-          on,
-          by: src,
-          facts: p.facts,
-        });
-      const w = hit.web && siteOf(hit.web);
-      if (w) items.push({ kind: w[0], label: w[1], rel: 'website', c: 3, on, by: src });
-      notes.push(`${land}: found${people.length > 15 ? `, with 15 of ${people.length} officers` : ''}.`);
+    here.map(async (r, k) => {
+      got[k] = await one(r);
+      if (--left && got[k]) t.part(all());
     }),
   );
-  if (!answers) throw Object.assign(new Error('None of the company registers answered.'), { failed: t.failed });
-  return { items, note: `${notes.sort().join(' ')} ${items.some(i => i.rel === 'may be') ? PICK : ''}`.trim() };
+  if (!got.some(Boolean)) throw Object.assign(new Error('None of the company registers answered.'), { failed: t.failed });
+  return all();
 };
 export const registers = search(EUROPE),
   states = search(STATES),
@@ -659,21 +683,28 @@ async function rulings(n, t) {
 }
 /** What US offices and UK courts have on a company. Each source stands for itself. */
 export async function records(n, t) {
-  const l = await Promise.all(
-    [
+  const offices = [
       ['FDIC', banks],
       ['openFDA', recalls],
       ['EPA ECHO', pollution],
       ['Find Case Law (UK)', rulings],
-    ].map(([src, f]) => t.soft(src, f(n, t))),
+    ],
+    got = offices.map(() => null),
+    all = () => ({
+      facts: Object.assign({}, ...got.map(x => x?.facts)),
+      items: got.flatMap(x => x?.items || []),
+      note: got
+        .map(x => x?.note)
+        .filter(Boolean)
+        .join(' '),
+    });
+  let left = offices.length;
+  await Promise.all(
+    offices.map(async ([src, f], k) => {
+      got[k] = await t.each(src, () => f(n, t));
+      if (--left && got[k]) t.part(all());
+    }),
   );
-  if (l.every(x => !x)) throw Object.assign(new Error('None of the offices answered.'), { failed: t.failed });
-  return {
-    facts: Object.assign({}, ...l.map(x => x?.facts)),
-    items: l.flatMap(x => x?.items || []),
-    note: l
-      .map(x => x?.note)
-      .filter(Boolean)
-      .join(' '),
-  };
+  if (!got.some(Boolean)) throw Object.assign(new Error('None of the offices answered.'), { failed: t.failed });
+  return all();
 }

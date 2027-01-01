@@ -431,7 +431,7 @@ export default {
                   1 -
                   (1 - c.stars[Math.max(0, Math.min(c.stars.length - 1, Math.round((c.set.cut - TOP) / STEP)))].left) * c.set.dim;
             }
-            if (!c.set.dim && f.now - c.used > 9000) drop(c);
+            if (!c.set.dim && f.now - c.used > U.keep(9000)) drop(c);
           }
           if (c.old) {
             const i = j,

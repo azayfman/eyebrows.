@@ -135,8 +135,31 @@ const MIX = {
 };
 /** Whether a section of the map has such a list. Crime has none: headlines name people, and its emergency calls stand on its own board. */
 export const hasFeed = module => !!MIX[module];
+/**
+ * The order of the list: newest first, but never more than two lines of one source among eight that follow each other, so that nobody's
+ * headlines fill the first screen. Before all of them stand the strongest quake of the last two days and, of the disasters with a red
+ * or orange alert, the one that began last, each with a word on why. l: newest first.
+ */
+export function mixed(l, now = Date.now()) {
+  const time = x => +toDate(x.at) || 0,
+    quake = l.filter(x => x.mag && now - time(x) < 2 * 864e5).reduce((a, x) => (a && a.mag >= x.mag ? a : x), null),
+    begun = x => +toDate(x.from ?? x.at) || 0, // a drought of last year gets a new date every week
+    alert = l.filter(x => /Red|Orange/.test(x.level)).reduce((a, x) => (a && begun(a) >= begun(x) ? a : x), null),
+    top = [
+      quake && { ...quake, why: 'Strongest quake of the last 2 days' },
+      alert && { ...alert, why: 'Latest disaster with a strong alert' },
+    ].filter(Boolean),
+    rest = l.filter(x => x !== quake && x !== alert),
+    out = [...top];
+  while (rest.length && out.length < 100) {
+    const last = out.slice(-7),
+      i = rest.findIndex(x => last.filter(y => y.source === x.source).length < 2);
+    out.push(...rest.splice(Math.max(0, i), 1));
+  }
+  return out;
+}
 const DAYS = 45; // older than this is not "now": censorship reports, for one, can be a year old
-/** The newest items for one view, the names of the lists that did not load, and of those that are older answers from this device. */
+/** What happens now for one view, the names of the lists that did not load, and of those that are older answers from this device. */
 export async function feed(module) {
   const ids = MIX[module],
     parts = await Promise.allSettled(ids.map(k => FEEDS[k]())),
@@ -147,14 +170,12 @@ export async function feed(module) {
     newest = (a, b) => time(b) - time(a),
     since = Date.now() - DAYS * 864e5;
   return {
-    items: parts
-      .flatMap(p =>
-        (p.value || [])
-          .filter(x => time(x) > since)
-          .sort(newest)
-          .slice(0, 30),
-      )
-      .sort(newest),
+    items: mixed(
+      parts
+        .flatMap(p => p.value || [])
+        .filter(x => time(x) > since)
+        .sort(newest),
+    ),
     failed,
     old,
   };

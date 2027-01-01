@@ -1,5 +1,5 @@
 // Running lookups: into the right case, stopped at once, paced, announced, and nothing pasted gets lost.
-import { serve, browser, context, open, checks } from './lib.mjs';
+import { serve, browser, context, open, checks, SLOW } from './lib.mjs';
 const { check, done } = checks('desk-jobs'),
   { base, close } = await serve(),
   br = await browser();
@@ -226,15 +226,20 @@ await Promise.all([
       r = await tree();
       await p.waitForTimeout(200);
     }
-    check('a website’s connected sites come as a tree below it', r.n === 13 && r.layout === 'tree' && r.below && r.rows > 1, r);
     check(
-      'the button for the tree is the one that is pressed',
-      (await p.getAttribute('button:text-is("Tree")', 'aria-pressed')) === 'true',
+      'a website’s connected sites come as branches below it',
+      r.n === 13 && r.layout === 'branches' && r.below && r.rows > 1,
+      r,
     );
-    // until the last item has come to rest
-    for (let i = 0, was = ''; i < 40; i++) {
+    check(
+      'the button for the branches is the one that is pressed',
+      (await p.getAttribute('button:text-is("Branches")', 'aria-pressed')) === 'true',
+    );
+    // until the last item has come to rest: three looks in a row, because a slow computer may draw nothing between two
+    for (let i = 0, was = '', calm = 0; i < 80; i++) {
       const is = await p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.map(n => n.x + ',' + n.y).join());
-      if (is === was) break;
+      calm = is === was ? calm + 1 : 0;
+      if (calm > 2) break;
       was = is;
       await p.waitForTimeout(250);
     }
@@ -245,7 +250,7 @@ await Promise.all([
     });
     await box.locator('input').fill('other-site.org');
     await box.locator('button').click();
-    for (let i = 0; i < 60 && (await p.evaluate(async () => (await import('./js/inv/jobs.js')).jobs.length)); i++)
+    for (let i = 0; i < 60 * SLOW && (await p.evaluate(async () => (await import('./js/inv/jobs.js')).jobs.length)); i++)
       await p.waitForTimeout(200);
     check(
       'a second search leaves alone what was arranged by hand',

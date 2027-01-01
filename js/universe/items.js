@@ -5,12 +5,14 @@ import { EVERYDAY, apart, joined, maybe, query, rate, slips, without } from './n
 export function registry() {
   const byId = new Map(),
     sources = [], // for catalogues that are too large to hold as objects
+    later = [], // functions that fetch another one when somebody looks for something for the first time
     kinds = new Map(), // kind -> { name, order }
     pools = new Map(), // source -> all names of each of its things as one string
     own = new WeakMap(); // the same for single items
   /** All names of an item. An id like "NGC4151" or "M31" is a name too, "star:11767" is not. */
   const namesOf = x => apart([x.name, ...(x.also || []), ...(/^[a-z][^:]*$/i.test(x.id) ? [x.id] : [])]);
-  let last = 0;
+  let last = 0,
+    coming = null;
   /** Lets a picture be drawn when this has gone on for a while. */
   const breath = () => {
     if (performance.now() - last < 10) return null;
@@ -33,7 +35,7 @@ export function registry() {
       );
     return pools.get(s);
   }
-  /** How well names fit what has been typed, with how well known the thing is: [points, the name that fitted]. */
+  /** How well names fit what has been typed, with how well known the thing is: [points, the name that fitted, points of the name alone]. */
   function fit(q, names, rank, begin) {
     let best = 0,
       by;
@@ -44,7 +46,7 @@ export function registry() {
       if (r >= 100 && r < 200 && (i || rank < 25)) r -= 40;
       if (r > best) ((best = r), (by = t));
     });
-    return best ? [best + rank, by] : null;
+    return best ? [best + rank, by, best] : null;
   }
   const R = {
     /** Names a kind for lists: kind('planet', 'Planets', 10). A lower order comes first. */
@@ -66,6 +68,26 @@ export function registry() {
     source(s) {
       sources.push(s);
       R.changed?.();
+    },
+    /** A source whose file is only fetched when somebody opens the search: get() -> promise of a source. */
+    later: get => later.push(get),
+    /** Fetches those. true when there is something new. */
+    async fetchLater() {
+      const due = later.splice(0);
+      if (due.length)
+        coming = Promise.all([
+          coming,
+          ...due.map(get =>
+            get()
+              .then(R.source)
+              .catch(e => {
+                console.warn('universe search', e);
+                later.push(get); // the next search tries again
+              }),
+          ),
+        ]);
+      await coming;
+      return due.length > 0;
     },
     find(id) {
       if (!id) return null;
@@ -101,8 +123,14 @@ export function registry() {
       }
       return out;
     },
-    /** Makes the search ready before somebody types. */
-    warm: () => Promise.all(sources.filter(s => s.named).map(pool)).then(() => {}),
+    /** Makes the search ready before somebody types. true when it knows more names now than at first. */
+    async warm() {
+      const ready = () => Promise.all(sources.filter(s => s.named).map(pool));
+      await ready();
+      const more = await R.fetchLater();
+      await ready();
+      return more;
+    },
     /**
      * Best matches for typed words as { item, by }. A whole catalogue number comes first however it is written, then whole names,
      * then the rest, each with the best known first. by: the name that fitted, when it is not the one that is shown.
@@ -112,25 +140,36 @@ export function registry() {
       if (!q.key) return [];
       const got = new Map(), // id -> [points, by, item]
         put = (x, f) => {
-          if (x && f && !(got.get(x.id)?.[0] >= f[0])) got.set(x.id, [...f, x]);
+          if (x && f && !(got.get(x.id)?.[0] >= f[0])) got.set(x.id, [f[0], f[1], x]);
+          if (f?.[2] >= 20) begun = true;
         };
+      let begun = false; // something begins with these words
       for (const x of byId.values()) {
         let all = own.get(x);
         if (!all) own.set(x, (all = joined(namesOf(x))));
         if (maybe(q, all)) put(x, fit(q, namesOf(x), x.rank || 0));
       }
-      for (const s of [...sources]) {
-        if (s.named) {
-          const all = await pool(s),
-            few = [];
-          for (let i = 0; i < all.length; i++) {
-            const f = maybe(q, all[i]) && fit(q, apart(s.named.of(i)), s.named.rank(i), s.named.begin);
-            if (f) few.push([...f, i]);
+      const done = new Set(),
+        scan = async s => {
+          done.add(s);
+          if (s.named) {
+            const all = await pool(s),
+              few = [];
+            for (let i = 0; i < all.length; i++) {
+              const f = maybe(q, all[i]) && fit(q, apart(s.named.of(i)), s.named.rank(i), s.named.begin);
+              if (f) few.push([f, i]);
+            }
+            // only the best become items
+            for (const [f, i] of few.sort((a, b) => b[0][0] - a[0][0]).slice(0, n)) put(s.named.item(i), f);
           }
-          // only the best become items
-          for (const [p, by, i] of few.sort((a, b) => b[0] - a[0]).slice(0, n)) put(s.named.item(i), [p, by]);
-        }
-        for (const x of (await s.search?.(fold(words), n)) || []) put(x, fit(q, namesOf(x), x.rank || 0) || [15 + (x.rank || 0)]);
+          for (const x of (await s.search?.(fold(words), n)) || [])
+            put(x, fit(q, namesOf(x), x.rank || 0) || [15 + (x.rank || 0)]);
+        };
+      for (const s of [...sources]) await scan(s);
+      // only words that nothing begins with wait for the names that are still on their way
+      if (!begun) {
+        await R.fetchLater();
+        for (const s of [...sources]) if (!done.has(s)) await scan(s);
       }
       if (!got.size) {
         const less = without(words);

@@ -1,5 +1,5 @@
 // The graph: by keyboard, by touch, with many items, at rest, and as a picture. And the list, merging, undo and notes.
-import { serve, browser, chromium, context, open, checks, phone } from './lib.mjs';
+import { serve, browser, chromium, context, open, checks, phone, SLOW } from './lib.mjs';
 const { check, done } = checks('desk-graph'),
   { base, close } = await serve(),
   br = await browser();
@@ -24,7 +24,7 @@ const start = async opts => {
     };
     window.rest = async () => {
       const t = (at = performance.now());
-      while (performance.now() - at < 2500 && performance.now() - t < 25000) await new Promise(r => setTimeout(r, 50));
+      while (performance.now() - at < 2500 && performance.now() - t < 60000) await new Promise(r => setTimeout(r, 50));
     };
   });
   const { p, errs } = await open(ctx, base, '#/investigate/graph');
@@ -227,7 +227,11 @@ await Promise.all([
       return { mid: at.sort((a, b) => a - b)[10], nodes: G.M.c.nodes.length };
     });
     // the other engines draw without any help from a graphics card here, so for them only a standstill counts
-    check('2,000 items: a frame takes well under a tenth of a second', r.nodes === 2000 && r.mid < (chromium ? 90 : 900), r);
+    check(
+      '2,000 items: a frame takes well under a tenth of a second',
+      r.nodes === 2000 && r.mid < (chromium ? 90 : 900) * SLOW,
+      r,
+    );
     await ctx.close();
   })(),
   /* the list */

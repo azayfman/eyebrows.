@@ -120,7 +120,7 @@ export const takenWords = m =>
     : m.t == null
       ? `Put together from pictures of many days${m.name ? ` (${m.name})` : ''}, so it has no single date.`
       : `Taken ${day(new Date(m.t).toISOString().slice(0, 10))}${m.by ? ` by ${m.by}` : ''}` +
-        `${m.res ? `, ${dots(m.res)} a dot` : ''}${m.near ? `, position good to about ${height(m.near)}` : ''}.`;
+        `${m.res ? `, ${dots(m.res)} a dot` : ''}${m.near ? `, position good to ${m.near < 1 ? 'less than ' + height(1) : 'about ' + height(m.near)}` : ''}.`;
 
 /* ---- older pictures, on the bar above the map ---- */
 /**

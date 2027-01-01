@@ -1,6 +1,11 @@
 // Jobs about the internet: cables, blocking, ransomware, control servers, and the directory of other tools.
 import { DAY, HOUR, get, plain, r } from '../helpers.mjs';
-import { toolbox } from '../toolbox.mjs';
+import { packClaims } from '../../js/inv/claims.js';
+import { MARKS, toolbox } from '../toolbox.mjs';
+import { checkTools } from '../toolcheck.mjs';
+
+/** Gangs that show a claim without the name: "Company #437", "T** G****". */
+const HIDDEN = /^(company|victim|client|customer|organi[sz]ation|target)\s*[#\d-]+$|\*\*/i;
 
 export const internet = {
   cables: {
@@ -88,8 +93,33 @@ export const internet = {
           if (!x.country && guess) row.push('domain'); // the country is only read off the web address
           return row;
         })
-        .filter(x => x[0] && !/^(company|victim|client|customer|organi[sz]ation|target)\s*[#\d-]+$|\*\*/i.test(x[0]))
+        .filter(x => x[0] && !HIDDEN.test(x[0]))
         .filter(x => !seen.has(x[0] + x[1]) && seen.add(x[0] + x[1]));
+    },
+  },
+  /* All claims since 2013, for the lookup only. The source does not allow its list to be published again, so this is an index of
+     fingerprints without a single name in it: see js/inv/claims.js. */
+  claims: {
+    group: 'daily',
+    every: DAY,
+    source: 'ransomware.live (index of all claims)',
+    url: 'https://www.ransomware.live/',
+    min: 30000,
+    keep: 0.9,
+    async run({ extra }) {
+      const a = await get('https://data.ransomware.live/victims.json', { timeout: 120e3 });
+      extra.note = 'What the gangs claim, not proven. It says whether a name is among the claims, and holds no names.';
+      return packClaims(
+        a
+          .map(x => ({
+            name: plain(x.post_title),
+            site: x.website || '',
+            gang: x.group_name || '',
+            day: String(x.published || x.discovered).slice(0, 10),
+            land: x.country || '',
+          }))
+          .filter(x => x.name && !HIDDEN.test(x.name) && !isNaN(Date.parse(x.day))),
+      );
     },
   },
   c2: {
@@ -154,13 +184,30 @@ export const internet = {
     source: 'OSINT Framework (MIT licence)',
     url: 'https://osintframework.com/',
     min: 1, // counts the parts; the rows are checked below
-    async run({ extra }) {
+    limit: 15 * 60e3, // hundreds of pages are opened, some of them slowly
+    async run({ prev, extra }) {
       const { groups, rows, left } = toolbox(
         await get('https://raw.githubusercontent.com/lockfale/OSINT-Framework/master/public/arf.json', { timeout: 60e3 }),
       );
       if (rows.length < 600) throw new Error(`Only ${rows.length} tools were read`);
-      extra.note = `${left} entries left out: dead ones, and tools that look up private people.`;
-      return { groups, rows };
+      const seen = await checkTools(rows.map(x => x[1])),
+        here = rows.filter(x => !seen?.gone.has(x[1])),
+        // address -> the first day on which it gave no answer
+        before = prev?.data.silent || {},
+        today = new Date().toISOString().slice(0, 10),
+        silent = seen ? Object.fromEntries([...seen.silent].map(u => [u, before[u] || today])) : before;
+      // once can happen to anybody; weeks later still no answer is worth a word
+      for (const x of here) if (Date.now() - Date.parse(silent[x[1]]) > 20 * DAY) x[5] |= MARKS.silent;
+      // a tool names its subject by the place in the list, and a subject may have lost its last tool
+      const used = groups.filter((_, i) => here.some(x => x[3] === i)),
+        place = groups.map(g => used.indexOf(g));
+      for (const x of here) x[3] = place[x[3]];
+      extra.note = `${left} entries left out that are marked as dead or look up private people${
+        seen
+          ? `, and ${rows.length - here.length} whose address no longer works`
+          : '. The addresses could not be checked this time'
+      }.`;
+      return { groups: used, rows: here, silent };
     },
   },
 };

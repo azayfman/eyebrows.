@@ -42,10 +42,11 @@ class Piece {
     this.mesh.onBeforeRender = () => {
       mat.uniforms.uHalf.value = half;
       mat.uniforms.uHide.value = this.hide;
-      mat.uniforms.uMore.value = this.more;
+      mat.uniforms.uMore.value = this.more * this.come;
       mat.uniformsNeedUpdate = true;
     };
     this.more = 1;
+    this.come = 0; // a new box comes up softly
     this.off = [0, 0, 0]; // its middle from the camera, Mpc
   }
 }
@@ -349,6 +350,7 @@ export default {
     const byPlace = id => {
       const m = /^J(\d\d)(\d\d)(\d\d\.\d)([+-])(\d\d)(\d\d)(\d\d)$/.exec(id);
       if (!m) return null;
+      rest();
       const u = fromRaDec((+m[1] + m[2] / 60 + m[3] / 3600) * 15, (m[4] === '-' ? -1 : 1) * (+m[5] + m[6] / 60 + m[7] / 3600), 1);
       let best = null,
         top = Math.cos(4e-5);
@@ -457,7 +459,7 @@ export default {
           .filter(id => data.known[id].alone && byId.has(id))
           .map(id => [geo(byId.get(id)).at, 0.02, 12]),
       );
-    const read = buf => {
+    const read = (buf, survey = false) => {
       const h = new DataView(buf),
         n = h.getUint32(4, true);
       let at = 8 + n * 20;
@@ -497,40 +499,54 @@ export default {
         }
         const piece = new Piece(U, mat, mid, half, p, a, b);
         piece.id = boxes++;
+        piece.survey = survey;
         pieces.push(piece);
         far.add(piece.mesh);
       }
       stale = true;
       U.wake();
     };
-    let stale = true;
+    let stale = true,
+      search = null; // the one that is under way, see scan()
     read(await U.load('core/galaxies-near.bin.gz'));
-    const more = async () => {
-      const index = await U.load('galaxies/index.json', 'json'),
-        most = U.q.lots >= 1 ? 3 : U.q.lots >= 0.5 ? 2 : 1,
-        want = index.filter(x => x[1] <= most);
-      // two at a time, in their order
-      await Promise.all(
-        [0, 1].map(async () => {
-          while (want.length)
-            try {
-              read(await U.load(want.shift()[0]));
-            } catch {} // without a connection the ones that are here have to do
-        }),
-      );
+    let want = null, // the files that are still missing, in their order
+      busy = false;
+    /** The rest of the surveys. From inside the Milky Way nobody would see them, so they are fetched on the way out. */
+    const rest = async () => {
+      if (busy || want?.length === 0) return;
+      busy = true;
+      try {
+        const most = U.q.lots >= 1 ? 3 : U.q.lots >= 0.5 ? 2 : 1;
+        want ??= (await U.load('galaxies/index.json', 'json')).filter(x => x[1] <= most).map(x => x[0]);
+        await Promise.allSettled(
+          want.map(async file => {
+            read(await U.load(file, 'buffer', 'later'), true);
+            want = want.filter(x => x !== file);
+            U.emit('more');
+          }),
+        );
+      } catch {}
+      // without a connection the ones that are here have to do for now
+      if (want?.length !== 0) await new Promise(ok => setTimeout(ok, 20000));
+      busy = false;
     };
-    setTimeout(() => more().catch(() => {}), 1500);
+    /** Whether something is outside the Milky Way. */
+    const outside = (item, d) => {
+      const pl = item?.at(d);
+      return !!pl && Math.hypot(...pl.p.map((v, k) => pl.a.at[k] + v / PC)) > 3e4;
+    };
 
     /* ---- every picture ---- */
     const START = 13, // pixels of radius at which a galaxy begins to turn from a soft shape into a whole one
-      big = [],
       cam = [0, 0, 0],
+      was = [1e9, 0, 0],
       last = [1e9, 0, 0, 0],
       best = { km: 1e24, item: null },
       near = { d: 1e9, piece: null, i: 0 };
     let groups = null,
       here = null, // the cluster with a generated crowd that one is at
       looked = -1e9,
+      big = [],
       when = 0;
     marks(U, ['galaxy-cluster', 'field'], () => open.value * Math.min(1, Math.max(0, Math.log2(gaze.apart / 3)))).then(
       m => {
@@ -577,40 +593,45 @@ export default {
       }
       return got && { item: wild(lookAt(got.s, got.i)), off: got.off, km: got.d * MPC };
     }
-    /** Finds the closest galaxy and the largest ones on the screen. */
-    function scan(f) {
-      const least = (START * 0.9 * U.u.uDpr.value) / f.px;
-      near.d = 1e9;
-      near.piece = null;
-      big.length = 0;
-      let far2 = 1e18;
-      pieces.sort((s, t) => s.gap - t.gap);
-      for (const s of pieces) {
+    /** Looks through some galaxies of one piece for the closest one and for those that are large on the screen. */
+    function look(s, from, to, got) {
+      const e = s.half / 32767,
+        [x, y, z] = s.off,
+        { p, a, exact: q } = s,
+        { least } = got,
+        close = !s.crowd;
+      for (let i = from, j = from * 4; i < to; i++, j += 4) {
+        const dx = q ? q[i * 3] - cam[0] : p[j] * e + x,
+          dy = q ? q[i * 3 + 1] - cam[1] : p[j + 1] * e + y,
+          dz = q ? q[i * 3 + 2] - cam[2] : p[j + 2] * e + z,
+          d2 = dx * dx + dy * dy + dz * dz,
+          r = SIZE[a[j + 2]],
+          // how close, counted in its own size: a dwarf nearby matters less than a giant
+          v = d2 / r;
+        if (v < got.v && close) {
+          got.v = v;
+          got.piece = s;
+          got.i = i;
+          got.d = Math.sqrt(d2);
+        }
+        if (r * r > least * least * 1e6 * d2) got.big.push([r, s, i, (r * r) / d2]);
+      }
+    }
+    /** Finds the closest galaxy and the largest ones on the screen, a few thousand at a time. */
+    function* scan(f) {
+      const got = { v: 1e18, d: 1e9, piece: null, i: 0, big: [], least: (START * 0.9 * U.u.uDpr.value) / f.px };
+      for (const s of [...pieces].sort((s, t) => s.gap - t.gap)) {
         // no galaxy here reaches further than 200,000 parsecs
-        if (s.gap > near.d && s.gap > 0.2 / least) break;
-        const e = s.half / 32767,
-          [x, y, z] = s.off,
-          { p, a } = s;
-        for (let i = 0, j = 0; i < s.n; i++, j += 4) {
-          const q = s.exact,
-            dx = q ? q[i * 3] - cam[0] : p[j] * e + x,
-            dy = q ? q[i * 3 + 1] - cam[1] : p[j + 1] * e + y,
-            dz = q ? q[i * 3 + 2] - cam[2] : p[j + 2] * e + z,
-            d2 = dx * dx + dy * dy + dz * dz,
-            r = SIZE[a[j + 2]],
-            // how close, counted in its own size: a dwarf nearby matters less than a giant
-            v = d2 / r;
-          if (v < far2 && !s.crowd) {
-            far2 = v;
-            near.piece = s;
-            near.i = i;
-            near.d = Math.sqrt(d2);
-          }
-          if (r * r > least * least * 1e6 * d2) big.push([r, s, i, (r * r) / d2]);
+        if (s.gap > got.d && s.gap > 0.2 / got.least) break;
+        for (let i = 0; i < s.n; i += 3000) {
+          look(s, i, Math.min(s.n, i + 3000), got);
+          yield;
         }
       }
-      big.sort((m, n) => n[3] - m[3]);
-      if (big.length > 40) big.length = 40;
+      near.d = got.d;
+      near.piece = got.piece;
+      near.i = got.i;
+      big = got.big.sort((m, n) => n[3] - m[3]).slice(0, 40);
     }
     return {
       far,
@@ -642,6 +663,7 @@ export default {
         let c = length(cam);
         // out in the surveys one looks deeper, since what is worth seeing is further apart
         reach.value = 150 * Math.max(1, c / 250) ** 0.8;
+        const out = c > 0.02 || outside(U.target, f.d) || outside(U.chosen, f.d);
         for (const s of pieces) {
           for (let k = 0; k < 3; k++) s.off[k] = s.mid[k] - cam[k];
           s.mesh.position.set(s.off[0], s.off[1], s.off[2]);
@@ -652,16 +674,35 @@ export default {
           // a crowd comes up softly
           s.more = s.born ? Math.min(1, (f.now - s.born) / 1200) : share ** -0.6;
           if (s.born && s.more < 1) U.wake(200);
+          // the surveys cannot be seen from inside the Milky Way
+          s.mesh.visible = out || !s.survey;
+          if (!s.mesh.visible) s.come = 0;
+          else if (s.come < 1) {
+            s.come = Math.min(1, s.come + f.dt);
+            U.wake(200);
+          }
         }
+        if (out) rest();
         // which galaxy is close and which are large enough for a whole one: looked up again when that may have changed
         const moved = Math.hypot(cam[0] - last[0], cam[1] - last[1], cam[2] - last[2]);
-        if (stale || moved > near.d * 0.02 || f.px !== last[3]) {
+        // somewhere else altogether: the answer is needed at once. Otherwise it changes slowly, and a few pictures may share the work
+        const leap = f.settle || Math.hypot(cam[0] - was[0], cam[1] - was[1], cam[2] - was[2]) > near.d * 0.6;
+        for (let k = 0; k < 3; k++) was[k] = cam[k];
+        if (leap || (!search && (stale || moved > near.d * 0.02 || f.px !== last[3]))) {
           stale = false;
           last[0] = cam[0];
           last[1] = cam[1];
           last[2] = cam[2];
           last[3] = f.px;
-          scan(f);
+          search = scan(f);
+        }
+        if (search) {
+          const t = performance.now();
+          let r;
+          do r = search.next();
+          while (!r.done && (leap || performance.now() - t < 0.7));
+          if (r.done) search = null;
+          else U.wake(100);
         }
         // the Milky Way counts too, though another part draws it
         const home = Math.max(0, c * 1000 - 8) / 15;

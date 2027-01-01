@@ -217,7 +217,7 @@ const uni = (f, x) =>
       return { mean: (sum / b.length) * 4, top };
     });
 await uni(async U => {
-  await U.ready;
+  await U.complete;
   U.play(false);
   await Promise.all(U.later || []);
   U.draw();

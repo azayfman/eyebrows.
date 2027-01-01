@@ -1,7 +1,6 @@
 import { h, set, btn, $, toast, zoneName, compact, swapIn, rollBack } from './core/dom.js';
 import { get as pref, put } from './core/store.js';
 import * as update from './core/update.js';
-import { placeBox } from './core/placebox.js';
 import { MODULES } from './map/layers.js';
 
 const top = $('#top'),
@@ -60,14 +59,61 @@ const mods = h(
     areas.map(([href, name, id]) => h('a', { href, class: 'area ' + id }, name)),
   );
 
-/* go to a place */
-const gf = placeBox(
-  p => {
-    if (!location.hash.startsWith('#/map') && location.hash !== '') location.hash = '#/map/world';
-    import('./map/map.js').then(m => m.worldView().go(p));
-  },
-  { label: 'Go to a place', placeholder: compact() ? 'Place…' : 'Go to a place…' },
-);
+/* One search for everything. What it knows arrives when somebody first goes to it: see find.js. */
+const what = h('input', {
+    type: 'search',
+    placeholder: compact() ? 'Find…' : 'Find anything…',
+    title: 'Places, screens, map layers, planets, websites, companies and more. The key / leads here.',
+    'aria-label': 'Find anything',
+    autocomplete: 'off',
+    enterkeyhint: 'go',
+    onfocus: () => finder().catch(() => {}),
+    oninput: () => finder().then(f => f.type(), lost),
+  }),
+  hits = h('div', { class: 'sugg', hidden: true }),
+  search = h(
+    'form',
+    {
+      class: 'goto top',
+      role: 'search',
+      onsubmit: e => {
+        e.preventDefault();
+        finder().then(f => f.enter(), lost);
+      },
+    },
+    what,
+    btn('Go', null, '', { type: 'submit' }),
+    hits,
+  );
+let found;
+const finder = () =>
+  (found ||= import('./find.js').then(
+    m => m.finder(search, what, hits, show),
+    e => {
+      found = null;
+      throw e;
+    },
+  ));
+/** Goes to an address and waits until its screen is there. */
+const show = hash =>
+  new Promise(r => {
+    if (location.hash === hash && shown[was] === hash) return r();
+    addEventListener('hb:shown', r, { once: true });
+    location.hash = hash;
+  });
+addEventListener('keydown', e => {
+  const k = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+  if (e.defaultPrevented || (!k && (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey))) return;
+  if ((!k && e.target.closest?.('input, select, textarea, [contenteditable]')) || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  what.focus();
+  what.select();
+});
+addEventListener('keydown', e => {
+  if (e.key !== '?' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+  // the Universe has a card of its own for this key, and hears of it after this
+  if (!e.target.closest?.('input, select, textarea, [contenteditable]')) setTimeout(() => e.defaultPrevented || help());
+});
 const sideBtn = btn(
     'Hide panels',
     async () => {
@@ -83,6 +129,9 @@ addEventListener('hb:update', () => {
   setB.classList.toggle('news', update.waiting());
   setB.title = update.waiting() ? 'A newer version of Highbrow is ready' : '';
 });
+const helpB = btn([h('span', 'Help'), h('i', { 'aria-hidden': 'true' }, '?')], () => help(), 'sm helpb', {
+  'aria-label': 'Help',
+});
 top.append(
   h(
     'a',
@@ -92,7 +141,7 @@ top.append(
   ),
   mods,
   nav,
-  h('div', { class: 'topright' }, sideBtn, resetBtn, gf, setB),
+  h('div', { class: 'topright' }, sideBtn, resetBtn, search, helpB, setB),
 );
 $('#skip').addEventListener('click', e => {
   e.preventDefault(); // the address holds the screen, so the link must not change it
@@ -101,8 +150,29 @@ $('#skip').addEventListener('click', e => {
 
 /* windows that are loaded when they are first asked for */
 const lost = () => toast('This part did not arrive. Check the connection and try again.', 'bad'),
-  settings = () => import('./settings.js').then(m => m.show(), lost);
-addEventListener('hb:settings', settings);
+  settings = at => import('./settings.js').then(m => m.show(at), lost);
+addEventListener('hb:settings', e => settings(e.detail));
+const help = () => import('./help.js').then(m => m.show(show), lost);
+addEventListener('hb:help', help);
+/* the first look: one small card, once, when the first screen can be used */
+function greet() {
+  if (pref('met')) return;
+  put('met', Date.now());
+  setTimeout(
+    () =>
+      import('./help.js').then(
+        m => document.querySelector('dialog[open]') || m.welcome(show),
+        () => put('met'), // next time then
+      ),
+    2500,
+  );
+}
+/* somebody with cases or lists of their own hears now and then that they are in no file yet. The words are in js/inv/copies.js. */
+setTimeout(() => {
+  if (Date.now() - pref('copy.told', 0) < 3 * 864e5 || !pref('copy.days', 14)) return;
+  if (pref('case') || ['fus.words', 'cams.mine', 'astro.saved'].some(k => pref(k)?.length))
+    import('./inv/copies.js').then(m => m.remind()).catch(() => {});
+}, 25000);
 
 /* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
 let cover = $('#loading');
@@ -112,6 +182,7 @@ const FETCH = 'Fetching the newest data',
     const c = cover;
     cover = null;
     if (!c) return;
+    greet();
     c.classList.add('done'); // it fades, and the screen below can be used from this moment on
     setTimeout(() => c.remove(), 300);
   };
@@ -186,6 +257,7 @@ async function go(say) {
     const back = shown[a] === location.hash;
     shown[a] = location.hash;
     const opened = v.open?.(sub);
+    dispatchEvent(new Event('hb:shown'));
     if (v.drawn) {
       // opening the map starts its data, but the globe can be used as soon as it is drawn, however slow the sources are
       step(FETCH);

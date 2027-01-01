@@ -6,7 +6,7 @@ last=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq .commit.committer.date)
 days=$((($(date +%s) - $(date -d "$last" +%s)) / 86400))
 bad=
 if [ "$days" -ge 40 ]; then
-  for w in pages.yml timer.yml; do
+  for w in pages.yml timer.yml checks.yml; do
     gh api --silent -X PUT "repos/$GH_REPO/actions/workflows/$w/enable" || bad=1
   done
   echo "$days days without a change of the code. Timers switched on again: $([ -n "$bad" ] && echo 'no' || echo 'yes')."

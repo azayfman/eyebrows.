@@ -104,6 +104,12 @@ const FILES = [
   'js/inv/geosat.js',
   'js/inv/geosun.js',
   'js/inv/geotools.js',
+  'js/inv/magnetic.js',
+  'js/inv/nearby.js',
+  'js/inv/pastweather.js',
+  'js/inv/shadows.js',
+  'js/inv/shot.js',
+  'js/inv/streets.js',
   'js/inv/graph.js',
   'js/inv/graphtab.js',
   'js/inv/heic.js',
@@ -120,8 +126,15 @@ const FILES = [
   'js/inv/media.js',
   'js/inv/model.js',
   'js/inv/names.js',
+  'js/inv/caselist.js',
+  'js/inv/howto.js',
+  'js/inv/onmap.js',
+  'js/inv/savedlist.js',
+  'js/inv/sample.js',
+  'js/inv/proof.js',
   'js/inv/picture.js',
   'js/inv/questions.js',
+  'js/inv/raw.js',
   'js/inv/report.js',
   'js/inv/branches.js',
   'js/inv/results.js',
@@ -140,6 +153,7 @@ const FILES = [
   'js/inv/toolbox.js',
   'js/inv/versions.js',
   'js/inv/video.js',
+  'js/inv/viewer.js',
   'js/inv/wallets.js',
   'js/map/air.js',
   'js/map/area.js',
@@ -154,9 +168,13 @@ const FILES = [
   'js/map/layers.js',
   'js/map/map.js',
   'js/map/outages.js',
+  'js/map/packed.js',
   'js/map/measure.js',
   'js/map/names.js',
   'js/map/near.js',
+  'js/map/only.js',
+  'js/map/launch.js',
+  'js/map/play.js',
   'js/map/photos.js',
   'js/map/planes.js',
   'js/map/radio.js',
@@ -332,6 +350,7 @@ async function fetched(f) {
   return r;
 }
 
+const PIECES = /^data\/(cells|surv)\//; // many small pieces of the map: left to the browser
 const OPENED = at('universe-was-opened'); // a note in the store: whoever has been there gets all of its program for use offline
 addEventListener('install', e => {
   e.waitUntil(
@@ -391,7 +410,7 @@ async function had(url) {
     const r = await fetch(url, { cache: 'only-if-cached', mode: 'same-origin' });
     return r.ok && stash(f, r);
   }
-  if (!f.startsWith('data/') || f.startsWith('data/cells/')) return;
+  if (!f.startsWith('data/') || PIECES.test(f)) return;
   if (!(await (await caches.open(DATA)).match(url))) await dataFile(new Request(url), url);
 }
 async function later() {
@@ -547,7 +566,7 @@ addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return;
   if (e.request.headers.has('range')) return;
   const rel = url.pathname.slice(root.pathname.length);
-  if (rel.startsWith('data/cells/') || rel === 'sw.js') return; // many small map pieces: left to the browser
+  if (PIECES.test(rel) || rel === 'sw.js') return;
   if (rel.startsWith('data/universe/')) {
     if (MARKS[rel]) return e.respondWith(skyFile(e, url, rel));
     // without fingerprints, while one works on the code, only the small files needed at the start are kept

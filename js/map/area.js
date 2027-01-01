@@ -2,14 +2,15 @@
 import { h, set, btn, num, debounce, plural, compact } from '../core/dom.js';
 import { km } from '../core/geo.js';
 import { dist } from '../core/units.js';
-import { LAYERS } from './layers.js';
-import { countNames } from './names.js';
+import { LAYERS, swatch } from './layers.js';
+import { countNames, nameKey, runKey } from './names.js';
 
 /**
  * S: the map view. shown(id): a layer's data as it is drawn now. pick(id, data, i): selects one item. recounted(id): called when the
- * number of a close-up layer, as seen(id) gives it, has changed.
+ * number of a close-up layer, as seen(id) gives it, has changed. only(ids, kind): of these layers shows only this kind of things, or
+ * everything again when there is no kind.
  */
-export function areaPanel(S, shown, pick, recounted = () => {}) {
+export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {}) {
   const { map } = S,
     el = h('div'),
     open = new Set(); // lists the reader asked to see in full
@@ -124,19 +125,19 @@ export function areaPanel(S, shown, pick, recounted = () => {}) {
     if (ls.length) for (const f of map.queryRenderedFeatures(free(), { layers: ls })) seen.add(f.properties.i);
     return seen.size;
   }
-  const names = (title, all, times) => {
+  const line = ([k, n], times) =>
+    h(
+      'div',
+      { class: 'row nowrap' },
+      h('span', { class: 'grow', style: { overflowWrap: 'anywhere' } }, k),
+      h('span', { class: 'mono' }, num(n * times)),
+    );
+  const names = (title, all, times, one = line) => {
     if (!all.length) return null;
     const l = open.has(title) ? all : all.slice(0, 5);
     return [
       h('h3', title),
-      l.map(([k, n]) =>
-        h(
-          'div',
-          { class: 'row nowrap' },
-          h('span', { class: 'grow', style: { overflowWrap: 'anywhere' } }, k),
-          h('span', { class: 'mono' }, num(n * times)),
-        ),
-      ),
+      l.map(x => one(x, times)),
       all.length > 5 &&
         btn(
           open.has(title) ? 'Show fewer' : `Show all ${num(all.length)}`,
@@ -148,6 +149,51 @@ export function areaPanel(S, shown, pick, recounted = () => {}) {
         ),
     ];
   };
+  /* The kinds of things in view. A press on one shows only that kind, where its layer has others too. */
+  function kinds(some, step) {
+    const all = countNames(some, x => x.kind),
+      have = new Map(), // kind -> the layers that have it, each with its colour
+      many = new Map(); // layer -> its kinds
+    for (const { id, kind, color } of some) {
+      if (!kind) continue;
+      const k = nameKey(kind);
+      if (!have.has(k)) have.set(k, new Map());
+      if (!have.get(k).has(id)) have.get(k).set(id, color);
+      (many.get(id) || many.set(id, new Set()).get(id)).add(k);
+    }
+    const one = ([kind, n], times) => {
+        const from = [...have.get(nameKey(kind))].filter(([id]) => many.get(id).size > 1);
+        if (!from.length) return line([kind, n], times);
+        return h(
+          'button',
+          {
+            type: 'button',
+            class: 'kind',
+            title: `Show only this: ${kind}`,
+            onclick: () =>
+              only(
+                from.map(x => x[0]),
+                kind,
+              ),
+          },
+          h('span', { class: 'dot', style: { background: from[0][1] || LAYERS[from[0][0]].color } }),
+          h('span', { class: 'grow' }, kind),
+          h('span', { class: 'mono' }, num(n * times)),
+        );
+      },
+      chosen = [...S.on].filter(id => shown(id)?.kind);
+    return [
+      all.length > 1 && names('Kinds', all, step, one),
+      chosen.map(id =>
+        h(
+          'p',
+          { class: 'note onlykind' },
+          `Of ${LAYERS[id].name} only this kind is shown: ${shown(id).kind}. `,
+          btn('Show all kinds', () => only([id]), 'sm'),
+        ),
+      ),
+    ];
+  }
   function now() {
     const there = el.isConnected, // on a phone this list is only there while somebody looks at it
       ids = [...S.on].filter(id => there || closeUp(id));
@@ -160,7 +206,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}) {
     near = [];
     for (const id of ids) {
       const d = shown(id),
-        L = LAYERS[id],
+        L = d?.name ? { ...LAYERS[id], name: d.name } : LAYERS[id],
         s = S.state[id] || {};
       if (s.busy && !d) wait.push(L.name);
       if (s.err || s.viewErr) bad.push(L.name);
@@ -181,10 +227,14 @@ export function areaPanel(S, shown, pick, recounted = () => {}) {
     if (listing) return nearest();
     // describing a hundred thousand items takes a while, so names come from a sample then
     const step = Math.max(1, Math.floor(near.length / 6000)),
-      some = near.filter((_, k) => k % step === 0).map(([, d, i]) => (d.brief || d.get)(i)),
+      some = near
+        .filter((_, k) => k % step === 0)
+        .map(([id, d, i]) => {
+          const { made, run, kind } = (d.brief || d.get)(i);
+          return { id, made, run, kind, color: d.colors?.[i] };
+        }),
       made = countNames(some, x => x.made),
-      run = countNames(some, x => x.run),
-      kinds = countNames(some, x => x.kind);
+      run = countNames(some, x => x.run, '', runKey);
     set(
       el,
       h(
@@ -194,7 +244,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}) {
           h(
             'span',
             { class: 'row nowrap', style: { gap: '6px' } },
-            h('span', { class: 'dot', style: { background: l.color } }),
+            h('span', { class: 'dot', style: { background: swatch(l) } }),
             l.name,
             h('b', n),
           ),
@@ -210,12 +260,12 @@ export function areaPanel(S, shown, pick, recounted = () => {}) {
       wait.length > 0 && h('p', { class: 'fine' }, `Still loading: ${wait.join(', ')}.`),
       bad.length > 0 && h('p', { class: 'fine err' }, `Did not load, so not counted: ${bad.join(', ')}.`),
       far.length > 0 && h('p', { class: 'fine' }, `Move closer to see: ${far.join(', ')}.`),
+      kinds(some, step),
       names('Made by', made, step),
       names('Run by', run, step),
       step > 1 &&
         (made.length || run.length) > 0 &&
         h('p', { class: 'fine' }, 'Makers and operators are estimated from a sample at this distance.'),
-      kinds.length > 1 && names('Kinds', kinds, step),
       near.length > 0 && btn('List the nearest', () => list(), 'sm', { style: { marginTop: '9px' } }),
     );
   }

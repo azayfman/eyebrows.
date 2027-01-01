@@ -4,9 +4,9 @@ import { regionName, toDate } from '../core/dom.js';
 import { fleeting } from '../core/here.js';
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-/** A moment as a case keeps it: "2026-12-30 14:05 UTC", or "2026-12-30" when only the day (or month) is known. */
+/** A moment as a case keeps it: "2026-12-30 14:05 UTC", or "2026-12-30" when only the day (or month, or year) is known. */
 export function stamp(t) {
-  if (typeof t === 'string' && /^\d{4}-\d\d(-\d\d)?$/.test(t.trim())) return t.trim();
+  if (typeof t === 'string' && /^\d{4}(-\d\d(-\d\d)?)?$/.test(t.trim())) return t.trim();
   const d = t == null || t === '' ? NaN : toDate(t);
   if (isNaN(d)) return '';
   const s = d.toISOString();

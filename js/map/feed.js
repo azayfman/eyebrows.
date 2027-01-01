@@ -138,8 +138,6 @@ export const FEEDS = {
       [...next.value.filter(x => !had.has(x.id)), ...done].map(x => ({
         ...x,
         tags: [x.run, x.status, site(x)].filter(Boolean),
-        // the day is only a guess so far
-        loose: /to be (determined|confirmed)/i.test(x.status || ''),
       })),
       { old: next.value.old, flown: past.reason ? false : past.value.old || true },
     );

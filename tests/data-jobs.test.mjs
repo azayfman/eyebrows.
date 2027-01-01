@@ -1,7 +1,9 @@
 // What each data job makes of its source's answer. The answers are small made-up ones in the real shape; nothing is downloaded.
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { jobs } from '../scripts/build-data.mjs';
 import { oneEach } from '../scripts/jobs/reference.mjs';
 import { lawless } from '../scripts/calls.mjs';
@@ -16,6 +18,7 @@ import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../s
 import { townFinder } from '../scripts/towns.mjs';
 import { unpacked } from '../js/crime/more.js';
 import { findClaims } from '../js/inv/claims.js';
+import { unpack } from '../js/map/packed.js';
 import { areasOf, byLand, outline, simpler } from '../scripts/warnings.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('data jobs');
@@ -611,43 +614,77 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   same('readers: after a long break nobody knows the day', await noted(past(240, was('8', '2026-02-03'))), undefined);
 }
 
-/* cameras seen from far */
+/* cameras and other devices: how many from far, and each of them in small files */
 {
   const sql = [],
-    squares = [
-      { a: 105, o: -900, n: 7 },
-      { a: -1, o: -1, n: 2 },
+    world = [
+      { i: 1, a: 1055001, o: -8999002, t: { 'surveillance:type': 'camera', operator: 'City' } },
+      { i: 2, a: 1055001, o: -8999002, t: { 'surveillance:type': 'camera', 'camera:direction': '90' } },
+      { i: 4, a: 1020000, o: -8999002, t: null },
+      { i: 3, a: -1000, o: -1000, t: { 'surveillance:type': 'guard' } },
+      { i: 9, a: 0, o: 0, t: {} }, // nowhere
     ],
-    half = await run('surv', [['postpass.geofabrik.de', '{"result" : [ {"a":105,"o":-900,"n":7}, {"a":10']]),
-    whole = await run('surv', [
-      [
-        'postpass.geofabrik.de',
-        (u, o) => {
-          sql.push(o.body.get('data'));
-          return postpass([['GROUP BY', squares]])[1](u, o);
-        },
-      ],
-    ]);
-  check('cameras seen from far: an answer that breaks off is a failure', !half.data && /other than data/.test(half.error), half);
-  same('cameras seen from far: counted in squares, without plate readers', whole.data, {
-    total: 9,
-    noalpr: true,
-    rows: [
-      [-0.05, -0.05, 2],
-      [10.55, -89.95, 7],
-    ],
-  });
+    answer = (u, o) => {
+      const q = o.body.get('data'),
+        k = +/osm_id % 4 = (\d)/.exec(q)?.[1];
+      sql.push(q);
+      return postpass([['osm_id', world.filter(x => x.i % 4 === k)]])[1](u, o);
+    },
+    out = await fs.mkdtemp(path.join(os.tmpdir(), 'surv-')),
+    half = await run('surv', [['postpass.geofabrik.de', '{"result" : [ {"i":105,"a":-900,"o":7}, {"i":10']], { out }),
+    whole = await run('surv', [['postpass.geofabrik.de', answer]], { out }),
+    read = f => JSON.parse(gunzipSync(readFileSync(path.join(out, 'surv', f))));
+  check('cameras: an answer that breaks off is a failure', !half.data && /other than data/.test(half.error), half);
+  check('cameras: a part that is empty is a failure', /a part of the cameras is missing/.test((await run('surv', [postpass([['osm_id', []]])], { out })).error || '')); // prettier-ignore
+  const from = sql.length; // all questions so far
   check(
-    'cameras seen from far: the question leaves plate readers out',
-    /AND NOT tags @> '\{"surveillance:type":"ALPR"\}'/.test(sql[0]),
+    'cameras: asked in four parts, without plate readers',
+    from === 4 && sql.every((q, i) => q.includes('% 4 = ' + i) && /AND NOT tags @> '\{"surveillance:type":"ALPR"\}'/.test(q)),
     sql,
   );
+  check(
+    'cameras: counted in squares, and the count says which files belong to it',
+    whole.data.rows.some(x => x.join() === '10.55,-89.95,2') && whole.data.tiles === JSON.parse(readFileSync(path.join(out, 'surv/made.json'))).at, // prettier-ignore
+    whole.data,
+  );
+  const l = unpack(read('10_-90.json.gz'));
+  same('cameras: one file for a whole degree holds each of them with what is known', l.map(x => [x.id, x.lat, x.lon, x.tags]), [
+    [4, 10.2, -89.99002, {}],
+    [1, 10.55001, -89.99002, { 'surveillance:type': 'camera', operator: 'City' }],
+    [2, 10.55001, -89.99002, { 'surveillance:type': 'camera', 'camera:direction': '90' }],
+  ]); // prettier-ignore
+  await fs.writeFile(path.join(out, 'surv.json'), JSON.stringify({ data: whole.data }));
+  check('cameras: with count and files of one moment nothing is missing', !(await jobs.surv.missing(out)));
+  await fs.writeFile(path.join(out, 'surv.json'), JSON.stringify({ data: { ...whole.data, tiles: 'older' } }));
+  check('cameras: files that belong to another count are made again', await jobs.surv.missing(out));
+  await fs.rm(out, { recursive: true, force: true });
   // the other way to write it reads the whole world instead of an index
   check(
     'questions about the whole world use the index',
     tagged('name', "O'Hare") === `tags @> '{"name":"O''Hare"}'::jsonb`,
     tagged('name', "O'Hare"),
   );
+
+  const kit = [
+      { i: 1, a: 4000000, o: -9000000, t: { manufacturer: 'Flock Safety', name: 'Corner of 1st', 'surveillance:type': 'camera' } },
+      { i: 2, a: 4100000, o: -9000000, t: { name: 'Flock Condor' } },
+      { i: 3, a: 4200000, o: -9000000, t: { brand: 'Flock Safety', 'surveillance:type': 'ALPR' } },
+    ],
+    marked = [
+      { i: 4, a: 5000000, o: 800000, t: { 'removed:man_made': 'surveillance', 'surveillance:type': 'camera' } },
+      { i: 5, a: 5100000, o: 800000, t: { 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR' } },
+    ],
+    lists = await run('devices', [postpass([['flock', kit], ['removed:man_made', marked]])]); // prettier-ignore
+  same('devices: Flock equipment without its plate readers, and no names that say something else', unpack(lists.data.flock).map(x => [x.id, x.tags]), [
+    [1, { manufacturer: 'Flock Safety', 'surveillance:type': 'camera' }],
+    [2, { name: 'Flock Condor' }],
+  ]); // prettier-ignore
+  same(
+    'devices: of what is gone, plate readers have their own list',
+    unpack(lists.data.marked).map(x => x.id),
+    [4],
+  );
+  check('devices: without one of the lists the older copy stays', !!(await run('devices', [postpass([['flock', kit], ['removed:', []]])])).error); // prettier-ignore
 }
 
 /* towns for police technology */
@@ -2194,6 +2231,42 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     a.extra.note,
   );
   await fs.rm(dir, { recursive: true });
+}
+
+/* ---- undersea cables, each with its own page ---- */
+{
+  const line = (id, x) => ({ properties: { id, name: id.toUpperCase(), color: '#123456' }, geometry: { coordinates: [[[x, 1], [x + 1, 2]]] } }), // prettier-ignore
+    spot = id => ({ properties: { id, name: id + ', Land' }, geometry: { coordinates: [5, 6] } }),
+    page = (id, at) => ({ id, length: '6,605 km', rfs_year: 2018, is_planned: id === 'c', owners: 'One, Two', suppliers: 'Maker', landing_points: at.map(id => ({ id })) }), // prettier-ignore
+    world = (spots, down) => [
+      ['cable-geo.json', { features: ['a', 'b', 'c', 'd'].map(line) }],
+      ['landing-point-geo.json', { features: spots.map(spot) }],
+      ['cable/', u => (down ? new Response('', { status: 404 }) : page(/cable\/(\w)/.exec(u)[1], ['east', 'west', 'nowhere']))],
+    ],
+    first = await run('cables', world(['west', 'mid', 'east']));
+  same('cables: length, year, owners and the places where it comes ashore', first.data.cables[0], {
+    id: 'a',
+    n: 'A',
+    c: '#123456',
+    g: [[[0, 1], [1, 2]]], // prettier-ignore
+    km: 6605,
+    y: 2018,
+    o: 'One, Two',
+    m: 'Maker',
+    at: [2, 0],
+    t: Math.floor(Date.now() / 864e5),
+  });
+  check('cables: one that is only planned says so', first.data.cables[2].p === 1 && !('p' in first.data.cables[0]));
+  check(
+    'cables: a landing point keeps its address',
+    first.data.landings[1].join() === 'mid, Land,6,5,mid',
+    first.data.landings[1],
+  );
+  const again = await run('cables', world(['new', 'east', 'west']), { prev: { data: first.data } });
+  check('cables: the next time only a quarter of them is read again', again.asked.length === 3, again.asked);
+  check('cables: what was read before still points at the right places', again.data.cables[3].at.join() === '1,2', again.data.cables[3]); // prettier-ignore
+  const dark = await run('cables', world(['west', 'east'], true));
+  check('cables: without those pages the lines are still there', dark.data.cables.length === 4 && !dark.data.cables[0].at, dark);
 }
 
 /* ---- rocket launches for the calendar ---- */

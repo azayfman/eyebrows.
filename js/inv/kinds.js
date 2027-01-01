@@ -890,7 +890,10 @@ export function doubles(nodes, apart = []) {
   return out;
 }
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
-/** Reads a date, also when only the year or the month is known. at: its first moment (UTC), iso: 2020, 2020-03, 2020-03-05 or 2020-03-05T14:30. */
+/**
+ * Reads a date, also when only the year or the month is known. at: its first moment (UTC), iso: 2020, 2020-03, 2020-03-05 or
+ * 2020-03-05T14:30. zone: true when the text says that its time is UTC or how far from it, so that at is the very moment.
+ */
 export function readDate(text) {
   const s = String(text ?? '').trim();
   let y,
@@ -902,7 +905,7 @@ export function readDate(text) {
     [, y, m, d, t = ''] = x;
     if (/[+-]\d/.test(x[5] || '')) {
       const at = Date.parse(s.replace(' ', 'T'));
-      return Number.isFinite(at) ? { at, iso: new Date(at).toISOString().slice(0, 16) } : null;
+      return Number.isFinite(at) ? { at, iso: new Date(at).toISOString().slice(0, 16), zone: true } : null;
     }
   } else if ((x = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
     [, d, m, y, t = ''] = x;
@@ -921,7 +924,13 @@ export function readDate(text) {
       (m ? (d ? iso.slice(0, 10) : iso + '-01') : y + '-01-01') + 'T' + (t ? t.padStart(5, '0') : '00:00') + ':00Z',
     );
   if (!Number.isFinite(at) || (d && new Date(at).getUTCDate() !== +d)) return null;
-  return { at, iso };
+  return t && /\d\s?(?:Z|UTC|GMT)$/i.test(s) ? { at, iso, zone: true } : { at, iso };
+}
+/** The same date on the viewer's own clock, where the text says which clock it is from: { at, iso }. Others stay as they are. */
+export function onOwnClock(d) {
+  if (!d?.zone) return d;
+  const at = d.at - new Date(d.at).getTimezoneOffset() * 60e3;
+  return { at, iso: new Date(at).toISOString().slice(0, 16) };
 }
 /**
  * The time of something as an item keeps it: 2026-12-31 or 2026-12-31 10:05 UTC. at: a Date, a number of milliseconds or a text.

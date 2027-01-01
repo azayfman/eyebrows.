@@ -423,10 +423,11 @@ const jobs = [
         { whole: false },
       );
       let asked = 0;
-      Object.assign(L.LAYERS.flockother.view, {
+      Object.assign(L.LAYERS.surv.view, {
+        from: 5,
         load: async b => (asked++, { ...made, box: [b.getSouth() - 1, b.getWest() - 1, b.getNorth() + 1, b.getEast() + 1] }),
       });
-      S.redraw('flockother');
+      S.redraw('surv');
       await new Promise(r => setTimeout(r, 500));
       S.map.panBy([40, 0], { duration: 0 });
       await new Promise(r => setTimeout(r, 1300));
@@ -435,7 +436,8 @@ const jobs = [
     check('a small move does not ask OpenStreetMap again', near === 1, near);
     /* the map leans, so the box around the view holds much more than one sees */
     await p.evaluate(async () => {
-      Object.assign(L.LAYERS.flockother.view, {
+      Object.assign(L.LAYERS.surv.view, {
+        from: 5,
         load: async b => {
           const at = (a, z, i) => a + ((z - a) * (i + 0.5)) / 40,
             rows = Array.from({ length: 1600 }, (_, i) => [
@@ -454,23 +456,24 @@ const jobs = [
           };
         },
       });
-      S.viewData.flockother.box = null; // so that the part in view is asked for again
+      S.viewData.surv.box = null; // so that the part in view is asked for again
       S.map.jumpTo({ pitch: 60, zoom: 14 });
     });
     const sameNumber = () =>
       until(p, () => {
-        const of = (q, k) => [...document.querySelectorAll(q)].find(e => /Other Flock/.test(e.textContent))?.querySelector(k),
+        const of = (q, k) =>
+            [...document.querySelectorAll(q)].find(e => /Security cameras/.test(e.textContent))?.querySelector(k),
           n = ['.pill', '.lay', '.side.r .row.nowrap'].map(
             (q, i) => +of(q, ['.c', '.c', 'b'][i])?.textContent.replace(/\D/g, ''),
           );
         window.told = n.join();
-        return S.viewData.flockother?.n === 1600 && n[0] > 0 && n[0] < 3200 && n[1] === n[0] && n[2] === n[0];
+        return S.viewData.surv?.n === 1600 && n[0] > 0 && n[0] < 3200 && n[1] === n[0] && n[2] === n[0];
       });
     check('the button, the list and the panel count what is in view, not the box around it', await sameNumber(), await p.evaluate(() => window.told)); // prettier-ignore
     const first = await p.evaluate(() => window.told);
     await p.evaluate(() => {
-      S.viewData.flockother.whole = false;
-      S.viewData.flockother.box = [-90, -360, 90, 360]; // nothing new is loaded, so only the counting can change it
+      S.viewData.surv.whole = false;
+      S.viewData.surv.box = [-90, -360, 90, 360]; // nothing new is loaded, so only the counting can change it
       S.map.jumpTo({ zoom: 15.5 });
     });
     check(
@@ -478,7 +481,7 @@ const jobs = [
       await until(
         p,
         was => {
-          const c = [...document.querySelectorAll('.pill')].find(e => /Other Flock/.test(e.textContent)).querySelector('.c');
+          const c = [...document.querySelectorAll('.pill')].find(e => /Security cameras/.test(e.textContent)).querySelector('.c');
           return +c.textContent.replace(/\D/g, '') < +was.split(',')[0];
         },
         first,

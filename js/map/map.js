@@ -24,9 +24,10 @@ import { get as pref, put } from '../core/store.js';
 import { saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
-import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
+import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
+import { speed, temp } from '../core/units.js';
 import { get, snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
@@ -35,6 +36,8 @@ import { drawer, collect, groupWords } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
 import { ahead, lean } from './near.js';
+import { onlyKind } from './only.js';
+import { player } from './play.js';
 import { strip } from './strip.js';
 import { keep, keepBtn } from '../core/keep.js';
 import { camera, fresh } from '../cams/camera.js';
@@ -55,7 +58,15 @@ const LOOKS = [
   ['b3d', '3D buildings', true, 'Hidden while the map lies flat (3D button off)'],
   ['names', 'Place names', true],
 ];
-const RAMP = ['#16374a', '#1c5a6b', '#248087', '#3aa79b', '#74cdb0', '#c9f2d0'];
+/* Colours for the countries, from little to much. Neither holds a colour of the sea. The second is for what nobody wants much of. */
+const RAMP = ['#4a2a72', '#7340a6', '#a05cd0', '#c788e6', '#e4b7f0', '#fdeefb'],
+  FIRE = ['#5b2018', '#93331b', '#cb521c', '#ee8430', '#fbbd5c', '#fff0b3'],
+  rampOf = M => (M?.warm ? FIRE : RAMP);
+/* While the countries are coloured the photo is grey and dark from far away, so that nothing but the countries has a colour. */
+const DIM = {
+  'raster-saturation': ['interpolate', ['linear'], ['zoom'], 5, -0.9, 10, 0.05],
+  'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 5, 0.34, 10, 1],
+};
 /* From far away the whole globe is in view, also on a phone held sideways. */
 const start = () => ({
   center: [-32, 28],
@@ -127,7 +138,8 @@ function build() {
     on: new Set(),
     data: {}, // layer -> what its load() gave
     viewData: {}, // layer -> what its view.load() gave for the part on screen
-    state: {}, // layer -> { busy, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop }
+    kind: {}, // layer -> the one kind of its things that is shown, when somebody chose one
+    state: {}, // layer -> { busy, wait, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop }
     looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) },
     measure: null,
   };
@@ -223,7 +235,7 @@ function build() {
   map.on('error', e => {
     console.debug('map:', e.error?.message);
     // 404 only means that there is no picture of that spot
-    if (!e.sourceId || e.error?.status === 404 || e.error?.name === 'AbortError') return;
+    if (!e.sourceId || e.sourceId.startsWith('P-') || e.error?.status === 404 || e.error?.name === 'AbortError') return;
     // one lost square is no news, unless it is so large that it covers the screen
     lost[e.sourceId] = (lost[e.sourceId] || 0) + (e.tile && map.getZoom() - e.tile.tileID.canonical.z < 1 ? 1 : 4);
     tellLost();
@@ -252,18 +264,66 @@ function build() {
     return err ? 12e4 : LAYERS[id].every || { copy: 6e5, live: 36e5 }[S.data[id]?.mode] || Infinity;
   };
   const unchanged = (a, b) =>
-    a && a.type === b.type && (b.frame ? a.frame === b.frame : b.mode === 'copy' && a.updated === b.updated);
+    a &&
+    a.type === b.type &&
+    a.kind === b.kind &&
+    !a.less === !b.less &&
+    (b.frame ? a.frame === b.frame : b.mode === 'copy' && a.updated === b.updated);
+  /** What of a layer's data is shown: the one kind that somebody chose, and nothing that another layer on the map shows already. */
+  function narrowed(id, d) {
+    const all = d.all || d,
+      twin = all.twin && S.on.has(all.twin.of) && S.data[all.twin.of] ? all.twin.is : null;
+    // the counts of a square say nothing about kinds, so those stay as they are
+    return (S.kind[id] || twin) && all.type === 'points' && !all.weight ? onlyKind(all, S.kind[id], twin) : all;
+  }
+  /* Draws what is loaded of a layer again, after what is to be shown of it has changed. */
+  function renarrow(id) {
+    for (const [of, sid] of [
+      [S.data, 'L-'],
+      [S.viewData, 'V-'],
+    ]) {
+      if (!of[id]) continue;
+      of[id] = narrowed(id, of[id]);
+      D.draw(id, of[id], sid + id);
+    }
+    if (S.viewData[id]) D.show('L-' + id, false);
+    rows[id]?.();
+  }
+  /* After a layer came or went: those that leave something to it. */
+  function twins(id) {
+    for (const k of S.on) {
+      const d = S.data[k]?.all || S.data[k];
+      if (d?.twin?.of === id && !!S.data[k].less !== !!(S.on.has(id) && S.data[id])) renarrow(k);
+    }
+  }
+  /** Of these layers shows only one kind of things, or everything again. */
+  function showKind(ids, kind) {
+    for (const id of ids) {
+      if (kind) S.kind[id] = kind;
+      else delete S.kind[id];
+      renarrow(id);
+    }
+    D.order();
+    cones();
+    chips();
+    area.now();
+  }
   async function refresh(id) {
     const valid = nextRun(id, 'run');
     note(id, { busy: true });
     try {
-      const d = await LAYERS[id].load();
+      const all = await LAYERS[id].load();
       if (!valid()) return;
-      const same = unchanged(S.data[id], d);
+      const d = narrowed(id, all),
+        same = unchanged(S.data[id], d);
       S.data[id] = d;
-      if (!same) D.draw(id, d);
+      if (!same) {
+        D.draw(id, d);
+        film.renew(id, d);
+      }
       if (S.viewData[id]) D.show('L-' + id, false);
       note(id, { busy: false, err: null, stale: null, at: Date.now() });
+      twins(id);
       follow(id);
     } catch (e) {
       if (!valid()) return;
@@ -289,15 +349,18 @@ function build() {
     if (S.on.has(id) !== on) return; // switched back in the meantime
     if (!on) {
       S.state[id]?.stop?.abort();
+      film.stop(id);
       D.drop('L-' + id);
       D.drop('V-' + id);
       delete S.viewData[id];
       delete S.data[id];
+      delete S.kind[id];
       delete lost['L-' + id];
       tellLost();
       const { run, viewRun } = S.state[id] || {};
       S.state[id] = { run, viewRun };
       rows[id]?.();
+      twins(id);
       if (S.from?.layer === id) select(null); // what was chosen from it is gone too
     } else {
       if (LAYERS[id].load) await refresh(id);
@@ -337,11 +400,12 @@ function build() {
     S.state[id]?.stop?.abort(); // the last question is about a part of the map we have left
     const stop = new AbortController(),
       valid = nextRun(id, 'viewRun');
-    note(id, { stop, busy: true, far: false });
+    note(id, { stop, busy: true, far: false, wait: '' });
     try {
-      const d = await L.view.load(b, z, { signal: stop.signal });
+      const all = await L.view.load(b, z, { signal: stop.signal, say: wait => valid() && note(id, { wait }) });
       if (!valid()) return;
-      const had = S.viewData[id],
+      const d = narrowed(id, all),
+        had = S.viewData[id],
         same = had && (d.frame || (d.whole && had.whole)) && unchanged(had, d);
       S.viewData[id] = d;
       if (!same) D.draw(id, d, 'V-' + id);
@@ -393,10 +457,13 @@ function build() {
       all: () => (away ? bringBack() : hideAll()),
     });
   el.append(line.el);
+  const film = player(map, () => chips()),
+    clockAt = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   let away = null, // what "Hide all" took away
     lastMeasure;
   // how many, or the words that say more than a number; "on" is what the button itself says
-  const pillText = (d, id) => (d.text === 'on' ? '' : d.text || howMany(d, id));
+  const nameOf = id => shown(id)?.name || LAYERS[id].name, // some are called after what is in them
+    pillText = (d, id) => (d.text === 'on' ? '' : d.text || howMany(d, id));
   function chips() {
     const M = MEASURES.find(m => m.id === (S.measure || lastMeasure)),
       l = Object.keys(LAYERS)
@@ -406,13 +473,28 @@ function build() {
             d = shown(id);
           return {
             id,
-            name: LAYERS[id].name,
+            name: nameOf(id),
             color: LAYERS[id].color,
+            sign: LAYERS[id].mixed && swatch(LAYERS[id]),
             on: S.on.has(id),
             text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d, id) : '',
           };
         });
-    if (M) l.push({ id: 'choro', name: M.name, color: RAMP[4], on: !!S.measure });
+    for (let i = l.length; i--;) {
+      const { id, on } = l[i],
+        d = on && shown(id);
+      if (!d?.frames?.length) continue;
+      const run = film.at(id);
+      l.splice(i + 1, 0, {
+        id: id + '>play',
+        name: !run ? 'Play the last 2 hours' : run.loading ? 'Loading 2 hours…' : clockAt(run.t),
+        says: run ? `Stop: ${LAYERS[id].name}` : `Play the last 2 hours: ${LAYERS[id].name}`,
+        icon: run ? '■' : '▶',
+        on: true,
+        act: () => film.press(id, shown(id)),
+      });
+    }
+    if (M) l.push({ id: 'choro', name: M.name, color: rampOf(M)[3], on: !!S.measure });
     line.update(l, away && [...away.on, away.measure ? 'choro' : '']);
     if (offBtn) offBtn.textContent = away ? 'Show again' : 'Turn all off';
   }
@@ -456,6 +538,18 @@ function build() {
   const legend = h('div', { class: 'legendbox', hidden: true, role: 'group', 'aria-label': 'What the country colours mean' });
   el.append(legend);
   let paint = 0; // only the newest call may draw
+  const clear = baseStyle().layers.find(l => l.id === 'sat').paint,
+    dim = on => {
+      for (const k in DIM) map.setPaintProperty('sat', k, on ? DIM[k] : clear[k]);
+    };
+  /* Stripes over a country whose figure is an old one. */
+  function stripes() {
+    if (map.hasImage('stripes')) return;
+    const N = 16,
+      px = new Uint8Array(N * N * 4);
+    for (let i = 0; i < N * N; i++) if (((i % N) + Math.floor(i / N)) % N < 5) px.set([11, 9, 16, 200], i * 4);
+    map.addImage('stripes', { width: N, height: N, data: px }, { pixelRatio: 2 });
+  }
   async function paintCountries(id) {
     const run = ++paint;
     S.measure = id || null;
@@ -468,11 +562,9 @@ function build() {
     if (M) set(legend, h('b', M.name), spinner());
     await ready;
     if (run !== paint) return;
-    if (map.getLayer('choro')) {
-      map.removeLayer('choro');
-      map.removeSource('choro');
-    }
-    if (!M) return;
+    for (const l of ['choro-old', 'choro']) if (map.getLayer(l)) map.removeLayer(l);
+    if (map.getSource('choro')) map.removeSource('choro');
+    if (!M) return dim(false);
     try {
       const v = await M.load(),
         shapes = M.states ? (await snap('states')).data : await countries();
@@ -485,7 +577,8 @@ function build() {
           .sort((a, b) => a - b),
         // classes with about the same number of countries. Equal limits are taken once: half the world has 100% electricity
         q = [...new Set([1, 2, 3, 4, 5].map(i => vals[Math.floor((vals.length * i) / 6)]))].filter(t => t > vals[0]),
-        colors = q.length ? [...q, 0].map((_, i) => RAMP[Math.round((i * (RAMP.length - 1)) / q.length)]) : [RAMP[3]],
+        ramp = rampOf(M),
+        colors = q.length ? [...q, 0].map((_, i) => ramp[Math.round((i * (ramp.length - 1)) / q.length)]) : [ramp[3]],
         color = x => (Number.isFinite(x) ? colors[q.filter(t => x >= t).length] : '#00000000');
       if (!vals.length) throw new Error('No figures came with this.');
       map.addSource('choro', {
@@ -494,25 +587,20 @@ function build() {
           shapes.map((c, i) => ({
             type: 'Feature',
             geometry: { type: c.t, coordinates: c.g },
-            properties: { i, c: color(v.get(key(c))) },
+            properties: { i, c: color(v.get(key(c))), old: !!v.old?.(key(c)) },
           })),
         ),
       });
-      map.addLayer(
-        {
-          id: 'choro',
-          type: 'fill',
-          source: 'choro',
-          paint: {
-            'fill-color': ['get', 'c'],
-            'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.78, 9, 0.25],
-            'fill-outline-color': '#0b0910',
-          },
-        },
-        'slot-area',
-      );
+      stripes();
+      const layer = (id, more, paint) =>
+        map.addLayer({ id, type: 'fill', source: 'choro', ...more, paint: { 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.94, 9, 0.25], ...paint } }, 'slot-area'); // prettier-ignore
+      layer('choro', {}, { 'fill-color': ['get', 'c'], 'fill-outline-color': '#0b0910' });
+      layer('choro-old', { filter: ['get', 'old'] }, { 'fill-pattern': 'stripes' });
+      dim(true);
       S.choro = { M, v, shapes, key };
       const f = M.fmt,
+        aged = shapes.map(key).filter(k => v.old?.(k)).map(k => v.of.get(k)), // prettier-ignore
+        span = l => (Math.min(...l) < Math.max(...l) ? `${Math.min(...l)} to ${Math.max(...l)}` : `${l[0]}`),
         words = i =>
           !q.length
             ? f(vals[0])
@@ -532,13 +620,21 @@ function build() {
         h(
           'div',
           { class: 'fine' },
-          `${plural(vals.length, 'place')}, from ${f(vals[0])} to ${f(vals.at(-1))}.${v.years ? ` Figures of ${v.years}.` : ''} Uncoloured: no figure. `,
+          `${plural(vals.length, 'place')}, from ${f(vals[0])} to ${f(vals.at(-1))}.${v.years ? ` Figures of ${v.years}.` : ''} `,
+          aged.length > 0 && [
+            h('i', { class: 'striped', style: { '--lc': ramp[3] } }),
+            ` Striped: ${plural(aged.length, 'older figure')}, of ${span(aged)}. `,
+          ],
+          v.gone?.size
+            ? `Uncoloured: no figure, or only one from ${span([...v.gone.values()].map(x => x[1]))}. `
+            : 'Uncoloured: no figure. ',
           M.note && M.note + ' ',
           link(M.source, M.url),
         ),
       );
     } catch (e) {
       if (run !== paint) return;
+      dim(false);
       set(
         legend,
         h('b', M.name),
@@ -647,6 +743,7 @@ function build() {
     const s = S.state[l.id] || {},
       d = shown(l.id);
     if (s.needs) return s.needs;
+    if (s.busy && s.wait) return s.wait;
     if (s.err || s.viewErr) return `Could not load: ${s.err || s.viewErr}`;
     if (s.far) return 'Move closer to load this.';
     return [
@@ -656,6 +753,8 @@ function build() {
       d?.note !== l.note && d?.note,
       d?.asOf && `Data from ${dated(d.asOf)}`,
       d?.mode === 'copy' && d.updated && !d.aged && `Copy from ${ago(d.updated)}`,
+      d?.kind && `Only this kind is shown: ${d.kind}`,
+      d?.less && d.twin.words(d.all.n - onlyKind(d.all, '', d.twin.is).n),
       d?.part,
       d?.left > 0 && `${num(d.left)} more ${d.leftWhy || 'without a position'}`,
       d?.cut && `Only the first ${num(d.n)} are shown, move closer for the rest`,
@@ -679,6 +778,7 @@ function build() {
   }
   function layerRow(l) {
     const inp = h('input', { type: 'checkbox', checked: S.on.has(l.id), onchange: () => turn(l.id, inp.checked) }),
+      name = h('span', { class: 'n' }, l.name),
       c = h('span', { class: 'c' }),
       sub = h('span', { class: 'sub' }),
       under = h('div', { class: 'layunder' });
@@ -699,10 +799,14 @@ function build() {
             : !d
               ? ''
               : d.text || num(howMany(d, l.id)) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
+      name.textContent = nameOf(l.id);
       sub.className = 'sub' + (bad ? ' err' : '');
       sub.textContent = about(l);
       // buttons and colour keys are only made anew when they change, so that the keyboard does not lose its place
-      const now = [on && l.only && 'only', on && l.key && 'key', on && s.needs && 'needs', err && 'err'].filter(Boolean).join();
+      const key = d?.key || l.key,
+        now = [on && l.only && 'only', on && key && 'key' + key.map(k => k[0]), on && s.needs && 'needs', err && 'err']
+          .filter(Boolean)
+          .join();
       if (now !== was) {
         was = now;
         set(
@@ -712,7 +816,7 @@ function build() {
             h(
               'ul',
               { class: 'key', 'aria-label': 'Colours of ' + l.name },
-              l.key.map(([k, t]) => h('li', h('i', { style: { background: k } }), typeof t === 'function' ? t() : t)),
+              key.map(([k, t]) => h('li', h('i', { style: { background: k } }), typeof t === 'function' ? t() : t)),
             ),
           now.includes('needs') && btn('Open Settings', () => dispatchEvent(new Event('hb:settings')), 'sm'),
           now.includes('err') &&
@@ -727,8 +831,8 @@ function build() {
     rows[l.id]();
     return (rows[l.id].line = h(
       'div',
-      { style: { '--lc': l.color } },
-      h('label', { class: 'lay' }, inp, h('span', { class: 'n' }, l.name), c, sub),
+      { style: { '--lc': l.color, ...(l.mixed && { '--lm': swatch(l) }) } },
+      h('label', { class: 'lay' }, inp, name, c, sub),
       under,
     ));
   }
@@ -834,6 +938,7 @@ function build() {
         rows[id]?.();
         chips();
       },
+      showKind,
     );
   const selP = panel('Selected', selB, {
       actions: btn('Deselect', () => select(null), 'sm ghost', { title: 'Let go of it. Escape does the same.' }),
@@ -863,6 +968,20 @@ function build() {
       coordinates.length ? [{ type: 'Feature', geometry: { type: 'MultiLineString', coordinates }, properties: {} }] : [],
       { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
+  }
+  /* The whole of a long thing, such as a cable, in a light line with a dark edge. */
+  function light(l) {
+    const f = l?.length ? [{ type: 'Feature', geometry: { type: 'MultiLineString', coordinates: l }, properties: {} }] : [],
+      layout = { 'line-cap': 'round', 'line-join': 'round' };
+    D.single('lit-edge', f, { type: 'line', layout, paint: { 'line-color': '#1b0f2e', 'line-width': 8, 'line-opacity': 0.8 } });
+    D.single('lit', f, { type: 'line', layout, paint: { 'line-color': '#f4ecff', 'line-width': 3.6 } });
+  }
+  /* Moves until all of it is in view. A cable over the date line goes on past 180. */
+  function whole(l) {
+    const first = l[0][0][0],
+      xs = l.flat().map(p => p[0] + 360 * Math.round((first - p[0]) / 360)),
+      ys = l.flat().map(p => p[1]);
+    fit([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
   }
   /** Where the chosen thing is, as { lat, lon, name, own }. */
   const spotNow = name => {
@@ -914,7 +1033,7 @@ function build() {
     stopPicture = parts = null;
     S.from = from;
     ready.then(() => S.sel === d && trail(typeof d?.track === 'function' ? d.track() : d?.track));
-    ready.then(() => S.sel === d && reach(at, d?.reach));
+    ready.then(() => S.sel === d && (reach(at, d?.reach), light(d?.lit)));
     selP.hidden = !d;
     el.classList.toggle('chosen', !!d);
     if (!d) {
@@ -943,6 +1062,11 @@ function build() {
       },
     };
     parts.fill(d);
+    // what came from a copy may be a few days old: the rest arrives when its source answers
+    d.newest?.().then(
+      x => S.sel === d && select({ ...d, ...x, newest: null }, S.at, { quiet: true }),
+      () => {},
+    );
     const picture = d.own ? d.own() : (d.img || d.video || d.yt) && camera(d);
     stopPicture = picture?.stop;
     set(
@@ -977,8 +1101,17 @@ function build() {
         { class: 'row', style: { marginTop: '9px' } },
         at && btn('Go closer', () => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15))), 'sm'),
         d.board && btn(d.board[2] || 'Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
-        btn('Look into this', investigate, 'sm', { title: 'Add it to the open case and go there' }),
-        keepBtn(parcel),
+        // what is from the open case is there already
+        d.inCase
+          ? btn('Show on the graph', () => onGraph(d.inCase), 'sm')
+          : [
+              keepBtn(parcel),
+              btn('Save and open the graph', investigate, 'sm', { title: 'Adds it to the open investigation and goes there' }),
+            ],
+        btn('What you saved', async () => (await import('../inv/savedlist.js')).showSaved(), 'sm ghost', {
+          title: 'The list of all you saved from the map and other parts, with your notes',
+        }),
+        d.lit?.length > 0 && btn('See all of it', () => whole(d.lit), 'sm'),
         at &&
           btn(
             'Copy position',
@@ -1009,7 +1142,8 @@ function build() {
           { class: 'col', style: { marginTop: '9px', gap: '3px' } },
           d.links.map(l => l[1] && link(l[0], l[1])),
         ),
-      spot?.length > 1 && others(spot, from),
+      d.members && parted(d.members),
+      others(spot, from, d.members),
     );
     if (!compact()) return;
     if (el.dataset.sheet !== 'details') sheet('item');
@@ -1035,34 +1169,61 @@ function build() {
     line(d.others.length < 4);
     return el;
   }
-  /* Things on top of each other can only be clicked one at a time, so the rest are listed. */
-  function others(spot, from) {
-    const same = o => o.id === from?.layer && o.i === from.i;
+  /* What belongs to the chosen thing, such as the cables of a landing point. A press goes there. */
+  function parted({ title, l }) {
+    const few = 8,
+      list = h('ul', { class: 'list' }),
+      draw = n =>
+        set(
+          list,
+          l
+            .slice(0, n)
+            .map(x =>
+              h(
+                'li',
+                h(
+                  'button',
+                  { type: 'button', class: 'item', onclick: () => select(...x.open()) },
+                  h('span', { class: 't' }, x.title),
+                  x.sub && h('span', { class: 's' }, x.sub),
+                ),
+              ),
+            ),
+          l.length > n &&
+            h(
+              'li',
+              btn(`Show all ${l.length}`, () => draw(l.length), 'sm ghost'),
+            ),
+        );
+    draw(l.length > few + 2 ? few : l.length);
+    return h('div', { class: 'atspot' }, h('h3', title), list);
+  }
+  /* Things on top of each other can only be clicked one at a time, so the rest are listed, without those that are listed already. */
+  function others(spot, from, members) {
+    const listed = new Set(members?.l.map(x => x.title)),
+      rest = (spot || [])
+        .filter(o => !(o.id === from?.layer && o.i === from.i))
+        .map(o => ({ o, x: o.d.get(o.i) }))
+        .filter(({ x }) => !listed.has(x.title));
+    if (!rest.length) return null;
     return h(
       'div',
       { class: 'atspot' },
-      h('h3', `${spot.length - 1} more at this spot`),
+      h('h3', `${rest.length} more at this spot`),
       h(
         'ul',
         { class: 'list' },
-        spot
-          .filter(o => !same(o))
-          .map(o => {
-            const x = o.d.get(o.i);
-            return h(
-              'li',
-              h(
-                'button',
-                { type: 'button', class: 'item', onclick: () => choose(o, S.at, spot) },
-                h('span', { class: 't' }, x.title),
-                h(
-                  'span',
-                  { class: 's' },
-                  x.brief || [LAYERS[o.id].name, x.kind !== x.title && x.kind].filter(Boolean).join(', '),
-                ),
-              ),
-            );
-          }),
+        rest.map(({ o, x }) =>
+          h(
+            'li',
+            h(
+              'button',
+              { type: 'button', class: 'item', onclick: () => choose(o, S.at, spot) },
+              h('span', { class: 't' }, x.title),
+              h('span', { class: 's' }, x.brief || [LAYERS[o.id].name, x.kind !== x.title && x.kind].filter(Boolean).join(', ')),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1104,6 +1265,10 @@ function build() {
   async function investigate() {
     if (await keep(parcel)) location.hash = '#/investigate/graph';
   }
+  async function onGraph(id) {
+    (await import('../inv/model.js')).pick([id]);
+    location.hash = '#/investigate/graph';
+  }
   S.select = select;
   /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */
   S.choose = async (id, row) => {
@@ -1112,6 +1277,7 @@ function build() {
       d = shown(id);
       return d ? d.rows.indexOf(row) : -1;
     };
+    if (find() < 0 && S.kind[id]) showKind([id]); // it may be of another kind than the one that is shown
     if (find() < 0) await S.redraw(id); // a list may be a moment ahead of the map
     const i = find();
     if (i >= 0) choose({ id, d, i });
@@ -1130,13 +1296,22 @@ function build() {
       again = () => S.sel === d && select(d, [lng, lat], { quiet: true });
     const { M, v, shapes, key } = S.choro || {};
     if (c?.say) d.facts.push(['Disputed', c.say]);
-    if (M && !M.states && c && c.a2 !== '-99') d.facts.push([M.name, v.has(key(c)) ? M.fmt(v.get(key(c))) : 'No figure']);
+    /* A figure with the year it is from, where the countries have different ones. */
+    const figure = k => {
+      const [last, year] = v.gone?.get(k) || [];
+      return v.has(k)
+        ? M.fmt(v.get(k)) + (v.of ? ` (${v.of.get(k)})` : /^\d{4}$/.test(v.years) ? ` (${v.years})` : '')
+        : year
+          ? `No newer figure than ${year}, when it was ${M.fmt(last)}`
+          : 'No figure';
+    };
+    if (M && !M.states && c && c.a2 !== '-99') d.facts.push([M.name, figure(key(c))]);
     if (M?.states) {
       const f = map.queryRenderedFeatures(map.project([lng, lat]), { layers: ['choro'] })[0];
       if (f) {
         const s = shapes[f.properties.i];
         d.title = s.n;
-        d.facts.push([M.name, v.has(s.n) ? M.fmt(v.get(s.n)) : 'No figure']);
+        d.facts.push([M.name, figure(s.n)]);
       }
     }
     const s = sun(Date.now(), lat, lng);
@@ -1147,7 +1322,7 @@ function build() {
     const weather = get(
       `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=temperature_2m,wind_speed_10m,weather_code,precipitation&timezone=auto`,
       { src: 'Open-Meteo', ttl: 9e5 },
-    ).catch(() => null);
+    ).catch(e => ({ why: e.message }));
     const near = await nearestCity(lat, lng).catch(() => null);
     if (near) {
       // one across the border says so
@@ -1163,10 +1338,10 @@ function build() {
     const w = await weather;
     if (w?.current)
       d.facts.push(
-        ['Weather', `${w.current.temperature_2m} °C, wind ${w.current.wind_speed_10m} km/h`],
+        ['Weather', `${temp(w.current.temperature_2m, 1)}, wind ${speed(w.current.wind_speed_10m)}`],
         ['Local time', new Date(Date.now() + w.utc_offset_seconds * 1e3).toISOString().slice(11, 16)],
       );
-    else d.facts.push(['Weather', 'Did not load']);
+    else d.facts.push(['Weather', `Did not load${w?.why ? `: ${w.why}` : ''}`]);
     d.extra = null;
     again();
   }
@@ -1351,7 +1526,7 @@ function build() {
         k = l.map(x => x.title).join() + failed + old,
         line = x => [
           h('span', { class: 't' }, x.title),
-          h('span', { class: 's' }, [x.why, x.source, ago(x.at)].filter(Boolean).join(', ')),
+          h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
         ];
       // a list somebody is walking through with the keyboard stays as it is until it has really changed
       if (k === feedKey && feedB.contains(document.activeElement)) return;
@@ -1375,7 +1550,13 @@ function build() {
                           type: 'button',
                           class: 'item',
                           onclick: () => {
-                            select({ ...x, facts: [['When', when(x.at)], ...(x.facts || [])] }, [x.lon, x.lat]);
+                            select(
+                              {
+                                ...x,
+                                facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])],
+                              },
+                              [x.lon, x.lat],
+                            );
                             fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
                           },
                         },
@@ -1539,6 +1720,8 @@ function build() {
         },
         sheet,
         full,
+        /** Whether the board covers the map on a phone. */
+        tall: v => boardEl.classList.toggle('tall', v),
         hide: () => {
           boardEl.hidden = true;
           el.classList.remove('boardopen');
@@ -1665,6 +1848,8 @@ function build() {
   }
   /** For other screens that show a place on the map: [longitude, latitude], zoom. */
   S.fly = fly;
+  /** The same for [west, south, east, north]. */
+  S.fit = fit;
   /** Settles once things can be drawn on the map. */
   S.ready = ready;
   S.toggleSides = () => {

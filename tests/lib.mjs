@@ -197,7 +197,7 @@ export async function open(ctx, base, hash = '') {
     if (/Shader Error[^]*ERROR: /.test(m.text())) errs.push('a shader is wrong: ' + /ERROR: [^]{0,300}/.exec(m.text())[0]);
   });
   p.on('response', r => {
-    if (r.status() === 404 && !/data\/cells/.test(r.url())) errs.push('missing ' + r.url());
+    if (r.status() === 404 && !/data\/(cells|surv)\//.test(r.url())) errs.push('missing ' + r.url());
   });
   await p.goto(base + hash);
   return { p, errs };

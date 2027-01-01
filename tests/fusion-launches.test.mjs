@@ -321,7 +321,7 @@ const TABLE = [
   // what is to be left out
   ['launches without Amazon Leo', 'Weather 2', 8, /^Left out, as you asked: “Amazon Leo”, 1 launch\.\nThe next launch/i],
   ['launches not in January', 'Radar 4', 4, /^Left out, as you asked: “in January”/i],
-  ['launches except SpaceX', 'SatNet 10', 5, /^Left out, as you asked: “SpaceX”, 7 launches/i],
+  ['launches except SpaceX', 'SatNet 10', 5, /^Left out, as you asked: “SpaceX”, 4 launches/i],
   ['non-SpaceX launches', 'SatNet 10', 5, /^Left out, as you asked: “SpaceX”/i],
   ["next launch that isn't SpaceX", 'SatNet 10', 5],
   ['launches this month but not from China', LEO, 4, /^Left out, as you asked: “from China”/i],
@@ -777,12 +777,53 @@ for (const [q, gone, ...says] of [
   ['earthquakes not in Japan, Chile or the US', /Japan|Chile|Alaska|CA$/, 'in Japan', 'Chile', 'the US'],
   ['outbreaks except Sudan, India and Brazil', /Sudan|India|Brazil/, 'Sudan', 'India', 'Brazil'],
   ['ransomware without Qilin, France', /qilin|Toys/, 'Qilin', 'France'],
+  // in small letters, as a phone writes them, and with names that no list has
+  ['outbreaks except cholera, dengue', /Cholera|Dengue/, 'cholera', 'dengue'],
+  ['outbreaks except cholera, ebola and measles', /Cholera|Ebola|Measles/, 'cholera', 'ebola', 'measles'],
+  ['outbreaks without mers, dengue', /Dengue/, 'dengue'],
+  ['outbreaks excluding avian influenza, nipah', /Avian|Nipah/, 'avian influenza', 'nipah'],
+  ['outbreaks, not cholera, not ebola', /Cholera|Ebola/, 'cholera', 'ebola'],
+  ['volcanoes except etna, ibu', /Etna|Ibu/, 'etna', 'ibu'],
+  ['volcanoes except etna, mayon and sabancaya', /Etna|Sabancaya/, 'etna', 'sabancaya'],
+  ['ransomware except acme, berger', /Acme|Berger/, 'acme', 'berger'],
+  ['launches except starlink, galileo', /Starlink|Galileo/, 'starlink', 'galileo'],
+  ['launches except spacex, electron, galileo', /^(Falcon|Starship|Electron)|Galileo/, 'spacex', 'electron', 'galileo'],
+  ['launches except night owl, blue moon and aspera', /Night Owl|Blue Moon|Aspera/, 'blue moon', 'aspera'],
+  ['launches except Chinese rockets and SpaceX', /^(Falcon|Starship|Long March)/, 'Chinese rockets', 'SpaceX'],
 ]) {
   const a = askMany(q),
     all = names(askMany(q.split(' ')[0]));
   check(
     `"${q}" has none of them, and all of the others`,
     all.every(t => names(a).includes(t) === !gone.test(t)) && says.every(s => a.t.split('\n')[0].includes(`“${s}”`)),
+    [a.t, names(a)],
+  );
+}
+for (const [q, gone] of [
+  ['news except trump, cup', /Trump|cup/],
+  ['news except trump, oil and ghana', /Trump|Oil|Ghana/],
+  ['news without trump, sanctions', /Trump|sanctions/i],
+]) {
+  const a = askMany(q),
+    words = q.match(/(?:except|without) (.+)/)[1].split(/, | and /);
+  check(
+    `"${q}" has none of them and names all`,
+    words.every(w => a.t.split('\n')[0].includes(`“${w}”`)) && a.t.split('\n')[0].startsWith('Left out') && !gone.test(a.t.split('\n').slice(1).join(' ')), // prettier-ignore
+    a.t,
+  );
+}
+for (const [q, left, n] of [
+  ['outbreaks except cholera, newest first', ['cholera'], 5],
+  ['outbreaks except cholera, please', ['cholera'], 5],
+  ['outbreaks except cholera, ebola please', ['cholera', 'ebola'], 4],
+  ['launches except spacex, soonest first', ['spacex'], 5],
+  ['launches except spacex, which ones are in january', ['spacex'], 2],
+]) {
+  const a = askMany(q),
+    first = a.t.split('\n')[0];
+  check(
+    `"${q}" leaves out ${left.join(' and ')} and no more`,
+    left.every(w => first.includes(`“${w}”`)) && first.split('“').length === left.length + 1 && a.items.length === n, // prettier-ignore
     [a.t, names(a)],
   );
 }
@@ -801,6 +842,25 @@ for (const [q, gone] of [
   ['launches in January except this week', /Amazon Leo 5/],
   ['launches in December except on the 12th', /Starlink Group 1-2/],
   ['launches in December except the last week', /SatNet 9|Night Owl|Iride/],
+  // two days and more, and what lies between two days
+  ['launches in January except on the 7th and the 9th', /Amazon Leo 5|Weather 2/],
+  ['launches in January except on the 7th and 9th', /Amazon Leo 5|Weather 2/],
+  ['launches in January except on the 7th and on the 15th', /Amazon Leo 5|SatNet 10/],
+  ['launches in January except the 7th, the 9th and the 15th', /Amazon Leo 5|Weather 2|SatNet 10/],
+  ['launches in January except January 7 and 15', /Amazon Leo 5|SatNet 10/],
+  ['launches in January except January 7, 9 and 15', /Amazon Leo 5|Weather 2|SatNet 10/],
+  ['launches in January except on 7 and 15 January', /Amazon Leo 5|SatNet 10/],
+  ['launches in January except 7, 9 and 15 January 2027', /Amazon Leo 5|Weather 2|SatNet 10/],
+  ['launches in January except on January 7 and on January 15', /Amazon Leo 5|SatNet 10/],
+  ['launches in January not on the 7th or the 15th', /Amazon Leo 5|SatNet 10/],
+  ['launches in January except on Thursdays and Saturdays', /Amazon Leo 5|Weather 2/],
+  ['launches in January except Fridays and weekends', /Weather 2|SatNet 10|Aspera/],
+  ['launches in January except from the 7th to the 15th', /Amazon Leo 5|Weather 2|SatNet 10/],
+  ['launches in January except the 7th to the 15th', /Amazon Leo 5|Weather 2|SatNet 10/],
+  ['launches in January except between the 7th and the 15th', /Amazon Leo 5|Weather 2|SatNet 10/],
+  ['launches in January except January 7 to 15', /Amazon Leo 5|Weather 2|SatNet 10/],
+  ['launches in January except on the 7th and Rocket Lab', /Amazon Leo 5|Aspera/],
+  ['launches in December except on 6 and 24 December', /Starlink Group 1-1|SatNet 9/],
 ]) {
   const a = ask(q),
     month = /December/.test(q) ? 12 : 1,
@@ -813,6 +873,131 @@ for (const [q, gone] of [
     [a.t, names(a)],
   );
 }
+for (const q of [
+  'launches except in January and February',
+  'launches not in January or February',
+  'launches except January, February',
+]) {
+  const a = ask(q);
+  check(
+    `"${q}" leaves only March`,
+    a.items.length === 2 && names(a).every(t => /Crew-14|Blue Moon/.test(t)) && /“(in )?January” and “February”, 7 launches\./.test(a.t), // prettier-ignore
+    [a.t, names(a)],
+  );
+}
+{
+  const day = n => item('quakes', `M 5.${n % 10}, 9 km N of Town ${n}`, d(12, n), { mag: 5 + (n % 10) / 10 }),
+    old = { ...view, items: [27, 28, 30, 31].map(day) };
+  for (const [q, ...left] of [
+    ['earthquakes except on 27 and 30 December', 28, 31],
+    ['earthquakes not on 27 or 30 December', 28, 31],
+    ['earthquakes this week except on December 27 and December 30', 28, 31],
+    ['earthquakes except December 27, 28 and 30', 31],
+    ['earthquakes except from December 27 to December 30', 31],
+    ['earthquakes except yesterday and on December 28', 27, 30],
+  ]) {
+    const a = analyst(q, old);
+    check(`"${q}" leaves ${left.join(' and ')}`, left.length === a.items.length && left.every(n => names(a).some(t => t.endsWith(` ${n}`))), [a.t, names(a)]); // prettier-ignore
+  }
+}
+/* ---- how many are left out: of those that were asked for, and of no others ---- */
+for (const [q, says] of [
+  ['launches in January except SpaceX', /^Left out, as you asked: “SpaceX”, 3 launches\.\n/],
+  ['launches in December except SpaceX', /^Left out, as you asked: “SpaceX”, 3 launches\.\n/],
+  ['launches in February except Ariane', /^Left out, as you asked: “Ariane”, 1 launch\.\n/],
+  ['US launches except Starlink', /^Left out, as you asked: “Starlink”, 1 launch\.\n/],
+  ['past launches except China', /^Left out, as you asked: “China”, 2 launches\.\n/],
+  ['next 2 launches except SpaceX', /^Left out, as you asked: “SpaceX”, 4 launches\.\nThe next 2 launches/],
+  ['how many launches in January without SpaceX and China', /^Left out, as you asked: “SpaceX” and “China”, 4 launches\.\n/],
+  ['launches next week except SpaceX', /^Left out, as you asked: “SpaceX”, 2 launches\.\nNo other launch is planned /],
+  [
+    'launches in February except SpaceX',
+    /^None of the launches asked for fits “SpaceX”, so there was nothing to leave out\.\n2 launches /,
+  ],
+  [
+    'launches in February except SpaceX and Japan',
+    /^Left out, as you asked: “Japan”, 1 launch\. None of the launches asked for fits “SpaceX”, so there was nothing to leave out for that\.\n1 launch /,
+  ],
+  ['launches except Iran', /^No launch on the list fits “Iran”, so there was nothing to leave out\.\n/],
+  // nothing was there to begin with, so there is no number
+  ['launches tomorrow except SpaceX', /^Left out, as you asked: “SpaceX”\.\nNo launch is planned /],
+]) {
+  check(`"${q}" says how many of those asked for`, says.test(ask(q).t), ask(q).t);
+}
+/* ---- America alone is the United States for those who ask ---- */
+for (const [q, same] of [
+  ['launches from America', 'launches from the United States'],
+  ['launches from america', 'launches from the United States'],
+  ['america launches', 'launches from the United States'],
+  ['launches not from America', 'launches not from the United States'],
+  ['launches not from america', 'launches not from the United States'],
+  ['launches outside America', 'launches outside the United States'],
+  ['earthquakes in America', 'earthquakes in the United States'],
+  ['earthquakes except in america', 'earthquakes except in the United States'],
+  ['ransomware in America', 'ransomware in the United States'],
+  ['outbreaks not in America', 'outbreaks not in the United States'],
+  ['ransomware except America and Germany', 'ransomware except the United States and Germany'],
+]) {
+  const a = askMany(q),
+    b = askMany(same);
+  check(
+    `"${q}" is answered like "${same}"`,
+    b.items.length > 0 && names(a).join() === names(b).join() && /left out/i.test(a.t) === /left out/i.test(b.t),
+    [a.t, b.t, names(a), names(b)],
+  );
+}
+for (const q of [
+  'earthquakes in South America',
+  'news from Latin America',
+  'Bank of America',
+  'Voice of America',
+  'Copa America',
+]) {
+  const a = askMany(q);
+  check(`"${q}" is not the United States`, !/United States/.test(a.t) && !a.items.some(i => i.cc?.includes(US) && !/America/.test(i.title)), [a.t, names(a)]); // prettier-ignore
+}
+check('In a headline, America alone is no country', !view.countries.find('Miss America opens in Paris').length && !view.countries.find('America’s Cup sails on').length, view.countries.find('Miss America opens in Paris')); // prettier-ignore
+/* ---- "no" and "nothing" in front, and what stands outside of a house ---- */
+for (const [q, same] of [
+  ['No SpaceX launches', 'launches except SpaceX'],
+  ['no spacex launches please', 'launches except spacex'],
+  ['No Chinese launches in January', 'launches in January except Chinese'],
+  ['no launches from China', 'launches except from China'],
+  ['No cholera outbreaks', 'outbreaks except cholera'],
+  ['No Trump news', 'news except Trump'],
+  ['No Ukraine or Russia news', 'news except Ukraine or Russia'],
+  ['no Starlink or Galileo launches', 'launches except Starlink or Galileo'],
+  ['outbreaks and not cholera', 'outbreaks except cholera'],
+  ['outbreaks, not cholera', 'outbreaks except cholera'],
+  ['outbreaks but not cholera', 'outbreaks except cholera'],
+  ['outbreaks not cholera', 'outbreaks except cholera'],
+  ['news but nothing about Trump', 'news except about Trump'],
+  ['news, nothing about Trump', 'news except about Trump'],
+  ['news with nothing on Trump', 'news except on Trump'],
+  ['Nothing about Trump', 'news except about Trump'],
+  ['something other than Trump', 'news except Trump'],
+  ['anything but Trump please', 'news except Trump'],
+]) {
+  const a = askMany(q),
+    b = askMany(same);
+  check(`"${q}" is answered like "${same}"`, /^Left out, as you asked: /.test(a.t) && a.t === b.t && names(a).join() === names(b).join(), [a.t, b.t]); // prettier-ignore
+}
+for (const q of [
+  'No SpaceX launches this week?',
+  'No launches today?',
+  'No Iran news conference after talks',
+  'No news is good news',
+  'no breaking news',
+  'why is there nothing about Haiti',
+  'Protest outside the US embassy',
+  'Protest outside the Russian embassy in Kyiv',
+  'Shots fired outside the White House',
+  'news about people without water',
+]) {
+  const a = askMany(q);
+  check(`"${q}" leaves nothing out`, !/left out/i.test(a.t), a.t);
+}
+check('“Launches outside the US next week” are still those of the others', /^Left out, as you asked: “the US”/.test(ask('launches outside the US in January').t), ask('launches outside the US in January').t); // prettier-ignore
 check('“except the first week” without a month cannot be used, and that is said', /^I could not use “the first week”/.test(ask('launches except the first week').t), ask('launches except the first week').t); // prettier-ignore
 /* ---- what only looks like it ---- */
 for (const [q, says] of [
@@ -981,7 +1166,7 @@ for (const [q, says, n] of [
   ['success rate of SpaceX launches', /^3 of 3 launches with “SpaceX” since 6 Dec 2026/, 3],
   ['launches in December vs January', /^In December 2026: 7 flown\..*\nIn January 2027: 0 flown, 5 planned\./, 12],
   ['more launches this year than last year', /^In 2026: 7 flown\..*\nIn 2027: 0 flown, 9 planned\./, 16],
-  ['launches without a fixed date', /^Left out, as you asked: “fixed date”, 13 launches\./, 3],
+  ['launches without a fixed date', /^Left out, as you asked: “fixed date”, 6 launches\./, 3],
   ['India launches 6G', /6G/],
   ['launches from Europe', /^(?!.*“Europe”)/],
 ]) {

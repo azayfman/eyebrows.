@@ -787,9 +787,9 @@ const MOVES = /^(vessel|aircraft|vehicle)$/;
 /**
  * Adds or updates one item. from = { node, rel, c, maybe, back, via } links it to an existing one. far: how many km two
  * positions may differ and still be one place (lookups give the middle of a town, each its own). like: what else is known about
- * it, only to find the right one of several with this name.
+ * it, only to find the right one of several with this name. not: the ids of those that it cannot be.
  */
-export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, color, far } = {}, from) {
+export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, color, far, not } = {}, from) {
   if (!KINDS[kind]) kind = 'topic';
   label = clean(kind, label).slice(0, kind === 'url' ? 2000 : 300);
   if (!label) return null;
@@ -799,7 +799,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
   const nodes = C().nodes,
     names = index(),
     ids = byId(),
-    found = match(kind, label, { facts, like, lat, lon, by, far }, from),
+    found = match(kind, label, { facts, like, lat, lon, by, far, not }, from),
     fresh = !found.n;
   let n = found.n;
   if (!n) {

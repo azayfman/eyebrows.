@@ -168,6 +168,10 @@ const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/c
       'VFTS 243': 'LMC',
     }).filter(([h, g]) => !close(length(holes.get(h).at), far[g], 1e-3));
   check('holes in other galaxies are as far away as those', !off.length, off);
+  check(
+    'a hole does not answer to the name of the star beside it',
+    ![...holes.values()].some(h => h.mate && h.also?.includes(h.mate.name)),
+  );
 }
 
 /* ---- in the page ---- */

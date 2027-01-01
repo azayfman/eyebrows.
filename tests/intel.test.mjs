@@ -479,6 +479,11 @@ const srv = await serve(async p => {
   check('a list that failed offers another try', await out.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 9000 }).then(() => true, () => false)); // prettier-ignore
   await out.getByRole('tab', { name: 'Botnet servers' }).click();
   check('an old list says how old its data is', await sees(out, /with data from 12 Mar 2026/), await text(out));
+  check(
+    'a server that was online on its last day there is not called online now',
+    (await sees(out, /Not known now\s+12 Mar 2026/)) && !/\bonline\b/i.test((await text(out)).replace('Last seen online', '')),
+    await text(out),
+  );
   check('lists are not called today’s', !/Today/.test(await p.locator('.desk.two').innerText()));
   await p.close();
   const a = await open(ctx, srv.base, '#/investigate/airint');

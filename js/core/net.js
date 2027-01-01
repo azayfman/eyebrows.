@@ -33,7 +33,7 @@ const LAST = 'highbrow-last-1',
   AGED = 14 * 864e5, // older than this says nothing about today
   ages = new WeakMap(),
   lastAt = id => new URL('last/' + id, location.href.split('#')[0]).href;
-/** When this answer was given, if it is an older one from this device. Otherwise undefined. */
+/** When this answer was given, if it comes from this device and not from the source just now. Otherwise undefined. */
 export const oldAt = answer => ages.get(answer);
 async function keepLast(id, v) {
   try {
@@ -42,36 +42,65 @@ async function keepLast(id, v) {
     /* no room, or a private window: then there is no older answer to fall back on */
   }
 }
-/** The last good answer, or the error once more. */
-async function older(id, e) {
-  if (e.name === 'AbortError') throw e;
+/** The last good answer, when it is not older than this. */
+async function kept(id, most) {
   let o;
   try {
     o = await (await (await caches.open(LAST)).match(lastAt(id)))?.json();
   } catch {
     /* as if there were none */
   }
-  if (!o || Date.now() - o.at > AGED) throw e;
+  if (!o || !(Date.now() - o.at < most)) return;
   ages.set(o.v, o.at);
   return o.v;
 }
-/* What a source says when it was asked too often. Some count by the day, and then a minute does not help. */
-export const limitWords = said =>
-  /\b(daily|per day|tomorrow|24 hours|this month|monthly)\b/i.test(said)
+/** The last good answer, or the error once more. */
+async function older(id, e) {
+  if (e.name === 'AbortError') throw e;
+  const v = await kept(id, AGED);
+  if (v === undefined) throw e;
+  return v;
+}
+const UNIT = { s: 1, m: 60, h: 3600, d: 86400 };
+/** How long a source wants to be left alone, in seconds, when it says so. said: its words, after: its header Retry-After. */
+export function waitOf(said, after) {
+  const s = after ? (isNaN(after) ? (Date.parse(after) - Date.now()) / 1e3 : +after) : NaN;
+  if (s > 0) return Math.ceil(s);
+  // "Request was throttled. Expected available in 56 minutes."
+  const [, n, unit] = /\b(?:available|again|retry|wait)\b\D{0,20}?(\d+)\s*(s|m(?!s)|h|d)/i.exec(said) || [];
+  return n ? n * UNIT[unit.toLowerCase()] : 0;
+}
+/** What to tell when a source was asked too often. wait: for how many seconds, if it said so. Some count by the day, and then a minute does not help. */
+export const limitWords = (said, wait = 0) => {
+  if (wait > 90) {
+    const [n, unit] = wait < 5400 ? [60, 'minutes'] : wait < 129600 ? [3600, 'hours'] : [86400, 'days'];
+    return `Too many requests, try again in ${Math.ceil(wait / n)} ${unit}`;
+  }
+  return /\b(daily|per day|tomorrow|24 hours|this month|monthly)\b/i.test(said)
     ? 'Its free requests for today are used up, try again tomorrow'
     : /\b(hourly|per hour|next hour)\b/i.test(said)
       ? 'Too many requests, try again in an hour'
       : 'Too many requests, try again in a minute';
-/** opts: signal (stops it), as json|text|buffer, ttl ms, timeout ms, src (name for the Sources table), via 'relay' for sources without CORS, last: a name under which the newest answer is kept on this device and given when there is no other (see oldAt), heads(headers) sees the headers of every answer, plus fetch options */
-export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via, last, heads, ...init } = {}) {
+};
+const rests = new Map(), // address -> until when its source wants to be left alone
+  tooOften = (said, wait) => Object.assign(new Error(limitWords(said, wait)), { status: 429 });
+/** opts: signal (stops it), as json|text|buffer, ttl ms, timeout ms, src (name for the Sources table), via 'relay' for sources without CORS, last: a name under which the newest answer is kept on this device and given when there is no other (see oldAt), young: with last, for so many ms that answer is given without asking again, heads(headers) sees the headers of every answer, plus fetch options */
+export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via, last, young, heads, ...init } = {}) {
   const key = (init.method || 'GET') + url + (init.body || ''),
     hit = mem.get(key),
     stop = init.signal;
   // an answer that somebody has stopped waiting for will never come
   if (hit && Date.now() - hit.t < ttl && !hit.stop?.aborted) return last ? hit.p.catch(e => older(last, e)) : hit.p;
+  if (last && young) {
+    const v = await kept(last, young);
+    if (v !== undefined) return v;
+  }
   if (mem.size > 300) for (const [k, v] of mem) if (Date.now() - v.t > 36e5 || mem.size > 600) mem.delete(k);
   const t = Date.now();
   const p = (async () => {
+    // a source that said for how long it wants to be left alone is not asked before
+    const left = (rests.get(key) - t) / 1e3;
+    if (left > 0) throw tooOften('', left);
     let u = url;
     if (via === 'relay') {
       if (!relay()) throw new Error('This source needs a relay (see Settings)');
@@ -115,19 +144,22 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
     if (!r.ok) {
       // the relay explains its own refusals; everything else gets a sentence by its number
       const own = via === 'relay' && r.headers.get('X-Relay') ? (await r.text().catch(() => '')).slice(0, 300) : '';
-      const why = r.status === 429 ? limitWords(await r.text().catch(() => '')) : '';
+      if (r.status === 429 && !own) {
+        const said = await r.text().catch(() => ''),
+          wait = waitOf(said, r.headers.get('Retry-After'));
+        if (wait) rests.set(key, Date.now() + wait * 1e3);
+        throw tooOften(said, wait);
+      }
       const e = new Error(
         own
           ? 'Relay: ' + own
-          : r.status === 429
-            ? why
-            : r.status === 404
-              ? 'Not found'
-              : r.status === 401 || r.status === 403
-                ? 'Access refused'
-                : r.status >= 500
-                  ? 'The source has a fault right now (' + r.status + ')'
-                  : 'Error ' + r.status,
+          : r.status === 404
+            ? 'Not found'
+            : r.status === 401 || r.status === 403
+              ? 'Access refused'
+              : r.status >= 500
+                ? 'The source has a fault right now (' + r.status + ')'
+                : 'Error ' + r.status,
       );
       e.status = r.status;
       throw e;

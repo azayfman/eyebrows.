@@ -593,7 +593,7 @@ const { base, close } = await serve(),
   await p.waitForFunction(() => !document.querySelector('dialog'));
   /* tabs with arrow keys, a menu with arrow keys, a table with Space and sorting */
   const k = await p.evaluate(async () => {
-    const { tabs, menu, table, h, set } = await import('./js/core/dom.js'),
+    const { tabs, menu, table, h, set, facts } = await import('./js/core/dom.js'),
       out = {},
       key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     let picked = '';
@@ -634,9 +634,11 @@ const { base, close } = await serve(),
       [...tb.querySelectorAll('tbody td')].map(x => x.textContent).join() +
       ':' +
       tb.querySelector('.fine').textContent;
+    out.facts = facts([['A', false], ['B', ''], ['C', null], ['D', [false, '']], false, ['E', 0], ['F', ['x', false]]]).textContent; // prettier-ignore
     box.remove();
     return out;
   });
+  check('a fact without a value is left out with its name', k.facts === 'E0Fx', k.facts);
   check('tabs move with the arrow keys', k.tabs === 'c-1,-1,0', k.tabs);
   check('a menu takes focus, moves and gives focus back', k.first === 'One' && k.menu === 'two0C', k);
   check(
@@ -649,7 +651,8 @@ const { base, close } = await serve(),
 }
 /* requests: stop, non-data answers, no endless tries, newer copies of the prepared files */
 {
-  let hits = 0;
+  let hits = 0,
+    rests = 0;
   const ctx = await context(br, {
       answers: {
         'html.example': '<!doctype html><p>Blocked',
@@ -659,6 +662,7 @@ const { base, close } = await serve(),
         },
         'slow.example': () => new Promise(r => setTimeout(() => r({ a: 1 }), 3000)),
         'busy.example': () => ({ status: 503, body: 'x' }),
+        'rest.example': () => (rests++, { status: 429, body: 'Request was throttled. Expected available in 56 minutes.' }),
       },
     }),
     { p } = await open(ctx, base, '#/investigate/graph');
@@ -675,8 +679,29 @@ const { base, close } = await serve(),
       };
     out.took = Date.now() - t;
     for (let i = 0; i < 3; i++) out.gone = await say(get('https://gone.example/' + i));
+    out.rest = [await say(get('https://rest.example/x')), await say(get('https://rest.example/x'))];
+    const { limitWords, waitOf } = await import('./js/core/net.js');
+    out.waits = [
+      waitOf('', '120'),
+      waitOf('Retry after 30 seconds'),
+      waitOf('try again in 2 hours'),
+      waitOf('500 requests in 24 hours'),
+      waitOf('Daily API request limit exceeded. Please try again tomorrow.'),
+    ];
+    out.words = [limitWords('', 30), limitWords('', 3400), limitWords('', 9000), limitWords('Please try again tomorrow')];
     return out;
   });
+  check(
+    'a source that says how long it wants to rest is quoted, and not asked again before',
+    rests === 1 && r.rest.every(x => x === 'Error: Too many requests, try again in 56 minutes'),
+    [rests, r.rest],
+  );
+  check('the wait a source names is understood', r.waits.join() === '120,30,7200,0,0', r.waits);
+  check(
+    'and told in words',
+    r.words.join('|') === 'Too many requests, try again in a minute|Too many requests, try again in 57 minutes|Too many requests, try again in 3 hours|Its free requests for today are used up, try again tomorrow', // prettier-ignore
+    r.words,
+  );
   check('a web page instead of data is explained', /something other than data/.test(r.html), r.html);
   check('a fault at the source is explained', /has a fault/.test(r.busy), r.busy);
   check('Stop ends a request at once', /AbortError/.test(r.stop) && r.took < 2500, r);

@@ -11,6 +11,8 @@ export default [
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
+  // its helpers have short names, and one of them was once hidden by a list of the same name inside a board
+  { files: ['js/map/boards.js'], rules: { 'no-shadow': 'error' } },
   { files: ['scripts/**', 'tests/**', '*.js'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
   { files: ['relay/**', 'sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
 ];

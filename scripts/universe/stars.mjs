@@ -11,7 +11,7 @@ import { kelvinOfGaia, kelvinOfType, ordinary } from '../../js/universe/look/sta
 import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
-import { BALLS, INSIDE, OPEN } from './stars-clusters.mjs';
+import { BALLS, INSIDE, OPEN, TURNED } from './stars-clusters.mjs';
 import { EXTRA, LATE, NOTES, PAIRS, PLACED } from './stars-text.mjs';
 
 export const OUT = new URL('../../data/universe/', import.meta.url).pathname;
@@ -297,7 +297,7 @@ function openClusters(dir) {
     };
   for (const r of strokes(join(dir, 'misc/mwsc.txt'))) {
     // not a cluster after all, or a ball of old stars, which has its own list
-    if (/glo|dub|non|ast/.test(r.cluster_type) || /g|s/.test(r.broad_type) || !+r.distance) continue;
+    if (/glo|dub|non|ast/.test(r.cluster_type) || /g|s/.test(r.broad_type) || !+r.distance || TURNED.includes(r.name)) continue;
     const o = by.get(r.name);
     by.delete(r.name);
     make(
@@ -808,7 +808,7 @@ function saveClusters(flocks) {
       const [first, ...more] = titles([...c.also, c.id]);
       return [
         first,
-        more,
+        more.filter(n => n !== first),
         ...place(c.ra, c.dec, c.d),
         c.rank,
         c.text || 0,

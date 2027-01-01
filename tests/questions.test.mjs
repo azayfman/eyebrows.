@@ -161,6 +161,75 @@ await together(
       check('no errors with “not”', !errs.length, errs.join(' | '));
       await ctx.close();
     },
+    // “who” is only answered with somebody: “Founded: 1990” has the word, and names nobody
+    async () => {
+      const ctx = await context(br),
+        { p, errs } = await open(ctx, base, '#/investigate/graph');
+      await p.waitForSelector('.ask input', { timeout: 20000 });
+      await p.evaluate(async () => {
+        const G = await import('./js/inv/model.js'),
+          add = (kind, label, facts, node, rel, c = 3) => G.add(kind, label, { by: 'Register', facts }, node && { node, rel, c }),
+          bought = add('domain', 'bought.example', {
+            Registered: '9 Oct 2007',
+            'Last changed': '7 Sept 2026',
+            'Runs at': 'Host Example Inc., Norway',
+            'Registrar (sold the name)': 'Names Example Inc.',
+          }),
+          held = add('domain', 'held.example', { Registered: '1 Feb 2015' }),
+          acme = add('org', 'Acme Holdings Ltd', { Founded: '1990', 'Registered in': 'Norway', Revenue: '5 million' }),
+          gamma = add('org', 'Gamma Ltd', { Founded: '1 May 2001' }),
+          moon = add('vessel', 'Sea Moon', { Built: '2003', Shipyard: 'Example Yard' });
+        add('org', 'Names Example Inc.', {}, bought, 'registered through');
+        add('org', 'Holder Example Inc.', {}, held, 'registered to');
+        add('event', 'Example breach', { Date: '2 Dec 2020' }, held, 'was breached');
+        add('org', 'Beta Ltd', { Founded: '2005', Founder: 'Bob Example' });
+        add('person', 'Ann Example', { Born: '7 Oct 1952' }, acme, 'has director');
+        add('person', 'Cy Example', {}, gamma, 'founded by');
+        add('org', 'Owner Example Ltd', {}, moon, 'owned by');
+        add('vessel', 'Ocean Star', { Built: '2004', Flag: 'Panama' });
+        G.changed();
+      });
+      const nobody = /^Nobody is named for that on the graph\. It only says:\n/,
+        rows = [
+          ['Who registered bought.example?', /^Nobody is named for that[^]*Names Example Inc\.[^]*\nRegistered: 9 Oct 2007$/, false],
+          ['By whom was bought.example registered?', nobody, false],
+          ['Who changed bought.example?', /^Nobody is named for that[^]*\nLast changed: 7 Sept 2026$/, false],
+          ['Who runs bought.example?', /^Runs at: Host Example Inc\., Norway$/, true],
+          ['Who registered held.example?', /^held\.example registered to Holder Example Inc\.$/, true],
+          ['Which company registered held.example?', /\nheld\.example registered to Holder Example Inc\.$/, true],
+          ['Who breached held.example?', /^Nothing on the graph says “breached”/, false],
+          ['Who founded Acme Holdings Ltd?', /^Nobody is named for that[^]*\nFounded: 1990$/, false],
+          ['Tell me who founded Acme Holdings Ltd', nobody, false],
+          ['Which company founded Acme Holdings Ltd?', nobody, false],
+          ['Who registered Acme Holdings Ltd?', /^Nobody is named for that[^]*\nRegistered in: Norway$/, false],
+          ['Who directs Acme Holdings Ltd?', /^Acme Holdings Ltd has director Ann Example$/, true],
+          ['Who founded Beta Ltd?', /^Founder: Bob Example$/, true],
+          ['Who founded Gamma Ltd?', /^Gamma Ltd founded by Cy Example$/, true],
+          ['Who built Ocean Star?', /^Nobody is named for that[^]*\nBuilt: 2004$/, false],
+          ['Which company built Ocean Star?', nobody, false],
+          ['Which company owns Ocean Star?', /^Nothing on the graph says “owns” about Ocean Star/, false],
+          ['Who built Sea Moon?', /^Shipyard: Example Yard$/, true],
+          ['Whose ship is Sea Moon?', /^Sea Moon owned by Owner Example Ltd$/, true],
+          ['Who knows Ann Example?', /^Nothing on the graph says “knows”/, false],
+          ['What do you know about Ann Example?', /^Ann Example \(person\)/, true],
+          ['How is bought.example registered?', /^The graph does not say how\. It only says:\n/, false],
+          ['When was Ocean Star built?', /\nBuilt: 2004$/, true],
+          ['Who is Ann Example?', /^Ann Example \(person\)/, true],
+        ], // prettier-ignore
+        all = await p.evaluate(
+          async l => {
+            const { plain } = await import('./js/inv/questions.js');
+            return l.map(q => plain(q));
+          },
+          rows.map(x => x[0]),
+        );
+      rows.forEach(([q, fits, sure], i) => {
+        const a = all[i];
+        check(q, !!a && fits.test(a.t) && (a.sure !== false) === sure, a);
+      });
+      check('no errors with “who”', !errs.length, errs.join(' | '));
+      await ctx.close();
+    },
     // the empty field shows questions that work, with names of this graph, and each of them has an answer
     ...[
       ['computer', {}],

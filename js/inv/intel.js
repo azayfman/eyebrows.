@@ -1,4 +1,4 @@
-import { h, set, panel, btn, table, num, day, when, toast, plural, spinner, regionName, tabs } from '../core/dom.js';
+import { h, set, panel, btn, table, num, day, when, toast, plural, spinner, regionName, serverState, tabs } from '../core/dom.js';
 import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
@@ -410,8 +410,8 @@ function threatLists(b) {
             { t: 'Malware', f: r => r[5] },
             { t: 'Network', f: r => r[3] },
             { t: 'Country', f: r => regionName(r[4]) },
-            { t: 'State', f: r => r[2] },
-            { t: 'Last seen', f: r => day(r[7]) },
+            { t: 'State', f: r => serverState(r[2], r[7]) },
+            { t: 'Last seen online', f: r => day(r[7]) },
           ],
           s.data,
           { onpick: r => toG('ip', r[0], { facts: { Malware: r[5] }, by: 'Feodo Tracker' }) },

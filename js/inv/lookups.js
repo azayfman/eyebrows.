@@ -1,7 +1,7 @@
 import { byCode } from './wmi.js';
 import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
-import { num, day, when, regionName, plural } from '../core/dom.js';
+import { num, day, when, regionName, plural, serverState } from '../core/dom.js';
 import { dist } from '../core/units.js';
 import { km, onePlace, notAName, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list, short } from './ask.js';
@@ -1096,7 +1096,7 @@ def(
         label: x[5],
         rel: 'controlled',
         c: 3,
-        about: { Port: x[1], Status: x[2], 'First seen': day(x[6]), 'Last online': day(x[7]) },
+        about: { Port: x[1], Status: serverState(x[2], x[7]), 'First seen': day(x[6]), 'Last online': day(x[7]) },
       })),
       note: r.length
         ? ''

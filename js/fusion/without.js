@@ -71,6 +71,11 @@ const WHERE = /^(?:for|in|on|from|by|of|about|at|with|during|near)$/i,
 /* "No SpaceX launches", "no Trump news this week". */
 const NONE =
   /^no ((?:[\p{L}\d.&'-]+,? ){0,2}[\p{L}\d.&'-]+) ((?:rocket |space )?launches|news|headlines|stories|(?:disease )?outbreaks|(?:earth)?quakes|volcanoes|ransomware)(?=$|[.!]| (?:in|on|from|this|next|last|today|tomorrow|yesterday)(?!\p{L}))(.*)$/iu;
+/* A time at the end of "no launches from China this week". */
+const SOMETIME = new RegExp(`(?<!\\p{L})(?:today|tonight|tomorrow|yesterday|(?:this|next|last) \\p{L}+|on \\p{L}+days?|(?:in|for|on) (?:the )?(?:next |last )?(?:\\d.*|${MONTHS.join('|')}))[.!]*$`, 'iu'); // prettier-ignore
+/* Words that only say what something is like. Behind a comma they are wanted: "volcanoes except Kilauea, erupting". */
+const DESCRIBES =
+  /^(?:(?:only |just )?(?:un)?(?:crewed|manned)|erupting|active|ongoing|deadly|deadliest|fatal|successful|failed|confirmed|positive|good|bad|big|biggest|large|largest|strong|strongest|major|important|short|brief|quick|new|newest|latest|recent|oldest)(?: (?:ones?|news|headlines|stories|launches|missions?|flights?|quakes|outbreaks|volcanoes|attacks))?\W*$/iu;
 /* A question about everything: "what matters most today". */
 const BROAD =
   /^(?!(?:(?:what|whats|what's|is|are|there|the|so|on|far)(?: |$))+$)(?:(?:(?:show|give|tell)(?: me| us)?|all|any|every|other|the|today'?s?|latest|world|what|whats|what's|is|are|matters?|most|happened|happens|happening|new|news|headlines|stories|items|articles|reports|everything|anything|something|now|this|week|month|yesterday|so|far|going|on|else|there|important)(?: |$))+$/i;
@@ -87,8 +92,25 @@ const MONTH = `(?:${MONTHS.join('|')}|${MONTHS.map(m => m.slice(0, 3)).join('|')
     'giu',
   ),
   OF_DAYS = new RegExp(`(?<!between )(${MONTH} )(${NTH}(?:${NEXT}${NTH}(?! (?:of )?${MONTH}))+)((?:,? \\d{4}(?!\\d))?)`, 'giu'),
+  /* "Thu and Fri", "mon-fri", "Monday to Friday": the days of every week, each with its full name. One short name alone can be a word. */
+  WEEK = 'mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?',
+  WEEKDAYS = new RegExp(`(?<![\\p{L}\\d-])(?:${WEEK})s?(?:(?:,? (?:and|or|nor|&) |, ?| ?[-–] ?| (?:to|through|till|until) )(?:${WEEK})s?)+(?![\\p{L}\\d-])`, 'giu'), // prettier-ignore
+  eachWeekday = s =>
+    s.replace(WEEKDAYS, l => {
+      const no = w => DAYS.findIndex(d => d.startsWith(w.slice(0, 3).toLowerCase())),
+        words = l.split(/(,? (?:and|or|nor|&) |, ?| ?[-–] ?| (?:to|through|till|until) )/i),
+        days = [no(words[0])];
+      for (let i = 2; i < words.length; i += 2) {
+        const to = no(words[i]);
+        if (/[-–t]/i.test(words[i - 1])) for (let d = (days.at(-1) + 1) % 7; d !== to; d = (d + 1) % 7) days.push(d);
+        days.push(to);
+      }
+      return days.map(d => DAYS[d]).join(' and ');
+    }),
   eachDay = s =>
-    s
+    eachWeekday(s)
+      // "except 8.1. and 16.1."
+      .replace(/(?<![\d.])(\d{1,2}\.\d{1,2})\.(?=,| (?:and|or|nor|&) |$)/gi, '$1')
       .replace(DAYS_OF, (_, days, month) => days.replace(new RegExp(NTH, 'gu'), d => d + month))
       .replace(OF_DAYS, (_, month, days, year) => days.replace(new RegExp(NTH, 'gu'), d => month + d + year));
 const subjectOf = w => {
@@ -287,6 +309,8 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
         )
       )
         break;
+      // "except SpaceX, crewed", "except Kilauea, erupting" says what the others should be. A list would name it: "except SpaceX and crewed ones"
+      if (turn && DESCRIBES.test(s.slice(l[0].from)) && !/(?:^|[ ,])(?:and|n?or|&) $/i.test(by)) break;
       // "except qilin, hospitals only", "except mpox, especially in Africa" wants that
       if (turn && (ONLY.test(l[0].word) || (!l[(got?.size || 1) - 1].end && ONLY.test(l[got?.size || 1]?.word)))) break;
       let size = got?.size || 0,
@@ -514,20 +538,26 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
   let q = typed
       .replace(/(?:,? (?:please|pls|thanks|thank you)|, (?:the )?\p{L}+est first)+[.!]*$/iu, '')
       // "no launches from China", "nothing about Trump", "I don't want news about Trump"
-      .replace(/^no ((?:rocket )?launches|news|headlines|stories) (?=(?:from|by|about|on) [^,:]{2,40}$)/i, '$1 not ')
+      .replace(/^no (news|headlines|stories) (?=(?:from|by|about|on) [^,:?]{2,40}$)/i, '$1 not ')
+      // "no launches from China this week" rather asks whether there are any
+      .replace(/^no ((?:rocket )?launches) (?=(?:from|by|about) [^,:?]{2,40}$)/i, (said, what, at, all) =>
+        SOMETIME.test(all) ? said : `${what} not `,
+      )
       .replace(
         /^(?:i (?:don['’]?t|do not) want (?:any |to (?:see|read|hear) )*(?:news|anything|headlines|stories)|nothing) (?=(?:about|from|by|on) [^,:?]{2,40}$)/i,
         'news not ',
       ) // prettier-ignore
-      // "no SpaceX launches". With a question mark it asks whether there are none
+      // "no SpaceX launches", "no Trump news today". With a question mark it asks whether there are none, and so does "no MERS outbreaks in China"
       .replace(NONE, (said, name, what, more) =>
-        !more.includes('?') && isList(name, what) ? `${what}${more} except ${name}` : said,
+        !more.includes('?') && (/^(?:news|headlines|stories)$/i.test(what) || !letters(more)) && isList(name, what)
+          ? `${what}${more} except ${name}`
+          : said,
       )
       .replace(/(?<=\p{L}{2})\/(?=\p{L}{2})/gu, ' / ')
       .replace(/\s+/g, ' ')
       .trim(),
     loose = false;
-  if (/\d/.test(q)) {
+  if (/\d|day|(?<!\p{L})(?:mon|tue|wed|thu|fri|sat|sun)/iu.test(q)) {
     const way = Math.min(...WAYS.flatMap(([, re]) => [...q.matchAll(re)].map(m => m.index + m[0].length)));
     if (way < Infinity) q = q.slice(0, way) + eachDay(q.slice(way));
   }

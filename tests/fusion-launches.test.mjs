@@ -962,7 +962,6 @@ check('In a headline, America alone is no country', !view.countries.find('Miss A
 for (const [q, same] of [
   ['No SpaceX launches', 'launches except SpaceX'],
   ['no spacex launches please', 'launches except spacex'],
-  ['No Chinese launches in January', 'launches in January except Chinese'],
   ['no launches from China', 'launches except from China'],
   ['No cholera outbreaks', 'outbreaks except cholera'],
   ['No Trump news', 'news except Trump'],
@@ -986,6 +985,37 @@ for (const [q, same] of [
     b = askMany(same);
   check(`"${q}" is answered like "${same}"`, /^Left out, as you asked: /.test(a.t) && a.t === b.t && names(a).join() === names(b).join(), [a.t, b.t]); // prettier-ignore
 }
+/* with a place or a time behind it, "no ..." rather asks whether there are any. Weekdays have short names, and dates a dot at the end */
+for (const [q, same] of [
+  ['No Chinese launches in January', 'Chinese launches in January'],
+  ['no launches from China in January', 'launches from China in January'],
+  ['No cholera outbreaks in Sudan', 'cholera outbreaks in Sudan'],
+  ['No news from Russia?', 'news from Russia'],
+  ['no news about Trump?', 'news about Trump'],
+  ['launches except sat and sun', 'launches except saturday and sunday'],
+  ['launches except mon-fri', 'launches except monday, tuesday, wednesday, thursday and friday'],
+  ['launches except Monday to Friday', 'launches except monday, tuesday, wednesday, thursday and friday'],
+  ['launches except 7.1. and 15.1.', 'launches except 7 January and 15 January'],
+  ['earthquakes in south-america', 'earthquakes in South America'],
+  ['What is the EU launching next?', 'next launch from the EU'],
+  ['what is the eu launching in january', 'launches from the eu in january'],
+]) {
+  const a = askMany(q),
+    b = askMany(same);
+  check(
+    `“${q}” is answered like “${same}”`,
+    names(a).join() === names(b).join() && /^Left out/.test(a.t) === /^Left out/.test(b.t) && !/“(?:sat|sun|mon-fri)”/.test(a.t),
+    [a.t, b.t],
+  );
+}
+check(
+  '“except SpaceX, crewed” leaves out SpaceX only and looks for crewed ones',
+  askMany('launches except SpaceX, crewed').t.startsWith('Left out, as you asked: “SpaceX”,') &&
+    /“crewed”/.test(askMany('launches except SpaceX, crewed').t.split('\n')[1]),
+  askMany('launches except SpaceX, crewed').t,
+);
+check('“no news about Trump” without a question mark leaves it out', /^Left out, as you asked: /.test(askMany('no news about Trump').t), askMany('no news about Trump').t); // prettier-ignore
+check('“Sun” alone is no day', !/sunday/i.test(askMany('launches except sun').t), askMany('launches except sun').t);
 /* what begins anew behind a comma is what is wanted, and a continent or a line of business is no house to stand in front of */
 for (const [q, left, want] of [
   ['ransomware except Qilin, hospitals only', 'Qilin', /Clinic/],

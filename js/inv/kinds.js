@@ -429,6 +429,18 @@ export const areInitials = (name, x) =>
           LIKE_FAMILY.test(fold(w)) ||
           /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w),
       ));
+/* More given names. They only tell a list of people from one of firms, where a name of two words can be either. */
+const GIVEN_TOO = new Set(
+  'abena adebayo adwoa agata agnieszka aino aisling akosua akua aleksandra amadou aminata ama anders aneta aniela antje anu aoife asa astrid ayse aylin bartosz bastien beata begona berit birgit birgitta blessing bogdan brigitte britta bronislaw burak burcu cem cedric chiamaka chidi chinedu chioma ciara comfort corinne dagmar danuta detlef dorota edyta ebru efua eilidh eimear elzbieta emeka emre enrique ewa fatou femi fernanda folake francoise frode funmilayo gaetan gesine ghislaine giuseppe gokhan gorka grazyna grzegorz gudrun gulsen gunnar hanne hannelore harald hatice heike heiko heinz helga henning henryk hilde hildegard holger horst iker ines inger ingeborg iwona jadwiga jaroslaw javier jens jerzy joanna joao jolanta jorg joost jorunn jose josef josefa jutta juergen jurgen kaija kamila karin katarzyna kerstin kofi krystyna krzysztof kwabena kwadwo kwaku kwame leszek lidia lieselotte luis lutz maciej mahmoud maja malgorzata mamadou marek mareike marjolein marta mateusz matthias mehmet merete mette michal mieczyslaw miroslaw monika moussa murat musa mustafa nadia naoko ngozi niamh nils nkechi noura nuria oluwaseun olumide oumar paivi pawel piotr pilar ragnhild rainer raquel renata renate rocio roisin roswitha ruediger rudiger ryszard salma sabine sami saoirse seda selin sigrid silke simone siobhan slawomir solveig soren stanislaw sunniva susanne sven svetlana swantje sylwia szymon tadeusz tariq terje thandiwe thorsten tomasz torben torsten trine tunde ulrike ursula ute uwe volker waldemar waltraud wieslaw wiebke wilhelmina witold wojciech wolfgang xavier yaa yaw yetunde yusuf zainab zbigniew zdzislaw zeynep zofia'.split(
+    ' ',
+  ),
+);
+/** Whether this looks like the name of somebody, by the name or by the one of the family. */
+export const isSomebody = s =>
+  isNamed(s) ||
+  s
+    .split(/[\s-]+/)
+    .some((w, i) => (!i && GIVEN_TOO.has(fold(w))) || (i > 0 && (FAMILIES.has(fold(w)) || LIKE_FAMILY.test(fold(w)))));
 /* “Procter & Gamble”, “Tiffany & Co.”, and a company whose form is written small, as on a phone: “siemens ag”. */
 const PAIR =
     /^\p{Lu}[\p{L}\d.'’-]*(?:,?\s\p{Lu}[\p{L}\d.'’-]*)*\s(?:&|\+)\s(?:\p{Lu}[\p{L}\d.'’-]*|co\.?|sons)(?:\s\p{Lu}[\p{L}.'’-]*)*$/u,
@@ -1033,15 +1045,37 @@ const ALIKE = {
   registration: 'registration number',
   'tail number': 'registration number',
 }; // two names for one number
+/** Numbers of firms. A person, a building or a ship has none in such a register: it is that of its owner or employer. */
+export const OF_FIRMS = /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
+/* What stands where a number is not known: “n/a”, “unknown”, “pending”, “applied for in 2024”, “see note 3”, “0”, “XXXXX”. */
+const UNKNOWN =
+    /(?<![\p{L}\d])(?:unknown|pending|applied|various|multiple|several|missing|exempt|redacted|withheld|confidential|unregistered|foreign|same as|see (?:note|above|below|file|row|page)|not (?:known|given|available|applicable|registered|found|yet|stated|provided|disclosed|assigned)|unbekannt|beantragt|siehe|inconnue?|en cours|desconocid[oa]|pendiente|sconosciut[oa]|onbekend|okänt|ukendt|ukjent|nieznany|tuntematon|desconhecid[oa]|неизвестно)(?![\p{L}\d])/iu,
+  NONE =
+    /^(?:n\W?a|nil|not|none|null|nan|no|same|ditto|tb[acd]|keine?[rs]?|ohne|fehlt|entfällt|aucune?|néant|ningun[oa]|sin|nessun[oa]?|geen|saknas|ingen|brak|não|sem|нет|x*)$/iu,
+  // plates and the numbers that makers give can be letters alone
+  LETTERS_TOO = /^(number plate|serial number|vin|registration|registration number|tail number)$/i;
+/** Whether what stands under the name of a number is one. */
+const isNo = (k, v) => {
+  const digits = v.replace(/\D/g, '');
+  if (!digits) return LETTERS_TOO.test(k) && !NONE.test(v.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')) && !UNKNOWN.test(v);
+  if (
+    /^0+$/.test(digits) &&
+    !/\p{L}{2}/u.test(v.replace(/^\W*(?:imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen|no|nr)\b/i, ''))
+  )
+    return false;
+  return !(digits.length < 5 && UNKNOWN.test(v)) && !(OF_FIRMS.test(k) && /^(\d)\1{4,}$/.test(digits) && !/\p{L}/u.test(v));
+};
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)
     ? /(\d{4}-){3}\d{3}[\dX]/i.exec(v)?.[0].toUpperCase() || ''
-    : String(v)
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]/gu, '')
-        .replace(/^(imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen)(?=\d+b?$)/, '')
-        .replace(/^(\d+)b$/, (x, n) => (/^hr/i.test(k) ? n : x)) // “HRB 12345 B” is in Berlin
-        .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
+    : !isNo(k, String(v))
+      ? ''
+      : String(v)
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]/gu, '')
+          .replace(/^(imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen)(?=\d+b?$)/, '')
+          .replace(/^(\d+)b$/, (x, n) => (/^hr/i.test(k) ? n : x)) // “HRB 12345 B” is in Berlin
+          .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
 export const plainKey = k => k.replace(/ \(.*\)$/, '');
 // “Malta” under “Registration” is no number, but G-ABCD is one
@@ -1049,9 +1083,7 @@ const REGISTERED = /^(registration|tail)/i,
   MARKED = /\d|^\s*[a-z]{1,2}-[a-z]{3,4}\s*$/i,
   // the serial number beside a person or a company is that of a row, a payment or a paper
   // and a registration beside a person that of a car, or for an event
-  NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i },
-  // a person, a building or a ship has no number in a register of firms: it is that of its owner or employer
-  OF_FIRMS = /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
+  NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i };
 const numberKeys = new Map(), // the name of a detail -> that of the number it is, or ''
   numberKey = k => {
     let p = numberKeys.get(k);

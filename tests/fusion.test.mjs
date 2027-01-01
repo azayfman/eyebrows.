@@ -179,6 +179,21 @@ check(
   check('a disease with a region in its name is no part of talks there', also(/Middle East/) === '', also(/Middle East/));
   check('a ransomware claim joins when the headlines name the victim', also(/Takeda/) === 'Takeda named', also(/Takeda/));
 }
+const regions = q =>
+  land
+    .areas(q)
+    .map(a => a.name)
+    .join();
+check(
+  'the Middle East in the name of a disease is no place, and a hyphen changes nothing',
+  regions('outbreaks of Middle East respiratory syndrome') === '' &&
+    regions('outbreaks in the Middle East') === 'Middle East' &&
+    regions('quakes in latin-america') === 'Latin America' &&
+    regions('news from America Latina') === 'Latin America' &&
+    !land.named('news from south-america, america latina').length &&
+    land.named('news from america').length === 1,
+  [regions('outbreaks of Middle East respiratory syndrome'), regions('quakes in latin-america'), land.named('south-america')],
+);
 check('a country in several sources is in the list by country', byCountry(news).find(x => x.name === 'Cuba')?.items.length === 3);
 
 /* what is said when a source failed */

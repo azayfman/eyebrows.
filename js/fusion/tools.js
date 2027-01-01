@@ -4,6 +4,8 @@
 // and whatever sends a name to another website shows that name to the reader and asks first.
 import { ago, day, num, plural } from '../core/dom.js';
 import { borders, findPlaces, km as away } from '../core/geo.js';
+import { dist } from '../core/units.js';
+import { asText } from '../map/send.js';
 import { lineOf } from './read.js';
 import { searchItems, searchTerms } from './words.js';
 
@@ -189,7 +191,7 @@ async function around({ place: name, km, days }, signal, step, on) {
       .filter(x => x.lat != null)
       .map(x => [x, away(p.lat, p.lon, x.lat, x.lon)])
       .filter(x => x[1] <= r);
-  s.end(`Looked at what was collected within ${num(r)} km of ${p.name}: ${l.length ? plural(l.length, 'item') : 'nothing'}`);
+  s.end(`Looked at what was collected within ${dist(r)} of ${p.name}: ${l.length ? plural(l.length, 'item') : 'nothing'}`);
   return [
     `Place: ${spot(p)}. ${plural(l.length, 'item')} with a position within ${num(r)} km.`,
     l.length > 0 && `distance | ${HEAD}`,
@@ -201,7 +203,7 @@ async function around({ place: name, km, days }, signal, step, on) {
     .join('\n');
 }
 const brief = s => (s.length > 120 ? s.slice(0, 120).replace(/,[^,]*$/, ' and others') : s);
-const plainFact = ([k, v]) => k && /string|number/.test(typeof v) && v !== '' && `${k}: ${String(v).slice(0, 160)}`;
+const plainFact = ([k, v]) => k && asText(v) && `${k}: ${asText(v).slice(0, 160)}`;
 async function mapped({ place: name, layers, wider }, signal, step) {
   const ids = [...new Set(Array.isArray(layers) ? layers : [])].filter(k => Object.hasOwn(LAYERS_FOR, k)).slice(0, 6);
   if (!ids.length) throw new Error(`Name at least one of these layers: ${Object.keys(LAYERS_FOR).join(', ')}.`);

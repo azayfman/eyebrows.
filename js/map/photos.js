@@ -2,6 +2,7 @@
 import { get } from '../core/net.js';
 import { h, set, btn, link, day } from '../core/dom.js';
 import { compass } from '../core/geo.js';
+import { height } from '../core/units.js';
 import { LAYERS, live } from './layers.js';
 
 const API = 'https://api.panoramax.xyz/api/',
@@ -59,7 +60,7 @@ export const photo = p => ({
     ['Taken', day(p.ts?.slice(0, 10))],
     ['Looks towards', round(p) || p.heading == null ? '' : `${compass(p.heading)} (${p.heading}°)`],
     ['Camera', p.model],
-    ['Accuracy', p.gps_accuracy ? `Within about ${p.gps_accuracy} m, as the camera saw it` : ''],
+    ['Accuracy', p.gps_accuracy ? `Within about ${height(p.gps_accuracy)}, as the camera saw it` : ''],
   ],
   links: [
     [round(p) ? 'Look around in it on its own page' : 'Its own page', 'https://explore.panoramax.fr/?focus=pic&pic=' + p.id],

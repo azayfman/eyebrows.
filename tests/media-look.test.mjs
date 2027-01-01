@@ -314,7 +314,7 @@ async function large(opts, name) {
     check(`${name}: the wheel goes closer to what is under the mouse`, near(n, m, 6) && n[2] > m[2] * 2.5, [m, n]);
   }
   await box.getByRole('button', { name: 'All of it' }).click();
-  await box.getByRole('button', { name: 'Full size' }).click();
+  await box.getByRole('button', { name: 'Real size' }).click();
   check(
     `${name}: one dot for one dot`,
     await p

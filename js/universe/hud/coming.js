@@ -42,6 +42,6 @@ export function makeComing(U, H) {
     // what arrives at once needs no words
     late ||= setTimeout(() => el.classList.remove('off'), 700);
   }
-  for (const e of ['load', 'layer', 'complete']) U.on(e, show);
+  for (const e of ['load', 'layer', 'more', 'complete']) U.on(e, show);
   return { el };
 }

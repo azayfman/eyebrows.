@@ -59,7 +59,8 @@ export const split = v => {
 export function say(km, digits = 0) {
   const f = (v, u) => {
     if (digits) v = +v.toPrecision(digits);
-    return `${v >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toPrecision(3)} ${u}`;
+    const n = v >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toPrecision(3);
+    return `${n} ${n === 1 && u === 'light years' ? 'light year' : u}`;
   };
   if (km < 1) return f(km * 1000, 'm');
   if (km < 1e7) return f(km, 'km');

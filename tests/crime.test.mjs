@@ -1456,7 +1456,7 @@ const jobs = [
     await t.says(/25 reported crimes within 1 km/);
     check(
       'two calls about one thing are one line',
-      (await t.list('Emergency calls')).join() === 'Alarm,Crash',
+      await until(async () => (await t.list('Emergency calls')).join() === 'Alarm,Crash'),
       await t.list('Emergency calls'),
     );
     check(
@@ -1777,7 +1777,7 @@ const jobs = [
       await board.innerText(),
     );
     await board.getByLabel('Find a covered place').fill('');
-    await t.until(() => document.querySelectorAll('.board tbody tr').length === 13);
+    check('and then all are there again', await t.until(() => document.querySelectorAll('.board tbody tr').length === 14));
     await p.locator('.board tbody tr', { hasText: 'monthly office' }).click();
     check('a place in it can be opened', await t.says(/within 1 km of monthly/), await board.innerText());
     /* a whole country */
@@ -1990,8 +1990,16 @@ const jobs = [
       await t.says(/torn office: a part of its answer did not arrive, so calls are missing here/),
       await board.innerText(),
     );
+    // pressing "All" draws the board again with nothing new: the button is still the one that a finger may be on
+    const stays = await p.evaluate(() => {
+      const pill = () => document.querySelector('.crimekinds button'),
+        was = [document.querySelector('.crimeboard .err .btn'), pill()];
+      pill().click();
+      return [was[0].isConnected, was[1] !== pill()];
+    });
+    check('a button stays while nothing about it changes', stays[0] && stays[1], stays);
     half = 200;
-    await board.getByRole('button', { name: 'Try again: torn office' }).click();
+    await board.getByRole('button', { name: /^Try again: .*torn office/ }).click();
     check(
       'and can be asked for again',
       (await t.until(() => !/did not arrive/.test(document.querySelector('.crimeboard').innerText))) &&

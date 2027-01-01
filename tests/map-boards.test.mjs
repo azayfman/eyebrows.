@@ -388,7 +388,7 @@ const jobs = [
       Math.abs(mark[0]) < 1 && Math.abs(mark[1]) < 1 && mark[2] > 40,
       mark,
     );
-    await board.getByRole('button', { name: 'Full size' }).click();
+    await board.getByRole('button', { name: 'Full screen' }).click();
     await board.locator('tbody tr td').first().click();
     check(
       'a row chosen on a full-size board brings the map back',
@@ -515,13 +515,10 @@ const jobs = [
     check('cameras: nor does it take up room later', (await names()).join() === 'Geyser', await names());
     await board.locator('.tile .item').first().click();
     check('cameras: the name shows it on the map', (await p.locator('.seltitle').innerText()) === 'Geyser');
-    await p
-      .locator('.selected, .panel', { hasText: 'Deselect' })
-      .getByRole('button', { name: 'Watch the video: Geyser' })
-      .click();
+    await p.locator('.panel:has(.seltitle)').getByRole('button', { name: 'Watch the video: Geyser' }).click();
     await until(p, () => document.querySelector('.selvideo'));
-    await p.getByRole('button', { name: 'Deselect', exact: true }).click();
-    check('cameras: Deselect ends the video', !(await p.locator('.selvideo').count()));
+    await p.getByRole('button', { name: 'Close', exact: true }).click();
+    check('cameras: Close ends the video', !(await p.locator('.selvideo').count()));
     check('no errors on the camera wall', !errs.length, errs);
     await ctx.close();
   },

@@ -350,7 +350,14 @@ function named() {
     const [a, ...b] = ids.map(id => list.get(id)).filter(Boolean);
     for (const g of b) g.deep = (a.deep || 0) + a.d - g.d;
   }
-  const near = { N: 1, W: 2, S: 3, E: 4 };
+  const near = { N: 1, W: 2, S: 3, E: 4 },
+    called = new Map();
+  for (const g of all) called.set(g.name, (called.get(g.name) || 0) + 1);
+  /** Two that share one name, such as the Butterfly Galaxies, are told apart by their numbers. */
+  const title = g =>
+      g.name && g.name !== g.id && called.get(g.name) > 1 ? `${g.name} (${g.id.replace(/^(NGC|IC)/, '$1 ')})` : g.name,
+    // a list of the nearest ones writes their names small: "ngc 1569"
+    plain = (g, n) => n !== n.toLowerCase() || ![g.name, g.id, ...g.also].some(x => x !== n && x?.toLowerCase() === n);
   save(
     'core/galaxies.json.gz',
     JSON.stringify({
@@ -378,10 +385,10 @@ function named() {
         'deep', // Mpc: how far it is drawn behind its measured distance, see depth()
       ],
       list: all.map(g => {
-        const also = [...new Set(g.also)].filter(n => n !== g.name && n !== g.id);
+        const also = [...new Set(g.also)].filter(n => n !== g.name && n !== g.id && plain(g, n));
         return [
           g.id,
-          g.name === g.id ? 0 : g.name,
+          g.name === g.id ? 0 : title(g),
           also.length ? also : 0,
           fix(g.ra, 4),
           fix(g.dec, 4),

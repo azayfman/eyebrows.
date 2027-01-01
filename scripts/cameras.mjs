@@ -16,6 +16,7 @@ import {
   newYork,
   numbered,
   oregonView,
+  reads,
   roadSide,
   thai,
   toldApart,
@@ -26,6 +27,7 @@ import { STATES, km } from '../js/core/geo.js';
 
 const place = (la, lo) => [r(la, 4), r(lo, 4)],
   title = s => plain(String(s ?? '')).replace(/\s+/g, ' '),
+  capitals = s => s.toLowerCase().replace(/(?<![\p{L}'])\p{L}/gu, c => c.toUpperCase()),
   https = u => (/^https:\/\/([\w-]+\.)+[a-z]{2,}(:\d+)?\//i.test(u || '') ? u.trim() : '');
 
 /* ---------- roads ---------- */
@@ -52,7 +54,12 @@ const caltrans = d => async () =>
       ...place(c.location.latitude, c.location.longitude),
       c.imageData.static.currentImageURL,
       c.imageData.streamingVideoURL,
-      roadSide(c.location.direction),
+      // a "Mountain Ave" crosses I-210 in two counties, and SR-116 crosses US-101 twice
+      [
+        c.location.county && `${title(c.location.county)} County`,
+        roadSide(c.location.direction),
+        c.location.nearbyPlace && `near ${capitals(title(c.location.nearbyPlace))}`,
+      ],
     ]);
 /**
  * The traveller sites built by Castle Rock all read their cameras from one kind of list. A camera has one or more views, and each
@@ -91,10 +98,20 @@ const castle =
         })
     );
   };
+/**
+ * Whether a camera of the highways in Thailand has the stream of another one: "PER-11-010" with ".../PER_11_008.stream/...". PER-11-123
+ * is the second camera at the place of PER_11_023.
+ */
+export function strayStream(name, stream) {
+  const [, road, n] = name.match(/^PER-(\d+)-(\d+)/) || [],
+    [, road2, n2] = stream.match(/PER_(\d+)_(\d+)/) || [];
+  return !!(n && n2) && (road !== road2 || n % 100 !== n2 % 100);
+}
 /* Cameras in Thailand. "tempsus" is a film that says that a camera is out of order. */
 const thailand = highways => async () =>
   (await get('https://camera.longdo.com/feed/?command=json'))
     .filter(x => (x.organization === 'กรมทางหลวง') === highways && x.hls_url && !/\/tempsus\.m3u8$/.test(x.hls_url))
+    .filter(x => !strayStream(x.title, x.hls_url))
     .map(x => [title(x.title), ...place(x.latitude, x.longitude), '', x.hls_url]);
 /** From metres in the Lithuanian grid LKS-94 to [latitude, longitude]. */
 export function lks94(x, y) {
@@ -369,7 +386,12 @@ export const ROADS = [
     run: async () =>
       (await get('https://traveler.modot.org/timconfig/feed/desktop/StreamingCams2.json'))
         .filter(x => !x.err && /\.m3u8$/.test(x.html))
-        .map(x => [title(x.location.replace(/_/g, ' ')), ...place(x.y, x.x), '', x.html]),
+        .map(x => [title(x.location.replace(/_/g, ' ')), ...place(x.y, x.x), '', x.html])
+        // one camera is entered a second time, with the address of another crossing: the entry whose address has its name stays
+        .filter((x, _, all) => {
+          const own = y => reads(y[4]).includes(reads(y[0]));
+          return own(x) || !all.some(y => y !== x && own(y) && reads(y[0]) === reads(x[0]) && y[1] === x[1] && y[2] === x[2]);
+        }),
   },
   { name: 'Colorado DOT', area: 'Colorado', land: US, pace: 120, run: castle('co') },
   { name: 'Indiana DOT', area: 'Indiana', land: US, pace: 300, say: indiana, run: castle('in', { view: indianaView }) },
@@ -384,12 +406,13 @@ export const ROADS = [
     run: async () =>
       (await get('https://mdotjboss.state.mi.us/MiDrive/camera/list')).map(x => {
         const at = x.county.match(/lat=(-?[\d.]+)&(?:amp;)?lon=(-?[\d.]+)/) || [],
+          county = title(x.county.replace(/<.*/s, '')),
           // the address in the list only points on to this one
           img = x.image
             .match(/src="([^"]+)"/)?.[1]
             .replace('/thumbs/', '/')
             .replace(/\.flv\.jpg/, '.jpg');
-        return [title(`${x.route} ${x.location}`), ...place(at[1], at[2]), img, '', roadSide(x.direction)];
+        return [title(`${x.route} ${x.location}`), ...place(at[1], at[2]), img, '', [county, roadSide(x.direction)]];
       }),
   },
   {
@@ -636,16 +659,18 @@ export const ROADS = [
           // over each picture stands what it shows; the words for the blind in the picture itself are sometimes those of its neighbour
           return [
             ...(html || '').matchAll(
-              /(?:<strong>([^<]*)<\/strong>(?:(?!<strong>|<img)[^])*)?<img[^>]*\ssrc="(cameraimages\/[^"]+)"/gi,
+              /(?:<strong>([^<]*)<\/strong>(?:(?!<strong>|<img)[^])*)?<img[^>]*\ssrc="(cameraimages\/[^"]+)"[^>]*>/gi,
             ),
-          ].map(([, says, src]) => {
-            const [, file, side] = src.match(/([^/]+?)(North|South|East|West)?\.\w+$/i),
+          ].map(([tag, says, src]) => {
+            const [, file] = src.match(/([^/]+?)(?:North|South|East|West)?\.\w+$/i),
               // where two pictures look the same way, the file ends in the street: "Marine4141stEast.jpg", "Marine41MarineEast.jpg"
               street = title(x.name)
                 .split(/ and | & /)
                 .find(s => s.split(' ').some(w => w.length > 2 && file.endsWith(w)));
             return [
-              [title(x.name), vancouverView(title(says) || side)].filter(Boolean).join(', '),
+              [title(x.name), vancouverView(title(says), src, title(tag.match(/\salt="([^"]*)"/i)?.[1]))]
+                .filter(Boolean)
+                .join(', '),
               ...place(x.geo_point_2d?.lat, x.geo_point_2d?.lon),
               new URL(src, page).href,
               '',

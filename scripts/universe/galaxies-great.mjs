@@ -75,7 +75,7 @@ export const GREAT = [
   ['GiantVoid', 'Giant Void', ['Canes Venatici Supervoid'], v, 195, 38, { z: 0.116 }, 190, 50, 'One of the largest regions known with fewer galaxies than usual, over a billion light years wide.'],
   ['EridanusSupervoid', 'Eridanus Supervoid', ['CMB Cold Spot'], v, 48.8, -19.5, { z: 0.2 }, 220, 56, 'A huge thin region in front of the Cold Spot, a strangely cold place in the oldest light. It explains a part of that cold, not all.'],
 
-  ['EinsteinCross', 'Einstein Cross', ['Q2237+0305'], l, 340.1261, 3.3586, { z: 0.0394 }, 0.011, 74, 'One quasar seen four times: its light comes around this near galaxy on four ways. The quasar itself is twenty times further away.'],
+  ['EinsteinCross', 'Einstein Cross', ['Q2237+0305'], l, 340.1261, 3.3586, { z: 0.0394 }, 0.011, 74, 'One quasar seen four times: its light comes around this near galaxy on four ways. The quasar itself is about thirty times further away.'],
   ['CosmicHorseshoe', 'Cosmic Horseshoe', ['SDSS J1148+1930'], l, 177.1381, 19.5008, { z: 0.4457 }, 0.03, 66, 'A blue galaxy far behind is bent into an almost complete ring around this heavy red one.'],
   ['TwinQuasar', 'Twin Quasar', ['Q0957+561'], l, 150.3367, 55.8971, { z: 0.355 }, 0.02, 60, 'The first gravitational lens to be found, in 1979. Changes of the quasar show in one picture 14 months later than in the other.'],
   ['CheshireCat', 'Cheshire Cat', ['SDSS J1038+4849'], l, 159.6816, 48.8216, { z: 0.431 }, 0.05, 54, 'Two galaxies for eyes and bent light for a smile.'],

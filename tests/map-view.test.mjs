@@ -237,7 +237,7 @@ const jobs = [
 
     // failed lists of the news panel are named
     check(
-      'sources missing from Happening now are named',
+      'sources missing from News and alerts are named',
       await until(p, () => /Did not load, so missing.*GDACS/.test(document.querySelector('.side.r').textContent)),
     );
     check('no errors while working with the map', !errs.length, errs);
@@ -265,9 +265,9 @@ const jobs = [
       /Under \$/.test(leg) && /or more/.test(leg) && /Figures of 2024/.test(leg),
       leg,
     );
-    await p.getByRole('button', { name: 'Turn all off' }).click();
+    await p.locator('.side.l').getByRole('button', { name: 'Hide all', exact: true }).click();
     check(
-      'Turn all off takes the country colours away too',
+      'Hide all takes the country colours away too',
       await until(p, () => !S.map.getLayer('choro') && document.querySelector('.legendbox').hidden),
     );
     check('no errors with country colours', !errs.length, errs);
@@ -324,6 +324,30 @@ const jobs = [
     check('no errors while changing sections', !errs.length, errs);
     await ctx.close();
   },
+  /* kilometres or miles, chosen anew while the map is open */
+  async () => {
+    const { ctx, p, errs } = await start('#/map/world', { stored: quiet }),
+      scale = () => p.textContent('.maplibregl-ctrl-scale'),
+      card = () => p.textContent('.panel:has(.seltitle)');
+    await until(p, () => S.data.quakes);
+    await p.evaluate(() => S.choose('quakes', S.data.quakes.rows[2]));
+    await until(p, () => /Depth/.test(document.querySelector('.panel:has(.seltitle)')?.textContent));
+    const was = [await scale(), await card()];
+    check('a map in kilometres', / k?m$/.test(was[0]) && /10 km/.test(was[1]), was);
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
+    const is = [await scale(), await card()];
+    check('the scale bar and what is selected change to miles at once', / (mi|ft)$/.test(is[0]) && /6\.2 mi/.test(is[1]), is);
+    await p.getByRole('button', { name: 'Measure distance and area' }).click();
+    for (const x of [600, 700]) await p.locator('.maplibregl-canvas').click({ position: { x, y: 400 } });
+    check(
+      'the ruler measures in miles',
+      await until(p, () => / mi$/.test(document.querySelector('.measurebox .big')?.textContent)),
+    );
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(false));
+    check('and in kilometres again', / km$/.test(await p.textContent('.measurebox .big')));
+    check('no errors when the units change', !errs.length, errs);
+    await ctx.close();
+  },
   /* cameras, measuring, printing */
   async () => {
     const { ctx, p, errs } = await start('#/map/world', { stored: quiet });
@@ -347,7 +371,7 @@ const jobs = [
     check('and not after leaving the map', pictures === n2, [n2, pictures]);
     await p.evaluate(() => (location.hash = '#/map/world'));
     await until(p, () => document.querySelector('.mapview'));
-    await p.getByRole('button', { name: 'Deselect', exact: true }).click();
+    await p.getByRole('button', { name: 'Close', exact: true }).click();
     const n3 = pictures; // coming back to the map may have asked for one more
     await p.evaluate(() => (window.ahead += 60e3));
     await sleep(5600);

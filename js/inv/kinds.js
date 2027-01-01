@@ -4,6 +4,7 @@ import { byCode } from './wmi.js';
 import { FIRST as GIVEN, FAMILY } from './names.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
+import { dist } from '../core/units.js';
 // What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
 export const KINDS = {
   person: ['Person', '#ffb08c', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3.5-7 8-7s8 2 8 7z'],
@@ -802,7 +803,7 @@ export function differ(a, b, { far = 1, part = false } = {}) {
   }
   if (PLACED.test(a.kind) && a.lat != null && b.lat != null) {
     const d = km(+a.lat, +a.lon, +b.lat, +b.lon);
-    if (d > far) return `${d < 10 ? d.toFixed(1) : Math.round(d).toLocaleString('en-US')} km apart`;
+    if (d > far) return `${dist(d)} apart`;
   }
   return '';
 }

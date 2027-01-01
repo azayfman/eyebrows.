@@ -82,7 +82,7 @@ export default {
 ## Sparing the line, the battery and the memory
 
 - **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once, catalogues that have just begun step back, and nothing else begins for as long as it is on its way. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. `'soon'`: the same, but before all of `'later'`: the surveys and the web when one is on the way out to them. `U.files.turn(() => snap('orbiting'))` puts something into this line that is fetched by others. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
-- **Fetch what can be seen.** The web, the surveys of galaxies and the small asteroids come only when one flies out, chooses such a thing or searches for it. A layer that got more emits `more`.
+- **Fetch what can be seen.** The web, the surveys of galaxies and the small asteroids come only when one flies out, chooses such a thing or searches for it. A layer that got more emits `more`. When names come after their layer, as those of the satellites do, it also calls `U.items.expect(promise)`: until then the search knows that its first row may not be the right one yet.
 - **What comes first.** `FIRST` in `universe.js` names the layers of the first picture; the others follow three at a time.
 - **`data/universe/core/`** is kept for use without a connection. `node scripts/universe/offline.mjs` writes `core-files.js` with a mark for each file, which becomes part of its address: a stored copy counts until the file changes. Run it after every change there and after adding a file to `js/universe/`; `tests/offline.test.mjs` checks it.
 - **Pictures a second.** At full speed only while somebody flies, something fades or time runs fast. Otherwise 8, or as many as the quickest movement in sight needs (what is close and moves past is measured, `U.stir` tells the rest), and none while time is stopped. `U.u.uTime` stands still then too.
@@ -128,6 +128,10 @@ Anything that can be named, found and flown to:
 ```
 
 Large catalogues do not become objects: give `U.items.source({ find, kinds, list, named })`, see `items.js`. `named` (`{ n, of(i) -> names, rank(i), item(i) }`) is all the search needs: it compares every name in one way (`names.js`: "M31", "M 31" and "Messier 31" are the same, spaces, dashes and accents do not count), a whole catalogue number comes first, and the rest by `rank`. Everyday names and questions ("pole star", "closest star") stand in the table at the end of `names.js`. `U.items.later(() => promise of a source)` is for names whose file is only fetched when somebody opens the search, such as the cities of the Earth; what is called exactly as typed does not wait for them. Ids of others: `star:<HIP number>` for a star in the Hipparcos catalogue, `gaia:<source id>` otherwise.
+
+## Events of the calendar
+
+"Watch in the Universe" in Astro's calendar is `watch.js`. `plan(e, d, at)` says for an event of `js/astro/events.js` or `comets.js`, or for `{ pass: 'name of an asteroid' }`, where to stand, when to begin and end, and how fast time runs (about half a minute for the whole event); it only calculates, so a test can check it. `watch(u, e, d, sync)` waits for what is needed, sets the time, flies there, lets time run and sets it back to its usual speed at the end, unless somebody has touched the clock meanwhile.
 
 ## Looks that others use
 

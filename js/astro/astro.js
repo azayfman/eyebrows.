@@ -36,6 +36,7 @@ const DAY = 864e5,
   SPEEDS = [
     [1, 'Real time'],
     [60, '1 min a second'],
+    [600, '10 min a second'],
     [3600, '1 hour a second'],
     [86400, '1 day a second'],
     [604800, '1 week a second'],
@@ -389,7 +390,7 @@ export async function astro() {
     ],
     fullB =
       document.fullscreenEnabled &&
-      btn('Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()), 'sm');
+      btn('Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()), 'sm fullb');
   if (fullB)
     document.addEventListener('fullscreenchange', () => {
       fullB.textContent = document.fullscreenElement === box ? 'Leave full screen' : 'Full screen';
@@ -462,6 +463,19 @@ export async function astro() {
       );
     }
   }
+
+  /** Shows an event of the calendar in the universe. t: its moment. */
+  async function watch(e, t) {
+    wanted = null;
+    setT(t);
+    mode('universe');
+    toPicture();
+    const [u, W] = await Promise.all([uni.catch(() => null), import('../universe/watch.js')]).catch(() => []);
+    if (!W) return toast('This part could not be loaded. Look at your connection and try again.');
+    if (u && S.mode === 'universe') W.watch(u, e, E.days(t), () => (sync(), refresh()));
+  }
+  const watchB = (e, t, what, words = 'Watch in the Universe') =>
+    btn(words, () => watch(e, t), 'sm', { 'aria-label': `Watch in the Universe: ${what}`, title: 'Watch in the Universe' });
 
   /* ---- files ---- */
   const wait = {};
@@ -1273,6 +1287,8 @@ export async function astro() {
             h('span', { class: 's' }, e.rough ? day(e.date || e.t) : when(e.t, true)),
             (e.note || e.ecl || e.cross) && h('span', { class: 's' }, e.ecl ? eclipseText(e) : e.cross ? crossText(e) : e.note),
           ),
+          // these are worth seeing from out there
+          (e.ecl || e.pair || e.kind === 'comets') && watchB(e, e.t, e.title),
         ),
       ),
       !l.length && h('li', h('p', { class: 'note' }, nothing())),
@@ -1425,7 +1441,14 @@ export async function astro() {
               l.length
                 ? table(
                     [
-                      { t: 'Name and size', f: x => [x[0], h('small', O.sizeOf(x))] },
+                      {
+                        t: 'Name and size',
+                        f: x => [
+                          x[0],
+                          h('small', O.sizeOf(x)),
+                          O.find(x[0]) && watchB({ pass: x[0], km: x[2] * E.AU }, E.time(x[5]), x[0], 'Watch'),
+                        ],
+                      },
                       { t: `When (${zoneName(E.time(l[0][5]))})`, f: x => when(E.time(x[5])) },
                       {
                         t: 'Distance and speed',

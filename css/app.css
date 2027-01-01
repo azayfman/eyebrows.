@@ -137,7 +137,7 @@ p {
   outline: 2px solid var(--hot2);
   outline-offset: 2px;
 }
-main:focus-visible {
+#view:focus-visible {
   outline: none; /* it only receives focus after a change of screen */
 }
 .vh {
@@ -1169,9 +1169,20 @@ select.found {
   border-radius: 10px;
 }
 
+b.warn {
+  color: #ffdc94;
+}
+
 /* views */
+main {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
 #view {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   position: relative;
   display: flex;
@@ -3028,6 +3039,7 @@ select.found {
   .panel button:not(.k):not(.item) {
     display: none !important;
   }
+  main,
   #view,
   .work,
   .desk,

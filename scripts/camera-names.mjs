@@ -472,16 +472,22 @@ export function iowaView(s = '') {
         ? 'looking for wrong-way drivers'
         : '';
 }
+/* The numbers of Lava Butte S, Bullards Bridge N and Bullards Bridge W. All 73 cameras with such a letter were looked at on 1 January 2027. */
+const OREGON_SIGNS = { 1923: 'north', 2908: 'south', 2912: 'north' };
 /**
  * Oregon tells it in the name of the file: "I-84 at Pendleton 215.85 WB_pid4934.jpg" is "mile 215.85, westbound". A letter or a word at
- * the end, as in "I-5 at Hoefer Dr South_pid5189.jpg", is where the camera looks: over that picture stands "Looking South".
+ * the end, as in "I-5 at Hoefer Dr South_pid5189.jpg", is where the camera looks: over that picture stands "Looking South". Only over
+ * the three of OREGON_SIGNS stands another side, and what stands there is right: "Bullards Bridge N" looks south over the bridge.
  */
 export function oregonView(file, title = '') {
   const s = String(file || '')
       .replace(/_pid\d+\.\w+$/, '')
       .trim(),
     bound = s.match(/(?<![A-Z])([NSEW])B\d?(?=[ _-]|$)/)?.[1],
-    side = s.match(/(?<![A-Z])([NSEW])$/)?.[1] || s.match(/[ _](North|South|East|West)$/i)?.[1],
+    side =
+      OREGON_SIGNS[String(file).match(/_pid(\d+)\.\w+$/)?.[1]] ||
+      s.match(/(?<![A-Z])([NSEW])$/)?.[1] ||
+      s.match(/[ _](North|South|East|West)$/i)?.[1],
     mile = s.match(/(?: (?:MP ?)?|[a-z])(\d{2,3}(?:\.\d+)?|(?<=MP ?)\d\.\d+) ?[NSEW]B?$/)?.[1];
   return [mile && !title.includes(mile) && `mile ${mile}`, bound ? `${way(bound)}bound` : looking(side)]
     .filter(Boolean)
@@ -493,21 +499,56 @@ export function indianaView(name) {
     n = (end.match(/cam-?(\d+)$/i) || end.match(/^(?:[NSEW]B)?(\d+)(?!\d)/))?.[1];
   return n ? `camera ${n}` : '';
 }
-/** Vancouver writes over each picture what it shows: "North", "South East", "West Approach", "South - Main St", "Georgia St east". */
-export function vancouverView(s = '') {
+/**
+ * Vancouver writes over each picture what it shows: "North", "South East", "West Approach", "South - Main St", "Georgia St east". On a
+ * page where these words stand over the wrong pictures, the name of the file and the words for the blind agree against them, and win.
+ */
+export function vancouverView(s = '', file = '', alt = '') {
+  const ends = t => t.match(/(north|south|east|west)(?:\.\w+)?$/i)?.[1].toLowerCase(),
+    own = ends(file);
+  if (own && (!s || (own === ends(alt) && !s.toLowerCase().includes(own)))) s = own;
   const side = '(north|south|east|west)(?:[ -]?(east|west))?',
     [, first, half, of] = s.match(new RegExp(`^${side}(?: - (.+))?$`, 'i')) || [],
     [, street, last, rest] = (!first && s.match(new RegExp(`^(.+) ${side}$`, 'i'))) || [],
     to = [first || last, half || rest].filter(Boolean).join('-').toLowerCase();
   return to ? [of || street, `looking ${to}`].filter(Boolean).join(', ') : s && plainly(s[0].toLowerCase() + s.slice(1));
 }
-/* "(Quill Ave)" and "(Quill Ave.)", "West of" and "west of" are one name to a reader. */
-const reads = s =>
-    s
-      .toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
-      .trim(),
-  alike = (rows, of = x => x[4]) => [...Map.groupBy(rows, x => `${of(x)} ${reads(x[0])}`).values()].filter(l => l.length > 1);
+/* Words that name the same thing, spelt one way: an owner writes "46 St" and "46 Street", "@ I-44" and "AT I-44", "WB" and "westbound". */
+const SPELT = new Map(
+  Object.entries({
+    at: '',
+    and: '',
+    street: 'st',
+    avenue: 'ave',
+    av: 'ave',
+    boulevard: 'blvd',
+    road: 'rd',
+    drive: 'dr',
+    highway: 'hwy',
+    parkway: 'pkwy',
+    expressway: 'expy',
+    north: 'n',
+    south: 's',
+    east: 'e',
+    west: 'w',
+    northbound: 'nb',
+    southbound: 'sb',
+    eastbound: 'eb',
+    westbound: 'wb',
+  }),
+);
+/**
+ * What a name says to a reader, without capitals, punctuation and spaces: "@ I196" and "@ I-196", "(US31)" and "(US 31)", "(Quill Ave)"
+ * and "(Quill Ave.)" are one name. Between two numbers the gap stays, for "km 3.5" is not "km 35".
+ */
+export const reads = s =>
+  s
+    .toLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .map(w => SPELT.get(w) ?? w)
+    .reduce((all, w) => all + (/\p{N}$/u.test(all) && /^\p{N}/u.test(w) ? ' ' : '') + w, '');
+const byName = (rows, of = x => x[4]) => Map.groupBy(rows, x => `${of(x)} ${reads(x[0])}`),
+  alike = (rows, of) => [...byName(rows, of).values()].filter(l => l.length > 1);
 /**
  * Cameras of one owner with the same name get what the owner says about each: "I-80 at Carlson Blvd, eastbound side".
  * rows: [name, latitude, longitude, picture, owner, ...]. view(row) gives those words, or a list of them: the next one is only
@@ -523,15 +564,31 @@ export function toldApart(rows, view) {
     }
   return rows;
 }
-/** Two cameras of one owner that still have the same name but stand apart: "University Ave & Queen St W, the western one". */
+/**
+ * Pairs that a reader takes for one camera: two of one owner with the same name, or one whose name has only some words more than the
+ * bare name of the other, such as "US-131 @ I-196" and "US-131 @ I196, middle of the road".
+ */
+function pairs(rows) {
+  const same = byName(rows),
+    longer = Map.groupBy(
+      rows.filter(x => x[0].includes(', ')),
+      x => `${x[4]} ${reads(x[0].replace(/, [^,]*$/, ''))}`,
+    ),
+    had = new Set();
+  return [
+    ...[...same.values()].filter(l => l.length === 2),
+    ...[...longer]
+      .filter(([name, l]) => l.length === 1 && same.get(name)?.length === 1)
+      .map(([name, l]) => [...same.get(name), ...l]),
+  ].filter(two => !two.some(x => had.has(x)) && two.every(x => had.add(x)));
+}
+/** Such pairs, where the two stand apart, get their place: "University Ave & Queen St W, the western one". */
 export function byPlace(rows) {
-  for (const same of alike(rows)) {
-    if (same.length !== 2) continue;
-    const [[, la, lo], [, la2, lo2]] = same,
-      north = (la - la2) * 111e3, // metres
-      east = (lo - lo2) * 111e3 * Math.cos((la * Math.PI) / 180);
+  for (const [a, b] of pairs(rows)) {
+    const north = (a[1] - b[1]) * 111e3, // metres
+      east = (a[2] - b[2]) * 111e3 * Math.cos((a[1] * Math.PI) / 180);
     if (Math.hypot(north, east) < 30) continue; // the owners round their positions to some 10 m
-    const way =
+    const sides =
       Math.abs(north) > Math.abs(east)
         ? north > 0
           ? ['north', 'south']
@@ -539,7 +596,7 @@ export function byPlace(rows) {
         : east > 0
           ? ['east', 'west']
           : ['west', 'east'];
-    same.forEach((x, i) => (x[0] += `, the ${way[i]}ern one`));
+    [a, b].forEach((x, i) => (x[0] += `, the ${sides[i]}ern one`));
   }
   return rows;
 }

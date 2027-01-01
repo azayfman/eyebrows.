@@ -6,7 +6,14 @@ import { PC } from '../space.js';
 
 export const MADE = 'Nobody has seen planets here. These are made up from what is common around such stars.';
 /**
- * star: an item with r (km), teff and mass (suns) where they are known. sun: U.sun there.
+ * Stars where nobody would look for planets. Those above about eight suns live a few million years and blow away the gas and dust that
+ * planets are made of; the supergiants and the stars that have lost their skin were such stars. A star that gives gas to another
+ * one, as in a nova, and a swollen star with a second one beside it leave no calm orbits close by.
+ */
+export const barren = ({ teff, lum, mass, kind, suns = 1, giant, ember }) =>
+  mass > 8 || lum > 20000 || ['super', 'wind'].includes(kind) || (teff > 10500 && !ember) || (suns > 1 && (giant || ember));
+/**
+ * star: an item with r (km), teff, mass (suns), look (kind) and suns (how many belong together) where they are known. sun: U.sun there.
  * Gives a row like those of the catalogue (see docs/universe/worlds.md) with `made`, or null when there is nothing to make up.
  */
 export function imagine(star, sun) {
@@ -20,7 +27,7 @@ export function imagine(star, sun) {
     planets = [],
     // the inner edge: where dust melts, or where the swollen star would have eaten a planet
     first = Math.max(0.012 * Math.sqrt(mass), (r * 0.00465 * (giant ? 2.2 : 3)) / 1);
-  if (!star.at) return null;
+  if (!star.at || barren({ teff, lum, mass, kind: star.look, suns: star.suns, giant, ember })) return null;
   const add = (a, size, e = 0.02 + 0.06 * rnd()) => {
     const m = size > 8 ? 318 * 10 ** (rnd() * 1.4 - 0.7) : massOf(size) * (0.75 + 0.5 * rnd());
     planets.push([

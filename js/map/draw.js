@@ -1,6 +1,7 @@
 // Puts a layer's data on a MapLibre map. Source "L-<layer>" is the whole world, "V-<layer>" the part in view from close up.
 import { LAYERS } from './layers.js';
 import { lower } from './names.js';
+import { SHAPES } from './marks.js';
 import { num } from '../core/dom.js';
 
 const point = (c, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties });
@@ -14,6 +15,7 @@ const asPoints = d =>
       if (d.size) p.s = d.size[i];
       if (d.weight) p.w = d.weight[i];
       if (d.mean) p.m = d.mean.of[i];
+      if (d.figures) p.v = d.figures[i];
       if (d.heat) p.h = d.heat[i];
       d.parts?.forEach((x, k) => (p['k' + k] = x.of[i]));
       if (d.arrows) [p.r, p.z] = d.arrows[i];
@@ -91,15 +93,6 @@ function ring(name) {
 }
 const big = (least, most) => ['interpolate', ['linear'], ['get', 's'], 0, least, 1, most];
 const warm = (least, most) => ['interpolate', ['linear'], ['get', 'h'], 0, least, 1, most];
-/* Outlines that point up, drawn once for each colour. */
-const SHAPES = {
-  // prettier-ignore
-  plane: [[0, -17], [3, -6], [17, 3], [17, 7], [3, 3], [2, 12], [7, 16], [7, 18], [0, 16], [-7, 18], [-7, 16], [-2, 12], [-3, 3], [-17, 7], [-17, 3], [-3, -6]],
-  // prettier-ignore
-  ship: [[0, -17], [6, -8], [6, 14], [-6, 14], [-6, -8]],
-  // prettier-ignore
-  arrow: [[0, -16], [8, 0], [2, -2], [2, 16], [-2, 16], [-2, -2], [-8, 0]],
-};
 
 const NEAR = 6, // where a warmth has become dots
   GLOW = '~'; // the source of the soft light or of the paths that belong to a layer of points is called like it, with this behind
@@ -127,6 +120,7 @@ export function drawer(map) {
     map.addSource(sid, { type: 'geojson', data, ...spec });
     make();
   }
+  /* An outline of marks.js, drawn once for each colour. */
   function icon(name, color) {
     const id = name + color;
     if (map.hasImage(id)) return id;
@@ -145,6 +139,16 @@ export function drawer(map) {
     g.fill();
     map.addImage(id, g.getImageData(0, 0, 44, 44), { pixelRatio: 2 });
     return id;
+  }
+  /* Dark stripes, to lie over a colour. */
+  function hatch() {
+    if (!map.hasImage('hatch')) {
+      const N = 16,
+        px = new Uint8Array(N * N * 4);
+      for (let i = 0; i < N * N; i++) if (((i % N) + Math.floor(i / N)) % N < 5) px.set([11, 9, 16, 200], i * 4);
+      map.addImage('hatch', { width: N, height: N, data: px }, { pixelRatio: 2 });
+    }
+    return 'hatch';
   }
   /* A dot in the middle of an area. From far away the area itself is too small to be seen. */
   const middle = ({ geometry: g, properties }) => {
@@ -166,6 +170,19 @@ export function drawer(map) {
           { id: sid + '-l', type: 'line', source: sid, paint: { 'line-color': color, 'line-width': 1.2 } },
           'slot-line',
         );
+        // a kind of area that only its colour would tell from another one
+        const striped = d.fc.features.some(f => f.properties.striped);
+        if (striped)
+          map.addLayer(
+            {
+              id: sid + '-s',
+              type: 'fill',
+              source: sid,
+              filter: ['has', 'striped'],
+              paint: { 'fill-pattern': hatch(), 'fill-opacity': 0.75 },
+            },
+            'slot-line',
+          );
         if (d.dots)
           map.addLayer({
             id: sid + '-p',
@@ -319,6 +336,21 @@ export function drawer(map) {
             },
             paint: { 'icon-opacity': d.faded ? 0.5 : 1 },
           });
+        const { key, marks } = LAYERS[id];
+        if (marks && d.colors)
+          return map.addLayer({
+            id: sid + '-p',
+            type: 'symbol',
+            source: sid,
+            filter: ['!', ['has', 'point_count']],
+            layout: {
+              'icon-image': ['concat', ['match', ['get', 'c'], ...marks.flatMap((m, i) => [key[i][0], m]), 'dot'], ['get', 'c']],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 0, 0.6, 3, 0.75, 10, 0.95, 16, 1.25],
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true, // the names of places stay
+              'symbol-sort-key': ['match', ['get', 'c'], ...marks.flatMap((_, i) => [key[i][0], -i]), -9], // the worst lie on top
+            },
+          });
         map.addLayer({
           id: sid + '-p',
           type: 'circle',
@@ -361,6 +393,23 @@ export function drawer(map) {
                       : 1.3,
           },
         });
+        // a figure tells more than a colour, and also those who do not see that colour
+        if (d.figures)
+          map.addLayer({
+            id: sid + '-v-n',
+            type: 'symbol',
+            source: sid,
+            minzoom: 4.5,
+            filter: ['!', ['has', 'point_count']],
+            layout: {
+              'text-field': ['to-string', ['get', 'v']],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': 11,
+              'text-anchor': 'left',
+              'text-offset': [0.8, 0],
+            },
+            paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.3 },
+          });
       },
       {
         cluster,

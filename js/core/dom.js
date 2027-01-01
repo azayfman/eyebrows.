@@ -461,8 +461,10 @@ export function modal(title, ...body) {
   );
   const from = document.activeElement;
   d.addEventListener('close', () => {
+    const now = document.activeElement;
     d.remove();
-    if (from?.isConnected) from.focus?.();
+    // unless a button in it has led on to another place
+    if (from?.isConnected && (!now || now === document.body || d.contains(now))) from.focus?.();
   });
   // only a press that both starts and ends outside closes it, so selecting text and letting go outside does not
   let down = false;

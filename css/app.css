@@ -279,6 +279,7 @@ p {
   font: 500 15px/1 var(--head);
   letter-spacing: 0.05em;
   white-space: nowrap;
+  overflow: visible; /* the link to Astro shares its class with that section's page, which scrolls */
   transition:
     color 0.25s,
     background-color 0.25s;
@@ -1378,8 +1379,14 @@ main {
   background: var(--lm, var(--lc)) border-box;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lc) 30%, transparent);
 }
-[style*='--lm'] .lay input:checked {
+[style*='--lm'] .lay input {
   border-color: transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    var(--lm) border-box;
+}
+[style*='--lm'] .lay input:checked {
+  background: var(--lm) border-box;
 }
 .lay:hover .n {
   color: var(--hot2);
@@ -1424,8 +1431,8 @@ main {
 }
 /* What is shown, one button each. It is only as wide as its buttons and takes touches itself: see the note at .mapview > .side in map.css. */
 .strip {
-  --from: 312px; /* what stands to the left and to the right of it */
-  --to: 396px;
+  --from: 312px; /* what stands to the left and to the right of it: a column of panels, and the buttons of the map (--ctls, see js/map/room.js) */
+  --to: calc(351px + var(--ctls, 45px));
   position: absolute;
   left: calc(var(--from) - 6px);
   max-width: calc(100% - var(--from) - var(--to) + 12px);
@@ -1528,15 +1535,25 @@ main {
 .pill.play .n {
   font-variant-numeric: tabular-nums;
 }
-/* of several colours: no edge, which would be in only one of them */
+/* of several colours: no edge, which would be in only one of them. Switched off, it is a ring of them */
 .pill[style*='--lm'] i {
   border: 0;
   width: 11px;
   height: 11px;
 }
 .pill[style*='--lm'][aria-pressed='false'] i {
-  background: none;
-  border: 1.5px solid var(--lc);
+  background: radial-gradient(closest-side, #1d182a 58%, #1d182a00 64%), var(--lm);
+}
+/* shapes, as on the map: the worst is a triangle */
+.pill.pill.shapes i {
+  width: calc(var(--n) * 12px + 1px);
+  height: 13px;
+  border-radius: 0;
+  background: var(--lm) center / 100% no-repeat;
+  box-shadow: none;
+}
+.pill.shapes[aria-pressed='false'] i {
+  opacity: 0.45;
 }
 .pill[aria-pressed='false'] {
   color: var(--dim);
@@ -1570,10 +1587,10 @@ main {
 }
 .sidehid .strip {
   --from: 10px;
-  --to: 56px;
+  --to: calc(11px + var(--ctls, 45px));
 }
 .sidehid.chosen .strip {
-  --to: 396px;
+  --to: calc(351px + var(--ctls, 45px));
 }
 .legendbox {
   position: absolute;
@@ -2061,9 +2078,20 @@ main {
   color: #fff;
   background: var(--gem);
 }
+/* the groups of buttons stand below each other, and in two columns where the map is low: js/map/room.js says how low they may go */
 .mapview .maplibregl-ctrl-top-right {
   right: 346px;
   top: 2px;
+  bottom: 34px;
+  display: flex;
+  flex-flow: column wrap-reverse;
+  align-content: flex-start;
+}
+.mapview .maplibregl-ctrl-top-right > * {
+  flex: none;
+}
+.maplibregl-ctrl-group.short > :not(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out) {
+  display: none;
 }
 .mapview .maplibregl-ctrl-bottom-right {
   right: 346px;
@@ -2564,7 +2592,7 @@ main {
   }
   .strip {
     --from: 276px;
-    --to: 356px;
+    --to: calc(311px + var(--ctls, 45px));
   }
   .mapview .maplibregl-ctrl-bottom-left {
     left: 272px;
@@ -2587,10 +2615,10 @@ main {
   }
   .sidehid .strip {
     --from: 10px;
-    --to: 56px;
+    --to: calc(11px + var(--ctls, 45px));
   }
   .sidehid.chosen .strip {
-    --to: 356px;
+    --to: calc(311px + var(--ctls, 45px));
   }
 }
 @media (max-width: 1180px) {
@@ -2770,8 +2798,11 @@ main {
   }
   .mapview.mapview .strip {
     --from: 6px;
-    --to: 56px;
-    top: 8px;
+    --to: calc(6px + var(--ctls, 54px));
+    top: 6px;
+  }
+  .pills {
+    padding-top: 2px;
   }
   /* something was pressed: a small card, so that the map stays in sight */
   .mapview[data-sheet='item'] .side.r {
@@ -2936,6 +2967,44 @@ main {
     width: 40px !important;
     height: 40px !important;
   }
+  .mapview .maplibregl-ctrl-group button {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  /* What one presses most reacts in a height of 44 points, also where it looks lower. None of these areas lies on another one. */
+  .nav a,
+  .strip .pill,
+  .mobtabs button,
+  #top .btn {
+    position: relative;
+  }
+  .nav a::after,
+  .strip .pill::after,
+  .mobtabs button::after,
+  #top .btn::before {
+    content: '';
+    position: absolute;
+    inset: -3px 0; /* from inside of its edge */
+  }
+  .nav a::after {
+    inset: -11px 0;
+  }
+  .nav.mods {
+    height: 44px;
+  }
+  .nav.mods a {
+    margin-block: 6px;
+  }
+  .nav.mods a::after {
+    inset: -6px 0;
+  }
+  .lay {
+    min-height: 44px;
+  }
+  .sugg button,
+  .goto.top .sugg button {
+    padding-block: 12px;
+  }
   .logo {
     min-height: 40px;
   }
@@ -2946,26 +3015,36 @@ main {
     min-height: 32px;
   }
 }
-/* A phone held sideways has little height, so everything goes on one line */
-@media (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 860px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) {
+  .nav.areas {
+    height: 44px;
+  }
+  .nav.areas a::after {
+    inset: -4px 0;
+  }
+  /* up to the edge of the screen, because the sections begin right below */
+  #top .btn::before {
+    inset: -5px 0 -1px;
+  }
+  .goto.top::before {
+    content: '';
+    position: absolute;
+    inset: -4px 0 auto;
+    height: 4px;
+  }
+  /* reaches a little over the edge of the map, which keeps its height */
+  .nav.mods {
+    margin-bottom: -4px;
+  }
+  .mobtabs button::after {
+    inset: -6px -2px;
+  }
+}
+/* A phone held sideways has little height, so everything goes on one line. The same on a small window of a computer, which a laptop
+   has when its page is enlarged to 200 % */
+@media (max-height: 500px) and (pointer: coarse), (max-height: 500px) and (min-width: 560px) and (max-width: 860px) {
   :root {
     --topH: 42px;
-  }
-  .maplibregl-ctrl-group button {
-    width: 34px !important;
-    height: 34px !important;
-  }
-  /* the groups of buttons stand side by side, because one column would not fit */
-  .mapview .maplibregl-ctrl-top-right {
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: flex-start;
-  }
-  .maplibregl-ctrl-top-right .maplibregl-ctrl {
-    margin: 6px 6px 0 0;
-  }
-  .mapview.mapview .strip {
-    --to: 134px;
   }
   #top {
     flex-wrap: nowrap;
@@ -2975,10 +3054,16 @@ main {
   }
   .nav.areas {
     order: 1;
-    flex: none;
-    height: var(--topH);
-    margin: 0;
+    flex: 0 1 auto; /* on a narrow one it can be pushed sideways */
+    height: 46px;
+    margin: -2px 0;
     border-top: 0;
+  }
+  .nav.areas a {
+    margin-block: 5px;
+  }
+  .nav.areas a::after {
+    inset: -5px 0;
   }
   /* one button with the name of the section stands in for the row of sections and for "Map" */
   .nav.mods,
@@ -3024,6 +3109,13 @@ main {
   .side.r,
   .board {
     max-height: 74%;
+  }
+  /* the bar is lower than a finger is wide: what reacts reaches a little over the edge of the map */
+  #top .btn::before {
+    inset: -2px 0 -4px;
+  }
+  #top > .secs::before {
+    inset: -4px 0 -6px;
   }
 }
 /* fingers need more room than a mouse */
@@ -3390,4 +3482,14 @@ main {
     min-height: 80vh;
     min-height: 80svh;
   }
+}
+/* steps to follow one after the other */
+.inorder {
+  margin: 6px 0;
+  padding-left: 22px;
+  list-style: decimal;
+  line-height: 1.45;
+}
+.inorder li + li {
+  margin-top: 6px;
 }

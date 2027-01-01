@@ -2,7 +2,7 @@
 // and the photos and radar pictures of the Sentinel satellites around any day.
 import { h, set, btn, day, spinner, plural, compact } from '../core/dom.js';
 import { get } from '../core/net.js';
-import { dist, height } from '../core/units.js';
+import { dist, height, imperial } from '../core/units.js';
 import { groundAt, picturesOf, pictureSource } from '../map/fresh.js';
 import { maplibregl } from '../map/map.js';
 
@@ -112,7 +112,14 @@ export async function takenAt(v, lat, lon, zoom, { signal } = {}) {
   }
   return null;
 }
-const dots = m => (m < 1 ? `${Math.round(m * 100)} cm` : `${+m.toFixed(1)} m`);
+const dots = m =>
+  imperial()
+    ? m < 1
+      ? `${Math.round(m * 39.37)} in`
+      : `${+(m * 3.28084).toFixed(1)} ft`
+    : m < 1
+      ? `${Math.round(m * 100)} cm`
+      : `${+m.toFixed(1)} m`;
 /** The same as a sentence. */
 export const takenWords = m =>
   !m
@@ -387,19 +394,20 @@ export function olderPictures(X) {
     set(said);
     tell(ASKING); // the sentence about the earlier place would be wrong here
     if (!all) {
-      set(row, h('span', { class: 'note' }, 'Loading the list of satellite pictures…'));
-      set(said);
+      // the same button and line as with an answer, or the map would move below the finger when it comes
+      set(row, btn('Older satellite pictures', look, 'sm'));
+      set(said, 'Loading the list of satellite pictures…');
       try {
         all = await versions();
       } catch {
         if (signal.aborted) return;
         square = '';
         tell('No answer from the source.');
-        return set(
+        set(
           row,
-          h('span', { class: 'note' }, 'Older satellite pictures are not available right now.'),
-          btn('Try again', moved, 'sm'),
+          btn('Older satellite pictures', () => ((wanted = true), moved()), 'sm'),
         );
+        return set(said, 'Older satellite pictures are not available right now. Press the button to try again.');
       }
       if (signal.aborted) return;
     }

@@ -4,7 +4,8 @@ import { sun } from '../core/geo.js';
 import { frugal } from '../core/saver.js';
 import { dist, speed, temp } from '../core/units.js';
 import { get } from '../core/net.js';
-import { LAYERS, swatch } from './layers.js';
+import { LAYERS } from './layers.js';
+import { swatch } from './marks.js';
 import { lower } from './names.js';
 
 /** The third part of a detail that is only true at this moment, such as the weather: it is shown, and never goes into a case. */

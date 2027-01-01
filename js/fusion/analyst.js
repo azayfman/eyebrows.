@@ -95,7 +95,9 @@ const AWAY =
 /** Rockets are fired at Ukraine and not launched from there: the words after "at", "into" or "against" begin with a country. */
 const aimed = (s, countries) => {
   const to = /\b(?:rockets?|launch\w*)\b.*?\b(?:at|into|against|towards?) (?:the )?(.+)/.exec(s)?.[1];
-  return !!to && countries.named(to).some(c => to.startsWith(c.said)) && !/\bspace ?(port|center|centre|base)\b/.test(to);
+  // at Haifa or Tel Aviv, but in Florida they start
+  const there = to ? [...countries.named(to), ...(/\brockets?\b/.test(s) ? countries.places(to).filter(p => !p.code) : [])] : [];
+  return there.some(c => to.startsWith(c.said)) && !/\bspace ?(port|center|centre|base)\b/.test(to);
 };
 /** Whether an item is about a place inside a country: its text names it, or USGS wrote "Ridgecrest, CA". */
 const atPlace = (i, p) =>
@@ -149,9 +151,9 @@ export function analyst(q, x, no = '') {
   if (!topic && !loud && /\bWHO\b/.test(q)) topic = named('who');
   const regions = x.countries.regions(q), // Latin America and others that are no country
     split = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
-    bare = inFull(x.countries.without(q)),
-    left = split(bare),
-    /** The words to look for: everything that is not a country, the topic, the time or part of the question itself. */
+    bare = inFull(x.countries.without(q));
+  let left = split(bare);
+  const /** The words to look for: everything that is not a country, the topic, the time or part of the question itself. */
     toFind = (topic, dated) => {
       const idle = new Set([topic?.[3] || ''].flat().flatMap(w => w.split(' '))),
         // the names of rockets are kept apart
@@ -172,7 +174,14 @@ export function analyst(q, x, no = '') {
   if (byName) topic = named('launches');
   const hacked = ['ransom', 'hack'].includes(topic?.[0]), // then “hospitals” are also the victims filed under healthcare
     termsOf = (l, within = [...x.items, ...back]) => [
-      ...searchTerms(l.filter(w => !regions.includes(w)).join(' '), null, { hacked, within }),
+      ...searchTerms(
+        l
+          .filter(w => !regions.includes(w))
+          .map(w => (/ /.test(w) ? `“${w}”` : w))
+          .join(' '),
+        null,
+        { hacked, within },
+      ),
       // “South American” is also found as South America
       ...regions.map(say => ({ say, test: i => wordsIn(i).text.includes(' ' + fold(say).replace(/n?s?$/, '')) })),
     ],
@@ -197,6 +206,20 @@ export function analyst(q, x, no = '') {
     return other && !other.items?.length && /^Nothing collected/m.test(other.t)
       ? { ...other, t: `${other.t} The list of rocket launches does not have it either.` }
       : other;
+  }
+  // “Uganda launches oil exports”: what is launched matters, and few reports on it have the word “launch” as well
+  if (no === 'launches' && left.some(w => /^launch/i.test(w))) {
+    const all = left,
+      l = termsOf(toFind(topic, true));
+    if (!x.items.some(i => here(i) && l.every(t => t.test(i)))) {
+      left = left
+        .filter(w => !/^(launch\w*|dates?|upcoming)$/i.test(w))
+        // “Switch 2” is the name, and not “switch”
+        .flatMap((w, i, l) =>
+          /^\d\d?$/.test(w) ? [] : /^\d\d?$/.test(l[i + 1]) && toFind(topic, true).includes(w) ? `${w} ${l[i + 1]}` : w,
+        );
+      if (!topic && !toFind(topic, true).length) left = all;
+    }
   }
   let rest = toFind(topic, true),
     past = time?.back || null, // the time meant

@@ -16,6 +16,11 @@
 .crimeboard .sugg {
   max-height: 210px;
 }
+@media (pointer: coarse) {
+  .crimeboard .sugg {
+    max-height: 260px;
+  }
+}
 .crimesum {
   flex: 1 1 280px;
   scroll-margin-top: 8px;

@@ -57,7 +57,8 @@ const lands = await p.evaluate(async () => {
       // close to a border, with a larger city on the other side of it
       Shenzhen: [22.544, 114.08],
       Gangxia: [22.541, 114.0596],
-      'Shenzhen, beside the river': [22.532, 114.117],
+      'Shenzhen, beside the river': [22.532, 114.1135],
+      'Hong Kong, across from there': [22.532, 114.117],
       'Sheung Shui': [22.501, 114.128],
       Kousséri: [12.078, 15.0306],
       "N'Djamena": [12.107, 15.044],
@@ -86,7 +87,7 @@ const lands = await p.evaluate(async () => {
       'Foz do Iguaçu': [-25.5478, -54.5882],
       'the west of Asunción': [-25.304, -57.6669],
       // pieces of a country inside another one
-      'Baarle-Hertog': [51.4437, 4.9285],
+      'Baarle-Hertog': [51.4358, 4.9268],
       Llívia: [42.4645, 1.9805],
       Campione: [45.969, 8.972],
       Büsingen: [47.697, 8.69],
@@ -120,6 +121,7 @@ for (const [k, v] of Object.entries({
   Shenzhen: 'China',
   Gangxia: 'China',
   'Shenzhen, beside the river': 'China',
+  'Hong Kong, across from there': 'Hong Kong',
   'Sheung Shui': 'Hong Kong',
   Kousséri: 'Cameroon',
   "N'Djamena": 'Chad',
@@ -240,7 +242,14 @@ const found = await p.evaluate(async () => {
     'Uzhhorod',
     'Kalispell',
   ])
-    out[q] = (await g.localPlaces(q, 6)).map(o => ({ name: o.name, sub: o.sub, sure: !!o.sure, box: o.box, cc: o.cc }));
+    out[q] = (await g.localPlaces(q, 6)).map(o => ({
+      name: o.name,
+      sub: o.sub,
+      sure: !!o.sure,
+      small: !!o.small,
+      box: o.box,
+      cc: o.cc,
+    }));
   out.fr = g.countryAt(48.8, 2.3).main;
   return out;
 });
@@ -275,6 +284,12 @@ check(
   'Essex, Suffolk, Cornwall and Sussex are counties of England',
   ['Essex', 'Suffolk', 'Cornwall', 'Sussex'].every(q => first(q).cc === 'GB' && /^County/.test(first(q).sub) && first(q).sure),
   ['Essex', 'Suffolk', 'Cornwall', 'Sussex'].map(first),
+);
+check(
+  'a small town that the list knows once is not certain yet, a province and a large city are',
+  ['Uzhhorod', 'Kalispell'].every(q => first(q).small) &&
+    ['Greater Poland', 'Essex', 'Benghazi'].every(q => first(q).sure && !first(q).small),
+  ['Uzhhorod', 'Kalispell', 'Greater Poland', 'Essex', 'Benghazi'].map(first),
 );
 check(
   'Surrey could be the county or the large city in Canada',

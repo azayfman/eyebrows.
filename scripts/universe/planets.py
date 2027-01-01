@@ -226,6 +226,15 @@ def mars():
 
 
 @job
+def earth_months():
+    """How each month differs from August, the month of the large map: snow, and what is green. Half the difference around middle grey."""
+    a = [np.asarray(Image.open(os.path.join(SRC, f'earth-month-{m}.jpg')).convert('RGB').resize((2048, 1024), Image.BOX), np.float32) / 255 for m in range(1, 13)]
+    for m in range(1, 13):
+        if m != 8:
+            webp(128 / 255 + (a[m - 1] - a[7]) / 2, f'planets/earth-month-{m}.webp', 70)
+
+
+@job
 def earth():
     levels('earth', tiles('earth', 8192), 8192, 88)
     n = tiles('earth-night', 8192) @ LUMA

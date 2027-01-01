@@ -274,16 +274,8 @@ async function camerasHere(b, signal) {
       return pieces.get(k);
     }),
   );
-  return {
-    ...devicePoints(
-      l.flat().filter(x => x.lat >= b[0] && x.lat <= b[2] && x.lon >= b[1] && x.lon <= b[3]),
-      fromSnap(s),
-    ),
-    get(i) {
-      return copied(s)(this.rows[i]);
-    },
-    box: b,
-  };
+  const here = l.flat().filter(x => x.lat >= b[0] && x.lat <= b[2] && x.lon >= b[1] && x.lon <= b[3]);
+  return { ...devicePoints(here, fromSnap(s)), get: i => copied(s)(here[i]), box: b };
 }
 /* One of the two lists of devices for the whole world. */
 const deviceList = async k => {

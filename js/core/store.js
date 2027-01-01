@@ -216,7 +216,9 @@ export const vault = {
       now = Object.fromEntries(Object.entries(keys).filter(([k, x]) => KEYS.includes(k) && x && (swap || !two.includes(k))));
     if (!vault.exists()) throw new Error('Another tab has taken the lock away meanwhile, so there is nothing to open.');
     if (get('vault').iv !== v.iv) return vault.open(pass, which); // it has locked others meanwhile
-    if (!secret.put(now, false)) throw new Error('This browser refused to store your keys, so they stay locked.');
+    // another key that is kept openly under one of the names stays: “Keep it” was the answer when these were locked
+    const spare = KEYS.filter(k => inOpen(k) && inOpen(k) !== now[k]);
+    if (!secret.put(now, false, { spare })) throw new Error('This browser refused to store your keys, so they stay locked.');
     // what this tab had from an older lock and is not in this one was removed in another tab
     for (const k of from) if (!keys[k]) box(() => sessionStorage.removeItem(P + 'key.' + k));
     mark(v.iv);

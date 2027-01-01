@@ -1,0 +1,384 @@
+1|Av. Paulista 1000, São Paulo|Avenida Paulista 1000, São Paulo
+1|Av. Paulista, 1000, São Paulo|Avenida Paulista, 1000 - São Paulo
+1|Avda. Diagonal 5, Barcelona|Avenida Diagonal 5, Barcelona
+1|Av. Diagonal 5, Barcelona|Avenida Diagonal 5, Barcelona
+1|Calle Mayor 5, Madrid|C/ Mayor 5, Madrid
+1|Calle Mayor, 5, Madrid|Calle Mayor 5, Madrid
+1|Calle Mayor nº 5, Madrid|Calle Mayor 5, Madrid
+1|Via Roma, 5, Milano|Via Roma 5, 20121 Milano MI
+1|Via Roma 5, Milano, Italia|Via Roma 5, Milan, Italy
+1|Rua Augusta, 100, São Paulo - SP|Rua Augusta 100, São Paulo, Brazil
+1|ул. Ленина, д. 5, Москва|ул. Ленина, 5, Москва
+1|ул. Ленина, 5, Москва|улица Ленина, 5, Москва
+1|ul. Piękna 5, Warszawa|Piękna 5, 00-001 Warszawa
+1|ulica Piękna 5, Warszawa|ul. Piękna 5, Warsaw, Poland
+1|Kossuth Lajos u. 5, Budapest|Kossuth Lajos utca 5., Budapest
+1|1055 Budapest, Kossuth Lajos tér 1|Kossuth Lajos tér 1, Budapest, 1055
+1|1055 Budapest, Kossuth Lajos tér 1-3.|Budapest, Kossuth Lajos tér 1-3
+1|Kärntner Straße 5, 1010 Wien|Kärntner Str. 5, 1010 Vienna, Austria
+1|Kärntner Straße 5, A-1010 Wien|Kärntner Strasse 5, Vienna
+1|Storgata 5, 0155 Oslo|Storgata 5, Oslo, Norway
+1|Damrak 5, 1012 LG Amsterdam|Damrak 5, Amsterdam
+1|Damrak 5, 1012LG Amsterdam, Nederland|Damrak 5, 1012 LG, Amsterdam, The Netherlands
+1|Wetstraat 16, 1000 Brussel|Wetstraat 16, 1000 Brussels, Belgium
+1|12 King St., Toronto, ON M5H 1A1|12 King Street, Toronto, Ontario
+1|12 King Street West, Toronto|12 King St. W., Toronto, ON
+1|1 Infinite Loop, Cupertino, CA 95014|1 Infinite Loop, Cupertino, California
+1|1600 Amphitheatre Pkwy, Mountain View, CA|1600 Amphitheatre Parkway, Mountain View, CA 94043, USA
+1|Flat 3, 12 High Street, Leeds|12 High Street, Flat 3, Leeds
+1|Flat 3, 12 High Street, Leeds|12 High Street, Apartment 3, Leeds
+1|Unit 5, 12 Dock Road, Hull|12 Dock Road, Unit 5, Hull
+1|5/12 High Street, Sydney|Unit 5, 12 High Street, Sydney
+1|350 5th Ave, 34th Floor, New York|350 Fifth Avenue, Floor 34, New York, NY
+1|350 5th Ave Fl 34, New York|350 Fifth Avenue, 34th Floor, New York, NY
+1|P.O. Box 12, York|PO Box 12, York
+1|PO Box 12, York YO1 1AA|PO Box 12, York
+1|12 Saint John's Road, York|12 St Johns Road, York
+1|12 St. John's Road, York|12 St John's Rd, York
+1|12 King's Road, London|12 Kings Road, London SW3
+1|O'Connell Street 5, Dublin|5 O'Connell St, Dublin 1
+1|Rue de l'Église 5, Bruxelles|5 rue de l'Eglise, Brussels
+1|5 rue de l'Eglise, Paris|5, rue de l’Église, 75015 Paris
+1|1 Place de la Concorde, Paris|1 Pl. de la Concorde, 75008 Paris, France
+1|12 Bd Voltaire, Paris|12 boulevard Voltaire, 75011 Paris
+1|12 High Street, Leeds, West Yorkshire|12 High Street, Leeds
+1|12 High Street, Leeds, W Yorks LS1 1AA|12 High Street, Leeds LS1 1AA
+1|12 High Street, Headingley, Leeds|12 High Street, Leeds
+1|12 High St., Cork, Co. Cork|12 High Street, Cork, Ireland
+1|Marktplatz 1, Frankfurt am Main|Marktplatz 1, Frankfurt/Main
+1|Marktplatz 1, 60311 Frankfurt|Marktplatz 1, 60311 Frankfurt a. M.
+1|Marktplatz 1, Halle (Saale)|Marktplatz 1, 06108 Halle
+1|Bahnhofstr 5, Zürich|Bahnhofstrasse 5, 8001 Zuerich
+1|Königstraße 5, Köln|Koenigstrasse 5, Koeln
+1|Königstraße 5, Köln|Königstr. 5, Cologne
+1|Köln, Königstraße 5|Königstraße 5, Köln
+1|Berlin, Hauptstraße 5|Hauptstr. 5, Berlin
+1|10115 Berlin, Hauptstraße 5|Hauptstraße 5, 10115 Berlin
+1|London, 10 Downing Street|10 Downing Street, London
+1|Türkiye Cad. No:5 Ankara|Türkiye Caddesi No: 5, Ankara
+1|Москва, ул. Ленина, 5|ул. Ленина, 5, Москва
+1|Москва, ул. Ленина, д. 5|ул. Ленина, д. 5, г. Москва
+1|京都市中京区1-2|京都市中京区 1-2
+1|北京市朝阳区建国路88号|北京市 朝阳区 建国路88号
+1|Tokyo, Chiyoda, Marunouchi 1-2-3|1-2-3 Marunouchi, Chiyoda-ku, Tokyo
+1|12 Main Street, Washington, D.C.|12 Main St, Washington DC
+1|12 Main Street, Saint Petersburg, FL|12 Main St, St. Petersburg, Florida
+1|5 Main Road, Cape Town, South Africa|5 Main Rd, Kaapstad
+1|5 MG Road, Bengaluru|5 MG Road, Bangalore, Karnataka
+1|5 MG Road, Mumbai|5 M.G. Road, Bombay
+1|5 Nguyen Hue, Ho Chi Minh City|5 Nguyễn Huệ, Hồ Chí Minh
+1|5 Nguyen Hue, Saigon|5 Nguyen Hue, Ho Chi Minh City, Vietnam
+1|Hauptstr. 5a, Berlin|Hauptstraße 5 a, Berlin
+1|Hauptstr. 5A, Berlin|Hauptstraße 5a, Berlin
+1|12-14 High Street, York|12–14 High Street, York
+1|1 Main Street, York, England|1 Main Street, York, United Kingdom
+1|1 Main Street, Belfast, Northern Ireland|1 Main Street, Belfast, UK
+1|1 Main Street, York, U.K.|1 Main Street, York, UK
+1|1 Main Street; York; UK|1 Main Street, York, UK
+1|1 Main Street - York - UK|1 Main Street, York, UK
+1|Main Street 1, York|1 Main Street, York
+1|Eiffel Tower, Paris|Eiffel Tower, Champ de Mars, Paris
+1|One World Trade Center, New York|1 World Trade Center, New York, NY
+1|Twelve High Street, York|12 High Street, York
+1|Highway 99, Vancouver, BC|Hwy 99, Vancouver, British Columbia
+1|Kyiv, Khreshchatyk 5|Khreshchatyk St 5, Kiev
+1|5 Khreshchatyk Street, Kyiv|5 Khreshchatyk Street, Kiev, Ukraine
+1|Seestrasse 5, 8002 Zürich|Seestrasse 5, 8002 Zürich, CH
+1|Seestrasse 5, 8002 Zürich|Seestrasse 5, CH-8002 Zürich
+1|Seestrasse 5, Genève|Seestrasse 5, Geneva
+1|5 Sheikh Zayed Rd, Dubai|5 Sheikh Zayed Road, Dubai, UAE
+1|5 Sheikh Zayed Rd, Dubai|5 Sheikh Zayed Road, Dubai, U.A.E.
+1|12 High Street, York, YO1 7EP, UK|12 High St, York YO1 7EP
+1|Flat 3, 12 High Street, York|12 High Street, York
+1|12-14 High Street, York|12 High Street, York
+1|350 5th Ave, New York, NY 10118|350 Fifth Avenue, NYC
+1|1600 Pennsylvania Ave NW, Washington, DC 20500|1600 Pennsylvania Avenue NW, Washington DC
+1|Hauptstr. 5, 50667 Köln|Hauptstraße 5, Cologne, Germany
+1|Via Roma 5, 20121 Milano|Via Roma, 5, Milan, Italy
+1|10 Rue de Rivoli, 75004 Paris|10, rue de Rivoli, Paris
+1|York|York, UK
+1|Town Hall, York|York
+1|1 Main Street|1 Main Street, York
+1|Bahnhofstr. 12, 8001 Zürich|Bahnhofstrasse 12, Zurich, Switzerland
+1|Calle Mayor, 5, 28013 Madrid|Calle Mayor 5, Madrid
+1|Av. Paulista, 1578, São Paulo|Avenida Paulista 1578, Sao Paulo, Brazil
+1|The Hilton, Park Lane, London|Hilton Hotel, Park Lane, London
+1|Alexanderplatz, Berlin|Alexanderplatz, 10178 Berlin
+1|221B Baker Street, London|221b Baker St, London NW1 6XE
+1|Springfield, IL|Springfield, Illinois, USA
+1|Unit 4, 12 Dock Road, Hull|Unit 4, 12 Dock Rd, Hull HU1 2AB
+1|ul. Marszałkowska 10, 00-590 Warszawa|Marszałkowska 10, Warsaw, Poland
+1|Köln|Cologne
+1|Wien|Vienna, Austria
+1|12 King's Cross Road, London|12 Kings Cross Road, London
+1|Prinsengracht 263, 1016 GV Amsterdam|Prinsengracht 263, Amsterdam
+1|One Microsoft Way, Redmond, WA|1 Microsoft Way, Redmond, Washington
+1|Plaza Mayor 1, Salamanca|Pza. Mayor 1, Salamanca
+1|Stortorget 2, 111 29 Stockholm|Stortorget 2, Stockholm
+1|Oslo|Oslo kommune
+1|100 Main Street, Boston, MA|100 Main Street, Boston, Massachusetts 02110
+1|24 Sussex Drive, Ottawa, ON|24 Sussex Dr, Ottawa, Ontario, Canada
+1|Karl-Marx-Allee 1, 10178 Berlin|Karl Marx Allee 1, Berlin
+1|Plaça de Catalunya 1, Barcelona|Plaça de Catalunya, 1, 08002 Barcelona
+1|Königsallee 14, Düsseldorf|Koenigsallee 14, Duesseldorf
+1|10 Downing Street, London SW1A 2AA|10 Downing St, London, United Kingdom
+1|4 Privet Drive, Little Whinging, Surrey|4 Privet Dr, Little Whinging
+1|Unter den Linden 77, 10117 Berlin|Unter den Linden 77, Berlin, Germany
+1|1 Infinite Loop, Cupertino, CA 95014|1 Infinite Loop, Cupertino
+1|Mannerheimintie 13, 00100 Helsinki|Mannerheimintie 13, Helsinki, Finland
+1|Grote Markt 1, 2000 Antwerpen|Grote Markt 1, Antwerp
+1|Platz der Republik 1, 11011 Berlin|Platz der Republik 1, Berlin
+1|Ringstraße 20, Wien|Ringstr. 20, 1010 Wien, Austria
+1|8 Wall St, New York, NY|8 Wall Street, New York City
+1|Suite 200, 15 King St W, Toronto|15 King Street West, Suite 200, Toronto, ON
+1|15 King Street, Bristol|15 King Street, Bristol, Avon
+1|Camp Lemonnier, Djibouti|Camp Lemonnier
+1|Port of Odesa|Odesa port
+1|Hotel Adlon, Berlin|Adlon, Berlin
+1|King Abdulaziz Road, Jeddah|King Abdulaziz Rd, Jeddah, Saudi Arabia
+1|Sheikh Zayed Road, Dubai|Sheikh Zayed Rd., Dubai, UAE
+1|Praça do Comércio 1, Lisboa|Praça do Comércio 1, Lisbon, Portugal
+1|Rua Garrett 120, 1200-205 Lisboa|Rua Garrett, 120, Lisboa
+1|Khreshchatyk St 36, Kyiv|36 Khreshchatyk Street, Kyiv, Ukraine
+1|Nevsky Ave 28, Saint Petersburg|Nevsky Avenue 28, St. Petersburg, Russia
+1|Nørregade 10, 1165 København|Nørregade 10, København
+1|19 Cleveland Row, St. James's, London|19 Cleveland Row, London
+1|77 Massachusetts Ave, Cambridge, MA 02139|77 Massachusetts Avenue, Cambridge, Massachusetts
+2|PO Box 12345, York|PO Box 54321, York
+2|P.O. Box 1234, Leeds|P.O. Box 5678, Leeds
+2|PO Box 12, York|PO Box 45, York
+2|Postfach 1234, 10115 Berlin|Postfach 5678, 10115 Berlin
+2|BP 1234, Dakar|BP 4321, Dakar
+2|Apartado 1234, Madrid|Apartado 9876, Madrid
+2|Corrientes 1234, Buenos Aires|Corrientes 5678, Buenos Aires
+2|Rivadavia 4567, Buenos Aires|Rivadavia 1230, Buenos Aires
+2|Av. Corrientes 1234, Buenos Aires|Av. Corrientes 5678, Buenos Aires
+2|Carrera 7 # 71-21, Bogotá|Carrera 7 # 72-41, Bogotá
+2|Calle 72 # 10-07, Bogotá|Calle 72 # 11-45, Bogotá
+2|Calle 50 No. 12, Panama|Calle 50 No. 88, Panama
+2|House 5, Road 12, Dhaka|House 7, Road 12, Dhaka
+2|Road 12 House 5, Dhaka|Road 12 House 7, Dhaka
+2|House 12, Street 5, Islamabad|House 14, Street 5, Islamabad
+2|Villa 14, Street 23, Dubai|Villa 15, Street 23, Dubai
+2|Plot 12, Road 3, Nairobi|Plot 14, Road 3, Nairobi
+2|31-10 Steinway St, Queens, NY|31-08 Steinway St, Queens, NY
+2|37-11 35th Ave, Queens, NY|37-18 35th Ave, Queens, NY
+2|1-2-3 Ginza, Chuo, Tokyo|1-5-9 Ginza, Chuo, Tokyo
+2|Ginza 1-2, Chuo, Tokyo|Ginza 1-5, Chuo, Tokyo
+2|3/12 High Street, Sydney|5/12 High Street, Sydney
+2|12/3 High Street, Edinburgh|12/5 High Street, Edinburgh
+2|Hangar 3, Airport Road, Leeds|Hangar 4, Airport Road, Leeds
+2|Hangar 3, 1 Airport Road, Leeds|Hangar 4, 1 Airport Road, Leeds
+2|Pier 4, Harbour Road, Hull|Pier 5, Harbour Road, Hull
+2|Level 5, 1 Main Street, Perth|Level 6, 1 Main Street, Perth
+2|Third Floor, 1 Main Street|Fourth Floor, 1 Main Street
+2|Ground floor, 1 Main Street|First floor, 1 Main Street
+2|1/F, 8 Queen's Road, Hong Kong|3/F, 8 Queen's Road, Hong Kong
+2|Rm 501, 8 Queen's Road, Hong Kong|Rm 502, 8 Queen's Road, Hong Kong
+2|1 Raffles Place #05-01, Singapore|1 Raffles Place #06-01, Singapore
+2|Hauptstraße 5, Wohnung 3, Berlin|Hauptstraße 5, Wohnung 4, Berlin
+2|Calle Mayor 5, 3º A, Madrid|Calle Mayor 5, 4º A, Madrid
+2|Calle Mayor 5, piso 3, Madrid|Calle Mayor 5, piso 4, Madrid
+2|12 bis Rue de Rivoli, Paris|12 Rue de Rivoli, Paris
+2|12 bis Rue de Rivoli, Paris|12 ter Rue de Rivoli, Paris
+2|Highway 99 mile 12|Highway 99 mile 30
+2|Autopista 5 km 12, Chile|Autopista 5 km 30, Chile
+2|Street 271 No. 5, Phnom Penh|Street 271 No. 9, Phnom Penh
+2|ул. Ленина, 5, Москва|ул. Ленина, 7, Москва
+2|ул. Ленина, д. 5, Москва|ул. Ленина, д. 7, Москва
+2|ул. Ленина, д. 5, Москва|ул. Пушкина, д. 5, Москва
+2|улица Ленина, 5, Москва|улица Пушкина, 5, Москва
+2|улица Ленина, дом 5, Москва|улица Пушкина, дом 5, Москва
+2|улица Ленина 5, Москва|улица Пушкина 5, Москва
+2|проспект Мира, 5|проспект Ленина, 5
+2|вулиця Шевченка, 5, Київ|вулиця Франка, 5, Київ
+2|High Street, No. 5, York|Park Street, No. 5, York
+2|High Street, No 5, York|Park Street, No 5, York
+2|Via Roma, 5, Milano|Via Roma, 7, Milano
+2|Via Roma, 5, Milano|Via Roma 7, Milano
+2|Via Roma, 5, Milano|Via Dante, 5, Milano
+2|Via Roma, n. 5, Milano|Via Dante, n. 5, Milano
+2|Calle Mayor, 5, Madrid|Calle Goya, 5, Madrid
+2|Calle Mayor, nº 5, Madrid|Calle Goya, nº 5, Madrid
+2|C/ Mayor, 5, Madrid|C/ Goya, 5, Madrid
+2|Rua Augusta, 100, São Paulo|Rua Augusta, 900, São Paulo
+2|Rua Augusta, nº 100, São Paulo|Rua Consolação, nº 100, São Paulo
+2|Jalan Sudirman, No. 5, Jakarta|Jalan Thamrin, No. 5, Jakarta
+2|Jalan Sudirman No. 5, Jakarta|Jalan Thamrin No. 5, Jakarta
+2|شارع التحرير ٥، القاهرة|شارع التحرير ٧، القاهرة
+2|شارع التحرير، القاهرة|شارع الهرم، القاهرة
+2|شارع التحرير 5، القاهرة|شارع التحرير 7، القاهرة
+2|شارع التحرير 5, القاهرة|شارع الهرم 5, القاهرة
+2|رחוב הרצל 5, תל אביב|רחוב הרצל 7, תל אביב
+2|רחוב הרצל 5, תל אביב|רחוב אלנבי 5, תל אביב
+2|Οδός Ερμού 5, Αθήνα|Οδός Σταδίου 5, Αθήνα
+2|Οδός Ερμού, Αθήνα|Οδός Σταδίου, Αθήνα
+2|北京市朝阳区建国路88号|北京市朝阳区建国路99号
+2|朝阳区 建国路 88号, 北京|朝阳区 建国路 99号, 北京
+2|東京都千代田区丸の内1-2-3|東京都千代田区丸の内1-5-9
+2|東京都千代田区丸の内 1-2|東京都千代田区丸の内 1-5
+2|서울특별시 강남구 테헤란로 152|서울특별시 강남구 테헤란로 212
+2|서울특별시 강남구 테헤란로 152|서울특별시 강남구 역삼로 152
+2|서울특별시 강남구 테헤란로|서울특별시 강남구 역삼로
+2|12 Oak Grove, Leeds|12 Oak Road, Leeds
+2|12 Oak Trail, Austin, TX|12 Oak Lane, Austin, TX
+2|12 Park View, Leeds|12 Park Road, Leeds
+2|12 Park Rise, Leeds|12 Park Lane, Leeds
+2|12 Mill Walk, Leeds|12 Mill Street, Leeds
+2|12 Victoria Parade, Sydney|12 Victoria Street, Sydney
+2|12 Oak Loop, Austin, TX|12 Oak Drive, Austin, TX
+2|Hauptstraße 5, 1010 Wien|Hauptstraße 5, 1010 Lausanne
+2|Hauptstraße 5, 17039 Neddemin|Hauptstraße 5, 17039 Trollenhagen
+2|1 Place de l'Église, 51300 Marolles|1 Place de l'Église, 51300 Luxémont
+2|Town Hall, 1000 Brussels|Town Hall, 1000 Sofia
+2|Rue de l'Église 1, 1000 Bruxelles|Rue de l'Église 1, 1000 Lausanne
+2|1 Ocean Drive, Miami, FL|1 Ocean Drive, Miami Beach, FL
+2|1 Main Street, Newport|1 Main Street, Newport Beach
+2|1 High Street, Stratford|1 High Street, Stratford upon Avon
+2|1 High Street, Newcastle under Lyme|1 High Street, Newcastle upon Tyne
+2|100 Broadway, Brooklyn, NY|100 Broadway, New York, NY
+2|100 Broadway, Brooklyn|100 Broadway, Manhattan
+2|5 Atatürk Caddesi, Ankara|5 Atatürk Sokak, Ankara
+2|Atatürk Cad. No: 5, Ankara|Atatürk Cad. No: 7, Ankara
+2|Atatürk Cad. No:5, Ankara|Atatürk Cad. No:7, Ankara
+2|Kossuth utca 5, Budapest|Kossuth tér 5, Budapest
+2|Petőfi utca 5., Budapest|Petőfi utca 7., Budapest
+2|ul. Piękna 5, Warszawa|ul. Piękna 7, Warszawa
+2|ul. Piękna 5/3, Warszawa|ul. Piękna 5/4, Warszawa
+2|Vinohradská 1234/5, Praha|Vinohradská 1234/9, Praha
+2|Vinohradská 1234, Praha|Vinohradská 4321, Praha
+2|Storgata 5, Oslo|Storgata 5, Bergen
+2|Kungsgatan 5, Stockholm|Kungsgatan 5, Göteborg
+2|Mannerheimintie 5, Helsinki|Mannerheimintie 7, Helsinki
+2|Soi 11, Sukhumvit Road, Bangkok|Soi 21, Sukhumvit Road, Bangkok
+2|123/4 Sukhumvit Road, Bangkok|123/9 Sukhumvit Road, Bangkok
+2|Lot 5, Industrial Park, Dublin|Lot 6, Industrial Park, Dublin
+2|Dock 5, Port of Rotterdam|Dock 6, Port of Rotterdam
+2|Warehouse 3, Dock Road, Hull|Warehouse 4, Dock Road, Hull
+2|Gate B, Airport Way, Seattle|Gate C, Airport Way, Seattle
+2|Tower 1, Canada Square, London|Tower 2, Canada Square, London
+2|Tower A, 5 Main Street|Tower B, 5 Main Street
+2|Block 3, 5 Main Street|Block 4, 5 Main Street
+2|Corner of Main St and 5th Ave, York|Corner of Main St and 6th Ave, York
+2|Main St & 1st Ave, York|Main St & 2nd Ave, York
+2|Main St and Oak St, York|Main St and Elm St, York
+2|Main St / Oak St, York|Main St / Elm St, York
+2|12 King St E, Toronto|12 King St W, Toronto
+2|12 King Street East, Toronto|12 King Street West, Toronto
+2|East Street 5, York|West Street 5, York
+2|12 Upper Street, London|12 Lower Street, London
+2|12 Old Street, London|12 New Street, London
+2|12 Little Oak Street, York|12 Great Oak Street, York
+2|Old Town Hall, York|New Town Hall, York
+2|North Station, Boston|South Station, Boston
+2|Central Station, Glasgow|Queen Street Station, Glasgow
+2|Hilton Airport Hotel, Leeds|Hilton City Hotel, Leeds
+2|Hilton Garden Inn, York|Hilton Park Lane, York
+2|St Mary's Church, York|St John's Church, York
+2|Univ. Hospital, Leeds|St James Hospital, Leeds
+2|Terminal 2, Heathrow|Terminal 5, Heathrow
+2|Terminal 2, Heathrow Airport, London|Terminal 5, Heathrow Airport, London
+2|Site A, York|Site B, York
+2|Lager 1, Hamburg|Lager 2, Hamburg
+2|Room 5, Town Hall, York|Room 6, Town Hall, York
+2|Port of Hamburg|Port of Rotterdam
+2|Port Said|Port Louis
+2|1 Main Street, Vancouver, WA|1 Main Street, Vancouver, BC
+2|1 Main St, Cambridge, MA|1 Main St, Cambridge, UK
+2|1 Main St, Kansas City, KS|1 Main St, Kansas City, MO
+2|1 Main Street, Dublin 2|1 Main Street, Dublin 8
+2|1 Main Street, Dublin 2, Ireland|1 Main Street, Dublin 18, Ireland
+2|1 Rue de la Paix, 1er arrondissement, Paris|1 Rue de la Paix, 2e arrondissement, Paris
+2|1 Rue de la Paix, Paris 1er|1 Rue de la Paix, Paris 9e
+2|12 High Street, London N1|12 High Street, London E17
+2|12 High Street, London, N1|12 High Street, London, E17
+2|12 High St, Richmond, VA|12 High St, Richmond, Surrey
+2|12 High St, Richmond, Yorkshire|12 High St, Richmond, Surrey
+2|5 Station Road, Ashford, Kent|5 Station Road, Ashford, Middlesex
+2|5 Station Road, Newport, Gwent|5 Station Road, Newport, Essex
+2|Sector 5, Noida|Sector 62, Noida
+2|A-12, Sector 5, Noida|A-14, Sector 5, Noida
+2|Flat 5, Rose House, 12 Park Road|Flat 5, Lily House, 12 Park Road
+2|Rose House, 12 Park Road|Lily House, 12 Park Road
+2|1st Main Road, 5th Cross, Bangalore|1st Main Road, 6th Cross, Bangalore
+2|MG Road, Bangalore|MG Road, Pune
+2|Unit 5, Dock Road Industrial Estate|Unit 6, Dock Road Industrial Estate
+2|12345 Main St|12346 Main St
+2|10 Downing St|10 Downing Lane
+2|4 Privet Drive, Little Whinging|4 Privet Close, Little Whinging
+2|5 Station Approach, York|5 Station Road, York
+2|100 Main Street North, York|100 Main Street South, York
+2|Straße des 17. Juni 135, Berlin|Straße des 17. Juni 100, Berlin
+2|Straße des 17. Juni, Berlin|Straße des 18. Oktober, Berlin
+2|Platz der Republik 1, Berlin|Platz der Luftbrücke 1, Berlin
+2|Rue du 8 Mai 1945 5, Lyon|Rue du 8 Mai 1945 9, Lyon
+2|5 Rue du 8 Mai 1945, Lyon|9 Rue du 8 Mai 1945, Lyon
+2|Avenida 9 de Julio 100, Buenos Aires|Avenida 9 de Julio 900, Buenos Aires
+2|Via XX Settembre 5, Roma|Via XX Settembre 50, Roma
+2|Q7, Mannheim|Q6, Mannheim
+2|C4 12, Mannheim|C5 12, Mannheim
+2|12 High Street, York|14 High Street, York
+2|12 High Street, York|12 High Street, Leeds
+2|12 High Street, York|12 Low Street, York
+2|Hauptstraße 5, 50667 Köln|Hauptstraße 5, 53111 Bonn
+2|1 Broadway, New York, NY|1 Broadway, Denver, CO
+2|Unit 4, 12 Dock Road|Unit 5, 12 Dock Road
+2|Valence|Valencia
+2|Town Hall, Valence|Town Hall, Valencia
+2|Miami, FL|Miami Beach, FL
+2|Springfield, IL|Springfield, MA
+2|Newcastle, Australia|Newcastle, UK
+2|Gate 4, Port of Hull|Gate 7, Port of Hull
+2|Kilometre 14, Ruta 9|Kilometre 88, Ruta 9
+2|Lot 7, Industrial Estate, Leeds|Lot 9, Industrial Estate, Leeds
+2|Rynek 5, Kraków|Rynek 5, Wrocław
+2|Nevsky Prospekt 20, St Petersburg|Nevsky Prospekt 44, St Petersburg
+2|Halle (Saale)|Halle (Westfalen)
+2|15 Main St, Cork|15 Main St, Galway
+2|Av. Insurgentes Sur 1602, CDMX|Av. Insurgentes Sur 800, CDMX
+2|Kirchgasse 3, 8001 Zürich|Kirchgasse 3, 9000 St. Gallen
+2|Santiago, Chile|Santiago de Compostela, Spain
+2|Building 12, Camp Bastion|Building 14, Camp Bastion
+2|Shop 5, Mall of Emirates, Dubai|Shop 8, Mall of Emirates, Dubai
+2|Lagerstr. 10a, Bremen|Lagerstr. 10b, Bremen
+2|Strandvägen 7A, Stockholm|Strandvägen 7B, Stockholm
+2|24 Sussex Drive, Ottawa|24 Sussex Drive, Toronto
+2|Karl-Marx-Allee 1, Berlin|Karl-Marx-Straße 1, Berlin
+2|Plaça de Catalunya 1, Barcelona|Plaça d'Espanya 1, Barcelona
+2|Hotel Adlon, Berlin|Hotel Sacher, Wien
+2|Hilton, Berlin|Hilton, Munich
+2|Camp Bastion|Camp Lemonnier
+2|King Fahd Road, Riyadh|King Abdullah Road, Riyadh
+2|King Fahd Road, Riyadh|King Fahd Road, Jeddah
+2|Dock 3, Port of Odesa|Dock 9, Port of Odesa
+2|Warehouse 7, Dock Road, Hull|Warehouse 9, Dock Road, Hull
+2|Block 4, Gulshan, Karachi|Block 7, Gulshan, Karachi
+2|Sector 17, Chandigarh|Sector 22, Chandigarh
+2|Gulshan Avenue 50, Dhaka|Gulshan Avenue 90, Dhaka
+2|8 Wall St, New York, NY|8 Water St, New York, NY
+2|Suite 200, 15 King St W, Toronto|Suite 300, 15 King St W, Toronto
+2|15 King St W, Toronto|15 King St E, Toronto
+2|Grote Markt 1, Antwerpen|Grote Markt 1, Haarlem
+2|Grote Markt 1, Antwerpen|Groenplaats 1, Antwerpen
+2|Via del Corso 300, Roma|Via del Babuino 300, Roma
+2|Route 66 mile 4|Route 66 mile 40
+2|Khreshchatyk St 36, Kyiv|Khreshchatyk St 22, Kyiv
+2|55 Rue Saint-Honoré, Paris|55 Rue du Faubourg Saint-Honoré, Paris
+2|Lake House, Windermere|Hill House, Windermere
+2|The Old Mill, Ely|The Old Bakery, Ely
+2|Saint-Denis, France|Saint-Denis, Réunion
+2|Georgetown, Guyana|Georgetown, TX
+2|London, ON|London, UK
+2|Frankfurt (Oder)|Frankfurt am Main
+2|San José, Costa Rica|San Jose, CA
+2|Al-Rashid Street, Baghdad|Al-Mutanabbi Street, Baghdad
+2|Al Rashid St, Gaza|Al Wahda St, Gaza
+2|12 Green Lane, Leeds|12 Greenfield Lane, Leeds
+2|Building 5, Shevchenko St, Lviv|Building 8, Shevchenko St, Lviv
+2|Shevchenko St 5, Lviv|Shevchenko St 5, Poltava
+2|12 Upper High Street, Epsom|12 Lower High Street, Epsom
+2|Terminal A, Logan Airport, Boston|Terminal E, Logan Airport, Boston
+2|Apt 4B, 20 Elm St, Salem|Apt 4C, 20 Elm St, Salem
+2|#12-01, 5 Shenton Way, Singapore|#14-02, 5 Shenton Way, Singapore
+2|Kartal Mah. Gül Sok. No:3, İstanbul|Kartal Mah. Lale Sok. No:3, İstanbul
+2|Świętokrzyska 14, Warszawa|Świętokrzyska 30, Warszawa

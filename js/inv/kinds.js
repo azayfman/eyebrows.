@@ -260,7 +260,8 @@ Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerqu
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
-  LANDS = new Map(); // name -> [{ cc, box: [west, south, east, north] }]
+  LANDS = new Map(), // name -> [{ cc, box: [west, south, east, north] }]
+  ALL = []; // everything of that list that lies in one country: { names, kind, cc, box }
 let towns,
   rows = [], // [name, country, US state, latitude, longitude, people] of the places with 15,000 people or more
   named = null; // name -> rows
@@ -290,6 +291,7 @@ export const learnPlaces = (wait = 2500) =>
       import('../core/regions.js').then(({ REGIONS }) => {
         for (const l of REGIONS.trim().split('\n')) {
           const [names, kind, cc, , , ...box] = l.split('|');
+          if (cc) ALL.push({ names, kind, cc, box: box.map(Number) });
           if (
             !cc ||
             !/^(?:State|Province|Region|Canton|Country of|County|Republic|Emirate|Islands?|Prefecture|Auto|Union T)/.test(kind)
@@ -388,13 +390,13 @@ export const surnameFirst = (a, b) =>
   !isPlace(b);
 /* Names of families that are common and that names.js does not have. */
 const FAMILIES = new Set(
-    'adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann andreasen chowdhury georgiou mensah atkinson carlson davidson dawson dickson ferguson gibson hanson hutchinson janssen larson lawson mccarthy mckenzie mclean morrison nelson olson patterson peterson richardson stevenson thomson abdullah adeyemi agarwal aguilar ahmad ahmed ali almeida alves aydin balogh banerjee barbieri barbosa baumann beck berg berger bertrand blanc bonnet boyer bruno burke byrne caruso carvalho castillo castro celik cerny chan cheng chevalier cho claes colombo conti cruz cunha das dekker delgado dias dijkstra dogan doyle dvorak engel esposito eze farkas fernandes ferreira flores fontaine fontana fournier franke friedrich gauthier giordano girard gomes goncalves grant greco guerin gunther hahn hartmann hassan herrera hofmann holm horvath huber hunt hunter hussein ibrahim inoue ito iyer jacobs joshi jung kaiser kang keller khalil kilic kimura kiss klein knight kobayashi kovacs kowalczyk kraus krause krawczyk kruger kucera laine lambert lange laurent lefevre lehmann lemaire liang lim lombardi lopes lund maes maier makela malik mancini mansour mariani martin martins matsumoto mayer mazur medina mehta meier meijer mendes mendoza mercier mertens mishra mohamed mohammed molina molnar monteiro morales moreira mulder munoz nagy nair nakamura navarro novotny nunes okafor okeke ortega ortiz owens ozdemir ozturk peeters perrin perry peters petit pinto popa prochazka radu rahman ramos rao reddy reis ribeiro rinaldi rivera rizzo rocha rodrigues romero ross roth roussel roux ryan sahin sanders santoro sasaki schafer schmid schmitt schmitz schreiber schulze shah shaw siddiqui smit soares sommer sousa stan stein stone svoboda szabo tan teixeira toth varga vargas verma vermeulen vieira vogel walsh webb wells west willems winkler winter wojcik wolf wong wouters yamada yamamoto yildirim yildiz yoshida'.split(
+    'melnyk mukherjee subramanian adebayo boateng mbeki dlamini campbell macdonald mcdonald haddad khoury levi friedman sithole wijaya santoso reyes adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann andreasen chowdhury georgiou mensah atkinson carlson davidson dawson dickson ferguson gibson hanson hutchinson janssen larson lawson mccarthy mckenzie mclean morrison nelson olson patterson peterson richardson stevenson thomson abdullah adeyemi agarwal aguilar ahmad ahmed ali almeida alves aydin balogh banerjee barbieri barbosa baumann beck berg berger bertrand blanc bonnet boyer bruno burke byrne caruso carvalho castillo castro celik cerny chan cheng chevalier cho claes colombo conti cruz cunha das dekker delgado dias dijkstra dogan doyle dvorak engel esposito eze farkas fernandes ferreira flores fontaine fontana fournier franke friedrich gauthier giordano girard gomes goncalves grant greco guerin gunther hahn hartmann hassan herrera hofmann holm horvath huber hunt hunter hussein ibrahim inoue ito iyer jacobs joshi jung kaiser kang keller khalil kilic kimura kiss klein knight kobayashi kovacs kowalczyk kraus krause krawczyk kruger kucera laine lambert lange laurent lefevre lehmann lemaire liang lim lombardi lopes lund maes maier makela malik mancini mansour mariani martin martins matsumoto mayer mazur medina mehta meier meijer mendes mendoza mercier mertens mishra mohamed mohammed molina molnar monteiro morales moreira mulder munoz nagy nair nakamura navarro novotny nunes okafor okeke ortega ortiz owens ozdemir ozturk peeters perrin perry peters petit pinto popa prochazka radu rahman ramos rao reddy reis ribeiro rinaldi rivera rizzo rocha rodrigues romero ross roth roussel roux ryan sahin sanders santoro sasaki schafer schmid schmitt schmitz schreiber schulze shah shaw siddiqui smit soares sommer sousa stan stein stone svoboda szabo tan teixeira toth varga vargas verma vermeulen vieira vogel walsh webb wells west willems winkler winter wojcik wolf wong wouters yamada yamamoto yildirim yildiz yoshida'.split(
       ' ',
     ),
   ),
   /* How names of families end, and those of firms hardly ever: Andersen, Johansson, Virtanen, Ionescu, Shevchenko, Papadopoulos. */
   LIKE_FAMILY =
-    /^o['’]\p{L}{4,}$|[^aeious]sen$|(?<!eric)sson$|[aeiou][a-z]*nen$|escu$|enko$|opoulos$|akis$|[ai]dis$|ovic$|[a-z]{3}[cs]k[iy]$|[a-z]{3}[oe]v$|[a-z]{2}(?:tr|ts|k|l|an|in)ova$(?<!(?:casa|villa|terra|pesca)nova)|shvili$|[a-z]{2}dze$|[a-z]{2}yan$|[a-z]{3}ez$/iu,
+    /^o['’]\p{L}{4,}$|[^aeious]sen$|(?<!eric)sson$|[aeiou][a-z]*nen$|[eo]wska$|[kq](?:u|v)ist$|escu$|enko$|opoulos$|akis$|[ai]dis$|ovic$|[a-z]{3}[cs]k[iy]$|[a-z]{3}[oe]v$|[a-z]{2}(?:tr|ts|k|l|an|in)ova$(?<!(?:casa|villa|terra|pesca)nova)|shvili$|[a-z]{2}dze$|[a-z]{2}yan$|[a-z]{3}ez$/iu,
   /* Forms that are written with a comma and dots. “Lindqvist, A.B.” is somebody, and hardly ever a firm. */
   COMMA = /^(?:S\.\s?[ALCEP]\.?|[NB]\.\s?V\.?|L\.\s?P\.?|P\.\s?C\.?|N\.\s?A\.?)$/i;
 /** Whether “S.A.” behind a name and a comma is rather the first letters of somebody's names: “Smith, S.A.”, and not “Repsol, S.A.”. */
@@ -490,6 +492,10 @@ export const townsNamed = name => {
 export const isProvince = name => LANDS.has(fold(name));
 /** The states, provinces and regions of a name in any of their spellings: [{ cc, box: [west, south, east, north] }]. */
 export const regionsOf = name => LANDS.get(fold(name)) || [];
+/** How much of the lists of places is here already, as a text that changes when more of them comes. */
+export const learned = () => `${rows.length} ${ALL.length} ${CALLED.length}`;
+/** All that has a name inside one country in the list of regions, rivers and mountains too: [{ names, kind, cc, box }]. */
+export const allRegions = () => ALL;
 /** Whether a name is in the list of places with 15,000 people or more. */
 export const isSomewhere = name => placesOf(name).length > 0;
 /**
@@ -994,7 +1000,7 @@ export function keyOf(kind, label) {
    A name alone does not say that two things are the same. Their numbers, years of life, positions and dates do. */
 /** Details that belong to one thing only: equal ones make two items the same, whatever they are called. */
 const NUMBERS =
-  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number|Registration|Tail number|Number plate|VIN|Serial number)$/i;
+  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number|Registration|Tail number|Number plate|VIN|Serial number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
 const ALIKE = {
   imo: 'imo number',
   'mmsi number': 'mmsi',
@@ -1017,13 +1023,29 @@ const REGISTERED = /^(registration|tail)/i,
   // the serial number beside a person or a company is that of a row, a payment or a paper
   // and a registration beside a person that of a car, or for an event
   NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i };
+const numberKeys = new Map(), // the name of a detail -> that of the number it is, or ''
+  numberKey = k => {
+    let p = numberKeys.get(k);
+    if (p === undefined) {
+      p = plainKey(k);
+      if (!NUMBERS.test(p)) p = '';
+      if (numberKeys.size > 5000) numberKeys.clear();
+      numberKeys.set(k, p);
+    }
+    return p;
+  };
 /** The numbers of an item as ["LEI", value] pairs. kind: what the item is, if that is known. */
-export const numbersOf = (facts, kind = '') =>
-  Object.entries(facts || {}).flatMap(([k, v]) => {
-    const p = plainKey(k),
-      n = NUMBERS.test(p) && !(REGISTERED.test(p) && !MARKED.test(v)) && !NOT_THEIRS[kind]?.test(p) && tidyNo(p, v);
-    return n ? [[ALIKE[p.toLowerCase()] || p.toLowerCase(), n]] : [];
-  });
+export const numbersOf = (facts, kind = '') => {
+  const out = [];
+  // a list can have thousands of things of one name, and each of them is held against all the others
+  for (const k in facts) {
+    const p = numberKey(k);
+    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p)) continue;
+    const n = tidyNo(p, facts[k]);
+    if (n) out.push([ALIKE[p.toLowerCase()] || p.toLowerCase(), n]);
+  }
+  return out;
+};
 const valuesOf = (facts, name) =>
   Object.entries(facts || {})
     .filter(([k]) => plainKey(k) === name)

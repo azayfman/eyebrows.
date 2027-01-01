@@ -215,6 +215,7 @@
   .crimeboard select,
   .crimeboard input[type='search'],
   .crimeboard .pill,
+  .board:has(.crimeboard) .tabs button,
   .crimelists .btn.sm,
   .side .panel .crimelists .btn.sm,
   .crimetrend > summary,

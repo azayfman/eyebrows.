@@ -2249,7 +2249,7 @@ const jobs = [
     ]);
     check('it fits a narrow phone', wide[0] <= wide[1] && wide[2] <= 1, wide);
     const small = await p.evaluate(() =>
-      [...document.querySelectorAll('.crimeboard button, .crimeboard select, .crimeboard input')]
+      [...document.querySelectorAll('.crimeboard button, .crimeboard select, .crimeboard input, .board [role=tab]')]
         .map(b => [b.innerText || b.ariaLabel, b.getBoundingClientRect()])
         .filter(([, r]) => r.width && (r.width < 32 || r.height < 39.5))
         .map(([n]) => n),

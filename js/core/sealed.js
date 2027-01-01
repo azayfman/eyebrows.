@@ -43,7 +43,9 @@ async function openFile(body, id, type) {
   return new Blob(out, { type: type || '' });
 }
 /** A record as it goes into the database: its number, for evidence that of its case, and the rest sealed. */
-async function close(s, { blob, ...v }) {
+async function close(s, whole) {
+  if (!caseLock.on() || caseLock.lock().off) return whole; // the lock is being taken off
+  const { blob, ...v } = whole;
   const [iv, data] = await seal(text.encode(JSON.stringify(v)), `${s} ${v.id}`);
   return {
     id: v.id,
@@ -82,19 +84,30 @@ export async function all(s, l, bare) {
   return out;
 }
 export const one = (s, r) => open(s, r);
-export const write = async (s, v) => raw.put(s, await close(s, v));
+/** Tries until f() gives something: it gives nothing when another tab was quicker. */
+async function until(f) {
+  for (let i = 0; i < 40; i++) {
+    const r = await f();
+    if (r) return r;
+    await new Promise(ok => setTimeout(ok, 5 * i));
+    // the database was emptied under a tab that is still open
+    if (i === 20 && caseLock.on()) await raw.add('cases', { id: caseLock.ID, lock: caseLock.lock() });
+  }
+  throw new Error('Another tab keeps changing it');
+}
+export const write = (s, v) => until(async () => raw.swap(s, 'any', await close(s, v)));
 /**
  * Reads a record and writes f(record) back. Opening and sealing take a moment, in which the database cannot be held, so it is only
  * written when nobody else has changed it meanwhile. Otherwise f gets to see the newer one.
  */
-export async function change(s, id, f) {
-  for (let i = 0; i < 30; i++) {
-    const was = await raw.get(s, id),
-      out = f(await open(s, was));
-    if (!out || (await raw.swap(s, was, await close(s, out)))) return out;
-  }
-  throw new Error('Another tab keeps changing it');
-}
+export const change = async (s, id, f) =>
+  (
+    await until(async () => {
+      const was = await raw.get(s, id),
+        out = f(await open(s, was));
+      return (!out || (await raw.swap(s, was, await close(s, out)))) && { out };
+    })
+  ).out;
 
 /** Seals what still lies open, or opens everything when the lock is being taken off. Gives how many records it could not do. */
 let settling = null;
@@ -115,7 +128,7 @@ export const settle = () =>
               next = off ? v : await close(s, r);
             // nothing is written over before it is sure that it can be read again
             if (!off && !same(r, await open(s, next))) throw new Error('It does not open again');
-            await raw.swap(s, r, next);
+            await raw.swap(s, r, next); // if somebody was quicker, the next turn looks at it again
             opened.clear(); // these were only looked at
           } catch (e) {
             console.error(`${s} ${id} stays as it was`, e);
@@ -176,7 +189,7 @@ export async function enter(typed) {
   await raw.put('cases', { id: caseLock.ID, lock: l }); // should it be missing there
   const done = settle(); // what was cut off the last time goes on
   if (!l.off) done.catch(console.error);
-  else if (!(await done)) return (await end(), how);
+  else if (!(await done) && (await end())) return how;
   dispatchEvent(new Event('hb:cases'));
   return how;
 }
@@ -192,18 +205,18 @@ export async function newSpare() {
   return code;
 }
 const end = async () => {
-  await raw.del('cases', caseLock.ID);
+  if (!(await raw.unlock())) return false;
   setLock();
   holdKey();
   dispatchEvent(new Event('hb:cases')); // they can be read in this tab, whatever was before
+  return true;
 };
 /** Takes the lock off: everything lies open again. */
 export async function stop() {
   await calm();
   const l = caseLock.lock();
   await keepLock({ ...l, off: true });
-  const left = await settle();
-  if (!left) return end();
+  for (let i = 0; i < 5; i++) if (!(await settle()) && (await end())) return;
   await keepLock(l);
   settle().catch(console.error);
   throw new Error(

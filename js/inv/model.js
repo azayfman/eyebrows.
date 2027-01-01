@@ -153,6 +153,7 @@ const tell = m => tabsLink?.postMessage({ ...m, from: PAGE });
 const waiting = new Set(), // cases with changes that are not stored yet
   gone = new WeakSet(); // cases that were deleted: nothing may bring them back
 let timer,
+  writes = 0, // how many were begun so far
   writing = Promise.resolve(true);
 export const state = { ok: true, error: '' };
 export const isGone = c => gone.has(c);
@@ -199,8 +200,10 @@ function rebase(was, now) {
       l[i].s = JSON.stringify(combine(base, JSON.parse(l[i].s), theirs));
     }
 }
-async function write(c, mine) {
-  const was = known(c);
+async function write(c) {
+  // as it is now: what another tab has changed may have come in while this waited for its turn
+  const mine = copyOf(c),
+    was = known(c);
   let mixed = false;
   try {
     const saved = await idb.change('cases', mine.id, now => {
@@ -246,8 +249,8 @@ export function flush() {
   for (const c of [...waiting]) {
     waiting.delete(c);
     if (empty(c) || gone.has(c)) continue;
-    const mine = copyOf(c);
-    jobs.push((writing = writing.then(() => write(c, mine))));
+    writes++;
+    jobs.push((writing = writing.then(() => write(c))));
   }
   return jobs.length ? Promise.all(jobs).then(l => l.every(Boolean)) : writing;
 }
@@ -327,9 +330,13 @@ tabsLink?.addEventListener('message', async ({ data: m }) => {
   if (m.saved) {
     emit('cases');
     const c = live(m.saved);
-    if (!c || m.rev <= known(c).rev || waiting.has(c)) return; // a tab with changes of its own combines when it saves
-    const now = await idb.get('cases', c.id).catch(() => null);
-    if (!now || live(m.saved) !== c || waiting.has(c) || now.rev <= known(c).rev) return;
+    if (!c) return;
+    // what is being written here at this moment is in the case but not in the stored copy, and must not be taken for deleted there
+    for (let w; w !== writing;) await (w = writing);
+    if (m.rev <= known(c).rev || waiting.has(c)) return; // a tab with changes of its own combines when it saves
+    const begun = writes,
+      now = await idb.get('cases', c.id).catch(() => null);
+    if (!now || live(m.saved) !== c || waiting.has(c) || begun !== writes || now.rev <= known(c).rev) return;
     seen.set(c, { rev: now.rev, base: copyOf(now) });
     adopt(c, copyOf(c), now);
   }

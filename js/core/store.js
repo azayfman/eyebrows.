@@ -162,8 +162,10 @@ export const casesOpen = async () => {
   if (await caseLock.closed()) await (await import('../caselock.js')).ask();
 };
 export class Locked extends Error {
-  name = 'Locked';
-  message = 'Your cases are locked.';
+  constructor(words = 'Your cases are locked.') {
+    super(words);
+    this.name = 'Locked';
+  }
 }
 /* What a passphrase has opened does not stay open for weeks, as a tab on a phone does: after some hours without a touch it is
    locked again, and a tab that wakes up looks first. */
@@ -189,7 +191,8 @@ export function guard(onShut) {
       if (!cases) return;
       // pressed in another tab, which has saved first. After a long sleep the newest changes are saved here.
       if (get('caseshut', 0) > at) forgetCases();
-      else if (late) Promise.allSettled([...leaving].map(f => f())).then(forgetCases);
+      else if (late)
+        Promise.race([Promise.allSettled([...leaving].map(f => f())), new Promise(r => setTimeout(r, 5000))]).then(forgetCases);
     };
   look();
   let noted = 0;
@@ -253,7 +256,10 @@ function db() {
     throw e;
   }));
 }
-/** f gets the store and may return a request (its result is returned) or an object { out } filled in later. */
+/**
+ * st: the store, or several of them. f gets the first one and the transaction, and may return a request (its result is returned) or an
+ * object { out } filled in later.
+ */
 const run = (st, mode, f) =>
   attempt(st, mode, f).catch(async e => {
     // no room left: the files of the Universe can be fetched again, somebody's work cannot
@@ -268,20 +274,20 @@ const attempt = async (st, mode, f) => {
     t.oncomplete = () => res(q && 'out' in q ? q.out : q?.result);
     // a full disk ends in "abort" without "error", so both have to be heard
     t.onerror = t.onabort = () => rej(t.error || new DOMException('The browser stopped the save', 'AbortError'));
-    q = f(t.objectStore(st));
+    q = f(t.objectStore([st].flat()[0]), t);
   });
 };
 /* A private window in Safari refuses to store files, but it does store their bytes. */
 const whole = v => (v?.bytes ? { ...v, blob: new Blob([v.bytes], { type: v.type || '' }), bytes: undefined } : v);
-/** Writes a record the way f(store, record) does, and if the browser takes no files, once more with the bytes of its file. */
+/** Writes a record the way f(store, record, transaction) does, and if the browser takes no files, once more with the bytes of its file. */
 async function stow(s, v, f) {
   try {
-    return await run(s, 'readwrite', o => f(o, v));
+    return await run(s, 'readwrite', (o, t) => f(o, v, t));
   } catch (e) {
     const k = ['blob', 'body'].find(k => v[k] instanceof Blob);
     if (!k || e?.name === 'QuotaExceededError') throw e;
     const bytes = await v[k].arrayBuffer();
-    return run(s, 'readwrite', o => f(o, k === 'blob' ? { ...v, blob: undefined, bytes } : { ...v, body: bytes }));
+    return run(s, 'readwrite', (o, t) => f(o, k === 'blob' ? { ...v, blob: undefined, bytes } : { ...v, body: bytes }, t));
   }
 }
 const unchanged = (a, b) =>
@@ -300,14 +306,36 @@ export const raw = {
       () => false,
     ),
   del: (s, id) => run(s, 'readwrite', o => o.delete(id)),
-  /** Writes v in the place of was. False when what is there is not that any more. */
+  /**
+   * Writes v in the place of was, or of anything when was is 'any'. False when what is there has changed. A sealed record is only written
+   * while the lock is in the database, and unlock() takes that away only when nothing sealed is left, or a tab that was slow could leave
+   * something behind that nobody can open any more.
+   */
   swap: (s, was, v) =>
-    stow(s, v, (o, v) => {
+    stow(v.iv ? [s, 'cases'] : s, v, (o, v, t) => {
       const box = { out: false },
-        q = o.get(v.id);
-      q.onsuccess = () => {
-        box.out = unchanged(was, q.result);
-        if (box.out) o.put(v);
+        write = () => {
+          const q = o.get(v.id);
+          q.onsuccess = () => {
+            box.out = was === 'any' || unchanged(was, q.result);
+            if (box.out) o.put(v);
+          };
+        };
+      if (v.iv) {
+        const l = t.objectStore('cases').get(caseLock.ID);
+        l.onsuccess = () => l.result && !l.result.lock.off && write();
+      } else write();
+      return box;
+    }),
+  /** Takes the lock out of the database. False when something sealed is left. */
+  unlock: () =>
+    run(['cases', 'files'], 'readwrite', (o, t) => {
+      const box = { out: false },
+        cases = o.getAll(),
+        files = t.objectStore('files').getAll();
+      files.onsuccess = () => {
+        box.out = ![...cases.result, ...files.result].some(x => x.iv);
+        if (box.out) o.delete(caseLock.ID);
       };
       return box;
     }),

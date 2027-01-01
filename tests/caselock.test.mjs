@@ -209,10 +209,36 @@ await together(
       );
       await typeIt(q, 'another long one');
       await graph(q);
-      /* off again */
+      /* off again, while the other tab goes on writing */
+      await q.evaluate(() => {
+        window.WROTE = (async () => {
+          const { idb } = await import('./js/core/store.js');
+          let n = 0;
+          for (; !window.ENOUGH; n++) {
+            await idb.put('cases', { id: `busy-${n}`, name: 'Busy', nodes: [], edges: [], rev: 1 });
+            await idb.change('cases', 'busy-0', c => ({ ...c, rev: n + 1, name: `Busy ${n}` }));
+          }
+          return n;
+        })();
+      });
+      await q.waitForTimeout(150);
       p.once('dialog', d => d.accept());
       await p.click('dialog button:text-is("Take the lock off")');
       await p.waitForSelector('dialog button:text-is("Lock my cases")', { timeout: 20000 * SLOW });
+      await q.waitForTimeout(150);
+      const many = await q.evaluate(() => ((window.ENOUGH = true), window.WROTE)),
+        kept = await p.evaluate(async () => {
+          const { raw, idb } = await import('./js/core/store.js'),
+            l = await raw.all('cases'),
+            busy = l.filter(c => c.id.startsWith('busy-'));
+          for (const c of busy) await idb.del('cases', c.id);
+          return { sealed: l.filter(c => c.iv).length, busy: busy.length, last: busy.find(c => c.id === 'busy-0').rev };
+        });
+      check(
+        'what another tab writes meanwhile is not left behind locked',
+        many > 2 && !kept.sealed && kept.busy === many && kept.last === many,
+        [many, kept],
+      );
       const after = await all(p);
       check(
         'without the lock everything is as it was',
@@ -227,6 +253,61 @@ await together(
       check('the other tab goes on too', (await add(q, 'After the lock')) && (await names(p)).includes('After the lock'));
       check('on and off without errors', !errs.length && !errs2.length, [errs, errs2]);
     },
+    /* two tabs that write into one case without a pause, without the lock and with it */
+    ...[false, true].map(locked => async () => {
+      const c = await context(br, { kept: true }),
+        { p, errs } = await open(c, base, '#/investigate/graph');
+      await graph(p);
+      const id = await p.evaluate(async pass => {
+        const G = await import('./js/inv/model.js');
+        await G.fresh();
+        G.M.c.name = 'Race';
+        G.add('org', 'First', {});
+        G.changed();
+        await G.flush();
+        if (pass) await (await import('./js/core/sealed.js')).start(pass);
+        return G.M.c.id;
+      }, locked && PASS);
+      const { p: q, errs: errs2 } = await open(c, base, '#/investigate/graph');
+      if (locked) {
+        await q.waitForSelector(asked, { timeout: 20000 * SLOW });
+        await typeIt(q, PASS);
+      }
+      await graph(q);
+      const go = (p, t) =>
+          p.evaluate(async t => {
+            const G = await import('./js/inv/model.js');
+            for (let i = 0; i < 30; i++) {
+              G.add('org', `${t} ${i}`, {});
+              G.changed();
+              if (i % 2) G.flush();
+              await new Promise(r => setTimeout(r, (i * 7) % 13));
+            }
+            await G.flush();
+          }, t),
+        full = p =>
+          p
+            .waitForFunction(
+              async id => {
+                const G = await import('./js/inv/model.js'),
+                  { idb } = await import('./js/core/store.js');
+                return G.M.c.nodes.length === 61 && (await idb.get('cases', id)).nodes.length === 61;
+              },
+              id,
+              { timeout: 10000 * SLOW },
+            )
+            .then(
+              () => true,
+              () => false,
+            );
+      await Promise.all([go(p, 'P'), go(q, 'Q')]);
+      check(
+        `two tabs that write without a pause lose nothing, ${locked ? 'with' : 'without'} the lock`,
+        (await full(p)) && (await full(q)),
+        await Promise.all([p, q].map(x => x.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.length))),
+      );
+      check('and make no errors', !errs.length && !errs2.length, [errs, errs2]);
+    }),
     /* what goes wrong */
     async () => {
       const c = await context(br, { kept: true, ...phone }),

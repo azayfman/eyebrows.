@@ -37,6 +37,7 @@ import {
   sizeOf,
   isPlace,
   IN_BRITAIN,
+  landOf,
   abroad,
   placeIn,
   OLD,
@@ -509,9 +510,9 @@ function goesWith(group, x) {
   // “Miami, Oklahoma” is a small town, whatever the large one is called, and “León, Mexico” one of several. “Tokyo, Singapore” are two
   if (m < n)
     return m > 0
-      ? !!countryOf(x) && countryOf(x) === landOfArea(areaOf(a))
+      ? !!countryOf(x) && countryOf(x) === landOf(a)
       : lies(a.replace(CITY, ''), x) !== false || !townsNamed(x).some(c => c[1] === codeOf(x));
-  if (m > n) return group.length < 2 && (m < 2 || n !== 1 || countryOf(a) === landOfArea(areaOf(x))) && lies(x, a) === true;
+  if (m > n) return group.length < 2 && (m < 2 || n !== 1 || countryOf(a) === landOf(x)) && lies(x, a) === true;
   // “Georgia, USA”, “Kreuzberg, Berlin”
   return m === 2 ? a === 'georgia' && countryOf(x) === USA : m < 1 && inside(a.replace(CITY, ''), x) === true;
 }
@@ -587,18 +588,20 @@ const capital = x => x.replace(/(^| )\p{L}/gu, c => c.toUpperCase()),
     ['state of victoria', 'Victoria, Australia'],
   ]),
   placeName = x =>
-    x.includes(', ')
-      ? partsOf(x)
-          .map(placeName)
-          .map(capital)
-          .join(', ')
-          .replace('Georgia, United States', 'Georgia')
-          .replace('Victoria, Australia, Australia', 'Victoria, Australia')
-      : (
-          SAID.get(x) ||
-          (!CITY.test(x) && (STATES[stateOf(x)] || PROVINCES.get(provinceOf(x))?.name || countryOf(x))) ||
-          (isPlace(x) ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '') : x)
-        ).replace(/ SAR China$/, ''),
+    IN_BRITAIN.test(x)
+      ? capital(x)
+      : x.includes(', ')
+        ? partsOf(x)
+            .map(placeName)
+            .map(capital)
+            .join(', ')
+            .replace('Georgia, United States', 'Georgia')
+            .replace('Victoria, Australia, Australia', 'Victoria, Australia')
+        : (
+            SAID.get(x) ||
+            (!CITY.test(x) && (STATES[stateOf(x)] || PROVINCES.get(provinceOf(x))?.name || countryOf(x))) ||
+            (isPlace(x) ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '') : x)
+          ).replace(/ SAR China$/, ''),
   /** A word of the question in quotation marks, and each of several places in its own. */
   quoted = x =>
     orsOf(x)
@@ -1266,6 +1269,7 @@ const DOUBT = {
   twin: 'There is also a town of that name somewhere else, and nothing says which of them is meant',
   capital: '“Washington” can be the US state or the capital, Washington, DC',
   town: 'Only the town is written there, and not the country or state',
+  britain: 'It is in the United Kingdom, and nothing says in which part of it',
   part: 'It is in New York City, and nothing says in which part of it',
   name: 'Only the name says it, and nothing else says where that is',
   land: 'The town has the name of the country or state around it, and nothing says which of them is meant',

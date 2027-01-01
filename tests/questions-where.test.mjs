@@ -578,7 +578,7 @@ const MORE = [
     [
       [IN + 'London, England?', 'Thames', true],
       [IN + 'London, Canada?', 'Dufferin,Talbot', true],
-      [IN + 'London, Ontario?', 'Talbot', false, 'Dufferin'],
+      [IN + 'London, Ontario?', 'Talbot,Dufferin', true],
       [IN + 'Paris, France?', 'Matignon', true],
       [IN + 'Paris, Tennessee?', 'Poplar', true],
       [IN + 'Moscow, Russia?', 'Tverskaya', true],
@@ -612,6 +612,34 @@ const MORE = [
       [IN + 'Scotland?', '', false],
       [IN + 'Norway?', 'Oslofjord,Acme (Norway)', true],
       ['Which companies mention Ohio?', 'Ohio Art,Ohio Gas', true],
+    ],
+  ],
+  // the parts of the United Kingdom by a town, a postcode at the border or nothing, and what only has a British postcode
+  [
+    [
+      ['Clyde', '5 Queen Street, Glasgow, UK'],
+      ['Forth', { City: 'Edinburgh', Country: 'United Kingdom' }],
+      ['Nith', '133 High Street, Dumfries DG1 2QT'],
+      ['Gala', 'Town Hall Square, Galashiels TD1 1BA'],
+      ['Mold', 'Chester Road 5, Mold CH7 1AP'],
+      ['Taff', '1 High Street, Cardiff, United Kingdom'],
+      ['Lagan', '5 Royal Avenue, Belfast, UK'],
+      ['Irwell', '12 Deansgate, Manchester, UK'],
+      ['Dee', 'Watergate Street, Chester CH1 2LE'],
+      ['Wye', 'Lion Street, Hay-on-Wye HR3 5AD'],
+      ['Mill', '10 Station Road, Ashby, UK'],
+      ['Rock', '57/63 Line Wall Road, Gibraltar GX11 1AA'],
+      ['Glategny', '1 Glategny Esplanade, St Peter Port GY1 1WR'],
+    ],
+    [
+      [IN + 'England?', 'Irwell,Dee', false, 'Wye,Mill'],
+      [IN + 'Scotland?', 'Clyde,Forth,Nith,Gala', false, 'Mill'],
+      [IN + 'Wales?', 'Mold,Taff', false, 'Wye,Mill'],
+      [IN + 'Northern Ireland?', 'Lagan', false, 'Mill'],
+      [IN + 'Edinburgh, Scotland?', 'Forth', true],
+      [IN + 'the United Kingdom?', 'Clyde,Forth,Nith,Gala,Mold,Taff,Lagan,Irwell,Dee,Wye,Mill', true],
+      [IN + 'Gibraltar?', 'Rock', true],
+      [IN + 'Guernsey?', 'Glategny', true],
     ],
   ],
 ];

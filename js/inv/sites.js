@@ -14,7 +14,7 @@ import {
   isSomewhere,
   inside,
 } from './kinds.js';
-import { zipState, areaLand, landByZip, hasAreas, inEnglish } from './addresses.js';
+import { zipState, areaLand, landByZip, hasAreas, inEnglish, partOfTown } from './addresses.js';
 // What one detail of an item says about its place: the country, the state or province, the postcode and the town in an address, however
 // it is written. where.js works out with it whether an item is in the place that a question asks for.
 
@@ -81,8 +81,12 @@ export const USA = countryOf('usa'),
   /** The letters of a US state or a province, and the country that it is a part of. */
   areaOf = x => stateOf(x) || provinceOf(x),
   landOfArea = c => (c in STATES ? USA : codeName(c.slice(0, 2))),
+  /* The parts of the United Kingdom, which a question can ask for like a country. */
+  IN_BRITAIN = /^(?:england|scotland|wales|northern ireland)$/,
+  /** The country of a place that is one or lies in one: of a country, a state, a province or a part of the United Kingdom. */
+  landOf = x => (areaOf(x) ? landOfArea(areaOf(x)) : IN_BRITAIN.test(x) ? codeName('GB') : countryOf(x)),
   /** How large a place is: 0 a town or something unknown, 1 a US state or a province, 2 a country, 3 a part of the world. */
-  sizeOf = x => (CITY.test(x) ? 0 : areaOf(x) ? 1 : countryOf(x) ? 2 : REGIONS.has(x) ? 3 : 0),
+  sizeOf = x => (CITY.test(x) ? 0 : areaOf(x) || IN_BRITAIN.test(x) ? 1 : countryOf(x) ? 2 : REGIONS.has(x) ? 3 : 0),
   isPlace = w => orsOf(w).every(o => partsOf(o).every(x => CITY.test(x) || sizeOf(x) > 0 || isTown(x)));
 /* How registers in other languages write countries at the end of an address: “Erlangen ALLEMAGNE”. */
 const ABROAD = new Map(
@@ -97,8 +101,6 @@ const ABROAD = new Map(
     .map(x => x.trim().split(':'))
     .flatMap(([c, l]) => l.split(',').map(x => [x.trim(), codeName(c)])),
 );
-/* Parts of the United Kingdom that a question can ask for by themselves. */
-export const IN_BRITAIN = /^(?:scotland|wales|northern ireland)$/;
 /* What the browser calls the countries in these languages. “Island” is Iceland in several, and “Rhode Island” is none. */
 const LEARNT = new Map();
 export function abroad(name) {
@@ -225,6 +227,11 @@ export const CANADA = { A: 'NL', B: 'NS', C: 'PE', E: 'NB', G: 'QC', H: 'QC', J:
   BEFORE_NAME = /(?:^| )(?:fort|port|mount|mt|lake|new|old|north|south|east|west|upper|lower|little|avenue|rue|via|calle)$/;
 /** Whether a town lies in a state, a province or a country: as inside() in kinds.js, which knows provinces less well. */
 export function lies(a, b) {
+  if (IN_BRITAIN.test(words(a))) return codeOf(b) === 'GB' && !IN_BRITAIN.test(words(b));
+  if (IN_BRITAIN.test(words(b))) {
+    const l = townsNamed(a);
+    return l.length ? l.some(c => c[1] === 'GB' && partOfTown(c) === words(b)) : null;
+  }
   const code = provinceOf(words(b).replace(/^victoria$/, 'state of victoria'));
   if (!code) return inside(a, b);
   if (provinceOf(words(a)) === code) return true;

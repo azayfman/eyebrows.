@@ -297,6 +297,8 @@
   },
   "added": {
     "data/orbiting.json 2aa1dcc5ca93": 3856302,
+    "data/universe/core/stars-hip.bin.gz d74d335e8c64": 1229008,
+    "data/universe/core/stars-names.json.gz c9113e232265": 435282,
     "data/universe/core/stars-names.json.gz efe6fcb130ee": 434997
   },
   "outside": {}

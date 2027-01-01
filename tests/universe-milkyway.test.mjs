@@ -136,6 +136,17 @@ check('a nebula gets the same look every time', String(lookOf('Sh2-101', 'hii'))
       'IC 5134': 'NGC7129',
       'IC 2948': 'IC2944',
       'vdB 36': 'IC2118',
+      'Sh2-229': 'IC405',
+      // glowing clouds that are in truth the shed skins of dying stars, as the catalogue of Strasbourg and ESO says
+      'Sh2-6': 'NGC6302',
+      'Sh2-52': 'PNG017.3-21.9',
+      'Sh2-78': 'PNG046.8+03.8',
+      'Sh2-95': 'NGC6842',
+      'Sh2-116': 'PNG084.9+04.4',
+      'Sh2-176': 'PNG120.2-05.3',
+      'Sh2-188': 'PNG128.0-04.1',
+      'Sh2-189': 'PNG131.5+02.6',
+      'M1-67': 'Sh2-80',
     }).filter(
       ([n, id]) => !of(id).includes(n) || neb.list.some(r => r[0] !== id && (r[0] === n || r[1] === n || r[2].includes(n))),
     );
@@ -149,6 +160,25 @@ check('a nebula gets the same look every time', String(lookOf('Sh2-101', 'hii'))
     }
   const shared = [...numbers].filter(([, s]) => s.size > 1).map(([n, s]) => [n, ...s]);
   check('no number leads to two nebulae', numbers.size > 600 && !shared.length, shared);
+  // two entries for one thing need not share a number: a glowing cloud that lies on a shed skin or on a great nebula and is about as wide is it
+  const DEG = 180 / Math.PI,
+    spots = [
+      ...LIST.map(o => [o.id, o.name, 0, o.ra, o.dec, Math.atan(o.r / o.d) * DEG, true]),
+
+      ...neb.list.map(r => [r[0], r[1], r[3], r[4], r[5], Math.atan(r[8] / r[6]) * DEG, false]),
+    ].map(s => [...s, fromRaDec(s[3], s[4], 1)]),
+    between = (a, b) => 2 * Math.asin(Math.hypot(...a[7].map((v, i) => v - b[7][i])) / 2) * DEG,
+    firm = spots.filter(s => s[6] || s[2] === 4),
+    onTop = spots
+      .filter(s => !s[6] && s[2] < 2)
+      .flatMap(s =>
+        firm
+          .filter(f => s[5] < 2.5 * f[5] && f[5] < 2.5 * s[5] && between(s, f) < 0.02 + 0.5 * Math.max(s[5], f[5]))
+          .map(f => [s[1], f[1]]),
+      )
+      // the Squid is a cloud of its own in the middle of the Bat
+      .filter(([a]) => a !== 'Flying Bat Nebula');
+  check('no glowing cloud lies on a nebula that is there already', firm.length > 2000 && !onTop.length, onTop);
   check('and each has a name', !neb.list.some(r => [r[1], ...r[2]].some(n => !n.trim())));
   check('no name is cut off', !neb.list.some(r => [r[1], ...r[2]].some(n => /\([^)]*$/.test(n))));
   const call = Object.entries({
@@ -290,6 +320,11 @@ check(
         'Hand of God',
         'Medusa Nebula',
         'Sharpless 244',
+        'Sharpless 229',
+        'Sharpless 6',
+        'Sharpless 95',
+        'Sharpless 80',
+        'M1-67',
         'LGM-1',
         'Hulse-Taylor',
         'Hercules X-1',
@@ -309,6 +344,11 @@ check(
       'Hand of God': 'SNRG320.4-01.2',
       'Medusa Nebula': 'PNG205.1+14.2',
       'Sharpless 244': 'M1',
+      'Sharpless 229': 'IC405',
+      'Sharpless 6': 'NGC6302',
+      'Sharpless 95': 'NGC6842',
+      'Sharpless 80': 'Sh2-80',
+      'M1-67': 'Sh2-80',
       'LGM-1': 'PSR J1921+2153',
       'Hulse-Taylor': 'PSR J1915+1606',
       'Hercules X-1': 'Hercules X-1',

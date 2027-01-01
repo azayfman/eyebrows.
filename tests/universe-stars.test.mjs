@@ -141,6 +141,81 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
   check('stars stand inside their nebulae and clusters', !off.length, off);
 }
 {
+  // the star that lights a cloud, or that has thrown it off, stands in it: some were hundreds or thousands of light years away
+  const neb = json('core/milkyway-nebulae.json.gz').list,
+    off = [];
+  for (const [star, id] of [
+    [94289, 'Sh2-80'], // WR 124 and M1-67
+    [110154, 'Sh2-132'], // GP Cephei and the Lion Nebula
+    [50368, 'NGC3199'], // V500 Carinae
+    [34116, 'Sh2-292'],
+    [29216, 'Sh2-252'], // HD 42088 in the Monkey Head Nebula
+    [35378, 'NGC2359'], // the star of Thor's Helmet
+    [26241, 'NGC1980'], // Hatysa
+    [13296, 'IC1848'], // HD 17505 and HD 17520 in the Soul Nebula
+    [13308, 'IC1848'],
+    [12495, 'IC1805'],
+    [30089, 'red-rectangle'],
+    [36369, 'NGC2392'], // the star of the Eskimo Nebula
+    [88333, 'M20'], // HD 164492
+    [31149, 'NGC2237'], // HD 46223 in the Rosette Nebula
+    [93449, 'NGC6726'], // R Coronae Australis
+    [106886, 'IC1396'], // HD 206267
+    [88469, 'M8'], // 9 Sagittarii
+    [80112, 'Sh2-9'], // Alniyat
+    [81377, 'Sh2-27'], // Zeta Ophiuchi
+    [78265, 'Sh2-1'], // Fang
+    [78401, 'Sh2-7'], // Dschubba
+    [4121, 'NGC281'],
+    [52526, 'NGC3372'], // QZ Carinae
+    [56726, 'IC2944'],
+    [82936, 'IC4628'],
+    [89681, 'Sh2-54'],
+    [90299, 'Sh2-50'],
+    [113301, 'Sh2-155'],
+    [112470, 'Sh2-142'],
+    [25103, 'Sh2-236'],
+    [26889, 'Sh2-232'],
+    [33868, 'Sh2-293'],
+    [34536, 'Sh2-296'],
+    [35415, 'Sh2-310'], // Tau Canis Majoris
+    [172, 'Sh2-171'],
+    [62905, 'Sh2-313'], // LW Hydrae, the star of Abell 35
+    [63087, 'PNG339.9+88.4'], // IN Comae Berenices
+    [99527, 'PNG060.3-07.3'], // FG Sagittae
+    [92400, 'PNG051.4+09.6'],
+    [3678, 'NGC246'],
+    [1041, 'NGC40'],
+  ]) {
+    const n = neb.find(n => n[0] === id),
+      g = LIST.find(g => g.id === id),
+      [p, r] = g ? [fromRaDec(g.ra, g.dec, g.d), g.r] : [fromRaDec(n[4], n[5], n[6]), n[8]],
+      apart = Math.hypot(...where(star).map((v, i) => v - p[i]));
+    if (!(apart < r * 1.1)) off.push([star, id, 'parsecs apart', apart, 'radius', r]);
+  }
+  check('the stars that light a nebula or have thrown it off stand in it', !off.length, off);
+  const wr = where(94289),
+    shell = neb.find(n => n[0] === 'Sh2-80'),
+    beside = Math.hypot(...fromRaDec(shell[4], shell[5], shell[6]).map((v, i) => v - wr[i]));
+  check('WR 124 stands in the middle of its nebula', beside < shell[8] * 0.1, [beside, shell[8]]);
+  const member = [
+    ['Alpha Persei Cluster', 15863], // Mirfak
+    ['Southern Pleiades', 52419], // Theta Carinae
+    ['Tau Canis Majoris Cluster', 35415],
+    ['NGC 6231', 82676],
+    ['NGC 1502', 19270],
+  ].filter(([c, star]) => {
+    const at = clusters.young.find(x => x[0] === c);
+    return !(Math.hypot(...where(star).map((v, i) => v - at[2 + i])) < 4 * at[7]);
+  });
+  check('and the bright stars of a cluster in theirs', !member.length, member);
+  // it stood 80 light years away, which made a white dwarf of a young star in a cloud of dust
+  const [r, m] = names.facts['star:93449'] || [];
+  check('R Coronae Australis is as large as it is', r > 2 && m > 2, [r, m]);
+  const nameless = names.names.filter(n => !n[1]);
+  check('every star in the list of names has one', !nameless.length, nameless);
+}
+{
   // the light that one sees in these clouds is that of the clusters in them
   const neb = json('core/milkyway-nebulae.json.gz').list,
     off = [];
@@ -163,6 +238,8 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     if (Math.hypot(...p.map((v, i) => v - c[2 + i])) > r || c[9] > 1e7) off.push([cluster, id, c]);
   }
   check('young clusters stand in the clouds that they light', !off.length, off);
+  const two = [...clusters.old, ...clusters.young].filter(c => [c[0], ...c[1]].some(n => n.includes(',')));
+  check('no cluster has two names in one', !two.length, two);
 }
 check('clusters old and young', clusters.old.length > 150 && clusters.young.length > 2000, [
   clusters.old.length,
@@ -182,6 +259,7 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
     ['super', 'white', 'dwarf', 'giant', 'dwarf'].every((k, i) => k === kinds[i] || (i === 4 && kinds[i] === 'hot')),
     kinds,
   );
+  check('a heavy star behind dust is no white dwarf', kindOf(-1.1, 37222) === 'dwarf' && kindOf(-0.3, 31400) === 'dwarf');
 }
 
 /* ---- in the page ---- */

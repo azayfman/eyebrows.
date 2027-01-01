@@ -141,7 +141,7 @@ export function analyst(q, x, no = '') {
     time = timeIn(
       fold(names.left)
         .replace(/\b(per|each|every) (day|week|month|year)\b/g, ' ')
-        .replace(/(\bhow (?:many|often)\b.*)\ba (day|week|month)\b(?! (?:ago|from|later|before))/g, '$1')
+        .replace(/(\bhow (?:many|often)\b.*)\ba (day|week|month|year)\b(?! (?:ago|from|later|before))/g, '$1')
         .replace(/\b(launch\w*|rockets?|flights?) (of|in) the (?=(week|month|year)\b)/g, '$1 $2 this '),
       now,
     ),
@@ -153,7 +153,8 @@ export function analyst(q, x, no = '') {
   if (!topic && !loud && /\bWHO\b/.test(q)) topic = named('who');
   const regions = x.countries.regions(q), // Latin America and others that are no country
     split = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
-    bare = inFull(x.countries.without(q));
+    // "so far this year": neither word is one to look for, but "far right" is
+    bare = inFull(x.countries.without(q)).replace(/\b(so far|thus far|to date|(up |un)?till? now|up to now)\b/gi, ' ');
   let left = split(bare);
   const /** The words to look for: everything that is not a country, the topic, the time or part of the question itself. */
     toFind = (topic, dated) => {
@@ -162,6 +163,7 @@ export function analyst(q, x, no = '') {
         l = (topic?.[0] === 'launches' ? split(namesIn(bare).left) : left).filter(w => {
           const k = fold(w);
           if (topic && k.replace(topic[2], '') !== k && !apps.includes(k)) return false;
+          if (topic?.[0] === 'launches' && /^\d+(st|nd|rd|th)$/.test(k)) return false; // the 2nd launch of the year
           if (banned && k.replace(BLOCKED, '') !== k) return false;
           if (dated && k.split(/[.-]/).every(w => time?.words.has(w))) return false;
           if (changed && VISIT.test(k)) return false;

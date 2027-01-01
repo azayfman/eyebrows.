@@ -415,7 +415,7 @@ await Promise.all([
       /Right/.test(await p.innerText('.menu .mh')),
       await p.innerText('.menu .mh'),
     );
-    await p.locator('.menu button:text-is("Hide")').click();
+    await p.locator('.menu button:text-is("Hide item")').click();
     const hid = await p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.filter(n => n.hide).map(n => n.label));
     check('phone: and acts on that item, not on the one selected before', hid.join() === 'Right', hid);
     await p.evaluate(async () => {

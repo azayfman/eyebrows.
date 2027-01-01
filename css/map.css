@@ -646,13 +646,14 @@
   gap: 7px;
   font-size: 12px;
   color: var(--dim);
-  white-space: nowrap;
   margin-top: 3px;
+}
+.keystrip .ends > span:first-child {
+  white-space: nowrap;
 }
 .keystrip .ramp {
   display: flex;
-  flex: 1;
-  min-width: 46px;
+  flex: 1 0 46px;
   height: 9px;
   border-radius: 5px;
   overflow: hidden;
@@ -670,8 +671,11 @@
   transform: rotate(45deg);
   margin-top: -3px;
 }
-.legendbox.folded > :not(.keystrip) {
+.legendbox.folded > :not(.keystrip, .way) {
   display: none;
+}
+.legendbox .way {
+  margin-top: 8px;
 }
 /* ---- finding a layer ---- */
 .layfind {

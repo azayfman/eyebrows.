@@ -83,6 +83,11 @@ for (const [on, opts] of [
     await t.cams('Denver');
     await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
     await t.ok('back in Crime, the newer place is offered', button, ['.crimeboard', 'Near Denver']);
+    // slow publishers: what they answer comes only when the reader is somewhere else again
+    let answer;
+    const late = new Promise(r => (answer = r)),
+      outside = u => u.hostname !== 'localhost' && u.protocol !== 'blob:';
+    await t.c.route(outside, r => late.then(() => r.abort()).catch(() => {}));
     await t.p.click('.crimeboard button:text-is("Near Denver")');
     await t.ok('and Crime goes there', () => /,Denver$/.test(location.hash));
     await t.not('then it is offered no longer', button, ['.crimeboard', 'Near Denver']);
@@ -99,6 +104,12 @@ for (const [on, opts] of [
     await t.p.waitForFunction(sight, true).catch(() => {});
     const seen = await t.p.evaluate(sight);
     check(`${on}: and the search is in sight`, seen.ok, seen);
+    const asking = await t.p.evaluate(() => document.querySelector('.crimeboard').innerText);
+    answer();
+    await t.comes(x => document.querySelector('.crimeboard').innerText !== x, asking);
+    await t.p.waitForTimeout(1000); // nothing tells that the page does not move any more
+    const still = await t.p.evaluate(sight);
+    check(`${on}: and stays there when the answers for the place before arrive`, still.ok, [still, asking.slice(0, 300)]);
     await t.go('#/map/world');
     await t.ok('and on the map itself', button, ['.strip', 'Show London']);
     await t.end();
@@ -113,7 +124,8 @@ for (const [on, opts] of [
     await t.ok('and closes that list when the box is emptied', () => document.querySelector('.crimefind .sugg').hidden);
     await t.cams('Denver');
     await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
-    await t.ok('begins with the one chosen meanwhile', () => /,Denver$/.test(location.hash));
+    // not before one is back: Cameras, which one has just left, has the same end of its address
+    await t.ok('begins with the one chosen meanwhile', () => /^#\/map\/crime\/.*,Denver$/.test(location.hash));
     await t.go('#/map/crime/now');
     await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));
     await t.help('Look for crimes near a place');

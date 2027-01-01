@@ -137,6 +137,39 @@ function player(d, fail) {
   return { el: v, stop };
 }
 
+/**
+ * One picture out of a stream: the video runs in `room` only until its first picture is there. Gives { stop, done }, and done brings a
+ * canvas or, when nothing came in time, nothing.
+ */
+function firstPicture(d, room) {
+  let end;
+  const done = new Promise(ok => (end = ok)),
+    p = (moving(d) ? reel : player)(d, () => finish()),
+    el = p.el,
+    size = () => [el.videoWidth || el.naturalWidth || 0, el.videoHeight || el.naturalHeight || 0],
+    look = setInterval(() => {
+      const [w, t] = size();
+      // a video knows its size before it has a picture
+      if (!w || (el.videoWidth && (el.readyState < 2 || !el.currentTime))) return;
+      const k = Math.min(1, 640 / w),
+        c = h('canvas', { class: 'camimg', width: Math.round(w * k), height: Math.round(t * k), role: 'img' });
+      c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+      finish(c);
+    }, 150),
+    late = setTimeout(() => finish(), 15e3);
+  function finish(c) {
+    clearInterval(look);
+    clearTimeout(late);
+    p.stop();
+    el.remove();
+    end(c);
+  }
+  el.controls = false;
+  el.setAttribute('aria-hidden', 'true');
+  set(room, el);
+  return { done, stop: () => finish() };
+}
+
 const YT = 'https://www.youtube-nocookie.com',
   gone = new Set(); // videos that YouTube said it no longer has
 /** Whether there is any use in offering the video of this camera. */
@@ -173,7 +206,7 @@ function tube(d, tell, fail) {
 /**
  * Picture, live video and the buttons between them. d: { title, img, liveImg, video, yt, pace }.
  * ended(failed): the video stopped because the reader wanted that, or because it failed.
- * el.play() and el.pause() start and end the video, el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
+ * el.play() and el.pause() start and end the video, el.peek() takes one picture out of it where there is no other, el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
  */
 export function camera(d, { words = true, ended = () => {} } = {}) {
   let asked = fresh(d),
@@ -202,6 +235,8 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
       said.hidden = !t;
     };
   let playing = null,
+    first = null, // the picture taken out of the video
+    peeking = null,
     watching;
   const still = (t = '') => {
     playing?.stop();
@@ -212,13 +247,14 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
     set(
       stage,
       img,
+      first,
       hole,
       watchable(d)
         ? btn('▶ ' + word, live, 'sm hot', { 'aria-label': `${word}: ${d.title}` })
         : !img && d.page && link('Watch on its own page', d.page, { class: 'btn sm hot' }),
     );
-    if (note) note.hidden = !hole.hidden;
-    say(img ? t : '');
+    if (note) note.hidden = !hole.hidden || !!first;
+    say(img || first ? t : '');
   };
   /* The end that nobody but the reader or the camera itself caused */
   const over = t => {
@@ -226,6 +262,7 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
     ended(!!t);
   };
   function live() {
+    peeking?.stop();
     if (d.yt)
       playing = tube(
         d,
@@ -254,8 +291,12 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
   }
   if (img) {
     const there = on => {
+      if (on) {
+        first?.remove();
+        first = null;
+      }
       img.hidden = !on;
-      hole.hidden = on;
+      hole.hidden = on || !!first;
       if (note && !playing) note.hidden = !on;
     };
     img.onerror = () => {
@@ -288,10 +329,34 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
       : () => {};
   el.stop = () => {
     end();
+    peeking?.stop();
     if (playing) still();
   };
   el.play = () => playing || live();
-  el.pause = () => playing && still();
+  el.pause = () => {
+    peeking?.stop();
+    if (playing) still();
+  };
+  /* Gives a promise while the picture is on its way, and nothing where there is no need or no way. It tries once. */
+  let tried = false;
+  el.peek = () => {
+    if (peeking || tried || playing || first || !d.video || (img && !failed)) return peeking?.done;
+    tried = true;
+    hole.textContent = 'Taking a picture from the video…';
+    const room = h('div', { class: 'peek' });
+    hole.append(room);
+    peeking = firstPicture(d, room);
+    return peeking.done.then(c => {
+      peeking = null;
+      if (playing) return;
+      if (c) {
+        c.setAttribute('aria-label', 'Picture from the video of ' + d.title);
+        first = c;
+        hole.hidden = true;
+      }
+      still(c ? `From the video at ${new Date().toTimeString().slice(0, 5)}.` : '');
+    });
+  };
   el.playing = () => !!playing;
   return el;
 }

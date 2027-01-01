@@ -215,7 +215,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
       if (d.type === 'raster' || d.type === 'tiles') out.push([L, 'on']);
       else if (d.type !== 'points') {
         const n = d.type === 'areas' ? areasIn(d, inside) : drawn(id);
-        if (n) out.push([L, num(n)]);
+        if (n) out.push([L, d.text ? 'here' : num(n)]); // the pieces of a drawing are no number of anything
       } else {
         const { l, n, words } = within(d, inside);
         if (!d.weight) for (const i of l) near.push([id, d, i]);

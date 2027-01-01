@@ -242,10 +242,10 @@ const jobs = [
     const row = t => p.locator(`.report tr:has(td:text-matches("${t}"))`).last().innerText(),
       reg = await row('example.org: registered'),
       dates = await p.locator('.report h2:text-is("Timeline") + table').innerText();
-    check('a time in UTC is turned into the reader’s', /^1995-08-30 22:00/.test(reg), reg);
-    check('a time without a zone is marked', /2019-02-03 10:00\s*time zone not given/.test(dates), dates);
-    check('own events stay as they were typed', /2020-03-05 09:00\s+The meeting/.test(dates), dates);
-    check('a mere day stays that day', !/2031-08-29/.test(dates) && /2031-08-30/.test(dates), dates);
+    check('a time in UTC is turned into the reader’s', /^30 Aug 1995, 22:00/.test(reg), reg);
+    check('a time without a zone is marked', /3 Feb 2019, 10:00\s*time zone not given/.test(dates), dates);
+    check('own events keep the time that was typed', /5 Mar 2020, 09:00\s+The meeting/.test(dates), dates);
+    check('a mere day stays that day', !/29 Aug 2031/.test(dates) && /30 Aug 2031/.test(dates), dates);
     check(
       'the head says which clock it is',
       /Dates from sources are in UTC where they say so/.test(await p.innerText('.report')),

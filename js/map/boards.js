@@ -33,6 +33,7 @@ import {
   MEASURES,
   SIGNALS,
   aidPlans,
+  each,
   ioda,
   looked,
   makersOf,
@@ -1310,11 +1311,16 @@ async function shipping(ctx) {
         },
       ],
       l,
-      { onpick: pick, keep: thing },
+      { onpick: r => inSight(pick(r)), keep: thing, now: l[0], label: 'Straits and canals' },
     ),
     out,
   );
 }
+/* "Brazilian real (BRL)" */
+const CURRENCY = new Intl.DisplayNames(['en'], { type: 'currency' }),
+  currency = c => `${CURRENCY.of(c).replace(/ (\p{Lu}\p{L}+)$/u, w => w.toLowerCase())} (${c})`;
+/* On a phone the chart of a row stands below the table. */
+const inSight = el => el.scrollIntoView({ block: 'nearest' });
 async function money() {
   const from = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10),
     [fx, cg] = await Promise.allSettled([
@@ -1338,29 +1344,27 @@ async function money() {
     const pick = c =>
       set(
         out,
-        h('h3', `One US dollar in ${c}`),
+        h('h3', `One US dollar in ${currency(c)}`),
         lineChart({
-          series: [{ name: c, color: 'var(--c1)', points: d.map(([k, v]) => [+toDate(k), v[c]]) }],
+          series: [{ name: currency(c), color: 'var(--c1)', points: d.map(([k, v]) => [+toDate(k), v[c]]) }],
           fmt: v => v.toFixed(v > 20 ? 1 : 3),
         }),
       );
     pick('EUR');
     t = list(
       [
-        { t: 'Currency', f: c => c },
+        { t: 'Currency', f: currency, sort: currency },
         { t: 'For 1 US dollar', n: 1, f: c => last[c].toFixed(3) },
-        {
-          t: 'Dollar over 6 months',
-          n: 1,
-          f: change,
-        },
+        { t: 'Dollar over 6 months', n: 1, f: change, sort: c => last[c] / first[c] },
       ],
       Object.keys(last),
       {
-        onpick: pick,
+        onpick: c => inSight(pick(c)),
+        now: 'EUR',
+        label: 'Currencies',
         keep: c => ({
           kind: 'topic',
-          label: `US dollar in ${c}, ${day(d.at(-1)[0])}`,
+          label: `US dollar in ${currency(c)}, ${day(d.at(-1)[0])}`,
           facts: { 'For 1 US dollar': `${last[c]} ${c}`, 'Dollar over 6 months': change(c) },
           at: d.at(-1)[0],
           url: 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',
@@ -1396,7 +1400,8 @@ async function profile() {
   const out = slot(),
     I = [
       ['NY.GDP.MKTP.CD', 'Size of the economy', usd],
-      ['NY.GDP.PCAP.CD', 'Income per person', usd],
+      ['NY.GDP.PCAP.CD', 'Economic output per person (GDP)', each],
+      ['NY.GNP.PCAP.PP.CD', 'Income per person, at equal prices', each],
       ['NY.GDP.MKTP.KD.ZG', 'Growth', v => v.toFixed(1) + '%'],
       ['FP.CPI.TOTL.ZG', 'Inflation', v => v.toFixed(1) + '%'],
       ['SL.UEM.TOTL.ZS', 'Unemployment', v => v.toFixed(1) + '%'],
@@ -1705,12 +1710,18 @@ async function spending() {
 async function notices() {
   const q = input('Word or subject', pref('fr.q', 'surveillance')),
     out = slot(),
+    order = h(
+      'select',
+      { 'aria-label': 'Order', style: { width: 'auto' }, onchange: () => (put('fr.order', order.value), go()) },
+      h('option', { value: 'relevant' }, 'Best match first'),
+      h('option', { value: 'newest' }, 'Newest first'),
+    ),
     go = () => {
       const v = q.value.trim();
       put('fr.q', v);
       return out.fill(async () => {
         const j = await get(
-            'https://www.federalregister.gov/api/v1/documents.json?per_page=40&order=newest&conditions[term]=' +
+            `https://www.federalregister.gov/api/v1/documents.json?per_page=40&order=${order.value}&conditions[term]=` +
               encodeURIComponent(v),
             { src: 'Federal Register', ttl: 18e5 },
           ),
@@ -1719,7 +1730,8 @@ async function notices() {
           h(
             'p',
             { class: 'note' },
-            `${plural(j.count, 'document')}, newest first${j.count > 40 ? '. The first 40 are listed' : ''}.`,
+            // the register counts no further than ten thousand
+            `${j.count >= 1e4 ? `More than ${num(1e4)} documents` : plural(j.count, 'document')}, ${order.value === 'newest' ? 'newest first' : 'those most about it first'}${j.count > 40 ? '. The first 40 are listed' : ''}.`,
           ),
           list(
             [
@@ -1748,6 +1760,7 @@ async function notices() {
         ];
       });
     };
+  order.value = pref('fr.order', 'relevant');
   go();
   return h(
     'div',
@@ -1756,6 +1769,7 @@ async function notices() {
       go,
       h('div', { style: { flex: '0 1 340px' } }, q),
       btn('Search notices', null, 'hot', { type: 'submit' }),
+      order,
       h('span', { class: 'fine' }, 'Federal Register'),
     ),
     out.el,
@@ -1767,7 +1781,8 @@ async function outbreaks() {
     [
       { t: 'Date', f: x => date(x.at), sort: x => x.at },
       { t: 'Notice', head: true, f: x => h('div', link(x.title, x.url), h('div', { class: 'fine' }, cut(x.text, 260))) },
-      { t: 'Countries', f: x => x.places.map(c => c.n).join(', ') || 'None named' },
+      // a title such as "WHO African Region" names none, its summary may name ten
+      { t: 'Countries', f: x => h('div', x.places.map(c => c.n).join(', ') || 'None named', !x.told && x.places.length > 0 && h('div', { class: 'fine' }, 'From the summary')) }, // prettier-ignore
     ],
     await outbreakNotices(),
     {
@@ -1850,7 +1865,7 @@ async function appeals() {
 }
 async function refugees() {
   const m = await byCode(),
-    [o, a] = await Promise.allSettled(['refo', 'refa'].map(i => MEASURES.find(x => x.id === i).load())),
+    [o, a, share] = await Promise.allSettled(['refo', 'refa', 'refahead'].map(i => MEASURES.find(x => x.id === i).load())),
     l = x => [...x].map(([c, n]) => [m.get(c)?.n || c, n]).sort((p, q) => q[1] - p[1]);
   if (o.reason && a.reason) throw o.reason;
   return h(
@@ -1876,6 +1891,11 @@ async function refugees() {
       'div',
       h('h3', 'Where they live now'),
       part(a, 'This list', v => bars(l(v), { fmt: big, color: 'var(--c3)' })),
+    ),
+    h(
+      'div',
+      h('h3', 'Where they live now, for every 1,000 inhabitants'),
+      part(share, 'This list', v => bars(l(v), { fmt: MEASURES.find(x => x.id === 'refahead').fmt, color: 'var(--c3)' })),
     ),
   );
 }

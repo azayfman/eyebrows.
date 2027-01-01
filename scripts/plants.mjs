@@ -41,6 +41,40 @@ export function fuelName(source) {
 const LARGEST = { Solar: 6000, Wind: 10000, Storage: 5000 };
 const latin = s => /\p{Script=Latin}/u.test(s || '');
 const best = (t, k) => (latin(t[k]) ? t[k] : t[k + ':en'] || t[k] || '');
+const SHUT = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
+/** Whether the tags of a plant or of a reactor say that it is over: a word in front of "power", a "disused=yes", or an end date that has passed. */
+export function isOver(t, today = new Date().toISOString().slice(0, 10)) {
+  // on a dam that date is mostly the end of its building
+  const end = !/hydro/.test(t['plant:source']) && /^\d{4}(-\d\d(-\d\d)?)?$/.test(t.end_date || '') && t.end_date;
+  return (
+    SHUT.some(k => t[k] === 'yes' || (t[k + ':power'] && [undefined, t[k + ':power']].includes(t.power))) ||
+    SHUT.includes(t.status) ||
+    // "2014" is over when 2014 is
+    (!!end && end < today.slice(0, end.length))
+  );
+}
+/**
+ * Nuclear plants that are shut, and that OpenStreetMap still shows as running. Compared with the reactors that the International Atomic
+ * Energy Agency lists as permanently shut down (PRIS, December 2025) and with the news of their owners, on 1 January 2027.
+ * [lat, lon, the remark that goes with it]
+ */
+export const STANDING = [
+  [37.316, 141.025, 'Shut down. It has not run since March 2011, and its owner decided in 2019 to take it apart'], // Fukushima Daini
+  [25.286, 121.586, 'Shut down since 2019'], // Chin Shan
+  [25.203, 121.663, 'Shut down since March 2023. Its owner asked in December 2026 to start it again'], // Kuosheng
+  [21.958, 120.752, 'Shut down since May 2025. Its owner is preparing to start it again'], // Maanshan
+];
+/** Gives plants that are shut their remark, in `shut`. reactors: [{ la, lo, over }]. A plant whose reactors are all over is shut as well. */
+export function markShut(plants, reactors) {
+  for (const p of plants) {
+    if (p.fuel !== 'Nuclear') continue;
+    const known = STANDING.find(([la, lo]) => close(p, { la, lo }, 4));
+    if (known) p.shut = known[2];
+    const near = reactors.filter(x => close(p, x, 3));
+    if (near.length && near.every(x => x.over)) p.shut ||= 'Shut down, as OpenStreetMap marks its reactors';
+  }
+  return plants;
+}
 /** One element of OpenStreetMap to { name, la, lo, mw, fuel, owner }, or null. */
 export function fromOSM(e) {
   const t = e.tags || {},
@@ -48,7 +82,7 @@ export function fromOSM(e) {
     lo = r(e.lon ?? e.center?.lon),
     mw = megawatts(t['plant:output:electricity']),
     fuel = fuelName(t['plant:source']);
-  if (!placed(la, lo) || !(mw >= 100) || mw > (LARGEST[fuel] || 25000)) return null;
+  if (!placed(la, lo) || !(mw >= 100) || mw > (LARGEST[fuel] || 25000) || isOver(t)) return null;
   return {
     name: best(t, 'name') || 'Power plant',
     la,
@@ -90,7 +124,7 @@ const tooLarge = p =>
   (p.fuel === 'Biomass' && p.mw > 450) || (p.fuel === 'Solar' && p.mw > 700 && p.la > 36 && p.la < 72 && p.lo > -12 && p.lo < 30);
 /**
  * live: plants in OpenStreetMap now. closed: places it marks as shut or gone. old: the list of 2021.
- * Rows: [name, lat, lon, MW, fuel, country, owner, 2021 when only the old list has it].
+ * Rows: [name, lat, lon, MW, fuel, country, owner, 2021 when only the old list has it or else 0, a remark when it is shut].
  */
 export function mergePlants(live, closed, old, countryAt) {
   const isLive = nearby(live),
@@ -106,7 +140,8 @@ export function mergePlants(live, closed, old, countryAt) {
         p.cc || countryAt(p.la, p.lo) || '',
         p.owner.slice(0, 60),
       ];
-      if (year) x.push(year);
+      if (year || p.shut) x.push(year || 0);
+      if (p.shut) x.push(p.shut);
       return x;
     };
   const known = live.filter(p => !tooLarge(p) || old.some(q => q.mw > p.mw / 3 && close(p, q, 5))),

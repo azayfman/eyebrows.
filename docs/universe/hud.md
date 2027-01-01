@@ -28,7 +28,7 @@ The picture comes first. The bars fade after 5 seconds without input, open panel
 
 Which names are left out: what is behind a ball; what would lie on a panel, on the frame or on another name; clusters and clouds that are lost in their galaxy; and while something large fills a good part of the picture, faint names (weight below 55) of things far behind it.
 
-The chosen nebula, galaxy, cluster or black hole has its outline for itself (`frame()` in `labels.js`): a name whose thing or whose letters would lie in it is left out unless it belongs there, which means that it is a part of it, holds it, or stands within one and a half times its radius in space. Names that are only a number in a catalogue ("Sharpless 54") are left out of the whole picture then. For a black hole the outline is that of its bright gas, three tenths of `view`.
+The chosen nebula, galaxy, cluster or black hole, and Saturn with its rings, has its outline for itself (`frame()` in `labels.js`): a name whose thing or whose letters would lie in it is left out unless it belongs there, which means that it is a part of it, holds it, or stands within one and a half times its radius in space. Names that are only a number in a catalogue ("Sharpless 54") are left out of the whole picture then. For a black hole the outline is that of its bright gas, three tenths of `view`.
 
 The ring and the name of the chosen thing fade when it takes up 12 to 25 % of the height: then the panel names it. When the chosen thing is lost in something a thousand times larger (the Sun in the Milky Way), the larger one is named first and the ring turns quiet.
 
@@ -77,3 +77,7 @@ About seventy things that Hubble and Webb made famous show those pictures first.
 ## Compare
 
 After a flight every ball fills the same part of the picture. The tab "Compare" draws a star beside the Sun, and beside the Earth too when it is a white dwarf, and for giants the orbit of the Earth as a dashed ring; a planet or a moon stands beside the Earth, a large one beside Jupiter as well. One scale for all in a drawing (`plan()` in `compare.js`), and the same in words, which a screen reader gets too.
+
+## Tests
+
+`universe-hud` (the frame as a whole), `universe-ways` (back, addresses, the next visit, lengths), `universe-frame` (names in the picture of something else, the welcome, a phone upright and sideways), `universe-search` (names and answers). `tests/universe-page.mjs` opens the universe for them with only the layers that a test needs.

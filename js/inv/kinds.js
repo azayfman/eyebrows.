@@ -1,10 +1,12 @@
 import { fold } from '../core/dom.js';
 import { parseCoords } from '../core/coords.js';
-import { byCode } from './wmi.js';
+import { refang } from '../core/maplink.js';
+import { ibanOf, ownCheck, vinLike, vinOf } from '../core/numbers.js';
 import { FIRST as GIVEN, FAMILY } from './names.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { dist } from '../core/units.js';
+export { refang };
 // What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
 export const KINDS = {
   person: ['Person', '#ffb08c', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3.5-7 8-7s8 2 8 7z'],
@@ -79,12 +81,6 @@ const ENDINGS = new Set(
 // file names that look like a website
 const FILES =
   /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|tsv|json|xml|ya?ml|html?|js|ts|jsx|tsx|css|php|asp|jsp|exe|dll|bat|ps1|jar|apk|dmg|iso|rar|7z|tar|gz|jpe?g|png|gif|webp|heic|svg|bmp|tiff?|mp3|mp4|avi|mkv|wav|log|bak|sql|db|eml|msg)$/i;
-/** Undoes the ways people make an address unclickable: example[.]org, hxxps://, name[at]example.org */
-export const refang = s =>
-  s
-    .replace(/^h(?:xx|\*\*|tt)p(s?)(?:\[:\]|:)(?:\/\/|\[\/\/\])/i, 'http$1://')
-    .replace(/\s?[[({]\s?(?:\.|dot)\s?[\])}]\s?/gi, '.')
-    .replace(/\s?[[({]\s?(?:@|at)\s?[\])}]\s?/gi, '@');
 /** A host name the way the DNS writes it (münchen.de becomes xn--mnchen-3ya.de), or '' when it is not one. */
 export function ascii(name) {
   const s = String(name).trim().toLowerCase().replace(/\.$/, '');
@@ -530,17 +526,13 @@ const TICKET = new Set(
     ),
   );
 /* The check digits of a bank account number: its first four signs are read last. */
-const ibanOf = s => {
-  const x = s
-    .replace(/^IBAN[\s:]*/i, '')
-    .replace(/[\s-]/g, '')
-    .toUpperCase();
-  return /^[A-Z]{2}\d\d[A-Z\d]{11,30}$/.test(x) && codeName(x.slice(0, 2)) && ownCheck(x.slice(4) + x.slice(0, 4)) ? x : '';
+const bankOf = s => {
+  const x = ibanOf(s);
+  return codeName(x.slice(0, 2)) ? x : '';
 };
 /* Where the number of the bank stands in it. */
 const BANK = { AE: [4, 7], AT: [4, 9], BE: [4, 7], CH: [4, 9], DE: [4, 12], DK: [4, 8], ES: [4, 8], FI: [4, 7], FR: [4, 9], GB: [4, 8], IE: [4, 8], IT: [5, 10], LI: [4, 9], LU: [4, 7], NL: [4, 8], NO: [4, 8], PL: [4, 12], PT: [4, 8], SA: [4, 6], SE: [4, 7], TR: [4, 9] }; // prettier-ignore
-const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6], // of a ship's number
-  ownCheck = s => [...s].reduce((a, c) => (a * (c > '9' ? 100 : 10) + parseInt(c, 36)) % 97, 0) === 1; // of a legal entity number
+const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6]; // of a ship's number
 const readAs = ({ vin, as }) => `Read as ${vin}: ${as}, because a vehicle number never has the letters I, O and Q.`;
 /**
  * What a number belongs to when its form or its check digits leave no doubt: { kind, label, facts, what }. Else null.
@@ -572,7 +564,7 @@ export function numberOf(text) {
     const no = `CHE-${x[1]}.${x[2]}.${x[3]}`;
     return { kind: 'org', label: no, facts: { 'Company number': 'CH ' + no }, what: 'a Swiss company number' };
   }
-  if ((x = ibanOf(s))) {
+  if ((x = bankOf(s))) {
     const at = BANK[x.slice(0, 2)];
     return {
       kind: 'bank',
@@ -607,7 +599,13 @@ export const read = (text, kind = guess(text)) => {
   const no = numberOf(refang(String(text))) || (kind === 'vehicle' && vinOf(text, true) ? numberOf('VIN ' + text) : null);
   if (no?.kind === kind) return { kind, label: no.label, facts: no.facts };
   const d = kind === 'event' && dated(text);
-  return d ? { kind, label: d.what || String(text).trim(), facts: { Date: d.iso.replace('T', ' ') } } : { kind, label: text };
+  return d
+    ? {
+        kind,
+        label: d.what || String(text).trim(),
+        facts: { Date: d.iso.replace('T', ' '), ...(d.until && { Until: d.until.replace('T', ' ') }) },
+      }
+    : { kind, label: text };
 };
 /* A date, alone or in front of what happened then: “5 March 2020”, “2020-03-05 Meeting in Bern”. A year alone could be anything. */
 const DAY =
@@ -616,7 +614,14 @@ function dated(text) {
   const s = String(text).trim(),
     x = DAY.exec(s),
     d = x ? readDate(x[1]) : /^(?:[a-z]{3,9}\.?,?\s+\d{4}|\d{4}-\d\d)$/i.test(s) && readDate(s);
-  return d ? { iso: d.iso, what: x?.[2] || '' } : null;
+  if (!d) return null;
+  // “10 May 2024 - 12 May 2024 Meeting in Bern”
+  const more =
+      x?.[2] && /^\s*(?:[–-]|to\b|until\b)/i.test(s.slice(x[1].length)) && DAY.exec(x[2].replace(/^(?:to|until)\s+/i, '')),
+    end = more && readDate(more[1]);
+  return end && !backwards(d, end)
+    ? { iso: d.iso, until: end.iso === d.iso ? '' : end.iso, what: more[2] || '' }
+    : { iso: d.iso, what: x?.[2] || '' };
 }
 /* Kinds that a text shows by its form alone. */
 const CERTAIN = new Set('domain url ip asn email phone vehicle crypto bank cve hash flight account'.split(' '));
@@ -632,8 +637,8 @@ export function ways(text) {
   if (CERTAIN.has(kind) || numberOf(s) || /^MMSI[\s:]*\d{9}$/i.test(s))
     return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
   const one = !/\s/.test(s),
-    v = kind !== 'vehicle' && vinOf(s, true),
-    maybe = v?.as && vinLike(s, v.vin) ? { kind: 'vehicle', label: v.vin, note: readAs(v) } : undefined,
+    v = kind !== 'vehicle' && vinLike(s),
+    maybe = v ? { kind: 'vehicle', label: v.vin, note: readAs(v) } : undefined,
     able = [...(kind === 'topic' || kind === 'event' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k =>
       valid(k, clean(k, s)),
     );
@@ -646,60 +651,6 @@ function isPhone(s) {
   if (s.startsWith('+') || /^00[1-9]/.test(d)) return d.length > 6 && d.length < 18;
   // ten digits in the American pattern, or a number written in groups that starts with 0
   return /^1?[2-9]\d\d[2-9]\d{6}$/.test(d) || (/^0/.test(d) && d.length > 8 && d.length < 13 && /[\s()/-]/.test(s));
-}
-/* The ninth character of a vehicle number checks the others in North America and China. Elsewhere it may be anything, so
-   there only a number in capitals that ends in digits counts. */
-const VIN_VALUE = Object.fromEntries([...'0123456789'].map((c, i) => [c, i]));
-'ABCDEFGH'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
-'JKLMN'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
-Object.assign(VIN_VALUE, { P: 7, R: 9 });
-'STUVWXYZ'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 2));
-/** Whether the check character of a VIN is right. */
-export const vinChecks = s => {
-  const sum =
-    [...s.toUpperCase()].reduce((a, c, i) => a + VIN_VALUE[c] * [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2][i], 0) % 11;
-  return s[8].toUpperCase() === (sum === 10 ? 'X' : String(sum));
-};
-/**
- * A vehicle number as people copy it, with spaces, dashes or “VIN:” in front, and with I, O or Q where a 1 or 0 belongs: those three
- * letters never occur in one. { vin, as: what was read into it } or null. sure: it is said to be one, so only its form counts.
- */
-function vinOf(text, sure = false) {
-  const s = String(text).trim(),
-    bare = s
-      .replace(/^\*+|\*+$/g, '') // as it is stamped into the frame
-      .replace(
-        /^(?:(?:V\.?I\.?N|F\.?I\.?N|chassis|vehicle(?: identification)?)(?:[\s.-]*(?:no|nr|number|code))?[\s.:#=-]+|VIN(?=\w{17}$))/i,
-        '',
-      ),
-    whole = bare.replace(/[\s.-]/g, ''),
-    vin = whole.toUpperCase().replace(/I/g, '1').replace(/[OQ]/g, '0');
-  if (!/^[A-Z\d]{17}$/.test(vin) || !/[A-Z]/.test(vin) || !/\d/.test(whole)) return null;
-  const had = [...new Set(whole.toUpperCase().match(/[IOQ]/g))],
-    as = had.map(c => `the letter ${c} as ${c === 'I' ? 'a 1' : 'a zero'}`).join(' and '),
-    found = { vin, as };
-  if (sure || bare !== s) return found;
-  if (!/\d{4}$/.test(vin)) return null;
-  const big = whole === whole.toUpperCase();
-  if (whole === s && !as) return (big ? /[A-Z]/.test(vin.slice(0, 8)) : vinChecks(vin)) ? found : null;
-  // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
-  const known = !!byCode(vin).land && (whole.match(/\d/g) || []).length > 4;
-  return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
-}
-/**
- * Whether seventeen signs with an I, O or Q among them can be a vehicle number with a slip. European numbers have no check character
- * that could tell, so this is only good enough for an offer: “WVWZZZ1JZXW00O001”, but not “UNITED NATIONS 2024”.
- */
-function vinLike(text, vin) {
-  const parts = text.split(/[\s.-]+/),
-    { land, maker } = byCode(vin);
-  return (
-    !!land &&
-    /\d{4}$/.test(vin) &&
-    // a username often ends in a year; a vehicle number has digits further in front too, or begins like those of a known maker
-    (!!maker || /\d/.test(parts.join('').slice(0, 12))) &&
-    (parts.length === 1 || !parts.some(x => /^\p{L}{4,}$/u.test(x)))
-  );
 }
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
@@ -716,7 +667,7 @@ export const valid = (kind, label) =>
     crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
     vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label),
-    bank: () => !!ibanOf(label) || /\d{5}/.test(label.replace(/[\s-]/g, '')),
+    bank: () => !!bankOf(label) || /\d{5}/.test(label.replace(/[\s-]/g, '')),
     flight: () => /^(?:[A-Z]{3}|[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{1,4}[A-Z]{0,2}$/i.test(label.trim()),
   })[kind]?.() ?? !!String(label).trim();
 /** What a text of this kind should look like, for messages. */
@@ -768,7 +719,7 @@ export const clean = (k, text) => {
     case 'aircraft':
       return s.toUpperCase();
     case 'bank':
-      return ibanOf(s).replace(/(.{4})(?=.)/g, '$1 ') || s;
+      return bankOf(s).replace(/(.{4})(?=.)/g, '$1 ') || s;
     case 'vehicle':
       return vinOf(s, true)?.vin ?? s;
     default:
@@ -948,7 +899,7 @@ export const numbersOf = facts =>
 const valuesOf = (facts, name) =>
   Object.entries(facts || {})
     .filter(([k]) => plainKey(k) === name)
-    .map(([, v]) => readDate(v)?.iso.slice(0, 10))
+    .map(([, v]) => dateIn(v)?.from.iso.slice(0, 10))
     .filter(Boolean);
 // “1961” and “1961-05-02” may be one birthday
 const fits = (a, b) => {
@@ -994,7 +945,10 @@ export function differ(a, b, { far = 1, part = false } = {}) {
   return '';
 }
 /** The day, or day and time, of an event. */
-const dayOf = facts => (facts?.Date ? readDate(facts.Date)?.iso || String(facts.Date) : '');
+const dayOf = facts => {
+  const s = String(facts?.Date || '');
+  return s && ((/^\d{4}-/.test(s) ? readDate(s) : dateIn(s)?.from)?.iso || s);
+};
 /** True when two words differ by at most one letter. */
 export function oneOff(a, b) {
   if (a === b) return true;
@@ -1076,7 +1030,13 @@ export function doubles(nodes, apart = []) {
     }
   return out;
 }
-const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '),
+  // nothing may be left over behind a date: it would be lost without a word
+  HOUR = String.raw`(?:,?\s+(?:at\s+)?(\d\d?:\d\d)(?::\d\d(?:\.\d+)?)?\s?(?:Z|UTC|GMT)?)?\.?$`,
+  WRITTEN = [
+    new RegExp(String.raw`^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})` + HOUR, 'i'),
+    new RegExp(String.raw`^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})` + HOUR, 'i'),
+  ];
 /**
  * Reads a date, also when only the year or the month is known. at: its first moment (UTC), iso: 2020, 2020-03, 2020-03-05 or
  * 2020-03-05T14:30. zone: true when the text says that its time is UTC or how far from it, so that at is the very moment.
@@ -1094,10 +1054,8 @@ export function readDate(text) {
       const at = Date.parse(s.replace(' ', 'T'));
       return Number.isFinite(at) ? { at, iso: new Date(at).toISOString().slice(0, 16), zone: true } : null;
     }
-  } else if ((x = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
-    [, d, m, y, t = ''] = x;
-  else if ((x = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
-    [, m, d, y, t = ''] = x;
+  } else if ((x = WRITTEN[0].exec(s))) [, d, m, y, t = ''] = x;
+  else if ((x = WRITTEN[1].exec(s))) [, m, d, y, t = ''] = x;
   else if ((x = /^([a-z]{3,9})\.?,?\s+(\d{4})$/i.exec(s))) [, m, y] = x;
   else if ((x = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s))) [, d, m, y] = x;
   else if ((x = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s)) && (+x[1] > 12 || +x[2] > 12))
@@ -1112,6 +1070,80 @@ export function readDate(text) {
     );
   if (!Number.isFinite(at) || (d && new Date(at).getUTCDate() !== +d)) return null;
   return t && /\d\s?(?:Z|UTC|GMT)$/i.test(s) ? { at, iso, zone: true } : { at, iso };
+}
+/**
+ * Reads a date, or a time from one date to another, such as “10 May 2024 - 12 May 2024”, “10 to 12 May 2024” or “2019-2021”:
+ * { from, to }, each as readDate() gives it. to is only there with an end. null when it is neither.
+ */
+export function readSpan(text) {
+  const s = String(text ?? '')
+      .trim()
+      .replace(/^from\s+/i, ''),
+    one = readDate(s);
+  if (one) return { from: one };
+  for (const x of s.matchAll(/\s*[–—-]\s*|\s+(?:to|until|till)\s+|\//gi)) {
+    let a = s.slice(0, x.index),
+      b = s.slice(x.index + x[0].length);
+    if (!a || !b) continue;
+    // what both dates have in common is often written once
+    if (/^\d{1,2},? \d{4}$/.test(b) && /^[a-z]{3,9}\.? \d/i.test(a)) b = a.split(' ')[0] + ' ' + b;
+    const year = /\b\d{4}$/.exec(b)?.[0],
+      from =
+        readDate(a) || (year && (readDate(`${a} ${year}`) || readDate(a + b.replace(/^\d{1,2}(?:st|nd|rd|th|\.)?/, '')))) || null,
+      to = readDate(from?.iso.length > 10 && /^\d\d?:\d\d$/.test(b) ? `${from.iso.slice(0, 10)} ${b}` : b);
+    if (from && to) return { from, to };
+  }
+  return null;
+}
+/** Whether a time ends before it begins. “2020-03-05 until 2020” is fine: the year is not over on that day. */
+export const backwards = (from, to) => {
+  const n = Math.min(from.iso.length, to.iso.length);
+  return to.iso.slice(0, n) < from.iso.slice(0, n);
+};
+const START =
+  /^(?:\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d)?|\d{1,2}(?:st|nd|rd|th)? \p{L}{3,9}\.?,? \d{4}(?:,? \d\d:\d\d)?|\p{L}{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4})(?!\d)/u;
+/** The same for the texts of sources, which may say more behind the date, as in “5 May 1961 (age 63)”. */
+export function dateIn(text) {
+  const s = String(text ?? '')
+      .trim()
+      .replace(/^Sept |(?<= )Sept /, 'Sep '),
+    m = START.exec(s);
+  return readSpan(s) || (m && readDate(m[0]) ? { from: readDate(m[0]) } : null);
+}
+/** A date as people write it: “31 Aug 1995”, “Aug 1995”, “1995” or “31 Aug 1995, 02:00”. iso: as readDate() gives it. */
+export function inWords(iso) {
+  const [, y, m, d, t] = /^(\d{4})(?:-(\d\d))?(?:-(\d\d))?(?:[T ](\d\d:\d\d))?/.exec(iso) || [];
+  if (!y) return String(iso);
+  const name = m && MONTHS[m - 1];
+  return [d && +d, name && name[0].toUpperCase() + name.slice(1), y].filter(Boolean).join(' ') + (t ? `, ${t}` : '');
+}
+const LAND = /^(?:registered in|country|flag|jurisdiction|nationality|citizenship|incorporated in)(?: \(.*\))?$/i,
+  // sources write these days and moments the way computers do
+  MOMENT = /^\d{4}-\d\d(?:-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?\s?(?:Z|UTC|[+-]\d\d:?\d\d)?)?)?$/;
+/** Two letters that a source gave for a country, as its name: “Registered in: CH” is Switzerland and “US-DE” is Delaware. */
+export function landInWords(key, value) {
+  if (!LAND.test(key) || !/^[A-Z]{2}(?:-[A-Z\d]{2,3})?(?:, [A-Z]{2}(?:-[A-Z\d]{2,3})?)*$/.test(value)) return value;
+  return value
+    .split(', ')
+    .map(x => {
+      const [cc, part] = x.split('-'),
+        land = codeName(cc);
+      return !land || (part && part === cc) || !part
+        ? land || x
+        : cc === 'US' && STATES[part]
+          ? `${STATES[part]}, ${land}`
+          : `${land} (${x})`;
+    })
+    .join(', ');
+}
+/** A detail as it is written for a reader: a date in words, and a country by its name. */
+export function plainly(key, value) {
+  const s = String(value).trim(),
+    d = MOMENT.test(s) && readDate(s);
+  if (!d) return landInWords(key, value);
+  // midnight on the dot is how sources write a day without a time
+  const iso = d.iso.replace(/T00:00$/, '');
+  return inWords(iso) + (d.zone && iso.length > 10 ? ' UTC' : '');
 }
 /** The same date on the viewer's own clock, where the text says which clock it is from: { at, iso }. Others stay as they are. */
 export function onOwnClock(d) {

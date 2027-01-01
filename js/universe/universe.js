@@ -47,14 +47,15 @@ export async function universe(S, { say, back, time, tick, rest = compact() ? 90
   }
   /** And what one is at into the address, for a page that is loaded again and for whoever copies it. */
   function tell() {
-    if (!now || !asked || !seen || !/^#\/astro(\/|$)/.test(location.hash)) return;
+    if (!now || !asked || !seen) return;
     const w = keep(),
       id = typeof w === 'string' ? w : w.chosen,
       hash = write(id, S.live ? null : S.t);
     // the Earth of now is where everybody begins: that needs no longer address
-    if (hash === location.hash || (id === 'earth' && S.live && !read(location.hash)?.id)) return;
+    if (location.hash !== S.address || hash === S.address || (id === 'earth' && S.live && !read(S.address)?.id)) return;
     try {
       history.replaceState({ ...history.state, universe: 1 }, '', hash);
+      S.address = location.hash;
     } catch {
       // too many in a short time: the next one will do
     }
@@ -250,7 +251,7 @@ function build(S, el, from, { say, back, time, tick, lost, again }) {
       if (!here() || wanted) return wanted || from;
       if (U.target) return U.target.id; // a flight ends where it was going
       const { at, q } = U.cam,
-        d = U.days(),
+        d = U.f?.d ?? U.days(), // the day of the last picture: the clock may have been set since, and the camera follows with the next one
         one = U.chosen,
         to = one?.at(d),
         // what one is at: it may stand somewhere else the next time

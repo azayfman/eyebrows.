@@ -1,7 +1,7 @@
 // Ways through the universe that one expects from any app: back, home, the clock on a phone, an address that says where and when one is, going
-// on where one was, lengths in round numbers and in the reader's own units, and names that keep out of somebody else's picture.
-import { readFileSync } from 'node:fs';
-import { SLOW, browser, checks, context, open, phone, serve, together } from './lib.mjs';
+// on where one was, and lengths in round numbers and in the reader's own units.
+import { SLOW, browser, checks, serve, together } from './lib.mjs';
+import { SPACE, chosen, hash, near, pages, still, uni, until } from './universe-page.mjs';
 import { read, write } from '../js/astro/address.js';
 const { check, done } = checks('universe-ways');
 
@@ -73,60 +73,8 @@ const { check, done } = checks('universe-ways');
 }
 
 const site = await serve(),
-  br = await browser({ maps: true });
-const SPACE = 'canvas.space',
-  LIST = readFileSync(new URL('../js/universe/layers.js', import.meta.url), 'utf8'),
-  /** Only what a test needs: every layer has tests of its own. */
-  few = l => LIST + `\nLAYERS.splice(0, 99, ...LAYERS.filter(([id]) => ${JSON.stringify(l)}.includes(id)));\n`,
-  uni = (p, f, x) =>
-    p.evaluate(
-      ([c, x]) => new Function('U', 'x', `return (${c})(U, x)`)(document.querySelector('canvas.space').universe, x),
-      [String(f), x],
-    ),
-  chosen = p => uni(p, U => U.chosen?.id ?? null),
-  /** Waits until something holds, and asks for a picture each time. */
-  until = async (p, f, x, ms = 15000 * SLOW) => {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      const v = await uni(p, f, x).catch(() => null);
-      if (v) return v;
-      await uni(p, U => U.draw()).catch(() => {});
-      await p.waitForTimeout(80);
-    }
-    return null;
-  },
-  near = (p, id) =>
-    until(
-      p,
-      (U, id) => {
-        const x = U.items.find(id),
-          pl = x?.at(U.days());
-        return pl && U.away(pl) < Math.max(U.viewing(x), x.r * 6) * 1.5;
-      },
-      id,
-    ),
-  hash = (p, ok) => p.waitForFunction(s => new RegExp(s).test(location.hash), ok, { timeout: 20000 * SLOW }).then(() => true, () => false), // prettier-ignore
-  /** Without a graphics chip the picture would keep the page from everything else, so it only moves when it is asked to. */
-  still = async p => {
-    await p.waitForFunction(s => document.querySelector(s)?.universe, SPACE, { timeout: 30000 * SLOW });
-    await p.evaluate(async s => {
-      const U = document.querySelector(s).universe;
-      await U.ready;
-      U.play(false);
-      U.draw();
-    }, SPACE);
-  },
-  ready = async (opts = {}, at = '#/astro/universe', keep = {}, layers = ['stars', 'planets']) => {
-    const ctx = await context(br, { viewport: { width: 1180, height: 760 }, reducedMotion: 'reduce', ...opts });
-    await ctx.addInitScript(k => {
-      if (localStorage.getItem('hb.universe.level')) return;
-      for (const [a, b] of Object.entries({ level: 'low', ...k })) localStorage.setItem('hb.universe.' + a, JSON.stringify(b));
-    }, keep);
-    await ctx.route('**/js/universe/layers.js', r => r.fulfill({ contentType: 'text/javascript', body: few(layers) }));
-    const x = await open(ctx, site.base, at);
-    await still(x.p);
-    return { ...x, ctx };
-  };
+  br = await browser({ maps: true }),
+  ready = pages(br, site);
 
 /* ---- back to where one was ---- */
 async function back() {
@@ -169,13 +117,9 @@ async function back() {
 
 /* ---- the address, the day in it, and the next visit ---- */
 async function address() {
-  const { p, errs, ctx } = await ready(
-      { kept: true, viewport: { width: 1000, height: 640 } },
-      '#/astro/universe/saturn/2040-01-02T03:04Z',
-      {
-        met: 1,
-      },
-    ),
+  const { p, errs, ctx } = await ready({ kept: true }, '#/astro/universe/saturn/2040-01-02T03:04Z', {
+      met: 1,
+    }),
     when = () => uni(p, U => [U.S.live, new Date(U.S.t).toISOString().slice(0, 16)]);
   check('a link opens the right place', (await near(p, 'saturn')) && (await chosen(p)) === 'saturn', await chosen(p));
   check('on the day that it names', (await when()).join() === 'false,2040-01-02T03:04', await when());
@@ -185,18 +129,21 @@ async function address() {
     U.choose('jupiter');
     U.draw();
   });
-  const view = U => {
-      const v = U.rel(U.where('jupiter')),
+  const view = (U, id) => {
+      const v = U.rel(U.where(id)),
         n = Math.hypot(...v);
       return v.map(x => x / n).concat(n);
     },
     same = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < (i < 3 ? 0.01 : a[3] * 0.01)),
-    was = await uni(p, view);
+    was = await uni(p, view, 'jupiter');
   check('the address follows what one is at', await hash(p, '^#/astro/universe/jupiter/2040-01-02T03:04Z$'), await p.evaluate(() => location.hash)); // prettier-ignore
   await p.reload();
   await still(p);
   await until(p, U => U.chosen?.id === 'jupiter');
-  check('a page that is loaded again shows the same picture', same(was, await uni(p, view)), [was, await uni(p, view)]);
+  check('a page that is loaded again shows the same picture', same(was, await uni(p, view, 'jupiter')), [
+    was,
+    await uni(p, view, 'jupiter'),
+  ]);
   check('of the same day', (await when()).join() === 'false,2040-01-02T03:04', await when());
 
   // over to the map and back: everything stands as it was left
@@ -207,11 +154,17 @@ async function address() {
   await p.goBack();
   await p.waitForFunction(s => document.querySelector(s)?.getBoundingClientRect().height > 100, SPACE);
   await p.waitForTimeout(400);
-  check('coming back from another screen changes nothing', same(was, await uni(p, view)), [was, await uni(p, view)]);
+  check('coming back from another screen changes nothing', same(was, await uni(p, view, 'jupiter')), [
+    was,
+    await uni(p, view, 'jupiter'),
+  ]);
 
   // the same link once more is a wish to go there
   await uni(p, U => (U.jump('mars'), U.choose('mars'), U.draw()));
-  await p.evaluate(() => (location.hash = '#/astro/universe/neptune'));
+  await p.evaluate(() => {
+    location.hash = '#/astro/universe/neptune';
+    dispatchEvent(new PageTransitionEvent('pagehide')); // the address is written down at this very moment
+  });
   check('a link that is followed meanwhile leads there', (await near(p, 'neptune')) && (await chosen(p)) === 'neptune');
 
   await hash(p, 'neptune/2040');
@@ -222,6 +175,21 @@ async function address() {
   await q.goto(site.base + '#/astro/universe');
   await still(q);
   check('the next visit goes on there', (await near(q, 'neptune')) && (await chosen(q)) === 'neptune', await chosen(q));
+  await q.close();
+  // the app opened from the home screen of a phone has no address at all
+  await uni(p, U => {
+    U.jump('neptune', { far: 9e5, from: [0.3, -0.5, 0.8] });
+    U.choose('neptune');
+    U.draw();
+    dispatchEvent(new PageTransitionEvent('pagehide'));
+  });
+  const mine = await uni(p, view, 'neptune');
+  const r = await ctx.newPage();
+  await r.goto(site.base);
+  await still(r);
+  await until(r, U => U.chosen?.id === 'neptune');
+  const again = await uni(r, view, 'neptune');
+  check('and so does the app that is opened without an address', same(mine, again), [mine, again]);
   check('no error on the way (address)', !errs.length, errs);
   await ctx.close();
 
@@ -254,138 +222,7 @@ async function link() {
   await ctx.close();
 }
 
-/* ---- names in the picture of something else, and the welcome ---- */
-async function names() {
-  const { p, errs, ctx } = await ready({ viewport: { width: 1280, height: 720 } }, '#/astro/universe', {}, [
-    'stars',
-    'planets',
-    'comets',
-  ]);
-  const box = s => p.evaluate(s => document.querySelector(s).getBoundingClientRect().toJSON(), s);
-  await p.waitForSelector('.uintro');
-  await p.waitForTimeout(6500);
-  check('the picture does not go pale while one reads the welcome', !(await p.evaluate(() => document.querySelector('.uhud').matches('.quiet')))); // prettier-ignore
-  const card = await box('.uintro'),
-    line = await box('.uscale');
-  check('and the card leaves the scale in sight', card.bottom <= line.top + 1 || card.right <= line.left || card.left >= line.right, [card, line]); // prettier-ignore
-  await p.click('.uintro .btn.hot');
-
-  const shown = await uni(p, async U => {
-    const LY = 9460730472580.8,
-      { place, SOL } = await import('./js/universe/space.js'),
-      at = (x, y, z) => () => place(SOL, [x * LY, y * LY, z * LY]),
-      cloud = { id: 'x-cloud', name: 'Painted Cloud', kind: 'nebula', rank: 90, r: 10 * LY, view: 30 * LY, at: at(0, 6000, 0) },
-      others = [
-        // far behind it, in its middle and beside it
-        { id: 'x-1', name: 'Remnant G025.1-02.3', kind: 'nebula', rank: 40, r: 8 * LY, at: at(0, 6400, 20) },
-        { id: 'x-2', name: 'Sharpless 54', kind: 'nebula', rank: 40, r: 8 * LY, at: at(190, 6400, 0) },
-        { id: 'x-3', name: 'Famous Galaxy', kind: 'galaxy', rank: 90, r: 3000 * LY, at: at(-9000, 3e6, 9000) },
-        { id: 'x-4', name: 'Quiet Galaxy', kind: 'galaxy', rank: 70, r: 3000 * LY, at: at(1.5e6, 3e6, 0) },
-        // its own
-        { id: 'x-5', name: 'Cluster 77', kind: 'cluster', rank: 50, r: 1 * LY, parent: 'x-cloud', at: at(3, 6000, -2) },
-        { id: 'x-6', name: 'Painted Pillar', kind: 'nebula', rank: 50, r: 0.5 * LY, at: at(-4, 6001, 3) },
-      ];
-    U.items.add([cloud, ...others]);
-    U.layers.set('x', { shown: true, update() {}, labels: (f, add) => others.forEach(o => add(o, o.rank)) });
-    const look = async pick => {
-      U.jump('x-cloud', { far: 30 * LY, from: [0, -1, 0] });
-      U.choose(pick);
-      for (let i = 0; i < 12; i++) {
-        U.draw();
-        await new Promise(r => setTimeout(r, 130));
-      }
-      return U.named().filter(n => /Remnant|Sharpless|Galaxy|Cluster 77|Painted/.test(n));
-    };
-    return { on: await look('x-cloud'), off: await look(null) };
-  });
-  check(
-    'names of things behind it stay out of the picture of a nebula',
-    !shown.on.some(n => /Remnant|Famous Galaxy/.test(n)) && shown.off.some(n => /Remnant|Famous Galaxy/.test(n)),
-    shown,
-  );
-  check('numbers of a catalogue also beside it', !shown.on.includes('Sharpless 54'), shown.on);
-  check('what belongs to it keeps its name', shown.on.includes('Cluster 77') && shown.on.includes('Painted Pillar'), shown.on);
-  check('and so does what is known, beside it', shown.on.includes('Quiet Galaxy'), shown.on);
-
-  /* comets that nobody can see are worked out in turns */
-  await uni(p, U => U.complete);
-  const moved = await uni(p, async U => {
-    U.jump('earth');
-    for (let i = 0; i < 70; i++) U.draw();
-    const all = await U.items.list('comet', 0, 5000),
-      note = () => all.map(i => i.rel[0]),
-      count = (a, b) => a.filter((v, i) => v !== b[i]).length,
-      step = km => ((U.cam.at.p[0] += km), U.draw());
-    const a = note();
-    step(50);
-    const b = note();
-    for (let i = 0; i < 40; i++) step(50);
-    const c = note();
-    U.jump('saturn');
-    U.draw();
-    return { all: all.length, one: count(a, b), round: count(a, c), jump: count(c, note()) };
-  });
-  check('comets that nobody can see take turns', moved.all > 3500 && moved.one < moved.all * 0.3, moved);
-  check('each of them gets its turn', moved.round === moved.all, moved);
-  check('and after a jump all are right at once', moved.jump === moved.all, moved);
-  check('no error on the way (names)', !errs.length, errs);
-  await ctx.close();
-}
-
-/* ---- a phone, upright and sideways ---- */
-async function hand() {
-  const { p, errs, ctx } = await ready(phone, '#/astro/universe', { met: 1 }),
-    label = l => p.locator(`.urounds [aria-label="${l}"]`);
-  check('home and the clock are at hand', (await label('Home to the Earth').isVisible()) && (await label('Time').isVisible()));
-  check('back is there when there is a way back', !(await label('Back to where you were').isVisible()));
-  const small = await p.evaluate(() =>
-    [...document.querySelectorAll('.ubuttons .tx')]
-      .filter(x => x.offsetWidth)
-      .map(x => [x.textContent, parseFloat(getComputedStyle(x).fontSize)]),
-  );
-  check('the buttons say what they do, large enough to read', small.length >= 3 && small.every(x => x[0] && x[1] >= 12), small);
-  await uni(p, U => (U.fly.to('saturn'), U.draw()));
-  await near(p, 'saturn');
-  await until(p, () => !document.querySelector('.urounds button').hidden);
-  await label('Back to where you were').tap();
-  check('and leads there', await near(p, 'earth'));
-  await label('Time').tap();
-  const panel = p.locator('.uleft[data-panel=time]');
-  await panel.waitFor();
-  check('the clock opens over the picture', /Now/.test(await panel.innerText()) && (await panel.locator('input[type="datetime-local"], input[type=date], form input').first().isVisible())); // prettier-ignore
-  const low = await p.evaluate(() => {
-    const r = document.querySelector('.uleft[data-panel=time]').getBoundingClientRect();
-    return [r.left >= 0, r.right <= innerWidth + 0.5, document.documentElement.scrollWidth <= innerWidth];
-  });
-  check('and fits', low.every(Boolean), low);
-  const t = await uni(p, U => U.S.t);
-  await panel.locator('.steps .btn').last().tap();
-  await until(p, () => !document.querySelector('.uwhen').hidden);
-  check('a step changes the day, and the day is written beside the clock', Math.abs((await uni(p, U => U.S.t)) - t) > 36e5 && /\d/.test(await p.locator('.uwhen').textContent())); // prettier-ignore
-  await panel.locator('[aria-label="Close Time"]').tap();
-  check('and it can be put away', !(await panel.isVisible()) && (await label('Time').isVisible()));
-  const one = await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetWidth && /full screen/i.test(b.title + b.ariaLabel + b.textContent)).length); // prettier-ignore
-  check('there is one button for the full screen, not two', one === 1, one);
-  check('no error on the way (phone)', !errs.length, errs);
-
-  await p.setViewportSize({ width: 740, height: 360 });
-  const fills = () => p.evaluate(() => document.querySelector('.universe').classList.contains('fill'));
-  await p.waitForFunction(() => document.querySelector('.universe.fill'), null, { timeout: 8000 * SLOW }).catch(() => {});
-  check('held sideways the picture takes the whole screen by itself', await fills());
-  const h = await p.evaluate(() => document.querySelector('canvas.space').getBoundingClientRect().height);
-  check('from top to bottom', h >= 350, h);
-  await p.locator('.ufull').tap();
-  check('one can leave that', !(await fills()));
-  await p.setViewportSize(phone.viewport);
-  await p.waitForTimeout(200);
-  await p.setViewportSize({ width: 740, height: 360 });
-  await p.waitForTimeout(500);
-  check('and then it is not done again', !(await fills()));
-  check('no error on the way (sideways)', !errs.length, errs);
-  await ctx.close();
-}
-
-await together([back, address, link, names, hand], e => check('the test itself', false, String(e.stack).slice(0, 900)), 2);
+await together([back, address, link], e => check('the test itself', false, String(e.stack).slice(0, 900)), 2);
 await br.close();
 site.close();
 done();

@@ -50,6 +50,7 @@ export async function frontLine() {
     ),
     ...live('DeepState', 'https://deepstatemap.live/en'),
     asOf: new Date(at).toISOString().slice(0, 10),
+    text: day(at),
     attribution: '<a href="https://deepstatemap.live/en" target="_blank" rel="noopener">Front line: DeepStateMap.live</a>',
   };
 }
@@ -78,7 +79,8 @@ export async function jamming() {
       }),
     ),
     ...fromSnap(s),
-    note: `Aircraft crossed ${plural(all, 'area')} that day. The others were fine`,
+    text: day(date),
+    note: `Disturbed in ${num(rows.length)} of the ${plural(all, 'area')} that aircraft crossed that day`,
   };
 }
 

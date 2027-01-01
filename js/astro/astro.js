@@ -394,7 +394,7 @@ export async function astro() {
     eventKey = '';
     showEvents(true);
     showNear(true);
-    if (S.sel) detail();
+    noteB && set(noteB, local(about));
   });
   let shownAt = 0;
   whileShown(el, 250, () => {
@@ -429,8 +429,8 @@ export async function astro() {
     S.mode = m;
     put('astro.mode', m);
     // an address of another tab would lead there when the page is loaded again, and a press on the same link would do nothing
-    if (opened && /^#\/astro\/\w/.test(location.hash) && location.hash.split('/')[2] !== m)
-      history.replaceState(null, '', '#/astro/' + m);
+    if (S.address === location.hash && /^#\/astro\/\w/.test(S.address) && S.address.split('/')[2] !== m)
+      history.replaceState(null, '', (S.address = '#/astro/' + m));
     modeB.forEach(([id, b]) => b.setAttribute('aria-pressed', id === m));
     solarOnly.forEach(b => (b.hidden = m !== 'solar'));
     zoomB.forEach(b => (b.hidden = m === 'deep' || m === 'universe'));
@@ -450,10 +450,7 @@ export async function astro() {
     pic.redraw();
   }
   /* ---- the universe: loaded when it is opened for the first time ---- */
-  let opened = false, // an address has been asked for; until then it must not be touched
-    uni,
-    wanted,
-    onLeave; // called when one leaves the universe
+  let uni, wanted, onLeave; // called when one leaves the universe
   async function space(yes) {
     if (!yes) onLeave?.();
     if (uni) {
@@ -937,6 +934,8 @@ export async function astro() {
   /* ---- right: what is selected ---- */
   let factsB = h('div'),
     aboutB = h('p', { class: 'note', hidden: true }),
+    noteB, // what the chosen thing is, and the same with the lengths as they were written
+    about,
     sub = 'facts';
   function select(id) {
     if (id === S.sel && id) return selP.show();
@@ -996,7 +995,7 @@ export async function astro() {
     set(
       selB,
       h('h3', { class: 'big' }, O.nameOf(id)),
-      h('p', { class: 'note' }, local(note)),
+      (noteB = h('p', { class: 'note' }, local((about = note)))),
       aboutB,
       h(
         'div',
@@ -1565,7 +1564,7 @@ export async function astro() {
     el,
     /** sub: "solar", "sky", "deep" or "universe", and "universe/saturn" to be at something in it. "sky/41.88,-87.63,Chicago" also sets the place. */
     open(sub) {
-      opened = true;
+      S.address = location.hash; // what has been opened. One that is still on its way to here must not be written over
       if (sub === 'universe') {
         const to = read(location.hash);
         wanted = to?.id;

@@ -64,7 +64,7 @@ export function graphView(opts) {
     g = cv.getContext('2d'),
     empty = h('div', { class: 'empty' }),
     el = h('div', { class: 'gcan' }, cv, empty, say, help),
-    hidden = new Set(); // kinds switched off
+    hidden = new Set(opts.everyKind ? [] : M.c.kindsOff); // kinds switched off
   let W = 0,
     H = 0,
     D = 1,
@@ -88,7 +88,7 @@ export function graphView(opts) {
   const live = !opts.still,
     on = (type, f) => live && bus.addEventListener(type, f);
   let apart = null; // for a picture: the items as they are drawn there
-  const shown = n => !n.hide && !hidden.has(n.kind) && (!opts.only || opts.only.has(n.id)),
+  const shown = n => !n.hide && (opts.only ? opts.only.has(n.id) : !hidden.has(n.kind)),
     R = n => 17 + Math.min(13, Math.sqrt(deg.get(n.id) || 0) * 2.6),
     visible = () => (live ? M.c.nodes.filter(shown) : (apart ||= M.c.nodes.filter(shown).map(n => ({ ...n }))));
 
@@ -418,7 +418,8 @@ export function graphView(opts) {
     D = Math.min(2, devicePixelRatio || 1);
     cv.width = W * D;
     cv.height = H * D;
-    if (fitting) fit();
+    // as long as the person has not chosen a view, all of it stays in the picture
+    if (fitting || !own) fit();
     wake();
   });
   if (live) sized.observe(el);
@@ -463,6 +464,57 @@ export function graphView(opts) {
     // what the simulation leaves behind on the items
     for (const n of M.c.nodes) for (const k of ['vx', 'vy', 'fx', 'fy', 'index']) delete n[k];
   };
+  /* Items on one and the same spot push each other apart so hard that they fly out of sight, as in a file from elsewhere that has no
+     places. A few of them begin in a spiral. When it is most of the graph, each begins around the item it is linked to, like the
+     branches of a tree seen from above. */
+  function unstack(l) {
+    const spots = new Set(),
+      by = new Map(l.map(n => [n.id, n])),
+      on = [];
+    for (const n of l) {
+      const at = Math.round(n.x / 4) + '|' + Math.round(n.y / 4);
+      if (spots.has(at) && !n.pin) on.push(n);
+      spots.add(at);
+    }
+    const spiral = (i, r) => [Math.cos(i * 2.39996) * r * Math.sqrt(i), Math.sin(i * 2.39996) * r * Math.sqrt(i)];
+    if (on.length < l.length / 2)
+      return on.forEach((n, i) => {
+        const [x, y] = spiral(i + 1, 46);
+        n.x += x;
+        n.y += y;
+      });
+    let used = 0; // the room that the groups of linked items before this one take
+    comps(l).forEach((c, k) => {
+      const root = c.reduce((a, b) => ((deg.get(b) || 0) > (deg.get(a) || 0) ? b : a)),
+        level = new Map([[root, 0]]),
+        kids = new Map(),
+        ends = new Map();
+      for (const i of level.keys())
+        for (const o of linked(i))
+          if (by.has(o) && !level.has(o)) {
+            level.set(o, level.get(i) + 1);
+            (kids.get(i) || kids.set(i, []).get(i)).push(o);
+          }
+      for (const i of [...level.keys()].reverse()) ends.set(i, (kids.get(i) || []).reduce((n, o) => n + ends.get(o), 0) || 1);
+      // about as wide as the items need in the end
+      const deep = Math.max(1, ...new Set(level.values())),
+        step = Math.max(90, (50 * Math.sqrt(c.length)) / deep),
+        reach = c.length > 1 ? step * deep : 45,
+        [dx, dy] = k ? spiral(k, 1).map(x => (x / Math.sqrt(k)) * (Math.sqrt(used) + reach)) : [0, 0],
+        from = new Map([[root, 0]]);
+      for (const i of level.keys()) {
+        const turn = k + (from.get(i) + ends.get(i) / 2) * (6.28319 / ends.get(root)) + level.get(i) * 0.2, // a chain is not a straight line
+          n = by.get(i);
+        if (!n.pin) [n.x, n.y] = [dx + Math.cos(turn) * level.get(i) * step, dy + Math.sin(turn) * level.get(i) * step];
+        let at = from.get(i);
+        for (const o of kids.get(i) || []) {
+          from.set(o, at);
+          at += ends.get(o);
+        }
+      }
+      used += c.length * 4500;
+    });
+  }
   /** Lets items find their places. only: ids that may move; everything else stays where it is. */
   function organic(only) {
     // results that come in quickly must not stop the ones before them halfway, on top of each other
@@ -478,6 +530,7 @@ export function graphView(opts) {
     if (!l.length) return;
     settling = only || ids;
     rough = big;
+    unstack(l);
     for (const n of l)
       if (n.pin || (only && !only.has(n.id))) {
         n.fx = n.x;
@@ -578,7 +631,7 @@ export function graphView(opts) {
       ids = new Set(l.filter(n => M.fresh.has(n.id)).map(n => n.id)),
       known = ids.size;
     if (!M.c.hand) for (const n of squeezed(l)) ids.add(n.id);
-    if (live) for (const n of M.c.nodes) M.fresh.delete(n.id);
+    if (live) for (const n of l) M.fresh.delete(n.id); // one of a kind that is switched off gets its place when it is shown again
     // where new ones are not all that lie on each other, the whole graph was never arranged
     if (ids.size) place(ids, !M.c.hand && ids.size > known && ids.size > l.length / 5);
   }
@@ -1069,14 +1122,21 @@ export function graphView(opts) {
     );
   };
   let placed = new Set(M.c.nodes.map(n => n.id));
+  const kindsOff = () => {
+    hidden.clear();
+    for (const k of M.c.kindsOff) hidden.add(k);
+  };
   on('graph', ({ far }) => {
+    kindsOff();
     prepare();
     hello();
-    const fresh = M.c.nodes.filter(n => !placed.has(n.id));
+    const fresh = M.c.nodes.filter(n => shown(n) && !placed.has(n.id)),
+      unseen = M.c.nodes.filter(n => !shown(n) && !placed.has(n.id));
     placed = new Set(M.c.nodes.map(n => n.id));
     // the list has no places, and what comes from another tab was arranged there
     if (mode !== 'list') {
       for (const id of placed) M.fresh.delete(id);
+      if (!far) for (const n of unseen) M.fresh.add(n.id);
       if (fresh.length && !far) place(new Set(fresh.map(n => n.id)));
     }
     paint();
@@ -1101,6 +1161,7 @@ export function graphView(opts) {
     under = 'organic';
     cur = null;
     hits = null;
+    kindsOff();
     prepare();
     hello();
     fitting = true;
@@ -1136,7 +1197,9 @@ export function graphView(opts) {
     visible,
     /** Kinds or items were hidden or shown again. */
     refresh() {
+      kindsOff();
       prepare();
+      if (!settling) settle();
       paint();
     },
     mode: () => mode,
@@ -1272,9 +1335,9 @@ export function graphView(opts) {
 }
 /**
  * The graph as a picture for the report, also when the Graph has not been opened yet. only: a Set of the items to show. The items of the
- * case stay where they are.
+ * case stay where they are. everyKind: with the kinds that are switched off.
  */
-export const graphPicture = ({ only, most = 1640, big = 2, names = 40 } = {}) => {
+export const graphPicture = ({ only, everyKind, most = 1640, big = 2, names = 40 } = {}) => {
   shownOne?.arrive(); // what came while nobody was looking at the graph is still on its way
-  return graphView({ still: true, only }).picture(most, big, names);
+  return graphView({ still: true, only, everyKind }).picture(most, big, names);
 };

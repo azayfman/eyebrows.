@@ -31,6 +31,33 @@ const READER = [
 const DEVICE = [...READER, 'surveillance:type', 'surveillance', 'camera:type', 'survey:date'].filter(k => k !== 'operator:type'),
   short = x => ({ ...x, tags: Object.fromEntries(Object.entries(x.tags).map(([k, v]) => [k, cut(v, 200)])) });
 
+/* The words of an agency's name that are its own, each cut to three letters, so that a slip of the keyboard makes no other agency of it. */
+const COMMON =
+  /^(the|of|and|for|in|at|police|dep\w*|sheriff\w*|offi\w*|county|city|town|township|village|borough|parish|state|public|safety|center|centre|regional|intelligence|information|division|bureau|agency|university|college|district|saint|st|north|south|east|west|new|mount|mt|fort|ft|port|lake)$/;
+const words = s =>
+    plain(s)
+      .toLowerCase()
+      .replace(/['’‘]s?\b/g, '')
+      .match(/[a-z]+/g) || [],
+  own = s => words(s).filter(w => !COMMON.test(w)).map(w => w.slice(0, 3)); // prettier-ignore
+/**
+ * Some records of the atlas carry the sentence of another agency: Arizona's "The Boston Regional Intelligence Center is one of ...". Gives a
+ * test for that: the sentence begins with the name of another agency of the list, and holds neither this one's name nor its town.
+ */
+export function strayText(agencies) {
+  const known = new Set(agencies.map(a => words(a).join(' ')));
+  return (agency, city, text) => {
+    const w = words(text),
+      from = w[0] === 'the' ? 1 : 0;
+    let n = Math.min(9, w.length - from);
+    while (n > 1 && !known.has(w.slice(from, from + n).join(' '))) n--;
+    if (n < 2 || w[from + n] === 'and') return false; // "The Honolulu Police Department and ..." can be about all of Hawaii
+    const mine = new Set([...own(agency), ...own(city)]),
+      other = own(w.slice(from, from + n).join(' '));
+    return mine.size > 0 && other.length > 0 && !own(text).some(x => mine.has(x));
+  };
+}
+
 /** Whether a copy is so new, and so complete, that what is not in it has been added in the last days. */
 const recent = prev => !prev.late && Date.now() - Date.parse(prev.updated) < 3 * DAY;
 
@@ -146,6 +173,7 @@ export const surveillance = {
     url: 'https://atlasofsurveillance.org/',
     min: 10000,
     keep: 0.85,
+    v: 2, // since 2 without sentences about another agency
     async run({ extra }) {
       const census = k => `https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_${k}_national.zip`;
       const [raw, towns, townships, counties] = await Promise.all([
@@ -161,6 +189,7 @@ export const surveillance = {
         }),
         list = csvObjects(raw).map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)]))),
         vendor = speller(list.map(x => x.Vendor)),
+        stray = strayText(list.map(x => x.Agency)),
         tech = table(),
         vend = table(),
         seen = new Map();
@@ -174,7 +203,7 @@ export const surveillance = {
           at ? at.la : null,
           at ? at.lo : null,
           vend.id(vendor(x.Vendor)),
-          cut(x.Summary, 220),
+          stray(x.Agency, x.City, x.Summary) ? '' : cut(x.Summary, 220),
           x['Link 1'],
         ];
         if (at?.county) row.push('county');

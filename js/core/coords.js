@@ -1,5 +1,6 @@
 // Reads a position out of whatever people paste: numbers, degrees and minutes, map links, MGRS, UTM and plus codes.
-import { linksIn, pieceOfLink, readLink } from './maplink.js';
+import { linksIn, pieceOfLink, readLink, refang } from './maplink.js';
+import { ibanOf, vinLike, vinOf } from './numbers.js';
 
 const ok = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [a, b] : null);
 
@@ -127,6 +128,50 @@ export function nearestCode(code, lat, lon) {
 }
 const turned = lon => ((((lon + 180) % 360) + 360) % 360) - 180;
 const N = '(-?\\d{1,3}(?:\\.\\d+)?)';
+/* ---- directions and the names of the two numbers, also as other languages write them ---- */
+/* The letter O is in none of these lists: it is west in French, Italian and Spanish, and east in German. */
+const WAYS = {
+    N: 'north|nord|norte|noord|norr|nördl(?:ich\\p{L}*|\\.)|n\\.\\s?Br\\.|с\\.\\s?ш\\.?',
+    S: 'south|s[uü]d|sued|sur|sul|zuid|syd|südl(?:ich\\p{L}*|\\.)|s\\.\\s?Br\\.|ю\\.\\s?ш\\.?',
+    E: 'east|este?|oost|ost|leste|[öø]st|östl(?:ich\\p{L}*|\\.)|[öo]\\.\\s?L\\.|в\\.\\s?д\\.?',
+    W: 'west|ouest|oeste?|ovest|v[eä]st|westl(?:ich\\p{L}*|\\.)|w\\.\\s?L\\.|з\\.\\s?д\\.?',
+  },
+  WORDS = Object.values(WAYS).join('|'),
+  letterOf = word => Object.keys(WAYS).find(k => new RegExp(`^(?:${k}|${WAYS[k]})$`, 'iu').test(word)),
+  LAT_NAME = 'lat(?:itud(?:e|ine)?)?|breite(?:ngrad)?|breedte(?:graad)?',
+  LON_NAME = 'lon(?:g(?:itud(?:e|ine)?)?)?|lng|länge(?:ngrad)?|lengte(?:graad)?',
+  APART = "(?!\\p{L}|['’-]\\p{L})"; // “Nord-Ouest” and “O’Connell Street” are no directions
+/* “40 degrees 42 minutes north” with the signs for it. */
+const signs = s =>
+  s
+    .replace(/(\d)\s*(?:deg(?:rees?)?|degrés?|grad(?:i|os?|en|er)?|graus?|градус\p{L}*)(?!\p{L})\.?/giu, '$1°')
+    .replace(/([°º]\s*\d{1,2}(?:\.\d+)?)\s*(?:min(?:ut(?:es?|en|os?|i))?)(?!\p{L})\.?/giu, '$1′')
+    .replace(/(′\s*\d{1,2}(?:\.\d+)?)\s*(?:sec(?:ond(?:e?s?|i))?|segundos?|sekunden)(?!\p{L})\.?/giu, '$1″');
+/* Directions as their letters. In front of the numbers only when both have one: “Gare de l’Est 48.8768, 2.3591” is the name of a place. */
+const BEHIND = new RegExp(`([\\d°º'’′"”″])(\\s*)(?:\\(\\s*(${WORDS}|[NSEW])\\s*\\)|(${WORDS})${APART})`, 'giu'),
+  FRONT = new RegExp(`(?<!\\p{L})(${WORDS}|[NSEW])\\s*[:=]?\\s*(?=[+-]?\\d)`, 'giu');
+function letters(s) {
+  // the corner “12 North, 34 West” is an address
+  if (!/\d[.,]\d|[°º]/.test(s)) return s;
+  const t = s.replace(BEHIND, (_, a, gap, b, c) => a + gap + letterOf(b || c));
+  return t.match(FRONT)?.length === 2 ? t.replace(FRONT, (_, a) => letterOf(a) + ' ') : t;
+}
+/**
+ * Which of two numbers is the longitude, as the words lat and lon beside them say it: 'lat' or 'lon' comes first, '' when there are no such
+ * words, null when they leave it open.
+ */
+function order(s) {
+  const t = s
+    .replace(/\p{L}*?(lat|lon|lng|long)(lat|lon|lng|long)(?!\p{L})/giu, ' $1 $2 ') // fromLonLat(…)
+    .replace(new RegExp(`(?<!\\p{L})(?:(${LAT_NAME})|${LON_NAME})(?!\\p{L})`, 'giu'), (_, lat) => (lat ? '⊤' : '⊥'))
+    .replace(/[+-]?\d[\d.\s°º'’′"”″]*/g, 'n')
+    .replace(/[;/]/g, ',')
+    .replace(/[^⊤⊥n,]/g, '');
+  if (!/[⊤⊥]/.test(t)) return '';
+  const lon = /^⊥|^n⊥,|,⊤n|n⊤$|n⊥,?⊤$/.test(t),
+    lat = /^⊤|^n⊤,|,⊥n|n⊥$|n⊤,?⊥$/.test(t);
+  return lon === lat ? null : lon ? 'lon' : 'lat';
+}
 /** One half of a position written with degrees, minutes and seconds, or with a compass letter. */
 function half(s) {
   const m =
@@ -140,11 +185,11 @@ function half(s) {
   if (L && m[2] === '-') return null;
   return { v: (+m[3] + min / 60 + sec / 3600) * (m[2] === '-' || /[SW]/.test(L) ? -1 : 1), L };
 }
-/** A position out of its two halves. Letters can tell that the longitude stands first. */
-function pairOf(a, b) {
+/** A position out of its two halves. Letters can tell that the longitude stands first, or else lonFirst. */
+function pairOf(a, b, lonFirst = false) {
   const [x, y] = [half(a), half(b)];
   if (!x || !y) return null;
-  const flip = /[EW]/.test(x.L) || /[NS]/.test(y.L);
+  const flip = x.L || y.L ? /[EW]/.test(x.L) || /[NS]/.test(y.L) : lonFirst;
   if (flip && (/[NS]/.test(x.L) || /[EW]/.test(y.L))) return null;
   return flip ? ok(y.v, x.v) : ok(x.v, y.v);
 }
@@ -183,14 +228,14 @@ function utm(zone, letter, e, n) {
   return letter === 'N' ? at : letter === 'S' ? fromUtm(zone, false, e, n) : null;
 }
 /* Numbers that say themselves which is which: “lon: 2.2945, lat: 48.8584”, “2.2945 lon, 48.8584 lat”, “Lon/Lat: 2.2945, 48.8584”. */
-const LAT = '(?:^|\\b)lat(?:itude)?\\b\\.?',
-  LON = '(?:^|\\b)(?:lon(?:g(?:itude)?)?|lng)\\b\\.?';
+const LAT = `(?<!\\p{L})(?:${LAT_NAME})(?!\\p{L})\\.?`,
+  LON = `(?<!\\p{L})(?:${LON_NAME})(?!\\p{L})\\.?`;
 function labelled(s) {
   const is = '\\s*[:=]?\\s*',
     and = '[\\s,;/&|]*',
     dot = x => x.trim().replace(/^([+-]?\d+),(\d+)(?=\D*$)/, '$1.$2'), // decimal commas
     at = (re, x, y) => {
-      const m = new RegExp(`^${re}$`, 'i').exec(s);
+      const m = new RegExp(`^${re}$`, 'iu').exec(s);
       return m && pairOf(dot(m[x]), dot(m[y]));
     };
   return (
@@ -203,8 +248,10 @@ function labelled(s) {
   );
 }
 const DASH = /[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g;
-/** A text that is a position and nothing else. */
-function position(text) {
+/* A decimal comma in front of a direction, as in “40,7128° N, 74,0060° W”, or behind one. */
+const COMMAS = [/(\d),(\d+\s*[°º]?\s*[NSEW])(?!\p{L})/giu, /((?<!\p{L})[NSEW]\s*\d+),(\d)/giu];
+/** A text that is a position and nothing else. lonFirst: what stands beside it says that the longitude comes first. */
+function position(text, lonFirst = false) {
   let s = text.trim();
   const code = plusCode(s) || mgrs(s) || runTogether(s) || fromCode(s);
   if (code) return code;
@@ -219,68 +266,158 @@ function position(text) {
   // ISO 6709, as videos hold it: +48.8577+002.2950+035/
   m = /^([+-]\d{1,2}\.\d+)([+-]\d{1,3}\.\d+)(?:[+-][\d.]+)?(?:CRS\w*)?\/?$/.exec(s);
   if (m) return ok(+m[1], +m[2]);
-  s = s
+  s = letters(s.replace(DASH, '-'))
     .replace(/^[([]\s*|\s*[)\]]$/g, '')
-    .replace(DASH, '-')
     // what some programs make of a minus: "40.7128, – 74.0060"
     .replace(/(^|[,;/])(\s*)-\s+(?=\d)/g, '$1$2-')
     .trim();
-  // "40.7128 north, 74.006 west", but not the corner "12 North, 34 West"
-  if (/\d\.\d|[°º]/.test(s))
-    s = s.replace(
-      /([\d°º'’′"”″]\s*(?:deg(?:rees)?\s*)?)(north|south|east|west)(?!\p{L})/giu,
-      (_, a, b) => a + b[0].toUpperCase(),
-    );
   const at = labelled(s);
   if (at) return at;
+  const first = order(s);
+  if (first === null && !/(?<!\p{L})[NSEW](?!\p{L})/iu.test(s)) return null;
+  lonFirst ||= first === 'lon';
   s = s
-    .replace(new RegExp(`${LAT}\\s*[:=]?\\s*`, 'gi'), ' ')
-    .replace(new RegExp(`${LON}\\s*[:=]?\\s*`, 'gi'), ' ')
+    .replace(new RegExp(`${LAT}\\s*[:=]?\\s*`, 'giu'), ' ')
+    .replace(new RegExp(`${LON}\\s*[:=]?\\s*`, 'giu'), ' ')
     .trim();
+  for (const re of COMMAS) if (s.match(re)?.length === 2) s = s.replace(re, '$1.$2');
   // decimal commas, as in "51,5074; -0,1278"
   if (/^-?\d+,\d+(?:\s*[;\s]\s*|,\s+)-?\d+,\d+$/.test(s)) s = s.replace(/(\d),(\d)/g, '$1.$2');
   m = s.split(/\s*[,;/]\s*/);
-  if (m.length === 2) return pairOf(m[0], m[1]);
+  if (m.length === 2) return pairOf(m[0], m[1], lonFirst);
   if (m.length > 2) return null;
   // letters show where one half ends: "N 40° 42′ 46″ W 74° 0′ 21″", "40.7128° N 74.006° W"
   m = /^([NSEW][^NSEW]+?)\s*([NSEW][^NSEW]+)$/i.exec(s) || /^([^NSEW]+[NSEW])\s*([^NSEW]+[NSEW])$/i.exec(s);
   if (m) return pairOf(m[1], m[2]);
   // two plain numbers need decimals: "12 34" is more likely something else
-  m = /^([+-]?\d{1,2}\.\d+)°?\s+([+-]?\d{1,3}\.\d+)°?$/.exec(s);
-  return m ? ok(+m[1], +m[2]) : null;
+  m = /^([+-]?\d{1,3}\.\d+°?)\s+([+-]?\d{1,3}\.\d+°?)$/.exec(s);
+  return m ? pairOf(m[1], m[2], lonFirst) : null;
 }
 /* What people and programs write in front of a position. The minus after it belongs to the number. */
 const LABEL =
   /^(?:(?:gps|geo|psn|posn?|position|coords?|co-?ordinates?|location|loc|pin|mgrs|usng|wgs[\s-]?84)(?![\p{L}\d])[\s:=.]*)+/iu;
 const END = '(?![\\p{L}\\d]|[.,-]\\d)',
-  one = decimals =>
-    `(?:[NSEW]\\s*)?(?:\\d{1,3}\\s*[°º]\\s*\\d{1,2}(?:\\.\\d+)?\\s*['’′‘](?:\\s*\\d{1,2}(?:\\.\\d+)?\\s*(?:["”″“]|''|’’|′′)?)?|[+-]?(?!0\\d)\\d{1,3}\\.\\d{${decimals},}\\s*°?)(?:\\s*[NSEW](?!\\p{L}))?`,
-  ALONG = [
-    '(?<![A-Z\\d])[23456789CFGHJMPQRVWX]{8}\\+[23456789CFGHJMPQRVWX]{2,7}(?![A-Z\\d])',
-    `(?<![\\p{L}\\d])(?:${RUN[0]}[NS][\\s,/-]*${RUN[1]}[EW]|[NS]${RUN[0]}[\\s,/-]*[EW]${RUN[1]})${END}`,
-    `(?<![\\p{L}\\d.,+-])(?:${one(3)}[\\s,;/]+${one(3)}|${one(2)}\\s*[,;/]\\s*${one(2)})${END}`,
-    `(?<![\\p{L}\\d.,+-])[+-]?\\d{1,3},\\d{4,}(?:\\s*[;\\s]\\s*|,\\s+)[+-]?\\d{1,3},\\d{4,}${END}`,
+  OPEN = '(?<![\\p{L}\\d.,+-])',
+  GAP = '[\\s,;/]+',
+  MINUTES = `\\d{1,3}\\s*[°º]\\s*\\d{1,2}(?:\\.\\d+)?\\s*['’′‘](?:\\s*\\d{1,2}(?:\\.\\d+)?\\s*(?:["”″“]|''|’’|′′)?)?`,
+  decimal = (n, mark = '\\.') => `(?!0\\d)\\d{1,3}${mark}\\d{${n},}\\s*[°º]?`,
+  /* A direction belongs to its number: left out, “74.0060 Ouest” would be read as 74 degrees east. */
+  toward = which => `\\s*(?:\\(\\s*(?:${which})\\s*\\)|(?:${which})${APART})`,
+  ANY_WAY = `${WORDS}|[NSEWO]`,
+  // behind a minus, which says it already, a word or an O is the beginning of a name: “-8.6291 O Porto”
+  one = (n, mark) =>
+    `(?:-${decimal(n, mark)}(?:\\s*[NSEW](?!\\p{L}))?|(?:${MINUTES}|\\+?${decimal(n, mark)})(?:${toward(ANY_WAY)})?)`,
+  /* With a direction at both of them, numbers with fewer digits leave no doubt either. Those with the latitude first are tried first, for
+     “Key West 24.55 N, 81.78 W” and “N 40.71 W 74.01 North Bergen”. */
+  few = `(?:${MINUTES}|\\d{1,3}[.,]\\d+\\s*[°º]?|\\d{1,3}\\s*[°º])`,
+  [UP, SIDE] = [`${WAYS.N}|${WAYS.S}|[NS]`, `${WAYS.E}|${WAYS.W}|[EWO]`],
+  before = which => `(?:${which})\\s*[:=]?\\s*${few}`,
+  behind = which => few + toward(which),
+  DIRECTED = [
+    [UP, SIDE],
+    [SIDE, UP],
   ]
-    .map(x => new RegExp(x, 'iu'))
+    .flatMap(([a, b]) => [`(?<![\\p{L}\\d])${before(a)}${GAP}${before(b)}${END}`, `${OPEN}${behind(a)}${GAP}${behind(b)}${END}`])
+    .map(x => new RegExp(x, 'iu')),
+  PAIRS = [
+    `${OPEN}(?:${one(3)}${GAP}${one(3)}|${one(2)}\\s*[,;/]\\s*${one(2)})${END}`,
+    `${OPEN}${one(4, ',')}(?:\\s*[;\\s]\\s*|,\\s+)${one(4, ',')}${END}`,
+  ].map(x => new RegExp(x, 'iu')),
+  NAMED = [
+    [LAT, LON],
+    [LON, LAT],
+  ].map(([a, b]) => {
+    const is = `[\\s"'=:]*([+-]?(?:(?:${ANY_WAY})\\s*)?(?:${MINUTES}|\\d{1,3}(?:\\.\\d+)?\\s*[°º]?)(?:${toward(ANY_WAY)})?)`;
+    return new RegExp(`(?<![\\d°º]\\s*)${a}${is}[\\s"',;/&|]*${b}${is}${END}`, 'iu');
+  }),
+  CODES = [
+    /(?<![A-Z\d])[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,7}(?![A-Z\d])/i,
+    new RegExp(`(?<![\\p{L}\\d])(?:${RUN[0]}[NS][\\s,/-]*${RUN[1]}[EW]|[NS]${RUN[0]}[\\s,/-]*[EW]${RUN[1]})${END}`, 'iu'),
     // capitals only: small letters beside digits are mostly something else
-    .concat(
-      /(?<![\p{L}\d])\d{1,2}[C-HJ-NP-X]\s?[A-HJ-NP-Z][A-HJ-NP-V]\s?(?:\d{10}|\d{8}|\d{6}|\d{5}\s\d{5}|\d{4}\s\d{4}|\d{3}\s\d{3})(?![\p{L}\d])/u,
-      /(?<![\p{L}\d])\d{1,2}\s?[C-HJ-NP-X]\s+\d{6}(?:\.\d+)?\s*(?:m?E)?[\s,]+\d{5,7}(?:\.\d+)?(?:\s*m?N)?(?![\p{L}\d])/u,
-    );
-/** A position with the name of the place beside it: “Eiffel Tower 48.8584, 2.2945”. Only one that leaves no doubt. */
+    /(?<![\p{L}\d])\d{1,2}[C-HJ-NP-X]\s?[A-HJ-NP-Z][A-HJ-NP-V]\s?(?:\d{10}|\d{8}|\d{6}|\d{5}\s\d{5}|\d{4}\s\d{4}|\d{3}\s\d{3})(?![\p{L}\d])/u,
+    /(?<![\p{L}\d])\d{1,2}\s?[C-HJ-NP-X]\s+\d{6}(?:\.\d+)?\s*(?:m?E)?[\s,]+\d{5,7}(?:\.\d+)?(?:\s*m?N)?(?![\p{L}\d])/u,
+  ];
+const LAST = new RegExp(`(${ANY_WAY})\\s*\\)?$`, 'iu'), // the direction at the end of a pair
+  /* What can say “west” behind it all the same: “, W”, “de longitude ouest”, and the letters for east and west in other languages. */
+  LATER = new RegExp(`^[\\s,;(]*(?:de\\s+)?(?:(${LON_NAME})\\.?\\s+(?:de\\s+)?)?(${WAYS.W}|[WO])${APART}`, 'iu'),
+  OTHER = /^\s*([VZLBØÖЗВ])(?![\p{L}'’-])/u,
+  // “Terminal E 48.8584, 2.2945”, or nothing but “West” in front
+  AHEAD = new RegExp(`(?:(?<!\\p{L})([SEWO])|^\\P{L}*(${WORDS}))\\s*[:=]?\\s*$`, 'iu'),
+  doubt = word =>
+    /^O$/i.test(word)
+      ? 'The letter O means west in French, Italian and Spanish, but east in German. Write W or E instead.'
+      : `“${word}” beside the numbers can be a direction or a part of a name. Write N, S, E or W behind each number, or the two numbers alone.`;
+/**
+ * A position with the name of the place beside it, “Eiffel Tower 48.8584, 2.2945”, as { at }. Only one that leaves no doubt: whatever
+ * stands beside the numbers and can change what they mean is looked at. why: a sentence for the reader when that leaves it open.
+ */
 function along(text) {
-  const s = text.replace(DASH, '-');
-  for (const re of ALONG) {
-    const m = re.exec(s);
-    if (!m) continue;
-    // a third number could be a height, and lists with heights often have the longitude first
-    const after = s.slice(m.index + m[0].length);
-    return /\d\.\d{3}/.test(s.slice(0, m.index) + after) || /^\s*[,;]?\s*[+-]?\d{1,4}(?:\.\d+)?\s*(?:[,;]|$)/.test(after)
-      ? null
-      : position(m[0]);
+  const s = signs(text.replace(DASH, '-'));
+  let m;
+  const around = re => {
+      m = re.exec(s);
+      return m && [m[0], s.slice(0, m.index), s.slice(m.index + m[0].length)];
+    },
+    // another position, or a third number, which could be a height: lists with heights often have the longitude first
+    crowded = ([, lead, after]) =>
+      /\d\.\d{3}/.test(lead + after) || /^\s*[,;]?\s*[+-]?\d{1,4}(?:\.\d+)?\s*(?:[,;]|$)/.test(after);
+  for (const re of CODES) {
+    const l = around(re);
+    if (l) return { at: crowded(l) ? null : position(l[0]) };
   }
-  return null;
+  for (const re of [...NAMED, ...DIRECTED]) {
+    const l = around(re);
+    if (!l || !/\d[.,]\d|[°º]/.test(l[0])) continue;
+    if (crowded(l)) return {};
+    const [, a, b] = m; // what stands behind the words lat and lon, in the order of the text
+    if (/(?<!\p{L})O(?!\p{L})/iu.test(a ? a + b : l[0])) return { why: doubt('O') };
+    return { at: position(!a ? l[0] : re === NAMED[0] ? `lat ${a}; lon ${b}` : `lat ${b}; lon ${a}`) };
+  }
+  for (const re of PAIRS) {
+    const l = around(re);
+    if (!l) continue;
+    if (crowded(l)) return {};
+    const [pair, lead, after] = l,
+      end = LAST.exec(pair),
+      word = end?.[1] || '',
+      first = end ? pair.slice(0, end.index) : pair, // without that direction
+      both = /\p{L}/u.test(first),
+      signed = /^-|[\s,;/]-/.test(pair); // who writes a minus means no direction by what stands behind it
+    let it = pair;
+    if (/^O$/i.test(word)) return { why: doubt(word) };
+    if (word && !both) {
+      const way = letterOf(word);
+      if (word.length > 1 && /^[\s,]*\p{L}/u.test(after) && way !== 'E') {
+        // “52.52, 13.405 West Berlin” is in the east, and “40.71, 74.01 West New York” in the west
+        if (way === 'W' && !signed) return { why: doubt(word) };
+        it = first;
+      } else if (/[NS]/.test(way)) return { why: doubt(word) };
+    }
+    if (!word && !signed) {
+      const x = LATER.exec(after),
+        y = OTHER.exec(after) || (!both && AHEAD.exec(lead));
+      if (x && (x[1] || /^[\s.)]*$/.test(after.slice(x[0].length)))) return { why: doubt(x[2]) };
+      if (y) return { why: doubt(y[1] || y[2]) };
+    }
+    return { at: position(it, longitudeFirst(lead, after)) };
+  }
+  return {};
 }
+/** Whether the words or the code around two numbers say that the longitude comes first: “lon/lat 2.2945 48.8584”, POINT(2.2945 48.8584). */
+function longitudeFirst(before, after) {
+  if (/(?:POINT\s*(?:Z|M|ZM)?\s*\(|<coordinates>|"coordinates"\s*:\s*\[)\s*$/i.test(before)) return true;
+  const name = `(?:${LAT_NAME}|${LON_NAME})`,
+    lead =
+      new RegExp(
+        `(?:(?<!\\p{L})${name}|\\p{L}*(?:lat|lng|lon|long)(?=${name}))(?:[^\\p{L}\\d]*(?:(?:and|und|et|y|e)\\s+)?${name})?[^\\p{L}\\d]*$`,
+        'iu',
+      ).exec(before)?.[0] || '',
+    tail = new RegExp(`^[^\\p{L}\\d]*${name}(?:[^\\p{L}\\d]*${name})?(?!\\p{L})`, 'iu').exec(after)?.[0] || '';
+  // “Ha Long 20.9101, 107.1839” is a bay
+  if (/^long\W*$/i.test(lead) && !tail) return false;
+  return order(`${lead} 1, 1 ${tail}`) === 'lon';
+}
+const LONGEST = 5000; // signs; the address of a map is long, a whole document is not looked through
 /** What a link in a text says, see readLink() in maplink.js: { at }, { two }, { short }, { shifted }, or null. rest: what is beside it. */
 function inLink(s) {
   const { links, rest } = linksIn(s);
@@ -299,7 +436,7 @@ function inLink(s) {
  */
 export function parseCoords(text, { alone = false } = {}) {
   const s = String(text ?? '').trim();
-  if (!s) return null;
+  if (!s || s.length > LONGEST) return null;
   // what Android sends: geo:48.8584,2.2945?z=17, or geo:0,0?q=48.8584,2.2945(Eiffel Tower)
   const geo = new RegExp(`^geo:\\s*${N}\\s*,\\s*${N}`, 'i').exec(s);
   if (geo) {
@@ -309,15 +446,18 @@ export function parseCoords(text, { alone = false } = {}) {
   }
   const l = inLink(s);
   if (l) return l.at || (l.rest && !l.two ? parseCoords(l.rest) : null);
-  const bare = s.replace(LABEL, '');
-  return position(s) || (bare !== s && position(bare)) || (alone ? null : along(s));
+  if (s.length > 1000) return fromCode(s);
+  const t = signs(s),
+    bare = t.replace(LABEL, '');
+  return position(t) || (bare !== t && position(bare)) || (alone ? null : along(s).at || null);
 }
 /**
  * A link whose two numbers can be read both ways, because its site is not known here: [[48.8584, 2.2945], [2.2945, 48.8584]], the way
  * most sites write it first. Else null.
  */
 export function eitherWay(text) {
-  const two = inLink(String(text ?? '').trim())?.two;
+  const s = String(text ?? '').trim(),
+    two = s.length <= LONGEST && inLink(s)?.two;
   return two ? [two, [two[1], two[0]]] : null;
 }
 
@@ -337,7 +477,7 @@ const GRID = /(?<![\p{L}\d])\d{1,2}[C-HJ-NP-X]\s?[A-HJ-NP-Z]{2}\s?\d{2,6}\s?\d{2
 function slip(s) {
   if (/\d[.,]\d{4,}[^]*\D\d{1,3}[.,]\d{4,}/.test(s) || BESIDE.test(s)) return true;
   if (/\d\s*[°º]\s*\d{1,2}(?:[.,]\d+)?\s*['’′‘]/.test(s)) return true;
-  if (/(?<![\p{L}\d])\d{4,6}(?:\.\d+)?[NS][\s,/-]*\d{4,7}(?:\.\d+)?[EW](?!\p{L})/iu.test(s)) return true;
+  if (/(?<![\p{L}\d])\d{4,6}(?:\.\d+)?[NS][\s,/-]*\d{4,7}(?:\.\d+)?[EWO](?!\p{L})/iu.test(s)) return true;
   if (GRID.test(s) || UTM.test(s)) return true;
   const t = s.replace(PARTS, ' '),
     word =
@@ -351,6 +491,7 @@ function slip(s) {
 export function notAName(text) {
   const s = String(text ?? '').trim();
   if (!s || parseCoords(s)) return '';
+  if (s.length > 1000) return 'This text is too long for the name of a place.';
   const two = eitherWay(s),
     link = inLink(s);
   if (two) {
@@ -369,7 +510,8 @@ export function notAName(text) {
     return 'This short link hides its position. Open it in the browser, then copy the long address from there and paste it here. The name of the place works too.';
   if (link || /^geo:\s*0[.0]*,\s*0|^(?:javascript|data|tel|sms|facetime|urn|about|blob):/i.test(s))
     return 'There is no position in this link that can be read here. Type the coordinates or the name of the place instead.';
-  if (/[^\s@<>(]+@(?:[\p{L}\d-]+\.)+\p{L}{2,}(?![\p{L}\d])/u.test(s)) return 'This is an e-mail address, not a place.';
+  if (/[^\s@<>(]+@(?:[\p{L}\d-]+\.)+\p{L}{2,}(?![\p{L}\d])/u.test(refang(s))) return 'This is an e-mail address, not a place.';
+  if (/^(?:[a-z]:\\|[\\/~]+[^\\/\s]+[\\/])/i.test(s)) return 'This is where a file is kept, not a place on the map.';
   const short = shortCode(s);
   if (short) return short.town ? '' : `This short code needs its town, such as “${short.code} Paris”.`;
   if (
@@ -383,12 +525,14 @@ export function notAName(text) {
     return 'This looks like a grid reference (MGRS), but its digits cannot be split in two halves of one length. Check whether one is missing.';
   if (UTM.test(s))
     return 'This looks like a UTM position, but its letter and its numbers do not belong together. Check them, or type latitude and longitude.';
-  // the number of a vehicle, of a bank account, the fingerprint of a file: no town or street is written like that
-  if (
-    !slip(s) &&
-    /^(?:V\.?I\.?N\b\W.*(?<![A-Z\d])(?=[A-Z]*\d+[A-Z])[A-Z\d]{8}|(?=(?:\D*\d){4})(?=.*[A-Z])[A-Z\d]{12,}$)/i.test(s)
-  )
-    return 'So many letters and digits in one word are no name of a place. It can be the number of a vehicle or a username, for example: look it up in Investigate.';
+  if (vinOf(s) || vinLike(s) || /^V\.?I\.?N\b\W.*(?<![A-Z\d])(?=[A-Z]*\d+[A-Z])[A-Z\d]{8}/i.test(s))
+    return 'This looks like the number of a vehicle, not like the name of a place. It can be looked up in Investigate.';
+  if (ibanOf(s)) return 'This is the number of a bank account, not the name of a place. It can be looked up in Investigate.';
+  // the name of an account, the fingerprint of a file: no town or street is written like that
+  if (!slip(s) && /^(?=(?:\D*\d){4})(?=.*[A-Z])[A-Z\d]{12,}$/i.test(s))
+    return 'So many letters and digits in one word are no name of a place. It can be a username or a number of something: look it up in Investigate.';
+  const open = along(s).why;
+  if (open) return open;
   // what is left without the words and letters that stand in a position
   const t = s.replace(LABEL, ''),
     bare = t.replace(PARTS, ' ').replace(/(?<!\p{L})[NSEW](?!\p{L})/giu, ' ');
@@ -396,8 +540,7 @@ export function notAName(text) {
   const wrong = /(?<![\p{L}\d.,])[\d.,]*\d?[.,]?\p{L}{1,2}[.,]?\d[\d.,]*(?![\p{L}])/u.exec(bare)?.[0];
   if (wrong && /\d\p{L}|\p{L}[.,]?\d/u.test(wrong) && !/\p{L}{3}/u.test(bare))
     return `There is a letter among the digits of “${wrong.replace(/^[.,]+|[.,]+$/g, '')}”. Write a position like 48.8583, 2.2945, latitude first.`;
-  if (/[°º'’′"”″\d]\s*O(?!\p{L})/u.test(bare) && !/\p{L}{2}/u.test(bare))
-    return 'The letter O means west in French, Italian and Spanish, but east in German. Write W or E instead.';
+  if (/[°º'’′"”″\d]\s*O(?!\p{L})/u.test(bare) && !/\p{L}{2}/u.test(bare)) return doubt('O');
   const l = (bare.replace(DASH, '-').match(/-?\d+(?:\.\d+)?/g) || []).map(Number),
     plain = l.length === 2 && !/(?<!\p{L})[NSEW](?!\p{L})/iu.test(t);
   if (l.length < 2 && /\p{L}/u.test(s) && !/\d[.,]\d|[°º]|\d{4}/.test(s)) return ''; // “E 14”, “Zone 1”

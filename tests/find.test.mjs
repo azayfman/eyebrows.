@@ -154,6 +154,14 @@ for (const [on, opts] of [
       !has(l, 'Search further', /^Streets/),
     l,
   );
+  // the same in groups, one of which is of letters alone
+  l = await look('WVWZZ Z1JZX W00O001', 'vehicle');
+  check(
+    `${on}: so is one that is typed in groups`,
+    /^Look up “WVWZZZ1JZXW000001” as a vehicle number.*the letter O as a zero/.test(l['Search further']?.[0]) &&
+      !has(l, 'Search further', /^Streets/),
+    l,
+  );
   const LINK = 'https://example.com/map?pos=2.2945,48.8584';
   l = await look(LINK, 'Somalia');
   check(
@@ -168,7 +176,7 @@ for (const [on, opts] of [
     l,
   );
   check(`${on}: typing asks nobody outside`, !asked.length, asked);
-  for (const text of ['WVWZZZ1JZXW00O001', LINK]) {
+  for (const text of ['WVWZZZ1JZXW00O001', 'WVWZZZ 1JZXW00O001', LINK]) {
     await p.fill(box, text);
     await p.press(box, 'Enter');
     await p.waitForSelector(`${list}:not([hidden]) p.note`, { timeout: 15000 }).catch(() => {});
@@ -416,7 +424,7 @@ for (const [on, opts] of [
       [
         'plate readers',
         () =>
-          location.hash === '#/map/surveillance' &&
+          /^#\/map\/surveillance(\/|$)/.test(location.hash) && // the map soon adds what it shows
           /Plan a route|Route/.test(document.querySelector('.board:not([hidden])')?.textContent),
       ],
     ]) {

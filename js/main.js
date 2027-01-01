@@ -204,17 +204,30 @@ setTimeout(() => {
 
 /* The reader's watch words. The Fusion Center looks for them itself while it is on screen; on every other screen they are looked for
    here, every 15 minutes, unless the browser was told to save data. How many matches nobody has seen yet stands on its button. */
-const alerts = () => {
-  const l = pref('fus.told')?.new,
-    n = pref('fus.words')?.length && Array.isArray(l) ? l.length : 0,
-    a = nav.querySelector('.fusion');
+const count = (area, n, words) => {
+  const a = nav.querySelector('.' + area);
   a.querySelector('.count')?.remove();
-  n ? a.setAttribute('aria-label', `Fusion Center, ${plural(n, 'new alert')}`) : a.removeAttribute('aria-label');
+  n ? a.setAttribute('aria-label', words) : a.removeAttribute('aria-label');
   if (n) a.append(h('b', { class: 'count' }, n > 99 ? '99+' : n));
 };
+const alerts = () => {
+  const l = pref('fus.told')?.new,
+    n = pref('fus.words')?.length && Array.isArray(l) ? l.length : 0;
+  count('fusion', n, `Fusion Center, ${plural(n, 'new alert')}`);
+};
+/* the same for watched items of the cases: how many changed and were not looked at yet (js/inv/watch.js) */
+const changes = () => {
+  const n = Object.values(pref('watch.new') || {}).reduce((k, l) => k + (l?.length || 0), 0);
+  count('investigate', n, `Investigate, ${plural(n, 'watched item')} changed`);
+};
 addEventListener('hb:alerts', alerts);
-addEventListener('storage', e => e.key === 'hb.fus.told' && alerts()); // seen in another tab
+addEventListener('hb:watched', changes);
+addEventListener('storage', e => {
+  if (e.key === 'hb.fus.told') alerts(); // seen in another tab
+  if (e.key === 'hb.watch.new') changes();
+});
 alerts();
+changes();
 let looking = false;
 const watchWords = async () => {
   if (
@@ -230,10 +243,28 @@ const watchWords = async () => {
   await import('./fusion/watch.js').then(m => m.look()).catch(() => {});
   looking = false;
 };
+/* Cases whose watched items are due are checked on every screen too. Investigate does it itself while it is open. */
+let round = false;
+const watchCases = async () => {
+  if (
+    round ||
+    document.hidden ||
+    !navigator.onLine ||
+    navigator.connection?.saveData ||
+    document.body.dataset.area === 'investigate'
+  )
+    return;
+  // without a case there is nothing to look at, and locked cases are left alone
+  if (Date.now() < pref('watch.next', pref('case') ? 0 : Infinity) || (await caseLock.closed())) return;
+  round = true;
+  await import('./inv/watch.js').then(m => m.checkDue()).catch(() => {});
+  round = false;
+};
+const look = () => watchWords().then(watchCases);
 setTimeout(() => {
-  watchWords();
-  setInterval(watchWords, 6e4);
-  document.addEventListener('visibilitychange', watchWords);
+  look();
+  setInterval(look, 6e4);
+  document.addEventListener('visibilitychange', look);
 }, 20000); // the first screen comes first
 
 /* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
@@ -418,7 +449,8 @@ addEventListener('pagehide', () => window.highbrowStarted && remember());
 if (location.hash.length < 2) {
   const last = pref('last');
   if (last && !last.tried && Date.now() - last.at < 864e5 && /^#\/\w/.test(last.hash)) {
-    history.replaceState(null, '', last.hash);
+    // the mark says that the Universe wrote this address itself: it goes on at exactly the same picture (see universe.js)
+    history.replaceState(last.hash.startsWith('#/astro/universe/') ? { universe: 1 } : null, '', last.hash);
     remember(true);
     setTimeout(() => window.highbrowStarted && !document.hidden && remember(), 15000);
   }

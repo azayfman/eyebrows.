@@ -55,7 +55,7 @@ const BARE = '#/map/world'; // what an address without any words means
 /**
  * Keeps the address of the page in step with the map, without filling the browser's history. Nothing is written before the reader has
  * done something: see used(). at(): the section whose address may be written, or nothing while another screen is open. now(to): what
- * viewAddress() needs, or nothing while the map moves. to: the view that it sets out for, instead of the one it shows. own: how close
+ * viewAddress() needs, with moving: true while the map moves: then only the layers are written, beside the view that stands there. to: the view that it sets out for, instead of the one it shows. own: how close
  * the map is to where the reader is, which the address never says; the history of this browser notes it, for the way back.
  */
 export function addressBar(at, now) {
@@ -73,17 +73,20 @@ export function addressBar(at, now) {
   const write = to => {
     clearTimeout(timer);
     timer = 0;
-    const s = busy && location.hash === mine && ours() && now(to);
+    let s = busy && location.hash === mine && ours() && now(to);
     if (!s) return;
+    const { moving } = s;
+    if (moving) s = { ...readView(mine || ''), on: s.on, by: s.by, own: history.state?.own };
     const hash = viewAddress(at(), s),
       // the mark says that the reader has been at this place, so that it is never given away
-      state = { ...(!step && history.state), map: true, own: s.own };
+      state = { ...((!step || moving) && history.state), map: true, own: s.own };
     try {
-      if (hash !== mine && step) {
+      if (hash !== mine && step && !moving) {
         history.pushState(state, '', hash);
         dispatchEvent(new Event('hb:entry'));
       } else if (hash !== mine || s.own !== history.state?.own) history.replaceState(state, '', hash);
       mine = location.hash;
+      if (moving) return; // the view itself follows when the map stands still
       wrote = true;
       step = false;
     } catch {

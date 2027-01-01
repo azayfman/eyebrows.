@@ -30,12 +30,18 @@ import { jobBar } from './jobbar.js';
 import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
+/** Goes to the world map. A section of the map that opens lets go of what was chosen, so it is opened before anything is shown. */
+const worldMap = async () => {
+  location.hash = '#/map/world';
+  const S = (await import('../map/map.js')).worldView();
+  S.setModule('world');
+  return S;
+};
 export const toMap = async n => {
   const way = routeOf(n);
   if (way) return wayToMap(n.label, way);
-  location.hash = '#/map/world';
-  const m = await import('../map/map.js');
-  m.worldView().go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
+  const S = await worldMap();
+  S.go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
 };
 /** Opens the part that lists all the app knows around a place. */
 const aroundIt = async n => {
@@ -44,14 +50,13 @@ const aroundIt = async n => {
 };
 /** Draws the way of a flight on the map: [[lon, lat], ...], the shortest line over the globe from stop to stop. */
 export async function wayToMap(name, stops) {
-  location.hash = '#/map/world';
-  const [m, { shortest }] = await Promise.all([import('../map/map.js'), import('../map/measure.js')]),
+  const [S, { shortest }] = await Promise.all([worldMap(), import('../map/measure.js')]),
     track = shortest(stops),
     [x, y] = [0, 1].map(i => track.map(p => p[i])),
     [lon, lat] = stops.at(-1);
-  m.worldView().go({
+  S.go({
     name,
-    sub: 'Flight',
+    sub: 'Flight, the ring is where it lands',
     lon,
     lat,
     track,

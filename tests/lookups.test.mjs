@@ -1679,7 +1679,10 @@ r = await run('sweep', 'username', 'testorg', {
       { handle: 'other.example', displayName: 'testorg' },
     ],
   },
-  'codeforces.com': { status: 'OK', result: [{ handle: 'TestOrg', firstName: 'Test', registrationTimeSeconds: 1.5e9 }] },
+  'codeforces.com': {
+    status: 200,
+    body: JSON.stringify({ status: 'OK', result: [{ handle: 'TestOrg', registrationTimeSeconds: 1.5e9 }] }),
+  },
   'inaturalist.org': { results: [{ login: 'testorganism' }] },
   'speedrun.com': { data: [] },
   'mixcloud.com': bad,

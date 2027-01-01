@@ -17,7 +17,7 @@ check('a wrong length is said', /7 digits/.test(aboutNumber('12345')) && aboutNu
 const STUB = `
 const wait = ms => new Promise(r => setTimeout(r, ms)),
   names = { ok: 'Good register', part: 'Half register', bad: 'Broken register' };
-export const outs = () => [['Elsewhere', 'https://example.org/']];
+export const outs = () => [['Elsewhere', 'https://example.org/']], forKind = () => globalThis.MORE || [];
 export const pagesLeft = () => globalThis.LEFT || null, leakDay = s => String(s), companyOf = async no => ({ label: 'Company of ' + no.label, facts: no.facts });
 export const byId = id => ({
   id, name: names[globalThis.MODE?.[id]] || id, src: 'Source ' + id, fits: () => true,
@@ -268,6 +268,15 @@ const srv = await serve(async p => {
   await p.waitForFunction(() => document.body.innerText.split('Firm of Epsilon').length === 3);
   check('a source that failed can be asked again', !/did not answer/.test(await out.innerText()), await text(out));
 
+  /* what was not asked is offered below */
+  await mode(p, { extra: 'ok' });
+  await p.evaluate(() => (globalThis.MORE = [{ id: 'extra', name: 'Extra register', src: 'Source extra', fits: () => true }]));
+  await find('Eta');
+  await out.getByText('More sources: 1 lookup not asked yet').waitFor();
+  await out.getByRole('button', { name: 'Extra register' }).click();
+  check('a lookup that was not part of the search is one press away', await sees(out, /Firm of Eta/), await text(out));
+  await p.evaluate(() => (globalThis.MORE = null));
+
   /* many results: a fixed order, the surest first, each detail with its source, and what found nothing folded away */
   await mode(p, { wdorg: 'none', gleif: 'many', registers: 'many', states: 'bad', wiki: 'ok' });
   await find('Zeta');
@@ -297,7 +306,7 @@ const srv = await serve(async p => {
   check('and opens', await parts.first().getByText('The very end.').first().isVisible());
   check(
     'what found nothing is one line that opens, what gave no answer is said at the top',
-    /Nothing found in 9 more lookups/.test(await out.innerText()) &&
+    /Nothing found in 10 more lookups/.test(await out.innerText()) &&
       /7 results from 3 of 14 lookups, 10 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
     await out.innerText(),
   );
@@ -437,8 +446,8 @@ const srv = await serve(async p => {
   check(
     'what it can be searched as is one press away',
     (await p.locator('form .tries button').allInnerTexts()).join() ===
-      'Search it as: company,Search it as: person,Search it as: place,Look in the news',
-    await text(p.locator('form')),
+      'Search it as: organisation,Search it as: person,Search it as: place,Look in the news',
+    await text(p.locator('#view form')),
   );
   await mode(p, { scanned: 'wrong' });
   await p.getByRole('tab', { name: 'File hash' }).click();
@@ -560,6 +569,53 @@ await ctx.close();
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
   );
   await p.close();
+  await c.close();
+}
+
+/* ---- a username on sites that only the reader can look at ---- */
+for (const [on, opts] of [
+  ['desktop', {}],
+  ['phone', phone],
+]) {
+  const c = await context(br, opts),
+    { p, errs } = await open(c, srv.base, '#/investigate/identity'),
+    out = body(p);
+  await p.getByRole('tab', { name: 'Username' }).click();
+  const q = p.getByLabel('Username', { exact: true });
+  await q.fill('test org');
+  await q.fill('testorg');
+  await q.press('Enter');
+  const reddit = out.locator('.byhand li', { hasText: 'Reddit' }),
+    yes = reddit.getByRole('button', { name: 'Reddit: the account is there' }),
+    no = reddit.getByRole('button', { name: 'Reddit: no such account' });
+  await yes.click();
+  check(
+    `${on}: an account that the reader saw joins the results, no surer than a same name`,
+    (await sees(out.locator('.hit'), /Reddit: testorg.*You looked/s)) &&
+      (await yes.getAttribute('aria-pressed')) === 'true' &&
+      (await yes.evaluate(e => e === document.activeElement)),
+    await text(out),
+  );
+  await out.locator('.hit', { hasText: 'Reddit: testorg' }).getByRole('button', { name: 'Add' }).click();
+  const n = await p.evaluate(async () => {
+    const { M } = await import(new URL('js/inv/model.js', document.baseURI));
+    return M.c.nodes.map(n => [n.kind, n.label]);
+  });
+  check(`${on}: and can be put on the graph`, JSON.stringify(n).includes('["account","Reddit: testorg"]'), n);
+  await no.click();
+  check(
+    `${on}: “no such account” takes it back`,
+    (await out.locator('.hit', { hasText: 'Reddit: testorg' }).count()) === 0 &&
+      (await no.getAttribute('aria-pressed')) === 'true',
+  );
+  const box = await yes.boundingBox();
+  check(
+    `${on}: fits the width, and a finger finds the ticks`,
+    (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) &&
+      (on === 'desktop' || Math.min(box.width, box.height) >= 40),
+    box,
+  );
+  check(`${on}: no page errors`, !errs.length, errs);
   await c.close();
 }
 await br.close();

@@ -301,6 +301,13 @@ export const DIRECT = {
       [`ESA (${eye})`, 'famous pictures in the Universe', async ask => (await ask(url, { as: 'picture' })) === 700],
     ]),
   ),
+  writings: [
+    'jsDelivr',
+    'the letters of other writings, for the text in a picture',
+    async ask =>
+      (await ask('https://cdn.jsdelivr.net/npm/@tesseract.js-data/fas@1.0.0/4.0.0_best_int/fas.traineddata.gz', { as: 'buffer' }))
+        .byteLength === 424507,
+  ],
   'older photos': [
     'Esri Wayback',
     'older satellite photos in Geolocation',

@@ -196,7 +196,7 @@ const universe = {
   },
 };
 /* Where in Investigate a kind of thing is looked up: [tab, what the list says] */
-const DESK = {
+export const DESK = {
   domain: ['network', 'website'],
   ip: ['network', 'address on the internet'],
   asn: ['network', 'network'],

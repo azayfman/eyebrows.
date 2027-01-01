@@ -3,6 +3,7 @@ import { h, set, btn, fold, toast } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { snap } from '../core/net.js';
 import { sun } from '../core/geo.js';
+import { frugal } from '../core/saver.js';
 import { dist } from '../core/units.js';
 import { roadCam, viewCam } from '../map/layers.js';
 import { camera, isChannel, isLive, watchable } from './camera.js';
@@ -126,17 +127,25 @@ export const idle = () => Date.now() - touched;
 /** Even a video that was started by hand ends after this long without a touch. */
 export const LONG = 60 * 60e3;
 
-/** Cameras from everywhere, as wallOf().show() takes them: one of each owner in turn, those with video first, and where it is day. */
-export function mix(some) {
+/**
+ * Cameras from everywhere, as wallOf().show() takes them: one of each owner in turn, and where it is day. Those with video come first,
+ * or with still those with a picture, for a wall where no video starts by itself.
+ */
+export function mix(some, { still = false } = {}) {
   const now = Date.now(),
     groups = new Map();
   for (const x of some) {
     const name = x.by[x.r[4]];
     if (!groups.has(name)) groups.set(name, []);
-    // whole numbers count: 0 is best, 3 is a camera without video at night, 4 and more one that is only seen on its own page
-    groups
-      .get(name)
-      .push({ x, n: Math.random() + (sun(now, x.la, x.lo).alt > 3 ? 0 : 2) + (x.video ? 0 : 1) + (useful(x) ? 0 : 4) });
+    // whole numbers count: 0 is best, by day and with a video or a picture; a camera that is only seen on its own page comes last
+    groups.get(name).push({
+      x,
+      n:
+        Math.random() +
+        (sun(now, x.la, x.lo).alt > 3 ? 0 : 2) +
+        (still ? (x.r[3] ? 0 : 3) : x.video ? 0 : 1) +
+        (useful(x) ? 0 : 6),
+    });
   }
   const each = [...groups.values()].map(g => g.sort((a, b) => a.n - b.n)).sort((a, b) => Math.floor(a[0].n) - Math.floor(b[0].n));
   const rounds = Math.max(0, ...each.map(g => g.length));
@@ -149,8 +158,9 @@ export const away = k => (k == null ? '' : `, ${dist(k)} away`);
  * foot(details, camera, tile element, distance): what stands under the picture, one element or several.
  * onpicture(camera): what pressing a still picture does.
  * most(): how many live videos may start by themselves; they do so while their tile is on screen.
+ * peek: a tile on screen without a picture takes one out of its video.
  */
-export function wallOf({ foot, step = 12, most = () => 0, onpicture }) {
+export function wallOf({ foot, step = 12, most = () => 0, onpicture, peek = false }) {
   const grid = h('div', { class: 'wall' }),
     more = h('div'),
     el = h('div', { class: 'col' }, grid, more);
@@ -174,6 +184,23 @@ export function wallOf({ foot, step = 12, most = () => 0, onpicture }) {
         on++;
       }
   };
+  /* A few at a time, and only what is looked at: every one is some seconds of video. */
+  let peeking = 0;
+  const peeks = () => {
+    if (!peek || frugal() || document.hidden || !el.isConnected) return;
+    for (const t of tiles) {
+      if (peeking >= 3) return;
+      if (!t.seen || t.peeked) continue;
+      const p = t.cam.peek();
+      if (!p) continue;
+      t.peeked = true;
+      peeking++;
+      p.finally(() => {
+        peeking--;
+        peeks();
+      });
+    }
+  };
   const eye = new IntersectionObserver(
     es => {
       for (const e of es) {
@@ -181,6 +208,7 @@ export function wallOf({ foot, step = 12, most = () => 0, onpicture }) {
         if (t) t.seen = e.isIntersecting;
       }
       sync();
+      peeks();
     },
     { threshold: 0.4 },
   );
@@ -205,7 +233,8 @@ export function wallOf({ foot, step = 12, most = () => 0, onpicture }) {
           sync();
         },
       });
-      if (onpicture) t.cam.addEventListener('click', e => e.target.matches('img.camimg') && !t.cam.playing() && onpicture(x));
+      if (onpicture)
+        t.cam.addEventListener('click', e => e.target.matches('img.camimg, canvas.camimg') && !t.cam.playing() && onpicture(x));
       t.el.append(t.cam, ...[foot(d, x, t.el, k)].flat());
       tiles.push(t);
       grid.append(t.el);

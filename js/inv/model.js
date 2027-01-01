@@ -2,7 +2,7 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, landLabel, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
 import { spotOf } from './spots.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
@@ -811,6 +811,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
   if (!KINDS[kind]) kind = 'topic';
   label = clean(kind, label).slice(0, kind === 'url' ? 2000 : 300);
   if (!label) return null;
+  if (kind === 'country' && by !== 'You') label = landLabel(label);
   if (lat == null && kind === 'place' && /\d/.test(label)) [lat, lon] = parseCoords(label) || [];
   if (lat == null || lat === '' || lon == null || lon === '' || !Number.isFinite(+lat) || !Number.isFinite(+lon))
     lat = lon = null;

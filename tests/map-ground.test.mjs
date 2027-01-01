@@ -235,7 +235,7 @@ const jobs = [
       S.go((await localPlaces('North Korea', 3)).find(x => x.country));
       return [S.sel.title, S.sel.send.join()];
     });
-    check('a country that was searched for has that name too', country.join() === 'North Korea,country,Dem. Rep. Korea', country);
+    check('a country that was searched for has that name too', country.join() === 'North Korea,country,North Korea', country);
     check('no errors when spots are pressed', !errs.length, errs);
     await ctx.close();
   },

@@ -1,7 +1,7 @@
 // Cities and countries of the Earth, and one's own place, for the search and the lists of the universe. They come from the files of the
 // rest of the app (data/cities.json, data/countries.json), which are only fetched when somebody opens the search or one of the lists.
 import { fold, num } from '../../core/dom.js';
-import { STATES, cities, countries } from '../../core/geo.js';
+import { STATES, cities, commonName, countries } from '../../core/geo.js';
 import { here } from '../../core/here.js';
 import { get as pref } from '../../core/store.js';
 import * as E from '../../astro/ephem.js';
@@ -11,15 +11,15 @@ const ALSO = {
     Washington: ['Washington DC'],
     'United States': ['USA', 'US', 'America'],
     'United Kingdom': ['UK', 'Great Britain', 'Britain', 'England', 'Scotland', 'Wales'],
-    'Republic of Korea': ['South Korea', 'Korea'],
-    'Dem. Rep. Korea': ['North Korea'],
+    'South Korea': ['Korea'],
     Turkey: ['Türkiye'],
+    Myanmar: ['Burma'],
+    Eswatini: ['Swaziland'],
+    Macao: ['Macau'],
+    "Côte d'Ivoire": ['Ivory Coast'],
     Netherlands: ['Holland'],
   },
   COLOUR = '#cfe0b8',
-  // for places that are no country of their own in the list, such as French Guiana
-  NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' }),
-  country = code => (/^[A-Z]{2}$/.test(code) && NAMES.of(code)) || '',
   clean = s => s.slice(0, 80);
 /** How well known a city is: a village of the list counts less than an asteroid with a name, a city of millions more than a crater. */
 const rankOf = people => (people >= 1e5 ? 20 + 8 * Math.log10(people / 1e5) : Math.max(1, 3 + 8 * Math.log10(people / 1e4)));
@@ -122,15 +122,17 @@ export function towns(U, onGround) {
 
   U.items.later(async () => {
     const l = await nations(),
-      also = i => ALSO[l[i].n] || [];
+      name = i => commonName(l[i]),
+      // the list has a few by a long name or an older one
+      also = i => [...(ALSO[name(i)] || []), ...(l[i].n === name(i) ? [] : [l[i].n])];
     return source(
       'land',
       l,
       () => 34,
-      i => [l[i].n, ...also(i)],
+      i => [name(i), ...also(i)],
       i => {
         const c = l[i];
-        return item(`land:${c.y},${c.x},${Math.round(wide(c))},${c.n}`, {
+        return item(`land:${c.y},${c.x},${Math.round(wide(c))},${name(i)}`, {
           full: true,
           rank: 34,
           also: also(i),
@@ -142,9 +144,8 @@ export function towns(U, onGround) {
   }, ['land']);
 
   U.items.later(async () => {
-    const [l, lands] = await Promise.all([cities(), nations().catch(() => [])]),
-      called = new Map(lands.map(c => [c.a2, c.n])),
-      region = c => [c[1] === 'US' && STATES[c[2]], called.get(c[1]) || country(c[1])].filter(Boolean).join(', '),
+    const l = await cities(),
+      region = c => [c[1] === 'US' && STATES[c[2]], commonName(c[1])].filter(Boolean).join(', '),
       first = new Set(),
       /** "London" is the largest one, the others are "London, Canada" and "London, Ohio". */
       names = l.map(c => {

@@ -2,6 +2,7 @@ import { get, snap } from './net.js';
 import { fold } from './dom.js';
 import { eitherWay, nearestCode, notAName, parseCoords, shortCode } from './coords.js';
 import { DISPUTED } from './disputed.js';
+import { landName } from './lands.js';
 import { dist } from './units.js';
 export { eitherWay, notAName, parseCoords };
 const R = Math.PI / 180;
@@ -334,35 +335,11 @@ function findCountry(lat, lon) {
   if (town && d < 20) return besideBorder(lat, lon) || byTown();
   return l[0]?.[1] < 8 ? l[0][0] : isle;
 }
-let names;
-const placeName = code => {
-  try {
-    return (names ||= new Intl.DisplayNames('en', { type: 'region' })).of(code) || code;
-  } catch {
-    return code;
-  }
-};
-/* The everyday names of countries for which data/countries.json has a long or an older one. That one stays the key everywhere. */
-const SAID = {
-  BN: 'Brunei',
-  CV: 'Cape Verde',
-  CZ: 'Czechia',
-  FK: 'Falkland Islands',
-  FM: 'Micronesia',
-  FO: 'Faroe Islands',
-  HM: 'Heard and McDonald Islands',
-  KP: 'North Korea',
-  KR: 'South Korea',
-  LA: 'Laos',
-  RU: 'Russia',
-  ST: 'São Tomé and Príncipe',
-  SZ: 'Eswatini',
-  WF: 'Wallis and Futuna',
-};
+const placeName = code => landName(code) || code;
 /** What to call a country where somebody reads it. c: what countryAt() gives, or a code. lon: where, since one of them is two groups of islands. */
 export const commonName = (c, lon = -37) => {
-  if (c?.a2 === 'GS' || c === 'GS') return lon > -32 ? 'South Sandwich Islands' : 'South Georgia';
-  return SAID[c?.a2 || c] || c?.n || cs?.find(x => x.a2 === c)?.n || placeName(c);
+  const code = c?.a2 || c;
+  return code === 'GS' && lon > -32 ? 'South Sandwich Islands' : landName(code) || c?.n || code;
 };
 // what is said about a country as a whole
 const CLAIMED = {
@@ -509,7 +486,8 @@ const mainOf = (l, code) => {
 export async function byCode() {
   const l = await countries(),
     m = new Map([...mainOf(l, c => c.a2), ...mainOf(l, c => c.a3)]);
-  for (const c of l) m.set(c.n.toLowerCase(), c);
+  // South Georgia is a part of a state of the USA too
+  for (const c of l) for (const n of c.a2 === 'GS' ? [c.n] : [commonName(c), c.n]) m.set(n.toLowerCase(), c);
   const extra = {
     'united states of america': 'US',
     russia: 'RU',
@@ -689,6 +667,7 @@ const ALSO = {
   'hong kong sar china': 'HK',
   'macao sar': 'MO',
   'macao sar china': 'MO',
+  macau: 'MO',
   'macau sar': 'MO',
   falklands: 'FK',
   'falkland islands (islas malvinas)': 'FK',
@@ -761,7 +740,7 @@ let lands;
 function landOf(name, all) {
   if (lands?.all !== all) {
     lands = new Map([
-      ...all.map(c => [landWords(c.n), c.a2 === '-99' ? c.n : c.a2]),
+      ...all.flatMap(c => [c.n, commonName(c)].map(n => [landWords(n), c.a2 === '-99' ? c.n : c.a2])),
       ...Object.entries(ALSO).map(([k, a2]) => [landWords(k), a2]),
     ]);
     lands.all = all;
@@ -1042,7 +1021,7 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     ]);
   if (nm.length < 2) return [];
   folded ||= all.map(c => plain(c[0]));
-  const nameOf = new Map([...mainOf(ctry, c => c.a2)].map(([k, c]) => [k, c.n])),
+  const nameOf = new Map([...mainOf(ctry, c => c.a2)].map(([k, c]) => [k, commonName(c)])),
     nation = landOf(nm, ctry),
     nations = rest.map(r => landOf(r, ctry)),
     begun = landWords(nm),
@@ -1063,7 +1042,7 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
           nations[i] === cc ||
           (st && st.toLowerCase() === r) ||
           (cc === 'US' && r.length > 2 && plain(STATES[st] || '').startsWith(r)) ||
-          (r.length > 2 && ` ${plain(nameOf.get(cc) || '')}`.includes(' ' + r)) || // "Seoul, Korea" is in the Republic of Korea
+          (r.length > 2 && ` ${plain(nameOf.get(cc) || '')}`.includes(' ' + r)) || // "Seoul, Korea" is in South Korea
           (r.length > 3 &&
             !(st && STATES[st] && cc === 'US' && inUS.has(r)) && // the box around Missouri has the Springfield of Illinois in it
             regs.some(a => a.cc.includes(cc) && (a.fold.includes(r) || a.fold.includes(kinds[i])) && within(a.box, lat, lon))) ||
@@ -1079,24 +1058,26 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     out = [];
   if (!rest.length || deep)
     for (const c of ctry) {
-      const f = plain(c.n),
+      // by the name it is shown with, and by the long one in the list
+      const called = commonName(c),
+        names = [...new Set([called, c.n])],
+        f = names.map(plain),
         meant =
-          f === nm ||
+          f.includes(nm) ||
           (nation &&
             nation === (c.a2 === '-99' ? c.n : c.a2) &&
             !(regs.length && /^(england|scotland|wales|northern ireland)$/.test(nm))) ||
           (code && (c.a2.toLowerCase() === nm || c.a3.toLowerCase() === nm)),
         same = meant && nations.every(x => x === nation), // "Taiwan, Republic of China"
-        like = same ? null : meant ? { n: 3, plainly: true } : rest.length ? null : near(c.n, 'Country'); // "Kosovo, Serbia"
+        like = same ? null : meant ? { n: 3, plainly: true } : rest.length ? null : likest(names.map(n => near(n, 'Country'))); // "Kosovo, Serbia"
       if (
         same ||
         like ||
-        f.startsWith(nm) ||
-        (nm.length > 3 && f.includes(' ' + nm)) ||
-        (begun.length > 3 && landWords(c.n).startsWith(begun))
+        f.some(x => x.startsWith(nm) || (nm.length > 3 && x.includes(' ' + nm))) ||
+        (begun.length > 3 && names.some(n => landWords(n).startsWith(begun)))
       )
         out.push({
-          name: c.n,
+          name: called,
           sub: 'Country',
           lat: c.y,
           lon: c.x,

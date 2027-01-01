@@ -383,11 +383,14 @@ export function drawn({ open, moved, view = {} }) {
     e.preventDefault();
   });
   plot.addEventListener('blur', () => hint(null));
+  // in the next frame: drawing makes the element higher, and Safari calls that a loop when it happens in here
   new ResizeObserver(([x]) => {
     const w = Math.round(x.contentRect.width);
     if (!w || w === width) return;
-    width = w;
-    paint();
+    requestAnimationFrame(() => {
+      width = w;
+      paint();
+    });
   }).observe(plot);
   const el = h('div', { class: 'tl' }, h('div', { class: 'row' }, range, out, into, all), plot, key, card);
   return {

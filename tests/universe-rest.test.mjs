@@ -5,13 +5,16 @@ const { check, done } = checks('universe-rest');
 const site = await serve(),
   br = await browser({ maps: true }),
   SPACE = 'canvas.space',
+  WAIT = SLOW > 1 ? 1.5 : 1, // a file may take four minutes in all
   uni = (p, f, x) =>
     p.evaluate(
       ([c, x]) => new Function('U', 'x', `return (${c})(U, x)`)(document.querySelector('canvas.space').universe, x),
       [String(f), x],
     ),
   stands = p =>
-    p.waitForFunction(s => document.querySelector(s)?.universe && !document.querySelector('.uwait'), SPACE, { timeout: 60000 }),
+    p.waitForFunction(s => document.querySelector(s)?.universe && !document.querySelector('.uwait'), SPACE, {
+      timeout: 60000 * WAIT,
+    }),
   quiet = p =>
     p.waitForFunction(
       s => {
@@ -19,7 +22,7 @@ const site = await serve(),
         return U?.whole && U.files.due === U.files.done;
       },
       SPACE,
-      { timeout: 60000 },
+      { timeout: 60000 * WAIT },
     );
 
 /** On a phone it closes after 90 seconds out of sight, here after one. Nothing is built anew before the memory is looked at. */
@@ -38,7 +41,7 @@ async function givenBack() {
   for (const id of ['Io', 'sat:25544', 'M42', 'planet:TRAPPIST-1 e', 'SgrA*', 'M31']) {
     check(`${id} is there`, await uni(p, (U, id) => U.jump(id), id));
     const n = await p.evaluate(s => +document.querySelector(s).dataset.frames, SPACE);
-    await p.waitForFunction(([s, n]) => +document.querySelector(s).dataset.frames > n + 2, [SPACE, n], { timeout: 30000 });
+    await p.waitForFunction(([s, n]) => +document.querySelector(s).dataset.frames > n + 2, [SPACE, n], { timeout: 30000 * WAIT });
   }
   await p.evaluate(s => {
     window.old = new WeakRef(document.querySelector(s).universe);

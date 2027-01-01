@@ -1719,9 +1719,13 @@ main {
 }
 @media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   /* above the page: below it are the buttons a thumb reaches, and the edge of the screen */
+  body:has(.radiobar:not([hidden])) {
+    --radio: 46px;
+  }
   .radiobar {
     order: 1;
-    min-height: 44px;
+    height: 46px;
+    min-height: 0;
     padding: 2px 8px;
   }
   .radiobar ~ *,
@@ -3244,6 +3248,7 @@ main {
   .menu,
   .maplibregl-control-container,
   #toasts,
+  .radiobar,
   .panel > header .btn,
   .panel button:not(.k):not(.item) {
     display: none !important;

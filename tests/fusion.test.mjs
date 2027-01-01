@@ -1240,7 +1240,10 @@ await Promise.all(parts);
   await p.reload();
   check(
     'the free question of before is still there',
-    await p.locator('.chat .msg.me', { hasText: 'second question' }).isVisible(),
+    await p
+      .locator('.chat .msg.me', { hasText: 'second question' })
+      .waitFor()
+      .then(() => true),
   );
   await p.getByRole('button', { name: 'New conversation' }).click();
   await p.getByRole('button', { name: /^Claude’s of/ }).click({ timeout: 20000 });
@@ -1265,6 +1268,7 @@ await Promise.all(parts);
   // a question about one thing sends that thing, and the next one about it the same text again
   await p.reload();
   await p.waitForFunction(() => /Ask Claude instead/.test(document.body.innerText) && /Checked/.test(document.body.innerText));
+  await p.getByRole('button', { name: 'New conversation' }).click();
   const askClaude = async q => {
     const n = (await p.locator('.chat .bill').count()) + 1;
     await p.getByLabel('Ask the analyst').fill(q);

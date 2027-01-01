@@ -1,7 +1,7 @@
 import { ago, h, link, num, when } from '../core/dom.js';
 // The copies that GitHub makes of the sources: what each one is for, how often it is made and whether it is as new as it should be.
 
-/* file in data/ -> what it holds, in plain words. Each job in scripts/jobs/ has its line here; tests/fusion-sources.test.mjs checks it. */
+/* file in data/ -> what it holds, in plain words. Each job in scripts/jobs/ has its line here; tests/fusion-kept.test.mjs checks it. */
 export const NAMES = {
   countries: 'Countries and borders',
   states: 'Borders of the US states',
@@ -34,6 +34,7 @@ export const NAMES = {
   milair: 'Military aircraft',
   calls: 'Police and fire calls',
   reports: 'Crime reports of US cities',
+  lastyear: 'Crime in Toronto and Ottawa, the end of last year',
   nofly: 'No-fly areas in the US',
   delays: 'Delays at US airports',
   jamming: 'GPS jamming',
@@ -96,7 +97,7 @@ export const stateOf = e =>
 export const rowsOf = m =>
   Object.entries(m)
     .filter(([, e]) => e?.source && !e.after)
-    .map(([id, e]) => ({ id, e, name: NAMES[id] || id, state: stateOf(e) }))
+    .map(([id, e]) => ({ id, e, name: NAMES[id] || e.source, state: stateOf(e) }))
     .sort((a, b) => a.state[0] - b.state[0] || a.name.localeCompare(b.name));
 /** Who it comes from. Of a long list the first two, and all of them when asked. */
 export function supplier(e) {

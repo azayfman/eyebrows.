@@ -95,8 +95,11 @@ export const FEEDS = {
       source: 'ransomware.live',
       kind: 'Ransomware',
       cc: cc ? [cc] : [],
-      // what it names, for going on to look it up
-      names: [['org', who], site && /^[^\s/]+\.[^\s/]+$/.test(site) && ['domain', site]].filter(Boolean),
+      // what it names, for going on to look it up. Some gangs hide the name behind stars or give a number or only the website
+      names: [
+        !/[*#…]|\.\.|^\d+$|^[^\s/]+\.[a-z]{2,}$/i.test(who) && ['org', who],
+        site && /^[^\s/*]+\.[^\s/*]+$/.test(site) && ['domain', site],
+      ].filter(Boolean),
       text: [
         trade && `${trade}.`,
         site && site !== who.toLowerCase() && `Website ${site}.`,

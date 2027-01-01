@@ -949,6 +949,13 @@ function build() {
       selB,
       title,
       sub,
+      // it came from another part: the way back stands where it is seen first
+      d.back &&
+        h(
+          'div',
+          { class: 'row', style: { margin: '8px 0' } },
+          btn(d.back[0], () => (location.hash = d.back[1]), 'sm'),
+        ),
       d.others?.length > 0 && namesakes(d),
       picture,
       d.embed &&
@@ -970,7 +977,6 @@ function build() {
         { class: 'row', style: { marginTop: '9px' } },
         at && btn('Go closer', () => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15))), 'sm'),
         d.board && btn(d.board[2] || 'Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
-        d.back && btn(d.back[0], () => (location.hash = d.back[1]), 'sm'),
         btn('Look into this', investigate, 'sm', { title: 'Add it to the open case and go there' }),
         keepBtn(parcel),
         at &&

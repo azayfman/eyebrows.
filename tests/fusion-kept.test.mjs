@@ -82,6 +82,11 @@ check('no two copies have the same name', new Set(Object.values(NAMES)).size ===
   check('the rhythm is said in words', rhythm({ every: 8760 }) === 'every year' && rhythm({ every: 6 }) === 'every 6 hours');
 }
 
+check(
+  'a new one without a name stands under its supplier',
+  rowsOf({ x: { source: 'Some office', ok: true, updated: iso(now) } })[0].name === 'Some office',
+);
+
 /* ---- the screen ---- */
 const paper = (t, at = now - hour, more = {}) => ({
     s: 'Paper 1',
@@ -141,7 +146,11 @@ async function site(data = {}) {
     if (rel === 'data/news.json') return file(S.news, { from: { 'Paper 1': iso(now - 100 * hour) } });
     if (rel === 'data/gdelt.json') return file({ kind: { 19: 'Armed fighting' }, rows: S.gdelt });
     if (rel === 'data/ooni.json') return file([]);
-    if (rel === 'data/ransomware.json') return file([['Example Motors', 'Gang', 'DE', 'Cars', iso(now - hour), 'example.com']]);
+    if (rel === 'data/ransomware.json')
+      return file([
+        ['Example Motors', 'Gang', 'DE', 'Cars', iso(now - hour), 'example.com'],
+        ['Ex***le', 'Gang', 'DE', '', iso(now - 2 * hour), ''],
+      ]);
     if (rel === 'data/volcanoes.json') return file([]);
   });
   const answers = {
@@ -273,6 +282,12 @@ await together(
       await mid.locator('tr', { hasText: 'Ferry sinks' }).getByText('Saved').waitFor();
       check('a button in a row does not open the row', (await p.evaluate(() => window.OPENED.length)) === 1);
       await tab(p, 'Overview');
+      check(
+        'a name that the gang hides is not offered for a look-up',
+        (await row('Ex***le')
+          .getByRole('button', { name: /^Look up/ })
+          .count()) === 0,
+      );
       await row('Example Motors').getByRole('button', { name: 'Look up the company' }).click();
       await p.waitForFunction(() => location.hash === '#/investigate/corporate');
       await p.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'Example Motors'));

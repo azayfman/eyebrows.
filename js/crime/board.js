@@ -1181,8 +1181,14 @@ export function happening(ctx) {
     due = setTimeout(() => wide.on && dots(S, ['crimelive']), 500);
   });
   draw();
-  // most of these services are in North America
-  S.ready.then(() => wide.on && ctx.look([-95, 38], compact() ? 1.7 : 2.7));
+  // Most of these services are in the United States. On a phone all of it lies above the board: from north to south it takes up
+  // 34 pixels at zoom 0, and twice as many with every step.
+  const afar = () => {
+    if (!compact()) return 2.7;
+    const { top, bottom } = S.covered();
+    return Math.min(1.7, Math.log2(Math.max(60, (map.getContainer().clientHeight - top - bottom) * 0.94) / 34));
+  };
+  S.ready.then(() => wide.on && ctx.look([-95, 39.5], afar));
   const turned = () => wide.on && el.isConnected && draw();
   matchMedia(COMPACT).addEventListener('change', turned, { signal: ctx.signal });
   addEventListener('hb:sides', turned, { signal: ctx.signal });

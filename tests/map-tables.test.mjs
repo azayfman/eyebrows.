@@ -216,6 +216,48 @@ const jobs = [
     check('no errors with devices', !errs.length, errs);
     await ctx.close();
   },
+  /* currencies, and the official journal of the US */
+  async () => {
+    const day = d => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10),
+      asked = [];
+    const { ctx, p, errs, board } = await start('#/map/economy', {
+      'api.frankfurter.dev': () =>
+        J({ rates: { [day(90)]: { BRL: 5, EUR: 0.9, TRY: 40 }, [day(30)]: { BRL: 5.2, EUR: 0.91, TRY: 41 }, [day(1)]: { BRL: 5.5, EUR: 0.88, TRY: 44 } } }), // prettier-ignore
+      'api.coingecko.com': () => J({ bitcoin: { usd: 90000, usd_24h_change: 1 } }),
+      'federalregister.gov': url => {
+        asked.push(new URL(url).searchParams.get('order'));
+        return J({
+          count: /order=newest/.test(url) ? 1234 : 10000,
+          results: [{ title: 'Notice about surveillance', type: 'Notice', agencies: [], publication_date: '2026-12-29', html_url: 'https://www.federalregister.gov/d/1', document_number: '1' }], // prettier-ignore
+        });
+      },
+    });
+    await board.getByRole('tab', { name: 'Money' }).click();
+    await until(p, () => document.querySelectorAll('.board tbody tr').length === 3);
+    const now = () =>
+      p.evaluate(() => [
+        [...document.querySelectorAll('.board tbody tr[aria-current]')].map(r => r.cells[0].textContent).join(),
+        document.querySelector('.board h3').textContent,
+      ]);
+    const names = await p.evaluate(() => [...document.querySelectorAll('.board tbody tr')].map(r => r.cells[0].textContent));
+    check('currencies have names', names.join() === 'Brazilian real (BRL),Euro (EUR),Turkish lira (TRY)', names);
+    check('the row whose chart is shown is marked', (await now()).join('|') === 'Euro (EUR)|One US dollar in Euro (EUR)', await now()); // prettier-ignore
+    await board.locator('tbody tr', { hasText: 'Brazilian' }).click();
+    check('and the mark moves with the chart', (await now()).join('|') === 'Brazilian real (BRL)|One US dollar in Brazilian real (BRL)', await now()); // prettier-ignore
+    await board.getByRole('button', { name: 'Dollar over 6 months' }).click();
+    check('it stays when the table is put in another order', /^Brazilian/.test((await now())[0]), await now());
+    check('a currency is saved under its name', (await save(p, board.locator('tbody tr', { hasText: 'Turkish' }))) && /Turkish lira \(TRY\)/.test((await inCase(p))[0].label)); // prettier-ignore
+
+    await p.evaluate(() => (location.hash = '#/map/government'));
+    await board.getByRole('tab', { name: 'US notices' }).click();
+    const said = re => until(p, r => new RegExp(r).test(document.querySelector('.board .note')?.textContent), re);
+    check('the most that the register counts is not given as the number found', await said('^More than 10,000 documents'));
+    check('the ones most about the word come first', asked.join() === 'relevant', asked);
+    await board.getByRole('combobox', { name: 'Order' }).selectOption('newest');
+    check('the newest can come first as well, and a real number is a number', await said('^1,234 documents, newest first'));
+    check('no errors with money and notices', !errs.length, errs);
+    await ctx.close();
+  },
   /* every table made from the copies of this site has the button */
   async () => {
     const { ctx, p, errs, board } = await start('#/map/surveillance', {});

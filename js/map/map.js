@@ -610,7 +610,8 @@ function build() {
             color: LAYERS[id].color,
             sign: LAYERS[id].mixed && swatch(LAYERS[id]),
             on: S.on.has(id),
-            text: s.err || s.viewErr ? 'failed' : unread(id) ? '…' : d?.type === 'points' ? pillText(d, id) : '',
+            // of areas and lines only what says more than the number of pieces they are drawn with
+            text: s.err || s.viewErr ? 'failed' : unread(id) ? '…' : d?.type === 'points' ? pillText(d, id) : (/areas|lines/.test(d?.type) && d.text) || '', // prettier-ignore
           };
         });
     for (let i = l.length; i--;) {
@@ -941,22 +942,26 @@ function build() {
     if (s.asking && s.wait) return s.wait;
     if (s.err || s.viewErr) return `Could not load: ${s.err || s.viewErr}`;
     if (s.far) return 'Move closer to load this.';
-    return [
-      s.stale && `Could not refresh (${s.stale})${s.since ? `, showing what came ${ago(s.since)}` : ''}`,
-      d?.aged && `Could not refresh, showing what came ${ago(d.aged)}`,
-      l.note,
-      d?.note !== l.note && (typeof d?.note === 'function' ? d.note() : d?.note),
-      d?.asOf && `Data from ${dated(d.asOf)}`,
-      d?.mode === 'copy' && d.updated && !d.aged && `Copy from ${ago(d.updated)}`,
-      d?.kind && `Only this kind is shown: ${d.kind}`,
-      d?.less && d.twin.words(d.all.n - onlyKind(d.all, '', d.twin.is).n),
-      d?.part,
-      d?.left > 0 && `${num(d.left)} more ${d.leftWhy || 'without a position'}`,
-      d?.cut && `Only the first ${num(d.n)} are shown, move closer for the rest`,
-    ]
-      .filter(Boolean)
-      .map(t => t.replace(/\.$/, ''))
-      .join('. ');
+    return (
+      [
+        s.stale && `Could not refresh (${s.stale})${s.since ? `, showing what came ${ago(s.since)}` : ''}`,
+        d?.aged && `Could not refresh, showing what came ${ago(d.aged)}`,
+        l.note,
+        d?.note !== l.note && (typeof d?.note === 'function' ? d.note() : d?.note),
+        d?.asOf && `Data from ${dated(d.asOf)}`,
+        d?.mode === 'copy' && d.updated && !d.aged && `Copy from ${ago(d.updated)}`,
+        d?.kind && `Only this kind is shown: ${d.kind}`,
+        d?.less && d.twin.words(d.all.n - onlyKind(d.all, '', d.twin.is).n),
+        d?.part,
+        d?.left > 0 && `${num(d.left)} more ${[d.leftWhy || 'without a position'].flat().at(d.left === 1 ? 0 : -1)}`,
+        d?.cut && `Only the first ${num(d.n)} are shown, move closer for the rest`,
+      ]
+        .filter(Boolean)
+        .flatMap(t => t.replace(/\.$/, '').split('. '))
+        // what the layer says of itself and what its copy says can be the same
+        .filter((t, i, l) => l.findIndex(x => x.toLowerCase() === t.toLowerCase()) === i)
+        .join('. ')
+    );
   }
   /* A choice to show only a part of a layer, such as strong fires. */
   function onlyBox(l) {

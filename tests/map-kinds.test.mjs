@@ -282,23 +282,26 @@ const jobs = [
   async () => {
     const { ctx, p, errs } = await start('#/map/internet', { ...none, 'measure.internet': '', 'on.internet': ['cables', 'landings'], camera: { center: [20, 15], zoom: 2, pitch: 0, bearing: 0 } }); // prettier-ignore
     await until(p, () => S.data.cables && S.data.landings?.n === 2 && S.map.getLayer('L-landings-p'));
-    // the map makes room for the board below it first: a place on the screen that is looked up before that is the wrong one after it
-    await until(p, () => {
-      const still = !S.map.isMoving() && S.map.getPadding().bottom > 100,
-        at = S.map.project([S.data.landings.lon[0], S.data.landings.lat[0]]),
-        was = window.STOOD;
-      window.STOOD = still ? [at.x, at.y].join() : '';
-      return still && was === window.STOOD && S.map.queryRenderedFeatures(at, { layers: ['L-landings-p'] }).length;
-    });
-    const at = await p.evaluate(() => {
-      const q = S.map.project([S.data.landings.lon[0], S.data.landings.lat[0]]),
-        b = S.map.getContainer().getBoundingClientRect();
-      return [q.x + b.left, q.y + b.top];
-    });
+    // the map first makes room for its board, which moves every point; before that has begun it stands still as well
+    await until(
+      p,
+      () =>
+        S.map.getPadding().bottom > 100 &&
+        !S.map.isMoving() &&
+        S.map.queryRenderedFeatures(S.map.project([0, 10]), { layers: ['L-landings-p'] }).length,
+    );
+    const place = () =>
+      p.evaluate(() => {
+        const q = S.map.project([S.data.landings.lon[0], S.data.landings.lat[0]]),
+          b = S.map.getContainer().getBoundingClientRect();
+        return [q.x + b.left, q.y + b.top];
+      });
+    const at = await place();
     await p.mouse.click(...at);
     const ok = await until(p, () => S.sel?.title === 'West, Land'),
       said = await p.evaluate(() => [...document.querySelectorAll('.side.r .atspot li')].map(x => x.textContent));
-    check('a landing point lists its cables', ok && said.join('|') === 'Cable OneIn use since 2018, 6,605 km|Cable TwoPlanned for 2999', said); // prettier-ignore
+    const now = ok || [at, await place(), await p.evaluate(([x, y]) => [S.sel?.title, S.map.isMoving(), document.elementFromPoint(x, y)?.outerHTML.slice(0, 120)], at)]; // prettier-ignore
+    check('a landing point lists its cables', ok && said.join('|') === 'Cable OneIn use since 2018, 6,605 km|Cable TwoPlanned for 2999', [said, now]); // prettier-ignore
     check('and they light up', await until(p, () => S.map.getLayer('lit')));
     await p.locator('.side.r .atspot button', { hasText: 'Cable One' }).click();
     await until(p, () => S.sel?.title === 'Cable One');

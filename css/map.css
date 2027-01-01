@@ -494,6 +494,9 @@
 .aslink:hover {
   color: var(--bright);
 }
+.several > .aslink {
+  display: block;
+}
 /* What a finger presses often is large enough for it. The name of a company reaches over the lines above and below, which stay where they are. */
 @media (pointer: coarse) {
   .strip .pill,
@@ -509,7 +512,8 @@
     margin-block: -9px;
   }
   /* several of them, one line under the other */
-  .row > .aslink {
+  .row > .aslink,
+  .several > .aslink {
     margin-block: 0;
   }
 }

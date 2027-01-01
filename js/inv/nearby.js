@@ -2,10 +2,11 @@
 // close together, which is how the place of a photo is found.
 import { h, set, btn, link, plural, spinner, table } from '../core/dom.js';
 import { km, compass } from '../core/geo.js';
+import { way } from '../core/earth.js';
 import * as U from '../core/units.js';
 import { overpass, osmLink } from '../map/layers.js';
 import { draft } from './drafts.js';
-import { bearing, dist } from './geotools.js';
+import { dist } from './geotools.js';
 
 /* group: [what OpenStreetMap calls it, many, one]. "a|b" is one of these, "&" both of these. */
 const THINGS = {
@@ -210,8 +211,9 @@ export function nearTool(X) {
       .map(where)
       .filter(p => p.la != null)
       .map(p => {
-        const named = p.x.tags?.['name:en'] || p.x.tags?.name;
-        return { ...p, named, n: named || one, kind: one, d: km(lat, lon, p.la, p.lo), b: bearing([lat, lon], [p.la, p.lo]) };
+        const named = p.x.tags?.['name:en'] || p.x.tags?.name,
+          to = way([lat, lon], [p.la, p.lo]);
+        return { ...p, named, n: named || one, kind: one, d: to.km, b: to.az };
       })
       .sort((a, b) => a.d - b.d);
     found.set(list);
@@ -242,7 +244,7 @@ export function nearTool(X) {
   /** Says that the list is about another place than the pin. */
   function stale() {
     const pin = X.pin(),
-      d = from && pin ? km(from.lat, from.lon, pin.lat, pin.lon) : 0;
+      d = from && pin ? way([from.lat, from.lon], [pin.lat, pin.lon]).km : 0;
     set(
       moved,
       d > 0.002 &&
@@ -418,10 +420,11 @@ export function spotTool(X) {
         // the closest of each other thing. A long one, such as a railway line, is measured to its middle, so it can seem far away.
         with: others.map(w => {
           const c = all
-            .filter(x => x.x !== p.x && is(x.x.tags, w.what))
-            .map(x => ({ ...x, d: km(p.la, p.lo, x.la, x.lo) }))
-            .sort((x, y) => x.d - y.d)[0];
-          return c ? { ...c, n: w.one, b: bearing([p.la, p.lo], [c.la, c.lo]) } : { n: w.one, d: Infinity };
+              .filter(x => x.x !== p.x && is(x.x.tags, w.what))
+              .map(x => ({ ...x, d: km(p.la, p.lo, x.la, x.lo) }))
+              .sort((x, y) => x.d - y.d)[0],
+            to = c && way([p.la, p.lo], [c.la, c.lo]);
+          return c ? { ...c, n: w.one, d: to.km, b: to.az } : { n: w.one, d: Infinity };
         }),
       }))
       .sort((x, y) => Math.max(...x.with.map(w => w.d)) - Math.max(...y.with.map(w => w.d)));

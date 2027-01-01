@@ -2,9 +2,10 @@
 // people and towns share them.
 import { h, set, btn, link, day, facts, modal, plural, spinner } from '../core/dom.js';
 import { get } from '../core/net.js';
-import { compass, km } from '../core/geo.js';
+import { compass } from '../core/geo.js';
+import { way } from '../core/earth.js';
 import { photo, streetPhotos } from '../map/photos.js';
-import { bearing, dist } from './geotools.js';
+import { dist } from './geotools.js';
 
 const FAR = 200; // metres from which a photo can still show something of a spot
 /** X: the desk. Gives { button, near, hit }. */
@@ -107,11 +108,12 @@ export function streetTool(X) {
             .map(f => {
               const [lo, la] = f.geometry?.coordinates || [],
                 q = f.properties || {},
-                lens = q['pers:interior_orientation'] || {};
+                lens = q['pers:interior_orientation'] || {},
+                to = way([lat, lon], [la, lo]);
               return {
                 at: [lo, la],
-                d: km(lat, lon, la, lo),
-                b: bearing([lat, lon], [la, lo]),
+                d: to.km,
+                b: to.az,
                 drive: f.collection || f.id,
                 thumb: f.assets?.thumb?.href,
                 p: {

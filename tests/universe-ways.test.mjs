@@ -104,9 +104,38 @@ async function back() {
   await p.evaluate(s => document.querySelector(s).focus(), SPACE);
   await p.keyboard.press('b');
   check('the key B goes back too', await near(p, 'mars'));
+  /** Whether all words are about the thing with this id and name: what is chosen, the facts, the scale and the address. */
+  const about = async (id, name) => {
+    await until(p, (U, n) => document.querySelector('.uscale').textContent.includes(` at ${n}`), name);
+    const ok = await hash(p, `^#/astro/universe/${id}$`),
+      got = await uni(p, U => ({ chosen: U.chosen?.id, facts: document.querySelector('.ufacts .uname').textContent, scale: document.querySelector('.uscale').textContent, hash: location.hash })); // prettier-ignore
+    return [ok && got.chosen === id && got.facts === name && got.scale.endsWith(` at ${name}`), got];
+  };
+  check('and then all words are about the place where one is again', ...(await about('mars', 'Mars')));
+  // what one flies to has often been chosen before that: by the first press of two, or to read about it
+  await uni(p, U => U.choose('venus'));
+  await p.keyboard.press('f');
+  await near(p, 'venus');
+  await p.keyboard.press('b');
+  check(
+    'also when one had chosen first and then flown',
+    (await near(p, 'mars')) && (await chosen(p)) === 'mars',
+    await chosen(p),
+  );
+  await uni(p, U => (U.choose('venus'), U.choose('jupiter'), U.choose(null)));
+  await go('Neptune');
+  await near(p, 'neptune');
+  await p.keyboard.press('b');
+  check('and when one had let go of everything', (await near(p, 'mars')) && (await chosen(p)) === 'mars', await chosen(p));
+  await p.keyboard.press('f');
+  check('the key F stays there', await near(p, 'mars'));
+  await p.keyboard.press('b');
+  check('and from there one goes back to the same place', (await near(p, 'mars')) && (await chosen(p)) === 'mars');
   await p.keyboard.press('Backspace');
-  check('and so does Backspace, one place after the other', await near(p, 'earth'));
+  check('and so does Backspace, one place after the other', (await near(p, 'earth')) && (await chosen(p)) === 'earth');
   check('without leaving the page', /^#\/astro/.test(await p.evaluate(() => location.hash)));
+  await uni(p, U => (U.jump('saturn'), U.choose(null), U.draw()));
+  check('the address says where one is, also when nothing is chosen', await hash(p, '^#/astro/universe/saturn$'), await p.evaluate(() => location.hash)); // prettier-ignore
   await p.keyboard.press('/');
   await p.keyboard.type('marb');
   await p.keyboard.press('Backspace');

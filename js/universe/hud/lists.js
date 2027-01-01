@@ -60,7 +60,7 @@ export function lists(U, H, body, panel) {
       group('visited', 'Where you have been', H.visited().length),
     );
     // in groups, from the Earth outwards
-    const all = U.items.kinds().filter(k => k.n),
+    const all = U.items.kinds().filter(k => k.n || k.soon),
       put = new Set(GROUPS.flatMap(g => g.kinds)),
       rest = all.filter(k => !put.has(k.id)),
       part = (name, text, l) =>
@@ -70,7 +70,7 @@ export function lists(U, H, body, panel) {
           h(
             'ul',
             { class: 'uplain' },
-            l.map(k => group(k.id, k.name, k.n, NOTE[k.id])),
+            l.map(k => group(k.id, k.name, k.soon ? null : k.n, NOTE[k.id])),
           ),
         ];
     set(
@@ -134,7 +134,7 @@ export function lists(U, H, body, panel) {
         if (mine !== turn) return;
         n += got.length;
         all = got.length < STEP;
-        list.append(...got.map(x => row(x)));
+        list.append(...got.map(x => row(x, { more: x.lies })));
         set(end, !all && btn('Show more', more, 'sm'));
       } catch (e) {
         console.error(e);

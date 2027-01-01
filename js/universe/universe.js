@@ -11,6 +11,8 @@ import { SOL, between, place } from './space.js';
 const FIRST = ['stars', 'planets'],
   KEEP = 2500; // so often what one sees is written down, in the address and for the next visit. Safari allows three of these a second
 
+/** What an address names: what is chosen, or else what one is at. w: what where() gave, or an id. */
+const named = w => (typeof w === 'string' ? w : w.chosen || w.near);
 /** Whether what was written down can be used: see where(). */
 const whole = (l, n) => Array.isArray(l) && l.length === n && l.every(Number.isFinite),
   usable = v => whole(v?.q, 4) && whole(v.at?.p, 3) && (!v.near || whole(v.off, 3));
@@ -49,7 +51,7 @@ export async function universe(S, { say, back, time, tick, rest = compact() ? 90
   function tell() {
     if (!now || !asked || !seen) return;
     const w = keep(),
-      id = typeof w === 'string' ? w : w.chosen,
+      id = named(w),
       hash = write(id, S.live ? null : S.t);
     // the Earth of now is where everybody begins: that needs no longer address
     if (location.hash !== S.address || hash === S.address || (id === 'earth' && S.live && !read(S.address)?.id)) return;
@@ -134,7 +136,7 @@ export async function universe(S, { say, back, time, tick, rest = compact() ? 90
      */
     open(id, same) {
       const w = now ? now.where() : from;
-      if (same && (w === id || w.chosen === id)) return;
+      if (same && named(w) === id) return;
       if (now) now.open(id);
       else from = id;
     },
@@ -252,10 +254,8 @@ function build(S, el, from, { say, back, time, tick, lost, again }) {
       if (U.target) return U.target.id; // a flight ends where it was going
       const { at, q } = U.cam,
         d = U.f?.d ?? U.days(), // the day of the last picture: the clock may have been set since, and the camera follows with the next one
-        one = U.chosen,
-        to = one?.at(d),
         // what one is at: it may stand somewhere else the next time
-        near = to && U.away(to) < 6 * Math.max(U.viewing(one), one.r || 0) ? one : U.items.find(U.fly.state.ride),
+        near = U.fly.close(U.chosen, d) ? U.chosen : U.items.find(U.fly.state.ride),
         by = near?.at(d);
       return {
         at: { id: at.a.id, a: at.a.at, p: at.p },

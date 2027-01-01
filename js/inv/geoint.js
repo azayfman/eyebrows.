@@ -5,9 +5,10 @@ import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
 import { maplibregl, baseStyle, scaleBar } from '../map/map.js';
-import { areaOf, lengths, movable, shapesOf } from '../map/measure.js';
+import { areaOf, leg, lengths, movable, shapesOf } from '../map/measure.js';
 import * as G from './model.js';
-import { area, bearing, dist, dms, heading, lineLength, mapLinks, utm } from './geotools.js';
+import { area, dist, dms, heading, mapLinks } from './geotools.js';
+import { mgrs, plus, utm } from './grids.js';
 import { importedFiles } from './geofiles.js';
 import { newPictures, olderPictures } from './geosat.js';
 import { nearTool, spotTool } from './nearby.js';
@@ -56,11 +57,14 @@ export function geoTab() {
     tab = 'spot',
     mine = null, // the address this desk wrote itself; null until it has read the one it was opened with
     big = false, // the reader wants a large map on a phone
+    big0 = null, // the same before something was drawn, for which the map is large
     asked = 0, // counts place searches, so that a slow one cannot move the pin later
     stop = null, // ends the questions about an earlier pin
-    onClick = null, // set while measuring
-    onPoint = () => false, // whether a point of the ruler is at this spot of the map
+    onClick = null, // set while something is measured or drawn
+    stopMeasuring = () => {},
     bubble = null; // the little window that names what was pressed
+  const held = [], // each tells whether a point that can be moved is at this spot of the map
+    hint = h('div', { class: 'ghint', role: 'status', hidden: true }); // over the map, while something is drawn
   /** What the other parts of this desk need to know. */
   const X = {
       side: sideB,
@@ -81,6 +85,21 @@ export function geoTab() {
         X.look();
       },
       changed: () => write(),
+      movable: f => held.push(f),
+      /** The next presses on the map go to f(lat, lon) and not to the pin. text says what to press. Without f it is over. */
+      press(f, text, stop) {
+        if (f) stopMeasuring();
+        onClick = f;
+        set(hint, f && [h('span', text), btn('Stop', stop, 'sm')]);
+        hint.hidden = !f;
+        // on a phone the map is large until then
+        if (f) big0 ??= big;
+        big = !!f || (big0 ?? big);
+        if (!f) big0 = null;
+        sizes();
+        wrap.classList.toggle('drawing', !!f);
+        if (f) X.look();
+      },
       /** A place that was worked out, chosen by the reader. */
       goTo(r) {
         share(r);
@@ -444,7 +463,8 @@ export function geoTab() {
     scaleBar(map, new maplibregl.ScaleControl({}));
     map.on('click', e => {
       const p = e.lngLat.wrap();
-      if (onClick) return onPoint(e.point) || onClick(p.lat, p.lng);
+      if (held.some(f => f(e.point))) return;
+      if (onClick) return onClick(p.lat, p.lng);
       // a dot says what it is; only the bare map takes the pin
       if (near.hit(e.point) || spots.hit(e.point) || streets.hit(e.point) || imported.hit(e.point, p)) return;
       placed(p.lat, p.lng);
@@ -456,35 +476,39 @@ export function geoTab() {
       map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
     }
     set(bar, older.el, streets.bar, measure(), news.bar);
+    mapB.append(hint);
   }
   function measure() {
-    let pts = [];
+    let pts = [],
+      on = false;
     const out = h('div', { class: 'gmeas', role: 'status' }),
       undo = btn('Undo', () => (pts.pop(), draw()), 'sm', { hidden: true }),
       mb = btn(
         'Measure',
         () => {
-          onClick = onClick ? null : (lat, lon) => (pts.push([lon, lat]), draw());
+          on = !on;
+          if (on) sunny.still();
+          onClick = on ? (lat, lon) => (pts.push([lon, lat]), draw()) : null;
           pts = [];
-          mb.setAttribute('aria-pressed', !!onClick);
-          mb.textContent = onClick ? 'Stop measuring' : 'Measure';
+          mb.setAttribute('aria-pressed', on);
+          mb.textContent = on ? 'Stop measuring' : 'Measure';
           draw();
         },
         'sm',
         { 'aria-pressed': false },
       );
-    const leg = i => [lineLength([pts[i - 1], pts[i]]), bearing([pts[i - 1][1], pts[i - 1][0]], [pts[i][1], pts[i][0]])];
     function draw() {
       undo.hidden = !pts.length;
-      const legs = pts.slice(1).map((_, i) => leg(i + 1));
+      const legs = pts.slice(1).map((b, i) => leg(pts[i], b)),
+        total = legs.reduce((s, l) => s + l.km, 0);
       set(
         out,
-        onClick &&
+        on &&
           pts.length < 2 &&
           h('span', { class: 'note' }, `${tap()} ${pts.length ? 'the next point' : 'the first point'} on the map.`),
         legs.length > 0 && [
-          h('b', `${legs.length > 1 ? 'Total ' : ''}${dist(lineLength(pts))}`),
-          h('span', `, ${legs.length > 1 ? 'last part ' + dist(legs.at(-1)[0]) + ' ' : ''}towards ${heading(legs.at(-1)[1])}`),
+          h('b', `${legs.length > 1 ? 'Total ' : ''}${dist(total)}`),
+          h('span', `, ${legs.length > 1 ? 'last part ' + dist(legs.at(-1).km) + ' ' : ''}towards ${heading(legs.at(-1).az)}`),
           pts.length > 2 && h('span', `, area inside ${area(areaOf(pts))}`),
           legs.length > 1 &&
             h(
@@ -492,7 +516,7 @@ export function geoTab() {
               h('summary', 'Each part'),
               h(
                 'ol',
-                legs.map(([d, b]) => h('li', `${dist(d)} towards ${heading(b)}`)),
+                legs.map(l => h('li', `${dist(l.km)} towards ${heading(l.az)}`)),
               ),
             ),
         ],
@@ -515,8 +539,12 @@ export function geoTab() {
         lengths('rulert', '#ffe9ae'),
       ]);
     }
-    onPoint = movable(map, () => onClick && pts, draw);
-    addEventListener('keydown', e => e.key === 'Escape' && onClick && mapB.isConnected && !document.querySelector('dialog[open]') && mb.click()); // prettier-ignore
+    held.push(movable(map, () => on && pts, draw));
+    stopMeasuring = () => on && mb.click();
+    addEventListener('keydown', e => {
+      if (e.key === 'Escape' && onClick && mapB.isConnected && !document.querySelector('dialog[open]'))
+        on ? mb.click() : sunny.still();
+    });
     return [mb, undo, out];
   }
 
@@ -552,6 +580,9 @@ export function geoTab() {
   }
   function spot(lat, lon, signal) {
     const at = `${lat.toFixed(6)}, ${lon.toFixed(6)}`,
+      /** A line that a press copies. */
+      own = text =>
+        text && h('button', { type: 'button', class: 'copyline', title: 'Copy this line', onclick: () => copy(text) }, text),
       cell = () => h('span', '…'),
       [high, addr, city, shot] = [cell(), cell(), cell(), cell()];
     let name = null; // only a real address becomes the name on the graph, never an error text
@@ -575,18 +606,20 @@ export function geoTab() {
     set(
       sideB,
       facts([
-        ['Coordinates', at],
-        ['Degrees', `${dms(lat, 'N', 'S')} ${dms(lon, 'E', 'W')}`],
-        ['UTM', utm(lat, lon) || 'Not defined this close to a pole'],
+        ['Coordinates', own(at)],
+        ['Degrees', own(`${dms(lat, 'N', 'S')} ${dms(lon, 'E', 'W')}`)],
+        ['UTM', own(utm(lat, lon)) || 'Not defined this close to a pole'],
+        ['MGRS', own(mgrs(lat, lon))],
+        ['Plus code', own(plus(lat, lon))],
         ['Address', addr],
         ['Nearest city', city],
         ['Height', high],
         !map.blank && ['Satellite picture', shot],
       ]),
+      h('p', { class: 'fine', style: { margin: '6px 0' } }, `${tap()} one of the first five lines to copy it.`),
       h(
         'div',
         { class: 'row' },
-        btn('Copy', () => copy(at), 'sm'),
         btn(
           'Add to graph',
           () => addG(name || at, { lat, lon, facts: { Coordinates: at, Address: name && addr.textContent }, by: 'Geolocation' }),
@@ -610,7 +643,7 @@ export function geoTab() {
     ask(city, async () => {
       const c = await nearestCity(lat, lon);
       return c
-        ? `${c.name}, ${regionName(c.cc) || c.cc}, ${c.d < 1 ? `less than ${U.dist(1)}` : U.dist(c.d)} away`
+        ? `${c.name}, ${regionName(c.cc) || c.cc}. Its middle is ${c.d < 1 ? `less than ${U.dist(1)}` : U.dist(c.d)} away`
         : 'None in the built-in list';
     });
     older.taken(t => !signal.aborted && (shot.textContent = t));

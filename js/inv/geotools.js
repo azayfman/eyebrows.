@@ -1,16 +1,12 @@
 // The calculations behind Geoint: directions, grid references, the Sun's day, links to other maps, and reading track files.
-import { compass, km, sun } from '../core/geo.js';
+import { compass, sun } from '../core/geo.js';
+import { EVEN, evenSin, way } from '../core/earth.js';
 import * as U from '../core/units.js';
 import { unzip } from './evidence.js';
 import { EDGE } from './shadows.js';
+import { listShapes } from './table.js';
 const R = Math.PI / 180;
 
-/** Direction from a to b, both [lat, lon], in degrees from true north. */
-export const bearing = (a, b) => {
-  const y = Math.sin((b[1] - a[1]) * R) * Math.cos(b[0] * R),
-    x = Math.cos(a[0] * R) * Math.sin(b[0] * R) - Math.sin(a[0] * R) * Math.cos(b[0] * R) * Math.cos((b[1] - a[1]) * R);
-  return (Math.atan2(y, x) / R + 360) % 360;
-};
 /** A length in km and an area in km², in the reader's units and exact enough for measuring. */
 export const dist = d => U.dist(d, d < 100 ? 2 : 0);
 export const area = U.area;
@@ -20,43 +16,6 @@ export const heading = b => `${Math.round(b) % 360}° (${compass(b)})`;
 export function dms(v, plus, minus) {
   const t = Math.round(Math.abs(v) * 36000);
   return `${Math.floor(t / 36000)}°${Math.floor(t / 600) % 60}′${((t % 600) / 10).toFixed(1)}″${v < 0 ? minus : plus}`;
-}
-
-/** The UTM grid reference, or null near the poles, where that grid is not defined. */
-export function utm(lat, lon) {
-  if (lat < -80 || lat > 84) return null;
-  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
-  let z = Math.floor((lon + 180) / 6) + 1;
-  // southern Norway and Svalbard have zones of their own width
-  if (lat >= 56 && lat < 64 && lon >= 3 && lon < 12) z = 32;
-  if (lat >= 72 && lon >= 0 && lon < 42) z = lon < 9 ? 31 : lon < 21 ? 33 : lon < 33 ? 35 : 37;
-  const a = 6378137,
-    e2 = 0.00669438,
-    k = 0.9996,
-    f = lat * R,
-    l = (lon - (z * 6 - 183)) * R,
-    N = a / Math.sqrt(1 - e2 * Math.sin(f) ** 2),
-    T = Math.tan(f) ** 2,
-    ep = e2 / (1 - e2),
-    C = ep * Math.cos(f) ** 2,
-    A = Math.cos(f) * l,
-    M =
-      a *
-      ((1 - e2 / 4 - (3 * e2 * e2) / 64 - (5 * e2 ** 3) / 256) * f -
-        ((3 * e2) / 8 + (3 * e2 * e2) / 32 + (45 * e2 ** 3) / 1024) * Math.sin(2 * f) +
-        ((15 * e2 * e2) / 256 + (45 * e2 ** 3) / 1024) * Math.sin(4 * f) -
-        ((35 * e2 ** 3) / 3072) * Math.sin(6 * f)),
-    east = k * N * (A + ((1 - T + C) * A ** 3) / 6 + ((5 - 18 * T + T * T + 72 * C - 58 * ep) * A ** 5) / 120) + 5e5,
-    north =
-      k *
-        (M +
-          N *
-            Math.tan(f) *
-            ((A * A) / 2 +
-              ((5 - T + 9 * C + 4 * C * C) * A ** 4) / 24 +
-              ((61 - 58 * T + T * T + 600 * C - 330 * ep) * A ** 6) / 720)) +
-      (lat < 0 ? 1e7 : 0);
-  return `Zone ${z} ${lat < 0 ? 'south' : 'north'}, ${east.toFixed(0)} m east, ${north.toFixed(0)} m north`;
 }
 
 /** The same spot on other maps. Most take latitude first; Yandex takes longitude first. */
@@ -121,7 +80,8 @@ export function mapLine(lat, lon, az, pixels, zoom) {
 }
 
 /* ---- lengths and areas; positions as [lon, lat], the order files use ---- */
-export const lineLength = c => c.slice(1).reduce((s, p, i) => s + km(c[i][1], c[i][0], p[1], p[0]), 0);
+const between = (a, b) => way([a[1], a[0]], [b[1], b[0]]).km;
+export const lineLength = c => c.slice(1).reduce((s, p, i) => s + between(c[i], p), 0);
 /** Square kilometres inside a ring of a file. Its sides are straight on a flat map, as GeoJSON has it and as it is drawn. */
 export function ringArea(c) {
   let s = 0,
@@ -131,13 +91,19 @@ export function ringArea(c) {
       [bx, by] = c[(i + 1) % c.length],
       // the short way round, also across the date line
       dx = ((((bx - ax) % 360) + 540) % 360) - 180,
-      [u, v] = [ay * R, by * R];
+      n = Math.ceil(Math.abs(by - ay) / 10) || 1,
+      step = (by - ay) / n;
     round += dx;
-    // what lies between this side and the equator
-    s += dx * R * (Math.abs(v - u) < 1e-5 ? Math.sin((u + v) / 2) : (Math.cos(u) - Math.cos(v)) / (v - u));
+    // what lies between this side and the equator, from its latitudes (the sums of Gauss and Legendre with three points)
+    for (let k = 0; k < n; k++) {
+      const mid = ay + (k + 0.5) * step;
+      s +=
+        ((dx * R) / n) *
+        ((8 * evenSin(mid) + 5 * (evenSin(mid - step * 0.3872983346) + evenSin(mid + step * 0.3872983346))) / 18);
+    }
   }
   // a ring round a pole holds what is left of its half of the globe
-  return (Math.abs(round) > 180 ? 2 * Math.PI - Math.abs(s) : Math.abs(s)) * 6371.0088 ** 2;
+  return (Math.abs(round) > 180 ? 2 * Math.PI - Math.abs(s) : Math.abs(s)) * EVEN ** 2;
 }
 
 /* ---- track files ---- */
@@ -213,7 +179,7 @@ export function trackFacts(lines) {
     let ref = null,
       back = 0;
     const along = [0];
-    l.forEach((p, i) => i && along.push(along[i - 1] + km(l[i - 1][1], l[i - 1][0], p[1], p[0])));
+    l.forEach((p, i) => i && along.push(along[i - 1] + between(l[i - 1], p)));
     l.forEach((p, i) => {
       if (high && p[2] != null) {
         out.low = Math.min(out.low ?? Infinity, p[2]);
@@ -241,11 +207,12 @@ export function trackFacts(lines) {
   if (out.seconds) out.speed = (way / out.seconds) * 3600;
   return out.from === null && out.low === null ? null : out;
 }
+const UNKNOWN = 'This file is damaged or is not a GPX, KML, GeoJSON or CSV file.';
 /** A description in KML is often a piece of a web page: only its words count. */
 const plainText = t => t && new DOMParser().parseFromString(t, 'text/html').body.textContent.trim().replace(/\s+/g, ' ');
 function xmlShapes(text) {
   const x = new DOMParser().parseFromString(text, 'text/xml');
-  if (x.querySelector('parsererror')) throw new Error('This file is damaged or is not a GPX, KML or GeoJSON file.');
+  if (x.querySelector('parsererror')) throw new Error(UNKNOWN);
   const all = (e, t) => [...e.getElementsByTagNameNS('*', t)],
     named = e => [...e.children].find(c => c.localName === 'name')?.textContent.trim(),
     child = (e, n) => [...e.children].find(c => c.localName === n)?.textContent.trim(),
@@ -287,9 +254,20 @@ function xmlShapes(text) {
   return { type: 'FeatureCollection', features: out };
 }
 const MOST = 40e6;
+/** The words of a file. Spreadsheets on Windows still write lists in the letters of old (1252), or with two bytes for each sign. */
+async function wordsOf(f) {
+  const b = new Uint8Array(await f.arrayBuffer()),
+    wide = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : '';
+  if (wide) return new TextDecoder(wide).decode(b);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(b);
+  } catch {
+    return new TextDecoder('windows-1252').decode(b);
+  }
+}
 /**
- * Reads a GPX, KML, KMZ or GeoJSON file: { features, points, lost, box: [[w, s], [e, n]], length, area, track }.
- * track: what trackFacts() says about its lines.
+ * Reads a GPX, KML, KMZ or GeoJSON file or a list: { features, points, lost, without, box: [[w, s], [e, n]], length, area, track }.
+ * track: what trackFacts() says about its lines. without: lines of a list that hold no position.
  * lost: positions that are not on Earth. Throws a sentence for the reader when nothing can be shown.
  */
 export async function readShapes(f) {
@@ -298,12 +276,16 @@ export async function readShapes(f) {
   let text,
     data = f;
   if ((await f.slice(0, 2).text()) === 'PK') {
-    const inside = await unzip(f, MOST),
-      name = [...inside.keys()].find(n => /\.kml$/i.test(n));
-    if (!name) throw new Error('There is no KML file inside this ZIP file.');
-    data = inside.get(name);
+    // pictures and other files beside it do not matter
+    const inside = await unzip(f, { only: /\.kml$|^xl\/workbook\.xml$|^mimetype$/i, most: MOST }),
+      kml = [...inside].find(([path]) => /\.kml$/i.test(path))?.[1];
+    if (!kml && (inside.has('xl/workbook.xml') || /spreadsheet/.test(await inside.get('mimetype')?.text())))
+      throw new Error('This is a spreadsheet. Save it there as CSV and choose that file, or copy its rows and paste them here.');
+    if (!kml) throw new Error('There is no KML file inside this ZIP file.');
+    data = kml;
   }
-  text = (await data.text()).replace(/^\ufeff/, '');
+  text = await wordsOf(data);
+  if (text.includes('\0')) throw new Error(UNKNOWN);
   let g;
   if (/^\s*[{[]/.test(text))
     try {
@@ -311,15 +293,17 @@ export async function readShapes(f) {
     } catch {
       throw new Error('This file is damaged: it is not complete GeoJSON.');
     }
-  else g = xmlShapes(text);
+  else g = /^\s*</.test(text) ? xmlShapes(text) : listShapes(text);
   const lost = { n: 0 },
     features = flat(Array.isArray(g) ? { type: 'FeatureCollection', features: g } : g, {}, lost),
-    out = { features, points: 0, lost: lost.n, box: null, length: 0, area: 0 };
+    out = { features, points: 0, lost: lost.n, without: g.without || 0, box: null, length: 0, area: 0 };
   if (!features.length)
     throw new Error(
       lost.n
         ? 'The positions in this file are not latitude and longitude in degrees, so they cannot be shown.'
-        : 'There are no positions in this file.',
+        : g.lines
+          ? 'There is no position in this list. It needs columns called lat and lon, or a position in each line, such as 48.8583, 2.2945.'
+          : 'There are no positions in this file.',
     );
   let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
   const walk = (c, deep) => {

@@ -128,6 +128,16 @@ async function hand() {
   const panel = p.locator('.uleft[data-panel=time]');
   await panel.waitFor();
   check('the clock opens over the picture', /Now/.test(await panel.innerText()) && (await panel.locator('input[type="datetime-local"], input[type=date], form input').first().isVisible())); // prettier-ignore
+  /** What stands out of the panel with the time, or into its edge. */
+  const over = () =>
+    panel.evaluate(x => {
+      const b = x.querySelector('.ubody'),
+        end = b.getBoundingClientRect().right - parseFloat(getComputedStyle(b).paddingRight);
+      return [...b.querySelectorAll('.timeparts :is(form, button, input, select, span)')]
+        .filter(e => e.offsetWidth && e.getBoundingClientRect().right > end + 1)
+        .map(e => [e.tagName, e.textContent, e.getBoundingClientRect().right - end]);
+    });
+  check('all controls stand inside of it', !(await over()).length, await over());
   const low = await p.evaluate(() => {
     const r = document.querySelector('.uleft[data-panel=time]').getBoundingClientRect();
     return [r.left >= 0, r.right <= innerWidth + 0.5, document.documentElement.scrollWidth <= innerWidth];
@@ -142,6 +152,24 @@ async function hand() {
   const one = await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetWidth && /full screen/i.test(b.title + b.ariaLabel + b.textContent)).length); // prettier-ignore
   check('there is one button for the full screen, not two', one === 1, one);
   check('no error on the way (phone)', !errs.length, errs);
+  /** Whether the round buttons stay clear of the words in the line below them. words: put there in place of the real ones. */
+  const clear = (words = '') =>
+      p
+        .waitForFunction(
+          w => {
+            if (w) document.querySelector('.uspot').textContent = w;
+            const t = document.querySelector('.uwhere').getBoundingClientRect(),
+              all = [...document.querySelectorAll('.uhud .uround')].filter(b => b.offsetWidth).map(b => b.getBoundingClientRect());
+            return t.height > 0 && all.length >= 3 && all.every(r => r.bottom <= t.top || r.left >= t.right);
+          },
+          words,
+          { timeout: 8000 * SLOW },
+        )
+        .then(() => true, () => false), // prettier-ignore
+    LONG =
+      'In the Milky Way, 3.26 light years from the Large Magellanic Cloud Cluster, 163,000 light years from the Sun, and so on';
+  await uni(p, U => (U.choose(null), U.draw()));
+  check('the buttons stand above the words', (await clear()) && (await clear(LONG)));
 
   await p.setViewportSize({ width: 740, height: 360 });
   const fills = () => p.evaluate(() => document.querySelector('.universe').classList.contains('fill'));
@@ -149,6 +177,17 @@ async function hand() {
   check('held sideways the picture takes the whole screen by itself', await fills());
   const h = await p.evaluate(() => document.querySelector('canvas.space').getBoundingClientRect().height);
   check('from top to bottom', h >= 350, h);
+  await uni(p, U => U.draw());
+  check('there too the buttons stand above the words', await clear());
+  check('also when those need two lines', await clear(LONG));
+  await p.locator('.ustick .uround').tap();
+  const pad = await p.evaluate(() => ['.upad', '.ufind', '.uwhere'].map(s => document.querySelector(s).getBoundingClientRect().toJSON())); // prettier-ignore
+  check('and the stick has its place between them and the search', pad[0].top >= pad[1].bottom && pad[0].bottom <= pad[2].top, pad); // prettier-ignore
+  await p.locator('.ustick .uround').tap();
+  await label('Time').tap();
+  await panel.waitFor();
+  check('nothing stands out of the panel with the time', !(await over()).length, await over());
+  await panel.locator('[aria-label="Close Time"]').tap();
   await p.locator('.ufull').tap();
   check('one can leave that', !(await fills()));
   await p.setViewportSize(phone.viewport);

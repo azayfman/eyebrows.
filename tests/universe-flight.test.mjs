@@ -296,6 +296,28 @@ const travel = async () => {
   check('a key takes over from a flight', stop.done === false && !stop.flying && stop.far > 1e8, stop);
   check('and it comes to rest', stop.rest < 1, stop);
   check('back leads to exactly where one was', stop.back === true && stop.home < 1, stop);
+  // and on the way there, all words are about that place already, not about what one has left
+  const back = await uni(
+    p,
+    `const o = {}, fly = async id => { U.fly.to(id); run(12, () => U.fly.flying); await ticks(); }, home = async () => { U.fly.back(); run(0.5); const c = U.chosen?.id; run(12, () => U.fly.flying); await ticks(); return [c, U.chosen?.id, away('earth') / U.viewing(U.items.find('earth'))]; };
+     U.jump('earth'); run(0.3); U.choose('mars'); await fly('mars'); o.pressed = await home();
+     U.choose('a star'); U.choose(null); await fly('mars'); o.free = await home();
+     await fly('earth'); o.same = await home();
+     U.fly.to('mars'); run(1.5); await fly('moon'); o.other = await home();
+     await fly('mars'); U.fly.back(); run(1); key('KeyD', true); run(0.1); key('KeyD', false); run(1); await ticks(); o.stopped = U.fly.flying; o.again = await home();
+     await fly('mars'); await fly('moon'); U.fly.back(); run(0.5); o.twice = await home();
+     return o;`,
+  );
+  for (const [what, k] of [
+    ['what one flew to was chosen first', 'pressed'],
+    ['nothing was chosen', 'free'],
+    ['one flew to what one was at', 'same'],
+    ['one changed the goal on the way', 'other'],
+    ['the way back was broken off', 'again'],
+    ['one went back twice', 'twice'],
+  ])
+    check(`back chooses where one was: ${what}`, back[k][0] === 'earth' && back[k][1] === 'earth' && Math.abs(back[k][2] - 1) < 0.05, back[k]); // prettier-ignore
+  check('a key takes over on the way back too', back.stopped === false, back.stopped);
   // the change of the camera's anchor cannot be seen, also a billion light years away
   const anchors = await uni(
     p,

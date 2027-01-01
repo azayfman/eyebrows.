@@ -1960,7 +1960,7 @@ const sums = await p.evaluate(async () => {
     v4: b.v4size(['10.0.0.0/8', '10.1.0.0/16', '11.0.0.0/24', '11.0.0.0/24']),
   };
 });
-check('the area of one degree square at the equator', Math.abs(sums.area - 12364) < 15, sums.area);
+check('the area of one degree square at the equator', Math.abs(sums.area - 12308.78) < 0.01, sums.area);
 check('an area across the date line', Math.abs(sums.line - 2 * sums.area) < 20, sums.line);
 check('directions', Math.round(sums.north) === 0 && Math.round(sums.west) === 270, sums);
 check('address blocks inside others count once', sums.v4 === 2 ** 24 + 256, sums.v4);

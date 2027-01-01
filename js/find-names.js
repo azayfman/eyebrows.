@@ -228,6 +228,7 @@ export const SETTINGS = [
   ['Save everything to a file', 'backup', 'export', 'move to another device', 'save a copy'],
   ['Load from a file', 'restore', 'import'],
   ['Check for a new version', 'update', 'version'],
+  ['What others can see', 'privacy', 'who can see my cases', 'web address', 'ip address'],
   ['Space on this device', 'storage', 'clear data'],
 ];
 

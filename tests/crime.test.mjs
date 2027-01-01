@@ -2174,6 +2174,8 @@ const jobs = [
         (await until(() => t.asked.some(u => u.includes('monthly') && u.includes('lat=45')))),
       t.asked,
     );
+    const named = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
+    check('and has a name that other parts and a case can use', named === '45.00000, -100.00000', named);
     await t.ctx.close();
     const no = await start('#/map/crime', {}, { permissions: [] });
     await no.board.getByRole('button', { name: 'Near me' }).click();

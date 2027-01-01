@@ -19,17 +19,34 @@ const TOGETHER = 900, // seconds: what begins within a quarter of an hour counts
   FEW = 5,
   MANY = 20,
   SHALLOW = 20; // per cent
-/** Seconds. IODA does not see the end of some drops and lets them go on for months, long after everything is back. Its own lists look
- * back two weeks for the start of a drop, so no drop counts for longer than that. */
+/** Seconds. IODA does not see the end of some drops and lets them go on for months, long after everything is back. It ends the others
+ * after two weeks, because by then the lower level is the usual one. So no drop counts for longer than that. */
 export const LONGEST = 14 * 86400;
-/**
- * How deep a drop was in per cent, and how much of it lies between two moments: { deep, secs, h }, h in hours with everything down.
- * IODA's score of a drop is the share that was lost, in per cent, times the minutes it lasted.
- */
-export function depth(x, from = -Infinity, until = Infinity) {
-  const deep = Math.min(100, x.score / Math.max(1, x.duration / 60)),
-    secs = Math.max(0, Math.min(until, x.start + Math.min(x.duration, LONGEST)) - Math.max(from, x.start));
-  return { deep, secs, h: (deep / 100) * (secs / 3600) };
+const isLand = x => /^country\/[A-Z]{2}$/.test(x.location);
+/** When a drop is over at the latest. */
+const over = x => x.start + Math.min(x.duration, LONGEST);
+/** How much was missing when IODA's alarm went off, in per cent. Its score is this share times the minutes of the drop, and nothing in
+ * it says how much was missing later: 40% for Iran on 28 February 2026, when 97% were gone in the end. See measure(). */
+const alarm = x => Math.min(100, x.score / Math.max(1, x.duration / 60));
+/** How deep a drop of IODA's list was at its worst, as far as that is known. */
+const deepest = x => (x.spells ? Math.max(0, ...x.spells.map(y => depth(y).deep)) : alarm(x));
+/** Each drop with those that began together with it in the same signal, and in how many countries: [{ x, near, n }]. */
+function moments(rows) {
+  const signals = new Map(),
+    out = [];
+  for (const x of rows) (signals.get(x.datasource) || signals.set(x.datasource, []).get(x.datasource)).push(x);
+  for (const l of signals.values()) {
+    l.sort((a, b) => a.start - b.start);
+    let a = 0,
+      b = 0;
+    for (const x of l) {
+      while (l[a].start < x.start - TOGETHER) a++;
+      while (b < l.length && l[b].start <= x.start + TOGETHER) b++;
+      const near = l.slice(a, b);
+      out.push({ x, near, n: new Set(near.map(y => y.location)).size });
+    }
+  }
+  return out;
 }
 /**
  * Tells the drops of single countries from those that are only a fault of the measuring: { own, shared }. Every few days 50 to 190
@@ -40,24 +57,140 @@ export function depth(x, from = -Infinity, until = Infinity) {
  * far: the rows are of countries far apart from each other, so more than 5 of them together are enough.
  */
 export function apart(rows, far) {
-  const signals = new Map(),
-    own = [],
+  const own = [],
     shared = [];
-  for (const x of rows) (signals.get(x.datasource) || signals.set(x.datasource, []).get(x.datasource)).push(x);
-  for (const l of signals.values()) {
-    l.sort((a, b) => a.start - b.start);
-    let a = 0,
-      b = 0;
-    for (const x of l) {
-      while (l[a].start < x.start - TOGETHER) a++;
-      while (b < l.length && l[b].start <= x.start + TOGETHER) b++;
-      const near = l.slice(a, b),
-        n = new Set(near.map(y => y.location)).size;
-      if (n > FEW && (far || n > MANY || near.every(y => depth(y).deep < SHALLOW))) shared.push({ ...x, others: n - 1 });
-      else own.push(n > FEW ? { ...x, others: n - 1 } : x);
-    }
-  }
+  for (const { x, near, n } of moments(rows))
+    if (n > FEW && (far || n > MANY || near.every(y => deepest(y) < SHALLOW))) shared.push({ ...x, others: n - 1 });
+    else own.push(n > FEW ? { ...x, others: n - 1 } : x);
   return { own, shared };
+}
+/** What a drop was seen in: the signal of one country. */
+const lineOf = x => x.datasource + x.location.slice(-2);
+/** The drops of whole countries between two moments that are worth a look at the signal itself, and the other drops in the same signals,
+ * because those tell what is usual there. So a drop reads the same in a list of one day and of four weeks. */
+export function suspects(rows, from, until) {
+  const alone = moments(rows.filter(isLand))
+      .filter(o => o.n <= MANY && o.x.start < until)
+      .map(o => o.x),
+    lines = new Set(alone.filter(x => over(x) > from).map(lineOf));
+  return alone.filter(x => lines.has(lineOf(x)));
+}
+
+/* ---- what the signals themselves say ---- */
+/** How far back "usual" looks, in seconds. */
+export const BEFORE = 7 * 86400;
+/** IODA's alarm goes off when this much less than usual is there, in per cent. It gives no such limit for Google traffic, where half
+ * of GOOGLE must be missing. */
+const ALARM = { bgp: 1, 'ping-slash24': 20, 'merit-nt': 75 },
+  GOOGLE = 20,
+  PAUSE = 3 * 3600; // what comes back for less than three hours is not back
+/** Google and background traffic: they fall on every holiday, and when somebody far away stops scanning. */
+const weakly = x => /^(merit|gtr)/.test(x.datasource);
+function middle(l) {
+  const s = [...l].sort((a, b) => a - b),
+    m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+/**
+ * What the signal shows of one drop: the spells in which it really was down, [{ start, duration, parts: [{ a, b, deep }] }], each part
+ * with the share that was missing. null when the signal does not reach that far.
+ * Usual is the middle value of the week before; for routes, which change in steps, of the last day, as IODA does it; for Google traffic
+ * that of the same time of day. A spell lasts until less than half of what sets off the alarm is missing, and nothing counts that the
+ * signal does in one of ten cases anyway. IODA's list may let a drop go on long after that. What falls again counts when it is deep
+ * enough for an alarm of its own, and never in Google traffic, which has no such limit. down: the places of earlier drops in the signal,
+ * which are not usual.
+ */
+function spellsOf(x, s, down) {
+  const day = Math.round(86400 / s.step),
+    google = x.datasource.startsWith('gtr'),
+    first = Math.floor((x.start - s.from) / s.step),
+    end = over(x),
+    before = [];
+  for (let i = Math.max(0, first - 7 * day); i < first; i++) if (s.values[i] != null && !down.has(i)) before.push(i);
+  if (x.datasource === 'bgp') before.splice(0, before.length - day);
+  if (!before.length) return null;
+  const at = i => (google ? i % day : 0),
+    groups = new Map();
+  for (const i of before) (groups.get(at(i)) || groups.set(at(i), []).get(at(i))).push(s.values[i]);
+  const usual = new Map([...groups].map(([k, l]) => [k, middle(l)])),
+    loss = i => (s.values[i] == null || !usual.get(at(i)) ? null : 100 * (1 - s.values[i] / usual.get(at(i)))),
+    falls = before.map(i => Math.max(0, loss(i) ?? 0)).sort((a, b) => a - b),
+    noise = falls[Math.floor(falls.length * 0.9)],
+    limit = ALARM[x.datasource] ?? GOOGLE,
+    spells = [];
+  let held = [], // what may still belong to the spell: moments without a value, and short ones in which all seemed back
+    spell = null,
+    last = 0,
+    known = 0;
+  const add = (...l) => spell.parts.push(...l);
+  for (let i = first; s.from + i * s.step < end; i++) {
+    const a = Math.max(x.start, s.from + i * s.step),
+      b = Math.min(end, s.from + (i + 1) * s.step);
+    let deep = loss(i);
+    if (deep != null) known++;
+    // the alarm itself was a value of five or ten minutes, which half an hour may hide
+    if (!google && a < x.start + Math.min(x.duration, s.step)) deep = Math.max(deep ?? 0, alarm(x));
+    const isDown = deep >= limit / 2 && deep > noise;
+    last = Math.max(0, deep ?? last);
+    const part = { a, b, deep: last, up: deep != null && !isDown };
+    if (!isDown) {
+      held.push(part);
+      continue;
+    }
+    down.add(i);
+    if (!spell || held.reduce((n, p) => n + (p.up ? p.b - p.a : 0), 0) > PAUSE)
+      spells.push((spell = { parts: [], first: a < x.start + (google ? PAUSE : 1) }));
+    else add(...held);
+    held = [];
+    add(part);
+  }
+  if (!known) return null;
+  // no newer value than the last low one: as far as anybody knows it goes on
+  if (spell && !held.some(p => p.up)) add(...held);
+  return spells
+    .filter(y => y.first || (!google && y.parts.some(p => p.deep >= limit)))
+    .map(({ parts }) => ({ start: parts[0].a, duration: parts.at(-1).b - parts[0].a, parts }));
+}
+/**
+ * IODA's drops, each with what the signal itself shows of it: `spells`, which is empty when it never was lower than it often is.
+ * A drop without `spells` has not been looked at. signals: the answers of signals/raw, several for one signal when they follow each other.
+ */
+export function measure(rows, signals) {
+  const lines = new Map(),
+    down = new Map(),
+    found = new Map();
+  for (const s of signals) {
+    const key = s.datasource + s.entityCode,
+      o = lines.get(key);
+    if (!o) lines.set(key, { from: s.from, step: s.step, values: [...s.values] });
+    else if (o.step === s.step) s.values.forEach((v, i) => (o.values[Math.round((s.from - o.from) / o.step) + i] ??= v));
+  }
+  for (const x of rows.filter(x => lines.has(lineOf(x))).sort((a, b) => a.start - b.start)) {
+    const key = lineOf(x),
+      l = spellsOf(x, lines.get(key), down.get(key) || down.set(key, new Set()).get(key));
+    if (l) found.set(x, l);
+  }
+  return rows.map(x => (found.has(x) ? { ...x, spells: found.get(x) } : x));
+}
+/** The measured spells of these drops, as rows of their own. */
+const spelled = l =>
+  l.flatMap(({ spells = [], location, datasource, others }) =>
+    spells.map((s, i) => ({ ...s, location, datasource, others: i ? 0 : others || 0 })),
+  );
+/** How much was missing at the worst moment between two others, in per cent, and how much of the spell lies between them:
+ * { deep, secs, h }, h in hours with everything down. */
+export function depth(x, from = -Infinity, until = Infinity) {
+  let deep = 0,
+    secs = 0,
+    h = 0;
+  for (const p of x.parts) {
+    const s = Math.min(until, p.b) - Math.max(from, p.a);
+    if (s <= 0) continue;
+    deep = Math.max(deep, p.deep);
+    secs += s;
+    h += (p.deep / 100) * (s / 3600);
+  }
+  return { deep, secs, h };
 }
 /** Countries far apart, to ask about together with one country: what most of them lose at the same moment is no outage. The first seven are so
  * small that one missing route shows, the others have enough computers that answer. */
@@ -68,12 +201,17 @@ export const withOthers = n => `${n} other countries fell at the same moment, as
 
 /* ---- how much is much ---- */
 const SIZES = ['Small', 'Medium', 'Large', 'Very large'];
-/** 0 for a small drop to 3 for a very large one. */
-export const sizeStep = x => Math.max(0, [5, 20, 50].filter(t => depth(x).deep >= t).length - (x.duration < 3600 ? 1 : 0));
+/** 0 for a small drop to 3 for a very large one, by the number that is written next to it. */
+export const sizeStep = x =>
+  Math.max(0, [5, 20, 50].filter(t => Math.round(x.deep ?? depth(x).deep) >= t).length - (x.duration < 3600 ? 1 : 0));
 export const sizeName = x => SIZES[sizeStep(x)];
 export const SIZE =
-  'Size is how much was gone: very large is half or more, large a fifth or more, medium 5% or more, and small is less. What lasted less than an hour counts one step lower. A drop in one signal only can be a fault of the measuring.';
+  'Size is how much was gone at the worst moment, compared with the days before: very large is half or more, large a fifth or more, medium 5% or more, and small is less. What lasted less than an hour counts one step lower. After two weeks the lower level counts as the usual one. A drop in one signal only can be a fault of the measuring.';
 export const percent = v => (v < 1 ? 'less than 1' : Math.round(v)) + '%';
+/** "up to 82%", because that is the worst moment and not the whole time. */
+export const upTo = v => (v < 1 ? '' : 'up to ') + percent(v);
+/** Why a drop is not counted like the others: what only Google or background traffic shows. */
+export const weakName = x => (!weakly(x) ? '' : x.datasource.startsWith('gtr') ? 'Google traffic only' : 'Background only');
 /** How long, in words that fit in a list. */
 export const lasted = secs =>
   secs < 5400
@@ -82,34 +220,37 @@ export const lasted = secs =>
       ? `${Math.round(secs / 3600)} h`
       : `${Math.round(secs / 86400)} days`;
 /**
- * The countries with drops between two moments, the largest drop first: { lands: [{ cc, weak, drops }], shared }.
- * Only the part of a drop inside the period counts. drops are those of one country, the largest first, each with what depth() gives.
- * weak: only the background traffic fell, which happens all the time without an outage; it counts for a country only when nothing else
- * fell there. shared: what was left out as a fault of the measuring, { n: countries, at: when most of them fell, least, most }, or null.
+ * The countries with drops between two moments, the largest drop first: { lands: [{ cc, weak, drops }], shared, unread }.
+ * rows: from measure(). Only the part of a drop inside the period counts. drops are those of one country, the largest first, each with
+ * what depth() gives. weak: only Google or background traffic fell, which happens all the time without an outage; it counts for a
+ * country only when nothing else fell there. shared: what was left out as a fault of the measuring, { n: countries, at: when most of them
+ * fell, least, most }, or null. unread: the signals that could not be looked at, so that what fell in them is not in the list.
  */
 export function losses(rows, from, until) {
-  const { own, shared } = apart(rows.filter(x => /^country\/[A-Z]{2}$/.test(x.location))),
-    inside = l => l.map(x => ({ ...x, ...depth(x, from, until) })).filter(x => x.secs > 0),
+  const { own, shared } = apart(rows.filter(isLand)),
+    inside = x => Math.min(until, over(x)) > Math.max(from, x.start),
     by = new Map();
-  for (const x of inside(own)) {
-    const cc = x.location.slice(8);
-    (by.get(cc) || by.set(cc, []).get(cc)).push(x);
+  for (const y of spelled(own)) {
+    const x = { ...y, ...depth(y, from, until) },
+      cc = x.location.slice(8);
+    if (x.secs > 0) (by.get(cc) || by.set(cc, []).get(cc)).push(x);
   }
-  const first = (a, b) => sizeStep(b) - sizeStep(a) || b.h - a.h;
   return {
     lands: [...by]
       .map(([cc, l]) => {
-        const sure = l.filter(x => !x.datasource.startsWith('merit'));
-        return { cc, weak: !sure.length, drops: (sure.length ? sure : l).sort(first) };
+        const sure = l.filter(x => !weakly(x));
+        return { cc, weak: !sure.length, drops: (sure.length ? sure : l).sort(largestFirst) };
       })
-      .sort((a, b) => a.weak - b.weak || first(a.drops[0], b.drops[0])),
-    shared: together(inside(shared)),
+      .sort((a, b) => a.weak - b.weak || largestFirst(a.drops[0], b.drops[0])),
+    shared: together(shared.filter(inside)),
+    unread: [...new Set(own.filter(x => !x.spells && inside(x)).map(x => x.datasource))],
   };
 }
+const largestFirst = (a, b) => weakly(a) - weakly(b) || sizeStep(b) - sizeStep(a) || b.h - a.h;
 function together(l) {
   if (!l.length) return null;
   const at = new Map(),
-    deep = l.map(x => x.deep);
+    deep = l.map(alarm);
   for (const x of l) at.set(x.start, (at.get(x.start) || 0) + 1);
   return {
     n: new Set(l.map(x => x.location)).size,
@@ -130,35 +271,42 @@ export function ofOne(cc, asked, recent = []) {
     own = all.filter(x => !shared.has(key(x)));
   return { own, left: all.length - own.length };
 }
+/** The drops of one country after measure(): { drops, usual, unread }, the largest first. usual: how many of IODA's list were none, because
+ * the signal is often that low; unread: how many could not be looked at. */
+export const listed = rows => ({
+  drops: spelled(rows)
+    .map(x => ({ ...x, ...depth(x) }))
+    .sort(largestFirst),
+  usual: rows.filter(x => x.spells?.length === 0).length,
+  unread: rows.filter(x => !x.spells).length,
+});
 /** Says what losses() left out, or nothing. when: writes a moment. */
 export const leftOut = (o, when) =>
   o
-    ? `Left out: ${o.n} countries that fell by ${[...new Set([o.least, o.most].map(percent))].join(' to ').replace('% to', ' to')} together with many others, most of them on ${when(o.at * 1e3)}. When so many fall at once the fault is with the measuring`
+    ? `Left out: ${o.n === 1 ? '1 country' : o.n + ' countries'} that fell by ${[...new Set([o.least, o.most].map(percent))].join(' to ').replace('% to', ' to')} together with many others, ${o.n === 1 ? '' : 'most of them '}on ${when(o.at * 1e3)}. When so many fall at once the fault is with the measuring`
     : '';
 
 /* ---- for the list of what happens now ---- */
 /**
- * Internet outages of whole countries, from the drops IODA measured. Only what shows in the routes of the networks or in their
+ * Internet outages of whole countries, from IODA's drops after measure(). Only what shows in the routes of the networks or in their
  * answers to test signals counts, only when it lasted an hour or shows in both, and only when at least a twentieth was gone: less is no news.
  */
 export function cuts(rows, now = Date.now() / 1e3) {
-  const { own } = apart(
-      rows.filter(x => ['bgp', 'ping-slash24'].includes(x.datasource) && /^country\/[A-Z]{2}$/.test(x.location)),
-    ),
+  const { own } = apart(rows.filter(x => !weakly(x) && isLand(x))),
     out = [];
-  for (const x of own.sort((a, b) => a.start - b.start)) {
+  for (const x of spelled(own).sort((a, b) => a.start - b.start)) {
     const cc = x.location.slice(8),
       end = x.start + x.duration,
-      same = out.find(o => o.cc === cc && x.start < o.end + 3 * 3600);
+      same = out.find(o => o.cc === cc && x.start < o.end + PAUSE);
     if (same) {
       same.end = Math.max(same.end, end);
       same.by.add(x.datasource);
       same.deep = Math.max(same.deep, depth(x).deep);
-      same.others = Math.max(same.others, x.others || 0);
-    } else out.push({ cc, start: x.start, end, by: new Set([x.datasource]), deep: depth(x).deep, others: x.others || 0 });
+      same.others = Math.max(same.others, x.others);
+    } else out.push({ cc, start: x.start, end, by: new Set([x.datasource]), deep: depth(x).deep, others: x.others });
   }
   return out
-    .filter(o => o.start > now - 7 * 86400 && o.deep >= 5 && (o.end - o.start >= 3600 || o.by.size > 1))
+    .filter(o => o.start > now - 7 * 86400 && Math.round(o.deep) >= 5 && (o.end - o.start >= 3600 || o.by.size > 1))
     .map(o => {
       const h = Math.round((o.end - o.start) / 3600),
         going = o.end > now - 1800;
@@ -170,7 +318,7 @@ export function cuts(rows, now = Date.now() / 1e3) {
         source: 'IODA',
         kind: 'Internet outage',
         text: [
-          `${o.by.size > 1 ? 'Routes of its networks disappeared and fewer computers answered' : o.by.has('bgp') ? 'Routes of its networks disappeared' : 'Fewer computers answered test signals'} (${percent(o.deep)} fewer), ${going ? 'still going on after' : 'for'} ${h > 48 ? `${Math.round(h / 24)} days` : h > 1 ? `${h} hours` : 'about an hour'}.`,
+          `${o.by.size > 1 ? 'Routes of its networks disappeared and fewer computers answered' : o.by.has('bgp') ? 'Routes of its networks disappeared' : 'Fewer computers answered test signals'} (${upTo(o.deep)} fewer), ${going ? 'still going on after' : 'for'} ${h > 48 ? `${Math.round(h / 24)} days` : h > 1 ? `${h} hours` : 'about an hour'}.`,
           o.others && withOthers(o.others),
           'The measurement does not say why, and part of the country may be affected.',
         ]

@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getAll } from '../scripts/large.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url)),
   only = process.argv.slice(2),
@@ -53,6 +54,8 @@ if (process.env.DEAL) {
   for (const [i, h] of hands.entries()) console.log(`${i + 1}/${parts}, ${Math.round(h.time)} s: ${names(h.files)}`);
   process.exit();
 }
+// Large files that are kept outside of Git are not here after somebody else has moved them there
+await getAll(path.join(dir, '..'), { tries: 2, absent: true }).catch(e => console.log(e.message));
 const one = x =>
   new Promise(res => {
     const [f, piece, of] = x,

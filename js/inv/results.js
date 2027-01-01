@@ -140,7 +140,12 @@ export function results(title) {
     const { i } = r,
       details = [...filled(i.facts).filter(([k]) => k !== 'Title'), ...filled(i.about)]
         .filter(([, v]) => String(v) !== i.label)
-        .map(([k, v]) => `${k}: ${short(String(v))}`),
+        .map(
+          ([k, v]) =>
+            `${k}: ${short(String(v))
+              .trim()
+              .replace(/(?<!\.)\.$/, '')}`,
+        ),
       [word, look] = SURE[r.sure],
       name = i.facts?.Title || i.label,
       to = i.url || (web(i.label) ? i.label : ''),

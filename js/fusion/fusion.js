@@ -462,6 +462,7 @@ export async function fusion() {
     location.hash = '#/map/world';
     import('../map/map.js').then(m => {
       const w = m.worldView();
+      w.setModule('world'); // opening it later would let go of what is chosen here
       w.select({ ...x, facts: [['When', when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || [])], source: x.src }, [
         x.lon,
         x.lat,

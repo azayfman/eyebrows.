@@ -1109,7 +1109,22 @@ for (const [what, more] of [
       while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
       return box.scrollTop < was - 100 || box.scrollTop === 0;
     }, was);
-    await settled();
+    // Safari's engine glides on for a while, longer on a busy machine: wait until the box stands still
+    await p.evaluate(() => {
+      let box = document.querySelector('.chat'),
+        last = -1,
+        same = 0;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      return new Promise(done => {
+        const look = () => {
+          same = box.scrollTop === last ? same + 1 : 0;
+          last = box.scrollTop;
+          if (same < 20) requestAnimationFrame(look);
+          else done();
+        };
+        look();
+      });
+    });
     const at = (await place('.chat .turn')).at;
     await write(3);
     check('a reader who scrolls is left alone', Math.abs((await place('.chat .turn')).at - at) < 60, [

@@ -141,7 +141,8 @@ export function ahead(map, looks, tiltAt, roomAt = () => map.getPadding()) {
   const shapes = (at, zoom, priority) => {
     const osm = map.getSource('osm')?.tiles;
     if (osm) want(osm, round(at, Math.min(14, Math.floor(zoom))), priority);
-    if (looks().hills && zoom > 8.5) want(DEM.tiles, round(at, Math.min(DEM.maxzoom, Math.floor(zoom))), priority);
+    // mountains are drawn from tiles one step larger than the rest
+    if (looks().hills && zoom > 8.5) want(DEM.tiles, round(at, Math.min(DEM.maxzoom, Math.floor(zoom) - 1)), priority);
   };
   let pointer;
   map.on('mousemove', e => (pointer = e.lngLat));

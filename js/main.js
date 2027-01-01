@@ -1,7 +1,8 @@
-import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack } from './core/dom.js';
+import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack, menu } from './core/dom.js';
 import { get as pref, put, guard, IDLE } from './core/store.js';
 import * as update from './core/update.js';
 import { MODULES } from './map/layers.js';
+import { sameMap } from './map/views.js';
 
 const top = $('#top'),
   view = $('#view');
@@ -63,6 +64,21 @@ const mods = h(
     { class: 'nav areas', 'aria-label': 'Main' },
     areas.map(([href, name, id]) => h('a', { href, class: 'area ' + id }, name)),
   );
+
+/* On a phone held sideways the row of sections has no room: there this button stands in for it, and opens them as a list. */
+const secB = btn(
+  '',
+  () => {
+    const { left, bottom } = secB.getBoundingClientRect();
+    menu(
+      left,
+      bottom + 4,
+      Object.entries(MODULES).map(([id, m]) => ({ t: m.name, run: () => (location.hash = '#/map/' + id) })),
+    );
+  },
+  'secs',
+  { 'aria-haspopup': 'menu', title: 'Sections of the map' },
+);
 
 /* One search for everything. What it knows arrives when somebody first goes to it: see find.js. */
 const what = h('input', {
@@ -146,6 +162,7 @@ top.append(
     h('span', h('b', 'Highbrow'), date),
   ),
   mods,
+  secB,
   nav,
   h('div', { class: 'topright' }, sideBtn, resetBtn, search, helpB, setB),
 );
@@ -239,7 +256,7 @@ async function build(area) {
     const m = await import('./map/map.js');
     const w = m.worldView();
     if (w.sidesOff) sideBtn.textContent = 'Show panels';
-    return { el: w.el, open: s => w.setModule(MODULES[s] ? s : 'world'), drawn: w.drawn };
+    return { el: w.el, open: s => w.open(MODULES[s] ? s : 'world'), drawn: w.drawn };
   }
   if (area === 'astro') return (await import('./astro/astro.js')).astro();
   if (area === 'investigate') return (await import('./inv/desk.js')).desk();
@@ -275,6 +292,7 @@ async function go(say) {
   mark(nav, l => l.classList.contains(a));
   sideBtn.hidden = resetBtn.hidden = a !== 'map';
   const name = a === 'map' ? MODULES[mod].name : NAMES[a];
+  secB.textContent = a === 'map' ? name : '';
   document.title = name + ' · Highbrow';
   $('#where').textContent = a === 'map' && mod !== 'world' ? `${name}, map section` : a === 'map' ? 'World map' : name;
   if (!views[a]) {
@@ -295,7 +313,7 @@ async function go(say) {
     if (was && was !== a && !document.querySelector('dialog[open]')) view.focus({ preventScroll: true });
     was = a;
     // the same tab of it as before: it goes on where the reader left it
-    const back = shown[a] === location.hash;
+    const back = shown[a] === location.hash || (a === 'map' && sameMap(shown[a], location.hash));
     shown[a] = location.hash;
     const opened = v.open?.(sub);
     shown[a] = location.hash; // a screen may have put into it what it shows
@@ -341,6 +359,7 @@ async function go(say) {
 const nth = () => window.navigation?.currentEntry?.index ?? null;
 let entry = nth(),
   returning = 0;
+addEventListener('hb:entry', () => (entry = nth())); // the map noted a place to come back to
 addEventListener('hashchange', () => {
   const now = nth(),
     windows = [...document.querySelectorAll('dialog[open]')];

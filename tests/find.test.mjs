@@ -230,6 +230,58 @@ for (const [on, opts] of [
     await p.evaluate(() => location.hash === '#/investigate/network' && document.activeElement.matches('.desk form input')),
     await p.evaluate(() => location.hash + ' ' + document.activeElement.outerHTML.slice(0, 200)),
   );
+  // every one of them, on one of the two
+  if (on === 'computer')
+    for (const [name, right] of [
+      [
+        'earthquakes',
+        () =>
+          [...document.querySelectorAll('.lay')].some(
+            x => /^Earthquakes/.test(x.textContent) && x.querySelector('input').checked,
+          ),
+      ],
+      ['live camera', () => location.hash === '#/cameras' && document.querySelector('.camhead')],
+      [
+        'crimes near',
+        () => /^#\/map\/crime/.test(location.hash) && document.querySelector('.board:not([hidden]) .crimeboard input'),
+      ],
+      [
+        'stands out',
+        () =>
+          /^#\/fusion\/over/.test(location.hash) &&
+          document.querySelector('.tabs [aria-selected=true]')?.textContent === 'Overview',
+      ],
+      ['sky above', () => location.hash === '#/astro/sky' && document.querySelector('#astroplace')],
+      [
+        'Saturn',
+        () =>
+          /^#\/astro\/universe/.test(location.hash) &&
+          document.querySelector('.astro button[aria-pressed=true]')?.textContent === 'Universe',
+      ],
+      ['company', () => location.hash === '#/investigate/corporate' && document.activeElement.matches('.desk form input')],
+      [
+        'photo was taken',
+        () => location.hash === '#/investigate/geoint' && /pin/.test(document.querySelector('.desk')?.textContent),
+      ],
+      [
+        'plate readers',
+        () =>
+          location.hash === '#/map/surveillance' &&
+          /Plan a route|Route/.test(document.querySelector('.board:not([hidden])')?.textContent),
+      ],
+    ]) {
+      await p.click('#top button[aria-label="Help"]');
+      await p.click(`dialog .tries button:has-text("${name}")`);
+      const ok = await p.waitForFunction(right, null, { timeout: 30000 }).then(
+        () => true,
+        () => false,
+      );
+      check(
+        `to try: “${name}” opens what it says`,
+        ok,
+        await p.evaluate(() => location.hash + ' ' + document.querySelector('#view').innerText.slice(0, 200)),
+      );
+    }
   await p.click('#top button[aria-label="Help"]');
   const t = await p.innerText('dialog[open]');
   check(

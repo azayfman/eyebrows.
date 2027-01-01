@@ -8,15 +8,29 @@ const SETTINGS = 'settings.json',
   LOCKED = 'keys.json';
 /* what belongs to this browser or to this visit, and so stays out of the file and is never taken from one */
 const STAYS = /^(key\..*|vault|relay|last|here|case|sw-test|copied|copy\.told|met)$/;
-/* Lists that somebody filled. They are joined with those here; for everything else the file counts. what: how one entry is known. */
+/* Lists that somebody filled, with how one entry is known (nothing when it has not the shape it should have) and its name. They are
+   joined with those here; for everything else the file counts. */
+const word = x => typeof x === 'string' && x.trim().toLowerCase(),
+  name = x => typeof x === 'string' && x,
+  address = x =>
+    typeof x?.ip === 'string' &&
+    [x.lat, x.lon].every(n => n == null || Number.isFinite(n)) &&
+    [x.ports, x.cves].every(l => l == null || Array.isArray(l)) &&
+    x.ip,
+  camera = x =>
+    Array.isArray(x) &&
+    [0, 1, 2, 3].every(i => typeof (x[i] ?? '') === 'string') &&
+    x[4] === +x[4] &&
+    x[5] === +x[5] &&
+    `${x[0]}|${x[1]}`;
 const LISTS = {
-  'fus.words': [x => String(x).toLowerCase(), 'watch word'],
-  'cams.mine': [x => `${x[0]}|${x[1]}`, 'starred camera'],
-  'astro.saved': [String, 'saved object in space'],
-  watch: [x => x.ip, 'watched address'],
-  devices: [x => x.ip, 'checked address'],
-  'universe.visited': [String],
-  'universe.recent': [String],
+  'fus.words': [word, 'watch word'],
+  'cams.mine': [camera, 'starred camera'],
+  'astro.saved': [name, 'saved object in space'],
+  watch: [address, 'watched address'],
+  devices: [address, 'checked address'],
+  'universe.visited': [name],
+  'universe.recent': [name],
 };
 /* taken only where there is nothing yet: what was read here says more than what was read elsewhere */
 const FIRST = ['fus.seen'];
@@ -77,14 +91,7 @@ function take(o) {
       if (!Array.isArray(v)) continue;
       const id = LISTS[k][0],
         seen = new Set();
-      next = [...(here[k] || []), ...v].filter(x => {
-        try {
-          const i = x && id(x);
-          return i && !seen.has(i) && seen.add(i);
-        } catch {
-          return false;
-        }
-      });
+      next = [...(here[k] || []), ...v].filter(x => id(x) && !seen.has(id(x)) && seen.add(id(x)));
     } else if (k === 'universe.called') next = { ...v, ...here[k] };
     ok = put(k, next) && ok;
   }

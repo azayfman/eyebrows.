@@ -295,6 +295,8 @@
     "data/warnareas.json": "00bb5838160c",
     "data/warnings.json": "d67b0a44874f"
   },
-  "added": {},
+  "added": {
+    "data/universe/core/stars-names.json.gz efe6fcb130ee": 434997
+  },
   "outside": {}
 }

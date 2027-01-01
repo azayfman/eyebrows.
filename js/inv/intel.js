@@ -2,8 +2,8 @@ import { h, set, panel, btn, table, num, day, when, toast, plural, spinner, regi
 import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
-import { clean } from './model.js';
-import { guess, valid, regBase, numberOf, SAMPLE } from './kinds.js';
+import { clean, kindName } from './model.js';
+import { guess, valid, regBase, numberOf, ways, SAMPLE } from './kinds.js';
 import { byId, pagesLeft, leakDay, companyOf } from './lookups.js';
 import { listsOf } from './companies.js';
 import { results } from './results.js';
@@ -25,7 +25,7 @@ const OFF = new Set(['loads', 'certhistory']);
 /* Each search: [kind, title, placeholder, lookups] */
 const T = {
   identity: [
-    'Identity intel',
+    'People',
     'Accounts, public figures, email addresses, number prefixes and vehicles. Only public sources; results matched by name alone say so.',
     [
       ['username', 'Username', 'such as torvalds', ['sweep', 'ghub']],
@@ -36,7 +36,7 @@ const T = {
     ],
   ],
   network: [
-    'Network intel',
+    'Websites',
     'What a website, address or network is made of, and what it connects to. Read from public registers; MDN and Microlink open the website’s front page for you, so the site does not see you.',
     [
       [
@@ -64,7 +64,7 @@ const T = {
     ],
   ],
   corporate: [
-    'Corporate intel',
+    'Companies',
     'Who owns a company, who runs it, what it files, who pays it, and which lists it is on. Also what is known about a crypto wallet.',
     [
       [
@@ -93,7 +93,7 @@ const T = {
     ],
   ],
   threat: [
-    'Threat intel',
+    'Threats',
     'Weaknesses, bad addresses, breaches and ransomware claims.',
     [
       ['ip', 'Suspicious address', '185.220.101.1', ['c2', 'tor', 'internetdb', 'ipwho', 'iprdap']],
@@ -105,13 +105,13 @@ const T = {
     ['Current lists', threatLists],
   ],
   marint: [
-    'Marint',
+    'Ships',
     'Ships, ports and straits. The Map shows live ships near Finland. Elsewhere live positions need a paid or registered feed, so those open on the tracking sites.',
     [['vessel', 'Ship name, IMO or MMSI number', 'IMO 9074729', ['lists', 'wiki', 'news']]],
     ['Ships, straits and ports', marine],
   ],
   airint: [
-    'Airint',
+    'Aircraft',
     'Who owns an aircraft, where a flight goes, and which military aircraft are in the air.',
     [
       ['aircraft', 'Registration or transponder code', 'D-AIMA', ['plane', 'lists']],
@@ -120,6 +120,11 @@ const T = {
     ['Military aircraft', air],
   ],
 };
+/** Searches in another part of Investigate. */
+async function elsewhereAsk(tab, kind, text) {
+  location.hash = '#/investigate/' + tab;
+  (await import('./desk.js')).ask(tab, kind, text);
+}
 /* Words for a kind of thing inside a sentence. Only kinds that a text shows by its form alone. */
 const SAID = {
   hash: 'the fingerprint of a file',
@@ -190,10 +195,24 @@ export function intelTab(id) {
         form();
       },
     ),
-    tell = t => {
-      say.textContent = t;
+    tell = (t, ...more) => {
+      set(say, t, more);
       say.hidden = !t;
-    };
+    },
+    /** What else the text can be searched as, each one press away. */
+    instead = text =>
+      h(
+        'span',
+        { class: 'tries' },
+        ways(text).kinds.flatMap(k => {
+          const home =
+            k === 'place' ? 'around' : [id, ...Object.keys(T).filter(t => t !== id)].find(t => T[t][2].some(s => s[0] === k));
+          return home
+            ? btn(`Search it as: ${kindName(k).toLowerCase()}`, () => (home === id ? ask(k, text) : elsewhereAsk(home, k, text)), 'sm') // prettier-ignore
+            : [];
+        }),
+        btn('Look in the news', () => elsewhereAsk('newsint', '', text), 'sm'),
+      );
   /** Searches for the thing that a number belongs to. Of a company the number gives the name first, and then all know it. */
   async function numbered(text, ids, why = '') {
     const no = numberOf(text);
@@ -222,9 +241,10 @@ export function intelTab(id) {
         if (to?.bad)
           return tell(
             `“${text.slice(0, 60)}” is not right for the search “${cur[1]}”. It should look like ${SAMPLE[cur[0]]}. Nothing was asked.`,
+            instead(text),
           );
         if (to) {
-          const why = `This looks like ${to.said || SAID[to.kind]}, so it was searched as one${to.home ? `, as in ${to.home}` : ''}.`,
+          const why = `This looks like ${to.said || SAID[to.kind]}, so it was searched as one${to.home ? `, as under ${to.home}` : ''}.`,
             k = searches.indexOf(to.search);
           if (k >= 0) {
             cur = to.search;

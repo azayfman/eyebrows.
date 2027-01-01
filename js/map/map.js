@@ -884,7 +884,7 @@ function build() {
         'sm',
       ),
     geoint = name =>
-      btn('Open in Geoint', () => lead(spotNow(name), '#/investigate/geoint', geoLink(spotNow(name))), 'sm', {
+      btn('Open in Geolocation', () => lead(spotNow(name), '#/investigate/geoint', geoLink(spotNow(name))), 'sm', {
         title: 'Older satellite pictures, Sun and shadow, and what is near it',
       });
   /* How far a thing can have moved since it was seen. Around the poles a circle is no circle on the map, so none is drawn there. */
@@ -1680,7 +1680,7 @@ function build() {
     if (!p) return line.offer();
     if (/^(map|crime)$/.test(p.by) || (map.getZoom() > 8 && map.getBounds().contains([p.lon, p.lat]))) had = p.at;
     const { lat, lon, own } = p,
-      name = own ? 'your location' : p.name || 'your pin from Geoint';
+      name = own ? 'your location' : p.name || 'your pin from Geolocation';
     line.offer(p.at > had && S.module !== 'crime' && `Show ${name}`, () => {
       S.go({ lat, lon, own, name: own ? 'Your location' : p.name || `${lat.toFixed(4)}, ${lon.toFixed(4)}` });
       selP.querySelector('button').focus({ preventScroll: true }); // the button that was pressed is gone

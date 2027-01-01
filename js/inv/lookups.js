@@ -8,7 +8,7 @@ import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
 import { record, whoisPage } from './rdap.js';
-import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
+import { BYHAND, SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
 import { watchlists, icij, wikidata, openalex, gleif, sec, siteOwner, spend, littlesis } from './companies.js';
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
 import {
@@ -1553,7 +1553,7 @@ def(
         url: x.url,
       })),
       note: r.length
-        ? `${r.older ? 'More than ' : ''}${plural(r.length, 'post')} found${r.length > 12 ? ', the 12 newest added' : ''}. The Social media tab shows them all.`
+        ? `${r.older ? 'More than ' : ''}${plural(r.length, 'post')} found${r.length > 12 ? ', the 12 newest added' : ''}. The tab Social media shows them all.`
         : 'No posts on the sites that answered.',
     };
   },
@@ -1659,58 +1659,27 @@ def(
   'around',
   ['place'],
   'Place',
-  'Cameras and sites nearby',
-  'OpenStreetMap, city cameras, Global Power Plant Database',
+  'What is around it: cameras, crimes, hazards, airports and more',
+  'The layers of the map and the Crime section',
   async (n, t) => {
     let { lat, lon } = n;
     if (lat == null) {
       const p = await locate(n, t);
       if (!p) return { note: 'No place with this name was found.' };
+      if (p.country) return { note: 'This is a whole country. Choose a town or an address in it.' };
       if (p.unsure)
         return { items: [p, ...p.others].map(spot), note: 'Several places fit. Choose one first: join it to this item.' };
       ({ lat, lon } = p);
     }
-    const [a, c, w] = await Promise.all([
-        t.soft('Plate readers (OpenStreetMap)', t.copy('alpr')),
-        t.soft('City cameras', t.copy('cams')),
-        t.soft('Power plants', t.copy('plants')),
-      ]),
-      near = (s, i, k) =>
-        s &&
-        s.data.rows
-          .map(x => [km(lat, lon, x[i], x[i + 1]), x])
-          .filter(x => x[0] <= k)
-          .sort((p, q) => p[0] - q[0]),
-      A = near(a, 0, 5),
-      C = near(c, 1, 5),
-      P = near(w, 1, 25);
-    if (!A && !C && !P) throw new Error('None of the three lists could be read.');
+    const { look, found } = await import('./around.js'),
+      rows = await look({ name: n.label, lat, lon }, { signal: t.signal }),
+      bad = rows.filter(r => r.err);
+    for (const r of bad) t.fail(r.name, new Error(r.err));
+    if (bad.length === rows.length) throw new Error('None of the lists could be read.');
     return {
       at: [lat, lon],
-      facts: {
-        'Plate readers within 5 km': A && num(A.length),
-        'Live traffic cameras within 5 km': C && num(C.length),
-        'Power plants within 25 km': P && num(P.length),
-      },
-      items: [
-        ...(C || []).slice(0, 4).map(([k, x]) => ({
-          kind: 'url',
-          label: x[3] || x[5],
-          rel: `camera, ${k.toFixed(1)} km`,
-          c: 3,
-          by: c.data.by?.[x[4]] || 'City cameras',
-          facts: { Name: x[0] },
-          url: x[3] || x[5],
-        })),
-        ...(P || []).slice(0, 3).map(([k, x]) => ({
-          kind: 'place',
-          label: x[0],
-          rel: `power plant, ${k.toFixed(0)} km`,
-          c: 3,
-          at: [x[1], x[2]],
-        })),
-      ],
-      note: 'Plate readers are mapped by volunteers, mostly in the United States. None listed does not mean there are none.',
+      ...(await found(rows)),
+      note: `${rows.filter(r => r.n).length} of ${rows.length} lists know something near by. The tab “Around a place” shows each with its distance and newest entry. Many lists are kept by volunteers or cover only some countries, so none listed does not mean there are none.`,
     };
   },
 );
@@ -2241,13 +2210,7 @@ export const outs = n => {
       ['OpenStreetMap', `https://www.openstreetmap.org/#map=17/${n.lat}/${n.lon}`],
       ['Copernicus Browser', `https://browser.dataspace.copernicus.eu/?zoom=14&lat=${n.lat}&lng=${n.lon}`],
     );
-  if (k === 'username')
-    o.push(
-      ['Reddit', `https://www.reddit.com/user/${q}`],
-      ['Instagram', `https://www.instagram.com/${q}/`],
-      ['YouTube', `https://www.youtube.com/@${q}`],
-      ['TikTok', `https://www.tiktok.com/@${q}`],
-    );
+  if (k === 'username') o.push(...BYHAND.map(([site, at]) => [site, at(n.label)]));
   if (!['hash', 'phone', 'email'].includes(k))
     o.push(
       ['Google', `https://www.google.com/search?q=%22${q}%22`],

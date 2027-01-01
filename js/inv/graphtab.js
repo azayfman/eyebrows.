@@ -37,6 +37,11 @@ export const toMap = async n => {
   const m = await import('../map/map.js');
   m.worldView().go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
 };
+/** Opens the part that lists all the app knows around a place. */
+const aroundIt = async n => {
+  location.hash = '#/investigate/around';
+  (await import('./desk.js')).ask('around', 'place', n.label, n.lat != null ? { lat: n.lat, lon: n.lon } : undefined);
+};
 /** Draws the way of a flight on the map: [[lon, lat], ...], the shortest line over the globe from stop to stop. */
 export async function wayToMap(name, stops) {
   location.hash = '#/map/world';
@@ -177,6 +182,8 @@ export function graphTab() {
       if (other && other !== n) askMerge([n, other]);
     },
     map: toMap,
+    way: routeOf,
+    around: aroundIt,
     unlink: dropLink,
     /** o is not n. What came along with o only, such as the board of that other company, goes too. */
     refuse(n, o) {
@@ -260,6 +267,7 @@ export function graphTab() {
       { t: 'Copy', run: () => copy(s.map(q => q.label).join('\n')) },
       !many && /^https?:/i.test(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
       !many && (n.lat != null || routeOf(n)) && { t: 'Show on the map', run: () => toMap(n) },
+      !many && n.kind === 'place' && { t: 'Everything around it', run: () => aroundIt(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
       { t: 'Hide', run: () => act.hide(s) },
       { t: 'Delete', run: () => G.remove(s.map(q => q.id)) },

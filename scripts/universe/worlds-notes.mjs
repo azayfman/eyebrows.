@@ -125,7 +125,7 @@ export const NOTES = {
   ],
   'WASP-12 b': [
     79,
-    'It is so close to its star that it is pulled into the shape of an egg and torn apart: its gas flows over to the star. In about three million years it will be gone. It reflects almost no light and is as black as fresh asphalt.',
+    'It is so close to its star that it is pulled into the shape of an egg and torn apart: its gas flows over to the star. In about three million years it will be gone. It reflects almost no light, as little as fresh asphalt, but its day side is so hot that it glows orange by itself.',
     {
       type: 'hot',
       look: { tail: 0.5, stream: 1, heat: [2100, 1100, 0.22, 1500] },
@@ -469,6 +469,10 @@ export const BETTER = {
   'M62H b': { pl_rade: '7.5', pl_radelim: '1' },
   'HD 41004 B b': { st_teff: '3560', st_rad: '0.42', st_lum: '-1.59', sy_vmag: '12.33' },
   'PSR B1620-26 b': { pl_orbper: '24837', pl_orbeccen: '0.13', st_age: '12.7' },
+  // found by the pull on their stars, and seen later: the archive gives the warmth of their own light here as well.
+  // Nowak and others 2020 (GRAVITY), Matthews and others 2024 (Webb)
+  'bet Pic c': { seen: true },
+  'eps Ind A b': { seen: true },
 };
 /**
  * Second suns that no catalogue has in full: [1 if the planets go round both, days, AU, how stretched, tilt, name, mass, radius, kelvin,

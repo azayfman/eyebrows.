@@ -2,7 +2,7 @@
 export const CORE = {
   'galaxies-great.json.gz': ['f1f47f1d', 81755],
   'galaxies-near.bin.gz': ['183debbf', 762959],
-  'galaxies.json.gz': ['c9c4b8a3', 402860],
+  'galaxies.json.gz': ['ea8415d7', 402855],
   'milkyway-band.webp': ['98201e81', 92442],
   'milkyway-looks.json': ['cb083717', 377],
   'milkyway-nebulae.json.gz': ['624b9847', 117118],
@@ -46,5 +46,5 @@ export const CORE = {
   'stars-index.json': ['ba514bf4', 10560],
   'stars-names.json.gz': ['41628a69', 435402],
   'worlds-holes.json.gz': ['0b780d4b', 32203],
-  'worlds-planets.json.gz': ['b3d19a3b', 495330],
+  'worlds-planets.json.gz': ['fe52df72', 495440],
 };

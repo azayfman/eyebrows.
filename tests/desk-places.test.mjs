@@ -241,7 +241,23 @@ const jobs = [
     check(
       `${what}: in sight with their names`,
       await inSight(spots(...seen)),
-      await S(p, S => [S.map.getCenter(), S.map.getZoom()]),
+      // what was there instead: where the map stands, what covers it, where the places are and which names are written
+      await S(
+        p,
+        (S, l) => ({
+          at: S.map.getCenter().toArray(),
+          zoom: S.map.getZoom(),
+          moving: S.map.isMoving(),
+          covered: S.covered?.(),
+          size: [S.map.getCanvas().clientWidth, S.map.getCanvas().clientHeight],
+          places: l.map(({ name, lat, lon }) => [name, ...Object.values(S.map.project([lon, lat])).map(Math.round)]),
+          names: S.map
+            .queryRenderedFeatures()
+            .filter(f => /^L-mycase~/.test(f.layer.id))
+            .map(f => `${f.layer.id} ${f.properties.label}`),
+        }),
+        spots(...seen),
+      ),
     );
     const words = await p.evaluate(() => window.TOLD.join('\n'));
     check(

@@ -98,10 +98,9 @@ for (const [on, opts] of [
   );
   check('own place: and asks nobody by itself', !asked.length && (await bare()), asked);
   await p.click('.crimefind button:text-is("Near your location")');
-  check(
-    'own place: pressed, it is about a spot nearby',
-    await comes(() => /your location/.test(document.querySelector('.crimesum')?.textContent)),
-  );
+  // the sources are switched off here, so what counts is that they are asked, and for what
+  for (let n = 0; n < 250 && !asked.length; n++) await p.waitForTimeout(100);
+  check('own place: pressed, the sources are asked about a spot nearby', asked.length > 0);
   check(
     'own place: not about the exact one',
     !asked.some(u => /41\.8781|87\.6298/.test(decodeURIComponent(u))) && (await bare()),

@@ -7,6 +7,7 @@ import { jobs, lookup, plan, running, MOST } from './jobs.js';
 import { sureTag } from './case.js';
 import { linkForm } from './linkform.js';
 import { kindWord, pairKey } from './kinds.js';
+import { candidates, choose, chooser, telling } from './chooser.js';
 import { draft, drafted } from './drafts.js';
 import { hostOf, pageLink, phished, risky } from './risky.js';
 // The right side of the graph: what is known about the selection, what can be looked up, and what the lookups found.
@@ -344,7 +345,9 @@ export function itemSide(V, act) {
       candidate = e.label === 'may be',
       same = e.label === G.SAME,
       name = G.nameOf(o),
+      t = candidate && telling(o),
       more = [
+        ...(t ? [t.place, t.number, t.date, `Source: ${G.sources(e).join(', ')}`] : []),
         ...Object.entries(e.facts || {}).map(([k, v]) => `${k}: ${v}`),
         e.gone && `No longer listed since ${when(e.gone)}`,
         e.note && `Note: ${e.note}`,
@@ -383,15 +386,8 @@ export function itemSide(V, act) {
         h(
           'div',
           { class: 'row', style: { padding: '0 6px 6px' } },
-          btn(
-            'This is the one',
-            () => {
-              G.merge([n.id, o.id]);
-              toast('Joined. Its number is known now: run the lookup again to read this very entry.');
-            },
-            'sm',
-          ),
-          btn('Not this one', () => act.refuse(n, o), 'sm ghost', { title: 'Lookups leave it out from now on' }),
+          btn('This is the one', () => choose(n, [e], [], act.refuse), 'sm'),
+          btn('Not this one', () => act.refuse(n, [o]), 'sm ghost', { title: 'Lookups leave it out from now on' }),
         ),
     );
   }
@@ -418,7 +414,10 @@ export function itemSide(V, act) {
   /** Links that wait for a decision come first. */
   const waits = e => (e.label === 'may be' || e.label === G.SAME) + 0;
   function one(n) {
-    const E = M.c.edges.filter(e => e.a === n.id || e.b === n.id).sort((a, b) => waits(b) - waits(a) || b.c - a.c),
+    const maybe = candidates(n).length > 1 ? candidates(n) : [], // one by one they would fill pages
+      E = M.c.edges
+        .filter(e => (e.a === n.id || e.b === n.id) && !maybe.includes(e))
+        .sort((a, b) => waits(b) - waits(a) || b.c - a.c),
       note = h('textarea', {
         class: 'itemnote',
         rows: n.note ? Math.min(8, 1 + Math.ceil(n.note.length / 42)) : 2,
@@ -461,6 +460,30 @@ export function itemSide(V, act) {
           phished(n.facts)
             ? `Reported for phishing. Do not open ${n.kind === 'url' ? 'this page' : 'this site'}.`
             : 'Its site was reported for phishing. Do not open this page.',
+        ),
+      maybe.length > 0 &&
+        h(
+          'div',
+          { class: 'asks' },
+          h('p', `${maybe.length} entries may be this one. Only their name fits so far.`),
+          h(
+            'div',
+            { class: 'row' },
+            btn('Choose the right one', () => chooser(n, act.refuse), 'sm hot', { 'data-k': 'choose' }),
+            btn(
+              'None of these',
+              () =>
+                act.refuse(
+                  n,
+                  maybe.map(e => node(e.b)),
+                ),
+              'sm',
+              {
+                'data-k': 'none',
+                title: 'Removes all of them. They stay in the bin for 30 days.',
+              },
+            ),
+          ),
         ),
       note,
       others(n),

@@ -204,13 +204,13 @@ export function graphTab() {
     way: routeOf,
     around: aroundIt,
     unlink: dropLink,
-    /** o is not n. What came along with o only, such as the board of that other company, goes too. */
-    refuse(n, o) {
-      const out = new Set([o.id]),
+    /** These are not n. What came along with them only, such as the board of that other company, goes too. */
+    refuse(n, l) {
+      const out = new Set(l.map(o => o.id)),
         mine = q => q.note || q.pin || q.color || q.by === 'You' || G.sources(q).includes('You') || M.c.targets.includes(q.id);
-      for (const i of G.linked(o.id)) {
+      for (const i of l.flatMap(o => [...G.linked(o.id)])) {
         const q = node(i);
-        if (q !== n && !mine(q) && G.linked(i).size === 1) out.add(i);
+        if (q !== n && !mine(q) && [...G.linked(i)].every(k => out.has(k))) out.add(i);
       }
       G.remove([...out], { refuse: true });
       G.pick([n.id]);

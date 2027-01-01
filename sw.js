@@ -82,6 +82,7 @@ const FILES = [
   'js/inv/around.js',
   'js/inv/brief.js',
   'js/inv/case.js',
+  'js/inv/chooser.js',
   'js/inv/claims.js',
   'js/inv/companies.js',
   'js/inv/comparing.js',

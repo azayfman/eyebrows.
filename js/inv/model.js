@@ -40,7 +40,8 @@ export const blank = () => ({
 
 export const bus = new EventTarget();
 const emit = (t, more) => bus.dispatchEvent(Object.assign(new Event(t), more));
-export const M = { c: blank(), sel: new Set() };
+// loose: cases that got many items while another one was open; they are arranged when they are opened
+export const M = { c: blank(), sel: new Set(), loose: new Set() };
 /* Lookups keep writing to the case they were started in, also when another one is open by then. within(c, f) points everything
    below at that case while f runs. f must not wait for anything. */
 let other = null;
@@ -347,7 +348,7 @@ export const moved = () => save(C());
  * count as one step until the person changes something in between. move: positions are part of this step.
  */
 export function step(what, { run, move } = {}) {
-  if (!here()) return;
+  if (!here() || one) return;
   if (run && undo.at(-1)?.run === run) return;
   tellAll(); // what the step before this one did
   const x = { s: snap(), what: what || 'the last change', run, move };
@@ -360,6 +361,17 @@ export function step(what, { run, move } = {}) {
   while (undo.length > 1 && (undo.length > 60 || size > 6e7)) size -= undo.shift().s.length;
   redo = [];
   emit('undo');
+}
+let one = false;
+/** Several changes that one Undo takes back together. */
+export function asOne(what, f) {
+  step(what);
+  one = true;
+  try {
+    return f();
+  } finally {
+    one = false;
+  }
 }
 /* ---- what goes into the history ----
    Whoever changes something by hand calls step() first. When that change is made, the lines for it are worked out, unless it wrote a

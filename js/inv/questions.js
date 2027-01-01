@@ -655,7 +655,7 @@ function sharing(rest, inQ) {
   }
   const l2 = inQ.length ? groups.filter(g => g[1].some(([n]) => inQ.some(q => ofName(q).includes(n)))) : groups,
     who = ks.length ? ks.map(k => namesOf(k)[namesOf(k).length > 1 ? 1 : 0]).join(' or ') : 'items',
-    an = /^[aeiou]/.test(thing) ? 'an' : 'a';
+    an = /^[aeiou]/i.test(thing) ? 'an' : 'a';
   l2.sort((a, b) => b[1].length - a[1].length);
   return {
     t:

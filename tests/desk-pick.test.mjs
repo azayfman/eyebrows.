@@ -1,0 +1,200 @@
+// The graph on its own after a search, the saved picture, and choosing among many that share a name.
+import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
+const { check, done } = checks('desk-pick'),
+  { base, close } = await serve(),
+  br = await browser();
+const start = async (opts, hash = '#/investigate/graph') => {
+    const ctx = await context(br, opts),
+      { p, errs } = await open(ctx, base, hash);
+    await p.waitForSelector('textarea', { timeout: 20000 });
+    return { ctx, p, errs };
+  },
+  G = (p, f, a) => p.evaluate(`(async a => (${f})(await import('./js/inv/model.js'), a))(${JSON.stringify(a ?? null)})`),
+  selected = p => p.locator('.panel', { has: p.locator('header span:text-is("Selected")') });
+const text = l => l.innerText();
+/** Waits until f gives true. */
+const until = async (p, f, ms = 8000) => {
+  for (const end = Date.now() + ms * SLOW; Date.now() < end; await p.waitForTimeout(80)) if (await f()) return true;
+  return false;
+};
+/** A company with 21 entries that may be it, some of them with a board of their own. */
+const many = (p, k = 21) =>
+  G(
+    p,
+    (G, k) => {
+      const n = G.add('org', 'Example AG');
+      n.done = { gleif: Date.now() };
+      for (let i = 0; i < k; i++) {
+        const o = G.add(
+          'org',
+          `Example AG (${['Slovakia', 'Norway', 'Germany'][i % 3]}, register ${1000 + i})`,
+          {
+            by: i % 2 ? 'GLEIF' : 'Business register',
+            facts: {
+              'Registered in': ['Slovakia', 'Norway', 'Germany'][i % 3],
+              LEI: '5299000000000000' + String(1000 + i),
+              Registered: `20${String(i).padStart(2, '0')}-03-04`,
+              'Entity status': 'Active',
+            },
+          },
+          { node: n, rel: 'may be', c: 1, via: 'gleif' },
+        );
+        if (i < 3) G.add('person', `Jane Roe ${i}`, { by: 'GLEIF' }, { node: o, rel: 'directed by', c: 3 });
+      }
+      G.changed();
+      G.pick([n.id]);
+      return n.id;
+    },
+    k,
+  );
+const jobs = [
+  /* many results in quick succession, and the picture of them */
+  async () => {
+    const { ctx, p, errs } = await start({ acceptDownloads: true });
+    await p.evaluate(() => {
+      const C = CanvasRenderingContext2D.prototype,
+        { fillText } = C;
+      C.fillText = function (t, ...a) {
+        window.wrote?.push([String(t), a[0], this.canvas.width]);
+        return fillText.call(this, t, ...a);
+      };
+    });
+    await G(p, async G => {
+      const kinds = ['org', 'person', 'place', 'domain', 'event', 'document'],
+        m = G.add('org', 'Example Holding AG');
+      G.changed();
+      for (let w = 0, k = 0; w < 8; w++) {
+        for (let i = 0; i < 9; i++, k++) {
+          const n = G.add(kinds[k % 6], `Example ${['Works', 'Services', 'Trading'][k % 3]} ${k} of Slovakia, in the register`);
+          G.connect(k > 30 && k % 3 === 0 ? G.M.c.nodes[1 + (k % 7)] : m, n, 'owns');
+        }
+        G.changed();
+        await new Promise(r => setTimeout(r, 90));
+      }
+    });
+    const overlap = () =>
+      G(p, G => {
+        const l = G.M.c.nodes;
+        let k = 0;
+        for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) k += Math.hypot(l[i].x - l[j].x, l[i].y - l[j].y) < 34;
+        return k;
+      });
+    check(
+      'results that come in quickly do not lie on each other',
+      await until(p, async () => !(await overlap())),
+      await overlap(),
+    );
+    await p.evaluate(() => (window.wrote = []));
+    await p.click('button:text-is("Save a copy")');
+    const [file] = await Promise.all([p.waitForEvent('download'), p.locator('text=Picture of the graph').click()]);
+    check('a picture is saved', /\.png$/.test(file.suggestedFilename()));
+    const w = await p.evaluate(() => window.wrote.map(x => x[0])),
+      names = await G(p, G => G.M.c.nodes.map(n => n.label)),
+      there = x => w.some(t => t === x || (t.endsWith('…') && t.length > 12 && x.startsWith(t.slice(0, -1).trim())));
+    check('the picture names the main item', w.includes('Example Holding AG'));
+    const gone = names.filter(x => !there(x));
+    check('and every other item, beside it or in the list of numbers', !gone.length, gone.slice(0, 5));
+    check('picture: no errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* the end of a step-by-step search */
+  async () => {
+    const { ctx, p } = await start();
+    const r = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        J = await import('./js/inv/jobs.js'),
+        at = () => G.M.c.nodes.map(n => [Math.round(n.x), Math.round(n.y)]).join('|'),
+        rest = async () => {
+          for (let was = '', i = 0; i < 200 && was !== (was = at()); i++) await new Promise(r => setTimeout(r, 120));
+        };
+      window.fetch = async () =>
+        new Response(
+          JSON.stringify({ Status: 0, Answer: [...'12345678'].map(x => ({ type: 1, TTL: 1, data: '192.0.2.' + x })) }),
+          {
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      let asked = 0;
+      G.bus.addEventListener('arrange', () => asked++);
+      await J.recipe('quick', 'example.org');
+      await rest();
+      const first = asked;
+      G.M.c.hand = true;
+      await J.recipe('quick', 'example.com');
+      return { first, second: asked - first, n: G.M.c.nodes.length };
+    });
+    check('a search arranges everything once more when it ends', r.first > 0 && r.n > 1, r);
+    check('but not what the person has arranged', r.second === 0, r);
+    await ctx.close();
+  },
+  /* the right one among many */
+  async () => {
+    const { ctx, p, errs } = await start(),
+      asked = [];
+    p.on('request', r => /gleif\.org/.test(r.url()) && asked.push(r.url()));
+    await many(p);
+    const box = selected(p).locator('.asks');
+    await box.waitFor();
+    check('21 possible entries are one question', /^21 entries may be this one/.test(await text(box)));
+    check('not 21 pairs of buttons', (await selected(p).locator('button:text-is("Not this one")').count()) === 0);
+    await box.locator('button:text-is("Choose the right one")').click();
+    const d = p.locator('dialog[open]'),
+      row = d.locator('tbody tr').nth(4),
+      go = d.locator('button.hot');
+    await row.waitFor();
+    check('the table lists all of them', (await d.locator('tbody tr').count()) === 21);
+    check(
+      'with place, number, date and source',
+      /Norway/.test(await text(row)) &&
+        /LEI: 52990000000000001004/.test(await text(row)) &&
+        /2004-03-04/.test(await text(row)) &&
+        /Business register/.test(await text(row)),
+      await text(row),
+    );
+    check('nothing can be joined before one is ticked', await go.isDisabled());
+    await row.locator('input').check();
+    check('the button says what it does', /^Join it, remove the other 20$/.test(await text(go)), await text(go));
+    await go.click();
+    const left = await G(p, G => G.M.c.nodes.map(n => n.label)),
+      n = await G(p, G => ({ ...G.node([...G.M.sel][0]), no: G.M.c.no.length }));
+    check('the rest is gone, with what came along with it', left.length === 1 && left[0] === 'Example AG', left);
+    check('the right one gave its number', n.facts.LEI === '52990000000000001004' && n.no >= 20, n.facts);
+    check(
+      'and the lookup is done again with it, by itself',
+      await until(p, () => asked.some(u => u.includes('52990000000000001004'))),
+      asked.slice(0, 2),
+    );
+    await G(p, G => {
+      G.M.c.jobs = [];
+    });
+    await ctx.close();
+    check('choosing: no errors', !errs.length, errs.join(' | '));
+  },
+  /* none of them, and back again */
+  async () => {
+    const { ctx, p } = await start(phone);
+    await many(p, 5);
+    const box = selected(p).locator('.asks');
+    await box.locator('button:text-is("Choose the right one")').click();
+    const d = p.locator('dialog[open]');
+    await d.locator('tbody tr').first().waitFor();
+    check(
+      'on a phone the table fits the screen',
+      await d.evaluate(x => x.querySelector('.in').scrollWidth <= x.clientWidth + 1 && x.clientWidth <= innerWidth),
+    );
+    await d.locator('button:text-is("None of these")').click();
+    check('none of these: all are gone', (await G(p, G => G.M.c.nodes.length)) === 1);
+    await G(p, G => G.back());
+    check('one undo brings them back', (await G(p, G => G.M.c.nodes.length)) === 9);
+    await box.locator('button:text-is("Choose the right one")').click();
+    await d.locator('tbody input').nth(1).check();
+    await d.locator('button.hot').click();
+    await G(p, G => G.back());
+    check('one undo takes a whole choice back', (await G(p, G => G.M.c.nodes.length)) === 9);
+    await ctx.close();
+  },
+];
+await together(jobs, e => check('the run itself', false, String(e).slice(0, 400)));
+await br.close();
+close();
+done();

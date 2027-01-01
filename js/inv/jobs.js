@@ -468,7 +468,8 @@ async function follow(c, R, nid, st, rest) {
     seen = new Set(st.seen),
     level = new Map(st.level);
   // until the person moves something or picks another arrangement
-  const tidy = () => st.alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange'));
+  const tidy = () => st.alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange')),
+    had = c.nodes.length;
   tidy();
   let done = st.done || 0;
   try {
@@ -527,6 +528,11 @@ async function follow(c, R, nid, st, rest) {
         j,
         `${stop ? 'Stopped' : 'Finished'} “${name}”: ${plural(j.done, 'lookup')}, ${plural(c.nodes.length, 'item')} on the graph.${quiet(j)}`,
       );
+    }
+    // now that everything is there, all of it gets its place, unless the person has put items where they want them
+    if (!G.isGone(c) && !c.hand && c.nodes.length > had) {
+      if (c === G.M.c) bus.dispatchEvent(new Event('arrange'));
+      else G.M.loose.add(c.id);
     }
     return { done, left: st.left };
   } finally {

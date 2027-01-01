@@ -585,6 +585,25 @@ export const NOTES = [
     'One of the ten stars of the Coathanger, which binoculars show upside down in the little constellation of the Fox. They only seem to belong together: each stands at its own distance, from about 200 to more than 1,000 light years.',
   ],
   [
+    26221,
+    'Theta¹ Orionis C',
+    { also: ['Trapezium', 'The Trapezium'], r: 10.6, m: 33, t: 39000, age: 0.001, stars: 2, rank: 58 },
+    'The brightest star of the Trapezium, four hot young stars close together in the heart of the Orion Nebula. Nearly all the glow of the nebula is its work.',
+  ],
+  [
+    22910,
+    'AB Aurigae',
+    { rank: 48 },
+    'A star only a few million years old in a wide disc of gas and dust with spiral arms. In 2022 astronomers reported a giant planet that seems to be forming in one of them; whether it is one is still argued about.',
+  ],
+  // El-Badry and others 2022, arXiv 2203.06348; its distance from Gaia
+  [
+    30891,
+    'V723 Monocerotis',
+    { also: ['The Unicorn', 'Unicorn', 'Unicorn black hole', 'V723 Mon'], d: 460, r: 22.5, m: 0.4, t: 3800, stars: 2, rank: 60 },
+    'In 2021 a small, dark black hole seemed to circle this red giant. It was nicknamed the Unicorn, because it was so rare and stands in the constellation of that name. A closer look in 2022 found no black hole: the partner is a star that has taken over most of the giant’s gas.',
+  ],
+  [
     99546,
     'WR 136',
     { also: ['HD 192163'], r: 5.1, m: 21, t: 70800, age: 0.0047, rank: 58 },
@@ -796,23 +815,6 @@ export const EXTRA = [
     sp: 'K5',
     rank: 66,
     text: 'A star younger than a million years, still wrapped in a disc of dust. In 2014 the ALMA telescopes in Chile saw dark rings in that disc: tracks where planets seem to be forming right now.',
-  },
-  // El-Badry and others 2022, arXiv 2203.06348
-  {
-    name: 'V723 Monocerotis',
-    also: ['The Unicorn', 'Unicorn', 'V723 Mon'],
-    gaia: '3104145904761393408',
-    ra: 97.2694,
-    dec: -5.57228,
-    d: 460,
-    v: 8.3,
-    t: 3800,
-    r: 22.5,
-    m: 0.4,
-    sp: 'K0III',
-    rank: 60,
-    stars: 2,
-    text: 'In 2021 a small, dark black hole seemed to circle this red giant. It was nicknamed the Unicorn, because it was so rare and stands in the constellation of that name. A closer look in 2022 found no black hole: the partner is a star that has taken over most of the giant’s gas.',
   },
   {
     name: 'UY Scuti',

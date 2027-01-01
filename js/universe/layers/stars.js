@@ -24,8 +24,8 @@ export default {
   name: 'Stars',
   async make(U) {
     const [hipFile, names, index] = await Promise.all([
-        U.load('core/stars-hip.bin.gz?v=3'),
-        U.load('core/stars-names.json.gz?v=3', 'json'),
+        U.load('core/stars-hip.bin.gz?v=4'),
+        U.load('core/stars-names.json.gz?v=4', 'json'),
         U.load('core/stars-index.json?v=2', 'json'),
       ]),
       field = starfield(U),

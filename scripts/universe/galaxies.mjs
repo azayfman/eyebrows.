@@ -10,8 +10,8 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { H0, RAD, angle, comoving, csv, files, fits, toCMB, tsv, unit } from './galaxies-read.mjs';
 import { axes, code, kindOf, pack } from '../../js/universe/look/galaxy.js';
 import { fromEq } from '../../js/universe/space.js';
-import { GREAT } from './galaxies-great.mjs';
-import { KNOWN as BY_HAND } from './galaxies-known.mjs';
+import { GREAT, LENGTH } from './galaxies-great.mjs';
+import { KNOWN as BY_HAND, DWARFS, IN, TOGETHER } from './galaxies-known.mjs';
 
 // lenses and the most distant galaxies are galaxies too
 const KNOWN = { ...BY_HAND };
@@ -95,6 +95,12 @@ function fromRedshift(z, ra, dec) {
   return d * (LOCAL + (1 - LOCAL) * ramp(40, 250, d));
 }
 
+/** Where the cluster of a giant in galaxies-known.mjs stands. */
+const cluster = id => {
+  const [, , , , ra, dec, where] = GREAT.find(g => g[0] === IN[id]);
+  return where.d ? [where.d, 'g'] : [fromRedshift(where.z, ra, dec), 'z'];
+};
+
 let flows = null;
 /** Measured distances by PGC number: { one: Map(pgc -> [Mpc, error in magnitudes]), group: Map(pgc -> { d, e, n, id }) } */
 function measured() {
@@ -126,6 +132,10 @@ function distance(pgc, z, ra, dec) {
 }
 
 /* ---- the galaxies with names ---- */
+/** Names of the constellations, for dwarf galaxies that are called like them. */
+const SKY = new Set(
+  Object.values(JSON.parse(gunzipSync(readFileSync(join(root, 'core/stars-figures.json.gz'))))).map(c => c.name),
+);
 function named() {
   const list = new Map(),
     byPgc = new Map(),
@@ -138,6 +148,7 @@ function named() {
     cf3.set(+r.PGC, { t: r.MType === '' ? null : +r.MType, ab: +r.Ab || 0, name: r.Name, b: +r.Bmag || null }),
   );
   const same = [],
+    pairs = [...TOGETHER],
     waiting = []; // pairs and groups, which take their distance from their members
   const ngc = r => {
     if (r.Type === 'Dup') return void same.push([r.Name, r.NGC, r.IC, r.M]);
@@ -155,7 +166,7 @@ function named() {
       k = KNOWN[id] || {},
       { t, bar } = typeOf(r.Hubble),
       f = cf3.get(pgc) || {},
-      z = r.Redshift === '' ? NaN : +r.Redshift,
+      z = k.z || (r.Redshift === '' ? NaN : +r.Redshift),
       catalogue = neat
         .replace(/^(NGC|IC|PGC|UGC|HCG)/, '$1 ')
         .replace(/^ESO(\d+)_/, 'ESO $1-')
@@ -165,6 +176,7 @@ function named() {
     // nothing unknown is closer than 2 Mpc: a small redshift means motion there, not distance. Towards Virgo it means the cluster
     if (how === 'z' && !(d > 2)) d = Math.hypot((ra - 187.7) * 0.98, dec - 12.4) < 8 ? 16.5 : NaN;
     if (k.d) [d, how] = [k.d, k.how || 'm'];
+    if (IN[id]) [d, how] = cluster(id);
     if (!Number.isFinite(d) && r.Type !== 'G') {
       waiting.push([id, r, k, ra, dec, catalogue, names]);
       return;
@@ -206,6 +218,9 @@ function named() {
     const parts = [id + 'A', id + 'B', id + 'C'].map(x => list.get(x)).filter(Boolean);
     if (!parts.length) continue;
     const a = parts.reduce((x, y) => (x.mv < y.mv ? x : y));
+    // the parts of a pair stand side by side: what their speeds differ by is their dance, not distance
+    for (const p of parts) if (p.how === 'z') p.d = a.d;
+    pairs.push(parts.map(p => p.id));
     add({
       ...a,
       id,
@@ -224,7 +239,8 @@ function named() {
     if (g) g.also.push(n.replace(/^(NGC|IC)0*/, '$1 '));
   }
   // dwarf galaxies around us, with measured distances. The same galaxy is found by its place: names are written in too many ways
-  const old3 = [...list.values()].filter(g => g.k !== 'pair' && g.k !== 'group').map(g => [unit(g.ra, g.dec), g]),
+  const odd = [],
+    old3 = [...list.values()].filter(g => g.k !== 'pair' && g.k !== 'group').map(g => [unit(g.ra, g.dec), g]),
     there = (ra, dec) => {
       const u = unit(ra, dec);
       let best = null,
@@ -241,6 +257,12 @@ function named() {
     const old = there(+r.ra, +r.dec),
       d = +r.distance / 1000,
       host = r.host || '';
+    // now and then a far galaxy stands where a dwarf is looked for, or a rough distance is far from what the redshift says
+    const byZ = old?.z > 0.002 && fromRedshift(old.z, old.ra, old.dec);
+    if (byZ > 12 && byZ > 2 * d) {
+      odd.push(`${old.id} is not taken as ${r.name} at ${sig(d)}: its redshift says ${sig(byZ)}`);
+      return;
+    }
     if (old) {
       if (!KNOWN[old.id]?.d) {
         // the size on the sky stays, the size in space follows the better distance
@@ -257,10 +279,14 @@ function named() {
       mv = +r.M_V || -9,
       round = +r.ellipticity || 0.3,
       gas = +r.mass_HI > 5.3;
+    // "Draco" and "Carina" are constellations: the small galaxies in them need a name of their own
+    const [name, also] =
+      DWARFS[r.name] ||
+      (SKY.has(r.name) ? [r.name + ' Dwarf Galaxy', [r.name + ' Dwarf', r.name + ' Dwarf Spheroidal']] : [r.name, []]);
     add({
       id: r.name.replace(/[\s]+/g, ''),
-      name: r.name,
-      also: [r.key.replace(/_/g, ' ')],
+      name,
+      also: [...also, r.key.replace(/_/g, ' ')],
       ra: +r.ra,
       dec: +r.dec,
       d,
@@ -308,9 +334,22 @@ function named() {
     });
   }
   const all = [...list.values()].sort((a, b) => a.mv - 5 * Math.log10(b.d / a.d) - b.mv || 0);
+  for (const g of all)
+    if (g.z > 0.002 && g.k !== 'pair') {
+      const byZ = fromRedshift(g.z, g.ra, g.dec);
+      if (byZ > 12 && Math.max(byZ / g.d, g.d / byZ) > 2)
+        odd.push(`${g.id} stands at ${sig(g.d)} (${g.how}), its redshift says ${sig(byZ)}`);
+    }
+  console.log(odd.length ? 'Distance and redshift do not fit:\n  ' + odd.join('\n  ') : 'every distance fits its redshift');
   for (const g of all) g.m = g.mv + 5 * Math.log10(g.d * (1 + (g.z || 0))) + 25;
   all.sort((a, b) => a.m - b.m);
   depth(all);
+  // what belongs together stays together, and a giant in the middle of its cluster there
+  for (const id in IN) if (list.get(id)) list.get(id).deep = 0;
+  for (const ids of pairs) {
+    const [a, ...b] = ids.map(id => list.get(id)).filter(Boolean);
+    for (const g of b) g.deep = (a.deep || 0) + a.d - g.d;
+  }
   const near = { N: 1, W: 2, S: 3, E: 4 };
   save(
     'core/galaxies.json.gz',
@@ -364,7 +403,10 @@ function named() {
         ];
       }),
       known: Object.fromEntries(
-        Object.entries(KNOWN).map(([id, k]) => [id, { rank: k.rank, text: k.text, cw: k.cw, kind: k.kind }]),
+        Object.entries(KNOWN).map(([id, k]) => [
+          id,
+          { rank: k.rank, text: k.text, cw: k.cw, kind: k.kind, what: k.what, alone: k.alone },
+        ]),
       ),
     }),
   );
@@ -917,7 +959,7 @@ function great() {
   save(
     'core/galaxies-great.json.gz',
     JSON.stringify({
-      fields: ['id', 'name', 'also', 'kind', 'ra', 'dec', 'd', 'z', 'r', 'rank', 'mass', 'how', 'text'],
+      fields: ['id', 'name', 'also', 'kind', 'ra', 'dec', 'd', 'z', 'r', 'rank', 'mass', 'how', 'text', 'long'],
       list: out.map(c => [
         c.id,
         c.name,
@@ -932,6 +974,7 @@ function great() {
         c.mass ? sig(c.mass, 2) : 0,
         c.how || 0,
         c.text || 0,
+        ...(LENGTH[c.id] ? [LENGTH[c.id]] : []), // millions of light years from end to end, as published
       ]),
     }),
   );

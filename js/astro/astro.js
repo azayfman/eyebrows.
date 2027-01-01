@@ -113,7 +113,8 @@ function inAddress() {
     return null;
   }
 }
-const elsewhere = () => (here()?.name ? { name: here().name, lat: here().lat, lon: here().lon } : null);
+const elsewhere = () =>
+  here()?.name ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
 
 export async function astro() {
   const S = {
@@ -657,7 +658,7 @@ export async function astro() {
   /* ---- left: the place ---- */
   const offerB = h('span');
   function setPlace(p) {
-    S.place = { name: p.name, lat: p.lat, lon: p.lon };
+    S.place = { name: p.name, lat: p.lat, lon: p.lon, ...(p.own && { own: true }) };
     put('home', S.place);
     goHere(S.place, 'astro'); // onHere below shows it
   }
@@ -672,7 +673,11 @@ export async function astro() {
   /** A button for the place one looks at in another part of the app, when that is another one: "Use Chicago". */
   function useThat() {
     const x = elsewhere();
-    return x && Math.hypot(x.lat - S.place.lat, x.lon - S.place.lon) > 0.05 && btn(`Use ${x.name}`, () => setPlace(x), 'sm');
+    return (
+      x &&
+      Math.hypot(x.lat - S.place.lat, x.lon - S.place.lon) > 0.05 &&
+      btn(`Use ${x.own ? 'my location' : x.name}`, () => setPlace(x), 'sm')
+    );
   }
   onHere(() => {
     if (!pref('home', null)) S.place = elsewhere() || S.place;
@@ -750,7 +755,7 @@ export async function astro() {
             () => {
               if (!navigator.geolocation) return toast('This browser cannot tell your location. Type a place instead.');
               navigator.geolocation.getCurrentPosition(
-                x => use({ name: 'My location', lat: x.coords.latitude, lon: x.coords.longitude }),
+                x => use({ name: 'My location', lat: x.coords.latitude, lon: x.coords.longitude, own: true }),
                 e =>
                   toast(
                     e.code === 1

@@ -1,5 +1,5 @@
 // The largest things there are, by hand: clusters, superclusters, voids, lenses, the most distant galaxies, and where telescopes looked longest.
-// [id, name, other names, kind, right ascension, declination, 'z' redshift or 'd' megaparsecs, radius in megaparsecs, rank, text, made]
+// [id, name, other names, kind, right ascension, declination, 'z' redshift or 'd' megaparsecs, radius in megaparsecs, rank, text]
 // Places: NED and SIMBAD, or the papers named in docs/universe/galaxies.md. The edges of walls and voids are a matter of taste; sizes are rough.
 const c = 'galaxy-cluster',
   s = 'structure',
@@ -41,6 +41,7 @@ export const GREAT = [
   ['MACSJ0717', 'MACS J0717.5+3745', [], c, 109.39, 37.75, { z: 0.546 }, 2.1, 44, 'Four clusters running into each other, among the most tangled known.'],
   ['MACSJ1149', 'MACS J1149.5+2223', [], c, 177.4, 22.4, { z: 0.544 }, 1.9, 48, 'Its gravity showed the same exploding star several times, once just as predicted, and a single blue star called Icarus.'],
   ['ToothbrushCluster', 'Toothbrush Cluster', ['1RXS J0603.3+4214'], c, 90.8, 42.2, { z: 0.225 }, 1.8, 40, 'A shock wave six million light years long glows in radio waves in the shape of a toothbrush.'],
+  ['MarkarianChain', "Markarian's Chain", ["Markarian's Chain of galaxies"], c, 186.95, 13.13, { d: 16.5 }, 0.24, 62, 'A bent row of galaxies in the Virgo Cluster with M84 and M86 at one end, a favourite of people with small telescopes. At least seven of them move together.'],
   ['MusketBall', 'Musket Ball Cluster', ['DLSCL J0916.2+2951'], c, 139.05, 29.85, { z: 0.53 }, 1.3, 36, 'Like the Bullet Cluster, but older and slower.'],
 
   ['Laniakea', 'Laniakea', ['Laniakea Supercluster', 'Local Supercluster'], s, 201, -47, { d: 48 }, 80, 90, 'Our home among the galaxies: about a hundred thousand of them, over 500 million light years, all flowing towards the same middle. The name is Hawaiian for immeasurable heaven.'],
@@ -59,15 +60,18 @@ export const GREAT = [
   ['PiscesCetus', 'Pisces-Cetus Supercluster Complex', [], s, 9, -20, { z: 0.063 }, 75, 44, 'A chain of superclusters about a billion light years long.'],
   ['SouthPoleWall', 'South Pole Wall', [], s, 25, -76, { z: 0.045 }, 100, 60, 'A wall 1.4 billion light years long that was noticed only in 2020: its middle is hidden behind the dust of our own galaxy.'],
   ['SloanGreatWall', 'Sloan Great Wall', [], s, 195, 2.5, { z: 0.073 }, 105, 78, 'A wall of galaxies 1.4 billion light years long, found in the Sloan survey in 2003.'],
+  ['Quipu', 'Quipu', ['Quipu Superstructure'], s, 74, -30, { z: 0.043 }, 105, 62, 'The largest structure known in our part of the universe, found in 2025: a chain of 68 clusters, 1.4 billion light years long, with threads hanging from it. The name is that of the knotted cords in which the Incas kept their accounts.'],
   ['Saraswati', 'Saraswati Supercluster', [], s, 354.2, 0.3, { z: 0.28 }, 100, 48, 'More than forty clusters, found by Indian astronomers in 2017.'],
   ['BossGreatWall', 'BOSS Great Wall', [], s, 162, 52, { z: 0.47 }, 135, 50, 'Four superclusters side by side, seen as they were almost five billion years ago.'],
   ['Hyperion', 'Hyperion Proto-Supercluster', [], s, 150.1, 2.3, { z: 2.45 }, 60, 50, 'A supercluster in the making, seen as it was eleven billion years ago.'],
   ['HugeLQG', 'Huge Large Quasar Group', [], s, 162, 14, { z: 1.27 }, 500, 44, '73 quasars that seem to form a chain four billion light years long. Whether it is more than chance is disputed.'],
   ['GiantArc', 'Giant Arc', [], s, 209, 39, { z: 0.8 }, 500, 42, 'A curved line of galaxies over three billion light years long, seen by the gas in front of quasars. It may be larger than structures should be, or chance.'],
+  ['BigRing', 'Big Ring', ['Big Ring on the Sky'], s, 217, 49.5, { z: 0.8 }, 200, 56, 'A ring 1.3 billion light years wide, found in 2024 by the gas in front of quasars. It lies close to the Giant Arc. Whether it is more than chance is disputed.'],
   ['HerculesCoronaWall', 'Hercules-Corona Borealis Great Wall', [], s, 260, 35, { z: 2.0 }, 1500, 52, 'Many gamma-ray bursts seem to come from this part of the sky. If it is one thing it is the largest known, about ten billion light years; many doubt it.'],
 
   ['LocalVoid', 'Local Void', [], v, 279.5, 18, { d: 23 }, 21, 66, 'Our galaxy stands at the edge of this emptiness and moves away from it.'],
   ['BootesVoid', 'Boötes Void', ['Bootes Void', 'Great Nothing'], v, 222.5, 46, { d: 215 }, 50, 76, 'Some 330 million light years across, with only about sixty galaxies where thousands would be usual.'],
+  ['KBCVoid', 'KBC Void', ['Local Hole', 'Keenan-Barger-Cowie Void'], v, 187, 27, { d: 30 }, 300, 60, 'We may live in it ourselves: around us galaxies seem to be a fifth to a half rarer than elsewhere, over two billion light years. It is named after the three astronomers who described it in 2013, and disputed.'],
   ['GiantVoid', 'Giant Void', ['Canes Venatici Supervoid'], v, 195, 38, { z: 0.116 }, 190, 50, 'One of the largest regions known with fewer galaxies than usual, over a billion light years wide.'],
   ['EridanusSupervoid', 'Eridanus Supervoid', ['CMB Cold Spot'], v, 48.8, -19.5, { z: 0.2 }, 220, 56, 'A huge thin region in front of the Cold Spot, a strangely cold place in the oldest light. It explains a part of that cold, not all.'],
 
@@ -97,3 +101,23 @@ export const GREAT = [
   ['HUDF', 'Hubble Ultra-Deep Field', ['XDF', 'Chandra Deep Field South'], f, 53.1625, -27.7914, { z: 1 }, 1.6, 72, 'Ten thousand galaxies in a spot as wide as a grain of sand held at arm\'s length. The marker stands at a middle distance.'],
   ['COSMOSField', 'COSMOS Field', [], f, 150.1192, 2.2058, { z: 1 }, 40, 44, 'Two million galaxies in a patch as wide as nine full Moons, watched by almost every great telescope.'],
 ];
+
+/**
+ * How long the walls and chains are from end to end, in millions of light years as published. The radius above only says how large the
+ * picture is, since most of them are long and thin.
+ */
+export const LENGTH = {
+  Laniakea: 520, // Tully and others 2014, Nature 513, 71
+  ComaWall: 500, // Geller and Huchra 1989, Science 246, 897
+  VelaSupercluster: 375, // Kraan-Korteweg and others 2017, MNRAS 466, L29
+  PiscesCetus: 1000, // Tully 1987, ApJ 323, 1
+  SouthPoleWall: 1400, // Pomarede and others 2020, ApJ 897, 133
+  SloanGreatWall: 1380, // Gott and others 2005, ApJ 624, 463
+  Quipu: 1400, // Boehringer and others 2025, A&A 695, A59
+  Saraswati: 650, // Bagchi and others 2017, ApJ 844, 25
+  BossGreatWall: 1260, // Lietzen and others 2016, A&A 588, L4
+  Hyperion: 490, // Cucciati and others 2018, A&A 619, A49
+  HugeLQG: 4000, // Clowes and others 2013, MNRAS 429, 2910
+  GiantArc: 3300, // Lopez and others 2022, MNRAS 516, 1557
+  HerculesCoronaWall: 10000, // Horvath and others 2014, A&A 561, L12
+};

@@ -1,6 +1,7 @@
 // Galaxies at their real places: a list of those with a name, then the great surveys, piece by piece.
 import { MPC, PC, fromRaDec, length, place, say, toEq } from '../space.js';
 import { redshift, travel } from '../look/cosmos.js';
+import { crowd as crowdOf, filled, gas } from '../look/crowd.js';
 import { firsts } from '../look/first.js';
 import { jets } from '../look/jets.js';
 import { LOOKS } from '../look/known.js';
@@ -59,6 +60,11 @@ const SIZE = Array.from({ length: 256 }, (_, i) => decode.size(i)),
  * or in free flight a guess from how lonely it is here. For the cosmic web and the names too.
  */
 export const gaze = { open: 0, apart: 1 };
+/**
+ * A wall, a supercluster or a void that is chosen: at is its middle from the camera and r its radius, in megaparsecs. While on is 1, everything
+ * that does not belong to it is dim. hollow: a void, whose border counts and not what is in it.
+ */
+export const focus = { on: 0, at: [0, 0, 0], r: 1, hollow: 0, id: null };
 
 export default {
   id: 'galaxies',
@@ -68,13 +74,16 @@ export default {
       far = new THREE.Group(),
       open = { value: 0 }, // 0 inside a galaxy, where the others are faint, 1 in the dark between them
       reach = { value: 200 }, // how far one sees, in Mpc
-      mat = specks(U, { uOpen: open, uReach: reach }),
+      focusAt = { value: new THREE.Vector4(0, 0, 0, 1) },
+      focusOn = { value: new THREE.Vector2() },
+      mat = specks(U, { uOpen: open, uReach: reach, uSpot: focusAt, uOnly: focusOn }),
       pieces = [],
       close = closeups(U),
       blown = jets(U, PLACES),
       young = firsts(U),
       bent = lenses(U),
-      data = await U.load('core/galaxies.json.gz', 'json'),
+      hot = gas(U),
+      data = await U.load('core/galaxies.json.gz?v=2', 'json'),
       F = Object.fromEntries(data.fields.map((f, i) => [f, i])),
       byId = new Map(data.list.map((g, i) => [g[F.id], i])),
       made = new Map();
@@ -84,7 +93,7 @@ export default {
     U.items.kind('early', 'The first galaxies', 50);
     U.items.kind('field', 'Deep looks', 52);
     U.items.kind('quasar', 'Quasars', 60);
-    far.add(close.mesh, close.dots, blown.mesh, young.mesh, bent.mesh);
+    far.add(close.mesh, close.dots, blown.mesh, young.mesh, bent.mesh, hot.mesh);
 
     /* ---- the galaxies with a name ---- */
     /** Place, tilt and size of a galaxy in the list. */
@@ -161,7 +170,7 @@ export default {
           text: known.text || `${TYPE(g[F.t])}${ly < 0.02 ? ' close to our own' : ''}.`,
           shape: s,
           facts: () => [
-            ['Kind', TYPE(g[F.t])],
+            ['Kind', known.what || TYPE(g[F.t])],
             ['Distance', `${say(g[F.d] * MPC)}, ${HOW[g[F.how]]}`],
             ['Width', say(2 * r)],
             ['Light', `${Math.round(10 ** (-0.4 * (g[F.mv] - 4.83)) / 1e6).toLocaleString('en-US')} million Suns`],
@@ -194,6 +203,14 @@ export default {
     const single = data.list
         .map((g, i) => i)
         .filter(i => !data.list[i][F.kind] || data.list[i][F.kind] === 'merger' || data.known[data.list[i][F.id]]?.rank),
+      // a pair or a group is drawn as its members, or as a photograph of all of them, never as both
+      ghosts = new Set(
+        data.list.flatMap(g => {
+          if (g[F.kind] !== 'pair' && g[F.kind] !== 'group') return [];
+          const id = g[F.id];
+          return LOOKS[id]?.flatly ? ['A', 'B', 'C'].map(x => id + x) : [id];
+        }),
+      ),
       shells = [0.12, 1.6, 8, 40, 200, 420],
       own = [];
     const sets = shells.map((top, k) => single.filter(i => data.list[i][F.d] <= top && data.list[i][F.d] > (shells[k - 1] || 0)));
@@ -216,6 +233,7 @@ export default {
           j * 4,
         );
         b.set([...pack(s.axes[2]), Math.floor(dice(s.id)() * 256), 0], j * 4);
+        if (ghosts.has(s.id)) a[j * 4] = a[j * 4 + 2] = 0;
       });
       const piece = new Piece(U, mat, mid, half, p, a, b);
       piece.named = idx;
@@ -225,9 +243,8 @@ export default {
       far.add(piece.mesh);
     }
     /** The middle of a cluster that bends light: galaxies by chance, since the surveys saw only a few there. They are never taken for real ones. */
-    const crowd = (id, at) => {
-      const l = members(id),
-        half = 4,
+    const crowd = (id, at, l = members(id)) => {
+      const half = 4,
         p = new Int16Array(l.length * 4),
         a = new Uint8Array(l.length * 4),
         b = new Uint8Array(l.length * 4),
@@ -239,9 +256,45 @@ export default {
       });
       const piece = new Piece(U, mat, at, half, p, a, b);
       piece.crowd = true;
+      piece.id = 'crowd ' + id;
       pieces.push(piece);
       far.add(piece.mesh);
+      return piece;
     };
+    /** Clusters that one flies to or comes close to get theirs then. A few are kept. */
+    const crowds = new Map(),
+      fill = g => {
+        if (!g || !filled(g) || crowds.has(g.id)) return;
+        // what the surveys know already stays as it is: so many fewer are generated, and no second giant
+        let have = 0,
+          heart = false;
+        for (const s of pieces) {
+          if (s.crowd || s.mid.some((v, k) => Math.abs(v - g.at[k]) > s.half + 1)) continue;
+          const e = s.half / 32767;
+          for (let j = 0; j < s.p.length; j += 4) {
+            const d = Math.hypot(
+              s.p[j] * e + s.mid[0] - g.at[0],
+              s.p[j + 1] * e + s.mid[1] - g.at[1],
+              s.p[j + 2] * e + s.mid[2] - g.at[2],
+            );
+            if (d < 1) have++;
+            if (d < 0.2 && decode.mag(s.a[j]) < -21.8) heart = true;
+          }
+        }
+        const piece = crowd(g.id, g.at, crowdOf(g, have, heart));
+        piece.born = performance.now();
+        crowds.set(g.id, piece);
+        for (const [id, old] of crowds) {
+          if (crowds.size <= 5) break;
+          if (id === g.id || id === U.chosen?.id) continue;
+          crowds.delete(id);
+          pieces.splice(pieces.indexOf(old), 1);
+          far.remove(old.mesh);
+          old.mesh.geometry.dispose();
+        }
+        stale = true;
+        U.wake();
+      };
     /** Galaxies of the surveys are called by their place in the sky, as astronomers do: J123456+123456 (hours, then degrees). */
     const nameAt = at => {
         const [x, y, z] = toEq(at),
@@ -317,6 +370,10 @@ export default {
       }
       return best && wild(lookAt(...best));
     };
+    // lenses of gravity and the first galaxies have lists of their own
+    const byKind = { galaxy: [], lens: [], early: [] },
+      order = {};
+    for (const i of single) (byKind[data.known[data.list[i][F.id]]?.kind] || byKind.galaxy).push(i);
     U.items.source({
       find: id => (byId.has(id) ? item(byId.get(id)) : wilds.get(id) || byPlace(id)),
       named: {
@@ -325,13 +382,14 @@ export default {
         rank: i => rank(data.list[i], data.list[i][F.id]),
         item,
       },
-      kinds: { galaxy: single.length },
-      list: (_, from, n) => {
-        order ??= [...single].sort((x, y) => rank(data.list[y], data.list[y][F.id]) - rank(data.list[x], data.list[x][F.id]));
-        return order.slice(from, from + n).map(item);
+      kinds: Object.fromEntries(Object.entries(byKind).map(([k, l]) => [k, l.length])),
+      list: (kind, from, n) => {
+        order[kind] ??= [...(byKind[kind] || [])].sort(
+          (x, y) => rank(data.list[y], data.list[y][F.id]) - rank(data.list[x], data.list[x][F.id]),
+        );
+        return order[kind].slice(from, from + n).map(item);
       },
     });
-    let order = null;
     const looks = new Map(),
       /** How galaxy number i of a box looks close up. */
       lookAt = (s, i) => {
@@ -391,9 +449,16 @@ export default {
 
     /* ---- the surveys: files of boxes, the nearest and brightest first ---- */
     let boxes = 0;
+    // [place, how far beside it, how far in front of or behind it in Mpc] where nothing of the surveys is shown
     const torn = Object.keys(LOOKS)
       .filter(id => LOOKS[id].flatly && byId.has(id))
-      .map(id => geo(byId.get(id)).at);
+      .map(id => [geo(byId.get(id)).at, 0.05, 6])
+      // and single ones that the surveys have too, a little closer or further away
+      .concat(
+        Object.keys(data.known)
+          .filter(id => data.known[id].alone && byId.has(id))
+          .map(id => [geo(byId.get(id)).at, 0.02, 12]),
+      );
     const read = (buf, survey = false) => {
       const h = new DataView(buf),
         n = h.getUint32(4, true);
@@ -422,13 +487,13 @@ export default {
           b[k + 2] = j & 255;
         }
         at += m * 12;
-        // parts of the torn ones, which are drawn as a whole, are not shown a second time
-        for (const v of torn) {
-          if (v.some((x, k) => Math.abs(x - mid[k]) > half + 6)) continue;
+        // what is drawn as a whole is not shown a second time
+        for (const [v, across, deep] of torn) {
+          if (v.some((x, k) => Math.abs(x - mid[k]) > half + deep)) continue;
           for (let j = 0; j < m; j++) {
             const w = mid.map((x, k) => x + (p[j * 4 + k] * half) / 32767),
               along = (w[0] * v[0] + w[1] * v[1] + w[2] * v[2]) / length(v);
-            if (Math.abs(along - length(v)) < 6 && Math.sqrt(Math.max(0, length(w) ** 2 - along * along)) < 0.05)
+            if (Math.abs(along - length(v)) < deep && Math.sqrt(Math.max(0, length(w) ** 2 - along * along)) < across)
               a[j * 4] = a[j * 4 + 2] = 0;
           }
         }
@@ -479,6 +544,8 @@ export default {
       best = { km: 1e24, item: null },
       near = { d: 1e9, piece: null, i: 0 };
     let groups = null,
+      here = null, // the cluster with a generated crowd that one is at
+      looked = -1e9,
       big = [],
       when = 0;
     marks(U, ['galaxy-cluster', 'field'], () => open.value * Math.min(1, Math.max(0, Math.log2(gaze.apart / 3)))).then(
@@ -569,6 +636,27 @@ export default {
     return {
       far,
       update(f) {
+        {
+          // what is chosen stands out. When another one is chosen, the first has to go before the next one comes
+          const c = U.chosen,
+            is = c?.area && (c.kind === 'structure' || c.kind === 'void');
+          if (is && !focus.on)
+            Object.assign(focus, { id: c.id, hollow: c.kind === 'void' ? 1 : 0, place: c.at(f.d), r: c.r / MPC });
+          let goal = 0;
+          if (focus.id) {
+            focus.at = U.rel(focus.place, focus.at).map(v => v / MPC);
+            const d = length(focus.at) / focus.r;
+            if (is && c.id === focus.id)
+              goal = THREE.MathUtils.smoothstep(d, 0.9, 1.6) * (1 - THREE.MathUtils.smoothstep(d, 14, 30));
+          }
+          focus.on += (goal - focus.on) * Math.min(1, f.dt * 3);
+          if (Math.abs(goal - focus.on) < 0.01) focus.on = goal;
+          else U.wake(200);
+          if (!focus.on && !goal && !is) focus.id = null;
+          if (is && c.id !== focus.id) U.wake(200);
+          focusAt.value.set(...focus.at, focus.r);
+          focusOn.value.set(focus.on, focus.hollow);
+        }
         // the camera in Mpc from the Sun: good to some parsecs, enough for everything but the galaxy one is at
         const at = U.cam.at;
         for (let k = 0; k < 3; k++) cam[k] = (at.a.at[k] + at.p[k] / PC) / 1e6;
@@ -583,7 +671,9 @@ export default {
           // of a box far behind what one looks at the bright ones are enough, each with the light of those left out
           const share = s.named || s.crowd ? 1 : Math.min(1, Math.max(0.12, ((2.5 * reach.value) / (s.gap + 1)) ** 1.4));
           s.mesh.geometry.setDrawRange(0, Math.ceil(s.n * share));
-          s.more = share ** -0.6;
+          // a crowd comes up softly
+          s.more = s.born ? Math.min(1, (f.now - s.born) / 1200) : share ** -0.6;
+          if (s.born && s.more < 1) U.wake(200);
           // the surveys cannot be seen from inside the Milky Way
           s.mesh.visible = out || !s.survey;
           if (!s.mesh.visible) s.come = 0;
@@ -659,11 +749,29 @@ export default {
         blown.show(list);
         young.show(list);
         bent.show(cam, f, open.value);
+        // the cluster one flies to, and one that comes close by itself
+        if (groups && f.now - looked > 500) {
+          looked = f.now;
+          here = groups.row(U.chosen?.id);
+          if (!here || !filled(here)) {
+            let left = 1e9;
+            here = null;
+            for (const g of groups.all) {
+              const d = Math.hypot(g.at[0] - cam[0], g.at[1] - cam[1], g.at[2] - cam[2]) / g.r;
+              if (d < 5 && d < left && filled(g)) [here, left] = [g, d];
+            }
+          }
+          fill(here);
+        }
+        hot.show(here, here && groups.item(here.id), f, open.value);
         // for tests, and for whoever looks from the browser's console
         const seen = (U.galaxies ??= {});
         seen.whole = list.length;
         seen.boxes = boxes;
         seen.bent = bent.mesh.visible;
+        seen.crowds = crowds;
+        seen.gas = hot.mesh.visible;
+        seen.only = focus.on > 0.9 ? focus.id : null;
         open.value += (to - open.value) * (Math.abs(to - open.value) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
         gaze.open = open.value;
         // eased, by the clock: the web must not flicker when one flies past something
@@ -686,8 +794,8 @@ export default {
               dy = s.p[j * 4 + 1] * e + s.off[1],
               dz = s.p[j * 4 + 2] * e + s.off[2],
               d = Math.hypot(dx, dy, dz),
-              big = (decode.size(s.a[j * 4 + 2]) / 1000 / d) * f.px,
               g = data.list[i],
+              big = (g[F.r] / 1000 / d) * f.px,
               w =
                 rank(g, g[F.id]) +
                 9 * Math.log2(Math.max(0.005, big / 6)) * (big > 6 ? 0.6 : 1) -
@@ -710,7 +818,7 @@ export default {
               d = Math.hypot(dx, dy, dz),
               c = (dx * dir[0] + dy * dir[1] + dz * dir[2]) / d;
             if (c < 0.9) continue;
-            const r = decode.size(s.a[j * 4 + 2]) / 1000 / d,
+            const r = data.list[s.named[j]][F.r] / 1000 / d,
               off = Math.max(0, Math.acos(Math.min(1, c)) - r * 0.6);
             if (off < angle && (!got || off / angle - Math.min(1, r * 8) < got.w))
               got = { w: off / angle - Math.min(1, r * 8), i: s.named[j], off, d };

@@ -5,11 +5,13 @@
 // each with its own thickness, and a ray is followed through it. Generated stars (look/swarm.js) stand in it wherever one goes. On the way from one to the other the volume is corrected in every
 // direction from the Sun so that it looks exactly like the photograph there; the correction fades as one gets further away.
 import { JOINED, RAY, fog, noiseBox, paint, picture, split } from '../look/cloud.js';
+import { PARTS, linesOf } from '../look/parts.js';
+import { strokes } from '../look/stroke.js';
 import { swarm } from '../look/swarm.js';
 import { CENTRE, PC, fromGal, place, toGal } from '../space.js';
 
 const WIDE = 40, // kiloparsecs from edge to edge of the map of the disc
-  MID = [8.178, 0, -0.0208], // the galaxy's middle from the Sun, on galactic axes, in kiloparsecs
+  MID = toGal(CENTRE).map(v => v / 1000), // the galaxy's middle from the Sun, on galactic axes, in kiloparsecs
   TOP = [5, 6, 2, 6], // the largest values in the four parts of that map: old stars, young stars, gas, dust
   BAND = 0.55, // the brightest value in the photograph
   vec = v => `vec3(${v.map(x => x.toFixed(5)).join(', ')})`,
@@ -102,25 +104,6 @@ vec2 stars(vec3 p){
 bool hide(vec3 p, float m){ return m + 1.50515 * log2(max(dot(p + ${vec(MID.map(v => v * 1000))}, p + ${vec(MID.map(v => v * 1000))}), 1e-4)) - 5. < uStars; }
 float dim(vec3 eye, vec3 p){ float a = 0.; vec3 d = p - eye; for (int i = 0; i < 3; i++) { vec3 q = eye + d * (float(i) + .5) / 3.; a += flatMap(q.xy).a * exp(-abs(q.z) / 95.); } return min(a * length(d) * .0021, 7.); }`;
 
-// Parts of the galaxy that have a name: [id, name, others, x, y, z in parsecs from the middle (x away from the Sun, y with the rotation, z north),
-// radius, rank, text]. The arms after Reid et al. 2019, the bar after Wegg et al. 2015
-const on = (deg, r) => [-r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180), 0];
-/* prettier-ignore */
-const PARTS = [
-  ['centre', 'Centre of the Milky Way', ['Galactic Centre', 'Galactic Center'], [0, 0, 0], 150, 74, 'The crowded middle of the galaxy, 26,700 light years from us. Stars stand a million times closer together than around the Sun, and all circle a huge black hole, Sagittarius A*.'],
-  ['bar', 'Central Bar', ['Galactic Bar', 'Bulge'], on(27, 2300), 4000, 60, 'A long bar of old stars through the middle of the galaxy. Its near end points almost at us, so from the Earth it looks like a round bulge.'],
-  ['perseus', 'Perseus Arm', [], on(24, 9250), 5000, 62, 'One of the two great arms, the next one outwards from us. The Heart and Soul Nebulae and the Crab Nebula lie in or near it.'],
-  ['scutum', 'Scutum–Centaurus Arm', ['Scutum-Centaurus Arm', 'Centaurus Arm'], on(-52, 7150), 5000, 62, 'The other great arm. It starts at the near end of the bar and winds around the far side of the galaxy.'],
-  ['sagittarius', 'Sagittarius–Carina Arm', ['Sagittarius-Carina Arm', 'Sagittarius Arm', 'Carina Arm'], on(-22, 7550), 4000, 58, 'The next arm inwards from us, with the Eagle, Lagoon and Carina Nebulae.'],
-  ['norma', 'Norma Arm', [], on(-110, 6500), 4000, 52, 'An inner arm that comes from the bar. Its outer part is called the Outer Arm.'],
-  ['outer', 'Outer Arm', ['Cygnus Arm'], on(30, 12500), 4000, 52, 'The last clear arm beyond the Perseus Arm, thin and torn.'],
-  ['local', 'Orion Arm', ['Local Arm', 'Orion Spur', 'Local Spur'], on(26, 7850), 2500, 60, 'Our own arm, a shorter one between two larger ones. The Sun lies near its inner edge.'],
-  ['near3', 'Three-Kiloparsec Arm', ['3 kpc Arm', 'Near 3 kpc Arm'], on(40, 3600), 2000, 40, 'A ring-like arm of gas around the bar that moves outwards.'],
-  ['halo', 'Halo of the Milky Way', ['Galactic Halo', 'Stellar Halo'], [4000, 3000, 14000], 20000, 48, 'A huge, almost empty ball of very old stars and star clusters around the disc, held together by dark matter that nobody has seen directly.'],
-  ['bubble', 'Local Bubble', ['Local Hot Bubble'], [-8178 - 20, 5, 40], 150, 50, 'A hollow in the gas between the stars, about a thousand light years wide, swept empty by stars that exploded in the last 14 million years. The Sun is crossing it.'],
-  ['wave', 'Radcliffe Wave', [], [-8178 - 330, 190, -60], 1300, 46, 'A chain of clouds nine thousand light years long that swings up and down like a wave. Most of the places near us where stars are born belong to it, the Orion Nebula too.'],
-];
-
 export default {
   id: 'milkyway',
   name: 'Milky Way',
@@ -185,6 +168,12 @@ export default {
         order: -29,
         turn: toG,
         uniforms: { uEye: shared.uEye },
+        draw(target) {
+          const old = shared.uWide.value;
+          shared.uWide.value = 2 / target.height;
+          paint(U, volume, target);
+          shared.uWide.value = old;
+        },
         // what one sees lies in the disc, or, when one looks along it, some way off
         depth: `uniform vec3 uEye; float depth(vec3 d){ float t = abs(d.z) < 1e-4 ? 1e4 : -uEye.z / d.z, e = length(uEye); return t > 0. ? min(t, e + 8.) : e + 8.; }`,
       }),
@@ -444,11 +433,48 @@ export default {
     U.items.kind('galaxy', 'Galaxies', 60);
     U.items.add(item);
     U.items.kind('part', 'Parts of the Milky Way', 55);
-    const parts = PARTS.map(([id, name, also, p, r, rank, text]) => {
-      const at = fromGal([p[0] + MID[0] * 1000, p[1], p[2] + MID[2] * 1000]),
-        pl = place(U.anchor('milkyway:' + id, at));
-      return { id: 'milkyway:' + id, name, also, kind: 'part', rank, at: () => pl, r: r * PC, view: r * 2.6 * PC, from: item.from, up: item.up, colour: '#d8c8ff', text, pc: r, rel: [0, 0, 0] };
-    }); // prettier-ignore
+    const parts = PARTS.map(p => {
+        const [id, name, also, mid, r, rank, text, lines, view] = p,
+          at = fromGal(mid.map((v, k) => v + MID[k] * 1000)),
+          pl = place(U.anchor('milkyway:' + id, at));
+        let drawn = null;
+        return {
+          id: 'milkyway:' + id,
+          name,
+          also,
+          kind: 'part',
+          rank,
+          at: () => pl,
+          r: r * PC,
+          // on a phone held upright the picture is narrow
+          get view() {
+            return (view || r * 3.2) * PC * (U.w < U.h ? 1.75 : 1);
+          },
+          from:
+            id === 'wave'
+              ? fromGal([-0.86, 0.43, 0.28])
+              : ['fermi', 'magstream', 'sagstream'].includes(id)
+                ? fromGal([-0.35, -0.9, 0.22])
+                : item.from,
+          up: item.up,
+          colour: '#d8c8ff',
+          text,
+          // it has no edge that one could see: it keeps its outline and its name while it is chosen
+          area: lines ? 'line' : 'ball',
+          get lines() {
+            return (drawn ??= linesOf(p));
+          },
+          made: lines
+            ? 'The bright line shows where it runs. It is drawn only for this, in space there is no line.'
+            : 'The ring shows how large it is. In space there is no ring, and it has no sharp edge.',
+          pc: r,
+          rel: [0, 0, 0],
+        };
+      }),
+      line = strokes(U);
+    group.add(line.mesh);
+    let shown = null, // the part whose line is drawn, and how much of it
+      on = 0;
     U.items.add(parts);
 
     const away = [0, 0, 0];
@@ -462,6 +488,18 @@ export default {
       update(f) {
         const s = sky.material.uniforms;
         field?.update();
+        // the chosen part gets its line, and all the rest of the galaxy steps back
+        const want = parts.find(p => p === U.chosen) || null,
+          goal = want && (!shown || shown === want) ? 1 : 0;
+        if (want && !on) shown = want;
+        on += (goal - on) * Math.min(1, f.dt * 4);
+        if (Math.abs(goal - on) < 0.01) on = goal;
+        else U.wake(200);
+        if (!on) {
+          if (shown && shown !== want) U.wake(200); // now it is the turn of the next one
+          shown = null;
+        }
+        line.draw(shown?.at(), shown?.lines, on, PC, (shown?.view || 1) / PC);
         if (photo?.w < wide(f) && sky.visible) sharpen(f).catch(e => console.warn('universe band', e.message));
         if (fresh) {
           s.k.value = Math.min(1, s.k.value + f.dt / 1.2);
@@ -481,7 +519,7 @@ export default {
         sky.visible = w < 1;
         over.visible = w > 0;
         if (!over.visible) return;
-        over.material.uniforms.w.value = w;
+        over.material.uniforms.w.value = w * (1 - 0.5 * on);
         if (!finer && sun > 300) U.finer = fine().catch(e => console.error('universe milky way', e));
         shared.uTrue.value = 1 - ramp(Math.log(200), Math.log(2500), Math.log(sun));
         const up = Math.abs(p[2] / 1000 - MID[2]),
@@ -498,6 +536,8 @@ export default {
         paint(U, volume, mist.low);
         mist.finish();
       },
+      /** How much of the line of the chosen part is drawn, 0 to 1. */
+      line: () => (line.mesh.visible ? on : 0),
       labels(f, add) {
         U.rel(middle, away);
         const pc = Math.hypot(...away) / PC;

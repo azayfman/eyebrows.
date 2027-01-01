@@ -317,11 +317,13 @@ function file(wide, high, of, { small = false, every = 0, name = '' } = {}) {
     Array(6).fill(true),
   );
   const half = (x, y) => (y < 22 ? [255, 0] : road(x, y)),
-    beside = (x, y) => (Math.abs(x - 20) < 8 ? road(x, y) : [73, 0]);
+    beside = (x, y) => (Math.abs(x - 20) < 8 ? road(x, y) : [73, 0]),
+    // headlights in the rain: nearly half of it almost white, but hardly two squares alike
+    bright = (x, y) => (Math.abs(x - y) < 12 ? [244 + noise(x, y) / 4, 1] : [185 + noise(x, y), 1]);
   same(
-    'a road, a white sky, a grey cover beside the road, plain fog and a black night are pictures',
-    [says(road), says(half), says(beside), says(() => [227, 0]), says(sign([12, 0], 3), false)],
-    Array(5).fill(false),
+    'a road, a white sky, a grey cover beside the road, headlights in the rain, plain fog and a black night are pictures',
+    [says(road), says(half), says(beside), says(bright), says(() => [227, 0]), says(sign([12, 0], 3), false)],
+    Array(6).fill(false),
   );
   check('a white sky makes one look at the whole picture, a road does not', doubtful(look(half)) && !doubtful(look(road)));
   /** A PNG file whose points have the grey of(x, y); its rows are stored in all five ways in turn. */

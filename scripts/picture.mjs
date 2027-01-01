@@ -225,7 +225,6 @@ export const doubtful = m => m.one > 0.25 || m.pale > 0.2 || m.black > 0.6;
 export const empty = (m, day) =>
   m.done > 0.95 &&
   (m.white > 0.18 ||
-    m.pale > 0.28 ||
     (m.one > 0.71 && m.tone > 40 && m.other > 0.003) ||
     (m.one > 0.4 && m.tint > 60) ||
     (day && (m.black > 0.85 || (m.one > 0.55 && m.tone < 25))));

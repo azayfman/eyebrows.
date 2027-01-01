@@ -317,7 +317,7 @@ const touch = async () => {
      drag([[W / 2 - 30, H / 2, W / 2 - 100, H / 2], [W / 2 + 30, H / 2, W / 2 + 100, H / 2]]); run(1.5); o.near = dist() / d0;
      drag([[W / 2 - 120, H / 2, W / 2 - 25, H / 2], [W / 2 + 120, H / 2, W / 2 + 25, H / 2]]); run(1.5); drag([[W / 2 - 120, H / 2, W / 2 - 25, H / 2], [W / 2 + 120, H / 2, W / 2 + 25, H / 2]]); run(1.5); o.out = dist() / d0;
      let least = 9; for (let i = 0; i < 9; i++) { drag([[W / 2 - 20, H / 2, W / 2 - 150, H / 2], [W / 2 + 20, H / 2, W / 2 + 150, H / 2]], 5); run(0.4, () => (least = Math.min(least, dist() / 6371))); } o.least = least;
-     U.jump('earth'); run(0.2); drag([[W / 2 - 40, H / 2, W / 2 + 20, H / 2], [W / 2 + 40, H / 2, W / 2 + 100, H / 2]]); run(1); o.pan = off('earth'); o.pand = dist() / d0;
+     U.jump('earth'); run(0.2); drag([[W / 2 - 40, H / 2, W / 2 + 20, H / 2], [W / 2 + 40, H / 2, W / 2 + 100, H / 2]]); run(1); o.pan = off('earth'); o.want = Math.atan((120 * Math.tan((U.cam.fov * Math.PI) / 360)) / H); o.pand = dist() / d0;
      U.jump('earth'); run(0.2); const q = U.cam.q.clone(); drag([[W / 2 - 80, H / 2, W / 2, H / 2 - 80], [W / 2 + 80, H / 2, W / 2, H / 2 + 80]], 20); run(1); o.twist = q.angleTo(U.cam.q); o.twistOff = off('earth');
      U.choose(null); U.jump('sun', { far: 1e13 }); run(0.2); const v = view(), at = U.cam.at.p.slice(); drag([[W / 2, H / 2, W / 2 + 90, H / 2]]); run(1.5); const w = view(); o.head = Math.acos(v[0] * w[0] + v[1] * w[1] + v[2] * w[2]); o.stay = len(at.map((x, i) => x - U.cam.at.p[i]));
      U.fly.stick(0, 1); run(1.5); o.stick = +U.speed; U.fly.stick(0, 0); run(2.5); o.rest = +U.speed;
@@ -335,7 +335,7 @@ const touch = async () => {
   check('and keeps the distance', Math.abs(got.round.same - 1) < 0.01, got.round);
   check('two fingers apart fly closer, together further away', got.near < 0.75 && got.out > got.near * 2, got);
   check('no pinch leads into the ground', got.least > 1, got.least);
-  check('two fingers side by side move the picture', got.pan > 0.1 && Math.abs(got.pand - 1) < 0.2, got);
+  check('two fingers side by side move the picture', Math.abs(got.pan / got.want - 1) < 0.3 && Math.abs(got.pand - 1) < 0.2, got);
   check('a twist rolls it', got.twist > 0.8 && got.twistOff < 0.1, got);
   check('far from everything a finger turns the head', got.head > 0.1 && got.stay < 1, got);
   check('the joystick flies and comes to rest', got.stick > 1e10 && got.rest < 1e4, got);

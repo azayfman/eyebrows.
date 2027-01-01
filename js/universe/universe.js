@@ -47,14 +47,15 @@ export async function universe(S, { say, back, time, tick, rest = compact() ? 90
   }
   /** And what one is at into the address, for a page that is loaded again and for whoever copies it. */
   function tell() {
-    if (!now || !asked || !seen || !/^#\/astro(\/|$)/.test(location.hash)) return;
+    if (!now || !asked || !seen) return;
     const w = keep(),
       id = typeof w === 'string' ? w : w.chosen,
       hash = write(id, S.live ? null : S.t);
     // the Earth of now is where everybody begins: that needs no longer address
-    if (hash === location.hash || (id === 'earth' && S.live && !read(location.hash)?.id)) return;
+    if (location.hash !== S.address || hash === S.address || (id === 'earth' && S.live && !read(S.address)?.id)) return;
     try {
       history.replaceState({ ...history.state, universe: 1 }, '', hash);
+      S.address = location.hash;
     } catch {
       // too many in a short time: the next one will do
     }

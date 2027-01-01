@@ -239,9 +239,10 @@ export function graphTab() {
       G.step('showing hidden items');
       for (const n of M.c.nodes) delete n.hide;
     }
-    V.hidden.clear();
+    G.showKinds([]);
     G.changed();
     V.refresh();
+    chips();
     list();
   }
   /** Double click: goes closer, with the details beside it. It asks nobody anything: a name only leaves here when a lookup is chosen. */
@@ -591,7 +592,7 @@ export function graphTab() {
               'aria-pressed': !V.hidden.has(k),
               title: V.hidden.has(k) ? 'Show these again' : 'Hide these',
               onclick: () => {
-                V.hidden.has(k) ? V.hidden.delete(k) : V.hidden.add(k);
+                G.showKinds(V.hidden.has(k) ? M.c.kindsOff.filter(x => x !== k) : [...M.c.kindsOff, k]);
                 V.refresh();
                 chips();
                 list();
@@ -996,7 +997,6 @@ export function graphTab() {
     drawSel();
   });
   bus.addEventListener('open', () => {
-    V.hidden.clear();
     fi.value = '';
     found.textContent = '';
     qa.hidden = true;

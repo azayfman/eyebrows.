@@ -36,7 +36,7 @@ export async function showSaved() {
               'p',
               { class: 'fine' },
               [
-                n.facts.Date && `Date: ${n.facts.Date}`,
+                n.facts.Date && `Date: ${n.facts.Date}${n.kind === 'event' && n.facts.Until ? ` to ${n.facts.Until}` : ''}`,
                 n.lat != null && `Position: ${n.lat.toFixed(4)}, ${n.lon.toFixed(4)}`,
                 n.by !== 'You' && `From ${n.by}`,
                 `Saved ${when(n.kept)}`,

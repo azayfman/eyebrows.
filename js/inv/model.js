@@ -2,7 +2,7 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, dateIn, numbersOf, agree, differ, given, pairKey } from './kinds.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 const uid = () => Math.random().toString(36).slice(2, 9),
@@ -36,6 +36,8 @@ export const blank = () => ({
   jobs: [], // searches that are running, so that one that was cut off can go on
   cut: 0, // history lines dropped because there were too many
   posts: [],
+  kindsOff: [], // kinds that are switched off on the graph
+  from: null, // { t, name } of the file it was opened from, when it was not made here
 });
 
 export const bus = new EventTarget();
@@ -144,7 +146,7 @@ function same(a, b) {
   const k = Object.keys(a).filter(x => a[x] !== undefined);
   return k.length === Object.keys(b).filter(x => b[x] !== undefined).length && k.every(x => same(a[x], b[x]));
 }
-const MARKS = { updated: 0, saved: 0, rev: 0, checked: 0 };
+const MARKS = { updated: 0, saved: 0, rev: 0, checked: 0, kindsOff: 0, from: 0 };
 /** What a case says, without where things lie by themselves and what is only noted about this copy of it. */
 const gist = c => ({
   ...c,
@@ -403,6 +405,12 @@ export function noteJob(c, st, gone) {
 /** Only positions changed: they are stored, and nothing else has to be drawn again. */
 export const moved = () => save(C());
 
+/** Shows or hides all items of these kinds. That is how this case is looked at, and no change of what it says. */
+export function showKinds(off) {
+  M.c.kindsOff = [...off];
+  save(M.c);
+}
+
 /**
  * Remembers the state before a change. what: words for the button ("deleted 3 items"). run: a lookup run, whose results
  * count as one step until the person changes something in between. move: positions are part of this step.
@@ -614,7 +622,7 @@ function match(kind, label, o = {}, from) {
     const here = like.find(n => agree(n, x)) || like.find(n => sources(n).includes(o.by)) || like.find(byHand);
     return { n: here, twins: here ? [] : like };
   }
-  const day = n => readDate(n.facts?.Date)?.iso;
+  const day = n => dateIn(n.facts?.Date)?.from.iso;
   return {
     n:
       like.find(n => agree(n, x)) ||
@@ -636,7 +644,7 @@ export const namesakes = n => {
 export function apartBy(n) {
   if (!namesakes(n).length) return '';
   const f = n.facts,
-    day = f.Date && readDate(f.Date)?.iso.replace('T', ' '),
+    day = f.Date && dateIn(f.Date)?.from.iso.replace('T', ' '),
     pos = n.lat != null && `${(+n.lat).toFixed(2)}, ${(+n.lon).toFixed(2)}`,
     no = numbersOf(f)[0]?.[1].toUpperCase(),
     near = () => {
@@ -1223,6 +1231,8 @@ function tidy(c) {
   c.group = str(c.group, 120).trim();
   c.layout = ['organic', 'tree', 'branches', 'circle', 'kind', 'groups', 'list'].includes(c.layout) ? c.layout : 'organic';
   c.hand = !!c.hand;
+  c.kindsOff = texts(c.kindsOff).filter(k => Object.hasOwn(KINDS, k));
+  c.from = plainObj(c.from) && +c.from.t ? { t: +c.from.t, name: str(c.from.name, 200) } : null;
   c.apart = texts(c.apart);
   c.off = texts(c.off);
   c.no = list(c.no)
@@ -1358,15 +1368,39 @@ const sameThing = (id, a, b) => {
   return !!x && !!y && x.kind === y.kind && x.label === y.label;
 };
 /**
- * Stores a case from a file without opening it. how: 'new' (there is none with its number, or it gets a number of its own) or
+ * Whoever made a file chose which source stands behind everything in it and how sure it is. So the case keeps that it came from
+ * there, and nothing in it is from a time that has not come yet.
+ */
+function cameFrom(c, name) {
+  const t = Date.now(),
+    past = (o, k) => o[k] > t && (o[k] = t);
+  c.from = { t, name: str(name, 200) };
+  for (const l of [c.nodes, c.edges, c.qa, c.log]) for (const x of l) for (const k of ['at', 't', 'seen', 'checked']) past(x, k);
+  for (const n of c.nodes) for (const k of Object.keys(n.done || {})) n.done[k] = Math.min(+n.done[k] || 0, t);
+  return c;
+}
+/** Whether a source was asked about this item here since its case was opened from a file. */
+export const askedHere = (n, c = C()) => !c.from || n.at > c.from.t || Object.values(n.done || {}).some(t => t > c.from.t);
+/**
+ * Where a case came from that was not made here: { t, name, all: how many of its items a source is named for, asked: for how many of
+ * these a source was asked again here }. null when it was made here, or when everything was asked again.
+ */
+export function origin(c = C()) {
+  if (!c.from) return null;
+  const all = c.nodes.filter(n => n.at <= c.from.t && sources(n).some(s => s !== 'You')),
+    asked = all.filter(n => askedHere(n, c)).length;
+  return asked && asked === all.length ? null : { ...c.from, all: all.length, asked };
+}
+/**
+ * Stores a case from a file without opening it. file: the name of that file. how: 'new' (there is none with its number, or it gets a number of its own) or
  * 'instead' (it takes the place of the one here, which goes into the bin). Gives the number it ends up with.
  */
-export async function putCase(o, how = 'new') {
+export async function putCase(o, how = 'new', file) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
   await flush();
   const c = tidy({ ...blank(), ...copyOf(o) }),
     here = await idb.get('cases', c.id),
-    plain = without(quiet(c, here));
+    plain = without(quiet(file == null ? c : cameFrom(c, file), here));
   if (here && how === 'instead') {
     await idb.put('cases', {
       ...here,
@@ -1388,11 +1422,12 @@ export async function putCase(o, how = 'new') {
   emit('cases');
   return plain.id;
 }
-/** Opens a case from a file, as a new one if a case with that number is already here. Files that came with it get the number it ends up with. */
-export async function load(o) {
+/** Opens a case from a file with this name, as a new one if a case with its number is already here. Files that came with it get the number it ends up with. */
+export async function load(o, file) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
   if (!(await letGo())) return false;
   const c = quiet(tidy({ ...blank(), ...copyOf(o) }));
+  if (file != null) cameFrom(c, file);
   for (const k of ['rev', 'saved', 'dropped']) delete c[k];
   if (live(c.id) || (await idb.get('cases', c.id))) c.id = code();
   seen.set(c, { rev: 0, base: copyOf(c) }); // it is as old as it says, until something in it changes

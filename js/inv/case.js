@@ -21,13 +21,13 @@ import { tiles, bars, countBy } from '../core/charts.js';
 import * as G from './model.js';
 import { M, bus, kindName, node } from './model.js';
 import { RECIPES } from './lookups.js';
-import { keyOf, onOwnClock, readDate } from './kinds.js';
+import { backwards, keyOf, onOwnClock, readDate, readSpan } from './kinds.js';
 import { evidenceOf } from './evidence.js';
 import { brief, briefCut } from './questions.js';
-import { events } from './timeline.js';
+import { events, spanOf } from './timeline.js';
 import { anew, caseList } from './caselist.js';
 import { showCase } from './onmap.js';
-import { PARTS, pictures, report, reportPage } from './report.js';
+import { PARTS, originText, pictures, report, reportPage } from './report.js';
 import { check, checksFor, isChecking, EVERY } from './watch.js';
 import { hasClaude, into, needKey, price } from '../core/claude.js';
 import { linkForm } from './linkform.js';
@@ -164,11 +164,17 @@ export function caseTab() {
               { max: 8 },
             ),
         );
+    const fromB = h('div'),
+      drawFrom = () => {
+        const o = G.origin(c);
+        set(fromB, o && h('p', { class: 'note origin' + (o.asked ? '' : ' warn') }, originText(o)));
+      };
+    drawFrom();
     const watchB = h('div'),
       drawWatch = () => anew(watchB, () => set(watchB, watched()));
     drawCount();
     drawWatch();
-    live = [name.fresh, aim.fresh, sum.fresh, grp.fresh, drawCount, drawWatch, () => (st.value = c.status)];
+    live = [name.fresh, aim.fresh, sum.fresh, grp.fresh, drawCount, drawFrom, drawWatch, () => (st.value = c.status)];
     return h(
       'div',
       { class: 'cols2', style: { alignItems: 'start' } },
@@ -177,6 +183,7 @@ export function caseTab() {
         h(
           'div',
           { class: 'col' },
+          fromB,
           h('label', { class: 'f' }, 'Name', name),
           h('label', { class: 'f' }, 'What you want to find out', aim),
           h('label', { class: 'f' }, 'Summary', sum),
@@ -453,45 +460,60 @@ export function caseTab() {
   /** The form for an event of your own. n: the event to change, or none for a new one. */
   function eventForm(n, done) {
     const d = h('input', { value: n?.facts.Date || '', placeholder: HINT, 'aria-label': 'Date' }),
+      until = h('input', { value: n?.facts.Until || '', placeholder: 'Only when it lasted longer', 'aria-label': 'Until' }),
       w = h('input', { value: n?.label || '', placeholder: 'What happened', 'aria-label': 'What happened' }),
       note = h('textarea', { value: n?.note || '', placeholder: 'Note (you can leave this empty)', 'aria-label': 'Note' }),
       no = h('p', { class: 'fine bad', role: 'alert' }),
-      kept = draft(eventKey(n), { d, w, note });
+      kept = draft(eventKey(n), { d, until, w, note }),
+      say = (text, at) => {
+        no.textContent = text;
+        at.focus();
+      },
+      unread = v =>
+        /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(v)
+          ? `Day and month cannot be told apart in “${v}”. Write it as year-month-day, such as 2020-03-05.`
+          : `“${v}” cannot be read as a date. Write it ${HINT[0].toLowerCase() + HINT.slice(1)}.`;
     return h(
       'form',
       {
         class: 'col',
         onsubmit: ev => {
           ev.preventDefault();
-          const at = onOwnClock(readDate(d.value)),
-            what = w.value.trim();
-          if (!what || !at) {
-            no.textContent = !what
-              ? 'Write what happened.'
-              : /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(d.value.trim())
-                ? 'Day and month cannot be told apart in this date. Write it as year-month-day, such as 2020-03-05.'
-                : `This date cannot be read. ${HINT}.`;
-            return;
-          }
-          const date = at.iso.replace('T', ' ');
-          if (!n && G.find('event', what, { Date: date })?.facts.Date === date) {
-            no.textContent = 'This event is already in the case.';
-            return;
-          }
+          const what = w.value.trim(),
+            [typed, ends] = [d, until].map(i => i.value.trim()),
+            span = readSpan(typed),
+            end = ends ? readDate(ends) : span?.to;
+          if (!what) return say('Write what happened.', w);
+          if (!span) return say(typed ? unread(typed) : `Write when it happened. ${HINT}.`, d);
+          if (ends && !end) return say(unread(ends), until);
+          if (ends && span.to && span.to.iso !== end.iso)
+            return say('The first field has an end of its own. Write the end in one of the two fields only.', until);
+          if (end && backwards(span.from, end)) return say('It ends before it begins. Look at the two dates again.', until);
+          const [date, last] = [span.from, end].map(x => (x ? onOwnClock(x).iso.replace('T', ' ') : '')),
+            lasts = last && last !== date ? last : '';
+          if (!n && G.find('event', what, { Date: date })?.facts.Date === date)
+            return say('This event is already in the case. Press Edit beside it to change it.', w);
           G.step(n ? `changing “${n.label}”` : `adding “${what}”`);
           if (n) {
             const m = node(n.id);
             G.rename(m, what);
             m.facts.Date = date;
             (m.said ||= {}).Date = ['You'];
+            if (lasts) {
+              m.facts.Until = lasts;
+              m.said.Until = ['You'];
+            } else {
+              delete m.facts.Until;
+              delete m.said.Until;
+            }
             m.note = note.value.trim();
-          } else G.add('event', what, { facts: { Date: date }, note: note.value.trim() });
+          } else G.add('event', what, { facts: { Date: date, ...(lasts && { Until: lasts }) }, note: note.value.trim() });
           G.changed();
           kept.drop();
           done();
         },
       },
-      h('label', { class: 'f' }, 'Date', d),
+      h('div', { class: 'fromto' }, h('label', { class: 'f' }, 'Date', d), h('label', { class: 'f' }, 'Until', until)),
       h('label', { class: 'f' }, 'What happened', w),
       note,
       no,
@@ -552,7 +574,7 @@ export function caseTab() {
                     h(
                       'button',
                       { class: 'item grow', onclick: () => go(x.n) },
-                      h('span', { class: 's mono' }, x.at == null ? 'No date' : x.iso.replace('T', ' ')),
+                      h('span', { class: 's mono' }, x.at == null ? 'No date' : spanOf(x)),
                       h('span', { class: 't' }, x.what, x.unsure && [' ', h('span', { class: 'tag warn' }, 'Not confirmed')]),
                       x.own && x.n.note && h('span', { class: 's' }, x.n.note),
                     ),
@@ -615,6 +637,7 @@ export function caseTab() {
   let full = null,
     odd = false,
     picked = false, // only the items that are chosen on the graph
+    everyKind = false, // with the kinds that are switched off on the graph
     partsOpen = false;
   const without = new Set(); // parts that are left out
   async function reportTab() {
@@ -630,7 +653,8 @@ export function caseTab() {
       only = G.unsure(c).size,
       sel = [...M.sel].filter(i => node(i)),
       some = picked && sel.length ? new Set(sel) : null,
-      doc = report(c, files, all, odd, { without, some }),
+      off = c.kindsOff.filter(k => c.nodes.some(n => n.kind === k)),
+      doc = report(c, files, all, odd, { without, some, off: everyKind ? [] : off }),
       names = h('input', {
         type: 'checkbox',
         checked: odd,
@@ -662,7 +686,7 @@ export function caseTab() {
         h('option', { value: 'all', selected: all }, 'Everything'),
       ),
       // the pictures come a moment later; what is saved or printed waits for them
-      ready = pictures(doc, c, files, some),
+      ready = pictures(doc, c, files, some, everyKind),
       when_ = f => async () => {
         await ready;
         f();
@@ -679,6 +703,21 @@ export function caseTab() {
             { class: 'ck', title: 'Also lists items and dates that only share a name with something in this case' },
             names,
             `With name matches (${num(only)})`,
+          ),
+        off.length > 0 &&
+          !some &&
+          h(
+            'label',
+            { class: 'ck', title: 'These kinds are switched off with the buttons under the graph' },
+            h('input', {
+              type: 'checkbox',
+              checked: everyKind,
+              onchange: e => {
+                everyKind = e.target.checked;
+                draw();
+              },
+            }),
+            `With the kinds switched off on the graph (${off.map(kindName).join(', ')})`,
           ),
         btn(
           'Print or save as PDF',

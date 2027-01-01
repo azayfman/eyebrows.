@@ -2,6 +2,7 @@ import { h, day, when, num, plural, zoneName, safeUrl, link } from '../core/dom.
 import { countBy } from '../core/charts.js';
 import * as G from './model.js';
 import { kindName, node } from './model.js';
+import { inWords, plainly } from './kinds.js';
 import { byId } from './lookups.js';
 import { events } from './timeline.js';
 import { ownersOf, proofText } from './proof.js';
@@ -10,6 +11,13 @@ import { risky } from './risky.js';
 const SHORT = { items: 30, facts: 8, links: 60, events: 40, log: 0, qa: 5 };
 const FULL = { items: Infinity, facts: Infinity, links: Infinity, events: Infinity, log: Infinity, qa: Infinity };
 const src = x => G.sources(x).join(', ');
+/** Words for a case that was opened from a file. came: as model.js origin() gives it. */
+export const originText = came =>
+  `This case was opened from a file${came.name ? ` (${came.name})` : ''} on ${day(came.t)}. Its sources, its dates and how sure each link is stand here as the file gives them. ${
+    came.asked
+      ? `A source was asked again here about ${num(came.asked)} of ${plural(came.all, 'item')}.`
+      : 'Nothing in it was looked up here yet.'
+  }`;
 /** The parts that can be left out. */
 export const PARTS = {
   picture: 'Picture of the graph',
@@ -25,13 +33,16 @@ export const PARTS = {
 };
 /**
  * c: the case, files: its evidence, full: everything or the main points, odd: with items and dates that only share a name.
- * without: a Set of PARTS to leave out, some: a Set of the only items to tell about. pictures() fills in the pictures.
+ * without: a Set of PARTS to leave out, some: a Set of the only items to tell about, off: kinds that are left out because they are
+ * switched off on the graph. pictures() fills in the pictures.
  */
-export function report(c, files, full, odd = false, { without = new Set(), some = null } = {}) {
+export function report(c, files, full, odd = false, { without = new Set(), some = null, off = [] } = {}) {
   const max = full ? FULL : SHORT,
     has = part => !without.has(part) && !(some && /^(qa|gaps|history|watched)$/.test(part)),
-    shown = c.nodes.filter(n => (some ? some.has(n.id) : !n.hide)),
+    shown = c.nodes.filter(n => (some ? some.has(n.id) : !n.hide && !off.includes(n.kind))),
     hid = c.nodes.length - shown.length,
+    kindsLeft = some ? [] : off.filter(k => c.nodes.some(n => n.kind === k && !n.hide)),
+    came = G.origin(c),
     ids = new Set(shown.map(n => n.id)),
     edges = c.edges.filter(e => ids.has(e.a) && ids.has(e.b)),
     only = G.unsure(c), // what only shares a name
@@ -76,6 +87,7 @@ export function report(c, files, full, odd = false, { without = new Set(), some 
       return who.length === 1 && G.sources(n).length === 1 ? '' : ` (${who.join(', ')})`;
     };
 
+  if (came) out.push(h('p', { class: 'origin' }, originText(came)));
   if (c.objective) sec('Question', para(c.objective));
   if (c.summary) sec('Summary', para(c.summary));
   if (some)
@@ -118,6 +130,12 @@ export function report(c, files, full, odd = false, { without = new Set(), some 
           ? ` ${plural(hid, 'item is', 'items are')} hidden on the graph and left out here, with ${plural(c.edges.length - edges.length, 'link')}.`
           : ''),
     ),
+    kindsLeft.length > 0 &&
+      h(
+        'p',
+        { class: 'cut' },
+        `Among them is everything of ${kindsLeft.length === 1 ? 'the kind' : 'the kinds'} ${kindsLeft.map(kindName).join(', ')}, which ${kindsLeft.length === 1 ? 'is' : 'are'} switched off on the graph.`,
+      ),
   );
 
   if (top.length && has('items'))
@@ -132,6 +150,7 @@ export function report(c, files, full, odd = false, { without = new Set(), some 
             [
               f
                 .slice(0, max.facts)
+                .map(([k, x]) => [k, plainly(k, x)])
                 .map(([k, v]) =>
                   h(
                     'div',
@@ -179,7 +198,7 @@ export function report(c, files, full, odd = false, { without = new Set(), some 
                   'div',
                   { class: 'cut' },
                   Object.entries(e.facts)
-                    .map(([k, v]) => `${k.toLowerCase()} ${v}`)
+                    .map(([k, v]) => `${k.toLowerCase()} ${plainly(k, v)}`)
                     .join(', '),
                 ),
               e.gone && h('div', { class: 'cut' }, `no longer listed since ${day(e.gone)}`),
@@ -205,7 +224,10 @@ export function report(c, files, full, odd = false, { without = new Set(), some 
         tbl(
           ['Date', 'What'],
           ev.slice(-max.events).map(x => [
-            [x.iso.replace('T', ' '), x.loose && h('div', { class: 'cut' }, 'time zone not given')],
+            [
+              [x, x.to].filter(Boolean).map((d, i) => [i > 0 && ' to ', h('span', { class: 'nobr' }, inWords(d.iso))]),
+              x.loose && h('div', { class: 'cut' }, 'time zone not given'),
+            ],
             [x.what, x.unsure && h('span', { class: 'cut' }, ' (not confirmed)')],
           ]),
         ),
@@ -247,7 +269,13 @@ export function report(c, files, full, odd = false, { without = new Set(), some 
           h(
             'p',
             { class: 'cut' },
-            `${when(x.t)}. ${x.by === 'Claude' ? 'Written by Claude from this case, not checked by a person.' : 'Counted from the graph.'}`,
+            `${when(x.t)}. ${
+              c.from && x.t <= c.from.t
+                ? `It came with the file, which names ${x.by === 'Claude' ? 'Claude as its writer' : 'the graph as where it was counted'}.`
+                : x.by === 'Claude'
+                  ? 'Written by Claude from this case, not checked by a person.'
+                  : 'Counted from the graph.'
+            }`,
           ),
           ...para(x.a),
         ])
@@ -344,30 +372,30 @@ const dataUrl = blob =>
     r.readAsDataURL(blob);
   });
 let drawn = { key: '', src: '' }; // the last picture, for when only a tick box changed
-async function graphSrc(c, some) {
+async function graphSrc(c, some, everyKind) {
   const key = JSON.stringify([
     c.id,
     c.name,
     c.nodes.map(n => [n.id, n.label, n.kind, n.color, n.hide, Math.round(n.x), Math.round(n.y)]),
     c.edges.map(e => [e.a, e.b, e.label, e.c]),
-    some && [...some],
+    some ? [...some] : everyKind ? '' : c.kindsOff,
   ]);
   if (drawn.key !== key) {
     const { graphPicture } = await import('./graph.js');
     await document.fonts?.ready;
-    drawn = { key, src: await dataUrl(await graphPicture({ only: some })) };
+    drawn = { key, src: await dataUrl(await graphPicture({ only: some, everyKind })) };
   }
   return drawn.src;
 }
 /** Puts the picture of the graph and small pictures of the evidence into a report. They are part of it, also when it is saved. */
-export async function pictures(doc, c, files, some = null) {
+export async function pictures(doc, c, files, some = null, everyKind = false) {
   const graph = doc.querySelector('[data-graph]');
   const jobs = [
     graph &&
       (async () => {
         const img = h('img', {
           alt: 'The items of this case and the links between them',
-          src: await graphSrc(c, some),
+          src: await graphSrc(c, some, everyKind),
         });
         await img.decode().catch(() => {});
         img.width = Math.round(img.naturalWidth / 2); // drawn twice as large, so that it is sharp on paper
@@ -409,6 +437,7 @@ const STYLE = `img{max-width:100%;height:auto}body{font:15px/1.5 system-ui,sans-
 h2{border-bottom:1px solid #999;margin:24px 0 6px;font-size:19px}h3{font-size:16px;margin:12px 0 2px}
 th,td{border-bottom:1px solid #ccc;padding:4px 8px 4px 0;vertical-align:top;text-align:left;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%}.cut{color:#555;font-size:13px}.mono{font-family:ui-monospace,monospace;font-size:12px}
+.nobr{white-space:nowrap}.origin{border:1px solid #b9770e;border-radius:8px;padding:8px 12px}
 h2{break-after:avoid}.graphpic,.evpicture{break-inside:avoid}@media print{.graphpic img{max-height:150mm;width:auto}}`;
 /** The report as a web page of its own. */
 export function reportPage(c, doc) {

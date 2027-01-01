@@ -73,13 +73,28 @@ export async function saveAll(pass) {
     `Saved ${cases.length ? plural(cases.length, 'case') + (files ? ` with ${plural(files, 'evidence file')}` : '') + ' and ' : ''}your settings${pass ? ', with your keys locked' : ''}. “Load from a file” in Settings puts everything back, on any device.`,
   );
 }
+/** Adds the evidence that the case does not have yet. Gives the names of the files that did not fit. */
+export async function addEvidence(files, id) {
+  if (!files.length) return [];
+  const have = new Set((await idb.all('files')).filter(f => f.case === id).map(f => f.sha + f.name)),
+    lost = [];
+  for (const f of files)
+    if (!have.has(f.sha + f.name))
+      try {
+        await idb.put('files', { ...f, case: id });
+      } catch {
+        lost.push(f.name);
+      }
+  bus.dispatchEvent(new Event('files'));
+  return lost;
+}
 /** Whether an unpacked ZIP is a copy of everything. */
 export const isAll = all => all.has(PLACE);
 /**
  * Puts the cases of such a copy into this browser. all: Map(path -> Blob). Nothing that is here is lost, whatever is chosen.
- * tell: gets the closing words, for a window that has more to say.
+ * tell: gets the closing words, for a window that has more to say. name: what the file is called.
  */
-export async function openAll(all, tell = toast) {
+export async function openAll(all, tell = toast, name = 'a copy of everything') {
   let info;
   try {
     info = JSON.parse(await all.get(PLACE).text());
@@ -105,19 +120,9 @@ export async function openAll(all, tell = toast) {
     } catch {
       bad.push(x.name || x.id || 'a case');
     }
-  /** Adds the evidence that the case does not have yet. */
   async function evidence(x, id) {
-    const { files, bad: broken } = await evidenceIn(all, x.dir),
-      have = new Set((await idb.all('files')).filter(f => f.case === id).map(f => f.sha + f.name));
-    for (const f of files)
-      if (!have.has(f.sha + f.name))
-        try {
-          await idb.put('files', { ...f, case: id });
-        } catch {
-          bad.push(f.name);
-        }
-    bad.push(...broken);
-    if (files.length) bus.dispatchEvent(new Event('files'));
+    const { files, bad: broken } = await evidenceIn(all, x.dir);
+    bad.push(...(await addEvidence(files, id)), ...broken);
   }
   let how = 'instead';
   if (newer.length || older.length) {
@@ -127,7 +132,7 @@ export async function openAll(all, tell = toast) {
   let put = 0;
   const store = async ({ o, x }, how) => {
     try {
-      await evidence(x, await G.putCase(o, how));
+      await evidence(x, await G.putCase(o, how, name));
       put++;
     } catch {
       bad.push(o.name || o.id);
@@ -187,6 +192,44 @@ function lacks(a, b) {
     .filter(Boolean)
     .join(' and ');
 }
+const size = c =>
+  `${plural(c.nodes?.length || 0, 'item')}, ${plural(c.edges?.length || 0, 'link')}, last changed ${when(c.updated)}`;
+/** Asks what to do with a case from a file when the one of this number here says something else: 'instead', 'both' or null. */
+export const askOne = (o, here) =>
+  new Promise(ok => {
+    let how = null;
+    const [more, less] = [lacks(o, here), lacks(here, o)],
+      age = Math.sign((o.updated || 0) - (here.updated || 0)),
+      go = (t, v, cls) => btn(t, () => ((how = v), d.close()), cls),
+      d = modal(
+        'This case is here already',
+        h('p', `“${here.name || here.id}” is on this device, and the copy in the file is not the same.`),
+        h(
+          'ul',
+          h(
+            'li',
+            h('b', 'In the file: '),
+            `${size(o)}${age > 0 ? ', which is newer' : ''}.`,
+            more && h('div', { class: 'fine' }, `Only there: ${more}.`),
+          ),
+          h(
+            'li',
+            h('b', 'Here: '),
+            `${size(here)}${age < 0 ? ', which is newer' : ''}.`,
+            less && h('div', { class: 'fine' }, `Only here: ${less}.`),
+          ),
+        ),
+        h('p', { class: 'note' }, 'When you replace it, the one that is here now goes into the bin for 30 days.'),
+        h(
+          'div',
+          { class: 'row', style: { marginTop: '10px' } },
+          go('Keep both', 'both', 'hot'),
+          go('Replace the one here', 'instead'),
+          go('Cancel', null),
+        ),
+      );
+    d.addEventListener('close', () => ok(how));
+  });
 /** Asks what to do with cases that are in the file and here, but not alike. */
 const ask = (newer, older) =>
   new Promise(ok => {
@@ -199,7 +242,6 @@ const ask = (newer, older) =>
           h('input', { type: 'radio', name: 'how', checked: v === how, onchange: () => (how = v) }),
           h('span', t, h('div', { class: 'fine' }, s)),
         ),
-      size = c => `${plural(c.nodes?.length || 0, 'item')}, last changed ${when(c.updated)}`,
       // the newer one is not always the one with more in it
       about = (l, old, now) => [
         h(

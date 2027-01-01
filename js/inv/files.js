@@ -5,7 +5,7 @@ import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
 import { given } from './kinds.js';
 import { evidenceOf, pack, unpack } from './evidence.js';
-import { copied, isAll, openAll } from './copies.js';
+import { addEvidence, askOne, copied, isAll, openAll } from './copies.js';
 import { kml } from './onmap.js';
 import { isMore, load } from '../backup.js';
 // The case in files: a full copy with its evidence, spreadsheets, and formats other graph programs read.
@@ -266,6 +266,15 @@ export async function saveMenu(c, picture) {
   ].filter(Boolean);
 }
 
+/** A name that tells a second copy of a case from the first. */
+export async function copyName(c) {
+  const names = new Set((await G.cases()).map(x => x.name)),
+    own = c.name || 'Unnamed investigation';
+  let name = `${own} (copy)`;
+  for (let i = 2; names.has(name); i++) name = `${own} (copy ${i})`;
+  return name;
+}
+
 /* ---- opening ---- */
 const NOTCASE = 'This file is not a saved investigation.';
 /** Opens a case from a .json file or from a full copy (.zip) with its evidence. Gives false when the person kept the open case. */
@@ -276,8 +285,8 @@ export async function openFile(f) {
     text;
   if (zipped) {
     const z = await unpack(f);
-    if (isMore(z.all)) return load(z.all, openAll);
-    if (isAll(z.all)) return openAll(z.all);
+    if (isMore(z.all)) return load(z.all, (all, tell) => openAll(all, tell, f.name));
+    if (isAll(z.all)) return openAll(z.all, undefined, f.name);
     ({ files, bad } = z);
     text = z.texts.get('case.json');
     if (!text) throw new Error('This ZIP file holds no saved investigation. Evidence alone can be opened in the Evidence room.');
@@ -288,22 +297,27 @@ export async function openFile(f) {
   } catch {
     throw new Error(NOTCASE);
   }
-  if (!(await G.load(o))) return false;
+  if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error(NOTCASE);
+  // the same copy opened twice must not make look-alike cases
+  await G.flush();
+  const was = typeof o.id === 'string' && o.id ? await idb.get('cases', o.id) : null,
+    here = was && !was.dropped ? was : null,
+    same = !!here && G.alike(here, o),
+    how = here && !same ? await askOne(o, here) : 'new';
+  if (!how) return false;
+  if (same || how === 'instead') {
+    if (how === 'instead') await G.putCase(o, how, f.name);
+    if (G.M.c.id !== here.id && !(await G.open(here.id))) return false;
+  } else if (!(await G.load(how === 'both' ? { ...o, name: await copyName(o) } : o, f.name))) return false;
   await G.flush();
   const id = G.M.c.id,
-    lost = [];
-  for (const e of files)
-    try {
-      await idb.put('files', { ...e, case: id });
-    } catch {
-      lost.push(e.name);
-    }
-  if (files.length) G.bus.dispatchEvent(new Event('files'));
-  G.log(
-    `Opened from ${f.name}: ${plural(G.M.c.nodes.length, 'item')}${zipped ? `, ${plural(files.length - lost.length, 'evidence file')}` : ''}${bad.length ? `. Not intact: ${bad.join(', ')}` : ''}`,
-    bad.length > 0,
-    true,
-  );
+    lost = await addEvidence(files, id);
+  if (!same || bad.length)
+    G.log(
+      `Opened from ${f.name}: ${plural(G.M.c.nodes.length, 'item')}${zipped ? `, ${plural(files.length - lost.length, 'evidence file')}` : ''}${bad.length ? `. Not intact: ${bad.join(', ')}` : ''}`,
+      bad.length > 0,
+      true,
+    );
   if (bad.length || lost.length)
     modal(
       'Not everything came through',
@@ -327,7 +341,9 @@ export async function openFile(f) {
     );
   else
     toast(
-      `Opened “${G.M.c.name || id}”${zipped ? ` with ${plural(files.length, 'evidence file')}. All fingerprints fit.` : `, saved ${day(o.updated)}.`}`,
+      same
+        ? `“${G.M.c.name || id}” is here already, and the file says the same. This is the one you have.`
+        : `Opened “${G.M.c.name || id}”${zipped ? ` with ${plural(files.length, 'evidence file')}. All fingerprints fit.` : `, saved ${day(o.updated)}.`}`,
     );
   return true;
 }

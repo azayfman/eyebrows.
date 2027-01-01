@@ -664,6 +664,25 @@
 .lline > .fine .tag {
   margin-right: 4px;
 }
+.fromto {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+/* where a case came from that was not made here */
+.origin {
+  border: 1px solid var(--warn);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin: 0 0 8px;
+}
+.report .origin {
+  border-color: #b9770e;
+}
+/* a date stays in one piece, also on paper */
+.report .nobr {
+  white-space: nowrap;
+}
 .linkform .two {
   display: grid;
   grid-template-columns: 1fr 1fr;

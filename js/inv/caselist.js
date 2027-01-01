@@ -3,7 +3,7 @@ import { idb } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
 import { bytes } from './evidence.js';
-import { saveMenu, openFile } from './files.js';
+import { copyName, saveMenu, openFile } from './files.js';
 import { copyBox } from './copies.js';
 import { showBin } from './bin.js';
 // The investigations on this device: the list on the first page of the Case desk, the menu on the name of the open one, and what can
@@ -62,19 +62,17 @@ export async function duplicate(id) {
   const o = await idb.get('cases', id);
   if (!o) throw new Error('This case is not here any more.');
   const at = Date.now(),
-    names = new Set((await G.cases()).map(c => c.name));
-  let name = `${caseName(o)} (copy)`;
-  for (let i = 2; names.has(name); i++) name = `${caseName(o)} (copy ${i})`;
-  const now = await G.putCase({
-    ...o,
-    name,
-    created: at,
-    updated: at,
-    auto: false, // or every item that is watched would be looked up twice
-    bin: [],
-    jobs: [],
-    log: [...(o.log || []), { t: at, text: `Copied from “${caseName(o)}”, ${o.id}` }],
-  });
+    name = await copyName(o),
+    now = await G.putCase({
+      ...o,
+      name,
+      created: at,
+      updated: at,
+      auto: false, // or every item that is watched would be looked up twice
+      bin: [],
+      jobs: [],
+      log: [...(o.log || []), { t: at, text: `Copied from “${caseName(o)}”, ${o.id}` }],
+    });
   let lost = 0;
   for (const f of (await idb.all('files')).filter(f => f.case === id))
     await idb.put('files', { ...f, id: crypto.randomUUID(), case: now }).catch(() => lost++);

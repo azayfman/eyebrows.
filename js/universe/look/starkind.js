@@ -97,6 +97,15 @@ export function kelvinOfType(sp) {
   return Math.round(along(pairs((big && BIG[m[1]]) || CLASS[m[1]]), m[2] === undefined ? 5 : +m[2]));
 }
 /**
+ * Whether a type goes with a temperature. Where it does not, the type is an old slip, or that of the other star of a close pair: then the
+ * temperature is the better one of the two (scripts/universe/stars-heat.mjs) and the type is not shown.
+ */
+export function fits(sp, teff) {
+  const t = kelvinOfType(sp);
+  // a type without a number stands for many temperatures ("Ap")
+  return !t || Math.abs(Math.log(teff / t)) < Math.log(/^[a-z]*[A-Z]\d/.test(sp) ? 1.35 : 1.75);
+}
+/**
  * What kind it is, for its look: 'white', 'faint' (less light than an ordinary star of its heat, but no white dwarf), 'brown', 'wind',
  * 'super', 'giant' or 'dwarf' (an ordinary star). Notes also know 'core', of a dying star.
  */
@@ -154,6 +163,9 @@ export const explain = (kind, teff) =>
     : teff < 7500
       ? 'An ordinary star that burns hydrogen in its core, as the Sun does.'
       : 'A heavy, hot star that burns its hydrogen fast and lives only a short time.');
+/** The same for a star of which nobody can tell how hot it is. */
+export const UNSURE =
+  'It is not clear how hot this star is: the catalogues contradict each other or say nothing about it. So its size is not known either.';
 /** How long an ordinary star shines, in years; null for the others. */
 export const life = (abs, teff, kind) => {
   const m = mass(abs, teff, kind);

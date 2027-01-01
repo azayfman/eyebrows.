@@ -348,17 +348,21 @@ export const surnameFirst = (a, b) =>
   SURNAME.test(a) &&
   /^\p{Lu}/u.test(b) &&
   isGiven(b) &&
-  (!isGiven(a) || FAMILY.has(fold(a))) &&
+  // “Ahmed, S.A.”: the first letters of names belong to somebody, and “Ahmed, Omar” may be two
+  (!isGiven(a) || FAMILY.has(fold(a)) || (FAMILIES.has(fold(a)) && /^\p{Lu}\./u.test(b))) &&
   !FORM.test(a) &&
   !FORM_CASED.test(a) &&
   !(TOWNS.get(fold(b)) && TOWNS.has(fold(a))) &&
   !isPlace(b);
 /* Names of families that are common and that names.js does not have. */
 const FAMILIES = new Set(
-    'adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann'.split(
+    'adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann andreasen chowdhury georgiou mensah atkinson carlson davidson dawson dickson ferguson gibson hanson hutchinson janssen larson lawson mccarthy mckenzie mclean morrison nelson olson patterson peterson richardson stevenson thomson abdullah adeyemi agarwal aguilar ahmad ahmed ali almeida alves aydin balogh banerjee barbieri barbosa baumann beck berg berger bertrand blanc bonnet boyer bruno burke byrne caruso carvalho castillo castro celik cerny chan cheng chevalier cho claes colombo conti cruz cunha das dekker delgado dias dijkstra dogan doyle dvorak engel esposito eze farkas fernandes ferreira flores fontaine fontana fournier franke friedrich gauthier giordano girard gomes goncalves grant greco guerin gunther hahn hartmann hassan herrera hofmann holm horvath huber hunt hunter hussein ibrahim inoue ito iyer jacobs joshi jung kaiser kang keller khalil kilic kimura kiss klein knight kobayashi kovacs kowalczyk kraus krause krawczyk kruger kucera laine lambert lange laurent lefevre lehmann lemaire liang lim lombardi lopes lund maes maier makela malik mancini mansour mariani martin martins matsumoto mayer mazur medina mehta meier meijer mendes mendoza mercier mertens mishra mohamed mohammed molina molnar monteiro morales moreira mulder munoz nagy nair nakamura navarro novotny nunes okafor okeke ortega ortiz owens ozdemir ozturk peeters perrin perry peters petit pinto popa prochazka radu rahman ramos rao reddy reis ribeiro rinaldi rivera rizzo rocha rodrigues romero ross roth roussel roux ryan sahin sanders santoro sasaki schafer schmid schmitt schmitz schreiber schulze shah shaw siddiqui smit soares sommer sousa stan stein stone svoboda szabo tan teixeira toth varga vargas verma vermeulen vieira vogel walsh webb wells west willems winkler winter wojcik wolf wong wouters yamada yamamoto yildirim yildiz yoshida'.split(
       ' ',
     ),
   ),
+  /* How names of families end, and those of firms hardly ever: Andersen, Johansson, Virtanen, Ionescu, Shevchenko, Papadopoulos. */
+  LIKE_FAMILY =
+    /^o['’]\p{L}{4,}$|[^aeious]sen$|(?<!eric)sson$|[aeiou][a-z]*nen$|escu$|enko$|opoulos$|akis$|[ai]dis$|ovic$|[a-z]{3}[cs]k[iy]$|[a-z]{3}[oe]v$|[a-z]{2}(?:tr|ts|k|l|an|in)ova$(?<!(?:casa|villa|terra|pesca)nova)|shvili$|[a-z]{2}dze$|[a-z]{2}yan$|[a-z]{3}ez$/iu,
   /* Forms that are written with a comma and dots. “Lindqvist, A.B.” is somebody, and hardly ever a firm. */
   COMMA = /^(?:S\.\s?[ALCEP]\.?|[NB]\.\s?V\.?|L\.\s?P\.?|P\.\s?C\.?|N\.\s?A\.?)$/i;
 /** Whether “S.A.” behind a name and a comma is rather the first letters of somebody's names: “Smith, S.A.”, and not “Repsol, S.A.”. */
@@ -368,7 +372,14 @@ export const areInitials = (name, x) =>
     /^(?:van|von|de[rn]?|di|da|del|dos)\s/.test(name) ||
     name
       .split(/\s+/)
-      .every(w => isNamed(w) || FAMILIES.has(w.toLowerCase()) || /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w)));
+      .every(
+        w =>
+          isNamed(w) ||
+          FAMILIES.has(w.toLowerCase()) ||
+          FAMILIES.has(fold(w)) ||
+          LIKE_FAMILY.test(fold(w)) ||
+          /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w),
+      ));
 /* “Procter & Gamble”, “Tiffany & Co.”, and a company whose form is written small, as on a phone: “siemens ag”. */
 const PAIR =
     /^\p{Lu}[\p{L}\d.'’-]*(?:,?\s\p{Lu}[\p{L}\d.'’-]*)*\s(?:&|\+)\s(?:\p{Lu}[\p{L}\d.'’-]*|co\.?|sons)(?:\s\p{Lu}[\p{L}.'’-]*)*$/u,
@@ -531,8 +542,9 @@ export function guess(text) {
     while (name.length > 1 && TITLE.test(name.at(-1))) name.pop();
     if (name.length < parts.length && guess(name.join(', ')) === 'person') return 'person';
     // “Smith, S.A.” is a person, and “Repsol, S.A.” a firm
-    if (parts.length === 2 && surnameFirst(...parts) && (!isForm(parts[1]) || areInitials(...parts))) return 'person';
-    if (isForm(parts.at(-1)) && !(stateCode(parts.at(-1)) && isSomewhere(parts[0]))) return 'org';
+    const form = isForm(parts.at(-1)) || /^S\. [AL]\.$/.test(parts.at(-1)); // “Repsol, S. A.”
+    if (parts.length === 2 && surnameFirst(...parts) && (!form || areInitials(...parts))) return 'person';
+    if (form && !(stateCode(parts.at(-1)) && isSomewhere(parts[0]))) return 'org';
     if (stateCode(parts.at(-1)) && !isFirm(parts[0])) return 'place';
     if (parts.length < 4 && LANDMARK.test(parts[0]) && isPlace(parts[1])) return 'place';
   } else if (/^(?:[A-Z]{1,2}-)?\d{4,6}\s+\D/.test(s) && isPlace(s.replace(/^\S+\s+/, ''))) return 'place'; // “10115 Berlin”

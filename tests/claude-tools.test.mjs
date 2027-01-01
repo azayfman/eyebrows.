@@ -208,6 +208,9 @@ for (const [name, want] of Object.entries({
   'Kharkiv, Kharkiv Oblast, Ukraine': /^Place: Kharkiv, Ukraine/,
   'Springfield, Greene County, Missouri': /^Place: Springfield, Missouri, United States/,
   'Tibet Autonomous Region': /^Place: Tibet, Autonomous Region, China/,
+  'Jordan River': /^Place: Jordan River, River/,
+  'Danube, Serbia': /^Place: Danube River, River/,
+  'Ganges, India': /^Place: Ganges River, River/,
   'Golan Heights': /^Place: Golan Heights, Area, claimed by Israel and Syria/,
   'Crimea, Ukraine': /^Place: Crimea, Peninsula, claimed by Russia and Ukraine/,
   'Black Sea, Ukraine': /^Place: Black Sea, Sea/,
@@ -256,8 +259,19 @@ for (const [name, ...some] of [
     r,
   );
 }
-/* what only shares a word is another place, and nothing is taken for it */
-for (const name of ['Gulf Coast, Mexico', 'Silver City', 'Berlin, France', 'Serbia and Montenegro']) {
+/* what only shares a word is another place, and nothing is taken for it. So is a river of the same name in another country,
+   and a river whose spot on the map lies outside the country that was named */
+for (const name of [
+  'Gulf Coast, Mexico',
+  'Silver City',
+  'Berlin, France',
+  'Serbia and Montenegro',
+  'Jordan River, Utah',
+  'Colorado River, Texas',
+  'Orange, NSW',
+  'Amu Darya, Uzbekistan',
+  'Irrawaddy Region, Myanmar',
+]) {
   r = await use('items_near', { place: name }, false);
   check(`${name} is not taken for another place`, r.may.length === 1 && !r.t, r);
 }

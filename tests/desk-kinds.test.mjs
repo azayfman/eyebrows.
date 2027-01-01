@@ -107,6 +107,9 @@ const want = {
     'Air France',
     'Acme, Société Anonyme',
     'Repsol, S.A.',
+    'Repsol, S. A.',
+    'Ericsson, S.A.',
+    'Suez, S.A.',
     'Banco Santander, S.A.',
     'Philips, N.V.',
   ],
@@ -295,7 +298,16 @@ const FIRMS = [
   ].map(x => [x, 'org ' + x]),
   ['Shell plc, Repsol, S.A. and Inditex S.A.', 'org Shell plc|org Repsol, S.A.|org Inditex S.A.'],
   // and somebody's are not taken for a form
-  ...['Smith, S.A.', 'Brown, S.A.', 'Lindqvist, A.B.', 'van Damme, N.V.'].map(x => [x, 'person ' + x]),
+  ...[
+    'Smith, S.A.',
+    'Brown, S.A.',
+    'Lindqvist, A.B.',
+    'van Damme, N.V.',
+    'Andersen, S.A.',
+    'Ahmed, S. A.',
+    'Shevchenko, S.A.',
+    "O'Brien, S.A.",
+  ].map(x => [x, 'person ' + x]),
   ['Hochreiter, S., Lindqvist, S.A.', 'person Hochreiter, S.|person Lindqvist, S.A.'],
 ];
 const firms = await p.evaluate(async l => {

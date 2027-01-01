@@ -139,7 +139,8 @@ async function known(q) {
       kind
         ? one(
             (await look([named.slice(0, kind.index), ...rest].join(', '), deep)).filter(
-              x => x.same && !x.country && !x.area === town,
+              // the river Irrawaddy is not the region of that name
+              x => x.same && !x.country && !x.area === town && !/^River/.test(x.sub),
             ),
           )
         : [];

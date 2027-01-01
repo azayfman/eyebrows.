@@ -193,7 +193,11 @@ await together(
           await soon(b.p, {});
           for (const [k, v] of Object.entries(own)) await set(b.p, k, v);
           for (const [k, v] of Object.entries(first)) await set(a.p, k, v);
-          return S(a.p, `S => S.vault.close('${words}')`);
+          const made = await S(a.p, `S => S.vault.close('${words}')`),
+            iv = p => S(p, 'S => S.get("vault")?.iv');
+          // Safari tells another tab of what is stored a moment later
+          for (let i = 0; i < 60 && (await iv(a.p)) !== (await iv(b.p)); i++) await b.p.waitForTimeout(100);
+          return made;
         };
       for (const { p } of [a, b]) await p.waitForSelector('#view .panel');
       await start({ shodan: 'own' });

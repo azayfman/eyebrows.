@@ -182,13 +182,13 @@ export async function context(br, { answers = {}, clock, first = false, kept, ..
 }
 /**
  * Runs jobs side by side: all at once on a computer with room, fewer on GitHub's small machines, which draw maps slowly.
- * JOBS=1/3 runs only every third of them: tests/run.mjs deals the longest files out in pieces.
+ * JOBS=1/3 runs only every third of them: tests/run.mjs deals the longest files out in pieces. most: so many at once, also there.
  */
 export async function together(jobs, failed, most = jobs.length) {
   const [piece, of] = (process.env.JOBS || '1/1').split('/').map(Number),
     queue = jobs.filter((_, i) => i % of === piece - 1);
   await Promise.all(
-    Array.from({ length: !process.env.CI ? most : process.env.BROWSER === 'firefox' ? 1 : 3 }, async () => {
+    Array.from({ length: !process.env.CI ? most : Math.min(most, process.env.BROWSER === 'firefox' ? 1 : 3) }, async () => {
       while (queue.length) await queue.shift()().catch(failed);
     }),
   );

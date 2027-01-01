@@ -506,5 +506,16 @@
   "ok": true,
   "note": "Launches are often put off, by hours or by months.",
   "bytes": 1359
+ },
+ "lastyear": {
+  "updated": "2027-01-01T05:00:19.061Z",
+  "source": "Toronto Police Service and Ottawa Police Service",
+  "url": "https://data.torontopolice.on.ca/",
+  "group": "fast",
+  "every": 12,
+  "count": 20565,
+  "ok": true,
+  "note": "The last three months of a year of two lists that start anew every January.",
+  "bytes": 772496
  }
 }

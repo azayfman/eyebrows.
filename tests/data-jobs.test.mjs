@@ -8,11 +8,13 @@ import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
+import { kept, packed, quarter, yearRows } from '../scripts/lastyear.mjs';
 import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { tagged } from '../scripts/osm.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
+import { unpacked } from '../js/crime/more.js';
 import { findClaims } from '../js/inv/claims.js';
 import { areasOf, byLand, outline, simpler } from '../scripts/warnings.mjs';
 import { checks } from './lib.mjs';
@@ -1365,6 +1367,87 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     );
   }
 
+  {
+    /* two lists that the police empty on 1 January */
+    const tz = 'America/Toronto',
+      at = s => Date.parse(s),
+      is = (now, from, running) => {
+        const q = quarter(tz, at(now));
+        return new Date(q.from).toISOString() === from && q.running === running;
+      };
+    check(
+      'the last quarter: that of the running year from October on, and that of the year before until then',
+      is('2026-10-02T00:00Z', '2026-10-01T04:00:00.000Z', true) &&
+        is('2027-01-01T04:30Z', '2026-10-01T04:00:00.000Z', true) && // still New Year's Eve there
+        is('2027-01-01T05:30Z', '2026-10-01T04:00:00.000Z', false) &&
+        is('2027-08-01T00:00Z', '2026-10-01T04:00:00.000Z', false),
+    );
+    const day = s => Date.parse(s + 'T05:00Z'),
+      row = (GO_Number, Offence_Category, date, more) => ({
+        attributes: {
+          GO_Number,
+          Offence_Category,
+          Offence_Summary: 'Crime Against Property',
+          Reported_Date: day(date),
+          Reported_Hour: 1500,
+          Intersection: 'BANK ST, GLADSTONE AVE',
+        },
+        geometry: { x: -75.69312, y: 45.40912 },
+        ...more,
+      }),
+      answers = (...rows) => [['CrimeMap_YTD', { features: rows }]],
+      read = async (older, now, ...rows) => {
+        const real = globalThis.fetch;
+        globalThis.fetch = async () => new Response(JSON.stringify(answers(...rows)[0][1]));
+        try {
+          return await yearRows('ottawa', older, at(now));
+        } finally {
+          globalThis.fetch = real;
+        }
+      },
+      short = l => l.map(x => [x.case, x.what, new Date(x.when).toISOString().slice(0, 16)].join(' ')),
+      autumn = await read(
+        [],
+        '2026-12-20T12:00Z',
+        row('20261', 'Mischief', '2026-12-18'),
+        row('20261', 'Arson', '2026-12-18'),
+        row('20262', 'Robbery', '2026-09-30'),
+        row('20263', 'Robbery', '2026-12-18', { geometry: undefined }),
+        row('20264', 'Mental health crisis', '2026-12-18'),
+      );
+    same('the last quarter: what is older, has no place or may not be shown is not kept', short(autumn), [
+      '20261 Mischief 2026-12-18T20:00',
+      '20261 Arson 2026-12-18T20:00',
+    ]);
+    const file = packed(autumn, quarter(tz, at('2026-12-20T12:00Z')).from);
+    same(
+      'the last quarter: the small file gives back what went in',
+      short(unpacked(JSON.parse(JSON.stringify(file)))),
+      short(autumn),
+    );
+    check(
+      'the last quarter: with the place, in words and as a point',
+      unpacked(file)[0].where === 'BANK ST / GLADSTONE AVE' && unpacked(file)[0].lat === 45.4091,
+      unpacked(file)[0],
+    );
+    const prev = { data: { ottawa: file } };
+    same(
+      'the last quarter: it stays when the publisher has emptied its list',
+      short(
+        await read(kept('ottawa', prev, at('2027-01-03T12:00Z')), '2027-01-03T12:00Z', row('20271', 'Mischief', '2027-01-02')),
+      ),
+      short(autumn),
+    );
+    check('the last quarter: a year later it starts anew', !kept('ottawa', prev, at('2027-10-03T12:00Z')).length);
+    same(
+      'the last quarter: as long as the year runs, what the publisher takes back is gone here as well',
+      short(await read(unpacked(file), '2026-12-21T12:00Z', row('20261', 'Arson', '2026-12-18'))),
+      ['20261 Arson 2026-12-18T20:00'],
+    );
+    const down = await run('lastyear', [], { prev: { updated: hoursAgo(12), data: prev.data } });
+    check('the last quarter: a job without any answer fails, and the older file stays', !!down.error, down);
+  }
+
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
     air = await run('airports', [
       [
@@ -2134,7 +2217,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       [f?.updated, manifest[id]?.updated, manifest[id]?.v],
     );
   }
-  const bad = [];
+  const bad = [],
+    last = (await read('lastyear.json')).data;
   for (const [id, i, rows] of [
     ['fires', 0],
     ['cityair', 2, 'rows'],
@@ -2159,6 +2243,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     for (const x of rows ? d[rows] : d)
       if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
   }
+  for (const x of ['toronto', 'ottawa'].flatMap(k => unpacked(last[k])))
+    if (!(Math.abs(x.lat - 44.5) < 2 && Math.abs(x.lon + 77.5) < 3 && x.what && x.when > 0)) bad.push(['lastyear', x]);
   const sky = (await read('orbiting.json')).data.rows,
     silent = sky.filter(q => !q[11] && !/DEB|R\/B/.test(q[1])),
     missing =

@@ -1915,8 +1915,18 @@ main {
 .boardopen .maplibregl-ctrl-bottom-right {
   bottom: 47%;
 }
-.mobtabs {
+.mobtabs,
+#top > .secs {
   display: none;
+}
+.secs::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin-top: -4px;
 }
 
 .btn small {
@@ -2357,7 +2367,8 @@ main {
     display: none;
   }
 }
-@media (max-width: 1180px) {
+/* the columns beside the map are narrower where the window is, so that the map keeps the middle */
+@media (max-width: 1400px) {
   .side {
     width: 258px;
   }
@@ -2401,6 +2412,8 @@ main {
   .sidehid.chosen .strip {
     --to: 356px;
   }
+}
+@media (max-width: 1180px) {
   .desk {
     grid-template-columns: 240px minmax(0, 1fr) 280px;
   }
@@ -2787,18 +2800,29 @@ main {
     margin: 0;
     border-top: 0;
   }
-  .nav.mods {
-    order: 2;
-    flex: 1 1 0;
-    height: var(--topH);
-    margin: 0;
-    border-top: 0;
+  /* one button with the name of the section stands in for the row of sections and for "Map" */
+  .nav.mods,
+  body[data-area='map'] .nav.areas .map {
+    display: none;
+  }
+  body[data-area='map'] #top > .secs {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    min-height: 36px;
   }
   .topright {
     order: 3;
+    margin-left: auto;
   }
   .goto input {
     width: 96px;
+  }
+  .hello {
+    left: auto;
+    bottom: 54px;
+    width: min(420px, 60vw);
   }
   .side .panel,
   .side.r {

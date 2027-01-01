@@ -36,6 +36,7 @@ const LISTS = {
   'astro.saved': [name, 'saved object in space'],
   watch: [address, 'watched address'],
   devices: [address, 'checked address'],
+  views: [x => /^#\/map\/[a-z]/.test(x?.hash) && typeof x.name === 'string' && `${x.name}|${x.hash}`, 'saved view of the map'],
   'universe.visited': [name],
   'universe.recent': [name],
   'fus.briefs': [x => typeof x?.text === 'string' && Number.isFinite(x.at) && String(x.at)],
@@ -54,7 +55,13 @@ const own = () =>
 const inWords = o =>
   Object.entries(LISTS)
     .filter(([k, [, what]]) => what && Array.isArray(o[k]) && o[k].length)
-    .map(([k, [, what]]) => plural(o[k].length, what, what === 'saved object in space' ? 'saved objects in space' : undefined))
+    .map(([k, [, what]]) =>
+      plural(
+        o[k].length,
+        what,
+        { 'saved object in space': 'saved objects in space', 'saved view of the map': 'saved views of the map' }[what],
+      ),
+    )
     .join(', ');
 /** Changes whenever one of the lists or the home place does. '' when there is nothing of the reader's own. */
 export function mark() {

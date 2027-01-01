@@ -367,23 +367,77 @@
     display: none; /* the tab at the bottom does this */
   }
 }
-/* A phone held sideways has room beside the map, not under it: the card of what was tapped stands at the right */
+/* A phone held sideways has room beside the map, not under it: cards, lists, the board and the ruler stand at the side */
 @media (max-height: 500px) and (pointer: coarse) {
-  .mapview[data-sheet='item'] .side.r {
+  .mapview {
+    --sheet: clamp(270px, 36%, 360px);
+  }
+  .mapview[data-sheet='board'] {
+    --sheet: clamp(310px, 48%, 470px);
+  }
+  .mobtabs {
+    height: calc(44px + env(safe-area-inset-bottom));
+  }
+  .mobtabs button {
+    margin-block: 2px;
+  }
+  .mapview .canvas {
+    bottom: calc(44px + env(safe-area-inset-bottom));
+  }
+  .mapview > .side,
+  .mapview > .side.r,
+  .mapview > .board,
+  .mapview > .board.tall {
+    top: 4px;
+    bottom: calc(48px + env(safe-area-inset-bottom));
     left: auto !important;
-    top: 6px;
-    width: min(46vw, 380px);
+    right: 4px !important;
+    width: var(--sheet);
     max-height: none;
+    padding: 0;
+  }
+  .mapview > .side.l {
+    left: 4px !important;
+    right: auto !important;
+  }
+  .mapview > .board.full {
+    top: 4px;
+    bottom: calc(48px + env(safe-area-inset-bottom));
+    max-height: none;
+  }
+  .mapview > .side.r {
     border-radius: var(--R);
   }
+  .mapview .side .panel,
   .mapview.mapview[data-sheet='item'] .side.r > .panel:first-child {
     max-height: 100%;
   }
-  .mapview.mapview.mapview[data-sheet='item'] .maplibregl-ctrl-top-right {
-    right: min(46vw, 380px);
+  /* what stands on the map itself makes room */
+  .mapview.mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .maplibregl-ctrl-top-right {
+    right: calc(var(--sheet) + 4px);
   }
-  .mapview.mapview[data-sheet='item'] .strip {
-    --to: calc(min(46vw, 380px) + 134px);
+  .mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .strip {
+    --to: calc(var(--sheet) + 138px);
+  }
+  .mapview.mapview[data-sheet='layers'] .strip {
+    --from: calc(var(--sheet) + 10px);
+  }
+  .mapview[data-sheet='layers'] .legendbox {
+    left: calc(var(--sheet) + 10px);
+  }
+  .measurebox,
+  .mapnote,
+  .sidehid .measurebox,
+  .sidehid .mapnote {
+    top: 50px;
+    bottom: auto;
+    left: auto;
+    right: 8px;
+    width: 220px;
+  }
+  .mapnote:not([hidden]) ~ .measurebox {
+    top: auto;
+    bottom: calc(52px + env(safe-area-inset-bottom));
   }
 }
 @media print {
@@ -514,5 +568,154 @@
   .tbl.cards td.head > div,
   .tbl.cards td.head > div > div {
     display: block;
+  }
+}
+/* ---- how much of the height a board may take ---- */
+.mapview {
+  --board: 46%;
+}
+@media (min-width: 861px) and (min-height: 501px) {
+  .board {
+    max-height: var(--board);
+  }
+  .boardopen .maplibregl-ctrl-bottom-left,
+  .boardopen .maplibregl-ctrl-bottom-right {
+    bottom: calc(var(--board) + 1%);
+  }
+}
+/* ---- the key of the country colours: a button with the strip of colours, and the whole key under it ---- */
+.keystrip {
+  display: block;
+  -webkit-tap-highlight-color: transparent;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.keystrip b {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.keystrip b::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid var(--faint);
+  border-width: 0 2px 2px 0;
+  transform: rotate(225deg);
+  margin-top: 4px;
+}
+.keystrip .ends {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  margin-top: 3px;
+}
+.keystrip .ramp {
+  display: flex;
+  flex: 1;
+  min-width: 46px;
+  height: 9px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.keystrip .ramp i {
+  flex: 1;
+}
+.legendbox.folded {
+  padding-block: 7px;
+}
+.legendbox.folded .ends {
+  display: flex;
+}
+.legendbox.folded .keystrip b::after {
+  transform: rotate(45deg);
+  margin-top: -3px;
+}
+.legendbox.folded > :not(.keystrip) {
+  display: none;
+}
+/* ---- finding a layer ---- */
+.layfind {
+  padding: 2px 0 8px;
+}
+.layfind input[type='search'] {
+  width: 100%;
+}
+.layfind h3 {
+  margin: 10px 0 4px;
+}
+.layfind .btn {
+  margin: 0 6px 6px 0;
+}
+.lately {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 9px;
+}
+.lately .fine {
+  flex: 1 0 100%;
+}
+.lately .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  opacity: 0.78;
+}
+.lately .btn[aria-pressed='true'] {
+  opacity: 1;
+}
+/* ---- what is near a place ---- */
+.nearhere {
+  margin-top: 10px;
+}
+.nearhere .near .s {
+  display: block;
+  color: var(--faint);
+  font-size: 12px;
+}
+.nearhere .near[aria-pressed='true'] {
+  background: #b78ef626;
+  border-radius: 10px;
+}
+/* ---- the button for links and saved views: a pennant ---- */
+.ctl-view {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23eee' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M9.500 6.500h10v16l-5-4.200-5 4.200z'/%3E%3C/svg%3E")
+    center no-repeat;
+}
+.views .item {
+  min-width: 0;
+}
+.keepview {
+  align-items: flex-end;
+  margin-top: 12px;
+}
+.keepview input {
+  width: 100%;
+}
+/* A small computer screen: a lower board, so that the map keeps the middle. The narrower columns are in app.css. */
+@media (min-width: 861px) and (min-height: 501px) and (max-height: 900px) {
+  .mapview {
+    --board: 36%;
+  }
+}
+@media (pointer: coarse) {
+  .lately .btn.sm,
+  .layfind .btn.sm,
+  .nearhere .near,
+  .keystrip {
+    min-height: 40px;
   }
 }

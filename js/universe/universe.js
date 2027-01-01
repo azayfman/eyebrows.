@@ -169,12 +169,12 @@ function build(S, el, from, { say, back, tick, lost, again }) {
   /** What was asked for may be in a catalogue that is still on its way. */
   function seek() {
     there();
-    if (wanted && U.files.due === U.files.done) {
+    if (wanted && U.files.due === U.files.done && !U.items.coming) {
       if (typeof wanted === 'string') say?.('That is not in the universe here.');
       wanted = null;
     }
   }
-  U.on('more', () => wanted && there());
+  U.on('more', () => wanted && (U.whole ? seek() : there()));
   U.on('load', () => U.whole && wanted && U.files.due === U.files.done && seek());
   let on = null;
   return {

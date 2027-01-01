@@ -89,6 +89,17 @@ export function registry() {
       await coming;
       return due.length > 0;
     },
+    /** So many catalogues are on their way although their layer is there already. */
+    coming: 0,
+    /** Says so for one of them. done: when it is over, however it ends. Resolves then too. */
+    async expect(done) {
+      R.coming++;
+      try {
+        await done;
+      } finally {
+        R.coming--;
+      }
+    },
     find(id) {
       if (!id) return null;
       if (byId.has(id)) return byId.get(id);
@@ -134,14 +145,16 @@ export function registry() {
     /**
      * Best matches for typed words as { item, by }. A whole catalogue number comes first however it is written, then whole names,
      * then the rest, each with the best known first. by: the name that fitted, when it is not the one that is shown.
+     * whole: that name fits from the first letter to the last. rank: how well known the thing is.
      * stale: says whether somebody has typed on meanwhile, so that nobody waits for these any more. Then nothing comes.
+     * patient: words that nothing begins with wait for the names that are still on their way, see later().
      */
-    async hits(words, n = 30, stale = () => false) {
+    async hits(words, n = 30, stale = () => false, patient = true) {
       const q = query(words);
       if (!q.key) return [];
-      const got = new Map(), // id -> [points, by, item]
+      const got = new Map(), // id -> [points, by, points of the name alone, item]
         put = (x, f) => {
-          if (x && f && !(got.get(x.id)?.[0] >= f[0])) got.set(x.id, [f[0], f[1], x]);
+          if (x && f && !(got.get(x.id)?.[0] >= f[0])) got.set(x.id, [...f, x]);
           if (f?.[2] >= 20) begun = true;
         };
       let begun = false; // something begins with these words
@@ -167,23 +180,27 @@ export function registry() {
             for (const [f, i] of few.sort((a, b) => b[0][0] - a[0][0]).slice(0, n)) put(s.named.item(i), f);
           }
           for (const x of (await s.search?.(fold(words), n)) || [])
-            put(x, fit(q, namesOf(x), x.rank || 0) || [15 + (x.rank || 0)]);
+            put(x, fit(q, namesOf(x), x.rank || 0) || [15 + (x.rank || 0), undefined, 0]);
         };
       for (const s of [...sources]) await scan(s);
       if (stale()) return [];
-      // only words that nothing begins with wait for the names that are still on their way
-      if (!begun) {
+      if (!begun && patient) {
         await R.fetchLater();
         for (const s of [...sources]) if (!done.has(s)) await scan(s);
       }
       if (!got.size) {
         const less = without(words);
-        if (less) return R.hits(less, n, stale);
+        if (less) return R.hits(less, n, stale, patient);
       }
       return [...got.values()]
         .sort((a, b) => b[0] - a[0])
         .slice(0, n)
-        .map(([, by, item]) => ({ item, by: by && !rate(q, item.name) ? by : undefined }));
+        .map(([all, by, own, item]) => ({
+          item,
+          by: by && !rate(q, item.name) ? by : undefined,
+          whole: own >= 60,
+          rank: all - own,
+        }));
     },
     search: async (words, n) => (await R.hits(words, n)).map(h => h.item),
     /** For words that fit nothing: well known things with nearly the same name. */

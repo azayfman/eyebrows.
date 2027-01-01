@@ -532,7 +532,7 @@ export default {
       U.emit('satellites', n);
       U.wake(1000);
     };
-    load().catch(e => console.warn('satellites', e.message));
+    U.items.expect(load().catch(e => console.warn('satellites', e.message))).then(() => U.emit('more'));
 
     /* ---- bodies and the path of the chosen one ---- */
     const bodies = new Map(),

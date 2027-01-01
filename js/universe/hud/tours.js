@@ -57,7 +57,7 @@ export function makeTours(U, H) {
       if (!H.loading() || !alive()) return null;
       set(wait, spinner('This part is still loading…'));
       await new Promise(r => {
-        const off = ['layer', 'complete'].map(e =>
+        const off = ['layer', 'more', 'complete'].map(e =>
           U.on(e, () => {
             off.forEach(f => f());
             r();

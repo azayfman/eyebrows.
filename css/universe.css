@@ -196,6 +196,22 @@
 .uhud .ures .note {
   padding: 10px 12px;
 }
+/* the last line: what is still on its way. Below a long list it stays in sight */
+.ufoot .spin {
+  display: none;
+  margin-right: 4px;
+}
+.ufoot.busy .spin {
+  display: inline-block;
+}
+.uhud [role='group'] ~ .ufoot {
+  position: sticky;
+  bottom: -6px;
+  margin: 4px -6px -6px;
+  padding: 9px 16px 11px;
+  background: #1c1628;
+  border-top: 1px solid #b9a2e81f;
+}
 .uhead {
   padding: 9px 10px 4px;
   font: 600 12.5px/1.2 var(--head);

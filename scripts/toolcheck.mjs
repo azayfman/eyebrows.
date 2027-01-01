@@ -40,13 +40,16 @@ const ask = (url, o = {}) => {
     stop = stopSign();
   return fetch(url, { ...o, signal: stop ? AbortSignal.any([stop, late]) : late });
 };
-/** 'here', 'gone' (nobody has this name any more) or 'silent' (no usable answer). dns: the address of a name service. */
+/**
+ * 'here', 'gone' (nobody has this name any more), 'lost' (somebody has it, but the servers that should know where the site is do
+ * not answer, so nobody can open it), or 'silent' (the name service itself gave no usable answer). dns: the address of that service.
+ */
 async function named(host, dns) {
   try {
     for (const type of ['A', 'AAAA']) {
       const r = await (await ask(`${dns}?name=${host}&type=${type}`, { headers: { accept: 'application/dns-json' } })).json();
       if (r.Status === 3) return 'gone';
-      if (r.Status) return 'silent';
+      if (r.Status) return r.Status === 2 ? 'lost' : 'silent';
       if (r.Answer?.some(a => a.type === 1 || a.type === 28)) return 'here';
     }
     return 'gone';
@@ -75,19 +78,21 @@ async function opened(url) {
     return 'silent';
   }
 }
-/** Two tries for everything, the second only for what failed: { x -> 'here' | 'gone' | 'silent' }, 'gone' only when both say so. */
+/** Two tries for everything, the second only for what failed: { x -> state }. 'gone' and 'lost' only when both tries say so. */
+const both = (a, b) =>
+  a === 'here' || b === 'here' ? 'here' : a === b ? a : a === 'silent' || b === 'silent' ? 'silent' : 'lost';
 async function twice(list, lane, first, second = first) {
   const out = await each(list, AT_ONCE, lane, first),
     failed = list.filter(x => out.get(x) !== 'here');
   if (!failed.length) return out;
   await sleep(AGAIN);
-  for (const [x, v] of await each(failed, AT_ONCE, lane, second)) out.set(x, v === 'here' ? v : v === out.get(x) ? v : 'silent');
+  for (const [x, v] of await each(failed, AT_ONCE, lane, second)) out.set(x, both(out.get(x), v));
   return out;
 }
 /**
  * urls: the addresses. Of one that has to be filled in first ("…/search?q=<name>") only the site is looked up.
- * Gives { gone: Set, silent: Set }, or null when so much failed that the fault must be on this side. A silent one may only
- * dislike programs, so that alone is no reason to leave it out.
+ * Gives { gone: Set, lost: Set, silent: Set }, or null when so much failed that the fault must be on this side. A silent one may
+ * only dislike programs, so that alone says little. A lost one cannot be opened by anybody at the moment.
  */
 export async function checkTools(urls) {
   const host = u => new URL(u).hostname,
@@ -107,6 +112,6 @@ export async function checkTools(urls) {
     ),
     state = u => (CLOSED.test(host(u)) ? 'gone' : pages.get(u) || dns.get(host(u))),
     of = s => new Set(all.filter(u => state(u) === s)),
-    silent = of('silent');
-  return silent.size > all.length * 0.35 ? null : { gone: of('gone'), silent };
+    [lost, silent] = [of('lost'), of('silent')];
+  return lost.size + silent.size > all.length * 0.35 ? null : { gone: of('gone'), lost, silent };
 }

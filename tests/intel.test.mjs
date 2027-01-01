@@ -343,6 +343,25 @@ const srv = await serve(async p => {
   await out.getByRole('button', { name: /^Undo/ }).click();
   check('and that can be undone', await sees(out, /Twin 1/), await text(out));
 
+  /* a web address where a company is asked for */
+  await mode(p, { gleif: 'ok' });
+  await find('zeta.example.com');
+  check('a web address is searched as a company, with a word on what may find more', await sees(out, /Firm of zeta\.example\.com/) && /Searched as the name of a company[\s\S]*such as “example”/.test(await out.innerText()), await text(out)); // prettier-ignore
+
+  /* a lookup that does not fit */
+  await mode(p, { gleif: 'ok', registers: 'wrong', wdorg: 'bad' });
+  await find('Iota');
+  await sees(out, /Broken register: This source did not answer/);
+  const unfit = await out.innerText(),
+    box = await out.locator('.noanswer').innerText();
+  check(
+    'a lookup that does not fit is no failure: it is told in small print, without another try',
+    /1 does not fit\. 1 lookup got no full answer/.test(unfit) &&
+      /^Not asked: registers It is not written like that\.$/m.test(unfit) &&
+      !/not written like that|Ask all of these again/.test(box),
+    unfit.slice(0, 900),
+  );
+
   /* a lookup that asks many registers */
   await mode(p, { registers: 'parts' });
   await find('Theta');
@@ -394,6 +413,10 @@ const srv = await serve(async p => {
   await p.getByRole('tab', { name: 'Suspicious address' }).click();
   await find('Suspicious address', '0x28C6c06298d514Db089934071355E5743bf21d60');
   check('a search of another screen is used from here', await sees(out, /address of a crypto wallet, so it was searched as one, as in Corporate intel/), await text(out)); // prettier-ignore
+  await p.getByRole('tab', { name: 'Company named by a gang?' }).click();
+  await find('Company named by a gang?', 'https://www.zeta.com/en');
+  check('the address of a page is a website, not a company', (await sees(out, /so it was searched as one\./)) && (await p.getByRole('tab', { name: 'Website' }).getAttribute('aria-selected')) === 'true', await text(out)); // prettier-ignore
+  await p.getByRole('tab', { name: 'Suspicious address' }).click();
   await p.evaluate(() => (globalThis.ASKED = []));
   await find('Suspicious address', 'not an address');
   check(
@@ -419,6 +442,11 @@ const srv = await serve(async p => {
     /3 of 5 left today/.test(await loads.innerText()) && !(await loads.locator('input').isChecked()),
     await loads.innerText(),
   );
+  await n.p.evaluate(() => {
+    globalThis.LEFT = { left: 2, of: 5 };
+    dispatchEvent(new Event('hb:pages'));
+  });
+  check('and counted down wherever a page was opened', /2 of 5 left today/.test(await loads.innerText()), await loads.innerText()); // prettier-ignore
   await n.p.close();
 }
 {

@@ -271,7 +271,12 @@ export default {
           near.sort((a, b) => b.px - a.px);
           if (near.length > 90) near.length = 90;
         }
-        const aim = U.target?.nebula || U.chosen?.nebula;
+        const aim = U.target?.nebula || U.chosen?.nebula,
+          // a small one inside a large one, like the Homunculus in the Carina Nebula, could not be seen for all the haze around it
+          haze = o =>
+            aim?.r < 3 &&
+            o.r > 4 * aim.r &&
+            Math.hypot(...[0, 1, 2].map(k => at[o.i * 3 + k] - at[aim.i * 3 + k])) < o.r + aim.r;
         // from the Sun the small pictures show exactly what the volumes would, so these wait until one looks closely
         shown.length = 0;
         if (aim?.px > 24) shown.push(ready(aim));
@@ -279,7 +284,7 @@ export default {
         near.sort((a, b) => b.px / (6 + b.r) - a.px / (6 + a.r));
         for (const o of near) {
           if (shown.length >= most) break;
-          if (o !== aim && o.px > (home < 5 ? 500 : 40) * (o.cloud ? 0.75 : 1)) shown.push(ready(o));
+          if (o !== aim && o.px > (home < 5 ? 500 : 40) * (o.cloud ? 0.75 : 1) && !haze(o)) shown.push(ready(o));
         }
         for (const o of shown) volumes.add(o);
         let baked = false,

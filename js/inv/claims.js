@@ -37,6 +37,32 @@ const hostOf = s =>
   siteOf = (name, site) => [site, name].map(hostOf).filter(isHost).map(regBase)[0] || '',
   /** "siemens-energy.com" -> "siemens energy" */
   spoken = site => words(site.split('.')[0]);
+/**
+ * What a claim has to be called to fit: { site, name, said }. Many companies go by their web address, and many claims have no
+ * other name, so "boeing.com", "www.boeing.com/en" and "Booking.com B.V." are a website and a name. said: the site without its
+ * ending, unless that is too short to tell anything.
+ */
+export function claimKeys(kind, label) {
+  const [first, ...rest] = label.trim().split(/,?\s+/),
+    host = hostOf(first),
+    site = kind !== 'org' ? regBase(label) : isHost(host) && (!rest.length || bare(label) === words(host)) ? regBase(host) : '',
+    said = site ? spoken(site) : '';
+  return { site, name: kind === 'org' ? bare(label) : '', said: said.length > 3 ? said : '' };
+}
+/**
+ * (name, website of a claim) -> how it fits: 'same' for this very name or website, 'site' for a website called like the company,
+ * 'name' for a company called like the website, or ''.
+ */
+export function claimFits(kind, label) {
+  const { site, name, said } = claimKeys(kind, label);
+  return (title, web) => {
+    const s = siteOf(title, web),
+      n = isHost(hostOf(title)) ? '' : bare(title);
+    if ((site && s === site) || (name && n === name)) return 'same';
+    if (said && n === said) return 'name';
+    return name && s && [name, said].includes(spoken(s)) ? 'site' : '';
+  };
+}
 /** How a name goes on after its first words: "siemens energy global" -> ["siemens", "siemens energy"]. */
 const starts = s => {
   const w = s.split(' ');
@@ -92,22 +118,20 @@ function under(data, key) {
   return out.sort((a, b) => a - b);
 }
 /**
- * What the index has for a company ("org") or a website: [{ gang, day, land, how }], the newest first. how: 'same' for this very
- * name or website, 'site' for a website called like the company, 'name' for a company called like the website, 'start' for a name
- * that goes on after these words.
+ * What the index has for a company ("org") or a website: [{ gang, day, land, how }], the newest first. how: as in claimFits, and
+ * 'start' for a name that goes on after these words.
  */
 export function findClaims(data, kind, label) {
   const how = new Map(),
-    see = (key, h) => under(data, key).forEach(i => how.has(i) || how.set(i, h));
-  if (kind === 'org') {
-    see('n:' + bare(label), 'same');
-    see('h:' + bare(label), 'site');
-    see('p:' + bare(label), 'start');
-  } else {
-    const site = regBase(label);
-    see('s:' + site, 'same');
-    if (spoken(site).length > 3) see('n:' + spoken(site), 'name');
-  }
+    see = (key, h) => under(data, key).forEach(i => how.has(i) || how.set(i, h)),
+    { site, name, said } = claimKeys(kind, label);
+  if (site) see('s:' + site, 'same');
+  if (name) see('n:' + name, 'same');
+  if (said) see('n:' + said, 'name');
+  // for a company, names that are only alike are worth a look too
+  const alike = name ? [name, said].filter(Boolean) : [];
+  for (const s of alike) see('h:' + s, 'site');
+  for (const s of alike) see('p:' + s, 'start');
   return [...how]
     .sort((a, b) => a[0] - b[0])
     .map(([i, h]) => {

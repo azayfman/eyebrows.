@@ -1,9 +1,12 @@
 // The search of the universe: catalogue numbers in every spelling, planets with and without a space, everyday names, slips of the
 // finger, and what the real search box does with them.
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { SLOW, browser, checks, context, open, serve } from './lib.mjs';
 import { kindsFor } from '../js/universe/hud/kinds.js';
-import { ANSWERS, EVERYDAY, answer, asNumber, key, plain, query, rate, slips } from '../js/universe/names.js';
+import { numbers } from '../js/universe/layers/stars-numbers.js';
+import { ANSWERS, EVERYDAY, answer, asNumber, key, plain, query, rate, slips, starNumber } from '../js/universe/names.js';
+import { CON } from '../scripts/universe/stars-names.mjs';
 import { PLACES } from '../js/universe/look/places.js';
 import { registry } from '../js/universe/items.js';
 const { check, done } = checks('universe-search');
@@ -103,6 +106,61 @@ check(
       got,
     );
   }
+}
+/* ---- star names with the official short forms of the constellations and the usual ones of the Greek letters ---- */
+{
+  const long = w => query(w).long?.key,
+    bad = Object.entries(CON).filter(([id, { of }]) => ['R', 'Alpha', 'α', 'alf', '12', 'V345'].some(x => long(`${x} ${id}`) !== key(`${x === 'α' || x === 'alf' ? 'Alpha' : x} ${of}`))); // prettier-ignore
+  check('all 88 constellations are known by their short form', Object.keys(CON).length === 88 && !bad.length, bad);
+  for (const [typed, name] of [
+    ['bet Ori', 'Beta Orionis'],
+    ['ksi UMa', 'Xi Ursae Majoris'],
+    ['tau Tau', 'Tau Tauri'],
+    ['* alf CMa', 'Alpha Canis Majoris'],
+    ['tet01 Ori C', 'Theta¹ Orionis C'],
+    ['51 Peg b', '51 Pegasi b'],
+    ['eps Eridani', 'Epsilon Eridani'],
+  ])
+    check(`"${typed}" is short for ${name}`, long(typed) === key(name), long(typed));
+  for (const typed of ['Alphasat', 'Mars', 'Leo', 'Col', 'M 31', 'Cen A', 'New Del', 'Alpha Centauri', 'Tau Ceti', 'constructor', 'a constructor'])
+    check(`"${typed}" is not short for a star`, !long(typed), long(typed)); // prettier-ignore
+}
+/* ---- HD and HR numbers ---- */
+{
+  const open = f => gunzipSync(readFileSync(new URL(`../data/universe/core/${f}.gz`, import.meta.url))),
+    b = open('stars-numbers.bin'),
+    no = numbers(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  for (const [of, n, hip] of [
+    ['hd', 48915, 32349], // Sirius
+    ['hr', 2491, 32349],
+    ['hd', 34085, 24436], // Rigel
+    ['hd', 34, 435],
+    ['hd', 150136, 81702],
+    ['hd', 226868, 98298], // from the later part of the catalogue
+    ['hr', 1, 424],
+    ['hr', 9110, 117718],
+  ])
+    check(`${of.toUpperCase()} ${n} is HIP ${hip}`, no[of](n).join() === String(hip), no[of](n));
+  check(
+    'a number that no star here has gives none',
+    !no.hd(35).length && !no.hd(0).length && !no.hr(0).length && !no.hr(99999).length,
+  );
+  // many bright stars have such a number among their names: made another way, and they must agree
+  let same = 0;
+  const other = [];
+  for (const [hip, ...names] of JSON.parse(open('stars-names.json')).names)
+    for (const x of names.slice(0, 2).join('|').split('|')) {
+      const [, of, n] = /^(HD|HR) (\d+)$/.exec(x) || [],
+        l = of && no[of.toLowerCase()](+n);
+      if (l?.includes(hip)) same++;
+      else if (l?.length) other.push([x, hip, l]);
+    }
+  check('the numbers agree with those among the names', same > 12000 && !other.length, [same, other.slice(0, 9)]);
+  check(
+    'what is such a number',
+    ['HD 150136', 'hd150136', 'HD 150,136', 'HDE 226868', 'HR 2491', 'HIP 32349'].every(starNumber) &&
+      !['HD 189733 b', 'HDF 2', 'M31', '34', 'HD'].some(starNumber),
+  );
 }
 check(
   'slips are counted',
@@ -493,6 +551,19 @@ for (const [words, id] of [
   ['w Scorpii', 'star:78933'],
   ['Beta Cygni', 'star:95947'],
   ['Sirius A', 'star:32349'], // and no satellite called Sirius-A
+  // with the short forms of the constellations: some were not found at all, and "Alpha Sco" led to the satellite Alphasat
+  ['VY CMa', 'star:35793'],
+  ['UY Sct', 'gaia:4152993273702130432'],
+  ['Alpha UMa', 'star:54061'],
+  ['α Sco', 'star:80763'],
+  ['Alpha Gem', 'star:36850'],
+  ['bet Ori', 'star:24436'],
+  ['61 Cyg', 'star:104214'],
+  ['Alphasat', 'sat:39215'],
+  // the numbers of two older catalogues. "HD 34" is a star of its own and led to Rigel, HD 34085
+  ['HD 150136', 'star:81702'],
+  ['HD 34', 'star:435'],
+  ['HR 2491', 'star:32349'],
 ]) {
   await type(words);
   const top = page.locator('.ures [role=option]').first();
@@ -506,6 +577,14 @@ for (const [words, id] of [
   const there = await uni('return U.chosen?.id');
   check(`and Enter goes there from "${words}"`, there === id, there);
 }
+await type('HD 35');
+await page.waitForFunction(() => /No star here has/.test(document.querySelector('.ures').textContent), null, { timeout: 8000 * SLOW }).catch(() => {}); // prettier-ignore
+check('a number that no star here has: the box says so', /No star here has the number “HD 35”/.test(await page.innerText('.ures')), await page.innerText('.ures')); // prettier-ignore
+await uni('U.choose(null)');
+await page.keyboard.press('Enter');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+check('and Enter does not lead to another star', !(await uni('return U.chosen?.id')), await uni('return U.chosen?.id'));
 await type('andromida');
 check(
   'it asks whether something else was meant',

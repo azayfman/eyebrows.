@@ -329,6 +329,7 @@ const LATER = [
   'js/universe/layers/pulsars.js',
   'js/universe/layers/rocks.js',
   'js/universe/layers/satellites.js',
+  'js/universe/layers/stars-numbers.js',
   'js/universe/layers/stars.js',
   'js/universe/layers/streaks.js',
   'js/universe/layers/web.js',

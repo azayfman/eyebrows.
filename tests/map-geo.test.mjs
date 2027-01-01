@@ -412,6 +412,38 @@ check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/
 check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
 check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);
 
+/* ---- a name that is not typed to its end ---- */
+const begun = await p.evaluate(async () => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+    want = {
+      // cities of their own names, where another name of a larger city begins in the same way
+      'San Franc': 'San Francisco',
+      'San Francisc': 'San Francisco',
+      'Villa Ma': 'Villa María',
+      Hirosh: 'Hiroshima',
+      Santiag: 'Santiago',
+      Cancu: 'Cancún',
+      // and those that are better known by another one
+      Calcu: 'Kolkata',
+      Saigo: 'Ho Chi Minh City',
+      Bomba: 'Mumbai',
+      Colog: 'Köln',
+      Leningra: 'Saint Petersburg',
+      'Nizhny Novgor': 'Nizhniy Novgorod',
+    },
+    got = await Promise.all(Object.keys(want).map(async q => (await g.localPlaces(q, 4)).map(x => x.name)));
+  return {
+    wrong: Object.entries(want).flatMap(([q, name], i) => (got[i][0] === name ? [] : [[q, name, got[i]]])),
+    santiag: got[4],
+  };
+});
+check('the beginning of a name finds the city of that name before one that only has it as a second one', !begun.wrong.length, begun.wrong); // prettier-ignore
+check(
+  '“Santiag” has no Guayaquil in between',
+  begun.santiag.slice(0, 3).every(n => /^Santiago/.test(n)),
+  begun.santiag,
+);
+
 /* ---- what stands under a layer ---- */
 const twice = await p.evaluate(async () => {
   const at = f => new URL(f, document.baseURI).href,

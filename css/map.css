@@ -20,6 +20,64 @@
   min-height: min(230px, 34vh);
 }
 
+/* the route planner: the question, the answer, and under both what is counted. Beside each other where the board is wide. */
+.planner {
+  container-type: inline-size;
+}
+.plan {
+  display: grid;
+  gap: 12px 24px;
+}
+.plan > * {
+  min-width: 0;
+  scroll-margin-top: 6px;
+}
+@container (min-width: 860px) {
+  .plan {
+    grid-template: auto 1fr / 1fr 1.3fr;
+  }
+  .plan > :nth-child(2) {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+}
+.ends {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 8px 14px;
+}
+.ways .tile {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.ways .tile:hover {
+  border-color: var(--hot);
+}
+.ways .tile[aria-pressed='true'] {
+  border-color: #57e0a5;
+  box-shadow: 0 0 0 1px #57e0a5;
+}
+.turns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: turn;
+}
+.turns .item::before {
+  counter-increment: turn;
+  content: counter(turn);
+  float: left;
+  min-width: 26px;
+  font: 12px/1.7 var(--mono);
+  color: var(--faint);
+}
+.turns .s {
+  padding-left: 26px;
+}
 .routeform label > span {
   display: block;
   font-size: 13px;

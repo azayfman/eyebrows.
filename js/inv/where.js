@@ -270,6 +270,8 @@ const standsIn = (text, names, longer = []) => {
       i = l.findIndex(x => words(x) === 'washington');
     return i >= 0 && !/\b(?:state|law|registered|incorporated|jurisdiction)\b/i.test(key) && (!i || STREET.test(l[i - 1]));
   };
+/** Whether a word of a text, as textOf() gives it, is only the name of a street there. */
+export const onlyStreet = (t, x) => t.includes(` ${x} `) && !standsIn(noStreets(t, x), [x]);
 const BOTH = /\b(?:and|or)\b|[&+]/;
 /**
  * The same for a US state or a province of Canada or Australia. Its letters can mean something else, and its name can be that of a town:

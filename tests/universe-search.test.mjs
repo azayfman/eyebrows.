@@ -482,6 +482,30 @@ await type('Kepler-186f');
 check('the box finds Kepler-186f', /Kepler-186 f/.test((await rows())[0]), await rows());
 await type('pole star');
 check('it says why Polaris was found', /Polaris\s*Pole star/.test((await rows())[0]), await rows());
+// What another reading of the words finds stood below "Did you mean?", and Enter flew to the first guess: from "Algol A" to the country Angola.
+// So these ask the rows that one sees, and where Enter really goes
+for (const [words, id] of [
+  ['Algol A', 'star:14576'],
+  ['Antares A', 'star:80763'],
+  ['m Cephei', 'star:107259'],
+  ['o Ceti', 'star:10826'],
+  ['a Orionis', 'star:27989'],
+  ['w Scorpii', 'star:78933'],
+  ['Beta Cygni', 'star:95947'],
+  ['Sirius A', 'star:32349'], // and no satellite called Sirius-A
+]) {
+  await type(words);
+  const top = page.locator('.ures [role=option]').first();
+  await page
+    .waitForFunction(id => document.querySelector('.ures [role=option]')?.dataset.id === id, id, { timeout: 8000 * SLOW })
+    .catch(() => {});
+  const shown = [await top.getAttribute('data-id'), await page.innerText('.ures')];
+  check(`the first row for "${words}" is ${id}, above every guess`, shown[0] === id, shown);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.ures').hidden, null, { timeout: 8000 * SLOW }).catch(() => {});
+  const there = await uni('return U.chosen?.id');
+  check(`and Enter goes there from "${words}"`, there === id, there);
+}
 await type('andromida');
 check(
   'it asks whether something else was meant',

@@ -99,8 +99,10 @@ const LATIN = {
   z: 'zeta',
 };
 /**
- * Other ways to read typed words, the likely one first: with the Greek letter, and "Algol A" as Algol, whose second star is called Algol B.
- * points: what such a whole name is worth. Something that is called as it was typed has at least 64.
+ * Other ways to read typed words, the likely one first: with the Greek letter, "Algol A" as Algol, whose second star is called Algol B,
+ * and "Beta Cygni" as Albireo, which is Beta¹ Cygni.
+ * points: what such a whole name is worth, and known: how much more when the thing is well known, of 100. Something that is called as it
+ * was typed has at least 64, and 92 with its main name: only Sirius itself comes before a satellite called Sirius-A.
  */
 function otherwise(p) {
   const [, letter, no, rest] = /^([a-z])(\d?) ([a-z]{3}.*)$/.exec(p) || [],
@@ -108,9 +110,10 @@ function otherwise(p) {
     ways = (LATIN[letter] || '')
       .split(' ')
       .filter(Boolean)
-      .map((g, i) => [`${g}${no} ${rest}`, 59 - 4 * i]);
-  if (first) ways.push([first, 62]);
-  return ways.map(([s, points]) => ({ key: squash(s), parts: s.split(' '), number: /\d/.test(s), points }));
+      .map((g, i) => [`${g}${no} ${rest}`, 59 - 4 * i, 4]);
+  if (GREEK.indexOf(p.split(' ')[0]) % 2 > 0) ways.push([p, 59, 4]);
+  if (first) ways.push([first, 62, 40]);
+  return ways.map(([s, points, known]) => ({ key: squash(s), parts: s.split(' '), number: /\d/.test(s), points, known }));
 }
 
 /** What has been typed, ready for comparing. */
@@ -122,7 +125,9 @@ export function query(words) {
   return { raw: fold(words), key: squash(p), parts: one ? [squash(p)] : parts, number: /\d/.test(p), other: otherwise(p) };
 }
 export const maybe = (q, all) =>
-  all.includes(q.key) || (q.parts.length > 1 && q.parts.every(w => all.includes(w))) || !!q.other?.some(o => all.includes(o.key));
+  all.includes(q.key) ||
+  (q.parts.length > 1 && q.parts.every(w => all.includes(w))) ||
+  !!q.other?.some(o => o.parts.every(w => all.includes(w))); // "w Scorpii" is Omega¹ Scorpii
 
 const digit = c => c >= '0' && c <= '9';
 /**

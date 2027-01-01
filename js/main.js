@@ -141,15 +141,10 @@ addEventListener('keydown', e => {
   // the Universe has a card of its own for this key, and hears of it after this
   if (!e.target.closest?.('input, select, textarea, [contenteditable]')) setTimeout(() => e.defaultPrevented || help());
 });
-const sideBtn = btn(
-    'Hide panels',
-    async () => {
-      const m = await import('./map/map.js');
-      sideBtn.textContent = m.worldView().toggleSides() ? 'Show panels' : 'Hide panels';
-    },
-    'ghost sm hide-s',
-  ),
-  resetBtn = btn('Reset map', async () => (await import('./map/map.js')).worldView().reset(), 'ghost sm hide-s');
+const sideBtn = btn('Hide panels', async () => (await import('./map/map.js')).worldView().toggleSides(), 'ghost sm hide-s'),
+  resetBtn = btn('Reset map', async () => (await import('./map/map.js')).worldView().reset(), 'ghost sm hide-s', {
+    title: 'The whole globe, the panels and the usual layers of this section',
+  });
 /* a small light on Settings as long as a newer version waits, because the message about it can be closed */
 const setB = btn('Settings', () => settings(), 'sm');
 addEventListener('hb:update', () => {
@@ -301,7 +296,9 @@ async function build(area) {
       document.head.append(h('link', { rel: 'preconnect', href: 'https://' + u, crossOrigin: 'anonymous' }));
     const m = await import('./map/map.js');
     const w = m.worldView();
-    if (w.sidesOff) sideBtn.textContent = 'Show panels';
+    const sides = () => (sideBtn.textContent = w.sidesOff ? 'Show panels' : 'Hide panels');
+    sides();
+    addEventListener('hb:sides', sides);
     return { el: w.el, open: s => w.open(MODULES[s] ? s : 'world'), drawn: w.drawn };
   }
   if (area === 'astro') return (await import('./astro/astro.js')).astro();

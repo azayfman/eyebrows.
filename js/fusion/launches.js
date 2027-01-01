@@ -213,6 +213,7 @@ function around(s) {
     return [{ said, before, after, stop, helped, of }];
   });
 }
+const WHEN_NEXT = new RegExp(`\\b(?:next|soon|later|upcoming|in (?:the|${MONTHS.join('|')})|from|(?:this|next) (?:month|year|spring|summer|autumn|fall|winter))\\b`); // prettier-ignore
 const plainly = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* Where a launch is named: its title, who flies it, its site, and what it is for. The long text has too many everyday words. */
 const nameplates = new WeakMap();
@@ -250,16 +251,25 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
       ENDS_THING.test(before.slice(-2).join(' '))
     )
       return true;
-    // "UN mission launches in Haiti", "EU launches naval mission". "EU launches in January" are rockets that start there
+    // "UN mission launches in Haiti", "EU launches naval mission". "EU launches in January" are rockets that start there, and a mission
+    // can have the name of what flies: "EU launches Metop mission"
     if (
       [who, after.at(-1)].some(w => /^missions?$/.test(w)) &&
       !names.all.length &&
       before.some(w => ON_EARTH.test(w)) &&
-      !apart(false, /\bmissions?\b/g)
+      !apart(false, /\bmissions?\b/g) &&
+      !after.slice(0, -1).some(w => w === 'weather' || (w.length > 3 && pool.some(i => hasWord(nameplate(i), w))))
     )
       return true;
-    // "What's the EU launching?" asks for its plans
-    if (said === 'launching' && /^(eu|european union)$/.test(before.join(' ')) && /\bwhat\b/.test(s) && !apart(false, /$/)) return true; // prettier-ignore
+    // "What's the EU launching?" asks for its plans, and "What is the EU launching next?" for its rockets
+    if (
+      said === 'launching' &&
+      /^(eu|european union)$/.test(before.join(' ')) &&
+      /\bwhat/.test(s) &&
+      !WHEN_NEXT.test(s.slice(s.indexOf(said))) &&
+      !apart(false, /$/)
+    )
+      return true;
     // those who make rockets do other things as well, and "Vulcan" can be a company too. "Falcon 9 launches Turksat"
     if (!verb || !after.length || (rocket && !(own?.rocket && own.plain))) continue;
     if (!(of || (who ? !/^\d/.test(who) && (who === 'mars' || !KINDS.test(who)) : /^who(ever)?$/.test(stop)))) continue;

@@ -297,6 +297,25 @@ const jobs = [
       };
     }, way);
     check('on a phone a way is whole above its board', r.from >= r.buttons - 1 && r.to <= r.board + 1 && r.to - r.from > 25, r);
+    // what was chosen on the map does not go behind the board when one comes back to it
+    await p.evaluate(at => S.select({ title: 'A reader', layer: 'Test' }, at), [way[0], way[1]]);
+    await until(p, () => document.querySelector('.mapview').dataset.sheet === 'item' && !S.map.isMoving());
+    await p.locator('.mobtabs [data-k=board]').tap();
+    check(
+      'on a phone a chosen thing stays in sight above the board',
+      await until(
+        p,
+        at => {
+          const y = S.map.getCanvas().getBoundingClientRect().top + S.map.project(at).y;
+          return (
+            !S.map.isMoving() &&
+            y > document.querySelector('.strip').getBoundingClientRect().bottom &&
+            y < document.querySelector('.board').getBoundingClientRect().top
+          );
+        },
+        [way[0], way[1]],
+      ),
+    );
     await ctx.close();
   },
   /* an iPhone held sideways */

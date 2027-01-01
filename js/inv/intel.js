@@ -23,6 +23,7 @@ import * as G from './model.js';
 import { clean } from './model.js';
 import { guess, valid, regBase, SAMPLE } from './kinds.js';
 import { byId, posts, newsAbout, pagesLeft } from './lookups.js';
+import { short } from './ask.js';
 import { results, reveal, fileName, silent, waitingFor } from './results.js';
 import { aboutNumber } from './ships.js';
 import { isMilitary, planeType } from '../map/planes.js';
@@ -740,7 +741,7 @@ function stream(title, intro, ph, load, cols, kind) {
           {
             url: r.url,
             by: r.site || r.src,
-            facts: { Title: (r.text || r.t || '').slice(0, 200), Author: r.who, Paper: r.src, Date: when(r.at) },
+            facts: { Title: short(r.text || r.t || ''), Author: r.who, Paper: r.src, Date: when(r.at) },
           },
           { node: n, rel: kind, c, maybe: c < 2 },
         );
@@ -868,7 +869,7 @@ const socmint = () =>
         f: r =>
           h(
             'div',
-            r.text.slice(0, 400),
+            short(r.text, 400),
             h('div', { class: 'fine' }, `${r.who} on `, link(r.site, r.url), r.likes ? `, ${num(r.likes)} likes` : ''),
           ),
       },
@@ -889,7 +890,7 @@ function newsint() {
           h(
             'div',
             link(r.t, r.url),
-            h('div', { class: 'fine' }, r.src, r.cc && ', ' + r.cc, r.text && '. ' + r.text.slice(0, 180)),
+            h('div', { class: 'fine' }, r.src, r.cc && ', ' + r.cc, r.text && '. ' + short(r.text, 180)),
           ),
       },
     ],

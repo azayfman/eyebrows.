@@ -174,6 +174,37 @@ export const BOARDTABS = [
   ['humanitarian', 'plans', 'UN aid plans', 'humanitarian aid'],
 ];
 
+/** Map layers: what else people call them. */
+export const LAYERNAMES = {
+  surv: ['cctv', 'surveillance cameras'],
+  alpr: ['plate readers', 'number plate readers', 'alpr', 'anpr'],
+  cams: ['webcams', 'traffic cams'],
+  cells: ['cell towers', 'phone masts', 'mobile masts'],
+  cables: ['undersea cables', 'submarine cables', 'sea cables'],
+  dcs: ['server farms'],
+  ransom: ['hacked companies'],
+  night: ['night lights'],
+  rain: ['weather radar'],
+  aurora: ['northern lights', 'southern lights'],
+  launches: ['rockets'],
+  choke: ['straits', 'suez canal', 'panama canal'],
+  ports: ['harbours', 'harbors'],
+  plants: ['power stations', 'nuclear power', 'reactors'],
+  ships: ['vessels', 'boats'],
+  planes: ['planes', 'airplanes', 'flights'],
+  rad: ['radioactivity', 'geiger counters'],
+  quakes: ['quakes', 'seismic activity'],
+  fires: ['wildfires', 'forest fires'],
+  gdacs: ['floods', 'cyclones', 'hurricanes', 'typhoons'],
+  tv: ['tv', 'television'],
+  mil: ['military planes'],
+  milsites: ['military bases'],
+  front: ['war in ukraine'],
+  gps: ['gps jamming', 'gps spoofing'],
+  who: ['diseases', 'epidemics'],
+  crimelive: ['police calls'],
+};
+
 /** In the Settings window: [name, other names…] */
 export const SETTINGS = [
   ['Settings', 'preferences', 'options'],

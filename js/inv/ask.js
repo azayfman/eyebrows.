@@ -98,3 +98,6 @@ export function mentions(name) {
 /** Text from a source that sends HTML, without the HTML. */
 export const plain = s => new DOMParser().parseFromString(s || '', 'text/html').body.textContent.trim();
 export const list = (a, n = 5) => a.slice(0, n).join(', ') + (a.length > n ? ` and ${a.length - n} more` : '');
+/** A long text ends after a whole word, with a sign that there is more: half a version number or amount would be a wrong one. */
+export const short = (s, most = 200) =>
+  s?.length > most ? s.slice(0, most + 1).replace(/[\s,;]+\S*$/, '').slice(0, most) + ' …' : s; // prettier-ignore

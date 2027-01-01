@@ -304,11 +304,21 @@ async function outages(ctx, arg) {
   };
   const read = async (cc, days) => {
     const now = Math.floor(Date.now() / 6e5) * 600,
-      from = now - days * 86400,
+      // over a long time each point is the average of a day, so it starts with a whole one
+      from = (days > 7 ? Math.floor(now / 86400) * 86400 : now) - days * 86400,
       back = Math.max(days, 90),
-      o = { timeout: 50000 };
+      o = { timeout: 50000 },
+      most = 92 * 86400, // IODA gives the signals of less than 100 days in one answer
+      starts = Array.from({ length: Math.ceil((now - from) / most) }, (_, i) => from + i * most);
     const [sig, ev, sum] = await Promise.allSettled([
-      ioda(`signals/raw/country/${cc}?from=${from}&until=${now}&maxPoints=400`, o),
+      Promise.all(
+        starts.map(a =>
+          ioda(
+            `signals/raw/country/${cc}?from=${a}&until=${Math.min(a + most, now)}&maxPoints=${Math.ceil(400 / starts.length)}`,
+            o,
+          ),
+        ),
+      ),
       // the others are asked about as well, because only they show which drops are a fault of the measuring
       ioda(
         `outages/events?entityType=country&entityCode=${[...new Set([cc, ...WITNESSES])]}&from=${now - back * 86400}&until=${now}&limit=5000`,
@@ -319,16 +329,21 @@ async function outages(ctx, arg) {
     if (sig.reason && ev.reason && sum.reason) throw sig.reason;
     const span = sum.value ? Math.round((sum.value.until - sum.value.from) / 86400) : 28,
       N = { bgp: 'var(--c1)', 'ping-slash24': 'var(--c2)', 'merit-nt': 'var(--c3)', gtr: '#e3c34d' };
-    const series = (sig.value?.data.flat() || [])
-      .filter(s => N[s.datasource])
-      .map(s => {
-        const top = Math.max(...s.values.filter(v => v != null)) || 1;
-        return {
-          name: SIGNALS[s.datasource],
-          color: N[s.datasource],
-          points: s.values.map((v, i) => [(s.from + i * s.step) * 1e3, v == null ? null : (v / top) * 100]),
-        };
-      });
+    const all = (sig.value || []).flatMap(x => x.data.flat()),
+      series = Object.keys(N)
+        .map(id => {
+          const at = new Map(); // where two answers meet, the later one has the whole of that day
+          for (const s of all)
+            if (s.datasource === id)
+              s.values.forEach((v, i) => {
+                const t = s.from + i * s.step;
+                // the average of a day that has only begun says more about the hour than about the day
+                if (t + s.step <= now) at.set(t * 1e3, v);
+              });
+          const top = Math.max(0, ...at.values()) || 1;
+          return { name: SIGNALS[id], color: N[id], points: [...at].map(([t, v]) => [t, v == null ? null : (v / top) * 100]) };
+        })
+        .filter(s => s.points.length);
     return [
       h('h3', 'Independent signals, as a share of their highest value'),
       part(sig, 'The signals', () =>
@@ -341,7 +356,7 @@ async function outages(ctx, arg) {
         { class: 'cols2' },
         h(
           'div',
-          h('h3', 'Past drops here, largest first'),
+          h('h3', `Past drops here, last ${back === 365 ? 'year' : back + ' days'}, largest first`),
           part(ev, 'The list of past drops', v => {
             const { own, left } = ofOne(cc, v.data || [], sum.value?.rows),
               weak = x => x.datasource.startsWith('merit'),

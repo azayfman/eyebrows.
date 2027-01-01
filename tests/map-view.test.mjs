@@ -454,6 +454,7 @@ const jobs = [
           };
         },
       });
+      S.viewData.flockother.box = null; // so that the part in view is asked for again
       S.map.jumpTo({ pitch: 60, zoom: 14 });
     });
     const sameNumber = () =>

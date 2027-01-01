@@ -3,61 +3,83 @@
 import { km } from '../core/geo.js';
 import { RANK, armed, burning, groupOf } from './groups.js';
 import { there } from './time.js';
-import { plain, said, squeeze, told } from './words.js';
+import { discreet, plain, said, squeeze, told } from './words.js';
 
 const DAY = 864e5;
 
 /* ---- what is left out, and why ---- */
+// The name of a crime outweighs the other words beside it: "Robbery, ambulance called", "Leaving the scene, failure to render assistance" and
+// "Assault on medical personnel" are crimes, and no calls about health and no daily work.
+const CRIME = new RegExp(
+    [
+      // against people
+      /assault|batter(y|ed|ing)|robb(er|ing)|homicid|murder|manslaughter|shoot|\bshots?\b|gunshot|\bstab(b|\b)|strang(l|ul)|mayhem|tortur|kidnap|abduct|hostage|hijack|carjack|cruel|neglect|endanger|harm ?\/ ?death|menac|harass|intimidat|stalk|extort|blackmail/,
+      /(?<!(substance|drug|alcohol) )\babus(e|ing)\b|(?<!life.)\bthreat|traffick|\brap(e|es|ist)\b|sodom|fondl|molest|lewd|lascivious|incest\b|sexual(ly)? (assault|abuse|batter|penetr|contact|act|impos|misconduct|exploit|intercourse)|oral cop|indecen|obscen|porn|voyeur|peeping|prostitut|pimping|pander/,
+      /weapon|fire ?arms?\b|f\/ ?arm|\bguns?\b|\bknife|\barmed\b|ammunition|explosive|\bbomb/,
+      // against property
+      /theft|thie(f|ves)|larcen|\bstole|steal|burgl|break.?in\b|breaking|housebreak|shoplift|fraud|forge|counterfeit|swindl|embez|launder|brib|arson|vandal|damag|mischief|trespas/,
+      // against the police and the courts
+      /false (info|report|rpt|statement|pretense|id\b|drug)|perjur|tamper|interfer|obstruct|resist(ing)?\b|\bevad|\belud|\bfle(e|d)\b|flight|escap|conspir|contraband|unlawful|illegal|fail\w*(,)? to (appear|obey|comply|seek)|\bgangs?\b|solicit(?! assist)|gambl/,
+      // on the road, and with drugs
+      /\bd[uw]ii?\b|\bdrunk|\binfluence\b|reckless|careless|\bdriv(e|ing)\b|hit.{1,5}(run|skip)|(leav\w*|left|fail\w*).{0,20}(scene|accident|aid\b)|narcotic|phencyclidine|controlled subst|distribut|possess(ion|ing)?\b(?! of prop)/,
+    ]
+      .map(r => r.source)
+      .join('|'),
+    'i',
+  ),
+  // a crash is none, but nobody's health and no daily work either, and neither is a quarrel
+  CRASH = /\baccident\b|crash|collision|\bmv[aci]\b|struck/i,
+  QUARREL = /disturbance\b|disorderly|\bfight|\baffray|dispute|quarrel|\bbit(e|ten)\b/i;
 // Calls about somebody's health are no crimes, and neither are missing or homeless people. Publishers send some of them all the same.
+// These words count whatever stands beside them:
 const HEALTH =
-    /suicid|psychi|\bill (person|subject|party|man|woman|adult)|(person|subject|party) (is )?ill\b|^ill$|overdose|substance abuse|aid(ed)? (response|case)|aid and transport|\bcrisis\b|nurseline|\bamr\b|baker act|marchman|protect(ive)? custody|protective service|runaway|welfare (check|concern)|well ?being check|health and welfare|(subject|person|man) down|check.{0,12}(welfare|well ?being)|behaviou?r(al)? (health|check)|missing (person|juvenile|child|adult)|(person|people) (lost|missing)|homeless|transient problem|\bcit\b|dead (body|person)|^body$|\bdoa\b|d\. ?o\. ?a\.|\bcorpse/i,
-  // these are also words for people who were attacked at work, and for what is done to somebody
-  CARE = /medical|\bmental|emotional|\bsick\b|\bems\b|\bmedics?\b|paramedic|ambulance/i,
-  AGAINST =
-    /assault|batter|obstruct|interfer|resist|threat|harass|intimidat|stalk|menac|theft|larcen|fraud|cruel|abuse|structure fire/i,
-  // a death or an injury that nobody has explained is about somebody's health; one in a crash or by a crime is not
-  HURT = /\ba?deaths?\b|injured (person|party)/i,
-  CAUSED =
-    /homicid|murder|manslaughter|abuse|assault|shoot|stab|crash|collision|accident(?!al)|\brun\b|caus(es|ed|ing)\b|driv|impaired|operat|vehic|traffic|evad|threat/i,
+    /suicid|self.?(harm|mutil|inflict)|psychi|mental(ly)? (ill|health(?! (restrict|facility$))|patient|disorder(?! prohib)|disturb|subject|person|commit|detain|transp|evaluat)|\bcrisis\b|nurseline|behaviou?r(al)? (health|check)|\bcit\b|\bmcot\b|overdose|naloxone|\bnarcan\b|\bill (person|subject|party|man|woman|adult)|(person|subject|party) (is )?ill\b|^ill$|(subject|person|man|woman) down|\bsick (person|assist|\/)|injured ?\/ ?(sick|ill)|aid(ed)? (response|case)|aid and transport|\bamr\b|baker act|marchman|emergency (certificate|hospitali|transport)|welfare (check|concern)|check.{0,12}(welfare|well ?being)|well ?being check|health and welfare|runaway|missing (person|juvenile|juv\b|child|adult|vulnerable|elder)|(person|people) (lost|missing|found)|(found|lost) (person|elderly|child|adult)/i,
+  // and these only where no crime is named
+  CARE =
+    /medical|medics?\b|paramedic|\bems\b|^med$|ambulance|working code|cardiac|\bmental|emotional|\bsick\b|substance abuse|protect(ive)? custody|protective service|child welfare|\bdcf\b|homeless|unhoused|transient (problem|$)|deceased|dead (body|person)|^body$|\bdoa\b|d\. ?o\. ?a\.|corpse|drown|^casualty( report)?$|\ba?deaths?\b|injured (person|party)/i,
+  // who died or was hurt on the road, or by what somebody did, is no case of illness
+  CAUSED = /\brun\b|caus(es|ed|ing)\b|impaired|operat|vehic|traffic/i,
   UNEXPLAINED =
-    /(unexplained|unattended|undetermined|unknown|natural|sudden|accidental|apparent).{0,12}death|death.{0,25}(unexplained|undetermined|unknown|natural)/i,
+    /(unexplained|unattended|undetermined|unknown|natural|sudden|accidental|apparent).{0,12}death|death.{0,25}(unexplained|undetermined|unknown|natural|accidental)|unclassified death/i,
+  WOUND = /\bshot\b|stabbed/i,
   // what people have to do because of an old sentence
   REGISTER =
-    /\bsex(ual)? offender\b(?! assault)|regist.{0,30}(sex|offend)|(sex|offend).{0,30}regist|update of regist|30 day update/i,
+    /\b(sex(ual)?|career|gun|violent|arson) (offender|registrant)s?\b(?! assault)|\bsex(ual)? off(en[cs]es?)?\b.{0,12}\b(fail|fl|reg|trans(ient)?|290|upd|duty|comply)|regist.{0,30}(sex|offend|arsonist)|(sex|offend|arsonist).{0,30}regist|update of regist|30 day update|\b290 (viol|reg)|^(tran(sient)?|registrant)\b.{0,12}\bfails?\b|fail\w* to regist(er)?\b(?! vehicle)|violation after incarceration/i,
   // where the publisher gives exact addresses, these would point at the home of somebody who was hurt
   HOME =
-    /\bsex|rape|molest|sodomy|incest|fondl|indecent|child|juvenile|\bminor\b(?!\)|.{0,4}(injur|damage|accident|crash|collision|traffic|hurt|offen[cs]e))|under age|domestic|intimate|family/i,
+    /\bsex|rape|molest|sodomy|incest|fondl|indecent|child|juvenile|\bminor\b(?!\)|.{0,4}(injur|damage|accident|crash|collision|traffic|hurt|offen[cs]e))|under age|domestic|intimate|family|peeping|voyeur|porn|human traff/i,
   NOT_HOME = /outside the family|\bnon.{0,3}family/gi,
-  // what the police write down that is no crime: no offence, or nothing that was reported
-  NO_CRIME =
-    /non-?criminal|\bno offen[cs]e\b|not reportable|unfounded|case closure|courtesy report|^investigate (person|property)|\btow(ed|s)?\b|impound|vehicle misplaced|roadside test|alcohol influence report|license application/i,
-  // the daily work of the police, which is no event
+  // what the publisher itself calls no crime
+  NO_CRIME = /non[- ]?crim(e|inal)\b|\bno offen[cs]e\b|\bnot? a? ?crime\b|unfounded|voided offen[cs]e/i,
+  // The daily work of the police, which is no event. These words count whatever stands beside them, because what is meant then has been
+  // told before or happened elsewhere:
   ROUTINE =
-    /follow.?up|supplement(al)? information|added to an earlier report|(traffic|vehicle|subject|person|pedestrian|bicycle|bike|t) stops?\b|suspicious stop|traffic (check|violation cite|enforce|detail|post)|^(traffic )?tickets\b|\bcites?\b|citation|parking enforce|direct(ed)? (traffic|patrol)|selective enforce|(foot|extra|intensive|special|area) patrol|patrol (request|check)|(business|building|area|security|status|premise|property|house|vehicle|bar|location|registration) checks?\b|comm(unity)? (polic|engag|enhanc|orient)|school emphasis|(?<!public )administrati(on|ve)|other admin\b|(paper|subpoena|court order|civil|warrant).{0,3}servi[cn]|^servic(e|ing),? civil|serve (court|paper|warrant)|to be served|\boop service|\bsubpoena\b|probation search|photo radar|speed trap|^info(rmation)?\b|criminal information|information (only|for officer)|(police|general) (information|inquiry)|phone message|walk.?in report|(lost|found|missing|safekeeping|pick ?up).{0,11}propert|^recovered propert|propert.{0,11}(lost|found|missing|pick)|lost (or stolen )?report|lost article|loss report|\bassist(?!ing or)|other agency|meet w|tow (truck|report)|^(prisoner|aid and )?.?transport|prisoner|wagon|(911|9-1-1).{0,14}(hang|open|disc|unable|unknown)|hang.?up|officer initiated|(pedestrian|public|pr|police) contact|escort|attempt to (locate|contact)|\btest\b|stand.?by\b|(keep|preserve) the peace|station response|public works|special (detail|event|assignment)|^detail$|guard detail|off duty|out of service|train(ing)?$|maintenance|report writing|^phone$|meet the citizen|^pick-up$|^traffic control$|^(meal|lunch|break)( break)?$|^want officer|^fixed post|meet(ing)? (with )?(city|citizen)|city employee/i,
-  SAYS_NOTHING = /^(all )?others?\b|^misc|^kind not/i;
+    /^(\w+[ -]+)?follow.?up|^followt|(?<!must be )suppl(ement(al)?)?\b|added to an earlier report|(traffic|vehicle|subject|person|pedestrian|bicycle|bike|\bt) stops?\b|suspicious stop|^info(rmation)?\b|criminal information|information (only|for officer|call)|(police|general) (information|inquiry)|\binfo only|(foot|extra|intensive|special|area|emphasis|bike|directed)\b( \w+)? patrol|patrol (request|check|watch)|selective enforce|(business|building|area|security|status|premise|property|house|residence|vehicle|bar|location|registration) checks?\b|stand.?by\b|(warrant|paper|subpoena|court order|civil).{0,3}servi[cn]|to be served|^serv(e|ice of) |^(urgent )?assist\b(?! act)|assist (other|outside) agenc|agency (assist|backup)|(911|9-1-1).{0,14}(hang|open|disc|unable|unknown|abandon|duplicate|misdial|wrong|no pd|information)|hang.?up|guard detail|kit processing/i,
+  // and these only where no crime is named
+  DUTY =
+    /traffic (check|violation cite|violation tow|enforce|detail|post)|^(traffic )?tickets\b|\bcites?\b|\bcitations?\b|parking enforce|direct(ed)? (traffic|patrol|assignment)|comm(unity)? (polic|engag|enhanc|orient)|school emphasis|(?<!public )administrati(on|ve)|other admin\b|^servic(e|ing),? civil|civil process|\boop service|\bsubpoena\b|probation (search|check)|^(c5 )?surveillance$|^repo$|photo (radar|enforce)|speed trap|phone (message|calls?$)|^call by phone|walk.?in report|(lost|found|missing|safekeeping|pick ?up).{0,11}propert|^recovered propert|propert.{0,11}(lost|found|missing|pick|misplaced|located)|lost report|lost article|loss report|vehicle,? misplaced|\bassist\b|(citizen|traffic|public|unit|agency|investigation ?\/|helicopter) (needs )?assistance|request for assistance|service to other|service other|other agency|meet w|^meet$|\bv?tow(ed|s)?\b|impound|courtesy report|case closure|^prisoner$|prisoner.{0,12}(transp|pick|\bpu\b|suspect)|(detention|response|^|aid and|mental|suspect|police) ?transport( \W|$)|transport prisoner|wagon|officer initiated|self.initiated|flag(ged)? down|(pedestrian|public|pr|police|counter|media|public relation) contact|media request|simulcast|escort\b|attempt to (locate|contact)|^(\w+: ?)?(cad )?test(ing)?( (call|event|entry|only|police))?$|(keep|preserve) the peace|station response|roadside test|alcohol influence report|license application|public works|special (detail|event|assignment)|^detail$|off duty|out of service|\btraining$|maintenance|report writing|^phone$|meet the citizen|^pick-up$|^back.?up( request)?$|^traffic control$|^(meal|lunch|break)( break)?$|^want officer|^fixed post|meet(ing)? (with )?(city|citizen)|city employee|^investigate (person|property)$|female officer|vacation watch|cross report|problem solving/i,
+  SAYS_NOTHING = /^(all )?others?\b|^misc|^kind not|^administrative/i,
+  // titles that say how a case is counted or came in, and not what it is
+  HOLLOW = /^(kind not |not reportable\b|station response$|investigate (person|property)$)/i;
+const event = texts => texts.some(t => CRIME.test(t) || CRASH.test(t) || burning(t));
 /* Why a report is left out: 'home', 'health', 'none' (no crime) or 'daily'. exact: whether the publisher names houses. '' when it is not. */
 function out({ what, detail, exact }) {
   const both = [what, detail],
     says = words => both.some(t => words.test(t));
   if (exact && both.some(t => HOME.test(t.replace(NOT_HOME, '')))) return 'home';
-  if (
-    says(HEALTH) ||
-    says(REGISTER) ||
-    says(UNEXPLAINED) ||
-    (says(HURT) && !says(CAUSED)) ||
-    both.some(t => CARE.test(t) && !AGAINST.test(t))
-  )
-    return 'health';
+  if (says(HEALTH) || says(REGISTER) || (says(UNEXPLAINED) && !says(WOUND))) return 'health';
+  if (says(CARE) && !event(both) && !says(QUARREL) && !says(CAUSED)) return 'health';
   if (says(NO_CRIME)) return 'none';
   // the description only counts when the title says nothing
-  return ROUTINE.test(what) || (SAYS_NOTHING.test(what) && ROUTINE.test(detail)) ? 'daily' : '';
+  const title = SAYS_NOTHING.test(what) ? both : [what];
+  return title.some(t => ROUTINE.test(t)) || (title.some(t => DUTY.test(t)) && !event(title)) ? 'daily' : '';
 }
 /** The reasons in words, in the order in which they are given. */
 export const WHY = [
   ['health', 'about somebody’s health, a death that is not explained, or missing or homeless people'],
   ['home', 'domestic, sexual and juvenile cases, because this list gives exact addresses'],
-  ['none', 'no crime, says the publisher itself, such as towed cars'],
-  ['daily', 'daily work, such as traffic stops, patrols and lost property'],
+  ['none', 'what the publisher itself calls no crime'],
+  ['daily', 'daily work, such as traffic stops, towed cars, patrols, lost property and additions to earlier reports'],
 ];
 
 /* ---- places ---- */
@@ -202,10 +224,15 @@ export function tidy(s, got, at, far) {
     let what = said(r.what),
       more = told(r.detail);
     // a title that says nothing gives way to a description that does
-    if ((!what || NAMELESS.test(what)) && more) [what, more] = [more, ''];
+    if ((!what || HOLLOW.test(what)) && more && !HOLLOW.test(more)) [what, more] = [more, ''];
     what ||= 'Kind not stated';
+    const reason = out({ what, detail: more, exact });
+    what = discreet(what);
+    more = discreet(more);
     const place = plain(r.place),
-      detail = more.toLowerCase() === what.toLowerCase() ? '' : more,
+      // "Gas leak | Fire" and "Fire alarm | Fire" name the service that comes, and nothing that burns
+      heading = /^fire$/i.test(more) && !SAYS_NOTHING.test(what),
+      detail = heading || more.toLowerCase() === what.toLowerCase() ? '' : more,
       group = groupOf(what, detail),
       one = {
         id,
@@ -228,7 +255,7 @@ export function tidy(s, got, at, far) {
         where,
         exact,
         state: plain(r.state),
-        out: out({ what, detail, exact }),
+        out: reason,
       };
     if (one.out === 'home' && one.case) homes.add(one.case);
     found.push(one);

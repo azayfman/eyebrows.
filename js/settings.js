@@ -78,7 +78,7 @@ export function show(at) {
       caseLock.on()
         ? [
             h('b', 'Your cases and evidence are locked.'),
-            ' While they are, only how many there are and how large they are can be seen. Settings, watch words and briefings still lie open in this browser for whoever uses it, and for ',
+            ' While they are, only how many there are, how large they are and their case numbers can be seen, and a case number holds the day the case was started. Settings, watch words and briefings still lie open in this browser for whoever uses it, and for ',
           ]
         : [
             h('b', 'Cases, evidence and settings lie open in this browser.'),

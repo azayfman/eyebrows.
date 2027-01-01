@@ -129,7 +129,8 @@ export const LONG = 60 * 60e3;
 
 /**
  * Cameras from everywhere, as wallOf().show() takes them: one of each owner in turn, and where it is day. Those with video come first,
- * or with still those with a picture, for a wall where no video starts by itself.
+ * or with still those with a picture, for a wall where no video starts by itself. There the videos of YouTube come after
+ * all others: nobody can take a picture out of its player, so their tiles stay empty until they are pressed.
  */
 export function mix(some, { still = false } = {}) {
   const now = Date.now(),
@@ -149,7 +150,9 @@ export function mix(some, { still = false } = {}) {
   }
   const each = [...groups.values()].map(g => g.sort((a, b) => a.n - b.n)).sort((a, b) => Math.floor(a[0].n) - Math.floor(b[0].n));
   const rounds = Math.max(0, ...each.map(g => g.length));
-  return Array.from({ length: rounds }, (_, i) => each.map(g => g[i]).filter(Boolean)).flat();
+  const all = Array.from({ length: rounds }, (_, i) => each.map(g => g[i]).filter(Boolean)).flat(),
+    blank = o => still && o.x.view && !o.x.r[3];
+  return [...all.filter(o => !blank(o)), ...all.filter(blank)];
 }
 export const away = k => (k == null ? '' : `, ${dist(k)} away`);
 

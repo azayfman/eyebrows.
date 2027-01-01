@@ -3,6 +3,9 @@ import { fold } from '../core/dom.js';
 import { EVERYDAY, WHY, apart, asNumber, joined, maybe, query, rate, slips, without } from './names.js';
 
 const BARE = /^(asteroid |planet |no\.? |number )?[\d,]+$/; // a number without a catalogue
+/* The kinds of what goes round the Sun with a number of its own. */
+const ROCKS = new Set(['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'dwarf']);
+
 export function registry() {
   const byId = new Map(),
     sources = [], // for catalogues that are too large to hold as objects
@@ -202,10 +205,19 @@ export function registry() {
      */
     async hits(words, n = 30, stale = () => false, patient = true) {
       words = asNumber(words);
-      const q = query(words);
+      // "asteroid 50001" is a rock, and not the satellite with that number, also while its part of the catalogue is still on its way
+      const rock = /^asteroid (\d+)$/.exec(words)?.[1],
+        q = query(rock || words),
+        full = rock && query(words),
+        best = (names, rank, begin) => {
+          const a = fit(q, names, rank, begin),
+            b = rock && fit(full, names, rank, begin);
+          return b && !(a?.[0] >= b[0]) ? b : a;
+        };
       if (!q.key) return [];
       const got = new Map(), // id -> [points, by, points of the name alone, item]
         put = (x, f) => {
+          if (rock && !ROCKS.has(x?.kind)) return;
           if (x && f && !(got.get(x.id)?.[0] >= f[0])) got.set(x.id, [...f, x]);
           if (f?.[2] >= 20) begun = true;
         };
@@ -213,7 +225,7 @@ export function registry() {
       for (const x of byId.values()) {
         let all = own.get(x);
         if (!all) own.set(x, (all = joined(namesOf(x))));
-        if (maybe(q, all)) put(x, fit(q, namesOf(x), x.rank || 0));
+        if (maybe(q, all)) put(x, best(namesOf(x), x.rank || 0));
       }
       const done = new Set(),
         scan = async s => {
@@ -225,22 +237,22 @@ export function registry() {
               // one letter fits nearly everything; what is typed next must not wait for that
               if (i % 500 === 0) await breath(20);
               if (stale()) return;
-              const f = maybe(q, all[i]) && fit(q, apart(s.named.of(i)), s.named.rank(i), s.named.begin);
+              const f = maybe(q, all[i]) && best(apart(s.named.of(i)), s.named.rank(i), s.named.begin);
               if (f) few.push([f, i]);
             }
             // only the best become items
             for (const [f, i] of few.sort((a, b) => b[0][0] - a[0][0]).slice(0, n)) put(s.named.item(i), f);
           }
           for (const x of (await s.search?.(fold(words), n)) || [])
-            put(x, fit(q, namesOf(x), x.rank || 0) || [15 + (x.rank || 0), undefined, 0]);
+            put(x, best(namesOf(x), x.rank || 0) || [15 + (x.rank || 0), undefined, 0]);
         };
       for (const s of [...sources]) await scan(s);
       if (stale()) return [];
-      if (!begun && patient) {
+      if (!begun && patient && !rock) {
         await R.fetchLater();
         for (const s of [...sources]) if (!done.has(s)) await scan(s);
       }
-      if (!got.size) {
+      if (!got.size && !rock) {
         const less = without(words);
         if (less) return R.hits(less, n, stale, patient);
       }

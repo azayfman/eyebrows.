@@ -28,7 +28,7 @@ import { events, spanOf } from './timeline.js';
 import { anew, caseList } from './caselist.js';
 import { showCase } from './onmap.js';
 import { PARTS, originText, pictures, report, reportPage } from './report.js';
-import { check, checksFor, isChecking, EVERY } from './watch.js';
+import { check, checksFor, isChecking, saw, show as showWatched, unseen, unseenCases, EVERY } from './watch.js';
 import { hasClaude, into, needKey, price } from '../core/claude.js';
 import { linkForm } from './linkform.js';
 import { copyBox } from './copies.js';
@@ -170,8 +170,18 @@ export function caseTab() {
         set(fromB, o && h('p', { class: 'note origin' + (o.asked ? '' : ' warn') }, originText(o)));
       };
     drawFrom();
-    const watchB = h('div'),
-      drawWatch = () => anew(watchB, () => set(watchB, watched()));
+    let lately = [];
+    const watchB = h('div', { class: 'watchbox' }),
+      drawWatch = () => {
+        lately = [...new Set([...lately, ...unseen(c.id)])];
+        anew(watchB, () => set(watchB, otherB, watched(lately)));
+      },
+      otherB = h('div');
+    // once they are really on screen, they no longer count as new on the button of this section
+    new IntersectionObserver(l => l.some(x => x.isIntersecting) && !document.hidden && setTimeout(() => saw(c.id), 1500), {
+      threshold: 0.2,
+    }).observe(watchB);
+    others(otherB);
     drawCount();
     drawWatch();
     live = [name.fresh, aim.fresh, sum.fresh, grp.fresh, drawCount, drawFrom, drawWatch, () => (st.value = c.status)];
@@ -271,7 +281,24 @@ export function caseTab() {
     location.hash = '#/investigate/graph';
     (await import('./desk.js')).ask('graph', r.id);
   }
-  function watched() {
+  /** Other cases in which something changed that nobody has looked at. */
+  async function others(box) {
+    const ids = unseenCases().filter(id => id !== M.c.id),
+      l = ids.length ? (await G.cases()).filter(x => ids.includes(x.id)) : [];
+    set(
+      box,
+      l.map(x =>
+        h(
+          'p',
+          { class: 'row nowrap' },
+          h('span', { class: 'grow' }, `${plural(unseen(x.id).length, 'watched item')} changed in “${x.name || x.id}”.`),
+          btn('Show', () => showWatched(x.id), 'sm', { 'aria-label': `Show what changed in ${x.name || x.id}` }),
+        ),
+      ),
+    );
+  }
+  /** lately: the items whose change is new to the reader. */
+  function watched(lately) {
     const c = M.c,
       tg = c.targets.map(node).filter(Boolean),
       busy = isChecking(c),
@@ -284,6 +311,7 @@ export function caseTab() {
           c.asks = false;
           every.disabled = !c.auto;
           G.touch();
+          G.flush();
         },
       }),
       every = h(
@@ -320,7 +348,7 @@ export function caseTab() {
       h(
         'p',
         { class: 'fine' },
-        `${c.checked ? `Last checked ${when(c.checked)}.` : 'Not checked again yet.'} Automatic checks run for every case that has them switched on, but only while this site is open in a tab.`,
+        `${c.checked ? `Last checked ${when(c.checked)}.` : 'Not checked again yet.'} Automatic checks run for every case that has them switched on, whichever part of this site is open, but only while it is open in a tab.`,
       ),
       btn(busy ? 'Checking…' : 'Check now', () => check(M.c), 'sm hot', { disabled: busy }),
       h(
@@ -336,7 +364,7 @@ export function caseTab() {
               h(
                 'button',
                 { class: 'item grow', onclick: () => go(n) },
-                h('span', { class: 't' }, n.label),
+                h('span', { class: 't' }, n.label, lately.includes(n.id) && h('b', { class: 'tag newtag' }, 'New')),
                 h('span', { class: 's' }, kindName(n.kind)),
               ),
               btn(

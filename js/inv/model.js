@@ -1454,6 +1454,7 @@ export async function putCase(o, how = 'new', file) {
     if (here) plain.id = code();
     await idb.put('cases', { ...plain, saved: Date.now(), rev: 1 });
   }
+  put('watch.next', 0); // it may have checks that are due (js/inv/watch.js)
   tell({ saved: plain.id });
   emit('cases');
   return plain.id;

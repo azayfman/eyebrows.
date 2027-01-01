@@ -148,7 +148,7 @@ export function outside(c, d, where) {
   return w === 'soon'
     ? `${c.n} was launched on ${day(c.launch)}`
     : w === 'start'
-      ? `JPL's path for ${c.n} begins on ${day(E.time(c.p[0][0]))}.${nearStart(c, d) ? ' Until then it is shown at the Earth' : ' Where it was before is not known here'}`
+      ? `JPL's path for ${c.n} begins on ${day(E.time(c.p[0][0] + 0.01))}.${nearStart(c, d) ? ' Until then it is shown at the Earth' : ' Where it was before is not known here'}`
       : w === 'over'
         ? c.over || to
         : w === 'orbit'

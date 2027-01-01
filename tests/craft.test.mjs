@@ -162,7 +162,7 @@ check('and the page says why', K.outside(by('Cassini'), day('2018-01-01T00:00'))
   );
   check(
     'but not for the years that are missing in the path of Hayabusa',
-    K.craftAt(h, day('2005-11-20T00:00')) === null && /begins on 2\d Jan 2009/.test(K.outside(h, day('2005-11-20T00:00'), '')),
+    K.craftAt(h, day('2005-11-20T00:00')) === null && /begins on 27 Jan 2009/.test(K.outside(h, day('2005-11-20T00:00'), '')),
     K.outside(h, day('2005-11-20T00:00'), ''),
   );
 }

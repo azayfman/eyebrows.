@@ -901,12 +901,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
 
   const tool = (name, url, o) => ({ name, type: 'url', url, status: 'live', pricing: 'free', opsec: 'passive', ...o }),
     fill = Array.from({ length: 600 }, (_, i) => tool(`Map ${i}`, `https://maps.example/${i}`)),
-    names = (u, status = /nobody\./.test(u) ? 3 : 0) => ({
+    names = (u, status = /nobody\./.test(u) ? 3 : /lost\d?\./.test(u) ? 2 : 0) => ({
       Status: status,
       Answer: status ? undefined : [{ type: 1, data: '192.0.2.1' }],
     }),
     page = title => () => new Response(`<html><title>${title}</title></html>`, { headers: { 'content-type': 'text/html' } }),
     there = [
+      ['hush.example&', new Response('busy', { status: 503 })], // the name service itself has a fault
       ['dns.google', u => names(u)],
       ['cloudflare-dns.com', u => names(u)],
       ['g.example/', undefined], // a page that is not there
@@ -948,6 +949,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
                       tool('Closed', 'https://www.binaryedge.io/'),
                       tool('Asleep', 'https://asleep.example/'),
                       tool('Drowsy', 'https://drowsy.example/'),
+                      tool('Lost', 'https://lost.example/'),
+                      tool('Lost for weeks', 'https://lost2.example/'),
+                      tool('Not known', 'https://hush.example/'),
                       tool('Fill in', 'https://g.example/user/%3Cname%3E', { editUrl: true }),
                     ],
                   },
@@ -961,25 +965,41 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         ],
         ...there,
       ],
-      { prev: { data: { silent: { 'https://asleep.example/': '2026-01-02' } } } },
+      { prev: { data: { silent: { 'https://asleep.example/': '2026-01-02', 'https://lost2.example/': '2026-01-02' } } } },
     );
   same('tool directory: dead, doubled and harmful entries stay out, and what to know is marked', dir.data?.rows.slice(600), [
     ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64],
     ['Costly', 'http://d.example/', '', 1, 'Search', 2 | 32],
     ['Asleep', 'https://asleep.example/', '', 1, 'Search', 128],
     ['Drowsy', 'https://drowsy.example/', '', 1, 'Search', 0],
+    ['Lost', 'https://lost.example/', '', 1, 'Search', 128], // nobody can open it, which is said at once
+    ['Not known', 'https://hush.example/', '', 1, 'Search', 0],
     ['Fill in', 'https://g.example/user/%3Cname%3E', '', 1, 'Search', 16],
   ]);
   check(
     'tool directory: says how many addresses no longer work',
-    /and 5 whose address no longer works/.test(dir.extra.note),
+    /and 6 whose address no longer works/.test(dir.extra.note),
     dir.extra,
   );
+  const now = new Date().toISOString().slice(0, 10);
   same('tool directory: remembers since when a page is silent', dir.data?.silent, {
+    'https://lost.example/': now,
+    'https://lost2.example/': '2026-01-02', // stays away next month too
     'https://asleep.example/': '2026-01-02',
-    'https://drowsy.example/': new Date().toISOString().slice(0, 10),
+    'https://drowsy.example/': now,
+    'https://hush.example/': now,
   });
   same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username']);
+  const cut = await run(
+    'tools',
+    [
+      ['OSINT-Framework', { name: 'x', children: [{ name: 'Maps', children: fill.map((t, i) => ({ ...t, url: `https://m${i}.example/` })) }] }], // prettier-ignore
+      ['dns.google', () => { throw new Error('offline'); }], // prettier-ignore
+      ['cloudflare-dns.com', () => { throw new Error('offline'); }], // prettier-ignore
+    ],
+    { prev: dir },
+  );
+  check('tool directory: when nothing answers the older copy stays', /fault must be on this side/.test(cut.error || ''), cut.error); // prettier-ignore
   const few = await run('tools', [['OSINT-Framework', { name: 'x', children: [{ name: 'Maps', children: fill.slice(0, 20) }] }]]);
   check('tool directory: a list that shrank is a fault', /Only 20 tools/.test(few.error || ''), few);
 

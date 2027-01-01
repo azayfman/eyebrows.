@@ -132,6 +132,45 @@ async function time() {
   await goTo(p, '2030-03-15T12:00');
   check('the date box goes to the date', /15 Mar 2030, 12:00/.test(await text(p, '.clock')), await text(p, '.clock'));
 
+  // step by step, with buttons, also over the end of a month
+  for (const [name, want] of [
+    ['One day on', '16 Mar 2030, 12:00'],
+    ['One month back', '16 Feb 2030, 12:00'],
+    ['One hour back', '16 Feb 2030, 11:00'],
+    ['One hour on', '16 Feb 2030, 12:00'],
+    ['One month on', '16 Mar 2030, 12:00'],
+    ['One day back', '15 Mar 2030, 12:00'],
+  ]) {
+    await p.getByRole('button', { name, exact: true }).click();
+    check(`the button "${name}"`, (await text(p, '.clock')).startsWith(want), await text(p, '.clock'));
+  }
+  await goTo(p, '2030-01-31T12:00');
+  await p.getByRole('button', { name: 'One month on', exact: true }).click();
+  check(
+    'a month after 31 January is the last day of February',
+    /^28 Feb 2030/.test(await text(p, '.clock')),
+    await text(p, '.clock'),
+  );
+  await goTo(p, '2030-03-15T12:00');
+
+  // the bar says what it is, and folds away
+  check(
+    'the time bar begins with the clock and its date',
+    await p.evaluate(() => {
+      const b = document.querySelector('.skytools').firstElementChild;
+      return b.matches('button[aria-expanded=true]') && !!b.querySelector('svg') && /^Time/.test(b.innerText);
+    }),
+  );
+  check('and says that time stands still', (await text(p, '.pace')) === 'Stopped', await text(p, '.pace'));
+  check('running backwards is called that', (await p.locator('.skytools >> text="Run time backwards"').count()) === 1);
+  await p.click('.timehead');
+  check(
+    'a press folds the controls away and leaves the date',
+    !(await p.locator('.skytools input[type=range]').isVisible()) && (await p.locator('.clock').isVisible()),
+  );
+  await p.click('.timehead');
+  check('and another brings them back', await p.locator('.skytools input[type=range]').isVisible());
+
   // typing a second date, key by key
   const second = p.locator('.dates input[type=date]');
   if (chromium) {
@@ -171,7 +210,11 @@ async function time() {
   await goTo(p, '3000-12-29T10:00');
   check(
     'time stops at the end of the calendar and says so',
-    await within(p, async () => (await text(p, '.skytools .btn >> nth=1')) === 'Play' && (await times()) > said, 15000 * SLOW),
+    await within(
+      p,
+      async () => (await p.locator('.skytools >> text="Play"').count()) > 0 && (await times()) > said,
+      15000 * SLOW,
+    ),
   );
 
   // events
@@ -191,7 +234,7 @@ async function time() {
   const all = await p.locator('.dates .item').allInnerTexts();
   check('the list goes on for more than a year', all.length > 100 && /2028/.test(all.at(-1)), [all.length, all.at(-1)]);
   const rows = p.locator('.dates tr.pick'),
-    top = async () => (await rows.count()) && (await rows.first().locator('td').first().innerText()),
+    top = async () => (await rows.count()) && (await rows.first().locator('td').first().innerText()).split('\n')[0], // its size stands below it
     before = await top();
   await p.locator('.dates .item', { hasText: 'March equinox' }).first().click();
   check('an equinox shows the Sun, not the Earth', (await text(p, '.chosen h3')) === 'Sun', await text(p, '.chosen h3'));
@@ -204,6 +247,22 @@ async function time() {
   await p
     .waitForFunction(n => document.querySelector('.chosen h3')?.textContent === n, name, { timeout: 15000, polling: 200 })
     .catch(() => {});
+  const row = await rows.allInnerTexts();
+  check(
+    'the list of asteroids has sizes and speeds',
+    row.length > 0 && row.every(t => /(\d (m|km)( wide)?|size not known)\n?\s/.test(t) && /\d km\/s/.test(t)),
+    row[0],
+  );
+  // the same table stands on the page of JPL's Center for Near-Earth Object Studies: a brightness of 22 is 110 to 240 m
+  const sizes = await p.evaluate(async () => {
+    const { sizeOf } = await import('./js/astro/objects.js');
+    return [22, 27.4, 17].map(H => sizeOf(['x', '', 0, 0, H])).concat(sizeOf(['99942 Apophis (2004 MN4)', '', 0, 0, 19.09]));
+  });
+  check(
+    'sizes follow from the brightness',
+    sizes.join('; ') === '110 to 240 m; 8.8 to 20 m; 1.1 to 2.4 km; about 340 m wide',
+    sizes,
+  );
   check('an asteroid that passes can be opened', (await text(p, '.chosen h3')) === name, [name, await text(p, '.chosen h3')]);
   check('no page errors', !errs.length, errs);
 

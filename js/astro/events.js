@@ -1,5 +1,5 @@
 // Dates worth knowing, eclipses, and when things rise and set. Checked in tests/astro-numbers.test.mjs.
-import { RAD, AU, fromEarth, moonVec, lonOfDate, toEq, angle, byId, days, time, sky } from './ephem.js';
+import { RAD, AU, dir, fromEarth, moonVec, lonOfDate, toEq, toEcl, angle, byId, days, time, sky } from './ephem.js';
 
 const EARTH = 6378.137 / AU,
   MOON = 1737.4 / AU,
@@ -159,7 +159,7 @@ export function lunarEclipse(d) {
     t = lowest(from, d - 0.25, d + 0.25),
     m = len(moonVec(t)),
     s = len(fromEarth('sun', t)),
-    par = (1.01 * Math.asin((0.99834 * EARTH) / m)) / RAD, // the air makes the shadow about 1% wider
+    par = (1.01 * Math.asin(EARTH / m)) / RAD, // the air makes the shadow about 1% wider (Danjon's rule, as in NASA's catalogue)
     rs = Math.asin(SUN / s) / RAD,
     rm = Math.asin(MOON / m) / RAD,
     sp = Math.asin(EARTH / s) / RAD,
@@ -174,6 +174,7 @@ export function lunarEclipse(d) {
     t,
     type,
     share: Math.min(1, Math.max(0, (core + rm - off) / (2 * rm))),
+    shade: (half + rm - off) / (2 * rm), // the same for the half shadow around it, in which most eyes see nothing below 0.6
     from: zero(g, t - 0.25, t),
     to: zero(g, t, t + 0.25),
   };
@@ -212,18 +213,43 @@ export function riseSet(at, d, place, { far = false, edge = 0 } = {}) {
 }
 
 /* ---- the calendar ---- */
-// Meteor showers come when the Earth crosses a stream: name, the Sun's longitude (equinox 2000) then, meteors an hour at best, best time
+/**
+ * Meteor showers come when the Earth crosses a stream: name, the Sun's longitude (equinox 2000) then, meteors an hour at best ("+": or more),
+ * best time, more. From the Working List of Visual Meteor Showers in the Meteor Shower Calendar of the International Meteor Organization.
+ * A new calendar comes out every summer for the year after: compare this list with its table 5 and change the year here.
+ * https://www.imo.net/files/meteor-shower/cal2027.pdf
+ */
+export const SHOWER_YEAR = 2027;
 const SHOWERS = [
-  ['Quadrantid', 283.15, 80, 'after midnight'],
-  ['Lyrid', 32.32, 18, 'after midnight'],
-  ['Eta Aquariid', 45.5, 50, 'before dawn'],
-  ['Southern Delta Aquariid', 128, 25, 'after midnight'],
-  ['Perseid', 140, 100, 'after midnight'],
-  ['Orionid', 208, 20, 'after midnight'],
-  ['Leonid', 235.27, 10, 'after midnight'],
-  ['Geminid', 262.2, 150, 'all night'],
-  ['Ursid', 270.7, 10, 'after midnight'],
+  ['Quadrantid', 283.15, '80+', 'after midnight'],
+  ['Lyrid', 32.32, '18', 'after midnight'],
+  ['Eta Aquariid', 45.5, '50', 'before dawn', 'Better the further south one is.'],
+  ['Arietid', 76.7, '30', '', 'They come by day, from close beside the Sun. A few can be seen low in the east just before dawn.'],
+  ['Southern Delta Aquariid', 128, '25', 'after midnight'],
+  ['Perseid', 140, '110+', 'after midnight'],
+  ['Draconid', 195.4, '5', 'in the evening', 'In some years there have been hundreds.'],
+  ['Orionid', 208, '20', 'after midnight'],
+  ['Southern Taurid', 223, '7', 'around midnight', 'Slow, and now and then a very bright one.'],
+  ['Northern Taurid', 230, '5', 'around midnight', 'Slow, and now and then a very bright one.'],
+  ['Leonid', 235.27, '15+', 'after midnight'],
+  ['Geminid', 262.2, '150', 'all night'],
+  ['Ursid', 270.7, '10', 'after midnight'],
 ];
+/** What the Moon can stand beside, apart from the planets: right ascension and declination of 2000. */
+const BRIGHT = [
+  ['the Pleiades', 56.75, 24.12],
+  ['Aldebaran', 68.98, 16.51],
+  ['Pollux', 116.33, 28.03],
+  ['Regulus', 152.09, 11.97],
+  ['Spica', 201.3, -11.16],
+  ['Antares', 247.35, -26.43],
+].map(([name, ra, dec]) => ({ name, v: toEcl(dir(ra, dec)) }));
+const degrees = x => (x < 0.95 ? Math.max(0.1, x).toFixed(1) : x.toFixed(0)) + '°',
+  /** A distance in AU as round kilometres: "356,700 km", "147.1 million km". */
+  km = au => {
+    const x = au * AU;
+    return x > 1e7 ? `${(x / 1e6).toFixed(1)} million km` : `${(Math.round(x / 100) * 100).toLocaleString('en-US')} km`;
+  };
 const SOLAR = {
     total: 'Total eclipse of the Sun',
     annular: 'Ring-shaped eclipse of the Sun',
@@ -232,7 +258,19 @@ const SOLAR = {
     partial: 'Partial eclipse of the Sun',
   },
   LUNAR = { total: 'Total eclipse of the Moon', partial: 'Partial eclipse of the Moon', faint: 'Faint eclipse of the Moon' };
-/** Everything between two moments (milliseconds): { t, title, id, kind, note, ecl }. kind: moon, planets, eclipses, seasons, meteors. */
+/** A planet on its way across the Sun near d, as seen from the middle of the Earth: { t, from, to } as d, or null. */
+export function transit(id, d) {
+  const apart = t => angle(fromEarth(id, t), fromEarth('sun', t)),
+    t = lowest(apart, d - 1, d + 1),
+    sun = (Math.asin(SUN / len(fromEarth('sun', t))) + Math.asin(byId(id).r / AU / len(fromEarth(id, t)))) / RAD,
+    off = t => apart(t) - sun;
+  if (off(t) > 0 || len(fromEarth(id, t)) > len(fromEarth('sun', t))) return null;
+  return { t, from: zero(off, t - 0.5, t), to: zero(off, t, t + 0.5) };
+}
+/**
+ * Everything between two moments (milliseconds): { t, title, id, kind, note, ecl, cross, minor }. kind: moon, beside, planets, eclipses, seasons,
+ * meteors. cross: what transit() gives. minor: so common that it is only listed when its kind is asked for. rough: only the day is sure.
+ */
 export function events(t0, t1) {
   // the kinds of event below look at the same planets on the same days, so each position is worked out once
   const kept = {},
@@ -278,7 +316,10 @@ export function events(t0, t1) {
       d => wrap(lon('moon', d) - lon('sun', d) - a),
       2,
       d => {
-        put(d, 'moon', n, 'moon');
+        // the usual meaning of the word: a full Moon less than 360,000 km away. It is then up to 14% wider than at its furthest
+        const far = a === 180 && len(moonVec(d)),
+          close = far && far * AU < 360000;
+        put(d, 'moon', close ? n + ', a supermoon' : n, 'moon', close && { note: `Large and bright: only ${km(far)} away` });
         const e = a === 0 ? solarEclipse(d) : a === 180 ? lunarEclipse(d) : null;
         if (e && a === 0) put(e.t, 'eclipses', SOLAR[e.type], 'sun', { ecl: e });
         else if (e) put(e.t, 'eclipses', LUNAR[e.type], 'moon', { ecl: e });
@@ -296,6 +337,21 @@ export function events(t0, t1) {
       d =>
         put(d, 'seasons', n, 'sun', { note: a % 180 ? 'The longest or shortest day' : 'Day and night are about equally long' }),
     );
+  const sunFar = d => len(from('sun', d));
+  for (const [n, way] of [
+    ['closest to', 1],
+    ['furthest from', -1],
+  ])
+    dips(
+      d => way * sunFar(d),
+      5,
+      // the distance hardly changes for days, so the hour would be a guess
+      d =>
+        put(d, 'seasons', `The Earth is ${n} the Sun`, 'sun', {
+          rough: true,
+          note: `${km(sunFar(d))} away. The seasons do not come from this.`,
+        }),
+    );
   for (const p of ['mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'])
     cross(
       d => -wrap(lon(p, d) - lon('sun', d) - 180),
@@ -310,6 +366,14 @@ export function events(t0, t1) {
         note: `${(-f(d)).toFixed(0)}° from the Sun: look ${eve ? 'west after sunset' : 'east before sunrise'}`,
       });
     });
+    dips(
+      d => angle(from(p, d), from('sun', d)),
+      2,
+      d => {
+        const c = transit(p, d);
+        if (c) put(c.t, 'eclipses', `${byId(p).n} crosses the Sun`, p, { cross: c });
+      },
+    );
   }
   const seen = ['mercury', 'venus', 'mars', 'jupiter', 'saturn'];
   seen.forEach((a, i) =>
@@ -320,21 +384,64 @@ export function events(t0, t1) {
           sun = angle(from(a, d), from('sun', d));
         if (near > 2 || sun < 12) return; // too far apart to be striking, or lost in the glare
         put(d, 'planets', `${byId(a).n} and ${byId(b).n} close together`, b, {
-          note: `${near < 0.95 ? near.toFixed(1) : near.toFixed(0)}° apart, ${sun.toFixed(0)}° from the Sun`,
+          note: `${degrees(near)} apart, ${sun.toFixed(0)}° from the Sun`,
         });
       });
     }),
   );
-  for (const [n, l, rate, best] of SHOWERS)
+  // the Moon passes each of them once a month, so this kind is long
+  for (const { id, name, v } of [...seen.map(id => ({ id, name: byId(id).n })), ...BRIGHT]) {
+    const f = d => angle(from('moon', d), v || from(id, d));
+    dips(f, 2, d => {
+      const near = f(d),
+        sun = angle(from('moon', d), from('sun', d));
+      if (near > 6 || sun < 15) return; // too far apart to be striking, or lost in the glare
+      // the Moon stands up to a degree elsewhere for people at the edge of the Earth
+      const covers = near < Math.asin((EARTH + MOON) / len(from('moon', d))) / RAD,
+        them = name.startsWith('the ') ? 'some of them' : 'it';
+      put(d, 'beside', `The Moon beside ${name}`, 'moon', {
+        minor: true,
+        note: `About ${degrees(near)} apart. ${covers ? `In some places on the Earth the Moon covers ${them}. ` : ''}${
+          sun > 150
+            ? 'Up nearly all night.'
+            : wrap(lon('moon', d) - lon('sun', d)) > 0
+              ? 'Best in the evening.'
+              : 'Best before dawn.'
+        }`,
+      });
+    });
+  }
+  for (const [n, l, rate, best, more] of SHOWERS)
     cross(
       d => wrap(lon('sun', d) - l),
       5,
       d => {
         const m = (1 - Math.cos(angle(from('sun', d), moonVec(d)) * RAD)) / 2;
         put(d, 'meteors', n + ' meteors at their peak', null, {
-          note: `Up to ${rate} an hour under a dark sky, best ${best}. The Moon is ${(m * 100).toFixed(0)}% lit.`,
+          note: [
+            `${rate.endsWith('+') ? `${rate.slice(0, -1)} or more` : `Up to ${rate}`} an hour${best && ` under a dark sky, best ${best}`}.`,
+            more,
+            `The Moon is ${(m * 100).toFixed(0)}% lit.`,
+          ]
+            .filter(Boolean)
+            .join(' '),
         });
       },
     );
   return out.sort((a, b) => a.t - b.t);
 }
+/**
+ * Rocket launches between two moments, from the copy that scripts/jobs/space.mjs makes: rows of [name, time, how sure: minute, hour or day, place].
+ */
+export const launchEvents = (list, t0, t1) =>
+  list
+    .map(([name, at, sure, place]) => ({
+      t: Date.parse(at),
+      kind: 'launches',
+      title: `Launch: ${name}`,
+      id: null,
+      // a launch of which only the day is known belongs to that day on every clock
+      ...(sure === 'day' && { rough: true, date: at.slice(0, 10) }),
+      note: `${place ? `From ${place}. ` : ''}${sure === 'hour' ? 'The minute is not fixed yet. ' : ''}Launches are often put off.`,
+    }))
+    .filter(e => e.t >= t0 && e.t <= t1);

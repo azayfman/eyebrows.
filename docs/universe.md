@@ -89,7 +89,7 @@ export default {
 - **Sharpness** (`pace.js`). The rhythm of the screen is learned first; the picture becomes coarser only when it misses that rhythm, and sharp again as soon as it can.
 - **Level** (`level.js`). Automatic begins at medium, or high on chips known to be strong; one picture is timed while nothing moves, and the result is remembered for this device.
 - **Memory** (`memory.js`). All that goes to the graphics chip is counted: `U.memory.now`, `most`, `tight`. Give back what has not been seen for `U.keep(ms)`: that is much shorter when memory is short. `const used = U.passing(ms, drop)` does it for one large thing: call `used()` in every picture that shows it. Do not keep a copy in the program of what is on the chip.
-- **Closing.** The universe is closed 90 seconds (phone) or 15 minutes after one has left it, and built again at the same place; also when a phone takes the graphics chip away. So: listeners on `window` or `document` and workers end with `U.life.signal`; things that several parts of one universe share are made with `kept(U, key, make)`, and shapes or pictures that stay for the whole visit with `lasting(x)` (`kept.js`). Nothing at the top of a module may hold a `U`.
+- **Closing.** The universe is closed 90 seconds (phone) or 15 minutes after one has left it, and built again at the same place; also when a phone takes the graphics chip away. So: listeners on `window` or `document` and workers end with `U.life.signal`; things that several parts of one universe share are made with `kept(U, key, make)`, and shapes or pictures that stay for the whole visit with `lasting(x)` (`kept.js`). Nothing at the top of a module may hold a `U`. No `get name()` in an object that is made for many things, like an item for each comet: Chrome holds on to the first of them and with it to its whole universe, so use a function (`view`) or fill the value in. The test `universe-speed` looks whether the old one is gone.
 
 What it takes, measured in Chromium without a graphics chip (before these rules, the same places and the same script):
 
@@ -114,7 +114,7 @@ Anything that can be named, found and flown to:
   kind: 'planet', rank: 90, // rank 0 to 100: how notable, for names on screen and for the search
   at: d => place,          // where it is; null when nobody knows. d: days. May reuse one object
   r: 58232,                // radius in km (of a galaxy or nebula: half its size)
-  view: 3e5,               // distance in km for a good look, when 4 r is not one
+  view: 3e5,               // distance in km for a good look, when 4 r is not one; or a function that gives it
   parent: 'sun', colour: '#e8d8b0',
   area: 'ball',            // only for what has no edge (a void, an arm): it keeps its ring and name while chosen. 'line': no ring, it has a line
   text: 'One or two plain sentences.',

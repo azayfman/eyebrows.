@@ -286,7 +286,8 @@ const mark = p =>
     return n && [(x / n) * f, (y / n) * f, (b - a + 1) * f].map(v => Math.round(v * 10) / 10);
   });
 async function large(opts, name) {
-  const { p, drop, jpeg, result, end } = await desk(opts);
+  const { p, drop, jpeg, result, end } = await desk(opts),
+    narrow = opts.viewport?.width < 500;
   await drop('sign.jpg', await jpeg());
   await result.getByRole('button', { name: 'Error levels, large' }).waitFor();
   await result.getByRole('button', { name: 'The picture, large' }).click();
@@ -302,7 +303,7 @@ async function large(opts, name) {
     fit = Math.min(w / 2000, k / 1000);
   let m = await mark(p);
   check(`${name}: the whole picture fills the window`, near(m, [w / 2 + 500 * fit, k / 2 - 200 * fit]), [m, w, k]);
-  check(`${name}: which fits the screen`, w > (opts.isMobile ? 300 : 1100) && k > 300, [w, k]);
+  check(`${name}: which fits the screen`, w > (narrow ? 300 : 1100) && k > 300, [w, k]);
 
   // closer, with the place under the mouse staying where it is
   if (!opts.isMobile) {
@@ -382,9 +383,13 @@ async function large(opts, name) {
   await end();
 }
 
-await together([kinds, facts, () => large({}, 'desktop'), () => large(phone, 'phone')], e =>
-  check('a part of the test broke off', false, String(e.stack || e).slice(0, 700)),
-);
+// one after the other, because Firefox has one mouse for all its windows. Its make-believe phone turns a pull with the mouse into a
+// bare press, so there it is a window of that size
+const sizes = async () => {
+  await large({}, 'desktop');
+  await large(process.env.BROWSER === 'firefox' ? { viewport: phone.viewport } : phone, 'phone');
+};
+await together([kinds, facts, sizes], e => check('a part of the test broke off', false, String(e.stack || e).slice(0, 700)));
 await br.close();
 srv.close();
 done();

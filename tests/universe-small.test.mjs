@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { browser, checks, context, open, root, serve, together } from './lib.mjs';
 import { middle, packMesh, readObj, reduce } from '../scripts/universe/shapes.mjs';
-import { GM, encode, decode, kepler, unpack } from '../js/universe/small/rockdata.js';
+import { GM, columns, encode, decode, kepler, placeOf, unpack } from '../js/universe/small/rockdata.js';
 import * as E from '../js/astro/ephem.js';
 import { perihelion, visit } from '../js/astro/comets.js';
 const { check, done } = checks('universe-small');
@@ -27,6 +27,36 @@ const file = f => zlib.gunzipSync(fs.readFileSync(path.join(root, 'data/universe
   for (let e = 0; e < 0.98; e += 0.07)
     for (let m = -3; m <= 3; m += 0.37) worst = Math.max(worst, Math.abs(kepler(m, e) - e * Math.sin(kepler(m, e)) - m));
   check('Kepler’s equation is solved', worst < 1e-9, worst);
+
+  // the list of close passes has bodies that are newer than these files. Orbit and places of Eros on two days from JPL Horizons
+  const eros = columns(
+    [
+      [
+        '433 Eros (1898 DQ)',
+        0.2228779626572815,
+        1.458243716780291,
+        10.82854410400055,
+        304.2679713340772,
+        178.918131912055,
+        62.51145486133948,
+        2461200.5,
+        10.4,
+        16.84,
+        0.15,
+        'AMO',
+      ],
+    ],
+    () => 433,
+  );
+  for (const [d, ...p] of [
+    [9655.5, -1.158993982, -0.690055909, -0.257525908],
+    [9715.5, -0.682435473, -1.379037885, -0.256398858],
+  ])
+    check(
+      `a body of the list is in the right place on day ${d}`,
+      dist(placeOf(eros, 0, d), p) * E.AU < 20000,
+      dist(placeOf(eros, 0, d), p) * E.AU,
+    );
 
   const comets = JSON.parse(file('small/comets.json.gz')),
     halley = comets.rows.find(r => r[0] === '1P/Halley');

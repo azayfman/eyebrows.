@@ -149,6 +149,17 @@ check('"MRO" does not find everybody with these letters', !/imr/i.test((await fi
 const slip = await uni(`return (await U.items.close('andromida')).map(i => i.id)`);
 check('a slip of the finger offers what was meant', slip[0] === 'M31', slip);
 
+// Enter does not wait for parts that are still loading when something this well known is called so (hud/find.js)
+const shared = await uni(
+  `const bad = [];
+   for (const x of [...U.items.all()].filter(x => x.rank >= 80)) {
+     const [top] = await U.items.hits(x.name, 1);
+     if (top?.item !== x && top?.item.kind !== x.kind) bad.push([x.id, top?.item.id]);
+   }
+   return bad;`,
+);
+check('the best known things share their name with nothing better known', !shared.length, shared);
+
 const given = await uni(
   `let n = 0; const all = await U.items.hits('m', 40), none = await U.items.hits('m', 40, () => ++n > 3); return [all.length, none.length, n];`,
 );

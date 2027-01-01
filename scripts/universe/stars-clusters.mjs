@@ -16,10 +16,10 @@ export const BALLS = {
   'NGC 6205': [
     ['M13', 'Hercules Cluster'],
     86,
-    'The finest ball of stars of the northern sky, with several hundred thousand suns. In 1974 the Arecibo telescope sent a message to it, which will arrive in 25,000 years.',
+    'The finest ball of stars of the northern sky, with more than a million suns. In 1974 the Arecibo telescope sent a message to it, which will arrive in 24,000 years.',
   ],
-  'NGC 5272': [['M3'], 66, 'Half a million stars, among them more pulsating ones than in any other cluster: 270.'],
-  'NGC 5904': [['M5'], 66, 'One of the oldest things in the Milky Way, about 12 billion years old, with over 100,000 stars.'],
+  'NGC 5272': [['M3'], 66, 'About a million stars, among them more pulsating ones than in any other cluster: 270.'],
+  'NGC 5904': [['M5'], 66, 'One of the oldest things in the Milky Way, about 12 billion years old, with about a million stars.'],
   'NGC 6121': [
     ['M4'],
     70,
@@ -31,7 +31,7 @@ export const BALLS = {
     66,
     'Bright and close, in front of the middle of the Milky Way. It holds two black holes that were found by their radio light.',
   ],
-  'NGC 7089': [['M2'], 58, 'A rich ball of about 150,000 stars, 175 light years across.'],
+  'NGC 7089': [['M2'], 58, 'A rich, dense ball of about 1.6 million stars, one of the largest of its kind.'],
   'NGC 6341': [['M92'], 60, 'One of the oldest clusters of all. In 14,000 years the pole of the sky will stand close to it.'],
   'NGC 6715': [['M54'], 62, 'It belongs to another galaxy: the Sagittarius dwarf, which the Milky Way is pulling apart.'],
   'NGC 6397': [
@@ -43,7 +43,7 @@ export const BALLS = {
   'NGC 2419': [
     ['Intergalactic Wanderer'],
     58,
-    'So far out, at 270,000 light years, that people thought it did not belong to the Milky Way.',
+    'So far out, at almost 290,000 light years, that people thought it did not belong to the Milky Way.',
   ],
   'NGC 6093': [
     ['M80'],
@@ -53,7 +53,7 @@ export const BALLS = {
   'NGC 1904': [['M79'], 50, 'It stands on the far side, away from the middle of the Milky Way, where such balls are rare.'],
   'NGC 6809': [['M55'], 50, 'A loose, wide ball of stars that is easy to see into.'],
   'NGC 6838': [['M71'], 50, 'So loose that people long doubted whether it was a ball or an open cluster.'],
-  'NGC 6752': [['Caldwell 93'], 58, 'The third brightest ball of stars in the sky, in the Peacock.'],
+  'NGC 6752': [['Caldwell 93'], 58, 'The fourth brightest ball of stars in the sky, in the Peacock.'],
   'NGC 6266': [['M62'], 46],
   'NGC 6273': [['M19'], 46, 'The most flattened of the bright balls of stars.'],
   'NGC 6254': [['M10'], 48],
@@ -150,7 +150,7 @@ export const OPEN = [
     ['M11'],
     62,
     { d: 2100, n: 5500, r: 3, age: 3e8 },
-    'One of the richest open clusters, with about 2,900 known stars. Its brightest ones form a V like flying ducks.',
+    'One of the richest open clusters, with thousands of stars. Its brightest ones form a V like flying ducks.',
   ],
   [
     'NGC 6405',
@@ -240,7 +240,7 @@ export const OPEN = [
     [],
     58,
     { d: 8150, n: 15000, r: 0.4, age: 3.5e6, ra: 266.46, dec: -28.8245 },
-    'The densest young cluster of the Milky Way, 100 light years from its middle: in the space between the Sun and its closest neighbour stand over 100,000 suns.',
+    'The densest young cluster of the Milky Way, 100 light years from its middle. If stars stood as close around us, over 100,000 of them would fill the space between the Sun and its closest neighbour.',
   ],
   [
     'Quintuplet',
@@ -363,7 +363,7 @@ export const OPEN = [
     ['Caldwell 96'],
     44,
     { d: 411, n: 2500, r: 4, age: 2.4e8 },
-    'The richest cluster near the Sun after the Pleiades, seen with the naked eye from the south.',
+    'One of the richest clusters near the Sun, seen with the naked eye from the south.',
   ],
   [
     'NGC 3532',

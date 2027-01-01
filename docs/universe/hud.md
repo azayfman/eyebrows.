@@ -28,6 +28,10 @@ Which names are left out: what is behind a ball; what would lie on a panel, on t
 
 The ring and the name of the chosen thing fade when it takes up 12 to 25 % of the height: then the panel names it. When the chosen thing is lost in something a thousand times larger (the Sun in the Milky Way), the larger one is named first and the ring turns quiet.
 
+## The search
+
+The list is made from the names that are there, and once more whenever a layer arrives (`layer`, `more`, `complete`), because the galaxies come before the nebulae and "M1" would stay the Sombrero Galaxy (M104). A row that was marked by hand stays marked, and nothing moves while one is pointing at a row or pressing it. The last line says that parts are still loading. Enter goes to the first row, but waits for the remaining parts (`H.loading()`) unless a name fits wholly and the thing is so well known (rank 80) that it shares it with nothing in another part. It waits for the names of towns too, but only for 2.5 seconds when nothing more than the beginning of a name was typed.
+
 ## Tours
 
 `STOPS` in `stops.js`: `{ id, name, text, stops: [[ids or names, sentences, more]] }`. The first id or name that exists is used, so a stop can be written before its layer is there. While something is still loading the tour waits; what is missing is skipped. `more.with` draws an outline of another thing beside it in the right size. With less motion a tour goes on only when asked.

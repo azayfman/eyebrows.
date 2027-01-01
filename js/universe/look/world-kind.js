@@ -34,6 +34,25 @@ export const massOf = r => (r < 1.23 ? (r / 1.008) ** (1 / 0.279) : r < 14.3 ? (
 export const heaviest = r => (r / 0.77) ** 3.9;
 
 /**
+ * How much longer than high the pull of its star makes a planet that always shows it the same side: 1 for a ball. Its surface is the one
+ * on which its own weight, the pull of the star and the swing of the orbit balance (Roche). share: its mass against that of its star,
+ * r: its height from the middle to a pole against the distance of the star.
+ */
+export function stretched(share, r) {
+  const along = x => share / x + 1 / (1 - x) - x + ((1 + share) * x * x) / 2,
+    edge = Math.cbrt(share / 3), // from here on its gas falls to the star
+    level = share / r + 1 / Math.sqrt(1 + r * r);
+  let a = r,
+    b = edge;
+  if (!(r > 0) || r * 1.45 > edge) return r > 0 && share > 0 ? 1.45 : 1;
+  for (let i = 0; i < 40; i++) {
+    const x = (a + b) / 2;
+    if (along(x) > level) a = x;
+    else b = x;
+  }
+  return Math.min(1.45, a / r);
+}
+/**
  * w: { r and m in Earths, most (the mass is only known to be no more than m), teq (kelvin, without air), light (Earth 1), teff and mass of
  * the star, a (AU), age (thousand million years) }.
  * Gives { kind, type, locked, m, told, wrong, ... }: kind for the lists, type for worldBody, m the mass that fits, told the one that was published,

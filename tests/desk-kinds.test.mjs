@@ -250,6 +250,60 @@ const many = [
     },
     [many, one],
   );
+/* firms by their legal form, in the ways of many countries: [what was typed, what it is taken for] */
+const FIRMS = [
+  ['Fiat S.p.A. and Pirelli & C. S.p.A.', 'org Fiat S.p.A.|org Pirelli & C. S.p.A.'],
+  ['Ford Motor Company and General Motors Company', 'org Ford Motor Company|org General Motors Company'],
+  ['Nestlé S.A. et Danone S.A.', 'org Nestlé S.A.|org Danone S.A.'],
+  ['Banco Santander, S.A. y Telefónica, S.A.', 'org Banco Santander, S.A.|org Telefónica, S.A.'],
+  ['Eni S.p.A., Enel S.p.A. e Pirelli & C. S.p.A.', 'org Eni S.p.A.|org Enel S.p.A.|org Pirelli & C. S.p.A.'],
+  ['Gazprom PAO and Lukoil PAO', 'org Gazprom PAO|org Lukoil PAO'],
+  ['PJSC Gazprom and PJSC Lukoil', 'org PJSC Gazprom|org PJSC Lukoil'],
+  ['ООО Ромашка и ООО Василёк', 'org ООО Ромашка|org ООО Василёк'],
+  ['Škoda Auto a.s. a ČEZ, a. s.', 'org Škoda Auto a.s.|org ČEZ, a. s.'],
+  ['Allegro Sp. z o.o. oraz CD Projekt S.A.', 'org Allegro Sp. z o.o.|org CD Projekt S.A.'],
+  ['Koç Holding A.Ş. ve Arçelik A.Ş.', 'org Koç Holding A.Ş.|org Arçelik A.Ş.'],
+  ['Cemex, S.A.B. de C.V. and Grupo Bimbo, S.A.B. de C.V.', 'org Cemex, S.A.B. de C.V.|org Grupo Bimbo, S.A.B. de C.V.'],
+  ['eBay Inc. and Group 1 Automotive, Inc.', 'org eBay Inc.|org Group 1 Automotive, Inc.'],
+  ['UBS AG and Partners Group AG', 'org UBS AG|org Partners Group AG'],
+  // what one of them is to the other is no part of its name
+  ['Ferrero International S.A. and its subsidiary Acme Ltd', 'org Ferrero International S.A.|org Acme Ltd'],
+  ['Acme, Inc. and its wholly owned subsidiaries Bolt, LLC and Kite Ltd', 'org Acme, Inc.|org Bolt, LLC|org Kite Ltd'],
+  // one firm, although a legal form stands in the middle
+  ...[
+    'Roe Ltd and Daughters Ltd',
+    'Banque S.A. & Fils S.A.',
+    'Müller GmbH & Söhne KG',
+    'Rossi S.r.l. e Figli S.r.l.',
+    'Union Bank Ltd and Trust Ltd',
+    'Acme Holdings Ltd and Group Ltd',
+    'Acme Inc. and its subsidiaries',
+    'Acme Inc. a Delaware Corporation',
+    'Trust Company and Savings Bank Ltd',
+    'Pirelli & C. S.p.A.',
+    // its form is not taken for the first letters of somebody's names
+    'Repsol, S.A.',
+    'Telefónica, S.A.',
+    'Vale, S.A.',
+    'Construcciones García, S.A.',
+    'Mercadona, S.L.',
+    'Cemex, S.A.B. de C.V.',
+    'PAO Gazprom',
+  ].map(x => [x, 'org ' + x]),
+  ['Shell plc, Repsol, S.A. and Inditex S.A.', 'org Shell plc|org Repsol, S.A.|org Inditex S.A.'],
+  // and somebody's are not taken for a form
+  ...['Smith, S.A.', 'Brown, S.A.', 'Lindqvist, A.B.', 'van Damme, N.V.'].map(x => [x, 'person ' + x]),
+  ['Hochreiter, S., Lindqvist, S.A.', 'person Hochreiter, S.|person Lindqvist, S.A.'],
+];
+const firms = await p.evaluate(async l => {
+  const { things } = await import('./js/inv/lists.js');
+  return l.map(x =>
+    things(x)
+      .map(t => `${t.kind} ${t.x}`)
+      .join('|'),
+  );
+}, FIRMS.map(x => x[0])); // prettier-ignore
+FIRMS.forEach(([x, want], i) => check(`“${x}” is ${want.split('|').length > 1 ? 'a list' : want}`, firms[i] === want, firms[i]));
 const apart = [
   'domain example.org|domain example.com|domain example.net',
   'domain example.org|ip 8.8.8.8|email name@example.org',
@@ -474,6 +528,14 @@ const m = await p.evaluate(async () => {
           K.regBase('www.' + x) !== x ||
           (!/^(?:qld\.gov\.au|uk\.com|mod\.uk)$/.test(x) && K.regBase('a.' + x) !== x),
       ),
+    // words that every object in the browser knows, where an ending belongs: nothing breaks
+    odd: ['www.example.constructor', 'a.example.toString', 'example.__proto__'].map(x => {
+      try {
+        return K.regBase(x);
+      } catch (e) {
+        return e.message;
+      }
+    }),
     own: ['www.name.github.io', 'example.me.uk', 'github.io', 'x.y.example.org'].map(x => K.ownBase(x).name),
     site: ['linkedin.com/in/someone', 'https://www.example.org/', 'not a site', 'javascript:alert(1)'].map(x => K.siteOf(x)),
     clean: [
@@ -502,6 +564,11 @@ const m = await p.evaluate(async () => {
 });
 check('registered part of a name', m.base.join() === 'example.co.uk,example.me.uk,github.io,example.org', m.base);
 check('a school, a city or an office below a shared ending is a site of its own', !m.whole.length, m.whole);
+check(
+  'an ending that is also a word of the browser breaks nothing',
+  m.odd.join() === 'example.constructor,example.tostring,example.__proto__',
+  m.odd,
+);
 check('a site on shared hosting stays whole', m.own.join() === 'name.github.io,example.me.uk,github.io,example.org', m.own);
 check(
   'a profile page is kept as a page',

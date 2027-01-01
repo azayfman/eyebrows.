@@ -120,7 +120,7 @@ export function ipOf(text) {
 const SHARED =
   /(?:^|\.)((?:github|gitlab|bitbucket|codeberg|readthedocs|web|netlify|vercel|pages|workers|r2|fly|glitch|surge|render|onrender|herokuapp|firebaseapp|appspot|run|azurewebsites|azurestaticapps|cloudapp|cloudfront|amazonaws|blogspot|wordpress|weebly|wixsite|webflow|squarespace|tumblr|substack|medium|ghost|notion|myshopify|neocities|carrd|strikingly|jimdofree|duckdns|ddns|hopto|zapto|sytes|ngrok|ngrok-free|trycloudflare|repl|replit|livejournal|typepad|bandcamp|itch|000webhostapp|byethost|altervista|free)\.(?:io|org|page|app|dev|me|sh|com|net|site|co|fr|gd|website|blog|to))$/;
 /* How many parts at the end of a name belong to no site: 1 in example.org, 2 in example.co.uk, 3 in education.nsw.gov.au. */
-const endsWith = (end, x) => !!x && UNDER[end]?.split(' ').some(y => y === x || y === '*');
+const endsWith = (end, x) => !!x && Object.hasOwn(UNDER, end) && UNDER[end].split(' ').some(y => y === x || y === '*');
 function ending(p) {
   let n = 1;
   while (n < 3 && endsWith(p.slice(-n).join('.'), p.at(-1 - n))) n++;

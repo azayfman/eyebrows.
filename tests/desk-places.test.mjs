@@ -437,6 +437,7 @@ const jobs = [
         G.add('country', 'Spain', { lat: 40.1, lon: -3.3 });
         G.add('event', 'Outbreak: Nigeria, 3 Dec 2026', at(nigeria));
         G.add('place', 'Bavaria, seen before', at(bavaria));
+        G.add('event', 'Nigeria: 25 weather warnings', { ...at(nigeria), zoomTo: 15 }); // “a street” was written down for some layers
         G.add('place', 'A shed', at(bavaria)); // such round numbers can also be a place of its own
         G.add('event', 'Report of a protest', { lat: 12.3456, lon: 7.6543 });
         G.add('place', 'Lyon, France', { lat: 45.7485, lon: 4.8467, facts: { Population: '522,969' } });
@@ -450,15 +451,21 @@ const jobs = [
     const near = await until(p, () =>
       S(p, S => {
         const d = S.data.mycase;
-        return d?.n === 13 && Object.fromEntries(d.rows.map((n, i) => [n.label, d.get(i).zoomTo ?? 'street']));
+        return d?.n === 14 && Object.fromEntries(d.rows.map((n, i) => [n.label, d.get(i).zoomTo ?? 'street']));
       }),
     );
     check(
       '“Go closer” knows what is as large as a country, and what stands in a street',
       near &&
-        ['France', 'Bavaria, Germany', 'Nigeria', 'Spain', 'Outbreak: Nigeria, 3 Dec 2026', 'Bavaria, seen before'].every(
-          k => near[k] === 0,
-        ) &&
+        [
+          'France',
+          'Bavaria, Germany',
+          'Nigeria',
+          'Spain',
+          'Outbreak: Nigeria, 3 Dec 2026',
+          'Bavaria, seen before',
+          'Nigeria: 25 weather warnings',
+        ].every(k => near[k] === 0) &&
         near['Drought in Exampleland, 30 Dec 2026'] === 0 &&
         ['Paris, France', 'Lyon, France', 'Report of a protest'].every(k => near[k] === 11) &&
         near['1 Example Street, Exampletown'] === 15 &&
@@ -483,6 +490,8 @@ const jobs = [
     };
     const france = await zoomFrom('France', 4.8);
     check('from the dot of France it goes two steps, not down to a field', france === 6.8, france);
+    const warned = await zoomFrom('Nigeria: 25 weather warnings', 4);
+    check('nor from the weather warnings of a whole country that were saved with a closer look', warned === 6, warned);
     const house = await zoomFrom('1 Example Street, Exampletown', 4.8);
     check('from that of an address down to the street', house === 15, house);
     // and the other ways to the map

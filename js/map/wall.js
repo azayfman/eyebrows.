@@ -1,7 +1,7 @@
 // The board "Watch cameras": the public cameras nearest to the middle of the map, side by side.
 import { h, btn, link, plural, ago, debounce } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { km } from '../core/geo.js';
+import { km, viewFor } from '../core/geo.js';
 import { keepBtn } from '../core/keep.js';
 import { bigView, kept, ownLink } from '../cams/big.js';
 import { near } from '../cams/camera.js';
@@ -32,7 +32,7 @@ export async function wall(ctx) {
     }),
     here = btn('Show the ones near the map’s middle', () => start(), 'sm', { hidden: true }),
     show = (d, x) => {
-      ctx.go([x.lo, x.la], 13);
+      ctx.go([x.lo, x.la], viewFor(d.zoomTo, 13));
       ctx.S.select(d, [x.lo, x.la]);
     },
     tiles = wallOf({

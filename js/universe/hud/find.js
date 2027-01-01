@@ -185,7 +185,11 @@ export function makeFind(U, H) {
     // a few things that only begin like this, and nothing that is called so: perhaps it was meant to be something else
     if (got.length > 3 || got.some(x => x.whole) || H.loading() || warming) return byKind(got);
     const close = (await U.items.close(mine.words)).filter(x => !got.some(y => y.item === x)).map(withKind);
-    if (top) return [...(close.length ? [['Did you mean?', close]] : []), ...byKind(got)];
+    if (top) {
+      const guess = close.length ? [['Did you mean?', close]] : [];
+      // "van Maanen" is rather Van Maanen's Star than a slip of an asteroid that hardly anybody knows
+      return top.begun && top.item.rank >= (close[0]?.item.rank || 0) ? [...byKind(got), ...guess] : [...guess, ...byKind(got)];
+    }
     const on = { item: { id: 'list:', list: '', name: 'Look through the lists of everything' } };
     mine.none = !close.length || starNumber(mine.words); // a slip may be offered, but another number is another star
     return [...(close.length ? [['Did you mean?', close]] : []), ['', [on]]];

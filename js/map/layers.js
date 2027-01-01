@@ -12,7 +12,8 @@
 //   only                        [words, name]: a choice to show only a part. It is kept under that name, and load() looks it up
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
 //   zoomTo                      how near "Go closer" leads at least, when its things have no address: 0 for what is as large as a country or only placed
-//                               in the middle of one, then it goes two steps. Without it: 15 for dots, which shows the street, and 0 for areas and lines
+//                               in the middle of one, then it goes two steps. Without it: 15 for dots, which shows the street, and 0 for areas and lines.
+//                               A thing that is placed better or worse than the others says it itself, in what get(i) gives: see nearness() below
 //   needs()                     a sentence when something must be set up first, otherwise ''
 // What load gives back: { type: 'points' | 'lines' | 'areas' | 'raster' | 'tiles', n, get(i), id?(i), mode, updated, ... } and, when they apply,
 //   asOf   date the content is really from      note   what a reader should know about its limits. A function, for words that depend on the units
@@ -45,7 +46,7 @@ import { launchState, launchTime } from './launch.js';
 import { harbours, portName } from './harbours.js';
 import { before } from './play.js';
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
-import { byCode, commonName, km, compass } from '../core/geo.js';
+import { byCode, commonName, km, compass, STREET } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, serverState, utc, plural, toDate } from '../core/dom.js';
 import { area, dense, dist, height, imperial, rain, speed, spot, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
@@ -467,6 +468,11 @@ const TECH = {
   video: 'Video Analytics',
   search: 'Third-party Investigative Platforms',
 };
+/** Where a record of data/atlas.json stands on the map, in words, and how near one has to come to see that. */
+export const placedIn = r =>
+  r[9] === 'county'
+    ? { words: 'Middle of the county, not the device', zoomTo: 9 }
+    : { words: 'Middle of the town, not the device', zoomTo: 11 };
 const tech = k => async () => {
   const s = await snap('atlas'),
     id = s.data.tech.indexOf(TECH[k]),
@@ -487,8 +493,9 @@ const tech = k => async () => {
           ['Technology', TECH[k]],
           ['Vendor', maker(s.data.vendor[r[6]])],
           ['Place', `${r[2]}, ${r[3]}`],
-          ['Position', r[9] === 'county' ? 'Middle of the county, not the device' : 'Middle of the town, not the device'],
+          ['Position', placedIn(r).words],
         ],
+        zoomTo: placedIn(r).zoomTo,
         links: [
           ['Read the source', r[8]],
           ['Atlas of Surveillance', 'https://atlasofsurveillance.org/'],
@@ -1330,6 +1337,7 @@ export const roadCam = (by, r, pace = []) => ({
   liveImg: !!r[3],
   pace: pace[r[4]],
   rough: inTurn(r) ? 'the place is written in the picture' : null,
+  ...(inTurn(r) && { zoomTo: 11 }), // it stands somewhere on the way that these cameras look at
   video: r[5],
   dark: !!r[6],
   date: r[7],
@@ -1354,6 +1362,8 @@ export const viewCam = (by, r, pace = []) => ({
   liveImg: !!r[3],
   pace: pace[r[4]],
   rough: inTurn(r) ? '' : r[10] ? 'somewhere in this park' : null,
+  // of a park, of several rivers, or of the sea around a buoy the closest picture would show a wood, a field or nothing but water
+  ...((inTurn(r) && { zoomTo: 9 }) || (r[10] && { zoomTo: 10 }) || (r[4] === 2 && { zoomTo: 0 })),
   yt: r[5],
   date: r[9],
   page: !isChannel(r[5]) && r[6],
@@ -1974,6 +1984,7 @@ export const GROUPS = [
       id: 'aurora',
       name: 'Aurora forecast',
       color: '#6dffb0',
+      zoomTo: 0, // a grid of 1 by 2 degrees
       note: 'For the next 30 to 90 minutes. The brighter, the more likely, if the sky is dark and clear',
       key: [
         ['#22b27a', '10%'],
@@ -2219,6 +2230,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Power plants',
       color: '#eacf83',
+      zoomTo: 13,
       mixed: 7,
       note: '100 MW and larger. The larger the circle, the more power',
       key: [...FUELS.map(([color, words]) => [color, words]), SHUT],
@@ -2604,6 +2616,7 @@ export const GROUPS = [
       id: 'warnworld',
       name: 'Severe weather (other countries)',
       color: '#d0a6ff',
+      zoomTo: 0,
       note: 'How many warnings each weather service has in force, as far as it reports them to the World Meteorological Organization. Drawn in the middle of the country',
       get key() {
         return LAYERS.storms.key;
@@ -2653,6 +2666,7 @@ export const GROUPS = [
       id: 'wind',
       name: 'Wind',
       color: '#b2ebf2',
+      zoomTo: 0, // a grid, as wide as the view asks for
       note: 'From a weather model',
       view: { from: 0, load: wind },
     },
@@ -2861,6 +2875,7 @@ export const GROUPS = [
       id: 'milsites',
       name: 'Military sites (US)',
       color: '#6fbf73',
+      zoomTo: 13,
       note: 'From a list the US Department of Defense publishes. It does not name every site',
       key: [
         ['#6fbf73', 'Army', 'of the Army'],
@@ -3076,6 +3091,17 @@ export const GROUPS = [
   ]),
 ];
 export const LAYERS = Object.fromEntries(GROUPS.flatMap(g => g.layers.map(l => [l.id, Object.assign(l, { group: g.id })])));
+/**
+ * How near one has to come to see what thing i of a layer is, as zoomTo above: what it says itself, or else its layer. Whoever shows a
+ * thing of a layer, or saves it, asks here. x: what get(i) gave, where that is known already.
+ */
+export function nearness(id, d, i, x = d.get(i)) {
+  const near = x.zoomTo ?? LAYERS[id].zoomTo;
+  if (d.type !== 'points') return near ?? 0;
+  // a position in whole degrees, or in tenths of one, can be that far off
+  const whole = by => [d.lat[i], d.lon[i]].every(v => Number.isInteger(+(v * by).toFixed(6)));
+  return Math.min(near ?? STREET, whole(1) ? 9 : whole(10) ? 11 : STREET);
+}
 
 /* ---- country colours ---- */
 /* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from;

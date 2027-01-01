@@ -45,6 +45,7 @@ import {
   lies,
   endOf,
   landIn,
+  STREET,
 } from './sites.js';
 import {
   stem,
@@ -59,6 +60,7 @@ import {
   calledCity,
   isLand,
   inBoth,
+  onlyStreet,
 } from './where.js';
 import { regionsCalled } from './areas.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
@@ -583,11 +585,13 @@ function rowOf({ of, both, joined, apart }) {
   // “Delaware, Ohio” is a town, “Delaware, Ohio and Nevada” are three states. “Peru, Indiana” and “Norway, Maine” are towns too, however
   // small: nobody writes a country and then a state for two places without a word between them
   const parts = [];
-  // “Boston, Virginia and Texas” are three places, where no address is in such a town
+  // “Boston, Virginia and Texas” are three places, where no address is in such a town. Of a small town it is not known for sure
   if (joined)
     of = of.flatMap((g, i) => {
       const [a, b] = g;
-      if (g.length !== 2 || sizeOf(a) || !areaOf(b) || lies(a, b) !== false || onGraph(a, areaOf(b))) return [g];
+      if (g.length !== 2 || sizeOf(a) || !areaOf(b) || onGraph(a, areaOf(b))) return [g];
+      const there = lies(a, b);
+      if (there !== false && !(there === 'perhaps' && townsNamed(a).some(x => x[5] > 1e5))) return [g];
       apart = new Set([...apart].map(k => (k > i ? k + 1 : k)));
       return [[a], [b]];
     });
@@ -640,7 +644,11 @@ const capital = x => x.replace(/(^| )\p{L}/gu, c => c.toUpperCase()),
             .replace('Victoria, Australia, Australia', 'Victoria, Australia')
         : SAID.get(x) ||
           (!CITY.test(x) && (STATES[stateOf(x)] || PROVINCES.get(provinceOf(x))?.name || countryOf(x))) ||
-          (isPlace(x) ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '') : x),
+          (isPlace(x)
+            ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '')
+            : regionsCalled(x).length
+              ? capital(x)
+              : x),
   /** A word of the question in quotation marks, and each of several places in its own. */
   quoted = x =>
     orsOf(x)
@@ -733,12 +741,13 @@ function narrow(l, { w, or, here, spot, how, asked }, read = reader(), told = ()
       srcs = asked.filter(a => a[1].includes(` ${x} `)).map(a => a[0]),
       // “in Oslo” is about the item, and not about one that it is linked to
       own = PARTS.has(x) || (here.has(x) && l.some(n => holds(t(n).own, x))),
+      inStreet = here.has(x) && !STREET.test(w.join(' ')), // “in Hope”, and not “in Hope Street”
       level = n => {
         if (links) return links.has(n.id) ? THERE : 0;
         if (srcs.some(a => t(n).by.has(a))) return THERE;
         if (place) return inIt(n, x);
         if (/^subdomains?$/.test(x)) return n.kind === 'domain' && regBase(n.label) !== (ascii(n.label) || n.label) ? THERE : 0;
-        if (holds(t(n).own, x)) return THERE;
+        if (holds(t(n).own, x)) return inStreet && onlyStreet(t(n).own.t, x) ? PASSING : THERE;
         if (own) return 0;
         return holds(t(n).far, x) || holds(t(n).web, x) || (!here.has(x) && holds(textOf([...t(n).by]), x)) ? THERE : 0;
       },

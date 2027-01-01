@@ -1,6 +1,6 @@
 // Geoint, the rest of the screen: what a shadow tells, the weather, Find a spot, photos from the street, the address, the way to the
 // other parts of the app, and a phone. All answers are made up.
-import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, together, until, SLOW } from './lib.mjs';
 const { check, done } = checks('geoint-more'),
   srv = await serve(),
   br = await browser({ maps: true });
@@ -642,9 +642,84 @@ async function onPhone() {
   check('it fits a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await end();
 }
+/* A whole country typed here is one on the world map as well, and a town is a town: neither is one field in the middle of it. */
+async function wholeCountry() {
+  const { p, go, press, address, at, end } = await desk(),
+    /* Whether the world map has come to rest with a place chosen, both corners in sight and no closer than that step. */
+    shows = (title, [w, s, e, n], most, least = 0) =>
+      until(
+        p,
+        async ([title, w, s, e, n, most, least]) => {
+          const S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView(),
+            b = S.map?.getBounds(),
+            z = S.map?.getZoom();
+          return (
+            S.sel?.title === title && !S.map.isMoving() && b.contains([w, s]) && b.contains([e, n]) && z <= most && z >= least
+          );
+        },
+        [title, w, s, e, n, most, least],
+        20000 * SLOW,
+      ).catch(() => false),
+    now = () =>
+      p.evaluate(async () => {
+        const S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
+        return [S.sel?.title, S.sel?.sub, S.sel?.zoomTo, S.map.getZoom(), S.map.getBounds().toArray()];
+      }),
+    back = () => p.evaluate(() => (location.hash = '#/investigate/geoint'));
+  await go('Kazakhstan');
+  check('the address says that a country is more than one spot', await at(/near=0/), await address());
+  await press('World map');
+  check('“World map” shows all of a country that was typed', await shows('Kazakhstan', [50, 42, 85, 54], 5), await now());
+  const offers = () => until(p, () => !/Show Kazakhstan/.test(document.querySelector('.strip').innerText)).catch(() => false);
+  check('which it then does not offer once more', await offers());
+  const from = (await now())[3];
+  await p.getByRole('button', { name: 'Go closer' }).click();
+  check(
+    'and “Go closer” goes two steps from there',
+    (await shows('Kazakhstan', [66, 47, 69, 49], from + 2.1, from + 1.9)) && from < 5,
+    [from, await now()],
+  );
+  // the same pin after a visit from its address
+  await back();
+  await at(/near=0/);
+  await p.reload();
+  await p.locator('.gwrap .maplibregl-map').waitFor();
+  await press('World map');
+  check('also when the page was loaded anew', await shows('Kazakhstan', [50, 42, 85, 54], 5), await now());
+  await back();
+  await go('Paris');
+  check('a town says so as well', await at(/near=11/), await address());
+  await press('World map');
+  check('and is shown as a town', await shows('Paris', [2.33, 48.85, 2.37, 48.87], 11.1, 10.9), await now());
+  await back();
+  await go('48.8583, 2.2945');
+  check('a spot has nothing more to say', (await at(/48\.858300,2\.294500/)) && !/near=/.test(await address()), await address());
+  await press('World map');
+  check(
+    'and is shown with the streets around it',
+    await shows((await now())[0], [2.29, 48.857, 2.299, 48.86], 13.1, 12.9),
+    await now(),
+  );
+  // what an earlier visit has left behind: the middle of a country as the last place
+  await p.evaluate(async () => {
+    const at = f => import(new URL(f, document.baseURI).href),
+      [{ countries }, { goHere }] = await Promise.all([at('js/core/geo.js'), at('js/core/here.js')]),
+      c = (await countries()).find(c => c.a2 === 'KZ');
+    goHere({ lat: c.y, lon: c.x, name: 'Kazakhstan' }, 'geoint');
+  });
+  await press_(p, 'Show Kazakhstan');
+  check('the map shows all of it when it offers that place', await shows('Kazakhstan', [50, 42, 85, 54], 5), await now());
+  check('and the button for it is gone', await offers());
+  check(
+    'and the keyboard goes on in its card',
+    await p.evaluate(() => !!document.activeElement.closest('.side.r')),
+    await p.evaluate(() => document.activeElement.outerHTML.slice(0, 200)),
+  );
+  await end();
+}
 const press_ = (p, name) => p.getByRole('button', { name, exact: true }).click();
 
-await together([shadows, spots, addresses, inHurry, onPhone, drawing, () => drawing(true)], e =>
+await together([shadows, spots, addresses, inHurry, wholeCountry, onPhone, drawing, () => drawing(true)], e =>
   check('a part of the test broke off', false, String(e.stack || e).slice(0, 700)),
 );
 await br.close();

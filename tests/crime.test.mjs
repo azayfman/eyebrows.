@@ -400,7 +400,7 @@ check('but not the place in it', groupOf('OTHER OFFENSE', 'Other, parking lot') 
     'but they stay apart in the copies that the builder makes, as crimes, and where only an area is known',
     tidy({ ...live, apart: true }, [rang(1, 3), rang(2, 41)], at, 1).rows.length === 2 &&
       tidy(s, [rang(1, 3), rang(2, 41)], at, 1).rows.length === 2 &&
-      tidy({ ...live, spot: 'area' }, [rang(1, 3), rang(2, 41)], at, 1).rows.length === 2 &&
+      tidy({ ...live, spot: 12 }, [rang(1, 3), rang(2, 41)], at, 1).rows.length === 2 &&
       tidy(live, [rang(1, 3, { where: '' }), rang(2, 41, { where: '' })], at, 1).rows.length === 2,
   );
   const page = new URL(translated({ s: { lang: 'sv' }, detail: 'En man greps & en bil stals' }));
@@ -1209,7 +1209,7 @@ export const SOURCES = [
   S('acts', { lat: -62, holds: 7, terms: ['City of Acts, all rights reserved, for general reference and nothing else', 'https://acts.test/terms'] }),
   S('rounds', { lat: -62, calls: true }),
   S('slow', { lat: -40, kind: 'live', lag: 0, hours: 7, late: 'about 7 hours later' }),
-  S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 'area', whole: true }),
+  S('forest', { lat: -45, kind: 'live', lag: 0, late: 'within minutes, later when busy', wide: 25, spot: 9, whole: true }),
   // a list that is renewed at night, one whose answer comes in two parts, and one that knows only of wildfires, by itself in Portugal
   S('nightly', { lat: 5, kind: 'live', lag: 0, hours: 24, daily: true, late: 'up to a day later, each night', whole: true }),
   S('torn', { lat: 7, kind: 'live', lag: 0, late: 'minutes later', whole: true, land: 'US',
@@ -1989,6 +1989,11 @@ const jobs = [
     await p.getByRole('region', { name: 'Emergency calls', exact: true }).locator('.item').first().click();
     await t.until(() => /Grass fire/.test(document.querySelector('.seltitle')?.innerText));
     check('a dot that stands for an area says so', /middle of a larger area/.test(await details()), await details());
+    check(
+      'and “Go closer” shows that area, not a street in it',
+      (await p.evaluate(() => S.sel.zoomTo)) === 9,
+      await p.evaluate(() => S.sel.zoomTo),
+    );
     await go('-50.0, -100.0');
     check(
       'half an answer is shown and called half',
@@ -2051,6 +2056,16 @@ const jobs = [
       'the number of places is the one on the map, and that of the lists stands beside it',
       !!many && (await t.until(n => S.data.crimeareas?.n === n, +many[1])),
       [await board.innerText(), await t.dots('crimeareas')],
+    );
+    const closer = await p.evaluate(async () => {
+      const { nearness } = await import(new URL('js/map/layers.js', document.baseURI).href),
+        d = S.data.crimeareas;
+      return Array.from({ length: d.n }, (_, i) => [d.get(i).title, nearness('crimeareas', d, i)]);
+    });
+    check(
+      '“Go closer” on the dot of a place shows all that its lists reach, and no street',
+      closer.every(x => x[1] >= 0 && x[1] <= 11) && Math.min(...closer.map(x => x[1])) < 9.5,
+      closer,
     );
     await board.getByLabel('Find a covered place').fill('portugal');
     check(

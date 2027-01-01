@@ -673,6 +673,11 @@ const MORE = [
       ['Bandung', 'Jl. Asia Afrika 5, Bandung, West Java 40111'],
       ['Ludhiana', 'GT Road 5, Ludhiana, Punjab 141001'],
       ['Macedonio', 'Calle Macedonio 5, 68000 Oaxaca de Juárez'],
+      ['Born', 'Passeig del Born 5, 07012 Palma, Mallorca'],
+      ['Eixample', 'Passeig de Mallorca 5, 46004 València'],
+      ['Armas', 'Plaza de Armas 5, Cusco'],
+      ['Arequipa', 'Av. Cuzco 5, Arequipa'],
+      ['Prinzipal', 'Prinzipalmarkt 5, 48143 Münster'],
     ],
     [
       [IN + 'Bavaria?', 'Rosenheim,Passau', false, 'Isar'],
@@ -687,6 +692,9 @@ const MORE = [
       [IN + 'Java?', 'Bandung', true],
       [IN + 'Punjab, India?', 'Ludhiana', true],
       [IN + 'Oaxaca?', 'Macedonio', true],
+      [IN + 'Majorca?', /^1 of 25 .* mentions “Majorca” .*\nBorn$/, true],
+      [IN + 'Cuzco?', 'Armas', true],
+      [IN + 'Westphalia?', '', false, 'Prinzipal'],
     ],
   ],
   // two countries called Congo, and towns in other languages
@@ -777,6 +785,8 @@ const MORE = [
       ['Spree', 'Am Kupfergraben 6, 10117 Berlin-Mitte'],
       ['Lodge', '12 Main St, New Berlin, WI 53151'],
       ['Menteng', 'Jl. Surabaya 5, Menteng, Jakarta 10310'],
+      ['Manan', '5 Manan-ro, Manan-gu, Anyang-si'],
+      ['Liguanea', 'Hope Road 21, Kingston 6, Jamaica'],
       ['Recoleta', 'Av. Santa Fe 1860, C1123AAN Buenos Aires'],
       ['Sierras', 'San Juan 300, 5000 Córdoba, Argentina'],
       ['Chapinero', 'Carrera Cali 5, Bogotá'],
@@ -798,6 +808,24 @@ const MORE = [
       [IN + 'San Juan?', '', false],
       [IN + 'Cali?', '', false],
       [IN + 'Rome?', '', false],
+      [IN + 'Hope?', '', false],
+      [IN + 'Anyang?', 'Manan', true],
+      ['Which companies are in Hope Road?', 'Liguanea', true],
+    ],
+  ],
+  // three places in a row, where no address is in a “Boston, Texas”
+  [
+    [
+      ['James', '901 E Byrd St, Richmond, VA 23219'],
+      ['Bagby', '901 Bagby St, Houston, TX 77002'],
+      ['Copley', '200 Boylston St, Boston, MA 02116'],
+      ['Isar', 'Marienplatz 8, 80331 München'],
+      ['Pike', '85 Pike St, Seattle, WA 98101'],
+    ],
+    [
+      [IN + 'Boston, Texas or Virginia?', 'James,Bagby,Copley', true],
+      [IN + 'Virginia, Texas or Bavaria?', 'James,Bagby', false, 'Isar'],
+      [IN + 'Boston, Texas?', '', false],
     ],
   ],
 ];

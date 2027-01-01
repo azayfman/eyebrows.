@@ -12,6 +12,7 @@ export const kept = (d, x) => ({
   url: d.links?.[0]?.[1] || d.video || '',
   lat: x.la,
   lon: x.lo,
+  zoomTo: d.zoomTo,
   note: d.rough ? `A public camera; ${d.rough}` : 'A public camera',
   from: d.run,
 });

@@ -7,7 +7,7 @@ import { goHere } from '../core/here.js';
 import { lineChart } from '../core/charts.js';
 import { keep, keepBtn } from '../core/keep.js';
 import { camera } from '../cams/camera.js';
-import { LAYERS } from './layers.js';
+import { LAYERS, nearness } from './layers.js';
 import { hasDate, nearHere, photoWords, weatherOf } from './spot.js';
 import { tracer } from './trace.js';
 
@@ -52,9 +52,16 @@ export function cardOf(S, P) {
         'sm',
       ),
     geoint = (name, label = 'Open in Geolocation', older) =>
-      btn(label, () => lead(spotNow(name), '#/investigate/geoint', geoLink({ ...spotNow(name), older })), 'sm', {
-        title: older ? 'How this place looked in earlier years' : 'Older satellite pictures, Sun and shadow, and what is near it',
-      });
+      btn(
+        label,
+        () => lead(spotNow(name), '#/investigate/geoint', geoLink({ ...spotNow(name), older, near: S.sel.zoomTo })),
+        'sm',
+        {
+          title: older
+            ? 'How this place looked in earlier years'
+            : 'Older satellite pictures, Sun and shadow, and what is near it',
+        },
+      );
   /* A layer with things near the chosen place, pressed in the list of what is near. Crimes have a section of their own. */
   async function putOn(r, place) {
     if (/^crime/.test(r.id))
@@ -364,7 +371,7 @@ export function cardOf(S, P) {
       home: d.url,
       moves: d.moves,
       moment: x.seen || (d.moves && ((d.mode === 'copy' && d.asOf) || d.updated)),
-      zoomTo: x.zoomTo ?? LAYERS[id].zoomTo ?? (d.type === 'points' ? STREET : 0),
+      zoomTo: nearness(id, d, i, x),
       layer: x.layer || `${d.source || LAYERS[id].name}${d.updated && d.mode === 'copy' ? ', copy from ' + ago(d.updated) : ''}`,
     };
   };

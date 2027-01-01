@@ -3,7 +3,7 @@ import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural, serverState } from '../core/dom.js';
 import { dist } from '../core/units.js';
-import { km, onePlace, nearTo, STREET, notAName, borders, countryAt, commonName, STATES } from '../core/geo.js';
+import { across, km, onePlace, nearTo, notAName, borders, countryAt, commonName, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
@@ -1630,8 +1630,6 @@ def(
 );
 
 /* ---- places ---- */
-/** How near one has to come to see something that is so many metres across, as zoomTo in js/map/layers.js. Nothing when that is not said. */
-const across = m => (+m > 0 ? Math.max(0, Math.min(STREET, Math.log2(4e7 / m))) : undefined);
 /** Finds a place and says when the map search itself did not answer, which onePlace keeps to itself. */
 async function locate(n, t) {
   const from = Date.now(),

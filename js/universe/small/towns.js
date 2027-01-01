@@ -22,9 +22,9 @@ const ALSO = {
   },
   COLOUR = '#cfe0b8',
   clean = s => s.slice(0, 80);
-// Names in everyday use that small asteroids or villages bear as well: who types one of these means the large town
+// Names in everyday use that small asteroids or villages bear as well, or that others begin with: who types one of these means the large town
 const USUAL = new Set(
-  'aarhus,batavia,beograd,bruxelles,danzig,den bosch,ekaterinburg,firenze,genua,ghent,kiev,leningrad,madras,medina,moskva,nanking,nurnberg,peking,plzen,pondicherry,praha,roma,san sebastian,stalingrad,tiflis,tokio,torino,xian'.split(
+  'aarhus,al madina,al qahirah,barcellona,batavia,beograd,bruxelles,danzig,den bosch,ekaterinburg,firenze,genua,ghent,habana,haleb,kairo,kiev,la habana,leningrad,madras,medina,moskva,nanking,nizza,nurnberg,peking,petrograd,plzen,pondicherry,praga,praha,roma,san sebastian,stalingrad,tanger,tiflis,tokio,torino,tsaritsyn,xian'.split(
     ',',
   ),
 );
@@ -198,6 +198,8 @@ export function towns(U, onGround) {
      * "Cologne", "Mecca", "Bombay": what a town is called in other languages or was called before. There are eight times as many of these
      * names as towns that have one, so they count only as a whole, or a few letters would find hundreds that nobody means. And whatever
      * bears such a name itself stands above the town, even a village: Pekin in Illinois, and the asteroids Logos (Lagos) and Bilbo (Bilbao).
+     * So does what is well known and only begins like it, or "Icel" (Mersin) and "Nica" (Nice) would stop everybody on the way to Iceland
+     * and Nicaragua.
      */
     const byName = new Map(), // a name -> [number of a town, the name as it is written]
       second = new Map(), // the same for those other names
@@ -240,7 +242,7 @@ export function towns(U, onGround) {
         // (an asteroid with a name of two words has 32 points more than one with a single word, see fit() in items.js)
         usual = USUAL.has(words) && (words.includes(' ') ? 32 : 0);
       return [
-        ...(second.get(words) || []).map(([i, name]) => [one(i), name, usual === false ? 0 : usual + rank(i)]),
+        ...(second.get(words) || []).map(([i, name]) => [one(i), name, usual === false ? -25 : usual + rank(i)]),
         ...abroad(words).map(([i, name]) => [one(i), name, rank(i)]),
       ];
     };

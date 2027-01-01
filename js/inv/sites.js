@@ -13,6 +13,7 @@ import {
   townsCalled,
   isSomewhere,
   inside,
+  remembered,
 } from './kinds.js';
 import { zipState, areaLand, landByZip, hasAreas, inEnglish, partOfTown } from './addresses.js';
 import { regionsCalled, isInRegion } from './areas.js';
@@ -254,7 +255,7 @@ export const noStreets = (s, name) => {
   return s
     .replace(
       new RegExp(
-        ` (?:(?:via|viale|corso|piazza|piazzale|rue|quai|calle|cl|carrera|cra|avenida|avda|colonia|col|fracc|barrio|rua|ulica|ul|jalan|jl|jln)(?: (?:de|di|du|da|do|des|del|della|dela|la|las|los|l|d))*|(?:avenue|boulevard|place|route|chemin|allee|cours|impasse|plaza|paseo|carretera|praca|travessa|largo)(?: (?:de|du|des|del|da|do|d|la|las|los|l))+) ${name}(?= )`,
+        ` (?:(?:via|viale|corso|piazza|piazzale|rue|quai|calle|carrer|passeig|cl|carrera|cra|avenida|avda|colonia|col|fracc|barrio|rua|ulica|ul|jalan|jl|jln)(?: (?:de|di|du|da|do|des|del|della|dela|la|las|los|l|d))*|(?:avenue|boulevard|place|route|chemin|allee|cours|impasse|plaza|paseo|carretera|praca|travessa|largo)(?: (?:de|du|des|del|da|do|d|la|las|los|l))+) ${name}(?= )`,
         'g',
       ),
       ' |',
@@ -353,6 +354,13 @@ const toronto = s => {
     lies(bareTown(l.at(-3)), l.at(-2)) === true
   );
 };
+/** What stands in front of two letters where a text has them last: “(”, “/”, “-”, “,” or “ ”. */
+function markOf(text, c) {
+  for (let i = text.lastIndexOf(c); i > 0; i = text.lastIndexOf(c, i - 1))
+    if (!/\p{L}/u.test(text[i - 1] + (text[i + c.length] || '')))
+      return /[(/,–-]/.exec(text.slice(0, i).trimEnd().at(-1))?.[0] || ' ';
+  return ',';
+}
 /**
  * What one address says: { text, st: a US state, prov: a province, land: another country, where only letters say it, either: the name can
  * be that of the town too, may: states and provinces that can be meant beside something else, lands: countries that can be, twin: as what
@@ -360,6 +368,10 @@ const toronto = s => {
  * before }.
  */
 export function endOf(text) {
+  const x = ends(text);
+  return { ...x, left: [...x.left], may: [...x.may], lands: [...x.lands] };
+}
+const ends = remembered(text => {
   const out = { text, st: '', prov: '', land: '', either: false, may: [], lands: [], twin: false, area: false, town: '', zip: '', left: [] }; // prettier-ignore
   let s = String(text)
       .replace(/(?<![\p{L}\p{N}])\p{Lu}(?:\.\s?\p{Lu})+\.?(?!\p{L})/gu, m => m.replace(/[.\s]/g, '')) // “N.Y.”, “D.C.”
@@ -396,16 +408,12 @@ export function endOf(text) {
     },
     /** Takes what the letters or the name mean: “TX” or “CA-ON”. */
     is = c => (c in STATES ? (out.st = c) : (out.prov = c)),
-    /** What stands in front of two letters: “(”, “/”, “-”, “,” or “ ”. */
-    markOf = c =>
-      [...String(text).matchAll(new RegExp(`(\\S)\\s*(?<!\\p{L})${c}(?!\\p{L})`, 'gu'))].at(-1)?.[1].replace(/[^(/,–-]/u, ' ') ||
-      ',',
     /** The postcode in one part of the address: “50123” in “50123 Firenze”. */
     zipOf = x => /^(?:[A-Z]{1,3}[-–] ?)?(\d{5}-\d{3}|\d{4,6})(?= \p{L})/u.exec(x)?.[1] || '',
     /** Whether the letters are those of a province of another country, and what then is known. */
     province = (c, at, named) => {
       const x = s.slice(0, at).split(', ').at(-1) || '',
-        a = areaLand(mainTown(bareTown(x)), c, { zip: zipOf(x) || out.zip, mark: markOf(c), text, named });
+        a = areaLand(mainTown(bareTown(x)), c, { zip: zipOf(x) || out.zip, mark: markOf(String(text), c), text, named });
       if (!a) return null;
       out.area = true;
       [out.land, out.lands] = [a.land || '', a.lands || []];
@@ -553,7 +561,7 @@ export function endOf(text) {
     else if (post === 'US' && land === 'US' && zipState(out.zip)) is(zipState(out.zip));
   }
   return done();
-}
+});
 const SITES = new WeakMap(),
   isArea = x => !!countryOf(x) || STATE_NAMES.has(words(x)) || PROVINCE_NAMES.has(words(x));
 /* Here a place is not the one where somebody sits: “Incorporated in: Delaware”. */

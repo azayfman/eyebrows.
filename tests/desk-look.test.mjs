@@ -668,6 +668,39 @@ const jobs = [
           );
         check(`phone: the whole answer is on the screen, asked with “${name}” open and the field at ${top}`, whole(at), at);
       }
+    if (small) {
+      await p.evaluate(async () => {
+        const G = await import('./js/inv/model.js');
+        for (let i = 0; i < 40; i++)
+          G.add('org', `A firm with a rather long name, number ${i}`, { by: 'Register', facts: { Address: 'Bergen, Norway' } });
+        G.changed();
+      });
+      await p.locator('.ask input').fill('Which companies are in Norway?');
+      await p.locator('.ask input').press('Enter');
+      const free = x => /^44 of 53/.test(x.text) && x.scrolls && x.end[3] <= x.plus[1],
+        at = await until(
+          () =>
+            p.evaluate(() => {
+              const q = document.querySelector('.qa'),
+                a = q.querySelector('.answer'),
+                r = document.createRange(),
+                box = x => ['left', 'top', 'right', 'bottom'].map(s => Math.round(x[s]));
+              q.scrollTop = q.scrollHeight;
+              r.selectNodeContents(a || q);
+              return {
+                text: a?.textContent || '',
+                scrolls: q.scrollHeight > q.clientHeight + 1,
+                end: box([...r.getClientRects()].reduce((x, y) => (y.bottom >= x.bottom ? y : x))),
+                plus: box(document.querySelector('.plus').getBoundingClientRect()),
+              };
+            }),
+          free,
+        );
+      check('phone: the end of a long answer can be scrolled to where the round button does not lie over it', free(at), {
+        ...at,
+        text: at.text.slice(0, 80),
+      });
+    }
     check(`${on}: rows and answers without errors`, !errs.length, errs.join(' | '));
     await ctx.close();
   }),

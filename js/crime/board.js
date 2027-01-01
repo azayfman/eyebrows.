@@ -142,8 +142,9 @@ function circle(ctx, still) {
   ctx.circle([now.at.lon, now.at.lat], now.km, still);
 }
 let address = '#/map/crime'; // of the place that was looked for last, never of the reader's own position
-/* Puts an address into the bar, unless the reader has gone on to another part of the app while this one was still loading. */
-const inBar = a => /^#\/map\/crime(?![^/])/.test(location.hash) && history.replaceState(null, '', a);
+/* The reader may go on to another part of the app while this one is still loading: then nothing of it is looked for or put into the bar. */
+const inCrime = () => /^#\/map\/crime(?![^/])/.test(location.hash),
+  inBar = a => inCrime() && history.replaceState(null, '', a);
 /* Away from "Happening now": its calls leave the map, and the address names the place again. */
 function narrow({ S, aside }) {
   if (!wide.on) return;
@@ -402,20 +403,29 @@ export function near(ctx, wish) {
   }
   let most = { crime: 40, live: 6 }, // lines shown before "Show more"
     bring = false; // on a phone the search fills the sheet, so the results are brought into view once they are there
-  // whoever has gone on meanwhile, such as back to the box for another place, is not taken to results that come late
-  addEventListener('hashchange', () => (bring = false), { signal: ctx.signal });
+  addEventListener(
+    'hashchange',
+    () => {
+      bring = false; // whoever has gone on meanwhile, such as back to the box for another place, is not taken to results that come late
+      offer();
+    },
+    { signal: ctx.signal },
+  );
 
   /* ---- what to look for ---- */
   function go(at, { keep } = {}) {
+    if (ctx.signal.aborted) return; // the answer about the place came when another section of the map was open
     // a whole country has a middle, but nobody wants the crimes there
     if (at.country) return country(at);
     most = { crime: 40, live: 6 };
     now.only = now.word = now.day = now.hour = word.value = where = '';
     // the address holds the place, so that it can be kept or sent to somebody; never the reader's own position
-    address = '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
+    address = '#/map/crime';
+    if (keep !== false)
+      address += `/${at.lat.toFixed(4)},${at.lon.toFixed(4)}${/^the (middle|place) /.test(at.name) ? '' : `,${encodeURIComponent(at.name)}`}`;
     inBar(address);
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
-    // another part, and a case, know no middle of this map: there the position is its name
+    // another part, and a case, know no middle of this map and no address: there the position is its name
     goHere({ ...at, own: keep === false, ...(fleeting(at.name) && keep !== false && { name: '' }) }, 'crime');
     if (compact()) {
       ctx.sheet('board'); // first, because the circle is fitted into what the sheet leaves free
@@ -918,8 +928,9 @@ export function near(ctx, wish) {
       const p = here(),
         other = p && p.by !== 'crime' && !same(p, now.at);
       there.hidden = !other;
-      // on a phone the board is left with the results in sight and the search above them, so it stands under their first line
-      (compact() ? head : me).after(there);
+      // on a phone the board is left with the results in sight and the search above them, so it stands under their first line, unless
+      // the reader was led to the search
+      (compact() && location.hash !== '#/map/crime/near' ? head : me).after(there);
       set(there, other && btn('Near ' + (p.own ? 'your location' : p.name), () => (p.own ? goOwn(p.lat, p.lon) : go(p))));
     };
   // all through the visit, also while the map is out of the page: this board is still here when the reader comes back
@@ -977,11 +988,21 @@ export function near(ctx, wish) {
       const p = here();
       return !now.at && p && !p.own ? p : null;
     },
-    first = wish || inAddress() || elsewhere();
+    first = wish || inAddress() || elsewhere(),
+    since = Date.now(),
+    away = !(S.el.isConnected && inCrime());
+  let late = away && first && !same(first, now.at) ? first : null; // it waits until the reader comes back
   // so does one that goes on after the reader was there and has not had a place yet
-  const returned = () => el.isConnected && here()?.by !== 'crime' && elsewhere() && go(elsewhere());
+  const returned = () => {
+    if (!el.isConnected) return;
+    const p = here(),
+      chosen = p?.by !== 'crime' && p?.at > since, // something newer, meanwhile
+      next = inAddress() || (!chosen && late) || (p?.by !== 'crime' && elsewhere());
+    late = null;
+    if (next && !same(next, now.at)) go(next);
+  };
   addEventListener('hb:shown', returned, { signal: ctx.signal });
-  if (first && !same(first, now.at)) go(first);
+  if (first && !away && !same(first, now.at)) go(first);
   else if (now.at) {
     ring(ctx);
     if (strayed) circle(ctx, true);

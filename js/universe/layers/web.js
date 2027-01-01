@@ -51,7 +51,7 @@ export default {
         facts: () => [
           ['Distance today', '45.3 billion light years'],
           ['Light on its way for', '13.8 billion years'],
-          ['Temperature', '2.7255 kelvin'],
+          ['Temperature', '−270.42 °C, hardly above the coldest that is possible'],
           ['Redshift', '1090'],
           ['Measured by', 'Planck, 2009 to 2013'],
         ],

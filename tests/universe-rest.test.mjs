@@ -1,4 +1,5 @@
 // What the universe does for a small device: it gives all its memory back when nobody looks, and takes less detail where it is too slow.
+import fs from 'node:fs/promises';
 import { SLOW, browser, checks, chromium, context, open, phone, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-rest');
 
@@ -27,7 +28,9 @@ const site = await serve(),
 
 /** On a phone it closes after 90 seconds out of sight, here after one. Nothing is built anew before the memory is looked at. */
 async function givenBack() {
-  const ctx = await context(br, { ...phone, reducedMotion: 'reduce' });
+  // the orbits of satellites are good for some weeks only: the page starts on the day that those in the repository are of
+  const clock = JSON.parse(await fs.readFile(new URL('../data/orbiting.json', import.meta.url))).updated,
+    ctx = await context(br, { ...phone, reducedMotion: 'reduce', clock });
   await ctx.addInitScript(() => {
     localStorage.setItem('hb.universe.level', '"low"');
     localStorage.setItem('hb.universe.met', 'true');

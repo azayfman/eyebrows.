@@ -326,6 +326,7 @@
 .uend {
   min-height: 1px;
   padding: 8px 0;
+  outline: none;
 }
 .uhud .usurprise {
   margin-block: 4px 10px;

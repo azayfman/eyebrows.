@@ -220,7 +220,7 @@ export function swarm(
         m: s.m,
         text: `A ${kind} star that no catalogue has.`,
         facts: [
-          ['Temperature', `about ${(Math.round(s.teff / 100) * 100).toLocaleString('en-US')} K`],
+          ['Temperature', `about ${(Math.round((s.teff - 273) / 100) * 100).toLocaleString('en-US')} °C`],
           ['Size', `${size >= 10 ? Math.round(size) : size.toPrecision(2)} times the Sun`],
           [
             'Light',

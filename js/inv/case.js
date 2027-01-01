@@ -27,7 +27,7 @@ import { brief, briefCut } from './questions.js';
 import { events } from './timeline.js';
 import { report, reportPage } from './report.js';
 import { check, checksFor, isChecking, EVERY } from './watch.js';
-import { hasClaude, into, needKey } from '../core/claude.js';
+import { hasClaude, into, needKey, price } from '../core/claude.js';
 import { linkForm } from './linkform.js';
 import { copyBox } from './copies.js';
 import { jobBar } from './jobbar.js';
@@ -184,7 +184,7 @@ export function caseTab() {
             'div',
             { class: 'row' },
             btn(
-              'Write a summary with Claude',
+              `Write a summary with Claude${hasClaude() ? `, ${price(brief().length, { written: 1200 })}` : ''}`,
               async () => {
                 if (!hasClaude()) return set(sb, needKey('Writes the summary from what is on the graph.'));
                 const letGo = G.hold(c);

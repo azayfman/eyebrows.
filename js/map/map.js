@@ -970,8 +970,16 @@ function build() {
         { class: 'row', style: { marginTop: '9px' } },
         at && btn('Go closer', () => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15))), 'sm'),
         d.board && btn(d.board[2] || 'Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
-        btn('Look into this', investigate, 'sm', { title: 'Add it to the open case and go there' }),
-        keepBtn(parcel),
+        // what is from the open case is there already
+        d.inCase
+          ? btn('Show on the graph', () => onGraph(d.inCase), 'sm')
+          : [
+              keepBtn(parcel),
+              btn('Save and open the graph', investigate, 'sm', { title: 'Adds it to the open investigation and goes there' }),
+            ],
+        btn('What you saved', async () => (await import('../inv/savedlist.js')).showSaved(), 'sm ghost', {
+          title: 'The list of all you saved from the map and other parts, with your notes',
+        }),
         at &&
           btn(
             'Copy position',
@@ -1096,6 +1104,10 @@ function build() {
   const parcel = async () => (await import('./send.js')).forCase(S.sel, S.at);
   async function investigate() {
     if (await keep(parcel)) location.hash = '#/investigate/graph';
+  }
+  async function onGraph(id) {
+    (await import('../inv/model.js')).pick([id]);
+    location.hash = '#/investigate/graph';
   }
   S.select = select;
   /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */
@@ -1629,6 +1641,8 @@ function build() {
   }
   /** For other screens that show a place on the map: [longitude, latitude], zoom. */
   S.fly = fly;
+  /** The same for [west, south, east, north]. */
+  S.fit = fit;
   /** Settles once things can be drawn on the map. */
   S.ready = ready;
   S.toggleSides = () => {

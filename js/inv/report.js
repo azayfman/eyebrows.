@@ -4,15 +4,33 @@ import * as G from './model.js';
 import { kindName, node } from './model.js';
 import { byId } from './lookups.js';
 import { events } from './timeline.js';
+import { ownersOf, proofText } from './proof.js';
 import { risky } from './risky.js';
 // The report: everything in the case, who said it and how sure it is. Whatever is left out is stated where it is missing.
 const SHORT = { items: 30, facts: 8, links: 60, events: 40, log: 0, qa: 5 };
 const FULL = { items: Infinity, facts: Infinity, links: Infinity, events: Infinity, log: Infinity, qa: Infinity };
 const src = x => G.sources(x).join(', ');
-/** c: the case, files: its evidence, full: everything or the main points, odd: with items and dates that only share a name. */
-export function report(c, files, full, odd = false) {
+/** The parts that can be left out. */
+export const PARTS = {
+  picture: 'Picture of the graph',
+  items: 'Items',
+  links: 'Links',
+  dates: 'Timeline',
+  watched: 'Watched items',
+  qa: 'Questions and answers',
+  files: 'Evidence',
+  gaps: 'What could not be checked',
+  history: 'History',
+  sources: 'Sources',
+};
+/**
+ * c: the case, files: its evidence, full: everything or the main points, odd: with items and dates that only share a name.
+ * without: a Set of PARTS to leave out, some: a Set of the only items to tell about. pictures() fills in the pictures.
+ */
+export function report(c, files, full, odd = false, { without = new Set(), some = null } = {}) {
   const max = full ? FULL : SHORT,
-    shown = c.nodes.filter(n => !n.hide),
+    has = part => !without.has(part) && !(some && /^(qa|gaps|history|watched)$/.test(part)),
+    shown = c.nodes.filter(n => (some ? some.has(n.id) : !n.hide)),
     hid = c.nodes.length - shown.length,
     ids = new Set(shown.map(n => n.id)),
     edges = c.edges.filter(e => ids.has(e.a) && ids.has(e.b)),
@@ -60,7 +78,25 @@ export function report(c, files, full, odd = false) {
 
   if (c.objective) sec('Question', para(c.objective));
   if (c.summary) sec('Summary', para(c.summary));
+  if (some)
+    out.push(
+      h(
+        'p',
+        { class: 'cut' },
+        `This report is only about ${plural(shown.length, 'chosen item')} of ${num(c.nodes.length)}, the links between them and their evidence.`,
+      ),
+    );
+  if (has('picture') && shown.length) out.push(h('div', { class: 'graphpic', 'data-graph': '' }));
 
+  // with chosen items only, the files that belong to them or prove a link between them
+  const belongs = f => {
+      const o = ownersOf(f.sha, c);
+      return [
+        ...o.items.filter(n => ids.has(n.id)).map(n => G.nameOf(n)),
+        ...o.links.filter(e => edges.includes(e)).map(e => `the link “${G.nameOf(node(e.a))} ${e.label} ${G.nameOf(node(e.b))}”`),
+      ];
+    },
+    proof = some ? files.filter(f => belongs(f).length) : files;
   const by = k =>
       edges.filter(e => (k === 0 ? e.by === 'You' && !e.more?.length : !(e.by === 'You' && !e.more?.length) && e.c === k)),
     groups = [
@@ -77,14 +113,14 @@ export function report(c, files, full, odd = false) {
     'In numbers',
     h(
       'p',
-      `${plural(shown.length, 'item')} and ${plural(edges.length, 'link')}: ${groups.map(g => `${num(g.l.length)} ${['drawn by you', g.l.length === 1 ? 'name match only' : 'name matches only', 'likely', 'certain'][g.k]}`).join(', ')}. ${plural(files.length, 'evidence file')}.` +
-        (hid
+      `${plural(shown.length, 'item')} and ${plural(edges.length, 'link')}: ${groups.map(g => `${num(g.l.length)} ${['drawn by you', g.l.length === 1 ? 'name match only' : 'name matches only', 'likely', 'certain'][g.k]}`).join(', ')}. ${plural(proof.length, 'evidence file')}.` +
+        (hid && !some
           ? ` ${plural(hid, 'item is', 'items are')} hidden on the graph and left out here, with ${plural(c.edges.length - edges.length, 'link')}.`
           : ''),
     ),
   );
 
-  if (top.length)
+  if (top.length && has('items'))
     sec(
       'Items',
       tbl(
@@ -105,9 +141,14 @@ export function report(c, files, full, odd = false) {
               f.length > max.facts && h('div', { class: 'cut' }, `${f.length - max.facts} more details`),
               n.lat != null && h('div', `Position: ${n.lat.toFixed(5)}, ${n.lon.toFixed(5)}`),
               n.note && h('div', h('i', 'Note: ' + n.note)),
-              Object.entries(n.miss || {}).map(([id, m]) =>
-                h('div', { class: 'cut' }, `${byId(id)?.name || id}: ${m.part ? 'incomplete' : 'not known'}. ${m.error}`),
-              ),
+              n.files && h('div', `Evidence: ${proofText(n)}`),
+              // the reasons are told once, in the part about that
+              has('gaps')
+                ? Object.keys(n.miss || {}).length > 0 &&
+                  h('div', { class: 'cut' }, 'Not fully checked, see “What could not be checked”.')
+                : Object.entries(n.miss || {}).map(([id, m]) =>
+                    h('div', { class: 'cut' }, `${byId(id)?.name || id}: ${m.part ? 'incomplete' : 'not known'}. ${m.error}`),
+                  ),
             ],
             [src(n), n.url && [' (', page(n.url), ')']],
           ];
@@ -123,7 +164,7 @@ export function report(c, files, full, odd = false) {
     );
 
   for (const g of groups)
-    if (g.l.length)
+    if (g.l.length && has('links'))
       sec(
         g.t,
         g.note && h('p', g.note),
@@ -145,6 +186,7 @@ export function report(c, files, full, odd = false) {
               g.k === 0 && e.maybe && h('div', { class: 'cut' }, 'you marked this as not certain'),
               e.checked && h('div', { class: 'cut' }, `checked by you on ${day(e.checked)}`),
               e.note && h('div', h('i', 'Note: ' + e.note)),
+              e.files && h('div', `Proved by ${proofText(e)}`),
             ],
             called(e.b),
             src(e),
@@ -156,15 +198,16 @@ export function report(c, files, full, odd = false) {
   const dates = events(c).filter(x => x.at != null && ids.has(x.n.id)),
     ev = dates.filter(x => odd || !x.unsure),
     away = dates.length - ev.length;
-  if (dates.length)
+  if (dates.length && has('dates'))
     sec(
       'Timeline',
       ev.length > 0 &&
         tbl(
           ['Date', 'What'],
-          ev
-            .slice(-max.events)
-            .map(x => [x.iso.replace('T', ' '), [x.what, x.unsure && h('span', { class: 'cut' }, ' (not confirmed)')]]),
+          ev.slice(-max.events).map(x => [
+            [x.iso.replace('T', ' '), x.loose && h('div', { class: 'cut' }, 'time zone not given')],
+            [x.what, x.unsure && h('span', { class: 'cut' }, ' (not confirmed)')],
+          ]),
         ),
       away > 0 &&
         h(
@@ -181,7 +224,7 @@ export function report(c, files, full, odd = false) {
     );
 
   const watched = c.targets.map(node).filter(Boolean);
-  if (watched.length)
+  if (watched.length && has('watched'))
     sec(
       'Watched items',
       h('p', c.checked ? `Last checked ${when(c.checked)}.` : 'Not checked again yet.'),
@@ -194,7 +237,7 @@ export function report(c, files, full, odd = false) {
       ),
     );
 
-  if (c.qa.length)
+  if (c.qa.length && has('qa'))
     sec(
       'Questions and answers',
       c.qa
@@ -212,36 +255,52 @@ export function report(c, files, full, odd = false) {
       rest(c.qa.length, max.qa, 'questions, the newest,'),
     );
 
-  if (files.length)
+  if (proof.length && has('files'))
     sec(
       'Evidence',
       h('p', 'The fingerprint (SHA-256) changes when a file changes, so it shows whether a copy is the same.'),
       tbl(
-        ['File', 'Fingerprint', 'Kept since'],
-        files.map(f => [[f.name, f.note && h('div', h('i', f.note))], h('span', { class: 'mono' }, f.sha), when(f.at)]),
+        ['File', 'Belongs to', 'Fingerprint', 'Kept since'],
+        proof.map(f => [
+          [h('b', f.name), f.note && h('div', h('i', f.note)), h('div', { class: 'evpicture', 'data-sha': f.sha })],
+          belongs(f).join(', '),
+          h('span', { class: 'mono' }, f.sha),
+          when(f.at),
+        ]),
       ),
     );
 
-  const bad = c.log.filter(x => x.bad);
-  if (bad.length)
+  // the same source that stayed silent again and again is one line, with the newest time
+  const silent = new Map();
+  for (const x of c.log) if (x.bad) silent.set(x.text, { t: x.t, text: x.text, k: (silent.get(x.text)?.k || 0) + 1 });
+  const bad = [...silent.values()].sort((a, b) => a.t - b.t),
+    lines = has('gaps') ? c.log.filter(x => !x.bad) : c.log,
+    told = c.log.length - lines.length;
+  if (bad.length && has('gaps'))
     sec(
       'What could not be checked',
       h('p', 'Nothing follows from these: the source did not answer, or only in part.'),
       h(
         'ul',
-        bad.slice(full ? 0 : -15).map(x => h('li', `${when(x.t)}: ${x.text}`)),
+        bad.slice(full ? 0 : -15).map(x => h('li', `${when(x.t)}: ${x.text}${x.k > 1 ? ` (${num(x.k)} times)` : ''}`)),
       ),
       rest(bad.length, full ? Infinity : 15, 'entries, the newest,'),
     );
-  if (c.log.length)
+  if (c.log.length && has('history'))
     sec(
       'History',
       full
         ? [
             h(
               'ul',
-              c.log.map(x => h('li', `${when(x.t)}: ${x.text}`)),
+              lines.map(x => h('li', `${when(x.t)}: ${x.text}`)),
             ),
+            told > 0 &&
+              h(
+                'p',
+                { class: 'cut' },
+                `${plural(told, 'line')} about lookups without a full answer ${told === 1 ? 'stands' : 'stand'} under “What could not be checked”.`,
+              ),
             c.cut > 0 && h('p', { class: 'cut' }, `${num(c.cut)} older lines were dropped: a case keeps its newest 5,000.`),
           ]
         : h(
@@ -255,28 +314,96 @@ export function report(c, files, full, odd = false) {
     [...shown, ...edges].flatMap(x => G.sources(x)),
     x => x,
   );
-  sec(
-    'Sources',
-    from.length
-      ? h('p', from.map(([k, n]) => `${k === 'You' ? 'Entered by you' : k} (${num(n)})`).join(', ') + '.')
-      : h('p', 'Nothing has been added yet.'),
-    from.some(([k]) => k === 'LittleSis') && h('p', 'LittleSis data is used under the licence CC BY-SA 4.0.'),
-  );
+  // who must be named stays named
+  const littleSis = from.some(([k]) => k === 'LittleSis') && h('p', 'LittleSis data is used under the licence CC BY-SA 4.0.');
+  if (has('sources'))
+    sec(
+      'Sources',
+      from.length
+        ? h('p', from.map(([k, n]) => `${k === 'You' ? 'Entered by you' : k} (${num(n)})`).join(', ') + '.')
+        : h('p', 'Nothing has been added yet.'),
+      littleSis,
+    );
+  else if (littleSis) out.push(littleSis);
   return h(
     'article',
     { class: 'report' },
     h('h1', c.name || 'Unnamed investigation'),
     h(
       'p',
-      `${c.id}. Written ${when(Date.now())}. Times are in ${zoneName()}. State: ${c.status.toLowerCase()}.${c.group ? ` Collection: ${c.group}.` : ''}`,
+      `${c.id}. Written ${when(Date.now())}. Times are in ${zoneName()}. Dates from sources are in UTC where they say so; the timeline shows them in your time. State: ${c.status.toLowerCase()}.${c.group ? ` Collection: ${c.group}.` : ''}`,
     ),
     out,
   );
 }
-const STYLE = `body{font:15px/1.5 system-ui,sans-serif;max-width:820px;margin:30px auto;padding:0 16px;color:#111}
+const dataUrl = blob =>
+  new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(blob);
+  });
+let drawn = { key: '', src: '' }; // the last picture, for when only a tick box changed
+async function graphSrc(c, some) {
+  const key = JSON.stringify([
+    c.id,
+    c.name,
+    c.nodes.map(n => [n.id, n.label, n.kind, n.color, n.hide, Math.round(n.x), Math.round(n.y)]),
+    c.edges.map(e => [e.a, e.b, e.label, e.c]),
+    some && [...some],
+  ]);
+  if (drawn.key !== key) {
+    const { graphPicture } = await import('./graph.js');
+    await document.fonts?.ready;
+    drawn = { key, src: await dataUrl(await graphPicture({ only: some })) };
+  }
+  return drawn.src;
+}
+/** Puts the picture of the graph and small pictures of the evidence into a report. They are part of it, also when it is saved. */
+export async function pictures(doc, c, files, some = null) {
+  const graph = doc.querySelector('[data-graph]');
+  const jobs = [
+    graph &&
+      (async () => {
+        const img = h('img', {
+          alt: 'The items of this case and the links between them',
+          src: await graphSrc(c, some),
+        });
+        await img.decode().catch(() => {});
+        img.width = Math.round(img.naturalWidth / 2); // drawn twice as large, so that it is sharp on paper
+        graph.append(img);
+      })().catch(e => graph.append(h('p', { class: 'cut' }, `The picture of the graph could not be made. ${e.message}`))),
+  ];
+  const slots = [...doc.querySelectorAll('[data-sha]')].slice(0, 200);
+  if (slots.length)
+    jobs.push(
+      (async () => {
+        const { PICTURE, kindOf, openPicture, shrink } = await import('./picture.js');
+        for (const at of slots) {
+          const f = files.find(x => x.sha === at.dataset.sha);
+          if (!f || !(/^image\/(?!svg)/.test(f.type || '') || /\.(jpe?g|png|gif|webp|heic|avif|bmp|tiff?)$/i.test(f.name)))
+            continue;
+          try {
+            const kind = await kindOf(f.blob);
+            if (!PICTURE.has(kind)) continue;
+            const img = await openPicture(f.blob, kind),
+              s = Math.min(1, 440 / Math.max(img.width, img.height)),
+              small = shrink(img, Math.round(img.width * s), Math.round(img.height * s));
+            img.close?.();
+            at.append(h('img', { alt: f.name, src: small.toDataURL('image/jpeg', 0.82), width: Math.round(small.width / 2) }));
+          } catch {
+            /* a file that cannot be shown still stands there with its name */
+          }
+        }
+      })(),
+    );
+  await Promise.all(jobs.filter(Boolean));
+}
+const STYLE = `img{max-width:100%;height:auto}body{font:15px/1.5 system-ui,sans-serif;max-width:820px;margin:30px auto;padding:0 16px;color:#111}
 h2{border-bottom:1px solid #999;margin:24px 0 6px;font-size:19px}h3{font-size:16px;margin:12px 0 2px}
 th,td{border-bottom:1px solid #ccc;padding:4px 8px 4px 0;vertical-align:top;text-align:left;overflow-wrap:anywhere}
-table{border-collapse:collapse;width:100%}.cut{color:#555;font-size:13px}.mono{font-family:ui-monospace,monospace;font-size:12px}`;
+table{border-collapse:collapse;width:100%}.cut{color:#555;font-size:13px}.mono{font-family:ui-monospace,monospace;font-size:12px}
+h2{break-after:avoid}.graphpic,.evpicture{break-inside:avoid}@media print{.graphpic img{max-height:150mm;width:auto}}`;
 /** The report as a web page of its own. */
 export function reportPage(c, doc) {
   const d = document.implementation.createHTMLDocument(c.name || c.id),

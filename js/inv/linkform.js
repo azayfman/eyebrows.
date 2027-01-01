@@ -1,8 +1,9 @@
-import { h, btn, modal, when, ago, toast } from '../core/dom.js';
+import { h, btn, modal, when, ago, plural, toast } from '../core/dom.js';
 import * as G from './model.js';
 import { M, node } from './model.js';
 import { readDate } from './kinds.js';
 import { draft } from './drafts.js';
+import { fileTicks, putFiles } from './proof.js';
 // The form for one link: its words, how sure it is, its years, a note, its direction, and whether the person checked it.
 const SURE = [
   [3, 'Certain'],
@@ -26,6 +27,7 @@ export function linkForm(e) {
     round = h('input', { type: 'checkbox' }),
     checked = h('input', { type: 'checkbox', checked: !!e.checked }),
     odd = h('p', { class: 'fine warn', role: 'alert' }),
+    proof = fileTicks(e.files),
     others = Object.entries(e.facts || {}).filter(([k]) => k !== 'From' && k !== 'Until'),
     // closed by mistake, with Esc or a press beside it, what was written is still there the next time
     kept = draft(`${M.c.id}|link|${e.id}`, { words, sure, from, until, note, round, checked });
@@ -59,6 +61,7 @@ export function linkForm(e) {
               ...((dates[1] || l.facts?.Until) && { Until: dates[1] }),
             },
           });
+          putFiles(l, proof.get());
           G.changed();
         },
       },
@@ -71,6 +74,12 @@ export function linkForm(e) {
       h('div', { class: 'two' }, h('label', { class: 'f' }, 'From', from), h('label', { class: 'f' }, 'Until', until)),
       odd,
       h('label', { class: 'f' }, 'Note', note),
+      h(
+        'details',
+        { class: 'grp', open: !!e.files },
+        h('summary', e.files ? `Proved by ${plural(e.files.length, 'file')}` : 'Proved by a file'),
+        proof.el,
+      ),
       h(
         'p',
         { class: 'fine' },

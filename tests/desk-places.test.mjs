@@ -1,0 +1,204 @@
+// The open case on the world map, the file of its places for Google Earth, and the list of what was saved from the map.
+import { readFile } from 'node:fs/promises';
+import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
+const { check, done } = checks('desk-places'),
+  { base, close } = await serve(),
+  br = await browser({ maps: true });
+const start = async (opts, hash = '#/investigate/graph') => {
+    const ctx = await context(br, opts),
+      { p, errs } = await open(ctx, base, hash);
+    await p.waitForFunction(() => document.querySelector('.caseid, .maplibregl-canvas'), null, { timeout: 60000 });
+    return { ctx, p, errs };
+  },
+  G = (p, f, a) => p.evaluate(`(async a => (${f})(await import('./js/inv/model.js'), a))(${JSON.stringify(a ?? null)})`),
+  S = (p, f, a) =>
+    p.evaluate(`(async a => (${f})((await import('./js/map/map.js')).worldView(), a))(${JSON.stringify(a ?? null)})`);
+/** Waits until f gives something, and gives it. */
+const until = async (p, f, ms = 15000) => {
+  let r;
+  for (const end = Date.now() + ms * SLOW; Date.now() < end; await p.waitForTimeout(120)) if ((r = await f())) return r;
+  return r;
+};
+/** A company with two offices, a ship that was seen, and a warehouse the ship is linked with. */
+const small = p =>
+  G(p, G => {
+    const co = G.add('org', 'Example & Sons'),
+      a = G.add('place', 'Hamburg office', { lat: 53.55, lon: 9.99, facts: { Country: 'Germany' } }),
+      b = G.add('place', 'Lisbon office', { lat: 38.72, lon: -9.14 }),
+      ship = G.add('vessel', 'Example Star', { lat: 51.95, lon: 4.05, facts: { Flag: 'Malta' } }),
+      w = G.add('place', 'Warehouse <7>', { lat: 51.9, lon: 4.5 });
+    w.note = 'Seen "twice"';
+    G.connect(co, a, 'has an office in', { c: 3 });
+    G.connect(co, b, 'has an office in', { c: 3 });
+    G.connect(ship, w, 'unloads at', { c: 1 });
+    G.add('place', 'Somewhere');
+    G.M.c.name = 'The harbour';
+    G.changed();
+    G.pick([]);
+    return { a: a.id, b: b.id, ship: ship.id };
+  });
+const card = p => p.locator('.sidepanel, .panel', { has: p.locator('button:text-is("Show on the graph")') }).last();
+const jobs = [
+  /* the whole case on the map, and some of it */
+  async () => {
+    const { ctx, p, errs } = await start(),
+      ids = await small(p);
+    await p.click('.gbar button:text-is("On the map")');
+    const d = await until(p, () =>
+      S(p, S => S.data?.mycase && { n: S.data.mycase.n, paths: S.data.mycase.paths.map(f => f.properties) }),
+    );
+    check('all items with a position are on the map', d?.n === 4, d);
+    const parts = d.paths.map(x => x.part);
+    check(
+      'links between places are lines: certain ones full, others dashed',
+      parts.filter(x => x === 'past').length === 0 && parts.filter(x => x === 'ahead').length === 2,
+      d.paths,
+    );
+    check('every place has its name', d.paths.filter(x => x.part === 'time').length === 4, d.paths);
+    const box = await until(p, () =>
+      S(p, S => {
+        const b = S.map.getBounds();
+        return !S.map.isMoving() && b.contains([9.99, 53.55]) && b.contains([-9.14, 38.72]) && [S.map.getZoom()];
+      }),
+    );
+    check('the map shows all of them, and not the whole world', box && box[0] > 2.5, box);
+    // what changes in the case changes on the map
+    await G(p, G => {
+      G.add('place', 'New place', { lat: 50, lon: 8 });
+      G.changed();
+    });
+    check('a new place comes by itself', await until(p, () => S(p, S => S.data.mycase.n === 5)));
+    // the card of an item
+    await S(p, async S => S.choose('mycase', S.data.mycase.rows[0]));
+    const c = card(p);
+    await c.waitFor();
+    const words = await c.innerText();
+    check('its card tells the kind, the details and the links', /Hamburg office/.test(words) && /Germany/.test(words), words);
+    check('and offers the graph, not to save it again', !/Save to case/.test(words), words);
+    await c.locator('button:text-is("Show on the graph")').click();
+    check(
+      'which shows it there',
+      await until(p, () =>
+        p.evaluate(async id => {
+          const { M } = await import('./js/inv/model.js');
+          return location.hash === '#/investigate/graph' && M.sel.size === 1 && M.sel.has(id);
+        }, ids.a),
+      ),
+    );
+    // some of them
+    await G(p, (G, ids) => G.pick([ids.ship, ids.a]), ids);
+    await p.click('.selbar button:text-is("On the map")');
+    check(
+      'several chosen ones fill the map',
+      await until(p, () =>
+        S(p, S => !S.map.isMoving() && S.map.getBounds().contains([9.99, 53.55]) && !S.map.getBounds().contains([-9.14, 38.72])),
+      ),
+      await S(p, S => S.map.getBounds().toArray()),
+    );
+    check('on the map without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* without any place, and a file for Google Earth */
+  async () => {
+    const { ctx, p, errs } = await start({ acceptDownloads: true });
+    await G(p, G => {
+      G.add('org', 'Example Ltd');
+      G.changed();
+    });
+    await p.click('.gbar button:text-is("On the map")');
+    check(
+      'a case without places says what to do',
+      await until(p, () => p.evaluate(() => /has a position yet/.test(window.TOLD.join()))),
+    );
+    check('and stays where it is', (await p.evaluate(() => location.hash)) === '#/investigate/graph');
+    await small(p);
+    await p.click('.caseid');
+    await p.click('.menu button:has-text("Save a copy")');
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('.menu button:has-text("Google Earth")')]),
+      text = await readFile(await d.path(), 'utf8');
+    check('the file is called like the case', /\.kml$/.test(d.suggestedFilename()), d.suggestedFilename());
+    const r = await p.evaluate(text => {
+      const x = new DOMParser().parseFromString(text, 'application/xml'),
+        all = s => [...x.querySelectorAll(s)].map(e => e.textContent);
+      return {
+        bad: !!x.querySelector('parsererror'),
+        names: all('Placemark > name'),
+        points: all('Point > coordinates'),
+        lines: all('LineString > coordinates'),
+        about: all('Placemark > description'),
+      };
+    }, text);
+    check('it is a proper file, whatever the names contain', !r.bad && r.names.includes('Warehouse <7>'), r);
+    check('with all places', r.points.length === 4 && r.points.includes('9.99,53.55,0'), r.points);
+    check('with the links', r.lines.length === 2 && r.names.includes('both linked with Example & Sons'), r);
+    check('with notes and details', /Seen "twice"/.test(r.about.join()) && /Country: Germany/.test(r.about.join()), r.about);
+    // the Geoint page of the app reads it too
+    const back = await p.evaluate(async text => {
+      const { readShapes } = await import('./js/inv/geotools.js'),
+        x = await readShapes(new File([text], 'case.kml'));
+      return { points: x.points, lost: x.lost, lines: x.features.filter(f => /Line/.test(f.geometry.type)).length };
+    }, text);
+    check('the app can read its own file', back.lines === 2 && back.points >= 4 && !back.lost, back);
+    check('file without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* what was saved from the map */
+  async () => {
+    const { ctx, p, errs } = await start(phone);
+    await p.evaluate(async () => {
+      location.hash = '#/map/world';
+      const { keep } = await import('./js/core/keep.js');
+      await keep({
+        kind: 'event',
+        label: 'Earthquake near a town',
+        facts: { Date: '2026-12-30 14:05 UTC', Magnitude: '5.1' },
+        from: 'USGS',
+        lat: 10,
+        lon: 20,
+      });
+      await keep({ kind: 'place', label: 'A bridge', from: 'OpenStreetMap', lat: 48.1, lon: 11.5 });
+    });
+    await p.click('.toast button:text-is("See the list")');
+    const d = p.locator('dialog[open]'),
+      line = d.locator('li', { hasText: 'Earthquake near a town' });
+    await line.waitFor();
+    const words = await line.innerText();
+    check(
+      'the list tells the place, the date and the source',
+      /2026-12-30 14:05 UTC/.test(words) && /10\.0000, 20\.0000/.test(words) && /USGS/.test(words),
+      words,
+    );
+    check('the newest is first', /A bridge/.test(await d.locator('li').first().innerText()));
+    await line.locator('input').fill('Look at this again');
+    await line.locator('input').press('Tab');
+    check(
+      'a note is written right there',
+      await until(p, () => G(p, G => G.M.c.nodes.some(n => n.note === 'Look at this again'))),
+    );
+    check(
+      'the list fits on a phone',
+      await p.evaluate(() => {
+        const e = document.querySelector('dialog[open]');
+        return e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth + 1;
+      }),
+    );
+    // after a reload, and when it was written by hand it is not in the list
+    await G(p, async G => {
+      G.add('place', 'Typed by hand', { lat: 1, lon: 1 });
+      G.changed();
+      await G.flush();
+    });
+    const kept = await G(p, async G => (await G.grab(G.M.c.id)).nodes.filter(n => n.kept > 1e12).length);
+    check('it is stored with the case', kept === 2, kept);
+    await d.locator('li', { hasText: 'A bridge' }).locator('button:text-is("Delete")').click();
+    check('deleting takes it out', await until(p, async () => (await d.locator('li').count()) === 1));
+    await d.locator('button:text-is("Open the investigation")').click();
+    check('and from there on to the graph', (await p.evaluate(() => location.hash)) === '#/investigate/graph');
+    check('saved list without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+];
+await together(jobs, e => check('a part of the test ran to its end', false, e));
+await br.close();
+close();
+done();

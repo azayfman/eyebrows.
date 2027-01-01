@@ -47,6 +47,8 @@ export function registry() {
       if (r >= 100 && r < 200 && (i || rank < 25)) r -= 40;
       if (r > best) ((best = r), (by = t));
     });
+    // another number that begins with this one, 50000 for 5000: however well known, it stands below everything that fits
+    if (best === 5 || best === 1) rank /= 20;
     return best ? [best + rank, by, best] : null;
   }
   const R = {
@@ -255,10 +257,13 @@ export function registry() {
     async close(words, n = 5) {
       const q = query(without(words) || words).key,
         most = q.length > 7 ? 2 : 1,
+        digits = t => t.replace(/\D+/g, ''),
+        number = digits(q),
         got = new Map(),
         look = (all, rank, item) => {
           if (rank < 12) return;
           for (const t of all.split('|')) {
+            if (digits(t) !== number) continue; // with another number it is another thing, and no slip
             const k = slips(q, t, most);
             if (k > most) continue;
             const x = item(),

@@ -15,6 +15,7 @@
 // What belongs in the repository: one copy of every file, so that a fresh clone and the tests work without a connection.
 // They are starting copies, not a history. The hourly copies live in the cache of the workflow and are never committed.
 // Commit a file again only when its shape changes (raise `v`) or its content was wrong. The cell-tower tiles are never committed.
+// A new version of a large one has to be written down in the same commit (large.mjs), or nothing new is published.
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cells } from './jobs/cells.mjs';
@@ -25,12 +26,27 @@ import { internet } from './jobs/internet.mjs';
 import { reference } from './jobs/reference.mjs';
 import { space } from './jobs/space.mjs';
 import { surveillance } from './jobs/surveillance.mjs';
+import { notInGit } from './large.mjs';
 import { runJobs, takeStored, tellActions } from './runner.mjs';
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 
 /** Every job by its name, which is also the name of its file in data/. Each file in jobs/ holds those that belong together. */
 export const jobs = { ...reference, ...surveillance, ...companies, ...internet, ...earth, ...events, ...space, ...cells };
+
+/** On somebody's own computer: what to do with a new copy of a large list, before it is committed and holds up everything. */
+function tellLarge(made) {
+  let l = [];
+  try {
+    l = notInGit(path.join(OUT, '..')).filter(f => made.includes(f));
+  } catch {
+    // a copy of the code without Git
+  }
+  if (l.length)
+    console.log(
+      `${l.join(', ')}: Git keeps every version of a large file for ever. To commit it: git add, then node scripts/large.mjs keep. To go back to the copy before: git checkout -- ${l.join(' ')}`,
+    );
+}
 
 /* ---------- start ---------- */
 /** Returns the exit code. A failing source is not a failing run: the site is published with the older copy, and tellActions() reports it. */
@@ -56,6 +72,7 @@ export async function main(argv) {
     limit: opt('limit') ? +opt('limit') * 60e3 : Infinity,
   });
   await tellActions(jobs, manifest, results);
+  if (!process.env.GITHUB_ACTIONS) tellLarge(results.filter(x => x.ok).map(x => `data/${x.id}.json`));
   return 0;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(await main(process.argv.slice(2)));

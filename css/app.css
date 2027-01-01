@@ -1840,10 +1840,12 @@ main {
 }
 .goto.wide {
   flex: 1 1 280px;
+  min-width: 0; /* Firefox and Safari count the usual width of the box, which is too much for the smallest phones */
   max-width: 560px;
 }
 .goto.wide input {
   width: 100%;
+  min-width: 0;
 }
 .picks small {
   color: var(--dim);

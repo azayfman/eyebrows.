@@ -179,7 +179,7 @@ function build() {
     atHome = ({ lat, lon } = centre()) => !!home && km(lat, lon, home[1], home[0]) < 30,
     bar = addressBar(
       () => el.isConnected && S.module !== 'crime' && S.module,
-      to => (to || !map.isMoving()) && viewNow({ to }),
+      to => (to || !map.isMoving() ? viewNow({ to }) : { on: [...S.on], by: S.measure || '', moving: true }),
     );
   /* What is chosen, as far as an address can name it. What belongs to the reader's own case stays out. */
   function chosenNow() {
@@ -244,12 +244,12 @@ function build() {
         return {
           name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
           color: colors.length < 2 ? colors[0] : colors.find(c => !key.some(k => k[0] === c)), // the others stand in the key
-          from: [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '),
+          from: d.told?.() || [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '), // prettier-ignore
           key: (none ? [] : key).map(([c, t]) => [c, typeof t === 'function' ? t() : t, SHAPES[shapeOf(LAYERS[id], c)]]),
         };
       }),
       S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
-      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', key: WAYS },
+      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', from: 'worked out from OpenStreetMap', key: WAYS },
     ].filter(Boolean),
     missing: [
       ...[...S.on].flatMap(id => {

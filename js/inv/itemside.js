@@ -9,6 +9,7 @@ import { linkForm } from './linkform.js';
 import { kindWord, pairKey } from './kinds.js';
 import { candidates, choose, chooser, telling } from './chooser.js';
 import { draft, drafted } from './drafts.js';
+import { attach, detach, proofList } from './proof.js';
 import { hostOf, pageLink, phished, risky } from './risky.js';
 // The right side of the graph: what is known about the selection, what can be looked up, and what the lookups found.
 const COLORS = [
@@ -380,6 +381,8 @@ export function itemSide(V, act) {
       ),
       (!candidate || more.length > 0) &&
         h('p', { class: 'fine' }, !candidate && sureTag(e), more.length > 0 && (candidate ? '' : ' ') + more.join('. ')),
+      e.files && h('p', { class: 'fine' }, 'Proved by:'),
+      e.files && proofList(e),
       same && twins(n, o),
       candidate &&
         e.a === n.id &&
@@ -548,6 +551,15 @@ export function itemSide(V, act) {
             },
             'Open in Geolocation',
           ),
+      ),
+      n.files && [h('h3', 'Evidence'), proofList(n, sha => detach(n, sha))],
+      h(
+        'div',
+        { class: 'row', style: { marginTop: '8px' } },
+        btn(n.files ? 'Change the evidence' : 'Attach evidence', () => attach(n), 'sm', {
+          'data-k': 'proof',
+          title: 'Files that belong to this item, such as photos and documents',
+        }),
       ),
       E.length > 0 && [
         h('h3', plural(E.length, 'link')),
@@ -722,6 +734,8 @@ export function itemSide(V, act) {
     if (jobs.length !== had || jobs.some(j => j.now.size)) soon();
     had = jobs.length;
   });
+  // files arrive a moment after the case they came with
+  bus.addEventListener('files', () => [...M.sel].some(i => node(i)?.files) && soon());
   bus.addEventListener('log', drawLog);
   bus.addEventListener('open', () => {
     draw();
@@ -729,18 +743,14 @@ export function itemSide(V, act) {
   });
   draw();
   drawLog();
-  const selP = panel('Selected', selB, { id: 'gsel' });
-  const el = h(
+  const parts = { sel: ['Selected', selB], look: ['Lookups', lookB], log: ['Results log', logB] };
+  return h(
     'div',
     { class: 'stack' },
-    selP,
-    panel('Lookups', lookB, { id: 'glook' }),
-    panel('Results log', logB, { id: 'glog' }),
+    Object.entries(parts).map(([k, [t, b]]) => {
+      const p = panel(t, b, { id: 'g' + k });
+      p.dataset.tab = k; // the tab it belongs to on a phone
+      return p;
+    }),
   );
-  /** Brings the details into view, for small screens where they are below the graph. */
-  el.reveal = () => {
-    selP.show();
-    selP.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  };
-  return el;
 }

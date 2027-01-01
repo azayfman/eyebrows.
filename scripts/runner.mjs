@@ -281,10 +281,11 @@ export async function tellActions(jobs, manifest, results, env = process.env) {
   if (env.GITHUB_STEP_SUMMARY) await fs.appendFile(env.GITHUB_STEP_SUMMARY, summary(jobs, manifest, results));
   if (env.GITHUB_OUTPUT) {
     const mark = randomUUID(),
-      cells = results.some(x => x.id === 'cells' && x.ok);
+      // jobs with files of their own that have a cache of their own
+      made = id => (results.some(x => x.id === id && x.ok) ? 'new' : '');
     await fs.appendFile(
       env.GITHUB_OUTPUT,
-      `changed=${results.length ? 'yes' : 'no'}\ncells=${cells ? 'new' : ''}\nalarm<<${mark}\n${alarm}\n${mark}\n`,
+      `changed=${results.length ? 'yes' : 'no'}\ncells=${made('cells')}\nsurv=${made('surv')}\nalarm<<${mark}\n${alarm}\n${mark}\n`,
     );
   }
   return alarm;

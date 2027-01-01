@@ -1034,7 +1034,7 @@ const sent = [],
 const parts = [];
 parts.push(
   (async () => {
-    const ctx = await context(br, { answers }),
+    const ctx = await context(br, { answers, kept: true }), // a source that fails later is stood in for by its last answer
       { p, errs } = await open(ctx, srv.base, '#/fusion'),
       mid = p.locator('.stack.first');
     await p.waitForFunction(() => /No answer from: Disaster alerts/.test(document.querySelector('.gaps')?.innerText), null, {
@@ -1153,7 +1153,9 @@ parts.push(
     check('only the new item is new', /^[\s\S]*1 new item since/.test(t) && /Second visit story/.test(t), t.slice(0, 300));
     check(
       'a failed source is named there, with the age of what stands in for it',
-      /Compared only up to an older copy, because there is no newer one: Earthquakes[^.]*\(.*ago|just now\)/.test(t),
+      /Compared only up to an older copy, because there is no newer one: Earthquakes, M 4\.5 and up \(([^)]* ago|just now)\)/.test(
+        t,
+      ),
       t.slice(0, 400),
     );
     await p.reload();

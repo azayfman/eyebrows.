@@ -14,6 +14,7 @@ import {
   debounce,
   download,
   compact,
+  tabs,
 } from '../core/dom.js';
 import { hasClaude, into, lookNote, mayLook, needKey, price } from '../core/claude.js';
 import { toolbox } from '../fusion/tools.js';
@@ -31,6 +32,9 @@ import { jobBar } from './jobbar.js';
 import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
 import { risky } from './risky.js';
+import { howto } from './howto.js';
+import { showCase } from './onmap.js';
+import { openSample } from './sample.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
 /** Goes to the world map. A section of the map that opens lets go of what was chosen, so it is opened before anything is shown. */
 const worldMap = async () => {
@@ -136,7 +140,20 @@ function sharedWords() {
 
 export function graphTab() {
   let whole = false; // the graph fills the screen
-  const V = graphView({ menu: around, open: closer, line: linkForm }),
+  const V = graphView({
+      menu: around,
+      open: closer,
+      line: linkForm,
+      begin: () =>
+        h(
+          'div',
+          { class: 'begin' },
+          btn('Look up a company', () => el.ask('company')),
+          btn('Look up a website', () => el.ask('quick')),
+          btn('Open an example case', () => openSample(), 'hot'),
+          btn('What do the buttons do?', () => howto(openSample), 'ghost'),
+        ),
+    }),
     ALL = LOOKUPS;
   /* ---- what can be done with items ---- */
   const act = {
@@ -237,6 +254,7 @@ export function graphTab() {
       return menu(x, y, [
         { t: 'Fit everything', run: V.fit },
         { t: 'Select all', run: () => G.pick(V.visible().map(q => q.id)) },
+        { t: 'Show all places on the map', run: () => onMap() },
         { t: 'Show hidden items', run: unhide },
         { t: 'Bin', s: inBin() ? String(inBin()) : 'Empty', run: showBin },
         { t: 'Save as picture', run: picture },
@@ -282,6 +300,7 @@ export function graphTab() {
         /^https?:/i.test(n.url) &&
         !risky()(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
       !many && (n.lat != null || routeOf(n)) && { t: 'Show on the map', run: () => toMap(n) },
+      many && s.some(q => q.lat != null) && { t: 'Show on the map', run: () => onMap(s) },
       !many && n.kind === 'place' && { t: 'Everything around it', run: () => aroundIt(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
       { t: 'Hide', run: () => act.hide(s) },
@@ -381,6 +400,12 @@ export function graphTab() {
     G.pick(l.map(n => n.id));
     if (!V.el.hidden) V.show(l[0].id);
   };
+  const mapB = btn('On the map', () => onMap(), 'sm', { title: 'All places of this case, with the links between them' });
+  /** Shows the whole case on the world map, or as far as the items in s reach. */
+  async function onMap(s) {
+    if (!(await showCase(s && new Set(s.map(n => n.id)))))
+      toast('Nothing here has a position yet. Press “Find it on the map” on a place, or save something from the map.');
+  }
   const bar = h(
     'div',
     { class: 'gbar', role: 'toolbar', 'aria-label': 'Graph' },
@@ -393,6 +418,8 @@ export function graphTab() {
     sv,
     btn('Link words', linkWords, 'sm', { title: 'Find items that share the same words or details' }),
     btn('Claude analysis', analyse, 'sm hot'),
+    mapB,
+    btn('How it works', () => howto(openSample), 'sm', { title: 'What each button does' }),
     h('span', { class: 'grow' }),
     found,
     fi,
@@ -417,11 +444,14 @@ export function graphTab() {
   const selB = h('div', { class: 'selbar', role: 'group', 'aria-label': 'Selection', hidden: true }),
     drawSel = () => {
       const s = chosen(),
-        on = V.several() || s.length > 1 || (whole && s.length > 0);
+        small = whole || compact(),
+        on = V.several() || s.length > 1 || (small && s.length > 0);
       selB.hidden = !on;
+      // it lies over the picture, which must not move under the finger
+      selB.classList.toggle('over', on && s.length === 1 && !V.several());
       if (!on) return;
-      // in full screen the panels are out of sight, so what was pressed is named here
-      if (whole && s.length === 1 && !V.several())
+      // in full screen and on a phone the panels are out of sight, so what was pressed is named here
+      if (small && s.length === 1 && !V.several())
         return set(
           selB,
           h('b', { class: 'grow', 'aria-live': 'polite' }, G.nameOf(s[0])),
@@ -429,7 +459,7 @@ export function graphTab() {
             'Details',
             () => {
               fill(false);
-              right.reveal();
+              details();
             },
             'sm hot',
           ),
@@ -443,6 +473,7 @@ export function graphTab() {
         btn('None', () => G.pick([]), 'sm', { disabled: !s.length, 'aria-label': 'Select none' }),
         btn('Link', () => askLink(chosen()), 'sm', { disabled: s.length < 2 }),
         btn('Merge', () => askMerge(chosen()), 'sm', { disabled: s.length < 2 }),
+        s.some(n => n.lat != null) && btn('On the map', () => onMap(chosen()), 'sm'),
         btn('Hide', () => act.hide(chosen()), 'sm', { disabled: !s.length }),
         btn('Delete', () => G.remove([...M.sel]), 'sm bad', { disabled: !s.length }),
         (compact() || whole) &&
@@ -450,7 +481,7 @@ export function graphTab() {
             'Details',
             () => {
               if (whole) fill(false);
-              right.reveal();
+              details();
             },
             'sm',
             { disabled: !s.length },
@@ -882,6 +913,58 @@ export function graphTab() {
 
   const left = startSide(V),
     right = itemSide(V, act);
+  /* ---- on a phone: one part at a time under the graph ---- */
+  const under = [...left.children, ...right.children],
+    sheet = tabs(
+      [
+        ['sel', 'Selected'],
+        ['look', 'Lookups'],
+        ['log', 'Log'],
+        ['add', 'Add'],
+        ['cases', 'Cases'],
+      ],
+      '',
+      id => show(id),
+      { 'aria-label': 'Under the graph' },
+    );
+  sheet.classList.add('sheet');
+  const plus = h(
+    'button',
+    {
+      type: 'button',
+      class: 'plus',
+      'aria-label': 'Add to the graph',
+      onclick: () => {
+        show('add');
+        sheet.scrollIntoView({ block: 'start' });
+        left.querySelector('textarea').focus({ preventScroll: true });
+      },
+    },
+    h('span', { 'aria-hidden': 'true' }, '+'),
+  );
+  let tab = '';
+  function show(id) {
+    tab = id;
+    sheet.pick(id);
+    plus.hidden = id === 'add';
+    for (const p of under) {
+      const on = p.dataset.tab === id;
+      p.classList.toggle('up', on);
+      if (on && compact()) p.show(); // its tab is its heading there, so it cannot be folded up
+    }
+    for (const s of [left, right])
+      s.classList.toggle(
+        'up',
+        [...s.children].some(p => p.dataset.tab === id),
+      );
+  }
+  /** Brings the details into view, for small screens where they are below the graph. */
+  function details() {
+    show('sel');
+    right.firstChild.show();
+    (compact() ? sheet : right.firstChild).scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  show(M.c.nodes.length ? 'sel' : 'add');
   let wait = 0;
   const all = () => {
     wait = 0;
@@ -905,10 +988,9 @@ export function graphTab() {
     V.layout(M.c.layout, { quiet: true });
     markLayout();
   });
-  // on a phone the details of what was chosen come straight after the graph
-  const near = () => el.classList.toggle('chosen', M.sel.size > 0);
   bus.addEventListener('sel', () => {
-    near();
+    // what was chosen shows its details, or its lookups when these are on screen
+    if (M.sel.size && tab !== 'look' && !left.isAdding()) show('sel');
     for (const [id, i] of ticks) i.checked = M.sel.has(id);
     brV.mark();
     drawSel();
@@ -920,6 +1002,9 @@ export function graphTab() {
     qa.hidden = true;
     markLayout();
     all();
+    show(M.c.nodes.length ? 'sel' : 'add');
+    // on a phone the list of cases is far below the graph of the one that was opened
+    if (compact()) el.scrollTop = 0;
   });
   markLayout();
   all();
@@ -927,14 +1012,16 @@ export function graphTab() {
     'div',
     { class: 'desk graph' },
     left,
-    h('div', { class: 'gwrap' }, bar, jobBar(), selB, V.el, listV, brV.el, chipB, qa, askBar),
+    h('div', { class: 'gwrap' }, bar, jobBar(), h('div', { class: 'selhold' }, selB), V.el, listV, brV.el, chipB, qa, askBar),
+    sheet,
     right,
+    plus,
   );
-  near();
   el.shown = () => V.wake();
   el.ask = recipe => {
     const d = el.querySelector(`[data-recipe="${recipe}"]`);
     if (!d) return;
+    show('add');
     d.closest('.panel').show?.();
     d.open = true;
     d.scrollIntoView({ block: 'nearest' });

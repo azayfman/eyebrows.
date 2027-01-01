@@ -45,6 +45,15 @@ export async function findOSM(where, keys) {
   return { at, list: rows.map(x => ({ id: +x.id, lat: place(x.lat), lon: place(x.lon), tags: x.tags || {} })) };
 }
 
+/** The same for single points, in a shorter answer, for when there are very many. Positions are rounded to a metre. */
+export async function pointsOSM(where, keys) {
+  const { rows, at } =
+    await askOSM(`SELECT osm_id AS i, ROUND(ST_Y(geom) * 100000)::int AS a, ROUND(ST_X(geom) * 100000)::int AS o,
+    (SELECT jsonb_object_agg(key, value) FROM jsonb_each(tags) WHERE key = ANY(ARRAY[${keys.map(text).join(', ')}])) AS t
+    FROM postpass_point WHERE ${where}`);
+  return { at, list: rows.map(x => ({ id: +x.i, lat: x.a / 1e5, lon: x.o / 1e5, tags: x.t || {} })) };
+}
+
 // Some things are only a list of other things, a wind farm of its turbines for example: a "site". Postpass knows no place for those.
 const SERVERS = ['https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'];
 /** Sites that fit one of several filters of the Overpass API, like findOSM(). A heavy question: for jobs that run about once a month. */

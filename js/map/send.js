@@ -4,9 +4,9 @@ import { regionName, toDate } from '../core/dom.js';
 import { fleeting } from '../core/here.js';
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-/** A moment as a case keeps it: "2026-12-30 14:05 UTC", or "2026-12-30" when only the day (or month) is known. */
+/** A moment as a case keeps it: "2026-12-30 14:05 UTC", or "2026-12-30" when only the day (or month, or year) is known. */
 export function stamp(t) {
-  if (typeof t === 'string' && /^\d{4}-\d\d(-\d\d)?$/.test(t.trim())) return t.trim();
+  if (typeof t === 'string' && /^\d{4}(-\d\d(-\d\d)?)?$/.test(t.trim())) return t.trim();
   const d = t == null || t === '' ? NaN : toDate(t);
   if (isNaN(d)) return '';
   const s = d.toISOString();
@@ -32,7 +32,10 @@ const who = s =>
     .join(', ');
 const BARE = /^(Harm to civilians|Outbreak|Ransomware|Appeal)$/; // their titles are only the name of a country or place
 const WHEN = /^(When|Seen|Heard|Measured|Looked up)$/; // said better by the time of the thing itself
-/* Many things share a title: every fire, every plate reader. Those get the name of the nearest town and their position. */
+/*
+ * Many things share a title: every fire, every plate reader, every "12 cameras" of a square. Those get the name of the nearest town
+ * and their position. Not what has a name of its own (d.named): it is the same thing wherever in the app it is saved.
+ */
 const COMMON =
     /^(\d|License plate reader|Flock |Security camera|Gunshot microphone|Guard post|Surveillance device|Radiation sensor|Aurora|Heat seen|Strong fire|Fires?$|Power plant$)/,
   CELL = /^(GSM|UMTS|LTE|NR|CDMA|Other)\b/;
@@ -79,7 +82,8 @@ export async function forCase(d, at) {
   else if (!where) [kind, label] = ['topic', word || d.title];
   else if (BARE.test(d.kind)) label = `${d.kind}: ${d.title}`;
   else if (sent === 'phrase') label = word || label;
-  else if (!d.placeName && (COMMON.test(label) || CELL.test(d.kind || ''))) label = `${label} ${await town(where)} (${spot})`;
+  else if (!d.placeName && !d.named && (COMMON.test(label) || CELL.test(d.kind || '')))
+    label = `${label} ${await town(where)} (${spot})`;
   if (d.kind && !facts.Kind && d.kind !== label) facts.Kind = d.kind;
   if (d.moment && !happened) facts[d.moves ? 'Position at' : 'Measured at'] = stamp(d.moment);
   if (d.img) facts.Picture = d.img;

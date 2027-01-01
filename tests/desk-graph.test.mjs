@@ -344,10 +344,7 @@ await Promise.all([
     check('typing a note goes on while results arrive', r === 'half a sentence', r);
     await p.locator('textarea[aria-label="Your note"]').blur();
     await p.waitForTimeout(200);
-    check(
-      'what arrived shows when the note is left',
-      /arrives meanwhile/.test(await p.innerText('.desk.graph > .stack:last-child')),
-    );
+    check('what arrived shows when the note is left', /arrives meanwhile/.test(await p.innerText('.panel:has(.itemnote)')));
     await ctx.close();
   })(),
   /* touch */

@@ -573,7 +573,7 @@ export const find = (kind, label, facts, at) => match(kind, label, { facts, lat:
 /** Other items of the same kind and name. */
 export const namesakes = n => {
   const k = nameKey(n.kind, n.label);
-  return (index().names.get(k) || []).filter(o => o !== n && nameKey(o.kind, o.label) === k);
+  return (index().names.get(k) || []).filter(o => o.id !== n.id && nameKey(o.kind, o.label) === k);
 };
 /** A few words that tell an item from others of its name, such as “born 1961”. '' when the name is enough. */
 export function apartBy(n) {
@@ -940,6 +940,8 @@ export function refused(i, by) {
     ];
   return hit.some(q => (q.match && i.rel === 'may be') || q.by.some(w => w === by || partOf(w, by)));
 }
+/** The evidence of two items or links that become one. */
+const allFiles = (a, b) => [...(a.files || []), ...b.files.filter(f => !a.files?.some(g => g.sha === f.sha))];
 /** Joins items into the first one. Nothing is lost: other names, answers that differ, sources, position and "watched" all move over. */
 export function merge(ids) {
   const [k, ...r] = ids,
@@ -967,6 +969,8 @@ export function merge(ids) {
     if (o.lat != null && n.lat == null) [n.lat, n.lon] = [o.lat, o.lon];
     else if (o.lat != null && Math.hypot(o.lat - n.lat, o.lon - n.lon) > 0.01)
       putFact(n, `Position (${o.label.slice(0, 60)})`, `${o.lat}, ${o.lon}`, o.by);
+    if (o.files) n.files = allFiles(n, o);
+    if (o.kept) n.kept = Math.max(o.kept, n.kept || 0);
     if (o.color && !n.color) n.color = o.color;
     if (o.pin) n.pin = true;
     if (!o.hide) delete n.hide;
@@ -999,6 +1003,7 @@ export function merge(ids) {
       }
       sources(e).forEach(s => also(was, s));
       if (e.facts) was.facts = { ...e.facts, ...was.facts };
+      if (e.files) was.files = allFiles(was, e);
       if (e.note && !was.note?.includes(e.note)) was.note = [was.note, e.note].filter(Boolean).join('\n');
       for (const f of ['hand', 'checked', 'via', 'seen']) if (e[f] && !was[f]) was[f] = e[f];
       if (e.was || e.set)
@@ -1055,6 +1060,15 @@ const pairs = l =>
     .map(x => [x[0], str(x[1], 300)]);
 const texts = l => [...new Set(Array.isArray(l) ? l : [])].filter(x => typeof x === 'string');
 /** Makes sure every part of a case has the shape the screens expect. Changes c itself. */
+/** Files that belong to an item or a link: [{ sha, name }]. */
+const filesIn = x => {
+  if (x.files == null) return;
+  const had = new Set();
+  x.files = list(x.files)
+    .map(f => ({ sha: str(f.sha, 128), name: str(f.name, 300) || 'file' }))
+    .filter(f => f.sha && !had.has(f.sha) && had.add(f.sha));
+  if (!x.files.length) delete x.files;
+};
 function tidy(c) {
   const ids = new Set();
   c.nodes = list(c.nodes).flatMap(n => {
@@ -1083,6 +1097,8 @@ function tidy(c) {
       if (!n.was.length) delete n.was;
     }
     for (const k of ['done', 'miss']) if (n[k] != null && !plainObj(n[k])) delete n[k];
+    filesIn(n);
+    if (n.kept != null && !(n.kept = +n.kept || 0)) delete n.kept; // when it was saved from another part of the app
     // what the checks of a watched item found; older cases kept one line of text
     if (typeof n.changes === 'string') n.changes = [{ t: n.at, what: n.changes }];
     if (n.changes != null) n.changes = list(n.changes).map(x => ({ ...x, t: time(x.t), what: str(x.what, 2000) }));
@@ -1125,6 +1141,7 @@ function tidy(c) {
         if (!e[k].length) delete e[k];
       }
     if (e.note != null && !(e.note = str(e.note))) delete e.note;
+    filesIn(e);
     if (e.checked != null && !(e.checked = +e.checked || 0)) delete e.checked;
     e.at = time(e.at);
     return true;

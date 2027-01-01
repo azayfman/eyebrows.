@@ -117,6 +117,7 @@ export async function openAll(all, tell = toast) {
           bad.push(f.name);
         }
     bad.push(...broken);
+    if (files.length) bus.dispatchEvent(new Event('files'));
   }
   let how = 'instead';
   if (newer.length || older.length) {

@@ -1,11 +1,11 @@
-import { h, set, panel, btn, toast, modal, menu, pickFile, plural, ago, debounce, num, compact } from '../core/dom.js';
-import { idb } from '../core/store.js';
+import { h, set, panel, btn, menu, plural, ago, debounce, num, compact } from '../core/dom.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, guess } from './model.js';
 import { RECIPES, pagesLeft } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
 import { aKind, kindWord, learnPlaces, pieces, read, valid, ways, SAMPLE } from './kinds.js';
-import { saveMenu, openFile } from './files.js';
+import { saveMenu } from './files.js';
+import { askDelete, openPicked, sorted, stateTag } from './caselist.js';
 import { copyBox } from './copies.js';
 import { showBin } from './bin.js';
 // The left side of the graph: adding things, step-by-step lookups, and the saved investigations.
@@ -166,7 +166,9 @@ function addPanel() {
         ),
       ];
       G.changed();
+      el.adding = true; // who adds several things stays here, also on a phone
       G.pick(n.map(x => x.id));
+      el.adding = false;
       const fresh = M.c.nodes.length - had,
         known = n.length - fresh;
       ta.value = told = rest.join('\n');
@@ -188,9 +190,14 @@ function addPanel() {
     },
     'hot',
   );
-  return panel('Add to the graph', h('div', { class: 'col' }, ta, h('div', { class: 'row nowrap' }, kd, add), lk, ask, seenB), {
-    id: 'gadd',
-  });
+  const el = panel(
+    'Add to the graph',
+    h('div', { class: 'col' }, ta, h('div', { class: 'row nowrap' }, kd, add), lk, ask, seenB),
+    {
+      id: 'gadd',
+    },
+  );
+  return el;
 }
 function stepPanel() {
   return panel(
@@ -255,42 +262,6 @@ function stepPanel() {
     { id: 'gstep' },
   );
 }
-/** Asks before a case is deleted, and says what goes with it. */
-async function askDelete(c, done) {
-  const n = (await idb.all('files').catch(() => [])).filter(f => f.case === c.id).length,
-    d = modal(
-      'Delete this investigation?',
-      h(
-        'p',
-        `“${c.name || c.id}” with ${plural(c.nodes.length, 'item')}${n ? ` and ${plural(n, 'evidence file')}` : ''} will be taken off the list. You can put it back from the bin for 30 days. After that it is gone for good.`,
-      ),
-      h(
-        'div',
-        { class: 'row', style: { marginTop: '12px' } },
-        btn(
-          'Delete it',
-          async () => {
-            try {
-              await G.dropCase(c.id);
-              toast(`Deleted “${c.name || c.id}”.`, undefined, {
-                t: 'Undo',
-                run: async () => {
-                  await G.undropCase(c.id);
-                  await G.open(c.id);
-                },
-              });
-            } catch (e) {
-              toast(`It could not be deleted. ${e.message}`, 'bad');
-            }
-            d.close();
-            done();
-          },
-          'bad',
-        ),
-        btn('Keep it', () => d.close()),
-      ),
-    );
-}
 function casePanel(V) {
   const name = h('input', { placeholder: 'Unnamed investigation', 'aria-label': 'Name of this investigation' }),
     find = h('input', { type: 'search', placeholder: 'Find a case', 'aria-label': 'Find a case', hidden: true }),
@@ -299,18 +270,18 @@ function casePanel(V) {
   const line = c =>
     h(
       'li',
-      { class: 'row nowrap' },
+      { class: `row nowrap${c.status === 'Closed' ? ' closed' : ''}` },
       h(
         'button',
         { class: 'item grow', 'aria-current': c.id === M.c.id ? 'true' : null, onclick: () => G.open(c.id) },
-        h('span', { class: 't' }, c.name || 'Unnamed investigation', c.id === M.c.id && ' (open)'),
+        h('span', { class: 't' }, c.name || 'Unnamed investigation', c.id === M.c.id && ' (open)', ' ', stateTag(c)),
         h('span', { class: 's' }, `${c.id}, ${plural(c.nodes.length, 'item')}, ${ago(c.updated)}`),
       ),
       btn('Delete', () => askDelete(c, list), 'sm ghost bad', { 'aria-label': `Delete ${c.name || c.id}` }),
     );
   const openGroups = new Set();
   async function list() {
-    const all = await G.cases(),
+    const all = await sorted(),
       q = find.value.trim().toLowerCase(),
       l = q ? all.filter(c => `${c.name} ${c.id} ${c.group || ''}`.toLowerCase().includes(q)) : all,
       by = new Map();
@@ -360,20 +331,7 @@ function casePanel(V) {
         'div',
         { class: 'row' },
         btn('New', () => G.fresh(), 'sm'),
-        btn(
-          'Open a file',
-          async () => {
-            const f = await pickFile('.json,.zip');
-            if (f)
-              try {
-                await openFile(f);
-                list();
-              } catch (e) {
-                toast(e.message, 'bad');
-              }
-          },
-          'sm',
-        ),
+        btn('Open a file', async () => (await openPicked()) && list(), 'sm'),
         btn(
           'Save a copy',
           async e => {
@@ -393,4 +351,14 @@ function casePanel(V) {
     { id: 'gcases' },
   );
 }
-export const startSide = V => h('div', { class: 'stack' }, addPanel(), stepPanel(), casePanel(V));
+/** Gives the left side. Its parts carry the name of the tab they belong to on a phone; isAdding(): the choice was made by “Add”. */
+export const startSide = V => {
+  const add = addPanel(),
+    steps = stepPanel(),
+    cases = casePanel(V),
+    el = h('div', { class: 'stack' }, add, steps, cases);
+  add.dataset.tab = steps.dataset.tab = 'add';
+  cases.dataset.tab = 'cases';
+  el.isAdding = () => !!add.adding;
+  return el;
+};

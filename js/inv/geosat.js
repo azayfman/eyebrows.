@@ -3,7 +3,7 @@
 import { h, set, btn, day, spinner, plural, compact } from '../core/dom.js';
 import { get } from '../core/net.js';
 import { height } from '../core/units.js';
-import { picturesOf, pictureSource } from '../map/fresh.js';
+import { groundAt, picturesOf, pictureSource } from '../map/fresh.js';
 import { maplibregl } from '../map/map.js';
 
 const SRC = 'Esri World Imagery Wayback',
@@ -422,6 +422,13 @@ export function olderPictures(X) {
 /* ---- photos and radar pictures of the Sentinel satellites ---- */
 const utcTime = x => `${new Date(x.at).toISOString().slice(0, 16).replace('T', ', ')} UTC`,
   SEEN = { photo: 'Photo', radar: 'Radar' },
+  GROUND = {
+    clear: 'clear here',
+    cloud: 'cloud here',
+    thin: 'thin cloud here',
+    shadow: 'cloud shadow here',
+    nothing: 'nothing here',
+  },
   FIRST = { photo: '2015-07-01', radar: '2014-10-10' }, // before these days there is nothing
   shortDay = (at, year) =>
     new Date(at).toLocaleDateString('en-GB', {
@@ -445,7 +452,7 @@ export function newPictures(X) {
     set(
       bar,
       x && [
-        h('span', { class: 'note' }, `${SEEN[x.kind]}, ${utcTime(x)}`),
+        h('span', { class: 'note' }, `${SEEN[x.kind]}, ${utcTime(x)}${x.ground ? `, ${GROUND[x.ground]}` : ''}`),
         go('Older', step(1)),
         go('Newer', step(-1)),
         btn('Hide', () => show(null), 'sm', { 'aria-label': 'Hide picture' }),
@@ -483,6 +490,39 @@ export function newPictures(X) {
         'sm',
         { hidden: !around },
       );
+    /** Asks for each photo whether this spot is under a cloud, marks its button, and offers the best one. */
+    async function look(list, el, best, close) {
+      if (!list.length) return;
+      set(best, spinner('Looking where this spot is clear…'));
+      await Promise.all(
+        list.map(async x => {
+          x.ground = await groundAt(x, lat, lon, { signal }).catch(() => null);
+          const b = !signal.aborted && x.ground && el.querySelector(`[data-pic="${CSS.escape(x.id)}"]`);
+          if (!b) return;
+          b.querySelector('.ground').textContent = ' ' + GROUND[x.ground];
+          b.toggleAttribute('data-dull', x.ground !== 'clear');
+          b.title = `${utcTime(x)}, ${Math.round(x.cloud)}% of the whole picture under cloud`;
+        }),
+      );
+      if (signal.aborted) return;
+      const clear = (close || list).filter(x => x.ground === 'clear' && list.includes(x))[0];
+      set(
+        best,
+        clear
+          ? btn(
+              `Show the ${close ? 'closest' : 'newest'} clear one, ${shortDay(clear.at, !!around)}`,
+              () => pic?.id !== clear.id && show(clear),
+              'sm hot',
+            )
+          : h(
+              'span',
+              { class: 'note' },
+              list.some(x => x.ground)
+                ? 'This spot is under cloud in all of them. Radar sees through it.'
+                : 'Whether this spot is clear could not be asked.',
+            ),
+      );
+    }
     const box = kind => {
       const el = h('div', { class: 'row skypics' }),
         load = async () => {
@@ -513,14 +553,17 @@ export function newPictures(X) {
           // around a day: those nearest to it, still in the order in which they were taken
           if (around) one = one.filter(x => close.indexOf(x) < 16);
           rolls[kind] = one.slice(0, 16);
+          const best = h('div', { class: 'row', style: { width: '100%' }, role: 'status' });
           set(
             el,
+            kind === 'photo' && one.length > 0 && best,
             one.length
               ? rolls[kind].map(x =>
                   btn(
                     [
                       shortDay(x.at, !!around),
-                      x.cloud != null && h('small', ` ${Math.round(x.cloud)}% cloud`),
+                      // whether this spot is covered comes a moment later and then takes the place of the share
+                      x.cloud != null && h('small', { class: 'ground' }, ` ${Math.round(x.cloud)}% cloud`),
                       x === close?.[0] && h('small', ' closest'),
                     ],
                     () => show(pic?.id === x.id ? null : x),
@@ -534,6 +577,7 @@ export function newPictures(X) {
                   around ? `None of this spot within 30 days of ${day(around)}.` : 'None of this spot in the last 60 days.',
                 ),
           );
+          if (kind === 'photo') look(rolls.photo, el, best, close);
         };
       load();
       return el;
@@ -547,7 +591,7 @@ export function newPictures(X) {
         h(
           'p',
           { class: 'fine' },
-          'The share of clouds is that of the whole picture, about 110 km wide. This spot can still be clear.',
+          '“Clear here” and “cloud here” are about the pinned spot, as the makers of the photos found it, for a dot 20 m wide. A share of clouds is that of the whole picture, about 110 km wide.',
         ),
         h('h3', 'Radar'),
         box('radar'),

@@ -170,6 +170,9 @@ export const iowa = name =>
   name
     .replace(/^(?:RWIS|[A-Z]{2,3}|[A-Z]\d|\d[A-Z0-9]{2}|\d[A-Z]{2})\s+-\s+/, '')
     .replace(/\s*\([A-Z]\dTV\d+\)$|-Q$/, '')
+    .replace(/\bEnt\./, 'entrance')
+    .replace(/\bCar Prkg\b/, 'car parking')
+    .replace(/\bTrk Prkg\b/, 'truck parking')
     .replace(/(?:@ ?)?\bMM (\d+(?:\.\d+)?) @ /g, 'at mile $1, ')
     .replace(/(?:@ ?)?\bMM (?=\d)/g, 'at mile ')
     .replace(/ @ /g, ' at ')
@@ -433,7 +436,7 @@ const WAYS = { N: 'north', S: 'south', E: 'east', W: 'west' },
   way = s => WAYS[String(s || '')[0]?.toUpperCase()] || '',
   // words that the owners write with a capital only because they stand in a name
   PLAIN =
-    /^(?:views?|zoom|road|bridges?|deck|approach|entry|entrance|exit|center|car|truck|parking|ramps?|intersection|sensor|(?:north|south)?(?:east|west)?)$/i;
+    /^(?:views?|zoom|wide|close|lanes?|curve|road(?:way)?|pavement|bridges?|decks?|approach|entry|entrance|exit|center|car|truck|parking|spare|near|ramps?|intersection|sensor|(?:north|south)?(?:east|west)?)$/i;
 /** The side of the road a camera stands at, from "West" or "Traffic closest to camera is traveling west.": "westbound side". */
 export const roadSide = s => {
   const w = way(s?.match(/\b(north|south|east|west)\b/i)?.[1]);
@@ -450,33 +453,93 @@ export const looking = s => {
   const w = way(s?.match(/^[NSEW]$|\b(?:north|south|east|west)\b/i)?.[0]);
   return w && `looking ${w}`;
 };
-/** Iowa names each picture: "R28: West View", "RA35NB98 - Entry", "Rest Area: ... - Truck Parking 2". The name of the place is known already. */
-export const iowaView = s =>
-  (s?.match(/^R\d+: (.+)$/)?.[1] || s?.match(/ - ([^-]+)$/)?.[1] || '')
-    .trim()
-    .split(' ')
-    .map(w => (PLAIN.test(w) ? w.toLowerCase() : w))
-    .join(' ');
-/** Oregon tells it in the name of the file: "I-84 at Pendleton 215.85 WB_pid4934.jpg" is "mile 215.85, westbound". */
-export function oregonView(file, title) {
-  const s = String(file || '').replace(/_pid\d+\.\w+$/, ''),
-    bound = s.match(/(?:^|[ _-])([NSEW])B\d?(?=[ _-]|$)/)?.[1],
-    side = s.match(/(?:[ _]|[a-z])([NSEW])$/)?.[1],
-    mile = s.match(/ (?:MP ?)?(\d{2,3}(?:\.\d+)?) [NSEW]B?$/)?.[1];
-  return [mile && !title?.includes(mile) && `mile ${mile}`, bound ? `${WAYS[bound]}bound` : side && WAYS[side]]
+const plainly = s => s.replace(/[A-Za-z]+/g, w => (PLAIN.test(w) ? w.toLowerCase() : w));
+/**
+ * Iowa names each picture: "R28: West View", "DS80EB115: Entry", "RA35NB98 - Entry", "Rest Area: ... - Truck Parking 2". The name of the
+ * place is known already. On the roads in between, "-Q" and "(74Q)" stand for one picture made of four, and "WWD" for a camera at a ramp
+ * that looks for drivers who go the wrong way.
+ */
+export function iowaView(s = '') {
+  const said =
+    s.match(/^[A-Z]{1,2}\d\w*: (.+)$/)?.[1] ||
+    s.match(/^(?:[A-Z]{2}\d|Rest Area|Weigh Station|Parking Only).*?-\s*([^-]+)$/)?.[1] ||
+    '';
+  return said
+    ? plainly(said.trim())
+    : /(?:-Q|\bQUAD\b.*|\d\w*Q\))$/i.test(s)
+      ? 'four views in one'
+      : /^WWD\b/.test(s)
+        ? 'looking for wrong-way drivers'
+        : '';
+}
+/**
+ * Oregon tells it in the name of the file: "I-84 at Pendleton 215.85 WB_pid4934.jpg" is "mile 215.85, westbound". A letter or a word at
+ * the end, as in "I-5 at Hoefer Dr South_pid5189.jpg", is where the camera looks: over that picture stands "Looking South".
+ */
+export function oregonView(file, title = '') {
+  const s = String(file || '')
+      .replace(/_pid\d+\.\w+$/, '')
+      .trim(),
+    bound = s.match(/(?<![A-Z])([NSEW])B\d?(?=[ _-]|$)/)?.[1],
+    side = s.match(/(?<![A-Z])([NSEW])$/)?.[1] || s.match(/[ _](North|South|East|West)$/i)?.[1],
+    mile = s.match(/(?: (?:MP ?)?|[a-z])(\d{2,3}(?:\.\d+)?|(?<=MP ?)\d\.\d+) ?[NSEW]B?$/)?.[1];
+  return [mile && !title.includes(mile) && `mile ${mile}`, bound ? `${way(bound)}bound` : looking(side)]
     .filter(Boolean)
     .join(', ');
 }
-const alike = (rows, of = x => x[4]) => [...Map.groupBy(rows, x => `${of(x)} ${x[0]}`).values()].filter(l => l.length > 1);
+/** Indiana ends the code of a device with the number of the camera: "1-065-000-9-2", "1-070-107-0-eb-ra-cam-2", "1-065-231-0-NB1rp". */
+export function indianaView(name) {
+  const end = name.match(DEVICE_CODE)?.[1].match(/^(?:\D*\d+-){4}(.*)$/)?.[1] || '',
+    n = (end.match(/cam-?(\d+)$/i) || end.match(/^(?:[NSEW]B)?(\d+)(?!\d)/))?.[1];
+  return n ? `camera ${n}` : '';
+}
+/** Vancouver writes over each picture what it shows: "North", "South East", "West Approach", "South - Main St", "Georgia St east". */
+export function vancouverView(s = '') {
+  const side = '(north|south|east|west)(?:[ -]?(east|west))?',
+    [, first, half, of] = s.match(new RegExp(`^${side}(?: - (.+))?$`, 'i')) || [],
+    [, street, last, rest] = (!first && s.match(new RegExp(`^(.+) ${side}$`, 'i'))) || [],
+    to = [first || last, half || rest].filter(Boolean).join('-').toLowerCase();
+  return to ? [of || street, `looking ${to}`].filter(Boolean).join(', ') : s && plainly(s[0].toLowerCase() + s.slice(1));
+}
+/* "(Quill Ave)" and "(Quill Ave.)", "West of" and "west of" are one name to a reader. */
+const reads = s =>
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+      .trim(),
+  alike = (rows, of = x => x[4]) => [...Map.groupBy(rows, x => `${of(x)} ${reads(x[0])}`).values()].filter(l => l.length > 1);
 /**
  * Cameras of one owner with the same name get what the owner says about each: "I-80 at Carlson Blvd, eastbound side".
- * rows: [name, latitude, longitude, picture, owner, ...], view(row) gives those words or nothing.
+ * rows: [name, latitude, longitude, picture, owner, ...]. view(row) gives those words, or a list of them: the next one is only
+ * used for cameras that the ones before do not tell apart.
  */
 export function toldApart(rows, view) {
+  const said = new Map(rows.map(x => [x, [view(x)].flat()]));
+  for (let n = 0; n < 3; n++)
+    for (const same of alike(rows)) {
+      const words = same.map(x => said.get(x)[n] || '');
+      // the same words for all of them would only make the names longer
+      if (new Set(words).size > 1) same.forEach((x, i) => words[i] && !x[0].includes(words[i]) && (x[0] += `, ${words[i]}`));
+    }
+  return rows;
+}
+/** Two cameras of one owner that still have the same name but stand apart: "University Ave & Queen St W, the western one". */
+export function byPlace(rows) {
   for (const same of alike(rows)) {
-    const said = same.map(x => view(x) || '');
-    // the same words for all of them would only make the names longer
-    if (new Set(said).size > 1) same.forEach((x, i) => said[i] && !x[0].includes(said[i]) && (x[0] += `, ${said[i]}`));
+    if (same.length !== 2) continue;
+    const [[, la, lo], [, la2, lo2]] = same,
+      north = (la - la2) * 111e3, // metres
+      east = (lo - lo2) * 111e3 * Math.cos((la * Math.PI) / 180);
+    if (Math.hypot(north, east) < 30) continue; // the owners round their positions to some 10 m
+    const way =
+      Math.abs(north) > Math.abs(east)
+        ? north > 0
+          ? ['north', 'south']
+          : ['south', 'north']
+        : east > 0
+          ? ['east', 'west']
+          : ['west', 'east'];
+    same.forEach((x, i) => (x[0] += `, the ${way[i]}ern one`));
   }
   return rows;
 }

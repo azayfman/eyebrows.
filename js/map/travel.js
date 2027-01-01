@@ -41,7 +41,7 @@ export function travels(S, P) {
       if (!compact()) return { ...NONE, bottom: el.classList.contains('boardopen') ? t * (share() - 0.02) : 0 };
       const list = el.dataset.sheet === 'board';
       // places far apart stand in what this sheet leaves free, and stay there as long as it is open
-      if (!S.sel && beside && beside === el.dataset.sheet) return free(NONE);
+      if (!S.sel && beside?.sheet === el.dataset.sheet) return free(NONE);
       if (!list && (!S.sel || !/item|details/.test(el.dataset.sheet))) return NONE;
       const c = P.cover.covered();
       if (list && !round && !peeps(c)) return NONE; // nobody sees where the middle is
@@ -53,7 +53,7 @@ export function travels(S, P) {
     alike = (a, b) => Object.keys(b).every(k => Math.abs((a[k] || 0) - b[k]) <= (!compact() ? 1 : trip ? 4 : 24)),
     pad = () => {
       if (!box.clientWidth) return;
-      if (beside !== el.dataset.sheet) beside = '';
+      if (beside?.sheet !== el.dataset.sheet) beside = null;
       const p = padding(),
         now = (trip && making) || map.getPadding(),
         to = !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
@@ -63,6 +63,8 @@ export function travels(S, P) {
       if (zoom === false && alike(now, p)) return;
       // the circle of a board is fitted anew when there is more or less room for it, unless the reader has moved the map since
       if (round && compact() && /^(board)?$/.test(el.dataset.sheet)) return circled();
+      // and so are places far apart, beside a sheet that has grown while its words came in
+      if (beside?.again && !S.sel) return beside.again();
       // making room must not end a flight: the flight starts again and makes room on its way. Only the card of a phone waits for its end
       if (trip && (!compact() || el.dataset.sheet === 'board')) trip();
       else if (map.isMoving()) map.once('moveend', () => setTimeout(pad));
@@ -75,7 +77,7 @@ export function travels(S, P) {
   // the circle that a board shows, { at, km }, or what it looks at, { at, zoom() }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
     making = null, // on a phone, the room that the flight under way makes
-    beside = '', // on a phone, the sheet beside which several places were shown
+    beside = null, // on a phone, { sheet: beside which several places were shown, again(): shows them anew }
     before = null; // leads back to what the map showed with the list of a board, after one of its lines was opened
   /* The map shows something else now, maybe a circle, and there is no way back to what it showed. */
   const shows = c => {
@@ -93,10 +95,7 @@ export function travels(S, P) {
   };
   /* The way back to what the map shows now, or to where it is flying. */
   const thisView = () => {
-    if (trip) {
-      const { run } = trip;
-      return () => travel(run);
-    }
+    if (trip) return trip.again;
     const { lng, lat } = map.getCenter(),
       [zoom, bearing] = [map.getZoom(), map.getBearing()];
     return () => fly([lng, lat], zoom, null, { bearing });
@@ -117,7 +116,9 @@ export function travels(S, P) {
     fly(c.at, c.zoom || zoom, c);
   }
   map.on('movestart', e => {
-    if (e.originalEvent) shows(null);
+    if (!e.originalEvent) return;
+    shows(null);
+    if (beside) beside.again = null;
   });
   /* The address follows at once, before the map is there. */
   const goingTo = (at, zoom, bearing = map.getBearing()) => {
@@ -147,7 +148,6 @@ export function travels(S, P) {
     P.tilt.free();
     shows(null);
     travel(() => {
-      beside = compact() && el.dataset.sheet;
       const p = padding(),
         room = free(p),
         edge = compact() ? 14 : Math.min(40, box.clientWidth * 0.05);
@@ -167,7 +167,7 @@ export function travels(S, P) {
         to = map.cameraForBounds(corners, how);
       takeOff(() => map.fitBounds(corners, how));
       if (to) goingTo(to.center, to.zoom, 0);
-    });
+    }, true);
   }
   /* Shows places that can be far apart, [{ lat, lon }], as large as they fit between the panels. Gives those that are behind the globe
      then, because no side of it shows them all. */
@@ -189,7 +189,6 @@ export function travels(S, P) {
     P.tilt.free();
     shows(null);
     travel(() => {
-      beside = compact() && el.dataset.sheet;
       const phone = compact(),
         // on a phone the middle of the globe stands in the middle of what the sheet leaves, also of one that was opened by hand
         p = phone ? free(padding()) : padding(),
@@ -209,7 +208,7 @@ export function travels(S, P) {
       if (compact()) making = p;
       takeOff(() => map.flyTo({ center, zoom, bearing: 0, padding: p, duration: 1600 }));
       goingTo(center, zoom, 0);
-    });
+    }, true);
   }
   /* The flight under way, so that it can be started again. A map whose screen is not shown yet, as right after it was built, has
      no size: a flight would lead to the wrong place or end when the size comes. And until its style is there it does not know that the
@@ -222,11 +221,15 @@ export function travels(S, P) {
     styled = true;
     if (held) trip?.();
   });
-  function travel(run) {
-    beside = '';
+  /* several: it shows more than one thing, and all of them stay in what the sheet of a phone leaves free. */
+  function travel(run, several = false) {
+    beside = null;
+    const again = () => travel(run, several);
     trip = () => {
       held = !box.clientWidth || !styled;
       if (held) return;
+      // the list of a board has rules of its own, see padding()
+      if (several && compact() && !/^(board)?$/.test(el.dataset.sheet)) beside = { sheet: el.dataset.sheet, again };
       starting = true;
       making = null;
       // shown again just now, the map still has the size it had while it was hidden, and would find no way to fit anything in
@@ -236,7 +239,7 @@ export function travels(S, P) {
       starting = false;
       if (!map.isMoving()) trip = null; // it was there already, or the reader asked for less movement
     };
-    trip.run = run;
+    trip.again = again;
     trip();
     // a list that is still being put together covers less than it will: what counts is how much it covers once it has been painted
     if (compact() && el.dataset.sheet === 'board') requestAnimationFrame(() => setTimeout(pad));
@@ -317,6 +320,8 @@ export function travels(S, P) {
     pad,
     padding,
     isWhole,
+    /** Whether several places stand beside the sheet that is open on a phone. */
+    beside: () => !!beside,
     /** Whether the map is on its way somewhere. */
     going: () => !!trip,
     /** A phone goes back to its list: the map shows again what it showed with it. */
@@ -329,5 +334,7 @@ export function travels(S, P) {
     anotherList: () => (before = null),
     /** The map has another size. */
     resized: () => (held ? trip?.() : pad()),
+    /** The map is on screen again. Who was away for a moment only comes back to a map of the same size, and nobody hears of a new one. */
+    shown: () => held && box.clientWidth && trip?.(),
   };
 }

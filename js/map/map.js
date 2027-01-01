@@ -572,7 +572,7 @@ function build() {
   }
   onHere(offerHere);
   map.on('moveend', offerHere);
-  addEventListener('hb:shown', offerHere); // also when another section of the map opens
+  addEventListener('hb:shown', () => (offerHere(), P.travel.shown())); // also when another section of the map opens
   /** Loads a layer again, turning it on when it is off. For boards that change what a layer holds. */
   S.redraw = async id => {
     await ready;
@@ -638,8 +638,11 @@ function build() {
   ).observe(box);
   // the board of a phone grows while results come in, and the buttons at the top come later than the map. What the map shows with the
   // board stays in the part that is free
-  const freed = new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(P.travel.pad));
+  const freed = new ResizeObserver(
+    () => compact() && (el.dataset.sheet === 'board' || P.travel.beside()) && requestAnimationFrame(P.travel.pad),
+  );
   freed.observe(P.board);
+  freed.observe(P.right);
   freed.observe(P.buttons.line.el);
   P.look.show();
   P.card.select(null);

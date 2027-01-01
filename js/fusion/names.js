@@ -178,14 +178,36 @@ const strip = s =>
     .replace(/[’‘]/g, "'");
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/* Parts of the world, as people and headlines call them: [how they are called, the continent of the map file or the countries]. */
+const AREAS = [
+    ['africa|african|africans', 'Africa'],
+    ['asia|asian|asians', 'Asia'],
+    ['europe|european|europeans', 'Europe'],
+    ['oceania', 'Oceania'],
+    ['north america|north american|north americans', 'North America'],
+    ['south america|south american|south americans', 'South America'],
+    ['the americas', 'North America', 'South America'],
+    ['latin america|latin american|latin americans', 'South America', 'MX GT BZ HN SV NI CR PA CU DO HT PR'],
+    ['central america|central american', 'GT BZ HN SV NI CR PA'],
+    ['caribbean', 'CU DO HT PR JM BS BB TT GD LC VC KN DM AG AI AW CW SX MF BL VI VG TC KY MS'],
+    ['middle east|middle eastern', 'BH CY EG IR IQ IL JO KW LB OM PS QA SA SY TR AE YE'],
+    ['scandinavia|scandinavian', 'DK NO SE'],
+    ['balkans|balkan', 'AL BA BG HR XK ME MK RS SI GR RO'],
+    ['european union|eu', 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'],
+  ],
+  // the map file files some islands under the sea, and Cyprus is on both sides
+  ALSO = { MU: 'Africa', SC: 'Africa', SH: 'Africa', MV: 'Asia', CY: 'Europe' };
+
 /** list: the countries of the map file. find(text) gives the countries a headline names, as display names. */
 export function countryFinder(list) {
   const show = new Map(), // code -> display name
+    part = new Map(), // continent -> display names
     map = new Map(); // phrase -> display name, or null for a phrase that is no country
   for (const c of list) {
     const code = /^[A-Z]{2}$/.test(c.a2) ? c.a2 : c.n;
     if (!show.has(code)) show.set(code, SHOW[code] || c.n);
     const n = show.get(code);
+    for (const k of [c.c, ALSO[code]]) if (k) part.set(k, (part.get(k) || new Set()).add(n));
     map.set(strip(c.n).toLowerCase(), n);
     map.set(strip(n).toLowerCase(), n);
   }
@@ -208,6 +230,25 @@ export function countryFinder(list) {
       .join('|')})(?![\\p{L}\\p{N}])`,
     re = new RegExp(`(?<![\\p{L}\\p{N}])${all}`, 'giu'),
     full = new RegExp(`(?<![\\p{L}\\p{N}])(?:${TITLE})?${all}`, 'giu');
+  const areas = new Map(
+      AREAS.flatMap(([names, ...of]) => {
+        const lands = new Set(of.flatMap(k => [...(part.get(k) || k.split(' ').map(c => show.get(c)))]).filter(Boolean));
+        return names.split('|').map(n => [
+          n,
+          {
+            lands,
+            name: names
+              .split('|')[0]
+              .replace(/(?<![\p{L}])\p{L}/gu, c => c.toUpperCase())
+              .replace('The ', ''),
+          },
+        ]);
+      }),
+    ),
+    area = new RegExp(
+      `(?<![\\p{L}\\p{N}])(${[...areas.keys()].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{N}])`,
+      'giu',
+    );
   /** Every country name in a text, as { said, key, land }. */
   const scan = (text, loose) => {
     const t = strip(text),
@@ -237,6 +278,9 @@ export function countryFinder(list) {
       scan(text, true)
         .filter(inside)
         .map(x => ({ ...x, names: [x.key, OTHER[x.key]].filter(Boolean), code: state.get(x.key) })),
+    /** Parts of the world that a text names: [{ said, key, name, lands: the countries there, as a set }]. */
+    areas: text =>
+      [...strip(text).matchAll(area)].map(m => ({ said: m[0], key: m[0].toLowerCase(), ...areas.get(m[0].toLowerCase()) })),
     /** Names that hold a country's name and are none, as the question writes them: Latin America, the Indian Ocean. */
     regions: text => [...strip(text).matchAll(re)].map(m => m[0]).filter(w => map.get(w.toLowerCase()) === null),
     /** The text without country names, for looking at the other words. */

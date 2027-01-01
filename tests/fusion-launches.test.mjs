@@ -597,7 +597,10 @@ for (const [q, ...want] of [
 for (const [q, says] of [
   ['earthquakes above 7', /^No earthquake of M 7 or more .*The strongest on the list: M 6\.6\.$/],
   ['any 7.1 quakes?', /^No earthquake of M 7\.1 .*The strongest on the list: M 6\.6\.$/],
-  ['earthquakes below 3', /^1 earthquake below M 3 .*Below M 4\.5 the list only has those in and around the United States/],
+  [
+    'earthquakes below 3',
+    /^1 earthquake below M 3 .*Below M 4\.5 the list is only complete for the United States, from M 2\.5 on/,
+  ],
   ['earthquakes not in Japan', /^Left out, as you asked: “in Japan”\.\n3 earthquakes of M 4\.5 or more/],
   ['headlines without Chewy', /^Left out, as you asked: “Chewy”/],
   ['homes without power', /^(?!Left out)/],

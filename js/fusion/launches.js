@@ -1,6 +1,6 @@
 import { countBy } from '../core/charts.js';
 import { day, fold, num, plural, when } from '../core/dom.js';
-import { MONTHS } from './when.js';
+import { MONTHS, timeIn } from './when.js';
 import { COMPARES, sidesIn } from './parts.js';
 import { hasWord, plainText, wordsIn } from './words.js';
 // Questions about rocket launches, for the built-in analyst: whether a question is one, what its words mean then, and the answer.
@@ -58,7 +58,7 @@ const FLY =
   // what one can only ask about something that is planned or listed
   LISTED = /\b(next|upcoming|schedul\w*|calendar|countdown|manifest|dates?)\b/;
 /* What goes wrong with a rocket: that is a launch that failed. */
-const BANG = /^(explod\w*|explosions?|crash\w*|blew|blow\w*|wrong|destroyed|disintegrat\w*)$/,
+const BANG = /^(unsuccessful(ly)?|explod\w*|explosions?|crash\w*|blew|blow\w*|wrong|destroyed|disintegrat\w*)$/,
   BANGS = /\b(explod\w*|explosions?|crash(es|ed|ing)?|bl[eo]wn? up|disintegrat\w*|(go|went|gone) wrong)\b/;
 /* An army or a gang launches something else, and its rockets go somewhere else. */
 const WAR =
@@ -213,6 +213,7 @@ function around(s) {
     return [{ said, before, after, stop, helped, of }];
   });
 }
+const plainly = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* Where a launch is named: its title, who flies it, its site, and what it is for. The long text has too many everyday words. */
 const nameplates = new WeakMap();
 function nameplate(i) {
@@ -489,7 +490,7 @@ const ASKS_BY =
     [/\bcountr(y|ies)\b|\bnations?\b/, 'By country', i => i.cc[0]],
     [/\b(per|by|each|every) month\b|\bmonthly\b|\bmonths?\b.*\bmost\b/, 'By month', i => MONTH(i.at)],
     [
-      /\b(which|what|by|per|each) rockets?\b|\brockets? (is|are|has|have|flew|flies|fly)\b/,
+      /\b(which|what|by|per|each) rockets?\b|\b((most|least)( often)? (used|popular|common|flown|launched|frequent)|popular|common) rockets?\b|\brockets? (is|are|has|have|flew|flies|fly)\b/,
       'By rocket',
       i => i.title.split(' | ')[0],
     ],
@@ -509,9 +510,14 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
     /* All of them, also when the question leaves some out: as far back and ahead as the list goes. */
     listed = (x.whole || pool).filter(i => i.feed === 'launches');
   let tests = testsOf(names, pool);
+  // the words of a second time are none to look for
+  const second = new Set((time?.also || '').split(/[^\p{L}\p{N}]+/u));
+  rest = rest.filter(w => !second.has(fold(w)));
   /* ---- words that stand in no launch: another subject, or an everyday word that is left out and named ---- */
   let out = '';
-  const lost = /\bfail/.test(s) || rest.some(w => BANG.test(fold(w))), // “Any failed launches?”, “Did Starship explode?”
+  const lost =
+      /\bfail|\bunsuccessful|\b(not|never|didnt|wasnt|werent|no)( \w+)? success(ful)?\b|\b(not|didnt) succe(ed|ss)/.test(s) ||
+      rest.some(w => BANG.test(fold(w))), // “Any failed launches?”, “Did Starship explode?”
     reported = l =>
       x.items.some(
         i =>
@@ -522,15 +528,30 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
           l.every(w => hasWord(i, w)),
       );
   if (!byName && otherThing({ s, q, rest, pool, names, reported, countries: x.countries, time })) return null;
-  /* ---- two sides: "China or SpaceX" ---- */
-  const chain = sidesIn(q, [
-      ...names.all.map((n, k) => ({ said: n.said, say: `“${tests[k].say}”`, test: tests[k].test, name: n })),
-      ...sides,
-    ]),
+  /* ---- two sides: "China or SpaceX", "Cape Canaveral or Vandenberg", "Starlink vs Amazon Leo" ---- */
+  const phrases = rest.length
+      ? [...q.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])(?:${rest.map(plainly).join('|')})(?: (?:${rest.map(plainly).join('|')}))*(?![\\p{L}\\p{N}])`, 'giu'))] // prettier-ignore
+          .map(m => {
+            const words = m[0].split(' '),
+              l = terms(words, pool).map(t => t.test);
+            return { said: m[0], say: `“${m[0]}”`, test: i => l.every(t => t(i)), words };
+          })
+          .filter(p => pool.some(p.test))
+      : [],
+    known = [...names.all.map((n, k) => ({ said: n.said, say: `“${tests[k].say}”`, test: tests[k].test, name: n })), ...sides],
+    // "China launches more satellites than the US" compares two countries, and the satellites are no side
+    [pair, wide] = [known, [...known, ...phrases]].map(l => sidesIn(q, l)),
+    chain = wide.length > pair.length ? wide : pair,
     versus = chain.length > 0 && COMPARES.test(s),
     // no launch is from China and by SpaceX, so one of them is enough
-    either = !versus && chain.some(c => c.name) && !pool.some(i => chain.every(c => c.test(i)));
+    either =
+      !versus &&
+      chain.some(c => c.name || c.words) &&
+      (chain.or || !pool.some(i => chain.every(c => c.test(i)))) &&
+      new Set(chain.map(c => c.say.toLowerCase())).size > 1;
   if (versus || either) {
+    const own = chain.flatMap(c => c.words || []);
+    rest = rest.filter(w => !own.some(o => fold(o) === fold(w)));
     const others = sides.filter(p => !chain.some(c => c.said === p.said));
     tests = tests.filter((t, k) => !chain.some(c => c.name === names.all[k]));
     here = i => chain.some(c => c.test(i)) && (!others.length || others.some(p => p.test(i)));
@@ -607,6 +628,7 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
     meant = () => {
       const { back, ahead } = time;
       if (before) return back;
+      if (time.soon) return ahead;
       if (ahead.to === Infinity && back.to <= now) {
         // "after Christmas" has no end: then the day that is closer is meant, which for "after January 20" is the one to come
         const near = now - back.from < ahead.from - now;
@@ -622,21 +644,50 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
     },
     p = time && meant(),
     some = n => plural(n, 'launch', 'launches'),
+    /** How many are on each side of an "or". */
+    each = l => (either && l.length > 1 ? ` ${chain.map(c => `${c.say[0].toUpperCase()}${c.say.slice(1)}: ${num(l.filter(c.test).length)}`).join(', ')}.` : ''), // prettier-ignore
+    // "launches by Rocket Lab" are not counted by rocket
+    plain_ = fold(names.left),
     /** Who or what most of them belong to, when that is asked. */
     by = l => {
-      if (!ASKS_BY.test(s) || l.length < 2) return '';
-      const [, name, f] = BY.find(b => b[0].test(s)),
+      if (!ASKS_BY.test(plain_) || l.length < 2) return each(l);
+      const [, name, f] = BY.find(b => b[0].test(plain_)),
         n = countBy(l, f);
       return n.length > 1
-        ? ` ${name}: ${n
+        ? `${each(l)} ${name}: ${n
             .slice(0, 5)
             .map(b => `${b[0]} (${num(b[1])})`)
             .join(', ')}.`
-        : '';
+        : each(l);
     },
     many = /\b(how many|how often|numbers?|total|count)\b/.test(s),
     well = i => (/success/i.test(i.status || '') ? ', successful' : '');
 
+  /* ---- "launches in December vs January", "more launches this year than last year" ---- */
+  const other = time?.also && !chain.length && COMPARES.test(s) && timeIn(time.also, now);
+  if (other) {
+    const sides = [time, other]
+        .map(t => {
+          // of a month that was and that comes again, the one the list knows
+          const had = t.back.to > first && flown.some(i => within(i, t.back)),
+            has = plan.some(i => within(i, t.ahead));
+          return !has || (had && t.back.to <= now && now - t.back.to < t.ahead.from - now) ? t.back : t.ahead;
+        })
+        .sort((a, b) => a.from - b.from),
+      of = (l, t) =>
+        l.filter(i => within(i, t) && here(i) && all_.every(t => t.test(i)) && (!lost || /failure/i.test(i.status || ''))),
+      said_ = t => t.text[0].toUpperCase() + t.text.slice(1);
+    if (sides[0].from !== sides[1].from)
+      return done({
+        t: sides
+          .map(t => {
+            const [a, b] = [of(flown, t), of(plan, t)].map(l => l.length);
+            return `${said_(t)}${at}${with_}: ${[(a || t.from < now) && `${num(a)} flown`, (b || t.to > now) && `${num(b)} planned`].filter(Boolean).join(', ')}.${t.from < first ? (t.to <= first ? ` The list goes back to ${day(first)} only, so this says nothing.` : ` The list goes back to ${day(first)} only, so there were more.`) : t.to > to && t.to > now ? ` The list ends on ${day(to)}, so there can be more.` : ''}`;
+          })
+          .join('\n'),
+        items: sides.flatMap(t => [...of(flown, t), ...of(plan, t)]),
+      });
+  }
   if (time?.also) out += `I only looked at one time, ${p.text}, and left “${time.also}” out.\n`;
 
   /* ---- "Who launched more, China or SpaceX?" ---- */
@@ -688,6 +739,22 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
     });
   }
 
+  /* ---- how many of them went well ---- */
+  if (
+    /\b(success\w*|reliab\w*)( \w+)? (rates?|ratios?|records?|quotas?|percentages?)\b|\b(rates?|ratio|percentage|share) of success/.test(
+      s,
+    ) &&
+    flown.length
+  ) {
+    const l = flown.filter(i => within(i, p) && here(i) && all_.every(t => t.test(i)) && /success|failure/i.test(i.status || '')),
+      good = l.filter(i => !/failure/i.test(i.status)).length;
+    if (l.length)
+      return done({
+        t: `${num(good)} of ${some(l.length)}${at}${with_} ${p ? p.text : `since ${day(first)}, which is as far back as the list goes,`} went well, ${Math.floor((100 * good) / l.length)} percent.${p && first > p.from ? ` The list goes back to ${day(first)} only.` : ''}`,
+        items: [...l].sort((a, b) => /failure/i.test(b.status) - /failure/i.test(a.status)),
+      });
+  }
+
   /* ---- how many a week, and who launches the most ---- */
   const unit = /\b(?:per|a|each|every) (day|week|month|year)\b/.exec(s)?.[1],
     often = OFTEN.test(s),
@@ -729,7 +796,7 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
         items: ahead ? [ahead] : [],
       });
   }
-  if (ever && ASKS_BY.test(s) && !/\bmonth/.test(s)) {
+  if (ever && ASKS_BY.test(plain_) && !/\bmonth/.test(s)) {
     const l = flown.filter(fits);
     if (l.length)
       return done({

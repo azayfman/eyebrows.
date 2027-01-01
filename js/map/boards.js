@@ -2003,7 +2003,6 @@ async function plans() {
   const { plans: l, years, part: missing } = await aidPlans(),
     sum = k => l.reduce((n, p) => n + (p[k] || 0), 0),
     name = p => p.planVersion?.shortName || p.planVersion?.name || 'Aid plan',
-    places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))],
     some = v => (v ? usd(v) : '');
   return h(
     'div',
@@ -2019,7 +2018,7 @@ async function plans() {
     list(
       [
         { t: 'Plan', f: p => link(name(p), 'https://fts.unocha.org/plans/' + p.id), sort: name },
-        { t: 'Where', f: p => (places(p).length > 3 ? `${places(p).length} countries` : places(p).join(', ')) },
+        { t: 'Where', f: p => (p.at.length > 3 ? `${p.at.length} countries` : p.at.join(', ')) },
         { t: 'Year', f: p => p.years?.map(q => q.year).join(', ') || p.y },
         { t: 'Asked for', n: 1, f: p => some(p.revisedRequirements), sort: p => p.revisedRequirements },
         !missing && { t: 'Received', n: 1, f: p => usd(p.got), sort: p => p.got },
@@ -2033,7 +2032,7 @@ async function plans() {
           kind: 'document',
           label: `UN aid plan: ${name(p)}`,
           facts: known({
-            Where: places(p).join(', '),
+            Where: p.at.join(', '),
             Year: p.years?.map(q => q.year).join(', ') || p.y,
             'Asked for': some(p.revisedRequirements),
             Received: !missing && usd(p.got),

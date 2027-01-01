@@ -1093,6 +1093,12 @@ const aid = await inPage(async m => [
   await m.all('hpc'),
   await Promise.all(['refo', 'refa'].map(async k => [...(await m.MEASURES.find(x => x.id === k).load())])),
 ]);
+const where = await inPage(async m => (await m.aidPlans()).plans.map(p => p.at.join(' and ')));
+check(
+  "the plans name countries as the rest of the app does, not in the source's own way",
+  where.join() === 'Chad and Egypt,Chad,Haiti',
+  where,
+);
 const land = n => aid[0].items.find(x => x.title === n);
 check(
   'an appeal stands on the country it is for, not where its office is',

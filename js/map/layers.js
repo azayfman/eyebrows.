@@ -1288,10 +1288,16 @@ export async function aidPlans() {
       years = `${y - 1} and ${y}`;
     }
   }
-  const f = await funds,
+  const [f, m] = await Promise.all([funds, byCode()]),
+    // the app has its own names for them: "Syrian Arab Republic" is Syria everywhere else
+    called = l => commonName(m.get(l.iso3) || m.get(l.name.toLowerCase())) || l.name,
     part = f.some(p => p.reason) ? 'What has come in did not load' : '';
   return {
-    plans: plans.map(p => ({ ...p, got: part ? null : f.reduce((n, m) => n + (m.value.get(p.id) || 0), 0) })),
+    plans: plans.map(p => ({
+      ...p,
+      at: [...new Set((p.locations || []).filter(l => l.name).map(called))],
+      got: part ? null : f.reduce((n, m) => n + (m.value.get(p.id) || 0), 0),
+    })),
     years,
     part,
   };

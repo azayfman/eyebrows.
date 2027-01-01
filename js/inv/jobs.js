@@ -343,6 +343,13 @@ async function work(j, queue, { limit = Infinity, each } = {}) {
   return { started, left: queue.length };
 }
 
+/** The first sentences of a note, for a short message. */
+const start = s => {
+  if (s.length <= 240) return s;
+  const t = s.slice(0, 240),
+    end = t.lastIndexOf('. ');
+  return end > 60 ? t.slice(0, end + 1) : t.replace(/\s+\S*$/, '') + '…';
+};
 export const MOST = 300; // lookups in one go
 /** What would be asked: [{ n, id }] for every lookup that fits, and how many are left out because they were done already. */
 export function plan(ns, ids, { again = true } = {}) {
@@ -403,7 +410,7 @@ async function batch(c, name, queue, over, st) {
               ? `${name}: no answer. ${r.error}`
               : r.note === 'deleted'
                 ? `${name}: the item was deleted meanwhile.`
-                : `${name}: ${found}.${r.note ? ' ' + r.note.slice(0, 160) + (r.note.length > 160 ? '…' : '') : ''}`
+                : `${name}: ${found}.${r.note ? ' ' + start(r.note) : ''}`
             : `Finished ${name}: ${found}.${quiet(j)}`,
       );
     }

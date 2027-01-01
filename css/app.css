@@ -939,7 +939,7 @@ label.ck {
   z-index: 90;
   pointer-events: none;
   width: max-content;
-  max-width: 92vw;
+  max-width: min(92vw, 620px);
 }
 #toasts div {
   background: linear-gradient(150deg, #54398a, #372655);

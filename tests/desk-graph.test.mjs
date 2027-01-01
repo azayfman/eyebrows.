@@ -24,7 +24,8 @@ const start = async opts => {
     };
     window.rest = async () => {
       const t = (at = performance.now()),
-        { M } = await import('./js/inv/model.js'),
+        // Safari's engine has no idea what a short address in here belongs to
+        { M } = await import(new URL('js/inv/model.js', document.baseURI).href),
         // items carry a speed until they have found their places, also when a busy computer draws nothing for seconds
         moving = () => M.c.nodes.some(n => 'vx' in n);
       while ((performance.now() - at < 2500 || moving()) && performance.now() - t < 60000)

@@ -48,6 +48,7 @@ const FILES = [
   'js/core/geo.js',
   'js/core/here.js',
   'js/core/keep.js',
+  'js/core/maplink.js',
   'js/core/net.js',
   'js/core/othernames.js',
   'js/core/placebox.js',

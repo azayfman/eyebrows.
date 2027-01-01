@@ -1,6 +1,6 @@
 import { h, set, panel, btn, tabs, facts, link, num, copy, toast, spinner, compact, regionName } from '../core/dom.js';
 import { get, health } from '../core/net.js';
-import { parseCoords, notAName, onePlace, km, dest, nearestCity } from '../core/geo.js';
+import { parseCoords, eitherWay, notAName, onePlace, km, dest, nearestCity } from '../core/geo.js';
 import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
@@ -252,7 +252,7 @@ export function geoTab() {
       return reveal();
     }
     const why = notAName(text);
-    if (why) return set(said, h('p', { class: 'err' }, why));
+    if (why && !eitherWay(text)) return set(said, h('p', { class: 'err' }, why));
     set(said, spinner('Looking for the place…'));
     const r = await onePlace(text).catch(() => null);
     if (me !== asked) return;
@@ -280,6 +280,7 @@ export function geoTab() {
             'Shown: ',
             h('b', full(x)),
             '.',
+            r.why && ' ' + r.why,
             failed && ' The place search gave no answer, so only the built-in list of cities was used.',
           ),
           others.length > 0 &&

@@ -637,6 +637,13 @@ export default {
       near.i = got.i;
       big = got.big.sort((m, n) => n[3] - m[3]).slice(0, 40);
     }
+    /** How much light galaxies have for somebody who is so many radii away from the closest one: little inside it, all of it far out. */
+    const dark = k => 0.045 + 0.955 * THREE.MathUtils.smoothstep(Math.log(Math.max(k, 0.01)), Math.log(1), Math.log(9)),
+      // The one that one has gone to see keeps its light when a larger one is close to it, as the Milky Way is to the Large Magellanic Cloud
+      // and Andromeda to M32. Seen from far away, like the Clouds from the Earth, it is as faint as the others.
+      clear = k => 0.6 * dark(k) * (1 - THREE.MathUtils.smoothstep(k, 6, 9)),
+      lit = new Map(); // id -> how much of that light it has now
+    let before = null;
     return {
       far,
       update(f) {
@@ -719,11 +726,12 @@ export default {
           best.item = it;
           best.km = Math.max(km - it.r, 0.04 * Math.max(km, it.r * 0.1));
         }
-        const to = 0.045 + 0.955 * THREE.MathUtils.smoothstep(Math.log(Math.max(deep, 0.01)), Math.log(1), Math.log(9));
+        const to = dark(deep);
         // the largest ones become whole galaxies
         const list = [];
         for (const s of pieces) for (const v of s.hide) v.x = -1;
         let slot = 0;
+        if (byId.has(U.chosen?.id)) before = U.chosen.id;
         for (const [r, s, i] of big) {
           if (list.length >= PLACES) break;
           const L = lookAt(s, i);
@@ -735,7 +743,16 @@ export default {
             rel = U.rel({ a: pl, p: [0, 0, 0] }).map(v => v / MPC),
             d = length(rel),
             px = (r / 1000 / d) * f.px,
-            on = THREE.MathUtils.smoothstep(px / U.u.uDpr.value, START, START * 2);
+            on = THREE.MathUtils.smoothstep(px / U.u.uDpr.value, START, START * 2),
+            goal = L.id === before ? clear(d / L.r) : 0;
+          let own = lit.get(L.id) || 0;
+          if (goal || own) {
+            own += (goal - own) * (Math.abs(goal - own) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
+            if (Math.abs(goal - own) > 0.01) U.wake(200);
+            else own = goal;
+            if (own) lit.set(L.id, own);
+            else lit.delete(L.id);
+          }
           list.push({
             ...L,
             pos: rel,
@@ -743,11 +760,12 @@ export default {
             on,
             d,
             // some are looked at from so close that they would be dim like the inside of a galaxy
-            open: Math.max(open.value, L.look.lit || 0),
+            open: Math.max(open.value, L.look.lit || 0, own),
             eye: L.axes.map(e => -(e[0] * rel[0] + e[1] * rel[1] + e[2] * rel[2]) / L.r),
           });
           if (slot < 8) s.hide[slot++].set(i, 1 - on);
         }
+        for (const id of lit.keys()) if (!list.some(l => l.id === id)) lit.delete(id);
         list.sort((m, n) => n.d - m.d);
         close.show(list, f);
         blown.show(list);
@@ -771,6 +789,7 @@ export default {
         // for tests, and for whoever looks from the browser's console
         const seen = (U.galaxies ??= {});
         seen.whole = list.length;
+        seen.lit = id => list.find(l => l.id === id)?.open;
         seen.boxes = boxes;
         seen.bent = bent.mesh.visible;
         seen.crowds = crowds;

@@ -21,7 +21,7 @@ import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
 import { clean } from './model.js';
-import { guess, valid, SAMPLE } from './kinds.js';
+import { guess, valid, regBase, SAMPLE } from './kinds.js';
 import { byId, posts, newsAbout, pagesLeft } from './lookups.js';
 import { results, reveal, fileName, silent, waitingFor } from './results.js';
 import { aboutNumber } from './ships.js';
@@ -148,8 +148,10 @@ const SAID = {
   aircraft: 'an aircraft registration',
   vessel: 'the number of a ship',
 };
-/** Kinds that no name of a person, company or ship looks like. "Booking.com" is a company, so a website is not among them. */
-const PLAIN = ['hash', 'ip', 'email', 'cve', 'crypto', 'asn'];
+/** Kinds that no name of a person, company or ship looks like. */
+const PLAIN = ['hash', 'ip', 'email', 'cve', 'crypto', 'asn'],
+  /* "Booking.com" is a company and a website. Written like this it is the website. */
+  ADDRESS = /^(https?:\/\/|www\.)/i;
 /**
  * What to search for when a text does not belong in the search it was typed in: { kind, text, search, home } or { bad }.
  * Null when it belongs there. home: the screen that has the search, when it is another one.
@@ -158,7 +160,9 @@ function elsewhere(id, [kind], text) {
   let to = guess(text);
   if (to === kind) return null;
   const fits =
-    kind in SAMPLE ? valid(kind, clean(kind, text)) && !(PLAIN.includes(to) && kind !== 'crypto') : !PLAIN.includes(to);
+    kind in SAMPLE
+      ? valid(kind, clean(kind, text)) && !(PLAIN.includes(to) && kind !== 'crypto')
+      : !PLAIN.includes(to) && !(SAID[to] && ADDRESS.test(text));
   if (fits) return null;
   let v = text;
   if (to === 'url') [to, v] = ['domain', clean('domain', text)];
@@ -169,12 +173,19 @@ function elsewhere(id, [kind], text) {
     }
   return kind in SAMPLE ? { bad: true } : null;
 }
+/** A word for a web address that is searched as the name of a company, where no lookup would know it by that. */
+const byName = ([kind, , , ids], text) =>
+  kind === 'org' && guess(text) === 'domain' && !ids.every(l => byId(l).kinds?.includes('domain'))
+    ? `Searched as the name of a company. Registers rarely hold web addresses, so try the name alone too, such as “${regBase(text).split('.')[0]}”.`
+    : '';
 export function intelTab(id) {
   if (id === 'socmint') return socmint();
   if (id === 'newsint') return newsint();
   const [title, intro, searches, extra] = T[id],
     res = results(title);
-  let cur = searches[0];
+  let cur = searches[0],
+    count = () => {}; // says how many pages can still be opened today
+  addEventListener('hb:pages', () => count());
   const box = h('div'),
     say = h('p', { class: 'note warn', role: 'status', hidden: true }),
     tb = tabs(
@@ -195,10 +206,6 @@ export function intelTab(id) {
       i = h('input', { placeholder: cur[2], 'aria-label': cur[1], autocomplete: 'off', value: text, onfocus: early }),
       ck = cur[3].map(l => [l, h('input', { type: 'checkbox', checked: !OFF.has(l) })]),
       left = h('span'),
-      count = () => {
-        const p = pagesLeft();
-        left.textContent = p ? `, ${p.left} of ${p.of} left today` : ', 5 a day';
-      },
       search = () => {
         const text = i.value.trim();
         if (!clean(cur[0], text)) return toast(`Type something first, for example: ${cur[2]}`);
@@ -224,14 +231,17 @@ export function intelTab(id) {
         }
         if (!ck.some(c => c[1].checked)) return toast('Tick at least one source.');
         tell('');
-        res
-          .run(
-            cur[0],
-            clean(cur[0], text),
-            ck.filter(c => c[1].checked).map(c => c[0]),
-          )
-          .then(count);
+        res.run(
+          cur[0],
+          clean(cur[0], text),
+          ck.filter(c => c[1].checked).map(c => c[0]),
+          { why: byName(cur, text) },
+        );
       };
+    count = () => {
+      const p = pagesLeft();
+      left.textContent = p ? `, ${p.left} of ${p.of} left today` : ', 5 a day';
+    };
     count();
     set(
       box,

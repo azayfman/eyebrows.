@@ -6,6 +6,10 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.hints p.typed {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
 .notetext {
   max-height: 40vh;
   overflow: auto;
@@ -29,8 +33,24 @@
 .compared .note {
   margin: 2px 0;
 }
-.compared .top > canvas {
+/* a picture that opens large when it is pressed (.look alone is a lookup's button, in app.css) */
+:is(.compared, .pair) .look,
+.flip {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: zoom-in;
+}
+:is(.compared, .pair) .look:hover,
+:is(.compared, .pair) .look:focus-visible {
+  box-shadow: 0 0 0 2px var(--hot);
+}
+.compared .top > .look {
   flex: none;
+}
+.compared .top canvas {
   border-radius: 6px;
 }
 .imgbox.pair {
@@ -42,6 +62,40 @@
 }
 .imgbox.pair figcaption {
   overflow-wrap: anywhere;
+}
+/* two pictures large, one exactly over the other */
+.closer {
+  width: min(1120px, 96vw);
+}
+.closerow .btn {
+  max-width: min(100%, 340px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.closerow select {
+  width: auto;
+  max-width: 100%;
+}
+.flipbox {
+  margin: 10px 0;
+  display: grid;
+  justify-items: center;
+}
+.flip {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.flip canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: 10px;
+  background: #000;
+}
+@media (max-width: 860px) {
+  .closerow :is(.btn, select) {
+    min-height: 40px;
+  }
 }
 .vbox {
   margin: 0;

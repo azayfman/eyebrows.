@@ -70,8 +70,12 @@ async function mp4(f) {
       if (len < 80e6) moov = new DataView(await f.slice(at + head, at + len).arrayBuffer());
     }
     if (kind === 'mdat' && at + len > f.size) o.cut = true;
-    if (kind === 'uuid')
-      o.ids.add([...(await bytes(f, at + head, at + head + 4))].map(x => x.toString(16).padStart(2, '0')).join(''));
+    if (kind === 'uuid') {
+      const id = [...(await bytes(f, at + head, at + head + 4))].map(x => x.toString(16).padStart(2, '0')).join('');
+      o.ids.add(id);
+      // the block of labels that Adobe's programs add
+      if (id === 'be7acfcb' && len < 8e6) o.xmp ||= utf8(await bytes(f, at + head + 16, at + len));
+    }
     at += len;
   }
   if (!moov) return o.cut || o.brand ? Object.assign(o, { cut: true }) : null;
@@ -106,6 +110,13 @@ async function mp4(f) {
         if (!data) continue;
         const type = moov.getUint32(data.at);
         if (type === 1) note(name, text(data.at + 8, data.end));
+        else if (type === 2)
+          note(
+            name,
+            new TextDecoder('utf-16be').decode(
+              new Uint8Array(moov.buffer, moov.byteOffset + data.at + 8, data.end - data.at - 8),
+            ),
+          );
         else if (type === 23 && data.end - data.at >= 12) note(name, String(moov.getFloat32(data.at + 8)));
       }
     },
@@ -113,9 +124,12 @@ async function mp4(f) {
       // the older way: a box for each note, whose name starts with ©
       for (const b of boxes(moov, box.at, box.end)) {
         if (b.kind === 'meta') named(b);
-        else if (b.kind[0] === '\u00a9' && b.end - b.at > 4)
-          note(b.kind, text(b.at + 4, Math.min(b.end, b.at + 4 + moov.getUint16(b.at))));
-        else if (b.kind === 'loci' && b.end - b.at > 20) {
+        else if (b.kind === 'XMP_') o.xmp ||= text(b.at, b.end);
+        else if (b.kind[0] === '\u00a9' && b.end - b.at > 4) {
+          // the length in front has two bytes, too few for a very long note: then the box itself says where it ends
+          const room = b.end - b.at - 4;
+          note(b.kind, text(b.at + 4, room > 0xffff ? b.end : Math.min(b.end, b.at + 4 + moov.getUint16(b.at))));
+        } else if (b.kind === 'loci' && b.end - b.at > 20) {
           // the place as 3GP phones write it
           let at = b.at + 6;
           while (at < b.end && moov.getUint8(at)) at++;
@@ -187,9 +201,9 @@ async function mp4(f) {
 
 /* ---- WebM and MKV: numbers of any length stand for the names and the lengths ---- */
 async function webm(f) {
-  const b = await bytes(f, 0, Math.min(f.size, 4e6)),
-    v = new DataView(b.buffer),
-    o = { notes: {}, tracks: [], ids: new Set(), brand: /webm/.test(latin(b.subarray(0, 80))) ? 'webm' : 'matroska' };
+  let b = await bytes(f, 0, Math.min(f.size, 4e6)),
+    v = new DataView(b.buffer);
+  const o = { notes: {}, tracks: [], ids: new Set(), brand: /webm/.test(latin(b.subarray(0, 80))) ? 'webm' : 'matroska' };
   let at = 0;
   const number = keep => {
       let n = 1,
@@ -213,17 +227,25 @@ async function webm(f) {
       for (let i = 0; i < n; i++) x = x * 256 + b[a + i];
       return x;
     },
-    INTO = new Set([0x18538067, 0x1549a966, 0x1654ae6b, 0xae, 0xe0, 0x1254c367, 0x7373, 0x67c8]);
+    TAGS = 0x1254c367,
+    INTO = new Set([0x18538067, 0x1549a966, 0x1654ae6b, 0xae, 0xe0, TAGS, 0x7373, 0x67c8, 0x114d9b74, 0x4dbb]);
   let scale = 1e6,
     t = null,
-    tag = '';
-  try {
+    tag = '',
+    start = 0, // of the part that everything else is counted from
+    what = 0,
+    late = 0; // where the notes stand when they come after the pictures
+  const walk = () => {
     while (at < b.length - 2) {
       const id = number(true),
         len = number(false),
         a = at;
       if (id === 0x1f43b675 || id === 0x1c53bb6b) break; // the pictures themselves start here
       if (id === 0xae) o.tracks.push((t = {}));
+      if (id === 0x18538067) start = a;
+      if (id === TAGS) late = 0;
+      if (id === 0x53ab) what = whole(a, len);
+      if (id === 0x53ac && what === TAGS) late = start + whole(a, len);
       if (INTO.has(id)) continue;
       if (id === 0x2ad7b1) scale = whole(a, len);
       if (id === 0x4489) o.ticks = len === 4 ? v.getFloat32(a) : v.getFloat64(a);
@@ -240,6 +262,15 @@ async function webm(f) {
       if (t && id === 0x23e383) t.fps = 1e9 / whole(a, len);
       if (len === Infinity) continue;
       at = a + len;
+    }
+  };
+  try {
+    walk();
+    if (late) {
+      b = await bytes(f, late, Math.min(f.size, late + 4e6));
+      v = new DataView(b.buffer);
+      at = 0;
+      walk();
     }
   } catch {
     /* cut off: what was read before still counts */
@@ -260,6 +291,7 @@ export const clock = (s, digits = 0) => {
  * What a video says about itself, or null when it is of a kind that is not read:
  * { seconds, made, w, k, turn, fps, codec, sound, make, model, software, taken, place: { lat, lon, up, near }, cut, handler, ids, raw }.
  * made: when the file says it was made, in ms. taken: the same on the camera's own clock, as it is written in the file.
+ * raw: every note as [name in the file, text]. notes: the same with plain names, as aiNotes() in aimarks.js reads them. xmp: the block of labels.
  */
 export async function videoInfo(f) {
   const head = await bytes(f, 0, 4),
@@ -288,15 +320,28 @@ export async function videoInfo(f) {
     android: n['com.android.version'],
     title: n['\u00a9nam'] || n.Title || q('title'),
     author: n['\u00a9ART'] || q('author') || q('artist'),
-    text: n['\u00a9cmt'] || n['\u00a9des'] || n.desc || q('description') || q('comment'),
+    text: ['\u00a9cmt', '\u00a9des', 'desc', 'comment', 'description', 'COMMENT', 'DESCRIPTION']
+      .map(k => n[k] || q(k))
+      .find(Boolean),
     taken: q('creationdate') || n['\u00a9day'],
     place: where || o.place ? { ...(where || o.place), near: near > 0 ? near : null } : null,
     cut: !!o.cut,
     handler: pic?.by,
     ids: o.ids,
     raw: Object.entries(n),
+    notes: Object.entries(n).map(([k, v]) => [PLAIN[k] || k.replace(/^com\.apple\.quicktime\./, ''), v]),
+    xmp: o.xmp || '',
   };
 }
+const PLAIN = {
+  '\u00a9cmt': 'comment',
+  '\u00a9des': 'description',
+  desc: 'description',
+  '\u00a9nam': 'title',
+  '\u00a9ART': 'artist',
+  '\u00a9too': 'software',
+  '\u00a9swr': 'software',
+};
 
 /**
  * The video with buttons that go picture by picture. fps: pictures a second, as the file says. still(file, seconds): called with

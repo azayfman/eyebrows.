@@ -115,7 +115,10 @@ function stepPanel() {
               ? `What the page loads and links to can be read for ${plural(p.left, 'more site')} today (${p.of} a day).`
               : `What the page loads and links to will be missing: the ${p.of} sites of today are used up. The rest still works.`;
         };
-      if (few) count();
+      if (few) {
+        count();
+        addEventListener('hb:pages', count);
+      }
       return h(
         'details',
         { class: 'grp', 'data-recipe': r.id, ontoggle: few && count },

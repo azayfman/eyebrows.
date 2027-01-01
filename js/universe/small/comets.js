@@ -1,4 +1,6 @@
 // The comets worth a longer look: id at the front of the name -> [rank, text, more names, shape, km]
+import { until } from './notable.js';
+
 // prettier-ignore
 export const COMETS = {
   '1P/': [80, 'The most famous comet. It comes back every 76 years or so and has been seen since at least 240 BC. In 1986 Giotto flew through its cloud; the next time it is close to the Sun is in 2061.', ["Halley's Comet", 'Halley'], 'egg', 11],
@@ -29,7 +31,7 @@ export const COMETS = {
   'C/1858 L1': [38, 'The first comet ever photographed, and one of the most beautiful.', ['Donati']],
   'C/1973 E1': [32, 'Expected to be the comet of the century, it stayed fainter than hoped. The crew of Skylab watched it from space.', ['Kohoutek']],
   'C/1975 V1': [34, 'A great sight in the mornings of March 1976, with a wide fan of dust.', ['West']],
-  'C/2014 UN271': [48, 'Probably the largest comet known, about 120 km across. It never comes closer to the Sun than Saturn; its nearest point is in 2031.', ['Bernardinelli-Bernstein'], '', 120],
+  'C/2014 UN271': [48, 'Probably the largest comet known, about 120 km across. It never comes closer to the Sun than Saturn; it ' + until('2031-01-31', 'comes', 'came') + ' closest in January 2031.', ['Bernardinelli-Bernstein'], '', 120],
   'C/2017 K2': [32, 'Was already active beyond Saturn, where it is far too cold for water ice to turn into gas.', ['PANSTARRS K2']],
   'C/2013 A1': [32, 'Passed Mars in October 2014 at a third of the distance between the Earth and the Moon.', ['Siding Spring']],
   'C/2025 A6': [36, 'A comet that could be seen without a telescope in autumn 2025.', ['Lemmon']],

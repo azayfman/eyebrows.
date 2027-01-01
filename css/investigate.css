@@ -481,11 +481,12 @@
   border-left: 2px solid var(--line);
 }
 .branch .leaf .look {
-  display: inline;
+  display: block;
   width: auto;
+  max-width: 100%;
   min-height: 0;
-  padding: 1px 4px;
-  margin-left: -4px;
+  padding: 1px 6px;
+  margin-left: -6px;
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -494,7 +495,7 @@
   box-shadow: 0 0 0 1px var(--hot2);
   border-radius: 5px;
 }
-.branch .leaf > .fine {
+.branch .look .fine {
   display: block;
   margin: 0;
 }
@@ -522,12 +523,8 @@
     height: 21px;
   }
   .branch .leaf .look {
-    display: block;
     min-height: 40px;
-    padding: 9px 4px;
-  }
-  .branch .leaf > .fine {
-    margin: -7px 0 6px;
+    padding: 6px;
   }
 }
 

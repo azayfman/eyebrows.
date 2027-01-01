@@ -215,7 +215,9 @@ function build() {
       spoke = performance.now();
     };
   let spoke = 0, // when something was last said to people who hear the page
-    moved = 0;
+    moved = 0,
+    able = false; // whether the map has taken up its style
+  ready.then(() => (able = true));
 
   /* ---- buttons on the map ---- */
   const tool = measurer(map, {
@@ -828,6 +830,9 @@ function build() {
     drawn = 0,
     going = false;
   function hills() {
+    // A flight can end before the map has taken up its style, and then it refuses mountains with an error, in the middle of what
+    // started the flight, such as the board of a place. looks() comes here again once the map is ready.
+    if (!able) return;
     const want = S.looks.hills && map.getZoom() > (high ? 8 : 8.5);
     if (want === high) return;
     high = want;

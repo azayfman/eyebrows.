@@ -574,7 +574,8 @@ export function mediaTab() {
       levels = [], // the last finished check
       large = start => enlarge(f.name, img, levels, start),
       // a picture that opens large when it is pressed
-      press = (c, start, what) => h('button', { class: 'look', onclick: () => large(start), 'aria-label': `${what}, large` }, c),
+      press = (c, start, what) =>
+        h('button', { class: 'larger', onclick: () => large(start), 'aria-label': `${what}, large` }, c),
       note =
         kind === 'JPEG'
           ? 'Error levels: how much each part changes when the picture is saved once more, worked out at full size. Parts that differ from similar parts nearby may come from another picture or were saved at another time. Edges, text and noise always differ. A hint, not proof, and an even picture is no proof either.'
@@ -936,7 +937,7 @@ export function evidenceTab() {
           if (!img) return toast('This picture could not be opened large.', 'bad');
           enlarge(f.name, img).addEventListener('close', () => img.close?.());
         },
-        larger = pic => h('button', { class: 'look', onclick: large, 'aria-label': `${f.name}, large` }, pic),
+        larger = pic => h('button', { class: 'larger', onclick: large, 'aria-label': `${f.name}, large` }, pic),
         first = h('img', { src: url, alt: f.name, class: 'evpic' });
       body = larger(first);
       first.onerror = async () => {

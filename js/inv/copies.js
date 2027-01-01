@@ -241,8 +241,8 @@ export function copyBox({ small = false, names = ['Save everything', 'Open every
         (k.open
           ? ` ${plural(k.open, 'case has', 'cases have')} changed since ${k.open === 1 ? 'its' : 'their'} last copy.`
           : '') +
-        (k.lists
-          ? ' Your watch words, stars or saved places are in no copy yet.'
+        (k.lists && k.at
+          ? ' Your watch words, stars or saved places have changed since.'
           : k.at && !k.open
             ? ' Nothing has changed since.'
             : '');

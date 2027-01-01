@@ -241,6 +241,67 @@ await together(
           ),
         l,
       );
+      await rows.first().locator('summary').click();
+      const opened = await rows.first().innerText();
+      check(
+        'the opened row shows what the others say in their own words',
+        ['near Yakutat, Alaska, 12 km deep', 'M 2.9 in the north', 'M 2.9 live'].every(x => opened.includes(x)),
+        opened,
+      );
+      /* an address that stands under posts about different things, whoever wrote it there, joins none of them */
+      const groups = await p.evaluate(async () => {
+        const { folded } = await import('./js/inv/stream.js'),
+          form = 'https://form.example/report-a-quake.php',
+          page = n => `https://quakes.example/info/${n}/quake.html`,
+          post = (who, text, link, links = []) => ({ site: 'Bluesky', who, text, link, links }),
+          names = l => folded(l).map(x => [x, ...x.same].map(r => r.who).join('+'));
+        return {
+          attached: names([
+            post('india', 'M3.1, 67 km W of Tura. Submit a report!', page(1), [page(1) + '#reports', form]),
+            post('pacific', 'M5.2, Fiji Islands. Submit a report!', page(2), [page(2) + '#reports', form]),
+            post('fiji', 'M5.2 near Suva. Submit a report!', page(2), [form]),
+            post('china', 'M3.1, Meghalaya, India. Submit a report!', page(1), [form]),
+            post('lost', 'A quake. Submit a report!', undefined, [form]),
+          ]),
+          written: names([
+            post('alaska', `M2.1, Karluk. ${page(3)} ${form}`),
+            post('turkey', `M4.4, Malatya. ${page(4)} ${form}`),
+            post('kodiak', `M2.1, W of Karluk ${page(3)}`),
+          ]),
+          // each with a page of its own beside the article, and the article is what one of them is about
+          article: names([
+            post('paper', 'Why the ground shook', 'https://news.example/why'),
+            post('reader', 'Worth reading: https://news.example/why'),
+            post('blog', 'I wrote more on this: https://news.example/why', 'https://blog.example/more'),
+          ]),
+          number: names([
+            post('a', 'M2.9 https://quakes.example/eventpage/aka2027aajmlp https://maps.example/a'),
+            post('b', 'M2.9 Yakutat https://quakes.example/eventpage/aka2027aajmlp https://maps.example/b'),
+          ]),
+          // one flaw on the pages of several sites, each post with the front page of its account
+          flaw: names([
+            post('en', 'A flaw in Example Server', 'https://flaws.example/en', ['https://nvd.example/detail/CVE-2026-160777']),
+            post('de', 'Kritische Lücke in Example Server', 'https://flaws.example/de', [
+              'https://cve.example/record?id=CVE-2026-160777',
+            ]),
+            post('other', 'Another flaw', undefined, ['https://nvd.example/detail/CVE-2026-160778']),
+          ]),
+          app: names([
+            post('a', 'M2.1, Karluk. Get our app!', page(5), ['https://apps.apple.com/us/app/quakes/id1234567890']),
+            post('b', 'M4.4, Malatya. Get our app!', page(6), ['https://apps.apple.com/us/app/quakes/id1234567890']),
+          ]),
+        };
+      });
+      check(
+        'a form that many accounts write under everything joins no two earthquakes',
+        groups.attached.join() === 'india+china,pacific+fiji,lost',
+        groups.attached,
+      );
+      check('nor when all addresses only stand in the text', groups.written.join() === 'alaska+kodiak,turkey', groups.written);
+      check('an article is still one row', groups.article.join() === 'paper+reader+blog', groups.article);
+      check('and so is one earthquake with two maps', groups.number.join() === 'a+b', groups.number);
+      check('and one flaw on several sites', groups.flaw.join() === 'en+de,other', groups.flaw);
+      check('an app that is advertised under two earthquakes does not join them', groups.app.join() === 'a,b', groups.app);
       check('robots: no errors', !errs.length, errs.join(' | '));
       await ctx.close();
     },

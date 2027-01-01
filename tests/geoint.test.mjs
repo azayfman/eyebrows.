@@ -180,6 +180,20 @@ check(
   await sees(side, /Satellite picture\s*Taken 12 Apr 2025 by GeoEye-1/),
   await text(side),
 );
+// a link with two numbers that can both be the latitude: the one near a city is shown, the other is one press away
+await go('https://example.com/map?pos=2.2945,48.8584');
+check(
+  'a link that does not say which number is the latitude is shown with a word about it',
+  (await sees(p.locator('.gsaid'), /Shown: 48\.85840, 2\.29450, .*France\. This link does not say which/)) &&
+    (await sees(side, /48\.858\d+, 2\.294\d+/)),
+  await text(p.locator('.gsaid')),
+);
+await p
+  .locator('.gsaid')
+  .getByRole('button', { name: /^2\.29450, 48\.85840.*Somalia/ })
+  .click({ timeout: 4000 })
+  .catch(() => {});
+check('and the other way round is one press away', await sees(side, /2\.294\d+, 48\.858\d+/), await text(side));
 photon = { features: [] };
 await go('Qzxqzx Vfwvfw II');
 check('nothing found is said', await sees(p.locator('.gsaid'), /No place called/), await text(p.locator('.gsaid')));

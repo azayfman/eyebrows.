@@ -267,7 +267,7 @@ async function wordsOf(f) {
 }
 /**
  * Reads a GPX, KML, KMZ or GeoJSON file or a list: { features, points, lost, without, box: [[w, s], [e, n]], length, area, track }.
- * track: what trackFacts() says about its lines. without: lines of a list that hold no position.
+ * track: what trackFacts() says about its lines. without: lines of a list that hold no position. aside: a column of it that was left out.
  * lost: positions that are not on Earth. Throws a sentence for the reader when nothing can be shown.
  */
 export async function readShapes(f) {
@@ -296,7 +296,7 @@ export async function readShapes(f) {
   else g = /^\s*</.test(text) ? xmlShapes(text) : listShapes(text);
   const lost = { n: 0 },
     features = flat(Array.isArray(g) ? { type: 'FeatureCollection', features: g } : g, {}, lost),
-    out = { features, points: 0, lost: lost.n, without: g.without || 0, box: null, length: 0, area: 0 };
+    out = { features, points: 0, lost: lost.n, without: g.without || 0, aside: g.aside || '', box: null, length: 0, area: 0 };
   if (!features.length)
     throw new Error(
       lost.n

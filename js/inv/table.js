@@ -42,7 +42,12 @@ function between(text) {
 }
 
 /* What the columns are called, in English and in some languages around it. */
-const split = s => s.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2'), // "startLat", "GPSLatitude"
+const split = s =>
+    s
+      .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2') // "startLat"
+      .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2') // "GPSLatitude"
+      .replace(/(?<!\p{L})(lat|long?)(?=(?:[dms]|deg|min|max|sec|dir|ref|ns|ew)(?!\p{L}))/giu, '$1 ') // "latmin", "latd"
+      .replace(/(?<!\p{L})(min|max)(?=(?:lat|lon|lng))/giu, '$1 '), // "minlat"
   is = words => {
     const r = new RegExp(`(?:^|[^\\p{L}])(?:${words})(?:$|[^\\p{L}])`, 'iu');
     return s => r.test(split(s));
@@ -65,8 +70,10 @@ const split = s => s.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/(\p{Lu})(\p
   SECOND = is('s|secs?|seconds?|sekunden'),
   LOW = is('min|minimum'),
   HIGH = is('max|maximum'),
-  /* The direction in a column of its own: "N/S", "lat_dir", "GPSLatitudeRef". */
-  WAY = is('ns|n ?/ ?s|ew|e ?/ ?w|we|w ?/ ?e|dir(?:ection)?|ref|hemi(?:sphere)?'),
+  /* The side of the equator and of Greenwich in a column of its own: "N/S", "lat_dir", "GPSLatitudeRef". A plain "direction" or "ref" is
+     mostly that of a road or of the wind. */
+  SIDE = is('n ?/? ?s|s ?/? ?n|e ?/? ?w|w ?/? ?e|o ?/? ?w|w ?/? ?o|e ?/? ?o|o ?/? ?e|hemi(?:sphere)?'),
+  WAY = s => SIDE(s) || is('dir(?:ection)?|ref')(s),
   TIME = is('(?:date ?)?times?(?: ?stamp)?|date|when|datum|zeit|fecha|data|created|taken|время|дата');
 /* Maps write x for the longitude and y for the latitude: "X,Y,name", "POINT_X". Only where no column says lat or lon. */
 const axis = c => s =>
@@ -183,24 +190,38 @@ const holds = s => {
 /* ---- a direction in a column of its own ---- */
 const NS = /^(?:n|s|north|south|nord|s[uü]d|sud|norte|sur)\.?$/i,
   EW = /^(?:e|w|o|east|west|ost|ouest|est|oeste|este|ovest)\.?$/i;
-/** The column that holds nothing but such letters, closest to the column i, or -1. */
-const letters = (rows, re, i, not = []) => {
-  const wide = Math.max(0, ...rows.map(r => r.length)),
-    fits = k => {
-      const l = rows.map(r => r[k]).filter(Boolean);
-      return l.length > 0 && l.every(x => re.test(x));
-    };
-  return (
-    Array.from({ length: wide }, (_, k) => k)
-      .filter(k => !not.includes(k) && fits(k))
-      .sort((a, b) => Math.abs(a - i) - Math.abs(b - i))[0] ?? -1
+/** The columns that hold nothing but such letters. */
+const letters = (rows, re) =>
+  Array.from({ length: Math.max(0, ...rows.map(r => r.length)) }, (_, k) => k).filter(k => {
+    const l = rows.map(r => r[k]).filter(Boolean);
+    return l.length > 0 && l.every(x => re.test(x));
+  });
+/**
+ * The columns with N or S and with E or W that belong to the latitude and the longitude, or -1 for each: by their names, or because both
+ * are there and stand right beside their numbers, or because the letter stands between the two numbers. Any other column of such letters
+ * says something else, where a road leads or the wind comes from.
+ */
+function sides(rows, head, [lat, lon], is) {
+  const [n, e] = [NS, EW].map(re => letters(rows, re)),
+    beside = [1, -1].find(d => n.includes(lat + d) && e.includes(lon + d)),
+    named = (l, i) =>
+      l.find(k => is[i](head[k] || '') && WAY(head[k])) ??
+      l.find(k => SIDE(head[k] || '') || [/^[ns]$/i, /^[ew]$/i][i].test(head[k] || '')) ??
+      -1;
+  let way = beside ? [lat + beside, lon + beside] : [named(n, 0), named(e, 1)];
+  if (way[0] < 0 && lon === lat + 2 && n.includes(lat + 1)) way[0] = lat + 1;
+  // a number below zero has its side already, and a letter that says the opposite is not about it
+  way = way.map((k, i) =>
+    k >= 0 && rows.some(r => /^-/.test(tidy(r[[lat, lon][i]] || '')) && /^[ne]/i.test(r[k] || '')) ? -1 : k,
   );
-};
-/** The first column with words in most of its rows, but for those that are taken. */
+  return way;
+}
+/** The first column with words in most of its rows, but for those that are taken and those with nothing but N, S, E or W. */
 const worded = (rows, taken) =>
   (rows[0] || []).findIndex(
     (_, i) =>
       !taken.includes(i) &&
+      !rows.every(r => !r[i] || NS.test(r[i]) || EW.test(r[i])) &&
       rows.filter(r => /^(?=.*\p{L})(?![\p{Lu}\d-]+$|https?:)|^\p{L}$/u.test(r[i] || '')).length > rows.length / 2,
   );
 /** A time of a list in the form in which the time of a track stands, or nothing: who reads "3/4/2026" cannot know which is the month. */
@@ -242,14 +263,15 @@ function inLine(line) {
 }
 
 /**
- * The places of a list as GeoJSON: { type, features, lines: true, without: lines that hold no position }. Columns are found by what they
- * are called, or else by what stands in them.
+ * The places of a list as GeoJSON: { type, features, lines: true, without: lines that hold no position, aside: the name of a column with a
+ * direction that was not taken for a part of the positions }. Columns are found by what they are called, or else by what stands in them.
  */
 export function listShapes(text) {
   text = quoted(text.replace(/\r\n?/g, '\n').replace(/^sep=(.)\n/i, ''));
   const features = [],
     by = between(text);
-  let without = 0;
+  let without = 0,
+    aside = '';
   const add = (x, name, more) => {
       if (!x) return without++;
       features.push({
@@ -258,7 +280,7 @@ export function listShapes(text) {
         properties: { name: (name || '').replace(/\s+/g, ' ').slice(0, 200), ...more },
       });
     },
-    done = () => ({ type: 'FeatureCollection', features, lines: true, without });
+    done = () => ({ type: 'FeatureCollection', features, lines: true, without, aside });
   const rows = by ? cells(text, by) : [];
   // the names of the columns can stand below a title
   const head10 = rows.slice(0, 10),
@@ -293,16 +315,21 @@ export function listShapes(text) {
         const col = f => find(c => mine(c) && f(c));
         return box ? { low: col(LOW), high: col(HIGH) } : { min: col(MINUTE), sec: col(SECOND) };
       });
-      // the degrees are the column without such a word
+      // the degrees are the column without such a word; in a list of boxes there may be none
       [lat, lon] = is.map((mine, i) => {
         const not = Object.values(pieces[i]),
           k = head.findIndex((c, j) => mine(c) && !not.includes(j) && !WAY(c));
         if (k < 0 && !box) pieces[i] = {};
-        return k >= 0 ? k : [lat, lon][i];
+        return k >= 0 || box ? k : [lat, lon][i];
       });
-      way = [NS, EW].map((re, i) => letters(some, re, [lat, lon][i], [lat, lon]));
-      // a single column of such letters can be something else, the wind for example, but for its name
-      if (way.includes(-1)) way = way.map(k => (k >= 0 && WAY(head[k]) ? k : -1));
+      // minutes go with whole degrees only: "48.8583" beside them says it all
+      if (!box) pieces = pieces.map((x, i) => (some.some(r => /\d[.,]\d*[1-9]/.test(r[[lat, lon][i]] || '')) ? {} : x));
+      way = sides(some, head, [lat, lon], is);
+      aside =
+        [NS, EW]
+          .flatMap(re => letters(some, re))
+          .map(k => !way.includes(k) && WAY(head[k] || '') && head[k])
+          .find(Boolean) || '';
     }
     const taken = [lat, lon, both, ...way, ...pieces.flatMap(x => Object.values(x))];
     name = find(NAME, taken);
@@ -326,7 +353,7 @@ export function listShapes(text) {
     }
     if (both < 0) {
       // "40.7128,N,74.0060,W": the numbers stand beside their letters, all in front or all behind
-      const [n, e] = [NS, EW].map(re => letters(some, re, 0)),
+      const [n, e] = [NS, EW].map(re => letters(some, re)[0] ?? -1),
         side = n >= 0 && e >= 0 && [-1, 1].find(d => pair(n + d, e + d) > best);
       if (side) [lat, lon, way] = [n + side, e + side, [n, e]];
     }
@@ -339,7 +366,7 @@ export function listShapes(text) {
       }
     if (lat >= 0 || both >= 0) name = worded(some, [lat, lon, both, ...way]);
   }
-  if (lat >= 0 || both >= 0) {
+  if (lat >= 0 || both >= 0 || pieces.some(x => x.high >= 0)) {
     const all = rows.slice(top + 1),
       // the letter O is west for some and east for others: only W or E beside it tells
       o = all.map(r => r[way[1]] || ''),
@@ -354,7 +381,11 @@ export function listShapes(text) {
         { low = -1, high = -1, min = -1, sec = -1 } = pieces[i] || {},
         letter = r[way[i]] || '',
         num = k => (NUMBER.test(tidy(r[k] || '')) ? parseFloat(tidy(r[k])) : NaN);
-      if (low >= 0 && high >= 0) return String((num(low) + num(high)) / 2); // the middle of a box
+      // the middle of a box, where nothing says the position itself; one over the date line begins in the east
+      if (!/\d/.test(s) && low >= 0 && high >= 0) {
+        const mid = (num(low) + num(high) + (i && num(low) > num(high) ? 360 : 0)) / 2;
+        return String(i && mid > 180 ? mid - 360 : mid);
+      }
       if (!NUMBER.test(s)) return letter && s && !/[\p{L}]\s*$|^\s*\p{L}/u.test(s) ? `${s} ${letter}` : s;
       let v = Math.abs(parseFloat(s));
       if (min >= 0) v += (num(min) || 0) / 60 + (sec >= 0 ? num(sec) || 0 : 0) / 3600;

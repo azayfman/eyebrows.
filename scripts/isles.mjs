@@ -192,17 +192,19 @@ const clip = (v, top) => Math.min(top - 1, Math.max(0, v)),
     spot(k)
       .map(v => v.toFixed(3))
       .join(',');
-/* The exact borders of the app, as a spot every hundred metres: small square -> [[longitude, latitude], ...]. */
+/* The exact borders of the app, as a spot every hundred metres: small square -> [[longitude, latitude, country on the left, on the right,
+   the way it runs], ...]. */
 const lineAt = new Map();
 for (const l of (await import('../js/core/borderlines.js')).LINES.trim().split('\n')) {
-  const v = l.split('|').slice(2).join(' ').match(/-?\d+/g).map(Number); // prettier-ignore
+  const [a, b] = l.split('|'),
+    v = l.split('|').slice(2).join(' ').match(/-?\d+/g).map(Number); // prettier-ignore
   let [x, y] = [0, 0];
   for (let i = 0; i < v.length; i += 2) {
     const steps = i ? Math.ceil(Math.hypot(v[i], v[i + 1]) / 10) : 1;
     for (let j = 1; j <= steps; j++) {
       const c = [(x + (v[i] * j) / steps) / 1e4, (y + (v[i + 1] * j) / steps) / 1e4],
         k = squareOf(...c);
-      (lineAt.get(k) || lineAt.set(k, []).get(k)).push(c);
+      (lineAt.get(k) || lineAt.set(k, []).get(k)).push([...c, a, b, v[i], v[i + 1]]);
     }
     [x, y] = [x + v[i], y + v[i + 1]];
   }
@@ -255,7 +257,7 @@ const FIXED = [
   [59.93368, 21.2337, 'AX'],
   // made for the oil fields off Abu Dhabi and Dubai, and a cay off Belize: nobody has a name for them
   [24.905, 53.725, 'AE'],
-  [25.307, 54.658, 'AE'],
+  [25.304, 54.652, 'AE'],
   [16.3327, -88.1513, 'BZ'],
 ];
 /* The country of a piece of land, as far as it is all of one: nearly all islands are, though the outlines of country-coder cut
@@ -268,7 +270,7 @@ function ownerOfLand(own, rings, [west, south, east, north]) {
     const fixed = FIXED.find(([y, x]) => x > west && x < east && y > south && y < north && within(rings, x, y));
     if (fixed) return [fixed[2], true];
     // a border on land runs across some, such as Sebatik
-    if (close.size > 1 && [...own].flatMap(k => lineAt.get(k) || []).filter(c => within(rings, ...c)).length > 2) {
+    if (close.size > 1 && [...own].flatMap(k => lineAt.get(k) || []).filter(([x, y]) => within(rings, x, y)).length > 2) {
       console.log('Split by a border:', [...close].join(' '), at_(own.values().next().value));
       return [undefined, true];
     }
@@ -383,6 +385,23 @@ for (const [k, own] of isle) {
 }
 console.log(mixed.size, 'squares with land of two countries');
 
+/* Whether a small square of the mainland is this country's beyond doubt, for country-coder all around it and for the closest border, if
+   one is within five kilometres. */
+function clearly(k, own) {
+  let all = isle.get(k) === undefined || isle.get(k) === own,
+    near,
+    far = Infinity;
+  around(k, 1, n => (all &&= whose(n) === own));
+  if (!all) return false;
+  const [lat, lon] = spot(k);
+  around(k, 5, n => {
+    for (const l of lineAt.get(n) || []) {
+      const d = Math.hypot((l[0] - lon) * Math.cos((lat * Math.PI) / 180), l[1] - lat);
+      if (d < far) [near, far] = [l, d];
+    }
+  });
+  return !near || near[near[4] * (lat - near[1]) > near[5] * (lon - near[0]) ? 2 : 3] === own;
+}
 /* The list. Large squares whose land is all of one country, also a small square further, and small ones elsewhere, such as where a
    border reaches the sea. */
 const large = new Map(),
@@ -461,7 +480,7 @@ for (let turn = 1, more = true; more; turn++) {
     put(seen, k);
     const own = on || whose(k),
       [is, claimed] = toldAt(k) || [];
-    if (!own || claimed || is === own || (is && !on)) return false; // claimed by several, or right
+    if (!own || claimed || is === own || (is && !on && !clearly(k, own))) return false; // claimed by several, or right
     (few[`${own} is ${is || 'sea'}${on ? '' : ' (main)'}`] ||= []).push(k);
     add(k, own);
     return true;

@@ -23,6 +23,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { findPlaces, notAName } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
+import { degrees } from '../core/units.js';
 import { cometEvents, lapOf } from './comets.js';
 import { story } from './craft.js';
 import * as E from './ephem.js';
@@ -344,6 +345,7 @@ export async function astro() {
     pickDate.value = field(S.t);
     written = pickDate.value;
   }
+  addEventListener('hb:units', refresh);
   function setT(t) {
     S.t = Math.max(RANGE[0], Math.min(RANGE[1], +t));
     S.live = false;
@@ -1016,7 +1018,7 @@ export async function astro() {
       f.push(
         ['Radius', num(Math.round(x.r)) + ' km'],
         ['Mass', x.mass],
-        ['Temperature', x.temp],
+        ['Temperature', degrees(x.temp)],
         x.day && [
           'Turns once in',
           Math.abs(x.day) < 3 ? (Math.abs(x.day) * 24).toFixed(1) + ' hours' : Math.abs(x.day).toFixed(1) + ' days',

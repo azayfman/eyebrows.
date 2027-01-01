@@ -410,10 +410,20 @@ await together(
         file,
       );
       /* both lost */
-      await r.evaluate(async () => (await import('./js/core/sealed.js')).shut());
-      await r.waitForFunction(() => window.highbrowStarted && !sessionStorage.getItem('hb.casekey'), null, {
-        timeout: 20000 * SLOW,
+      await r.evaluate(async () => {
+        const S = await import('./js/core/sealed.js');
+        window.OLD = true;
+        // and off to another screen in the same moment, which must not keep what this page has in memory
+        setTimeout(() => S.shut().then(() => (location.hash = '#/investigate/graph')));
       });
+      check(
+        'a page that had cases in memory starts anew, also when one goes to another screen at once',
+        await yes(
+          r.waitForFunction(() => !window.OLD && window.highbrowStarted && !sessionStorage.getItem('hb.casekey'), null, {
+            timeout: 20000 * SLOW,
+          }),
+        ),
+      );
       await r.evaluate(() => (location.hash = '#/investigate/graph'));
       await r.waitForSelector(asked, { timeout: 20000 * SLOW });
       await r.click(`${asked} summary`);

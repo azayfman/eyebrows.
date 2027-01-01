@@ -119,9 +119,13 @@ const finder = () =>
 /** Goes to an address and waits until its screen is there. */
 const show = hash =>
   new Promise(r => {
-    if (location.hash === hash && shown[was] === hash) return r();
+    const there = location.hash === hash;
+    // the Universe writes into the address what one is at, but one may have flown on since: then it has to be asked
+    if (there && shown[was] === hash && !hash.startsWith('#/astro/universe/')) return r();
     addEventListener('hb:shown', r, { once: true });
-    location.hash = hash;
+    if (!there) return (location.hash = hash);
+    history.replaceState(null, '', hash); // no longer the mark of the Universe that one is there already
+    go();
   });
 addEventListener('keydown', e => {
   const k = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
@@ -233,12 +237,15 @@ setTimeout(() => {
 }, 20000); // the first screen comes first
 
 /* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
-let cover = $('#loading');
-const FETCH = 'Fetching the newest data',
+let cover = $('#loading'),
+  usable;
+const firstScreen = new Promise(r => (usable = r)),
+  FETCH = 'Fetching the newest data',
   step = text => cover?.querySelector('ul').append(h('li', text)),
   uncover = () => {
     const c = cover;
     cover = null;
+    usable();
     if (!c) return;
     greet();
     c.classList.add('done'); // it fades, and the screen below can be used from this moment on
@@ -422,4 +429,4 @@ go();
 addEventListener('offline', () =>
   toast('You are offline. What is stored here is shown, with its age. Live layers and lookups will not answer.'),
 );
-update.start();
+update.start(firstScreen);

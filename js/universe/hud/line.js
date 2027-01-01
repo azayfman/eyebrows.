@@ -1,5 +1,6 @@
 // The line at the bottom: where one is, how fast, how large things are, and the ladder of scales.
 import { h } from '../../core/dom.js';
+import { round } from '../../astro/lengths.js';
 import { AU, CENTRE, LY, SOL, between, length, place, rebased } from '../space.js';
 import { fast, say, solid, the, where } from './words.js';
 
@@ -63,13 +64,10 @@ export function makeLine(U, H) {
       pl = item?.at(f.d);
     if (!pl) return (scale.hidden = true);
     const one = U.away(pl) / px,
-      unit = one * 100 < 1e6 ? 1 : one * 100 < 0.05 * AU ? 1e6 : one * 100 < 0.05 * LY ? AU : LY,
-      want = (one * 130) / unit,
-      p = 10 ** Math.floor(Math.log10(want)),
-      nice = p * (want / p >= 5 ? 5 : want / p >= 2 ? 2 : 1);
-    scale.hidden = !(want > 0);
-    bar.style.width = Math.round((nice * unit) / one) + 'px';
-    const t = say(nice * unit),
+      nice = round(one * 130);
+    scale.hidden = !(nice > 0);
+    bar.style.width = Math.round(nice / one) + 'px';
+    const t = say(nice),
       more = solid(item) ? ` at ${the(item.name)}` : '';
     if (size.textContent !== t + more) size.textContent = t + more;
   }

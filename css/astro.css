@@ -67,8 +67,8 @@
   outline: 2px solid var(--hot2);
   outline-offset: -3px;
 }
-.sky .skytools select,
-.sky .skytools input:not([type='range']) {
+.sky .timeparts select,
+.sky .timeparts input:not([type='range']) {
   width: auto;
 }
 .sky .slide {

@@ -21,6 +21,7 @@ const say = (text, label) => {
   note = toast([text, ' ', btn(label, useNew, 'sm')], 'stay');
 };
 
+const pause = ms => new Promise(r => setTimeout(r, ms));
 /** Nothing that was changed a moment ago may be lost. */
 const saved = async () => {
   const { M, flush } = await import('../inv/model.js').catch(() => ({}));
@@ -68,7 +69,8 @@ function left() {
   say('Highbrow was updated in another tab.', 'Reload to finish');
 }
 
-export function start() {
+/** ready: a promise that ends when the first screen can be used. */
+export function start(ready) {
   if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || pref('sw-test'))) return;
   const sw = navigator.serviceWorker;
   let had = !!sw.controller; // without one this is the first visit, and what takes over is this same version
@@ -88,6 +90,9 @@ export function start() {
   // all files of the first visit are named to the worker, and the usual list is too short for that
   performance.setResourceTimingBufferSize?.(3000);
   addEventListener('load', async () => {
+    /* On a first visit the worker loads the whole app. It takes what the page has loaded already, but what the page is loading at that
+       very moment Safari would fetch twice, so the first screen comes first. */
+    if (!had) await Promise.race([ready, pause(20000)]).then(() => pause(1000));
     try {
       reg = await sw.register('sw.js');
       if (reg.waiting) offer(reg.waiting);

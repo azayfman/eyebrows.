@@ -331,22 +331,30 @@ export const space = {
         visited =
           '1 4 16 21 243 253 433 617 951 2867 3548 4179 5535 9969 11351 15094 21900 25143 52246 65803 98943 99942 101955 132524 152830 162173 486958'.split(
             ' ',
-          );
-      const [pha, main, famous, soon, big] = await Promise.all([
+          ),
+        // much asked for though it is small: in February 2025 it had a chance of 3% of hitting the Earth in 2032. Its passes of the next
+        // ten years count however small it is, and it stays in the list after them
+        watched = ['2024 YR4'];
+      const [pha, main, famous, soon, big, ...asked] = await Promise.all([
         q('&sb-group=pha&sort=H&limit=250'),
         q('&sb-class=MBA&sort=H&limit=60'),
         q('', { OR: [...known, ...visited].map(k => 'pdes|EQ|' + k) }),
         get(api + 'cad.api?dist-max=0.05&date-min=now&date-max=%2B60&fullname=true'),
         // the larger ones that come closer than about 8 times the Moon in the next ten years
         get(api + 'cad.api?dist-max=0.02&h-max=21&date-min=now&date-max=%2B3650&fullname=true'),
+        ...watched.map(k =>
+          get(api + `cad.api?des=${encodeURIComponent(k)}&dist-max=0.02&date-min=now&date-max=%2B3650&fullname=true`).catch(
+            () => ({}),
+          ),
+        ),
       ]);
-      const near = [...soon.data, ...big.data]
+      const near = [...soon.data, ...big.data, ...asked.flatMap(x => x.data || [])]
         .map(d => [d.at(-1).trim(), d[3], r(d[4], 8), r(d[7], 1), +d[10], r(+d[2] - 2451545, 4), d[0]])
         .filter((x, i, l) => l.findIndex(y => y[6] === x[6] && y[5] === x[5]) === i)
         .sort((a, b) => a[5] - b[5]);
       // orbits for the visitors too, so that they can be found and drawn
       const have = new Set([...pha.data, ...main.data, ...famous.data].map(x => x[12])),
-        want = [...new Set(near.map(x => x[6]))].filter(k => !have.has(k)),
+        want = [...new Set([...near.map(x => x[6]), ...watched])].filter(k => !have.has(k)),
         visitors = [];
       // a name with a space in it can only be asked for as a pattern, and JPL goes through its whole list for each: a few at a time
       for (let i = 0; i < want.length; i += 12)

@@ -220,7 +220,7 @@ export function cometEvents(list, t0, t1) {
     id: c.id,
     title: `${callComet(c.id)} closest to the ${what === 'sun' ? 'Sun' : 'Earth'}`,
     note:
-      `${au.toFixed(2)} AU away. Magnitude about ${mag.toFixed(0)}, ` +
+      `${au.toFixed(2)} AU (${Math.round(au * 149.597871)} million km) away. Magnitude about ${mag.toFixed(0)}, ` +
       (away < 15
         ? 'but it stands too close to the Sun to be seen on this day'
         : `${needs(mag)}, ${away.toFixed(0)}° from the Sun`) +

@@ -1,7 +1,7 @@
 // The search at the top: one box for places, screens, map layers, things in the Universe and lookups. While somebody types, nothing
 // is sent anywhere: everything comes from lists that belong to the app. Only "Go" and the last lines of the list ask outside.
 import { h, set, fold, spinner, toast, debounce, plural } from './core/dom.js';
-import { findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
+import { ASKED, findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
 import { snap } from './core/net.js';
 import { BOARDTABS, LAYERNAMES, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
 import { GROUPS, MEASURES, MODULES } from './map/layers.js';
@@ -419,11 +419,7 @@ export function finder(form, input, box, open) {
               'button',
               { type: 'button', onclick: () => enter(true) },
               'Streets, buildings and small places',
-              h(
-                'span',
-                { class: 'fine' },
-                '  Asks OpenStreetMap: your words go to photon.komoot.io or nominatim.openstreetmap.org',
-              ),
+              h('span', { class: 'fine' }, `  Your words go to ${ASKED}`),
             ),
           row({ name: 'Stars, galaxies, asteroids and more', sub: 'In the search of the Universe', pick: () => go.sky(q.text) }),
         ]),

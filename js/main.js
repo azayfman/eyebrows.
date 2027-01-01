@@ -68,7 +68,8 @@ const mods = h(
 const what = h('input', {
     type: 'search',
     placeholder: compact() ? 'Find…' : 'Find anything…',
-    title: 'Places, screens, map layers, planets, websites, companies and more. The key / leads here.',
+    title:
+      'Places, screens, map layers, planets, websites, companies and more. The key / leads here. What the app does not know itself goes to OpenStreetMap (photon.komoot.io or nominatim.openstreetmap.org) when you press Go.',
     'aria-label': 'Find anything',
     autocomplete: 'off',
     enterkeyhint: 'go',

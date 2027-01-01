@@ -5,7 +5,7 @@ import { solid } from './words.js';
 
 export function makeTours(U, H) {
   const name = h('p', { class: 'fine utourname' }),
-    title = h('h3', { class: 'uname' }),
+    title = h('h2', { class: 'uname' }),
     text = h('p', { class: 'utext' }),
     wait = h('div', { role: 'status' }),
     fill = h('i'),
@@ -20,7 +20,7 @@ export function makeTours(U, H) {
         'div',
         { class: 'row nowrap' },
         h('div', { class: 'uwide' }, name, title),
-        btn('End', () => end(true), 'sm ghost', { 'aria-label': 'End the tour' }),
+        btn('Close', () => end(true), 'sm ghost', { 'aria-label': 'Close the tour' }),
       ),
       text,
       wait,

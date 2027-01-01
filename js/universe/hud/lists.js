@@ -61,7 +61,7 @@ export function lists(U, H, body, panel) {
     set(
       body,
       top,
-      h('h4', 'By kind'),
+      h('h3', 'By kind'),
       h(
         'ul',
         { class: 'uplain' },

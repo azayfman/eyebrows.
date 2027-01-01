@@ -144,9 +144,9 @@ function board(title, list) {
       body.fill(() => (list.find(t => t[0] === id) || list[0])[2](ctx, arg));
     };
     const fb = btn(
-      'Full size',
+      'Full screen',
       () => {
-        fb.textContent = ctx.full() ? 'Show map' : 'Full size';
+        fb.textContent = ctx.full() ? 'Leave full screen' : 'Full screen';
       },
       'sm ghost fullbtn',
     );

@@ -26,7 +26,7 @@ function inSky(item, d) {
 }
 
 export function makeFacts(U, H) {
-  const name = h('h3', { class: 'uname', tabindex: -1 }),
+  const name = h('h2', { class: 'uname', tabindex: -1 }),
     line = h('p', { class: 'note uline' }),
     text = h('p', { class: 'utext' }),
     made = h('p', { class: 'fine umade' }),
@@ -60,9 +60,9 @@ export function makeFacts(U, H) {
 
   function fold(yes) {
     el.classList.toggle('folded', yes);
-    foldB.textContent = yes ? 'More' : 'Less';
+    foldB.textContent = yes ? 'Show' : 'Hide'; // as on every other panel
     foldB.setAttribute('aria-expanded', !yes);
-    foldB.setAttribute('aria-label', yes ? 'Show the facts' : 'Fold the facts');
+    foldB.setAttribute('aria-label', yes ? 'Show the facts' : 'Hide the facts');
     H.changed();
   }
   fold(pref('universe.folded', innerWidth < 1150 || innerHeight < 720));
@@ -183,8 +183,8 @@ export function makeFacts(U, H) {
     draw();
     set(
       around,
-      up && [h('h4', 'Belongs to'), h('div', { class: 'row' }, chip(up))],
-      kids.length > 0 && [h('h4', solid(item) ? 'Around it' : 'In it'), list],
+      up && [h('h3', 'Belongs to'), h('div', { class: 'row' }, chip(up))],
+      kids.length > 0 && [h('h3', solid(item) ? 'Around it' : 'In it'), list],
     );
   }
   /** Facts may take a moment, and change with the time. What stays the same is not touched, so that it can be read and copied. */

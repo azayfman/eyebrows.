@@ -246,8 +246,8 @@ const jobs = [
       return { sheet: S.el.dataset.sheet, title: S.sel?.title, card: box('.side.r').height / box('.mapview').height, names: [...document.querySelectorAll('.side.r .panel')].filter(x => x.offsetParent).length, strip: box('.strip').right <= box('.maplibregl-ctrl-top-right').left + 60 }; // prettier-ignore
     });
     check('a tap opens a small card with that one thing', r.sheet === 'item' && r.card < 0.45 && r.names === 1, r);
-    await p.getByRole('button', { name: 'Deselect' }).tap();
-    check('Deselect closes it', await p.evaluate(() => S.el.dataset.sheet === '' && !S.sel));
+    await p.getByRole('button', { name: 'Close', exact: true }).tap();
+    check('Close lets go of it', await p.evaluate(() => S.el.dataset.sheet === '' && !S.sel));
     check('no errors with the card', !errs.length, errs);
     await ctx.close();
   },

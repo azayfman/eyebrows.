@@ -1723,7 +1723,11 @@ const jobs = [
     begins = 34;
     await board.getByLabel('City, address or area').fill('40.0005, -100.0');
     await board.getByRole('button', { name: 'Search' }).click();
-    await t.says(/25 reported crimes within 1 km of 40\.0005/);
+    check(
+      'from a little further north one more lies within the circle',
+      await t.says(/26 reported crimes within 1 km of 40\.0005/),
+      await t.head(),
+    );
     const compares = board.getByRole('button', { name: 'Compare with the 30 days before' });
     check('a comparison does not stay when the place is another', await until(() => compares.isEnabled()));
     await compares.click();

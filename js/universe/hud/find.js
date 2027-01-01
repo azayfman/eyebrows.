@@ -87,7 +87,8 @@ export function makeFind(U, H) {
     const by = new Map(); // says why something was found when its name does not
     if (words) {
       try {
-        const hits = await U.items.hits(words, 40);
+        const hits = await U.items.hits(words, 40, () => mine !== turn);
+        if (mine !== turn) return;
         for (const h of hits) if (h.by) by.set(h.item, h.by);
         got = hits.map(h => h.item);
         if (!got.length) {

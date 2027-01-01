@@ -149,6 +149,11 @@ check('"MRO" does not find everybody with these letters', !/imr/i.test((await fi
 const slip = await uni(`return (await U.items.close('andromida')).map(i => i.id)`);
 check('a slip of the finger offers what was meant', slip[0] === 'M31', slip);
 
+const given = await uni(
+  `let n = 0; const all = await U.items.hits('m', 40), none = await U.items.hits('m', 40, () => ++n > 3); return [all.length, none.length, n];`,
+);
+check('a search that nobody waits for any more stops in the middle', given[0] === 40 && !given[1] && given[2] < 50, given);
+
 /* ---- the search box itself ---- */
 const rows = () => page.locator('.ures [role=option] .t').allInnerTexts(),
   type = async words => {

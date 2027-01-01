@@ -115,11 +115,14 @@ const answers = {
       })),
     });
   },
-  'api.worldbank.org': () =>
-    J([
-      { page: 1 },
-      [wb('1W', 'WLD', 8.2e9), wb('1A', 'ARB', 4e8), wb('FR', 'FRA', 6.8e7), wb('XK', 'XKX', 1.6e6), wb('DE', 'DEU', 8.3e7)],
-    ]),
+  'api.worldbank.org': url =>
+    // an answer that their server does not let a page read looks like a lost connection
+    /FP\.CPI.*per_page=400/.test(url)
+      ? null
+      : J([
+          { page: 1 },
+          [wb('1W', 'WLD', 8.2e9), wb('1A', 'ARB', 4e8), wb('FR', 'FRA', 6.8e7), wb('XK', 'XKX', 1.6e6), wb('DE', 'DEU', 8.3e7)],
+        ]),
   // an older figure stands in for a year that is not there yet, and says so in the last column
   'ourworldindata.org/grapher/energy-mix.csv': () => ({
     status: 200,
@@ -726,6 +729,10 @@ check(
   pop[0],
 );
 check('a measure says which year it is from', pop[1] === '2024', pop[1]);
+check(
+  'an answer of the World Bank that a page may not read is asked for in other words',
+  (await inPage(async m => (await m.MEASURES.find(x => x.id === 'FP.CPI.TOTL.ZG').load()).size)) === 3,
+);
 const energy = await inPage(async m => {
   const v = await m.MEASURES.find(x => x.id === 'energy').load();
   return [[...v], v.years];

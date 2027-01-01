@@ -3,7 +3,9 @@ import { day, toDate } from '../core/dom.js';
 import * as E from './ephem.js';
 
 export const firstDay = c => E.days(toDate(c.launch).getTime());
-const lastPoint = c => c.p.at(-1)[0];
+const lastPoint = c => c.p.at(-1)[0],
+  // JPL's path begins some hours or days after the start. Until then a craft stands at the Earth, unless years are missing
+  nearStart = (c, d) => d >= firstDay(c) && c.p[0][0] - firstDay(c) < 10;
 /** The Moon, or a planet, in AU from the Sun; null for anything else. */
 const big = (id, d) =>
   id === 'moon' ? E.earthAt(d).map((v, i) => v + E.moonVec(d)[i]) : E.byId(id) && id !== 'sun' ? E.helio(E.byId(id), d) : null;
@@ -49,7 +51,7 @@ function near(p, d) {
  * other(id, d): the place of an asteroid ("16") or a comet ("67P") that a craft has reached, or null.
  */
 export function craftAt(c, d, other = () => null) {
-  if (d < c.p[0][0]) return d >= firstDay(c) ? E.earthAt(d) : null;
+  if (d < c.p[0][0]) return nearStart(c, d) ? E.earthAt(d) : null;
   if (c.end && d > c.end) return null;
   if (c.since && d >= c.since) {
     const v = big(c.then, d) || other(c.then, d);
@@ -72,11 +74,13 @@ export function round(c, d) {
   return c.by && w === 'path' && d >= c.p[0][0] ? { id: 'earth', at: t => near(c.p, t) } : null;
 }
 /**
- * How the place on this day is known: 'soon' (not launched), 'over', 'path' (JPL's path), 'orbit' (circles a body whose orbit is
- * known), 'there' (at a body, nobody says where), 'beside' (goes on beside the Earth) or 'drift' (carried on by the Sun alone).
+ * How the place on this day is known: 'soon' (not launched), 'start' (launched, but JPL's path begins later), 'over', 'path' (JPL's
+ * path), 'orbit' (circles a body whose orbit is known), 'there' (at a body, nobody says where), 'beside' (goes on beside the
+ * Earth) or 'drift' (carried on by the Sun alone).
  */
 export function how(c, d) {
   if (d < firstDay(c)) return 'soon';
+  if (d < c.p[0][0]) return 'start';
   if ((c.end && d > c.end) || (c.gone && d > lastPoint(c))) return 'over';
   if (c.since && d >= c.since) return c.orbit ? 'orbit' : 'there';
   if (d <= lastPoint(c)) return 'path';
@@ -143,21 +147,23 @@ export function outside(c, d, where) {
     to = `JPL's path for ${c.n} ends on ${day(E.time(lastPoint(c)))}`;
   return w === 'soon'
     ? `${c.n} was launched on ${day(c.launch)}`
-    : w === 'over'
-      ? c.over || to
-      : w === 'orbit'
-        ? `In orbit around ${where}, ${lapText(c)}. ${
-            known(c, d)
-              ? 'Where it is on its orbit this minute is an estimate'
-              : 'Where on its orbit it is on this day is not known here'
-          }`
-        : w === 'there' && where
-          ? `It is at ${where} on this day. Where exactly is not known here`
-          : w === 'beside'
-            ? `${to}. It stays near the Earth, so its place after that is an estimate`
-            : w === 'there'
-              ? to
-              : w === 'drift'
-                ? `${to}. After that it is shown drifting on, which is an estimate${c.free ? '' : ': later changes of course are not in it'}`
-                : '';
+    : w === 'start'
+      ? `JPL's path for ${c.n} begins on ${day(E.time(c.p[0][0] + 0.01))}.${nearStart(c, d) ? ' Until then it is shown at the Earth' : ' Where it was before is not known here'}`
+      : w === 'over'
+        ? c.over || to
+        : w === 'orbit'
+          ? `In orbit around ${where}, ${lapText(c)}. ${
+              known(c, d)
+                ? 'Where it is on its orbit this minute is an estimate'
+                : 'Where on its orbit it is on this day is not known here'
+            }`
+          : w === 'there' && where
+            ? `It is at ${where} on this day. Where exactly is not known here`
+            : w === 'beside'
+              ? `${to}. It stays near the Earth, so its place after that is an estimate`
+              : w === 'there'
+                ? to
+                : w === 'drift'
+                  ? `${to}. After that it is shown drifting on, which is an estimate${c.free ? '' : ': later changes of course are not in it'}`
+                  : '';
 }

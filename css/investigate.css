@@ -85,6 +85,25 @@
   background: var(--sheet);
 }
 
+/* the searches in posts and headlines */
+.choices select {
+  flex: 1 1 130px;
+}
+.acts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.same summary {
+  padding: 4px 0;
+  color: var(--faint);
+  cursor: pointer;
+}
+.older {
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+
 /* the side: an item, its links and its lookups */
 .panel h3.seltitle {
   font-size: 18px;
@@ -225,6 +244,9 @@
   .qa {
     max-height: 60vh;
   }
+  .tries .btn {
+    min-height: 40px;
+  }
 }
 @media print {
   .casetab > .tabs {
@@ -289,6 +311,28 @@
 .fine.more:not([open]) summary::after {
   content: ' … more';
   color: var(--hot2);
+}
+.brief {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.brief dt {
+  color: var(--faint);
+  font-size: 13px;
+}
+.brief dd {
+  margin: 0;
+  color: var(--text);
+}
+.brief .unknown {
+  color: var(--dim, var(--faint));
 }
 .said {
   display: flex;

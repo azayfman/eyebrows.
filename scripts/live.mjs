@@ -21,7 +21,7 @@ const EXAMPLES = {
   domain: 'wikipedia.org',
   url: 'https://www.wikipedia.org/',
   ip: '8.8.8.8',
-  asn: 'AS13335',
+  asn: 'AS3333',
   email: 'info@example.com',
   username: 'octocat',
   account: 'GitHub: octocat',
@@ -125,8 +125,8 @@ const listing = async examples => {
         km = s.id === 'uk' ? 2 : s.reach > 100 ? s.reach : Math.max(...search.RADII, s.wide || 0),
         r = await search.ask(s, signal, s.kind === 'live' ? 2 : 30 + (s.lag || 0), { at, km }, 4e4);
       if (r.made) return null;
-      // on a good day nothing burns and nobody is warned
-      return r.rows.length || (/fire|warning/.test(s.id) ? 1 : 0);
+      // on a good day nothing burns, nobody is warned, and nothing is going on right now
+      return r.rows.length || (/fire|warning/.test(s.id) || /right now/.test(s.note) ? 1 : 0);
     };
   }
   for (const L of lookups.LOOKUPS)
@@ -150,19 +150,30 @@ const listing = async examples => {
         return (r.items?.length || 0) + Object.values(r.facts || {}).filter(Boolean).length + (r.at ? 1 : 0) + (r.note ? 1 : 0);
       };
     }
-  /** One tile of a layer that is made of tiles, where Berlin is. Gives 1 when something comes back that the map can draw. */
+  /** One tile of a layer that is made of tiles. Gives 1 when something comes back that the map can draw. */
   const oneTile = async (d, signal) => {
     const z = Math.min(d.maxzoom ?? 22, Math.max(d.minzoom ?? 0, 4)),
       n = 2 ** z,
-      x = Math.floor(((13.4 + 180) / 360) * n),
-      y = Math.floor((1 - Math.asinh(Math.tan((52.52 * Math.PI) / 180)) / Math.PI) * (n / 2)),
-      half = 20037508.342789244,
-      edge = [x * (2 / n) - 1, 1 - (y + 1) * (2 / n), (x + 1) * (2 / n) - 1, 1 - y * (2 / n)].map(v => v * half),
-      url = d.tiles[0].replace('{z}', z).replace('{x}', x).replace('{y}', y).replace('{bbox-epsg-3857}', edge.join()),
-      r = await fetch(url, { signal });
-    if (!r.ok) throw new Error(`${new URL(url).host} answers with error ${r.status}`);
-    if (d.type === 'raster') return (await createImageBitmap(await r.blob())).width > 1 ? 1 : 0;
-    return (await r.arrayBuffer()).byteLength > 0 ? 1 : 0;
+      half = 20037508.342789244;
+    let fault;
+    // Berlin, Cuba and Tokyo: a weather satellite sees only its own side of the Earth
+    for (const [lat, lon] of [
+      [52.52, 13.4],
+      [22, -79],
+      [35.68, 139.7],
+    ]) {
+      const x = Math.floor(((lon + 180) / 360) * n),
+        y = Math.floor((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * (n / 2)),
+        edge = [x * (2 / n) - 1, 1 - (y + 1) * (2 / n), (x + 1) * (2 / n) - 1, 1 - y * (2 / n)].map(v => v * half),
+        url = d.tiles[0].replace('{z}', z).replace('{x}', x).replace('{y}', y).replace('{bbox-epsg-3857}', edge.join()),
+        r = await fetch(url, { signal });
+      if (r.ok)
+        return d.type === 'raster'
+          ? +((await createImageBitmap(await r.blob())).width > 1)
+          : +((await r.arrayBuffer()).byteLength > 0);
+      fault = `${new URL(url).host} answers with error ${r.status}`;
+    }
+    throw new Error(fault);
   };
   // these wait for a place or a key of the reader; the crime lists are asked above
   const later = ['devices', 'crime', 'crimelive', 'flockother'];

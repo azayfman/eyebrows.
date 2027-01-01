@@ -1,6 +1,6 @@
 /* global S, N */ // the map and js/map/near.js, put on the page by start()
 // Getting close on the map (tilt, mountains, fetching ahead), and getting things off the screen again.
-import { checks, serve, browser, context, open, phone, together, told } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, phone, together, told } from './lib.mjs';
 
 const { check, done } = checks('map near');
 const { base, close } = await serve();
@@ -16,7 +16,7 @@ const quake = (id, lat, lon) => ({
   properties: { mag: 5, place: 'place ' + id, time: now - 36e5, url: 'https://earthquake.usgs.gov/x', tsunami: 0 },
   geometry: { type: 'Point', coordinates: [lon, lat, 10] },
 });
-const until = (p, f, arg, ms = 25000) =>
+const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,

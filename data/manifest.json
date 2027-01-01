@@ -189,15 +189,15 @@
   "v": 2
  },
  "sanctions": {
-  "updated": "2026-12-30T01:50:30.510Z",
-  "source": "US Treasury OFAC and UN Security Council",
+  "updated": "2027-01-01T03:30:18.827Z",
+  "source": "US Treasury OFAC, UN Security Council, UK Foreign Office and European Commission",
   "url": "https://sanctionslist.ofac.treas.gov/",
   "group": "daily",
   "every": 24,
-  "count": 21129,
+  "count": 29200,
   "ok": true,
-  "bytes": 3050471,
-  "v": 2
+  "bytes": 5464900,
+  "v": 3
  },
  "radiation": {
   "updated": "2026-12-30T01:44:24.292Z",
@@ -426,16 +426,17 @@
   "bytes": 88174
  },
  "orbiting": {
-  "updated": "2026-12-31T23:10:29.399Z",
+  "updated": "2027-01-01T02:53:21.022Z",
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
   "every": 12,
-  "count": 31811,
+  "count": 32452,
   "ok": true,
   "asOf": "2026-12-31",
-  "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
-  "bytes": 3771753
+  "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way. 746 satellites are missing because nobody publishes their orbits. Most of them are military.",
+  "bytes": 3856302,
+  "v": 2
  },
  "cityair": {
   "updated": "2026-12-31T23:00:32.759Z",

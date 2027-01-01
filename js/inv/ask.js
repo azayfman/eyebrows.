@@ -99,5 +99,13 @@ export function mentions(name) {
 export const plain = s => new DOMParser().parseFromString(s || '', 'text/html').body.textContent.trim();
 export const list = (a, n = 5) => a.slice(0, n).join(', ') + (a.length > n ? ` and ${a.length - n} more` : '');
 /** A long text ends after a whole word, with a sign that there is more: half a version number or amount would be a wrong one. */
-export const short = (s, most = 200) =>
-  s?.length > most ? s.slice(0, most + 1).replace(/[\s,;]+\S*$/, '').slice(0, most) + ' …' : s; // prettier-ignore
+export const short = (s, most = 200) => {
+  if (!(s?.length > most)) return s;
+  const at = s.slice(0, most + 1).replace(/[\s,;]+\S*$/, '');
+  // Chinese and Japanese have no spaces, so the last one can be far back; then only a number is not cut in two
+  return (
+    (at.length > most - 30 && at.length <= most
+      ? at
+      : s.slice(0, most).replace(/[\d.,]*\d$/, x => (/\d/.test(s[most]) ? '' : x))) + ' …'
+  );
+};

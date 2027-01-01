@@ -21,8 +21,8 @@ import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, forKind } from './lookups.js';
 import { graphView, DASH, LEGEND } from './graph.js';
 import { lookup, running } from './jobs.js';
-import { doubles, words as plainWords } from './kinds.js';
-import { brief, briefCut, plain } from './questions.js';
+import { doubles, learnPlaces, words as plainWords } from './kinds.js';
+import { brief, briefCut, examples, plain } from './questions.js';
 import { startSide } from './startside.js';
 import { itemSide, ask, askAll, askLink, askMerge, keepApart } from './itemside.js';
 import { linkForm, dropLink } from './linkform.js';
@@ -31,10 +31,39 @@ import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
 export const toMap = async n => {
+  const way = routeOf(n);
+  if (way) return wayToMap(n.label, way);
   location.hash = '#/map/world';
   const m = await import('../map/map.js');
   m.worldView().go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
 };
+/** Draws the way of a flight on the map: [[lon, lat], ...], the shortest line over the globe from stop to stop. */
+export async function wayToMap(name, stops) {
+  location.hash = '#/map/world';
+  const [m, { shortest }] = await Promise.all([import('../map/map.js'), import('../map/measure.js')]),
+    track = shortest(stops),
+    [x, y] = [0, 1].map(i => track.map(p => p[i])),
+    [lon, lat] = stops.at(-1);
+  m.worldView().go({
+    name,
+    sub: 'Flight',
+    lon,
+    lat,
+    track,
+    box: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)],
+  });
+}
+/** The stops of a flight on the graph that are linked with it, or null. */
+export function routeOf(n) {
+  if (n.kind !== 'flight') return null;
+  const stop = rel => {
+      const e = M.c.edges.find(e => e.label === rel && (e.a === n.id || e.b === n.id)),
+        x = e && node(e.a === n.id ? e.b : e.a);
+      return x?.lat != null && [x.lon, x.lat];
+    },
+    l = ['leaves from', 'stops at', 'flies to'].map(stop);
+  return l[0] && l[2] ? l.filter(Boolean) : null;
+}
 const LAYOUTS = [
   ['organic', 'Organic'],
   ['tree', 'Tree'],
@@ -230,7 +259,7 @@ export function graphTab() {
       many && { t: 'Merge…', run: () => askMerge(s) },
       { t: 'Copy', run: () => copy(s.map(q => q.label).join('\n')) },
       !many && /^https?:/i.test(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
-      !many && n.lat != null && { t: 'Show on the map', run: () => toMap(n) },
+      !many && (n.lat != null || routeOf(n)) && { t: 'Show on the map', run: () => toMap(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
       { t: 'Hide', run: () => act.hide(s) },
       { t: 'Delete', run: () => G.remove(s.map(q => q.id)) },
@@ -637,6 +666,7 @@ export function graphTab() {
   const qi = h('input', {
       placeholder: 'Ask about this graph: how are A and B connected?',
       'aria-label': 'Ask about this graph',
+      onfocus: () => learnPlaces(),
     }),
     qa = h('div', { class: 'qa', hidden: true, 'aria-live': 'polite', 'data-clear': '' }),
     qhead = t =>
@@ -646,8 +676,30 @@ export function graphTab() {
         h('b', { class: 'grow' }, t),
         btn('Close', () => (qa.hidden = true), 'sm ghost'),
       ),
-    who = x => (x.by === 'Claude' ? 'Written by Claude' : 'Counted on the graph');
+    who = x => (x.by === 'Claude' ? 'Written by Claude' : 'Counted on the graph'),
+    tries = () =>
+      h(
+        'div',
+        { class: 'row tries' },
+        examples().map(q => btn(q, () => answer(q), 'sm')),
+      );
+  /* an empty field shows what can be asked; that goes away again by itself */
+  let trying = false;
+  const showTries = () => {
+    if (!qa.hidden || qi.value || !examples().length) return;
+    trying = true;
+    qa.hidden = false;
+    set(qa, qhead('Questions that are answered without Claude'), tries());
+  };
+  qi.addEventListener('focus', showTries);
+  qi.addEventListener('blur', () =>
+    setTimeout(() => {
+      if (trying && !qa.contains(document.activeElement) && document.activeElement !== qi) qa.hidden = !(trying = false);
+    }, 200),
+  );
   async function answer(q) {
+    trying = false;
+    await learnPlaces(600); // so that London in “people in London” is a town
     const b = h('div'),
       c = M.c;
     qa.hidden = false;
@@ -672,8 +724,9 @@ export function graphTab() {
       return set(
         b,
         needKey(
-          'Free questions need a Claude key. Without one, these work: who is most linked, how two items are connected, what is known about an item, and how many there are of a kind or linked to an item.',
+          'This question needs a Claude key. Without one, questions like these are answered: who is most linked, how two items are connected, what they share, when something happened, what is known about an item, and how many there are of a kind.',
         ),
+        tries(),
       );
     const cut = briefCut(),
       letGo = G.hold(c), // opening the case again meanwhile must give this very copy
@@ -700,6 +753,7 @@ export function graphTab() {
     btn(
       'Question log',
       () => {
+        trying = false;
         qa.hidden = false;
         set(
           qa,

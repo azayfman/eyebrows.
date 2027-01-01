@@ -475,6 +475,21 @@ async function missions() {
   await goTo(p, '2027-01-02T12:00');
   check('one at Mars tells how it circles there', /In orbit around Mars, \d+ to \d+ km above/.test(await text(p, '.chosen')));
   check('and stands beside Mars', /^Mars, about [\d,]+ km/.test(await fact(p, 'Close to')), await fact(p, 'Close to'));
+  // nobody publishes where exactly these are, so no distance is made up: not "about 0 km"
+  for (const [find, on, at] of [
+    ['tianwen', '2027-01-02T12:00', /^Mars$/],
+    ['escapade blue', '2028-06-01T12:00', /^Mars$/],
+    ['rosetta', '2015-08-13T12:00', /^67P/],
+    ['dawn', '2017-01-01T12:00', /^1 Ceres$/],
+  ]) {
+    await pick(p, 'Missions', find);
+    await goTo(p, on);
+    check(
+      `${find} is beside its goal, without a distance that nobody knows`,
+      (await within(p, async () => at.test(await fact(p, 'Close to')))) && !/\bkm\b/.test(await fact(p, 'Close to')),
+      await fact(p, 'Close to'),
+    );
+  }
   await pick(p, 'Missions', 'cassini');
   check(
     'a finished mission is in the list, with its end',

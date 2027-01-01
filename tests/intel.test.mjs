@@ -54,6 +54,7 @@ export const byId = id => ({
   },
 });
 const list = (l, more) => Object.assign(l, more);
+export const TONGUES = { en: 37 }, hashtag = q => q, postCounts = async () => [];
 export async function posts(q, { signal, part } = {}) {
   if (q === 'half') {
     part(list([{ site: 'Bluesky', at: '2026-12-29T10:00:00Z', who: '@a', text: 'first about half', url: 'https://example.org/1' }], { failed: [] }), ['Mastodon', 'Lemmy']);
@@ -70,7 +71,7 @@ export async function newsAbout(q) {
 let ports = [['Gdańsk', 54.35, 18.66, 1, 'POL', 100, 'PLGDN'], ['Old row', 1, 2]], // prettier-ignore
   down = '';
 const srv = await serve(async p => {
-    if (p === 'js/inv/intel.js' || p === 'js/inv/results.js')
+    if (['js/inv/intel.js', 'js/inv/stream.js', 'js/inv/results.js'].includes(p))
       return (await fs.readFile(new URL('../' + p, import.meta.url), 'utf8')).replace(
         "from './lookups.js'",
         "from './lookups-stub.js'",
@@ -187,6 +188,7 @@ const srv = await serve(async p => {
       'registers',
       'states',
       'overseas',
+      'littlesis',
       'sec',
       'spend',
       'records',
@@ -296,7 +298,7 @@ const srv = await serve(async p => {
   check(
     'what found nothing is one line that opens, what gave no answer is said at the top',
     /Nothing found in 9 more lookups/.test(await out.innerText()) &&
-      /7 results from 3 of 13 lookups, 9 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
+      /7 results from 3 of 14 lookups, 10 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
     await out.innerText(),
   );
   await out.getByRole('tab', { name: 'Likely 2' }).click();

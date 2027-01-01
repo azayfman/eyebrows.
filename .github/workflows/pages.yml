@@ -60,11 +60,11 @@ jobs:
   test:
     needs: code
     if: needs.code.outputs.test == 'yes'
-    name: test (${{ matrix.part }} of 3)
+    name: test (${{ matrix.part }} of 4)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.code.outputs.image }}
@@ -86,7 +86,7 @@ jobs:
         run: npm run lint
       - env:
           HOME: /root
-          PART: ${{ matrix.part }}/3
+          PART: ${{ matrix.part }}/4
         run: npm test
   # Writes the note that this commit passed, or how often it failed (see which.sh)
   tested:
@@ -130,6 +130,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      # Large files that are kept outside of Git (docs/universe.md, Size). Without them nothing is published, and the site stays as it
+      # is. The last good code may be older than that script.
+      - run: if [ -f scripts/large.mjs ]; then node scripts/large.mjs get; fi
       # Copies from earlier runs, so that only sources that are due get fetched again. They are kept beside data/, not over it:
       # the script takes over the newer ones, and a file corrected in the repository goes live at once.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -140,7 +140,14 @@ Write these first, even in a simple form, and save them at once, so that others 
 
 ## Size
 
-The repository keeps every version of every file for ever: on 31 December 2026 it held 440 MB, of which 280 MB were the files of that day. GitHub asks to stay under 1 GB, and what has once been added cannot be taken out again without rewriting the history, which nobody should do here. So:
+The repository keeps every version of every file for ever: on 1 January 2027 it held 480 MB, of which 290 MB were the files of that day. GitHub asks to stay under 1 GB, and what has once been added cannot be taken out again without rewriting the history, which nobody should do here. So from that day on **a new version of a large file (200 KB and more in `data/` or `assets/`) stays outside of Git**:
+
+- `node scripts/large.mjs put data/universe/planets/moon.jpg` uploads the file to the release "large-files" of this repository, writes it into `scripts/large.json` and takes it out of Git. Commit that. It needs GitHub's program `gh`, signed in as somebody who may write here. Older versions stay in the release, because older code asks for them; on the page of the release they can be deleted for good.
+- `node scripts/large.mjs get` fetches what is kept outside. The workflows do it before every test and before publishing. On your own computer, run it once after you have copied the repository.
+- `node scripts/large.mjs keep` lets a new version into Git after all. There is room for 25 MB of such versions, all together and for ever. When that is used up, only `put` is left.
+- `tests/size.test.mjs` fails as long as nobody has decided about a new version, and nothing is published until then.
+
+Apart from that:
 
 - Make pictures and catalogues anew only when they get visibly better, all of them in one go, and look at them in a folder outside the repository first. Commit only the last version.
 - A script must give the same bytes for the same input (`gzipSync(…, { level: 9 })`, in Python `gzip.compress(…, 9, mtime=0)`, no dates inside). Then Git keeps a file that did not change only once.

@@ -691,7 +691,7 @@ export const NOTES = [
     34444,
     'Wezen',
     { r: 188, m: 16.9, t: 5818, age: 0.01, rank: 62 },
-    'A yellow supergiant with 80,000 times the light of the Sun, near the end of its life at only 10 million years.',
+    'A yellow supergiant with about 36,000 times the light of the Sun, near the end of its life at only 10 million years.',
   ],
   [
     35904,

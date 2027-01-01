@@ -1,13 +1,29 @@
 #!/usr/bin/env node
 // Builds the catalogues of nebulae and pulsars. Usage: node scripts/universe/milkyway.mjs <folder with the downloads> <hyg41.csv>
 // The folder holds psrcat.db and the tables named below (see docs/universe/milkyway.md for where they come from). hyg41.csv is the one that
-// stars.mjs downloads: it tells which star has which HD number. Run stars.mjs first: nebulae stand where their stars and clusters stand.
+// stars.mjs downloads: it tells which star has which HD number. Run stars.mjs first: nebulae stand where their stars and clusters stand, and
+// young clusters whose distance Gaia does not confirm are moved into the nebula that they lie in (core/stars-clusters.json.gz is written anew).
 // The pictures of the Milky Way itself are made by milkyway-maps.py.
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { LIST } from '../../js/universe/layers/nebulae-great.js';
-import { BEATS, FAR, GROUPS, MAGNETARS, MORE, NAMES, NOT, SAME } from './milkyway-known.mjs';
+import { fromRaDec } from '../../js/universe/space.js';
+import {
+  BEATS,
+  EMBEDDED,
+  FAR,
+  GROUPS,
+  HOME,
+  MAGNETARS,
+  MEMBERS,
+  MORE,
+  NAMES,
+  NOT,
+  SAME,
+  SLIPS,
+  SPEED,
+} from './milkyway-known.mjs';
 
 const [, , dir, hyg] = process.argv,
   out = 'data/universe/core/',
@@ -44,6 +60,16 @@ function eq(l, b) {
     );
   return [((a + ra0) / RAD + 720) % 360, d / RAD];
 }
+/** Right ascension and declination of 1900 to those of 2000, degrees: the axis of the Earth turns slowly (Lieske and others 1977). */
+function since1900([ra, de]) {
+  const [z0, z, t] = [2303.5548, 2304.3475, 2005.1124].map(s => (s / 3600) * RAD),
+    [a, d] = [ra * RAD + z0, de * RAD],
+    x = Math.cos(t) * Math.cos(d) * Math.cos(a) - Math.sin(t) * Math.sin(d);
+  return [
+    ((Math.atan2(Math.cos(d) * Math.sin(a), x) + z) / RAD + 720) % 360,
+    Math.asin(Math.sin(t) * Math.cos(d) * Math.cos(a) + Math.cos(t) * Math.sin(d)) / RAD,
+  ];
+}
 const apart = (a, b) => {
   const s =
     Math.sin(((b[1] - a[1]) * RAD) / 2) ** 2 +
@@ -68,12 +94,37 @@ const KIND = { hii: 0, reflect: 1, dark: 2, remnant: 3, planetary: 4 },
   hand = (id, list) => {
     const g = LIST.find(g => g.id === id);
     for (const n of list)
-      if (/^(Sh2-|NGC |IC |RCW|vdB |3C ?\d|SN ?\d|G\d+\.\d[+-]|PN G)/.test(n) && !g.also.includes(n) && !names[id]?.includes(n))
+      if (
+        /^(Sh2-|HII G|NGC |IC |RCW|vdB |3C ?\d|SN ?\d|G\d+\.\d[+-]|PN G)/.test(n) &&
+        !g.also.includes(n) &&
+        !names[id]?.includes(n)
+      )
         (names[id] ||= []).push(n);
   },
-  plain = n => !/\d/.test(n);
-/** Adds one unless something of the same sort is already there. size: radius in degrees. */
-function add(id, name, also, kind, at, pc, how, size, strict = 0.7) {
+  plain = n => !/\d/.test(n),
+  /** One way to write a number of a catalogue: "S74" and "Sharpless 74" are Sh2-74, "NGC7538" is NGC 7538. */
+  call = n => n.replace(/^(?:S|Sharpless )(\d+)$/, 'Sh2-$1').replace(/^(NGC|IC|RCW|BFS|NRAO)\s*(\d)/, '$1 $2'),
+  /** Numbers that name a nebula, or a source of radio waves: two rows that touch and share one are the same cloud. */
+  number = n => /^(Sh2-|NGC |IC |RCW |BFS )\d|^G\d+\.\d+[+-]/.test(n),
+  /** Parsecs to the clouds that reach over this place. */
+  groupAt = at =>
+    GROUPS.map(g => [apart([g[1], g[2]], at) / g[3], g[4]])
+      .filter(g => g[0] < 1)
+      .sort((a, b) => a[0] - b[0])[0]?.[1],
+  /** One more row for a nebula that is there. */
+  join = (o, name, also, pc, how, id) => {
+    for (const n of [name, ...also]) if (n !== o.name && !o.also.includes(n) && o.also.length < 8) o.also.push(n);
+    // a name instead of a number
+    if (plain(name) && !plain(o.name)) [o.name, o.also] = [name, [o.name, ...o.also.filter(n => n !== name)]];
+    if (BEST[how] < BEST[o.how] && !o.ids.some(i => FAR[i])) Object.assign(o, { pc, how });
+    o.ids.push(id);
+    return false;
+  };
+/**
+ * Adds one unless something of the same sort is already there. size: radius in degrees; group: names of the larger cloud that it is
+ * said to be a part of.
+ */
+function add(id, name, also, kind, at, pc, how, size, strict = 0.7, group = []) {
   if (!at.every(isFinite) || !(size > 0) || NOT.includes(id)) return false;
   const same = SAME[id];
   if (same) {
@@ -81,16 +132,16 @@ function add(id, name, also, kind, at, pc, how, size, strict = 0.7) {
     else later.push([same, name, ...also]);
     return false;
   }
-  if (typeof FAR[id] === 'string') [pc, how] = [suns.get(FAR[id].slice(3)), HOW.belongs];
+  let flock = '';
+  if (typeof FAR[id] === 'string') [pc, how] = [suns.get(FAR[id].slice(3)) || flocks.get(FAR[id]), HOW.belongs];
   else if (FAR[id]) [pc, how] = [FAR[id], HOW.measured];
   else if (how === HOW.guessed && kind <= KIND.dark) {
-    const group = GROUPS.map(g => [apart([g[1], g[2]], at) / g[3], g[4]])
-      .filter(g => g[0] < 1)
-      .sort((a, b) => a[0] - b[0])[0];
-    const flock = [name, ...also].map(n => flocks.get(n)).find(Boolean);
-    if (flock || group) [pc, how] = [flock || group[1], HOW.belongs];
+    const group = groupAt(at);
+    flock = [name, ...also].find(n => flocks.has(n)) || '';
+    if (flock || group) [pc, how] = [flocks.get(flock) || group, HOW.belongs];
   }
-  for (const g of LIST) {
+  const numbers = [name, ...also, ...group].filter(number);
+  for (const g of NAMES[id] ? [] : LIST) {
     const r = (Math.atan(g.r / g.d) / RAD) * 0.7,
       s = apart([g.ra, g.dec], at);
     if (
@@ -108,27 +159,34 @@ function add(id, name, also, kind, at, pc, how, size, strict = 0.7) {
       return false;
     }
   }
-  for (const o of all)
-    if ((o.kind === kind || (o.kind < 2 && kind < 2)) && Math.abs(o.at[1] - at[1]) < o.size + size) {
+  for (const o of NAMES[id] ? [] : all)
+    if ((o.kind === kind || (o.kind < 2 && kind < 2)) && Math.abs(o.at[1] - at[1]) < o.size + size + 0.1) {
       const s = apart(o.at, at);
-      if (s < Math.max(o.size, size) * strict && o.size < size * 5 && size < o.size * 5) {
-        for (const n of [name, ...also]) if (n !== o.name && !o.also.includes(n) && o.also.length < 8) o.also.push(n);
-        // a name instead of a number
-        if (plain(name) && !plain(o.name)) [o.name, o.also] = [name, [o.name, ...o.also.filter(n => n !== name)]];
-        if (BEST[how] < BEST[o.how] && !o.ids.some(i => FAR[i])) Object.assign(o, { pc, how });
-        o.ids.push(id);
-        return false;
+      if (s < Math.max(o.size, size) * strict && o.size < size * 5 && size < o.size * 5) return join(o, name, also, pc, how, id);
+      // two with the same number touch; the places of Sharpless and the edges of his clouds are only good to a few minutes of arc
+      if (numbers.some(n => o.numbers.has(n) && s < o.size + size + (n.startsWith('Sh2-') ? 0.1 : 0.03))) {
+        numbers.forEach(n => o.numbers.add(n));
+        return join(
+          o,
+          name,
+          also.filter(n => !n.startsWith('G')),
+          pc,
+          how,
+          id,
+        );
       }
     }
-  all.push({ id, name, also, kind, at, pc, how, size, ids: [id] });
+  // also the numbers of those that join it later
+  for (const [k, same] of Object.entries(SAME)) if (same === id) numbers.push(k.replace(/^(NGC|IC)/, '$1 '));
+  all.push({ id, name, also, kind, at, pc, how, size, flock, ids: [id], numbers: new Set(numbers) });
   return true;
 }
 
 // star clusters and stars of this app: a nebula stands where the cluster of the same name or the star that lights it stands
 const flocks = new Map(),
   suns = new Map();
-for (const c of JSON.parse(gunzipSync(fs.readFileSync(out + 'stars-clusters.json.gz'))).young)
-  for (const n of [c[0], ...c[1]]) flocks.set(n, Math.hypot(c[2], c[3], c[4]));
+const clusters = JSON.parse(gunzipSync(fs.readFileSync(out + 'stars-clusters.json.gz')));
+for (const c of clusters.young) for (const n of [c[0], ...c[1]]) flocks.set(n, Math.hypot(c[2], c[3], c[4]));
 {
   const b = gunzipSync(fs.readFileSync(out + 'stars-hip.bin.gz')),
     n = b.readUInt32LE(0),
@@ -146,29 +204,53 @@ for (const c of JSON.parse(gunzipSync(fs.readFileSync(out + 'stars-clusters.json
 }
 
 // distances of H II regions: Foster & Brunt 2015, then Brand & Blitz 1993, then the WISE catalogue (Anderson et al. 2014)
-const far = new Map();
-for (const r of table('brand'))
-  for (const n of (r.ID + ' ' + r.Assoc).matchAll(/S(\d+)/g)) if (num(r.Dist)) far.set(+n[1], num(r.Dist) * 1000);
+const far = new Map(),
+  along = new Map(); // with which other one a cloud goes
+for (const r of table('brand')) {
+  const pc = num(r.Dist) * 1000,
+    n = r.ID.match(/^S(\d+)/); // "BFS54" is not Sharpless 54
+  if (!pc) continue;
+  if (n) far.set(+n[1], pc);
+  for (const k of r.Assoc.match(/\d+/g) || []) if (/^S\d/.test(r.Assoc)) along.set(+k, pc);
+}
 for (const r of table('foster')) {
   const n = r.HII.match(/Sh2-(\d+)/);
   if (n && num(r.r)) far.set(+n[1], num(r.r) * 1000);
 }
-const wise = table('wise').map(r => ({
-  ...r,
-  at: [num(r['_RA.icrs']), num(r['_DE.icrs'])],
-  pc: num(r.Dist) ? num(r.Dist) * 1000 : null,
-}));
+const wise = table('wise').map(r => {
+  const list = s => (s || '').split(/[;/]/).map(s => call(s.trim())).filter(s => s && s.length < 24), // prettier-ignore
+    swift = SPEED.find(([, l0, l1, b0, b1]) => +r.GLON > l0 && +r.GLON < l1 && +r.GLAT > b0 && +r.GLAT < b1);
+  return {
+    ...r,
+    at: [num(r['_RA.icrs']), num(r['_DE.icrs'])],
+    pc: !num(r.Dist) ? null : swift && /Kin/.test(r.Meth) ? swift[5] : num(r.Dist) * 1000,
+    how: swift && /Kin/.test(r.Meth) ? HOW.belongs : HOW.measured,
+    names: list(r.HIIName),
+    group: list(r.Group),
+  };
+});
+{
+  // a cloud of a group that has a part with a measured parallax is as far away as that part: speeds alone say very different things
+  const exact = new Map(wise.filter(r => r.pc && r.Meth === 'Parallax').flatMap(r => r.group.map(g => [g, r.pc])));
+  for (const r of wise) {
+    const pc = r.pc && /Kin/.test(r.Meth) && r.how === HOW.measured && r.group.map(g => exact.get(g)).find(Boolean);
+    if (pc) [r.pc, r.how] = [pc, HOW.belongs];
+  }
+}
 for (const r of table('sharpless')) {
   const n = +r.Sh2,
-    at = eq(num(r.GLon), num(r.GLat)),
+    at = since1900([sexa(r.RA1900, 15), sexa(r.DE1900)]),
     size = (num(r.Diam) || 2) / 120;
-  let pc = far.get(n),
+  let pc = far.get(n) || (!groupAt(at) && along.get(n)),
     how = HOW.measured;
   if (!pc) {
-    const w = wise
-      .filter(x => x.pc && apart(x.at, at) < Math.max(0.05, size * 0.6))
-      .sort((a, b) => apart(a.at, at) - apart(b.at, at))[0];
+    // the row that is called after it, or one in its middle that is not much smaller: a tiny one is mostly a cloud far behind it
+    const own = x => x.names.includes('Sh2-' + n) && apart(x.at, at) < 0.5, // it calls a few others by the wrong number
+      w = wise
+        .filter(x => x.pc && (own(x) || (apart(x.at, at) < Math.max(0.05, size * 0.6) && num(x.Rad) / 3600 > size * 0.25)))
+        .sort((a, b) => own(b) - own(a) || apart(a.at, at) - apart(b.at, at))[0];
     pc = w?.pc;
+    if (pc) how = w.how;
   }
   if (!pc) {
     pc = Math.min(3000, Math.max(300, 8 / Math.tan(size * RAD)));
@@ -250,14 +332,53 @@ for (const r of table('vdb')) {
   );
 }
 
+// the pulsars: a remnant whose distance nobody has measured is as far away as the pulsar that the same star left
+const beats = text('psrcat.db')
+    .split(/^@-+.*$/m)
+    .map(block => {
+      const v = {};
+      for (const l of block.split('\n')) {
+        const m = l[0] !== '#' && l.match(/^(\S+)\s+(\S+)/);
+        if (m && !(m[1] in v)) v[m[1]] = m[2];
+      }
+      if (SLIPS[v.PSRJ]) v.RAJ = SLIPS[v.PSRJ];
+      return v;
+    })
+    .filter(v => v.PSRJ),
+  // "G320.4-01.2" and "SNR G320.4-1.2 (MSH 15-52)" are the same
+  key = s =>
+    s
+      .replace(/\(.*/, '')
+      .replace(/^G?([\d.]+)([+-])([\d.]+)$/, (_, l, s, b) => `G${+l}${s}${+b}`)
+      .replace(/[\s_-]/g, '')
+      .toUpperCase(),
+  /** What the catalogue says a pulsar belongs to: "GC:M15(NGC7078),GC:M15[wpq+24]" -> [{ sort: 'GC', names: ['M15', 'NGC7078'] }, …] */
+  ties = v =>
+    [...(v.ASSOC || '').matchAll(/(GC|OC|SNR|PWN|OPT):([^[,(;]+)((?:\([^)]*\))*)/g)].map(([, sort, name, more]) => ({
+      sort,
+      names: [name, ...[...more.matchAll(/\(([^)?]+)\)/g)].map(m => m[1])].map(n => HOME[n] || n),
+      doubt: more.includes('(?)'),
+    })),
+  /** Kiloparsecs, measured in some way that does not need the gas between the stars. */
+  sure = v => num(v.DIST_A) || (+v.PX > 0.4 ? 1 / v.PX : 0),
+  rough = v => (v.DIST_AMN && v.DIST_AMX ? (+v.DIST_AMN + +v.DIST_AMX) / 2 : 0) || num(v.DIST_DM) || num(v.DIST_DM1) || 0,
+  core = new Map(
+    beats.flatMap(v =>
+      ties(v)
+        .filter(t => t.sort === 'SNR' && !t.doubt && (sure(v) || rough(v)))
+        .flatMap(t => t.names.map(n => [key(n), (sure(v) || rough(v)) * 1000])),
+    ),
+  );
+
 // what exploded stars leave: Green's catalogue, distances collected by Ranasinghe & Leahy 2022
 const known = new Map(table('snrdist').map(r => [r.SNR.replace(/^G/, '').replace(/\s/g, ''), num(r.Dist) || num(r.Distl1)]));
 for (const r of table('green')) {
   const [, l, b] = r.SNR.match(/G([\d.]+)([+-][\d.]+)/),
-    key = +l + '.0'.slice(String(+l).includes('.') ? 2 : 0) + b[0] + +b.slice(1) + '.0'.slice(String(+b.slice(1)).includes('.') ? 2 : 0),
+    short = +l + '.0'.slice(String(+l).includes('.') ? 2 : 0) + b[0] + +b.slice(1) + '.0'.slice(String(+b.slice(1)).includes('.') ? 2 : 0),
     size = Math.sqrt(num(r.MajDiam) * (num(r.MinDiam) || num(r.MajDiam))) / 120,
-    kpc = known.get(key),
-    pc = kpc ? kpc * 1000 : Math.min(14000, Math.max(800, 13 / Math.tan(size * RAD))),
+    kpc = known.get(short),
+    own = core.get(key(r.SNR)),
+    pc = kpc ? kpc * 1000 : own || Math.min(14000, Math.max(800, 13 / Math.tan(size * RAD))),
     names = r.Names.replace(/\([^)]*\)?/g, '').split(/,|;/).map(s => s.trim()).filter(Boolean); // prettier-ignore
   add(
     'SNR' + r.SNR,
@@ -266,7 +387,7 @@ for (const r of table('green')) {
     KIND.remnant,
     [sexa(r.RAJ2000, 15), sexa(r.DEJ2000)],
     pc,
-    kpc ? HOW.measured : HOW.guessed,
+    kpc ? HOW.measured : own ? HOW.belongs : HOW.guessed,
     size,
   );
 }
@@ -285,11 +406,13 @@ for (const r of table('chornay')) {
   // the brightest 95 of 100 are between 0.05 and 0.6 parsecs in radius
   const got = num(r.rcomb),
     lit = shed.get(r.PNG.trim()),
-    pc = got || lit || Math.min(8200, Math.max(500, 0.16 / Math.tan(size * RAD))),
-    name = own?.name || r.Name.replace(/\s+/g, ' '),
-    also = [...(own?.also || []), r.Name.replace(/\s+/g, ' '), 'PN G' + r.PNG].filter(
-      (x, i, a) => x !== name && a.indexOf(x) === i,
-    );
+    cloud = apart(at, SMC) < 2 ? 62440 : 0,
+    pc = got || lit || cloud || Math.min(8200, Math.max(500, 0.16 / Math.tan(size * RAD))),
+    // a few have no name but their number
+    plate = 'PN ' + (/^\d/.test(r.PNG) ? 'G' : '') + r.PNG,
+    called = r.Name.replace(/\s+/g, ' ') || plate,
+    name = own?.name || called,
+    also = [...(own?.also || []), called, plate].filter((x, i, a) => x !== name && a.indexOf(x) === i);
   add(
     own?.id || 'PNG' + r.PNG,
     name,
@@ -297,7 +420,7 @@ for (const r of table('chornay')) {
     KIND.planetary,
     at,
     pc,
-    got ? HOW.measured : lit ? HOW.light : HOW.guessed,
+    got || (cloud && !lit) ? HOW.measured : lit ? HOW.light : HOW.guessed,
     size,
     0.4,
   );
@@ -324,11 +447,11 @@ for (const r of table('barnard')) {
   );
 }
 
-// all other H II regions with a distance: they draw the arms of the galaxy
-for (const r of wise)
+// all other H II regions with a distance: they draw the arms of the galaxy. First those with a name, and the widest, which the others are parts of
+for (const r of wise.sort((a, b) => !a.names.length - !b.names.length || num(b.Rad) - num(a.Rad)))
   if (r.pc && num(r.Rad)) {
     const n = 'HII ' + r.WISE;
-    add(r.WISE.replace('G', 'HII'), n, (r.HIIName || '').split(';').map(s => s.trim()).filter(s => s && s.length < 24).slice(0, 2), KIND.hii, r.at, r.pc, HOW.measured, num(r.Rad) / 3600, 0.5); // prettier-ignore
+    add(r.WISE.replace('G', 'HII'), n, r.names.slice(0, 3), KIND.hii, r.at, r.pc, r.how, num(r.Rad) / 3600, 0.5, r.group);
   }
 
 for (const [same, ...l] of later) {
@@ -363,6 +486,49 @@ for (const [id, [name, also, rank, text]] of Object.entries(NAMES)) {
   notes[o.id] = [rank, text];
 }
 
+/* ---- clusters inside of nebulae: [name, other names, x, y, z, …, 7 half-light radius, 8 stars, 9 age, 10 whether Gaia confirms the distance] ---- */
+{
+  const clouds = [
+      ...all.filter(o => o.kind < 2 && o.how !== HOW.guessed).map(o => ({ ...o, to: fromRaDec(...o.at, 1) })),
+      ...LIST.map(g => ({ ids: [g.id], pc: g.d })),
+    ],
+    asked = new Set(Object.keys(MEMBERS));
+  let moved = 0;
+  for (const c of clusters.young) {
+    const d = Math.hypot(c[2], c[3], c[4]),
+      away = o => Math.acos(Math.min(1, (c[2] * o.to[0] + c[3] * o.to[1] + c[4] * o.to[2]) / d)) / RAD,
+      mine = [c[0], ...c[1]].find(n => MEMBERS[n]);
+    asked.delete(mine);
+    if (c[10] || !(mine || (c[9] < 3e7 && EMBEDDED.test(c[0])))) continue;
+    const o = mine
+      ? clouds.find(o => o.ids.includes(MEMBERS[mine])) || all.find(o => o.ids.includes(MEMBERS[mine]))
+      : clouds.filter(o => o.to && o.size < 0.5 && away(o) < o.size * 0.6).sort((a, b) => a.size - b.size)[0];
+    if (mine && !o) throw new Error('No nebula ' + MEMBERS[mine]);
+    if (!o) continue;
+    // the stars that make a cloud glow live for ten million years at most; its dust makes them look older
+    c[9] = Math.min(c[9], 1e7);
+    if (Math.abs(o.pc / d - 1) < 0.002) continue;
+    for (const k of [2, 3, 4]) c[k] = round((c[k] * o.pc) / d, 8);
+    c[7] = round(Math.max(0.6, Math.min(7, (c[7] * o.pc) / d)), 3);
+    for (const x of all) if (x.flock && [c[0], ...c[1]].includes(x.flock)) x.pc = o.pc;
+    moved++;
+  }
+  if (asked.size) throw new Error('No cluster ' + [...asked]);
+  fs.writeFileSync(out + 'stars-clusters.json.gz', gzipSync(JSON.stringify(clusters), { level: 9 }));
+  console.log(moved, 'young clusters moved into their nebulae');
+}
+
+// a part of a cloud is not called after the whole when the whole is there as well
+{
+  const whole = new Map([
+    ...LIST.flatMap(g => [g.name, ...g.also, ...(names[g.id] || [])].map(n => [n, g])),
+    ...all.flatMap(o => [...o.ids.map(i => i.replace(/^(NGC|IC)/, '$1 ')), o.name].map(n => [n, o])),
+  ]);
+  for (const o of all) o.also = o.also.filter(n => !number(n) || (whole.get(n) || o) === o);
+  for (const g of LIST)
+    if (names[g.id]) names[g.id] = names[g.id].filter(n => !number(n) || [undefined, g].includes(whole.get(n)));
+}
+
 const rows = all
   .map(o => [
     o.id,
@@ -394,39 +560,37 @@ console.log(
   Math.max(...list.map(r => r[8])),
 );
 
-/* ---- pulsars: [name, other names, ra, dec, parsecs, how, period in seconds, slowing, bits (1: has a partner, 2: magnetar, 4: in the Magellanic Clouds, 8: in a globular cluster), place] ---- */
+/* ---- pulsars: [name, other names, ra, dec, parsecs, how, period in seconds, slowing, bits (1: has a partner, 2: magnetar, 4: in the Magellanic Clouds, 8: in a globular cluster, 16: whether it belongs to the place is not sure, 32: the place is an open cluster), place] ---- */
 
 const pulsars = [],
-  // "G320.4-01.2" and "SNR G320.4-1.2 (MSH 15-52)" are the same
-  key = s =>
-    s
-      .replace(/\(.*/, '')
-      .replace(/^G?([\d.]+)([+-])([\d.]+)$/, (_, l, s, b) => `G${+l}${s}${+b}`)
-      .replace(/[\s_-]/g, '')
-      .toUpperCase(),
+  /** Star clusters by any of their names: [parsecs, name, place on the sky]. */
+  swarms = new Map(
+    [...clusters.young, ...clusters.old].flatMap(c => [c[0], ...c[1]].map(n => [key(n), [Math.hypot(c[2], c[3], c[4]), c[0]]])),
+  ),
   // what is left of the same star is as far away as its pulsar, if anybody has measured that
   left = new Map([
     ...all
-      .filter(o => o.kind === KIND.remnant && o.how === HOW.measured)
-      .flatMap(o => [o.name, ...o.also].map(n => [key(n), o.pc])),
-    ...LIST.filter(g => g.shape && /remnant/.test(g.kind || 'remnant')).flatMap(g =>
-      [g.name, ...g.also, ...(names[g.id] || [])].map(n => [key(n), g.d]),
-    ),
+      .filter(o => o.kind === KIND.remnant && o.how !== HOW.guessed)
+      .flatMap(o => [o.name, ...o.also].map(n => [key(n), [o.pc, o.name]])),
+    ...LIST.flatMap(g => [g.name, ...g.also, ...(names[g.id] || [])].map(n => [key(n), [g.d, g.name]])),
   ]),
-  beside = v => {
-    if (v.PSRJ === 'J1745-2900') return 8178; // a third of a light year from Sagittarius A*
-    const [, snr, doubt] = (v.ASSOC || '').match(/SNR:([^[,(;]+)(\(\?\))?/) || [];
-    return snr && !doubt ? left.get(key(snr)) : 0;
+  // J1641+3627A, J1641+3627B, …: all pulsars of a globular cluster have one number and a letter, also those without the name of the cluster
+  LETTER = /[A-Za-z]+(_P)?$/,
+  balls = new Map(beats.flatMap(v => ties(v).filter(t => t.sort === 'GC').map(t => [v.PSRJ.replace(LETTER, ''), [t]]))), // prettier-ignore
+  /** Where a pulsar belongs: [parsecs, name, 16 if that is in doubt and 32 for an open cluster]. */
+  home = v => {
+    for (const t of [...ties(v), ...(balls.get(v.PSRJ.replace(LETTER, '')) || [])]) {
+      const list = t.sort === 'SNR' || t.sort === 'PWN' ? left : swarms,
+        got = t.names.map(n => list.get(key(n))).find(Boolean),
+        bits = (t.doubt ? 16 : 0) | (t.sort === 'OC' || t.sort === 'OPT' ? 32 : 0);
+      // a remnant that may only stand in front of it: when the distance of the pulsar itself is measured, that one counts
+      // (and a magnetar with no distance there has one in the catalogue of magnetars)
+      if (got && !(t.doubt && (sure(v) || !rough(v) || HOME[v.PSRJ] === ''))) return [...got, bits];
+    }
+    return null;
   },
   fixed = new Set();
-for (const block of text('psrcat.db').split(/^@-+.*$/m)) {
-  const v = {};
-  for (const l of block.split('\n')) {
-    if (!l || l[0] === '#') continue;
-    const m = l.match(/^(\S+)\s+(\S+)/);
-    if (m && !(m[1] in v)) v[m[1]] = m[2];
-  }
-  if (!v.PSRJ) continue;
+for (const v of beats) {
   let at = v.RAJ && v.DECJ ? [sexa(v.RAJ, 15), sexa(v.DECJ)] : null;
   if (!at && v.ELONG && v.ELAT) {
     const e = 23.4392911 * RAD,
@@ -438,24 +602,15 @@ for (const block of text('psrcat.db').split(/^@-+.*$/m)) {
   const p = v.P0 ? +v.P0 : v.F0 ? 1 / +v.F0 : null,
     slow = v.P1 ? +v.P1 : v.F1 && p ? -v.F1 * p * p : null,
     mc = /LMC/.test(v.ASSOC || '') ? 49.59 : /SMC/.test(v.ASSOC || '') ? 62.44 : 0,
-    px = v.PX ? +v.PX : 0,
-    pc = beside(v),
     known = MAGNETARS[v.PSRJ],
-    kpc =
-      mc ||
-      (pc && pc / 1000) ||
-      (known && known[0] / 1000) ||
-      num(v.DIST_A) ||
-      (px > 0.4 ? 1 / px : 0) ||
-      (v.DIST_AMN && v.DIST_AMX ? (+v.DIST_AMN + +v.DIST_AMX) / 2 : 0) ||
-      num(v.DIST_DM) ||
-      num(v.DIST_DM1);
+    // a third of a light year from Sagittarius A*
+    own = v.PSRJ === 'J1745-2900' ? [8178, ''] : mc ? null : home(v),
+    kpc = mc || (own && own[0] / 1000) || (known && known[0] / 1000) || sure(v) || rough(v);
   if (!at || !p || !kpc) continue;
-  if (pc || known) fixed.add('PSR ' + v.PSRJ);
-  const place = (v.ASSOC || '').match(/(?:GC|SNR|OPT):([^[,(]+)/)?.[1] || '';
+  if (own || known) fixed.add('PSR ' + v.PSRJ);
   pulsars.push([
-    'PSR ' + v.PSRJ, [...(known?.[1] || []), ...(v.PSRB ? ['PSR ' + v.PSRB] : [])], round(at[0], 8), round(at[1], 8), round(kpc * 1000, 4), mc || pc || known || v.DIST_A || px > 0.4 ? 0 : 1,
-    round(p, 7), slow ? round(slow, 3) : 0, (v.BINARY || v.PB ? 1 : 0) | (/AXP|SGR|MAGNETAR/i.test(v.TYPE || '') ? 2 : 0) | (mc ? 4 : 0) | (/GC:/.test(v.ASSOC || '') ? 8 : 0), place,
+    'PSR ' + v.PSRJ, [...(known?.[1] || []), ...(v.PSRB ? ['PSR ' + v.PSRB] : [])], round(at[0], 8), round(at[1], 8), round(kpc * 1000, 5), mc || (own && !(own[2] & 16)) || known || sure(v) ? 0 : 1,
+    round(p, 7), slow ? round(slow, 3) : 0, (v.BINARY || v.PB ? 1 : 0) | (/AXP|SGR|MAGNETAR/i.test(v.TYPE || '') ? 2 : 0) | (mc ? 4 : 0) | (/GC:/.test(v.ASSOC || '') || balls.has(v.PSRJ.replace(LETTER, '')) ? 8 : 0) | (own?.[2] || 0), own?.[1] || '',
   ]); // prettier-ignore
 }
 // magnetars that are not in that catalogue: Olausen & Kaspi 2014
@@ -463,23 +618,28 @@ for (const r of table('magnetar')) {
   if (!num(r.Per) || !r.RAJ2000) continue;
   const at = [sexa(r.RAJ2000, 15), sexa(r.DEJ2000)],
     old = pulsars.find(p => apart([p[2], p[3]], at) < 0.01),
-    kpc = num(r.Dist) || 8;
+    // "CTB 33; MC -71; SNR G337.0-0.1", "Westerlund 1", "SNR N49?"
+    ties = r.Assoc.split(';').map(s => s.trim()).filter(s => s && !s.endsWith('?')).map(s => key(s.replace(/^SNR /, ''))), // prettier-ignore
+    star = ties.map(k => left.get(k)).find(Boolean),
+    own = star || ties.map(k => swarms.get(k)).find(Boolean),
+    kpc = own ? own[0] / 1000 : num(r.Dist) || 8;
   if (old) {
     old[8] |= 2;
     if (!old[1].includes(r.Name)) old[1].push(r.Name);
-    if (num(r.Dist) && !fixed.has(old[0])) [old[4], old[5]] = [kpc * 1000, 0];
+    if (own && !old[9]) [old[8], old[9]] = [old[8] | (star ? 0 : 32), own[1]];
+    if ((own || num(r.Dist)) && !fixed.has(old[0])) [old[4], old[5]] = [round(kpc * 1000, 5), 0];
   } else
     pulsars.push([
       r.Name,
       [],
       round(at[0], 8),
       round(at[1], 8),
-      kpc * 1000,
-      num(r.Dist) ? 0 : 1,
+      round(kpc * 1000, 5),
+      own || num(r.Dist) ? 0 : 1,
       num(r.Per),
       num(r.Pdot) ? num(r.Pdot) * 1e-11 : 0,
-      2 | (kpc > 45 ? 4 : 0),
-      '',
+      2 | (kpc > 45 ? 4 : 0) | (own && !star ? 32 : 0),
+      own?.[1] || '',
     ]);
 }
 for (const [name, also, ra, de, d, p, slow, bits] of BEATS)
@@ -493,4 +653,5 @@ console.log(
   pulsars.filter(p => p[8] & 1).length,
   'with a partner',
 );
-for (const f of ['milkyway-nebulae.json.gz', 'milkyway-pulsars.json.gz']) console.log(f, fs.statSync(out + f).size);
+for (const f of ['milkyway-nebulae.json.gz', 'milkyway-pulsars.json.gz', 'stars-clusters.json.gz'])
+  console.log(f, fs.statSync(out + f).size);

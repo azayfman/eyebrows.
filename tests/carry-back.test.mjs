@@ -1,5 +1,5 @@
 // The shared place, for parts that were open already: the map offers what was chosen elsewhere, and Crime hears of it while it is away.
-import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
+import { SLOW, serve, browser, context, open, checks, phone, together } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser({ maps: true }),
   { check, done } = checks('carry-back'),
@@ -10,7 +10,7 @@ async function start(name, hash, opts) {
   const c = await context(br, opts),
     { p, errs } = await open(c, base, hash),
     comes = (f, x) =>
-      p.waitForFunction(f, x, { timeout: 25000 }).then(
+      p.waitForFunction(f, x, { timeout: 25000 * Math.min(SLOW, 3) }).then(
         () => true,
         () => false,
       ),
@@ -85,7 +85,7 @@ for (const [on, opts] of [
     await t.go('#/map/crime');
     await t.ok('Crime begins with it', () => /,Oslo$/.test(location.hash));
     await t.cams('Denver');
-    await t.p.goBack();
+    await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
     await t.ok('back in Crime, the newer place is offered', button, ['.crimeboard', 'Near Denver']);
     await t.p.click('.crimeboard button:text-is("Near Denver")');
     await t.ok('and Crime goes there', () => /,Denver$/.test(location.hash));
@@ -111,7 +111,7 @@ for (const [on, opts] of [
     await t.p.fill('.crimefind input', '');
     await t.ok('and closes that list when the box is emptied', () => document.querySelector('.crimefind .sugg').hidden);
     await t.cams('Denver');
-    await t.p.goBack();
+    await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
     await t.ok('begins with the one chosen meanwhile', () => /,Denver$/.test(location.hash));
     await t.go('#/map/crime/now');
     await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));

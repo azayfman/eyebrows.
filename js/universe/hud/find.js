@@ -1,6 +1,7 @@
 // The search of the universe: one field, results while one types, Enter flies there.
 import { COMPACT, h, nextId, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
+import { key } from '../names.js';
 import { gap, say } from './words.js';
 import { icon } from './icons.js';
 
@@ -35,9 +36,12 @@ export function makeFind(U, H) {
   small.addEventListener('change', hint, { signal: U.life.signal });
   hint();
   let rows = [],
+    made = null, // the words that these rows were made for
     cur = -1,
     turn = 0,
-    late;
+    late = 0,
+    job = null, // the list that is being made: { words, end: its promise }
+    warming = null; // the names that are still being fetched for the first search
   const recent = () => pref('universe.recent', []);
   function row(item, more) {
     const pl = item.at(U.days()),
@@ -68,12 +72,16 @@ export function makeFind(U, H) {
     el.classList.toggle('open', yes);
     if (!yes) mark(-1);
   };
-  async function look() {
+  /** Makes the list for what stands in the field. */
+  function look() {
     clearTimeout(late);
     late = 0;
     if (document.activeElement !== input) return;
-    const words = input.value.trim(),
-      mine = ++turn;
+    const words = input.value.trim();
+    job = { words, end: make(words, ++turn) };
+    return job.end;
+  }
+  async function make(words, mine) {
     let got,
       head = '';
     const by = new Map(); // says why something was found when its name does not
@@ -103,6 +111,7 @@ export function makeFind(U, H) {
       groups.get(k).push(row(x, by.get(x) || (head && H.kindOf(x))));
     }
     rows = [...groups.values()].flat();
+    made = words;
     set(
       list,
       [...groups].map(([name, l]) => {
@@ -129,23 +138,53 @@ export function makeFind(U, H) {
     mark(rows.length && words ? 0 : -1);
     if (words) H.tell(rows.length ? `${rows.length} found. ${rows[0].item.name} first.` : 'Nothing found.');
   }
+  /** The list goes, with everything that was still being made for it: a search that has not begun must not open it again. */
+  function close() {
+    clearTimeout(late);
+    late = 0;
+    turn++;
+    show(false);
+  }
   function take(i) {
     const r = rows[i];
     if (!r) return;
     put('universe.recent', [r.item.id, ...recent().filter(x => x !== r.item.id)].slice(0, 8));
     input.value = '';
-    turn++;
-    show(false);
+    close();
     // the keys fly again at once
     U.canvas.focus({ preventScroll: true });
     H.go(r.item);
   }
   /** More names arrive when somebody looks for something for the first time: then the list is made once more. */
-  const warm = () =>
-    U.items
+  const warm = () => {
+    const mine = (warming = U.items
       .warm()
       .then(more => more && !list.hidden && input.value.trim() && cur < 1 && look())
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => warming === mine && (warming = null)));
+  };
+  /**
+   * Waits until the rows are those for the words in the field, for whoever types faster than they come. false when something else
+   * was typed or opened meanwhile. Rows that were made for other words are never the answer.
+   */
+  async function settled() {
+    const words = input.value.trim(),
+      here = () => document.activeElement === input && input.value.trim() === words;
+    while (here() && made !== words) await (!late && job?.words === words ? job.end : look());
+    return here();
+  }
+  async function enter() {
+    if (!(await settled())) return;
+    const words = made,
+      top = rows[0]?.item;
+    // "Paris" is an asteroid until the cities have come, so the first search gives them a moment. None of them beats a planet
+    if (words && warming && cur < 1 && !(top?.rank >= 50 && key(top.name) === key(words))) {
+      await Promise.race([warming, new Promise(ok => setTimeout(ok, 2500))]);
+      if (input.value.trim() !== words || !(await settled())) return;
+    }
+    // nothing typed and nothing marked leads nowhere
+    if (words || cur >= 0) take(Math.max(0, cur));
+  }
   input.addEventListener('input', () => {
     clearTimeout(late);
     late = setTimeout(look, input.value.trim() ? 90 : 0);
@@ -153,26 +192,18 @@ export function makeFind(U, H) {
   // what was not there a moment ago may have come
   for (const e of ['more', 'layer']) U.on(e, () => !list.hidden && !rows.length && !late && (late = setTimeout(look, 300)));
   input.addEventListener('focus', () => (H.shut(), warm(), look()));
-  input.addEventListener('blur', () => {
-    clearTimeout(late); // a search that has not begun must not open the list again
-    late = 0;
-    turn++;
-    show(false);
-  });
+  input.addEventListener('blur', close);
   input.addEventListener('keydown', async e => {
-    const to = { ArrowDown: cur + 1, ArrowUp: cur < 0 ? rows.length - 1 : cur - 1, PageDown: cur + 8, PageUp: cur - 8 }[e.key],
-      n = rows.length;
-    if (to != null && n) {
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
+    if (step && (rows.length || made !== input.value.trim())) {
       e.preventDefault();
-      mark(/^Page/.test(e.key) ? Math.min(n - 1, Math.max(0, to)) : (to + n) % n, true);
+      if (made !== input.value.trim() && !(await settled())) return;
+      const n = rows.length,
+        to = cur < 0 && step === -1 ? n - 1 : cur + step;
+      if (n) mark(Math.abs(step) > 1 ? Math.min(n - 1, Math.max(0, to)) : (to + n) % n, true);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      // someone who types fast presses Enter before the list is there
-      if (late) {
-        clearTimeout(late);
-        await look();
-      }
-      take(Math.max(0, cur));
+      enter();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

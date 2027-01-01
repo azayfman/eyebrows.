@@ -1,6 +1,6 @@
 // The boards under the map, the route planner first.
 /* global S */ // the map, put on the page by start()
-import { checks, serve, browser, context, open, together } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, together } from './lib.mjs';
 
 const { check, done } = checks('map boards');
 const J = o => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }),
@@ -93,7 +93,7 @@ const start = async (hash, answers, stored = {}, opts = {}) => {
   });
   return { ctx, ...s, board: s.p.locator('.board') };
 };
-const until = (p, f, arg, ms = 25000) =>
+const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,
@@ -457,6 +457,18 @@ const jobs = [
     await until(p, () => /^Corner 0/.test(document.querySelector('.wall .t')?.innerText));
     const near = await names();
     check('cameras: from close up the nearest come first', near.slice(0, 4).join() === 'Corner 0,Bridge,Corner 1,Corner 2', near);
+    const first = board.locator('.wall .tile').first();
+    check(
+      'cameras: the picture of a camera can be opened from its tile',
+      /^https:/.test(await first.getByRole('link', { name: 'Open the picture: Corner 0' }).getAttribute('href')),
+    );
+    await first.getByRole('button', { name: 'Save to case' }).click();
+    await until(p, () => /Saved/.test(document.querySelector('.wall .tile').innerText));
+    const saved = await p.evaluate(async () => {
+      const { M } = await import(new URL('js/inv/model.js', document.baseURI).href);
+      return M.c.nodes.map(n => [n.label, n.from, n.lat, n.lon]).join();
+    });
+    check('cameras: and a camera can be saved to the case from there', saved === 'Corner 0,City,40,-100', saved);
     await board.getByRole('button', { name: 'Show more' }).click();
     check(
       'cameras: Show more adds the rest and goes away',

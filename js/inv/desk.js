@@ -9,7 +9,7 @@ import { saveMenu } from './files.js';
 import { remind } from './copies.js';
 // The investigation section: its tabs, the open case, and what other parts of the site may call.
 export { put2graph, runOn, lookup, recipe } from './jobs.js';
-export { toMap } from './graphtab.js';
+export { toMap, wayToMap } from './graphtab.js';
 export { brief } from './questions.js';
 /**
  * Puts something from another part of the site into the open case, with everything that is known about it. kind: see kinds.js.

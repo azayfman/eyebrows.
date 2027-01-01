@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
 import { absOfSize, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
-import { browser, checks, context, open, serve, together } from './lib.mjs';
+import { browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
 /* ---- the files ---- */
@@ -99,6 +99,22 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     if (Math.abs(Math.log(l / light)) > 0.25) wrong.push([name, Math.round(l), light]);
   }
   check('giant stars give as much light as they should', !wrong.length, wrong);
+  // a text that says how much light a star gives must say what its facts say
+  const said = [],
+    other = [];
+  for (const [id, [text]] of Object.entries(names.notes)) {
+    const m = text.match(
+        /(several |more than )?([\d,.]+)( million)? times (?:the light of the Sun|as much light as the Sun|as bright as the Sun)/,
+      ),
+      [r, , , t] = names.facts[id] || [];
+    if (!m || !r || !t) continue;
+    const l = power(absOfSize(r, t), t),
+      by = l / (+m[2].replaceAll(',', '') * (m[3] ? 1e6 : 1)),
+      [least, most] = { several: [2, 10], more: [1, 2] }[m[1]?.split(' ')[0]] || [0.78, 1.28];
+    said.push(id);
+    if (by < least || by > most) other.push([id, text, Math.round(l)]);
+  }
+  check('the texts of the stars give them the same light as their facts', said.length > 3 && !other.length, [said.length, other]);
   // stars stand in the thing that they belong to
   const at = n => {
       const m = names.more.find(m => m[1] === n || m[0] === n);
@@ -123,6 +139,30 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     five = clusters.young.find(c => c[0] === 'Quintuplet Cluster');
   if (Math.hypot(...pistol.map((v, i) => v - five[2 + i])) > 4) off.push('Pistol Star');
   check('stars stand inside their nebulae and clusters', !off.length, off);
+}
+{
+  // the light that one sees in these clouds is that of the clusters in them
+  const neb = json('core/milkyway-nebulae.json.gz').list,
+    off = [];
+  for (const [cluster, id] of [
+    ['NGC 7538', 'Sh2-158'],
+    ['NGC 2175', 'Sh2-252'],
+    ['NGC 2467', 'Sh2-311'],
+    ['Berkeley 59', 'Sh2-171'],
+    ['Berkeley 90', 'Sh2-115'],
+    ['Dolidze 25', 'Sh2-284'],
+    ['Stock 8', 'Sh2-234'],
+    ['Pismis 24', 'NGC6357'],
+    ['IC 5146', 'IC5146'],
+    ['W 43', 'HII030.758-00.047'],
+  ]) {
+    const c = clusters.young.find(c => c[0] === cluster),
+      n = neb.find(n => n[0] === id),
+      g = LIST.find(g => g.id === id),
+      [p, r] = g ? [fromRaDec(g.ra, g.dec, g.d), g.r] : [fromRaDec(n[4], n[5], n[6]), n[8]];
+    if (Math.hypot(...p.map((v, i) => v - c[2 + i])) > r || c[9] > 1e7) off.push([cluster, id, c]);
+  }
+  check('young clusters stand in the clouds that they light', !off.length, off);
 }
 check('clusters old and young', clusters.old.length > 150 && clusters.young.length > 2000, [
   clusters.old.length,
@@ -229,6 +269,12 @@ const look = async () => {
   check('pointing at Betelgeuse finds it', sky.pick === 'star:27989', sky);
   check('the names of the bright stars come first', sky.names.includes('Sirius'), sky.names);
   check('back home the Sun shines', sky.sun === 'sun', sky.sun);
+  const balls = await uni(
+      p,
+      `const out = []; for (const x of await U.items.list('cluster', 0, 400)) for (const [a, b] of x.facts()) if (/^(Distance|Half|Mass|Stars)/.test(a)) out.push([x.id, a, String(b)]); return out;`,
+    ),
+    fine = balls.filter(x => !rough(x[2]));
+  check('no cluster is given finer than it is known', balls.length > 800 && !fine.length, [balls.length, fine.slice(0, 5)]);
   // a ball of stars: at first a glow, then its stars
   const ball = await uni(
     p,

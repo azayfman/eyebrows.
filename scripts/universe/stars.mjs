@@ -514,21 +514,34 @@ async function stars(dir) {
     console.log(`${tier.name}: ${ids.length} stars, ${all.length} cubes`);
   });
   console.log(`${index.n} stars in ${index.cubes.length} cubes and ${index.files.length} files, ${(bytes / 1e6).toFixed(1)} MB`);
-  const byHip = new Map(hyg.filter(s => s.hip).map(s => [s.hip, s]));
+  const as = exact(hyg);
+  Object.assign(index.as, as);
+  save('core/stars-index.json', JSON.stringify(index), false);
+  core(hyg, spectra(dir));
+  named(hyg, own);
+}
+/** Only the small file with the better temperatures: the large ones stay as they are. */
+async function heat(dir) {
+  const { hyg } = await gather(dir);
+  exact(hyg);
+  core(hyg, spectra(dir), true);
+}
+/** What is known better of the stars of Hipparcos goes into them. Returns where a distance comes from that has not been measured. */
+function exact(hyg) {
+  const as = {},
+    byHip = new Map(hyg.filter(s => s.hip).map(s => [s.hip, s]));
   for (const [hip, name, w, text] of NOTES) {
     const s = byHip.get(hip);
     if (!s) throw new Error('No star HIP ' + hip);
     s.note = { ...w, name, text };
     if (w.d) s.d = w.d;
   }
-  for (const [hip, d] of Object.entries(LOST)) if (byHip.get(+hip).d === d) index.as['star:' + hip] = 'guess';
-  for (const [hip, [d, as]] of Object.entries(PLACED)) {
+  for (const [hip, d] of Object.entries(LOST)) if (byHip.get(+hip).d === d) as['star:' + hip] = 'guess';
+  for (const [hip, [d, by]] of Object.entries(PLACED)) {
     byHip.get(+hip).d = d;
-    if (as) index.as['star:' + hip] = as;
+    if (by) as['star:' + hip] = by;
   }
-  save('core/stars-index.json', JSON.stringify(index), false);
-  core(hyg, spectra(dir));
-  named(hyg, own);
+  return as;
 }
 
 const round = (v, n = 4) => (v ? +v.toPrecision(n) : 0);
@@ -664,7 +677,7 @@ export function spectra(dir) {
  * The stars of HYG, exact, in one file. The temperatures in it are those of the first version, mostly from the colour. What is known better
  * (stars-heat.mjs) stands in a small file of its own: the large one would otherwise be in Git once more.
  */
-function core(hyg, read) {
+function core(hyg, read, onlyHeat = false) {
   const list = hyg.filter(s => s.hip && s.d).sort((a, b) => a.hip - b.hip),
     n = list.length,
     f = new Float32Array(n * 3),
@@ -725,6 +738,7 @@ function core(hyg, read) {
   console.log(
     `${better.length} of them with a better temperature, ${unsure.length} without one, ${bare.length} small, ${dusty.length} behind dust, ${soot.length} of carbon, ${swings.length} that pulse, ${(small / 1e3).toFixed(0)} kB`,
   );
+  if (onlyHeat) return;
   const head = Buffer.alloc(4);
   head.writeUInt32LE(n);
   const size = save('core/stars-hip.bin.gz', Buffer.concat([head, planes([f, v, t, hip])]));
@@ -925,6 +939,6 @@ function saveClusters(flocks) {
 const [dir, ...parts] = process.argv.slice(2);
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   if (!dir || !existsSync(dir)) throw new Error('Which folder holds the downloads?');
-  const all = { stars, figures };
-  for (const [name, f] of Object.entries(all)) if (!parts.length || parts.includes(name)) await f(dir);
+  const all = { stars, figures, heat };
+  for (const [name, f] of Object.entries(all)) if (parts.length ? parts.includes(name) : name !== 'heat') await f(dir);
 }

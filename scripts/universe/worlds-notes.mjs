@@ -481,7 +481,7 @@ export const BETTER = {
   'USco CTIO 108 b': { pl_eqt: '2350' },
   'HIP 99770 b': { pl_eqt: '1300' },
   'PZ Tel b': { pl_eqt: '2700' },
-  'SR 12 AB c': { pl_eqt: '2600' },
+  'SR 12 AB c': { pl_eqt: '2600', pl_orbsmax: '980' }, // the distance: Wu and others 2022 (WIDE in js/universe/layers/worlds.js until the next build)
   // found by the pull on their stars, and seen later: the archive gives the warmth of their own light here as well.
   // Nowak and others 2020 (GRAVITY), Matthews and others 2024 (Webb)
   'bet Pic c': { seen: true },

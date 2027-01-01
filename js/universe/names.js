@@ -112,8 +112,15 @@ const OF = new Map(
       .flatMap((w, i, all) => (i % 2 ? [] : [[w, all[i + 1]]])),
   ),
   STAR = new RegExp(`^(?:v?\\* )?(${[...Object.keys(LETTER), ...GREEK.filter((_, i) => i % 2)].join('|')}|v|[a-z]{1,2}|)(?: ?0*(\\d+))? ([a-z]+(?: [a-z]{5,})?)((?: [a-z]{1,2})?)$`); // prettier-ignore
-/** The name of a star written out: "VY CMa" is VY Canis Majoris, "α Sco" Alpha Scorpii, "51 Peg b" 51 Pegasi b. null for anything else. */
+// The strongest radio source of a constellation bears the name of that, and not the one of its stars
+const RADIO = { cyg: 'cygnus', for: 'fornax', her: 'hercules', per: 'perseus', tau: 'taurus', vir: 'virgo' };
+/**
+ * The name of a star written out: "VY CMa" is VY Canis Majoris, "α Sco" Alpha Scorpii, "51 Peg b" 51 Pegasi b, and "Cyg A" the galaxy
+ * Cygnus A. null for anything else.
+ */
 function longhand(p) {
+  const radio = RADIO[/^([a-z]{3}) a$/.exec(p)?.[1]];
+  if (radio) return radio + ' a';
   const [, letter, no = '', of, part] = STAR.exec(p) || [];
   if (!of || (!letter && !no) || !(OF.has(of) || BEHIND.has(of))) return null;
   const s = `${LETTER[letter] || letter}${no} ${OF.get(of) || of}${part}`;
@@ -326,13 +333,6 @@ export const EVERYDAY = [
   ['star:32349', 'Dog star', 'Brightest star', 'Brightest star in the sky'],
   ['star:70890', 'Closest star', 'Nearest star', 'Next star', 'Closest star to the Sun', 'Neighbour star'],
   ['star:71683', 'Rigil Kent', 'Alpha Cen', 'Toliman A'],
-  // the strongest radio sources of a constellation
-  ['CygnusA', 'Cyg A'],
-  ['M1', 'Tau A'],
-  ['HerculesA', 'Her A'],
-  ['NGC1275', 'Per A'],
-  ['NGC1316', 'For A'],
-  ['M87', 'Vir A'],
   ['star:49669', 'Heart of the Lion'],
   ['star:80763', 'Heart of the Scorpion', 'Rival of Mars'],
   ['star:21421', 'Eye of the Bull'],

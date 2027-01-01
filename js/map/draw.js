@@ -27,14 +27,16 @@ const asPoints = d =>
 function classes(id, d) {
   if (d.parts) return d.parts.map(p => p.color);
   if (!d.colors || d.mean) return [];
-  const key = (d.kinds || LAYERS[id]?.key || []).map(k => k[0]);
-  return [...key, ...new Set(d.colors.filter(c => !key.includes(c)))];
+  const key = (d.key || d.kinds || LAYERS[id]?.key || []).map(k => k[0]),
+    there = new Set(d.colors),
+    l = [...key.filter(c => there.has(c)), ...[...there].filter(c => !key.includes(c))];
+  return l.length > 1 ? l : [];
 }
 /** What a group is, in words: how many, and what most of them are. */
 export function groupWords(id, d, props) {
   const total = d?.weight ? props.w : props.point_count,
     { name, what = lower(name.replace(/ \([^)]*\)$/, '')) } = LAYERS[id],
-    key = d?.kinds || LAYERS[id].key || [],
+    key = d?.key || d?.kinds || LAYERS[id].key || [],
     words = `${num(total)} ${d?.what || what}`;
   if (d?.mean) return `${words}, ${d.mean.words(props.m / props.point_count)}`;
   const l = classes(id, d || {})
@@ -242,7 +244,12 @@ export function drawer(map) {
       source: sid,
       filter,
       paint: {
-        'circle-color': steps ? ['step', mean, ...steps] : color,
+        // of several colours the one that most of it has
+        'circle-color': steps
+          ? ['step', mean, ...steps]
+          : colors.length
+            ? ['case', ...colors.flatMap((c, k) => [['>=', ['*', 2, ['get', 'k' + k]], ['max', 1, total]], c]), color]
+            : color,
         'circle-stroke-color': '#0b0910',
         'circle-stroke-width': 1.3,
         'circle-radius': ['interpolate', ['linear'], size, 0, 3.5, 3, 5.5, 6, 8],
@@ -283,7 +290,7 @@ export function drawer(map) {
   function points(id, sid, d, color) {
     const cluster = !d.nocluster && !d.arrows && !d.heat && (!!d.group || d.n > 120),
       colors = d.parts || (cluster && !d.weight) ? classes(id, d) : [],
-      how = `${cluster}${colors}${d.faded || ''}`;
+      how = `${cluster}${color}${colors}${d.faded || ''}`;
     if (map.getSource(sid) && made[sid] !== how) drop(sid);
     made[sid] = how;
     if (d.glow) light(sid + GLOW, d.glow);
@@ -315,6 +322,7 @@ export function drawer(map) {
           source: sid,
           // under a warmth only the strongest are dots; from close by all are
           filter: d.heat ? ['>=', ['get', 'h'], ['step', ['zoom'], 1, NEAR - 1, 0]] : ['!', ['has', 'point_count']],
+          ...(d.size && { layout: { 'circle-sort-key': ['-', 0, ['get', 's']] } }), // a small one is not hidden under a large one
           paint: {
             'circle-color': d.colors ? ['get', 'c'] : color,
             // small from far away, where many of them share a little room
@@ -328,7 +336,7 @@ export function drawer(map) {
             // under a glow they are only there to be pointed at
             'circle-opacity': d.glow ? 0 : d.size ? 0.5 : d.ring ? 0.25 : 0.95,
             'circle-stroke-opacity': d.glow ? 0 : 1,
-            'circle-stroke-color': d.ring && d.colors ? ['get', 'c'] : d.size || d.ring ? color : '#0b0910',
+            'circle-stroke-color': (d.ring || d.size) && d.colors ? ['get', 'c'] : d.size || d.ring ? color : '#0b0910',
             'circle-stroke-width': d.heat
               ? ['interpolate', ['linear'], ['zoom'], 2, 0.3, NEAR, 1.2]
               : d.ring
@@ -456,7 +464,8 @@ export function drawer(map) {
     drop,
     /** Draws a layer's data. sid: the source to put it in, the whole-world one unless told otherwise. */
     draw(id, d, sid = 'L-' + id) {
-      const { color } = LAYERS[id];
+      // things that all have one colour give it to their groups too, whatever the layer's own colour is
+      const color = d.colors?.length && !d.mean && d.colors.every(c => c === d.colors[0]) ? d.colors[0] : LAYERS[id].color;
       if (d.type === 'raster') picture(sid, d);
       else if (d.type === 'tiles') tiled(sid, d);
       else if (d.type === 'areas') areas(sid, d);

@@ -55,6 +55,13 @@ async function older(id, e) {
   ages.set(o.v, o.at);
   return o.v;
 }
+/* What a source says when it was asked too often. Some count by the day, and then a minute does not help. */
+export const limitWords = said =>
+  /\b(daily|per day|tomorrow|24 hours|this month|monthly)\b/i.test(said)
+    ? 'Its free requests for today are used up, try again tomorrow'
+    : /\b(hourly|per hour|next hour)\b/i.test(said)
+      ? 'Too many requests, try again in an hour'
+      : 'Too many requests, try again in a minute';
 /** opts: signal (stops it), as json|text|buffer, ttl ms, timeout ms, src (name for the Sources table), via 'relay' for sources without CORS, last: a name under which the newest answer is kept on this device and given when there is no other (see oldAt), heads(headers) sees the headers of every answer, plus fetch options */
 export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via, last, heads, ...init } = {}) {
   const key = (init.method || 'GET') + url + (init.body || ''),
@@ -108,11 +115,12 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
     if (!r.ok) {
       // the relay explains its own refusals; everything else gets a sentence by its number
       const own = via === 'relay' && r.headers.get('X-Relay') ? (await r.text().catch(() => '')).slice(0, 300) : '';
+      const why = r.status === 429 ? limitWords(await r.text().catch(() => '')) : '';
       const e = new Error(
         own
           ? 'Relay: ' + own
           : r.status === 429
-            ? 'Too many requests, try again in a minute'
+            ? why
             : r.status === 404
               ? 'Not found'
               : r.status === 401 || r.status === 403

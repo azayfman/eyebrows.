@@ -1,5 +1,7 @@
 data/cells/
 data/cells.new/
+data/surv/
+data/surv.new/
 node_modules
 .DS_Store
 .claude/

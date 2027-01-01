@@ -217,6 +217,7 @@ export function readingOf(img, add) {
                   .join(', ')}. `
               : '',
             'Select a part of it to use only that part.',
+            marked ? '' : ' In a whole picture words are easily left out: draw a box close round a sign to read all of it.',
           );
           found.append(textRow(t));
         } else

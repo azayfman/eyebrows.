@@ -97,7 +97,7 @@ await Promise.all([
         (await p.textContent('.seltitle')).includes('cdn.pictures.net'),
     );
     const apart = await p.evaluate(() =>
-      [...document.querySelectorAll('#glook .look')]
+      [...document.querySelectorAll('.lookgrp .look')]
         .filter(x => x.checkVisibility())
         .map(x => [x.querySelector('.t'), x.querySelector('small')].map(y => y.getBoundingClientRect()))
         .map(([a, b]) => Math.round(Math.max(b.left - a.right, b.top - a.bottom))),

@@ -346,6 +346,8 @@ function build() {
       S.viewData[id] = d;
       if (!same) D.draw(id, d, 'V-' + id);
       if (L.load) D.show('L-' + id, false);
+      S.state[id].near = true;
+      area.count(id);
       note(id, { busy: false, near: true, viewErr: null, stale: null, viewAt: Date.now() });
       follow(id);
     } catch (e) {
@@ -381,6 +383,9 @@ function build() {
     }
   });
 
+  /* Of the whole world all there are; of what is only loaded from close up, those in view. */
+  const howMany = (d, id) => area.seen(id) ?? d.total ?? d.n;
+
   /* ---- what is shown, as buttons on the map ---- */
   const shownHere = new Set(), // everything that was on since this section was opened, so that it can be brought back
     line = strip({
@@ -391,7 +396,7 @@ function build() {
   let away = null, // what "Hide all" took away
     lastMeasure;
   // how many, or the words that say more than a number; "on" is what the button itself says
-  const pillText = d => (d.text === 'on' ? '' : d.text || (d.total ?? d.n));
+  const pillText = (d, id) => (d.text === 'on' ? '' : d.text || howMany(d, id));
   function chips() {
     const M = MEASURES.find(m => m.id === (S.measure || lastMeasure)),
       l = Object.keys(LAYERS)
@@ -404,7 +409,7 @@ function build() {
             name: LAYERS[id].name,
             color: LAYERS[id].color,
             on: S.on.has(id),
-            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d) : '',
+            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d, id) : '',
           };
         });
     if (M) l.push({ id: 'choro', name: M.name, color: RAMP[4], on: !!S.measure });
@@ -693,7 +698,7 @@ function build() {
             ? 'loading'
             : !d
               ? ''
-              : d.text || num(d.total ?? d.n) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
+              : d.text || num(howMany(d, l.id)) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
       sub.className = 'sub' + (bad ? ' err' : '');
       sub.textContent = about(l);
       // buttons and colour keys are only made anew when they change, so that the keyboard does not lose its place
@@ -817,11 +822,19 @@ function build() {
   /* ---- right: selected, happening now, in this area ---- */
   const selB = h('div'),
     feedB = h('div'),
-    area = areaPanel(S, shown, (id, d, i) => {
-      const at = spotOf(d, i);
-      choose({ id, d, i });
-      map.easeTo({ center: at });
-    });
+    area = areaPanel(
+      S,
+      shown,
+      (id, d, i) => {
+        const at = spotOf(d, i);
+        choose({ id, d, i });
+        map.easeTo({ center: at });
+      },
+      id => {
+        rows[id]?.();
+        chips();
+      },
+    );
   const selP = panel('Selected', selB, {
       actions: btn('Deselect', () => select(null), 'sm ghost', { title: 'Let go of it. Escape does the same.' }),
       hide: false,
@@ -1270,7 +1283,7 @@ function build() {
       if (document.activeElement === canvas && spoke < moved) {
         const c = map.getCenter().wrap(),
           there = countryAt(c.lat, c.lng)?.n || 'open water';
-        say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.count(), 'item')} in view.`);
+        say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.items(), 'item')} in view.`);
       }
     }, 300),
   );

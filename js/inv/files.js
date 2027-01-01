@@ -210,6 +210,7 @@ export async function saveMenu(c, picture) {
       s: n ? `ZIP, ${plural(n, 'file')}` : 'ZIP',
       run: guard(async () => {
         toast('Preparing the copy…');
+        await G.flush(); // so that the file says when the case last changed
         const blob = await pack(c.id, [
           ['case.json', clean(c)],
           ['items.csv', csv(itemRows(c))],
@@ -223,7 +224,8 @@ export async function saveMenu(c, picture) {
     {
       t: 'Case without evidence files',
       s: 'JSON',
-      run: guard(() => {
+      run: guard(async () => {
+        await G.flush();
         save(file(c) + '.json', clean(c));
         if (!n) copied(c);
         toast(n ? `Saved without the ${plural(n, 'evidence file')} of this case. The full copy has them.` : 'Saved');
@@ -277,6 +279,7 @@ export async function openFile(f) {
   G.log(
     `Opened from ${f.name}: ${plural(G.M.c.nodes.length, 'item')}${zipped ? `, ${plural(files.length - lost.length, 'evidence file')}` : ''}${bad.length ? `. Not intact: ${bad.join(', ')}` : ''}`,
     bad.length > 0,
+    true,
   );
   if (bad.length || lost.length)
     modal(

@@ -433,6 +433,58 @@ const jobs = [
       return asked;
     });
     check('a small move does not ask OpenStreetMap again', near === 1, near);
+    /* the map leans, so the box around the view holds much more than one sees */
+    await p.evaluate(async () => {
+      Object.assign(L.LAYERS.flockother.view, {
+        load: async b => {
+          const at = (a, z, i) => a + ((z - a) * (i + 0.5)) / 40,
+            rows = Array.from({ length: 1600 }, (_, i) => [
+              at(b.getSouth(), b.getNorth(), i % 40),
+              at(b.getWest(), b.getEast(), Math.floor(i / 40)),
+            ]);
+          return {
+            ...L.points(
+              rows,
+              r => r[0],
+              r => r[1],
+              () => ({ title: 'One' }),
+            ),
+            total: 3200, // two at each place
+            many: l => l.length * 2,
+          };
+        },
+      });
+      S.viewData.flockother.box = null; // so that the part in view is asked for again
+      S.map.jumpTo({ pitch: 60, zoom: 14 });
+    });
+    const sameNumber = () =>
+      until(p, () => {
+        const of = (q, k) => [...document.querySelectorAll(q)].find(e => /Other Flock/.test(e.textContent))?.querySelector(k),
+          n = ['.pill', '.lay', '.side.r .row.nowrap'].map(
+            (q, i) => +of(q, ['.c', '.c', 'b'][i])?.textContent.replace(/\D/g, ''),
+          );
+        window.told = n.join();
+        return S.viewData.flockother?.n === 1600 && n[0] > 0 && n[0] < 3200 && n[1] === n[0] && n[2] === n[0];
+      });
+    check('the button, the list and the panel count what is in view, not the box around it', await sameNumber(), await p.evaluate(() => window.told)); // prettier-ignore
+    const first = await p.evaluate(() => window.told);
+    await p.evaluate(() => {
+      S.viewData.flockother.whole = false;
+      S.viewData.flockother.box = [-90, -360, 90, 360]; // nothing new is loaded, so only the counting can change it
+      S.map.jumpTo({ zoom: 15.5 });
+    });
+    check(
+      'and they count again after every move',
+      await until(
+        p,
+        was => {
+          const c = [...document.querySelectorAll('.pill')].find(e => /Other Flock/.test(e.textContent)).querySelector('.c');
+          return +c.textContent.replace(/\D/g, '') < +was.split(',')[0];
+        },
+        first,
+      ),
+      first,
+    );
 
     const moved = await p.evaluate(async () => {
       let lat = 10;
@@ -658,6 +710,19 @@ const jobs = [
       /^130 air quality sensors, on average 40 µg/.test(air?.[0]) && /255, ?152, ?0/.test(air[1]),
       air,
     );
+    await p.evaluate(async () => {
+      const d = await L.LAYERS.air.load();
+      L.LAYERS.air.load = async () => ({ ...d, mean: { ...d.mean, of: d.mean.of.map((_, i) => (i % 2 ? 9.6 : 9.9)) } });
+      await S.redraw('air');
+    });
+    check(
+      'an average of 9.75 is written as 10, so it has the colour of 10',
+      await until(p, () => {
+        const f = S.map.getLayer('L-air-c') && S.map.queryRenderedFeatures({ layers: ['L-air-c'] })[0];
+        return f && /255, ?213, ?79/.test(String(f.layer.paint['circle-color']));
+      }),
+      await group(),
+    );
     check(
       'a group of several kinds has a ring divided by share',
       await until(p, () => S.data.gdelt?.n > 120 && S.map.getLayer('L-gdelt-n') && S.map.listImages().some(x => /^ring(\|#[0-9a-f]{6}=\d+){5}$/.test(x))), // prettier-ignore
@@ -668,7 +733,15 @@ const jobs = [
       await p.evaluate(async () => {
         const { groupWords } = await import(new URL('js/map/draw.js', document.baseURI).href);
         return groupWords('gdelt', S.data.gdelt, { point_count: 12, k0: 9, k1: 3 });
-      }) === '12 world events in the news: 9 protest; 3 possible arrest or seizure', // prettier-ignore
+      }) === '12 world events in the news: 9 about protests; 3 about possible arrests or seizures', // prettier-ignore
+    );
+    check(
+      'in words that fit any number',
+      await p.evaluate(async () => {
+        const { groupWords } = await import(new URL('js/map/draw.js', document.baseURI).href),
+          cams = { colors: ['#c6ff4d', '#4fc3f7'] };
+        return [[10, 0, 10], [3, 1, 2]].map(([point_count, k0, k1]) => groupWords('cams', cams, { point_count, k0, k1 })).join(' | '); // prettier-ignore
+      }) === '10 live traffic cameras, all with pictures only | 3 live traffic cameras: 2 with pictures only; 1 with video', // prettier-ignore
     );
     check(
       'fires are a warmth from far away, with dots for strong ones only',

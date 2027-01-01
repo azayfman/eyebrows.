@@ -28,21 +28,31 @@ import { borders, countries, countryAt, byCode, STATES } from '../core/geo.js';
 import {
   FLED,
   LAYERS,
-  LOSS,
   MEASURES,
   SIGNALS,
   aidPlans,
   ioda,
-  lossName,
-  lossOf,
-  lossStep,
-  lossTime,
   newestFirst,
   openAppeals,
   outbreakNotices,
   paidShare,
+  recentDrops,
 } from './layers.js';
 import { maker, countNames } from './names.js';
+import {
+  LONGEST,
+  SIZE,
+  WITNESSES,
+  depth,
+  landName,
+  lasted,
+  leftOut,
+  losses,
+  ofOne,
+  percent,
+  sizeName,
+  sizeStep,
+} from './outages.js';
 import { routePlanner } from './route.js';
 import { wall } from './wall.js';
 import { kp } from './glow.js';
@@ -292,98 +302,116 @@ async function outages(ctx, arg) {
     put('ioda.span', st.span);
     return out.fill(() => read(st.cc, st.span), 'Reading the measurements…');
   };
-  const deep = x => Math.min(100, x.score / Math.max(1, x.duration / 60)),
-    read = async (cc, days) => {
-      const now = Math.floor(Date.now() / 6e5) * 600,
-        from = now - days * 86400,
-        back = Math.max(days, 90),
-        o = { timeout: 50000 };
-      const [sig, ev, sum] = await Promise.allSettled([
-        ioda(`signals/raw/country/${cc}?from=${from}&until=${now}&maxPoints=400`, o),
-        ioda(`outages/events?entityType=country&entityCode=${cc}&from=${now - back * 86400}&until=${now}&limit=60`, o),
-        ioda(`outages/summary?entityType=country&from=${from}&until=${now}`, o),
-      ]);
-      if (sig.reason && ev.reason && sum.reason) throw sig.reason;
-      const N = { bgp: 'var(--c1)', 'ping-slash24': 'var(--c2)', 'merit-nt': 'var(--c3)', gtr: '#e3c34d' };
-      const series = (sig.value?.data.flat() || [])
-        .filter(s => N[s.datasource])
-        .map(s => {
-          const top = Math.max(...s.values.filter(v => v != null)) || 1;
-          return {
-            name: SIGNALS[s.datasource],
-            color: N[s.datasource],
-            points: s.values.map((v, i) => [(s.from + i * s.step) * 1e3, v == null ? null : (v / top) * 100]),
-          };
-        });
-      return [
-        h('h3', 'Independent signals, as a share of their highest value'),
-        part(sig, 'The signals', () =>
-          series.length
-            ? lineChart({ series, fmt: v => v.toFixed(0) + '%', height: 170, label: 'Internet signals' })
-            : h('p', { class: 'note' }, 'No signals are measured for this country.'),
-        ),
+  const read = async (cc, days) => {
+    const now = Math.floor(Date.now() / 6e5) * 600,
+      from = now - days * 86400,
+      back = Math.max(days, 90),
+      o = { timeout: 50000 };
+    const [sig, ev, sum] = await Promise.allSettled([
+      ioda(`signals/raw/country/${cc}?from=${from}&until=${now}&maxPoints=400`, o),
+      // the others are asked about as well, because only they show which drops are a fault of the measuring
+      ioda(
+        `outages/events?entityType=country&entityCode=${[...new Set([cc, ...WITNESSES])]}&from=${now - back * 86400}&until=${now}&limit=5000`,
+        o,
+      ),
+      recentDrops(),
+    ]);
+    if (sig.reason && ev.reason && sum.reason) throw sig.reason;
+    const span = sum.value ? Math.round((sum.value.until - sum.value.from) / 86400) : 28,
+      N = { bgp: 'var(--c1)', 'ping-slash24': 'var(--c2)', 'merit-nt': 'var(--c3)', gtr: '#e3c34d' };
+    const series = (sig.value?.data.flat() || [])
+      .filter(s => N[s.datasource])
+      .map(s => {
+        const top = Math.max(...s.values.filter(v => v != null)) || 1;
+        return {
+          name: SIGNALS[s.datasource],
+          color: N[s.datasource],
+          points: s.values.map((v, i) => [(s.from + i * s.step) * 1e3, v == null ? null : (v / top) * 100]),
+        };
+      });
+    return [
+      h('h3', 'Independent signals, as a share of their highest value'),
+      part(sig, 'The signals', () =>
+        series.length
+          ? lineChart({ series, fmt: v => v.toFixed(0) + '%', height: 170, label: 'Internet signals' })
+          : h('p', { class: 'note' }, 'No signals are measured for this country.'),
+      ),
+      h(
+        'div',
+        { class: 'cols2' },
         h(
           'div',
-          { class: 'cols2' },
-          h(
-            'div',
-            h('h3', 'Past drops here, largest first'),
-            part(ev, 'The list of past drops', v =>
-              v.data.length
+          h('h3', 'Past drops here, largest first'),
+          part(ev, 'The list of past drops', v => {
+            const { own, left } = ofOne(cc, v.data || [], sum.value?.rows),
+              weak = x => x.datasource.startsWith('merit'),
+              hours = x => depth(x).h;
+            return [
+              own.length
                 ? table(
                     [
                       { t: 'Started', f: x => when(x.start * 1e3), sort: x => x.start },
                       {
                         t: 'Lasted',
-                        f: x =>
-                          x.duration < 5400 ? Math.round(x.duration / 60) + ' min' : (x.duration / 3600).toFixed(1) + ' h',
+                        f: x => (x.duration >= LONGEST ? 'Two weeks or more' : lasted(x.duration)),
                         sort: x => x.duration,
                       },
                       { t: 'Seen in', f: x => SIGNALS[x.datasource] || x.datasource },
-                      // the score is the share that was lost times the minutes
-                      { t: 'Fell by', n: 1, f: x => Math.round(deep(x)) + '%', sort: deep },
-                      { t: 'Size', f: x => lossName(x.score / 6000), sort: x => x.score },
+                      { t: 'Fell by', n: 1, f: x => percent(depth(x).deep), sort: x => depth(x).deep },
+                      { t: 'Size', f: x => (weak(x) ? 'Background only' : sizeName(x)), sort: x => (weak(x) ? -1 : sizeStep(x)) },
                     ],
-                    v.data.sort((a, b) => b.score - a.score),
+                    own.sort((a, b) => weak(a) - weak(b) || sizeStep(b) - sizeStep(a) || hours(b) - hours(a)),
                     { max: 25 },
                   )
-                : h('p', { class: 'note' }, `No drops recorded in the last ${back === 365 ? 'year' : back + ' days'}.`),
-            ),
-          ),
-          h(
-            'div',
-            h('h3', 'Biggest drops anywhere in this period'),
-            part(sum, 'The list of countries', v => {
-              const l = v.data
-                  .map(d => ({ name: d.entity.name, code: d.entity.code, ...lossOf(d.scores) }))
-                  .sort((a, b) => b.h - a.h),
-                weak = l.filter(x => x.weak && x.h >= 1).map(x => x.name);
-              return [
-                bars(
-                  l.filter(x => x.h > 0 && !x.weak).map(x => [x.name, x.h, null, x.code]),
-                  {
-                    fmt: v => `${lossName(v)}, ${lossTime(v)}`,
-                    len: v => (lossStep(v) + 1) / 4,
-                    onpick: r => {
-                      st.cc = r[3];
-                      sel.value = r[3];
-                      go();
-                    },
-                  },
-                ),
-                h('p', { class: 'fine' }, LOSS),
-                weak.length > 0 &&
-                  h(
+                : h(
                     'p',
-                    { class: 'fine' },
-                    `Only in background traffic, which often falls without an outage: ${weak.join(', ')}.`,
+                    { class: 'note' },
+                    `No drops of its own recorded in the last ${back === 365 ? 'year' : back + ' days'}.`,
                   ),
-              ];
-            }),
-          ),
+              left > 0 &&
+                h(
+                  'p',
+                  { class: 'fine' },
+                  `Left out: ${plural(left, 'drop')} that many countries had at the same moment. Then the fault is with the measuring.`,
+                ),
+            ];
+          }),
         ),
-      ];
-    };
+        h(
+          'div',
+          h('h3', `Biggest drops anywhere, last ${days === 1 ? '24 hours' : `${Math.min(days, span)} days`}`),
+          part(sum, 'The list of countries', ({ rows, until }) => {
+            const { lands, shared } = losses(rows, until - Math.min(days, span) * 86400, until),
+              sure = lands.filter(x => !x.weak),
+              weak = lands.filter(x => x.weak && depth(x.drops[0]).deep >= 20).map(x => landName(x.cc));
+            return [
+              days > span && h('p', { class: 'fine' }, `IODA lists all countries together for no more than ${span} days.`),
+              bars(
+                sure.map(x => [landName(x.cc), sizeStep(x.drops[0]), null, x.cc, x.drops[0]]),
+                {
+                  fmt: (_, [, , , , x]) => `${sizeName(x)}, ${percent(x.deep)} for ${lasted(x.secs)}`,
+                  len: v => (v + 1) / 4,
+                  onpick: r => {
+                    st.cc = r[3];
+                    sel.value = r[3];
+                    go();
+                  },
+                },
+              ),
+              h(
+                'p',
+                { class: 'fine' },
+                `The largest drop of each country: how much was gone, and for how long in this period. ${SIZE}`,
+              ),
+              shared && h('p', { class: 'fine' }, leftOut(shared, when) + '.'),
+              weak.length > 0 &&
+                h('p', { class: 'fine' }, `Only in background traffic, which often falls without an outage: ${weak.join(', ')}.`),
+            ];
+          }),
+        ),
+      ),
+    ];
+  };
   const sel = await countrySelect(st.cc, v => {
       st.cc = v;
       go();
@@ -1507,6 +1535,7 @@ async function appeals() {
               'div',
               l.length > 4 ? `${l.length} countries` : l.join(', ') || 'Not given',
               x.filed && h('div', { class: 'fine' }, `Filed under ${x.filed}`),
+              x.unsure && h('div', { class: 'fine' }, 'Filed here. Which countries it is for did not load'),
             );
           },
           sort: x => x.at[0]?.n || '',

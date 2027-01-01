@@ -7,8 +7,8 @@ import { countryFinder, properNames } from '../js/fusion/names.js';
 import { analyst, pickFor } from '../js/fusion/analyst.js';
 import { SRC, assess, digest, gaps, keyBelow, keyOf, mergeQuakes, rhythmOf, sureOf } from '../js/fusion/read.js';
 import { byCountry, stories } from '../js/fusion/stories.js';
-import { inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
-import { cuts } from '../js/map/outages.js';
+import { hasWord, inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
+import { apart, cuts, leftOut, losses, ofOne, sizeName, WITNESSES } from '../js/map/outages.js';
 const { check, done } = checks('fusion'),
   now = Date.now(),
   hour = 36e5,
@@ -124,6 +124,59 @@ check(
   );
   check('two lists that measured the same thing in one place are a link', spot.length === 1 && spot[0].items.length === 2, spot);
 }
+{
+  // another list joins a story by the event, never by a word in a place name
+  const g_ = new Set(['news']),
+    paper = (title, src, at = now - 5 * hour) => item('news', title, { src, at }),
+    press = (title, path) =>
+      item('gdelt', title, { kind: 'Possible', src: 'GDELT', links: [['Read the story', 'https://paper.test/' + path]] }),
+    l = named([
+      paper('Trump told that Cuban drones could target his Florida estate', 'A'),
+      paper('Cuban drones may target Florida estate, Trump briefed', 'B'),
+      paper('South Carolina senator doubts that Cuban drones could target the Florida estate', 'C'),
+      paper('Gunmen kill villagers in attack on a church in Mozambique', 'A'),
+      paper('Mozambique: church attack kills dozens of villagers', 'B'),
+      paper('Mayon volcano erupts, villages in the Philippines evacuated', 'A'),
+      paper('Philippines: thousands flee as Mayon volcano erupts', 'B'),
+      paper('Talks on the Middle East begin in Qatar', 'A'),
+      paper('Qatar hosts new talks on the Middle East', 'B'),
+      paper('Drugmaker Takeda hit by ransomware attack', 'A'),
+      paper('Ransomware attack stops production at Takeda', 'B'),
+      press('Possible violent crime: Myrtle Beach, South Carolina, United States', 'news/local/3-murder-sentences-handed-down'),
+      press(
+        'Possible violent crime: Orange County, Florida, United States',
+        'article/orange-county-family-murders-detective/748199',
+      ),
+      press('Possible arrest or seizure: Miami, Florida, United States', 'story/9415925/'),
+      press(
+        'Possible violent crime: Niassa, Niassa, Mozambique',
+        'story/94157/gunmen-kill-at-least-34-in-mozambique-church-attack/',
+      ),
+      press('Possible fighting: Maputo, Maputo, Mozambique', '2027/01/port-of-maputo-opens-new-terminal.html'),
+      item('volcanoes', 'Mayon, Philippines: new unrest', { kind: 'Volcano', src: 'Smithsonian' }),
+      item('volcanoes', 'Kanlaon, Philippines: new unrest', { kind: 'Volcano', src: 'Smithsonian' }),
+      item('who', 'Middle East respiratory syndrome (MERS) – Qatar', { kind: 'Outbreak', src: 'WHO' }),
+      item('ransom', 'Takeda named by Red John', { kind: 'Ransomware', src: 'ransomware.live', cc: ['Japan'] }),
+      item('ransom', 'Attack Gym named by Red John', { kind: 'Ransomware', src: 'ransomware.live', cc: ['Japan'] }),
+    ]),
+    s = stories(l),
+    also = re =>
+      s
+        .find(g => re.test(g.name))
+        ?.items.filter(x => !g_.has(x.feed))
+        .map(x => x.title.replace(/^[^:]*: /, '').slice(0, 12))
+        .join('|');
+  check('a crime in a place with a word of the headline is no part of the story', also(/drones/) === '', also(/drones/));
+  check('a press report joins the story that its article is about', also(/church/) === 'Niassa, Nias', also(/church/));
+  check(
+    'of several volcanoes only the one in the headlines',
+    /^Mayon/.test(s.find(g => /Mayon/.test(g.name))?.items.find(x => x.feed === 'volcanoes')?.title) &&
+      !also(/Mayon/).includes('|'),
+    also(/Mayon/),
+  );
+  check('a disease with a region in its name is no part of talks there', also(/Middle East/) === '', also(/Middle East/));
+  check('a ransomware claim joins when the headlines name the victim', also(/Takeda/) === 'Takeda named', also(/Takeda/));
+}
 check('a country in several sources is in the list by country', byCountry(news).find(x => x.name === 'Cuba')?.items.length === 3);
 
 /* what is said when a source failed */
@@ -160,6 +213,29 @@ check('without knowing how far back the outlets go it does not speak of three da
     'three days are only named when all its outlets were kept that long',
     /news sources in the last three days/.test(assess(big, all({ news: { n: 1, at: now, from: from(90) } }))[0][1]) &&
       !/in the last three days/.test(assess(big, all({ news: { n: 1, at: now, from: from(20) } }))[0][1]),
+  );
+  // the countries of the last three days: only when all outlets go back that far
+  const lands = named([
+      item('news', 'Cuba talks', { src: 'A' }),
+      item('news', 'Mali votes', { src: 'B' }),
+      item('news', 'Chad floods', { src: 'C' }),
+    ]),
+    said = (from, off) =>
+      assess(lands, all({ news: { n: 3, at: now, from }, cyber: { n: 1, at: now, from: { D: iso(now - hour) } } }), off).find(x =>
+        /Countries named most/.test(x[1]),
+      )?.[1];
+  check(
+    'the line on countries says which sources do not reach back',
+    /collected so far, .*2 of the 4 news sources do not reach back 3 days yet/.test(
+      said({ A: iso(now - 90 * hour), B: iso(now - 9 * hour), C: iso(now - 90 * hour) }),
+    ),
+    said({ A: iso(now - 90 * hour), B: iso(now - 9 * hour), C: iso(now - 90 * hour) }),
+  );
+  const whole = Object.fromEntries(['A', 'B', 'C'].map(k => [k, iso(now - 90 * hour)]));
+  check(
+    'and speaks of three days when all do. A list that is switched off does not count',
+    /^Countries named most in the headlines of the last three days: [^.]*\.$/.test(said(whole, new Set(['cyber']))),
+    said(whole, new Set(['cyber'])),
   );
   // the chart: outlet A goes back a week, outlet B only a few hours
   const r = rhythmOf(
@@ -262,7 +338,40 @@ check(
   check('and by its people', find('Japanese ransomware').all.length === 1 && find('cuba strike').all.length === 2);
   check('words in quotation marks stand together', find('"cuba strikes"').all.length === 1 && !find('"strikes cuba"').all.length);
   check('nothing found stays nothing', !find('zebra').all.length && !find('zebra').some.length);
-  check('the word being typed may be unfinished', searchItems(l, searchTerms('hav', land, { typing: true })).all.length === 1);
+  check(
+    'a word that nobody writes does not hide the items with the others',
+    find('cuba strikes trmup').some.length === 2 && String(find('cuba strikes trmup').none.map(t => t.say)) === 'trmup',
+    find('cuba strikes trmup'),
+  );
+  check('also with one other word only', find('cuba zebra').some.length === 2, titles(find('cuba zebra').some));
+  const typed = q => searchItems(l, searchTerms(q, land, { typing: l })).all;
+  check('the word being typed may be unfinished', typed('hav').length === 1);
+  check('until it is there as a whole word', typed('car').length === 0 && typed('fal').length === 1);
+}
+/* the forms of a word */
+for (const [w, yes, no] of [
+  ['hospital', 'hospitals', 'hospitality hospitable'],
+  ['hospitals', 'hospital', 'hospitality'],
+  ['store', 'stores stored', 'storm story storage'],
+  ['mine', 'mines mining miners', 'minister minor min'],
+  ['plane', 'planes', 'plan plans planet'],
+  ['planned', 'plan plans planning', 'plane'],
+  ['here', 'here', 'her heritage heroes'],
+  ['strikes', 'strike striking', 'strict'],
+  ['eruption', 'erupts erupted eruptions', ''],
+  ['quake', 'earthquake earthquakes', ''],
+  ['cyber', 'cyberattacks cybersecurity', ''],
+  ['bank', 'banks banking', 'bankrupt'],
+  ['banned', 'ban bans banning', 'bank'],
+  ['economy', 'economic economies', ''],
+  ['war', 'wars', 'warns warm'],
+  ['news', 'news', 'new'],
+]) {
+  const wrong = [
+    ...yes.split(' ').filter(t => t && !hasWord(item('news', `The ${t} today`, { src: 'A' }), w)),
+    ...no.split(' ').filter(t => t && hasWord(item('news', `The ${t} today`, { src: 'A' }), w)),
+  ];
+  check(`"${w}" finds its own forms and no other word`, !wrong.length, wrong);
 }
 
 /* the subject of a headline */
@@ -279,13 +388,15 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
 /* internet outages: what IODA measures, without the noise */
 {
   const t = now / 1e3,
-    row = (cc, ago, minutes, datasource = 'bgp') => ({
+    // IODA's score is the share that was lost, in per cent, times the minutes
+    row = (cc, ago, minutes, datasource = 'bgp', deep = 30) => ({
       location: 'country/' + cc,
       start: t - ago * 3600,
       duration: minutes * 60,
       datasource,
-      score: 1,
+      score: deep * minutes,
     }),
+    codes = (n, from = 0) => Array.from({ length: n }, (_, i) => 'Z' + String.fromCharCode(65 + from + i)),
     l = cuts(
       [
         row('LY', 30, 300),
@@ -295,14 +406,56 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
         row('PY', 50, 30, 'ping-slash24'),
         row('BR', 60, 600, 'merit-nt'),
         row('VE', 200, 600),
-        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map(c => row(c, 70, 90)),
+        row('MO', 45, 600, 'bgp', 4), // a small part of it for long is no news
+        // one who reports the routes is silent: a little less everywhere. Or the computer that asks has a fault: everybody seems gone
+        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map((c, i) => row(c, 70 + i / 60, 90, 'bgp', 5 + i)),
+        ...codes(25).map(c => row(c, 90, 90, 'ping-slash24', 92)),
       ],
       t,
     ),
     cc = l.map(x => x.cc[0]);
   check('an outage counts from an hour on, or when two measurements show it', String(cc.sort()) === 'LY,PY', cc);
   const ly = l.find(x => x.cc[0] === 'LY');
-  check('two drops shortly after each other are one outage', /for 6 hours/.test(ly.text) && /Libya/.test(ly.title), ly);
+  check(
+    'two drops shortly after each other are one outage, and it says how deep it was',
+    /30% fewer\), for 6 hours/.test(ly.text) && /Libya/.test(ly.title),
+    ly,
+  );
+  const cable = cuts(
+    ['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => row(c, 20, 90, 'ping-slash24', 25)),
+    t,
+  );
+  check(
+    'a deep drop that a few countries share is a broken cable, not a fault',
+    cable.length === 7 && cable.every(x => /6 other countries fell at the same moment/.test(x.text)),
+    cable[0],
+  );
+  const all = [
+      ...codes(25).map((c, i) => row(c, 238, 238 * 60, 'bgp', 1 + i / 2)), // began long before and goes on
+      row('LY', 30, 12 * 60, 'bgp', 40), // half of it lies in the last 24 hours
+      row('LY', 5, 20, 'bgp', 60),
+      row('PR', 50, 50 * 60, 'merit-nt', 80),
+      row('MK', 36 * 24, 36 * 24 * 60, 'ping-slash24', 26), // one whose end was not seen
+    ],
+    day = losses(all, t - 86400, t);
+  check(
+    'only the part of a drop inside the period counts, and what 25 countries share is left out',
+    day.lands.map(x => x.cc + x.weak).join() === 'LYfalse,PRtrue' &&
+      day.lands[0].drops.map(x => [sizeName(x), Math.round(x.deep), x.secs / 3600].join()).join(';') ===
+        'Large,40,6;Large,60,' + 1 / 3 &&
+      day.shared.n === 25,
+    day,
+  );
+  const said = leftOut(day.shared, x => new Date(x).getUTCDate());
+  check('and that is told', /^Left out: 25 countries that fell by 1 to 13% together/.test(said), said);
+  check('a drop ends after two weeks when nobody saw its end', !losses(all, t - 7 * 86400, t).lands.some(x => x.cc === 'MK'));
+  // of one country: those asked about with it show what was no drop of its own
+  const one = ofOne('ER', [...['ER', ...WITNESSES.slice(0, 7)].map(c => row(c, 900, 60, 'bgp', 12)), row('ER', 700, 60)]);
+  check('the drops of one country do not hold those that all had', one.left === 1 && one.own.length === 1, one);
+  check(
+    'a country is counted once, however many drops it has',
+    apart(Array.from({ length: 30 }, () => row('LY', 10, 60))).own.length === 30,
+  );
 }
 
 /* the built-in analyst */
@@ -370,8 +523,60 @@ r = ask('Japanese rocket launches');
 check('a day that is not fixed is said to be so', /around .*day not fixed yet/.test(r.t) && r.items.length === 1, r);
 {
   const m = new Date(now + 90 * 24 * hour).toLocaleString('en', { month: 'long' });
-  r = ask(`launches in ${m}`);
-  check('a month is understood', r.items?.length === 1 && /Far away/.test(r.items[0].title) && r.t.includes(`in ${m}:`), r);
+  for (const q of [`launches in ${m}`, `How many launches are planned in ${m}?`]) {
+    r = ask(q);
+    check(
+      `a month is understood: ${q}`,
+      r.items?.length === 1 && /Far away/.test(r.items[0].title) && r.t.includes(`planned in ${m}`),
+      r,
+    );
+  }
+}
+// the past: the list of launches that have flown, and what is said without it
+r = ask('Was there a rocket launch yesterday?');
+check(
+  'a question about the past is not answered with the future',
+  /^The list only holds launches that are still planned, so I cannot say what has flown\. The next one planned: .*Soon/.test(r.t),
+  r,
+);
+r = ask('rocket launches in the last week', all({ launches: { n: 3, at: now, flown: false } }));
+check('a list that could not be read is no "none"', /could not be read, so I cannot say/.test(r.t), r);
+{
+  const day = 24 * hour,
+    noon = new Date(now).setHours(12, 0, 0, 0) - day, // yesterday
+    flew = (title, at, more = {}) =>
+      item('launches', title, { kind: 'Launch', at, status: 'Launch Successful', cc: ['China'], ...more }),
+    with_ =
+      (...l) =>
+      q =>
+        analyst(q, { ...view(), items: [...pile, ...l] }),
+    q = with_(
+      flew('Vega-C, First', noon),
+      flew('Electron, Second', now - 5 * day, { status: 'Launch Failure', cc: ['New Zealand'] }),
+      flew('Long March, Third', now - 20 * day),
+    );
+  let a = q('Was there a rocket launch yesterday?');
+  check('yesterday is yesterday', a.items.length === 1 && /^1 launch yesterday, successful\./.test(a.t), a);
+  a = q('rocket launches in the last week');
+  check(
+    'a past week counts back',
+    a.items.length === 2 && /^2 launches in the last 7 days, 1 of them not a full success/.test(a.t),
+    a,
+  );
+  a = q('When was the last launch from New Zealand?');
+  check('the last one from a country', /^The last launch from New Zealand: Electron, Second/.test(a.t), a);
+  a = q('Any failed launches?');
+  check('failures', a.items.length === 1 && /Electron/.test(a.t), a);
+  a = with_(flew('Long March, Third', now - 4 * day))('Was there a rocket launch yesterday?');
+  check('none yesterday, and the last one is named', /^No launch yesterday.*The last one: Long March, Third/.test(a.t), a);
+  a = q('When is the next rocket launch?');
+  check(
+    'the next launch is still the soonest to come',
+    /^The next launch: .*Soon/.test(a.t) && !a.items.some(x => x.at < now),
+    a,
+  );
+  a = q('What did Apple launch this week?');
+  check('a launch of another kind is no rocket', !a.items?.some(x => x.feed === 'launches') && /Apple/.test(a.t), a);
 }
 r = ask('upcoming Falcon launches');
 check('so are other ways to ask for launches', r.items?.length === 2 && /Soon/.test(r.items[0].title), r);
@@ -383,6 +588,40 @@ check(
   r.items?.length === 1 && /Clinic/.test(r.items[0].title) && /line of business “Healthcare”/.test(r.t),
   r,
 );
+r = ask('Which hospitals were hacked?');
+check(
+  'the same when the question says hacked',
+  r.items?.length === 1 && /Clinic/.test(r.items[0].title) && /line of business “Healthcare”/.test(r.t),
+  r,
+);
+r = analyst('Which hospitals were hacked?', {
+  ...view(),
+  items: [...pile, item('ransom', 'Blue Inn named by Red John', { kind: 'Ransomware', cc: [], text: 'Hospitality. The claim.' })],
+});
+check('a hotel is no hospital', r.items.length === 1 && /Clinic/.test(r.items[0].title), r);
+for (const q of ['Was a hospital hit by a cyberattack?', 'ransomware against hospitals']) {
+  r = ask(q);
+  check(`so is "${q}"`, r.items?.length === 1 && /Clinic/.test(r.items[0].title), r);
+}
+/* what is new: in the words people use, with and without a subject */
+{
+  const back = { ...view(), first: false, since: now - 5 * hour, fresh: pile.slice(0, 3) };
+  for (const q of [
+    'What changed since I was last here?',
+    'What is new here?',
+    'What’s new?',
+    'what did I miss?',
+    'Has anything changed?',
+    'What came in while I was away?',
+    'What is new since my last visit?',
+  ]) {
+    const a = analyst(q, back);
+    check(`"${q}" gives what arrived since the last visit`, /^3 items arrived since /.test(a?.t) && a.items.length === 3, a);
+    check(`"${q}" on the first visit`, /^This is your first visit/.test(ask(q).t) && !ask(q).items, ask(q));
+  }
+  const a = analyst('What changed in Cuba since I was last here?', { ...back, fresh: pile.slice(2, 4) });
+  check('with a country: only the new items on it', /^Only what arrived since/.test(a.t) && a.items.length === 2, a);
+}
 r = ask('What is new with cholera?');
 check('what is new with one thing is a question about that thing', r.items?.length === 1 && /Cholera/.test(r.items[0].title), r);
 r = ask('What happened yesterday?');
@@ -563,6 +802,17 @@ parts.push(
       'it finds what only a report says',
       /Nothing recent\.[\s\S]*Older or small, 1[\s\S]*Gabon/.test(await find('whatsapp')),
       await find('whatsapp'),
+    );
+    t = await find('cuba talks tlaks');
+    check(
+      'a typing error does not empty the search, and is named',
+      /Nothing has all the words\. No item has “tlaks”\.[\s\S]*With only some of the words, 8/.test(t),
+      t.slice(0, 400),
+    );
+    check(
+      'not even when only an old entry is left',
+      /Older or small, with only some of the words, 1[\s\S]*Gabon/.test(await find('whatsapp tlaks')),
+      await find('whatsapp tlaks'),
     );
     await find('');
     // one subject only
@@ -748,6 +998,86 @@ await Promise.all(parts);
     await p.getByText('Answers come from matching and counting').isVisible(),
   );
   check('no page errors with Claude', !errs.length, errs);
+  await ctx.close();
+}
+for (const [what, more] of [
+  ['a desktop', { viewport: { width: 1360, height: 820 } }],
+  ['a phone', phone],
+]) {
+  // Claude's answer starts where it can be read, however long it gets
+  const ctx = await context(br, { answers, ...more });
+  await ctx.addInitScript(() => sessionStorage.setItem('hb.key.claude', 'sk-ant-made-up'));
+  const { p, errs } = await open(ctx, srv.base, '#/fusion'),
+    on = more === phone;
+  await p.waitForFunction(() => /Checked/.test(document.body.innerText), null, { timeout: 20000 });
+  if (on) await p.getByRole('tab', { name: 'Ask', exact: true }).click();
+  // where the newest element stands in the box that scrolls, in points
+  const place = sel =>
+      p.evaluate(sel => {
+        const e = [...document.querySelectorAll(sel)].at(-1);
+        let box = e.parentElement;
+        while (box.scrollHeight < box.clientHeight + 3 || !/auto|scroll/.test(getComputedStyle(box).overflowY))
+          box = box.parentElement;
+        const a = e.getBoundingClientRect(),
+          b = box.getBoundingClientRect();
+        return { top: a.top - b.top, under: b.bottom - a.bottom, high: a.height, box: b.height, at: box.scrollTop };
+      }, sel),
+    // on a phone the question box stays above the answers
+    stands = a => a.top >= -1 && a.top < (on ? 180 : 30),
+    long = ['- **Reported:** a line of an answer with the words that it takes to fill a line of it (Paper 1).\n'],
+    ask = async (q, paid) => {
+      await p.getByLabel('Ask the analyst').fill(q);
+      await p.getByRole('button', paid ? { name: 'Ask Claude instead' } : { name: 'Ask', exact: true }).click();
+    },
+    bills = n => p.waitForFunction(n => document.querySelectorAll('.chat .bill').length === n, n),
+    settled = () =>
+      p.evaluate(() => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(f)))));
+  let free;
+  answer = () => new Promise(ok => (free = () => ok(stream(sse(Array(24).fill(long[0]))))));
+  const write = async n => {
+    await p.waitForFunction(() => document.querySelector('.chat .spin'));
+    while (!free) await p.waitForTimeout(50);
+    const stop = await place('.chat .row:has(.spin) button');
+    free();
+    free = null;
+    await bills(n);
+    await settled();
+    return stop;
+  };
+  await ask('What happened in Cuba?');
+  await p.getByRole('button', { name: /^Ask Claude, (about \$|less)/ }).click();
+  let stop = await write(1),
+    a = await place('.chat .viaclaude');
+  check(`${what}: the Stop button is in sight while Claude works`, stop.top >= 0 && stop.under >= 0, stop);
+  check(`${what}: an answer under a free one is shown from its start`, a.high > a.box / 2 && stands(a), a);
+  await ask('What happened in Mali?', true);
+  stop = await write(2);
+  a = await place('.chat .turn');
+  check(`${what}: also when Claude is asked at once`, stop.top >= 0 && stop.under >= 0 && a.high > a.box / 2 && stands(a), [
+    stop,
+    a,
+  ]);
+  if (!on) {
+    // whoever scrolls away in the meantime is left there
+    await ask('What happened in Chad?', true);
+    await p.waitForFunction(() => document.querySelector('.chat .spin'));
+    await p.locator('.chat .turn').last().hover();
+    await p.mouse.wheel(0, -400);
+    const was = (await place('.chat .turn')).at;
+    await p.waitForFunction(was => {
+      let box = document.querySelector('.chat');
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      return box.scrollTop < was - 100 || box.scrollTop === 0;
+    }, was);
+    await settled();
+    const at = (await place('.chat .turn')).at;
+    await write(3);
+    check('a reader who scrolls is left alone', Math.abs((await place('.chat .turn')).at - at) < 60, [
+      at,
+      await place('.chat .turn'),
+    ]);
+  }
+  check(`no page errors with a long answer on ${what}`, !errs.length, errs);
   await ctx.close();
 }
 {

@@ -29,7 +29,16 @@ check('no shader has an open bracket', shaders > 40 && !open_.length, [shaders, 
 
 const site = await serve(),
   br = await browser({ maps: true }),
-  ctx = await context(br, { viewport: { width: 900, height: 600 } });
+  ctx = await context(br, {
+    viewport: { width: 900, height: 600 },
+    // the clouds of the day, and maps for a closer look: a picture of one dot
+    answers: {
+      'gibs.earthdata.nasa.gov': {
+        contentType: 'image/gif',
+        body: Buffer.from('R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', 'base64'),
+      },
+    },
+  });
 await ctx.addInitScript(() => localStorage.setItem('hb.universe.level', '"low"'));
 const { p: page, errs: wrong } = await open(ctx, site.base, '#/astro/universe');
 page.on('console', m => m.type() === 'error' && wrong.push(m.text()));

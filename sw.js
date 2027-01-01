@@ -314,6 +314,7 @@ const LATER = [
   'js/universe/small/towns.js',
   'js/universe/space.js',
   'js/universe/universe.js',
+  'js/universe/watch.js',
   // universe end
 ];
 const root = new URL('./', location.href),

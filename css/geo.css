@@ -166,6 +166,26 @@
     min-width: 130px;
   }
 }
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  /* the buttons above the map in one row, and when the picture was taken below them */
+  .gwrap.geo .gbar > .way {
+    display: contents;
+  }
+  .gwrap.geo .gbar > .way > p {
+    order: 1;
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .gwrap.geo .gbar > .way > p:empty {
+    display: none;
+  }
+  .gwrap.geo .gbar > .way > p {
+    min-height: 36px; /* two lines at once, or the map would move when the answer comes */
+  }
+  .gwrap.geo .gbar > .way > .row:has(select, .note) {
+    flex: 1 1 100%;
+  }
+}
 .picbar:empty {
   display: none;
 }
@@ -254,7 +274,7 @@ select.far {
   .desk:has(> .gwrap.geo.low) .panel :is(form, [role='status']) {
     scroll-margin-top: calc(31vh + 10px);
   }
-  .gwrap.geo:has(.maplibregl-popup) .btn.bigger {
+  .gwrap.geo:has(.maplibregl-popup, .ghint:not([hidden])) .btn.bigger {
     visibility: hidden; /* it would lie over the text about a place */
   }
   .btn.bigger:not([hidden]) {
@@ -500,6 +520,25 @@ audio.sound {
 }
 .ghint[hidden] {
   display: none;
+}
+/* while measuring on a phone: the length, and beside or below it what to press */
+.ghint:has(.gmeas) {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.ghint .gmeas {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+.ghint .row {
+  margin-left: auto;
+}
+.ghint .gmeas:has(details:not([open])) + .row {
+  margin-top: -28px; /* beside "Each part" */
+}
+.ghint summary {
+  width: fit-content;
+  padding: 8px 12px 8px 0;
 }
 .gwrap.drawing .maplibregl-canvas-container {
   cursor: crosshair;

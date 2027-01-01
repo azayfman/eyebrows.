@@ -199,9 +199,12 @@ SA 27.95 34.56 Tiran
 AE 25.232 54.222 Sir Bu Nair
 AX 59.80306 21.26806 an islet off Åland
 BN 4.88496 115.04343 Lilipan
+BR -0.46196 -50.82362 Salvador, in the mouth of the Amazon
+BR -0.9475 -51.0662 Ituquara
 BZ 16.1088 -88.269 Hunting Cay
 CA 46.87862 -56.08894 Green Island
 CL -54.92425 -67.32993 Delia
+CN 18.32338 108.95255 Xigu, whose corner was at sea
 CN 26.25185 119.82583 Tai Yu
 EC -3.41056 -80.26827 Vacas
 EH 23.872 -15.785 Herne

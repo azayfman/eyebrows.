@@ -129,10 +129,11 @@ export default {
 
     /** AU from the Sun, or null: not launched yet, or it is over. */
     const where = (c, d) => {
-      const v = K.craftAt(c, d, goalAt);
-      if (!v || K.how(c, d) !== 'there') return v;
+      const v = K.craftAt(c, d, goalAt),
+        state = v && K.how(c, d);
+      if (state !== 'there' && state !== 'start') return v;
       // it is there; where exactly nobody publishes in advance, so it gets a quiet round of its own
-      const planet = E.byId(c.then),
+      const planet = E.byId(state === 'start' ? 'earth' : c.then),
         r = (3.2 * (planet ? planet.r : goal(c.then)?.r || 0) + 60) / AU,
         w = ((d * 24) / (planet ? 53 : 170)) % 1;
       return [
@@ -210,13 +211,20 @@ export default {
               speed = q && d - step > c.p[0][0] ? (length(q.map((x, k) => x - (u || v)[k])) * AU) / step / 86400 : 0,
               host = at && (at.id === 'moon' ? E.LUNA : E.byId(at.id)),
               near = host && ({ moon: 'the Moon', earth: 'the Earth' }[at.id] || host.n),
-              years = (d - firstDay(c)) / 365.25;
+              years = (d - firstDay(c)) / 365.25,
+              state = K.how(c, d),
+              // far from the day on which the orbit was measured, nobody knows how high it is this minute
+              sure = state !== 'orbit' || K.known(c, d);
             return [
-              ['From the Earth', say(away)],
-              ['Radio takes', `${lightTime(away)} to reach us`],
+              ...(state === 'start'
+                ? []
+                : [
+                    ['From the Earth', say(away)],
+                    ['Radio takes', `${lightTime(away)} to reach us`],
+                  ]),
               ['From the Sun', say(length(v) * AU)],
-              ...(at ? [[`Above ${near}`, say(length(u) * AU - host.r)]] : []),
-              ...(speed ? [['Speed', `${few(speed)} km a second around ${near || 'the Sun'}`]] : []),
+              ...(at && sure ? [[`Above ${near}`, say(length(u) * AU - host.r)]] : []),
+              ...(speed && sure ? [['Speed', `${few(speed)} km a second around ${near || 'the Sun'}`]] : []),
               ['Launched', `${day(c.launch)}${years > 1 ? `, ${Math.floor(years)} years before` : ''}`],
               ['Built by', c.who],
               ['Place', fate(c, d)],

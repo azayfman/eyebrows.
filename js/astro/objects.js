@@ -1,7 +1,7 @@
 // Everything that can be selected in Astro: what it is called, where it is on a day, and how exact that is.
 import { snap } from '../core/net.js';
 import { day, fold, num } from '../core/dom.js';
-import { craftAt, how, outside } from './craft.js';
+import { craftAt, how, known as placed, outside } from './craft.js';
 import { brightOn, brightness, cometAt, closest, needs, readComets } from './comets.js';
 import * as E from './ephem.js';
 
@@ -257,9 +257,9 @@ export function exact(id, d) {
         ? o.x.by
           ? "Within 100 km of JPL's path"
           : "Mostly within 5,000 km of JPL's path, up to 50,000 km close to a planet"
-        : w === 'soon' || w === 'over'
-          ? ''
-          : 'An estimate';
+        : where(id, d)
+          ? 'An estimate'
+          : '';
   }
   if (o.type === 'rock') {
     const p = o.x[12];
@@ -296,13 +296,19 @@ export function seen(id, d) {
 }
 /** Right ascension and declination of things that stay in place. */
 export const fixed = o => (o.type === 'messier' ? [o.x[6], o.x[7]] : o.type === 'extra' ? [o.x[2], o.x[3]] : [o.x[0], o.x[1]]);
-/** The planet, Moon or asteroid that a craft is close to, as text. */
+/** The planet, Moon or asteroid that a craft is close to, as text, and how far its ground is, if that is known on this day. */
 export function company(c, d) {
   const v = where(c.id, d);
   if (!v) return '';
   const list = [...E.PLANETS.map(p => p.id), 'moon', !E.byId(c.then) && hostOf(c)].filter(Boolean),
-    best = list.map(id => [id, Math.hypot(...where(id, d).map((x, i) => x - v[i])) * E.AU]).sort((a, b) => a[1] - b[1])[0];
-  return best[1] < 1.5e7 ? `${nameOf(best[0])}, about ${num(+best[1].toPrecision(2))} km away` : '';
+    [id, far] = list.map(id => [id, Math.hypot(...where(id, d).map((x, i) => x - v[i])) * E.AU]).sort((a, b) => a[1] - b[1])[0],
+    high = far - (find(id).x.r || 0),
+    w = how(c, d);
+  if (far > 1.5e7) return '';
+  return (
+    shortName(id) +
+    (w === 'there' || (w === 'orbit' && !placed(c, d)) || high <= 0 ? '' : `, about ${num(+high.toPrecision(2))} km away`)
+  );
 }
 /** A name for JPL's own pages: "433", "2010 BT56", "1P" or "C/2026 O1". */
 export const jplName = id =>

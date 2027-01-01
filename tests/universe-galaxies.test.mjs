@@ -232,6 +232,16 @@ check(
     times === 6 && / about six times closer/.test(known.HCG92.text),
     [times, known.HCG92.text],
   );
+  // and "so many times as wide as our disc" goes with the width in the facts. The Milky Way is 100,000 light years wide there, r is in kpc
+  const word = { 'one and a half times': 1.5, twice: 2, 'five times': 5, 'six times': 6 },
+    wide = Object.entries(known).flatMap(([id, k]) => {
+      const m = /([a-z ]+?) as wide as (?:our|the Milky Way)/.exec(k.text || '');
+      const n = m && word[Object.keys(word).find(w => m[1].endsWith(w))],
+        r = m && list.find(g => g[0] === id)?.[fields.indexOf('r')];
+      return m ? [[id, m[1], n, (2 * r * 3.26156) / 100]] : [];
+    }),
+    off = wide.filter(([, , n, real]) => !(Math.abs(n / real - 1) < 0.15));
+  check('how much wider than the Milky Way a galaxy is goes with its width', wide.length >= 4 && !off.length, [wide.length, off]);
 }
 
 /* ---- in a browser ---- */

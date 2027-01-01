@@ -18,6 +18,8 @@ export const NAMES = {
   surv: 'Surveillance cameras',
   devices: 'Flock equipment, and cameras planned or removed',
   contractors: 'Companies with US contracts',
+  eucontracts: 'Large contracts in the European Union',
+  ukcontracts: 'Large contracts in the United Kingdom',
   sanctions: 'Sanctions lists',
   cables: 'Undersea cables',
   ooni: 'Censorship reports',

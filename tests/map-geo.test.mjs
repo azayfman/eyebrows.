@@ -7,6 +7,17 @@ const { check, done } = checks('map-geo'),
   // OpenStreetMap's search, as it answers for a park: extent is west, north, east, south
   c = await context(b, {
     answers: {
+      'q=Example%20Tower': {
+        // the same park twice, some hundred metres apart, and one of that name in the next town
+        features: [
+          [-88.3, 36.3, 'Paris'],
+          [-88.301, 36.302, 'Paris'],
+          [-88.35, 36.35, 'Nextville'],
+        ].map(([x, y, city]) => ({
+          geometry: { coordinates: [x, y] },
+          properties: { name: 'Example Tower Park', city, state: 'Tennessee', country: 'United States', countrycode: 'US' },
+        })),
+      },
       'photon.komoot.io': {
         features: [
           {
@@ -401,6 +412,36 @@ const park = await p.evaluate(async () => {
 });
 check('a park found outside is shown whole', park?.box?.join() === '-111.15,44.13,-109.82,45.11' && park.zoom < 9, park);
 
+const parts = await p.evaluate(async () => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+    near = async (...at) => {
+      const c = await g.nearestCity(...at);
+      return `${c.name} ${c.d.toFixed(1)}`;
+    };
+  return {
+    parks: (await g.findPlaces('Example Tower')).map(x => `${x.name}, ${x.sub}`),
+    eiffel: await near(48.8583, 2.2945),
+    kreuzberg: await near(52.4987, 13.403),
+    square: await near(40.758, -73.9855),
+    issy: await near(48.8245, 2.2743),
+  };
+});
+check(
+  'one place that the search outside has twice is offered once, and the one in the next town stays',
+  parts.parks.filter(x => /Example/.test(x)).join('; ') ===
+    'Example Tower Park, Paris, Tennessee, United States; Example Tower Park, Nextville, Tennessee, United States',
+  parts.parks,
+);
+// kilometres to the middle of each city as GeoNames has it
+check(
+  'the nearest city is a city and no part of one, and a town beside a large city stays what it is',
+  /^Paris 4\.\d$/.test(parts.eiffel) &&
+    /^Berlin 2\.\d$/.test(parts.kreuzberg) &&
+    /^New York City \d\.\d$/.test(parts.square) &&
+    /^Issy-les-Moulineaux 0/.test(parts.issy),
+  parts,
+);
+
 /* ---- the ruler ---- */
 const m = await p.evaluate(async () => {
   const { areaOf, shapesOf, shortest } = await import(new URL('js/map/measure.js', document.baseURI).href),
@@ -461,7 +502,7 @@ const m = await p.evaluate(async () => {
 check('Seattle, Los Angeles and Miami hold 2.9 million km²', Math.abs(m.three / 2.93e6 - 1) < 0.01, m.three);
 check('an eighth of the globe is an eighth of the globe', Math.abs(m.eighth / 63.76e6 - 1) < 0.005, m.eighth);
 check('an area round the pole is not the rest of the world', m.cap > 2e7 && m.cap < 4e7, m.cap);
-check('one degree at the equator', Math.abs(m.deg / 12364 - 1) < 0.005, m.deg);
+check('one degree at the equator', Math.abs(m.deg - 12308.78) < 0.01, m.deg); // GeographicLib
 check('London to Tokyo goes over the far north', m.top > 69 && m.top < 73 && m.steps > 90, m);
 check('Sydney to Santiago goes far south, in one piece over the date line', m.low < -60 && m.jump < 20, m);
 check(
@@ -473,7 +514,7 @@ check(
 );
 check(
   'each part of a way has its length in its middle',
-  JSON.stringify(m.parts) === '[["1112 km",[5,0]],["1112 km",[10,5]]]',
+  JSON.stringify(m.parts) === '[["1113 km",[5,0]],["1106 km",[10,5]]]',
   m.parts,
 );
 check(

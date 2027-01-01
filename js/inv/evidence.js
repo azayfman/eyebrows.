@@ -1,6 +1,7 @@
 // Fingerprints of files, and all evidence of a case as one ZIP file (without compression, so any program opens it).
 import { csv } from '../core/dom.js';
 import { idb } from '../core/store.js';
+import { inflate } from './inflate.js';
 
 const STEP = 8 * 1024 * 1024, // read this much at a time
   WHOLE = 64 * 1024 * 1024, // up to this size the browser's own SHA-256 gets the file in one piece
@@ -187,9 +188,15 @@ export async function zip(files, seen) {
   return new Blob([...out, ...index, end.buffer], { type: 'application/zip' });
 }
 
-/** The files in a ZIP as Map(path -> Blob). Reads the index first, so a big file is not loaded as a whole. */
-export async function unzip(blob, most = Infinity) {
+const ROOM = 2e9, // bytes that a case copy may unpack to; what lies in it unpacked takes no room of its own and does not count
+  TEXT = 100e6; // and the longest list of a case
+/**
+ * The files in a ZIP as Map(path -> Blob). Reads the index first, so a big file is not loaded as a whole.
+ * only: unpacks just the files with such a path. most: bytes that they may have together.
+ */
+export async function unzip(blob, { only, most = Infinity } = {}) {
   const bad = () => new Error('This is not a ZIP file, or it is damaged.'),
+    large = () => new Error('What is inside this ZIP file is too large to open here.'),
     from = Math.max(0, blob.size - 66000),
     tail = new DataView(await blob.slice(from).arrayBuffer());
   let e = tail.byteLength - 22;
@@ -201,6 +208,7 @@ export async function unzip(blob, most = Infinity) {
   if (start + size > blob.size) throw bad();
   const v = new DataView(await blob.slice(start, start + size).arrayBuffer()),
     out = new Map();
+  let room = ROOM;
   for (let i = 0, o = 0; i < n; i++) {
     if (o + 46 > v.byteLength || v.getUint32(o, true) !== 0x02014b50) throw bad();
     const how = v.getUint16(o + 10, true),
@@ -211,19 +219,31 @@ export async function unzip(blob, most = Infinity) {
       at = v.getUint32(o + 42, true),
       local = new DataView(await blob.slice(at, at + 30).arrayBuffer());
     o += 46 + len + v.getUint16(o + 30, true) + v.getUint16(o + 32, true);
-    if (path.endsWith('/')) continue;
-    // a small ZIP can unpack to many times its size
-    if ((most -= full) < 0) throw new Error('What is inside this ZIP file is too large to open here.');
+    if (path.endsWith('/') || (only && !only.test(path))) continue;
     if (local.byteLength < 30 || local.getUint32(0, true) !== 0x04034b50) throw bad();
     const body = at + 30 + local.getUint16(26, true) + local.getUint16(28, true),
       raw = blob.slice(body, body + packed);
+    // a small ZIP can unpack to many times its size, and the size that it gives can be a lie
+    if ((most -= Math.max(full, how ? 0 : raw.size)) < 0) throw large();
     // a ZIP that another program packed again is usually compressed
     if (how === 0) out.set(path, raw);
-    else if (how === 8 && globalThis.DecompressionStream)
-      out.set(path, await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob());
-    else throw new Error(`“${path}” is packed in a way this page cannot read. Save the ZIP again without compression.`);
+    else if (how === 8 && globalThis.DecompressionStream) {
+      if ((room -= full) < 0)
+        throw new Error('What is inside this ZIP file is too large to open here. Save the ZIP again without compression.');
+      const b = await inflate(raw, 'deflate-raw', full);
+      if (!b)
+        throw new Error(
+          `There is more in “${path}” than this ZIP file says. It is damaged, or it was made to bring down programs that open it, so it was not opened.`,
+        );
+      out.set(path, b);
+    } else throw new Error(`“${path}” is packed in a way this page cannot read. Save the ZIP again without compression.`);
   }
   return out;
+}
+/** The text of a case out of a ZIP. */
+export async function caseText(b) {
+  if (b?.size > TEXT) throw new Error('The case in this file is too large to open here.');
+  return b?.text();
 }
 
 /** How much room something takes, as 12 kB or 3.4 MB. */
@@ -273,10 +293,8 @@ export const pack = async (id, more = [], seen) => zip([...more, ...evidenceEntr
 /** Reads such a ZIP. files are ready for idb.put('files', { ...f, case: id }); bad: names that are missing or no longer fit their fingerprint. */
 export async function unpack(blob, seen) {
   const all = await unzip(blob),
-    texts = new Map(),
     { files, bad } = await evidenceIn(all, '', seen);
-  for (const [path, b] of all) if (!/(^|\/)evidence\//.test(path) && b.size < 256e6) texts.set(path, await b.text());
-  return { all, texts, files, bad };
+  return { all, text: await caseText(all.get('case.json')), files, bad };
 }
 /** The evidence under dir among the unpacked files of a ZIP. */
 export async function evidenceIn(all, dir = '', seen) {

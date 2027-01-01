@@ -736,7 +736,7 @@
   }
   /* the picture takes what the two bars above it leave. There is nothing below: the time has a button in the picture */
   .astro.whole .sky .stage {
-    height: max(300px, calc(100dvh - 162px));
+    height: max(300px, calc(100dvh - 162px - var(--radio, 0px)));
   }
   .astro.whole .viewtabs {
     flex-wrap: nowrap;
@@ -1072,7 +1072,7 @@
 
 @media (max-height: 500px) and (pointer: coarse) {
   .astro.whole .sky .stage {
-    height: max(210px, calc(100dvh - 110px));
+    height: max(210px, calc(100dvh - 110px - var(--radio, 0px)));
   }
   .astro.whole .viewtabs {
     padding-block: 5px;

@@ -1117,6 +1117,84 @@ check(
 );
 r = await run('vin', 'vehicle', 'ZZZCM82633A004353', { decodevinvalues: { Results: [{ Make: '' }] } });
 check('a number the register does not know', /does not know/.test(r.note) && !r.items.length, r);
+/* a Dutch number plate. The answer has the form of those of opendata.rdw.nl on 1 January 2027; the vehicle is made up. */
+const WAGEN = {
+  kenteken: '99XXX9',
+  voertuigsoort: 'Personenauto',
+  merk: 'VOLKSWAGEN',
+  handelsbenaming: 'VOLKSWAGEN PASSAT VARIANT',
+  vervaldatum_apk: '20010526',
+  inrichting: 'stationwagen',
+  aantal_zitplaatsen: '5',
+  eerste_kleur: 'BLAUW',
+  tweede_kleur: 'Niet geregistreerd',
+  aantal_cilinders: '4',
+  cilinderinhoud: '1395',
+  datum_eerste_toelating: '20160830',
+  datum_eerste_tenaamstelling_in_nederland: '20190102',
+  wam_verzekerd: 'Nee',
+  export_indicator: 'Ja',
+  openstaande_terugroepactie_indicator: 'Ja',
+  tellerstandoordeel: 'Onlogisch',
+};
+r = await run('plate', 'vehicle', '99 xxx 9', {
+  'm9d7-ebf2.json?kenteken=99XXX9': [WAGEN],
+  '8ys7-d773.json?kenteken=99XXX9': [{ brandstof_omschrijving: 'Benzine' }, { brandstof_omschrijving: 'Elektriciteit' }],
+});
+check(
+  'a Dutch number plate: what the vehicle looks like, in English',
+  r.facts.Vehicle === 'Volkswagen Passat Variant' &&
+    r.facts.Colour === 'Blue' &&
+    r.facts['Type of vehicle'] === 'Car' &&
+    r.facts.Body === 'Estate car' &&
+    r.facts['First registered'] === '30 Aug 2016' &&
+    r.facts['In the Netherlands since'] === '2 Jan 2019' &&
+    r.facts.Engine === '1.4 litres, 4 cylinders, petrol and electric' &&
+    r.items[0].label === 'Volkswagen' &&
+    /Hold this against the vehicle in the photo/.test(r.note) &&
+    /names no owner/.test(r.note),
+  r,
+);
+check(
+  'and what is odd about it',
+  r.facts['Inspection (APK)'] === 'Ran out on 26 May 2001' &&
+    r.facts.Insured === 'No' &&
+    /has left/.test(r.facts.Exported) &&
+    /repair/.test(r.facts['Open recall']) &&
+    /turned back/.test(r.facts['Distance driven']),
+  r.facts,
+);
+r = await run('plate', 'vehicle', '88-XXX-8', {
+  'm9d7-ebf2': [
+    {
+      ...WAGEN,
+      merk: 'BMW',
+      handelsbenaming: '320I',
+      eerste_kleur: 'ZWART',
+      tweede_kleur: 'WIT',
+      vervaldatum_apk: '20990526',
+      inrichting: 'iets nieuws',
+      datum_eerste_tenaamstelling_in_nederland: '20160830',
+    },
+  ],
+  '8ys7-d773': bad,
+});
+check(
+  'two colours, a word without a translation, and a part that did not answer',
+  r.facts.Vehicle === 'BMW 320I' &&
+    r.facts.Colour === 'Black and white' &&
+    r.facts.Body === 'iets nieuws (Dutch)' &&
+    /^Valid until 26 May 2099/.test(r.facts['Inspection (APK)']) &&
+    !r.facts['In the Netherlands since'] &&
+    r.failed.length === 1,
+  r,
+);
+r = await run('plate', 'vehicle', '77-XXX-7', { 'm9d7-ebf2': [] });
+check('a plate the register does not know', /does not know 77-XXX-7\. Check each letter/.test(r.note) && !r.items.length, r);
+r = await run('plate', 'vehicle', '1HGCM82633A004352', {});
+check('a VIN is no plate, and nobody is asked', r.skipped && /looks like 18-BXP-9/.test(r.note), r);
+r = await run('vin', 'vehicle', '99-XXX-9', {});
+check('and a plate is no VIN', r.skipped && /17 characters of the VIN/.test(r.note), r);
 /* European numbers, as vPIC answered on 31 December 2026: often without a make, or with nothing at all. The makers' codes are those
    of the lists that go with ISO 3780. */
 r = await run('vin', 'vehicle', 'WDB1240231B123456', {

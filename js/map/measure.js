@@ -1,17 +1,14 @@
 // Measuring on a map: distance and direction along a line of points, and the area inside them.
 import { h, set, btn } from '../core/dom.js';
-import { km, compass } from '../core/geo.js';
+import { compass } from '../core/geo.js';
+import { EVEN, evenSin, onward, way } from '../core/earth.js';
 import { area, dist, imperial } from '../core/units.js';
 
-const R = 6371.0088,
-  rad = d => (d * Math.PI) / 180,
-  deg = r => (r * 180) / Math.PI;
+const rad = d => (d * Math.PI) / 180;
+/** The shortest way from a to b, both [lon, lat]: { km, az }, on the real, flattened Earth. */
+export const leg = (a, b) => way([a[1], a[0]], [b[1], b[0]]);
 /** Compass direction from a to b in degrees, both [lon, lat], as you would set off. */
-export function heading(a, b) {
-  const y = Math.sin(rad(b[0] - a[0])) * Math.cos(rad(b[1])),
-    x = Math.cos(rad(a[1])) * Math.sin(rad(b[1])) - Math.sin(rad(a[1])) * Math.cos(rad(b[1])) * Math.cos(rad(b[0] - a[0]));
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-}
+export const heading = (a, b) => leg(a, b).az;
 /**
  * The shortest way through a line of [lon, lat] points, with a point at least every `step` km: a map draws straight lines between
  * points, and on a globe that is a detour. Longitudes go on past 180, so that the line stays in one piece at the date line.
@@ -24,32 +21,29 @@ export function shortest(p, step = 100) {
     };
   p.forEach((b, i) => {
     const a = p[i - 1],
-      way = i ? km(a[1], a[0], b[1], b[0]) : 0,
-      n = Math.ceil(way / step),
-      w = way / R; // as an angle
-    if (n > 1 && Math.sin(w) > 1e-9) {
-      const at = ([x, y]) => [Math.cos(rad(y)) * Math.cos(rad(x)), Math.cos(rad(y)) * Math.sin(rad(x)), Math.sin(rad(y))],
-        [u, v] = [at(a), at(b)];
-      for (let k = 1; k < n; k++) {
-        const [s, t] = [Math.sin((1 - k / n) * w) / Math.sin(w), Math.sin((k / n) * w) / Math.sin(w)],
-          [x, y, z] = u.map((q, j) => q * s + v[j] * t);
-        add(deg(Math.atan2(y, x)), deg(Math.atan2(z, Math.hypot(x, y))));
-      }
+      { km, az } = i ? leg(a, b) : { km: 0 },
+      n = Math.ceil(km / step);
+    for (let k = 1; k < n; k++) {
+      const [y, x] = onward([a[1], a[0]], az, (km * k) / n);
+      add(x, y);
     }
     add(b[0], b[1]);
   });
   return out;
 }
-/** Area inside [lon, lat] points on the globe whose sides are the shortest ways, in km². The smaller part counts as the inside. */
+/** Area inside [lon, lat] points on the Earth whose sides are the shortest ways, in km². The smaller part counts as the inside. */
 export function areaOf(p) {
-  const ring = shortest([...p, p[0]], 50);
+  const ring = shortest([...p, p[0]], 50),
+    half = ring.map(c => Math.tan(Math.asin(evenSin(c[1])) / 2));
   let s = 0;
   for (let i = 1; i < ring.length; i++) {
-    const [a, b] = [ring[i - 1], ring[i]];
-    s += rad(b[0] - a[0]) * (2 + Math.sin(rad(a[1])) + Math.sin(rad(b[1])));
+    const wide = rad(ring[i][0] - ring[i - 1][0]),
+      [u, v] = [half[i - 1], half[i]];
+    // what lies between the south pole and this side: as far as the equator, and from there on
+    s += wide + 2 * Math.atan2(Math.sin(wide / 2) * (u + v), Math.cos(wide / 2) * (1 + u * v));
   }
-  const inside = Math.abs((s * R * R) / 2);
-  return Math.min(inside, 4 * Math.PI * R * R - inside);
+  const inside = Math.abs(s * EVEN * EVEN);
+  return Math.min(inside, 4 * Math.PI * EVEN * EVEN - inside);
 }
 /**
  * What a ruler draws for its points, as it is measured: the area inside them (k: 'a'), the way through them ('l'), and the points
@@ -60,9 +54,8 @@ export function shapesOf(p, words) {
     out = p.map(c => f('Point', c, 'p'));
   if (words)
     for (let i = 1; i < p.length; i++) {
-      const [a, b] = [p[i - 1], p[i]],
-        way = km(a[1], a[0], b[1], b[0]);
-      if (way > 0) out.push(f('Point', shortest([a, b], way / 1.9)[1], 't', words(way)));
+      const { km, az } = leg(p[i - 1], p[i]);
+      if (km > 0) out.push(f('Point', onward([p[i - 1][1], p[i - 1][0]], az, km / 2).reverse(), 't', words(km)));
     }
   if (p.length > 1) out.unshift(f('LineString', shortest(p), 'l'));
   if (p.length > 2) {
@@ -162,7 +155,7 @@ export function measurer(map, { changed } = {}) {
   function draw() {
     undo.disabled = clear.disabled = !p.length;
     let total = 0;
-    const legs = p.slice(1).map((b, i) => km(p[i][1], p[i][0], b[1], b[0]));
+    const legs = p.slice(1).map((b, i) => leg(p[i], b).km);
     legs.forEach(l => (total += l));
     set(
       out,

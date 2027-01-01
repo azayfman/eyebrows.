@@ -46,7 +46,7 @@ export const flown = code => (seen.get(code) || []).map(p => p.slice(0, 2));
 
 /* ---- where its flight usually goes ---- */
 const routes = new Map(); // call sign -> what adsbdb says, or null when it does not know the flight
-/** "BAW117" is the 117 of an airline. Call signs of private and military aircraft are never asked for. */
+/** "BAW117" is the 117 of an airline. Private aircraft call themselves by their number plate and are never asked for. */
 export const isFlight = sign => /^[A-Z]{3}\d{1,4}[A-Z]{0,2}$/.test(sign || '');
 export const routeOf = sign => routes.get(sign);
 export async function askRoute(sign) {

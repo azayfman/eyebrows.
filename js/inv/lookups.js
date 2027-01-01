@@ -1,4 +1,4 @@
-import { byCode, vinChecks } from '../core/numbers.js';
+import { byCode, plateOf, vinChecks } from '../core/numbers.js';
 import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural, serverState } from '../core/dom.js';
@@ -11,6 +11,7 @@ import { record, whoisPage } from './rdap.js';
 import { BYHAND, SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
 import { watchlists, icij, wikidata, openalex, gleif, sec, siteOwner, spend, littlesis } from './companies.js';
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
+import { dutchPlate } from './rdw.js';
 import {
   clean,
   bare,
@@ -2026,7 +2027,12 @@ def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t)
       }
     : { items: air ? [air] : [], note: 'adsbdb does not know this aircraft.' };
 });
-def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', async (n, t) => {
+const isPlate = n => !!plateOf(n.label, true);
+def('plate', ['vehicle'], 'Transport', 'Dutch number plate: make, colour and dates', 'RDW', dutchPlate, {
+  fits: isPlate,
+  why: () => 'This is no Dutch number plate. One looks like 18-BXP-9.',
+});
+const vinLookup = async (n, t) => {
   const v = clean('vehicle', n.label),
     { land, maker } = byCode(v),
     ask = t.ask('NHTSA vPIC', `https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/${Q(v)}?format=json`, { ttl: 864e5 }),
@@ -2119,6 +2125,11 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
       .filter(Boolean)
       .join(' '),
   };
+};
+def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', vinLookup, {
+  fits: n => !isPlate(n),
+  why: () =>
+    'This is a number plate. This lookup needs the 17 characters of the VIN, which stand on the frame and in the papers.',
 });
 export const LOOKUPS = L,
   byId = id => L.find(l => l.id === id),
@@ -2188,6 +2199,8 @@ export const outs = n => {
     );
   if (k === 'crypto' && !isName(n))
     o.push(['Blockchair', `https://blockchair.com/search?q=${q}`], ['Chainabuse', `https://www.chainabuse.com/address/${q}`]);
+  if (k === 'vehicle' && isPlate(n))
+    o.push(['RDW, the Dutch register', `https://ovi.rdw.nl/default.aspx?kenteken=${clean(k, n.label).replace(/-/g, '')}`]);
   if (k === 'aircraft')
     o.push(
       ['ADS-B Exchange', `https://globe.adsbexchange.com/?reg=${q}`],

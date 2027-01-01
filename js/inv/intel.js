@@ -33,7 +33,7 @@ const T = {
       ['person', 'Public figure', 'Full name', ['wdperson', 'openalex', 'lists', 'icij', 'wiki', 'news']],
       ['email', 'Email address', 'name@example.org', ['todomain', 'leaks']],
       ['phone', 'Phone number', '+44 20 …', ['phone']],
-      ['vehicle', 'Vehicle number (VIN)', '1HGCM82633A004352', ['vin']],
+      ['vehicle', 'Vehicle', 'VIN, or a Dutch plate such as 18-BXP-9', ['vin', 'plate']],
     ],
   ],
   network: [
@@ -263,7 +263,7 @@ export function intelTab(id) {
           also && btn('Search it as: vehicle number', () => elsewhereAsk('identity', also.kind, text), 'sm'),
         );
         const ids = ck.filter(c => c[1].checked).map(c => c[0]);
-        const no = numberOf(text) || (cur[0] === 'vehicle' ? numberOf('VIN ' + text) : null);
+        const no = numberOf(text) || (cur[0] === 'vehicle' ? numberOf('VIN ' + text) || numberOf('NL ' + text) : null);
         if (no?.kind === cur[0]) return numbered(text, ids, '', no);
         res.run(cur[0], clean(cur[0], text), ids, { why: byName(cur, text) });
       };

@@ -204,13 +204,13 @@ const jobs = [
     await board.getByRole('tab', { name: 'Plan a route' }).click();
     await until(p, () => !S.map.isMoving());
     /* given up first */
-    await board.getByRole('button', { name: 'Pick From (A) on the map' }).click();
+    await board.getByRole('button', { name: 'Pick on the map: A' }).click();
     const hint = p.getByRole('group', { name: 'Choose a spot on the map' });
     await hint.waitFor();
     check(on + 'it says what to press', /From \(A\).*spot on the map/s.test(await hint.innerText()), await hint.innerText());
     await p.keyboard.press('Escape');
     check(on + 'Escape gives up', (await hint.isHidden()) && (await A.inputValue()) === '' && (await board.isVisible()));
-    await board.getByRole('button', { name: 'Pick From (A) on the map' }).click();
+    await board.getByRole('button', { name: 'Pick on the map: A' }).click();
     await hint.waitFor();
     await until(p, () => !S.map.isMoving());
     const at = await p.evaluate(() => S.map.project([-100, 40]));
@@ -219,7 +219,7 @@ const jobs = [
     check(on + 'nothing else was chosen by that press', await p.evaluate(() => !S.sel));
     check(on + 'the board is there again', await board.getByRole('button', { name: 'Find the quietest way' }).isVisible());
     check(on + 'A stands on the map', (await ends())?.[0][0] === 'A', await ends());
-    await board.getByRole('button', { name: 'My position for To (B)' }).click();
+    await board.getByRole('button', { name: 'My position: B' }).click();
     check(on + '“My position” is the end', await until(p, () => document.querySelectorAll('.routeform input')[1].value === 'My position')); // prettier-ignore
     await board.getByRole('button', { name: 'Find the quietest way' }).click();
     check(on + 'a way is found between the two', await says(/0 readers.*Quietest way/), await board.innerText());

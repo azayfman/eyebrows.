@@ -96,6 +96,7 @@ export async function sensors() {
     ),
     note: wrong.size ? `${num(wrong.size)} sensors are left out, because they do not fit those around them at all` : '',
     colors: rows.map(r => color(r[2])),
+    figures: rows.map(r => Math.round(r[2])),
     mean: {
       of: rows.map(r => r[2]),
       steps: [0, 10, 36, 56, 126, 226].map((v, i) => [v, LAYERS.air.key[i][0]]),
@@ -131,6 +132,7 @@ export async function cities() {
     frame: s.updated + hour, // the same copy says something else an hour later
     nocluster: true,
     colors: l.map(r => color(r[4])),
+    figures: l.map(r => r[4]),
     grow: [0, 3.2, 3, 4.6, 10, 7, 16, 10],
   };
 }

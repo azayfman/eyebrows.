@@ -1,7 +1,8 @@
 // The box "Find a layer" at the top of the list of layers, and the buttons for the layers that were switched on lately.
 import { h, set, btn, fold } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { LAYERS, swatch } from './layers.js';
+import { LAYERS } from './layers.js';
+import { swatch } from './marks.js';
 
 const KEY = 'layers.lately';
 /** Notes that the reader has switched a layer on. */

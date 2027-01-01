@@ -98,6 +98,7 @@ const what = h('input', {
     {
       class: 'goto top',
       role: 'search',
+      onclick: e => e.target === search && what.focus(), // a finger may land just beside the box
       onsubmit: e => {
         e.preventDefault();
         finder().then(f => f.enter(), lost);

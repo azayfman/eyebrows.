@@ -2,7 +2,8 @@
 import { h, set, btn, num, debounce, plural, compact } from '../core/dom.js';
 import { km } from '../core/geo.js';
 import { dist } from '../core/units.js';
-import { LAYERS, swatch } from './layers.js';
+import { LAYERS } from './layers.js';
+import { colorsOf, rainbow, swatch } from './marks.js';
 import { countNames, nameKey, runKey } from './names.js';
 
 /**
@@ -159,17 +160,19 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
   /* The kinds of things in view. A press on one shows only that kind, where its layer has others too. */
   function kinds(some, step) {
     const all = countNames(some, x => x.kind),
-      have = new Map(), // kind -> the layers that have it, each with its colour
+      have = new Map(), // kind -> the layers that have it, each with its colours
       many = new Map(); // layer -> its kinds
     for (const { id, kind, color } of some) {
       if (!kind) continue;
       const k = nameKey(kind);
       if (!have.has(k)) have.set(k, new Map());
       const of = have.get(k);
-      if (!of.has(id)) of.set(id, color);
-      else if (of.get(id) !== color) of.set(id, null); // its colours tell something else, such as how high an aircraft flies
+      (of.get(id) || of.set(id, new Set()).get(id)).add(color);
       (many.get(id) || many.set(id, new Set()).get(id)).add(k);
     }
+    // in the order of the key of its layer, so that the worst comes first
+    const dot = ([id, set]) =>
+      set.has(undefined) ? swatch(LAYERS[id], shown(id)) : rainbow(colorsOf(LAYERS[id], shown(id)).filter(c => set.has(c)));
     const one = ([kind, n], times) => {
         const from = [...have.get(nameKey(kind))].filter(([id]) => many.get(id).size > 1);
         if (!from.length) return line([kind, n], times);
@@ -185,7 +188,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
                 kind,
               ),
           },
-          h('span', { class: 'dot', style: { background: from[0][1] || swatch(LAYERS[from[0][0]]) } }),
+          h('span', { class: 'dot', style: { background: dot(from[0]) } }),
           h('span', { class: 'grow' }, kind),
           h('span', { class: 'mono' }, num(n * times)),
         );
@@ -253,7 +256,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
           h(
             'span',
             { class: 'row nowrap', style: { gap: '6px' } },
-            h('span', { class: 'dot', style: { background: swatch(l) } }),
+            h('span', { class: 'dot', style: { background: swatch(l, shown(l.id)) } }),
             l.name,
             h('b', n),
           ),

@@ -425,16 +425,17 @@
   "bytes": 88174
  },
  "orbiting": {
-  "updated": "2026-12-31T23:10:29.399Z",
+  "updated": "2027-01-01T02:53:21.022Z",
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
   "every": 12,
-  "count": 31811,
+  "count": 32452,
   "ok": true,
   "asOf": "2026-12-31",
-  "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way.",
-  "bytes": 3771753
+  "note": "Positions are worked out from the newest published orbits. They are good for about two weeks either way. 746 satellites are missing because nobody publishes their orbits. Most of them are military.",
+  "bytes": 3856302,
+  "v": 2
  },
  "cityair": {
   "updated": "2026-12-31T23:00:32.759Z",

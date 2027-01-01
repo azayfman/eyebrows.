@@ -31,7 +31,7 @@ const claimed = [
   { name: 'acme.com', site: 'acme.com', gang: 'gangthree', day: '2021-01-02', land: '' },
   { name: 'Müller Logistik GmbH', site: 'https://www.mueller-logistik.de/de', gang: 'gangtwo', day: '2022-02-03', land: 'DE' },
   // named by one web address, at another one
-  { name: 'acme-flanges.co.uk', site: 'flanges.acme-holding.com', gang: 'gangfour', day: '2025-09-03', land: 'GB' },
+  { name: 'fastflanges.co.uk', site: 'flanges.big-holding.com', gang: 'gangfour', day: '2025-09-03', land: 'GB' },
 ];
 await file('claims', packClaims(claimed));
 await file('news', [
@@ -466,6 +466,36 @@ check(
   r[0]?.Status === 'Offline' && r[1]?.Status === 'Not known now' && r[1]['Last online'] === '12 Mar 2026',
   r,
 );
+/* long texts are cut, each language in its own way */
+const cuts = await p.evaluate(async () => {
+  const { short } = await import('./js/inv/ask.js'),
+    zh = '今天天气很好我们一起去公园'.repeat(40),
+    link = 'see https://example.org/' + 'a-long-part/'.repeat(30);
+  return {
+    zh: short(zh).length,
+    spaced: short('台湾 新闻 ' + zh).length,
+    link: short(link),
+    words: short('one word after another '.repeat(20)),
+    numbers: ['1234567', '1,234,567', '12.3456'].flatMap(n =>
+      [2, 3, 4, 5].map(k => short('好'.repeat(200 - k) + n + zh).slice(200 - k)),
+    ),
+    whole: short('好'.repeat(195) + '12345' + zh).slice(195),
+    fits: short('short enough'),
+  };
+});
+check('a long text without spaces keeps its length when it is cut', cuts.zh > 195 && cuts.spaced > 195, cuts);
+check(
+  'a long address at the end is cut and not left out',
+  cuts.link.length > 195 && cuts.link.startsWith('see https://example.org/a-'),
+  cuts,
+);
+check(
+  'English ends after a whole word',
+  /(?:one|word|after|another) …$/.test(cuts.words) && cuts.words.length <= 202,
+  cuts.words,
+);
+check('no number is cut in two, a whole one stays', cuts.numbers.every(x => x === ' …') && cuts.whole === '12345 …', cuts);
+check('a short text stays as it is', cuts.fits === 'short enough', cuts.fits);
 r = await run('tor', 'ip', '192.168.1.5', {});
 check('a private address is not sent out', !asked.length && /private/.test(r.note), r);
 
@@ -510,9 +540,9 @@ check('ransomware: and so is one that has its web address as its name', r.items[
 r = await run('ransom', 'domain', 'shop.mueller-logistik.de');
 check('ransomware: a website by its registered name', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangtwo', r);
 for (const [kind, name] of [
-  ['domain', 'acme-flanges.co.uk'],
-  ['org', 'acme-flanges.co.uk'],
-  ['domain', 'www.flanges.acme-holding.com'],
+  ['domain', 'fastflanges.co.uk'],
+  ['org', 'fastflanges.co.uk'],
+  ['domain', 'www.flanges.big-holding.com'],
 ]) {
   r = await run('ransom', kind, name);
   check(`ransomware: a claim under one web address with another one beside it is found by both: ${name}`, r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangfour', r); // prettier-ignore

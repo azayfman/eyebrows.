@@ -127,6 +127,13 @@ const want = {
     'WVW ZZZ 1JZ XW 000001',
     '1HGCM82633A0O4352',
     'IHGCM82633AQ04352',
+    // number plates of the Netherlands
+    '18-BXP-9',
+    '9-XXX-99',
+    'X-999-XX',
+    'NL 18-BXP-9',
+    'NL AB-12-34',
+    'kenteken: 18bxp9',
   ],
   cve: ['cve-2024-3400'],
 };
@@ -313,6 +320,11 @@ const read = await p.evaluate(async () => {
       '1234 MAPLE AVE 90210',
       'US 50 AT SIXTY FOOT RD',
     ].map(x => ways(x).kinds.some(k => k === 'vehicle' || k === 'bank')),
+    plates: ['18-bxp-9', '18BXP9', 'ab1234', '12 ab 34', '1-abc-23', '999-XX-9'].map(x => read(x, 'vehicle').label),
+    // dates, parts and aircraft look like one, and are none without a word that says so
+    noPlate: ['3-MAY-24', 'AB-12-34', '18BXP9', 'G-650-ER', '12-34-56', 'N-123-AB', 'AB-123-CD', '18-BXP-99'].map(
+      x => ways(x).kinds[0] === 'vehicle',
+    ),
     sure: ways('BA117'),
     name: ways('Boeing'),
     two: ways('Jane Roe'),
@@ -336,6 +348,12 @@ check(
     /letter O as a zero/.test(read.vinWay.note),
   [read.vin, read.vinWay],
 );
+check(
+  'a Dutch number plate is read however it is typed, where it is said to be one',
+  read.plates.join() === '18-BXP-9,18-BXP-9,AB-12-34,12-AB-34,1-ABC-23,999-XX-9',
+  read.plates,
+);
+check('and what only looks like one is none', !read.noPlate.some(Boolean), read.noPlate);
 check(
   'a European vehicle number with an O or I in it is offered as one, with what was read into it',
   read.maybe.every(

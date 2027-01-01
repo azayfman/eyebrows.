@@ -104,6 +104,29 @@ export function vinOf(text, sure = false) {
     known = !!from.land && (whole.match(/\d/g) || []).length > 4 && grouped(bare, from);
   return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
 }
+/* The fourteen ways in which the Netherlands has put the six signs of a number plate. Vowels are in none since the fifth. */
+const PLATES =
+  'XX-99-99 99-99-XX 99-XX-99 XX-99-XX XX-XX-99 99-XX-XX 99-XXX-9 9-XXX-99 XX-999-X X-999-XX XXX-99-X X-99-XXX 9-XX-999 999-XX-9'.split(
+    ' ',
+  );
+/**
+ * A Dutch number plate as "16-RSL-9", or ''. sure: it is said to be one, so only its form counts. Otherwise it must be written with
+ * its dashes and in capitals, and be one of the newer ones, or have “NL” or “plate” in front: “AB-12-34” can be anything.
+ */
+export function plateOf(text, sure = false) {
+  const s = String(text).trim(),
+    read = x => {
+      const six = x.replace(/[\s.·-]/g, '').toUpperCase(),
+        form = /^[A-Z\d]{6}$/.test(six) && six.replace(/[A-Z]/g, 'X').replace(/\d/g, '9'),
+        at = PLATES.findIndex(p => p.replace(/-/g, '') === form);
+      let i = 0;
+      return at < 0 ? null : { at, plate: PLATES[at].replace(/[X9]/g, () => six[i++]) };
+    },
+    r = read(s);
+  if (r) return sure || (r.plate === s && r.at > 3 && !/[AEIOU]/.test(s)) ? r.plate : '';
+  const bare = s.replace(/^(?:(?:dutch|kenteken|number|licen[cs]e|plate|NL)\b[\s:#.-]*)+/i, '');
+  return bare === s ? '' : read(bare)?.plate || '';
+}
 /**
  * A text of seventeen signs, with an I, O or Q among them, that can be a vehicle number with a slip, as vinOf() gives it. European
  * numbers have no check character that could tell, so this is only good enough for an offer: “WVWZZZ1JZXW00O001” and

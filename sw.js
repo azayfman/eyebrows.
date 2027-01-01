@@ -169,6 +169,7 @@ const FILES = [
   'js/settings.js',
   'js/caselock.js',
   'js/inv/rdap.js',
+  'js/inv/rdw.js',
   'js/inv/registers.js',
   'js/inv/tabbar.js',
   'js/inv/toolbox.js',

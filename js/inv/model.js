@@ -1166,7 +1166,8 @@ function keepLink(n, e) {
 }
 /**
  * Links, watches and refusals of items that went into others now belong to those, and the items go. into: Map(number -> new number).
- * whose(number): what an answer of a link of that item is called by, when the link that is there says something else.
+ * whose(number): what an answer of a link of that item is called by, when the link that is there says something else. Gives the words of
+ * the links that led from one to the other.
  */
 function movedTo(into, whose) {
   const c = C(),
@@ -1174,6 +1175,7 @@ function movedTo(into, whose) {
     moves = e => into.has(e.a) || into.has(e.b);
   if (c.targets.some(t => into.has(t))) c.targets = [...new Set(c.targets.map(to))];
   const links = new Map(),
+    inner = new Set(),
     renewed = s => {
       const [a, b, ...l] = s.split('|');
       return linkKey(to(a), to(b), l.join('|'));
@@ -1185,6 +1187,7 @@ function movedTo(into, whose) {
     e.b = to(e.b);
     if (e.a === e.b) {
       keepLink(node(e.a), e);
+      if (e.label !== SAME) inner.add(e.label);
       continue;
     }
     if (e.was) e.was = e.was.map(renewed);
@@ -1196,6 +1199,7 @@ function movedTo(into, whose) {
   c.off = [...new Set(c.off.map(renewed))];
   c.edges = c.edges.filter(e => stay.has(e));
   c.nodes = c.nodes.filter(x => !into.has(x.id));
+  return [...inner];
 }
 /** Joins items into the first one. Nothing is lost: other names, answers that differ, sources, position and "watched" all move over. */
 export function merge(ids) {
@@ -1207,10 +1211,12 @@ export function merge(ids) {
   const other = new Set((n.facts['Also known as'] || '').split('; ').filter(Boolean));
   for (const o of others) absorb(n, o, other);
   alsoKnown(n, other, [n, ...others]);
-  movedTo(new Map(others.map(o => [o.id, k])), i => others.find(o => o.id === i).label.slice(0, 60));
+  const inner = movedTo(new Map(others.map(o => [o.id, k])), i => others.find(o => o.id === i).label.slice(0, 60));
   changed();
   pick([k]);
-  log(`You merged ${others.map(o => `“${o.label}”`).join(', ')} into “${n.label}”`);
+  log(
+    `You merged ${others.map(o => `“${o.label}”`).join(', ')} into “${n.label}”${inner.length ? `. Between them stood: ${inner.map(x => `“${x}”`).join(', ')}` : ''}`,
+  );
 }
 /**
  * Puts items of another case into this one, with the links between them. An item that is here already takes in what is new about it, by

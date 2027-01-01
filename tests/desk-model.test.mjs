@@ -142,7 +142,7 @@ const lines = await run(async () => {
   const e = G.M.c.edges,
     n = G.node(a.id);
   out.merged = [e.length, e[0].facts, e[0].said, e[0].set, e[0].id === fa.id];
-  out.item = [n.facts, n.note, n.files?.[0].name];
+  out.item = [n.facts, n.note, n.files?.[0].name, G.M.c.log.at(-1).text];
   /* two sources about one link */
   const k = G.connect(a, x, 'sold to', { by: 'R1', about: { Price: 5 } });
   G.connect(a, x, 'sold to', { by: 'R2', about: { Price: 6, Day: '1 May' } });
@@ -173,7 +173,10 @@ check(
 );
 check(
   'what was written about a link between the two stays with the item',
-  lines.item[0]['Until (was called)'] === '2009' && lines.item[1] === 'seen in the gazette' && lines.item[2] === 'gazette.pdf',
+  lines.item[0]['Until (was called)'] === '2009' &&
+    lines.item[1] === 'seen in the gazette' &&
+    lines.item[2] === 'gazette.pdf' &&
+    /Between them stood: “was called”/.test(lines.item[3]),
   lines.item,
 );
 check('two sources that differ about a link both stay', JSON.stringify(lines.two) === JSON.stringify([{ Price: 5, 'Price (R2)': 6, Day: '1 May' }, { 'Price (R2)': ['R2'], Day: ['R2'] }]), lines.two); // prettier-ignore

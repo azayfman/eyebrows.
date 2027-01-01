@@ -2,7 +2,8 @@
 import { h, btn, link, plural, ago, debounce } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { km } from '../core/geo.js';
-import { bigView } from '../cams/big.js';
+import { keepBtn } from '../core/keep.js';
+import { bigView, kept, ownLink } from '../cams/big.js';
 import { near } from '../cams/camera.js';
 import { allCameras, away, mix, named, useful, wallOf } from '../cams/wall.js';
 
@@ -46,18 +47,26 @@ export async function wall(ctx) {
       },
       foot: (d, x, _, k) => {
         const where = h('span', { class: 's' }, d.sub + away(k));
-        near(x).then(t => t && where.append(`, ${t}`));
-        return h(
-          'button',
-          {
-            type: 'button',
-            class: 'item',
-            title: 'Show it on the map',
-            onclick: () => show(d, x),
-          },
-          h('span', { class: 't' }, d.title),
-          where,
-        );
+        near(d).then(t => t && where.append(`, ${t}`));
+        return [
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'item',
+              title: 'Show it on the map',
+              onclick: () => show(d, x),
+            },
+            h('span', { class: 't' }, d.title),
+            where,
+          ),
+          h(
+            'div',
+            { class: 'row' },
+            keepBtn(() => kept(d, x), { cls: 'sm ghost' }),
+            ownLink(d),
+          ),
+        ];
       },
     });
   let mixed = false;

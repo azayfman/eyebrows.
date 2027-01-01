@@ -945,8 +945,10 @@ export const paidShare = p =>
   p.got != null && p.revisedRequirements > 0 ? Math.round((p.got / p.revisedRequirements) * 100) + '%' : '';
 
 /* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked, date of a picture older than
-   a day]. viewCam: [..., owner, YouTube video or channel, page, park, volcano or place, area, date of the picture]. */
-export const roadCam = (by, r) => ({
+   a day]. viewCam: [..., owner, YouTube video or channel, page, park, volcano or place, area, date of the picture, 1 if it stands only
+   somewhere in that park]. pace: after how many seconds each owner makes a new picture. */
+const inTurn = r => / in turn$/.test(r[0]); // one film of several cameras, so it has no single place
+export const roadCam = (by, r, pace = []) => ({
   id: r[3] || r[5],
   title: r[0],
   sub: by[r[4]],
@@ -956,6 +958,8 @@ export const roadCam = (by, r) => ({
   kind: r[5] && !r[6] ? 'Traffic camera with video' : 'Traffic camera',
   img: r[3],
   liveImg: !!r[3],
+  pace: pace[r[4]],
+  rough: inTurn(r) ? 'the place is written in the picture' : null,
   video: r[5],
   dark: !!r[6],
   date: r[7],
@@ -966,7 +970,7 @@ const ownPage = r =>
   /explore\.org/.test(r[6])
     ? 'The park’s video has ended. Explore.org, which runs this camera, shows its live cameras on its own page.'
     : 'This camera can only be watched on its own page.';
-export const viewCam = (by, r) => ({
+export const viewCam = (by, r, pace = []) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
   sub: r[7] || by[r[4]],
@@ -976,6 +980,8 @@ export const viewCam = (by, r) => ({
   kind: ['Park camera', 'Volcano camera', 'Camera on a buoy', 'Volcano camera'][r[4]] || 'River, harbour or city camera',
   img: r[3],
   liveImg: !!r[3],
+  pace: pace[r[4]],
+  rough: inTurn(r) ? '' : r[10] ? 'somewhere in this park' : null,
   yt: r[5],
   date: r[9],
   page: !isChannel(r[5]) && r[6],
@@ -985,7 +991,7 @@ export const viewCam = (by, r) => ({
   ],
   text: r[3] || r[5] ? '' : ownPage(r),
   links: [
-    r[6] && !isChannel(r[5]) && ['Open its page', r[6]],
+    r[6] && !isChannel(r[5]) && ['Its own page', r[6]],
     r[3] && ['Open the picture', r[3]],
     r[5] && ['Open on YouTube', isChannel(r[5]) ? r[6] + '/live' : 'https://www.youtube.com/watch?v=' + r[5]],
   ].filter(Boolean),
@@ -1034,7 +1040,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Live traffic cameras',
       color: '#4fc3f7',
-      note: 'From the road authorities of 35 cities, states, provinces and countries. Pictures refresh every 20 seconds.',
+      note: 'From the road authorities of 35 cities, states, provinces and countries. A new picture is fetched as often as they make one.',
       key: [
         ['#c6ff4d', 'Has video', 'with video'],
         ['#4fc3f7', 'Sends pictures', 'with pictures only'],
@@ -1046,7 +1052,7 @@ export const GROUPS = [
             s.data.rows,
             r => r[1],
             r => r[2],
-            r => roadCam(s.data.by, r),
+            r => roadCam(s.data.by, r, s.data.pace),
             fromSnap(s),
           ),
           colors: s.data.rows.map(r => (r[5] && !r[6] ? '#c6ff4d' : '#4fc3f7')),
@@ -1065,7 +1071,7 @@ export const GROUPS = [
           s.data.rows,
           r => r[1],
           r => r[2],
-          r => viewCam(s.data.by, r),
+          r => viewCam(s.data.by, r, s.data.pace),
           fromSnap(s),
         );
       },

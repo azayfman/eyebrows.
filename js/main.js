@@ -258,6 +258,7 @@ async function go(say) {
     const back = shown[a] === location.hash;
     shown[a] = location.hash;
     const opened = v.open?.(sub);
+    shown[a] = location.hash; // a screen may have put into it what it shows
     dispatchEvent(new Event('hb:shown'));
     if (v.drawn) {
       // opening the map starts its data, but the globe can be used as soon as it is drawn, however slow the sources are

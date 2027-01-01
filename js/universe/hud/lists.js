@@ -26,7 +26,7 @@ export function lists(U, H, body, panel) {
               const x = item || H.resolve(id);
               if (!x)
                 return H.say(
-                  H.loading() ? 'This one is still loading. Try again in a moment.' : 'This one is not in the universe here.',
+                  H.more() ? 'This one is still loading. Try again in a moment.' : 'This one is not in the universe here.',
                 );
               H.away();
               H.go(x);

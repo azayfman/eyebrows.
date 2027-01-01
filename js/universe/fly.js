@@ -20,6 +20,8 @@ const NORTH = [0, 0, 1],
   },
   NEARER = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1 },
   FIELDS = 'input, select, textarea, dialog, [contenteditable], [role=listbox], [role=menu], [role=slider], [role=tablist]',
+  WRITE =
+    'input:not([type=checkbox], [type=radio], [type=range]), select, textarea, dialog, [contenteditable], [role=listbox], [role=menu]',
   ease = (dt, tau) => 1 - Math.exp(-dt / tau),
   limit = (v, a, b) => Math.min(b, Math.max(a, v)),
   solid = item => !!item && item.r > 0 && item.r < SOFT;
@@ -250,29 +252,50 @@ export function makeFly(U) {
 
   /* ---- input: keys ---- */
   const keys = new Set(),
-    typed = e => e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.(FIELDS);
-  addEventListener('keydown', e => {
-    if (!active || typed(e)) return;
-    const c = e.code,
-      press = e.target?.closest?.('button, a, summary');
-    if (c === 'Space' ? press : !(MOVE[c] || LOOK[c] || NEARER[c] || c.startsWith('Shift'))) return;
-    if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); // the page would scroll
-    if (NEARER[c]) zoom(NEARER[c] * 0.35, null);
-    keys.add(c);
-    if (MOVE[c] || LOOK[c]) taken();
-    U.wake();
-  });
-  addEventListener('keyup', e => {
-    keys.delete(e.code);
-    if (e.key === 'Meta') keys.clear(); // a Mac tells nothing about the keys that were let go meanwhile
-  });
+    { signal } = U.life;
+  // Who comes to a button with Tab wants to press it with the space bar. Who pressed it with the mouse or a finger goes on flying:
+  // then only fields to write in keep the keys, and nothing is pressed a second time.
+  let tabbed = false;
+  addEventListener('keydown', e => e.key === 'Tab' && (tabbed = true), { signal, capture: true });
+  addEventListener('pointerdown', () => (tabbed = false), { signal, capture: true });
+  const typed = e =>
+    e.defaultPrevented ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.target?.closest?.(tabbed ? FIELDS : WRITE) ||
+    (LOOK[e.code] && e.target?.matches?.('input[type=range], [role=slider]'));
+  addEventListener(
+    'keydown',
+    e => {
+      if (!active || typed(e)) return;
+      const c = e.code,
+        press = tabbed && e.target?.closest?.('button, a, summary');
+      if (c === 'Space' ? press : !(MOVE[c] || LOOK[c] || NEARER[c] || c.startsWith('Shift'))) return;
+      if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); // the page would scroll
+      if (!tabbed && e.target !== canvas) canvas.focus({ preventScroll: true });
+      if (NEARER[c]) zoom(NEARER[c] * 0.35, null);
+      keys.add(c);
+      if (MOVE[c] || LOOK[c] || c === 'Space') taken();
+      U.wake();
+    },
+    { signal },
+  );
+  addEventListener(
+    'keyup',
+    e => {
+      keys.delete(e.code);
+      if (e.key === 'Meta') keys.clear(); // a Mac tells nothing about the keys that were let go meanwhile
+    },
+    { signal },
+  );
   const drop = () => {
     keys.clear();
     stick = [0, 0];
     for (const id of [...fingers.keys()]) lift(id);
   };
-  addEventListener('blur', () => drop());
-  document.addEventListener('visibilitychange', () => document.hidden && drop());
+  addEventListener('blur', () => drop(), { signal });
+  document.addEventListener('visibilitychange', () => document.hidden && drop(), { signal });
   let stick = [0, 0];
   /** What the keys, the joystick and a game controller ask for. */
   function wish() {
@@ -299,7 +322,7 @@ export function makeFly(U) {
     }
     const n = length(go);
     if (n > 1) go.forEach((v, i) => (go[i] = v / n));
-    if (n > 0.05 || length(look) > 0.02) {
+    if (n > 0.05 || length(look) > 0.02 || brake) {
       if (trip) taken();
       circle = false;
       turning = null;
@@ -307,7 +330,7 @@ export function makeFly(U) {
     return { go, n: Math.min(1, n), look, quick, brake };
   }
   let pads = false;
-  addEventListener('gamepadconnected', () => ((pads = true), U.wake()));
+  addEventListener('gamepadconnected', () => ((pads = true), U.wake()), { signal });
 
   /* ---- input: mouse and fingers ---- */
   // what a drag still has to do, and how it glides on afterwards. In pixels, except zoom (logarithm) and roll (radians)
@@ -457,6 +480,7 @@ export function makeFly(U) {
   const been = [];
   /** The person takes over: a flight, a turn or a circle ends where it is, and what is left of the movement fades. */
   function taken() {
+    U.emit('taken');
     circle = false;
     turning = null;
     if (trip) finish(false);

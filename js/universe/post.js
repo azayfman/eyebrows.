@@ -2,9 +2,10 @@
 // an eye that gets used to dark and bright, and the step from light to screen colours. See docs/universe/flight.md.
 import * as THREE from '../../vendor/three.mjs';
 import { CENTRE, parsecs } from './space.js';
+import { lasting } from './kept.js';
 import { smooth } from './route.js';
 
-const QUAD = new THREE.BufferGeometry();
+const QUAD = lasting(new THREE.BufferGeometry());
 QUAD.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const VERT = 'varying vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
   flat = (fragmentShader, uniforms) =>

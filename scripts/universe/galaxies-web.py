@@ -1,14 +1,15 @@
 """The cosmic web: how closely matter is packed, as three boxes of numbers for js/universe/layers/web.js.
 
-  python3 -I scripts/universe/galaxies-web.py <download folder> [sim|web]
+  python3 -I scripts/universe/galaxies-web.py <download folder> [sim|web|small]
 
 sim   a small universe on a computer: 17 million pieces of matter that begin almost evenly spread, as the oldest light shows, and fall
       together under their own weight for 13.8 billion years. Its box fits seamlessly next to itself. Kept in the download folder.
 web   the density of the real galaxies (places.f32, written by "galaxies.mjs <folder> places") and of the threads between them
       (threads-*.f32, written by galaxies-threads.mjs) in a box around us, filled up with
       the computed universe where no survey has looked, and the computed universe itself for everything further out.
+small the same two boxes again with 192 and 128 numbers along each side, for phones and for those who save data. Needs no downloads.
 
-Each number is a byte: 255 * (log2(density / usual density) + 1) / 6.
+Each number is a byte: 255 * (log2(density / usual density) + 1) / 6. Up to DARK nothing glows, so all of that is written as 0.
 """
 
 import gzip
@@ -21,6 +22,7 @@ DL = Path(sys.argv[1])
 OUT = Path(__file__).resolve().parents[2] / "data/universe/galaxies"
 N = 256  # numbers along the side of each box
 TILE = 800.0  # width of the computed box in megaparsecs
+DARK = 43
 NEAR = 400.0  # half the width of the box around us: its cells lie exactly on those of the computed box, so that no seam shows
 OM, H = 0.3111, 0.6766
 
@@ -127,6 +129,7 @@ def byte(rho):
 
 
 def write(name, v):
+    v = np.where(v > DARK, v, 0).astype("u1")
     # differences to the cell before are smaller numbers, which pack better
     d = np.diff(v, axis=2, prepend=np.uint8(0)).astype("u1")
     b = gzip.compress(d.transpose(2, 1, 0).tobytes(), 9, mtime=0)  # x runs fastest
@@ -218,5 +221,29 @@ def web():
     write("web-far.bin.gz", byte(sim))
 
 
-for step in sys.argv[2:] or ["sim", "web"]:
-    {"sim": simulate, "web": web}[step]()
+def shrink(g, n, axis):
+    """Fewer cells along one side, each the average of what lies in it."""
+    m = g.shape[axis]
+    c = np.insert(np.cumsum(g, axis, dtype="f8"), 0, 0, axis)
+    x = np.linspace(0, m, n + 1)
+    i = np.minimum(x.astype("i4"), m - 1)
+    f = (x - i).reshape([-1 if k == axis else 1 for k in range(3)])
+    return np.diff(np.take(c, i, axis) * (1 - f) + np.take(c, i + 1, axis) * f, axis=axis) * (n / m)
+
+
+def small():
+    # averages are taken of the light, as threads.js does for the distance: an average of density would hide the threads
+    glow = np.maximum(0, (np.arange(256) / 255 - 0.17) / 0.83) ** 0.85
+    for name in ("near", "far"):
+        b = np.frombuffer(gzip.decompress((OUT / f"web-{name}.bin.gz").read_bytes()), "u1").reshape(N, N, N)
+        v = np.cumsum(b, 0, dtype="u1").transpose(2, 1, 0)
+        write(f"web-{name}.bin.gz", v)
+        for n in (192, 128):
+            g = glow[v]
+            for axis in range(3):
+                g = np.maximum(shrink(g, n, axis), 0)
+            write(f"web-{name}-{n}.bin.gz", np.round(255 * (g ** (1 / 0.85) * 0.83 + 0.17)).astype("u1"))
+
+
+for step in sys.argv[2:] or ["sim", "web", "small"]:
+    {"sim": simulate, "web": web, "small": small}[step]()

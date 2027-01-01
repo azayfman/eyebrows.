@@ -51,6 +51,8 @@ export function makeHud(U, { el, back } = {}) {
     },
     kindOf: item => one(U.items.kinds().find(k => k.id === item.kind)?.name, item.kind, item.name) || '',
     loading: () => !done,
+    /** Some of the catalogues are still on their way. */
+    more: () => !done || U.files.due > U.files.done,
     /** An item for an id, also for the ids that other parts of Astro use for the same thing. */
     resolve(id) {
       return U.items.find(id) || byName(id);
@@ -161,6 +163,7 @@ export function makeHud(U, { el, back } = {}) {
 
   /** A phone's sheet covers the lower part of the picture, so the picture moves up, and what one looks at stays in the middle of the rest. */
   let up = 0;
+  el.style.removeProperty('--lift');
   function lift() {
     const sheet = !root.matches('.asleep') && [...root.querySelectorAll('.usheet')].find(x => x.offsetWidth),
       wide = sheet && sheet.offsetWidth > el.clientWidth * 0.95,
@@ -222,11 +225,15 @@ export function makeHud(U, { el, back } = {}) {
   }
   let mx = 0,
     my = 0;
-  el.addEventListener('pointermove', e => {
-    if (e.pointerType === 'mouse' && Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) > 3 && !U.fly.locked) awake();
-    mx = e.clientX;
-    my = e.clientY;
-  });
+  el.addEventListener(
+    'pointermove',
+    e => {
+      if (e.pointerType === 'mouse' && Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) > 3 && !U.fly.locked) awake();
+      mx = e.clientX;
+      my = e.clientY;
+    },
+    { signal: U.life.signal },
+  );
   root.addEventListener('pointerdown', awake);
   root.addEventListener('focusin', awake);
   root.addEventListener('input', awake);
@@ -291,30 +298,34 @@ export function makeHud(U, { el, back } = {}) {
   U.canvas.addEventListener('pointerleave', () => names.hover(null));
 
   /* ---- keys ---- */
-  addEventListener('keydown', e => {
-    if (!playing || document.querySelector('dialog[open]')) return;
-    const typing = e.target.closest?.('input, select, textarea, [contenteditable]'),
-      mine = !e.target.closest || e.target === document.body || el.contains(e.target) || e.target.id === 'view';
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
+  addEventListener(
+    'keydown',
+    e => {
+      if (!playing || document.querySelector('dialog[open]')) return;
+      const typing = e.target.closest?.('input, select, textarea, [contenteditable]'),
+        mine = !e.target.closest || e.target === document.body || el.contains(e.target) || e.target.id === 'view';
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        awake();
+        return find.focus();
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const act = {
+        '/': () => find.focus(),
+        '?': () => intro.toggle(),
+        f: () => U.chosen && H.go(U.chosen),
+        F: () => U.chosen && H.go(U.chosen),
+        Home: () => mine && H.go('earth'),
+        Enter: () => e.target === U.canvas && U.chosen && H.go(U.chosen),
+        Escape: () => mine && escape(),
+      }[e.key];
+      if (!act) return;
+      if (e.key !== 'Enter') e.preventDefault();
       awake();
-      return find.focus();
-    }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    const act = {
-      '/': () => find.focus(),
-      '?': () => intro.toggle(),
-      f: () => U.chosen && H.go(U.chosen),
-      F: () => U.chosen && H.go(U.chosen),
-      Home: () => mine && H.go('earth'),
-      Enter: () => e.target === U.canvas && U.chosen && H.go(U.chosen),
-      Escape: () => mine && escape(),
-    }[e.key];
-    if (!act) return;
-    if (e.key !== 'Enter') e.preventDefault();
-    awake();
-    act();
-  });
+      act();
+    },
+    { signal: U.life.signal },
+  );
   /** One thing at a time: what is open, then the facts, then the choice. */
   function escape() {
     if (intro.close(true) || H.shut(true)) return;
@@ -348,6 +359,7 @@ export function makeHud(U, { el, back } = {}) {
     facts.follow();
     tours.follow();
   });
+  U.on('still', rest); // no picture is drawn while time is stopped, but the buttons fade all the same
   if (!pref('universe.steady', true)) U.fly.level?.(false);
   return {
     H,

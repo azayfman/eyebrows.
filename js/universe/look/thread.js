@@ -1,8 +1,9 @@
 // A line that is always as thin as a thread on the screen: orbits and paths. Every point has its own strength, so ends can fade.
 import * as THREE from '../../../vendor/three.mjs';
 import { COMMON } from '../glsl.js';
+import { lasting } from '../kept.js';
 
-const QUAD = new THREE.BufferGeometry();
+const QUAD = lasting(new THREE.BufferGeometry());
 QUAD.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3));
 QUAD.setIndex([0, 1, 2, 2, 1, 3]);
 

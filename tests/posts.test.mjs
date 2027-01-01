@@ -286,6 +286,30 @@ await together(
             ]),
             post('other', 'Another flaw', undefined, ['https://nvd.example/detail/CVE-2026-160778']),
           ]),
+          // a page with everything there is, attached to one post after another: a victim of a gang, a warning of a state
+          victims: names([
+            post('robot', 'New post from #Gang : Example Health More at : x', 'https://leaks.example/group/gang'),
+            {
+              ...post('robot@b', 'New post from #Gang : Example HealthMore at : x', 'https://leaks.example/group/gang'),
+              site: 'Mastodon',
+            },
+            {
+              ...post('robot@b', 'New post from #Gang : Example CarsMore at : x', 'https://leaks.example/group/gang'),
+              site: 'Mastodon',
+            },
+            post('robot', 'New post from #Gang : Example Cars More at : x', 'https://leaks.example/group/gang'),
+          ]),
+          warnings: names([
+            post('coast', 'Flood Advisory for Los Angeles', 'https://warn.example/alerts/?state=CA'),
+            post('coast', 'Flood Watch for San Diego', 'https://warn.example/alerts/?state=CA'),
+            post('coast', 'High wind in Fresno', 'https://warn.example/alerts/?state=CA'),
+          ]),
+          // one article, twice in the words of the paper and once in those of a reader
+          again: names([
+            post('paper', 'Why the ground shook', 'https://news.example/why'),
+            post('paper', 'In case you missed it: an earthquake explained', 'https://news.example/why'),
+            post('reader', 'Worth reading', 'https://news.example/why'),
+          ]),
           app: names([
             post('a', 'M2.1, Karluk. Get our app!', page(5), ['https://apps.apple.com/us/app/quakes/id1234567890']),
             post('b', 'M4.4, Malatya. Get our app!', page(6), ['https://apps.apple.com/us/app/quakes/id1234567890']),
@@ -301,6 +325,13 @@ await together(
       check('an article is still one row', groups.article.join() === 'paper+reader+blog', groups.article);
       check('and so is one earthquake with two maps', groups.number.join() === 'a+b', groups.number);
       check('and one flaw on several sites', groups.flaw.join() === 'en+de,other', groups.flaw);
+      check(
+        'two victims of one gang are two rows, and each is one row on two sites',
+        groups.victims.join() === 'robot+robot@b,robot@b+robot',
+        groups.victims,
+      );
+      check('three warnings with the page of their state are three rows', groups.warnings.length === 3, groups.warnings);
+      check('an article that its paper names twice is still one row', groups.again.join() === 'paper+paper+reader', groups.again);
       check('an app that is advertised under two earthquakes does not join them', groups.app.join() === 'a,b', groups.app);
       check('robots: no errors', !errs.length, errs.join(' | '));
       await ctx.close();

@@ -211,7 +211,8 @@ const jobs = [
     await still();
     for (let i = 0; i < 12 && (await p.locator('.push.right').isVisible()); i++) {
       const was = await left();
-      await p.locator('.push.right').click();
+      // it may leave between the look at it and the press, when the last buttons get their numbers
+      if (!(await p.locator('.push.right').click({ timeout: 3000 }).then(() => true, () => false))) continue; // prettier-ignore
       await until(p, x => document.querySelector('.pills').scrollLeft > x, was);
       await still();
     }

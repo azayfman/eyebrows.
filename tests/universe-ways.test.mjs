@@ -204,6 +204,8 @@ async function address() {
   await q.goto(site.base + '#/astro/universe');
   await still(q);
   check('the next visit goes on there', (await near(q, 'neptune')) && (await chosen(q)) === 'neptune', await chosen(q));
+  // it writes down where it was when it is left, in Firefox a moment after close() is done, so it is left first
+  await q.goto('about:blank');
   await q.close();
   // the app opened from the home screen of a phone has no address at all
   await uni(p, U => {

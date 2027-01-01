@@ -5,7 +5,7 @@ import { RECIPES, pagesLeft } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
 import { aKind, kindWord, learnPlaces, pieces, read, valid, ways, SAMPLE } from './kinds.js';
 import { saveMenu } from './files.js';
-import { askDelete, openPicked, sorted, stateTag } from './caselist.js';
+import { anew, askDelete, openPicked, sorted, stateTag } from './caselist.js';
 import { copyBox } from './copies.js';
 import { showBin } from './bin.js';
 // The left side of the graph: adding things, step-by-step lookups, and the saved investigations.
@@ -309,7 +309,7 @@ function casePanel(V) {
       !l.length && h('p', { class: 'note' }, q ? 'No case with this name.' : 'Saved investigations appear here.'),
     );
   }
-  const later = debounce(() => box.isConnected && !box.contains(document.activeElement) && list(), 700);
+  const later = debounce(() => box.isConnected && anew(box, list), 700);
   find.oninput = debounce(list, 150);
   for (const e of ['saved', 'cases', 'dropped']) bus.addEventListener(e, later);
   bus.addEventListener('open', () => {

@@ -82,7 +82,7 @@ export function graphView(opts) {
     order = [],
     lines = [],
     names = new Map(), // what stands under each item
-    settling = null; // ids of the new items that are still looking for their place
+    settling = null; // ids of the items that are still looking for their place
   const live = !opts.still,
     on = (type, f) => live && bus.addEventListener(type, f);
   let apart = null; // for a picture: the items as they are drawn there
@@ -474,7 +474,7 @@ export function graphView(opts) {
       q = turn,
       refit = !only || !own;
     if (!l.length) return;
-    settling = only || null;
+    settling = only || ids;
     rough = big;
     for (const n of l)
       if (n.pin || (only && !only.has(n.id))) {

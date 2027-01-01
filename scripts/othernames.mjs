@@ -1,5 +1,5 @@
 // Writes js/core/othernames.js: other names of the large cities, such as Bombay for Mumbai and München for Munich, from the list of
-// cities of GeoNames (CC BY 4.0). They hardly ever change, so they are part of the code and not of the hourly data. Run it by hand
+// cities of GeoNames (CC BY 4.0), and for the towns that have another name here than there (geonames.json) also that one: Puqi for Chibi. They hardly ever change, so they are part of the code and not of the hourly data. Run it by hand
 // after changing something here: node scripts/othernames.mjs [cities15000.txt]
 import fs from 'node:fs/promises';
 import { ELSEWHERE } from './elsewhere.mjs';
@@ -9,7 +9,7 @@ const LARGE = 5e5, // from so many people on
   SMALLER = 15e4, // in Europe, where many towns have a name in each of several languages
   EUROPE = 'AT BE CH CZ DE DK ES FI FR GB GR HR HU IE IT NL NO PL PT RO SE SK UA'.split(' '),
   OUT = new URL('../js/core/othernames.js', import.meta.url),
-  { names } = JSON.parse(await fs.readFile(new URL('./jobs/geonames.json', import.meta.url), 'utf8')), // as the list of cities has them
+  { names, twice } = JSON.parse(await fs.readFile(new URL('./jobs/geonames.json', import.meta.url), 'utf8')), // as the list of cities has them
   text = process.argv[2]
     ? await fs.readFile(process.argv[2], 'utf8')
     : String(unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })));
@@ -19,15 +19,21 @@ const SPECIAL = { ß: 'ss', æ: 'ae', ø: 'o', đ: 'd', ð: 'd', þ: 'th', œ: '
 /* "City of …" in other languages, and cities with an ending of some language, say nothing a reader would type */
 const CLUTTER =
   /lungsod|dakbayan|bandar|^kota |city of|ciudad( de)? |cidade|cathair|vila de|villa de|greater|kuorat|osh$|[ -]ville$|stad$|paris of|new york van|borg$|byen$| kenti|varos|^tp\.?|[-/|]|^.{23}/;
-const lines = [];
+const lines = [],
+  rows = text
+    .split('\n')
+    .map(l => l.split('\t'))
+    .filter(r => r[14] && !twice.includes(r[0])),
+  list = new Set(rows.map(([id, old, , , , , , , cc]) => `${fold(names[id] || old)}|${cc}`));
 let n = 0;
-for (const r of text.split('\n').map(l => l.split('\t'))) {
+for (const r of rows) {
   const [id, old, , all, , , , , cc] = r,
-    name = names[id] || old;
-  if (!(+r[14] >= (EUROPE.includes(cc) ? SMALLER : LARGE))) continue;
-  const own = fold(name),
+    name = names[id] || old,
+    own = fold(name),
     others = new Map();
-  for (const x of all.split(',')) {
+  // the name it has there, unless another town of the country is called so here, or it begins with the new one
+  if (names[id] && !list.has(`${fold(old)}|${cc}`) && !fold(old).startsWith(own)) others.set(fold(old), old);
+  for (const x of +r[14] >= (EUROPE.includes(cc) ? SMALLER : LARGE) ? all.split(',') : []) {
     const t = x.trim(),
       f = fold(t);
     // names in Latin letters that begin with a large one: the others are spellings for machines. Codes of airports are no names
@@ -44,7 +50,8 @@ if (lines.length < 1000 || !lines.some(l => /^Mumbai\|IN\|.*Bombay/.test(l)))
   throw new Error('This does not look like the list of GeoNames.');
 await fs.writeFile(
   OUT,
-  `// Made by scripts/othernames.mjs from GeoNames (CC BY 4.0). Other names of the cities with ${LARGE / 1e3},000 people or more, in Europe ${SMALLER / 1e3},000: name|country|others
+  `// Made by scripts/othernames.mjs from GeoNames (CC BY 4.0). Other names of the cities with ${LARGE / 1e3},000 people or more, in Europe ${SMALLER / 1e3},000,
+// and the one that smaller towns have in that list where theirs here is another: name|country|others
 export const OTHERNAMES = \`
 ${lines.join('\n').replace(/[\\`$]/g, '\\$&')}
 \`;

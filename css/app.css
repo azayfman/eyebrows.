@@ -2697,6 +2697,15 @@ main {
   .topright .hide-s {
     display: none;
   }
+  /* the first line never breaks: where there is little room, the search box gets narrower */
+  .topright {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .topright > .btn {
+    flex: none;
+  }
   .goto input {
     width: min(27vw, 170px);
   }
@@ -2721,6 +2730,7 @@ main {
   /* the list of the search takes the whole width, under the first line */
   .goto.top {
     position: static;
+    min-width: 0;
   }
   .goto.top .sugg {
     top: 48px;
@@ -3060,7 +3070,7 @@ main {
   }
   .nav.areas {
     order: 1;
-    flex: 0 1 auto; /* on a narrow one it can be pushed sideways */
+    flex: 0 999 auto; /* on a narrow one it can be pushed sideways, and it makes room before the search box does */
     height: 46px;
     margin: -2px 0;
     border-top: 0;
@@ -3085,6 +3095,7 @@ main {
   }
   .topright {
     order: 3;
+    flex: 0 1 auto;
     margin-left: auto;
   }
   .goto input {

@@ -98,9 +98,32 @@ const LATIN = {
   y: 'gamma psi',
   z: 'zeta',
 };
+// The 88 constellations as astronomers shorten them, each with the word that stands behind the names of its stars
+const OF = new Map(
+    `and:andromedae, ant:antliae, aps:apodis, aqr:aquarii, aql:aquilae, ara:arae, ari:arietis, aur:aurigae, boo:bootis, cae:caeli, cam:camelopardalis, cnc:cancri, cvn:canum venaticorum, cma:canis majoris, cmi:canis minoris, cap:capricorni, car:carinae, cas:cassiopeiae, cen:centauri, cep:cephei, cet:ceti, cha:chamaeleontis, cir:circini, col:columbae, com:comae berenices, cra:coronae australis, crb:coronae borealis, crv:corvi, crt:crateris, cru:crucis, cyg:cygni, del:delphini, dor:doradus, dra:draconis, equ:equulei, eri:eridani, for:fornacis, gem:geminorum, gru:gruis, her:herculis, hor:horologii, hya:hydrae, hyi:hydri, ind:indi, lac:lacertae, leo:leonis, lmi:leonis minoris, lep:leporis, lib:librae, lup:lupi, lyn:lyncis, lyr:lyrae, men:mensae, mic:microscopii, mon:monocerotis, mus:muscae, nor:normae, oct:octantis, oph:ophiuchi, ori:orionis, pav:pavonis, peg:pegasi, per:persei, phe:phoenicis, pic:pictoris, psc:piscium, psa:piscis austrini, pup:puppis, pyx:pyxidis, ret:reticuli, sge:sagittae, sgr:sagittarii, sco:scorpii, scl:sculptoris, sct:scuti, ser:serpentis, sex:sextantis, tau:tauri, tel:telescopii, tri:trianguli, tra:trianguli australis, tuc:tucanae, uma:ursae majoris, umi:ursae minoris, vel:velorum, vir:virginis, vol:volantis, vul:vulpeculae`
+      .split(', ')
+      .map(l => l.split(':')),
+  ),
+  BEHIND = new Set(OF.values()),
+  // and the Greek letters, as catalogues and people do that
+  LETTER = Object.fromEntries(
+    'alf alpha alp alpha bet beta gam gamma del delta eps epsilon zet zeta tet theta iot iota kap kappa lam lambda ksi xi omi omicron sig sigma ups upsilon ome omega'
+      .split(' ')
+      .flatMap((w, i, all) => (i % 2 ? [] : [[w, all[i + 1]]])),
+  ),
+  STAR = new RegExp(`^(?:v?\\* )?(${[...Object.keys(LETTER), ...GREEK.filter((_, i) => i % 2)].join('|')}|v|[a-z]{1,2}|)(?: ?0*(\\d+))? ([a-z]+(?: [a-z]{5,})?)((?: [a-z]{1,2})?)$`); // prettier-ignore
+/** The name of a star written out: "VY CMa" is VY Canis Majoris, "α Sco" Alpha Scorpii, "51 Peg b" 51 Pegasi b. null for anything else. */
+function longhand(p) {
+  const [, letter, no = '', of, part] = STAR.exec(p) || [];
+  if (!of || (!letter && !no) || !(OF.has(of) || BEHIND.has(of))) return null;
+  const s = `${LETTER[letter] || letter}${no} ${OF.get(of) || of}${part}`;
+  return s === p ? null : s;
+}
 /**
- * Other ways to read typed words, the likely one first: with the Greek letter, and "Algol A" as Algol, whose second star is called Algol B.
- * points: what such a whole name is worth. Something that is called as it was typed has at least 64.
+ * Other ways to read typed words, the likely one first: with the Greek letter, "Algol A" as Algol, whose second star is called Algol B,
+ * and "Beta Cygni" as Albireo, which is Beta¹ Cygni.
+ * points: what such a whole name is worth, and known: how much more when the thing is well known, of 100. Something that is called as it
+ * was typed has at least 64, and 92 with its main name: only Sirius itself comes before a satellite called Sirius-A.
  */
 function otherwise(p) {
   const [, letter, no, rest] = /^([a-z])(\d?) ([a-z]{3}.*)$/.exec(p) || [],
@@ -108,9 +131,10 @@ function otherwise(p) {
     ways = (LATIN[letter] || '')
       .split(' ')
       .filter(Boolean)
-      .map((g, i) => [`${g}${no} ${rest}`, 59 - 4 * i]);
-  if (first) ways.push([first, 62]);
-  return ways.map(([s, points]) => ({ key: squash(s), parts: s.split(' '), number: /\d/.test(s), points }));
+      .map((g, i) => [`${g}${no} ${rest}`, 59 - 4 * i, 4]);
+  if (GREEK.indexOf(p.split(' ')[0]) % 2 > 0) ways.push([p, 59, 4]);
+  if (first && !OF.has(first)) ways.push([first, 62, 40]); // Cen A is the galaxy Centaurus A
+  return ways.map(([s, points, known]) => ({ key: squash(s), parts: s.split(' '), number: /\d/.test(s), points, known }));
 }
 
 /** What has been typed, ready for comparing. */
@@ -119,10 +143,21 @@ export function query(words) {
     parts = p.split(' ').filter(Boolean),
     // "M 1" is one name, not something with an M and a 1 in it
     one = parts.length === 2 && parts[0].length < 4 && /^\d/.test(parts[1]);
-  return { raw: fold(words), key: squash(p), parts: one ? [squash(p)] : parts, number: /\d/.test(p), other: otherwise(p) };
+  const long = longhand(p);
+  return {
+    raw: fold(words),
+    key: squash(p),
+    parts: one ? [squash(p)] : parts,
+    number: /\d/.test(p),
+    other: otherwise(p),
+    long: long && query(long), // the same written out, which is just as good
+  };
 }
 export const maybe = (q, all) =>
-  all.includes(q.key) || (q.parts.length > 1 && q.parts.every(w => all.includes(w))) || !!q.other?.some(o => all.includes(o.key));
+  (q.long && maybe(q.long, all)) ||
+  all.includes(q.key) ||
+  (q.parts.length > 1 && q.parts.every(w => all.includes(w))) ||
+  !!q.other?.some(o => o.parts.every(w => all.includes(w))); // "w Scorpii" is Omega¹ Scorpii
 
 const digit = c => c >= '0' && c <= '9';
 /**
@@ -171,6 +206,9 @@ export function without(words) {
     s = p.replace(SORT, ' ').replace(/\s+/g, ' ').trim();
   return s && s !== p ? s : null;
 }
+
+/** A number in one of the catalogues of which the search knows every star here: "HD 150136", "HR 2491", "HIP 32349". */
+export const starNumber = words => /^(hde?|hr|hip) ?\d+$/.test(plain(asNumber(words)));
 
 /** How many letters must be changed, added, left out or swapped to get from one word to the other. Stops counting above most. */
 export function slips(a, b, most) {
@@ -288,6 +326,13 @@ export const EVERYDAY = [
   ['star:32349', 'Dog star', 'Brightest star', 'Brightest star in the sky'],
   ['star:70890', 'Closest star', 'Nearest star', 'Next star', 'Closest star to the Sun', 'Neighbour star'],
   ['star:71683', 'Rigil Kent', 'Alpha Cen', 'Toliman A'],
+  // the strongest radio sources of a constellation
+  ['CygnusA', 'Cyg A'],
+  ['M1', 'Tau A'],
+  ['HerculesA', 'Her A'],
+  ['NGC1275', 'Per A'],
+  ['NGC1316', 'For A'],
+  ['M87', 'Vir A'],
   ['star:49669', 'Heart of the Lion'],
   ['star:80763', 'Heart of the Scorpion', 'Rival of Mars'],
   ['star:21421', 'Eye of the Bull'],

@@ -46,6 +46,7 @@ export const CORE = {
   'stars-hip.bin.gz': ['2155c07d', 1229021],
   'stars-index.json': ['cecc1d98', 47601],
   'stars-names.json.gz': ['295f22b3', 438319],
+  'stars-numbers.bin.gz': ['164bb15c', 167015],
   'worlds-holes.json.gz': ['0b780d4b', 32203],
   'worlds-planets.json.gz': ['6e8a2344', 495442],
 };

@@ -67,8 +67,9 @@ export function registry() {
       for (const o of q.other)
         for (const t of names) {
           const r = rate(o, o.number ? t : t.replace(/[¹²³]/g, '')), // Albireo is Beta¹ Cygni
-            points = (r >= 100 ? o.points : r === 20 || r === 40 ? 19 : -99) + well / 25;
-          if (points > (more || all || [0])[0]) more = [points, t, 0];
+            points = r >= 100 ? o.points + (well * o.known) / 100 : (r === 20 || r === 40 ? 19 : -99) + well / 25;
+          // such a name counts as a whole one too, or the page would put its guesses ("Did you mean?") above it
+          if (points > (more || all || [0])[0]) more = [points, t, r >= 100 ? 60 : 0];
         }
     return more || all || null;
   }
@@ -223,12 +224,12 @@ export function registry() {
       // "asteroid 50001" is a rock, and not the satellite with that number, also while its part of the catalogue is still on its way
       const rock = /^asteroid (\d+)$/.exec(words)?.[1],
         q = query(rock || words),
-        full = rock && query(words),
-        best = (names, rank, begin) => {
-          const a = fit(q, names, rank, begin),
-            b = rock && fit(full, names, rank, begin);
-          return b && !(a?.[0] >= b[0]) ? b : a;
-        };
+        ways = [q, rock && query(words), q.long].filter(Boolean),
+        best = (names, rank, begin) =>
+          ways.reduce((a, w) => {
+            const b = fit(w, names, rank, begin);
+            return b && !(a?.[0] >= b[0]) ? b : a;
+          }, null);
       if (!q.key) return [];
       const got = new Map(), // id -> [points, by, points of the name alone, item]
         put = (x, f) => {
@@ -278,7 +279,11 @@ export function registry() {
         .map(([all, by, own, item]) => ({
           item,
           // why it is here: a sentence, or the other name that fitted. An id such as "moon-tycho" says nothing to anybody
-          by: WHY[item.id]?.[by] || (by && !rate(q, asNumber(item.name)) && !(by === item.id && /-/.test(by)) ? by : undefined),
+          by:
+            WHY[item.id]?.[by] ||
+            (by && by !== item.name && !ways.some(w => rate(w, asNumber(item.name))) && !(by === item.id && /-/.test(by))
+              ? by
+              : undefined),
           whole: own >= 60,
           rank: all - own,
         }));

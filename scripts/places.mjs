@@ -171,6 +171,19 @@ const MIXED = { AF: /^(Uruzgan|Parwan)$/, EC: /^(Napo|Tungurahua)$/, ER: /^(Anse
     if (!had.some(([ns, b]) => ns.includes(name) && within(boxOf(polys), b))) add([name, alt], kind, '', polys);
 }
 
+/* The regions of Japan, which are no provinces there. Tohoku is a small town too, which nobody means. */
+rows.push(
+  ...`
+Tohoku/Tōhoku Region/Tohoku Region|Region|JP|38.9|140.6|139.1|36.8|142.1|41.6
+Kanto/Kantō Region/Kanto Region|Region|JP|36.1|139.6|138.4|34.9|140.9|37.2
+Chubu/Chūbu Region/Chubu Region|Region|JP|36.1|137.8|135.4|34.6|139.9|38.6
+Hokuriku/Hokuriku Region|Region|JP|36.6|137|135.4|35.3|139.9|38.6
+Tokai/Tōkai Region/Tokai Region|Region|JP|35.1|137.3|135.9|33.7|139.2|36.5
+Kansai/Kansai Region/Kinki/Kinki Region|Region|JP|34.8|135.6|134.3|33.4|136.9|35.8
+Chugoku/Chūgoku Region/Chugoku Region|Region|JP|34.9|132.7|130.8|33.7|134.5|36.4`
+    .trim()
+    .split('\n'),
+);
 /* Great rivers: a spot about half way, and the box around all of it, out of Natural Earth's ne_10m_rivers_lake_centerlines. In that file
    they lie in pieces under several names each, so these are written down here. Where a country, a state or a town has the same name,
    only the one with "River" is given. */

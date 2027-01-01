@@ -409,6 +409,15 @@ await together(
           !file.lock.length,
         file,
       );
+      const hurt = await r.evaluate(async () => {
+        const { raw, idb } = await import('./js/core/store.js'),
+          f = (await raw.all('files')).find(f => f.iv),
+          bytes = new Uint8Array(f.data);
+        bytes[3] ^= 1;
+        await raw.put('files', { ...f, data: bytes.buffer });
+        return [(await idb.all('files')).length, (await (await import('./js/inv/copies.js')).packAll()).lost];
+      });
+      check('a damaged record takes no other with it, and the copy says that it is missing', hurt.join() === '1,1', hurt);
       /* both lost */
       await r.evaluate(async () => {
         const S = await import('./js/core/sealed.js');

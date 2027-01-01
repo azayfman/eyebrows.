@@ -2,6 +2,7 @@
 // and the list says so.
 import { h, set, btn, debounce } from './dom.js';
 import { ASKED, findPlaces, localPlaces, notAName } from './geo.js';
+import { onHere } from './here.js';
 
 /**
  * pick(place): called with the chosen place. more(text): further choices for the list, [{ name, sub, pick, sure, last }]; pick then
@@ -18,10 +19,15 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       title: `What is not in the list of this app goes to ${ASKED} when you press ${go}.`,
     }),
     box = h('div', { class: 'sugg', hidden: true }),
-    also = h('div', { class: 'sugg also', hidden: true });
+    also = h('div', { class: 'twins' });
   let n = 0,
+    deaf = () => {},
     done = ''; // what was looked up with the button: no more suggestions for the same words
-  const choose = (p, l = []) => {
+  const quiet = () => {
+      also.remove();
+      deaf();
+    },
+    choose = (p, l = []) => {
       box.hidden = true;
       n++;
       done = input.value = p.name;
@@ -59,28 +65,28 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       );
       box.hidden = false;
     },
-    /* After the choice, places of the same name stay one press away: the reader may have meant one of those. */
+    /* After the choice, places of the same name stay one press away: the reader may have meant one of those. The line stands between the
+       box and what follows it. Lying over that like the suggestions, it would cover the next button, and for as long as it is there. */
     twins = (p, l) => {
       const rest = l.filter(o => o !== p && o.same && !o.pick);
-      also.hidden = !p.same || !rest.length;
-      if (!also.hidden)
-        set(
-          also,
-          h(
-            'button',
-            {
-              type: 'button',
-              onclick: () => {
-                also.hidden = true;
-                list(rest);
-                box.querySelector('button').focus();
-              },
-            },
-            rest.length === 1
-              ? `${rest[0].name}: did you mean ${rest[0].sub}?`
-              : `Did you mean another ${p.name}? ${rest.length} more`,
-          ),
-        );
+      quiet();
+      if (!p.same || !rest.length) return;
+      set(
+        also,
+        btn(
+          rest.length === 1
+            ? `${rest[0].name}: did you mean ${rest[0].sub}?`
+            : `Did you mean another ${p.name}? ${rest.length} more`,
+          () => {
+            quiet();
+            list(rest);
+            box.querySelector('button').focus();
+          },
+          'sm ghost',
+        ),
+      );
+      form.after(also);
+      deaf = onHere(quiet); // another place was chosen in another way, such as with "Near me"
     };
   const suggest = debounce(async () => {
     const q = input.value.trim();
@@ -96,11 +102,11 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
   }, 180);
   input.addEventListener('input', () => {
     done = '';
-    also.hidden = true;
+    quiet();
     suggest();
   });
   document.addEventListener('pointerdown', e => {
-    if (!form.contains(e.target)) box.hidden = also.hidden = true;
+    if (!form.contains(e.target)) box.hidden = true;
   });
   const form = h(
     'form',
@@ -113,7 +119,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
           q = input.value.trim();
         if (!q) return;
         done = q;
-        also.hidden = true;
+        quiet();
         const others = more(q);
         if (others[0]?.sure) return choose(others[0]);
         const first = others.filter(o => !o.last),
@@ -127,7 +133,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
         else list([...l, ...last], found.silent, found.why);
       },
       onkeydown: e => {
-        if (e.key === 'Escape') also.hidden = true;
+        if (e.key === 'Escape') quiet();
         if (box.hidden) return;
         const bs = [...box.querySelectorAll('button')],
           i = bs.indexOf(document.activeElement);
@@ -147,7 +153,6 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
     input,
     btn(go, null, '', { type: 'submit' }),
     box,
-    also,
   );
   form.input = input;
   return form;

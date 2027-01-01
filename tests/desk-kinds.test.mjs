@@ -18,6 +18,18 @@ const want = {
     '221B Baker St',
     'Unter den Linden 77, Berlin',
     '5 Avenue Anatole France, Paris',
+    '10115 Berlin',
+    'Washington, D.C.',
+    'London, Ontario',
+    'Heathrow Airport, London',
+    'Charlotte, NC',
+    // by the name that is used there, and provinces
+    'München',
+    'Roma',
+    'Bavaria',
+    'Ontario',
+    // a given name too, but the city has more than a million people
+    'Santiago',
   ],
   country: ['United States', 'France', 'Niger', 'Côte d’Ivoire', 'the Netherlands', 'USA'],
   topic: [
@@ -69,6 +81,14 @@ const want = {
     'John',
     'JOHN SMITH',
     'VLADIMIR PUTIN',
+    // there are towns of these names as well
+    'Mary',
+    'Nancy',
+    'Charlotte',
+    'Smith, John',
+    'John Smith, Jr.',
+    'Jane Roe, PhD',
+    'Jane Roe, director of Example Ltd',
   ],
   org: [
     'Acme Holdings Ltd',
@@ -81,6 +101,11 @@ const want = {
     'KRS 0000028860',
     '33.000.167/0001-01',
     'CHE-105.909.036',
+    'siemens ag',
+    'Procter & Gamble',
+    'British Airways',
+    'Air France',
+    'Acme, Société Anonyme',
   ],
   flight: ['BA117', 'BAW117', 'BA 117', 'RYR4TK', 'U2 123'],
   vessel: ['9074729', 'IMO 9074729', 'IMO9074729', 'MMSI 636012345', 'EVER GIVEN', 'MSC Oscar', 'MV Example', 'HMS Victory'],
@@ -94,6 +119,10 @@ const want = {
     '1HGCM 82633 A004352',
     'VIN: 1HGCM82633A004352',
     'VIN 1hgcm82633a004352',
+    'Vehicle Identification Number: 1HGCM82633A004352',
+    'V.I.N. = 1HGCM82633A004352',
+    'VIN1HGCM82633A004352',
+    '*1HGCM82633A004352*',
     'FIN: WVW-ZZZ-1JZ-XW-000001',
     'WVW ZZZ 1JZ XW 000001',
     '1HGCM82633A0O4352',
@@ -109,44 +138,139 @@ const r = await p.evaluate(async want => {
 for (const [k, l] of Object.entries(want)) for (const x of l) check(`“${x}” is a ${k}`, r[x] === k, r[x]);
 
 // several things in one line
-const lists = await p.evaluate(async () => {
-  const { pieces, read } = await import('./js/inv/kinds.js');
-  return {
-    many: [
-      'example.org, example.com, example.net',
-      'example.org; 8.8.8.8;name@example.org',
-      'Germany, France, Spain',
-      'https://example.org/a,https://example.org/b',
-      'Siemens AG; Jane Roe',
-      'example.org\t8.8.8.8',
-    ].map(x => pieces(x).length),
-    one: [
-      '10 Downing Street, London',
-      'London, United Kingdom',
-      '47.3769, 8.5417',
-      'Acme Holdings, Inc.',
-      'Bank of America, National Association',
-      'Roe, Jane',
-      'https://example.org/map?at=1,2;3',
-      'a meeting, a phone call, a letter',
-      'March 5, 2020',
-    ].map(x => pieces(x).join('|')),
-    bank: read('de89370400440532013000'),
-    day: read('5 March 2020'),
-    told: read('2020-03-05 Meeting in Bern'),
-  };
-});
-check('a list in one line is taken apart', lists.many.join() === '3,3,3,2,2,2', lists.many);
-check('a name or an address with a comma stays whole', !lists.one.some(x => x.includes('|')), lists.one);
+const many = [
+    // by their form alone
+    'example.org, example.com, example.net',
+    'example.org; 8.8.8.8;name@example.org',
+    'Germany, France, Spain',
+    'https://example.org/a,https://example.org/b',
+    'https://example.org/map?at=1,2;3; https://example.com/b, 8.8.8.8',
+    'example.org\t8.8.8.8',
+    '@one, @two',
+    // companies, people and places
+    'Siemens AG; Jane Roe',
+    'Siemens AG, Bayer AG, BASF SE',
+    'Siemens AG, Bayer AG and BASF SE',
+    'Apple Inc., Microsoft Corporation',
+    'example.org, Siemens AG',
+    'Siemens, Bayer, BASF',
+    'Siemens, Bayer and BASF',
+    'KPMG, Deloitte, Ernst & Young',
+    'Deutsche Bank, Commerzbank, UBS',
+    'Shell plc, BP plc, Exxon Mobil',
+    'John Smith, Jane Roe',
+    'Mary, John, Anna',
+    'Paris, Berlin, Rome',
+    'Nancy, Metz, Strasbourg',
+    'München, Wien, Roma',
+    'San Francisco, San Diego, San Jose',
+    // some of them with a comma of their own
+    'Acme, Inc., Example, LLC',
+    'Paris, France, Berlin, Germany',
+    'Smith, John; Roe, Jane',
+    'Siemens AG, Werner-von-Siemens-Straße 1, 80333 München',
+    '47.3769, 8.5417; 51.5, -0.12',
+  ],
+  one = [
+    '10 Downing Street, London',
+    '1600 Pennsylvania Avenue NW, Washington, DC 20500',
+    'Musterstraße 12, 10115 Berlin',
+    'London, United Kingdom',
+    'London, Ontario, Canada',
+    'Springfield, IL',
+    'Paris, Texas',
+    'New York, New York',
+    'Kreuzberg, Berlin',
+    'Mary, Turkmenistan',
+    'Trinidad and Tobago',
+    '47.3769, 8.5417',
+    'Acme Holdings, Inc.',
+    'Bank of America, National Association',
+    'Skadden, Arps, Slate, Meagher & Flom LLP',
+    'University of California, Berkeley',
+    'Siemens AG, Power Generation',
+    'Roe, Jane',
+    'John Smith, Jr.',
+    'Jane Roe, CEO',
+    'https://example.org/map?at=1,2;3',
+    'a meeting, a phone call, a letter',
+    'He came in; nobody knew why he had come so late',
+    'March 5, 2020',
+    'example.org,',
+  ],
+  lists = await p.evaluate(
+    async ([many, one]) => {
+      const { read } = await import('./js/inv/kinds.js'),
+        { things, split, mayBeList } = await import('./js/inv/lists.js');
+      return {
+        many: many.map(x => things(x).map(t => `${t.kind} ${t.x}`)),
+        one: one.map(x => things(x).map(t => t.x)),
+        told: [
+          things('octocat, torvalds', 'username'),
+          things('+49 30 1234567, ext. 12', 'phone'),
+          things('EVER GIVEN, EVER GREEN', 'vessel'),
+          things('10 Downing Street, London', 'place'),
+          split('apple, banana'),
+          split('10 Downing Street, London'),
+        ].map(l => l.map(t => t.x).join('|')),
+        ask: ['Paris, France', 'Acme, Inc.', '47.3769, 8.5417', 'https://example.org/map?at=1,2;3', 'March 5, 2020'].map(
+          mayBeList,
+        ),
+        bank: read('de89370400440532013000'),
+        day: read('5 March 2020'),
+        told2: read('2020-03-05 Meeting in Bern'),
+      };
+    },
+    [many, one],
+  );
+const apart = [
+  'domain example.org|domain example.com|domain example.net',
+  'domain example.org|ip 8.8.8.8|email name@example.org',
+  'country Germany|country France|country Spain',
+  'url https://example.org/a|url https://example.org/b',
+  'url https://example.org/map?at=1,2;3|url https://example.com/b|ip 8.8.8.8',
+  'domain example.org|ip 8.8.8.8',
+  'username @one|username @two',
+  'org Siemens AG|person Jane Roe',
+  'org Siemens AG|org Bayer AG|org BASF SE',
+  'org Siemens AG|org Bayer AG|org BASF SE',
+  'org Apple Inc.|org Microsoft Corporation',
+  'domain example.org|org Siemens AG',
+  'org Siemens|org Bayer|org BASF',
+  'org Siemens|org Bayer|org BASF',
+  'org KPMG|org Deloitte|org Ernst & Young',
+  'org Deutsche Bank|org Commerzbank|org UBS',
+  'org Shell plc|org BP plc|org Exxon Mobil',
+  'person John Smith|person Jane Roe',
+  'person Mary|person John|person Anna',
+  'place Paris|place Berlin|place Rome',
+  'place Nancy|place Metz|place Strasbourg',
+  'place München|place Wien|place Roma',
+  'place San Francisco|place San Diego|place San Jose',
+  'org Acme, Inc.|org Example, LLC',
+  'place Paris, France|place Berlin, Germany',
+  'person Smith, John|person Roe, Jane',
+  'org Siemens AG|place Werner-von-Siemens-Straße 1, 80333 München',
+  'place 47.3769, 8.5417|place 51.5, -0.12',
+];
+many.forEach((x, i) => check(`“${x}” is a list`, lists.many[i].join('|') === apart[i], lists.many[i]));
+one.forEach((x, i) => check(`“${x}” is one thing`, lists.one[i].length === 1, lists.one[i]));
+check(
+  'a list of things of a kind that was chosen, and a list because the person said so',
+  lists.told.join(' / ') ===
+    'octocat|torvalds / +49 30 1234567, ext. 12 / EVER GIVEN|EVER GREEN / 10 Downing Street, London / apple|banana / 10 Downing Street|London',
+  lists.told,
+);
+check('coordinates, links and dates are never offered as a list', lists.ask.join() === 'true,true,false,false,false', lists.ask);
 check(
   'a bank account says its country and its bank, a date becomes the day of an event',
   lists.bank.label === 'DE89 3704 0044 0532 0130 00' &&
     lists.bank.facts.Country === 'Germany' &&
     lists.bank.facts['Number of the bank'] === '37040044' &&
     lists.day.facts.Date === '2020-03-05' &&
-    lists.told.label === 'Meeting in Bern' &&
-    lists.told.facts.Date === '2020-03-05',
-  lists,
+    lists.told2.label === 'Meeting in Bern' &&
+    lists.told2.facts.Date === '2020-03-05',
+  [lists.bank, lists.day, lists.told2],
 );
 
 const read = await p.evaluate(async () => {
@@ -160,9 +284,19 @@ const read = await p.evaluate(async () => {
     vin: read('VIN: 1HGCM 82633 A0O4352'),
     vinWay: ways('1HGCM82633A0O4352'),
     // what only happens to have seventeen signs is no vehicle number
-    other: ['photographer12345', 'UNITED NATIONS 2024', 'Jennifer Lopez 1969', 'FLIGHT NUMBER 12345', 'GOOD MORNING 123456'].map(
-      x => ways(x).kinds.includes('vehicle'),
+    // European numbers have no check character that could tell a slip, so these are only offered
+    maybe: ['WVWZZZ1JZXW00O001', 'WVWZZZIJZXW000001', 'WVW ZZZ 1JZ XW 00O001', 'wvwzzz1jzxw00o001', 'TMBJJ7NE8LOOO0002'].map(
+      ways,
     ),
+    other: [
+      'photographer12345',
+      'UNITED NATIONS 2024',
+      'Jennifer Lopez 1969',
+      'FLIGHT NUMBER 12345',
+      'GOOD MORNING 123456',
+      'mariagonzalez1985',
+      'JOHNBROWNSON12345',
+    ].map(x => ways(x).kinds.includes('vehicle')),
     sure: ways('BA117'),
     name: ways('Boeing'),
     two: ways('Jane Roe'),
@@ -185,6 +319,15 @@ check(
     read.vinWay.label === '1HGCM82633A004352' &&
     /letter O as a zero/.test(read.vinWay.note),
   [read.vin, read.vinWay],
+);
+check(
+  'a European vehicle number with an O or I in it is offered as one, with what was read into it',
+  read.maybe.every(
+    w => !w.sure && w.kinds[0] === 'vehicle' && /^Read as [A-HJ-NPR-Z\d]{17}: the letter [IO]/.test(w.maybe?.note),
+  ) &&
+    read.maybe.slice(0, 4).every(w => w.maybe.label === 'WVWZZZ1JZXW000001' && /username|org/.test(w.kinds.slice(1).join())) &&
+    read.maybe[4].maybe.label === 'TMBJJ7NE8L0000002',
+  read.maybe,
 );
 check('other texts of seventeen signs are none', !read.other.some(Boolean), read.other);
 check(

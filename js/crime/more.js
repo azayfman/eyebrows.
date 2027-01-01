@@ -311,8 +311,16 @@ export const overNewYear = (name, ask) =>
         const kept = (await snap('lastyear')).data[name];
         if (!kept.from.startsWith(year - 1)) throw new Error('The file is of another year');
         // in the first days the publisher may still have the old year as well
-        const had = new Set(rows.map(r => r.case));
-        return [...rows, ...unpacked(kept).filter(r => r.when >= q.since && r.when < begin && !had.has(r.case))];
+        const had = new Set(rows.map(r => r.case)),
+          { s, n, w, e } = q.box,
+          old = unpacked(kept).filter(
+            r => r.when >= q.since && r.when < begin && r.lat >= s && r.lat <= n && r.lon >= w && r.lon <= e,
+          ),
+          extra = old.filter(r => !had.has(r.case)),
+          first = Date.parse(kept.from);
+        // once its list is empty, nothing is known from before the first day that was kept, and that is no sign of a quiet time
+        if (q.since < first && extra.length * 2 >= old.length) q.begins = first;
+        return [...rows, ...extra];
       } catch {
         q.partly = true;
         return rows;

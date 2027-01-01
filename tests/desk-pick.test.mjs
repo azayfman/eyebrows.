@@ -3,10 +3,10 @@ import { serve, browser, context, open, checks, together, phone, SLOW } from './
 const { check, done } = checks('desk-pick'),
   { base, close } = await serve(),
   br = await browser();
-const start = async (opts, hash = '#/investigate/graph') => {
+const start = async (opts, hash = '#/investigate/graph', sign = 'textarea') => {
     const ctx = await context(br, opts),
       { p, errs } = await open(ctx, base, hash);
-    await p.waitForSelector('textarea', { timeout: 20000 });
+    await p.waitForSelector(sign, { timeout: 20000 });
     return { ctx, p, errs };
   },
   G = (p, f, a) => p.evaluate(`(async a => (${f})(await import('./js/inv/model.js'), a))(${JSON.stringify(a ?? null)})`),
@@ -121,6 +121,74 @@ const jobs = [
     check('picture: no errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },
+  /* added from another page, with the graph never opened and with it out of sight: the report has a picture that can be read */
+  ...[false, true].map(built => async () => {
+    const t = built ? 'graph out of sight' : 'graph never opened',
+      { ctx, p, errs } = await start({}, built ? undefined : '#/investigate/corporate', built ? undefined : 'main input'),
+      go = h => p.evaluate(h => (location.hash = h), h),
+      /** How many of these circles lie on each other. */
+      over = l => l.flatMap(([x, y], i) => l.slice(0, i).filter(([a, b]) => Math.hypot(a - x, b - y) < 34)).length,
+      spots = () => G(p, G => G.M.c.nodes.map(n => [n.x, n.y]));
+    if (built) {
+      await go('#/investigate/corporate');
+      await p.locator('main input').first().waitFor();
+    }
+    await p.evaluate(() => {
+      const C = CanvasRenderingContext2D.prototype,
+        { arc } = C;
+      window.circles = new Map();
+      C.arc = function (x, y, r, ...a) {
+        // each item has a ground of its own size under its symbol; the picture is drawn outside the page
+        if (!this.canvas.isConnected && r >= 17) window.circles.set(`${x} ${y}`, [x, y]);
+        return arc.call(this, x, y, r, ...a);
+      };
+    });
+    await G(p, G => {
+      const m = G.add('org', 'Example Holding AG');
+      for (let i = 1; i < 46; i++) G.connect(m, G.add(i % 3 ? 'person' : 'org', `Example ${i}`), 'owns', { c: 1 + (i % 3) });
+      G.changed();
+    });
+    await p.evaluate(() => window.circles.clear());
+    await go('#/investigate/case');
+    await p.click('.casetab [role=tab]:text-is("Report")');
+    await p.locator('.graphpic img').waitFor();
+    const seen = await p.evaluate(() => [...window.circles.values()]);
+    check(`${t}: nothing lies on anything else in the picture of the report`, seen.length === 46 && !over(seen), [
+      seen.length,
+      over(seen),
+    ]);
+    await go('#/investigate/graph');
+    await p.waitForSelector('textarea');
+    check(`${t}: nor on the graph itself`, await until(p, async () => !over(await spots())), over(await spots()));
+    check(`${t}: no errors`, !errs.length, errs.join(' | '));
+    await ctx.close();
+  }),
+  /* the same with a graph that was arranged by hand */
+  async () => {
+    const { ctx, p } = await start({}, '#/investigate/corporate', 'main input');
+    await G(p, G => {
+      // as they lie in a case that was saved after the person had moved them, two of them half over each other
+      for (let i = 0; i < 8; i++) Object.assign(G.add('org', `Example ${i}`), { x: (i % 4) * 25, y: i * 90 });
+      G.M.c.hand = true;
+      G.M.fresh.clear();
+      G.add('org', 'Example Works');
+      G.add('org', 'Example Services');
+      G.changed();
+    });
+    await p.evaluate(() => (location.hash = '#/investigate/graph'));
+    await p.waitForSelector('textarea');
+    const free = () =>
+      G(p, G => {
+        const l = G.M.c.nodes;
+        return l.slice(8).every(a => l.every(b => a === b || Math.hypot(a.x - b.x, a.y - b.y) >= 34));
+      });
+    check('what came to a graph arranged by hand finds a place', await until(p, free));
+    check(
+      'and everything else stays where the person put it',
+      await G(p, G => G.M.c.nodes.slice(0, 8).every((n, i) => n.x === (i % 4) * 25 && n.y === i * 90)),
+    );
+    await ctx.close();
+  },
   /* the end of a step-by-step search */
   async () => {
     const { ctx, p } = await start();
@@ -175,6 +243,12 @@ const jobs = [
         /Business register/.test(await text(row)),
       await text(row),
     );
+    const gap = await d.evaluate(d => {
+      const i = d.querySelector('.in'),
+        f = i.querySelector('.choosefoot');
+      return [i.scrollHeight - i.clientHeight, Math.abs(i.getBoundingClientRect().bottom - f.getBoundingClientRect().bottom)];
+    });
+    check('below the fixed buttons nothing of the list shows through', gap[0] > 0 && gap[1] < 1.5, gap);
     check('nothing can be joined before one is ticked', await go.isDisabled());
     await row.locator('input').check();
     check('the button says what it does', /^Join it, remove the other 20$/.test(await text(go)), await text(go));

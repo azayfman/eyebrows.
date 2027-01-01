@@ -18,7 +18,7 @@ const sw = await fs.readFile(path.join(root, 'sw.js'), 'utf8'),
       )
     ).flat();
 const own = [...(await walk('js')), ...(await walk('css'))];
-const large = ['js/core/regions.js', 'js/core/borderlines.js'],
+const large = ['js/core/regions.js', 'js/core/borderlines.js', 'js/core/moreplaces.js'],
   stored = f => (f.startsWith('js/universe/') || large.includes(f) ? later : listed).includes(f);
 check(
   'every file of the app is stored for offline use',

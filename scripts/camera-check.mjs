@@ -1,7 +1,9 @@
 // Which cameras of a list really show something: streams that are off, pictures that are missing, old, or only a sign that says
 // "not available". One light request each, a few at a time for every server.
 import { createHash } from 'node:crypto';
-import { DAY, stopSign } from './helpers.mjs';
+import { sun } from '../js/core/geo.js';
+import { DAY, HOUR, stopSign } from './helpers.mjs';
+import { doubtful, drawn, empty, makeup, squares } from './picture.mjs';
 
 const UA = 'public-data-dashboard/1.0 (static site build)',
   PART = 8192, // so much of a picture is enough to tell it from others
@@ -95,16 +97,30 @@ export function dated(headers, size) {
     ms = said || (s && parseInt(n, 16) === size ? parseInt(s, 16) * 1000 : NaN);
   return ms > Date.UTC(2001, 0) && ms < Date.now() + DAY ? ms : null;
 }
+/** Whether it was light at a camera when its picture was made, and an hour ago, in case the picture is not quite new. */
+const light = ([, la, lo], at) => [at ?? Date.now(), Date.now() - HOUR].every(t => sun(new Date(t), la, lo).alt > 3);
 /**
- * Looks at the first part of every picture. rows: [name, latitude, longitude, picture, owner, ...]. Gives { dark, day }: the addresses
- * that show nothing (an error, no picture, one older than `days`, or the same sign as other cameras of this owner), and the date of
- * those older than a day. An owner whose pictures nearly all look dark is left alone: then something else is wrong.
+ * Looks at the first part of every picture, and at the whole of those that begin like a sign. rows: [name, latitude, longitude, picture,
+ * owner, ...]. Gives { dark, day }: the addresses that show nothing (an error, no picture, one older than `days`, a sign, or the same
+ * as other cameras of this owner), and the date of those older than a day. An owner whose pictures nearly all look dark is left
+ * alone: then something else is wrong.
  */
 export async function pictures(rows, { lanes = 8, wait = 20e3, time = 10 * 60e3, days = 7, from = 0.15, same = 3 } = {}) {
   const seen = new Map(),
-    all = rows.filter(x => x[3]);
+    all = rows.filter(x => x[3]),
+    camera = new Map(all.map(x => [x[3], x])),
+    end = Date.now() + time;
+  /** What a file or its start looks like: { empty, doubt }. A broken file says nothing. */
+  const judge = (b, url, at) => {
+    try {
+      const m = makeup(squares(b));
+      return { empty: empty(m, light(camera.get(url), at)), doubt: doubtful(m) };
+    } catch {
+      return {};
+    }
+  };
   await ask(
-    all.map(x => x[3]),
+    [...camera.keys()],
     async url => {
       try {
         const a = await fetch(url, { headers: { 'user-agent': UA, range: `bytes=0-${PART - 1}` }, signal: signal(wait) });
@@ -128,12 +144,28 @@ export async function pictures(rows, { lanes = 8, wait = 20e3, time = 10 * 60e3,
             +(a.headers.get('content-range')?.split('/')[1] || (a.status === 200 && a.headers.get('content-length'))) ||
             (n < PART ? n : 0),
           at = dated(a.headers, size);
-        seen.set(url, { dark: !isPicture(b), size, at, ...signature(b) });
+        const { empty, doubt } = judge(b, url, at);
+        seen.set(url, { dark: !isPicture(b) || drawn(b, size) || empty, doubt, size, at, ...signature(b) });
       } catch {
         // no answer says nothing about the camera
       }
     },
     { lanes, time },
+  );
+  // many real pictures begin with a dark sky or a white bar, so what begins like a sign is looked at once more as a whole
+  await ask(
+    [...seen].filter(([, x]) => x.doubt && !x.dark && x.size < 4e6).map(x => x[0]),
+    async url => {
+      try {
+        const a = await fetch(url, { headers: { 'user-agent': UA }, signal: signal(wait) });
+        if (!a.ok) return void (await a.body?.cancel());
+        const x = seen.get(url);
+        x.dark = judge(Buffer.from(await a.arrayBuffer()), url, x.at).empty;
+      } catch {
+        // then it stays in the list
+      }
+    },
+    { lanes, time: end - Date.now() },
   );
   const dark = new Set(),
     day = new Map();

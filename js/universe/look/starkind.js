@@ -96,14 +96,19 @@ export function kelvinOfType(sp) {
     big = /^(g|c)/.test(sp) || (/I/.test(rest) && !/IV/.test(rest));
   return Math.round(along(pairs((big && BIG[m[1]]) || CLASS[m[1]]), m[2] === undefined ? 5 : +m[2]));
 }
-/** What kind it is, for its look: 'white', 'brown', 'wind', 'super', 'giant' or 'dwarf' (an ordinary star). */
+/**
+ * What kind it is, for its look: 'white', 'faint' (less light than an ordinary star of its heat, but no white dwarf), 'brown', 'wind',
+ * 'super', 'giant' or 'dwarf' (an ordinary star). Notes also know 'core', of a dying star.
+ */
 export function kindOf(abs, teff, sp = '') {
-  if (/^D[ABCOQZX]/.test(sp)) return 'white';
+  // white dwarfs are hardly larger than the Earth, the largest four times as wide: a star with half the width of the Sun is none
+  const tiny = radius(abs, teff) < 0.04;
+  if (tiny && /^D[ABCOQZX]/.test(sp)) return 'white';
   if (/^W/.test(sp)) return 'wind';
   if (/^[LTY]\d/.test(sp) || teff < 2300) return 'brown';
   const above = ordinary(teff) - abs;
   // (none gives more light than that: a hot star that looks fainter than it should but brighter than they are stands behind dust)
-  if (above < -3.2 && teff > 3600 && abs > 2.9) return 'white';
+  if (above < -3.2 && teff > 3600 && abs > 2.9) return tiny ? 'white' : 'faint';
   if (power(abs, teff) > 12000 && above > 2) return 'super';
   if (above > (teff > 9000 ? 2.6 : teff > 5600 ? 2.3 : 1.9)) return 'giant';
   return 'dwarf';
@@ -125,7 +130,7 @@ const COLOURS = [
   [1e9, 'blue'],
 ];
 export const colourName = teff => COLOURS.find(c => teff < c[0])[1];
-const NAME = { white: 'White dwarf', brown: 'Brown dwarf', wind: 'Wolf-Rayet star' },
+const NAME = { white: 'White dwarf', core: 'Core of a dying star', brown: 'Brown dwarf', wind: 'Wolf-Rayet star' },
   AFTER = { super: ' supergiant', giant: ' giant' };
 /** "Orange giant", "Red dwarf". */
 export function words(kind, teff) {
@@ -135,6 +140,9 @@ export function words(kind, teff) {
 /** One plain sentence on what such a star is. */
 export const explain = (kind, teff) =>
   ({
+    core: 'A star like the Sun that has just shed its outer layers, down to the hot core. It still shrinks and will be a white dwarf.',
+    faint:
+      'It gives much less light than an ordinary star of its colour. Either dust hides most of it, or it is the small, bare core of a star that has lost its outer layers.',
     white: 'The core that is left when a star like the Sun has burnt out: as heavy as a star, as small as the Earth.',
     brown: 'Too light to burn hydrogen as a star does. It glows from the heat of its birth and cools for ever.',
     wind: 'A very hot, heavy star that blows its outer layers into space.',

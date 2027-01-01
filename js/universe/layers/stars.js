@@ -24,9 +24,9 @@ export default {
   name: 'Stars',
   async make(U) {
     const [hipFile, names, index] = await Promise.all([
-        U.load('core/stars-hip.bin.gz?v=4'),
-        U.load('core/stars-names.json.gz?v=6', 'json'),
-        U.load('core/stars-index.json?v=3', 'json'),
+        U.load('core/stars-hip.bin.gz?v=5'),
+        U.load('core/stars-names.json.gz?v=7', 'json'),
+        U.load('core/stars-index.json?v=4', 'json'),
       ]),
       field = starfield(U),
       items = new Map(), // the stars that somebody has asked for, id -> item
@@ -75,7 +75,7 @@ export default {
             ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years` : say(far * PC, 3)],
             ...(v === undefined ? [] : [['Brightness in our sky', `${v.toFixed(1)} mag${v < 6 ? ' (visible to the eye)' : ''}`]]),
             ['Kind', words(kind, teff) + (sp ? `, spectral type ${sp}` : '')],
-            ['Temperature', `${number(teff, 3)} K${t || sp ? '' : ' (from its colour)'}`],
+            ['Temperature', `${number(teff - 273, 3)} °C${t || sp ? '' : ' (from its colour)'}`],
             ['Size', `${number(size)} × the Sun${r ? '' : ' (estimated from light and temperature)'}`],
             ...(heavy ? [['Mass', `${number(heavy)} × the Sun${m ? '' : ' (estimated)'}`]] : []),
             // within some 300 light years there is hardly any dust
@@ -111,7 +111,7 @@ export default {
         text: 'Our star. It holds 99.8 percent of all the matter in the solar system, and its light needs eight minutes to reach the Earth.',
         facts: () => [
           ['Kind', 'Yellow dwarf, spectral type G2V'],
-          ['Temperature', '5,772 K at the surface, 15.7 million K in the core'],
+          ['Temperature', '5,500 °C at the surface, 15.7 million °C in the core'],
           ['Size', '1,391,400 km across, 109 × the Earth'],
           ['Mass', '333,000 × the Earth'],
           ['Turns once in', '25 days at the equator, 34 days near the poles'],

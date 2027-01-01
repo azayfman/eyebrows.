@@ -1,7 +1,7 @@
 // The Milky Way, the nebulae and the pulsars: the catalogues, and in a real browser that the galaxy, a nebula from inside and a pulsar show.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { browser, checks, context, open, serve } from './lib.mjs';
+import { browser, checks, context, open, rough, serve } from './lib.mjs';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
 import { GREATS, LOOKS, TILES, lookOf } from '../js/universe/layers/nebulae-kinds.js';
 import { PARTS, linesOf } from '../js/universe/look/parts.js';
@@ -335,6 +335,57 @@ check(
       /if the distance is right/.test(facts.find(f => f[0] === 'Size')[1]),
     facts,
   );
+}
+{
+  // one cloud, one entry, whichever of its numbers somebody types
+  const want = {
+      'NGC 7538': 'Sh2-158',
+      'Sharpless 158': 'Sh2-158',
+      'NGC 2175': 'Sh2-252',
+      'Monkey Head Nebula': 'Sh2-252',
+      'Sharpless 74': 'Sh2-74',
+      'HII G039.887-01.273': 'Sh2-74',
+      'Sharpless 106': 'Sh2-106',
+      'HII G076.361-00.625': 'Sh2-106',
+    },
+    got = await uni(async (U, l) => {
+      const out = {};
+      for (const q of l) {
+        const same = s => s.replace(/\s/g, '').toLowerCase();
+        out[q] = (await U.items.search(q, 20)).filter(x => x.kind === 'nebula' && [x.name, ...x.also].some(n => same(n) === same(q))).map(x => x.id); // prettier-ignore
+      }
+      return out;
+    }, Object.keys(want));
+  check(
+    'a cloud with several numbers is found once by each of them',
+    Object.entries(want).every(([q, id]) => String(got[q]) === id),
+    got,
+  );
+  const rows = await uni(
+    (U, l) => l.map(id => Object.fromEntries(U.items.find(id).facts(0))),
+    ['PSR J1641+3627G', 'PSR J1841-0456', 'PSR J1016-5857'],
+  );
+  check(
+    'a pulsar says which cluster or which remnant it belongs to, and when that is not sure',
+    rows[0]['Star cluster'] === 'M13' &&
+      rows[1]['Left of the same star'] === 'Kes 73' &&
+      rows[2]['Perhaps from the same star'] === 'MSH 10-53' &&
+      /^about .*radio waves/.test(rows[2].Distance),
+    rows,
+  );
+  const all = await uni(async U => {
+      const out = [];
+      for (const k of ['nebula', 'pulsar', 'magnetar', 'part'])
+        for (const x of await U.items.list(k, 0, 500))
+          for (const [a, b] of typeof x.facts === 'function' ? await x.facts(0) : x.facts || [])
+            if (/^(Width|Length|Size|Distance)/.test(a)) out.push([x.id, a, String(b)]);
+      return out;
+    }),
+    fine = all.filter(x => !rough(x[2]));
+  check('no distance and no size is given finer than it is known', all.length > 1500 && !fine.length, [
+    all.length,
+    fine.slice(0, 5),
+  ]);
 }
 check('and lists count them', (await uni(U => U.items.count('nebula'))) > 4000);
 

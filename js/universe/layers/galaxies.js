@@ -1,5 +1,5 @@
 // Galaxies at their real places: a list of those with a name, then the great surveys, piece by piece.
-import { MPC, PC, fromRaDec, length, place, say, toEq } from '../space.js';
+import { MPC, PC, amount, fromRaDec, length, place, say, toEq } from '../space.js';
 import { redshift, travel } from '../look/cosmos.js';
 import { crowd as crowdOf, filled, gas } from '../look/crowd.js';
 import { firsts } from '../look/first.js';
@@ -171,9 +171,9 @@ export default {
           shape: s,
           facts: () => [
             ['Kind', known.what || TYPE(g[F.t])],
-            ['Distance', `${say(g[F.d] * MPC)}, ${HOW[g[F.how]]}`],
-            ['Width', say(2 * r)],
-            ['Light', `${Math.round(10 ** (-0.4 * (g[F.mv] - 4.83)) / 1e6).toLocaleString('en-US')} million Suns`],
+            ['Distance', `${say(g[F.d] * MPC, 3)}, ${HOW[g[F.how]]}`],
+            ['Width', `about ${say(2 * r, 2)}`],
+            ['Light', `about ${amount(10 ** (-0.4 * (g[F.mv] - 4.83)))} Suns`],
             ...(g[F.z] > 0.003 ? [['Redshift', String(g[F.z])]] : []),
             ...(LENSES[id] ? [['Bent light', 'only seen from the direction of the Earth']] : []),
           ],
@@ -336,10 +336,10 @@ export default {
                 : `${TYPE(l.t)}, one of millions whose distance has been measured by the great surveys.`,
             facts: () => [
               ['Kind', l.kind === 5 ? 'Quasar' : TYPE(l.t)],
-              ['Distance today', say(d * MPC)],
+              ['Distance today', say(d * MPC, 3)],
               ['Light on its way for', years(travel(z))],
               ['Redshift', z.toFixed(4)],
-              ['Light', `${Math.round(10 ** (-0.4 * (l.mv - 4.83)) / 1e6).toLocaleString('en-US')} million Suns`],
+              ['Light', `about ${amount(10 ** (-0.4 * (l.mv - 4.83)))} Suns`],
             ],
             made: 'Its place, brightness and colour are measured; its shape close up is generated to fit.',
           };

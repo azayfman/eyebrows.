@@ -55,15 +55,30 @@ export const split = v => {
   const hi = Math.fround(v);
   return [hi, v - hi];
 };
-/** A distance in words: m, km, AU, light years. */
-export function say(km) {
-  const f = (v, u) => `${v >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toPrecision(3)} ${u}`;
+/** A distance in words: m, km, AU, light years. digits: how many of them mean something, for what is measured only roughly. */
+export function say(km, digits = 0) {
+  const f = (v, u) => {
+    if (digits) v = +v.toPrecision(digits);
+    return `${v >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toPrecision(3)} ${u}`;
+  };
   if (km < 1) return f(km * 1000, 'm');
   if (km < 1e7) return f(km, 'km');
   if (km < 0.1 * AU) return f(km / 1e6, 'million km');
   if (km < 0.1 * LY) return f(km / AU, 'AU');
-  const ly = km / LY;
+  const ly = digits ? +(km / LY).toPrecision(digits) : km / LY;
   if (ly < 1e6) return f(ly, 'light years');
   if (ly < 1e9) return f(ly / 1e6, 'million light years');
   return f(ly / 1e9, 'billion light years');
+}
+/** A large number in words, with no more digits than mean something: 64,863,000,000 is 65 billion. */
+export function amount(v, digits = 2) {
+  v = +v.toPrecision(digits);
+  const [n, word] = [
+    [1e12, ' trillion'],
+    [1e9, ' billion'],
+    [1e6, ' million'],
+  ].find(([n]) => v >= n) || [1, ''];
+  return +(v / n).toPrecision(digits) >= 100 || n === 1
+    ? Math.round(v / n).toLocaleString('en-US') + word
+    : +(v / n).toPrecision(digits) + word;
 }

@@ -1,7 +1,7 @@
 // Galaxies and the cosmic web: distances from redshift, the data files, names, companions, pointing, and that things are really drawn.
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { browser, checks, context, open, serve } from './lib.mjs';
+import { browser, checks, context, open, rough, serve } from './lib.mjs';
 import { comoving, redshift, travel } from '../js/universe/look/cosmos.js';
 import { fromRaDec } from '../js/universe/space.js';
 import { axes, code, decode, lookOf, pack, unpack } from '../js/universe/look/galaxy.js';
@@ -277,6 +277,26 @@ for (const [words, id] of [
   );
   const f = await uni(U => Object.fromEntries(U.items.find('SloanGreatWall').facts()));
   check('a wall says how long it is, and no other width', /1\.3\d? billion/.test(f.Length) && !f.Width, JSON.stringify(f));
+  // nobody knows the width or the light of a galaxy to six digits: "260,925 light years" sounds as if somebody did
+  const m87 = await uni(U => Object.fromEntries(U.items.find('M87').facts()));
+  check(
+    'the width and the light of M87 are round figures',
+    /^about \d\d0,000 light years$/.test(m87.Width) && /^about \d\d billion Suns$/.test(m87.Light),
+    JSON.stringify(m87),
+  );
+  const all = await uni(async U => {
+      const out = [];
+      for (const k of ['galaxy', 'galaxy-cluster', 'structure', 'void', 'field', 'lens', 'early', 'quasar'])
+        for (const x of await U.items.list(k, 0, 300))
+          for (const [a, b] of typeof x.facts === 'function' ? await x.facts(U.days()) : x.facts || [])
+            if (/^(Width|Length|Light|Weight|Mass|Distance)/.test(a)) out.push([x.id, a, String(b)]);
+      return out;
+    }),
+    fine = all.filter(x => !rough(x[2]));
+  check('and so are those of all others, with their distances', all.length > 1000 && !fine.length, [
+    all.length,
+    fine.slice(0, 5),
+  ]);
 }
 /** Light in the middle of the picture against that near its corners, 0 to 255. */
 const light = () =>

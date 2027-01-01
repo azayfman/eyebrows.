@@ -1,5 +1,5 @@
 // Names for what is too large to be one thing: clusters, superclusters, walls, voids. Nothing is drawn here, the galaxies in them are.
-import { LY, MPC, PC, SOL, fromRaDec, length, place, say } from '../space.js';
+import { LY, MPC, PC, SOL, amount, fromRaDec, length, place, say } from '../space.js';
 import { travel } from './cosmos.js';
 import { CRASHES, filled, front } from './crowd.js';
 import { FIELDS, LENSES } from './lens.js';
@@ -72,17 +72,15 @@ export async function marks(U, kinds, seen) {
           text: g.text || KIND[g.kind][1],
           facts: () => [
             ['Kind', KIND[g.kind][0]],
-            ['Distance today', `${g.how ? '' : 'about '}${say(g.d * MPC)}`],
+            ['Distance today', `${g.how ? '' : 'about '}${say(g.d * MPC, 3)}`],
             ...(g.z > 0.01
               ? [
                   ['Light on its way for', years(travel(g.z))],
                   ['Redshift', String(g.z)],
                 ]
               : []),
-            g.long ? ['Length', `about ${say(g.long * 1e6 * LY)}`] : ['Width', `about ${say(2 * r)}`],
-            ...(g.mass
-              ? [['Weight', `${Math.round(g.mass * 100).toLocaleString('en-US')} trillion Suns, dark matter included`]]
-              : []),
+            g.long ? ['Length', `about ${say(g.long * 1e6 * LY, 3)}`] : ['Width', `about ${say(2 * r, 2)}`],
+            ...(g.mass ? [['Weight', `about ${amount(g.mass * 1e14)} Suns, dark matter included`]] : []),
             ...(bends ? [['Bent light', 'only seen from the direction of the Earth']] : []),
           ],
           made: bends

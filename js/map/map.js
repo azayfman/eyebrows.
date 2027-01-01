@@ -2029,7 +2029,8 @@ function build() {
     },
     /* Whether a phone shows some of the map beside or above what covers it. Most boards fill its screen. */
     peeps = (c = covered()) => box.clientHeight - c.bottom > 80,
-    alike = (a, b) => Object.keys(b).every(k => Math.abs((a[k] || 0) - b[k]) <= (compact() ? 24 : 1)),
+    // on a phone the map stays where it is when a list grows a little, but a flight that has only begun can still aim better
+    alike = (a, b) => Object.keys(b).every(k => Math.abs((a[k] || 0) - b[k]) <= (!compact() ? 1 : trip ? 4 : 24)),
     pad = () => {
       if (!box.clientWidth) return;
       const p = padding(),

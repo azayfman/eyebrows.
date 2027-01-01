@@ -42,6 +42,7 @@ const title = (n, most = 30) => {
   return cut(t, most) + (x ? ` (${cut(x, 22)})` : '');
 };
 const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+let shownOne = null; // the graph on the screen, as opposed to those that only make a picture
 /**
  * The link graph: one canvas. opts.menu(node, x, y) opens the menu, opts.open(node) is a double click, opts.line(link) is a
  * press on a line. opts.begin() gives buttons for an empty graph. opts.still: only to make a picture of it, of the items in opts.only.
@@ -82,7 +83,8 @@ export function graphView(opts) {
     order = [],
     lines = [],
     names = new Map(), // what stands under each item
-    settling = null; // ids of the items that are still looking for their place
+    settling = null, // ids of the items that are still looking for their place
+    arrive = null; // ends that at once
   const live = !opts.still,
     on = (type, f) => live && bus.addEventListener(type, f);
   let apart = null; // for a picture: the items as they are drawn there
@@ -455,7 +457,7 @@ export function graphView(opts) {
   const halt = () => {
     sim?.stop();
     if (!live) return;
-    settling = null;
+    settling = arrive = null;
     paused = rough = false;
     turn++;
     // what the simulation leaves behind on the items
@@ -521,11 +523,13 @@ export function graphView(opts) {
       moved();
       paint();
     };
-    if (still() || !live) {
+    const at1 = () => {
       sim.stop();
-      sim.tick(huge ? 30 : big ? 60 : 160);
-      return over();
-    }
+      for (let i = huge ? 30 : big ? 60 : 160; i > 0 && sim.alpha() >= sim.alphaMin(); i--) sim.tick();
+      over();
+    };
+    if (still() || !live) return at1();
+    arrive = at1;
     const see = refit && (() => !own && fit());
     let last = 0;
     sim
@@ -546,7 +550,8 @@ export function graphView(opts) {
       })
       .on('end', over);
   }
-  /** Whether many items lie on top of each other. */
+  /* ---- items that nobody has given a place yet ---- */
+  /** Whether many items lie on top of each other, for graphs so large that not every pair is measured. */
   const crowded = l => {
     const grid = new Map();
     let k = 0;
@@ -557,9 +562,36 @@ export function graphView(opts) {
     }
     return k > l.length / 20;
   };
+  /** The items that lie on others. After an arrangement there are none, so these never had one. */
+  const squeezed = l => {
+    if (l.length > 800) return crowded(l) ? l : [];
+    return l.filter((a, i) => !a.pin && l.some((b, j) => i !== j && Math.hypot(a.x - b.x, a.y - b.y) < R(a) + R(b)));
+  };
+  /**
+   * What was added while the graph was not there to arrange it gets its place now. In a case that the person arranged by hand only what
+   * is new may move.
+   */
+  function settle() {
+    if (mode === 'list') return;
+    prepare();
+    const l = visible(),
+      ids = new Set(l.filter(n => M.fresh.has(n.id)).map(n => n.id)),
+      known = ids.size;
+    if (!M.c.hand) for (const n of squeezed(l)) ids.add(n.id);
+    if (live) for (const n of M.c.nodes) M.fresh.delete(n.id);
+    // where new ones are not all that lie on each other, the whole graph was never arranged
+    if (ids.size) place(ids, !M.c.hand && ids.size > known && ids.size > l.length / 5);
+  }
+  /** Finds a place for these items. all: everything may move. */
+  function place(ids, all) {
+    if (!M.c.hand && (mode === 'branches' || (all && mode !== 'organic'))) layout(mode, { quiet: true });
+    // the first few items are arranged as a whole; later ones find a place between those that are there
+    else if (!M.c.hand && mode === 'organic' && (all || M.c.nodes.length - ids.size < 4)) organic();
+    else organic(ids);
+  }
   function glide(pos) {
     halt();
-    const s = M.c.nodes.filter(n => pos.has(n.id) && !n.pin).map(n => [n, n.x, n.y, ...pos.get(n.id)]),
+    const s = (live ? M.c.nodes : visible()).filter(n => pos.has(n.id) && !n.pin).map(n => [n, n.x, n.y, ...pos.get(n.id)]),
       q = turn,
       t0 = performance.now(),
       put = p => {
@@ -575,7 +607,7 @@ export function graphView(opts) {
       const p = still() || !awake() ? 1 : Math.min(1, (t - t0) / 420);
       put(p);
       if (p < 1) requestAnimationFrame(f);
-      else moved();
+      else if (live) moved();
     };
     // a page in the background gets no frames, so the end is reached there at once
     awake() ? requestAnimationFrame(f) : f(t0 + 1e4);
@@ -1040,15 +1072,12 @@ export function graphView(opts) {
   on('graph', ({ far }) => {
     prepare();
     hello();
-    const fresh = M.c.nodes.filter(n => !placed.has(n.id)),
-      old = M.c.nodes.length - fresh.length;
+    const fresh = M.c.nodes.filter(n => !placed.has(n.id));
     placed = new Set(M.c.nodes.map(n => n.id));
-    // the first few items are arranged as a whole; later ones find a place between those that are there
-    // what comes from another tab was arranged there
-    if (fresh.length && mode !== 'list' && !far) {
-      if (mode === 'branches' && !M.c.hand) layout(mode, { quiet: true });
-      else if (mode === 'organic' && !M.c.hand && old < 4) organic();
-      else organic(new Set(fresh.map(n => n.id)));
+    // the list has no places, and what comes from another tab was arranged there
+    if (mode !== 'list') {
+      for (const id of placed) M.fresh.delete(id);
+      if (fresh.length && !far) place(new Set(fresh.map(n => n.id)));
     }
     paint();
   });
@@ -1079,6 +1108,7 @@ export function graphView(opts) {
     const [a, b, c, d] = edges(M.c.nodes);
     if ((M.loose.delete(M.c.id) && !M.c.hand) || (M.c.nodes.length > 1 && c - a < 122 && d - b < 102))
       layout(M.c.layout, { quiet: true });
+    else settle();
     requestAnimationFrame(fit);
   };
   on('open', opened);
@@ -1087,12 +1117,19 @@ export function graphView(opts) {
     paint();
   });
   if (live) opened();
-  return {
+  const view = {
     el,
     fit,
     layout,
     paint,
     wake,
+    /** The graph is looked at again: what came meanwhile, also from another tab, has its place or gets one. */
+    seen() {
+      if (!settling) settle();
+      wake();
+    },
+    /** Nobody waits for the items to get to their places: they are there now. */
+    arrive: () => arrive?.(),
     zoom,
     hidden,
     shown,
@@ -1137,14 +1174,21 @@ export function graphView(opts) {
     deg: id => deg.get(id) || 0,
     sure: sureOf,
   };
+  if (live) shownOne = view;
+  return view;
   /** The whole graph as a picture, with a ground and a legend, whatever part is on screen. most: its longer side in pixels (browsers
       refuse much larger ones than this), big: its words are this much larger, for a picture that is shown smaller than it is. */
   async function picture(most = 7000, big = 1, names = Infinity) {
     prepare();
     const l = visible();
     if (!l.length) throw new Error('There is nothing on the graph to save.');
-    // items that were never arranged lie on each other, and a few chosen ones may lie far from each other
-    if (!live && !M.c.hand && (opts.only || crowded(l))) organic();
+    // a few chosen ones may lie far from each other, and others were never arranged
+    if (live) arrive?.();
+    else if (opts.only && !M.c.hand) organic();
+    else {
+      if (M.c.layout !== 'list') mode = M.c.layout;
+      settle();
+    }
     let k = 1, // how many pixels one step of the graph gets
       u = 1, // how much larger all writing is, so that it can be read in a picture that is made smaller
       rest = [],
@@ -1230,5 +1274,7 @@ export function graphView(opts) {
  * The graph as a picture for the report, also when the Graph has not been opened yet. only: a Set of the items to show. The items of the
  * case stay where they are.
  */
-export const graphPicture = ({ only, most = 1640, big = 2, names = 40 } = {}) =>
-  graphView({ still: true, only }).picture(most, big, names);
+export const graphPicture = ({ only, most = 1640, big = 2, names = 40 } = {}) => {
+  shownOne?.arrive(); // what came while nobody was looking at the graph is still on its way
+  return graphView({ still: true, only }).picture(most, big, names);
+};

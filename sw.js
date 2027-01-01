@@ -125,6 +125,7 @@ const FILES = [
   'js/inv/jobs.js',
   'js/inv/kinds.js',
   'js/inv/linkform.js',
+  'js/inv/lists.js',
   'js/inv/lookups.js',
   'js/inv/match.js',
   'js/inv/matchworker.js',

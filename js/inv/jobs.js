@@ -3,7 +3,7 @@ import * as G from './model.js';
 import { bus } from './model.js';
 import { byId, RECIPES } from './lookups.js';
 import { stopped } from './ask.js';
-import { ownBase, valid, SAMPLE, agree, bare, differ, numbersOf, words } from './kinds.js';
+import { ownBase, valid, SAMPLE, agree, bare, differ, given, numbersOf, words } from './kinds.js';
 import { may, notThis, sameOrg } from './companies.js';
 // Running lookups: several at a time, each kind of lookup at an easy pace, every result into the case it was started in.
 /** Running jobs: { id, name, c: the case, text, done, total, silent: how many got no answer, now: Set of "item|lookup", stop() } */
@@ -80,7 +80,7 @@ const quiet = j => (j.silent ? ` ${j.silent} of ${plural(j.done, 'lookup')} got 
 
 const FAR = 30, // km: two sources rarely give the same middle of a town
   WIDE = 100, // and even less that of a region
-  given = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
+  filled = o => Object.entries(o || {}).filter(([, v]) => given(v));
 /**
  * Most sources are asked by name, and a name can belong to several. What a result says about the item itself has to fit what is known:
  * the year of birth, the numbers, the position. And of a person whom a register named, something besides the name has to agree: a date,
@@ -88,7 +88,7 @@ const FAR = 30, // km: two sources rarely give the same middle of a town
  * that other one is offered as “may be”. Gives the result to use.
  */
 export function fitting(n, r, L) {
-  const facts = given(r.facts),
+  const facts = filled(r.facts),
     at = r.at?.every(Number.isFinite) ? r.at : null;
   if (!facts.length && !at) return r;
   const x = { kind: n.kind, facts: Object.fromEntries(facts), lat: at?.[0], lon: at?.[1] },

@@ -1158,6 +1158,11 @@ check(
   !Object.keys(r.facts || {}).length && r.items.length === 1 && r.items[0].rel === 'may be' && /different LEI/.test(r.note),
   r,
 );
+check(
+  'the other one is offered with its own number, and with no word about a birth',
+  r.items[0].facts.LEI === '529900EXAMPLE0000002' && !('Born' in r.items[0].facts) && !('Died' in r.items[0].facts),
+  r.items[0],
+);
 r = await run(
   'wdorg',
   'org',
@@ -1171,6 +1176,7 @@ r = await run(
   { facts: { LEI: '529900EXAMPLE0000001' } },
 );
 check('the one with the same register number is taken', r.facts?.['Wikidata number'] === 'Q66' && /and number/.test(r.note), r);
+check('a company is not born and does not die', !('Born' in r.facts) && !('Died' in r.facts), r.facts);
 r = await run('openalex', 'person', 'Ann Example', {
   openalex: {
     results: [

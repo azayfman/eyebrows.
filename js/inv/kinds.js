@@ -190,6 +190,7 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['united states of america', 'US'],
     ['uk', 'GB'],
     ['great britain', 'GB'],
+    ['britain', 'GB'],
     ['england', 'GB'],
     ['turkey', 'TR'],
     ['turkiye', 'TR'],
@@ -234,12 +235,19 @@ let towns;
 export const learnPlaces = (wait = 2500) =>
   Promise.race([
     (towns ||= snap('cities')
-      .then(({ data }) => data.forEach(c => c[5] > 1e5 && TOWNS.add(fold(c[0]))))
+      .then(({ data }) =>
+        data.forEach(c => {
+          // as it is written, and as words() gives it: “st. louis” and “st louis”
+          if (c[5] > 1e5) TOWNS.add(fold(c[0])).add(words(c[0]));
+        }),
+      )
       .catch(() => {
         towns = null;
       })),
     new Promise(ok => setTimeout(ok, wait)),
   ]);
+/** Whether these words, as words() gives them, are the name of a larger city, as far as their list is here already. */
+export const isTown = w => TOWNS.has(w);
 const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|ter|ten|zu|af|av|y|e|bint|abu|ben',
   NAME = new RegExp(`^\\p{Lu}[\\p{L}'’.-]*(?:\\s(?:(?:${SMALL})\\s)*\\p{Lu}[\\p{L}'’.-]*){1,4}$`, 'u'),
   FORM =
@@ -611,6 +619,8 @@ export function oneOff(a, b) {
   while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
   return Math.max(a.length, b.length) - i - j <= 1;
 }
+/** Whether a detail says anything. false is left over from a “this && that” for things that the detail is not meant for. */
+export const given = v => v != null && v !== '' && v !== false;
 export const pairKey = (a, b) => [a, b].sort().join('|');
 /** Items that may be one and the same, as [a, b, why]. apart: pairs the person has already said are different. */
 export function doubles(nodes, apart = []) {

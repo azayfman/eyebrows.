@@ -4,7 +4,7 @@ import { kindName, clean } from './model.js';
 import { byId, outs } from './lookups.js';
 import { short } from './ask.js';
 import { PICK } from './companies.js';
-import { differ } from './kinds.js';
+import { differ, given } from './kinds.js';
 import { put2graph } from './desk.js';
 // The Results panel of the searching screens: what each lookup found, in a fixed order, before any of it goes on the graph.
 const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] };
@@ -50,7 +50,7 @@ function small(parts, most, sep = ' ') {
 }
 const sentences = s => s.split(/(?<=[.!?”])\s+(?=[\p{Lu}“"\d])/u);
 const web = v => /^https?:\/\//.test(v);
-const filled = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
+const filled = o => Object.entries(o || {}).filter(([, v]) => given(v));
 /** Keeps what is being read in its place while something is put in above it. */
 function still(list, change) {
   const box = [list.closest('.body'), document.querySelector('#view'), document.scrollingElement].find(

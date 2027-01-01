@@ -146,6 +146,7 @@ export const SCREENS = [
 
 /** Boards beside the map: [section, tab, name, other names…] */
 export const BOARDTABS = [
+  ['crime', 'areas', 'Covered places', 'where crimes are published'],
   ['surveillance', 'route', 'Plan a route', 'route without cameras', 'avoid cameras', 'route planner'],
   ['surveillance', 'watch', 'Watch cameras', 'camera wall'],
   ['surveillance', 'flocked', 'Have I been flocked', 'flock', 'licence plate search', 'license plate search'],

@@ -602,7 +602,7 @@ function build() {
     P.area.now();
     P.news.units();
     if (S.sel?.place) S.go(S.sel.place, true);
-    else if (S.sel?.placeName) P.ground.place(...S.at);
+    else if (S.sel?.placeName) P.ground.place(...S.at, P.card.around()?.looked());
     else P.card.again();
   });
   /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */

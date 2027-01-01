@@ -24,12 +24,11 @@ const BY_FORM = new Set(
     'domain url ip asn email phone vehicle crypto bank cve hash flight account aircraft event document'.split(' '),
   ),
   /* Kinds that never have a comma in them. */
-  PLAIN = new Set('domain ip asn email username account phone vehicle crypto bank cve hash flight aircraft'.split(' ')),
-  SEVERAL = /[;\t]+/;
-/** The parts between commas, semicolons and tabs. In links only those with a space or another link behind them part two things. */
-const cut = (s, by = /[,;\t]+/) =>
+  PLAIN = new Set('domain ip asn email username account phone vehicle crypto bank cve hash flight aircraft'.split(' '));
+/** The parts between these signs and tabs. In links only those with a space or another link behind them part two things. */
+const cut = (s, signs = ',;') =>
   s
-    .split(/https?:\/\//i.test(s) ? /[,;]+(?=\s|https?:|$)|\t+/i : by)
+    .split(new RegExp(/https?:\/\//i.test(s) ? `[${signs}]+(?=\\s|https?:|$)|\\t+` : `[${signs}\\t]+`, 'i'))
     .map(x => x.trim())
     .filter(Boolean);
 /** One part by itself: { x, kind, sure }. sure: it says so itself. “Siemens” alone is only taken for a company for want of better. */
@@ -49,6 +48,12 @@ function look(x) {
       (kind === 'vessel' && (x !== x.toUpperCase() || !!numberOf(x) || /\d/.test(x))),
   };
 }
+/* What has places and parts behind a comma: “University of Texas, Austin”. */
+const PUBLIC =
+  /\b(?:university|college|institute|ministry|department|agency|council|committee|commission|authority|police|church|bureau|office|court|embassy|consulate|hospital|museum)\b/i;
+/* A part of a company or an office, not a name of its own. */
+const PART =
+  /\b(?:division|branch|department|office|unit|generation|services|sales|research|development|production|headquarters|section|region|plant|factory|warehouse)\b/i;
 const isSpot = g => g.kind === 'place' || g.kind === 'country';
 /** Whether a part belongs to the thing g before it. Gives what g is then, or null. */
 function joins(g, p) {
@@ -75,26 +80,38 @@ function joins(g, p) {
   if (g.kind === 'person' && isTitle(x)) return { kind: 'person', sure: true };
   // “Bad Muskau, Germany”: a small place, or a company and where it is
   if (one && !g.sure && g.kind !== 'topic' && isSpot(p)) return { kind: 'place', sure: false };
-  // “University of California, Berkeley”, “Department of Justice, Antitrust Division”
-  if (g.kind === 'org' && g.sure && !isFirm(g.x, true) && (isSpot(p) || (!p.sure && p.kind !== 'topic')))
+  // “University of California, Berkeley”, “Department of Justice, Antitrust Division”, but “Deutsche Bank, UBS” are two
+  if (
+    g.kind === 'org' &&
+    PUBLIC.test(g.x) &&
+    !isFirm(g.x, true) &&
+    (isSpot(p) || isSomewhere(x) || (!p.sure && p.kind !== 'topic' && /\s/.test(x)))
+  )
     return { kind: 'org', sure: true };
   return null;
 }
+/* Firms that are called after two people, by which a list may end: “KPMG, Deloitte, Ernst & Young”. */
+const TWO_NAMES =
+  /^(?:marks (?:and|&) spencer|procter (?:and|&) gamble|ernst (?:and|&) young|johnson (?:and|&) johnson|barnes (?:and|&) noble|black (?:and|&) decker|smith (?:and|&) wesson|standard (?:and|&) poor['’]?s|bang (?:and|&) olufsen|abercrombie (?:and|&) fitch)$/i;
+const bare = x => x.replace(/^(?:and|und|&)\s+/i, '');
 /** “Berlin and Rome” as the last of several. Names such as “Trinidad and Tobago” stay as they are. */
 function last(x) {
-  const y = x.replace(/^(?:and|und|&)\s+/i, ''),
-    two = y.split(/\s+(?:and|und)\s+/i).map(look);
+  const y = bare(x),
+    two = y.split(/\s+(?:and|und)\s+/i).map(look),
+    // “Bayer and BASF”, but “Smith and Wesson” is one firm
+    clear = t => t.sure || (t.kind === 'org' && !isNamed(t.x));
+  if (TWO_NAMES.test(y)) return [{ ...look(y), kind: 'org', sure: true }];
   // “Bayer AG” ends where its legal form stands, “Bank of Trinidad and Tobago” does not
-  return two.length === 2 && two.every(t => t.sure) && (guess(y) === 'topic' || isFirm(two[0].x, true)) ? two : [look(y)];
+  return two.length === 2 && two.every(clear) && (guess(y) === 'topic' || isFirm(two[0].x, true)) ? two : [look(y)];
 }
 /** The things between the commas of a text, or the whole text. */
 function byComma(s, as) {
-  const all = cut(s, /,+/),
+  const all = cut(s, ','),
     whole = { x: s, kind: guess(s), parts: [s] };
   if (all.length < 2) return [all.length ? { ...whole, x: all[0], kind: guess(all[0]) } : whole];
   const l = [...all.slice(0, -1).map(look), ...last(all.at(-1))];
   if (l.every(p => p.kind === 'event')) return l;
-  if (BY_FORM.has(whole.kind) || (whole.kind === 'place' && parseCoords(s))) return [whole];
+  if ((BY_FORM.has(whole.kind) && whole.kind !== 'url') || (whole.kind === 'place' && parseCoords(s))) return [whole];
   const out = [];
   for (const p of l) {
     const g = out.at(-1),
@@ -111,11 +128,19 @@ function byComma(s, as) {
   if (out.length < 2) return [{ ...whole, kind: whole.kind === 'topic' && out[0].sure ? out[0].kind : whole.kind }];
   if (out.some(g => g.kind === 'topic') || weak.some(isSpot)) return [whole];
   // a firm that is called after its partners: “Skadden, Arps, Slate, Meagher & Flom LLP”
-  if (/\s(?:&|and|und)\s/.test(out.at(-1).x) && out.slice(0, -1).every(g => !g.sure && !/\s/.test(g.x)))
+  const end = out.at(-1).x;
+  if (
+    /\s(?:&|and|und)\s/.test(end) &&
+    !TWO_NAMES.test(end) &&
+    out.slice(0, -1).every(g => !g.sure && /^\p{L}*\p{Ll}\p{L}*$/u.test(g.x))
+  )
     return [{ ...whole, kind: 'org' }];
-  // two words with a capital are often no person: “Siemens AG, Power Generation”
-  if (weak.some(g => g.kind === 'person') && out.some(g => g.sure && (g.kind === 'org' || isSpot(g))))
+  // two words with a capital are not always a person: “Siemens AG, Power Generation”, “Munich, Alte Heide”
+  if (weak.some(g => g.kind === 'person' && (out.some(o => o.sure && isSpot(o)) || PART.test(g.x))))
     return [{ ...whole, kind: whole.kind === 'topic' && out[0].sure ? out[0].kind : whole.kind }];
+  // “Shell plc, BP plc, Exxon Mobil”
+  for (const g of weak)
+    if (g.kind === 'person' && out.length > 2 && out.every(o => o === g || (o.sure && o.kind === 'org'))) g.kind = 'org';
   const spots = out.filter(isSpot).length;
   // “Nancy” and “Cannes” among towns are towns
   for (const g of out)
@@ -151,7 +176,7 @@ export function things(line, as) {
     const l = cut(s);
     return l.filter(x => valid(as, clean(as, x))).length > l.length / 2 ? l.map(x => ({ x, kind: as })) : one;
   }
-  const parts = cut(s, SEVERAL),
+  const parts = cut(s, ';'),
     lists = parts.map(x => byComma(x, as)),
     l = lists.flat();
   // semicolons hardly ever stand in a name, but they do in a sentence
@@ -163,7 +188,7 @@ export function things(line, as) {
 /** The same where the person said that the line is a list. */
 export function split(line, as) {
   const l = things(line, as);
-  return l.length > 1 ? l : cut(String(line)).map(x => ({ x, kind: as || guess(x) }));
+  return l.length > 1 ? l : cut(String(line)).map(x => ({ x: bare(x), kind: as || guess(bare(x)) }));
 }
 /** Whether it makes sense to ask if a text is a list. */
-export const mayBeList = x => cut(x).length > 1 && !parseCoords(x) && !['url', 'event'].includes(guess(x));
+export const mayBeList = x => cut(x).length > 1 && !parseCoords(x) && guess(x) !== 'event';

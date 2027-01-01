@@ -348,6 +348,8 @@ export const surnameFirst = (a, b) =>
 const PAIR =
     /^\p{Lu}[\p{L}\d.'’-]*(?:,?\s\p{Lu}[\p{L}\d.'’-]*)*\s(?:&|\+)\s(?:\p{Lu}[\p{L}\d.'’-]*|co\.?|sons)(?:\s\p{Lu}[\p{L}.'’-]*)*$/u,
   FORM_LOW = /^(?!per se$)(?:\S+\s){0,3}\p{L}{2,}\s(?:ag|asa|nv|bv|kg|se)$/u,
+  // “British Airways”, “Deutsche Telekom”, “Air France”: two words like the name of a person
+  FIRM_NAME = /\s(?:airways|motors|telekom|telecom|petroleum|pharmaceuticals?)$|^deutsche\s\p{L}{4,}$/iu,
   // after one of these a name is complete: what follows is something else
   FORM_END =
     /(?:^|\s)(?:inc|incorporated|llc|llp|ltd|limited|corp|corporation|gmbh|plc|pty|sarl|srl|spa|kft|oyj|aktiengesellschaft|aktiebolag|aktieselskab|aksjeselskap)\.?$/i;
@@ -356,7 +358,12 @@ export const isFirm = (s, end) =>
   FORM_END.test(s) ||
   FORM_CASED.test(s) ||
   FORM_LOW.test(s) ||
-  (!end && (FORM.test(s) || PAIR.test(s) || numberOf(s)?.kind === 'org'));
+  (!end &&
+    (FORM.test(s) ||
+      PAIR.test(s) ||
+      FIRM_NAME.test(s) ||
+      (/^Air /.test(s) && !!countryOf(s.slice(4))) ||
+      numberOf(s)?.kind === 'org'));
 /** Whether a text is nothing but a legal form: “Inc.”, “S.A.”, “National Association”. */
 export const isForm = s =>
   !/^the$/i.test(s) &&

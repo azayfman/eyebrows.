@@ -653,7 +653,10 @@ function match(kind, label, o = {}, from) {
     x = { kind, facts: { ...o.like, ...o.facts }, lat: o.lat, lon: o.lon };
   const numbers = numbersOf(x.facts, kind);
   for (const [t, v] of numbers) {
-    const n = m.numbers.get(`${kind}|${t}|${v}`)?.find(n => !o.not?.has(n.id));
+    // each German court counts its firms by itself, so HRB 1234 in Cologne and in Bonn are two
+    const n = m.numbers
+      .get(`${kind}|${t}|${v}`)
+      ?.find(n => !o.not?.has(n.id) && (!/^hr[ab]$/.test(t) || nameKey(kind, n.label) === nameKey(kind, label)));
     if (n) return { n, twins: [] };
   }
   // without a number, two in different spots are two whatever else they say: that is quickly told for thousands of one name

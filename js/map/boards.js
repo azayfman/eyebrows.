@@ -41,7 +41,9 @@ import {
   openAppeals,
   outageDrops,
   outbreakNotices,
+  nearness,
   paidShare,
+  placedIn,
   unreadWords,
 } from './layers.js';
 import { launchSort, launchState, launchTime } from './launch.js';
@@ -189,14 +191,10 @@ const layerRows = async id => {
   const d = await LAYERS[id].load();
   return {
     d,
-    rows: Array.from({ length: d.n }, (_, i) => ({
-      layer: d.source,
-      zoomTo: LAYERS[id].zoomTo,
-      ...d.get(i),
-      lat: d.lat[i],
-      lon: d.lon[i],
-      raw: d.rows[i],
-    })),
+    rows: Array.from({ length: d.n }, (_, i) => {
+      const x = d.get(i);
+      return { layer: d.source, ...x, zoomTo: nearness(id, d, i, x), lat: d.lat[i], lon: d.lon[i], raw: d.rows[i] };
+    }),
   };
 };
 /* Shows one thing and moves the map there. Something without a place still opens its details. */
@@ -260,14 +258,14 @@ async function agencies(ctx) {
         ['Technology', data.tech[x[0]]],
         ['Vendor', vendor[x[6]]],
         ['Place', `${x[2]}, ${STATES[x[3]] || x[3]}`],
-        ['Position', x[4] == null ? 'Not known' : 'Middle of the town or county, not the device'],
+        ['Position', x[4] == null ? 'Not known' : placedIn(x).words],
       ],
       lat: x[4],
       lon: x[5],
       links: [['Source', x[8]]],
       send: ['org', x[1]],
       source: 'EFF Atlas of Surveillance',
-      zoomTo: 11, // in the town or county it belongs to
+      zoomTo: placedIn(x).zoomTo,
     });
   const go = () => {
     const s = fold(q.value);
@@ -1894,7 +1892,7 @@ async function outbreaks() {
         url: x.url,
         from: 'World Health Organization',
         note: cut(x.text, 600),
-        ...(x.places.length === 1 && { lat: x.places[0].y, lon: x.places[0].x }),
+        ...(x.places.length === 1 && { lat: x.places[0].y, lon: x.places[0].x, zoomTo: 0 }),
       }),
     },
   );
@@ -1957,7 +1955,7 @@ async function appeals() {
           }),
           url: x.event ? `https://go.ifrc.org/emergencies/${x.event}` : 'https://go.ifrc.org/',
           from: 'IFRC GO',
-          ...(x.at.length === 1 && { lat: x.at[0].y, lon: x.at[0].x }),
+          ...(x.at.length === 1 && { lat: x.at[0].y, lon: x.at[0].x, zoomTo: 0 }),
         }),
       },
     ),
@@ -2003,7 +2001,6 @@ async function plans() {
   const { plans: l, years, part: missing } = await aidPlans(),
     sum = k => l.reduce((n, p) => n + (p[k] || 0), 0),
     name = p => p.planVersion?.shortName || p.planVersion?.name || 'Aid plan',
-    places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))],
     some = v => (v ? usd(v) : '');
   return h(
     'div',
@@ -2019,7 +2016,7 @@ async function plans() {
     list(
       [
         { t: 'Plan', f: p => link(name(p), 'https://fts.unocha.org/plans/' + p.id), sort: name },
-        { t: 'Where', f: p => (places(p).length > 3 ? `${places(p).length} countries` : places(p).join(', ')) },
+        { t: 'Where', f: p => (p.at.length > 3 ? `${p.at.length} countries` : p.at.join(', ')) },
         { t: 'Year', f: p => p.years?.map(q => q.year).join(', ') || p.y },
         { t: 'Asked for', n: 1, f: p => some(p.revisedRequirements), sort: p => p.revisedRequirements },
         !missing && { t: 'Received', n: 1, f: p => usd(p.got), sort: p => p.got },
@@ -2033,7 +2030,7 @@ async function plans() {
           kind: 'document',
           label: `UN aid plan: ${name(p)}`,
           facts: known({
-            Where: places(p).join(', '),
+            Where: p.at.join(', '),
             Year: p.years?.map(q => q.year).join(', ') || p.y,
             'Asked for': some(p.revisedRequirements),
             Received: !missing && usd(p.got),

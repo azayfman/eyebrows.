@@ -45,6 +45,7 @@ import {
   lies,
   endOf,
   landIn,
+  STREET,
 } from './sites.js';
 import {
   stem,
@@ -59,6 +60,7 @@ import {
   calledCity,
   isLand,
   inBoth,
+  onlyStreet,
 } from './where.js';
 import { regionsCalled } from './areas.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
@@ -255,6 +257,10 @@ function isOther(x, prep) {
 /** Whether a name is that of a person, and something on the graph that is no place has it. */
 const isSomebody = x =>
   isGiven(capital(x)) && M.c.nodes.some(n => !/^(?:place|country)$/.test(n.kind) && ` ${words(n.label)} `.includes(` ${x} `));
+/** Whether a word is the name of somebody on the graph, and no item says it as its place: “emails from Siena”. */
+const isSender = x =>
+  M.c.nodes.some(n => /^(?:person|email|username|account)$/.test(n.kind) && spaced(`${n.label} ${n.facts.From || ''}`).includes(` ${x} `)) &&
+  !M.c.nodes.some(n => [[n, '', n.label], ...Object.entries(n.facts).map(f => [n, ...f])].some(p => spaced(placeIn(p) ? p[2] : '').includes(` ${x} `))); // prettier-ignore
 /** The town whose name ends with “city” and begins at this word, as { n: how many words, x: its name }, or null. Without the word it is
  * something else: “Jersey City” is not in Jersey, and not all of Mexico is “Mexico City”. “Quebec City” is called Quebec. */
 function cityAt(l, i) {
@@ -364,6 +370,15 @@ const placeNames = s =>
   s
     .replace(/ washington(?: the)? district of columbia(?= )| (?:washington )?d ?c(?= )/g, ' district of columbia')
     .replace(/ new york new york(?= )/g, ' city of new york new york')
+    // two countries are called so
+    .replace(
+      /(?<= (?:in|from|near)(?: the)?) congo(?! (?:kinshasa|brazzaville) )(?= )/g,
+      ` ${['CG', 'CD'].map(c => words(codeName(c))).join(' or ')}`,
+    )
+    .replace(
+      / (\p{L}{3,}) congo(?= )/gu,
+      (all, x) => ` ${x} ${words(['CG', 'CD'].map(codeName).find(y => lies(x, y) === true) || 'congo')}`,
+    )
     .replace(/ (\p{L}+) \1(?= )/gu, (all, x) => (isLand(x) && calledCity(x) ? ` city of ${x} ${x}` : all))
     .replace(/ new york city(?= )| (?:the )?city of new york(?= )| (?:nyc|n y c)(?: new york)?(?= )/g, ' city of new york')
     .replace(
@@ -377,7 +392,7 @@ const placeNames = s =>
  * is asked about it, home, birth or from }. Names of countries, states and towns stay together, and so do a town with its country and
  * several places in a row: see isPlace. places: names of places on the graph.
  */
-function conditions(rest, places = []) {
+function conditions(rest, places = [], sent = false) {
   const l = rest.trim().split(/ +/).filter(Boolean),
     w = [],
     off = [],
@@ -389,8 +404,14 @@ function conditions(rest, places = []) {
     at = (i, f) => [5, 4, 3, 2, 1].map(n => ({ n, x: l.slice(i, i + n).join(' ') })).find(({ n, x }) => i + n <= l.length && f(x)),
     /** The place whose name begins at this word: { n: how many words, x: its name }. asked: it stands after “in”. */
     placeAt = (i, asked) => {
+      const x = placeOrName(i, asked);
+      return sent && asked && prep === 'from' && x?.n === 1 && !sizeOf(x.x) && isSender(l[i]) && !nextLand(i + 1) ? null : x;
+    },
+    placeOrName = (i, asked) => {
       const city = asked && cityAt(l, i);
       if (city) return city;
+      const nyc = asked && at(i, x => alsoCalled(x).some(e => e.own.has('new york city')));
+      if (nyc) return { n: nyc.n, x: 'city of new york' }; // “Nueva York”
       const state = at(i, x => (asked ? IN_BRITAIN.test(x) : x === 'northern ireland') || STATE.test(x) || x === 'city of new york' || (x.includes(' ') && (STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)))),
         land = state || landAt(l, i),
         // “Monaco di Baviera” is Munich
@@ -401,14 +422,17 @@ function conditions(rest, places = []) {
       const far = at(i, x => abroad(x) && !IN_BRITAIN.test(x) && !isGiven(capital(x)) && !isTown(x) && !places.includes(x) && !onGraph(x)); // “Deutschland”
       if (far) return { n: far.n, x: words(abroad(far.x)) };
       return (
+        at(i, x => x.endsWith(' s') && (isSomewhere(x) || isSomewhere(x.replace(/^st /, 'saint ')))) || // “St. George’s”
         // “Miami Shores” is in no list, and an address on the graph has it
         (isTown(l[i]) && at(i, x => x.includes(' ') && !isSomewhere(x) && !EMPTY.has(x.split(' ')[1]) && onGraph(x))) ||
         at(i, x => places.includes(x) || isTown(x) || (x.includes(' ') && isSomewhere(x) && !x.split(' ').some(y => TURNS.has(y) || KIND.has(y))) || isOther(x, prep) || (isArea(x, prep, i + x.split(' ').length >= l.length) && !at(i, y => y.length > x.length && isSomewhere(y))) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
+        // “St Peter Port” is in no list, and its words belong together
+        at(i, x => /^(?:st|saint) \S/.test(x) && !x.split(' ').some(y => (y !== 's' && EMPTY.has(y)) || TURNS.has(y) || /^(?:and|or|in|from)$/.test(y)) && !sizeOf(x.split(' ').at(-1))) ||
         // a small town, where a country or state comes after it
         at(i, x => !TURNS.has(x) && !KIND.has(x) && (isSomewhere(x) || !x.includes(' ')) && !isPlace(x) && /\p{L}{3}/u.test(x) && !!nextLand(i + x.split(' ').length)) // prettier-ignore
       );
     },
-    nextLand = i => (EMPTY.has(l[i]) ? null : landAt(l, i) || at(i, x => isArea(x, prep) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x) || STATE.test(x))); // prettier-ignore
+    nextLand = i => (EMPTY.has(l[i]) ? null : landAt(l, i) || at(i, x => isArea(x, prep) || IN_BRITAIN.test(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x) || STATE.test(x))); // prettier-ignore
   let prep = '', // the “in” or “from” that the words belong to
     verbs = new Set(), // what was said before it: “born”, “live”
     sits = false,
@@ -561,11 +585,13 @@ function rowOf({ of, both, joined, apart }) {
   // “Delaware, Ohio” is a town, “Delaware, Ohio and Nevada” are three states. “Peru, Indiana” and “Norway, Maine” are towns too, however
   // small: nobody writes a country and then a state for two places without a word between them
   const parts = [];
-  // “Boston, Virginia and Texas” are three places, where no address is in such a town
+  // “Boston, Virginia and Texas” are three places, where no address is in such a town. Of a small town it is not known for sure
   if (joined)
     of = of.flatMap((g, i) => {
       const [a, b] = g;
-      if (g.length !== 2 || sizeOf(a) || !areaOf(b) || lies(a, b) !== false || onGraph(a, areaOf(b))) return [g];
+      if (g.length !== 2 || sizeOf(a) || !areaOf(b) || onGraph(a, areaOf(b))) return [g];
+      const there = lies(a, b);
+      if (there !== false && !(there === 'perhaps' && townsNamed(a).some(x => x[5] > 1e5))) return [g];
       apart = new Set([...apart].map(k => (k > i ? k + 1 : k)));
       return [[a], [b]];
     });
@@ -618,7 +644,11 @@ const capital = x => x.replace(/(^| )\p{L}/gu, c => c.toUpperCase()),
             .replace('Victoria, Australia, Australia', 'Victoria, Australia')
         : SAID.get(x) ||
           (!CITY.test(x) && (STATES[stateOf(x)] || PROVINCES.get(provinceOf(x))?.name || countryOf(x))) ||
-          (isPlace(x) ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '') : x),
+          (isPlace(x)
+            ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '')
+            : regionsCalled(x).length
+              ? capital(x)
+              : x),
   /** A word of the question in quotation marks, and each of several places in its own. */
   quoted = x =>
     orsOf(x)
@@ -711,12 +741,13 @@ function narrow(l, { w, or, here, spot, how, asked }, read = reader(), told = ()
       srcs = asked.filter(a => a[1].includes(` ${x} `)).map(a => a[0]),
       // “in Oslo” is about the item, and not about one that it is linked to
       own = PARTS.has(x) || (here.has(x) && l.some(n => holds(t(n).own, x))),
+      inStreet = here.has(x) && !STREET.test(w.join(' ')), // “in Hope”, and not “in Hope Street”
       level = n => {
         if (links) return links.has(n.id) ? THERE : 0;
         if (srcs.some(a => t(n).by.has(a))) return THERE;
         if (place) return inIt(n, x);
         if (/^subdomains?$/.test(x)) return n.kind === 'domain' && regBase(n.label) !== (ascii(n.label) || n.label) ? THERE : 0;
-        if (holds(t(n).own, x)) return THERE;
+        if (holds(t(n).own, x)) return inStreet && onlyStreet(t(n).own.t, x) ? PASSING : THERE;
         if (own) return 0;
         return holds(t(n).far, x) || holds(t(n).web, x) || (!here.has(x) && holds(textOf([...t(n).by]), x)) ? THERE : 0;
       },
@@ -772,7 +803,7 @@ const leftOver = l => (l.length ? `\nNot used, because it cannot be worked out b
 const saying = (l, skip) => l.filter(x => x && !EMPTY.has(x) && !skip.has(x));
 // who or what is linked most
 const MOST =
-  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|central|key (?:player|players|item|items)) /;
+  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|(?<! (?:in|from|of|at|near|around|to)(?: the)? )central|key (?:player|players|item|items)) /;
 /* What an item has of a kind can also stand in its details: a company has its address there, and seldom as an item of its own. */
 const ADDRESS = /^(?!.*\b(?:e ?mail|mail|web|internet|ip|mac|wallet)\b).*\baddress(?:es)?\b/i,
   IN_DETAILS = {
@@ -1436,6 +1467,7 @@ function worked(q) {
             .join(' '),
         ),
         spots.map(n => words(n.label)),
+        ks.some(x => /^(?:email|phone|username|account|document|file)$/.test(x)),
       ),
       asked,
     },

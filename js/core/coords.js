@@ -564,14 +564,16 @@ export function notAName(text) {
 }
 
 /* ---- a link that opens Geoint at a place ---- */
+const SPOT = 15; // STREET in geo.js, which needs this file first
 /**
  * The address of Geoint with a pin at a place. Other parts of the app only need this link. at: a time in ms, or the clock time
  * there as it stands in a photo ("2026-05-01T13:04:05", without a zone). dir: where the camera pointed, in degrees. mag: that
  * was counted from magnetic north. name: what the place or the photo is called. tab: the part of Geoint that is open; it stands only
  * in an address that Geoint wrote itself, and there name is the place and from the photo the time came with. older: it looks for the
- * older satellite pictures at once.
+ * older satellite pictures at once. near: how near one has to come to see what stands there, as zoomTo in js/map/layers.js, where that is
+ * more than one spot: a town, or a country of which this is only the middle.
  */
-export function geoLink({ lat, lon, at, dir, mag, name, tab, from, older }) {
+export function geoLink({ lat, lon, at, dir, mag, name, tab, from, older, near }) {
   const more = new URLSearchParams();
   if (at != null && at !== '') more.set('t', typeof at === 'number' ? new Date(at).toISOString().slice(0, 19) + 'Z' : at);
   if (Number.isFinite(dir)) more.set('dir', Math.round(dir * 10) / 10);
@@ -580,9 +582,10 @@ export function geoLink({ lat, lon, at, dir, mag, name, tab, from, older }) {
   if (from) more.set('from', String(from).slice(0, 80));
   if (tab) more.set('tab', tab);
   if (older) more.set('older', 1);
+  if (near < SPOT) more.set('near', Math.round(near * 10) / 10);
   return `#/investigate/geoint/${(+lat).toFixed(6)},${(+lon).toFixed(6)}${more.size ? '/' + more : ''}`;
 }
-/** What such an address says, or null: { lat, lon, at, dir, mag, name, tab, from, older }. */
+/** What such an address says, or null: { lat, lon, at, dir, mag, name, tab, from, older, near }. */
 export function readGeoLink(hash) {
   const m = /^#\/investigate\/geoint\/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\/(.*))?$/.exec(hash),
     at = m && ok(+m[1], +m[2]);
@@ -600,5 +603,6 @@ export function readGeoLink(hash) {
     tab: (q.get('tab') || '').slice(0, 20),
     from: (q.get('from') || '').slice(0, 80),
     older: q.has('older'),
+    near: /^\d\d?(\.\d+)?$/.test(q.get('near')) && +q.get('near') < SPOT ? +q.get('near') : undefined,
   };
 }

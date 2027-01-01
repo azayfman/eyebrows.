@@ -637,7 +637,7 @@ export function itemSide(V, act) {
             'a',
             {
               class: 'btn sm',
-              href: geoLink({ lat: n.lat, lon: n.lon, name: n.label }),
+              href: geoLink({ lat: n.lat, lon: n.lon, name: n.label, near: n.kind === 'country' ? 0 : n.zoomTo }),
               title: 'Satellite pictures, Sun and shadow, and what is near it',
             },
             'Open in Geolocation',

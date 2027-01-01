@@ -196,7 +196,10 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['bosnia', 'BA'],
     ['democratic republic of the congo', 'CD'],
     ['dr congo', 'CD'],
+    ['drc', 'CD'],
+    ['congo-kinshasa', 'CD'],
     ['republic of the congo', 'CG'],
+    ['congo-brazzaville', 'CG'],
     ['hong kong', 'HK'],
     ['macau', 'MO'],
     ['palestine', 'PS'],
@@ -212,16 +215,25 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['gambia', 'GM'],
   ])
     COUNTRIES.set(n, landName(c));
+  // “Guinea Bissau”, “Congo - Kinshasa”
+  for (const [n, land] of [...COUNTRIES]) if (n.includes('-')) COUNTRIES.set(n.replace(/\s*-\s*/g, ' '), land);
 }
+const MEANT = new Map(); // a text -> the country that it names
 /** The usual English name of a country, or '' when the text is not one. */
 export const countryOf = s => {
-  const f = fold(s).replace(/^the /, '');
-  return (
-    COUNTRIES.get(f) ||
-    COUNTRIES.get(f.replace(/^st\.? /, 'saint ').replace(' & ', ' and ')) ||
-    COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) ||
-    ''
-  );
+  let land = MEANT.get(s);
+  if (land === undefined) {
+    const f = fold(s).replace(/^the /, '');
+    land =
+      COUNTRIES.get(f) ||
+      COUNTRIES.get(f.replace(/\s*[-–]\s*/g, ' ')) ||
+      COUNTRIES.get(f.replace(/^st\.? /, 'saint ').replace(' & ', ' and ')) ||
+      COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) ||
+      '';
+    if (MEANT.size > 3e4) MEANT.clear();
+    MEANT.set(s, land);
+  }
+  return land;
 };
 /** The country that a look-up names, called as everywhere else. England is only a part of one. */
 export const landLabel = s => (/^england$/i.test(s) ? s : countryOf(s) || s);
@@ -254,10 +266,13 @@ const ABROAD = new Map(), // name -> “Vienna|AT”
 Lucerne|CH|Luzern/Lucerna/Luzerna\nBruges|BE|Brugge/Brujas/Brugia\nTrento|IT|Trient/Trent\nLeuven|BE|Louvain/Lowen/Loewen
 Mechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracuse|IT|Siracusa/Syrakus\nCoimbra|PT|Coimbre
 Fribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia
-Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
+Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienne/Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
 Tallinn|EE|Reval/Tallin\nAachen|DE|Aix la Chapelle\nThe Hague|NL|s Gravenhage\nGothenburg|SE|Göteborg\nA Coruña|ES|Corunna
 Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerque/Dünkirchen\nRome|IT|Rom\nMunich|DE|Monaco di Baviera\nFrankfurt am Main|DE|Frankfurt\nPisa|IT|Pise
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
+Koblenz|DE|Coblence/Coblenza\nKonstanz|DE|Constance\nMulhouse|FR|Mülhausen\nTournai|BE|Doornik\nKortrijk|BE|Courtrai\nIeper|BE|Ypres\nAalst|BE|Alost
+Split|HR|Spalato\nNicosia|CY|Nikosia/Nicosie/Lefkosia\nIrakleion|GR|Heraklion\nChania|GR|Canea\nAlmaty|KZ|Alma Ata\nAleppo|SY|Alep\nTrabzon|TR|Trebizond
+Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nPalma|ES|Palma de Mallorca/Palma de Majorque\nOaxaca|MX|Oaxaca de Juárez\nCusco|PE|Cuzco\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(), // name -> [{ cc, box: [west, south, east, north] }]
@@ -492,8 +507,19 @@ export const townsNamed = name => {
 export const isProvince = name => LANDS.has(fold(name));
 /** The states, provinces and regions of a name in any of their spellings: [{ cc, box: [west, south, east, north] }]. */
 export const regionsOf = name => LANDS.get(fold(name)) || [];
-/** How much of the lists of places is here already, as a text that changes when more of them comes. */
-export const learned = () => `${rows.length} ${ALL.length} ${CALLED.length}`;
+/** How much of the lists of places is here already: a number that grows when more of them comes. */
+export const learned = () => rows.length + ALL.length + CALLED.length;
+/** f() of one text, worked out once for each, as long as no more of those lists comes. */
+export function remembered(f) {
+  const was = new Map();
+  let upTo = 0;
+  return x => {
+    if (upTo !== learned() || was.size > 2e4) was.clear();
+    upTo = learned();
+    if (!was.has(x)) was.set(x, f(x));
+    return was.get(x);
+  };
+}
 /** All that has a name inside one country in the list of regions, rivers and mountains too: [{ names, kind, cc, box }]. */
 export const allRegions = () => ALL;
 /** Whether a name is in the list of places with 15,000 people or more. */
@@ -1013,7 +1039,8 @@ const tidyNo = (k, v) =>
     : String(v)
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]/gu, '')
-        .replace(/^(imo|mmsi)(?=\d+$)/, '')
+        .replace(/^(imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen)(?=\d+b?$)/, '')
+        .replace(/^(\d+)b$/, (x, n) => (/^hr/i.test(k) ? n : x)) // “HRB 12345 B” is in Berlin
         .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
 export const plainKey = k => k.replace(/ \(.*\)$/, '');
@@ -1022,7 +1049,9 @@ const REGISTERED = /^(registration|tail)/i,
   MARKED = /\d|^\s*[a-z]{1,2}-[a-z]{3,4}\s*$/i,
   // the serial number beside a person or a company is that of a row, a payment or a paper
   // and a registration beside a person that of a car, or for an event
-  NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i };
+  NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i },
+  // a person, a building or a ship has no number in a register of firms: it is that of its owner or employer
+  OF_FIRMS = /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
 const numberKeys = new Map(), // the name of a detail -> that of the number it is, or ''
   numberKey = k => {
     let p = numberKeys.get(k);
@@ -1040,7 +1069,7 @@ export const numbersOf = (facts, kind = '') => {
   // a list can have thousands of things of one name, and each of them is held against all the others
   for (const k in facts) {
     const p = numberKey(k);
-    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p)) continue;
+    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p) || (kind && kind !== 'org' && OF_FIRMS.test(p))) continue; // prettier-ignore
     const n = tidyNo(p, facts[k]);
     if (n) out.push([ALIKE[p.toLowerCase()] || p.toLowerCase(), n]);
   }

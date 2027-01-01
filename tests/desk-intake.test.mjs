@@ -287,6 +287,27 @@ const whole = async () => {
             return [k, c.edges.map(e => `${Object.values(where(e.a).facts)[0]}: ${where(e.b).label}`)];
           }),
         ),
+        // what numbers, rooms and the place in a list make of its things: [how many of the first name, its details]
+        made: Object.fromEntries(
+          Object.entries({
+            first: 'No.,Company,Director\n1,Orion Ltd,Jane Roe\n2,Kite Ltd,John Doe',
+            courts: 'Firma,HRB,Amtsgericht\nAcme GmbH,HRB 1234,Köln\nKite GmbH,HRB 1234,Bonn',
+            employer: 'Contact,EIN,City\nAnn Lee,12-3456789,Dayton\nBob Ray,12-3456789,Dayton',
+            buildings: 'Building,EIN\nDepot,12-3456789\nWarehouse,12-3456789',
+            arrests: 'Event,Location,Number,Source\nArrests,Kyiv,12,Police\nArrests,Kyiv,15,Court',
+            phones: 'Place,Address,Number,Contact\nDepot,1 Mill Lane,+44 7700 900123,Ann Lee',
+            houses: 'Building,Straße,Nr.,Eigentümer\nLager,Hauptstraße,5,Acme GmbH\nLager,Hauptstraße,7,Kite GmbH',
+            hotel: 'Place,Room,Guest\nGrand Hotel,101,Ann Lee\nGrand Hotel,202,Bob Ray',
+            tower: 'Building,Address,Floor,Tenant\nAsh Tower,1 Ash Road,1,Acme Ltd\nAsh Tower,1 Ash Road,2,Kite Ltd',
+            flats: 'Place,Address,Flat,Tenant\nFlat,1 Ash Road,1,Ann Lee\nFlat,1 Ash Road,2,Bob Ray',
+            tripoli:
+              'Building,Address,Owner\nDepot,"Tripoli, Libya",Acme Ltd\nDepot,Tripoli,Kite Ltd\nDepot,"Tripoli, Lebanon",Rose Ltd',
+            eiffel: 'Place,Location,Visited by\nEiffel Tower,Paris,Ann Lee\nEiffel Tower,France,Cy Fox',
+          }).map(([k, t]) => {
+            const g = of(t);
+            return [k, [g.items, g.nodes.filter((x, _, [f]) => x[1] === f[1]).length, g.nodes[0]]];
+          }),
+        ),
         // two columns about one thing: no name may be lost
         owner2: of('Company,Owner name,Owner,Amount\nKite Ltd,Acme Ltd,,5\nKite Ltd,,Jane Roe,7'),
         place2: of('Person,Position,Latitude,Longitude\nJane Roe,Director,,\nJane Roe,,59.9,10.7\nJane Roe,,48.8,2.3'),
@@ -371,6 +392,18 @@ const whole = async () => {
   check('a quote that is never closed does not swallow the rest', r.quote.length === 3 && r.quote[2].join() === 'e,f', r.quote);
   check('nor do the line ends of old Macs', r.mac.length === 3, r.mac);
   check('a list of 15,000 links is read to the end', r.long.links === 15000 && !r.long.over, [r.long.links, r.long.items]);
+  const { made } = r;
+  check('a list whose first column numbers the rows can be read', made.first[0] === 4, made.first);
+  check('two firms with one number at two German courts are two', made.courts[0] === 2, made.courts);
+  check('two people with the number of one employer are two, and people', made.employer[0] === 2 && made.employer[2][0] === 'person', made.employer); // prettier-ignore
+  check('and so are two buildings of one firm', made.buildings[0] === 2, made.buildings);
+  check('a number beside a location is no house', made.arrests[1] === 1 && !('House number' in made.arrests[2][2]), made.arrests);
+  check('nor is a telephone number', !('House number' in made.phones[2][2]), made.phones);
+  check('a number beside a street is', made.houses[1] === 2 && made.houses[2][2]['House number'] === '5', made.houses);
+  check('the rooms of a hotel and the floors of a tower are in one', made.hotel[1] === 1 && made.tower[1] === 1, [made.hotel, made.tower]); // prettier-ignore
+  check('two flats at one address are two', made.flats[1] === 2, made.flats);
+  check('a row that only says the town does not join two others', made.tripoli[1] === 2, made.tripoli);
+  check('“Paris” and “France” are one location', made.eiffel[1] === 1, made.eiffel);
   // nor do they become one when they come into a case that is open
   const joined = await p.evaluate(async () => {
     const I = await import('./js/inv/tables.js'),

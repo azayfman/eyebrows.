@@ -1093,6 +1093,12 @@ const aid = await inPage(async m => [
   await m.all('hpc'),
   await Promise.all(['refo', 'refa'].map(async k => [...(await m.MEASURES.find(x => x.id === k).load())])),
 ]);
+const where = await inPage(async m => (await m.aidPlans()).plans.map(p => p.at.join(' and ')));
+check(
+  "the plans name countries as the rest of the app does, not in the source's own way",
+  where.join() === 'Chad and Egypt,Chad,Haiti',
+  where,
+);
 const land = n => aid[0].items.find(x => x.title === n);
 check(
   'an appeal stands on the country it is for, not where its office is',
@@ -1797,6 +1803,7 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
             note: d.note,
             same: Array.from({ length: d.n }, (_, i) => d.same(i).join()),
             colors: d.colors,
+            nearer: Array.from({ length: Math.min(d.n, 9) }, (_, i) => m.nearness('radio', d, i)),
             items: JSON.parse(JSON.stringify(Array.from({ length: Math.min(d.n, 9) }, (_, i) => d.get(i)))),
           };
         } catch (e) {
@@ -1840,6 +1847,7 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
     fact(d.items[0], 'Kind') === 'News, talk' && fact(d.items[0], 'Language') === 'French' && d.items[0].sub === 'France',
     d.items[0].facts,
   );
+  check('“Go closer” goes two steps from one that stands in the middle of a country', d.nearer.join() === '12,12,0', d.nearer);
   net.first = true;
   net.radio = Array.from({ length: 1501 }, (_, i) => station('s' + i, 46 + i / 1e3, 2));
   const many = await inPage(m => m.recheck()).then(() => near({ twice: true }));
@@ -2011,6 +2019,61 @@ check('the area of one degree square at the equator', Math.abs(sums.area - 12308
 check('an area across the date line', Math.abs(sums.line - 2 * sums.area) < 20, sums.line);
 check('directions', Math.round(sums.north) === 0 && Math.round(sums.west) === 270, sums);
 check('address blocks inside others count once', sums.v4 === 2 ** 24 + 256, sums.v4);
+
+/* how near “Go closer” leads: never down to a street from the middle of a country */
+const nearby = await p.evaluate(async m => {
+  const geo = await m.load('core/geo.js'),
+    lands = await geo.countries(),
+    b = { getWest: () => -20, getEast: () => 44, getNorth: () => 62, getSouth: () => 30, getCenter: () => ({ lat: 47, lng: 12 }) },
+    r = { bad: [], lands: {}, dots: [], silent: Object.entries(m.LAYERS).filter(([, l]) => l.zoomTo == null).map(x => x[0]) }; // prettier-ignore
+  for (const [id, l] of Object.entries(m.LAYERS))
+    for (const load of [l.load && (() => l.load()), l.view && (() => l.view.load(b, Math.max(5, l.view.from || 0), {}))]) {
+      const d = await load?.().catch(() => null); // some have no made-up answer here
+      if (d?.type !== 'points') continue;
+      r.dots.push(id);
+      for (let i = 0; i < d.n; i++) {
+        const c = lands.find(c => Math.abs(c.y - d.lat[i]) < 1e-4 && Math.abs(c.x - d.lon[i]) < 1e-4);
+        if (!c) continue;
+        r.lands[id] = (r.lands[id] || 0) + 1;
+        const near = m.nearness(id, d, i);
+        if (near > 0) r.bad.push(`${id}: ${d.get(i).title} in the middle of ${c.name} goes to ${near}`);
+      }
+    }
+  const grid = (lat, lon, id = 'air') => m.nearness(id, { type: 'points', lat: [lat], lon: [lon], get: () => ({}) }, 0);
+  r.coarse = [grid(52, 13), grid(52.5, 13), grid(52.5, 13.4), grid(52.521, 13.4), grid(52, 13, 'quakes'), grid(61, 0, 'aurora')];
+  r.fixed = ['warnworld', 'aurora', 'wind', 'outages', 'censor', 'who', 'ifrc', 'gdelt', 'ransom'].map(id => m.LAYERS[id].zoomTo);
+  r.towns = ['town', 'county', undefined].map(k => m.placedIn([0, 0, 0, 0, 0, 0, 0, 0, 0, k]).zoomTo);
+  return r;
+}, mods);
+check('nothing that stands in the middle of a country sends one down to a street', !nearby.bad.length, nearby.bad.slice(0, 20));
+check(
+  'which was really looked at: several layers put things there',
+  nearby.lands.warnworld > 0 && Object.keys(nearby.lands).length >= 4,
+  nearby.lands,
+);
+check(
+  'layers that only know the country, and grids, go two steps',
+  nearby.fixed.every(z => z === 0),
+  nearby.fixed,
+);
+check(
+  'a position in whole degrees or tenths of one is not taken for a street',
+  nearby.coarse.join() === '9,11,11,15,9,0',
+  nearby.coarse,
+);
+check('police technology stands in the middle of its town or county', nearby.towns.join() === '11,9,11', nearby.towns);
+// A new layer has to say how near one can go. One whose things stand exactly where they are, in a street, is added here instead.
+const EXACT = 'photos flockother gone dcs air rad rivers harm'.split(' '),
+  // each of their things says it itself, as some stand in a street and others in a square, a town, a park or a county
+  EACH = 'mycase surv alpr cams views cells flock p_alprp p_face p_stingray p_drone p_bwc p_gun p_rtcc p_fusionc p_reg p_predict p_video p_search crime crimelive'.split(' '), // prettier-ignore
+  // lines, areas and pictures: two steps
+  DRAWN = 'cables viirs goese goesw himawari meteosat night fresh radar nofly drought usfires storms warneu rain front gps'.split(' '); // prettier-ignore
+check(
+  'every layer says how exact its positions are, or is known to be exact',
+  nearby.silent.join() === nearby.silent.filter(id => [...EXACT, ...EACH, ...DRAWN].includes(id)).join(),
+  nearby.silent.filter(id => ![...EXACT, ...EACH, ...DRAWN].includes(id)),
+);
+check('and what is drawn as a line, an area or a picture is no dot', !DRAWN.some(id => nearby.dots.includes(id)), nearby.dots);
 
 check('no errors on the page', !errs.length, errs);
 await br.close();

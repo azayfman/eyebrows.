@@ -1,6 +1,6 @@
 // The part of Photos and files that reads out text, QR codes and barcodes. The reader marks where they are, with a mouse or a finger.
 import { h, set, btn, copy, link, spinner } from '../core/dom.js';
-import { findPlaces } from '../core/geo.js';
+import { findPlaces, nearTo } from '../core/geo.js';
 import { geoLink } from '../core/coords.js';
 import { clean, ways } from './kinds.js';
 import { canvas } from './picture.js';
@@ -326,7 +326,10 @@ export function readingOf(img, add) {
                         { class: 'found' },
                         l.slice(0, 5).map(x => {
                           const full = [x.name, x.sub].filter(Boolean).join(', ');
-                          return h('li', h('a', { href: geoLink({ lat: x.lat, lon: x.lon, name: full }) }, full));
+                          return h(
+                            'li',
+                            h('a', { href: geoLink({ lat: x.lat, lon: x.lon, name: full, near: nearTo(x) }) }, full),
+                          );
                         }),
                       ),
                     ]

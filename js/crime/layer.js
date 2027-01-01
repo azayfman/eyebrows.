@@ -1,5 +1,6 @@
 // The dots of the Crime section: what the search holds, in the form the map draws. See js/map/layers.js for that form.
 import { num, plural } from '../core/dom.js';
+import { across, STREET } from '../core/geo.js';
 import { imperial } from '../core/units.js';
 import { points } from '../map/layers.js';
 import { GROUPS, LIVE } from './groups.js';
@@ -81,6 +82,7 @@ export function details(r, near) {
     ].join(' '),
     links: [['The data set', s.page], ...(s.lang && r.detail ? [['Translate the description', translated(r)]] : [])],
     pos: [r.lon, r.lat],
+    zoomTo: s.spot || STREET,
     placeName: `${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
   };
 }
@@ -171,6 +173,7 @@ export function areas() {
         .join(', '),
       facts: l.map(s => [kindOf(s), `${s.name}, published ${s.late}`]),
       layer: plural(l.length, 'open data set'),
+      zoomTo: Math.min(11, across(Math.max(...l.map(s => s.reach)) * 2000)), // the dot of a whole state stands in its middle or its capital
       source: [...new Set(l.map(s => s.name))].join(', '), // who publishes them, for a case
       links: l.map(s => [`${s.name}, ${kindOf(s).toLowerCase()}`, s.page]),
       board: ['near', { name: l[0].area, lat: l[0].lat, lon: l[0].lon }, 'Show reports there'],

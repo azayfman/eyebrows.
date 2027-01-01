@@ -54,7 +54,12 @@ export const toMap = async n => {
 /** Opens the part that lists all the app knows around a place. */
 const aroundIt = async n => {
   location.hash = '#/investigate/around';
-  (await import('./desk.js')).ask('around', 'place', n.label, n.lat != null ? { lat: n.lat, lon: n.lon } : undefined);
+  (await import('./desk.js')).ask(
+    'around',
+    'place',
+    n.label,
+    n.lat != null ? { lat: n.lat, lon: n.lon, zoomTo: n.zoomTo } : undefined,
+  );
 };
 /** Draws the way of a flight on the map: [[lon, lat], ...], the shortest line over the globe from stop to stop. */
 export async function wayToMap(name, stops) {
@@ -748,6 +753,12 @@ export function graphTab() {
         { class: 'row tries' },
         examples().map(q => btn(q, () => answer(q), 'sm')),
       );
+  // an answer that has to be scrolled gets room at its end, where the round button lies over it on a phone
+  new MutationObserver(() => qa.classList.toggle('long', qa.scrollHeight > qa.clientHeight + 1)).observe(qa, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
   /* an empty field shows what can be asked; that goes away again by itself */
   let trying = false;
   const showTries = () => {

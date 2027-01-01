@@ -44,6 +44,7 @@ const T = {
         'Website',
         'example.org',
         [
+          'behind',
           'dns',
           'loads',
           'permits',
@@ -95,7 +96,7 @@ const T = {
     'Weaknesses, bad addresses, breaches and ransomware claims.',
     [
       ['ip', 'Suspicious address', '185.220.101.1', ['c2', 'tor', 'internetdb', 'ipwho', 'iprdap']],
-      ['domain', 'Website', 'example.org', ['phish', 'breach', 'ransom', 'dns', 'rdap']],
+      ['domain', 'Website', 'example.org', ['phish', 'breach', 'ransom', 'behind', 'dns', 'rdap']],
       ['cve', 'Weakness', 'CVE-2024-3400', ['cve']],
       ['org', 'Company named by a gang?', 'Company name', ['ransom']],
       ['hash', 'File hash', 'MD5, SHA-1 or SHA-256', ['scanned']],

@@ -50,7 +50,7 @@ const ukHead =
       ukHead,
       'RUS1,,EXAMPLE OIL COMPANY,,,,,,Primary name,ПРИМЕР,The Russia (Sanctions) (EU Exit) Regulations 2019,Entity,,,https://www.oil.example/en,"Info@Oil.example, b@oil.example",\'00375 17 358-83-83,',
       'RUS1,,Oil Company Example,,,,,,Alias,,The Russia (Sanctions) (EU Exit) Regulations 2019,Entity,,,,,,',
-      'RUS2,,EXAMPLE,ANN,,,,,Primary Name,,The Russia (Sanctions) (EU Exit) Regulations 2019,Individual,dd/mm/1971,Chad,,,,',
+      'RUS2,,EXAMPLE,ANN,,,,,Primary Name,,The Russia (Sanctions) (EU Exit) Regulations 2019,Individual,dd/mm/1988,Chad,,,,',
       'CDR1,CDi.001,EXAMPLE,ANN,,,,,Primary Name,,The Democratic Republic of the Congo (Sanctions) (EU Exit) Regulations 2019,Individual,dd/mm/1971,Chad,,,,',
       "DPR1,,Ebano,,,,,,Primary name,,The Democratic People's Republic of Korea (Sanctions) (EU Exit) Regulations 2019,Ship,,,,,,IMO7406784",
     ].join('\r\n'),
@@ -81,7 +81,7 @@ check(
     uk[0][6].join() === 'Site oil.example,Email info@oil.example,Email b@oil.example,Phone 00375173588383',
   uk[0],
 );
-check('UK list: a year of birth, ships', uk[1][7] === 'DOB 1971; nationality Chad' && uk[3][6][0] === 'IMO 7406784', [
+check('UK list: a year of birth, ships', uk[1][7] === 'DOB 1988; nationality Chad' && uk[3][6][0] === 'IMO 7406784', [
   uk[1],
   uk[3],
 ]);
@@ -100,7 +100,11 @@ check(
     on(/doe/i).join() === 'US+EU,EU',
     on(/doe/i),
   );
-  check('the number of the UN settles it, a year and a name do as well', on(/^ann ex/i).join() === 'UN+UK,UK', on(/^ann ex/i));
+  check(
+    'the number of the UN settles it, and a name with another year of birth is somebody else',
+    on(/^ann ex/i).join() === 'UN+UK,UK',
+    on(/^ann ex/i),
+  );
   check('two records of one number are one party', joinedLists([us[0], ['US other', ...us[0].slice(1)]]).length === 1);
   const back = separated(j, 'EU');
   check(
@@ -162,7 +166,9 @@ check(
 check('a wallet is found', (await ask(wallet, { kind: 'crypto' })).items[0]?.c === 3, wallet);
 check(
   'a name in another order is found',
-  (await ask('Eric Badege', { kind: 'person' })).items.some(i => i.label === 'UN: ERIC BADEGE'),
+  (await ask('Badege Eric', { kind: 'person' })).items.some(
+    i => /BADEGE/i.test(i.label) && /UN Security Council/.test(i.facts.Lists || i.facts.List),
+  ),
 );
 check(
   'one letter off is found, and said to be',
@@ -173,13 +179,13 @@ check(
   (await ask('Eric Badege', { kind: 'person' })).items.every(i => i.c === 1),
 );
 {
-  const r = await ask('Rosneft Oil Company', { kind: 'org' }),
+  const r = await ask('JSC Sovcomflot', { kind: 'org' }),
     full = r.items.filter(i => i.facts.Match === 'Full name');
   check(
     'a company on several lists is one entry that names them all',
     full.length === 1 &&
       /OFAC.*UK sanctions list.*EU/.test(full[0].facts.Lists) &&
-      /US 17022; .*UK RUS\d+/.test(full[0].facts['Record number']),
+      /US \d+; .*UK RUS\d+; EU EU\.[\d.]+$/.test(full[0].facts['Record number']),
     full,
   );
 }

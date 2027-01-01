@@ -224,6 +224,80 @@ const wdDate = v => {
   return m[1] === '-' || v.precision < 10 ? y : v.precision === 10 ? `${y}-${m[3]}` : `${y}-${m[3]}-${m[4]}`;
 };
 const LEAST = 4; // an organisation counts as the one meant when its entry is this many times as full as the next one's
+/**
+ * Who has a website, from the entries in Wikidata that name it as their official website.
+ * Gives null when there is none, else { said: 'BBC, British public broadcaster', owners: [names], items, url }.
+ */
+export async function siteOwner(name, t) {
+  const host = name.replace(/^www\./, '').toLowerCase(),
+    at = v => {
+      try {
+        const u = new URL(v);
+        return u.pathname + u.search === '/' ? u.hostname.replace(/^www\./, '').toLowerCase() : '';
+      } catch {
+        return '';
+      }
+    },
+    // the search knows addresses only as a whole, so every way to write it is asked for
+    ways = ['https', 'http'].flatMap(p => ['www.' + host, host].flatMap(h => [`P856=${p}://${h}/`, `P856=${p}://${h}`])),
+    found = (
+      await WD(t, { action: 'query', list: 'search', srlimit: 20, srprop: '', srsearch: `haswbstatement:"${ways.join('|')}"` })
+    ).query?.search;
+  if (!found?.length) return null;
+  const ids = found.map(x => x.title).filter(x => /^Q\d+$/.test(x)),
+    e = ids.length
+      ? (await WD(t, { action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels|descriptions', languages: 'en|mul' }))
+          .entities
+      : {},
+    now = (x, p) => {
+      const l = (x.claims?.[p] || []).filter(c => c.rank !== 'deprecated' && c.mainsnak.datavalue && !c.qualifiers?.P582),
+        best = l.filter(c => c.rank === 'preferred');
+      return (best.length ? best : l).map(c => c.mainsnak.datavalue.value);
+    },
+    size = x => Object.values(x.claims || {}).reduce((n, l) => n + l.length, 0),
+    all = ids
+      .map(i => e[i])
+      .filter(x => x && !x.missing && now(x, 'P856').some(v => at(v) === host))
+      .sort((a, b) => size(b) - size(a));
+  if (!all.length) return null;
+  const x = all[0],
+    label = y => y?.labels?.en?.value || y?.labels?.mul?.value || '',
+    // owned by, run by, part of; the first that is there
+    by =
+      ['P127', 'P137', 'P749']
+        .map(p =>
+          now(x, p)
+            .map(v => v.id)
+            .filter(Boolean),
+        )
+        .find(l => l.length) || [],
+    names = by.length
+      ? (await WD(t, { action: 'wbgetentities', ids: by.slice(0, 6).join('|'), props: 'labels', languages: 'en|mul' })).entities
+      : {},
+    owners = by.map(i => label(names[i])).filter(Boolean),
+    // a thing with a head office, staff or a legal form is an organisation; others are works, such as an encyclopedia
+    firm = ['P159', 'P1128', 'P1454', 'P1278', 'P452'].some(p => x.claims?.[p]),
+    me = label(x) || x.id,
+    what = x.descriptions?.en?.value,
+    url = 'https://www.wikidata.org/wiki/' + x.id;
+  return {
+    said: `${me}${what ? `, ${what}` : ''}${owners.length ? `. ${firm ? 'Owned' : 'Run or owned'} by ${list(owners, 3)}` : ''}`,
+    owners,
+    items: [
+      firm && {
+        kind: 'org',
+        label: me,
+        rel: 'official website of',
+        c: 2,
+        url,
+        facts: { Described: what, 'Wikidata number': x.id },
+      },
+      ...(firm ? [] : owners.slice(0, 3).map(o => ({ kind: 'org', label: o, rel: 'run or owned by', c: 2, url }))),
+    ].filter(Boolean),
+    url,
+    more: all.length - 1,
+  };
+}
 export async function wikidata(n, person, t = tools()) {
   const known = /^Q\d+$/.exec(n.facts?.['Wikidata number'] || '')?.[0];
   let ids = [known],

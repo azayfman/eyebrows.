@@ -1,6 +1,7 @@
 import { h, set, panel, btn, link, download, plural, spinner, compact, toast, tabs, csv } from '../core/dom.js';
 import * as G from './model.js';
 import { kindName, clean } from './model.js';
+import { shortAnswer } from './brief.js';
 import { byId, outs } from './lookups.js';
 import { short } from './ask.js';
 import { PICK } from './companies.js';
@@ -79,11 +80,12 @@ export function results(title) {
   const found = new Map(),
     waiting = new Set(); // lookups that have not answered yet
   const head = h('div'),
+    brief = h('div'), // the short answer, for kinds that have one
     top = h('div'),
     list = h('div'),
     end = h('div'),
     start = h('p', { class: 'note' }, 'Results land here first. You choose what goes on the graph.'),
-    el = panel('Results', [head, top, list, end, start], { hide: false });
+    el = panel('Results', [head, brief, top, list, end, start], { hide: false });
   const all = () => ids.map(id => found.get(id)).filter(Boolean),
     rows = () => all().flatMap(g => g.rows),
     count = how => all().filter(g => g.how === how).length,
@@ -367,10 +369,25 @@ export function results(title) {
         ),
     );
   }
+  function drawBrief() {
+    const l = shortAnswer(root.kind, root.label, id =>
+      !ids.includes(id) ? undefined : waiting.has(id) ? 'waiting' : found.get(id),
+    );
+    set(
+      brief,
+      l.length > 0 &&
+        h(
+          'dl',
+          { class: 'brief', 'aria-label': 'Short answer' },
+          l.map(([q, a, known]) => h('div', h('dt', q), h('dd', { class: known ? '' : 'unknown' }, a))),
+        ),
+    );
+  }
   const draw = id => {
     el.classList.add('fill');
     start.remove();
     drawHead();
+    drawBrief();
     drawTop();
     still(list, () => (id ? drawGroup(id) : ids.forEach(drawGroup)));
     drawEnd();

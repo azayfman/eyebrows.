@@ -8,7 +8,7 @@ import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
 import { record, whoisPage } from './rdap.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
-import { watchlists, icij, wikidata, openalex, gleif, sec, spend, littlesis } from './companies.js';
+import { watchlists, icij, wikidata, openalex, gleif, sec, siteOwner, spend, littlesis } from './companies.js';
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
 import {
   clean,
@@ -228,11 +228,18 @@ def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry
       Registered: ev('registration'),
       Expires: ev('expiration'),
       'Last changed': ev('last changed'),
-      Registrar: rg?.fn,
+      'Registrar (sold the name)': rg?.fn,
       Status: r.status?.slice(0, 4).join(', '),
     },
     items: [
-      rg?.fn && { kind: 'org', label: rg.fn, rel: 'registered through', c: 3, on },
+      rg?.fn && {
+        kind: 'org',
+        label: rg.fn,
+        rel: 'registered through',
+        c: 3,
+        on,
+        about: { Role: 'sold the name, is not the owner' },
+      },
       ow?.fn &&
         !/redacted|privacy|proxy|protect|not disclosed|withheld|whoisguard/i.test(ow.fn) && {
           kind: 'org',
@@ -243,6 +250,47 @@ def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry
         },
     ].filter(Boolean),
     note: ow?.fn ? '' : 'The registry does not name the owner.',
+  };
+});
+/* companies that stand in front of other people's websites: an address of theirs says nothing about where the site is */
+const FRONT = /cloudflare|akamai|fastly|cloudfront|imperva|incapsula|stackpath|edgio|bunny|cdn77|gcore|sucuri|ddos-guard|qrator/i;
+def('behind', ['domain'], 'Website', 'Who is behind it, and where it runs', 'Wikidata, ipwho.is', async (n, t) => {
+  const d = n.label.toLowerCase(),
+    base = ownBase(d).host ? d : regBase(d),
+    [who, where] = await Promise.all([
+      t.soft(
+        'Wikidata',
+        (async () => (await siteOwner(d, t)) || (base === d.replace(/^www\./, '') ? null : siteOwner(base, t)))(),
+      ),
+      t.soft(
+        'ipwho.is',
+        (async () => {
+          const a = (await dnsAsk(t, d, 'A')).filter(x => x.type === 1)[0]?.data;
+          if (!a || INSIDE.test(a)) return null;
+          const r = await t.ask('ipwho.is', 'https://ipwho.is/' + Q(a));
+          if (!r.success) throw new Error(r.message || 'no answer for this address');
+          return r;
+        })(),
+      ),
+    ]),
+    org = where?.connection?.org || where?.connection?.isp,
+    area = where && [where.city, where.country].filter(Boolean).join(', ');
+  return {
+    facts: {
+      'Behind it': who?.said,
+      'Runs at':
+        org &&
+        `${org}${FRONT.test(org) ? ', which stands in front of many websites and hides where this one really is' : area && `, about ${area}`}`,
+    },
+    items: [
+      ...(who?.items || []),
+      org && { kind: 'org', label: org, rel: 'runs on computers of', c: 2, about: { Area: area } },
+    ].filter(Boolean),
+    note: who
+      ? `Wikidata, which anybody can edit, names this as its official website${who.more ? `; ${plural(who.more, 'other entry', 'other entries')} there name it as well` : ''}.`
+      : t.failed.some(f => f.site === 'Wikidata')
+        ? ''
+        : 'No entry in Wikidata names this as its official website. That is usual for small sites.',
   };
 });
 const bareHost = u => {
@@ -311,16 +359,19 @@ def('permits', ['domain'], 'Website', 'Outside services it may use', 'MDN Observ
     // the address may lead to a site with another name
     end = bareHost(r.tests?.redirection?.route?.at(-1)),
     all = others([...P.keys()], d.replace(/^www\./, '')).filter(h => h !== end),
-    // store1, store2, store3 and so on are one service: the first stands for all
-    alike = new Map();
-  for (const h of all) {
-    const k = h.replace(/\d+/g, '#');
-    alike.set(k, [...(alike.get(k) || []), h]);
-  }
+    // store1, store2, store3 and so on are one service, and so are the site's own names, such as one for each language: the first stands for all
+    alike = new Map(),
+    own = ownBase(d).name,
+    like = h => (ownBase(h).name === own ? own : h.replace(/\d+/g, '#'));
+  for (const h of all) alike.set(like(h), [...(alike.get(like(h)) || []), h]);
   const l = [...alike.values()].flatMap(g => (g.length > 3 ? g.slice(0, 1) : g)),
     more = h => {
-      const g = alike.get(h.replace(/\d+/g, '#'));
-      return g.length > 3 ? `${g.length - 1} more names that differ only in a number` : '';
+      const g = alike.get(like(h));
+      return g.length < 4
+        ? ''
+        : like(h) === own
+          ? `${g.length - 1} more names that belong to ${own} itself, such as ${g[1]} and ${g[2]}`
+          : `${g.length - 1} more names that differ only in a number`;
     },
     moved = end && end !== d.replace(/^www\./, '') && isHost(end);
   return {
@@ -2174,7 +2225,7 @@ export const RECIPES = [
     kind: 'domain',
     ask: 'Website, such as example.org',
     about: 'Addresses, mail and registration.',
-    steps: [['dns', 'rdap']],
+    steps: [['dns', 'rdap', 'behind']],
   },
   {
     id: 'full',
@@ -2183,7 +2234,9 @@ export const RECIPES = [
     ask: 'Website, such as example.org',
     about:
       'Adds subdomains, connected sites, breaches, phishing reports, history, popularity, who hosts it, and other sites on its server.',
-    steps: [['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'phish', 'rank', 'neighbours', 'mentions']],
+    steps: [
+      ['dns', 'rdap', 'behind', 'certs', 'loads', 'permits', 'wayback', 'breach', 'phish', 'rank', 'neighbours', 'mentions'],
+    ],
     then: { ip: ['ipwho', 'internetdb'] },
   },
   {

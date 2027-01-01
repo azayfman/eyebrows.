@@ -78,6 +78,7 @@ const FILES = [
   'js/inv/aimarks.js',
   'js/inv/ask.js',
   'js/inv/bin.js',
+  'js/inv/brief.js',
   'js/inv/case.js',
   'js/inv/claims.js',
   'js/inv/companies.js',

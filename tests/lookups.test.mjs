@@ -532,6 +532,129 @@ check(
   r,
 );
 
+/* who is behind a website: answers in the shape that Wikidata documents */
+const entry = (id, label, claims, description = '') => ({
+    id,
+    labels: { en: { value: label } },
+    descriptions: { en: { value: description } },
+    claims: Object.fromEntries(
+      Object.entries(claims).map(([p, l]) => [
+        p,
+        l.map(v => ({ rank: 'normal', mainsnak: { datavalue: { value: v } }, ...(v.ended && { qualifiers: { P582: [{}] } }) })),
+      ]),
+    ),
+  }),
+  behind = (entries, more = {}) => ({
+    'list=search': url => {
+      behind.asked = new URL(url).searchParams.get('srsearch');
+      return { query: { search: Object.keys(entries).map(title => ({ title })) } };
+    },
+    'action=wbgetentities': url => {
+      const ids = new URL(url).searchParams.get('ids').split('|');
+      return { entities: Object.fromEntries(ids.map(i => [i, { ...entries, ...more }[i] || { missing: '' }])) };
+    },
+    'dns.google': { Status: 0, Answer: [{ type: 1, data: '192.0.2.7' }] },
+    'ipwho.is': { success: true, city: 'Example City', country: 'Norway', connection: { asn: 1, org: 'Test Hosting AS' } },
+  });
+r = await run(
+  'behind',
+  'domain',
+  'wiki.example',
+  behind(
+    {
+      Q1: entry(
+        'Q1',
+        'Example Wiki',
+        { P856: ['https://www.wiki.example/'], P127: [{ id: 'Q9', ended: 1 }, { id: 'Q10' }] },
+        'free encyclopedia',
+      ),
+      Q2: entry('Q2', 'Some other page', { P856: ['https://www.wiki.example/about/'], P159: [{ id: 'Q9' }] }),
+    },
+    { Q9: entry('Q9', 'Old Owner', {}), Q10: entry('Q10', 'Example Foundation', {}) },
+  ),
+);
+check(
+  'who is behind a website: what it is, its owner of today, and where it runs',
+  r.facts['Behind it'] === 'Example Wiki, free encyclopedia. Run or owned by Example Foundation' &&
+    r.facts['Runs at'] === 'Test Hosting AS, about Example City, Norway' &&
+    r.items.map(i => `${i.rel} ${i.label} ${i.c}`).join(' | ') ===
+      'run or owned by Example Foundation 2 | runs on computers of Test Hosting AS 2',
+  r,
+);
+check(
+  'its entry is searched under every way to write the address',
+  ['https://www.wiki.example/', 'https://wiki.example', 'http://wiki.example/'].every(u => behind.asked.includes(`P856=${u}`)),
+  behind.asked,
+);
+r = await run(
+  'behind',
+  'domain',
+  'firm.example',
+  behind(
+    { Q1: entry('Q1', 'Example Firm', { P856: ['http://firm.example'], P159: [{ id: 'Q9' }], P749: [{ id: 'Q9' }] }, 'company') },
+    { Q9: entry('Q9', 'Example Group', {}) },
+  ),
+);
+check(
+  'a company is the one behind its own site',
+  r.facts['Behind it'] === 'Example Firm, company. Owned by Example Group' &&
+    r.items[0].rel === 'official website of' &&
+    r.items[0].label === 'Example Firm',
+  r,
+);
+r = await run('behind', 'domain', 'small.example', {
+  ...behind({}),
+  'ipwho.is': { success: true, connection: { org: 'Cloudflare, Inc.' } },
+});
+check(
+  'no entry is said, and a service that stands in front of the site is no place',
+  !r.facts['Behind it'] && /usual for small sites/.test(r.note) && /hides where this one really is/.test(r.facts['Runs at']),
+  r,
+);
+
+/* the short answer above the results of a website */
+const brief = given =>
+  p.evaluate(async given => {
+    const { shortAnswer } = await import('./js/inv/brief.js');
+    return Object.fromEntries(shortAnswer('domain', 'x.example', id => given[id]).map(([q, a, known]) => [q, { a, known }]));
+  }, given);
+const regist = (facts, rows = []) => ({ facts, rows: rows.map(([rel, label]) => ({ i: { rel, label } })) }),
+  SELLER = ['Registrar (sold the name)', 'Test Registrar Inc.'];
+r = await brief({
+  behind: {
+    facts: [
+      ['Behind it', 'Example Wiki, encyclopedia'],
+      ['Runs at', 'Test Hosting AS, about Oslo, Norway'],
+    ],
+    rows: [],
+  },
+  rdap: regist([['Registered', '13 Jan 2001'], SELLER]),
+});
+check(
+  'the short answer says who, how old and where, and that the seller of the name is not the owner',
+  /^Example Wiki, encyclopedia\. Test Registrar Inc\. only sold the name/.test(r['Who is behind it'].a) &&
+    /^The name was registered on 13 Jan 2001, \d+ years ago\.$/.test(r['How old it is'].a) &&
+    r['Where it runs'].a === 'Test Hosting AS, about Oslo, Norway.',
+  r,
+);
+r = await brief({
+  behind: { facts: [], rows: [] },
+  rdap: regist([SELLER]),
+  wayback: { facts: [['First archived near', '2 Mar 2003']], rows: [] },
+});
+check(
+  'an owner that is not published is said to be so, and the age comes from the Internet Archive then',
+  /^The owner is not published\. Test Registrar/.test(r['Who is behind it'].a) &&
+    !r['Who is behind it'].known &&
+    /At least since 2 Mar 2003/.test(r['How old it is'].a) &&
+    /^Not known/.test(r['Where it runs'].a),
+  r,
+);
+r = await brief({ behind: 'waiting', rdap: regist([SELLER]) });
+check('nothing is called unpublished while a source is still being asked', /Looking it up/.test(r['Who is behind it'].a), r);
+r = await brief({ behind: { facts: [], rows: [] }, rdap: regist([SELLER], [['registered to', 'Example Ltd']]) });
+check('a named owner leads', r['Who is behind it'].a === 'The name is registered to Example Ltd.', r);
+
 /* what a website connects to */
 const report = (policy, end = 'https://www.brandsite.org/') => ({
   'observatory-api.mdn': {
@@ -559,6 +682,17 @@ check(
   r.items[0].about.For === 'programs, pictures' &&
     /^3 more/.test(r.items[4].about.Also) &&
     r.facts['Outside services it may use'] === 'Any site; 9 are named',
+  r.items,
+);
+r = await run(
+  'permits',
+  'domain',
+  'brandsite.org',
+  report("default-src 'self' de.brandsite.org en.brandsite.org fr.brandsite.org it.brandsite.org pics.net"),
+);
+check(
+  'the site’s own names, such as one for each language, are one row',
+  labels(r) === 'pics.net | de.brandsite.org' && /^3 more names that belong to brandsite\.org/.test(r.items[1].about.Also),
   r.items,
 );
 check('a list that also allows any site says so', /also allows any site at all/.test(r.note) && !/anything/.test(r.note), r.note);

@@ -297,6 +297,8 @@ const { base, close } = await serve(),
     'Escape closes the window and focus goes back',
     (await p.evaluate(() => document.activeElement?.textContent)) === 'Settings',
   );
+  // the window gives the focus back once more when it is taken off the page, a moment after it has closed
+  await p.waitForFunction(() => !document.querySelector('dialog'));
   /* tabs with arrow keys, a menu with arrow keys, a table with Space and sorting */
   const k = await p.evaluate(async () => {
     const { tabs, menu, table, h, set } = await import('./js/core/dom.js'),

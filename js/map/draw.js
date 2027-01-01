@@ -1,5 +1,6 @@
 // Puts a layer's data on a MapLibre map. Source "L-<layer>" is the whole world, "V-<layer>" the part in view from close up.
 import { LAYERS } from './layers.js';
+import { lower } from './names.js';
 import { num } from '../core/dom.js';
 
 const point = (c, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties });
@@ -32,16 +33,16 @@ function classes(id, d) {
 /** What a group is, in words: how many, and what most of them are. */
 export function groupWords(id, d, props) {
   const total = d?.weight ? props.w : props.point_count,
-    { name, key = [] } = LAYERS[id],
-    words = `${num(total)} ${d?.what || name.toLowerCase()}`;
+    { name, what = lower(name.replace(/ \([^)]*\)$/, '')), key = [] } = LAYERS[id],
+    words = `${num(total)} ${d?.what || what}`;
   if (d?.mean) return `${words}, ${d.mean.words(props.m / props.point_count)}`;
   const l = classes(id, d || {})
-    .map((c, k) => [key.find(x => x[0] === c)?.[1], props['k' + k]])
+    .map((c, k) => [key.find(x => x[0] === c), props['k' + k]])
     .filter(x => x[0] && x[1] > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
-    .map(([t, n]) => `${num(n)} ${t[0].toLowerCase()}${t.slice(1)}`);
-  return l.length ? `${words}: ${l.join('; ')}` : words;
+    .map(([[, one, some = lower(one)], n]) => `${n === total ? 'all' : num(n)} ${some}`);
+  return words + (l.length ? (l[0].startsWith('all ') ? ', ' : ': ') + l.join('; ') : '');
 }
 /* A ring divided by share. Its name says what is on it, "ring|#4caf50=20|#ffd54f=4", so each is drawn once, when the map first asks. */
 const SHARES = 24,
@@ -231,7 +232,7 @@ export function drawer(map) {
     const total = d.weight ? ['get', 'w'] : ['get', 'point_count'],
       filter = d.weight ? ['>', ['get', 'w'], 0] : ['has', 'point_count'],
       size = ['log10', ['max', 1, total]],
-      mean = ['/', ['get', 'm'], ['get', 'point_count']],
+      mean = ['round', ['/', ['get', 'm'], ['get', 'point_count']]], // as it is written, so that colour and number never disagree
       steps = d.mean?.steps.flat().slice(1), // the first colour, then where the next one begins, and so on
       radius = most => ['interpolate', ['linear'], size, 0, 9 / most, 2, 14 / most, 4, 20 / most, 6, WIDE / most];
     map.addLayer({
@@ -253,7 +254,7 @@ export function drawer(map) {
       filter,
       layout: {
         'text-field': d.mean
-          ? ['number-format', mean, { 'max-fraction-digits': 0 }]
+          ? ['number-format', mean, {}]
           : [
               'case',
               ['>=', total, 1e6],

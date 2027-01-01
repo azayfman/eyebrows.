@@ -1,6 +1,7 @@
 // Tells a picture of a camera from a sign that somebody has drawn ("This image is currently unavailable"). Signs often carry the
 // name of the camera and the time, so that no two files are equal; but they are made of large areas of one exact colour, which the
 // picture of a real camera never has. For that only the average of every 8 x 8 points is needed, and a JPEG file holds just that.
+import { constants, inflateSync } from 'node:zlib';
 
 /**
  * The codes of a JPEG file, which begin at `at`: the last code of every length, and how far it is from a code of that length to its
@@ -224,7 +225,6 @@ export const doubtful = m => m.one > 0.25 || m.pale > 0.2 || m.black > 0.6;
 export const empty = (m, day) =>
   m.done > 0.95 &&
   (m.white > 0.18 ||
-    m.pale > 0.28 ||
     (m.one > 0.71 && m.tone > 40 && m.other > 0.003) ||
     (m.one > 0.4 && m.tint > 60) ||
     (day && (m.black > 0.85 || (m.one > 0.55 && m.tone < 25))));
@@ -235,5 +235,46 @@ function points(b) {
   if (b.length > 24 && four === '\x89PNG') return b.readUInt32BE(16) * b.readUInt32BE(20);
   return b.length > 10 && four === 'GIF8' ? b.readUInt16LE(6) * b.readUInt16LE(8) : 0;
 }
-/** PNG and GIF files store areas of one colour in almost no room: a real picture needs at least three times as much as a sign. */
-export const drawn = (b, size) => size > 0 && size < 0.1 * points(b);
+/** How much of a PNG file is black, from 0 to 1; what cannot be read is not. */
+export function blackness(b) {
+  const [wide, high] = [b.readUInt32BE(16), b.readUInt32BE(20)],
+    [depth, kind, , , laced] = b.subarray(24, 29),
+    n = { 0: 1, 2: 3, 4: 2, 6: 4 }[kind], // bytes for each point
+    long = wide * n,
+    parts = [];
+  if (depth !== 8 || !n || laced || wide * high > 1e7) return 0;
+  for (let i = 8; i + 8 < b.length; i += 12 + b.readUInt32BE(i))
+    if (b.toString('latin1', i + 4, i + 8) === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + b.readUInt32BE(i)));
+  let data,
+    black = 0,
+    above = new Uint8Array(long);
+  try {
+    data = inflateSync(Buffer.concat(parts), { finishFlush: constants.Z_SYNC_FLUSH });
+  } catch {
+    return 0;
+  }
+  // every row holds how far its bytes are from those on the left, above, or both
+  for (let at = 0; at + long < data.length; at += long + 1) {
+    const how = data[at],
+      row = data.subarray(at + 1, at + 1 + long);
+    for (let x = 0; x < long; x++) {
+      const left = x < n ? 0 : row[x - n],
+        up = above[x],
+        corner = x < n ? 0 : above[x - n],
+        [a, c, d] = [up - corner, left - corner, left + up - 2 * corner].map(Math.abs),
+        near = a <= c && a <= d ? left : c <= d ? up : corner;
+      row[x] += [0, left, up, (left + up) >> 1, near][how];
+      if (x % n === (n > 2 ? 1 : 0) && row[x] <= 24) black++;
+    }
+    above = row;
+  }
+  return black / (wide * high);
+}
+/**
+ * PNG and GIF files store areas of one colour in almost no room: a real picture needs at least three times as much as a sign. Only a
+ * black night takes as little, but still more than letters on even ground.
+ */
+export const drawn = (b, size, day = true) => {
+  const room = size / points(b);
+  return room > 0 && room < 0.1 && (day || room < 0.03 || b[0] !== 0x89 || blackness(b) < 0.6);
+};

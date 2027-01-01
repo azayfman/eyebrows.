@@ -61,27 +61,45 @@ const FBI = {
   '26A': 'Fraud',
   '26B': 'Card fraud',
   '26C': 'Impersonation',
+  '26D': 'Welfare fraud',
   '26E': 'Wire fraud',
   '26F': 'Identity theft',
+  '26G': 'Hacking',
+  '26H': 'Money laundering',
   270: 'Embezzlement',
   280: 'Stolen property',
   290: 'Vandalism',
   '35A': 'Drug offence',
   '35B': 'Drug equipment',
+  '36A': 'Incest',
+  '36B': 'Statutory rape',
   370: 'Obscene material',
   '39A': 'Gambling',
+  '39B': 'Gambling',
+  '39C': 'Gambling',
+  '39D': 'Gambling',
   '40A': 'Prostitution',
+  '40B': 'Prostitution',
+  '40C': 'Prostitution',
+  510: 'Bribery',
   520: 'Weapon offence',
+  '64A': 'Human trafficking',
+  '64B': 'Human trafficking',
   720: 'Animal cruelty',
+  '90A': 'Bad check',
   '90B': 'Curfew or loitering',
   '90C': 'Disorderly conduct',
   '90D': 'Driving under the influence',
   '90E': 'Drunkenness',
   '90F': 'Family offence',
   '90G': 'Liquor law offence',
+  '90H': 'Peeping Tom',
   '90J': 'Trespassing',
   '90Z': 'Other offence',
 };
+/* Kansas City: reports that are named after the form on which they were written. */
+const FORM =
+  /^(alcohol influence|legacy incident|tavern\/nightclub)|^(miscellaneous investigation|casualty|dead body|loss|interdiction|outside correspondence|recovered property)$/i;
 /* Las Vegas writes 0 for the number of a street, "S 0TH ST", which says less than nothing. */
 const vegas = t => (/\b0(st|nd|rd|th)?\b/i.test(t) ? '' : t);
 
@@ -219,12 +237,14 @@ export const USA = [
         'hndrdth_loc_chk',
       ],
       row: (r, tz) => {
-        const p = (r.nibr_description || '').split(' - '); // "594(B)(1) - PC - F - Vandalism - Deface Property - 290"
+        // "594(B)(1) - PC - F - Vandalism - Deface Property - 290", "21453(A) - VC - I - Fail Stop At Red -" and "110 - Criminal Homicide"
+        const p = (r.nibr_description || '').replace(/ -\s*$/, '').split(/\s+- /),
+          words = p.slice(/^[FMI]$/.test(p[2]) ? 3 : 1).filter(t => !/^\d\d[\dA-Z*]$/.test(t));
         return {
           id: r.uniquenibrno,
           case: r.caseno,
-          what: FBI[r.nibr_code] || p.at(-2),
-          detail: p.slice(3, -1).join(', '),
+          what: FBI[r.nibr_code] || words[0],
+          detail: words.join(', '),
           when: joined(r.date_occ, r.time_occ, tz),
           where: r.hndrdth_loc_chk,
           state: r.status_desc,
@@ -282,7 +302,7 @@ export const USA = [
       return (
         await soda(q, 'data.seattle.gov', 'tazs-3rd5', {
           select:
-            'offense_id,report_number,report_date_time,nibrs_offense_code_description,offense_sub_category,block_address,latitude,longitude',
+            'offense_id,report_number,report_date_time,nibrs_offense_code_description,offense_sub_category,nibrs_crime_against_category,block_address,latitude,longitude',
           where: `latitude!='REDACTED' and ${between('latitude', s, n)} and ${between('longitude', e, w)} and report_date_time>='${q.from}'`,
           order: 'report_date_time DESC',
           limit: q.limit,
@@ -290,7 +310,8 @@ export const USA = [
       ).map(r => ({
         id: r.offense_id,
         case: r.report_number,
-        what: r.nibrs_offense_code_description,
+        // "Not Reportable to NIBRS" only says that the national statistics leave it out; this column says that it was no crime
+        what: r.nibrs_crime_against_category === 'NOT_A_CRIME' ? 'Not a crime' : r.nibrs_offense_code_description,
         detail: r.offense_sub_category,
         when: moment(r.report_date_time, q.tz),
         lat: r.latitude,
@@ -1338,8 +1359,15 @@ export const USA = [
     ask: socrata('data.kcmo.org', yearly('data.kcmo.org', 'KCPD Crime Data', { 2026: 'f7wj-ckmw' }), {
       at: 'location',
       time: 'from_date',
-      cols: ['report', 'offense', 'address'],
-      row: r => ({ id: r.report + r.offense, case: r.report, what: r.offense, where: r.address }),
+      cols: ['report', 'offense', 'description', 'address'],
+      row: r => ({
+        id: r.report + r.offense,
+        case: r.report,
+        // the name of a form says nothing: behind "Alcohol Influence Report" is drunk driving, and behind "Dead Body" may be a murder
+        what: (FORM.test(r.offense) && !/^all other/i.test(r.description) && r.description) || r.offense,
+        detail: r.description,
+        where: r.address,
+      }),
     }),
   },
   {
@@ -2406,7 +2434,13 @@ export const USA = [
       time: 'received_dttm',
       cols: ['incident_number', 'call_type', 'call_type_group', 'address'],
       and: `call_type!='Medical Incident'`,
-      row: r => ({ id: r.incident_number, what: r.call_type, detail: r.call_type_group, where: r.address }),
+      // the group says how urgent a call is: under "Fire" the city also counts rescues from the water and "Other"
+      row: r => ({
+        id: r.incident_number,
+        what: r.call_type,
+        detail: /^(fire|alarm)$/i.test(r.call_type_group) ? '' : r.call_type_group,
+        where: r.address,
+      }),
     }),
   },
   {

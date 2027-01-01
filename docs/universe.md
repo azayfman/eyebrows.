@@ -81,7 +81,7 @@ export default {
 
 ## Sparing the line, the battery and the memory
 
-- **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once and catalogues that have just begun step back. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
+- **Rank of a file** (`files.js`). `'now'`: the map of something that is looked at; it is asked for at once and catalogues that have just begun step back. `'next'` (the default): what a layer needs to begin. `'later'`: what only adds to a picture that is there already; at most two at a time, only after the first picture and when nothing else is on its way. `'soon'`: the same, but before all of `'later'`: the surveys and the web when one is on the way out to them. While nobody looks nothing is fetched. `U.files.due > U.files.done` says that something is still coming.
 - **Fetch what can be seen.** The web, the surveys of galaxies and the small asteroids come only when one flies out, chooses such a thing or searches for it. A layer that got more emits `more`.
 - **What comes first.** `FIRST` in `universe.js` names the layers of the first picture; the others follow three at a time.
 - **`data/universe/core/`** is kept for use without a connection. `node scripts/universe/offline.mjs` writes `core-files.js` with a mark for each file, which becomes part of its address: a stored copy counts until the file changes. Run it after every change there and after adding a file to `js/universe/`; `tests/offline.test.mjs` checks it.
@@ -91,15 +91,18 @@ export default {
 - **Memory** (`memory.js`). All that goes to the graphics chip is counted: `U.memory.now`, `most`, `tight`. Give back what has not been seen for `U.keep(ms)`: that is much shorter when memory is short. `const used = U.passing(ms, drop)` does it for one large thing: call `used()` in every picture that shows it. Do not keep a copy in the program of what is on the chip.
 - **Closing.** The universe is closed 90 seconds (phone) or 15 minutes after one has left it, and built again at the same place; also when a phone takes the graphics chip away. So: listeners on `window` or `document` and workers end with `U.life.signal`; things that several parts of one universe share are made with `kept(U, key, make)`, and shapes or pictures that stay for the whole visit with `lasting(x)` (`kept.js`). Nothing at the top of a module may hold a `U`. No `get name()` in an object that is made for many things, like an item for each comet: Chrome holds on to the first of them and with it to its whole universe, so use a function (`view`) or fill the value in. The test `universe-speed` looks whether the old one is gone.
 
-What it takes, measured in Chromium without a graphics chip (before these rules, the same places and the same script):
+What it takes, measured in Chromium without a graphics chip, texts compressed on the way as on the real site (before these rules, the same places and the same script):
 
-|                                                                   | before                                       | now                      |
-| ----------------------------------------------------------------- | -------------------------------------------- | ------------------------ |
-| Phone at the Earth, all that came over the line                   | 73 MB                                        | 20 MB, then nothing more |
-| First picture on a phone at 9 and at 1.6 Mbit/s                   | 16.6 s and 56 s                              | 5.6 s and 23 s           |
-| Leaving after a few seconds                                       | another 43 MB                                | nothing                  |
-| Graphics memory at the Earth, phone                               | 260 MB                                       | 150 MB                   |
-| Search for the closest galaxy in a flight to M31, medium and high | 1.5 and 3.1 ms a picture, at worst 20 and 52 | 0.3 ms, at worst 2.6     |
+|                                                                                    | before                                       | now                                 |
+| ---------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------- |
+| Phone left at the Earth, all that came over the line                               | 53 MB                                        | 16 MB                               |
+| First picture on a phone at 9 and at 1.6 Mbit/s                                    | 9.6 s and 45 s                               | 3.6 s and 14 s                      |
+| Leaving after ten seconds                                                          | another 43 MB came                           | nothing                             |
+| Basic files asked for again at the second opening                                  | 22 of 23                                     | none                                |
+| Graphics memory in a tour of 19 places, phone                                      | 526 MB at its most                           | 264 MB, and 224 MB when it is quiet |
+| The band of the Milky Way on a computer                                            | 179 MB                                       | 17 MB, 67 MB on a very wide screen  |
+| Pictures a second when nobody touches anything, at the Earth and with time stopped | 30 and 30                                    | 4 to 8 and none                     |
+| Search for the closest galaxy in a flight to M31, medium and high                  | 1.5 and 3.1 ms a picture, at worst 20 and 52 | 0.3 ms, at worst 2.6                |
 
 The sizes that the Layers panel names (`SIZE` in `level.js`) are measured the same way: everything that comes until it is quiet at the Earth, and the galaxy surveys and the web on top.
 

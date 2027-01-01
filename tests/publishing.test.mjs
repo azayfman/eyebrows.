@@ -287,7 +287,7 @@ for (const f of fs.readdirSync(scripts))
     all = Object.fromEntries(fs.readdirSync(dirW).map(f => [f, fs.readFileSync(path.join(dirW, f), 'utf8')])),
     images = Object.entries(all).flatMap(([f, t]) => [...t.matchAll(/^ +image: (.*)$/gm)].map(m => `${f}: ${m[1]}`)),
     fixed = images.filter(
-      x => !/: \$\{\{ (needs\.(image\.outputs\.name|code\.outputs\.image)|steps\.browsers\.outputs\.image) \}\}$/.test(x),
+      x => !/: \$\{\{ (needs\.(image\.outputs\.name|(code|plan)\.outputs\.image)|steps\.browsers\.outputs\.image) \}\}$/.test(x),
     );
   check('no workflow names an image by itself', images.length >= 4 && !fixed.length, images);
   check(

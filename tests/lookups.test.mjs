@@ -1034,6 +1034,68 @@ r = await run(
   { facts: { 'Wikidata number': 'Q5000' } },
 );
 check('the chosen entry is used from then on', r.items[0]?.rel === 'holds the post' && r.items[0].c === 3, r);
+/* what is known already rules out a namesake, and picks the right one of several */
+const born = (id, name, t, precision, about) =>
+    ent(id, name, { P31: [claim('Q5')], P39: [claim('Q7')], P569: [{ mainsnak: { datavalue: { value: { time: t, precision } } } }] }, about), // prettier-ignore
+  reg = (id, name, lei) => ent(id, name, { P452: [claim('Q9')], P1278: [{ mainsnak: { datavalue: { value: lei } } }] }, 'maker');
+r = await run(
+  'wdperson',
+  'person',
+  'Kari Eksempel',
+  { wikidata: wd([{ id: 'Q61' }], { Q61: born('Q61', 'Kari Eksempel', '+1984-03-02T00:00:00Z', 11, 'politician') }) },
+  { facts: { Born: '1961' } },
+);
+check(
+  'somebody of the same name with another year of birth is offered as another person, with the reason',
+  !Object.keys(r.facts || {}).length &&
+    labels(r) === 'Kari Eksempel (politician)' &&
+    r.items[0].rel === 'may be' &&
+    r.items[0].c === 1 &&
+    /somebody else.*born 1961 and 1984/.test(r.note),
+  r,
+);
+r = await run(
+  'wdperson',
+  'person',
+  'Ola Eksempel',
+  {
+    wikidata: wd([{ id: 'Q62' }, { id: 'Q63' }], {
+      Q62: born('Q62', 'Ola Eksempel', '+1984-03-02T00:00:00Z', 11, 'politician'),
+      Q63: born('Q63', 'Ola Eksempel', '+1961-00-00T00:00:00Z', 9, 'judge'),
+    }),
+  },
+  { facts: { Born: '1961-05-02' } },
+);
+check(
+  'of two people with one name the one born in that year is taken',
+  r.facts?.['Wikidata number'] === 'Q63' && r.items.every(i => i.rel !== 'may be') && /date of birth/.test(r.note),
+  r,
+);
+r = await run(
+  'wdorg',
+  'org',
+  'Kitex',
+  { wikidata: wd([{ id: 'Q64' }], { Q64: reg('Q64', 'Kitex Inc', '529900EXAMPLE0000002') }) },
+  { facts: { LEI: '529900EXAMPLE0000001' } },
+);
+check(
+  'a company with another register number writes nothing on this one',
+  !Object.keys(r.facts || {}).length && r.items.length === 1 && r.items[0].rel === 'may be' && /different LEI/.test(r.note),
+  r,
+);
+r = await run(
+  'wdorg',
+  'org',
+  'Kitey',
+  {
+    wikidata: wd([{ id: 'Q65' }, { id: 'Q66' }], {
+      Q65: reg('Q65', 'Kitey Inc', '529900EXAMPLE0000002'),
+      Q66: reg('Q66', 'Kitey AG', '529900EXAMPLE0000001'),
+    }),
+  },
+  { facts: { LEI: '529900EXAMPLE0000001' } },
+);
+check('the one with the same register number is taken', r.facts?.['Wikidata number'] === 'Q66' && /and number/.test(r.note), r);
 r = await run('openalex', 'person', 'Ann Example', {
   openalex: {
     results: [

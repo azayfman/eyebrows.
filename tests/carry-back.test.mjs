@@ -1,5 +1,5 @@
 // The shared place, for parts that were open already: the map offers what was chosen elsewhere, and Crime hears of it while it is away.
-import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
+import { SLOW, serve, browser, context, open, checks, phone, together } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser({ maps: true }),
   { check, done } = checks('carry-back'),
@@ -10,7 +10,7 @@ async function start(name, hash, opts) {
   const c = await context(br, opts),
     { p, errs } = await open(c, base, hash),
     comes = (f, x) =>
-      p.waitForFunction(f, x, { timeout: 25000 }).then(
+      p.waitForFunction(f, x, { timeout: 25000 * Math.min(SLOW, 3) }).then(
         () => true,
         () => false,
       ),

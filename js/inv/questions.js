@@ -291,7 +291,7 @@ function reader() {
 }
 /* Countries are written by name or by two letters, and the letters of a US state can be the same: DE is Germany and Delaware.
    How sure it is that an item is in a place: */
-const SAYS = 2, // it says so, or the question only asks who mentions it
+const THERE = 2, // it says so, or the question only asks who mentions it
   MAY = 1, // its letters can mean something else
   PASSING = 0.5, // the name stands there, but not as the place of the item: “CEO of Example Norway” may live anywhere
   ELSEWHERE = 0.2; // the same, and the item gives another country as its place
@@ -299,20 +299,20 @@ const SAYS = 2, // it says so, or the question only asks who mentions it
 function codeIn(code, [n, key, value]) {
   const s = String(value).trim(),
     twin = code in STATES;
-  if (/number$/i.test(key)) return new RegExp(`^${code}(?:-[A-Z]{2})? \\S`).test(s) ? SAYS : 0; // "NO 923609016"
+  if (/number$/i.test(key)) return new RegExp(`^${code}(?:-[A-Z]{2})? \\S`).test(s) ? THERE : 0; // "NO 923609016"
   if (key && !WHERE.test(key)) return 0;
   if (new RegExp(`^${code}(?:-[A-Z\\d]{1,3})?$`).test(s) && (key || /^(place|country)$/.test(n.kind)))
-    return twin && LAW.test(key) ? MAY : SAYS; // "Registered in: NO" and "US-DE"
-  if (/^[A-Z]{2}(?:[,;/ ]+[A-Z]{2})+$/.test(s) && key) return s.split(/[,;/ ]+/).includes(code) ? SAYS : 0;
+    return twin && LAW.test(key) ? MAY : THERE; // "Registered in: NO" and "US-DE"
+  if (/^[A-Z]{2}(?:[,;/ ]+[A-Z]{2})+$/.test(s) && key) return s.split(/[,;/ ]+/).includes(code) ? THERE : 0;
   const end = /(?:^|[,;/(])\s*([^,;/()]*?)\s*\)?$/.exec(s)?.[1] || '', // the last part: "Oslo, NO" and "Acme (Oslo, NO)"
     before = /([^,;/(]*)[,;/]\s*[^,;/]*$/.exec(s)?.[1].trim() || '';
   if (code === 'US') {
-    if (STATE_NAMES.has(words(end)) || (/^[A-Z]{2} \d{5}/.test(end) && end.slice(0, 2) in STATES)) return SAYS;
+    if (STATE_NAMES.has(words(end)) || (/^[A-Z]{2} \d{5}/.test(end) && end.slice(0, 2) in STATES)) return THERE;
     return end !== s && end in STATES && !/^[A-Z\d]{2,3}$/.test(before) && !G.sources(n).includes('GLEIF') ? MAY : 0;
   }
   if (end !== code || end === s) return 0;
   // the register of legal entities always ends with the country, and "München, BY, DE" names the state before it
-  return !twin || /^[A-Z\d]{2,3}$/.test(before) || G.sources(n).includes('GLEIF') ? SAYS : MAY;
+  return !twin || /^[A-Z\d]{2,3}$/.test(before) || G.sources(n).includes('GLEIF') ? THERE : MAY;
 }
 const LANDS = new Map();
 /** Looks for the name of a country in a text: f(text) -> true. Longer names that hold it, such as “New Mexico”, do not count. */
@@ -334,12 +334,12 @@ function inLand(t, land, asked) {
     has = landFinder(land),
     letters = code ? Math.max(0, ...t.places.map(p => codeIn(code, p))) : 0,
     there = has(t.at) || (has(t.said) && !t.lands.size),
-    passing = !has(t.named) ? 0 : !asked ? SAYS : t.lands.size ? ELSEWHERE : PASSING;
-  if (letters === SAYS || t.lands.has(land)) return SAYS;
+    passing = !has(t.named) ? 0 : !asked ? THERE : t.lands.size ? ELSEWHERE : PASSING;
+  if (letters === THERE || t.lands.has(land)) return THERE;
   // Georgia is a US state as well
-  if (code === 'GE' ? there || passing === SAYS : letters === MAY && !there)
-    return code !== 'US' && inLand(t, USA, true) === SAYS ? 0 : MAY;
-  return there ? SAYS : passing;
+  if (code === 'GE' ? there || passing === THERE : letters === MAY && !there)
+    return code !== 'US' && inLand(t, USA, true) === THERE ? 0 : MAY;
+  return there ? THERE : passing;
 }
 /** The same for a US state. Its letters can mean a country. */
 function inState(t, code, asked) {
@@ -353,7 +353,7 @@ function inState(t, code, asked) {
         const s = String(value).trim(),
           m = (!key || WHERE.test(key)) && end.exec(s);
         return s === 'US-' + code || m?.[1]
-          ? SAYS
+          ? THERE
           : !m
             ? 0
             : m[0] === s
@@ -362,18 +362,18 @@ function inState(t, code, asked) {
                 : 0
               : codeName(code)
                 ? MAY
-                : SAYS;
+                : THERE;
       }),
     );
-  if (letters === SAYS || has(t.at) || (has(t.said) && !t.sited && (!t.lands.size || t.lands.has(USA)))) return SAYS;
-  if (letters) return inLand(t, USA, true) === SAYS ? SAYS : inLand(t, codeName(code), true) === SAYS ? 0 : MAY;
-  return !has(t.named) ? 0 : !asked ? SAYS : t.lands.size && !t.lands.has(USA) ? ELSEWHERE : PASSING;
+  if (letters === THERE || has(t.at) || (has(t.said) && !t.sited && (!t.lands.size || t.lands.has(USA)))) return THERE;
+  if (letters) return inLand(t, USA, true) === THERE ? THERE : inLand(t, codeName(code), true) === THERE ? 0 : MAY;
+  return !has(t.named) ? 0 : !asked ? THERE : t.lands.size && !t.lands.has(USA) ? ELSEWHERE : PASSING;
 }
 /** The same for a town or a part of the world, by its name as the question has it. */
 function inTown(t, name) {
   const has = x => x.t.includes(` ${name} `);
   if (REGIONS.has(name)) return has(t.named) ? PASSING : 0;
-  return has(t.at) || (has(t.said) && !t.sited) ? SAYS : has(t.named) ? PASSING : 0;
+  return has(t.at) || (has(t.said) && !t.sited) ? THERE : has(t.named) ? PASSING : 0;
 }
 /**
  * The sources that the question itself names, such as “LittleSis” or “the Brønnøysund registers”, as [source, its name there].
@@ -501,15 +501,15 @@ function narrow(l, { w, or, here, spot, asked }, read = reader(), told = () => n
         // “in Oslo” is about the item, and not about one that it is linked to
         own = PARTS.has(x) || (here.has(x) && l.some(n => holds(t(n).own, x))),
         level = n => {
-          if (links) return links.has(n.id) ? SAYS : 0;
-          if (srcs.some(a => t(n).by.has(a))) return SAYS;
+          if (links) return links.has(n.id) ? THERE : 0;
+          if (srcs.some(a => t(n).by.has(a))) return THERE;
           if (land) return inLand(t(n), land, here.has(x));
           if (state) return inState(t(n), state, here.has(x));
           if (place) return inTown(t(n), x);
-          if (/^subdomains?$/.test(x)) return n.kind === 'domain' && regBase(n.label) !== (ascii(n.label) || n.label) ? SAYS : 0;
-          if (holds(t(n).own, x)) return SAYS;
+          if (/^subdomains?$/.test(x)) return n.kind === 'domain' && regBase(n.label) !== (ascii(n.label) || n.label) ? THERE : 0;
+          if (holds(t(n).own, x)) return THERE;
           if (own) return 0;
-          return holds(t(n).far, x) || holds(t(n).web, x) || (!here.has(x) && holds(textOf([...t(n).by]), x)) ? SAYS : 0;
+          return holds(t(n).far, x) || holds(t(n).web, x) || (!here.has(x) && holds(textOf([...t(n).by]), x)) ? THERE : 0;
         },
         m = new Map(l.map(n => [n, level(n)]).filter(v => v[1]));
       if (links) for (const n of m.keys()) by.set(n.id, links.get(n.id));
@@ -520,16 +520,16 @@ function narrow(l, { w, or, here, spot, asked }, read = reader(), told = () => n
     fit = (g, least, or) =>
       !g.length ? [] : l.filter(n => (or ? g.some(([, m]) => m.get(n) >= least) : g.every(([, m]) => m.get(n) >= least)));
   let used = good,
-    out = fit(good, SAYS, or);
+    out = fit(good, THERE, or);
   // “worked at Bayer”: when nobody has both words, the name counts and the verb does not
   if (!out.length && good.some(([x]) => WEAK.has(x))) {
     used = good.filter(([x]) => !WEAK.has(x));
-    out = fit(used, SAYS, or);
+    out = fit(used, THERE, or);
   }
   // nothing is in two countries at once: “in Norway and Germany” means both lists
   if (!out.length && !or && used.length > 1 && used.every(x => x[2])) {
     or = true;
-    out = fit(used, SAYS, or);
+    out = fit(used, THERE, or);
   }
   const have = new Set(out),
     rest = least => fit(used, least, or).filter(n => !have.has(n) && have.add(n)),
@@ -555,6 +555,236 @@ function narrow(l, { w, or, here, spot, asked }, read = reader(), told = () => n
     or,
     by,
   };
+}
+/* ---- questions with an answer of their own: what is shared, when, and what rests on a name only ---- */
+/** The words that say something and were not used, as a sentence. */
+const leftOver = l => (l.length ? `\nNot used, because it cannot be worked out by counting: ${quote(l)}.` : '');
+const saying = (l, skip) => l.filter(x => x && !EMPTY.has(x) && !skip.has(x));
+// who or what is linked most
+const MOST =
+  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|central|key (?:player|players|item|items)) /;
+const SHARES = /^(?:shares?|shared|sharing|same|common)$/;
+/**
+ * “Which websites share an address?”: things that hang on one and the same thing, or have the same detail, such as a registrar.
+ * rest: the question without the names of items. Null when it does not say what is shared.
+ */
+function sharing(rest, inQ) {
+  const l = rest.trim().split(/ +/),
+    i = l.findIndex(x => SHARES.test(x));
+  if (i < 0) return null;
+  // “what do A and B have in common?”
+  if (inQ.length > 1) {
+    const [a, b] = inQ.slice(0, 2).map(n => new Set(ofName(n).flatMap(x => [...G.linked(x.id)]))),
+      both = nodesOf([...a].filter(x => b.has(x) && !inQ.some(n => n.id === x))),
+      out = saying([...l.slice(0, i), ...l.slice(i + 1)], new Set(['in', ...KIND.keys()]));
+    return {
+      t:
+        (both.length
+          ? `${plural(both.length, 'item is', 'items are')} linked to both ${G.nameOf(inQ[0])} and ${G.nameOf(inQ[1])}:\n${both.map(G.nameOf).join('\n')}`
+          : `No item on the graph is linked to both ${G.nameOf(inQ[0])} and ${G.nameOf(inQ[1])}.`) + leftOver(out),
+      sure: !out.length,
+      show: both.map(n => n.id),
+    };
+  }
+  const ks = kindsIn(` ${l.slice(0, i).join(' ')} `),
+    after = l.slice(i + 1).filter(x => !SHARES.test(x)),
+    text = ` ${after.join(' ')} `,
+    // these servers are websites on the graph, and only the link says what they are for
+    role = / name ?servers? /.test(text) ? 'name server' : / mail servers? /.test(text) ? 'mail server' : '',
+    at = after.findIndex(x => KIND.has(x)),
+    what = role ? 'domain' : at < 0 ? '' : KIND.get(after[at]),
+    used = new Set([
+      ...(role ? ['name', 'nameserver', 'nameservers', 'mail', 'server', 'servers'] : at < 0 ? [] : [after[at]]),
+      'with',
+      'in',
+    ]),
+    words_ = saying(after, used),
+    groups = [], // [what is shared, [[item, link]]]
+    mine = n => !ks.length || ks.includes(n.kind);
+  let thing = role || (what && kindName(what).toLowerCase()),
+    out = words_;
+  if (what)
+    for (const t of M.c.nodes) {
+      if (t.kind !== what) continue;
+      const on = new Map();
+      for (const e of M.c.edges) {
+        if (e.gone || (e.a !== t.id && e.b !== t.id)) continue;
+        if (role && !(role === 'name server' ? /name server/ : /gets mail at/).test(e.label)) continue;
+        const o = node(e.a === t.id ? e.b : e.a);
+        if (o && mine(o) && (role || !ks.length || o.kind !== what || ks.includes(what)) && !(on.get(o)?.c >= e.c)) on.set(o, e);
+      }
+      if (on.size > 1) groups.push([G.nameOf(t), [...on]]);
+    }
+  else {
+    // a detail that several have: “share a registrar”
+    const word = words_[0];
+    if (!word) return null;
+    const by = new Map();
+    let key = '';
+    for (const n of M.c.nodes.filter(mine))
+      for (const [k, v] of Object.entries(n.facts))
+        if (holds(textOf([k]), word)) {
+          key ||= k;
+          const id = words(String(v));
+          (by.get(id) || by.set(id, [String(v), new Map()]).get(id))[1].set(n, null);
+        }
+    if (!key) return null;
+    thing = key.toLowerCase();
+    out = words_.slice(1);
+    for (const [v, on] of by.values()) if (on.size > 1) groups.push([v, [...on]]);
+  }
+  const l2 = inQ.length ? groups.filter(g => g[1].some(([n]) => inQ.some(q => ofName(q).includes(n)))) : groups,
+    who = ks.length ? ks.map(k => namesOf(k)[namesOf(k).length > 1 ? 1 : 0]).join(' or ') : 'items',
+    an = /^[aeiou]/.test(thing) ? 'an' : 'a';
+  l2.sort((a, b) => b[1].length - a[1].length);
+  return {
+    t:
+      (l2.length
+        ? `${inQ.length ? `${G.nameOf(inQ[0])} shares ${an} ${thing} with others` : `These ${who} on the graph share ${an} ${thing}`}:\n` +
+          l2
+            .slice(0, 20)
+            .map(([t, on]) => `${t}: ${on.map(([n, e]) => G.nameOf(n) + (e ? doubt(e) : '')).join(', ')}`)
+            .join('\n') +
+          (l2.length > 20 ? `\nand ${l2.length - 20} more` : '')
+        : `No ${who} on the graph share ${an} ${thing}${inQ.length ? ` with ${G.nameOf(inQ[0])}` : ''}. Only what has been looked up is known here.`) +
+      leftOver(out),
+    sure: !out.length,
+    show: l2.flatMap(g => g[1].map(([n]) => n.id)),
+  };
+}
+const nodesOf = ids => ids.map(node).filter(Boolean);
+/* Details whose value is a date, also when it is only a year. Any other number may be anything. */
+const DATED =
+  /\b(?:born|died|founded|registered|since|date|expires?|closed|created|first|last|newest|oldest|updated|changed|published|reported|from|until|ended|started|dissolved|seen|listed|filed|archived|built)\b/i;
+const dateIn = (k, v) => {
+  const d = readDate(v);
+  return d && (DATED.test(k) || !/^\d{4}$/.test(String(v).trim())) ? d : null;
+};
+/* What people say for what stands in the details in other words. */
+const SAYS = {
+  created: 'registered founded since',
+  started: 'registered founded since first',
+  begin: 'registered founded since first',
+  opened: 'founded since',
+  made: 'founded built',
+  old: 'registered founded born since',
+  expire: 'expires',
+  end: 'expires until closed ended',
+  hacked: 'breached',
+  leaked: 'breached',
+  renewed: 'changed',
+  updated: 'changed',
+};
+/** All dates of an item: [{ k: what happened, v: the date as it is written, at }], from its details and its links. */
+function datesOf(n) {
+  const out = Object.entries(n.facts).flatMap(([k, v]) => {
+    const d = dateIn(k, v);
+    return d ? [{ k, v: String(v), at: d.at }] : [];
+  });
+  for (const e of M.c.edges) {
+    if (e.gone || (e.a !== n.id && e.b !== n.id)) continue;
+    const o = node(e.a === n.id ? e.b : e.a),
+      from = e.facts?.From,
+      to = e.facts?.Until,
+      own = o?.kind === 'event' || o?.kind === 'document' ? o.facts.Date : '',
+      text = own || [from, to && `until ${to}`].filter(Boolean).join(' '),
+      d = readDate(own || from || to);
+    if (d) out.push({ k: line(e) + doubt(e), v: String(text), at: d.at });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+/** “When was it registered?” */
+function dated(s, inQ, ks, cond) {
+  if (!s.includes(' when ')) return null;
+  const it =
+      !inQ.length && M.sel.size === 1 && / (?:it|he|she|they|this|that) /.test(s) ? [node([...M.sel][0])] : inQ.slice(0, 1),
+    of = it.length ? ofName(it[0]) : ks.length ? M.c.nodes.filter(n => ks.includes(n.kind)) : [],
+    want = [...cond.w, ...cond.off],
+    fits = (x, w) => [w, ...(SAYS[w] || SAYS[stem(w)] || '').split(' ')].some(y => y && holds(textOf([x.k]), y)),
+    say = x => `${x.k}: ${x.v}`;
+  if (!of.length || (!it.length && !want.length)) return null;
+  const all = of.map(n => [n, datesOf(n)]),
+    found = all.map(([n, l]) => [n, want.length ? l.filter(x => want.every(w => fits(x, w))) : l]).filter(x => x[1].length);
+  if (found.length)
+    return {
+      t: found
+        .sort((a, b) => a[1][0].at - b[1][0].at)
+        .slice(0, 60)
+        .map(([n, l]) => (it.length ? `${G.nameOf(n)}\n${l.map(say).join('\n')}` : `${G.nameOf(n)}, ${l.map(say).join('; ')}`))
+        .join('\n'),
+      sure: it.length > 0 || found.length === of.length,
+      show: found.map(x => x[0].id),
+    };
+  const other = all.flatMap(x => x[1]);
+  return {
+    t: `Nothing on the graph says when ${it.length ? `this happened to ${G.nameOf(it[0])}` : 'that happened'}${want.length ? ` (${quote(want)})` : ''}.${
+      it.length && other.length
+        ? ` These dates are known:\n${other.slice(0, 20).map(say).join('\n')}`
+        : ' It may not have been looked up.'
+    }`,
+    sure: false,
+    show: it.map(n => n.id),
+  };
+}
+/** “Which items are only name matches?” and “Which links are certain?” */
+function howSure(s, ks, count) {
+  const level =
+    / (?:name match(?:es)?|match(?:es|ed)? by name|(?:share|by) (?:only )?(?:a |the |their )?(?:same )?name(?: only)?|unconfirmed|not confirmed|unsure|uncertain|not certain|not sure|doubtful) /.test(
+      s,
+    )
+      ? 1
+      : / likely /.test(s)
+        ? 2
+        : / (?:certain|sure|confirmed) /.test(s)
+          ? 3
+          : 0;
+  if (/ (?:links|link|connections|connection) /.test(s) && level) {
+    const l = M.c.edges.filter(e => e.c === level),
+      say = { 1: 'rest on a shared name only', 2: 'are likely', 3: 'are certain' }[level];
+    return {
+      t: `${num(l.length)} of ${plural(M.c.edges.length, 'link')} ${l.length === 1 ? say.replace('rest', 'rests').replace('are', 'is') : say}.${l.length && !count ? '\n' + l.slice(0, 60).map(line).join('\n') : ''}${l.length > 60 && !count ? `\nand ${l.length - 60} more` : ''}`,
+      sure: true,
+      show: [...new Set(l.flatMap(e => [e.a, e.b]))],
+    };
+  }
+  if (level !== 1) return null;
+  const set = G.unsure(),
+    l = M.c.nodes.filter(n => set.has(n.id) && (!ks.length || ks.includes(n.kind))),
+    by = n => M.c.edges.find(e => e.c === 1 && (e.a === n.id || e.b === n.id));
+  return {
+    t: l.length
+      ? `${plural(l.length, 'item hangs', 'items hang')} on a shared name only, so ${l.length === 1 ? 'it' : 'each'} may be somebody or something else:\n${l
+          .slice(0, 60)
+          .map(n => (by(n) ? line(by(n)) : G.nameOf(n)))
+          .join('\n')}${l.length > 60 ? `\nand ${l.length - 60} more` : ''}`
+      : `No ${ks.length ? 'such item' : 'item'} on the graph hangs on a shared name only.`,
+    sure: true,
+    show: l.map(n => n.id),
+  };
+}
+/** Questions about the open graph that are answered without Claude, with names that are on it. */
+export function examples() {
+  const l = M.c.nodes,
+    top = G.byLinks(),
+    out = [];
+  if (l.length < 2) return out;
+  if (M.c.edges.length) out.push('What has the most links?');
+  const many = k => l.filter(n => n.kind === k).length;
+  if (many('domain') > 1 && many('ip')) out.push('Which websites share an address?');
+  for (const k of ['Registered', 'Founded', 'Born', 'First seen']) {
+    const n = top.find(n => n.facts[k] && n.label.length < 40 && named(n.label).length === 1);
+    if (n) {
+      out.push(`When was ${n.label} ${k.toLowerCase()}?`);
+      break;
+    }
+  }
+  if (G.unsure().size) out.push('Which items are only name matches?');
+  const a = top.find(n => n.label.length < 40),
+    b = a && top.find(n => n !== a && n.label.length < 40 && !G.linked(a.id).has(n.id) && chain(a, n, 1));
+  if (b) out.push(`How are ${a.label} and ${b.label} connected?`);
+  const k = [...new Set(l.map(n => n.kind))].sort((x, y) => many(y) - many(x))[0];
+  if (many(k) > 1 && namesOf(k)[1]) out.push(`Which ${namesOf(k)[1]} are there?`);
+  return out.filter(q => plain(q)?.sure !== false && plain(q)).slice(0, 6);
 }
 /** The names of some items as the end of a sentence. */
 const some = l =>
@@ -597,14 +827,15 @@ export function plain(q) {
     k = ks.length > 0,
     thing = has(/ (item|items|things|nodes) /),
     // “in Norway” asks where they are, also when Norway is an item itself
-    most = has(/ (most (linked|connected|important)|central|key (player|players|item|items)) /),
+    most = has(MOST),
     spots =
       most || ((count || list) && (k || thing)) ? names0.filter(n => /^(?:place|country)$/.test(n.kind) && placed(s, n)) : [],
     inQ = names0.filter(n => !spots.includes(n)),
+    rest = without(inQ),
     kindWords = new Set(ks.flatMap(namesOf)),
     cond = {
       ...conditions(
-        without(inQ)
+        rest
           .split(' ')
           .filter(x => !kindWords.has(x))
           .join(' '),
@@ -617,6 +848,8 @@ export function plain(q) {
     ofKind = k
       ? ` of the ${ks.length > 1 ? 'kinds' : 'kind'} ${ks.map(x => `“${kindName(x).toLowerCase()}”`).join(' and ')}`
       : '';
+  const own = (!count && sharing(rest, inQ)) || dated(s, inQ, ks, cond) || howSure(s, ks, count);
+  if (own) return own;
   if (
     (inQ.length > 1 && !((count || list) && k)) ||
     (has(/ (connect|connected|link|linked|path|between|chain) /) && M.sel.size === 2 && !has(/ (most|many) /) && !k)
@@ -642,7 +875,7 @@ export function plain(q) {
   if (most) {
     const c = {
         ...cond,
-        w: cond.w.filter(x => !/^(key|player|players)$/.test(x)),
+        w: cond.w.filter(x => !/^(key|player|players|best)$/.test(x)),
         off: cond.off.filter(x => !/^(most|important|central)$/.test(x)),
       },
       { l: fit, used, no, from, passing, open } = narrow(all, c),
@@ -715,7 +948,7 @@ export function plain(q) {
         const ns = ofName(n),
           land = n.kind === 'country' || n.kind === 'place',
           here = countryOf(n.label),
-          says = x => (here ? inLand(text(x), here) === SAYS : text(x).named.t.includes(` ${words(n.label)} `));
+          says = x => (here ? inLand(text(x), here) === THERE : text(x).named.t.includes(` ${words(n.label)} `));
         l = l.filter(x => ns.some(o => G.linked(o.id).has(x.id)) || (land && !ns.includes(x) && says(x)));
         return `${land ? 'linked to or mentioning' : 'linked to'} ${ns.length > 1 ? `one of the ${ns.length} items called ${n.label}` : n.label}`;
       }),
@@ -814,7 +1047,25 @@ export function plain(q) {
           .filter(Boolean)
           .join('\n');
       };
-    return { t: l.map(tell).join('\n\n'), show: l.map(n => n.id) };
+    // “who owns it”: a question about one thing is not answered with everything that is known
+    const want = [...cond.w, ...cond.off].filter(
+        x => !/^(?:knows?|known|details?|info|information|facts?|everything|happened)$/.test(x),
+      ),
+      hits = l.flatMap(n =>
+        want.flatMap(x => [
+          ...Object.entries(n.facts)
+            .filter(([k]) => holds(textOf([k]), x))
+            .map(([k, v]) => `${k}: ${v}`),
+          ...[...(told(s, n, x)?.values() || [])].map(e => line(e) + doubt(e)),
+        ]),
+      );
+    if (want.length && hits.length)
+      return { t: [...new Set(hits)].slice(0, 30).join('\n'), sure: want.length === 1, show: l.map(n => n.id) };
+    return {
+      t: `${want.length ? `Nothing on the graph says ${quote(want)} about ${G.nameOf(inQ[0])}. What is known:\n\n` : ''}${l.map(tell).join('\n\n')}`,
+      sure: !want.length,
+      show: l.map(n => n.id),
+    };
   }
   return null;
 }

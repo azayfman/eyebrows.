@@ -113,6 +113,7 @@ const FILES = [
   'js/inv/results.js',
   'js/inv/ships.js',
   'js/inv/startside.js',
+  'js/inv/stream.js',
   'js/inv/timeline.js',
   'js/inv/watch.js',
   'js/inv/wmi.js',

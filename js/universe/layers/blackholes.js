@@ -275,7 +275,7 @@ export default {
       a('Distance from the Sun', say(length(h.at) * PC, 3));
       a('Mass', `${{ least: 'at least ', most: 'at most ' }[h.limit] || ''}${many(h.m)} × the Sun`);
       a('Weighed', HOW[h.how] || (/^ga|gas/.test(h.how || '') ? HOW.gas : h.how && HOW.star));
-      a('Its edge', `${say(h.r * 2)} across; nothing comes back from inside`);
+      a('Its edge', `about ${say(h.r * 2, 2)} across; nothing comes back from inside`);
       if (h.mate) a('Beside it', `a star of ${many(h.mate.m)} suns, once round in ${span(h.P)}`);
       if (h.sort === 'merger') {
         a('Heard on', h.when);

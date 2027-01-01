@@ -158,7 +158,9 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
       if (!kind) continue;
       const k = nameKey(kind);
       if (!have.has(k)) have.set(k, new Map());
-      if (!have.get(k).has(id)) have.get(k).set(id, color);
+      const of = have.get(k);
+      if (!of.has(id)) of.set(id, color);
+      else if (of.get(id) !== color) of.set(id, null); // its colours tell something else, such as how high an aircraft flies
       (many.get(id) || many.set(id, new Set()).get(id)).add(k);
     }
     const one = ([kind, n], times) => {
@@ -176,7 +178,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
                 kind,
               ),
           },
-          h('span', { class: 'dot', style: { background: from[0][1] || LAYERS[from[0][0]].color } }),
+          h('span', { class: 'dot', style: { background: from[0][1] || swatch(LAYERS[from[0][0]]) } }),
           h('span', { class: 'grow' }, kind),
           h('span', { class: 'mono' }, num(n * times)),
         );

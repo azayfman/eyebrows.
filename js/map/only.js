@@ -23,8 +23,8 @@ export function onlyKind(d, kind, without) {
   if (whole.parts) out.parts = whole.parts.map(p => ({ ...p, of: some(p.of) }));
   if (whole.paths)
     out.paths = whole.paths
-      .filter(f => now.has(f.properties.i))
-      .map(f => ({ ...f, properties: { ...f.properties, i: now.get(f.properties.i) } }));
+      .filter(f => f.properties.i == null || now.has(f.properties.i))
+      .map(f => (f.properties.i == null ? f : { ...f, properties: { ...f.properties, i: now.get(f.properties.i) } }));
   if (whole.total != null) out.total = out.weight ? out.weight.reduce((n, w) => n + w, 0) : at.length;
   return out;
 }

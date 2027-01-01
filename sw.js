@@ -187,6 +187,7 @@ const FILES = [
   'js/map/names.js',
   'js/map/near.js',
   'js/map/only.js',
+  'js/map/flights.js',
   'js/map/harbours.js',
   'js/map/hazards.js',
   'js/map/launch.js',

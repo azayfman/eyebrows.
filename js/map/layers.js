@@ -30,14 +30,14 @@
 //   kinds  what the colours mean, in the form of the layer's key, where that key does not hold for these points
 //   parts  [{ color, of }]: how many things of each colour a point with a weight stands for      mean  { of, steps, words }: groups show an average
 //   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
-//   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time
+//   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time. Or the part rim, which belongs to none: as far as the source tells
 //   what  what the points are called in a group, when that is not the layer's name
 //   here(l)  words for the points l in view, shown in place of how many they are      many(l)  how many things they stand for, when that is not one each
 //   aged   when the source did not answer and its last answer from this device is shown: the time of that one
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
 // 'tiles' are vector tiles of the source itself, which nobody has a list of: see js/map/photos.js.
 //   faded  true for things that move and are shown where they were some time ago
-// An item that get(i) gives can bring reach: how many km around it a faded circle goes. It can bring own(): an element with a stop(), such as a player, shown under its title.
+// An item that get(i) gives can bring reach: how many km around it a faded circle goes. It can bring way(): { seen, usual }, where it has been and where it usually goes, as points [lon, lat]. It can bring own(): an element with a stop(), such as a player, shown under its title.
 import { launchState, launchTime } from './launch.js';
 import { harbours, portName } from './harbours.js';
 import { before } from './play.js';
@@ -50,8 +50,21 @@ import { square, unpack } from './packed.js';
 import { OTHER, SEVERAL, countriesIn, knownMaker, lower, maker } from './names.js';
 import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 import { isChannel } from '../cams/camera.js';
-import { isMilitary, planeType } from './planes.js';
+import { flies, isMilitary, planeType } from './planes.js';
 import { aloft, course, pace, REACH } from './aloft.js';
+import {
+  HIGH,
+  askRoute,
+  fast,
+  isFlight,
+  level,
+  lines as flightLines,
+  note as noteFlown,
+  rim,
+  routeFacts,
+  routeOf,
+  upTo as upInAir,
+} from './flights.js';
 import {
   BEFORE,
   LONGEST,
@@ -960,31 +973,49 @@ const planeLayer = (r, text, meta) => ({
     r,
     a => a[4],
     a => a[5],
-    (a, { fact, ...then } = meta.mode === 'copy' ? planeThen(a, meta.updated) : {}) => ({
-      id: a[0],
-      title: a[1] || a[2] || a[0],
-      sub: [planeType(a[3]), a[2]].filter(Boolean).join(', '),
-      kind: planeType(a[3]) || 'Type not sent',
-      facts: [
-        ...(fact ? [fact] : []),
-        ['Call sign', a[1]],
-        ['Registration', a[2]],
-        ['Type', planeType(a[3])],
-        ['Height', a[6] == null ? 'Not sent' : a[6] === 0 ? 'On the ground' : num(a[6]) + ' ft'],
-        ['Speed', a[7] == null ? 'Not sent' : Math.round(a[7]) + ' knots'],
-        ['Heading', a[8] == null ? 'Not sent' : `${Math.round(a[8])}° (${compass(a[8])})`],
-        ['Transponder code', a[0]],
-      ],
-      text,
-      ...then,
-      send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
-      links: [
-        [
-          `Track on ${meta.source}`,
-          meta.source === 'adsb.fi' ? 'https://globe.adsb.fi/?icao=' + a[0] : 'https://adsb.lol/?icao=' + a[0],
+    (a, { fact, ...then } = meta.mode === 'copy' ? planeThen(a, meta.updated) : {}) => {
+      const sign = (a[1] || '').trim(),
+        goes = meta.mode === 'live' && isFlight(sign),
+        told = () => routeFacts(routeOf(sign), a[4], a[5]).facts,
+        facts = () => [
+          ...(fact ? [fact] : []),
+          ...told(),
+          ['Call sign', a[1]],
+          ['Registration', a[2]],
+          ['Type', planeType(a[3])],
+          ['Height', upInAir(a[6])],
+          ['Speed', fast(a[7])],
+          ['Heading', a[8] == null ? 'Not sent' : `${Math.round(a[8])}° (${compass(a[8])})`],
+          ['Transponder code', a[0]],
         ],
-      ],
-    }),
+        words = () =>
+          [
+            told().length && 'Airline and route are the usual ones of this flight number, from adsbdb, which volunteers keep.',
+            text,
+          ]
+            .filter(Boolean)
+            .join(' ');
+      return {
+        id: a[0],
+        title: a[1] || a[2] || a[0],
+        sub: [planeType(a[3]), a[2]].filter(Boolean).join(', '),
+        kind: planeType(a[3]) || 'Type not sent',
+        facts: facts(),
+        text: words(),
+        ...then,
+        ...(meta.mode === 'live' && { way: () => flightLines(a[0], sign, a[4], a[5]) }),
+        // the route comes from another source, and only for an aircraft that somebody has pressed
+        ...(goes &&
+          routeOf(sign) === undefined && { newest: () => askRoute(sign).then(() => ({ facts: facts(), text: words() })) }),
+        send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
+        links: [
+          [
+            `Track on ${meta.source}`,
+            meta.source === 'adsb.fi' ? 'https://globe.adsb.fi/?icao=' + a[0] : 'https://adsb.lol/?icao=' + a[0],
+          ],
+        ],
+      };
+    },
     meta,
   ),
   id: i => r[i][0],
@@ -1006,15 +1037,23 @@ async function planesInView(b, z, { signal }) {
       lon: (((((c.lng + 180) % 360) + 360) % 360) - 180).toFixed(2),
       far: Math.min(REACH, Math.ceil(wide) + 1),
     },
-    f = await aloft(at, signal);
+    f = await aloft(at, signal),
+    rows = f.list.filter(a => a.lat != null && flies(a)).map(plane);
+  noteFlown(rows);
   return {
     ...planeLayer(
-      f.list.filter(a => a.lat != null).map(plane),
+      rows,
       'Heard by volunteers’ receivers. Aircraft that broadcast nothing, and places without a receiver, are missing.',
       live(f.name, f.url),
     ),
+    colors: rows.map(a => HIGH[level(a[6])][0]),
+    // where the screen is wider than what the feed gives, its edge is drawn: outside of it nothing is known
+    paths: wide > REACH ? rim(+at.lat, +at.lon, REACH * 1.852) : [],
     ...(wide <= REACH && { box: [south, west, north, east] }),
-    note: () => [wide > REACH && `Only within ${dist(460)} of the middle of the map`, f.note].filter(Boolean).join('. '),
+    note: () =>
+      [wide > REACH && `Only inside the dashed circle, ${dist(460)} around the middle of the map`, f.note]
+        .filter(Boolean)
+        .join('. '),
   };
 }
 
@@ -2219,6 +2258,8 @@ export const GROUPS = [
       name: 'Aircraft, live',
       color: '#ff9ff3',
       note: 'Every aircraft in view that broadcasts its position. Asked for once in 45 seconds, and moved on by speed and heading in between',
+      mixed: 4,
+      key: HIGH,
       needs: () =>
         hasRelay()
           ? ''
@@ -2773,6 +2814,7 @@ export const GROUPS = [
           const f = await aloft(),
             l = f.list.filter(isMilitary),
             here = l.filter(a => a.lat != null);
+          noteFlown(here.map(plane));
           return planeLayer(here.map(plane), '', { ...live(f.name, f.url), note: f.note, left: l.length - here.length });
         }
         const s = await snap('milair');

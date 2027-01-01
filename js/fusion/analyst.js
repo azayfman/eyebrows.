@@ -1,20 +1,10 @@
 import { countBy } from '../core/charts.js';
-import { day, fold, num, plural, when } from '../core/dom.js';
+import { day, fold, plural, when } from '../core/dom.js';
 import { OLD, SURE, assess, gangOf, gapText, magOf, nameOf, outlets, reach } from './read.js';
 import { stories } from './stories.js';
-import { MONTHS, timeIn } from './when.js';
-import {
-  SUBJECTS,
-  capitals,
-  hasWord,
-  inOrder,
-  plainText,
-  searchItems,
-  searchTerms,
-  subjectsOf,
-  tradeOf,
-  wordsIn,
-} from './words.js';
+import { COMING, IDLE, LAUNCH, PAST, byRocket, canBe, launches, namesIn } from './launches.js';
+import { timeIn } from './when.js';
+import { SUBJECTS, capitals, inFull, inOrder, searchItems, searchTerms, spoken, subjectsOf, tradeOf, wordsIn } from './words.js';
 // The built-in analyst: answers by matching and counting what was collected. It costs nothing and sends nothing.
 
 const DAY = 864e5,
@@ -27,54 +17,9 @@ const APPS =
   /\b(whats ?app|telegram|signal|facebook|instagram|messenger|tik ?tok|you ?tube|twitter|wikipedia|internet archive|discord|snapchat|roblox|viber|we ?chat|vpns?|tor|linkedin|reddit|netflix|spotify|zoom|skype|starlink|google|bluesky|threads)\b/g;
 const BLOCKED =
   /\b(block\w*|bann(ed|ing)|bans?|censor\w*|restrict\w*|shut\w*|cut off|unavailable|forbid\w*|forbidden|outlaw\w*)\b/g;
-/* Everything that flies to space: with these words a "launch" can be no other kind of launch. */
-const SPACE =
-  /\b(rockets?|lift ?offs?|space(craft|flights?)?|satellites?|orbit(al)?|missions?|spacex|nasa|esa|jaxa|isro|ula|roscosmos|arianespace|blue origin|rocket lab|falcon|starship|starlink|ariane|soyuz|long march|electron|vulcan|new glenn|atlas|vega)\b/;
-const LAUNCH = new RegExp(
-  [
-    '\\brockets?\\b|\\blift ?offs?\\b',
-    '\\b(rockets?|space(craft)?|satellites?|orbital) launch\\w*',
-    // "launch" on its own, when a time, a place or a plan stands in the question
-    `\\blaunch(es|ed|ing)?\\b(?=.*\\b(next|upcoming|plan\\w*|schedul\\w*|due|expected|today|tonight|tomorrow|yesterday|weeks?|weekend|months?|years?|last|latest|previous|recent(ly)?|past|ago|space|orbit|satellites?|rockets?|from|in|by|${MONTHS.join('|')})\\b)`,
-    `\\b(next|upcoming|planned|scheduled|last|latest|previous|most recent|first)\\b.{0,40}\\blaunch(es|ed)?\\b`,
-    '\\blaunch(es|ed)?\\W*$|\\blaunch(es)? (news|dates?|calendar|list|schedule)\\b',
-  ].join('|'),
-  'g',
-);
-/* Rockets and ships go by their names, so "When is the next Falcon 9?" is a question about launches as well. The number is part of the
-   name: 9, V, 2.1b, Heavy. It is no day of a month. */
-const ROCKETS = new RegExp(
-    `\\b(falcon|starship|starliner|ariane|soyuz|long march|electron|neutron|vulcan|new glenn|new shepard|atlas(?=[ -]?v\\b)|vega|h3|pslv|gslv|lvm ?3|sslv|angara|proton(?=[ -]?m\\b)|kuaizhou|zhuque|tianlong|kinetica|ceres(?=[ -]?\\d)|smart dragon|gravity(?=[ -]?\\d)|firefly alpha|minotaur|antares|artemis|space launch system|sls|crew dragon|cargo dragon|shenzhou|tianzhou|cygnus|gaganyaan)(?:[ -]?(\\d{1,2}[a-z]?|heavy|v|c)(?! (?:of )?(?:${MONTHS.map(m => m.slice(0, 3)).join('|')}))\\b)?(?![\\p{L}\\d])`,
-    'gu',
-  ),
-  // Who flies them, and as the list writes it. They have other news too, so they only count together with a word for flying
-  FLYERS = {
-    spacex: 0,
-    starlink: 0,
-    'blue origin': 0,
-    'rocket lab': 0,
-    arianespace: 0,
-    roscosmos: 0,
-    nasa: 'national aeronautics',
-    ula: 'united launch alliance',
-    isro: 'indian space research',
-    jaxa: 'japan aerospace exploration',
-    esa: 'european space agency',
-  },
-  FLYER = new RegExp(`\\b(${Object.keys(FLYERS).join('|')})\\b`, 'g'),
-  FLY = /\b(fl(y|ies|ew|own|ying|ights?)|missions?|lifts? ?off|lifted ?off|(take|takes|took) ?off|(go|goes|going|went) up)\b/,
-  ASKS_WHEN =
-    /\b(next|when|upcoming|coming|last|latest|previous|first|soon|will|schedul\w*|plan(s|ned)?|due|expected|today|tonight|tomorrow|yesterday)\b/,
-  // parts of rocket names that say nothing alone
-  PLAIN = new Set('block heavy long march smart alpha rocket flight small maiden new launch vehicle space'.split(' '));
 /* What a question can be about: id, the lists that hold it, the words that ask for it, and words that then say nothing more. */
 const TOPICS = [
-  [
-    'launches',
-    ['launches'],
-    LAUNCH,
-    'launch launches launched launching next upcoming plan plans planned scheduled schedule due expected soon space start starts lift flown flew fly flies flying flight flights mission missions past previous block set fail failed fails failure failures success successful',
-  ],
+  ['launches', ['launches'], LAUNCH, IDLE],
   [
     'quakes',
     ['quakes'],
@@ -136,7 +81,8 @@ const ASKING = new Set(
   then there these they thing things think this those though through till time times to today together tomorrow tonight too top toward towards
   true two under until up update updates upon us use used using very via want wants was way we week weekend weeks well went were what
   whatever whats when whenever where wheres whether which while who whole whom whos whose why will with within without wont world
-  worldwide would year years yesterday yet you your yours active matter matters`.split(/\s+/),
+  worldwide would year years yesterday yet you your yours active matter matters arent asking curious gonna gotta hello hey hi wanna interested isnt shouldnt couldnt wouldnt wasnt
+  werent wonder wondering thatll therell itll youre theyre youll theyll youve theyve weve`.split(/\s+/),
 );
 /* Asking what is new since the last visit, in the words people use for it. */
 const AWAY =
@@ -146,11 +92,11 @@ const AWAY =
   /* Words that then say nothing more. */
   VISIT =
     /^(chang\w*|visit\w*|arriv\w*|check\w*|look\w*|open\w*|miss\w*|updates?|came|sleeping|asleep|offline|site|page|app|dashboard|highbrow|meantime|collected|added)$/;
-/** Whether a question is about what has been and not about what comes. */
-const PAST =
-    /\b(was|were|did|had|has|have|been|happened|yesterday|last|latest|previous|past|recent(ly)?|ago|launched|flew|flown|so far)\b/,
-  COMING = /\b(next|upcoming|coming|tomorrow|will|plan\w*|schedul\w*|expected|due|soon)\b/;
-
+/** Rockets are fired at Ukraine and not launched from there: the words after "at", "into" or "against" begin with a country. */
+const aimed = (s, countries) => {
+  const to = /\b(?:rockets?|launch\w*)\b.*?\b(?:at|into|against|towards?) (?:the )?(.+)/.exec(s)?.[1];
+  return !!to && countries.named(to).some(c => to.startsWith(c.said)) && !/\bspace ?(port|center|centre|base)\b/.test(to);
+};
 /** Whether an item is about a place inside a country: its text names it, or USGS wrote "Ridgecrest, CA". */
 const atPlace = (i, p) =>
   p.names.some(n => wordsIn(i).text.includes(` ${n} `)) || (!!p.code && new RegExp(`, ${p.code}(?![\\p{L}])`, 'u').test(i.title));
@@ -162,8 +108,19 @@ const atPlace = (i, p) =>
  * no: a topic that the question turned out not to be about.
  */
 export function analyst(q, x, no = '') {
-  const s = fold(q).replace(/[’']/g, ''),
-    now = Date.now(),
+  // in small letters "us" is no country, except in front of a rocket
+  q = spoken(q, x.countries.whole).replace(
+    /(?<!\b(?:let|tell|show|give|for|to|of|at|on|with) )\bus(?= (?:rocket|space|satellite|launch))/g,
+    'US',
+  );
+  const s = fold(inFull(q));
+  // “Russia launches an attack” and “the launch of an app” are no launches to space, and are not looked for among them
+  if (!no && !canBe(s, aimed(s, x.countries))) no = 'launches';
+  if (no && s.match(LAUNCH)) {
+    const others = (l = []) => l.filter(i => i.feed !== 'launches');
+    x = { ...x, items: others(x.items), back: others(x.back) };
+  }
+  const now = Date.now(),
     away = s.match(AWAY),
     changed = away || CHANGED.test(s),
     back = x.back || [],
@@ -175,71 +132,47 @@ export function analyst(q, x, no = '') {
     apps = [...new Set(s.match(APPS) || [])],
     // an app and a word for blocking: that is a question about censorship, whichever way round it is asked
     banned = apps.length > 0 && !!s.match(BLOCKED),
-    rockets = [...s.matchAll(ROCKETS)].map(m => m[0]),
-    flyers = s.match(FLYER) || [],
-    // "Long March" is no month, and the 9 of "Falcon 9 in January" no day
-    time = timeIn(s.replace(ROCKETS, ' rocket '), now),
+    names = namesIn(inFull(q)),
+    // "Long March" is no month, and the 9 of "Falcon 9 in January" no day. "How many a week?" asks for no certain week
+    time = timeIn(
+      fold(names.left)
+        .replace(/\b(per|each|every) (day|week|month|year)\b/g, ' ')
+        .replace(/(\bhow (?:many|often)\b.*)\ba (day|week|month)\b(?! (?:ago|from|later|before))/g, '$1')
+        .replace(/\b(launch\w*|rockets?|flights?) (of|in) the (?=(week|month|year)\b)/g, '$1 $2 this '),
+      now,
+    ),
     today = /24 hours$/.test(time?.back.text || ''),
     named = id => TOPICS.find(t => t[0] === id);
-  let topic = banned ? named('ooni') : TOPICS.find(([id, , re]) => id !== no && s.match(re));
-  if (!topic && !no && time && /\blaunch(es|ed|ing)?\b/.test(s)) topic = named('launches');
-  // “Russia launches an attack” is no launch of that kind
-  if (
-    topic?.[0] === 'launches' &&
-    /\b(missiles?|drones?|attacks?|strikes?|offensive|operations?|war|campaign|fired?|firing|barrage|militants?|hamas|hezbollah|houthis?)\b/.test(
-      s,
-    )
-  )
-    topic = null;
+  let topic = banned
+    ? named('ooni')
+    : TOPICS.find(([id, , re]) => id !== no && (id === 'launches' ? fold(names.left) : s).match(re));
   if (!topic && !loud && /\bWHO\b/.test(q)) topic = named('who');
   const regions = x.countries.regions(q), // Latin America and others that are no country
-    left = x.countries
-      .without(q)
-      .replace(/(?<=\p{L})['’](?=\p{L})/gu, '')
-      .split(/[^\p{L}\p{N}.-]+/u)
-      .map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
+    split = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
+    bare = inFull(x.countries.without(q)),
+    left = split(bare),
     /** The words to look for: everything that is not a country, the topic, the time or part of the question itself. */
     toFind = (topic, dated) => {
-      const idle = new Set((topic?.[3] || '').split(' ')),
-        flies = topic?.[0] === 'launches',
-        l = left.filter(w => {
+      const idle = new Set([topic?.[3] || ''].flat().flatMap(w => w.split(' '))),
+        // the names of rockets are kept apart
+        l = (topic?.[0] === 'launches' ? split(namesIn(bare).left) : left).filter(w => {
           const k = fold(w);
           if (topic && k.replace(topic[2], '') !== k && !apps.includes(k)) return false;
           if (banned && k.replace(BLOCKED, '') !== k) return false;
-          if (dated && time?.words.has(k)) return false;
+          if (dated && k.split(/[.-]/).every(w => time?.words.has(w))) return false;
           if (changed && VISIT.test(k)) return false;
-          if (flies && [...rockets, ...flyers].some(n => n === k || n.split(/[ -]/).includes(k))) return false;
           if (!loud && capitals(w) && k !== 'who') return true;
           return (k.length > 2 || k === 'ai' || k === 'eu' || (!dated && time?.words.has(k))) && !ASKING.has(k) && !idle.has(k);
         });
       return [...new Map([...l, ...regions].map(w => [fold(w), w])).values()];
     };
-  /** "next Starship flight", "When does Electron fly?": a rocket by its name, without the word launch. */
-  const byRocket = () => {
-    const flies = FLY.test(s) || flyers.some(f => s.includes(`next ${f}`));
-    if (!flies && !time && !ASKS_WHEN.test(s)) return false;
-    if (rockets.length || (flies && flyers.length)) {
-      const l = toFind(named('launches'), true);
-      // with other words, as in "last Falcon attack", only when a flight fits them all
-      return !l.length || flies || x.items.some(i => i.feed === 'launches' && l.every(w => hasWord(i, w)));
-    }
-    // the list knows more rockets than this file
-    const l = toFind(named('launches'), true).map(fold),
-      list = x.items.filter(i => i.feed === 'launches');
-    const all = i => l.every(w => hasWord(i, w)),
-      next = /\b(next|when|upcoming)\b/.test(s);
-    if (!l.length || !list.some(all)) return false;
-    return (
-      l.some(w => !PLAIN.has(w) && list.some(i => plainText(i.title.split('|')[0]).includes(` ${w} `))) ||
-      // "next Galileo": what the rocket carries, when nothing else here has that name
-      (next && list.some(i => i.at > now && all(i)) && !x.items.some(i => i.feed !== 'launches' && all(i)))
-    );
-  };
-  const byName = !topic && !no && byRocket();
+  // "next Starship flight", "When does Electron fly?": a rocket by its name, without the word launch
+  const byName =
+    !topic && !no && byRocket(s, { names, words: () => toFind(named('launches'), true).map(fold), time, items: x.items, now });
   if (byName) topic = named('launches');
   const hacked = ['ransom', 'hack'].includes(topic?.[0]), // then “hospitals” are also the victims filed under healthcare
-    termsOf = l => [
-      ...searchTerms(l.filter(w => !regions.includes(w)).join(' '), null, { hacked, within: [...x.items, ...back] }),
+    termsOf = (l, within = [...x.items, ...back]) => [
+      ...searchTerms(l.filter(w => !regions.includes(w)).join(' '), null, { hacked, within }),
       // “South American” is also found as South America
       ...regions.map(say => ({ say, test: i => wordsIn(i).text.includes(' ' + fold(say).replace(/n?s?$/, '')) })),
     ],
@@ -248,10 +181,27 @@ export function analyst(q, x, no = '') {
         ? places.some(p => atPlace(i, p)) || (whole.length && i.cc.some(c => whole.includes(c)))
         : !lands.length || i.cc.some(c => lands.includes(c)),
     within = (i, p) => !p || (i.at >= p.from && i.at < p.to);
+  const lack = (ids, state = x.state) => {
+      const g = gapText(state, x.off, ids);
+      return g.length ? `Not complete. ${g.join(' ')}` : '';
+    },
+    big = w => (w === w.toLowerCase() ? w.replace(/(?<![\p{L}'.])\p{L}(?!f )/gu, c => c.toUpperCase()) : w), // as typed on a phone
+    where = places.length ? places.map(p => big(p.said)).join(' or ') : lands.map(the).join(' or ');
+  if (topic?.[0] === 'launches') {
+    // the only list that looks ahead as well as back, so it has its own ways
+    const on = { s, x, now, names, rest: toFind(topic, true), terms: termsOf, byName, time, today, here, lack },
+      r = launches({ ...on, at: where && ` from ${where}` });
+    if (r) return r;
+    // “What did Apple launch in China?” is about something else
+    const other = analyst(q, x, 'launches');
+    return other && !other.items?.length && /^Nothing collected/.test(other.t)
+      ? { ...other, t: `${other.t} The list of rocket launches does not have it either.` }
+      : other;
+  }
   let rest = toFind(topic, true),
-    past = time?.back || null, // the time meant, in every list but the launches
+    past = time?.back || null, // the time meant
     first_ = ''; // what has to be said before the answer
-  if (past && topic?.[0] !== 'launches') {
+  if (past) {
     // "protests on 30 December" asks about a day, "the 2026 World Cup" has a name. What is there decides
     const as = toFind(topic, false);
     if (!topic && rest.length && as.length > rest.length) {
@@ -273,15 +223,11 @@ export function analyst(q, x, no = '') {
       past = null;
     }
   }
-  const lack = (ids, state = x.state) => {
-      const g = gapText(state, x.off, ids);
-      return g.length ? `Not complete. ${g.join(' ')}` : '';
-    },
-    // a count over some days is not complete when some papers only offer their last hours
-    thinOf = p => {
-      const short = p?.from && p.from < now - 25 * HOUR ? reach(outlets(x.state, x.off), (now - p.from) / HOUR, now).short : '';
-      return short && short + '\n';
-    };
+  // a count over some days is not complete when some papers only offer their last hours
+  const thinOf = p => {
+    const short = p?.from && p.from < now - 25 * HOUR ? reach(outlets(x.state, x.off), (now - p.from) / HOUR, now).short : '';
+    return short && short + '\n';
+  };
   /** What several papers wrote about in a time, and only what they wrote then. */
   const storiesIn = p =>
     (p
@@ -346,9 +292,9 @@ export function analyst(q, x, no = '') {
   }
   if (!topic && !lands.length && !rest.length) return null;
   // “What changed in Ukraine since I was last here?”: the same question, asked of the new items only
-  if (away && topic?.[0] !== 'launches') {
+  if (away) {
     const r = analyst(
-      q.replace(/[’']/g, '').replace(AWAY, ' '),
+      inFull(q).replace(AWAY, ' '),
       x.first
         ? x
         : { ...x, items: x.items.filter(i => x.fresh.includes(i)), back: back.filter(i => x.fresh.includes(i)), told: null },
@@ -374,8 +320,7 @@ export function analyst(q, x, no = '') {
             : `“${w}”`;
       }),
     ),
-    where = places.length ? places.map(p => p.said).join(' or ') : lands.map(the).join(' or '),
-    at = where && ` ${topic && !hacked ? (topic[0] === 'launches' ? 'from' : 'in') : 'on'} ${where}`,
+    at = where && ` ${topic && !hacked ? 'in' : 'on'} ${where}`,
     ago = past ? ` ${past.text}` : '',
     // entries of the lists meant; the old ones too, as somebody who asks for a list wants all of it
     pool = [...x.items, ...back].filter(i =>
@@ -383,126 +328,12 @@ export function analyst(q, x, no = '') {
     ),
     since = l => when(Math.min(...l.map(i => i.at))),
     /** Says from when on a list has anything, when the question is about an earlier time. */
-    goes = ((past && topic?.[0] !== 'launches' && topic?.[1]) || [])
+    goes = ((past && topic?.[1]) || [])
       .map(id => [id, Math.min(...pool.filter(i => i.feed === id).map(i => i.at))])
       .filter(([, t]) => t < Infinity && t > past.from + DAY)
       .map(([id, t]) => `The list “${nameOf(id)}” goes back to ${day(t)} only.\n`)
       .join(''),
     done = r => r && { ...r, t: first_ + goes + r.t, gap: lack(topic ? topic[1] : null) };
-
-  /* ---- launches: the only list that looks ahead as well as back ---- */
-  if (topic?.[0] === 'launches') {
-    // that what has flown could not be read says nothing about what is planned, unless the question is about today
-    const coming = r =>
-        today ? done(r) : { ...r, gap: lack(['launches'], { ...x.state, launches: { ...x.state.launches, flown: true } }) },
-      up = i => i.at <= now && (i.at < now - HOUR || /success|failure/i.test(i.status || '')),
-      plan = pool.filter(i => !up(i)).sort((a, b) => a.at - b.at),
-      flown = pool.filter(up).sort((a, b) => b.at - a.at),
-      names = [...new Set([...rockets, ...flyers])].map(n => {
-        // Ariane 6 flies as 62 and 64, Long March 2 as 2C and 2D
-        const k = plainText(n).trim(),
-          re = new RegExp(` ${k.replace(/ ?(?=\d)/, ' ?')}${/^ariane \d$/.test(k) ? '\\d?' : /\d$/.test(k) ? '[a-z]?' : ''} `),
-          inName = i => re.test(plainText(i.title)),
-          inText = i => wordsIn(i).text.includes(` ${k} `) || (!!FLYERS[k] && wordsIn(i).text.includes(FLYERS[k]));
-        return {
-          say: new RegExp(n.replace(/[^\p{L}\d]/gu, '.'), 'i').exec(q)?.[0] || n,
-          test: !(k in FLYERS) && pool.some(inName) ? inName : inText,
-        };
-      }),
-      lost = /\bfail/.test(s), // “Any failed launches?”
-      fits = i => here(i) && [...names, ...terms].every(t => t.test(i)) && (!lost || /failure/i.test(i.status || '')),
-      with_ =
-        names.length || rest.length ? ` with ${wordy([...names.map(n => `“${n.say}”`), ...(rest.length ? [said] : [])])}` : '',
-      line = i =>
-        `${i.title}, ${i.loose ? `${i.said || `around ${day(i.at)}`}, day not fixed yet` : i.said || when(i.at)}${/failure/i.test(i.status || '') ? `, ${i.status.toLowerCase()}` : ''}`,
-      next = plan.find(fits) || plan[0];
-    // “What did Apple launch in China?” is about something else
-    if ((byName || !SPACE.test(s)) && rest.length && !pool.some(fits)) return analyst(q, x, 'launches');
-    // ahead or back: what the question says, then which of the two lists knows that time
-    const before = (PAST.test(s) && !COMING.test(s)) || lost || /\bsuccess/.test(s),
-      knows = (l, p) => l.some(i => within(i, p)),
-      p =
-        time &&
-        (before || (!today && !COMING.test(s) && !/\bthis\b/.test(s) && !knows(plan, time.ahead) && knows(flown, time.back))
-          ? time.back
-          : time.ahead);
-    if (p && p.from < now ? before || p.to <= now : !p && before) {
-      const ahead = next ? ` The next one planned: ${line(next)}.` : '';
-      if (!flown.length)
-        return coming({
-          t: `${x.state.launches?.flown === false ? 'The list of launches that have flown could not be read' : 'The list only holds launches that are still planned'}, so I cannot say what has flown.${ahead}`,
-          items: next ? [next] : [],
-        });
-      const first = flown.at(-1).at, // as far back as the list goes
-        fit = flown.filter(fits),
-        l = fit.filter(i => within(i, p)),
-        what = lost ? 'failed launch' : 'launch',
-        more = p?.to > now ? plan.filter(i => fits(i) && within(i, p)).length : 0,
-        short = p && first > p.from ? ` The list goes back to ${day(first)} only.` : '';
-      if (p?.to <= first)
-        return done({
-          t: `The list of launches that have flown goes back to ${day(first)} only, so I cannot say what flew ${p.text}.`,
-        });
-      if (!l.length)
-        return done({
-          t: `No ${what}${at}${with_}${p ? ` ${p.text}` : ` since ${day(first)}`}, as far as the list knows.${short}${fit.length ? ` The last one: ${line(fit[0])}.` : ''}${next && fits(next) ? ahead : ''}`,
-          items: fit.slice(0, 5),
-        });
-      if (!p)
-        return done({
-          t: `The last ${what}${at}${with_}: ${line(l[0])}.${l.length > 1 ? ` ${plural(l.length, what, what + 'es')} since ${day(first)}, newest first:` : ''}`,
-          items: l,
-        });
-      const bad = l.filter(i => /failure/i.test(i.status || '')).length;
-      return done({
-        t: `${plural(l.length, 'launch', 'launches')}${at}${with_} ${p.text}${p.to > now ? ' so far' : ''}, ${bad ? `${num(bad)} of them not a full success` : l.every(i => /success/i.test(i.status || '')) ? (l.length > 1 ? 'all successful' : 'successful') : 'newest first'}.${more ? ` ${num(more)} more planned in that time.` : ''}${short}`,
-        items: l,
-      });
-    }
-    if (!plan.length) return coming({ t: 'No planned launch is on the list.' });
-    const all = plan.filter(fits),
-      // a launch whose day is not fixed is no launch of a certain day or week
-      days = p && p.to - p.from < 27 * DAY,
-      l = all.filter(i => within(i, p) && !(days && i.loose)),
-      loose = days ? all.filter(i => i.loose && within(i, p)) : [],
-      just = p?.from <= now ? flown.filter(i => fits(i) && within(i, today ? time.back : p) && (!today || now - i.at < DAY)) : [],
-      to = plan.at(-1).at,
-      more = [
-        loose.length &&
-          ` ${l.length ? `${num(loose.length)} more` : plural(loose.length, 'launch', 'launches')} around then, day not fixed yet.`,
-        just.length &&
-          (today
-            ? ` Flown in the last 24 hours: ${just.map(line).join('; ')}.`
-            : ` Flown in that time so far: ${num(just.length)}.`),
-        // the list ends somewhere, and a time beyond that is not complete
-        p?.to > to && ` The list ends on ${day(to)}${l.length ? ', so there can be more' : ''}.`,
-      ]
-        .filter(Boolean)
-        .join('');
-    if (!all.length) {
-      const last = flown.find(fits);
-      return coming({
-        t: `No planned launch${at}${with_} is on the list.${last ? ` The last one: ${line(last)}.` : ''} The next one of all: ${line(plan[0])}.`,
-        items: [...(last ? [last] : []), plan[0]],
-      });
-    }
-    if (!p)
-      return coming({
-        t: `The next launch${at}${with_}: ${line(l[0])}.${l.length > 1 ? ` ${plural(l.length, 'launch', 'launches')} on the list, the soonest first:` : ''}`,
-        items: l,
-      });
-    return coming(
-      l.length
-        ? {
-            t: `${plural(l.length, 'launch', 'launches')}${at}${with_} planned ${p.text}${l.length > 1 ? ', the soonest first' : ''}.${more}`,
-            items: [...l, ...loose, ...just],
-          }
-        : {
-            t: `No launch${at}${with_} is planned ${p.text}.${more} The next one: ${line(all[0])}.`,
-            items: [...new Set([...loose, ...all, ...just])],
-          },
-    );
-  }
 
   const inTime = i => i.at <= now && within(i, past),
     all = pool.filter(i => inTime(i) || (!topic && !past && i.feed === 'launches')),

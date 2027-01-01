@@ -412,6 +412,16 @@ const tongue = n => Object.keys(TONGUES).find(k => TONGUES[k] === n);
  * Each site: [name, url(q, o, next), read(answer, next, o) -> { rows, next }].
  * o: since and until in milliseconds, lang, best (the most liked first). next: where the page after this one begins; none at the end.
  */
+/* The addresses that a post names, apart from the one it shows with a picture. On Bluesky the text often has them cut short. */
+const named = {
+  bluesky: r => (r.facets || []).flatMap(f => (f.features || []).map(x => x.uri)).filter(Boolean),
+  // names and hashtags are links too, but they point to people and lists
+  html: t =>
+    [...String(t || '').matchAll(/<a\b([^>]*)>/g)]
+      .filter(([, a]) => !/\b(?:mention|hashtag|tag)\b/.test(a))
+      .map(([, a]) => /\bhref="([^"]+)"/.exec(a)?.[1].replaceAll('&amp;', '&').replaceAll('&#x2F;', '/'))
+      .filter(Boolean),
+};
 const POSTS = [
   [
     'Bluesky',
@@ -424,6 +434,7 @@ const POSTS = [
         text: p.record.text || '',
         likes: p.likeCount,
         link: p.record.embed?.external?.uri || p.record.embed?.media?.external?.uri,
+        links: named.bluesky(p.record),
         lang: p.record.langs?.map(x => x.slice(0, 2)),
         url: `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
       })),
@@ -447,6 +458,7 @@ const POSTS = [
         text: plain(p.content),
         likes: p.favourites_count,
         link: p.card?.url,
+        links: named.html(p.content),
         lang: p.language && [p.language.slice(0, 2)],
         url: p.url || p.uri,
       })),
@@ -471,6 +483,7 @@ const POSTS = [
         text: p.title || plain(p.comment_text),
         likes: p.points,
         link: p.url,
+        links: named.html(p.comment_text),
         lang: ['en'],
         url: 'https://news.ycombinator.com/item?id=' + p.objectID,
       })),
@@ -496,7 +509,7 @@ const POSTS = [
   ],
 ];
 /**
- * Public posts, the newest first: [{ at, who, text, url, site, likes, link, lang }], with on the list
+ * Public posts, the newest first: [{ at, who, text, url, site, likes, link, links, lang }], with on the list
  *   failed: [{ site, error }],
  *   reach: [{ site, from }], how far back each site has been read: the time of its oldest post, or 0 when it has no older one,
  *   older(opts): asks every site for the next page and gives the whole list again; missing when there is nothing older.

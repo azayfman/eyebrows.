@@ -127,7 +127,7 @@ export function threads(U) {
 
   /** One box of numbers for the graphics card. */
   async function box(name) {
-    const b = new Uint8Array(await U.load(`galaxies/web-${name}${SIDE < 256 ? '-' + SIDE : ''}.bin.gz`, 'buffer', 'later')),
+    const b = new Uint8Array(await U.load(`galaxies/web-${name}${SIDE < 256 ? '-' + SIDE : ''}.bin.gz`, 'buffer', 'soon')),
       row = SIDE * SIDE;
     // what is written is the density (each layer as the difference to the last). What is looked at is how much it glows, since the
     // smaller copies for the distance are averages, and an average of light is right where one of density would hide all threads

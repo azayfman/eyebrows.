@@ -1,4 +1,5 @@
 // The tours: where they go, and what is said there.
+import { until } from '../small/notable.js';
 /**
  * A stop: [ids or names to look for, one or two sentences, more]. more.with: something drawn beside it in its true size.
  * more.on: the moment (UTC) at which one looks at it, for something that is over. The next stop is in the present again.
@@ -68,7 +69,9 @@ export const STOPS = [
       ['Io', 'The most volcanic place we know. Jupiter pulls and squeezes this moon until it melts inside.'],
       [
         'Europa',
-        'Under the ice lies an ocean that probably holds more water than all seas of the Earth. The probe Europa Clipper arrives in 2030.',
+        'Under the ice lies an ocean that probably holds more water than all seas of the Earth. The probe Europa Clipper ' +
+          until('2030-04-30', 'is', 'was') +
+          ' due to arrive in April 2030.',
       ],
       [
         'saturn',

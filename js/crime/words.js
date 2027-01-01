@@ -7,7 +7,7 @@ export const squeeze = t =>
     .slice(0, 200);
 /** No shouting, and a capital at the beginning. The words stay those of the publisher. */
 export function plain(text) {
-  const t = squeeze(text).replace(/_/g, ' '),
+  const t = squeeze(text).replace(/ _ /g, ', ').replace(/_/g, ' '),
     s = (/\p{Lu}{2}/u.test(t) && !/\p{Ll}{2}/u.test(t) ? t.replace(/[\p{L}\d']+/gu, w => (KEEP.has(w) ? w : w.toLowerCase())) : t)
       .replace(/\bw\/o\b ?/gi, 'without ')
       .replace(/\bw\/ ?/gi, 'with ')
@@ -24,6 +24,7 @@ export const uncode = text => squeeze(text).replace(/^(?:[A-Z]{2,3} )?\d[\dA-Z.-
 /* ---- whole titles ---- */
 const WHOLE = {
   uumv: 'Car taken without permission',
+  uuv: 'Car taken without permission',
   udaa: 'Car taken without permission',
   bmv: 'Break-in into a car',
   adw: 'Assault with a deadly weapon',
@@ -82,24 +83,60 @@ const WHOLE = {
   'alcohol related / exception of dui': 'Alcohol offence',
   '40 / 01 - other': 'Other',
   dws: 'Driving with a suspended licence',
+  'theft f / auto': 'Theft from a car',
+  'recovered o / s stolen': 'Vehicle found again, stolen in another place',
+  'o / s agency 10851 vc locate': 'Vehicle found again, stolen in another place',
+  'cmp chldporn / exploit': 'Child pornography or exploitation of a child',
+  'dpd dems dfd n tro': 'Officer, medic or firefighter in trouble',
+  'shot stabbed unk or obv death': 'Shooting or stabbing, perhaps deadly',
+  'val - violation of auto law': 'Offence against the traffic laws',
+  'val - operating after rev / susp.': 'Driving after the licence was taken away',
+  'val - operating without authorization lawful': 'Driving without being allowed to',
+  'd / l susp / rev': 'Driving after the licence was taken away',
+  'restraining orders / tro, oah, custody, c': 'Restraining orders',
+  'osmp notification': 'Notice about the open space and mountain parks',
+  'recovery f.o.j. / property': 'Property found again for another police force',
+  'foj felony warrant': 'Felony warrant of another police force',
+  'foj misdemeanor warrant': 'Misdemeanor warrant of another police force',
+  'weapon by prev offender powpo': 'Weapon held by somebody who may not',
+  'drunkeness dip': 'Drunk in public',
+  'forgery / cc / check': 'Forged credit card or check',
+  'mmdp - misdemeanor marijuana diverison program': 'Marijuana, a small amount',
+  'theft unauthorized use of ftd': 'Theft with a bank card',
+  'false stmnt to po / sp inv / law enf empl /': 'False statement to the police',
+  'false info law enf': 'False information given to the police',
+  'duty strike structure / fix / hwy / lands': 'Hit and run, something beside the road damaged',
+  'duty on striking unattended vehi': 'Hit and run, parked vehicle',
+  'traffic - bo signals and down signs': 'Traffic lights out or signs down',
+  'aid motorist child locked insd': 'Child locked in a car',
+  'violation of h.o.': 'Violation of a harassment order',
+  'fire alarm midrise': 'Fire alarm, building of several floors',
+  'fire alarm hirise': 'Fire alarm, tall building',
+  'internet pc crime': 'Internet or computer crime',
+  'federal stats - drugs': 'Drug offence',
+  'stat rape': 'Statutory rape',
+  '(null)': '',
+  undefined: '',
 };
 /* Codes that their publisher does not explain anywhere. Better said than guessed. */
 const CODE =
-  /^(?:(?=.*\d)[a-z\d-]{1,5}|[^aeiouy\s\d]{2,6}|code \d+|priority \d+|mcso|aoth|dom[a-z]{2,3}|asltos|aslt[a-z]{2}|weap[jv]a?|abuseos|burgos|burgvj|animalvj)$/i;
+  /^(?:(?=.*\d)[a-z\d-]{1,5}|[^aeiouy\s\d]{2,6}|code \d+|priority \d+|mcso|aoth|dom[a-z]{2,3}|asltos|aslt[a-z]{2}|weap(?:[jv]a?|sur)|dispj|dispos|aslta|abuseos|burgos|burgvj|animalvj)$/i;
 const CLEAR = /^(dui|dwi|oui|owi|ovi|cds|mva|mvc|theft|gypsy|lynch)$/i;
 
 /* ---- parts of titles, in the order in which they are taken ---- */
 const PARTS = [
   // signs
   [/[‘’`]/g, "'"],
-  [/ ?_ ?/g, ', '],
   [/\bfailure to stop after accident\b.*/i, 'hit and run'],
   // what a call taker puts in front or behind: a code before the same in words, the desk that took it, the unit that looks after it
-  [/^(c\d|ts|cpc|cep|ppc|uemv|uumv) (?=[a-z]+ [a-z])/i, ''],
+  [/^(c\d|ts|cpc|cep|ppc|uemv|uumv) (?=[a-z]+ [a-z&])/i, ''],
+  [/^(nibrs|ot warrant|local(?= local)|2015) /i, ''],
+  [/ [mf] - \d+[a-z]?$/i, ''],
   [/^dui (?=\w.*(driv|influence|intox|drunk|impair))/i, ''],
+  [/^vehicular - /i, 'crash - '],
   [/^(box[a-z]?|tru|trs|mvi|evt|event|dice|pfe|ocr) ?- ?(?=\w)/i, ''],
   [
-    /^(alarm(rb|bb|bh|v)|theftt|fraudt|stlveht|lostt|followt|ws|dt|inv|ani|animalvj|gh|stab|domvt|harasst|vandalt|burgt|aslt?t) ?- ?(?=[a-z])/i,
+    /^(alarm(rb|bb|bh|v)|theftt|fraudt|stlveht|lostt|followt|ws|dt|inv|ani|animalvj|gh|stab|domvt|harasst|vandalt|burgt|aslt?t|shooto) ?- ?(?=[a-z])/i,
     '',
   ],
   [/^(bfmv|tfmv)[ ,-]+(?=[a-z])/i, ''],
@@ -107,6 +144,7 @@ const PARTS = [
   [/(?<=\bparts) ?\/ ?acc(es+)?\b\.?/i, ''],
   [/^trs\b[ /]*/i, ''],
   [/\W*\btrs\b\W*$/i, ''],
+  [/[ -]+trs\b(?=,| - )/i, ''],
   [/ - telephone reporting unit$/i, ', reported by telephone'],
   [/ -? ?(- )?occurred earlier$/i, ', a while ago'],
   [/ just occur+ed( - routine)?$/i, ', just happened'],
@@ -126,7 +164,7 @@ const PARTS = [
   [/\(valid only:[^)]*\)?/i, ''],
   // that somebody has no home, or how old a person is that was hurt, is nobody's business
   [/ unhoused\b/i, ''],
-  [/\b(under|less than) \d+ yoa\b/gi, 'under age'],
+  [/\b(under|less than|u ?\/) \d+ yoa\b/gi, 'under age'],
   [/[ ,(]*\b\d+ ?yo? ?(a|&|and)? ?(up|under|or older|and older|older)?\b\)?/gi, ' '],
   [/[ ,-]*\b(on )?a person \d+ yoa.*/i, ' on an older person'],
   // when it happened
@@ -136,8 +174,29 @@ const PARTS = [
   [/: (report )?hot$/i, ', just happened'],
   [/(: ?(rpt|report)? ?| )cold$/i, ', a while ago'],
   [/(?<=[a-z]{3})(?<!class) C$/i, ', a while ago'],
+  // whether somebody meant to do it, which every crime of this name needs: intentionally or knowingly
+  [/[ -]*\bint ?\/ ?kn(ow)?( ?\/ ?reck)?\b/i, ''],
+  [/ ?\(must be supplemental\)| must be supplemental\b/i, ''],
+  [/\bnot f ?\/ ?arm\b/gi, 'not a firearm'],
+  [/\bf ?\/ ?arm\b/gi, 'firearm'],
+  [/\bpo ?\/ ?fire\b/gi, 'officer or firefighter'],
+  [/ ?\/ ?susp \d+ ?yrs old\w*/i, ''],
+  [/\bsusp(?= (over|under)\b)/gi, 'suspect'],
+  // an ambulance was sent along
+  [
+    /(?<=(robbery|fear|disturbance|shooting|stabbing|assault|fight|accident|domestic|weapon|burglary)[^/,]*) (medic|medical)$/i,
+    ', ambulance called',
+  ],
   // the law
-  [/^((pc|hsc|tc|trc|abc) )?\d[\d.]*(\(\w+\))+ ?[a-z]*(20\d\d)?\s+(?=[a-z])/i, ''],
+  [/^((pc|hsc|tc|trc|abc) )?\d[\d.]*(\([\w, -]+\))+\d?(auto)? ?(20\d\d )?\s*(?=[a-z])/i, ''],
+  [/^(\([a-z\d]\) ?)+|^[BG] (?=[A-Z][a-z])/i, ''],
+  // numbers of laws: "14-224(A)* EVADE RESPONSIBILITY", "41.24(A), Trespass" and "THEFT OF MEDICAL RECORDS 1ST 218A.322 41849 90Z"
+  [/^(?!9-1-1)(pa)?\d+[a-z]?-\d+\S* (?=[a-z]{3})/i, ''],
+  [/^\d[\d.]+(\(\w+\)\d?)*, (?=[a-z]{3})/i, ''],
+  [
+    / ?\(?(\b(pc|p\.c\.|hsc|boc|lgc) ?)?(?<![\d$])(\d{2,3}\.?a?\.\d{2,}|\*+\.\*+)( ?\([\w,-]+\))*( \d{5})?( \d\d[\da-z])?\)?$/i,
+    '',
+  ],
   [/(?<=\d[k\d]*) [a-c]$/i, ''],
   [/^[fm]: /i, ''],
   [/( - |: ?)[fm]$/i, ''],
@@ -158,8 +217,74 @@ const PARTS = [
   [/ bac >= ?0?\.\d+/i, ', much alcohol'],
   [/ ?=?[<>]=?\d+ ?(g|gr|oz|lbs?)(?![a-z])/gi, ''],
   [/ or >=?$/, ''],
-  [/\bpg \d(-[ab])?( \/ \d-?[ab]?)?/gi, ''],
+  [/\bpg ?\d(-?[ab])?( \/ \d-?[ab]?)?/gi, ''],
+  [/,? ?>= ?\$(\d[\d,]*k?)-\$(\d[\d,]*k?)/gi, ', $$$1 to $$$2'],
+  [/ 2 ?\/ ?more pr[a-z ]*$/i, ', not for the first time'],
+  // a list cuts its titles after so many letters: what hangs over says nothing
+  [/ ?\([^()]{0,8}$/, ''],
+  [/, othe$| \/ et$/i, ''],
+  [/\bwith ve$/i, 'with a vehicle'],
+  [/\bshopli$/i, 'shoplifting'],
+  [/\bauto pa$/i, 'car parts'],
+  [/\bplace of w$/i, 'place of worship'],
   // short words
+  [/\bm ?\/ ?v\b/gi, 'motor vehicle'],
+  [/\bu\.s\.(?= )/gi, 'US'],
+  [/ - (als|bls) (emergent|routine)$/i, ', ambulance called'],
+  [/ pri \d\b/i, ''],
+  [/\b(with|via) frs\b/i, 'with the fire service'],
+  [/\bcrash exch report\b/i, 'the drivers exchanged their details'],
+  [/^fail (to )?id\b.*fals.*/i, 'false name given to the police'],
+  [/^fail (to )?id\b.*fugi.*/i, 'fugitive did not give the right name'],
+  [/^criminal trespass habit.*/i, 'trespass in a home or shelter'],
+  [/\b(thft|theft) (of )?mat(erial)? alum.*/i, 'theft of metal'],
+  [/ \/ ucw\b/i, ''],
+  [/^ucw\b/i, 'weapon carried unlawfully,'],
+  [/\bman del\b/i, 'making or selling'],
+  [/^manu?f\b\.?[ -]*/i, 'making of '],
+  [/\bmanuf\b\.?/gi, 'make'],
+  [/\bwith int-(?=cont)/i, 'to sell, '],
+  [/ ?<?\.5 gr\b( or more)?/i, ''],
+  [/\bsch\.? ?zone\b/gi, 'school zone'],
+  [/\bsch\.? (?=[iv]+\b)/gi, 'schedule '],
+  [/\bsyn(th)? narc(otic)?\b/gi, 'synthetic narcotic'],
+  [/ dfz\b.*/i, ' in a drug-free zone'],
+  [/( enh)? iat\b.*$/i, ''],
+  [/ ?\(pwid\)| lmco$/i, ''],
+  [/\(hosp ?\/ ?med\)/i, '(hospital staff)'],
+  [/\(fost care fac\)/i, '(foster home)'],
+  [/\(hpd officer\)/i, '(police officer)'],
+  [/\(major a \/ fv relatd\)/i, '(family)'],
+  [/\bhmn trfk\b/i, 'human trafficking,'],
+  [/\bmnr\b/gi, 'minor'],
+  [/\brelatd\b/gi, 'related'],
+  [/\b(evidn?)\b/gi, 'evidence'],
+  [/\bphys\b/gi, 'physical'],
+  [/\bfab\b/gi, 'fabricate'],
+  [/\barr\b/gi, 'arrest'],
+  [/\bsbi\b/gi, 'serious bodily injury'],
+  [/\bgbi\b/gi, 'great bodily injury'],
+  [/\bbi\b/gi, 'bodily injury'],
+  [/ \(hab\)/i, ', home'],
+  [/\bhab\b/gi, 'home'],
+  [/\b(oth|othr)\b/gi, 'other'],
+  [/\bagcy\b/gi, 'agency'],
+  [/\bdang drug\b/gi, 'dangerous drug'],
+  [/\bliq\b/gi, 'liquor'],
+  [/^dus\b/i, 'driving while suspended:'],
+  [/\bviolation of r\.o\.$/i, 'violation of a restraining order'],
+  [/\bthft\b/gi, 'theft'],
+  [/\bbusn\b/gi, 'business'],
+  [/\btrf\b/gi, 'traffic'],
+  [/\balco?h\b/gi, 'alcohol'],
+  [/\breck drive\b/gi, 'reckless driving'],
+  [/\bpsgway\b/gi, 'passage'],
+  [/\bdriving whle lic invld\b.*/i, 'driving without a valid licence'],
+  [/\bdriving while lic invld\b.*/i, 'driving without a valid licence'],
+  [/\bhouseh\b/gi, 'household'],
+  [/\brcvd\b/gi, 'received'],
+  [/\bmot\b(?= veh)/gi, 'motor'],
+  [/(?<=[a-z]) jh$/i, ', just happened'],
   [/ - nfv\b/i, ' outside the family'],
   [/ - fv\b/i, ' in the family'],
   [/\bfam(ily)? viol(ence)? ?-? ?/i, 'family violence: '],
@@ -233,6 +358,7 @@ const PARTS = [
   [/\bw force\b/gi, 'with force'],
   [/\bunl\b/gi, 'unlawful'],
   [/\bunauth\b/gi, 'unauthorized'],
+  [/\btbut( or disp(osition)?)?\b[ ,-]*/gi, 'theft: '],
   [/\bdisp?\b(?= )/gi, 'disturbance'],
   [/\bdist\b/gi, 'disturbance'],
   [/\bdisturbanc\b|\bdisturb\b(?=,|$)/gi, 'disturbance'],
@@ -257,6 +383,7 @@ const PARTS = [
   [/\bswin\b/gi, 'swindle'],
   [/\bconf\b/gi, 'confidence game'],
   [/\billeg\b/gi, 'illegal'],
+  [/\bill(?= (alter|bomb|carry|cont|discharge|dump|ent\b|gambl|litter|opn|poss|sale|sell|sex act|theft|use|xfer))/gi, 'illegal'],
   [/\bintox\b/gi, 'intoxicated'],
   [/\boffn\b/gi, 'offence'],
   [/\bpolice ofc\b|\bpc\b(?= \/)/gi, 'police officer'],
@@ -267,6 +394,7 @@ const PARTS = [
   [/\binvest\b/gi, 'looked into'],
   [/\bendagerment\b/gi, 'endangerment'],
   [/\bshopliftng\b/gi, 'shoplifting'],
+  [/\bcommerical\b/gi, 'commercial'],
   [/\balra?ms?\b(?<!alarms?)/gi, 'alarm'],
   [/\bbe\b(?=$)/i, 'break-in'],
   [/\boff\b(?= fail| sex)/gi, 'offence:'],
@@ -304,3 +432,22 @@ function spoken(t) {
       .replace(/\s+/g, ' '),
   );
 }
+/* What a name of a crime tells about the health or the home of somebody is nobody's business: of "Rape, victim with a mental disability" the
+   first word is enough. */
+const PRIVATE = /\bmental|homeless|unhoused|suicid|working code/i;
+/** Words without what they say about somebody's health or home, as long as anything is left. */
+export const discreet = text => {
+  if (!PRIVATE.test(text)) return text;
+  const t = text
+    .replace(
+      / (on|against|by|of|to|from) (an? )?(homeless|mentally \w+)( (person|subject|man|woman|adult|individual|party))?\b/gi,
+      '',
+    )
+    .replace(/ ?\([^)]*\)?/g, m => (PRIVATE.test(m) ? '' : m));
+  const kept = t.split(/(,| - |: |;)/).reduce((l, p, i, all) => {
+    // every second part is the sign in front of the next one
+    if (i % 2) return l;
+    return PRIVATE.test(p) ? l : l + (l && i ? all[i - 1] : '') + p;
+  }, '');
+  return capital((kept || t).trim());
+};

@@ -1,6 +1,6 @@
 import { hasRelay } from '../core/net.js';
 import { num, day } from '../core/dom.js';
-import { Q, tools, mentions, plain, stopped } from './ask.js';
+import { Q, tools, mentions, plain, stopped, short } from './ask.js';
 import { siteOf, words } from './kinds.js';
 // Accounts, public posts, news and web pages about a name.
 const site = address => {
@@ -42,7 +42,7 @@ export const SITES = [
       return (
         r && {
           url: 'https://news.ycombinator.com/user?id=' + Q(u),
-          facts: { Since: day(r.created * 1e3), Karma: num(r.karma), About: r.about?.replace(/<[^>]+>/g, ' ').slice(0, 240) },
+          facts: { Since: day(r.created * 1e3), Karma: num(r.karma), About: short(r.about?.replace(/<[^>]+>/g, ' '), 240) },
         }
       );
     },
@@ -58,7 +58,7 @@ export const SITES = [
         url: 'https://bsky.app/profile/' + r.handle,
         facts: {
           Name: r.displayName,
-          About: r.description?.slice(0, 240),
+          About: short(r.description, 240),
           Followers: num(r.followersCount),
           Posts: num(r.postsCount),
           Since: day(r.createdAt),

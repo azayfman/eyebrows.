@@ -13,7 +13,7 @@ export const LEVEL = {
   high: { dpr: 2, steps: 64, seg: 160, tex: 8192, lots: 1, msaa: 4, room: 600 },
 };
 /** Megabytes that come over the line: at the Earth, and all that is asked for on the way out to the galaxies. Measured, see docs/universe.md. */
-export const SIZE = { low: [14, 15], medium: [20, 40], high: [26, 55], save: [14, 15] };
+export const SIZE = { low: [10, 15], medium: [15, 40], high: [32, 60], save: [11, 15] };
 const ORDER = ['low', 'medium', 'high'],
   // chips that are known to be strong; all others have to show it first
   STRONG = /\b(rtx|gtx \d{4}|quadro|radeon (rx|pro)|apple m\d|arc)\b/i;

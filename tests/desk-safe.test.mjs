@@ -101,9 +101,12 @@ const jobs = [
       places = () =>
         p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.map(n => [n.x, n.y].map(Math.round)).join());
     await three(p);
-    // the items drift into place first
+    // the items drift into place first. A busy computer begins that late, and they carry a speed until they are there
+    const first = await places(),
+      moving = () => p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.some(n => 'vx' in n));
     let before = '';
-    for (let i = 0; i < 40 && before !== (before = await places()); i++) await p.waitForTimeout(400);
+    for (let i = 0; i < 40 && (before !== (before = await places()) || before === first || (await moving())); i++)
+      await p.waitForTimeout(400);
     await p.click('.gbar button:text-is("Tree")');
     await when(p, a => a.layout === 'tree');
     check('the Undo button wakes up after a new arrangement', await p.locator('.gbar button:text-is("Undo")').isEnabled());

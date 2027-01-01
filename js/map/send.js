@@ -49,10 +49,16 @@ export async function forCase(d, at) {
     time = [d.on, typeof d.from === 'number' && d.from, d.at].find(t => /string|number/.test(typeof t) && stamp(t)),
     happened = !!time && d.kind !== 'Volcano',
     spot = where && `${where[1].toFixed(5)}, ${where[0].toFixed(5)}`,
-    facts = {};
+    facts = {},
+    // several often have one name, such as two warnings for rain or three sources at "t.me", and each of them counts
+    put = (name, v) => {
+      let k = name;
+      for (let n = 2; k in facts && facts[k] !== v; n++) k = `${name} (${n})`;
+      facts[k] = v;
+    };
   for (const [k, v] of d.facts || []) {
     const s = v === false ? '' : lasting(v);
-    if (k && s && !(happened && WHEN.test(k))) facts[k] = s;
+    if (k && s && !(happened && WHEN.test(k))) put(k, s);
   }
   let kind = 'place',
     label = d.placeName || d.title;
@@ -77,8 +83,13 @@ export async function forCase(d, at) {
   if (d.moment && !happened) facts[d.moves ? 'Position at' : 'Measured at'] = stamp(d.moment);
   if (d.img) facts.Picture = d.img;
   if (d.video) facts.Video = d.video;
-  const [first, ...rest] = (d.links || []).filter(l => l?.[1]);
-  for (const [name, url] of rest.slice(0, 5)) if (url !== d.img) facts[`Link, ${name}`] = url;
+  const [first, ...rest] = (d.links || []).filter(l => l?.[1]),
+    had = new Set([first?.[1], d.img, d.video]);
+  for (const [name, url] of rest) {
+    if (had.has(url)) continue;
+    had.add(url);
+    put(`Link, ${name}`, url);
+  }
   const sub = lasting(d.sub);
   return {
     kind,

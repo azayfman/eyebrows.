@@ -1,7 +1,7 @@
 // Jobs for lists that hardly change: countries, towns, ports, airports, power plants and the stars one sees.
 import { DAY, csvObjects, get, placed, plain, portwatch, r, unzipFirst } from '../helpers.mjs';
 import { borders } from '../copies.mjs';
-import { findOSM, key } from '../osm.mjs';
+import { anyTagged, findOSM, findSites, tagged } from '../osm.mjs';
 import { countryFinder, fromOSM, fromWRI, mergePlants } from '../plants.mjs';
 
 /**
@@ -80,6 +80,7 @@ export const reference = {
     url: 'https://www.geonames.org/',
     min: 25000,
     keep: 0.9,
+    v: 2, // the four parts of Macau that GeoNames files under China stand under Macau, like the rest of it
     async run() {
       const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(
         'utf8',
@@ -88,7 +89,14 @@ export const reference = {
         .split('\n')
         .filter(Boolean)
         .map(l => l.split('\t'))
-        .map(c => [c[1], c[8], c[8] === 'US' ? c[10] : '', r(c[4], 3), r(c[5], 3), r(c[14], 0) || 0])
+        .map(c => [
+          c[1],
+          c[8] === 'CN' && /^(HK|MO)$/.test(c[9]) ? c[9] : c[8],
+          c[8] === 'US' ? c[10] : '',
+          r(c[4], 3),
+          r(c[5], 3),
+          r(c[14], 0) || 0,
+        ])
         .filter(c => placed(c[3], c[4]))
         .sort((a, b) => b[5] - a[5]);
     },
@@ -161,19 +169,26 @@ export const reference = {
     v: 2,
     async run({ extra, out }) {
       const states = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
-      // The server leaves out what cannot be 100 MW; fromOSM() then reads the size properly
-      const live = (
-        await findOSM(
-          `?s ${key('power')} "plant" . ?s ${key('plant:output:electricity')} ?size . FILTER(REGEX(?size, "[1-9][0-9][0-9]|GW", "i")) .`,
-          ['name', 'name:en', 'operator', 'operator:en', 'plant:source', 'plant:output:electricity'],
-        )
-      )
-        .map(fromOSM)
-        .filter(Boolean);
+      const size = '[1-9][0-9][0-9]|GW', // leaves out what cannot be 100 MW; fromOSM() then reads the size properly
+        was = states.map(k => k + ':power'),
+        all = (
+          await findOSM(`${tagged('power', 'plant')} AND tags->>'plant:output:electricity' ~* '${size}'`, [
+            'name',
+            'name:en',
+            'operator',
+            'operator:en',
+            'plant:source',
+            'plant:output:electricity',
+          ])
+        ).list,
+        gone = (await findOSM(anyTagged(was, 'plant'), ['name'])).list,
+        sites = await findSites([
+          `["power"="plant"]["plant:output:electricity"~"${size}",i]`,
+          ...was.map(k => `["${k}"="plant"]`),
+        ]);
+      const live = [...all, ...sites.filter(x => x.tags.power === 'plant')].map(fromOSM).filter(Boolean);
       if (live.length < 6000) throw new Error(`OpenStreetMap gave only ${live.length} plants`);
-      const closed = (
-        await findOSM(`VALUES ?was { ${states.map(k => key(k + ':power')).join(' ')} } ?s ?was "plant" .`, ['name'])
-      )
+      const closed = [...gone, ...sites.filter(x => x.tags.power !== 'plant')]
         .filter(e => placed(e.lat, e.lon))
         .map(e => ({ la: e.lat, lo: e.lon }));
       const wri = csvObjects(

@@ -1,4 +1,4 @@
-import { h, set, btn, modal, plural, ago, download, pickFile, toast } from '../core/dom.js';
+import { h, set, btn, modal, plural, ago, when, download, pickFile, toast } from '../core/dom.js';
 import { idb, get as pref, put } from '../core/store.js';
 import * as G from './model.js';
 import { bus } from './model.js';
@@ -98,7 +98,7 @@ export async function openAll(all, tell = toast) {
       const o = JSON.parse(await all.get(x.dir + 'case.json').text()),
         here = await idb.get('cases', o.id);
       if (!here || here.dropped) fresh.push({ o, x });
-      else if (G.alike(here, o)) {
+      else if (o.updated === here.updated || G.alike(here, o)) {
         same++;
         await evidence(x, here.id);
       } else (o.updated > here.updated ? newer : older).push({ o, x, here });
@@ -167,6 +167,25 @@ export async function openAll(all, tell = toast) {
     );
   return true;
 }
+/** What one copy of a case has that the other has not, in words, or ''. */
+function lacks(a, b) {
+  const less = (x, y) => {
+      const ids = new Set(y?.map(v => v.id));
+      return (x || []).filter(v => !ids.has(v.id));
+    },
+    items = less(a.nodes, b.nodes),
+    links = less(a.edges, b.edges);
+  return [
+    items.length &&
+      `${plural(items.length, 'item')} (${items
+        .slice(0, 3)
+        .map(n => n.label)
+        .join(', ')}${items.length > 3 ? ', …' : ''})`,
+    links.length && plural(links.length, 'link'),
+  ]
+    .filter(Boolean)
+    .join(' and ');
+}
 /** Asks what to do with cases that are in the file and here, but not alike. */
 const ask = (newer, older) =>
   new Promise(ok => {
@@ -179,15 +198,28 @@ const ask = (newer, older) =>
           h('input', { type: 'radio', name: 'how', checked: v === how, onchange: () => (how = v) }),
           h('span', t, h('div', { class: 'fine' }, s)),
         ),
-      names = l =>
-        l
-          .slice(0, 8)
-          .map(f => f.o.name || f.o.id)
-          .join(', ') + (l.length > 8 ? ` and ${l.length - 8} more` : ''),
+      size = c => `${plural(c.nodes?.length || 0, 'item')}, last changed ${when(c.updated)}`,
+      // the newer one is not always the one with more in it
+      about = (l, old, now) => [
+        h(
+          'ul',
+          l.slice(0, 8).map(f => {
+            const only = lacks(f[old], f[now]);
+            return h(
+              'li',
+              h('b', f.o.name || f.o.id),
+              h('div', { class: 'fine' }, `In the file: ${size(f.o)}.`),
+              h('div', { class: 'fine' }, `Here: ${size(f.here)}.`),
+              only && h('div', { class: 'fine warn' }, `Only in the older one: ${only}.`),
+            );
+          }),
+        ),
+        l.length > 8 && h('p', { class: 'fine' }, `and ${l.length - 8} more`),
+      ],
       d = modal(
         'Some of these cases are here already',
-        newer.length > 0 && h('p', `Newer in the file: ${names(newer)}.`),
-        older.length > 0 && h('p', `Newer here: ${names(older)}.`),
+        newer.length > 0 && [h('p', 'Newer in the file:'), about(newer, 'here', 'o')],
+        older.length > 0 && [h('p', 'Newer here:'), about(older, 'o', 'here')],
         h(
           'div',
           { role: 'radiogroup', 'aria-label': 'What to do', class: 'pickone' },

@@ -103,3 +103,5 @@ export function countriesIn(text, names) {
   }
   return out.sort((a, b) => a[0] - b[0]).map(o => o[1]);
 }
+/** A name for the middle of a sentence: "Live traffic cameras" becomes "live traffic cameras", "UN aid plans" stays. */
+export const lower = s => (/^(\p{Lu}{2}|Flock\b|Red Cross\b)/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));

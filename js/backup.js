@@ -6,8 +6,14 @@ import { get as pref, put, everything, secret, vault, lock, unlock } from './cor
 
 const SETTINGS = 'settings.json',
   LOCKED = 'keys.json';
-/* what belongs to this browser or to this visit, and so stays out of the file and is never taken from one */
-const STAYS = /^(key\..*|vault|relay|last|here|case|sw-test|copied|copy\.told|met)$/;
+/* What stays out of the file and is never taken from one: what belongs to this browser or to this visit, and what was chosen for
+   this device. What its graphics chip, its line and its screen can do says nothing about another one. */
+const HERE = 'vault relay last here case sw-test copied copy.told met camera cams.at'.split(' '),
+  DEVICE = 'saver cams.auto hills.keep sidehid'.split(' '),
+  stays = k => /^(key|shut)\.|^universe\.(level|device|save|stick|folded|met)$/.test(k) || HERE.includes(k) || DEVICE.includes(k);
+/* the same inside a setting that is otherwise the reader's: the heavy parts of the map, which also go off by themselves on a slow device */
+const HEAVY = { looks: ['hills', 'b3d'] },
+  light = (k, v) => (HEAVY[k] ? Object.fromEntries(Object.entries(v || {}).filter(([n]) => !HEAVY[k].includes(n))) : v);
 /* Lists that somebody filled, with how one entry is known (nothing when it has not the shape it should have) and its name. They are
    joined with those here; for everything else the file counts. */
 const word = x => typeof x === 'string' && x.trim().toLowerCase(),
@@ -36,7 +42,12 @@ const LISTS = {
 const FIRST = ['fus.seen'];
 
 /** What was made or chosen here, by name. */
-const own = () => Object.fromEntries(Object.entries(everything()).filter(([k]) => !STAYS.test(k)));
+const own = () =>
+  Object.fromEntries(
+    Object.entries(everything())
+      .filter(([k]) => !stays(k))
+      .map(([k, v]) => [k, light(k, v)]),
+  );
 /** The lists in words, such as "2 watch words, 1 starred camera". */
 const inWords = o =>
   Object.entries(LISTS)
@@ -84,7 +95,7 @@ function take(o) {
   const here = everything();
   for (const [k, v] of Object.entries(o)) {
     // a file is only text from somewhere: names and shapes that this app does not use are left alone
-    if (STAYS.test(k) || !/^[\w.:, -]{1,80}$/.test(k) || v === null || (here[k] != null && shape(here[k]) !== shape(v))) continue;
+    if (stays(k) || !/^[\w.:, -]{1,80}$/.test(k) || v === null || (here[k] != null && shape(here[k]) !== shape(v))) continue;
     if (FIRST.includes(k) && here[k]) continue;
     let next = v;
     if (LISTS[k]) {
@@ -93,6 +104,7 @@ function take(o) {
         seen = new Set();
       next = [...(here[k] || []), ...v].filter(x => id(x) && !seen.has(id(x)) && seen.add(id(x)));
     } else if (k === 'universe.called') next = { ...v, ...here[k] };
+    else if (HEAVY[k]) next = { ...here[k], ...light(k, v) };
     ok = put(k, next) && ok;
   }
   return ok;
@@ -153,7 +165,10 @@ const choose = ({ cases, settings, keys }) =>
       [t, tRow] = tick(
         true,
         'Settings',
-        [inWords(settings || {}), 'Lists are joined with yours. For layers, units and other choices the file counts.']
+        [
+          inWords(settings || {}),
+          'Lists are joined with yours. For layers, units and other choices the file counts. What suits a device, such as “Save data” and the level of detail in the Universe, stays as it is here.',
+        ]
           .filter(Boolean)
           .join('. '),
       ),

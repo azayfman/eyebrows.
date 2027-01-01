@@ -3,7 +3,7 @@ import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
 import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
-import { Q, tools, mentions, list } from './ask.js';
+import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
 import { record, whoisPage } from './rdap.js';
@@ -1419,7 +1419,7 @@ def('frreg', ['org', 'topic', 'person'], 'Public record', 'US government notices
     facts: { 'Federal Register documents': num(r.count) },
     items: (r.results || []).map(x => ({
       kind: 'document',
-      label: x.title.slice(0, 160),
+      label: short(x.title, 160),
       rel: 'named in',
       c: textual(n),
       facts: { Date: day(x.publication_date), Type: x.type },
@@ -1481,7 +1481,7 @@ def(
         rel: 'mentioned on ' + x.site,
         c: has(x.text) ? textual(n) : 1,
         by: x.site,
-        facts: { Text: x.text.slice(0, 300), Author: x.who, Date: when(x.at) },
+        facts: { Text: short(x.text, 300), Author: x.who, Date: when(x.at) },
         url: x.url,
       })),
       note: r.length
@@ -1815,7 +1815,7 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
           (hit.products.length > 6 ? `; and ${plural(hit.products.length - 6, 'more product')}` : '')
         : '',
       'Not affected': list(hit.safe, 8),
-      'In short': (c.descriptions?.find(q => /^en/.test(q.lang)) || c.descriptions?.[0])?.value?.slice(0, 400),
+      'In short': short((c.descriptions?.find(q => /^en/.test(q.lang)) || c.descriptions?.[0])?.value, 400),
     },
     items: makers.slice(0, 6).map(m => ({
       kind: 'org',
@@ -1993,14 +1993,14 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
       !r.Manufacturer && maker && { kind: 'org', label: maker, rel: 'made by', c: 2, by: 'Maker codes (ISO 3780)' },
       ...l.slice(0, 5).map(x => ({
         kind: 'event',
-        label: `Recall ${x.NHTSACampaignNumber}: ${title(x.Component.replace(/:/g, ', ')).slice(0, 80)}`,
+        label: `Recall ${x.NHTSACampaignNumber}: ${short(title(x.Component.replace(/:/g, ', ')), 80)}`,
         rel: 'model was recalled',
         c: 2,
         by: 'NHTSA recalls',
         facts: {
           Reported: day(at(x)),
-          Danger: x.Consequence?.slice(0, 300),
-          Remedy: x.Remedy?.slice(0, 300),
+          Danger: short(x.Consequence, 300),
+          Remedy: short(x.Remedy, 300),
           'Do not drive': x.parkIt ? 'Yes, park it until it is repaired' : '',
         },
         url: 'https://www.nhtsa.gov/recalls?nhtsaId=' + Q(x.NHTSACampaignNumber),

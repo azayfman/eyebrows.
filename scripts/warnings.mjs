@@ -122,7 +122,8 @@ const rings = entry =>
     .filter(r => r.length > 3 && r.every(p => p.length === 2 && p.every(Number.isFinite)));
 /**
  * One country's feed as [[country, name of the area, its code or its outline, [[level, kind, from, until], ...]], ...]: an area comes
- * once, with all its warnings, the strongest first. What has ended, was called off or is "green" is left out.
+ * once, with all its warnings, the strongest first. What has ended, was called off or is "green" is left out. until is '' when the
+ * service gave no end: such a warning holds until it is gone from the feed.
  */
 export function areasOf(xml, cc, now = Date.now()) {
   const m = new Map();
@@ -131,7 +132,7 @@ export function areasOf(xml, cc, now = Date.now()) {
       level = LEVEL[colour?.toLowerCase()],
       until = tag(e, 'cap:expires'),
       from = tag(e, 'cap:onset') || tag(e, 'cap:effective') || tag(e, 'cap:sent');
-    if (!level || !(Date.parse(until) > now)) continue;
+    if (!level || ended(until, now)) continue;
     if (tag(e, 'cap:message_type') === 'Cancel' || tag(e, 'cap:status') !== 'Actual') continue;
     const code = plain(e.match(/geocode=EMMA_ID:(\w+)/)?.[1]),
       shape = rings(e),
@@ -140,37 +141,43 @@ export function areasOf(xml, cc, now = Date.now()) {
     const name = tag(e, 'cap:areaDesc'),
       k = JSON.stringify(where),
       a = m.get(k) || m.set(k, [cc, name, where, []]).get(k),
-      iso = t => new Date(t).toISOString().slice(0, 16) + 'Z',
       w = [level, kind.replace(/-/g, ' '), iso(from), iso(until)];
     if (!a[3].some(x => x.join() === w.join())) a[3].push(w);
   }
   for (const a of m.values()) a[3].sort((x, y) => y[0] - x[0] || x[2].localeCompare(y[2]));
   return [...m.values()];
 }
-/** The WMO's list by country, without those in `not`: [[country, strongest, how many, [[level, event, how many, until, places], ...]], ...] */
+/* The services may leave out the end of a warning, and many in China do. It then holds until they take it off the list, which is not
+   the same as having ended. */
+const ended = (until, now) => Date.parse(until) <= now,
+  iso = t => (Number.isNaN(Date.parse(t)) ? '' : new Date(t).toISOString().slice(0, 16) + 'Z'),
+  brief = s => (s.length > 60 ? s.slice(0, 60).replace(/\s+\S*$/, '') + ' …' : s);
+/**
+ * The WMO's list by country, without those in `not`: [[country, strongest, how many, [[level, event, how many, until, places, open],
+ * ...]], ...]. until is the last end that was given, '' when none was; open says how many were given none.
+ * places: the first four, of which three are shown and the fourth tells that there are more.
+ */
 export function byLand(items, not, now = Date.now()) {
   const m = new Map();
   for (const x of items) {
     const cc = (x.url || x.capURL || '').slice(0, 2).toUpperCase().replace('UK', 'GB'),
-      until = Date.parse(x.expires.replace(' ', 'T') + 'Z');
-    if (!/^[A-Z]{2}$/.test(cc) || not.has(cc) || !(until > now)) continue;
+      until = iso((x.expires || '').replace(' ', 'T') + 'Z');
+    if (!/^[A-Z]{2}$/.test(cc) || not.has(cc) || ended(until, now)) continue;
     const l = m.get(cc) || m.set(cc, new Map()).get(cc),
       event = plain(x.event).slice(0, 60),
       k = x.s + event.toLowerCase(),
-      e = l.get(k) || l.set(k, [x.s || 0, event, 0, 0, []]).get(k);
+      e = l.get(k) || l.set(k, [x.s || 0, event, 0, '', [], 0]).get(k);
     e[2]++;
-    e[3] = Math.max(e[3], until);
-    const place = plain(x.areaDesc).slice(0, 60);
-    if (place && e[4].length < 3 && !e[4].includes(place)) e[4].push(place);
+    if (until > e[3]) e[3] = until;
+    if (!until) e[5]++;
+    for (const p of plain(x.areaDesc).split(';')) {
+      const place = brief(p.trim());
+      if (place && e[4].length < 4 && !e[4].includes(place)) e[4].push(place);
+    }
   }
   return [...m].map(([cc, l]) => {
     const rows = [...l.values()].sort((a, b) => b[0] - a[0] || b[2] - a[2]);
-    return [
-      cc,
-      rows[0][0],
-      rows.reduce((n, r) => n + r[2], 0),
-      rows.slice(0, 12).map(r => [r[0], r[1], r[2], new Date(r[3]).toISOString().slice(0, 16) + 'Z', r[4]]),
-    ];
+    return [cc, rows[0][0], rows.reduce((n, r) => n + r[2], 0), rows.slice(0, 12)];
   });
 }
 export async function warnings({ prev, extra }) {

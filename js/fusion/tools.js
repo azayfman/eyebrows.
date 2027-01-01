@@ -4,6 +4,7 @@
 // and whatever sends a name to another website shows that name to the reader and asks first.
 import { ago, day, num, plural } from '../core/dom.js';
 import { borders, findPlaces, km as away } from '../core/geo.js';
+import { asText } from '../map/send.js';
 import { lineOf } from './read.js';
 import { searchItems, searchTerms } from './words.js';
 
@@ -201,7 +202,7 @@ async function around({ place: name, km, days }, signal, step, on) {
     .join('\n');
 }
 const brief = s => (s.length > 120 ? s.slice(0, 120).replace(/,[^,]*$/, ' and others') : s);
-const plainFact = ([k, v]) => k && /string|number/.test(typeof v) && v !== '' && `${k}: ${String(v).slice(0, 160)}`;
+const plainFact = ([k, v]) => k && asText(v) && `${k}: ${asText(v).slice(0, 160)}`;
 async function mapped({ place: name, layers, wider }, signal, step) {
   const ids = [...new Set(Array.isArray(layers) ? layers : [])].filter(k => Object.hasOwn(LAYERS_FOR, k)).slice(0, 6);
   if (!ids.length) throw new Error(`Name at least one of these layers: ${Object.keys(LAYERS_FOR).join(', ')}.`);

@@ -190,7 +190,7 @@ for (const [on, opts] of [
       .then(t => /Ontario\s+California, United States/.test(t)),
     await p.locator('.side.r').innerText(),
   );
-  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Deselect').click());
+  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Close').click());
   await to(
     'Bali',
     '',

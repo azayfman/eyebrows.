@@ -1465,7 +1465,7 @@ export const GROUPS = [
       ['bwc', 'Body cameras', '#7fdbca'],
       ['gun', 'Gunshot detection', '#b98063'],
       ['rtcc', 'Real-time crime centers', '#ff5874'],
-      ['fusionc', 'Fusion centers', '#ffffcc'],
+      ['fusionc', 'Police fusion centers', '#ffffcc'],
       ['reg', 'Private camera sign-ups', '#3ddc5a'],
       ['predict', 'Predictive policing', '#bd75ae'],
       ['video', 'Video analysis software', '#9eaf5a'],

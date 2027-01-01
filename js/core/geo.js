@@ -652,6 +652,8 @@ async function byTown({ code, town }, opts) {
       (!out.length && !l.silent ? `The town “${town.slice(0, 60)}” beside this short code was not found. Add its country.` : ''),
   });
 }
+/** Who is asked about a place that is not in the bundled list, as it is said wherever one can type one. */
+export const ASKED = 'OpenStreetMap (photon.komoot.io, or nominatim.openstreetmap.org if that fails)';
 /**
  * Place search: coordinates, then the bundled list, then OpenStreetMap (which sends the text to photon.komoot.io or
  * nominatim.openstreetmap.org). ask: ask it also when the bundled list is sure. silent is true on the list when neither answered. why: a sentence on an empty list, when the text

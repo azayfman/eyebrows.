@@ -104,7 +104,7 @@ async function desk() {
   check('and it is chosen', (await chosen(p)) === 'saturn');
   check('the keys fly again after a search', await p.evaluate(s => document.activeElement.matches(s), SPACE));
   await p.waitForSelector('.ufacts:not([hidden])');
-  check('the facts name it', /Saturn/.test(await text(p, '.ufacts h3')), await text(p, '.ufacts'));
+  check('the facts name it', /Saturn/.test(await text(p, '.ufacts .uname')), await text(p, '.ufacts'));
   await p.keyboard.press('Control+k');
   await p.keyboard.type('qqqxyz');
   const nothing = await p
@@ -189,19 +189,19 @@ async function trips() {
 
   await p.click('.ubuttons >> text="Tours"');
   await p.click('[data-tour=solar]');
-  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour h3').textContent));
+  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour .uname').textContent));
   check('a tour begins at its first stop', /1 of 14/.test(await text(p, '.utourname')), await text(p, '.utour'));
   await p.click('.utour >> text="Next"');
-  await p.waitForFunction(() => /Venus/.test(document.querySelector('.utour h3').textContent));
+  await p.waitForFunction(() => /Venus/.test(document.querySelector('.utour .uname').textContent));
   check('and goes on', (await near(p, 'venus')) && /2 of 14/.test(await text(p, '.utourname')));
   check('with less motion it waits to be asked', !(await seen(p, '.utour >> text="Pause"')));
   await p.click('.utour >> text="Back"');
-  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour h3').textContent));
+  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour .uname').textContent));
   await p.emulateMedia({ reducedMotion: 'no-preference' });
   await p.click('.utour >> text="Next"');
   await p.click('.utour >> text="Pause"');
   check('it can be paused', await seen(p, '.utour >> text="Go on"'));
-  await p.click('.utour >> text="End"');
+  await p.click('.utour >> text="Close"');
   check('and ended, with the keys back at the picture', await p.evaluate(s => document.activeElement.matches(s), SPACE));
   // a stop in the past: only the Moon and this one are in the catalogues of this test
   await uni(p, U =>
@@ -222,12 +222,12 @@ async function trips() {
   const was = await uni(p, U => [U.S.live, U.S.t]);
   await p.click('.ubuttons >> text="Tours"');
   await p.click('[data-tour=people]');
-  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour h3').textContent));
+  await p.waitForFunction(() => /Moon/.test(document.querySelector('.utour .uname').textContent));
   await p.click('.utour >> text="Next"');
-  await p.waitForFunction(() => /Artemis II/.test(document.querySelector('.utour h3').textContent));
+  await p.waitForFunction(() => /Artemis II/.test(document.querySelector('.utour .uname').textContent));
   const then = await uni(p, U => new Date(U.S.t).toISOString());
   check('a stop that is over is seen on its own day', then.startsWith('2026-04-06T23'), then);
-  await p.click('.utour >> text="End"');
+  await p.click('.utour >> text="Close"');
   const now = await uni(p, U => [U.S.live, U.S.t]);
   check('and after the tour the clock is where it was', now[0] === was[0] && Math.abs(now[1] - was[1]) < 6e5, [was, now]);
   check('no error on the way (tour)', !errs.length, errs);

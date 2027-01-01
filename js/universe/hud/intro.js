@@ -41,7 +41,7 @@ export function makeIntro(U, H) {
     from = document.activeElement;
     set(
       el,
-      h('h3', { class: 'uname' }, first ? 'Welcome to the universe' : 'How to fly'),
+      h('h2', { class: 'uname' }, first ? 'Welcome to the universe' : 'How to fly'),
       h(
         'p',
         { class: 'note' },

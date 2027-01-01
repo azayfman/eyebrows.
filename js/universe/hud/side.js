@@ -34,7 +34,7 @@ export function makeSide(U, H, list) {
   }
   for (const [id, { name, title }] of Object.entries(list)) {
     const body = h('div', { class: 'ubody', id: nextId() }),
-      head = h('h3', { class: 'utitle', tabindex: -1 }, title || name),
+      head = h('h2', { class: 'utitle', tabindex: -1 }, title || name),
       el = h(
         'section',
         { class: 'uleft ug usheet', 'aria-label': title || name, hidden: true },

@@ -69,7 +69,37 @@ const REST = [
   item('news', 'A man called Starship is arrested in London', d(12, 30)),
   item('news', 'Police launch an investigation into a fire in Madrid', d(12, 29)),
   item('news', 'Rocket fire from Lebanon', d(12, 30)),
+  item('news', 'Uganda to start pumping crude oil for export on 22 January', d(12, 31)),
+  item('news', 'Cuban envoy warns of an invasion', d(12, 30), { cc: ['Cuba'] }),
+  item('news', 'How to switch your bank', d(12, 30)),
   item('quakes', 'M 5.5, near Honshu, Japan', d(12, 29), { kind: 'Earthquake', mag: 5.5 }),
+];
+/* A country launches something, and it does fly to space; words next to "launch" that no launch has and that only describe them. */
+const ROCKETS = [
+  ['Japan launches rocket', 'Radar 4'],
+  ['Japan launches spy satellite', 'Radar 4'],
+  ['China launches satellites', 'SatNet 10'],
+  ['China launches lunar probe', 'SatNet 10'],
+  ['China launches mission to the moon', 'Amazon Leo 5'],
+  ['China launches SatNet', 'SatNet 10'],
+  ['US launches crew to the space station', 'Crew-14'],
+  ['SpaceX launches Starlink satellites', 'Flight 17'],
+  ['SpaceX launches delayed', 'Amazon Leo 5'],
+  ['SpaceX launch cost', 'Amazon Leo 5'],
+  ['Rocket Lab launches Aspera', 'Aspera'],
+  ['US launches this month', 'Amazon Leo 5'],
+  ['US launches visible from Florida', 'Amazon Leo 5'],
+  ['US launches photos', 'Amazon Leo 5'],
+  ['US launches janury', 'Amazon Leo 5'],
+  ['Japanese launches compared', 'Radar 4'],
+  ['Japan launch industry', 'Radar 4'],
+  ['Does China launch this month?', 'SatNet 10'],
+  ['What does Japan launch next?', 'Radar 4'],
+  ['When is Japan launching?', 'Radar 4'],
+  ['weird launches', 'Amazon Leo 5'],
+  ['any expensive launches in January?', 'Amazon Leo 5'],
+  ['How loud are launches?', 'Amazon Leo 5'],
+  ['best beach to watch the next launch', 'Amazon Leo 5'],
 ];
 const view = {
     items: [...LISTS, ...REST],
@@ -190,6 +220,15 @@ for (const [q, first, n, says] of TABLE) {
     bad.map(([f, a]) => [f, a.t, a.items?.map(i => i.title)]),
   );
 }
+for (const [q, first] of ROCKETS)
+  for (const f of forms(q)) {
+    const a = ask(f);
+    check(`a rocket: "${f}"`, a.items?.[0]?.feed === 'launches' && a.items[0].title.includes(first), [
+      a.t,
+      a.items?.map(i => i.title),
+    ]);
+  }
+check('“Switch 2” is looked for as a name', /mentions “Switch 2”/.test(ask('Switch 2 launches').t), ask('Switch 2 launches').t);
 /* ---- what is no question about rockets ---- */
 for (const [q, has] of [
   ['last Falcon attack', /Chewy/],
@@ -213,6 +252,40 @@ for (const [q, has] of [
   ['date of the next election'],
   ['countdown to the next summit'],
   ['When was the last earthquake in Japan?', /Honshu/],
+  // headlines: what is launched there stands in no list of words, and so it goes by where it stands
+  ['US launches invasion of Cuba', /invasion/],
+  ['US to launch invasion of Cuba', /invasion/],
+  ['Invasion of Cuba launched', /invasion/],
+  ['Uganda launches oil exports', /crude oil/],
+  ['When does Uganda launch its oil exports?', /crude oil/],
+  ['launch of oil exports in Uganda', /crude oil/],
+  ['Japan launches stimulus package'],
+  ['Japan launched its stimulus package in December'],
+  ['Did Japan launch a big stimulus package?'],
+  ['Stimulus package launched in Japan'],
+  ['What did Japan launch to help its economy?'],
+  ['China launches drills near Taiwan'],
+  ['China launches military drills'],
+  ['Germany launches border checks'],
+  ['France launches national service'],
+  ['France launches military mission in Chad'],
+  ['NATO launches Baltic mission'],
+  ['EU launches naval mission'],
+  ['WHO launches emergency plan'],
+  ['Mexico launches plan'],
+  ['Japan launches insurance scheme'],
+  ['Referendum in Hungary launched'],
+  ['Ukraine launches counterattack'],
+  ['rockets launched at Haifa'],
+  ['rockets launched at Tel Aviv'],
+  ['How many rockets did Russia launch at Kyiv?'],
+  ['GTA 6 launches'],
+  ['When does GTA 6 launch?'],
+  ['any GTA 6 launches this week?'],
+  ['any Fortnite launches this week?'],
+  ['Switch 2 launches'],
+  ['PS6 launches'],
+  ['F1 launches'],
 ])
   for (const f of forms(q)) {
     const a = ask(f);

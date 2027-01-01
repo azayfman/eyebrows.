@@ -24,11 +24,20 @@ export function makeLine(U, H) {
     bar = h('i', { class: 'urule' }),
     size = h('span'),
     scale = h('div', { class: 'uscale' }, size, bar),
-    el = h('div', { class: 'ubase bar' }, h('div', { class: 'uwhere' }, spot, speed), ladder, scale);
+    words = h('div', { class: 'uwhere' }, spot, speed),
+    el = h('div', { class: 'ubase bar' }, words, ladder, scale);
   let last = null,
     lastT = 0,
     own = 0,
     cur = -1;
+
+  // the round buttons of a phone stand above these words, however many lines they take
+  const tall = new ResizeObserver(() => {
+    if (!words.offsetHeight) return; // something lies over the line: then the buttons stay where they are
+    H.root.style.setProperty('--words', `${words.offsetHeight}px`);
+    H.changed();
+  });
+  tall.observe(words);
 
   function go(id) {
     const sun = H.resolve('sun'),

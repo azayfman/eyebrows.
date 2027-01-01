@@ -54,11 +54,11 @@ Lengths come from `js/astro/lengths.js`, which Astro uses too: `say(km)` for a d
 
 `H.before()` goes back to where the last flight began (the button Back, `B`, Backspace, and a round button on a phone).
 
-Every 2.5 seconds, and when the page is left, `universe.js` writes the chosen thing and, when the clock does not show now, the moment into the address: `#/astro/universe/1P%2FHalley/2061-07-28T12:00Z` (`js/astro/address.js`; times are world time). It replaces the address, so the Back button of the browser still leaves the universe. The mark `universe` in `history.state` tells an address that was written here from a link that somebody followed: the first leads back to exactly the same picture (`universe.last`), the second flies to the thing.
+Every 2.5 seconds, and when the page is left, `universe.js` writes the chosen thing (or what one is at, when nothing is chosen) and, when the clock does not show now, the moment into the address: `#/astro/universe/1P%2FHalley/2061-07-28T12:00Z` (`js/astro/address.js`; times are world time). It replaces the address, so the Back button of the browser still leaves the universe. The mark `universe` in `history.state` tells an address that was written here from a link that somebody followed: the first leads back to exactly the same picture (`universe.last`), the second flies to the thing.
 
 ## On a phone
 
-Back, Home and the clock are round buttons above the sheet. The clock opens Astro's own controls in a panel: `universe()` gets them as `time(box)` from `astro.js`, which takes them back when the universe is left. Held sideways, the picture takes the whole screen by itself until somebody leaves that once (`universe.wide`).
+Back, Home and the clock are round buttons above the sheet, and above the words in the line at the bottom, however many lines those take (`--words`, measured in `line.js`). The clock opens Astro's own controls in a panel: `universe()` gets them as `time(box)` from `astro.js`, which takes them back when the universe is left. Held sideways, the picture takes the whole screen by itself until somebody leaves that once (`universe.wide`).
 
 ## What is kept in the browser
 

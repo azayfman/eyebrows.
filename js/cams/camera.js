@@ -137,37 +137,42 @@ function player(d, fail) {
   return { el: v, stop };
 }
 
+/** What a video shows at this moment, as a canvas, or nothing. */
+function frame(el) {
+  const w = el.videoWidth || el.naturalWidth,
+    t = el.videoHeight || el.naturalHeight;
+  // a video knows its size before it has a picture
+  if (!w || (el.videoWidth && (el.readyState < 2 || !el.currentTime))) return;
+  const k = Math.min(1, 640 / w),
+    c = h('canvas', { class: 'camimg', width: Math.round(w * k), height: Math.round(t * k), role: 'img' });
+  c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+  return c;
+}
 /**
  * One picture out of a stream: the video runs in `room` only until its first picture is there. Gives { stop, done }, and done brings a
- * canvas or, when nothing came in time, nothing.
+ * canvas, nothing when none came in time, or false when it was ended before.
  */
 function firstPicture(d, room) {
   let end;
   const done = new Promise(ok => (end = ok)),
     p = (moving(d) ? reel : player)(d, () => finish()),
-    el = p.el,
-    size = () => [el.videoWidth || el.naturalWidth || 0, el.videoHeight || el.naturalHeight || 0],
     look = setInterval(() => {
-      const [w, t] = size();
-      // a video knows its size before it has a picture
-      if (!w || (el.videoWidth && (el.readyState < 2 || !el.currentTime))) return;
-      const k = Math.min(1, 640 / w),
-        c = h('canvas', { class: 'camimg', width: Math.round(w * k), height: Math.round(t * k), role: 'img' });
-      c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
-      finish(c);
+      if (!room.isConnected || !(room.checkVisibility?.() ?? true)) return finish(false); // nobody is looking any more
+      const c = frame(p.el);
+      if (c) finish(c);
     }, 150),
     late = setTimeout(() => finish(), 15e3);
   function finish(c) {
     clearInterval(look);
     clearTimeout(late);
     p.stop();
-    el.remove();
+    p.el.remove();
     end(c);
   }
-  el.controls = false;
-  el.setAttribute('aria-hidden', 'true');
-  set(room, el);
-  return { done, stop: () => finish() };
+  p.el.controls = false;
+  p.el.setAttribute('aria-hidden', 'true');
+  set(room, p.el);
+  return { done, stop: () => finish(false) };
 }
 
 const YT = 'https://www.youtube-nocookie.com',
@@ -236,9 +241,19 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
     };
   let playing = null,
     first = null, // the picture taken out of the video
+    taken = '', // and when that was
     peeking = null,
     watching;
+  const keep = c => {
+    if (!c) return;
+    c.setAttribute('aria-label', 'Picture from the video of ' + d.title);
+    first = c;
+    taken = `From the video at ${new Date().toTimeString().slice(0, 5)}.`;
+    hole.hidden = true;
+  };
   const still = (t = '') => {
+    // where there is no other picture, the last one of the video stays
+    if (playing && !d.yt && (!img || failed)) keep(frame(playing.el));
     playing?.stop();
     playing = null;
     clearInterval(watching);
@@ -254,7 +269,7 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
         : !img && d.page && link('Watch on its own page', d.page, { class: 'btn sm hot' }),
     );
     if (note) note.hidden = !hole.hidden || !!first;
-    say(img || first ? t : '');
+    say(img || first ? t || (first ? taken : '') : '');
   };
   /* The end that nobody but the reader or the camera itself caused */
   const over = t => {
@@ -337,10 +352,10 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
     peeking?.stop();
     if (playing) still();
   };
-  /* Gives a promise while the picture is on its way, and nothing where there is no need or no way. It tries once. */
+  /* Gives a promise for the time the picture is on its way, and nothing where there is no need or no way. It tries once. */
   let tried = false;
   el.peek = () => {
-    if (peeking || tried || playing || first || !d.video || (img && !failed)) return peeking?.done;
+    if (peeking || tried || playing || first || !d.video || (img && !failed)) return;
     tried = true;
     hole.textContent = 'Taking a picture from the video…';
     const room = h('div', { class: 'peek' });
@@ -348,13 +363,10 @@ export function camera(d, { words = true, ended = () => {} } = {}) {
     peeking = firstPicture(d, room);
     return peeking.done.then(c => {
       peeking = null;
+      if (c === false) tried = false; // the reader went on before it came
       if (playing) return;
-      if (c) {
-        c.setAttribute('aria-label', 'Picture from the video of ' + d.title);
-        first = c;
-        hole.hidden = true;
-      }
-      still(c ? `From the video at ${new Date().toTimeString().slice(0, 5)}.` : '');
+      keep(c);
+      still();
     });
   };
   el.playing = () => !!playing;

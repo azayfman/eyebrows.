@@ -68,6 +68,7 @@ export async function wildfires() {
 
 /* ---- rivers above the level at which they flood ---- */
 const RIVERS = 'https://mapservices.weather.noaa.gov/eventdriven/rest/services/water/riv_gauges/MapServer/0/query';
+/* [words, line of the colour key, what it means] */
 const STATUS = {
   major: ['Major flooding', 0, 'Many buildings and roads are under water, people may have to leave'],
   moderate: ['Moderate flooding', 1, 'Some buildings and roads near the river are under water'],
@@ -86,6 +87,14 @@ export const stage = (v, unit) =>
           ? `${num(Math.round(+v * 1000))} cubic feet a second`
           : `${num(Math.round(+v * 28.3168))} m³ a second`
         : `${v} ${unit || ''}`.trim();
+/* Two lakes in North Dakota that have no outlet carry levels of 0.1, 0.2 and 0.3 feet, far below the water of every day, so that they
+   always count as flooded. That is a mark of the service and no level of the lake. */
+const LISTED = ['Always listed', 3, 'The weather service has set no real flood level for this water, so that it always counts as major flooding. How high it stands compared with other years is behind the link'], // prettier-ignore
+  unset = r => {
+    const top = Math.max(...[r.flood, r.moderate, r.major].map(v => +v || 0));
+    return r.units === 'ft' && top > 0 && top < 1 && +r.observed > top + 10;
+  },
+  state = r => (unset(r) ? LISTED : STATUS[r.status]);
 /* "O&#039;leno State Park (in NAVD88)": the last part names the zero of its scale */
 const place = t =>
   (t || '')
@@ -99,15 +108,15 @@ export async function rivers() {
     { src: 'US river gauges (NOAA)', ttl: 6e5 },
   );
   if (!j.features) throw new Error('The map server of the US weather service sent something other than its list');
-  const rows = j.features.map(f => f.attributes).sort((a, b) => (STATUS[a.status]?.[1] ?? 9) - (STATUS[b.status]?.[1] ?? 9)),
+  const rows = j.features.map(f => f.attributes).sort((a, b) => (state(a)?.[1] ?? 9) - (state(b)?.[1] ?? 9)),
     d = points(
       rows,
       r => r.latitude,
       r => r.longitude,
       r => {
-        const [what, , means] = STATUS[r.status] || [r.status],
+        const [what, , means] = state(r) || [r.status],
           at = utc(r.obstime),
-          from = v => (+v > 0 ? stage(v, r.units) : ''), // some gauges have a nought where no level was set
+          from = v => (+v > 0 && !unset(r) ? stage(v, r.units) : ''), // some gauges have a nought where no level was set
           spot = place(r.location);
         return {
           id: r.gaugelid,
@@ -134,7 +143,7 @@ export async function rivers() {
   return {
     ...d,
     nocluster: true,
-    colors: d.rows.map(r => LAYERS.rivers.key[STATUS[r.status]?.[1] ?? 2][0]),
+    colors: d.rows.map(r => LAYERS.rivers.key[state(r)?.[1] ?? 2][0]),
     cut: !!j.exceededTransferLimit,
     ...(!rows.length && { text: 'none now' }),
   };
@@ -150,19 +159,45 @@ const COMPANY = {
   SDGE: 'San Diego Gas & Electric',
   SMUD: 'Sacramento Municipal Utility District',
 };
-/* the shortest notes of the crews in whole words */
-const NOTE = [
-  [/TREE CONTACT/i, 'A tree touched the line'],
-  [/WIRE (DOWN|DWN)/i, 'A wire came down'],
-  [/EMERG REPAIRS/i, 'Urgent repairs'],
-  [/B(RO)?KE?N POLE/i, 'A broken pole'],
-  [/B(RO)?KE?N UG EQUIP/i, 'Broken equipment under the ground'],
-  [/REPLA?CE SRVC/i, 'A line to a house is being replaced'],
-  [/REPLA?CE TXFMR/i, 'A transformer is being replaced'],
-  [/PATROLLING|INVESTIG|ANALYZING/i, 'Being looked into'],
-  [/PUBLIC SAFETY|UNSAFE CONDITIONS/i, 'Switched off for safety, because wind could start a fire'],
-];
-export const cutWhy = t => NOTE.find(([re]) => re.test(t || ''))?.[1] || calm(t || '') || 'Not said';
+/* The notes of the crews and the sentences for customers in plain words. The first that fits counts, so the exact ones stand first. */
+const BROKEN = String.raw`\bBR?O?KE?N`,
+  NOTE = [
+    [/\bTREES?\b|VEGETATION/, 'A tree touched the line'],
+    [/WIRE (DOWN|DWN)/, 'A wire came down'],
+    [/POLE FIRE/, 'A pole caught fire'],
+    [RegExp(`${BROKEN} POLE EQ`), 'Broken equipment on a pole'],
+    [RegExp(`${BROKEN} POLE`), 'A broken pole'],
+    [RegExp(`${BROKEN} (UG|UNDERGROUND) EQ`), 'Broken equipment under the ground'],
+    [/\b(UG|UNDERGROUND)\b.* CABLE/, 'A faulty cable under the ground'],
+    [/OVERHEAD .*LINE/, 'A fault in an overhead line'],
+    [/^(NG|BAD) CONNECTION/, 'A bad connection'],
+    [/THI?RD PARTY/, 'Caused by somebody outside the power company'],
+    [/REPLA?CE (SRVC|SERV)/, 'A line to a house is being replaced'],
+    [/REPLA?CE (TXFMR|TRANSF)/, 'A transformer is being replaced'],
+    [/PUBLIC SAFETY|UNSAFE CONDITIONS/, 'Switched off for safety, because wind could start a fire'],
+    [/EMERG\w* REPAIRS/, 'Urgent repairs'],
+    [/LOSS OF SUPPLY/, 'No power came in from another company'],
+    [/\b(PLANNED|SCHEDULED|UPGRADING)\b/, 'Planned work'],
+    [/PIECE OF OUR ELECTRICAL EQUIPMENT|EQUIPMENT (PROBLEM|FAIL)|DAMAGED EQUIPMENT/, 'Faulty equipment'],
+    [/PATROLLING|INVESTIG|ANALYZING|FIND OUT WHAT CAUSED/, 'Being looked into'],
+    [/^(UNKNOWN|NOT (YET )?KNOWN)/, 'Not known yet'],
+  ],
+  SHORT = { BRKN: 'broken', BKN: 'broken', UG: 'underground', OH: 'overhead', EQUIPMNT: 'equipment', DAMGE: 'damaged', DWN: 'down', SRVC: 'service', TXFMR: 'transformer', REPLCE: 'replace', EMERG: 'emergency', MAINT: 'maintenance', VEH: 'vehicle', XARM: 'crossarm' }; // prettier-ignore
+/** Why the power is off. A short note that nobody here knows is shown as the company wrote it, and called that. */
+export function cutWhy(t) {
+  const text = (t || '').trim(),
+    loud = text.toUpperCase(),
+    known = NOTE.find(([re]) => re.test(loud))?.[1];
+  if (known || !text) return known || 'Not said';
+  if (text !== loud) return text;
+  const words = loud.split(/\s+/).map(w => SHORT[w] || w),
+    odd = words.some(
+      w => w === w.toUpperCase() && (w.length < 3 ? !/^(A|AT|BY|IN|IS|OF|ON|OR|TO|NO|UP)$/.test(w) : /^[^AEIOUY]+$/.test(w)),
+    );
+  if (odd) return `${text} (the company’s own short note)`;
+  const said = words.join(' ').toLowerCase();
+  return said[0].toUpperCase() + said.slice(1);
+}
 async function california() {
   const j = await get(CAL, { src: 'Power cuts in California (Cal OES)', ttl: 6e5 });
   if (!j.features) throw new Error('no list');
@@ -198,7 +233,7 @@ export function counties(list, now = Date.now()) {
     x.n++;
     x.homes += r.metersaffected || 0;
     x.from = Math.min(x.from, Date.parse(r.reportedstarttime) || Infinity);
-    if (r.cause) x.why.add(r.cause);
+    if (r.cause) x.why.add(cutWhy(r.cause));
     by.set(k, x);
   }
   return {
@@ -211,7 +246,7 @@ export function counties(list, now = Date.now()) {
       run: calm(r.name.replace(/,\s*\d+$/, '')),
       place: tell([r.county && r.county + ' County', r.state]),
       from: Number.isFinite(from) ? when(from) : '',
-      why: [...why].slice(0, 3).join(', ') || 'Not said',
+      why: [...why].slice(0, 3).join('. ') || 'Not said',
       text: 'The dot stands in the middle of the county, not at the place of the cut.',
       by: ['About this collection', 'https://odin.ornl.gov/'],
     })),
@@ -236,7 +271,7 @@ async function england() {
       place: (r.postcodesaffected || '').split(';').slice(0, 6).join(', '),
       from: british(r.creationdatetime),
       until: british(r.estimatedrestorationdate),
-      why: (r.incidentcategorycustomerfriendlydescription || '').split(/(?<=\.)\s/)[0] || 'Not said',
+      why: cutWhy((r.incidentcategorycustomerfriendlydescription || '').split(/(?<=\.)\s/)[0]),
       by: ['Power cuts of this company', 'https://www.ukpowernetworks.co.uk/power-cut/map'],
     })),
     left: j.results.filter(r => r.powercuttype !== 'Restored').length - rows.length,

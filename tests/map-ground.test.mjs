@@ -1,7 +1,7 @@
 /* global S */ // the map, put on the page by start()
 // The ground of the map: the photo, names, buildings, the scale and how far a search flies.
 import zlib from 'node:zlib';
-import { SLOW, checks, serve, browser, context, open, together } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, phone, together } from './lib.mjs';
 
 const { check, done } = checks('map ground');
 const { base, close } = await serve();
@@ -174,7 +174,11 @@ const jobs = [
             const [z, x, y] = at,
               lon = ((x + 0.5) / 2 ** z) * 360 - 180,
               lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** z))) * 180) / Math.PI,
-              land = z > 9 && lands.find(l => Math.hypot(l[0] - lon, l[1] - lat) < 0.06);
+              side = 360 / 2 ** z,
+              land =
+                z > 9
+                  ? lands.find(l => Math.hypot(l[0] - lon, l[1] - lat) < 0.06)
+                  : z > 4 && Math.abs(lon + 40) < side / 2 && Math.abs(lat - 43) < side / 2 && lands[1]; // an island that is seen from far away
             return { status: 200, contentType: 'application/x-protobuf', body: water(land ? land[2] : 'ocean') };
           },
         },
@@ -202,6 +206,9 @@ const jobs = [
       ['off Portugal', 38.6, -11.6, 12],
       ['Lake Geneva', 46.48, 6.6, 12],
       ['a rock in the Atlantic', 40, -40, 12],
+      ['an island from far away', 43, -40, 6],
+      ['Pyongyang', 39.03, 125.75, 6],
+      ['off Korea', 38.55, 128.7, 12],
     ])
       told[k] = await press(...at);
     for (const [k, v] of Object.entries({
@@ -211,10 +218,112 @@ const jobs = [
       'beside Rome': 'Sea near Italy | Italy, about 25 km',
       'off Portugal': 'Open water | Portugal, about 190 km',
       'Lake Geneva': 'Switzerland',
+      Pyongyang: 'North Korea',
+      'off Korea': 'Sea near South Korea | South Korea, about 25 km',
     }))
       check(`a spot is called what it is: ${k}`, told[k] === v, told[k]);
     check('and no country is made up for a rock', /^A small island \| Portugal, about \d+ km$/.test(told['a rock in the Atlantic']), told); // prettier-ignore
+    check(
+      'an island that is seen from far away is no open water',
+      /^A small island \| /.test(told['an island from far away']),
+      told,
+    );
+    const card = await page.evaluate(() => S.sel.facts.find(f => f[0] === 'Nearest city')?.[1]);
+    check('a card has one name for a country', /\(South Korea\)/.test(card), card);
     check('no errors when spots are pressed', !errs.length, errs);
+    await ctx.close();
+  },
+  /* a press while the relief is on its way: until all of it is there, the way back from a spot misses by some pixels, or by a hundred */
+  async () => {
+    const { ctx, p, errs } = await start({
+      stored: { looks: { hills: false }, camera: { center: [7.66, 45.97], zoom: 12, pitch: 50 } },
+    });
+    await until(p, () => S.map.isStyleLoaded() && !S.map.isMoving());
+    const free = () =>
+      p.evaluate(() => {
+        const { left, top } = S.map.getCanvas().getBoundingClientRect(),
+          q = S.map.project(S.map.getCenter());
+        return [left + q.x + 40, top + q.y + 40];
+      });
+    await p.evaluate(() => {
+      const real = S.map.project.bind(S.map);
+      S.map.project = at => {
+        const q = real(at);
+        q.y += 110;
+        return q;
+      };
+      window.right = () => delete S.map.project;
+    });
+    await p.mouse.click(...(await free()).map((v, i) => v - (i ? 110 : 0)));
+    check('a press on the ground is answered while the relief is on its way', await until(p, () => S.sel), await free());
+    await p.evaluate(() => (S.select(null), S.map.jumpTo({ center: [20, 15], zoom: 0.5, pitch: 0 })));
+    await p.mouse.click(330, 400);
+    await p.evaluate(() => new Promise(requestAnimationFrame));
+    check('one beside the globe still is not', !(await p.evaluate(() => S.sel)));
+    /* Without relief the way back tells exactly what is beside the globe: the sum from how the map is held has to agree. */
+    const other = await p.evaluate(async () => {
+      window.right();
+      const { onGlobe } = await import(new URL('js/map/room.js', document.baseURI).href),
+        { map } = S,
+        out = [];
+      for (const view of [
+        { center: [20, 15], zoom: 0.5, pitch: 0 },
+        { center: [20, 50], zoom: 3, pitch: 0 },
+        { center: [7.66, 75], zoom: 2, pitch: 60 },
+        { center: [7.66, 45.97], zoom: 6, pitch: 80 },
+      ]) {
+        map.setTerrain(null);
+        map.fire('pitchstart', { originalEvent: {} }); // as if tilted by hand, or the map leans as it likes
+        map.jumpTo(view);
+        const { clientWidth: w, clientHeight: h } = map.getContainer(),
+          pad = map.getPadding(),
+          eye = h / 2 / Math.tan((map.getVerticalFieldOfView() * Math.PI) / 360),
+          held = { zoom: map.getZoom(), lat: map.getCenter().lat, pitch: map.getPitch(), eye };
+        const off = [],
+          there = (x, y) => {
+            const q = map.project(map.unproject([x, y]));
+            return Math.hypot(q.x - x, q.y - y) < 3;
+          };
+        let [n, beside] = [0, 0];
+        for (let x = 7; x < w; x += 23)
+          for (let y = 5; y < h; y += 19) {
+            const on = there(x, y);
+            // not at the very edge, where a pixel more or less decides
+            if ([[-4, 0], [4, 0], [0, -4], [0, 4]].some(([a, b]) => there(x + a, y + b) !== on)) continue; // prettier-ignore
+            n++;
+            beside += !on;
+            if (onGlobe(x - (w + pad.left - pad.right) / 2, y - (h + pad.top - pad.bottom) / 2, held) !== on) off.push([x, y]);
+          }
+        out.push([n, beside, off]);
+      }
+      return out;
+    });
+    check('what is beside the globe is worked out right', other.every(([n, beside, off]) => n > 500 && beside > 50 && !off.length), other); // prettier-ignore
+    check('no errors while the relief is on its way', !errs.length, errs);
+    await ctx.close();
+  },
+  /* on a phone a sheet opens over the map, which moves it: what was chosen stays the last thing that is said */
+  async () => {
+    const { ctx, p, errs } = await start({
+        ...phone,
+        stored: { camera: { center: [15, 20], zoom: 5 } },
+      }),
+      said = () => p.locator('.mapview > [aria-live]').innerText();
+    await until(p, () => S.map.isStyleLoaded() && !S.map.isMoving());
+    await p.evaluate(() => {
+      window.moves = 0;
+      S.map.on('moveend', () => window.moves++);
+    });
+    await p.locator('.maplibregl-canvas').focus();
+    await p.keyboard.press('Enter');
+    check('on a phone a spot is told', await until(p, () => /^Selected: /.test(document.querySelector('.mapview > [aria-live]').textContent)), await said()); // prettier-ignore
+    check('and its card moves the map', await until(p, () => window.moves > 0 && !S.map.isMoving()), await said());
+    await p.locator('.maplibregl-canvas').focus();
+    await sleep(1200); // what is in the middle is told a little after the map has stopped
+    check('which is not talked about', /^Selected: /.test(await said()), await said());
+    await p.keyboard.press('ArrowRight');
+    check('until the reader moves it', await until(p, () => /^Middle of the map: [A-Z]\w+, /.test(document.querySelector('.mapview > [aria-live]').textContent)), await said()); // prettier-ignore
+    check('no errors on the phone', !errs.length, errs);
     await ctx.close();
   },
   /* a slow device: somebody goes on to a place before the map can hold anything. Without movement a flight ends at once. */

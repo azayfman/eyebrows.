@@ -152,11 +152,13 @@ for (const [name, ...some] of [
   ['Athens', 'Athens, Greece', 'Athens, Georgia, United States'],
   ['Georgia', 'Georgia, Country', 'Georgia, State, United States'],
   ['Gaza', 'Gaza, Palestine', 'Gaza, Province, Mozambique'],
-  ['Odessa', 'Odessa, Region, Ukraine', 'Odessa, Texas, United States'],
+  ['Odessa', 'Odesa, Ukraine', 'Odesa, Region, Ukraine', 'Odessa, Texas, United States'],
   ['Springfield', 'Springfield, Illinois, United States'],
   ['Red Sea', 'Red Sea, Sea', 'Red Sea, State, Sudan'],
-  ['Congo', 'Democratic Republic of the Congo, Country', 'Republic of the Congo, Country'],
   ['Santa Cruz', 'Santa Cruz, Department, Bolivia'],
+  // the list has them under a longer or another name
+  ['Newcastle', 'Newcastle, Australia', 'Newcastle upon Tyne, United Kingdom'],
+  ['Hanover', 'Hannover, Germany', 'Hanover, Maryland, United States'],
 ]) {
   r = await use('items_near', { place: name });
   const l = (r.bad || '').split('\n- ').slice(1),
@@ -188,6 +190,66 @@ for (const [name, want] of Object.entries({
   r = await use('items_near', { place: name });
   check(`${name} is known`, want.test(r.t) && !r.may.length, r);
 }
+/* names that no place is called exactly: what comes closest is taken when there is one, and told to Claude when there are several */
+for (const [name, want] of Object.entries({
+  'Las Palmas': /^Place: Las Palmas de Gran Canaria, Spain .*Taken for “Las Palmas”/,
+  'Acapulco, Mexico': /^Place: Acapulco de Juárez, Mexico .*Taken for/,
+  'Cebu, Philippines': /^Place: Cebu City, Philippines/,
+  'Khan Younis': /^Place: Khān Yūnis, Palestine/,
+  'Hodeidah, Yemen': /^Place: Al Ḩudaydah, Yemen/,
+  'Palmyra, Syria': /^Place: Tadmur, Syria .*Also called Palmyra\./,
+  'Odesa Oblast': /^Place: Odesa, Region, Ukraine/,
+  'Odessa Oblast, Ukraine': /^Place: Odesa, Region, Ukraine/,
+  'Lvov Oblast': /^Place: Lviv, Region, Ukraine/,
+  'Kharkiv, Kharkiv Oblast, Ukraine': /^Place: Kharkiv, Ukraine/,
+  'Springfield, Greene County, Missouri': /^Place: Springfield, Missouri, United States/,
+  'Tibet Autonomous Region': /^Place: Tibet, Autonomous Region, China/,
+  'Golan Heights': /^Place: Golan Heights, Area, claimed by Israel and Syria/,
+  'Crimea, Ukraine': /^Place: Crimea, Peninsula, claimed by Russia and Ukraine/,
+  'Black Sea, Ukraine': /^Place: Black Sea, Sea/,
+  'Sea of Azov': /^Place: Sea of Azov, Sea/,
+  'Socotra, Yemen': /^Place: Socotra, Island, Yemen/,
+  Chernobyl: /^Place: Chornobyl, Town, Ukraine/,
+  Donbas: /^Place: Donbas, Region, Ukraine/,
+  'Democratic Republic of Congo': /^Place: Democratic Republic of the Congo, Country/,
+  'Goma, Democratic Republic of Congo': /^Place: Goma, Democratic Republic of the Congo/,
+  'Republic of Congo': /^Place: Republic of the Congo, Country/,
+  'Bosnia & Herzegovina': /^Place: Bosnia and Herzegovina, Country/,
+  'Trinidad & Tobago': /^Place: Trinidad and Tobago, Country/,
+  Falklands: /^Place: Falkland Islands/,
+  'Islamic Republic of Iran': /^Place: Iran, Country/,
+  "People's Republic of China": /^Place: China, Country/,
+  'Republic of Georgia': /^Place: Georgia, Country/,
+  'State of Georgia': /^Place: Georgia, State, United States/,
+})) {
+  r = await use('items_near', { place: name });
+  check(`${name} is found without asking`, want.test(r.t) && !r.may.length, r);
+}
+for (const [name, ...some] of [
+  ['Frankfurt, Germany', 'Frankfurt am Main, Germany', 'Frankfurt (Oder), Germany'],
+  ['Newcastle, UK', 'Newcastle upon Tyne, United Kingdom', 'Newcastle under Lyme, United Kingdom'],
+  ['Congo', 'Democratic Republic of the Congo, Country', 'Republic of the Congo, Country'],
+  ['Korea', 'Republic of Korea, Country', 'Dem. Rep. Korea, Country'],
+  ['Kivu', 'North Kivu, Province, Democratic Republic of the Congo', 'Lake Kivu, Lake'],
+  ['northern Iraq', 'Iraq, Country'],
+]) {
+  r = await use('items_near', { place: name });
+  const l = (r.bad || '').split('\n').flatMap(x => (x.startsWith('- ') ? [x.slice(2)] : [])),
+    each = [];
+  for (const o of l) each.push(await use('items_near', { place: o }));
+  check(
+    `${name}: Claude is given the names that come close, and each leads to one`,
+    some.every(s => l.includes(s)) && !r.may.length && each.every((e, i) => e.t?.startsWith(`Place: ${l[i]} (`)),
+    [r, each.map(e => e.t?.slice(0, 80) || e)],
+  );
+  check(
+    `and the reader sees what happened with ${name}`,
+    /No place is called just .* so Claude was asked/.test(r.said.at(-1)),
+    r,
+  );
+}
+r = await use('items_near', { place: 'Frankfurt, Germany' }, false);
+check('asked for once more, it is another place, and the reader is asked', /Frankfurt, Germany/.test(r.may[0]), r);
 r = await use('items_near', { place: 'Athens, Georgia' });
 check('the reader sees which one was looked at', /of Athens, Georgia, United States: /.test(r.said.at(-1)), r);
 r = await p.evaluate(async () => {
@@ -195,8 +257,9 @@ r = await p.evaluate(async () => {
     { countryFinder } = await import(new URL('js/fusion/names.js', document.baseURI)),
     all = await countries(),
     land = countryFinder(all),
+    as = ['long', 'short'].map(style => new Intl.DisplayNames('en', { type: 'region', style })),
     out = [];
-  for (const n of new Set(all.filter(c => c.a2 !== '-99').flatMap(c => [c.n, land.name(c.a2)]))) {
+  for (const n of new Set(all.filter(c => c.a2 !== '-99').flatMap(c => [c.n, land.name(c.a2), ...as.map(d => d.of(c.a2))]))) {
     const x = await window.use('items_near', { place: n }, false);
     if (x.may.length || !(x.t || /\n- /.test(x.bad))) out.push([n, x]);
   }

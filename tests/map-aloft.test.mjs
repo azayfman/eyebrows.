@@ -99,8 +99,14 @@ const jobs = [
     const { ctx, p, errs, asked } = await start(() => (n++ < 2 ? there(412) : new Promise(r => (free = () => r(there(411))))));
     await until(p, () => S.viewData.planes?.n === 2);
     await p.evaluate(() => S.map.jumpTo({ center: [-73.9, 40.7], zoom: 5 }));
-    await until(p, () => S.state.planes.at !== 0 && S.state.planes.got && !S.state.planes.asking);
+    for (let i = 0; i < 300 && asked.length < 2; i++) await p.waitForTimeout(100); // it asks a moment after the move
+    await until(p, () => S.state.planes.got && !S.state.planes.asking);
     await p.waitForFunction(() => !S.map.isMoving() && S.map.loaded());
+    // the area is drawn a moment after the answer
+    await p.waitForFunction(() => {
+      const area = [...document.querySelectorAll('.side.r .panel')].find(x => /In this area/.test(x.textContent));
+      return area && !/Still loading/.test(area.textContent);
+    });
     n = 2; // from now on the source takes its time
     const before = asked.length;
     await p.evaluate(() => {

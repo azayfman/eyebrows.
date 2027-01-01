@@ -1,7 +1,10 @@
 // The search of the Universe while its parts are still arriving: whoever types M1 at the first picture gets the Crab Nebula all the same,
 // not the Sombrero Galaxy (M104), which is there earlier.
+import fs from 'node:fs/promises';
 import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-early');
+// the orbits of satellites are good for some weeks only: the page starts on the day that those in the repository are of
+const clock = JSON.parse(await fs.readFile(new URL('../data/orbiting.json', import.meta.url))).updated;
 
 // files that wait until the test lets them go
 const LATE = {
@@ -28,7 +31,7 @@ async function early(hash, opts) {
     site = await serve(async rel => {
       await Object.values(gates).find(g => g.files.includes(rel))?.free;
     }),
-    ctx = await context(br, { reducedMotion: 'reduce', ...opts });
+    ctx = await context(br, { reducedMotion: 'reduce', clock, ...opts });
   await ctx.addInitScript(() => {
     localStorage.setItem('hb.universe.level', '"low"');
     localStorage.setItem('hb.universe.met', 'true');

@@ -704,7 +704,7 @@ const again = await p.evaluate(async () => {
   return {
     n: ok.files.length,
     bad: ok.bad,
-    text: ok.texts.get('case.json'),
+    text: ok.text,
     same: await ok.files[0].blob.text(),
     type: ok.files[0].type,
     no: no.bad,

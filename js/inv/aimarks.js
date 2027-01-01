@@ -1,10 +1,14 @@
 // The notes that picture programs with AI leave in a file: the words somebody typed, the model, the settings.
 // Reads the text pieces of PNG, JPEG, WebP and GIF files itself, because the bundled reader skips most of them.
+import { inflate } from './inflate.js';
 const latin = b => new TextDecoder('latin1').decode(b),
   bytes = async (f, a, b) => new Uint8Array(await f.slice(a, b).arrayBuffer()),
   MOST = 4e6; // a single note longer than this is not read
-const unpack = async b =>
-  new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const unpack = async b => {
+  const t = await inflate(new Blob([b]), 'deflate', 8 * MOST);
+  if (!t) throw new Error('too large');
+  return t.arrayBuffer();
+};
 
 /** A camera's user comment: eight bytes name the alphabet, then comes the text. */
 export function comment(v) {

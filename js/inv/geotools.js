@@ -298,10 +298,10 @@ export async function readShapes(f) {
   let text,
     data = f;
   if ((await f.slice(0, 2).text()) === 'PK') {
-    const inside = await unzip(f, MOST),
-      name = [...inside.keys()].find(n => /\.kml$/i.test(n));
-    if (!name) throw new Error('There is no KML file inside this ZIP file.');
-    data = inside.get(name);
+    // pictures and other files beside it do not matter
+    const [kml] = (await unzip(f, { only: /\.kml$/i, most: MOST })).values();
+    if (!kml) throw new Error('There is no KML file inside this ZIP file.');
+    data = kml;
   }
   text = (await data.text()).replace(/^\ufeff/, '');
   let g;

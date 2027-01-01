@@ -1,5 +1,6 @@
 // Looks into files on this device: what kind they are, what they say about themselves, and whether two pictures are the same.
 import { h } from '../core/dom.js';
+import { inflate } from './inflate.js';
 import { inverse, lay, reads } from './match.js';
 import { insidePicture, isRaw, rawStart, tiffKind } from './raw.js';
 
@@ -156,10 +157,11 @@ function pdfText(s, i) {
   if (out.startsWith('\xef\xbb\xbf')) return new TextDecoder().decode(bytes.subarray(3));
   return out;
 }
-const inflate = async bytes =>
-  new TextDecoder('latin1').decode(
-    await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(),
-  );
+const unpack = async bytes => {
+  const b = await inflate(new Blob([bytes]), 'deflate', 64e6);
+  if (!b) throw new Error('too large');
+  return new TextDecoder('latin1').decode(await b.arrayBuffer());
+};
 /** Object number n of a PDF as text, also when it is packed together with others. */
 async function pdfObject(s, n) {
   const at = [...s.matchAll(new RegExp(`(?:^|[\\r\\n\\s])${n}\\s+\\d+\\s+obj\\b`, 'g'))].at(-1);
@@ -172,7 +174,7 @@ async function pdfObject(s, n) {
     if (from < 0 || to < 0 || !first || !/FlateDecode/.test(dict)) continue;
     const a = from + (s[from + 6] === '\r' ? 8 : 7);
     try {
-      const t = await inflate(Uint8Array.from(s.slice(a, to), c => c.charCodeAt(0))),
+      const t = await unpack(Uint8Array.from(s.slice(a, to), c => c.charCodeAt(0))),
         nums = t.slice(0, first).trim().split(/\s+/).map(Number);
       for (let i = 0; i < nums.length; i += 2)
         if (nums[i] === n) return t.slice(first + nums[i + 1], nums[i + 3] == null ? undefined : first + nums[i + 3]);

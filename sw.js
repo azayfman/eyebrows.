@@ -108,6 +108,7 @@ const FILES = [
   'js/inv/drafts.js',
   'js/inv/drawn.js',
   'js/inv/evidence.js',
+  'js/inv/inflate.js',
   'js/inv/files.js',
   'js/inv/geofiles.js',
   'js/inv/geoint.js',

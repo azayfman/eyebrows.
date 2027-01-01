@@ -54,11 +54,16 @@ const { check, done } = checks('phone'),
         stuck.push(...(await deaf()).map(c => `${k}: ${c}`));
       }
     check(`phone ${r}: all that scrolls takes touches`, !stuck.length, stuck);
-    if (r.includes('investigate'))
+    if (r.includes('investigate')) {
+      await p.locator('.tabbar button').tap();
+      const l = await p.locator('.menu button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().height));
       check(
-        'phone: Investigate tabs can be seen',
-        await p.evaluate(() => document.querySelector('.subbar .tabs').clientWidth > 300),
+        'phone: all parts of Investigate are in one menu, large enough for a finger',
+        l.length === 15 && Math.min(...l) >= 40,
+        l,
       );
+      await p.keyboard.press('Escape');
+    }
     await p.close();
   }
 }

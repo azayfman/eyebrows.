@@ -73,6 +73,7 @@ export function results(title) {
   let root = null, // { kind, label, given: details that came with a chosen entry, lat, lon }
     ids = [], // the lookups of this search, in the order they are listed
     chosen = null, // { label, facts, id, src }: the entry that the person said is the right one
+    unfold = false, // the list of further sources was opened
     view = 0, // 0 all, or only the results that are this sure
     turn = {}; // the search on screen; the answers to an earlier one are dropped
   /* id -> { rows, facts, note, deeper, failed, error, how, el, on }
@@ -381,7 +382,7 @@ export function results(title) {
       more.length > 0 &&
         h(
           'details',
-          { class: 'grp more', open: nothing },
+          { class: 'grp more', open: nothing || unfold, ontoggle: e => e.target.isConnected && (unfold = e.target.open) },
           h('summary', `More sources: ${plural(more.length, 'lookup')} not asked yet`),
           h(
             'div',
@@ -593,6 +594,7 @@ export function results(title) {
     root = { kind, label, why, looked: new Map(), given: pick?.facts || given || {} };
     ids = [...which];
     view = 0;
+    unfold = false;
     found.clear();
     waiting.clear();
     list.replaceChildren();

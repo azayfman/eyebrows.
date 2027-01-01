@@ -166,6 +166,21 @@ const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/c
       !own.some(n => /^(Kepler|K2|WASP|TOI|HAT|HD 114082|Wendelstein)/.test(n)),
     [own.length, own.slice(0, 40)],
   );
+  // where the archive has no heat for a photographed planet, or only what its star gives it, the other catalogue and papers often have it
+  const known = {
+      'Ross 458 c': 695,
+      'HN Pegasi b': 1130,
+      'HIP 99770 b': 1300,
+      '2MASS J02192210-3925225 b': 1683,
+      'PZ Telescopii b': 2700,
+      'AB Pictoris b': 1750,
+      'HD 100546 b': 1028,
+      'SR 12 AB c': 2600,
+      '2MASS J04414489+2301513 b': 1800,
+      'USco CTIO 108 b': 2350,
+    },
+    cool = Object.entries(known).filter(([n, t]) => planets.get(n)?.[13] !== t);
+  check('planets that were photographed are as hot as they were measured to be', !cool.length, cool);
   // HD 40307 b weighs at least four Earths. The archive's "at most 1,189" only says what could not be ruled out
   check('what is only known not to be a giant is none', planets.get('HD 40307 b')[11] < 10, planets.get('HD 40307 b'));
   const names = json('stars-names.json.gz'),
@@ -332,17 +347,26 @@ check('a limit is told as a limit', /^at most 4,?460/.test(tell[0]) && /^at leas
 // "a year there takes 3.7 years" and "so close to its star that iron can be gas" cannot both be true
 const odd = await uni(async U => {
   const x = U.items.find('planet:Gaia-14 AB b'),
-    all = [];
+    all = [],
+    heat = [];
   for (const k of U.items.kinds())
     if (/^world-/.test(k.id))
       for (const w of await U.items.list(k.id, 0, 1e4))
-        for (const f of await w.facts(U.days())) if (/undefined|null|NaN/.test(f.join())) all.push(w.name + ': ' + f.join());
-  return { kind: x.kind, facts: Object.fromEntries(await x.facts(U.days())), all };
+        for (const f of await w.facts(U.days())) {
+          if (/undefined|null|NaN/.test(f.join())) all.push(w.name + ': ' + f.join());
+          if (f[0] === 'Temperature' && !/^[\d,]+ °C, /.test(f[1])) heat.push([w.name, f[1]]);
+        }
+  return { kind: x.kind, facts: Object.fromEntries(await x.facts(U.days())), all, heat };
 });
 check(
   'the distance of a planet goes with its year, even where the archive holds a slip',
   odd.kind === 'world-giant' && /^2\.\d+ × the way/.test(odd.facts['Distance from its star']),
   odd,
+);
+check(
+  'where no heat is known, the catalogue is said to have none, not that nobody has measured it',
+  odd.heat.length < 30 && odd.heat.every(([, t]) => /^not in the catalogue/.test(t)),
+  odd.heat,
 );
 check('no row of any planet has a gap in it', !odd.all.length && / Gaia /.test(odd.facts.Found), [
   odd.all.length,

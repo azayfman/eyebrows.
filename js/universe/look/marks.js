@@ -17,7 +17,7 @@ const KIND = {
 /** All rows of the list, loaded once. */
 const rows = U =>
   kept(U, 'great', () =>
-    U.load('core/galaxies-great.json.gz?v=2', 'json').then(({ fields, list }) =>
+    U.load('core/galaxies-great.json.gz?v=3', 'json').then(({ fields, list }) =>
       list.map(g => Object.fromEntries(fields.map((f, i) => [f, g[i]]))),
     ),
   );

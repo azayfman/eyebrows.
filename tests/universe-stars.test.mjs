@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
 import { absOfSize, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
+import { BURST, PASSING } from '../scripts/universe/milkyway-known.mjs';
 import { SLOW, browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
@@ -209,14 +210,83 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     [92400, 'PNG051.4+09.6'],
     [3678, 'NGC246'],
     [1041, 'NGC40'],
+    [96295, 'PNG064.7+05.0'],
+    [38430, 'Sh2-311'], // V402 Puppis in NGC 2467
+    [26237, 'Sh2-279'], // 42 Orionis in the Running Man Nebula
+    [88943, 'IC4685'],
+    [103763, 'NGC7023'], // the star of the Iris Nebula
+    [100289, 'HII078.869+02.768'], // V1685 Cygni
+    [81100, 'NGC6164'], // the star of the Dragon's Egg
+    [112470, 'Sh2-142'], // DH Cephei and the Wizard
+    [26816, 'NGC2023'],
+    [88705, 'IC4678'],
+    [26902, 'Sh2-232'],
+    [26327, 'NGC1999'], // V380 Orionis
+    [3401, 'vdB4'], // V594 Cassiopeiae
+    // these are not in the catalogue of Hipparcos and go by their names
+    ['Herschel 36', 'M8'],
+    ['HD 38563 N', 'M78'],
+    ['V361 Cephei', 'NGC7129'],
+    ['HD 228789', 'vdB130'],
+    ['CD-38 11636 B', 'Sh2-3'],
+    ['HD 253247', 'Sh2-254'],
   ]) {
     const n = neb.find(n => n[0] === id),
       g = LIST.find(g => g.id === id),
       [p, r] = g ? [fromRaDec(g.ra, g.dec, g.d), g.r] : [fromRaDec(n[4], n[5], n[6]), n[8]],
-      apart = Math.hypot(...where(star).map((v, i) => v - p[i]));
+      // (Hipparcos counts its stars, so a number is one of those)
+      own = names.more.find(m => m[1] === star || m[2].includes(star)),
+      from = star > 0 ? where(star) : own ? own.slice(3, 6) : [NaN, NaN, NaN],
+      apart = Math.hypot(...from.map((v, i) => v - p[i]));
     if (!(apart < r * 1.1)) off.push([star, id, 'parsecs apart', apart, 'radius', r]);
   }
   check('the stars that light a nebula or have thrown it off stand in it', !off.length, off);
+  // And the rule behind it, for all of them: a hot star makes the gas around it glow. One that stands in a cloud for the eye has to stand in it
+  // in space as well, or somebody has looked at it and written down that it only stands in front or behind (PASSING in milkyway-known.mjs).
+  // Large clouds are left out, where hot stars stand before and behind all over the sky, and what an explosion has left
+  {
+    const clouds = [
+        ...LIST.filter(g => !BURST.includes(g.id)).map(g => [g.id, fromRaDec(g.ra, g.dec, g.d), g.r]),
+        ...neb.filter(n => n[3] < 2 && !LIST.some(g => g.id === n[0])).map(n => [n[0], fromRaDec(n[4], n[5], n[6]), n[8]]),
+      ]
+        .map(([id, p, r]) => ({ id, p, r, d: Math.hypot(...p), wide: (Math.atan(r / Math.hypot(...p)) * 180) / Math.PI }))
+        .filter(c => c.wide <= 2),
+      lone = [];
+    let inside = 0;
+    for (const [hip, i] of row) {
+      if (num(4 + N * 14, N, 2, i, b => b.readUInt16LE()) < 20000) continue;
+      const at = where(hip),
+        d = Math.hypot(...at);
+      for (const c of clouds) {
+        if (Math.abs(at[2] / d - c.p[2] / c.d) > 0.04 || angle(at, c.p) > c.wide) continue;
+        inside++;
+        if (Math.abs(d - c.d) > c.r * 1.05 && !PASSING[c.id]?.includes(hip)) lone.push([hip, d, c.id, c.d, 'radius', c.r]);
+      }
+    }
+    check('no hot star stands in a nebula for the eye only, unless that is known', inside > 150 && !lone.length, [inside, lone]);
+    // those that came from the large files of Gaia are taken out there, or they would be there twice
+    const ids = new Map(),
+      gone = new Set(
+        index.out.map(([no, i]) => {
+          const [, file, from] = index.cubes[no];
+          if (!ids.has(file)) ids.set(file, read(`stars/ids/${file}.bin.gz`));
+          const b = ids.get(file),
+            id = Buffer.from(Array.from({ length: 8 }, (_, j) => b[(j * b.length) / 8 + from + i]));
+          return 'gaia:' + id.readBigUInt64LE();
+        }),
+      ),
+      lost = names.placed.filter(id => !gone.has(id) || !names.more.some(m => m[0] === id && m[1]));
+    check(
+      'a faint star that was moved into its nebula has a name and is there once',
+      names.placed.length > 40 && !lost.length,
+      lost,
+    );
+  }
+  // these make their clouds glow, and the catalogue had some of them down as white or blue stars that are far too cool for it
+  const faint = [38430, 88943, 56890, 34297, 26237, 4121, 36369].filter(
+    h => num(4 + N * 14, N, 2, row.get(h), b => b.readUInt16LE()) < (h === 26237 ? 20000 : 30000),
+  );
+  check('the stars that make a cloud glow are hot enough for it', !faint.length, faint);
   const wr = where(94289),
     shell = neb.find(n => n[0] === 'Sh2-80'),
     beside = Math.hypot(...fromRaDec(shell[4], shell[5], shell[6]).map((v, i) => v - wr[i]));
@@ -329,6 +399,22 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
     kinds,
   );
   check('a heavy star behind dust is no white dwarf', kindOf(-1.1, 37222) === 'dwarf' && kindOf(-0.3, 31400) === 'dwarf');
+  // "as small as the Earth" stood over sizes of up to five Suns
+  const large = [],
+    spectra = new Map(names.names.map(n => [n[0], n[3]]));
+  let small = 0;
+  for (const [hip, i] of row) {
+    const id = 'star:' + hip,
+      [r, , , t] = names.facts[id] || [],
+      heat = t || num(4 + N * 14, N, 2, i, b => b.readUInt16LE()),
+      abs = num(4 + N * 12, N, 2, i, b => b.readInt16LE()) / 100 + 5 - 5 * Math.log10(Math.hypot(...where(hip))),
+      size = r || radius(abs, heat),
+      sp = spectra.get(hip);
+    if ((names.notes[id]?.[2]?.kind || kindOf(r ? absOfSize(r, heat) : abs, heat, sp)) !== 'white') continue;
+    small++;
+    if (size > 0.05) large.push([hip, size]);
+  }
+  check('what is called a white dwarf is as small as one', small > 10 && !large.length, [small, large]);
 }
 
 /* ---- in the page ---- */
@@ -403,6 +489,35 @@ const look = async () => {
     told[2]?.[1] === 'Enif' && told[3]?.[1] === 'Unukalhai',
     told,
   );
+  // the temperature of every star follows the choice between Celsius and Fahrenheit, and the core of a dying star is no white dwarf yet
+  const heat = await uni(
+    p,
+    `const { setUnits } = await import('./js/core/units.js'), { told, local } = await import('./js/astro/lengths.js'), out = {};
+     for (const us of [false, true]) {
+       setUnits(us);
+       for (const id of ['sun', 'star:32349', 'star:27989', 'star:100', 'star:96295', 'star:1041', 'star:36369', 'star:3678']) {
+         const x = await U.items.find(id), f = Object.fromEntries(told(await x.facts(0)));
+         (out[id] ??= []).push([f.Temperature, f.Kind, f.Size, local(x.text)]);
+       }
+       const x = (await U.items.search('WR 102', 1))[0]; (out.hottest ??= []).push([local(x.text)]);
+     }
+     setUnits(false); return out;`,
+  );
+  const scale = Object.entries(heat).filter(
+    ([, [c, f]]) =>
+      /[\d)] K\b|kelvin|°F/.test(c.join()) || !/°C/.test(c.join()) || /°C| K\b/.test(f.join()) || !/°F/.test(f.join()),
+  );
+  check('the heat of a star is given in Celsius, or in Fahrenheit when that is chosen', !scale.length, scale);
+  check(
+    'the Sun is 5,500 °C or 9,900 °F hot',
+    /^5,500 °C .*15\.7 million °C/.test(heat.sun[0][0]) && /^9,900 °F .*28\.3 million °F/.test(heat.sun[1][0]),
+    heat.sun,
+  );
+  const cores = ['star:96295', 'star:1041', 'star:36369'].filter(
+    id => !/^Core of a dying star/.test(heat[id][0][1]) || /estimated/.test(heat[id][0][2]) || !(parseFloat(heat[id][0][2]) < 2),
+  );
+  check('the stars that throw off a nebula are cores of dying stars, in their measured size', !cores.length, heat);
+  check('and none of them is as small as the Earth', !/White dwarf/.test(heat['star:3678'][0][1]), heat['star:3678']);
   const sky = await uni(
     p,
     `U.choose(null); U.cam.at = { a: U.anchor('sun'), p: [0, 1e10, 0] }; const s = U.items.find('star:27989'), v = U.rel(s.at(0)), n = Math.hypot(...v), dir = v.map(x => x / n);

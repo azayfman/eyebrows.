@@ -34,7 +34,7 @@ import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
 import { risky } from './risky.js';
 import { howto } from './howto.js';
-import { showCase } from './onmap.js';
+import { showCase, viewOf } from './onmap.js';
 import { openSample } from './sample.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
 /** Goes to the world map. A section of the map that opens lets go of what was chosen, so it is opened before anything is shown. */
@@ -47,8 +47,9 @@ const worldMap = async () => {
 export const toMap = async n => {
   const way = routeOf(n);
   if (way) return wayToMap(n.label, way);
-  const S = await worldMap();
-  S.go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
+  const view = await viewOf(n),
+    S = await worldMap();
+  S.go({ name: n.label, sub: (view.area && n.facts.Kind) || kindName(n.kind), lat: n.lat, lon: n.lon, ...view });
 };
 /** Opens the part that lists all the app knows around a place. */
 const aroundIt = async n => {

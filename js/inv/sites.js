@@ -484,11 +484,63 @@ export function endOf(text) {
 }
 const SITES = new WeakMap(),
   isArea = x => !!countryOf(x) || STATE_NAMES.has(words(x)) || PROVINCE_NAMES.has(words(x));
-/** The addresses that one detail has, each as endOf() gives it. “Oslo, Norway; Houston, TX” are two, and “Offices: Delaware, Ohio” as well. */
+/* Here a place is not the one where somebody sits: “Incorporated in: Delaware”. */
+export const BY_LAW = /\b(?:law|registered|incorporat\w*|jurisdiction|nation\w*|citizen\w*)\b/i;
+/* A detail with the one address of an item, and those that can stand beside it: “City: London”, “Country: Canada”. */
+const MAIN =
+    /^(?:(?:main|postal|legal|business|registered|head) )?(?:address|street|city|town|municipality|village|suburb|place|seat|location|office|headquarters|residence|hometown|home)\b(?! \d)/i,
+  BESIDE = {
+    town: /^(?:city|town|municipality)\b/i,
+    state: /\b(?:state|province|region)\b/i,
+    zip: /^(?:post ?code|postal code|zip(?: ?code)?|plz)$/i,
+    land: /\bcountry\b/i,
+  };
+/** What stands beside one detail in others: { town, state, zip, land }, as the end of an address has them, or null. */
+function besides([n, key], text) {
+  if (key ? !MAIN.test(key) : n.kind !== 'place') return null;
+  const has = {},
+    // “Bavaria”, and not “EMEA”
+    area = (k, v) => {
+      const [s] = sitesOf([n, k, v]);
+      return s?.st ? `US-${s.st}` : s?.prov || (isProvince(v) ? v : '');
+    };
+  for (const [k, v] of Object.entries(n.facts))
+    for (const w in BESIDE)
+      if (!has[w] && k !== key && BESIDE[w].test(k) && !BY_LAW.test(k) && BIRTH.test(k) === BIRTH.test(key) && v)
+        has[w] = w === 'state' ? area(k, String(v)) : w !== 'land' || IN_BRITAIN.test(words(v)) ? String(v) : landSaid([n, k, v]);
+  if (TOWN_KEY.test(key) || (has.town && ` ${words(text)} `.includes(` ${words(has.town)} `))) has.town = '';
+  return has.town || has.state || has.zip || has.land ? has : null;
+}
+/**
+ * The addresses that one detail has, each as endOf() gives it. “Oslo, Norway; Houston, TX” are two, and “Offices: Delaware, Ohio” as well.
+ * One that does not say its country is read with what the other details say: “Address: 5 High Street, Perth” and “Country: Australia”.
+ */
 export function sitesOf(p) {
   if (SITES.has(p)) return SITES.get(p);
+  const text = String(placeIn(p) || '');
+  let out = readSites(p, text);
+  const [one] = out,
+    more = out.length === 1 && !one.st && !one.prov && besides(p, text),
+    land = one?.land || countryOf(text),
+    // “City: Lebanon” and “Country: United States”: also the name of a town there
+    isTownThere = () =>
+      townsNamed(bareTown(one.left.at(-1) || one.town)).some(c => c[1] === codeOf(more.land || '') && codeOf(land) !== c[1]);
+  if (more && (!land || isTownThere())) {
+    const { town, state, zip, land } = more,
+      end = [town, [state, zip].filter(Boolean).join(' '), land].filter(Boolean).join(', ');
+    // “City: Delaware” stays a town with “Country: United States”
+    if (!(one.twin && !state)) out = readSites([p[0], p[1], `${text}, ${end}`]);
+    for (const x of out) {
+      if (!x.st && !x.prov) x.land ||= countryOf(land || '');
+      // “Address: 5 rue Neuve” and “Country: Luxembourg” do not say that it is in the town of Luxembourg
+      x.own = text;
+    }
+  }
+  SITES.set(p, out);
+  return out;
+}
+function readSites(p, text = String(p[2])) {
   const [, key, value] = p,
-    text = String(placeIn(p) || ''),
     out = [],
     /** The country that one of several addresses says. */
     saidBy = x => landSaid([p[0].kind === 'country' ? p[0] : { kind: 'place' }, key, x]),
@@ -503,7 +555,6 @@ export function sitesOf(p) {
     // the register of legal entities always ends with the country
     const land = codeName(text.slice(-2)),
       site = /^(?:US|CA|AU)$/.test(text.slice(-2)) ? endOf(text.slice(0, -2) + { US: 'USA', CA: 'Canada', AU: 'Australia' }[text.slice(-2)]) : { ...endOf(text.slice(0, -4)), st: '', prov: '', may: [], lands: [], either: false, land }; // prettier-ignore
-    SITES.set(p, [site]);
     return [site];
   }
   // names of states and countries side by side are a list, but “Delaware, Ohio” under “Address” is a town
@@ -556,7 +607,6 @@ export function sitesOf(p) {
     if (!one.st && !one.prov && !one.may.length && !one.lands.length)
       one.land ||= (land !== USA && land) || landByPost(one.text) || landByZip(one.text) || landByRegion(one.left);
   }
-  SITES.set(p, out);
   return out;
 }
 /* Countries that stand in front of another one in an address: “Kowloon, Hong Kong, China”. */

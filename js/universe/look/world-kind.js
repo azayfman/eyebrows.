@@ -226,7 +226,7 @@ export function describe(g, w) {
   const one = KINDS[g.kind][1],
     what =
       w.known && !w.known.r && !w.known.m ? `Nobody knows how large or heavy it is. Here it is taken for a${one.slice(1)}` : one,
-    year = w.days ? ` A year there takes ${span(w.days)}.` : '';
+    year = w.days && w.known?.orbit !== false ? ` A year there takes ${span(w.days)}.` : '';
   return `${what}.${year} ${LIKE[g.type]}`;
 }
 export { n3 };

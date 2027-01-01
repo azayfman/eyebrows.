@@ -506,9 +506,11 @@ function goesWith(group, x) {
   const a = group.at(-1),
     [m, n] = [sizeOf(a), sizeOf(x)];
   if (group.includes(x)) return true;
-  // “Miami, Oklahoma” is a small town, whatever the large one is called
+  // “Miami, Oklahoma” is a small town, whatever the large one is called, and “León, Mexico” one of several. “Tokyo, Singapore” are two
   if (m < n)
-    return m > 0 ? !!countryOf(x) && countryOf(x) === landOfArea(areaOf(a)) : n === 1 || lies(a.replace(CITY, ''), x) !== false;
+    return m > 0
+      ? !!countryOf(x) && countryOf(x) === landOfArea(areaOf(a))
+      : lies(a.replace(CITY, ''), x) !== false || !townsNamed(x).some(c => c[1] === codeOf(x));
   if (m > n) return group.length < 2 && (m < 2 || n !== 1 || countryOf(a) === landOfArea(areaOf(x))) && lies(x, a) === true;
   // “Georgia, USA”, “Kreuzberg, Berlin”
   return m === 2 ? a === 'georgia' && countryOf(x) === USA : m < 1 && inside(a.replace(CITY, ''), x) === true;
@@ -1265,6 +1267,7 @@ const DOUBT = {
   capital: '“Washington” can be the US state or the capital, Washington, DC',
   town: 'Only the town is written there, and not the country or state',
   part: 'It is in New York City, and nothing says in which part of it',
+  name: 'Only the name says it, and nothing else says where that is',
   land: 'The town has the name of the country or state around it, and nothing says which of them is meant',
 };
 /** What one item has of a kind in its details: “Address: 1 High Street”. word: how the question calls the kind. */

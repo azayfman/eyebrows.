@@ -61,6 +61,8 @@ const DISCS = {
   'HR 8799': [110, 380, 0.05, 4200],
   'Epsilon Eridani': [48, 78, 0.05, 4000],
 };
+// How far from its star a planet was photographed, in AU, where the archive has neither that nor its year: Wu and others 2022
+const WIDE = { 'SR 12 AB c': 980 };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
   unit = v => {
     const n = length(v) || 1;
@@ -162,7 +164,7 @@ export default {
           tail,
           also,
           P,
-          a,
+          told,
           e,
           w,
           inc,
@@ -184,6 +186,7 @@ export default {
         name = nameOf(s.name, tail),
         rnd = dice('orbit ' + name),
         sun = s.star_,
+        a = told || WIDE[name],
         // the year is what was watched and the distance is worked out, so a distance that cannot be right, and the light and warmth that
         // were worked out from it, do not count. Where a planet only bent the light of a star both are guesses
         slip = data.how[how] !== 'Microlensing' && !goes(P, a, s.star[2]),
@@ -199,6 +202,7 @@ export default {
           known: {
             P: !!P,
             a: !!a && !slip,
+            orbit: !!(P || a), // where there is neither, one is made up so that the planet can be drawn
             r: r ? ['yes', '', 'least', 'most'][rGuess || 0] : '',
             m: m ? ['yes', 'least', '', 'most'][mGuess || 0] : '',
             phase: transit != null || close != null,
@@ -355,7 +359,8 @@ export default {
       if (s.made) made.push(s.made);
       else {
         made.push(x.note.made || BARE);
-        if (!x.known.phase) made.push('Where it is on its orbit today is not known either.');
+        if (!x.known.orbit) made.push('Nobody knows how far from its star it goes round: the orbit here is made up as well.');
+        else if (!x.known.phase) made.push('Where it is on its orbit today is not known either.');
       }
       let last;
       return (x.item = {
@@ -446,10 +451,10 @@ export default {
           ? `measured as ${n3(g.told)} × the Earth, but nothing is that dense. A planet of its size has about ${n3(g.m)}`
           : `${limit[x.known.m] || ''}${n3(g.told)} × the Earth${s.made || x.known.m ? '' : x.known.r ? ' (worked out from its size)' : ' (not known, assumed)'}`,
       );
-      add('A year there', (x.least & 1 ? limit.least : '') + span(x.days));
-      add('Distance from its star', (x.least & 2 ? limit.least : '') + way(x.a * AU));
+      add('A year there', x.known.orbit ? (x.least & 1 ? limit.least : '') + span(x.days) : 'not known');
+      add('Distance from its star', x.known.orbit ? (x.least & 2 ? limit.least : '') + way(x.a * AU) : 'not known');
       if (x.e > 0.15) add('Its orbit', `stretched: from ${way(x.a * (1 - x.e) * AU)} to ${way(x.a * (1 + x.e) * AU)}`);
-      if (!s.star_.dead) add('Light', g.light < 0.001 ? 'almost none' : `${n3(g.light)} × what the Earth gets`);
+      if (!s.star_.dead && x.known.orbit) add('Light', g.light < 0.001 ? 'almost none' : `${n3(g.light)} × what the Earth gets`);
       if (x.glows)
         add(
           'Temperature',
@@ -457,8 +462,8 @@ export default {
             ? `${n3(Math.round(x.heat - 273))} °C, ${x.heat > 600 ? 'still hot from its birth' : 'most of it left from its birth'}`
             : 'not in the catalogue. Planets that can be photographed mostly still glow from their birth',
         );
-      else if (!s.star_.dead) add('Temperature without air', `${n3(Math.round(g.teq - 273))} °C`);
-      if (g.locked) add('Day and night', 'one side probably always faces the star');
+      else if (!s.star_.dead) add('Temperature without air', !x.known.orbit ? 'not known' : `${n3(Math.round(g.teq - 273))} °C`);
+      if (g.locked && x.known.orbit) add('Day and night', 'one side probably always faces the star');
       if (x.long > 1)
         add(
           'Shape',

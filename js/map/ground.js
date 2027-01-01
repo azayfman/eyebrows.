@@ -1,5 +1,5 @@
 // What is at a spot of the map where nothing of a layer lies: the country or the sea, the nearest city, the clock and the weather.
-import { borders, commonName, countryAt, nearestCity, seaAt, STATES } from '../core/geo.js';
+import { borders, commonName, countryAt, nearestCity, seaAt, STATES, STREET } from '../core/geo.js';
 import { dist } from '../core/units.js';
 import { NOW, sunWords } from './spot.js';
 
@@ -47,7 +47,7 @@ export function groundAt(S, P) {
         placeName: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
         sub: 'This spot on the map',
         by: 'A spot chosen on the map',
-        zoomTo: 0, // a finger on a map of the whole Earth does not mean one street
+        zoomTo: Math.min(STREET, Math.round(map.getZoom())), // a finger on a map of the whole Earth does not mean one street
         facts: [],
         look,
       },

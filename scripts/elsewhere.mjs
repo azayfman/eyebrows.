@@ -70,6 +70,7 @@ Chattogram|BD|Islamabad
 Taguig|PH|Santa Ana
 Zamboanga|PH|Burleigh School
 Kota Kinabalu|MY|Kinabalu
+Kumakogen|JP|Shinagawa
 Kunshan|CN|Con Son/Yushan
 Luoyang|CN|Honan
 Hengyang|CN|Henan
@@ -82,3 +83,11 @@ Zhongshan|CN|Xiangshan
       return [`${name}|${cc}`, names.split('/').map(fold)];
     }),
 );
+/** Names that a town has in the list of GeoNames, and that a district, a county or another town of the same country has too. */
+export const SHARED = {
+  CN: `Biyang Changsha Changyuan Chengxiang Chengyang Chengzhong Dongcun Donghai Fenggang Hanyuan Huaiyang Huayuan Huicheng Jianchang Jinniu
+    Kunyang Licheng Liulin Longquan Lucheng Puyang Qincheng Qingquan Shancheng Songling Songyang Suicheng Xigang Xingguo Xiongzhou Xishan
+    Yanta Yongfeng Yongqing Zhongshu Zitong`.split(/\s+/),
+  JP: 'Fushimi Hanawa Honchō Iijima Kōge Matsuzaki Mie Oshima Sagara Sumiyoshi'.split(' '),
+  PE: ['San Fernando', 'San Juan', 'San Martin'],
+};

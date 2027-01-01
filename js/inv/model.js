@@ -563,7 +563,8 @@ export const back = () => goBack(undo, redo),
   nextRedo = () => redo.at(-1)?.what || '';
 
 /* ---- the graph ----
-   Items: { id, kind, label, x, y, by, more: other sources, at, facts, said: { fact: sources }, url, note, lat, lon, color, pin, hide,
+   Items: { id, kind, label, x, y, by, more: other sources, at, facts, said: { fact: sources }, url, note, lat, lon,
+            zoomTo: how near one has to come to see what the position means, as in js/map/layers.js, when that is known, color, pin, hide,
             was: other names it is known by, as [kind, name], done: { lookup: time }, miss: { lookup: what went wrong }, changes }
    Links: { id, a, b, label, c: 3 certain | 2 likely | 1 name match only, maybe: c < 2, by, more, facts, at,
             said: { fact: sources }, only for those that the source in "by" did not give,
@@ -792,12 +793,18 @@ function beside(facts, key, value, whose) {
   }
 }
 const MOVES = /^(vessel|aircraft|vehicle)$/;
+/** Gives an item its position, with how exact that is, as zoomTo of an item. What was known of an earlier position goes. */
+export function setPlace(n, lat, lon, zoomTo) {
+  [n.lat, n.lon] = [+lat, +lon];
+  if (Number.isFinite(zoomTo)) n.zoomTo = zoomTo;
+  else delete n.zoomTo;
+}
 /**
  * Adds or updates one item. from = { node, rel, c, maybe, back, via } links it to an existing one. far: how many km two
  * positions may differ and still be one place (lookups give the middle of a town, each its own). like: what else is known about
- * it, only to find the right one of several with this name. not: the ids of those that it cannot be.
+ * it, only to find the right one of several with this name. not: the ids of those that it cannot be. zoomTo: see Items above.
  */
-export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, color, far, not, where } = {}, from) {
+export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, zoomTo, color, far, not, where } = {}, from) {
   if (!KINDS[kind]) kind = 'topic';
   label = clean(kind, label).slice(0, kind === 'url' ? 2000 : 300);
   if (!label) return null;
@@ -843,7 +850,8 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
         .slice(0, 12)
         .join('; ');
     // a place stays where it was first put; ships and aircraft are where they were seen last
-    if (n.lat == null || MOVES.test(kind)) [n.lat, n.lon] = [+lat, +lon];
+    if (n.lat == null || MOVES.test(kind)) setPlace(n, lat, lon, zoomTo);
+    else if (n.zoomTo == null && n.lat === +lat && n.lon === +lon) setPlace(n, lat, lon, zoomTo);
   }
   for (const [k, v] of Object.entries(facts || {})) putFact(n, k, v, by);
   enter(names, n);
@@ -1113,7 +1121,7 @@ function absorb(n, o, other, as) {
   for (const s of [o.by, ...(o.more || [])]) also(n, s); // who gave a detail came with it
   if (o.url && !n.url) n.url = o.url;
   else if (o.url && o.url !== n.url) putFact(n, beside(n.facts, 'Source page', o.url, whose), o.url, o.by);
-  if (o.lat != null && n.lat == null) [n.lat, n.lon] = [o.lat, o.lon];
+  if (o.lat != null && n.lat == null) setPlace(n, o.lat, o.lon, o.zoomTo);
   else if (o.lat != null && Math.hypot(o.lat - n.lat, o.lon - n.lon) > 0.01) {
     const at = `${o.lat}, ${o.lon}`;
     putFact(n, beside(n.facts, 'Position', at, whose), at, o.by);
@@ -1477,6 +1485,8 @@ function tidy(c) {
         n.lat = +n.lat;
         n.lon = +n.lon;
       }
+    if (n.zoomTo != null && (n.lat == null || !(typeof n.zoomTo === 'number' && n.zoomTo >= 0 && n.zoomTo <= 22)))
+      delete n.zoomTo;
     return [n];
   });
   const eids = new Set();

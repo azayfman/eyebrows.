@@ -227,7 +227,7 @@ export async function cameras() {
         some = pool.filter(fits),
         text = at?.text && `“${at.text}”`;
       title.textContent = !at ? 'From everywhere' : at.area || text;
-      fill(mix(some.length ? some : pool));
+      fill(mix(some.length ? some : pool, { still: !auto }));
       if (!pool.length) {
         out.textContent = text
           ? `No camera has ${text} in its name. Type a city or an address to see the nearest ones.`
@@ -458,7 +458,7 @@ export async function cameras() {
             'p',
             { class: 'fine' },
             compact()
-              ? 'At most two at a time. That can use 2 GB of data in an hour, so on a phone it is switched off at first.'
+              ? 'At most two at a time. That can use 2 GB of data in an hour, so on a phone it is switched off at first. Until then a camera that only sends video shows one picture out of it.'
               : 'At most six at a time. That can use 8 GB of data in an hour, depending on the cameras.',
           ),
         ),

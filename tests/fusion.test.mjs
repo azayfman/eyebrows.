@@ -8,7 +8,7 @@ import { analyst, pickFor } from '../js/fusion/analyst.js';
 import { SRC, assess, digest, gaps, keyBelow, keyOf, mergeQuakes, rhythmOf, sureOf } from '../js/fusion/read.js';
 import { byCountry, stories } from '../js/fusion/stories.js';
 import { inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
-import { cuts } from '../js/map/outages.js';
+import { apart, cuts, leftOut, losses, ofOne, sizeName, WITNESSES } from '../js/map/outages.js';
 const { check, done } = checks('fusion'),
   now = Date.now(),
   hour = 36e5,
@@ -279,13 +279,15 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
 /* internet outages: what IODA measures, without the noise */
 {
   const t = now / 1e3,
-    row = (cc, ago, minutes, datasource = 'bgp') => ({
+    // IODA's score is the share that was lost, in per cent, times the minutes
+    row = (cc, ago, minutes, datasource = 'bgp', deep = 30) => ({
       location: 'country/' + cc,
       start: t - ago * 3600,
       duration: minutes * 60,
       datasource,
-      score: 1,
+      score: deep * minutes,
     }),
+    codes = (n, from = 0) => Array.from({ length: n }, (_, i) => 'Z' + String.fromCharCode(65 + from + i)),
     l = cuts(
       [
         row('LY', 30, 300),
@@ -295,14 +297,56 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
         row('PY', 50, 30, 'ping-slash24'),
         row('BR', 60, 600, 'merit-nt'),
         row('VE', 200, 600),
-        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map(c => row(c, 70, 90)),
+        row('MO', 45, 600, 'bgp', 4), // a small part of it for long is no news
+        // one who reports the routes is silent: a little less everywhere. Or the computer that asks has a fault: everybody seems gone
+        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map((c, i) => row(c, 70 + i / 60, 90, 'bgp', 5 + i)),
+        ...codes(25).map(c => row(c, 90, 90, 'ping-slash24', 92)),
       ],
       t,
     ),
     cc = l.map(x => x.cc[0]);
   check('an outage counts from an hour on, or when two measurements show it', String(cc.sort()) === 'LY,PY', cc);
   const ly = l.find(x => x.cc[0] === 'LY');
-  check('two drops shortly after each other are one outage', /for 6 hours/.test(ly.text) && /Libya/.test(ly.title), ly);
+  check(
+    'two drops shortly after each other are one outage, and it says how deep it was',
+    /30% fewer\), for 6 hours/.test(ly.text) && /Libya/.test(ly.title),
+    ly,
+  );
+  const cable = cuts(
+    ['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => row(c, 20, 90, 'ping-slash24', 25)),
+    t,
+  );
+  check(
+    'a deep drop that a few countries share is a broken cable, not a fault',
+    cable.length === 7 && cable.every(x => /6 other countries fell at the same moment/.test(x.text)),
+    cable[0],
+  );
+  const all = [
+      ...codes(25).map((c, i) => row(c, 238, 238 * 60, 'bgp', 1 + i / 2)), // began long before and goes on
+      row('LY', 30, 12 * 60, 'bgp', 40), // half of it lies in the last 24 hours
+      row('LY', 5, 20, 'bgp', 60),
+      row('PR', 50, 50 * 60, 'merit-nt', 80),
+      row('MK', 36 * 24, 36 * 24 * 60, 'ping-slash24', 26), // one whose end was not seen
+    ],
+    day = losses(all, t - 86400, t);
+  check(
+    'only the part of a drop inside the period counts, and what 25 countries share is left out',
+    day.lands.map(x => x.cc + x.weak).join() === 'LYfalse,PRtrue' &&
+      day.lands[0].drops.map(x => [sizeName(x), Math.round(x.deep), x.secs / 3600].join()).join(';') ===
+        'Large,40,6;Large,60,' + 1 / 3 &&
+      day.shared.n === 25,
+    day,
+  );
+  const said = leftOut(day.shared, x => new Date(x).getUTCDate());
+  check('and that is told', /^Left out: 25 countries that fell by 1 to 13% together/.test(said), said);
+  check('a drop ends after two weeks when nobody saw its end', !losses(all, t - 7 * 86400, t).lands.some(x => x.cc === 'MK'));
+  // of one country: those asked about with it show what was no drop of its own
+  const one = ofOne('ER', [...['ER', ...WITNESSES.slice(0, 7)].map(c => row(c, 900, 60, 'bgp', 12)), row('ER', 700, 60)]);
+  check('the drops of one country do not hold those that all had', one.left === 1 && one.own.length === 1, one);
+  check(
+    'a country is counted once, however many drops it has',
+    apart(Array.from({ length: 30 }, () => row('LY', 10, 60))).own.length === 30,
+  );
 }
 
 /* the built-in analyst */

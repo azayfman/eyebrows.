@@ -1,6 +1,6 @@
 import { snap } from '../core/net.js';
 import { ago, toDate } from '../core/dom.js';
-import { LAYERS, ioda, outbreakNotices } from './layers.js';
+import { LAYERS, outbreakNotices, recentDrops } from './layers.js';
 import { cuts } from './outages.js';
 // The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }, and where it is known cc: countries, tags: more words.
 // Each of these throws when its source does not answer, so that a gap is never shown as "nothing happened". When the last answer is
@@ -75,9 +75,8 @@ export const FEEDS = {
       links: [['Report', 'https://explorer.ooni.org/findings/' + (r.slug || r.id)]],
     })),
   outages: async () => {
-    const now = Math.floor(Date.now() / 1e3),
-      j = await ioda(`outages/events?entityType=country&from=${now - 8 * 86400}&until=${now}&limit=2000`, { timeout: 45000 });
-    return cuts(j.data || [], now);
+    const { rows, until } = await recentDrops();
+    return cuts(rows, until);
   },
   launches: async () => {
     const l = await fromLayer('launches', 'Launch Library');

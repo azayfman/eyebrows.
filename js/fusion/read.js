@@ -220,7 +220,7 @@ export function assess(items, state, off = new Set(), told = stories(items)) {
   if (down.length)
     out.push([
       2,
-      `IODA measured ${plural(down.length, 'internet outage')} of whole countries or large parts of them in three days: ${[...new Set(down.flatMap(x => x.cc))].join(', ')}.`,
+      `IODA measured ${plural(down.length, 'internet outage')} of whole countries or parts of them in three days: ${[...new Set(down.flatMap(x => x.cc))].join(', ')}.`,
       3,
     ]);
   const rw = of('ransom', 1),

@@ -193,7 +193,10 @@ function together(rows) {
   }
   return done.map(l => {
     const by = [...l].sort(
-        (a, b) => RANK.indexOf(a.group) - RANK.indexOf(b.group) || NAMELESS.test(a.what) - NAMELESS.test(b.what),
+        (a, b) =>
+          RANK.indexOf(a.group) - RANK.indexOf(b.group) ||
+          NAMELESS.test(a.what) - NAMELESS.test(b.what) ||
+          (a.id < b.id ? -1 : 1), // the same one at every look, whatever order they come in
       ),
       [r] = by;
     if (l.length === 1) return r;
@@ -204,6 +207,7 @@ function together(rows) {
       groups: [...new Set(by.map(x => x.group))],
       guns: l.some(x => x.guns),
       fires: l.some(x => x.fires),
+      words: undefined, // of this offence alone, when it was looked through by itself in a smaller circle, see says()
     };
   });
 }
@@ -211,24 +215,23 @@ function together(rows) {
    there were. Not where only an area is known: that is no place two calls could share. */
 function calledTwice(s, rows) {
   if (s.apart || s.spot || !(s.kind === 'live' || s.calls)) return rows;
-  const at = new Map();
-  return rows.filter(r => {
-    if (r.only || !r.where) return true;
-    const k = [r.what, r.detail, Math.floor(r.when / 6e4), r.lat, r.lon, r.where].join('|'),
-      first = at.get(k);
-    if (!first) return at.set(k, r);
-    first.calls = (first.calls || 1) + 1;
-    if (r.id < first.id) first.id = r.id; // the same one at every look, whatever order they come in
-    return false;
-  });
+  const at = new Map(),
+    done = [];
+  for (const r of rows) {
+    const k = !r.only && r.where && [r.what, r.detail, Math.floor(r.when / 6e4), r.lat, r.lon, r.where].join('|'),
+      i = k ? at.get(k) : undefined;
+    if (i == null) at.set(k, done.push(r) - 1);
+    else done[i] = { ...done[i], calls: (done[i].calls || 1) + 1, id: r.id < done[i].id ? r.id : done[i].id }; // the same id at every look
+  }
+  return done;
 }
-/** How many of those left out lie in a circle and a time: { lost, kept, why }. from: in ms; the circle only when it is given. */
-export function tally(out, from = -Infinity, at, far) {
+/** How many of those left out lie in a time: { lost, kept, why }. from: in ms. */
+export function tally(out, from = -Infinity) {
   let lost = 0,
     kept = 0;
   const why = {};
   for (const r of out) {
-    if (r.when < from || (at && r.lat != null && km(at.lat, at.lon, r.lat, r.lon) > far)) continue;
+    if (r.when < from) continue;
     if (r.out === 'lost') lost++;
     else {
       kept++;
@@ -239,19 +242,18 @@ export function tally(out, from = -Infinity, at, far) {
 }
 /**
  * Takes the rows of source s as they came. at, far: the circle in km.
- * Gives { rows, out, lost, kept, why }: lost have no position, kept are left out on purpose, and why counts the reasons, see above. out holds
- * one { out: reason, when, lat, lon } for each of them, for tally().
+ * Gives what gather() gives, and raw: every report by itself, so that a smaller circle can be made of the same answer.
  */
 export function tidy(s, got, at, far) {
   const found = [],
-    left = [],
+    lost = [],
     homes = new Set();
   for (const [id, r] of each(s, got)) {
     const y = r.lat == null ? NaN : +r.lat,
       x = r.lon == null ? NaN : +r.lon;
     // some publishers write 0, 0 for "not known"; a date in the future is a typing error
     if (!Number.isFinite(x) || !Number.isFinite(y) || (!x && !y) || !Number.isFinite(r.when) || r.when > Date.now() + DAY) {
-      left.push({ out: 'lost', when: r.when });
+      lost.push({ out: 'lost', when: r.when });
       continue;
     }
     const { where, exact: house } = block(r.where),
@@ -259,7 +261,7 @@ export function tidy(s, got, at, far) {
       // where the publisher names the house, the dot moves to within some hundred metres as well
       [lat, lon] = exact ? [+y.toFixed(3), +x.toFixed(3)] : [y, x],
       k = km(at.lat, at.lon, lat, lon);
-    if (k > far + 0.04) continue; // the publisher's circle may be a little larger
+    if (k > far) continue; // the publisher is asked for a little more than the circle
     let what = said(r.what),
       more = s.lang ? '' : told(r.detail);
     // a title that says nothing gives way to a description that does
@@ -303,16 +305,27 @@ export function tidy(s, got, at, far) {
   }
   // the other offences of a case that is left out for its address would give the same address away
   for (const r of found) if (homes.has(r.case)) r.out = 'home';
-  const rows = calledTwice(
+  const raw = { found, lost };
+  return { ...gather(s, raw, far), raw };
+}
+/**
+ * What is shown of the raw reports in a circle: several offences of one incident are one line, and so are several calls about one thing.
+ * Gives { rows, out, lost, kept, why }: lost have no position, kept are left out on purpose, and why counts the reasons, see above. out holds
+ * one { out: reason, when } for each of them, for tally().
+ */
+export function gather(s, { found, lost }, far) {
+  const near = found.filter(r => r.k <= far),
+    left = [...lost],
+    rows = calledTwice(
       s,
-      together(found.filter(r => !r.out)).sort((a, b) => b.when - a.when),
+      together(near.filter(r => !r.out)).sort((a, b) => b.when - a.when),
     ),
     shown = new Set(rows.map(r => r.case).filter(Boolean));
-  for (const r of found) {
+  for (const r of near) {
     // of an incident that is shown, nothing is missing that matters; of one that is not, one line is
     if (!r.out || (r.case && shown.has(r.case))) continue;
     if (r.case) shown.add(r.case);
-    left.push({ out: r.out, when: r.when, lat: r.lat, lon: r.lon });
+    left.push({ out: r.out, when: r.when });
   }
   for (const r of rows) r.mix = [...r.id].reverse().join('');
   return { rows, out: left, ...tally(left) };

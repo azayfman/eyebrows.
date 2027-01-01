@@ -409,12 +409,16 @@
 .ucompare svg {
   display: block;
   width: 100%;
+  margin-bottom: 8px;
   border-radius: 10px;
   background: #0f0c16;
 }
 .ucompare text {
   font: 600 13px var(--body, sans-serif);
   fill: var(--dim);
+}
+.ucompare .on {
+  fill: #1a1624; /* it stands on the bright edge of the Sun */
 }
 .ucompare .way {
   fill: none;

@@ -3,7 +3,7 @@ import { AU, C, CENTRE, LY, PC, SOL, between, length, parsecs, say } from '../sp
 
 /** A name inside a sentence: "the Moon", "the Earth". */
 const ARTICLE =
-  /^Earth$|^Pleiades|^Hyades|(Nebula|Cloud|Galaxy|Cluster|Association|Supercluster|Wall|Void|Way|Group|Probe|Station|Telescope|Belt|Creation|Stream)( \(.*\))?$/;
+  /^(Earth|Moon|Sun)$|^Pleiades|^Hyades|(Nebula|Cloud|Galaxy|Cluster|Association|Supercluster|Wall|Void|Way|Group|Probe|Station|Telescope|Belt|Creation|Stream)( \(.*\))?$/;
 export const the = name => {
   const n = String(name).replace(/^The /, 'the ');
   return ARTICLE.test(n) && !/^the |'s (Galaxy|Cluster|Cloud)/.test(n) ? 'the ' + n : n;

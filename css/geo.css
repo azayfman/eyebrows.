@@ -33,8 +33,8 @@
 .compared .note {
   margin: 2px 0;
 }
-/* a picture that opens large when it is pressed (.look alone is a lookup's button, in app.css) */
-:is(.compared, .pair, .imgbox, .evshow) .look,
+/* a picture that opens large when it is pressed */
+.larger,
 .flip {
   display: block;
   padding: 0;
@@ -43,11 +43,11 @@
   background: none;
   cursor: zoom-in;
 }
-:is(.compared, .pair, .imgbox, .evshow) .look:hover,
-:is(.compared, .pair, .imgbox, .evshow) .look:focus-visible {
+.larger:hover,
+.larger:focus-visible {
   box-shadow: 0 0 0 2px var(--hot);
 }
-.compared .top > .look {
+.compared .top > .larger {
   flex: none;
 }
 .compared .top canvas {

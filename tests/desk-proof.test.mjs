@@ -275,6 +275,29 @@ const jobs = [
       document.querySelector('.graphpic img').clientWidth,
     ]);
     check('the report with its pictures fits on a phone', w[0] <= w[1] && w[2] > 250 && w[2] < w[1], w);
+    // a file that belongs to something and proves a link, whose name is long
+    await G(p, G => {
+      const [a, b] = G.M.c.nodes,
+        f = a.files[0];
+      G.M.c.edges[0].files = [f];
+      b.files = [f];
+      a.label = 'Example Holding of the Northern and Southern Provinces';
+      G.changed();
+    });
+    await go(p, '#/investigate/evidence');
+    await p.locator('.evlist tbody tr').first().waitFor();
+    const out = await p.evaluate(() => {
+      const l = [...document.querySelectorAll('.evlist input, .evlist button, .evlist select')].filter(x => x.offsetWidth),
+        cut = x => {
+          const r = x.getBoundingClientRect();
+          if (r.left < 0 || r.right > innerWidth) return true;
+          for (let b = x.parentElement; b && b !== document.body; b = b.parentElement)
+            if (b.scrollWidth > b.clientWidth + 1 && /auto|scroll|hidden/.test(getComputedStyle(b).overflowX)) return true;
+          return false;
+        };
+      return [l.length, l.filter(cut).map(x => x.textContent || x.getAttribute('aria-label'))];
+    });
+    check('note, Save, Delete and what a file belongs to can all be reached', out[0] >= 8 && !out[1].length, out);
     check('phone: no errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },

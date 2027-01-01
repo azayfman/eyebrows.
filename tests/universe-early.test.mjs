@@ -143,7 +143,9 @@ async function list() {
     first = () => u.p.evaluate(() => document.querySelector('.ures .urow .t')?.textContent),
     marked = () => u.p.evaluate(() => document.querySelector('.ures [aria-selected=true] .t')?.textContent);
   await u.type('M1');
-  check('a number that is not here yet is not called unknown', await u.says('“M1” is not here yet'), await u.text());
+  // a landing place of the lander Hakuto-R M1 may stand there already: then the box says below it that more may come
+  const late = await u.says('parts are still loading');
+  check('a number that is not here yet is not called unknown', late && !/Nothing here/.test(await u.text()), await u.text());
   u.arrive('galaxies');
   await u.rest();
   await u.says('Sombrero');

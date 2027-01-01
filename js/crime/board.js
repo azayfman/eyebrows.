@@ -130,8 +130,16 @@ function visit(ctx) {
     halt();
     leave();
     wide.on = false;
+    strayed = true;
     if (map.getSource(RING)) drawer(map).drop(RING);
   });
+}
+/* Whether the map has shown something else since it showed the circle: another section, or "Happening now" with its look at a continent. */
+let strayed = false;
+/* Brings the circle into sight, for a new search or when the reader comes back to the list of a place. */
+function circle(ctx, still) {
+  strayed = false;
+  ctx.circle([now.at.lon, now.at.lat], now.km, still);
 }
 let address = '#/map/crime'; // of the place that was looked for last, never of the reader's own position
 /* Away from "Happening now": its calls leave the map, and the address names the place again. */
@@ -144,8 +152,9 @@ function narrow({ S, aside }) {
   history.replaceState(null, '', address);
 }
 /* Forgets the search, for when there is nothing to look for. */
-function clear({ S, map }) {
+function clear({ S, map, circle }) {
   halt();
+  circle();
   address = '#/map/crime';
   Object.assign(now, { at: null, parts: [], busy: false });
   dots(S, ['crime', 'crimelive']);
@@ -409,7 +418,7 @@ export function near(ctx, wish) {
       box.input.blur();
       bring = true;
     }
-    ctx.circle([at.lon, at.lat], now.km);
+    circle(ctx);
   }
   /* where the reader is: the publishers are asked about a spot within some hundred metres, not about the reader's door */
   const goOwn = (lat, lon) => go({ name: 'your location', lat: +lat.toFixed(3), lon: +lon.toFixed(3) }, { keep: false });
@@ -499,7 +508,7 @@ export function near(ctx, wish) {
       now.day = ''; // the bar that was pressed may not be there any more
       if (!now.at) return;
       start({});
-      if (key === 'km') ctx.circle([now.at.lon, now.at.lat], now.km);
+      if (key === 'km') circle(ctx);
     };
   // kept from the last visit, as long as they are still among the choices
   let order = pref('crime.order') === 'near' ? 'near' : 'new';
@@ -686,6 +695,7 @@ export function near(ctx, wish) {
   let shownTrend = [], // what the pictures show now
     versus = null; // the comparison with the time before, and what it was made for
   function drawTrend() {
+    if (!now.at) return;
     const wait = waiting().length > 0,
       looks = [
         now.at,
@@ -701,7 +711,7 @@ export function near(ctx, wish) {
       ];
     if (!trend.open || (shownTrend.length === looks.length && looks.every((x, i) => x === shownTrend[i]))) return;
     shownTrend = looks;
-    const key = looks.slice(0, 5).join() + now.hour,
+    const key = [now.at.lat, now.at.lon, now.km, now.days, now.only, now.word, now.hour].join('|'),
       el = document.activeElement,
       was = charts.contains(el) &&
         el.dataset.k && [[...charts.querySelectorAll('.crimebars')].indexOf(el.parentNode), el.dataset.k];
@@ -970,6 +980,7 @@ export function near(ctx, wish) {
   if (first && !same(first, now.at)) go(first);
   else if (now.at) {
     ring(ctx);
+    if (strayed) circle(ctx, true);
     resume();
     draw();
   } else
@@ -1151,6 +1162,8 @@ export function happening(ctx) {
   halt();
   listen(() => {});
   wide.on = true;
+  strayed = true;
+  ctx.circle();
   history.replaceState(null, '', '#/map/crime/now');
   if (S.sel) S.select(null);
   if (map.getSource(RING)) drawer(map).drop(RING);
@@ -1166,8 +1179,21 @@ export function happening(ctx) {
   draw();
   // most of these services are in North America
   S.ready.then(() => {
-    const up = compact() ? map.getContainer().clientHeight * -0.22 : 0; // the sheet covers the lower part
-    if (wide.on) map.flyTo({ center: [-95, 38], zoom: compact() ? 1.7 : 2.7, offset: [0, up], duration: 1200 });
+    if (!wide.on) return;
+    let lat = 38;
+    const phone = compact(),
+      zoom = phone ? 1.7 : 2.7;
+    if (phone) {
+      // the board covers the lower part, so the globe is turned until these services lie in the middle of what stays in sight
+      const { clientWidth: w, clientHeight: t } = map.getContainer(),
+        c = S.covered(),
+        // it grows as the calls come in; on a phone held sideways it stands beside the map
+        up = w > t ? 0 : t / 2 - (c.top + t - Math.max(c.bottom, t * 0.69)) / 2,
+        radius = (512 * 2 ** zoom) / (2 * Math.PI);
+      lat -= (Math.asin(Math.min(0.65, up / radius)) * 180) / Math.PI;
+      map.setPadding({ top: 0, left: 0, right: 0, bottom: 0 }); // or the room that was kept free for a circle would count as well
+    }
+    map.flyTo({ center: [-95, lat], zoom, duration: 1200 });
   });
   const turned = () => wide.on && el.isConnected && draw();
   matchMedia(COMPACT).addEventListener('change', turned, { signal: ctx.signal });

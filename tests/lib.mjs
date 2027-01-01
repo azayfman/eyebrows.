@@ -46,12 +46,21 @@ export const SLOW = process.env.CI ? 4 : 1;
 export function checks(name) {
   let n = 0,
     told = false;
-  const bad = [];
+  const bad = [],
+    last = [],
+    from = performance.now();
   // a file that breaks off still says what had failed before
   process.on('exit', () => told || bad.forEach(b => console.log(b)));
+  // and one that waits for ever, which tests/run.mjs stops, where that was. Jobs run side by side, so the last few are told, with their time
+  process.once('SIGTERM', () => {
+    console.log(`${name}: ${n} checks were made, the last ones: ${last.join(' | ') || 'none'}`);
+    process.exit(1);
+  });
   return {
     check(what, ok, more = '') {
       n++;
+      last.push(`${((performance.now() - from) / 1e3).toFixed(0)} s ${what}`);
+      if (last.length > 8) last.shift();
       if (!ok) bad.push(`FAIL ${name}: ${what} ${typeof more === 'string' ? more : JSON.stringify(more)}`.trimEnd());
       return !!ok;
     },

@@ -707,5 +707,6 @@ export function dateText(at) {
   if (d && !Number.isFinite(+d)) return '';
   const iso = d ? d.toISOString().slice(0, 16) : readDate(at)?.iso;
   if (!iso) return '';
-  return iso.length < 16 || iso.endsWith('T00:00') ? iso.slice(0, 10) : iso.replace('T', ' ') + ' UTC';
+  // ten seconds past midnight is a time of day
+  return iso.length < 16 || (iso.endsWith('T00:00') && !(d && +d % 864e5)) ? iso.slice(0, 10) : iso.replace('T', ' ') + ' UTC';
 }

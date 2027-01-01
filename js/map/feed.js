@@ -137,16 +137,17 @@ const MIX = {
 export const hasFeed = module => !!MIX[module];
 /**
  * The order of the list: newest first, but never more than two lines of one source among eight that follow each other, so that nobody's
- * headlines fill the first screen. Before all of them stand the strongest quake of the last two days and the newest red or orange
- * disaster alert, each with a word on why. l: newest first.
+ * headlines fill the first screen. Before all of them stand the strongest quake of the last two days and, of the disasters with a red
+ * or orange alert, the one that began last, each with a word on why. l: newest first.
  */
 export function mixed(l, now = Date.now()) {
   const time = x => +toDate(x.at) || 0,
     quake = l.filter(x => x.mag && now - time(x) < 2 * 864e5).reduce((a, x) => (a && a.mag >= x.mag ? a : x), null),
-    alert = l.find(x => /Red|Orange/.test(x.level)),
+    begun = x => +toDate(x.from ?? x.at) || 0, // a drought of last year gets a new date every week
+    alert = l.filter(x => /Red|Orange/.test(x.level)).reduce((a, x) => (a && begun(a) >= begun(x) ? a : x), null),
     top = [
       quake && { ...quake, why: 'Strongest quake of the last 2 days' },
-      alert && { ...alert, why: 'Newest strong disaster alert' },
+      alert && { ...alert, why: 'Latest disaster with a strong alert' },
     ].filter(Boolean),
     rest = l.filter(x => x !== quake && x !== alert),
     out = [...top];

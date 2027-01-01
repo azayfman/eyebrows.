@@ -105,18 +105,35 @@ function spellsOf(x, s, down) {
     google = x.datasource.startsWith('gtr'),
     first = Math.floor((x.start - s.from) / s.step),
     end = over(x),
-    before = [];
-  for (let i = Math.max(0, first - 7 * day); i < first; i++) if (s.values[i] != null && !down.has(i)) before.push(i);
-  if (x.datasource === 'bgp') before.splice(0, before.length - day);
-  if (!before.length) return null;
-  const at = i => (google ? i % day : 0),
-    groups = new Map();
-  for (const i of before) (groups.get(at(i)) || groups.set(at(i), []).get(at(i))).push(s.values[i]);
-  const usual = new Map([...groups].map(([k, l]) => [k, middle(l)])),
-    loss = i => (s.values[i] == null || !usual.get(at(i)) ? null : 100 * (1 - s.values[i] / usual.get(at(i)))),
-    falls = before.map(i => Math.max(0, loss(i) ?? 0)).sort((a, b) => a - b),
-    noise = falls[Math.floor(falls.length * 0.9)],
     limit = ALARM[x.datasource] ?? GOOGLE,
+    at = i => (google ? i % day : 0);
+  let before, usual;
+  const loss = i => (s.values[i] == null || !usual.get(at(i)) ? null : 100 * (1 - s.values[i] / usual.get(at(i)))),
+    compare = () => {
+      before = [];
+      // the week before, without what was down then; for that, as much more before it
+      for (let i = first - 1, n = 0; i >= Math.max(0, first - 21 * day) && n < 7 * day; i--)
+        if (!down.has(i) && ++n && s.values[i] != null) before.unshift(i);
+      // down for longer than that: by now this is what is usual
+      if (!before.length) for (let i = Math.max(0, first - 7 * day); i < first; i++) if (s.values[i] != null) before.push(i);
+      if (x.datasource === 'bgp') before.splice(0, before.length - day);
+      const groups = new Map();
+      for (const i of before) (groups.get(at(i)) || groups.set(at(i), []).get(at(i))).push(s.values[i]);
+      usual = new Map([...groups].map(([k, l]) => [k, middle(l)]));
+    };
+  compare();
+  if (!before.length) return null;
+  if (x.datasource === 'ping-slash24') {
+    // IODA may be late: hours in which the signal was already down are not what is usual
+    let a = first;
+    while (a > 0 && (s.values[a - 1] == null || loss(a - 1) >= limit / 2)) a--;
+    if ((first - a) * s.step > PAUSE) {
+      for (let i = a; i < first; i++) down.add(i);
+      compare();
+    }
+  }
+  const falls = before.map(i => Math.max(0, loss(i) ?? 0)).sort((a, b) => a - b),
+    noise = falls[Math.floor(falls.length * 0.9)],
     spells = [];
   let held = [], // what may still belong to the spell: moments without a value, and short ones in which all seemed back
     spell = null,
@@ -128,8 +145,9 @@ function spellsOf(x, s, down) {
       b = Math.min(end, s.from + (i + 1) * s.step);
     let deep = loss(i);
     if (deep != null) known++;
-    // the alarm itself was a value of five or ten minutes, which half an hour may hide
-    if (!google && a < x.start + Math.min(x.duration, s.step)) deep = Math.max(deep ?? 0, alarm(x));
+    // the alarm itself was a value of five or ten minutes, which half an hour may hide, but not where more than usual is there
+    if (!google && !(deep != null && deep <= 0) && a < x.start + Math.min(x.duration, s.step))
+      deep = Math.max(deep ?? 0, alarm(x));
     const isDown = deep >= limit / 2 && deep > noise;
     last = Math.max(0, deep ?? last);
     const part = { a, b, deep: last, up: deep != null && !isDown };
@@ -145,6 +163,17 @@ function spellsOf(x, s, down) {
     add(part);
   }
   if (!known) return null;
+  // IODA ends a drop after a while and begins another one, also where nothing came back in between. So what is as low next to it is no
+  // usual value either, for the two weeks after which the lower level is the usual one
+  if (!weakly(x) && spell) {
+    const low = i => loss(i) >= limit / 2 && loss(i) > noise;
+    for (let i = first + 1, up = 0; i < Math.min(s.values.length, first + 14 * day) && up * s.step <= PAUSE; i++)
+      if (s.values[i] == null) continue;
+      else if (low(i)) {
+        down.add(i);
+        up = 0;
+      } else up++;
+  }
   // no newer value than the last low one: as far as anybody knows it goes on
   if (spell && !held.some(p => p.up)) add(...held);
   return spells

@@ -73,9 +73,15 @@ function grouped(text, { maker }) {
   if (!/^\P{Ll}*$|^\S\P{Lu}*$/u.test(text)) return false; // “Trujillo 157B 24881”; a phone writes the first letter large
   if (maker && /^...ZZZ/i.test(l.join(''))) return true;
   if (!few(x => /^\p{L}{4,}$/u.test(x))) return !!maker || words < 2;
-  return (
-    !!maker && !few(x => /^\p{L}{7,}$/u.test(x)) && few(x => /\d/.test(x)) > 1 && few(x => /\d/.test(x) && /\p{L}/u.test(x)) > 0
-  );
+  if (!maker) return false;
+  const all = l.join(''),
+    last = /^(?=.*\p{L}).*\d{5}$/u.test(l.at(-1)), // as in “A8R12345”
+    slip = /^(WFO|VFI|VRI)/i.test(all), // no other slip: “WINTER GARDEN 34787” begins like a Mercedes
+    long = l.filter(x => /^\p{L}{7,}$/u.test(x));
+  if (long.length && !(slip && last && long.length === 1 && long[0] === l[0])) return false;
+  if (few(x => /\d/.test(x)) > 1 && few(x => /\d/.test(x) && /\p{L}/u.test(x))) return true;
+  // the numbers of Ford and DS are letters alone up to the year, and the slip took the zero out of the maker's code: “WFO AXXGCD A8R12345”
+  return slip ? /\d{5}$/.test(all) : last && l.at(-1).length > 6;
 }
 /**
  * A vehicle number as people copy it, with spaces, dashes or “VIN:” in front, and with I, O or Q where a 1 or 0 belongs: those three
@@ -101,7 +107,12 @@ export function vinOf(text, sure = false) {
   if (whole === s && !as) return (big ? /[A-Z]/.test(vin.slice(0, 8)) : vinChecks(vin)) ? found : null;
   // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
   const from = byCode(vin),
-    known = !!from.land && (whole.match(/\d/g) || []).length > 4 && grouped(bare, from);
+    // “14413 170TH PL 98135” and “147-61 45TH AVE 11355” are addresses: nearly every vehicle number has a letter among its first three signs
+    known =
+      !(whole !== s && /^\d{3}/.test(vin) && !from.maker) &&
+      !!from.land &&
+      (whole.match(/\d/g) || []).length > 4 &&
+      grouped(bare, from);
   return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
 }
 /* The fourteen ways in which the Netherlands has put the six signs of a number plate. Vowels are in none since the fifth. */

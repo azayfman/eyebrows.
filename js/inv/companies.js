@@ -3,7 +3,7 @@ import { num, usd, day, plural, regionName } from '../core/dom.js';
 import { STATES } from '../core/geo.js';
 import { Q, tools, list, stopped } from './ask.js';
 import { agree, bare, differ, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
-import { readings } from './readings.js';
+import { namedBy, readings } from './readings.js';
 // Companies and people in public registers.
 /* Names repeat. When a source has more than one entry that fits, or none that fits exactly, nothing is written on the item:
    each entry becomes an item of its own, linked with "may be". Joining the right one to the item settles it, because the
@@ -40,6 +40,7 @@ export const listsOf = r => [[r[0], r[5], r[3]], ...(r[8] || [])];
 const OFFICE = { US: 'OFAC', 'US other': 'OFAC', UN: 'UN', UK: 'UK Foreign Office', EU: 'European Commission' };
 const listName = l => LISTS[l]?.[0] || l,
   numberOf = id => String(id || '').replace(/ \(\d+\)$/, '');
+const FORM_APART = 'Full name, apart from the kind of company';
 const listIndex = new WeakMap(); // names worked out once for each copy of the file
 const tidyId = s =>
   String(s)
@@ -56,10 +57,13 @@ function indexOfLists(data) {
       const all = [r[1], ...(r[4] || [])],
         split = n => norm(n).split(' '),
         // “Haqqani Network (HQN)” is found by its name alone, and by HQN
-        read = r[2] === 'entity' ? all.map(n => readings(n)) : [];
+        read = r[2] === 'entity' ? all.map(n => readings(n)) : [],
+        full = [...all, ...read.flatMap(o => [...o.lead, ...o.also])],
+        // “Tupolev Public Joint Stock Company” is found as Tupolev. [words, how, whether the sort of company is left out]
+        own = r[2] === 'entity' ? full.map(n => [namedBy(n), FORM_APART, true]) : [];
       return [
-        ...all.map(n => [split(n), 'Full name']),
-        ...read.flatMap(o => [...o.lead, ...o.also]).map(n => [split(n), 'Full name']),
+        ...full.map(n => [split(n), 'Full name']),
+        ...own.filter(([w], i) => w.join(' ') !== norm(full[i])),
         ...read.flatMap(o => o.short).map(n => [split(n), 'Short form in its name']),
       ];
     });
@@ -104,16 +108,20 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       );
   /* names */
   const byName = !m && !/^(crypto|email|domain|phone)$/.test(kind),
-    q = byName ? norm(label).split(' ').filter(Boolean) : [];
-  if (q.length)
+    asked = byName ? norm(label).split(' ').filter(Boolean) : [],
+    named = byName ? namedBy(label) : [],
+    longer = []; // names that have the one word which was asked for, and others
+  if (asked.length)
     data.forEach((r, i) => {
-      for (const [w, how] of names[i]) {
+      for (const [w, how, apart] of names[i]) {
+        const q = apart ? named : asked;
         if (q.every(x => w.includes(x))) {
-          if (w.length === q.length) return put(r, how === 'Full name' ? 4 : 3, how);
+          if (w.length === q.length) return put(r, /^Full/.test(how) ? 4 : 3, how);
           if (q.length > 1) put(r, 3, 'Every word of the name you gave');
         } else if (q.length > 1 && w.length > 1 && q.every(x => w.some(y => x === y || (x.length > 4 && oneOff(x, y)))))
           put(r, 2, 'Nearly the same spelling');
       }
+      if (named.length === 1 && named[0].length > 2 && names[i].some(([w]) => w.includes(named[0]))) longer.push(r[1]);
     });
   const hits = [...out].sort((a, b) => b[1][0] - a[1][0]),
     sure = hits.filter(h => h[1][0] === 5).length,
@@ -132,6 +140,10 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
   if (sure) notes.push('The number or address itself is on the list, so this is the same one.');
   else if (hits.length)
     notes.push('Shares a name with a listed party. A shared name proves nothing by itself: compare birth dates and places.');
+  else if (longer.length)
+    notes.push(
+      `No entry is called just “${label.trim()}”, but the word “${named[0]}” is in ${longer.length === 1 ? 'a longer name' : `${num(longer.length)} longer names`} on the lists: ${list(longer.map(n => `“${n}”`))}. Look for the whole name to see an entry.`,
+    );
   else notes.push(`Not found. Checked ${what}. A different spelling or a missing number can hide a match.`);
   if (hits.length > 12) notes.push(`${hits.length} matches, the closest 12 are shown.`);
   const own = dates.map(x => 'the ' + x[0]);

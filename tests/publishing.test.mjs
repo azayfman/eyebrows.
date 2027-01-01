@@ -281,4 +281,17 @@ for (const f of fs.readdirSync(path.join(root, '.github/workflows'))) {
 for (const f of fs.readdirSync(scripts))
   check(`${f} can be read by the shell`, !execFileSync('bash', ['-n', path.join(scripts, f)]).length);
 fs.rmSync(dir, { recursive: true, force: true });
+{
+  // the image with the browsers and the library that steers them only work together when they are of one version
+  const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8')).packages['node_modules/playwright']
+      .version,
+    dirW = path.join(root, '.github/workflows'),
+    used = fs
+      .readdirSync(dirW)
+      .flatMap(f => [...fs.readFileSync(path.join(dirW, f), 'utf8').matchAll(/playwright:v([\d.]+)/g)].map(m => [f, m[1]]));
+  check('the image with the browsers has the version of the library', used.length && used.every(x => x[1] === lock), [
+    lock,
+    used,
+  ]);
+}
 done();

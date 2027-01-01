@@ -258,7 +258,7 @@ const jobs = [
     const leg = await p.locator('.legendbox').innerText();
     check(
       'a slow answer does not replace a newer choice',
-      /Income per person/.test(leg) && (await p.evaluate(() => S.choro.M.id)) === 'NY.GDP.PCAP.CD',
+      /Economic output per person \(GDP\)/.test(leg) && (await p.evaluate(() => S.choro.M.id)) === 'NY.GDP.PCAP.CD',
       leg,
     );
     check(

@@ -117,7 +117,23 @@ const ALSO = {
   burma: 'MM',
   'ivory coast': 'CI',
   'sao tome': 'ST',
+  'great britain': 'GB',
+  'northern ireland': 'GB',
+  'niger delta': 'NG',
+  'niger state': 'NG',
 };
+/* Names with a country's name inside that mean another place, or an illness. */
+const NOT = [
+  'sudan virus',
+  'sudan ebolavirus',
+  'crimean congo',
+  'guinea worm',
+  'south georgia',
+  'gulf of mexico',
+  'gulf of guinea',
+  'new mexico',
+  'new jersey',
+];
 let sorted, from;
 /**
  * The countries a headline names, in the order they stand in it. names: the map byCode() gives.
@@ -131,6 +147,7 @@ export function countriesIn(text, names) {
     sorted = [...names, ...Object.entries(ALSO).map(([k, a2]) => [k, names.get(a2)])]
       .filter(([k, c]) => c && k.length > 3 && !/^[A-Z\d-]+$/.test(k))
       .map(([k, c]) => [plain(k), c])
+      .concat(NOT.map(k => [k]))
       .sort((a, b) => b[0].length - a[0].length);
   }
   let t = ` ${plain(text)} `;
@@ -139,7 +156,7 @@ export function countriesIn(text, names) {
     const i = t.indexOf(` ${k} `);
     if (i < 0) continue;
     t = t.replaceAll(` ${k} `, ` ${'_'.repeat(k.length)} `);
-    if (!out.some(o => o[1] === c)) out.push([i, c]);
+    if (c && !out.some(o => o[1] === c)) out.push([i, c]);
   }
   return out.sort((a, b) => a[0] - b[0]).map(o => o[1]);
 }

@@ -36,6 +36,7 @@ export async function wall(ctx) {
       ctx.S.select(d, [x.lo, x.la]);
     },
     tiles = wallOf({
+      peek: true,
       onpicture: x => {
         const l = tiles.all();
         tiles.pause();
@@ -76,7 +77,9 @@ export async function wall(ctx) {
       some = all.cams.filter(x => useful(x) && (kind.value === 'all' || (kind.value === 'video' ? x.video : x.view)) && has(x));
     here.hidden = true;
     mixed = map.getZoom() < FAR && !q.value.trim();
-    tiles.show(mixed ? mix(some) : some.map(x => ({ x, k: km(x.la, x.lo, c.lat, c.lng) })).sort((a, b) => a.k - b.k));
+    tiles.show(
+      mixed ? mix(some, { still: true }) : some.map(x => ({ x, k: km(x.la, x.lo, c.lat, c.lng) })).sort((a, b) => a.k - b.k),
+    );
     found.textContent = !some.length
       ? 'No camera has these words.'
       : plural(some.length, 'camera') +

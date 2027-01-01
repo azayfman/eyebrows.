@@ -14,12 +14,14 @@ const LATITUDE =
   /* They show a place, but their address does not hold where it is. */
   SHORT =
     'maps.app.goo.gl goo.gl g.co maps.apple her.is share.here.com w3w.co bit.ly t.co tinyurl.com is.gd arcg.is omaps.app ge0.me',
-  among = list => {
-    const l = list.split(' ').map(x => x.replaceAll('.', '\\.').replace('*', '[a-z]{2,}(?:\\.[a-z]{2})?'));
-    return new RegExp(`(?:^|\\.)(?:${l.join('|')})$`);
-  },
+  oneOf = list =>
+    `(?:${list
+      .split(' ')
+      .map(x => x.replaceAll('.', '\\.').replace('*', '[a-z]{2,}(?:\\.[a-z]{2})?'))
+      .join('|')})`,
+  among = list => new RegExp(`(?:^|\\.)${oneOf(list)}$`),
   [isLat, isLon, isShifted, isShort] = [LATITUDE, LONGITUDE, SHIFTED, SHORT].map(among);
-const hostOf = link => /^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i.exec(link)?.[1].toLowerCase() ?? '';
+const hostOf = link => /^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?([^/?#:]+?)\.?(?:[/?#:]|$)/i.exec(link)?.[1].toLowerCase() ?? '';
 
 const ANY = '(-?\\d{1,3}(?:\\.\\d+)?)',
   FINE = '(-?\\d{1,3}\\.\\d{2,})',
@@ -30,7 +32,9 @@ const forms = n => {
   const two = `${n}${BETWEEN}${n}${END}`,
     named = names => `[?&#/;](?:${names})=(?:loc:|geo:|ll\\.)?${two}`;
   return [
-    named('coordinate|pt|whatshere(?:\\[|%5B)point(?:\\]|%5D)|marker|q|query|destination|daddr|where1|pin|point|loc'),
+    named(
+      'coordinate|pt|(?:whatshere|poi|panorama)(?:\\[|%5B)point(?:\\]|%5D)|marker|q|query|destination|daddr|where1|pin|point|loc',
+    ),
     `[?&]sp=point\\.${n}_${n}`,
     named('ll|sll|center|mapcenter|centerpoint|c|cp|cbll|viewpoint|latlng|to|map|view|pos|position|p|m|orthographic'),
     `/dir/(?:[^@]*/)?${two}(?=[/?]|$)`, // where the way ends
@@ -117,15 +121,23 @@ export function readLink(link) {
       both('lat|latitude|centery', 'lon|lng|long|longitude|centerx', ANY) ||
       (!lat1 && !lon1 && both('y', 'x', FINE)); // x counts to the east and y to the north
   if (named) return { at: named };
+  // the stops of a way at Yandex, the one place where it writes the latitude first
+  const stops = lon1 && /[?&]rtext=([^&#]+)/i.exec(s)?.[1].replace(/%2C/gi, ',').split(/~|%7E/i);
+  if (stops) {
+    const end = stops.filter(Boolean).pop(),
+      l = new RegExp(`^${ANY},${ANY}$`).exec(end);
+    return l && found(ok(+l[1], +l[2]));
+  }
   const edges = BOX.test(s),
     t = s.replace(BOX, '');
   for (const re of lat1 || lon1 ? KNOWN : UNKNOWN) {
-    const l = numbers(re, t);
-    if (!l) continue;
-    const [a, b] = l,
+    const m = re.exec(t);
+    if (!m) continue;
+    const [a, b] = m.slice(1).map(Number),
       [x, y] = [ok(a, b), ok(b, a)];
     if (lat1) return found(x);
-    if (lon1) return found(y);
+    // not under a name that is unknown here: what is typed into the search of Yandex has the latitude first
+    if (lon1 && !(re === KNOWN.at(-1) && m[0][0] === '=')) return found(y);
     return x && y ? (a === b ? { at: x } : { two: [a, b] }) : found(x || y);
   }
   if (edges) return found(middle(s));
@@ -136,19 +148,38 @@ export function readLink(link) {
 
 /* ---- links in a text ---- */
 const WITH = /(?<![a-z\d])[a-z][a-z\d+.-]*:\/\/[^\s<>"]+/gi,
-  // without https:// in front: a site with something behind it, or one that begins with www. “St.Gallen/Winkeln” is none
-  BARE =
-    /(?<![\w.@-])(?:(?=[\d-]*[A-Za-z][\d-]*[A-Za-z\d])(?:[A-Za-z\d-]+\.)+(?:[a-z]{2,}|COM|ORG|NET|APP|EARTH|[A-Z]{2})(?::\d+)?[/?#][^\s<>"]*|[wW]{3}\.[^\s<>"]+\.[^\s<>"]+)/g,
-  ALONE = /^(?:[a-z\d-]+\.)+(?:com|org|net|gl|app|earth|pro|io|link)$/i;
+  ENDS = 'com|net|org|info|app|dev|page|link|site|wiki|xyz|gle|COM|NET|ORG|APP|CO|ME',
+  /* Without https:// in front: a site with something behind it, or one that begins with www. “St.Gallen/Winkeln” is none, and neither is
+     “S.Marco/Venezia”: a name of one letter needs an ending that is no name itself, as in t.co, g.co, t.me, x.com and m.example.com. */
+  BARE = new RegExp(
+    `(?<![\\w.@-])(?:(?:${[
+      '(?=[\\d-]*[A-Za-z][\\d-]*[A-Za-z\\d])(?:[A-Za-z\\d-]+\\.)+(?:[a-z]{2,}|COM|ORG|NET|APP|EARTH|[A-Z]{2})',
+      `(?:[A-Za-z]|\\d(?=\\.[^/?#]*\\.))\\.(?:[A-Za-z\\d-]{2,}\\.)*(?:[a-z]{2}|${ENDS})`,
+      '(?:[\\p{L}\\d-]+\\.)+(?:рф|укр|бел|срб|бг|қаз|中国|中國|香港|台灣|台湾|한국)',
+    ].join('|')})(?::\\d+)?[/?#][^\\s<>"]*|[wW]{3}\\.[^\\s<>"]+\\.[^\\s<>"]+)`,
+    'gu',
+  ),
+  ALONE = /^(?:[a-z\d-]+\.)+(?:com|org|net|gl|app|earth|pro|io|link)\.?$/i,
+  // the site of a short link says enough, also with a space behind it
+  HIDING = new RegExp(`(?<![\\p{L}\\d.@-])${oneOf(SHORT)}(?![\\p{L}\\d-]|\\.\\p{L})`, 'iu');
+/** Undoes the ways people make an address unclickable: example[.]org, hxxps://, name[at]example.org */
+export const refang = s =>
+  s
+    .replace(/^h(?:xx|\*\*|tt)p(s?)(?:\[:\]|:)(?:\/\/|\[\/\/\])/i, 'http$1://')
+    .replace(/\s?[[({]\s?(?:\.|dot)\s?[\])}]\s?/gi, '.')
+    .replace(/\s?[[({]\s?(?:@|at)\s?[\])}]\s?/gi, '@');
 /**
  * The links in a text, each with its https://, and what stands beside them: { links, rest }. People often paste the name of the place
  * along with the link.
  */
 export function linksIn(text) {
   const links = [];
+  text = refang(text);
   let rest = text.replace(WITH, x => (links.push(x), ' '));
   rest = rest.replace(BARE, x => (links.push('https://' + x), ' '));
   if (!links.length && ALONE.test(text)) return { links: ['https://' + text], rest: '' };
+  const hiding = !links.length && HIDING.exec(text);
+  if (hiding) return { links: [`https://${hiding[0].toLowerCase()}/`], rest: '' };
   return { links, rest: rest.trim() };
 }
 /** A part that was copied out of an address, such as “@48.8584,2.2945,17z” or “lat=48.8584&lon=2.2945”, as a link. Or ''. */

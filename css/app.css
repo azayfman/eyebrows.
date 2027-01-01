@@ -760,6 +760,14 @@ label.ck {
 .tbl tr.pick:focus-visible {
   outline-offset: -2px;
 }
+/* its chart or its details stand beside the table */
+.tbl tr.pick[aria-current='true'] {
+  background: #b9a2e833;
+  box-shadow: inset 0 0 0 1px #b9a2e84d;
+}
+.tbl tr.pick[aria-current='true'] td:first-child {
+  font-weight: 600;
+}
 .tbl .sort {
   background: none;
   border: 0;
@@ -1617,6 +1625,15 @@ main {
   color: var(--faint);
   font-size: 13px;
 }
+/* the video a picture is taken from: on the page, because phones play nothing else, but not to be seen */
+.peek {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0.01;
+  pointer-events: none;
+}
 .wall {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
@@ -1735,7 +1752,7 @@ main {
   margin-top: auto;
   gap: 2px;
 }
-.wall img.camimg {
+.wall :is(img, canvas).camimg {
   cursor: zoom-in;
 }
 /* the star that keeps a camera */
@@ -2638,7 +2655,7 @@ main {
   .legendbox {
     left: 6px;
     top: 52px;
-    max-width: 200px;
+    max-width: 232px;
   }
   .mapview.mapview .strip {
     --from: 6px;

@@ -1,4 +1,4 @@
-import { byCode } from './wmi.js';
+import { byCode, vinChecks } from '../core/numbers.js';
 import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural, serverState } from '../core/dom.js';
@@ -13,7 +13,6 @@ import { watchlists, icij, wikidata, openalex, gleif, sec, siteOwner, spend, lit
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
 import {
   clean,
-  vinChecks,
   bare,
   words as norm,
   regBase,

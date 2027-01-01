@@ -34,7 +34,17 @@ const want = {
     '9074728', // the check digit is wrong
   ],
   document: ['report.pdf', 'photo.jpg', 'backup.sql'],
-  username: ['ABC123', 'MS13', 'AK47', 'RVHJWBXLJ1RFUBSY1F31', 'hgcmsummerday1984', 'JohnDoe99', 'john.smith', '@octocat', 'some_name'],
+  username: [
+    'ABC123',
+    'MS13',
+    'AK47',
+    'RVHJWBXLJ1RFUBSY1F31',
+    'hgcmsummerday1984',
+    'JohnDoe99',
+    'john.smith',
+    '@octocat',
+    'some_name',
+  ],
   phone: ['2025550100', '(202) 555-0100', '+44 20 7946 0000', '0044 20 7946 0000', '020 7946 0000'],
   domain: ['example.org', 'example[.]org', 'example.org:8080', 'münchen.de', 'пример.рф', 'example.org/', 'www.example.co.uk'],
   url: ['hxxps://example[.]org/a', 'www.example.org/path', 'https://example.org', 'linkedin.com/in/someone'],

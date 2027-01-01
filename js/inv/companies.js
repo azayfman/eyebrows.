@@ -331,11 +331,11 @@ export async function wikidata(n, person, t = tools()) {
     best = (l, name) => l.find(v => v && agree(me, { kind: me.kind, facts: { [name]: v } })) || l[0],
     about = x => ({
       Described: x.descriptions?.en?.value,
-      Born: person && best(val(x, 'P569').map(wdDate), 'Born'),
-      Died: person && wdDate(val(x, 'P570')[0]),
+      ...(person && { Born: best(val(x, 'P569').map(wdDate), 'Born'), Died: wdDate(val(x, 'P570')[0]) }),
       'Wikidata number': x.id,
       Wikipedia: x.sitelinks?.enwiki && 'https://en.wikipedia.org/wiki/' + encodeURI(x.sitelinks.enwiki.title.replace(/ /g, '_')),
     }),
+    numbers = x => !person && { LEI: best(val(x, 'P1278'), 'LEI'), 'SEC number': best(val(x, 'P5531'), 'SEC number') },
     all = ids.map(i => e[i]).filter(x => x && !x.missing && (known || fits(x))),
     exact = all.filter(
       x =>
@@ -375,7 +375,8 @@ export async function wikidata(n, person, t = tools()) {
         may(
           person ? 'person' : 'org',
           `${name(x)} (${x.descriptions?.en?.value || x.id})`,
-          about(x),
+          // its own number tells it from this one. An equal one would say that it is this one, and that is for the reader to say
+          { ...about(x), ...(!agree(me, self(x)) && numbers(x)) },
           'https://www.wikidata.org/wiki/' + x.id,
         ),
       );
@@ -488,8 +489,7 @@ export async function wikidata(n, person, t = tools()) {
             Makes: many('P1056', 6),
             'Traded on': many('P414', 4),
             Employees: val(hit, 'P1128')[0] && num(+val(hit, 'P1128')[0].amount),
-            'SEC number': best(val(hit, 'P5531'), 'SEC number'),
-            LEI: best(val(hit, 'P1278'), 'LEI'),
+            ...numbers(hit),
           }),
     },
     note: [

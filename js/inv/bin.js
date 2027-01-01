@@ -53,7 +53,7 @@ export function showBin() {
           no.slice(0, 200).map(x =>
             line(
               x.names[0][1],
-              `${kindName(x.names[0][0])}${x.by.length ? `, from ${x.by.join(', ')}` : ''}`,
+              `${kindName(x.names[0][0])}${x.by.length ? `, source: ${x.by.join(', ')}` : ''}`,
               btn(
                 'Allow again',
                 () => {

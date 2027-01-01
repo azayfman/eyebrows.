@@ -1776,12 +1776,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
 }
 {
+  let n = 50; // each stands at a spot of its own
   const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
     cam = (id, more) => ({
       title: 'Cam ' + id,
       url: page + id,
       status: 'Active',
-      latitude: '44.5',
+      latitude: '44.' + n++,
       longitude: '-110.8',
       relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park', states: 'WY,MT,ID' }],
       ...more,
@@ -1800,6 +1801,14 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           cam('test', { title: 'Test' }),
           cam('off', { status: 'Inactive' }),
           cam('quiz', { title: 'Question 3' }),
+          cam('empty'),
+          cam('over'),
+          cam('player'),
+          // the same one again, without its place
+          cam('player2', { title: 'Cam player', latitude: '', longitude: '' }),
+          cam('asks'),
+          // three of different names at one spot
+          ...['Lake', 'Peak', 'Gate'].map(n => cam('spot' + n, { title: n, latitude: '44.1', longitude: '-110.1' })),
         ],
       },
     ],
@@ -1807,6 +1816,15 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=still', '<img alt="" id="webcamRefreshImage" src="https&#x3a;&#x2f;&#x2f;www.nps.gov&#x2f;webcams-yell&#x2f;a.jpg" />'],
     ['id=live', '<iframe src="https://www.youtube.com/embed/abcdefghijk?rel=0"></iframe>'],
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
+    ['watch?v=notallowed1', new Response('', { status: 401 })],
+    ['id=over', '<iframe src="https://www.youtube.com/embed/nolonger901"></iframe>'],
+    ['id=empty', '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>'],
+    [
+      'id=player',
+      '<div class="Multimedia__WebcamContainer"><script src=\'https://share.earthcam.net/embed/Yell/\'></script></div><div class="Multimedia__Content">',
+    ],
+    ['id=asks', '<img id="webcamRefreshImage" src="https://pixelcaster.com/yosemite/webcams/ahwahnee2.jpg" />'],
+    ...['Lake', 'Peak', 'Gate'].map(n => ['id=spot' + n, `<img id="webcamRefreshImage" src="/webcams-yell/${n}.jpg" />`]),
     ['id=gone', '<iframe src="https://www.youtube.com/embed/ended567890"></iframe> Thanks to Explore.org'],
     ['id=film', '<iframe src="https://www.youtube.com/embed/bestof67890"></iframe>'],
     ['watch?v=abcdefghijk', { title: 'x' }],
@@ -1860,9 +1878,27 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   );
   same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
     ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell, 0],
-    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0],
-    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell, 0],
-    ['Cam gone', 44.5, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    // without a place of its own: somewhere in this park
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
+    ['Cam closed', 44.52, -110.8, '', 0, '', page + 'closed', yell, 0],
+    ['Cam gone', 44.53, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    // one that can only be watched on its page, once, and one whose owner wants to be asked first
+    ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
+    ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    // the park gives one spot to cameras that stand apart
+    ...['Lake', 'Peak', 'Gate'].map(n => [
+      n,
+      44.1,
+      -110.1,
+      `https://www.nps.gov/webcams-yell/${n}.jpg`,
+      0,
+      '',
+      page + 'spot' + n,
+      yell,
+      0,
+      '',
+      1,
+    ]),
     ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea', 1],
     [
       'North',
@@ -1887,6 +1923,11 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       3,
     ],
   ]);
+  check(
+    'parks: pages that show nothing are left out, and a pace is there for every owner of pictures',
+    !rows.some(x => /empty|over/.test(x[6])) && data.pace.length === data.by.length && data.pace.slice(0, 4).every(n => n >= 60),
+    data.pace,
+  );
   same(
     'parks: every camera belongs to a state, a country or the sea, and each of these to a group',
     [data.in.slice(0, 4), data.land.slice(0, 4)],

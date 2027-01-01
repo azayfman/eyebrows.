@@ -3,8 +3,12 @@ import { h, set, btn, day, link, regionName, whileShown } from '../core/dom.js';
 import { STATES, nearestCity } from '../core/geo.js';
 import { dist } from '../core/units.js';
 
-/** The address of the picture as it is now, not as the browser remembers it. */
-export const fresh = d => (d.liveImg ? d.img + (d.img.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 1e4) : d.img);
+/** After how many seconds it is worth asking for the next picture. Each owner has a pace of its own, and large pictures are heavy. */
+export const pace = d => Math.max(d.pace || 60, d.heavy ? 120 : 0);
+/** The address of the picture as it is now, not as the browser remembers it. It stays the same until there can be a new one. */
+export const fresh = d =>
+  d.liveImg ? d.img + (d.img.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 1000 / pace(d)) : d.img;
+const HEAVY = 1.5e6; // dots
 /* On screen right now: pictures further down the page need not be fetched again and again. */
 const seen = el => {
   const r = el.getBoundingClientRect();
@@ -39,8 +43,12 @@ function reel(d, fail) {
   return { el: img, stop };
 }
 
-/** "near Saraburi, Thailand": the closest town, for cameras whose name says little about where they are. Empty when all are far. */
-export async function near({ la, lo }) {
+/**
+ * "near Saraburi, Thailand": the closest town, for cameras whose name says little about where they are. Empty when all are far.
+ * rough: what is said instead where the exact place is not known.
+ */
+export async function near({ la, lo, rough }) {
+  if (rough != null) return rough;
   const t = await nearestCity(la, lo).catch(() => null);
   if (!t || t.d > 100) return '';
   const land = t.cc === 'US' ? STATES[t.st] : regionName(t.cc);
@@ -163,18 +171,31 @@ function tube(d, tell, fail) {
 }
 
 /**
- * Picture, live video and the buttons between them. d: { title, img, liveImg, video, yt }.
+ * Picture, live video and the buttons between them. d: { title, img, liveImg, video, yt, pace }.
  * ended(failed): the video stopped because the reader wanted that, or because it failed.
  * el.play() and el.pause() start and end the video, el.stop() ends everything. That also happens by itself when the element leaves the screen for good.
  */
-export function camera(d, { every = 20e3, words = true, ended = () => {} } = {}) {
+export function camera(d, { words = true, ended = () => {} } = {}) {
+  let asked = fresh(d),
+    failed = 0; // when the picture last did not come
   const word = watchWord(d),
-    img = d.img && h('img', { class: 'camimg', src: fresh(d), alt: 'Picture from ' + d.title, referrerpolicy: 'no-referrer' }),
+    img = d.img && h('img', { class: 'camimg', src: asked, alt: 'Picture from ' + d.title, referrerpolicy: 'no-referrer' }),
+    // holds the room of a picture that is not there, so that the tile keeps its height
+    hole = h('div', { class: 'camimg noimg', hidden: !!img }),
+    empty = img
+      ? 'The camera is not sending a picture right now.'
+      : watchable(d)
+        ? 'This camera only sends video'
+        : d.text || 'Its video is not running right now.',
+    often = () => {
+      const s = pace(d);
+      return `Newest picture. Checks again every ${s < 60 ? s + ' seconds' : s < 90 ? 'minute' : Math.round(s / 60) + ' minutes'}.`;
+    },
     said = h('p', { class: 'fine', hidden: true }),
     // the date comes with the list of cameras, which is made once a day
     note = d.date
       ? h('p', { class: 'fine old' }, `An older picture: when the list was made, it was from ${day(d.date)}.`)
-      : words && d.liveImg && h('p', { class: 'fine' }, 'Newest picture. Checks again every 20 seconds.'),
+      : words && d.liveImg && h('p', { class: 'fine' }, often()),
     stage = h('div'),
     say = t => {
       said.textContent = t;
@@ -182,24 +203,22 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
     };
   let playing = null,
     watching;
-  const still = t => {
+  const still = (t = '') => {
     playing?.stop();
     playing = null;
     clearInterval(watching);
+    // where there is no picture, what went wrong with the video stands in its place
+    hole.textContent = (!img && t) || empty;
     set(
       stage,
-      img ||
-        h(
-          'div',
-          { class: 'camimg noimg' },
-          watchable(d) ? 'This camera only sends video' : d.text || 'Its video is not running right now.',
-        ),
+      img,
+      hole,
       watchable(d)
         ? btn('▶ ' + word, live, 'sm hot', { 'aria-label': `${word}: ${d.title}` })
         : !img && d.page && link('Watch on its own page', d.page, { class: 'btn sm hot' }),
     );
-    if (note) note.hidden = false;
-    say(t || '');
+    if (note) note.hidden = !hole.hidden;
+    say(img ? t : '');
   };
   /* The end that nobody but the reader or the camera itself caused */
   const over = t => {
@@ -234,13 +253,23 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
     }, 2000);
   }
   if (img) {
+    const there = on => {
+      img.hidden = !on;
+      hole.hidden = on;
+      if (note && !playing) note.hidden = !on;
+    };
     img.onerror = () => {
-      img.hidden = true;
-      if (!playing) say('The camera is not sending a picture right now.');
+      failed = Date.now();
+      there(false);
     };
     img.onload = () => {
-      if (img.hidden) say('');
-      img.hidden = false;
+      failed = 0;
+      if (d.liveImg && !d.heavy && img.naturalWidth * img.naturalHeight > HEAVY) {
+        d.heavy = true;
+        asked = fresh(d); // the one that has just come
+        if (note && !d.date) note.textContent = often();
+      }
+      there(true);
     };
   }
   const el = h('div', { class: 'cam' }, stage, said, note);
@@ -249,8 +278,12 @@ export function camera(d, { every = 20e3, words = true, ended = () => {} } = {})
   still();
   const end =
     img && d.liveImg
-      ? whileShown(el, every, () => {
-          if (!playing && seen(el)) img.src = fresh(d);
+      ? whileShown(el, 5e3, () => {
+          // the same address would bring the same picture; only one that did not come is asked for again
+          const now = failed && Date.now() - failed > 60e3 ? '' : asked;
+          if (playing || fresh(d) === now || !seen(el)) return;
+          if (failed) failed = Date.now();
+          img.src = asked = fresh(d);
         })
       : () => {};
   el.stop = () => {

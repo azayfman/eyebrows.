@@ -21,7 +21,7 @@ import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, forKind } from './lookups.js';
 import { graphView, DASH, LEGEND } from './graph.js';
 import { lookup, running } from './jobs.js';
-import { doubles, words as plainWords } from './kinds.js';
+import { doubles, learnPlaces, words as plainWords } from './kinds.js';
 import { brief, briefCut, examples, plain } from './questions.js';
 import { startSide } from './startside.js';
 import { itemSide, ask, askAll, askLink, askMerge, keepApart } from './itemside.js';
@@ -666,6 +666,7 @@ export function graphTab() {
   const qi = h('input', {
       placeholder: 'Ask about this graph: how are A and B connected?',
       'aria-label': 'Ask about this graph',
+      onfocus: () => learnPlaces(),
     }),
     qa = h('div', { class: 'qa', hidden: true, 'aria-live': 'polite', 'data-clear': '' }),
     qhead = t =>
@@ -697,9 +698,10 @@ export function graphTab() {
     }, 200),
   );
   async function answer(q) {
+    trying = false;
+    await learnPlaces(600); // so that London in “people in London” is a town
     const b = h('div'),
       c = M.c;
-    trying = false;
     qa.hidden = false;
     set(qa, qhead(q), b);
     const a = plain(q);

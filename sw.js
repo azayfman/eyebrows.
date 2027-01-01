@@ -51,6 +51,7 @@ const FILES = [
   'js/core/here.js',
   'js/core/keep.js',
   'js/core/maplink.js',
+  'js/core/earth.js',
   'js/core/net.js',
   'js/core/numbers.js',
   'js/core/othernames.js',
@@ -107,13 +108,18 @@ const FILES = [
   'js/inv/diary.js',
   'js/inv/drafts.js',
   'js/inv/drawn.js',
+  'js/inv/drawshadow.js',
   'js/inv/evidence.js',
+  'js/inv/grids.js',
+  'js/inv/inflate.js',
+  'js/inv/filename.js',
   'js/inv/files.js',
   'js/inv/geofiles.js',
   'js/inv/geoint.js',
   'js/inv/geosat.js',
   'js/inv/geosun.js',
   'js/inv/geotools.js',
+  'js/inv/table.js',
   'js/inv/magnetic.js',
   'js/inv/nearby.js',
   'js/inv/pastweather.js',
@@ -130,6 +136,7 @@ const FILES = [
   'js/inv/jobs.js',
   'js/inv/kinds.js',
   'js/inv/linkform.js',
+  'js/inv/letters.js',
   'js/inv/lists.js',
   'js/inv/lookups.js',
   'js/inv/match.js',
@@ -140,14 +147,18 @@ const FILES = [
   'js/inv/caselist.js',
   'js/inv/howto.js',
   'js/inv/intake.js',
+  'js/inv/tables.js',
   'js/inv/onmap.js',
   'js/inv/savedlist.js',
   'js/inv/sample.js',
   'js/inv/proof.js',
+  'js/inv/office.js',
   'js/inv/picture.js',
   'js/inv/questions.js',
   'js/inv/raw.js',
+  'js/inv/reading.js',
   'js/inv/readings.js',
+  'js/inv/readworker.js',
   'js/inv/report.js',
   'js/inv/branches.js',
   'js/inv/bring.js',
@@ -162,6 +173,7 @@ const FILES = [
   'js/settings.js',
   'js/caselock.js',
   'js/inv/rdap.js',
+  'js/inv/rdw.js',
   'js/inv/registers.js',
   'js/inv/tabbar.js',
   'js/inv/toolbox.js',
@@ -224,13 +236,21 @@ const FILES = [
 // Those of the Universe wait until somebody has opened it, and some libraries until they are used: see later().
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
+  'js/core/districts.js', // names that are parts of a city
   'js/core/regions.js', // names of states, seas and deserts for the search
   'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude
+  'assets/levels-pasted.webp', // examples in Media forensics
+  'assets/levels-untouched.webp',
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',
   'vendor/libheif.mjs',
   'vendor/libheif.wasm',
+  'vendor/tesseract.mjs',
+  'vendor/tesseract.wasm.gz',
+  'vendor/tesseract-eng.gz',
+  'vendor/zxing.mjs',
+  'vendor/zxing.wasm',
   'vendor/tz-lookup.js',
   'vendor/anthropic.js',
   'vendor/hls.mjs',
@@ -479,9 +499,10 @@ async function had(url) {
   if (!f.startsWith('data/') || PIECES.test(f)) return;
   if (!(await (await caches.open(DATA)).match(url))) await dataFile(new Request(url), url);
 }
-/* Large and of no use to most: live video and Claude need a connection anyway, and few people open a photo of an iPhone's own kind.
+/* Large and of no use to most: live video and Claude need a connection anyway, and few people open a photo of an iPhone's own kind
+   or have the text in a picture read.
    They are kept from the first time they are used, and carried over to new versions like the rest. */
-const WHEN_USED = /^vendor\/(hls|anthropic|libheif)/;
+const WHEN_USED = /^vendor\/(hls|anthropic|libheif|tesseract|zxing)/;
 async function later() {
   const c = await caches.open(SHELL),
     all = !!((await c.match(OPENED)) || (await c.match(at('js/universe/engine.js'))));

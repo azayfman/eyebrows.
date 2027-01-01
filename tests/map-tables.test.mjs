@@ -4,7 +4,28 @@ import { SLOW, browser, checks, context, open, phone, serve, together } from './
 
 const { check, done } = checks('map tables');
 const J = o => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
-const { base, close } = await serve(() => undefined);
+/* This site's own copies of the contracts of Europe, with a few made-up ones. */
+const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10),
+  copy = (rows, least) => JSON.stringify({ updated: new Date().toISOString(), note: 'The sums are those the buyers sent in.', data: { from: daysAgo(365), to: daysAgo(0), least, rows } }), // prettier-ignore
+  files = {
+    'data/eucontracts.json': copy(
+      [
+        [
+          '7-2026',
+          daysAgo(1),
+          4e8,
+          'Komenda Główna',
+          'One AG; Two SA; Three SpA; Four Oy; and 20 more',
+          'Radio telephones',
+          'PL',
+        ],
+        ['8-2026', daysAgo(2), null, 'Łódź', 'Example Świat', 'Roads', 'PL'],
+      ],
+      2e7,
+    ),
+    'data/ukcontracts.json': copy([['abc', daysAgo(3), 2.5e6, 'A COUNCIL', 'Example Ltd', 'Roads & paths', 'GB']], 1e6),
+  };
+const { base, close } = await serve(rel => files[rel]);
 const br = await browser({ maps: true });
 const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
@@ -123,6 +144,49 @@ const jobs = [
       await p.evaluate(() => [location.hash, [...document.querySelectorAll('.desk input')].map(i => i.value)]),
     );
     check('no errors on a phone', !errs.length, errs);
+    await ctx.close();
+  },
+  /* contracts of Europe, out of this site's own copies */
+  async () => {
+    const { ctx, p, errs, board } = await start('#/map/government', contracts);
+    await until(p, () => document.querySelectorAll('.board tbody tr').length === 2);
+    const from = board.getByRole('combobox', { name: 'Who pays' }),
+      q = board.locator('form input'),
+      search = async t => (await q.fill(t), board.getByRole('button', { name: 'Search contracts' }).click()),
+      says = re => until(p, s => new RegExp(s).test(document.querySelector('.board .body').innerText), re);
+    check('contracts of the United States, the European Union or the United Kingdom can be chosen', (await from.locator('option').allTextContents()).join() === 'United States,European Union,United Kingdom'); // prettier-ignore
+    await from.selectOption('eu');
+    check(
+      'a company without a large contract there gets an honest answer and the way to the register',
+      (await says('Nobody of that name among the 2 contracts[\\s\\S]*€20,000,000 or more')) &&
+        /ted\.europa\.eu/.test(await board.getByRole('link', { name: /Search all of them/ }).getAttribute('href')),
+      await board.innerText(),
+    );
+    await search('');
+    check(
+      'without a word all are listed',
+      (await says('All 2 contracts')) && (await says('€400M[\\s\\S]*Poland')),
+      await board.innerText(),
+    );
+    check('of many companies the first are shown', /Three SpA/.test(await board.innerText()) && (await board.getByText('and 21 more').count()) === 1); // prettier-ignore
+    await search('swiat lodz');
+    check('accents and the order of words do not matter', (await says('1 contract with')) && (await says('Not clear')), await board.innerText()); // prettier-ignore
+    await from.selectOption('uk');
+    await search('example');
+    check('the United Kingdom answers in pounds', await says('£2\\.5M'), await board.innerText());
+    check('a row of it can be saved', await save(p, board.locator('tbody tr').first()));
+    const [x] = await inCase(p);
+    check(
+      'with its page at the register',
+      x?.label === 'UK contract Example Ltd' &&
+        /Contracts Finder/.test(x.from) &&
+        /contractsfinder\.service\.gov\.uk\/notice\/abc/.test(x.all),
+      x,
+    );
+    await p.evaluate(() => (location.hash = '#/map/earth'));
+    await p.evaluate(() => (location.hash = '#/map/government'));
+    check('the choice is kept', await until(p, () => document.querySelector('.board select')?.value === 'uk'));
+    check('no errors with the contracts', !errs.length, errs);
     await ctx.close();
   },
   /* launches and networks */

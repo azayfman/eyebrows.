@@ -73,9 +73,15 @@ function grouped(text, { maker }) {
   if (!/^\P{Ll}*$|^\S\P{Lu}*$/u.test(text)) return false; // “Trujillo 157B 24881”; a phone writes the first letter large
   if (maker && /^...ZZZ/i.test(l.join(''))) return true;
   if (!few(x => /^\p{L}{4,}$/u.test(x))) return !!maker || words < 2;
-  return (
-    !!maker && !few(x => /^\p{L}{7,}$/u.test(x)) && few(x => /\d/.test(x)) > 1 && few(x => /\d/.test(x) && /\p{L}/u.test(x)) > 0
-  );
+  if (!maker) return false;
+  const all = l.join(''),
+    last = /^(?=.*\p{L}).*\d{5}$/u.test(l.at(-1)), // as in “A8R12345”
+    slip = /^(WFO|VFI|VRI)/i.test(all), // no other slip: “WINTER GARDEN 34787” begins like a Mercedes
+    long = l.filter(x => /^\p{L}{7,}$/u.test(x));
+  if (long.length && !(slip && last && long.length === 1 && long[0] === l[0])) return false;
+  if (few(x => /\d/.test(x)) > 1 && few(x => /\d/.test(x) && /\p{L}/u.test(x))) return true;
+  // the numbers of Ford and DS are letters alone up to the year, and the slip took the zero out of the maker's code: “WFO AXXGCD A8R12345”
+  return slip ? /\d{5}$/.test(all) : last && l.at(-1).length > 6;
 }
 /**
  * A vehicle number as people copy it, with spaces, dashes or “VIN:” in front, and with I, O or Q where a 1 or 0 belongs: those three
@@ -101,8 +107,36 @@ export function vinOf(text, sure = false) {
   if (whole === s && !as) return (big ? /[A-Z]/.test(vin.slice(0, 8)) : vinChecks(vin)) ? found : null;
   // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
   const from = byCode(vin),
-    known = !!from.land && (whole.match(/\d/g) || []).length > 4 && grouped(bare, from);
+    // “14413 170TH PL 98135” and “147-61 45TH AVE 11355” are addresses: nearly every vehicle number has a letter among its first three signs
+    known =
+      !(whole !== s && /^\d{3}/.test(vin) && !from.maker) &&
+      !!from.land &&
+      (whole.match(/\d/g) || []).length > 4 &&
+      grouped(bare, from);
   return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
+}
+/* The fourteen ways in which the Netherlands has put the six signs of a number plate. Vowels are in none since the fifth. */
+const PLATES =
+  'XX-99-99 99-99-XX 99-XX-99 XX-99-XX XX-XX-99 99-XX-XX 99-XXX-9 9-XXX-99 XX-999-X X-999-XX XXX-99-X X-99-XXX 9-XX-999 999-XX-9'.split(
+    ' ',
+  );
+/**
+ * A Dutch number plate as "16-RSL-9", or ''. sure: it is said to be one, so only its form counts. Otherwise it must be written with
+ * its dashes and in capitals, and be one of the newer ones, or have “NL” or “plate” in front: “AB-12-34” can be anything.
+ */
+export function plateOf(text, sure = false) {
+  const s = String(text).trim(),
+    read = x => {
+      const six = x.replace(/[\s.·-]/g, '').toUpperCase(),
+        form = /^[A-Z\d]{6}$/.test(six) && six.replace(/[A-Z]/g, 'X').replace(/\d/g, '9'),
+        at = PLATES.findIndex(p => p.replace(/-/g, '') === form);
+      let i = 0;
+      return at < 0 ? null : { at, plate: PLATES[at].replace(/[X9]/g, () => six[i++]) };
+    },
+    r = read(s);
+  if (r) return sure || (r.plate === s && r.at > 3 && !/[AEIOU]/.test(s)) ? r.plate : '';
+  const bare = s.replace(/^(?:(?:dutch|kenteken|number|licen[cs]e|plate|NL)\b[\s:#.-]*)+/i, '');
+  return bare === s ? '' : read(bare)?.plate || '';
 }
 /**
  * A text of seventeen signs, with an I, O or Q among them, that can be a vehicle number with a slip, as vinOf() gives it. European

@@ -1,7 +1,7 @@
 // The search of the universe: catalogue numbers in every spelling, planets with and without a space, everyday names, slips of the
 // finger, and what the real search box does with them.
 import { readFileSync } from 'node:fs';
-import { browser, checks, context, open, serve } from './lib.mjs';
+import { SLOW, browser, checks, context, open, serve } from './lib.mjs';
 import { kindsFor } from '../js/universe/hud/kinds.js';
 import { ANSWERS, EVERYDAY, answer, key, plain, query, rate, slips } from '../js/universe/names.js';
 import { PLACES } from '../js/universe/look/places.js';
@@ -65,6 +65,37 @@ await uni('await U.complete; U.play(false);');
 await page.waitForFunction(() => document.querySelector('canvas.space').universe.items.find('sat:25544'), null, {
   timeout: 15000,
 });
+
+/* ---- lists whose file is only fetched when they are opened ---- */
+{
+  const row = id => page.locator(`.uleft [data-list="${id}"]`),
+    soon = () => uni(`return U.items.kinds().filter(k => k.soon).map(k => k.id).sort().join()`),
+    first = async id => {
+      await row(id).click();
+      await page.waitForSelector(`.uleft [data-id^="${id}:"]`, { timeout: 30000 * SLOW });
+      return page.locator('.uleft .urow .t').first().innerText();
+    };
+  await page.locator('.ubuttons button', { hasText: 'Places' }).click();
+  check(
+    'cities and countries stand among the places before anybody has looked for one',
+    (await row('land').isVisible()) && (await row('town').isVisible()) && (await soon()) === 'land,town',
+    await soon(),
+  );
+  check('the largest country stands first', /^(China|India)\s+Asia$/.test(await first('land')), await page.locator('.uleft .urow .t').first().innerText()); // prettier-ignore
+  check('and the cities were not fetched for that', (await soon()) === 'town', await soon());
+  await page.click('.uleft >> text="All lists"');
+  check('now one sees how many there are', +(await row('land').locator('.s').innerText()) > 190, await row('land').innerText());
+  check('so does the largest city, with its country', /^Shanghai\s+China$/.test(await first('town')), await page.locator('.uleft .urow .t').first().innerText()); // prettier-ignore
+  await page.locator('.uleft [data-id^="town:"]').nth(3).click();
+  check('and a press leads there', /^town:/.test(await uni('return U.chosen?.id')), await uni('return U.chosen?.id'));
+  const broken = await uni(
+    `const R = (await import('./js/universe/items.js')).registry(); let n = 0;
+     R.kind('x', 'Xs'); R.later(async () => { if (!n++) throw new Error('a test: no network'); return { kinds: { x: 1 }, list: () => [{ id: 'a' }] }; }, ['x']);
+     return [await R.list('x').catch(e => e.message), R.kinds()[0].soon, (await R.list('x')).length, R.kinds()[0].soon];`,
+  );
+  check('a list that did not come says so and can be asked for again', broken.join() === 'No list of x,true,1,', broken);
+  await uni(`U.jump('earth'); U.choose(null);`);
+}
 
 /* ---- an id belongs to one thing ---- */
 // the moon Hyperion was gone once because a supercluster had the same id and came later
@@ -245,6 +276,8 @@ for (const [w, ids] of [
   ['nebulas', 'nebula'],
   ['exoplanets', 'world-mild'],
   ['space junk', 'sat-debris'],
+  ['cities', 'town'],
+  ['country', 'land'],
 ]) {
   const got = kindsFor(w, await uni('return U.items.kinds()')).map(k => k.id);
   check(`"${w}" means a whole list`, got[0] === ids, got);

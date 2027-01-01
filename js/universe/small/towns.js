@@ -1,5 +1,5 @@
-// Cities and countries of the Earth, and one's own place, for the search of the universe. The lists are those of the rest of the app
-// (data/cities.json, data/countries.json). They are only fetched when somebody opens the search.
+// Cities and countries of the Earth, and one's own place, for the search and the lists of the universe. They come from the files of the
+// rest of the app (data/cities.json, data/countries.json), which are only fetched when somebody opens the search or one of the lists.
 import { fold, num } from '../../core/dom.js';
 import { STATES, cities, countries } from '../../core/geo.js';
 import { here } from '../../core/here.js';
@@ -87,6 +87,8 @@ export function towns(U, onGround) {
     return made.get(key);
   }
   U.items.source({
+    kinds: { home: () => (home() ? 1 : 0) },
+    list: (kind, from) => (from ? [] : [home()].filter(Boolean)),
     find: id => (id === 'home' ? home() : /^(town|land):/.test(id) ? item(String(id)) : null),
     search(words) {
       const x = words.length > 2 && home();
@@ -94,62 +96,80 @@ export function towns(U, onGround) {
     },
   });
 
+  /** The countries, the one where most people live first. Of several areas with one code the one with the most people is the country. */
+  async function nations() {
+    const main = new Map();
+    for (const c of await countries()) if (/^[A-Z]{2}$/.test(c.a2) && !(main.get(c.a2)?.pop >= c.pop)) main.set(c.a2, c);
+    return [...main.values()].sort((a, b) => b.pop - a.pop);
+  }
+  /** The size of the largest piece of a country, in km. */
+  const wide = c => {
+      const boxes = (c.t === 'Polygon' ? [c.g] : c.g).map(p => {
+        const xs = p[0].map(q => q[0]),
+          ys = p[0].map(q => q[1]),
+          [a, b, x, y] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        return Math.hypot((b - a) * Math.cos(((x + y) / 2) * E.RAD), y - x) * 111;
+      });
+      return Math.min(7000, Math.max(60, Math.max(...boxes) * 0.95));
+    },
+    people = n => ['People', `About ${num(+n.toPrecision(3))}`],
+    /** What the search and a list need. l: the best known first. one(i): the item, names(i): all its names. */
+    source = (kind, l, rank, names, one) => ({
+      kinds: { [kind]: l.length },
+      list: (_, from, n) => l.slice(from, from + n).map((c, i) => one(from + i)),
+      named: { n: l.length, of: names, rank, item: one },
+    });
+
   U.items.later(async () => {
-    const [towns, lands] = await Promise.all([cities(), countries().catch(() => [])]),
-      main = new Map();
-    // of several areas with one code the one with the most people is the country
-    for (const c of lands) if (/^[A-Z]{2}$/.test(c.a2) && !(main.get(c.a2)?.pop >= c.pop)) main.set(c.a2, c);
-    const list = [...main.values(), ...towns],
+    const l = await nations(),
+      also = i => ALSO[l[i].n] || [];
+    return source(
+      'land',
+      l,
+      () => 34,
+      i => [l[i].n, ...also(i)],
+      i => {
+        const c = l[i];
+        return item(`land:${c.y},${c.x},${Math.round(wide(c))},${c.n}`, {
+          full: true,
+          rank: 34,
+          also: also(i),
+          lies: c.c,
+          facts: [['Country in', c.c], c.pop && people(c.pop)].filter(Boolean),
+        });
+      },
+    );
+  }, ['land']);
+
+  U.items.later(async () => {
+    const [l, lands] = await Promise.all([cities(), nations().catch(() => [])]),
+      called = new Map(lands.map(c => [c.a2, c.n])),
+      region = c => [c[1] === 'US' && STATES[c[2]], called.get(c[1]) || country(c[1])].filter(Boolean).join(', '),
       first = new Set(),
-      region = c => [c[1] === 'US' && STATES[c[2]], main.get(c[1])?.n || country(c[1])].filter(Boolean).join(', '),
       /** "London" is the largest one, the others are "London, Canada" and "London, Ohio". */
-      names = list.map(c => {
-        if (!Array.isArray(c)) return c.n;
+      names = l.map(c => {
         const key = fold(c[0]),
           more = first.has(key);
         first.add(key);
         return more ? `${c[0]}, ${(c[1] === 'US' && STATES[c[2]]) || region(c)}` : c[0];
       }),
       /** Other names: with the country, and those that people use. */
-      also = i => {
-        const c = list[i];
-        return Array.isArray(c) ? [`${c[0]}, ${region(c)}`, ...(names[i] === c[0] ? ALSO[c[0]] || [] : [])] : ALSO[c.n] || [];
-      },
-      /** The size of the largest piece of a country, in km. */
-      wide = c => {
-        const boxes = (c.t === 'Polygon' ? [c.g] : c.g).map(p => {
-          const xs = p[0].map(q => q[0]),
-            ys = p[0].map(q => q[1]),
-            [a, b, x, y] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-          return Math.hypot((b - a) * Math.cos(((x + y) / 2) * E.RAD), y - x) * 111;
+      also = i => [`${l[i][0]}, ${region(l[i])}`, ...(names[i] === l[i][0] ? ALSO[names[i]] || [] : [])];
+    return source(
+      'town',
+      l,
+      i => rankOf(l[i][5]),
+      i => [names[i], ...also(i)],
+      i => {
+        const c = l[i];
+        return item(`town:${c[3]},${c[4]},${Math.round(viewOf(c[5]))},${names[i]}`, {
+          full: true,
+          rank: rankOf(c[5]),
+          also: also(i),
+          lies: region(c),
+          facts: [['In', region(c)], c[5] && people(c[5])].filter(Boolean),
         });
-        return Math.min(7000, Math.max(60, Math.max(...boxes) * 0.95));
-      };
-    return {
-      named: {
-        n: list.length,
-        of: i => [names[i], ...also(i)],
-        rank: i => (Array.isArray(list[i]) ? rankOf(list[i][5]) : 34),
-        item: i => {
-          const c = list[i];
-          if (Array.isArray(c))
-            return item(`town:${c[3]},${c[4]},${Math.round(viewOf(c[5]))},${names[i]}`, {
-              full: true,
-              rank: rankOf(c[5]),
-              also: also(i),
-              facts: [
-                ['In', region(c)],
-                ['People', `About ${num(+c[5].toPrecision(3))}`],
-              ],
-            });
-          return item(`land:${c.y},${c.x},${Math.round(wide(c))},${c.n}`, {
-            full: true,
-            rank: 34,
-            also: also(i),
-            facts: [['Country in', c.c], c.pop && ['People', `About ${num(+c.pop.toPrecision(3))}`]].filter(Boolean),
-          });
-        },
       },
-    };
-  });
+    );
+  }, ['town']);
 }

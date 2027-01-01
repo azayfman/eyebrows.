@@ -127,6 +127,13 @@ const want = {
     'WVW ZZZ 1JZ XW 000001',
     '1HGCM82633A0O4352',
     'IHGCM82633AQ04352',
+    // number plates of the Netherlands
+    '18-BXP-9',
+    '9-XXX-99',
+    'X-999-XX',
+    'NL 18-BXP-9',
+    'NL AB-12-34',
+    'kenteken: 18bxp9',
   ],
   cve: ['cve-2024-3400'],
 };
@@ -298,6 +305,16 @@ const read = await p.evaluate(async () => {
       'WVWZZZ IJZXW 000001',
       'Wvwzzz 1jzxw00o001', // a phone writes the first letter large
     ].map(ways),
+    // Ford and DS: letters alone up to the year, and the zero of the maker's code is the slip
+    letters: [
+      'WFO AXXGCD A8R12345',
+      'WFOAX XGCDA 8R12345',
+      'WFOAXXGCD A8R12345',
+      'WFOA XXGC BBEK 12345',
+      'WFOAXX GCBBE K12345',
+      'VFI UPHNKS L5012345',
+      'VRIUP HNKSL 50123 45',
+    ].map(x => ways(x).maybe?.label),
     groups: ['WBAVN 31O10 AZ12345', 'WBAV N31O 10AZ 12345', 'VF1R FBOO 0623 45678'].map(x => ways(x).maybe?.label),
     other: [
       'photographer12345',
@@ -312,7 +329,17 @@ const read = await p.evaluate(async () => {
       'Trujillo 157B 24881',
       '1234 MAPLE AVE 90210',
       'US 50 AT SIXTY FOOT RD',
+      'WFO CHEYENNE 82009',
+      'SALINA TEXAS B12345',
+      'KIA MOTORS OF 12345',
+      'WINTER GARDEN 34787',
+      'WINTER HAVEN B12345',
     ].map(x => ways(x).kinds.some(k => k === 'vehicle' || k === 'bank')),
+    plates: ['18-bxp-9', '18BXP9', 'ab1234', '12 ab 34', '1-abc-23', '999-XX-9'].map(x => read(x, 'vehicle').label),
+    // dates, parts and aircraft look like one, and are none without a word that says so
+    noPlate: ['3-MAY-24', 'AB-12-34', '18BXP9', 'G-650-ER', '12-34-56', 'N-123-AB', 'AB-123-CD', '18-BXP-99'].map(
+      x => ways(x).kinds[0] === 'vehicle',
+    ),
     sure: ways('BA117'),
     name: ways('Boeing'),
     two: ways('Jane Roe'),
@@ -337,14 +364,21 @@ check(
   [read.vin, read.vinWay],
 );
 check(
+  'a Dutch number plate is read however it is typed, where it is said to be one',
+  read.plates.join() === '18-BXP-9,18-BXP-9,AB-12-34,12-AB-34,1-ABC-23,999-XX-9',
+  read.plates,
+);
+check('and what only looks like one is none', !read.noPlate.some(Boolean), read.noPlate);
+check(
   'a European vehicle number with an O or I in it is offered as one, with what was read into it',
   read.maybe.every(
     w => !w.sure && w.kinds[0] === 'vehicle' && /^Read as [A-HJ-NPR-Z\d]{17}: the letter [IO]/.test(w.maybe?.note),
   ) &&
     read.maybe.slice(1).every(w => w.maybe.label === 'WVWZZZ1JZXW000001' && /username|org/.test(w.kinds.slice(1).join())) &&
     read.maybe[0].maybe.label === 'TMBJJ7NE8L0000002' &&
-    read.groups.join() === 'WBAVN31010AZ12345,WBAVN31010AZ12345,VF1RFB00062345678',
-  [read.maybe, read.groups],
+    read.groups.join() === 'WBAVN31010AZ12345,WBAVN31010AZ12345,VF1RFB00062345678' &&
+    read.letters.every(x => /^(WF0|VF1|VR1)[A-Z\d]{14}$/.test(x)),
+  [read.maybe, read.groups, read.letters],
 );
 check('other texts of seventeen signs are none', !read.other.some(Boolean), read.other);
 check(

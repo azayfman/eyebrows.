@@ -61,6 +61,7 @@ const BARE = '#/map/world'; // what an address without any words means
 export function addressBar(at, now) {
   let busy = false,
     timer = 0,
+    due = false, // it is written as soon as the press is dealt with
     /* The address that was opened or written here last. Any other one belongs to Back, Forward or a link that somebody has just pressed:
        it will be opened in a moment, on a busy phone in a second or more, and must not be written over until then. */
     mine = null,
@@ -97,8 +98,9 @@ export function addressBar(at, now) {
     /** The same at once, for the layers: a page that is loaded again right after a press must not bring back what was switched off. */
     now() {
       if (!busy) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => write());
+      // as soon as the press is dealt with; several layers in one press are written once
+      if (!due) queueMicrotask(() => ((due = false), write()));
+      due = true;
     },
     /** An address is opened. Gives whether it is the one that was written here last: then the map shows it already. */
     opened() {

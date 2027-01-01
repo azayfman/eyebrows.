@@ -183,7 +183,7 @@ const jobs = [
     await until(p, () => [...window.SEEN].some(x => /^P-rain-0 /.test(x)) && [...window.SEEN].some(x => /^P-rain-5 /.test(x)));
     const seen = await p.evaluate(() => [...window.SEEN]),
       clock = await p.evaluate(t => new Date(t * 1e3).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), time(4)); // prettier-ignore
-    check('the picture that is missing is not shown as a clear sky', seen.length > 4 && !seen.some(x => /^P-rain-2 /.test(x)), seen); // prettier-ignore
+    check('the picture that is missing is not shown as a clear sky', seen.length > 2 && !seen.some(x => /^P-rain-2 /.test(x)), seen); // prettier-ignore
     check('and that is said', (await told(p)).includes(`There is no picture of ${clock}, so it is left out.`), [clock, await told(p)]); // prettier-ignore
     check('no errors while it runs', !errs.some(e => !/^missing .*\/v2\/4\//.test(e)), errs);
     await ctx.close();

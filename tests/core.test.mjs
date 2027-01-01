@@ -267,6 +267,8 @@ for (const [s, re] of [
     '1.bp.example.com/a.jpg',
     'hxxps://example[.]com/path',
     'кремль.рф/news',
+    '163.com/dy/article/ABC123',
+    '12306.cn/index',
   ].map(x => [x, /no position in this link/]),
   ['name[at]example.org', /e-mail/],
   ['/home/user/list.txt', /where a file is kept/],
@@ -327,6 +329,8 @@ for (const s of [
   'Trujillo 157B 24881',
   '1234 MAPLE AVE 90210',
   'US 50 AT SIXTY FOOT RD',
+  '147-61 45TH AVE 11355',
+  '14413 170TH PL 98135',
   '5 W 45th St',
   '',
 ])

@@ -427,7 +427,7 @@ const jobs = [
     await p.evaluate(() => S.map.jumpTo({ center: [-84.4, 33.75], zoom: 12.2 }));
     check(
       'from close up each reader is there',
-      await until(p, () => S.viewData.alpr?.n > 1000, null, 15000),
+      await until(p, () => S.viewData.alpr?.n > 1000),
       gets.filter(g => /alpr/.test(g)),
     );
     const readers = await row(/^License plate readers/);
@@ -588,6 +588,10 @@ const jobs = [
     check('the bar covers nothing', await clear());
     const size = p.viewportSize();
     await p.setViewportSize({ width: 390, height: 780 });
+    check(
+      'a page that measures itself by the window knows how much room the bar takes',
+      await p.evaluate(() => parseFloat(getComputedStyle(document.body).getPropertyValue('--radio')) === document.querySelector('.radiobar').offsetHeight), // prettier-ignore
+    );
     check('nor on a phone', (await clear()) && (await bar.getByRole('button', { name: 'Stop the radio' }).isVisible()));
     await p.setViewportSize(size);
     await pick(1);

@@ -1,11 +1,15 @@
 // The sums of Geoint and of the camera data, against values that were worked out with other programs.
 import { checks } from './lib.mjs';
-import { bearing, dms, mapLinks, ringArea, sunDay, trackFacts, utm } from '../js/inv/geotools.js';
+import { dms, lineLength, mapLinks, ringArea, sunDay, trackFacts } from '../js/inv/geotools.js';
+import { mgrs, plus, utm } from '../js/inv/grids.js';
+import { listShapes } from '../js/inv/table.js';
 import { daysFit, placesFit, seen, shadow, timesFit } from '../js/inv/shadows.js';
 import { declination } from '../js/inv/magnetic.js';
 import { cameraWords, clocks, farZone, placeWords, pointedWords, shotAt, shotTime } from '../js/inv/shot.js';
 import { km, sun } from '../js/core/geo.js';
-import { geoLink, readGeoLink } from '../js/core/coords.js';
+import { onward, way } from '../js/core/earth.js';
+import { areaOf } from '../js/map/measure.js';
+import { geoLink, parseCoords, readGeoLink } from '../js/core/coords.js';
 import { moment } from '../js/crime/time.js';
 import zoneOf from '../vendor/tz-lookup.js';
 const { check, done } = checks('geomath');
@@ -16,15 +20,28 @@ check(
   dms(40.99999999, 'N', 'S') === '41°0′0.0″N' && dms(-0.0166666, 'E', 'W') === '0°1′0.0″W',
   dms(40.99999999, 'N', 'S'),
 );
-check(
-  'a grid reference is right to the metre',
-  utm(48.858222, 2.2945) === 'Zone 31 north, 448252 m east, 5411935 m north',
-  utm(48.858222, 2.2945),
-);
-check('there is no zone 61', /^Zone 1 /.test(utm(10, 180)), utm(10, 180));
-check('Bergen is in the wide zone 32', utm(60, 5) === 'Zone 32 north, 276980 m east, 6658157 m north', utm(60, 5));
-check('Svalbard has zones of its own', /^Zone 33 /.test(utm(78, 10)) && /^Zone 31 /.test(utm(78, 8)));
-check('no grid reference at the poles', utm(85, 0) === null && utm(-81, 0) === null);
+/* Positions for other programs: UTM from PROJ 9, MGRS from GeoTrans (the mgrs library), plus codes from Google's own openlocationcode. */
+for (const [lat, lon, grid, square, code] of [
+  [48.858222, 2.2945, '31U 448252 5411935', '31U DQ 48251 11935', '8FW4V75V+7R'],
+  [0, 0, '31N 166021 0', '31N AA 66021 00000', '6FG22222+22'],
+  [-33.8568, 151.2153, '56H 334901 6252289', '56H LH 34900 52288', '4RRH46V8+74'],
+  [64.1466, -21.9426, '27W 454138 7113690', '27W VM 54138 13689', '99PW43W4+JX'],
+  [-0.0001, -78.5, '17M 778276 9999989', '17M QV 78276 99988', '67F3XGX2+X2'],
+  [60, 5, '32V 276980 6658157', '32V KM 76979 58157', '9FG72222+22'], // Bergen is in the wide zone 32
+  [78, 10, '33X 384085 8663320', '33X UG 84085 63320', 'CFCG2222+22'], // and Svalbard has zones of its own
+  [83.9, 20, '33X 559246 9319502', '33X WP 59245 19502', 'CGM2W222+22'],
+  [-79.9, -179.9999, '1C 441295 1128062', '1C DM 41294 28062', '22G24222+22'],
+]) {
+  const l = [utm(lat, lon), mgrs(lat, lon), plus(lat, lon)];
+  check(`${lat}, ${lon} on three grids`, l.join() === [grid, square, code].join(), l);
+  check(
+    `${lat}, ${lon}: what is written can be read again`,
+    l.map(t => way(parseCoords(t) || [NaN, NaN], [lat, lon]).km * 1e3).every((m, i) => m < [0.8, 0.8, 11][i]),
+    l.map(parseCoords),
+  );
+}
+check('there is no zone 61', /^1P /.test(utm(10, 180)), utm(10, 180));
+check('no grid at the poles, but a plus code', !utm(85, 0) && !mgrs(-81, 0) && plus(90, 0) === 'CFX2X2X2+X2', plus(90, 0));
 const L = Object.fromEntries(mapLinks(52.5, 13.4));
 check('Yandex gets longitude first, and a pin', /ll=13\.4\d*,52\.5\d*&pt=13\.4\d*,52\.5/.test(L.Yandex), L.Yandex);
 check('Google gets latitude first, and a pin', /query=52\.5\d*,13\.4/.test(L['Google Maps']), L['Google Maps']);
@@ -182,10 +199,100 @@ for (const [name, lat, lon, zone, day, at, alt, az, rise, set, top] of [
   );
   check('a track that only knows zeros has no heights', trackFacts([[[1, 1, 0, null], [1, 2, 0, null]]]) === null); // prettier-ignore
 }
-check('directions', Math.round(bearing([0, 0], [0, 1])) === 90 && Math.round(bearing([0, 179.5], [0, -179.5])) === 90);
-check('an area', Math.abs(ringArea([[0, 0], [1, 0], [1, 1], [0, 1]]) - 12364) < 10); // prettier-ignore
-check('an area round a pole', Math.abs(ringArea([[0, 60], [90, 60], [180, 60], [-90, 60]]) / 1e6 - 34.17) < 0.05); // prettier-ignore
-check('a large area with straight sides', Math.abs(ringArea([[0, 0], [90, 0], [0, 90]]) / 1e6 - 40.59) < 0.05); // prettier-ignore
+check('directions', Math.round(way([0, 0], [0, 1]).az) === 90 && Math.round(way([0, 179.5], [0, -179.5]).az) === 90);
+/* Measured on the real, flattened Earth. Kilometres and degrees from GeographicLib 2 (Karney's method, exact to some nanometres). */
+for (const [what, a, b, far, az] of [
+  ['50 km to the north at the equator', [0, 30], [0.45218464425437727, 30], 50, 0],
+  ['the Eiffel Tower to the Arc de Triomphe', [48.8583, 2.2945], [48.8738, 2.295], 1.724101, 1.21899],
+  ['New York to London', [40.7128, -74.006], [51.5074, -0.1278], 5585.233579, 51.24123],
+  ['Sydney to Buenos Aires', [-33.8568, 151.2153], [-34.6037, -58.3816], 11824.892277, 155.00926],
+  ['13 metres in Berlin', [52.52, 13.405], [52.5201, 13.4051], 0.013035, 31.38324],
+  ['Tokyo to San Francisco', [35.68, 139.77], [37.77, -122.42], 8284.643673, 54.41004],
+  ['a place almost opposite', [0, 0], [0.5, 179.7], 19944.127421, 15.55688],
+]) {
+  const w = way(a, b),
+    end = onward(a, az, far);
+  check(
+    `${what}: length and direction`,
+    Math.abs(w.km - far) < 1e-6 && Math.abs(((w.az - az + 540) % 360) - 180) < (far < 1 ? 0.005 : 1e-4),
+    w,
+  );
+  check(`${what}: and back from them to the place`, way(end, b).km < (far > 19e3 ? 0.05 : 0.002), end);
+}
+check('from pole to pole', Math.abs(way([90, 0], [-90, 0]).km - 20003.931459) < 1e-6, way([90, 0], [-90, 0]));
+check('a place to itself', way([10, 10], [10, 10]).km === 0);
+check('the way over the date line', Math.abs(lineLength([[179.5, 0], [-179.5, 0]]) - 111.319491) < 1e-6); // prettier-ignore
+/* Areas: with the shortest ways as sides from GeographicLib; with sides that are straight on a flat map from PROJ (an equal-area map,
+   each side in 4,000 pieces). */
+for (const [what, ring, short, flat] of [
+  [
+    'one degree at the equator',
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    12308.778361,
+    12308.463894,
+  ],
+  [
+    'the size of Colorado',
+    [
+      [-109.05, 37],
+      [-102.05, 37],
+      [-102.05, 41],
+      [-109.05, 41],
+    ],
+    269154.549884,
+    269216.890279,
+  ],
+  [
+    'a part of Paris',
+    [
+      [2.2945, 48.8583],
+      [2.295, 48.8738],
+      [2.3376, 48.8606],
+    ],
+    2.720907,
+    0,
+  ],
+  [
+    'an eighth of the globe',
+    [
+      [0, 0],
+      [90, 0],
+      [0, 90],
+    ],
+    63758202.716,
+    40529108.141,
+  ],
+  [
+    'a large one over the equator',
+    [
+      [10, -60],
+      [50, 20],
+      [-20, 70],
+    ],
+    0,
+    41319619.865,
+  ],
+  [
+    'north of 60°',
+    [
+      [0, 60],
+      [90, 60],
+      [180, 60],
+      [-90, 60],
+    ],
+    0,
+    34415850.515,
+  ],
+]) {
+  // prettier-ignore
+  if (short) check(`${what}: the area inside the shortest ways`, Math.abs(areaOf(ring) / short - 1) < 1e-6, areaOf(ring));
+  if (flat) check(`${what}: the area as a file has it`, Math.abs(ringArea(ring) / flat - 1) < 1e-6, ringArea(ring));
+}
 
 /* ---- shadows ---- */
 /* The true height of the middle of the Sun, and the one at which it is seen through the air at 10 °C and 1010 hPa: from pvlib, which
@@ -278,6 +385,18 @@ for (const [where, lat, lon, day, d] of [
   const got = declination(lat, lon, Date.parse(day));
   check(`a compass in ${where} in ${day.slice(0, 4)}`, Math.abs(got - d) < 0.06, got);
 }
+/* From the World Magnetic Model 2025 itself (pygeomag 1.1). Both models are about as far from the truth as from each other. */
+for (const [where, lat, lon, t, d] of [
+  ['Paris', 48.8583, 2.2945, 2026, 2.03],
+  ['Cape Town', -33.9249, 18.4241, 2026, -26.74],
+  ['Anchorage', 61.2181, -149.9003, 2027, 13.78],
+  ['Seattle', 47.6062, -122.3321, 2028, 14.66],
+  ['Auckland', -36.8485, 174.7633, 2029, 20.5],
+  ['Delhi', 28.6139, 77.209, 2026, 1.32],
+]) {
+  const got = declination(lat, lon, Date.UTC(t, 6, 2));
+  check(`a compass in ${where} in ${t}, by the World Magnetic Model`, Math.abs(got - d) < 0.1, [got, d]);
+}
 check('beside the magnetic pole a compass says nothing', declination(82, -110, Date.parse('2016-01-01')) === null);
 
 /* ---- what a photo says ---- */
@@ -359,6 +478,59 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
     'a maker is not named twice',
     cameraWords({ Make: 'Canon', Model: 'Canon EOS R5' }) === 'Canon EOS R5' && cameraWords(PHOTO) === 'Apple iPhone 15 Pro',
   );
+}
+
+/* ---- places from a list ---- */
+{
+  const said = t => {
+    const r = listShapes(t);
+    return r.features
+      .map(({ geometry: { coordinates: c }, properties: p }) =>
+        [+c[1].toFixed(4), +c[0].toFixed(4), p.name, p.desc, p.time].filter(Boolean).join(' '),
+      )
+      .concat(r.without ? `without ${r.without}` : [])
+      .join('; ');
+  };
+  for (const [what, list, want] of [
+    [
+      'commas, with a cell in quotation marks',
+      'lat,lon,name\r\n48.8583,2.2945,Tower\r\n51.5,-0.12,"Example, ""The"" Bridge"\r\n',
+      '48.8583 2.2945 Tower; 51.5 -0.12 Example, "The" Bridge',
+    ],
+    ['semicolons and decimal commas', 'sep=;\nName;Breitengrad;Längengrad\nTurm;48,8583;2,2945', '48.8583 2.2945 Turm'],
+    [
+      'copied from a spreadsheet, with a time and an empty row',
+      'Place\tLatitude\tLongitude\tTime\nA hut\t1.5\t2.5\t2026-05-01T10:00:00Z\n\t\t\t\nA farm\t3\t4\t01/05/2026',
+      '1.5 2.5 A hut 2026-05-01T10:00:00Z; 3 4 A farm Time: 01/05/2026',
+    ],
+    ['one column for both', 'Title,Coordinates\nA,"48.8583, 2.2945"\nB,"51.5,-0.12"', '48.8583 2.2945 A; 51.5 -0.12 B'],
+    ['WKT, longitude first', 'WKT,name\n"POINT (2.2945 48.8583)",Tower', '48.8583 2.2945 Tower'],
+    [
+      'x and y, as programs for maps write them',
+      'X,Y,name\n13.4,52.5,Berlin\n13.05,52.4,Potsdam',
+      '52.5 13.4 Berlin; 52.4 13.05 Potsdam',
+    ],
+    ['x and y with other words around', 'OID;POINT_Y;POINT_X;Title\n1;52,5;13,4;Berlin', '52.5 13.4 Berlin'],
+    ['degrees and minutes', 'lat,lon\n"48°51\'30""N","2°17\'40""E"\n48.85 N,2.29 W', '48.8583 2.2944; 48.85 -2.29'],
+    ['no names of columns', 'Tower,48.8583,2.2945\nBridge,51.5055,-0.0754', '48.8583 2.2945 Tower; 51.5055 -0.0754 Bridge'],
+    [
+      'the longitude first, as numbers above 90 show',
+      '151.2153,-33.8568,Opera\n2.2945,48.8583,Tower',
+      '-33.8568 151.2153 Opera; 48.8583 2.2945 Tower',
+    ],
+    [
+      'any lines',
+      '48.8583, 2.2945 Eiffel Tower\nTower Bridge: 51.5055, -0.0754\n31U DQ 48251 11943 (spot)\nhello there',
+      '48.8583 2.2945 Eiffel Tower; 51.5055 -0.0754 Tower Bridge; 48.8583 2.2945 spot; without 1',
+    ],
+    ['a letter is no list', 'Dear reader,\nthis is a letter, with commas, and more.\nIt has no places.', 'without 3'],
+    [
+      'the items of a case, as this app writes them',
+      '"ID","Kind","Name","Latitude","Longitude","Note"\n"1","Place","Tower","48.8583","2.2945",""\n"2","Website","example.com","","","\'-"',
+      '48.8583 2.2945 Tower; without 1',
+    ],
+  ])
+    check(`a list: ${what}`, said(list) === want, said(list));
 }
 
 /* ---- the address ---- */

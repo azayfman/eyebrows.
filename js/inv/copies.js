@@ -2,7 +2,7 @@ import { h, set, btn, modal, plural, ago, when, keepFile, pickFile, toast } from
 import { idb, get as pref, put, caseLock, casesOpen, damaged } from '../core/store.js';
 import * as G from './model.js';
 import { bus } from './model.js';
-import { evidenceEntries, evidenceIn, zip } from './evidence.js';
+import { caseText, evidenceEntries, evidenceIn, zip } from './evidence.js';
 import { parts, mark } from '../backup.js';
 // Copies of everything: all cases with their evidence, and the settings (js/backup.js), in one ZIP file, back again, and a word when
 // the last copy is old.
@@ -117,7 +117,7 @@ export async function openAll(all, tell = toast, name = 'a copy of everything') 
   let same = 0;
   for (const x of info.cases)
     try {
-      const o = JSON.parse(await all.get(x.dir + 'case.json').text()),
+      const o = JSON.parse(await caseText(all.get(x.dir + 'case.json'))),
         here = await idb.get('cases', o.id);
       if (!here || here.dropped) fresh.push({ o, x });
       else if (o.updated === here.updated || G.alike(here, o)) {
@@ -226,7 +226,11 @@ export const askOne = (o, here) =>
             less && h('div', { class: 'fine' }, `Only here: ${less}.`),
           ),
         ),
-        h('p', { class: 'note' }, 'When you replace it, the one that is here now goes into the bin for 30 days.'),
+        h(
+          'p',
+          { class: 'note' },
+          'When you replace it, the one that is here now goes into the bin for 30 days, with its evidence.',
+        ),
         h(
           'div',
           { class: 'row', style: { marginTop: '10px' } },
@@ -356,6 +360,7 @@ export function copyBox({ small = false, names = ['Save everything', 'Open every
     );
   const soon = () => el.isConnected && draw();
   for (const e of ['copied', 'saved', 'cases', 'dropped']) bus.addEventListener(e, soon);
+  addEventListener('hb:cases', soon); // opened, or no longer locked
   draw().catch(() => set(say, ''));
   return el;
 }

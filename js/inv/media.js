@@ -45,6 +45,9 @@ import {
 import { aiNotes, comment, labelNotes, textsOf, webpParts } from './aimarks.js';
 import { comparePanel, previewOf } from './comparing.js';
 import { clock, player, videoInfo } from './video.js';
+import { officeInfo } from './office.js';
+import { readingOf } from './reading.js';
+import { wrongName } from './filename.js';
 // Media forensics and the evidence room. Files are read on this device only.
 const percent = (n, all) => Math.floor((n / (all || 1)) * 100) + '%';
 export function dropZone(text, accept, on, many) {
@@ -136,6 +139,14 @@ function filmFacts(v, ai) {
     ['Description', v.text && !ai?.raw.some(r => r[1] === v.text.trim()) && short(v.text, 600)],
   ];
 }
+/* Programs that can change pictures or videos, as whole words: “Dallmeier” makes cameras, and “Canvas” is not Canva. */
+const EDITORS =
+  /(?<!\p{L})(?:photoshop|gimp|lightroom|snapseed|canva|affinity|firefly|pixelmator|facetune|picsart|photoroom|remini|capcut|faceapp|meitu|beautyplus|youcam|lensa|vsco(?:cam)?|photopea|pixlr|fotor|polarr|luminar|topaz|pixelcut|befunky|photoscape|paintshop|paint\.net|krita|capture one|darktable|rawtherapee|adobe express|premiere|after effects|davinci|resolve|final cut|imovie|vegas|filmora|handbrake|inshot|kinemaster)(?!\p{L})/iu;
+/** What a document says about who made it, for its item on the graph. */
+const toldBy = rows =>
+  Object.fromEntries(
+    rows.filter(([k, v]) => v && /^(Title|Author|Last changed by|Company|Made|Created|Made with|Program)$/.test(k)),
+  );
 const short = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
 function filmHints(v, it) {
   const out = [];
@@ -145,11 +156,7 @@ function filmHints(v, it) {
       0,
       'The file was written by FFmpeg, a program that many sites and editors use to save videos again. So it is probably not the original file from the camera.',
     ]);
-  else if (
-    /premiere|after effects|davinci|resolve|final cut|capcut|imovie|vegas|filmora|handbrake|inshot|kinemaster/i.test(
-      v.software || '',
-    )
-  )
+  else if (EDITORS.test(v.software || ''))
     out.push([1, `The file names “${v.software.slice(0, 80)}” as the program that saved it, which can edit videos.`]);
   if (!v.place && !v.make && !v.model)
     out.push([0, 'No camera and no place. Most social sites and chat apps remove them, so this is common and proves nothing.']);
@@ -159,10 +166,13 @@ function filmHints(v, it) {
 }
 const AI_WHOLE = 'trainedAlgorithmicMedia',
   AI_PART = 'compositeWithTrainedAlgorithmicMedia';
-/** Hints from the data inside a picture or a video: [strong, sentence]. Each says what was seen and what it does not prove. */
-function hints(ex, marks, ai, it = 'picture') {
+/**
+ * Hints from the data inside a picture or a video: [strong, sentence]. Each says what was seen and what it does not prove. other: whether
+ * something was found already that speaks for a change.
+ */
+function hints(ex, marks, ai, it = 'picture', other = false) {
   const out = [],
-    soft = String(ex?.Software || ex?.CreatorTool || ''),
+    soft = [ex?.Software, ex?.CreatorTool].map(x => String(x || '')).find(x => EDITORS.test(x)),
     took = wall(ex?.DateTimeOriginal),
     saved = wall(ex?.ModifyDate);
   if (ai)
@@ -196,10 +206,7 @@ function hints(ex, marks, ai, it = 'picture') {
         ` (you upload the ${it} to that site).`,
       ),
     ]);
-  const edited = /photoshop|gimp|lightroom|snapseed|canva|affinity|firefly|midjourney|dall|pixelmator|facetune|picsart/i.test(
-    soft,
-  );
-  if (edited)
+  if (soft)
     out.push([
       1,
       `The file names “${soft.slice(0, 80)}” as the program that saved it, which can edit or make pictures. Many photographers use such programs only to sort or crop.`,
@@ -213,15 +220,13 @@ function hints(ex, marks, ai, it = 'picture') {
         `The data gives a later date for the last change (${saidTime(saved.t)}) than for the photo (${saidTime(took.t)}). Turning or exporting a picture does that too.`,
       ]);
   }
-  if (ex?.latitude === 0 && ex?.longitude === 0)
-    out.push([0, 'The position is exactly 0, 0. That usually means the camera had none.']);
   if (!marks.size && !ai)
     out.push([
       0,
-      edited
-        ? 'No label about AI was found. That proves nothing: most programs add none, and most sites remove them.'
-        : 'No label about AI or editing was found. That proves nothing: most programs add none, and most sites remove them.',
+      `No label about ${other || out.length ? 'AI' : 'AI or editing'} was found. That proves nothing: most programs add none, and most sites remove them.`,
     ]);
+  if (ex?.latitude === 0 && ex?.longitude === 0)
+    out.push([0, 'The position is exactly 0, 0. That usually means the camera had none.']);
   return out;
 }
 export function mediaTab() {
@@ -266,8 +271,8 @@ export function mediaTab() {
       F = [
         ['File', f.name],
         from && ['Taken from', `${from.name}, at ${clock(from.at, 3)}`],
-        ['Size', `${size(f.size)} (${num(f.size)} bytes)`],
-        ['Kind', kind || f.type || 'Unknown'],
+        ['Size', f.size < 1000 ? plural(f.size, 'byte') : `${size(f.size)} (${num(f.size)} bytes)`],
+        ['Kind', !f.size ? '' : kind || 'Not known here'],
         !from && ['Last changed', when(f.lastModified) + ', as this device has it'],
         ['SHA-256', h('span', { class: 'mono' }, hash)],
       ].filter(Boolean),
@@ -277,8 +282,12 @@ export function mediaTab() {
       img = null,
       film = null,
       small = null, // the preview hidden inside
-      shot = null;
-    if (pic) {
+      shot = null,
+      said = {}; // what goes to the graph with it
+    const odd = f.size > 0 && !from && kind !== 'ZIP' ? wrongName(f.name, kind) : null;
+    if (odd) warn.push(odd);
+    if (!f.size) warn.push([1, 'This file is empty. There is nothing in it that could be looked at.']);
+    else if (pic) {
       step.textContent = 'Opening the picture…';
       try {
         img = await openPicture(f, kind);
@@ -324,6 +333,8 @@ export function mediaTab() {
         source = p.EXIF ? await bare(p.EXIF) : null;
         labels = p['XMP '] ? await p['XMP '].text() : '';
       }
+      // of a Blob the reader sees the first 64 kB only, and notes of AI programs and camera makers are longer
+      if (source && source !== f) source = await source.arrayBuffer();
       if (isRaw(kind)) {
         const d = await rawData(f, kind).catch(() => ({}));
         source = d.source || null;
@@ -414,9 +425,21 @@ export function mediaTab() {
       const { rows, notes } = await pdfInfo(f).catch(() => ({ rows: [], notes: ['The details of this PDF could not be read.'] }));
       if (!mine()) return;
       F.push(...rows);
+      said = toldBy(rows);
       warn.push(...notes.map(n => [1, n]));
       if (!rows.some(r => /Title|Author|Made/.test(r[0])) && !notes.length)
         warn.push([0, 'The PDF gives no title, author or program.']);
+    } else if (kind === 'ZIP') {
+      const o = await officeInfo(f).catch(e => ({ kind, rows: [], notes: [[1, e.message]] }));
+      if (!mine()) return;
+      const name = wrongName(f.name, o?.kind || kind);
+      if (name) warn.push(name);
+      if (o) {
+        F.find(r => r[0] === 'Kind')[1] = o.kind;
+        F.push(...o.rows);
+        said = toldBy(o.rows);
+        warn.push(...o.notes);
+      } else warn.push([0, 'This is a ZIP file. Unpack it and look at the files inside one by one.']);
     } else if (kind === 'Video' || kind === 'Audio') {
       film = await videoInfo(f).catch(() => null);
       // a recording of sound alone is often kept in the same kind of file as a video
@@ -439,11 +462,17 @@ export function mediaTab() {
           0,
           'For this kind of recording only the size and the fingerprint are shown. M4A files say more about themselves.',
         ]);
-      if (film || kind === 'Video') warn.push(...hints(null, marks, ai, kind === 'Audio' ? 'recording' : 'video'));
-    } else
+      if (film || kind === 'Video')
+        warn.push(...hints(null, marks, ai, kind === 'Audio' ? 'recording' : 'video', EDITORS.test(film?.software || '')));
+    } else if (/^Older/.test(kind))
       warn.push([
         0,
-        'For this kind of file only the size and the fingerprint are shown. Pictures, videos, recordings and PDFs are looked into.',
+        'Files of Word, Excel and PowerPoint from before 2007, and files locked with a password, are not looked into here. Open it there and save it in the new form to see who wrote it.',
+      ]);
+    else
+      warn.push([
+        0,
+        'For this kind of file only the size and the fingerprint are shown. Pictures, videos, recordings, PDFs and Office files are looked into.',
       ]);
     const spot = film ? film.place : ex?.latitude != null ? { lat: ex.latitude, lon: ex.longitude } : null,
       g = spot && !(spot.lat === 0 && spot.lon === 0) ? [spot.lat, spot.lon] : null,
@@ -453,7 +482,22 @@ export function mediaTab() {
         Object.entries(ex)
           .filter(([, v]) => v != null && typeof v !== 'object' && v !== '')
           .map(([k, v]) => [k, String(v).length > 300 ? String(v).slice(0, 300) + '… (cut)' : String(v)]),
-      pics = h('div', { class: 'imgbox' });
+      pics = h('div', { class: 'imgbox' }),
+      /** The file as an item of the graph. */
+      onGraph = () =>
+        G.add('document', f.name, {
+          by: 'Photos and files',
+          facts: {
+            'SHA-256': hash,
+            Size: size(f.size),
+            Taken: film ? film.taken || (film.made && when(film.made, 'UTC')) : shotAt(shot),
+            Camera: film ? [film.make, film.model].filter(Boolean).join(' ') : ex && cameraWords(ex),
+            Software: film ? film.software : ex?.Software,
+            ...said,
+            'Made with AI':
+              ai && (ai.by ? `Probably, by its notes (${ai.by})` : `Perhaps, it has a note called “${ai.raw[0][0]}”`),
+          },
+        });
     set(
       out,
       h(
@@ -471,18 +515,7 @@ export function mediaTab() {
           'Add to graph',
           () => {
             G.step();
-            const n = G.add('document', f.name, {
-              by: 'Photos and files',
-              facts: {
-                'SHA-256': hash,
-                Size: size(f.size),
-                Taken: film ? film.taken || (film.made && when(film.made, 'UTC')) : shotAt(shot),
-                Camera: film ? [film.make, film.model].filter(Boolean).join(' ') : ex && cameraWords(ex),
-                Software: film ? film.software : ex?.Software,
-                'Made with AI':
-                  ai && (ai.by ? `Probably, by its notes (${ai.by})` : `Perhaps, it has a note called “${ai.raw[0][0]}”`),
-              },
-            });
+            const n = onGraph();
             if (g)
               G.add(
                 'place',
@@ -576,13 +609,38 @@ export function mediaTab() {
       // a picture that opens large when it is pressed
       press = (c, start, what) =>
         h('button', { class: 'larger', onclick: () => large(start), 'aria-label': `${what}, large` }, c),
+      steps = n => (n < 10 ? n.toFixed(1) : String(Math.round(n))),
+      example = (name, text) =>
+        h(
+          'figure',
+          h('img', { src: `assets/levels-${name}.webp`, alt: '', loading: 'lazy', width: 600, height: 198 }),
+          h('figcaption', text),
+        ),
+      examples = h(
+        'details',
+        { class: 'grp' },
+        h('summary', 'How to read this, with two examples'),
+        h(
+          'p',
+          { class: 'fine' },
+          'The brightness is relative: the strongest changes of a picture are always shown bright, even when they are tiny. So look for a part that differs from others like it, not for brightness. The number under the picture says how strong the changes are.',
+        ),
+        h(
+          'div',
+          { class: 'imgbox' },
+          example('untouched', 'A photo as it was saved. Edges and noise light up everywhere in the same way.'),
+          example('pasted', 'The same photo with a second, small lighthouse pasted in. The new part stands out as a whole.'),
+        ),
+        h('p', { class: 'fine' }, 'Photo: NASA.'),
+      ),
       note =
         kind === 'JPEG'
           ? 'Error levels: how much each part changes when the picture is saved once more, worked out at full size. Parts that differ from similar parts nearby may come from another picture or were saved at another time. Edges, text and noise always differ. A hint, not proof, and an even picture is no proof either.'
           : img.inside
             ? 'This is the preview inside a raw photo. Its error levels tell little, because the camera saved it only once.'
             : `This is a ${kind} file. Error levels tell little about it, because they need the traces of earlier JPEG saves.`;
-    let round = 0;
+    let round = 0,
+      top = 0; // the scale of the first check, which the others keep
     const run = async () => {
       const now = ++round,
         going = () => mine() && now === round,
@@ -591,12 +649,27 @@ export function mediaTab() {
       try {
         const c = await errorLevels(img, {
           quality: q.value / 100,
+          top,
           goOn: going,
           seen: (n, all) => (p.textContent = `Checking the picture, ${percent(n, all)}…`),
         });
         if (c && going()) {
-          levels.splice(0, 1, { name: 'Error levels', img: c });
-          set(ef, press(c, 0, 'Error levels'), h('figcaption', note));
+          const first = !top;
+          top = c.top;
+          levels.splice(0, 1, { name: 'Error levels', img: c.canvas });
+          set(
+            ef,
+            press(c.canvas, 0, 'Error levels'),
+            h(
+              'figcaption',
+              h(
+                'b',
+                `The colours change by ${steps(c.mean)} of 255 steps on average. ${first ? 'The strongest changes, shown nearly white, are' : 'Nearly white still stands for'} ${steps(c.top)} steps${first ? ' and more' : ', so the checks can be compared'}.`,
+              ),
+              ' ',
+              note,
+            ),
+          );
         }
       } catch {
         if (going()) set(ef, h('p', { class: 'err' }, 'The picture is too large for this check on this device.'));
@@ -617,6 +690,14 @@ export function mediaTab() {
     );
     pics.after(
       h('label', { class: 'f', style: { maxWidth: '300px', margin: '8px 0' } }, h('span', 'Quality used for the check: ', qv), q),
+      examples,
+      readingOf(img, (kind, label, facts) => {
+        G.step();
+        const n = G.add(kind, label, { facts, by: 'Photos and files' }, { node: onGraph(), rel: 'shows', c: 2 });
+        G.changed();
+        G.pick([n.id]);
+        toast('Added to the graph');
+      }),
       h('h3', 'Find where else it appears'),
       h(
         'p',
@@ -659,8 +740,8 @@ export function mediaTab() {
             'Camera data, position, fingerprint and signs of editing. Files are read on this device and never uploaded.',
           ),
           dropZone(
-            'Drop a picture, video or PDF here, or press to choose',
-            'image/*,video/*,audio/*,.heic,.heif,.avif,.mov,.mp4,.m4v,.m4a,.3gp,.webm,.mkv,.tif,.tiff,.dng,.cr2,.cr3,.crw,.nef,.arw,.raf,.rw2,.orf,.pef,.srw,.x3f,.iiq,.3fr,application/pdf',
+            'Drop a picture, video, PDF or Office file here, or press to choose',
+            'image/*,video/*,audio/*,.heic,.heif,.avif,.mov,.mp4,.m4v,.m4a,.3gp,.webm,.mkv,.tif,.tiff,.dng,.cr2,.cr3,.crw,.nef,.arw,.raf,.rw2,.orf,.pef,.srw,.x3f,.iiq,.3fr,application/pdf,.docx,.docm,.dotx,.xlsx,.xlsm,.xltx,.pptx,.pptm,.ppsx,.potx,.odt,.ods,.odp',
             f => look(f),
           ),
           h(
@@ -926,7 +1007,17 @@ export function evidenceTab() {
       none = why => h('p', { class: 'note' }, why),
       // photos and videos often come without a type, so their first bytes decide
       kind = /^(text|audio)\/|json$|xml$/.test(f.type || '') ? '' : await kindOf(f.blob).catch(() => ''),
-      t = f.type || (kind === 'Video' ? 'video/' : kind === 'Audio' ? 'audio/' : kind === 'PDF' ? 'application/pdf' : '');
+      t =
+        f.type ||
+        (kind === 'Video'
+          ? 'video/'
+          : kind === 'Audio'
+            ? 'audio/'
+            : kind === 'PDF'
+              ? 'application/pdf'
+              : kind === 'Text'
+                ? 'text/'
+                : '');
     if (gone()) return;
     let body = none('No preview for this kind of file. Save it to open it with another program.');
     if ((isPicture(kind) || t.startsWith('image/')) && t !== 'image/svg+xml') {

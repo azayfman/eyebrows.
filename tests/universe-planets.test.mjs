@@ -255,7 +255,8 @@ const computer = async () => {
     p,
     `const E = await import('./js/astro/ephem.js'), { put } = await import('./js/core/store.js'), d = U.days(), out = {};
      out.none = (await U.items.search('my place', 5)).map(x => x.name).includes('My place');
-     put('home', { name: 'Testville', lat: 10, lon: 20 });
+     const own = async () => [U.items.count('home'), (await U.items.list('home')).map(x => x.name).join()].join();
+     out.own = [await own()]; put('home', { name: 'Testville', lat: 10, lon: 20 }); out.own.push(await own());
      for (const w of ['Kourou', 'New York', 'London', 'Paris', 'London, Canada', 'France', 'my place', 'Testville', 'Saturn', 'USA'])
        out[w] = (await U.items.search(w, 5)).map(x => [x.id, x.name, x.kind]);
      const off = (id, lat, lon) => { const a = U.items.find(id).at(d).p, b = P.bodies.get('earth').item.at(d).p;
@@ -288,6 +289,7 @@ const computer = async () => {
     !towns.none && first('my place') === 'home My place home' && first('Testville') === 'home My place home',
     [towns.none, towns['my place'], towns.Testville],
   );
+  check('and it stands in the lists', towns.own.join(' ') === '0, 1,My place', towns.own);
   check('planets still come first', /^saturn Saturn/.test(first('Saturn')), towns.Saturn);
   check('a city stands where it is on the turning Earth, within 12 km', Math.max(...towns.off) < 12, towns.off);
   check(

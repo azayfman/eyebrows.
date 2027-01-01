@@ -21,6 +21,25 @@ const file = c =>
     : '');
 /** The case as it goes into a file of its own: what was deleted and what was still running stay here. */
 const clean = c => JSON.stringify({ ...c, bin: [], jobs: [] }, null, 1);
+/* Details in one cell or text: “Founded: 2009; Country: Malta”. What would look like the next detail is written with signs that look the
+   same and are not, so that the same details come out again. */
+const SIGN = cut => (cut === '\n' ? '\u2028' : ';\u00a0');
+const details = (facts, cut) =>
+  Object.entries(facts || {})
+    .map(([k, v]) => `${k.replaceAll(':', ':\u2060')}: ${String(v).replaceAll(cut, SIGN(cut))}`)
+    .join(cut);
+/** The same as { Founded, Country } again. In files from before there were such signs, what has no name goes on with the one before. */
+export function detailsIn(t, cut) {
+  const out = {},
+    plain = s => s.replaceAll(SIGN(cut), cut);
+  let k;
+  for (const p of String(t || '').split(cut)) {
+    const m = /^((?:[^:\n]|:\u2060){1,200}): ?([^]*)$/.exec(p);
+    if (m && m[1].trim()) out[(k = m[1].trim().replaceAll(':\u2060', ':'))] = plain(m[2]);
+    else if (k) out[k] += cut + plain(p);
+  }
+  return out;
+}
 const iso = t => (t ? new Date(t).toISOString().slice(0, 19) + 'Z' : '');
 
 /* ---- spreadsheets ---- */
@@ -68,14 +87,7 @@ export function itemRows(c) {
       n.note || '',
       proofText(n),
       ...own.map(k => n.facts[k] ?? ''),
-      ...(rest.size
-        ? [
-            Object.entries(n.facts)
-              .filter(([k]) => rest.has(k))
-              .map(([k, v]) => `${k}: ${v}`)
-              .join('; '),
-          ]
-        : []),
+      ...(rest.size ? [details(Object.fromEntries(Object.entries(n.facts).filter(([k]) => rest.has(k))), '; ')] : []),
       odd.has(n.id) ? 'Yes, not confirmed' : '',
     ]),
   ];
@@ -102,7 +114,7 @@ export function linkRows(c) {
       by.has(e.b) ? G.nameOf(by.get(e.b)) : '',
       G.sureOf(e),
       G.sources(e).join('; '),
-      [...Object.entries(e.facts || {}).map(([k, v]) => `${k}: ${v}`), e.note && `Note: ${e.note}`].filter(Boolean).join('; '),
+      details({ ...e.facts, ...(e.note && { Note: [e.note, e.facts?.Note].filter(Boolean).join('\n') }) }, '; '),
       proofText(e),
       iso(e.at),
       iso(e.gone),
@@ -128,14 +140,7 @@ const x = s =>
 const NODE = [
     ['kind', 'string', n => kindName(n.kind)],
     ['sources', 'string', n => G.sources(n).join('; ')],
-    [
-      'details',
-      'string',
-      n =>
-        Object.entries(n.facts)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join('\n'),
-    ],
+    ['details', 'string', n => details(n.facts, '\n')],
     ['note', 'string', n => n.note],
     ['page', 'string', n => n.url],
     ['latitude', 'double', n => n.lat],
@@ -145,14 +150,7 @@ const NODE = [
   EDGE = [
     ['sure', 'string', e => G.sureOf(e)],
     ['sources', 'string', e => G.sources(e).join('; ')],
-    [
-      'details',
-      'string',
-      e =>
-        Object.entries(e.facts || {})
-          .map(([k, v]) => `${k}: ${v}`)
-          .join('; '),
-    ],
+    ['details', 'string', e => details(e.facts, '; ')],
     ['note', 'string', e => e.note],
     ['no_longer_listed', 'string', e => iso(e.gone)],
   ];
@@ -305,7 +303,7 @@ export async function openFile(f) {
     if (isMore(z.all)) return load(z.all, (all, tell) => openAll(all, tell, f.name));
     if (isAll(z.all)) return openAll(z.all, undefined, f.name);
     ({ files, bad } = z);
-    text = z.texts.get('case.json');
+    text = z.text;
     if (!text) throw new Error('This ZIP file holds no saved investigation. Evidence alone can be opened in the Evidence room.');
   } else text = await f.text();
   let o;
@@ -329,10 +327,13 @@ export async function openFile(f) {
   } else if (!(await G.load(how === 'both' ? { ...o, name: await copyName(o) } : o, f.name))) return false;
   await G.flush();
   const id = G.M.c.id,
-    lost = await addEvidence(files, id);
+    lost = await addEvidence(files, id),
+    kept = files.length - lost.length;
+  // a copy without its evidence, of a case whose files are in this browser, also when that one is in the bin: they belong to both
+  if (was && id !== was.id) lost.push(...(await G.copyFiles(was.id, id, { only: G.shasIn(G.M.c) })));
   if (!same || bad.length)
     G.log(
-      `Opened from ${f.name}: ${plural(G.M.c.nodes.length, 'item')}${zipped ? `, ${plural(files.length - lost.length, 'evidence file')}` : ''}${bad.length ? `. Not intact: ${bad.join(', ')}` : ''}`,
+      `Opened from ${f.name}: ${plural(G.M.c.nodes.length, 'item')}${zipped ? `, ${plural(kept, 'evidence file')}` : ''}${bad.length ? `. Not intact: ${bad.join(', ')}` : ''}`,
       bad.length > 0,
       true,
     );

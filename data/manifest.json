@@ -531,5 +531,27 @@
   "ok": true,
   "note": "The last three months of a year of two lists that start anew every January.",
   "bytes": 772496
+ },
+ "eucontracts": {
+  "updated": "2027-01-01T11:15:03.863Z",
+  "source": "TED, Tenders Electronic Daily (Publications Office of the European Union)",
+  "url": "https://ted.europa.eu/",
+  "group": "daily",
+  "every": 24,
+  "count": 8478,
+  "ok": true,
+  "note": "The sums are those the buyers sent in, turned into euros at the rate of the day they were fetched. Some are the most that may be spent, and some have a slip of the comma.",
+  "bytes": 2436319
+ },
+ "ukcontracts": {
+  "updated": "2027-01-01T11:08:39.563Z",
+  "source": "Contracts Finder (UK Cabinet Office)",
+  "url": "https://www.contractsfinder.service.gov.uk/",
+  "group": "daily",
+  "every": 24,
+  "count": 3934,
+  "ok": true,
+  "note": "The sums are those the buyers sent in. Some are the most that may be spent, and some have a slip of the comma.",
+  "bytes": 725710
  }
 }

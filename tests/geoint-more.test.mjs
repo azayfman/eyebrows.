@@ -58,7 +58,7 @@ const node = (id, lat, lon, tags) => ({ type: 'node', id, lat, lon, tags }),
         elements: [
           node(11, 52.161, 4.5, { man_made: 'water_tower', name: 'Old tower' }),
           node(12, 52.17, 4.51, { man_made: 'water_tower' }),
-          // 222 m north of the first, and 111 m south of the second
+          // 223 m north of the first, and 111 m south of the second
           node(21, 52.163, 4.5, { railway: 'station', name: 'East halt' }),
           node(22, 52.169, 4.51, { railway: 'halt' }),
         ],
@@ -109,12 +109,20 @@ async function shadows() {
   await tab('Sun and shadow');
   check('without a pin a shadow can still show the place', await sees(side, /Without one, a shadow in a photo can show where/));
   const dir = side.getByLabel('Direction the shadow points in degrees'),
-    len = side.getByLabel('Shadow length divided by the height of the object');
+    len = side.getByLabel('Length of the shadow'),
+    tall = side.getByLabel('Height of the object');
   await side.getByLabel('Which clock').selectOption('utc');
   await set('2026-06-21T13:30');
   // the shadow of an upright stick in Paris then, by pvlib
   await dir.fill('45.8');
-  await len.fill('0.62');
+  await len.fill('6.2');
+  check(
+    'a length alone is no measure',
+    await press('Where could this be?').then(() => sees(side, /Only the direction was used, for a length needs a height/)),
+    await words(side),
+  );
+  await tall.fill('10');
+  await sees(side, /The shadow is 0\.62 times as long as the object is high/);
   await press('Where could this be?');
   check(
     'a time, a direction and a length give the part of the Earth where that was',
@@ -142,17 +150,29 @@ async function shadows() {
   );
   await set('2026-06-21T12:00');
   await dir.fill('');
-  await len.fill('1.2');
+  await len.fill('12');
   await press('Which days fit?');
   check(
     'a length gives the days of the year',
-    await sees(side, /At 12:00 UTC in 2026:\s*Between 12 Mar 2026 and 22 Mar 2026\s*Between 20 Sept? 2026 and 1 Oct 2026/),
+    await sees(
+      side,
+      /At 12:00 UTC in 2026:\s*Between 12 Mar 2026 and 22 Mar 2026\s*Show this\s*Between 20 Sept? 2026 and 1 Oct 2026/,
+    ),
     await words(side),
+  );
+  const clock = side.getByLabel('Date and time');
+  check('the first of them is set above', (await clock.inputValue()) === '2026-03-17T12:00', await clock.inputValue());
+  await side.getByRole('button', { name: 'Show this' }).nth(1).click();
+  check(
+    'and the other one with a press, while the answer stays',
+    (await clock.inputValue()) === '2026-09-26T12:00' && (await sees(side, /At 12:00 UTC in 2026:/)),
+    await clock.inputValue(),
   );
   await go('-33.8568, 151.2153');
   check(
     'a compass is corrected for the place',
-    await sees(side, /A compass there points about 13° east of it, so add 13° to what it shows/),
+    await sees(side, /Compass north here is 12\.8° east of true north, so add 12\.8° to what a compass shows/),
+    await words(side),
   );
 
   await go('48.8583, 2.2945');
@@ -172,16 +192,48 @@ async function shadows() {
   await tab('Spot');
   check(
     'the nearest city is given with its distance',
-    await sees(side, /Nearest city\s*[^\n]*, \d+(\.\d)? km away/),
+    await sees(side, /Nearest city\s*[^\n]*\. Its middle is \d+(\.\d)? km away/),
     await words(side),
+  );
+  // pressed like buttons, so that one is enough for any other program
+  await p.evaluate(() => {
+    window.COPIED = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => void window.COPIED.push(t) } });
+  });
+  for (const l of await side.locator('.copyline').all()) await l.click();
+  // as PROJ, GeoTrans and the library for plus codes write this spot
+  check(
+    'each way to write the place is copied by pressing it',
+    (await p.evaluate(() => window.COPIED.join('; '))) ===
+      '48.900000, 2.600000; 48°54′0.0″N 2°36′0.0″E; 31U 470684 5416416; 31U DQ 70684 16416; 8FW4WJ22+22',
+    await p.evaluate(() => window.COPIED),
   );
   await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
   check(
     'in miles and feet for those who chose them',
-    (await sees(side, /Nearest city\s*[^\n]*, \d+(\.\d)? mi away[^]*About 112 ft above sea level/)) &&
+    (await sees(side, /Nearest city\s*[^\n]*\. Its middle is \d+(\.\d)? mi away[^]*About 112 ft above sea level/)) &&
       !/\d (km|m) away/.test(await side.innerText()),
     await words(side),
   );
+  // none of the tabs may hide behind the edge of the narrow panel
+  for (const width of [1280, 390]) {
+    await p.setViewportSize({ width, height: 800 });
+    check(
+      `every tab is in sight, ${width} px wide`,
+      await p.waitForFunction(() => {
+        const all = [...document.querySelectorAll('.tabs.all [role=tab]')],
+          box = all[0].closest('.panel').getBoundingClientRect();
+        return (
+          all.length === 6 &&
+          all.every(t => {
+            const r = t.getBoundingClientRect();
+            return r.left >= box.left && r.right <= Math.min(box.right, innerWidth) && t.scrollWidth <= t.clientWidth + 1;
+          }) &&
+          new Set(all.map(t => Math.round(t.getBoundingClientRect().top))).size <= 2
+        );
+      }).then(() => true, () => false), // prettier-ignore
+    );
+  }
   await end();
   await p.close().catch(() => {});
 }
@@ -215,7 +267,7 @@ async function spots() {
   await press('Next ›');
   check(
     'and the next ones one press away',
-    (await sees(bubble, /Old tower\s*Water tower\s*Railway station 222 m north/)) && (await sees(side, /2 of 2/)),
+    (await sees(bubble, /Old tower\s*Water tower\s*Railway station 223 m north/)) && (await sees(side, /2 of 2/)),
     await words(bubble),
   );
   const third = side.getByLabel('Third thing', { exact: true });
@@ -289,7 +341,7 @@ async function addresses() {
   await side.getByLabel('Which clock').selectOption('utc');
   await set('2026-06-21T13:30');
   const angle = side.getByLabel('Direction the shadow points in degrees'),
-    length = side.getByLabel('Shadow length divided by the height of the object'),
+    length = side.getByLabel('Length of the shadow'),
     first = side.getByLabel('First thing', { exact: true });
   await angle.fill('45.8');
   await length.fill('0.62');
@@ -386,6 +438,95 @@ async function inHurry() {
   await end();
 }
 
+/** A shadow is drawn on the map, with the mouse and with a finger. */
+async function drawing(finger) {
+  const { p, side, tab, press, go, set, at, address, end } = await desk('', finger ? { ...phone } : {}),
+    who = finger ? 'on a phone: ' : '',
+    map = p.locator('.gmap'),
+    clock = side.getByLabel('Date and time'),
+    dir = side.getByLabel('Direction the shadow points in degrees'),
+    len = side.getByLabel('Length of the shadow'),
+    near = (v, n, off) => Math.abs(v - n) <= off;
+  await go('48.8583, 2.2945');
+  await tab('Sun and shadow');
+  await side.getByLabel('Which clock').selectOption('utc');
+  await set('2026-06-21T07:30');
+  await sees(side, /Sun height\s*33\.3°/);
+  /** Presses so many pixels from the middle of the map, where the pin is. */
+  const on = async (x, y) => {
+    // on a slow machine the page still moves after the last words have come, and a press would miss by a few pixels
+    await map.evaluate(async e => {
+      await document.fonts.ready;
+      const now = () =>
+        JSON.stringify([e.getBoundingClientRect(), ...['width', 'height'].map(k => e.querySelector('canvas').style[k])]);
+      for (let was = '', same = 0; same < 4; await new Promise(requestAnimationFrame)) {
+        const is = now();
+        same = is === was ? same + 1 : 0;
+        was = is;
+      }
+    });
+    const b = await map.boundingBox(),
+      to = [b.x + b.width / 2 + x, b.y + b.height / 2 + y];
+    await (finger ? p.touchscreen.tap(...to) : p.mouse.click(...to));
+  };
+  await press('Draw the shadow on the map');
+  check(who + 'the map says what to press', await sees(map, /press where the object stands on the ground/));
+  if (finger) check('on a phone: the map is large and in sight for it', await map.evaluate(e => e.clientHeight > innerHeight / 2 && e.getBoundingClientRect().top < innerHeight / 2)); // prettier-ignore
+  await on(0, 0);
+  check(who + 'first the foot, then the tip', await sees(map, /Now the tip of its shadow/));
+  await on(60, -58);
+  await sees(side, /Draw it again/);
+  // 60 to the right and 58 up is 46.0 degrees; a pixel at zoom 16 is 0.7865 m there
+  // a press lies on a whole pixel, which is a third of a degree, or a minute of the clock, here or there
+  check(who + 'the direction is filled in', near(+(await dir.inputValue()), 46, 0.7), await dir.inputValue());
+  check(who + 'and the length', near(+(await len.inputValue()), 65.6, 0.9), await len.inputValue());
+  check(who + 'the pin stays where it was', /48\.858300,2\.294500/.test(await address()), await address());
+  check(
+    who + 'the height follows from a known time',
+    await sees(side, /At the time above, an object with a shadow of 6[56] m is 4[23] m high/),
+    await words(side),
+  );
+  await press('What time was it?');
+  check(
+    who + 'the answer is set as the time above, so the lines show it',
+    (await sees(side, /Between 13:2\d UTC and 13:3\d UTC/)) &&
+      /^2026-06-21T13:3[0-2]$/.test(await clock.inputValue()) &&
+      (await sees(side, /Shadow points\s*4[56]\.\d° \(north-east\)/)),
+    await words(side),
+  );
+  check(who + 'and it is in the address', await at(/t=2026-06-21T13:3[0-2]/), await address());
+  if (!finger) {
+    // the tip is moved
+    const b = await map.boundingBox(),
+      c = [b.x + b.width / 2, b.y + b.height / 2];
+    await p.mouse.move(c[0] + 60, c[1] - 58);
+    await p.mouse.down();
+    await p.mouse.move(c[0] + 50, c[1] - 20, { steps: 3 });
+    await p.mouse.move(c[0], c[1] - 70, { steps: 3 });
+    await p.mouse.up();
+    check('a point that is moved counts at once', near(((+(await dir.inputValue()) + 180) % 360) - 180, 0, 0.6), await dir.inputValue()); // prettier-ignore
+    await press('What time was it?');
+    check('also for the answer', /^2026-06-21T11:5\d$/.test(await clock.inputValue()), await clock.inputValue());
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
+    check('feet are used where they were chosen', await sees(side, /Shadow length \(ft\)/));
+    check('and the length goes with them', near(+(await len.inputValue()), 70 * 0.7865 * 3.2808, 3), await len.inputValue());
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(false));
+    await press('Draw it again');
+    await p.keyboard.press('Escape');
+    check('Escape ends it', (await map.locator('.ghint').isHidden()) && (await sees(side, /Draw the shadow on the map/)));
+    await p.getByRole('button', { name: 'Measure', exact: true }).click();
+    await on(0, 30);
+    await on(0, -40);
+    check('the ruler still works', await sees(p.locator('.gmeas').first(), /55 m, towards/), await p.locator('.gmeas').first().innerText()); // prettier-ignore
+    await press('Draw the shadow on the map');
+    check('only one of both is open', (await p.getByRole('button', { name: 'Stop measuring' }).count()) === 0);
+    await tab('Spot');
+    await on(30, 30);
+    check('another tab ends it, and a press sets the pin again', await at(/geoint\/48\.858[01]/), await address());
+  }
+  await end();
+}
+
 async function onPhone() {
   const { p, side, tab, press, go, end } = await desk('', { ...phone });
   const map = p.locator('.gwrap'),
@@ -452,7 +593,7 @@ async function onPhone() {
 }
 const press_ = (p, name) => p.getByRole('button', { name, exact: true }).click();
 
-await together([shadows, spots, addresses, inHurry, onPhone], e =>
+await together([shadows, spots, addresses, inHurry, onPhone, drawing, () => drawing(true)], e =>
   check('a part of the test broke off', false, String(e.stack || e).slice(0, 700)),
 );
 await br.close();

@@ -155,7 +155,8 @@ function build() {
     viewData: {}, // layer -> what its view.load() gave for the part on screen
     kind: {}, // layer -> the one kind of its things that is shown, when somebody chose one
     // layer -> { busy, asking, blank, wait, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop }. busy: what it has of the
-    // whole world is on its way. asking: so is what it has in the part in view, and which part; blank: of which nothing is here yet
+    // whole world is on its way. asking: so is what it has in the part in view, and which part; blank: of which nothing is here yet; got: the
+    // part that the last answer was about
     state: {},
     looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) },
     measure: null,
@@ -505,7 +506,8 @@ function build() {
     if (!again && had) return note(id, { asking: '' });
     const stop = new AbortController(),
       tell = st => valid() && (note(id, st), area.draw()); // what is in view says so too
-    tell({ stop, asking: part, blank: !had, far: false, wait: '' });
+    // far out an answer never reaches the edges of the screen. What came for this very part is still here while it is asked for again
+    tell({ stop, asking: part, blank: !had && !(S.viewData[id] && S.state[id]?.got === part), far: false, wait: '' });
     try {
       const all = await L.view.load(b, z, { signal: stop.signal, say: wait => tell({ wait }) });
       if (!valid()) return;
@@ -517,7 +519,7 @@ function build() {
       if (L.load) D.show('L-' + id, false);
       S.state[id].near = true;
       area.count(id);
-      note(id, { asking: '', near: true, viewErr: null, stale: null, viewAt: Date.now() });
+      note(id, { asking: '', got: part, near: true, viewErr: null, stale: null, viewAt: Date.now() });
       follow(id);
     } catch (e) {
       if (!valid() || e.name === 'AbortError') return;
@@ -2044,18 +2046,17 @@ function build() {
   /* Shows that circle as large as fits. On a phone the board covers most of the map, so it goes into the strip that stays in sight. */
   function circled(c = round) {
     shows(c);
-    const small = compact(),
-      { clientWidth: w, clientHeight: t } = box,
-      p = padding(),
-      room = small
-        ? Math.max(90, Math.min((w - p.left - p.right) * 0.88, (t - p.top - p.bottom) * (p.bottom ? 0.92 : 0.8)))
-        : Math.max(180, Math.min(w - 700, t * 0.7)), // the panels cover the rest, and the map leans
-      across = room / (2 * c.km * 1e3); // pixels in a metre
-    if (!small) map.setPadding(p);
-    fly(c.at, Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512), c);
-    if (!small) return;
-    // a list that is still being put together covers less than it will: what counts is how much it covers once it has been painted
-    requestAnimationFrame(() => setTimeout(() => round === c && compact() && !alike(p, padding()) && pad()));
+    if (!compact()) map.setPadding(padding());
+    const zoom = () => {
+      const { clientWidth: w, clientHeight: t } = box,
+        p = padding(),
+        room = compact()
+          ? Math.max(90, Math.min((w - p.left - p.right) * 0.88, (t - p.top - p.bottom) * (p.bottom ? 0.92 : 0.8)))
+          : Math.max(180, Math.min(w - 700, t * 0.7)), // the panels cover the rest, and the map leans
+        across = room / (2 * c.km * 1e3); // pixels in a metre
+      return Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512);
+    };
+    fly(c.at, zoom, c);
   }
   map.on('movestart', e => {
     if (e.originalEvent) shows(null);
@@ -2082,7 +2083,8 @@ function build() {
       // a small window whose panels leave hardly any room: then what lies under them counts too
       if (w - room.left - room.right < 200) room.left = room.right = 0;
       if (t - room.top - room.bottom < few) room.top = 0;
-      if (!compact()) map.setPadding(p);
+      if (compact()) making = room;
+      else map.setPadding(p);
       const corners = [
           [b[0], b[1]],
           [b[2], b[3]],
@@ -2160,7 +2162,7 @@ function build() {
             bar.leap();
             fly(at, Math.max(map.getZoom(), zoom || 0));
           }, thisView()),
-        /** Shows a place while the board stays as it is: in the middle of what it leaves free. */
+        /** Shows a place while the board stays as it is: in the middle of what it leaves free. zoom: as in fly(). */
         look: (at, zoom) => fly(at, zoom),
         /** Shows a circle around a place, as large as fits. still: a board that fills the screen stays as it is. Nothing: lets go of it. */
         circle: (at, km, still) => {
@@ -2299,29 +2301,34 @@ function build() {
     };
     trip.run = run;
     trip();
+    // a list that is still being put together covers less than it will: what counts is how much it covers once it has been painted
+    if (compact() && el.dataset.sheet === 'board') requestAnimationFrame(() => setTimeout(pad));
   }
   map.on('moveend', () => {
     if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
   });
-  /** A short flight. What will be on screen at the end is fetched at the start. circle: the one it goes to, see circled(). */
+  /** A short flight. What will be on screen at the end is fetched at the start. zoom: a number, or a function that says it when the
+   *  flight begins. circle: the one it goes to, see circled(). */
   function fly(at, zoom = map.getZoom(), circle = null, more = {}) {
     if (tilt === 'hand') tilt = 'auto';
     shows(circle);
-    soon.go(at, zoom);
+    const to = () => (typeof zoom === 'function' ? zoom() : zoom);
+    soon.go(at, to());
     travel(() => {
       const p = padding(),
+        z = to(),
         from = map.getCenter(),
         far = Math.hypot(((at[0] - from.lng + 540) % 360) - 180, at[1] - from.lat);
       if (compact()) making = p;
       map.flyTo({
         center: at,
-        zoom,
+        zoom: z,
         padding: p,
-        duration: Math.min(2400, 700 + 90 * Math.abs(zoom - map.getZoom()) + 8 * far),
+        duration: Math.min(2400, 700 + 90 * Math.abs(z - map.getZoom()) + 8 * far),
         ...more,
       });
     });
-    goingTo(at, zoom, more.bearing);
+    goingTo(at, to(), more.bearing);
   }
   /** For other screens that show a place on the map: [longitude, latitude], zoom. Somebody pressed a button there, so the address follows. */
   S.fly = (...a) => {
@@ -2356,6 +2363,7 @@ function build() {
     travel(() => {
       const p = padding(),
         to = { ...start(), ...(!compact() && { zoom: wholeZoom(p) }) };
+      if (compact()) making = p;
       fitted = to.zoom;
       map.flyTo({ ...to, padding: p, duration: 1500 });
       goingTo(to.center, to.zoom, 0);

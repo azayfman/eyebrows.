@@ -71,5 +71,5 @@ export function declination(lat, lon, t) {
     x = north * Math.cos(turn) + down * Math.sin(turn);
   return Math.hypot(x, east) < 2000 ? null : Math.atan2(east, x) / R;
 }
-/** The same as words: "about 13° east". */
-export const offBy = d => `${Math.abs(d) < 0.5 ? 'less than 1' : 'about ' + Math.round(Math.abs(d))}° ${d < 0 ? 'west' : 'east'}`;
+/** The same as words: "12.8° east". */
+export const offBy = d => `${Math.abs(d).toFixed(1)}° ${d < 0 ? 'west' : 'east'}`;

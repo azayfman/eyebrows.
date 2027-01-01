@@ -166,7 +166,8 @@ export function makeTours(U, H) {
   async function surprise() {
     H.away();
     if (t) end();
-    const kinds = U.items.kinds().filter(k => k.n && !['satellite', 'constellation', 'craft'].includes(k.id)),
+    // nor a town: who wants a surprise here does not think of Springfield
+    const kinds = U.items.kinds().filter(k => k.n && !['constellation', 'craft', 'home', 'land', 'town'].includes(k.id)),
       any = l => l[Math.floor(Math.random() * l.length)],
       known = [...STOPS.flatMap(t => t.stops.map(s => [s[0]].flat()[0])), ...MORE];
     for (let n = 0; n < 24; n++) {

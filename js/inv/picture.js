@@ -1,17 +1,19 @@
 // Looks into files on this device: what kind they are, what they say about themselves, and whether two pictures are the same.
 import { h } from '../core/dom.js';
+import { inflate } from './inflate.js';
 import { inverse, lay, reads } from './match.js';
 import { insidePicture, isRaw, rawStart, tiffKind } from './raw.js';
 
-/* ---- what kind of file it is, from its first bytes: phones and mail programs often leave the type out ---- */
+/* ---- what kind of file it is, from its first bytes: phones and mail programs often leave the type out, and a name can be wrong ---- */
+/** One of isPicture(), 'Video', 'Audio', 'PDF', 'SVG', 'ZIP' and some others, or '' when the contents say nothing that is known here. */
 export async function kindOf(f) {
   const b = new Uint8Array(await f.slice(0, 64).arrayBuffer()),
-    s = String.fromCharCode(...b);
-  if (b[0] === 0xff && b[1] === 0xd8) return 'JPEG';
-  if (s.startsWith('\x89PNG')) return 'PNG';
-  if (s.startsWith('GIF8')) return 'GIF';
+    s = String.fromCharCode(...b),
+    is = (...l) => l.some(x => s.startsWith(x));
+  if (is('\xff\xd8')) return 'JPEG';
+  if (is('\x89PNG')) return 'PNG';
+  if (is('GIF8')) return 'GIF';
   if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'WebP';
-  if (s.startsWith('BM')) return 'BMP';
   if (/^(II[*+]\0|MM\0[*+])/.test(s)) return tiffKind(f);
   if (rawStart(s)) return rawStart(s);
   if (s.slice(0, 32).includes('%PDF-')) return 'PDF';
@@ -21,15 +23,40 @@ export async function kindOf(f) {
     if (/hei[cxms]|hev[cxms]|mif1|msf1/.test(brands)) return 'HEIC';
     return /^(M4[ABP]|F4[AB]) /.test(brands) ? 'Audio' : 'Video';
   }
-  // older QuickTime files begin without a name, WebM and MKV with these four bytes
-  if (/^(moov|mdat|wide|free|skip|pnot)$/.test(s.slice(4, 8)) || s.startsWith('\x1aE\xdf\xa3')) return 'Video';
+  if (is('\xff\x0a', '\0\0\0\x0cJXL ')) return 'JPEG XL';
+  if (is('\0\0\0\x0cjP  ')) return 'JPEG 2000';
+  if (is('\0\0\x01\0')) return 'Icon';
+  if (is('8BPS')) return 'Photoshop file';
+  // older QuickTime files begin without a name, WebM and MKV with these four bytes, WMV and MPEG with the last three
+  if (
+    /^(moov|mdat|wide|free|skip|pnot)$/.test(s.slice(4, 8)) ||
+    is('\x1aE\xdf\xa3', 'FLV\x01', '0&\xb2u', '\0\0\x01\xba', '\0\0\x01\xb3')
+  )
+    return 'Video';
   if (s.startsWith('RIFF') && /^(AVI |WAVE)$/.test(s.slice(8, 12))) return s.startsWith('AVI', 8) ? 'Video' : 'Audio';
-  if (/^(ID3|OggS|fLaC)/.test(s)) return 'Audio';
-  if (/^image\/svg/.test(f.type)) return 'SVG';
-  if (/^image\//.test(f.type)) return f.type.slice(6).toUpperCase();
-  if (/^video\//.test(f.type)) return 'Video';
-  if (/^audio\//.test(f.type)) return 'Audio';
-  return '';
+  // the last is an MP3 or AAC file without a list of what it is
+  if (/^(ID3|OggS|fLaC|#!AMR|MThd|FORM....AIF[FC])/s.test(s) || /^\xff[\xe2-\xe7\xf1-\xfd]/.test(s)) return 'Audio';
+  if (is('PK\x03\x04', 'PK\x05\x06')) return 'ZIP';
+  if (is('Rar!', '7z\xbc\xaf', '\x1f\x8b')) return 'Packed file';
+  if (is('\xd0\xcf\x11\xe0')) return 'Older Office file, or one locked with a password';
+  if (is('MZ') && s.includes('\0')) return 'Windows program';
+  if (s.startsWith('BM') && b[14] >= 12 && !b[15]) return 'BMP';
+  // some recordings begin in the middle of a stream; for them only the name speaks
+  return (await wordsOnly(f)) || (/^video\//.test(f.type) ? 'Video' : /^audio\//.test(f.type) ? 'Audio' : '');
+}
+/** 'Text', 'Web page' or 'SVG' when the file holds nothing but words, else ''. */
+async function wordsOnly(f) {
+  const b = new Uint8Array(await f.slice(0, 4096).arrayBuffer());
+  let s;
+  try {
+    // the last letter can be cut in two
+    s = new TextDecoder(b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : 'utf-8', { fatal: true }).decode(b, { stream: true });
+  } catch {
+    return '';
+  }
+  // eslint-disable-next-line no-control-regex
+  if (!s || /[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(s)) return '';
+  return /<svg[\s>]/i.test(s) && /^\s*</.test(s) ? 'SVG' : /^\s*<(!doctype html|html)/i.test(s) ? 'Web page' : 'Text';
 }
 const PICTURE = new Set(['JPEG', 'PNG', 'GIF', 'WebP', 'BMP', 'TIFF', 'AVIF', 'HEIC']);
 export const isPicture = kind => PICTURE.has(kind) || isRaw(kind);
@@ -156,10 +183,11 @@ function pdfText(s, i) {
   if (out.startsWith('\xef\xbb\xbf')) return new TextDecoder().decode(bytes.subarray(3));
   return out;
 }
-const inflate = async bytes =>
-  new TextDecoder('latin1').decode(
-    await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(),
-  );
+const unpack = async bytes => {
+  const b = await inflate(new Blob([bytes]), 'deflate', 64e6);
+  if (!b) throw new Error('too large');
+  return new TextDecoder('latin1').decode(await b.arrayBuffer());
+};
 /** Object number n of a PDF as text, also when it is packed together with others. */
 async function pdfObject(s, n) {
   const at = [...s.matchAll(new RegExp(`(?:^|[\\r\\n\\s])${n}\\s+\\d+\\s+obj\\b`, 'g'))].at(-1);
@@ -172,7 +200,7 @@ async function pdfObject(s, n) {
     if (from < 0 || to < 0 || !first || !/FlateDecode/.test(dict)) continue;
     const a = from + (s[from + 6] === '\r' ? 8 : 7);
     try {
-      const t = await inflate(Uint8Array.from(s.slice(a, to), c => c.charCodeAt(0))),
+      const t = await unpack(Uint8Array.from(s.slice(a, to), c => c.charCodeAt(0))),
         nums = t.slice(0, first).trim().split(/\s+/).map(Number);
       for (let i = 0; i < nums.length; i += 2)
         if (nums[i] === n) return t.slice(first + nums[i + 1], nums[i + 3] == null ? undefined : first + nums[i + 3]);
@@ -398,9 +426,10 @@ export async function alikeAll(a, list, seen) {
 /**
  * Error levels: saves the picture once more and shows how much each part changes. Works at full size, because shrinking first
  * evens out the very traces it looks for, and in small tiles with pauses, so the page stays usable. goOn() may stop it.
- * Gives a canvas no wider or taller than `max`, or null when it was stopped.
+ * Gives { canvas, mean, top }, the canvas no wider or taller than `max`, or null when it was stopped. mean: by how many of 255 steps a
+ * colour changes on average. top: the change that is shown nearly white. Given again, it keeps the brightness of two checks comparable.
  */
-export async function errorLevels(img, { quality = 0.9, max = 1100, seen, goOn = () => true } = {}) {
+export async function errorLevels(img, { quality = 0.9, max = 1100, top, seen, goOn = () => true } = {}) {
   const T = 512, // a multiple of 16, the block size of JPEG, so that tiles do not add edges of their own
     f = Math.max(1, Math.ceil(Math.max(img.width, img.height) / max)),
     w = Math.ceil(img.width / f),
@@ -440,14 +469,13 @@ export async function errorLevels(img, { quality = 0.9, max = 1100, seen, goOn =
     }
   for (let i = 0; i < sum.length; i++) sum[i] /= n[Math.floor(i / 3)] || 1;
   // the brightest hundredth sets the scale, so that weak traces show as well as strong ones
-  const sorted = Float32Array.from(sum).sort(),
-    top = Math.max(0.5, sorted[Math.floor(sorted.length * 0.99)]),
-    out = canvas(w, k),
+  top ||= Math.max(0.5, Float32Array.from(sum).sort()[Math.floor(sum.length * 0.99)]);
+  const out = canvas(w, k),
     d = new ImageData(w, k);
   for (let i = 0; i < w * k; i++) {
     for (let j = 0; j < 3; j++) d.data[i * 4 + j] = Math.min(255, (sum[i * 3 + j] / top) * 230);
     d.data[i * 4 + 3] = 255;
   }
   pen(out).putImageData(d, 0, 0);
-  return out;
+  return { canvas: out, mean: sum.reduce((a, x) => a + x, 0) / sum.length, top };
 }

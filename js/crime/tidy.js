@@ -83,7 +83,7 @@ function out({ what, detail, exact }) {
 }
 /** The reasons in words, in the order in which they are given. */
 export const WHY = [
-  ['health', 'about somebody’s health, a death that is not explained, or missing or homeless people'],
+  ['health', 'about somebody’s health or care, a death that is no known crime, or missing or homeless people'],
   ['register', 'about people who have to register or report because of an old sentence'],
   ['home', 'domestic, sexual and juvenile cases, because this list gives exact addresses'],
   ['none', 'what the publisher itself calls no crime'],

@@ -33,6 +33,8 @@ export const GROUPS = [
 
 /** What the name of a kind does not say by itself. */
 export const NOTE = {
+  land: 'And areas such as Greenland and Hong Kong',
+  town: 'All with 15,000 people or more, and every capital',
   'sat-station': 'With the ships that are docked there',
   'sat-nav': 'GPS, Galileo, GLONASS and BeiDou',
   'sat-science': 'Hubble and others',
@@ -115,5 +117,6 @@ export function kindsFor(words, all) {
   const k = stem(words),
     ids = MEANT.get(k);
   if (!k) return [];
-  return ids ? ids.map(id => all.find(x => x.id === id && x.n)).filter(Boolean) : all.filter(x => x.n && stem(x.name) === k);
+  const has = all.filter(x => x.n || x.soon);
+  return ids ? ids.map(id => has.find(x => x.id === id)).filter(Boolean) : has.filter(x => stem(x.name) === k);
 }

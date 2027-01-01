@@ -395,6 +395,25 @@ for (const [from, to] of [
     asked.every(u => !/mental/i.test(where(u))),
     asked,
   );
+  asked = [];
+  // 209 squares lie within 5 km of the middle of Phoenix. Its server refuses a question that names them all at once.
+  const squares = Array.from({ length: 209 }, (_, i) => 'BG' + (10 + i)),
+    ring = [[[-112.08, 33.44], [-112.07, 33.44], [-112.07, 33.45], [-112.08, 33.44]]], // prettier-ignore
+    called = await ask('phoenix', {
+      look: async () => ({ features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) }),
+      get: async u => {
+        asked.push(u);
+        const names = new URL(u).searchParams.get('sql').match(/BG\d+ */g);
+        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID, GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
+      },
+    });
+  check(
+    'Phoenix: a wide circle is asked for in parts that its server takes, and no square is forgotten',
+    asked.every(u => u.length < 2000) &&
+      new Set(asked.flatMap(u => new URL(u).searchParams.get('sql').match(/BG\d+/g))).size === 209 &&
+      called.length === asked.length,
+    asked.map(u => u.length),
+  );
   const year = 2031,
     title = `Metro Nashville Police Department Calls for Service - ${year}`,
     tables = [],

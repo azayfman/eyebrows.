@@ -712,6 +712,74 @@ check(
 );
 r = ask('Ransomware in Japan');
 check('ransomware in Japan finds the victims there', r.items?.length === 1 && /Takeda/.test(r.items[0].title), r);
+// a time from before a list begins: that nothing is there says nothing
+{
+  const day = 24 * hour,
+    old = new Date(now - 400 * day),
+    then = `${old.toLocaleString('en', { month: 'long' })} ${old.getFullYear()}`,
+    low = [
+      quake('M 5.2, near Town', { at: now - 3 * day, mag: 5.2 }),
+      quake('M 4.9, near Town', { at: now - 2 * hour, mag: 4.9 }),
+    ],
+    x = (items, state = all()) => ({ ...view(state), items, back: [] });
+  for (const q of [
+    'Any earthquakes',
+    'Any earthquakes in Japan',
+    'How many ransomware attacks',
+    'Any hacks',
+    'Any cholera outbreaks',
+  ]) {
+    r = analyst(
+      `${q} in ${then}?`,
+      x([
+        ...low,
+        item('ransom', 'Shop named by qilin', { kind: 'Ransomware', at: now - 2 * day }),
+        item('cyber', 'A hole in a program', { at: now - 9 * day }),
+        item('who', 'Measles in Chad', { kind: 'Outbreak', at: now - 90 * day }),
+      ]),
+    );
+    check(
+      `"${q}" before the list begins is no "none"`,
+      /^The list “.*” goes back to .* only.*, so I cannot say what there was .*\.$/.test(r.t) &&
+        !/\bNo\b/.test(r.t) &&
+        !r.items?.length,
+      r,
+    );
+  }
+  r = analyst('Any earthquakes above 7 in the last 30 days?', x(low));
+  check(
+    'a list that begins inside the time says so before it says "no"',
+    /^The list “Earthquakes.*” goes back to .* only, so nothing from before that is counted here\.\nNo earthquake of M 7 or more in the last 30 days/.test(
+      r.t,
+    ),
+    r,
+  );
+  r = analyst('Any earthquakes above 7 in the last 2 days?', x(low));
+  check('a time the list holds is answered without that', /^No earthquake of M 7 or more/.test(r.t), r);
+  r = analyst(`Any internet outages in ${then}?`, x(low, all({ outages: { n: 0, at: now }, ooni: { n: 0, at: now } })));
+  check('a list that is empty now cannot tell either', /has no entries now.* so I cannot say what there was/.test(r.t), r);
+
+  // the same for headlines: from when on they are complete
+  const from = h => ({
+      news: { n: 2, at: now, from: Object.fromEntries(h.map((n, i) => ['S' + i, new Date(now - n * day).toISOString()])) },
+    }),
+    killed = [item('news', 'Ten killed in a fire', { src: 'S0' }), item('news', 'Two killed on a road', { src: 'S1' })];
+  r = analyst('How many people were killed in the last 30 days?', x(killed, all(from([7, 2, 1]))));
+  check(
+    'where no news source goes back that far, the day is named from which on they do',
+    /^No news source reaches back 30 days yet: their headlines are complete from .* at the earliest\.\n2 items/.test(r.t) &&
+      !/count for less/.test(r.t),
+    r,
+  );
+  r = analyst('How many people were killed in the last 30 days?', x(killed, all(from([40, 2, 1]))));
+  check(
+    'where some do, the others are counted',
+    /^2 of the 3 news sources do not reach back 30 days yet, so they count for less/.test(r.t),
+    r,
+  );
+  r = analyst('Any protests in the last 30 days?', x(killed, all(from([7, 2, 1]))));
+  check('and it is said too when nothing is found', /^No news source reaches back 30 days yet.*\nNothing collected/.test(r.t), r);
+}
 r = ask('When is the next rocket launch?');
 check('the next launch is the soonest one', /^The next launch: .*Soon/.test(r.t) && /Soon/.test(r.items[0].title), r);
 r = ask('rocket launches this week');

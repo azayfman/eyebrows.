@@ -1608,7 +1608,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
 }
 {
   /* pictures that show nothing, names that are codes, and the lists of Canada */
-  const png = n => Buffer.concat([Buffer.from('\x89PNG', 'latin1'), Buffer.alloc(300 + n, n)]),
+  const png = n => {
+      // as many bytes as a real picture of this size has: 20 by 15 points. Much fewer would be a drawn sign
+      const b = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1'), Buffer.alloc(300 + n, n)]);
+      b.writeUInt32BE(20, 16);
+      b.writeUInt32BE(15, 20);
+      return b;
+    },
     ia = (n, more) => ({
       attributes: {
         FID: n,

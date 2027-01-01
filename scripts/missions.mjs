@@ -39,7 +39,7 @@ export const MISSIONS = [
   M('-144', 'Solar Orbiter', '2020-02-10', 'ESA / NASA', 'Photographs the Sun, and its poles from a tilted orbit.', {
     also: ['SolO'],
   }),
-  M('-28', 'JUICE', '2023-04-14', 'ESA', 'On its way to Jupiter to study its icy moons.', {
+  M('-28', 'JUICE', '2023-04-14', 'ESA', 'Built to study the icy moons of Jupiter.', {
     also: ['Jupiter Icy Moons Explorer'],
     steps: [
       ['2031-07-21', 'month', 'arrive at Jupiter', 'Arrived at Jupiter'],
@@ -66,7 +66,7 @@ export const MISSIONS = [
       ],
     ],
   }),
-  M('-255', 'Psyche', '2023-10-13', 'NASA', 'On its way to the asteroid Psyche, which is rich in metal.', {
+  M('-255', 'Psyche', '2023-10-13', 'NASA', 'Built to study the asteroid Psyche, which is rich in metal.', {
     also: ['Psyche spacecraft'],
     goal: '16',
     steps: [['2029-08-15', 'month', 'go into orbit around it', 'Went into orbit around it']],
@@ -113,7 +113,7 @@ export const MISSIONS = [
     'Hayabusa2',
     '2014-12-03',
     'JAXA',
-    'Brought back a sample of the asteroid Ryugu in 2020 and flies on to another, smaller one.',
+    'Brought back a sample of the asteroid Ryugu in 2020, then flew on towards smaller ones.',
     {
       also: ['Hayabusa 2'],
       steps: [
@@ -240,7 +240,7 @@ export const MISSIONS = [
     'ESCAPADE Blue',
     '2025-11-13',
     'NASA / UC Berkeley',
-    'One of two small twins that will measure together how the solar wind strips Mars of its air.',
+    'One of two small twins, built to measure together how the solar wind strips Mars of its air.',
     { steps: [['2027-09-10', 'month', 'arrive at Mars', 'Arrived at Mars']] },
   ),
   M(
@@ -248,10 +248,10 @@ export const MISSIONS = [
     'ESCAPADE Gold',
     '2025-11-13',
     'NASA / UC Berkeley',
-    'One of two small twins that will measure together how the solar wind strips Mars of its air.',
+    'One of two small twins, built to measure together how the solar wind strips Mars of its air.',
     { steps: [['2027-09-10', 'month', 'arrive at Mars', 'Arrived at Mars']] },
   ),
-  M('-239', 'MMX', '2026-10-19', 'JAXA', 'On its way to Mars to bring back a sample of its moon Phobos.', {
+  M('-239', 'MMX', '2026-10-19', 'JAXA', 'Built to bring back a sample of Phobos, a moon of Mars.', {
     also: ['Martian Moons eXploration'],
     steps: [
       ['2027-08-15', 'month', 'arrive at Mars', 'Arrived at Mars'],

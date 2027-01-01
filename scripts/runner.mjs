@@ -26,12 +26,15 @@ export function tooFew(id, j, count, prev, now = Date.now()) {
 }
 
 /* ---------- when ---------- */
+/** Do the failed tries that the manifest knows belong to the address that this job asks now? */
+const failing = (j, m) => m?.ok === false && m.url === j.url && m.source === j.source;
 /**
  * m: what the manifest says about the job. A failing source is asked less and less often: after 1, 2, 4, 8 hours, then once a day.
+ * A job that has been given another source since then is not held back by what the old one did.
  * from: the same about the job it is made from (`after`). Such a job is due when that one's file has changed, and not because of its age.
  */
 export function isDue(j, m, now = Date.now(), from) {
-  if (m?.ok === false && m.tried) {
+  if (failing(j, m) && m.tried) {
     const pause = Math.min(HOUR * 2 ** ((m.fails || 1) - 1), DAY, Math.max(2 * HOUR, j.every / 2));
     if (now - Date.parse(m.tried) < pause * 0.75) return false;
   }
@@ -82,8 +85,8 @@ export async function takeStored(jobs, out, stored) {
       fa = !!a && fits(a, mine[id]),
       fb = fits(b, theirs[id]);
     // failed tries since then are worth knowing for both copies
-    const { ok, error, tried, since, fails } = theirs[id] || {},
-      trouble = ok === false && !(a && since < a.updated) ? { ok, error, tried, since, fails } : null;
+    const { ok, error, tried, since, fails, source, url } = theirs[id] || {},
+      trouble = ok === false && !(a && since < a.updated) ? { ok, error, tried, since, fails, source, url } : null;
     if (fa !== fb ? fa : a && a.updated >= b.updated) {
       if (trouble && mine[id]) Object.assign(mine[id], trouble);
       continue;
@@ -188,7 +191,7 @@ export async function runJobs(jobs, { out, only = [], group, fresh = [], limit =
         error: e.message,
         tried: now,
         since: (old?.ok === false && old.since) || now,
-        fails: (old?.ok === false && old.fails ? old.fails : 0) + 1,
+        fails: (failing(j, old) && old.fails ? old.fails : 0) + 1,
       }));
       results.push({ id, ok: false, error: e.message, took: took() });
       console.warn(`FAIL ${id.padEnd(12)} ${e.message}`);

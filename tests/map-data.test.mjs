@@ -1646,7 +1646,7 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   asked.length = 0;
   const s = await inPage(async m => {
     const d = await m.LAYERS.ships.load(),
-      bound = x => x.facts.filter(f => /Bound|typed/.test(f[0]) && f[1]).map(f => f[1]),
+      bound = x => x.facts.filter(f => /Bound|Sails|typed/.test(f[0]) && f[1]).map(f => f[1]),
       l = [];
     for (let i = 0; i < d.n; i++) {
       const x = d.get(i),

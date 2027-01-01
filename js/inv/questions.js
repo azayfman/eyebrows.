@@ -23,7 +23,7 @@ import {
   regBase,
   ascii,
 } from './kinds.js';
-import { zipState, areaLand, landByZip, ruledOut, townsMeant, hasAreas, partOfBritain } from './addresses.js';
+import { zipState, areaLand, landByZip, ruledOut, townsMeant, hasAreas, partOfBritain, inEnglish } from './addresses.js';
 import { short } from './ask.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
 
@@ -340,7 +340,7 @@ function landAbroad(s) {
 const noZip = s => s.replace(/ \d{5}(?:-\d{4})?$/, '');
 /** The country that the last words of a detail say, or ''. */
 function landSaid([n, key, value]) {
-  let s = String(value).trim();
+  let s = String(inEnglish(value)).trim();
   if (/number$/i.test(key)) return codeName(/^([A-Z]{2})(?:-[A-Z]{2})? \S/.exec(s)?.[1]); // "NO 923609016"
   if (key && !AT.test(key)) return '';
   if (!key && !/^(?:place|country)$/.test(n.kind)) s = /\(([^()]*)\)$/.exec(s)?.[1] || ''; // "Acme (Norway 923609016)"
@@ -370,7 +370,11 @@ function landSaid([n, key, value]) {
 }
 /** The words of a detail, or of the name of an item, that say a place. */
 const placeIn = ([n, key, value]) =>
-  key ? AT.test(key) && !isWeb(value) && value : /^(?:place|country)$/.test(n.kind) ? value : /\(([^()]*)\)$/.exec(value)?.[1];
+  key
+    ? AT.test(key) && !isWeb(value) && inEnglish(value)
+    : /^(?:place|country)$/.test(n.kind)
+      ? value
+      : /\(([^()]*)\)$/.exec(value)?.[1];
 /* ---- the end of an address ----
    “30 Spring Street, Delaware, OH 43015” is in Ohio: what a name means is decided by what stands behind it. So an address is read from its
    end, as it is written: the country, the postcode, the state or province by name or by letters, and then the town. */
@@ -1127,6 +1131,8 @@ function townIn(p, name, only = () => {}, t = null) {
 }
 /* Names that are also those of smaller towns, and that everybody today takes for the large one in some language. */
 const TODAY = new Set('brunswick,calcutta,colonia,durango,florencia,hanover,hull,marsella,medina,odessa,pekin,singapur,st petersburg,tolosa,westminster'.split(',')); // prettier-ignore
+/** Whether a large town can be meant with a name that it has in some language, and a smaller one just so: not Changchun with “Cancún”. */
+const isKnownAs = (name, people, others) => TODAY.has(words(name)) || people >= others * 10;
 /**
  * How sure it is that one detail says a town by the name that it has in another language: “80134 Napoli” is in Naples. lands: the countries
  * and states that the question names with it. Streets are often called after a large town, so the name has to stand where the town does.
@@ -1179,7 +1185,8 @@ function calledIn(p, name, lands = [], only = () => {}) {
     // “avenue de Toulouse, 31330 Grenade” is in France, and that Grenade too small for the list
     if (odd && !e.own.has(said)) return MAY;
     if (!others.length) return THERE;
-    return e.own.has(said) && people(mine) >= people(others) * 10 ? THERE : MAY;
+    if (e.own.has(said)) return people(mine) >= people(others) * 10 ? THERE : MAY;
+    return isKnownAs(said, people(mine), people(others)) ? MAY : 0;
   }
 }
 /* “Via Roma 12, Milano” is not in Rome, and “Münchener Platz” not in Munich: in many languages the kind of street stands in front, in others
@@ -1302,7 +1309,7 @@ function townPart(x) {
   }
   return last || cells.filter(isTownLine).map(is).find(Boolean) || null;
 }
-/** The towns that an address can mean: { town, own: the countries with a province of that name, l, form: as townsMeant() says them }, or null. */
+/** The towns that an address can mean: { town, own: the countries with a province of that name, l, form, odd: as townsMeant() says them }, or null. */
 function meansTown(x) {
   const [town, cell, zip] = townPart(x) || [];
   return town && !sizeOf(words(town)) ? { town, own: countriesWith(town), ...townsMeant(town, x.text, cell, zip) } : null;
@@ -1324,7 +1331,7 @@ function byTown(t, land, code, only) {
       const at = x.land || landIn(p),
         means = (!at || (code && at === land)) && (x.means === undefined ? (x.means = meansTown(x)) : x.means);
       if (!means || (/^(?:city|town|municipality)\b/i.test(p[1]) && regions.length && !regions.includes(code))) continue;
-      const { town, own, l, form } = means,
+      const { town, own, l, form, odd } = means,
         here = l.filter(
           c => c[1] === cc && (!code || (code in STATES ? c[2] === code : lies(town, PROVINCES.get(code).name) === true)),
         ),
@@ -1333,9 +1340,12 @@ function byTown(t, land, code, only) {
         most = Math.max(0, ...others.map(c => c[5]));
       // “Punjab” is a province of two countries, and “Genève” a town that is a canton as well
       if (!here.length || (own.length && !own.some(c => c.includes(cc)) && !here.some(c => c[6]))) continue;
-      if (people >= most * 10 && (people >= 5e4 || form) && (here.some(c => c[6]) || !others.some(c => c[6]))) level = MAY;
+      const very = [here, others].map(l => l.some(c => c[6]));
+      if (odd && !very[0]) continue;
+      if (people >= most * 10 && (people >= 5e4 || form) && (very[0] || !very[1])) level = MAY;
       // Petrópolis is called just so, and St Petersburg only in some language
-      else if (people * 10 >= most || (here.some(c => c[6]) && !others.some(c => c[6]))) level = Math.max(level, VAGUE);
+      else if (very[0] === very[1] ? people * 10 >= most : very[0] || isKnownAs(town, people, most))
+        level = Math.max(level, VAGUE);
     }
   if (level) only(level === MAY ? undefined : 'twin');
   return level;
@@ -1549,10 +1559,10 @@ function conditions(rest, places = []) {
       if (longer && longer.n > (land?.n || 0)) return longer;
       if (land) return { n: land.n, x: l.slice(i, i + land.n).join(' ').replace(/^the /, '') }; // prettier-ignore
       if (!asked || i >= l.length || EMPTY.has(l[i])) return null;
-      const far = at(i, x => abroad(x) && !IN_BRITAIN.test(x) && !isGiven(capital(x)) && !isTown(x) && !places.includes(x)); // “Deutschland”
+      const far = at(i, x => abroad(x) && !IN_BRITAIN.test(x) && !isGiven(capital(x)) && !isTown(x) && !places.includes(x) && !onGraph(x)); // “Deutschland”
       if (far) return { n: far.n, x: words(abroad(far.x)) };
       return (
-        at(i, x => places.includes(x) || isTown(x) || isOther(x, prep) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
+        at(i, x => places.includes(x) || isTown(x) || (x.includes(' ') && isSomewhere(x) && x.split(' ').some(isTown)) || isOther(x, prep) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
         // a small town, where a country or state comes after it
         at(i, x => !TURNS.has(x) && !KIND.has(x) && (isSomewhere(x) || !x.includes(' ')) && !isPlace(x) && /\p{L}{3}/u.test(x) && !!nextLand(i + x.split(' ').length)) // prettier-ignore
       );
@@ -1691,13 +1701,13 @@ function isTwin(a, b) {
   if (sizeOf(a) === 2) return b !== 'georgia';
   return (b === 'georgia' ? inside(a, 'GA') : lies(a, b)) === true || !!NAMESAKES.get(a)?.includes(code) || onGraph(a, code);
 }
-/** Whether an address on the graph is in this town of a state or province. */
+/** Whether an address on the graph is in this town of a state or province. code: which one. */
 function onGraph(town, code) {
   const has = new RegExp(`(?:^|[^\\p{L}])${town.replace(/ /g, '[^\\p{L}]+')}(?!\\p{L})`, 'iu');
   return M.c.nodes.some(n =>
     [n.label, ...Object.values(n.facts)].some(v => {
       const x = has.test(fold(v)) && !isWeb(v) && endOf(v);
-      return x && (x.st || x.prov) === code && x.town === town;
+      return x && (code ? (x.st || x.prov) === code : x.st || x.prov) && x.town === town;
     }),
   );
 }

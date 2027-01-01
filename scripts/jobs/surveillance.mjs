@@ -24,7 +24,8 @@ const READER = [
   'check_date',
 ];
 
-const recent = prev => Date.now() - Date.parse(prev.updated) < 3 * DAY;
+/** Whether a copy is so new, and so complete, that what is not in it has been added in the last days. */
+const recent = prev => !prev.late && Date.now() - Date.parse(prev.updated) < 3 * DAY;
 
 export const surveillance = {
   // All plate readers of the world, as volunteers enter them in OpenStreetMap. (DeFlock shows the same ones, but refuses the machines

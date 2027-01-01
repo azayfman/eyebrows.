@@ -44,3 +44,21 @@ export async function findOSM(where, keys) {
     place = v => (v == null || v === '' ? undefined : r(v, 7));
   return { at, list: rows.map(x => ({ id: +x.id, lat: place(x.lat), lon: place(x.lon), tags: x.tags || {} })) };
 }
+
+// Some things are only a list of other things, a wind farm of its turbines for example: a "site". Postpass knows no place for those.
+const SERVERS = ['https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'];
+/** Sites that fit one of several filters of the Overpass API, like findOSM(). A heavy question: for jobs that run about once a month. */
+export async function findSites(filters) {
+  const data = `[out:json][timeout:170];(${filters.map(x => `rel["type"="site"]${x};`).join('')});out tags center;`,
+    faults = [];
+  for (const url of SERVERS)
+    try {
+      const j = await get(url, { timeout: 200e3, tries: 2, first: 20e3, method: 'POST', body: new URLSearchParams({ data }) });
+      // an answer that was broken off looks whole except for this remark
+      if (!Array.isArray(j?.elements) || /error/i.test(j.remark || '')) throw new Error(new URL(url).host + ' sent only a part');
+      return j.elements.map(x => ({ id: x.id, lat: x.center?.lat, lon: x.center?.lon, tags: x.tags || {} }));
+    } catch (e) {
+      faults.push(e.message);
+    }
+  throw new Error(faults.join(', '));
+}

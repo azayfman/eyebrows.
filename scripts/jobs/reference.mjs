@@ -1,7 +1,7 @@
 // Jobs for lists that hardly change: countries, towns, ports, airports, power plants and the stars one sees.
 import { DAY, csvObjects, get, placed, plain, portwatch, r, unzipFirst } from '../helpers.mjs';
 import { borders } from '../copies.mjs';
-import { anyTagged, findOSM, tagged } from '../osm.mjs';
+import { anyTagged, findOSM, findSites, tagged } from '../osm.mjs';
 import { countryFinder, fromOSM, fromWRI, mergePlants } from '../plants.mjs';
 
 /**
@@ -161,29 +161,26 @@ export const reference = {
     v: 2,
     async run({ extra, out }) {
       const states = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
-      // The server leaves out what cannot be 100 MW; fromOSM() then reads the size properly
-      const live = (
-        await findOSM(`${tagged('power', 'plant')} AND tags->>'plant:output:electricity' ~* '[1-9][0-9][0-9]|GW'`, [
-          'name',
-          'name:en',
-          'operator',
-          'operator:en',
-          'plant:source',
-          'plant:output:electricity',
-        ])
-      ).list
-        .map(fromOSM)
-        .filter(Boolean);
+      const size = '[1-9][0-9][0-9]|GW', // leaves out what cannot be 100 MW; fromOSM() then reads the size properly
+        was = states.map(k => k + ':power'),
+        all = (
+          await findOSM(`${tagged('power', 'plant')} AND tags->>'plant:output:electricity' ~* '${size}'`, [
+            'name',
+            'name:en',
+            'operator',
+            'operator:en',
+            'plant:source',
+            'plant:output:electricity',
+          ])
+        ).list,
+        gone = (await findOSM(anyTagged(was, 'plant'), ['name'])).list,
+        sites = await findSites([
+          `["power"="plant"]["plant:output:electricity"~"${size}",i]`,
+          ...was.map(k => `["${k}"="plant"]`),
+        ]);
+      const live = [...all, ...sites.filter(x => x.tags.power === 'plant')].map(fromOSM).filter(Boolean);
       if (live.length < 6000) throw new Error(`OpenStreetMap gave only ${live.length} plants`);
-      const closed = (
-        await findOSM(
-          anyTagged(
-            states.map(k => k + ':power'),
-            'plant',
-          ),
-          ['name'],
-        )
-      ).list
+      const closed = [...gone, ...sites.filter(x => x.tags.power !== 'plant')]
         .filter(e => placed(e.lat, e.lon))
         .map(e => ({ la: e.lat, lo: e.lon }));
       const wri = csvObjects(

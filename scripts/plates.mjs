@@ -99,7 +99,7 @@ export function lifeRow(x, maker, operator) {
   const row = plateRow({ ...x, tags: t }, maker, operator, {
     ...details(t),
     tag: state,
-    noted: (x.timestamp || '').slice(0, 10),
+    ...(x.timestamp && { noted: x.timestamp.slice(0, 10) }),
     id: String(x.id),
   });
   return row && { state, row };

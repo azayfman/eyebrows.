@@ -605,9 +605,7 @@ export function itemSide(V, act) {
         // not “From”: a person in a register of Norway need not be from Norway
         `Source: ${G.sources(n)
           .map(x => (x === 'You' ? 'you' : x))
-          .join(
-            ', ',
-          )}${G.askedHere(n) || !G.sources(n).some(x => x !== 'You') ? '' : ', as the file says that this case came from'}. Added ${ago(n.at)}.`,
+          .join(', ')}${G.onlyTold(n)}. Added ${ago(n.at)}.`,
       ),
       miss.length > 0 &&
         h(

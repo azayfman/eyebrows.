@@ -505,6 +505,12 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
     ],
     ['one column for both', 'Title,Coordinates\nA,"48.8583, 2.2945"\nB,"51.5,-0.12"', '48.8583 2.2945 A; 51.5 -0.12 B'],
     ['WKT, longitude first', 'WKT,name\n"POINT (2.2945 48.8583)",Tower', '48.8583 2.2945 Tower'],
+    [
+      'x and y, as programs for maps write them',
+      'X,Y,name\n13.4,52.5,Berlin\n13.05,52.4,Potsdam',
+      '52.5 13.4 Berlin; 52.4 13.05 Potsdam',
+    ],
+    ['x and y with other words around', 'OID;POINT_Y;POINT_X;Title\n1;52,5;13,4;Berlin', '52.5 13.4 Berlin'],
     ['degrees and minutes', 'lat,lon\n"48°51\'30""N","2°17\'40""E"\n48.85 N,2.29 W', '48.8583 2.2944; 48.85 -2.29'],
     ['no names of columns', 'Tower,48.8583,2.2945\nBridge,51.5055,-0.0754', '48.8583 2.2945 Tower; 51.5055 -0.0754 Bridge'],
     [

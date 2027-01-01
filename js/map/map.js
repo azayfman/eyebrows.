@@ -39,9 +39,10 @@ import { ahead, lean } from './near.js';
 import { onlyKind } from './only.js';
 import { flownOn } from './aloft.js';
 import { player } from './play.js';
+import { bestSide, boxOf, zoomOn } from './side.js';
 import { strip } from './strip.js';
 import { latelyUsed, layerFinder, usedLayer } from './layerfind.js';
-import { hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
+import { NOW, hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
 import { addressBar, readView, viewAddress, viewsWindow } from './views.js';
 import { keep, keepBtn } from '../core/keep.js';
 import { camera, fresh } from '../cams/camera.js';
@@ -164,11 +165,15 @@ function build() {
 
   /* ---- the address of the page: see js/map/views.js ---- */
   let home = wasHome || null; // [lon, lat] of the reader, once the map has been asked to go there
-  const atHome = () => {
-      const c = map.getCenter();
-      return !!home && km(c.lat, c.lng, home[1], home[0]) < 30;
+  const centre = () => {
+      const c = map.getCenter().wrap();
+      return { lat: c.lat, lon: c.lng };
     },
-    bar = addressBar(() => el.isConnected && S.module && S.module !== 'crime' && !map.isMoving() && viewNow());
+    atHome = ({ lat, lon } = centre()) => !!home && km(lat, lon, home[1], home[0]) < 30,
+    bar = addressBar(
+      () => el.isConnected && S.module !== 'crime' && S.module,
+      to => (to || !map.isMoving()) && viewNow({ to }),
+    );
   /* What is chosen, as far as an address can name it. What belongs to the reader's own case stays out. */
   function chosenNow() {
     const d = S.sel,
@@ -186,14 +191,13 @@ function build() {
     const wide = d.place?.country ? 'country' : d.place?.area ? 'area' : '';
     return d.placeName && at ? { place: { ...at, name: d.place ? d.placeName : '', wide } } : {};
   }
-  /* This view for an address. Where the reader is goes into one only when it is asked for (all). */
-  function viewNow(all = !atHome()) {
-    const c = map.getCenter().wrap();
+  /* This view for an address, or the one the map sets out for (to). Where the reader is goes into one only when it is asked for (all). */
+  function viewNow({ all, to } = {}) {
+    const view = to || { ...centre(), zoom: map.getZoom(), bearing: map.getBearing() };
     return {
-      module: S.module,
       on: [...S.on],
       by: S.measure || '',
-      ...(all && { view: { lat: c.lat, lon: c.lng, zoom: map.getZoom(), bearing: map.getBearing() }, ...chosenNow() }),
+      ...(all || !atHome(view) ? { view, ...chosenNow() } : { own: +view.zoom.toFixed(1) }),
     };
   }
   for (const k of ['pointerdown', 'keydown', 'wheel']) el.addEventListener(k, bar.used, { capture: true, passive: true });
@@ -204,7 +208,7 @@ function build() {
       land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng)?.n),
       crime = S.module === 'crime'; // it has addresses of its own, which never say where the reader is
     viewsWindow({
-      address: crime ? location.hash : viewAddress(S.module, viewNow(true)),
+      address: crime ? location.hash : viewAddress(S.module, viewNow({ all: true })),
       name: S.sel?.title || (city && city.d < 60 ? `Near ${city.name}` : land || MODULES[S.module].name),
       mine: !crime && atHome(),
       open: hash => (location.hash = hash),
@@ -411,6 +415,7 @@ function build() {
       S.data[id] = d;
       if (!same) {
         D.draw(id, d);
+        D.order(); // what it was drawn with may have been made anew
         film.renew(id, d);
       }
       if (S.viewData[id]) D.show('L-' + id, false);
@@ -815,11 +820,12 @@ function build() {
       );
     }
   }
-  const chooseMeasure = id => {
+  /* still: an address chose it, which also says where the map is. */
+  const chooseMeasure = (id, still) => {
     put('measure.' + S.module, id || '');
     bar.now();
     const painted = paintCountries(id);
-    if (MEASURES.find(m => m.id === id)?.states && !statesSeen()) toStates();
+    if (!still && MEASURES.find(m => m.id === id)?.states && !statesSeen()) toStates();
     return painted;
   };
   /* A measure of the states of the US says nothing where none of them is on the screen. Then its key leads there. */
@@ -1245,12 +1251,11 @@ function build() {
     D.single('lit-edge', f, { type: 'line', layout, paint: { 'line-color': '#1b0f2e', 'line-width': 8, 'line-opacity': 0.8 } });
     D.single('lit', f, { type: 'line', layout, paint: { 'line-color': '#f4ecff', 'line-width': 3.6 } });
   }
-  /* Moves until all of it is in view. A cable over the date line goes on past 180. */
+  /* Moves until all of it is in view, or as much as one side of the Earth shows. */
   function whole(l) {
-    const first = l[0][0][0],
-      xs = l.flat().map(p => p[0] + 360 * Math.round((first - p[0]) / 360)),
-      ys = l.flat().map(p => p[1]);
-    fit([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    const rest = fitAll(l);
+    if (rest.length)
+      toast('The rest of it lies on the other side of the Earth.', null, { t: 'Show that part', run: () => whole(rest) });
   }
   /** Where the chosen thing is, as { lat, lon, name, own }. */
   const spotNow = name => {
@@ -1345,6 +1350,7 @@ function build() {
    * from: { layer, key } so that a moving thing can be found again. spot: everything at the same place, to pick from.
    */
   function select(d, at, { quiet, from, spot } = {}) {
+    const again = quiet || (d && d.title === S.sel?.title && String(at) === String(S.at)); // the same one, written anew
     S.sel = d;
     S.at = at;
     ready.then(() => S.sel === d && (pin(at), flight(d)));
@@ -1405,6 +1411,15 @@ function build() {
           btn(d.back[0], () => (location.hash = d.back[1]), 'sm'),
         ),
       d.others?.length > 0 && namesakes(d),
+      // what is around it comes first: who asks for a place wants to know that, and the rest of the card is long
+      (around =
+        (isPlace &&
+          nearHere(spotNow(d.here || d.placeName), {
+            auto: d.look,
+            show: r => putOn(r, spotNow(S.sel.here || S.sel.placeName)),
+            isOn: id => S.on.has(id),
+          })) ||
+        null)?.el,
       picture,
       d.embed &&
         h('iframe', {
@@ -1435,7 +1450,8 @@ function build() {
         btn('What you saved', async () => (await import('../inv/savedlist.js')).showSaved(), 'sm ghost', {
           title: 'The list of all you saved from the map and other parts, with your notes',
         }),
-        d.lit?.length > 0 && btn('See all of it', () => leave(() => whole(d.lit)), 'sm'),
+        d.lit?.length > 0 &&
+          btn('See all of it', () => leave(() => whole(d.lit.flat().map(([lon, lat]) => ({ lat, lon })))), 'sm'),
         at &&
           btn(
             'Copy position',
@@ -1466,14 +1482,6 @@ function build() {
           geoint(d.placeName),
           geoint(d.placeName, 'Older photos', true),
         ),
-      (around =
-        (isPlace &&
-          nearHere(spotNow(d.here || d.placeName), {
-            auto: d.look,
-            show: r => putOn(r, spotNow(S.sel.here || S.sel.placeName)),
-            isOn: id => S.on.has(id),
-          })) ||
-        null)?.el,
       d.links?.length &&
         h(
           'div',
@@ -1483,6 +1491,7 @@ function build() {
       d.members && parted(d.members),
       others(spot, from, d.members),
     );
+    if (!again) selP.body.scrollTop = right.scrollTop = 0; // the next thing begins at its name, however far the last one was read
     if (!compact()) return;
     if (el.dataset.sheet !== 'details') sheet('item');
     // the card lies over the lower part of the map, so the map moves until the spot is in the middle of what is left
@@ -1665,7 +1674,7 @@ function build() {
         d.facts.push([M.name, figure(s.n)]);
       }
     }
-    d.facts.push(['Sun', sunWords(lat, lng)]);
+    d.facts.push(['Sun', sunWords(lat, lng), NOW]);
     select(d, [lng, lat]);
     say(`Selected: ${d.title}.`);
     enrich(d, lat, lng);
@@ -2052,6 +2061,11 @@ function build() {
   map.on('movestart', e => {
     if (e.originalEvent) shows(null);
   });
+  /* The address follows at once, before the map is there. */
+  const goingTo = (at, zoom, bearing = map.getBearing()) => {
+    const { lat, lng } = maplibregl.LngLat.convert(at).wrap();
+    bar.going({ lat, lon: lng, zoom: Math.min(zoom, map.getMaxZoom()), bearing });
+  };
   /** Shows a box, [west, south, east, north], as large as fits between the panels. */
   function fit(b) {
     if (tilt === 'hand') tilt = 'auto';
@@ -2071,20 +2085,52 @@ function build() {
       if (t - room.top - room.bottom < few) room.top = 0;
       if (compact()) making = room;
       else map.setPadding(p);
-      map.fitBounds(
-        [
+      const corners = [
           [b[0], b[1]],
           [b[2], b[3]],
         ],
-        {
+        how = {
           padding: Object.fromEntries(Object.keys(room).map(k => [k, room[k] - (compact() ? 0 : p[k]) + edge])),
           absolutePadding: compact(), // there the map keeps this room free from then on
           maxZoom: 16,
           pitch: 0,
           duration: 1600,
         },
-      );
+        to = map.cameraForBounds(corners, how);
+      map.fitBounds(corners, how);
+      if (to) goingTo(to.center, to.zoom, 0);
     });
+  }
+  /* Shows places that can be far apart, [{ lat, lon }], as large as they fit between the panels. Gives those that are behind the globe
+     then, because no side of it shows them all. */
+  function fitAll(places) {
+    const { at, reach, seen, behind } = bestSide(places);
+    if (reach < 12 && !behind.length) fit(boxOf(seen));
+    else {
+      if (tilt === 'hand') tilt = 'auto';
+      shows(null);
+      travel(() => {
+        const p = padding(),
+          c = covered(),
+          [w, t] = [box.clientWidth, box.clientHeight],
+          edge = compact() ? 26 : Math.min(60, w * 0.05), // with a little room for the names
+          [x, y] = [(w + p.left - p.right) / 2, (t + p.top - p.bottom) / 2], // where the middle of the globe stands
+          buttons = 46, // of the map itself stand in this much of the right side
+          room = {
+            left: x - c.left,
+            right: w - c.right - buttons - x,
+            top: y - c.top,
+            bottom: t - Math.max(c.bottom, p.bottom) - y,
+          },
+          free = Object.fromEntries(Object.entries(room).map(([k, n]) => [k, Math.max(70, n - edge)])),
+          eye = t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * (Math.PI / 180)),
+          zoom = Math.min(zoomOn(seen, at, free, eye), behind.length ? 4 : 16); // it says that this is not all
+        if (compact()) making = p;
+        map.flyTo({ center: [at.lon, at.lat], zoom, bearing: 0, padding: p, duration: 1600 });
+        goingTo([at.lon, at.lat], zoom, 0);
+      });
+    }
+    return behind;
   }
   let visit = new AbortController(); // stops what the boards of the view just left were still doing
   S.openBoard = (tab, arg) => {
@@ -2282,6 +2328,7 @@ function build() {
         ...more,
       });
     });
+    goingTo(at, to(), more.bearing);
   }
   /** For other screens that show a place on the map: [longitude, latitude], zoom. Somebody pressed a button there, so the address follows. */
   S.fly = (...a) => {
@@ -2292,6 +2339,11 @@ function build() {
   S.fit = b => {
     bar.used();
     return fit(b);
+  };
+  /** The same for places that can be far apart, [{ lat, lon }]. Gives those that are behind the globe then. */
+  S.fitAll = l => {
+    bar.used();
+    return fitAll(l);
   };
   /** Settles once things can be drawn on the map. */
   S.ready = ready;
@@ -2314,6 +2366,7 @@ function build() {
       if (compact()) making = p;
       fitted = to.zoom;
       map.flyTo({ ...to, padding: p, duration: 1500 });
+      goingTo(to.center, to.zoom, 0);
     });
   };
   S.go = (p, still) => {
@@ -2332,7 +2385,7 @@ function build() {
         title: fleeting(p.name) ? p.name.replace('your', 'Your') : p.name,
         sub: p.sub,
         kind: p.area ? kind : '',
-        facts: [p.pop && ['Population', num(p.pop)], spot && ['Sun', sunWords(p.lat, p.lon)]].filter(Boolean),
+        facts: [p.pop && ['Population', num(p.pop)], spot && ['Sun', sunWords(p.lat, p.lon), NOW]].filter(Boolean),
         placeName: p.track ? '' : round && !p.country && !round.startsWith(p.name) ? `${p.name}, ${round}` : p.name,
         send: p.country && ['country', p.name],
         here: spot && p.name,
@@ -2377,7 +2430,7 @@ function build() {
   /** Opens a section of the map with all that the address says: where it is, the layers that are on and what is chosen. */
   S.open = id => {
     const v = readView(location.hash);
-    bar.opened();
+    if (bar.opened() && S.module === id) return; // the map itself has written it
     if (!v || v.module !== id) {
       const going = S.setModule(id);
       bar.soon();
@@ -2397,7 +2450,7 @@ function build() {
       if (other) away = null;
       for (const i of was) if (!on.includes(i)) turn(i, false);
       for (const i of on) if (!was.includes(i)) turn(i, true);
-      if ((S.measure || '') !== by) chooseMeasure(by);
+      if ((S.measure || '') !== by) chooseMeasure(by, true);
     }
     const going = S.setModule(id);
     if (v.view) see(v.view);
@@ -2409,6 +2462,12 @@ function build() {
       if (p.wide === 'area') within.unshift('Area');
       S.go({ ...p, name, sub: within.join(', '), country: p.wide === 'country', area: p.wide === 'area' }, true);
     } else if (p) place(p.lon, p.lat);
+    // Back to where the reader is, which only this browser knows
+    else if (!v.view && home && history.state?.own) {
+      const at = { lat: home[1], lon: home[0], zoom: history.state.own, bearing: 0 };
+      see(at);
+      S.go({ ...at, own: true, name: 'your location' }, true);
+    }
     return going;
   };
   /* A place that was chosen in another part of the app gets a button here. The map does not fly there by itself: who comes for the

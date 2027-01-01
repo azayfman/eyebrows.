@@ -2078,7 +2078,12 @@ function build() {
   const credits = box.querySelector('.maplibregl-ctrl-attrib'),
     setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, says].map(over).filter(Boolean)]);
   let tidying = 0;
-  const tidy = () => (tidying ||= requestAnimationFrame(() => ((tidying = 0), setButtons()))),
+  const tidy = () =>
+      (tidying ||= requestAnimationFrame(() => {
+        tidying = 0;
+        el.style.setProperty('--credits', Math.max(24, credits.offsetHeight) + 'px');
+        setButtons();
+      })),
     sizes = new ResizeObserver(tidy); // a card grows while its words come in
   for (const x of [side, right, selP, boardEl, credits, says, ...box.querySelector('.maplibregl-ctrl-top-right').children])
     sizes.observe(x);

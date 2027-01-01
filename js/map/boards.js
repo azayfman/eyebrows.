@@ -50,7 +50,6 @@ import {
   LONGEST,
   SIZE,
   WITNESSES,
-  landName,
   lasted,
   leftOut,
   listed,
@@ -432,10 +431,10 @@ async function outages(ctx, arg) {
                     max: 25,
                     keep: x => ({
                       kind: 'event',
-                      label: `Internet drop in ${landName(cc)}, ${day(x.start * 1e3)}`,
+                      label: `Internet drop in ${regionName(cc)}, ${day(x.start * 1e3)}`,
                       at: x.start * 1e3,
                       facts: known({
-                        Country: landName(cc),
+                        Country: regionName(cc),
                         Started: stamp(x.start * 1e3),
                         Lasted: x.duration >= LONGEST ? 'Two weeks or more' : lasted(x.duration),
                         'Seen in': SIGNALS[x.datasource] || x.datasource,
@@ -470,11 +469,11 @@ async function outages(ctx, arg) {
           part(sum, 'The list of countries', ({ rows, until }) => {
             const { lands, shared, unread } = losses(rows, until - Math.min(days, span) * 86400, until),
               sure = lands.filter(x => !x.weak),
-              weak = lands.filter(x => x.weak && x.drops[0].deep >= 20).map(x => landName(x.cc));
+              weak = lands.filter(x => x.weak && x.drops[0].deep >= 20).map(x => regionName(x.cc));
             return [
               days > span && h('p', { class: 'fine' }, `IODA lists all countries together for no more than ${span} days.`),
               bars(
-                sure.map(x => [landName(x.cc), sizeStep(x.drops[0]), null, x.cc, x.drops[0]]),
+                sure.map(x => [regionName(x.cc), sizeStep(x.drops[0]), null, x.cc, x.drops[0]]),
                 {
                   fmt: (_, [, , , , x]) => `${sizeName(x)}, ${percent(x.deep)}, ${lasted(x.secs)}`,
                   len: v => (v + 1) / 4,
@@ -1967,7 +1966,7 @@ async function appeals() {
 async function refugees() {
   const m = await byCode(),
     [o, a, share] = await Promise.allSettled(['refo', 'refa', 'refahead'].map(i => MEASURES.find(x => x.id === i).load())),
-    l = x => [...x].map(([c, n]) => [m.get(c)?.n || c, n]).sort((p, q) => q[1] - p[1]);
+    l = x => [...x].map(([c, n]) => [m.has(c) ? commonName(m.get(c)) : c, n]).sort((p, q) => q[1] - p[1]);
   if (o.reason && a.reason) throw o.reason;
   return h(
     'div',

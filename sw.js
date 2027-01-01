@@ -50,6 +50,7 @@ const FILES = [
   'js/core/geo.js',
   'js/core/here.js',
   'js/core/keep.js',
+  'js/core/lands.js',
   'js/core/maplink.js',
   'js/core/earth.js',
   'js/core/net.js',

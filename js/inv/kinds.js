@@ -5,6 +5,7 @@ import { ibanOf, ownCheck, vinLike, plateOf, vinOf } from '../core/numbers.js';
 import { FIRST as GIVEN, FAMILY } from './names.js';
 import { UNDER } from './endings.js';
 import { STATES, km } from '../core/geo.js';
+import { LANDCODES, landName } from '../core/lands.js';
 import { snap } from '../core/net.js';
 import { dist } from '../core/units.js';
 export { refang };
@@ -169,19 +170,15 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
   try {
     names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
   } catch {
-    /* an old browser: countries have to be chosen by hand */
+    /* an old browser: the names that the app uses are there all the same */
   }
-  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (const c of LANDCODES) {
+    COUNTRIES.set(fold(landName(c)), landName(c));
+    CODES.set(landName(c), c);
+  }
+  // and by what the browser calls them: "Türkiye", "Myanmar (Burma)", "St. Lucia"
   if (names)
-    for (const a of A)
-      for (const b of A) {
-        const c = a + b,
-          n = /^(EU|EZ|UN|ZZ|XA|XB|QO|SU|DD|YU|FX|TP|ZR|BU|AN|CS|NT|DY|HV|RH|VD|YD|UK)$/.test(c) ? null : names.of(c);
-        if (n && !COUNTRIES.has(fold(n))) {
-          COUNTRIES.set(fold(n), n);
-          CODES.set(n, c);
-        }
-      }
+    for (const [n, c] of CODES) if (names.of(c) && !COUNTRIES.has(fold(names.of(c)))) COUNTRIES.set(fold(names.of(c)), n);
   for (const [n, c] of [
     ['usa', 'US'],
     ['united states of america', 'US'],
@@ -207,14 +204,27 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['holland', 'NL'],
     ['bosnia and herzegovina', 'BA'],
     ['russian federation', 'RU'],
+    ['republic of korea', 'KR'],
+    ['viet nam', 'VN'],
+    ['swaziland', 'SZ'],
+    ['cabo verde', 'CV'],
+    ['east timor', 'TL'],
+    ['gambia', 'GM'],
   ])
-    if (names) COUNTRIES.set(n, names.of(c));
+    COUNTRIES.set(n, landName(c));
 }
 /** The usual English name of a country, or '' when the text is not one. */
 export const countryOf = s => {
   const f = fold(s).replace(/^the /, '');
-  return COUNTRIES.get(f) || COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) || '';
+  return (
+    COUNTRIES.get(f) ||
+    COUNTRIES.get(f.replace(/^st\.? /, 'saint ').replace(' & ', ' and ')) ||
+    COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) ||
+    ''
+  );
 };
+/** The country that a look-up names, called as everywhere else. England is only a part of one. */
+export const landLabel = s => (/^england$/i.test(s) ? s : countryOf(s) || s);
 /** Its two letters, such as NO. */
 export const codeOf = s => CODES.get(countryOf(s)) || '';
 const BY_CODE = new Map([...CODES].map(([n, c]) => [c, n]));
@@ -973,9 +983,11 @@ export function keyOf(kind, label) {
           .map(w => SHORT[w] || w)
           .join(' ') || s
       );
+    case 'country':
+      // “Türkiye” in an older case is the Turkey of today's look-ups
+      return words(landLabel(s)) || s;
     case 'person':
     case 'place':
-    case 'country':
     case 'topic':
       // positions differ by their minus signs and decimals, which words() would drop
       return (/\d/.test(s) && parseCoords(s, { alone: true })?.join()) || words(s) || s;

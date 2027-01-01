@@ -1,18 +1,5 @@
 // Internet outages: what IODA of Georgia Tech measured, without the faults of its measuring.
-const region = new Intl.DisplayNames('en', { type: 'region' }),
-  // where the browser's name is not the one used on the map
-  OWN = {
-    CD: 'DR Congo',
-    CG: 'Republic of the Congo',
-    CI: 'Ivory Coast',
-    HK: 'Hong Kong',
-    MM: 'Myanmar',
-    MO: 'Macau',
-    PS: 'Palestine',
-    TR: 'Turkey',
-  };
-/** The name of a country as it stands on the map. */
-export const landName = cc => OWN[cc] || region.of(cc);
+import { regionName } from '../core/dom.js';
 
 /* ---- drops that are none ---- */
 const TOGETHER = 900, // seconds: what begins within a quarter of an hour counts as one moment
@@ -341,7 +328,7 @@ export function cuts(rows, now = Date.now() / 1e3) {
         going = o.end > now - 1800;
       return {
         id: `${o.cc}${o.start}`,
-        title: `Internet outage measured in ${landName(o.cc)}`,
+        title: `Internet outage measured in ${regionName(o.cc)}`,
         at: o.start * 1e3,
         cc: [o.cc],
         source: 'IODA',

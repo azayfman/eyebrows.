@@ -614,11 +614,9 @@ const capital = x => x.replace(/(^| )\p{L}/gu, c => c.toUpperCase()),
             .join(', ')
             .replace('Georgia, United States', 'Georgia')
             .replace('Victoria, Australia, Australia', 'Victoria, Australia')
-        : (
-            SAID.get(x) ||
-            (!CITY.test(x) && (STATES[stateOf(x)] || PROVINCES.get(provinceOf(x))?.name || countryOf(x))) ||
-            (isPlace(x) ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '') : x)
-          ).replace(/ SAR China$/, ''),
+        : SAID.get(x) ||
+          (!CITY.test(x) && (STATES[stateOf(x)] || PROVINCES.get(provinceOf(x))?.name || countryOf(x))) ||
+          (isPlace(x) ? capital(x.replace(CITY, '')) + (CITY.test(x) && calledCity(x.replace(CITY, '')) ? ' City' : '') : x),
   /** A word of the question in quotation marks, and each of several places in its own. */
   quoted = x =>
     orsOf(x)

@@ -248,7 +248,7 @@ for (const [name, ...some] of [
   ['Frankfurt Germany', 'Frankfurt am Main, Germany', 'Frankfurt (Oder), Germany'],
   ['Newcastle, UK', 'Newcastle upon Tyne, United Kingdom', 'Newcastle under Lyme, United Kingdom'],
   ['Congo', 'Democratic Republic of the Congo, Country', 'Republic of the Congo, Country'],
-  ['Korea', 'Republic of Korea, Country', 'Dem. Rep. Korea, Country'],
+  ['Korea', 'South Korea, Country', 'North Korea, Country'],
   ['Kivu', 'North Kivu, Province, Democratic Republic of the Congo', 'Lake Kivu, Lake'],
   ['northern Iraq', 'Iraq, Country'],
   // towns that the lists do not have, and the larger ones whose names are almost the same

@@ -72,7 +72,6 @@ import {
   BEFORE,
   LONGEST,
   SIZE,
-  landName,
   lasted,
   leftOut,
   losses,
@@ -1266,7 +1265,7 @@ export async function openAppeals() {
           unsure = !named.length; // it stands where it is filed, which may be the wrong place
         }
       }
-      return { ...x, at, filed: home && !at.includes(home) ? home.n : '', unsure };
+      return { ...x, at, filed: home && !at.includes(home) ? commonName(home) : '', unsure };
     }),
   );
 }
@@ -1596,7 +1595,7 @@ export const GROUPS = [
               const x = drops[0];
               return {
                 id: cc,
-                title: landName(cc),
+                title: regionName(cc),
                 sub: weak
                   ? `Drop in ${weakName(x).replace('Background', 'background traffic')}`
                   : `${sizeName(x)} drop: ${line(x)}`,

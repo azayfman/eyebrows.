@@ -86,6 +86,7 @@ const FILES = [
   'js/fusion/collect.js',
   'js/fusion/copies.js',
   'js/fusion/kept.js',
+  'js/fusion/launches.js',
   'js/fusion/origin.js',
   'js/fusion/tools.js',
   'js/fusion/watch.js',

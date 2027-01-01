@@ -368,6 +368,8 @@ Chukchi Sea|69|-171|200
 Queen Maud Mountains|-86|-160|250
 Kiribati|1.4|173|50
 Pitcairn Islands|-25.1|-130.1|30
+Aitutaki|-18.9|-159.8|30
+Palmerston Island|-18.1|-163.2|30
 Polynesia|-12|-155|500
 Sakhalin|50|143|150
 Okinawa Prefecture|26.5|128|60

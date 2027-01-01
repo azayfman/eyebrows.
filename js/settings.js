@@ -28,7 +28,10 @@ export function show(at) {
   // They can also be opened, locked or changed in another tab while this window is open, see look().
   let locked;
   const address = pref('relay', ''),
-    typed = new Set(); // the boxes that the reader has changed: what stands there is not overwritten
+    filled = new Map(), // box -> what look() has written there
+    // whether the reader has changed a box: what stands there is not overwritten, and only that is stored
+    changed = box => box.value !== (filled.get(box) ?? box.value);
+  let chose = false; // the reader has said where to keep the keys
   const field = (label, el) => h('label', { class: 'f', style: { margin: '8px 0' } }, label, el),
     key = h('input', { type: 'password', autocomplete: 'off' }),
     sh = h('input', { type: 'password', autocomplete: 'off' }),
@@ -97,7 +100,10 @@ export function show(at) {
     risk.hidden = how.value !== 'open';
     only.hidden = how.value !== 'pass';
   };
-  how.onchange = showHow;
+  how.onchange = () => {
+    chose = true;
+    showHow();
+  };
 
   const cleanRelay = () => rel.value.trim().replace(/\/+$/, '');
   /** What the answer of the relay says about the live aircraft: whether it knows both sources, and how much is left of the first. */
@@ -187,8 +193,8 @@ export function show(at) {
     }
   };
   const save = async () => {
-    const v = { claude: key.value.trim(), shodan: sh.value.trim(), relay: relKey.value.trim() },
-      u = cleanRelay();
+    look(); // another tab may have changed them, and a sleeping one is not told
+    const u = cleanRelay();
     // everything is checked before anything is stored
     if (u && !/^https:\/\/[^\s/]+/.test(u)) {
       rel.focus();
@@ -198,7 +204,7 @@ export function show(at) {
     const keepAddress = () => u === address || put('relay', u || undefined);
     // The boxes say nothing about keys that are in the lock. Only the address can have changed; the lock and what is in it stay as they are
     if (locked || vault.locked()) {
-      if (typed.size) return askFirst();
+      if (boxes.some(([b]) => changed(b))) return askFirst();
       if (!keepAddress()) return toast('This browser refused to store the settings.', 'bad');
       dispatchEvent(new Event('hb:keys'));
       d.close();
@@ -209,23 +215,27 @@ export function show(at) {
       key.focus();
       return toast(odd, 'bad');
     }
-    const some = Object.values(v).some(Boolean),
+    const mine = boxes.filter(([b]) => changed(b)).map(([b, k]) => [k, b.value.trim()]), // what was typed or emptied here
+      v = { ...secret.all(), ...Object.fromEntries(mine) },
+      some = Object.values(v).some(Boolean),
       newPass =
         how.value === 'pass' &&
         some &&
-        (pass.value || !vault.exists() || Object.entries(v).some(([k, x]) => x !== secret.get(k)));
+        (pass.value || !vault.exists() || vault.lacks() || mine.some(([k, x]) => x !== secret.get(k)));
     if (newPass && pass.value.length < 8) {
       pass.focus();
       return toast(
         vault.exists()
-          ? 'The keys changed. Enter the passphrase to lock them again, at least 8 characters.'
+          ? 'The lock does not hold these keys yet. Enter the passphrase to lock them again, at least 8 characters.'
           : 'Choose a passphrase of at least 8 characters.',
         'bad',
       );
     }
     let ok = keepAddress();
-    for (const [k, x] of Object.entries(v)) ok = secret.set(k, x, how.value === 'open') && ok;
-    if (newPass) ok = (await vault.close(pass.value)) && ok;
+    // the others stay where they are, unless all are to be kept in another way from now on
+    for (const [k, x] of chose || how.value === 'pass' ? Object.entries(v) : mine)
+      ok = secret.set(k, x, how.value === 'open') && ok;
+    if (newPass) ok = ok && (await vault.close(pass.value));
     else if (how.value !== 'pass' || !some) vault.drop();
     if (!ok && vault.locked()) return askFirst(); // another tab was faster
     if (!ok)
@@ -274,10 +284,17 @@ export function show(at) {
         `Your keys are open in this tab. They are locked again when you close it, after ${IDLE} hours without a touch, or now.`,
       ),
       btn('Lock the keys now', () => {
+        if (vault.lacks()) {
+          pass.focus();
+          return toast(
+            'One of your keys is not in the lock yet and would be lost. Enter the passphrase below and press Save first.',
+            'bad',
+          );
+        }
         vault.shut();
         dispatchEvent(new Event('hb:keys'));
         d.close();
-        toast('Your keys are locked. Any other open tab forgets them too.');
+        toast('Your keys are locked. Any other open tab forgets its keys too.');
       }),
     );
   const boxes = [
@@ -285,22 +302,27 @@ export function show(at) {
     [sh, 'shodan', ''],
     [relKey, 'relay', ''],
   ];
-  for (const [box] of boxes) box.oninput = () => typed.add(box);
-  /** Fills the boxes for the keys, or closes them while the keys are locked. */
-  const look = () => {
+  /** Fills the boxes for the keys, or closes them while the keys are locked. all: also those that the reader has changed. */
+  const look = all => {
     const before = locked;
     locked = vault.locked();
     for (const [box, k, eg] of boxes) {
-      if (!typed.has(box)) box.value = locked ? '' : secret.get(k);
+      if (all === true || !changed(box)) {
+        box.value = locked ? '' : secret.get(k);
+        filled.set(box, box.value);
+      }
       box.disabled = locked;
       box.placeholder = locked ? 'Locked. Unlock your keys above to see or change it.' : eg;
     }
     for (const b of tests) b.disabled = locked;
     how.disabled = locked;
-    how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
+    // nobody is made to keep a key openly because another tab does so: that is for whoever types it to say
+    if (!chose && (before === undefined || vault.exists() || !boxes.some(([b]) => changed(b))))
+      how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';
     pass.placeholder = vault.exists() && !locked ? 'Leave empty to keep the one you have' : '';
     // not just hidden, or a browser would offer a password for it
-    set(gate, locked ? unlock : before && h('p', { class: 'note', tabindex: -1 }, 'Your keys are open now.'));
+    if (locked !== before)
+      set(gate, locked ? unlock : before && h('p', { class: 'note', tabindex: -1 }, 'Your keys are open now.'));
     unlocked.hidden = locked || !vault.exists();
     showHow();
   };
@@ -310,10 +332,7 @@ export function show(at) {
     look();
     unlock.scrollIntoView({ block: 'center' });
     unlock.elements[0].focus({ preventScroll: true });
-    toast(
-      'Your keys were locked or changed in another tab. Unlock them first, then press Save. What you typed stays here.',
-      'bad',
-    );
+    toast('Your keys were locked or changed meanwhile. Unlock them first, then press Save. What you typed stays here.', 'bad');
   };
   const news = h('div', { class: 'newer', hidden: true }),
     showNews = (yes = update.waiting()) => {
@@ -438,12 +457,11 @@ export function show(at) {
       btn('Save', save, 'hot'),
       btn('Remove all keys', () => {
         if (vault.locked() && !confirm('Your keys are locked. Remove them for good?')) return;
-        for (const k of ['claude', 'shodan', 'relay']) secret.set(k);
-        vault.drop();
-        typed.clear();
+        vault.clear();
+        chose = false;
+        look(true);
         dispatchEvent(new Event('hb:keys'));
-        look();
-        toast('Keys removed. The relay address stays until you clear it.');
+        toast('Keys removed, in other open tabs too. The relay address stays until you clear it.');
       }),
     ),
     h('h3', 'What others can see'),
@@ -494,7 +512,7 @@ export function show(at) {
   );
   const heard = () => showNews(),
     // the passphrase of the cases can open the keys too, and another tab or a long sleep can lock them
-    turned = () => locked !== vault.locked() && look();
+    turned = () => look();
   addEventListener('hb:update', heard);
   addEventListener('hb:keys', turned);
   addEventListener('storage', turned);

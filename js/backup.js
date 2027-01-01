@@ -9,7 +9,7 @@ const SETTINGS = 'settings.json',
 /* What stays out of the file and is never taken from one: what belongs to this browser or to this visit, and what was chosen for
    this device. What its graphics chip, its line and its screen can do says nothing about another one. */
 const HERE =
-    'vault shut caselock caseshut draft relay last here case sw-test copied copy.told met camera cams.at aircraft.left watch.next watch.new'.split(
+    'vault shut keysgone caselock caseshut draft relay last here case sw-test copied copy.told met camera cams.at aircraft.left watch.next watch.new'.split(
       ' ',
     ),
   DEVICE = 'saver cams.auto hills.keep sidehid'.split(' '),

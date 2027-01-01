@@ -327,7 +327,10 @@ const jobs = [
   },
   /* kilometres or miles, chosen anew while the map is open */
   async () => {
-    const { ctx, p, errs } = await start('#/map/world', { stored: quiet }),
+    const far = J({
+      features: quakes.map(q => ({ ...q, properties: { ...q.properties, place: '144 km S of ' + q.properties.place } })),
+    });
+    const { ctx, p, errs } = await start('#/map/world', { stored: quiet, answers: { ...answers, 'earthquake.usgs.gov': far } }),
       scale = () => p.textContent('.maplibregl-ctrl-scale'),
       card = () => p.textContent('.panel:has(.seltitle)');
     await until(p, () => S.data.quakes);

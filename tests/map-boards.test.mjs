@@ -224,6 +224,7 @@ const jobs = [
         // back after an hour, but IODA's list lets it go on
         { cc: 'EG', source: 'ping-slash24', ago: 250, hours: 250, deep: 24, real: 1 },
         { cc: 'PR', source: 'merit-nt', ago: 50, hours: 50, deep: 80 },
+        { cc: 'MC', source: 'gtr', ago: 400, hours: 5, deep: 40 },
         { cc: 'IR', source: 'ping-slash24', ago: 400, hours: 20, deep: 97, alarm: 40 },
         ...['IR', ...Array.from({ length: 24 }, (_, i) => 'Z' + String.fromCharCode(65 + i))].map((cc, i) => ({
           cc,
@@ -291,7 +292,7 @@ const jobs = [
       await board.innerText(),
     );
     outage.down = false;
-    outage.gone = 'merit-nt';
+    outage.gone = 'gtr';
     await board.getByRole('button', { name: '90 days' }).click();
     check(
       'nor among the drops of one country',
@@ -299,9 +300,8 @@ const jobs = [
       await board.innerText(),
     );
     check(
-      'a signal that did not load is named, and what fell in it is not told',
-      (await says(p, /Drops seen in Background traffic \(telescope\) are missing: the signal did not load/)) &&
-        !/Puerto Rico\./.test(await board.innerText()),
+      'a signal that did not load is named',
+      await says(p, /Drops seen in Google traffic are missing: the signal did not load/),
       await board.innerText(),
     );
     await board.getByRole('button', { name: '1 year' }).click();

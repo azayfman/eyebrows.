@@ -281,7 +281,7 @@ export const listed = rows => ({
 /** Says what losses() left out, or nothing. when: writes a moment. */
 export const leftOut = (o, when) =>
   o
-    ? `Left out: ${o.n} countries that fell by ${[...new Set([o.least, o.most].map(percent))].join(' to ').replace('% to', ' to')} together with many others, most of them on ${when(o.at * 1e3)}. When so many fall at once the fault is with the measuring`
+    ? `Left out: ${o.n === 1 ? '1 country' : o.n + ' countries'} that fell by ${[...new Set([o.least, o.most].map(percent))].join(' to ').replace('% to', ' to')} together with many others, ${o.n === 1 ? '' : 'most of them '}on ${when(o.at * 1e3)}. When so many fall at once the fault is with the measuring`
     : '';
 
 /* ---- for the list of what happens now ---- */

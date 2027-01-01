@@ -21,6 +21,7 @@ const NAMES = {
   place: 'place places location locations',
   country: 'country countries',
   aircraft: 'aircraft plane planes airplane airplanes',
+  flight: 'flight flights',
   vessel: 'ship ships vessel vessels boat boats',
   crypto: 'wallet wallets',
   hash: 'file files hash hashes',

@@ -3,7 +3,7 @@ import * as G from './model.js';
 import { bus } from './model.js';
 import { byId, RECIPES } from './lookups.js';
 import { stopped } from './ask.js';
-import { ownBase, valid, SAMPLE, agree, bare, differ, numbersOf, words } from './kinds.js';
+import { ownBase, valid, SAMPLE, agree, bare, differ, numberOf, numbersOf, words } from './kinds.js';
 import { may, notThis, sameOrg } from './companies.js';
 // Running lookups: several at a time, each kind of lookup at an easy pace, every result into the case it was started in.
 /** Running jobs: { id, name, c: the case, text, done, total, silent: how many got no answer, now: Set of "item|lookup", stop() } */
@@ -130,6 +130,11 @@ function sameCompany(n, r) {
 export function put2graph(n, r, L, { asked = false } = {}) {
   r = fitting(n, r, L);
   for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, r.from?.[k] || L.src);
+  // something that was typed as a number gets its name once a register gives it
+  const called = ['Name in English', 'Legal name', 'Name at the SEC', 'Name in the register']
+    .map(k => r.facts?.[k])
+    .find(Boolean);
+  if (called && numberOf(n.label)?.kind === 'org') G.rename(n, called);
   G.dropTwins(n);
   if (r.at && n.lat == null && r.at.every(Number.isFinite)) [n.lat, n.lon] = r.at;
   const out = [],

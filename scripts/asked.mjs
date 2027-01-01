@@ -353,7 +353,7 @@ export const UNASKED = Object.fromEntries(
       sanctionssearch.ofac.treas.gov science.nasa.gov search.gleif.org sensor.community service.ct.gov severeweather.wmo.int
       ssd.jpl.nasa.gov tfr.faa.gov thespacedevs.com tietopalvelu.ytj.fi tineye.com urlscan.io virksomhet.brreg.no web-whois.nic.it
       web.archive.org webwhois.cnnic.cn webwhois.denic.de whois.eurid.eu whois.jprs.jp worldview.earthdata.nasa.gov
-      www.accessdata.fda.gov www.bing.com www.cve.org www.digitraffic.fi www.dnsbelgium.be www.esa.int www.google.com www.iana.org
+      www.accessdata.fda.gov www.bing.com www.cve.org www.digitraffic.fi www.dnsbelgium.be www.esa.int www.flightaware.com www.flightradar24.com www.google.com www.iana.org
       www.mapillary.com www.marinetraffic.com www.n2yo.com www.ngdc.noaa.gov www.nhtsa.gov www.openstreetmap.org www.orsr.sk
       www.radio-browser.info www.rainviewer.com www.ransomware.live www.rues.org.co www.sec.gov www.sos.state.co.us
       www.submarinecablemap.com www.swpc.noaa.gov www.uen.gov.sg www.unhcr.org www.usaspending.gov www.usgs.gov www.virustotal.com

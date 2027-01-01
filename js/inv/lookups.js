@@ -2,6 +2,7 @@ import { byCode } from './wmi.js';
 import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
+import { dist } from '../core/units.js';
 import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
@@ -20,6 +21,7 @@ import {
   ipOf,
   isHost,
   valid,
+  numberOf,
   countryOf,
   SAMPLE,
   kindName,
@@ -1973,13 +1975,74 @@ def('extorted', ['crypto'], 'Checks', 'Took ransoms?', 'Ransomwhere', extorted, 
   fits: isBitcoin,
   why: () => 'The list of Ransomwhere holds only Bitcoin addresses.',
 });
+/** A call sign that stands for a flight on a timetable, or ''. */
+const flightOf = n => {
+  const c = String(n.facts?.['Call sign'] || n.facts?.Callsign || '').trim();
+  return numberOf(c)?.kind === 'flight' ? c : '';
+};
+def('route', ['flight'], 'Transport', 'Airline, from and to', 'adsbdb', async (n, t) => {
+  const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/callsign/' + Q(clean('flight', n.label)))))?.response
+    ?.flightroute;
+  if (!r)
+    return {
+      note: 'adsbdb does not know this flight. It knows most flights of airlines on a timetable, and no private or military ones.',
+    };
+  const port = x => x && `${x.name}${x.iata_code ? ` (${x.iata_code})` : ''}`,
+    stop = (x, rel) =>
+      x && {
+        kind: 'place',
+        label: port(x),
+        rel,
+        c: 2,
+        at: [x.latitude, x.longitude],
+        facts: {
+          Town: x.municipality,
+          Country: x.country_name,
+          'Airport codes': [x.iata_code, x.icao_code].filter(Boolean).join(', '),
+        },
+      },
+    [a, b] = [r.origin, r.destination],
+    far = a && b && km(a.latitude, a.longitude, b.latitude, b.longitude);
+  return {
+    facts: {
+      Airline: r.airline?.name,
+      From: port(a),
+      To: port(b),
+      'Distance in a straight line': far && dist(far),
+      'Number on tickets': r.callsign_iata,
+      'Call sign on the radio': r.callsign_icao,
+      'Spoken as': r.airline?.callsign && r.callsign_icao && `${r.airline.callsign} ${r.callsign_icao.slice(3)}`,
+    },
+    items: [
+      r.airline && {
+        kind: 'org',
+        label: r.airline.name,
+        rel: 'flown by',
+        c: 2,
+        facts: { Country: r.airline.country, 'Airline codes': [r.airline.iata, r.airline.icao].filter(Boolean).join(', ') },
+      },
+      stop(a, 'leaves from'),
+      stop(r.midpoint, 'stops at'),
+      stop(b, 'flies to'),
+    ].filter(Boolean),
+    route: [a, r.midpoint, b].filter(Boolean).map(x => [x.longitude, x.latitude]),
+    note: 'adsbdb is kept by volunteers. It tells the usual route, and not whether the flight is in the air today. The links below show that.',
+  };
+});
 def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t) => {
-  const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(n.label.toUpperCase()))))?.response
-    ?.aircraft;
+  // from the map some come without a registration: then their transponder code is asked for
+  const own =
+      n.facts?.Registration ||
+      (/^[0-9A-F]{6}$/i.test(n.facts?.['Transponder code'] || '') && n.facts['Transponder code']) ||
+      n.label,
+    flies = flightOf(n),
+    air = flies && { kind: 'flight', label: flies, rel: 'flew as', c: 3 };
+  const r = (await t.or404(t.ask('adsbdb', 'https://api.adsbdb.com/v0/aircraft/' + Q(own.toUpperCase()))))?.response?.aircraft;
   return r
     ? {
         facts: { Type: r.type, Maker: r.manufacturer, Registration: r.registration, 'Transponder code': r.mode_s },
         items: [
+          air,
           r.registered_owner && { kind: 'org', label: r.registered_owner, rel: 'registered to', c: 2 },
           r.registered_owner_country_name && {
             kind: 'country',
@@ -1990,7 +2053,7 @@ def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t)
         ].filter(Boolean),
         note: 'adsbdb is kept by volunteers. National registers have the last word.',
       }
-    : { note: 'adsbdb does not know this registration.' };
+    : { items: air ? [air] : [], note: 'adsbdb does not know this aircraft.' };
 });
 def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', async (n, t) => {
   const v = clean('vehicle', n.label),
@@ -2090,6 +2153,25 @@ export const LOOKUPS = L,
   byId = id => L.find(l => l.id === id),
   forKind = k => L.filter(l => l.kinds.includes(k));
 
+/** The company that a number belongs to, as { label, facts }, or null. no: what numberOf() gives. */
+export async function companyOf(no) {
+  const t = tools(),
+    n = { kind: 'org', label: no.label, facts: no.facts };
+  if (no.facts.LEI) {
+    // asked here first, as the lookup would go on with the name when there is no such number
+    const r = (await t.or404(t.ask('GLEIF', 'https://api.gleif.org/api/v1/lei-records/' + Q(no.facts.LEI))))?.data;
+    return r && { label: r.attributes.entity.legalName.name, facts: no.facts };
+  }
+  if (no.facts['SEC number']) {
+    const r = await t.or404(sec(n, t));
+    return r?.facts && { label: r.facts['Name at the SEC'], facts: no.facts };
+  }
+  const own = /^BR/.test(no.facts['Company number']) ? overseas : registers,
+    r = await own(n, t),
+    name = r.facts?.['Name in the register'];
+  return name ? { label: name, facts: no.facts } : null;
+}
+
 /** Searches that only work on the other site, as links to it. */
 export const outs = n => {
   const q = Q(n.label),
@@ -2139,6 +2221,11 @@ export const outs = n => {
     o.push(
       ['ADS-B Exchange', `https://globe.adsbexchange.com/?reg=${q}`],
       ['Planespotters', `https://www.planespotters.net/search?q=${q}`],
+    );
+  if (k === 'flight')
+    o.push(
+      ['FlightAware', `https://www.flightaware.com/live/flight/${q}`],
+      ['Flightradar24', `https://www.flightradar24.com/data/flights/${q.toLowerCase()}`],
     );
   if (k === 'vessel')
     o.push(

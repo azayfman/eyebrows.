@@ -3,8 +3,8 @@ import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
 import { clean } from './model.js';
-import { guess, valid, regBase, SAMPLE } from './kinds.js';
-import { byId, pagesLeft, leakDay } from './lookups.js';
+import { guess, valid, regBase, numberOf, SAMPLE } from './kinds.js';
+import { byId, pagesLeft, leakDay, companyOf } from './lookups.js';
 import { listsOf } from './companies.js';
 import { results } from './results.js';
 import { aboutNumber } from './ships.js';
@@ -112,8 +112,11 @@ const T = {
   ],
   airint: [
     'Airint',
-    'Aircraft registers, military flights and owners.',
-    [['aircraft', 'Registration or transponder code', 'D-AIMA', ['plane', 'lists']]],
+    'Who owns an aircraft, where a flight goes, and which military aircraft are in the air.',
+    [
+      ['aircraft', 'Registration or transponder code', 'D-AIMA', ['plane', 'lists']],
+      ['flight', 'Flight number', 'BA117', ['route']],
+    ],
     ['Military aircraft', air],
   ],
 };
@@ -130,6 +133,7 @@ const SAID = {
   phone: 'a phone number',
   vehicle: 'a vehicle number',
   aircraft: 'an aircraft registration',
+  flight: 'a flight number',
   vessel: 'the number of a ship',
 };
 /** Kinds that no name of a person, company or ship looks like. */
@@ -143,6 +147,12 @@ const PLAIN = ['hash', 'ip', 'email', 'cve', 'crypto', 'asn'],
 function elsewhere(id, [kind], text) {
   let to = guess(text);
   if (to === kind) return null;
+  const no = numberOf(text);
+  if (no && !PLAIN.includes(no.kind))
+    for (const home of [id, ...Object.keys(T).filter(t => t !== id)]) {
+      const search = T[home][2].find(s => s[0] === no.kind);
+      if (search) return { kind: no.kind, text, search, said: no.what, home: home === id ? '' : T[home][0] };
+    }
   const fits =
     kind in SAMPLE
       ? valid(kind, clean(kind, text)) && !(PLAIN.includes(to) && kind !== 'crypto')
@@ -184,13 +194,28 @@ export function intelTab(id) {
       say.textContent = t;
       say.hidden = !t;
     };
+  /** Searches for the thing that a number belongs to. Of a company the number gives the name first, and then all know it. */
+  async function numbered(text, ids, why = '') {
+    const no = numberOf(text);
+    if (no.kind !== 'org') return res.run(no.kind, no.label, ids, { why, given: no.facts });
+    say.textContent = `This is ${no.what}. Asking whose it is…`;
+    say.hidden = false;
+    try {
+      const who = await companyOf(no);
+      if (!who) return tell(`This looks like ${no.what}, but the register does not know it. Check it for a typing slip.`);
+      tell('');
+      await res.run('org', who.label, ids, { why: `${no.label} is ${no.what}: ${who.label}.`, given: who.facts });
+    } catch (e) {
+      tell(`This looks like ${no.what}. Its register did not answer: ${e.message} Try again, or type the name.`);
+    }
+  }
   function form(text = '') {
     tell('');
     const early = () => navigator.connection?.saveData || cur[3].forEach(l => COPIES[l] && snap(COPIES[l]).catch(() => {})), // told when searched
       i = h('input', { placeholder: cur[2], 'aria-label': cur[1], autocomplete: 'off', value: text, onfocus: early }),
       ck = cur[3].map(l => [l, h('input', { type: 'checkbox', checked: !OFF.has(l) })]),
       left = h('span'),
-      search = () => {
+      search = async () => {
         const text = i.value.trim();
         if (!clean(cur[0], text)) return toast(`Type something first, for example: ${cur[2]}`);
         const to = elsewhere(id, cur, text);
@@ -199,28 +224,21 @@ export function intelTab(id) {
             `“${text.slice(0, 60)}” is not right for the search “${cur[1]}”. It should look like ${SAMPLE[cur[0]]}. Nothing was asked.`,
           );
         if (to) {
-          const why = `This looks like ${SAID[to.kind]}, so it was searched as one${to.home ? `, as in ${to.home}` : ''}.`,
+          const why = `This looks like ${to.said || SAID[to.kind]}, so it was searched as one${to.home ? `, as in ${to.home}` : ''}.`,
             k = searches.indexOf(to.search);
           if (k >= 0) {
             cur = to.search;
             tb.pick(k);
             form(text);
           }
-          return res.run(
-            to.kind,
-            to.text,
-            to.search[3].filter(l => !OFF.has(l)),
-            { why },
-          );
+          const ids = to.search[3].filter(l => !OFF.has(l));
+          return numberOf(to.text) ? numbered(to.text, ids, why) : res.run(to.kind, to.text, ids, { why });
         }
         if (!ck.some(c => c[1].checked)) return toast('Tick at least one source.');
         tell('');
-        res.run(
-          cur[0],
-          clean(cur[0], text),
-          ck.filter(c => c[1].checked).map(c => c[0]),
-          { why: byName(cur, text) },
-        );
+        const ids = ck.filter(c => c[1].checked).map(c => c[0]);
+        if (numberOf(text)?.kind === cur[0]) return numbered(text, ids);
+        res.run(cur[0], clean(cur[0], text), ids, { why: byName(cur, text) });
       };
     count = () => {
       const p = pagesLeft();

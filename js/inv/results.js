@@ -242,6 +242,12 @@ export function results(title) {
             h('span', { class: 'tag' }, kindName(root.kind)),
           ),
           left.length > 0 && btn(view ? `Add these ${left.length} to graph` : 'Add all to graph', () => add(left), 'sm hot'),
+          all().some(g => g.route?.length > 1) &&
+            btn(
+              'Show on the map',
+              async () => (await import('./desk.js')).wayToMap(root.label, all().find(g => g.route).route),
+              'sm',
+            ),
           !l.length && all().some(has) && btn('Add to graph', () => add([]), 'sm hot'),
           (l.length > 0 || all().some(has)) && btn('Export', save, 'sm'),
         ),
@@ -466,6 +472,7 @@ export function results(title) {
     g.rows = [];
     g.facts = filled(r.facts);
     g.from = r.from || {};
+    g.route = r.route;
     g.note = r.note || '';
     g.deeper = r.deeper;
     g.failed = r.failed || [];
@@ -528,12 +535,12 @@ export function results(title) {
   /** Goes on with one of several entries of the same name: its number is known from here on. */
   const take = r =>
     run(root.kind, root.label, ids, { pick: { label: r.i.label, facts: { ...r.i.facts }, id: r.id, src: r.src } });
-  /** why: a word on how the text was understood. pick: the entry of an earlier search that the person chose. */
-  async function run(kind, label, which, { why, pick } = {}) {
+  /** why: a word on how the text was understood. given: what is known already, such as the number that was typed. pick: the entry of an earlier search that the person chose. */
+  async function run(kind, label, which, { why, pick, given } = {}) {
     turn.stop?.abort();
     const me = (turn = { stop: new AbortController() });
     chosen = pick || null;
-    root = { kind, label, why, given: pick?.facts || {} };
+    root = { kind, label, why, given: pick?.facts || given || {} };
     ids = [...which];
     view = 0;
     found.clear();

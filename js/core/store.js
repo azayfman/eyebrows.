@@ -55,7 +55,13 @@ export const secret = {
   all: () => Object.fromEntries(KEYS.map(k => [k, secret.get(k)]).filter(x => x[1])),
 };
 export const b64 = {
-  to: b => btoa(String.fromCharCode(...new Uint8Array(b))),
+  to(b) {
+    const a = new Uint8Array(b),
+      step = 24000; // a browser takes no more than some ten thousand at once. A multiple of 3, so that the pieces fit together
+    let out = '';
+    for (let i = 0; i < a.length; i += step) out += btoa(String.fromCharCode(...a.subarray(i, i + step)));
+    return out;
+  },
   from: s => Uint8Array.from(atob(s), c => c.charCodeAt(0)),
 };
 const keyFrom = async (pass, salt) =>
@@ -130,14 +136,17 @@ export const caseLock = {
   key: () => caseKey.split(' ')[1],
   /** Whether there is a lock and this tab does not have the key to it. */
   shut: () => caseLock.on() && caseKey.split(' ')[0] !== caseLock.lock().mark,
-  /** The same, after a look into the database too. */
-  closed: async () => (await found(), caseLock.shut()),
+  /** The same, after a look into the database too. A key that is being put away at this moment opens nothing any more. */
+  closed: async () => (leaving.size || (await forgetting), await found(), caseLock.shut()),
   /** This tab forgets the key, and so does every other one (see guard). */
   shutAll() {
     put('caseshut', Date.now());
-    forgetCases();
+    return forgetCases();
   },
+  over: false, // this page has put everything away and is about to start anew
 };
+/** What this tab remembers of half-written text: of the last second, and of forms. It is about cases, so it is locked with them. */
+export const TYPED = [P + 'draft', P + 'drafts'];
 export function setLock(l) {
   theLock = l || null;
   return put('caselock', l);
@@ -153,13 +162,22 @@ export function holdKey(mark, k) {
 /** Whoever has cases in memory adds a function here that saves them. It gives false when that failed. */
 export const leaving = new Set();
 /* A case that is on the screen or in memory would still be there, so the page starts anew. */
-function forgetCases() {
-  holdKey();
-  if (!leaving.size) return;
-  location.reload();
-  // a browser may drop the reload when the address changes right after it
-  addEventListener('hashchange', () => location.reload());
-}
+let forgetting;
+const forgetCases = () =>
+  (forgetting ||= (async () => {
+    if (caseLock.key()) {
+      // what was changed in the last second is saved first, as long as that does not hang
+      await Promise.race([Promise.allSettled([...leaving].map(f => f())), new Promise(r => setTimeout(r, 5000))]);
+      await import('./sealed.js').then(S => S.stow()).catch(console.error);
+      for (const k of TYPED) box(() => sessionStorage.removeItem(k));
+      caseLock.over = leaving.size > 0;
+    }
+    holdKey();
+    if (!leaving.size) return;
+    location.reload();
+    // a browser may drop the reload when the address changes right after it
+    addEventListener('hashchange', () => location.reload());
+  })().finally(() => (forgetting = null)));
 /** Waits until the cases are open: asks for the passphrase if they are locked. Ends with an error when the reader does not open them. */
 export const casesOpen = async () => {
   if (await caseLock.closed()) await (await import('../caselock.js')).ask();
@@ -192,10 +210,8 @@ export function guard(onShut) {
         onShut(!late);
       }
       if (!cases) return;
-      // pressed in another tab, which has saved first. After a long sleep the newest changes are saved here.
-      if (get('caseshut', 0) > at) forgetCases();
-      else if (late)
-        Promise.race([Promise.allSettled([...leaving].map(f => f())), new Promise(r => setTimeout(r, 5000))]).then(forgetCases);
+      // pressed in another tab, or a long sleep
+      if (late || get('caseshut', 0) > at) forgetCases();
     };
   look();
   let noted = 0;

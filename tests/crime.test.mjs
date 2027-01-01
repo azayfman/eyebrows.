@@ -2499,8 +2499,8 @@ const jobs = [
     const no = await start('#/map/crime', {}, { permissions: [] });
     await no.board.getByRole('button', { name: 'Near me' }).click();
     check(
-      'when the browser says no, that is explained',
-      await no.until(() => /type a place/i.test(document.querySelector('#toasts').innerText)),
+      'when the browser says no, that is explained, with what to press to allow it',
+      await no.until(() => /type a place/i.test(document.querySelector('dialog[open] .inorder + .row')?.innerText)),
     );
     await no.ctx.close();
   },

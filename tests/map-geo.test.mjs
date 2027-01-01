@@ -256,6 +256,14 @@ check('the cities of the list are in their own countries, and none is at sea', l
       [35.9144, -5.4185],
       [-12.3, 46.48],
       [8.645, 111.915], // in the Spratly Islands
+      [25.87, 55.03],
+      [26.262, 55.303],
+      [26.242, 55.145],
+      [-30.18, -57.63],
+      [-30.95, -55.95],
+      [45.34782, 19.03162],
+      [45.262, 19.25],
+      [40.64017, 45.52552],
       [35.9085, -5.4185],
       [80.827, -66.45],
     ].map(([la, lo]) => (c => (c ? `${c.n}. ${c.say || ''}${c.shared ? ' (agreed)' : ''}` : 'sea'))(g.countryAt(la, lo)));
@@ -267,11 +275,50 @@ check('the cities of the list are in their own countries, and none is at sea', l
     'Perejil Island',
     'Banc du Geyser',
     'Spratly Islands',
+    'Abu Musa',
+    'Greater Tunb',
+    'Lesser Tunb',
+    'Brazilian Island / Isla Brasilera',
+    'Corner of Artigas / Rincón de Artigas',
+    'Vukovar Island / Vukovarska ada',
+    'Šarengrad Island / Šarengradska ada',
+    'Artsvashen / Bashkend',
   ].entries())
     // prettier-ignore
     check(`${n}: told who claims it`, names[i].startsWith(`${n} (claimed by `), names[i]);
-  check('the coast beside Perejil is Morocco', names[6].startsWith('Morocco.'), names[6]);
-  check('Hans Island is told as shared', /^Greenland\. Canada and Denmark have shared.*\(agreed\)$/.test(names[7]), names[7]);
+  check('the coast beside Perejil is Morocco', names.at(-2).startsWith('Morocco.'), names.at(-2));
+  check(
+    'Hans Island is told as shared',
+    /^Greenland\. Canada and Denmark have shared.*\(agreed\)$/.test(names.at(-1)),
+    names.at(-1),
+  );
+  for (const [i, who] of [
+    [6, /by Iran and the United Arab Emirates\. Held by Iran/],
+    [9, /by Brazil and Uruguay\..* Held by Brazil\./],
+    [11, /by Croatia and Serbia\..* Held by Serbia\./],
+    [13, /by Armenia and Azerbaijan\. Held by Azerbaijan/],
+  ])
+    check(`${names[i].split(' (')[0]}: told who holds it`, who.test(names[i]), names[i]);
+  /* What lies around them belongs to one country, and so do the pieces of Azerbaijan in Armenia, where it is said who holds them. */
+  const around = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+    return [
+      ['AR', -30.2538, -57.64], // Monte Caseros, across from the Brazilian Island
+      ['UY', -30.3, -57.6],
+      ['BR', -30.21, -57.56],
+      ['UY', -31.1, -55.95], // south of the Corner of Artigas
+      ['HR', 45.3436, 19.0016], // Vukovar
+      ['HR', 45.231, 19.29], // Šarengrad
+      ['AZ', 40.58, 45.5], // south of Artsvashen
+      ['AZ', 39.79, 44.953, 'held'], // Karki
+      ['AZ', 41.065, 45.01, 'held'], // Barkhudarli
+      ['AZ', 41, 45.21, 'held'], // Yukhari Askipara
+    ]
+      .map(([cc, la, lo, held]) => [cc, la, lo, held, g.countryAt(la, lo)])
+      .filter(([cc, , , held, c]) => c?.a2 !== cc || !!held !== /^Armenia has held/.test(c.say))
+      .map(([cc, la, lo, , c]) => `${cc} ${la},${lo} ${c?.n} ${c?.say || ''}`);
+  });
+  check('the land around islands and pieces that two countries claim is told as what it is', !around.length, around);
 }
 /* What the water is called. */
 {

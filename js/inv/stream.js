@@ -49,19 +49,51 @@ const inText = r => [
 ].filter(Boolean); // prettier-ignore
 /**
  * The addresses that an account attaches to posts about different things, such as a page with all warnings of a state or all victims of
- * a gang, as “account address”. Two posts can be about one article: then they do not begin with the same words, as those of a robot do:
- * “Flash Flood Warning for Kern County” and “Flood Warning for Inyo County” have two of their first three words in common.
+ * a gang, as “account address”. Two posts can also be about one article, which a paper posts once more with another headline. They are
+ * about different things when each names something that the other one does not, and they begin alike, as those of a robot do: “Flash
+ * Flood Warning for Kern County” and “Flood Warning for Inyo County”, but not “Bridge collapse in Springfield kills 3” and “UPDATE:
+ * Bridge collapse in Springfield kills 5”. Or when they have no word of weight in common, and the address does not look like that of one
+ * article either: “High wind in Fresno” and “Flood watch for San Diego”.
  */
+const SMALL = new Set(
+    'a an and are as at be breaking by exclusive for from has have how in into is it its just live more new news now of on or our out over says that the their this to up update updated us was watch we what when who why will with you der die das ein eine und in im von mit für auf ist neu le la les un une des du et en pour sur el los las una y de del por para con'.split(
+      ' ',
+    ),
+  ),
+  // a name: written with a capital, a web address, or in a script that has no capitals
+  isName = w => /[.@#]/.test(w) || (/\p{L}/u.test(w) && (w !== w.toLowerCase() || w.toLowerCase() === w.toUpperCase())),
+  /** The words of weight in a post, as they are written. */
+  weighty = t =>
+    String(t || '')
+      .replace(/https?:\/\/\S+/g, '')
+      .split(/[^\p{L}\p{N}.@#]+/u)
+      .map(w => w.replace(/^\.+|\.+$/g, ''))
+      .filter(w => w && !SMALL.has(w.toLowerCase())),
+  /** Whether an address is that of one article: it ends with its headline, or with a word of it. */
+  isArticle = (a, texts) => {
+    const end = bare(a.split('?')[0].split('/').slice(1).pop()).split(' ');
+    return !a.includes('?') && (end.length > 3 || end.some(w => texts.some(t => t.split(' ').includes(w))));
+  };
+function apart(a, [[one, l], [other, m]]) {
+  const low = l => new Set(l.map(w => w.toLowerCase())),
+    [x, y] = [low(l), low(m)],
+    first = s => [...s].slice(0, 3),
+    own = (l, s) => l.some(w => isName(w) && !s.has(w.toLowerCase()));
+  // the first word has a capital anyway
+  if (![...x].some(w => y.has(w))) return own(l.slice(1), y) && own(m.slice(1), x) && !isArticle(a, [one, other]);
+  return first(x).filter(w => first(y).includes(w)).length > 1 && own(l, y) && own(m, x);
+}
 function overviews(rows, key) {
-  const texts = new Map(),
-    begin = t => [...new Set(t.split(' '))].slice(0, 3),
-    alike = ([a, b]) => begin(a).filter(w => begin(b).includes(w)).length > 1;
+  const all = new Map(); // account and address -> [address, Map(text -> its words of weight)]
   for (const r of rows) {
     const a = linkOf(r.link),
       t = bare(r.text || r.t);
-    if (a && r.who && t && !isOne(a)) (texts.get(key(r, a)) || texts.set(key(r, a), new Set()).get(key(r, a))).add(t);
+    if (!a || !r.who || !t || isOne(a)) continue;
+    const k = key(r, a);
+    if (!all.has(k)) all.set(k, [a, new Map()]);
+    all.get(k)[1].set(t, weighty(r.text || r.t));
   }
-  return new Set([...texts].filter(([, s]) => s.size > 2 || (s.size > 1 && alike([...s]))).map(x => x[0]));
+  return new Set([...all].filter(([, [a, s]]) => s.size > 2 || (s.size > 1 && apart(a, [...s]))).map(x => x[0]));
 }
 /** One row for everything that says the same or points to the same page: [{ ...first, same: [the others] }], in the given order. */
 export function folded(rows) {

@@ -123,7 +123,9 @@ const show = hash =>
     // the Universe writes into the address what one is at, but one may have flown on since: then it has to be asked
     if (there && shown[was] === hash && !hash.startsWith('#/astro/universe/')) return r();
     addEventListener('hb:shown', r, { once: true });
-    there ? go() : (location.hash = hash);
+    if (!there) return (location.hash = hash);
+    history.replaceState(null, '', hash); // no longer the mark of the Universe that one is there already
+    go();
   });
 addEventListener('keydown', e => {
   const k = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';

@@ -27,7 +27,6 @@ export async function universe(S, { say, back, time, tick, rest = compact() ? 90
   const el = h('div', { class: 'universe' });
   let now = null, // what build() gave, or null while it is closed
     from = 'earth', // where the next one begins: an id, or what where() gave
-    fresh = true, // nothing has been shown yet
     kept = '', // what was written down last
     keeper = 0,
     asked = false, // Astro shows this tab
@@ -126,16 +125,15 @@ export async function universe(S, { say, back, time, tick, rest = compact() ? 90
     play(yes) {
       asked = yes;
       run();
-      if (yes) queueMicrotask(() => (fresh = false)); // what is opened with it has been asked for by then
       if (yes) eye.observe(el); // not before it is in the page
     },
     /**
      * Goes to something. Waits for its layer when that is still loading. same: the address was written here, and the reader has come
-     * back to it: then everything stays as he left it.
+     * back to it or loaded the page again: then everything stays as it was left.
      */
     open(id, same) {
       const w = now ? now.where() : from;
-      if (same && (fresh || !seen) && (w === id || w.chosen === id)) return;
+      if (same && (w === id || w.chosen === id)) return;
       if (now) now.open(id);
       else from = id;
     },
@@ -252,8 +250,12 @@ function build(S, el, from, { say, back, time, tick, lost, again }) {
       if (!here() || wanted) return wanted || from;
       if (U.target) return U.target.id; // a flight ends where it was going
       const { at, q } = U.cam,
-        near = U.items.find(U.fly.state.ride),
-        by = near?.at(U.days());
+        d = U.days(),
+        one = U.chosen,
+        to = one?.at(d),
+        // what one is at: it may stand somewhere else the next time
+        near = to && U.away(to) < 6 * Math.max(U.viewing(one), one.r || 0) ? one : U.items.find(U.fly.state.ride),
+        by = near?.at(d);
       return {
         at: { id: at.a.id, a: at.a.at, p: at.p },
         q: q.toArray(),

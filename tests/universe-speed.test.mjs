@@ -37,6 +37,11 @@ function watch(p, from, many, screen, work) {
   const poor = makePace();
   watch(poor, 0, 900, 1000 / 60, s => 200 * s * s);
   check('one that is too slow even then is told apart, so that a lower level follows', poor.poor && poor.sharp === 0.5);
+  const loaded = makePace();
+  for (let i = 0, t = 0; i < 400; i++) loaded.tick((t += loaded.counting ? [17, 50, 33][i % 3] : 40), !loaded.counting, true);
+  check('the rhythm of the screen is found on a busy device too, which misses some beats', loaded.beat() < 20, loaded.beat());
+  poor.excuse();
+  check('unless everything was only being unpacked', !poor.poor);
   const busy = makePace();
   for (let i = 0, t = 0; i < 300; i++) busy.tick((t += 80), true, true, false);
   check('nothing is judged while files are being unpacked', busy.sharp === 1);

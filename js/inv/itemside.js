@@ -279,8 +279,14 @@ export function itemSide(V, act) {
           const i = h('textarea', {
               value: String(v),
               'aria-label': k,
-              rows: Math.min(6, 1 + Math.floor(String(v).length / 30)),
+              rows: 1,
+              oninput: () => fit(),
             }),
+            // as high as what stands in it, however many lines that are
+            fit = () => {
+              i.style.height = 'auto';
+              if (i.scrollHeight) i.style.height = `${Math.min(i.scrollHeight + 2, innerHeight * 0.5)}px`;
+            },
             kept = draft(key, { i }),
             write = val => {
               const m = node(n.id);
@@ -317,6 +323,8 @@ export function itemSide(V, act) {
             }
           };
           set(dd, f);
+          fit();
+          requestAnimationFrame(fit); // the list may not be on the page yet
           return i;
         };
       drafted(key) ? edit() : shown();

@@ -262,6 +262,24 @@ const proof = async () => {
   await gave(p);
   const third = await G(p, G => G.M.c.id);
   check('so does one of a case that is in the bin', third !== second && (await shown(third)));
+  /* an article put into a note */
+  const long = await G(p, async G => {
+    const a = G.add('org', 'With an article'),
+      b = G.add('org', 'Another'),
+      e = G.connect(a, b, 'owns');
+    a.note = e.note = 'word '.repeat(10000);
+    G.changed();
+    await G.flush();
+    const id = G.M.c.id;
+    await G.fresh();
+    await G.open(id);
+    return [G.M.c.nodes.find(n => n.label === a.label).note.length, G.M.c.edges.find(x => x.note).note.length];
+  });
+  check(
+    'a long note is not cut when the case is opened again',
+    long.join() === '49999,49999' || long.join() === '50000,50000',
+    long,
+  );
   /* no room left */
   const full = await G(
     p,

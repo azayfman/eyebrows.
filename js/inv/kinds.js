@@ -195,6 +195,8 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['burma', 'MM'],
     ['myanmar', 'MM'],
     ['ivory coast', 'CI'],
+    ['cote d ivoire', 'CI'],
+    ['bosnia', 'BA'],
     ['democratic republic of the congo', 'CD'],
     ['dr congo', 'CD'],
     ['republic of the congo', 'CG'],
@@ -233,9 +235,17 @@ const TOWNS = new Map(Object.values(STATES).map(x => [fold(x), Infinity]));
 TOWNS.delete('georgia'); // the country
 /* Other names of cities (Köln, Wien), and the names of states, provinces and islands (Bavaria), also once their lists are here. */
 const ABROAD = new Map(), // name -> “Vienna|AT”
-  /* Towns with a name of their own in other languages that are too small for that list. */
-  SMALLER =
-    'Venice|IT|Venezia/Venedig/Venise/Venecia/Veneza/Venetie/Wenecja/Benatky\nLucerne|CH|Luzern/Lucerna/Luzerna\nBruges|BE|Brugge/Brujas/Brugia\nTrento|IT|Trient/Trent\nLeuven|BE|Louvain/Lowen/Loewen\nMechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracuse|IT|Siracusa/Syrakus\nCoimbra|PT|Coimbre\nFribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia',
+  /* Towns with a name of their own in other languages that are too small for that list, and common names that it leaves out. */
+  SMALLER = `Venice|IT|Venezia/Venedig/Venise/Venecia/Veneza/Venetie/Wenecja/Benatky
+Lucerne|CH|Luzern/Lucerna/Luzerna\nBruges|BE|Brugge/Brujas/Brugia\nTrento|IT|Trient/Trent\nLeuven|BE|Louvain/Lowen/Loewen
+Mechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracuse|IT|Siracusa/Syrakus\nCoimbra|PT|Coimbre
+Fribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia
+Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
+Tallinn|EE|Reval/Tallin\nAachen|DE|Aix la Chapelle\nThe Hague|NL|s Gravenhage\nGothenburg|SE|Göteborg\nA Coruña|ES|Corunna
+Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerque/Dünkirchen\nRome|IT|Rom\nMunich|DE|Monaco di Baviera\nPisa|IT|Pise
+Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
+Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
+Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(); // name -> [{ cc, box: [west, south, east, north] }]
 let towns,
   rows = [], // [name, country, US state, latitude, longitude, people] of the places with 15,000 people or more
@@ -256,8 +266,10 @@ export const learnPlaces = (wait = 2500) =>
         for (const l of `${OTHERNAMES.trim()}\n${SMALLER}`.split('\n')) {
           const [name, cc, all] = l.split('|'),
             names = all.split('/');
-          for (const x of names) if (!ABROAD.has(fold(x))) ABROAD.set(fold(x), `${name}|${cc}`);
-          CALLED.push({ name, cc, names });
+          for (const x of names)
+            for (const k of [fold(x), words(x)]) if (k.length > 2 && !ABROAD.has(k)) ABROAD.set(k, `${name}|${cc}`);
+          const was = CALLED.find(x => x.name === name && x.cc === cc);
+          was ? was.names.push(...names) : CALLED.push({ name, cc, names });
         }
         called = null;
       }, never),
@@ -281,18 +293,24 @@ export const learnPlaces = (wait = 2500) =>
 const CALLED = [];
 let called = null; // words of a name -> what alsoCalled() gives for it
 /**
- * The towns that go by this name, and what they are called in other languages: [{ cc, names: as words() gives them }]. “Naples” and “Napoli”
- * give the same. What is the usual name of one town is not taken for the name that another one has somewhere.
+ * The towns that go by this name, and what they are called in other languages: [{ cc, own: the usual names, names: all of them, each as
+ * words() gives it, towns(): its rows in the list }]. “Naples” and “Napoli” give the same. What is the usual name of one town is not taken
+ * for the name that another one has somewhere.
  */
 export function alsoCalled(name) {
   if (!called) {
     called = new Map();
     const usual = new Set(CALLED.map(x => words(x.name).replace(/^the /, '')));
     for (const { name, cc, names } of CALLED) {
-      const own = words(name).replace(/^the /, ''),
+      const own = [name, ...shortNames([name, cc])].map(x => words(x).replace(/^the /, '')),
         // “Brussel” is left out of the list, because it is the beginning of the usual name
-        it = { cc, names: new Set([own, ...(own.length > 6 ? [own.slice(0, -1)] : []), ...names.map(words)]) };
-      for (const x of it.names) if (x === own || !usual.has(x)) called.has(x) ? called.get(x).push(it) : called.set(x, [it]);
+        it = {
+          cc,
+          own: new Set(own),
+          names: new Set([...own, ...(own[0].length > 6 ? [own[0].slice(0, -1)] : []), ...names.map(words)]),
+          towns: () => townsNamed(name).filter(c => c[1] === cc),
+        };
+      for (const x of it.names) if (it.own.has(x) || !usual.has(x)) called.has(x) ? called.get(x).push(it) : called.set(x, [it]);
     }
   }
   return called.get(name.replace(/^the /, '')) || [];
@@ -417,24 +435,43 @@ export const stateCode = s => {
   if (/^(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/.test(c)) return { cc: 'CA' };
   return /^(?:NSW|VIC|QLD|TAS|ACT)$/.test(c) || (no && /^(?:SA|WA|NT)$/.test(c)) ? { cc: 'AU' } : null;
 };
-const placesOf = name => {
-  if (!named) {
-    named = new Map();
-    for (const c of rows) {
-      const k = fold(c[0]);
-      (named.get(k) || named.set(k, []).get(k)).push(c);
+/* “Biel/Bienne” and “Donostia / San Sebastián” have two names, and “Halle (Saale)” is called Halle. */
+const shortNames = ([name, cc]) =>
+    name.includes('(')
+      ? / \((?!Kreis)/.test(name)
+        ? [name.replace(/ \(.*$/, '')]
+        : []
+      : /^(?:CH|ES)$/.test(cc) && name.includes('/')
+        ? name.split(/\s*\/\s*/)
+        : [],
+  placesOf = name => {
+    if (!named) {
+      named = new Map();
+      const put = (k, c) => (named.get(k) || named.set(k, []).get(k)).push(c);
+      for (const c of rows) {
+        const f = fold(c[0]),
+          w = words(c[0]);
+        put(f, c);
+        // “saint denis” for “Saint-Denis”
+        if (w !== f && w.length > 3) put(w, c);
+        for (const x of shortNames(c)) put(fold(x), c);
+      }
     }
-  }
-  const f = fold(name),
-    [other, cc] = (ABROAD.get(f) || '').split('|');
-  return [
-    ...(named.get(f) || []),
-    ...(named.get(f + ' city') || []),
-    ...(other ? (named.get(fold(other)) || []).filter(c => c[1] === cc) : []),
-  ];
-};
+    const f = fold(name),
+      [other, cc] = (ABROAD.get(f) || '').split('|');
+    return [
+      ...(named.get(f) || []),
+      ...(named.get(f + ' city') || []),
+      ...(other ? (named.get(fold(other)) || []).filter(c => c[1] === cc) : []),
+    ];
+  };
+/** The towns with this name, also where it is the name in another language: rows of the list, as townsNamed() gives them. */
+export const townsCalled = name => placesOf(name);
 /** The towns that are called just so: [name, country, state, latitude, longitude, people] of each. “Jersey” is none, “Jersey City” is one. */
-export const townsNamed = name => placesOf(name).filter(c => fold(c[0]) === fold(name));
+export const townsNamed = name => {
+  const w = words(name);
+  return placesOf(name).filter(c => words(c[0]) === w || shortNames(c).some(x => words(x) === w));
+};
 /**
  * The large town that is surely meant where only its name is written, as townsNamed() gives it, or null: “Berlin” is the one in Germany, and
  * “Birmingham” can be one of two. same(a, b): whether two of them lie in one and the same country or state.

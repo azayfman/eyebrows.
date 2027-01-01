@@ -96,6 +96,7 @@ const FILES = [
   'js/fusion/words.js',
   'js/help.js',
   'js/inv/accounts.js',
+  'js/inv/addresses.js',
   'js/inv/aimarks.js',
   'js/inv/ask.js',
   'js/inv/bin.js',

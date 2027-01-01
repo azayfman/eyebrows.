@@ -338,12 +338,206 @@ const ABROAD = [
     [IN + 'Belgium?', 'Wet', true],
     [IN + 'Denmark?', 'Vesterbro', true],
   ];
+/* More graphs, each with the questions about it: [name, address or details, kind]. */
+const MORE = [
+  // the letters of a province behind a town are no country and no US state
+  [
+    [
+      ['Arno', '50123 Firenze FI, Italia'],
+      ['Navigli', 'Via Torino 40, 20123 Milano MI'],
+      ['Cala', 'Via Libertà 20, 90143 Palermo (PA)'],
+      ['Lario', 'Via Milano 3, 22100 Como, CO'],
+      ['Poetto', 'Via Roma 100, 09124 Cagliari CA'],
+      ['Arechi', 'Via Nizza 30, 84124 Salerno (SA)'],
+      ['Ghirlandina', 'Via Emilia 2, 41121 Modena MO'],
+      ['Buonconsiglio', 'Via Belenzani 19, 38122 Trento (TN)'],
+      ['Guaiba', 'Rua da Praia 5, Porto Alegre/RS'],
+      ['Farol', 'Rua Chile, 15, Salvador - BA'],
+      ['Batel', 'Rua XV de Novembro, 120 - Centro, Curitiba - PR, 80020-310'],
+      ['Jet', 'Rue du Rhône 50, 1204 Genève GE'],
+      ['Marina', '12 Anna Salai, Chennai, TN 600002'],
+      ['Saale', '06108 Halle, DE'],
+      ['Steel', '600 Grant St, Pittsburgh, PA 15219'],
+      ['Golden', '1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102'],
+    ],
+    [
+      [IN + 'Italy?', 'Arno,Navigli,Cala,Lario,Poetto,Arechi,Ghirlandina,Buonconsiglio', true],
+      [IN + 'Florence?', 'Arno', true],
+      [IN + 'Milan?', 'Navigli', true],
+      [IN + 'Palermo, Italy?', 'Cala', true],
+      [IN + 'Brazil?', 'Guaiba,Farol,Batel', true],
+      [IN + 'Switzerland?', 'Jet', true],
+      [IN + 'India?', 'Marina', true],
+      [IN + 'Germany?', 'Saale', true],
+      [IN + 'Pennsylvania?', 'Steel', true],
+      [IN + 'California?', 'Golden', true],
+      [IN + 'the United States?', 'Steel,Golden', true],
+      ...['Panama', 'Canada', 'Colombia', 'Saudi Arabia', 'Macao', 'Tunisia', 'Serbia', 'Puerto Rico', 'Tennessee'].map(x => [
+        `${IN}${x}?`,
+        /^This was not answered/,
+        false,
+      ]),
+    ],
+  ],
+  // small towns with a name that a large one has in some language
+  [
+    [
+      ['Rhone', '26 rue Farnerie, 26000 Valence'],
+      ['Isere', '8 place de la Mairie, 38200 Vienne'],
+      ['Seeland', 'Rue de la Gare 30, 2502 Bienne'],
+      ['Avon', '14 High Street, Salisbury SP1 2NP'],
+      ['Savannah', '200 Broad St, Augusta, GA 30901'],
+      ['Fame', '1 Market Ave N, Canton, OH 44702'],
+      ['Imperador', 'Rua do Imperador 5, Petrópolis - RJ'],
+      ['Steelworks', '310 N Main St, Pueblo, CO 81003'],
+      ['Tanaro', 'Via Cavour 1, 15121 Alessandria AL'],
+      ['Lanterna', 'Salita Santa Caterina 4, 16123 Genova (GE)'],
+      ['Prater', 'Mariahilfer Straße 41, 1060 Wien'],
+      ['Turia', 'Calle Colón 25, 46004 València, España'],
+      ['Spree', 'Torstraße 105, 10119 Berlin'],
+    ],
+    [
+      [IN + 'Valencia, Spain?', 'Turia', true],
+      [IN + 'Vienna, Austria?', 'Prater', true],
+      [IN + 'Austria?', '', false, 'Prater'],
+      [IN + 'Valence?', 'Rhone', false, 'Turia'],
+      [IN + 'Genua?', 'Lanterna', true],
+      [IN + 'Berlin, Germany?', 'Spree', true],
+      [IN + 'Germany?', '', false, 'Spree'],
+      ...[
+        ...['Harare', 'Augsburg', 'Guangzhou', 'St Petersburg', 'Puebla', 'Alexandria', 'Geneva', 'Berlin, United States'],
+        ...['Zimbabwe', 'Russia', 'Egypt', 'China', 'Mexico'],
+      ].map(x => [`${IN}${x}?`, /^This was not answered/, false]),
+    ],
+  ],
+  // large towns that are a province as well, and countries that are only said by the postcode or by the region
+  [
+    [
+      ['Alster', 'Jungfernstieg 7, 20354 Hamburg'],
+      ['Retiro', 'Calle de Serrano 41, 28001 Madrid'],
+      ['Galata', 'İstiklal Cad. 100, Beyoğlu, 34433 İstanbul'],
+      ['Paulista', 'Avenida Paulista 1578, São Paulo'],
+      ['Pest', '1052 Budapest, Váci utca 19'],
+      ['Jordaan', 'Prinsengracht 263, 1016 GV Amsterdam'],
+      ['Cam', '4 Market Hill, Cambridge CB2 3NJ'],
+      ['Koregaon', 'MG Road, Pune 411001, Maharashtra'],
+    ],
+    [
+      [IN + 'Germany?', '', false, 'Alster'],
+      [IN + 'Spain?', '', false, 'Retiro'],
+      [IN + 'Turkey?', '', false, 'Galata'],
+      [IN + 'Brazil?', '', false, 'Paulista'],
+      [IN + 'Hungary?', '', false, 'Pest'],
+      [IN + 'the Netherlands?', 'Jordaan', true],
+      [IN + 'the United Kingdom?', 'Cam', true],
+      [IN + 'India?', 'Koregaon', true],
+      [IN + 'the United States?', /^This was not answered/, false],
+    ],
+  ],
+  // names of countries in other languages at the end of a town or a street
+  [
+    [
+      ['Marne', '94410 Saint-Maurice'],
+      ['Agaune', '15 rue Saint-Maurice'],
+      ['Garonne', '31330 Grenade'],
+      ['Ordensritter', 'Haus Malte'],
+      ['Elbe', 'Haus Schweden, Hauptstraße 1, 01067 Dresden'],
+      ['Port', "12 rue d'Italie, 13006 Marseille"],
+      ['Regnitz', 'FREYESLEBENSTR 1 ERLANGEN ALLEMAGNE'],
+      ['Isar', 'Marienplatz 1, 80331 München, Deutschland'],
+      ['Weser', { City: 'Bremen', Country: 'Deutschland' }],
+    ],
+    [
+      [IN + 'Germany?', 'Regnitz,Isar,Weser', false, 'Elbe'],
+      [IN + 'Deutschland?', 'Regnitz,Isar,Weser', false, 'Elbe'],
+      ...['Mauritius', 'Grenada', 'Malta', 'Sweden', 'Italy'].map(x => [`${IN}${x}?`, /^This was not answered/, false]),
+    ],
+  ],
+  // towns called like a state, small towns in another state than the large one, and parts of New York
+  [
+    [
+      ['Gold', '317 Broad St, Nevada City, CA 95959'],
+      ['Truckee', '100 N Sierra St, Reno, NV 89501'],
+      ['Neosho', '1 Main St, Miami, OK 74354'],
+      ['Biscayne', '50 Biscayne Blvd, Miami, FL 33132'],
+      ['Bricktown', '400 N Robinson Ave, Oklahoma City, OK 73102'],
+      ['Oswego', '21 Main St, Phoenix, NY 13135'],
+      ['Camelback', '200 W Washington St, Phoenix, AZ 85003'],
+      ['Copley', '200 Boylston St, Boston, MA 02116'],
+      ['James', '901 E Byrd St, Richmond, VA 23219'],
+      ['Citadelle', '2 rue des Jardins, Québec QC G1R 4S9'],
+      ['Saguenay', '12 rue Racine, Chicoutimi (Québec) G7H 1P5'],
+      ['Lamoille', '900 W Main St, Georgia, VT 05468'],
+      ['Mtkvari', 'Rustaveli Ave 12, 0108 Tbilisi, Georgia'],
+      ['Steinway', '36-01 35th Ave, Astoria, NY 11106'],
+      ['Battery', '200 Vesey St, New York, NY 10281'],
+      ['Hall', 'City Hall, New York, NY'],
+      ['Minster', '12 Coppergate, York YO1 9NR'],
+    ],
+    [
+      [IN + 'Nevada City?', 'Gold', true],
+      [IN + 'Nevada?', /^1 of 17 .*\nTruckee\n/, true],
+      [IN + 'Miami, Oklahoma?', 'Neosho', true],
+      [IN + 'Miami?', 'Neosho,Biscayne', true],
+      [IN + 'Miami and Oklahoma?', 'Neosho,Biscayne,Bricktown', true],
+      [IN + 'Phoenix, New York?', 'Oswego', true],
+      [IN + 'Boston, Virginia?', /^This was not answered/, false],
+      [IN + 'Boston, Virginia and Arizona?', 'Copley,James,Camelback', true],
+      [IN + 'Quebec City?', 'Citadelle', true],
+      [IN + 'Quebec, Quebec?', 'Citadelle', true],
+      [IN + 'Quebec?', 'Citadelle,Saguenay', true],
+      [IN + 'Georgia, Vermont?', 'Lamoille', true],
+      [IN + 'Tbilisi, Georgia?', 'Mtkvari', true],
+      [IN + 'Queens?', 'Steinway', true],
+      [IN + 'Manhattan?', 'Battery', false, 'Hall'],
+      [IN + 'York?', 'Minster', true],
+    ],
+  ],
+  // the parts of the United Kingdom
+  [
+    [
+      ['Clyde', '5 Queen Street, Glasgow G1 3DN, Scotland'],
+      ['Forth', '12 Princes Street, Edinburgh EH2 2BY'],
+      ['Taff', '5 St Mary Street, Cardiff CF10 1AT, Wales, UK'],
+      ['Lagan', '10 Donegall Square, Belfast BT1 5GS'],
+      ['Isis', '4 High Street, Oxford OX1 4BH'],
+      ['Harbour', '100 Macquarie Street, Sydney, New South Wales'],
+    ],
+    [
+      [IN + 'the United Kingdom?', 'Clyde,Forth,Taff,Lagan,Isis', true],
+      [IN + 'England?', 'Isis', true],
+      [IN + 'Scotland?', 'Clyde,Forth', true],
+      [IN + 'Wales?', 'Taff', true],
+      [IN + 'Northern Ireland?', 'Lagan', true],
+      [IN + 'Glasgow, Scotland?', 'Clyde', true],
+    ],
+  ],
+  // first names that are also what a town is called somewhere
+  [
+    [
+      ['hello@example.com', { From: 'Kyle Roe' }, 'email'],
+      ['info@example.com', { From: 'Sam Poe' }, 'email'],
+      ['Kyle Roe', {}, 'person'],
+      ['Sam Poe', {}, 'person'],
+      ['Ann Falk', 'Holstenstraße 5, 24103 Kiel', 'person'],
+      ['Bo Lund', 'Vitosha Blvd 89, 1463 Sofia, Bulgaria', 'person'],
+      ['Cy Moss', '12 Deansgate, Manchester M3 1AZ, England', 'person'],
+    ],
+    [
+      ['Which emails are from Kyle?', 'hello@example.com', true],
+      ['Which emails are from Sam?', 'info@example.com', true],
+      ['Which people are from Kiel?', 'Ann Falk', true],
+      ['Which people live in Sofia?', 'Bo Lund', true],
+      ['Which people are from the rest of England?', /not.*“rest”[^]*Cy Moss/i, false],
+    ],
+  ],
+];
 try {
   const ctx = await context(br),
     { p, errs } = await open(ctx, base, '#/investigate/graph');
   await p.waitForSelector('.ask input', { timeout: 20000 });
   const got = await p.evaluate(
-    async ([companies, asked, twins, askedTwins, places, askedPlaces, abroad, askedAbroad, doubts]) => {
+    async ([companies, asked, twins, askedTwins, places, askedPlaces, abroad, askedAbroad, more, doubts]) => {
       const G = await import('./js/inv/model.js'),
         { plain } = await import('./js/inv/questions.js');
       await (await import('./js/inv/kinds.js')).learnPlaces(60000);
@@ -358,8 +552,8 @@ try {
       const first = asked.map(q => plain(q));
       const on = (graph, questions) => {
         G.M.c = { ...G.blank() };
-        for (const [name, at] of graph)
-          G.add('org', name, { by: 'Register', facts: typeof at === 'string' ? { Address: at } : at });
+        for (const [name, at, kind = 'org'] of graph)
+          G.add(kind, name, { by: 'Register', facts: typeof at === 'string' ? { Address: at } : at });
         G.changed();
         return questions.map(q => plain(q));
       };
@@ -368,6 +562,7 @@ try {
         ...on(twins, askedTwins),
         ...on(places, askedPlaces),
         ...on(abroad, askedAbroad),
+        ...more.flatMap(x => on(...x)),
         ...doubts.flatMap(([at, place]) => on([['Alone', at]], [`Which companies are in ${place}?`])),
       ];
     },
@@ -380,12 +575,15 @@ try {
       ASKED_PLACES.map(x => x[0]),
       ABROAD,
       ASKED_ABROAD.map(x => x[0]),
+      MORE.map(([graph, l]) => [graph, l.map(x => x[0])]),
       DOUBTS,
     ],
   );
   const names = s => [...s].filter(Boolean).sort().join(),
-    known = new Set([...[...COMPANIES, ...TWINS, ...PLACES, ...ABROAD].map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
-  for (const [i, [q, want, sure, may = '']] of [...ASKED, ...ASKED_TWINS, ...ASKED_PLACES, ...ASKED_ABROAD].entries()) {
+    onGraph = [...COMPANIES, ...TWINS, ...PLACES, ...ABROAD, ...MORE.flatMap(x => x[0])],
+    all = [...ASKED, ...ASKED_TWINS, ...ASKED_PLACES, ...ASKED_ABROAD, ...MORE.flatMap(x => x[1])],
+    known = new Set([...onGraph.map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
+  for (const [i, [q, want, sure, may = '']] of all.entries()) {
     const a = got[i] || { t: '' },
       found = a.t.split('\n').filter(x => known.has(x)),
       doubt = [...a.t.matchAll(/may belong here\.[^\n]*: ([^:\n]*)\.(?:\n|$)/g)].flatMap(x => x[1].split('; '));

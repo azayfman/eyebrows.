@@ -165,16 +165,17 @@ export async function desk() {
 let section;
 /**
  * Searches in a tab as if the reader had typed there: ask('corporate', 'org', 'Boeing'). Without a text the cursor waits in the box.
- * On the graph, kind is one of the step by step lookups. at: { lat, lon } of a place.
+ * On the graph, kind is one of the step by step lookups. at: { lat, lon } of a place. Whatever screen the reader is on, this tab is
+ * shown, and its address stands there, so that “back” leads to where they were.
  */
 export async function ask(tab, kind, text = '', at) {
-  // from another screen: this section is built first
-  if (!section)
+  const away = location.hash.split('/')[1] !== 'investigate' || location.hash.split('/')[2] !== tab;
+  if (away || !section)
     await new Promise(r => {
-      // when the cases are locked it is there only once they are open
+      // on the first visit this section has to be built, and when the cases are locked it is there only once they are open
       const there = () => section && (removeEventListener('hb:shown', there), r());
       addEventListener('hb:shown', there);
-      location.hash = '#/investigate/' + tab;
+      if (away) location.hash = '#/investigate/' + tab;
     });
   await section.open(tab);
   section.tab(tab)?.ask?.(kind, text, at);

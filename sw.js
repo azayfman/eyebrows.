@@ -272,6 +272,7 @@ const LATER = [
   'js/universe/look/thread.js',
   'js/universe/look/threads.js',
   'js/universe/look/tiles.js',
+  'js/universe/look/today.js',
   'js/universe/look/whirl.js',
   'js/universe/look/world-kind.js',
   'js/universe/look/world-land.js',

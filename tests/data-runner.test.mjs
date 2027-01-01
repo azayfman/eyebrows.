@@ -259,7 +259,7 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
     );
     // a copy with another date than its source, as earlier versions made them, is made again once
     old.second.updated = new Date().toISOString();
-    old.first.updated = new Date().toISOString().replace(/\d\dZ$/, '00Z');
+    old.first.updated = new Date(Date.parse(old.second.updated) - 1000).toISOString();
     await fs.writeFile(f, JSON.stringify(old));
     const r3 = await runJobs(list, { out: tmp, only: [], group: 'daily' }),
       r4 = await runJobs(list, { out: tmp, group: 'daily' });

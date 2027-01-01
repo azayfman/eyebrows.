@@ -539,6 +539,8 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
     google,
   );
   check('a fall that the signal often has is none', !often.drops.length && often.usual === 1, often);
+  const high = listed(seen([drop('IQ', 20, 300, 'merit-nt', 97)], x => (Math.floor(x / 1800) % 5 ? 1000 : 5000))).drops;
+  check('one that often jumps up does not hide a fall', high.length === 1 && high[0].duration === 5 * 3600, high);
   const again = listed(
     seen([
       drop('SY', 100, 100 * 60, 'ping-slash24', 30, { real: 5 }),

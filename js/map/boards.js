@@ -395,7 +395,11 @@ async function outages(ctx, arg) {
             usual > 0 &&
               h('p', { class: 'fine' }, `Also left out: ${plural(usual, 'drop')} no deeper than this signal often falls anyway.`),
             unread > 0 &&
-              h('p', { class: 'fine' }, `${plural(unread, 'more drop')} could not be checked, because the signal did not load.`),
+              h(
+                'p',
+                { class: 'fine' },
+                `${plural(unread, 'more drop')} could not be checked: the signal did not load, or has no values from those days.`,
+              ),
           ]),
         ),
         h(

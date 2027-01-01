@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { jobs } from '../scripts/build-data.mjs';
+import { NAMES } from '../js/fusion/copies.js';
 import { oneEach } from '../scripts/jobs/reference.mjs';
 import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
@@ -2311,6 +2312,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       f && (f.v || manifest[id]?.v || 1) === (j.v || 1) && manifest[id]?.updated === f.updated,
       [f?.updated, manifest[id]?.updated, manifest[id]?.v],
     );
+    check(`${id}: the list of sources has a plain name for it (NAMES in js/fusion/copies.js)`, !!NAMES[id]);
   }
   const bad = [],
     last = (await read('lastyear.json')).data;

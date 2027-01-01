@@ -1,10 +1,12 @@
 import { csv, day, download, modal, h, plural, toast } from '../core/dom.js';
 import { idb } from '../core/store.js';
+import { proofText } from './proof.js';
 import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
 import { given } from './kinds.js';
 import { evidenceOf, pack, unpack } from './evidence.js';
 import { copied, isAll, openAll } from './copies.js';
+import { kml } from './onmap.js';
 import { isMore, load } from '../backup.js';
 // The case in files: a full copy with its evidence, spreadsheets, and formats other graph programs read.
 const file = c =>
@@ -46,6 +48,7 @@ export function itemRows(c) {
       'Hidden',
       'Page',
       'Note',
+      'Evidence',
       ...own,
       ...(rest.size ? ['Other details'] : []),
       'Shares only a name',
@@ -63,6 +66,7 @@ export function itemRows(c) {
       n.hide ? 'Yes' : '',
       n.url || '',
       n.note || '',
+      proofText(n),
       ...own.map(k => n.facts[k] ?? ''),
       ...(rest.size
         ? [
@@ -79,7 +83,19 @@ export function itemRows(c) {
 export function linkRows(c) {
   const by = new Map(c.nodes.map(n => [n.id, n]));
   return [
-    ['From', 'Link', 'To', 'How sure', 'Sources', 'Details', 'Added (UTC)', 'No longer listed since (UTC)', 'From ID', 'To ID'],
+    [
+      'From',
+      'Link',
+      'To',
+      'How sure',
+      'Sources',
+      'Details',
+      'Evidence',
+      'Added (UTC)',
+      'No longer listed since (UTC)',
+      'From ID',
+      'To ID',
+    ],
     ...c.edges.map(e => [
       by.has(e.a) ? G.nameOf(by.get(e.a)) : '',
       e.label,
@@ -87,6 +103,7 @@ export function linkRows(c) {
       G.sureOf(e),
       G.sources(e).join('; '),
       [...Object.entries(e.facts || {}).map(([k, v]) => `${k}: ${v}`), e.note && `Note: ${e.note}`].filter(Boolean).join('; '),
+      proofText(e),
       iso(e.at),
       iso(e.gone),
       e.a,
@@ -234,6 +251,11 @@ export async function saveMenu(c, picture) {
     { head: 'For other programs' },
     { t: 'Items as a spreadsheet', s: 'CSV', run: guard(() => save(file(c) + '-items.csv', csv(itemRows(c)), 'text/csv')) },
     { t: 'Links as a spreadsheet', s: 'CSV', run: guard(() => save(file(c) + '-links.csv', csv(linkRows(c)), 'text/csv')) },
+    {
+      t: 'Places for Google Earth',
+      s: 'KML',
+      run: guard(() => save(file(c) + '.kml', kml(c), 'application/vnd.google-earth.kml+xml')),
+    },
     { t: 'Graph for Gephi', s: 'GEXF', run: guard(() => save(file(c) + '.gexf', gexf(c), 'application/xml')) },
     { t: 'Graph for yEd, Cytoscape', s: 'GraphML', run: guard(() => save(file(c) + '.graphml', graphml(c), 'application/xml')) },
     picture && {
@@ -276,6 +298,7 @@ export async function openFile(f) {
     } catch {
       lost.push(e.name);
     }
+  if (files.length) G.bus.dispatchEvent(new Event('files'));
   G.log(
     `Opened from ${f.name}: ${plural(G.M.c.nodes.length, 'item')}${zipped ? `, ${plural(files.length - lost.length, 'evidence file')}` : ''}${bad.length ? `. Not intact: ${bad.join(', ')}` : ''}`,
     bad.length > 0,

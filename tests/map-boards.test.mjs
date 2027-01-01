@@ -389,7 +389,7 @@ const jobs = [
       mark,
     );
     await board.getByRole('button', { name: 'Full size' }).click();
-    await board.locator('tbody tr').first().click();
+    await board.locator('tbody tr td').first().click();
     check(
       'a row chosen on a full-size board brings the map back',
       !(await p.evaluate(() => document.querySelector('.board').classList.contains('full'))),

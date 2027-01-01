@@ -2,6 +2,7 @@
 import { compass, km, sun } from '../core/geo.js';
 import * as U from '../core/units.js';
 import { unzip } from './evidence.js';
+import { EDGE } from './shadows.js';
 const R = Math.PI / 180;
 
 /** Direction from a to b, both [lat, lon], in degrees from true north. */
@@ -70,6 +71,7 @@ export function mapLinks(lat, lon) {
     ['Yandex', `https://yandex.com/maps/?ll=${o},${a}&pt=${o},${a}&z=17&l=sat`],
     ['OpenStreetMap', `https://www.openstreetmap.org/?mlat=${a}&mlon=${o}#map=17/${a}/${o}`],
     ['Copernicus', `https://browser.dataspace.copernicus.eu/?zoom=14&lat=${a}&lng=${o}`],
+    ['Panoramax', `https://explore.panoramax.fr/?focus=map&map=17/${a}/${o}`],
     ['Mapillary', `https://www.mapillary.com/app/?lat=${a}&lng=${o}&z=16`],
     ['Zoom Earth', `https://zoom.earth/#view=${a},${o},10z`],
   ];
@@ -77,8 +79,7 @@ export function mapLinks(lat, lon) {
 
 /* ---- the Sun ---- */
 const MIN = 6e4,
-  DAY = 864e5,
-  EDGE = -0.833; // the Sun's upper edge touches the horizon, with the usual bending of light
+  DAY = 864e5;
 /** Midnight by the Sun at this longitude, at the start of the day (YYYY-MM-DD) there. */
 const midnight = (day, lon) => Date.parse(day + 'T00:00Z') - (lon / 15) * 36e5;
 /**
@@ -102,26 +103,6 @@ export function sunDay(t, lat, lon, span) {
     }
     out.low = Math.min(out.low, alt);
     was = alt;
-  }
-  return out;
-}
-/**
- * When a shadow on that day pointed to dir (degrees) and was len times as long as the object is high: [[from, to]], in ms.
- * span: [from, to], when the day of the clocks there is meant and not that of the Sun.
- */
-export function shadowTimes({ day, lat, lon, dir = null, len = null, span }) {
-  const from = span?.[0] ?? midnight(day, lon),
-    to = span?.[1] ?? from + DAY,
-    out = [];
-  let run = null;
-  for (let at = from; at < to; at += MIN) {
-    const s = sun(at, lat, lon),
-      off = dir === null ? 0 : Math.abs(((((s.az + 180 - dir) % 360) + 540) % 360) - 180),
-      part = len === null ? 0 : Math.abs(1 / Math.tan(s.alt * R) / len - 1);
-    if (s.alt >= 1 && off < 2.5 && part < 0.08) {
-      if (!run) out.push((run = [at, at]));
-      run[1] = at;
-    } else run = null;
   }
   return out;
 }

@@ -454,6 +454,70 @@ await Promise.all([
     await until(p, () => document.querySelector('.camhead').textContent === 'Near Oslo');
     await p.locator('.camscreen .tile img.camimg').tap();
     check('phone: so does a tap on the picture', /^Harbour/.test(await p.innerText('.bigcam h2')));
+    await p.getByRole('button', { name: 'Close' }).tap();
+    await until(p, () => !document.querySelector('.bigcam'));
+    /* a place chosen here, then one on the map: the offer of that is in sight, wherever the list was left */
+    await search(p, 'Denver');
+    await until(p, () => document.querySelector('.camhead').textContent === 'Near Denver');
+    const gone = async () => {
+        await p.evaluate(() => (location.hash = '#/investigate'));
+        await p.waitForFunction(() => !document.querySelector('.camscreen'), null, { timeout: 20000 });
+      },
+      back = async () => {
+        await p.evaluate(() => document.querySelector('.nav.areas a.cameras').click());
+        await p.waitForSelector('.camscreen .tile');
+        await p.waitForTimeout(300);
+      },
+      roll = by =>
+        p.evaluate(async by => {
+          const el = document.querySelector('.camscreen');
+          el.scrollTop += by;
+          await new Promise(r => setTimeout(r, 200));
+          return el.scrollTop;
+        }, by),
+      offered = () =>
+        p.evaluate(() => {
+          const b = [...document.querySelectorAll('.camscreen button')].find(x => x.textContent === 'Near Boise'),
+            r = b?.getBoundingClientRect(),
+            top = document.querySelector('.camscreen').getBoundingClientRect().top;
+          return !!r?.height && r.top >= top && r.bottom <= innerHeight && document.elementFromPoint(r.x + 20, r.y + 20) === b;
+        });
+    check('phone: nothing is offered without a newer place', !(await offered()));
+    await gone();
+    await p.evaluate(async () => {
+      const { goHere } = await import(new URL('js/core/here.js', document.baseURI).href);
+      goHere({ name: 'Boise', lat: 43.6135, lon: -116.2035 }, 'map');
+    });
+    await back();
+    check('phone: a newer place from the map is offered where one looks', await offered(), await roll(0));
+    await p.getByRole('button', { name: 'Show more' }).tap();
+    const low = await roll(1500);
+    await gone();
+    await back();
+    check('phone: also where the list was left further down', low > 1400 && (await offered()), [low, await roll(0)]);
+    await roll(900);
+    check('phone: and it makes room for who goes on with the cameras', !(await offered()), await roll(0));
+    await search(p, 'Testland');
+    await until(p, () => document.querySelector('.camhead').textContent === 'Testland');
+    await p.waitForTimeout(300);
+    check(
+      'phone: after a newer choice here it is not offered any more',
+      !(await p.getByRole('button', { name: 'Near Boise' }).count()),
+    );
+    await p.goBack();
+    await gone();
+    await p.evaluate(async () => {
+      const { goHere } = await import(new URL('js/core/here.js', document.baseURI).href);
+      goHere({ name: 'Boise', lat: 43.6135, lon: -116.2035 }, 'map');
+    });
+    await back();
+    await p.getByRole('button', { name: 'Near Boise' }).tap();
+    await until(p, () => document.querySelector('.camhead').textContent === 'Near Boise');
+    check(
+      'phone: pressed, it shows that place and is gone',
+      (await p.innerText('.camhead')) === 'Near Boise' && !(await offered()),
+      await p.innerText('.camhead'),
+    );
     check('phone: no errors', !errs.length, errs);
     await ctx.close();
   })(),
@@ -695,6 +759,30 @@ await Promise.all([
         spot: await near(viewCam(['Parks'], ['Lake', 39.74, -104.99, 'https://pic.test/l', 0, '', '', 'Old Park', 0])),
       };
     });
+    const twice = await p.evaluate(async () => {
+      const at = f => import(new URL(f, document.baseURI).href),
+        [{ roadCam, viewCam }, { kept }, { forCase }, { sendToGraph }] = await Promise.all(
+          ['js/map/layers.js', 'js/cams/big.js', 'js/map/send.js', 'js/inv/desk.js'].map(at),
+        ),
+        out = [];
+      for (const [make, name] of [
+        [roadCam, '5th Ave & Union St'],
+        [roadCam, 'Aurora Ave N & N 85th St'],
+        [viewCam, '1st Lake'],
+        [viewCam, 'Aurora over the lake'],
+      ]) {
+        const d = make(['Owner'], [name, 47.6097, -122.3347, 'https://pic.test/' + name.length, 0, '', '', 'Old Park', 0]),
+          [tile, card] = [kept(d, { la: d.la, lo: d.lo }), await forCase(d, [d.lo, d.la])],
+          [a, b] = [await sendToGraph(tile.kind, tile.label, tile), await sendToGraph(card.kind, card.label, card)];
+        out.push([a.label, card.label, a.id === b.id]);
+      }
+      return out;
+    });
+    check(
+      'a camera saved from its tile and from its card on the map is one item in a case, also when its name begins with a digit',
+      twice.length === 4 && twice.every(([a, b, one]) => a === b && one),
+      twice,
+    );
     check(
       'a picture is asked for as often as its owner makes one, and large ones less often',
       facts.paces.join() === '10,300,60,120' && facts.steps === '2 true',

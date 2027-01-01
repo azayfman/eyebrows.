@@ -1,0 +1,212 @@
+import { plural } from '../core/dom.js';
+import * as G from './model.js';
+import { M, KINDS, kindName } from './model.js';
+import { risky } from './risky.js';
+// The open case on the world map: all its items with a position, and the links between them as lines. The layer "My case" of the map and
+// the file for Google Earth are both made of this.
+const MANY = 6; // an item that is linked with more places than this would only draw a web
+
+/**
+ * { places: items with a position, lines: [{ a, b, text, sure }] } of a case. A line stands for a link between two places, or for an item
+ * without a position that is linked with both, such as a company with offices in two towns. text says which one it is.
+ */
+export function placesOf(c = M.c) {
+  const shown = c.nodes.filter(n => !n.hide),
+    at = new Map(shown.map(n => [n.id, n])),
+    has = n => n?.lat != null && n.lon != null,
+    places = shown.filter(has),
+    lines = [],
+    had = new Set(),
+    between = new Map(); // an item without a position -> its links with places
+  const add = (a, b, text, sure) => {
+    const k = [a.id, b.id].sort().join('|') + '|' + text;
+    if (had.has(k) || (a.lat === b.lat && a.lon === b.lon)) return;
+    had.add(k);
+    lines.push({ a, b, text, sure });
+  };
+  for (const e of c.edges) {
+    const [a, b] = [at.get(e.a), at.get(e.b)];
+    if (!a || !b) continue;
+    if (has(a) && has(b)) add(a, b, `${a.label} ${e.label} ${b.label}`, e.c);
+    else if (has(a) || has(b)) {
+      const [spot, via] = has(a) ? [a, b] : [b, a];
+      (between.get(via) || between.set(via, []).get(via)).push({ spot, e });
+    }
+  }
+  for (const [via, l] of between) {
+    const own = [...new Map(l.map(x => [x.spot.id, x])).values()];
+    if (own.length > MANY) continue;
+    own.forEach((x, i) =>
+      own.slice(i + 1).forEach(y => add(x.spot, y.spot, `both linked with ${via.label}`, Math.min(x.e.c, y.e.c, 2))),
+    );
+  }
+  return { places, lines };
+}
+/** [west, south, east, north] around items with a position. A box that would go the long way round the Earth crosses the date line instead. */
+export function boxOf(l) {
+  const la = l.map(n => n.lat),
+    span = lo => [Math.min(...lo), Math.max(...lo)],
+    lo = l.map(n => n.lon),
+    plain = span(lo),
+    over = span(lo.map(x => (x < 0 ? x + 360 : x))),
+    [w, e] = over[1] - over[0] < plain[1] - plain[0] ? over : plain;
+  return [w, Math.min(...la), e, Math.max(...la)];
+}
+/** The ends of a line for the map, the short way round the Earth. */
+const way = ({ a, b }) => {
+  const d = b.lon - a.lon;
+  return [
+    [a.lon, a.lat],
+    [b.lon + (d > 180 ? -360 : d < -180 ? 360 : 0), b.lat],
+  ];
+};
+/** The layer "My case", in the form that js/map/layers.js describes. */
+export async function caseLayer() {
+  await G.start();
+  const c = M.c,
+    { places, lines } = placesOf(c),
+    feature = (type, coordinates, properties) => ({ type: 'Feature', geometry: { type, coordinates }, properties }),
+    name = c.name || 'your open case';
+  return {
+    type: 'points',
+    mode: 'yours',
+    source: 'Your own case',
+    updated: Date.now(),
+    n: places.length,
+    lat: Float64Array.from(places, n => n.lat),
+    lon: Float64Array.from(places, n => n.lon),
+    rows: places,
+    colors: places.map(n => n.color || KINDS[n.kind][1]),
+    nocluster: true,
+    id: i => places[i].id,
+    // drawn again only when something in it has changed
+    frame: JSON.stringify([
+      c.id,
+      c.name,
+      places.map(n => [n.id, n.label, n.kind, n.color, n.lat, n.lon, n.note, G.linked(n.id).size]),
+      lines.map(l => [l.a.id, l.b.id, l.text, l.sure]),
+    ]),
+    note: places.length
+      ? `${plural(places.length, 'item')} of “${name}” with a position${lines.length ? ', and the links between them as lines' : ''}`
+      : `Nothing in “${name}” has a position yet. Save something from the map, or press “Find it on the map” on a place of the case`,
+    text: places.length ? '' : 'nothing yet',
+    paths: [
+      ...lines.map(l => feature('LineString', way(l), { part: l.sure === 3 ? 'past' : 'ahead', i: places.indexOf(l.a) })),
+      ...places.map((n, i) => feature('Point', [n.lon, n.lat], { part: 'time', label: n.label.slice(0, 40), i })),
+    ],
+    get(i) {
+      const n = places[i],
+        links = c.edges.filter(e => e.a === n.id || e.b === n.id),
+        name = id => c.nodes.find(q => q.id === id)?.label || '';
+      return {
+        title: G.nameOf(n),
+        kind: kindName(n.kind),
+        sub: `${kindName(n.kind)} in “${c.name || c.id}”`,
+        facts: [
+          ...Object.entries(n.facts).slice(0, 12),
+          ...links.slice(0, 8).map(e => ['Link', `${name(e.a)} ${e.label} ${name(e.b)}`]),
+          links.length > 8 && ['More links', String(links.length - 8)],
+        ].filter(Boolean),
+        text: n.note || '',
+        source: G.sources(n).join(', '),
+        inCase: n.id, // it is there already, so the card offers the graph and not to save it again
+        links: risky(c)(n.url) ? [] : [['Source page', n.url]],
+      };
+    },
+  };
+}
+/** Shows the case on the world map. ids: only as far as these items reach. Gives how many places there are. */
+export async function showCase(ids) {
+  const { places } = placesOf(),
+    want = ids ? places.filter(n => ids.has(n.id)) : [],
+    l = want.length ? want : places;
+  if (!l.length) return 0;
+  location.hash = '#/map/world';
+  const S = (await import('../map/map.js')).worldView();
+  S.setModule('world'); // its other layers may take their time
+  S.select(null);
+  await S.redraw('mycase');
+  const [w, s, e, n] = boxOf(l);
+  // one place, or several in one street, from a height that shows the town
+  if (e - w < 0.02 && n - s < 0.02) S.fly([(w + e) / 2, (s + n) / 2], 12);
+  // places all over the world do not fit on one side of the globe
+  else if (e - w > 170) S.fly([(w + e) / 2, (s + n) / 2], 1.8);
+  else S.fit([w, s, e, n]);
+  return l.length;
+}
+
+/* ---- a file for Google Earth and other maps ---- */
+const esc = s =>
+  String(s ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+/* KML writes a colour as alpha, blue, green, red. */
+const abgr = c => {
+  const [, r, g, b] = /^#(..)(..)(..)/.exec(c.length === 4 ? c.replace(/[^#]/g, '$&$&') : c) || [0, 'b7', '8e', 'f6'];
+  return ('ff' + b + g + r).toLowerCase();
+};
+const DAY = /^\d{4}(-\d\d(-\d\d)?)?$/;
+/** The places of a case and the lines between them as a KML file. Throws when it has none. */
+export function kml(c) {
+  const { places, lines } = placesOf(c);
+  if (!places.length)
+    throw new Error(
+      'Nothing in this case has a position yet. Press “Find it on the map” on a place, or save something from the map.',
+    );
+  const kinds = [...new Set(places.map(n => n.kind))],
+    spot = n => `${n.lon},${n.lat},0`,
+    about = n =>
+      [
+        kindName(n.kind),
+        ...Object.entries(n.facts).map(([k, v]) => `${k}: ${v}`),
+        n.note && `Note: ${n.note}`,
+        n.url,
+        `Source: ${G.sources(n).join(', ')}`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    day = n => {
+      const d = String(n.facts.Date || '').slice(0, 10);
+      return DAY.test(d) ? `<TimeStamp><when>${d}</when></TimeStamp>` : '';
+    };
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+<name>${esc(c.name || c.id)}</name>
+${c.objective ? `<description>${esc(c.objective)}</description>\n` : ''}${kinds
+    .map(
+      k =>
+        `<Style id="${k}"><IconStyle><color>${abgr(KINDS[k][1])}</color><Icon><href>https://maps.google.com/mapfiles/kml/paddle/wht-blank.png</href></Icon></IconStyle></Style>`,
+    )
+    .join('\n')}
+<Style id="l3"><LineStyle><color>fff68eb7</color><width>3</width></LineStyle></Style>
+<Style id="l2"><LineStyle><color>99f68eb7</color><width>2</width></LineStyle></Style>
+<Style id="l1"><LineStyle><color>66ffffff</color><width>1</width></LineStyle></Style>
+${kinds
+  .map(
+    k => `<Folder><name>${esc(kindName(k))}</name>
+${places
+  .filter(n => n.kind === k)
+  .map(
+    n =>
+      `<Placemark><name>${esc(G.nameOf(n))}</name><description>${esc(about(n))}</description>${day(n)}<styleUrl>#${k}</styleUrl><Point><coordinates>${spot(n)}</coordinates></Point></Placemark>`,
+  )
+  .join('\n')}
+</Folder>`,
+  )
+  .join('\n')}
+${
+  lines.length
+    ? `<Folder><name>Links</name>
+${lines.map(l => `<Placemark><name>${esc(l.text)}</name><description>${esc(G.sureName(l.sure))}</description><styleUrl>#l${l.sure}</styleUrl><LineString><tessellate>1</tessellate><coordinates>${spot(l.a)} ${spot(l.b)}</coordinates></LineString></Placemark>`).join('\n')}
+</Folder>
+`
+    : ''
+}</Document>
+</kml>
+`;
+}

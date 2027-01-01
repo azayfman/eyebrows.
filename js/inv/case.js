@@ -21,11 +21,13 @@ import { tiles, bars, countBy } from '../core/charts.js';
 import * as G from './model.js';
 import { M, bus, kindName, node } from './model.js';
 import { RECIPES } from './lookups.js';
-import { keyOf, readDate } from './kinds.js';
+import { keyOf, onOwnClock, readDate } from './kinds.js';
 import { evidenceOf } from './evidence.js';
 import { brief, briefCut } from './questions.js';
 import { events } from './timeline.js';
-import { report, reportPage } from './report.js';
+import { caseList } from './caselist.js';
+import { showCase } from './onmap.js';
+import { PARTS, pictures, report, reportPage } from './report.js';
 import { check, checksFor, isChecking, EVERY } from './watch.js';
 import { hasClaude, into, needKey, price } from '../core/claude.js';
 import { linkForm } from './linkform.js';
@@ -71,11 +73,12 @@ function field(k, label, tag = 'textarea', a = {}) {
   return i;
 }
 export function caseTab() {
-  let tab = 'over',
+  let tab = 'all',
     live = []; // functions that bring what is on screen up to date
   const out = h('div', { class: 'caseout' }),
     t = tabs(
       [
+        ['all', 'Cases'],
         ['over', 'Overview'],
         ['conn', 'Connections'],
         ['time', 'Timeline'],
@@ -91,7 +94,18 @@ export function caseTab() {
       },
       { of: out },
     );
-  const V = { over, conn, time, report: reportTab, groups, search, hist };
+  const turnTo = x => {
+      if (tab !== x) out.scrollTop = 0;
+      tab = x;
+      t.pick(x);
+      return draw();
+    },
+    every = caseList(async () => {
+      await turnTo('over');
+      if (!M.c.name) out.querySelector('input')?.focus();
+    }),
+    all = () => (every.draw(), every),
+    V = { all, over, conn, time, report: reportTab, groups, search, hist };
   let turn = 0;
   const draw = async () => {
     const mine = ++turn,
@@ -113,6 +127,7 @@ export function caseTab() {
       st = h(
         'select',
         {
+          'aria-label': 'State',
           onchange: () => {
             G.step('changing the state');
             c.status = st.value;
@@ -212,7 +227,19 @@ export function caseTab() {
       h(
         'div',
         { class: 'col' },
-        panel('In numbers', count, { hide: false }),
+        panel(
+          'In numbers',
+          [
+            count,
+            c.nodes.some(n => n.lat != null) &&
+              h(
+                'div',
+                { class: 'row', style: { marginTop: '8px' } },
+                btn('Show its places on the map', () => showCase(), 'sm'),
+              ),
+          ],
+          { hide: false },
+        ),
         panel(
           'Copies and bin',
           [copyBox(), h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Open the bin', showBin, 'sm'))],
@@ -233,18 +260,9 @@ export function caseTab() {
       ),
     );
   }
-  function startRecipe(r) {
+  async function startRecipe(r) {
     location.hash = '#/investigate/graph';
-    // the graph tab may still have to be built
-    let k = 0;
-    const wait = setInterval(() => {
-      const d = document.querySelector(`details[data-recipe="${r.id}"]`);
-      if (d?.isConnected) {
-        d.open = true;
-        d.querySelector('input').focus();
-      }
-      if (d?.isConnected || ++k > 60) clearInterval(wait);
-    }, 100);
+    (await import('./desk.js')).ask('graph', r.id);
   }
   function watched() {
     const c = M.c,
@@ -445,7 +463,7 @@ export function caseTab() {
         class: 'col',
         onsubmit: ev => {
           ev.preventDefault();
-          const at = readDate(d.value),
+          const at = onOwnClock(readDate(d.value)),
             what = w.value.trim();
           if (!what || !at) {
             no.textContent = !what
@@ -595,7 +613,10 @@ export function caseTab() {
 
   /* ---- report ---- */
   let full = null,
-    odd = false;
+    odd = false,
+    picked = false, // only the items that are chosen on the graph
+    partsOpen = false;
+  const without = new Set(); // parts that are left out
   async function reportTab() {
     const c = M.c;
     let files = [],
@@ -607,12 +628,23 @@ export function caseTab() {
     }
     const all = full ?? c.nodes.length <= 150,
       only = G.unsure(c).size,
-      doc = report(c, files, all, odd),
+      sel = [...M.sel].filter(i => node(i)),
+      some = picked && sel.length ? new Set(sel) : null,
+      doc = report(c, files, all, odd, { without, some }),
       names = h('input', {
         type: 'checkbox',
         checked: odd,
         onchange: () => {
           odd = names.checked;
+          draw();
+        },
+      }),
+      chosen = h('input', {
+        type: 'checkbox',
+        checked: !!some,
+        disabled: !sel.length,
+        onchange: () => {
+          picked = chosen.checked;
           draw();
         },
       }),
@@ -628,7 +660,13 @@ export function caseTab() {
         },
         h('option', { value: 'main', selected: !all }, 'Main points'),
         h('option', { value: 'all', selected: all }, 'Everything'),
-      );
+      ),
+      // the pictures come a moment later; what is saved or printed waits for them
+      ready = pictures(doc, c, files, some),
+      when_ = f => async () => {
+        await ready;
+        f();
+      };
     return h(
       'div',
       h(
@@ -642,9 +680,48 @@ export function caseTab() {
             names,
             `With name matches (${num(only)})`,
           ),
-        btn('Print or save as PDF', () => print(), 'hot'),
+        btn(
+          'Print or save as PDF',
+          when_(() => print()),
+          'hot',
+        ),
         btn('Copy text', () => copy(doc.innerText)),
-        btn('Download page', () => download(c.id + '-report.html', reportPage(c, doc), 'text/html')),
+        btn(
+          'Download page',
+          when_(() => download(c.id + '-report.html', reportPage(c, doc), 'text/html')),
+        ),
+      ),
+      h(
+        'details',
+        { class: 'grp noprint parts', open: partsOpen, ontoggle: e => (partsOpen = e.target.open) },
+        h('summary', `What goes into the report${without.size || some ? ' (not everything)' : ''}`),
+        h(
+          'div',
+          { class: 'ticks' },
+          Object.entries(PARTS).map(([k, t]) =>
+            h(
+              'label',
+              { class: 'ck' },
+              h('input', {
+                type: 'checkbox',
+                checked: !without.has(k),
+                onchange: e => {
+                  e.target.checked ? without.delete(k) : without.add(k);
+                  draw();
+                },
+              }),
+              t,
+            ),
+          ),
+        ),
+        h(
+          'label',
+          { class: 'ck' },
+          chosen,
+          sel.length
+            ? `Only the ${plural(sel.length, 'item')} chosen on the graph`
+            : 'Only the items chosen on the graph (none are chosen now)',
+        ),
       ),
       no && h('p', { class: 'note bad' }, no),
       doc,
@@ -973,5 +1050,7 @@ export function caseTab() {
   for (const e of ['graph', 'case', 'watch', 'log']) bus.addEventListener(e, follow);
   bus.addEventListener('open', () => el.isConnected && draw());
   el.shown = draw;
+  /** Shows one of its pages. */
+  el.ask = x => V[x] && turnTo(x);
   return el;
 }

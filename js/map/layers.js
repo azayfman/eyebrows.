@@ -6,6 +6,7 @@
 //   every                       milliseconds between refreshes while it is on screen
 //   key                         [[colour, meaning, some], ...] when colours differ. A meaning can be a function, for words that depend on the units.
 //                               some: words for those of a group that have it, "with video", where "9 has video" would be no English
+//   mixed                       how many of the key's colours its button shows, for a layer whose dots have several
 //   what                        what many of them are called in a group, when that is not the name
 //   only                        [words, name]: a choice to show only a part. It is kept under that name, and load() looks it up
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
@@ -16,9 +17,16 @@
 //   cut    true when the source had more than it sent      text   shown in place of a count
 //   moves  true when things move: the selected one is followed by its id      whole  true when a view load holds the whole world
 //   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
+//   t, frames  when the picture was taken, and those before it, oldest first: [{ t, tiles }], for js/map/play.js
 //   brief(i)  only { kind, made, run } of what get(i) gives, for counting thousands of them where get(i) takes long
+//   kind  the one kind of its things that is left, when somebody chose one (js/map/only.js), and all: the data with everything
+//   twin  { of, is(i), words(n) }: things that another layer has as well, and that are left to it while it is on
+//   name, key  in place of those of the layer, when they depend on what there is
+//   course  what flownOn() of aloft.js needs to move each point on between two answers, or null for one that stands
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
+//   group  up to this zoom near points are one group with a number, however few there are (without it: from 120 on, and up to 13)
+//   kinds  what the colours mean, in the form of the layer's key, where that key does not hold for these points
 //   parts  [{ color, of }]: how many things of each colour a point with a weight stands for      mean  { of, steps, words }: groups show an average
 //   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
 //   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time
@@ -29,15 +37,19 @@
 // 'tiles' are vector tiles of the source itself, which nobody has a list of: see js/map/photos.js.
 //   faded  true for things that move and are shown where they were some time ago
 // An item that get(i) gives can bring reach: how many km around it a faded circle goes. It can bring own(): an element with a stop(), such as a player, shown under its title.
+import { launchState, launchTime } from './launch.js';
+import { before } from './play.js';
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
-import { dist, temp } from '../core/units.js';
+import { area, dist, speed, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
-import { maker, countriesIn, lower } from './names.js';
+import { square, unpack } from './packed.js';
+import { OTHER, SEVERAL, countriesIn, knownMaker, lower, maker } from './names.js';
 import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 import { isChannel } from '../cams/camera.js';
 import { isMilitary, planeType } from './planes.js';
+import { aloft, course, pace, REACH } from './aloft.js';
 import {
   BEFORE,
   LONGEST,
@@ -68,6 +80,11 @@ export function points(rows, la, lo, describe, meta = {}) {
   });
   return { type: 'points', n, lat, lon, rows: ok, left: rows.length - n, get: i => describe(ok[i]), ...meta };
 }
+/** The sign of a layer in lists and on buttons: its colour, or a circle in equal parts of several. */
+export const swatch = ({ color, mixed, key }) => {
+  const l = mixed && key.slice(0, mixed).map(k => k[0]);
+  return l ? `conic-gradient(${l.map((c, i) => `${c} ${i / l.length}turn ${(i + 1) / l.length}turn`).join()})` : color;
+};
 export const fromSnap = s => ({
   mode: 'copy',
   updated: s.updated,
@@ -84,27 +101,45 @@ const F = (f, props) => ({ type: 'Feature', geometry: f, properties: props });
 /* ---- OpenStreetMap through Overpass, for the area in view ---- */
 const OVER = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let ov = 0;
-/** Asks OpenStreetMap. Gives an array of elements; its `server` is the host that answered, `partial` is true when it ran out of time. */
-export async function overpass(q, { signal } = {}) {
+const PAUSE = 10; // seconds
+const later = (ms, signal) =>
+  new Promise((ok, no) => {
+    const stop = () => (clearTimeout(t), no(new DOMException('Stopped', 'AbortError'))),
+      t = setTimeout(() => (signal?.removeEventListener('abort', stop), ok()), ms);
+    if (signal?.aborted) return stop();
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+/**
+ * Asks OpenStreetMap. Gives an array of elements; its `server` is the host that answered, `partial` is true when it ran out of time.
+ * Its servers are run by volunteers and often busy. With say(words) it waits and asks again, twice, and tells so.
+ */
+export async function overpass(q, { signal, say } = {}) {
   let last;
-  for (let i = 0; i < OVER.length; i++) {
-    const at = (ov + i) % OVER.length;
-    try {
-      const j = await get(OVER[at], {
-          method: 'POST',
-          body: new URLSearchParams({ data: q }),
-          src: 'Overpass (OpenStreetMap)',
-          ttl: 3e5,
-          timeout: 22000,
-          signal,
-        }),
-        partial = /runtime error/i.test(j.remark || '');
-      if (partial && !j.elements.length) throw new Error('OpenStreetMap is busy, try again in a minute');
-      ov = at;
-      return Object.assign(j.elements, { server: new URL(OVER[at]).hostname, partial });
-    } catch (e) {
-      if (e.name === 'AbortError') throw e;
-      last = e;
+  for (let turn = 0; turn < (say ? 3 : 1); turn++) {
+    if (turn) {
+      say(`The server is busy, trying again in ${PAUSE} seconds`);
+      await later(PAUSE * 1e3, signal);
+      say('');
+    }
+    for (let i = 0; i < OVER.length; i++) {
+      const at = (ov + i) % OVER.length;
+      try {
+        const j = await get(OVER[at], {
+            method: 'POST',
+            body: new URLSearchParams({ data: q }),
+            src: 'Overpass (OpenStreetMap)',
+            ttl: 3e5,
+            timeout: 22000,
+            signal,
+          }),
+          partial = /runtime error/i.test(j.remark || '');
+        if (partial && !j.elements.length) throw new Error('OpenStreetMap is busy, try again in a minute');
+        ov = at;
+        return Object.assign(j.elements, { server: new URL(OVER[at]).hostname, partial });
+      } catch (e) {
+        if (e.name === 'AbortError' || e.status === 400) throw e; // a question it does not understand stays one
+        last = e;
+      }
     }
   }
   throw last;
@@ -152,7 +187,8 @@ export function osmCam(e) {
     v = k => t[k] ?? (life ? t[`${life}:${k}`] : undefined),
     word = k => v(k)?.replace(/_/g, ' '), // "traffic_signal"
     type = (v('surveillance:type') || 'camera').toLowerCase(),
-    made = maker(v('manufacturer') || v('brand')),
+    typed = maker(v('manufacturer') || v('brand') || (/\bflock\b/i.test(v('name')) ? 'Flock' : '')),
+    made = !typed || knownMaker(typed) ? typed : OTHER,
     dir = v('direction') ?? v('camera:direction'),
     what =
       (made === 'Flock Safety' &&
@@ -169,7 +205,7 @@ export function osmCam(e) {
     dir: parseFloat(dir),
     facts: [
       ['State', life && LIFE[life]],
-      ['Made by', made],
+      ['Made by', made === OTHER ? 'A maker that is not on the list here. OpenStreetMap has the name that was typed in' : made],
       ['Model', v('model')],
       ['Run by', v('operator')],
       ['Kind', word('camera:type')],
@@ -188,24 +224,73 @@ export function osmCam(e) {
     source: 'OpenStreetMap volunteers',
   };
 }
+/* Devices as points that look where they look. */
+const devicePoints = (l, meta) => ({
+  ...points(
+    l,
+    x => x.lat,
+    x => x.lon,
+    osmCam,
+    meta,
+  ),
+  dirs: l.map(x => parseFloat(x.tags?.direction ?? x.tags?.['camera:direction'])),
+});
 /** The devices OpenStreetMap answers with for the area in view. Asking for one more than is wanted shows whether there were more. */
-async function devices(q, max, b, signal) {
-  const e = await overpass(`[out:json][timeout:20];${q};out ${max + 1};`, { signal }),
-    use = e.slice(0, max);
+async function devices(q, max, b, { signal, say }) {
+  const e = await overpass(`[out:json][timeout:20];${q};out ${max + 1};`, { signal, say });
   return {
-    ...points(
-      use,
-      x => x.lat,
-      x => x.lon,
-      osmCam,
-      live('OpenStreetMap', 'https://www.openstreetmap.org/'),
-    ),
-    dirs: use.map(x => parseFloat(x.tags?.direction ?? x.tags?.['camera:direction'])),
+    ...devicePoints(e.slice(0, max), live('OpenStreetMap', 'https://www.openstreetmap.org/')),
     box: b,
     cut: e.length > max,
     part: e.partial ? 'OpenStreetMap ran out of time, so some are missing. Move closer' : '',
   };
 }
+/* A device out of a copy. Once somebody picks it, OpenStreetMap is asked what it says now, with the notes that are not in the copy. */
+const copied = s => e => ({
+  ...osmCam(e),
+  async newest() {
+    const [x] = await overpass(`[out:json][timeout:10];node(${e.id});out;`);
+    return x
+      ? osmCam(x)
+      : { sub: 'OpenStreetMap no longer has this one. It was there when this copy was made.', facts: [['Copy from', day(s.asOf || s.updated)], ...osmCam(e).facts] }; // prettier-ignore
+  },
+});
+const pieces = new Map(); // the last few, so that a small move does not read them again
+/** The cameras in view, out of the small files of this site, one for each whole degree. Null when this site has no such files. */
+async function camerasHere(b, signal) {
+  const s = await snap('surv');
+  if (!s.data.tiles) return null;
+  const has = new Set(s.data.rows.map(r => square(r[0], r[1]))),
+    want = [];
+  for (let a = Math.floor(b[0]); a <= Math.floor(b[2]); a++)
+    for (let o = Math.floor(b[1]); o <= Math.floor(b[3]); o++) if (has.has(`${a}_${o}`)) want.push(`${a}_${o}`);
+  const l = await Promise.all(
+    want.map(async k => {
+      if (!pieces.has(k)) {
+        const buf = await get(`data/surv/${k}.json.gz`, { as: 'buffer', ttl: 36e5, src: 'file:surv', signal });
+        if (pieces.size > 7) pieces.delete(pieces.keys().next().value);
+        pieces.set(k, unpack(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json()));
+      }
+      return pieces.get(k);
+    }),
+  );
+  return {
+    ...devicePoints(
+      l.flat().filter(x => x.lat >= b[0] && x.lat <= b[2] && x.lon >= b[1] && x.lon <= b[3]),
+      fromSnap(s),
+    ),
+    get(i) {
+      return copied(s)(this.rows[i]);
+    },
+    box: b,
+  };
+}
+/* One of the two lists of devices for the whole world. */
+const deviceList = async k => {
+  const s = await snap('devices'),
+    l = unpack(s.data[k]);
+  return { ...devicePoints(l, fromSnap(s)), get: i => copied(s)(l[i]) };
+};
 const grid = (id, one, many, text, zoomTo) => async () => {
   const s = await snap(id);
   return {
@@ -223,9 +308,24 @@ const grid = (id, one, many, text, zoomTo) => async () => {
 
 /* ---- plate readers ---- */
 const isFlock = b => maker(b) === 'Flock Safety';
+/* The makers in a copy of the readers, in the order of its list. Anyone can type one into OpenStreetMap, and some type a joke about
+   somebody. So one that is not known here counts only when several readers have it. */
+const makersIn = new WeakMap();
+export function makersOf(d) {
+  if (!makersIn.has(d)) {
+    const l = d.brand.map(maker),
+      n = new Map();
+    for (const r of [...d.rows, ...(d.planned || []), ...(d.gone || [])]) n.set(l[r[3]], (n.get(l[r[3]]) || 0) + 1);
+    makersIn.set(
+      d,
+      l.map(m => (!m || knownMaker(m) || n.get(m) >= SEVERAL ? m : OTHER)),
+    );
+  }
+  return makersIn.get(d);
+}
 /** One reader as the boards and the map show it. d: the data part of data/alpr.json. */
 export function reader(d, r, state = '') {
-  const made = maker(d.brand[r[3]]),
+  const made = makersOf(d)[r[3]],
     run = d.op[r[4]],
     x = r[6] || {},
     faces = (Array.isArray(r[5]) && r[5].length ? r[5] : [r[2]]).filter(a => a >= 0);
@@ -303,37 +403,47 @@ const alprLayer = flock => ({
   view: { from: 8, load: () => readers(flock) },
 });
 /* Planned and removed readers from the copy; from close up OpenStreetMap itself, for every kind of device. */
-const GONE = '^(planned|proposed|construction|disused|abandoned|removed|was|demolished|razed):man_made$';
+const PLAN = '#ffe066',
+  PAST = '#8d99b3',
+  /* While nobody has marked anything as planned, the layer is only about what was taken away, and says so. */
+  lifeWords = (d, kinds) => {
+    const plans = d.colors.includes(PLAN),
+      cams = kinds.some(k => !/plate reader/i.test(k));
+    return {
+      ...d,
+      ...(!plans && d.n > 0 && { name: cams ? 'Removed cameras and plate readers' : 'Removed plate readers' }),
+      key: [plans && [PLAN, 'Planned or being built'], d.colors.includes(PAST) && [PAST, 'Removed or switched off']].filter(
+        Boolean,
+      ),
+    };
+  };
 const goneLayer = {
   async load() {
-    const s = await snap('alpr'),
+    const [s, d] = await Promise.all([snap('alpr'), snap('devices')]),
       word = r => LIFE[r[6]?.tag] || r.s,
-      list = [
+      readers = [
         ...(s.data.planned || []).map(r => Object.assign([...r], { s: 'Planned' })),
         ...(s.data.gone || []).map(r => Object.assign([...r], { s: 'Removed' })),
-      ];
-    return {
-      ...points(
-        list,
-        r => r[0],
-        r => r[1],
-        r => reader(s.data, r, word(r)),
-        fromSnap(s),
-      ),
-      colors: list.map(r => (r.s === 'Planned' ? '#ffe066' : '#8d99b3')),
-      note:
-        s.data.planned || s.data.gone
-          ? 'Only what volunteers have marked, so most are missing.'
-          : 'The copy on this site has no list of them yet. Move closer to ask OpenStreetMap.',
-    };
-  },
-  view: {
-    from: 9.5,
-    async load(m, z, { signal }) {
-      const b = box(m),
-        d = await devices(`node[~"${GONE}"~"^surveillance$"](${ql(b)})`, 1000, b, signal);
-      return { ...d, dirs: null, colors: d.rows.map(e => (/^(Planned|Being)/.test(osmCam(e).kind) ? '#ffe066' : '#8d99b3')) };
-    },
+      ].map(r => ({ lat: r[0], lon: r[1], show: () => reader(s.data, r, word(r)), plan: r.s === 'Planned' })),
+      others = unpack(d.data.marked).map(e => {
+        const x = copied(d)(e);
+        return { lat: e.lat, lon: e.lon, show: () => x, plan: /^(Planned|Being)/.test(x.kind), name: x.title };
+      }),
+      list = [...readers, ...others];
+    return lifeWords(
+      {
+        ...points(
+          list,
+          r => r.lat,
+          r => r.lon,
+          r => r.show(),
+          fromSnap(s),
+        ),
+        colors: list.map(r => (r.plan ? PLAN : PAST)),
+        note: 'Only what volunteers have marked, so most are missing.',
+      },
+      list.map(r => r.name || 'License plate reader'),
+    );
   },
 };
 /* ---- police technology ---- */
@@ -384,6 +494,67 @@ const tech = k => async () => {
   };
 };
 
+/* ---- undersea cables ---- */
+/* d: the data part of data/cables.json. A cable: id, n(ame), c(olour), g(eometry) and, when its own page has been read: km, y(ear),
+   p(lanned), o(wners), m(akers), at: the places where it comes ashore, as numbers in the list of landings. */
+const cableSub = c => {
+  const last = new Date().getFullYear();
+  return [c.p || c.y > last ? `Planned${c.y ? ` for ${c.y}` : ''}` : c.y > 0 && `In use since ${c.y}`, c.km > 0 && dist(c.km)].filter(Boolean).join(', '); // prettier-ignore
+};
+function cable(d, i) {
+  const c = d.cables[i],
+    at = c.at || [];
+  return {
+    id: c.id,
+    title: c.n,
+    sub: cableSub(c) || 'Undersea internet cable',
+    kind: 'Cable',
+    lit: c.g,
+    facts: [
+      ['Length', c.km > 0 && dist(c.km)],
+      [c.p || c.y > new Date().getFullYear() ? 'Planned for' : 'In use since', c.y > 0 && c.y],
+      [/,/.test(c.o) ? 'Owners' : 'Owner', c.o],
+      ['Built by', c.m],
+      ['Comes ashore', at.length > 0 && plural(at.length, 'place')],
+    ],
+    members: at.length > 0 && {
+      title: 'Where it comes ashore',
+      l: at.map(k => ({
+        title: d.landings[k][0],
+        open: () => [landing(d, k), [d.landings[k][2], d.landings[k][1]]],
+      })),
+    },
+    links: [['Details on Submarine Cable Map', 'https://www.submarinecablemap.com/submarine-cable/' + c.id]],
+    send: ['phrase', c.n],
+  };
+}
+const ashore = new WeakMap(); // the cables of each landing point, worked out once for a copy
+function landing(d, k) {
+  if (!ashore.has(d)) {
+    const m = new Map();
+    d.cables.forEach((c, i) => c.at?.forEach(x => m.set(x, [...(m.get(x) || []), i])));
+    ashore.set(d, m);
+  }
+  const [name, , , id] = d.landings[k],
+    l = ashore.get(d).get(k) || [];
+  return {
+    title: name,
+    sub: l.length
+      ? `${plural(l.length, 'undersea cable')} ${l.length === 1 ? 'comes' : 'come'} ashore here`
+      : 'Where undersea cables come ashore',
+    kind: 'Landing point',
+    lit: l.flatMap(i => d.cables[i].g),
+    members: l.length > 0 && {
+      title: 'Cables that come ashore here',
+      l: l.map(i => ({
+        title: d.cables[i].n,
+        sub: cableSub(d.cables[i]),
+        open: () => [cable(d, i), [d.landings[k][2], d.landings[k][1]]],
+      })),
+    },
+    links: id ? [['Details on Submarine Cable Map', 'https://www.submarinecablemap.com/landing-point/' + id]] : [],
+  };
+}
 /* ---- things known only by country ---- */
 /** One point for each country, with its rows. code(row) gives codes or names. Rows without a country are counted in `left`. */
 async function byCountry(rows, code, describe, meta) {
@@ -568,6 +739,19 @@ const AIR = [
   ['#b04fd0', 'Very unhealthy, to 225'],
   ['#7e1f3d', 'Hazardous, above 225'],
 ];
+/* What power plants run on: [colour, words, the names in the list]. What is in none of them is the last one. */
+const FUELS = [
+  ['#ffe14d', 'Solar', 'Solar'],
+  ['#7df0dc', 'Wind', 'Wind'],
+  ['#3f97ff', 'Water', 'Hydro', 'Wave and Tidal'],
+  ['#c86bff', 'Nuclear', 'Nuclear'],
+  ['#ff9642', 'Gas', 'Gas'],
+  ['#a87b5b', 'Coal', 'Coal'],
+  ['#f0483e', 'Oil', 'Oil', 'Oil shale', 'Petroleum coke'],
+  ['#6fc24a', 'Plants, wood and waste', 'Biomass', 'Waste', 'Waste heat'],
+  ['#c9ccd6', 'Storage, heat of the earth, others'],
+];
+const fuelColor = f => (FUELS.find(x => x.includes(f, 2)) || FUELS.at(-1))[0];
 const STRONG = 100; // megawatts: about the strongest three of a hundred fires
 const GIBS = (l, z, t, ext) => [
   `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${l}/default/${t}/GoogleMapsCompatible_Level${z}/{z}/{y}/{x}.${ext}`,
@@ -605,6 +789,10 @@ const picture =
       attribution: source,
       ...live(source, 'https://worldview.earthdata.nasa.gov/'),
       text: daily ? day(t) : when(t),
+      ...(!daily && {
+        t: Date.parse(t),
+        frames: before(Date.parse(t)).map(b => ({ t: b, tiles: GIBS(layer, maxzoom, new Date(b).toISOString().slice(0, 19) + 'Z', ext) })), // prettier-ignore
+      }),
     };
   };
 
@@ -620,12 +808,15 @@ async function meteosat() {
     ),
     t = x.match(/<Dimension name="time" default="([\dT:.Z-]+)"/)?.[1];
   if (!t) throw new Error('EUMETSAT names no picture right now');
+  const tiles = t => [
+    'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour&styles=' +
+      `&format=image/png&transparent=true&crs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}&time=${t}`,
+  ];
   return {
     type: 'raster',
-    tiles: [
-      'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour&styles=' +
-        `&format=image/png&transparent=true&crs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}&time=${t}`,
-    ],
+    tiles: tiles(t),
+    t: Date.parse(t),
+    frames: before(Date.parse(t)).map(b => ({ t: b, tiles: tiles(new Date(b).toISOString()) })),
     frame: t,
     maxzoom: 7,
     opacity: 0.9,
@@ -733,7 +924,7 @@ async function ships() {
     part: v ? '' : 'Ship names did not load',
   };
 }
-/* [address, callsign, registration, type, lat, lon, height, speed, heading]; height, speed and heading are null when not sent */
+/* [address, callsign, registration, type, lat, lon, height, speed, heading, heard]; height, speed and heading are null when not sent */
 const plane = a => [
   a.hex,
   (a.flight || '').trim(),
@@ -744,6 +935,7 @@ const plane = a => [
   a.alt_baro === 'ground' ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
   a.gs ?? null,
   a.track ?? a.true_heading ?? null,
+  Date.now() - (a.seen_pos || 0) * 1000,
 ];
 /* What is known about an aircraft in a copy: where it was then, and how far it can have come since at the speed it had. */
 function planeThen(a, updated) {
@@ -777,32 +969,43 @@ const planeLayer = (r, text, meta) => ({
       text,
       ...then,
       send: a[2] ? ['aircraft', a[2]] : a[1] ? ['flight', a[1]] : null,
-      links: [['Track on adsb.lol', 'https://adsb.lol/?icao=' + a[0]]],
+      links: [
+        [
+          `Track on ${meta.source}`,
+          meta.source === 'adsb.fi' ? 'https://globe.adsb.fi/?icao=' + a[0] : 'https://adsb.lol/?icao=' + a[0],
+        ],
+      ],
     }),
     meta,
   ),
   id: i => r[i][0],
+  // the live ones go on between two answers
+  ...(meta.mode === 'live' && { course: r.map(a => course(a[4], a[5], a[6] === 0 ? 0 : a[7], a[8], a[9])) }),
   arrows: r.map(a => [a[8] || 0, 0.9]),
   icon: 'plane',
   faded: meta.mode === 'copy',
   moves: true,
 });
+/* A question is about a little more than the screen, so that a small move needs no new one. */
 async function planesInView(b, z, { signal }) {
   const c = b.getCenter(),
-    lon = ((((c.lng + 180) % 360) + 360) % 360) - 180,
-    // the feed gives at most 250 nautical miles around a point
-    far = km(c.lat, c.lng, b.getNorth(), b.getEast()) / 1.852,
-    j = await get(
-      `https://api.adsb.lol/v2/point/${Math.max(-89, Math.min(89, c.lat)).toFixed(2)}/${lon.toFixed(2)}/${Math.min(250, Math.ceil(far))}`,
-      { via: 'relay', src: 'adsb.lol', ttl: 1e4, signal },
-    );
+    [south, west, north, east] = box(b),
+    far = km(c.lat, c.lng, north, east) / 1.852, // one of the four corners, and the others are as far, or nearly
+    wide = Math.max(far, km(c.lat, c.lng, south, west) / 1.852),
+    at = {
+      lat: Math.max(-89, Math.min(89, c.lat)).toFixed(2),
+      lon: (((((c.lng + 180) % 360) + 360) % 360) - 180).toFixed(2),
+      far: Math.min(REACH, Math.ceil(wide) + 1),
+    },
+    f = await aloft(at, signal);
   return {
     ...planeLayer(
-      j.ac.filter(a => a.lat != null).map(plane),
+      f.list.filter(a => a.lat != null).map(plane),
       'Heard by volunteers’ receivers. Aircraft that broadcast nothing, and places without a receiver, are missing.',
-      live('adsb.lol', 'https://adsb.lol/'),
+      live(f.name, f.url),
     ),
-    note: far > 250 ? 'Only within 460 km of the middle of the map' : '',
+    ...(wide <= REACH && { box: [south, west, north, east] }),
+    note: [wide > REACH && 'Only within 460 km of the middle of the map', f.note].filter(Boolean).join('. '),
   };
 }
 
@@ -812,6 +1015,31 @@ const aged = (...answers) => {
   return at < Infinity ? { mode: 'copy', updated: new Date(at).toISOString(), aged: at } : {};
 };
 /* ---- disasters ---- */
+/** How strong it is, in plain words. GDACS writes "Magnitude 4.7M, Depth:10km" and "Medium impact for agricultural drought in 24432 km2". */
+function strength(type, d) {
+  const n = +d?.severity,
+    deep = /Depth:\s*([\d.]+)/.exec(d?.severitytext || '')?.[1];
+  if (!(n > 0)) return null; // for floods and volcanoes it sends 0
+  if (type === 'EQ') return `Magnitude ${n.toFixed(1)}${deep ? `, ${dist(+deep)} deep` : ''}`;
+  if (type === 'TC') return `Winds up to ${speed(n)}`;
+  if (type === 'WF') return `About ${area(n / 100)} burnt`;
+  if (type === 'DR') return `Fields in about ${area(n)} are too dry`;
+  return d.severitytext;
+}
+/* In lists of countries a place that belongs to none of them leaves a gap: "Colombia, , Ecuador". */
+const named = s => (s || '').split(',').map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean).join(', '); // prettier-ignore
+/** From when until when. What lasts for weeks is looked at again every day or so, and its "end" is only the day of the newest look. */
+function lasts(p, from, to, at) {
+  if (from === to) return [['When', when(from)]];
+  const slow = /^(DR|FL|WF)$/.test(p.eventtype),
+    on = slow && at > Date.now() - 3 * 864e5 && to > Date.now() - 4 * 864e5;
+  return [
+    ['From', slow ? day(from) : when(from)],
+    on
+      ? ['Until', `Going on, last assessed ${day(to)}`]
+      : [to > Date.now() ? 'Expected until' : 'Until', slow ? day(to) : when(to)],
+  ];
+}
 /**
  * GDACS gives the strong alerts (Red and Orange) of the whole year in one list, and what is going on now, mostly small, in another.
  * Both are read, and everything that ended more than four days ago is left out.
@@ -861,28 +1089,40 @@ async function weather() {
   return { f, left: all.length - f.length, part: s.reason ? 'The outlines of counties and sea areas did not load' : '' };
 }
 /* ---- wind ---- */
-const WIND = new Map(); // "lat,lon" -> { t, x, at }: points are on a fixed grid, so moving the map asks only for new ones
+/* Each point counts as one question of the 10,000 a day that one address may ask, so few are asked for, and what is known is kept: each
+   step is half of the one before, so that the points of a wide view are among those of a closer one. "lat,lon" -> { t, x, at } */
+const WIND = new Map(),
+  MOST = 60; // points in one view
 async function wind(b, z, { signal }) {
   const wide = Math.min(360, b.getEast() - b.getWest()),
-    step = [30, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02].find(s => wide / s >= 7) || 0.01,
-    want = [];
+    high = b.getNorth() - b.getSouth();
+  let step = 32;
+  while ((wide / step < 5 || high / step < 4) && (wide / step) * (high / step) * 4 <= MOST) step /= 2;
+  const want = [];
   for (let la = Math.ceil(Math.max(-80, b.getSouth()) / step) * step; la <= Math.min(80, b.getNorth()); la += step)
     for (let i = 0, lo = Math.ceil(b.getWest() / step) * step; lo <= b.getEast() && i < 360 / step; lo += step, i++)
       // the view can run past the date line, the service only knows -180 to 180
-      want.push(`${la.toFixed(2)},${(((((lo + 180) % 360) + 360) % 360) - 180 || 0).toFixed(2)}`);
-  const old = Date.now() - 18e5,
-    ask = want.filter(k => !(WIND.get(k)?.t > old)).slice(0, 150);
+      want.push(`${la.toFixed(3)},${(((((lo + 180) % 360) + 360) % 360) - 180 || 0).toFixed(3)}`);
+  const old = Date.now() - 36e5, // the model is worked out once an hour
+    ask = want.filter(k => !(WIND.get(k)?.t > old)).slice(0, MOST);
+  let part = '';
   if (ask.length) {
-    const col = i => ask.map(k => k.split(',')[i]).join(','),
-      j = [
+    const col = i => ask.map(k => k.split(',')[i]).join(',');
+    try {
+      const j = [
         await get(
           `https://api.open-meteo.com/v1/forecast?latitude=${col(0)}&longitude=${col(1)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m`,
           { src: 'Open-Meteo', signal },
         ),
       ].flat();
-    if (WIND.size > 3000) WIND.clear();
-    // drawn where we asked: the service answers with the middle of its own square
-    j.forEach((x, i) => x?.current && WIND.set(ask[i], { t: Date.now(), x, at: ask[i].split(',').map(Number) }));
+      if (WIND.size > 3000) WIND.clear();
+      // drawn where we asked: the service answers with the middle of its own square
+      j.forEach((x, i) => x?.current && WIND.set(ask[i], { t: Date.now(), x, at: ask[i].split(',').map(Number) }));
+    } catch (e) {
+      // what was asked before still says something, unless there is nothing of it here
+      if (e.name === 'AbortError' || !want.some(k => WIND.has(k))) throw e;
+      part = `Some arrows are missing or older: ${lower(e.message)}`;
+    }
   }
   const l = want.map(k => WIND.get(k)).filter(Boolean);
   return {
@@ -891,16 +1131,17 @@ async function wind(b, z, { signal }) {
       w => w.at[0],
       w => w.at[1],
       ({ x }) => ({
-        title: `${x.current.wind_speed_10m} km/h`,
+        title: speed(x.current.wind_speed_10m),
         sub: `From the ${compass(x.current.wind_direction_10m)}`,
         kind: 'Wind',
         facts: [
-          ['Gusts', x.current.wind_gusts_10m + ' km/h'],
+          ['Gusts', speed(x.current.wind_gusts_10m)],
           ['Model time', when(utc(x.current.time), true)],
         ],
       }),
       live('Open-Meteo', 'https://open-meteo.com/'),
     ),
+    part,
     nocluster: true,
     arrows: l.map(({ x }) => [(x.current.wind_direction_10m + 180) % 360, Math.min(1.4, 0.5 + x.current.wind_speed_10m / 50)]),
     text: 'on',
@@ -1020,6 +1261,7 @@ const inTurn = r => / in turn$/.test(r[0]); // one film of several cameras, so i
 export const roadCam = (by, r, pace = []) => ({
   id: r[3] || r[5],
   title: r[0],
+  named: true, // a name of its own, also where it begins like those of many things: "5th Ave & Union St", "Aurora Ave N"
   sub: by[r[4]],
   run: by[r[4]],
   by: by[r[4]], // the source of it in a case
@@ -1043,6 +1285,7 @@ const ownPage = r =>
 export const viewCam = (by, r, pace = []) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
+  named: true,
   sub: r[7] || by[r[4]],
   run: by[r[4]],
   by: by[r[4]],
@@ -1079,6 +1322,17 @@ export const fewPlaces = t => {
   return l.length > 3 ? `${what}${l[0]}, ${l[1]} and ${l.length - 2} more countries` : t;
 };
 export const GROUPS = [
+  G('mine', 'My investigation', [
+    {
+      id: 'mycase',
+      name: 'My case',
+      color: '#8a4dff',
+      what: 'items of your case',
+      note: 'What has a position in the open investigation, and the links between the places: full lines are certain, dashed ones are likely or run through another item, such as a company with two offices',
+      every: 4000, // it is on this device, and changes while one works on it
+      load: async () => (await import('../inv/onmap.js')).caseLayer(),
+    },
+  ]),
   G('cams', 'Type of camera', [
     {
       id: 'surv',
@@ -1092,9 +1346,16 @@ export const GROUPS = [
       },
       view: {
         from: 12.5,
-        load: (m, z, { signal }) => {
-          const b = box(m);
-          return devices(`node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${ql(b)})`, 3000, b, signal);
+        load: async (m, z, { signal, say }) => {
+          const b = box(m),
+            ask = () =>
+              devices(`node["man_made"="surveillance"]["surveillance:type"!="ALPR"](${ql(b)})`, 3000, b, { signal, say });
+          try {
+            return (await camerasHere(b, signal)) || (await ask());
+          } catch (e) {
+            if (e.name === 'AbortError' || e.status !== 404) throw e;
+            return ask(); // the count is here, but its files are not
+          }
         },
       },
     },
@@ -1185,14 +1446,7 @@ export const GROUPS = [
       what: 'pieces of Flock equipment',
       color: '#d98cff',
       note: 'Video cameras, gunshot microphones and drone docks on OpenStreetMap',
-      view: {
-        from: 7,
-        load: (m, z, { signal }) => {
-          const b = box(m),
-            q = k => `node["man_made"="surveillance"]["${k}"~"Flock",i]["surveillance:type"!="ALPR"](${ql(b)});`;
-          return devices(`(${q('manufacturer')}${q('brand')}${q('name')})`, 2000, b, signal);
-        },
-      },
+      load: () => deviceList('flock'),
     },
     {
       id: 'gone',
@@ -1241,16 +1495,7 @@ export const GROUPS = [
             type: 'FeatureCollection',
             features: s.data.cables.map((c, i) => F({ type: 'MultiLineString', coordinates: c.g }, { i, color: c.c })),
           },
-          get: i => {
-            const c = s.data.cables[i];
-            return {
-              title: c.n,
-              sub: 'Undersea internet cable',
-              kind: 'Cable',
-              links: [['Details on Submarine Cable Map', 'https://www.submarinecablemap.com/submarine-cable/' + c.id]],
-              send: ['phrase', c.n],
-            };
-          },
+          get: i => cable(s.data, i),
           ...fromSnap(s),
         };
       },
@@ -1259,13 +1504,14 @@ export const GROUPS = [
       id: 'landings',
       name: 'Cable landing points',
       color: '#a9d2ff',
+      note: 'Where undersea cables come ashore',
       load: async () => {
         const s = await snap('cables');
         return points(
           s.data.landings,
           r => r[1],
           r => r[2],
-          r => ({ title: r[0], sub: 'Where undersea cables come ashore', kind: 'Landing point' }),
+          r => landing(s.data, s.data.landings.indexOf(r)),
           fromSnap(s),
         );
       },
@@ -1343,30 +1589,60 @@ export const GROUPS = [
       id: 'dcs',
       name: 'Data centres and exchanges',
       color: '#8be9c4',
-      note: 'PeeringDB',
+      note: 'From PeeringDB, where networks write down themselves where they are. An exchange is where networks hand traffic to each other. It stands on the map in each building it has equipment in',
+      key: [
+        ['#8be9c4', 'Data centre'],
+        ['#ffb3f0', 'With an exchange inside', 'with an exchange'],
+      ],
       load: async () => {
-        const j = await get(
-          'https://www.peeringdb.com/api/fac?fields=id,name,latitude,longitude,country,city,net_count,org_name',
-          { src: 'PeeringDB', ttl: 36e5, timeout: 40000 },
-        );
-        return points(
-          j.data,
+        const ask = (what, fields) =>
+            get(`https://www.peeringdb.com/api/${what}?fields=${fields}`, { src: 'PeeringDB', ttl: 36e5, timeout: 40000 }),
+          [fac, ix, where] = await Promise.allSettled([
+            ask('fac', 'id,name,latitude,longitude,country,city,net_count,org_name'),
+            ask('ix', 'id,name,name_long,net_count,website'),
+            ask('ixfac', 'ix_id,fac_id'),
+          ]);
+        if (fac.reason) throw fac.reason;
+        const bare = ix.reason || where.reason,
+          of = new Map((ix.value?.data || []).map(x => [x.id, x])),
+          inside = new Map(); // building -> its exchanges, the largest first
+        for (const x of where.value?.data || [])
+          if (of.has(x.ix_id)) inside.set(x.fac_id, [...(inside.get(x.fac_id) || []), of.get(x.ix_id)]);
+        for (const l of inside.values()) l.sort((a, b) => b.net_count - a.net_count);
+        const d = points(
+          fac.value.data,
           x => x.latitude || NaN,
           x => x.longitude || NaN,
-          x => ({
-            title: x.name,
-            sub: [x.city, regionName(x.country)].filter(Boolean).join(', '),
-            run: x.org_name,
-            kind: 'Data centre',
-            facts: [
-              ['Owner', x.org_name],
-              ['Networks inside', num(x.net_count)],
-            ],
-            links: [['PeeringDB page', 'https://www.peeringdb.com/fac/' + x.id]],
-            send: ['org', x.org_name],
-          }),
+          x => {
+            const l = inside.get(x.id) || [];
+            return {
+              title: x.name,
+              sub: [x.city, regionName(x.country)].filter(Boolean).join(', '),
+              run: x.org_name,
+              kind: l.length ? 'Data centre with an exchange' : 'Data centre',
+              facts: [
+                ['Owner', x.org_name],
+                ['Networks inside', num(x.net_count)],
+                [l.length === 1 ? 'Exchange inside' : 'Exchanges inside', l.length > 0 && l.map(e => `${e.name} (${plural(e.net_count, 'network')})`).join(', ')], // prettier-ignore
+              ],
+              links: [
+                ['PeeringDB page', 'https://www.peeringdb.com/fac/' + x.id],
+                ...l.slice(0, 5).map(e => [e.name, 'https://www.peeringdb.com/ix/' + e.id]),
+              ],
+              send: ['org', x.org_name],
+            };
+          },
           live('PeeringDB', 'https://www.peeringdb.com/'),
         );
+        return {
+          ...d,
+          brief: i => ({
+            run: d.rows[i].org_name,
+            kind: inside.has(d.rows[i].id) ? 'Data centre with an exchange' : 'Data centre',
+          }),
+          colors: d.rows.map(x => (inside.has(x.id) ? '#ffb3f0' : '#8be9c4')),
+          part: bare ? 'The list of exchanges did not load, so only the buildings are shown' : '',
+        };
       },
     },
     {
@@ -1467,17 +1743,25 @@ export const GROUPS = [
       note: 'Listed by abuse.ch, by country. A short list: often most of them are already offline',
       load: async () => {
         const s = await snap('c2'),
-          up = r => r.filter(x => /online/i.test(x[2])).length;
+          // "online" is what the list said on the day it last saw the server. After a few days that is no news any more
+          up = x => /online/i.test(x[2]) && Date.parse(x[7]) > Date.now() - 4 * 864e5,
+          last = r => r.map(x => x[7]).filter(Boolean).sort().at(-1); // prettier-ignore
         return byCountry(
           s.data,
           r => r[4],
           (c, r) => ({
             title: c.n,
-            sub: `${plural(r.length, 'control server')}, ${up(r)} online`,
+            sub: [
+              plural(r.length, 'control server'),
+              r.some(up) ? `${r.filter(up).length} online` : last(r) && `last seen online ${day(last(r))}`,
+            ]
+              .filter(Boolean)
+              .join(', '),
             kind: 'Botnet server',
             text: lines(
               r,
-              x => `• ${x[0]}:${x[1]} ${x[5]} (${x[2]}, ${x[3]}, last seen online ${day(x[7]) || 'at an unknown time'})`,
+              x =>
+                `• ${x[0]}:${x[1]} ${x[5]} (${x[3]}, ${up(x) ? 'online, ' : ''}last seen online ${day(x[7]) || 'at an unknown time'})`,
             ),
             send: ['ip', r[0][0]],
           }),
@@ -1676,25 +1960,31 @@ export const GROUPS = [
           j.results,
           x => (x.pad?.latitude == null ? NaN : +x.pad.latitude),
           x => (x.pad?.longitude == null ? NaN : +x.pad.longitude),
-          x => ({
-            id: x.id,
-            title: x.name,
-            at: x.net,
-            status: x.status?.name,
-            sub: when(x.net),
-            run: x.launch_service_provider?.name,
-            kind: 'Launch',
-            img: x.image?.thumbnail_url,
-            facts: [
-              ['When', `${when(x.net)} (${ago(x.net)})`],
-              ['State', x.status?.name],
-              ['By', x.launch_service_provider?.name],
-              ['Pad', x.pad.name],
-              ['Site', x.pad.location?.name],
-              ['Mission', x.mission?.type],
-            ],
-            text: x.mission?.description,
-          }),
+          x => {
+            const t = launchTime(x);
+            return {
+              id: x.id,
+              title: x.name,
+              at: x.net,
+              on: t.on,
+              said: t.words,
+              loose: t.loose,
+              status: launchState(x),
+              sub: t.words,
+              run: x.launch_service_provider?.name,
+              kind: 'Launch',
+              img: x.image?.thumbnail_url,
+              facts: [
+                ['When', t.words + (t.off && ` (${t.off})`)],
+                ['State', launchState(x)],
+                ['By', x.launch_service_provider?.name],
+                ['Pad', x.pad.name],
+                ['Site', x.pad.location?.name],
+                ['Mission', x.mission?.type],
+              ],
+              text: x.mission?.description,
+            };
+          },
           { ...live('The Space Devs', 'https://thespacedevs.com/'), ...aged(j) },
         );
       },
@@ -1852,11 +2142,15 @@ export const GROUPS = [
       heavy: true,
       name: 'Power plants',
       color: '#eacf83',
-      note: '100 MW and larger',
+      mixed: 7,
+      note: '100 MW and larger. The larger the circle, the more power',
+      key: FUELS.map(([color, words]) => [color, words]),
       load: async () => {
-        const s = await snap('plants');
-        return {
-          ...points(
+        const s = await snap('plants'),
+          kind = f =>
+            ({ Storage: 'Power storage', Other: 'Other power', 'Not recorded': 'Fuel not recorded' })[f] || f + ' power',
+          kinds = s.data.fuel.map(f => [fuelColor(f), kind(f)]),
+          d = points(
             s.data.rows,
             r => r[1],
             r => r[2],
@@ -1864,7 +2158,7 @@ export const GROUPS = [
               title: r[0],
               sub: `${s.data.fuel[r[4]]}, ${num(r[3])} MW`,
               run: r[6],
-              kind: s.data.fuel[r[4]] + ' power',
+              kind: kinds[r[4]][1],
               facts: [
                 ['Fuel', s.data.fuel[r[4]]],
                 ['Size', num(r[3]) + ' MW'],
@@ -1874,7 +2168,14 @@ export const GROUPS = [
               send: r[6] ? ['org', r[6]] : null,
             }),
             fromSnap(s),
-          ),
+          );
+        return {
+          ...d,
+          brief: i => ({ run: d.rows[i][6], kind: kinds[d.rows[i][4]][1] }),
+          colors: d.rows.map(r => kinds[r[4]][0]),
+          // the area of a circle is the power, up to the largest dam
+          size: d.rows.map(r => Math.min(1, Math.sqrt(r[3] / 22500))),
+          nocluster: true,
           note: s.note || 'The list was last updated in 2021, so newer plants are missing',
         };
       },
@@ -1893,12 +2194,18 @@ export const GROUPS = [
       id: 'planes',
       name: 'Aircraft, live',
       color: '#ff9ff3',
-      note: 'Every aircraft in view that broadcasts its position',
+      note: 'Every aircraft in view that broadcasts its position. Asked for once in 45 seconds, and moved on by speed and heading in between',
       needs: () =>
         hasRelay()
           ? ''
           : 'Needs a relay. Free aircraft feeds refuse web pages from other sites, and a small relay of your own fixes that.',
-      view: { from: 4.5, every: 15e3, load: planesInView },
+      view: {
+        from: 4.5,
+        get every() {
+          return pace(45e3);
+        },
+        load: planesInView,
+      },
     },
     {
       id: 'trains',
@@ -2191,11 +2498,18 @@ export const GROUPS = [
       every: 3e5,
       load: async () => {
         const j = await get('https://api.rainviewer.com/public/weather-maps.json', { src: 'RainViewer', ttl: 24e4 }),
-          f = j.radar?.past?.at(-1);
+          past = j.radar?.past || [],
+          f = past.at(-1),
+          tiles = x => [`${j.host}${x.path}/256/{z}/{x}/{y}/2/1_1.png`];
         if (!f) throw new Error('RainViewer has no radar picture right now');
         return {
           type: 'raster',
-          tiles: [`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`],
+          tiles: tiles(f),
+          t: f.time * 1e3,
+          // every other one of the last two hours
+          frames: past
+            .filter((x, i) => x !== f && (past.length - 1 - i) % 2 === 0)
+            .map(x => ({ t: x.time * 1e3, tiles: tiles(x) })),
           maxzoom: 7,
           opacity: 0.7,
           attribution: 'RainViewer',
@@ -2255,7 +2569,8 @@ export const GROUPS = [
     {
       id: 'gdacs',
       name: 'Disaster alerts',
-      color: '#ff6fae',
+      color: '#ff9f2e',
+      mixed: 3,
       note: 'GDACS. Going on now or ended in the last 4 days',
       key: [
         ['#ff4d5e', 'Red, large impact expected'],
@@ -2278,11 +2593,10 @@ export const GROUPS = [
               const p = f.properties,
                 from = utc(p.fromdate),
                 to = utc(p.todate),
-                at = utc(p.datemodified) || to,
-                bare = /^Magnitude 0\b/.test(p.severitydata?.severitytext || ''); // GDACS writes this for floods
+                at = utc(p.datemodified) || to;
               return {
                 id: p.eventtype + p.eventid,
-                title: fewPlaces((p.name || p.eventname || T[p.eventtype]).replace(/, ,/g, ',').replace(/\s+/g, ' ')),
+                title: fewPlaces(named(p.name || p.eventname || T[p.eventtype])),
                 sub: `${p.alertlevel} alert, updated ${ago(at)}`,
                 kind: T[p.eventtype] || 'Disaster',
                 level: p.alertlevel,
@@ -2293,11 +2607,10 @@ export const GROUPS = [
                 facts: [
                   ['Type', T[p.eventtype]],
                   ['Alert level', p.alertlevel],
-                  ['From', when(from)],
-                  [to > Date.now() ? 'Expected until' : 'Until', when(to)],
+                  ...lasts(p, from, to, at),
                   ['Updated', when(at)],
-                  ['Country', p.country],
-                  ['Strength', bare ? null : p.severitydata?.severitytext],
+                  [/,/.test(p.country) ? 'Countries' : 'Country', named(p.country)],
+                  ['Strength', strength(p.eventtype, p.severitydata)],
                 ],
                 links: [['GDACS report', p.url?.report]],
               };
@@ -2308,7 +2621,13 @@ export const GROUPS = [
           part: [part, lost.length && `The path of ${lost.join(' and ')} did not load`].filter(Boolean).join('. '),
           ...old,
           nocluster: rows.length < 160,
-          colors: rows.map(f => ({ Red: '#ff4d5e', Orange: '#ffa63d', Green: '#58c98a' })[f.properties.alertlevel] || '#ff6fae'),
+          // the layer of earthquakes has the small ones too, and one thing needs only one dot
+          twin: {
+            of: 'quakes',
+            is: i => rows[i].properties.eventtype === 'EQ' && rows[i].properties.alertlevel === 'Green',
+            words: n => `${plural(n, 'small earthquake is', 'small earthquakes are')} only in the layer Earthquakes`,
+          },
+          colors: rows.map(f => ({ Red: '#ff4d5e', Orange: '#ffa63d', Green: '#58c98a' })[f.properties.alertlevel] || '#58c98a'),
         };
       },
     },
@@ -2382,13 +2701,15 @@ export const GROUPS = [
       name: 'Military aircraft',
       color: '#a3ff8f',
       note: 'Broadcasting their position',
-      every: 3e4,
+      get every() {
+        return hasRelay() ? pace(6e4) : 6e5;
+      },
       load: async () => {
         if (hasRelay()) {
-          const j = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol', ttl: 2e4 });
-          const l = j.ac.filter(isMilitary),
+          const f = await aloft(),
+            l = f.list.filter(isMilitary),
             here = l.filter(a => a.lat != null);
-          return planeLayer(here.map(plane), '', { ...live('adsb.lol', 'https://adsb.lol/'), left: l.length - here.length });
+          return planeLayer(here.map(plane), '', { ...live(f.name, f.url), note: f.note, left: l.length - here.length });
         }
         const s = await snap('milair');
         return planeLayer(s.data, '', {
@@ -2613,17 +2934,34 @@ export const GROUPS = [
 export const LAYERS = Object.fromEntries(GROUPS.flatMap(g => g.layers.map(l => [l.id, Object.assign(l, { group: g.id })])));
 
 /* ---- country colours ---- */
-/* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from.
- * note: what a reader should know about it, shown under the colours. */
+/* A measure's load() gives a Map from a country's three letters to a number. `years` on that map says which years the numbers are from;
+ * where they are from several, `of` holds the year of each country, and `gone` the figures that are too old to be drawn.
+ * note: what a reader should know about it, shown under the colours. warm: much of it is bad, so it gets the colours of a fire. */
+const OLD = 5, // years behind the newest figure: from there on a figure is marked as an old one
+  TOO_OLD = 10; // and from there on it says nothing about today: Syria's murders of 2010, before the war
+/** rows: [[three letters, number, year], ...]. Gives a measure's map, with the year of each figure. */
+function figures(rows) {
+  const l = rows.map(([c, v, y]) => [c, v, +y]),
+    newest = Math.max(...l.map(x => x[2])),
+    use = l.filter(x => !(x[2] < newest - TOO_OLD)),
+    of = new Map(use.map(([c, , y]) => [c, y]));
+  return Object.assign(new Map(use), {
+    of,
+    old: c => of.get(c) < newest - OLD,
+    gone: new Map(l.filter(x => !use.includes(x)).map(([c, v, y]) => [c, [v, y]])),
+    years: span(use.map(x => x[2])),
+  });
+}
 /** Three letters for a country. Kosovo has none that everybody uses, so its two letters stand in. */
 export const code3 = c => (c.a3 === '-99' ? c.a2 : c.a3);
 const span = l => {
   const y = [...new Set(l.filter(Boolean))].sort();
-  return y.length > 1 ? `${y[0]} to ${y.at(-1)}` : y[0] || '';
+  return y.length > 1 ? `${y[0]} to ${y.at(-1)}` : `${y[0] || ''}`;
 };
-const WB = (id, name, fmt) => ({
+const WB = (id, name, fmt, more) => ({
   id,
   name,
+  ...more,
   source: 'World Bank',
   url: 'https://data.worldbank.org/indicator/' + id,
   fmt,
@@ -2646,7 +2984,7 @@ const WB = (id, name, fmt) => ({
       // the answer also holds sums such as "World" and "Arab World", which are not countries
       rows = (j[1] || []).filter(x => x.value != null && m.has(x.country.id));
     if (!rows.length) throw new Error('The World Bank sent no figures for this');
-    return Object.assign(new Map(rows.map(x => [code3(m.get(x.country.id)), x.value])), { years: span(rows.map(x => x.date)) });
+    return figures(rows.map(x => [code3(m.get(x.country.id)), x.value, x.date]));
   },
 });
 /** Who is in UNHCR's figures here, and who is not. */
@@ -2658,9 +2996,9 @@ export const MEASURES = [
   WB('SP.DYN.LE00.IN', 'Life expectancy', v => v.toFixed(1) + ' years'),
   WB('IT.NET.USER.ZS', 'People online', v => v.toFixed(0) + '%'),
   WB('MS.MIL.XPND.GD.ZS', 'Military spending, share of GDP', v => v.toFixed(1) + '%'),
-  WB('FP.CPI.TOTL.ZG', 'Inflation', v => v.toFixed(1) + '%'),
+  WB('FP.CPI.TOTL.ZG', 'Inflation', v => v.toFixed(1) + '%', { warm: true }),
   WB('EN.POP.DNST', 'People per km²', v => num(Math.round(v))),
-  WB('VC.IHR.PSRC.P5', 'Murders per 100,000 people', v => v.toFixed(1)),
+  WB('VC.IHR.PSRC.P5', 'Murders per 100,000 people', v => v.toFixed(1), { warm: true }),
   WB('EG.ELC.ACCS.ZS', 'People with electricity', v => v.toFixed(0) + '%'),
   {
     id: 'energy',
@@ -2673,22 +3011,21 @@ export const MEASURES = [
           'https://ourworldindata.org/grapher/energy-mix.csv?metric=total&source=total&csvType=filtered&tab=map',
           { as: 'text', src: 'Our World in Data', ttl: 864e5 },
         ),
-        m = new Map(),
-        years = [];
+        rows = [];
       for (const l of t.trim().split('\n').slice(1)) {
         // name, three letters, year, value, and the real year where an older figure stands in. Only the name can hold a comma.
         const [, a3, y, v, real] = l.match(/,([A-Z]{3}),(\d{4}),([\d.eE+-]+)(?:,(\d{4})?)?\s*$/) || [];
         if (!a3 || isNaN(v)) continue;
-        m.set(a3, +v);
-        years.push(real || y);
+        rows.push([a3, +v, real || y]);
       }
-      if (!m.size) throw new Error('Our World in Data sent no figures for this');
-      return Object.assign(m, { years: span(years) });
+      if (!rows.length) throw new Error('Our World in Data sent no figures for this');
+      return figures(rows);
     },
   },
   {
     id: 'refo',
     name: 'Refugees and others who fled',
+    warm: true,
     source: 'UNHCR',
     url: 'https://www.unhcr.org/refugee-statistics/',
     fmt: big,
@@ -2707,6 +3044,7 @@ export const MEASURES = [
   {
     id: 'ioda',
     name: 'Internet drops, last 7 days',
+    warm: true,
     source: 'IODA',
     url: 'https://ioda.inetintel.cc.gatech.edu/',
     fmt: percent,

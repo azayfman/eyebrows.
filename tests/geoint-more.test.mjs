@@ -1,0 +1,397 @@
+// Geoint, the rest of the screen: what a shadow tells, the weather, Find a spot, photos from the street, the address, the way to the
+// other parts of the app, and a phone. All answers are made up.
+import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
+const { check, done } = checks('geoint-more'),
+  srv = await serve(),
+  br = await browser({ maps: true });
+
+const weather = [],
+  asked = [],
+  PIC = Buffer.from('R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=', 'base64');
+/** Two days of weather, by the hour: dry, and from 09:00 on the second day it rains. */
+const hours = u => {
+  const from = Date.parse(new URL(u).searchParams.get('start_date')),
+    l = f => Array.from({ length: 48 }, (_, i) => f(i));
+  weather.push(u);
+  return {
+    hourly: {
+      time: l(i => new Date(from + i * 36e5).toISOString().slice(0, 16)),
+      temperature_2m: l(() => 14.2),
+      precipitation: l(i => (i > 33 ? 0.6 : 0)),
+      weather_code: l(i => (i > 33 ? 61 : 3)),
+      cloud_cover: l(() => 100),
+      wind_speed_10m: l(() => 12),
+      wind_direction_10m: l(() => 225),
+    },
+  };
+};
+const node = (id, lat, lon, tags) => ({ type: 'node', id, lat, lon, tags }),
+  answers = {
+    'photon.komoot.io': () => ({
+      features: [
+        {
+          properties: { name: 'Springfield', state: 'Illinois', country: 'United States', type: 'city', countrycode: 'US' },
+          geometry: { coordinates: [-89.6, 39.8] },
+        },
+      ],
+    }),
+    'nominatim.openstreetmap.org/reverse': () => ({ display_name: 'A street, A town, A land' }),
+    'api.open-meteo.com/v1/elevation': () => ({ elevation: [34] }),
+    'archive-api.open-meteo.com/v1/archive': hours,
+    'api.open-meteo.com/v1/forecast': u => (u.includes('hourly=') ? hours(u) : null),
+    'api.panoramax.xyz/api/search': () => ({
+      features: Array.from({ length: 30 }, (_, i) => ({
+        id: 'pic-' + i,
+        collection: 'drive-' + (i % 3),
+        geometry: { coordinates: [2.2945 + (i + 1) * 1e-4, 48.8583] },
+        properties: { datetime: '2024-09-15T10:00:00Z', 'pers:interior_orientation': { field_of_view: i % 2 ? 70 : 360 } },
+        assets: { thumb: { href: `https://pictures.test/${i}.gif` } },
+      })),
+    }),
+    // one of the small pictures does not come
+    'pictures.test/': u => (u.endsWith('/1.gif') ? null : { body: PIC, contentType: 'image/gif' }),
+    'api/interpreter': (u, r) => {
+      const q = decodeURIComponent(r.postData().replace(/\+/g, ' '));
+      if (!/\.z;/.test(q)) return { elements: [node(1, 48.859, 2.2945, { railway: 'station', name: 'Near station' })] };
+      asked.push(q);
+      return {
+        elements: [
+          node(11, 52.161, 4.5, { man_made: 'water_tower', name: 'Old tower' }),
+          node(12, 52.17, 4.51, { man_made: 'water_tower' }),
+          // 222 m north of the first, and 111 m south of the second
+          node(21, 52.163, 4.5, { railway: 'station', name: 'East halt' }),
+          node(22, 52.169, 4.51, { railway: 'halt' }),
+        ],
+      };
+    },
+  };
+const sees = (l, re, ms = 6000) =>
+    l
+      .filter({ hasText: re })
+      .first()
+      .waitFor({ timeout: ms })
+      .then(
+        () => true,
+        () => false,
+      ),
+  words = l => l.innerText().then(t => t.slice(0, 900));
+/** Opens Geoint and gives what every part below uses. */
+async function desk(hash = '', opts = {}) {
+  const ctx = await context(br, { answers, reducedMotion: 'reduce', ...opts }),
+    { p, errs } = await open(ctx, srv.base, '#/investigate/geoint' + hash),
+    side = p.locator('.panel', { has: p.getByRole('heading', { name: 'Geolocation' }) }),
+    q = p.getByLabel('Coordinates, map link or place');
+  await p.locator('.gwrap .maplibregl-map').waitFor();
+  return {
+    p,
+    side,
+    tab: name => side.getByRole('tab', { name, exact: true }).click(),
+    press: name => side.getByRole('button', { name, exact: true }).click(),
+    go: async t => {
+      await q.fill(t);
+      await q.press('Enter');
+    },
+    set: async t => {
+      await side.getByLabel('Date and time').fill(t);
+      await side.getByLabel('Date and time').press('Tab');
+    },
+    address: () => p.evaluate(() => decodeURIComponent(location.hash)),
+    at: re => p.waitForFunction(s => new RegExp(s).test(decodeURIComponent(location.hash)), re.source).then(() => true, () => false), // prettier-ignore
+    end: async () => {
+      check('no page errors', !errs.length, errs);
+      await ctx.close();
+    },
+  };
+}
+
+async function shadows() {
+  const { p, side, tab, press, go, set, end } = await desk();
+  await tab('Sun and shadow');
+  check('without a pin a shadow can still show the place', await sees(side, /Without one, a shadow in a photo can show where/));
+  const dir = side.getByLabel('Direction the shadow points in degrees'),
+    len = side.getByLabel('Shadow length divided by the height of the object');
+  await side.getByLabel('Which clock').selectOption('utc');
+  await set('2026-06-21T13:30');
+  // the shadow of an upright stick in Paris then, by pvlib
+  await dir.fill('45.8');
+  await len.fill('0.62');
+  await press('Where could this be?');
+  check(
+    'a time, a direction and a length give the part of the Earth where that was',
+    await sees(
+      side,
+      /At 13:30 UTC on 21 Jun 2026, a shadow like that was possible only in the violet part of the map[\s\S]*Paris, France/,
+    ),
+    await words(side),
+  );
+  await side.getByRole('button', { name: 'Paris, France' }).click();
+  check('from where one goes on', await sees(side, /Sun height\s*58\.1°/), await words(side));
+  check('the answer stays while the places are looked at', /possible only in the violet part/.test(await side.innerText()));
+
+  await go('48.8583, 2.2945');
+  await set('2026-06-21T03:48');
+  check(
+    'a Sun that has just come up is said to be seen in part, and its shadow has no number without a meaning',
+    await sees(side, /Sun height\s*-0\.1°, only a part of it above the horizon[\s\S]*Shadow length\s*More than 100 × the height/),
+    await words(side),
+  );
+  await set('2026-06-21T04:05');
+  check(
+    'the height is the one that is seen through the air',
+    await sees(side, /Sun height\s*1\.8°[\s\S]*Shadow length\s*31 × the height/),
+  );
+  await set('2026-06-21T12:00');
+  await dir.fill('');
+  await len.fill('1.2');
+  await press('Which days fit?');
+  check(
+    'a length gives the days of the year',
+    await sees(side, /At 12:00 UTC in 2026:\s*Between 12 Mar 2026 and 22 Mar 2026\s*Between 20 Sept? 2026 and 1 Oct 2026/),
+    await words(side),
+  );
+  await go('-33.8568, 151.2153');
+  check(
+    'a compass is corrected for the place',
+    await sees(side, /A compass there points about 13° east of it, so add 13° to what it shows/),
+  );
+
+  await go('48.8583, 2.2945');
+  await set('2016-06-21T12:30');
+  check(
+    'the weather then is told, for an old day too',
+    await sees(side, /Weather then\s*Overcast, 14 °C, wind 12 km\/h from the south-west, rain since 09:00 UTC/, 9000),
+    await words(side),
+  );
+  check(
+    'with a rough place, and from the archive',
+    weather.every(u => /latitude=-?\d+\.\d\d&longitude=-?\d+\.\d\d&/.test(u)) &&
+      /archive-api.*start_date=2016-06-20&end_date=2016-06-21/.test(weather.at(-1)),
+    weather.at(-1),
+  );
+  await end();
+  await p.close().catch(() => {});
+}
+
+async function spots() {
+  const { p, side, tab, press, go, end } = await desk('/52.160000,4.490000/tab=spots');
+  check(
+    'an address opens its tab',
+    (await side.getByRole('tab', { name: 'Find a spot' }).getAttribute('aria-selected')) === 'true',
+  );
+  await press('Find the spots');
+  check(
+    'spots where two things stand close together are found',
+    await sees(side, /2 spots on this part of the map: water tower, with railway station within 300 m\./),
+    await words(side),
+  );
+  const q = asked.at(-1);
+  check(
+    'with one question, for the part of the map in sight',
+    /\[bbox:52\.\d+,4\.\d+,52\.\d+,4\.\d+\]/.test(q) &&
+      q.includes('nwr["man_made"="water_tower"]->.z;') &&
+      q.includes('nwr["railway"~"^(station|halt)$"](around.z:300)->.o0;'),
+    q,
+  );
+  const bubble = p.locator('.gname');
+  check(
+    'the closest pair is shown first, on the map',
+    (await sees(bubble, /Water tower\s*Railway station 111 m south/)) && (await sees(side, /1 of 2/)),
+    await words(bubble),
+  );
+  await press('Next ›');
+  check(
+    'and the next ones one press away',
+    (await sees(bubble, /Old tower\s*Water tower\s*Railway station 222 m north/)) && (await sees(side, /2 of 2/)),
+    await words(bubble),
+  );
+  const third = side.getByLabel('Third thing', { exact: true });
+  await third.selectOption('?');
+  await side.getByLabel('Third thing, in your own words').fill('Shop "A&B" (new)');
+  await press('Find the spots');
+  await sees(side, /No such spot/);
+  check(
+    'a thing in the reader’s own words is asked for as a name, and cannot break the question',
+    asked.at(-1).includes('nwr["name"~"Shop \\"A B\\" \\\\(new\\\\)",i](around.z:300)->.o1;'),
+    asked.at(-1),
+  );
+  await side.getByLabel('Third thing, in your own words').fill('');
+  await press('Find the spots');
+  check('an empty one is said', await sees(side, /Write what the third thing is/), await words(side));
+  await third.selectOption('');
+  await go('20, 30');
+  // quick presses while the map still moves count as one
+  for (let i = 0; i < 80 && !/\d{3,} km/.test(await p.locator('.gmap .maplibregl-ctrl-scale').innerText()); i++) {
+    await p.getByRole('button', { name: 'Zoom out' }).click();
+    await p.waitForTimeout(100);
+  }
+  const n = asked.length;
+  await press('Find the spots');
+  check(
+    'a whole country is too much for one question',
+    (await sees(side, /too much for one question\. Move closer/)) && asked.length === n,
+    await words(side),
+  );
+
+  /* photos from the street */
+  await go('48.8583, 2.2945');
+  await tab('Spot');
+  await press('Look for photos that show this spot');
+  check(
+    'photos from the street that can show the spot',
+    await sees(side, /30 photos that can show this spot/),
+    await words(side),
+  );
+  const pics = side.getByRole('button', { name: /^Street photo, taken/ });
+  check(
+    'the closest of each drive come first',
+    (await pics.count()) === 12 &&
+      /^Street photo, taken \d+ m east, 15 Sept? 2024$/.test(await pics.first().getAttribute('aria-label')),
+    [await pics.count(), await pics.first().getAttribute('aria-label')],
+  );
+  await pics.nth(1).scrollIntoViewIfNeeded();
+  check(
+    'one that does not come leaves words, not a broken picture',
+    await sees(pics.nth(1), /did not arrive/),
+    await words(pics.nth(1)),
+  );
+  await pics.first().click();
+  const window_ = p.getByRole('dialog');
+  await window_.getByRole('button', { name: 'Put the pin here' }).click();
+  check('the pin can go to where a photo was taken', await sees(side, /48\.858300, 2\.294600/), await words(side));
+  await end();
+}
+
+async function addresses() {
+  const { p, side, tab, press, go, set, address, at, end } = await desk('', { kept: true });
+  const here = f =>
+    p.evaluate(async x => {
+      const H = await import(new URL('js/core/here.js', document.baseURI));
+      if (x) H.goHere(...x);
+      return H.here();
+    }, f);
+  await go('48.8583, 2.2945');
+  await tab('Sun and shadow');
+  await sees(side, /Sun height/);
+  await side.getByLabel('Which clock').selectOption('utc');
+  await set('2026-06-21T13:30');
+  check(
+    'the address holds the pin, the tab and the time',
+    await at(/^#\/investigate\/geoint\/48\.858300,2\.294500\/.*t=2026-06-21T13:30.*tab=sun/),
+    await address(),
+  );
+  await p.reload();
+  check(
+    'so a reload shows the same again',
+    (await sees(side, /13:30 UTC on 21 Jun 2026[\s\S]*Sun height\s*58\.2°/)) &&
+      (await side.getByRole('tab', { name: 'Sun and shadow' }).getAttribute('aria-selected')) === 'true',
+    await words(side),
+  );
+  // on to the other parts of the app, and back
+  await tab('Spot');
+  for (const [name, to, screen] of [
+    ['Cameras', /^#\/cameras\/48\.8583,2\.2945,/, /Find cameras by place/],
+    ['Crimes', /^#\/map\/crime\/48\.8583,2\.2945,/, /Crimes and incidents/],
+    ['Night sky', /^#\/astro\/sky/, /Night sky/],
+    ['World map', /^#\/map\/world/, /Happening now/],
+    ['What is there', /^#\/investigate\/around/, /48\.858|your pin|Paris/i],
+  ]) {
+    await press(name);
+    const there = (await at(to)) && (await sees(p.locator('main'), screen, 30000)),
+      h = await here();
+    check(`${name} opens at the pin`, there && Math.abs(h.lat - 48.8583) < 1e-3 && Math.abs(h.lon - 2.2945) < 1e-3, [
+      await address(),
+      h,
+    ]);
+    await p.evaluate(() => (location.hash = '#/investigate/geoint'));
+    check('and the way back finds the pin', (await at(/^#\/investigate\/geoint\/48\.858300,2\.294500/)) && (await sees(side, /48\.858300, 2\.294500/)), await address()); // prettier-ignore
+  }
+  // where the reader is stands in no address
+  await p.evaluate(() => (location.hash = '#/investigate/media'));
+  await p.locator('.drop:visible').first().waitFor();
+  await here([{ lat: 59.9133, lon: 10.739, name: 'where you are', own: true }, 'map']);
+  await p.evaluate(() => (location.hash = '#/investigate/geoint'));
+  check('a place from another part is where it starts', await sees(side, /59\.913300, 10\.739000/), await words(side));
+  check('the reader’s own place is in no address', !/\d{2}\.\d/.test(await address()), await address());
+  await p.reload();
+  check(
+    'and still there after a reload',
+    (await sees(side, /59\.913300, 10\.739000/)) && !/\d{2}\.\d/.test(await address()),
+    await address(),
+  );
+  await press('Cameras');
+  check('nor in that of another part', (await at(/^#\/cameras/)) && !/59\.9/.test(await address()), await address());
+  await end();
+}
+
+async function onPhone() {
+  const { p, side, tab, press, go, end } = await desk('', { ...phone });
+  const map = p.locator('.gwrap'),
+    box = l => l.evaluate(e => (({ top, bottom, height }) => ({ top, bottom, height }))(e.getBoundingClientRect())); // prettier-ignore
+  await go('Springfield');
+  check(
+    'on a phone the place that was found is named beside the answer',
+    await sees(side.locator('.gfound'), /Shown: Springfield/),
+  );
+  check('and the keyboard goes away', await p.evaluate(() => !/INPUT/.test(document.activeElement?.tagName)));
+  const small = await box(map);
+  check(
+    'the map and the start of the answer fill the screen',
+    small.top > -5 && small.height < 330 && (await box(side)).top < 480,
+    small,
+  );
+  await tab('Sun and shadow');
+  await sees(side, /Sunrise/);
+  check(
+    'the panel is no window that scrolls in itself',
+    await side.evaluate(e =>
+      [e, ...e.querySelectorAll('div')].every(
+        x => !/auto|scroll/.test(getComputedStyle(x).overflowY) || x.scrollHeight <= x.clientHeight + 1,
+      ),
+    ),
+  );
+  await side.getByLabel('Direction the shadow points in degrees').scrollIntoViewIfNeeded();
+  await side.getByLabel('Direction the shadow points in degrees').evaluate(e => e.scrollIntoView({ block: 'center' }));
+  const then = await box(map);
+  check('the map stays in sight while the panel is read', then.bottom > 120 && then.top > -260, then);
+  await press_(p, 'Larger map');
+  check('and can be made large', (await box(map)).height > small.height + 60, await box(map));
+  await press_(p, 'Smaller map');
+  check('all six tabs are in sight', await side.evaluate(e => [...e.querySelectorAll('[role=tab]')].every(b => b.getBoundingClientRect().right <= innerWidth && b.offsetHeight >= 38))); // prettier-ignore
+  await tab('Nearby');
+  await side.getByLabel('What to find').selectOption({ label: 'Railway stations' });
+  await press('Find');
+  await side.locator('tr.pick').first().click();
+  const bubble = p.locator('.gname');
+  await sees(bubble, /Near station/);
+  check(
+    'what was chosen is named inside the small map, and nothing lies over the words',
+    await p
+      .waitForFunction(() => {
+        const [b, m] = ['.gname .maplibregl-popup-content', '.gwrap .maplibregl-map'].map(s =>
+            document.querySelector(s)?.getBoundingClientRect(),
+          ),
+          big = document.querySelector('.btn.bigger');
+        return (
+          b &&
+          b.top >= m.top - 1 &&
+          b.bottom <= m.bottom + 1 &&
+          b.left >= m.left - 1 &&
+          getComputedStyle(big).visibility === 'hidden'
+        );
+      })
+      .then(
+        () => true,
+        () => false,
+      ),
+  );
+  check('it fits a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await end();
+}
+const press_ = (p, name) => p.getByRole('button', { name, exact: true }).click();
+
+await together([shadows, spots, addresses, onPhone], e =>
+  check('a part of the test broke off', false, String(e.stack || e).slice(0, 700)),
+);
+await br.close();
+srv.close();
+done();

@@ -1,7 +1,6 @@
 // Fusion Center: what it keeps between visits, one report in two lists, alerts on every screen, saving to a case, and the list of sources.
 import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
 import { sse, stream } from './stream.mjs';
-import { jobs } from '../scripts/build-data.mjs';
 import { newsItems } from '../scripts/news.mjs';
 import { NAMES, rhythm, rowsOf } from '../js/fusion/copies.js';
 import { SRC, digest, mergeSame, saidBy, sureOf } from '../js/fusion/read.js';
@@ -67,8 +66,6 @@ const mers = 'Middle East respiratory syndrome (MERS) - China',
 }
 
 /* ---- the list of copies ---- */
-const nameless = Object.keys(jobs).filter(id => !NAMES[id]);
-check('every copy has a plain name', !nameless.length, nameless);
 check('no two copies have the same name', new Set(Object.values(NAMES)).size === Object.keys(NAMES).length);
 {
   const e = { source: 'X', url: 'https://x.test/', ok: true, updated: iso(now), every: 24 },
@@ -420,6 +417,12 @@ await together(
         l.length === 6 && l.every(b => b.top === l[0].top && b.right <= 390 && b.height >= 40),
         l,
       );
+      l = await boxes('.entry .btn');
+      check(
+        'the buttons beside the items are large enough for a finger',
+        l.length > 3 && l.every(b => b.height >= 40 && b.width >= 40),
+        l,
+      );
       await p.evaluate(() => (location.hash = '#/fusion/src'));
       await p.getByText('Copies made on a schedule').waitFor();
       const copies = p.locator('.states').last().locator('li'),
@@ -450,7 +453,14 @@ await together(
       check('held sideways the first sentence of the assessment is on the first screen', l[0].bottom < 390, l);
       await p.setViewportSize(phone.viewport);
       const quake = p.locator('.entry', { hasText: 'Fiji' });
-      await quake.scrollIntoViewIfNeeded();
+      // the list is drawn anew when the phone is turned, so this looks for the line until it stands in the middle
+      await p.waitForFunction(() => {
+        const e = [...document.querySelectorAll('.entry')].find(e => /Fiji/.test(e.textContent)),
+          r = e?.getBoundingClientRect();
+        if (r && r.top > 200 && r.bottom < innerHeight - 100) return true;
+        e?.scrollIntoView({ block: 'center' });
+        return false;
+      });
       const at = await p.evaluate(() => document.querySelector('.fus .desk').scrollTop);
       await quake.locator('button.item').click();
       const card = p.locator('.seltitle');

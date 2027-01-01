@@ -37,6 +37,12 @@ export function changes(a, b) {
       if (same(x, y) || (k === 'Also known as' && o.label !== n.label)) continue;
       say(y == null ? `removed the detail “${k}” from ${quoted(n.label)}` : `wrote on ${quoted(n.label)}: ${k}: ${cut(y, 200)}`);
     }
+    const [f, g] = [o.files || [], n.files || []],
+      lacks = (x, l) => !l.some(y => y.sha === x.sha),
+      list = l => l.map(x => quoted(x.name)).join(', ');
+    const [more, less] = [g.filter(x => lacks(x, f)), f.filter(x => lacks(x, g))];
+    say(`attached ${list(more)} to ${quoted(n.label)}`, more);
+    say(`took ${list(less)} away from ${quoted(n.label)}`, less);
     if (o.lat !== n.lat || o.lon !== n.lon)
       say(n.lat == null ? `removed the position of ${quoted(n.label)}` : `set the position of ${quoted(n.label)}`);
   }
@@ -71,6 +77,8 @@ export function changes(a, b) {
       o.c !== e.c && SURE[e.c],
       !o.checked !== !e.checked && (e.checked ? 'checked' : 'not checked any more'),
       (o.note || '') !== (e.note || '') && (e.note ? 'with a note' : 'without its note'),
+      !same(o.files || [], e.files || []) &&
+        (e.files ? `proved by ${e.files.map(x => quoted(x.name)).join(', ')}` : 'without its evidence'),
       ...[...new Set([...Object.keys(o.facts || {}), ...Object.keys(e.facts || {})])]
         .filter(k => !same(o.facts?.[k], e.facts?.[k]))
         .map(k => (e.facts?.[k] == null ? `without “${k}”` : `${k} ${cut(e.facts[k])}`)),

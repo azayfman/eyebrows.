@@ -3,7 +3,7 @@ import * as G from './model.js';
 import { M, KINDS, kindName, guess } from './model.js';
 import { bring, SAYS } from './bring.js';
 import { detailsIn } from './files.js';
-import { detailKey } from './kinds.js';
+import { detailKey, learnPlaces } from './kinds.js';
 import { rowsOf, headsIn, rolesOf, detailsOf, isDetail, graphOf, together, toKind, spot, empty, byFile, ROLES, MOST, LINKS, WIDE } from './tables.js'; // prettier-ignore
 import { caseName } from './caselist.js';
 // Tables and graph files, brought into a case: lists from a spreadsheet (js/inv/tables.js), GraphML and GEXF, also those that this site
@@ -289,6 +289,8 @@ export async function intake(files) {
       if (!rows.length) throw new Error(`“${name}” is empty.`);
       tables.push({ name, rows });
     }
+  // “Köln” and “Cologne” are one town, and “New York” is no person
+  if (tables.length) await learnPlaces();
   const mine = tables.filter(t => starts(t.rows, OWNITEMS) || starts(t.rows, OWNLINKS));
   if (mine.length) {
     const c = empty(mine.map(t => t.name).join(' and '));

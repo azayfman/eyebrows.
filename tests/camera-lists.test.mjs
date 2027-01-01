@@ -4,10 +4,12 @@ import { dated, pictures, signature, silent } from '../scripts/camera-check.mjs'
 import { california, indiana, iowa, isCode, keelung, newYork, numbered, thai } from '../scripts/camera-names.mjs';
 import { oneStream, stateFinder } from '../scripts/cameras.mjs';
 import { doubtful, drawn, empty, makeup, squares } from '../scripts/picture.mjs';
+import { pace } from '../scripts/helpers.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('camera lists');
 const same = (what, got, want) => check(what, JSON.stringify(got) === JSON.stringify(want), got);
 const realFetch = globalThis.fetch;
+pace.factor = 0; // no waiting between two looks
 /** answer(url) gives { status, body, headers, after } or 'never'. */
 async function during(answer, run) {
   const asked = [];
@@ -154,11 +156,21 @@ const jpeg = (start, length, head = 'time') => {
     last([...a.day.keys()][0]) === 'yesterday' && /^\d{4}-\d\d-\d\d$/.test([...a.day.values()][0]),
     [...a.day],
   );
+  const times = n => a.asked.filter(x => last(x[0]) === n).length;
   check(
-    'only the first part of each picture is asked for, once',
-    a.asked.length === rows.length && a.asked.every(x => x[1].range),
-    a.asked[0],
+    'only the first part of each picture is asked for, once, and again only where it showed nothing',
+    a.asked.slice(0, rows.length).every(x => x[1].range) &&
+      ['fine', 'yesterday', 'bar-1', 'sign-1', 'refused'].every(n => times(n) === 1) &&
+      times('missing') === 2 &&
+      times('page') === 3,
+    Object.keys(list).map(n => [n, times(n)]),
   );
+  let looks = 0;
+  const c = await during(
+    () => (++looks < 3 ? { body: Buffer.alloc(9000) } : full(jpeg('a road', 30000))),
+    () => pictures([cam('being written', 'https://a.example/now', 0), cam('fine', 'https://b.example/fine', 1)]),
+  );
+  check('a picture that its server was only just writing is not left out', !c.dark.size && looks > 2, [looks, ...c.dark]);
   const b = await during(
     () => ({ status: 404 }),
     () => pictures(rows),
@@ -300,6 +312,20 @@ function file(wide, high, of, { small = false, every = 0, name = '' } = {}) {
     [drawn(png(1920, 1080), 21107), drawn(png(320, 240), 50000), drawn(file(40, 40, road), 20), drawn(png(0, 0), 0)],
     [true, false, false, false],
   );
+
+  // the lights of a car fill most of the picture: a white spot that fades out
+  const lights = (x, y) => [Math.max(60, Math.min(255, 255 - (Math.hypot(x - 20, y - 20) - 14) * 9)), 0];
+  for (const [what, size, left] of [
+    ['a camera that is blinded goes on making new pictures and stays', () => Math.round(Math.random() * 1e6), 0],
+    ['what stays white and always the same is left out', () => 5000, 1],
+  ]) {
+    const a = await during(
+      u =>
+        /glare/.test(u) ? { body: file(40, 40, lights), headers: { 'content-length': size() } } : { body: file(40, 40, road) },
+      () => pictures(['glare', 'b', 'c'].map(n => cam(n, `https://${n}.example/a`, 0))),
+    );
+    check(what, says(lights) && a.dark.size === left, [...a.dark]);
+  }
 
   // the whole check: each sign has its own name and time in it, so that no two are equal
   const list = {

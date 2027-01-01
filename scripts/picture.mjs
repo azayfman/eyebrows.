@@ -159,8 +159,8 @@ function drawing(b, i, frame, parts, every, times) {
 /**
  * What a picture is made of, as shares from 0 to 1 of the part that could be read: `done` how much that is; `one` the most common exact
  * colour, whose grey is `tone` and whose colour is `tint` (0 is grey, above 60 is strong), and `other` all that differs clearly
- * from it; `black`; `white` in the emptier half of upper and lower half, `pale` the same but not as strict. A bright sky is white
- * above only.
+ * from it; `black`; `white` in the emptier half of upper and lower half, `pale` the same but not as strict (a bright sky is white
+ * above only); and `glare`, whether the white is one round spot that fades out, as when the lights of a car blind a camera at night.
  */
 export function makeup({ wide, high, grey, blue, red, plain }) {
   const half = (high >> 1) * wide,
@@ -188,8 +188,18 @@ export function makeup({ wide, high, grey, blue, red, plain }) {
     i = top[1],
     tone = grey[i],
     less = a => Math.min(...a.map((x, h) => (n[h] ? x / n[h] : 1)));
-  let other = 0;
-  for (const v of grey) if (Math.abs(v - tone) > 25) other++;
+  let other = 0,
+    rim = 0,
+    soft = 0;
+  for (let k = 0; k < grey.length; k++) {
+    if (Math.abs(grey[k] - tone) > 25) other++;
+    // what lies right beside the white
+    if (!(grey[k] < 250)) continue;
+    const beside = [k % wide ? k - 1 : -1, (k + 1) % wide ? k + 1 : -1, k - wide, k + wide];
+    if (!beside.some(x => grey[x] >= 250)) continue;
+    rim++;
+    if (grey[k] > 225) soft++;
+  }
   return {
     done: all / grey.length,
     one: top[0] / all,
@@ -199,6 +209,7 @@ export function makeup({ wide, high, grey, blue, red, plain }) {
     black: black / all,
     white: less(white),
     pale: less(pale),
+    glare: soft > rim / 2 && rim < 0.07 * all,
   };
 }
 /** Whether the start of a picture is so even that the whole of it should be looked at. */

@@ -2,11 +2,12 @@
 // "not available". One light request each, a few at a time for every server.
 import { createHash } from 'node:crypto';
 import { sun } from '../js/core/geo.js';
-import { DAY, HOUR, stopSign } from './helpers.mjs';
+import { DAY, HOUR, sleep, stopSign } from './helpers.mjs';
 import { doubtful, drawn, empty, makeup, squares } from './picture.mjs';
 
 const UA = 'public-data-dashboard/1.0 (static site build)',
   PART = 8192, // so much of a picture is enough to tell it from others
+  MINUTE = 60e3,
   MANY = 40; // after so many answers it is clear whether a server wants to be asked
 
 /**
@@ -100,73 +101,76 @@ export function dated(headers, size) {
 /** Whether it was light at a camera when its picture was made, and an hour ago, in case the picture is not quite new. */
 const light = ([, la, lo], at) => [at ?? Date.now(), Date.now() - HOUR].every(t => sun(new Date(t), la, lo).alt > 3);
 /**
- * Looks at the first part of every picture, and at the whole of those that begin like a sign. rows: [name, latitude, longitude, picture,
- * owner, ...]. Gives { dark, day }: the addresses that show nothing (an error, no picture, one older than `days`, a sign, or the same
- * as other cameras of this owner), and the date of those older than a day. An owner whose pictures nearly all look dark is left
- * alone: then something else is wrong.
+ * Looks at the first part of every picture. rows: [name, latitude, longitude, picture, owner, ...]. Gives { dark, day }: the addresses
+ * that show nothing (an error, no picture, one older than `days`, a sign, or the same as other cameras of this owner), and the date of
+ * those older than a day. What shows nothing is looked at twice more, as a whole, because a server may be writing that file just now and
+ * a car may blind a camera for a moment; what only begins like a sign is looked at as a whole too. An owner whose pictures nearly
+ * all look dark is left alone: then something else is wrong.
  */
 export async function pictures(rows, { lanes = 8, wait = 20e3, time = 10 * 60e3, days = 7, from = 0.15, same = 3 } = {}) {
   const seen = new Map(),
     all = rows.filter(x => x[3]),
     camera = new Map(all.map(x => [x[3], x])),
     end = Date.now() + time;
-  /** What a file or its start looks like: { empty, doubt }. A broken file says nothing. */
+  /** What a file or its start looks like: { empty, glare, doubt }. A broken file says nothing. */
   const judge = (b, url, at) => {
     try {
       const m = makeup(squares(b));
-      return { empty: empty(m, light(camera.get(url), at)), doubt: doubtful(m) };
+      return { empty: empty(m, light(camera.get(url), at)), glare: m.glare, doubt: doubtful(m) };
     } catch {
       return {};
     }
   };
-  await ask(
-    [...camera.keys()],
-    async url => {
-      try {
-        const a = await fetch(url, { headers: { 'user-agent': UA, range: `bytes=0-${PART - 1}` }, signal: signal(wait) });
-        if (!a.ok) {
-          const text = [401, 403].includes(a.status) ? await a.text() : void (await a.body?.cancel());
-          // the stores of Amazon say "access denied" for a file that is not there
-          if ([404, 410, 416, 500, 502, 503, 504].includes(a.status) || text?.includes('<Code>AccessDenied</Code>'))
-            seen.set(url, { dark: true });
-          else return 'refused';
-          return;
+  const look = async (url, whole) => {
+    try {
+      const was = seen.get(url),
+        most = whole && !(was.size > 4e6) ? Infinity : PART,
+        headers = { 'user-agent': UA, ...(most === PART && { range: `bytes=0-${PART - 1}` }) },
+        a = await fetch(url, { headers, signal: signal(wait) });
+      if (!a.ok) {
+        const text = [401, 403].includes(a.status) ? await a.text() : void (await a.body?.cancel());
+        // the stores of Amazon say "access denied" for a file that is not there
+        if ([404, 410, 416, 500, 502, 503, 504].includes(a.status) || text?.includes('<Code>AccessDenied</Code>'))
+          seen.set(url, { dark: true, gone: a.status < 500 });
+        else return 'refused';
+        return;
+      }
+      const parts = [];
+      let n = 0;
+      if (a.body)
+        for await (const x of a.body) {
+          parts.push(x);
+          if ((n += x.length) >= most) break;
         }
-        const parts = [];
-        let n = 0;
-        if (a.body)
-          for await (const x of a.body) {
-            parts.push(x);
-            if ((n += x.length) >= PART) break;
-          }
-        const b = Buffer.concat(parts).subarray(0, PART),
-          size =
-            +(a.headers.get('content-range')?.split('/')[1] || (a.status === 200 && a.headers.get('content-length'))) ||
-            (n < PART ? n : 0),
-          at = dated(a.headers, size);
-        const { empty, doubt } = judge(b, url, at);
-        seen.set(url, { dark: !isPicture(b) || drawn(b, size) || empty, doubt, size, at, ...signature(b) });
-      } catch {
-        // no answer says nothing about the camera
-      }
-    },
-    { lanes, time },
-  );
-  // many real pictures begin with a dark sky or a white bar, so what begins like a sign is looked at once more as a whole
-  await ask(
-    [...seen].filter(([, x]) => x.doubt && !x.dark && x.size < 4e6).map(x => x[0]),
-    async url => {
-      try {
-        const a = await fetch(url, { headers: { 'user-agent': UA }, signal: signal(wait) });
-        if (!a.ok) return void (await a.body?.cancel());
-        const x = seen.get(url);
-        x.dark = judge(Buffer.from(await a.arrayBuffer()), url, x.at).empty;
-      } catch {
-        // then it stays in the list
-      }
-    },
-    { lanes, time: end - Date.now() },
-  );
+      const b = Buffer.concat(parts).subarray(0, most),
+        size =
+          +(a.headers.get('content-range')?.split('/')[1] || (a.status === 200 && a.headers.get('content-length'))) ||
+          (n < most ? n : 0),
+        at = dated(a.headers, size),
+        { empty, glare, doubt } = judge(b, url, at),
+        sizes = [...(was?.sizes || []), ...(size ? [size] : [])],
+        // a sign stays the same, a camera that is blinded goes on making new pictures
+        blinded = glare && new Set(sizes).size > 1;
+      seen.set(url, {
+        ...signature(b.subarray(0, PART)),
+        dark: !isPicture(b) || drawn(b, size) || (empty && !blinded),
+        doubt,
+        size,
+        sizes,
+        at,
+      });
+    } catch {
+      // no answer says nothing about the camera
+    }
+  };
+  await ask([...camera.keys()], url => look(url), { lanes, time });
+  let again = [...seen].filter(([, x]) => x.dark || x.doubt).map(x => x[0]);
+  for (const pause of [0, MINUTE]) {
+    if (!again.length || end - Date.now() < pause) break;
+    await sleep(pause);
+    await ask(again, url => look(url, true), { lanes, time: end - Date.now() });
+    again = again.filter(u => seen.get(u).dark && !seen.get(u).gone);
+  }
   const dark = new Set(),
     day = new Map();
   for (const own of Map.groupBy(all, x => x[4]).values()) {

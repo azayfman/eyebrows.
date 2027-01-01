@@ -567,7 +567,10 @@ function build() {
       D.draw(id, d, (near ? 'V-' : 'L-') + id);
       const f = S.from,
         i = S.sel && f?.layer === id ? d.lat.findIndex((_, i) => d.id(i) === f.key) : -1;
-      if (i >= 0 && d.course[i]) pin((S.at = spotOf(d, i)));
+      if (i >= 0 && d.course[i]) {
+        pin((S.at = spotOf(d, i)));
+        flight(S.sel);
+      }
     }
   });
 
@@ -1205,18 +1208,33 @@ function build() {
       type: 'circle',
       paint: { 'circle-radius': 15, 'circle-color': '#0000', 'circle-stroke-color': '#c99bff', 'circle-stroke-width': 3 },
     });
-  function trail(t) {
+  /* A line in pieces that do not cross the edge of the map. */
+  const cut = t => {
     const seg = [[]];
     (t || []).forEach((p, i) => {
       if (i && Math.abs(p[0] - t[i - 1][0]) > 180) seg.push([]);
       seg.at(-1).push(p);
     });
-    const coordinates = seg.filter(s => s.length > 1);
+    return seg.filter(s => s.length > 1);
+  };
+  function trail(t) {
+    const coordinates = cut(t);
     D.single(
       'track',
       coordinates.length ? [{ type: 'Feature', geometry: { type: 'MultiLineString', coordinates }, properties: {} }] : [],
       { type: 'line', paint: { 'line-color': '#e6d9ff', 'line-width': 1.6, 'line-dasharray': [2, 2] } },
     );
+  }
+  /* An aircraft: where it was heard so far, up to where it is now, and dashed where its flight usually goes. */
+  function flight(d) {
+    const { seen = [], usual = [] } = d?.way?.() || {},
+      shape = l => cut(l).map(s => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s }, properties: {} })),
+      paint = { 'line-color': '#f4ecff', 'line-opacity': 0.9 };
+    D.single('usual', shape(usual), { type: 'line', paint: { ...paint, 'line-width': 1.4, 'line-dasharray': [3, 3] } });
+    D.single('flown', shape(seen.length && S.at ? [...seen, S.at] : []), {
+      type: 'line',
+      paint: { ...paint, 'line-width': 2.6 },
+    });
   }
   /* The whole of a long thing, such as a cable, in a light line with a dark edge. */
   function light(l) {
@@ -1327,7 +1345,7 @@ function build() {
   function select(d, at, { quiet, from, spot } = {}) {
     S.sel = d;
     S.at = at;
-    ready.then(() => S.sel === d && pin(at));
+    ready.then(() => S.sel === d && (pin(at), flight(d)));
     if (d && quiet && parts) return parts.fill(d);
     stopPicture?.();
     around?.stop();
@@ -1686,6 +1704,7 @@ function build() {
         ],
         { layers: ls },
       )
+      .filter(f => f.properties.part !== 'rim') // the edge of what is known is no thing
       .sort((a, b) => flat(a) - flat(b))
       .filter(f => !seen.has(keyOf(f)) && seen.add(keyOf(f)));
   }

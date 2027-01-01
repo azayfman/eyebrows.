@@ -25,10 +25,11 @@ const FLIGHT = { hex: 'a1b2c3', flight: 'TEST12', r: 'N1', t: 'A320', lat: 40.7,
   }),
   spent = { ...there(0), status: 429, body: 'Too many requests' };
 /** A page with a relay of its own. say(address) is what the relay answers; the addresses it was asked for are in `asked`. */
-async function start(say, { layer = 'planes', hash = '#/map/world', module = 'world' } = {}) {
+async function start(say, { layer = 'planes', hash = '#/map/world', module = 'world', answers = {} } = {}) {
   const asked = [],
     ctx = await context(br, {
       answers: {
+        ...answers,
         'relay.test': url => {
           const u = new URL(url).searchParams;
           if (u.has('ping')) return say('ping');
@@ -89,6 +90,97 @@ const jobs = [
     await p.evaluate(() => localStorage.setItem('hb.aircraft.left', JSON.stringify({ left: 60, of: 500, at: Date.now(), until: Date.now() + 1e6 }))); // prettier-ignore
     check('and half as often when little is left', (await p.evaluate(() => L.LAYERS.planes.view.every)) === 9e4);
     check('no errors while they fly', !errs.length, errs);
+    await ctx.close();
+  },
+  /* height in colours, the way so far, the usual route, and the edge of what is known */
+  async () => {
+    let n = 0;
+    const AIR = (hex, more) => ({ ...FLIGHT, hex, ...more }),
+      port = (name, iata_code, latitude, longitude) => ({ name, iata_code, latitude, longitude, country_name: 'United States' }),
+      LA = port('Los Angeles', 'LAX', 33.94, -118.4),
+      NY = port('New York', 'JFK', 40.64, -73.78),
+      routes = [],
+      { ctx, p, errs } = await start(
+        () => {
+          const on = n++ * 0.2;
+          return there(412, {
+            ac: [
+              AIR('a1', { flight: 'AAL12   ', t: 'P28A', lon: -74.5 + on, gs: 100 }),
+              AIR('a2', { flight: 'AAL34', lat: 40.9, alt_baro: 15000 }),
+              AIR('a3', { flight: 'NOBODY', lat: 41.1, alt_baro: 800 }),
+              { ...PARKED, lat: 41.3 },
+              AIR('a5', { t: 'TWR', lat: 41.4 }),
+              AIR('a6', { t: 'GND', lat: 41.4 }),
+            ],
+          });
+        },
+        {
+          answers: {
+            'api.adsbdb.com/v0/callsign': u => {
+              routes.push(u.split('/').pop());
+              const far = u.endsWith('34');
+              return {
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ response: { flightroute: { airline: { name: 'Example Air' }, callsign_iata: 'EX12', origin: LA, destination: far ? { ...LA, latitude: 36 } : NY } } }), // prettier-ignore
+              };
+            },
+          },
+        },
+      );
+    await until(p, () => S.viewData.planes?.n && S.map.listImages().filter(i => /^plane#/.test(i)).length >= 4); // drawn when first needed
+    const d = await p.evaluate(() => {
+      const d = S.viewData.planes;
+      return { n: d.n, colors: d.colors, key: L.LAYERS.planes.key.map(k => k[0]), images: S.map.listImages().filter(i => /^plane#/.test(i)), paths: d.paths.length }; // prettier-ignore
+    });
+    check('masts and vehicles on the ground are no aircraft', d.n === 4, d.n);
+    check(
+      'the colour of an aircraft tells how high it is',
+      d.colors.join() === [d.key[0], d.key[2], d.key[3], d.key[4]].join() && d.colors.every(c => d.images.includes('plane' + c)),
+      d,
+    );
+    check('a screen inside the circle of the feed needs no edge', d.paths === 0, d);
+    await p.evaluate(() => S.choose('planes', S.viewData.planes.rows[0]));
+    const text = () => p.locator('.panel:has(.seltitle)').innerText();
+    check('a small plane has a name', /Piper Cherokee, small plane \(P28A\)/.test(await text()), await text());
+    check('its height and speed are told in both measures', /9,144 m \(30,000 ft\)/.test(await text()) && /185 km\/h \(100 knots\)/.test(await text()), await text()); // prettier-ignore
+    check(
+      'an airline flight that is pressed gets its airline and its usual route',
+      (await until(p, () => /Example Air/.test(document.querySelector('.seltitle').closest('.panel').innerText))) &&
+        /Usually from\s+Los Angeles \(LAX\), United States/.test(await text()) &&
+        /Usually to\s+New York \(JFK\)/.test(await text()) &&
+        /volunteers/.test(await text()),
+      await text(),
+    );
+    const way = id =>
+      p.evaluate(id => (S.map.getStyle().sources[id]?.data.features || []).map(f => f.geometry.coordinates.length), id);
+    check('the route is drawn', await until(p, () => S.map.getStyle().sources.usual?.data.features.length === 1), await way('usual')); // prettier-ignore
+    check('nobody was asked about the others', routes.join() === 'AAL12', routes);
+    const before = await way('flown').then(() => p.evaluate(() => S.sel.way().seen.length));
+    await p.evaluate(() => S.map.jumpTo({ center: [-75.6, 40.7] })); // another part of the map, so a new answer
+    await until(p, () => S.sel.way().seen.length === 2);
+    const line = await p.evaluate(() => S.map.getStyle().sources.flown.data.features[0]?.geometry.coordinates); // prettier-ignore
+    check('where it was heard so far is a line that ends where it is now', before === 1 && line?.length >= 3 && Math.abs(line[0][0] + 74.5) < 0.001 && line.at(-1)[0] > line[0][0] + 0.19, [before, line]); // prettier-ignore
+    await p.evaluate(() => S.choose('planes', S.viewData.planes.rows[1]));
+    check(
+      'a route that leads somewhere else is not taken for the one of this flight',
+      (await until(p, () => /does not fit/.test(document.querySelector('.seltitle').closest('.panel').innerText))) && !(await way('usual')).length, // prettier-ignore
+      await text(),
+    );
+    await p.evaluate(() => S.choose('planes', S.viewData.planes.rows[2]));
+    await p.waitForTimeout(300);
+    check('a call sign that is no flight is sent to nobody', routes.join() === 'AAL12,AAL34', routes);
+    await p.evaluate(() => S.select(null));
+    check('nothing chosen, no lines', await until(p, () => !S.map.getStyle().sources.flown.data.features.length));
+    await p.evaluate(() => S.map.jumpTo({ center: [-75, 40.7], zoom: 5 }));
+    const wide = await p.evaluate(async () => {
+      const t = Date.now();
+      while (!S.viewData.planes?.paths.length && Date.now() - t < 20000) await new Promise(r => setTimeout(r, 200));
+      const d = S.viewData.planes;
+      return [d.paths.length, d.note(), !!S.map.getLayer('V-planes~-r'), d.paths[0]?.geometry.coordinates[0]];
+    });
+    check('from further out the edge of what the feed tells is drawn', wide[0] === 1 && wide[2] && /dashed circle/.test(wide[1]), wide); // prettier-ignore
+    check('no errors with colours and routes', !errs.length, errs);
     await ctx.close();
   },
   /* nothing is asked while the tab is hidden */

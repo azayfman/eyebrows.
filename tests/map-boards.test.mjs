@@ -487,16 +487,18 @@ const jobs = [
     const dawn = await mixAt(11, 45);
     check(
       'cameras: places in daylight come before places in the dark',
-      dawn[0] === 'Bridge' && /^Corner/.test(dawn[1]) && ['Geyser', 'Ended'].includes(dawn[2]),
+      /^Corner/.test(dawn[0]) && dawn[1] === 'Bridge' && ['Geyser', 'Ended'].includes(dawn[2]),
       dawn,
     );
     const mixed = await mixAt(19);
     check(
-      'cameras: from far out there is a mix, one of each owner in turn, those with video first',
+      'cameras: from far out there is a mix, one of each owner in turn, those with a picture first',
       mixed.length === 12 &&
-        ['Bridge', 'Geyser', 'Ended'].includes(mixed[0]) &&
-        ['Bridge', 'Geyser', 'Ended'].includes(mixed[1]) &&
-        /^Corner/.test(mixed[2]),
+        /^Corner/.test(mixed[0]) &&
+        mixed.slice(1, 3).includes('Bridge') &&
+        mixed.slice(1, 3).some(n => ['Geyser', 'Ended'].includes(n)) &&
+        /^Corner/.test(mixed[3]) &&
+        ['Geyser', 'Ended'].includes(mixed[4]),
       mixed,
     );
     check('cameras: one that can only be watched on its own page is not on the wall', !mixed.includes('Only its page'));

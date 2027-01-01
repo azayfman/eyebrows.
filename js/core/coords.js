@@ -317,7 +317,10 @@ const END = '(?![\\p{L}\\d]|[.,-]\\d)',
     [UP, SIDE],
     [SIDE, UP],
   ]
-    .flatMap(([a, b]) => [`(?<![\\p{L}\\d])${before(a)}${GAP}${before(b)}${END}`, `${OPEN}${behind(a)}${GAP}${behind(b)}${END}`])
+    .flatMap(([a, b]) => [
+      `(?<![\\p{L}\\d]|\\d[.,]\\d+\\s*[°º]?\\s*)${before(a)}${GAP}${before(b)}${END}`,
+      `${OPEN}${behind(a)}${GAP}${behind(b)}${END}`,
+    ])
     .map(x => new RegExp(x, 'iu')),
   PAIRS = [
     `${OPEN}(?:${one(3)}${GAP}${one(3)}|${one(2)}\\s*[,;/]\\s*${one(2)})${END}`,

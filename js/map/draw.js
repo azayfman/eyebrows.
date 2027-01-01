@@ -109,6 +109,8 @@ export function drawer(map) {
   // the map asks for a ring when it first needs one with these shares
   map.setMissingStyleImageResolver(id => {
     if (id.startsWith('ring|') && !map.hasImage(id)) map.addImage(id, ring(id), { pixelRatio: 2 });
+    const [, shape, color] = /^([a-z]+)(#[0-9a-f]{6})$/.exec(id) || [];
+    if (SHAPES[shape]) icon(shape, color);
   });
   const layersOf = sid => map.getStyle().layers.filter(l => l.source === sid);
   function drop(sid) {
@@ -308,7 +310,7 @@ export function drawer(map) {
             type: 'symbol',
             source: sid,
             layout: {
-              'icon-image': icon(d.icon || 'arrow', color),
+              'icon-image': d.colors ? ['concat', d.icon || 'arrow', ['get', 'c']] : icon(d.icon || 'arrow', color),
               'icon-rotate': ['get', 'r'],
               'icon-size': ['get', 'z'],
               'icon-rotation-alignment': 'map',
@@ -376,6 +378,12 @@ export function drawer(map) {
       add('-f', 'cone', 'fill', { paint: { 'fill-color': c, 'fill-opacity': 0.22, 'fill-outline-color': c } });
       add('-l', 'past', 'line', { paint: { 'line-color': c, 'line-width': width } });
       add('-a', 'ahead', 'line', { paint: { 'line-color': c, 'line-width': width, 'line-dasharray': [2, 1.6] } });
+      // as far as the source tells
+      add('-r', 'rim', 'line', { paint: { 'line-color': c, 'line-width': 1.4, 'line-opacity': 0.7, 'line-dasharray': [4, 3] } });
+      add('-rn', 'rim', 'symbol', {
+        layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': 'Aircraft are only known inside this circle', 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, -0.9] }, // prettier-ignore
+        paint: { 'text-color': c, 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
+      });
       add('-n', 'time', 'symbol', {
         minzoom: 3,
         layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.6, 0] }, // prettier-ignore

@@ -1,7 +1,8 @@
-// Radio stations in the part of the map in view, from the list volunteers keep at the Radio Browser, and the player in the panel.
+// Radio stations in the part of the map in view, from the list volunteers keep at the Radio Browser, and what is told of each.
 import { get, snap } from '../core/net.js';
-import { h, set, btn, num, when, regionName } from '../core/dom.js';
+import { num, when, regionName } from '../core/dom.js';
 import { km } from '../core/geo.js';
+import { radioButton } from './radiobar.js';
 import { LAYERS, box, live, points } from './layers.js';
 
 const HOST = /^[\w-]+\.api\.radio-browser\.info$/,
@@ -34,10 +35,10 @@ async function ask(path, opts = {}) {
 }
 
 /** The address of the sound. Only secure ones: a page may not play the others. */
-const sound = s => (/^https:\/\//.test(s.url_resolved || s.url || '') ? s.url_resolved || s.url : '');
+export const sound = s => (/^https:\/\//.test(s.url_resolved || s.url || '') ? s.url_resolved || s.url : '');
 const playable = s => sound(s) && !s.ssl_error && !/H\.26|FLV/i.test(s.codec || '') && s.geo_lat != null && s.geo_long != null;
 const spot = s => `${Math.round(s.geo_lat * 1e3) / 1e3},${Math.round(s.geo_long * 1e3) / 1e3}`; // written as in data/radio.json
-const isList = s => !!s.hls || /\.m3u8(\?|$)/i.test(sound(s));
+export const isList = s => !!s.hls || /\.m3u8(\?|$)/i.test(sound(s));
 
 /** The stations around the middle of the view, those that are listened to most first. */
 export async function stationsHere(b, z, { signal } = {}) {
@@ -101,7 +102,7 @@ function station(s, rough) {
     sub: place,
     kind: 'Radio station',
     brief: [tags, language].filter(Boolean).join('. ') || 'Radio station',
-    own: () => player(s, name),
+    own: () => radioButton(s, name, place),
     facts: [
       ['Where the dot is', rough ? 'In the middle of the state or country. Where the station is, nobody wrote down' : null],
       ['Kind', tags],
@@ -116,97 +117,5 @@ function station(s, rough) {
   };
 }
 
-/* ---- the player ---- */
-let hush = null; // ends the station that is playing: there is never more than one
-/** A button that starts the station. Nothing is asked from it before. el.stop() ends the sound; that also happens when the element leaves the page. */
-export function player(s, name = tidy(s.name)) {
-  const stage = h('div'),
-    said = h('p', { class: 'fine', role: 'status' }),
-    el = h('div', { class: 'cam radio' }, stage, said);
-  let end = null; // ends what runs now
-  const idle = t => {
-    end?.();
-    set(stage, btn('▶ Listen', play, 'sm hot', { 'aria-label': 'Listen: ' + name }));
-    said.textContent = t || '';
-  };
-  function play() {
-    hush?.();
-    const a = h('audio', { controls: true, 'aria-label': 'Sound of ' + name });
-    let lib,
-      heard = false,
-      over = false;
-    const give = e =>
-        over ||
-        idle(
-          heard
-            ? e?.type === 'ended'
-              ? 'The station has stopped sending. Try again in a moment.'
-              : 'The sound broke off. Try again, and check that this device can play sound.'
-            : 'This station is not answering. It may be off the air, or its owner does not let other sites play it.',
-        ),
-      late = setTimeout(give, 20e3),
-      gone = setInterval(() => el.isConnected || idle(), 2000),
-      stop = () => {
-        over = true;
-        clearTimeout(late);
-        clearInterval(gone);
-        lib?.destroy();
-        a.pause();
-        a.removeAttribute('src');
-        a.load(); // ends the connection too
-        end = null;
-        if (hush === silence) hush = null;
-      },
-      silence = () => idle();
-    end = stop;
-    hush = silence;
-    const start = () =>
-      a.play()?.catch(e => {
-        if (over || e.name !== 'NotAllowedError') return; // other faults come as an "error" of the element
-        clearTimeout(late);
-        said.textContent = 'Your browser waits for you: press play.';
-      });
-    /* Safari and new versions of Chrome play lists of short pieces themselves. The library is only fetched where that does not work. */
-    const library = async () => {
-      try {
-        const { default: Hls } = await import('../../vendor/hls.mjs');
-        if (over) return;
-        if (!Hls.isSupported()) return give();
-        a.removeAttribute('src');
-        lib = new Hls({ enableWorker: false, maxBufferLength: 20, enableID3MetadataCues: false, enableEmsgMetadataCues: false });
-        lib.on(Hls.Events.ERROR, (_, x) => x.fatal && give());
-        lib.loadSource(sound(s));
-        lib.attachMedia(a);
-        start();
-      } catch {
-        give();
-      }
-    };
-    a.addEventListener('playing', () => {
-      clearTimeout(late);
-      if (!heard) ask('url/' + encodeURIComponent(s.stationuuid)).catch(() => {}); // the list counts how often each one is listened to
-      heard = true;
-      said.textContent = 'Playing now.';
-    });
-    a.addEventListener('ended', give);
-    a.addEventListener('error', () => {
-      if (over || lib || !a.getAttribute('src')) return;
-      if (isList(s) && !heard) library();
-      else give();
-    });
-    set(
-      stage,
-      a,
-      btn('Stop', () => idle(), 'sm', { 'aria-label': 'Stop: ' + name }),
-    );
-    said.textContent = 'Waiting for the station…';
-    if (isList(s) && !a.canPlayType('application/vnd.apple.mpegurl')) library();
-    else {
-      a.src = sound(s);
-      start();
-    }
-  }
-  idle();
-  el.stop = () => end && idle();
-  return el;
-}
+/** Tells the list that somebody listens: it counts how often each station is. */
+export const counted = s => ask('url/' + encodeURIComponent(s.stationuuid)).catch(() => {});

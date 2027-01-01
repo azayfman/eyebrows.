@@ -561,7 +561,7 @@ parts.push(
     );
     check(
       'it finds what only a report says',
-      /Older or small, 1[\s\S]*Gabon/.test(await find('whatsapp')),
+      /Nothing recent\.[\s\S]*Older or small, 1[\s\S]*Gabon/.test(await find('whatsapp')),
       await find('whatsapp'),
     );
     await find('');

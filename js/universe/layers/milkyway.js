@@ -190,6 +190,7 @@ export default {
     /* ---- what is loaded after the first picture ---- */
     let ready = false,
       photo = null, // the sharper photograph, see split()
+      disc = null, // what shared.uDisc shows
       fresh = false;
     const once = (material, target) => {
       paint(U, material, target);
@@ -217,6 +218,7 @@ export default {
         t,
       );
       sheet.dispose();
+      disc = t;
       shared.uDisc.value = t.texture;
       people(t.texture);
       shared.uNoise.value = noiseBox(U);
@@ -369,7 +371,6 @@ export default {
           generateMipmaps: true,
           minFilter: THREE.LinearMipmapLinearFilter,
         }),
-        old = shared.uDisc.value,
         m = new THREE.ShaderMaterial({
           uniforms: { a: { value: null }, to: { value: new THREE.Vector4() } },
           vertexShader: FLAT,
@@ -399,11 +400,37 @@ export default {
         await new Promise(r => setTimeout(r, 60)); // one large picture at a time, so that the flight does not stutter
       }
       m.dispose();
-      shared.uDisc.value = t.texture;
-      old.dispose();
+      change(t);
       finer = 2;
       U.wake();
     }
+    function change(to) {
+      shared.uDisc.value = to.texture;
+      disc.dispose();
+      disc = to;
+    }
+    /** It takes 90 MB. Who has been at home again for a while has the half as fine one. */
+    const outside = U.passing(300e3, () => {
+      const n = 2048,
+        t = new THREE.WebGLRenderTarget(n, n, {
+          depthBuffer: false,
+          generateMipmaps: true,
+          minFilter: THREE.LinearMipmapLinearFilter,
+        });
+      if (finer !== 2 || disc.width <= n) return;
+      once(
+        new THREE.ShaderMaterial({
+          uniforms: { a: { value: disc.texture } },
+          vertexShader: FLAT,
+          fragmentShader: 'uniform sampler2D a; varying vec2 u; void main(){ gl_FragColor = textureLod(a, u, 1.); }',
+          ...flat,
+        }),
+        t,
+      );
+      U.renderer.setRenderTarget(null);
+      change(t);
+      finer = 0;
+    });
     U.later = [...(U.later || []), more().catch(e => console.error('universe milky way', e))];
 
     /* ---- the item ---- */
@@ -520,6 +547,7 @@ export default {
         over.visible = w > 0;
         if (!over.visible) return;
         over.material.uniforms.w.value = w * (1 - 0.5 * on);
+        if (sun > 300) outside();
         if (!finer && sun > 300) U.finer = fine().catch(e => console.error('universe milky way', e));
         shared.uTrue.value = 1 - ramp(Math.log(200), Math.log(2500), Math.log(sun));
         const up = Math.abs(p[2] / 1000 - MID[2]),

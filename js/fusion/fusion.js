@@ -527,7 +527,7 @@ export async function fusion() {
       h(
         'p',
         { class: 'fine' },
-        `${plural(all.length, 'result')}${terms.length > 1 ? ' with all the words' : ''}${all.length > 1 ? ', newest first' : ''}.${miss.length ? ` ${plural(miss.length, 'source')} could not be searched.` : ''}`,
+        `${!all.length && older.length ? 'Nothing recent' : plural(all.length, 'result')}${terms.length > 1 ? ' with all the words' : ''}${all.length > 1 ? ', newest first' : ''}.${miss.length ? ` ${plural(miss.length, 'source')} could not be searched.` : ''}`,
       ),
       feedList(all, 'find ' + q, 30),
       older.length > 0 && [

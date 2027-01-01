@@ -26,6 +26,42 @@ const site = await serve(),
       { timeout: 60000 * WAIT },
     );
 
+/**
+ * What still holds the object that has a property of this name: the names on the shortest way from the page to it. For a failed test, so
+ * that it says what has to be let go of.
+ */
+async function heldBy(cdp, mark) {
+  const parts = [];
+  cdp.on('HeapProfiler.addHeapSnapshotChunk', e => parts.push(e.chunk));
+  await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+  const { snapshot, nodes, edges, strings } = JSON.parse(parts.join('')),
+    { node_fields: nf, edge_fields: ef, edge_types } = snapshot.meta,
+    [N, E] = [nf.length, ef.length],
+    [name, count] = ['name', 'edge_count'].map(x => nf.indexOf(x)),
+    [type, label, to] = ['type', 'name_or_index', 'to_node'].map(x => ef.indexOf(x)),
+    said = e => {
+      const t = edge_types[0][edges[e + type]];
+      return t === 'element' || t === 'hidden' ? edges[e + label] : strings[edges[e + label]];
+    },
+    first = new Map(),
+    from = new Map([[0, null]]);
+  for (let n = 0, e = 0; n < nodes.length; n += N) (first.set(n, e), (e += nodes[n + count] * E));
+  const line = [0];
+  for (const n of line)
+    for (let e = first.get(n), end = e + nodes[n + count] * E; e < end; e += E) {
+      if (edge_types[0][edges[e + type]] === 'weak') continue;
+      if (said(e) === mark) {
+        const way = [];
+        for (let at = n; from.get(at); at = from.get(at)[0])
+          way.unshift(`${strings[nodes[at + name]].slice(0, 60)} (${from.get(at)[1]})`);
+        return way.join(' > ');
+      }
+      const next = edges[e + to];
+      if (!from.has(next)) (from.set(next, [n, said(e)]), line.push(next));
+    }
+  return 'nothing any more';
+}
+
 /** On a phone it closes after 90 seconds out of sight, here after one. Nothing is built anew before the memory is looked at. */
 async function givenBack() {
   // the orbits of satellites are good for some weeks only: the page starts on the day that those in the repository are of
@@ -48,6 +84,7 @@ async function givenBack() {
   }
   await p.evaluate(s => {
     window.old = new WeakRef(document.querySelector(s).universe);
+    window.old.deref().markOfTheTest = true;
     location.hash = '#/map';
   }, SPACE);
   await p.waitForFunction(s => !document.querySelector(s), SPACE, { timeout: 20000 });
@@ -62,7 +99,11 @@ async function givenBack() {
       await p.waitForTimeout(250);
       held = await p.evaluate(() => !!window.old.deref());
     }
-    check('and nothing on the page holds its memory, although no other universe was built', !held);
+    check(
+      'and nothing on the page holds its memory, although no other universe was built',
+      !held,
+      held && (await heldBy(cdp, 'markOfTheTest')),
+    );
   }
   await p.evaluate(() => (location.hash = '#/astro/universe'));
   await stands(p);

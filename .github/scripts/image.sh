@@ -10,6 +10,8 @@ if [ "$BROWSER" = firefox ]; then want+=(pulseaudio pulseaudio-utils); fi
 for try in 1 2 3; do
   timeout --kill-after=10 100 bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends "$@"' _ "${want[@]}" > /dev/null && break
   echo "::warning::Try $try to install ${want[*]} did not work"
+  # the copy of Ubuntu's packages close to GitHub's machines is out of reach at times, and then the original is not
+  sed -i 's/azure\.archive\.ubuntu/archive.ubuntu/' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2> /dev/null
 done
 if [ "$BROWSER" = firefox ]; then
   pulseaudio --start --exit-idle-time=-1

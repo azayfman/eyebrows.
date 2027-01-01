@@ -49,7 +49,7 @@ export default {
         U.load('core/stars-hip.bin.gz?v=5'),
         U.load('core/stars-names.json.gz?v=7', 'json'),
         U.load('core/stars-index.json?v=7', 'json'),
-        U.load('core/stars-heat.json.gz?v=4', 'json'),
+        U.load('core/stars-heat.json.gz?v=5', 'json'),
       ]),
       names = renewed(list, index.late),
       field = starfield(U),

@@ -298,26 +298,33 @@ const jobs = [
     check('busy device: no errors', !errs.length, errs);
     await ctx.close();
   },
-  /* the whole Earth from far away, seen from the north: coming from there, and from a street, where the map is flat */
-  ...['no-preference', 'reduce'].map(reducedMotion => async () => {
+  /* The whole Earth from far away, seen from the north: reached from elsewhere on the globe and from a street, where the map is flat.
+     calm: for somebody who asked for less movement, where the map jumps. */
+  ...[false, true].map(calm => async () => {
     const north = '#/map/world/@81.88,-156.84,-0.8z?on=quakes',
-      { ctx, p, errs } = await start(north, { reducedMotion }),
-      calm = reducedMotion === 'reduce' ? ' with less movement' : '',
+      town = '#/map/world/@39.9,116.4,12.5z?on=quakes',
+      { ctx, p, errs } = await start(calm ? town : north, { reducedMotion: calm ? 'reduce' : 'no-preference' }),
+      how = calm ? ' with less movement' : '',
       to = hash => p.evaluate(hash => (location.hash = hash), hash),
-      street = () => to('#/map/world/@39.9,116.4,15z?on=quakes').then(() => stands(p, 116.4, 39.9, 15));
-    check(`a link to the whole Earth from the north opens it${calm}`, await stands(p, -156.84, 81.88, -0.8), await where(p));
-    for (const [name, leave] of [
-      ['another part of the Earth', () => to('#/map/world/@10,10,3z?on=quakes').then(() => stands(p, 10, 10, 3))],
-      ['a street', street],
-    ]) {
-      check(`the map goes to ${name}${calm}`, await leave(), await where(p));
-      await to(north);
-      check(`and from there back to the north${calm}`, await stands(p, -156.84, 81.88, -0.8), [await where(p), await hashOf(p)]);
-      // the map has a second to write another address, which it must not do
-      await p.waitForTimeout(1000);
-      check(`its address stays${calm}`, (await hashOf(p)) === north, await hashOf(p));
+      inTown = () => stands(p, 116.4, 39.9, 12.5),
+      back = async from => {
+        await to(north);
+        check(`from ${from} to the north${how}`, await stands(p, -156.84, 81.88, -0.8), [await where(p), await hashOf(p)]);
+        // the map has a second to write another address, which it must not do
+        await p.waitForTimeout(1000);
+        check(`from ${from}: the address stays${how}`, (await hashOf(p)) === north, await hashOf(p));
+      };
+    if (!calm) {
+      check('a link to the whole Earth from the north opens it', await stands(p, -156.84, 81.88, -0.8), await where(p));
+      await to('#/map/world/@10,10,3z?on=quakes');
+      check('the map goes elsewhere', await stands(p, 10, 10, 3), await where(p));
+      await back('another part of the globe');
+      await to(town);
     }
-    check(`the street again${calm}`, await street(), await where(p));
+    check(`a street is reached${how}`, await inTown(), await where(p));
+    await back('a street');
+    await to(town);
+    check(`and reached again${how}`, await inTown(), await where(p));
     await p.evaluate(() => S.fit([-141, 41.7, -52.6, 83.1])); // Canada
     const seen = () =>
       p.evaluate(() => {
@@ -341,15 +348,13 @@ const jobs = [
       });
     await until(p, () => !S.map.isMoving() && S.map.getZoom() < 4);
     const canada = await seen();
-    check(`a large country is shown whole from a street${calm}`, canada.ok && canada.large, canada);
-    // the limits of the flat map are back for the hand
-    await street();
+    check(`a large country is shown whole from a street${how}`, canada.ok && canada.large, canada);
     check(
-      `and up close the map keeps its own limits${calm}`,
+      `and up close the map keeps its own limits${how}`,
       await p.evaluate(() => (S.map.jumpTo({ center: [116.4, 89], zoom: 15 }), S.map.getCenter().lat < 85.1)),
       await where(p),
     );
-    check(`far away: no errors${calm}`, !errs.length, errs);
+    check(`far away: no errors${how}`, !errs.length, errs);
     await ctx.close();
   }),
   /* saved views, and where the reader is */

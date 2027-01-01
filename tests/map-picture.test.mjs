@@ -119,7 +119,19 @@ const jobs = [false, true].map(small => async () => {
     x = await read(p);
   check(on + 'the map itself is on it', x.map > 0.9 && x.orange > 0.00005, x);
   check(on + 'and under it light writing on a dark ground', x.t - x.foot > 90 && x.writing > 0.002 && x.ground > 0.7, x);
-  check(on + 'it tells the place, the time in world time, and the scale', /^United States\. .*\d{4}, \d\d:\d\d.*UTC.*Middle of the map: 40\.0\d*, -100\.0\d*\. North is up\. Scale bar: [\d,]+ km/.test(words), words); // prettier-ignore
+  check(on + 'it tells the place, the time in world time, and the scale', /^United States\. .*\d{4}, \d\d:\d\d.*UTC.*Middle of the picture: 4\d\.\d*, -\d+\.\d*\. North is up\. Scale bar: [\d,]+ km/.test(words), words); // prettier-ignore
+  /* the map keeps its centre between the panels, and the picture shows what is under them too */
+  const mid = await p.evaluate(() => {
+    const c = S.map.getCanvas(),
+      { lat, lng } = S.map.unproject([c.clientWidth / 2, c.clientHeight / 2]);
+    return [lat, lng];
+  });
+  const named = /picture: ([\d.-]+), ([\d.-]+)\. /.exec(words)?.slice(1).map(Number);
+  check(
+    on + 'the spot it names lies in its very middle',
+    named?.every((x, i) => Math.abs(x - mid[i]) < 1e-4),
+    [named, mid],
+  );
   check(on + 'the layers, and whose they are', /On the map: Earthquakes, USGS/.test(words), words);
   const credits = await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-inner').textContent);
   check(on + 'all credits of the map', credits.length > 10 && credits.split(' | ').every(t => words.includes(t)), [

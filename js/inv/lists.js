@@ -76,7 +76,8 @@ function joins(g, p) {
     if (at === null && isSpot(g) && (isSpot(p) || (!p.sure && p.kind !== 'topic' && !isForm(x))))
       return { kind: 'place', sure: false };
   }
-  if (isForm(x) && (g.kind === 'org' || !g.sure)) return { kind: 'org', sure: true };
+  // also a company that is called like its website: “Amazon.com, Inc.”
+  if (isForm(x) && (g.kind === 'org' || g.kind === 'domain' || !g.sure)) return { kind: 'org', sure: true };
   if (g.kind === 'person' && isTitle(x)) return { kind: 'person', sure: true };
   // “Bad Muskau, Germany”: a small place, or a company and where it is
   if (one && !g.sure && g.kind !== 'topic' && isSpot(p)) return { kind: 'place', sure: false };
@@ -104,12 +105,39 @@ function last(x) {
   // “Bayer AG” ends where its legal form stands, “Bank of Trinidad and Tobago” does not
   return two.length === 2 && two.every(clear) && (guess(y) === 'topic' || isFirm(two[0].x, true)) ? two : [look(y)];
 }
+/**
+ * “Siemens AG and Bosch GmbH”: two firms, because both end at their legal form. after: what stands behind the next comma, as the “Inc.” in
+ * “eBay Inc. and Amazon.com, Inc.”. “Müller GmbH & Co. KG” and “Roe Ltd and Sons Ltd” are one.
+ */
+function firms(x, after = '') {
+  for (const m of x.matchAll(/\s+(?:and|und|&)\s+(?=\S)/gi)) {
+    const [a, b] = [x.slice(0, m.index), x.slice(m.index + m[0].length)];
+    if (isFirm(a, true) && !KIN.test(b) && !isForm(b.split(/\s/)[0]) && (isFirm(b, true) || (after && isForm(after))))
+      return [a, ...firms(b, after)];
+  }
+  return [x];
+}
+const KIN = /^(?:co|cie|sons?|brothers|partners|associates|affiliates|subsidiar(?:y|ies))\b/i;
+/** “Acme, Inc. and Example, LLC”: one company ends at its legal form, and the next begins behind “and”. “Roe, Co. and Sons, Ltd” is one. */
+function between(x) {
+  const [, form, next] = x.match(/^(\S+)\s+(?:and|und)\s+(.+)$/i) || [];
+  return form && isForm(form) && !isForm(next) && !KIN.test(next) ? [form, next] : [x];
+}
 /** The things between the commas of a text, or the whole text. */
 function byComma(s, as) {
   const all = cut(s, ','),
     whole = { x: s, kind: guess(s), parts: [s] };
   if (all.length < 2) return [all.length ? { ...whole, x: all[0], kind: guess(all[0]) } : whole];
-  const l = [...all.slice(0, -1).map(look), ...last(all.at(-1))];
+  const l = [
+    ...all
+      .slice(0, -1)
+      .flatMap((x, i) => between(x).flatMap((y, k, two) => firms(y, k === two.length - 1 ? all[i + 1] : '')))
+      .map(look),
+    ...firms(bare(all.at(-1)))
+      .slice(0, -1)
+      .map(look),
+    ...last(firms(bare(all.at(-1))).at(-1)),
+  ];
   if (l.every(p => p.kind === 'event')) return l;
   if ((BY_FORM.has(whole.kind) && whole.kind !== 'url') || (whole.kind === 'place' && parseCoords(s))) return [whole];
   const out = [];
@@ -169,6 +197,7 @@ export function things(line, as) {
     .replace(/[,;\s]+$/, '');
   if (!s) return [];
   const one = [{ x: s, kind: as || guess(s) }];
+  if (!/[,;\t]/.test(s) && (!as || as === 'org') && firms(s).length > 1) return firms(s).map(x => ({ x, kind: 'org' }));
   if (!/[,;\t]/.test(s) || parseCoords(s)) return one;
   const plain = l => l.map(({ x, kind }) => ({ x, kind: as || kind }));
   if (PLAIN.has(as)) {

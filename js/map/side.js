@@ -13,7 +13,8 @@ const vec = ({ lat, lon }) => [
     const l = Math.hypot(...a);
     return l > 1e-9 ? a.map(x => x / l) : null;
   },
-  spot = ([x, y, z]) => ({ lat: Math.asin(z) / RAD, lon: Math.atan2(y, x) / RAD });
+  // never the very pole: every way from there leads to the south, and the map would stop somewhere beside it
+  spot = ([x, y, z]) => ({ lat: Math.max(-89.9, Math.min(89.9, Math.asin(z) / RAD)), lon: Math.atan2(y, x) / RAD });
 /* The one that is furthest from c. */
 const furthest = (c, l) => l.reduce((a, b) => (dot(c, b) < dot(c, a) ? b : a));
 /* The middle of the smallest circle around points that fit on one half of the Earth: it goes to the furthest one in ever smaller steps. */
@@ -72,31 +73,62 @@ export function bestSide(places) {
     }
   return told(all.map(v => dot(best.c, v) >= least));
 }
-/**
- * The zoom that shows these places as large as they fit, with `at` in the middle. room: { left, top, right, bottom }, the pixels that are
- * free on each side of the middle. eye: how many pixels the eye is away from the ground.
- */
-export function zoomOn(places, at, room, eye) {
+/* Where the map draws these places with `at` in the middle: gives a function of the zoom that tells for each one how many pixels it is to
+   the right of the middle and above it, or null when it is behind the globe or pressed flat at its edge. */
+function drawn(places, at, eye) {
   const c = vec(at),
     east = [-Math.sin(at.lon * RAD), Math.cos(at.lon * RAD), 0],
     north = [c[1] * east[2] - c[2] * east[1], c[2] * east[0] - c[0] * east[2], c[0] * east[1] - c[1] * east[0]],
     l = places.map(p => {
       const v = vec(p);
       return [dot(v, east), dot(v, north), dot(v, c)];
-    }),
-    fits = zoom => {
-      // the map draws the Earth so large that lengths in the middle are those of a flat map of this zoom
-      const R = (512 * 2 ** zoom) / (2 * Math.PI) / Math.cos(at.lat * RAD),
-        edge = Math.cos(Math.acos(R / (R + eye)) - 4 * RAD);
-      return l.every(([x, y, z]) => {
-        const k = (eye * R) / (eye + R * (1 - z));
-        return z > edge && x * k > -room.left && x * k < room.right && y * k < room.top && y * k > -room.bottom;
-      });
-    };
+    });
+  return zoom => {
+    // the map draws the Earth so large that lengths in the middle are those of a flat map of this zoom
+    const R = (512 * 2 ** zoom) / (2 * Math.PI) / Math.cos(at.lat * RAD),
+      edge = Math.cos(Math.acos(R / (R + eye)) - 4 * RAD);
+    return l.map(([x, y, z]) => {
+      const k = (eye * R) / (eye + R * (1 - z));
+      return z > edge ? [x * k, y * k] : null;
+    });
+  };
+}
+/**
+ * The zoom that shows these places as large as they fit, with `at` in the middle. room: { left, top, right, bottom }, the pixels that are
+ * free on each side of the middle. eye: how many pixels the eye is away from the ground.
+ */
+export function zoomOn(places, at, room, eye) {
+  const spots = drawn(places, at, eye),
+    fits = zoom => spots(zoom).every(p => p && p[0] > -room.left && p[0] < room.right && p[1] < room.top && p[1] > -room.bottom);
   let [low, high] = [-1, 16];
   for (let i = 0; i < 30; i++) {
     const z = (low + high) / 2;
     fits(z) ? (low = z) : (high = z);
   }
   return low;
+}
+/* Places along the edge of a box. On the globe its sides are curved, and reach further than straight lines between its corners. */
+function edgeOf([w, s, e, n]) {
+  const at = (i, j) => ({ lat: s + ((n - s) * j) / 8, lon: w + ((e < w ? e + 360 - w : e - w) * i) / 8 }),
+    l = [];
+  for (let i = 0; i <= 8; i++) l.push(at(i, 0), at(i, 8), at(0, i), at(8, i));
+  return l;
+}
+/** Whether a box is so large that it looks quite different on the globe than on a flat map. */
+export const isWide = b => bestSide(edgeOf(b)).reach > 12;
+/** How the globe shows a box as large as it fits, in the middle of the room: { at, zoom }. room, eye: as in zoomOn(). */
+export function boxOn(b, room, eye) {
+  const edge = edgeOf(b),
+    lon = edge[16].lon, // half way from west to east
+    { at, seen } = bestSide(edge);
+  let best = { at, zoom: zoomOn(seen, at, room, eye), off: Infinity }; // when no side shows all of it
+  // the middle is looked for along that line, until there is as much room above the box as below it
+  for (let lat = Math.max(-84, b[1]); lat <= Math.min(84, b[3]); lat++) {
+    const at = { lat, lon },
+      zoom = zoomOn(edge, at, room, eye),
+      y = drawn(edge, at, eye)(zoom).map(p => (p ? p[1] : NaN)),
+      off = Math.abs(room.top - Math.max(...y) - (room.bottom + Math.min(...y)));
+    if (off < best.off) best = { at, zoom, off };
+  }
+  return best;
 }

@@ -159,6 +159,50 @@ const many = (on, opts, n) => async () => {
   await p.evaluate(async () => (await import('./js/inv/desk.js')).ask('case', 'over'));
   check(on + 'nor does a number stay for an item that is watched no more', await gone());
 };
+/* “Show” on any screen, also when Investigate was open before: the case is there, its address too, and “back” leads to where one was */
+const fromAnywhere = (on, opts) => async () => {
+  const ctx = await context(br, opts),
+    { p, errs } = await open(ctx, base, '#/investigate/graph');
+  all.push([ctx, errs]);
+  await p.waitForSelector('.desk.graph canvas', { timeout: 30000 * SLOW });
+  for (const [area, hash] of [
+    ['cameras', '#/cameras'],
+    ['map', '#/map/world'],
+    ['investigate', '#/investigate/evidence'],
+    ['investigate', '#/investigate/graph'],
+  ]) {
+    await p.evaluate(h => (location.hash = h), hash);
+    await p.waitForFunction(
+      ([a, h]) => document.body.dataset.area === a && (a === 'investigate') === !!document.querySelector('#view .caseid') && location.hash.startsWith(h), // prettier-ignore
+      [area, hash],
+      { timeout: 30000 * SLOW },
+    );
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        W = await import('./js/inv/watch.js'),
+        { toast } = await import('./js/core/dom.js');
+      await G.fresh();
+      const n = G.add('domain', 'watched.example');
+      n.changes = [{ t: Date.now(), changed: true, what: 'Changed: IP address 192.0.2.1 to 192.0.2.77.' }];
+      G.M.c.targets = [n.id];
+      G.changed();
+      await G.flush();
+      localStorage['hb.watch.new'] = JSON.stringify({ [G.M.c.id]: [n.id] });
+      dispatchEvent(new Event('hb:watched'));
+      toast('Watched items: 1 of 1 changed', undefined, { t: 'Show', run: () => W.show(G.M.c.id) }); // as a check ends
+    });
+    await count(p).waitFor();
+    await p.locator('#toasts button:text-is("Show")').click();
+    await p.locator('.watchbox .newtag').waitFor({ timeout: 15000 * SLOW });
+    const at = await p.evaluate(() => [location.hash, document.body.dataset.area]);
+    check(`${on}“Show” leads from ${hash} to the case desk`, at.join() === '#/investigate/case,investigate', at);
+    const gone = p.waitForFunction(() => !document.querySelector('nav .investigate .count'), null, { timeout: 15000 * SLOW });
+    check(`${on}and the number goes away (${hash})`, await gone.then(() => true, () => false)); // prettier-ignore
+  }
+  await p.goBack();
+  await p.waitForFunction(() => location.hash === '#/investigate/graph');
+  check(on + '“back” leads to where one was', true);
+};
 const silent = async () => {
   const ctx = await context(br, { answers: { 'dns.google': { status: 503, body: 'x' }, 'cloudflare-dns.com': { status: 503, body: 'x' } } }), // prettier-ignore
     { p, errs } = await open(ctx, base, '#/investigate/graph');
@@ -193,6 +237,8 @@ await together(
     rounds(phone),
     many('phone: ', phone, 30),
     many('low window: ', { viewport: { width: 1280, height: 620 } }, 16),
+    fromAnywhere('', {}),
+    fromAnywhere('phone: ', phone),
     silent,
   ],
   e => check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' ')),

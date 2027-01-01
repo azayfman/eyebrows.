@@ -29,6 +29,7 @@ import {
   PLACES,
   SAME,
   NEARER,
+  SKINS,
   SLIPS,
   SPEED,
 } from './milkyway-known.mjs';
@@ -314,6 +315,11 @@ const skins = new Map(
     return n ? [[+n, { png: r.PNG, at: [sexa(r['_RA.icrs'], 15), sexa(r['_DE.icrs'])] }]] : [];
   }),
 );
+// parsecs to shed skins, from their light and their width: Bucciarelli and Stanghellini 2023, then Stanghellini & Haywood 2010
+const shed = new Map([
+  ...table('stanghellini', 'RG').map(r => [r.PNG, { pc: num(r.d) * 1000, size: num(r.theta) / 3600 }]),
+  ...table('bucciarelli', 'Vpec').map(r => [r.PNG, { pc: num(r.Dist) }]),
+]);
 for (const r of table('sharpless')) {
   const n = +r.Sh2,
     { at, size } = regions.get(n),
@@ -323,7 +329,11 @@ for (const r of table('sharpless')) {
     const great = LIST.find(g => apart(skin.at, [g.ra, g.dec]) < 0.02)?.id,
       same = great || (dying.some(r => r.PNG === skin.png) && 'PNG' + skin.png);
     if (same) later.push([same, 'Sh2-' + n, 'Sharpless ' + n]);
-    if (same) continue;
+    const id = 'Sh2-' + n,
+      shell = SKINS.includes(n) && (shed.get(skin.png) || {});
+    if (shell)
+      add(id, 'Sharpless ' + n, [id, 'PN G' + skin.png], KIND.planetary, skin.at, shell.pc, HOW.light, shell.size || size);
+    if (same || shell) continue;
   }
   let pc = far.get(n) || (!groupAt(at) && along.get(n)),
     how = starry.has(n) ? HOW.star : HOW.measured;
@@ -480,12 +490,7 @@ for (const r of table('green')) {
   );
 }
 
-// shed skins of dying stars: Chornay & Walton 2021 with distances from Gaia, for the others from their light and width: Bucciarelli and
-// Stanghellini 2023, then Stanghellini & Haywood 2010
-const shed = new Map([
-  ...table('stanghellini', 'RG').map(r => [r.PNG, num(r.d) * 1000]),
-  ...table('bucciarelli', 'Vpec').map(r => [r.PNG, num(r.Dist)]),
-]);
+// shed skins of dying stars: Chornay & Walton 2021 with distances from Gaia, for the others from their light and width
 const grown = new Map(), // "PNG" and the number -> the id under which it is here
   led = new Set(); // those that stand where their star stands
 for (const r of dying) {
@@ -497,7 +502,7 @@ for (const r of dying) {
   if (own) own.done = true;
   // the brightest 95 of 100 are between 0.05 and 0.6 parsecs in radius
   const got = num(r.rcomb),
-    lit = shed.get(r.PNG.trim()),
+    lit = shed.get(r.PNG.trim())?.pc,
     cloud = apart(at, SMC) < 2 ? 62440 : 0,
     // where nobody has measured the nebula, its star tells more than its light; and what is measured is the star of Gaia
     near = (!got || star?.gaia) && star && !moving.has(star) ? star.d : 0,
@@ -657,13 +662,19 @@ for (const o of all) o.pc = round(o.pc, o.how === HOW.star || o.ids.some(id => l
       clouds.get(id) ||
       clouds.get(SAME[id]) ||
       clouds.get(LIST.find(g => [...g.also, ...(names[g.id] || [])].includes(id.replace(/^vdB/, 'vdB ')))?.id),
-    wrong = [];
+    wrong = [],
+    /** Star -> what it stands in, for its facts. */
+    as = new Map(),
+    put = (o, c) => {
+      o.d = c.pc;
+      as.set(o, c.id ? 'nebula' : 'cluster');
+    };
   for (const [o, id] of moving) {
     const c = cloud(id);
     if (!c) throw new Error(`No nebula or cluster ${id} for the star ${o.id}`);
     // a slip in the list would show here
     if (off(o, c.to) > Math.max(0.05, c.deg * 1.35)) wrong.push(`${o.id} is not in ${id}`);
-    o.d = c.pc;
+    put(o, c);
     if (clouds.get(c.id) === c) linked.push([o, id]);
   }
   // those that Foster and Brunt name. Gaia is easily wrong by a tenth at ten thousand light years, which is many times the width of a cloud;
@@ -673,7 +684,7 @@ for (const o of all) o.pc = round(o.pc, o.how === HOW.star || o.ids.some(id => l
       const c = cloud('Sh2-' + n);
       if (!c || moving.has(o) || Math.abs(o.d - c.pc) > c.pc * Math.min(0.3, Math.max(0.05, c.pc / 1e4))) continue;
       if (o.gaia && Math.abs(o.d - c.pc) > c.r) o.name = o.titles[0] || 'Star in ' + c.name;
-      if (Math.abs(o.d - c.pc) > c.r) o.d = c.pc;
+      if (Math.abs(o.d - c.pc) > c.r) put(o, c);
       if (o.name) o.also = o.titles.slice(1);
       linked.push([o, 'Sh2-' + n]);
     }
@@ -703,7 +714,7 @@ for (const o of all) o.pc = round(o.pc, o.how === HOW.star || o.ids.some(id => l
     }
   }
   if (wrong.length) throw new Error(`${wrong.length} stars and nebulae: \n` + [...new Set(wrong)].join('\n'));
-  console.log(...stars.write(), 'stars of Hipparcos and of Gaia moved into their nebulae and clusters');
+  console.log(...stars.write(as), 'stars of Hipparcos and of Gaia moved into their nebulae and clusters');
 }
 
 const rows = all

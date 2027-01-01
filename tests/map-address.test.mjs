@@ -29,6 +29,15 @@ const { check, done } = checks('map address');
     [hash, back],
   );
   check('and written again it is the same', viewAddress('world', back) === hash, [hash, viewAddress('world', back)]);
+  // the whole Earth seen from the north, on a phone or in a small window
+  for (const zoom of [-0.8, -2.5, 0, 0.9]) {
+    const far = { lat: 81.88, lon: -156.84, zoom, bearing: 0 },
+      hash = viewAddress('world', { view: far });
+    check(`from as far away as ${zoom} too`, JSON.stringify(readView(hash)?.view) === JSON.stringify(far), [
+      hash,
+      readView(hash),
+    ]);
+  }
   check(
     'without a view it still holds the layers',
     viewAddress('economy', { on: [] }) === '#/map/economy/@?on=' && readView('#/map/economy/@?on=').on.length === 0,
@@ -39,6 +48,8 @@ const { check, done } = checks('map address');
       !readView('#/map/crime/51.5,-0.1,London') &&
       !readView('#/cameras') &&
       !readView('#/map/world/@951,7,3z').view &&
+      !readView('#/map/world/@51,7,3-4z').view &&
+      !readView('#/map/world/@51,7,-50z').view &&
       !readView('#/map/world/@hello').view,
   );
   check(
@@ -287,6 +298,60 @@ const jobs = [
     check('busy device: no errors', !errs.length, errs);
     await ctx.close();
   },
+  /* the whole Earth from far away, seen from the north: coming from there, and from a street, where the map is flat */
+  ...['no-preference', 'reduce'].map(reducedMotion => async () => {
+    const north = '#/map/world/@81.88,-156.84,-0.8z?on=quakes',
+      { ctx, p, errs } = await start(north, { reducedMotion }),
+      calm = reducedMotion === 'reduce' ? ' with less movement' : '',
+      to = hash => p.evaluate(hash => (location.hash = hash), hash),
+      street = () => to('#/map/world/@39.9,116.4,15z?on=quakes').then(() => stands(p, 116.4, 39.9, 15));
+    check(`a link to the whole Earth from the north opens it${calm}`, await stands(p, -156.84, 81.88, -0.8), await where(p));
+    for (const [name, leave] of [
+      ['another part of the Earth', () => to('#/map/world/@10,10,3z?on=quakes').then(() => stands(p, 10, 10, 3))],
+      ['a street', street],
+    ]) {
+      check(`the map goes to ${name}${calm}`, await leave(), await where(p));
+      await to(north);
+      check(`and from there back to the north${calm}`, await stands(p, -156.84, 81.88, -0.8), [await where(p), await hashOf(p)]);
+      // the map has a second to write another address, which it must not do
+      await p.waitForTimeout(1000);
+      check(`its address stays${calm}`, (await hashOf(p)) === north, await hashOf(p));
+    }
+    check(`the street again${calm}`, await street(), await where(p));
+    await p.evaluate(() => S.fit([-141, 41.7, -52.6, 83.1])); // Canada
+    const seen = () =>
+      p.evaluate(() => {
+        const c = S.covered(),
+          { clientWidth: w, clientHeight: t } = S.map.getCanvas(),
+          at = [
+            [-141, 41.7],
+            [-96.8, 41.7],
+            [-52.6, 41.7],
+            [-141, 83.1],
+            [-96.8, 83.1],
+            [-52.6, 83.1],
+          ].map(q => S.map.project(q));
+        return {
+          ok: at.every(({ x, y }) => x > c.left && x < w - c.right && y > 0 && y < t - c.bottom),
+          large: Math.max(...at.map(q => q.x)) - Math.min(...at.map(q => q.x)) > (w - c.left - c.right) * 0.8,
+          at: at.map(q => [Math.round(q.x), Math.round(q.y)].join()),
+          size: [w, t],
+          c,
+        };
+      });
+    await until(p, () => !S.map.isMoving() && S.map.getZoom() < 4);
+    const canada = await seen();
+    check(`a large country is shown whole from a street${calm}`, canada.ok && canada.large, canada);
+    // the limits of the flat map are back for the hand
+    await street();
+    check(
+      `and up close the map keeps its own limits${calm}`,
+      await p.evaluate(() => (S.map.jumpTo({ center: [116.4, 89], zoom: 15 }), S.map.getCenter().lat < 85.1)),
+      await where(p),
+    );
+    check(`far away: no errors${calm}`, !errs.length, errs);
+    await ctx.close();
+  }),
   /* saved views, and where the reader is */
   async () => {
     const { ctx, p, errs } = await start('#/map/world'),

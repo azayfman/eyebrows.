@@ -210,7 +210,14 @@ export function readingOf(img, add) {
           say(
             `Read with ${t.sure}% certainty. `,
             t.sure < 75 ? 'Check each letter against the picture, and correct it here. ' : 'Check it against the picture. ',
+            t.missed.length
+              ? `Words may be missing: another try also read ${t.missed
+                  .slice(0, 6)
+                  .map(w => `“${w}”`)
+                  .join(', ')}. `
+              : '',
             'Select a part of it to use only that part.',
+            marked ? '' : ' In a whole picture words are easily left out: draw a box close round a sign to read all of it.',
           );
           found.append(textRow(t));
         } else
@@ -218,7 +225,7 @@ export function readingOf(img, add) {
             codes.length
               ? 'No text was found besides the code.'
               : marked
-                ? 'Nothing could be read there. Draw the box close round one line of text, turn the picture until the text is upright, or choose another writing.'
+                ? 'Nothing could be read there. Draw the box close round one line of text, press Turn if the text lies on its side, or choose another writing.'
                 : 'Nothing could be read for sure. Draw a box close round the text and read again.',
           );
         out.scrollIntoView({ block: 'nearest' });
@@ -307,7 +314,13 @@ export function readingOf(img, add) {
                 say,
                 l.length
                   ? [
-                      h('p', { class: 'note' }, 'Press a place to see it in Geolocation:'),
+                      h(
+                        'p',
+                        { class: 'note' },
+                        l.silent
+                          ? 'The place search gave no answer, so these are only guesses from the list in the app, which has cities and little else. Try again later, or press one to see it in Geolocation:'
+                          : 'Press a place to see it in Geolocation:',
+                      ),
                       h(
                         'ul',
                         { class: 'found' },

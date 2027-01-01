@@ -47,22 +47,40 @@ const asksFor = l =>
 const inText = r => [
   ...new Set([...(r.links || []), ...(String(r.text || r.t || '').match(/https?:\/\/[^\s<>"“”]+/g) || [])].map(u => linkOf(u.replace(/[.,;:!?)\]…]+$/, '')))),
 ].filter(Boolean); // prettier-ignore
+/**
+ * The addresses that an account attaches to posts about different things, such as a page with all warnings of a state or all victims of
+ * a gang, as “account address”. Two posts can be about one article: then they do not begin with the same words, as those of a robot do:
+ * “Flash Flood Warning for Kern County” and “Flood Warning for Inyo County” have two of their first three words in common.
+ */
+function overviews(rows, key) {
+  const texts = new Map(),
+    begin = t => [...new Set(t.split(' '))].slice(0, 3),
+    alike = ([a, b]) => begin(a).filter(w => begin(b).includes(w)).length > 1;
+  for (const r of rows) {
+    const a = linkOf(r.link),
+      t = bare(r.text || r.t);
+    if (a && r.who && t && !isOne(a)) (texts.get(key(r, a)) || texts.set(key(r, a), new Set()).get(key(r, a))).add(t);
+  }
+  return new Set([...texts].filter(([, s]) => s.size > 2 || (s.size > 1 && alike([...s]))).map(x => x[0]));
+}
 /** One row for everything that says the same or points to the same page: [{ ...first, same: [the others] }], in the given order. */
 export function folded(rows) {
   // what an account writes under everything it posts, such as the map of its robot, says nothing about one post
-  const under = new Map(),
+  const key = (r, a) => `${r.site || ''} ${r.who || r.s || ''} ${a}`,
+    under = new Map(),
+    many = overviews(rows, key),
     named = new Map(
       rows.map(r => {
         const l = inText(r),
           main = linkOf(r.link);
         for (const a of l) {
-          const k = `${r.site || ''} ${r.who || r.s || ''} ${a}`;
+          const k = key(r, a);
           (under.get(k) || under.set(k, new Set()).get(k)).add(bare(r.text || r.t));
         }
         return [r, [main, ...l.filter(a => a !== main)]];
       }),
     ),
-    own = (r, a) => under.get(`${r.site || ''} ${r.who || r.s || ''} ${a}`)?.size > 1,
+    own = (r, a) => under.get(key(r, a))?.size > 1,
     // and what many accounts write under posts about different pages, such as the form of a service, says nothing about any of them
     beside = new Map(), // address in a text -> what else each post that names it points to, in all ways to write it
     everybodys = a => beside.get(a)?.some((x, _, [first]) => !x.some(w => first.includes(w))),
@@ -78,7 +96,9 @@ export function folded(rows) {
   const mine = r => {
       const [main, ...rest] = named.get(r);
       // a list of many things is none of them
-      return [main, ...(rest.length < 3 ? rest.filter(a => !own(r, a) && !everybodys(a)) : [])].filter(Boolean);
+      return [!many.has(key(r, main)) && main, ...(rest.length < 3 ? rest.filter(a => !own(r, a) && !everybodys(a)) : [])].filter(
+        Boolean,
+      );
     },
     // what an address asks for can be anything, so it only counts when it is the number of a page that another post names
     numbers = new Set(rows.flatMap(mine).map(numberOf).filter(Boolean));
@@ -86,7 +106,8 @@ export function folded(rows) {
     const text = bare(r.text || r.t),
       links = mine(r),
       keys = [
-        ...(text.length > 11 ? ['t' + text] : []),
+        // one site leaves out the end of a line that another one keeps: “Example HealthMore at”
+        ...(text.length > 11 ? ['t' + text.replaceAll(' ', '')] : []),
         ...links.map(a => 'l' + a),
         ...links.flatMap(a => [numberOf(a), ...asksFor(a).filter(n => numbers.has(n))].filter(Boolean)).map(n => 'n' + n),
       ],

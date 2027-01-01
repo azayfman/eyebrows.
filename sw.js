@@ -56,6 +56,7 @@ const FILES = [
   'js/core/numbers.js',
   'js/core/othernames.js',
   'js/core/placebox.js',
+  'js/core/position.js',
   'js/core/saver.js',
   'js/core/sealed.js',
   'js/core/store.js',
@@ -135,6 +136,7 @@ const FILES = [
   'js/inv/itemside.js',
   'js/inv/jobbar.js',
   'js/inv/jobs.js',
+  'js/inv/endings.js',
   'js/inv/kinds.js',
   'js/inv/linkform.js',
   'js/inv/letters.js',
@@ -192,9 +194,11 @@ const FILES = [
   'js/map/fresh.js',
   'js/map/glow.js',
   'js/map/weather.js',
+  'js/map/whereami.js',
   'js/map/layers.js',
   'js/map/layerfind.js',
   'js/map/map.js',
+  'js/map/marks.js',
   'js/map/outages.js',
   'js/map/packed.js',
   'js/map/measure.js',
@@ -208,9 +212,12 @@ const FILES = [
   'js/map/play.js',
   'js/map/aloft.js',
   'js/map/photos.js',
+  'js/map/pickspot.js',
+  'js/map/picture.js',
   'js/map/planes.js',
   'js/map/radio.js',
   'js/map/radiobar.js',
+  'js/map/room.js',
   'js/map/route.js',
   'js/map/send.js',
   'js/map/side.js',
@@ -237,6 +244,7 @@ const FILES = [
 // Those of the Universe wait until somebody has opened it, and some libraries until they are used: see later().
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
+  'js/core/isles.js', // small islands and tips of land, for the same
   'js/core/districts.js', // names that are parts of a city
   'js/core/regions.js', // names of states, seas and deserts for the search
   'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude

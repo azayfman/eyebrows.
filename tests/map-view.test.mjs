@@ -333,10 +333,15 @@ const jobs = [
     await until(p, () => S.data.quakes);
     await p.evaluate(() => S.choose('quakes', S.data.quakes.rows[2]));
     await until(p, () => /Depth/.test(document.querySelector('.panel:has(.seltitle)')?.textContent));
-    const was = [await scale(), await card()];
+    const was = [await scale(), await card()],
+      news = () => p.locator('.panel', { has: p.getByRole('heading', { name: 'News and alerts' }) }).innerText();
+    await until(p, () => / km [NSEW]/.test(document.body.innerText));
+    const list = [await news()];
     check('a map in kilometres', /\sk?m$/.test(was[0]) && /10 km/.test(was[1]), was);
     await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
     const is = [await scale(), await card()];
+    list.push(await news());
+    check('the news do so as well', / \d+ km [NSEW]/.test(list[0]) && / [\d.]+ mi [NSEW]/.test(list[1]) && !/ \d+ km [NSEW]/.test(list[1]), list); // prettier-ignore
     check('the scale bar and what is selected change to miles at once', /\s(mi|ft)$/.test(is[0]) && /6\.2 mi/.test(is[1]), is);
     await p.getByRole('button', { name: 'Measure distance and area' }).click();
     for (const x of [600, 700]) await p.locator('.maplibregl-canvas').click({ position: { x, y: 400 } });

@@ -280,7 +280,9 @@ export default {
     /** The second sun of a pair, where the catalogue has one. */
     function couple(s) {
       if (!s.pair || s.pair_) return;
-      const [both, days, a, e, i, name, m, r, teff, w = 90, seen] = s.pair,
+      const [both, days, a, e, i, name, m, r, teff, angle, seen] = s.pair,
+        // in the rows of the catalogue the spectrum stands in this place, and an angle only in those that were written by hand
+        w = typeof angle === 'number' ? angle : 90,
         sun = s.star_,
         rnd = dice('pair ' + s.name),
         mass = m || sun.mass * (0.3 + 0.5 * rnd()),

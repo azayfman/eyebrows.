@@ -5,14 +5,52 @@ What the part `stars` draws, where its numbers come from, and how to build its f
 ## What is real and what is generated
 
 - **Every point in the star field is a real star at its real place**: 117,732 of the Hipparcos catalogue with the best distances there are, about 5,000 more with a name of their own (close neighbours, stars with planets, record holders) and 3.4 million of Gaia. From the Sun nothing is missing down to about magnitude 12, and within 100 parsecs (326 light years) nearly everything that Gaia has measured is there, down to the smallest red dwarfs and the white dwarfs.
-- **Distance, brightness, temperature** are measured. **Size and mass** are measured where a star has an entry in `stars-text.mjs` or in the list of stars with planets, otherwise they follow from light and temperature, and the facts say so. **Light**: where the size is known, all the light a star gives follows from size and temperature, because dust hides most of it for far stars and the hottest and coolest ones shine mostly in colours that no eye sees. For the others the row says "Light that gets through to us". Two stars of constellations have no usable measured distance (HIP 5165 and 89341); theirs is estimated from type and brightness.
+- **Distance, brightness, temperature** are measured. **Size and mass** are measured where a star has an entry in `stars-text.mjs` or in the list of stars with planets, otherwise they follow from light and temperature, and the facts say so. **Light**: where the size is known, all the light a star gives follows from size and temperature, because dust hides most of it for far stars and the hottest and coolest ones shine mostly in colours that no eye sees. For the others the row says "Light that gets through to us". Two stars of constellations have no usable measured distance (HIP 5165 and 89341); theirs is estimated from type and brightness, and their facts say so.
+- **Temperature** comes from the type and the colour of a star together, by the rule below. Colour on the screen, temperature, size and type in the facts all follow from it. Of some 740 stars nobody can tell how hot they are: these have no number for temperature, size, mass and light.
 - **What a star looks like close by is generated** from its kind, temperature and size: `look/star.js`. The Sun has its true size, axis and speed; its pattern is generated too.
 - **Constellations**: lines between the real places of their stars, so a figure comes apart when one flies past it. Borders: the official ones of 1930, only for the constellation that is chosen.
 - **Globular clusters**: place, distance, core, half-light radius, edge, mass, light and metals are measured. Their stars are generated from these: as many as can be told apart at that distance, while a soft glow keeps the light of the others and fades when the stars stand apart. In a crowd every star is drawn up to 3.8 magnitudes fainter than it is, or the middle would burn out (`shift` in `starfield.js`).
 - **Open clusters**: place, size, age and number of stars come from a catalogue. Their bright members are real stars of Gaia; the faint ones (below magnitude 12 seen from here) are generated. Two star clouds are too large and too far for single stars of the catalogue: M24 and NGC 206 in the Andromeda Galaxy (`loose` in `stars-clusters.mjs`), all their stars are generated.
-- **What belongs together**: a star that is known to be a member of a cluster or a nebula stands at its distance, since a measured parallax at a few thousand light years can be hundreds of light years off (`INSIDE` in `stars-clusters.mjs`, `PLACED` in `stars-text.mjs`). Young clusters whose distance Gaia does not confirm, and the stars that light a nebula or have thrown it off (see `docs/universe/milkyway.md`), are moved into it by `milkyway.mjs`, which has to run after `stars.mjs`.
+- **What belongs together**: a star that is known to be a member of a cluster or a nebula stands at its distance, since a measured parallax at a few thousand light years can be hundreds of light years off (`INSIDE` in `stars-clusters.mjs`, `PLACED` in `stars-text.mjs`). Young clusters whose distance Gaia does not confirm, and the stars that light a nebula or have thrown it off (see `docs/universe/milkyway.md`), are moved into it by `milkyway.mjs`, which has to run after `stars.mjs`. The facts of such a star say "(as far as the nebula it belongs to)" or "cluster" behind the distance, and those of the Magellanic Clouds "(as far as the small galaxy it belongs to)". Stars that only went nearer to their cluster, as far as the error of their own distance allows, count as measured.
 
 Gaia measures directions far better than distances. A cluster at 6,000 light years would therefore be drawn out into a needle that points at the Sun. Stars in front of a known cluster whose distance fits within its error are moved to it as far as that error allows; their place in our sky does not change.
+
+## How hot a star is
+
+The first version took the colour of Hipparcos for most stars. For 346 of them that temperature was more than 1.6 times off the one of their type: HIP 11818, a white star of type A, had 21,700 K. The reasons: the colour of Hipparcos is useless for some hundred faint or double stars; dust makes far stars red, supergiants above all; some types are old slips, or belong to the other star of a pair; and the coolest giants look too blue.
+
+`scripts/universe/stars-heat.mjs` now compares type and colour (that of Gaia, which is four times as good; that of Hipparcos where a bright star blinds Gaia).
+
+- **Closer than 1.25 times:** they agree, and the colour gives the number. For hot stars (O and B), the brightest ones, supergiants and red giants it is the type, because their colour tells little.
+- **Hotter than its type:** the colour is right. Dust makes no star bluer. Only giants of type M5 and later go by their type.
+- **Cooler than its type:** dust or a wrong type. Gaia's spectra vote, because dust does not move the lines in them. Supergiants and hot stars keep their type unless the votes are clearly against it. Within 2,300 light years the colour of other stars wins when nothing speaks for the type.
+- **Nothing decides it**, or it is a Wolf-Rayet star (no colour tells how hot those are): no number.
+
+A type that does not fit the temperature in the end is not shown (`fits()` in `starkind.js`).
+
+Of the 346 stars, 199 now have a type and a temperature that go together, 120 show no type, and 27 no number. The rule was checked against 22,059 stars whose temperature is known from a careful look at their lines (PASTEL; Zorec and Royer 2012). More than a quarter off were 257 of them before and 108 now, mostly very hot stars. 17 of the 346 are among them. Of 16 that have a number now, 15 are within a fifth of the published one. The other is HIP 110707, a close pair of a white and an orange star.
+
+| HIP    | Type       | Before   | Now      | Published |
+| ------ | ---------- | -------- | -------- | --------- |
+| 3701   | A          | 14,661 K | 29,502 K | 25,119 K  |
+| 8131   | F5         | 13,585 K | 6,671 K  | 6,690 K   |
+| 13962  | G0Ia       | 3,259 K  | 5,700 K  | 5,871 K   |
+| 17587  | A3V        | 5,446 K  | 4,985 K  | 4,750 K   |
+| 24355  | AV + (F/G) | 14,354 K | 6,624 K  | 6,456 K   |
+| 25916  | F0wG/K     | 4,413 K  | none     | 4,366 K   |
+| 32666  | G5V        | 17,358 K | 5,622 K  | 5,610 K   |
+| 37299  | G5         | 10,125 K | 5,931 K  | 5,836 K   |
+| 43866  | A          | 15,548 K | 30,346 K | 30,000 K  |
+| 48221  | A0         | 5,136 K  | 4,967 K  | 4,847 K   |
+| 76563  | F5         | 3,516 K  | 6,506 K  | 6,594 K   |
+| 88876  | A2/A3Iab   | 5,420 K  | 9,052 K  | 9,000 K   |
+| 97765  | A1Iab      | 5,671 K  | 9,376 K  | 9,300 K   |
+| 103822 | A1V comp   | 3,779 K  | 4,051 K  | 3,405 K   |
+| 106264 | F0/F2V     | 16,602 K | 7,126 K  | 6,894 K   |
+| 110707 | A1V+G8/K1  | 5,172 K  | 5,146 K  | 6,736 K   |
+| 117830 | A0Ia comp  | 5,868 K  | 9,700 K  | 10,700 K  |
+
+The 3.4 million stars of Gaia have no type. Theirs is the temperature that Gaia itself works out, or that of their colour. Gaia makes some white stars a little too hot.
 
 ## Sources
 
@@ -20,6 +58,8 @@ Gaia measures directions far better than distances. A cluster at 6,000 light yea
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | Bright stars, names, types                           | [HYG 4.1](https://codeberg.org/astronexus/hyg) (Hipparcos, Yale, Gliese)                                                                                          | CC BY-SA 4.0                    |
 | 3.4 million stars, distances                         | [Gaia DR3](https://gea.esac.esa.int/archive/), distances of Bailer-Jones et al. 2021                                                                              | free with credit: ESA/Gaia/DPAC |
+| Temperatures and classes from Gaia's spectra         | [Gaia DR3](https://gea.esac.esa.int/archive/), table `astrophysical_parameters`, for the stars of Hipparcos                                                       | free with credit: ESA/Gaia/DPAC |
+| To check the temperatures, not in the app            | PASTEL, Soubiran et al. 2016 (VizieR B/pastel); Zorec & Royer 2012 (J/A+A/537/A120)                                                                               | published facts                 |
 | Stars with planets                                   | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/)                                                                                              | free with credit                |
 | Globular clusters                                    | [Baumgardt, Hilker and others](https://people.smp.uq.edu.au/HolgerBaumgardt/globular/), [Harris 1996, edition 2010](https://physics.mcmaster.ca/~harris/mwgc.dat) | free for science with credit    |
 | Open clusters                                        | [Kharchenko et al. 2013 (MWSC)](https://heasarc.gsfc.nasa.gov/W3Browse/all/mwsc.html), from NASA's HEASARC                                                        | free with credit                |
@@ -54,9 +94,10 @@ What is called a white dwarf is as small as one: `kindOf()` in `starkind.js` say
 
 Numbers lie in planes: first the lowest byte of every number, then the second one of every number, and so on. That packs far better.
 
-- `core/stars-hip.bin.gz`: how many (32 bits), then for all stars x, y, z (32-bit floats, parsecs from the Sun, axes of `space.js`; first all x), brightness × 100 (16 bits), temperature in K (16 bits), step to the next Hipparcos number (16 bits).
+- `core/stars-hip.bin.gz`: how many (32 bits), then for all stars x, y, z (32-bit floats, parsecs from the Sun, axes of `space.js`; first all x), brightness × 100 (16 bits), temperature in K (16 bits), step to the next Hipparcos number (16 bits). The temperatures in it are those of the first version: the file is a megabyte, and a new one would stay in Git beside it.
+- `core/stars-heat.json.gz`: what is better than that. `hip` (steps from one Hipparcos number to the next) and `t` (temperature / 10) for those that were more than 15 percent off, `unsure` (steps again) for those without a number.
 - `core/stars-names.json.gz`: `names` [HIP, name, other names, type]; `more` [id, name, other names, x, y, z, brightness, temperature, type]; `facts` id → [size, mass, age in billions of years, temperature, planets, stars in the system]; `notes` id → [text, how notable, { kind, flat, days, axis }]; `pairs`: companions beside well-known stars; `placed`: those in `more` that `milkyway.mjs` has taken from the files of Gaia and put into their nebula.
-- `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest], `out` [cube, which star] for those that are drawn from `stars-names.json.gz` instead.
+- `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest], `out` [cube, which star] for those that are drawn from `stars-names.json.gz` instead, `as` id → `nebula` or `cluster` when the star stands as far away as that, `guess` when its distance is only estimated.
 - `stars/stars/<n>.bin.gz`: x, y, z as shares of the cube (16 bits each), absolute brightness as (M + 11) × 8 and temperature as log2(T / 1000) × 43 (one byte each). The stars of a cube are sorted by absolute brightness, so the graphics chip gets only the first ones of it: those that can be seen from here.
 - `stars/ids/<n>.bin.gz`: their numbers in the Gaia catalogue, loaded only when somebody asks for the facts of one.
 - `core/stars-figures.json.gz`: for each constellation its names, text, lines (Hipparcos numbers), `bright` (its own brightest star), `foreign` (stars on its lines that belong to a neighbour), borders (right ascension and declination of 2000), area and the declinations it reaches.

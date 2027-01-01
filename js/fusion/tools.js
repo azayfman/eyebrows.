@@ -108,7 +108,7 @@ const look = (s, deep) => findPlaces(s, { online: false, n: 60, deep }),
    which words cannot tell apart, the larger one stands for both. */
 function exact(l) {
   const top = Math.max(0, ...l.map(x => (x.same && x.pop) || 0));
-  return places([...l.filter(x => x.close === 6 && x.pop > 3 * top), ...l.filter(x => x.same)]);
+  return places([...l.filter(x => x.close === 6 && x.pop > (x.english ? 1 : 3) * top), ...l.filter(x => x.same)]);
 }
 const places = l => one(l.filter(x => !x.area || !l.some(y => y.pop && away(x.lat, x.lon, y.lat, y.lon) < 30)));
 /**
@@ -124,7 +124,11 @@ async function known(q) {
     l.find(x => words(full(x)) === words(q) || (x.country && x.same && rest.length === 1 && words(rest[0]) === 'country'));
   const written = rest.length > 0 && offered(await look(first));
   if (written) return [written];
-  if (l[0]?.sure && !l[0].small) return [l[0]];
+  if (l[0]?.sure && !l[0].small) {
+    // the Midlands are a province of Zimbabwe and a part of England, which only the list of lesser known places has
+    const others = l[0].area === 1 && !rest.length ? (await look(q, true)).filter(x => x.same && x.area) : [];
+    return others.length > 1 ? one([l[0], ...others.filter(x => away(x.lat, x.lon, l[0].lat, l[0].lon) > 300)]) : [l[0]];
+  }
   // "Donetsk Oblast", "Province of Aceh": the lists hold them without the word that says what it is
   const named = first.replace(/^(?:the )?((?:autonomous )?\p{L}+) of (?:the )?(.+)$/iu, (all, kind, name) =>
       KIND.test(` ${kind}`) ? `${name} ${kind}` : all,
@@ -170,7 +174,7 @@ async function known(q) {
 }
 /**
  * For a name that no place is called exactly: those that come closest, such as Frankfurt am Main and Frankfurt (Oder) for
- * "Frankfurt, Germany". clear is true on the list when there is only one and it can hardly be another.
+ * "Frankfurt, Germany". clear is true on the list when there is only one and it can hardly be another: see sure().
  */
 async function alike(q) {
   const [first, ...rest] = q.split(',').map(x => x.trim()),
@@ -184,13 +188,27 @@ async function alike(q) {
   // "northern Iraq", "the Western Balkans"
   const part = /^(?:the )?(?:north|south|east|west|central|upper|lower)(?:ern)?(?:[ -]?(?:east|west)(?:ern)?)? (.+)$/i.exec(q);
   if (!all.length && part) all = (await known(part[1])).map(x => ({ ...x, close: 1.5 }));
+  // the town of Mosul is offered for the Mosul Dam, but not beside a dam
+  if (all.some(x => !x.off)) all = all.filter(x => !x.off);
+  if (all.some(x => x.named)) all = all.filter(x => x.named); // "Black Sea, Ukraine" is no lowland
   /* Those that begin with the words, or else have them or sound the same, or else are written nearly the same. What only sounds alike
      counts where the country fits. */
   const best = Math.max(0, ...all.map(x => x.close)),
     least = best > 4 ? 5 : best > 2 ? 3 : best > 1 ? best : rest.length ? 1 : 9,
     l = places(all.filter(x => x.close >= (x.country ? Math.min(least, 4) : least))); // "Congo" is no mere basin
-  return Object.assign(l, { clear: l.length === 1 && (best > 2 || (best === 2 && rest.length > 0)) });
+  return Object.assign(l, { clear: l.length === 1 && sure(l[0], rest.length > 0) });
 }
+/**
+ * Whether the only place with a name like the one asked for is the one that is meant. Anywhere in the world there is a town that sounds
+ * like a strait, a dam or a region of another country, so it has to be of the sort that was asked for, or else a region of that name in
+ * the country that was named: the Swat Valley is the district of Swat. And without a country, a name that begins with the words or has
+ * them in it is only taken when a large city is called so, as Las Palmas de Gran Canaria is.
+ */
+const sure = (x, land) => {
+  if (x.off || x.plainly) return x.plainly && (!x.off || (land && x.area > 0));
+  if (x.close >= 4) return x.pop >= (land ? 1e5 : 3e5) || (land && x.area > 0);
+  return land ? x.close >= 2 : x.close === 3 && !!x.long;
+};
 /* Short forms that could be something else for a person who types, but not in the words of Claude. */
 const SHORT = {
   BVI: 'British Virgin Islands',

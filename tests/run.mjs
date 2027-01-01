@@ -14,17 +14,19 @@ const dir = path.dirname(fileURLToPath(import.meta.url)),
   // parts get the same work. A file that is not here counts as OTHER; the end of a run says which numbers have grown wrong.
   // prettier-ignore
   LONG = {
-    crime: 380, 'map-near': 145, 'map-view': 90, 'map-boards': 60, find: 125, 'desk-safe': 70, 'universe-whole': 90,
-    carry: 65, 'carry-back': 65, 'map-see': 60, 'map-kinds': 45, 'map-tables': 30, 'map-wait': 20, 'map-aloft': 20, 'map-address': 40, 'map-handy': 50, 'map-ways': 1, 'universe-speed': 60, 'universe-rest': 45, 'universe-planets': 40, 'universe-worlds': 50, screens: 35, geoint: 60, 'geoint-more': 50, geomath: 1,
+    crime: 560, 'map-near': 145, 'map-view': 90, 'map-boards': 60, find: 125, 'desk-safe': 70, 'universe-whole': 90,
+    carry: 65, 'carry-back': 65, 'map-see': 60, 'map-kinds': 45, 'map-tables': 30, 'map-wait': 20, 'map-aloft': 20, 'map-address': 40, 'map-handy': 50, 'map-room': 90, 'map-ways': 1, 'universe-speed': 60, 'universe-rest': 45, 'universe-planets': 40, 'universe-worlds': 50, screens: 35, geoint: 60, 'geoint-more': 50, geomath: 1,
     'universe-galaxies': 35, shell: 15, 'universe-milkyway': 25, 'universe-search': 35, 'universe-early': 40, 'universe-stars': 25, fusion: 25, 'fusion-launches': 1, astro: 25,
     phone: 25, media: 25, intel: 25, around: 25, stamp: 25, offline: 20, cameras: 20,
     'map-data': 5, 'map-geo': 5, core: 5, cases: 5, sanctions: 2, publishing: 3, investigate: 5, 'universe-small': 7,
-    'desk-look': 5, 'desk-kinds': 2, 'desk-model': 2, 'desk-same': 3, branches: 3, 'astro-numbers': 1, craft: 1, dated: 1,
+    'desk-look': 5, 'questions-where': 2, 'desk-kinds': 2, 'desk-model': 2, 'desk-same': 3, branches: 3, 'astro-numbers': 1, craft: 1, dated: 1,
     relay: 1, size: 1, sources: 1, weekly: 1, 'camera-lists': 1, 'data-jobs': 5, 'data-runner': 3, 'media-notes': 3,
   },
   OTHER = 15,
   // there these are run in pieces: the jobs that such a file gives to together() are dealt out (see tests/lib.mjs)
-  PIECES = process.env.CI ? { crime: 5, 'map-near': 2, 'map-view': 2, 'map-boards': 2, 'map-kinds': 2, 'map-handy': 2 } : {},
+  PIECES = process.env.CI
+    ? { crime: 5, 'map-near': 2, 'map-view': 2, 'map-boards': 2, 'map-kinds': 2, 'map-handy': 2, 'map-room': 2 }
+    : {},
   name = f => f.replace('.test.mjs', ''),
   long = ([f, , of]) => (LONG[name(f)] || OTHER) / of,
   [part, parts] = (process.env.PART || '1/1').split('/').map(Number),

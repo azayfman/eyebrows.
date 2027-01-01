@@ -48,6 +48,32 @@ const scene = (p, turned) =>
       [QR, turned],
     )
     .then(Buffer.from);
+/** A sign with two lines that leans by some degrees, before a wall. */
+const leaning = (p, deg) =>
+  p
+    .evaluate(async deg => {
+      const c = document.createElement('canvas'),
+        x = c.getContext('2d');
+      [c.width, c.height] = [1000, 600];
+      for (let i = 0; i < 15; i++)
+        for (let j = 0; j < 20; j++) {
+          x.fillStyle = `hsl(20 12% ${46 + ((i * 7 + j * 13) % 9)}%)`;
+          x.fillRect(j * 50, i * 40, 50, 40);
+        }
+      x.translate(500, 300);
+      x.rotate((-deg * Math.PI) / 180);
+      x.fillStyle = '#005a3c';
+      x.fillRect(-240, -80, 480, 160);
+      x.fillStyle = '#fff';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.font = 'bold 44px Arial, sans-serif';
+      x.fillText('HARBOUR BRIDGE', 0, -32);
+      x.fillText('CIRCULAR QUAY', 0, 34);
+      const b = await new Promise(r => c.toBlob(r, 'image/png'));
+      return [...new Uint8Array(await b.arrayBuffer())];
+    }, deg)
+    .then(Buffer.from);
 /** The barcode of an EAN-13 number, drawn by its rules. */
 const barcode = (p, digits) =>
   p
@@ -107,8 +133,8 @@ async function desk(opts = {}) {
     /** Reads, and gives what is said when it is done. */
     async read() {
       await press('Read it');
-      await part.locator('.spin').first().waitFor();
-      await part.locator('.spin').waitFor({ state: 'detached', timeout: 40000 * SLOW });
+      // the button is off from the press until the answer is there, however soon that is
+      await part.locator('.btn:enabled', { hasText: /^Read it$/ }).waitFor({ timeout: 40000 * SLOW });
       return state.innerText();
     },
     /** Where the box is, in parts of what is shown: left, top, width, height. */
@@ -172,6 +198,11 @@ async function signs() {
   await press('Search this place');
   await part.getByText('The place search gave no answer. Try again later.').waitFor();
   check('a search that does not answer is not called "not found"', true);
+  await text.fill('Springfield');
+  await press('Search this place');
+  await part.locator('.found a').first().waitFor();
+  const guess = await part.getByText('Press a place to see it').or(part.getByText('press one to see it')).innerText();
+  check('what only the list in the app has is called a guess', /gave no answer, so these are only guesses/.test(guess), guess);
   way.now = { features: [] };
   await text.fill('Harbour Street 7');
   await press('Search this place');
@@ -279,6 +310,24 @@ async function ways() {
     await state.innerText(),
     await text.count(),
   ]);
+
+  // a sign that leans, with the box close round it: [degrees, half the width of the box, half the height]
+  for (const [deg, w, h] of [
+    [3, 0.25, 0.17],
+    [-7, 0.25, 0.19],
+    [24, 0.26, 0.3],
+  ]) {
+    await look(`leaning${deg}.png`, await leaning(p, deg));
+    await press('Read text or a code');
+    await draw([0.5 - w, 0.5 - h, 0.5 + w, 0.5 + h]);
+    t = await read();
+    const is = (await text.count()) ? await text.inputValue() : '';
+    check(
+      `no word of a sign is left out that leans by ${deg} degrees`,
+      ['HARBOUR', 'BRIDGE', 'CIRCULAR', 'QUAY'].every(x => is.includes(x)),
+      [t, is],
+    );
+  }
 
   await look('goods.png', await barcode(p, '4006381333931'));
   await press('Read text or a code');

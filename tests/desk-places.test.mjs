@@ -1,17 +1,17 @@
 // The open case on the world map, the file of its places for Google Earth, and the list of what was saved from the map.
 import { readFile } from 'node:fs/promises';
 import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
-import { bestSide, zoomOn } from '../js/map/side.js';
+import { bestSide, boxOn, zoomOn } from '../js/map/side.js';
 const { check, done } = checks('desk-places'),
   { base, close } = await serve(),
   br = await browser({ maps: true });
 const start = async (opts, hash = '#/investigate/graph') => {
     const ctx = await context(br, opts);
     // a message with a button stays for twelve seconds, which is too short for a machine that draws the globe without a graphics chip
-    await ctx.addInitScript(slow => {
+    await ctx.addInitScript(() => {
       const later = window.setTimeout;
-      window.setTimeout = (f, ms, ...a) => later(f, ms === 12000 ? ms * slow : ms, ...a);
-    }, SLOW);
+      window.setTimeout = (f, ms, ...a) => later(f, ms === 12000 ? 12e4 : ms, ...a);
+    });
     const { p, errs } = await open(ctx, base, hash);
     await p.waitForFunction(() => document.querySelector('.caseid, .maplibregl-canvas'), null, { timeout: 60000 });
     return { ctx, p, errs };
@@ -56,6 +56,8 @@ const TOWNS = {
   Oslo: [59.91, 10.75],
   Lagos: [6.45, 3.4],
   'Cape Town': [-33.92, 18.42],
+  Beijing: [39.9, 116.4],
+  Washington: [38.9, -77.04],
 };
 const spots = (...l) => l.map(name => ({ name, lat: TOWNS[name][0], lon: TOWNS[name][1] }));
 {
@@ -78,6 +80,14 @@ const spots = (...l) => l.map(name => ({ name, lat: TOWNS[name][0], lon: TOWNS[n
     near = zoomOn(spots('Oslo', 'London'), { lat: 56, lon: 5 }, room, 900),
     far = zoomOn(spots('Denver', 'Lisbon'), { lat: 50.6, lon: -56.6 }, room, 900);
   check('the closer the places, the closer the map comes', near > far + 1.5 && far > 0, [near, far]);
+  const canada = boxOn([-141, 41.7, -52.6, 83.1], room, 900),
+    fiji = boxOn([165, -25, -165, 0], room, 900);
+  check(
+    'a large country stands in the middle',
+    Math.abs(canada.at.lon + 96.8) < 0.1 && canada.at.lat > 50 && canada.at.lat < 80,
+    canada,
+  );
+  check('a box over the date line too', Math.abs(fiji.at.lon) > 179 && Math.abs(fiji.at.lat + 12.5) < 3, fiji);
 }
 const card = p => p.locator('.sidepanel, .panel', { has: p.locator('button:text-is("Show on the graph")') }).last();
 const jobs = [
@@ -152,9 +162,12 @@ const jobs = [
     [phone, ['London', 'Tokyo'], []],
     [phone, ['Oslo', 'Lagos', 'Cape Town'], []],
     [phone, ['London', 'Dubai'], ['Sydney']],
-  ].map(([opts, seen, behind]) => async () => {
+    // from a street, where the map is flat: the best side of the globe is far in the north
+    [phone, ['London', 'Tokyo'], [], true],
+    [{}, ['Beijing', 'Washington'], [], true],
+  ].map(([opts, seen, behind, close]) => async () => {
     const { ctx, p, errs } = await start(opts),
-      what = `${[...seen, ...behind].join(', ')}${opts === phone ? ' on a phone' : ''}`,
+      what = `${[...seen, ...behind].join(', ')}${opts === phone ? ' on a phone' : ''}${close ? ' from a street' : ''}`,
       inSight = l =>
         until(p, () =>
           S(
@@ -193,6 +206,18 @@ const jobs = [
       },
       spots(...seen, ...behind),
     );
+    if (close) {
+      const [lat, lon] = TOWNS[seen[0]];
+      await p.evaluate(hash => (location.hash = hash), `#/map/world/@${lat},${lon},15z`);
+      check(
+        `${what}: the map stands there`,
+        await until(p, () =>
+          S(p, (S, lon) => !S.map.isMoving() && S.map.getZoom() > 14.9 && Math.abs(S.map.getCenter().lng - lon) < 0.1, lon),
+        ),
+      );
+      await p.evaluate(() => (location.hash = '#/investigate/graph'));
+      await until(p, () => p.evaluate(() => !document.querySelector('.mapview')));
+    }
     await p.evaluate(async () => (await import('./js/inv/onmap.js')).showCase());
     check(
       `${what}: in sight with their names`,

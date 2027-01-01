@@ -34,12 +34,12 @@ export function readView(hash) {
   const m = /^#\/map\/([a-z]+)(?:\/[^@?]*)?\/@([^?]*)(?:\?(.*))?$/.exec(hash);
   if (!m) return null;
   const q = new URLSearchParams(m[3] || ''),
-    [, lat, lon, zoom, , turn] = /^(-?[\d.]+),(-?[\d.]+),([\d.]+)z(,(-?\d+)r)?$/.exec(m[2]) || [],
+    [, lat, lon, zoom, , turn] = /^(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)z(,(-?\d+)r)?$/.exec(m[2]) || [],
     p = /^(-?[\d.]+),(-?[\d.]+)(?:,(.*))?$/.exec(q.get('place') || ''),
     good = (la, lo) => Math.abs(+la) <= 90 && Math.abs(+lo) <= 180;
   return {
     module: m[1],
-    view: good(lat, lon) && +zoom <= 22 ? { lat: +lat, lon: +lon, zoom: +zoom, bearing: +turn || 0 } : null,
+    view: good(lat, lon) && +zoom >= -6 && +zoom <= 22 ? { lat: +lat, lon: +lon, zoom: +zoom, bearing: +turn || 0 } : null,
     on: q.has('on') ? q.get('on').split(',').filter(Boolean) : null,
     by: q.get('by') || '',
     item: q.get('item') || '',
@@ -128,7 +128,7 @@ export function addressBar(at, now) {
         came = 0;
       }
       leaping = true;
-      step = Date.now() - came > 5000 && !!(readView(mine)?.view || history.state?.own);
+      step = Date.now() - came > 5000 && !!(readView(mine)?.view || history.state?.own != null);
       came = Date.now();
     },
     /** Where the map sets out for, { lat, lon, zoom, bearing }. So the address is right from the start, also for a Back during the flight. */
@@ -145,9 +145,9 @@ const KEY = 'views',
 export const savedViews = () => pref(KEY, []).filter(v => typeof v?.name === 'string' && /^#\/map\/[a-z]/.test(v.hash));
 /**
  * The window with the link to this view and the views that were saved. address: of what the map shows now. name: what to call it.
- * mine: whether the map shows where the reader is. open(hash): goes to a view.
+ * mine: whether the map shows where the reader is. open(hash): goes to a view. picture(): makes a picture of the map.
  */
-export function viewsWindow({ address, name, mine, open }) {
+export function viewsWindow({ address, name, mine, open, picture }) {
   const list = h('div'),
     said = h('p', { class: 'note', role: 'status' }),
     full = hash => location.href.split('#')[0] + hash,
@@ -224,6 +224,9 @@ export function viewsWindow({ address, name, mine, open }) {
       'div',
       { class: 'row', style: { margin: '9px 0' } },
       btn(share ? 'Send a link to this view' : 'Copy link to this view', () => give(address, field.value, mine), 'hot'),
+      btn('Make a picture of it', () => (d.close(), picture()), '', {
+        title: 'With the date, the layers, the scale and the credits, to save or to keep in the case',
+      }),
     ),
     said,
     h(

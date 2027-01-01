@@ -8,12 +8,22 @@ import { hasWord, plainText, wordsIn } from './words.js';
 const DAY = 864e5,
   HOUR = 36e5;
 const NUMBERS = 'one two three four five six seven eight nine ten eleven twelve'.split(' '),
-  ORDER = 'first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ');
+  ORDER =
+    'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(
+      ' ',
+    );
 /* The words that make a question one about launches. What is launched can still be an app or an attack, see below. */
 export const LAUNCH = /\blaunch(es|ed|ings?|ers?)?\b|\b(lift|blast)(s|ed|ing)? ?offs?\b|\brockets?\b/g;
 /* Everything that flies to space: with these words a "launch" can be no other kind of launch. */
 const SPACE =
-  /\b(rockets?|lift ?offs?|space(craft|ships?|flights?|ports?)?|satellites?|orbit(al)?|missions?|payloads?|spacex|nasa|esa|jaxa|isro|ula|roscosmos|arianespace|blue origin|rocket lab|starlink|astronauts?|cosmonauts?|crew(ed)?|cape canaveral|vandenberg|baikonur|kourou)\b/;
+    /\b(rockets?|lift ?offs?|space(craft|ships?|flights?|ports?|planes?)?|satellites?|orbit(al)?|missions?|payloads?|spacex|nasa|esa|jaxa|isro|ula|roscosmos|arianespace|blue origin|rocket lab|starlink|astronauts?|cosmonauts?|crew(ed)?|cape canaveral|vandenberg|baikonur|kourou|wallops|starbase|plesetsk|vostochny|jiuquan|wenchang|xichang|taiyuan|sriharikota|tanegashima|mahia)\b/,
+  // what is carried there, or where it goes: "China launches lander to the moon"
+  CARGO =
+    /\b((cube|nano|micro|small)?sats?|orbiters?|starlinks|taikonauts?|iss|moon|lunar|mars|asteroids?|(?<!\b(range|land) )rovers?|landers?|telescopes?)\b/,
+  // "NATO launches Baltic mission": there a mission is a task like any other, unless it is one to the moon
+  TASK =
+    /\b(launch(?:es|ed|ing)?)((?: (?!(?:for|in|of|on|to|from|with|by|at|after|before|and)\b)[\p{L}\d-]+){0,4}) missions?\b/gu,
+  spaceIn = s => SPACE.test(s.replace(TASK, '$1$2'));
 /* Rockets and ships go by their names, so "When is the next Falcon 9?" is a question about launches as well. The number is part of the
    name: 9, V, 2.1b, Heavy. It is no day of a month, but in "Falcon 9 January" the 9 is that of the rocket. And there may be several of them: Falcon 9s. */
 const ROCKETS = new RegExp(
@@ -51,7 +61,7 @@ const BANG = /^(explod\w*|explosions?|crash\w*|blew|blow\w*|wrong|destroyed|disi
   BANGS = /\b(explod\w*|explosions?|crash(es|ed|ing)?|bl[eo]wn? up|disintegrat\w*|(go|went|gone) wrong)\b/;
 /* An army or a gang launches something else, and its rockets go somewhere else. */
 const WAR =
-  /\b(missiles?|drones?|attack\w*|(air)?strikes?|struck|hit|hits|hitting|intercept\w*|shot|killed|wounded|injured|(counter[ -]?)?offensives?|operations?|war|campaign|fired?|firing|barrages?|shell(s|ed|ing)?|bombard\w*|debris|militants?|hamas|hezbollah|houthis?|gaza|torpedo(es)?|grenades?|propelled|ransom\w*|hack\w*|gangs?|victims?)\b/;
+  /\b(missiles?|drones?|(counter[ -]?)?attack\w*|invasions?|invad\w*|incursions?|assaults?|blockades?|(air)?strikes?|struck|hit|hits|hitting|intercept\w*|shot|killed|wounded|injured|(counter[ -]?)?offensives?|operations?|war|campaign|fired?|firing|barrages?|shell(s|ed|ing)?|bombard\w*|debris|militants?|hamas|hezbollah|houthis?|gaza|torpedo(es)?|grenades?|propelled|ransom\w*|hack\w*|gangs?|victims?)\b/;
 /* What else is launched, or comes out on a launch day. */
 const THINGS = new RegExp(
   `\\b(${`apps? |(smart|i)?phones?|ipads?|androids?|products?|(video ?)?games?|consoles?|xbox|playstation|nintendo|websites?|web ?sites?|books?
@@ -71,9 +81,151 @@ const DOES =
   /\blaunch(es|ed|ing)? (a|an|his|her|its|their|our|new|another|own|the(?! (next|first|last|latest|most|fewest|final|second|third|new year)))\b/;
 /* What a launch to space can be, also when no launch on the list is called so. */
 const KINDS =
-  /^((un)?(manned|crewed)|human|commercial|military|private|public|secret|spy|big(ger|gest)?|small|heavy|largest?|reusable|orbital|suborbital|lunar|moon|mars|planetary|interplanetary|night|nighttime|daytime|morning|evening|test|maiden|inaugural|debut|exciting|interesting|important|major|special|notable|famous|historic|(un)?successful|cool|nice|great|good|awesome|best|worst|boring|visible|nearby|local|foreign|international|global|european|asian|african|american|western|delayed|postponed|cancell?ed|scrubbed|missed|confirmed|unconfirmed|other|different|single|joint|extra|additional)$/;
-const MANY =
-  /\b(many|number|count|dates?|any|all|total|more|which|of|these|the|most|list|upcoming|next|last|few|several|first|final|earliest|other|\d+)( [\p{L}-]+){0,2} launches\b/u;
+  /^((un)?(manned|crewed)|human|commercial|military|private|public|secret|spy|big(ger|gest)?|small|heavy|largest?|reusable|orbital|suborbital|lunar|moon|mars|planetary|interplanetary|night|nighttime|daytime|morning|evening|test|maiden|inaugural|debut|exciting|interesting|important|major|special|notable|famous|historic|(un)?successful|cool|nice|great|good|awesome|best|worst|boring|visible|nearby|local|foreign|international|global|european|asian|african|american|western|delayed|postponed|cancell?ed|scrubbed|missed|confirmed|unconfirmed|other|different|single|joint|extra|additional|weird|strange|odd|unusual|rare|risky|dangerous|expensive|busy|regular|routine|classified|civil(ian)?|scientific|educational|beautiful|fun|funny|crazy|huge|massive|mega|giant|tiny|little|mini|perfect|flawless|bad|sad|epic|rapid|solo|dual|double|triple|polar|geostationary|northern|southern|eastern|coastal|offshore|sea|dedicated|expendable|recoverable|simultaneous|back-to-back|large|safe|close|pretty|(cheap|fast|slow|strong|high|low|long|short|new|old|great|small|larg|heavi|light|close|near|loud|bright|rar|saf|busi|quick|weird|cool|nic|pretti)(e?r|e?st)?)$/;
+/* What launches are for. These words also stand in headlines on other things, so they are no proof that a rocket is meant. */
+const PURPOSE =
+  /^(communications?|telecom\w*|internet|broadband|navigation|weather|climate|reconnaissance|surveillance|spying|imaging|radar|optical|observation|sensing|remote|earth|ocean|science|research|technology|demo|demonstration|cargo|resupply|suppl(y|ies)|touris(m|ts?)|rideshares?|constellations?|national|security|defen[cs]e|batch|group|amateur)$/;
+/* ---- "Uganda launches oil exports": what is launched there is no rocket ---- */
+const words = t => new Set(t.trim().split(/\s+/)),
+  LAUNCHING = /^launch(es|ed|ing)?$/,
+  // between the one who launches and the word itself: "has the EU just launched", "the US is about to launch"
+  PASSING =
+    words(`is are am was were be been being has have had having will would shall should can could may might must to do does did done
+    just now also finally officially set about ready going gonna get gets got getting already never ever soon formally quietly suddenly not`),
+  HELPS = /^(will|would|shall|should|can|could|may|might|must|to|do|does|did)$/,
+  // where the words about it begin and end
+  EDGE =
+    words(`in on at from by for with without to into onto after before since until till during between around near over under above
+    through within across against towards toward via behind off than as per like despite amid about and or but nor so because if while when
+    where why how what which whose that there here then also now today tonight tomorrow yesterday soon again yet ever so far is are was were
+    be been being has have had do does did will would can could should may might must not no up out back live only even this next last every each
+    once twice monday tuesday wednesday thursday friday saturday sunday ${MONTHS.join(' ')}`),
+  // "the invasion of Cuba launched", "a referendum in Hungary launches"
+  WITHIN = words('of in on for with against between'),
+  ARTICLE = words(
+    'a an the its his her their our my your own new another first second third big major huge massive more many some any',
+  ),
+  // before "launches" these only describe them, so that nobody is named there who launches something
+  ORDERING =
+    words(`the a an this that these those its his her their our my your any all some every each no many most fewer fewest more few
+    several next upcoming coming last latest first final previous past recent other total list show number count top of and or rocket space
+    satellite orbital year month week day date dates calendar schedule see watch`),
+  // what stands after "launches" when it is no thing that is launched: "SpaceX launches delayed", "US launches news"
+  TOLD =
+    /^(delay\w*|postponed|cancell?ed|scrubbed|aborted|compar\w*|vs|versus|broken|sorted|grouped|ordered|visib\w*|view\w*|seen|carrying|involving|featuring|using|including|containing|taking|happening|going|coming|leaving|flying|lifting|departing|serving|supporting|operated|owned|funded|sponsored|paid|recorded|tracked|conducted|made|announced|approved|left|remaining|worldwide|globally|combined)$/,
+  ABOUT =
+    /^(cost\w*|pric(e|es|ed|ing)|photos?|pictures?|images?|videos?|maps?|trajector\w*|path|noise|sounds?|booms?|news|info|facts|tickets?|spots?|emissions?|pollution|histor\w*|statistics|wikipedia|wiki|forecast)$/,
+  // the same after "launch" alone: "Japan launch industry"
+  PART =
+    /^(industry|market|insurance|customers?|contracts?|facilit(y|ies)|cent(er|re)s?|complex|director|teams?|towers?|escape|azimuth|plans?)$/,
+  // everyday words that are launched like anything else, also when they otherwise only ask for something
+  OBJECT = /^(plans?|reports?|claims?|cases?|stor(y|ies)|company|agency|services?|broadcasts?)$/,
+  // "high-speed", "Xbox", "digital": other endings are those of things
+  DESCRIBES = /.(ing|ed|ful|ive|[ai]ble|ous|al|ic|less|ant|ent|ary|ish|ern|proof)$/;
+/** Whether a word is a month, a day or the like with a typing error: "janury", "tommorow". */
+function mistyped(w) {
+  const off = (a, b) => {
+    let row = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      const last = row;
+      row = [i];
+      for (let j = 1; j <= b.length; j++)
+        row[j] = Math.min(last[j] + 1, row[j - 1] + 1, last[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    return row.at(-1);
+  };
+  return [
+    ...MONTHS,
+    ...'monday tuesday wednesday thursday friday saturday sunday today tonight tomorrow yesterday weekend'.split(' '),
+  ].some(t => t.length > 5 && t[0] === w[0] && off(w, t) <= (t.length > 6 ? 2 : 1));
+}
+/** A question cut at its words for launching: [{ said, before, after, stop, helped }], with the words next to them on both sides. */
+function around(s) {
+  const all = s.match(/[\p{L}\p{N}]+(?:[.-][\p{L}\p{N}]+)*|[.,;:!?()"–—]/gu) || [],
+    isWord = w => /^[\p{L}\p{N}]/u.test(w);
+  return all.flatMap((said, at) => {
+    if (!LAUNCHING.test(said)) return [];
+    let i = at - 1,
+      helped = false;
+    for (; i >= 0 && PASSING.has(all[i]); i--) helped ||= HELPS.test(all[i]);
+    const before = [];
+    for (; i >= 0 && isWord(all[i]) && !ORDERING.has(all[i]); i--) {
+      if (EDGE.has(all[i]) && !(before.length && WITHIN.has(all[i]))) break;
+      before.unshift(all[i]);
+    }
+    const stop = all[i] || '';
+    for (; i >= 0; i--) helped ||= /^(do|does|did|will|would|can|could|should)$/.test(all[i]);
+    const after = [];
+    const of = all[at + 1] === 'of';
+    for (i = at + (of ? 2 : 1); i < all.length && isWord(all[i]) && !EDGE.has(all[i]); i++)
+      if (!ARTICLE.has(all[i])) after.push(all[i]);
+    return [{ said, before, after, stop, helped, of }];
+  });
+}
+/* Where a launch is named: its title, who flies it, its site, and what it is for. The long text has too many everyday words. */
+const nameplates = new WeakMap();
+function nameplate(i) {
+  let x = nameplates.get(i);
+  if (!x) {
+    const facts = (i.facts || []).filter(f => f[0] !== 'State' && f[0] !== 'When').map(f => f[1]);
+    nameplates.set(i, (x = { title: [i.title, i.run, ...facts].join(' '), kind: 'News' }));
+  }
+  return x;
+}
+/**
+ * Whether the thing that is launched, or that launches, is none that flies to space: "US launches invasion of Cuba", "GTA 6 launches".
+ * Every headline can have a word that no list holds, so this goes by where the words stand, and only then by what they are.
+ * rest: the words to look for, pool: the launches, names: namesIn(s), reported(words): whether the news have all of them.
+ */
+function otherThing({ s, rest, pool, names, reported, countries, time }) {
+  if (names.all.some(n => n.rocket)) return false;
+  const low = new Map(rest.map(w => [fold(w), w])),
+    text = pool.map(i => i.text || '').join(' '),
+    stands = w => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/\./g, '\\.')}(?![\\p{L}\\p{N}])`, 'u').test(text),
+    // "Kuiper" stands in the long text only, and always with a capital
+    named = w =>
+      pool.some(i => hasWord(nameplate(i), w)) ||
+      (!stands(w) && (stands(w[0].toUpperCase() + w.slice(1)) || stands(w.toUpperCase()))),
+    plain = w => [KINDS, PURPOSE, BANG, TOLD, ABOUT].some(re => re.test(w)) || !/\p{L}/u.test(w) || mistyped(w),
+    others = s.replace(FLYER, ' '),
+    at =
+      /\brockets?(?: (?:were|was|are|is|being|been|launch(?:ed)?|fired))* (?:at|into|against|towards?) (?:the )?([\p{L}-]+)/u.exec(
+        s,
+      )?.[1];
+  // rockets launched at a town
+  if (at && low.has(at) && !plain(at) && !named(at) && !/^(dawn|dusk|noon|midnight|sun(rise|set)|sea)$/.test(at)) return true;
+  if (spaceIn(others)) return false;
+  // "France launches military mission in Chad"
+  const task = s.replace(TASK, '\n').split('\n')[1],
+    where = /^ (?:in|into|near|around|over|off|against) (?:the )?(.*)/.exec(task)?.[1];
+  if (where && [...countries.named(where), ...countries.places(where)].some(c => where.startsWith(c.key))) return true;
+  const cargo = CARGO.test(others),
+    unknown = w => !plain(w) && !pool.some(i => hasWord(i, w));
+  // "What did Japan launch to help the economy?"
+  if (!time && !cargo && !names.named && !LISTED.test(s) && [...low.keys()].filter(unknown).length > 1) return true;
+  return around(s).some(({ said, before, after, stop, helped, of }) => {
+    const who = before.at(-1),
+      verb = said !== 'launch' || helped,
+      things = TOLD.test(after[0])
+        ? []
+        : after.filter(w => (low.has(w) ? verb || !PART.test(w) : verb && OBJECT.test(w)) && !plain(w) && !named(w));
+    // somebody launches something
+    if (things.length && !cargo && (of || (who ? !/^\d/.test(who) && !KINDS.test(who) : /^who(ever)?$/.test(stop)))) {
+      if (!who || !names.all.some(n => n.flyer && n.key.split(' ').at(-1) === who)) return true;
+      // those who fly rockets do other things as well, and then the news have it
+      if (verb && reported(things)) return true;
+    }
+    if (names.named) return false;
+    // something launches, or is launched. "Any weird launches?" only describes them, and such a word is left out further down
+    const describes = said === 'launches' && !helped && ORDERING.has(stop) && !/\d/.test(who);
+    return before.some(
+      w =>
+        (low.has(w) || /^(\p{L}\d|\d\p{L})$/u.test(w)) &&
+        unknown(w) &&
+        !(describes && DESCRIBES.test(w) && !/.\p{Lu}|^\p{Lu}/u.test(low.get(w))),
+    );
+  });
+}
 /** The words that say nothing more in a question about launches: about counting, order, time, and where one reads or sees it. */
 export const IDLE =
   `launch launches launched launching next upcoming plan plans planned planning scheduled schedule schedules scheduling due
@@ -85,7 +237,7 @@ export const IDLE =
   begin begins beginning end ends ending early mid middle half quarter season spring summer autumn fall winter daily weekly monthly yearly
   annual annually future eventually local zone utc gmt est confirmed fixed
   watch watching stream streams streaming livestream livestreams webcast broadcast video coverage live calendar calendars timetable agenda
-  manifest overview table timeline expect expects roster details detail lineup worth looking look follow following visit
+  manifest overview table cadence frequency frequent frequently regular regularly tempo pace rhythm often penultimate timeline expect expects roster details detail lineup worth looking look follow following visit
   liftoff takeoff blast blasts blasting lifts lifting lifted taking takes took off orbit vehicle vehicles launcher launchers spacecraft
   spaceship spaceships spaceflight spaceflights site sites pad pads location locations spaceport spaceports carry carries carrying carried
   payload payloads include included includes including type types company companies provider providers operator operators agency agencies
@@ -94,8 +246,16 @@ export const IDLE =
   );
 /** Whether a question is about the past and not about what comes. */
 export const PAST =
-    /\b(was|were|did|had|ha(?:s|ve)(?! (?:(?:the )?(?:most|fewest)|an?|any|launches)\b)|been|happened|took place|yesterday|last|latest|previous|past|recent(ly)?|ago|launched|flew|flown|so far)\b/,
-  COMING = /\b(next|upcoming|coming|tomorrow|will|plan\w*|schedul\w*|expect(ed)?|due|soon)\b/;
+    /\b(was|were|did|had|ha(?:s|ve)(?! (?:(?:the )?(?:most|fewest)|an?|any|launches)\b)|been|happened|took place|yesterday|last|latest|previous|past|recent(ly)?|ago|launched|flew|flown|so far|thus far|to date|(until|till|up to) (now|today))\b/,
+  COMING = /\b(next|upcoming|coming|tomorrow|will|plan\w*|schedul\w*|expect(ed)?|due|soon)\b/,
+  // "past the 20th" is a time to come as well
+  PASSED = new RegExp(
+    `\\b(?<!\\b(?:this|the|last) )past (?=(?:the )?(?:\\d{1,2}(?:st|nd|rd|th)|\\d{1,2} \\p{L}{3,9}(?<!days|hours|weeks|months|years)|${MONTHS.join('|')})\\b)`,
+    'gu',
+  ),
+  /* "What is launching?", "Does India launch?", "Who launches?", "Are there launches?": the present tense, which is also about what comes. */
+  PRESENT =
+    /\b(launching|lifting off|taking off|flying)\b|\b(do|does|can|could|should|would|might) (?!you\b|we\b|i\b).*\b(launch|fly|lift|blast|start|take)\b|\b(what|who|which)( (rockets?|countr(y|ies)|nations?|compan(y|ies)|else))? (launch(es)?|fl(y|ies)|lifts? off)\b|\b(is|are) there\b|\bgoing (up|to (launch|fly))\b/;
 // parts of rocket names that say nothing alone
 const PLAIN = new Set('block heavy long march smart alpha rocket flight small maiden new launch vehicle space'.split(' '));
 
@@ -170,11 +330,17 @@ export function byRocket(s, { names, words, time, items, now }) {
   );
 }
 /** Whether a question with one of the words of LAUNCH can be about a launch to space at all. */
-export const canBe = (s, aimed) => !WAR.test(s) && !aimed && (SPACE.test(s) || namesIn(s).named > 0 || !THINGS.test(s));
+export const canBe = (s, aimed) =>
+  !WAR.test(s) && !aimed && (spaceIn(s) || CARGO.test(s) || namesIn(s).named > 0 || !THINGS.test(s));
 
+const LONG = { day: 1, week: 7, month: 30, year: 365 },
+  OFTEN =
+    /\bhow (often|frequent(ly)?|regular(ly)?)\b|\b(launch|flight|fly\w*) (rate|cadence|frequency|tempo|pace|rhythm)\b|\b(rate|cadence|frequency|tempo|pace) of\b|\bon average\b|\baverage\b|\b(days|time) between\b/;
+/** "3rd", as it is written out up to the twentieth. */
+const nthOf = n => ORDER[n - 1] || `${num(n)}${/1[123]$/.test(n) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 /** What a question says about order and number, read without its time: { nth, from: 'end' } or { n, way }, or null. */
 function orderIn(s) {
-  const t = s.replace(/\b(first|second|last) (time|stage|half|quarter|wom[ae]n|m[ae]n)\b/g, ' ');
+  const t = s.replace(/\b(first|second|last|1st|2nd) (time|stage|half|quarter|wom[ae]n|m[ae]n)\b/g, ' ');
   if (/\bafter (the )?next\b/.test(t)) return { nth: 2, next: true };
   const many = new RegExp(
       `\\b(next|upcoming|coming|first|earliest|last|latest|past|previous|recent|final) (\\d{1,2}|${NUMBERS.slice(1).join('|')})\\b`,
@@ -182,11 +348,16 @@ function orderIn(s) {
     n = many && (+many[2] || NUMBERS.indexOf(many[2]) + 1);
   if (n) return { n, way: /next|coming/.test(many[1]) ? 'next' : /first|earliest/.test(many[1]) ? 'first' : 'last' };
   if (/\bearliest\b/.test(t)) return { nth: 1 };
-  const k = ORDER.findIndex((w, i) => new RegExp(`\\b(${w}|${i + 1}(st|nd|rd|th))\\b`).test(t));
-  if (k >= 0) return { nth: k + 1, word: ORDER[k] };
+  const k = +/\b(\d{1,3})(st|nd|rd|th)\b/.exec(t)?.[1] || ORDER.findIndex(w => new RegExp(`\\b${w}\\b`).test(t)) + 1,
+    // "the second to last launch", "the last launch but one"
+    end = /\b(penultimate|(next|second|2nd) to (the )?last|last( launch)? but one|(one|launch) before (the )?last)\b/.test(t)
+      ? 2
+      : /\b(to|from) (the )?(last|end)\b/.test(t) && k;
+  if (end) return { nth: end, end: true, word: end === 2 ? 'second to last' : `${nthOf(end)} to last` };
+  if (k) return { nth: k, word: nthOf(k) };
   return /\b(last|final|latest)\b/.test(t) ? { nth: 1, end: true } : null;
 }
-const ORDERS = new RegExp(`\\b(${ORDER.join('|')}|earliest|last|final|latest|next)\\b`, 'g');
+const ORDERS = new RegExp(`\\b(${ORDER.join('|')}|\\d{1,3}(?:st|nd|rd|th)|earliest|last|penultimate|final|latest|next)\\b`, 'g');
 /* "Which country launches the most?", "launches by company": what the launches are counted by. */
 const ASKS_BY =
     /\bmost\b(?! recent)|\bfewest\b|\b(per|by|each|every) (countr|nation|compan|provider|rocket|month|site)|\bmonthly\b/,
@@ -214,7 +385,10 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     tests = testsOf(names, pool);
   /* ---- words that stand in no launch: another subject, or an everyday word that is left out and named ---- */
   let out = '';
-  const lost = /\bfail/.test(s) || rest.some(w => BANG.test(fold(w))); // “Any failed launches?”, “Did Starship explode?”
+  const lost = /\bfail/.test(s) || rest.some(w => BANG.test(fold(w))), // “Any failed launches?”, “Did Starship explode?”
+    reported = l =>
+      x.items.some(i => i.feed !== 'launches' && here(i) && tests.every(t => t.test(i)) && l.every(w => hasWord(i, w)));
+  if (!byName && otherThing({ s, rest, pool, names, reported, countries: x.countries, time })) return null;
   if (rest.length) {
     const l = terms(rest, pool),
       known = w => pool.some(l[rest.indexOf(w)].test),
@@ -231,22 +405,14 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     if (told) return null;
     const strange = rest.filter(w => !known(w) && !BANG.test(fold(w))),
       low = strange.map(fold),
-      sure = names.all.some(n => n.rocket) || SPACE.test(s),
-      // "the Steam Machine launch", "When does Ubisoft launch it?", "launch of Windows 12"
-      own = w => {
-        const k = w.replace(/[^\p{L}\p{N}]+/gu, '.');
-        return new RegExp(
-          `(?<![\\p{L}\\p{N}])${k}(?: (?!(?:the|an?|next|last|first|latest|for|of|in|on|from|before|after|when|was|this)\\b)[\\p{L}\\d]+){0,2} launch(?:es|ed|ing)?\\b|\\blaunch(?:es|ing)? of (?:\\p{L}+ )?${k}(?![\\p{L}\\p{N}])`,
-          'u',
-        ).test(s);
-      };
+      sure = names.all.some(n => n.rocket) || spaceIn(s);
     // a company that flies rockets can launch an app as well
     if (names.named && !names.all.some(n => n.rocket) && (DOES.test(s) ? rest.map(fold) : low).some(w => THINGS.test(w)))
       return null;
     if (strange.length) {
       // "rocket science"
       if (![FLY, ASKS_WHEN, PAST, /\b(how many|number|count|list|time)\b/].some(re => re.test(s))) return null;
-      if (!sure && (DOES.test(s) || (low.some(w => !KINDS.test(w) && own(w)) && !MANY.test(s)))) return null;
+      if (!sure && DOES.test(s)) return null;
       const say = strange.map(w => `“${w}”`);
       out = `No launch on the list has ${say.join(' or ')}, so I left ${say.length > 1 ? 'these words' : 'that word'} out.\n`;
     }
@@ -277,20 +443,29 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     to = plan.at(-1)?.at, // and as far ahead
     order = orderIn(time ? time.left : s),
     // "the last launch in January" can still lie ahead: there "last" is the order and not the time
-    tense = order && !order.next && time ? time.left.replace(ORDERS, ' ') : s,
+    tense = order && !order.next && time ? time.left.replace(ORDERS, ' ') : s.replace(PASSED, ' after '),
     before = (PAST.test(tense) && !COMING.test(tense)) || lost || /\bsuccess|\bsucceeded/.test(s),
     knows = (l, p) => l.some(i => within(i, p)),
-    p =
-      time &&
-      (before ||
-      (!today &&
-        !COMING.test(s) &&
-        !/\bthis\b/.test(s) &&
-        // "around Christmas", "before Christmas", asked in January
-        ((!knows(plan, time.ahead) && knows(flown, time.back)) ||
-          (time.ahead.to > to && time.back.to > first && time.back.to <= now)))
-        ? time.back
-        : time.ahead),
+    present = !before && PRESENT.test(tense),
+    soon = COMING.test(s) || present,
+    /** The time meant: that before today, or that to come. */
+    meant = () => {
+      const { back, ahead } = time;
+      if (before) return back;
+      if (ahead.to === Infinity && back.to <= now) {
+        // "after Christmas" has no end: then the day that is closer is meant, which for "after January 20" is the one to come
+        const near = now - back.from < ahead.from - now;
+        if (!near || (soon && knows(plan, ahead))) return ahead;
+        // "Is anything launching after Christmas?", or a day after which nothing has flown yet: what comes after that day
+        return soon || !knows(flown, back) ? { ...back, to: Infinity } : back;
+      }
+      if (today || COMING.test(s) || /\bthis\b/.test(s)) return ahead;
+      // "What launches on the 30th?" is about what comes, as long as the list goes that far
+      if (present && ahead.from <= to) return ahead;
+      // "around Christmas", "before Christmas", asked in January
+      return (!knows(plan, ahead) && knows(flown, back)) || (ahead.to > to && back.to > first && back.to <= now) ? back : ahead;
+    },
+    p = time && meant(),
     some = n => plural(n, 'launch', 'launches'),
     /** Who or what most of them belong to, when that is asked. */
     by = l => {
@@ -308,17 +483,44 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     well = i => (/success/i.test(i.status || '') ? ', successful' : '');
 
   /* ---- how many a week, and who launches the most ---- */
-  const per = /\b(?:per|a|each|every) (day|week|month)\b/.exec(s)?.[1],
+  const unit = /\b(?:per|a|each|every) (day|week|month|year)\b/.exec(s)?.[1],
+    often = OFTEN.test(s),
     ever = !p && !COMING.test(s) && flown.length > 1;
-  if (per && (ever || (p?.to <= now && p.to > first)) && /\b(how (many|often)|number|rate|average|launches)\b/.test(s)) {
-    const l = flown.filter(i => fits(i) && within(i, p)),
-      from = Math.max(first, p?.from || 0),
+  if ((often || (unit && /\b(how many|number|launches)\b/.test(s))) && (ever || (p?.to <= now && p.to > first))) {
+    const from = Math.max(first, p?.from || 0),
       days = Math.max(1, Math.round((Math.min(now, p?.to || now) - from) / DAY)),
-      n = (l.length / days) * { day: 1, week: 7, month: 30 }[per];
+      those = flown.filter(i => within(i, p) && here(i) && all_.every(t => t.test(i))),
+      l = those.filter(fits),
+      n = l.length / days,
+      in_ = ` in the ${num(days)} days from ${day(from)}${p ? ` to ${day(p.to - HOUR)}` : ''}${from > (p?.from || 0) ? ', which is as far back as the list goes' : ''}`,
+      few = n => (n < 2 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)),
+      // without a unit it is the one that gives a number one can picture
+      says = unit
+        ? `About ${num(+few(n * LONG[unit]))} a ${unit}${LONG[unit] > 2 * days ? ' at this pace' : ''}`
+        : n > 1
+          ? `About ${few(n)} a day`
+          : n * 7 >= 2 && !/\bbetween\b/.test(s)
+            ? `About ${few(n * 7)} a week`
+            : `About one every ${few(1 / n)} days`,
+      ahead = plan.find(i => here(i) && all_.every(t => t.test(i))),
+      then = often && !p && ahead ? ` The next one planned: ${line(ahead)}.` : '';
+    if (lost && often)
+      return done({
+        t: `${some(those.length)}${at}${with_}${in_}. ${l.length ? `${num(l.length)} of them` : 'None of them'} failed.`,
+        items: l,
+      });
     if (l.length)
       return done({
-        t: `About ${n < 2 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)} a ${per}: ${some(l.length)}${at}${with_} in the ${num(days)} days from ${day(from)}${p ? ` to ${day(p.to - HOUR)}` : ''}${from > (p?.from || 0) ? ', which is as far back as the list goes' : ''}.${by(l)}`,
+        t:
+          often && !unit && l.length < 2
+            ? `${some(1)}${at}${with_}${in_}. One is too few to say how often.${then}`
+            : `${says}: ${some(l.length)}${at}${with_}${in_}.${by(l)}${then}`,
         items: l,
+      });
+    if (often)
+      return done({
+        t: `No launch${at}${with_}${in_}, so I cannot say how often there is one.${then}`,
+        items: ahead ? [ahead] : [],
       });
   }
   if (ever && ASKS_BY.test(s) && !/\bmonth/.test(s)) {
@@ -331,15 +533,18 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
   }
 
   /* ---- the first, the third, the last of a time ---- */
-  if (order?.nth && !order.next && (p || (before && !order.end))) {
-    const l = pool.filter(i => fits(i) && within(i, p)).sort((a, b) => (order.end ? b.at - a.at : a.at - b.at)),
+  if (order?.nth && !order.next && (p || (order.end ? order.nth > 1 : before))) {
+    // "the second to last launch" alone is one that has flown
+    const l = (order.end && !p ? flown : pool)
+        .filter(i => fits(i) && within(i, p))
+        .sort((a, b) => (order.end ? b.at - a.at : a.at - b.at)),
       firm = l.filter(i => !i.loose),
       one = firm[order.nth - 1],
       name = order.word || (order.end ? 'last' : 'first'),
       text = p ? ` ${p.text}` : '',
       wait = l.length - firm.length,
       // what the list does not hold can be the first or the last one
-      cut = order.end ? p.to > to && day(to) : (!p || p.from < first) && flown.length && day(first),
+      cut = order.end ? p?.to > to && day(to) : (!p || p.from < first) && flown.length && day(first),
       ends = cut && `The list ${order.end ? 'ends on' : 'goes back to'} ${cut}${order.end ? '' : ' only'}`;
     if (one && ends)
       return done({
@@ -348,8 +553,13 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
       });
     if (one)
       return done({
-        t: `The ${name} launch${at}${with_}${text}${wait ? ' with a fixed day' : ''}: ${line(one)}.${l.length > 1 ? ` ${some(l.length)} in that time${wait ? `, ${num(wait)} of them without a fixed day yet` : ''}.` : ''}`,
+        t: `The ${name} launch${at}${with_}${text}${wait ? ' with a fixed day' : ''}: ${line(one)}.${l.length > 1 ? ` ${some(l.length)} ${p ? 'in that time' : `since ${day(first)}`}${wait ? `, ${num(wait)} of them without a fixed day yet` : ''}.` : ''}`,
         items: [one, ...l.filter(i => i !== one)],
+      });
+    if (!one && firm.length && p)
+      return done({
+        t: `${some(l.length)}${at}${with_}${text} ${l.length > 1 ? 'are' : 'is'} on the list${wait ? `, ${num(firm.length)} of them with a fixed day` : ''}, so I cannot say which one ${p.to <= now ? 'was' : 'is'} the ${name}.`,
+        items: l,
       });
     if (wait > 1 && !firm.length)
       return done({

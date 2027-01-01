@@ -173,6 +173,16 @@ const many = [
     'San Francisco, San Diego, San Jose',
     // some of them with a comma of their own
     'Acme, Inc., Example, LLC',
+    'Acme, Inc. and Example, LLC',
+    'eBay Inc., Amazon.com, Inc.',
+    'Jeff Bezos, Amazon.com, Inc.',
+    'example.org, example.com, Inc.',
+    'Amazon.com, Inc. and Booking.com, B.V.',
+    // and two that end at their legal form, with “and” between them
+    'eBay Inc. and Amazon.com, Inc.',
+    'eBay Inc. and Microsoft Corporation',
+    'Siemens AG, Bosch GmbH and Zoom.com, Inc.',
+    'Marks and Spencer plc & Tesco plc',
     'Paris, France, Berlin, Germany',
     'Smith, John; Roe, Jane',
     'Siemens AG, Werner-von-Siemens-Straße 1, 80333 München',
@@ -192,6 +202,16 @@ const many = [
     'Trinidad and Tobago',
     '47.3769, 8.5417',
     'Acme Holdings, Inc.',
+    'Amazon.com, Inc.',
+    'Booking.com, B.V.',
+    'Salesforce.com, Inc.',
+    'Roe, Co. and Sons, Ltd',
+    'Roe Ltd and Sons Ltd',
+    'Müller GmbH & Co. KG',
+    'Müller GmbH und Co. KG',
+    'Smith and Wesson Inc.',
+    'Deutsche Bank AG and its affiliates',
+    'Bank of Trinidad and Tobago Ltd',
     'Bank of America, National Association',
     'Skadden, Arps, Slate, Meagher & Flom LLP',
     'University of California, Berkeley',
@@ -255,6 +275,15 @@ const apart = [
   'place München|place Wien|place Roma',
   'place San Francisco|place San Diego|place San Jose',
   'org Acme, Inc.|org Example, LLC',
+  'org Acme, Inc.|org Example, LLC',
+  'org eBay Inc.|org Amazon.com, Inc.',
+  'person Jeff Bezos|org Amazon.com, Inc.',
+  'domain example.org|org example.com, Inc.',
+  'org Amazon.com, Inc.|org Booking.com, B.V.',
+  'org eBay Inc.|org Amazon.com, Inc.',
+  'org eBay Inc.|org Microsoft Corporation',
+  'org Siemens AG|org Bosch GmbH|org Zoom.com, Inc.',
+  'org Marks and Spencer plc|org Tesco plc',
   'place Paris, France|place Berlin, Germany',
   'person Smith, John|person Roe, Jane',
   'org Siemens AG|place Werner-von-Siemens-Straße 1, 80333 München',
@@ -434,6 +463,17 @@ const m = await p.evaluate(async () => {
     n = (id, kind, label) => ({ id, kind, label });
   return {
     base: ['www.shop.example.co.uk', 'example.me.uk', 'name.github.io', 'a.b.example.org'].map(K.regBase),
+    // each of them stays the whole site that it is: sites below the same ending have nothing to do with each other
+    whole: `education.nsw.gov.au health.vic.gov.au some.nsw.edu.au city.qld.gov.au qld.gov.au maynard.k12.ma.us some.pvt.k12.ma.us
+      ci.boston.ma.us co.orange.ca.us boston.ma.us dor.state.ma.us board.on.ca cra-arc.gc.ca shop.uk.com revenue.go.ke town.kommune.no
+      school.lea.sch.uk tax.service.gov.uk army.mod.uk minato.tokyo.jp comune.bologna.it mod.uk uk.com`
+      .split(/\s+/)
+      .filter(
+        x =>
+          K.regBase(x) !== x ||
+          K.regBase('www.' + x) !== x ||
+          (!/^(?:qld\.gov\.au|uk\.com|mod\.uk)$/.test(x) && K.regBase('a.' + x) !== x),
+      ),
     own: ['www.name.github.io', 'example.me.uk', 'github.io', 'x.y.example.org'].map(x => K.ownBase(x).name),
     site: ['linkedin.com/in/someone', 'https://www.example.org/', 'not a site', 'javascript:alert(1)'].map(x => K.siteOf(x)),
     clean: [
@@ -461,6 +501,7 @@ const m = await p.evaluate(async () => {
   };
 });
 check('registered part of a name', m.base.join() === 'example.co.uk,example.me.uk,github.io,example.org', m.base);
+check('a school, a city or an office below a shared ending is a site of its own', !m.whole.length, m.whole);
 check('a site on shared hosting stays whole', m.own.join() === 'name.github.io,example.me.uk,github.io,example.org', m.own);
 check(
   'a profile page is kept as a page',

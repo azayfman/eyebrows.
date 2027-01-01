@@ -1,7 +1,7 @@
 // The lock on cases and evidence. While it is on, only sealed records get into the database: js/core/store.js asks here, and
 // everybody else reads and writes plain ones as before. The key is made once and never changes. It lies in the database twice, locked
 // with the passphrase and with a spare code that is shown once, and open only in a tab that was given one of the two.
-import { b64, caseLock, damaged, holdKey, leaving, lock, Locked, put, raw, setLock, unlock } from './store.js';
+import { b64, caseLock, damaged, TYPED, holdKey, leaving, lock, Locked, put, raw, setLock, unlock } from './store.js';
 
 const PIECE = 1 << 22, // evidence is sealed 4 MB at a time, so that a long video does not have to fit into memory twice
   IV = 12,
@@ -142,6 +142,28 @@ export const settle = () =>
   })().finally(() => (settling = null)));
 const same = ({ blob: a, ...x }, { blob: b, ...y }) => a?.size === b?.size && JSON.stringify(x) === JSON.stringify(y);
 
+/* Half-written text stays in this tab, and is there again when the cases are open. Both places hold a list. */
+const SHUT = '.shut';
+export const stow = () =>
+  Promise.all(
+    TYPED.map(async k => {
+      const t = sessionStorage.getItem(k);
+      if (!t) return;
+      sessionStorage.removeItem(k);
+      sessionStorage.setItem(k + SHUT, (await seal(text.encode(t), k)).map(b64.to).join(' '));
+    }),
+  );
+const unstow = () =>
+  Promise.all(
+    TYPED.map(async k => {
+      const t = sessionStorage.getItem(k + SHUT);
+      if (!t) return;
+      sessionStorage.removeItem(k + SHUT);
+      const was = JSON.parse(new TextDecoder().decode(await unseal(...t.split(' ').map(b64.from), k)));
+      sessionStorage.setItem(k, JSON.stringify([...was, ...(JSON.parse(sessionStorage.getItem(k)) || [])]));
+    }),
+  ).catch(console.error);
+
 /* ---- the spare code ---- */
 const SIGNS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // without letters that look like numbers
 const newCode = () =>
@@ -188,6 +210,7 @@ export async function enter(typed) {
   if (!k && code.length === 24) [how, k] = ['code', await unlock(l.code, code)];
   if (!k) return '';
   holdKey(l.mark, k);
+  await unstow();
   await raw.put('cases', { id: caseLock.ID, lock: l }); // should it be missing there
   const done = settle(); // what was cut off the last time goes on
   if (!l.off) done.catch(console.error);
@@ -228,7 +251,7 @@ export async function stop() {
 /** Shuts the cases in every tab. Those that have a case open start anew and ask for the passphrase. */
 export async function shut() {
   await calm();
-  caseLock.shutAll();
+  await caseLock.shutAll();
 }
 /** How many cases and files there are, without opening any. */
 export const count = async () => {
@@ -238,5 +261,6 @@ export const count = async () => {
 /** Passphrase and code are both lost: deletes what nobody can open any more, so that one can start anew. */
 export async function giveUp() {
   for (const s of STORES) for (const id of await raw.keys(s)) await raw.del(s, id);
+  for (const k of TYPED) sessionStorage.removeItem(k + SHUT);
   await end();
 }

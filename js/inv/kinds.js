@@ -1,10 +1,12 @@
 import { fold } from '../core/dom.js';
 import { parseCoords } from '../core/coords.js';
-import { byCode } from './wmi.js';
+import { refang } from '../core/maplink.js';
+import { ibanOf, ownCheck, vinLike, vinOf } from '../core/numbers.js';
 import { FIRST as GIVEN, FAMILY } from './names.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { dist } from '../core/units.js';
+export { refang };
 // What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
 export const KINDS = {
   person: ['Person', '#ffb08c', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3.5-7 8-7s8 2 8 7z'],
@@ -79,12 +81,6 @@ const ENDINGS = new Set(
 // file names that look like a website
 const FILES =
   /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|tsv|json|xml|ya?ml|html?|js|ts|jsx|tsx|css|php|asp|jsp|exe|dll|bat|ps1|jar|apk|dmg|iso|rar|7z|tar|gz|jpe?g|png|gif|webp|heic|svg|bmp|tiff?|mp3|mp4|avi|mkv|wav|log|bak|sql|db|eml|msg)$/i;
-/** Undoes the ways people make an address unclickable: example[.]org, hxxps://, name[at]example.org */
-export const refang = s =>
-  s
-    .replace(/^h(?:xx|\*\*|tt)p(s?)(?:\[:\]|:)(?:\/\/|\[\/\/\])/i, 'http$1://')
-    .replace(/\s?[[({]\s?(?:\.|dot)\s?[\])}]\s?/gi, '.')
-    .replace(/\s?[[({]\s?(?:@|at)\s?[\])}]\s?/gi, '@');
 /** A host name the way the DNS writes it (münchen.de becomes xn--mnchen-3ya.de), or '' when it is not one. */
 export function ascii(name) {
   const s = String(name).trim().toLowerCase().replace(/\.$/, '');
@@ -530,17 +526,13 @@ const TICKET = new Set(
     ),
   );
 /* The check digits of a bank account number: its first four signs are read last. */
-const ibanOf = s => {
-  const x = s
-    .replace(/^IBAN[\s:]*/i, '')
-    .replace(/[\s-]/g, '')
-    .toUpperCase();
-  return /^[A-Z]{2}\d\d[A-Z\d]{11,30}$/.test(x) && codeName(x.slice(0, 2)) && ownCheck(x.slice(4) + x.slice(0, 4)) ? x : '';
+const bankOf = s => {
+  const x = ibanOf(s);
+  return codeName(x.slice(0, 2)) ? x : '';
 };
 /* Where the number of the bank stands in it. */
 const BANK = { AE: [4, 7], AT: [4, 9], BE: [4, 7], CH: [4, 9], DE: [4, 12], DK: [4, 8], ES: [4, 8], FI: [4, 7], FR: [4, 9], GB: [4, 8], IE: [4, 8], IT: [5, 10], LI: [4, 9], LU: [4, 7], NL: [4, 8], NO: [4, 8], PL: [4, 12], PT: [4, 8], SA: [4, 6], SE: [4, 7], TR: [4, 9] }; // prettier-ignore
-const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6], // of a ship's number
-  ownCheck = s => [...s].reduce((a, c) => (a * (c > '9' ? 100 : 10) + parseInt(c, 36)) % 97, 0) === 1; // of a legal entity number
+const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6]; // of a ship's number
 const readAs = ({ vin, as }) => `Read as ${vin}: ${as}, because a vehicle number never has the letters I, O and Q.`;
 /**
  * What a number belongs to when its form or its check digits leave no doubt: { kind, label, facts, what }. Else null.
@@ -572,7 +564,7 @@ export function numberOf(text) {
     const no = `CHE-${x[1]}.${x[2]}.${x[3]}`;
     return { kind: 'org', label: no, facts: { 'Company number': 'CH ' + no }, what: 'a Swiss company number' };
   }
-  if ((x = ibanOf(s))) {
+  if ((x = bankOf(s))) {
     const at = BANK[x.slice(0, 2)];
     return {
       kind: 'bank',
@@ -645,8 +637,8 @@ export function ways(text) {
   if (CERTAIN.has(kind) || numberOf(s) || /^MMSI[\s:]*\d{9}$/i.test(s))
     return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
   const one = !/\s/.test(s),
-    v = kind !== 'vehicle' && vinOf(s, true),
-    maybe = v?.as && vinLike(s, v.vin) ? { kind: 'vehicle', label: v.vin, note: readAs(v) } : undefined,
+    v = kind !== 'vehicle' && vinLike(s),
+    maybe = v ? { kind: 'vehicle', label: v.vin, note: readAs(v) } : undefined,
     able = [...(kind === 'topic' || kind === 'event' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k =>
       valid(k, clean(k, s)),
     );
@@ -659,60 +651,6 @@ function isPhone(s) {
   if (s.startsWith('+') || /^00[1-9]/.test(d)) return d.length > 6 && d.length < 18;
   // ten digits in the American pattern, or a number written in groups that starts with 0
   return /^1?[2-9]\d\d[2-9]\d{6}$/.test(d) || (/^0/.test(d) && d.length > 8 && d.length < 13 && /[\s()/-]/.test(s));
-}
-/* The ninth character of a vehicle number checks the others in North America and China. Elsewhere it may be anything, so
-   there only a number in capitals that ends in digits counts. */
-const VIN_VALUE = Object.fromEntries([...'0123456789'].map((c, i) => [c, i]));
-'ABCDEFGH'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
-'JKLMN'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 1));
-Object.assign(VIN_VALUE, { P: 7, R: 9 });
-'STUVWXYZ'.split('').forEach((c, i) => (VIN_VALUE[c] = i + 2));
-/** Whether the check character of a VIN is right. */
-export const vinChecks = s => {
-  const sum =
-    [...s.toUpperCase()].reduce((a, c, i) => a + VIN_VALUE[c] * [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2][i], 0) % 11;
-  return s[8].toUpperCase() === (sum === 10 ? 'X' : String(sum));
-};
-/**
- * A vehicle number as people copy it, with spaces, dashes or “VIN:” in front, and with I, O or Q where a 1 or 0 belongs: those three
- * letters never occur in one. { vin, as: what was read into it } or null. sure: it is said to be one, so only its form counts.
- */
-function vinOf(text, sure = false) {
-  const s = String(text).trim(),
-    bare = s
-      .replace(/^\*+|\*+$/g, '') // as it is stamped into the frame
-      .replace(
-        /^(?:(?:V\.?I\.?N|F\.?I\.?N|chassis|vehicle(?: identification)?)(?:[\s.-]*(?:no|nr|number|code))?[\s.:#=-]+|VIN(?=\w{17}$))/i,
-        '',
-      ),
-    whole = bare.replace(/[\s.-]/g, ''),
-    vin = whole.toUpperCase().replace(/I/g, '1').replace(/[OQ]/g, '0');
-  if (!/^[A-Z\d]{17}$/.test(vin) || !/[A-Z]/.test(vin) || !/\d/.test(whole)) return null;
-  const had = [...new Set(whole.toUpperCase().match(/[IOQ]/g))],
-    as = had.map(c => `the letter ${c} as ${c === 'I' ? 'a 1' : 'a zero'}`).join(' and '),
-    found = { vin, as };
-  if (sure || bare !== s) return found;
-  if (!/\d{4}$/.test(vin)) return null;
-  const big = whole === whole.toUpperCase();
-  if (whole === s && !as) return (big ? /[A-Z]/.test(vin.slice(0, 8)) : vinChecks(vin)) ? found : null;
-  // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
-  const known = !!byCode(vin).land && (whole.match(/\d/g) || []).length > 4;
-  return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
-}
-/**
- * Whether seventeen signs with an I, O or Q among them can be a vehicle number with a slip. European numbers have no check character
- * that could tell, so this is only good enough for an offer: “WVWZZZ1JZXW00O001”, but not “UNITED NATIONS 2024”.
- */
-function vinLike(text, vin) {
-  const parts = text.split(/[\s.-]+/),
-    { land, maker } = byCode(vin);
-  return (
-    !!land &&
-    /\d{4}$/.test(vin) &&
-    // a username often ends in a year; a vehicle number has digits further in front too, or begins like those of a known maker
-    (!!maker || /\d/.test(parts.join('').slice(0, 12))) &&
-    (parts.length === 1 || !parts.some(x => /^\p{L}{4,}$/u.test(x)))
-  );
 }
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
@@ -729,7 +667,7 @@ export const valid = (kind, label) =>
     crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
     vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label),
-    bank: () => !!ibanOf(label) || /\d{5}/.test(label.replace(/[\s-]/g, '')),
+    bank: () => !!bankOf(label) || /\d{5}/.test(label.replace(/[\s-]/g, '')),
     flight: () => /^(?:[A-Z]{3}|[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{1,4}[A-Z]{0,2}$/i.test(label.trim()),
   })[kind]?.() ?? !!String(label).trim();
 /** What a text of this kind should look like, for messages. */
@@ -781,7 +719,7 @@ export const clean = (k, text) => {
     case 'aircraft':
       return s.toUpperCase();
     case 'bank':
-      return ibanOf(s).replace(/(.{4})(?=.)/g, '$1 ') || s;
+      return bankOf(s).replace(/(.{4})(?=.)/g, '$1 ') || s;
     case 'vehicle':
       return vinOf(s, true)?.vin ?? s;
     default:

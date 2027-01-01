@@ -285,9 +285,20 @@ const read = await p.evaluate(async () => {
     vinWay: ways('1HGCM82633A0O4352'),
     // what only happens to have seventeen signs is no vehicle number
     // European numbers have no check character that could tell a slip, so these are only offered
-    maybe: ['WVWZZZ1JZXW00O001', 'WVWZZZIJZXW000001', 'WVW ZZZ 1JZ XW 00O001', 'wvwzzz1jzxw00o001', 'TMBJJ7NE8LOOO0002'].map(
-      ways,
-    ),
+    maybe: [
+      'TMBJJ7NE8LOOO0002',
+      'WVWZZZ1JZXW00O001',
+      'WVWZZZIJZXW000001',
+      'WVW ZZZ 1JZ XW 00O001',
+      'wvwzzz1jzxw00o001',
+      // in groups of four, five and six, of which some are letters alone
+      'WVWZZZ 1JZXW00O001',
+      'WVWZZ Z1JZX W00O001',
+      'WVWZ ZZ1J ZXW0 0O001',
+      'WVWZZZ IJZXW 000001',
+      'Wvwzzz 1jzxw00o001', // a phone writes the first letter large
+    ].map(ways),
+    groups: ['WBAVN 31O10 AZ12345', 'WBAV N31O 10AZ 12345', 'VF1R FBOO 0623 45678'].map(x => ways(x).maybe?.label),
     other: [
       'photographer12345',
       'UNITED NATIONS 2024',
@@ -296,7 +307,12 @@ const read = await p.evaluate(async () => {
       'GOOD MORNING 123456',
       'mariagonzalez1985',
       'JOHNBROWNSON12345',
-    ].map(x => ways(x).kinds.includes('vehicle')),
+      // addresses of seventeen signs
+      'SALINA KS 67401-1234',
+      'Trujillo 157B 24881',
+      '1234 MAPLE AVE 90210',
+      'US 50 AT SIXTY FOOT RD',
+    ].map(x => ways(x).kinds.some(k => k === 'vehicle' || k === 'bank')),
     sure: ways('BA117'),
     name: ways('Boeing'),
     two: ways('Jane Roe'),
@@ -325,9 +341,10 @@ check(
   read.maybe.every(
     w => !w.sure && w.kinds[0] === 'vehicle' && /^Read as [A-HJ-NPR-Z\d]{17}: the letter [IO]/.test(w.maybe?.note),
   ) &&
-    read.maybe.slice(0, 4).every(w => w.maybe.label === 'WVWZZZ1JZXW000001' && /username|org/.test(w.kinds.slice(1).join())) &&
-    read.maybe[4].maybe.label === 'TMBJJ7NE8L0000002',
-  read.maybe,
+    read.maybe.slice(1).every(w => w.maybe.label === 'WVWZZZ1JZXW000001' && /username|org/.test(w.kinds.slice(1).join())) &&
+    read.maybe[0].maybe.label === 'TMBJJ7NE8L0000002' &&
+    read.groups.join() === 'WBAVN31010AZ12345,WBAVN31010AZ12345,VF1RFB00062345678',
+  [read.maybe, read.groups],
 );
 check('other texts of seventeen signs are none', !read.other.some(Boolean), read.other);
 check(

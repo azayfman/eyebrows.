@@ -87,6 +87,7 @@ export function show(at) {
       pages,
       caseLock.on() ? '' : 'You can lock your cases below.',
     );
+    copies.querySelector('.openfile')?.toggleAttribute('hidden', !caseLock.on());
   };
   sayOpen();
   how.value = vault.exists() ? 'pass' : secret.anyKept() ? 'open' : 'tab';

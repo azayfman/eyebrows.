@@ -46,6 +46,7 @@ function entry(done) {
           e.preventDefault();
           set(said);
           if (!i.value) return i.focus();
+          if (!caseLock.shut()) return done(); // opened meanwhile, or the lock was taken off in another tab
           const typed = i.value,
             how = await busy(go, () => S.enter(typed));
           if (how === undefined) return;
@@ -177,8 +178,11 @@ function choose(label, go, f) {
 }
 /** The part of Settings. changed(): the lock was put on or taken off, so what Settings says about it is no longer right. */
 export function box(changed) {
-  const el = h('div', { class: 'col' });
+  const el = h('div', { class: 'col' }),
+    now = () => `${caseLock.on()} ${caseLock.shut()}`;
+  let drawn;
   const draw = () => {
+    drawn = now();
     changed();
     if (!caseLock.on())
       return set(
@@ -211,7 +215,7 @@ export function box(changed) {
       return set(
         el,
         h('p', { class: 'note' }, 'Your cases and evidence are locked.'),
-        entry(() => (toast('Your cases are open in this tab.'), draw())).el,
+        entry(() => caseLock.on() && toast('Your cases are open in this tab.')).el,
       );
     const form = h('div', { hidden: true }, [
       choose('New passphrase', 'Use this one', async pass => {
@@ -243,13 +247,18 @@ export function box(changed) {
           await busy(e.currentTarget, S.stop);
           if (caseLock.on()) return;
           toast('Your cases and evidence are no longer locked.');
-          draw();
         }),
       ),
       form,
     );
   };
   draw();
+  // opened here or in the small window, or no longer locked. What is being typed is left alone when nothing of that has changed.
+  const follow = () => {
+    if (!el.isConnected) return removeEventListener('hb:cases', follow);
+    if (drawn !== now()) draw();
+  };
+  addEventListener('hb:cases', follow);
   return el;
 }
 /** Locks the cases in every tab. */

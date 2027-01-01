@@ -191,6 +191,7 @@ div.item {
   }
   /* questions and answers grow with the page. The newest answer stands right under the question box */
   .turn,
+  .viaclaude,
   .subj {
     scroll-margin-top: 104px;
   }

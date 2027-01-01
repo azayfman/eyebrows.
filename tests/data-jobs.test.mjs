@@ -93,6 +93,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         entry('Green Fog Warning issued for France - D', 'D', code('FR002')),
         entry('Red Fog Warning issued for France - E', 'E', code('FR003'), '', '2026-12-31T11:00:00+00:00'),
         entry('Red Fog Warning issued for France - F', 'F', ''),
+        entry('Yellow Fog Warning issued for France - G', 'G', code('FR004'), '', ''),
       ),
       'FR',
       now,
@@ -100,9 +101,10 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   same('an area comes once with all its warnings, the strongest first, and nothing that is over or green', rows, [
     ['FR', 'A & B', 'FR001', [[4, 'Wind', '2026-12-31T20:00Z', '2027-01-01T05:00Z'], [2, 'Rain flood', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]], // prettier-ignore
     ['FR', 'C', [[6, 46, 7, 46, 7, 47, 6, 46]], [[3, 'Fog', '2026-12-31T20:00Z', '2027-01-01T05:00Z']]],
+    ['FR', 'G', 'FR004', [[2, 'Fog', '2026-12-31T20:00Z', '']]],
   ]);
   same(
-    'the list of the WMO is counted by country and kind',
+    'the list of the WMO is counted by country and kind, and a warning without an end still holds',
     byLand(
       [
         { url: 'cn-cma-xx/1.xml', event: 'gale', s: 2, expires: '2027-01-01 00:00:00', areaDesc: 'One' },
@@ -110,11 +112,16 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         { url: 'cn-cma-xx/3.xml', event: 'cold wave', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
         { url: 'cn-cma-xx/4.xml', event: 'old', s: 4, expires: '2026-12-31 11:00:00', areaDesc: '' },
         { url: 'de-dwd-en/5.xml', event: 'wind', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
+        { url: 'cn-cma-xx/6.xml', event: 'gale', s: 2, expires: '', areaDesc: 'Three' },
+        { url: 'hk-hko-en/7.xml', event: 'Fire Danger Warning', s: 3, expires: '', areaDesc: 'Hong Kong' },
       ],
       new Set(['DE']),
       now,
     ),
-    [['CN', 4, 3, [[4, 'cold wave', 1, '2027-01-01T00:00Z', []], [2, 'gale', 2, '2027-01-02T00:00Z', ['One', 'Two']]]]], // prettier-ignore
+    [
+      ['CN', 4, 4, [[4, 'cold wave', 1, '2027-01-01T00:00Z', [], 0], [2, 'gale', 3, '2027-01-02T00:00Z', ['One', 'Two', 'Three'], 1]]],
+      ['HK', 3, 1, [[3, 'Fire Danger Warning', 1, '', ['Hong Kong'], 1]]],
+    ], // prettier-ignore
   );
   const wavy = Array.from({ length: 101 }, (_, i) => [i / 100, i % 2 ? 0.001 : 0]);
   same('an outline loses only the corners that nobody can see', simpler([...wavy, [1, 1], [0, 1], [0, 0]], 0.01), [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]); // prettier-ignore
@@ -1608,7 +1615,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
 }
 {
   /* pictures that show nothing, names that are codes, and the lists of Canada */
-  const png = n => Buffer.concat([Buffer.from('\x89PNG', 'latin1'), Buffer.alloc(300 + n, n)]),
+  const png = n => {
+      // as many bytes as a real picture of this size has: 20 by 15 points. Much fewer would be a drawn sign
+      const b = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1'), Buffer.alloc(300 + n, n)]);
+      b.writeUInt32BE(20, 16);
+      b.writeUInt32BE(15, 20);
+      return b;
+    },
     ia = (n, more) => ({
       attributes: {
         FID: n,

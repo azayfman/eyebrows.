@@ -386,4 +386,22 @@ export const space = {
       return { orbits, near, moons: Object.keys(moons).length > 4 ? { ...moons, asOf: extra.asOf } : prev?.data?.moons || null };
     },
   },
+  // Rockets that are about to start, for the calendar in Astro. The map asks for its own, with more about each.
+  // Launch Library allows 15 questions an hour; this is one a day.
+  launches: {
+    group: 'daily',
+    every: DAY,
+    min: 1,
+    source: 'Launch Library 2 (The Space Devs)',
+    url: 'https://thespacedevs.com/llapi',
+    async run({ extra }) {
+      const j = await get('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=60&mode=normal&hide_recent_previous=true'),
+        /** How sure the time is: to the minute, the hour or the day. What is only known to the month has no place in a calendar. */
+        sure = p => (p?.id <= 1 ? 'minute' : p?.id === 2 ? 'hour' : p?.id <= 5 ? 'day' : null);
+      extra.note = 'Launches are often put off, by hours or by months.';
+      return j.results
+        .filter(x => x.name && sure(x.net_precision) && Number.isFinite(Date.parse(x.net)))
+        .map(x => [x.name.replace(' | ', ': '), x.net.slice(0, 16) + 'Z', sure(x.net_precision), x.pad?.location?.name || '']);
+    },
+  },
 };

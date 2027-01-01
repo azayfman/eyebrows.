@@ -4,7 +4,16 @@ import path from 'node:path';
 import { checks, root } from './lib.mjs';
 import { JPL } from './astro-jpl.mjs';
 import * as E from '../js/astro/ephem.js';
-import { events, solarEclipse, sunCovered, riseSet } from '../js/astro/events.js';
+import {
+  SHOWER_YEAR,
+  events,
+  launchEvents,
+  lunarEclipse,
+  solarEclipse,
+  sunCovered,
+  riseSet,
+  transit,
+} from '../js/astro/events.js';
 import { thin, settle, fromTle, horizons, carrier, state } from '../scripts/orbits.mjs';
 const { check, done } = checks('astro-numbers'),
   read = async id => JSON.parse(await fs.readFile(path.join(root, 'data', id + '.json'), 'utf8')),
@@ -194,11 +203,125 @@ check(
   has('Total eclipse of the Moon', '2028-12-31T16:52');
   has('March equinox', '2027-03-20T20:25', 2);
   has('December solstice', '2026-12-21T20:50', 2);
-  has('Full Moon', '2026-12-24T01:28', 2);
+  has('Full Moon, a supermoon', '2026-12-24T01:28', 2);
+  has('Full Moon', '2027-02-20T23:24', 2);
+  // NASA's catalogue: a penumbral eclipse with a depth of 0.0014, and one that is easier to see
+  has('Faint eclipse of the Moon', '2027-07-18T16:03');
+  has('Faint eclipse of the Moon', '2027-08-17T07:14');
   has('Saturn at its best', '2026-10-04T12:30', 30);
   check(
     'the calendar covers planets, meteors and the Moon',
     ['planets', 'meteors', 'moon', 'seasons', 'eclipses'].every(k => l.some(e => e.kind === k)),
+  );
+  /* how deep, and how long (minutes), from NASA's catalogue of eclipses */
+  for (const [day, type, umbra, shade, long] of [
+    ['2027-02-20T23:13', 'faint', 0, 0.9266, 241],
+    ['2027-07-18T16:03', 'faint', 0, 0.0014, 11.8],
+    ['2027-08-17T07:14', 'faint', 0, 0.5456, 218.6],
+    ['2028-12-31T16:52', 'total', 1, 2.2742, 71.3],
+  ]) {
+    const e = lunarEclipse(E.days(utc(day)));
+    check(
+      `the eclipse of the Moon on ${day.slice(0, 10)} is as deep and as long as NASA says`,
+      e?.type === type && e.share === umbra && Math.abs(e.shade - shade) < 0.003 && Math.abs((e.to - e.from) * 1440 - long) < 4,
+      e && [e, (e.to - e.from) * 1440],
+    );
+  }
+  check('no eclipse of the Moon is made up', lunarEclipse(E.days(utc('2027-06-19T00:45'))) === null);
+
+  /* Mercury and Venus before the Sun: first touch, middle and last touch, from NASA's pages about these transits */
+  for (const [id, day, from, mid, to] of [
+    ['mercury', '2019-11-11', '12:35:27', '15:19:48', '18:04:14'],
+    ['mercury', '2032-11-13', '06:41:02', '08:54:11', '11:07:12'],
+    ['venus', '2012-06-06', '-01:50:22', '01:29:36', '04:49:35'],
+  ]) {
+    const c = transit(id, E.days(utc(`${day}T12:00`))),
+      at = x => utc(`${day}T00:00`) + (x[0] === '-' ? -1 : 1) * x.replace('-', '').split(':').reduce((a, v) => a * 60 + +v, 0) * 1000, // prettier-ignore
+      off = c && [c.from, c.t, c.to].map((d, i) => (E.time(d) - at([from, mid, to][i])) / 1000);
+    check(
+      `${id} crosses the Sun on ${day} on time`,
+      off?.every(x => Math.abs(x) < 120),
+      off,
+    );
+  }
+  check('most of the time Mercury passes above or below the Sun', transit('mercury', E.days(utc('2026-11-04T12:00'))) === null);
+  const later = events(utc('2029-01-01T00:00'), utc('2040-01-01T00:00')).filter(e => e.cross);
+  check(
+    'the calendar has the next transits',
+    later.map(e => `${e.title} ${new Date(e.t).toISOString().slice(0, 10)}`).join() ===
+      'Mercury crosses the Sun 2032-11-13,Mercury crosses the Sun 2039-11-07',
+    later,
+  );
+
+  /* the Earth closest to the Sun and furthest from it: JPL Horizons has 147,104,593 km on 3 January and 152,100,481 km on 5 July 2027 */
+  const ends = l.filter(e => /^The Earth is/.test(e.title) && /2027/.test(new Date(e.t).toISOString()));
+  check(
+    'the Earth closest to the Sun and furthest from it',
+    ends.length === 2 &&
+      /closest/.test(ends[0].title) &&
+      minutes(ends[0].t, utc('2027-01-03T02:30')) < 300 &&
+      /147\.1 million km/.test(ends[0].note) &&
+      /furthest/.test(ends[1].title) &&
+      minutes(ends[1].t, utc('2027-07-05T05:05')) < 300 &&
+      /152\.1 million km/.test(ends[1].note) &&
+      ends.every(e => e.rough),
+    ends,
+  );
+
+  /* the Moon beside others: the least angles between them, from the middle of the Earth, from JPL Horizons */
+  const side = l.filter(e => e.kind === 'beside' && /2027/.test(new Date(e.t).toISOString())),
+    meets = (name, at, words) => {
+      const e = side
+        .filter(e => e.title === `The Moon beside ${name}`)
+        .sort((a, b) => minutes(a.t, utc(at)) - minutes(b.t, utc(at)))[0];
+      check(`the Moon beside ${name} at ${at}`, e && minutes(e.t, utc(at)) < 12 && words.test(e.note), e);
+    };
+  meets('Antares', '2027-01-04T17:14', /About 0\.3° apart\. In some places on the Earth the Moon covers it/);
+  meets('Spica', '2027-01-28T06:25', /About 3° apart\. Best before dawn/);
+  meets('Jupiter', '2027-02-20T04:57', /About 1° apart.*covers it\. Up nearly all night/);
+  meets('Mars', '2027-02-20T19:43', /About 5° apart\. Up nearly/);
+  meets('Regulus', '2027-03-20T05:45', /About 1° apart\. Up nearly all night/);
+  meets('Venus', '2027-11-30T13:38', /About 0\.9° apart.*Best in the evening/);
+  check(
+    'every month has some, and they only come up when one asks for them',
+    side.length > 60 && side.length < 140 && side.every(e => e.minor),
+    side.length,
+  );
+
+  /* meteors: the numbers of the International Meteor Organization for 2027 */
+  check('the list of meteor showers names the year of its calendar', SHOWER_YEAR >= 2027);
+  for (const [name, at, words] of [
+    ['Quadrantid', '2027-01-04T03:25', /^80 or more an hour/],
+    ['Arietid', '2027-06-08T01:30', /^Up to 30 an hour.*by day/],
+    ['Perseid', '2027-08-13T08:00', /^110 or more an hour/],
+    ['Draconid', '2027-10-09T07:00', /^Up to 5 an hour/],
+    ['Southern Taurid', '2027-11-06T01:00', /^Up to 7 an hour/],
+    ['Northern Taurid', '2027-11-13T00:30', /^Up to 5 an hour/],
+    ['Leonid', '2027-11-18T06:00', /^15 or more an hour/],
+  ]) {
+    const e = has(`${name} meteors at their peak`, at, 60);
+    check(`${name} meteors: how many`, words.test(e?.note), e?.note);
+  }
+
+  /* rocket launches */
+  const rockets = launchEvents(
+    [
+      ['A: one', '2027-01-07T23:59Z', 'minute', 'Cape Canaveral'],
+      ['B: two', '2027-01-29T00:00Z', 'day', ''],
+      ['C: three', '2027-03-02T10:00Z', 'hour', 'Kourou'],
+    ],
+    utc('2027-01-01T00:00'),
+    utc('2027-02-01T00:00'),
+  );
+  check(
+    'launches come into the calendar, and one without an hour has only its day',
+    rockets.length === 2 &&
+      rockets[0].title === 'Launch: A: one' &&
+      /From Cape Canaveral/.test(rockets[0].note) &&
+      !rockets[0].rough &&
+      rockets[1].rough &&
+      rockets[1].date === '2027-01-29',
+    rockets,
   );
   const spain = sunCovered(solarEclipse(E.days(utc('2026-08-12T17:37'))), { lat: 42.34, lon: -3.7 }),
     york = sunCovered(solarEclipse(E.days(utc('2027-08-02T10:05'))), { lat: 40.71, lon: -74.01 });

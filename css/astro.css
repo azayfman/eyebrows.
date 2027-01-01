@@ -81,8 +81,38 @@
   flex: 1;
   min-width: 80px;
 }
-.sky .clock {
-  min-width: 25ch;
+/* the date and the clock: a press folds the controls away or brings them back */
+.sky .timehead {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.sky .timesign {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--hot2);
+}
+.sky .timeword {
+  color: var(--dim);
+}
+.sky .pace:empty {
+  display: none;
+}
+.sky .timeparts {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.sky .steps {
+  display: flex;
+  gap: 4px;
+}
+.sky .steps .btn {
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 .sky .skynote {
   padding: 4px 9px;
@@ -181,6 +211,16 @@
 .astro .dates select {
   margin: 6px 0;
 }
+.astro .dates td small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+}
+.astro .dates td .tag {
+  display: inline-block;
+  margin-top: 3px;
+  white-space: normal;
+}
 
 @media (max-width: 1180px) {
   .astro {
@@ -232,8 +272,17 @@
   .sky .grow {
     display: none;
   }
-  .sky .clock {
-    min-width: 0;
+  /* three steps back and three on, in one line of the smallest phone */
+  .sky .steps {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr 1.3fr;
+    flex: 1 1 100%;
+  }
+  .sky .steps .btn {
+    padding-inline: 2px;
+  }
+  .sky .timeword {
+    display: none;
   }
   .astro .phoneonly {
     display: inline-flex;

@@ -257,6 +257,61 @@ for (const name of ['Gulf Coast, Mexico', 'Silver City', 'Berlin, France', 'Serb
   r = await use('items_near', { place: name }, false);
   check(`${name} is not taken for another place`, r.may.length === 1 && !r.t, r);
 }
+/* Well-known places under the names that people give them, old and new spellings too: name, latitude, longitude. They are found where they
+   are, without a question and without a choice. */
+const MEANT = `
+Beqaa Valley, Lebanon|33.9|36|Bekaa Valley|33.9|36|Jordan Valley|32.1|35.5|Swat Valley|35.2|72.5|Napa Valley|38.5|-122.4
+Ruhr Valley|51.5|7.2|Po Valley|45.1|9.9|Ferghana Valley|40.6|71.4|Wadi Rum|29.6|35.4|Spiti Valley|32.2|78|Hunter Valley|-32.5|151
+Beer Sheva, Israel|31.3|34.8|Beersheva|31.3|34.8|Mokha, Yemen|13.3|43.3|Dohuk|36.9|43|Saada|16.9|43.8|Fallujah|33.3|43.8
+Deraa|32.6|36.1|Abu Kamal|34.5|40.9|Gostomel|50.6|30.3|Archangelsk|64.5|40.6|Nish|43.3|21.9|Mazar-i-Sharif|36.7|67.1|Marawi|8|124.3
+Crimean Peninsula, Ukraine|45.3|34.4|Balkan Peninsula|42.2|22.5|Kola Peninsula|67.5|36|Olympic Peninsula|47.8|-123.7
+Lesvos, Greece|39.2|26.3|Evia|38.5|24|Zante|37.8|20.8|Santorini|36.4|25.4|Bornholm|55.1|14.9|Rügen|54.4|13.4|Kish Island|26.5|54
+Quemoy|24.5|118.4|Spratlys|9|113|Kurils|46.5|151.5|Liancourt Rocks|37.2|131.9|Langkawi|6.4|99.8|Farasan Islands|16.7|41.9
+Mount Merapi, Indonesia|-7.5|110.4|Mount Semeru|-8.1|112.9|Mount Cameroon|4.2|9.2|Mount St. Helens|46.2|-122.2|Kilauea|19.4|-155.3
+Mount Hermon|33.4|35.9|Nanga Parbat|35.2|74.6|Kangchenjunga|27.7|88.1|Mount Paektu|42|128.1|Shiveluch|56.7|161.4|Hekla|64|-19.7
+Rockies|45|-112|Carpathians|47.5|22.5|Dolomites|46.4|11.9|Pamirs|38.5|73|Jebel Marra|13|24.3
+Strait of Tiran|28|34.5|Soya Strait|45.8|142|La Perouse Strait|45.8|142|Bashi Channel|21.5|121.1|Bab al-Mandab|12.7|43.5
+Gulf of Fonseca|13.2|-87.7|Gulf of Sirte|31.5|18|Gulf of Siam|9.5|102|Tokyo Bay|35.4|139.9|Lake Tiberias|32.8|35.6|Lake Nyasa|-12|34.5
+GERD|11.2|35.1|Aswan Dam|24|32.9|Mosul Dam|36.6|42.8|Hoover Dam|36|-114.7|Pivdennyi|46.6|31|Kursk Nuclear Power Plant|51.7|35.6
+Midwest|42|-93|New England|44|-71|Transylvania|46.5|24|Vojvodina|45.3|19.9|Alsace|48.4|7.5|Empty Quarter|20|50|Puntland|9|49.5
+Darien Gap|7.9|-77.4|Golden Triangle, Thailand|20.4|100.1|Shebaa Farms|33.3|35.7|Korean DMZ|38.1|127.3|Pearl Harbor|21.4|-158
+Wrangel Island|71.2|-179.4|Gulf of Anadyr|64|-178.5`
+  .trim()
+  .split('\n')
+  .join('|')
+  .split('|');
+const missed = [];
+for (let i = 0; i < MEANT.length; i += 3) {
+  const [name, lat, lon] = MEANT.slice(i, i + 3);
+  r = await use('items_near', { place: name }, false);
+  const [, la, lo] = /^Place: .* \((-?[\d.]+), (-?[\d.]+)\)/.exec(r.t || '') || [];
+  if (r.may.length || !(Math.hypot(la - lat, (((lo - lon + 540) % 360) - 180) * Math.cos(lat / 57.3)) < 1.2))
+    missed.push([name, r.t?.slice(0, 120) || r.bad?.slice(0, 200)]);
+}
+check(`${MEANT.length / 3} well-known places are found where they are, by the name people give them`, !missed.length, missed);
+/* a place of another sort, or one that has the words only in a longer name, is never taken without asking: Claude gets the name, or the
+   reader is asked */
+for (const name of [
+  'Mount Dresden',
+  'Strait of Toledo',
+  'Gulf of Leipzig',
+  'Lima Valley',
+  'Hamburg Dam',
+  'Zagreb Nuclear Power Plant',
+  'Oga Peninsula',
+  'Gulf of Kos',
+  'Banks Islands',
+  'Salon',
+  'Saida',
+  'Corinth',
+  'Kurdistan',
+  'Gallipoli',
+]) {
+  r = await use('items_near', { place: name }, false);
+  check(`${name} is not taken for a place that only sounds like it`, !r.t && !!r.bad, r);
+}
+r = await use('items_near', { place: 'Oga Peninsula' }, false);
+check('and the town of that name is offered', /\n- Oga, Japan\n/.test(r.bad) && !r.may.length, r);
 r = await use('crimes_near', { place: 'Frankfurt, Germany' }, false);
 check(
   'another look-up of the same round gets the same names',

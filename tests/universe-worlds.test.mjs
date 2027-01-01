@@ -326,6 +326,27 @@ check(
   list,
 );
 
+// where the second sun of a system came with its spectrum, nothing had a place any more once one was there: the picture stayed black
+const suns = await uni(
+  async (U, ids) => {
+    const out = [];
+    for (const id of ids) {
+      if (!U.jump('planet:' + id)) out.push([id, 'not there']);
+      // (the second sun is made when one comes near)
+      const s = U.items.find('planet:' + id).system;
+      for (let i = 0; i < 40 && !s.pair_; i++) {
+        U.draw();
+        await new Promise(r => setTimeout(r, 25));
+      }
+      const two = s.pair_?.item.at(U.days());
+      if (![...U.cam.at.p, ...(two?.p || [NaN])].every(Number.isFinite)) out.push([id, two?.p, U.cam.at.p]);
+    }
+    return out;
+  },
+  ['Ross 458 c', 'Tau Boötis b', 'Epsilon Indi A b', 'Kepler-47 b', 'NN Serpentis c', 'Kepler-16 b'],
+);
+check('one can fly to a planet with two suns, and both suns are there', !suns.length, suns);
+
 await uni(U => U.jump('planet:TRAPPIST-1 e'));
 check(
   'a planet gets a ground of its own when one is there',

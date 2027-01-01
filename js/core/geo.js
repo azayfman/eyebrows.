@@ -85,8 +85,8 @@ const partAt = (c, lat, lon) =>
 
 /* ---- which country a spot is in ---- */
 // The outlines are made for drawing: some kilometres of coast are missing from them, and a border can run on the wrong side of a
-// town. So three more things are looked at: the exact borders and the small islands (borderlines.js), and the list of cities, which
-// knows the country of each one.
+// town. So more things are looked at: the exact borders and the small islands (borderlines.js), the land that is still told wrong with all
+// that (isles.js), and the list of cities, which knows the country of each one.
 const SQUARE = 0.5, // degrees
   square = v => Math.floor(v / SQUARE),
   CELL = 0.125, // degrees: the squares for the borders, which have many more parts
@@ -94,7 +94,7 @@ const SQUARE = 0.5, // degrees
   // places that Natural Earth counts to another country than the list of cities does
   PART = { GP: 'FR', MQ: 'FR', RE: 'FR', GF: 'FR', YT: 'FR', BQ: 'NL', SJ: 'NO', CX: 'AU', CC: 'AU', TK: 'NZ' },
   BORDER = 12; // km from a border within which the exact line decides
-let towns, fine, grids;
+let towns, fine, more, grids;
 /** Loads what countryAt() looks at. */
 export const borders = async () => {
   await Promise.all([
@@ -103,6 +103,10 @@ export const borders = async () => {
     // without the exact lines the outlines answer alone
     import('./borderlines.js').then(
       m => (fine = m),
+      () => {},
+    ),
+    import('./isles.js').then(
+      m => (more = m),
       () => {},
     ),
   ]);
@@ -157,7 +161,7 @@ function readLines(text, land) {
 const bare = code => ({ n: placeName(code), a2: code, a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] });
 /* Edges of outlines, borders, islands and cities, sorted into squares, so that only the ones close by have to be looked at. */
 function grid() {
-  if (grids && grids.towns === towns && grids.fine === fine) return grids;
+  if (grids && grids.towns === towns && grids.fine === fine && grids.more === more) return grids;
   const put = (m, x, y, v) => {
       const k = x * 1000 + y;
       (m.get(k) || m.set(k, []).get(k)).push(v);
@@ -171,6 +175,11 @@ function grid() {
     edges = new Map(),
     lines = fine && readLines(fine.LINES, k => land(k) || bare(k)),
     isles = new Map(),
+    boxes = [], // the same, each once
+    isle = (...v) => {
+      boxes.push(v);
+      range(isles, v[0], v);
+    },
     places = new Map();
   for (const c of cs)
     for (const p of sheets(c))
@@ -179,10 +188,26 @@ function grid() {
   for (const l of fine?.ISLANDS.trim().split('\n') || []) {
     const [cc, [w, s], [x, y]] = l.split('|').map((t, i) => (i ? spots(t) : t)),
       box = [w, s, w + x, s + y];
-    if (land(cc)) range(isles, box, [box, land(cc)]);
+    if (land(cc)) isle(box, land(cc));
   }
+  /* Squares of a hundredth and of a twentieth of a degree, whose land is all of one country: country|gap,how many in a row ... */
+  for (const [n, text] of [
+    [100, more?.PARTS],
+    [20, more?.ISLES],
+  ])
+    for (const l of (text || '').split('\n').filter(Boolean)) {
+      const [cc, runs] = l.split('|');
+      let k = 0;
+      for (const run of runs.split(' ')) {
+        const [gap, long = 1] = run.split(',').map(v => parseInt(v, 36)),
+          [x, y] = [((k += gap) % (360 * n)) / n - 180, Math.floor(k / 360 / n) / n - 90],
+          box = [x, y, x + long / n, y + 1 / n];
+        isle(box, land(cc), true);
+        k += long;
+      }
+    }
   for (const t of towns || []) put(places, square(t[4]), square(t[3]), t);
-  return (grids = { edges, lines, isles, places, towns, fine, by });
+  return (grids = { edges, lines, isles, boxes, places, towns, fine, more, by });
 }
 const nearby = (m, lat, lon, f) => {
   const wide = Math.min(6, Math.ceil(0.25 / Math.cos(lat * R) / SQUARE));
@@ -203,6 +228,7 @@ function nearestBorder(lat, lon, told) {
   const { lines } = grid(),
     wide = Math.min(40, Math.ceil(BORDER / 111 / Math.cos(lat * R) / CELL)),
     near = new Map(), // for each country its own nearest border: how far it is, how far beside it the spot lies, and on whose side
+    each = new Map(), // the same for each line
     seen = new Set();
   if (!lines) return;
   let d = BORDER,
@@ -228,10 +254,14 @@ function nearestBorder(lat, lon, told) {
         if (closer(d, off)) [d, off, past, pair, side] = [Math.min(d, e.far), b, !(e.t % 1), both, here];
         if (told && both[0] !== both[1] && both.includes(told) && closer(...(near.get(told) || [BORDER, 0])))
           near.set(told, [e.far, b, here]);
+        if (closer(...(each.get(lines.of[i]) || [BORDER, 0]))) each.set(lines.of[i], [e.far, b, here]);
       }
   /* The nearest border may be one of two other countries: across the water, as Egypt and Israel are from Jordan's shore, or because
      the outlines are wrong where three countries meet. The country's own nearest border tells which. */
   if (told && pair && pair[0] !== pair[1] && !pair.includes(told) && (!near.has(told) || near.get(told)[2] === told)) side = told;
+  /* Some borders are two lines side by side: the banks of a river that belongs to both, or a railway of one country through the other.
+     From two kilometres off both are equally near, but for what rounding does to them, and there the outlines know. */
+  if (told && d > 2 && [...each.values()].some(l => l[0] < d + 0.025 && l[2] === told)) side = told;
   return pair && { far: d, side, end: past && parts === 1 && d > 3 };
 }
 /* The country on this side of the nearest border, if that says anything. Far beyond its end at the sea a border has no sides: Corfu lies
@@ -259,10 +289,13 @@ function closest(lat, lon, d) {
 }
 const codeOf = town => town && (PART[town[1]] || town[1]);
 function findCountry(lat, lon) {
-  const c = onLand(lat, lon);
-  if (c) return c;
   const g = grid(),
-    k = Math.cos(lat * R) * 111.2;
+    sure = g.isles
+      .get(square(lon) * 1000 + square(lat))
+      ?.find(([b, , all]) => all && lon >= b[0] && lon < b[2] && lat >= b[1] && lat < b[3]),
+    c = sure?.[1] || onLand(lat, lon);
+  if (c) return c;
+  const k = Math.cos(lat * R) * 111.2;
   const [town, d] = closest(lat, lon, 25),
     byTown = () => g.by.get(codeOf(town)) || bare(town[1]);
   const coast = new Map();
@@ -343,7 +376,7 @@ const besideClaimed = (lat, lon) => {
     [town] = closest(lat, lon, 2);
   return near.find(
     d =>
-      (!side || side.a2 === '-99' || d.by.includes(placeName(side.a2))) &&
+      (!side || side.a2 === '-99' || side.a2 === d.in || d.by?.includes(placeName(side.a2))) &&
       (!town || claimed(town[3], town[4]) === d || beside(d, town[3], town[4], 1.5)),
   );
 };
@@ -371,6 +404,53 @@ export function countryAt(lat, lon) {
     say = c && (CLAIMED[c.a2] || CLAIMED[c.n]);
   if (say && !c.say) c.say = say;
   return c;
+}
+// names that need "the" in a sentence
+const THE =
+    /^(United|Republic|Russian|Dem|Federated|Kingdom|Central|Czech|Dominican Republic|Lao PDR|Netherlands|Philippines|Bahamas|Maldives|Seychelles|Comoros|Isle|British|French S)|Is(lands|\.)\b/,
+  withThe = n => (THE.test(n) ? 'the ' : '') + n;
+/**
+ * What to call a spot in the water, by the nearest coast: { name, km, coast }. Close to one it is "Sea near Greece", and "Sea between
+ * Greece and Turkey" where two are about equally near, since the outlines are some kilometres off; further out "Open water". what: the
+ * word for water that is not the sea. Call borders() first.
+ */
+export function seaAt(lat, lon, what = 'Sea') {
+  if (!cs) return { name: 'Open water' };
+  const near = new Map(), // for each country the nearest point of its coast: [km, latitude, longitude]
+    turn = x => ((((x - lon) % 360) + 540) % 360) - 180 + lon,
+    put = (c, d, y, x) => d < (near.get(c)?.[0] ?? 1e9) && near.set(c, [d, y, x]),
+    edge = (c, a, b) => {
+      const [p, q] = [turn(a[0]), turn(b[0])];
+      if (Math.abs(a[1] - lat) > 3 || Math.abs(p - q) > 180) return put(c, km(lat, lon, a[1], a[0]), a[1], a[0]);
+      const { t, far } = fromEdge(lat, lon, [p, a[1]], [q, b[1]]);
+      // the short way of measuring is only right close by
+      put(c, far < 200 ? far : km(lat, lon, a[1], a[0]), a[1] + t * (b[1] - a[1]), a[0] + t * (q - p));
+    };
+  const shores = (c, rings) => {
+    for (const r of rings) for (let i = 1; i < r.length; i++) edge(c, r[i - 1], r[i]);
+  };
+  for (const c of cs)
+    shores(
+      c,
+      sheets(c).map(p => p[0]),
+    );
+  for (const a of DISPUTED) shores(a, a.g);
+  for (const [[w, s, e, n], c] of grid().boxes) {
+    const x = Math.max(w, Math.min(e, turn(w) === w ? lon : lon + w - turn(w))),
+      y = Math.max(s, Math.min(n, lat));
+    put(c, km(lat, lon, y, x), y, x);
+  }
+  const l = [...near].sort((a, b) => a[1][0] - b[1][0]).slice(0, 4),
+    d = l[0][1][0],
+    names = new Set();
+  // who a coast belongs to is asked at the coast itself, which may be claimed by several
+  for (const [c, [far, y, x]] of l)
+    if (far < d + 12 && (far < 25 || far === d)) {
+      const own = countryAt(y, x) || c;
+      names.add(withThe(own.short || own.n));
+    }
+  const coast = [...names].join(' and ');
+  return { name: d > 25 ? 'Open water' : `${what} ${names.size > 1 ? 'between' : 'near'} ${coast}`, km: d, coast };
 }
 /* Of several entries with one code, such as a country and islands that belong to it, the one with the most people is meant. */
 const mainOf = (l, code) => {
@@ -669,7 +749,7 @@ async function deepLists() {
     if (!far) return [regs, more]; // without a connection, and not stored yet
     const { MOREPLACES, MORENAMES } = far,
       names = new Map(more);
-    for (const [k, l] of readNames(MORENAMES)) names.set(k, [...(names.get(k) || []), ...l]);
+    for (const [k, l] of readNames(MORENAMES)) names.set(k, [...(names.get(k) || []), ...l.map(x => ({ ...x, english: true }))]);
     deeper = [[...regs, ...readAreas(MOREPLACES)], names];
   }
   return deeper;
@@ -677,9 +757,32 @@ async function deepLists() {
 /** "Donetsk Oblast", "Tibet Autonomous Region", "Gaza City": a name with the word that says what it is, which the lists leave out. */
 export const KIND =
   /\s+(?:autonomous\s+)?(oblast|krai|okrug|republic|region|province|state|governorate|prefecture|county|district|department|canton|emirate|voivodeship|division|municipality|city)$/i;
-/* Words that say what a place is, and little ones, for telling whether two names are about the same one. */
-const COMMON =
-    /\b(the|of|and|autonomous|oblast|krai|okrug|republic|region|province|state|governorate|prefecture|county|district|department|canton|emirate|voivodeship|division|municipality|city|town|island|islands|isle|isles|archipelago|peninsula|desert|mount|mountains?|straits?|sea|gulf|bay|lake)\b/g,
+/* Words that say what a place is, by sort: a strait is no gulf, and an island is no lake of the same name. In "Gunung Merapi" and "Jebel
+   Marra" the mountain stands in the language of the country. */
+const SORTS = {
+    island: /\b(islands?|isles?|islets?|archipelago|atoll|pulau)\b/,
+    mountain: /\b(mount|mountains?|volcano|gunung|jabal|jebel|djebel|jbel|gebel|cerro|volcan|nevado)\b/,
+    strait: /\b(straits?|channel|passage)\b/,
+    gulf: /\b(gulf|bay)\b/,
+    sea: /\b(sea|ocean)\b/,
+    lake: /\b(lake|lago|reservoir)\b/,
+    desert: /\bdesert\b/,
+    peninsula: /\bpeninsula\b/,
+    valley: /\bvalleys?\b/,
+    town: /\b(city|town)\b/,
+    // what stands at a town or carries its name, and is not the town: a dam, a port, a power plant
+    site: /\b(dam|canal|(?:international )?airport|air ?base|(?:air|naval|military) base|nuclear (?:power )?(?:plant|station|site|facility)|(?:power|enrichment) plant|cosmodrome|crossing|port(?=$))\b/,
+  },
+  WATER = ['strait', 'gulf', 'sea', 'lake'];
+/* These and little words say nothing about which place is meant, for telling whether two names are about the same one. */
+const COMMON = new RegExp(
+    `${Object.values(SORTS)
+      .map(r => r.source)
+      .join(
+        '|',
+      )}|\\b(the|of|and|autonomous|oblast|krai|okrug|republic|region|province|state|governorate|prefecture|county|district|department|canton|emirate|voivodeship|division|municipality)\\b`,
+    'g',
+  ),
   ARTICLE = /\b(al|el|ad|ar|as|ash|at|ath|az|an|adh|ed|er|es|esh|et|ez|la|le|les|los|las)\b/g;
 /* A name as it sounds, more or less, in letters that one hand or another would write the same: "khan younis" and "khan yunis". */
 const once = s => s.replace(/(.)\1+/g, '$1'),
@@ -717,58 +820,94 @@ function steps(a, b) {
   }
   return row[b.length];
 }
-const plainer = s =>
-    /^(?:the )?(?:gulf|bay|sea|straits?|islands?|city|town|desert) (?!of )/.test(plain(s))
-      ? landWords(s) // the Gulf Coast is no coast called Gulf
-      : landWords(s).replace(COMMON, ' ').replace(/ +/g, ' ').trim(),
-  // an island is no lake of the same name
-  SORTS = [
-    /\b(islands?|isles?|archipelago)\b/,
-    /\b(mount|mountains?)\b/,
-    /\b(straits?|sea|gulf|bay|lake)\b/,
-    /\bdesert\b/,
-    /\bpeninsula\b/,
-    /\b(city|town)\b/,
-  ],
-  sortOf = s => SORTS.findIndex(r => r.test(s)),
-  heardAs = new Map(); // name -> [its words, the bones of its sound, what sort it is], since all names are compared each time
+/* A name without the words that say what it is, unless hardly anything is left then: the East Coast and the Red River. */
+const MERE =
+    /^(north|south|east|west|central|upper|lower|new|old|great|big|long|red|black|white|blue|green|yellow|gold|golden|st|san|santa)?$/,
+  plainer = s => {
+    const all = landWords(s);
+    if (/^(?:the )?(?:gulf|bay|sea|straits?|islands?|city|town|desert) (?!of )/.test(plain(s))) return all; // the Gulf Coast is no coast called Gulf
+    const bare = all.replace(COMMON, ' ').replace(/ +/g, ' ').trim();
+    return MERE.test(bare) ? all : bare;
+  },
+  // the Banks Islands are in Vanuatu, and Banks Island is in Canada
+  many = s => /\b(islands|isles|islets|archipelago)\b/.test(s),
+  one = s => /\b(island|isle|islet)\b/.test(s),
+  /* "Al Fallujah" and "En Naqoura" are told without the article as well. */
+  unled = s => s.replace(/^(?:al|el|ad|ar|as|ash|at|ath|az|an|adh|ed|er|es|esh|et|ez|en) /, ''),
+  sortOf = s => Object.keys(SORTS).find(k => SORTS[k].test(s)) || '',
+  /* The sort of a place by what the lists say it is: Town, Mountains, Province, Nuclear site. '': an area, which can be many things. */
+  sortIn = kind =>
+    /^(town|village)$/i.test(kind)
+      ? 'town'
+      : kind === 'Cape'
+        ? 'peninsula'
+        : sortOf(kind.toLowerCase()) || (/\b(base|site|station|plant|port|bridge|crossing)$/i.test(kind) ? 'site' : ''),
+  /** Whether a place can be of the sort that was asked for. its: the sort in its own name. */
+  canBe = (sort, its, kind) => {
+    if (!sort || its) return !sort || its === sort;
+    if (kind === 'Sea') return WATER.includes(sort); // the lists call every water one
+    const real = sortIn(kind);
+    return real ? real === sort : sort === 'island'; // Jeju Island is a province, and some countries are an island
+  },
+  heardAs = new Map(); // name -> [its words, the bones of its sound, what sort it is, the bare name], since all names are compared each time
 /**
- * For a name that is in no list as it is written: gives f(name of a place) -> how close that one comes.
+ * For a name that is in no list as it is written: gives f(name of a place, what it is) -> how close that one comes.
  * 5: it begins with all the words, as "Frankfurt am Main" does with "Frankfurt". 4: it has them further on, or differs only in a word
- * that says what it is ("Qeshm Island"). 3: it sounds the same. 2: the same but for a letter or two. 1: alike. 0: another name.
+ * that says what it is ("Qeshm Island"). 3: it sounds the same. 2: the same but for a letter or two. 1: alike. Nothing: another name.
+ * With that, plainly: only a word that says what it is makes the difference. off: it is of another sort than the one asked for, such as
+ * the town of Mosul for "Mosul Dam". long: the sound is long enough to tell names apart.
  */
 function closeTo(asked) {
   const w = ` ${landWords(asked)} `,
     sort = sortOf(w),
     bare = plainer(asked),
     voice = sound(bare || w.trim()),
-    frame = bones(voice);
-  return name => {
+    frame = bones(voice),
+    found = (n, more) => ({ n, long: voice.length > 6, ...more });
+  return (name, kind) => {
     if (!heardAs.has(name)) {
-      const n = ` ${landWords(name)} `;
-      heardAs.set(name, [n, bones(sound(plainer(name))), sortOf(n)]);
+      const n = ` ${landWords(name)} `,
+        same = plainer(name);
+      heardAs.set(name, [n, bones(sound(same)), sortOf(n), same]);
     }
-    const [n, b, its] = heardAs.get(name);
-    if (w.length > 4 && n.startsWith(w)) return 5;
-    if (w.length > 5 && n.includes(w)) return 4;
-    if (b !== frame || !bare || (sort >= 0 && its >= 0 && its !== sort)) return 0;
-    const same = plainer(name);
-    if (same === bare) return 4;
-    if (voice.length < 4) return 0;
+    const [n, b, its, same] = heardAs.get(name),
+      plainly =
+        !!bare && (same === bare || unled(same) === unled(bare)) && (its !== 'town' || sort === 'town') && !(many(w) && one(n)), // Midwest City is no Midwest
+      off = !canBe(sort, its, kind);
+    if (w.length > 4 && n.startsWith(w)) return found(5, { plainly });
+    if (w.length > 5 && n.includes(w)) return found(4, { plainly });
+    if (b !== frame || !bare || (off && (its || !plainly))) return null;
+    if (plainly) return found(4, { plainly, off });
+    if (voice.length < 4) return null;
     const v = sound(same),
       d = steps(v, voice);
-    if (!d) return 3;
-    return d <= (voice.length > 7 ? 2 : voice.length > 4 ? 1 : 0) ? 2 : d <= voice.length / 2 ? 1 : 0;
+    if (!d) return found(3);
+    return d > voice.length / 2 ? null : found(d <= (voice.length > 7 ? 2 : voice.length > 4 ? 1 : 0) ? 2 : 1);
   };
 }
+/* The closest of several names of one place. */
+const likest = l => l.reduce((a, b) => (b && (!a || b.n > a.n) ? b : a), null),
+  /* As it is told with a place that was found: { close, plainly, off, long }. */
+  asClose = like =>
+    like && {
+      close: like.n,
+      ...(like.plainly && { plainly: true }),
+      ...(like.off && { off: true }),
+      ...(like.long && { long: true }),
+      ...(like.english && { english: true }),
+      ...(like.named && { named: true }),
+    };
 const zoomOf = b => Math.max(2, Math.min(12, Math.log2(360 / Math.max(b[2] - b[0], (b[3] - b[1]) * 1.6, 0.01))));
-const within = (b, lat, lon) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3];
+// a box over the date line ends in the east at more than 180
+const within = (b, lat, lon) =>
+  (lon < b[0] ? lon + 360 : lon) >= b[0] && (lon < b[0] ? lon + 360 : lon) <= b[2] && lat >= b[1] && lat <= b[3];
 /**
  * Places in the bundled lists: countries, their states and provinces, seas, deserts and cities.
  * sure: the name fits one place far better than any other.
  * deep: looks through the lists of lesser known places and names as well, and gives also places whose name is not quite the one asked
  * for, such as Frankfurt am Main for "Frankfurt" and Khān Yūnis for "Khan Younis". close on them says how near they come: see
- * closeTo(), and 6 for one that is known by exactly that name too, as Hannover is by "Hanover".
+ * closeTo(), and 6 for one that is known by exactly that name too, as Hannover is by "Hanover". plainly, off and long: see there too. english: that other name is an English one.
+ * named: it is called just so, but the list does not say whether it is in the country that was named.
  */
 export async function localPlaces(q, n = 6, { deep = false } = {}) {
   const parts = q.split(',').map(plain),
@@ -786,7 +925,7 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     nations = rest.map(r => landOf(r, ctry)),
     begun = landWords(nm),
     kinds = rest.map(r => r.replace(KIND, '')), // "Kharkiv, Kharkiv Oblast, Ukraine"
-    near = deep ? closeTo(nm) : () => 0,
+    near = deep ? closeTo(nm) : () => null,
     code = nm.length < 4, // two or three letters may be a code as well as a name
     typed = q.split(',')[0].trim().toLowerCase(),
     asTyped = names => (names.some(x => x.toLowerCase() === typed) ? 4 : 1), // "Bali" is rather Bali than Bāli
@@ -821,7 +960,7 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
             !(regs.length && /^(england|scotland|wales|northern ireland)$/.test(nm))) ||
           (code && (c.a2.toLowerCase() === nm || c.a3.toLowerCase() === nm)),
         same = meant && nations.every(x => x === nation), // "Taiwan, Republic of China"
-        like = same ? 0 : meant ? 3 : rest.length ? 0 : near(c.n); // "Kosovo, Serbia"
+        like = same ? null : meant ? { n: 3, plainly: true } : rest.length ? null : near(c.n, 'Country'); // "Kosovo, Serbia"
       if (
         same ||
         like ||
@@ -838,10 +977,10 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
           box: c.main,
           cc: c.a2,
           by: 'Natural Earth',
-          rank: same ? 4e10 : 1e6 + like * 1e9,
+          rank: same ? 4e10 : 1e6 + (like?.n || 0) * 1e9,
           same,
           country: true,
-          ...(like && { close: like }),
+          ...asClose(like),
         });
     }
   for (const a of regs) {
@@ -851,13 +990,13 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
         (code && !!st && st.toLowerCase() === nm) ||
         // the region around a large city goes by the other names of that one too: "Lvov Oblast"
         (nm.length > 3 && !!more.get(`${a.names[0]}|${a.cc}`)?.some(x => x.f === nm));
-    let like = meant ? 0 : Math.max(...a.names.map(near));
+    let like = meant ? null : likest(a.names.map(x => near(x, a.kind)));
     if (!meant && !like && !a.fold.some(f => f.startsWith(nm)) && !(nm.length > 3 && a.fold[0].includes(' ' + nm))) continue;
     // "Black Sea, Ukraine": the list does not say which countries lie around a sea
     const loose = rest.length && !a.cc;
     if (loose ? !deep : rest.length && !a.cc.split(' ').some(k => fits(k, '', a.lat, a.lon))) continue;
     const same = meant && !loose;
-    if (loose) like = meant ? 5 : like > 3 ? 2 : 0;
+    if (loose) like = meant ? { n: 5, plainly: true, named: true } : like?.n > 3 ? { ...like, n: 2 } : null;
     if (loose && !like) continue;
     const big = Math.min(3e5, span(a.box)) * asTyped(a.names), // the larger of two with the same name stands first
       known = /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
@@ -883,10 +1022,10 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
       box: a.box,
       cc: / /.test(a.cc) ? '' : a.cc,
       by: 'Natural Earth',
-      rank: (same ? (known ? 1e10 + 4e6 : 1e10) : (known ? 6e5 : 0) + like * 1e9) + big,
+      rank: (same ? (known ? 1e10 + 4e6 : 1e10) : (known ? 6e5 : 0) + (like?.n || 0) * 1e9) + big,
       pop: 0,
       same,
-      ...(like && { close: like }),
+      ...asClose(like),
       area: known ? 2 : 1,
     });
   }
@@ -895,12 +1034,17 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
   all.forEach((c, i) => {
     const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5),
       names = (deep || c[5] > 1.4e5) && (!only || c[1] === only) && !same && more.get(`${c[0]}|${c[1]}`),
-      called = names && !folded[i].startsWith(begins) && byOther(names);
+      called =
+        names && // "Marawi" is another name of Marawi City
+        (folded[i].startsWith(begins) ? deep && names.find(x => x.f === nm) : byOther(names));
     if (only && c[1] !== only) return;
-    let like = 0;
+    let like = null;
     if (deep && !same) {
-      like = called?.f === nm ? 6 : near(c[0]);
-      if (!like && names) like = Math.min(3, Math.max(...names.map(x => near(x.name)))); // "Hodeidah", where the list has "Hodeida"
+      like = called?.f === nm ? { n: 6, english: called.english } : near(c[0], 'Town');
+      if (!like && names) {
+        like = likest(names.map(x => near(x.name, 'Town'))); // "Hodeidah", where the list has "Hodeida"
+        if (like) like = { ...like, n: Math.min(3, like.n) };
+      }
     }
     if (!same && !called && !like && !folded[i].startsWith(begins)) return;
     if (!fits(c[1], c[2], c[3], c[4])) return;
@@ -913,9 +1057,9 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
       pop: c[5],
       cc: c[1],
       by: 'GeoNames',
-      rank: same ? 1e10 + c[5] * asTyped([c[0]]) : (called ? c[5] / 2 : c[5]) + like * 1e9,
+      rank: same ? 1e10 + c[5] * asTyped([c[0]]) : (called ? c[5] / 2 : c[5]) + (like?.n || 0) * 1e9,
       same,
-      ...(like && { close: like }),
+      ...asClose(like),
       ...(called && { also: called.f === nm ? q.split(',')[0].trim() : called.name, whole: called.f === nm }),
     });
   });

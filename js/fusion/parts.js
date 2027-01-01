@@ -45,10 +45,11 @@ const STRENGTH = [
     m => exactly(number(m[1]), m[1]),
   ],
   [`(?<=(?:quakes?|tremors?)(?: (?:of|with|at))? )(\\d[.,]\\d)(?![\\d.,])`, m => exactly(number(m[1]), m[1])],
+  [`(?<=quakes? of )${NUM}`, m => exactly(number(m[1]), m[1])],
 ].map(([re, f]) => [new RegExp(`(?<![\\p{L}\\d.,])(?:${re})${TAIL}`, 'iu'), f]);
 /** Whether a question is about earthquakes, also without the word: "anything above magnitude 6", "M7.1 Japan". */
 const SHAKES =
-  /quakes?(?!\p{L})|seismic|tremors?(?!\p{L})|richter|(?<!\p{L})magnitudes? ?(?:of |above |over )?\d|(?<![\p{L}\d])m ?\d[.,]\d(?!\d)/iu;
+  /quakes?(?!\p{L})|seismic|tremors?(?!\p{L})|richter|(?<!\p{L})magnitudes? ?(?:of |above |over )?(?:\d|(?:one|two|three|four|five|six|seven|eight|nine)(?!\p{L}))|(?<![\p{L}\d])m ?\d[.,]\d(?!\d)/iu;
 /** How strong the earthquakes in a question have to be: { test(magnitude), text, min, max, said, left: the question without it }, or null. */
 export function strength(q) {
   if (!SHAKES.test(q)) return null;
@@ -87,7 +88,13 @@ export function leftOut(q, launches) {
           cuts = [];
         if (!part.trim()) continue;
         for (let i = 1; i < part.length; i++)
-          if (MAYBE.test(part.slice(i, i + 12)) && part[i] === ' ' && MAYBE.exec(part.slice(i)).index === 0) cuts.push(i);
+          if (
+            !/ (and|or|nor|&)$/.test(part.slice(0, i)) &&
+            MAYBE.test(part.slice(i, i + 12)) &&
+            part[i] === ' ' &&
+            MAYBE.exec(part.slice(i)).index === 0
+          )
+            cuts.push(i);
         for (const size of [...cuts, part.length])
           out.push({
             part: part.slice(0, size).trim(),
@@ -102,7 +109,7 @@ export function leftOut(q, launches) {
     add(new RegExp(`,? ?${B}${OFTEN} (?=\\S)`, 'giu'), true);
     // "non-SpaceX launches"
     for (const m of q.matchAll(
-      /(?<![\p{L}\d-])non[- ]?(?=\p{Lu}|(?<=[- ])\p{L})((?:blue origin|rocket lab|falcon 9|falcon heavy|amazon leo|new glenn)|[\p{L}\d]+)/giu,
+      /(?<![\p{L}\d-])non[- ]?(?!stop|profit|fiction|existent)(?=\p{Lu}|(?<=[- ])\p{L})((?:blue origin|rocket lab|falcon 9|falcon heavy|amazon leo|new glenn)|[\p{L}\d]+)/giu,
     ))
       out.push({
         part: m[1],
@@ -111,6 +118,7 @@ export function leftOut(q, launches) {
       });
     add(new RegExp(`,? ?${B}${NOT} (?!(?:before|after|later|earlier|until|till|yet|only|just)(?!\\p{L}))(?=\\S)`, 'giu'), false);
   } else {
+    add(new RegExp(`,? ?${B}but not(?: (?:in|from|about|on|by))? (?=\\S)`, 'giu'), false);
     add(new RegExp(`(?<=${B}${LISTS}),? (?:but )?without(?: any| the)? (?=\\S)`, 'giu'), true);
     add(
       new RegExp(

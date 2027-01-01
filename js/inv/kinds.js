@@ -220,8 +220,12 @@ export const codeOf = s => CODES.get(countryOf(s)) || '';
 const BY_CODE = new Map([...CODES].map(([n, c]) => [c, n]));
 /** The country of two letters, or ''. */
 export const codeName = c => BY_CODE.get(c) || '';
+const NAMES_OF = new Map();
 /** Every name a country goes by here, in lower case words: “czechia” and “czech republic”. */
-export const landNames = land => [...COUNTRIES].filter(x => x[1] === land).map(x => words(x[0]));
+export const landNames = land => {
+  if (!NAMES_OF.has(land)) NAMES_OF.set(land, [...COUNTRIES].filter(x => x[1] === land).map(x => words(x[0]))); // prettier-ignore
+  return NAMES_OF.get(land);
+};
 /** Names of other places that hold the name of this country: “new mexico” for Mexico, “south sudan” for Sudan. */
 export const longerNames = land => {
   const own = landNames(land),
@@ -242,7 +246,7 @@ Mechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracu
 Fribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia
 Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
 Tallinn|EE|Reval/Tallin\nAachen|DE|Aix la Chapelle\nThe Hague|NL|s Gravenhage\nGothenburg|SE|Göteborg\nA Coruña|ES|Corunna
-Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerque/Dünkirchen\nRome|IT|Rom\nMunich|DE|Monaco di Baviera\nPisa|IT|Pise
+Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerque/Dünkirchen\nRome|IT|Rom\nMunich|DE|Monaco di Baviera\nFrankfurt am Main|DE|Frankfurt\nPisa|IT|Pise
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
@@ -834,11 +838,20 @@ const SHORT = {
   assn: 'association',
   intl: 'international',
 };
+const PLAIN = new Map(); // what words() has worked out
 /** Lower case words without accents and punctuation, one space between them. */
-export const words = s =>
-  fold(s)
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
+export const words = s => {
+  // questions ask for the same words of thousands of items again and again
+  let w = typeof s === 'string' ? PLAIN.get(s) : undefined;
+  if (w === undefined) {
+    w = fold(s)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+    if (PLAIN.size > 3e4) PLAIN.clear();
+    if (typeof s === 'string' && s.length < 200) PLAIN.set(s, w);
+  }
+  return w;
+};
 /* Legal forms written out in full, as registers often have them, and the short form that everybody uses. */
 const IN_FULL = [
     ['public limited company', 'plc'],

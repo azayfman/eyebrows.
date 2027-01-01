@@ -57,6 +57,7 @@ export default {
         kind: 'star',
         rank: notable || rank,
         r: size * RSUN,
+        guess: !r, // the size has not been measured
         teff,
         lum,
         abs,

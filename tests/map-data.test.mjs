@@ -591,15 +591,16 @@ const now5 = await inPage(m => {
       ...of('USGS', 1, 30, { mag: 7.4 }),
       ...of('USGS', 1, 3, { mag: 5.1 }),
       ...of('USGS', 1, 90, { mag: 8 }),
-      ...of('GDACS', 5, 6, { level: 'Orange' }),
+      ...of('GDACS', 4, 6, { level: 'Orange', from: at - 400 * 864e5 }),
+      ...of('GDACS flood', 1, 20, { level: 'Red', from: at - 864e5, source: 'GDACS' }),
     ].sort((a, b) => b.at - a.at),
     out = m.mixed(l),
     first = out.slice(0, 8).map(x => x.source);
   return { n: out.length, all: l.length, top: out.slice(0, 2), first, most: Math.max(...['ABC', 'BBC', 'GDACS'].map(s => first.filter(x => x === s).length)), alone: m.mixed(of('ABC', 9, 0)).map(x => x.title).join() }; // prettier-ignore
 });
 check(
-  'what happens now starts with the strongest quake of two days and the newest strong alert',
-  now5.top[0].mag === 7.4 && /Strongest/.test(now5.top[0].why) && now5.top[1].title === 'GDACS0',
+  'what happens now starts with the strongest quake of two days and the disaster that began last',
+  now5.top[0].mag === 7.4 && /Strongest/.test(now5.top[0].why) && now5.top[1].title === 'GDACS flood0',
   now5.top,
 );
 check('no source has more than two of the first eight lines, and nothing is lost', now5.most <= 2 && now5.n === now5.all, now5);

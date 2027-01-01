@@ -75,8 +75,10 @@ export function bestSide(places) {
 }
 /* Where the map draws these places with `at` in the middle: gives a function of the zoom that tells for each one how many pixels it is to
    the right of the middle and above it, or null when it is behind the globe or pressed flat at its edge. */
-function drawn(places, at, eye) {
-  const c = vec(at),
+function drawn(places, { lat, lon }, eye) {
+  // nearer to a pole the middle of the map never is
+  const at = { lat: Math.max(-85.05, Math.min(85.05, lat)), lon },
+    c = vec(at),
     east = [-Math.sin(at.lon * RAD), Math.cos(at.lon * RAD), 0],
     north = [c[1] * east[2] - c[2] * east[1], c[2] * east[0] - c[0] * east[2], c[0] * east[1] - c[1] * east[0]],
     l = places.map(p => {
@@ -100,7 +102,7 @@ function drawn(places, at, eye) {
 export function zoomOn(places, at, room, eye) {
   const spots = drawn(places, at, eye),
     fits = zoom => spots(zoom).every(p => p && p[0] > -room.left && p[0] < room.right && p[1] < room.top && p[1] > -room.bottom);
-  let [low, high] = [-1, 16];
+  let [low, high] = [-5, 16]; // over a pole the globe of zoom -1 is larger than a phone
   for (let i = 0; i < 30; i++) {
     const z = (low + high) / 2;
     fits(z) ? (low = z) : (high = z);

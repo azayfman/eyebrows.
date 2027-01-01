@@ -2,6 +2,7 @@ import { h, set, panel, btn, link, download, plural, spinner, compact, toast, ta
 import * as G from './model.js';
 import { kindName, clean } from './model.js';
 import { byId, outs } from './lookups.js';
+import { short } from './ask.js';
 import { PICK } from './companies.js';
 import { put2graph } from './desk.js';
 // The Results panel of the searching screens: what each lookup found, in a fixed order, before any of it goes on the graph.
@@ -47,8 +48,6 @@ function small(parts, most, sep = ' ') {
     : h('p', { class: 'fine' }, start);
 }
 const sentences = s => s.split(/(?<=[.!?”])\s+(?=[\p{Lu}“"\d])/u);
-/** A long detail ends after a whole word, with a sign that there is more: half a number would be a wrong one. */
-const short = s => (s.length > 200 ? s.slice(0, 200).replace(/[\s,;]+\S*$/, '') + ' …' : s);
 const web = v => /^https?:\/\//.test(v);
 const filled = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
 /** Keeps what is being read in its place while something is put in above it. */

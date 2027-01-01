@@ -140,6 +140,20 @@ check(
   r.note.startsWith('No weakness with this number') && r.failed.length === 1,
   r,
 );
+r = await run('cve', 'cve', 'CVE-2024-0007', {
+  cveawg: {
+    ...cveBody,
+    containers: { cna: { descriptions: [{ lang: 'en', value: 'Affected are ' + 'from 7.17.0 before 7.17.4, '.repeat(20) }] } },
+  },
+  'first.org': { data: [] },
+  [kev]: { vulnerabilities: [] },
+});
+check(
+  'a long description is never cut in the middle of a version number',
+  /^Affected are (from 7\.17\.0 before 7\.17\.4, ){10,}.* …$/.test(r.facts['In short']) &&
+    (r.facts['In short'].match(/\d[\d.]*/g) || []).every(v => v === '7.17.0' || v === '7.17.4'),
+  r,
+);
 const product = (vendor, name, defaultStatus, versions) => ({ vendor, product: name, defaultStatus, versions }),
   weak = (id, affected) =>
     run('cve', 'cve', id, {
@@ -237,8 +251,69 @@ check(
   'versions: several repairs of one series, and the signs that some makers write',
   more.join('; ') ===
     '10.2.0 to before 10.2.13-h3 (also repaired in 10.2.7-h24, 10.2.8-h21); 2.0 to before 2.4.1, before 1.9.3, 3.0.0, up to 0.5; ' +
-      '8.0.0 and later (repaired in 8.3.3); 8.1 to before 8.1.29, 7.x; before 8.7p1-38; all but 4.2',
+      '8.0.0 and later (repaired in 8.3.3); 8.1 to before 8.1.29, 7.x; before 8.7p1-38; all (repaired in 4.2)',
   more,
+);
+/* Microsoft's Office and Windows, Atlassian, Facebook, Samsung, Juniper, F5, Adobe, Ivanti and Citrix */
+const upto = (version, lessThanOrEqual) => ({ status: 'affected', version, lessThanOrEqual }),
+  since = (version, status = 'affected') => ({ status, version, lessThan: 'unspecified' }),
+  until = lessThan => hit('unspecified', lessThan),
+  office = await versions([
+    product('M', 'Office', undefined, [hit('16.0.1', 'https://aka.ms/OfficeSecurityReleases')]),
+    product('M', 'Office 2019', undefined, [hit('19.0.0', '16.0.10417.20095')]),
+    product('M', 'Office 2013', undefined, [hit('15.0.0', '5381.1000')]),
+    product('M', 'Server', undefined, [hit('10.0.0', 'publication')]),
+    product('M', 'Desk', undefined, [hit('10.0.17763.0', '10.0.17763.5458'), hit('10.0.0', '10.0.17763.5458')]),
+  ]);
+check(
+  'versions: where the record gives the address of a page or nothing at all as the end, it is told, and the number of an edition is not taken for a version',
+  office.join('; ') ===
+    '16.0.1 and later (repaired version: see aka.ms/OfficeSecurityReleases); before 16.0.10417.20095; 15.0.0 before build 5381.1000; ' +
+      '10.0.0 and later (repaired version: not named); 10.0.0 to before 10.0.17763.5458',
+  office,
+);
+const halves = await versions([
+  product('N', 'Wiki server', undefined, [
+    ...[since('next of 1.3.0'), until('7.4.17'), since('7.13.0'), until('7.13.7'), until('7.17.8'), since('7.14.0')],
+    ...[since('7.16.0'), since('8.0.0'), upto('unspecified', '8.0.3')],
+  ]),
+  product('N', 'Chat server', undefined, [until('6.13.23'), since('6.14.0'), until('7.4.11')]),
+  product('O', 'Engine', undefined, [since('4.81.0'), since('4.102.2', 'unaffected'), since('5.1.0'), until('4.80.5')]),
+  product('O', 'Messenger', undefined, [{ status: 'affected', version: '2.18.293' }, until('2.18.293')]),
+  product('P', 'Package', undefined, [since('next of 1.4.0')]),
+  product('P', 'Other package', undefined, [since('0')]),
+]);
+check(
+  'versions: a stretch that is given as two entries, its beginning and its end, is told as one',
+  halves.join('; ') ===
+    'after 1.3.0 to before 7.4.17, 7.13.0 to before 7.13.7, 7.14.0 to before 7.17.8, 8.0.0 to 8.0.3; ' +
+      'before 6.13.23, 6.14.0 to before 7.4.11; 4.81.0 to before 4.102.2, 5.1.0 and later, before 4.80.5; before 2.18.293; ' +
+      'all after 1.4.0; all',
+  halves,
+);
+const names = await versions([
+  product('Q', 'Phones', undefined, [hit('Android 13, 14', 'SMR May-2023 Release 1'), hit('SaaS', '14.0.126')]),
+  product('R', 'Router', undefined, [hit('22.3', '22.3R2-S2, 22.3R3-S1'), hit('21.1', '21.1*')]),
+  product('S', 'Balancer', undefined, [hit('17.1.0', 'Hotfix-BIGIP-17.1.1.0.2.6-ENG.iso'), hit('16.1.0', '*')]),
+  product('T', 'Shop', undefined, [
+    ...[upto('unspecified', '2.4.3-p1'), upto('unspecified', 'None'), upto('0', '1.9.1, 1.8.4')],
+    hit('9.18.0 and below', '9.18.0 and below'),
+  ]),
+  product('U', 'Phone office', 'affected', ['12.7.0.1', '12.6.1.1'].map(version => ({ status: 'unaffected', version }))), // prettier-ignore
+  product(
+    'V',
+    'Gate',
+    undefined,
+    [upto('14.1', '73.32'), upto('13.1', '63.21')].map(v => ({ ...v, versionType: 'patch' })),
+  ),
+]);
+check(
+  'versions: editions, several versions in one field, a series without a repair, and ends that are words',
+  names.join('; ') ===
+    'Android 13, 14 before SMR May-2023 Release 1, SaaS before 14.0.126; 22.3 to before 22.3R3-S1, all 21.1.x (also repaired in 22.3R2-S2); ' +
+      '17.1.0 to before hotfix 17.1.1.0.2.6, 16.1.0 to before 17.1.0; up to 2.4.3-p1, up to 1.9.1, up to 1.8.4, up to 9.18.0; ' +
+      'all (repaired in 12.6.1.1, 12.7.0.1); 14.1 up to build 73.32, 13.1 up to build 63.21',
+  names,
 );
 r = await run('posts', 'topic', 'zebra', { bsky: bad, 'algolia.com': { hits: [] }, mastodon: [], lemmy: { posts: [] } });
 check('posts: a silent site is named', r.failed?.[0]?.site === 'Bluesky' && !r.error, r);

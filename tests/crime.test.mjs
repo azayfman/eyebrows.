@@ -339,6 +339,7 @@ for (const [from, to] of [
   ['14-224(A)* EVADE RESPONSIBILITY', 'Evade responsibility'],
   ['THEFT OF MEDICAL RECORDS 1ST 218A.322 41849 90Z', 'Theft of medical records 1st'],
   ['41.24(A), Trespass On Pvt Property', 'Trespass On Pvt Property'],
+  ['SEX CRIME:LEWD ACT-CHILD 14-15/SUSP 10YRS OLDR', 'Sex crime: lewd act-child 14-15'],
   ['Assault, Aggravated - Deadly Weapon - Int/Kn', 'Assault, Aggravated - Deadly Weapon'],
   ['RECOVERED O/S STOLEN', 'Vehicle found again, stolen in another place'],
   ['CMP CHLDPORN/EXPLOIT', 'Child pornography or exploitation of a child'],

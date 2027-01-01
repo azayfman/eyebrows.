@@ -33,8 +33,8 @@
 .compared .note {
   margin: 2px 0;
 }
-/* a picture that opens large when it is pressed */
-.look,
+/* a picture that opens large when it is pressed (.look alone is a lookup's button, in app.css) */
+:is(.compared, .pair) .look,
 .flip {
   display: block;
   padding: 0;
@@ -43,8 +43,8 @@
   background: none;
   cursor: zoom-in;
 }
-.look:hover,
-.look:focus-visible {
+:is(.compared, .pair) .look:hover,
+:is(.compared, .pair) .look:focus-visible {
   box-shadow: 0 0 0 2px var(--hot);
 }
 .compared .top > .look {

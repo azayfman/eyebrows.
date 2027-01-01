@@ -3,7 +3,7 @@ import { btn, compact, h, nextId } from '../../core/dom.js';
 import { icon } from './icons.js';
 import { makeSheet } from './sheet.js';
 
-/** list: { id: { name, title, build(body) -> { opened() } } }. Gives { el: the panels, buttons, open(id), shut(back) }. */
+/** list: { id: { name, title, cls, build(body) -> { opened() } } }. Gives { els: the panels, buttons(ids), open(id), shut(back) }. cls: of its button. */
 export function makeSide(U, H, list) {
   const all = new Map();
   let now = null;
@@ -32,12 +32,12 @@ export function makeSide(U, H, list) {
     p.part.opened?.();
     H.changed();
   }
-  for (const [id, { name, title }] of Object.entries(list)) {
+  for (const [id, { name, title, cls = 'sm ubtn' }] of Object.entries(list)) {
     const body = h('div', { class: 'ubody', id: nextId() }),
       head = h('h2', { class: 'utitle', tabindex: -1 }, title || name),
       el = h(
         'section',
-        { class: 'uleft ug usheet', 'aria-label': title || name, hidden: true },
+        { class: 'uleft ug usheet', 'data-panel': id, 'aria-label': title || name, hidden: true },
         h(
           'header',
           h('div', { class: 'uwide' }, head),
@@ -45,16 +45,18 @@ export function makeSide(U, H, list) {
         ),
         body,
       ),
-      button = btn([icon(id), h('span', { class: 'tx' }, name)], () => (now === id ? shut(true) : open(id)), 'sm ubtn', {
+      round = cls === 'uround',
+      button = btn([icon(id), !round && h('span', { class: 'tx' }, name)], () => (now === id ? shut(true) : open(id)), cls, {
         'aria-expanded': false,
         'aria-controls': body.id,
+        'aria-label': round && name,
         title: name,
       });
     all.set(id, { el, body, head, button, sheet: makeSheet(U, el, { onshut: () => shut() }) });
   }
   return {
     els: [...all.values()].map(p => p.el),
-    buttons: [...all.values()].map(p => p.button),
+    buttons: ids => ids.map(id => all.get(id)?.button).filter(Boolean),
     open,
     shut,
     now: () => now,

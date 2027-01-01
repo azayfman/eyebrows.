@@ -1,5 +1,6 @@
 // Guided trips. Each stop is flown to, then read, then left again after a while. Whoever takes over the controls pauses the trip.
 import { btn, h, plural, set, spinner } from '../../core/dom.js';
+import { local } from '../../astro/lengths.js';
 import { STOPS, MORE } from './stops.js';
 import { solid } from './words.js';
 
@@ -98,8 +99,8 @@ export function makeTours(U, H) {
     const mate = stop[2]?.with && H.resolve(stop[2].with);
     H.names.compare(mate && solid(mate) ? mate : null);
     set(title, item.name);
-    set(text, stop[1]);
-    H.tell(`${item.name}. ${stop[1]}`);
+    set(text, local(stop[1]));
+    H.tell(`${item.name}. ${local(stop[1])}`);
     const there = await H.go(item);
     if (!alive()) return;
     if (!there) return pause(true);

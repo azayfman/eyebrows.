@@ -1,6 +1,6 @@
 // What lies over the picture: names, search, facts, lists, tours and the line at the bottom. The parts are in hud/.
 // The frame steps back after a few seconds without input, so that the picture is alone.
-import { btn, compact, fold, h, toast } from '../core/dom.js';
+import { COMPACT, btn, compact, fold, h, toast } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import * as O from '../astro/objects.js';
 import { makeLabels } from './hud/labels.js';
@@ -13,7 +13,7 @@ import { layers } from './hud/layers.js';
 import { makeLine } from './hud/line.js';
 import { makeTours } from './hud/tours.js';
 import { makeIntro } from './hud/intro.js';
-import { makeFull, makeStick } from './hud/touch.js';
+import { makeFull, makeRounds, makeStick } from './hud/touch.js';
 import { makeComing } from './hud/coming.js';
 import { gap, one, say, the } from './hud/words.js';
 
@@ -21,11 +21,14 @@ const REST = 5000, // after this long without input the buttons fade
   REST2 = 30000, // and after this long the panels too
   KEYS =
     'Picture of the universe. W, A, S and D fly, Q and E go down and up, Shift goes faster, dragging looks around. ' +
-    'Slash opens the search, F flies to what is chosen, Home flies to the Earth, Escape lets go, question mark shows all keys. ' +
+    'Slash opens the search, F flies to what is chosen, B goes back, Home flies to the Earth, Escape lets go, question mark shows all keys. ' +
     'Everything in the picture can also be found with the search and the lists.';
 
-/** el: the box of the tab. back(id, part): opens something in another part of Astro. */
-export function makeHud(U, { el, back } = {}) {
+/**
+ * el: the box of the tab. back(id, part): opens something in another part of Astro. time(box): puts the controls of Astro's clock into a box
+ * of the frame, and without a box back to where they were.
+ */
+export function makeHud(U, { el, back, time } = {}) {
   const live = h('div', { class: 'vh', role: 'status', 'aria-live': 'polite' }),
     root = h('div', { class: 'uhud' }),
     still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -73,6 +76,12 @@ export function makeHud(U, { el, back } = {}) {
       const ok = await (U.fly.to ? U.fly.to(item, opts) : U.jump(item, opts));
       if (ok) visit(item);
       return ok;
+    },
+    /** Back to where one was before the last flight. */
+    async before() {
+      if (!U.fly.canBack) return false;
+      if (tours.now()) tours.end();
+      return U.fly.back();
     },
     choose: x => U.choose(typeof x === 'string' ? H.resolve(x) : x),
     look(item) {
@@ -148,7 +157,11 @@ export function makeHud(U, { el, back } = {}) {
       places: { name: 'Places', build: (body, panel) => lists(U, H, body, panel) },
       tours: { name: 'Tours', build: tours.build },
       layers: { name: 'Layers', title: 'What is shown', build: body => (H.layers = layers(U, H, body)) },
+      // on a phone the bar below the picture would be outside of the screen
+      ...(time && { time: { name: 'Time', cls: 'uround', build: body => ({ opened: () => time(body) }) } }),
     }),
+    rounds = makeRounds(U, H, side.buttons(['time'])[0]),
+    beforeB = btn('Back', () => H.before(), 'sm ubtn wideonly', { title: 'Back to where you were (B)', disabled: true }),
     top = h(
       'div',
       { class: 'utop bar' },
@@ -156,15 +169,17 @@ export function makeHud(U, { el, back } = {}) {
       h(
         'div',
         { class: 'ubuttons', role: 'group', 'aria-label': 'Universe' },
-        side.buttons,
+        beforeB,
+        side.buttons(['places', 'tours', 'layers']),
         btn('Surprise me', () => tours.surprise(), 'sm ubtn wideonly'),
         btn('?', () => intro.toggle(), 'sm ubtn wideonly', { 'aria-label': 'How to fly', title: 'How to fly' }),
         full.button,
       ),
     );
   H.names = names;
+  U.named = names.shown; // for the tests
   H.facts = facts;
-  root.append(top, coming.el, ...side.els, facts.el, line.el, stick.el, tours.el, intro.el, live);
+  root.append(top, coming.el, ...side.els, facts.el, line.el, stick.el, rounds.el, tours.el, intro.el, live);
   el.append(names.el, root);
   Object.entries({ tabindex: 0, role: 'application', 'aria-label': KEYS }).forEach(([k, v]) => U.canvas.setAttribute(k, v));
 
@@ -218,7 +233,8 @@ export function makeHud(U, { el, back } = {}) {
   function rest() {
     const t = performance.now() - used;
     if (t < REST) return;
-    if (busy()) return void (used = performance.now());
+    // nor while the first card is read: it speaks of what is around it
+    if (busy() || intro.now()) return void (used = performance.now());
     if (!root.classList.contains('quiet')) {
       root.classList.add('quiet');
       boxes = null;
@@ -267,7 +283,7 @@ export function makeHud(U, { el, back } = {}) {
         ? null
         : { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, quiet: root.classList.contains('quiet') };
     U.canvas.focus({ preventScroll: true });
-    H.shut();
+    if (side.now() !== 'time') H.shut(); // the time goes on being set while one looks around
   });
   U.canvas.addEventListener('pointercancel', () => (down = null));
   U.canvas.addEventListener('pointerup', e => {
@@ -330,6 +346,9 @@ export function makeHud(U, { el, back } = {}) {
       const act = {
         f: () => U.chosen && H.go(U.chosen),
         F: () => U.chosen && H.go(U.chosen),
+        b: () => mine && H.before(),
+        B: () => mine && H.before(),
+        Backspace: () => mine && H.before(),
         Home: () => mine && H.go('earth'),
         Enter: () => e.target === U.canvas && U.chosen && H.go(U.chosen),
         Escape: () => mine && escape(),
@@ -364,15 +383,26 @@ export function makeHud(U, { el, back } = {}) {
   });
 
   let tick = 0;
+  /** What changes with the flight and with the clock of Astro. */
+  function now() {
+    rounds.follow();
+    if (beforeB.disabled === U.fly.canBack) beforeB.disabled = !U.fly.canBack;
+  }
+  // turned to a computer's width the panel for the time has no button any more: the bar below the picture is back
+  matchMedia(COMPACT).addEventListener('change', e => !e.matches && side.now() === 'time' && H.shut(), {
+    signal: U.life.signal,
+  });
+  full.flat.addEventListener('change', () => playing && full.turned(), { signal: U.life.signal });
   U.on('draw', f => {
     if (f.now - tick < 250) return;
     tick = f.now;
     rest();
+    now();
     line.follow(f);
     facts.follow();
     tours.follow();
   });
-  U.on('still', rest); // no picture is drawn while time is stopped, but the buttons fade all the same
+  U.on('still', () => (rest(), now())); // no picture is drawn while time is stopped, but the buttons fade all the same
   if (!pref('universe.steady', true)) U.fly.level?.(false);
   return {
     H,
@@ -380,7 +410,9 @@ export function makeHud(U, { el, back } = {}) {
       playing = yes;
       awake();
       H.layers?.sound.pause(!yes);
+      full.turned(yes);
       if (yes) return intro.first();
+      if (side.now() === 'time') H.shut(); // its controls are needed elsewhere
       stick.stop();
       tours.rest();
       if (full.on()) full.set(false);

@@ -342,7 +342,9 @@ export default {
       g.glow.mesh.visible = true;
     };
 
-    let last = 0,
+    const from = [0, 0, 0], // where the camera was in the last picture
+      SHARE = 16;
+    let last = -1e9,
       turn = 0,
       R = 0,
       open = 1,
@@ -365,8 +367,13 @@ export default {
         cam.map(x => x / AU),
         f.d,
       );
+      // Most comets are far too faint to be seen. Those are worked out in turns, a few in each picture, and all of them only when the
+      // picture is a new one. What can be seen, has a name or is close by is in every turn.
       const fast = Math.abs(f.d - last) > 0.02,
-        parts = fast ? 4 : 32;
+        parts = fast ? 4 : 32,
+        way = Math.hypot(cam[0] - from[0], cam[1] - from[1], cam[2] - from[2]) / AU,
+        share = way > 0.3 || Math.abs(f.d - last) > 3 ? 1 : fast || way > 0.003 ? 4 : SHARE;
+      for (let k = 0; k < 3; k++) from[k] = cam[k];
       last = f.d;
       turn = (turn + 1) % parts;
       lights.clear();
@@ -377,6 +384,7 @@ export default {
       for (let i = 0; i < all.length; i++) {
         const it = all[i],
           chosen = U.chosen === it || U.target === it;
+        if (!it.live && !chosen && (i - turn) % share) continue;
         if (chosen || it.far < 3e6 || i % parts === turn || !(Math.abs(it.when - f.d) < 40)) it.go(f.d);
         const dt = f.d - it.when;
         for (let k = 0; k < 3; k++) it.rel[k] = it.p[k] + it.v[k] * dt - cam[k];
@@ -403,6 +411,7 @@ export default {
         const wide = (it.r / d) * f.px;
         s *= 1 - smooth(0.6, 2.4, wide);
         if (s > 0.01) lights.add(it.rel, GREY, w, s);
+        it.live = s > 0.004 || px > 0.5 || wide > 0.1 || d < 3e6 || it.rank >= 30;
         if (wide > 0.4) {
           let b = bodies.get(it);
           if (!b) {

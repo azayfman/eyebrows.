@@ -1,5 +1,6 @@
 // Words for places, speeds and kinds that several parts of the frame use.
-import { AU, C, CENTRE, LY, PC, SOL, between, length, parsecs, say } from '../space.js';
+import { local, say } from '../../astro/lengths.js';
+import { AU, C, CENTRE, LY, PC, SOL, between, length, parsecs } from '../space.js';
 
 /** A name inside a sentence: "the Moon", "the Earth". */
 const ARTICLE =
@@ -58,8 +59,8 @@ const short = v => (v >= 100 ? Math.round(v).toLocaleString('en-US') : String(+v
 /** A speed in words. v: km a second. */
 export function fast(v) {
   if (!(v > 1e-5)) return 'standing still';
-  if (v < 1) return `${short(v * 1000)} m a second`;
-  if (v < C * 0.1) return `${short(v)} km a second`;
+  if (v < 1) return local(`${short(v * 1000)} m a second`);
+  if (v < C * 0.1) return local(`${short(v)} km a second`);
   if (v < C * 0.995) return `${Math.round((v / C) * 100)}% of the speed of light`;
   if (v < LY / 100) return v < C * 1.5 ? 'the speed of light' : `${large(+(v / C).toPrecision(2))} times the speed of light`;
   return `${large(+(v / LY).toPrecision(2))} light years a second`;
@@ -79,7 +80,7 @@ export const away = (from, item, d) => {
 /** Has a surface that hides what is behind it. The largest black hole is still smaller than the smallest nebula or cluster. */
 export const solid = item => item.r > 0 && item.r < 3e11 && item.kind !== 'constellation' && item.kind !== 'cluster';
 // the size of a black hole changes with the way to it: its bright gas from afar, its edge from close by
-const dark = item => /^(hole|quasar|merger)/.test(item.kind);
+export const dark = item => /^(hole|quasar|merger)/.test(item.kind);
 /** How far from its middle a thing begins, for telling distances. */
 export const skin = item => (solid(item) && !dark(item) ? item.r : 0);
 

@@ -119,9 +119,11 @@ const finder = () =>
 /** Goes to an address and waits until its screen is there. */
 const show = hash =>
   new Promise(r => {
-    if (location.hash === hash && shown[was] === hash) return r();
+    const there = location.hash === hash;
+    // the Universe writes into the address what one is at, but one may have flown on since: then it has to be asked
+    if (there && shown[was] === hash && !hash.startsWith('#/astro/universe/')) return r();
     addEventListener('hb:shown', r, { once: true });
-    location.hash = hash;
+    there ? go() : (location.hash = hash);
   });
 addEventListener('keydown', e => {
   const k = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';

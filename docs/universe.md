@@ -119,6 +119,7 @@ Anything that can be named, found and flown to:
   r: 58232,                // radius in km (of a galaxy or nebula: half its size)
   view: 3e5,               // distance in km for a good look, when 4 r is not one; or a function that gives it
   parent: 'sun', colour: '#e8d8b0',
+  within: 'ISS',           // only for what nobody needs as a hit of its own when that other thing is found too
   area: 'ball',            // only for what has no edge (a void, an arm): it keeps its ring and name while chosen. 'line': no ring, it has a line
   text: 'One or two plain sentences.',
   facts: d => [['Distance', '…']], // may be async
@@ -127,7 +128,7 @@ Anything that can be named, found and flown to:
 }
 ```
 
-Large catalogues do not become objects: give `U.items.source({ find, kinds, list, named })`, see `items.js`. `named` (`{ n, of(i) -> names, rank(i), item(i) }`) is all the search needs: it compares every name in one way (`names.js`: "M31", "M 31" and "Messier 31" are the same, spaces, dashes and accents do not count), a whole catalogue number comes first, and the rest by `rank`. Everyday names and questions ("pole star", "closest star") stand in the table at the end of `names.js`. `U.items.later(() => promise of a source)` is for names whose file is only fetched when somebody opens the search, such as the cities of the Earth; what is called exactly as typed does not wait for them. Ids of others: `star:<HIP number>` for a star in the Hipparcos catalogue, `gaia:<source id>` otherwise.
+Large catalogues do not become objects: give `U.items.source({ find, kinds, list, named })`, see `items.js`. `named` (`{ n, of(i) -> names, rank(i), item(i) }`) is all the search needs: it compares every name in one way (`names.js`: "M31", "M 31" and "Messier 31" are the same, spaces, dashes and accents do not count), a whole catalogue number comes first, and the rest by `rank`. Everyday names and questions ("pole star", "closest star") stand in the table at the end of `names.js`. `U.items.later(() => promise of a source)` is for names whose file is only fetched when somebody opens the search, such as the cities of the Earth; what is called exactly as typed does not wait for them. `U.items.list(kind, from, n)` gives a list with the best known first, whoever its things come from. Ids of others: `star:<HIP number>` for a star in the Hipparcos catalogue, `gaia:<source id>` otherwise.
 
 ## Events of the calendar
 

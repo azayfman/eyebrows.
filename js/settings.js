@@ -253,7 +253,7 @@ export function show(at) {
       h('option', { value: 'km', selected: !imperial() }, 'Kilometres, metres and Celsius'),
       h('option', { value: 'us', selected: imperial() }, 'Miles, feet and Fahrenheit'),
     ),
-    h('p', { class: 'note' }, 'Used everywhere from now on. Distances in space stay in kilometres and light years.'),
+    h('p', { class: 'note' }, 'Used everywhere from now on, in space too. What is very far away stays in light years.'),
     h('h3', 'Dark or light'),
     h(
       'select',

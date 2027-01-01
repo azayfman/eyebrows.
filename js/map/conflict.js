@@ -11,7 +11,9 @@ const painted = (id, rows, shape, line, describe) => ({
   n: rows.length,
   fc: {
     type: 'FeatureCollection',
-    features: rows.map((x, i) => F(shape(x), { i, color: LAYERS[id].key[line(x)][0] })),
+    features: rows.map((x, i) =>
+      F(shape(x), { i, color: LAYERS[id].key[line(x)][0], ...(LAYERS[id].marks?.[line(x)] && { striped: true }) }),
+    ),
   },
   get: i => describe(rows[i]),
 });

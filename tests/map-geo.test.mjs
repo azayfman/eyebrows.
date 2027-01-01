@@ -219,12 +219,59 @@ check('the cities of the list are in their own countries, and none is at sea', l
       ['IL', 31.7815, 35.2019], // the west of Jerusalem
       ['LU', 49.86861, 6.26778],
       ['RU', 47.12, 38.32], // beside an area that Russia claims, where the look-up broke off
+      ['NL', 51.4424, 4.8801], // beside Baarle, where a piece squeezed flat had no inside
+      ['DE', 49.8892, 6.2955], // across from Wallendorf: the river belongs to both, and each bank has a line
     ],
     off = await p.evaluate(async l => {
       const g = await import(new URL('js/core/geo.js', document.baseURI).href);
       return l.map(x => [...x, g.countryAt(x[1], x[2])?.a2]).filter(x => x[0] !== x[3]);
     }, spots);
   check('no stripes of the wrong country behind a border', !off.length, off);
+}
+{
+  const flat = await p.evaluate(async () => {
+    const { LINES } = await import(new URL('js/core/borderlines.js', document.baseURI).href);
+    return LINES.trim()
+      .split('\n')
+      .filter(l => {
+        const v = l.split('|').slice(2).join(' ').match(/-?\d+/g).map(Number); // prettier-ignore
+        let [x, y, area] = [0, 0, 0];
+        for (let i = 2; i < v.length; i += 2) {
+          area += x * v[i + 1] - y * v[i];
+          [x, y] = [x + v[i], y + v[i + 1]];
+        }
+        return !x && !y && !area; // it comes back to where it begins, and there is nothing within
+      });
+  });
+  check('no piece of a country is squeezed flat', !flat.length, flat);
+}
+/* Small islands and reefs that several countries claim are told as that, and the land beside them as it is. */
+{
+  const names = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+    return [
+      [15.15, 117.8],
+      [37.0498, 27.1502],
+      [44.5025, -67.101],
+      [35.9144, -5.4185],
+      [-12.3, 46.48],
+      [8.645, 111.915], // in the Spratly Islands
+      [35.9085, -5.4185],
+      [80.827, -66.45],
+    ].map(([la, lo]) => (c => (c ? `${c.n}. ${c.say || ''}` : 'sea'))(g.countryAt(la, lo)));
+  });
+  for (const [i, n] of [
+    'Scarborough Shoal',
+    'Imia / Kardak',
+    'Machias Seal Island',
+    'Perejil Island',
+    'Banc du Geyser',
+    'Spratly Islands',
+  ].entries())
+    // prettier-ignore
+    check(`${n}: told who claims it`, names[i].startsWith(`${n} (claimed by `), names[i]);
+  check('the coast beside Perejil is Morocco', names[6].startsWith('Morocco.'), names[6]);
+  check('Hans Island is told as shared', /^Greenland\. Canada and Denmark have shared/.test(names[7]), names[7]);
 }
 /* What the water is called. */
 {
@@ -240,6 +287,28 @@ check('the cities of the list are in their own countries, and none is at sea', l
   check('190 km out it is open water', names[1] === 'Open water, Portugal 190', names);
   check('between two coasts both are named', /^Sea between (Greece and Turkey|Turkey and Greece),/.test(names[2]), names);
   check('a coast that two countries claim is none of theirs', /^Sea near Crimea,/.test(names[3]), names);
+  const said = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+    return {
+      sea: [[29.5, 34.93], [-54.9, -35.2], [-56.5, -27.9], [22.6, 36.4], [38.55, 128.7], [61.9, -7.6], [13.4, -16.9]].map(c => g.seaAt(...c).name), // prettier-ignore
+      names: 'KP KR RU LA BN CV SZ FM FO FK GS'.split(' ').map(c => g.commonName(c)).join(', '), // prettier-ignore
+      same: [[39.03, 125.75], [55.75, 37.6], [17.97, 102.6]].map(([la, lo]) => g.commonName(g.countryAt(la, lo), lo)), // prettier-ignore
+    };
+  });
+  check('three coasts are a list', /^Sea between [A-Z]\w+, [A-Z]\w+ and [A-Z]\w+$/.test(said.sea[0]), said.sea);
+  check(
+    'coasts have the names that everybody uses',
+    said.sea.slice(1).join(' | ') ===
+      'Sea near South Georgia | Sea near the South Sandwich Islands | Sea between the Halayib Triangle and Egypt | Sea near South Korea | Sea near the Faroe Islands | Sea near the Gambia',
+    said.sea,
+  );
+  check(
+    'and so have countries',
+    said.names ===
+      'North Korea, South Korea, Russia, Laos, Brunei, Cape Verde, Eswatini, Micronesia, Faroe Islands, Falkland Islands, South Georgia' &&
+      said.same.join() === 'North Korea,Russia,Laos',
+    said,
+  );
   check('the other side of the 180th meridian is not far away', /^Sea near Fiji,|^Open water, Fiji \d0$/.test(names[4]), names);
 }
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);
@@ -350,10 +419,134 @@ const found = await p.evaluate(async OTHER => {
         !/^([A-Z]{2}( [A-Z]{2})*)?$/.test(cc) ||
         more.length ||
         ![lat, lon, w, s, e, n].every(v => v && Number.isFinite(+v)) ||
-        !(+s <= +lat && +lat <= +n && +w <= +lon && +lon <= +e) ||
-        Math.abs(lat) > 90,
+        // an east of more than 180 is across the date line, where the longitude starts again at -180
+        !(+s <= +lat && +lat <= +n && +w <= (+lon < +w ? +lon + 360 : +lon) && (+lon < +w ? +lon + 360 : +lon) <= +e) ||
+        !(Math.abs(w) <= 180 && e - w <= 360) ||
+        Math.abs(lat) > 90 ||
+        Math.abs(lon) > 180,
     );
   check('every line of the list of regions is whole', rows.length > 3900 && !broken.length, broken.slice(0, 9));
+}
+/* Where places lie, from other maps and not from the lists: name, latitude, longitude, and how many km off the spot may be. Seas and islands on
+   both sides of the date line, groups of islands whose name stood at the smallest of them, and mountains with their middle beside them. */
+const LIES = `
+Ross Sea|-75|-175|300
+Bering Sea|59|-178|300
+Aleutian Islands|52.1|-173.5|200
+Chukchi Sea|69|-171|200
+Queen Maud Mountains|-86|-160|250
+Kiribati|1.4|173|50
+Pitcairn Islands|-25.1|-130.1|30
+Aitutaki|-18.9|-159.8|30
+Palmerston Island|-18.1|-163.2|30
+Polynesia|-12|-155|500
+Sakhalin|50|143|150
+Okinawa Prefecture|26.5|128|60
+Kagoshima Prefecture|31.5|130.6|80
+Nagasaki Prefecture|33|129.8|80
+Andaman and Nicobar Islands|12|92.8|150
+Galapagos|-0.7|-90.9|60
+Azores|38.6|-28|100
+Canary Islands|28.3|-16|100
+Hawaii|20.8|-156.5|100
+Hawaiian Islands|20.8|-156.5|150
+Maluku|-3.2|129|150
+North Maluku|0.8|127.8|100
+Milne Bay|-10.2|150.2|120
+Temotu|-10.7|165.9|60
+Drake Passage|-58.5|-65|150
+Scotia Sea|-57.5|-40|150
+Luzon Strait|20.5|121|150
+Transantarctic Mountains|-84.3|166.5|150
+Drakensberg|-29.3|29|120
+Himalayas|29|83|250
+Andes|-17.5|-68|200
+Cordillera Real|-16.1|-68.2|60
+Salt Range|32.6|72.5|60
+Timbuktu|16.8|-3|30
+District of Columbia|38.9|-77|30
+Washington DC|38.9|-77|30
+Panjshir|35.4|69.8|50
+Daykundi|33.7|66.1|60
+Napo|-0.8|-77.6|60
+Tungurahua|-1.3|-78.5|40
+Stavropol|45|42|40
+Philadelphia|39.95|-75.2|30
+Bahia|-12.5|-41.7|150
+Pernambuco|-8.3|-38|150
+Ceara|-5.2|-39.5|150
+Maranhao|-5|-45.3|150
+Henan|33.9|113.5|150
+Paraguay|-22|-60|300`
+    .trim()
+    .split('\n')
+    .map(l => l.split('|')),
+  /* Provinces and a town that is the capital of each: the files have some of them under the name of their neighbour. */
+  SEATS = `
+Cuyuni-Mazaruni, Guyana|6.4|-58.62
+Pomeroon-Supenaam, Guyana|7.26|-58.49
+Demerara-Mahaica, Guyana|6.8|-58.16
+Mahaica-Berbice, Guyana|6.39|-57.6
+East Berbice-Corentyne, Guyana|6.25|-57.52
+Essequibo Islands-West Demerara, Guyana|6.84|-58.35
+Upper Demerara-Berbice, Guyana|6|-58.31
+Upper Takutu-Upper Essequibo, Guyana|3.38|-59.8
+Maekel, Eritrea|15.34|38.93
+Anseba, Eritrea|15.78|38.45
+Debub, Eritrea|14.89|38.82
+Northern Red Sea, Eritrea|15.61|39.45
+Napo, Ecuador|-0.99|-77.81
+Tungurahua, Ecuador|-1.24|-78.62
+Panjshir, Afghanistan|35.31|69.52
+Parwan, Afghanistan|35.01|69.17
+Daykundi, Afghanistan|33.72|66.13
+Uruzgan, Afghanistan|32.63|65.87`
+    .trim()
+    .split('\n')
+    .map(l => l.split('|')),
+  /* Names that an old list has for a city, and that mean another place to everybody: the city they must not lead to. */
+  TAKEN = {
+    'White House': 'Casablanca',
+    Jonestown: 'Baltimore',
+    'Old Town': 'Baltimore|Las Vegas',
+    Whitehall: 'Atlanta',
+    Waterloo: 'Austin',
+    Franklin: 'El Paso|Columbus',
+    Bethlehem: 'Belém',
+    Salem: 'Jerusalem',
+    Alexandria: 'Mashhad',
+    Islamabad: 'Chattogram',
+    Zaragoza: 'Tijuana',
+    'Santa Cruz': 'Agadir',
+    Paraguay: 'Asunción',
+    'Federal City': 'Washington',
+    Galata: 'Iaşi',
+    Caesarea: 'Kayseri',
+  },
+  spots = await p.evaluate(
+    async names => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return Promise.all(names.map(async q => (await g.localPlaces(q, 6)).map(o => [o.name, o.lat, o.lon, o.box])));
+    },
+    [...LIES, ...SEATS, ...Object.keys(TAKEN).map(x => [x])].map(x => x[0]),
+  ),
+  apart = (a, b, c, d) => 111 * Math.hypot(a - c, (((b - d + 540) % 360) - 180) * Math.cos(c / 57.3));
+{
+  const wrong = LIES.map(([q, lat, lon, km], i) => [
+      q,
+      +km,
+      apart(...(spots[i][0] || [0, 99, 99]).slice(1, 3), +lat, +lon),
+    ]).filter(([, km, x]) => !(x <= km)),
+    out = SEATS.filter(([, lat, lon], i) => {
+      const [w, s, e, n] = spots[LIES.length + i][0]?.[3] || [];
+      return !(+lat >= s - 0.1 && +lat <= n + 0.1 && +lon >= w - 0.1 && +lon <= e + 0.1);
+    }),
+    led = Object.entries(TAKEN).filter(([, city], i) =>
+      spots[LIES.length + SEATS.length + i].some(o => city.split('|').includes(o[0])),
+    );
+  check(`${LIES.length} seas, islands, mountains and provinces are where they are on other maps`, !wrong.length, wrong);
+  check('a province has its capital in it, and not that of its neighbour', !out.length, out);
+  check('the name of another place does not lead to a city that was once called so', !led.length, led);
 }
 const first = q => found[q][0] || {},
   wide = ([w, , e] = [0, 0, 400]) => e - w;

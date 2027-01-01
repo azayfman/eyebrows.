@@ -201,6 +201,8 @@ check(
     'Fail to register - sex offender',
     'VIOLATION AFTER INCARCERATION',
     'Fail Reg Gain/Lv Resid',
+    'FL TO REGISTER-SX OFFNS-OTHR J',
+    'OFFENDER CHECK',
   ];
   check(
     'registers of offenders are left out for a reason of their own',
@@ -569,6 +571,11 @@ for (const [from, to] of [
   ['Auto Theft-Theft prop>=$750<$2', 'Auto Theft-Theft property, $750 or more'],
   ['FINANCIAL ABUSE ELDERLY >=$30K<$150', 'Financial abuse elderly, $30k or more'],
   ['Theft cattle/horse/exotic LS<$30', 'Theft cattle / horse / exotic LS'],
+  ['Crim IMP/INT PUB SERVICE <$30,0', 'Criminal IMP / INT PUB SERVICE'],
+  ['PC 32.21(e-1)(5) Forgery Financial Instrument >=$3', 'Forgery Financial Instrument'],
+  ['DWI BAC > OR EQUAL TO 0.15', 'DWI, much alcohol'],
+  ['TRADEMARK COUNTERFEITING > OR EQUAL TO $100 < $750 PC32.23 (e2)', 'Trademark counterfeiting, $100 to $750'],
+  ['CONC PRICE TAG > OR EQUAL TO $2500 BUT <$30K', 'Conc price tag, $2500 or more but less than $30k'],
   // one letter with two meanings: a class of crimes in Texas
   ['ASSAULT C', 'Assault, class C'],
   ['LOCATION RESTRICT KNIFE CLS C', 'Location restrict knife class C'],
@@ -2476,6 +2483,14 @@ const jobs = [
       await t.says(/3 reported crimes within 1 km of your location/),
       await board.innerText(),
     );
+    check(
+      'a picture of the map can say who published them and from when they are',
+      await t.until(() => {
+        const [a, b] = ['crime', 'crimelive'].map(k => (S.viewData[k] || S.data[k])?.told());
+        return /^town office, \d+ \w+ \d{4} to \d+ \w+ \d{4}$/.test(a) && b === 'none known here';
+      }),
+      await p.evaluate(() => ['crime', 'crimelive'].map(k => (S.viewData[k] || S.data[k])?.told())),
+    );
     const q = new URL(t.asked[0]).searchParams;
     check('the publishers learn the position only roughly', q.get('lat') === '40.001' && q.get('lon') === '-100.005', String(q));
     check('and the address does not hold it', (await p.evaluate(() => location.hash)) === '#/map/crime');
@@ -2499,8 +2514,8 @@ const jobs = [
     const no = await start('#/map/crime', {}, { permissions: [] });
     await no.board.getByRole('button', { name: 'Near me' }).click();
     check(
-      'when the browser says no, that is explained',
-      await no.until(() => /type a place/i.test(document.querySelector('#toasts').innerText)),
+      'when the browser says no, that is explained, with what to press to allow it',
+      await no.until(() => /type a place/i.test(document.querySelector('dialog[open] .inorder + .row')?.innerText)),
     );
     await no.ctx.close();
   },
@@ -2519,10 +2534,21 @@ const jobs = [
       { p } = t,
       { fits, fitted } = circles(p);
     await t.says(/3 reported crimes/);
-    for (const i of [1, 2]) {
+    for (const i of [1, 2, 3]) {
+      // the last time on a phone so busy that the map has arrived before the app gets to measure the board
+      if (i === 3)
+        await p.evaluate(() => {
+          const soon = window.setTimeout;
+          window.setTimeout = (f, ms, ...a) => soon(f, ms || 2800, ...a);
+        });
       await p.getByRole('tab', { name: 'Happening now' }).tap();
       await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
       check(`what is happening now lies above the complete board, ${i}`, await allOfUS(p).inSight(), await allOfUS(p).at());
+      // the buttons for what is on the map can come later than the map, and take some of its room
+      const was = await p.evaluate(() => ((document.querySelector('.strip').hidden = true), S.map.getZoom()));
+      await t.until(z => S.map.getZoom() > z + 0.05 && !S.map.isMoving(), was);
+      await p.evaluate(() => (document.querySelector('.strip').hidden = false));
+      check(`also when the buttons at the top come later, ${i}`, await allOfUS(p).inSight(), await allOfUS(p).at());
       await p.getByRole('tab', { name: 'Near a place' }).tap();
       await t.says(/3 reported crimes/);
       const seen = await fitted();

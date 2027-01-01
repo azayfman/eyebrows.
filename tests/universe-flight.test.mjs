@@ -10,13 +10,19 @@ const day = d => d * 2 * Math.PI,
   sun = { id: 'sun', name: 'The Sun', kind: 'star', r: 695700, at: () => place(SOL) },
   earthAt = d => [Math.cos(day(d) / 365) * AU, Math.sin(day(d) / 365) * AU, 0],
   earth = { id: 'earth', name: 'The Earth', kind: 'planet', parent: 'sun', r: 6371, at: d => place(SOL, earthAt(d)) },
+  // its way is tilted by five degrees, as the real one is
   moon = { id: 'moon', name: 'The Moon', kind: 'moon', parent: 'earth', r: 1737, at: d => {
-    const e = earthAt(d);
-    return place(SOL, [e[0] + Math.cos(day(d) / 27) * 384400, e[1] + Math.sin(day(d) / 27) * 384400, 0]);
+    const e = earthAt(d), a = day(d) / 27;
+    return place(SOL, [e[0] + Math.cos(a) * 384400, e[1] + Math.sin(a) * 383000, Math.sin(a) * 34500]);
   } },
   station = { id: 'station', name: 'A station', kind: 'craft', parent: 'earth', r: 0.05, view: 0.3, at: d => {
     const e = earthAt(d);
     return place(SOL, [e[0] + Math.cos(day(d) * 16) * 6790, e[1] + Math.sin(day(d) * 16) * 6790, 0]);
+  } },
+  // over the poles; what is up there is given in km from the middle of the Earth, as the real satellites do
+  polar = { id: 'polar', name: 'A weather satellite', kind: 'craft', parent: 'earth', r: 0.05, view: 0.3, up: d => [Math.cos(day(d) * 14) * 7200, 0, Math.sin(day(d) * 14) * 7200], at: d => {
+    const e = earthAt(d), u = polar.up(d);
+    return place(SOL, [e[0] + u[0], e[1], u[2]]);
   } },
   // its place is known for some days only
   probe = { id: 'probe', name: 'A probe', kind: 'craft', parent: 'earth', r: 0.05, view: 0.3, lost: 'Only known for a few days.', at: d => (Math.abs(d - (window.knownAt ?? d)) < 20 ? station.at(d + 0.02) : null) },
@@ -24,6 +30,8 @@ const day = d => d * 2 * Math.PI,
   A = anchor('a star', [900, -400, 300]),
   star = { id: 'a star', name: 'A star', kind: 'star', r: 9e5, at: () => place(A) },
   world = { id: 'a world', name: 'A world', kind: 'exoplanet', parent: 'a star', r: 9000, at: d => place(A, [Math.cos(day(d) / 90) * 5e7, Math.sin(day(d) / 90) * 5e7, 0]) },
+  above = { id: 'above', name: 'A star straight above', kind: 'star', r: 8e5, at: () => place(ABOVE) },
+  ABOVE = anchor('above', [20, -12, 400]),
   B = anchor('a deep star', [0, 0, 0]),
   G = anchor('a galaxy', [2.5e8, 1.4e8, -9e7]),
   galaxy = { id: 'a galaxy', name: 'A galaxy', kind: 'galaxy', r: 5e17, view: 1.6e18, at: () => place(G) },
@@ -31,7 +39,7 @@ const day = d => d * 2 * Math.PI,
   deep = { id: 'a deep star', name: 'A star over there', kind: 'star', r: 8e5, at: () => place(B) },
   _ = (B.at = G.at.map((v, i) => v + H.p[i] / PC)),
   figure = { id: 'a figure', name: 'A figure', kind: 'constellation', still: true, r: 1e15, view: 6e15, from: [-0.6, 0.64, -0.48], at: () => place(SOL, [3.6e15, -3.84e15, 2.88e15]) },
-  list = [sun, earth, moon, station, probe, mars, star, world, galaxy, deep, figure],
+  list = [sun, earth, moon, station, polar, probe, mars, star, above, world, galaxy, deep, figure],
   things = {
     id: 'planets', name: 'Things',
     make(U) {
@@ -47,7 +55,7 @@ const day = d => d * 2 * Math.PI,
           const pl = x.at(f.d); x.mesh.visible = false; if (!pl) continue; U.put(x.mesh, pl);
           x.mesh.visible = x !== galaxy && x !== figure;
           const D = length(U.rel(pl)), km = x === galaxy ? Math.max(D - x.r, 0.04 * Math.max(D, x.r * 0.1)) : Math.max(0, D - x.r);
-          if (km < this.best.km && x !== station && x !== probe && x !== figure) this.best = { km, item: x };
+          if (km < this.best.km && x !== station && x !== polar && x !== probe && x !== figure) this.best = { km, item: x };
         }
       }, room() { return this.best; } };
     },
@@ -262,12 +270,12 @@ const travel = async () => {
   }
   check(
     'on no day is the picture whirled around',
-    days.every(([turn, jump]) => turn < 0.1 && jump < 0.1),
+    days.every(([turn, jump]) => turn < 0.08 && jump < 0.1),
     days,
   );
   check(
     'and it stands upright at the end',
-    days.every(([, , tilt, off]) => tilt < 0.12 && off < 0.02),
+    days.every(([, , tilt, off]) => tilt < 0.01 && off < 0.02),
     days,
   );
   check('the camera counts from what is close', legs[3].at === 'a star' && legs[6].at === 'a deep star', legs[6].at);
@@ -351,6 +359,97 @@ const travel = async () => {
   await ctx.close();
 };
 
+/** The head: how fast it turns and rolls on a flight, and that it stands upright at the end, also where the way leads straight over or under the goal. */
+const head = async () => {
+  const { p, errs, ctx } = await start(),
+    // 2.3 radians a second is the most that fly.js allows (HEAD)
+    LIMIT = 2.33,
+    WATCH = `
+      const turned = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.dot(b)))), axis = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(U.cam.q).toArray(), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      // radians from upright, as far as there is an upright
+      const tilt = () => { const up = U.fly.state.up, z = axis(0, 0, 1), k = dot(up, z), w = up.map((v, i) => v - z[i] * k); return len(w) < 0.05 * len(up) ? 0 : Math.abs(Math.atan2(dot(axis(1, 0, 0), w), dot(axis(0, 1, 0), w))); };
+      const watch = (s, hz = 30, until = () => U.fly.flying) => { let was = U.cam.q.clone(), most = 0; run(s, () => { most = Math.max(most, turned(was, U.cam.q) * hz); was = U.cam.q.clone(); return until(); }, hz); return most; };
+      const NOON = Date.UTC(2026, 0, 1), n = v => +v.toFixed(3);
+      /** There and back: [most there, tilt, off the middle, most right after it, most back, how far from the picture that one had left] */
+      const trip = (from, to, hz = 30) => { U.jump(from); run(0.2); const home = U.cam.q.clone(); U.fly.to(to); const there = watch(12, hz), t = tilt(), o = off(to), after = watch(0.5, hz, () => true); U.fly.back(); const back = watch(12, hz); return [there, t, o, after, back, turned(home, U.cam.q)].map(n); };
+    `,
+    calm = l => l[0] < LIMIT && l[1] < 0.01 && l[2] < 0.01 && l[3] < 0.01 && l[4] < LIMIT && l[5] < 0.01;
+  for (const [from, to] of [
+    ['earth', 'moon'],
+    ['moon', 'earth'],
+  ]) {
+    const month = await uni(
+      p,
+      `${WATCH} const o = []; for (let i = 0; i < 27; i += 2) { S.t = NOON + i * 864e5; o.push([...trip('${from}', '${to}'), i]); } return o;`,
+    );
+    check(
+      `from the ${from} to the ${to} and back the head turns calmly on all days of the month, and stands upright in the end`,
+      month.every(calm),
+      month.filter(l => !calm(l)),
+    );
+  }
+  const steep = await uni(
+    p,
+    `${WATCH} const o = {}; S.t = NOON; for (const [a, z, hz] of [['earth', 'above'], ['above', 'earth', 15], ['mars', 'above', 60], ['moon', 'mars'], ['a galaxy', 'earth']]) o[a + ' > ' + z] = trip(a, z, hz);
+     for (const m of [0, 13, 26, 39, 52, 65, 78, 91]) { S.t = NOON + m * 6e4; o['earth > polar ' + m] = trip('earth', 'polar'); o['polar > moon ' + m] = trip('polar', 'moon'); } return o;`,
+  );
+  check(
+    'and so it does towards what is straight above and below, and over the poles',
+    Object.values(steep).every(calm),
+    Object.entries(steep).filter(([, l]) => !calm(l)),
+  );
+  // what one looks at after a link, too
+  const link = await uni(
+    p,
+    `${WATCH} S.t = NOON + 26 * 6e4; U.jump('polar'); run(0.1); return [tilt(), off('polar'), len(U.fly.state.up)];`,
+  );
+  check('a link to a satellite shows it upright', link[0] < 0.01 && link[1] < 0.01 && Math.abs(link[2] - 1) < 1e-6, link);
+  // time runs: half a day a second and ten days a second. Then the goal may be quicker than the head, which comes after it
+  const time = await uni(
+    p,
+    `${WATCH} const o = []; for (const k of [0.5, 10]) for (let i = 0; i < 27; i += 5) { S.t = NOON + i * 864e5; U.jump('earth'); run(0.2); T.day = (k * 864e5) / 30; U.fly.to('moon'); const most = watch(12); const later = watch(3, 30, () => true); T.day = 0; o.push([most, later, tilt(), off('moon'), k, i].map(n)); } return o;`,
+  );
+  check(
+    'the head is not whirled around while time runs fast either',
+    time.every(l => l[0] < LIMIT && l[1] < LIMIT && l[2] < 0.02 && l[3] < 0.02),
+    time,
+  );
+  // broken off in the middle: the picture goes on from where it is and gets upright by itself, calmly. Who looks almost straight up
+  // or down sees nothing of what is missing then, so it counts how far the horizon leans
+  const broken = await uni(
+    p,
+    `${WATCH} const o = []; for (const i of [22, 23, 24]) for (const s of [0.5, 1.5, 2.5, 3.2]) { S.t = NOON + i * 864e5; U.jump('earth'); run(0.2); U.fly.to('moon'); run(s); const was = U.cam.q.clone(), t = tilt(); U.fly.stop(); run(1 / 30); const jump = turned(was, U.cam.q) * 30, later = watch(9, 30, () => true); o.push([jump, later, t, Math.abs(dot(axis(1, 0, 0), U.fly.state.up)), U.fly.flying ? 1 : 0, i, s].map(n)); } return o;`,
+  );
+  check(
+    'a flight that is broken off ends without a jerk, and the picture gets upright calmly',
+    broken.some(l => l[2] > 1) && broken.every(l => l[0] < 1 && l[1] < 1 && l[3] < 0.15 && !l[4]),
+    broken,
+  );
+  // looking around after such an arrival: a drag moves the picture evenly and leaves it upright
+  const look = await uni(
+    p,
+    `${WATCH} const o = [], X = U.w / 2, Y = U.h / 2; for (const i of [12, 14, 26]) { S.t = NOON + i * 864e5; U.jump('earth'); run(0.2); U.fly.to('moon'); run(12, () => U.fly.flying); const far = away('moon'); let was = U.cam.q.clone(), jump = 0; const on = () => { jump = Math.max(jump, turned(was, U.cam.q)); was = U.cam.q.clone(); };
+       point('pointerdown', 1, X, Y); for (let k = 1; k <= 30; k++) { point('pointermove', 1, X + k * 4, Y + k); run(1 / 30, on); } await new Promise(r => setTimeout(r, 120)); point('pointerup', 1, X + 120, Y + 30); run(2, on); const d = [jump, tilt(), off('moon'), away('moon') / far - 1];
+       key('KeyS', true); run(1, on); key('KeyS', false); run(2, on); o.push([...d, jump, tilt(), off('moon')].map(n)); } return o;`,
+  );
+  check(
+    'after the arrival a drag turns the goal around evenly, and one flies away from it straight',
+    look.every(
+      l => l[0] < 0.1 && l[1] < 0.05 && l[2] < 0.02 && Math.abs(l[3]) < 0.01 && l[4] < 0.1 && l[5] < 0.05 && l[6] < 0.02,
+    ),
+    look,
+  );
+  // a look with the controller takes over, like every other one
+  const pad = await uni(
+    p,
+    `const axes = [0, 0, 0, 0]; U.jump('earth'); run(0.2); navigator.getGamepads = () => [{ connected: true, mapping: 'standard', axes, buttons: Array(17).fill({ value: 0 }) }]; dispatchEvent(new Event('gamepadconnected'));
+     let done; U.fly.to('moon').then(v => (done = v)); run(1); axes[2] = 1; let broke = null; try { run(0.3); } catch (e) { broke = String(e); } navigator.getGamepads = () => []; run(0.5); await ticks(); return { broke, done, flying: U.fly.flying };`,
+  );
+  check('a look with a game controller takes over from a flight', !pad.broke && pad.done === false && !pad.flying, pad);
+  check('no errors while the head turns', !errs.length, errs);
+  await ctx.close();
+};
+
 const touch = async () => {
   const { p, errs, ctx } = await start(phone);
   const got = await uni(
@@ -413,7 +512,7 @@ const calm = async () => {
   await ctx.close();
 };
 
-await together([keys, travel, touch, calm], e => check('a part broke off', false, String(e.stack || e).slice(0, 600)), 2);
+await together([keys, travel, head, touch, calm], e => check('a part broke off', false, String(e.stack || e).slice(0, 600)), 2);
 await br.close();
 site.close();
 done();

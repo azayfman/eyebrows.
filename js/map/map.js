@@ -17,17 +17,17 @@ import {
   plural,
   compact,
   toDate,
-  regionName,
   whileShown,
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { frugal, saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
-import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
-import { borders, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
+import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
+import { SHAPES, colorsOf, shapeOf, shapes, signOf, swatch } from './marks.js';
+import { borders, commonName, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
-import { dist } from '../core/units.js';
+import { dist, imperial } from '../core/units.js';
 import { snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
@@ -40,10 +40,15 @@ import { onlyKind } from './only.js';
 import { flownOn } from './aloft.js';
 import { player } from './play.js';
 import { bestSide, boxOf, boxOn, isWide, zoomOn } from './side.js';
+import { buttonRoom, FILL, globeZoom, onGlobe, sizeAt } from './room.js';
 import { strip } from './strip.js';
 import { latelyUsed, layerFinder, usedLayer } from './layerfind.js';
 import { NOW, hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
 import { addressBar, readView, viewAddress, viewsWindow } from './views.js';
+import { pictureWindow } from './picture.js';
+import { spotAsker } from './pickspot.js';
+import { WAYS } from './route.js';
+import { whereAmI } from './whereami.js';
 import { keep, keepBtn } from '../core/keep.js';
 import { camera, fresh } from '../cams/camera.js';
 
@@ -72,10 +77,10 @@ const DIM = {
   'raster-saturation': ['interpolate', ['linear'], ['zoom'], 5, -0.9, 10, 0.05],
   'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 5, 0.34, 10, 1],
 };
-/* From far away the whole globe is in view, also on a phone held sideways. */
+/* The whole globe over the Atlantic. Its zoom is only about right: it is worked out anew as soon as the map has its size, see wholeZoom(). */
 const start = () => ({
   center: [-32, 28],
-  zoom: compact() ? Math.min(0.9, Math.log2(Math.max(180, innerHeight - 95) / 190)) : 1.75,
+  zoom: globeZoom(FILL * Math.min(innerWidth - (compact() ? 0 : 600), innerHeight - 180), 28, 1.5 * innerHeight),
   pitch: 0,
   bearing: 0,
 });
@@ -98,6 +103,7 @@ function build() {
   const box = h('div', { class: 'canvas' }),
     hint = h('div', { class: 'hint', hidden: true }),
     notice = h('div', { class: 'mapnote', role: 'status', hidden: true }),
+    says = h('div', { class: 'says' }, notice), // below each other, however many lines one of them has
     voice = h('div', { class: 'vh', 'aria-live': 'polite' }),
     el = h(
       'div',
@@ -105,7 +111,7 @@ function build() {
       box,
       h('div', { class: 'cross', 'aria-hidden': 'true' }),
       hint,
-      notice,
+      says,
       voice,
     );
   const { own: wasHome, whole: wasWhole, ...lastView } = pref('camera', {}),
@@ -172,7 +178,7 @@ function build() {
     atHome = ({ lat, lon } = centre()) => !!home && km(lat, lon, home[1], home[0]) < 30,
     bar = addressBar(
       () => el.isConnected && S.module !== 'crime' && S.module,
-      to => (to || !map.isMoving()) && viewNow({ to }),
+      to => (to || !map.isMoving() ? viewNow({ to }) : { on: [...S.on], by: S.measure || '', moving: true }),
     );
   /* What is chosen, as far as an address can name it. What belongs to the reader's own case stays out. */
   function chosenNow() {
@@ -201,19 +207,59 @@ function build() {
     };
   }
   for (const k of ['pointerdown', 'keydown', 'wheel']) el.addEventListener(k, bar.used, { capture: true, passive: true });
-  async function showViews() {
+  /* What to call what the map shows. */
+  async function viewName() {
     const c = map.getCenter().wrap(),
       z = map.getZoom(),
       city = z > 7 && (await nearestCity(c.lat, c.lng).catch(() => null)),
-      land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng)?.n),
-      crime = S.module === 'crime'; // it has addresses of its own, which never say where the reader is
+      land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng));
+    return city && city.d < 60 ? `Near ${city.name}` : land ? commonName(land, c.lng) : MODULES[S.module].name;
+  }
+  async function showViews() {
+    const crime = S.module === 'crime', // it has addresses of its own, which never say where the reader is
+      near = await viewName(),
+      name = S.sel?.title || near,
+      address = crime ? location.hash : viewAddress(S.module, viewNow({ all: true }));
     viewsWindow({
-      address: crime ? location.hash : viewAddress(S.module, viewNow({ all: true })),
-      name: S.sel?.title || (city && city.d < 60 ? `Near ${city.name}` : land || MODULES[S.module].name),
+      address,
+      name,
       mine: !crime && atHome(),
       open: hash => (location.hash = hash),
+      picture: () => pictureWindow(map, () => portrait(S.sel?.mine ? near : name, address), atHome()),
     });
   }
+  /* What a picture of the map says about it: see picture.js. */
+  const portrait = (title, link) => ({
+    title,
+    link,
+    layers: [
+      ...[...S.on].filter(shown).map(id => {
+        const d = shown(id),
+          t = d.asOf ? dated(d.asOf) : d.updated ? when(d.updated) : '',
+          key = d.key || LAYERS[id].key || [],
+          colors = colorsOf(LAYERS[id], d),
+          none = d.type === 'points' && !area.any(d), // that there is none is worth knowing as well, but not the names of 35 sources
+          source = d.mode !== 'yours' && !(none && d.source?.length > 90) && d.source;
+        return {
+          name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
+          color: colors.length < 2 ? colors[0] : colors.find(c => !key.some(k => k[0] === c)), // the others stand in the key
+          from: d.told?.() || [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '), // prettier-ignore
+          key: (none ? [] : key).map(([c, t]) => [c, typeof t === 'function' ? t() : t, SHAPES[shapeOf(LAYERS[id], c)]]),
+        };
+      }),
+      S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
+      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', from: 'worked out from OpenStreetMap', key: WAYS },
+      tool.words() && { name: 'Measured line', color: '#ffffff', from: tool.words() },
+    ].filter(Boolean),
+    missing: [
+      ...[...S.on].flatMap(id => {
+        const s = S.state[id] || {},
+          why = s.needs ? 'it needs a key' : s.err || s.viewErr ? 'it did not load' : s.far ? 'only from closer' : lacks(id) ? 'it was still loading' : ''; // prettier-ignore
+        return why ? [`${nameOf(id)} (${why})`] : [];
+      }),
+      ...Object.keys(lost).filter(k => lost[k] > 3).map(k => WHAT[k] || LAYERS[k.slice(2)]?.name || k), // prettier-ignore
+    ],
+  });
   // Things can be drawn as soon as the map knows its style. Its 'load' comes later, after every photo in view: too long to wait.
   // The map is built before it stands on the page, with a size of its own. What is in view is asked for when it has the real one.
   let sized;
@@ -227,13 +273,14 @@ function build() {
       spoke = performance.now();
     };
   let spoke = 0, // when something was last said to people who hear the page
-    moved = 0,
+    moved = 0, // when the reader last moved the map: a sheet that opens over it moves it too, and does not talk over what was chosen
     able = false; // whether the map has taken up its style
   ready.then(() => (able = true));
 
   /* ---- buttons on the map ---- */
   const tool = measurer(map, {
       changed: on => {
+        if (on) asker.end();
         measureBtn.setAttribute('aria-pressed', on);
         box.classList.toggle('measuring', on);
       },
@@ -246,26 +293,36 @@ function build() {
       'aria-pressed': 'false',
       onclick: () => tool.toggle(),
     });
-  el.append(tool.el);
+  const asker = spotAsker(map, on => {
+    if (on && tool.on) tool.toggle(false);
+    box.classList.toggle('measuring', on);
+  });
+  says.append(tool.el, asker.el);
   const viewBtn = h('button', {
     type: 'button',
     class: 'ctl-view',
-    title: 'Link to this view, and saved views',
-    'aria-label': 'Link to this view, and saved views',
+    title: 'This view: link, picture and saved views',
+    'aria-label': 'This view: link, picture and saved views',
     onclick: showViews,
   });
-  const locate = new maplibregl.GeolocateControl({});
-  locate.on('error', e =>
-    toast(
-      e.code === 1 ? 'Your browser did not allow this page to read your position.' : 'Your position could not be found.',
-      'bad',
-    ),
-  );
-  locate.on('geolocate', ({ coords: { latitude: lat, longitude: lon, accuracy } }) =>
-    S.go({ lat, lon, own: true, name: 'your location', zoom: accuracy > 3000 ? 10 : 13 }),
-  );
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-  map.addControl(locate, 'top-right');
+  // it stays over the place that is in the middle. "Reset map" at the top, which a phone has no room for, goes to the Atlantic
+  box.querySelector('.maplibregl-ctrl-zoom-out').after(
+    h('button', {
+      type: 'button',
+      class: 'ctl-globe',
+      title: 'The whole globe',
+      'aria-label': 'The whole globe',
+      onclick: () => S.reset(map.getCenter().wrap()),
+    }),
+  );
+  map.addControl(
+    whereAmI(D, ready, {
+      type: () => document.querySelector('#top input[type=search]')?.focus(),
+      found: ({ lat, lon, accuracy }) => S.go({ lat, lon, own: true, name: 'your location', zoom: accuracy > 3000 ? 10 : 13 }),
+    }),
+    'top-right',
+  );
   const tiltBtn = h(
     'button',
     { type: 'button', class: 'ctl-3d', title: 'See it in 3D', 'aria-label': '3D view', onclick: () => stand(map.getPitch() < 5) },
@@ -400,7 +457,6 @@ function build() {
       else delete S.kind[id];
       renarrow(id);
     }
-    D.order();
     cones();
     area.now();
   }
@@ -415,7 +471,6 @@ function build() {
       S.data[id] = d;
       if (!same) {
         D.draw(id, d);
-        D.order(); // what it was drawn with may have been made anew
         film.renew(id, d);
       }
       if (S.viewData[id]) D.show('L-' + id, false);
@@ -464,7 +519,6 @@ function build() {
     } else {
       if (LAYERS[id].load) await refresh(id);
       if (LAYERS[id].view && S.on.has(id)) await inView(id);
-      D.order();
     }
     cones();
     area.draw();
@@ -618,8 +672,7 @@ function build() {
           return {
             id,
             name: nameOf(id),
-            color: LAYERS[id].color,
-            sign: LAYERS[id].mixed && swatch(LAYERS[id]),
+            ...signOf(LAYERS[id], d),
             on: S.on.has(id),
             // of areas and lines only what says more than the number of pieces they are drawn with
             text: s.err || s.viewErr ? 'failed' : unread(id) ? '…' : d?.type === 'points' ? pillText(d, id) : (/areas|lines/.test(d?.type) && d.text) || '', // prettier-ignore
@@ -808,6 +861,7 @@ function build() {
         ),
         M.states && wayBtn,
       );
+      S.choro.classes = colors.map((c, i) => [c, words(i)]);
       foldLegend();
       way();
     } catch (e) {
@@ -1000,7 +1054,8 @@ function build() {
       name = h('span', { class: 'n' }, l.name),
       c = h('span', { class: 'c' }),
       sub = h('span', { class: 'sub' }),
-      under = h('div', { class: 'layunder' });
+      under = h('div', { class: 'layunder' }),
+      line = h('div', h('label', { class: 'lay' }, inp, name, c, sub), under);
     let was = '';
     rows[l.id] = () => {
       const s = S.state[l.id] || {},
@@ -1019,6 +1074,10 @@ function build() {
               ? ''
               : d.text || num(howMany(d, l.id)) + (s.near && !d.whole && LAYERS[l.id].load ? ' here' : '');
       name.textContent = nameOf(l.id);
+      // the colours that are on the map now
+      const sign = swatch(l, d || undefined);
+      line.style.setProperty('--lc', /^#/.test(sign) ? sign : l.color);
+      /^#/.test(sign) ? line.style.removeProperty('--lm') : line.style.setProperty('--lm', sign);
       sub.className = 'sub' + (bad ? ' err' : '');
       sub.textContent = about(l);
       // buttons and colour keys are only made anew when they change, so that the keyboard does not lose its place
@@ -1035,7 +1094,7 @@ function build() {
             h(
               'ul',
               { class: 'key', 'aria-label': 'Colours of ' + l.name },
-              key.map(([k, t]) => h('li', h('i', { style: { background: k } }), typeof t === 'function' ? t() : t)),
+              key.map(([k, t], i) => h('li', h('i', signIn(l, k, i)), typeof t === 'function' ? t() : t)),
             ),
           now.includes('needs') && btn('Open Settings', () => dispatchEvent(new Event('hb:settings')), 'sm'),
           now.includes('err') &&
@@ -1048,12 +1107,13 @@ function build() {
       crowded();
     };
     rows[l.id]();
-    return (rows[l.id].line = h(
-      'div',
-      { style: { '--lc': l.color, ...(l.mixed && { '--lm': swatch(l) }) } },
-      h('label', { class: 'lay' }, inp, name, c, sub),
-      under,
-    ));
+    return (rows[l.id].line = line);
+  }
+  /* A colour in the key under a layer, in the shape that its things have on the map. */
+  function signIn(l, color, line) {
+    const mark = line < (l.marks?.length || 0) && shapeOf(l, color);
+    if (mark === 'stripes') return { class: 'striped', style: { '--lc': color } };
+    return mark ? { class: 'shape', style: { background: shapes([[mark, color]]) } } : { style: { background: color } };
   }
   const counts = {};
   let lately = latelyUsed(() => false, {});
@@ -1626,7 +1686,10 @@ function build() {
     layerPanel();
     paintCountries(S.measure);
     area.now();
-    if (!feedP.hidden) showFeed();
+    if (news) {
+      news.items = news.items.map(x => ({ ...x, ...x.anew?.() }));
+      paintFeed();
+    }
     if (S.sel?.place) S.go(S.sel.place, true);
     else if (S.sel?.placeName) place(...S.at);
     else if (S.sel && d && i < d.n) select(described(layer, d, i), S.at, { quiet: true });
@@ -1658,7 +1721,7 @@ function build() {
     const c = countryAt(lat, lng),
       { on, fine } = ground(lng, lat);
     // the outlines are some kilometres off and count the water along the coast to the country: the squares of the map know it better
-    if (c && !(fine && on === 'sea')) return { title: c.n, c };
+    if (c && !(fine && on === 'sea')) return { title: commonName(c, lng), c };
     const sea = seaAt(lat, lng, on === 'water' ? 'Water' : 'Sea'),
       far =
         sea.km < 10
@@ -1666,7 +1729,7 @@ function build() {
           : `about ${dist(sea.km < 100 ? 5 * Math.round(sea.km / 5) : 10 * Math.round(sea.km / 10), 0)}`;
     return {
       // a rock that no list has: no country is made up for it
-      title: fine && on === 'land' ? (sea.km > 25 ? 'A small island' : sea.name.replace(/^Sea/, 'Land')) : sea.name,
+      title: on !== 'land' ? sea.name : sea.km > 25 ? 'A small island' : fine ? sea.name.replace(/^Sea/, 'Land') : sea.name,
       say: c?.say,
       coast: sea.coast && `${sea.coast[0].toUpperCase()}${sea.coast.slice(1)}, ${far}`,
     };
@@ -1714,10 +1777,10 @@ function build() {
     const near = await nearestCity(lat, lng).catch(() => null);
     if (near) {
       // one across the border says so, and out at sea every one
-      const over = !c || (c.a2 !== '-99' && near.cc !== c.a2) ? ` (${regionName(near.cc)})` : '';
+      const over = !c || (c.a2 !== '-99' && near.cc !== c.a2) ? ` (${commonName(near.cc)})` : '';
       d.facts.unshift(['Nearest city', `${near.name}${over}, ${dist(near.d, 0)}`]);
       if (near.d < 30) {
-        const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
+        const land = near.cc === 'US' ? STATES[near.st] : commonName(near.cc);
         d.here = near.name;
         d.placeName = `Near ${[near.name, land].filter(Boolean).join(', ')} (${d.placeName})`;
       }
@@ -1784,15 +1847,29 @@ function build() {
     const z = await src.getClusterExpansionZoom(c);
     map.easeTo({ center: f.geometry.coordinates, zoom: Math.max(z, map.getZoom() + 1.5) });
   }
+  // how many pixels the eye is away from the middle of a map of this height
+  const eyeAt = t => t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * (Math.PI / 180));
+  /* Whether a spot of the screen is beside the globe: the way back from the place there leads somewhere else, and nothing is in sight. */
+  function offGlobe(pt, at) {
+    const back = map.project(at),
+      { left = 0, right = 0, top = 0, bottom = 0 } = map.getPadding(),
+      { clientWidth: w, clientHeight: t } = box,
+      view = { zoom: map.getZoom(), lat: map.getCenter().lat, pitch: map.getPitch(), eye: eyeAt(t) };
+    return (
+      !(Math.hypot(back.x - pt.x, back.y - pt.y) <= 3) &&
+      !onGlobe(pt.x - (w + left - right) / 2, pt.y - (t + top - bottom) / 2, view)
+    );
+  }
   /* keys: pressed with the keyboard, which has Escape to let go and always asks about the middle */
   function press(pt, at, pad, keys) {
     if (tool.on) return tool.click(at, pt);
+    const beside = offGlobe(pt, at);
+    if (asker.on) return beside || asker.click(at);
     const found = under(pt, pad),
-      f = found[0],
-      back = map.project(at);
+      f = found[0];
     if (!f) {
       // beside the globe, or a second press while something is chosen: that lets go of it
-      if (!keys && (S.sel || Math.hypot(back.x - pt.x, back.y - pt.y) > 3)) return select(null);
+      if (!keys && (S.sel || beside)) return select(null);
       return place(at.wrap().lng, at.lat);
     }
     if (f.properties.cluster) return openCluster(f);
@@ -1836,14 +1913,15 @@ function build() {
     }
   });
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !(S.sel || tool.on) || !el.isConnected || document.querySelector('dialog[open]')) return;
+    if (e.key !== 'Escape' || !(S.sel || tool.on || asker.on) || !el.isConnected || document.querySelector('dialog[open]'))
+      return;
     if (!el.contains(e.target) && e.target !== document.body) return;
     // the ruler first: with it on the map nothing can be chosen
-    tool.on ? tool.toggle(false) : select(null);
+    tool.on ? tool.toggle(false) : asker.on ? asker.end() : select(null);
   });
   let last;
   map.on('mousemove', e => {
-    if (matchMedia('(hover:none)').matches || tool.on) return void (hint.hidden = true);
+    if (matchMedia('(hover:none)').matches || tool.on || asker.on) return void (hint.hidden = true);
     const f = under(e.point, 3)[0];
     canvas.style.cursor = f ? 'pointer' : '';
     if (!f) {
@@ -1874,8 +1952,8 @@ function build() {
   map.on('mouseout', () => {
     hint.hidden = true;
   });
+  map.on('move', e => e.originalEvent && (moved = performance.now()));
   map.on('moveend', () => {
-    moved = performance.now();
     const c = map.getCenter().wrap();
     put('camera', {
       center: [c.lng, c.lat],
@@ -1892,10 +1970,11 @@ function build() {
   });
   map.on(
     'moveend',
-    debounce(() => {
+    debounce(async () => {
       for (const id of S.on) if (LAYERS[id].view) inView(id);
-      // what was selected in the meantime matters more
-      if (document.activeElement === canvas && spoke < moved) {
+      const unsaid = () => document.activeElement === canvas && spoke < moved; // what was selected in the meantime matters more
+      if (unsaid()) await borders().catch(() => {});
+      if (unsaid()) {
         const c = map.getCenter().wrap(),
           there = named(c.lng, c.lat).title;
         say(`Middle of the map: ${there}, ${c.lat.toFixed(1)}, ${c.lng.toFixed(1)}. ${plural(area.items(), 'item')} in view.`);
@@ -1908,67 +1987,70 @@ function build() {
   });
 
   /* ---- news and alerts ---- */
-  let feedFor, feedKey;
+  let feedFor, feedKey, news;
+  const units = () => (imperial() ? 'miles' : 'km'),
+    newsItem = x => ({ ...x, news: units(), facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])] }); // prettier-ignore
+  function paintFeed() {
+    const { items, failed, old } = news;
+    const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
+    if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
+    const l = items.slice(0, 60),
+      k = l.map(x => x.title).join() + failed + old,
+      line = x => [
+        h('span', { class: 't' }, x.title),
+        h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
+      ];
+    // a list somebody is walking through with the keyboard stays as it is until it has really changed
+    if (k === feedKey && feedB.contains(document.activeElement)) return;
+    feedKey = k;
+    set(
+      feedB,
+      failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
+      old.length > 0 &&
+        h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
+      l.length
+        ? h(
+            'ul',
+            { class: 'list' },
+            l.map(x =>
+              h(
+                'li',
+                x.lat != null
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'item',
+                        onclick: () => {
+                          bar.leap();
+                          select(newsItem(x), [x.lon, x.lat]);
+                          fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
+                        },
+                      },
+                      line(x),
+                    )
+                  : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
+              ),
+            ),
+          )
+        : h('p', { class: 'note' }, 'Nothing new.'),
+    );
+  }
   async function showFeed() {
     const id = S.module;
     if (feedFor !== id) {
       feedFor = id;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, spinner());
     }
     try {
-      const { items, failed, old } = await feed(id);
+      const got = await feed(id);
       if (S.module !== id) return;
-      const l = items.slice(0, 60),
-        k = l.map(x => x.title).join() + failed + old,
-        line = x => [
-          h('span', { class: 't' }, x.title),
-          h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
-        ];
-      // a list somebody is walking through with the keyboard stays as it is until it has really changed
-      if (k === feedKey && feedB.contains(document.activeElement)) return;
-      feedKey = k;
-      set(
-        feedB,
-        failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
-        old.length > 0 &&
-          h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
-        l.length
-          ? h(
-              'ul',
-              { class: 'list' },
-              l.map(x =>
-                h(
-                  'li',
-                  x.lat != null
-                    ? h(
-                        'button',
-                        {
-                          type: 'button',
-                          class: 'item',
-                          onclick: () => {
-                            bar.leap();
-                            select(
-                              {
-                                ...x,
-                                facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])],
-                              },
-                              [x.lon, x.lat],
-                            );
-                            fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
-                          },
-                        },
-                        line(x),
-                      )
-                    : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
-                ),
-              ),
-            )
-          : h('p', { class: 'note' }, 'Nothing new.'),
-      );
+      news = got;
+      paintFeed();
     } catch (e) {
       if (S.module !== id) return;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, h('p', { class: 'err' }, e.message), btn('Try again', showFeed, 'sm'));
     }
   }
@@ -1980,7 +2062,7 @@ function build() {
     const b = box.getBoundingClientRect(),
       r = node.getBoundingClientRect(),
       // a card that is still sliding in counts where it will stand
-      { e: dx, f: dy } = new DOMMatrixReadOnly(getComputedStyle(node.closest('.side, .board')).transform),
+      { e: dx, f: dy } = new DOMMatrixReadOnly(getComputedStyle(node.closest('.side, .board') || node).transform),
       o = {
         left: Math.max(0, r.left - b.left - dx),
         top: Math.max(0, r.top - b.top - dy),
@@ -2005,17 +2087,34 @@ function build() {
     return c;
   }
   Object.assign(S, { panels, covered });
+  /* The map's own buttons stand clear of all that, and of the credits and the ruler. */
+  const credits = box.querySelector('.maplibregl-ctrl-attrib'),
+    setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, says].map(over).filter(Boolean)]);
+  let tidying = 0;
+  const tidy = () =>
+      (tidying ||= requestAnimationFrame(() => {
+        tidying = 0;
+        el.style.setProperty('--credits', Math.max(24, credits.offsetHeight) + 'px');
+        setButtons();
+      })),
+    sizes = new ResizeObserver(tidy); // a card grows while its words come in
+  for (const x of [side, right, selP, boardEl, credits, says, ...box.querySelector('.maplibregl-ctrl-top-right').children])
+    sizes.observe(x);
   const NONE = { top: 0, left: 0, right: 0, bottom: 0 },
     share = () => parseFloat(getComputedStyle(el).getPropertyValue('--board')) / 100 || 0.46;
   /* The whole globe as large as fits between the panels and the board. It stays whole when a board opens or the window changes, until
      the reader comes closer. */
-  let fitted = stayWhole ? map.getZoom() : null; // the zoom at which it was made to fit
-  const wholeZoom = p => {
+  const sizeNow = () => sizeAt(map.getZoom(), map.getCenter().lat);
+  let fitted = stayWhole ? sizeNow() : null, // how large it was when it was made to fit
+    placed = false; // whether the map has had its real size yet
+  const wholeZoom = (p, lat = map.getCenter().lat) => {
       const c = covered(),
-        room = Math.min(box.clientWidth - c.left - c.right, box.clientHeight - p.bottom);
-      return Math.min(1.75, Math.log2(Math.max(180, room * 0.94) / 190));
+        [w, t] = [box.clientWidth, box.clientHeight],
+        // what is open on a phone comes and goes, so the globe does not change its size with it
+        room = compact() ? Math.min(w, t - c.top) : Math.min(w - c.left - c.right, t - c.top - p.bottom);
+      return globeZoom(Math.max(150, room * FILL), lat, eyeAt(t));
     },
-    isWhole = () => fitted != null && Math.abs(map.getZoom() - fitted) < 0.05;
+    isWhole = () => fitted != null && Math.abs(sizeNow() - fitted) < 0.05;
   /* The room the map keeps free, so that its middle is the middle of what can be seen. */
   const padding = () => {
       const t = box.clientHeight;
@@ -2035,9 +2134,10 @@ function build() {
       if (!box.clientWidth) return;
       const p = padding(),
         now = (trip && making) || map.getPadding(),
-        to = !compact() && !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
+        to = !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
         zoom = to != null && Math.abs(to - map.getZoom()) > 0.04 && to;
       foldLegend();
+      tidy();
       if (zoom === false && alike(now, p)) return;
       // the circle of a board is fitted anew when there is more or less room for it, unless the reader has moved the map since
       if (round && compact() && /^(board)?$/.test(el.dataset.sheet)) return circled();
@@ -2045,11 +2145,12 @@ function build() {
       if (trip && (!compact() || el.dataset.sheet === 'board')) trip();
       else if (map.isMoving()) map.once('moveend', () => setTimeout(pad));
       else {
-        if (zoom !== false) fitted = zoom;
-        map.easeTo({ padding: p, duration: compact() ? 250 : 400, ...(zoom !== false && { zoom }) });
+        if (zoom !== false) fitted = sizeAt(zoom, map.getCenter().lat);
+        map.easeTo({ padding: p, duration: !placed ? 0 : compact() ? 250 : 400, ...(zoom !== false && { zoom }) });
       }
+      placed = true;
     };
-  // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
+  // the circle that a board shows, { at, km }, or what it looks at, { at, zoom() }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
     making = null, // on a phone, the room that the flight under way makes
     before = null; // leads back to what the map showed with the list of a board, after one of its lines was opened
@@ -2090,7 +2191,7 @@ function build() {
         across = room / (2 * c.km * 1e3); // pixels in a metre
       return Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512);
     };
-    fly(c.at, zoom, c);
+    fly(c.at, c.zoom || zoom, c);
   }
   map.on('movestart', e => {
     if (e.originalEvent) shows(null);
@@ -2149,7 +2250,7 @@ function build() {
       facing(
         (room, eye) => ({ at, zoom: Math.min(zoomOn(seen, at, room, eye), most) }),
         compact() ? 26 : 60, // with a little room for the names
-        46, // the buttons of the map itself stand in this much of the right side
+        parseInt(el.style.getPropertyValue('--ctls')) || 46, // the buttons of the map itself stand in this much of the right side
       );
     return behind;
   }
@@ -2210,7 +2311,8 @@ function build() {
             fly(at, Math.max(map.getZoom(), zoom || 0));
           }, thisView()),
         /** Shows a place while the board stays as it is: in the middle of what it leaves free. zoom: as in fly(). */
-        look: (at, zoom) => fly(at, zoom),
+        /** zoom: a number, or a function that says it. Then a phone asks it again when there is more or less room, like for a circle. */
+        look: (at, zoom) => (compact() && typeof zoom === 'function' ? circled({ at, zoom }) : fly(at, zoom)),
         /** Shows a circle around a place, as large as fits. still: a board that fills the screen stays as it is. Nothing: lets go of it. */
         circle: (at, km, still) => {
           if (!at) return shows(null);
@@ -2223,6 +2325,14 @@ function build() {
           asideP.hidden = !node;
           asideP.titleEl.textContent = title || '';
           if (node && node.parentNode !== asideB) set(asideB, node);
+        },
+        /** Asks for a spot on the map, in the middle of whatever the board does: { lat, lon }, or null. what: what it is for. */
+        ask: async what => {
+          full(false);
+          if (compact()) sheet('');
+          const at = await asker.ask(what);
+          if (!signal.aborted && compact() && !el.dataset.sheet) sheet('board');
+          return at;
         },
         sheet,
         full,
@@ -2265,6 +2375,7 @@ function build() {
     });
     if (k === 'board' && boardEl.hidden) S.openBoard();
     if (!compact()) return;
+    if (k) asker.end(); // the map is covered now
     if (k !== 'board' || was === k || !box.clientWidth) return pad();
     // back at the list: the map shows again what it showed with it
     const back = (peeps() && before) || (round && circled);
@@ -2308,6 +2419,7 @@ function build() {
     boardEl.classList.remove('full');
     shows(null);
     if (tool.on) tool.toggle(false);
+    asker.end();
     layerPanel();
     S.openBoard();
     select(null);
@@ -2329,13 +2441,19 @@ function build() {
     for (const i of fresh.filter(i => LAYERS[i].heavy)) if (!signal.aborted && S.on.has(i)) await turn(i, true, true);
   };
   /* The flight under way, so that it can be started again. A map whose screen is not shown yet, as right after it was built, has
-     no size: a flight would lead to the wrong place or end when the size comes. So it waits for that. */
+     no size: a flight would lead to the wrong place or end when the size comes. And until its style is there it does not know that the
+     Earth is round. So a flight waits for both. */
   let trip = null,
-    held = false, // it waits for the map to get a size
+    held = false, // it waits
+    styled = false,
     starting = false;
+  map.once('style.load', () => {
+    styled = true;
+    if (held) trip?.();
+  });
   function travel(run) {
     trip = () => {
-      held = !box.clientWidth;
+      held = !box.clientWidth || !styled;
       if (held) return;
       starting = true;
       making = null;
@@ -2354,29 +2472,22 @@ function build() {
   map.on('moveend', () => {
     if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
   });
-  /* Up close the map is flat, and there it would bend the goal of a flight to what a flat map can show: who leaves a street to see the
-     Earth from the north would arrive over the equator. So the limits of the flat map are off until the globe is there.
-     go(): sets out. */
+  /* Sets out: go() starts the flight. Up close the map is flat, and there it would bend the goal to what a flat map can show: who leaves
+     a street to see the Earth from the north would arrive over the equator. So the limits of the flat map are off during such a flight. */
   function takeOff(go) {
     map.stop();
     if (!isPlane()) return go();
-    const back = () => {
-      if (map.isMoving() && isPlane()) return;
-      map.off('move', back);
-      map.off('moveend', back);
-      map.setTransformConstrain(null);
-    };
     map.setTransformConstrain((center, zoom) => ({ center, zoom }));
-    map.on('move', back);
-    map.on('moveend', back);
+    map.once('moveend', () => map.setTransformConstrain(null)); // it has arrived, or somebody has taken hold of the map
     go();
-    if (map.isMoving()) return;
-    back(); // who asked for less movement is there already, as well as the flat map could tell
-    if (!isPlane()) go();
+    // who asked for less movement is there already, as well as the flat map could tell. Now it is a globe, and can do it exactly
+    if (!map.isMoving() && !isPlane()) go();
   }
   /** A short flight. What will be on screen at the end is fetched at the start. zoom: a number, or a function that says it when the
    *  flight begins. circle: the one it goes to, see circled(). */
-  function fly(at, zoom = map.getZoom(), circle = null, more = {}) {
+  function fly([lon, lat], zoom = map.getZoom(), circle = null, more = {}) {
+    // every way from a pole leads to the south, and the map would stop somewhere beside it
+    const at = [lon, Math.max(-89.9, Math.min(89.9, lat))];
     if (tilt === 'hand') tilt = 'auto';
     shows(circle);
     const to = () => (typeof zoom === 'function' ? zoom() : zoom);
@@ -2419,20 +2530,24 @@ function build() {
     const off = el.classList.toggle('sidehid');
     put('sidehid', off);
     dispatchEvent(new Event('hb:sides')); // a board that keeps a list there takes it back
+    requestAnimationFrame(pad); // there is more or less room for the whole globe now
     return off;
   };
   S.sidesOff = pref('sidehid', false);
   el.classList.toggle('sidehid', S.sidesOff);
-  S.reset = () => {
+  /** The whole globe, over the Atlantic or over another place, { lng, lat }. */
+  S.reset = over => {
     bar.leap();
     least = 0;
     shows(null);
     if (tilt === 'hand') tilt = 'auto';
     travel(() => {
       const p = padding(),
-        to = { ...start(), ...(!compact() && { zoom: wholeZoom(p) }) };
+        to = { ...start(), ...(over && { center: [over.lng, Math.max(-60, Math.min(60, over.lat))] }) },
+        lat = to.center[1];
+      to.zoom = wholeZoom(p, lat);
       if (compact()) making = p;
-      fitted = to.zoom;
+      fitted = sizeAt(to.zoom, lat);
       takeOff(() => map.flyTo({ ...to, padding: p, duration: 1500 }));
       goingTo(to.center, to.zoom, 0);
     });
@@ -2467,7 +2582,8 @@ function build() {
     select(d, [p.lon, p.lat]);
     if (spot) enrich(d, p.lat, p.lon);
     if (still) return;
-    if (p.box && p.box[2] - p.box[0] < 170) fit(p.box);
+    // an ocean is as wide as half the globe, and then its middle is better in sight than one of its corners
+    if (p.box && p.box[2] - p.box[0] < (p.area ? 110 : 170)) fit(p.box);
     else fly([p.lon, p.lat], p.box ? Math.min(p.zoom || 2, 2.2) : p.zoom || 11);
   };
   /* Goes to a view that an address describes, unless the map shows it already. */
@@ -2585,8 +2701,11 @@ function build() {
       if (box.clientWidth) sized();
     }),
   ).observe(box);
-  // the board of a phone grows while results come in, and what the map shows with it stays in the part that is free
-  new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad)).observe(boardEl);
+  // the board of a phone grows while results come in, and the buttons at the top come later than the map. What the map shows with the
+  // board stays in the part that is free
+  const freed = new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad));
+  freed.observe(boardEl);
+  freed.observe(line.el);
   looks();
   select(null);
   return S;

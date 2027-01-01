@@ -269,6 +269,13 @@ for (const [s, re] of [
     'кремль.рф/news',
     '163.com/dy/article/ABC123',
     '12306.cn/index',
+    '163.COM/dy/article/ABC123',
+    '444.hu/2024/05/12/valami-hir',
+    '24.hu/belfold/2024/05/12/cikk',
+    '72.ru/text/gorod/123',
+    'see 1177.se/Stockholm/hitta-vard',
+    '12306.cn',
+    '1177.se',
   ].map(x => [x, /no position in this link/]),
   ['name[at]example.org', /e-mail/],
   ['/home/user/list.txt', /where a file is kept/],
@@ -323,6 +330,10 @@ for (const s of [
   'S.Marco/Venezia',
   's.marco/venezia',
   '5.OG/Hinterhaus',
+  '12.OG/Hinterhaus Berlin',
+  '10.UG/Keller',
+  '12.km/Hauptstr',
+  'Hauptstr 24.de',
   'Washington D.C./Maryland',
   'ул.Ленина/3',
   'SALINA KS 67401-1234',
@@ -331,6 +342,9 @@ for (const s of [
   'US 50 AT SIXTY FOOT RD',
   '147-61 45TH AVE 11355',
   '14413 170TH PL 98135',
+  '9037 265TH CIR 39203',
+  '4121 104TH CIR 33056',
+  '11040 91ST ROW 63517',
   '5 W 45th St',
   '',
 ])
@@ -567,6 +581,15 @@ const { base, close } = await serve(),
         t => D.day(t) + '|' + D.when(t),
       ),
       later: D.day('2026-12-31T00:01:00Z'),
+      warned: (await import('./js/map/layers.js'))
+        .lasts(
+          { eventtype: 'DR', fromdate: '2026-04-21T00:00:00', todate: '2026-12-30T00:00:00' },
+          Date.UTC(2026, 3, 21),
+          Date.UTC(2026, 11, 30),
+          0,
+        )
+        .map(x => x[1])
+        .join(),
       when: D.when('2026-12-22'),
       none: [D.day(null), D.when(''), D.ago(undefined), D.num(''), D.num(null), D.big(''), D.num(0)],
       ago: [D.ago(iso(0)), D.ago(iso(-1)), D.ago(iso(-3))],
@@ -616,6 +639,7 @@ const { base, close } = await serve(),
     r.midnight.every(x => x === '31 Dec 2026|31 Dec 2026') && r.later === '30 Dec 2026',
     r,
   );
+  check('and so do the days of a drought on the map', r.warned === '21 Apr 2026,30 Dec 2026', r.warned);
   check('a date stays that day in New York', r.day === '22 Dec 2026' && r.when === '22 Dec 2026', r);
   check('missing dates and numbers are not 1970 or zero', JSON.stringify(r.none) === '["","","","–","–","–","0"]', r.none);
   check('today, yesterday, days ago', r.ago.join() === 'today,yesterday,3 days ago', r.ago);

@@ -46,8 +46,12 @@ export async function wall(ctx) {
         );
       },
       foot: (d, x, _, k) => {
-        const where = h('span', { class: 's' }, d.sub + away(k));
-        near(d).then(t => t && where.append(`, ${t}`));
+        const where = h('span', { class: 's' });
+        where.write = () => {
+          where.textContent = d.sub + away(k);
+          near(d).then(t => t && (where.textContent = `${d.sub}${away(k)}, ${t}`));
+        };
+        where.write();
         return [
           h(
             'button',
@@ -100,6 +104,8 @@ export async function wall(ctx) {
   }
   map.on('moveend', moved);
   ctx.signal.addEventListener('abort', end);
+  // kilometres or miles, chosen anew: only the words change, so that a video goes on
+  addEventListener('hb:units', () => tiles.el.querySelectorAll('.s').forEach(e => e.write?.()), { signal: ctx.signal });
   start();
   return h(
     'div',

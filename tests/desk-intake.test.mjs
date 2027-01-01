@@ -128,6 +128,24 @@ const whole = async () => {
         paid: of('Source,Target,Amount,Date\nAcme,Beta,5,2020-01-01\nAcme,Beta,7,2020-02-01\nBeta,,9,2020-03-01'),
         same: of('Name,Phone,Phone,Page\nAcme,1,2,acme\nAcme,3,4,acme'),
         job: of('Person,Company,Role,Since\nJane Roe,Acme,Director,2001\nJane Roe,Beta,Owner,2003'),
+        // all other numbers that the app knows, and words in brackets behind a heading
+        wiki: of('Company,Wikidata number,Owner\nKite Ltd,Q1001,Acme Ltd\nKite Ltd,Q2002,Beta Ltd'),
+        year: of('Name,Born (year),Employer\nJane Roe,1975,Acme Ltd\nJane Roe,1961,Kite Ltd'),
+        bracket: of('Name,Date of Birth (DOB),Born (place)\nJane Roe,1975-02-03,Leeds\nJane Roe,1961-05-05,York'),
+        // cars, aircraft, places and events of one name
+        planes: of(
+          'Aircraft,Registration,Operator\nBoeing 737,LN-ABC,Acme Ltd\nBoeing 737,LN-XYZ,Kite Ltd\nBoeing 737,LN-ABC,Beta Ltd',
+        ),
+        tails: of('Aircraft,Tail number,Owner\nBoeing 737,N1,Acme Ltd\nBoeing 737,N2,Kite Ltd'),
+        cars: of('Vehicle,VIN,Owner\nFord Focus,WF0AXXWPMA1234567,Acme Ltd\nFord Focus,WF0AXXWPMA7654321,Kite Ltd'),
+        plates: of('Vehicle,Registration,Owner\nFord Focus,AB12 CDE,Acme Ltd\nFord Focus,XY34 ZZZ,Kite Ltd'),
+        houses: of('Building,Address,Owner\nWarehouse,1 Main Street,Acme Ltd\nWarehouse,5 High Street,Kite Ltd\nWarehouse,1 Main Street,Beta Ltd'), // prettier-ignore
+        streets: of('Place,City,Owner\nMain Street,Boston,Acme Ltd\nMain Street,Paris,Kite Ltd'),
+        fairs: of('Event,City,Organisation\nSpring fair,Oslo,Acme Ltd\nSpring fair,Oslo,Beta Ltd\nSpring fair,Rome,Kite Ltd'),
+        offices: of('Company,City,Owner\nKite Ltd,Oslo,Acme Ltd\nKite Ltd,Rome,Beta Ltd'),
+        // two columns about one thing: no name may be lost
+        owner2: of('Company,Owner name,Owner,Amount\nKite Ltd,Acme Ltd,,5\nKite Ltd,,Jane Roe,7'),
+        place2: of('Person,Position,Latitude,Longitude\nJane Roe,Director,,\nJane Roe,,59.9,10.7\nJane Roe,,48.8,2.3'),
         quote: I.rowsOf('a,"b\nc,d\n"e",f'),
         mac: I.rowsOf('a,b\rc,d\re,f'),
         long: of('Source,Target\n' + Array.from({ length: 15000 }, (_, i) => `Firm ${i % 300} Ltd,Shop ${(i % 300) + Math.floor(i / 300) * 13} Ltd`).join('\n')), // prettier-ignore
@@ -168,6 +186,15 @@ const whole = async () => {
   check('one ship with two owners is one', r.named.items === 3 && r.named.nodes[0][0] === 'vessel' && r.named.nodes[0][2].Flag === 'Panama (Owner Acme Ltd); Malta (Owner Kite Ltd)', r.named); // prettier-ignore
   check('the column “Company number” keeps its name and tells two companies apart', is(facts(r.number), [['org', 'Kite Ltd', { 'Company number': '01234567' }], ['org', 'Kite Ltd', { 'Company number': '07654321' }]]), r.number); // prettier-ignore
   check('companies and their directors are told apart in one list', r.board.items === 5 && r.board.links === 3 && is(facts(r.board).map(n => Object.values(n[2]).join()), ['1,Malta', '1975', '2,Italy', '1961', '1950']), r.board); // prettier-ignore
+  const two = (x, k) => x.items === 4 && x.links === 2 && x.top && new Set([x.nodes[0], x.nodes[2]].map(n => n[2][k])).size === 2;
+  check('every number that tells two companies apart belongs to them, also beside an owner', two(r.wiki, 'Wikidata number'), r.wiki); // prettier-ignore
+  check('“Born (year)” and “Date of Birth (DOB)” say when somebody was born, “Born (place)” does not', two(r.year, 'Born') && r.bracket.items === 2 && r.bracket.nodes[0][2]['Born (place)'] === 'Leeds', [r.year, r.bracket]); // prettier-ignore
+  check('two aircraft of one model stay two, and one with two operators is one', r.planes.items === 5 && r.planes.links === 3 && is(r.planes.nodes.filter(n => n[0] === 'aircraft').map(n => n[2].Registration), ['LN-ABC', 'LN-XYZ']) && two(r.tails, 'Tail number'), [r.planes, r.tails]); // prettier-ignore
+  check('so do two cars', two(r.cars, 'VIN') && two(r.plates, 'Registration') && r.cars.nodes[0][0] === 'vehicle', [r.cars, r.plates]); // prettier-ignore
+  check('two houses, streets or fairs of one name in different places stay two', r.houses.items === 5 && r.houses.links === 3 && two(r.streets, 'City') && r.fairs.nodes.filter(n => n[0] === 'event').length === 2, [r.houses, r.streets, r.fairs]); // prettier-ignore
+  check('but a company with two offices is one', r.offices.items === 3 && r.offices.links === 2, r.offices);
+  check('of two columns about the owner none is lost', /Jane Roe/.test(JSON.stringify(r.owner2)) && /Acme Ltd/.test(JSON.stringify(r.owner2)), r.owner2); // prettier-ignore
+  check('nor is a position in a company beside one on the map', /Director/.test(JSON.stringify(r.place2)) && /48\.8/.test(JSON.stringify(r.place2)), r.place2); // prettier-ignore
   check('a number that only companies have goes to the company', is(facts(r.theirs).map(n => [n[0], Object.keys(n[2]).join()]), [['person', ''], ['org', 'LEI'], ['person', ''], ['org', 'LEI']]), r.theirs); // prettier-ignore
   check('the year of birth beside a manager is that of the one in the list', r.manager.items === 4 && r.manager.nodes[0][2].Born === '1975' && r.manager.nodes[2][2].Born === '1961', r.manager); // prettier-ignore
   check('two places of one name stay two, each with its state', r.towns2.items === 4 && r.towns2.nodes[0][2].State === 'Illinois' && r.towns2.nodes[2][2].State === 'Massachusetts', r.towns2); // prettier-ignore
@@ -178,6 +205,19 @@ const whole = async () => {
   check('a quote that is never closed does not swallow the rest', r.quote.length === 3 && r.quote[2].join() === 'e,f', r.quote);
   check('nor do the line ends of old Macs', r.mac.length === 3, r.mac);
   check('a list of 15,000 links is read to the end', r.long.links === 15000 && !r.long.over, [r.long.links, r.long.items]);
+  // nor do they become one when they come into a case that is open
+  const joined = await p.evaluate(async () => {
+    const I = await import('./js/inv/tables.js'),
+      M = await import('./js/inv/model.js'),
+      made = () => {
+        const rows = I.rowsOf('Aircraft,Registration,Operator\nBoeing 737,LN-ABC,Acme Ltd\nBoeing 737,LN-XYZ,Kite Ltd'),
+          roles = I.rolesOf(rows[0], rows.slice(1));
+        return I.graphOf(rows.slice(1), rows[0], roles, { name: 'x.csv' }).c;
+      },
+      c = made();
+    return M.within(c, () => (M.add('aircraft', 'Boeing 737', { facts: { Registration: 'ln abc' } }), M.add('aircraft', 'Boeing 737', { facts: { Registration: 'LN-NEW' } }), c.nodes.filter(n => n.kind === 'aircraft').length)); // prettier-ignore
+  });
+  check('a third one is known or new by its registration', joined === 3, joined);
   check('one with more items than a graph can show is refused as a whole', r.over.over === true, r.over.items);
   check('details with semicolons, colons and lines come back as they were', is(r.again[0], r.again[1]) && is(r.again[2], r.again[3]), r.again); // prettier-ignore
   check('and those of older files as before', is(r.old, { Founded: '2009', Country: 'Malta; and Italy' }), r.old);

@@ -2,6 +2,7 @@
 // cities of GeoNames (CC BY 4.0). They hardly ever change, so they are part of the code and not of the hourly data. Run it by hand
 // after changing something here: node scripts/othernames.mjs [cities15000.txt]
 import fs from 'node:fs/promises';
+import { ELSEWHERE } from './elsewhere.mjs';
 import { get, unzipFirst } from './helpers.mjs';
 
 const LARGE = 5e5, // from so many people on
@@ -31,6 +32,7 @@ for (const r of text.split('\n').map(l => l.split('\t'))) {
       f = fold(t);
     // names in Latin letters that begin with a large one: the others are spellings for machines. Codes of airports are no names
     if (!/^\p{Lu}[\p{Script=Latin} .'’]{2,}$/u.test(t) || /^[A-Z]{2,4}$/.test(t) || CLUTTER.test(f)) continue;
+    if (ELSEWHERE.get(`${name}|${cc}`)?.includes(f)) continue;
     // whoever types the beginning of the usual name finds the city already
     if (own.startsWith(f) || (f.startsWith(own) && f.length > own.length + 2) || others.has(f)) continue;
     others.set(f, t);

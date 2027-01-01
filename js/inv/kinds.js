@@ -3,6 +3,7 @@ import { parseCoords } from '../core/coords.js';
 import { refang } from '../core/maplink.js';
 import { ibanOf, ownCheck, vinLike, plateOf, vinOf } from '../core/numbers.js';
 import { FIRST as GIVEN, FAMILY } from './names.js';
+import { UNDER } from './endings.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { dist } from '../core/units.js';
@@ -115,42 +116,29 @@ export function ipOf(text) {
     return '';
   }
 }
-const SECOND = {
-  uk: 'co org me ltd plc net sch ac gov nhs police mod judiciary parliament',
-  jp: 'co or ne ac ad ed go gr lg',
-  kr: 'co or ne re pe go ac hs ms es kg mil',
-  au: 'com net org edu gov asn id',
-  nz: 'co net org govt ac school geek gen kiwi maori iwi health cri mil parliament',
-  za: 'co org net gov ac web law school nom mil',
-  in: 'co firm net org gen ind gov ac res nic edu mil',
-  il: 'co org net ac gov muni k12 idf',
-  id: 'co or web sch go ac my desa mil net biz ponpes',
-  th: 'co or in go ac mi net',
-  br: 'com net org gov edu mil jus leg adv art blog eco eng ind inf med mus not odo psi radio rec srv tur tv vet wiki app dev log',
-  mx: 'com net org edu gob',
-  ar: 'com net org edu gob gov int mil tur musica',
-  tr: 'com net org edu gov bel pol k12 av dr gen biz info tv web name tel bbs mil',
-  at: 'co or ac gv',
-  hu: 'co org info sport tm priv',
-  pl: 'com net org edu gov info biz waw',
-  ua: 'com net org edu gov in kiev kyiv lviv od kharkov dp',
-  tw: 'com net org edu gov idv game ebiz club mil',
-  hk: 'com net org edu gov idv',
-  cn: 'com net org edu gov ac mil',
-};
 // anyone can get a name under these, so what stands before them is a site of its own
 const SHARED =
   /(?:^|\.)((?:github|gitlab|bitbucket|codeberg|readthedocs|web|netlify|vercel|pages|workers|r2|fly|glitch|surge|render|onrender|herokuapp|firebaseapp|appspot|run|azurewebsites|azurestaticapps|cloudapp|cloudfront|amazonaws|blogspot|wordpress|weebly|wixsite|webflow|squarespace|tumblr|substack|medium|ghost|notion|myshopify|neocities|carrd|strikingly|jimdofree|duckdns|ddns|hopto|zapto|sytes|ngrok|ngrok-free|trycloudflare|repl|replit|livejournal|typepad|bandcamp|itch|000webhostapp|byethost|altervista|free)\.(?:io|org|page|app|dev|me|sh|com|net|site|co|fr|gd|website|blog|to))$/;
+/* How many parts at the end of a name belong to no site: 1 in example.org, 2 in example.co.uk, 3 in education.nsw.gov.au. */
+const endsWith = (end, x) => !!x && UNDER[end]?.split(' ').some(y => y === x || y === '*');
+function ending(p) {
+  let n = 1;
+  while (n < 3 && endsWith(p.slice(-n).join('.'), p.at(-1 - n))) n++;
+  // schools, colleges, libraries and offices of an American state, and its counties and cities: ashland.k12.ma.us, ci.boston.ma.us
+  if (n === 2 && p.at(-1) === 'us') {
+    if (/^(?:k12|cc|lib|state|dst|cog|tec|gen)$/.test(p.at(-3) || ''))
+      return p.at(-3) === 'k12' && /^(?:pvt|chtr|paroch)$/.test(p.at(-4) || '') ? 4 : 3;
+    if (/^(?:ci|co|city|county|town|twp|vil|village|borough|parish)$/.test(p.at(-4) || '')) return 3;
+  }
+  return n;
+}
 /** The part of a name that somebody registered: example.co.uk for www.shop.example.co.uk. */
 export function regBase(name) {
   const p = (ascii(name) || String(name).toLowerCase()).split('.'),
-    end = p.at(-1),
-    two = p.at(-2),
-    deep =
-      p.length > 2 &&
-      end.length === 2 &&
-      (SECOND[end] ? SECOND[end].split(' ').includes(two) : /^(co|com|org|net|gov|gob|gouv|ac|edu|mil)$/.test(two));
-  return p.slice(deep ? -3 : -2).join('.');
+    n = ending(p),
+    own = p.slice(-n - 1);
+  // www.qld.gov.au is the site of the state
+  return (n > 1 && own.length > n && own[0] === 'www' ? own.slice(1) : own).join('.');
 }
 /** Like regBase, but someone.github.io stays whole, because github.io only lends it out. host: the lender, if there is one. */
 export function ownBase(name) {
@@ -393,6 +381,10 @@ const placesOf = name => {
     ...(other ? (named.get(fold(other)) || []).filter(c => c[1] === cc) : []),
   ];
 };
+/** The towns that are called just so: [name, country, state, latitude, longitude, people] of each. “Jersey” is none, “Jersey City” is one. */
+export const townsNamed = name => placesOf(name).filter(c => fold(c[0]) === fold(name));
+/** Whether a name is that of a state, a province or an island in the lists. */
+export const isProvince = name => LANDS.has(fold(name));
 /** Whether a name is in the list of places with 15,000 people or more. */
 export const isSomewhere = name => placesOf(name).length > 0;
 /**
@@ -424,7 +416,10 @@ export function inside(a, b) {
         (st && land === 'US' && state === st) ||
         cc.some(c => c === land && code?.st !== c) ||
         // a province, but not where a smaller town is known by the same name: “Dubai, Abu Dhabi”
-        (lands.some(({ cc, box: [w, s, e, n] }) => cc.includes(land) && lon >= w && lon <= e && lat >= s && lat <= n) &&
+        (lands.some(
+          ({ cc, box: [w, s, e, n] }) =>
+            cc.includes(land) && (lon < w ? lon + 360 : lon) >= w && (lon < w ? lon + 360 : lon) <= e && lat >= s && lat <= n,
+        ) &&
           !round.some(c => c[5] > 1e5 && (meant(n) ? c[1] === land && c[5] < n : c[5] > n))) ||
         // a part of a city: “Kreuzberg, Berlin”
         round.some(c => meant(n) && c[1] === land && c[5] > n && km(lat, lon, c[3], c[4]) < 16),
@@ -881,8 +876,13 @@ export function keyOf(kind, label) {
    A name alone does not say that two things are the same. Their numbers, years of life, positions and dates do. */
 /** Details that belong to one thing only: equal ones make two items the same, whatever they are called. */
 const NUMBERS =
-  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number)$/i;
-const ALIKE = { imo: 'imo number', 'mmsi number': 'mmsi' }; // two names for one number
+  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number|Registration|Tail number|Number plate|VIN|Serial number)$/i;
+const ALIKE = {
+  imo: 'imo number',
+  'mmsi number': 'mmsi',
+  registration: 'registration number',
+  'tail number': 'registration number',
+}; // two names for one number
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)
     ? /(\d{4}-){3}\d{3}[\dX]/i.exec(v)?.[0].toUpperCase() || ''
@@ -938,7 +938,7 @@ export function differ(a, b, { far = 1, part = false } = {}) {
   const no = new Map(numbersOf(a.facts));
   for (const [k, v] of numbersOf(b.facts))
     if (no.has(k) && no.get(k) !== v)
-      return `different ${k === 'lei' ? 'LEI' : k.replace(/^(imo|mmsi|sec|fdic|orcid)\b/, x => x.toUpperCase())}`;
+      return `different ${k === 'lei' ? 'LEI' : k.replace(/^(imo|mmsi|sec|fdic|orcid|vin)\b/, x => x.toUpperCase())}`;
   if (a.kind === 'event') {
     const [x, y] = [dayOf(a.facts), dayOf(b.facts)];
     if (x && y && x !== y && !(part && fits(x, y))) return `${x.replace('T', ' ')} and ${y.replace('T', ' ')}`;

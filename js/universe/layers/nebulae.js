@@ -72,7 +72,7 @@ export default {
   id: 'nebulae',
   name: 'Nebulae',
   async make(U) {
-    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz?v=3', 'json'), U.load('core/milkyway-looks.json', 'json')]),
+    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz?v=4', 'json'), U.load('core/milkyway-looks.json', 'json')]),
       { THREE } = U,
       group = new THREE.Group(),
       uNear = { value: 1 },

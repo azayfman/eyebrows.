@@ -375,6 +375,52 @@ await drop(0, ['swapped.jpg', 'image/jpeg', carrying(other)]);
 t = await shows(/preview inside shows something else than the picture/);
 check('a preview that shows something else is named', t === true, t);
 
+// the notes of a camera or a program can push the preview behind the first 64 kB, which is all that the reader of camera data looks at
+t = await p.evaluate(
+  async ([photo, ...previews]) => {
+    const { previewOf } = await import(new URL('js/inv/comparing.js', document.baseURI)),
+      { exifr } = await import(new URL('vendor/exifr.js', document.baseURI)),
+      img = await createImageBitmap(new Blob([new Uint8Array(photo)])),
+      out = [];
+    for (const low of [false, true])
+      for (const preview of previews) {
+        // first list: a note of 90 kB; second list: where the preview is, and how long
+        const long = 9e4,
+          at = 26 + long + 30,
+          b = new Uint8Array(at + preview.length),
+          v = new DataView(b.buffer);
+        b.set(low ? [0x49, 0x49, 42, 0] : [0x4d, 0x4d, 0, 42]);
+        v.setUint32(4, 8, low);
+        let i = 8;
+        const entry = (tag, kind, n, x) => {
+          v.setUint16(i, tag, low);
+          v.setUint16(i + 2, kind, low);
+          v.setUint32(i + 4, n, low);
+          v.setUint32(i + 8, x, low);
+          i += 12;
+        };
+        v.setUint16(i, 1, low);
+        i += 2;
+        entry(0x927c, 7, long, 26);
+        v.setUint32(i, 26 + long, low);
+        i = 26 + long;
+        v.setUint16(i, 2, low);
+        i += 2;
+        entry(513, 4, 1, at);
+        entry(514, 4, 1, preview.length);
+        b.set(preview, at);
+        out.push((await previewOf(b.buffer, exifr, img))?.text || 'none');
+      }
+    return out;
+  },
+  [own, inside, other].map(b => [...b]),
+);
+check(
+  'a preview far behind long notes is found, whichever end comes first in its numbers',
+  t.length === 4 && t.every((x, i) => (i % 2 ? /shows something else/ : /shows the same/).test(x)),
+  t,
+);
+
 // a narrow preview of the whole picture: one of its lines is more than a hundredth of it
 const narrow = await p.evaluate(async () => {
   const P = await import(new URL('js/inv/picture.js', document.baseURI)),

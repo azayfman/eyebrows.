@@ -148,6 +148,8 @@ export function readLink(link) {
 
 /* ---- links in a text ---- */
 const WITH = /(?<![a-z\d])[a-z][a-z\d+.-]*:\/\/[^\s<>"]+/gi,
+  NATIONS =
+    'ae|al|ar|at|au|az|ba|be|bg|br|by|ca|ch|cl|co|cz|de|dk|ee|es|eu|fi|fm|fr|ge|gr|hk|hr|hu|ie|il|ir|it|jp|kg|kr|kz|li|lt|lu|lv|md|me|mk|mx|my|ng|nl|no|nz|pe|ph|pk|pl|pt|ro|rs|ru|se|sg|si|sk|su|tr|tv|tw|ua|uk|us|uz|vn|za',
   ENDS = 'com|net|org|info|app|dev|page|link|site|wiki|xyz|gle|COM|NET|ORG|APP|CO|ME',
   /* Without https:// in front: a site with something behind it, or one that begins with www. “St.Gallen/Winkeln” is none, and neither is
      “S.Marco/Venezia”: a name of one letter needs an ending that is no name itself, as in t.co, g.co, t.me, x.com and m.example.com. */
@@ -155,12 +157,14 @@ const WITH = /(?<![a-z\d])[a-z][a-z\d+.-]*:\/\/[^\s<>"]+/gi,
     `(?<![\\w.@-])(?:(?:${[
       '(?=[\\d-]*[A-Za-z][\\d-]*[A-Za-z\\d])(?:[A-Za-z\\d-]+\\.)+(?:[a-z]{2,}|COM|ORG|NET|APP|EARTH|[A-Z]{2})',
       `(?:[A-Za-z]|\\d(?=\\.[^/?#]*\\.))\\.(?:[A-Za-z\\d-]{2,}\\.)*(?:[a-z]{2}|${ENDS})`,
-      '\\d+\\.(?:com|net|org|info|cn)', // 163.com and 12306.cn
+      // 163.com, 12306.cn, 444.hu and 1177.se. “5.OG/Hinterhaus” and “2.UG/Keller” are floors, “12.km/” and “21.st/” other things
+      '\\d+\\.(?:com|net|org|info|cn|COM|NET|ORG|INFO|CN)',
+      `\\d{2,}\\.(?:${NATIONS})(?=/[\\p{L}\\d])`,
       '(?:[\\p{L}\\d-]+\\.)+(?:рф|укр|бел|срб|бг|қаз|中国|中國|香港|台灣|台湾|한국)',
     ].join('|')})(?::\\d+)?[/?#][^\\s<>"]*|[wW]{3}\\.[^\\s<>"]+\\.[^\\s<>"]+)`,
     'gu',
   ),
-  ALONE = /^(?:[a-z\d-]+\.)+(?:com|org|net|gl|app|earth|pro|io|link)\.?$/i,
+  ALONE = new RegExp(`^(?:(?:[a-z\\d-]+\\.)+(?:com|org|net|gl|app|earth|pro|io|link)|\\d{3,}\\.(?:cn|${NATIONS}))\\.?$`, 'i'),
   // the site of a short link says enough, also with a space behind it
   HIDING = new RegExp(`(?<![\\p{L}\\d.@-])${oneOf(SHORT)}(?![\\p{L}\\d-]|\\.\\p{L})`, 'iu');
 /** Undoes the ways people make an address unclickable: example[.]org, hxxps://, name[at]example.org */

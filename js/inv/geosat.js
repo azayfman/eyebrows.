@@ -2,7 +2,7 @@
 // and the photos and radar pictures of the Sentinel satellites around any day.
 import { h, set, btn, day, spinner, plural, compact } from '../core/dom.js';
 import { get } from '../core/net.js';
-import { dist, height } from '../core/units.js';
+import { dist, height, imperial } from '../core/units.js';
 import { groundAt, picturesOf, pictureSource } from '../map/fresh.js';
 import { maplibregl } from '../map/map.js';
 
@@ -112,7 +112,14 @@ export async function takenAt(v, lat, lon, zoom, { signal } = {}) {
   }
   return null;
 }
-const dots = m => (m < 1 ? `${Math.round(m * 100)} cm` : `${+m.toFixed(1)} m`);
+const dots = m =>
+  imperial()
+    ? m < 1
+      ? `${Math.round(m * 39.37)} in`
+      : `${+(m * 3.28084).toFixed(1)} ft`
+    : m < 1
+      ? `${Math.round(m * 100)} cm`
+      : `${+m.toFixed(1)} m`;
 /** The same as a sentence. */
 export const takenWords = m =>
   !m

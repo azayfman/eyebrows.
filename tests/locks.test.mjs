@@ -24,6 +24,72 @@ const key = p => p.evaluate(async () => (await import('./js/core/store.js')).sec
     });
 await together(
   [
+    /* keys in two tabs: none of them throws away what the other one has stored */
+    async () => {
+      const c = await context(br, { kept: true }),
+        [a, b] = [await open(c, base, '#/fusion'), await open(c, base, '#/fusion')],
+        show = async p => (await p.click('#top button:text-is("Settings")'), p.waitForSelector('dialog[open] h3')),
+        save = p => p.click('dialog button:text-is("Save")'),
+        closed = p => yes(p.waitForSelector('dialog', { state: 'detached', timeout: 15000 })),
+        pass = 'dialog input[autocomplete=new-password]',
+        claude = 'dialog input[placeholder^="sk-ant"], dialog input[placeholder^=Locked]',
+        relay = 'dialog input[inputmode=url]',
+        all = p => p.evaluate(async () => (await import('./js/core/store.js')).secret.all()),
+        inLock = p =>
+          p.evaluate(async () => {
+            const { unlock, get } = await import('./js/core/store.js');
+            return unlock(get('vault'), 'correct horse');
+          }),
+        unlock = async p => {
+          await p.fill('dialog input[autocomplete=current-password]', 'correct horse');
+          await p.click('dialog button:text-is("Unlock")');
+          return yes(p.waitForSelector('dialog :text("Your keys are open now")', { timeout: 15000 }));
+        },
+        shodan = p => p.locator('dialog label', { hasText: 'Shodan key' }).locator('input');
+      for (const { p } of [a, b]) await p.waitForSelector('#view .panel');
+      // a key is typed in one tab while the other one makes the first lock
+      await show(a.p);
+      await a.p.fill(claude, 'sk-ant-first');
+      await show(b.p);
+      await shodan(b.p).fill('second');
+      await b.p.selectOption('dialog select[aria-label^=Where]', 'pass');
+      await b.p.fill(pass, 'correct horse');
+      await save(b.p);
+      check('the other tab makes the first lock', await closed(b.p));
+      await a.p.fill(relay, 'https://relay.example');
+      await save(a.p);
+      const asks = await yes(a.p.waitForSelector('dialog button:text-is("Unlock")', { timeout: 15000 }));
+      check('a key that was typed meanwhile is not dropped: the passphrase is asked', asks && (await a.p.locator(claude).first().inputValue()) === 'sk-ant-first'); // prettier-ignore
+      check('unlocking shows the key of the other tab', (await unlock(a.p)) && (await shodan(a.p).inputValue()) === 'second');
+      check(
+        'and what was typed before stays, the address of the relay too',
+        (await a.p.locator(claude).first().inputValue()) === 'sk-ant-first' &&
+          (await a.p.inputValue(relay)) === 'https://relay.example',
+      );
+      await a.p.fill(pass, 'correct horse');
+      await save(a.p);
+      check('it can be saved then', await closed(a.p));
+      const first = await inLock(a.p);
+      check('and the lock holds both', first?.claude === 'sk-ant-first' && first.shodan === 'second', first);
+      // the second tab still has the older keys open, and wants to change one of them
+      await show(b.p);
+      check('keys that another tab has changed have to be unlocked anew', (await shodan(b.p).inputValue()) === '' && (await unlock(b.p))); // prettier-ignore
+      check('then they are the newest', (await b.p.locator(claude).first().inputValue()) === 'sk-ant-first', await all(b.p));
+      await shodan(b.p).fill('');
+      await b.p.fill(pass, 'correct horse');
+      await save(b.p);
+      await closed(b.p);
+      const second = await inLock(b.p);
+      check('a key can be taken out', second?.claude === 'sk-ant-first' && !second.shodan, second);
+      await show(a.p);
+      await unlock(a.p);
+      check('and does not come back from the other tab', (await shodan(a.p).inputValue()) === '', await all(a.p));
+      await save(a.p);
+      await closed(a.p);
+      check('the address of the relay is still there', (await a.p.evaluate(() => localStorage['hb.relay'])) === '"https://relay.example"'); // prettier-ignore
+      check('no errors with two tabs', !a.errs.length && !b.errs.length, [a.errs, b.errs]);
+      await c.close();
+    },
     /* the keys */
     async () => {
       const c = await context(br, { kept: true }),

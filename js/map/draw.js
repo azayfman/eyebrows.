@@ -1,6 +1,7 @@
 // Puts a layer's data on a MapLibre map. Source "L-<layer>" is the whole world, "V-<layer>" the part in view from close up.
 import { LAYERS } from './layers.js';
 import { lower } from './names.js';
+import { SHAPES } from './marks.js';
 import { num } from '../core/dom.js';
 
 const point = (c, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties });
@@ -14,6 +15,7 @@ const asPoints = d =>
       if (d.size) p.s = d.size[i];
       if (d.weight) p.w = d.weight[i];
       if (d.mean) p.m = d.mean.of[i];
+      if (d.figures) p.v = d.figures[i];
       if (d.heat) p.h = d.heat[i];
       d.parts?.forEach((x, k) => (p['k' + k] = x.of[i]));
       if (d.arrows) [p.r, p.z] = d.arrows[i];
@@ -91,15 +93,6 @@ function ring(name) {
 }
 const big = (least, most) => ['interpolate', ['linear'], ['get', 's'], 0, least, 1, most];
 const warm = (least, most) => ['interpolate', ['linear'], ['get', 'h'], 0, least, 1, most];
-/* Outlines that point up, drawn once for each colour. */
-const SHAPES = {
-  // prettier-ignore
-  plane: [[0, -17], [3, -6], [17, 3], [17, 7], [3, 3], [2, 12], [7, 16], [7, 18], [0, 16], [-7, 18], [-7, 16], [-2, 12], [-3, 3], [-17, 7], [-17, 3], [-3, -6]],
-  // prettier-ignore
-  ship: [[0, -17], [6, -8], [6, 14], [-6, 14], [-6, -8]],
-  // prettier-ignore
-  arrow: [[0, -16], [8, 0], [2, -2], [2, 16], [-2, 16], [-2, -2], [-8, 0]],
-};
 
 const NEAR = 6, // where a warmth has become dots
   GLOW = '~'; // the source of the soft light or of the paths that belong to a layer of points is called like it, with this behind
@@ -113,6 +106,23 @@ export function drawer(map) {
     if (SHAPES[shape]) icon(shape, color);
   });
   const layersOf = sid => map.getStyle().layers.filter(l => l.source === sid);
+  /* Dots, signs and numbers lie above all lines and names. Only the ring around what is selected is above them, also above those that
+     come after it. */
+  const underRing = () => (map.getLayer('pin') ? 'pin' : undefined),
+    onTop = layer => map.addLayer(layer, underRing());
+  /* Cameras stay on top of everything else, no dot covers a number, nothing covers the words on the edge of a circle, and nothing at all
+     what the reader has in the case. Each drawing may make layers anew, which then lie above the others: so each ends with this. */
+  function order() {
+    const rank = id =>
+        (/-(p|c|n)$/.test(id) && LAYERS[map.getLayer(id).source.slice(2)]?.group === 'cams') +
+        2 * id.endsWith('-n') +
+        4 * /^V-.*~~-n$/.test(id) +
+        8 * /^L-mycase(-p|~-[ne])$/.test(id),
+      all = map.getLayersOrder().filter(id => /^[LV]-/.test(id)),
+      want = [...all].sort((a, b) => rank(a) - rank(b));
+    if (want.every((id, i) => id === all[i])) return;
+    for (const id of want) if (rank(id)) map.moveLayer(id, underRing());
+  }
   function drop(sid) {
     for (const l of layersOf(sid)) map.removeLayer(l.id);
     if (map.getSource(sid)) map.removeSource(sid);
@@ -127,6 +137,7 @@ export function drawer(map) {
     map.addSource(sid, { type: 'geojson', data, ...spec });
     make();
   }
+  /* An outline of marks.js, drawn once for each colour. */
   function icon(name, color) {
     const id = name + color;
     if (map.hasImage(id)) return id;
@@ -145,6 +156,16 @@ export function drawer(map) {
     g.fill();
     map.addImage(id, g.getImageData(0, 0, 44, 44), { pixelRatio: 2 });
     return id;
+  }
+  /* Dark stripes, to lie over a colour. */
+  function hatch() {
+    if (!map.hasImage('hatch')) {
+      const N = 16,
+        px = new Uint8Array(N * N * 4);
+      for (let i = 0; i < N * N; i++) if (((i % N) + Math.floor(i / N)) % N < 5) px.set([11, 9, 16, 200], i * 4);
+      map.addImage('hatch', { width: N, height: N, data: px }, { pixelRatio: 2 });
+    }
+    return 'hatch';
   }
   /* A dot in the middle of an area. From far away the area itself is too small to be seen. */
   const middle = ({ geometry: g, properties }) => {
@@ -166,8 +187,21 @@ export function drawer(map) {
           { id: sid + '-l', type: 'line', source: sid, paint: { 'line-color': color, 'line-width': 1.2 } },
           'slot-line',
         );
+        // a kind of area that only its colour would tell from another one
+        const striped = d.fc.features.some(f => f.properties.striped);
+        if (striped)
+          map.addLayer(
+            {
+              id: sid + '-s',
+              type: 'fill',
+              source: sid,
+              filter: ['has', 'striped'],
+              paint: { 'fill-pattern': hatch(), 'fill-opacity': 0.75 },
+            },
+            'slot-line',
+          );
         if (d.dots)
-          map.addLayer({
+          onTop({
             id: sid + '-p',
             type: 'circle',
             source: sid,
@@ -241,7 +275,7 @@ export function drawer(map) {
       mean = ['round', ['/', ['get', 'm'], ['get', 'point_count']]], // as it is written, so that colour and number never disagree
       steps = d.mean?.steps.flat().slice(1), // the first colour, then where the next one begins, and so on
       radius = most => ['interpolate', ['linear'], size, 0, 9 / most, 2, 14 / most, 4, 20 / most, 6, WIDE / most];
-    map.addLayer({
+    onTop({
       id: sid + '-c',
       type: 'circle',
       source: sid,
@@ -258,7 +292,7 @@ export function drawer(map) {
         'circle-radius': ['interpolate', ['linear'], size, 0, 3.5, 3, 5.5, 6, 8],
       },
     });
-    map.addLayer({
+    onTop({
       id: sid + '-n',
       type: 'symbol',
       source: sid,
@@ -306,7 +340,7 @@ export function drawer(map) {
         if (d.heat) warmth(sid);
         if (d.weight) return;
         if (d.arrows)
-          return map.addLayer({
+          return onTop({
             id: sid + '-p',
             type: 'symbol',
             source: sid,
@@ -319,7 +353,22 @@ export function drawer(map) {
             },
             paint: { 'icon-opacity': d.faded ? 0.5 : 1 },
           });
-        map.addLayer({
+        const { key, marks } = LAYERS[id];
+        if (marks && d.colors)
+          return onTop({
+            id: sid + '-p',
+            type: 'symbol',
+            source: sid,
+            filter: ['!', ['has', 'point_count']],
+            layout: {
+              'icon-image': ['concat', ['match', ['get', 'c'], ...marks.flatMap((m, i) => [key[i][0], m]), 'dot'], ['get', 'c']],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 0, 0.6, 3, 0.75, 10, 0.95, 16, 1.25],
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true, // the names of places stay
+              'symbol-sort-key': ['match', ['get', 'c'], ...marks.flatMap((_, i) => [key[i][0], -i]), -9], // the worst lie on top
+            },
+          });
+        onTop({
           id: sid + '-p',
           type: 'circle',
           source: sid,
@@ -361,6 +410,23 @@ export function drawer(map) {
                       : 1.3,
           },
         });
+        // a figure tells more than a colour, and also those who do not see that colour
+        if (d.figures)
+          onTop({
+            id: sid + '-v-n',
+            type: 'symbol',
+            source: sid,
+            minzoom: 4.5,
+            filter: ['!', ['has', 'point_count']],
+            layout: {
+              'text-field': ['to-string', ['get', 'v']],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': 11,
+              'text-anchor': 'left',
+              'text-offset': [0.8, 0],
+            },
+            paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.3 },
+          });
       },
       {
         cluster,
@@ -440,8 +506,7 @@ export function drawer(map) {
         g.stroke();
         map.addImage('plate', g.getImageData(0, 0, 40, 40), { pixelRatio: 2, stretchX: [[18, 22]], stretchY: [[18, 22]] }); // prettier-ignore
       }
-      // "-n": order() keeps it above the dots
-      map.addLayer({
+      onTop({
         id: sid + GLOW + '-n',
         type: 'symbol',
         source: sid + GLOW,
@@ -485,7 +550,7 @@ export function drawer(map) {
   }
   /* From far away many points are a warmth, each as strong as its share of 1. From closer by they are dots. */
   function warmth(sid) {
-    map.addLayer({
+    onTop({
       id: sid + '-h',
       type: 'heatmap',
       source: sid,
@@ -545,7 +610,7 @@ export function drawer(map) {
       { ...line, id: sid + '-hit', paint: { 'line-color': '#000', 'line-opacity': 0.001, 'line-width': 12 } },
       'slot-top',
     );
-    map.addLayer({
+    onTop({
       id: sid + '-p',
       type: 'circle',
       source: sid,
@@ -573,22 +638,11 @@ export function drawer(map) {
       else if (d.type === 'areas') areas(sid, d);
       else if (d.type === 'lines') lines(sid, d, color);
       else points(id, sid, d, color);
+      order();
     },
     show(sid, v) {
       for (const l of [sid, sid + GLOW, sid + GLOW + GLOW].flatMap(layersOf))
         map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
-    },
-    /** Cameras stay on top of everything else, no dot covers a number, and nothing covers what the reader has in the case. */
-    order() {
-      const all = map.getStyle().layers.filter(l => /^[LV]-/.test(l.id)),
-        rank = l =>
-          (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) +
-          2 * l.id.endsWith('-n') +
-          4 * /^L-mycase(-p|~-[ne])$/.test(l.id),
-        want = [...all].sort((a, b) => rank(a) - rank(b));
-      if (want.every((l, i) => l === all[i])) return;
-      const above = map.getLayer('pin') ? 'pin' : undefined; // the ring around what is selected
-      for (const l of want) if (rank(l)) map.moveLayer(l.id, above);
     },
     /** A one-off drawing, such as a pin or a track: source and layer share the id. */
     single(id, features, layer, before) {

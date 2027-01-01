@@ -9,9 +9,14 @@ import { origin } from '../fusion/origin.js';
 // still on this device, that one is given, and its time stands on the list as "old".
 const fromLayer = async (id, source, keep = () => true) => {
   const d = await LAYERS[id].load(),
-    l = Array.from({ length: Math.min(d.n, 1500) }, (_, i) => ({ ...d.get(i), lat: d.lat[i], lon: d.lon[i], source })).filter(
-      x => x.at && keep(x),
-    );
+    // anew(): the same item, with its lengths in the units that are chosen now
+    l = Array.from({ length: Math.min(d.n, 1500) }, (_, i) => ({
+      ...d.get(i),
+      lat: d.lat[i],
+      lon: d.lon[i],
+      source,
+      anew: () => d.get(i),
+    })).filter(x => x.at && keep(x));
   return Object.assign(l, { old: d.aged });
 };
 const news = async (kinds, keep = () => true) =>

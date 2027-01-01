@@ -25,7 +25,7 @@ const FLIGHT = { hex: 'a1b2c3', flight: 'TEST12', r: 'N1', t: 'A320', lat: 40.7,
   }),
   spent = { ...there(0), status: 429, body: 'Too many requests' };
 /** A page with a relay of its own. say(address) is what the relay answers; the addresses it was asked for are in `asked`. */
-async function start(say, { layer = 'planes', hash = '#/map/world', module = 'world', answers = {} } = {}) {
+async function start(say, { layer = 'planes', hash = '#/map/world', module = 'world', answers = {}, zoom = 9.5 } = {}) {
   const asked = [],
     ctx = await context(br, {
       answers: {
@@ -39,13 +39,13 @@ async function start(say, { layer = 'planes', hash = '#/map/world', module = 'wo
       },
     });
   await ctx.addInitScript(
-    ([layer, module]) => {
+    ([layer, module, zoom]) => {
       const put = (k, v) => localStorage.setItem('hb.' + k, JSON.stringify(v));
       put('relay', 'https://relay.test');
-      put('on.' + module, [layer]);
-      put('camera', { center: [-73.9, 40.7], zoom: 9.5, pitch: 0, bearing: 0 });
+      put('on.' + module, [layer].flat());
+      put('camera', { center: [-73.9, 40.7], zoom, pitch: 0, bearing: 0 });
     },
-    [layer, module],
+    [layer, module, zoom],
   );
   const { p, errs } = await open(ctx, base, hash);
   await p.evaluate(async () => {
@@ -54,12 +54,16 @@ async function start(say, { layer = 'planes', hash = '#/map/world', module = 'wo
   });
   return { ctx, p, errs, asked };
 }
+/* On a slow machine the question that comes every 45 seconds would be due in the middle of a job that counts the questions. */
+const unhurried = p =>
+  p.evaluate(() => void setInterval(() => S.state.planes?.viewAt && (S.state.planes.viewAt = Date.now()), 500));
 const words = (p, name) => p.locator('.side.l .lay', { hasText: name }).first().locator('.sub').textContent();
 
 const jobs = [
   /* few questions, and aircraft that fly on */
   async () => {
     const { ctx, p, errs, asked } = await start(() => there(412));
+    await unhurried(p);
     check('aircraft in view are there', await until(p, () => S.viewData.planes?.n === 2));
     const at = () => p.evaluate(() => [...S.viewData.planes.lon]),
       first = await at();
@@ -75,10 +79,7 @@ const jobs = [
     check('the way it was heading, while a parked one stays', Math.abs(now.lat - 40.7) < 0.001 && now.parked === -73.8, now);
     check('the map and the ring around the chosen one go with it', now.drawn > first[0] && now.at > first[0], now);
     check('and nobody is asked for that', asked.length === 1, asked);
-    await p.evaluate(() => {
-      S.state.planes.viewAt = Date.now(); // on a slow machine the question that comes every 45 seconds may be due
-      S.map.panBy([40, 30], { duration: 0 });
-    });
+    await p.evaluate(() => S.map.panBy([40, 30], { duration: 0 }));
     await until(p, () => !S.map.isMoving() && S.map.loaded());
     check('a small move needs no new question', asked.length === 1, asked);
     await p.evaluate(() => S.map.jumpTo({ center: [-80, 40.7] }));
@@ -164,6 +165,7 @@ const jobs = [
           },
         },
       );
+    await unhurried(p);
     await until(p, () => S.viewData.planes?.n && S.map.listImages().filter(i => /^plane#/.test(i)).length >= 4); // drawn when first needed
     const d = await p.evaluate(() => {
       const d = S.viewData.planes;
@@ -253,6 +255,38 @@ const jobs = [
     await p.evaluate(() => S.map.jumpTo({ center: [-75, 41.5], zoom: 9 }));
     check('from closer by there is no edge and there are no words', await until(p, () => !S.map.getStyle().sources['V-planes~~'].data.features.length)); // prettier-ignore
     check('no errors with colours and routes', !errs.length, errs);
+    await ctx.close();
+  },
+  /* who comes closer from far away: the aircraft are drawn after the words on the edge, and must not lie on them */
+  async () => {
+    const { ctx, p, errs } = await start(() => there(412), { layer: ['ports', 'planes'], zoom: 2.5 });
+    const closer = () => p.evaluate(() => S.map.jumpTo({ center: [-73.9, 40.7], zoom: 5 })),
+      /* What lies above the words and above the ring around what is chosen, once both the aircraft and the words are there. */
+      above = id =>
+        p
+          .waitForFunction(id => {
+            const l = S.map.getLayersOrder();
+            if (!l.includes('V-planes-p') || !l.includes('L-ports-n') || !l.includes(id) || S.state.planes.asking) return;
+            return { over: l.slice(l.indexOf(id) + 1).filter(x => /^[LV]-/.test(x)) };
+          }, id)
+          .then(h => h.jsonValue())
+          .catch(() => 'not there');
+    await until(p, () => S.data.ports?.n && S.map.getLayer('L-ports-n'));
+    check('from far away there are no aircraft', await p.evaluate(() => !S.map.getLayer('V-planes-p')));
+    await closer();
+    const first = await above('V-planes~~-n');
+    check('who comes closer reads the words on the edge: no aircraft and no number lies on them', first.over?.length === 0, first); // prettier-ignore
+    // with something chosen there is a ring, which stays on the map
+    await p.evaluate(() => S.choose('planes', S.viewData.planes.rows[0]));
+    await until(p, () => S.map.getLayer('pin'));
+    await p.evaluate(() => (S.select(null), S.map.jumpTo({ zoom: 2.5 })));
+    check('far out they go again', await until(p, () => !S.map.getLayer('V-planes-p')));
+    await closer();
+    const again = await above('V-planes~~-n');
+    check('nor when something was chosen before', again.over?.length === 0, again);
+    const ring = await above('pin');
+    check('and the ring around what is chosen lies above all of them', ring.over?.length === 0, ring);
+    check('no errors on the way closer', !errs.length, errs);
     await ctx.close();
   },
   /* nothing is asked while the tab is hidden */

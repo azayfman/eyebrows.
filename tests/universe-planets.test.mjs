@@ -273,6 +273,13 @@ const computer = async () => {
     `const out = []; for (const w of ['90377', 'Asteroid 136199', '136,108', '1 Ceres', '50000 Quaoar']) out.push((await U.items.search(w, 3))[0]?.name); return out.join();`,
   );
   check('a dwarf planet is found by its number', byNumber === 'Sedna,Eris,Haumea,Ceres,Quaoar', byNumber);
+  const otherNumber = await uni(
+    p,
+    `U.items.add({ id: 'test-5000', name: 'Testing Union', also: ['Asteroid 5000'], kind: 'asteroid', rank: 3, at: () => ({ p: [1, 0, 0] }) });
+     const out = [(await U.items.hits('Asteroid 5000', 5)).map(h => h.item.name)[0]];
+     for (const w of ['Asteroid 20000', '20,000', 'Asteroid 50000', 'Quaoat']) out.push((await U.items.close(w)).map(x => x.name).join('+')); return out.join();`,
+  );
+  check('a number is never taken for a slip of another one', otherNumber === 'Testing Union,,,Quaoar,Quaoar', otherNumber);
   check('Kourou is found', /^town:5.16.* Kourou town$/.test(first('Kourou')) && towns.guiana[1] === 'French Guiana', [
     towns.Kourou,
     towns.guiana,

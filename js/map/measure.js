@@ -206,6 +206,15 @@ export function measurer(map, { changed } = {}) {
   const me = {
     el,
     on: false,
+    /** What it has measured, for a picture of the map: a few words, or nothing. */
+    words() {
+      if (p.length < 2) return '';
+      const legs = p.slice(1).map((b, i) => leg(p[i], b)),
+        way = len(legs.reduce((n, l) => n + l.km, 0));
+      return legs.length < 2
+        ? `${way}, going ${compass(legs[0].az)} (${legs[0].az.toFixed(0)}°)`
+        : `${way} in ${legs.length} parts, area inside ${area(areaOf(p), areaOf(p) < 100 ? 2 : 0)}`;
+    },
     toggle(v = !me.on) {
       me.on = v;
       el.hidden = !v;

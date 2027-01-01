@@ -216,7 +216,7 @@ export function registry() {
     /**
      * Best matches for typed words as { item, by }. A whole catalogue number comes first however it is written, then whole names,
      * then the rest, each with the best known first. by: the name that fitted, when it is not the one that is shown.
-     * whole: that name fits from the first letter to the last. rank: how well known the thing is.
+     * whole: that name fits from the first letter to the last. begun: something in it begins with these words. rank: how well known the thing is.
      * stale: says whether somebody has typed on meanwhile, so that nobody waits for these any more. Then nothing comes.
      * patient: words that nothing begins with wait for the names that are still on their way, see later().
      */
@@ -288,6 +288,7 @@ export function registry() {
               ? by
               : undefined),
           whole: own >= 60,
+          begun: own >= 20,
           rank: all - own,
         }));
     },

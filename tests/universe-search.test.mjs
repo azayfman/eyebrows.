@@ -434,7 +434,12 @@ const SECOND = {
     'Glasgow, Scotland': 'Glasgow',
     'Cologne, Germany': 'Köln',
     'Prague, Czechia': 'Prague',
+    Praga: 'Prague', // and not a part of Warsaw
+    Tanger: 'Tangier',
     Logos: 'Logos',
+    Icel: 'Iceland', // also Mersin
+    Portu: 'Portugal', // also Porto
+    Rige: 'Rigel', // also Riga
     Sol: 'The Sun',
     Victoria: 'Victoria',
     Pekin: 'Pekin',
@@ -592,6 +597,7 @@ for (const [words, id] of [
   ['Antares A', 'star:80763'],
   ['m Cephei', 'star:107259'],
   ['o Ceti', 'star:10826'],
+  ['van Maanen', 'star:3829'], // and not the asteroid van Baalen
   ['a Orionis', 'star:27989'],
   ['w Scorpii', 'star:78933'],
   ['Beta Cygni', 'star:95947'],

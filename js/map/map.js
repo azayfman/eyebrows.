@@ -25,10 +25,10 @@ import { saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
-import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
+import { borders, countries, countryAt, dest, km, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
-import { dist, speed, temp } from '../core/units.js';
-import { get, snap } from '../core/net.js';
+import { dist } from '../core/units.js';
+import { snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
 import { baseStyle, photo, scaleBar } from './style.js';
@@ -40,6 +40,9 @@ import { onlyKind } from './only.js';
 import { flownOn } from './aloft.js';
 import { player } from './play.js';
 import { strip } from './strip.js';
+import { latelyUsed, layerFinder, usedLayer } from './layerfind.js';
+import { hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
+import { addressBar, readView, viewAddress, viewsWindow } from './views.js';
 import { keep, keepBtn } from '../core/keep.js';
 import { camera, fresh } from '../cams/camera.js';
 
@@ -97,7 +100,10 @@ function build() {
       notice,
       voice,
     );
-  const lastView = pref('camera', {});
+  const { own: wasHome, whole: wasWhole, ...lastView } = pref('camera', {}),
+    asked = readView(location.hash)?.view, // the address may say where to begin
+    stayWhole = asked ? wasWhole && Math.abs(asked.zoom - lastView.zoom) < 0.06 : wasWhole || !lastView.zoom;
+  if (asked) Object.assign(lastView, { center: [asked.lon, asked.lat], zoom: asked.zoom, bearing: asked.bearing });
   // 'auto': the map leans over as one gets closer. 'flat': the 3D button is off. 'hand': it stays as somebody just tilted it.
   let tilt = pref('flat', false) ? 'flat' : 'auto',
     least = 0; // the 3D button pressed from far away leans it at least this much
@@ -145,6 +151,55 @@ function build() {
     measure: null,
   };
   const soon = ahead(map, () => S.looks, leanAt);
+
+  /* ---- the address of the page: see js/map/views.js ---- */
+  let home = wasHome || null; // [lon, lat] of the reader, once the map has been asked to go there
+  const atHome = () => {
+      const c = map.getCenter();
+      return !!home && km(c.lat, c.lng, home[1], home[0]) < 30;
+    },
+    bar = addressBar(() => el.isConnected && S.module && S.module !== 'crime' && !map.isMoving() && viewNow());
+  /* What is chosen, as far as an address can name it. What belongs to the reader's own case stays out. */
+  function chosenNow() {
+    const d = S.sel,
+      f = S.from,
+      at = S.at && { lat: S.at[1], lon: S.at[0] };
+    if (!d || d.mine || d.track) return {};
+    if (f) {
+      const data = shown(f.layer);
+      if (!data || data.mode === 'yours') return {};
+      return {
+        item: `${f.layer}~${f.key ?? (at ? `@${at.lat.toFixed(5)},${at.lon.toFixed(5)}` : '')}`,
+        ...(!data.lon && at && { place: at }), // where somebody pressed on an area or a line
+      };
+    }
+    const wide = d.place?.country ? 'country' : d.place?.area ? 'area' : '';
+    return d.placeName && at ? { place: { ...at, name: d.place ? d.placeName : '', wide } } : {};
+  }
+  /* This view for an address. Where the reader is goes into one only when it is asked for (all). */
+  function viewNow(all = !atHome()) {
+    const c = map.getCenter().wrap();
+    return {
+      module: S.module,
+      on: [...S.on],
+      by: S.measure || '',
+      ...(all && { view: { lat: c.lat, lon: c.lng, zoom: map.getZoom(), bearing: map.getBearing() }, ...chosenNow() }),
+    };
+  }
+  for (const k of ['pointerdown', 'keydown', 'wheel']) el.addEventListener(k, bar.used, { capture: true, passive: true });
+  async function showViews() {
+    const c = map.getCenter().wrap(),
+      z = map.getZoom(),
+      city = z > 7 && (await nearestCity(c.lat, c.lng).catch(() => null)),
+      land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng)?.n),
+      crime = S.module === 'crime'; // it has addresses of its own, which never say where the reader is
+    viewsWindow({
+      address: crime ? location.hash : viewAddress(S.module, viewNow(true)),
+      name: S.sel?.title || (city && city.d < 60 ? `Near ${city.name}` : land || MODULES[S.module].name),
+      mine: !crime && atHome(),
+      open: hash => (location.hash = hash),
+    });
+  }
   // Things can be drawn as soon as the map knows its style. Its 'load' comes later, after every photo in view: too long to wait.
   // The map is built before it stands on the page, with a size of its own. What is in view is asked for when it has the real one.
   let sized;
@@ -176,12 +231,22 @@ function build() {
       onclick: () => tool.toggle(),
     });
   el.append(tool.el);
+  const viewBtn = h('button', {
+    type: 'button',
+    class: 'ctl-view',
+    title: 'Link to this view, and saved views',
+    'aria-label': 'Link to this view, and saved views',
+    onclick: showViews,
+  });
   const locate = new maplibregl.GeolocateControl({});
   locate.on('error', e =>
     toast(
       e.code === 1 ? 'Your browser did not allow this page to read your position.' : 'Your position could not be found.',
       'bad',
     ),
+  );
+  locate.on('geolocate', ({ coords: { latitude: lat, longitude: lon, accuracy } }) =>
+    S.go({ lat, lon, own: true, name: 'your location', zoom: accuracy > 3000 ? 10 : 13 }),
   );
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
   map.addControl(locate, 'top-right');
@@ -219,7 +284,10 @@ function build() {
   map.on('move', showLean);
   showLean();
   map.addControl(
-    { onAdd: () => h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, tiltBtn, measureBtn), onRemove: () => {} },
+    {
+      onAdd: () => h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, tiltBtn, measureBtn, viewBtn),
+      onRemove: () => {},
+    },
     'top-right',
   );
   scaleBar(map, new maplibregl.ScaleControl({ maxWidth: 110 }));
@@ -349,6 +417,7 @@ function build() {
     if (on && !quiet) put('hidden.' + S.module, (away = null));
     rows[id]?.();
     chips();
+    around?.again();
     await ready;
     if (S.on.has(id) !== on) return; // switched back in the meantime
     if (!on) {
@@ -529,6 +598,7 @@ function build() {
     }
     if (M) l.push({ id: 'choro', name: M.name, color: rampOf(M)[3], on: !!S.measure });
     line.update(l, away && [...away.on, away.measure ? 'choro' : '']);
+    lately.update();
     if (offBtn) offBtn.textContent = away ? 'Show again' : 'Hide all';
   }
   function hideAll() {
@@ -570,6 +640,17 @@ function build() {
   /* ---- country colours ---- */
   const legend = h('div', { class: 'legendbox', hidden: true, role: 'group', 'aria-label': 'What the country colours mean' });
   el.append(legend);
+  let unfolded = null; // what the reader chose: the whole key, or only a strip with both ends
+  /* On a small map the key is only a strip of its colours until somebody presses it. */
+  function foldLegend() {
+    const c = covered(),
+      small = compact() || (box.clientWidth - c.left - c.right) * (box.clientHeight - padding().bottom) < 42e4,
+      open = unfolded ?? !small;
+    legend.classList.toggle('folded', !open);
+    const b = legend.querySelector('.keystrip');
+    b?.setAttribute('aria-expanded', open);
+    if (b) b.title = open ? 'Fold this key' : 'Show the whole key';
+  }
   let paint = 0; // only the newest call may draw
   const clear = baseStyle().layers.find(l => l.id === 'sat').paint,
     dim = on => {
@@ -644,7 +725,25 @@ function build() {
                 : `${f(q[i - 1])} to ${f(q[i])}`;
       set(
         legend,
-        h('b', M.name),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'keystrip',
+            onclick: () => {
+              unfolded = legend.classList.contains('folded');
+              foldLegend();
+            },
+          },
+          h('b', M.name),
+          h(
+            'span',
+            { class: 'ends' },
+            h('span', f(vals[0])),
+            h('i', { class: 'ramp' }, colors.map(c => h('i', { style: { background: c } }))), // prettier-ignore
+            h('span', f(vals.at(-1))),
+          ),
+        ),
         h(
           'ul',
           { class: 'classes' },
@@ -665,6 +764,7 @@ function build() {
           link(M.source, M.url),
         ),
       );
+      foldLegend();
     } catch (e) {
       if (run !== paint) return;
       dim(false);
@@ -678,6 +778,7 @@ function build() {
   }
   const chooseMeasure = id => {
     put('measure.' + S.module, id || '');
+    bar.soon();
     return paintCountries(id);
   };
 
@@ -709,7 +810,7 @@ function build() {
     if (want === high) return;
     high = want;
     slow = 0;
-    map.setTerrain(want ? { source: 'dem', exaggeration: 1.25 } : null);
+    map.setTerrain(want ? { source: 'dem', exaggeration: 1 } : null);
   }
   // Old phones, and computers without a graphics card, may manage only a few pictures a second with them
   map.on('render', () => {
@@ -765,7 +866,10 @@ function build() {
       h('span', { class: 'sub' }, 'Loads only the photos you look at, none ahead'),
     );
   addEventListener('hb:saver', () => (saver.checked = saving())); // it can be changed in Settings too
-  const saveOn = () => put('on.' + S.module, [...S.on]);
+  const saveOn = () => {
+    put('on.' + S.module, [...S.on]);
+    bar.soon();
+  };
   const side = h('div', { class: 'side l' }),
     right = h('div', { class: 'side r' }),
     boardEl = h('div', { class: 'board', hidden: true });
@@ -810,7 +914,14 @@ function build() {
     return h('label', { class: 'only' }, i, words);
   }
   function layerRow(l) {
-    const inp = h('input', { type: 'checkbox', checked: S.on.has(l.id), onchange: () => turn(l.id, inp.checked) }),
+    const inp = h('input', {
+        type: 'checkbox',
+        checked: S.on.has(l.id),
+        onchange: () => {
+          if (inp.checked) usedLayer(l.id);
+          turn(l.id, inp.checked);
+        },
+      }),
       name = h('span', { class: 'n' }, l.name),
       c = h('span', { class: 'c' }),
       sub = h('span', { class: 'sub' }),
@@ -870,10 +981,19 @@ function build() {
     ));
   }
   const counts = {};
+  let lately = latelyUsed(() => false, {});
   function layerPanel() {
     for (const k in rows) delete rows[k];
     for (const k in counts) delete counts[k];
-    const M = MODULES[S.module];
+    const M = MODULES[S.module],
+      groups = [];
+    lately = latelyUsed(id => M.groups.includes(LAYERS[id].group) || S.module === 'world', {
+      turn: (id, on) => {
+        if (on) usedLayer(id);
+        turn(id, on);
+      },
+      isOn: id => S.on.has(id),
+    });
     const grp = g => {
       const cnt = h('span', { class: 'cnt' }),
         body = h(
@@ -882,6 +1002,7 @@ function build() {
           h('summary', g.name, cnt),
           g.layers.map(layerRow),
         );
+      groups.push({ el: body, name: g.name, rows: g.layers.map(l => ({ id: l.id, el: rows[l.id].line })) });
       counts[g.id] = () => {
         const n = g.layers.filter(l => S.on.has(l.id)).length;
         cnt.textContent = n ? n + ' on' : '';
@@ -896,13 +1017,37 @@ function build() {
       MEASURES.map(m => h('option', { value: m.id }, m.name)),
     );
     pick.value = S.measure || '';
+    /* What fits the words in the box beside the layers of this section: measures for the countries, and layers of other sections. */
+    const elsewhere = new Map(), // a layer of another section -> its line
+      besides = (fits, inText) => {
+        const m = MEASURES.filter(x => inText(`${x.name} countries`)),
+          l = GROUPS.filter(g => !M.groups.includes(g.id) && g.id !== 'crime').flatMap(g =>
+            g.layers.filter(x => fits(x.id, g.name)),
+          );
+        return [
+          m.length > 0 && [
+            h('h3', 'Colour the countries by'),
+            m.map(x => btn(x.name, () => chooseMeasure(S.measure === x.id ? '' : x.id), 'sm')),
+          ],
+          l.length > 0 && [
+            h('h3', 'In other sections'),
+            l.map(x => {
+              if (!elsewhere.has(x.id)) elsewhere.set(x.id, layerRow(x));
+              return elsewhere.get(x.id);
+            }),
+          ],
+        ];
+      };
+    const all = GROUPS.filter(g => M.groups.includes(g.id)).map(grp);
     set(
       side,
       panel(
         'Layers',
         [
+          layerFinder(groups, besides),
+          lately.el,
           crowd,
-          GROUPS.filter(g => M.groups.includes(g.id)).map(grp),
+          all,
           h(
             'details',
             { class: 'grp', open: !!S.measure },
@@ -1037,10 +1182,59 @@ function build() {
         },
         'sm',
       ),
-    geoint = name =>
-      btn('Open in Geolocation', () => lead(spotNow(name), '#/investigate/geoint', geoLink(spotNow(name))), 'sm', {
-        title: 'Older satellite pictures, Sun and shadow, and what is near it',
+    geoint = (name, label = 'Open in Geolocation', older) =>
+      btn(label, () => lead(spotNow(name), '#/investigate/geoint', geoLink({ ...spotNow(name), older })), 'sm', {
+        title: older ? 'How this place looked in earlier years' : 'Older satellite pictures, Sun and shadow, and what is near it',
       });
+  /* A layer with things near the chosen place, pressed in the list of what is near. Crimes have a section of their own. */
+  async function putOn(r, place) {
+    if (/^crime/.test(r.id))
+      return lead(
+        place,
+        '#/map/crime',
+        `#/map/crime/${place.lat.toFixed(4)},${place.lon.toFixed(4)},${encodeURIComponent(place.name)}`,
+      );
+    if (S.on.has(r.id)) return turn(r.id, false);
+    // so far out that the nearest ones are on the screen
+    const k = Math.max(1, (r.near.slice(0, 3).at(-1)?.k || 0) * 1.25),
+      up = k / 110.57,
+      side = up / Math.max(0.1, Math.cos((place.lat * Math.PI) / 180)),
+      b = map.getBounds(),
+      far = r.near[0] && !(b.contains([place.lon - side, place.lat - up]) && b.contains([place.lon + side, place.lat + up]));
+    if (far) fit([place.lon - side, place.lat - up, place.lon + side, place.lat + up]);
+    await S.show(r.id);
+  }
+  /* The photo under a chosen place: when it was taken. Another one is shown from another height, so it is asked for again then. */
+  async function photoDate(d = S.sel) {
+    const z = map.getZoom(),
+      step = Math.round(z);
+    if (!d?.photo || d !== S.sel || !S.at || d.photo.step === step) return;
+    const near = hasDate(z) && S.looks.sat;
+    d.photo = { ...d.photo, step, words: near ? d.photo.words || 'Asking when it was taken…' : '' };
+    select(d, S.at, { quiet: true });
+    if (!near) return;
+    const words = await photoWords(S.at[1], S.at[0], z).catch(() => 'When it was taken could not be asked');
+    if (S.sel !== d || d.photo.step !== step) return;
+    d.photo = { ...d.photo, words };
+    select(d, S.at, { quiet: true });
+  }
+  /* Weather, clock and the date of the photo for a place whose card is open. Where the reader is goes to these sources only when a
+     button is pressed for it. */
+  async function enrich(d, lat, lon) {
+    const again = () => S.sel === d && select(d, S.at, { quiet: true }),
+      ask = async () => {
+        d.extra = spinner('Looking up the weather…');
+        d.photo = {};
+        again();
+        photoDate(d);
+        d.facts.push(...(await weatherOf(lat, lon)));
+        d.extra = null;
+        again();
+      };
+    if (!d.mine) return ask();
+    d.extra = btn('Weather and date of the photo', ask, 'sm', { title: 'Asks Open-Meteo and Esri about this place' });
+    again();
+  }
   /* How far a thing can have moved since it was seen. Around the poles a circle is no circle on the map, so none is drawn there. */
   function reach(at, km) {
     const ok = at && km && Math.abs(at[1]) + km / 111 < 85,
@@ -1054,7 +1248,9 @@ function build() {
       'slot-area',
     );
   }
-  let stopPicture, parts; // the pieces of the panel that change while an item stays selected
+  let stopPicture,
+    parts, // the pieces of the panel that change while an item stays selected
+    around; // the list of what is near a place
   /**
    * Shows one item. at: [lon, lat]. quiet: the same item with newer facts, so nothing opens, scrolls or loses the keyboard.
    * from: { layer, key } so that a moving thing can be found again. spot: everything at the same place, to pick from.
@@ -1065,8 +1261,10 @@ function build() {
     ready.then(() => S.sel === d && pin(at));
     if (d && quiet && parts) return parts.fill(d);
     stopPicture?.();
-    stopPicture = parts = null;
+    around?.stop();
+    stopPicture = parts = around = null;
     S.from = from;
+    bar.soon();
     ready.then(() => S.sel === d && trail(typeof d?.track === 'function' ? d.track() : d?.track));
     ready.then(() => S.sel === d && (reach(at, d?.reach), light(d?.lit)));
     selP.hidden = !d;
@@ -1089,6 +1287,7 @@ function build() {
           list,
           facts([
             ...(x.facts || []),
+            x.photo?.words && ['Satellite photo', x.photo.words],
             ['Source', x.source || x.layer],
             p && ['Position', p[1].toFixed(5) + ', ' + p[0].toFixed(5)],
           ]),
@@ -1102,6 +1301,7 @@ function build() {
       x => S.sel === d && select({ ...d, ...x, newest: null }, S.at, { quiet: true }),
       () => {},
     );
+    const isPlace = at && d.placeName && d.here !== false; // the middle of a country or a sea is no place one looks at
     const picture = d.own ? d.own() : (d.img || d.video || d.yt) && camera(d);
     stopPicture = picture?.stop;
     set(
@@ -1156,12 +1356,10 @@ function build() {
             },
             'sm',
           ),
-        at && (!d.placeName || d.here === false) && geoint(d.title),
+        at && !isPlace && geoint(d.title),
       ),
       // for a place: straight on to what the other parts of the app know about it
-      at &&
-        d.placeName &&
-        d.here !== false && // the middle of a country or a sea is no place one looks at
+      isPlace &&
         h(
           'div',
           { class: 'row', style: { marginTop: '9px' }, role: 'group', 'aria-label': 'More about this place' },
@@ -1170,7 +1368,16 @@ function build() {
           onward('Cameras', '#/cameras'),
           onward('Night sky', '#/astro/sky'),
           geoint(d.placeName),
+          geoint(d.placeName, 'Older photos', true),
         ),
+      (around =
+        (isPlace &&
+          nearHere(spotNow(d.here || d.placeName), {
+            auto: d.look,
+            show: r => putOn(r, spotNow(S.sel.here || S.sel.placeName)),
+            isOn: id => S.on.has(id),
+          })) ||
+        null)?.el,
       d.links?.length &&
         h(
           'div',
@@ -1313,7 +1520,8 @@ function build() {
     paintCountries(S.measure);
     area.now();
     if (!feedP.hidden) showFeed();
-    if (S.sel?.placeName) place(...S.at);
+    if (S.sel?.place) S.go(S.sel.place, true);
+    else if (S.sel?.placeName) place(...S.at);
     else if (S.sel && d && i < d.n) select(described(layer, d, i), S.at, { quiet: true });
   });
   /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */
@@ -1329,7 +1537,7 @@ function build() {
     if (i >= 0) choose({ id, d, i });
   };
 
-  async function place(lng, lat) {
+  async function place(lng, lat, look) {
     await borders().catch(() => {});
     const c = countryAt(lat, lng),
       d = {
@@ -1338,6 +1546,7 @@ function build() {
         sub: 'This spot on the map',
         by: 'A spot chosen on the map',
         facts: [],
+        look,
       },
       again = () => S.sel === d && select(d, [lng, lat], { quiet: true });
     const { M, v, shapes, key } = S.choro || {};
@@ -1360,15 +1569,10 @@ function build() {
         d.facts.push([M.name, figure(s.n)]);
       }
     }
-    const s = sun(Date.now(), lat, lng);
-    d.facts.push(['Sun', s.alt > 0 ? `Up, ${s.alt.toFixed(0)}° high` : s.alt > -6 ? 'Twilight' : 'Night']);
-    d.extra = spinner('Looking up the weather…');
+    d.facts.push(['Sun', sunWords(lat, lng)]);
     select(d, [lng, lat]);
     say(`Selected: ${d.title}.`);
-    const weather = get(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=temperature_2m,wind_speed_10m,weather_code,precipitation&timezone=auto`,
-      { src: 'Open-Meteo', ttl: 9e5 },
-    ).catch(e => ({ why: e.message }));
+    enrich(d, lat, lng);
     const near = await nearestCity(lat, lng).catch(() => null);
     if (near) {
       // one across the border says so
@@ -1381,16 +1585,13 @@ function build() {
       }
       again();
     }
-    const w = await weather;
-    if (w?.current)
-      d.facts.push(
-        ['Weather', `${temp(w.current.temperature_2m, 1)}, wind ${speed(w.current.wind_speed_10m)}`],
-        ['Local time', new Date(Date.now() + w.utc_offset_seconds * 1e3).toISOString().slice(11, 16)],
-      );
-    else d.facts.push(['Weather', `Did not load${w?.why ? `: ${w.why}` : ''}`]);
-    d.extra = null;
-    again();
   }
+
+  /** Chooses the middle of the map and looks what this app has around it. */
+  S.near = () => {
+    const c = map.getCenter().wrap();
+    place(c.lng, c.lat, true);
+  };
 
   /* ---- pointer and keyboard ---- */
   function under(pt, pad) {
@@ -1446,7 +1647,7 @@ function build() {
   }
   /* keys: pressed with the keyboard, which has Escape to let go and always asks about the middle */
   function press(pt, at, pad, keys) {
-    if (tool.on) return tool.click(at);
+    if (tool.on) return tool.click(at, pt);
     const found = under(pt, pad),
       f = found[0],
       back = map.project(at);
@@ -1496,8 +1697,10 @@ function build() {
     }
   });
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !S.sel || !el.isConnected || document.querySelector('dialog[open]')) return;
-    if (el.contains(e.target) || e.target === document.body) select(null);
+    if (e.key !== 'Escape' || !(S.sel || tool.on) || !el.isConnected || document.querySelector('dialog[open]')) return;
+    if (!el.contains(e.target) && e.target !== document.body) return;
+    // the ruler first: with it on the map nothing can be chosen
+    tool.on ? tool.toggle(false) : select(null);
   });
   let last;
   map.on('mousemove', e => {
@@ -1535,7 +1738,16 @@ function build() {
   map.on('moveend', () => {
     moved = performance.now();
     const c = map.getCenter().wrap();
-    put('camera', { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
+    put('camera', {
+      center: [c.lng, c.lat],
+      zoom: map.getZoom(),
+      pitch: map.getPitch(),
+      bearing: map.getBearing(),
+      ...(atHome() && { own: home }),
+      ...(isWhole() && { whole: true }),
+    });
+    bar.soon();
+    photoDate();
     cones();
     area.draw();
   });
@@ -1596,6 +1808,7 @@ function build() {
                           type: 'button',
                           class: 'item',
                           onclick: () => {
+                            bar.leap();
                             select(
                               {
                                 ...x,
@@ -1653,11 +1866,22 @@ function build() {
     return c;
   }
   Object.assign(S, { panels, covered });
-  const NONE = { top: 0, left: 0, right: 0, bottom: 0 };
+  const NONE = { top: 0, left: 0, right: 0, bottom: 0 },
+    share = () => parseFloat(getComputedStyle(el).getPropertyValue('--board')) / 100 || 0.46;
+  /* The whole globe as large as fits between the panels and the board. It stays whole when a board opens or the window changes, until
+     the reader comes closer. */
+  let fitted = stayWhole ? map.getZoom() : null; // the zoom at which it was made to fit
+  const wholeZoom = p => {
+      const c = covered(),
+        room = Math.min(box.clientWidth - c.left - c.right, box.clientHeight - p.bottom);
+      return Math.min(1.75, Math.log2(Math.max(180, room * 0.94) / 190));
+    },
+    isWhole = () => fitted != null && Math.abs(map.getZoom() - fitted) < 0.05;
   /* The room the map keeps free, so that its middle is the middle of what can be seen. */
   const padding = () => {
       const t = box.clientHeight;
-      if (!compact()) return { ...NONE, bottom: el.classList.contains('boardopen') ? t * 0.44 : 0 };
+      // the board takes up to this much of the height, see --board in css/map.css
+      if (!compact()) return { ...NONE, bottom: el.classList.contains('boardopen') ? t * (share() - 0.02) : 0 };
       const list = round && el.dataset.sheet === 'board';
       if (!list && (!S.sel || !/item|details/.test(el.dataset.sheet))) return NONE;
       const c = covered();
@@ -1668,14 +1892,20 @@ function build() {
       if (!box.clientWidth) return;
       const p = padding(),
         now = map.getPadding(),
-        few = compact() ? 24 : 1;
-      if (Object.keys(p).every(k => Math.abs((now[k] || 0) - p[k]) <= few)) return;
+        few = compact() ? 24 : 1,
+        to = !compact() && !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
+        zoom = to != null && Math.abs(to - map.getZoom()) > 0.04 && to;
+      foldLegend();
+      if (zoom === false && Object.keys(p).every(k => Math.abs((now[k] || 0) - p[k]) <= few)) return;
       // the circle of a board is fitted anew when there is more or less room for it, unless the reader has moved the map since
       if (round && compact() && /^(board)?$/.test(el.dataset.sheet)) return circled();
       // making room must not end a flight: the flight starts again and makes room on its way, or the room waits for its end
       if (trip && !compact()) trip();
       else if (map.isMoving()) map.once('moveend', () => setTimeout(pad));
-      else map.easeTo({ padding: p, duration: compact() ? 250 : 400 });
+      else {
+        if (zoom !== false) fitted = zoom;
+        map.easeTo({ padding: p, duration: compact() ? 250 : 400, ...(zoom !== false && { zoom }) });
+      }
     };
   let round = null; // the circle that a board shows, { at, km }, as long as nothing else has moved the map
   /* Shows that circle as large as fits. On a phone the board covers most of the map, so it goes into the strip that stays in sight. */
@@ -1685,7 +1915,7 @@ function build() {
       { clientWidth: w, clientHeight: t } = box,
       p = padding(),
       room = small
-        ? Math.max(90, Math.min(w * 0.88, (t - p.top - p.bottom) * (p.bottom ? 0.92 : 0.8)))
+        ? Math.max(90, Math.min((w - p.left - p.right) * 0.88, (t - p.top - p.bottom) * (p.bottom ? 0.92 : 0.8)))
         : Math.max(180, Math.min(w - 700, t * 0.7)), // the panels cover the rest, and the map leans
       across = room / (2 * c.km * 1e3); // pixels in a metre
     if (!small) map.setPadding(p);
@@ -1750,6 +1980,7 @@ function build() {
           full(false);
           sheet('');
           if (el.getBoundingClientRect().top < 0) scrollTo(0, 0); // a long board can have pushed the map off the screen
+          bar.leap();
           fly(at, Math.max(map.getZoom(), zoom || 0));
         },
         /** Shows a circle around a place, as large as fits. */
@@ -1880,7 +2111,7 @@ function build() {
     if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
   });
   /** A short flight. What will be on screen at the end is fetched at the start. circle: the one it goes to, see circled(). */
-  function fly(at, zoom = map.getZoom(), circle = null) {
+  function fly(at, zoom = map.getZoom(), circle = null, more = {}) {
     if (tilt === 'hand') tilt = 'auto';
     round = circle;
     soon.go(at, zoom);
@@ -1892,6 +2123,7 @@ function build() {
         zoom,
         padding: padding(),
         duration: Math.min(2400, 700 + 90 * Math.abs(zoom - map.getZoom()) + 8 * far),
+        ...more,
       });
     });
   }
@@ -1910,36 +2142,110 @@ function build() {
   S.sidesOff = pref('sidehid', false);
   el.classList.toggle('sidehid', S.sidesOff);
   S.reset = () => {
+    bar.leap();
     least = 0;
     if (tilt === 'hand') tilt = 'auto';
-    travel(() => map.flyTo({ ...start(), padding: padding(), duration: 1500 }));
+    travel(() => {
+      const p = padding(),
+        to = { ...start(), ...(!compact() && { zoom: wholeZoom(p) }) };
+      fitted = to.zoom;
+      map.flyTo({ ...to, padding: p, duration: 1500 });
+    });
   };
-  S.go = p => {
-    if (!p.country && !p.area && !p.track) goHere(p, 'map');
+  S.go = (p, still) => {
+    if (!still) {
+      bar.leap();
+      if (p.own) home = [p.lon, p.lat];
+      if (!p.country && !p.area && !p.track) goHere(p, 'map');
+    }
     boardEl.classList.remove('full'); // or it would cover the place
     if (compact()) sheet('item');
     // "Paris" alone could be the one in France or the one in Texas, so a case gets the longer name
     const [kind, ...within] = (p.sub || '').split(', '),
-      round = (p.area ? within : [kind, ...within]).join(', ');
-    select(
-      {
+      round = (p.area ? within : [kind, ...within]).join(', '),
+      spot = !p.country && !p.area && !p.track,
+      d = {
         title: fleeting(p.name) ? p.name.replace('your', 'Your') : p.name,
         sub: p.sub,
         kind: p.area ? kind : '',
-        facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean),
+        facts: [p.pop && ['Population', num(p.pop)], spot && ['Sun', sunWords(p.lat, p.lon)]].filter(Boolean),
         placeName: p.track ? '' : round && !p.country && !round.startsWith(p.name) ? `${p.name}, ${round}` : p.name,
         send: p.country && ['country', p.name],
-        here: !p.country && !p.area && !p.track && p.name,
+        here: spot && p.name,
+        look: true,
         by: p.by,
         others: p.others,
         place: p,
         mine: p.own,
         track: p.track, // a line to draw, such as the way of a flight
-      },
-      [p.lon, p.lat],
-    );
+      };
+    select(d, [p.lon, p.lat]);
+    if (spot) enrich(d, p.lat, p.lon);
+    if (still) return;
     if (p.box && p.box[2] - p.box[0] < 170) fit(p.box);
     else fly([p.lon, p.lat], p.box ? Math.min(p.zoom || 2, 2.2) : p.zoom || 11);
+  };
+  /* Goes to a view that an address describes, unless the map shows it already. */
+  function see({ lat, lon, zoom, bearing }) {
+    const c = map.getCenter(),
+      turned = Math.abs(((((map.getBearing() - bearing) % 360) + 540) % 360) - 180);
+    if (Math.abs(zoom - map.getZoom()) < 0.06 && km(c.lat, c.lng, lat, lon) < 400 / 2 ** zoom && turned < 1) return;
+    fly([lon, lat], zoom, null, { bearing });
+  }
+  /* Chooses what an address names as soon as its layer has it. */
+  async function findItem({ item, place: at }) {
+    const cut = item.indexOf('~'),
+      [id, key] = [item.slice(0, cut), item.slice(cut + 1)],
+      [la, lo] = key[0] === '@' ? key.slice(1).split(',').map(Number) : [],
+      { signal } = visit;
+    for (let n = 0; n < 75; n++) {
+      const d = shown(id),
+        is = k => (la == null ? String(d.id?.(k)) === key : Math.abs(d.lat?.[k] - la) < 2e-5 && Math.abs(d.lon[k] - lo) < 2e-5);
+      let i = d?.get ? 0 : -1;
+      while (i >= 0 && !is(i)) i = i + 1 < d.n ? i + 1 : -1;
+      if (i >= 0) return choose({ id, d, i }, spotOf(d, i) || (at ? [at.lon, at.lat] : undefined));
+      if (d && n > 10 && !S.state[id]?.busy) break;
+      await new Promise(r => setTimeout(r, 400));
+      if (signal.aborted || S.sel || !S.on.has(id)) return; // the reader went on
+    }
+    toast('What was chosen in this view is not on the map now.');
+  }
+  /** Opens a section of the map with all that the address says: where it is, the layers that are on and what is chosen. */
+  S.open = id => {
+    const v = readView(location.hash);
+    bar.opened();
+    if (!v || v.module !== id) {
+      const going = S.setModule(id);
+      bar.soon();
+      return going;
+    }
+    if (S.module === id && location.hash === viewAddress(id, viewNow())) return; // it is all there, as when one comes back from Cameras
+    if (id === 'crime') history.replaceState(history.state, '', '#/map/crime'); // it has addresses of its own
+    const on = id !== 'crime' && v.on?.filter(i => LAYERS[i]),
+      by = MEASURES.some(m => m.id === v.by) ? v.by : '',
+      was = S.module === id ? [...S.on] : pref('on.' + id, MODULES[id].on),
+      other = on && (on.length !== was.length || on.some(i => !was.includes(i)));
+    if (other) put('hidden.' + id, null);
+    if (on && S.module !== id) {
+      put('on.' + id, on);
+      put('measure.' + id, by);
+    } else if (on) {
+      if (other) away = null;
+      for (const i of was) if (!on.includes(i)) turn(i, false);
+      for (const i of on) if (!was.includes(i)) turn(i, true);
+      if ((S.measure || '') !== by) chooseMeasure(by);
+    }
+    const going = S.setModule(id);
+    if (v.view) see(v.view);
+    select(null);
+    const p = v.place;
+    if (v.item) findItem(v);
+    else if (p?.name) {
+      const [name, ...within] = p.name.split(', ');
+      if (p.wide === 'area') within.unshift('Area');
+      S.go({ ...p, name, sub: within.join(', '), country: p.wide === 'country', area: p.wide === 'area' }, true);
+    } else if (p) place(p.lon, p.lat);
+    return going;
   };
   /* A place that was chosen in another part of the app gets a button here. The map does not fly there by itself: who comes for the
      earthquakes of the world would find himself over one town. Crime offers it on its own board. */
@@ -1969,6 +2275,7 @@ function build() {
     const L = LAYERS[id],
       name = L?.name || MEASURES.find(m => m.id === id)?.name;
     if (!name) return;
+    if (L) usedLayer(id);
     const going = L ? turn(id, true) : chooseMeasure(id);
     const line = L ? rows[id]?.line : pick,
       group = line?.closest('details');

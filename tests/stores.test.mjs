@@ -1,10 +1,11 @@
 // What a first visit stores on the device, and that other sites of the same address keep what is theirs.
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { stamp } from '../scripts/stamp.mjs';
-import { serve, browser, context, keeper, open, checks, root, SLOW } from './lib.mjs';
+import { serve, browser, context, open, checks, root, SLOW } from './lib.mjs';
 const { check, done } = checks('stores'),
   d = await fs.mkdtemp(path.join(os.tmpdir(), 'highbrow-'));
 for (const f of ['index.html', 'sw.js', 'app.webmanifest', 'assets', 'css', 'js', 'vendor'])
@@ -24,7 +25,7 @@ const { base, close, pause } = await serve(rel => {
 
 /* stores of another site of the same address, and one that an early version of this site shared with it */
 const before = await ctx.newPage();
-await before.goto(base + 'css/light.css'); // any file that a browser shows instead of saving it
+await before.goto(base + 'css/app.css'); // something that every browser shows instead of saving it
 await before.evaluate(
   async ([base, other]) => {
     const put = async (name, ...urls) => {
@@ -149,15 +150,24 @@ const TYPES = {
     s.end(b);
   });
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
-const plain = await keeper(br, { proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost' } });
+// A test window of Safari's engine has no store of files at all; only one with a folder of its own has it, as an iPhone does
+const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'highbrow-')),
+  out = { proxy: { server: 'http://127.0.0.1:9', bypass: 'localhost' } },
+  plain =
+    process.env.BROWSER === 'webkit'
+      ? await createRequire(import.meta.url)('playwright').webkit.launchPersistentContext(folder, out)
+      : await br.newContext(out);
 await plain.addInitScript(() => (localStorage.setItem('hb.sw-test', '1'), localStorage.setItem('hb.met', '1')));
 const q = await plain.newPage();
 await q.goto(`http://localhost:${srv.address().port}/#/investigate/graph`);
 await q.waitForSelector('textarea');
 // counted from here and not with caches.match in the page: in Chrome that holds up a worker that is filling its store
 for (let i = 0; i < 60 * SLOW && !twice.includes('vendor/tz-lookup.js'); i++) await q.waitForTimeout(500);
-const again = twice.filter((f, i) => twice.indexOf(f) !== i && !/^(index\.html|sw\.js|data\/.*)$/.test(f));
+// the name card of the app (1 KB) is asked for by the browser itself, in Safari's engine past its own store
+const again = twice.filter((f, i) => twice.indexOf(f) !== i && !/^(index\.html|sw\.js|app\.webmanifest|data\/.*)$/.test(f));
 check('nothing is loaded twice on a first visit', twice.includes('vendor/tz-lookup.js') && !again.length, again);
+await plain.close();
+await fs.rm(folder, { recursive: true, force: true });
 srv.closeAllConnections();
 srv.close();
 await br.close();

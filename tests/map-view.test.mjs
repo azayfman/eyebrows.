@@ -254,6 +254,7 @@ const jobs = [
     });
     await until(p, () => S.choro);
     await sleep(2300);
+    await p.locator('.legendbox.folded .keystrip').click(); // on a map of this size only a strip of it is shown
     const leg = await p.locator('.legendbox').innerText();
     check(
       'a slow answer does not replace a newer choice',

@@ -1262,7 +1262,7 @@ main {
   border-top: 1px solid var(--line);
   border-image: var(--fade);
 }
-.grp summary {
+.grp > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1272,10 +1272,10 @@ main {
   font: 600 14.5px/1.2 var(--head);
   letter-spacing: 0.03em;
 }
-.grp summary::-webkit-details-marker {
+.grp > summary::-webkit-details-marker {
   display: none;
 }
-.grp summary::after {
+.grp > summary::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -1285,11 +1285,11 @@ main {
   margin: -3px 3px 0 auto;
   transition: transform 0.28s var(--ease);
 }
-.grp[open] summary::after {
+.grp[open] > summary::after {
   transform: rotate(225deg);
   margin-top: 3px;
 }
-.grp summary .cnt {
+.grp > summary .cnt {
   font: 500 12px/1.35 var(--mono);
   color: var(--hot2);
 }
@@ -1927,8 +1927,18 @@ main {
 .boardopen .maplibregl-ctrl-bottom-right {
   bottom: 47%;
 }
-.mobtabs {
+.mobtabs,
+#top > .secs {
   display: none;
+}
+.secs::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin-top: -4px;
 }
 
 .btn small {
@@ -2369,7 +2379,8 @@ main {
     display: none;
   }
 }
-@media (max-width: 1180px) {
+/* the columns beside the map are narrower where the window is, so that the map keeps the middle */
+@media (max-width: 1400px) {
   .side {
     width: 258px;
   }
@@ -2413,6 +2424,8 @@ main {
   .sidehid.chosen .strip {
     --to: 356px;
   }
+}
+@media (max-width: 1180px) {
   .desk {
     grid-template-columns: 240px minmax(0, 1fr) 280px;
   }
@@ -2799,18 +2812,29 @@ main {
     margin: 0;
     border-top: 0;
   }
-  .nav.mods {
-    order: 2;
-    flex: 1 1 0;
-    height: var(--topH);
-    margin: 0;
-    border-top: 0;
+  /* one button with the name of the section stands in for the row of sections and for "Map" */
+  .nav.mods,
+  body[data-area='map'] .nav.areas .map {
+    display: none;
+  }
+  body[data-area='map'] #top > .secs {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    min-height: 36px;
   }
   .topright {
     order: 3;
+    margin-left: auto;
   }
   .goto input {
     width: 96px;
+  }
+  .hello {
+    left: auto;
+    bottom: 54px;
+    width: min(420px, 60vw);
   }
   .side .panel,
   .side.r {

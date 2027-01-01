@@ -147,8 +147,68 @@ check('a publisher that is silent is named', /no answer \(.*nothing is known fro
 r = await use('crimes_near', { place: 'Suva' });
 check('no reports there is not taken for no crime', /nothing is known about crime there/.test(r.t), r);
 check('nothing has gone outside that the reader was not asked about', !asked.length, asked);
+/* names of several places: Claude hears which there are, and the reader is asked nothing */
+for (const [name, ...some] of [
+  ['Athens', 'Athens, Greece', 'Athens, Georgia, United States'],
+  ['Georgia', 'Georgia, Country', 'Georgia, State, United States'],
+  ['Gaza', 'Gaza, Palestine', 'Gaza, Province, Mozambique'],
+  ['Odessa', 'Odessa, Region, Ukraine', 'Odessa, Texas, United States'],
+  ['Springfield', 'Springfield, Illinois, United States'],
+  ['Red Sea', 'Red Sea, Sea', 'Red Sea, State, Sudan'],
+  ['Congo', 'Democratic Republic of the Congo, Country', 'Republic of the Congo, Country'],
+  ['Santa Cruz', 'Santa Cruz, Department, Bolivia'],
+]) {
+  r = await use('items_near', { place: name });
+  const l = (r.bad || '').split('\n- ').slice(1),
+    each = [];
+  for (const o of l) each.push(await use('items_near', { place: o }));
+  check(
+    `${name}: Claude is given the places it can be, and each leads to one`,
+    l.length > 1 &&
+      some.every(s => l.includes(s)) &&
+      !r.may.length &&
+      each.every((e, i) => e.t?.startsWith(`Place: ${l[i]} (`)) &&
+      new Set(each.map(e => e.t.split(')')[0])).size === l.length,
+    [r, each.map(e => e.t?.slice(0, 80) || e)],
+  );
+  check(`and the reader sees what happened with ${name}`, / can mean \d+ places, so Claude was asked/.test(r.said.at(-1)), r);
+}
+for (const [name, want] of Object.entries({
+  'Athens, Greece': /^Place: Athens, Greece \(37\.9/,
+  'Georgia (country)': /^Place: Georgia, Country/,
+  'Gaza City': /^Place: Gaza, Palestine/,
+  'Donetsk Oblast, Ukraine': /^Place: Donetsk, Region, Ukraine/,
+  'Strait of Hormuz': /^Place: Strait of Hormuz \(26/,
+  Bosphorus: /^Place: Bosporus Strait \(41/,
+  'The Netherlands': /^Place: Netherlands, Country/,
+  Mediterranean: /^Place: Mediterranean Sea/,
+  '37.94, 23.65': /\(37\.94, 23\.65\)/,
+  Bakhmut: /^Place: Bakhmut, Ukraine .*knows no other place of that name/,
+})) {
+  r = await use('items_near', { place: name });
+  check(`${name} is known`, want.test(r.t) && !r.may.length, r);
+}
+r = await use('items_near', { place: 'Athens, Georgia' });
+check('the reader sees which one was looked at', /of Athens, Georgia, United States: /.test(r.said.at(-1)), r);
+r = await p.evaluate(async () => {
+  const { countries } = await import(new URL('js/core/geo.js', document.baseURI)),
+    { countryFinder } = await import(new URL('js/fusion/names.js', document.baseURI)),
+    all = await countries(),
+    land = countryFinder(all),
+    out = [];
+  for (const n of new Set(all.filter(c => c.a2 !== '-99').flatMap(c => [c.n, land.name(c.a2)]))) {
+    const x = await window.use('items_near', { place: n }, false);
+    if (x.may.length || !(x.t || /\n- /.test(x.bad))) out.push([n, x]);
+  }
+  return out;
+});
+check('no country is called unknown, by whatever name the material calls it', !r.length, r);
+check('and nothing of it has gone outside', !asked.length, asked);
+r = await use('items_near', { place: 'https://news.test/map' });
+check('a link is no place', /no position in this link/.test(r.bad) && !r.may.length, r);
 r = await use('items_near', { place: 'Ormos Testou' }, false);
 check('an unknown place is asked about first', /not want/.test(r.bad) && /Ormos Testou/.test(r.may[0]) && !asked.length, r);
+check('a no is shown as one', r.said.at(-1) === 'Not searched for, as you wished: “Ormos Testou”', r);
 r = await use('items_near', { place: 'Ormos Testou' });
 check('and found when the reader agrees', /Place: Ormos Testou/.test(r.t) && asked.length === 1, r);
 r = await use('look_up', { register: 'website_registration', name: 'https://Example.com/page' }, false);
@@ -225,6 +285,28 @@ check(
   'and what it rests on can be opened',
   /Searched what was collected for “Piraeus”: [23] items[\s\S]*Not looked up/.test(await chat()),
   await chat(),
+);
+over = await ask('What goes on in Athens?', [
+  wants([['items_near', { place: 'Athens' }]]),
+  wants([['items_near', { place: 'Athens, Greece' }]]),
+  sse(['**Confirmed:** an earthquake.']),
+]);
+got = await over();
+check(
+  'a name of several places goes back to Claude, which then names one, and nobody has to press anything',
+  sent.length === 3 &&
+    /Athens, Greece\n- Athens, Georgia/.test(sent[1].messages.at(-1).content[0].content) &&
+    sent[1].messages.at(-1).content[0].is_error &&
+    /^<data>\nPlace: Athens, Greece/.test(got[0]),
+  [sent.length, got],
+);
+await p.locator('.looked summary').last().click();
+check(
+  'both steps can be read below the answer',
+  /“Athens” can mean \d places, so Claude was asked which one[\s\S]*of Athens, Greece: 1 item/.test(
+    await p.locator('.looked').last().innerText(),
+  ),
+  await p.locator('.looked').last().innerText(),
 );
 await p.evaluate(async () => (await import(new URL('js/core/claude.js', document.baseURI))).setLook(false));
 check('switched off in Settings, the longer way is not offered', !/look things up/.test(await p.locator('.askc').innerText()));

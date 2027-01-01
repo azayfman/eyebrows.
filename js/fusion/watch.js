@@ -26,8 +26,8 @@ export function note(l, { seen, quiet, whole } = {}) {
     had = new Set(was?.had),
     ids = new Set(l.map(x => x.id0)),
     last = pref('fus.seen')?.last || 0,
-    // the first look of all: what has come since the last visit
-    add = l.filter(x => (was ? !had.has(x.id0) : x.at > last)),
+    // the first look of all: what has come since the last visit. A launch that lies ahead may have been known for weeks
+    add = l.filter(x => (was ? !had.has(x.id0) : x.at > last && x.at <= Date.now())),
     open = seen ? [] : [...new Set([...(was?.new || []), ...(quiet ? [] : add.map(x => x.id0))])];
   put(KEY, {
     had: [...new Set([...ids, ...(was?.had || [])])].slice(0, 3000),

@@ -124,7 +124,7 @@ export const takenWords = m =>
 
 /* ---- older pictures, on the bar above the map ---- */
 /**
- * X: the desk, with { map(), pin(), ready() }. Gives { el, moved, taken }. moved(): the pin was set or moved. taken(f): f is
+ * X: the desk, with { map(), pin(), ready() }. Gives { el, moved, look, taken }. moved(): the pin was set or moved. taken(f): f is
  * called with the sentence about the picture on the map, now and whenever it changes, until another f takes its place.
  */
 export function olderPictures(X) {
@@ -139,6 +139,7 @@ export function olderPictures(X) {
     level = 0,
     square = '',
     words = '',
+    wanted = false, // they were asked for before the list was here
     heard = null;
   const facts = new Map(), // what is known about a version at this spot
     key = v => v.id + '/' + level,
@@ -402,10 +403,15 @@ export function olderPictures(X) {
       }
       if (signal.aborted) return;
     }
-    if (list) return open();
+    if (list || wanted) return look();
     draw();
     about(signal);
   }
+  /** Looks for older pictures at once, as if the button had been pressed. */
+  const look = () => {
+    wanted = !all || !X.pin();
+    if (!wanted) open();
+  };
   /** From another height another picture is shown, so its date is asked again. */
   function zoomed() {
     const z = X.map().getZoom(),
@@ -416,7 +422,7 @@ export function olderPictures(X) {
   }
   set(el, row, said);
   draw();
-  return { el, moved, zoomed, taken: f => ((heard = f), words && f(words)) };
+  return { el, moved, zoomed, look, taken: f => ((heard = f), words && f(words)) };
 }
 
 /* ---- photos and radar pictures of the Sentinel satellites ---- */

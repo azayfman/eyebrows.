@@ -2,24 +2,26 @@
 import { h, link } from '../../core/dom.js';
 import { CREDITS, FAMOUS } from './famous.js';
 
+// [whose camera, its pages, its pictures]
+const WEBB = ['Webb', 'https://esawebb.org/', 'https://cdn.esawebb.org/archives/images/thumb700x/'],
+  HUBBLE = ['Hubble', 'https://esahubble.org/', 'https://cdn.esahubble.org/archives/images/thumb700x/'];
 export const hasFamous = item => item.id in FAMOUS;
 /** All of one thing. Those that do not load, for example without a connection, leave no hole. */
 export const famous = item =>
   (FAMOUS[item.id] || []).map(id => {
-    const webb = id.startsWith('weic'),
-      site = webb ? 'esawebb' : 'esahubble',
+    const [eye, site, pictures] = id.startsWith('weic') ? WEBB : HUBBLE,
       box = h('figure', { class: 'ufamous' }),
-      page = `https://${site}.org/images/${id}/`,
-      img = h('img', { alt: `${item.name}, photographed by the ${webb ? 'Webb' : 'Hubble'} telescope`, loading: 'lazy' });
+      page = `${site}images/${id}/`,
+      img = h('img', { alt: `${item.name}, photographed by the ${eye} telescope`, loading: 'lazy' });
     img.onerror = () => box.remove();
-    img.src = `https://cdn.${site}.org/archives/images/thumb700x/${id}.jpg`;
+    img.src = `${pictures}${id}.jpg`;
     box.append(
       h('a', { href: page, target: '_blank', rel: 'noopener noreferrer' }, img),
       h(
         'figcaption',
         { class: 'fine' },
-        `${webb ? 'Webb' : 'Hubble'}. Credit: ${CREDITS[id].replace(/\.$/, '')}. `,
-        link('CC BY 4.0', `https://${site}.org/copyright/`),
+        `${eye}. Credit: ${CREDITS[id].replace(/\.$/, '')}. `,
+        link('CC BY 4.0', `${site}copyright/`),
       ),
     );
     return box;

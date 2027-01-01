@@ -53,11 +53,17 @@ export function areaOf(p) {
 }
 /**
  * What a ruler draws for its points, as it is measured: the area inside them (k: 'a'), the way through them ('l'), and the points
- * ('p'). An area with a pole in it is closed by way of the pole.
+ * ('p'). An area with a pole in it is closed by way of the pole. words(km): writes the length of each part beside it ('t').
  */
-export function shapesOf(p) {
-  const f = (type, coordinates, k) => ({ type: 'Feature', properties: { k }, geometry: { type, coordinates } }),
+export function shapesOf(p, words) {
+  const f = (type, coordinates, k, t) => ({ type: 'Feature', properties: { k, t }, geometry: { type, coordinates } }),
     out = p.map(c => f('Point', c, 'p'));
+  if (words)
+    for (let i = 1; i < p.length; i++) {
+      const [a, b] = [p[i - 1], p[i]],
+        way = km(a[1], a[0], b[1], b[0]);
+      if (way > 0) out.push(f('Point', shortest([a, b], way / 1.9)[1], 't', words(way)));
+    }
   if (p.length > 1) out.unshift(f('LineString', shortest(p), 'l'));
   if (p.length > 2) {
     const ring = shortest([...p, p[0]]);
@@ -68,6 +74,65 @@ export function shapesOf(p) {
     out.unshift(f('Polygon', [ring], 'a'));
   }
   return { type: 'FeatureCollection', features: out };
+}
+/** How those lengths look: a layer for what shapesOf() gives as 't'. */
+export const lengths = (id, color) => ({
+  id,
+  type: 'symbol',
+  filter: ['==', ['get', 'k'], 't'],
+  layout: {
+    'text-field': ['get', 't'],
+    'text-font': ['Noto Sans Bold'],
+    'text-size': 13,
+    'text-variable-anchor': ['bottom', 'top', 'left', 'right'],
+    'text-radial-offset': 0.6,
+    'text-padding': 1,
+  },
+  paint: { 'text-color': color, 'text-halo-color': '#0b0910', 'text-halo-width': 2 },
+});
+/**
+ * Lets the reader move the points of a ruler with the mouse or a finger. points(): the [lon, lat] points that can be taken now, or
+ * nothing. moved(): one of them lies somewhere else. Gives hit(point): whether there is a point of the ruler at this spot of the screen.
+ */
+export function movable(map, points, moved) {
+  const canvas = map.getCanvas(),
+    /* the point under the mouse or the finger, which needs more room */
+    under = ({ x, y }, room = matchMedia('(pointer: coarse)').matches ? 22 : 9) => {
+      const l = (points() || []).map(c => {
+        // the way may go on past 180 degrees, so each point is looked for where the map shows it
+        const at = map.project(nearCenter(c));
+        return Math.hypot(at.x - x, at.y - y);
+      });
+      const i = l.indexOf(Math.min(...l));
+      return l[i] <= room ? i : -1;
+    },
+    nearCenter = ([x, y]) => [x + 360 * Math.round((map.getCenter().lng - x) / 360), y];
+  const take = e => {
+    if (e.points?.length > 1) return; // two fingers move the map
+    const i = under(e.point);
+    if (i < 0) return;
+    e.preventDefault(); // the map stays where it is
+    const [move, end] = e.type === 'touchstart' ? ['touchmove', 'touchend'] : ['mousemove', 'mouseup'],
+      go = ev => {
+        const to = ev.lngLat.wrap();
+        points()[i] = [to.lng, to.lat];
+        canvas.style.cursor = 'grabbing';
+        moved();
+      },
+      drop = () => {
+        map.off(move, go);
+        removeEventListener(end, drop, true);
+        removeEventListener('touchcancel', drop, true);
+        canvas.style.cursor = '';
+      };
+    map.on(move, go);
+    // also when it is let go beside the map
+    addEventListener(end, drop, true);
+    addEventListener('touchcancel', drop, true);
+  };
+  map.on('mousedown', take);
+  map.on('touchstart', take);
+  return at => under(at) >= 0;
 }
 // two decimals up to 100 of the unit
 const len = d => dist(d, d < (imperial() ? 161 : 100) ? 2 : 0);
@@ -91,7 +156,7 @@ export function measurer(map, { changed } = {}) {
         { class: 'row' },
         undo,
         clear,
-        btn('Done', () => me.toggle(false), 'sm'),
+        btn('Done', () => me.toggle(false), 'sm', { title: 'Escape does the same' }),
       ),
     );
   function draw() {
@@ -102,7 +167,13 @@ export function measurer(map, { changed } = {}) {
     set(
       out,
       !p.length
-        ? h('p', { class: 'note' }, 'Click the first point. With the keyboard, move the map and press Enter for the middle.')
+        ? h(
+            'p',
+            { class: 'note' },
+            matchMedia('(pointer: coarse)').matches
+              ? 'Tap the first point on the map.'
+              : 'Click the first point. With the keyboard, move the map and press Enter for the middle.',
+          )
         : p.length === 1
           ? h('p', { class: 'note' }, 'Click the next point.')
           : [
@@ -114,9 +185,10 @@ export function measurer(map, { changed } = {}) {
               ),
               p.length > 2 &&
                 h('p', { class: 'fine' }, `Area inside, back to the start: ${area(areaOf(p), areaOf(p) < 100 ? 2 : 0)}`),
+              p.length === 2 && h('p', { class: 'fine' }, 'Any point can be dragged to another place.'),
             ],
     );
-    const data = shapesOf(p);
+    const data = shapesOf(p, len);
     if (map.getSource('measure')) return map.getSource('measure').setData(data);
     if (!p.length) return;
     map.addSource('measure', { type: 'geojson', data });
@@ -130,7 +202,13 @@ export function measurer(map, { changed } = {}) {
       'circle-stroke-color': '#0b0910',
       'circle-stroke-width': 1.6,
     });
+    map.addLayer({ ...lengths('measure-t', '#ffffff'), source: 'measure' });
   }
+  const onPoint = movable(
+    map,
+    () => me.on && p,
+    () => draw(),
+  );
   addEventListener('hb:units', () => me.on && draw());
   const me = {
     el,
@@ -142,7 +220,8 @@ export function measurer(map, { changed } = {}) {
       draw();
       changed?.(v);
     },
-    click({ lng, lat }) {
+    click({ lng, lat }, at) {
+      if (at && onPoint(at)) return; // it took hold of a point that is there already
       p.push([((((lng + 180) % 360) + 360) % 360) - 180, lat]);
       draw();
     },

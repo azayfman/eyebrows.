@@ -211,7 +211,26 @@ const twice = await p.evaluate(async () => {
 check('no layer says the same thing twice', !twice.length, twice);
 
 /* ---- the search ---- */
-const found = await p.evaluate(async () => {
+/* Other names of a city, and how they are written: what is typed, and the name and the country of what has to come first. */
+const OTHER = [
+  ['Bombay', 'Mumbai', 'IN'],
+  ['Kiev', 'Kyiv', 'UA'],
+  ['München', 'Munich', 'DE'],
+  ['Muenchen', 'Munich', 'DE'],
+  ['Cologne', 'Köln', 'DE'],
+  ['NYC', 'New York City', 'US'],
+  ['Saigon', 'Ho Chi Minh City', 'VN'],
+  ['Tokio', 'Tokyo', 'JP'],
+  ['Peking', 'Beijing', 'CN'],
+  ['Warszawa', 'Warsaw', 'PL'],
+  ['Genf', 'Geneva', 'CH'],
+  ['DC', 'Washington', 'US'],
+  ['Washington DC', 'Washington', 'US'],
+  ['Washington D.C.', 'Washington', 'US'],
+  ['Washington, D.C.', 'Washington', 'US'],
+  ['St. Louis', 'St. Louis', 'US'],
+];
+const found = await p.evaluate(async OTHER => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href),
     out = {};
   await g.borders();
@@ -241,6 +260,12 @@ const found = await p.evaluate(async () => {
     'Sussex',
     'Uzhhorod',
     'Kalispell',
+    ...OTHER.map(x => x[0]),
+    'Canton',
+    'Calcutta',
+    'Bienne',
+    'U.K.',
+    'St Lucia',
   ])
     out[q] = (await g.localPlaces(q, 6)).map(o => ({
       name: o.name,
@@ -249,10 +274,11 @@ const found = await p.evaluate(async () => {
       small: !!o.small,
       box: o.box,
       cc: o.cc,
+      also: o.also,
     }));
   out.fr = g.countryAt(48.8, 2.3).main;
   return out;
-});
+}, OTHER);
 /* ---- the list of regions ---- */
 {
   const { REGIONS } = await import('../js/core/regions.js'),
@@ -337,6 +363,37 @@ check(
   [first('Santiago'), first('Florida')],
 );
 
+{
+  const wrong = OTHER.filter(([q, name, cc]) => first(q).name !== name || first(q).cc !== cc || !first(q).sure);
+  check(
+    'other names of large cities lead to them, without a question',
+    !wrong.length,
+    wrong.map(([q]) => [q, found[q]]),
+  );
+}
+check('the list says by which name a city was found', first('Bombay').also === 'Bombay' && !first('NYC').also, first('Bombay'));
+check(
+  'St Louis without the dot is the one in Missouri first',
+  (
+    await p.evaluate(async () => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return (await g.localPlaces('St Louis', 3))[0];
+    })
+  ).sub === 'Missouri, United States',
+);
+check(
+  'a name that is real somewhere else as well is asked',
+  ['Canton', 'Calcutta'].every(q => !first(q).sure && found[q].some(x => x.cc === 'US' || x.cc === 'ZA')) &&
+    first('Calcutta').cc === 'IN' &&
+    first('Paris').cc === 'FR',
+  [found.Canton, found.Calcutta],
+);
+check('what few call a city is looked up outside first', first('Bienne').small !== false, first('Bienne'));
+check('dots make no other country', first('U.K.').cc === 'GB' && first('St Lucia').cc === 'LC', [
+  first('U.K.'),
+  first('St Lucia'),
+]);
+
 /* ---- answers from outside bring their outline ---- */
 const park = await p.evaluate(async () => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href);
@@ -384,6 +441,16 @@ const m = await p.evaluate(async () => {
     jump: Math.max(...south.slice(1).map((c, i) => Math.abs(c[0] - south[i][0]))),
     ends: [way[0], way.at(-1)],
     // an area as it is drawn, here and in Geoint: from the North Atlantic over the Caspian Sea to the Gulf of Guinea
+    parts: shapesOf(
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ],
+      km => `${Math.round(km)} km`,
+    )
+      .features.filter(f => f.properties.k === 't')
+      .map(f => [f.properties.t, f.geometry.coordinates.map(c => Math.round(c))]),
     drawn: shapesOf([
       [-40, 50],
       [51, 42],
@@ -403,6 +470,11 @@ check(
     Math.max(...m.drawn[1][2].map(c => c[1])) > 56 &&
     m.drawn[1][2].every(c => m.drawn[0][2].some(d => d.join() === c.join())),
   m.drawn.map(d => [d[0], d[1], d[2].length]),
+);
+check(
+  'each part of a way has its length in its middle',
+  JSON.stringify(m.parts) === '[["1112 km",[5,0]],["1112 km",[10,5]]]',
+  m.parts,
 );
 check(
   'a way begins and ends where it was pressed',

@@ -29,7 +29,12 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       twins(p, l);
     },
     line = (p, l) =>
-      h('button', { type: 'button', onclick: () => choose(p, l) }, p.name, p.sub && h('span', { class: 'fine' }, '  ' + p.sub)),
+      h(
+        'button',
+        { type: 'button', onclick: () => choose(p, l) },
+        p.name,
+        p.sub && h('span', { class: 'fine' }, `  ${p.also ? `(${p.also}), ` : ''}${p.sub}`),
+      ),
     /* silent: the search on the internet did not answer, so the place may well exist. why: the text was not looked up */
     list = (l, silent, why) => {
       const none = why

@@ -5,7 +5,7 @@ import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
 import { maplibregl, baseStyle, scaleBar } from '../map/map.js';
-import { areaOf, shapesOf } from '../map/measure.js';
+import { areaOf, lengths, movable, shapesOf } from '../map/measure.js';
 import * as G from './model.js';
 import { area, bearing, dist, dms, heading, lineLength, mapLinks, utm } from './geotools.js';
 import { importedFiles } from './geofiles.js';
@@ -59,6 +59,7 @@ export function geoTab() {
     asked = 0, // counts place searches, so that a slow one cannot move the pin later
     stop = null, // ends the questions about an earlier pin
     onClick = null, // set while measuring
+    onPoint = () => false, // whether a point of the ruler is at this spot of the map
     bubble = null; // the little window that names what was pressed
   /** What the other parts of this desk need to know. */
   const X = {
@@ -367,6 +368,7 @@ export function geoTab() {
       tab = photo ? 'sun' : TABS.some(([id]) => id === l.tab) ? l.tab : tab;
       pick.pick(tab);
       goTo({ ...l, name: photo ? '' : l.name, zoom: 16 });
+      if (l.older) older.look();
       // what was said about the spot before is over in any case
       say(!l.tab && h('p', { class: 'note' }, 'Shown: ', h('b', l.name || `${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`), '.'));
       return compact() && requestAnimationFrame(reveal);
@@ -441,7 +443,7 @@ export function geoTab() {
     scaleBar(map, new maplibregl.ScaleControl({}));
     map.on('click', e => {
       const p = e.lngLat.wrap();
-      if (onClick) return onClick(p.lat, p.lng);
+      if (onClick) return onPoint(e.point) || onClick(p.lat, p.lng);
       // a dot says what it is; only the bare map takes the pin
       if (near.hit(e.point) || spots.hit(e.point) || streets.hit(e.point) || imported.hit(e.point, p)) return;
       placed(p.lat, p.lng);
@@ -495,7 +497,7 @@ export function geoTab() {
         ],
       );
       // along the shortest way, as it is measured, which is a curve on this flat map
-      src('ruler', shapesOf(pts).features, [
+      src('ruler', shapesOf(pts, dist).features, [
         {
           id: 'rulera',
           type: 'fill',
@@ -509,8 +511,11 @@ export function geoTab() {
           filter: ['==', ['get', 'k'], 'p'],
           paint: { ...POINT, 'circle-color': '#ffd873', 'circle-radius': 5 },
         },
+        lengths('rulert', '#ffe9ae'),
       ]);
     }
+    onPoint = movable(map, () => onClick && pts, draw);
+    addEventListener('keydown', e => e.key === 'Escape' && onClick && mapB.isConnected && !document.querySelector('dialog[open]') && mb.click()); // prettier-ignore
     return [mb, undo, out];
   }
 

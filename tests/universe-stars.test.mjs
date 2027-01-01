@@ -3,9 +3,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
-import { absOfSize, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
+import { absOfSize, fits, kelvinOfType, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
 import { BURST, PASSING } from '../scripts/universe/milkyway-known.mjs';
+import { heatOf } from '../scripts/universe/stars-heat.mjs';
 import { SLOW, browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
@@ -17,6 +18,7 @@ const data = new URL('../data/universe/', import.meta.url),
   names = json('core/stars-names.json.gz'),
   figures = json('core/stars-figures.json.gz'),
   clusters = json('core/stars-clusters.json.gz'),
+  heats = json('core/stars-heat.json.gz'),
   hipFile = read('core/stars-hip.bin.gz'),
   N = hipFile.readUInt32LE(0),
   // the bytes lie in planes: all first bytes of the numbers, then all second ones
@@ -28,6 +30,11 @@ const data = new URL('../data/universe/', import.meta.url),
   row = new Map();
 for (let i = 0, h = 0; i < N; i++) row.set((h += num(4 + N * 16, N, 2, i, b => b.readUInt16LE())), i);
 const where = h => [0, 1, 2].map(j => num(4, N * 3, 4, j * N + row.get(h), b => b.readFloatLE())),
+  // what is known better than in the large file, and of which stars nobody can tell how hot they are
+  sums = (l, h = 0) => l.map(s => (h += s)),
+  better = new Map(sums(heats.hip).map((h, i) => [h, heats.t[i] * 10])),
+  unsure = new Set(sums(heats.unsure)),
+  heatIn = h => better.get(h) || num(4 + N * 14, N, 2, row.get(h), b => b.readUInt16LE()),
   angle = (a, b) =>
     (Math.acos(Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0) / Math.hypot(...a) / Math.hypot(...b))) * 180) / Math.PI;
 
@@ -253,8 +260,8 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
         .filter(c => c.wide <= 2),
       lone = [];
     let inside = 0;
-    for (const [hip, i] of row) {
-      if (num(4 + N * 14, N, 2, i, b => b.readUInt16LE()) < 20000) continue;
+    for (const hip of row.keys()) {
+      if (heatIn(hip) < 20000) continue;
       const at = where(hip),
         d = Math.hypot(...at);
       for (const c of clouds) {
@@ -283,9 +290,7 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     );
   }
   // these make their clouds glow, and the catalogue had some of them down as white or blue stars that are far too cool for it
-  const faint = [38430, 88943, 56890, 34297, 26237, 4121, 36369].filter(
-    h => num(4 + N * 14, N, 2, row.get(h), b => b.readUInt16LE()) < (h === 26237 ? 20000 : 30000),
-  );
+  const faint = [38430, 88943, 56890, 34297, 26237, 4121, 36369].filter(h => heatIn(h) < (h === 26237 ? 20000 : 30000));
   check('the stars that make a cloud glow are hot enough for it', !faint.length, faint);
   const wr = where(94289),
     shell = neb.find(n => n[0] === 'Sh2-80'),
@@ -406,7 +411,7 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   for (const [hip, i] of row) {
     const id = 'star:' + hip,
       [r, , , t] = names.facts[id] || [],
-      heat = t || num(4 + N * 14, N, 2, i, b => b.readUInt16LE()),
+      heat = t || heatIn(hip),
       abs = num(4 + N * 12, N, 2, i, b => b.readInt16LE()) / 100 + 5 - 5 * Math.log10(Math.hypot(...where(hip))),
       size = r || radius(abs, heat),
       sp = spectra.get(hip);
@@ -415,6 +420,63 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
     if (size > 0.05) large.push([hip, size]);
   }
   check('what is called a white dwarf is as small as one', small > 10 && !large.length, [small, large]);
+}
+{
+  // How hot a star is comes from its type and its colour, and each of them can be wrong: a white star of type A had a broken colour and stood
+  // there with 21,700 degrees. These contradicted each other most. The last number is what people found who looked closely at the lines in
+  // their light (the catalogue PASTEL, and Zorec & Royer 2012).
+  // Hipparcos number, type, its colour, that of Gaia, brightness, parsecs, [fit, lines, hot, sort] of Gaia's spectra, published temperature
+  const known = [
+      [3701, 'A', -0.241, -0.376, 10.31, 172, [0, 0, 0, 'B'], 25119],
+      [8131, 'F5', -0.2, 0.559, 7.81, 156, [], 6690],
+      [13962, 'G0Ia', 1.916, 2.276, 6.86, 2260, [0, 5209, 0, 'M'], 5871],
+      [17587, 'A3V...', 0.747, 1.12, 4.78, 341, [], 4750],
+      [24355, 'AV + (F/G)', -0.23, 0.571, 7.5, 87.9, [6518, 6490, 0, 'F'], 6456],
+      [32666, 'G5V', -0.319, 0.873, 9.22, 184, [5679, 5608, 0, 'G'], 5610],
+      [37299, 'G5', 0, 0.78, 8.43, 60.5, [5806, 5913, 0, 'G'], 5836],
+      [43866, 'A', -0.27, -0.445, 9.23, 314, [0, 0, 30346, 'B'], 30000],
+      [48221, 'A0', 0.923, 1.128, 9.46, 261, [5136, 4916, 0, 'K'], 4847],
+      [76563, 'F5', 1.7, 0.603, 7.07, 110, [6405, 0, 0, 'F'], 6594],
+      [88876, 'A2/A3Iab', 0.755, 1.263, 6.42, 1540, [0, 0, 0, 'B'], 9000],
+      [97765, 'A1Iab', 0.68, 1.067, 5.54, 1770, [7592, 0, 0, 'B'], 9300],
+      [103822, 'A1V comp', 1.51, 1.647, 6.5, 640, [0, 4149, 0, 'K'], 3405],
+      [106264, 'F0/F2V', -0.3, 0.444, 7.15, 88.8, [7023, 0, 0, 'F'], 6894],
+      [117830, 'A0Ia comp', 0.626, 1.093, 6.92, 2720, [0, 0, 0, 'B'], 10700],
+    ],
+    judge = ([, sp, bv, col, v, d, [fit, lines, hot, sort] = []]) => heatOf({ sp, bv, col, v, d }, { fit, lines, hot, sort }),
+    far = (a, b) => Math.exp(Math.abs(Math.log(a / b))),
+    wrong = known.map(s => [s[0], judge(s), s[7]]).filter(([, got, t]) => !got.sure || far(got.t, t) > 1.2);
+  check('between type and colour of a star the rule finds the better one', !wrong.length, wrong);
+  const file = known.map(s => [s[0], heatIn(s[0]), s[7]]).filter(([h, t, right]) => unsure.has(h) || far(t, right) > 1.35);
+  check('and the app has those temperatures', !file.length, file);
+  // behind much dust, or a type that belongs to another star: nobody can tell. Nor does any colour tell how hot a Wolf-Rayet star is
+  const open = [
+    [25916, 'F0wG/K', 1.148, 1.469, 8.33, 1270, [0, 0, 0, 'K']],
+    [33165, 'WN5 (SB1)', -0.056, 0.03, 6.65, 1506, [0, 0, 0, 'O']], // EZ Canis Majoris
+  ];
+  check('where neither can be trusted, it says so', open.every(s => !judge(s).sure && unsure.has(s[0])), open.map(judge)); // prettier-ignore
+  check(
+    'the white star HIP 11818 is no longer a blue one',
+    heatIn(11818) > 7500 && heatIn(11818) < 11500 && !unsure.has(11818),
+    heatIn(11818),
+  );
+  const lost = [...better.keys(), ...unsure].filter(h => !row.has(h));
+  check(
+    'only a few stars are left without a temperature',
+    !lost.length && better.size > 5000 && unsure.size < 1000 && [...better.values()].every(t => t >= 1500 && t <= 60000),
+    [better.size, unsure.size, lost],
+  );
+  // where a type is shown beside the temperature, the two belong together
+  const named = names.names.filter(([h, , , sp]) => row.has(h) && !unsure.has(h) && kelvinOfType(sp)),
+    odd = named.filter(([h, , , sp]) => !fits(sp, names.facts['star:' + h]?.[3] || heatIn(h)));
+  check('hardly any named star has a type that its light contradicts', named.length > 9000 && odd.length < named.length * 0.03, [
+    named.length,
+    odd.length,
+  ]);
+  check(
+    'a type fits its own temperature and no other one',
+    fits('A0V', 9400) && fits('K5III', 4000) && fits('WN8', 45000) && fits('', 3000) && !fits('B9.5V', 4071) && !fits('A0', 4800),
+  );
 }
 
 /* ---- in the page ---- */
@@ -488,6 +550,46 @@ const look = async () => {
     'Pegasus has Enif as its brightest star, Serpens Unukalhai',
     told[2]?.[1] === 'Enif' && told[3]?.[1] === 'Unukalhai',
     told,
+  );
+  // colour on the screen, temperature, size and type of a star come from one decision, and where that is not possible no number is shown
+  const same = await uni(
+    p,
+    `const L = U.layers.get('stars'), F = L.field, set = [...F.sets].find(s => s.id === 'hip'), off = [], rows = {};
+     for (let i = 7; i < set.n; i += 401) { const x = set.item(i), t = F.read(set, i).teff; if (Math.abs(Math.log(t / x.teff)) > 0.04) off.push([x.id, t, x.teff]); }
+     for (const id of ['star:11818', 'star:25916', 'star:33165']) rows[id] = [(await U.items.find(id)).text, ...(await U.items.find(id).facts(0))];
+     return { off, rows };`,
+  );
+  check('a star on the screen has the colour of the temperature in its facts', !same.off.length, same.off);
+  const said = (id, k) => same.rows[id].find(f => f[0].startsWith(k))?.[1] || '',
+    dark = ['star:25916', 'star:33165'].filter(id =>
+      /\d/.test(said(id, 'Temperature') + said(id, 'Size') + said(id, 'Mass') + said(id, 'Light') + said(id, 'Stars like')),
+    );
+  check(
+    'a star that nobody can judge has no number for its heat and size',
+    !dark.length && said('star:25916', 'Size'),
+    same.rows,
+  );
+  check('and its text says why', /not clear how hot/.test(same.rows['star:25916'][0]), same.rows['star:25916']);
+  check(
+    'HIP 11818 is a white star',
+    /^White star/.test(said('star:11818', 'Kind')) && /light/.test(said('star:11818', 'Temp')),
+    same.rows,
+  );
+  // a star that stands where its nebula stands has not been measured there
+  const where = await uni(
+    p,
+    `const out = {}; for (const id of ['star:26220', 'star:17702', 'star:89341', 'star:23718', 'star:32349', 'star:80112'])
+       out[id] = (await U.items.find(id).facts(0))[0][1]; return out;`,
+  );
+  check(
+    'the facts say when a star stands as far away as its nebula, its cluster or its galaxy',
+    /years \(as far as the nebula it belongs to\)$/.test(where['star:26220']) &&
+      /years \(as far as the cluster it belongs to\)$/.test(where['star:17702']) &&
+      /years \(a rough guess from its type and its light\)$/.test(where['star:89341']) &&
+      /years \(as far as the small galaxy it belongs to\)$/.test(where['star:23718']) &&
+      /years$/.test(where['star:32349']) &&
+      /years$/.test(where['star:80112']),
+    where,
   );
   // the temperature of every star follows the choice between Celsius and Fahrenheit, and the core of a dying star is no white dwarf yet
   const heat = await uni(

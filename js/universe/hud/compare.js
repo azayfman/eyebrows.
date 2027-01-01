@@ -23,7 +23,7 @@ const W = 320,
 const isStar = x => x.kind === 'star' && x.teff > 0;
 /** Whether there is something to compare it with. */
 export const comparable = x =>
-  x.r > 0 && !['sun', 'earth'].includes(x.id) && (isStar(x) || /^(planet|dwarf|moon|world-.*)$/.test(x.kind));
+  x.r > 0 && !x.unsure && !['sun', 'earth'].includes(x.id) && (isStar(x) || /^(planet|dwarf|moon|world-.*)$/.test(x.kind));
 
 const times = v => Number(v.toPrecision(v < 1.95 ? 3 : 2)).toLocaleString('en-US'),
   colour = k => {

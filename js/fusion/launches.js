@@ -288,7 +288,10 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
         !/\bthis\b/.test(s) &&
         // "around Christmas", "before Christmas", asked in January
         ((!knows(plan, time.ahead) && knows(flown, time.back)) ||
-          (time.ahead.to > to && time.back.to > first && time.back.to <= now)))
+          // "after Christmas" has no end: then the day that is closer is meant, which for "after January 20" is the one to come
+          (time.ahead.to === Infinity
+            ? knows(flown, time.back) && now - time.back.from < time.ahead.from - now
+            : time.ahead.to > to && time.back.to > first && time.back.to <= now)))
         ? time.back
         : time.ahead),
     some = n => plural(n, 'launch', 'launches'),

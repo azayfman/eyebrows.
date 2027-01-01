@@ -69,6 +69,7 @@ export const FAR = {
   'Sh2-42': 'HD 166287',
   'Sh2-44': 'HD 167633',
   'Sh2-46': 'HD 165319',
+  'Sh2-68': 403, // the white star in its middle in Gaia: 4276328581046447104
   'Sh2-80': 'HIP 94289', // WR 124, whose own gas it is
   'Sh2-85': 'HD 177347',
   'Sh2-92': 'HD 186943', // WR 127
@@ -287,7 +288,7 @@ export const PASSING = {
   NGC7000: [103007, 103322, 103355, 103371, 103525], // lit by a star behind dust: Comeron and Pasquali 2005
   NGC7635: [115198],
   IC1396: [106285, 106716, 107500],
-  IC1805: [11818, 12009, 12469],
+  IC1805: [12009, 12469],
   IC1848: [13959],
   IC2944: [56331, 56561], // the second is Lambda Centauri
   IC4605: [80804], // HD 148579; the nebula belongs to 22 Scorpii
@@ -604,6 +605,11 @@ export const BEATS = [
   ['Hercules X-1', ['Her X-1', 'HZ Herculis'], 254.457546, 35.342358, 6100, 1.2377, 0, 1], // Leahy and Abdallah 2014
   ['Vela X-1', ['4U 0900-40'], 135.52856, -40.55465, 'HD 77581', 283.5, 0, 1], // Kretschmar and others 2021
 ];
+/**
+ * Clouds of Sharpless that are the shed skins of dying stars, though Chornay and Walton do not have them. The same old catalogue also counts
+ * 80 (the gas of a Wolf-Rayet star), 128 (a cloud where stars are born) and 313 (gas that was there before), which newer work has taken out.
+ */
+export const SKINS = [68, 179];
 /** Magnetars without a distance, or with a better one, in the catalogue of pulsars: name there -> [parsecs, other names] */
 export const MAGNETARS = {
   'J1935+2154': [6600, ['SGR 1935+2154']], // Zhou and others 2020

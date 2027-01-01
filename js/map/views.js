@@ -34,7 +34,7 @@ export function readView(hash) {
   const m = /^#\/map\/([a-z]+)(?:\/[^@?]*)?\/@([^?]*)(?:\?(.*))?$/.exec(hash);
   if (!m) return null;
   const q = new URLSearchParams(m[3] || ''),
-    [, lat, lon, zoom, , turn] = /^(-?[\d.]+),(-?[\d.]+),([\d.]+)z(,(-?\d+)r)?$/.exec(m[2]) || [],
+    [, lat, lon, zoom, , turn] = /^(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)z(,(-?\d+)r)?$/.exec(m[2]) || [],
     p = /^(-?[\d.]+),(-?[\d.]+)(?:,(.*))?$/.exec(q.get('place') || ''),
     good = (la, lo) => Math.abs(+la) <= 90 && Math.abs(+lo) <= 180;
   return {
@@ -128,7 +128,7 @@ export function addressBar(at, now) {
         came = 0;
       }
       leaping = true;
-      step = Date.now() - came > 5000 && !!(readView(mine)?.view || history.state?.own);
+      step = Date.now() - came > 5000 && !!(readView(mine)?.view || history.state?.own != null);
       came = Date.now();
     },
     /** Where the map sets out for, { lat, lon, zoom, bearing }. So the address is right from the start, also for a Back during the flight. */

@@ -107,6 +107,26 @@ const details = on => async () => {
   if (on === 'phone') {
     const b = await pen('Type').boundingBox();
     check(say('the pencil is large enough for a finger'), b.width >= 40 && b.height >= 40, b);
+    await field.press('Escape');
+    await field.waitFor({ state: 'detached' });
+    // a press near the edge of one must not open the next
+    const wrong = await p.evaluate(() => {
+      const l = [];
+      for (const el of document.querySelectorAll('.facts.own .pen')) {
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        for (const y of [r.top + 2, r.y + r.height / 2, r.bottom - 2])
+          // not in the round corners
+          for (const x of [r.left + 10, r.right - 10]) {
+            const on = document.elementFromPoint(x, y)?.closest('.pen');
+            if (on !== el)
+              l.push([el.getAttribute('aria-label'), on?.getAttribute('aria-label') || 'nothing', Math.round(y - r.top)]);
+          }
+      }
+      return l;
+    });
+    check(say('each pencil answers over its whole height'), !wrong.length, wrong);
+    await pen('Flag').click();
   }
   await field.fill('Panama');
   await field.press('Enter');
@@ -138,6 +158,22 @@ const details = on => async () => {
   await p.click('button:text-is("Save detail")');
   await p.locator('.facts.own dd', { hasText: 'Liberia' }).waitFor();
   const f = await facts();
+  /* a detail of several lines */
+  await G(p, G => {
+    G.M.c.nodes[0].facts.Status =
+      'Active\nsince 2010\nand since 2014 under a name that is much longer than one line of this panel can hold';
+    G.changed();
+  });
+  await pen('Status').click();
+  const fits = () => field.evaluate(t => t.scrollHeight - t.clientHeight);
+  await p.waitForFunction(() => document.querySelector('.facts.own textarea').style.height);
+  check(say('a detail of several lines is shown whole while it is changed'), (await fits()) <= 1, await fits());
+  const before = await field.evaluate(t => t.clientHeight);
+  await field.press('End');
+  await field.press('Shift+Enter');
+  check(say('and the field grows with it'), (await fits()) <= 1 && (await field.evaluate(t => t.clientHeight)) > before, [before, await fits()]); // prettier-ignore
+  await field.press('Escape');
+  await field.waitFor({ state: 'detached' });
   check(say('and makes no second one'), f.Flag === 'Liberia' && Object.keys(f).filter(k => /flag/i.test(k)).length === 1, f);
   await G(p, G => (G.back(), G.back(), G.back()));
   check(say('Undo takes all of it back'), (await facts()).Built === '2009' && (await facts()).Flag === 'Malta', await facts());

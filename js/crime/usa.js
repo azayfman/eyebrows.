@@ -148,6 +148,68 @@ const nashvilleCall = (what, more) =>
       .replace(/^RETAIL FRAUD - THEFT$/, 'THEFT FROM A SHOP')
       .replace(/^MOTOR VEHICLE AS STOLEN PROPERTY.*/, 'STOLEN CAR FOUND')
       .replace(/^FAMILY - ABUSE.*/, 'FAMILY, ABUSE OR NEGLECT');
+/*
+ * Its server needs most of a minute to look for an area and a time together, or gives up. But it numbers its rows as the reports come in,
+ * and finds them by that number in half a second. So the newest reports of the whole city are fetched, 2,000 at a time, which are some nine
+ * days, and what lies around the place is picked out of them here.
+ */
+const DPD = 'https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/RMS_Crime_Incidents/FeatureServer/0',
+  DPD_ASK = {
+    time: 'incident_occurred_at',
+    cols: ['incident_entry_id', 'report_number', 'offense_description', 'nearest_intersection', 'case_status'],
+    and: "case_status IS NULL OR case_status<>'UNFOUNDED'",
+    row: a => ({
+      id: a.incident_entry_id,
+      case: a.report_number,
+      what: detroitCrime(a.offense_description),
+      where: a.nearest_intersection,
+      state: { ACTIVE: 'Open', INACTIVE: 'Not being worked on' }[a.case_status] || a.case_status,
+    }),
+  },
+  detroit = async q => {
+    // the newest there is of a quiet corner, over a year: too many pages, and few rows in the area
+    if (q.days > 200) return arcgis(DPD, DPD_ASK)(q);
+    const { time, cols, and, row } = DPD_ASK,
+      { box: b } = q,
+      since = Date.parse(q.from),
+      began = Date.now(),
+      rows = [];
+    for (let last = 0, more = true; more;) {
+      if (Date.now() - began > 6e4) {
+        q.cut = true;
+        break;
+      }
+      let j;
+      try {
+        j = await q.get(
+          `${DPD}/query?` +
+            new URLSearchParams({
+              f: 'json',
+              outSR: 4326,
+              where: `(${and})${last ? ` AND rms_row_id<${last}` : ''}`,
+              outFields: [...cols, time, 'rms_row_id'].join(),
+              orderByFields: 'rms_row_id DESC',
+              geometryPrecision: 5,
+              resultRecordCount: 2000,
+            }),
+        );
+        if (!Array.isArray(j.features)) throw new Error(j.error?.message || 'The answer is not a list');
+      } catch (e) {
+        if (!last || e.name === 'AbortError') throw e;
+        q.partly = true;
+        break;
+      }
+      for (const { attributes: a, geometry: g } of j.features)
+        if (a[time] >= since && g?.y >= b.s && g.y <= b.n && g.x >= b.w && g.x <= b.e)
+          rows.push({ lat: g.y, lon: g.x, when: a[time], ...row(a) });
+      // some reports come in years late, so that the time is over shows only in many of them
+      more =
+        (j.exceededTransferLimit || j.properties?.exceededTransferLimit) &&
+        j.features.slice(-300).some(f => f.attributes[time] >= since);
+      last = j.features.at(-1)?.attributes.rms_row_id;
+    }
+    return rows;
+  };
 /* Washington has a small list of the last 30 days and a layer for every year, "Crime Incidents - 2026", found by its name. */
 const MPD = 'https://maps2.dcgis.dc.gov/dcgis/rest/services/FEEDS/MPD/FeatureServer/',
   washington = async q => {
@@ -1066,25 +1128,7 @@ export const USA = [
     page: item('8e532daeec1149879bd5e67fdd9c8be0'),
     terms: none('https://data.detroitmi.gov/'),
     note: 'Dots stand at the nearest crossing.',
-    ask: arcgis('https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/RMS_Crime_Incidents/FeatureServer/0', {
-      time: 'incident_occurred_at',
-      cols: [
-        'incident_entry_id',
-        'report_number',
-        'offense_category',
-        'offense_description',
-        'nearest_intersection',
-        'case_status',
-      ],
-      and: "case_status IS NULL OR case_status<>'UNFOUNDED'",
-      row: a => ({
-        id: a.incident_entry_id,
-        case: a.report_number,
-        what: detroitCrime(a.offense_description),
-        where: a.nearest_intersection,
-        state: { ACTIVE: 'Open', INACTIVE: 'Not being worked on' }[a.case_status] || a.case_status,
-      }),
-    }),
+    ask: detroit,
   },
   {
     id: 'memphis',

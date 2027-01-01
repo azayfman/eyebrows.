@@ -33,10 +33,10 @@ const start = async (opts, hash = '#/investigate/graph') => {
 const reading = async () => {
   const p = await start(),
     r = await p.evaluate(async () => {
-      const I = await import('./js/inv/intake.js'),
+      const I = await import('./js/inv/tables.js'),
         roles = t => {
           const rows = I.rowsOf(t);
-          return [I.hasHeads(rows), I.rolesOf(rows[0], rows.slice(1)).join()];
+          return [I.headsIn(rows).top, I.rolesOf(rows[0], rows.slice(1)).join()];
         };
       return {
         rows: [
@@ -66,6 +66,123 @@ const reading = async () => {
   check('a number is not the name', r.roles[3].join() === 'true,fact,name', r.roles[3]);
   check('a list without headings has none', r.roles[4].join() === 'false,name,fact', r.roles[4]);
   check('kinds are known by other words too', r.kinds.join() === 'org,vessel,org,person,ip,,', r.kinds);
+};
+/* Nothing of a list is lost without a word: rows of one name, long lists, lists without headings. */
+const whole = async () => {
+  const p = await start(),
+    r = await p.evaluate(async () => {
+      const I = await import('./js/inv/tables.js'),
+        F = await import('./js/inv/files.js'),
+        /** What comes of a table, with the columns as they are guessed, or as roles says. */
+        of = (t, roles) => {
+          const rows = I.rowsOf(t),
+            { top, sure } = I.headsIn(rows),
+            wide = Math.max(...rows.slice(0, 50).map(r => r.length)),
+            heads = Array.from({ length: wide }, (_, i) => (top && rows[0][i]) || ''),
+            body = top ? rows.slice(1) : rows,
+            l = roles || I.rolesOf(heads, body),
+            { c, skipped, many, over } = I.graphOf(body, heads, l, { name: 'x.csv' }),
+            name = i => c.nodes.find(n => n.id === i).label;
+          return {
+            top,
+            sure,
+            roles: l.join(),
+            skipped,
+            many,
+            over,
+            items: c.nodes.length,
+            nodes: c.nodes.slice(0, 9).map(n => [n.kind, n.label, n.facts, n.lat, n.lon, n.url || '']),
+            links: c.edges.length,
+            edges: c.edges.slice(0, 9).map(e => [name(e.a), e.label, name(e.b), e.facts || {}]),
+          };
+        },
+        firms =
+          'Company,Country,Director,Appointed\nAcme Ltd,Malta,Jane Roe,2001\nAcme Ltd,Malta,Sam Poe,2004\nAcme Ltd,Malta,Ann Lee,2009',
+        facts = { 'Source page (https://example.org/a)': 'https://example.org/b', Seen: '1, 2 (2020-01-01 10:30); 3, 4 (2020-02-01 11:30)', Text: 'one\ntwo: three; four: five' }, // prettier-ignore
+        out = { name: '', nodes: [{ id: 'a', kind: 'org', label: 'Acme', facts, by: 'You', x: 0, y: 0 }, { id: 'b', kind: 'org', label: 'Beta', facts: {}, by: 'You', x: 0, y: 0 }], edges: [{ id: 'e', a: 'a', b: 'b', label: 'owns', c: 3, by: 'You', facts, note: 'n: 1; m: 2' }], targets: [] }, // prettier-ignore
+        text = F.linkRows(out)[1][5],
+        gexf = new DOMParser().parseFromString(F.gexf(out), 'application/xml');
+      return {
+        firms: of(firms),
+        details: of(firms, ['name', 'fact', 'fact', 'fact']),
+        names: of('Jane Roe\nSam Poe\nAnn Lee\nTom Fox'),
+        towns: of('Siemens AG,Munich\nBMW AG,Munich'),
+        kinds: of('Siemens AG,Company\nJane Roe,Person'),
+        roles: of('Jane Roe,Director\nSam Poe,Owner'),
+        either: of('Target,Minneapolis\nWalmart,Bentonville'),
+        lands: of('Suriname\nMalta'),
+        headed: of('Name\nJane Roe\nSam Poe'),
+        born: of('Name,Date of birth,City\nJohn Smith,05/02/1961,Leeds\nJohn Smith,11/09/1984,York'),
+        numbers: of('Company,Company no.,City\nAcme Ltd,0123,Leeds\nAcme Ltd,456,York\nAcme Ltd,123,Hull'),
+        ship: of('Ship,Lat,Lon,Date\nEver Given,30,32.5,2021-03-23\nEver Given,31,32.6,2021-03-29\nEver Given,n/a,,2021-04-01'),
+        paid: of('Source,Target,Amount,Date\nAcme,Beta,5,2020-01-01\nAcme,Beta,7,2020-02-01\nBeta,,9,2020-03-01'),
+        same: of('Name,Phone,Phone,Page\nAcme,1,2,acme\nAcme,3,4,acme'),
+        job: of('Person,Company,Role,Since\nJane Roe,Acme,Director,2001\nJane Roe,Beta,Owner,2003'),
+        quote: I.rowsOf('a,"b\nc,d\n"e",f'),
+        mac: I.rowsOf('a,b\rc,d\re,f'),
+        long: of('Source,Target\n' + Array.from({ length: 15000 }, (_, i) => `Firm ${i % 300} Ltd,Shop ${(i % 300) + Math.floor(i / 300) * 13} Ltd`).join('\n')), // prettier-ignore
+        over: of('Name\n' + Array.from({ length: 15000 }, (_, i) => `Firm ${i} Ltd`).join('\n')),
+        again: [F.detailsIn(text, '; '), { ...facts, Note: 'n: 1; m: 2' }, F.detailsIn(gexf.querySelector('node attvalue[for="2"]').getAttribute('value'), '\n'), facts], // prettier-ignore
+        old: F.detailsIn('Founded: 2009; Country: Malta; and Italy', '; '),
+      };
+    }),
+    is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check('three directors of one company are three people, each with the date beside them', r.firms.items === 4 && r.firms.many === 1 && is(r.firms.edges, [['Acme Ltd', 'Director', 'Jane Roe', { Appointed: '2001' }], ['Acme Ltd', 'Director', 'Sam Poe', { Appointed: '2004' }], ['Acme Ltd', 'Director', 'Ann Lee', { Appointed: '2009' }]]) && r.firms.nodes[0][2].Country === 'Malta', r.firms); // prettier-ignore
+  check('as details of the company all three stay too', is(r.details.nodes.map(n => n[2]), [{ Country: 'Malta', Director: 'Jane Roe (Appointed 2001); Sam Poe (Appointed 2004); Ann Lee (Appointed 2009)' }]), r.details); // prettier-ignore
+  check('the first line of a plain list is not taken for a heading', r.names.items === 4 && r.towns.items === 2 && r.kinds.items === 2 && r.roles.items === 2 && r.lands.items === 2, r); // prettier-ignore
+  check(
+    'when it could be one, it stays and the reader is asked',
+    r.either.items === 2 && !r.either.top && !r.either.sure,
+    r.either,
+  );
+  check('a real heading is known', r.headed.top && r.headed.sure && r.headed.items === 2, r.headed);
+  check('people of one name born in other years stay two', r.born.items === 2 && is(r.born.nodes.map(n => n[2].Born), ['05/02/1961', '11/09/1984']), r.born); // prettier-ignore
+  check(
+    'so do companies with other numbers',
+    r.numbers.items === 2 &&
+      is(
+        r.numbers.nodes.map(n => n[2]),
+        [
+          { 'Company number': '0123', City: 'Leeds; Hull' },
+          { 'Company number': '456', City: 'York' },
+        ],
+      ),
+    r.numbers,
+  );
+  check('every position of a ship is kept with its date', r.ship.items === 1 && r.ship.nodes[0][0] === 'vessel' && /^2021-03-23 \(Position 30, 32\.5\); 2021-03-29 \(Position 31, 32\.6\); 2021-04-01$/.test(r.ship.nodes[0][2].Date) && r.ship.nodes[0][2].Lat === 'n/a', r.ship.nodes); // prettier-ignore
+  check('two payments between the same two are both on the link', r.paid.links === 1 && r.paid.edges[0][3].Amount === '5 (Date 2020-01-01); 7 (Date 2020-02-01)' && r.paid.nodes[1][2].Amount === '9', r.paid); // prettier-ignore
+  check('two columns of one name and what is no web address stay', is(r.same.nodes[0][2], { Phone: '1 (Phone 2 2); 3 (Phone 2 4)', Page: 'acme' }), r.same); // prettier-ignore
+  check('a person and a company in one row are linked', r.job.edges.map(e => e.slice(0, 3).join()).join('|') === 'Jane Roe,Director,Acme|Jane Roe,Owner,Beta', r.job); // prettier-ignore
+  check('a quote that is never closed does not swallow the rest', r.quote.length === 3 && r.quote[2].join() === 'e,f', r.quote);
+  check('nor do the line ends of old Macs', r.mac.length === 3, r.mac);
+  check('a list of 15,000 links is read to the end', r.long.links === 15000 && !r.long.over, [r.long.links, r.long.items]);
+  check('one with more items than a graph can show is refused as a whole', r.over.over === true, r.over.items);
+  check('details with semicolons, colons and lines come back as they were', is(r.again[0], r.again[1]) && is(r.again[2], r.again[3]), r.again); // prettier-ignore
+  check('and those of older files as before', is(r.old, { Founded: '2009', Country: 'Malta; and Italy' }), r.old);
+  /* in the window */
+  const d = p.locator('dialog');
+  await choose(p, [['odd.csv', 'Target,Minneapolis\nWalmart,Bentonville']]);
+  await d.getByText('The first row, “Target”, “Minneapolis”, is read like the others.').waitFor();
+  await d.getByText('This gives 2 items.').waitFor();
+  await d.locator('label:has-text("The first row says") input').check();
+  await d.getByText('This gives 2 items and 1 link.').waitFor();
+  check('the reader decides whether the first row is a heading', !(await d.getByText('is read like the others').isVisible()));
+  await p.keyboard.press('Escape');
+  await d.waitFor({ state: 'detached' });
+  await choose(p, [['firms.csv', 'Company,Born,Chief\nAcme Ltd,1961,Jane Roe\nAcme Ltd,1984,Sam Poe']]);
+  const what = k => d.locator(`select[aria-label="What is “${k}”?"]`);
+  await what('Chief').waitFor();
+  await what('Chief').selectOption('to');
+  await d.getByText('1 name stands in several rows').waitFor();
+  check('what stands beside a link goes to the link once there is one', (await what('Born').inputValue()) === 'relfact');
+  await what('Born').selectOption('tofact');
+  await d.locator('button.hot').click();
+  await d.waitFor({ state: 'detached' });
+  const g = await graph(p);
+  check('and to what it leads to when the reader says so', g.nodes.find(n => n.label === 'Sam Poe').facts.Born === '1984' && g.links.length === 2, g); // prettier-ignore
+  await choose(p, [['many.csv', 'Name\n' + Array.from({ length: 6000 }, (_, i) => `Firm ${i} Ltd`).join('\n')]]);
+  await d.getByText('Nothing of it is added. Cut the file into parts.').waitFor();
+  check('too long a list says so and adds nothing', await d.locator('button.hot').isDisabled());
 };
 const lists = on => async () => {
   const p = await start(on === 'phone' ? phone : {}),
@@ -214,7 +331,7 @@ const back = async () => {
   const links = await graph(p);
   check('links alone find their items', links.nodes.length === was.nodes.length && links.nodes.every((n, i) => n.more?.join() === was.nodes[i].more?.join()), links.nodes.slice(0, 3)); // prettier-ignore
 };
-await together([reading, lists('desktop'), lists('phone'), others, back], e => check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' '))); // prettier-ignore
+await together([reading, whole, lists('desktop'), lists('phone'), others, back], e => check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' '))); // prettier-ignore
 for (const [ctx, errs] of all) {
   check('no errors on the page', !errs.length, errs);
   await ctx.close();

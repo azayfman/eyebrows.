@@ -30,6 +30,8 @@ const claimed = [
   { name: 'Acme Energy Global', site: '', gang: 'gangtwo', day: '2024-05-06', land: 'DE' },
   { name: 'acme.com', site: 'acme.com', gang: 'gangthree', day: '2021-01-02', land: '' },
   { name: 'Müller Logistik GmbH', site: 'https://www.mueller-logistik.de/de', gang: 'gangtwo', day: '2022-02-03', land: 'DE' },
+  // named by one web address, at another one
+  { name: 'acme-flanges.co.uk', site: 'flanges.acme-holding.com', gang: 'gangfour', day: '2025-09-03', land: 'GB' },
 ];
 await file('claims', packClaims(claimed));
 await file('news', [
@@ -483,7 +485,7 @@ r = await run('tor', 'ip', '204.8.96.15', {
 });
 check('Tor: the relay itself is found', r.facts['Tor relay'] === 'mine', r);
 r = await run('ransom', 'domain', 'apple.com');
-check('ransomware: apple.com is not pineapple.com', !r.items.length && /Not among the 5 claims since 2021/.test(r.note), r);
+check('ransomware: apple.com is not pineapple.com', !r.items.length && /Not among the 6 claims since 2021/.test(r.note), r);
 r = await run('ransom', 'org', 'Acme Limited');
 check(
   'ransomware: every claim since the beginning, legal form aside, each once, the same name before the similar ones',
@@ -507,6 +509,14 @@ r = await run('ransom', 'org', 'Pineapple.com, Inc.');
 check('ransomware: and so is one that has its web address as its name', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangtwo', r); // prettier-ignore
 r = await run('ransom', 'domain', 'shop.mueller-logistik.de');
 check('ransomware: a website by its registered name', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangtwo', r);
+for (const [kind, name] of [
+  ['domain', 'acme-flanges.co.uk'],
+  ['org', 'acme-flanges.co.uk'],
+  ['domain', 'www.flanges.acme-holding.com'],
+]) {
+  r = await run('ransom', kind, name);
+  check(`ransomware: a claim under one web address with another one beside it is found by both: ${name}`, r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangfour', r); // prettier-ignore
+}
 r = await run('ransom', 'org', 'Acme', { 'data.ransomware.live': [{ post_title: 'Acme Energy', group_name: 'gangfour', published: '2019-03-04T00:00:00Z', description: 'secret', post_url: 'http://x.onion/' }, { post_title: 'Somebody Holding', website: 'https://www.somebody.com/en', group_name: 'gangfive', published: '2020-03-04T00:00:00Z' }] }, {}, { itself: true }); // prettier-ignore
 check(
   'ransomware: the source’s own list gives the names, and nothing of what the gangs published',

@@ -33,8 +33,8 @@ const hostOf = s =>
       .toLowerCase()
       .replace(/^[a-z]+:\/\//, '')
       .replace(/^www\.|[/:?#].*$/g, ''),
-  /** The website a claim is about, from its address or from a name that is one. */
-  siteOf = (name, site) => [site, name].map(hostOf).filter(isHost).map(regBase)[0] || '',
+  /** The websites a claim is about: its address, and its name where that is one. They can differ: example.co.uk at example.com. */
+  sitesOf = (name, site) => [...new Set([site, name].map(hostOf).filter(isHost).map(regBase))],
   /** "siemens-energy.com" -> "siemens energy" */
   spoken = site => words(site.split('.')[0]);
 /**
@@ -56,11 +56,11 @@ export function claimKeys(kind, label) {
 export function claimFits(kind, label) {
   const { site, name, said } = claimKeys(kind, label);
   return (title, web) => {
-    const s = siteOf(title, web),
+    const l = sitesOf(title, web),
       n = isHost(hostOf(title)) ? '' : bare(title);
-    if ((site && s === site) || (name && n === name)) return 'same';
+    if ((site && l.includes(site)) || (name && n === name)) return 'same';
     if (said && n === said) return 'name';
-    return name && s && [name, said].includes(spoken(s)) ? 'site' : '';
+    return name && l.some(s => [name, said].includes(spoken(s))) ? 'site' : '';
   };
 }
 /** How a name goes on after its first words: "siemens energy global" -> ["siemens", "siemens energy"]. */
@@ -76,12 +76,14 @@ export function packClaims(list) {
     keys = new Map(),
     add = (k, i) => (keys.get(k) || keys.set(k, new Set()).get(k)).add(i);
   sorted.forEach((x, i) => {
-    const site = siteOf(x.name, x.site),
+    const sites = sitesOf(x.name, x.site),
       name = isHost(hostOf(x.name)) ? '' : bare(x.name);
     if (name) add('n:' + name, i);
-    if (site) add('s:' + site, i);
-    if (site) add('h:' + spoken(site), i);
-    for (const p of [...starts(name), ...starts(site && spoken(site))]) if (p.length > 3) add('p:' + p, i);
+    for (const s of sites) {
+      add('s:' + s, i);
+      add('h:' + spoken(s), i);
+    }
+    for (const p of [name, ...sites.map(spoken)].flatMap(starts)) if (p.length > 3) add('p:' + p, i);
   });
   return {
     total: sorted.length,

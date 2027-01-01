@@ -6,7 +6,7 @@ import { LOOKUPS, byId, outs } from './lookups.js';
 import { askAgain, jobs, lookup, plan, running, MOST } from './jobs.js';
 import { sureTag } from './case.js';
 import { linkForm } from './linkform.js';
-import { kindWord, landInWords, pairKey } from './kinds.js';
+import { detailKey, kindWord, landInWords, pairKey } from './kinds.js';
 import { copyTo } from './bring.js';
 import { candidates, choose, chooser, telling } from './chooser.js';
 import { draft, drafted } from './drafts.js';
@@ -246,6 +246,7 @@ export function itemSide(V, act) {
     );
   /** Writes a detail of an item, or takes it away when there is no value. */
   function saveDetail(m, key, val) {
+    key = detailKey(key);
     G.step(`the detail “${key}”`);
     if (val) {
       m.facts[key] = val;

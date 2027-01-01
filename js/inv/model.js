@@ -2,7 +2,7 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, dateIn, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 const uid = () => Math.random().toString(36).slice(2, 9),
@@ -735,6 +735,7 @@ const text = v => (typeof v === 'object' ? JSON.stringify(v) : v);
  */
 export function putFact(n, key, value, by = 'You') {
   if (!given(value)) return false;
+  key = detailKey(key);
   const v = text(value);
   n.said ||= {};
   if (n.said[key]?.some(w => partOf(w, by))) n.said[key] = [...new Set(n.said[key].map(w => (partOf(w, by) ? by : w)))];
@@ -767,6 +768,7 @@ const toldBy = (e, k) => e.said?.[k] || [e.set?.includes(k) ? 'You' : e.by],
   };
 /** Writes one detail of a link, by the same rules as one of an item. What was set or taken away by hand stays as it is. */
 function putAbout(e, key, value, by) {
+  key = detailKey(key);
   if (!given(value) || e.set?.includes(key)) return;
   e.facts ||= {};
   if (key in e.facts) e.said = { ...e.said, [key]: toldBy(e, key) };
@@ -928,7 +930,8 @@ export function editLink(e, { label = e.label, c = e.c, note, turn: round = fals
   e.maybe = c < 2;
   if (note != null) note ? (e.note = note) : delete e.note;
   if (checked != null) checked ? (e.checked ||= Date.now()) : delete e.checked;
-  for (const [k, v] of Object.entries(facts || {})) {
+  for (const [f, v] of Object.entries(facts || {})) {
+    const k = detailKey(f);
     if (String(e.facts?.[k] ?? '') === String(v)) continue;
     e.set = [...new Set([...(e.set || []), k])];
     delete e.said?.[k];
@@ -1382,6 +1385,19 @@ const who = (l, or) => {
   const o = (Array.isArray(l) ? l : [l]).map(x => str(x, 200)).filter(Boolean);
   return o.length ? o : [or];
 };
+/** Gives details another name that only JavaScript can have, see detailKey(). */
+const odd = x => {
+  for (const k of Object.keys(x.facts || {})) {
+    const to = detailKey(k);
+    if (to === k) continue;
+    for (const l of [x.facts, x.said])
+      if (plainObj(l) && Object.hasOwn(l, k)) {
+        l[to] ??= l[k];
+        delete l[k];
+      }
+    if (Array.isArray(x.set)) x.set = x.set.map(s => (s === k ? to : s));
+  }
+};
 const more = x => {
   if (x.more == null) return;
   x.more = who(x.more, '').filter(s => s && s !== x.by);
@@ -1420,6 +1436,7 @@ function tidy(c) {
         .filter(([, v]) => given(v)) // companies of older cases have “Born: false”
         .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v]),
     );
+    odd(n);
     // who said what; cases from before this was kept have one source per item
     n.said = Object.fromEntries(
       Object.keys(n.facts).map(k => [k, Object.hasOwn(plainObj(n.said) ? n.said : {}, k) ? who(n.said[k], n.by) : [n.by]]),
@@ -1468,6 +1485,7 @@ function tidy(c) {
     e.maybe = e.c < 2;
     more(e);
     if (e.facts != null && !plainObj(e.facts)) delete e.facts;
+    odd(e);
     if (e.said != null) {
       e.said = Object.fromEntries(Object.entries(plainObj(e.said) ? e.said : {}).map(([k, l]) => [k, who(l, e.by)]));
       plainly(e);

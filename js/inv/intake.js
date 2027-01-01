@@ -3,6 +3,7 @@ import * as G from './model.js';
 import { M, KINDS, kindName, guess } from './model.js';
 import { bring, SAYS } from './bring.js';
 import { detailsIn } from './files.js';
+import { detailKey } from './kinds.js';
 import { rowsOf, headsIn, rolesOf, detailsOf, isDetail, graphOf, together, toKind, spot, empty, byFile, ROLES, MOST, LINKS, WIDE } from './tables.js'; // prettier-ignore
 import { caseName } from './caselist.js';
 // Tables and graph files, brought into a case: lists from a spreadsheet (js/inv/tables.js), GraphML and GEXF, also those that this site
@@ -56,7 +57,9 @@ function ownItems(rows, c) {
     const v = at(heads, r),
       kind = toKind(v('Kind')) || 'topic',
       facts = {};
-    heads.forEach((k, i) => i > end && r[i] && !['Other details', 'Shares only a name'].includes(k) && (facts[k] = r[i]));
+    heads.forEach(
+      (k, i) => i > end && r[i] && !['Other details', 'Shares only a name'].includes(k) && (facts[detailKey(k)] = r[i]),
+    );
     Object.assign(facts, detailsIn(v('Other details'), '; '));
     if (!v('Name')) {
       left++;

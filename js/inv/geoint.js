@@ -16,7 +16,7 @@ import {
   regionName,
 } from '../core/dom.js';
 import { get, health } from '../core/net.js';
-import { parseCoords, onePlace, km, compass, nearestCity } from '../core/geo.js';
+import { parseCoords, notAName, onePlace, km, compass, nearestCity } from '../core/geo.js';
 import { readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import { height } from '../core/units.js';
@@ -149,6 +149,8 @@ export function geoTab() {
       goHere({ lat: c[0], lon: c[1], name: '' }, 'geoint');
       return goTo({ lat: c[0], lon: c[1], zoom: 16 });
     }
+    const why = notAName(text);
+    if (why) return set(said, h('p', { class: 'err' }, why));
     set(said, spinner('Looking for the place…'));
     const r = await onePlace(text).catch(() => null);
     if (me !== asked) return;
@@ -666,7 +668,7 @@ export function geoTab() {
         h(
           'p',
           { class: 'fine' },
-          'Coordinates and map links you type are read on this device. A place name goes to a search service (photon.komoot.io, and nominatim.openstreetmap.org if the first fails), except well-known cities and countries. ' +
+          'Coordinates and map links you type are read on this device. Those that cannot be read are sent to nobody. A place name goes to a search service (photon.komoot.io, and nominatim.openstreetmap.org if the first fails), except well-known cities and countries. ' +
             'When you drop a pin, or open this with a place chosen elsewhere in the app, its position goes to Open-Meteo for the height and the time zone, to nominatim.openstreetmap.org for the address, and to Esri (arcgis.com) for the day its satellite picture was taken. Nearby sends it to a public OpenStreetMap server, and New pictures to Microsoft’s Planetary Computer. ' +
             'Photos and files stay on this device. ' +
             'The map pictures come from Esri, OpenFreeMap and Amazon, so they can tell which area you look at.',

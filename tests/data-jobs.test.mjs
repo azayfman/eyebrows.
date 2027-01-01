@@ -1757,9 +1757,18 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
       [
         'trafficcams.vancouver.ca/c12.htm',
-        ['north', 'east']
-          .map(s => `<img src="cameraimages/c12${s}.jpg" alt="Cambie and 12th - ${s[0].toUpperCase() + s.slice(1)}">`)
-          .join('<br>'),
+        // the words for the blind in the second picture are those of the first, as at Main St and Terminal Av
+        [
+          ['North', 'c12north'],
+          ['East', 'c12east'],
+          ['West Exit', 'c12WestExit'],
+          ['', 'c12south'],
+        ]
+          .map(
+            ([over, file]) =>
+              `${over && `<p><strong>${over}</strong></p>`}<img src="cameraimages/${file}.jpg" alt="Cambie and 12th - North" />`,
+          )
+          .join('\n<br>'),
       ],
     ]),
     by = name => data?.rows.filter(x => data.by[x[4]] === name).map(x => [x[0], x[3], x[5]]);
@@ -1788,6 +1797,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   same('cameras: Vancouver, one for each direction', by('City of Vancouver'), [
     ['Cambie and 12th, looking north', 'https://trafficcams.vancouver.ca/cameraimages/c12north.jpg', null],
     ['Cambie and 12th, looking east', 'https://trafficcams.vancouver.ca/cameraimages/c12east.jpg', null],
+    ['Cambie and 12th, west exit', 'https://trafficcams.vancouver.ca/cameraimages/c12WestExit.jpg', null],
+    ['Cambie and 12th, looking south', 'https://trafficcams.vancouver.ca/cameraimages/c12south.jpg', null],
   ]);
 }
 {

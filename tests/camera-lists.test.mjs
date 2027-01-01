@@ -3,8 +3,10 @@
 import { deflateSync } from 'node:zlib';
 import { dated, pictures, signature, silent } from '../scripts/camera-check.mjs';
 import {
+  byPlace,
   california,
   indiana,
+  indianaView,
   iowa,
   iowaView,
   isCode,
@@ -16,6 +18,7 @@ import {
   roadSide,
   thai,
   toldApart,
+  vancouverView,
 } from '../scripts/camera-names.mjs';
 import { ROADS, onePicture, oneStream, stateFinder, tidy } from '../scripts/cameras.mjs';
 import { blackness, doubtful, drawn, empty, makeup, squares } from '../scripts/picture.mjs';
@@ -518,16 +521,63 @@ each('what Iowa says about a view', iowaView, [
   ['R28: West View', 'west view'],
   ['Rest Area: I-80 WB @ Adair - Truck Parking 2', 'truck parking 2'],
   ['R14: Deck', 'deck'],
+  ['DS80EB115: Entry', 'entry'],
+  ['JS80WB151 - EXIT', 'exit'],
+  ['RA380SB11-01-Center', 'center'],
+  ['Parking Only: I-35 NB MM 196 near Clear Lk-Truck Parking 2', 'truck parking 2'],
+  ['CR - I-380 @ MM 19.8 (1st Ave SW)-Q', 'four views in one'],
+  ['D2 - US 18 @ MM 190.1 (74Q)', 'four views in one'],
+  ['WWD - I-380 @ MM 26.5 (Tower Terrace Rd)', 'looking for wrong-way drivers'],
+  // the name of the place once more says nothing about the view
+  ['BN - US 30 @ MM 134 (Story St)', ''],
   ['Nothing', ''],
+  [undefined, ''],
+]);
+each('Indiana, the number of the camera in the code of the device', indianaView, [
+  ['1-065-000-9-2 10TH ST', 'camera 2'],
+  ['1-070-107-0-eb-ra-cam-2 REST PARK GREENFIELD EB', 'camera 2'],
+  ['1-065-231-0-NB1rp RP ROSELAWN NB', 'camera 1'],
+  ['1-465-037-0-1-cam @ I-69/BINFORD', 'camera 1'],
+  ['1-465-001-2 I-465/1.2', ''],
+  ['US31 at mile 140', ''],
+]);
+each('what Vancouver writes over a picture', vancouverView, [
+  ['North', 'looking north'],
+  ['South East', 'looking south-east'],
+  ['Northeast', 'looking north-east'],
+  ['South - Main St', 'Main St, looking south'],
+  ['Georgia St east', 'Georgia St, looking east'],
+  ['West Approach', 'west approach'],
+  ['', ''],
 ]);
 same(
   'what Oregon says in the name of a file',
   [
     oregonView('I-84 at Pendleton 215.85 WB_pid4934.jpg', 'I-84 at Pendleton'),
     oregonView('Exit162 162 NB_pid1.jpg', 'I-5 at Exit 162'),
+    oregonView('I-84 at Pendleton 215.69W_pid4942.jpg', 'I-84 at Pendleton MP215.69'),
+    oregonView('I-84 at LaddCrk270E_pid4511.jpg', 'I-84 at Ladd Creek'),
+    oregonView('I-5 at Siskiyou MP6.87NB_pid4698.jpg', 'I-5 at Siskiyou'),
+    oregonView('I-5 at Siskiyou 10S_pid4702.jpg', 'I-5 at Siskiyou'),
+    oregonView('I-5 at Hoefer Dr South_pid5189.jpg', 'I-5 at Dever Conner'),
+    oregonView('ORE22 at Butler HillWB_pid1.jpg', 'OR22 at Butler Hill'),
+    oregonView('MyrtleCreekN_pid2.JPG', 'I-5 at Myrtle Creek'),
+    oregonView('I-5 at OR_pid3.jpg', 'I-5'),
     oregonView('plain.jpg', 'I-5'),
   ],
-  ['mile 215.85, westbound', 'northbound', ''],
+  [
+    'mile 215.85, westbound',
+    'northbound',
+    'looking west',
+    'mile 270, looking east',
+    'mile 6.87, northbound',
+    'mile 10, looking south',
+    'looking south',
+    'westbound',
+    'looking north',
+    '',
+    '',
+  ],
 );
 {
   const say = { 1: 'looking north', 2: 'looking south', 3: 'deck', 4: 'deck', 5: 'looking east' };
@@ -537,6 +587,63 @@ same(
       x => x[0],
     ),
     ['A, looking north', 'A, looking south', 'B', 'B', 'C'],
+  );
+  const more = {
+    1: ['looking north', 'mile 1'],
+    2: ['looking north', 'mile 2'],
+    3: ['looking south', 'mile 3'],
+    4: [undefined, 'mile 4'],
+    5: [undefined, 'mile 5'],
+  };
+  same(
+    'the second thing an owner says is only used where the first one is not enough',
+    toldApart(['1', '2', '3'].map(n => cam('A', n, 0)).concat(['4', '5'].map(n => cam('B', n, 0))), x => more[x[3]]).map(
+      x => x[0],
+    ),
+    ['A, looking north, mile 1', 'A, looking north, mile 2', 'A, looking south', 'B, mile 4', 'B, mile 5'],
+  );
+  same(
+    'names that differ only in capitals, points and spaces are one name to a reader',
+    numbered(
+      toldApart(
+        [
+          cam('I-280: Just south of Cesar Chavez', '1', 0),
+          cam('I-280: Just South Of Cesar Chavez', '2', 0),
+          cam('US 30 (Quill Ave)', '3', 0),
+          cam('US 30 (Quill Ave.)', '4', 0),
+          cam('US 30 mile 1.5', '5', 0),
+          cam('US 30 mile 15', '6', 0),
+        ],
+        x => say[x[3]],
+      ),
+    ).map(x => x[0]),
+    [
+      'I-280: Just south of Cesar Chavez, looking north',
+      'I-280: Just South Of Cesar Chavez, looking south',
+      'US 30 (Quill Ave) (1 of 2)',
+      'US 30 (Quill Ave.) (2 of 2)',
+      'US 30 mile 1.5',
+      'US 30 mile 15',
+    ],
+  );
+}
+{
+  const at = (name, la, lo, by = 0) => [name, la, lo, `${la} ${lo}`, by];
+  same(
+    'two of one name that stand apart are told by where they stand, others keep their name',
+    byPlace([
+      at('A', 43.6508, -79.387),
+      at('A', 43.6507, -79.3862),
+      at('B', 30.2477, -97.804),
+      at('B', 30.2511, -97.8066),
+      at('C', 40, -80),
+      at('C', 40.0001, -80),
+      at('D', 40, -80),
+      at('D', 41, -80),
+      at('D', 42, -80),
+      at('A', 50, -80, 1),
+    ]).map(x => x[0]),
+    ['A, the western one', 'A, the eastern one', 'B, the southern one', 'B, the northern one', 'C', 'C', 'D', 'D', 'D', 'A'],
   );
 }
 same(

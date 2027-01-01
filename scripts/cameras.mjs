@@ -3,8 +3,10 @@
 import fs from 'node:fs/promises';
 import { pictures, silent } from './camera-check.mjs';
 import {
+  byPlace,
   california,
   indiana,
+  indianaView,
   iowa,
   iowaView,
   isCode,
@@ -17,6 +19,7 @@ import {
   roadSide,
   thai,
   toldApart,
+  vancouverView,
 } from './camera-names.mjs';
 import { DAY, csvObjects, get, inParts, placed, plain, r, sleep, table } from './helpers.mjs';
 import { STATES, km } from '../js/core/geo.js';
@@ -56,7 +59,7 @@ const caltrans = d => async () =>
  * view with video becomes a row. A camera without video gives one row with its first picture.
  */
 const castle =
-  (state, { video = true } = {}) =>
+  (state, { video = true, view } = {}) =>
   async () => {
     const fresh = (v, days) => !v.imageTimestamp || Date.now() - v.imageTimestamp < days * DAY;
     return (
@@ -66,8 +69,12 @@ const castle =
         .flatMap(c => {
           const at = place(c.location.latitude, c.location.longitude),
             { routeId: road, cityReference: town } = c.location,
+            mile = c.location.linearReference,
             // the codes of Indiana hold the road and the mile already
             where = isDevice(c.name) ? '' : [!c.name.includes(road) && road, plain(town)].filter(Boolean).join(', '),
+            // Colorado writes the number of the camera into its addresses, such as ".../025S21695CAM1ML2/playlist.m3u8"
+            nth = v => v.url.match(/\dCAM(\d)/)?.[1],
+            says = v => [view?.(c.name) || where, mile && `mile ${r(mile, 1)} on ${road}`, nth(v) && `camera ${nth(v)}`],
             live = video ? c.views.filter(v => v.type === 'WMP' && /\.m3u8$/.test(v.url)) : [];
           if (live.length)
             return live.map(v => [
@@ -75,11 +82,12 @@ const castle =
               ...at,
               fresh(v, 1) ? v.videoPreviewUrl : '',
               v.url,
-              where,
+              says(v),
             ]);
           // a picture that has not changed for a week belongs to a camera that is off
-          const still = c.views.map(v => fresh(v, 7) && https(v.type === 'WMP' ? v.videoPreviewUrl : v.url)).find(Boolean);
-          return still ? [[title(c.name), ...at, still, '', where]] : [];
+          const shot = v => fresh(v, 7) && https(v.type === 'WMP' ? v.videoPreviewUrl : v.url),
+            still = c.views.find(shot);
+          return still ? [[title(c.name), ...at, shot(still), '', says(still)]] : [];
         })
     );
   };
@@ -259,7 +267,11 @@ export const ROADS = [
           ...place(f.geometry?.y, f.geometry?.x),
           f.attributes.ImageURL,
           '',
-          looking(f.attributes.CompassDirection),
+          [
+            looking(f.attributes.CompassDirection),
+            // "005vc00237.jpg" stands at mile 2.37 of Interstate 5
+            (m => m && `mile ${m[1] / 100}`)(f.attributes.ImageURL?.match(/\/\d{3}vc(\d{5})\.jpg$/)),
+          ],
         ])
         // the cameras of Oregon near the border and the one of Seattle come from their owners
         .filter(x => !/^https?:\/\/(www\.)?(tripcheck\.com|seattle\.gov)\//i.test(x[3])),
@@ -318,11 +330,19 @@ export const ROADS = [
     run: async () => {
       const xml = await get('https://trafficnz.info/service/traffic/rest/4/cameras/all', { as: 'text' });
       return (xml.match(/<camera>[\s\S]*?<\/camera>/g) || [])
-        .map(b => b.replace(/<(journey|journeyLeg|region|way)>[\s\S]*?<\/\1>/g, ''))
+        .map(b => b.replace(/<(journey|journeyLeg|way)>[\s\S]*?<\/\1>/g, ''))
         .filter(b => b.includes('<offline>false<') && b.includes('<underMaintenance>false<'))
         .map(b => {
-          const tag = k => b.match(new RegExp(`<${k}>([^<]*)</${k}>`))?.[1];
-          return [title(tag('name')), ...place(tag('latitude'), tag('longitude')), 'https://trafficnz.info' + tag('imageUrl')];
+          const region = b.match(/<region>[\s\S]*?<name>([^<]*)</)?.[1],
+            own = b.replace(/<region>[\s\S]*?<\/region>/, ''),
+            tag = k => own.match(new RegExp(`<${k}>([^<]*)</${k}>`))?.[1];
+          return [
+            title(tag('name')),
+            ...place(tag('latitude'), tag('longitude')),
+            'https://trafficnz.info' + tag('imageUrl'),
+            '',
+            [title(region), looking(tag('direction')?.replace(/bound$/, ''))],
+          ];
         });
     },
   },
@@ -336,6 +356,8 @@ export const ROADS = [
         title(x.Skyring || x.Myndavel),
         ...place(x.Breidd, x.Lengd),
         x.Slod,
+        '',
+        title(x.Myndavel),
       ]),
   },
   { name: 'Minnesota DOT', area: 'Minnesota', land: US, pace: 300, run: castle('mn') },
@@ -350,7 +372,7 @@ export const ROADS = [
         .map(x => [title(x.location.replace(/_/g, ' ')), ...place(x.y, x.x), '', x.html]),
   },
   { name: 'Colorado DOT', area: 'Colorado', land: US, pace: 120, run: castle('co') },
-  { name: 'Indiana DOT', area: 'Indiana', land: US, pace: 300, say: indiana, run: castle('in') },
+  { name: 'Indiana DOT', area: 'Indiana', land: US, pace: 300, say: indiana, run: castle('in', { view: indianaView }) },
   // the video of Kansas needs a pass that ends after five minutes
   { name: 'Kansas DOT', area: 'Kansas', land: US, pace: 120, run: castle('ks', { video: false }) },
   { name: 'Nebraska DOT', area: 'Nebraska', land: US, pace: 300, run: castle('ne') },
@@ -458,7 +480,7 @@ export const ROADS = [
             ...place(l.latitude, l.longitude),
             snapshotImageUrl,
             '',
-            roadSide(l.direction),
+            [roadSide(l.direction), l.linearReference && `mile ${l.linearReference}`],
           ];
         }),
   },
@@ -559,7 +581,10 @@ export const ROADS = [
           ...place(tag('latitude'), tag('longitude')),
           tag('deviceUrl'),
           '',
-          tag('roadDestination') && `towards ${tag('roadDestination')}`,
+          [
+            tag('roadDestination') && `towards ${tag('roadDestination')}`,
+            { positive: 'side of rising km', negative: 'side of falling km' }[tag('tpegDirectionRoad')],
+          ],
         ];
       }),
   },
@@ -590,7 +615,7 @@ export const ROADS = [
       )
         .filter(x => !/(provided|courtesy|supplied|owned|operated)/i.test(plain(x.credit)))
         .map(x => [
-          title(x.caption || x.camName).replace(/\.$/, ''),
+          title(x.caption || x.camName).replace(/[.*\s]+$/, ''),
           ...place(x.latitude, x.longitude),
           x.links_imageURL?.replace(/^http:/, 'https:'),
         ]),
@@ -608,13 +633,23 @@ export const ROADS = [
         list.map(async x => {
           const page = https(x.url?.replace(/^http:/, 'https:')),
             html = page && (await get(page, { as: 'text', tries: 2 }).catch(() => (lost++, '')));
-          return [...(html || '').matchAll(/<img[^>]*\ssrc="(cameraimages\/[^"]+)"[^>]*>/gi)].map(([tag, src]) => {
-            const side = (tag.match(/\salt="[^"]*\b(North|South|East|West)"/i) ||
-              src.match(/(North|South|East|West)\.\w+$/i))?.[1];
+          // over each picture stands what it shows; the words for the blind in the picture itself are sometimes those of its neighbour
+          return [
+            ...(html || '').matchAll(
+              /(?:<strong>([^<]*)<\/strong>(?:(?!<strong>|<img)[^])*)?<img[^>]*\ssrc="(cameraimages\/[^"]+)"/gi,
+            ),
+          ].map(([, says, src]) => {
+            const [, file, side] = src.match(/([^/]+?)(North|South|East|West)?\.\w+$/i),
+              // where two pictures look the same way, the file ends in the street: "Marine4141stEast.jpg", "Marine41MarineEast.jpg"
+              street = title(x.name)
+                .split(/ and | & /)
+                .find(s => s.split(' ').some(w => w.length > 2 && file.endsWith(w)));
             return [
-              title(x.name) + (side ? `, ${looking(side)}` : ''),
+              [title(x.name), vancouverView(title(says) || side)].filter(Boolean).join(', '),
               ...place(x.geo_point_2d?.lat, x.geo_point_2d?.lon),
               new URL(src, page).href,
+              '',
+              street && `on ${street}`,
             ];
           });
         }),
@@ -653,18 +688,20 @@ export async function roadCameras({ prev, extra }) {
     land: ROADS.map(o => o.land),
     pace: ROADS.map(o => o.pace || 0),
     rows: numbered(
-      rows
-        .flatMap(x => {
-          const [name, la, lo, pic, by, live] = x;
-          if (!dark.has(pic)) {
-            const end = [live || '', off.has(live) ? 1 : 0, day.get(pic) || ''];
-            while (end.length && !end.at(-1)) end.pop();
-            return [[name, la, lo, pic, by, ...end]];
-          }
-          // the picture shows nothing: the camera stays if its video plays (the clips of London show the same as its pictures)
-          return on.has(live) ? [[name, la, lo, '', by, live]] : [];
-        })
-        .filter(x => x[3] || !x[6]),
+      byPlace(
+        rows
+          .flatMap(x => {
+            const [name, la, lo, pic, by, live] = x;
+            if (!dark.has(pic)) {
+              const end = [live || '', off.has(live) ? 1 : 0, day.get(pic) || ''];
+              while (end.length && !end.at(-1)) end.pop();
+              return [[name, la, lo, pic, by, ...end]];
+            }
+            // the picture shows nothing: the camera stays if its video plays (the clips of London show the same as its pictures)
+            return on.has(live) ? [[name, la, lo, '', by, live]] : [];
+          })
+          .filter(x => x[3] || !x[6]),
+      ),
     ),
   };
 }

@@ -214,9 +214,9 @@ export function intelTab(id) {
         btn('Look in the news', () => elsewhereAsk('newsint', '', text), 'sm'),
       );
   /** Searches for the thing that a number belongs to. Of a company the number gives the name first, and then all know it. */
-  async function numbered(text, ids, why = '') {
-    const no = numberOf(text);
-    if (no.kind !== 'org') return res.run(no.kind, no.label, ids, { why, given: no.facts });
+  async function numbered(text, ids, why = '', no = numberOf(text)) {
+    if (no.kind !== 'org')
+      return res.run(no.kind, no.label, ids, { why: [why, no.note].filter(Boolean).join(' '), given: no.facts });
     say.textContent = `This is ${no.what}. Asking whose it is…`;
     say.hidden = false;
     try {
@@ -240,7 +240,7 @@ export function intelTab(id) {
         const to = elsewhere(id, cur, text);
         if (to?.bad)
           return tell(
-            `“${text.slice(0, 60)}” is not right for the search “${cur[1]}”. It should look like ${SAMPLE[cur[0]]}. Nothing was asked.`,
+            `“${text.slice(0, 60)}” is not right for the search “${cur[1]}”. It should look like ${SAMPLE[cur[0]]}.${cur[0] === 'vehicle' ? ` This has ${plural(text.replace(/^VIN\b|[^\p{L}\p{N}]/giu, '').length, 'character')}.` : ''} Nothing was asked.`,
             instead(text),
           );
         if (to) {
@@ -257,7 +257,8 @@ export function intelTab(id) {
         if (!ck.some(c => c[1].checked)) return toast('Tick at least one source.');
         tell('');
         const ids = ck.filter(c => c[1].checked).map(c => c[0]);
-        if (numberOf(text)?.kind === cur[0]) return numbered(text, ids);
+        const no = numberOf(text) || (cur[0] === 'vehicle' ? numberOf('VIN ' + text) : null);
+        if (no?.kind === cur[0]) return numbered(text, ids, '', no);
         res.run(cur[0], clean(cur[0], text), ids, { why: byName(cur, text) });
       };
     count = () => {

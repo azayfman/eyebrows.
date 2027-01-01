@@ -1,5 +1,6 @@
 import { fold } from '../core/dom.js';
 import { parseCoords } from '../core/coords.js';
+import { byCode } from './wmi.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
 // What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
@@ -287,7 +288,6 @@ export function guess(text) {
   if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s)) return 'place';
   if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
   if (isPhone(s)) return 'phone';
-  if (isVin(s)) return 'vehicle';
   if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
   // "node.js" is the name of a thing more often than that of a file
   if (FILES.test(s) && !/\s/.test(s)) return /\.(?:js|ts|jsx|tsx|css|php|asp|jsp)$/i.test(s) ? 'topic' : 'document';
@@ -363,24 +363,32 @@ export function numberOf(text) {
     s === u
   )
     return { kind: 'flight', label: x[1] + x[2], facts: {}, what: 'a flight number' };
+  if ((x = vinOf(s)))
+    return {
+      kind: 'vehicle',
+      label: x.vin,
+      facts: x.as ? { 'Typed as': s } : {},
+      what: 'a vehicle number',
+      note: x.as && `Read as ${x.vin}: ${x.as}, because a vehicle number never has the letters I, O and Q.`,
+    };
   return null;
 }
 /** What a typed text is put on the graph as: { kind, label, facts }. kind: when the person chose it. */
 export const read = (text, kind = guess(text)) => {
-  const no = numberOf(refang(String(text)));
+  const no = numberOf(refang(String(text))) || (kind === 'vehicle' && vinOf(text, true) ? numberOf('VIN ' + text) : null);
   return no?.kind === kind ? { kind, label: no.label, facts: no.facts } : { kind, label: text };
 };
 /* Kinds that a text shows by its form alone. */
 const CERTAIN = new Set('domain url ip asn email phone vehicle crypto cve hash vessel flight account'.split(' '));
 /**
- * What a text can be looked up as, the likeliest first: { sure, kinds, label }. Every search box of the app that takes more than
- * one kind of thing asks here. sure: its form leaves no doubt.
+ * What a text can be looked up as, the likeliest first: { sure, kinds, label, note }. Every search box of the app that takes more than
+ * one kind of thing asks here. sure: its form leaves no doubt. note: a sentence about what was read into it.
  */
 export function ways(text) {
   const s = refang(String(text).trim()),
     kind = guess(s),
     { label } = read(s, kind);
-  if (CERTAIN.has(kind) || numberOf(s)) return { sure: true, kinds: [kind], label };
+  if (CERTAIN.has(kind) || numberOf(s)) return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
   const one = !/\s/.test(s),
     able = [...(kind === 'topic' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k => valid(k, clean(k, s)));
   return { sure: false, kinds: [...new Set(able)], label };
@@ -406,9 +414,26 @@ export const vinChecks = s => {
     [...s.toUpperCase()].reduce((a, c, i) => a + VIN_VALUE[c] * [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2][i], 0) % 11;
   return s[8].toUpperCase() === (sum === 10 ? 'X' : String(sum));
 };
-function isVin(s) {
-  if (!/^[A-HJ-NPR-Z\d]{13}\d{4}$/i.test(s) || !/[A-Z]/i.test(s)) return false;
-  return s === s.toUpperCase() ? /^[A-Z\d]{2,3}/.test(s) && /[A-Z]/.test(s.slice(0, 8)) : vinChecks(s);
+/**
+ * A vehicle number as people copy it, with spaces, dashes or “VIN:” in front, and with I, O or Q where a 1 or 0 belongs: those three
+ * letters never occur in one. { vin, as: what was read into it } or null. sure: it is said to be one, so only its form counts.
+ */
+function vinOf(text, sure = false) {
+  const s = String(text).trim(),
+    bare = s.replace(/^(?:VIN|FIN|chassis)(?:[\s-]*(?:no|nr|number|code))?[\s.:#-]+/i, ''),
+    whole = bare.replace(/[\s.-]/g, ''),
+    vin = whole.toUpperCase().replace(/I/g, '1').replace(/[OQ]/g, '0');
+  if (!/^[A-Z\d]{17}$/.test(vin) || !/[A-Z]/.test(vin) || !/\d/.test(whole)) return null;
+  const had = [...new Set(whole.toUpperCase().match(/[IOQ]/g))],
+    as = had.map(c => `the letter ${c} as ${c === 'I' ? 'a 1' : 'a zero'}`).join(' and '),
+    found = { vin, as };
+  if (sure || bare !== s) return found;
+  if (!/\d{4}$/.test(vin)) return null;
+  const big = whole === whole.toUpperCase();
+  if (whole === s && !as) return (big ? /[A-Z]/.test(vin.slice(0, 8)) : vinChecks(vin)) ? found : null;
+  // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
+  const known = !!byCode(vin).land && (whole.match(/\d/g) || []).length > 4;
+  return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
 }
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
@@ -475,9 +500,7 @@ export const clean = (k, text) => {
     case 'aircraft':
       return s.toUpperCase();
     case 'vehicle':
-      return /^[A-HJ-NPR-Z\d][A-HJ-NPR-Z\d\s-]{15,}$/i.test(s) && s.replace(/[\s-]/g, '').length === 17
-        ? s.replace(/[\s-]/g, '').toUpperCase()
-        : s;
+      return vinOf(s, true)?.vin ?? s;
     default:
       return s;
   }

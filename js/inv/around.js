@@ -257,8 +257,9 @@ const MODES = [
   [1, 'Usual'],
   [3, 'Wider'],
 ];
-/** Opens the map at the place, with this layer switched on. */
+/** Opens the map at the place, with this layer switched on. Where the reader is never stands in an address: Crime offers it then. */
 async function show(r, at) {
+  if (CRIME[r.id] && at.own) return void (location.hash = '#/map/crime');
   if (CRIME[r.id])
     return void (location.hash = `#/map/crime/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
   const open = new Promise(go => addEventListener('hb:shown', go, { once: true }));
@@ -295,8 +296,11 @@ export function aroundTab() {
     if (p.country) return void (said.textContent = `${p.name} is a whole country. Type a town or an address in it.`);
     stop.abort();
     const { signal } = (stop = new AbortController());
-    at = { name: p.name, sub: p.sub, lat: p.lat, lon: p.lon };
+    // the publishers are asked about a spot within some hundred metres of the reader, not about the door, as in Crime
+    const near = x => (p.own ? +x.toFixed(3) : x);
+    at = { name: p.name, sub: p.sub, lat: near(p.lat), lon: near(p.lon), own: p.own };
     goHere(at, 'around');
+    offer();
     rows = [];
     busy = true;
     draw();
@@ -323,8 +327,11 @@ export function aroundTab() {
     draw();
   }
   const placed = o => {
-    const label = [at.name, at.sub].filter(Boolean).join(', ');
-    return G.add('place', /^-?\d/.test(at.name) ? at.name : label, { lat: at.lat, lon: at.lon, by: 'You', ...o });
+    let label = [at.name, at.sub].filter(Boolean).join(', ');
+    if (/^-?\d/.test(at.name)) label = at.name;
+    // "your pin 12 km from Oslo" means nothing in a case a year later
+    if (/^your /.test(at.name)) label = `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}`;
+    return G.add('place', label, { lat: at.lat, lon: at.lon, by: 'You', ...o });
   };
   /** Puts the place into the case with what these rows say about it. */
   async function save(l, each) {
@@ -478,13 +485,12 @@ export function aroundTab() {
     saveAll.hidden = busy || !has.length;
   }
   const saveAll = btn('Save all numbers to case', () => save(rows.filter(r => !r.err)), 'sm', { hidden: true });
+  /* a button for the place that was looked at in another part of the app, also when that was after the last look around here */
   const offer = () => {
-    const p = here();
-    set(
-      start,
-      !at &&
-        p && btn(`Start at ${p.own ? 'your location' : p.name || 'the place on the map'}`, () => go({ ...p, name: p.own ? 'Your location' : p.name || `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}` }), 'sm'), // prettier-ignore
-    );
+    const p = here(),
+      name = p?.own ? 'your location' : p?.name,
+      shown = at && p && (p.by === 'around' || (at.lat === p.lat && at.lon === p.lon));
+    set(start, p && !shown && btn(`Start at ${name}`, () => go({ ...p, name }), 'sm'));
   };
   const el = h(
     'div',

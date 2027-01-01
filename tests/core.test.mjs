@@ -282,7 +282,9 @@ const { base, close } = await serve(),
     H.goHere({ lat: 'x', lon: 1 }, 'map');
     off();
     H.goHere({ lat: 41.9, lon: -87.6, name: 'Chicago, north' }, 'map');
-    return { ...out, heard, here: H.here().name };
+    out.here = H.here().name;
+    H.goHere({ lat: 35.607, lon: 36.442, name: '' }, 'geoint');
+    return { ...out, heard, bare: H.here().name };
   });
   check(
     'lengths, speeds and temperatures in metric',
@@ -295,6 +297,7 @@ const { base, close } = await serve(),
     r.mi,
   );
   check('the place one looks at is passed on', r.none === null && r.heard === 1 && r.here === 'Chicago, north', r);
+  check('one without a name is called by its position', r.bare === '35.60700, 36.44200', r.bare);
   await ctx.close();
 }
 /* dates west of London */

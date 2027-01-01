@@ -883,6 +883,30 @@ check(
       way.length,
     );
     await p.getByRole('button', { name: 'Stop measuring' }).click();
+    // and so does a line of a file, here from London to Tokyo, which is shown whole
+    await side.getByRole('tab', { name: 'Import' }).click();
+    await load('far.geojson', geo({ type: 'LineString', coordinates: [[-0.13, 51.51], [139.69, 35.69]] })); // prettier-ignore
+    await sees(side, /far\.geojson/);
+    check(
+      'a far line of a file is a curve too, and all of it is in view',
+      await p
+        .waitForFunction(
+          () => {
+            const m = window.geoMap,
+              b = m.getBounds();
+            return !m.isMoving() && b.getNorth() > 71 && b.getSouth() < 35 && b.getWest() < 0 && b.getEast() > 139;
+          },
+          null,
+          { timeout: 15000 * SLOW },
+        )
+        .then(
+          () => true,
+          () => false,
+        ),
+      await p.evaluate(() => window.geoMap.getBounds().toArray()),
+    );
+    await side.getByRole('button', { name: 'Remove far.geojson from the map' }).click();
+    await side.getByRole('tab', { name: 'Sun and shadow' }).click();
   }
   await time.fill('2026-06-21T17:00');
   await time.press('Tab');

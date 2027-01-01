@@ -4,6 +4,7 @@ import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
 import { birthdays, joinedLists, nameKey } from '../scripts/parties.mjs';
 import { euSanctions, separated, ukSanctions, unSanctions, usSanctions } from '../scripts/sanctions.mjs';
+import { readings } from '../js/inv/readings.js';
 import { tooFew } from '../scripts/runner.mjs';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const { check, done } = checks('sanctions');
@@ -135,6 +136,11 @@ check(
       ['a company of the same name, though another one goes by it too', body('US', 'BANK ROSSIYA', { also: ['ROSSIYA JOINT STOCK BANK'] }), body('UK', 'Bank Rossiya'), body('EU', 'Bank Rossiya', { also: ['AB Rossiya'] })],
       ['a company with its form in English and in Russian', body('US', 'JOINT STOCK COMPANY PRIMER AVIA'), body('UK', 'AO Primer Avia'), body('EU', 'Primer Avia PJSC')],
       ['the same tax number under another name', body('US', 'ZAVOD PRIMER', { papers: ['7831000122'] }), body('UK', 'Primer Plant Number Nine', { papers: ['7831000122'] }), body('EU', 'Zavod Primer')],
+      ['a short form in brackets behind the name', body('US', 'PRIMER NETWORK', { why: 'SDGT' }), body('UK', 'Primer Network (PRN)', { why: 'Counter-Terrorism' }), body('EU', 'Primer Network', { why: 'Terrorism' })],
+      ['a short form in front, and the name in brackets', body('US', 'PRIMER BROADCASTING COMPANY'), body('UK', 'PBC (Primer Broadcasting Company)'), body('EU', 'Primer Broadcasting Company (PBC)')],
+      ['a short form that is the one main name', body('US', 'LIBERATION SAMPLES OF EAST PRIMER', { why: 'SDGT' }), body('UK', 'Liberation Samples of East Primer (LSEP)', { why: 'Counter-Terrorism' }), body('EU', 'LSEP', { why: 'Terrorism', also: ['Liberation Samples of East Primer'] })],
+      ['a name that goes on with a part of it', body('US', 'PRIMAS', { why: 'SDGT', also: ['PRIMAS RESISTANCE MOVEMENT'] }), body('UK', 'Primas including the Al-Sample Brigades', { why: 'Counter-Terrorism' }), body('EU', 'Primas, including Primas-Al-Sample', { why: 'Terrorism' })],
+      ['the legal form in brackets', body('US', 'PRIMER SHIPPING LINES'), body('UK', 'Primer Shipping Lines (Limited Liability Company)'), body('EU', 'Primer Shipping Lines (offshore)')],
     ], // prettier-ignore
     apart = [
       ['another tax number', body('US', 'AVTOMATIKA', { papers: ['7831000122'] }), body('EU', 'AVTOMATIKA', { papers: ['7705000011'] })],
@@ -144,10 +150,19 @@ check(
       ['a short name of which nobody knows more', who('US', 'KIM, Chol', { why: 'DPRK' }), who('EU', 'Chol Kim', { why: 'North Korea' })],
       ['a wrong number of the United Nations', who('UN', 'DARYUSH EXAMPLE'), who('UK', 'Azim Sample', { un: 'UN99' })],
       ['a birthday of 1 January, which stands for some time in that year', who('US', 'SALEH, Omar', { dob: '1 Jan 1970' }), who('EU', 'Omar Bakri', { dob: '1 Jan 1970' })],
+      ['a branch in brackets', body('US', 'AL-PRIMER FOUNDATION', { why: 'SDGT' }), body('EU', 'Al-Primer Foundation (Kenya)', { why: 'Terrorism' })],
+      ['two branches', body('US', 'AL-PRIMER FOUNDATION (PAKISTAN BRANCH)', { why: 'SDGT' }), body('EU', 'Al-Primer Foundation (Kenya branch)', { why: 'Terrorism' })],
+      ['a part that another name includes', body('US', 'AL-SAMPLE BRIGADES', { why: 'SDGT' }), body('EU', 'Primas including Al-Sample Brigades', { why: 'Terrorism' })],
+      ['one short form of two names', body('US', 'PRIMER NETWORK (PRN)'), body('EU', 'Plant of River Navigation (PRN)')],
     ]; // prettier-ignore
   apart.find(x => /wrong number/.test(x[0]))[1][5] = 'UN99';
   for (const [what, ...l] of one) check(`one party: ${what}`, parties(...l) === 'US+UK+EU', parties(...l));
   for (const [what, ...l] of apart) check(`two parties: ${what}`, joinedLists(l).length === 2, parties(...l));
+  const both = [body('US', 'PRIMER LEI COMPANY', { why: 'DPRK, BURMA-EO14014' }), body('EU', 'Primer Lei', { why: 'North Korea' }), body('EU', 'Primer Lei Company', { why: 'Myanmar' })]; // prettier-ignore
+  check('one list has it twice for two reasons, and another list has both of them', parties(...both) === 'US+EU+EU', parties(...both)); // prettier-ignore
+  const few = ['1548836', '53568083'],
+    hk = [body('US', 'PRIMER QUAN ELECTRONICS HONGKONG CO', { papers: few }), body('UK', 'Primer Quan Electronics (Hong Kong) Co', { papers: few })]; // prettier-ignore
+  check('two short numbers with the same words of a name', parties(...hk) === 'US+UK', parties(...hk));
   const rivals = [body('US', 'ALMAZ PLANT', { ids: ['Site almaz.example'] }), body('EU', 'Almaz Plant', { ids: ['Site almaz.example'] }), body('EU', 'Almaz Plant', { ids: ['Site other.example'] })]; // prettier-ignore
   check(
     'of two records with one name, the one with the same website is taken',
@@ -208,6 +223,9 @@ const file = JSON.parse(await fs.readFile(path.join(root, 'data/sanctions.json')
     ['Vladimir Putin', /\bputin\b.*vladimir|vladimir.*\bputin\b/i, 'individual'],
     ['Mehr Bank', /^(bank mehr|mehr bank)$/i, 'entity'],
     ['National Iranian Tanker Company', /^national iranian tanker company$/i, 'entity'],
+    ['Hamas', /^hamas\b/i, 'entity'],
+    ['the Haqqani Network', /^haqqani network/i, 'entity'],
+    ['the Liberation Tigers of Tamil Eelam', /^liberation tigers of tamil/i, 'entity'],
   ])
     check(
       `${what} is there once, with all its lists`,
@@ -219,6 +237,17 @@ const file = JSON.parse(await fs.readFile(path.join(root, 'data/sanctions.json')
       twice.set(`${nameKey(r[1])} ${b.day}`, [...(twice.get(`${nameKey(r[1])} ${b.day}`) || []), `${r[0]} ${r[5]}`]);
   const left = [...twice].filter(x => new Set(x[1]).size > 1);
   check('no two entries have one name and one birthday', !left.length, left.slice(0, 5));
+  // two entries of one name that no list has both of, unless the brackets or the tax numbers tell them apart
+  const named = new Map();
+  for (const r of file.data.filter(x => x[2] === 'entity'))
+    for (const n of new Set([r[1], ...readings(r[1]).lead].map(nameKey))) named.set(n, (named.get(n) || new Set()).add(r));
+  const lists = r => [r[0], ...(r[8] || []).map(x => x[0])].map(l => l.slice(0, 2)),
+    pairs = [...named].filter(([, s]) => s.size > 1 && [...s].some(r => [...s].some(q => q !== r && !lists(q).some(l => lists(r).includes(l))))); // prettier-ignore
+  check(
+    'a short form in brackets makes no second entry',
+    pairs.length < 10,
+    pairs.map(x => x[0]),
+  );
 }
 for (const q of ['7406784', 'IMO 7406784', 'IMO7406784', 'imo: 7406784']) {
   const r = await ask(q, { kind: 'vessel' });
@@ -261,6 +290,19 @@ check(
       /OFAC.*UK sanctions list.*EU/.test(full[0].facts.Lists) &&
       /US \d+; .*UK RUS\d+; EU EU\.[\d.]+$/.test(full[0].facts['Record number']),
     full,
+  );
+}
+for (const [q, name, match] of [
+  ['Hamas', /hamas/i, /^Full name$/],
+  ['Haqqani Network', /haqqani/i, /^Full name$/],
+  ['LTTE', /liberation tigers of tamil/i, /^(Full name|Short form in its name)$/],
+]) {
+  const { items } = await ask(q, { kind: 'org' }),
+    hit = items.filter(i => name.test(i.label + i.facts['Also known as']) && match.test(i.facts.Match));
+  check(
+    `“${q}” is found as one entry with the lists of the US, the UK and the EU`,
+    hit.length === 1 && /OFAC.*UK sanctions list/.test(hit[0].facts.Lists) && /EU/.test(hit[0].facts.Lists),
+    items.slice(0, 4).map(i => [i.label, i.facts.Match, i.facts.Lists]),
   );
 }
 {

@@ -138,6 +138,7 @@ const FILES = [
   'js/inv/picture.js',
   'js/inv/questions.js',
   'js/inv/raw.js',
+  'js/inv/readings.js',
   'js/inv/report.js',
   'js/inv/branches.js',
   'js/inv/results.js',

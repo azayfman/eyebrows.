@@ -430,7 +430,7 @@ export function finder(form, input, box, open) {
   }
   async function look() {
     const text = input.value.trim();
-    if (text === done) return; // that is what the list or the search under way is about
+    if (text && text === done) return; // that is what the list or the search under way is about
     const me = ++turn;
     if (text.length < 2) return (box.hidden = true);
     const q = query(text),

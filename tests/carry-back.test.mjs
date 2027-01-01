@@ -105,6 +105,11 @@ for (const [on, opts] of [
   jobs.push(async () => {
     const t = await start(on + ', Crime without a place', '#/map/crime', opts);
     await t.ok('asks for one', () => /Type a place to see/.test(document.querySelector('.crimeboard')?.textContent));
+    const list = () => !!document.querySelector('.crimefind .sugg:not([hidden]) button');
+    await t.p.fill('.crimefind input', 'Denv');
+    await t.ok('offers what begins with the letters', list);
+    await t.p.fill('.crimefind input', '');
+    await t.ok('and closes that list when the box is emptied', () => document.querySelector('.crimefind .sugg').hidden);
     await t.cams('Denver');
     await t.p.goBack();
     await t.ok('begins with the one chosen meanwhile', () => /,Denver$/.test(location.hash));

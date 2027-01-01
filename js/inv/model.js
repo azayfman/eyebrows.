@@ -77,6 +77,25 @@ function same(a, b) {
   const k = Object.keys(a).filter(x => a[x] !== undefined);
   return k.length === Object.keys(b).filter(x => b[x] !== undefined).length && k.every(x => same(a[x], b[x]));
 }
+const MARKS = { updated: 0, saved: 0, rev: 0, checked: 0 };
+/** What a case says, without where things lie by themselves and what is only noted about this copy of it. */
+const gist = c => ({
+  ...c,
+  ...MARKS,
+  cut: 0,
+  jobs: [],
+  log: c.log?.filter(x => !x.mute),
+  nodes: c.nodes?.map(n => ({
+    ...n,
+    vx: undefined,
+    vy: undefined,
+    fx: undefined,
+    fy: undefined,
+    index: undefined,
+    fresh: undefined,
+    ...(!c.hand && { x: undefined, y: undefined }), // put there by hand, a place is part of the work
+  })),
+});
 // moving an item is not an edit when deciding whether a deletion elsewhere should stand
 const edited = (a, b) => {
   const NO = { x: undefined, y: undefined, vx: undefined, vy: undefined, fx: undefined, fy: undefined },
@@ -181,7 +200,16 @@ async function write(c, mine) {
     const saved = await idb.change('cases', mine.id, now => {
       mixed = !!now && (now.rev || 0) !== was.rev;
       const o = mixed ? { ...combine(was.base, mine, now), id: mine.id } : mine;
-      return { ...o, updated: Date.now(), rev: Math.max(now?.rev || 0, was.rev) + 1 };
+      /* "updated" is when its content last changed, not when it was last written: a case that was only opened, or whose picture
+         arranged itself, is no newer than its copy on another device */
+      const old = now || was.base,
+        at = Date.now();
+      return {
+        ...o,
+        updated: old && same(gist(old), gist(o)) ? old.updated || at : at,
+        saved: at,
+        rev: Math.max(now?.rev || 0, was.rev) + 1,
+      };
     });
     seen.set(c, { rev: saved.rev, base: saved });
     c.updated = saved.updated;
@@ -938,9 +966,10 @@ export function pick(ids) {
   emit('sel');
 }
 const LINES = 5000;
-export function log(text, bad) {
+/** Adds a line to the history. mute: it says something about this copy of the case and does not make it a newer one. */
+export function log(text, bad, mute) {
   const c = C();
-  c.log.push({ t: Date.now(), text, bad: !!bad });
+  c.log.push({ t: Date.now(), text, bad: !!bad, ...(mute && { mute }) });
   if (c.log.length > LINES) {
     c.log.splice(0, 500);
     c.cut += 500;
@@ -1183,10 +1212,9 @@ export const eraseCase = async id => {
 const emptyBin = async () => {
   for (const c of await dropped()) if (Date.now() - c.dropped > KEEP) await eraseCase(c.id);
 };
-const MARKS = { updated: 0, rev: 0, checked: 0 };
 /** Whether two saved copies of a case hold the same, whatever order it was written in and by whichever version. */
 export const alike = (a, b) => {
-  const [x, y] = [a, b].map(o => ({ ...without(tidy({ ...blank(), ...copyOf(o) })), ...MARKS }));
+  const [x, y] = [a, b].map(o => gist(without(tidy({ ...blank(), ...copyOf(o) }))));
   return same(x, y);
 };
 /**
@@ -1206,7 +1234,7 @@ export async function putCase(o, how = 'new') {
       name: `${here.name || here.id} (as it was before a file was opened)`,
       dropped: Date.now(),
     });
-    await idb.put('cases', { ...plain, rev: (here.rev || 0) + 1 });
+    await idb.put('cases', { ...plain, saved: Date.now(), rev: (here.rev || 0) + 1 });
     const l = live(c.id);
     if (l) {
       held.delete(c.id);
@@ -1214,7 +1242,7 @@ export async function putCase(o, how = 'new') {
     }
   } else {
     if (here) plain.id = code();
-    await idb.put('cases', { ...plain, rev: 1 });
+    await idb.put('cases', { ...plain, saved: Date.now(), rev: 1 });
   }
   tell({ saved: plain.id });
   emit('cases');
@@ -1225,9 +1253,9 @@ export async function load(o) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
   if (!(await letGo())) return false;
   const c = tidy({ ...blank(), ...copyOf(o) });
-  delete c.rev;
-  delete c.dropped;
+  for (const k of ['rev', 'saved', 'dropped']) delete c[k];
   if (live(c.id) || (await idb.get('cases', c.id))) c.id = code();
+  seen.set(c, { rev: 0, base: copyOf(c) }); // it is as old as it says, until something in it changes
   swap(c);
   touch();
   return true;
@@ -1239,7 +1267,7 @@ export const start = () =>
     for (const d of drafts()) {
       // the page was closed before these changes reached the database
       const now = await idb.get('cases', d.c.id).catch(() => null),
-        mixed = now && (now.rev || 0) !== d.rev ? (d.at > (now.updated || 0) ? combine(null, d.c, now) : null) : d.c;
+        mixed = now && (now.rev || 0) !== d.rev ? (d.at > (now.saved || now.updated || 0) ? combine(null, d.c, now) : null) : d.c;
       if (!mixed) {
         dropDraft(d.c.id);
         continue;

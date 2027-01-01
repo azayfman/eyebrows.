@@ -52,6 +52,36 @@ export function unpack(buffer) {
   }
   return out;
 }
+/** The same columns from rows of data/asteroids.json: [name, e, a, i, node, perihelion, anomaly, epoch (Julian day), H, km, moid, class]. */
+export function columns(rows, codeOf) {
+  const n = rows.length,
+    epoch = n ? rows[0][7] - 2451545 : 0,
+    f = {
+      n,
+      epoch,
+      code: Uint32Array.from(rows, codeOf),
+      m: new Float64Array(n),
+      p: new Float32Array(3 * n),
+      q: new Float32Array(3 * n),
+    };
+  Object.assign(f, {
+    a: Float32Array.from(rows, r => r[2]),
+    e: Float32Array.from(rows, r => r[1]),
+    H: Float32Array.from(rows, r => r[8] ?? 25),
+    size: Uint16Array.from(rows, r => (r[9] ? Math.round(3000 * Math.log2(r[9] * 1000)) : 0)),
+    spin: new Uint16Array(n),
+    albedo: new Uint8Array(n),
+    sort: Uint8Array.from(rows, r => (CLASSES.indexOf(r[11]) + 12) % 12),
+  });
+  rows.forEach(([, , a, i, node, peri, m, jd], k) => {
+    const [cw, co, ct] = [peri, node, i].map(x => Math.cos(x * RAD)),
+      [sw, so, st] = [peri, node, i].map(x => Math.sin(x * RAD));
+    f.m[k] = m * RAD + Math.sqrt(GM / a ** 3) * (epoch - (jd - 2451545));
+    f.p.set([cw * co - sw * so * ct, cw * so + sw * co * ct, sw * st], 3 * k);
+    f.q.set([-sw * co - cw * so * ct, -sw * so + cw * co * ct, cw * st], 3 * k);
+  });
+  return f;
+}
 /** Eccentric anomaly from the mean anomaly, for closed orbits. */
 export function kepler(m, e) {
   m -= Math.round(m / TAU) * TAU;

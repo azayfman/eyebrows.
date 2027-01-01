@@ -1,7 +1,7 @@
 import { num, day, plural, regionName, usd } from '../core/dom.js';
 import { Q, plain, mentions, short } from './ask.js';
 import { siteOf, bare } from './kinds.js';
-import { may, PICK, sameOrg, core } from './companies.js';
+import { may, PICK, sameOrg, core, stateLaw } from './companies.js';
 // Company registers, and records of courts and offices, that let a page read them.
 const caps = s =>
   String(s || '')
@@ -316,7 +316,7 @@ const STATES = [
         no: x.dos_id,
         place: x.county && x.county + ' County',
         since: x.initial_dos_filing_date?.slice(0, 10),
-        facts: { 'Set up under the law of': x.jurisdiction, Form: x.entity_type?.toLowerCase() },
+        facts: { 'Set up under the law of': stateLaw(x.jurisdiction), Form: x.entity_type?.toLowerCase() },
         url: 'https://apps.dos.ny.gov/publicInquiry/',
       })),
     }),
@@ -367,7 +367,7 @@ const STATES = [
           place: line(x.principaladdress1, x.principalcity, x.principalstate),
           since: x.entityformdate?.slice(0, 10),
           closed: end || (/^(good standing|exists)$/i.test(x.entitystatus) ? '' : x.entitystatus),
-          facts: { 'Set up under the law of': x.jurisdictonofformation },
+          facts: { 'Set up under the law of': stateLaw(x.jurisdictonofformation) },
           url: 'https://www.sos.state.co.us/biz/BusinessEntityDetail.do?masterFileId=' + Q(x.entityid),
         };
       }),
@@ -396,7 +396,7 @@ const STATES = [
           no: x.registry_number,
           place: line(x.address, x.city, x.state),
           since: x.registry_date?.slice(0, 10),
-          facts: { 'Set up under the law of': x.jurisdiction, Form: x.entity_type?.toLowerCase() },
+          facts: { 'Set up under the law of': stateLaw(x.jurisdiction), Form: x.entity_type?.toLowerCase() },
           url:
             'https://egov.sos.state.or.us/br/pkg_web_name_srch_inq.do_name_srch?p_regist_nbr=' +
             Q(x.registry_number) +

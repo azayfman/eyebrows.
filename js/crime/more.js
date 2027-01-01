@@ -386,6 +386,12 @@ const road = t =>
     .replace(/^\d+ Mm(\d+) ([NSEW]) \w+ ([\d.]+)$/i, 'Route $1 $2, mile $3')
     .replace(/\bI(\d+)\b/gi, 'I-$1')
     .replace(/\b(SR|US)(\d+)\b/gi, (_, a, n) => `${a.toUpperCase()} ${n}`)
+    // "I-10 W Eo / Wabash Ave" is on the lanes to the west, and east of that avenue
+    .replace(
+      / (?:([nsew])o \/|\/ ([nsew])o) /gi,
+      (_, a, b) => `, ${{ n: 'north', s: 'south', e: 'east', w: 'west' }[(a || b).toLowerCase()]} of `,
+    )
+    .replace(/\bcon$/i, 'connector')
     .replace(/\bofr\b/gi, 'off-ramp')
     .replace(/\bonr\b/gi, 'on-ramp')
     .replace(/\bjso\b/gi, 'just south of')

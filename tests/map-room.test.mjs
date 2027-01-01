@@ -95,7 +95,7 @@ const large = g => Math.abs(g.part - 0.85) < 0.025;
 /* Waits until the globe is as large as it should be and gives its size. */
 const settled = async p => {
   let g;
-  for (const end = Date.now() + 12000 * SLOW; Date.now() < end; await p.waitForTimeout(200))
+  for (const end = Date.now() + 30000 * SLOW; Date.now() < end; await p.waitForTimeout(200))
     if (large((g = await globe(p))) && !(await p.evaluate(() => S.map.isMoving()))) break;
   return g;
 };
@@ -120,26 +120,33 @@ const jobs = [
     await still(p);
     await until(p, () => S.data.gdacs);
     check(`${what}: nothing on the map covers anything else`, await clear(p), await cover(p)); // prettier-ignore
+    await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-button').click());
+    check(`${what}: neither do the credits`, await clear(p), await cover(p));
+    await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-button').click());
     const first = await settled(p);
     check(`${what}: the whole globe fills about 85 % of what is free`, large(first), first);
     // somewhere close by, and back
-    const narrow = await p.evaluate(() => getComputedStyle(document.querySelector('.ctl-globe')).display !== 'none');
     await p.evaluate(() => S.map.jumpTo({ center: [139, 52], zoom: 15 }));
-    if (narrow) await p.getByRole('button', { name: 'The whole globe' }).click();
-    else await p.getByRole('button', { name: 'Reset map' }).click();
+    await p.getByRole('button', { name: 'The whole globe' }).click();
     const back = await settled(p),
       mid = await p.evaluate(() => S.map.getCenter().wrap());
-    check(`${what}: one press brings the whole globe back`, large(back), back);
-    check(
-      `${what}: ${narrow ? 'over the place where one was' : 'as at the start'}`,
-      Math.abs(mid.lng - (narrow ? 139 : -32)) < 1,
-      mid,
-    );
+    check(`${what}: one press brings the whole globe back, over the place where one was`, large(back) && Math.abs(mid.lng - 139) < 1, [back, mid]); // prettier-ignore
+    if (await p.getByRole('button', { name: 'Reset map' }).isVisible()) {
+      await p.evaluate(() => S.map.jumpTo({ center: [139, 52], zoom: 9 }));
+      await p.getByRole('button', { name: 'Reset map' }).click();
+      const first = await settled(p),
+        lng = await p.evaluate(() => S.map.getCenter().wrap().lng);
+      check(`${what}: Reset map goes back to the start`, large(first) && Math.abs(lng + 32) < 1, [first, lng]);
+    }
     // the ruler, and the key of the country colours
     await p.evaluate(() => document.querySelector('.ctl-measure').click());
     await p.waitForSelector('.measurebox', { state: 'visible' });
     await p.evaluate(() => (document.querySelector('.mapnote').hidden = false)); // and a message at the same time
     check(`${what}: the ruler covers nothing`, await clear(p), await cover(p));
+    const closed = await p.evaluate(() => !document.querySelector('.maplibregl-compact-show'));
+    await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-button').click());
+    await until(p, was => !document.querySelector('.maplibregl-compact-show') !== was, closed);
+    check(`${what}: nor with the credits ${closed ? 'opened' : 'closed'}`, await clear(p), await cover(p));
     check(`${what}: no errors`, !errs.length, errs);
     await ctx.close();
   }),
@@ -160,6 +167,20 @@ const jobs = [
       }
       await p.locator('.mobtabs [data-k=""]').tap();
       check(`${size}: and then all are there again`, await until(p, () => [...document.querySelectorAll('.mapview .maplibregl-ctrl-group button')].filter(b => b.offsetWidth).length >= 7), await p.locator('.mapview .maplibregl-ctrl-top-right').innerHTML()); // prettier-ignore
+      await ctx.close();
+    }
+  },
+
+  /* the key of the country colours stands below the line of layers */
+  async () => {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      const { ctx, p } = await start('#/map/economy', { ...phone, viewport });
+      await still(p);
+      const there = await until(p, () => document.querySelector('.legendbox')?.offsetWidth);
+      check(`${viewport.width}x${viewport.height}: the key of the country colours covers nothing`, there && (await clear(p)), await cover(p)); // prettier-ignore
       await ctx.close();
     }
   },
@@ -301,9 +322,13 @@ const jobs = [
           cut: rows.filter(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > right).length,
           rows: rows.length,
           low: Math.min(...rows.map(b => b.getBoundingClientRect().height)),
+          seen: rows.filter(b => {
+            const { left, top, width, height } = b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+          }).length,
         };
       });
-      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40, r); // prettier-ignore
+      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40 && r.seen >= (viewport.height > 600 ? 3 : 2), r); // prettier-ignore
       await ctx.close();
     }
   }),

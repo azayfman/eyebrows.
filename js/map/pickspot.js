@@ -8,7 +8,7 @@ export function spotAsker(map, changed) {
     words = h('p', { class: 'note', role: 'status' }),
     el = h(
       'div',
-      { class: 'measurebox', hidden: true, role: 'group', 'aria-label': 'Choose a spot on the map' },
+      { hidden: true, role: 'group', 'aria-label': 'Choose a spot on the map' },
       title,
       words,
       h(
@@ -25,6 +25,7 @@ export function spotAsker(map, changed) {
       me.end(false);
       me.on = true;
       title.textContent = what;
+      el.className = 'measurebox'; // looks like the ruler's box, and stands in its place: only one of the two is ever open
       el.hidden = false;
       changed(true);
       words.textContent = matchMedia('(pointer: coarse)').matches
@@ -41,6 +42,7 @@ export function spotAsker(map, changed) {
       if (!me.on) return;
       me.on = false;
       el.hidden = true;
+      el.className = '';
       changed(false);
       done(spot);
     },

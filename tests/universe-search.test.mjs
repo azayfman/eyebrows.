@@ -39,6 +39,15 @@ check('a whole number beats a longer one', better('M1', 'M1', 'M104') && rate(qu
 check('a whole word beats the start of one', better('mars', 'Mars Orbiter', 'Marsden'));
 check('nothing is found in the middle of a word from three letters', !rate(query('MRO'), 'Timrose'));
 check('but from more', rate(query('mroses'), 'Timroses') > 0);
+// "T Tauri" found Proxima Centauri and its neighbours, where both words stand in the middle of "Centauri", and "U Cephei" found Mu Cephei
+check(
+  'with a word of one or two letters nothing is found in the middle of a word',
+  ['Proxima Centauri', 'Alpha Centauri A', 'Omega Centauri', 'T Centauri'].every(n => !rate(query('T Tauri'), n)) &&
+    !rate(query('U Cephei'), 'Mu Cephei') &&
+    rate(query('T Tauri'), 'T Tauri') > 100 &&
+    rate(query('m orion'), 'M Orionis') > 0 &&
+    rate(query('tauri'), 'T Tauri') > 0,
+);
 check(
   'slips are counted',
   slips('andromida', 'andromeda', 2) === 1 && slips('sautrn', 'saturn', 2) === 1 && slips('abc', 'xyz', 1) > 1,
@@ -248,6 +257,11 @@ const WANT = {
     galaxy: 'milkyway',
     'HIP 11767': 'star:11767',
     'trappist 1': 'gaia:2635476908753563008',
+    'T Tauri': 'star:20390',
+    'U Cephei': 'star:4843',
+    'R Leonis': 'star:48036',
+    'G191-B2B': 'star:23692',
+    'BD+60 2522': 'gaia:2014149897293278848',
   },
   have = await first(Object.keys(WANT));
 for (const [w, id] of Object.entries(WANT)) check(`"${w}" gives ${id} first`, have[w]?.id === id, have[w]);

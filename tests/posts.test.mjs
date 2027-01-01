@@ -304,6 +304,11 @@ await together(
             post('coast', 'Flood Watch for San Diego', 'https://warn.example/alerts/?state=CA'),
             post('coast', 'High wind in Fresno', 'https://warn.example/alerts/?state=CA'),
           ]),
+          // two are enough when they begin nearly alike
+          twoWarnings: names([
+            post('coast', 'Flash Flood Warning for Los Angeles', 'https://warn.example/alerts/?state=CA'),
+            post('coast', 'Flood Warning for Kern County', 'https://warn.example/alerts/?state=CA'),
+          ]),
           // one article, twice in the words of the paper and once in those of a reader
           again: names([
             post('paper', 'Why the ground shook', 'https://news.example/why'),
@@ -331,6 +336,7 @@ await together(
         groups.victims,
       );
       check('three warnings with the page of their state are three rows', groups.warnings.length === 3, groups.warnings);
+      check('and so are two that begin nearly alike', groups.twoWarnings.length === 2, groups.twoWarnings);
       check('an article that its paper names twice is still one row', groups.again.join() === 'paper+paper+reader', groups.again);
       check('an app that is advertised under two earthquakes does not join them', groups.app.join() === 'a,b', groups.app);
       check('robots: no errors', !errs.length, errs.join(' | '));

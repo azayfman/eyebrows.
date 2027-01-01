@@ -3,7 +3,7 @@
 // Rows are those of sanctions.mjs, with three parts that are not written to the file: [9] the number of the United Nations,
 // [10] the numbers of papers and [11] all birthdays, of which the details only give the first few.
 
-import { FORM, readings } from '../js/inv/readings.js';
+import { FORM, british, readings } from '../js/inv/readings.js';
 import { saysTheSame } from './tongues.mjs';
 
 /** A name as its words in alphabetical order, so that "DOE, John" and "John Doe" are the same. */
@@ -29,9 +29,7 @@ export const names = l => {
   }
   return [...by.values()];
 };
-// the US writes center, organization and defense
 const plainly = o => Object.assign(Object.create(null), o), // “constructor” is a word of names too
-  BRITISH = plainly({ center: 'centre', defense: 'defence', theater: 'theatre', program: 'programme' }),
   // “Iran's Revolutionary Guard Corps” and “Iranian Revolutionary Guard Corps”
   LAND = plainly(
     Object.fromEntries(
@@ -50,7 +48,7 @@ const plainly = o => Object.assign(Object.create(null), o), // “constructor”
     key
       .split(' ')
       .filter(w => !FORM.has(w))
-      .map(w => BRITISH[w] || LAND[w] || w.replace(/iz(?=ations?$)/, 'is'))
+      .map(w => LAND[w] || british(w))
       .sort()
       .join(' ') || key,
   // Ltd and Limited are one word

@@ -8,7 +8,10 @@ import { hasWord, plainText, wordsIn } from './words.js';
 const DAY = 864e5,
   HOUR = 36e5;
 const NUMBERS = 'one two three four five six seven eight nine ten eleven twelve'.split(' '),
-  ORDER = 'first second third fourth fifth sixth seventh eighth ninth tenth'.split(' ');
+  ORDER =
+    'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(
+      ' ',
+    );
 /* The words that make a question one about launches. What is launched can still be an app or an attack, see below. */
 export const LAUNCH = /\blaunch(es|ed|ings?|ers?)?\b|\b(lift|blast)(s|ed|ing)? ?offs?\b|\brockets?\b/g;
 /* Everything that flies to space: with these words a "launch" can be no other kind of launch. */
@@ -234,7 +237,7 @@ export const IDLE =
   begin begins beginning end ends ending early mid middle half quarter season spring summer autumn fall winter daily weekly monthly yearly
   annual annually future eventually local zone utc gmt est confirmed fixed
   watch watching stream streams streaming livestream livestreams webcast broadcast video coverage live calendar calendars timetable agenda
-  manifest overview table timeline expect expects roster details detail lineup worth looking look follow following visit
+  manifest overview table cadence frequency frequent frequently regular regularly tempo pace rhythm often penultimate timeline expect expects roster details detail lineup worth looking look follow following visit
   liftoff takeoff blast blasts blasting lifts lifting lifted taking takes took off orbit vehicle vehicles launcher launchers spacecraft
   spaceship spaceships spaceflight spaceflights site sites pad pads location locations spaceport spaceports carry carries carrying carried
   payload payloads include included includes including type types company companies provider providers operator operators agency agencies
@@ -243,8 +246,16 @@ export const IDLE =
   );
 /** Whether a question is about the past and not about what comes. */
 export const PAST =
-    /\b(was|were|did|had|ha(?:s|ve)(?! (?:(?:the )?(?:most|fewest)|an?|any|launches)\b)|been|happened|took place|yesterday|last|latest|previous|past|recent(ly)?|ago|launched|flew|flown|so far)\b/,
-  COMING = /\b(next|upcoming|coming|tomorrow|will|plan\w*|schedul\w*|expect(ed)?|due|soon)\b/;
+    /\b(was|were|did|had|ha(?:s|ve)(?! (?:(?:the )?(?:most|fewest)|an?|any|launches)\b)|been|happened|took place|yesterday|last|latest|previous|past|recent(ly)?|ago|launched|flew|flown|so far|thus far|to date|(until|till|up to) (now|today))\b/,
+  COMING = /\b(next|upcoming|coming|tomorrow|will|plan\w*|schedul\w*|expect(ed)?|due|soon)\b/,
+  // "past the 20th" is a time to come as well
+  PASSED = new RegExp(
+    `\\b(?<!\\b(?:this|the|last) )past (?=(?:the )?(?:\\d{1,2}(?:st|nd|rd|th)|\\d{1,2} \\p{L}{3,9}(?<!days|hours|weeks|months|years)|${MONTHS.join('|')})\\b)`,
+    'gu',
+  ),
+  /* "What is launching?", "Does India launch?", "Who launches?", "Are there launches?": the present tense, which is also about what comes. */
+  PRESENT =
+    /\b(launching|lifting off|taking off|flying)\b|\b(do|does|can|could|should|would|might) (?!you\b|we\b|i\b).*\b(launch|fly|lift|blast|start|take)\b|\b(what|who|which)( (rockets?|countr(y|ies)|nations?|compan(y|ies)|else))? (launch(es)?|fl(y|ies)|lifts? off)\b|\b(is|are) there\b|\bgoing (up|to (launch|fly))\b/;
 // parts of rocket names that say nothing alone
 const PLAIN = new Set('block heavy long march smart alpha rocket flight small maiden new launch vehicle space'.split(' '));
 
@@ -322,9 +333,14 @@ export function byRocket(s, { names, words, time, items, now }) {
 export const canBe = (s, aimed) =>
   !WAR.test(s) && !aimed && (spaceIn(s) || CARGO.test(s) || namesIn(s).named > 0 || !THINGS.test(s));
 
+const LONG = { day: 1, week: 7, month: 30, year: 365 },
+  OFTEN =
+    /\bhow (often|frequent(ly)?|regular(ly)?)\b|\b(launch|flight|fly\w*) (rate|cadence|frequency|tempo|pace|rhythm)\b|\b(rate|cadence|frequency|tempo|pace) of\b|\bon average\b|\baverage\b|\b(days|time) between\b/;
+/** "3rd", as it is written out up to the twentieth. */
+const nthOf = n => ORDER[n - 1] || `${num(n)}${/1[123]$/.test(n) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 /** What a question says about order and number, read without its time: { nth, from: 'end' } or { n, way }, or null. */
 function orderIn(s) {
-  const t = s.replace(/\b(first|second|last) (time|stage|half|quarter|wom[ae]n|m[ae]n)\b/g, ' ');
+  const t = s.replace(/\b(first|second|last|1st|2nd) (time|stage|half|quarter|wom[ae]n|m[ae]n)\b/g, ' ');
   if (/\bafter (the )?next\b/.test(t)) return { nth: 2, next: true };
   const many = new RegExp(
       `\\b(next|upcoming|coming|first|earliest|last|latest|past|previous|recent|final) (\\d{1,2}|${NUMBERS.slice(1).join('|')})\\b`,
@@ -332,11 +348,16 @@ function orderIn(s) {
     n = many && (+many[2] || NUMBERS.indexOf(many[2]) + 1);
   if (n) return { n, way: /next|coming/.test(many[1]) ? 'next' : /first|earliest/.test(many[1]) ? 'first' : 'last' };
   if (/\bearliest\b/.test(t)) return { nth: 1 };
-  const k = ORDER.findIndex((w, i) => new RegExp(`\\b(${w}|${i + 1}(st|nd|rd|th))\\b`).test(t));
-  if (k >= 0) return { nth: k + 1, word: ORDER[k] };
+  const k = +/\b(\d{1,3})(st|nd|rd|th)\b/.exec(t)?.[1] || ORDER.findIndex(w => new RegExp(`\\b${w}\\b`).test(t)) + 1,
+    // "the second to last launch", "the last launch but one"
+    end = /\b(penultimate|(next|second|2nd) to (the )?last|last( launch)? but one|(one|launch) before (the )?last)\b/.test(t)
+      ? 2
+      : /\b(to|from) (the )?(last|end)\b/.test(t) && k;
+  if (end) return { nth: end, end: true, word: end === 2 ? 'second to last' : `${nthOf(end)} to last` };
+  if (k) return { nth: k, word: nthOf(k) };
   return /\b(last|final|latest)\b/.test(t) ? { nth: 1, end: true } : null;
 }
-const ORDERS = new RegExp(`\\b(${ORDER.join('|')}|earliest|last|final|latest|next)\\b`, 'g');
+const ORDERS = new RegExp(`\\b(${ORDER.join('|')}|\\d{1,3}(?:st|nd|rd|th)|earliest|last|penultimate|final|latest|next)\\b`, 'g');
 /* "Which country launches the most?", "launches by company": what the launches are counted by. */
 const ASKS_BY =
     /\bmost\b(?! recent)|\bfewest\b|\b(per|by|each|every) (countr|nation|compan|provider|rocket|month|site)|\bmonthly\b/,
@@ -422,23 +443,29 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     to = plan.at(-1)?.at, // and as far ahead
     order = orderIn(time ? time.left : s),
     // "the last launch in January" can still lie ahead: there "last" is the order and not the time
-    tense = order && !order.next && time ? time.left.replace(ORDERS, ' ') : s,
+    tense = order && !order.next && time ? time.left.replace(ORDERS, ' ') : s.replace(PASSED, ' after '),
     before = (PAST.test(tense) && !COMING.test(tense)) || lost || /\bsuccess|\bsucceeded/.test(s),
     knows = (l, p) => l.some(i => within(i, p)),
-    p =
-      time &&
-      (before ||
-      (!today &&
-        !COMING.test(s) &&
-        !/\bthis\b/.test(s) &&
-        // "around Christmas", "before Christmas", asked in January
-        ((!knows(plan, time.ahead) && knows(flown, time.back)) ||
-          // "after Christmas" has no end: then the day that is closer is meant, which for "after January 20" is the one to come
-          (time.ahead.to === Infinity
-            ? knows(flown, time.back) && now - time.back.from < time.ahead.from - now
-            : time.ahead.to > to && time.back.to > first && time.back.to <= now)))
-        ? time.back
-        : time.ahead),
+    present = !before && PRESENT.test(tense),
+    soon = COMING.test(s) || present,
+    /** The time meant: that before today, or that to come. */
+    meant = () => {
+      const { back, ahead } = time;
+      if (before) return back;
+      if (ahead.to === Infinity && back.to <= now) {
+        // "after Christmas" has no end: then the day that is closer is meant, which for "after January 20" is the one to come
+        const near = now - back.from < ahead.from - now;
+        if (!near || (soon && knows(plan, ahead))) return ahead;
+        // "Is anything launching after Christmas?", or a day after which nothing has flown yet: what comes after that day
+        return soon || !knows(flown, back) ? { ...back, to: Infinity } : back;
+      }
+      if (today || COMING.test(s) || /\bthis\b/.test(s)) return ahead;
+      // "What launches on the 30th?" is about what comes, as long as the list goes that far
+      if (present && ahead.from <= to) return ahead;
+      // "around Christmas", "before Christmas", asked in January
+      return (!knows(plan, ahead) && knows(flown, back)) || (ahead.to > to && back.to > first && back.to <= now) ? back : ahead;
+    },
+    p = time && meant(),
     some = n => plural(n, 'launch', 'launches'),
     /** Who or what most of them belong to, when that is asked. */
     by = l => {
@@ -456,17 +483,44 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     well = i => (/success/i.test(i.status || '') ? ', successful' : '');
 
   /* ---- how many a week, and who launches the most ---- */
-  const per = /\b(?:per|a|each|every) (day|week|month)\b/.exec(s)?.[1],
+  const unit = /\b(?:per|a|each|every) (day|week|month|year)\b/.exec(s)?.[1],
+    often = OFTEN.test(s),
     ever = !p && !COMING.test(s) && flown.length > 1;
-  if (per && (ever || (p?.to <= now && p.to > first)) && /\b(how (many|often)|number|rate|average|launches)\b/.test(s)) {
-    const l = flown.filter(i => fits(i) && within(i, p)),
-      from = Math.max(first, p?.from || 0),
+  if ((often || (unit && /\b(how many|number|launches)\b/.test(s))) && (ever || (p?.to <= now && p.to > first))) {
+    const from = Math.max(first, p?.from || 0),
       days = Math.max(1, Math.round((Math.min(now, p?.to || now) - from) / DAY)),
-      n = (l.length / days) * { day: 1, week: 7, month: 30 }[per];
+      those = flown.filter(i => within(i, p) && here(i) && all_.every(t => t.test(i))),
+      l = those.filter(fits),
+      n = l.length / days,
+      in_ = ` in the ${num(days)} days from ${day(from)}${p ? ` to ${day(p.to - HOUR)}` : ''}${from > (p?.from || 0) ? ', which is as far back as the list goes' : ''}`,
+      few = n => (n < 2 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)),
+      // without a unit it is the one that gives a number one can picture
+      says = unit
+        ? `About ${num(+few(n * LONG[unit]))} a ${unit}${LONG[unit] > 2 * days ? ' at this pace' : ''}`
+        : n > 1
+          ? `About ${few(n)} a day`
+          : n * 7 >= 2 && !/\bbetween\b/.test(s)
+            ? `About ${few(n * 7)} a week`
+            : `About one every ${few(1 / n)} days`,
+      ahead = plan.find(i => here(i) && all_.every(t => t.test(i))),
+      then = often && !p && ahead ? ` The next one planned: ${line(ahead)}.` : '';
+    if (lost && often)
+      return done({
+        t: `${some(those.length)}${at}${with_}${in_}. ${l.length ? `${num(l.length)} of them` : 'None of them'} failed.`,
+        items: l,
+      });
     if (l.length)
       return done({
-        t: `About ${n < 2 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)} a ${per}: ${some(l.length)}${at}${with_} in the ${num(days)} days from ${day(from)}${p ? ` to ${day(p.to - HOUR)}` : ''}${from > (p?.from || 0) ? ', which is as far back as the list goes' : ''}.${by(l)}`,
+        t:
+          often && !unit && l.length < 2
+            ? `${some(1)}${at}${with_}${in_}. One is too few to say how often.${then}`
+            : `${says}: ${some(l.length)}${at}${with_}${in_}.${by(l)}${then}`,
         items: l,
+      });
+    if (often)
+      return done({
+        t: `No launch${at}${with_}${in_}, so I cannot say how often there is one.${then}`,
+        items: ahead ? [ahead] : [],
       });
   }
   if (ever && ASKS_BY.test(s) && !/\bmonth/.test(s)) {
@@ -479,15 +533,18 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
   }
 
   /* ---- the first, the third, the last of a time ---- */
-  if (order?.nth && !order.next && (p || (before && !order.end))) {
-    const l = pool.filter(i => fits(i) && within(i, p)).sort((a, b) => (order.end ? b.at - a.at : a.at - b.at)),
+  if (order?.nth && !order.next && (p || (order.end ? order.nth > 1 : before))) {
+    // "the second to last launch" alone is one that has flown
+    const l = (order.end && !p ? flown : pool)
+        .filter(i => fits(i) && within(i, p))
+        .sort((a, b) => (order.end ? b.at - a.at : a.at - b.at)),
       firm = l.filter(i => !i.loose),
       one = firm[order.nth - 1],
       name = order.word || (order.end ? 'last' : 'first'),
       text = p ? ` ${p.text}` : '',
       wait = l.length - firm.length,
       // what the list does not hold can be the first or the last one
-      cut = order.end ? p.to > to && day(to) : (!p || p.from < first) && flown.length && day(first),
+      cut = order.end ? p?.to > to && day(to) : (!p || p.from < first) && flown.length && day(first),
       ends = cut && `The list ${order.end ? 'ends on' : 'goes back to'} ${cut}${order.end ? '' : ' only'}`;
     if (one && ends)
       return done({
@@ -496,8 +553,13 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
       });
     if (one)
       return done({
-        t: `The ${name} launch${at}${with_}${text}${wait ? ' with a fixed day' : ''}: ${line(one)}.${l.length > 1 ? ` ${some(l.length)} in that time${wait ? `, ${num(wait)} of them without a fixed day yet` : ''}.` : ''}`,
+        t: `The ${name} launch${at}${with_}${text}${wait ? ' with a fixed day' : ''}: ${line(one)}.${l.length > 1 ? ` ${some(l.length)} ${p ? 'in that time' : `since ${day(first)}`}${wait ? `, ${num(wait)} of them without a fixed day yet` : ''}.` : ''}`,
         items: [one, ...l.filter(i => i !== one)],
+      });
+    if (!one && firm.length && p)
+      return done({
+        t: `${some(l.length)}${at}${with_}${text} ${l.length > 1 ? 'are' : 'is'} on the list${wait ? `, ${num(firm.length)} of them with a fixed day` : ''}, so I cannot say which one ${p.to <= now ? 'was' : 'is'} the ${name}.`,
+        items: l,
       });
     if (wait > 1 && !firm.length)
       return done({

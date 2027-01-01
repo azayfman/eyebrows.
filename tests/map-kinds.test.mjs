@@ -175,7 +175,7 @@ const jobs = [
     check('no errors with the kinds', !errs.length, errs);
     await ctx.close();
   },
-  /* one earthquake in two layers, and a button with three colours */
+  /* one earthquake in two layers, and a button with several colours */
   async () => {
     const { ctx, p, errs } = await start('#/map/world', { ...none, 'on.world': ['quakes', 'gdacs'] });
     const ids = () =>
@@ -192,12 +192,14 @@ const jobs = [
         /1 small earthquake is only in the layer Earthquakes/.test(document.querySelector('.side.l').textContent),
       ),
     );
+    const signs = await p.evaluate(() => {
+      const i = [...document.querySelectorAll('.pill')].find(b => /Disaster alerts/.test(b.textContent)).querySelector('i');
+      return [decodeURIComponent(getComputedStyle(i).backgroundImage).match(/fill="#\w+"/g), [...new Set(S.data.gdacs.colors)]];
+    });
     check(
-      'the button of the alerts has their three colours',
-      await p.evaluate(() => {
-        const i = [...document.querySelectorAll('.pill')].find(b => /Disaster alerts/.test(b.textContent)).querySelector('i');
-        return /conic-gradient/.test(getComputedStyle(i).backgroundImage);
-      }),
+      'the button of the alerts has a shape in each of their colours',
+      signs[0]?.length === signs[1].length && signs[1].every(c => signs[0].includes(`fill="${c}"`)),
+      signs,
     );
     await p.locator('.pill', { hasText: 'Earthquakes' }).click();
     check('without the earthquakes it is an alert again', await until(p, () => S.data.gdacs.n === 3), await ids());

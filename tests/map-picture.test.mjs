@@ -119,7 +119,19 @@ const jobs = [false, true].map(small => async () => {
     x = await read(p);
   check(on + 'the map itself is on it', x.map > 0.9 && x.orange > 0.00005, x);
   check(on + 'and under it light writing on a dark ground', x.t - x.foot > 90 && x.writing > 0.002 && x.ground > 0.7, x);
-  check(on + 'it tells the place, the time in world time, and the scale', /^United States\. .*\d{4}, \d\d:\d\d.*UTC.*Middle of the map: 40\.0\d*, -100\.0\d*\. North is up\. Scale bar: [\d,]+ km/.test(words), words); // prettier-ignore
+  check(on + 'it tells the place, the time in world time, and the scale', /^United States\. .*\d{4}, \d\d:\d\d.*UTC.*Middle of the picture: 4\d\.\d*, -\d+\.\d*\. North is up\. Scale bar: [\d,]+ km/.test(words), words); // prettier-ignore
+  /* the map keeps its centre between the panels, and the picture shows what is under them too */
+  const mid = await p.evaluate(() => {
+    const c = S.map.getCanvas(),
+      { lat, lng } = S.map.unproject([c.clientWidth / 2, c.clientHeight / 2]);
+    return [lat, lng];
+  });
+  const named = /picture: ([\d.-]+), ([\d.-]+)\. /.exec(words)?.slice(1).map(Number);
+  check(
+    on + 'the spot it names lies in its very middle',
+    named?.every((x, i) => Math.abs(x - mid[i]) < 1e-4),
+    [named, mid],
+  );
   check(on + 'the layers, and whose they are', /On the map: Earthquakes, USGS/.test(words), words);
   const credits = await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-inner').textContent);
   check(on + 'all credits of the map', credits.length > 10 && credits.split(' | ').every(t => words.includes(t)), [
@@ -158,9 +170,21 @@ jobs.push(async () => {
   });
   await p.evaluate(() => S.go({ lat: 40, lon: -100, own: true, name: 'your location', zoom: 9 }, false));
   await until(p, () => !S.map.isMoving() && S.state.quakes?.err);
+  // a line of the ruler is on the picture as well
+  await p.getByRole('button', { name: 'Measure distance and area' }).click();
+  for (const x of [-60, 60]) {
+    const at = await p.evaluate(x => {
+      const r = S.map.getCanvas().getBoundingClientRect(),
+        m = S.map.project(S.map.getCenter());
+      return [r.left + m.x + x, r.top + m.y + 40];
+    }, x);
+    await p.mouse.click(...at);
+    await p.waitForTimeout(400); // two quick presses would zoom
+  }
   const words = await take(p, box),
     told = await box.innerText();
   check('a layer that did not load is named as missing', /Not in this picture: .*Earthquakes \(it did not load\)/.test(words) && /Earthquakes \(it did not load\)/.test(told), words); // prettier-ignore
+  check('what the ruler says stands there too', /Measured line, [\d.]+ mi, going east \((89|90|91)°\)/.test(words), words);
   check('the scale in miles', /Scale bar: [\d.,]+ (mi|ft)\./.test(words), words);
   check('it says that it shows where the reader is', /shows where you are/.test(told) && !/Your location/i.test(words), [
     told,

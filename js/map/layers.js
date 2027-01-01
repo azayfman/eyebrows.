@@ -1072,16 +1072,20 @@ function strength(type, d) {
 }
 /* In lists of countries a place that belongs to none of them leaves a gap: "Colombia, , Ecuador". */
 const named = s => (s || '').split(',').map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean).join(', '); // prettier-ignore
-/** From when until when. What lasts for weeks is looked at again every day or so, and its "end" is only the day of the newest look. */
-function lasts(p, from, to, at) {
-  if (from === to) return [['When', when(from)]];
+/**
+ * From when until when. What lasts for weeks is looked at again every day or so, and its "end" is only the day of the newest look. Its
+ * dates are days and no times: the 21st is the 21st everywhere, and not the evening before in America.
+ */
+export function lasts(p, from, to, at) {
   const slow = /^(DR|FL|WF)$/.test(p.eventtype),
-    on = slow && at > Date.now() - 3 * 864e5 && to > Date.now() - 4 * 864e5;
+    [first, last] = [p.fromdate, p.todate].map(t => String(t || '').slice(0, 10));
+  if (from === to) return [['When', slow ? day(first) : when(from)]];
+  const on = slow && at > Date.now() - 3 * 864e5 && to > Date.now() - 4 * 864e5;
   return [
-    ['From', slow ? day(from) : when(from)],
+    ['From', slow ? day(first) : when(from)],
     on
-      ? ['Until', `Going on, last assessed ${day(to)}`]
-      : [to > Date.now() ? 'Expected until' : 'Until', slow ? day(to) : when(to)],
+      ? ['Until', `Going on, last assessed ${day(last)}`]
+      : [to > Date.now() ? 'Expected until' : 'Until', slow ? day(last) : when(to)],
   ];
 }
 /**
@@ -2466,6 +2470,7 @@ export const GROUPS = [
         return {
           ...d,
           frame: s.updated + strong,
+          note: () => s.note?.replace('about 5 km', `about ${dist(5)}`) || '',
           nocluster: true,
           colors: d.rows.map(r => LAYERS.fires.key[[10, STRONG, 500].filter(t => r[2] >= t).length][0]),
           heat: d.rows.map(r => Math.min(1, Math.max(5, r[2]) / STRONG)),

@@ -24,8 +24,8 @@ import { frugal, saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
-import { shapeOf, shapes, signOf, swatch } from './marks.js';
-import { borders, countries, countryAt, dest, km, commonName, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
+import { SHAPES, colorsOf, shapeOf, shapes, signOf, swatch } from './marks.js';
+import { borders, commonName, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { dist, imperial } from '../core/units.js';
 import { snap } from '../core/net.js';
@@ -178,7 +178,7 @@ function build() {
     atHome = ({ lat, lon } = centre()) => !!home && km(lat, lon, home[1], home[0]) < 30,
     bar = addressBar(
       () => el.isConnected && S.module !== 'crime' && S.module,
-      to => (to || !map.isMoving()) && viewNow({ to }),
+      to => (to || !map.isMoving() ? viewNow({ to }) : { on: [...S.on], by: S.measure || '', moving: true }),
     );
   /* What is chosen, as far as an address can name it. What belongs to the reader's own case stays out. */
   function chosenNow() {
@@ -236,17 +236,20 @@ function build() {
       ...[...S.on].filter(shown).map(id => {
         const d = shown(id),
           t = d.asOf ? dated(d.asOf) : d.updated ? when(d.updated) : '',
+          key = d.key || LAYERS[id].key || [],
+          colors = colorsOf(LAYERS[id], d),
           none = d.type === 'points' && !area.any(d), // that there is none is worth knowing as well, but not the names of 35 sources
           source = d.mode !== 'yours' && !(none && d.source?.length > 90) && d.source;
         return {
           name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
-          color: LAYERS[id].color,
-          from: [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '),
-          key: (none ? [] : d.key || LAYERS[id].key || []).map(([c, t]) => [c, typeof t === 'function' ? t() : t]),
+          color: colors.length < 2 ? colors[0] : colors.find(c => !key.some(k => k[0] === c)), // the others stand in the key
+          from: d.told?.() || [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '), // prettier-ignore
+          key: (none ? [] : key).map(([c, t]) => [c, typeof t === 'function' ? t() : t, SHAPES[shapeOf(LAYERS[id], c)]]),
         };
       }),
       S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
-      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', key: WAYS },
+      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', from: 'worked out from OpenStreetMap', key: WAYS },
+      tool.words() && { name: 'Measured line', color: '#ffffff', from: tool.words() },
     ].filter(Boolean),
     missing: [
       ...[...S.on].flatMap(id => {
@@ -303,7 +306,7 @@ function build() {
     onclick: showViews,
   });
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-  // on a phone "Reset map" has no room at the top. This one stays over the place that is in the middle
+  // it stays over the place that is in the middle. "Reset map" at the top, which a phone has no room for, goes to the Atlantic
   box.querySelector('.maplibregl-ctrl-zoom-out').after(
     h('button', {
       type: 'button',
@@ -454,7 +457,6 @@ function build() {
       else delete S.kind[id];
       renarrow(id);
     }
-    D.order();
     cones();
     area.now();
   }
@@ -469,7 +471,6 @@ function build() {
       S.data[id] = d;
       if (!same) {
         D.draw(id, d);
-        D.order(); // what it was drawn with may have been made anew
         film.renew(id, d);
       }
       if (S.viewData[id]) D.show('L-' + id, false);
@@ -518,7 +519,6 @@ function build() {
     } else {
       if (LAYERS[id].load) await refresh(id);
       if (LAYERS[id].view && S.on.has(id)) await inView(id);
-      D.order();
     }
     cones();
     area.draw();
@@ -1686,7 +1686,10 @@ function build() {
     layerPanel();
     paintCountries(S.measure);
     area.now();
-    if (!feedP.hidden) showFeed();
+    if (news) {
+      news.items = news.items.map(x => ({ ...x, ...x.anew?.() }));
+      paintFeed();
+    }
     if (S.sel?.place) S.go(S.sel.place, true);
     else if (S.sel?.placeName) place(...S.at);
     else if (S.sel && d && i < d.n) select(described(layer, d, i), S.at, { quiet: true });
@@ -1984,65 +1987,70 @@ function build() {
   });
 
   /* ---- news and alerts ---- */
-  let feedFor, feedKey;
+  let feedFor, feedKey, news;
   const units = () => (imperial() ? 'miles' : 'km'),
     newsItem = x => ({ ...x, news: units(), facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])] }); // prettier-ignore
+  function paintFeed() {
+    const { items, failed, old } = news;
+    const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
+    if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
+    const l = items.slice(0, 60),
+      k = l.map(x => x.title).join() + failed + old,
+      line = x => [
+        h('span', { class: 't' }, x.title),
+        h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
+      ];
+    // a list somebody is walking through with the keyboard stays as it is until it has really changed
+    if (k === feedKey && feedB.contains(document.activeElement)) return;
+    feedKey = k;
+    set(
+      feedB,
+      failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
+      old.length > 0 &&
+        h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
+      l.length
+        ? h(
+            'ul',
+            { class: 'list' },
+            l.map(x =>
+              h(
+                'li',
+                x.lat != null
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'item',
+                        onclick: () => {
+                          bar.leap();
+                          select(newsItem(x), [x.lon, x.lat]);
+                          fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
+                        },
+                      },
+                      line(x),
+                    )
+                  : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
+              ),
+            ),
+          )
+        : h('p', { class: 'note' }, 'Nothing new.'),
+    );
+  }
   async function showFeed() {
     const id = S.module;
     if (feedFor !== id) {
       feedFor = id;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, spinner());
     }
     try {
-      const { items, failed, old } = await feed(id);
+      const got = await feed(id);
       if (S.module !== id) return;
-      const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
-      if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
-      const l = items.slice(0, 60),
-        k = l.map(x => x.title).join() + failed + old,
-        line = x => [
-          h('span', { class: 't' }, x.title),
-          h('span', { class: 's' }, [x.why, x.source, x.said || ago(x.at)].filter(Boolean).join(', ')),
-        ];
-      // a list somebody is walking through with the keyboard stays as it is until it has really changed
-      if (k === feedKey && feedB.contains(document.activeElement)) return;
-      feedKey = k;
-      set(
-        feedB,
-        failed.length > 0 && h('p', { class: 'fine err' }, `Did not load, so missing from this list: ${failed.join(', ')}.`),
-        old.length > 0 &&
-          h('p', { class: 'fine err' }, `No answer now, so an older one from this device is shown: ${old.join('; ')}.`),
-        l.length
-          ? h(
-              'ul',
-              { class: 'list' },
-              l.map(x =>
-                h(
-                  'li',
-                  x.lat != null
-                    ? h(
-                        'button',
-                        {
-                          type: 'button',
-                          class: 'item',
-                          onclick: () => {
-                            bar.leap();
-                            select(newsItem(x), [x.lon, x.lat]);
-                            fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
-                          },
-                        },
-                        line(x),
-                      )
-                    : link(line(x), x.links?.[0]?.[1], { class: 'item' }),
-                ),
-              ),
-            )
-          : h('p', { class: 'note' }, 'Nothing new.'),
-      );
+      news = got;
+      paintFeed();
     } catch (e) {
       if (S.module !== id) return;
-      feedKey = null;
+      feedKey = news = null;
       set(feedB, h('p', { class: 'err' }, e.message), btn('Try again', showFeed, 'sm'));
     }
   }
@@ -2083,7 +2091,12 @@ function build() {
   const credits = box.querySelector('.maplibregl-ctrl-attrib'),
     setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, says].map(over).filter(Boolean)]);
   let tidying = 0;
-  const tidy = () => (tidying ||= requestAnimationFrame(() => ((tidying = 0), setButtons()))),
+  const tidy = () =>
+      (tidying ||= requestAnimationFrame(() => {
+        tidying = 0;
+        el.style.setProperty('--credits', Math.max(24, credits.offsetHeight) + 'px');
+        setButtons();
+      })),
     sizes = new ResizeObserver(tidy); // a card grows while its words come in
   for (const x of [side, right, selP, boardEl, credits, says, ...box.querySelector('.maplibregl-ctrl-top-right').children])
     sizes.observe(x);
@@ -2137,7 +2150,7 @@ function build() {
       }
       placed = true;
     };
-  // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
+  // the circle that a board shows, { at, km }, or what it looks at, { at, zoom() }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
     making = null, // on a phone, the room that the flight under way makes
     before = null; // leads back to what the map showed with the list of a board, after one of its lines was opened
@@ -2178,7 +2191,7 @@ function build() {
         across = room / (2 * c.km * 1e3); // pixels in a metre
       return Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512);
     };
-    fly(c.at, zoom, c);
+    fly(c.at, c.zoom || zoom, c);
   }
   map.on('movestart', e => {
     if (e.originalEvent) shows(null);
@@ -2298,7 +2311,8 @@ function build() {
             fly(at, Math.max(map.getZoom(), zoom || 0));
           }, thisView()),
         /** Shows a place while the board stays as it is: in the middle of what it leaves free. zoom: as in fly(). */
-        look: (at, zoom) => fly(at, zoom),
+        /** zoom: a number, or a function that says it. Then a phone asks it again when there is more or less room, like for a circle. */
+        look: (at, zoom) => (compact() && typeof zoom === 'function' ? circled({ at, zoom }) : fly(at, zoom)),
         /** Shows a circle around a place, as large as fits. still: a board that fills the screen stays as it is. Nothing: lets go of it. */
         circle: (at, km, still) => {
           if (!at) return shows(null);
@@ -2686,8 +2700,11 @@ function build() {
       if (box.clientWidth) sized();
     }),
   ).observe(box);
-  // the board of a phone grows while results come in, and what the map shows with it stays in the part that is free
-  new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad)).observe(boardEl);
+  // the board of a phone grows while results come in, and the buttons at the top come later than the map. What the map shows with the
+  // board stays in the part that is free
+  const freed = new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad));
+  freed.observe(boardEl);
+  freed.observe(line.el);
   looks();
   select(null);
   return S;

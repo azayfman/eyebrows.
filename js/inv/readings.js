@@ -37,6 +37,14 @@ const SORT = new Set(
 /** The same in Russian and Ukrainian, which every office writes in its own way: Obshchestvo, Obschestvo, obshestvo. */
 export const RUSSIAN =
   /^(?:a[kc]t[cs]?[iy]?onern\p{L}+|ob[sc]?[hc]*est(?:vo|va|vom)|o[hg]ranichenn\p{L}+|otve\p{L}*t\p{L}*ost\p{L}*|publichn(?:oe|oye|aya|ogo)|otkryt(?:oe|oye|ogo)|zakryt(?:oe|oye|aye|ogo)|акционерн\p{L}+|обществ[оа]|ограниченн\p{L}+|ответственн\p{L}+|публичн\p{L}+|открыт(?:ое|ого)|закрыт(?:ое|ого)|товариств\p{L}+|обмежен\p{L}+|відповідальн\p{L}+|приватн\p{L}+|акціонерн\p{L}+)$/u;
+const BRITISH = Object.assign(Object.create(null), {
+  center: 'centre',
+  defense: 'defence',
+  theater: 'theatre',
+  program: 'programme',
+}); // “constructor” is a word of names too
+/** A word as the British write it, because the US writes center, organization and defense: both are one word. */
+export const british = w => BRITISH[w] || w.replace(/iz(?=ations?$)/, 'is');
 /** The words of a name without what sort of company it is: “Tupolev Public Joint Stock Company” -> ['tupolev']. */
 export function namedBy(name) {
   const w = wordsOf(

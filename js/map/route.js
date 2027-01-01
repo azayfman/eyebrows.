@@ -311,7 +311,7 @@ export function routePlanner(ctx) {
             if (x && !ctx.signal.aborted) put(k, { ...x, name: MINE, own: true });
           },
           'sm',
-          { 'aria-label': `${MINE} for ${title}` },
+          { 'aria-label': `${MINE}: ${k.toUpperCase()}` },
         ),
         pick = btn(
           'Pick on the map',
@@ -326,7 +326,7 @@ export function routePlanner(ctx) {
             if (city?.d < 60 && there?.lat === at.lat && there.lon === at.lon) there.sub = `near ${city.name}`;
           },
           'sm',
-          { 'aria-label': `Pick ${title} on the map` },
+          { 'aria-label': `Pick on the map: ${k.toUpperCase()}` },
         );
       return h('div', h('label', h('span', title), box), h('div', { class: 'row' }, mine, pick));
     },

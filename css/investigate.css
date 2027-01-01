@@ -250,10 +250,10 @@
   gap: 4px;
   align-items: baseline;
   overflow-wrap: anywhere;
+  white-space: pre-line; /* the lines that somebody gave it */
 }
 .facts.own dd > :not(.pen) {
   min-width: 0;
-  white-space: pre-line; /* the lines that somebody gave it */
 }
 .facts.own form {
   flex: 1;
@@ -943,15 +943,15 @@
     display: inline-flex;
   }
   /* one row to be pushed sideways, so that the picture keeps its room */
-  .gbar {
+  .graph .gbar {
     flex-wrap: nowrap;
     overflow-x: auto;
     padding: 7px 8px;
   }
-  .gbar > * {
+  .graph .gbar > * {
     flex: none;
   }
-  .gbar > .grow {
+  .graph .gbar > .grow {
     display: none;
   }
   .gwrap .gcan {

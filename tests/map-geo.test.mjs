@@ -195,6 +195,53 @@ check('the cities of the list are in their own countries, and none is at sea', l
     off.slice(0, 30),
   ]);
 }
+/* Small islands and tips of land that the outlines leave in the sea or give to a neighbour (js/core/isles.js). */
+{
+  const rows = (await fs.readFile(new URL('isle-spots.txt', import.meta.url), 'utf8')).split('\n').filter(l => l && l[0] !== '#'),
+    off = await p.evaluate(async l => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return l.filter(x => {
+        const [cc, la, lo] = x.split(' ');
+        return g.countryAt(+la, +lo)?.a2 !== cc;
+      });
+    }, rows);
+  check('islands and tips of land are not at sea, and in their own country', rows.length > 180 && !off.length, off);
+}
+/* Behind a narrow bend, or beside two lines that run side by side, the far side was told the other country. */
+{
+  const spots = [
+      ['RU', 45.4569, 133.3818], // Lesozavodsk
+      ['RU', 44.9337, 133.0036],
+      ['BD', 25.964, 89.2698],
+      ['DE', 49.9167, 6.3167], // Hommerdingen
+      ['DE', 49.937, 6.3397],
+      ['DE', 50.7233, 6.3056],
+      ['IL', 31.7815, 35.2019], // the west of Jerusalem
+      ['LU', 49.86861, 6.26778],
+      ['RU', 47.12, 38.32], // beside an area that Russia claims, where the look-up broke off
+    ],
+    off = await p.evaluate(async l => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return l.map(x => [...x, g.countryAt(x[1], x[2])?.a2]).filter(x => x[0] !== x[3]);
+    }, spots);
+  check('no stripes of the wrong country behind a border', !off.length, off);
+}
+/* What the water is called. */
+{
+  const names = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+      at = (la, lo, what) => {
+        const { name, coast, km } = g.seaAt(la, lo, what);
+        return `${name}, ${coast} ${km < 10 ? 'close' : Math.round(km / 10) * 10}`;
+      };
+    return [at(41.6, 12.07), at(38.6, -11.6), at(36.18, 29.62), at(44.35, 34.2), at(-17, 179.99), at(42, 50.5, 'Water')];
+  });
+  check('20 km out the sea has the name of the coast', names[0] === 'Sea near Italy, Italy 20', names);
+  check('190 km out it is open water', names[1] === 'Open water, Portugal 190', names);
+  check('between two coasts both are named', /^Sea between (Greece and Turkey|Turkey and Greece),/.test(names[2]), names);
+  check('a coast that two countries claim is none of theirs', /^Sea near Crimea,/.test(names[3]), names);
+  check('the other side of the 180th meridian is not far away', /^Sea near Fiji,|^Open water, Fiji \d0$/.test(names[4]), names);
+}
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);
 check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
 check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);
@@ -404,6 +451,54 @@ check('dots make no other country', first('U.K.').cc === 'GB' && first('St Lucia
   first('U.K.'),
   first('St Lucia'),
 ]);
+
+/* Well-known places that stand in a district which the list of cities has as a town of its own, and towns beside a large city that are
+   their own: the place, its city. */
+const STANDS = [
+  ['National library, Paris', 48.8337, 2.3758, 'Paris'],
+  ['Bastille, Paris', 48.8532, 2.3691, 'Paris'],
+  ['Gare de Lyon, Paris', 48.8443, 2.3744, 'Paris'],
+  ['Lincoln Memorial, Washington', 38.8893, -77.0502, 'Washington'],
+  ['U Street, Washington', 38.917, -77.0365, 'Washington'],
+  ['Copley Square, Boston', 42.35, -71.0765, 'Boston'],
+  ['Place Ville Marie, Montreal', 45.5017, -73.5673, 'Montréal'],
+  ['Christ statue, Rio', -22.9519, -43.2105, 'Rio de Janeiro'],
+  ['Sugarloaf, Rio', -22.9493, -43.1546, 'Rio de Janeiro'],
+  ['Ipanema beach, Rio', -22.9868, -43.2047, 'Rio de Janeiro'],
+  ['Porto', 41.155, -8.645, 'Porto'],
+  ['Petronas Towers, Kuala Lumpur', 3.1579, 101.7116, 'Kuala Lumpur'],
+  ['Civic Center, Shenzhen', 22.5431, 114.0579, 'Shenzhen'],
+  ['Ruins of St Paul, Macau', 22.1976, 113.5409, 'Macau'],
+  ['National Congress, Brasilia', -15.7997, -47.8645, 'Brasília'],
+  ['Altamira, Caracas', 10.4961, -66.849, 'Caracas'],
+  ['Clock tower, Izmir', 38.4189, 27.1287, 'İzmir'],
+  ['Gulshan, Dhaka', 23.7925, 90.4078, 'Dhaka'],
+  ['Motijheel, Dhaka', 23.733, 90.4172, 'Dhaka'],
+  ['Nadodrze, Wroclaw', 51.1247, 17.033, 'Wrocław'],
+  ['Maianga, Luanda', -8.8305, 13.229, 'Luanda'],
+  ['Dragon Bridge, Da Nang', 16.0612, 108.2272, 'Da Nang'],
+  ['Shwedagon, Yangon', 16.7984, 96.1497, 'Yangon'],
+  ['Haeundae, Busan', 35.1587, 129.1604, 'Busan'],
+  ['Hoboken', 40.744, -74.0324, 'Hoboken'],
+  ['Salford', 53.4875, -2.2901, 'Salford'],
+  ['Saint-Denis', 48.9362, 2.3574, 'Saint-Denis'],
+  ['Petaling Jaya', 3.1073, 101.6067, 'Petaling Jaya'],
+  ['Alexandria, Virginia', 38.8048, -77.0469, 'Alexandria'],
+  ['Shanghai', 31.2304, 121.4737, 'Shanghai'],
+  ['East Jerusalem', 31.7834, 35.2339, 'East Jerusalem'],
+];
+const stands = await p.evaluate(async l => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+  return Promise.all(l.map(async ([, lat, lon]) => (await g.nearestCity(lat, lon)).name));
+}, STANDS);
+{
+  const wrong = STANDS.map(([what, , , city], i) => [what, city, stands[i]]).filter(([, city, is]) => city !== is);
+  check(
+    'well-known places lie in their city, not in a district of it, and towns beside one stay their own',
+    !wrong.length,
+    wrong,
+  );
+}
 
 /* ---- answers from outside bring their outline ---- */
 const park = await p.evaluate(async () => {

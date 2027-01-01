@@ -2340,13 +2340,18 @@ main {
 .look:hover {
   background-color: #b9a2e81f;
 }
+/* the name has the larger part of the line, however long the list of its sources is */
 .look .t {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .look small {
+  max-width: 40%;
   color: var(--faint);
   font-size: 12px;
   text-align: right;
+  overflow-wrap: break-word;
 }
 .look.done small {
   color: var(--good);

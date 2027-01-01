@@ -1,7 +1,7 @@
 // The planets, all their moons and the large bodies beyond Neptune: where they are, how they are lit, and what is drawn of them.
 import * as E from '../../astro/ephem.js';
 import { SOL, length, place, say } from '../space.js';
-import { day, when } from '../../core/dom.js';
+import { day, num, when } from '../../core/dom.js';
 import { snap } from '../../core/net.js';
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
 import { moonName } from '../names.js';
@@ -10,6 +10,7 @@ import { LOOK, MOON_YEARS, axesOf, frameOf, lockedAxes, moonPath } from '../look
 import { makeAurora, makeClouds } from '../look/clouds.js';
 import { laps, makeOrbits } from '../look/orbits.js';
 import { LAGRANGE, PLACES } from '../look/places.js';
+import { LARGE } from '../small/rockdata.js';
 import { towns } from '../small/towns.js';
 import { RINGS, drawnRings, loadRings, makeRings } from '../look/rings.js';
 import { rockBody } from '../look/rock.js';
@@ -279,6 +280,14 @@ export default {
         const n = Math.abs(d);
         return n >= 700 ? `${nice(n / YEAR)} years` : n >= 2 ? `${nice(n)} days` : `${nice(n * 24)} hours`;
       };
+    const numbers = Object.fromEntries([...LARGE].map(([n, id]) => [id, n])),
+      /** Every other name somebody may look for: a dwarf planet is found by its number, too. */
+      alsoOf = b => {
+        if (b.id === 'moon') return ['Moon', 'Luna'];
+        if (b.up) return [b.id];
+        const n = numbers[b.id];
+        return [...(b.also || []), ...(n ? [`${n} ${b.name}`, n, num(+n), `Asteroid ${n}`] : [])];
+      };
     for (const b of bodies) {
       b.H = bright(b.r, b.albedo);
       const p = b.orbit && !b.orbit.el ? b.orbit : b.id === 'moon' ? E.LUNA : null,
@@ -291,7 +300,7 @@ export default {
         rank: b.rank,
         colour: b.colour,
         parent: b.up?.id || 'sun',
-        also: b.also || { moon: ['Moon', 'Luna'], '1 Ceres': ['1 Ceres'], '4 Vesta': ['4 Vesta'] }[b.id] || (b.up && [b.id]),
+        also: alsoOf(b),
         text:
           ABOUT[b.id] ||
           (b.up

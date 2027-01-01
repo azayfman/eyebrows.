@@ -125,6 +125,64 @@ check(
   merged.edge.n === 1 && merged.edge.c === 3 && merged.edge.by.length === 2,
 );
 check('joining items keeps the watch', merged.watched);
+/* what links say, when two become one */
+const lines = await run(async () => {
+  const G = await import('./js/inv/model.js');
+  await G.fresh();
+  const x = G.add('org', 'Other'),
+    b = G.add('org', 'ACME Holding'),
+    a = G.add('org', 'Acme Ltd'),
+    fb = G.connect(b, x, 'owns', { by: 'S2', about: { Stake: '25%', Since: '2001' } }),
+    fa = G.connect(a, x, 'owns', { by: 'S1', about: { Stake: '10%' } }),
+    self = G.connect(b, a, 'was called', { by: 'S2', about: { Until: '2009' } });
+  Object.assign(self, { note: 'seen in the gazette', files: [{ sha: 'aa', name: 'gazette.pdf' }] });
+  G.editLink(fb, { facts: { Votes: '30%' } });
+  const out = { said: [fa.said, fb.said] };
+  G.merge([a.id, b.id]);
+  const e = G.M.c.edges,
+    n = G.node(a.id);
+  out.merged = [e.length, e[0].facts, e[0].said, e[0].set, e[0].id === fa.id];
+  out.item = [n.facts, n.note, n.files?.[0].name, G.M.c.log.at(-1).text];
+  /* two sources about one link */
+  const k = G.connect(a, x, 'sold to', { by: 'R1', about: { Price: 5 } });
+  G.connect(a, x, 'sold to', { by: 'R2', about: { Price: 6, Day: '1 May' } });
+  out.two = JSON.parse(JSON.stringify([k.facts, k.said]));
+  G.connect(a, x, 'sold to', { by: 'R1', about: { Price: 5.5 } });
+  G.connect(a, x, 'sold to', { by: 'R2', about: { Price: 6.5 } });
+  out.later = JSON.parse(JSON.stringify(k.facts));
+  G.editLink(k, { facts: { Price: '7' } });
+  G.connect(a, x, 'sold to', { by: 'R1', about: { Price: 8 } });
+  out.hand = [k.facts, k.said];
+  G.changed();
+  await G.flush();
+  const { idb } = await import('./js/core/store.js');
+  out.stored = G.tidied(await idb.get('cases', G.M.c.id)).edges.find(e => e.label === 'sold to').said;
+  return out;
+});
+check(
+  'joining items keeps both answers of links that become one, and says whose the other is',
+  JSON.stringify(lines.merged) ===
+    JSON.stringify([
+      1,
+      { Stake: '10%', 'Stake (ACME Holding)': '25%', Since: '2001', Votes: '30%' },
+      { 'Stake (ACME Holding)': ['S2'], Since: ['S2'] },
+      ['Votes'],
+      true,
+    ]) && !lines.said.some(Boolean),
+  lines,
+);
+check(
+  'what was written about a link between the two stays with the item',
+  lines.item[0]['Until (was called)'] === '2009' &&
+    lines.item[1] === 'seen in the gazette' &&
+    lines.item[2] === 'gazette.pdf' &&
+    /Between them stood: “was called”/.test(lines.item[3]),
+  lines.item,
+);
+check('two sources that differ about a link both stay', JSON.stringify(lines.two) === JSON.stringify([{ Price: 5, 'Price (R2)': 6, Day: '1 May' }, { 'Price (R2)': ['R2'], Day: ['R2'] }]), lines.two); // prettier-ignore
+check('and each can correct itself', lines.later.Price === 5.5 && lines.later['Price (R2)'] === 6.5, lines.later);
+check('what was set by hand has the last word', lines.hand[0].Price === '7' && !lines.hand[1].Price, lines.hand);
+check('who said it is stored', JSON.stringify(lines.stored) === JSON.stringify(lines.hand[1]), lines.stored);
 check('joining and deleting can be taken back with watches', merged.undone && merged.watchBack, merged);
 
 const away = await run(async () => {

@@ -408,7 +408,7 @@ function along(text) {
 }
 /** Whether the words or the code around two numbers say that the longitude comes first: “lon/lat 2.2945 48.8584”, POINT(2.2945 48.8584). */
 function longitudeFirst(before, after) {
-  if (/(?:POINT\s*(?:Z|M|ZM)?\s*\(|<coordinates>|"coordinates"\s*:\s*\[)\s*$/i.test(before)) return true;
+  if (/(?:POINT\s*(?:Z|M|ZM)?\s*\(|<coordinates>|"+coordinates"+\s*:\s*\[)\s*$/i.test(before)) return true;
   const name = `(?:${LAT_NAME}|${LON_NAME})`,
     lead =
       new RegExp(
@@ -420,6 +420,9 @@ function longitudeFirst(before, after) {
   if (/^long\W*$/i.test(lead) && !tail) return false;
   return order(`${lead} 1, 1 ${tail}`) === 'lon';
 }
+/* A line or an area as programs for maps write it has many positions, the longitude first: “LINESTRING (2.29 48.85, 2.3 48.86)”. */
+const SHAPE =
+  /(?<![\p{L}\d])(?:LINESTRING|POLYGON|MULTI(?:POINT|LINESTRING|POLYGON))\s*(?:ZM|Z|M)?\s*\(\s*[(\d.+-]|"+coordinates"+\s*:\s*\[\s*\[/iu;
 const LONGEST = 5000; // signs; the address of a map is long, a whole document is not looked through
 /** What a link in a text says, see readLink() in maplink.js: { at }, { two }, { short }, { shifted }, or null. rest: what is beside it. */
 function inLink(s) {
@@ -449,6 +452,7 @@ export function parseCoords(text, { alone = false } = {}) {
   }
   const l = inLink(s);
   if (l) return l.at || (l.rest && !l.two ? parseCoords(l.rest) : null);
+  if (SHAPE.test(s)) return null;
   if (s.length > 1000) return fromCode(s);
   const t = signs(s),
     bare = t.replace(LABEL, '');
@@ -497,6 +501,7 @@ export function notAName(text) {
   if (s.length > 1000) return 'This text is too long for the name of a place.';
   const two = eitherWay(s),
     link = inLink(s);
+  if (!link && SHAPE.test(s)) return 'This is a line or an area and no single place. Import in Geolocation shows it on the map.';
   if (two) {
     const [a, b] = two.map(x => x.join(', '));
     return `This link holds ${a.replace(', ', ' and ')}, but does not say which of them is the latitude. Type it as ${a} or as ${b}, the latitude first.`;

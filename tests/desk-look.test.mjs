@@ -613,6 +613,64 @@ const jobs = [
     check('questions without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },
+  /* the rows of the lookups, and where an answer comes to stand on a phone */
+  ...[phone, { viewport: { width: 1280, height: 800 } }].map(size => async () => {
+    const small = size === phone,
+      on = small ? 'phone' : 'desktop',
+      { ctx, p, errs } = await start(size);
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      await G.fresh();
+      for (let i = 0; i < 13; i++)
+        G.add('org', `Example ${i} AS`, { by: 'Register', facts: { Address: i % 4 ? 'Berlin, Germany' : 'Oslo, Norway' } });
+      G.pick([G.M.c.nodes[0].id]);
+      G.changed();
+    });
+    const tab = name => p.locator('.sheet button', { hasText: name }).click();
+    if (small) await tab('Lookups');
+    await p.locator('.lookgrp .look', { hasText: 'Sanctions' }).waitFor();
+    const rows = await p.evaluate(() =>
+        [...document.querySelectorAll('.lookgrp .look')]
+          .filter(x => x.offsetHeight)
+          .map(x => [x.textContent, ...['.t', 'small'].map(s => Math.round(x.querySelector(s)?.getBoundingClientRect().width))]),
+      ),
+      thin = rows.filter(([, name, from]) => name < from);
+    check(`${on}: the name of a lookup has more room than its sources`, rows.length > 10 && !thin.length, thin);
+    if (small)
+      for (const [name, top] of [
+        ['Add', 150],
+        ['Cases', 150],
+        ['Selected', 395],
+        ['Lookups', 560],
+      ]) {
+        await p.evaluate(async () => {
+          (await import('./js/inv/model.js')).pick([]);
+          document.querySelector('.qa').hidden = true;
+        });
+        await tab(name);
+        await p.evaluate(y => {
+          document.querySelector('.desk.graph').scrollTop += document.querySelector('.ask').getBoundingClientRect().top - y;
+        }, top);
+        await p.locator('.ask input').fill('Which companies are in Norway?');
+        await p.locator('.ask input').press('Enter');
+        const whole = x => /^4 of 13/.test(x.text) && x.a[0] >= x.d[0] - 1 && x.a[1] <= x.d[1] + 1,
+          at = await until(
+            () =>
+              p.evaluate(() => {
+                const [a, d] = ['.qa', '.desk.graph'].map(s => document.querySelector(s).getBoundingClientRect());
+                return {
+                  text: document.querySelector('.qa .answer')?.textContent || '',
+                  a: [a.top, a.bottom],
+                  d: [d.top, d.bottom],
+                };
+              }),
+            whole,
+          );
+        check(`phone: the whole answer is on the screen, asked with “${name}” open and the field at ${top}`, whole(at), at);
+      }
+    check(`${on}: rows and answers without errors`, !errs.length, errs.join(' | '));
+    await ctx.close();
+  }),
 ];
 let broken = '';
 await together(jobs, e => (broken += e.stack));

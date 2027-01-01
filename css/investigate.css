@@ -1046,6 +1046,10 @@
   .desk.graph.full > .plus {
     display: none;
   }
+  /* it lies over the lower right corner: the end of a long answer can be scrolled up to where it is free */
+  .desk.graph:not(.full) .qa {
+    padding-bottom: calc(78px + env(safe-area-inset-bottom));
+  }
   .howto {
     grid-template-columns: 1fr;
     gap: 0;

@@ -126,6 +126,7 @@ const FILES = [
   'js/map/air.js',
   'js/map/area.js',
   'js/map/boards.js',
+  'js/map/cells.js',
   'js/map/conflict.js',
   'js/map/draw.js',
   'js/map/feed.js',

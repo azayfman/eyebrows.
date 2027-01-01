@@ -1,4 +1,5 @@
 // What the map's layers make of their sources: right places, right times, and a word about what is missing.
+import zlib from 'node:zlib';
 import { checks, serve, browser, context, open } from './lib.mjs';
 
 const { check, done } = checks('map data');
@@ -344,6 +345,33 @@ const station = (stationuuid, geo_lat, geo_long, more = {}) => ({
   ...more,
 });
 /* Weather warnings: a list for Europe with areas, and only numbers for the other countries */
+/* Phone cells: [lat, lon, kind, country, network, area, number, reach, reports, day] */
+const CELLS = [
+  [1.5, 2.5, 2, 234, 10, 7, 256 * 9 + 1, 900, 40, 20000],
+  [1.5004, 2.5, 2, 234, 10, 7, 256 * 9 + 2, 900, 30, 20010], // the same station by its number
+  [1.503, 2.5, 2, 234, 10, 7, 256 * 9 + 3, 900, 5, 20000], // too, though 300 m off
+  [1.5002, 2.5001, 0, 234, 10, 7, 4711, 5000, 20, 19000], // another kind at the same spot
+  [1.5, 2.5, 2, 234, 15, 7, 256 * 9 + 1, 900, 40, 20000], // another network there
+  [1.51, 2.51, 1, 234, 10, 7, 12, 900, 9, 20000], // the same network a kilometre away
+  [1.52, 2.52, 1, 234, 10, 7, 13, 900, 2, 20000], // heard only twice
+];
+{
+  const b = Buffer.alloc(CELLS.length * 30);
+  CELLS.forEach(([la, lo, ...v], i) => {
+    b.writeUInt16LE(Math.round((la - 1) * 65535), i * 30);
+    b.writeUInt16LE(Math.round((lo - 2) * 65535), i * 30 + 2);
+    b.writeUInt8(v[0], i * 30 + 4);
+    b.writeUInt16LE(v[1], i * 30 + 6);
+    b.writeUInt16LE(v[2], i * 30 + 8);
+    b.writeUInt32LE(v[3], i * 30 + 10);
+    b.writeDoubleLE(v[4], i * 30 + 14);
+    b.writeUInt32LE(v[5], i * 30 + 22);
+    b.writeUInt16LE(v[6], i * 30 + 26);
+    b.writeUInt16LE(v[7], i * 30 + 28);
+  });
+  files['data/cells/1_2.bin.gz'] = zlib.gzipSync(b);
+  files['data/cells.json'] = JSON.stringify({ updated: iso(now), source: 'OpenCelliD', data: { total: 7, rows: [[1.6, 2.6, 7]] } }); // prettier-ignore
+}
 files['data/warnareas.json'] = JSON.stringify({
   updated: iso(now),
   source: 'MeteoAlarm',
@@ -554,6 +582,44 @@ const dis = await inPage(async m => {
   const d = await m.all('gdacs');
   return [d.items.map(x => x.title).sort(), d.items[0].at, (await m.FEEDS.gdacs()).map(x => x.level)];
 });
+const now5 = await inPage(m => {
+  const at = Date.now(),
+    of = (source, n, from, more = {}) => Array.from({ length: n }, (_, i) => ({ title: source + i, source, at: at - (from + i) * 36e5, ...more })), // prettier-ignore
+    l = [
+      ...of('ABC', 20, 0),
+      ...of('BBC', 6, 1),
+      ...of('USGS', 1, 30, { mag: 7.4 }),
+      ...of('USGS', 1, 3, { mag: 5.1 }),
+      ...of('USGS', 1, 90, { mag: 8 }),
+      ...of('GDACS', 5, 6, { level: 'Orange' }),
+    ].sort((a, b) => b.at - a.at),
+    out = m.mixed(l),
+    first = out.slice(0, 8).map(x => x.source);
+  return { n: out.length, all: l.length, top: out.slice(0, 2), first, most: Math.max(...['ABC', 'BBC', 'GDACS'].map(s => first.filter(x => x === s).length)), alone: m.mixed(of('ABC', 9, 0)).map(x => x.title).join() }; // prettier-ignore
+});
+check(
+  'what happens now starts with the strongest quake of two days and the newest strong alert',
+  now5.top[0].mag === 7.4 && /Strongest/.test(now5.top[0].why) && now5.top[1].title === 'GDACS0',
+  now5.top,
+);
+check('no source has more than two of the first eight lines, and nothing is lost', now5.most <= 2 && now5.n === now5.all, now5);
+check('a source that is alone keeps its order', now5.alone === 'ABC0,ABC1,ABC2,ABC3,ABC4,ABC5,ABC6,ABC7,ABC8', now5.alone);
+const cells = await inPage(async m => {
+  const b = { getSouth: () => 1.4, getNorth: () => 1.6, getWest: () => 2.4, getEast: () => 2.6 },
+    d = await m.LAYERS.cells.view.load(b);
+  return { n: d.n, total: d.total, here: d.here([0, 1, 2]), items: Array.from({ length: d.n }, (_, i) => [d.get(i).title, d.get(i).sub, d.get(i).facts.length, d.brief(i).kind]) }; // prettier-ignore
+});
+check(
+  'cells of one network at one spot are one mast with a list, and what was heard twice is left out',
+  cells.n === 3 && cells.total === 6 && cells.here === '6 at 3 places' &&
+    cells.items[0].slice(0, 2).join() === 'O2 UK,4 phone cells: 3 × 4G, 1 × 2G', // prettier-ignore
+  cells,
+);
+check(
+  'networks that share a spot stay apart',
+  cells.items.map(x => x[0]).sort().join() === 'O2 UK,O2 UK,Vodafone UK', // prettier-ignore
+  cells.items,
+);
 check('disaster alerts leave out what ended long ago', dis[0].join() === 'Flood 1,Flood 3,Flood 4,Found-26,Lost-26', dis[0]);
 const cyclones = await inPage(async m => {
   const d = await m.LAYERS.gdacs.load(),

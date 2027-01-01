@@ -23,7 +23,7 @@ import { get as pref, put } from '../core/store.js';
 import { health, manifest, hasRelay, recheck, snap } from '../core/net.js';
 import { borders, countries, countryAt } from '../core/geo.js';
 import { FEEDS } from '../map/feed.js';
-import { claudeBusy, estimate, hasClaude, keepText, needKey, price, rich, run } from '../core/claude.js';
+import { claudeBusy, estimate, hasClaude, keepText, lookNote, mayLook, needKey, price, rich, run } from '../core/claude.js';
 import { analyst, pickFor } from './analyst.js';
 import { countryFinder, properNames } from './names.js';
 import {
@@ -46,6 +46,7 @@ import {
   sureOf,
 } from './read.js';
 import { byCountry, stories } from './stories.js';
+import { toolbox } from './tools.js';
 import { SUBJECTS, canWatch, inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from './words.js';
 // Brings the feeds together: what is new, what goes with what, and what matches your watch words.
 const EVERY = 15 * 6e4, // how often the sources are asked while this screen is open
@@ -462,6 +463,7 @@ export async function fusion() {
     location.hash = '#/map/world';
     import('../map/map.js').then(m => {
       const w = m.worldView();
+      w.setModule('world'); // opening it later would let go of what is chosen here
       w.select({ ...x, facts: [['When', when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || [])], source: x.src }, [
         x.lon,
         x.lat,
@@ -1184,15 +1186,16 @@ export async function fusion() {
   /** What Claude gets for one question, and what that costs. Material it has read in the last minutes is not sent anew. */
   function material(q) {
     const l = pickFor(q, view()),
-      again = talk.hist.length > 0 && l.every(x => talk.ids.has(x.id0));
-    if (again) return { ...talk, cost: price(talk.data.length, { again: Date.now() - talk.at < 4.5 * 6e4, written: 1500 }) };
+      again = talk.hist.length > 0 && !!talk.data && l.every(x => talk.ids.has(x.id0)),
+      prices = (data, o) => ({ cost: price(data.length, o), most: lookNote(data.length, o) });
+    if (again) return { ...talk, ...prices(talk.data, { again: Date.now() - talk.at < 4.5 * 6e4, written: 1500 }) };
     const items = [...new Set([...l, ...(talk.hist.length ? talk.items : [])])].slice(0, 200),
       data = digest(items, S.state, S.off, isNew, {
         head: `Picked out for this question: ${num(items.length)} of the ${num(S.items.length)} items collected. Say so when the answer would need more.\nCounted from all of them:\n${lines()
           .map(l => `- ${SURE[l[0]][0]}: ${l[1]}`)
           .join('\n')}`,
       }).text;
-    return { items, ids: new Set(items.map(x => x.id0)), data, cost: price(data.length, { written: 1500 }) };
+    return { items, ids: new Set(items.map(x => x.id0)), data, ...prices(data, { written: 1500 }) };
   }
   /**
    * Keeps the start of an answer in sight while it is being written: as far up as it goes, with the Stop button in view, and at the
@@ -1220,14 +1223,25 @@ export async function fusion() {
     return stop;
   }
   const askC = btn('', () => say(ci.value, true), 'sm'),
-    askRow = h('div', { class: 'row askc' }, askC);
+    askMost = h('p', { class: 'fine' }),
+    askRow = h('div', { class: 'askc' }, askC, askMost);
   /** The price on the button is that of the question in the box. */
   function offer() {
     const on = hasClaude() && S.items.length > 0;
     askRow.hidden = !on;
-    if (on) askC.textContent = `Ask Claude instead, ${material(ci.value || 'What matters most today?').cost}`;
+    if (!on) return;
+    const m = material(ci.value || 'What matters most today?');
+    askC.textContent = `Ask Claude instead, ${m.cost}`;
+    askMost.textContent = m.most;
   }
   ci.addEventListener('input', debounce(offer, 300));
+  /** What was collected, for the searches of Claude. */
+  const collected = {
+    items: () => [...S.items, ...S.back],
+    land,
+    isNew,
+    gaps: () => gapText(S.state, S.off),
+  };
   /** m: where the answer goes. turn: what should stand at the top of the box with it. */
   async function claude(q, m, turn = m) {
     if (claudeBusy()) return toast('Claude is still writing another answer. Wait for it, or stop it first.', 'bad');
@@ -1236,6 +1250,7 @@ export async function fusion() {
         task: `${q}\n\n(Asked at ${new Date().toISOString().slice(0, 16)}Z. Answer in at most 170 words and name the sources.)`,
         data: d.data,
         history: talk.hist.slice(-6),
+        tools: mayLook() && toolbox(collected),
       }),
       end = follow(turn),
       r = await asked;

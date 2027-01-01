@@ -411,6 +411,8 @@ export function menu(x, y, items) {
   m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
   m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
   bs[0]?.focus({ preventScroll: true });
+  m.addEventListener('keydown', off); // a quick key counts from the start
+  // the press that opened the menu does not close it at once
   setTimeout(() => {
     if (!m.isConnected) return;
     addEventListener('pointerdown', off, true);

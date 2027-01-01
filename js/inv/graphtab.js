@@ -15,7 +15,8 @@ import {
   download,
   compact,
 } from '../core/dom.js';
-import { hasClaude, into, needKey } from '../core/claude.js';
+import { hasClaude, into, lookNote, mayLook, needKey, price } from '../core/claude.js';
+import { toolbox } from '../fusion/tools.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, forKind } from './lookups.js';
@@ -30,12 +31,18 @@ import { jobBar } from './jobbar.js';
 import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
+/** Goes to the world map. A section of the map that opens lets go of what was chosen, so it is opened before anything is shown. */
+const worldMap = async () => {
+  location.hash = '#/map/world';
+  const S = (await import('../map/map.js')).worldView();
+  S.setModule('world');
+  return S;
+};
 export const toMap = async n => {
   const way = routeOf(n);
   if (way) return wayToMap(n.label, way);
-  location.hash = '#/map/world';
-  const m = await import('../map/map.js');
-  m.worldView().go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
+  const S = await worldMap();
+  S.go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
 };
 /** Opens the part that lists all the app knows around a place. */
 const aroundIt = async n => {
@@ -44,14 +51,13 @@ const aroundIt = async n => {
 };
 /** Draws the way of a flight on the map: [[lon, lat], ...], the shortest line over the globe from stop to stop. */
 export async function wayToMap(name, stops) {
-  location.hash = '#/map/world';
-  const [m, { shortest }] = await Promise.all([import('../map/map.js'), import('../map/measure.js')]),
+  const [S, { shortest }] = await Promise.all([worldMap(), import('../map/measure.js')]),
     track = shortest(stops),
     [x, y] = [0, 1].map(i => track.map(p => p[i])),
     [lon, lat] = stops.at(-1);
-  m.worldView().go({
+  S.go({
     name,
-    sub: 'Flight',
+    sub: 'Flight, the ring is where it lands',
     lon,
     lat,
     track,
@@ -736,12 +742,32 @@ export function graphTab() {
         ),
         tries(),
       );
+    // it costs something, so that is said first and done only when wanted
     const cut = briefCut(),
-      letGo = G.hold(c), // opening the case again meanwhile must give this very copy
-      t = await into(b, { task: q, data: brief() }).finally(letGo);
-    if (cut) b.append(h('p', { class: 'fine warn' }, cut));
-    // the answer belongs to the case it was asked in, also when another one is open by now
-    if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));
+      data = brief();
+    set(
+      b,
+      a && [
+        h('p', { class: 'answer' }, a.t),
+        h('p', { class: 'fine' }, 'Counted on the graph, without Claude. This is not a full answer.'),
+      ],
+      h(
+        'div',
+        { class: 'row' },
+        btn(
+          `Ask Claude, ${price(data.length)}`,
+          async () => {
+            const letGo = G.hold(c), // opening the case again meanwhile must give this very copy
+              t = await into(b, { task: q, data, tools: mayLook() && toolbox() }).finally(letGo);
+            if (cut) b.append(h('p', { class: 'fine warn' }, cut));
+            // the answer belongs to the case it was asked in, also when another one is open by now
+            if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));
+          },
+          'sm',
+        ),
+      ),
+      h('p', { class: 'fine' }, `It reads what is on this graph, with your own key. ${lookNote(data.length)}`),
+    );
   }
   const askBar = h(
     'form',
@@ -791,18 +817,36 @@ export function graphTab() {
       );
     const c = M.c,
       cut = briefCut(),
+      data = brief(),
       stop = new AbortController(),
       b = h('div'),
+      go = new Promise(ok =>
+        set(
+          b,
+          h(
+            'div',
+            { class: 'row' },
+            btn(`Start, ${price(data.length)}`, () => ok(true), 'hot'),
+          ),
+          h('p', { class: 'fine' }, lookNote(data.length)),
+        ),
+      ),
       d = modal(
         'Claude analysis',
-        h('p', { class: 'note' }, cut || `Reads the ${plural(M.c.nodes.length, 'item')} on this graph.`),
+        h(
+          'p',
+          { class: 'note' },
+          cut || `Reads the ${plural(M.c.nodes.length, 'item')} on this graph. They go to Anthropic with your own key.`,
+        ),
         b,
       );
     d.addEventListener('close', () => stop.abort());
+    await go;
     const t = await into(b, {
       task: 'Analyse this link graph. Sections: What stands out, How the main items are connected, Weak or uncertain points, What to look up next (name lookups a public source could answer). Links marked “name match only” prove nothing by themselves: say so where they matter. Keep it under 450 words.',
-      data: brief(),
+      data,
       signal: stop.signal,
+      tools: mayLook() && toolbox(),
     });
     if (!t) return;
     G.within(c, () => G.answer('Claude analysis', t, 'Claude'));

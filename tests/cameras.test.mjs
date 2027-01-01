@@ -343,6 +343,16 @@ await Promise.all([
       'a camera can be seen on the map',
       (await p.innerText('.seltitle')) === 'Live 3' && (await p.evaluate(() => location.hash)) === '#/map/surveillance',
     );
+    const sent = await p.evaluate(async () => {
+      const get = f => import(new URL(f, document.baseURI).href),
+        S = (await get('js/map/map.js')).worldView();
+      return (await get('js/map/send.js')).forCase(S.sel, S.at);
+    });
+    check(
+      'and goes to a case from there with its owner, its video and its place',
+      sent.from === 'Road office' && sent.facts.Video === 'https://live.test/3.m3u8' && sent.lat === 39.7392,
+      sent,
+    );
     // the map was built only now, and the board under it makes room at the same moment: neither may end the flight
     const at = () =>
       p.evaluate(async () => {

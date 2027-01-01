@@ -16,10 +16,10 @@ import {
   regionName,
 } from '../core/dom.js';
 import { get, health } from '../core/net.js';
-import { parseCoords, onePlace, km, compass, nearestCity } from '../core/geo.js';
+import { parseCoords, notAName, onePlace, km, compass, nearestCity } from '../core/geo.js';
 import { readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
-import { height } from '../core/units.js';
+import * as U from '../core/units.js';
 import { overpass, osmLink } from '../map/layers.js';
 import { maplibregl, baseStyle } from '../map/map.js';
 import { areaOf, shapesOf } from '../map/measure.js';
@@ -146,9 +146,13 @@ export function geoTab() {
     const c = parseCoords(text);
     if (c) {
       set(said);
-      goHere({ lat: c[0], lon: c[1], name: '' }, 'geoint');
-      return goTo({ lat: c[0], lon: c[1], zoom: 16 });
+      // called as it is when coordinates are typed in another part
+      const at = { lat: c[0], lon: c[1], name: c.map(x => x.toFixed(5)).join(', ') };
+      share(at);
+      return goTo({ ...at, zoom: 16 });
     }
+    const why = notAName(text);
+    if (why) return set(said, h('p', { class: 'err' }, why));
     set(said, spinner('Looking for the place…'));
     const r = await onePlace(text).catch(() => null);
     if (me !== asked) return;
@@ -167,7 +171,7 @@ export function geoTab() {
       );
     const full = x => [x.name, x.sub].filter(Boolean).join(', '),
       use = (x, others) => {
-        goHere(x, 'geoint');
+        share(x);
         goTo(x);
         set(
           said,
@@ -190,13 +194,30 @@ export function geoTab() {
       };
     use(r, r.others || []);
   }
+  /**
+   * The reader chose this spot for the pin, so the other parts of the app can start there too. A spot without a name, such as one
+   * pressed on the map, is called after the closest city: "your pin 12 km from Oslo".
+   */
+  function share({ lat, lon, name, own }) {
+    goHere({ lat, lon, own, name: name || 'your pin' }, 'geoint');
+    if (name) return;
+    nearestCity(lat, lon).then(
+      c => {
+        const p = here();
+        // by now another part may have taken it, or the pin is somewhere else
+        if (c && p?.by === 'geoint' && p.lat === lat && p.lon === lon)
+          goHere({ lat, lon, name: `your pin ${c.d < 1 ? 'in' : U.dist(c.d) + ' from'} ${c.name}` }, 'geoint');
+      },
+      () => {}, // without the list of cities the first name stays
+    );
+  }
   function goTo(r) {
-    drop(r.lat, r.lon);
+    drop(r.lat, r.lon, r);
     map.flyTo({ center: [r.lon, r.lat], zoom: r.zoom || 14 });
   }
-  function drop(lat, lon) {
+  function drop(lat, lon, { name, own } = {}) {
     if (!map) init();
-    pin = { lat, lon };
+    pin = { lat, lon, name, own };
     pinAt = Date.now();
     tell(null);
     news.off(lat, lon);
@@ -210,10 +231,10 @@ export function geoTab() {
     older.moved();
     side();
   }
-  /** The reader put the pin there by hand: the other parts of the app can start there too. */
+  /** The reader put the pin there by hand. */
   function placed(lat, lon) {
     set(said);
-    goHere({ lat, lon, name: '' }, 'geoint');
+    share({ lat, lon });
     drop(lat, lon);
   }
   /**
@@ -225,8 +246,9 @@ export function geoTab() {
       h1 = here(),
       was = pin && { ...pin };
     if (l) {
-      if (l.at === null && l.dir === null) goHere(l, 'geoint');
-      else {
+      const photo = l.at !== null || l.dir !== null;
+      share(photo ? { ...l, name: '' } : l); // the name of a photo is none of a place
+      if (photo) {
         sunny.take(l);
         news.day(typeof l.at === 'number' ? new Date(l.at).toISOString().slice(0, 10) : l.at?.slice(0, 10));
         tab = 'sun';
@@ -238,15 +260,16 @@ export function geoTab() {
       return history.replaceState(null, '', '#/investigate/geoint');
     }
     if (!h1 || h1.by === 'geoint' || h1.at <= pinAt) return;
+    if (pin && km(pin.lat, pin.lon, h1.lat, h1.lon) < 0.05) return; // it is the pin that was used in another part
     goTo(h1);
     set(
       said,
-      h('p', { class: 'note' }, 'Shown: ', h('b', h1.name || 'the place you chose last'), ', from another part of the app.'),
+      h('p', { class: 'note' }, 'Shown: ', h('b', h1.name), ', from another part of the app.'),
       was &&
         h(
           'div',
           { class: 'row' },
-          btn('Back to the earlier pin', () => (set(said), goTo(was)), 'sm'),
+          btn('Back to the earlier pin', () => (set(said), share(was), goTo(was)), 'sm'),
         ),
     );
   }
@@ -453,7 +476,7 @@ export function geoTab() {
           signal,
         }),
         m = j.elevation?.[0];
-      return m == null || isNaN(m) ? 'Not known here' : `About ${height(m)} above sea level`;
+      return m == null || isNaN(m) ? 'Not known here' : `About ${U.height(m)} above sea level`;
     });
     ask(addr, async () => {
       const j = await get(
@@ -666,7 +689,7 @@ export function geoTab() {
         h(
           'p',
           { class: 'fine' },
-          'Coordinates and map links you type are read on this device. A place name goes to a search service (photon.komoot.io, and nominatim.openstreetmap.org if the first fails), except well-known cities and countries. ' +
+          'Coordinates and map links you type are read on this device. Those that cannot be read are sent to nobody. A place name goes to a search service (photon.komoot.io, and nominatim.openstreetmap.org if the first fails), except well-known cities and countries. ' +
             'When you drop a pin, or open this with a place chosen elsewhere in the app, its position goes to Open-Meteo for the height and the time zone, to nominatim.openstreetmap.org for the address, and to Esri (arcgis.com) for the day its satellite picture was taken. Nearby sends it to a public OpenStreetMap server, and New pictures to Microsoft’s Planetary Computer. ' +
             'Photos and files stay on this device. ' +
             'The map pictures come from Esri, OpenFreeMap and Amazon, so they can tell which area you look at.',

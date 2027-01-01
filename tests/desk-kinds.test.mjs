@@ -76,7 +76,19 @@ const want = {
   vessel: ['9074729', 'IMO 9074729', 'IMO9074729', 'MMSI 636012345'],
   aircraft: ['N100UN', 'G-BOAC'],
   // the last one is written small, which only counts when its check character is right
-  vehicle: ['WVWZZZ1JZXW000001', '1HGCM82633A004352', '1hgcm82633a004352'],
+  vehicle: [
+    'WVWZZZ1JZXW000001',
+    '1HGCM82633A004352',
+    '1hgcm82633a004352',
+    // as people copy it from a paper or a photo
+    '1HGCM 82633 A004352',
+    'VIN: 1HGCM82633A004352',
+    'VIN 1hgcm82633a004352',
+    'FIN: WVW-ZZZ-1JZ-XW-000001',
+    'WVW ZZZ 1JZ XW 000001',
+    '1HGCM82633A0O4352',
+    'IHGCM82633AQ04352',
+  ],
   cve: ['cve-2024-3400'],
 };
 const r = await p.evaluate(async want => {
@@ -94,6 +106,12 @@ const read = await p.evaluate(async () => {
     port: read('8.8.8.8:443'),
     imo: read('9074729'),
     hand: read('9074729', 'topic'),
+    vin: read('VIN: 1HGCM 82633 A0O4352'),
+    vinWay: ways('1HGCM82633A0O4352'),
+    // what only happens to have seventeen signs is no vehicle number
+    other: ['photographer12345', 'UNITED NATIONS 2024', 'Jennifer Lopez 1969', 'FLIGHT NUMBER 12345', 'GOOD MORNING 123456'].map(
+      x => ways(x).kinds.includes('vehicle'),
+    ),
     sure: ways('BA117'),
     name: ways('Boeing'),
     two: ways('Jane Roe'),
@@ -109,6 +127,15 @@ check(
     read.hand.label === '9074729',
   read,
 );
+check(
+  'a vehicle number with spaces, VIN in front or a letter O is read, and it is said what was read into it',
+  read.vin.label === '1HGCM82633A004352' &&
+    read.vin.facts['Typed as'] === 'VIN: 1HGCM 82633 A0O4352' &&
+    read.vinWay.label === '1HGCM82633A004352' &&
+    /letter O as a zero/.test(read.vinWay.note),
+  [read.vin, read.vinWay],
+);
+check('other texts of seventeen signs are none', !read.other.some(Boolean), read.other);
 check(
   'what a text can be looked up as: one thing when it is sure, else a choice',
   read.sure.sure &&

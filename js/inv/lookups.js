@@ -3,7 +3,7 @@ import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
 import { dist } from '../core/units.js';
-import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
+import { km, onePlace, notAName, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
@@ -1647,7 +1647,7 @@ const spot = p => ({
 });
 def('where', ['place'], 'Place', 'Find it on the map', 'OpenStreetMap', async (n, t) => {
   const p = await locate(n, t);
-  if (!p) return { note: 'No place with this name was found.' };
+  if (!p) return { note: notAName(n.label) || 'No place with this name was found.' };
   if (p.unsure)
     return {
       items: [p, ...p.others].map(spot),
@@ -1665,7 +1665,7 @@ def(
     let { lat, lon } = n;
     if (lat == null) {
       const p = await locate(n, t);
-      if (!p) return { note: 'No place with this name was found.' };
+      if (!p) return { note: notAName(n.label) || 'No place with this name was found.' };
       if (p.country) return { note: 'This is a whole country. Choose a town or an address in it.' };
       if (p.unsure)
         return { items: [p, ...p.others].map(spot), note: 'Several places fit. Choose one first: join it to this item.' };

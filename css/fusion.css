@@ -30,6 +30,54 @@
 .bill {
   margin-top: 8px;
 }
+/* what Claude looked up for an answer, one line each */
+.looked {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.looked summary {
+  padding: 4px 0;
+  color: var(--dim);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .looked summary {
+    padding: 10px 0;
+  }
+}
+.steps {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--dim);
+}
+.steps:empty {
+  display: none;
+}
+.steps li {
+  position: relative;
+  margin: 4px 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+.steps li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  color: var(--good);
+}
+.steps .busy::before {
+  content: '…';
+  color: var(--dim);
+}
+.steps .bad::before {
+  content: '×';
+  color: var(--warn);
+}
+.steps .may {
+  margin: 6px 0 8px;
+}
 
 /* Fusion Center */
 .srcrow {

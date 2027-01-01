@@ -23,7 +23,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
-import { goHere, here, onHere } from '../core/here.js';
+import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
@@ -1653,7 +1653,7 @@ function build() {
       round = (p.area ? within : [kind, ...within]).join(', ');
     select(
       {
-        title: p.name,
+        title: fleeting(p.name) ? p.name.replace('your', 'Your') : p.name,
         sub: p.sub,
         kind: p.area ? kind : '',
         facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean),
@@ -1680,9 +1680,9 @@ function build() {
     if (!p) return line.offer();
     if (/^(map|crime)$/.test(p.by) || (map.getZoom() > 8 && map.getBounds().contains([p.lon, p.lat]))) had = p.at;
     const { lat, lon, own } = p,
-      name = own ? 'your location' : p.name || 'your pin from Geolocation';
+      name = own ? 'your location' : p.name;
     line.offer(p.at > had && S.module !== 'crime' && `Show ${name}`, () => {
-      S.go({ lat, lon, own, name: own ? 'Your location' : p.name || `${lat.toFixed(4)}, ${lon.toFixed(4)}` });
+      S.go({ lat, lon, own, name });
       selP.querySelector('button').focus({ preventScroll: true }); // the button that was pressed is gone
     });
   }

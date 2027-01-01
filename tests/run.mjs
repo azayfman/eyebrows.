@@ -20,7 +20,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url)),
     phone: 25, media: 25, intel: 25, around: 25, stamp: 25, offline: 20, cameras: 20,
     'map-data': 5, 'map-geo': 5, core: 5, cases: 5, sanctions: 2, publishing: 3, investigate: 5, 'universe-small': 7,
     'desk-look': 5, 'questions-where': 2, 'desk-kinds': 2, 'desk-model': 2, 'desk-same': 3, branches: 3, 'astro-numbers': 1, craft: 1, dated: 1,
-    relay: 1, size: 1, sources: 1, weekly: 1, 'camera-lists': 1, 'data-jobs': 5, 'data-runner': 3, 'media-notes': 3,
+    'map-press': 40, relay: 1, size: 1, sources: 1, weekly: 1, 'camera-lists': 1, 'data-jobs': 5, 'data-runner': 3, 'media-notes': 3,
   },
   OTHER = 15,
   // there these are run in pieces: the jobs that such a file gives to together() are dealt out (see tests/lib.mjs)

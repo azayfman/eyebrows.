@@ -5,6 +5,8 @@ const RAD = Math.PI / 180;
 /** How much of the smaller side of the free part the whole globe takes. */
 export const FILL = 0.85;
 
+/** How many pixels the eye is away from the middle of a map that is t pixels high. */
+export const eyeAt = (map, t) => t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * RAD);
 /** How large the globe looks, whatever the latitude in its middle: the same zoom makes it twice as large over 60 degrees as over 0. */
 export const sizeAt = (zoom, lat) => zoom - Math.log2(Math.cos(lat * RAD));
 /** The zoom at which the whole globe is so many pixels wide over this latitude. eye: how many pixels the eye is away from the ground. */

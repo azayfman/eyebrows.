@@ -130,7 +130,7 @@ export const FAR = {
   IC1995: 'HD 23985', // Barnard saw a glow around this star
   IC2631: 'HD 97300',
   IC4591: 'HD 145482', // 13 Scorpii
-  IC4592: 'HD 145502', // Nu Scorpii
+  IC4592: 137, // the third star of Nu Scorpii in Gaia, which is measured far better than the bright ones
   IC4601: 'HD 147010',
   IC4678: 'HD 165345',
   IC4685: 'HD 165921', // 11 Sagittarii
@@ -140,7 +140,9 @@ export const FAR = {
   'HII078.869+02.768': 'HIP 100289', // V1685 Cygni: Hillenbrand and others 1995
   'Sh2-12': 1110, // NGC 6383: Cantat-Gaudin and others 2020
   'Sh2-64': 436, // W40: Ortiz-Leon and others 2017
-  'Sh2-252': 2100, // the radio source in it: Reid and others 2009
+  // HD 42088 in its middle and a dozen stars around it that move with it have a parallax of 0.53 to 0.58 in Gaia. (The radio source of Reid and
+  // others 2009, 2100 parsecs away, shines in another cloud, a degree north of it.)
+  'Sh2-252': 1800,
   // one group of clouds with a radio source in its middle: Burns and others 2016
   ...Object.fromEntries([254, 255, 256, 257, 258].map(n => ['Sh2-' + n, 1780])),
   'Sh2-296': 1180,
@@ -175,16 +177,17 @@ export const FAR = {
 export const MOVED = {
   M8: [88469, 88581], // 9 Sagittarii, HD 165052
   M16: [89753],
-  M17: [89963], // HD 168625
+  M17: [89963, 89956], // HD 168625 and HD 168607, two of the brightest stars of the Milky Way side by side
   M20: [88333], // HD 164492
   NGC281: [4121],
   NGC1333: [16243],
   NGC1980: [26241], // Iota Orionis
   NGC2071: [27309],
-  NGC2237: [31149, 31303], // HD 46223, HD 46485: Mahy and others 2009
+  NGC2237: [31149], // HD 46223
+  NGC2264: [31955], // HD 47777, which moves with the cluster
   NGC2359: [35378], // WR 7
   NGC3372: [52308, 52405, 52444, 52488, 52526, 52628], // WR 22, HD 92964, HD 93028, WR 24, QZ Carinae, HD 93403
-  M42: [26345], // HD 37209
+  M42: [26345, 26314], // HD 37209, HD 37150
   NGC1981: [26234], // HD 37016
   NGC6188: [81651], // HD 150041
   NGC6250: [83008, 83039],
@@ -213,29 +216,35 @@ export const MOVED = {
   'Sh2-142': [112470], // DH Cephei
   'Sh2-155': [113218, 113301],
   'Sh2-157': [114685, 114695, 114791], // the last is WR 157 in Markarian 50
-  'Sh2-171': [139, 172, 118113, 118192],
-  'Sh2-202': [15063, 15139, 15150, 15584, 15600],
+  'Sh2-171': [139, 172, 118113, 118126],
+  'Sh2-177': [2644], // ZZ Cassiopeiae
+  'Sh2-202': [15063, 15139, 15150, 15584, 15600, 15623, 15981], // in Camelopardalis OB1, the last two are HD 20547 and HD 20959
+  'Sh2-230': [25565, 25733, 25906], // IU and LY Aurigae and HD 36212 in Auriga OB1
   'Sh2-232': [26889, 26902], // HD 37737, HD 37767
   'Sh2-236': [25103],
-  'Sh2-249': [29979, 30015, 30046, 30049], // the last two are 11 and 12 Geminorum
-  'Sh2-252': [29216], // HD 42088; the radio source in it has a parallax of 0.476: Reid and others 2009
+  'Sh2-249': [29979, 30015, 30049], // the last one is 12 Geminorum
+  'Sh2-252': [29216], // HD 42088
+  'Sh2-264': [26176, 26212], // Phi1 Orionis and HD 36895 in the cluster around Lambda Orionis
   'Sh2-279': [26237], // 42 Orionis
   'Sh2-284': [32327],
   'Sh2-292': [34116], // HD 53367
   'Sh2-293': [33868], // GU Canis Majoris
   'Sh2-295': [33953], // FZ Canis Majoris
-  // V569 Monocerotis, FN Canis Majoris, HD 54662, HD 54879: Fernandes and others 2019; and three that Gaia puts there within its errors
-  'Sh2-296': [34297, 34234, 34301, 34536, 34612, 33979, 34133, 34395],
+  // V569 Monocerotis, FN Canis Majoris, HD 54662, HD 54879: Fernandes and others 2019; three that Gaia puts there within its errors; and the last
+  // one, Z Canis Majoris, a newborn pair that Gaia cannot measure because of the glowing gas around it
+  'Sh2-296': [34297, 34234, 34301, 34536, 34612, 33979, 34133, 34395, 34042],
   'Sh2-297': [34178],
-  'Sh2-310': [35415, 35412], // Tau and 29 Canis Majoris
+  'Sh2-310': [35415, 35412, 35625], // Tau and 29 Canis Majoris, HD 57616
   'Sh2-311': [38430], // V402 Puppis
+  'rho-oph': [80461], // Rho Ophiuchi D, HD 147888
+  IC4592: [79374], // Nu Scorpii
+  vdB31: [22925], // SU Aurigae
   'red-rectangle': [30089],
   'HII348.691-00.826': [84716], // WR 89 in Havlen-Moffat 1
   'HII080.079+02.145': [100987],
   'Alpha Persei Cluster': [15863], // Mirfak
   'Southern Pleiades': [52419], // Theta Carinae
   'Ptolemy Cluster': [87472, 87516, 87569, 87616],
-  'Butterfly Cluster': [86468],
   'NGC 6231': [82676],
   'NGC 6193': [81702], // HD 150136
   'NGC 1502': [19270], // SZ Camelopardalis
@@ -267,104 +276,91 @@ export const LIGHTS = [
   ['6245698187231874816', 'Nu Scorpii C', 'IC4592', 'B8V'],
   ['2218012096241598976', 'V361 Cephei', 'NGC7129', 'B3V'],
   ['2061381102909847296', 'HD 228789', 'vdB130', 'B'],
+  [
+    '2014149897293278848',
+    'BD+60 2522',
+    'NGC7635',
+    'O6.5III', // Sota and others 2011
+    ['The hot star whose wind has blown the Bubble Nebula into the gas around it.', 34],
+  ],
 ];
 
 /** Great ones that an exploded star has left: they shine by themselves, and hot stars in front of them and behind them mean nothing. */
 export const BURST = ['M1', 'NGC6992', 'cas-a', 'vela-snr', 'SN1987A', 'tycho-snr', 'kepler-snr', 'SN1006', 'IC443', 'Simeis147'];
 
 /**
- * Stars that stand in front of a cloud or behind it, as Gaia has measured them: nebula -> numbers of Hipparcos, or what else they are called.
- * The builder stops at every other one that it finds in a cloud in our sky and away from it in space, so that somebody looks at it. What its
- * parallax allows within two and a half times its error to be in the cloud, and no other reason speaks against, went into MOVED.
+ * Stars of MOVED that stand where their cloud or cluster stands although Gaia's measure of them is more than two and a half times its error off,
+ * or a little beside it on the sky: number of Hipparcos -> why. All others like that stay where they have been measured.
+ */
+export const DESPITE = {
+  81702: 'HD 150136: three stars of type O close together, the brightest light of NGC 6193', // Mahy and others 2012
+  86011: 'HD 159176: a close pair of type O in the very middle of NGC 6383, which makes its cloud glow',
+  87472: 'HD 162587: moves with the Ptolemy Cluster to a tenth of a thousandth of a second of arc a year',
+  93449: 'R Coronae Australis: lights the small cloud NGC 6729 beside NGC 6726, a part of the same dust',
+};
+
+/**
+ * Stars that stand in front of a cloud or behind it: nebula -> numbers of Hipparcos, or what else they are called. Those whose own measure speaks
+ * clearly against the distance of the cloud need not stand here. The builder stops at every other one that it finds in a cloud in our sky and
+ * away from it in space, so that somebody looks at it, and it stops when one here is not needed. What its parallax allows to be in the cloud,
+ * and no other reason speaks against, went into MOVED.
  */
 export const PASSING = {
-  M8: [88506, 88560],
-  M20: [88298, 88396],
+  M20: [88396],
   M42: [26197, 26199, 26241], // in NGC 1980, just south of it
   pillars: [89743, 89750], // in the Eagle Nebula around them
+  // a shell around half of Orion: Eta Orionis, Alnilam and others shine before it and behind it
+  'barnards-loop': [24847, 25028, 25281, 26311, 26439],
+  // dark dust, which no star of its own lights: Theta2 Crucis and Acrux are only in the same direction
+  coalsack: [58867, 60718],
+  // Alniyat is measured by its orbit, 22 Scorpii by Gaia: both belong to the same family of stars as Rho Ophiuchi, before and behind the dust
+  'rho-oph': [80112, 80815],
+  IC2118: [23364], // Psi Eridani: inside of the dust it would make it glow far more than Rigel does
+  IC1396: [107123], // HD 239738 moves ten kilometres a second against the others
   NGC2024: [26727], // Alnitak: the Flame Nebula has a hidden star of its own
-  NGC2237: [31015, 31159, 31305],
-  NGC3372: [52697],
-  NGC7000: [103007, 103322, 103355, 103371, 103525], // lit by a star behind dust: Comeron and Pasquali 2005
-  NGC7635: [115198],
-  IC1396: [106285, 106716, 107500],
-  IC1805: [12009, 12469],
-  IC1848: [13959],
+  NGC2237: [31305],
+  NGC7000: [103007, 103355, 103371], // lit by a star behind dust: Comeron and Pasquali 2005
   IC2944: [56331, 56561], // the second is Lambda Centauri
   IC4605: [80804], // HD 148579; the nebula belongs to 22 Scorpii
-  IC4628: [82652, 82767, 82911],
+  IC4628: [82767],
   IC5070: [103007],
-  'Sh2-2': [83491],
-  'Sh2-5': [84745, 84865],
   'Sh2-7': [77859],
   'Sh2-10': [84655],
-  'Sh2-12': [85885, 86146, 86163],
   'Sh2-17': ['host:Pistol Star'],
   'Sh2-28': ['gaia:4069167258796371712'], // WR 104
-  'Sh2-34': [88760, 88856, 88884],
-  'Sh2-41': [89736],
   'Sh2-50': [90267],
-  'Sh2-54': [89436, 89441],
-  'Sh2-59': [91275],
-  'Sh2-65': [92155],
   'Sh2-86': [96990],
   // Cygnus X: Gamma Cygni and the association Cygnus OB1 stand before the clouds, others behind them
-  'Sh2-108': [99905, 100069, 100173, 100193, 100289, 100351, 100391, 100438, 100453, 100497, 100542, 100548, 100557],
-  'Sh2-110': [105390],
-  'Sh2-119': [104695, 104742, 105741],
-  'Sh2-126': [111546, 111589],
-  'Sh2-129': [105113],
-  'Sh2-137': [108226],
-  'Sh2-161': [114815, 114817, 114904],
-  'Sh2-171': [379],
-  'Sh2-177': [2409],
-  'Sh2-185': [5000, 5100],
-  'Sh2-202': [15270, 15424, 15941],
+  'Sh2-108': [100069, 100391, 100453, 100542, 100557, 'gaia:2061381102909847296'], // the last one, HD 228789, lights vdB 130
+  // eighteen degrees of the Milky Way: what shines in this direction belongs to many groups, and nothing ties these to the gas
+  'Sh2-109': [
+    99231, 99283, 99649, 100069, 100135, 100542, 100912, 101425, 102722, 102724, 102754, 102827, 103007, 103355, 103632,
+  ],
+  'Sh2-126': [111546, 111683], // both in Lacerta OB1, behind the cloud
+  'Sh2-161': [114815, 114817, 114904, 'gaia:2014960718396556160'], // the last one lights NGC 7538
+  'Sh2-171': [118192], // it runs through the sky with 160 kilometres a second and only passes
+  'Sh2-185': [5100],
+  'Sh2-202': [15941],
   'Sh2-205': [18151],
-  'Sh2-218': [26769],
-  'Sh2-246': [23431],
-  'Sh2-268': [29310],
-  'Sh2-279': [26268], // 45 Orionis
-  'Sh2-284': [32300],
-  'Sh2-289': [32407],
-  'Sh2-296': [34221, 34325, 34443, 34499, 34574],
-  'Sh2-303': [33035, 33182, 33294, 33316],
-  'Sh2-306': [36540],
-  'Sh2-308': [33152], // Omicron Canis Majoris
-  'Sh2-311': [38548],
+  'Sh2-230': [25943], // HD 36280
+  'Sh2-245': [18957], // 40 Tauri, which Hipparcos and Gaia both put a hundred parsecs before the cloud
+  'Sh2-296': [34325, 34574],
+  'Sh2-303': [33316],
+  // eight degrees wide and lit by NGC 2362 in its middle. FU, Omicron2 and 27 Canis Majoris and others stand before it, a few at its near edge
+  'Sh2-310': [33721, 33977, 34041, 34360, 34478, 34981, 35553, 35773, 35800, 35886, 36096],
   vdB48: [26500], // HD 37371, beside HD 37370 that lights it
-  vdB127: [97456], // WR 128
-  vdB156: [113281], // 16 Lacertae
   'PNG075.9+11.6': ['gaia:2125896459478159360'],
-  'PNG085.3+52.3': [75147],
   'PNG238.0+34.8': [47369],
-  'HII023.264+00.077': [90965],
-  'HII025.382-00.151': [91360],
-  'HII033.941-00.039': [92711],
-  'HII035.649-00.053': [92968],
   'HII058.769+00.648': [96623],
   'HII075.842+00.404': [100404], // BC Cygni in Berkeley 87
-  'HII077.402+00.841': [100173, 100214, 100351, 100391, 100484, 100557, 100600, 100612],
-  'HII078.378+02.785': [100193],
-  'HII078.714+03.115': [99905, 100069, 100193, 100289, 100438],
-  'HII080.307+00.721': [101419, 101425], // in Cygnus OB2
-  'HII080.362+01.212': [101341, 101419, 101425],
+  'HII077.402+00.841': [100391, 100484, 100557],
+  'HII078.714+03.115': [100069],
+  'HII080.307+00.721': [101425], // in Cygnus OB2
+  'HII080.362+01.212': [101425],
   'HII080.079+02.145': [100912],
   'HII081.452+00.594': [101832],
-  'HII120.152+03.375': [1895],
-  'HII148.890+02.492': [19485],
-  'HII216.729-00.113': [33361],
-  'HII251.234-01.953': [39365],
-  'HII290.714+00.244': [54572, 54606],
-  'HII295.163-00.675': [57106, 57175],
-  'HII295.728-00.215': [57569],
-  'HII302.384+00.294': [62359],
-  'HII302.391+00.280': [62359],
-  'HII305.789+00.138': [64737],
-  'HII311.919+00.204': [68985],
-  'HII317.405+00.091': [72482, 72497],
+  'HII295.163-00.675': [57175],
   'HII333.093+01.966': [79279],
-  'HII338.934-00.067': [81847],
 };
 
 /** Entries that are something that is there under another number: they only hand on their name. */

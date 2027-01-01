@@ -1176,7 +1176,7 @@ body:has(.astro.whole) .hello {
   top: 100%;
   left: 0;
   right: 0;
-  min-width: 260px;
+  min-width: min(260px, 100%);
   z-index: 50;
   background: var(--float);
   border: 1px solid var(--line2);
@@ -1783,8 +1783,12 @@ main {
 .camscreen > * {
   flex: none;
 }
+/* the suggestions reach over what is below */
+.camscreen .panel > .body,
+.panel > .body:has(.goto.full > .sugg:not([hidden])) {
+  overflow: visible;
+}
 .camscreen .panel > .body {
-  overflow: visible; /* the suggestions reach over what is below */
   display: grid;
   gap: 9px;
 }
@@ -2795,7 +2799,7 @@ main {
   }
   .legendbox {
     left: 6px;
-    top: 52px;
+    top: 56px;
     max-width: 232px;
   }
   .mapview.mapview .strip {

@@ -91,6 +91,26 @@ for (let h = 0; h < 125000; h += 25000)
       `select h.original_ext_source_id as hip, a.teff_gspphot, a.teff_gspspec, a.teff_esphs, a.spectraltype_esphs from gaiadr3.hipparcos2_best_neighbour as h join gaiadr3.astrophysical_parameters as a on a.source_id = h.source_id where h.original_ext_source_id >= ${a} and h.original_ext_source_id < ${b}`,
     'hip',
   );
+// how well it has measured them: ruwe is about 1 when it has, and more for close pairs and for stars that blind it (milkyway-stars.mjs)
+for (let h = 0; h < 125000; h += 25000)
+  slices(
+    'sure',
+    h,
+    h + 25000,
+    0,
+    (a, b) =>
+      `select h.original_ext_source_id as hip, g.parallax, g.parallax_error, g.ruwe from gaiadr3.hipparcos2_best_neighbour as h join gaiadr3.gaia_source as g on g.source_id = h.source_id where h.original_ext_source_id >= ${a} and h.original_ext_source_id < ${b}`,
+    'hip',
+  );
+// the same for stars that are not in Hipparcos: milkyway.mjs writes down which ones it needs
+if (existsSync(join(dir, 'gaia/sure-gaia.txt'))) {
+  const want = readFileSync(join(dir, 'gaia/sure-gaia.txt'), 'utf8').match(/\d+/g);
+  ask(
+    'gaia/sure-gaia.csv',
+    `select source_id, parallax, parallax_error, ruwe from gaiadr3.gaia_source where source_id in (${want.join(',')})`,
+    'source_id',
+  );
+}
 const stars = (name, a, b, more = '') =>
   slices(
     name,

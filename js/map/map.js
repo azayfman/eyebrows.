@@ -244,12 +244,12 @@ function build() {
         return {
           name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
           color: colors.length < 2 ? colors[0] : colors.find(c => !key.some(k => k[0] === c)), // the others stand in the key
-          from: [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '),
+          from: d.told?.() || [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '), // prettier-ignore
           key: (none ? [] : key).map(([c, t]) => [c, typeof t === 'function' ? t() : t, SHAPES[shapeOf(LAYERS[id], c)]]),
         };
       }),
       S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
-      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', key: WAYS },
+      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', from: 'worked out from OpenStreetMap', key: WAYS },
       tool.words() && { name: 'Measured line', color: '#ffffff', from: tool.words() },
     ].filter(Boolean),
     missing: [
@@ -2079,7 +2079,12 @@ function build() {
   const credits = box.querySelector('.maplibregl-ctrl-attrib'),
     setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, says].map(over).filter(Boolean)]);
   let tidying = 0;
-  const tidy = () => (tidying ||= requestAnimationFrame(() => ((tidying = 0), setButtons()))),
+  const tidy = () =>
+      (tidying ||= requestAnimationFrame(() => {
+        tidying = 0;
+        el.style.setProperty('--credits', Math.max(24, credits.offsetHeight) + 'px');
+        setButtons();
+      })),
     sizes = new ResizeObserver(tidy); // a card grows while its words come in
   for (const x of [side, right, selP, boardEl, credits, says, ...box.querySelector('.maplibregl-ctrl-top-right').children])
     sizes.observe(x);

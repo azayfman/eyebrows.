@@ -402,8 +402,14 @@ export function near(ctx, wish) {
   }
   let most = { crime: 40, live: 6 }, // lines shown before "Show more"
     bring = false; // on a phone the search fills the sheet, so the results are brought into view once they are there
-  // whoever has gone on meanwhile, such as back to the box for another place, is not taken to results that come late
-  addEventListener('hashchange', () => (bring = false), { signal: ctx.signal });
+  addEventListener(
+    'hashchange',
+    () => {
+      bring = false; // whoever has gone on meanwhile, such as back to the box for another place, is not taken to results that come late
+      offer();
+    },
+    { signal: ctx.signal },
+  );
 
   /* ---- what to look for ---- */
   function go(at, { keep } = {}) {
@@ -918,8 +924,9 @@ export function near(ctx, wish) {
       const p = here(),
         other = p && p.by !== 'crime' && !same(p, now.at);
       there.hidden = !other;
-      // on a phone the board is left with the results in sight and the search above them, so it stands under their first line
-      (compact() ? head : me).after(there);
+      // on a phone the board is left with the results in sight and the search above them, so it stands under their first line, unless
+      // the reader was led to the search
+      (compact() && location.hash !== '#/map/crime/near' ? head : me).after(there);
       set(there, other && btn('Near ' + (p.own ? 'your location' : p.name), () => (p.own ? goOwn(p.lat, p.lon) : go(p))));
     };
   // all through the visit, also while the map is out of the page: this board is still here when the reader comes back

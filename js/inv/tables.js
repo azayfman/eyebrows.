@@ -1,6 +1,6 @@
 import * as G from './model.js';
 import { M, KINDS, kindName, guess } from './model.js';
-import { countryOf, detailKey, isFirm, isNamed, numbersOf } from './kinds.js';
+import { OF_FIRMS, countryOf, detailKey, isFirm, isNamed, isSomebody, numbersOf } from './kinds.js';
 import { parseCoords } from '../core/coords.js';
 import { isHouse, saysWhere } from './spots.js';
 // Any table as items and links: the rows of a file, what stands above its columns, what each column is, and the case that comes of it.
@@ -154,7 +154,7 @@ const SAMEAS = [
   OWNERS = [
     [['person'], /^(Born|Died|ORCID)$/i],
     [['vessel'], /^(IMO number|MMSI)$/i],
-    [['org'], /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i],
+    [['org'], OF_FIRMS],
     [['org', 'vessel', 'aircraft', 'vehicle'], /^Registration number$/i],
     [['aircraft', 'vehicle', 'vessel'], /^(Registration|Tail number|Number plate|VIN)$/i],
     [['org', 'person'], /^LittleSis number$/i],
@@ -360,17 +360,45 @@ const WORDS = {
 const SOFT = /^(org|person|topic|place|vessel|username|document|country)$/;
 /**
  * What the things in a column are: the heading knows that a ship called “Ever Given” is no person, and so does its IMO number.
- * row: the details that stand beside it, as [name, value].
+ * row: the details that stand beside it, as [name, value]. staff: see staffIn().
  */
-function kindUnder(head, x, row = []) {
+function kindUnder(head, x, row = [], staff) {
   const g = guess(x),
     // the number of a firm can stand beside one who works there
-    k = saidKind(thing(head)) || row.map(([k]) => ownersOf(k)).find(o => o.length === 1 && o[0] !== 'event' && !(o[0] === 'org' && ((g === 'person' && isNamed(x)) || row.some(([k]) => toKind(k) === 'org'))))?.[0]; // prettier-ignore
+    k = saidKind(thing(head)) || row.map(([k]) => ownersOf(k)).find(o => o.length === 1 && o[0] !== 'event' && !(o[0] === 'org' && ((g === 'person' && (isNamed(x) || staff?.has(x))) || row.some(([k]) => toKind(k) === 'org'))))?.[0]; // prettier-ignore
   // “Drone DJI” is nobody's name when it stands under “Item” and has a serial number
   if (/^(item|product|device|model|equipment|article|gerät|artikel)$/i.test(thing(head)) && SOFT.test(g) && row.some(([k]) => /^serial number$/i.test(k))) return 'topic'; // prettier-ignore
   if (!/^(org|person|vessel|aircraft|vehicle|place|country|event)$/.test(k)) return g;
   // a company can be a director, and a web address is one wherever it stands
   return SOFT.test(g) && !(k === 'person' && isFirm(x)) ? k : g;
+}
+/**
+ * The names in a column that are those of people who work for a firm, or own it, and not of the firm whose number stands beside them:
+ * in “Name,EIN,City” a name of two words can be either. numbers: the columns with the numbers of firms, as [column, name of the number].
+ */
+function staffIn(rows, at, numbers) {
+  const names = new Map(), // name -> whether it looks like one of a person
+    beside = new Map(), // number -> the names that stand beside it
+    inFull = s => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [],
+    // “Wells Fargo” and “Wells Fargo Bank” are one firm, and “Heike Braun” and “Torsten Vogt” are two people
+    alike = (a, b) => {
+      const [x, y] = [inFull(a), inFull(b)].sort((p, q) => p.length - q.length);
+      return x.every(w => y.includes(w));
+    },
+    staff = new Set();
+  for (const r of rows) {
+    const x = r[at];
+    if (!x) continue;
+    if (!names.has(x)) names.set(x, guess(x) === 'person');
+    for (const [i, k] of numbers)
+      for (const [t, n] of numbersOf({ [k]: r[i] || '' })) (beside.get(t + n) || beside.set(t + n, new Set()).get(t + n)).add(x);
+  }
+  const people = [...names].filter(x => x[1]).map(x => x[0]);
+  for (const s of beside.values())
+    if (s.size > 1) for (const x of s) if (names.get(x) && [...s].some(y => y !== x && !alike(x, y))) staff.add(x);
+  const all =
+    staff.size > people.length / 2 || (people.length >= names.size * 0.7 && people.filter(isSomebody).length >= people.length * 0.2); // prettier-ignore
+  return all ? new Set(people) : staff;
 }
 export function toKind(t) {
   const s = String(t || '')
@@ -480,6 +508,12 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
       }
       (m.get(who) || m.set(who, []).get(who)).push([...one.values()]);
     },
+    /* The names of people beside the number of a firm. The code that a firm has on a market stands beside nobody else. */
+    staff = (at, role, head) => {
+      const l = roles.flatMap((x, i) => (x === role && OF_FIRMS.test(names[i]) && !/^(LEI|SEC|FDIC)/.test(names[i]) ? [[i, names[i]]] : [])); // prettier-ignore
+      return at < 0 || !l.length || saidKind(thing(head)) ? undefined : staffIn(rows, at, l);
+    },
+    [folk, theirFolk] = [staff(col('name'), 'fact', heads[col('name')] || ''), staff(col('to'), 'tofact', how)],
     /** What an item is called a kind of, when the word says more than the kind that it became. */
     word = (r, k) => {
       const w = get(r, k);
@@ -522,7 +556,7 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
           // a name is cut after 300 letters
           ...(label.length > 300 ? [['Full name', label]] : []),
         ],
-        what = toKind(get(r, 'kind')) || kind || kindUnder(heads[col('name')] || '', label, facts),
+        what = toKind(get(r, 'kind')) || kind || kindUnder(heads[col('name')] || '', label, facts, folk),
         n = G.add(what, label, {
           like: Object.fromEntries(facts),
           where: true,
@@ -541,7 +575,7 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
         theirs = [...of(r, 'tofact'), ...word(r, 'tokind'), ...(to.length > 300 ? [['Full name', to]] : [])],
         o =
           to &&
-          G.add(toKind(get(r, 'tokind')) || tokind || kindUnder(how, to, theirs), to, {
+          G.add(toKind(get(r, 'tokind')) || tokind || kindUnder(how, to, theirs, theirFolk), to, {
             like: Object.fromEntries(theirs),
             where: true,
             by: who,

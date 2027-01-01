@@ -705,7 +705,7 @@ r = await brief({ behind: refused('Wikidata'), rdap: regist([SELLER]) });
 check(
   'with Wikidata refusing, the owner could not be looked up, and is not called unpublished',
   r['Who is behind it'].a ===
-    'The owner could not be looked up: Wikidata did not answer. The register of names names nobody. Test Registrar Inc. only sold the name and is not the owner.' &&
+    'The owner could not be looked up: Wikidata did not answer. The register of names gives no owner. Test Registrar Inc. only sold the name and is not the owner.' &&
     !r['Who is behind it'].known &&
     /^Not known: no public address/.test(r['Where it runs'].a),
   r,
@@ -713,7 +713,8 @@ check(
 r = await brief({ behind: { facts: [], rows: [] }, rdap: dead, wayback: dead });
 check(
   'the same for the register of names and the Internet Archive',
-  r['Who is behind it'].a === 'The owner could not be looked up: the register of names did not answer. Wikidata names nobody.' &&
+  r['Who is behind it'].a ===
+    'The owner could not be looked up: the register of names did not answer. Wikidata gives no owner.' &&
     r['How old it is'].a === 'This could not be looked up: the register of names and the Internet Archive did not answer.',
   r,
 );

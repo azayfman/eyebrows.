@@ -42,12 +42,12 @@ export function shortAnswer(kind, label, of) {
               lender && `Somebody who uses ${lender}, a service that lends out names.`,
               free && 'Nobody seems to have registered this name.',
               silent.length > 0 && !free && `The owner could not be looked up: ${and(silent)} did not answer.`,
-              silent.length > 0 && !free && none.length > 0 && `${none[0][0].toUpperCase()}${none[0].slice(1)} names nobody.`,
+              silent.length > 0 && !free && none.length > 0 && `${none[0][0].toUpperCase()}${none[0].slice(1)} gives no owner.`,
               !silent.length &&
                 !lender &&
                 !free &&
                 (byHand
-                  ? 'Not known here: Wikidata names nobody, and the register of this name can only be read by hand.'
+                  ? 'Not known here: Wikidata gives no owner, and the register of this name can only be read by hand.'
                   : 'The owner is not published.'),
             ]),
         !named && seller && `${seller} only sold the name and is not the owner.`,

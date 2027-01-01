@@ -495,8 +495,10 @@ const jobs = [
       'cameras: from far out there is a mix, one of each owner in turn, those with a picture first',
       mixed.length === 12 &&
         /^Corner/.test(mixed[0]) &&
-        mixed.slice(1, 4).sort().join() === 'Bridge,Ended,Geyser' &&
-        /^Corner/.test(mixed[4]),
+        mixed.slice(1, 3).includes('Bridge') &&
+        mixed.slice(1, 3).some(n => ['Geyser', 'Ended'].includes(n)) &&
+        /^Corner/.test(mixed[3]) &&
+        ['Geyser', 'Ended'].includes(mixed[4]),
       mixed,
     );
     check('cameras: one that can only be watched on its own page is not on the wall', !mixed.includes('Only its page'));

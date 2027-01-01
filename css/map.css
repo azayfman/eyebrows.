@@ -196,10 +196,6 @@
   border-radius: 12px;
   margin: 8px 0;
 }
-.radio audio {
-  display: block;
-  width: 100%;
-}
 /* a photo of everything around, wider than its frame */
 .pano {
   overflow-x: auto;

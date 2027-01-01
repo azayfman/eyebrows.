@@ -1289,7 +1289,7 @@ const mil = await (async () => {
   await c2.close();
   return r;
 })();
-check('an aircraft with no height sent is not put on the ground', mil[0] === 'Not sent,300 knots,Not sent', mil);
+check('an aircraft with no height sent is not put on the ground', mil[0] === 'Not sent,556 km/h (300 knots),Not sent', mil);
 check('an aircraft on the ground is', mil[1]?.startsWith('On the ground'), mil);
 const then = await inPage(async m => {
   const d = await m.LAYERS.mil.load();

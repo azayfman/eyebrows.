@@ -542,7 +542,7 @@ const jobs = [
     check('no errors close up', !errs.length, errs);
     await ctx.close();
   },
-  /* radio: sound only after a press, one station at a time, silence when it is let go */
+  /* radio: sound only after a press, one station at a time, on in every part of the app until it is stopped */
   async () => {
     const { ctx, p, errs } = await start('#/map/world', {
       stored: { ...quiet, 'on.world': ['radio'], camera: { center: [2, 47], zoom: 8, pitch: 0, bearing: 0 } },
@@ -572,10 +572,45 @@ const jobs = [
     check('a station plays', (await says('Playing now')) && heard[0] === 'try o', [heard, await p.locator('.radio').innerText(), await p.evaluate(() => window.broke)]); // prettier-ignore
     check('its list is told that somebody listens', heard.includes('one'), heard);
     await p.evaluate(() => (window.A = document.querySelector('audio')));
+    const bar = p.getByRole('region', { name: 'Radio', exact: true }),
+      plays = () => p.evaluate(() => !window.A.paused && !!window.A.getAttribute('src'));
+    check('a bar names it and has the button that stops it', /one/i.test(await bar.innerText()) && (await bar.getByRole('button', { name: 'Stop the radio' }).count()) === 1, await bar.innerText()); // prettier-ignore
+    const clear = () =>
+      p.evaluate(() => {
+        const r = e => document.querySelector(e).getBoundingClientRect(),
+          [b, m, t] = ['.radiobar', 'main', '#top'].map(r);
+        return (
+          b.height >= 40 &&
+          b.bottom <= innerHeight + 1 &&
+          (b.top >= m.bottom - 1 || (b.bottom <= m.top + 1 && b.top >= t.bottom - 1))
+        );
+      });
+    check('the bar covers nothing', await clear());
+    const size = p.viewportSize();
+    await p.setViewportSize({ width: 390, height: 780 });
+    check('nor on a phone', (await clear()) && (await bar.getByRole('button', { name: 'Stop the radio' }).isVisible()));
+    await p.setViewportSize(size);
     await pick(1);
-    check('opening another item ends the sound', await off());
+    check('opening another item leaves it on, and offers that one', (await plays()) && (await p.locator('.radio .btn', { hasText: 'Listen' }).count()) === 1); // prettier-ignore
+    await p.evaluate(() => (location.hash = '#/fusion'));
+    check(
+      'it goes on in other parts of the app',
+      (await until(p, () => !document.querySelector('.mapview')?.offsetParent)) && (await plays()) && (await bar.isVisible()),
+    );
+    await bar.getByRole('button', { name: /one/i }).click();
+    check(
+      'its name in the bar leads back to it on the map',
+      await until(p, () => /one/i.test(document.querySelector('.seltitle')?.textContent) && /Playing now/.test(document.querySelector('.radio p')?.textContent)), // prettier-ignore
+      await p.evaluate(() => [
+        location.hash,
+        document.querySelector('.seltitle')?.textContent,
+        document.querySelector('.radio')?.innerText,
+      ]),
+    );
+    await pick(1);
     await listen();
     await says('Playing now');
+    check('another station takes its place', (await off()) && (await p.locator('audio').count()) === 1);
     await p.evaluate(() => (window.A = document.querySelector('audio')));
     await p.locator('.radio .btn', { hasText: 'Stop' }).click();
     check(
@@ -592,7 +627,12 @@ const jobs = [
     await p.evaluate(() => ((window.A = document.querySelector('audio')), S.map.jumpTo({ center: [2.01, 47] })));
     check('moving the map does not end the sound', await p.evaluate(() => !window.A.paused));
     await p.locator('.lay', { hasText: 'Radio stations' }).locator('input').uncheck();
-    check('switching the layer off does', await until(p, () => window.A.paused && !document.querySelector('audio')));
+    check('nor does switching the layer off', await plays());
+    await bar.getByRole('button', { name: 'Stop the radio' }).click();
+    check(
+      'the button in the bar does, and the bar goes',
+      (await off()) && !(await p.locator('audio').count()) && !(await bar.isVisible()),
+    );
     check('no errors with the radio', !errs.length, errs);
     await ctx.close();
   },

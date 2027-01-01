@@ -3,10 +3,13 @@
 import { dated, pictures, signature, silent } from '../scripts/camera-check.mjs';
 import { california, indiana, iowa, isCode, keelung, newYork, numbered, thai } from '../scripts/camera-names.mjs';
 import { oneStream, stateFinder } from '../scripts/cameras.mjs';
+import { doubtful, drawn, empty, makeup, squares } from '../scripts/picture.mjs';
+import { pace } from '../scripts/helpers.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('camera lists');
 const same = (what, got, want) => check(what, JSON.stringify(got) === JSON.stringify(want), got);
 const realFetch = globalThis.fetch;
+pace.factor = 0; // no waiting between two looks
 /** answer(url) gives { status, body, headers, after } or 'never'. */
 async function during(answer, run) {
   const asked = [];
@@ -16,7 +19,7 @@ async function during(answer, run) {
     asked.push([String(url), headers]);
     most = Math.max(most, ++now);
     try {
-      const a = answer(String(url));
+      const a = answer(String(url), headers?.range);
       await new Promise((ok, no) => {
         if (a !== 'never') setTimeout(ok, a.after || 0);
         signal?.addEventListener('abort', () => no(signal.reason), { once: true });
@@ -115,7 +118,7 @@ const jpeg = (start, length, head = 'time') => {
       headers: { 'content-range': `bytes 0-8191/${b.length}`, ...headers },
     }),
     list = {
-      fine: full(jpeg('a road', 30000)),
+      fine: full(file(40, 40, (x, y) => [60 + (x * y) / 20, 1])),
       'sign-1': full(jpeg('sorry', 12805)),
       'sign-2': full(jpeg('sorry', 12805)),
       'sign-3': full(jpeg('sorry', 12830)),
@@ -153,16 +156,207 @@ const jpeg = (start, length, head = 'time') => {
     last([...a.day.keys()][0]) === 'yesterday' && /^\d{4}-\d\d-\d\d$/.test([...a.day.values()][0]),
     [...a.day],
   );
+  const times = n => a.asked.filter(x => last(x[0]) === n).length;
   check(
-    'only the first part of each picture is asked for, once',
-    a.asked.length === rows.length && a.asked.every(x => x[1].range),
-    a.asked[0],
+    'only the first part of each picture is asked for, once, and again only where it showed nothing',
+    a.asked.slice(0, rows.length).every(x => x[1].range) &&
+      ['fine', 'refused'].every(n => times(n) === 1) &&
+      times('missing') === 2 &&
+      times('page') === 3,
+    Object.keys(list).map(n => [n, times(n)]),
   );
+  let looks = 0;
+  const c = await during(
+    () => (++looks < 3 ? { body: Buffer.alloc(9000) } : full(jpeg('a road', 30000))),
+    () => pictures([cam('being written', 'https://a.example/now', 0), cam('fine', 'https://b.example/fine', 1)]),
+  );
+  check('a picture that its server was only just writing is not left out', !c.dark.size && looks > 2, [looks, ...c.dark]);
   const b = await during(
     () => ({ status: 404 }),
     () => pictures(rows),
   );
   same('an owner whose pictures all fail is left alone', b.dark.size, 0);
+}
+
+/* ---------- signs that are never the same file twice ---------- */
+/**
+ * A small JPEG file. of(x, y) gives for every 8 x 8 points [grey, how rough it is, blue, red]. small: colour is stored at half the size,
+ * as most cameras do; every: the count begins anew after so many parts, as some do.
+ */
+function file(wide, high, of, { small = false, every = 0, name = '' } = {}) {
+  const part = (kind, ...data) => [0xff, kind, ...[data.length + 2].flatMap(n => [n >> 8, n & 255]), ...data],
+    n = small ? 2 : 1,
+    size = [high * 8, wide * 8].flatMap(x => [x >> 8, x & 255]);
+  let bits = '';
+  const out = [],
+    put = (v, long) => (bits += v.toString(2).padStart(long, '0')),
+    flush = () => {
+      bits = bits.padEnd(Math.ceil(bits.length / 8) * 8, '1');
+      for (let i = 0; i < bits.length; i += 8) {
+        const v = parseInt(bits.slice(i, i + 8), 2);
+        out.push(v, ...(v === 255 ? [0] : []));
+      }
+      bits = '';
+    },
+    number = v => {
+      const long = v ? Math.floor(Math.log2(Math.abs(v))) + 1 : 0;
+      return [long, v < 0 ? v + (1 << long) - 1 : v];
+    },
+    square = (last, k, v, rough) => {
+      const [long, x] = number(v - last[k]);
+      last[k] = v;
+      put(long, 4);
+      if (long) put(x, long);
+      if (rough) {
+        put(1, 2); // one wave across the square, 3 bits long
+        put(7, 3);
+      }
+      put(0, 2);
+    };
+  let last = [0, 0, 0],
+    done = 0;
+  for (let y = 0; y < high; y += n)
+    for (let x = 0; x < wide; x += n) {
+      if (every && done && done % every === 0) {
+        flush();
+        out.push(0xff, 0xd0 + ((done / every - 1) % 8));
+        last = [0, 0, 0];
+      }
+      done++;
+      for (let k = 0; k < n * n; k++) {
+        const [grey, rough] = of(x + (k % n), y + (k >> 1));
+        square(last, 0, Math.round(grey - 128), rough);
+      }
+      const [, , blue = 0, red = 0] = of(x, y);
+      square(last, 1, blue);
+      square(last, 2, red);
+    }
+  flush();
+  return Buffer.from([
+    0xff,
+    0xd8,
+    ...part(0xfe, ...Buffer.from(name)),
+    ...part(0xc0, 8, ...size, 3, 1, n * 17, 0, 2, 17, 0, 3, 17, 0),
+    ...part(0xdb, 0, ...Array(64).fill(8)),
+    ...part(0xc4, 0, 0, 0, 0, 12, ...Array(12).fill(0), ...Array(12).keys()),
+    ...part(0xc4, 16, 0, 2, ...Array(14).fill(0), 0, 3),
+    ...(every ? part(0xdd, 0, every) : []),
+    ...part(0xda, 3, 1, 0, 2, 0, 3, 0, 0, 63, 0),
+    ...out,
+    0xff,
+    0xd9,
+  ]);
+}
+{
+  const noise = (x, y) => (((x * 7919 + y * 104729) % 97) / 97 - 0.5) * 30,
+    road = (x, y) => [(y < 12 ? 200 : 110) + noise(x, y), 1],
+    /** A sign with a head that names the camera, a line of letters and a foot, as Oregon draws it. */
+    sign = (ground, n) => (x, y) =>
+      y < 4
+        ? [235 - ((x * n) % 5) * 40, 1]
+        : y > 35
+          ? [10, x % 3]
+          : (y === 18 || y === 20) && x > 8 && x < 32
+            ? [60 + ((x * 37) % 90), 1]
+            : ground,
+    look = (of, o) => makeup(squares(file(40, 40, of, o))),
+    says = (of, day = true, o) => empty(look(of, o), day);
+  const exact = squares(file(40, 40, road)),
+    wanted = Array.from({ length: 1600 }, (_, i) => Math.round(road(i % 40, Math.floor(i / 40))[0]));
+  check(
+    'the average of every square of a picture is read, however its colour is stored',
+    exact.wide === 40 &&
+      exact.high === 40 &&
+      [{}, { small: true }, { every: 3 }, { small: true, every: 7 }].every(o => {
+        const s = squares(file(40, 40, road, o));
+        return wanted.every((v, i) => s.grey[i] === v && !s.plain[i]);
+      }),
+    [...exact.grey.slice(0, 5)],
+  );
+  check(
+    'the start of a file is read as far as it goes, a broken one not at all',
+    (() => {
+      const s = squares(file(40, 40, road).subarray(0, 900));
+      return s.grey[0] === wanted[0] && Number.isNaN(s.grey[1599]) && makeup(s).done < 0.5 && !squares(Buffer.from('<html>'));
+    })(),
+  );
+  same(
+    'signs are told from pictures: white, grey, yellow and blue ones, and black ones by day',
+    [
+      says(sign([255, 0], 1)),
+      says(sign([255, 0], 2), false, { small: true }),
+      says(sign([128, 0], 3)),
+      says(sign([196, 0, -110, 20], 3)),
+      says(sign([40, 0, 100, -20], 3)),
+      says(sign([12, 0], 3), true),
+    ],
+    Array(6).fill(true),
+  );
+  const half = (x, y) => (y < 22 ? [255, 0] : road(x, y)),
+    beside = (x, y) => (Math.abs(x - 20) < 8 ? road(x, y) : [73, 0]);
+  same(
+    'a road, a white sky, a grey cover beside the road, plain fog and a black night are pictures',
+    [says(road), says(half), says(beside), says(() => [227, 0]), says(sign([12, 0], 3), false)],
+    Array(5).fill(false),
+  );
+  check('a white sky makes one look at the whole picture, a road does not', doubtful(look(half)) && !doubtful(look(road)));
+  const png = (w, h) => {
+    const b = Buffer.alloc(40);
+    b.write('\x89PNG', 'latin1');
+    b.writeUInt32BE(w, 16);
+    b.writeUInt32BE(h, 20);
+    return b;
+  };
+  same(
+    'a PNG file that holds hardly anything is a sign',
+    [drawn(png(1920, 1080), 21107), drawn(png(320, 240), 50000), drawn(file(40, 40, road), 20), drawn(png(0, 0), 0)],
+    [true, false, false, false],
+  );
+
+  // the lights of a car fill most of the picture: a white spot that fades out
+  const lights = (x, y) => [Math.max(60, Math.min(255, 255 - (Math.hypot(x - 20, y - 20) - 14) * 9)), 0];
+  for (const [what, size, left] of [
+    ['a camera that is blinded goes on making new pictures and stays', () => Math.round(Math.random() * 1e6), 0],
+    ['what stays white and always the same is left out', () => 5000, 1],
+  ]) {
+    const a = await during(
+      u =>
+        /glare/.test(u) ? { body: file(40, 40, lights), headers: { 'content-length': size() } } : { body: file(40, 40, road) },
+      () => pictures(['glare', 'b', 'c'].map(n => cam(n, `https://${n}.example/a`, 0))),
+    );
+    check(what, says(lights) && a.dark.size === left, [...a.dark]);
+  }
+
+  // the whole check: each sign has its own name and time in it, so that no two are equal
+  const list = {
+      road: file(40, 40, road),
+      'sign-1': file(40, 40, sign([255, 0], 1), { name: 'I-84 at 102nd' }),
+      'sign-2': file(40, 40, sign([255, 0], 2), { name: 'Cape Kiwanda' }),
+      'sign-3': file(40, 40, sign([255, 0], 3), { name: 'Notes of a program. '.repeat(600) }),
+      sky: file(40, 40, half),
+      night: file(40, 40, sign([12, 0], 3)),
+    },
+    at = { status: 206, headers: { 'last-modified': new Date().toUTCString() } },
+    rows = Object.keys(list).map(n => cam(n, `https://o.example/${n}`, 0));
+  // on the equator, where it is noon now and where it is midnight
+  const noon = 180 - (Date.now() % 864e5) / 240e3;
+  for (const [what, lon, dark] of [
+    ['by day', noon, 'night,sign-1,sign-2,sign-3'],
+    ['at night', noon > 0 ? noon - 180 : noon + 180, 'sign-1,sign-2,sign-3'],
+  ]) {
+    const a = await during(
+      (u, range) => ({ ...at, body: list[u.split('/').pop()].subarray(0, range ? 8192 : Infinity) }),
+      () => pictures(rows.map(x => [x[0], 0, lon, ...x.slice(3)])),
+    );
+    same(
+      `signs are left out though no two are equal, pictures stay, ${what}`,
+      [...a.dark]
+        .map(u => u.split('/').pop())
+        .sort()
+        .join(),
+      dark,
+    );
+  }
 }
 
 /* ---------- names ---------- */

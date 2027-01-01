@@ -120,6 +120,16 @@ const answers = {
       { page: 1 },
       [wb('1W', 'WLD', 8.2e9), wb('1A', 'ARB', 4e8), wb('FR', 'FRA', 6.8e7), wb('XK', 'XKX', 1.6e6), wb('DE', 'DEU', 8.3e7)],
     ]),
+  // an older figure stands in for a year that is not there yet, and says so in the last column
+  'ourworldindata.org/grapher/energy-mix.csv': () => ({
+    status: 200,
+    contentType: 'text/csv',
+    headers: { 'access-control-allow-origin': '*' },
+    body:
+      'Entity,Code,Year,Total energy supply,Total energy supply (Original Year)\n' +
+      'Albania,ALB,2025,25.593603,2024\n"Bonaire, Sint Eustatius and Saba",BES,2025,1.5,\nGermany,DEU,2025,2789.883,\n' +
+      'Europe,,2025,20000,\nWorld,OWID_WRL,2025,170000,\nNowhere,NOW,2025,,\n',
+  }),
   'event/mini/': url =>
     J({
       results: /id=77\b/.test(url)
@@ -716,6 +726,15 @@ check(
   pop[0],
 );
 check('a measure says which year it is from', pop[1] === '2024', pop[1]);
+const energy = await inPage(async m => {
+  const v = await m.MEASURES.find(x => x.id === 'energy').load();
+  return [[...v], v.years];
+});
+check(
+  'energy: every country with a figure, and the real years of the figures',
+  JSON.stringify(energy) === '[[["ALB",25.593603],["BES",1.5],["DEU",2789.883]],"2024 to 2025"]',
+  energy,
+);
 
 /* aid */
 const aid = await inPage(async m => [
@@ -932,8 +951,9 @@ check('aircraft from a copy are faded, and those without a position are counted'
 check(
   'each says when it was there and how far it can be by now',
   /^Was here,.*\d:\d\d.*, 2 h ago$/.test(then.l[0].facts[0].join()) &&
-    /up to 830 km away by now: the faded circle/.test(then.l[0].text) &&
-    Math.abs(then.l[0].reach - 833) < 5,
+    /up to 8[3-9]0 km away by now: the faded circle/.test(then.l[0].text) &&
+    then.l[0].reach > 828 &&
+    then.l[0].reach < 838 * (1 + (Date.now() - now) / 72e5), // it flies on while the test runs
   then.l[0],
 );
 check('one on the ground stood there', then.l[1].facts[0][0] === 'Stood here' && !then.l[1].reach, then.l[1]);

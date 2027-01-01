@@ -16,6 +16,28 @@ const NO_ROLES = {
   Innehaver: 'owned by',
   Forretningsfører: 'managed by',
 };
+const FORM_CH = {
+  Aktiengesellschaft: 'Company limited by shares',
+  'Gesellschaft mit beschränkter Haftung': 'Limited liability company',
+  Genossenschaft: 'Cooperative',
+  Verein: 'Association',
+  Stiftung: 'Foundation',
+  Kollektivgesellschaft: 'General partnership',
+  Kommanditgesellschaft: 'Limited partnership',
+};
+/* Two registers that are read by number only. The number comes with the company, or from the worldwide list of legal entity numbers
+   (GLEIF), which has most companies that deal with banks. */
+const numbers = async (q, cc, ask) =>
+  (
+    await ask(
+      `https://api.gleif.org/api/v1/lei-records?page[size]=30&filter[entity.legalAddress.country]=${cc}&filter[entity.names]=${Q(q)}`,
+    )
+  ).data
+    .map(x => x.attributes.entity)
+    .filter(e => e.registeredAs && [e.legalName, ...(e.otherNames || [])].some(y => same(y.name, q)))
+    .map(e => e.registeredAs)
+    .slice(0, 3);
+const gone = p => p.catch(e => (e.status === 404 || e.status === 400 ? null : Promise.reject(e)));
 /** Each register gives [{ name, no, place, since, closed, url, at, extra facts, people }] */
 const EUROPE = [
   [
@@ -151,6 +173,96 @@ const EUROPE = [
             since: x.establishment,
             closed: x.termination,
             url: 'https://www.orsr.sk/hladaj_ico.asp?ICO=' + Q(now(x.identifiers)?.value || ''),
+          };
+        }),
+      };
+    },
+  ],
+  [
+    'Switzerland (Zefix)',
+    'CH',
+    async (q, ask, known) => {
+      // it reads the whole index for every question, so it takes ten seconds; "Nestle" has to find "Nestlé" as well
+      const ACCENT = { a: 'aàáâä', c: 'cç', e: 'eèéêë', i: 'iìíîï', n: 'nñ', o: 'oòóôö', u: 'uùúûü' },
+        like = plain(q)
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N} ]/gu, '.')
+          .replace(/[aceinou]/g, x => `[${ACCENT[x]}]`),
+        uid = known?.replace(/[^CHE\d]/g, ''),
+        which = uid ? `?c schema:identifier/schema:value "${uid}"` : `FILTER(REGEX(?name, "^${like}", "i"))`,
+        r = (
+          await ask(
+            'https://ld.admin.ch/query?query=' +
+              Q(`PREFIX schema: <http://schema.org/>
+PREFIX admin: <https://schema.ld.admin.ch/>
+SELECT ?c ?name ?type ?uid ?street ?zip ?town WHERE {
+  { SELECT ?c ?name WHERE { ?c a admin:ZefixOrganisation ; schema:name ?name . ${which} } LIMIT 300 }
+  OPTIONAL { ?c schema:additionalType ?t . ?t schema:name ?type . FILTER(LANG(?type) = "de") }
+  OPTIONAL { ?c schema:identifier ?i . ?i schema:name "CompanyUID" ; schema:value ?uid }
+  OPTIONAL { ?c schema:address ?a . OPTIONAL { ?a schema:streetAddress ?street } OPTIONAL { ?a schema:postalCode ?zip } OPTIONAL { ?a schema:addressLocality ?town } }
+}`),
+            { timeout: 25e3, headers: { accept: 'application/sparql-results+json' } },
+          )
+        ).results.bindings.map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v.value]))),
+        firms = new Map();
+      for (const x of r) {
+        // people trade under their own names there: only companies are shown
+        if (/^Einzel/.test(x.type || '')) continue;
+        // a company with two seats is in the index twice, with one number
+        const k = x.uid || x.c,
+          at = [x.street, [x.zip, x.town].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+          f = firms.get(k) || firms.set(k, { ...x, names: [], at: [] }).get(k);
+        if (!f.names.includes(x.name)) f.names.push(x.name);
+        if (at && !f.at.includes(at)) f.at.push(at);
+      }
+      return {
+        total: firms.size,
+        rows: [...firms.values()].map(x => ({
+          name: x.names.find(y => same(y, q)) || x.names[0],
+          no: x.uid?.replace(/^CHE(\d{3})(\d{3})(\d{3})$/, 'CHE-$1.$2.$3'),
+          place: x.at[0],
+          facts: {
+            'Second seat': x.at[1],
+            Form: FORM_CH[x.type] || x.type,
+            'Name in other languages': x.names.length > 1 ? x.names.slice(0, 4).join(', ') : '',
+          },
+          url: 'https://www.zefix.admin.ch/en/search/entity/list/firm/' + x.c.split('/').pop(),
+        })),
+      };
+    },
+  ],
+  [
+    'Poland (KRS)',
+    'PL',
+    async (q, ask, known) => {
+      const nos = known ? [known] : (await numbers(q, 'PL', ask)).filter(x => /^\d{10}$/.test(x)),
+        r = await Promise.all(
+          nos.map(no => gone(ask(`https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/${Q(no)}?rejestr=P&format=json`))),
+        );
+      return {
+        total: r.filter(Boolean).length,
+        rows: r.filter(Boolean).map(({ odpis: { naglowekA: top, dane } }) => {
+          const x = dane.dzial1,
+            a = x.siedzibaIAdres?.adres || {},
+            web = x.siedzibaIAdres?.adresStronyInternetowej,
+            share = x.kapital?.wysokoscKapitaluZakladowego;
+          return {
+            name: x.danePodmiotu.nazwa,
+            no: top.numerKRS,
+            place: [[a.ulica, a.nrDomu].filter(Boolean).join(' '), [a.kodPocztowy, a.miejscowosc].filter(Boolean).join(' ')]
+              .filter(Boolean)
+              .map(caps)
+              .join(', '),
+            since: top.dataRejestracjiWKRS?.split('.').reverse().join('-'),
+            closed: /LIKWIDACJI|UPADŁOŚCI/i.test(x.danePodmiotu.nazwa) ? 'being wound up' : '',
+            web: web && web.toLowerCase(),
+            facts: {
+              Form: x.danePodmiotu.formaPrawna && caps(x.danePodmiotu.formaPrawna),
+              'Share capital':
+                share && `${num(parseFloat(share.wartosc.replace(/[\s.]/g, '').replace(',', '.')))} ${share.waluta}`,
+              'Tax number': x.danePodmiotu.identyfikatory?.nip,
+            },
+            url: 'https://wyszukiwarka-krs.ms.gov.pl/',
           };
         }),
       };
@@ -417,6 +529,44 @@ const FAR = [
       })),
     }),
   ],
+  [
+    'Brazil (CNPJ)',
+    'BR',
+    async (q, ask, known) => {
+      const nos = (known ? [known] : await numbers(q, 'BR', ask)).map(x => x.replace(/\D/g, '')).filter(x => x.length === 14),
+        r = await Promise.all(nos.map(no => gone(ask('https://brasilapi.com.br/api/cnpj/v1/' + no))));
+      return {
+        total: r.filter(Boolean).length,
+        // the names of its owners and directors are in the answer as well; they are left out
+        rows: r
+          // people who trade under their own names
+          .filter(x => x && x.codigo_natureza_juridica !== 2135 && !x.opcao_pelo_mei)
+          .map(x => ({
+            name: x.razao_social,
+            no: x.cnpj,
+            place: [
+              [caps(x.descricao_tipo_de_logradouro), caps(x.logradouro), x.numero].filter(Boolean).join(' '),
+              caps(x.municipio),
+              x.uf,
+            ]
+              .filter(Boolean)
+              .join(', '),
+            since: x.data_inicio_atividade,
+            closed: /^ativa$/i.test(x.descricao_situacao_cadastral)
+              ? ''
+              : { BAIXADA: 'yes', SUSPENSA: 'suspended', INAPTA: 'declared unfit', NULA: 'void' }[
+                  x.descricao_situacao_cadastral
+                ] || x.descricao_situacao_cadastral,
+            facts: {
+              'Trade name': x.nome_fantasia && caps(x.nome_fantasia),
+              Business: x.cnae_fiscal_descricao,
+              'Share capital': x.capital_social ? `${num(x.capital_social)} BRL` : '',
+            },
+            url: 'https://solucoes.receita.fazenda.gov.br/servicos/cnpjreva/cnpjreva_solicitacao.asp',
+          })),
+      };
+    },
+  ],
 ];
 /* Legal forms that bare() leaves in, because elsewhere they may be part of a name. */
 const LOCAL =
@@ -438,7 +588,9 @@ const called = (x, land) => `${x.name.replace(/\s+/g, ' ').trim()} (${land}${x.n
 const search = l => async (n, t) => {
   // once the company has a number, only the register that gave it knows more, and it knows which one is meant
   const [, home, no] = /^([A-Z]{2}(?:-[A-Z]{2})?) (\S.*)$/.exec(n.facts?.['Company number'] || '') || [],
-    here = l.filter(r => !home || r[1] === home);
+    here = l.filter(r => !home || r[1] === home),
+    // a company that came from a register is called "Equinor ASA (Norway 923609016)"
+    named = no ? n.label.replace(/\s*\([^()]*\)$/, '') || n.label : n.label;
   if (!here.length)
     return {
       note: `Its company number, ${home} ${no}, is from ${place(home) || home}. Registers of other places were not asked.`,
@@ -458,12 +610,12 @@ const search = l => async (n, t) => {
     const r = await t.each(
       src,
       // one slow register must not hold up the others
-      () => find(core(n.label), (url, o) => t.ask(src, url, { timeout: 9000, ...o })),
+      () => find(core(named), (url, o) => t.ask(src, url, { timeout: 9000, ...o }), home && no),
     );
     if (!r) return null;
     const land = place(cc),
       mine = home && r.rows.find(x => x.name && String(x.no) === no),
-      fits = r.rows.filter(x => x.name && same(x.name, n.label)),
+      fits = r.rows.filter(x => x.name && same(x.name, named)),
       open = fits.filter(x => !x.closed),
       hit = mine || (open.length === 1 ? open[0] : fits.length === 1 ? fits[0] : null),
       about = x => ({
@@ -692,6 +844,8 @@ export async function records(n, t) {
     got = offices.map(() => null),
     all = () => ({
       facts: Object.assign({}, ...got.map(x => x?.facts)),
+      // each fact carries the name of the office that says it
+      from: Object.assign({}, ...got.map((x, k) => Object.fromEntries(Object.keys(x?.facts || {}).map(f => [f, offices[k][0]])))),
       items: got.flatMap(x => x?.items || []),
       note: got
         .map(x => x?.note)

@@ -23,8 +23,14 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
     },
     line = (p, l) =>
       h('button', { type: 'button', onclick: () => choose(p, l) }, p.name, p.sub && h('span', { class: 'fine' }, '  ' + p.sub)),
-    list = l => {
-      set(box, l.length ? l.map(p => line(p, l)) : h('p', { class: 'note', style: { padding: '6px' } }, 'No place found.'));
+    /* silent: the search on the internet did not answer, so the place may well exist */
+    list = (l, silent) => {
+      const none = silent ? 'The search for addresses does not answer right now. Cities still work.' : 'No place found.';
+      set(
+        box,
+        l.map(p => line(p, l)),
+        (silent || !l.length) && h('p', { class: 'note', role: 'status', style: { padding: '6px' } }, none),
+      );
       box.hidden = false;
     },
     /* After the choice, places of the same name stay one press away: the reader may have meant one of those. */
@@ -85,11 +91,14 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
         const others = more(q);
         if (others[0]?.sure) return choose(others[0]);
         const first = others.filter(o => !o.last),
-          l = [...first, ...(await findPlaces(q))],
+          found = await findPlaces(q).catch(() => Object.assign([], { silent: true })),
+          l = [...first, ...found],
           last = others.filter(o => o.last);
         if (me !== n) return; // something else was typed meanwhile
-        if ((l.length === 1 && !last.length) || (l[0]?.sure && !first.length)) choose(l[0], l);
-        else list([...l, ...last]);
+        // the only one that the built-in list knows may be another place than the one that could not be looked up
+        const only = l.length === 1 && !last.length && (!found.silent || l[0].same || l[0].pick);
+        if (only || (l[0]?.sure && !first.length)) choose(l[0], l);
+        else list([...l, ...last], found.silent);
       },
       onkeydown: e => {
         if (e.key === 'Escape') also.hidden = true;

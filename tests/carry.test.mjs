@@ -34,10 +34,13 @@ for (const [on, opts] of [
   // looked up once, and then only the parts are opened
   await go('#/cameras');
   check(
-    `${on}: Cameras offers it`,
-    await comes(() =>
-      [...document.querySelectorAll('.camscreen button')].some(b => b.textContent === 'Near Chicago' && b.offsetWidth),
+    `${on}: Cameras begins with it`,
+    await comes(
+      () =>
+        document.querySelector('.camhead')?.textContent === 'Near Chicago' &&
+        /^#\/cameras\/41\.\d+,-87\.\d+,Chicago$/.test(location.hash),
     ),
+    p.url(),
   );
   await go('#/astro/sky');
   check(`${on}: the Night sky is the one over it`, await comes(() => document.querySelector('#astroplace')?.value === 'Chicago'));

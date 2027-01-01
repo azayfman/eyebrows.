@@ -1645,7 +1645,7 @@ function build() {
     travel(() => map.flyTo({ ...start(), padding: padding(), duration: 1500 }));
   };
   S.go = p => {
-    if (!p.country && !p.area) goHere(p, 'map');
+    if (!p.country && !p.area && !p.track) goHere(p, 'map');
     boardEl.classList.remove('full'); // or it would cover the place
     if (compact()) sheet('item');
     // "Paris" alone could be the one in France or the one in Texas, so a case gets the longer name
@@ -1657,13 +1657,14 @@ function build() {
         sub: p.sub,
         kind: p.area ? kind : '',
         facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean),
-        placeName: round && !p.country && !round.startsWith(p.name) ? `${p.name}, ${round}` : p.name,
+        placeName: p.track ? '' : round && !p.country && !round.startsWith(p.name) ? `${p.name}, ${round}` : p.name,
         send: p.country && ['country', p.name],
-        here: !p.country && !p.area && p.name,
+        here: !p.country && !p.area && !p.track && p.name,
         by: p.by,
         others: p.others,
         place: p,
         mine: p.own,
+        track: p.track, // a line to draw, such as the way of a flight
       },
       [p.lon, p.lat],
     );

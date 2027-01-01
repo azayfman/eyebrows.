@@ -188,6 +188,7 @@ const srv = await serve(async p => {
       'registers',
       'states',
       'overseas',
+      'littlesis',
       'sec',
       'spend',
       'records',
@@ -297,7 +298,7 @@ const srv = await serve(async p => {
   check(
     'what found nothing is one line that opens, what gave no answer is said at the top',
     /Nothing found in 9 more lookups/.test(await out.innerText()) &&
-      /7 results from 3 of 13 lookups, 9 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
+      /7 results from 3 of 14 lookups, 10 found nothing\. 1 lookup got no full answer/.test(await out.innerText()),
     await out.innerText(),
   );
   await out.getByRole('tab', { name: 'Likely 2' }).click();

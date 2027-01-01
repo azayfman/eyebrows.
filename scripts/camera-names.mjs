@@ -6,9 +6,12 @@
 export const isCode = s => /^(?:WPL )?[A-Z]{0,4}[- ]?\d+[A-Z]?$/i.test(s || '');
 
 const ROAD = { 1: 'I-', 2: 'US ', 3: 'SR ' };
+const DEVICE_CODE = /^((?:ky|sigcam-)?\d{1,2}-\d{3}-\S*)\s*(.*)$/i;
+/** Whether a name begins with the code of a device of Indiana. */
+export const isDevice = s => DEVICE_CODE.test(s || '');
 /** Indiana: "1-065-126-3-_-_-cam-1 I-65/126.3 82ND ST" (kind of road, its number, mile, tenth, camera) is "I-65 at mile 126.3, 82ND ST". */
 export function indiana(name) {
-  const [, code, rest] = name.match(/^((?:ky|sigcam-)?\d{1,2}-\d{3}-\S*)\s*(.*)$/i) || [];
+  const [, code, rest] = name.match(DEVICE_CODE) || [];
   if (!code) return name;
   const [, kind, road, mile, tenth] = code.match(/^(?:ky)?([1-3])-(\d{3})-(\d{3})-(\d)(?=-|$)/i) || [],
     // the road and the mile may be written out as well
@@ -425,9 +428,60 @@ export function keelung(name) {
     .join(', ');
 }
 
-/** Cameras of one owner at one spot with the same name are numbered: "SR 44 (1 of 2)". rows: [name, latitude, longitude, ...]. */
-export function numbered(rows) {
-  for (const same of Map.groupBy(rows, x => `${x[4]} ${x[0]} ${x[1]} ${x[2]}`).values())
-    if (same.length > 1) same.forEach((x, i) => (x[0] += ` (${i + 1} of ${same.length})`));
+/* ---------- cameras with one name ---------- */
+const WAYS = { N: 'north', S: 'south', E: 'east', W: 'west' },
+  way = s => WAYS[String(s || '')[0]?.toUpperCase()] || '',
+  // words that the owners write with a capital only because they stand in a name
+  PLAIN =
+    /^(?:views?|zoom|road|bridges?|deck|approach|entry|entrance|exit|center|car|truck|parking|ramps?|intersection|sensor|(?:north|south)?(?:east|west)?)$/i;
+/** The side of the road a camera stands at, from "West" or "Traffic closest to camera is traveling west.": "westbound side". */
+export const roadSide = s => {
+  const w = way(s?.match(/\b(north|south|east|west)\b/i)?.[1]);
+  return w
+    ? `${w}bound side`
+    : /median/i.test(s || '')
+      ? 'middle of the road'
+      : /intersection/i.test(s || '')
+        ? 'at the crossing'
+        : '';
+};
+/** Where a camera looks, from "N", "North" or "Camera Looking North": "looking north". */
+export const looking = s => {
+  const w = way(s?.match(/^[NSEW]$|\b(?:north|south|east|west)\b/i)?.[0]);
+  return w && `looking ${w}`;
+};
+/** Iowa names each picture: "R28: West View", "RA35NB98 - Entry", "Rest Area: ... - Truck Parking 2". The name of the place is known already. */
+export const iowaView = s =>
+  (s?.match(/^R\d+: (.+)$/)?.[1] || s?.match(/ - ([^-]+)$/)?.[1] || '')
+    .trim()
+    .split(' ')
+    .map(w => (PLAIN.test(w) ? w.toLowerCase() : w))
+    .join(' ');
+/** Oregon tells it in the name of the file: "I-84 at Pendleton 215.85 WB_pid4934.jpg" is "mile 215.85, westbound". */
+export function oregonView(file, title) {
+  const s = String(file || '').replace(/_pid\d+\.\w+$/, ''),
+    bound = s.match(/(?:^|[ _-])([NSEW])B\d?(?=[ _-]|$)/)?.[1],
+    side = s.match(/(?:[ _]|[a-z])([NSEW])$/)?.[1],
+    mile = s.match(/ (?:MP ?)?(\d{2,3}(?:\.\d+)?) [NSEW]B?$/)?.[1];
+  return [mile && !title?.includes(mile) && `mile ${mile}`, bound ? `${WAYS[bound]}bound` : side && WAYS[side]]
+    .filter(Boolean)
+    .join(', ');
+}
+const alike = (rows, of = x => x[4]) => [...Map.groupBy(rows, x => `${of(x)} ${x[0]}`).values()].filter(l => l.length > 1);
+/**
+ * Cameras of one owner with the same name get what the owner says about each: "I-80 at Carlson Blvd, eastbound side".
+ * rows: [name, latitude, longitude, picture, owner, ...], view(row) gives those words or nothing.
+ */
+export function toldApart(rows, view) {
+  for (const same of alike(rows)) {
+    const said = same.map(x => view(x) || '');
+    // the same words for all of them would only make the names longer
+    if (new Set(said).size > 1) same.forEach((x, i) => said[i] && !x[0].includes(said[i]) && (x[0] += `, ${said[i]}`));
+  }
+  return rows;
+}
+/** Those of one owner that still have the same name are numbered: "SR 44 (1 of 2)". of(row) gives something else that they share. */
+export function numbered(rows, of) {
+  for (const same of alike(rows, of)) same.forEach((x, i) => (x[0] += ` (${i + 1} of ${same.length})`));
   return rows;
 }

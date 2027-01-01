@@ -85,7 +85,7 @@ for (const [on, opts] of [
     await t.go('#/map/crime');
     await t.ok('Crime begins with it', () => /,Oslo$/.test(location.hash));
     await t.cams('Denver');
-    await t.p.goBack();
+    await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
     await t.ok('back in Crime, the newer place is offered', button, ['.crimeboard', 'Near Denver']);
     await t.p.click('.crimeboard button:text-is("Near Denver")');
     await t.ok('and Crime goes there', () => /,Denver$/.test(location.hash));
@@ -111,7 +111,7 @@ for (const [on, opts] of [
     await t.p.fill('.crimefind input', '');
     await t.ok('and closes that list when the box is emptied', () => document.querySelector('.crimefind .sugg').hidden);
     await t.cams('Denver');
-    await t.p.goBack();
+    await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
     await t.ok('begins with the one chosen meanwhile', () => /,Denver$/.test(location.hash));
     await t.go('#/map/crime/now');
     await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));

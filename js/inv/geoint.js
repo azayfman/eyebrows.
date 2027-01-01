@@ -5,9 +5,9 @@ import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
 import { maplibregl, baseStyle, scaleBar } from '../map/map.js';
-import { areaOf, lengths, movable, shapesOf } from '../map/measure.js';
+import { areaOf, leg, lengths, movable, shapesOf } from '../map/measure.js';
 import * as G from './model.js';
-import { area, bearing, dist, dms, heading, lineLength, mapLinks, utm } from './geotools.js';
+import { area, dist, dms, heading, mapLinks, utm } from './geotools.js';
 import { importedFiles } from './geofiles.js';
 import { newPictures, olderPictures } from './geosat.js';
 import { nearTool, spotTool } from './nearby.js';
@@ -473,18 +473,18 @@ export function geoTab() {
         'sm',
         { 'aria-pressed': false },
       );
-    const leg = i => [lineLength([pts[i - 1], pts[i]]), bearing([pts[i - 1][1], pts[i - 1][0]], [pts[i][1], pts[i][0]])];
     function draw() {
       undo.hidden = !pts.length;
-      const legs = pts.slice(1).map((_, i) => leg(i + 1));
+      const legs = pts.slice(1).map((b, i) => leg(pts[i], b)),
+        total = legs.reduce((s, l) => s + l.km, 0);
       set(
         out,
         onClick &&
           pts.length < 2 &&
           h('span', { class: 'note' }, `${tap()} ${pts.length ? 'the next point' : 'the first point'} on the map.`),
         legs.length > 0 && [
-          h('b', `${legs.length > 1 ? 'Total ' : ''}${dist(lineLength(pts))}`),
-          h('span', `, ${legs.length > 1 ? 'last part ' + dist(legs.at(-1)[0]) + ' ' : ''}towards ${heading(legs.at(-1)[1])}`),
+          h('b', `${legs.length > 1 ? 'Total ' : ''}${dist(total)}`),
+          h('span', `, ${legs.length > 1 ? 'last part ' + dist(legs.at(-1).km) + ' ' : ''}towards ${heading(legs.at(-1).az)}`),
           pts.length > 2 && h('span', `, area inside ${area(areaOf(pts))}`),
           legs.length > 1 &&
             h(
@@ -492,7 +492,7 @@ export function geoTab() {
               h('summary', 'Each part'),
               h(
                 'ol',
-                legs.map(([d, b]) => h('li', `${dist(d)} towards ${heading(b)}`)),
+                legs.map(l => h('li', `${dist(l.km)} towards ${heading(l.az)}`)),
               ),
             ),
         ],

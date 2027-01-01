@@ -1,16 +1,11 @@
 // The calculations behind Geoint: directions, grid references, the Sun's day, links to other maps, and reading track files.
-import { compass, km, sun } from '../core/geo.js';
+import { compass, sun } from '../core/geo.js';
+import { EVEN, evenSin, way } from '../core/earth.js';
 import * as U from '../core/units.js';
 import { unzip } from './evidence.js';
 import { EDGE } from './shadows.js';
 const R = Math.PI / 180;
 
-/** Direction from a to b, both [lat, lon], in degrees from true north. */
-export const bearing = (a, b) => {
-  const y = Math.sin((b[1] - a[1]) * R) * Math.cos(b[0] * R),
-    x = Math.cos(a[0] * R) * Math.sin(b[0] * R) - Math.sin(a[0] * R) * Math.cos(b[0] * R) * Math.cos((b[1] - a[1]) * R);
-  return (Math.atan2(y, x) / R + 360) % 360;
-};
 /** A length in km and an area in km², in the reader's units and exact enough for measuring. */
 export const dist = d => U.dist(d, d < 100 ? 2 : 0);
 export const area = U.area;
@@ -121,7 +116,8 @@ export function mapLine(lat, lon, az, pixels, zoom) {
 }
 
 /* ---- lengths and areas; positions as [lon, lat], the order files use ---- */
-export const lineLength = c => c.slice(1).reduce((s, p, i) => s + km(c[i][1], c[i][0], p[1], p[0]), 0);
+const between = (a, b) => way([a[1], a[0]], [b[1], b[0]]).km;
+export const lineLength = c => c.slice(1).reduce((s, p, i) => s + between(c[i], p), 0);
 /** Square kilometres inside a ring of a file. Its sides are straight on a flat map, as GeoJSON has it and as it is drawn. */
 export function ringArea(c) {
   let s = 0,
@@ -131,13 +127,19 @@ export function ringArea(c) {
       [bx, by] = c[(i + 1) % c.length],
       // the short way round, also across the date line
       dx = ((((bx - ax) % 360) + 540) % 360) - 180,
-      [u, v] = [ay * R, by * R];
+      n = Math.ceil(Math.abs(by - ay) / 10) || 1,
+      step = (by - ay) / n;
     round += dx;
-    // what lies between this side and the equator
-    s += dx * R * (Math.abs(v - u) < 1e-5 ? Math.sin((u + v) / 2) : (Math.cos(u) - Math.cos(v)) / (v - u));
+    // what lies between this side and the equator, from its latitudes (the sums of Gauss and Legendre with three points)
+    for (let k = 0; k < n; k++) {
+      const mid = ay + (k + 0.5) * step;
+      s +=
+        ((dx * R) / n) *
+        ((8 * evenSin(mid) + 5 * (evenSin(mid - step * 0.3872983346) + evenSin(mid + step * 0.3872983346))) / 18);
+    }
   }
   // a ring round a pole holds what is left of its half of the globe
-  return (Math.abs(round) > 180 ? 2 * Math.PI - Math.abs(s) : Math.abs(s)) * 6371.0088 ** 2;
+  return (Math.abs(round) > 180 ? 2 * Math.PI - Math.abs(s) : Math.abs(s)) * EVEN ** 2;
 }
 
 /* ---- track files ---- */
@@ -213,7 +215,7 @@ export function trackFacts(lines) {
     let ref = null,
       back = 0;
     const along = [0];
-    l.forEach((p, i) => i && along.push(along[i - 1] + km(l[i - 1][1], l[i - 1][0], p[1], p[0])));
+    l.forEach((p, i) => i && along.push(along[i - 1] + between(l[i - 1], p)));
     l.forEach((p, i) => {
       if (high && p[2] != null) {
         out.low = Math.min(out.low ?? Infinity, p[2]);

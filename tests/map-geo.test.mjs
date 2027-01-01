@@ -461,7 +461,7 @@ const m = await p.evaluate(async () => {
 check('Seattle, Los Angeles and Miami hold 2.9 million km²', Math.abs(m.three / 2.93e6 - 1) < 0.01, m.three);
 check('an eighth of the globe is an eighth of the globe', Math.abs(m.eighth / 63.76e6 - 1) < 0.005, m.eighth);
 check('an area round the pole is not the rest of the world', m.cap > 2e7 && m.cap < 4e7, m.cap);
-check('one degree at the equator', Math.abs(m.deg / 12364 - 1) < 0.005, m.deg);
+check('one degree at the equator', Math.abs(m.deg - 12308.78) < 0.01, m.deg); // GeographicLib
 check('London to Tokyo goes over the far north', m.top > 69 && m.top < 73 && m.steps > 90, m);
 check('Sydney to Santiago goes far south, in one piece over the date line', m.low < -60 && m.jump < 20, m);
 check(
@@ -473,7 +473,7 @@ check(
 );
 check(
   'each part of a way has its length in its middle',
-  JSON.stringify(m.parts) === '[["1112 km",[5,0]],["1112 km",[10,5]]]',
+  JSON.stringify(m.parts) === '[["1113 km",[5,0]],["1106 km",[10,5]]]',
   m.parts,
 );
 check(

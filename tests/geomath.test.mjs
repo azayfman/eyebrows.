@@ -1,10 +1,12 @@
 // The sums of Geoint and of the camera data, against values that were worked out with other programs.
 import { checks } from './lib.mjs';
-import { bearing, dms, mapLinks, ringArea, sunDay, trackFacts, utm } from '../js/inv/geotools.js';
+import { dms, lineLength, mapLinks, ringArea, sunDay, trackFacts, utm } from '../js/inv/geotools.js';
 import { daysFit, placesFit, seen, shadow, timesFit } from '../js/inv/shadows.js';
 import { declination } from '../js/inv/magnetic.js';
 import { cameraWords, clocks, farZone, placeWords, pointedWords, shotAt, shotTime } from '../js/inv/shot.js';
 import { km, sun } from '../js/core/geo.js';
+import { onward, way } from '../js/core/earth.js';
+import { areaOf } from '../js/map/measure.js';
 import { geoLink, readGeoLink } from '../js/core/coords.js';
 import { moment } from '../js/crime/time.js';
 import zoneOf from '../vendor/tz-lookup.js';
@@ -182,10 +184,100 @@ for (const [name, lat, lon, zone, day, at, alt, az, rise, set, top] of [
   );
   check('a track that only knows zeros has no heights', trackFacts([[[1, 1, 0, null], [1, 2, 0, null]]]) === null); // prettier-ignore
 }
-check('directions', Math.round(bearing([0, 0], [0, 1])) === 90 && Math.round(bearing([0, 179.5], [0, -179.5])) === 90);
-check('an area', Math.abs(ringArea([[0, 0], [1, 0], [1, 1], [0, 1]]) - 12364) < 10); // prettier-ignore
-check('an area round a pole', Math.abs(ringArea([[0, 60], [90, 60], [180, 60], [-90, 60]]) / 1e6 - 34.17) < 0.05); // prettier-ignore
-check('a large area with straight sides', Math.abs(ringArea([[0, 0], [90, 0], [0, 90]]) / 1e6 - 40.59) < 0.05); // prettier-ignore
+check('directions', Math.round(way([0, 0], [0, 1]).az) === 90 && Math.round(way([0, 179.5], [0, -179.5]).az) === 90);
+/* Measured on the real, flattened Earth. Kilometres and degrees from GeographicLib 2 (Karney's method, exact to some nanometres). */
+for (const [what, a, b, far, az] of [
+  ['50 km to the north at the equator', [0, 30], [0.45218464425437727, 30], 50, 0],
+  ['the Eiffel Tower to the Arc de Triomphe', [48.8583, 2.2945], [48.8738, 2.295], 1.724101, 1.21899],
+  ['New York to London', [40.7128, -74.006], [51.5074, -0.1278], 5585.233579, 51.24123],
+  ['Sydney to Buenos Aires', [-33.8568, 151.2153], [-34.6037, -58.3816], 11824.892277, 155.00926],
+  ['13 metres in Berlin', [52.52, 13.405], [52.5201, 13.4051], 0.013035, 31.38324],
+  ['Tokyo to San Francisco', [35.68, 139.77], [37.77, -122.42], 8284.643673, 54.41004],
+  ['a place almost opposite', [0, 0], [0.5, 179.7], 19944.127421, 15.55688],
+]) {
+  const w = way(a, b),
+    end = onward(a, az, far);
+  check(
+    `${what}: length and direction`,
+    Math.abs(w.km - far) < 1e-6 && Math.abs(((w.az - az + 540) % 360) - 180) < (far < 1 ? 0.005 : 1e-4),
+    w,
+  );
+  check(`${what}: and back from them to the place`, way(end, b).km < (far > 19e3 ? 0.05 : 0.002), end);
+}
+check('from pole to pole', Math.abs(way([90, 0], [-90, 0]).km - 20003.931459) < 1e-6, way([90, 0], [-90, 0]));
+check('a place to itself', way([10, 10], [10, 10]).km === 0);
+check('the way over the date line', Math.abs(lineLength([[179.5, 0], [-179.5, 0]]) - 111.319491) < 1e-6); // prettier-ignore
+/* Areas: with the shortest ways as sides from GeographicLib; with sides that are straight on a flat map from PROJ (an equal-area map,
+   each side in 4,000 pieces). */
+for (const [what, ring, short, flat] of [
+  [
+    'one degree at the equator',
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    12308.778361,
+    12308.463894,
+  ],
+  [
+    'the size of Colorado',
+    [
+      [-109.05, 37],
+      [-102.05, 37],
+      [-102.05, 41],
+      [-109.05, 41],
+    ],
+    269154.549884,
+    269216.890279,
+  ],
+  [
+    'a part of Paris',
+    [
+      [2.2945, 48.8583],
+      [2.295, 48.8738],
+      [2.3376, 48.8606],
+    ],
+    2.720907,
+    0,
+  ],
+  [
+    'an eighth of the globe',
+    [
+      [0, 0],
+      [90, 0],
+      [0, 90],
+    ],
+    63758202.716,
+    40529108.141,
+  ],
+  [
+    'a large one over the equator',
+    [
+      [10, -60],
+      [50, 20],
+      [-20, 70],
+    ],
+    0,
+    41319619.865,
+  ],
+  [
+    'north of 60°',
+    [
+      [0, 60],
+      [90, 60],
+      [180, 60],
+      [-90, 60],
+    ],
+    0,
+    34415850.515,
+  ],
+]) {
+  // prettier-ignore
+  if (short) check(`${what}: the area inside the shortest ways`, Math.abs(areaOf(ring) / short - 1) < 1e-6, areaOf(ring));
+  if (flat) check(`${what}: the area as a file has it`, Math.abs(ringArea(ring) / flat - 1) < 1e-6, ringArea(ring));
+}
 
 /* ---- shadows ---- */
 /* The true height of the middle of the Sun, and the one at which it is seen through the air at 10 °C and 1010 hPa: from pvlib, which

@@ -51,6 +51,7 @@ const FILES = [
   'js/core/here.js',
   'js/core/keep.js',
   'js/core/maplink.js',
+  'js/core/earth.js',
   'js/core/net.js',
   'js/core/numbers.js',
   'js/core/othernames.js',

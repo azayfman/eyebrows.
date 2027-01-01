@@ -3,7 +3,7 @@
 import { h, set, btn, link, table, num, plural, toast, ago, compact, COMPACT, whileShown } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { nearestCity } from '../core/geo.js';
-import { goHere, here } from '../core/here.js';
+import { goHere, here, onHere } from '../core/here.js';
 import { placeBox } from '../core/placebox.js';
 import { drawer } from '../map/draw.js';
 import { GROUPS, LIVE } from './groups.js';
@@ -239,7 +239,7 @@ export function near(ctx, wish) {
       '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`),
     );
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
-    if (keep !== false) goHere(at, 'crime');
+    goHere({ ...at, own: keep === false }, 'crime');
     ctx.circle([at.lon, at.lat], now.km);
     if (compact()) {
       ctx.sheet('board');
@@ -247,6 +247,8 @@ export function near(ctx, wish) {
       bring = true;
     }
   }
+  /* where the reader is: the publishers are asked about a spot within some hundred metres, not about the reader's door */
+  const goOwn = (lat, lon) => go({ name: 'your location', lat: +lat.toFixed(3), lon: +lon.toFixed(3) }, { keep: false });
   function start(next) {
     search(next);
     dots(S, ['crime', 'crimelive'], true);
@@ -302,8 +304,7 @@ export function near(ctx, wish) {
       navigator.geolocation.getCurrentPosition(
         x => {
           me.disabled = false;
-          // the publishers are asked about a spot within some hundred metres, not about the reader's door
-          go({ name: 'your location', lat: +x.coords.latitude.toFixed(3), lon: +x.coords.longitude.toFixed(3) }, { keep: false });
+          goOwn(x.coords.latitude, x.coords.longitude);
         },
         e => {
           me.disabled = false;
@@ -656,18 +657,20 @@ export function near(ctx, wish) {
     dots(S, p ? [live(p) ? 'crimelive' : 'crime'] : ['crime', 'crimelive']);
     draw();
   });
+  /* a button for the place that was looked at in another part of the app since then */
+  const there = h('span', { class: 'row' }),
+    offer = () => {
+      const p = here(),
+        other = p?.name && p.by !== 'crime' && !same(p, now.at) && (now.at || p.own);
+      there.hidden = !other;
+      set(there, other && btn('Near ' + (p.own ? 'your location' : p.name), () => (p.own ? goOwn(p.lat, p.lon) : go(p))));
+    };
+  offer();
+  const off = onHere(() => (el.isConnected ? offer() : off()));
   const el = h(
     'div',
     { class: 'crimeboard' },
-    h(
-      'div',
-      { class: 'row crimefind' },
-      box,
-      me,
-      // the place looked at in another part of the app since then
-      now.at && here()?.name && here().by !== 'crime' && !same(here(), now.at) && btn('Near ' + here().name, () => go(here())),
-      middle,
-    ),
+    h('div', { class: 'row crimefind' }, box, me, there, middle),
     h(
       'div',
       { class: 'row' },
@@ -700,7 +703,7 @@ export function near(ctx, wish) {
   addEventListener('hb:sides', turned, { signal: ctx.signal });
   // a visit without a place begins with the one that was looked at in another part of the app
   const last = here(),
-    first = wish || inAddress() || (!now.at && last?.name ? last : null);
+    first = wish || inAddress() || (!now.at && last?.name && !last.own ? last : null);
   if (first && !same(first, now.at)) go(first);
   else if (now.at) {
     ring(ctx);

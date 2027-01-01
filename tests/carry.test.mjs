@@ -73,6 +73,51 @@ for (const [on, opts] of [
   check(`${on}: without errors`, !errs.length, errs.join(' | '));
   await c.close();
 }
+
+// where the reader is: offered too, but never in an address, and nobody is asked about it before a button is pressed
+{
+  const asked = [],
+    c = await context(br, { geolocation: { latitude: 41.87811, longitude: -87.62983 }, permissions: ['geolocation'] });
+  c.on('request', r => /41\.87|-87\.6/.test(decodeURIComponent(r.url() + (r.postData() || ''))) && asked.push(r.url()));
+  const { p, errs } = await open(c, base, '#/cameras'),
+    comes = f =>
+      p.waitForFunction(f, null, { timeout: 25000 }).then(
+        () => true,
+        () => false,
+      ),
+    bare = () => p.evaluate(() => !/\d\.\d/.test(location.hash));
+  await p.click('.camscreen button:text-is("Near me")');
+  check(
+    'own place: Cameras shows what is near',
+    await comes(() => document.querySelector('.camhead')?.textContent === 'Near your location'),
+  );
+  await p.evaluate(() => (location.hash = '#/map/crime'));
+  check(
+    'own place: Crime offers it',
+    await comes(() => [...document.querySelectorAll('.crimefind button')].some(b => b.textContent === 'Near your location')),
+  );
+  check('own place: and asks nobody by itself', !asked.length && (await bare()), asked);
+  await p.click('.crimefind button:text-is("Near your location")');
+  check(
+    'own place: pressed, it is about a spot nearby',
+    await comes(() => /your location/.test(document.querySelector('.crimesum')?.textContent)),
+  );
+  check(
+    'own place: not about the exact one',
+    !asked.some(u => /41\.8781|87\.6298/.test(decodeURIComponent(u))) && (await bare()),
+    asked,
+  );
+  await p.evaluate(() => (location.hash = '#/astro/sky'));
+  check(
+    'own place: the Night sky is the one over it',
+    await comes(() => document.querySelector('#astroplace')?.value === 'My location'),
+  );
+  await p.evaluate(() => (location.hash = '#/cameras'));
+  await p.waitForSelector('.camscreen');
+  check('own place: it never stands in the address', await bare());
+  check('own place: without errors', !errs.length, errs.join(' | '));
+  await c.close();
+}
 await br.close();
 close();
 done();

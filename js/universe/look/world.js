@@ -3,6 +3,7 @@
 import * as THREE from '../../../vendor/three.mjs';
 import { dice } from '../glsl.js';
 import { between, length } from '../space.js';
+import { kept, lasting } from '../kept.js';
 import { SOFT, noiseBlock } from './noise-block.js';
 import { AIR, airShell, airSteps, airUniforms } from './air.js';
 import { BAKE, GROUND, PAINT, RING } from './world-land.js';
@@ -22,16 +23,15 @@ function ballNet() {
       const k = i * (m + 1) + j;
       idx.push(k, k + m + 1, k + 1, k + 1, k + m + 1, k + m + 2);
     }
-  net = new THREE.BufferGeometry();
+  net = lasting(new THREE.BufferGeometry());
   net.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   net.setIndex(idx);
   return net;
 }
 
 /* ---- working out the ground ---- */
-const flat = new THREE.BufferGeometry().setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
+const flat = lasting(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)),
   ),
   still = new THREE.Camera(),
   // the six sides of a cube: middle, right, up
@@ -42,9 +42,9 @@ const flat = new THREE.BufferGeometry().setAttribute(
     [0, -1, 0, 1, 0, 0, 0, 0, -1],
     [0, 0, 1, 1, 0, 0, 0, -1, 0],
     [0, 0, -1, -1, 0, 0, 0, -1, 0],
-  ],
-  first = new Map(); // one material of each kind is kept, so that its shader stays ready
-const keep = (id, m) => (first.has(id) ? m.dispose() : first.set(id, m));
+  ];
+/** One material of each kind is kept, so that its shader stays ready. */
+const keep = (U, id, m) => kept(U, 'world ' + id, () => m) !== m && m.dispose();
 
 function cube(size, type) {
   return new THREE.WebGLCubeRenderTarget(size, {
@@ -204,7 +204,7 @@ const FRAGMENT = /* glsl */ `#include <common>
     gl_FragColor = vec4(col * uDim, 1.);
   }`;
 
-const ringNet = new THREE.RingGeometry(1, 2, 256, 1);
+const ringNet = lasting(new THREE.RingGeometry(1, 2, 256, 1));
 
 /**
  * o: { id, r (km), type, teq (kelvin), seed, g: what guess() said, note, pole: axis of its orbit, days: its year, star }.
@@ -565,16 +565,16 @@ export function worldBody(U, o) {
         tail.material.uniforms.D.value.copy(L).negate();
         tail.material.uniforms.B.value.crossVectors(Z, L).normalize();
       }
-      if (px > 30 && (S.gas || S.aurora || S.type === 'lava' || S.tail)) U.wake(200);
+      if (px > 30 && (S.gas || S.aurora || S.type === 'lava' || S.tail)) U.stir(12);
     },
     dispose() {
       for (const c of [...now, ...(job || [])]) c?.target.dispose();
-      keep(id, ball.material);
-      keep('bake ' + JSON.stringify(makers[0].defines), makers[0]);
-      if (makers[1]) keep('sky ' + JSON.stringify(makers[1].defines), makers[1]);
+      keep(U, id, ball.material);
+      keep(U, 'bake ' + JSON.stringify(makers[0].defines), makers[0]);
+      if (makers[1]) keep(U, 'sky ' + JSON.stringify(makers[1].defines), makers[1]);
       shell?.dispose();
-      if (rings) keep('rings', rings.material);
-      if (tail) keep('tail', tail.material);
+      if (rings) keep(U, 'rings', rings.material);
+      if (tail) keep(U, 'tail', tail.material);
     },
   };
 }

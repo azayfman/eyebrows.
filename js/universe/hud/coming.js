@@ -27,8 +27,11 @@ export function makeComing(U, H) {
   function show() {
     const { due, done } = U.files,
       open = due - done;
-    clearTimeout(late);
-    if (!H.loading() && !open) return el.classList.add('off');
+    if (!H.loading() && !open) {
+      clearTimeout(late);
+      late = 0;
+      return el.classList.add('off');
+    }
     const left = LAYERS.map(l => l[0]).filter(id => WORDS[id] && !U.layers.has(id) && !U.missing?.includes(id)),
       l = left.slice(0, 2).map(id => WORDS[id]);
     text.textContent =
@@ -37,7 +40,7 @@ export function makeComing(U, H) {
         : 'Finer detail is on the way';
     fill.style.transform = `scaleX(${due ? done / due : 0})`;
     // what arrives at once needs no words
-    late = setTimeout(() => el.classList.remove('off'), 700);
+    late ||= setTimeout(() => el.classList.remove('off'), 700);
   }
   for (const e of ['load', 'layer', 'complete']) U.on(e, show);
   return { el };

@@ -1,0 +1,298 @@
+// How the universe spares the line, the battery and the memory: what it fetches when, how often it draws, how sharp, and that it lets go.
+import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
+import { makePace } from '../js/universe/pace.js';
+import { loader } from '../js/universe/files.js';
+import { guess, room } from '../js/universe/level.js';
+const { check, done } = checks('universe-speed');
+
+/* ---- sharpness, with a clock of our own ---- */
+/** screen: milliseconds between two of its beats. work(sharp): how long a picture takes. */
+function watch(p, from, many, screen, work) {
+  let t = from,
+    least = 1;
+  for (let n = 0; n < many;) {
+    const learning = p.counting;
+    p.tick(t, !learning, true);
+    if (!learning) n++;
+    t += Math.max(1, Math.ceil((learning ? 0 : work(p.sharp)) / screen - 1e-6)) * screen;
+    least = Math.min(least, p.sharp);
+  }
+  return { t, least };
+}
+{
+  const p = makePace(),
+    { t } = watch(p, 1000, 210, 15, () => 45);
+  watch(p, t, 400, 1000 / 60, () => 1);
+  check('after a slow stretch the picture is as sharp as before at 60 pictures a second', p.sharp === 1, p.sharp);
+  const low = makePace();
+  check(
+    'a phone that saves power, with 30 beats a second, keeps the sharp picture',
+    watch(low, 0, 600, 1000 / 30, () => 5).least === 1,
+  );
+  const weak = makePace(),
+    slow = watch(weak, 0, 600, 1000 / 60, s => 45 * s * s);
+  check('a chip that is too slow for all pixels gets fewer', weak.sharp < 0.75 && !weak.poor, weak.sharp);
+  watch(weak, slow.t, 900, 1000 / 60, s => 12 * s * s);
+  check('and all of them again in an easier place', weak.sharp === 1, weak.sharp);
+  const poor = makePace();
+  watch(poor, 0, 900, 1000 / 60, s => 200 * s * s);
+  check('one that is too slow even then is told apart, so that a lower level follows', poor.poor && poor.sharp === 0.5);
+  const busy = makePace();
+  for (let i = 0, t = 0; i < 300; i++) busy.tick((t += 80), true, true, false);
+  check('nothing is judged while files are being unpacked', busy.sharp === 1);
+}
+
+/* ---- the level to begin with ---- */
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+check(
+  'an ordinary computer begins in the middle, a strong chip at the top, a phone never',
+  guess('Intel(R) UHD Graphics 620', { phone: false, cores: 8 }) === 'medium' &&
+    guess('NVIDIA GeForce RTX 3060', { phone: false, cores: 8 }) === 'high' &&
+    guess('Apple GPU', { phone: true, cores: 6 }) === 'medium',
+);
+check('one level more only where it would still be quick', room(3, 'medium', 'high', 1) && !room(12, 'medium', 'high', 2));
+
+/* ---- the order of the files ---- */
+{
+  const real = globalThis.fetch,
+    asked = [],
+    name = u => String(u).split('data/universe/')[1];
+  globalThis.fetch = (u, { signal, priority }) =>
+    new Promise((ok, no) => {
+      asked.push({ name: name(u), priority, end: () => ok(new Response('{}')) });
+      signal.addEventListener('abort', () => no(new Error('stopped')));
+    });
+  const tick = () => new Promise(r => setTimeout(r, 5)),
+    names = () => asked.map(x => x.name).join(' '),
+    F = loader(),
+    got = [];
+  for (const [p, rank] of [
+    ['big1', 'later'],
+    ['big2', 'later'],
+    ['big3', 'later'],
+    ['first', 'next'],
+  ])
+    F.load(p, 'json', rank).then(() => got.push(p));
+  await tick();
+  check('catalogues wait for the first picture', names() === 'first', names());
+  asked[0].end();
+  await tick();
+  F.open();
+  await tick();
+  check('then they come, two at a time', names() === 'first big1 big2' && asked[1].priority === 'low', names());
+  F.load('mars', 'json', 'now').then(() => got.push('mars'));
+  await tick();
+  check(
+    'the map of what one looks at has the line for itself',
+    asked.at(-1).name === 'mars' && asked.at(-1).priority === 'high' && F.state.busy.join() === 'mars',
+    F.state,
+  );
+  F.pause(true);
+  await tick();
+  const n = asked.length;
+  F.load('more', 'json').then(() => got.push('more'));
+  await tick();
+  check('nothing is fetched while nobody looks', asked.length === n && !F.state.busy.length, F.state);
+  F.pause(false);
+  for (let i = 0; i < 12; i++) {
+    await tick();
+    asked.forEach(x => x.end());
+  }
+  check('and afterwards everything arrives', got.sort().join() === 'big1,big2,big3,first,mars,more' && F.due === F.done, got);
+  globalThis.fetch = real;
+}
+
+/* ---- in the browser ---- */
+const site = await serve(),
+  br = await browser({ maps: true }),
+  SPACE = 'canvas.space',
+  uni = (p, f, x) =>
+    p.evaluate(
+      ([c, x]) => new Function('U', 'x', `return (${c})(U, x)`)(document.querySelector('canvas.space').universe, x),
+      [String(f), x],
+    ),
+  frames = p => p.evaluate(s => +document.querySelector(s).dataset.frames, SPACE),
+  /** Without a graphics chip a picture takes long. Here only how often one is drawn counts. */
+  blind = p => uni(p, U => void (U.renderer.render = () => {})),
+  begin = async (opts, keep = {}) => {
+    const ctx = await context(br, opts);
+    await ctx.addInitScript(k => {
+      for (const [a, b] of Object.entries({ level: 'low', met: true, ...k }))
+        if (localStorage.getItem('hb.universe.' + a) == null) localStorage.setItem('hb.universe.' + a, JSON.stringify(b));
+    }, keep);
+    const asked = [];
+    ctx.on('request', r => /data\/universe\//.test(r.url()) && asked.push(r.url().split('data/universe/')[1]));
+    const x = await open(ctx, site.base, '#/astro/universe');
+    await x.p.waitForFunction(s => document.querySelector(s)?.universe && !document.querySelector('.uwait'), SPACE, {
+      timeout: 60000,
+    });
+    return { ...x, ctx, asked };
+  },
+  quiet = p =>
+    p.waitForFunction(
+      s => {
+        const U = document.querySelector(s)?.universe;
+        return U?.whole && U.files.due === U.files.done;
+      },
+      SPACE,
+      { timeout: 60000 },
+    );
+
+async function atHome() {
+  const { p, errs, ctx, asked } = await begin({ ...phone, reducedMotion: 'reduce' });
+  await blind(p);
+  await quiet(p);
+  const far = asked.filter(f => /web-|galaxies\/[a-z]*-?\d|rocks-k|small\/k/.test(f));
+  check('at the Earth nothing is fetched that cannot be seen from there', !far.length, far);
+  check(
+    'the basic files carry a mark of what is in them',
+    asked.filter(f => f.startsWith('core/')).every(f => /\?v=[0-9a-f]{8}$/.test(f)),
+    asked.filter(f => f.startsWith('core/')),
+  );
+  check(
+    'the graphics chip is counted, and holds less than its limit',
+    await uni(p, U => U.memory.now > 1e7 && U.memory.now < U.memory.most),
+    await uni(p, U => [U.memory.now, U.memory.most]),
+  );
+
+  /* how often it draws */
+  await p.waitForTimeout(5000);
+  let a = await frames(p);
+  await p.waitForTimeout(3000);
+  let n = ((await frames(p)) - a) / 3;
+  check('with nobody at the controls a few pictures a second are enough', n > 2 && n < 14, n);
+  await uni(p, U => ((U.S.play = false), U.wake(100)));
+  await p.waitForTimeout(8000);
+  a = await frames(p);
+  await p.waitForTimeout(1500);
+  check('with time stopped none is drawn', (await frames(p)) === a, (await frames(p)) - a);
+  await uni(p, U => void (U.S.t += 864e5));
+  await p.waitForTimeout(700);
+  check('until something changes', (await frames(p)) > a);
+
+  /* leaving, and coming back */
+  await uni(p, U => U.choose('saturn'));
+  await uni(p, U => U.jump('saturn'));
+  const before = await uni(p, U => ({ away: U.away(U.where('saturn')), id: U.chosen.id }));
+  await p.evaluate(() => (location.hash = '#/map'));
+  await p.waitForTimeout(400);
+  const left = asked.length;
+  await p.waitForTimeout(1500);
+  check('nothing more is fetched after leaving', asked.length === left, asked.slice(left));
+  await p.evaluate(() => (location.hash = '#/astro/universe'));
+  await p.waitForFunction(s => document.querySelector(s)?.universe && !document.querySelector('.uwait'), SPACE, {
+    timeout: 60000,
+  });
+  const after = await uni(p, U => ({ away: U.away(U.where('saturn')), id: U.chosen?.id }));
+  check('one comes back to the same place', after.id === before.id && Math.abs(after.away / before.away - 1) < 0.02, {
+    before,
+    after,
+  });
+  check('no errors', !errs.length, errs);
+  await ctx.close();
+}
+
+/** The graphics chip is taken away, and the universe is let go when nobody has looked at it for a while. */
+async function again() {
+  const { p, errs, ctx } = await begin({ viewport: { width: 700, height: 480 }, reducedMotion: 'reduce' });
+  await quiet(p);
+  await uni(p, U => U.jump('saturn'));
+  const away = await uni(p, U => U.away(U.where('saturn')));
+  await p.evaluate(s => {
+    const c = document.querySelector(s);
+    window.old = c;
+    c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+  }, SPACE);
+  await p.waitForFunction(
+    s => {
+      const c = document.querySelector(s);
+      return c?.universe && c !== window.old && !document.querySelector('.uwait');
+    },
+    SPACE,
+    { timeout: 60000 },
+  );
+  const now = await uni(p, U => ({ away: U.away(U.where('saturn')), id: U.chosen?.id }));
+  check(
+    'when the graphics chip was taken away the universe is built again at the same place',
+    now.id === 'saturn' && Math.abs(now.away / away - 1) < 0.02,
+    { away, now },
+  );
+  check('the old one is gone', await p.evaluate(() => !window.old.universe && !window.old.isConnected));
+  // a universe of its own, that rests after half a second
+  const rest = await p.evaluate(async () => {
+    const { universe } = await import(new URL('js/universe/universe.js', document.baseURI).href),
+      box = document.body.appendChild(document.createElement('div')),
+      wait = f =>
+        new Promise((ok, no) => {
+          const end = performance.now() + 40000,
+            look = () => (f() ? ok(true) : performance.now() > end ? no(new Error('too long')) : setTimeout(look, 50));
+          look();
+        });
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999';
+    const X = await universe({ t: Date.now(), play: false, rate: 1 }, { rest: 500 });
+    X.el.style.height = '100%';
+    box.append(X.el);
+    X.play(true);
+    await wait(() => X.U && !X.el.querySelector('.uwait'));
+    const first = X.U;
+    first.jump('mars');
+    const gl = first.canvas.getContext('webgl2');
+    box.style.display = 'none'; // as when another part of the site is opened
+    await wait(() => !X.U);
+    const free = gl.isContextLost() && first.life.signal.aborted;
+    box.style.display = '';
+    await wait(() => X.U && !X.el.querySelector('.uwait') && X.U.chosen);
+    const out = { free, other: X.U !== first, id: X.U.chosen.id };
+    X.play(false);
+    box.remove();
+    return out;
+  });
+  check(
+    'out of sight for a while it gives everything back, and comes back where it was',
+    rest.free && rest.other && rest.id === 'mars',
+    rest,
+  );
+  check('no errors', !errs.length, errs);
+  await ctx.close();
+}
+
+/** Space is the brake, whatever was pressed with the mouse before. */
+async function brake() {
+  const { p, errs, ctx } = await begin({ viewport: { width: 960, height: 600 } }, { folded: false });
+  await blind(p);
+  await quiet(p);
+  await uni(p, U => (U.jump('earth'), U.choose('mars')));
+  const fly = p.locator('.uhud').getByRole('button', { name: 'Fly there' }).first();
+  await fly.click();
+  await p.waitForFunction(s => document.querySelector(s).universe.fly.flying, SPACE);
+  await p.waitForTimeout(500);
+  await p.keyboard.press('Space');
+  await p.waitForTimeout(300);
+  const a = await uni(p, U => ({ on: !!U.fly.flying, target: U.target?.id ?? null }));
+  check('Space stops a flight that the mouse began', !a.on && !a.target, a);
+  await uni(p, U => U.jump('earth'));
+  const save = p.locator('.uhud').getByRole('button', { name: /^Save/ }).first();
+  await save.click();
+  const saved = () => save.getAttribute('aria-pressed'),
+    had = await saved();
+  await p.keyboard.down('KeyW');
+  await p.waitForTimeout(300);
+  await p.keyboard.up('KeyW');
+  await p.keyboard.press('Space');
+  await p.waitForTimeout(200);
+  check('and does not press the button again', had === 'true' && (await saved()) === had, [had, await saved()]);
+  // with the Tab key it is a button like everywhere
+  await save.focus();
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Shift+Tab');
+  await p.keyboard.press('Space');
+  await p.waitForTimeout(200);
+  check('a button that was reached with Tab takes the space bar', (await saved()) === 'false');
+  check('no errors', !errs.length, errs);
+  await ctx.close();
+}
+
+await together([atHome, again, brake], e => check('the test itself', false, String(e.stack).slice(0, 900)), 1);
+await br.close();
+site.close();
+done();

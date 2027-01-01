@@ -174,7 +174,7 @@ export function results(title) {
     if (!show) return old?.remove();
     const x = h(
       'section',
-      { class: 'found', 'data-id': id, 'aria-label': L.name },
+      { class: 'finds', 'data-id': id, 'aria-label': L.name },
       h('h3', h('span', L.name), h('span', { class: 'fine' }, L.src), l.length > 1 && h('span', { class: 'cnt' }, l.length)),
       g.note && small(sentences(noteOf(g)), 130),
       !view &&
@@ -296,7 +296,7 @@ export function results(title) {
       failed.length > 0 &&
         h(
           'div',
-          { class: 'gaps' },
+          { class: 'noanswer' },
           failed.map(id => {
             const g = found.get(id);
             return [fault(id, g), g.note && small(sentences(noteOf(g)), 130)];

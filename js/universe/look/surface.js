@@ -5,6 +5,7 @@ import { AIR, airShell, airSteps, airUniforms } from './air.js';
 import { DETAIL, madeUp, makeGround } from './ground.js';
 import { heightAt, flat, loadRelief, mapSet } from './maps.js';
 import { TILED, tileWindow } from './tiles.js';
+import { lasting } from '../kept.js';
 
 const VERT = `#include <common>
   #include <logdepthbuf_pars_vertex>
@@ -217,7 +218,7 @@ void main(){
 let round = null;
 function standIn({ uMap0, uMap1, uMapMix, uSun, uLight, uGain, uNight }, earth) {
   if (!round) {
-    round = new THREE.SphereGeometry(1, 96, 48);
+    round = lasting(new THREE.SphereGeometry(1, 96, 48));
     round.rotateX(Math.PI / 2);
   }
   return new THREE.Mesh(
@@ -481,6 +482,7 @@ export function makeSurface(U, o) {
             t.anisotropy = 4;
             t.generateMipmaps = true;
             t.needsUpdate = true;
+            t.onUpdate = () => (t.image.data = null); // the graphics chip has it now
             r.s = null;
             uniforms.uRelief.value = t;
             ground.again();
@@ -488,7 +490,7 @@ export function makeSurface(U, o) {
           })
           .catch(e => console.warn('universe heights', o.id, e.message));
       }
-      if (relief && leaving > 60) dropRelief();
+      if (relief && leaving > U.keep(60)) dropRelief();
       // hills rise softly out of the flat picture when their map has come
       if (relief) uniforms.uReach.value.y = Math.min(o.relief.bump || 1, uniforms.uReach.value.y + f.dt * 1.2);
       if (o.tiles) {
@@ -498,7 +500,7 @@ export function makeSurface(U, o) {
           uniforms.uWin.value = tiles.uniforms.uWin.value;
           uniforms.uTileSize.value = tiles.uniforms.uTileSize.value;
         }
-        if (tiles && leaving > 15) dropTiles();
+        if (tiles && leaving > U.keep(15)) dropTiles();
         // the finest tiles lie below, moved a little to where one looks
         if (tiles) tiles.update(s.under[0], s.under[1] / 2, 1 / around, f);
       }
@@ -522,8 +524,8 @@ export function makeSurface(U, o) {
       leaving += f.dt;
       map.update(0, f);
       for (const e of extra) e.update(0, f);
-      if (relief && leaving > 60) dropRelief();
-      if (tiles && leaving > 15) dropTiles();
+      if (relief && leaving > U.keep(60)) dropRelief();
+      if (tiles && leaving > U.keep(15)) dropTiles();
     },
     dispose() {
       map.dispose();

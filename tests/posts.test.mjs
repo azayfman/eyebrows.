@@ -338,7 +338,51 @@ await together(
                 'Kite Corp (kite.example) was hit by Gang',
                 'https://leaks.example/group/gang',
               ],
+              // a page with a long name is no article: its name says that it has many things, or the posts do not say what it says
+              far_warnings: [
+                'Flash Flood Warning for Kern County until 4:30 PM PST',
+                'Flash Flood Warning for Inyo County until 6:00 PM PST',
+                'https://weather.example/active-weather-alerts-for-california',
+              ],
+              far_zip: ['High wind in Fresno tonight', 'Flood watch along the San Joaquin', 'https://weather.example/zip/93721'],
+              far_german: [
+                'Amtliche WARNUNG vor STURMBÖEN für Kreis Plön',
+                'Amtliche WARNUNG vor GLÄTTE für Kreis Fulda',
+                'https://wetter.example/warnungen-aktuell-deutschland-karte-heute',
+              ],
+              far_police: [
+                'Man arrested in Dover after stabbing',
+                'Man arrested in Ashford after burglary',
+                'https://police.example/latest-news-and-appeals-from-kent',
+              ],
+              far_victims: [
+                'Lockbit has published a new victim: Acme',
+                'Lockbit has published a new victim: Kite',
+                'https://leaks.example/victims-of-the-lockbit-group-2026',
+              ],
+              far_plain: ['dense fog near fresno', 'strong wind near bakersfield', 'https://weather.example/hnx'],
+              far_over: ['Tsunami warning for Chile', 'Tsunami warning for Chile cancelled', 'https://tsunami.example/warnings'],
+              // places and things with numbers
+              far_highway: ['Highway 99 closed after crash', 'Highway 41 closed after crash', 'https://police.example/traffic'],
+              far_mile: ['I-5 closed at mile marker 123', 'I-5 closed at mile marker 140', 'https://police.example/traffic'],
+              far_block: [
+                'Shooting in the 1200 block of Main Street',
+                'Shooting in the 3400 block of Main Street',
+                'https://police.example/blotter',
+              ],
+              far_house: ['Structure fire, 12 Oak Lane', 'Structure fire, 48 Oak Lane', 'https://fire.example/incidents'],
+              far_incident: ['Incident 4411: vehicle fire', 'Incident 4412: vehicle fire', 'https://fire.example/log'],
               // and one article each
+              one_live: [
+                'Talks resume in Geneva',
+                'Talks in Geneva break off',
+                'https://news.example/world/ukraine-war-live-updates',
+              ],
+              one_latest: [
+                'Storm hits Oslo: 3 dead',
+                'Storm hits Oslo: at least 5 dead',
+                'https://news.example/world/oslo-storm-latest',
+              ],
               one_story: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://news.example/story/48213377'],
               one_short: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://short.example/x7Kq2'],
               one_decimal: ['Inflation at 3.5 percent', 'Inflation at 3.9 percent', 'https://news.example/inflation'],
@@ -396,7 +440,18 @@ await together(
       check('two warnings without a word in common are two rows', groups.unlike.length === 2, groups.unlike);
       check('so are two victims that only differ in their web address', groups.claims.length === 2, groups.claims);
       check('and warnings in a script without capitals', groups.kana.length === 2, groups.kana);
-      for (const k of ['fires', 'quakes', 'strong', 'flaws', 'exits', 'flights', 'streets', 'counties', 'gangs'])
+      for (const k of [
+        'fires',
+        'quakes',
+        'strong',
+        'flaws',
+        'exits',
+        'flights',
+        'streets',
+        'counties',
+        'gangs',
+        ...Object.keys(groups).filter(k => k.startsWith('far_')),
+      ])
         check(`two reports about different things are two rows: ${k}`, groups[k].length === 2, groups[k]);
       for (const k of Object.keys(groups).filter(k => k.startsWith('one_')))
         check(`one article in two wordings is one row: ${k.slice(4)}`, groups[k].length === 1, groups[k]);

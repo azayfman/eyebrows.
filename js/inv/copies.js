@@ -1,5 +1,5 @@
 import { h, set, btn, modal, plural, ago, when, keepFile, pickFile, toast } from '../core/dom.js';
-import { idb, get as pref, put, caseLock, casesOpen } from '../core/store.js';
+import { idb, get as pref, put, caseLock, casesOpen, damaged } from '../core/store.js';
 import * as G from './model.js';
 import { bus } from './model.js';
 import { evidenceEntries, evidenceIn, zip } from './evidence.js';
@@ -43,7 +43,10 @@ export async function packAll(pass) {
   await casesOpen();
   await G.flush();
   const cases = await G.cases(),
-    files = await idb.all('files').catch(() => []),
+    files = await idb.all('files').catch(e => {
+      if (e.name === 'Locked') throw e; // a copy without the evidence would look like a whole one
+      return [];
+    }),
     list = cases.map((c, i) => ({
       id: c.id,
       name: c.name || '',
@@ -61,18 +64,19 @@ export async function packAll(pass) {
     ]),
     ...(await parts(pass)),
   ]);
-  return { blob, at, cases, files: files.filter(f => cases.some(c => c.id === f.case)).length };
+  return { blob, at, cases, files: files.filter(f => cases.some(c => c.id === f.case)).length, lost: damaged.size };
 }
 export async function saveAll(pass) {
   await casesOpen();
   toast('Preparing the copy…');
   const now = mark(),
-    { blob, at, cases, files } = await packAll(pass);
+    { blob, at, cases, files, lost } = await packAll(pass);
   if (!(await keepFile(`highbrow-${new Date(at).toISOString().slice(0, 10)}.zip`, blob))) return toast('Nothing was saved.');
   put(KEY, { at, of: Object.fromEntries(cases.map(c => [c.id, at])), mark: now });
   bus.dispatchEvent(new Event('copied'));
   toast(
-    `Saved ${cases.length ? plural(cases.length, 'case') + (files ? ` with ${plural(files, 'evidence file')}` : '') + ' and ' : ''}your settings${pass ? ', with your keys locked' : ''}. “Load from a file” in Settings puts everything back, on any device.`,
+    `Saved ${cases.length ? plural(cases.length, 'case') + (files ? ` with ${plural(files, 'evidence file')}` : '') + ' and ' : ''}your settings${pass ? ', with your keys locked' : ''}. “Load from a file” in Settings puts everything back, on any device.${lost ? ` But ${plural(lost, 'locked case or file', 'locked cases or files')} could not be read and ${lost === 1 ? 'is' : 'are'} not in the copy.` : ''}`,
+    lost ? 'bad' : undefined,
   );
 }
 /** Adds the evidence that the case does not have yet. Gives the names of the files that did not fit. */

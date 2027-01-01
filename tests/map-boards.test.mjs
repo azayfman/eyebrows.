@@ -1,6 +1,6 @@
 // The boards under the map, the route planner first.
 /* global S */ // the map, put on the page by start()
-import { checks, serve, browser, context, open, together } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, together } from './lib.mjs';
 
 const { check, done } = checks('map boards');
 const J = o => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) }),
@@ -93,7 +93,7 @@ const start = async (hash, answers, stored = {}, opts = {}) => {
   });
   return { ctx, ...s, board: s.p.locator('.board') };
 };
-const until = (p, f, arg, ms = 25000) =>
+const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,

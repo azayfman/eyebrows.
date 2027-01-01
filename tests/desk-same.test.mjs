@@ -359,7 +359,17 @@ const old = await run(async () => {
     updated: 2,
     layout: 'tree',
     nodes: [
-      { id: 'a', kind: 'org', label: 'Acme Ltd', x: 0, y: 0, by: 'You', at: 1, facts: {} },
+      // companies looked up in Wikidata had these two
+      {
+        id: 'a',
+        kind: 'org',
+        label: 'Acme Ltd',
+        x: 0,
+        y: 0,
+        by: 'You',
+        at: 1,
+        facts: { Born: false, Died: false, Seat: 'Oslo' },
+      },
       { id: 'b', kind: 'person', label: 'Ann Lee', x: 90, y: 0, by: 'S', at: 1, facts: { Born: '1950' }, note: 'mine' },
     ],
     edges: [{ id: 'e', a: 'a', b: 'b', label: 'has director', c: 3, by: 'S', at: 1 }],
@@ -379,8 +389,15 @@ const old = await run(async () => {
     off: c.off,
     w: c.targets,
     a: c.apart,
+    facts: c.nodes[0].facts,
+    said: c.nodes[0].said,
   };
 });
+check(
+  'a company of an old case loses “Born: false”, and nothing else',
+  JSON.stringify([old.facts, old.said]) === '[{"Seat":"Oslo"},{"Seat":["You"]}]',
+  old,
+);
 check(
   'a case from before opens with everything in it',
   old.n.join() === 'Acme Ltd,Ann Leemine' && old.e === 1 && !old.bin && !old.no && old.w.join() === 'a' && old.a.length === 1,

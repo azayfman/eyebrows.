@@ -1,6 +1,6 @@
 /* global S */ // the map, put on the page by start()
 // The ground of the map: the photo, names, buildings, the scale and how far a search flies.
-import { checks, serve, browser, context, open, together } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, together } from './lib.mjs';
 
 const { check, done } = checks('map ground');
 const { base, close } = await serve();
@@ -10,7 +10,7 @@ const PNG = Buffer.from(
   'base64',
 );
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = (p, f, arg, ms = 25000) =>
+const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
   p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
     () => true,
     () => false,

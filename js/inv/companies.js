@@ -1,5 +1,6 @@
 import { snap } from '../core/net.js';
-import { num, usd, day, plural } from '../core/dom.js';
+import { num, usd, day, plural, regionName } from '../core/dom.js';
+import { STATES } from '../core/geo.js';
 import { Q, tools, list, stopped } from './ask.js';
 import { agree, bare, differ, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
 // Companies and people in public registers.
@@ -16,7 +17,8 @@ export const notThis = (kind, why) =>
 /** Whether two company names are the same apart from the legal form. */
 export const sameOrg = (a, b) => norm(a) === norm(b) || bare(a) === bare(b);
 
-/* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details] */
+/* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details, also].
+   also: the same party on other lists, [[list, record number, programme]] */
 const LISTS = {
   US: ['US sanctions list (OFAC SDN)', id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id],
   'US other': [
@@ -24,7 +26,18 @@ const LISTS = {
     id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id,
   ],
   UN: ['UN Security Council list', () => 'https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list'],
+  UK: [
+    'UK sanctions list',
+    (id, type) =>
+      `https://search-uk-sanctions-list.service.gov.uk/designations/${id}/${{ individual: 'Individual', vessel: 'Ship' }[type] || 'Entity'}`,
+  ],
+  // a record has a number for people and one for its address: "EU.1168.77 (2700)"
+  EU: ['EU sanctions list', id => 'https://data.europa.eu/apps/eusanctionstracker/subjects/' + (/\((\d+)\)/.exec(id)?.[1] || '')],
 };
+/** Every list a row is on: [[list, record number, programme]], the main one first. */
+export const listsOf = r => [[r[0], r[5], r[3]], ...(r[8] || [])];
+const listName = l => LISTS[l]?.[0] || l,
+  numberOf = id => String(id || '').replace(/ \(\d+\)$/, '');
 const listIndex = new WeakMap(); // names worked out once for each copy of the file
 const tidyId = s =>
   String(s)
@@ -49,7 +62,11 @@ export async function listedAddress() {
   const { ids } = indexOfLists((await snap('sanctions')).data);
   return a => {
     const r = ids.get(tidyId(a))?.[0]?.[1];
-    return r ? `${r[1]}, on the ${LISTS[r[0]]?.[0] || r[0]}` : '';
+    return r
+      ? `${r[1]}, on the ${listsOf(r)
+          .map(x => listName(x[0]))
+          .join(', ')}`
+      : '';
   };
 }
 export const validImo = n => /^\d{7}$/.test(n) && [...n.slice(0, 6)].reduce((s, d, i) => s + d * (7 - i), 0) % 10 === +n[6];
@@ -73,7 +90,7 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       put(
         r,
         5,
-        `Same ${{ Site: 'website', Email: 'email address', Phone: 'phone number', Tail: 'tail number' }[t] || t + (/^(IMO|MMSI)$/.test(t) ? ' number' : /^(Call sign|Mode S)$/.test(t) ? '' : ' address')}`,
+        `Same ${{ Site: 'website', Email: 'email address', Phone: 'phone number', Tail: 'tail number', 'Company-IMO': 'IMO number of a company' }[t] || t + (/^(IMO|MMSI)$/.test(t) ? ' number' : /^(Call sign|Mode S)$/.test(t) ? '' : ' address')}`,
       );
   /* names */
   const byName = !m && !/^(crypto|email|domain|phone)$/.test(kind),
@@ -90,8 +107,10 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
     });
   const hits = [...out].sort((a, b) => b[1][0] - a[1][0]),
     sure = hits.filter(h => h[1][0] === 5).length,
-    date = l => day(parts?.[l] || updated),
-    old = [...new Set(Object.values(parts || { all: updated }))].some(t => Date.now() - Date.parse(t) > 3 * 864e5),
+    dates = ['US', 'UN', 'UK', 'EU'].filter(l => !parts || l in parts).map(l => [l, parts?.[l] || updated]),
+    // one date for all lists, and apart from it those that are older
+    newest = Math.max(...dates.map(x => +new Date(x[1]))),
+    old = dates.filter(x => newest - +new Date(x[1]) > 864e5 || Date.now() - +new Date(x[1]) > 3 * 864e5),
     what = m
       ? `${m[1]?.toUpperCase() || (m[2].length === 7 ? 'IMO' : 'MMSI')} number ${m[2]}`
       : byName
@@ -105,8 +124,9 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
     notes.push('Shares a name with a listed party. A shared name proves nothing by itself: compare birth dates and places.');
   else notes.push(`Not found. Checked ${what}. A different spelling or a missing number can hide a match.`);
   if (hits.length > 12) notes.push(`${hits.length} matches, the closest 12 are shown.`);
+  const own = dates.map(x => 'the ' + x[0]);
   notes.push(
-    `US lists copied ${date('US')}, UN list ${date('UN')}${old ? ' (older than usual)' : ''}. EU, UK and other lists are not included.`,
+    `The lists of ${own.slice(0, -1).join(', ')} and ${own.at(-1)} are copied here every day, last on ${day(newest)}.${old.length ? ` Older than usual: ${old.map(x => `${x[0]} of ${day(x[1])}`).join(', ')}.` : ''} Lists of other countries, such as Switzerland and Canada, are not included.`,
   );
   return {
     items: hits.slice(0, 12).map(([r, [c, how]]) => ({
@@ -115,16 +135,20 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       rel: c === 5 ? 'is on' : 'same name on',
       c: c === 5 ? 3 : 1,
       facts: {
-        List: LISTS[r[0]]?.[0] || r[0],
+        [r[8] ? 'Lists' : 'List']: listsOf(r)
+          .map(x => listName(x[0]))
+          .join('; '),
         Type: r[2],
-        Programme: r[3],
-        'Record number': r[5],
+        Programme: [...new Set(listsOf(r).map(x => (r[8] ? `${x[2]} (${x[0]})` : x[2])))].join('; '),
+        'Record number': listsOf(r)
+          .map(x => (r[8] ? `${x[0]} ${numberOf(x[1])}` : numberOf(x[1])))
+          .join('; '),
         Details: r[7],
         'Numbers and addresses': (r[6] || []).slice(0, 6).join('; '),
         'Also known as': (r[4] || []).slice(0, 6).join('; '),
         Match: how,
       },
-      url: LISTS[r[0]]?.[1](r[5]),
+      url: LISTS[r[0]]?.[1](r[5], r[2]),
     })),
     note: notes.join(' '),
   };
@@ -201,6 +225,80 @@ const wdDate = v => {
   return m[1] === '-' || v.precision < 10 ? y : v.precision === 10 ? `${y}-${m[3]}` : `${y}-${m[3]}-${m[4]}`;
 };
 const LEAST = 4; // an organisation counts as the one meant when its entry is this many times as full as the next one's
+/**
+ * Who has a website, from the entries in Wikidata that name it as their official website.
+ * Gives null when there is none, else { said: 'BBC, British public broadcaster', owners: [names], items, url }.
+ */
+export async function siteOwner(name, t) {
+  const host = name.replace(/^www\./, '').toLowerCase(),
+    at = v => {
+      try {
+        const u = new URL(v);
+        return u.pathname + u.search === '/' ? u.hostname.replace(/^www\./, '').toLowerCase() : '';
+      } catch {
+        return '';
+      }
+    },
+    // the search knows addresses only as a whole, so every way to write it is asked for
+    ways = ['https', 'http'].flatMap(p => ['www.' + host, host].flatMap(h => [`P856=${p}://${h}/`, `P856=${p}://${h}`])),
+    found = (
+      await WD(t, { action: 'query', list: 'search', srlimit: 20, srprop: '', srsearch: `haswbstatement:"${ways.join('|')}"` })
+    ).query?.search;
+  if (!found?.length) return null;
+  const ids = found.map(x => x.title).filter(x => /^Q\d+$/.test(x)),
+    e = ids.length
+      ? (await WD(t, { action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels|descriptions', languages: 'en|mul' }))
+          .entities
+      : {},
+    now = (x, p) => {
+      const l = (x.claims?.[p] || []).filter(c => c.rank !== 'deprecated' && c.mainsnak.datavalue && !c.qualifiers?.P582),
+        best = l.filter(c => c.rank === 'preferred');
+      return (best.length ? best : l).map(c => c.mainsnak.datavalue.value);
+    },
+    size = x => Object.values(x.claims || {}).reduce((n, l) => n + l.length, 0),
+    all = ids
+      .map(i => e[i])
+      .filter(x => x && !x.missing && now(x, 'P856').some(v => at(v) === host))
+      .sort((a, b) => size(b) - size(a));
+  if (!all.length) return null;
+  const x = all[0],
+    label = y => y?.labels?.en?.value || y?.labels?.mul?.value || '',
+    // owned by, run by, part of; the first that is there
+    by =
+      ['P127', 'P137', 'P749']
+        .map(p =>
+          now(x, p)
+            .map(v => v.id)
+            .filter(Boolean),
+        )
+        .find(l => l.length) || [],
+    names = by.length
+      ? (await WD(t, { action: 'wbgetentities', ids: by.slice(0, 6).join('|'), props: 'labels', languages: 'en|mul' })).entities
+      : {},
+    owners = by.map(i => label(names[i])).filter(Boolean),
+    // a thing with a head office, staff or a legal form is an organisation; others are works, such as an encyclopedia
+    firm = ['P159', 'P1128', 'P1454', 'P1278', 'P452'].some(p => x.claims?.[p]),
+    me = label(x) || x.id,
+    what = x.descriptions?.en?.value,
+    url = 'https://www.wikidata.org/wiki/' + x.id;
+  return {
+    said: `${me}${what ? `, ${what}` : ''}${owners.length ? `. ${firm ? 'Owned' : 'Run or owned'} by ${list(owners, 3)}` : ''}`,
+    owners,
+    items: [
+      firm && {
+        kind: 'org',
+        label: me,
+        rel: 'official website of',
+        c: 2,
+        url,
+        facts: { Described: what, 'Wikidata number': x.id },
+      },
+      ...(firm ? [] : owners.slice(0, 3).map(o => ({ kind: 'org', label: o, rel: 'run or owned by', c: 2, url }))),
+    ].filter(Boolean),
+    url,
+    more: all.length - 1,
+  };
+}
 export async function wikidata(n, person, t = tools()) {
   const known = /^Q\d+$/.exec(n.facts?.['Wikidata number'] || '')?.[0];
   let ids = [known],
@@ -233,11 +331,11 @@ export async function wikidata(n, person, t = tools()) {
     best = (l, name) => l.find(v => v && agree(me, { kind: me.kind, facts: { [name]: v } })) || l[0],
     about = x => ({
       Described: x.descriptions?.en?.value,
-      Born: person && best(val(x, 'P569').map(wdDate), 'Born'),
-      Died: person && wdDate(val(x, 'P570')[0]),
+      ...(person && { Born: best(val(x, 'P569').map(wdDate), 'Born'), Died: wdDate(val(x, 'P570')[0]) }),
       'Wikidata number': x.id,
       Wikipedia: x.sitelinks?.enwiki && 'https://en.wikipedia.org/wiki/' + encodeURI(x.sitelinks.enwiki.title.replace(/ /g, '_')),
     }),
+    numbers = x => !person && { LEI: best(val(x, 'P1278'), 'LEI'), 'SEC number': best(val(x, 'P5531'), 'SEC number') },
     all = ids.map(i => e[i]).filter(x => x && !x.missing && (known || fits(x))),
     exact = all.filter(
       x =>
@@ -277,7 +375,8 @@ export async function wikidata(n, person, t = tools()) {
         may(
           person ? 'person' : 'org',
           `${name(x)} (${x.descriptions?.en?.value || x.id})`,
-          about(x),
+          // its own number tells it from this one. An equal one would say that it is this one, and that is for the reader to say
+          { ...about(x), ...(!agree(me, self(x)) && numbers(x)) },
           'https://www.wikidata.org/wiki/' + x.id,
         ),
       );
@@ -390,8 +489,7 @@ export async function wikidata(n, person, t = tools()) {
             Makes: many('P1056', 6),
             'Traded on': many('P414', 4),
             Employees: val(hit, 'P1128')[0] && num(+val(hit, 'P1128')[0].amount),
-            'SEC number': best(val(hit, 'P5531'), 'SEC number'),
-            LEI: best(val(hit, 'P1278'), 'LEI'),
+            ...numbers(hit),
           }),
     },
     note: [
@@ -467,13 +565,34 @@ export async function openalex(n, t = tools()) {
 }
 
 /* ---- legal entity numbers ---- */
+/* Registers whose numbers the company registers in registers.js use as well: with one of them the right company is read there. */
+const HOME = {
+  RA000189: ['FR', s => s.replace(/\s/g, '')],
+  RA000472: ['NO', s => s.replace(/\s/g, '')],
+  RA000188: ['FI'],
+  RA000163: ['CZ'],
+  RA000484: ['PL'],
+  RA000681: ['BR', s => s.replace(/\D/g, '')],
+  RA000548: ['CH'],
+  RA000549: ['CH'],
+};
+/** "US-DE" -> "Delaware, United States" */
+const law = code => {
+  const [cc, part] = String(code || '').split('-'),
+    land = regionName(cc);
+  return !part ? land : cc === 'US' && STATES[part] ? `${STATES[part]}, ${land}` : `${land} (${part})`;
+};
+const homeNumber = e => {
+  const [cc, same = s => s] = HOME[e.registeredAt?.id] || [];
+  return cc && e.registeredAs ? `${cc} ${same(e.registeredAs)}` : '';
+};
 export async function gleif(n, t = tools()) {
   const G = 'https://api.gleif.org/api/v1/lei-records',
     known = /^[A-Z0-9]{18}\d\d$/.exec(n.facts?.LEI || '')?.[0],
     named = x => [x.attributes.entity.legalName, ...(x.attributes.entity.otherNames || [])].map(y => y.name),
     head = x => {
       const a = x.attributes.entity.headquartersAddress;
-      return [a.city, a.region?.split('-')[1], a.country].filter(Boolean).join(', ');
+      return [a.city, a.country === 'US' && STATES[a.region?.slice(3)], regionName(a.country)].filter(Boolean).join(', ');
     },
     // the legal name can be in any script, and the English one then stands beside it
     english = ({ attributes: { entity: e } }) =>
@@ -482,7 +601,8 @@ export async function gleif(n, t = tools()) {
       'Legal name': x.attributes.entity.legalName.name,
       'Name in English': english(x),
       LEI: x.id,
-      'Registered in': x.attributes.entity.jurisdiction,
+      'Company number': homeNumber(x.attributes.entity),
+      'Registered in': law(x.attributes.entity.jurisdiction),
       'Entity status': x.attributes.entity.status === 'ACTIVE' ? 'Active' : x.attributes.entity.status?.toLowerCase(),
       Registered: x.attributes.entity.creationDate ? day(x.attributes.entity.creationDate) : '',
     });
@@ -527,7 +647,8 @@ export async function gleif(n, t = tools()) {
       c,
       facts: {
         LEI: a.id,
-        'Registered in': a.attributes.entity.jurisdiction,
+        'Company number': homeNumber(a.attributes.entity),
+        'Registered in': law(a.attributes.entity.jurisdiction),
         'Legal name': english(a) ? a.attributes.entity.legalName.name : '',
       },
     }),
@@ -578,7 +699,8 @@ export async function sec(n, t = tools()) {
       'Name at the SEC': r.name,
       'Trades as': r.tickers?.join(', '),
       'Business type (SEC)': r.sicDescription,
-      'Incorporated in': r.stateOfIncorporationDescription || r.stateOfIncorporation,
+      // it writes "DE" in both fields for a US state
+      'Incorporated in': STATES[r.stateOfIncorporation] || r.stateOfIncorporationDescription || r.stateOfIncorporation,
       'Former names': r.formerNames?.map(x => x.name).join(', '),
       'Insider trading reports, last 12 months': num(trades),
       'Insiders, on the SEC’s own page': ownPage(cik),
@@ -783,6 +905,13 @@ export async function littlesis(n, t = tools()) {
       facts: { Described: x.blurb },
       url: x.url,
     })),
-    note: `${l.length ? `${plural(l.length, 'person or body', 'people and bodies')} with a position there${(r.meta?.pageCount || 1) > 1 ? ' (the first page of more)' : ''}.` : 'No positions are recorded.'} LittleSis is written by volunteers and does not say here whether a position is still held. Text: LittleSis, CC BY-SA 4.0.`,
+    note: `${
+      !l.length
+        ? 'No positions are recorded.'
+        : (want === 'Org'
+            ? `${plural(l.length, 'person or body', 'people and bodies')} with a position there`
+            : `${plural(l.length, 'company or body', 'companies and bodies')} where this person has or had a position`) +
+          ((r.meta?.pageCount || 1) > 1 ? ' (the first page of more).' : '.')
+    } LittleSis is written by volunteers and does not say here whether a position is still held. Text: LittleSis, CC BY-SA 4.0.`,
   };
 }

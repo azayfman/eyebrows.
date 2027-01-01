@@ -462,7 +462,8 @@ export function itemSide(V, act) {
       h(
         'p',
         { class: 'fine' },
-        `From ${G.sources(n)
+        // not “From”: a person in a register of Norway need not be from Norway
+        `Source: ${G.sources(n)
           .map(x => (x === 'You' ? 'you' : x))
           .join(', ')}. Added ${ago(n.at)}.`,
       ),

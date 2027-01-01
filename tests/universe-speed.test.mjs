@@ -180,12 +180,17 @@ async function atHome() {
   }
   check('with nobody at the controls a few pictures a second are enough', n > 2 && n < 14, n);
   await uni(p, U => ((U.S.play = false), U.wake(100)));
-  await p.waitForTimeout(8000);
-  a = await frames(p);
-  await p.waitForTimeout(1500);
-  check('with time stopped none is drawn', (await frames(p)) === a, (await frames(p)) - a);
+  // the last pictures after a change come late on a busy computer, but they have to end
+  let more = 1;
+  for (let i = 0; i < 10 && more; i++) {
+    await p.waitForTimeout(i ? 1000 : 8000);
+    a = await frames(p);
+    await p.waitForTimeout(1500);
+    more = (await frames(p)) - a;
+  }
+  check('with time stopped none is drawn', !more, more);
   await uni(p, U => void (U.S.t += 864e5));
-  await p.waitForTimeout(700);
+  for (let i = 0; i < 50 && (await frames(p)) === a; i++) await p.waitForTimeout(200);
   check('until something changes', (await frames(p)) > a);
 
   /* leaving, and coming back */

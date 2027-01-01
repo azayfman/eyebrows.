@@ -13,9 +13,9 @@ const dir = path.dirname(fileURLToPath(import.meta.url)),
   // parts get the same work. A file that is not here counts as OTHER; the end of a run says which numbers have grown wrong.
   // prettier-ignore
   LONG = {
-    crime: 330, 'map-near': 150, 'map-view': 90, 'map-boards': 85, find: 110, 'desk-safe': 70, 'universe-whole': 70,
-    carry: 50, 'carry-back': 50, 'map-see': 60, 'universe-speed': 55, 'universe-planets': 45, 'universe-worlds': 40, screens: 40, geoint: 50,
-    'universe-galaxies': 30, shell: 30, 'universe-milkyway': 25, 'universe-search': 25, 'universe-stars': 25, fusion: 25, astro: 25,
+    crime: 380, 'map-near': 145, 'map-view': 90, 'map-boards': 60, find: 125, 'desk-safe': 70, 'universe-whole': 90,
+    carry: 65, 'carry-back': 65, 'map-see': 60, 'universe-speed': 60, 'universe-planets': 40, 'universe-worlds': 50, screens: 35, geoint: 60,
+    'universe-galaxies': 35, shell: 15, 'universe-milkyway': 25, 'universe-search': 35, 'universe-stars': 25, fusion: 25, astro: 25,
     phone: 25, media: 25, intel: 25, stamp: 25, offline: 20, cameras: 20,
     'map-data': 5, 'map-geo': 5, core: 5, cases: 5, sanctions: 2, publishing: 3, investigate: 5, 'universe-small': 7,
     'desk-look': 5, 'desk-kinds': 2, 'desk-model': 2, 'desk-same': 3, branches: 3, 'astro-numbers': 1, craft: 1, dated: 1,

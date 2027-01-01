@@ -1,7 +1,7 @@
 import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
-import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, given, pairKey } from './kinds.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 const uid = () => Math.random().toString(36).slice(2, 9),
@@ -569,7 +569,7 @@ const text = v => (typeof v === 'object' ? JSON.stringify(v) : v);
  * under a name that says whose it is. Gives true when something changed.
  */
 export function putFact(n, key, value, by = 'You') {
-  if (value == null || value === '') return false;
+  if (!given(value)) return false;
   const v = text(value);
   n.said ||= {};
   // “1970” after “1970-05-01” says the same with less: the full date stays
@@ -711,8 +711,7 @@ export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 
     ])
       (around().get(x) || around().set(x, new Set()).get(x)).add(y);
   }
-  for (const [k, v] of Object.entries(about || {}))
-    if (v != null && v !== '' && !e.set?.includes(k)) (e.facts ||= {})[k] = text(v);
+  for (const [k, v] of Object.entries(about || {})) if (given(v) && !e.set?.includes(k)) (e.facts ||= {})[k] = text(v);
   if (via) {
     e.via = via;
     e.seen = Date.now();
@@ -1018,7 +1017,7 @@ function tidy(c) {
     n.by = str(n.by, 200) || 'You';
     n.facts = Object.fromEntries(
       Object.entries(plainObj(n.facts) ? n.facts : {})
-        .filter(([, v]) => v != null && v !== '')
+        .filter(([, v]) => given(v)) // companies of older cases have “Born: false”
         .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v]),
     );
     // who said what; cases from before this was kept have one source per item

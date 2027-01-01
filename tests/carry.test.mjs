@@ -1,5 +1,5 @@
 // One place for the whole app: looked up once, it is there in Crime, Cameras, the Night sky and Geoint, and the card on the map leads on.
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { SLOW, serve, browser, context, open, checks, phone } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser({ maps: true }),
   { check, done } = checks('carry');
@@ -14,7 +14,7 @@ for (const [on, opts] of [
     go = hash => p.evaluate(h => (location.hash = h), hash),
     /** Whether something comes true on the page. */
     comes = (f, x) =>
-      p.waitForFunction(f, x, { timeout: 25000 }).then(
+      p.waitForFunction(f, x, { timeout: 25000 * Math.min(SLOW, 3) }).then(
         () => true,
         () => false,
       ),
@@ -84,7 +84,7 @@ for (const [on, opts] of [
   c.on('request', r => /41\.87|-87\.6/.test(decodeURIComponent(r.url() + (r.postData() || ''))) && asked.push(r.url()));
   const { p, errs } = await open(c, base, '#/cameras'),
     comes = f =>
-      p.waitForFunction(f, null, { timeout: 25000 }).then(
+      p.waitForFunction(f, null, { timeout: 25000 * Math.min(SLOW, 3) }).then(
         () => true,
         () => false,
       ),

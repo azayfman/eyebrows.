@@ -21,8 +21,8 @@ import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, forKind } from './lookups.js';
 import { graphView, DASH, LEGEND } from './graph.js';
 import { lookup, running } from './jobs.js';
-import { doubles, words as plainWords } from './kinds.js';
-import { brief, briefCut, plain } from './questions.js';
+import { doubles, learnPlaces, words as plainWords } from './kinds.js';
+import { brief, briefCut, examples, plain } from './questions.js';
 import { startSide } from './startside.js';
 import { itemSide, ask, askAll, askLink, askMerge, keepApart } from './itemside.js';
 import { linkForm, dropLink } from './linkform.js';
@@ -637,6 +637,7 @@ export function graphTab() {
   const qi = h('input', {
       placeholder: 'Ask about this graph: how are A and B connected?',
       'aria-label': 'Ask about this graph',
+      onfocus: () => learnPlaces(),
     }),
     qa = h('div', { class: 'qa', hidden: true, 'aria-live': 'polite', 'data-clear': '' }),
     qhead = t =>
@@ -646,8 +647,30 @@ export function graphTab() {
         h('b', { class: 'grow' }, t),
         btn('Close', () => (qa.hidden = true), 'sm ghost'),
       ),
-    who = x => (x.by === 'Claude' ? 'Written by Claude' : 'Counted on the graph');
+    who = x => (x.by === 'Claude' ? 'Written by Claude' : 'Counted on the graph'),
+    tries = () =>
+      h(
+        'div',
+        { class: 'row tries' },
+        examples().map(q => btn(q, () => answer(q), 'sm')),
+      );
+  /* an empty field shows what can be asked; that goes away again by itself */
+  let trying = false;
+  const showTries = () => {
+    if (!qa.hidden || qi.value || !examples().length) return;
+    trying = true;
+    qa.hidden = false;
+    set(qa, qhead('Questions that are answered without Claude'), tries());
+  };
+  qi.addEventListener('focus', showTries);
+  qi.addEventListener('blur', () =>
+    setTimeout(() => {
+      if (trying && !qa.contains(document.activeElement) && document.activeElement !== qi) qa.hidden = !(trying = false);
+    }, 200),
+  );
   async function answer(q) {
+    trying = false;
+    await learnPlaces(600); // so that London in “people in London” is a town
     const b = h('div'),
       c = M.c;
     qa.hidden = false;
@@ -672,8 +695,9 @@ export function graphTab() {
       return set(
         b,
         needKey(
-          'Free questions need a Claude key. Without one, these work: who is most linked, how two items are connected, what is known about an item, and how many there are of a kind or linked to an item.',
+          'This question needs a Claude key. Without one, questions like these are answered: who is most linked, how two items are connected, what they share, when something happened, what is known about an item, and how many there are of a kind.',
         ),
+        tries(),
       );
     const cut = briefCut(),
       letGo = G.hold(c), // opening the case again meanwhile must give this very copy
@@ -700,6 +724,7 @@ export function graphTab() {
     btn(
       'Question log',
       () => {
+        trying = false;
         qa.hidden = false;
         set(
           qa,

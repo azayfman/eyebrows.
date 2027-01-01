@@ -1,5 +1,5 @@
 // The Cameras screen: searching by place, live video that starts by itself, and what is said where there is none.
-import { checks, serve, browser, context, open, phone } from './lib.mjs';
+import { SLOW, checks, serve, browser, context, open, phone } from './lib.mjs';
 
 const { check, done } = checks('cameras'),
   J = (id, data) => JSON.stringify({ id, updated: new Date().toISOString(), data }),

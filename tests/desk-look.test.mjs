@@ -307,6 +307,43 @@ const jobs = [
     is('Which companies are linked?', /not answered/, false);
     is('Which company has the most employees?', /not answered[^]*“most”/, false);
 
+    /* the law of a part of a country, as the registers' codes are written out */
+    const parts = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        { plain } = await import('./js/inv/questions.js'),
+        { law, stateLaw } = await import('./js/inv/companies.js');
+      await G.fresh();
+      for (const [l, x] of [
+        ['Example One', law('CA-ON')],
+        ['Example Two', law('US-DE')],
+        ['Example Three', law('AE-DU')],
+        ['Example Four', stateLaw('GA')],
+        ['Example Five', 'Georgia'],
+      ])
+        G.add('org', l, { facts: { 'Registered in': x }, by: 'Register' });
+      G.changed();
+      return Object.fromEntries(
+        ['Canada', 'Ontario', 'Germany', 'the United States', 'Dubai', 'Georgia'].map(x => [
+          x,
+          plain(`Which companies are in ${x}?`),
+        ]),
+      );
+    });
+    check(
+      'a part of a country is found by its own name and by that of its country',
+      /^1 of 5 [^]*\nExample One$/.test(parts.Canada.t) &&
+        /^1 of 5 [^]*\nExample One$/.test(parts.Ontario.t) &&
+        /^1 of 5 [^]*\nExample Three$/.test(parts.Dubai.t) &&
+        /^2 of 5 [^]*\nExample Two\nExample Four$/.test(parts['the United States'].t) &&
+        !/Example/.test(parts.Germany.t),
+      parts,
+    );
+    check(
+      'the country Georgia and the US state are both offered, as the question can mean either',
+      !parts.Georgia.sure && /can mean a US state or a country: Example Four; Example Five\./.test(parts.Georgia.t),
+      parts.Georgia,
+    );
+
     /* a source is not a place, a name is not an address, and “CEO of Siemens France” may live anywhere */
     const w = await p.evaluate(async () => {
       const G = await import('./js/inv/model.js'),

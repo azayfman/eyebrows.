@@ -1,7 +1,52 @@
 // The frame over the universe in a real browser: search, choosing, facts, lists, layers, links, tours, keys, and the sheet of a phone.
 import { readFileSync } from 'node:fs';
 import { browser, checks, context, open, phone, serve, together } from './lib.mjs';
+import { comparable, plan } from '../js/universe/hud/compare.js';
+import { CREDITS, FAMOUS } from '../js/universe/hud/famous.js';
 const { check, done } = checks('universe-hud');
+
+/* ---- things beside each other at one scale ---- */
+{
+  const SUN = 695700,
+    star = (name, r, teff) => plan({ id: name, name, kind: 'star', r: r * SUN, teff }),
+    giant = star('Betelgeuse', 764, 3600),
+    small = star('Sirius B', 0.0084, 25000),
+    half = star('Some star', 0.5, 3800),
+    world = plan({ id: 'jupiter', name: 'Jupiter', kind: 'planet', r: 69911 });
+  check(
+    'a giant stands beside the Sun and around the orbit of the Earth',
+    giant.ring && /^Betelgeuse is 760 times as wide as the Sun\. .*beyond the orbit of Mars\.$/.test(giant.text),
+    giant.text,
+  );
+  check(
+    'all balls of a drawing have one scale',
+    [giant, small, half, world].every(p => p.k > 0 && p.balls.every(b => b[1] > 0)) &&
+      Math.abs(giant.balls[0][1] * giant.k - 64) < 0.01,
+    [giant, small, half, world].map(p => p.k),
+  );
+  check(
+    'a white dwarf stands beside the Earth as well',
+    small.balls.map(b => b[0]).join() === 'Sirius B,The Earth,The Sun' &&
+      /The Sun is 120 times as wide as Sirius B/.test(small.text),
+    small.text,
+  );
+  check(
+    'a smaller star is told the other way round',
+    /^The Sun is 2 times as wide as Some star\.$/.test(half.text) && !half.ring,
+    half.text,
+  );
+  check('a planet stands beside the Earth', /^Jupiter is 11 times as wide as the Earth\.$/.test(world.text), world.text);
+  check(
+    'what has no size, and the Sun itself, have nothing beside them',
+    !comparable({ id: 'x', kind: 'star', teff: 5000 }) &&
+      !comparable({ id: 'sun', kind: 'star', teff: 5772, r: SUN }) &&
+      !comparable({ id: 'M31', kind: 'galaxy', r: 1e18 }),
+  );
+  const bare = Object.values(FAMOUS)
+    .flat()
+    .filter(id => !/^(heic|weic|opo|potw)[\da-z]+$/.test(id) || !(CREDITS[id]?.length > 5));
+  check('every famous picture says who made it', Object.keys(FAMOUS).length >= 50 && !bare.length, bare);
+}
 const site = await serve(),
   br = await browser({ maps: true });
 
@@ -234,6 +279,43 @@ async function trips() {
   await ctx.close();
 }
 
+/* ---- the famous pictures, and things beside each other ---- */
+async function views() {
+  const dot = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+    { p, errs, ctx } = await ready(
+      { answers: { 'cdn.esawebb.org': { contentType: 'image/png', body: dot } } },
+      '#/astro/universe',
+      { met: 1 },
+    ),
+    show = id => uni(p, (U, id) => U.choose(U.items.find(id)), id);
+  await show('star:27989'); // Betelgeuse
+  await p.click('.ufacts [role=tab] >> text="Compare"');
+  const said = await p.getAttribute('.ucompare svg', 'aria-label'),
+    wide = await p.evaluate(() => [...document.querySelectorAll('.ucompare .ball')].map(c => c.getBoundingClientRect().width));
+  check('a star can be seen beside the Sun', /times as wide as the Sun/.test(said) && (await seen(p, '.ucompare svg')), said);
+  check('at the same scale', wide.length === 2 && wide[0] > 40 * wide[1], wide);
+  await show('star:113368'); // Fomalhaut
+  await p.click('.ufacts [role=tab] >> text="Photos"');
+  await p.waitForFunction(() => document.querySelector('.ufamous img')?.complete);
+  const line = await text(p, '.ufamous figcaption');
+  check(
+    'the picture of the Webb telescope comes first, with its credit',
+    /^Webb\. Credit: NASA, ESA, CSA.*CC BY 4\.0/.test(line),
+    line,
+  );
+  check('a click on it opens its page', (await p.getAttribute('.ufamous a', 'href')) === 'https://esawebb.org/images/weic2312a/');
+  await ctx.route('**://cdn.esawebb.org/**', r => r.abort());
+  await show('star:27321'); // Beta Pictoris
+  await p.click('.ufacts [role=tab] >> text="Photos"');
+  await p.waitForFunction(() => !document.querySelector('.ufamous'));
+  check('without a connection it leaves no hole', (await text(p, '.upane')).length > 20, await text(p, '.upane'));
+  check('no error on the way (views)', !errs.length, errs);
+  await ctx.close();
+}
+
 /* ---- a phone ---- */
 async function hand() {
   const { p, errs, ctx } = await ready(phone, '#/astro/universe', { met: 1 }),
@@ -288,7 +370,7 @@ async function hand() {
   await ctx.close();
 }
 
-await together([desk, trips, hand], e => check('the test itself', false, String(e.stack).slice(0, 900)), 1);
+await together([desk, trips, views, hand], e => check('the test itself', false, String(e.stack).slice(0, 900)), 1);
 await br.close();
 site.close();
 done();

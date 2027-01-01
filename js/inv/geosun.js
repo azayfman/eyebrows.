@@ -4,6 +4,7 @@ import { get } from '../core/net.js';
 import { compass, km, nearestCity, sun } from '../core/geo.js';
 import * as U from '../core/units.js';
 import { moment, there } from '../crime/time.js';
+import { draft } from './drafts.js';
 import { mapLine, sunDay } from './geotools.js';
 import { declination, offBy } from './magnetic.js';
 import { weatherAt, weatherKnown } from './pastweather.js';
@@ -149,6 +150,7 @@ export function sunTool(X) {
         const t = S.clock ? moment(S.clock, tz()) : NaN;
         return (!isNaN(t) && twice(t, tz())?.[0]) || t; // of a time that came twice, the first
       };
+    draft('geoint|shadow', { dir, len }); // both stay when the pin moves, and after a reload
     /** A time on the chosen clock, with world time beside it. base: the day that needs no mention. */
     const time = (t, base) => {
       const z = tz(),

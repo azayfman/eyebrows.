@@ -55,7 +55,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
       set(
         box,
         l.map(p => line(p, l)),
-        h('p', { class: 'note' }, `${l.length ? 'Something else?' : 'Not in the list of this app.'} ${go} asks ${ASKED}.`),
+        h('p', { class: 'note whom' }, `${l.length ? 'Something else?' : 'Not in the list of this app.'} ${go} asks ${ASKED}.`),
       );
       box.hidden = false;
     },

@@ -38,6 +38,15 @@ export function jets(U, places) {
                 float lobe = exp(-pow(abs(bend) / max(w, .02), 2.4) * 1.6) * smoothstep(.12, .7, u) * (1. - smoothstep(.86, 1.04, u + .1 * n)) * (.45 + 1.1 * smoothstep(-.35, .75, n));
                 float beam = exp(-bend * bend * 900.) * (1. - smoothstep(.55, .85, u)) * .8, spot = .8 * exp(-(pow((u - .9) * 9., 2.) + bend * bend * 30.));
                 c = mix(vec3(.62, .22, .85), vec3(.95, .42, .62), clamp(n + .4, 0., 1.)) * lobe + vec3(.75, .6, 1.) * (beam + spot);
+              } else if (uJet.x > 3.5) { // threads that hang on all sides, some in, some out, thinnest at their ends
+                vec2 p = vQ; float r = length(p), th = atan(p.x, p.y); if (r > 1.) discard;
+                p += .05 * vec2(snoise(vec3(p * 3., uSeed)), snoise(vec3(p * 3. + 9., uSeed)));
+                float a = th + .22 * snoise(vec3(p * 1.6, uSeed + 3.));
+                vec2 d = vec2(cos(a), sin(a)); // the same all along a line from the middle outwards
+                float t = ridged(vec3(d * 6.5, r * 1.1 + uSeed), 3), s = ridged(vec3(d * 15., r * 2. + uSeed + 5.), 3),
+                  long_ = .42 + .5 * (.5 + .5 * snoise(vec3(d * 1.7, uSeed + 7.))), knot = .55 + .9 * smoothstep(-.1, .7, fbm(vec3(p * 9., uSeed), 4));
+                float on = smoothstep(.03, .14, r) * (1. - smoothstep(long_ * .6, long_, r));
+                c = vec3(1., .20, .24) * (pow(max(t - .58, 0.), 1.3) * 5.5 + pow(max(s - .56, 0.), 1.3) * 3.2) * knot * on;
               } else { // a cone of torn threads
                 float w = .22 + .75 * u, t = ridged(vec3(x / w * 2.4, u * 2.1 - .3 * abs(x), side * 3. + uSeed), 5), f = fbm(vec3(x * 7., u * 6., uSeed + side), 4);
                 c = vec3(1., .24, .20) * exp(-pow(abs(x) / w, 2.) * 2.2) * pow(max(t - .32, 0.), 1.5) * 3.2 * (.7 + .8 * f) * smoothstep(.03, .16, u) * pow(max(0., 1. - u), 1.3);

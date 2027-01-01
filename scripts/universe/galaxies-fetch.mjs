@@ -103,6 +103,7 @@ get(
     F = Object.fromEntries(data.fields.map((f, i) => [f, i])),
     list = [];
   for (const [id, by] of Object.entries(JSON.parse(readFileSync(here('galaxies/look/index.json'))))) {
+    if (by.includes('GALEX')) continue; // see below
     const g = data.list.find(r => r[F.id] === id),
       wide = +((g[F.r] / 1000 / g[F.d]) * (180 / Math.PI) * 2.7).toFixed(4), // degrees
       n = Math.min(1400, Math.ceil((wide * 3600) / 0.27)),
@@ -114,4 +115,26 @@ get(
     );
   }
   writeFileSync(join(dl, 'img-list.json'), JSON.stringify(list));
+}
+
+/* the three that are too large on the sky for one good photograph: pictures in numbers from surveys of the whole sky, served by CDS
+   Strasbourg. Wide (degrees) and fine (pixels) as SKY in galaxies-looks.py expects them */
+{
+  const SURVEYS = {
+    dens: 'CDS/P/DM/I/355/gaiadr3', // how many stars Gaia has counted
+    w1: 'CDS/P/allWISE/W1', // old stars
+    nuv: 'CDS/P/GALEXGR6_7/NUV', // young stars
+    w3: 'CDS/P/allWISE/W3', // dust
+    w4: 'CDS/P/allWISE/W4', // dust that is heated in glowing clouds
+  };
+  for (const [id, ra, dec, wide, n, bands] of [
+    ['LMC', 80.8938, -69.7561, 15.6, 1024, 'dens nuv w3 w4'],
+    ['SMC', 13.1866, -72.8286, 7.2, 512, 'dens nuv w3 w4'],
+    ['M33', 23.462, 30.6602, 1.6209, 1024, 'w1 nuv w3 w4'],
+  ])
+    for (const b of bands.split(' '))
+      get(
+        `sky/${id}.${b}.fits`,
+        `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=${encodeURIComponent(SURVEYS[b])}&width=${n}&height=${n}&fov=${wide}&projection=TAN&coordsys=icrs&ra=${ra}&dec=${dec}&format=fits`,
+      );
 }

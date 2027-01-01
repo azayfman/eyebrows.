@@ -359,9 +359,9 @@ function inLand(t, land, asked) {
     there = has(t.at) || (has(t.said) && !t.lands.size),
     passing = !has(t.named) ? 0 : !asked ? THERE : t.lands.size ? ELSEWHERE : PASSING;
   if (letters === THERE || t.lands.has(land)) return THERE;
-  // Georgia is a US state as well
-  if (code === 'GE' ? there || passing === THERE : letters === MAY && !there)
-    return code !== 'US' && inLand(t, USA, true) === THERE ? 0 : MAY;
+  // Georgia is a US state as well, and the question does not say which one it means
+  if (code === 'GE' && (there || passing === THERE)) return MAY;
+  if (code !== 'GE' && letters === MAY && !there) return code !== 'US' && inLand(t, USA, true) === THERE ? 0 : MAY;
   return there ? THERE : passing;
 }
 /** The same for a US state. Its letters can mean a country. */

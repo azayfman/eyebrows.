@@ -416,7 +416,7 @@ for (const [on, opts] of [
       [
         'plate readers',
         () =>
-          location.hash === '#/map/surveillance' &&
+          /^#\/map\/surveillance(\/|$)/.test(location.hash) && // the map soon adds what it shows
           /Plan a route|Route/.test(document.querySelector('.board:not([hidden])')?.textContent),
       ],
     ]) {

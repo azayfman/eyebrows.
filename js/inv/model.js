@@ -380,6 +380,8 @@ const take = o => {
   seen.set(c, { rev: o.rev || 0, base: o });
   return c;
 };
+/** A case that was put together from another kind of file, in the shape that all of them have. */
+export const tidied = c => tidy({ ...blank(), ...copyOf(c) });
 /** A saved case to work on, without opening it. */
 export async function grab(id) {
   if (live(id)) return live(id);
@@ -1142,7 +1144,7 @@ export function pour(from, ids) {
     list = from.nodes.filter(n => !wanted || wanted.has(n.id)),
     copy = x => JSON.parse(JSON.stringify(x)),
     // what nobody asked about since that case was opened from a file is still only what the file says
-    told = w => (w === 'You' ? w : `${w}, as the file “${from.from.name}” says`),
+    told = w => (w === 'You' || w === `the file “${from.from.name}”` ? w : `${w}, as the file “${from.from.name}” says`),
     only = x => !!from.from && (x.kind ? !askedHere(x, from) : x.at <= from.from.t && !(x.seen > from.from.t)),
     marked = x => {
       if (!only(x)) return x;
@@ -1190,6 +1192,7 @@ export function pour(from, ids) {
         n.y += down;
         n.at = now;
         if (meets.has(o.id)) delete n.pin;
+        else delete n.ref;
         return [o.id, n];
       }),
     ),
@@ -1237,6 +1240,7 @@ export function pour(from, ids) {
     const o = came.get(i),
       other = new Set((n.facts['Also known as'] || '').split('; ').filter(Boolean));
     into.set(o.id, n.id);
+    if (o.ref) continue; // only the end of a link that came
     absorb(n, o, other, `in “${called}”`);
     alsoKnown(n, other, [n, o]);
   }
@@ -1251,7 +1255,11 @@ export function pour(from, ids) {
       const n = came.get(i);
       if (!c.apart.includes(pairKey(t.id, n.id)) && !differ(n, t)) connect(n, t, SAME, { c: 1, by: 'Highbrow' });
     }
-  return { added: list.length - meets.size, met: meets.size, links: Math.max(0, c.edges.length - before) };
+  return {
+    added: list.length - meets.size,
+    met: [...meets.keys()].filter(i => !came.get(i).ref).length,
+    links: Math.max(0, c.edges.length - before),
+  };
 }
 export function pick(ids) {
   M.sel = new Set(ids);

@@ -123,7 +123,8 @@ const x = s =>
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/[\n\t]/g, c => `&#${c.charCodeAt(0)};`); // else a reader makes blanks of them inside an attribute
 const NODE = [
     ['kind', 'string', n => kindName(n.kind)],
     ['sources', 'string', n => G.sources(n).join('; ')],
@@ -277,9 +278,24 @@ export async function copyName(c) {
 }
 
 /* ---- opening ---- */
+const isTable = f => /\.(csv|tsv|tab|txt|graphml|gexf|xml|xlsx?|ods|numbers)$/i.test(f.name);
+/** What can be chosen. A phone does not know most of these endings and would not let anybody press such a file. */
+export const OPENS = matchMedia('(pointer: coarse)').matches
+  ? ''
+  : '.json,.zip,.csv,.tsv,.tab,.txt,.graphml,.gexf,.xml,.xlsx,.ods';
 const NOTCASE = 'This file is not a saved investigation.';
-/** Opens a case from a .json file or from a full copy (.zip) with its evidence. Gives false when the person kept the open case. */
+/**
+ * Opens a case from a .json file or from a full copy (.zip) with its evidence, or brings a table or a graph file into a case. Gives
+ * false when the person kept the open case. f: a file, or several tables that belong together.
+ */
 export async function openFile(f) {
+  const l = [f].flat();
+  if (l.length && l.every(isTable)) {
+    await casesOpen();
+    return (await import('./intake.js')).intake(l);
+  }
+  if (l.length > 1) throw new Error('Open one case at a time. Only tables and graph files can be chosen together.');
+  [f] = l;
   const zipped = /\.zip$/i.test(f.name) || f.type.includes('zip');
   let files = [],
     bad = [],

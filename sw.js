@@ -137,6 +137,7 @@ const FILES = [
   'js/inv/names.js',
   'js/inv/caselist.js',
   'js/inv/howto.js',
+  'js/inv/intake.js',
   'js/inv/onmap.js',
   'js/inv/savedlist.js',
   'js/inv/sample.js',

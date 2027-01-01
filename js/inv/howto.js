@@ -31,6 +31,10 @@ const PARTS = [
       ['Groups', 'Items that hang together in heaps of their own.'],
       ['List', 'The same items as a table.'],
       ['Fit', 'Shows everything at once.'],
+      [
+        'Open a file',
+        'Opens a saved case, or adds a list from a spreadsheet (CSV) or a graph file (GraphML, GEXF) to the open one.',
+      ],
       ['On the map', 'Shows all items that have a place on the world map, with the links between them as lines.'],
       ['Undo, Redo', 'Takes the last change back, and does it again.'],
       ['Select several', 'Each press adds an item to the choice. Then you can link, merge, hide or delete them together.'],

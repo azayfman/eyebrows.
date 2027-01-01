@@ -19,7 +19,7 @@ async function proofOf(c, ids) {
     );
   return files.filter(f => shas.has(f.sha));
 }
-const SAYS = ({ added, met, links, files }) =>
+export const SAYS = ({ added, met, links, files }) =>
   [
     added && `${plural(added, 'new item')}`,
     met && `${plural(met, 'item')} that ${met === 1 ? 'was' : 'were'} there already and now ${met === 1 ? 'has' : 'have'} both`,
@@ -47,7 +47,8 @@ export async function bring(from, id, ids) {
     const r = G.within(c, () => {
       const r = c === M.c ? G.asOne(`bringing in “${caseName(from)}”`, put) : put();
       G.log(
-        `You ${ids ? 'copied items' : 'took everything'} from “${caseName(from)}”, ${from.id}: ${SAYS({ ...r, files: files.length - lost.length })}`,
+        // a table or a graph file comes as a case that is stored nowhere
+        `You ${ids ? 'copied items' : 'took everything'} from ${from.saved || from.rev ? `“${caseName(from)}”, ${from.id}` : `the file “${from.name}”`}: ${SAYS({ ...r, files: files.length - lost.length })}`,
       );
       G.changed();
       return r;

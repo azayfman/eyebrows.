@@ -3,7 +3,7 @@ import { idb, caseLock } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
 import { bytes } from './evidence.js';
-import { copyName, saveMenu, openFile } from './files.js';
+import { copyName, saveMenu, openFile, OPENS } from './files.js';
 import { copyBox } from './copies.js';
 import { showBin } from './bin.js';
 // The investigations on this device: the list on the first page of the Case desk, the menu on the name of the open one, and what can
@@ -37,8 +37,8 @@ export const stateTag = c =>
 
 /** Lets the reader choose a case file and opens it. Gives whether one was opened. */
 export async function openPicked() {
-  const f = await pickFile('.json,.zip');
-  if (!f) return false;
+  const f = await pickFile(OPENS, true);
+  if (!f.length) return false;
   try {
     return (await openFile(f)) !== false;
   } catch (e) {

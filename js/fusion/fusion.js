@@ -464,10 +464,14 @@ export async function fusion() {
     import('../map/map.js').then(m => {
       const w = m.worldView();
       w.setModule('world'); // opening it later would let go of what is chosen here
-      w.select({ ...x, facts: [['When', when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || [])], source: x.src }, [
-        x.lon,
-        x.lat,
-      ]);
+      w.select(
+        {
+          ...x,
+          facts: [['When', x.said || when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || []).filter(f => f[0] !== 'When')],
+          source: x.src,
+        },
+        [x.lon, x.lat],
+      );
       w.fly([x.lon, x.lat], 5);
     });
   };
@@ -483,7 +487,7 @@ export async function fusion() {
           'span',
           { class: 's' },
           tag(x.c),
-          ` ${x.src}, ${ago(x.at)}${x.lat != null ? ', on the map' : ''}${x.hit ? `, because of ${x.hit.map(w => `“${w}”`).join(' and ')}` : ''}`,
+          ` ${x.src}, ${x.said || ago(x.at)}${x.lat != null ? ', on the map' : ''}${x.hit ? `, because of ${x.hit.map(w => `“${w}”`).join(' and ')}` : ''}`,
           newTag(x),
         ),
       ],

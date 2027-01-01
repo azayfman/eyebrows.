@@ -167,8 +167,10 @@ export const facts = rows =>
 /**
  * cols: { t: heading, f: row => cell, n: number column, sort: row => value } (sort makes the heading a button).
  * Rows past max stay behind a button, so nothing is left out without a word.
+ * cards: on a phone each row becomes a card. Its title is the column with head: true, or the first; the others follow with their headings.
  */
-export function table(cols, rows, { onpick, max = 400, label } = {}) {
+export function table(cols, rows, { onpick, max = 400, label, cards } = {}) {
+  const title = cols.find(c => c.head) || cols[0];
   let shown = max,
     by = null,
     up = false;
@@ -189,17 +191,26 @@ export function table(cols, rows, { onpick, max = 400, label } = {}) {
         ? {
             tabindex: 0,
             class: 'pick',
-            onclick: () => onpick(r, i),
+            // a link or a button inside the row does its own work
+            onclick: e => e.target.closest('a, button') || onpick(r, i),
             onkeydown: e => {
               if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
                 onpick(r, i);
               }
             },
+            role: cards ? 'row' : null,
           }
-        : null,
+        : cards
+          ? { role: 'row' }
+          : null,
       cols.map(c => {
         const td = h('td', { class: c.n ? 'n' : null }, c.f(r, i));
+        if (cards) {
+          td.setAttribute('role', 'cell'); // a card no longer looks like a row of a table, but it still is one to a screen reader
+          if (c === title) td.classList.add('head');
+          else if (c.t) td.dataset.t = c.t;
+        }
         if (/\S{26}/.test(td.textContent)) td.classList.add('long');
         return td;
       }),
@@ -252,7 +263,18 @@ export function table(cols, rows, { onpick, max = 400, label } = {}) {
       );
     };
   draw();
-  return h('div', { class: 'wrap' }, h('table', { class: 'tbl', 'aria-label': label }, h('thead', h('tr', head)), body), more);
+  const role = cards ? { role: 'row' } : null;
+  return h(
+    'div',
+    { class: 'wrap' },
+    h(
+      'table',
+      { class: cards ? 'tbl cards' : 'tbl', role: cards ? 'table' : null, 'aria-label': label },
+      h('thead', h('tr', role, head)),
+      body,
+    ),
+    more,
+  );
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);
 /* Messages stand at the foot of the page, and so do fields and answers: those marked with data-clear stay free, now and when they open

@@ -65,6 +65,38 @@
     min-height: 40px;
   }
 }
+/* a kind of things in the panel "In this area": a press shows only that one */
+.kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.18s;
+}
+.kind:hover {
+  background-color: #b9a2e81f;
+}
+.kind .mono {
+  flex: none;
+}
+.onlykind {
+  margin: 6px 0;
+}
+@media (pointer: coarse) {
+  .kind {
+    min-height: 40px;
+  }
+}
 .key li,
 .classes li {
   display: flex;
@@ -81,6 +113,15 @@
 .classes i {
   width: 16px;
   border-radius: 2px;
+}
+
+/* in the words under the country colours: what stripes over a country look like */
+.striped {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(135deg, #0b0910 0 2px, var(--lc) 2px 5px);
 }
 
 /* the selected item */
@@ -315,4 +356,100 @@
 .sugg.also button {
   color: var(--dim);
   font-size: 13px;
+}
+/* a name that can be looked up */
+.aslink {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: inherit;
+  color: var(--hot2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.aslink:hover {
+  color: #fff;
+}
+/* On a phone each row of a table becomes a small card: its title, then the rest in short lines with their headings. */
+@media (max-width: 600px) {
+  .tbl.cards,
+  .tbl.cards tbody {
+    display: block;
+  }
+  .tbl.cards thead {
+    display: block;
+    position: static;
+  }
+  .tbl.cards thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    align-items: center;
+  }
+  .tbl.cards thead tr:has(.sort)::before {
+    content: 'Sort by';
+    color: var(--faint);
+  }
+  .tbl.cards th {
+    position: static;
+    padding: 0;
+    background: none;
+  }
+  .tbl.cards th:not(:has(.sort)) {
+    display: none;
+  }
+  .tbl.cards .sort {
+    min-height: 40px;
+  }
+  .tbl.cards tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 14px;
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #b9a2e80f;
+  }
+  .tbl.cards td {
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .tbl.cards td:empty {
+    display: none;
+  }
+  .tbl.cards td.head {
+    order: -1;
+    flex: 1 0 100%;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: normal;
+  }
+  .tbl.cards td.head .fine {
+    font-weight: 400;
+  }
+  .tbl.cards td[data-t]::before {
+    content: attr(data-t) ' ';
+    color: var(--faint);
+    font-family: var(--body, inherit);
+  }
+  .tbl.cards td[data-t='Case'] {
+    margin-left: auto;
+  }
+  .tbl.cards td[data-t='Case']::before {
+    content: none;
+  }
+  .tbl.cards td > div {
+    display: inline;
+  }
+  .tbl.cards td.head > div,
+  .tbl.cards td.head > div > div {
+    display: block;
+  }
 }

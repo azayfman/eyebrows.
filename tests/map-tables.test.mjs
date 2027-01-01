@@ -1,0 +1,210 @@
+// The tables of the boards: every row can be saved to the case, names lead to their lookups, and on a phone every row is a card.
+/* global S */ // the map, put on the page by start()
+import { SLOW, browser, checks, context, open, phone, serve, together } from './lib.mjs';
+
+const { check, done } = checks('map tables');
+const J = o => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
+const { base, close } = await serve(() => undefined);
+const br = await browser({ maps: true });
+const until = (p, f, arg, ms = 25000 * Math.min(SLOW, 3)) =>
+  p.waitForFunction(f, arg, { timeout: ms, polling: 200 }).then(
+    () => true,
+    () => false,
+  );
+const start = async (hash, answers, opts = {}) => {
+  const ctx = await context(br, { answers, ...opts });
+  await ctx.addInitScript(() => localStorage.setItem('hb.met', '1'));
+  const s = await open(ctx, base, hash);
+  await s.p.evaluate(async () => {
+    window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
+  });
+  return { ctx, ...s, board: s.p.locator('.board') };
+};
+/* What is in the case now. */
+const inCase = p =>
+  p.evaluate(async () => {
+    const { M, sources } = await import(new URL('js/inv/model.js', document.baseURI).href);
+    return M.c.nodes.map(n => ({
+      kind: n.kind,
+      label: n.label,
+      from: sources(n),
+      lat: n.lat,
+      url: n.url,
+      all: JSON.stringify(n),
+    }));
+  });
+const save = async (p, row) => {
+  await row.getByRole('button', { name: /^Save/ }).click();
+  return until(p, () => [...document.querySelectorAll('.board td button')].some(b => /Saved/.test(b.textContent)));
+};
+const contract = (id, name, amount) => ({
+    'Award ID': id,
+    'Recipient Name': name,
+    'Award Amount': amount,
+    Description: 'SOFTWARE LICENCES AND SUPPORT FOR A LARGE OFFICE THAT NEEDS THEM FOR SOME YEARS',
+    'Awarding Agency': 'Department of Examples',
+    'Start Date': '2026-02-03',
+    generated_internal_id: 'CONT_' + id,
+  }),
+  contracts = {
+    'api.usaspending.gov': () => J({ results: [contract('A1', 'EXAMPLE CORP', 5e6), contract('A2', 'OTHER INC', 1e6)] }),
+  };
+const launch = (id, name, net, precision, status) => ({
+  id,
+  name,
+  net,
+  net_precision: { id: precision },
+  status: { id: status, abbrev: status === 1 ? 'Go' : 'TBD', name: '' },
+  launch_service_provider: { name: 'Example Rockets' },
+  rocket: { configuration: { full_name: 'Example 9' } },
+  pad: { name: 'Pad 1', latitude: 28.5, longitude: -80.5, location: { name: 'Cape Canaveral, USA' } },
+});
+
+const jobs = [
+  /* a phone */
+  async () => {
+    const { ctx, p, errs, board } = await start('#/map/government', contracts, phone);
+    await p.locator('.mobtabs button', { hasText: 'Board' }).click();
+    await until(p, () => document.querySelectorAll('.board tbody tr').length === 2);
+    const look = await p.evaluate(() => {
+      const b = document.querySelector('.board').getBoundingClientRect(),
+        m = document.querySelector('.mapview').getBoundingClientRect(),
+        tr = document.querySelector('.board tbody tr'),
+        box = tr.getBoundingClientRect(),
+        cells = [...tr.cells].map(c => c.getBoundingClientRect()),
+        body = document.querySelector('.board .body');
+      return {
+        top: b.top - m.top,
+        wide: box.width,
+        tall: box.height,
+        title: cells[0].width / box.width,
+        below: cells[1].top >= cells[0].bottom,
+        aside: body.scrollWidth - body.clientWidth,
+        said: getComputedStyle(tr.cells[1], '::before').content,
+        role: tr.cells[1].getAttribute('role'),
+      };
+    });
+    check('phone: a board opens in full size', look.top < 12, look);
+    check(
+      'phone: a row is a card with its title on top',
+      look.title > 0.85 && look.below && look.wide > 300 && look.tall < 260,
+      look,
+    );
+    check('phone: the rest says what it is', /Amount/.test(look.said) && look.role === 'cell', look);
+    check('phone: nothing runs out of the board', look.aside <= 0, look);
+    check('phone: a row can be saved', await save(p, board.locator('tbody tr').first()));
+    const [x] = await inCase(p);
+    check(
+      'a contract is saved with who was paid, when, by whom it was published and its page',
+      x?.label === 'US contract A1, EXAMPLE CORP' &&
+        x.kind === 'document' &&
+        /USAspending/.test(x.from) &&
+        /2026-02-03/.test(x.all) &&
+        /usaspending\.gov\/award\/CONT_A1/.test(x.all),
+      x,
+    );
+    check('saving stays on the board', await p.evaluate(() => /^#\/map\/government/.test(location.hash)));
+    await board.getByRole('button', { name: 'EXAMPLE CORP' }).click();
+    check(
+      'the name of a company opens its lookup',
+      await until(
+        p,
+        () =>
+          /^#\/investigate\/corporate/.test(location.hash) &&
+          [...document.querySelectorAll('.desk input')].some(i => i.value === 'EXAMPLE CORP' && i.checkVisibility()),
+      ),
+      await p.evaluate(() => [location.hash, [...document.querySelectorAll('.desk input')].map(i => i.value)]),
+    );
+    check('no errors on a phone', !errs.length, errs);
+    await ctx.close();
+  },
+  /* launches and networks */
+  async () => {
+    const soon = new Date(Date.now() + 5 * 864e5).toISOString(),
+      { ctx, p, errs, board } = await start('#/map/earth', {
+        'll.thespacedevs.com': () =>
+          J({
+            results: [launch('a', 'Example 9 | Moon', soon, 1, 1), launch('b', 'Example 9 | Mars', '2099-12-31T00:00:00Z', 8, 2)],
+          }),
+        'as-overview': () => J({ data: { holder: 'EXAMPLE' } }),
+        'announced-prefixes': () => J({ data: { prefixes: [{ prefix: '192.0.2.0/24' }] } }),
+        'asn-neighbours': () =>
+          J({
+            data: {
+              neighbours: [
+                { asn: 64500, type: 'left', power: 5 },
+                { asn: 64500, type: 'uncertain', power: 3 },
+                { asn: 64501, type: 'right', power: 2 },
+                { asn: 64502, type: 'uncertain', power: 1 },
+              ],
+            },
+          }),
+        'as-names': () => J({ data: { names: { 64500: 'BIG-NET', 64501: 'SMALL-NET' } } }),
+      });
+    await board.getByRole('tab', { name: 'Launches' }).click();
+    await until(p, () => document.querySelectorAll('.board tbody tr').length === 2);
+    const rows = () =>
+      p.evaluate(() => [...document.querySelectorAll('.board tbody tr')].map(r => [...r.cells].map(c => c.textContent)));
+    const l = await rows();
+    check('a launch without a day does not pretend to have one', !/31 Dec/.test(l[1].join()) && /2099/.test(l[1][0]), l);
+    check('and its state says so', l[0][4] !== l[1][4] && /not/i.test(l[1][4]), l);
+    check('a launch can be saved', await save(p, board.locator('tbody tr').first()));
+    const [x] = await inCase(p);
+    check(
+      'with its time and place',
+      x?.kind === 'event' && Math.abs(x.lat - 28.5) < 0.01 && x.all.includes(soon.slice(0, 10)),
+      x,
+    );
+    check('a press on the button did not open the row', !(await p.evaluate(() => S.sel)));
+    await board.getByRole('button', { name: 'Example Rockets' }).first().waitFor();
+
+    await p.evaluate(() => (location.hash = '#/map/internet'));
+    await board.getByRole('tab', { name: 'Networks' }).click();
+    await until(p, () => /BIG-NET/.test(document.querySelector('.board').textContent));
+    const n = await rows(),
+      t = await board.innerText();
+    check(
+      'neighbours are named, each once, with the side it is on',
+      n.length === 3 &&
+        /AS64500BIG-NET/.test(n[0][0]) &&
+        /provider or a peer/.test(n[0][1]) &&
+        n[0][2] === '8' &&
+        /customer/.test(n[1][1]) &&
+        n[2][1] === 'Not clear',
+      n,
+    );
+    check('and one number says how many there are', /3\s*direct neighbours/.test(t), t);
+    check('no errors on these boards', !errs.length, errs);
+    await ctx.close();
+  },
+  /* every table made from the copies of this site has the button */
+  async () => {
+    const { ctx, p, errs, board } = await start('#/map/surveillance', {});
+    const seen = {};
+    for (const [hash, tab] of [
+      ['surveillance', 'Police forces'],
+      ['internet', 'Censorship'],
+      ['economy', 'Shipping'],
+      ['environment', 'Fires'],
+    ]) {
+      await p.evaluate(h => (location.hash = '#/map/' + h), hash);
+      await board.getByRole('tab', { name: tab, exact: true }).click();
+      await until(p, () => document.querySelectorAll('.board tbody tr').length > 3);
+      seen[tab] = await p.evaluate(() => [
+        document.querySelectorAll('.board tbody tr').length,
+        [...document.querySelectorAll('.board tbody tr td:last-child button')].filter(b => b.textContent === 'Save').length,
+      ]);
+    }
+    check(
+      'every row of every table can be saved',
+      Object.values(seen).every(([a, b]) => a > 3 && a === b),
+      seen,
+    );
+    check('no errors on the other boards', !errs.length, errs);
+    await ctx.close();
+  },
+];
+await together(jobs, e => check('a test ran to its end', false, e.message.slice(0, 400)));
+await br.close();
+close();
+done();

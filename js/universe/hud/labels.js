@@ -217,16 +217,17 @@ export function makeLabels(U, { blocks, calm }) {
     return side ? [t.x - x - sw, y, t.x - x, y + sh] : [t.x + x, y, t.x + x + sw, y + sh];
   }
   /**
-   * The chosen nebula, galaxy, cluster or black hole, when one looks at it from outside: { x, y, r } in the picture, or null. Names of
+   * The chosen nebula, galaxy, cluster, black hole or Saturn with its rings, when one looks at it from outside: { x, y, r } in the picture, or null. Names of
    * what is far behind it stay out of it. The bright gas of a black hole is much wider than its edge.
    */
   function frame() {
     const t = chosen,
       item = t?.item;
     if (!item || !t.rel || !t.front || LOOSE.includes(item.kind) || item.area || item.whole || item.sign) return null;
-    const hole = dark(item);
-    if (!hole && solid(item)) return null; // that one is a ball, see stage
-    const wide = hole ? Math.max(item.r, U.viewing(item) * 0.3) : item.r;
+    const hole = dark(item),
+      rings = item.id === 'saturn' ? 2.27 : 0; // one sees through them, so stage does not count them
+    if (!hole && !rings && solid(item)) return null; // that one is a ball, see stage
+    const wide = hole ? Math.max(item.r, U.viewing(item) * 0.3) : item.r * (rings || 1);
     if (!(t.km > wide * 1.05)) return null;
     const s = wide / t.km,
       r = Math.max((s / Math.sqrt(1 - s * s)) * view.F, hole ? 0 : t.r);

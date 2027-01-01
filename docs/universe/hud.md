@@ -28,7 +28,7 @@ The picture comes first. The bars fade after 5 seconds without input, open panel
 
 Which names are left out: what is behind a ball; what would lie on a panel, on the frame or on another name; clusters and clouds that are lost in their galaxy; and while something large fills a good part of the picture, faint names (weight below 55) of things far behind it.
 
-The chosen nebula, galaxy, cluster or black hole has its outline for itself (`frame()` in `labels.js`): a name whose thing or whose letters would lie in it is left out unless it belongs there, which means that it is a part of it, holds it, or stands within one and a half times its radius in space. Names that are only a number in a catalogue ("Sharpless 54") are left out of the whole picture then. For a black hole the outline is that of its bright gas, three tenths of `view`.
+The chosen nebula, galaxy, cluster or black hole, and Saturn with its rings, has its outline for itself (`frame()` in `labels.js`): a name whose thing or whose letters would lie in it is left out unless it belongs there, which means that it is a part of it, holds it, or stands within one and a half times its radius in space. Names that are only a number in a catalogue ("Sharpless 54") are left out of the whole picture then. For a black hole the outline is that of its bright gas, three tenths of `view`.
 
 The ring and the name of the chosen thing fade when it takes up 12 to 25 % of the height: then the panel names it. When the chosen thing is lost in something a thousand times larger (the Sun in the Milky Way), the larger one is named first and the ring turns quiet.
 

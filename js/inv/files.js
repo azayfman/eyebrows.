@@ -4,6 +4,7 @@ import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
 import { evidenceOf, pack, unpack } from './evidence.js';
 import { copied, isAll, openAll } from './copies.js';
+import { isMore, load } from '../backup.js';
 // The case in files: a full copy with its evidence, spreadsheets, and formats other graph programs read.
 const file = c =>
   c.id +
@@ -251,6 +252,7 @@ export async function openFile(f) {
     text;
   if (zipped) {
     const z = await unpack(f);
+    if (isMore(z.all)) return load(z.all, openAll);
     if (isAll(z.all)) return openAll(z.all);
     ({ files, bad } = z);
     text = z.texts.get('case.json');

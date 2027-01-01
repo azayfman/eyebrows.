@@ -150,8 +150,8 @@ $('#skip').addEventListener('click', e => {
 
 /* windows that are loaded when they are first asked for */
 const lost = () => toast('This part did not arrive. Check the connection and try again.', 'bad'),
-  settings = () => import('./settings.js').then(m => m.show(), lost);
-addEventListener('hb:settings', settings);
+  settings = at => import('./settings.js').then(m => m.show(at), lost);
+addEventListener('hb:settings', e => settings(e.detail));
 const help = () => import('./help.js').then(m => m.show(show), lost);
 addEventListener('hb:help', help);
 /* the first look: one small card, once, when the first screen can be used */
@@ -167,6 +167,12 @@ function greet() {
     2500,
   );
 }
+/* somebody with cases or lists of their own hears now and then that they are in no file yet. The words are in js/inv/copies.js. */
+setTimeout(() => {
+  if (Date.now() - pref('copy.told', 0) < 3 * 864e5 || !pref('copy.days', 14)) return;
+  if (pref('case') || ['fus.words', 'cams.mine', 'astro.saved'].some(k => pref(k)?.length))
+    import('./inv/copies.js').then(m => m.remind()).catch(() => {});
+}, 25000);
 
 /* the loading screen of index.html: says what is being done until the first screen can be used, and never comes back */
 let cover = $('#loading');

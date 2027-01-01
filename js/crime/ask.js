@@ -172,6 +172,8 @@ export async function sql(q, host, text) {
 /** A number between two others, for tables that keep numbers as text. */
 export const between = (column, a, b) => `${column} BETWEEN '${a.toFixed(5)}' AND '${b.toFixed(5)}'`;
 export const oneOf = (column, l) => `${column} IN (${quoted(l)})`;
+/** A long list in several parts, for a question each: some servers refuse a long address (that of Phoenix from about 3,400 characters). */
+export const inParts = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, (i + 1) * n));
 
 /* ---- sets that name an area and give no point: the middle of the area stands in ---- */
 /** The middle of a shape, from its rings. */

@@ -2329,13 +2329,19 @@ function build() {
     for (const i of fresh.filter(i => LAYERS[i].heavy)) if (!signal.aborted && S.on.has(i)) await turn(i, true, true);
   };
   /* The flight under way, so that it can be started again. A map whose screen is not shown yet, as right after it was built, has
-     no size: a flight would lead to the wrong place or end when the size comes. So it waits for that. */
+     no size: a flight would lead to the wrong place or end when the size comes. And until its style is there it does not know that the
+     Earth is round. So a flight waits for both. */
   let trip = null,
-    held = false, // it waits for the map to get a size
+    held = false, // it waits
+    styled = false,
     starting = false;
+  map.once('style.load', () => {
+    styled = true;
+    if (held) trip?.();
+  });
   function travel(run) {
     trip = () => {
-      held = !box.clientWidth;
+      held = !box.clientWidth || !styled;
       if (held) return;
       starting = true;
       making = null;
@@ -2354,29 +2360,22 @@ function build() {
   map.on('moveend', () => {
     if (!held && !starting) trip = null; // it has arrived, or somebody has taken hold of the map
   });
-  /* Up close the map is flat, and there it would bend the goal of a flight to what a flat map can show: who leaves a street to see the
-     Earth from the north would arrive over the equator. So the limits of the flat map are off until the globe is there.
-     go(): sets out. */
+  /* Sets out: go() starts the flight. Up close the map is flat, and there it would bend the goal to what a flat map can show: who leaves
+     a street to see the Earth from the north would arrive over the equator. So the limits of the flat map are off during such a flight. */
   function takeOff(go) {
     map.stop();
     if (!isPlane()) return go();
-    const back = () => {
-      if (map.isMoving() && isPlane()) return;
-      map.off('move', back);
-      map.off('moveend', back);
-      map.setTransformConstrain(null);
-    };
     map.setTransformConstrain((center, zoom) => ({ center, zoom }));
-    map.on('move', back);
-    map.on('moveend', back);
+    map.once('moveend', () => map.setTransformConstrain(null)); // it has arrived, or somebody has taken hold of the map
     go();
-    if (map.isMoving()) return;
-    back(); // who asked for less movement is there already, as well as the flat map could tell
-    if (!isPlane()) go();
+    // who asked for less movement is there already, as well as the flat map could tell. Now it is a globe, and can do it exactly
+    if (!map.isMoving() && !isPlane()) go();
   }
   /** A short flight. What will be on screen at the end is fetched at the start. zoom: a number, or a function that says it when the
    *  flight begins. circle: the one it goes to, see circled(). */
-  function fly(at, zoom = map.getZoom(), circle = null, more = {}) {
+  function fly([lon, lat], zoom = map.getZoom(), circle = null, more = {}) {
+    // every way from a pole leads to the south, and the map would stop somewhere beside it
+    const at = [lon, Math.max(-89.9, Math.min(89.9, lat))];
     if (tilt === 'hand') tilt = 'auto';
     shows(circle);
     const to = () => (typeof zoom === 'function' ? zoom() : zoom);

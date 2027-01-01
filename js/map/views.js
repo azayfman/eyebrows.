@@ -39,7 +39,7 @@ export function readView(hash) {
     good = (la, lo) => Math.abs(+la) <= 90 && Math.abs(+lo) <= 180;
   return {
     module: m[1],
-    view: good(lat, lon) && +zoom <= 22 ? { lat: +lat, lon: +lon, zoom: +zoom, bearing: +turn || 0 } : null,
+    view: good(lat, lon) && +zoom >= -6 && +zoom <= 22 ? { lat: +lat, lon: +lon, zoom: +zoom, bearing: +turn || 0 } : null,
     on: q.has('on') ? q.get('on').split(',').filter(Boolean) : null,
     by: q.get('by') || '',
     item: q.get('item') || '',

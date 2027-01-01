@@ -11,7 +11,7 @@ import { kelvinOfGaia, kelvinOfType, ordinary } from '../../js/universe/look/sta
 import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
-import { heatOf } from './stars-heat.mjs';
+import { heatOf, small as isSmall } from './stars-heat.mjs';
 import { BALLS, INSIDE, OPEN, TURNED } from './stars-clusters.mjs';
 import { EXTRA, LATE, NOTES, PAIRS, PLACED, TYPES } from './stars-text.mjs';
 
@@ -655,7 +655,8 @@ function core(hyg, read) {
     t = new Uint16Array(n),
     hip = new Uint16Array(n), // steps from one number to the next
     better = [], // number, temperature in tens of degrees
-    unsure = [];
+    unsure = [],
+    bare = []; // hot ones that are faint although no dust hides them
   list.forEach((s, i) => {
     fromRaDec(s.ra, s.dec, s.d).forEach((x, k) => (f[k * n + i] = short(x, 17)));
     v[i] = Math.round(s.v * 100);
@@ -676,14 +677,17 @@ function core(hyg, read) {
     if (s.note?.t) return;
     if (Math.abs(Math.log(heat.t / t[i])) > Math.log(1.15)) better.push([s.hip, Math.round(heat.t / 10)]);
     if (!heat.sure) unsure.push(s.hip);
+    else if (isSmall({ ...s, col: s.col ?? null }, heat.t)) bare.push(s.hip);
   });
   // (steps here as well, and the same kind of numbers side by side: that packs better)
   const steps = l => l.map((h, i) => h - (l[i - 1] || 0));
   const small = save(
     'core/stars-heat.json.gz',
-    JSON.stringify({ hip: steps(better.map(b => b[0])), t: better.map(b => b[1]), unsure: steps(unsure) }),
+    JSON.stringify({ hip: steps(better.map(b => b[0])), t: better.map(b => b[1]), unsure: steps(unsure), small: steps(bare) }),
   );
-  console.log(`${better.length} of them with a better temperature, ${unsure.length} without one, ${(small / 1e3).toFixed(0)} kB`);
+  console.log(
+    `${better.length} of them with a better temperature, ${unsure.length} without one, ${bare.length} small, ${(small / 1e3).toFixed(0)} kB`,
+  );
   const head = Buffer.alloc(4);
   head.writeUInt32LE(n);
   const size = save('core/stars-hip.bin.gz', Buffer.concat([head, planes([f, v, t, hip])]));

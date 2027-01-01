@@ -8,7 +8,7 @@ import { LIST } from '../js/universe/layers/nebulae-great.js';
 import { renewed } from '../js/universe/layers/stars.js';
 import { BURST, PASSING } from '../scripts/universe/milkyway-known.mjs';
 import { against } from '../scripts/universe/milkyway-stars.mjs';
-import { heatOf } from '../scripts/universe/stars-heat.mjs';
+import { heatOf, small as isSmall } from '../scripts/universe/stars-heat.mjs';
 import { SLOW, browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
@@ -482,6 +482,22 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   );
   // Herschel 36 in the Lagoon Nebula: dust swallows all but one part in a hundred of its light, and it stood there smaller than the Sun's
   // neighbour Sirius. The size and mass of such stars: Martins and others 2005, Pecaut & Mamajek 2013
+  // dust makes a star redder as well: one that is blue and faint is small (HD 49798 is 1.05 Suns wide, and not ten behind dust)
+  const core = { bv: -0.27, col: -0.428, v: 8.28, d: 520.5 };
+  check(
+    'only a star that is red for its heat is called dimmed by dust',
+    isSmall(core, 39311) &&
+      isSmall({ bv: -0.28, col: -0.41, v: 10.01, d: 1029 }, 41400) && // HIP 9221, type sdO
+      ![
+        [{ bv: 1.3, col: 1.9, v: 10.8, d: 1653 }, 41400], // as red as the hot stars of Cygnus
+        [{ bv: -0.08, col: 0.69, v: 11.1, d: 500 }, 11100], // its two colours contradict each other
+        [{ v: 11.1, d: 500 }, 11100], // nobody has measured a colour
+        [{ bv: -0.3, col: -0.45, v: 3.2, d: 500 }, 41400], // as bright as it should be
+        [{ bv: 0, col: 0, v: 9, d: 50 }, 9000], // not hot
+      ].some(s => isSmall(...s)) &&
+      Math.abs(radius(core.v + 5 - 5 * Math.log10(core.d), 39311) - 1.05) < 0.15,
+    radius(core.v + 5 - 5 * Math.log10(core.d), 39311),
+  );
   const veiled = undimmed(-0.3, 37222, 'dwarf');
   check(
     'a hot star behind dust gets the size and mass of its type',
@@ -655,7 +671,7 @@ const look = async () => {
     p,
     `const L = U.layers.get('stars'), F = L.field, set = [...F.sets].find(s => s.id === 'hip'), off = [], rows = {};
      for (let i = 7; i < set.n; i += 401) { const x = set.item(i), t = F.read(set, i).teff; if (Math.abs(Math.log(t / x.teff)) > 0.04) off.push([x.id, t, x.teff]); }
-     for (const id of ['star:11818', 'star:25916', 'star:33165']) rows[id] = [(await U.items.find(id)).text, ...(await U.items.find(id).facts(0))];
+     for (const id of ['star:11818', 'star:25916', 'star:33165', 'star:32602', 'star:9221']) rows[id] = [(await U.items.find(id)).text, ...(await U.items.find(id).facts(0))];
      for (const q of ['Herschel 36', 'G191-B2B', 'HZ 43', 'Feige 24', 'T Tauri', 'Z Canis Majoris', 'HIP 13255']) {
        const x = (await U.items.search(q, 1))[0]; rows[q] = [x.text, ...(await x.facts(0))]; }
      return { off, rows, made: ['star:34042', 'star:11818'].map(id => U.items.find(id).made) };`,
@@ -679,6 +695,14 @@ const look = async () => {
       big('Mass') < 35 &&
       /its type; dust hides/.test(said('Herschel 36', 'Size')),
     same.rows['Herschel 36'],
+  );
+  check(
+    'and a small, blue one is not made large with dust that is not there',
+    ['star:32602', 'star:9221'].every(
+      id =>
+        parseFloat(said(id, 'Size')) < 1.5 && !/dust hides/.test(said(id, 'Size')) && !/Dust on the way/.test(same.rows[id][0]),
+    ),
+    [same.rows['star:32602'], same.rows['star:9221']],
   );
   check(
     'known white dwarfs are called that',
